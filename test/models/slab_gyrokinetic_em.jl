@@ -41,7 +41,8 @@ const CASES = [
     ("perpendicular energies across populations", 16, HEATING, (; HEAT..., CROSS...)),
     ("equal rings", 17, nothing, FIXED),
     ("weighted rings", 18, :last_parallel_collision_rounding, (; FIXED..., WEIGHTED...)),
-    ("coupled rings", 23, WORK, (; COUPLED..., WEIGHTED...)),
+    ("coupled rings", 23, WORK, COUPLED),
+    ("weighted coupled rings", 23, WORK, (; COUPLED..., WEIGHTED...)),
     ("coupled rings across populations", 24, WORK, (; COUPLED..., CROSS...)),
     ("channels of coupled rings", 25, WORK, (; COUPLED..., CHANNEL...)),
 ]
@@ -52,64 +53,70 @@ const CASES = [
     joint = cross || format == 25
     # Markers with one label may form pairs.
     labels = [(joint && k < 3 ? 1 : k, COLUMNS[k][i]) for k = 1:3 for i = 1:4]
-    accepted = refused = 0
+    accepted = refused = magnetic = 0
     for (fields, dt, tolerance) in (AT_REST, IN_FLIGHT)
-        st, species = model((; options..., fields...))
+        st, species = model((; options..., fields..., collision_rng = Xoshiro(4)))
         @test H._sg_checkpoint_schema(st) == format
         @test H._sg_configuration(st).pair_collision_rate == 2.0^90
-        # The first step also settles the last bits of the vector potential.
+        # The first step also settles the last bits of the vector potential. The laws of format 18
+        # and above draw half of the pairs and refuse some, so one step does not show both.
         step!(st, species, dt)
-        before, velocity = ledger(st, species), canonical(st)
-        height, speed = each((p, i) -> p.X[3][i], species), each((p, i) -> p.vpar[i], species)
-        heat() = each((p, i) -> Q(p.weight[i]) * Q(p.mu[i]) * Q(B0), species)
-        warmth = heat()
-        step!(st, species, dt)
-        # Both sums are rounded once, below twice the length of the box.
-        shift = each((p, i) -> p.X[3][i], species) - mod.(height + dt * speed, L[3])
-        @test maximum(abs, shift) <= eps(2L[3])
-        parts, counts = collision_work(st)
-        @test all(abs.(ledger(st, species) - before - parts[1:3]) .<= tolerance)
-        energy = slab_gyrokinetic_diagnostics(st, species).energy
-        if name !== nothing
-            @test energy[name] == parts[1]
-            @test abs(energy.last_mover_energy_change) <= tolerance
-        end
+        for _ = 1:(format < 18 ? 1 : 3)
+            before, velocity = ledger(st, species), canonical(st)
+            height, speed = each((p, i) -> p.X[3][i], species), each((p, i) -> p.vpar[i], species)
+            heat() = each((p, i) -> Q(p.weight[i]) * Q(p.mu[i]) * Q(B0), species)
+            warmth = heat()
+            step!(st, species, dt)
+            # Both sums are rounded once, below twice the length of the box.
+            shift = each((p, i) -> p.X[3][i], species) - mod.(height + dt * speed, L[3])
+            @test maximum(abs, shift) <= eps(2L[3])
+            parts, counts = collision_work(st)
+            @test all(abs.(ledger(st, species) - before - parts[1:3]) .<= tolerance)
+            energy = slab_gyrokinetic_diagnostics(st, species).energy
+            if name !== nothing
+                @test energy[name] == parts[1]
+                @test abs(energy.last_mover_energy_change) <= tolerance
+            end
 
-        if format == 16
-            # In flight, the two populations stay together in one column only.
-            @test counts == fill(cross ? (dt < 1 ? 4 : 2) : 5, 2)
-            @test canonical(st) == velocity
-            change = heat() - warmth
-            @test maximum(abs, totals(labels, change)) <= 1e-12
-            @test 0 < sum(abs, change) / 2 <= parts[4] + 1e-12
-            continue
-        end
-        moved, load = canonical(st) .!= velocity, each((p, i) -> Q(p.m) * Q(p.weight[i]), species)
-        sums(power, v) = totals(labels, load .* v .^ power)
-        @test heat() == warmth
-        @test sums(1, canonical(st)) == sums(1, velocity)
-        gain = maximum(abs, sums(2, canonical(st)) - sums(2, velocity))
-        @test dt < 1 || gain <= 1e-12
-        taken, drawn, spared = format == 17 ? (counts[2], counts[2], 0) : counts[(end-2):end]
-        @test count(moved) == 2taken && drawn == taken + spared
-        accepted, refused = accepted + taken, refused + spared
-        if format >= 23
-            @test dt == 1 || !iszero(parts[2])
-            @test abs(parts[1] + parts[2]) <= parts[4] <= 4096eps()
-            @test energy.last_parallel_collision_magnetic_work == parts[2]
-            @test energy.last_parallel_collision_residual == parts[1] + parts[2]
-        end
-        if format == 25
-            r = st.pair.report[]
-            channel = only(r.cross_population)
-            changed = (count(moved[1:8]), count(moved[9:12]))
-            @test channel.populations == (1, 2)
-            @test 2 .* (channel.work.accepted, r.same_population.accepted) == changed
+            if format == 16
+                # In flight, the two populations stay together in one column only.
+                @test counts == fill(cross ? (dt < 1 ? 4 : 2) : 5, 2)
+                @test canonical(st) == velocity
+                change = heat() - warmth
+                @test maximum(abs, totals(labels, change)) <= 1e-12
+                @test 0 < sum(abs, change) / 2 <= parts[4] + 1e-12
+                continue
+            end
+            moved = canonical(st) .!= velocity
+            load = each((p, i) -> Q(p.m) * Q(p.weight[i]), species)
+            sums(power, v) = totals(labels, load .* v .^ power)
+            @test heat() == warmth
+            @test sums(1, canonical(st)) == sums(1, velocity)
+            gain = maximum(abs, sums(2, canonical(st)) - sums(2, velocity))
+            @test dt < 1 || gain <= 1e-12
+            taken, drawn, spared = format == 17 ? (counts[2], counts[2], 0) : counts[(end-2):end]
+            @test count(moved) == 2taken && drawn == taken + spared
+            accepted, refused = accepted + taken, refused + spared
+            if format >= 23
+                magnetic += dt < 1 ? abs(parts[2]) : 0
+                @test abs(parts[1] + parts[2]) <= parts[4] <= 4096eps()
+                @test energy.last_parallel_collision_magnetic_work == parts[2]
+                @test energy.last_parallel_collision_residual == parts[1] + parts[2]
+            end
+            if format == 25
+                r = st.pair.report[]
+                channel = only(r.cross_population)
+                changed = (count(moved[1:8]), count(moved[9:12]))
+                @test channel.populations == (1, 2)
+                @test 2 .* (channel.work.accepted, r.same_population.accepted) == changed
+            end
         end
     end
-    # Rounding or a mean without a binary image refuses some of the drawn pairs.
+    # A pair is refused if rounding would change its momentum or the way back. With a field this
+    # happens to all weighted pairs here. The others change the current and the magnetic energy.
     @test format == 16 || accepted > 0
     @test format < 18 || refused > 0
+    @test format < 23 || haskey(options, :pair_collision_weighting) || magnetic > 0
 end
 
 # Shares of a Maxwellian in the bins between the cuts. The normal distribution function is
