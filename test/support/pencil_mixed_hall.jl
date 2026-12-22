@@ -85,6 +85,13 @@ function divided(grid, closure; options...)
     )
 end
 
+"Return the largest difference between the numbers in two receipts of the same form."
+function gap((a, b))
+    expected, actual = contents(a...), contents(b...)
+    first.(expected) == first.(actual) || return Inf
+    return maximum(map((x, y) -> Float64(abs(last(x) - last(y))), expected, actual))
+end
+
 "Return the largest differences from the serial model as parts of the largest values."
 function errors(sim, st, species)
     state, given = mixed_hall_pic_state(sim), st.fields

@@ -135,13 +135,6 @@ function receipts(st, sim, (ions, field, electrons), species)
 end
 parts(x) = ntuple(i -> getfield(x, i), nfields(x))
 
-"Return the largest difference between the numbers of two receipts."
-function gap((a, b))
-    expected, actual = contents(a...), contents(b...)
-    first.(expected) == first.(actual) || return Inf
-    return maximum(map((x, y) -> Float64(abs(last(x) - last(y))), expected, actual))
-end
-
 @testset "Both models make the same steps: $name" for name in keys(CASES)
     grid, closure, options = CASES[name]
     pressure = closure isa EvolvingElectrons ? (; pressure_rtol = 1e-3) : (;)
@@ -155,8 +148,9 @@ end
         before = totals(st, species)
         step!(st, species, dt)
         @test step!(sim, dt) === sim
-        RANK == 0 && println(stderr, "TRIAL ", name, " ", errors(sim, st, species))
-        @test all(<=(1e-13), errors(sim, st, species))
+        found = errors(sim, st, species)
+        RANK == 0 && println(stderr, "TRIAL ", name, " ", found)
+        @test all(<=(1e-13), found)
         gaps = map(gap, receipts(st, sim, before, species))
         RANK == 0 && println(stderr, "TRIAL ", st.last_report.level, " ", gaps)
         @test all(<=(1e-12), gaps)
