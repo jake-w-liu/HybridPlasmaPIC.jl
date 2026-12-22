@@ -1,23 +1,23 @@
-struct DistributedElectrostaticPIC{T,G,R,P,S<:_PencilPICShape}
-    g::G
-    E::NTuple{3,R}
-    rho::R
-    background_charge::T
-    neutrality::Symbol
-    charge_rtol::T
-    grid_dc::Symbol
-    shape::S
-    owners::Vector{P}
-    _species_scalars::Vector{Tuple{T,T}}
-    initialized::Base.RefValue{Bool}
-    primed::Base.RefValue{Bool}
-    last_dt::Base.RefValue{T}
-    time::Base.RefValue{T}
-    step::Base.RefValue{Int}
-    _candidate_E::NTuple{3,R}
-    _candidate_rho::R
-    _staged::Vector{P}
-    _layout::_PencilParticleLayout
+mutable struct DistributedElectrostaticPIC{T,G,R,P,S<:_PencilPICShape}
+    const g::G
+    const E::NTuple{3,R}
+    const rho::R
+    const background_charge::T
+    const neutrality::Symbol
+    const charge_rtol::T
+    const grid_dc::Symbol
+    const shape::S
+    const owners::Vector{P}
+    const _species_scalars::Vector{Tuple{T,T}}
+    const initialized::Base.RefValue{Bool}
+    const primed::Base.RefValue{Bool}
+    const last_dt::Base.RefValue{T}
+    const time::Base.RefValue{T}
+    const step::Base.RefValue{Int}
+    const _candidate_E::NTuple{3,R}
+    const _candidate_rho::R
+    const _staged::Vector{P}
+    const _layout::_PencilParticleLayout
 end
 
 function _pencil_es_mode(::Type{T}) where {T}

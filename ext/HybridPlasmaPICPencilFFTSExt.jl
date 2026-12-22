@@ -6,10 +6,10 @@ import PencilArrays
 import PencilFFTs
 import LinearAlgebra: ldiv!, mul!
 
-struct DistributedPencilFFTPlan{P,C}
-    plan::P
-    n::NTuple{3,Int}
-    comm::C
+mutable struct DistributedPencilFFTPlan{P,C}
+    const plan::P
+    const n::NTuple{3,Int}
+    const comm::C
 end
 
 HybridPlasmaPIC.extension_dependency_module(::Val{:pencilfft}) = (PencilFFTs, PencilArrays)

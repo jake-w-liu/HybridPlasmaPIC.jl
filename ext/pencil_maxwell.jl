@@ -1,12 +1,12 @@
-struct DistributedMaxwellVacuum{T,G,F,R}
-    g::G
-    fields::F
-    c::T
-    time::Base.RefValue{T}
-    step::Base.RefValue{Int}
-    _candidate::F
-    _curl::NTuple{3,R}
-    _cfl::T
+mutable struct DistributedMaxwellVacuum{T,G,F,R}
+    const g::G
+    const fields::F
+    const c::T
+    const time::Base.RefValue{T}
+    const step::Base.RefValue{Int}
+    const _candidate::F
+    const _curl::NTuple{3,R}
+    const _cfl::T
 end
 
 function _distributed_maxwell_mode(::Type{T}) where {T}

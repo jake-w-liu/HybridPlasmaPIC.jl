@@ -1,32 +1,32 @@
 # Rank-owned kinetic ions and electron closure on physical Fourier pencils.
-struct DistributedHybrid{T,G,R,P,M,F,W,A,S<:_PencilPICShape}
-    g::G
-    physics::M
-    nfloor::T
-    η::T
-    shape::S
-    fields::F
-    owners::Vector{P}
-    _species_scalars::Vector{Tuple{T,T}}
-    _population_counts::Vector{Int}
-    initialized::Base.RefValue{Bool}
-    primed::Base.RefValue{Bool}
-    last_dt::Base.RefValue{T}
-    time::Base.RefValue{T}
-    step::Base.RefValue{Int}
-    _candidate::F
-    _k1::NTuple{3,R}
-    _k2::NTuple{3,R}
-    _k3::NTuple{3,R}
-    _k4::NTuple{3,R}
-    _Btmp::NTuple{3,R}
-    _lapJ::NTuple{3,R}
-    _staged::Vector{P}
-    _midpoints::Vector{NTuple{3,Vector{T}}}
-    _vpred::Vector{NTuple{3,Vector{T}}}
-    _layout::_PencilParticleLayout
-    _pressure::W
-    _antenna::A
+mutable struct DistributedHybrid{T,G,R,P,M,F,W,A,S<:_PencilPICShape}
+    const g::G
+    const physics::M
+    const nfloor::T
+    const η::T
+    const shape::S
+    const fields::F
+    const owners::Vector{P}
+    const _species_scalars::Vector{Tuple{T,T}}
+    const _population_counts::Vector{Int}
+    const initialized::Base.RefValue{Bool}
+    const primed::Base.RefValue{Bool}
+    const last_dt::Base.RefValue{T}
+    const time::Base.RefValue{T}
+    const step::Base.RefValue{Int}
+    const _candidate::F
+    const _k1::NTuple{3,R}
+    const _k2::NTuple{3,R}
+    const _k3::NTuple{3,R}
+    const _k4::NTuple{3,R}
+    const _Btmp::NTuple{3,R}
+    const _lapJ::NTuple{3,R}
+    const _staged::Vector{P}
+    const _midpoints::Vector{NTuple{3,Vector{T}}}
+    const _vpred::Vector{NTuple{3,Vector{T}}}
+    const _layout::_PencilParticleLayout
+    const _pressure::W
+    const _antenna::A
 end
 
 _pencil_hybrid_has_force(f) = hasproperty(f, :E_force)

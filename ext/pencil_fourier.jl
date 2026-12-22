@@ -47,24 +47,26 @@ function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S
     return total
 end
 
-struct DistributedFourierGrid{T,F,A,B,R}
-    n::NTuple{3,Int}
-    L::NTuple{3,T}
-    dx::NTuple{3,T}
-    midx::NTuple{3,Vector{Int}}
-    kfull::NTuple{3,Vector{T}}
-    ik::NTuple{3,Vector{Complex{T}}}
-    kvec::NTuple{3,Vector{T}}
-    gain::NTuple{3,T}
-    count::Int
-    fft::F
-    physical::A
-    spectral::B
-    staging::R
+# One pencil array holds about 35 machine words of layout data. As an object the grid is passed
+# by reference, so calls and closures do not copy all of them. The models do the same.
+mutable struct DistributedFourierGrid{T,F,A,B,R}
+    const n::NTuple{3,Int}
+    const L::NTuple{3,T}
+    const dx::NTuple{3,T}
+    const midx::NTuple{3,Vector{Int}}
+    const kfull::NTuple{3,Vector{T}}
+    const ik::NTuple{3,Vector{Complex{T}}}
+    const kvec::NTuple{3,Vector{T}}
+    const gain::NTuple{3,T}
+    const count::Int
+    const fft::F
+    const physical::A
+    const spectral::B
+    const staging::R
     # Vector operators keep up to three spectral components live and stage all
     # three real outputs before publication.
-    spectral_work::NTuple{2,B}
-    staging_work::NTuple{2,R}
+    const spectral_work::NTuple{2,B}
+    const staging_work::NTuple{2,R}
 end
 
 function _checked_fourier_configuration(n, L)

@@ -1,37 +1,37 @@
 # Actual physical-pencil electromagnetic PIC; no replicated fields or serial state.
-struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
-    g::G
-    E::NTuple{3,R}
-    B::NTuple{3,R}
-    J::NTuple{3,R}
-    rho_n::R
-    rho_np1::R
-    c::T
-    background_charge::T
-    neutrality::Symbol
-    charge_rtol::T
-    grid_dc::Symbol
-    shape::A
-    relativistic::Bool
-    n_sub::Int
-    mobile::Vector{Bool}
-    owners::Vector{P}
-    _species_scalars::Vector{Tuple{T,T}}
-    _population_counts::Vector{Int}
-    initialized::Base.RefValue{Bool}
-    primed::Base.RefValue{Bool}
-    last_dt::Base.RefValue{T}
-    time::Base.RefValue{T}
-    step::Base.RefValue{Int}
-    _candidate::F
-    _Bc::NTuple{3,R}
-    _Jraw::NTuple{3,R}
-    _curl::NTuple{3,R}
-    _source_spectral::S
-    _staged::Vector{P}
-    _midpoints::Vector{NTuple{3,Vector{T}}}
-    _layout::_PencilParticleLayout
-    _cfl::T
+mutable struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
+    const g::G
+    const E::NTuple{3,R}
+    const B::NTuple{3,R}
+    const J::NTuple{3,R}
+    const rho_n::R
+    const rho_np1::R
+    const c::T
+    const background_charge::T
+    const neutrality::Symbol
+    const charge_rtol::T
+    const grid_dc::Symbol
+    const shape::A
+    const relativistic::Bool
+    const n_sub::Int
+    const mobile::Vector{Bool}
+    const owners::Vector{P}
+    const _species_scalars::Vector{Tuple{T,T}}
+    const _population_counts::Vector{Int}
+    const initialized::Base.RefValue{Bool}
+    const primed::Base.RefValue{Bool}
+    const last_dt::Base.RefValue{T}
+    const time::Base.RefValue{T}
+    const step::Base.RefValue{Int}
+    const _candidate::F
+    const _Bc::NTuple{3,R}
+    const _Jraw::NTuple{3,R}
+    const _curl::NTuple{3,R}
+    const _source_spectral::S
+    const _staged::Vector{P}
+    const _midpoints::Vector{NTuple{3,Vector{T}}}
+    const _layout::_PencilParticleLayout
+    const _cfl::T
 end
 
 _pencil_empic_physical(model) =
