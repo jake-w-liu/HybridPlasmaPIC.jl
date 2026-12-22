@@ -724,33 +724,31 @@ the midpoint and 1.002–1.012 at the faces.
 
 ## Tests and open scope
 
-[`test/test_toroidal_annulus_hybrid.jl`](../test/test_toroidal_annulus_hybrid.jl)
-covers the coupled smooth model in `Float64` (metric against the map
-Jacobian, weighted adjoint and boundary work, vacuum stationarity, zero-flow
-reservoir source, frozen contact traces, rollback after a rejected stage, and
-raw/archive restart). The vacuum near-equilibrium stays stationary in both precisions, and
-an Ohm field of subnormal products is rejected.
-[`test/test_toroidal_annulus_canonical_load.jl`](../test/test_toroidal_annulus_canonical_load.jl)
-covers the canonical loader and the imported seed sampler.
-[`test/test_toroidal_annulus_walls.jl`](../test/test_toroidal_annulus_walls.jl)
-checks contacts, every wall law and coupled wall work against the section
-equations, and [`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl)
-checks the G-EQDSK reader and the rotating load. [Both passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50447291397) at `ed957db0`. The coupled specular and mixed walls also run on
-a shifted, elongated and triangular section, with exact replay from a checkpoint. The canonical
-loader test compares imported flux, density and pressure on such a section with the
-documented height `Z0 + r*(b + kappa*sin(theta))`. `Float32` runs the specular and mixed walls. Finite pressure baths on both faces must follow the RK4
-stability polynomial above, with and without source halves, close the combined energy
-account, replay from both formats and roll back when drained. The baths
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473505139) at `1ce95202`, and the shaped
-walls and imported heights
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474571381) at `032990ad`. The `Float32` steps
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475910529) at `bf2314e9`. Status is tracked in
-[package status](OPENCODE_PACKAGE_STATUS.md).
+The files `test/models/toroidal_annulus_hybrid*.jl` run the coupled model in `Float64`. They
+compare the fields, powers and diagnostics of a prescribed plasma with independent values,
+follow tracers along their orbits, measure the fourth order of a step and close the account
+of every energy, with a finite pressure bath and a pressure profile. Ions that meet the
+highest point of each wall must return with the exact momentum, heat and work of the
+specular, restitution, rotating thermal and mixed laws. Runs with a finite bath and with
+mixed walls restart bit for bit. Changed models, damaged states and changed wall receipts
+are refused.
+
+[`test/models/toroidal_annulus_walls.jl`](../test/models/toroidal_annulus_walls.jl) follows
+single ions through shifted, elongated and triangular sections and compares each contact with
+the section equation. Contacts with closed forms, among them a tangency, run in both
+precisions.
+[`test/initial_conditions/toroidal_annulus_hybrid.jl`](../test/initial_conditions/toroidal_annulus_hybrid.jl)
+compares the cold, rotating and canonical loads and the imported flux with their closed forms,
+and [`test/meshes/toroidal_annulus_mesh.jl`](../test/meshes/toroidal_annulus_mesh.jl) compares
+the metric with the derivative of the documented map and, in both precisions, the map with its
+inverse.
+[`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl) checks the
+G-EQDSK reader. Status is tracked in [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
 provides metric and volume references for shifted and triangular geometry.
-Analytic contact and tangency cases, projection across both surfaces and
-material/RF restart checks remain open in both precisions.
+Projection across both surfaces and material/RF restart checks remain open in both
+precisions.
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [loaders and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),

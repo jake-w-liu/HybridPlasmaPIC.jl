@@ -9,11 +9,13 @@ motion is periodic and may cross any number of pencil boundaries. The field adva
 [fixed-moment operators](DISTRIBUTED_MIXED_HALL_OPERATORS.md); the serial
 counterpart is [open Hall PIC](OPEN_HALL_HYBRID.md).
 
-MPI tests: `test/test_distributed_mixed_hall_controller.jl` covers the step-doubling
-controller with evolving pressure. `test/test_distributed_mixed_hall_boundaries.jl`
-covers reflecting, partly absorbing and sheathed ion faces, the thermostat, and finite
-and relaxing baths. Both save and load checkpoints. Ion injection, D3 and
-restart on another rank count have no MPI runtime test yet.
+The tests run on four ranks and use the serial model, which has its own tests, as the
+reference. `test/mpi/pencil_mixed_hall_pic.jl` compares complete steps of five plasmas in two
+and three dimensions, which together use every ion wall, heat conduction law, bath and the
+thermostat. `test/mpi/pencil_mixed_hall_step.jl` covers the step-doubling controller and
+`test/mpi/pencil_mixed_hall_reservoir.jl` the injection of ions.
+`test/mpi/pencil_mixed_hall_state.jl` covers checkpoints, also on another number of ranks,
+and refused models and files.
 
 ## Construct and advance
 
@@ -400,5 +402,3 @@ is published. Files use trusted Julia `Serialization`.
 ## Scope
 
 Self-consistent sheath coupling, material wall dynamics and GPU execution remain open.
-MPI qualification of specular ions needs endpoint ties, multi-hit drifts,
-mixed faces with newborn return exits, rollback and changed-layout restart.

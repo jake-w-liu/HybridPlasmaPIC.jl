@@ -683,29 +683,18 @@ enabled.
 
 ## Tests and open validation
 
-`test/test_adaptive_yee_heat_subcycling.jl` checks the substep policy
-against an exact two-level dense oracle and against repeated single passes.
-It also covers the positivity bound, the rebuild on a new hierarchy, schema
-selection for 45–47 and 19, and constructor rejection of non-face laws.
+- `test/models/adaptive_yee_hybrid_pic.jl` follows complete steps with moving
+  ions: uniform flow, friction, barotropic and adiabatic pressure, gyration
+  with local intervals, and changes of the mesh.
+- `test/models/adaptive_yee_hybrid_heat.jl` compares heat sources and every
+  conduction law with closed forms, and the substeps with a separate two-level
+  calculation.
+- `test/models/adaptive_yee_hybrid_restart.jl` checks the format numbers in the
+  table above, restarts, damaged files, and files with a pending regrid.
+- `test/coupling/adaptive_yee_ion_orbit.jl` and
+  `test/fields/adaptive_yee_hall_induction.jl` check one orbit and the field
+  equations by themselves.
 
-`test/test_adaptive_hybrid_models.jl` covers the coupled step with prescribed
-and path density, Joule heat, adiabatic pressure with a uniform and a
-nonuniform tracer, a weak external source with conduction, pulsed leaf heat
-across a regrid, regional, Spitzer, tensor and field-aligned diffusion,
-barotropic pressure and local ion intervals. Each of these modes except regional
-and face-temperature diffusion also replays from raw and archive files.
-
-Combinations of these modes and their remaining schemas have no whole-model
-test. Adiabatic tracer needs independent
-nonuniform pressure-curl, coarse/fine tracer, and raw/archive replay checks.
-Adiabatic heating needs an independent source projection plus raw and archive
-continuation across a scheduled pulse and remesh. The resistive composition
-also needs independent magnetic-loss,
-ion-force and nodal Joule comparisons. The conductive closure needs
-independent pair, entropy and nodal-capacity oracles, plus refinement and
-checkpoint comparisons. The local ion mode needs interface accuracy,
-convergence and whole-step cost checks. The composed modes also need
-independent residence and pressure-work balances, single-count Joule
-heating and bitwise replay across a remesh with an active heat schedule.
-Tensor or limited adiabatic conduction, per-leaf field stepping, and
-device backends remain open.
+The convergence of the local ion intervals and of the adiabatic pressure on
+refined meshes has not been measured. Tensor or limited adiabatic conduction,
+per-leaf field stepping and device backends remain open.

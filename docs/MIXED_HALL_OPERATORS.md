@@ -114,5 +114,5 @@ cells the rounding of the stored `c` can exceed `100eps(T)` of them. Set `atol` 
   restart.
 
 The complete steps in `test/models/open_hall_*.jl` use the operators and the
-projection. `test/test_distributed_mixed_hall_operators.jl` compares them with their
-distributed counterparts and recovers a known field.
+projection. `test/mpi/pencil_mixed_hall.jl` compares them with their distributed
+counterparts.

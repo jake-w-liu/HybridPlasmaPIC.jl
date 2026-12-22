@@ -779,9 +779,8 @@ diagnostics, restarts and rejected steps:
 `test/models/open_hall_centered_pressure.jl` the centered scheme, and
 `test/models/open_hall_donor_pressure.jl` both donor schemes with cold
 cells, conduction and finite baths.
-`test/test_distributed_mixed_hall_controller.jl` runs the native-pencil
-controller with evolving pressure and an affine prescribed face flux. The
-capped policy needs separate warm-to-cold, equal-temperature and
+`test/mpi/pencil_mixed_hall_pic.jl` compares the centered scheme on four ranks
+with the serial model. The capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
 qualification. The tensor path also needs diagonal-dominance, oblique-link,

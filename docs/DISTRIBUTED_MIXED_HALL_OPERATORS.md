@@ -7,10 +7,9 @@ transverse axes. They advance the magnetic field, and optionally scalar
 electron pressure, for prescribed ion moments. The
 [live-ion model](DISTRIBUTED_MIXED_HALL_PIC.md) uses the same field advance.
 
-MPI tests: `test/test_distributed_mixed_hall_operators.jl` compares the
-operators, Hall stage, SAT and projection with the serial versions and known
-fields. `test/test_distributed_mixed_hall_controller.jl` compares the live-ion
-controller against `advance_mixed_hall_field!` with evolving pressure.
+`test/mpi/pencil_mixed_hall.jl` compares the derivatives with known fields, and the
+Hall rate, the boundary penalty and the projection with the serial versions.
+`test/mpi/pencil_mixed_hall_step.jl` compares single advances of the field.
 
 ## Grid and operators
 

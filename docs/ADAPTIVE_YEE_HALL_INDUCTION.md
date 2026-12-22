@@ -158,5 +158,8 @@ resistive operator.
 ## Scope
 
 Fixed topology, periodic or homogeneous PEC walls, `μ = 1`, prescribed
-density and ion motion. `test/test_adaptive_maxwell.jl` checks the motional
-field of uniform flow and the Joule loss of a resistive midpoint step.
+density and ion motion. `test/fields/adaptive_yee_hall_induction.jl` checks on a
+refined mesh that ions which carry the whole current leave the electrons at
+rest without a field, the motional field of a uniform flow, resistivity that
+differs between leaves, and the balance of flux and energy in the midpoint
+step.
