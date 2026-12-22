@@ -35,41 +35,33 @@ function exact_relativistic_priming(v, E, B, factor, h, c)
     end
 end
 
-# A kick with its certificates, and whether the double-double arithmetic resolves it.
+# A kick with its certificate, and whether the double-double arithmetic resolves it.
 function check_kick(v::NTuple{3,T}, E, B, factor, dt::T, c::T) where {T}
-    a, h = (v..., E..., B...), factor.qm * dt / 2
-    plain, _, _, _, _, gamma = H._boris_rel_parts(a..., factor.qm, dt, c, Val(true), Val(true))
+    a = (v..., E..., B...)
+    plain, _, _, _, _, gamma = H._boris_rel_parts(a..., factor.qm, dt, c)
     first_order = H._boris_rel_first_order_accurate(gamma, v, E, B, factor, dt, c)
-    scales = H._boris_batch_scales(v, E, B, h, 1:1)
-    batch = H._boris_rel_batch_admission(h, factor, dt, c, scales...)
     exact = exact_relativistic_kick(v, E, B, factor, dt, c)
     replayed, resolved = H._boris_rel_dd_attempt(plain, v, E, B, factor, dt, c)
     @test !resolved || accurate(replayed, exact...)
     out = H._boris_rel(a..., factor, dt, c)
-    return (; check_update(out, plain, exact; first_order, batch)..., resolved)
+    return (; check_update(out, plain, exact; first_order)..., resolved)
 end
 
-# A half step back in time with its certificate, for a population of one particle. The plain
-# formula serves as long as both squared speeds are at most c²/2. A faster particle gets the
-# exact velocity, rounded once, because the next step magnifies the error of its Lorentz factor.
+# A half step back in time. The plain formula serves as long as both squared speeds are at most
+# c²/2. A faster particle gets the exact velocity, rounded once, because the next step magnifies
+# the error of its Lorentz factor.
 function check_priming(v::NTuple{3,T}, E, B, factor, h::T, c::T) where {T}
     boxes(x) = map(a -> [a], x)
-    function prime(guard)
-        a = (boxes(v), boxes(E), boxes(B), factor, h, 1, c)
-        return only.(H._prime_leapfrog_loop!(a..., Val(true), Val(guard)))
-    end
-    out, (exact, scale) = prime(true), exact_relativistic_priming(v, E, B, factor, h, c)
+    out = only.(H._prime_leapfrog!(boxes(v), boxes(E), boxes(B), factor, h, 1, true, c))
+    exact, scale = exact_relativistic_priming(v, E, B, factor, h, c)
     slow = all(w -> 2dot(w, w) <= Q(c)^2, (Q.(v), exact))
     rounded = out == nearest.(T, exact)
     @test rounded || (slow && accurate(out, exact, scale))
-    scales = H._euler_batch_scales(v, E, B, (h, factor.qm), 1:1, T)
-    batch = H._rel_prime_batch_certificate(h, factor, c, scales...)
-    @test !batch || (slow && prime(false) === out)
     # The double-double arithmetic rounds the exact result for the stored quotient.
     stored = species(factor.qm, one(T))
     once, resolved = H._rel_prime_dd_attempt(out, v, E, B, factor.qm, h, c)
     @test !resolved || once == nearest.(T, first(exact_relativistic_priming(v, E, B, stored, h, c)))
-    return (; rounded, slow, batch, resolved)
+    return (; rounded, slow, resolved)
 end
 
 const FLOATS = (Float32, Float64)
@@ -101,15 +93,13 @@ const SPEEDS, STRENGTHS = (0.05, 0.5, 0.99, 0.9999), ((0.01, 0.01), (1, 0.3), (3
             return check_kick(v, E, B, species(q, m), dt, c)
         end
         @test all(case -> case.resolved, cases)
-        # The certificates admit ordinary steps, or the push would lose its speed.
+        # The certificate admits ordinary steps, or the push would lose its speed.
         good = count(case -> case.good, cases)
         @test angle > 1 || count(case -> case.first_order, cases) >= 0.9good
     end
-    # The certificate for a whole population admits a free flight, and particles at rest whose
-    # kick is half the smallest number.
-    z, unit = T.((0, 0, 0)), species(one(T), one(T))
-    @test check_kick(T.((0.3, 0.1, 0)), z, z, unit, one(T), c).batch
-    @test check_kick(z, T.((eps(T) / 4, 0, 0)), z, unit, 2floatmin(T), c).batch
+    # A particle at rest whose kick is half the smallest number stays there.
+    z = T.((0, 0, 0))
+    @test check_kick(z, T.((eps(T) / 4, 0, 0)), z, species(one(T), one(T)), 2floatmin(T), c).kept
 end
 
 @testset "A $T relativistic half step back is accurate at every speed" for T in FLOATS
@@ -121,9 +111,8 @@ end
             return check_priming(v, E, B, species(q, isodd(i) ? m : one(T)), h, c)
         end
         @test all(case -> case.resolved, cases)
-        # Weak forces keep slow particles slow. The certificate only admits particles at rest.
+        # Weak forces keep slow particles slow.
         @test kick > 0.01 || all(case -> case.slow == (speed < 0.7), cases)
-        @test kick > 0.01 || all(case -> case.batch == iszero(speed), cases)
     end
 end
 
@@ -164,9 +153,8 @@ end
     for T in FLOATS
         a, still = (species(one(T), one(T)), one(T), T(3)), T.((0, 0, 0))
         function certificates()
-            kick = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
-            back = check_priming(still, still, still, a...)
-            return (kick.first_order, kick.batch, kick.resolved, back.batch)
+            case = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
+            return case.first_order, case.resolved
         end
         @test all(certificates()) && !any(without_subnormals(certificates))
     end

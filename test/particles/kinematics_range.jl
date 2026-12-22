@@ -200,7 +200,7 @@ end
         foreach(a -> a[p] = 0, (v..., E...))
         @test boris() == (1, 1, 4, 2) && euler(2.0) == (1, 1, 4, 1) # It has none yet.
         E[c][p] = -1 / 8
-        @test boris()[4] == euler(2.0)[4] == euler((0.5, 4.0))[4] == 1 / 4 == uniform(true)[2]
+        @test boris()[4] == euler(2.0)[4] == 1 / 4 == uniform(true)[2]
     end
 end
 
@@ -244,33 +244,9 @@ end
             (256tiny, 0) => (255tiny, 0),
             (0, 512tiny) => (0, 510tiny),
         )
-        relativistic(c, scales...; factor = plain, h = half, dt = one(T)) =
-            H._boris_rel_batch_certificate(h, factor, dt, T(c), T.(scales)...)
-        check_limits(
-            relativistic,
-            (4, 1, 1, 1, 1) => (3, 1, 1, 1, 1),
-            (4, 1, 1, 1, 1) => (top, 1, 1, 1, 1),
-            (low, 0, 0, 0, 1) => (low / 2, 0, 0, 0, 1),
-            (4, 0, 0, root / 4, 1) => (4, 0, 0, root / 2, 1),
-            (4, 0, root / 8, 0, 1) => (4, 0, root / 4, 0, 1),
-            (4, 1, 1, 1, 512tiny) => (4, 1, 1, 1, 511tiny),
-        )
-        prime(h, c, scales...; factor = plain) =
-            H._rel_prime_batch_certificate(T(h), factor, T(c), T.(scales)...)
-        check_limits(
-            prime,
-            (half, 4, 0, 1, 1, 1) => (half, 3.9, 0, 1, 1, 1),
-            (half, root / 2, 0, 1, 1, 1) => (half, top, 0, 1, 1, 1),
-            (half, low, 0, 0, 0, 1) => (half, low / 2, 0, 0, 0, 1),
-            (half, 4, 0, 1, 1, 768tiny) => (half, 4, 0, 1, 1, 767tiny),
-            (tiny, 4, 0, 1, 1, 1) => (tiny / 2, 4, 0, 1, 1, 1),
-            (0, 4, 0, 1, 1, 1) => (Inf, 4, 0, 1, 1, 1),
-        )
         # The factor h q/m = 2tiny is a normal number, but the quotient q/m has lost digits. Then
         # the factor itself is subnormal, or vanishes for numbers that are not zero.
         weak, small = species(tiny, T(4)), species(tiny, one(T))
-        @test !relativistic(4, 1, 0, 0, 1; factor = weak, h = 2tiny, dt = T(16))
-        @test !prime(half, 4, 0, 0, 0, 1; factor = weak)
         for (factor, h) in ((weak, T(8)), (small, half), (small, tiny))
             @test !euler(1, 0, 0, 1; factor, h) && !electrostatic(1, 0; factor, h)
         end

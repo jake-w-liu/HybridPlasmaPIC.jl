@@ -81,37 +81,20 @@ function observe(::Type{T}, index, q, m, v, E, B, dt, c, meaning) where {T}
     factor = meaning === :original ? H._BorisSpeciesFactors(q, m, qm) : qm
     ratio = meaning === :original ? Q(q) / Q(m) : Q(qm)
     Ep, Bp = map(x -> [x], E), map(x -> [x], B)
-    kick, parts, u, c2, gap = H._boris_rel_parts(v..., E..., B..., qm, dt, c, Val(false))
+    kick, parts, u, c2, gap = H._boris_rel_parts(v..., E..., B..., qm, dt, c)
     kick_range =
         H._euler_factor_in_range(factor, T) &&
         H._boris_rel_in_range(kick, parts, u, qm, dt, c2, gap)
-    scales = H._boris_batch_scales(map(x -> [x], v), E, B, qm * dt / 2, 1:1)
-    kick_batch = H._boris_rel_batch_admission(qm * dt / 2, factor, dt, c, scales...)
     scalar = H._boris_rel(v..., E..., B..., factor, dt, c)
-    native_published = H._boris_rel_native(v..., E..., B..., factor, dt, c)
     prime, prime_range = native_prime(v, E, B, factor, dt / 2, c)
-    prime_scales = H._euler_batch_scales(map(x -> [x], v), E, B, (dt / 2, qm), 1:1, T)
-    prime_batch = H._rel_prime_batch_certificate(dt / 2, factor, c, prime_scales...)
     primed = map(x -> [x], v)
     H._prime_leapfrog!(primed, Ep, Bp, factor, dt / 2, 1, true, c)
     observed = (
-        (
-            :kick,
-            dt,
-            kick_range,
-            kick_batch,
-            (raw_native = kick, guarded = scalar, batch_native = native_published),
-        ),
-        (
-            :prime,
-            dt / 2,
-            prime_range,
-            prime_batch,
-            (raw_native = prime, guarded = map(only, primed)),
-        ),
+        (:kick, dt, kick_range, (raw_native = kick, guarded = scalar)),
+        (:prime, dt / 2, prime_range, (raw_native = prime, guarded = map(only, primed))),
     )
     violations = unresolved = 0
-    for (stage, duration, range_admitted, batch_admitted, actual) in observed
+    for (stage, duration, range_admitted, actual) in observed
         low = reference(512, T, v, E, B, ratio, duration, c, stage === :prime)
         high = reference(1024, T, v, E, B, ratio, duration, c, stage === :prime)
         comparisons = map(x -> comparison(x, low), actual)
@@ -124,11 +107,7 @@ function observe(::Type{T}, index, q, m, v, E, B, dt, c, meaning) where {T}
             !stable ? :UNRESOLVED :
             any(x -> x.violation, refined) ? :OBSERVED_VIOLATION : :NO_VIOLATION_OBSERVED
         raw_admission_violation = stable && range_admitted && refined.raw_native.violation
-        production_violation =
-            stable && (
-                refined.guarded.violation ||
-                (stage === :kick && batch_admitted && refined.batch_native.violation)
-            )
+        production_violation = stable && refined.guarded.violation
         unresolved += !stable
         violations += production_violation
         println((;
@@ -147,7 +126,6 @@ function observe(::Type{T}, index, q, m, v, E, B, dt, c, meaning) where {T}
             ratio,
             duration,
             range_admitted,
-            batch_admitted,
             actual,
             reference_512 = low,
             reference_1024 = high,
@@ -163,7 +141,7 @@ function observe(::Type{T}, index, q, m, v, E, B, dt, c, meaning) where {T}
 end
 
 println(
-    "Observation only. Raw kick/scalar/native publication and raw/shared priming are separate outputs. A raw native violation outside its admission is not a production admission failure.",
+    "Observation only. Raw and guarded kicks and raw and shared priming are separate outputs. A raw native violation outside its admission is not a production admission failure.",
 )
 println((; julia = VERSION, rounding = rounding(Float64), zero_subnormals = get_zero_subnormals()))
 let violations = 0, unresolved = 0, cases = 0

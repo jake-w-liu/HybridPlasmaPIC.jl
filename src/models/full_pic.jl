@@ -743,9 +743,7 @@ end
     qm::T,
     dt::T,
     c::T,
-    ::Val{guard},
-    ::Val{trace} = Val(false),
-) where {T,guard,trace}
+) where {T}
     c2 = c * c
     βx = vx / c
     βy = vy / c
@@ -756,26 +754,13 @@ end
             "_boris_rel: input velocity must be finite and satisfy the supported subluminal range",
         ),
     )
-    ginit, gap_resolved =
-        guard ? _conditioned_lorentz_factor((vx, vy, vz), c, β2) :
-        (_native_lorentz_factor(β2), true)
+    ginit, gap_resolved = _conditioned_lorentz_factor((vx, vy, vz), c, β2)
     # to momentum u = γ v
     ux = ginit * vx
     uy = ginit * vy
     uz = ginit * vz
     out, parts = _boris_rel_momentum(ux, uy, uz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, c2)
-    trace && return out, parts, (ux, uy, uz), c2, gap_resolved, ginit
-    return out, parts, (ux, uy, uz), c2, gap_resolved
-end
-
-# Native-only relativistic push: the historical operation order, input
-# validation included (certified batch loops).
-@inline function _boris_rel_native(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, c)
-    qm = _boris_native_factor(factor)
-    out = first(_boris_rel_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, c, Val(false)))
-    _supported_relativistic_output(out, c) && return out
-    # The batch certificate bounds intermediates, not the rounded output cone.
-    return _boris_rel(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, c)
+    return out, parts, (ux, uy, uz), c2, gap_resolved, ginit
 end
 
 @inline function _boris_rel(
@@ -794,7 +779,7 @@ end
 ) where {T}
     qm = _boris_native_factor(factor)
     out, parts, u, c2, gap_resolved, ginit =
-        _boris_rel_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, c, Val(true), Val(true))
+        _boris_rel_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, c)
     if T <: _RangeGuardedFloat
         if _euler_factor_in_range(factor, T) &&
            _boris_rel_in_range(out, parts, u, qm, dt, c2, gap_resolved) &&
@@ -870,26 +855,15 @@ end
     Bzp::Vector{T},
     dt::T,
 ) where {T}
-    rel = es.relativistic
     factor = _validated_boris_factor(s)
-    qm = _boris_native_factor(factor)
-    z = zero(T)
-    h = qm * dt / 2
-    scales = _boris_batch_scales(s.v, (Exp, Eyp, z), (z, z, Bzp), h, eachindex(s.weight))
-    certified = if rel
-        _euler_batch_storage_safe(s.v, s.v, (Exp, Eyp, z), (z, z, Bzp)) &&
-            _boris_rel_batch_admission(h, factor, dt, es.c, scales...)
-    else
-        first(_boris_batch_admission(s, h, factor, dt, scales...))
-    end
     E, B = (Exp, Eyp, nothing), (nothing, nothing, Bzp)
-    if rel
-        certified ? _empic_kicks!(s, E, B, factor, dt, es.c, Val(true), Val(false)) :
-        _empic_kicks!(s, E, B, factor, dt, es.c, Val(true), Val(true))
-    else
-        certified ? _empic_kicks!(s, E, B, factor, dt, es.c, Val(false), Val(false)) :
-        _empic_kicks!(s, E, B, factor, dt, es.c, Val(false), Val(true))
-    end
+    es.relativistic && return _empic_kicks!(s, E, B, factor, dt, es.c, Val(true), Val(true))
+    z = zero(T)
+    h = _boris_native_factor(factor) * dt / 2
+    scales = _boris_batch_scales(s.v, (Exp, Eyp, z), (z, z, Bzp), h, eachindex(s.weight))
+    certified = first(_boris_batch_admission(s, h, factor, dt, scales...))
+    certified ? _empic_kicks!(s, E, B, factor, dt, es.c, Val(false), Val(false)) :
+    _empic_kicks!(s, E, B, factor, dt, es.c, Val(false), Val(true))
     return s
 end
 
@@ -898,8 +872,8 @@ end
 @inline _empic_sample(a::AbstractVector, p, ::Type{T}) where {T} = @inbounds a[p]
 @inline _empic_sample(::Nothing, p, ::Type{T}) where {T} = zero(T)
 
-# One species' kicks: `rel` selects the relativistic push and `guard` the
-# guarded (true) or native (false) evaluation.
+# One species' kicks: `rel` selects the relativistic push, which is always
+# guarded, and `guard` the guarded (true) or native (false) nonrelativistic one.
 function _empic_kicks!(
     s::ParticleSet{D,T},
     E,
@@ -915,7 +889,7 @@ function _empic_kicks!(
         ex, ey, ez = _empic_sample(E[1], p, T), _empic_sample(E[2], p, T), _empic_sample(E[3], p, T)
         bx, by, bz = _empic_sample(B[1], p, T), _empic_sample(B[2], p, T), _empic_sample(B[3], p, T)
         nx, ny, nz = if rel
-            _rel_kick_eval(guard, vx[p], vy[p], vz[p], ex, ey, ez, bx, by, bz, factor, dt, c)
+            _boris_rel(vx[p], vy[p], vz[p], ex, ey, ez, bx, by, bz, factor, dt, c)
         else
             _kick_eval(guard, vx[p], vy[p], vz[p], ex, ey, ez, bx, by, bz, factor, dt)
         end
@@ -1700,15 +1674,7 @@ end
     z = zero(T)
     qm = _boris_native_factor(factor)
     if rel
-        storage_safe =
-            !(T <: _RangeGuardedFloat) ||
-            _euler_batch_storage_safe(v, v, (Exp, Eyp, z), (z, z, Bzp))
-        scales = _euler_batch_scales(v, (Exp, Eyp, z), (z, z, Bzp), (h, qm), 1:np, T)
-        if storage_safe && _rel_prime_batch_certificate(h, factor, c, scales...)
-            _prime_empic1d_loop!(v, Exp, Eyp, Bzp, factor, h, np, c, Val(true), Val(false))
-        else
-            _prime_empic1d_loop!(v, Exp, Eyp, Bzp, factor, h, np, c, Val(true), Val(true))
-        end
+        _prime_empic1d_loop!(v, Exp, Eyp, Bzp, factor, h, np, c, Val(true), Val(true))
     else
         hq = h * qm
         # The planar back-up reads and writes only u_x and u_y.
@@ -1740,7 +1706,7 @@ function _prime_empic1d_loop!(
     vx, vy, vz = v
     T = eltype(vx)
     qm = _boris_native_factor(factor)
-    if rel
+    if rel # Always guarded.
         # Cache the coefficient equality only if a particle needs cold priming.
         exact_coefficient = nothing
         # the relativistic Boris push works in momentum u=γv, so back up MOMENTUM:
@@ -1764,9 +1730,7 @@ function _prime_empic1d_loop!(
                     "_prime_empic1d!: input velocity must be finite and satisfy the supported subluminal range",
                 ),
             )
-            g0, gap_resolved =
-                guard ? _conditioned_lorentz_factor((v0x, v0y, v0z), c, β2) :
-                (_native_lorentz_factor(β2), true)
+            g0, gap_resolved = _conditioned_lorentz_factor((v0x, v0y, v0z), c, β2)
             ax = qm * (ex + v0y * bz)                     # a = qm(E + v×B), B=(0,0,B_z)
             ay = qm * (ey - v0x * bz)
             gx = g0 * v0x
@@ -1778,19 +1742,16 @@ function _prime_empic1d_loop!(
             umz = g0 * v0z
             gm = sqrt(o + (umx * umx + umy * umy + umz * umz) / c2)
             primed = (umx / gm, umy / gm, umz / gm)
-            if (
-                guard &&
-                !_rel_prime_in_range(
-                    primed,
-                    (gx, gy, umz),
-                    (ax, ay, z),
-                    (kx, ky, z),
-                    gm,
-                    h,
-                    factor,
-                    c2,
-                    gap_resolved,
-                )
+            if !_rel_prime_in_range(
+                primed,
+                (gx, gy, umz),
+                (ax, ay, z),
+                (kx, ky, z),
+                gm,
+                h,
+                factor,
+                c2,
+                gap_resolved,
             ) || !_supported_relativistic_output(primed, c)
                 if T <: _RangeGuardedFloat
                     exact_coefficient === nothing &&
@@ -3623,20 +3584,12 @@ end
     speed::T,
 ) where {D,T}
     factor = _validated_boris_factor(s)
-    qm = _boris_native_factor(factor)
-    h = qm * dt / 2
+    relativistic && return _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(true), Val(true))
+    h = _boris_native_factor(factor) * dt / 2
     scales = _boris_batch_scales(s.v, Ep, Bp, h, eachindex(s.weight))
-    if relativistic
-        certified =
-            _euler_batch_storage_safe(s.v, s.v, Ep, Bp) &&
-            _boris_rel_batch_admission(h, factor, dt, speed, scales...)
-        certified ? _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(true), Val(false)) :
-        _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(true), Val(true))
-    else
-        certified = first(_boris_batch_admission(s, h, factor, dt, scales...))
-        certified ? _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(false), Val(false)) :
-        _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(false), Val(true))
-    end
+    certified = first(_boris_batch_admission(s, h, factor, dt, scales...))
+    certified ? _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(false), Val(false)) :
+    _empic_kicks!(s, Ep, Bp, factor, dt, speed, Val(false), Val(true))
     return s
 end
 

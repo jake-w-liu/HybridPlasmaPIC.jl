@@ -1450,16 +1450,11 @@ end
     c = one(eltype(v[1])),
 )
     T = eltype(v[1])
-    qm = _boris_native_factor(factor)
-    storage_safe = !(T <: _RangeGuardedFloat) || _euler_batch_storage_safe(v, v, Ep, Bp)
     if rel
-        scales = _euler_batch_scales(v, Ep, Bp, (h, qm), 1:np, T)
-        if storage_safe && _rel_prime_batch_certificate(h, factor, c, scales...)
-            _prime_leapfrog_loop!(v, Ep, Bp, factor, h, np, c, Val(true), Val(false))
-        else
-            _prime_leapfrog_loop!(v, Ep, Bp, factor, h, np, c, Val(true), Val(true))
-        end
+        _prime_leapfrog_loop!(v, Ep, Bp, factor, h, np, c, Val(true), Val(true))
     else
+        qm = _boris_native_factor(factor)
+        storage_safe = !(T <: _RangeGuardedFloat) || _euler_batch_storage_safe(v, v, Ep, Bp)
         scales = _euler_batch_scales(v, Ep, Bp, h * qm, 1:np, T)
         if storage_safe && _euler_batch_certificate(h, factor, h * qm, scales...)
             _prime_leapfrog_loop!(v, Ep, Bp, factor, h, np, c, Val(false), Val(false))
@@ -1486,7 +1481,7 @@ function _prime_leapfrog_loop!(
     qm = _boris_native_factor(factor)
     ex, ey, ez = Ep
     bx, by, bz = Bp
-    if rel
+    if rel # Always guarded.
         # Cache the coefficient equality only if a particle needs cold priming.
         exact_coefficient = nothing
         c2 = c * c
@@ -1502,9 +1497,7 @@ function _prime_leapfrog_loop!(
                     "_prime_leapfrog!: input velocity must be finite and satisfy |v| < c",
                 ),
             )
-            g0, gap_resolved =
-                guard ? _conditioned_lorentz_factor((v0x, v0y, v0z), c, β2) :
-                (_native_lorentz_factor(β2), true)
+            g0, gap_resolved = _conditioned_lorentz_factor((v0x, v0y, v0z), c, β2)
             e = (ex[p], ey[p], ez[p])
             b = (bx[p], by[p], bz[p])
             ax = qm * (e[1] + (v0y * b[3] - v0z * b[2]))
@@ -1517,10 +1510,8 @@ function _prime_leapfrog_loop!(
             umz = g[3] - k[3]
             gm = sqrt(o + (umx * umx + umy * umy + umz * umz) / c2)
             primed = (umx / gm, umy / gm, umz / gm)
-            if (
-                guard &&
-                !_rel_prime_in_range(primed, g, (ax, ay, az), k, gm, h, factor, c2, gap_resolved)
-            ) || !_supported_relativistic_output(primed, c)
+            if !_rel_prime_in_range(primed, g, (ax, ay, az), k, gm, h, factor, c2, gap_resolved) ||
+               !_supported_relativistic_output(primed, c)
                 if T <: _RangeGuardedFloat
                     exact_coefficient === nothing &&
                         (exact_coefficient = _rel_prime_exact_coefficient(factor))

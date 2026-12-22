@@ -530,8 +530,6 @@ end
 # Kernels selected by a certificate: Val(false) is the native expression.
 @inline _kick_eval(::Val{false}, args...) = _boris_kick_native(args...)
 @inline _kick_eval(::Val{true}, args...) = boris_kick(args...)
-@inline _rel_kick_eval(::Val{false}, args...) = _boris_rel_native(args...)
-@inline _rel_kick_eval(::Val{true}, args...) = _boris_rel(args...)
 @inline _coordinate_eval(::Val{false}, x, v, dt) = _particle_coordinate_native(x, v, dt)
 @inline _coordinate_eval(::Val{true}, x, v, dt) = _particle_coordinate(x, v, dt)
 
@@ -628,48 +626,6 @@ end
     return ok, 4bound
 end
 
-# Relativistic Boris: the rounded test β² < 1 leaves 1 - β² >= eps/2, so
-# γ0 <= G/2 with G = 2 sqrt(2/eps) and |u| <= G max|v|; γ⁻ >= 1 only shrinks t,
-# so the nonrelativistic bounds hold with w = G max|v| + k. |u⁻|²/c² and
-# |u⁺|²/c² are below 3(2.5 bound)²/c² <= floatmax when bound²/c² <= floatmax/32,
-# so γ⁻ and γ⁺ are finite. This does not certify the separately rounded
-# output tuple: native callers still check its supported domain. γ0 >= 1
-# makes |u_p| >= |v_p|, so the
-# velocity-based smin bounds the momentum scale from below. The additional
-# vmax <= c/4 condition gives β² <= 3/16, so no native batch bypasses the
-# Lorentz-gap conditioning guard.
-@inline function _boris_rel_batch_certificate(
-    h::T,
-    factor,
-    dt::T,
-    c::T,
-    vmax::T,
-    emax::T,
-    bmax::T,
-    smin::T,
-) where {T}
-    T <: _RangeGuardedFloat || return true
-    qm = _boris_native_factor(factor)
-    c2 = c * c
-    k = 2 * (abs(h) * emax)
-    tau = 2 * (abs(h) * bmax)
-    bound = 4 * (2 * sqrt(2 / eps(T)) * vmax + k) * (1 + 2tau)^2
-    return _euler_factor_in_range(factor, T) &
-           (vmax <= c / 4) &
-           isfinite(c2) &
-           (c2 >= floatmin(T)) &
-           _kinematics_product_in_range(h, qm, dt) &
-           (tau <= sqrt(floatmax(T)) / 4) &
-           (bound <= floatmax(T) / 4) &
-           ((bound * bound) / c2 <= floatmax(T) / 32) &
-           (smin >= floatmin(T) * T(256) * (one(T) + tau))
-end
-
-@inline _batch_kick_magnitude(e, factor::Number, ops::_ScalarOps = _DefaultScalarOps()) =
-    abs(_scalar_mul(ops, factor, e))
-@inline _batch_kick_magnitude(e, factor::Tuple, ops::_ScalarOps = _DefaultScalarOps()) =
-    abs(_scalar_mul(ops, factor[1], _scalar_mul(ops, factor[2], e)))
-
 # A prepass remains valid only if writes cannot change later velocity or field
 # reads. Matching injective velocity storage permits aligned in-place updates;
 # other overlap retains the existing guarded sequential loop. Cross-component
@@ -691,7 +647,7 @@ end
 # Euler half-kick scales: max|u|, max|E|, max|B| and the smallest nonzero lower
 # bound σ_p of the guard scale S_p = max(|u_p|, |k_p|): |u_p| for a moving
 # particle and, for u_p = 0, exactly |k_p| = |factor E_p| because then
-# E + u×B = E ± 0. `factor` is h*qm, or (h, qm) for the relativistic h*(qm*E).
+# E + u×B = E ± 0. `factor` is h*qm.
 @inline function _euler_scale_record(
     u::NTuple{3,T},
     e::NTuple{3,T},
@@ -702,10 +658,10 @@ end
     av = _abs3(u...)
     emax = _abs3(e...)
     bmax = _abs3(b...)
-    ak = max(
-        _batch_kick_magnitude(e[1], factor, ops),
-        _batch_kick_magnitude(e[2], factor, ops),
-        _batch_kick_magnitude(e[3], factor, ops),
+    ak = _abs3(
+        _scalar_mul(ops, factor, e[1]),
+        _scalar_mul(ops, factor, e[2]),
+        _scalar_mul(ops, factor, e[3]),
     )
     scale = ifelse(iszero(av), ak, av)
     return (vmax = av, emax = emax, bmax = bmax, scale = scale)
@@ -740,28 +696,6 @@ end
            (bound <= floatmax(T) / 4) &
            (smin >= floatmin(T) * T(256) * (one(T) + abs(hq))) &&
            _euler_batch_accuracy(h, factor, hq, umax, emax, bmax, smin)
-end
-
-# Relativistic back-up (guard _rel_prime_in_range): |a| <= A = 2|qm|(max|E| +
-# 2 max|u| max|B|), |γ0 v0| <= G max|u| with G as above, |um| <= w/4 and
-# |um|²/c² <= w²/c² <= floatmax/32, so a, γ and the result (|v| < c) are finite;
-# γ0 >= 1 makes σ_p a lower bound of max(|γ0 v0|, |h a|). Requiring
-# umax <= c/4 also proves the Lorentz gap is well conditioned for every row.
-@inline function _rel_prime_batch_certificate(h::T, factor, c::T, umax, emax, bmax, smin) where {T}
-    T <: _RangeGuardedFloat || return true
-    qm = _boris_native_factor(factor)
-    c2 = c * c
-    A = 2 * (abs(qm) * (emax + 2 * (umax * bmax)))
-    w = 4 * (2 * sqrt(2 / eps(T)) * umax + abs(h) * A)
-    return _euler_factor_in_range(factor, T) &
-           (umax <= c / 4) &
-           isfinite(c2) &
-           (c2 >= floatmin(T)) &
-           isfinite(h) &
-           ((abs(h) >= floatmin(T)) | iszero(h)) &
-           (w <= min(c, floatmax(T) / 4)) &
-           ((w * w) / c2 <= floatmax(T) / 32) &
-           (smin >= floatmin(T) * T(256) * (one(T) + abs(h)) * (one(T) + abs(qm)))
 end
 
 # Electrostatic priming v - (h*qm)*E: joint range/accuracy admission from one

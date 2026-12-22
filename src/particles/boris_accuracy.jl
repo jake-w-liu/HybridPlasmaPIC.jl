@@ -81,11 +81,6 @@ end
     (iszero(a) || iszero(b)) && return 0.0
     return nextfloat(a * b)
 end
-@inline function _boris_upper_div(a::Float64, b::Float64)
-    (_boris_bound_operands(a, b) && b > 0) || return Inf
-    iszero(a) && return 0.0
-    return nextfloat(a / b)
-end
 @inline function _boris_lower_difference(a::Float64, b::Float64)
     _boris_bound_operands(a, b) || return 0.0
     iszero(b) && return a
@@ -123,7 +118,6 @@ end
         isfinite(qm) && isfinite(h) && ((abs(h) >= floatmin(T) && normal_quotient) || truezero)
     return eligible, truezero ? 0.0 : _boris_relative_coefficient(factor, T), truezero
 end
-@inline _boris_local_rounding(center, u, D) = _boris_upper_add(_boris_upper_mul(u, abs(center)), D)
 @inline _boris_sum_error(ea, eb, rho) = _boris_upper_add(_boris_upper_add(ea, eb), rho)
 @inline function _boris_product_error(a, b, ea, eb, rho)
     # An IEEE product with a stored exact-zero operand and zero radius is

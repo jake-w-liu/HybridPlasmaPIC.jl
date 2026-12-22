@@ -201,7 +201,6 @@ end
         for (bound, operation, side) in (
             (H._boris_upper_add, +, 1),
             (H._boris_upper_mul, *, 1),
-            (H._boris_upper_div, /, 1),
             (H._boris_lower_difference, -, -1),
             (H._boris_lower_product, *, -1),
         )
@@ -210,14 +209,12 @@ end
     end
     for bad in (-1.0, Inf, NaN)
         @test H._boris_upper_add(bad, 1.0) == H._boris_upper_mul(1.0, bad) == Inf
-        @test H._boris_upper_div(bad, 1.0) == Inf
         @test H._boris_lower_difference(1.0, bad) == H._boris_lower_product(bad, 1.0) == 0
     end
-    @test H._boris_upper_div(1.0, 0.0) == Inf
     @test H._boris_upper_add(0.0, 1.0) == H._boris_upper_add(1.0, 0.0) == 1
     @test H._boris_lower_difference(1.0, 0.0) == 1 && H._boris_lower_difference(1.0, 2.0) == 0
-    @test H._boris_upper_mul(0.0, 1.0) == H._boris_upper_div(0.0, 1.0) == 0
-    @test H._boris_lower_product(1.0, 0.0) == H._boris_product_error(0.0, 1.0, 0.0, 0.5, 0.25) == 0
+    @test H._boris_upper_mul(0.0, 1.0) == H._boris_lower_product(1.0, 0.0) == 0
+    @test H._boris_product_error(0.0, 1.0, 0.0, 0.5, 0.25) == 0
 end
 
 @testset "A stored quotient is recognized as exact" begin

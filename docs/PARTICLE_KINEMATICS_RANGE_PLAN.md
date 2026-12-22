@@ -63,8 +63,8 @@ checks writes against later velocity and field reads. Overlapping components,
 field aliases and repeated-index views are not rejected: they fall back to
 per-particle scalar guards. Shock loops gather per particle, so their
 certificate uses grid maxima and conservatively rejects particles at rest in a
-nonzero electric field. Relativistic batch certificates also require every
-velocity component to be at most `c/4`.
+nonzero electric field. Relativistic kicks and priming have no batch
+certificate, so every particle takes the guarded evaluation.
 
 **Devices.** Metal kernels call the native `_boris_kick_native` and
 `_particle_coordinate_native` with no guard or fallback on the device. Before a
@@ -129,15 +129,14 @@ unsupported. Inputs are rejected before any particle or field changes;
 checkpoint validation of the electromagnetic steppers applies the same check
 to electrons and mobile ions.
 
-**Output publication.** Boris and priming (scalar, cold, native and batch
-paths) publish a supported native result or re-evaluate through the guarded or
-cold owner. If the result is still outside the domain they raise
-`ArgumentError`. There is no clipping, tolerance change or hidden momentum. An
-accurately rounded component can land exactly on `c` (for example an axial
-kick from rest); that case is rejected, not moved inward. Generic-precision
-radiation stages three velocity copies and publishes after every particle
-passes. Initialization checks every required relativistic species before
-resizing, deposition or clock reset.
+**Output publication.** Boris and priming publish a supported native result or
+re-evaluate through the cold owner. If the result is still outside the domain
+they raise `ArgumentError`. There is no clipping, tolerance change or hidden
+momentum. An accurately rounded component can land exactly on `c` (for example
+an axial kick from rest); that case is rejected, not moved inward.
+Generic-precision radiation stages three velocity copies and publishes after
+every particle passes. Initialization checks every required relativistic species
+before resizing, deposition or clock reset.
 
 **Public step rollback.** A relativistic `step_empic!` keeps a lazy undo cache
 for standard writable CPU arrays and views: every species' x, v, weight, id,
@@ -164,9 +163,7 @@ never clips.
 the unchanged `_boris_rel_momentum` expression with first-order errors, and for
 the remaining kicks with residual-bounded double-word centers. Scalar admission
 needs the four-ulp normwise bound, a finite exact-result margin and a supported
-output. The batch admission used by
-both EMPIC kick owners combines the range predicate with an aggregate finite-c
-error bound, so range-only callers cannot bypass it.
+output.
 
 **Priming certificate.** Relativistic priming evaluates
 

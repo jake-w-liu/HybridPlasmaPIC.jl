@@ -447,9 +447,10 @@ other values throw an `ArgumentError` before any particle changes. Kicks and
 drifts follow the normwise range contract of [`boris_kick`](@ref). The drift
 classifies nearest-even overflow from the exact stored operands, retaining
 valid finite native bits and repairing nonfinite native results with one exact
-rounding. A fused reduction over the batch certifies the
-common case, which then runs the native vectorized loops (bitwise unchanged);
-otherwise every particle takes the guarded evaluation.
+rounding. A fused reduction over the batch admits the
+native vectorized loops for particles at rest, neutral particles and cold beams.
+In a thermal population every particle takes the guarded evaluation. Both keep
+the bits of an accurate native result.
 """
 function push_uniform!(ps::ParticleSet{D,T}, E::NTuple{3}, B::NTuple{3}, dt::Real) where {D,T}
     _check_particle_storage_axes(ps)

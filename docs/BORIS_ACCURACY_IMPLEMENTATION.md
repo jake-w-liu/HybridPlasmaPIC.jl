@@ -89,9 +89,10 @@ remain valid inputs, and their read/write order is unchanged.
 
 ## Relativistic EMPIC
 
-When the batch bound fails, each kick is first checked with the first-order
-rounding error of its native result, including that of the initial Lorentz
-factor. A double-double replay and the BigFloat tier follow for the rest.
+There is no certificate for a whole batch. Each kick is first checked with
+the first-order rounding error of its native result, including that of the
+initial Lorentz factor. A double-double replay and the BigFloat tier follow
+for the rest.
 
 Relativistic priming and kicks carry the original factors into range repair
 and finite-output publication. Their native expression still uses the
