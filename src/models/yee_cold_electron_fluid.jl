@@ -1339,7 +1339,6 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
             throw(ArgumentError("cold-electron time step is fixed after the first accepted step"))
         end
         time, step = _validated_step_clock(model.time[], model.step[], dtT)
-        time > model.time[] || throw(ArgumentError("cold-electron clock must advance"))
         h, dx = _exact_rational(dtT), _exact_rational(only(model.g.dx))
         mass, q = _exact_rational(model.electron_mass), _exact_rational(model.electron_charge)
         c = _exact_rational(model.c)
