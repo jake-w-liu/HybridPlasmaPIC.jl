@@ -104,6 +104,7 @@ changed(changes) = record -> merge(record, changes)
         (message, on_rank(0, message), manifest, damage) for (message, damage) in [
             "manifest must be an ordinary file" => relink,
             "contains unsupported fields" => envelope((; extra = 1)),
+            "missing required fields" => path -> serialize(path, (; a = 1, b = 2, c = 3, d = 4)),
             "unsupported Model manifest envelope" => envelope((; schema = 2)),
             "unsupported Model manifest envelope" => envelope((; model = :other)),
             "unsupported Model manifest envelope" => envelope((; payload = "")),

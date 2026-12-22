@@ -55,6 +55,10 @@ bound from rounding or from the order of the method, and check the order with tw
 **The smallest problem that can fail.** Use a few cells, a few particles and one or two steps.
 Long physical studies belong in [`validation`](../validation/README.md).
 
+**Numbers that differ.** Give a grid unequal cell sides whose product is not one, and give each
+component, species and cell its own value. A cell side of one hides a factor that is divided
+instead of multiplied, and equal components hide an exchanged index.
+
 ## How much to test
 
 | Level | Cover |
@@ -76,8 +80,26 @@ Two contracts hold for every model, and `TestSupport` checks them:
 Invalid arguments go into one `check_inputs(message => operation, ...)` table with one row for
 each separate check in the source. The message shows that the intended check failed.
 
+`TestSupport` also holds `in_directory(f)` for temporary files, `contents(values...)` for
+comparing a model that is too damaged for a checkpoint, and `without_subnormals(f)` for a
+processor mode that the exact arithmetic refuses.
+
 Allocations are tested only for functions that promise not to allocate, with
 `allocations(f, arguments...)`. Time is measured in [`benchmark`](../benchmark), never in a test.
+
+## Tests on several ranks
+
+The files in `mpi` share one launch on 4 ranks, which also shares their compilation.
+`support/pencil_fields.jl` holds the helpers for fields that are divided between the ranks.
+
+- Give each cell and each particle a value that follows from its global index or its ID. Every
+  rank can then check its own part, and nothing has to be gathered.
+- When only rank 1 finds an error, the other ranks must report that another rank failed.
+  `on_rank(1, message)` is the message that each rank expects.
+- A failed test on any rank ends the launch. Never put a call that waits for the other ranks
+  into a `finally` block, because it would wait forever.
+- `check_restart` also handles checkpoints with one file per rank. It damages the file of
+  rank 1, and `refused_manifests` changes the record that describes the files of all ranks.
 
 ## Budgets
 

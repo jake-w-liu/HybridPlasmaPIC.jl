@@ -156,6 +156,7 @@ has_marks(model) = is_marked(components(model)) && (model.time[], model.step[]) 
             "c does not match the model" => () -> load!(wave(; c = 3)),
             "c does not match the model" => () -> load!(wave(; c = 3); repartition = true),
             "owned_ranges does not match the model" => () -> load!(sliced),
+            on_rank(1, "must be Bool") => () -> load!(sliced; repartition = faulty(1, true)),
         )
         # Each slice comes from two files.
         @test load!(sliced; repartition = true) === sliced
