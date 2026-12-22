@@ -2,7 +2,7 @@
 
 The suite shows that every public function and every code path does what its documentation
 says. It must also stay small and fast, because a slow suite is run rarely and a long one is
-not read. A complete run of the main workflow takes about ten minutes.
+not read. A complete run of the main workflow takes 7 to 11 minutes.
 
 ## Running
 

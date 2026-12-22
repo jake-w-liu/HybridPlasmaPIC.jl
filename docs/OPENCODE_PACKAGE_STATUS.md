@@ -7,9 +7,11 @@ scopes are in the [support matrix](OPENCODE_SUPPORT_MATRIX.md#model-family-rows)
 The frozen `handoff/2026-11-09/WORK_PACKAGES.json` is the original packet and
 is not rewritten here.
 
-The December 19 CI baseline is [`e9c56c32`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433756484).
-All 28 jobs passed on the Julia 1.13 line, including the two-rank extended
-physical-pencil suite. Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
+The December 23 CI baseline is [`4ea87757`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51184962681).
+All 11 jobs passed in 7 minutes: eight groups of tests on Julia 1.13.5, which
+include those on 4 MPI ranks, the formatter, and two for the CUDA extension
+without a GPU.
+Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.
 
@@ -40,7 +42,7 @@ CI on the current revision or scientific acceptance.
 | ID | Package | State | Current scope | Still open | Guide |
 | --- | --- | --- | --- | --- | --- |
 | [P00](OPENCODE_IMPLEMENTATION_HANDOFF.md#p00) | Freeze and reconcile | complete | The November handoff artifacts, protected files and source tree hash were verified before work began. | — | [Handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md) |
-| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | complete | [All 28 jobs passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433756484) at `e9c56c32`. [Group 11](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50433756484/job/155613277356) passed Aqua and JET on Julia 1.13.5 with zero package reports and 79 total against the cap of 86. | — | [CI](CI.md) |
+| [P01](OPENCODE_IMPLEMENTATION_HANDOFF.md#p01) | CI and compiler regressions | complete | [All 11 jobs passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51184962681) at `4ea87757`. [One of them](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51184962681/job/158088944172) passed Aqua and JET on Julia 1.13.5 with zero package reports and a total within the cap of 86. | — | [CI](CI.md) |
 | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) | Serial collision resources | science accepted | `particles/collisions.jl`, `particles/coulomb_scattering.jl` and `particles/coulomb_local.jl` in `test/` compare BGK, Coulomb, MCC and ionization with the published laws for recorded random numbers. They cover unequal weights, odd populations, extreme scales, rollback and aliasing. | [M013](LOCAL_COULOMB.md#serial-resource-campaign) passed all 60 candidate comparisons and 64 timing controls. Process memory is open: the latest runs failed 4 of 18 Float32 pairs, none on growth, and 5 of 18 Float64 pairs, one of them on growth. | [Local Coulomb](LOCAL_COULOMB.md) |
 | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) | Rank/device collisions | source reviewed | Native-pencil ES and EM can use stable global-cell Coulomb streams with matching or changed-layout restart. Stock-RNG restore onto a changed layout requires `rng_redistribution = :sha256_destination_rank_reseed_v1`. The CIC, TSC or PCS pencil hybrid composes the seeded stream with every native closure, constant resistivity and antenna (native schema 10). Resident CUDA and Metal ES own same-species Coulomb pairs and triplets (5/6) and one matched cross-species channel with a common positive marker weight and unequal physical masses (7/8). Both backends support stochastic unequal positive marker weights in self and cross scattering (9–12). Optional occupancy reuse assigns disjoint chains to device threads with equal (15/16) or stochastic weights (19/20). | Rank and device statistics, additional cross channels, broader coupled solvers. | [Global stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) |
 | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) | Bounded Yee families | science accepted | `fields/yee_fields.jl`, `models/maxwell_vacuum.jl` and `diagnostics/yee_diagnostics.jl` compare operators, steps, energy and flux with exact arithmetic and check a cavity mode. The longitudinal, EM, impact and absorbing Yee PIC tests check continuity, work, refinement, rollback and restart. | Resource acceptance (G9) of the exact-rational deposition; final audit. Broader scope sits in P05–P07. | [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) |
