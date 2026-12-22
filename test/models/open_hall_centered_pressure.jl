@@ -483,8 +483,11 @@ end
         "requires singleton transverse axes" => () -> thermal(; transport = :planar_donor),
         "must be strictly positive" => () -> model(:fluxes; pe = zeros(CELLS)),
         "pressure seed crosses a finite" => () -> model(:fluxes; pe = fill(NaN, CELLS)),
-        "donor_entropy requires planar" =>
-            () -> open_hall_diagnostics(first(ready(:fluxes)); donor_entropy = true),
+        # This gas has the energy 1/4. A model may start with any positive energy.
+        "donor_entropy requires planar" => () -> open_hall_diagnostics(
+            first(ready(:fluxes; pe = fill(1 / 64, CELLS)));
+            donor_entropy = true,
+        ),
         "histories are inconsistent" => () -> step_after(st -> st.fields.pe[1] = 2),
         "admissible pressure" => () -> step_after(st -> st.fields.pe[1] = 0),
         "E differs from completed pressure" => () -> save_after(st -> st.fields.E[1][1] = 2),
