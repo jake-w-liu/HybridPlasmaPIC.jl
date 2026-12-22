@@ -122,6 +122,8 @@ Base.parent(a::SharedSelection) = a.data
     with(r, ps) = Base.setindex!(copy(ranks), ps, r)
     lost_position = population(1:2)
     lost_position.x[1][2] = Inf
+    untagged = population(1:2)
+    pop!(untagged.tag)
     nonfinite = HybridPlasmaPIC._has_nonfinite_particle_positions
     @test nonfinite(lost_position) && !nonfinite(ranks[1])
     # One particle in a box with one rank, with positions of the given storage.
@@ -140,6 +142,8 @@ Base.parent(a::SharedSelection) = a.data
         "rank 4 particle mass" =>
             () -> migrate_particles!(with(4, population(1:2; m = 1)), GRID, LAYOUT),
         "x[1][2] must be finite" => () -> migrate_particles!(with(4, lost_position), GRID, LAYOUT),
+        "array tag must use one-based axes 1:2" =>
+            () -> migrate_particles!(with(3, untagged), GRID, LAYOUT),
         "storage must be independent of the source" =>
             () -> shared(SharedSelection(left, left), SharedSelection(right, right)),
         "components must have independent storage" =>

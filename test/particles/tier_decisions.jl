@@ -201,15 +201,18 @@ end
     for T in (Float32, Float64), k in (2, 6, 12)
         c, gap = T(1.5), exp2(k - precision(T))
         v, weak = T.(c .* (0.6, -0.48, 0.64) .* (1 - gap)), T.((0.01, 0.02, 0.01))
-        factor, dt = H._BorisSpeciesFactors(T(1), T(1), T(1)), T(0.01)
-        V, E, out = fill(v, N), fill(weak, N), fill(v, N)
+        dt, V, E = T(0.01), fill(v, N), map(x -> fill(x, N), weak)
         ps = ParticleSet{1,T}(N; q = 1, m = 1)
         foreach(fill!, ps.v, v)
         supported(v) = H._subluminal_velocity_supported(v, c, sum(abs2, v ./ c))
+        function kick() # Each kick starts from the same velocities.
+            foreach(fill!, ps.v, v)
+            return H._push_empic_velocities!(ps, E, E, dt, true, c)
+        end
         for (name, f) in (
             "check" => () -> count(supported, V),
-            "kick" => () -> run!(out, H._boris_rel, V, E, E, factor, dt, c),
             "drag" => () -> apply_radiation_reaction!(ps, weak, weak, dt; K = floatmin(T), c),
+            "kick" => kick,
         )
             print("[light] $T 1 - |v|/c = 2^", k - precision(T), " $name ")
             println(nanoseconds(f, N), " ns ", bytes(f) / N, " bytes")

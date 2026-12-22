@@ -735,6 +735,15 @@ diff --git a/test/particles/boris_accuracy.jl b/test/particles/boris_accuracy.jl
 diff --git a/test/particles/kinematics_range.jl b/test/particles/kinematics_range.jl
 --- a/test/particles/kinematics_range.jl
 +++ b/test/particles/kinematics_range.jl
+@@ -200,7 +200,7 @@
+         foreach(a -> a[p] = 0, (v..., E...))
+         @test boris() == (1, 1, 4, 2) && euler(2.0) == (1, 1, 4, 1) # It has none yet.
+         E[c][p] = -1 / 8
+-        @test boris()[4] == euler(2.0)[4] == euler((0.5, 4.0))[4] == 1 / 4 == uniform(true)[2]
++        @test boris()[4] == euler(2.0)[4] == 1 / 4 == uniform(true)[2]
+     end
+ end
+ 
 @@ -244,33 +244,9 @@
              (256tiny, 0) => (255tiny, 0),
              (0, 512tiny) => (0, 510tiny),

@@ -18,10 +18,12 @@ const Q = Rational{BigInt}
         apply_periodic!(ps, (0, 1), (1.0, 1.125))
         @test ps.x == (zeros(5), ones(5))
     end
-    ps = ParticleSet{2,Float64}(1)
+    ps, line = ParticleSet{2,Float64}(1), ParticleSet{1,Float64}(1)
     ps.x[1] .= 5
     ps.x[2] .= NaN
+    line.x[1] .= NaN
     check_inputs(
+        "x[1][1] must be finite" => () -> apply_periodic!(line, (0,), (1,)),
         "x[2][1] must be finite" => () -> apply_periodic!(ps, (0, 0), (1, 1)),
         "hi[2] must be greater than lo[2]" => () -> apply_periodic!(ps, (0, 1), (1, 1)),
     )
