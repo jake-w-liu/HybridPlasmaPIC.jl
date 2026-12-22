@@ -1,4 +1,9 @@
-# Launch on two ranks with the current project and a separate baseline checkout.
+# Bytes and allocations of one migration on two ranks, compared with an older revision, which
+# must produce the same particles.
+#
+#   mpiexec -n 2 julia --project=. benchmark/migration_allocations.jl BASELINE
+#
+# The baseline is commit 89657ff2.
 using HybridPlasmaPIC
 import MPI
 
@@ -50,8 +55,9 @@ for T in (Float32, Float64), stride in (8, 1)
     before, after = sample(old, T, n, stride), sample(new, T, n, stride)
     same = isequal(before.data, after.data) && last(after.data).moved == 2 * (n ÷ stride)
     smaller = after.bytes < before.bytes && after.allocations < before.allocations
-    if MPI.Comm_rank(world) == 0
-        println((; T, n, stride, before = cost(before), after = cost(after), same, smaller))
-    end
+    result = (; T, n, stride, before = cost(before), after = cost(after), same, smaller)
+    results = MPI.gather(result, world)
+    foreach(println, something(results, ())) # Only rank 0 receives them.
+    flush(stdout)
     MPI.Allreduce(Int(same && smaller), min, world) == 1 || error("Migration comparison failed")
 end
