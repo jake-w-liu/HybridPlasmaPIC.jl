@@ -1,12 +1,12 @@
 # A plasma of two flowing ion populations in a small toroidal annulus, which a source can heat.
 
-ring(T = Float64) = ToroidalAnnulusGrid((3, 4, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T)
+ring(T = Float64) = ToroidalAnnulusGrid((3, 5, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T)
 
 # Further populations and the options of the model are given by the caller.
 function annulus(T = Float64; others = ParticleSet{3,T}[], options...)
     mesh, species = ring(T), ParticleSet{3,T}[]
     for (q, m, number_density) in ((1, 1, T(3 / 4)), (2, 3, T(1 / 4)))
-        p = ParticleSet{3,T}(2 * 4 * 3; q, m)
+        p = ParticleSet{3,T}(2 * 5 * 3; q, m)
         velocity = T.((1 / 64, -1 / 128, 1 / 32))
         load_toroidal_annulus_cold!(p, mesh; number_density, velocity)
         push!(species, p)

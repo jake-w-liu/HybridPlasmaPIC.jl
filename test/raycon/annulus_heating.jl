@@ -6,7 +6,7 @@ const Q = Rational{BigInt}
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 annulus(; shape...) =
-    ToroidalAnnulusGrid((3, 4, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = Float64, shape...)
+    ToroidalAnnulusGrid((3, 5, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = Float64, shape...)
 const MESH = annulus()
 const PROBLEM = H.Raycon.cmod_parameters()
 const UNITS =
@@ -55,11 +55,11 @@ end
     ("triangular", (; radial_shift = 1 / 32, triangularity = 1 / 8)),
 )
     # Linear weights reproduce the coordinates of the middle of the segment.
-    mesh, (xi, turn) = annulus(; shape...), (0.1, 0.4)
+    mesh, (xi, turn) = annulus(; shape...), (0.1, 0.3)
     R, _, Z = to_cartesian(mesh, (xi, turn, 0.0))
     power = ions(mesh, trace(path([(R, Z), (R, Z)], [0 0.1; 0 0.2; 0 0]))).node_power
     @test 3 * sum(power) == Q(0.2) / 4
-    middle = [sum(power .* node) for node in (0:2, (0:3)')] ./ sum(power) .* mesh.dx[1:2]
+    middle = [sum(power .* node) for node in (0:2, (0:4)')] ./ sum(power) .* mesh.dx[1:2]
     @test Float64.(middle) ≈ [xi, turn] atol = 1e-14
 end
 
@@ -67,7 +67,7 @@ end
     # The plasma rests in equilibrium, so its kinetic energy is the work on the ions.
     h, rate = 1 / 1024, Q(1 // 1024)
     function heated(; source...)
-        p = ParticleSet{3,Float64}(2^3 * 2 * 4 * 3; q = 1, m = 2)
+        p = ParticleSet{3,Float64}(2^3 * 2 * 5 * 3; q = 1, m = 2)
         load_toroidal_annulus_cold!(p, MESH; number_density = 1, particles_per_cell = (2, 2, 2))
         beta0 = toroidal_annulus_vacuum_flux(MESH; strength = 1.0)
         plasma = (; beta0, pe0 = fill(1 / 8, MESH.n), pressure_reservoir = (1 / 8, 1 / 8))

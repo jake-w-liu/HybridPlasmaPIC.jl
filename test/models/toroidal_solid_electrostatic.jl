@@ -183,9 +183,11 @@ end
 end
 
 @testset "The field accelerates each particle by q*E/m" begin
-    # One particle rests on the axis, where the field is the mean over the adjoining triangles.
+    # The first particle leaves the axis upwards. On the axis the field is the mean over the
+    # adjoining triangles. The other particles start at rest.
     places = [(0.0, 0.0); [Tuple(centroid(BOXED, k)) for k in eachindex(BOXED.triangles)]]
-    ions = markers(places, fill((0, 0, 0), 8); q = 2, m = 1 / 2, weight = 1:8)
+    velocity = [(0, 0, 2.0^-12); fill((0, 0, 0), 7)]
+    ions = markers(places, velocity; q = 2, m = 1 / 2, weight = 1:8)
     st = started(BOX, [ions]; permittivity = 3)
     fields = map(eachindex(BOXED.triangles)) do k
         gradient = functions_at(BOXED, k, POINTS[1]).gradient
@@ -194,13 +196,13 @@ end
     end
     h = 2.0^-16
     step!(st, h)
-    found = [[ions.v[1][i], ions.v[3][i]] ./ (4h) for i = 1:8]
+    found = [[ions.v[1][i], ions.v[3][i] - velocity[i][3]] ./ (4h) for i = 1:8]
     fan = filter(k -> 1 in BOXED.triangles[k], eachindex(fields))
     axis = sum(k -> prod(fields[k]), fan) / sum(k -> fields[k][2], fan)
     # The first particle feels the second half of its kick in the triangle that it enters.
     entered = only(filter(fan) do k
         shares = functions_at(BOXED, k, POINTS[1]).gradient
-        return all(g -> along(g, axis .* h .- centroid(BOXED, k)) > -1 / 3, shares)
+        return all(g -> along(g, (0, h) .- centroid(BOXED, k)) > -1 / 3, shares)
     end)
     expected = [[(axis + fields[entered][1]) / 2]; first.(fields)]
     @test all(<=(1e-7), map(gap, found, expected))

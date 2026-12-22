@@ -29,7 +29,7 @@ function setup(ions...; T = Float64, shaping...)
     units = PlasmaUnits(base.n[1], 1.0, 2prob.cnst.mp, prob.cnst.e, 4e-7 * pi, prob.cnst.c)
     di = inertial_length(units)
     shape = (R0 = 0.67 / di, r_inner = 0.04 / di, r_outer = 0.14 / di, elongation = 1.6)
-    mesh = ToroidalAnnulusGrid((3, 4, 3); shape..., shaping..., T)
+    mesh = ToroidalAnnulusGrid((3, 5, 3); shape..., shaping..., T)
     direction = (s = 0.4, theta = 0.001, kr = -31.5 * di, kz = 0.0)
     launch = (; direction..., sigma_span = 8e-3, max_conversions = 0)
     # The model measures the temperature in this unit.
@@ -145,7 +145,7 @@ end
 # Two opposed beams in every cell, which give the ions a temperature.
 function beams((; mesh), q, m, number_density, temperature)
     T = typeof(mesh.R0)
-    p = ParticleSet{3,T}(2^3 * 2 * 4 * 3; q, m)
+    p = ParticleSet{3,T}(2^3 * 2 * 5 * 3; q, m)
     loading = (; number_density = T(number_density), particles_per_cell = (2, 2, 2))
     load_toroidal_annulus_cold!(p, mesh; loading...)
     foreach(v -> v .= sqrt(T(temperature / m)) .* (-1) .^ eachindex(v), p.v)
@@ -200,7 +200,7 @@ const STEP = 1 / 1024
     @test result.last_debit == Q(STEP) * POWER
     @test [receiver.population for receiver in result.receivers] == [2, 1]
     for receiver in result.receivers
-        arrived = [Q(STEP) * receiver.gain_one_node_power[i, j] for i = 1:3, j = 1:4, _ = 1:3]
+        arrived = [Q(STEP) * receiver.gain_one_node_power[i, j] for i = 1:3, j = 1:5, _ = 1:3]
         taken = iszero.(receiver.pending_energy)
         @test receiver.pending_energy == ifelse.(taken, 0, arrived)
         @test receiver.last_work.ideal == sum(arrived[taken]) > 0
@@ -283,7 +283,7 @@ const JOINT = [
             isempty(walls) && break
             # The first particle reaches the inner wall and the last one the outer wall.
             gap, width = T(2)^-16, case.mesh.L[1]
-            for (slot, xi, wall, far) in ((1, gap, 0, width), (192, width - gap, width, 0))
+            for (slot, xi, wall, far) in ((1, gap, 0, width), (240, width - gap, width, 0))
                 p.x[1][slot] = xi
                 angles = (p.x[2][slot], p.x[3][slot])
                 place(x) = to_cartesian(case.mesh, (T(x), angles...))

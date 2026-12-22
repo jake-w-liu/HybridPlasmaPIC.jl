@@ -12,7 +12,7 @@ const STEP = 1 / 1024
 # The power density grows along the radius and the angle. A part of the power misses the annulus.
 function heat(T = Float64; scale = 1, envelope = nothing, limit = nothing)
     mesh = ring(T)
-    density = [Q(i + j, 64) * scale for i = 1:3, j = 1:4]
+    density = [Q(i + j, 64) * scale for i = 1:3, j = 1:5]
     # The three toroidal cells have equal volumes.
     volume(I) = H._tah_volume(mesh, CartesianIndex(I, 1))
     inside = 3 * sum(I -> density[I] * volume(I), CartesianIndices(density))

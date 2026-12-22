@@ -49,7 +49,7 @@ end
         ions.weight[p] = weight
     end
     before = map(copy, ions.v)
-    power = Q[0 0 0 0; 1//4 1//2 1//8 0; 0 1//16 0 0]
+    power = Q[0 0 0 0 0; 1//4 1//2 1//8 0 0; 0 1//16 0 0 0]
     pending = zeros(Q, mesh.n)
     pending[2, 1, 1], pending[1, 1, 2] = 1 // 32, 1 // 64
     pending[1, 3, 1] = 1 // big(2)^200
@@ -104,7 +104,7 @@ const STEP, SITE = 1 / 1024, (2, 2, 2)
 # The launch lasts one and a half steps. All its power in the annulus goes to one ring of nodes.
 const RATE, LIMIT = Q(1 // 16), 3Q(STEP) / 2
 function source()
-    power = zeros(Q, 3, 4)
+    power = zeros(Q, 3, 5)
     power[2, 2] = RATE
     # The third population, with the charge 3 and the mass 5, is the second one of the ray.
     receiver, shares = (3, 2, 3.0, 5.0), (Q(1 // 4), 3RATE, Q(1 // 64))
@@ -141,7 +141,7 @@ report(run) = toroidal_annulus_diagnostics(run...).ion_rf_heating
         # A single ion cannot take heat, so it moves as without heating.
         @test isempty(differences(moved(run), moved(cold)))
         result, exposure = report(run), min(k * Q(STEP), LIMIT)
-        waiting = zeros(Q, 3, 4, 3)
+        waiting = zeros(Q, 3, 5, 3)
         waiting[2, 2, :] .= exposure * RATE
         @test result.pending_energy == waiting
         @test iszero(result.cumulative_work.ideal)
