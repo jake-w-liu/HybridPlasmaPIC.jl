@@ -1,13 +1,12 @@
 # The plasma of the tests of the implicit hybrid model.
 const H = HybridPlasmaPIC
+include("electron_equations.jl")
 # The code of these files runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # The cells are so small that one step turns the shortest whistler by 20 radians, and only an
 # implicit step stays stable.
-const CELLS, LENGTHS, STEP = (5, 3), (5 / 8, 1 / 2), 1 / 16
-const SPACING = LENGTHS ./ CELLS
-const VOLUME = prod(SPACING)
+const STEP = 1 / 16
 const GUIDE, DRIFT, REST = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8), (0, 0, 0)
 
 # The gain of the heating rises from 0 to 1 in one unit of time and falls back in another.

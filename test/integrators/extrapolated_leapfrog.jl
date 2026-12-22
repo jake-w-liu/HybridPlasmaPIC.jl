@@ -244,6 +244,12 @@ end
     report = electron_conduction_diagnostics(plasma(best; c, drift = 0)...)
     @test report.channel_dissipation ≈ 2CELL * c * (saturated(1 + c) + saturated(1 - c)) rtol =
         64eps()
+    # Without a preferred direction the field does not matter.
+    equal = (; κ_parallel = 3, κ_perpendicular = 3)
+    isotropic = FieldAlignedFluxLimitedConductingElectrons(5 / 3; equal..., LIMIT...)
+    report = electron_conduction_diagnostics(plasma(isotropic; c, drift = 0)...)
+    flux = heat_flux(3, c, 1 + c) + heat_flux(3, c, 1 - c)
+    @test report.channel_dissipation ≈ 2CELL * c * flux rtol = 64eps()
     # At the temperatures 1, 4, 16 and 4 the Nyquist wave also cools the coldest node.
     st, ions = plasma(LIMITED; p = [1, 1 / 1024, 16, 1 / 1024], drift = 0, nfloor = 1e-6)
     ions.x[1] .= CELL .* (0:3)
