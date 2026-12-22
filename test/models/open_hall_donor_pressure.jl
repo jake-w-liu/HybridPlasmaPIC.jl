@@ -376,7 +376,7 @@ const DAMAGED = (
         "energy differs from the preceding" => in_row(up, :opening_pressure, 1),
         "replay rejected its pressure step" => in_row(_ -> 1e9, :opening_velocity_x, 3),
         "failed pressure discrepancy gate" => in_row(_ -> 4.0, :opening_velocity_x, 3),
-        "failed bath discrepancy gate" => in_row(_ -> 19 / 64, :opening_density, 5),
+        "failed bath discrepancy gate" => in_row(_ -> 0.26, :opening_density, 5),
         "work differs from its donor replay" => in_row(x -> x + 1e-9, :opening_velocity_x, 3),
         "face heat differs from its donor replay" => link_exchange(1),
         "reservoir energies or heat differ" => bath_exchange(1),
@@ -439,7 +439,7 @@ end
         end
     end
     for (name, coefficient) in ((:planar, 1 / 4), (:tensor, 1 / 8))
-        @test obstacle(name, 4.0) == :donor_transport_bound
+        @test obstacle(name, 3 / 2) == :donor_transport_bound
         # In a leg of the length 1/8 the bath gives away all of its heat.
         heat_capacity = across(name) * coefficient / 8
         right = (; coefficient, temperature = 1 / 8, heat_capacity)
