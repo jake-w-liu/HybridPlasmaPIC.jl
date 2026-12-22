@@ -71,6 +71,8 @@ end
     )
         check_rejected(() -> step!(st, ions, dt), message, st, ions)
     end
+    shifted = view([ions[1:1]; ions], Base.IdentityUnitRange(2:4))
+    @test_throws "offset arrays are not supported" step!(st, shifted, STEP)
 end
 
 @testset "A model that was changed by hand is refused" begin
@@ -211,6 +213,7 @@ end
         "require finite matching arrays" => s -> (s.fields.ninv[1] = 0; s),
         "require finite matching arrays" => s -> (s.fields.pe[1] = -1; s),
         "geometry roles overlap" => s -> merge(s, ions(s; x = s.species[1].x[[1, 2, 2]])),
+        "normal magnetic boundary data changed" => s -> (s.beta[1][1] += 1; s),
         "retains live mutable storage" => s -> merge(s, (; st.last_report)),
         "overlaps live public/private" => s -> merge(s, (; beta = (alias, s.beta[2:3]...))),
         "reconstruction failed its relative gate" => s -> (s.fields.E[1][1] += 1; s),
