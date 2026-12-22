@@ -4,9 +4,9 @@ const H = HybridPlasmaPIC
 const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
-once(x) = H._from_exact(Float64, x)
 
 const LENGTHS, STEP, CHARGE, MASS = (2.0, 3.0), 1 / 8, 2.0, 3.0
+once(law, x) = H._from_exact(law.T, x)
 
 # Follow one ion from wall to wall. At each arrival the wall keeps the fraction f of the
 # weight, and the ion returns with the rest, rounded once. An ion whose normal energy does
@@ -18,7 +18,7 @@ function follow(x, u, w, law)
         flight = ((side == 2 ? Q(LENGTHS[1]) : Q(0)) - x) / u
         flight <= left || break
         blocked = Q(MASS) * u^2 / 2 <= Q(CHARGE) * law.potential[side]
-        kept = blocked ? w : Q(once(w * (1 - law.fraction[side])))
+        kept = blocked ? w : Q(once(law, w * (1 - law.fraction[side])))
         push!(events, (; side, u, w, kept, blocked))
         iszero(kept) && return (; events, side, x, u, w)
         x, u, w, left = x + u * flight, -u, kept, left - flight
@@ -46,7 +46,7 @@ function receipt(side, path, v, law)
     struck = filter(e -> 0 < fraction < 1 && !e.blocked, back)
     rounding(e) = Q(MASS) * abs(e.kept - e.w * (1 - fraction))
     landed = path.side == 0 && !isempty(own) && last(path.events).side == side
-    shift = landed ? Q(once(path.x)) - path.x : Q(0)
+    shift = landed ? Q(once(law, path.x)) - path.x : Q(0)
     collected = taken(own, v)
     normal = total(e -> Q(MASS) * (e.w - e.kept) * e.u^2 / 2, own)
     work = -law.potential[side] * collected[3]
@@ -71,12 +71,12 @@ end
 
 # Positions and speeds on a coarse lattice start on a wall, or arrive at it exactly at the end
 # of the step or exactly with the energy of the potential step. The other ions need rounding.
-# The weight 5e-324 vanishes if half of it is absorbed and stays if a quarter is absorbed.
-function ion(rng, k)
+# The smallest weight vanishes if half of it is absorbed and stays if a quarter is absorbed.
+function ion(rng, T, k)
     lattice = iseven(k)
-    x = lattice ? (rand(rng, 0:8) / 4, rand(rng, 0:11) / 4) : (2rand(rng), 3rand(rng))
-    v = lattice ? Tuple(rand(rng, -20:20, 3) .* 2.0) : Tuple(24 .* randn(rng, 3))
-    return x, v, k % 5 == 0 ? nextfloat(0.0) : rand(rng)
+    x = lattice ? (rand(rng, 0:8) / 4, rand(rng, 0:11) / 4) : (2rand(rng, T), 3rand(rng, T))
+    v = lattice ? 2 .* rand(rng, -20:20, 3) : 24 .* randn(rng, T, 3)
+    return T.(x), Tuple(T.(v)), k % 5 == 0 ? nextfloat(zero(T)) : rand(rng, T)
 end
 
 # All numbers of a record in the order of its fields.
@@ -87,21 +87,22 @@ exact(value) = value === :absorbing ? Q(1) : value in (:specular, nothing) ? Q(0
 
 # Send ions of the second of two species through one step and compare each of them, the
 # receipts of all walls and the total loss with the sums over the single arrivals.
-function check_law(boundary, potential = (nothing, nothing); count = 100)
-    walls = H._open_hall_ion_boundary(boundary, Float64, 64; sheath_potential = potential)
-    law = (fraction = map(exact, boundary), potential = map(exact, potential))
-    rng, ions = Xoshiro(17), ParticleSet{2,Float64}(0; q = CHARGE, m = MASS)
+function check_law(boundary, potential = (nothing, nothing); T = Float64, count = 100)
+    walls = H._open_hall_ion_boundary(boundary, T, 64; sheath_potential = potential)
+    law = (; T, fraction = map(exact, boundary), potential = map(exact, potential))
+    rng, ions = Xoshiro(17), ParticleSet{2,T}(0; q = CHARGE, m = MASS)
+    box = (T(STEP), Q(STEP), T.(LENGTHS), walls)
     ledger, exits = H._open_hall_empty_ion_wall(walls, 4), [H._OpenHallExchange() for _ = 1:4]
     expected, lost = [zeros(Rational{BigInt}, 21) for _ = 1:4], zeros(Rational{BigInt}, 7)
     for k = 1:count
-        x, v, w = ion(rng, k)
+        x, v, w = ion(rng, T, k)
         path = follow(Q(x[1]), Q(v[1]), Q(w), law)
-        moved = H._open_hall_advance_ion!(ledger, 2, ions, x, v, w, STEP, Q(STEP), LENGTHS, walls)
+        moved = H._open_hall_advance_ion!(ledger, 2, ions, x, v, w, box...)
         @test moved.face == path.side && moved.weight == path.w
         @test moved.velocity == (path.u, v[2], v[3])
         if path.side == 0
-            y = once(mod(Q(x[2]) + Q(v[2]) * Q(STEP), Q(LENGTHS[2])))
-            @test moved.position == (once(path.x), y == LENGTHS[2] ? 0 : y)
+            y = once(law, mod(Q(x[2]) + Q(v[2]) * Q(STEP), Q(LENGTHS[2])))
+            @test moved.position == (once(law, path.x), y == LENGTHS[2] ? 0 : y)
         else
             event = H._open_hall_event(ions, moved.weight, moved.velocity)
             exits[2+path.side] = H._open_hall_exchange_add(exits[2+path.side], event)
@@ -117,7 +118,7 @@ function check_law(boundary, potential = (nothing, nothing); count = 100)
     exited = foldl(H._open_hall_exchange_add, exits)
     loss = H._open_hall_wall_loss(exited, ledger)
     @test loss.count == exited.count && numbers(loss)[2:end] == lost[2:end]
-    run = (; walls, ledger, exits, count)
+    run = (; walls, ledger, exits, count, extent = T(LENGTHS[1]))
     @test validate(run) === nothing
     return run
 end
@@ -126,7 +127,7 @@ validate(run) = H._open_hall_validate_ion_wall(
     run.walls,
     run.ledger,
     run.exits,
-    LENGTHS[1],
+    run.extent,
     run.count,
     [(1.0, 1.0), (CHARGE, MASS)],
 )
@@ -144,6 +145,8 @@ validate(run) = H._open_hall_validate_ion_wall(
     check_law((1 / 4, 1 / 2), (108, -30))
     check_law((1 / 2, :specular), (nothing, 48))
     check_law((:specular, :absorbing), (-60, 0))
+    check_law((:specular, :specular); T = Float32)
+    check_law((1 / 4, 1 / 2), (108, -30); T = Float32)
 end
 
 # Replace some fields of a record.

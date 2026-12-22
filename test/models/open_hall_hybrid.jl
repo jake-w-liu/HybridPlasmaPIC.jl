@@ -239,6 +239,7 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test (d.time, d.step, d.phase) == (st.time[], 2, :synchronous_integer)
     @test d.kinetic == sum(kinetic, species) && d.magnetic == magnetic(f.B)
     @test encloses(d.total_energy_interval, energy(species, f))
+    @test (r.energy_after, s.energy_after) == (s.energy_before, d.total_energy_interval)
     @test d.certified_total == Float64(energy(species, f)) && d.log_bits == 53 + 16
     @test (d.represented_grid_charge, d.physical_particle_charge) == (grid, particles)
     @test d.grid_charge_defect == grid - particles
@@ -262,6 +263,16 @@ end
     @test gone == born .* [1, 1, 1, -1, 1, 1, 1]
     impulse(st) = st.ion_wall_history.last[2].normal_impulse
     @test impulse(moving) - impulse(still) == 2 * born[4]
+end
+
+@testset "The entropy of the electrons is a sum of logarithms of odd numbers and of two" begin
+    # The cells inside have the volume 1, and those at both faces 1/2. With Te = 1/2 the terms
+    # Te*V*n*log(n) of 3 = 3*2^0, 6 = 3*2^1, 1/2 = 2^-1 and 3/4 = 3*2^-2 add up to
+    #     log(3): (2 * 3 + 6)/4 + 6 * 3/8 = 21/4,  log(2): 6/4 - 1/8 - 2 * 6 * 3/8 = -25/8.
+    n = [i == 1 ? 3.0 : i == 5 ? (6.0, 1 / 2)[j] : 3 / 4 for i = 1:5, j = 1:2]
+    terms(n) = H._open_hall_electron_terms(first(model()), (; n))
+    @test terms(n) == Dict(3 => 21 // 4, 2 => -25 // 8)
+    @test_throws "require positive represented density" terms(0 * n)
 end
 
 @testset "Without a seed the magnetic field joins both targets linearly" begin
@@ -381,12 +392,16 @@ end
 
 @testset "A step that cannot be taken leaves the model unchanged" begin
     far = (targets = ((1e308, 0.0), (0.0, 0.0)), sat_speeds = (4.0, 0.0))
+    # Every second sum of such a drift and a random part exceeds the number range.
+    wide = (floatmax(), floatmax())
+    wild = OpenHallReservoir(2.0, 1 / 2, 0.0; COLD..., tangent_drift = wide, tangent_spread = wide)
     for (message, dt, options) in (
         ("rejected level 1 (trial_limit): (segment = 1, error = ", STEP, (; max_levels = 1)),
         ("budget exhausted (limit 12)", STEP, (; max_draws = 12)),
         ("exceed max_births", 1.0, (;)),
         ("exceeds max_particles before transport", STEP, (; max_particles = 58)),
         ("materialized SAT", STEP, far),
+        ("sampled tangent velocity", STEP, (; sources = [(wild, CLOSED), (VAPOR, CLOSED)])),
         ("finite and nonnegative", -STEP, (;)),
         ("finite and nonnegative", NaN, (;)),
         ("disappears at grid precision", big"1e-400", (;)),
@@ -397,15 +412,21 @@ end
     end
 end
 
-@testset "A field that leaves the number range or cannot be projected rejects a level" begin
+@testset "Fields beyond the number range or without a projection are refused" begin
     op, rng = MixedShockOperators((4, 3), LENGTHS), Xoshiro(2)
     st, _ = model(; op, B = nothing, projection_rtol = 1e-300)
     noise() = [randn(rng, 4, 3) for _ = 1:3]
     B, out, large = Tuple(noise()), Tuple(noise()), Tuple(fill(floatmax(), 4, 3) for _ = 1:3)
+    function kick(E, h)
+        st, _ = ready()
+        fill!(st.work.force.E[1], E)
+        return H._open_hall_transport!(st, h, H._open_hall_birth_plan(st, STEP))
+    end
     check_inputs(
         ":projection" => () -> H._open_hall_project_field!(st, out, B),
         ":projection" => () -> H._open_hall_project_rate!(st, out, B, map(copy, B)),
         ":affine_range" => () -> H._open_hall_affine!(out, large, 1.0, 1, (large,), (1,)),
+        "Boris velocity exceeds its finite" => () -> kick(1e308, 100.0),
     )
 end
 
@@ -440,6 +461,11 @@ end
         "binding/cache length differs" => () -> step_after((st, _) -> pop!(st.next_index)),
         "face-source cache length differs" => () -> step_after((st, _) -> pop!(st.alpha)),
         "fields must be finite" => () -> step_after((st, _) -> st.fields.E[1][1] = NaN),
+        "ordinary mixed-grid storage" => () -> step_after((st, _) -> st.fields.n = zeros(4, 2)),
+        "public/private storage roles must be independent" =>
+            () -> step_after((st, _) -> st.fields.n = st.work.endpoint.n),
+        "phase/field references must be independent" =>
+            () -> step_after((st, _) -> st.fields.floor_count = st.work.force.floor_count),
     )
 end
 

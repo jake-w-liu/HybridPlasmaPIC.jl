@@ -177,7 +177,7 @@ end
         op = MixedShockOperators((nodes, 1), (T(nodes - 1) / 2, T(1)))
         physics = HybridModel(IsothermalElectrons(T(0)); de2, η)
         inertia = H._open_hall_make_inertia(op, physics, (T(0), T(0)))
-        ideal, J, push = ntuple(_ -> ntuple(_ -> randn(rng, T, nodes, 1), 3), 3)
+        ideal, J, push = triple(_ -> triple(_ -> randn(rng, T, nodes, 1)))
         E = map(copy, ideal)
         H._open_hall_inertia_filter!(E, inertia, op, J, push)
         D, P = derivative(nodes, 1 / 2), interior(nodes)
@@ -245,14 +245,14 @@ end
 
     st, species = ready()
     inertia, f, unit = st.work.inertia, st.fields, ones(7, 1)
-    triple(a) = (copy(a), copy(a), copy(a))
+    copies(a) = triple(_ -> copy(a))
     bump, spike, large = zero(unit), zero(unit), floatmax() .* unit
     bump[4], spike[4] = 1, -floatmax()
-    filter!(args...) = () -> H._open_hall_inertia_filter!(triple(large), inertia, st.op, args...)
+    filter!(args...) = () -> H._open_hall_inertia_filter!(copies(large), inertia, st.op, args...)
     function rate(B, u; st = st, n = f.n)
         return () -> H._open_hall_inertial_raw_rate!(st, st.work.inertia, B, n, u)
     end
-    tiny, strict = triple(1e-160 .* unit), first(model(; projection_rtol = 1e-300))
+    tiny, strict = copies(1e-160 .* unit), first(model(; projection_rtol = 1e-300))
     preserved(B) = () -> H._open_hall_require_inertial_projection(st, B, f.B)
     work = (outward = (Q(0), Q(0)), equation_residual = Q(0))
     heated = merge(work, (; joule = Q(0)))
@@ -264,9 +264,9 @@ end
     end
     wide = MixedShockOperators((7, 2), (6.0, 1.0))
     check_inputs(
-        "electric field exceeds grid range" => filter!(triple(large)),
-        "ion force exceeds grid range" => filter!(triple(spike), triple(bump)),
-        "inertial_longitudinal_field" => rate(triple(unit), f.ui),
+        "electric field exceeds grid range" => filter!(copies(large)),
+        "ion force exceeds grid range" => filter!(copies(spike), copies(bump)),
+        "inertial_longitudinal_field" => rate(copies(unit), f.ui),
         "Ohm field underflows as a whole" => rate((zero(unit), tiny[2:3]...), tiny; n = unit),
         "inertial_ohm_equation" => rate(f.B, f.ui; st = strict),
         "failed its represented interior equation" => () -> init!(strict),
@@ -280,7 +280,7 @@ end
         "singleton transverse axes and zero magnetic SAT" => () -> model(; sat_speeds = (1.0, 0.0)),
         "singleton transverse axes and zero magnetic SAT" =>
             () -> H._open_hall_make_inertia(wide, st.model, (0.0, 0.0)),
-        "identically zero longitudinal B" => () -> ready(; B = triple(bump)),
+        "identically zero longitudinal B" => () -> ready(; B = copies(bump)),
         "differ from the axial geometry" => () -> (pop!(inertia.rhs); step!(st, species, STEP)),
     )
 end
