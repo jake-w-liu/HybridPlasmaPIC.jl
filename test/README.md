@@ -35,6 +35,7 @@ source, one at a time, and report which of these faults no test notices.
 | `mpi` | programs that need several ranks |
 | `device` | programs that need a GPU; they run only on request |
 | `quality` | static analysis of the whole package |
+| `oracles`, `reference` | an independent dispersion solver and the numbers of the original ray tracing program |
 | all others | the tests of the directory with the same name in `src` |
 
 A file covers the source file of the same name. A model often has source in several
