@@ -165,15 +165,13 @@ drives a cavity and checks the work balance.
 
 ## Verification
 
-- `test/test_bounded_maxwell.jl` with oracles in `test/bounded_maxwell/`:
-  geometry and rejection, compatible curls/divergences and adjoints, periodic
-  discrete dispersion, PEC/mixed cavity modes and corners, spatial and temporal
-  second order, pulse transport and reflection phase, energy and Poynting
-  diagnostics, variable-step centering, a periodic cross-check against spectral
-  vacuum `EMPIC`, overflow completion, bitwise determinism, zero warmed
-  allocations, and the CFL bound.
-- `test/test_sourced_yee.jl`, `test/test_sourced_yee_additional.jl` and
-  `test/test_sourced_yee_modes.jl` (oracle `test/sourced_yee_oracle.jl`):
-  sourced stages, charge identity, work and modified-energy balance, vacuum
-  equality for zero impulse, range witnesses, transactional final-stage failure,
-  driven discrete modes and their time/space order, validation and rollback.
+- [`test/fields/yee_fields.jl`](../test/fields/yee_fields.jl): curls, divergences
+  and nodal charge against exact rational values, conducting walls, unequal cells
+  and invalid fields.
+- [`test/models/maxwell_vacuum.jl`](../test/models/maxwell_vacuum.jl): steps with
+  and without a current against exact rational arithmetic, also near the limits of
+  the numbers, the frequency of a standing wave on the grid, zero allocations,
+  restart, and refused steps that change nothing.
+- [`test/diagnostics/yee_diagnostics.jl`](../test/diagnostics/yee_diagnostics.jl):
+  energy, energy flux and the work of a current against exact values, and the
+  invariant of the discrete field.

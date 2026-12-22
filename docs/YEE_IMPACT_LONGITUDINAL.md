@@ -97,8 +97,10 @@ particle layout. Interval scratch is rebuilt on restore.
 Not covered: capture (see [YeeAbsorbingLongitudinalPIC](YEE_ABSORBING_LONGITUDINAL.md)),
 emission, circuits, transverse walls, relativity and GPU/MPI.
 
-`test/test_yee_impact_longitudinal_pic.jl` covers the ballistic cluster with
-source work and wall ledgers, a nonzero-force impact with temporal refinement,
-branch selection and late rejection, detached restart, per-wall restitution with
-restart, and charged restitution current. These tests use the default single
-cluster; `max_contact_clusters > 1` and schema 3 have no dedicated test.
+[`test/models/yee_impact_longitudinal_pic.jl`](../test/models/yee_impact_longitudinal_pic.jl)
+compares free particles, and one in a constant field, with their exact paths
+through up to three contacts in a step. It replays the bounce of a charged
+particle in exact arithmetic with its current and wall ledgers. It also measures
+the order in time and the error bounds, continues runs of all three schemas and
+checks the refused contacts. The steps without a contact are tested in
+[`test/models/yee_longitudinal_pic.jl`](../test/models/yee_longitudinal_pic.jl).

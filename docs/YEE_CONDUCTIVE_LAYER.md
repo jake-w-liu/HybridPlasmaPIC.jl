@@ -107,9 +107,10 @@ Fields restore verbatim; derived caches are rebuilt. Only initialized states sav
 uses the same graded profile but damps only the transverse components; see
 [particle boundaries in bounded Yee electromagnetics](YEE_TERMINAL_CAPTURE.md).
 
-Tests are in `test/test_yee_pml.jl`: exact face accounting at a 2D overlap with
-restart, face-ledger rollback after a failed step, and a 1D normal-incidence
-pulse whose returning energy is compared with a bare PEC reference. The [packet campaign](../benchmark/yee_layer_characterization/README.md)
+[`test/models/yee_conductive_layer.jl`](../test/models/yee_conductive_layer.jl)
+compares steps in one to three dimensions and all ledgers with exact rational
+arithmetic. It also checks how much of a wave returns, continues runs from a file
+and checks the refused layers and steps. The [packet campaign](../benchmark/yee_layer_characterization/README.md)
 adds oblique and two-face controls. The oblique TE return
 [matches the discrete prediction](../benchmark/yee_layer_characterization/README.md#oblique-results)
 within 1.1%. The [corner](../benchmark/yee_layer_characterization/README.md#corner-results)

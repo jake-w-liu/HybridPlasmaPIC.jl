@@ -325,8 +325,8 @@ update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 
 | File | Coverage |
 | --- | --- |
-| `test/test_yee_particle_charge.jl` | charge, impulse, continuity, path voltage, IEEE contexts, cloud geometry, wall response and force bound |
-| `test/test_yee_longitudinal_pic.jl` | initializer, time map, continuity and energy, admission limits, rollback, restart |
+| `test/coupling/yee_charge.jl` | charge, impulse, continuity and path voltage of points and clouds, extreme numbers, invalid input |
+| `test/models/yee_longitudinal_pic.jl` | initial field, exact steps, energy, oscillation of a cloud, restart, refused steps |
 | `test/test_yee_electromagnetic_pic.jl` | currents, rest and time-map references, refinement, zero-transverse reduction, rollback, restart |
 
 [`benchmark/yee_coupled_steps.jl`](../benchmark/yee_coupled_steps.jl) records the

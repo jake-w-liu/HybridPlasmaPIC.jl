@@ -151,14 +151,11 @@ driven runs.
 
 ## Tests
 
-- `test/test_yee_pml.jl`: a Float32 smoke test, construction and twelve steps
-  for D1–3 with finite fields.
-- `test/test_yee_cpml.jl`: an independent trapezoid ADE oracle, explicit
-  kappa=1/alpha=0 matching schema 1, an exact 2D budget, admission limits, and
-  raw/archive restart with live memories and cross-schema rejection. The same
-  oracle checks prescribed-current stages, signed work, restart and rejection in
-  schemas 3 and 4. All of these
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469479754) on Julia 1.13.5.
+[`test/models/yee_pml.jl`](../test/models/yee_pml.jl) compares steps, memories and
+budgets of all four schemas with an independent solution of the layer equations in
+exact arithmetic. It also checks fields near the limits of the numbers and how
+much of a wave returns, continues runs from a file and checks the refused layers
+and steps.
 
 The [normal-incidence packet campaign](../benchmark/yee_layer_characterization/README.md#normal-incidence-results)
 passed all eight serial vacuum cases against bare PEC and extended vacuum

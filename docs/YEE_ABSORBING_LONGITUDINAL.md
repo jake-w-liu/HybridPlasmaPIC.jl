@@ -141,9 +141,11 @@ premises and does not certify this capture law.
 
 ## Tests and scope
 
-[`test/test_yee_absorbing_longitudinal_pic.jl`](../test/test_yee_absorbing_longitudinal_pic.jl)
-covers death-current continuity, exact passive ledgers, force-jump refinement,
-rollback after a late failure, and strict checkpoint restart. Multiple captures
+[`test/models/yee_absorbing_longitudinal_pic.jl`](../test/models/yee_absorbing_longitudinal_pic.jl)
+replays a capture at either wall in exact arithmetic with all its ledgers. It also
+measures the order in time and the error bounds, continues a run from a file and
+checks the refused captures. The steps without a capture are tested in
+[`test/models/yee_longitudinal_pic.jl`](../test/models/yee_longitudinal_pic.jl). Multiple captures
 per step, general material absorption or emission, transverse walls, and
 relativistic, device or distributed execution are not supported. Status is
 tracked in [package status](OPENCODE_PACKAGE_STATUS.md).

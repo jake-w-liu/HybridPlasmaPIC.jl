@@ -45,8 +45,8 @@ Save and load need exclusive access to the model.
 
 ## Coverage
 
+[`test/models/maxwell_vacuum.jl`](../test/models/maxwell_vacuum.jl) continues a run
+from a checkpoint and from an archive and checks the refused records.
 `YeeConductiveLayer` and `YeePML` embed this payload as their `inner` state.
-`test/test_yee_pml.jl` (conductive layer) and `test/test_yee_cpml.jl` (PML)
-round-trip it through raw and archived restarts of those models. No test saves or loads a bare `MaxwellVacuum` directly. Absorbing layers
-are described in [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) and
+Absorbing layers are described in [Bounded Maxwell](BOUNDED_MAXWELL_IMPLEMENTATION.md) and
 [Yee PML](YEE_PML.md).
