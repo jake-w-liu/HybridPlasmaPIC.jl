@@ -40,15 +40,15 @@ columns(ps) = (ps.x..., ps.v..., ps.weight, ps.tag)
 """
     together(owners, species)
 
-Return the particles of all ranks in the order of their numbers, as in the serial `species`. A
-lost particle has no weight, and the values of a repeated one are added.
+Return the particles of all ranks in the order of the serial `species`. A lost particle has no
+weight, the values of a repeated one are added, and those of an unknown one count for the first.
 """
 function together(owners, species)
     return map(owners, species) do part, serial
-        sorted = deepcopy(serial)
+        sorted, places = deepcopy(serial), something.(indexin(part.id, serial.id), 1)
         foreach(columns(part), columns(sorted)) do mine, whole
             fill!(whole, 0)
-            foreach((id, value) -> whole[id] += value, part.id, mine)
+            foreach((place, value) -> whole[place] += value, places, mine)
             MPI.Allreduce!(whole, +, MPI.COMM_WORLD)
         end
         sorted
