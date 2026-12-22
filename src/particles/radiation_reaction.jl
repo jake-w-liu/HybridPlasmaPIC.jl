@@ -411,12 +411,11 @@ end
 
 @noinline function _radiation_velocity_fallback(v::NTuple{3,T}, plan::_RadiationPlan{T}) where {T}
     vf = map(Float64, v)
-    F, ok = if T === Float64
-        p = plan.native
-        p.usable ? _radiation_native_factor(vf, p, Val(true)) : (1.0, false)
+    (; native, wide) = plan
+    F, ok = if wide === nothing
+        native.usable ? _radiation_native_factor(vf, native, Val(true)) : (1.0, false)
     else
-        p = plan.wide::_RadiationNative{Float64}
-        p.usable ? _radiation_native_factor(vf, p, Val(false)) : (1.0, false)
+        wide.usable ? _radiation_native_factor(vf, wide, Val(false)) : (1.0, false)
     end
     factor = ok ? F : _radiation_scaled_factor(vf, plan.scaled)
     return map(x -> T(x * factor), vf)
