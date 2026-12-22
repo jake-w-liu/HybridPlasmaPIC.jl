@@ -180,7 +180,8 @@ end
         "strictly inside (0,L)" => early(species -> species[2].x[1][1] = 0),
         "must be independent" => early(species -> species[2].weight = species[2].x[1]),
         "mass" => early(species -> species[2].m = -1),
-        "does not round finite" => early(species -> species[2].weight .= floatmax()),
+        "does not round finite" =>
+            early(species -> (species[2].q = -2; species[2].weight .= floatmax())),
     )
     # These steps fail late, after private fields and particles have changed.
     st, heavy = start(build, Float64, [population(Float64, [0.5], [1]; m = floatmax(), weight = 9)])

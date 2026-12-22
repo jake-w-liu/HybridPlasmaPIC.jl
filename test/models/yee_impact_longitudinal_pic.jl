@@ -4,14 +4,14 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/yee_longitudinal.jl")
 
-function start(ps; left = 0, walls = (1, 1), contacts = 1, roots = 128)
+function start(ps; left = 0, walls = (1, 1), contacts = 1, options...)
     st = YeeImpactLongitudinalPIC(
         YeeGrid((4,), (1.0,));
         shape = YeeTriangularCloud(1 / 8),
         left_plate_charge = left,
         normal_restitution = walls,
         max_contact_clusters = contacts,
-        max_root_refinements = roots,
+        options...,
     )
     return init!(st, ps), ps
 end
@@ -35,7 +35,8 @@ end
     (; v = (-1, 1, 0), dt = 0.5, walls = (1, 1), contacts = 1),
     (; v = (-1, 1, 0), dt = 0.5, walls = (0.5, 0.75), contacts = 1),
     (; v = (-4, 1, 0), dt = 1.0, walls = (0.5, 1), contacts = 3),
-    # The third particle hits the right wall and then the left one.
+    # The third particle hits the right wall and then the left one. The first contact of the
+    # other wall comes at the middle of a wide bracket.
     (; v = (-1, 0.25, 5), dt = 0.5, walls = (0.75, 1), contacts = 5),
 )
     (; v, dt, walls, contacts) = case
@@ -61,6 +62,12 @@ end
     @test (d.wall_work_transfer, d.cumulative_wall_heat) == (heat, heat)
     @test iszero(d.last_electric_impulse) && all(iszero, d.wall_charge_transfer)
     @test all(iszero, d.gauss_residual)
+end
+
+@testset "A contact early in a step is resolved" begin
+    st, ps = start(population(Float64, [3 / 64], [-3.875]))
+    step!(st, ps, 0.25)
+    @test ps.x[1] ≈ [3.875 / 4 - 3 / 64] rtol = 32eps()
 end
 
 @testset "A charged particle bounces, restitution $e" for e in (1, 0.5)
@@ -156,7 +163,7 @@ end
         ("terminal quadratic contact", free(-1), 0.25),
         ("contains another wall event", free(-3), 1),
         ("budget is exhausted", free(-3; contacts = 2), 1),
-        ("within its finite budget", free(-3; roots = 1), 0.25),
+        ("within its finite budget", free(-3; max_root_refinements = 1), 0.25),
         ("cannot depart the wall", free(-0.5; walls = (SHORT, 1)), 1),
         # The particle has turned at the wall when its last kick overflows.
         ("does not produce finite", start(fast; left = 16), SHORT),

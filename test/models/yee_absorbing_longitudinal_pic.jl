@@ -4,12 +4,12 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/yee_longitudinal.jl")
 
-function start(species; left = 0, width = 1 / 16, roots = 128)
+function start(species; left = 0, width = 1 / 16, options...)
     st = YeeAbsorbingLongitudinalPIC(
         YeeGrid((4,), (1.0,));
         shape = YeeTriangularCloud(width),
         left_plate_charge = left,
-        max_root_refinements = roots,
+        options...,
     )
     return init!(st, species), species
 end
@@ -152,7 +152,7 @@ end
     other = population(Float64, [0.5], [prevfloat(floatmax(), 4)]; fast...)
     for (message, run, dt) in (
         ("terminal quadratic contact", free([0.25], [-1]), 0.25),
-        ("within its finite budget", free([0.25, 0.75], [-1, 1]; roots = 4), 0.5),
+        ("within its finite budget", free([0.25, 0.75], [-1, 1]; max_root_refinements = 4), 0.5),
         ("wall energy", slow, 1 / 512),
         ("does not produce finite", start([gone, other]; left = 16, width = 1 / 8), SHORT),
     )
