@@ -7,28 +7,27 @@ const SPACING = LENGTHS ./ CELLS
 const VOLUME = prod(SPACING)
 const GUIDE, DRIFT, REST = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8), (0, 0, 0)
 
-const ISOTHERMAL, EVOLVING = IsothermalElectrons(1 / 2), EvolvingElectrons(5 / 3)
-const GYROTROPIC = EvolvingCGLElectrons()
-conducting(across) = FieldAlignedSpitzerConductingElectrons(
+# The same type of electrons conducts heat along and across the field, or not at all.
+conducting(along, across) = FieldAlignedSpitzerConductingElectrons(
     5 / 3;
-    κ_parallel = 1 / 8,
+    κ_parallel = along,
     κ_perpendicular = across,
     electron_mass = 1,
     reference_temperature = 3 / 4,
 )
-const CONDUCTING = conducting(1 / 32)
+const CONDUCTING, ADIABATIC = conducting(1 / 8, 1 / 32), conducting(0, 0)
+const GYROTROPIC = EvolvingCGLElectrons()
 
 # Fifteen ions with q = m = 1, one for each cell, and three with q = 2 and m = 3 carry a wave of
 # all quantities. Without the wave the plasma is uniform, and the three ions have no weight.
 # Heat conduction comes with a resistivity.
 function plasma(
-    closure;
+    closure = CONDUCTING;
     wave = 1 / 4,
     drift = DRIFT,
     numbers = (15, 3),
     ready = true,
-    shape = closure isa EvolvingElectrons ? PCS() : CIC(),
-    resistivity = closure isa FieldAlignedSpitzerConductingElectrons ? 1 / 16 : 0,
+    resistivity = closure isa EvolvingCGLElectrons || closure === ADIABATIC ? 0 : 1 / 16,
     options...,
 )
     species = map((n, q, m) -> ParticleSet{2,Float64}(n; q, m), [numbers...], [1, 2], [1, 3])
@@ -44,7 +43,7 @@ function plasma(
     end
     grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
     controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
-    st = ImplicitHybridStepper(grid, model, shape, species; controls..., options...)
+    st = ImplicitHybridStepper(grid, model, CIC(), species; controls..., options...)
     for j = 1:3, i = 1:5
         st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4
         st.fields.B[2][i, j] = GUIDE[2] + wave * sinpi(2i / 5) / 2
@@ -89,29 +88,29 @@ apply(A, s) = mul!(similar(s), A, s)
         @test near(apply(N, 2.0^1020 * s) / 2.0^1020, apply(N, s), 64eps())
         return N, s
     end
-    fields, velocities = 0:59, 60:95
-    hall, s = check_inverse(EVOLVING, :hall, fields; drift = REST)
-    advection, _ = check_inverse(conducting(1 / 8), :hall_advection, fields)
-    check_inverse(conducting(1 / 8), :hall_advection_chain, fields; subcycles = 4)
-    check_inverse(conducting(1 / 8), :hall_advection_chain, velocities; subcycles = 4)
-    chain, v = check_inverse(EVOLVING, :boris_chain, velocities; subcycles = 4)
+    fields, velocities, isotropic = 0:59, 60:95, conducting(1 / 8, 1 / 8)
+    hall, waves = check_inverse(ADIABATIC, :hall, fields; drift = REST)
+    advection, _ = check_inverse(isotropic, :hall_advection, fields)
+    check_inverse(isotropic, :hall_advection_chain, fields; subcycles = 4)
+    check_inverse(isotropic, :hall_advection_chain, velocities; subcycles = 4)
+    chain, v = check_inverse(ADIABATIC, :boris_chain, velocities; subcycles = 4)
     # A sum of large numbers may be small. The second substep adds about 1 to -1/2 here.
     v .= [181 <= i <= 189 ? 1.0 : 190 <= i <= 198 ? -1 / 2 : 0.0 for i in eachindex(v)]
     @test near(apply(chain, floatmax() * v) / floatmax(), apply(chain, v), 8eps())
 
     wide = [i == 55 ? floatmax() / 4 : i == 56 ? 5e-324 : 0.0 for i = 1:114]
     check_inputs(
-        "Hall inverse vector dimensions differ" => () -> apply(hall, s[2:end]),
-        "advection inverse vector dimensions differ" => () -> apply(advection, s[2:end]),
+        "Hall inverse vector dimensions differ" => () -> apply(hall, waves[2:end]),
+        "advection inverse vector dimensions differ" => () -> apply(advection, waves[2:end]),
         "Boris-chain inverse vector dimensions differ" => () -> apply(chain, v[2:end]),
-        "hall_preconditioner_input" => () -> apply(hall, NaN * s),
+        "hall_preconditioner_input" => () -> apply(hall, NaN * waves),
         "hall_preconditioner_input" => () -> apply(hall, wide),
-        "hall_preconditioner_input" => () -> apply(advection, NaN * s),
+        "hall_preconditioner_input" => () -> apply(advection, NaN * waves),
         "hall_preconditioner_input" =>
             () -> apply(advection, [i > 99 ? NaN : 0.0 for i = 1:114]),
         "boris_chain_preconditioner_input" => () -> apply(chain, NaN * v),
         # The fields of both signs and the sum over the substeps grow beyond the largest number.
-        "hall_preconditioner_output" => () -> apply(hall, floatmax() * sign.(s)),
+        "hall_preconditioner_output" => () -> apply(hall, floatmax() * sign.(waves)),
         "boris_chain_preconditioner_range" => () -> apply(chain, floatmax() * one.(v)),
     )
 end
@@ -121,24 +120,24 @@ end
         plasma(closure; wave = 0, drift, preconditioner)
     # In a very long step the inverse of a wave along x levels off at a fixed strength.
     for (closure, preconditioner, drift, rows, strength) in (
-        (EVOLVING, :hall, REST, 70:84, eps()^(1 / 2)),
-        (EVOLVING, :hall_advection, (1, 0, 0), 100:114, eps()^(1 / 4)),
-        (conducting(1 / 8), :hall_advection, REST, 100:114, eps()^(1 / 4)),
+        (ADIABATIC, :hall, REST, 70:84, eps()^(1 / 2)),
+        (ADIABATIC, :hall_advection, (1, 0, 0), 100:114, eps()^(1 / 4)),
+        (CONDUCTING, :hall_advection, REST, 100:114, eps()^(1 / 4)),
     )
         _, N = linearized(uniform(closure, preconditioner; drift)..., 1e12)
         s = [i in rows ? cospi(2i / 5) : 0.0 for i = 1:114]
         @test norm(apply(N, s)) / norm(s) ≈ strength rtol = 1e-3
     end
     for (preconditioner, field, h) in
-        ((:hall, 0, 1 / 4), (:hall, 1, 1e-300), (:hall_advection, 0, 1 / 4))
-        st, species = uniform(EVOLVING, preconditioner)
+        ((:hall, 0, 1 / 4), (:hall, 1e-30, 1e-300), (:hall_advection, 0, 1 / 4))
+        st, species = uniform(ADIABATIC, preconditioner)
         scale!(st.fields.B, field)
         @test last(linearized(st, species, h)) === I
     end
     # The wave numbers must be odd, and their squares for the heat conduction even.
     for (preconditioner, name) in
         ((:hall, :ik), (:hall_advection, :ik), (:hall_advection, :kfull))
-        st, species = uniform(conducting(1 / 8), preconditioner)
+        st, species = uniform(CONDUCTING, preconditioner)
         getfield(st.g, name)[1][2] *= 2
         check_inputs("hall_preconditioner_symbol" => () -> linearized(st, species, 1 / 4))
     end
@@ -147,7 +146,7 @@ end
     # vector for each of eight substeps, but only one in all when the chain is inverted.
     solutions = map((:identity => 8, :boris_chain => 1)) do (preconditioner, iterations)
         options = (; preconditioner, subcycles = 8, nonlinear_rtol = 1e-6)
-        st, species = plasma(EVOLVING; wave = 0, options...)
+        st, species = plasma(ADIABATIC; wave = 0, options...)
         species[2].v[1] .+= 1
         step!(st, species, 1 / 4)
         @test st.last_report.solver.linear_iterations == iterations
@@ -168,50 +167,42 @@ end
     faster!(species, factor) = foreach(p -> scale!(p.v, factor), species)
     parallel!(species, v) = foreach(p -> foreach((a, x) -> a .= x, p.v, (v, 0, 0)), species)
     uniform!(st, factor) = foreach((b, x) -> b .= factor * x, st.fields.B, GUIDE)
+    waves!(st, factor) = scale!(st.fields.B, factor)
     # A pressure of one except in the first cell.
     spike!(st, value) = (st.fields.pe .= 1; st.fields.pe[1] = value)
 
     message = ["nonlinear_limit after 0 Newton iterations", "pressure residual"]
-    check_failure(message, EVOLVING, STEP; max_newton = 0)
+    check_failure(message, CONDUCTING, STEP; max_newton = 0)
     # Almost cold electrons would need a negative pressure.
-    options = (; subcycles = 4, preconditioner = :hall_advection_chain)
     message = ["backtrack_limit", "pressure_positivity"]
-    check_failure(message, CONDUCTING, STEP, (st, _) -> st.fields.pe .*= 1e-6; options...)
+    check_failure(message, CONDUCTING, STEP, (st, _) -> st.fields.pe .*= 1e-6)
     # The field grows during the step, but ends below its smallest admitted value.
     options = (; subcycles = 2, preconditioner = :hall)
+    backwards!(st, species) = (faster!(species, -1); init!(st, species))
     message = ["endpoint_domain", "magnetic magnitude is below minimum_B"]
-    bounded = EvolvingCGLElectrons(1.022)
-    check_failure(message, bounded, STEP / 2, (_, s) -> faster!(s, -1); options...)
+    check_failure(message, EvolvingCGLElectrons(1.022), STEP / 2, backwards!; options...)
+    large!(st, _) = foreach(p -> p .= 5e307, gyrotropic_electron_pressures(st))
+    message = ["initial_domain", "gyrotropic pressure rate must be finite"]
+    check_failure(message, GYROTROPIC, STEP, (st, s) -> (large!(st, s); init!(st, s)); options...)
 
     # The numbers of the model may be large, but no result may exceed the largest number.
     fast!(st, species) = (faster!(species, 1e150); uniform!(st, 2.3e158))
+    # The density moves unchanged through the grid, and the flux in between has a slope.
+    glide!(st, species) = (parallel!(species, 2.0^1023); uniform!(st, 0); st.fields.pe .= 1)
     for (phase, reason, closure, h, change!) in (
-        ("initialization", "strict_density", ISOTHERMAL, nothing, (_, s) -> s[1].weight .*= 1e-7),
-        ("initialization", "momentum_range", ISOTHERMAL, nothing, (_, s) -> parallel!(s, 1.7e308)),
-        ("initialization", "field_range", ISOTHERMAL, nothing, (st, _) -> uniform!(st, 1e200)),
-        ("initial", "lift_range", ISOTHERMAL, floatmax(), (_, s) -> faster!(s, 8)),
-        ("initial", "faraday_range", ISOTHERMAL, STEP, fast!),
+        ("initialization", "strict_density", ADIABATIC, nothing, (_, s) -> s[1].weight .*= 1e-7),
+        ("initialization", "momentum_range", ADIABATIC, nothing, (_, s) -> parallel!(s, 1.7e308)),
+        ("initialization", "field_range", ADIABATIC, nothing, (st, _) -> waves!(st, 1e200)),
+        ("initial", "lift_range", ADIABATIC, floatmax(), (_, s) -> faster!(s, 8)),
+        ("initial", "faraday_range", ADIABATIC, STEP, fast!),
         ("initial", "faraday_range", CONDUCTING, STEP, fast!),
-        ("initial", "residual_range", ISOTHERMAL, 1000, (_, s) -> faster!(s, 2.2e305)),
-        ("initial", "boris_range", EVOLVING, 1e6, (st, _) -> st.fields.pe .*= 1e305),
-        ("initial", "field_range", EVOLVING, STEP, (st, _) -> spike!(st, 1.7e308)),
+        ("initial", "residual_range", ADIABATIC, 1000, (_, s) -> faster!(s, 2.2e305)),
+        ("initial", "boris_range", ADIABATIC, 1e6, (st, _) -> st.fields.pe .*= 1e305),
+        ("initial", "field_range", ADIABATIC, STEP, (st, _) -> spike!(st, 1.7e308)),
         ("initial", "ion_force_range", CONDUCTING, STEP, (st, _) -> spike!(st, 1.7e308)),
-        ("initial", "pressure_rate_range", EVOLVING, STEP, (st, _) -> st.fields.pe .= 1e308),
+        ("initial", "pressure_rate_range", ADIABATIC, STEP, (st, _) -> st.fields.pe .= 1e308),
         ("initial", "conductive_pressure_rate", CONDUCTING, STEP, (st, _) -> st.fields.pe .= 1e210),
-        (
-            "initial",
-            "gyrotropic pressure rate must be finite",
-            GYROTROPIC,
-            STEP,
-            (st, _) -> foreach(p -> p .= 5e307, gyrotropic_electron_pressures(st)),
-        ),
-        (
-            "endpoint",
-            "continuity_range",
-            ISOTHERMAL,
-            1e-307,
-            (st, s) -> (parallel!(s, 1.2e308); uniform!(st, 0)),
-        ),
+        ("endpoint", "continuity_range", ADIABATIC, 1e-307, glide!),
     )
         check_failure(["$(phase)_domain", reason], closure, h, change!)
     end
@@ -223,7 +214,7 @@ end
         ["conductive_direction", "nonzero magnetic direction"] => w -> w.z[[55, 70, 85]] .= 0,
         "exact_pressure_residual" => w -> w.exact_pressure_residual = 1,
     )
-        st, species = plasma(CONDUCTING)
+        st, species = plasma()
         step!(st, species, STEP)
         change!(st.work)
         check_inputs(message => () -> H._implicit_hybrid_endpoint!(st))
@@ -267,9 +258,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
 
 @testset "Restarts continue heated electrons, and damaged files are refused" begin
     # The second step uses up the energy of the source.
-    options = (; subcycles = 2, preconditioner = :boris_chain)
-    heated(; more...) =
-        plasma(EVOLVING; HEATING..., electron_heat_energy_limit = 1 / 10, options..., more...)
+    options = (; electron_heat_energy_limit = 1 / 10, subcycles = 2, preconditioner = :boris_chain)
+    heated(; numbers = (15, 3)) = plasma(; HEATING..., options..., numbers)
     advance!(st, species) = step!(st, species, STEP)
     solver(; changes...) = s -> edit(s, :last_report, :solver; changes...)
     pressure(; changes...) = s -> edit(s, :last_report, :pressure; changes...)
@@ -280,7 +270,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         heat, rest = s.last_report.external_heat_work + unit, p.pressure_residual_energy - unit
         before = H._exact_rational(solved.electron_free_energy_before)
         after = H._exact_rational(solved.electron_free_energy_after)
-        defect = H._from_exact(Float64, after - before + p.pressure_work - heat)
+        supplied = heat + s.last_report.joule_work
+        defect = H._from_exact(Float64, after - before + p.pressure_work - supplied)
         defects = (p.defects[1:4]..., rest, p.defects[6])
         s = edit(s, :last_report; external_heat_work = heat)
         s = edit(s, :last_report, :solver; free_energy_defect = defect)
@@ -319,6 +310,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         "finite ordinary matching Arrays" => s -> (s.fields.E[1][1] = NaN; s),
         "strict floor bound" => s -> (s.fields.n[1] = 1e-7; s),
         "checkpoint electron pressure must be" => s -> (s.fields.pe[1] = -1; s),
+        "requires positive pressure" => s -> (s.fields.pe[1] = 0; s),
+        "nonzero magnetic direction" => s -> (foreach(b -> b[1] = 0, s.fields.B); s),
         "endpoint thermal energy differs" => s -> (s.fields.pe[1] += 1; s),
         "ordered population count" => s -> edit(s; species = s.species[1:1]),
         "unsupported fields" =>
@@ -368,12 +361,12 @@ end
 end
 
 @testset "Invalid arguments are refused" begin
-    model(closure = EVOLVING; options...) = () -> plasma(closure; ready = false, options...)
+    model(closure = CONDUCTING; options...) = () -> plasma(closure; ready = false, options...)
     heat(power; options...) = model(; electron_heat_power_density = power, options...)
     pulse(times, gains) = heat(1; electron_heat_envelope = (; times, gains))
-    _, species = plasma(ISOTHERMAL; ready = false)
+    isothermal, (_, species) = IsothermalElectrons(1 / 2), plasma(; ready = false)
     # Models and lists of species that skip the checks of their own constructors.
-    function direct(closure = ISOTHERMAL; list = species, coefficients = (0.0, 0.0, 1e-6, 0.0))
+    function direct(closure = isothermal; list = species, coefficients = (0.0, 0.0, 1e-6, 0.0))
         hybrid = HybridModel(closure, coefficients...)
         return () -> ImplicitHybridStepper(FourierGrid(CELLS, LENGTHS), hybrid, CIC(), list)
     end
@@ -402,11 +395,12 @@ end
         "requires a power density" => heat(nothing; electron_heat_envelope = PULSE),
         "electron heat envelope times must increase strictly" => pulse((1, 1), (0, 1)),
         "electron heat gains must be nonnegative" => pulse((0, 1), (0, -1)),
-        "heating requires evolving pressure" => model(ISOTHERMAL; electron_heat_power_density = 1),
+        "heating requires evolving pressure" =>
+            model(GYROTROPIC; electron_heat_power_density = 1),
     )
     @test first(heat(0)()).external_heat === nothing
     # Exact differences need subnormal numbers. All later tests need them too.
-    built = plasma(EVOLVING)
+    built = plasma()
     set_zero_subnormals(true)
     try
         check_inputs(
@@ -421,14 +415,14 @@ end
 @testset "Damaged models are refused" begin
     advance!(st, species) = step!(st, species, STEP)
     # Change a model or its particles and use it. A change may also return another model.
-    function check_damage(message, change!, action! = advance!; closure = EVOLVING, options...)
+    function check_damage(message, change!, action! = advance!; closure = CONDUCTING, options...)
         st, species = plasma(closure; options...)
         changed = change!(st, species)
         model = changed isa ImplicitHybridStepper ? changed : st
         @test_throws message action!(model, species)
     end
     drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
-    stepped, ions = plasma(EVOLVING)
+    stepped, ions = plasma()
     advance!(stepped, ions)
     small, exact = zeros(3, 3), zeros(Rational{BigInt}, 3, 3)
     scratch(st, _) = edit(st, :work; external_pressure_profile = zeros(Rational{BigInt}, CELLS))
@@ -466,6 +460,8 @@ end
             "Fourier metadata dimensions" => (st, _) -> pop!(st.g.kvec[1]),
             "grid work dimensions" => (st, _) -> st.work.density_scratch = small,
             "conduction scratch" => (st, _) -> edit(st, :work; conductivity = 1.0),
+            "flux scratch" => (st, _) -> edit(st, :work; conduction_work = nothing),
+            "flux work dimensions" => (st, _) -> edit(st, :work, :conduction_work; channel = exact),
             "GMRES workspace dimensions" => (st, _) -> pop!(st.work.solver.c),
             "GMRES vector lengths" => (st, _) -> pop!(st.work.solver.x),
             "nonlinear vector dimensions" => (st, _) -> pop!(st.work.rhs),
@@ -503,16 +499,6 @@ end
         ),
         (; preconditioner = :boris_chain, subcycles = 2) =>
             ("Boris-chain work dimensions" => (st, _) -> pop!(st.work.chain),),
-        (; closure = ISOTHERMAL) => (
-            "isothermal report policy" =>
-                (st, s) -> (advance!(st, s); st.last_report = stepped.last_report),
-        ),
-        (; closure = CONDUCTING) => (
-            "evolving report/model policy" =>
-                (st, s) -> (advance!(st, s); st.last_report = stepped.last_report),
-            "flux scratch" => (st, _) -> edit(st, :work; conduction_work = nothing),
-            "flux work dimensions" => (st, _) -> edit(st, :work, :conduction_work; channel = exact),
-        ),
         (; closure = GYROTROPIC) => (
             "gyrotropic storage differs" => (st, _) -> edit(st, :work; gyrotropic = nothing),
             "gyrotropic work must match" =>
@@ -525,7 +511,7 @@ end
     end
     # Both the initialization and a step check the electrons.
     electrons = (
-        ("must be finite and nonnegative", EVOLVING, st -> st.fields.pe[1] = -1),
+        ("must be finite and nonnegative", CONDUCTING, st -> st.fields.pe[1] = -1),
         ("requires positive pressure", CONDUCTING, st -> st.fields.pe[1] = 0),
         ("nonzero magnetic direction", CONDUCTING, st -> foreach(b -> b[1] = 0, st.fields.B)),
         ("strictly positive", GYROTROPIC, st -> st.fields.cgl_dp[1] = 0),

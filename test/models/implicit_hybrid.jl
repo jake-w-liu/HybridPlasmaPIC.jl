@@ -11,8 +11,8 @@ const GUIDE, DRIFT = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8)
 
 const ISOTHERMAL, EVOLVING = IsothermalElectrons(1 / 2), EvolvingElectrons(5 / 3)
 const GYROTROPIC = EvolvingCGLElectrons()
-const CONDUCTING = ConductingElectrons(5 / 3; κ = 1 / 8)
-const ALIGNED = FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 8, κ_perpendicular = 1 / 32)
+aligned(along, across) =
+    FieldAlignedConductingElectrons(5 / 3; κ_parallel = along, κ_perpendicular = across)
 const LIMITED = FieldAlignedSpitzerConductingElectrons(
     5 / 3;
     κ_parallel = 1 / 8,
@@ -89,7 +89,6 @@ end
 # Heat flux -q/(1 + |q|/cap) with q = s*A*grad(T), where the conductivity is A = k1 along B and k2
 # across it, s = (T/T0)^(5/2), and the cap is 0.4*sqrt(2/pi)*p*sqrt(T/m).
 heat_flux(closure, p, T, B) = zero(B)
-heat_flux(c::ConductingElectrons, p, T, B) = -c.κ * gradient(T)
 function heat_flux(c::FieldAlignedConductingElectrons, p, T, B)
     along = dots(B, gradient(T)) ./ dots(B, B) .* B
     return -c.κ_parallel * along - c.κ_perpendicular * (gradient(T) - along)
@@ -294,7 +293,7 @@ end
 
 @testset "Resistive heating and heat conduction enter the pressure equation" begin
     # The residual of arbitrary new values shows the law without a solution.
-    for closure in (ConductingElectrons(5 / 3; κ = 0), CONDUCTING, ALIGNED)
+    for closure in (aligned(0, 0), aligned(1 / 8, 1 / 8), aligned(1 / 8, 1 / 32))
         st, species = plasma(closure; resistivity = 1 / 16, ready = false)
         old = snapshot(st, species)
         H._implicit_hybrid_stage!(st, species, STEP)
@@ -349,6 +348,11 @@ end
     @test (solver.electron_free_energy_before, solver.electron_free_energy_after) == (Inf, Inf)
     @test solver.range_status === :unresolved_free_energy_range
     @test solver.free_energy_defect === nothing && all(==(1e308), st.fields.pe)
+    # Isothermal electrons have another report.
+    other, ions = plasma(ISOTHERMAL; wave = 0, drift = (0, 0, 0))
+    step!(other, ions, STEP)
+    other.last_report = st.last_report
+    check_inputs("isothermal report policy" => () -> implicit_hybrid_diagnostics(other, ions))
 end
 
 @testset "The recommended step resolves the fastest process" begin
@@ -423,8 +427,8 @@ end
         (ISOTHERMAL, CIC(), (1, 3, 5, 10, 12, 14, 25, 26)),
         (EVOLVING, PCS(), 512 .+ (2, 4, 6, 11, 13, 15, 25, 26)),
         (TransportElectrons(5 / 3), TSC(), 256 .+ (7, 8, 9, 16, 17, 18, 25, 26)),
-        (CONDUCTING, CIC(), 19:26),
-        (ALIGNED, CIC(), 27:34),
+        (ConductingElectrons(5 / 3; κ = 1 / 8), CIC(), 19:26),
+        (aligned(1 / 8, 1 / 32), CIC(), 27:34),
         (LIMITED, CIC(), 35:42),
     )
         for ((preconditioner, subcycles), format) in zip(modes, formats)
@@ -441,8 +445,8 @@ end
     end
     # A file also holds the coefficients of the closure.
     for (closure, other) in (
-        (CONDUCTING, ConductingElectrons(5 / 3; κ = 1 / 4)),
-        (ALIGNED, FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 8)),
+        (ConductingElectrons(5 / 3; κ = 1 / 8), ConductingElectrons(5 / 3; κ = 1 / 4)),
+        (aligned(1 / 8, 1 / 32), aligned(1 / 8, 0)),
     )
         content(c) = H._implicit_hybrid_configuration(
             first(plasma(c; preconditioner = :hall_advection, ready = false)),
