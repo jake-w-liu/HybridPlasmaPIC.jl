@@ -44,7 +44,7 @@ else
     # SIGQUIT makes Julia print the stack of a rank that exceeds the limit in seconds.
     limit = get(ENV, "MPI_RANK_TIMEOUT", "")
     guard = isempty(limit) ? String[] : ["timeout", "--signal=QUIT", "--kill-after=60", limit]
-    report = joinpath(repository, "test", "testset_report.jl")
+    report = joinpath(repository, "test", "support", "testset_report.jl")
     julia = `$(Base.julia_cmd()) --project=$environment`
     command = `$launcher -n $ranks $guard $julia $report $script $group`
     println("Distributed FFT MPI command: ", command.exec)

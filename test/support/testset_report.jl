@@ -4,7 +4,7 @@
 #
 # An MPI program runs as
 #
-#   mpiexec -n 2 julia test/testset_report.jl PROGRAM ARGUMENTS...
+#   mpiexec -n 2 julia test/support/testset_report.jl PROGRAM ARGUMENTS...
 #
 # where rank 0 prints the report and the first failed test ends the run.
 using Test
@@ -22,6 +22,7 @@ function ReportedTestSet(description::AbstractString; options...)
     return ReportedTestSet(inner, time(), _compile_seconds())
 end
 
+const REPOSITORY = normpath(joinpath(@__DIR__, "..", ".."))
 const REPORT_RANK = get(ENV, "PMI_RANK", "0") # Set by the MPICH launcher.
 const REPORT_VISITS = Dict{String,Dict{Int,Int}}()
 
@@ -52,7 +53,7 @@ function _trace_lines(path, row)
         source, visits, grown = "", Dict{Int,Int}(), Int[]
         for entry in eachline(snapshot)
             if startswith(entry, "SF:")
-                source = relpath(entry[4:end], dirname(@__DIR__))
+                source = relpath(entry[4:end], REPOSITORY)
                 visits = get!(Dict{Int,Int}, REPORT_VISITS, source)
                 empty!(grown)
             elseif startswith(entry, "DA:")

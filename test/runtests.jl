@@ -1,8 +1,73 @@
-using Test
+# Run the package tests. Arguments select files by the start of their path, so
+#
+#   Pkg.test("HybridPlasmaPIC"; test_args = ["particles", "models/empic"])
+#
+# runs particles/*.jl and models/empic*.jl. README.md holds the rules for writing a test.
+using HybridPlasmaPIC, Test
+import MPI
+
+include("support/TestSupport.jl")
+using .TestSupport: ReportedTestSet
+
+# From the arithmetic up to the models, so that the first failure is the most basic one.
+const DIRECTORIES = [
+    "utils",
+    "meshes",
+    "particles",
+    "coupling",
+    "fields",
+    "electrons",
+    "models",
+    "io",
+    "diagnostics",
+    "verification",
+    "quality",
+    "mpi",
+    "device",
+]
+const ON_RANKS = haskey(ENV, "PMI_RANK") # Set by the MPICH launcher.
+
+function selected_files()
+    files = String[]
+    for directory in filter(name -> isdir(joinpath(@__DIR__, name)), DIRECTORIES)
+        for file in filter(endswith(".jl"), readdir(joinpath(@__DIR__, directory)))
+            push!(files, "$directory/$file")
+        end
+    end
+    # Device tests need the hardware and run only on request.
+    isempty(ARGS) && return filter(!startswith("device/"), files)
+    append!(files, filter(startswith("test_"), readdir(@__DIR__))) # Not converted yet.
+    for argument in ARGS
+        any(startswith(argument), files) || error("No test file starts with $argument")
+    end
+    return filter(file -> any(prefix -> startswith(file, prefix), ARGS), files)
+end
+
+# Each file gets its own module, so files cannot depend on each other.
+function run_file(file)
+    name = Symbol(replace(first(splitext(file)), r"\W" => '_'))
+    sandbox = @eval(Main, module $name end)
+    if get(ENV, "HPIC_TEST_INTERPRET", "") == "1"
+        options = :(Base.Experimental.@compiler_options compile = min optimize = 0 infer = false)
+        Core.eval(sandbox, options)
+    end
+    Base.include(sandbox, joinpath(@__DIR__, file))
+    return nothing
+end
+
+# One launch shares the compilation between the MPI files. Every rank starts this script.
+function run_on_ranks(files)
+    ranks = get(ENV, "HPIC_MPI_RANKS", "4")
+    julia = `$(Base.julia_cmd()) --project=$(Base.active_project())`
+    launch = `$(MPI.mpiexec()) -n $ranks $julia $(@__FILE__) $files`
+    @test success(run(ignorestatus(launch)))
+    return nothing
+end
 
 # HPIC_TEST_GROUP selects one suite group ("1".."16"); unset/"all" runs every group in order.
 # Groups are contiguous slices rebalanced from measured CI timings; a handful of
 # unmeasured tail files were estimated at 5 min each when choosing boundaries.
+is_present(file) = isfile(joinpath(@__DIR__, file))
 const HPIC_TEST_GROUPS = [
     [
         "test_exact_arithmetic.jl",
@@ -317,12 +382,23 @@ function _hpic_selected_groups()
     )
 end
 
-include("testset_report.jl")
-
-@testset ReportedTestSet "HybridPlasmaPIC" begin
-    for group in _hpic_selected_groups(), file in HPIC_TEST_GROUPS[group]
-        @testset "$file" begin
-            include(file)
+@testset ReportedTestSet failfast = ON_RANKS "HybridPlasmaPIC" begin
+    if haskey(ENV, "HPIC_TEST_GROUP") # The files that are not converted yet.
+        for group in _hpic_selected_groups(), file in filter(is_present, HPIC_TEST_GROUPS[group])
+            @testset "$file" begin
+                include(file)
+            end
+        end
+    else
+        files = selected_files()
+        parallel = ON_RANKS ? String[] : filter(startswith("mpi/"), files)
+        for file in setdiff(files, parallel)
+            @testset "$file" begin
+                run_file(file)
+            end
+        end
+        isempty(parallel) || @testset "mpi" begin
+            run_on_ranks(parallel)
         end
     end
 end
