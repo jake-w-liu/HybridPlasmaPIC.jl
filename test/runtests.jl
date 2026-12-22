@@ -30,8 +30,8 @@ const DIRECTORIES = [
     "raycon",
     "io",
     "diagnostics",
-    "verification",
     "quality",
+    "verification",
     "mpi",
     "device",
 ]

@@ -53,6 +53,7 @@ end
     @test pressure(100, 150, nothing) === 0.0
     @test pressure(100, 150, 25) === 0.25
     @test pressure(100, 0, 125) === 1.0
+    @test pressure(typemax(Int), 0, typemax(Int)) === 1.0
 end
 
 @testset "Particles are copied between backends" begin

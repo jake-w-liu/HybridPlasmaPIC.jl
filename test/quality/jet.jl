@@ -10,12 +10,20 @@ function count_reports(result)
 end
 
 @testset "The package has no reports of its own" begin
-    analyse(; options...) = JET.report_package(H; toplevel_logger = nothing, options...)
-    @test count_reports(analyse(; target_modules = (H,))) == 0
+    # The analysis takes minutes, so both counts come from one result.
+    result = JET.report_package(H; toplevel_logger = nothing)
+    reports = JET.get_reports(result)
+    own = filter(reports) do report
+        report isa JET.InferenceErrorReport || return true
+        return JET.match_report(JET.LastFrameModule(H), report)
+    end
+    JET.print_reports(stdout, own)
+    @test isempty(own)
     # Measured 2026-11-03 with JET 0.13.1: 86 reports on Julia 1.12.7 and 79 on 1.13.3, all in
     # Base and in other packages, mostly on the paths through Krylov, MPI and Serialization.
     JET_TOTAL_BASELINE = 86
-    @test count_reports(analyse()) <= JET_TOTAL_BASELINE
+    length(reports) > JET_TOTAL_BASELINE && show(stdout, MIME"text/plain"(), result)
+    @test length(reports) <= JET_TOTAL_BASELINE
 end
 
 @testset "Loading a saved run has known types, $T" for T in (String, SubString{String})
