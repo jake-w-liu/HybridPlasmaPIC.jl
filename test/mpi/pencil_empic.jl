@@ -18,11 +18,17 @@ clock(model) = (model.time[], model.step[], model.last_dt[], model.primed[])
 fields(model) = (model.E..., model.B..., model.J..., model.rho_n, model.rho_np1)
 state(model) = contents(fields(model), model.owners, clock(model))
 
+# With `neutrality = :neutralize`, the serial densities also contain the uniform charge that is
+# missing. The divided model leaves it out, because it has no field.
+function densities(serial, species)
+    added = electromagnetic_diagnostics(serial, species).neutralizing_charge / prod(Q, LENGTHS)
+    return map(rho -> rho .- Float64(added), (serial.rho_n, serial.rho_np1))
+end
 errors(model, serial, species) = (
     field_error(serial.E, model.E),
     field_error(serial.B, model.B),
     field_error(serial.J, model.J),
-    field_error((serial.rho_n, serial.rho_np1), (model.rho_n, model.rho_np1)),
+    field_error(densities(serial, species), (model.rho_n, model.rho_np1)),
     particle_error(model.owners, species),
 )
 small(errors) = all(<=(128eps()), errors)
@@ -77,7 +83,7 @@ const RUNS = (
     @test d.physical_neutrality_residual == d.particle_charge + d.background_charge
     @test d.physical_policy_compensator == known.neutralizing_charge
     scale = sum(ps -> abs(ps.q) * sum(ps.weight), species)
-    @test abs(d.deposited_grid_charge - known.deposited_charge) <= 64eps() * scale
+    @test abs(d.deposited_grid_charge - d.physical_neutrality_residual) <= 64eps() * scale
     @test abs(d.grid_dc_charge_change) <= 64eps() * scale
     @test d.grid_dc_compensator == -d.deposited_grid_charge
     @test d.declared_volume == prod(Q, LENGTHS)
@@ -86,8 +92,9 @@ const RUNS = (
     @test d.background_volume_discrepancy == background - d.background_charge
     @test d.deposition_discrepancy == d.deposited_grid_charge - background - d.particle_charge
     # Gauss's law and the continuity equation hold for the waves with a derivative.
-    @test d.unresolved_density_max ≈ maximum(abs, flat_part(serial.rho_np1)) rtol = 128eps()
-    change = serial.rho_np1 - serial.rho_n
+    opening, closing = densities(serial, species)
+    @test d.unresolved_density_max ≈ maximum(abs, flat_part(closing)) rtol = 128eps()
+    change = closing - opening
     flat, mean = flat_part(change), sum(change) / 120
     curved(I) = change[I] - flat[mod1(I[1], 2), mod1(I[3], 2)] + mean
     source = maximum(abs, curved.(CartesianIndices(change)))
