@@ -868,8 +868,6 @@ function step!(st::ImplicitEMPICStepper{D,T}, species::AbstractVector, dt::Real)
         _implicit_em_ready_constraints!(st)
         iszero(h) && return st
         time, count = _validated_step_clock(st.time[], st.step[], h, 1)
-        time > st.time[] ||
-            throw(ArgumentError("implicit EM clock must advance at stored precision"))
         _implicit_pic_solve!(st, T)
         # The shared driver has freshly rebuilt all endpoint data/gathers.
         copyto!(st.work.endpoint.rho_n, st.work.old.rho_n)

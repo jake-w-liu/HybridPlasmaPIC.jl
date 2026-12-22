@@ -523,7 +523,6 @@ function step!(st::ToroidalSolidHybridPIC{T}, dt::Real) where {T}
         h = _tah_initial_scalar("solid hybrid timestep", dt, T)
         iszero(h) && return st
         time, step = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("solid hybrid clock must advance"))
         old = st.state
         state, last, continuity = _tsl_rk4(st, old, st.canonical, _exact_rational(h))
         prior = st.total_work

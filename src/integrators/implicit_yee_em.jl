@@ -1712,7 +1712,6 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
         _pyee_ready!(st)
         iszero(h) && return st
         time, count = _validated_step_clock(st.time[], st.step[], h, 1)
-        time > st.time[] || throw(ArgumentError("compatible Yee clock must advance finitely"))
         _implicit_pic_solve!(st, T)
         report = try
             _pyee_report(st, time, count)

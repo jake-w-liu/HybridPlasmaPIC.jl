@@ -516,7 +516,6 @@ function step!(model::QuasineutralInertialHybrid{T}, dt::Real) where {T}
         old = _qni_state(model)
         tau = _require_finite_positive_real("quasineutral timestep", dt, T)
         clock = _validated_step_clock(old.time, old.step, tau)
-        clock[1] > old.time || throw(ArgumentError("quasineutral clock must advance"))
         h = _exact_rational(tau)
         trial = _qni_step_candidate(model, old, h)
         model._phase[] = _qni_phase(

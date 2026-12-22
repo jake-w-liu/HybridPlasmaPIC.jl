@@ -257,9 +257,7 @@ end
 const _SlabGyroInventory = NamedTuple{(:charge, :mass, :ne0),NTuple{3,Rational{BigInt}}}
 
 function _sg_pitch_setup(::Type{T}, rate::Real, rng, counts) where {T}
-    isfinite(rate) && rate >= 0 ||
-        throw(ArgumentError("gyrocentre pitch collision rate must be finite and nonnegative"))
-    stored = _require_finite_nonnegative_real("pitch collision rate", rate, T)
+    stored = _require_finite_nonnegative_real("gyrocentre pitch collision rate", rate, T)
     if iszero(stored)
         iszero(rate) ||
             throw(ArgumentError("nonzero pitch collision rate must survive grid conversion"))
@@ -2695,7 +2693,6 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             return st
         end
         time, count = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("gyrokinetic clock must advance at stored precision"))
         w, collision = st.work, _sg_collision(st)
         pair = st.pair
         parallel_pairs = _sg_parallel_em_pairs(pair)

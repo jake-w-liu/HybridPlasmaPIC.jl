@@ -1357,7 +1357,6 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         )
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("annular global clock must advance"))
         st.material === nothing || return _tah_material_advance!(st, species, h, time, count)
         w = st.work
         rf_opening = _tah_rf_next_opening(st, st.time)

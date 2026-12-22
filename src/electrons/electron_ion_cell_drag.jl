@@ -476,7 +476,6 @@ function step!(st::ElectronIonCellDrag{D,T}, species::AbstractVector, dt::Real =
         iszero(h) && return st
         isequal(h, st.dt) || throw(ArgumentError("electron cell drag requires its fixed duration"))
         time, count = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("electron cell drag clock must advance"))
         proposed = _electron_cell_prepare(st, species)
         last = proposed.last
         total = _electron_cell_accumulate(st._total, last)

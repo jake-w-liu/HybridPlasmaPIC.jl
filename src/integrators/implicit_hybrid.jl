@@ -2354,8 +2354,6 @@ function step!(st::ImplicitHybridStepper{D,T}, species::AbstractVector, dt::Real
             )
         iszero(h) && return st
         time, count = _validated_step_clock(st.time[], st.step[], h)
-        time > st.time[] ||
-            throw(ArgumentError("implicit hybrid clock must advance at stored precision"))
         _implicit_hybrid_substep_duration(st, h)
         _implicit_hybrid_stage!(st, species, h)
         heat_phase = _implicit_hybrid_stage_heat!(st, h)

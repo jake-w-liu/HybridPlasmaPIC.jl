@@ -740,7 +740,6 @@ function step!(st::ToroidalSolidHall{T}, dt::Real) where {T}
         h = _tah_initial_scalar("solid Hall timestep", dt, T)
         iszero(h) && return st
         time, step = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("solid Hall clock must advance"))
         old = st.state
         state, work = _tsh_rk4(st, old, _exact_rational(h))
         prior = st.total_work
