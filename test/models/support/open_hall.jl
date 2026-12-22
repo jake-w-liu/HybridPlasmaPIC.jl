@@ -115,6 +115,7 @@ end
 up(x) = x .+ 1
 down(x) = x .- 1
 negative(_) = -1 // 1
+infinite(_) = big(1) // 0
 
 # A step must be refused with this message and leave the model unchanged. Return the reason.
 function obstacle(st, species, h, message = "field controller rejected level")

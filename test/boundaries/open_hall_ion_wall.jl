@@ -170,12 +170,24 @@ with(x; changes...) =
         return merge(run, (; ledger = replaced(run.ledger, slot, with(row; change(row)...))))
     end
     absorbed(row; changes...) = (; absorbed = with(row.absorbed; changes...))
+    # Ions with the total mass m and the total momentum p have at least the energy p^2/(2m), along
+    # the normal and also across it. Leave only p^2/(2.5m) in one of the two directions.
+    function divided(row, axes)
+        ions = row.wall.absorbed
+        least = 2 // 5 * sum(abs2, ions.momentum[axes]) / ions.mass
+        normal = axes == 1:1 ? least : ions.kinetic - least
+        return (collected_normal_energy = normal, material_normal_energy = normal + row.sheath_work)
+    end
+    # Ions push a wall outwards, also if it takes a part of them. This impulse pulls the right one.
+    pulled(wall) = (; reflection = with(wall.reflection; normal_impulse = -1))
     infinite, face_law = big(1) // 0, "violates its face law"
     barrier, balance = "violates its normal energy barrier", "reversible work do not close"
     rows = [
         ("scalar must be finite", mirror, 4, row -> (; normal_impulse = infinite)),
         ("invalid impulse", mirror, 3, row -> (; normal_impulse = 1)),
         ("invalid impulse", mirror, 4, row -> (; normal_impulse = -1)),
+        ("invalid impulse", partial, 4, pulled),
+        ("invalid impulse", sheath, 4, row -> (; wall = with(row.wall; pulled(row.wall)...))),
         ("invalid impulse", mirror, 4, row -> (; normal_position_rounding = 1)),
         ("invalid impulse", mirror, 4, row -> (; absolute_normal_position_rounding = 1)),
         ("requires a specular contact", half, 3, row -> (; contacts = 1)),
@@ -200,6 +212,8 @@ with(x; changes...) =
         (balance, sheath, 4, row -> (; sheath_work = 0)),
         (balance, sheath, 4, row -> (; material_normal_energy = row.material_energy)),
         (balance, sheath, 4, row -> (; material_energy = row.material_energy + 1)),
+        (balance, sheath, 4, row -> divided(row, 1:1)),
+        (balance, sheath, 4, row -> divided(row, 2:3)),
     ]
     for (message, run, slot, change) in rows
         @test_throws message validate(damaged(run, slot, change))
@@ -243,9 +257,9 @@ end
     @test law((0, :absorbing); potential = (0, nothing)) == (:specular, :absorbing)
     # Starting at 1/4, the ion reaches the left wall after 1/4 and every other wall after 2. Its
     # charge and mass are one. Its receipt must be valid even if it uses all allowed contacts.
-    function fly(walls, speed)
+    function fly(walls, speed, weight = 1.0)
         ions, ledger = ParticleSet{2,Float64}(0), H._open_hall_empty_ion_wall(walls, 2)
-        ion, exits = ((1 / 4, 0.0), (speed, 0.0, 0.0), 1.0), [H._OpenHallExchange() for _ = 1:2]
+        ion, exits = ((1 / 4, 0.0), (speed, 0.0, 0.0), weight), [H._OpenHallExchange() for _ = 1:2]
         box = (STEP, Q(STEP), LENGTHS, walls)
         moved = H._open_hall_advance_ion!(ledger, 1, ions, ion..., box...)
         event = H._open_hall_event(ions, moved.weight, moved.velocity)
@@ -259,7 +273,12 @@ end
     @test fly(partial(3), -40.0).weight == 1 / 8
     @test fly(sheath(1), -8.0).weight == 1 / 2 && fly(sheath(2), -20.0).face == 2
     # At the end of the step this ion arrives with exactly the energy 2 of the potential step.
-    @test fly(sheath(1, 2), -2.0).weight == 1
+    turned = fly(sheath(1, 2), -2.0)
+    @test (turned.weight, turned.velocity[1]) == (1, 2)
+    # Walls that take a part of the weight do not remove ions without weight.
+    for (walls, speed) in ((partial(3), -40.0), (sheath(1), -8.0), (sheath(1, 2), -2.0))
+        @test fly(walls, speed, 0.0).face == 0
+    end
     pair, fraction = "one left and one right face law", "or a fraction in [0, 1]"
     check_inputs(
         "partial ion absorption exceeds" => () -> fly(partial(2), -40.0),

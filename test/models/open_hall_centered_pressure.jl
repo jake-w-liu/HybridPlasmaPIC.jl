@@ -279,6 +279,10 @@ gone(_) = nothing
 
 const DAMAGED = (
     baths = [
+        "exact scalar must be finite" => in_bath(infinite, :last, :represented_inward, 1),
+        "exact scalar must be finite" => in_thermostat(infinite, :last, :represented),
+        "exact scalar must be finite" => in_conduction(infinite, :last, :represented_entropy),
+        "exact scalar must be finite" => in_pressure(infinite, :tolerance),
         "requires a nonnegative Int step" => damage(-, :step),
         "completed thermal boundary history" => in_bath(gone),
         "invalid open Hall boundary heat" => in_bath(negative, :last, :inward, 1),
@@ -478,6 +482,7 @@ end
         "must be :planar_donor or" => () -> thermal(; transport = :upwind),
         "requires singleton transverse axes" => () -> thermal(; transport = :planar_donor),
         "must be strictly positive" => () -> model(:fluxes; pe = zeros(CELLS)),
+        "pressure seed crosses a finite" => () -> model(:fluxes; pe = fill(NaN, CELLS)),
         "donor_entropy requires planar" =>
             () -> open_hall_diagnostics(first(ready(:fluxes)); donor_entropy = true),
         "histories are inconsistent" => () -> step_after(st -> st.fields.pe[1] = 2),

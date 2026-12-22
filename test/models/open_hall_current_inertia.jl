@@ -204,6 +204,8 @@ end
         refused = [
             "inconsistent reservoir heat" => opening(-, :work, :joule),
             "inconsistent reservoir heat" => opening(up, :work, :joule),
+            "exact scalar must be finite" => opening(infinite, :cumulative_joule),
+            "inertia data crosses a finite" => opening(_ -> NaN, :opening_velocity, 1, 4),
             "is outside its domain" => opening(zero, :opening_density, 1),
             "is outside its domain" => opening(up, :opening_magnetic, 1, 4),
             "invalid equation residual" => opening(x -> -1 - x, :work, :equation_residual),

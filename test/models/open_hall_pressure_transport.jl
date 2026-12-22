@@ -131,7 +131,10 @@ end
     # In single precision a small number can vanish.
     cold = zeros(Float32, 3, 1)
     single = (op = MixedShockOperators((3, 1), (1.5f0, 1.0f0)), u = (cold, copy(cold), copy(cold)))
+    broken = MixedShockOperators((3, 1), (1.5, 1.0))
+    broken.sbp.H[1] = 1
     check_inputs(
+        "norm cache changed" => () -> advance(hot, 1; op = broken),
         "step rejected: donor_transport_bound" => () -> advance(hot, nextfloat(1 / 2)),
         "step rejected: donor_pressure_range" => () -> advance(large, 1 / 4; inward...),
         "donor pressure crosses a finite" => () -> advance(column(NaN, 0, 0), 1),
@@ -225,11 +228,15 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
         foreach(_ -> step = advance(step.pressure, step.bath_energy, 1 / 8), 1:3)
         @test maximum(E -> ndigits(denominator(E); base = 2), step.bath_energy) < 1000
     end
-    # At κ = 1/4 and the density 1, the first cell loses its heat at the rate (4κ + 1)/V = 4. The
-    # last cell is denser and has no bath, and its rate is 4κ/(2V) = 1. So a leg may last 1/4.
-    limited = model(1 / 4, reshape([1.0, 1.0, 1.0, 2.0], 4, 1), (left, nothing))
-    @test all(>=(0), limited(p, (Q(4), nothing), 1 / 2).pressure)
-    @test_throws "donor_transport_bound" limited(p, (Q(4), nothing), nextfloat(1 / 2))
+    # At κ = 1/4 and the density 1, the cell next to a single bath loses its heat at the rate
+    # (4κ + 1)/V = 4. The rates of the other cells with the density 2 are 8κ/2 = 4κ/(2V) = 1. So
+    # a leg may last 1/4.
+    for order in (identity, reverse)
+        density, energies = order([1.0, 2.0, 2.0, 2.0]), order((Q(4), nothing))
+        limited = model(1 / 4, reshape(density, 4, 1), order((left, nothing)))
+        @test all(>=(0), limited(p, energies, 1 / 2).pressure)
+        @test_throws "donor_transport_bound" limited(p, energies, nextfloat(1 / 2))
+    end
 end
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.

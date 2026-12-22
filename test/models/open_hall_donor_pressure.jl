@@ -364,6 +364,9 @@ const DAMAGED = (
         "invalid link energy" => in_links(negative, :last, :forward, 1),
         "exceeds its cumulative link receipt" => in_links(up, :last, :forward, 1),
         "exceeds its cumulative link receipt" => in_links(up, :last, :backward, 1),
+        "donor pressure crosses a finite" => in_row(_ -> NaN, :opening_pressure, 1),
+        "donor velocity crosses a finite" => in_row(_ -> NaN, :opening_velocity_x, 3),
+        "donor density crosses a finite" => in_row(_ -> NaN, :opening_density, 1),
         "must be nonnegative" => in_row(-, :opening_pressure, 1),
         "requires positive density at its floor" => in_row(zero, :opening_density, 1),
         "energy differs from the preceding" => in_row(up, :opening_pressure, 1),
@@ -375,6 +378,7 @@ const DAMAGED = (
         "reservoir energies or heat differ" => bath_exchange(1),
     ],
     tensor = [
+        "donor data crosses a finite" => in_grid(_ -> NaN, :opening_velocity, 1, 3),
         "outside its domain" => in_grid(-, :opening_pressure, 1),
         "outside its domain" => in_grid(zero, :opening_density, 1),
         "gradient work must balance" => in_grid(up, :pressure_work, :electron),
