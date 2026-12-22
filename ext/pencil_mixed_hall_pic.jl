@@ -3,16 +3,16 @@ const _MIXED_PENCIL_PIC = "Distributed mixed Hall PIC"
 const _MixedPencilHeatPhase =
     @NamedTuple{elapsed::Rational{BigInt}, cumulative::HybridPlasmaPIC._OpenHallBathLedger}
 
-struct _MixedPencilPICState{T,F,P,R,H,S}
-    time::T
-    step::Int
-    fields::F
-    species::P
-    totals::HybridPlasmaPIC._OpenHallExchange
-    reservoir_phase::R
-    report::Union{Nothing,NamedTuple}
-    heat_phase::H
-    thermostat_cumulative::S
+mutable struct _MixedPencilPICState{T,F,P,R,H,S}
+    const time::T
+    const step::Int
+    const fields::F
+    const species::P
+    const totals::HybridPlasmaPIC._OpenHallExchange
+    const reservoir_phase::R
+    const report::Union{Nothing,NamedTuple}
+    const heat_phase::H
+    const thermostat_cumulative::S
 end
 
 function _mixed_pencil_validate_thermostat_history(thermal, field, cumulative, step)
@@ -81,20 +81,19 @@ function _mixed_pencil_next_heat(
     return proposed
 end
 
-struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,A<:_PencilPICShape,K,X} <:
-       HybridPlasmaPIC.AbstractModel
-    op::O
-    physics::M
-    work::W
-    layout::L
-    settings::C
-    reservoir::R
-    state::Base.RefValue{S}
-    shape::A
+mutable struct _DistributedMixedHallPIC{O,M,W,L,C,R,S,K,X} <: HybridPlasmaPIC.AbstractModel
+    const op::O
+    const physics::M
+    const work::W
+    const layout::L
+    const settings::C
+    const reservoir::R
+    const state::Base.RefValue{S}
+    const shape::HybridPlasmaPIC.ShapeFunction
     # `nothing` keeps one projected RK4 field advance per step. Otherwise the
     # admitted step-doubling limits and grid-precision tolerances.
-    controller::K
-    ion_boundary::X
+    const controller::K
+    const ion_boundary::X
 end
 
 # Validate the optional field/pressure controller with the serial open Hall

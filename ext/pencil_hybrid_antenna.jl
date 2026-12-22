@@ -9,18 +9,18 @@ const _PencilReservoirAntennaPhase{T} = NamedTuple{
     },
 }
 
-struct _PencilAntennaReservoirFields{R}
-    before::NTuple{3,R}
-    staged_before::NTuple{3,R}
+mutable struct _PencilAntennaReservoirFields{R}
+    const before::NTuple{3,R}
+    const staged_before::NTuple{3,R}
 end
 
-struct _PencilHybridAntenna{C,E,R,H,S,W}
-    configuration::C
-    envelope::E
-    curl::NTuple{3,R}
-    history::Base.RefValue{H}
-    reservoir::S
-    supply_power::W
+mutable struct _PencilHybridAntenna{C,E,R,H,S,W}
+    const configuration::C
+    const envelope::E
+    const curl::NTuple{3,R}
+    const history::Base.RefValue{H}
+    const reservoir::S
+    const supply_power::W
 end
 
 _pencil_empty_antenna_phase(::Type{T}) where {T} = (

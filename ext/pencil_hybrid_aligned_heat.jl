@@ -1,15 +1,15 @@
 # All Fourier channels here use wavenumbers divided by one positive scale.
 # Physical units are restored after the accepted divergence is assembled.
-struct _PencilAlignedHeat{T,R,S}
-    perpendicular::_PencilPressureQ
-    difference::_PencilPressureQ
-    gain::_PencilPressureQ
-    bound::_PencilPressureQ
-    odd::NTuple{3,Vector{Complex{T}}}
-    nyquist::NTuple{3,T}
-    flux::NTuple{3,R}
-    channel::R
-    temperature_modes::S
+mutable struct _PencilAlignedHeat{T,R,S}
+    const perpendicular::_PencilPressureQ
+    const difference::_PencilPressureQ
+    const gain::_PencilPressureQ
+    const bound::_PencilPressureQ
+    const odd::NTuple{3,Vector{Complex{T}}}
+    const nyquist::NTuple{3,T}
+    const flux::NTuple{3,R}
+    const channel::R
+    const temperature_modes::S
 end
 
 function _pencil_aligned_heat(g::DistributedFourierGrid{T}, closure) where {T}

@@ -14,15 +14,15 @@ const _PencilCGLHistory = NamedTuple{
     Tuple{_PencilPressureQ,_PencilCGLLedger,_PencilCGLLedger},
 }
 
-struct _PencilCGLPressure{R}
-    ue::NTuple{3,R}
-    divergence::R
-    stage::NTuple{2,R}
-    rates::NTuple{4,NTuple{2,R}}
-    inverse_B2::Array{_PencilPressureQ,3}
-    compression::Array{_PencilPressureQ,3}
-    aligned::Array{_PencilPressureQ,3}
-    history::Base.RefValue{Union{Nothing,_PencilCGLHistory}}
+mutable struct _PencilCGLPressure{R}
+    const ue::NTuple{3,R}
+    const divergence::R
+    const stage::NTuple{2,R}
+    const rates::NTuple{4,NTuple{2,R}}
+    const inverse_B2::Array{_PencilPressureQ,3}
+    const compression::Array{_PencilPressureQ,3}
+    const aligned::Array{_PencilPressureQ,3}
+    const history::Base.RefValue{Union{Nothing,_PencilCGLHistory}}
 end
 
 function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElectrons, η, ::Nothing)

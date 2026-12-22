@@ -1,12 +1,12 @@
 const _MIXED_PENCIL_ADVANCE = "Distributed mixed Hall advance"
 
-struct DistributedMixedHallStepWorkspace{S,P,R,H}
-    sat::S
-    projection::P
-    predicted::NTuple{3,R}
-    stage::NTuple{3,R}
-    rates::NTuple{4,NTuple{3,R}}
-    thermal::H
+mutable struct DistributedMixedHallStepWorkspace{S,P,R,H}
+    const sat::S
+    const projection::P
+    const predicted::NTuple{3,R}
+    const stage::NTuple{3,R}
+    const rates::NTuple{4,NTuple{3,R}}
+    const thermal::H
 end
 
 """

@@ -8,25 +8,25 @@ end
 # axis, and `below` the same quantity for the edges under the first owned plane of an axis
 # split between processes. `samples` exchanges the two halves of those edges when both
 # nodes of an edge contribute to it.
-struct _MixedPencilConduction{D,C,L,B,H,S}
-    conductivity::C
-    law::L
-    transfer::NTuple{D,Array{NTuple{2,Float64},D}}
-    below::B
-    rowsum::NTuple{2,Rational{BigInt}}
-    halos::H
-    samples::S
+mutable struct _MixedPencilConduction{D,C,L,B,H,S}
+    const conductivity::C
+    const law::L
+    const transfer::NTuple{D,Array{NTuple{2,Float64},D}}
+    const below::B
+    const rowsum::NTuple{2,Rational{BigInt}}
+    const halos::H
+    const samples::S
 end
 
-struct _MixedPencilThermalWork{D,T,R,H,C,S}
-    faces::NTuple{2,T}
-    bath_faces::H
-    conduction::C
-    thermostat::S
-    stage::R
-    rates::NTuple{4,R}
-    flux::NTuple{D,R}
-    divergence::R
+mutable struct _MixedPencilThermalWork{D,T,R,H,C,S}
+    const faces::NTuple{2,T}
+    const bath_faces::H
+    const conduction::C
+    const thermostat::S
+    const stage::R
+    const rates::NTuple{4,R}
+    const flux::NTuple{D,R}
+    const divergence::R
 end
 
 function _mixed_pencil_inflow_pressure(value, ::Type{T}) where {T}

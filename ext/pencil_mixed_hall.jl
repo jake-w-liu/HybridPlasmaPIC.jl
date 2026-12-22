@@ -1,17 +1,17 @@
-struct DistributedMixedShockOperators{D,T,C,P,A,S,R,K}
-    n::NTuple{D,Int}
-    L::NTuple{D,T}
-    dx::NTuple{D,T}
-    sbp::HybridPlasmaPIC.SBP1D{T}
-    ik::K
-    gain::NTuple{D,T}
-    transverse_count::Int
-    comm::C
-    plan::P
-    physical::A
-    spectral::S
-    stage::NTuple{3,R}
-    temp::R
+mutable struct DistributedMixedShockOperators{D,T,C,P,A,S,R,K}
+    const n::NTuple{D,Int}
+    const L::NTuple{D,T}
+    const dx::NTuple{D,T}
+    const sbp::HybridPlasmaPIC.SBP1D{T}
+    const ik::K
+    const gain::NTuple{D,T}
+    const transverse_count::Int
+    const comm::C
+    const plan::P
+    const physical::A
+    const spectral::S
+    const stage::NTuple{3,R}
+    const temp::R
 end
 
 function _mixed_pencil_ik(::Type{T}, i, n, L) where {T}
@@ -488,16 +488,16 @@ end
 
 const _MIXED_PENCIL_STAGE = "Distributed mixed Hall stage"
 
-struct DistributedMixedHallWorkspace{D,O,R}
-    op::O
-    pe::R
-    ninv::R
-    gradp::NTuple{D,R}
-    E::NTuple{3,R}
-    J::NTuple{3,R}
-    zero_lapJ::R
-    rate::NTuple{3,R}
-    floor_count::Base.RefValue{Int}
+mutable struct DistributedMixedHallWorkspace{D,O,R}
+    const op::O
+    const pe::R
+    const ninv::R
+    const gradp::NTuple{D,R}
+    const E::NTuple{3,R}
+    const J::NTuple{3,R}
+    const zero_lapJ::R
+    const rate::NTuple{3,R}
+    const floor_count::Base.RefValue{Int}
 end
 
 """

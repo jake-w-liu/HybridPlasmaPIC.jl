@@ -2,16 +2,16 @@
 # serial closure. A dyadic normalization preserves their stored wave numbers.
 const _PENCIL_CAPPED_HEAT_POLICY = :staged_odd_nyquist_harmonic_cap_prepared_global_mean_v1
 
-struct _PencilCappedHeat{T,A}
-    wave_scale::_PencilPressureQ
-    bound::_PencilPressureQ
-    odd::NTuple{3,Vector{Complex{T}}}
-    nyquist::NTuple{3,T}
-    channels::NTuple{6,Bool}
-    quotient::A
-    flux::NTuple{6,A}
-    remaining::A
-    source::A
+mutable struct _PencilCappedHeat{T,A}
+    const wave_scale::_PencilPressureQ
+    const bound::_PencilPressureQ
+    const odd::NTuple{3,Vector{Complex{T}}}
+    const nyquist::NTuple{3,T}
+    const channels::NTuple{6,Bool}
+    const quotient::A
+    const flux::NTuple{6,A}
+    const remaining::A
+    const source::A
 end
 
 function _pencil_heat_dyadic_scale(value::_PencilPressureQ)

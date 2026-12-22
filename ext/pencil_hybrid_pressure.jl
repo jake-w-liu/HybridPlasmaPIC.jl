@@ -81,21 +81,21 @@ const _PencilCappedHistory = @NamedTuple{
     cumulative::_PencilCappedLedger,
 }
 
-struct _PencilSpectralHeat{C,A}
-    conductivity::C
-    gain::_PencilPressureQ
-    symbol::A
+mutable struct _PencilSpectralHeat{C,A}
+    const conductivity::C
+    const gain::_PencilPressureQ
+    const symbol::A
 end
 
-struct _PencilHybridPressure{R,C,H,D}
-    ue::NTuple{3,R}
-    divergence::R
-    stage::R
-    rates::NTuple{4,R}
-    conduction::C
-    directional::D
-    resistive::Bool
-    history::Base.RefValue{Union{Nothing,H}}
+mutable struct _PencilHybridPressure{R,C,H,D}
+    const ue::NTuple{3,R}
+    const divergence::R
+    const stage::R
+    const rates::NTuple{4,R}
+    const conduction::C
+    const directional::D
+    const resistive::Bool
+    const history::Base.RefValue{Union{Nothing,H}}
 end
 
 _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) = nothing

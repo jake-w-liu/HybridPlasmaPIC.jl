@@ -48,7 +48,8 @@ function _pencil_exact_sum(f, comm, context, preparation, accumulation, total::S
 end
 
 # One pencil array holds about 35 machine words of layout data. As an object the grid is passed
-# by reference, so calls and closures do not copy all of them. The models do the same.
+# by reference, so calls and closures do not copy all of them. The models and their workspaces
+# are objects for the same reason.
 mutable struct DistributedFourierGrid{T,F,A,B,R}
     const n::NTuple{3,Int}
     const L::NTuple{3,T}

@@ -1,8 +1,8 @@
-struct DistributedMixedHallSATWorkspace{T,W,R}
-    hall::W
-    assembled::NTuple{3,R}
-    targets::NTuple{2,NTuple{2,T}}
-    speeds::NTuple{2,T}
+mutable struct DistributedMixedHallSATWorkspace{T,W,R}
+    const hall::W
+    const assembled::NTuple{3,R}
+    const targets::NTuple{2,NTuple{2,T}}
+    const speeds::NTuple{2,T}
 end
 
 """

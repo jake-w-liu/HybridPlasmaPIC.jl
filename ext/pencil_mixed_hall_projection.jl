@@ -2,25 +2,25 @@ const _MIXED_PENCIL_PROJECTION = "Distributed mixed Hall projection"
 
 # Complex fields on the pencils that lead from the transform output to full x lines.
 # The last pencil of the route holds the three components of the mode solver.
-struct _MixedPencilModes{W,T,K}
-    route::W
-    wavenumbers::K
-    scratch::HybridPlasmaPIC._MixedModeScratch{T}
+mutable struct _MixedPencilModes{W,T,K}
+    const route::W
+    const wavenumbers::K
+    const scratch::HybridPlasmaPIC._MixedModeScratch{T}
 end
 
-struct DistributedMixedHallProjectionWorkspace{O,R,T,M}
-    op::O
-    full_rhs::Vector{T}
-    sums::Matrix{T}
-    modes::M
-    volume::R
-    face::R
-    divergence::R
-    current::R
-    masked::NTuple{3,R}
-    adjoint::NTuple{3,R}
-    correction::NTuple{3,R}
-    candidate::NTuple{3,R}
+mutable struct DistributedMixedHallProjectionWorkspace{O,R,T,M}
+    const op::O
+    const full_rhs::Vector{T}
+    const sums::Matrix{T}
+    const modes::M
+    const volume::R
+    const face::R
+    const divergence::R
+    const current::R
+    const masked::NTuple{3,R}
+    const adjoint::NTuple{3,R}
+    const correction::NTuple{3,R}
+    const candidate::NTuple{3,R}
 end
 
 # Each transpose moves one process-grid dimension. The spectral pencil splits x over the
