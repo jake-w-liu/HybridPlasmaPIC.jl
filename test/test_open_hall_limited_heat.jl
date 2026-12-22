@@ -272,7 +272,9 @@ end
     )
     candidate = [Q(0), Q(0)]
     transfers = H._open_hall_multidim_diffuse!(candidate, [Q(2), Q(3)], diffusion, Q(1), Float64)
-    expected = H._open_hall_heat_term(Q(1, 15))
+    # The heat is truncated, so that a cell can never give away more than its energy.
+    expected = H._open_hall_donor_heat_term(Q(1, 15))
+    @test 0 <= Q(1, 15) - expected < Q(1, 15) / big(2)^127
     @test transfers == [expected]
     @test candidate == [-expected, expected]
     @test ispow2(denominator(expected))
