@@ -87,6 +87,7 @@ end
         @test H._amr_second_difference(u, 2) == 2 * (high - low)
         @test refine_flags(u, 0) == [false, true, false]
     end
+    @test AMRGrid([1, 2, 3], 0.5).u isa Vector{Float64}
     @test refine_flags([1 // 3, 2 // 3, 1 // 1, 0 // 1], 0) == [false, false, true, false]
     # The curvature must exceed the threshold.
     @test refine_flags([0.0, 1.0, 0.0], prevfloat(2.0)) == [false, true, false]
