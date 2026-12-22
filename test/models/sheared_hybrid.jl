@@ -184,7 +184,7 @@ end
 # k is a wave vector of the logical grid, in a uniform oblique field.
 @testset "A density wave gives the pressure force and all sums" begin
     u, B, Te, k = (1 / 4, -1 / 2, 1 / 8), (1 / 8, 1 / 2, 1.0), 1 / 2, 2pi ./ LENGTHS
-    phase = [sum(k .* (Tuple(I) .- 1)) for I in CartesianIndices((3, 3, 5))]
+    phase = [sum(k .* SPACING .* (Tuple(I) .- 1)) for I in CartesianIndices((3, 3, 5))]
     mesh, ions = wave_mesh(), ParticleSet{3,Float64}(45; q = 2, m = 3)
     load_sheared_uniform!(ions, mesh; number_density = 1 / 2, velocity = u)
     ions.weight .*= 1 .+ vec(cos.(phase)) ./ 4

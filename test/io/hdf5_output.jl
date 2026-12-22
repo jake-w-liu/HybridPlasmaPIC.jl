@@ -42,7 +42,7 @@ end
             "corrupt size -1 (dim 2)" => header(2, 1, -1),
             "truncated data" => header(0),
             "truncated data" => header(1, 1),
-            "truncated data" => header(2, 2, typemax(Int), 1.5), # The product overflows.
+            "truncated data" => header(2, 2, typemax(Int)), # The product overflows.
         )
             write(path, bytes)
             @test_throws message read_field(path)
