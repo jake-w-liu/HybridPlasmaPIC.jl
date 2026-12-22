@@ -1,7 +1,5 @@
 # Particle order by cell, load histograms and contiguous partitions of the cells.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 @testset "A particle belongs to the cell of its periodic image" begin
     for T in (Float32, Float64)

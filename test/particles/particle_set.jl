@@ -1,8 +1,6 @@
 # Particle storage: construction, shared memory and growth.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 components(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 # A population with other arrays, given in the order of `components`.
