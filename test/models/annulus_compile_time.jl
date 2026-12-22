@@ -1,5 +1,5 @@
 # Temporary: the coupled tests of the toroidal annulus and the time of its steps, in the package
-# as it is and in two patched copies.
+# as it is and in a patched copy.
 using HybridPlasmaPIC, Test
 
 const SOURCE, ACTIVE = pkgdir(HybridPlasmaPIC), dirname(Base.active_project())
@@ -39,11 +39,7 @@ end
 """
 
 const STATES = mktempdir()
-const VARIANTS = (
-    before = (SOURCE, ACTIVE),
-    types = patched("annulus_types.patch"),
-    phase = patched("annulus_phase.patch"),
-)
+const VARIANTS = (before = (SOURCE, ACTIVE), types = patched("annulus_types.patch"))
 for (name, (root, environment)) in pairs(VARIANTS)
     trace, states = tempname(), mkpath(joinpath(STATES, string(name)))
     println("VARIANT $name")
@@ -54,4 +50,27 @@ for (name, (root, environment)) in pairs(VARIANTS)
 end
 for file in ("numbers", "bath")
     @test allequal(read(joinpath(STATES, string(name), file)) for name in keys(VARIANTS))
+end
+
+# A shaped annulus with walls and many markers. Its configuration is merged from several parts.
+const MANY = raw"""
+using HybridPlasmaPIC
+m = parse(Int, ARGS[1])
+torus = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0, elongation = 1.5)
+mesh = ToroidalAnnulusGrid((5, 5, 5); torus..., vertical_shift = 0.25, triangularity = 0.25)
+ions = [ParticleSet{3,Float64}(100 * m^3)]
+load_toroidal_annulus_cold!(ions[1], mesh; number_density = 1, particles_per_cell = (m, m, m))
+say(text, t) = println("MARKERS ", 100 * m^3, " ", text, " ", round(t; digits = 1), " s")
+laws = (inner = :specular, outer = (law = :thermal, temperature = 0.5, seed = 1))
+work() = begin
+    options = (; pe0 = 0.25, particle_boundary = :mixed, wall_laws = laws)
+    seconds = @elapsed st = ToroidalAnnulusHybridPIC(mesh, ions; options...)
+    say("built", seconds)
+    say("started", @elapsed(init!(st, ions)))
+    m < 20 && say("saved", @elapsed(save_checkpoint(tempname(), st, ions)))
+end
+ARGS[2] == "task" ? wait(Threads.@spawn(work())) : work()
+"""
+for m in (10, 17, 25), place in ("task", "main")
+    println("RESULT $m $place $(julia(ACTIVE, ["-e", MANY, string(m), place]))")
 end
