@@ -187,8 +187,6 @@ end
         @test step!(sim, 1 / 8) === sim
         state = mixed_hall_pic_state(sim)
         report = state.report
-        counts = (Int.(expected.born[1, :]), Int.(expected.exits[1, :]), Float64.(expected.hits))
-        RANK == 0 && println(stderr, "TRIAL ", name, " ", needs([expected]), " ", counts)
         @test maximum(abs, table(report.born) - expected.born) == 0
         @test maximum(abs, table(report.exits) - expected.exits) == 0
         @test report.ion_energy_injected == sum(expected.born[7, :])

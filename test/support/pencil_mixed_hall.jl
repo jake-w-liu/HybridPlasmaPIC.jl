@@ -35,6 +35,9 @@ seed_pressure(n) = (rand(Xoshiro(4), n...) .+ 2) ./ 8
 const INFLOW = (; electron_inflow_pressure = (0.3, 0.2))
 const FLOOR = 0.05 # No node has a smaller density.
 
+"Only rank 1 holds a bad value. Its own error tells what is wrong, and no rank goes on."
+at_fault(message, operation) = on_rank(1, message) => operation
+
 "Return the part of each global array that this rank owns."
 owned(arrays, op) = map(a -> fill_cells!(a, distributed_field(op)), arrays)
 

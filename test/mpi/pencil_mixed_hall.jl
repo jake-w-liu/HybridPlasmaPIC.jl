@@ -168,11 +168,10 @@ end
     )
 end
 
-# In the rest of this file only rank 1 holds a bad value. Its own error tells what is wrong, and
-# no rank stores a result. The nodes have the distance one along x. The waves along y and z are so
-# long that a large value on rank 1 gives no large derivative on another rank.
+# In the rest of this file only rank 1 holds a bad value, and no rank may store a result. The nodes
+# have the distance one along x. The waves along y and z are so long that a large value on rank 1
+# gives no large derivative on another rank.
 const LONG = ((5, 5, 4), (4.0, 350.0, 200.0))
-at_fault(message, operation) = on_rank(1, message) => operation
 constant(value, op) = fill_cells!(cell -> value, distributed_field(op))
 bad(value, op; usual = 1.0) = constant(faulty(value, usual), op)
 
