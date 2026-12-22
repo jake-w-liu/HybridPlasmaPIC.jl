@@ -9,37 +9,48 @@ include("support/adaptive_yee_empic.jl")
 const MEDIA = (("vacuum", _ -> (;)), ("layers", layered))
 
 @testset "A marker follows the Boris path, macro step = $long_step" for long_step in (nothing, STEP)
-    # The marker has no weight, so that the fields stay as they are.
+    # The marker has no weight, so that the fields stay as they are. Two rates keep a uniform
+    # magnetic field exactly only on a mesh with one level.
     E, B, rate = [3.0, 1.0, -2.0], [3.0, -4.0, 12.0], -4.0
     axis = B / 13
     drift = cross(E, B) / 169
     along_axis, across = 5.0, cross(axis, [8.0, 0.0, 0.0])
     x, v = [2.9, 1.4, 1.1], drift + along_axis * axis + across
-    topology = topology_of(; periodic = PERIODIC)
+    refinements = long_step === nothing ? INNER : ()
+    topology = topology_of(refinements; periodic = PERIODIC)
     model = empic(
         [swarm((x, v); q = -2, m = 1 / 2, weight = 0)];
-        refinements = INNER,
+        refinements,
         periodic = PERIODIC,
         electric = along(topology, E),
         magnetic = flux(topology, _ -> B),
         multirate_dt = long_step,
     )
-    count = long_step === nothing ? 1 : 2
-    h = STEP / count
     # In the frame of the drift, each half step turns the velocity by the same angle.
     turned(k) = cos(k * angle) * across - sin(k * angle) * cross(axis, across)
-    speed(k) = drift + (along_axis + rate * dot(E, axis) * k * h / 2) * axis + turned(k)
-    angle = 2atan(rate * 13 * h / 4)
+    speed(k) = drift + (along_axis + rate * dot(E, axis) * k * STEP / 2) * axis + turned(k)
+    angle = 2atan(rate * 13 * STEP / 4)
     for _ = 1:4
         step!(model, STEP)
     end
     ps = only(adaptive_yee_particles(model))
-    # Two rates keep a uniform magnetic field only up to the error of the splitting.
-    error = long_step === nothing ? 1e-13 : 1e-5
-    @test collect(only.(ps.v)) ≈ speed(8count) rtol = error
-    path = x + h * sum(k -> speed(2k - 1), 1:(4count))
-    @test collect(only.(ps.x)) ≈ mod.(path, SIZE) rtol = error
-    @test diagnose(model).electric ≈ along(topology, E) rtol = error
+    @test collect(only.(ps.v)) ≈ speed(8) rtol = 1e-13
+    path = x + STEP * sum(k -> speed(2k - 1), 1:4)
+    @test collect(only.(ps.x)) ≈ mod.(path, SIZE) rtol = 1e-13
+    @test diagnose(model).electric == along(topology, E)
+end
+
+@testset "A marker falls freely with two rates" begin
+    E, x, v = [3, 1, -2], [0.9, 0.7, 1.1], [16, -8, 4]
+    electric = along(topology_of(; periodic = PERIODIC), E)
+    species = [swarm((x, v); q = -2, m = 1 / 2, weight = 0)]
+    periodic = PERIODIC
+    model = empic(species; refinements = INNER, periodic, electric, multirate_dt = STEP)
+    foreach(_ -> step!(model, STEP), 1:4)
+    ps, t = only(adaptive_yee_particles(model)), 4STEP
+    @test diagnose(model).finest_step == 8
+    @test collect(only.(ps.v)) ≈ v - 4 * E * t rtol = 1e-13
+    @test collect(only.(ps.x)) ≈ x + v * t - 2 * E * t^2 rtol = 1e-13
 end
 
 @testset "Particles keep charge and current consistent, $name" for (name, refinements, medium) in (
@@ -62,16 +73,16 @@ end
     x, v = (2.9, 1.4, 2.2), (16, 12, 16)
     density = 1 // 2 / prod(Q.(SIZE))
     model = empic(
-        [swarm((x, v); q = -1 / 2, weight = 1)];
+        [swarm((x, v); q = -1 / 2, m = 1024, weight = 1)];
         refinements = ((0, (1, 1, 1)),),
         periodic = PERIODIC,
         background_density = density,
     )
     @test iszero(sum(diagnose(model).charge))
     foreach(_ -> check_step(model; wraps = true), 1:2)
-    # The field of the particle itself changes its path only a little.
+    # The field of the particle itself hardly changes the path of its large mass.
     ps = only(adaptive_yee_particles(model))
-    @test collect(only.(ps.x)) ≈ collect(mod.(x .+ v ./ 32, SIZE)) atol = 1e-3
+    @test collect(only.(ps.x)) ≈ collect(mod.(x .+ v ./ 32, SIZE)) atol = 1e-5
     @test_throws "exact total neutrality" empic([swarm((x, v))]; periodic = PERIODIC)
 end
 

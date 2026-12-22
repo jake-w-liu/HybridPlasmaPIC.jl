@@ -27,6 +27,17 @@ media_of(mesh) = layered(mesh)[(:permittivity, :permeability)]
     end
     @test 3.9 < gaps[1] / gaps[2] < 4.1
 
+    # A uniform magnetic field drives no current. The kicks of the two levels cancel only together.
+    seamless = topology_of(; periodic = PERIODIC)
+    uniform = flux(seamless, _ -> (2, 1, -1 / 2))
+    gaps = map((1, 2)) do steps
+        coarse = AdaptiveMaxwellMultirate(seamless; dt = STEP / 4steps)
+        init!(coarse, zeros(length(seamless.edges)), uniform)
+        foreach(_ -> step_maxwell!(coarse), 1:steps)
+        largest(diagnose(coarse).electric)
+    end
+    @test 3.9 < gaps[1] / gaps[2] < 4.1
+
     # The step is symmetric in time: with a reversed magnetic field it leads back.
     model = build(1)
     there = diagnose(step!(model))

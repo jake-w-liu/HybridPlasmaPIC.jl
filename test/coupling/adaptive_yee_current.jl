@@ -54,6 +54,9 @@ end
     end
     # The mean field on a way does the work of the current, whatever the field is.
     e = [Q(mod(5i, 13) - 6) // 8 for i in eachindex(topology.edges)]
+    rest = AdaptiveYeeTrajectory(WAYS[1][1], WAYS[1][1], 1)
+    at_rest = adaptive_yee_gather_electric(coupling, e, rest)
+    @test at_rest == adaptive_yee_gather_electric(coupling, e, WAYS[1][1])
     for k = 1:2
         impulse = adaptive_yee_deposit_current(coupling, [way(k)]).impulse
         mean = adaptive_yee_gather_electric(coupling, e, way(k))
