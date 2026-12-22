@@ -88,7 +88,6 @@ include("particles/migration.jl")
 include("boundaries/periodic.jl")
 include("boundaries/reflecting_wall.jl")
 include("boundaries/open_field_boundary.jl")
-include("boundaries/sponge_layer.jl")
 include("boundaries/yee_conductor.jl")
 
 # --- Coupling: deposition / gather / moments ---
@@ -131,7 +130,6 @@ include("electrons/thermal_exchange.jl")
 include("electrons/drift_exchange.jl")
 include("integrators/collisional_hybrid.jl")
 include("integrators/camcl.jl")
-include("integrators/field_subcycling.jl")
 include("integrators/semi_implicit.jl")
 
 # --- Initial conditions: waves + shocks ---
@@ -142,8 +140,6 @@ include("boundaries/particle_reservoir.jl")
 include("initial_conditions/reflecting_wall_shock2d.jl")
 include("initial_conditions/reflecting_wall_shock3d.jl")
 include("initial_conditions/shock_ramp.jl")
-include("initial_conditions/uniform_plasma.jl")
-include("initial_conditions/instabilities.jl")
 
 # --- Models: full PIC ---
 include("models/electrostatic.jl")
@@ -256,7 +252,6 @@ include("diagnostics/adaptive_composite_electrostatic.jl")
 include("diagnostics/shock_surface.jl")       # shock diag (needs PerpShock2D/3D)
 include("diagnostics/synthetic_spacecraft.jl")
 include("diagnostics/ray_tracing.jl")         # WKB ray tracing (needs _require_finite_point3)
-include("diagnostics/particle_history.jl")
 include("diagnostics/yee_diagnostics.jl")
 
 # --- Parallel ---
@@ -326,7 +321,6 @@ include("verification/shock_convergence.jl")
 include("verification/instability_sweep.jl")   # firehose_growth (Phase-1 kinetic instabilities)
 include("verification/oracles.jl")
 include("verification/metrics.jl")
-include("verification/dispersion.jl")
 include("verification/tps_surface.jl")
 include("verification/tps_onset.jl")
 include("verification/tps_linear_iv.jl")

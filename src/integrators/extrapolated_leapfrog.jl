@@ -1719,7 +1719,10 @@ function _push_hybrid_midpoint_raw_moments!(
     dtT::T,
     kick_dt::T,
 ) where {D,T}
-    midpoint = _push_hybrid_population!(st, st, ps, dtT, kick_dt)
+    # The particle kernels compile slowly. They get only the arrays instead of the stepper, so
+    # that all electron closures share one compiled version.
+    ws = (Ep = st.Ep, Bp = st.Bp, xmid = st.xmid)
+    midpoint = _push_hybrid_population!(st, ws, ps, dtT, kick_dt)
     _deposit_density_momentum_moments!(st.fn, st.fui, midpoint, st.g, st.shape, st.work)
     return st
 end

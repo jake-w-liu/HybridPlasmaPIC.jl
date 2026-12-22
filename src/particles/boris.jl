@@ -181,10 +181,6 @@ end
 ) where {T}
     qm = _boris_native_factor(factor)
     out, parts = _boris_kick_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt)
-    # Stored nonfinite operands keep the historical IEEE expression. A species
-    # quotient can be nonfinite despite finite original q,m and must go cold.
-    all(isfinite, (vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, dt)) || return out
-    (!(factor isa _BorisSpeciesFactors) && !isfinite(qm)) && return out
     range = _boris_kick_in_range(out, parts, vx, vy, vz, qm, dt)
     range &&
         _boris_first_order_accurate((vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
@@ -284,6 +280,8 @@ end
     dt::T,
     retain_native::Bool = false,
 ) where {T}
+    # Operands that are not finite are never in range and keep the plain result. The quotient of a
+    # species can overflow although its charge and mass are finite, and is not an operand here.
     inputs = (vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, dt)
     all(isfinite, inputs) || return out
     qm = _boris_native_factor(factor)
