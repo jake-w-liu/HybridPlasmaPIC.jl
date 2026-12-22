@@ -173,7 +173,6 @@ function _mye_kick!(flag, count, out, v, x, E, B, Bx, coefficient, dx, n, shape 
                     bz,
                     coefficient,
                     2.0f0,
-                    Val(false),
                     _MetalYeeBorisOps(flag),
                 ),
             )

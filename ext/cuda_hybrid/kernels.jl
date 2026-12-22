@@ -170,7 +170,6 @@ function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, 
                     B[3][p],
                     qm,
                     kick,
-                    Val(false),
                     _CUDARNOps(),
                 ),
             )

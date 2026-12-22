@@ -7,20 +7,39 @@ include("support/exact_steps.jl")
 
 exact_ratio(factor) = factor isa Number ? Q(factor) : Q(factor.q) / Q(factor.m)
 
+"Arithmetic that notes each result."
+struct Recorder <: H._ScalarOps
+    results::Vector{Any}
+end
+note(ops, x) = last(push!(ops.results, x))
+H._scalar_add(ops::Recorder, a, b) = note(ops, a + b)
+H._scalar_sub(ops::Recorder, a, b) = note(ops, a - b)
+H._scalar_mul(ops::Recorder, a, b) = note(ops, a * b)
+H._scalar_div(ops::Recorder, a, b) = note(ops, a / b)
+
+"The results of the 48 operations of a kick."
+function operations(a...)
+    ops = Recorder([])
+    H._boris_kick_parts(a..., ops)
+    x = ops.results
+    # Rational numbers add the three squares, number 12 to 14, in one unreported call.
+    length(x) == 48 || splice!(x, 15:14, [x[12] + x[13], x[12] + x[13] + x[14]])
+    return x
+end
+
 # The public function takes the rounded quotient q/m. The particle push keeps the original
 # charge and mass and asks the certificates first.
 function check_kick(v::NTuple{3,T}, E, B, factor, dt::T) where {T}
     a, qm = (v..., E..., B...), H._boris_native_factor(factor)
-    plain, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
+    plain, parts = H._boris_kick_parts(a..., qm, dt)
     exact = exact_kick(v, E, B, exact_ratio(factor), dt)
     factor isa Number && return check_update(boris_kick(a..., qm, dt), plain, exact)
     scales = H._boris_batch_scales(v, E, B, parts[1], 1:1)
     batch, bound = H._boris_batch_admission(parts[1], factor, dt, scales...)
     @test !batch || maximum(abs, plain) <= bound
     first_order = H._boris_first_order_accurate(v, E, B, factor, dt)
-    scalar = H._boris_accuracy_scalar(plain, parts, nodes, v, E, B, factor, dt)
     kick = H._kick_eval(Val(true), a..., factor, dt)
-    return check_update(kick, plain, exact; batch, first_order, scalar)
+    return check_update(kick, plain, exact; batch, first_order)
 end
 
 const FLOATS = (Float16, Float32, Float64)
@@ -38,7 +57,7 @@ const FLOATS = (Float16, Float32, Float64)
         # The fast certificates admit ordinary steps, or the push would lose its speed.
         admitted = count(case -> case.first_order, cases)
         @test angle > 1 || admitted >= 0.98count(case -> case.good, cases)
-        @test angle > 0.001 || all(case -> case.batch && case.scalar, cases[1:3:end])
+        @test angle > 0.001 || all(case -> case.batch, cases[1:3:end])
     end
 end
 
@@ -68,11 +87,16 @@ end
         )
             @test !check(row...).good
         end
-        # Subnormal velocities, equal subnormal charge and mass, no charge and no time step.
+        # Subnormal velocities, and equal subnormal charge and mass.
+        v, E, B = (0.5, 0.25, 1), (1, 2, 3), (3, 0, 4)
         check(1, 1, (3quantum, 5quantum, 7quantum), z, (1, 1, 0.5), 1)
-        for (q, m, dt) in ((quantum, quantum, 1), (0, 1, 1), (1, 1, 0))
-            @test check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt).kept
+        @test check(quantum, quantum, v, E, B, 1).kept
+        # The first-order certificate knows that nothing happens without charge or time step,
+        # and that a particle at rest without an electric field does not notice its turn.
+        for (q, u, dt) in ((0, v, 1), (0, z, 1), (1, v, 0), (1, z, 0))
+            @test check(q, 1, u, E, B, dt).first_order
         end
+        @test check(1, 1, z, z, B, 1).first_order
         # Input that is not finite spreads as in the plain formula.
         @test all(isnan, boris_kick(T.((NaN, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1))...))
         @test all(isnan, boris_kick(T.((1, 1, 1, 1, 1, 1, 0, 0, 0, Inf, 1))...))
@@ -110,18 +134,14 @@ end
             a = (v..., E..., B...)
             for factor in (species(q, m), q / m, species(zero(T), m))
                 qm, ratio = H._boris_native_factor(factor), exact_ratio(factor)
-                _, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
-                exact = last(H._boris_kick_parts(Q.(a)..., ratio, Q(dt), Val(true)))
-                errors = [abs(Q(x) - y) for (x, y) in zip(nodes, exact)]
+                plain, exact = operations(a..., qm, dt), operations(Q.(a)..., ratio, Q(dt))
+                errors = [abs(Q(x) - y) for (x, y) in zip(plain, exact)]
                 below(x, limits) = all(((e, l),) -> isfinite(l) && e <= Q(l), zip(x, limits))
-                _, coefficient, truezero = H._boris_coefficient(factor, dt, parts[1])
-                radii = H._boris_scalar_radii(nodes, v, E, B, coefficient, truezero)
-                @test below(errors, radii)
-                # An operation with a zero operand has no error.
-                @test all(((x, r),) -> !iszero(x) || iszero(r), zip(exact, radii))
+                # The second operation gives the factor h = q dt/2m.
+                _, coefficient, _ = H._boris_coefficient(factor, dt, plain[2])
                 largest = map(x -> maximum(abs, x), (v, E, B))
-                bounds = H._boris_batch_bounds(parts[1], factor, dt, largest..., coefficient)
-                @test below(abs.(Q.(nodes)), first.(bounds)) && below(errors, last.(bounds))
+                bounds = H._boris_batch_bounds(plain[2], factor, dt, largest..., coefficient)
+                @test below(abs.(Q.(plain)), first.(bounds)) && below(errors, last.(bounds))
             end
         end
     end
@@ -193,7 +213,7 @@ end
         @test H._boris_upper_div(bad, 1.0) == Inf
         @test H._boris_lower_difference(1.0, bad) == H._boris_lower_product(bad, 1.0) == 0
     end
-    @test H._boris_upper_div(1.0, 0.0) == H._boris_reciprocal_error(floatmax(), 0.0, 0.0) == Inf
+    @test H._boris_upper_div(1.0, 0.0) == Inf
     @test H._boris_upper_add(0.0, 1.0) == H._boris_upper_add(1.0, 0.0) == 1
     @test H._boris_lower_difference(1.0, 0.0) == 1 && H._boris_lower_difference(1.0, 2.0) == 0
     @test H._boris_upper_mul(0.0, 1.0) == H._boris_upper_div(0.0, 1.0) == 0

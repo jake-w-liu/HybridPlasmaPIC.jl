@@ -161,9 +161,10 @@ exact-gap replay. The scaled factor rejects gaps below its resolved range and
 never clips.
 
 **Kick certificate.** `src/particles/relativistic_boris_accuracy.jl` evaluates
-the unchanged `_boris_rel_momentum` expression with residual-bounded native or
-double-word centers. Scalar admission needs the four-ulp normwise bound, a
-finite exact-result margin and a supported output. The batch admission used by
+the unchanged `_boris_rel_momentum` expression with first-order errors, and for
+the remaining kicks with residual-bounded double-word centers. Scalar admission
+needs the four-ulp normwise bound, a finite exact-result margin and a supported
+output. The batch admission used by
 both EMPIC kick owners combines the range predicate with an aggregate finite-c
 error bound, so range-only callers cannot bypass it.
 

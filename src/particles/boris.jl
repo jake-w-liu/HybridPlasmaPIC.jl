@@ -1,8 +1,8 @@
 # Boris.jl — Boris pusher (from particles.jl)
 
 # The plain Boris formula in the caller's arithmetic and historical operation
-# order. It is shared by the guarded CPU kick, its wide repair and the Metal
-# kernel; the optional compile-time trace supplies the CPU accuracy guard.
+# order. It is shared by the guarded CPU kick, its accuracy checks, its wide
+# repair and the device kernels.
 @inline function _boris_kick_parts(
     vx::T,
     vy::T,
@@ -15,9 +15,8 @@
     Bz::T,
     qm::T,
     dt::T,
-    ::Val{trace} = Val(false),
     ops::_ScalarOps = _DefaultScalarOps(),
-) where {T,trace}
+) where {T}
     n1 = _scalar_mul(ops, qm, dt)
     n2 = _scalar_div(ops, n1, 2)
     n3 = _scalar_mul(ops, n2, Ex)
@@ -37,8 +36,6 @@
         n16 = _scalar_add(ops, n15, n14)
     else
         # Generic arithmetic keeps its historical variadic operator dispatch.
-        # Only an explicitly requested generic diagnostic trace adds a prefix.
-        n15 = trace ? _scalar_add(ops, n12, n13) : nothing
         n16 = n12 + n13 + n14
     end
     n17 = _scalar_add(ops, 1, n16)
@@ -75,58 +72,6 @@
     n48 = _scalar_add(ops, n45, n5)
     out = (n46, n47, n48)
     parts = (n2, n3, n4, n5, n9, n10, n11, n16, n18)
-    trace && return out,
-    parts,
-    (
-        n1,
-        n2,
-        n3,
-        n4,
-        n5,
-        n6,
-        n7,
-        n8,
-        n9,
-        n10,
-        n11,
-        n12,
-        n13,
-        n14,
-        n15,
-        n16,
-        n17,
-        n18,
-        n19,
-        n20,
-        n21,
-        n22,
-        n23,
-        n24,
-        n25,
-        n26,
-        n27,
-        n28,
-        n29,
-        n30,
-        n31,
-        n32,
-        n33,
-        n34,
-        n35,
-        n36,
-        n37,
-        n38,
-        n39,
-        n40,
-        n41,
-        n42,
-        n43,
-        n44,
-        n45,
-        n46,
-        n47,
-        n48,
-    )
     return out, parts
 end
 
@@ -236,7 +181,7 @@ end
     dt::T,
 ) where {T}
     qm = _boris_native_factor(factor)
-    out, parts, nodes = _boris_kick_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, Val(true))
+    out, parts = _boris_kick_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt)
     # Stored nonfinite operands keep the historical IEEE expression. A species
     # quotient can be nonfinite despite finite original q,m and must go cold.
     all(isfinite, (vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, dt)) || return out
@@ -246,24 +191,12 @@ end
         _boris_first_order_accurate((vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
         return out
     range &&
-        _boris_accuracy_scalar(
-            out,
-            parts,
-            nodes,
-            (vx, vy, vz),
-            (Ex, Ey, Ez),
-            (Bx, By, Bz),
-            factor,
-            dt,
-        ) &&
-        return out
-    range &&
         _boris_kick_dd(out, parts, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) &&
         return out
     return _boris_kick_repair(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, range)
 end
 
-# Double-double certification tier between the a-priori certificate and the
+# Double-double certification tier between the first-order certificate and the
 # exact replay. The canonical expression is replayed in rigorous Float64
 # double-double ball arithmetic through the existing _RelBorisBound ops.
 # The canonical residual-distance owner encloses the full DD center and
@@ -317,7 +250,6 @@ struct _BorisDDOps <: _ScalarOps end
         dd(Float64(Bz)),
         h,
         dd(Float64(dt)),
-        Val(false),
         _BorisDDOps(),
     )
     all(_rel_boris_valid, dd_out) || return false

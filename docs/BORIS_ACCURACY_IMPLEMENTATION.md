@@ -33,13 +33,13 @@ rounded quotient. It is admitted in tiers:
 2. For each particle of a batch that fails, the rounding errors of the
    native operations, carried to the output to first order. `Float32` and
    `Float64` use it when `|q/m*dt*B/2|` is at most one and the operands are
-   far from the ends of the range. It admits nearly every kick inside the
-   tolerance.
-3. The 48-operation bound for one particle.
-4. For an in-range scalar result, a double-double ball replay of the same
+   far from the ends of the range. The charge or the time step may also be
+   exactly zero, and so may the kick of a particle at rest. It admits nearly
+   every kick inside the tolerance.
+3. For an in-range scalar result, a double-double ball replay of the same
    expression with the original `q/m` division. This needs nearest rounding
-   and gradual underflow.
-5. Otherwise, exact replay with the original factors.
+   and gradual underflow. It decides about `Float16` kicks and faster turns.
+4. Otherwise, exact replay with the original factors.
 
 Native bits that meet the tolerance are kept, and an unresolved result is
 rounded once. Under other floating-point modes, only the exact path is
@@ -91,8 +91,7 @@ remain valid inputs, and their read/write order is unchanged.
 
 When the batch bound fails, each kick is first checked with the first-order
 rounding error of its native result, including that of the initial Lorentz
-factor. Float64 ball bounds, a double-double replay and the BigFloat tier
-follow for the rest.
+factor. A double-double replay and the BigFloat tier follow for the rest.
 
 Relativistic priming and kicks carry the original factors into range repair
 and finite-output publication. Their native expression still uses the

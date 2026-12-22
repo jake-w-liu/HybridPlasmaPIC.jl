@@ -130,8 +130,7 @@ function _cye_boris!(status, out, v, E, B, qm, half, count)
             u = (v[1][p], v[2][p], v[3][p])
             e = (E[1][p], E[2][p], E[3][p])
             b = (B[1][p], B[2][p], B[3][p])
-            result =
-                first(_CH._boris_kick_parts(u..., e..., b..., qm, half, Val(false), _CUDARNOps()))
+            result = first(_CH._boris_kick_parts(u..., e..., b..., qm, half, _CUDARNOps()))
             for c = 1:3
                 _ch_supported(result[c]) || _ch_flag!(status, 4, p, c)
                 out[c][p] = result[c]

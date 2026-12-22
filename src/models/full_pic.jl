@@ -729,7 +729,7 @@ end
 # classic Boris): works in momentum u = γv. Returns updated (vx,vy,vz). c is the
 # speed of light. Reduces to the non-relativistic boris_kick as c→∞. Ordinary
 # inputs keep the native operation order. IEEE range/accuracy admission uses
-# residual enclosures; unresolved extreme replay remains a separate tier.
+# first-order errors; the double-double and extreme replays are separate tiers.
 @inline function _boris_rel_parts(
     vx::T,
     vy::T,
@@ -798,25 +798,14 @@ end
     if T <: _RangeGuardedFloat
         if _euler_factor_in_range(factor, T) &&
            _boris_rel_in_range(out, parts, u, qm, dt, c2, gap_resolved) &&
-           (
-               _boris_rel_first_order_accurate(
-                   ginit,
-                   (vx, vy, vz),
-                   (Ex, Ey, Ez),
-                   (Bx, By, Bz),
-                   factor,
-                   dt,
-                   c,
-               ) || _boris_rel_accuracy_native(
-                   out,
-                   ginit,
-                   (vx, vy, vz),
-                   (Ex, Ey, Ez),
-                   (Bx, By, Bz),
-                   factor,
-                   dt,
-                   c,
-               )
+           _boris_rel_first_order_accurate(
+               ginit,
+               (vx, vy, vz),
+               (Ex, Ey, Ez),
+               (Bx, By, Bz),
+               factor,
+               dt,
+               c,
            ) &&
            _supported_relativistic_output(out, c)
             return out

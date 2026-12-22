@@ -106,7 +106,7 @@ end
         e = (E[1][cell], ey, ez)
         b = (0.0, B[1][cell], B[2][cell])
     end
-    result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, Val(false), _CUDARNOps()))
+    result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, _CUDARNOps()))
     return result, oky && okz && all(_ch_supported, result)
 end
 

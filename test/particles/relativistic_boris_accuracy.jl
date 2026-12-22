@@ -40,14 +40,13 @@ function check_kick(v::NTuple{3,T}, E, B, factor, dt::T, c::T) where {T}
     a, h = (v..., E..., B...), factor.qm * dt / 2
     plain, _, _, _, _, gamma = H._boris_rel_parts(a..., factor.qm, dt, c, Val(true), Val(true))
     first_order = H._boris_rel_first_order_accurate(gamma, v, E, B, factor, dt, c)
-    residual = H._boris_rel_accuracy_native(plain, gamma, v, E, B, factor, dt, c)
     scales = H._boris_batch_scales(v, E, B, h, 1:1)
     batch = H._boris_rel_batch_admission(h, factor, dt, c, scales...)
     exact = exact_relativistic_kick(v, E, B, factor, dt, c)
     replayed, resolved = H._boris_rel_dd_attempt(plain, v, E, B, factor, dt, c)
     @test !resolved || accurate(replayed, exact...)
     out = H._boris_rel(a..., factor, dt, c)
-    return (; check_update(out, plain, exact; first_order, residual, batch)..., resolved)
+    return (; check_update(out, plain, exact; first_order, batch)..., resolved)
 end
 
 # A half step back in time with its certificate, for a population of one particle. The plain
@@ -105,7 +104,6 @@ const SPEEDS, STRENGTHS = (0.05, 0.5, 0.99, 0.9999), ((0.01, 0.01), (1, 0.3), (3
         # The certificates admit ordinary steps, or the push would lose its speed.
         good = count(case -> case.good, cases)
         @test angle > 1 || count(case -> case.first_order, cases) >= 0.9good
-        @test kick > 0.01 || speed > 0.7 || count(case -> case.residual, cases) > 7
     end
     # The certificate for a whole population admits a free flight, and particles at rest whose
     # kick is half the smallest number.
@@ -144,12 +142,14 @@ end
             a = (v, E, B, species(q, m), dt, ldexp(one(T), 70))
             @test !check_kick(a...).kept && check_priming(a...).rounded
         end
-        # No charge, no time step, and components that vanish exactly.
-        v, z = T.((2.9, 0, 0)), T.((0, 0, 0))
-        for (q, dt) in ((0, 1), (1, 0))
-            a = (v, T.((1, 2, 3)), T.((1, 1, 1)), species(T(q), one(T)), T(dt), T(3))
-            @test check_kick(a...).good && check_priming(a...).rounded
+        # No charge or no time step, and a particle at rest without an electric field, which does
+        # not notice its turn.
+        v, z, E = T.((2.9, 0, 0)), T.((0, 0, 0)), T.((1, 2, 3))
+        for (q, dt, u, e) in ((0, 1, v, E), (0, 1, z, E), (1, 0, v, E), (1, 0, z, E), (1, 1, z, z))
+            a = (u, e, T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
+            @test check_kick(a...).first_order && check_priming(a...).rounded
         end
+        # Components that vanish exactly.
         back = H._rel_prime_repair(v, v, T.((1, 0, 0)), z, species(one(T), one(T)), one(T), T(3))
         @test back[2:3] === (zero(T), zero(T))
     end
@@ -166,7 +166,7 @@ end
         function certificates()
             kick = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
             back = check_priming(still, still, still, a...)
-            return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
+            return (kick.first_order, kick.batch, kick.resolved, back.batch)
         end
         @test all(certificates()) && !any(without_subnormals(certificates))
     end
@@ -188,10 +188,8 @@ end
     @test H._rel_prime_repair(z, z, (Inf, 0.0, 0.0), z, unit, 1.0, 1.0) === z
 end
 
-# Enclosed numbers have one word, or two words of which the second is a rounding error.
-const DOUBLE = H._DoubleFloat64
-enclosed(::Type{T}, x, radius) where {T<:AbstractFloat} = H._RelBorisBound(T(x), radius)
-enclosed(::Type{DOUBLE}, x, radius) = H._RelBorisBound((x, eps(x) / 3), radius)
+# Enclosed numbers have two words, of which the second is a rounding error.
+enclosed(x, radius) = H._RelBorisBound((x, eps(x) / 3), radius)
 center(x) = sum(Q, x.center)
 
 # The radius holds the exact results for both ends of each operand, and hardly more.
@@ -203,38 +201,36 @@ function check_enclosure(operation, operands...; slack = 1.01)
 end
 
 @testset "Every operation on enclosed numbers is sound and sharp" begin
-    for T in (Float32, Float64, DOUBLE)
-        rng = Xoshiro(4)
-        # Radii far above the rounding errors, or none.
-        wide = T === DOUBLE ? 1e-20 : 1e-3
-        for (r, s) in ((0, 0), (wide, 0), (0, wide), (wide, wide)), _ = 1:20
-            x, y = randn(rng, 2) .* exp2.(4 .* randn(rng, 2))
-            a, b = enclosed(T, x, r * abs(x)), enclosed(T, y, s * abs(y))
-            # The error of two rounded words is only bounded by the sum of several parts.
-            slack = T === DOUBLE && r == s == 0 ? 10 : 1.01
-            foreach(operation -> check_enclosure(operation, a, b; slack), (+, -, *, /))
-            # The bound of a root divides by one root in place of the sum of two.
-            check_enclosure(sqrt, enclosed(T, abs(x), r * abs(x)); slack = 2slack)
-        end
-        for _ = 1:20
-            x = 1 + rand(rng)
-            check_enclosure(u -> (5 - 2 / (1 + u * u)) * 3 / 7, enclosed(T, x, wide * x))
-        end
-        exact, hole = enclosed(T, 0.0, 0.0), enclosed(T, 1.0, 1.0)
-        # A quotient or a root of numbers that may vanish has no bound. An exact zero has.
-        @test !H._rel_boris_valid(hole / hole) && !H._rel_boris_valid(sqrt(exact + hole - hole))
-        for z in (exact / enclosed(T, 1.0, 0.5), exact * enclosed(T, 1.0, Inf), sqrt(exact))
-            @test center(z) == z.radius == 0
-        end
-        # Distances and lengths include the radius.
-        x, near = enclosed(T, -1.0, 0.25), T === DOUBLE ? Float64 : T
-        @test H._rel_boris_distance(x, near(-1.5)) ≈ 0.75 && H._rel_boris_lower(x) ≈ 0.75
-        @test H._rel_boris_distance(x, near(Inf)) == Inf && H._rel_boris_upper(x) ≈ 1.25
-        @test H._rel_boris_distance(x, near(-1)) ≈ 0.25 && H._rel_boris_lower(hole) == 0
+    rng = Xoshiro(4)
+    # Radii far above the rounding errors, or none.
+    wide = 1e-20
+    for (r, s) in ((0, 0), (wide, 0), (0, wide), (wide, wide)), _ = 1:20
+        x, y = randn(rng, 2) .* exp2.(4 .* randn(rng, 2))
+        a, b = enclosed(x, r * abs(x)), enclosed(y, s * abs(y))
+        # The error of two rounded words is only bounded by the sum of several parts.
+        slack = r == s == 0 ? 10 : 1.01
+        foreach(operation -> check_enclosure(operation, a, b; slack), (+, -, *, /))
+        # The bound of a root divides by one root in place of the sum of two.
+        check_enclosure(sqrt, enclosed(abs(x), r * abs(x)); slack = 2slack)
     end
+    for _ = 1:20
+        x = 1 + rand(rng)
+        check_enclosure(u -> (5 - 2 / (1 + u * u)) * 3 / 7, enclosed(x, wide * x))
+    end
+    exact, hole = H._rel_boris_dd(0), enclosed(1.0, 1.0)
+    # A quotient or a root of numbers that may vanish has no bound. An exact zero has.
+    @test !H._rel_boris_valid(hole / hole) && !H._rel_boris_valid(sqrt(exact + hole - hole))
+    for z in (exact / enclosed(1.0, 0.5), exact * enclosed(1.0, Inf), sqrt(exact))
+        @test center(z) == z.radius == 0
+    end
+    # Distances and lengths include the radius.
+    ball = enclosed(-1.0, 0.25)
+    @test H._rel_boris_distance(ball, -1.5) ≈ 0.75 && H._rel_boris_lower(ball) ≈ 0.75
+    @test H._rel_boris_distance(ball, Inf) == Inf && H._rel_boris_upper(ball) ≈ 1.25
+    @test H._rel_boris_distance(ball, -1.0) ≈ 0.25 && H._rel_boris_lower(hole) == 0
     # Products near the smallest number lose their rounding error.
-    for T in (Float64, DOUBLE), k = 1:20
-        small, large = map(n -> enclosed(T, ldexp(1 + k / 21, n), 0.0), (-530, 530))
+    for k = 1:20
+        small, large = map(n -> enclosed(ldexp(1 + k / 21, n), 0.0), (-530, 530))
         check_enclosure(*, small, small)
         check_enclosure(/, small, large)
         check_enclosure(sqrt, small * small; slack = 20)

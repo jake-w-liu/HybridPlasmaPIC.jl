@@ -1,14 +1,13 @@
 # Residual arithmetic for the one canonical relativistic Boris expression.
-# This private payload is used only by that expression, in nearest/gradual
-# IEEE arithmetic. Its DD tier reuses the existing priming residual owners.
-struct _RelBorisBound{T<:Union{_RangeGuardedFloat,_DoubleFloat64}} <: Number
-    center::T
+# This private payload is used only by that expression and the double-double
+# replay of the nonrelativistic one, in nearest/gradual IEEE arithmetic. It
+# reuses the existing priming residual owners.
+struct _RelBorisBound <: Number
+    center::_DoubleFloat64
     radius::Float64
 end
 
-@inline _rel_boris_ball(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat} =
-    ((Float64(a.center), 0.0), a.radius)
-@inline _rel_boris_ball(a::_RelBorisBound{_DoubleFloat64}) = (a.center, a.radius)
+@inline _rel_boris_ball(a::_RelBorisBound) = (a.center, a.radius)
 @inline _rel_boris_dd(x) = _RelBorisBound(_rel_prime_word(x), 0.0)
 @inline _rel_boris_dd_ball(a::_RelPrimeBall) = _RelBorisBound(a[1], a[2])
 @inline _rel_boris_valid(a) = _rel_prime_ball_valid(_rel_boris_ball(a))
@@ -17,97 +16,40 @@ end
 @inline _rel_boris_lower(a) =
     max(0.0, prevfloat(_rel_prime_abs_lower(_rel_boris_ball(a)[1]) - a.radius))
 
-@inline _rel_boris_constant(::Type{T}, x) where {T<:_RangeGuardedFloat} = _RelBorisBound(T(x), 0.0)
-@inline _rel_boris_constant(::Type{_DoubleFloat64}, x) = _rel_boris_dd(x)
-Base.one(::Type{_RelBorisBound{T}}) where {T} = _rel_boris_constant(T, 1)
+Base.one(::Type{_RelBorisBound}) = _rel_boris_dd(1)
 
-@inline function Base.:+(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
-    z = a.center + b.center
-    residual = _eft_abs_sum_bound((Float64(a.center), Float64(b.center), -Float64(z)))
-    return _RelBorisBound(z, _boris_sum_error(a.radius, b.radius, residual))
-end
-@inline Base.:-(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat} =
-    _RelBorisBound(-a.center, a.radius)
-@inline Base.:-(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T} = a + (-b)
-
-@inline function Base.:*(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
-    z = a.center * b.center
-    (_rel_boris_zero(a) || _rel_boris_zero(b)) && return _RelBorisBound(z, 0.0)
-    x, y = Float64(a.center), Float64(b.center)
-    product = _eft_two_product(x, y)
-    residual = _eft_add_upper(_eft_abs_sum_bound((product..., -Float64(z))), nextfloat(0.0))
-    return _RelBorisBound(z, _boris_product_error(x, y, a.radius, b.radius, residual))
-end
-
-@inline function Base.:/(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
-    z = a.center / b.center
-    lower = _rel_boris_lower(b)
-    lower > 0 || return _RelBorisBound(z, Inf)
-    _rel_boris_zero(a) && return _RelBorisBound(z, 0.0)
-    product = _eft_two_product(Float64(b.center), Float64(z))
-    residual = _eft_add_upper(
-        _eft_abs_sum_bound((Float64(a.center), -product[1], -product[2])),
-        nextfloat(0.0),
-    )
-    numerator = _eft_add_upper(
-        residual,
-        _eft_add_upper(a.radius, _eft_mul_upper(abs(Float64(z)), b.radius)),
-    )
-    return _RelBorisBound(z, _eft_div_upper(numerator, lower))
-end
-
-@inline function Base.sqrt(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
-    z = sqrt(a.center)
-    _rel_boris_zero(a) && return _RelBorisBound(z, 0.0)
-    z > 0 || return _RelBorisBound(z, Inf)
-    product = _eft_two_product(Float64(z), Float64(z))
-    residual = _eft_add_upper(
-        _eft_abs_sum_bound((Float64(a.center), -product[1], -product[2])),
-        nextfloat(0.0),
-    )
-    # sqrt(A)-z = (A-z²)/(sqrt(A)+z), whose denominator is at least z.
-    return _RelBorisBound(z, _eft_div_upper(_eft_add_upper(residual, a.radius), Float64(z)))
-end
-
-@inline Base.:+(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64}) =
+@inline Base.:+(a::_RelBorisBound, b::_RelBorisBound) =
     _rel_boris_dd_ball(_rel_prime_ball_add(_rel_boris_ball(a), _rel_boris_ball(b)))
-@inline Base.:-(a::_RelBorisBound{_DoubleFloat64}) =
+@inline Base.:-(a::_RelBorisBound) =
     _rel_boris_dd_ball(_rel_prime_ball_negate(_rel_boris_ball(a)))
-@inline function Base.:*(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64})
+@inline Base.:-(a::_RelBorisBound, b::_RelBorisBound) = a + (-b)
+@inline function Base.:*(a::_RelBorisBound, b::_RelBorisBound)
     (_rel_boris_zero(a) || _rel_boris_zero(b)) && return _rel_boris_dd(0)
     return _rel_boris_dd_ball(_rel_prime_ball_mul(_rel_boris_ball(a), _rel_boris_ball(b)))
 end
-@inline function Base.:/(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64})
+@inline function Base.:/(a::_RelBorisBound, b::_RelBorisBound)
     _rel_boris_lower(b) > 0 && _rel_boris_zero(a) && return _rel_boris_dd(0)
     return _rel_boris_dd_ball(_rel_prime_ball_div(_rel_boris_ball(a), _rel_boris_ball(b)))
 end
-@inline Base.sqrt(a::_RelBorisBound{_DoubleFloat64}) =
+@inline Base.sqrt(a::_RelBorisBound) =
     _rel_boris_zero(a) ? _rel_boris_dd(0) :
     _rel_boris_dd_ball(_rel_prime_ball_sqrt(_rel_boris_ball(a)))
 
 for operation in (:+, :-, :*, :/)
     @eval begin
-        @inline Base.$operation(a::_RelBorisBound{T}, b::Integer) where {T} =
-            $operation(a, _rel_boris_constant(T, b))
-        @inline Base.$operation(a::Integer, b::_RelBorisBound{T}) where {T} =
-            $operation(_rel_boris_constant(T, a), b)
+        @inline Base.$operation(a::_RelBorisBound, b::Integer) = $operation(a, _rel_boris_dd(b))
+        @inline Base.$operation(a::Integer, b::_RelBorisBound) = $operation(_rel_boris_dd(a), b)
     end
 end
 
-@inline function _rel_boris_factor(factor::_BorisSpeciesFactors, make)
-    return make(factor.q) / make(factor.m)
-end
-@inline _rel_boris_factor(factor::Number, make) = make(factor)
+@inline _rel_boris_factor(factor::_BorisSpeciesFactors) =
+    _rel_boris_dd(factor.q) / _rel_boris_dd(factor.m)
+@inline _rel_boris_factor(factor::Number) = _rel_boris_dd(factor)
 
 @inline function _rel_boris_distance(a, x)
     isfinite(x) || return Inf
     delta = _rel_prime_ball_sub(_rel_boris_ball(a), _rel_prime_ball(x))
     return _eft_add_upper(_rel_prime_abs_upper(delta[1]), delta[2])
-end
-@inline function _rel_boris_distance(a::_RelBorisBound{T}, x::T) where {T<:_RangeGuardedFloat}
-    isequal(a.center, x) && return a.radius
-    isfinite(x) || return Inf
-    return _eft_add_upper(_eft_abs_sum_bound((Float64(a.center), -Float64(x))), a.radius)
 end
 
 @inline function _rel_boris_norm(a)
@@ -241,19 +183,13 @@ end
     return _boris_rel_batch_accuracy(h, factor, dt, c, vmax, emax, bmax, smin)
 end
 
-@inline function _rel_boris_scale_lower(values, initial, parts, ::Val{full}) where {full}
+@inline function _rel_boris_scale_lower(values, initial, parts)
     electric = (parts[2], parts[3], parts[4])
     gamma = _rel_boris_upper(parts[11])
     isfinite(gamma) && gamma > 0 || return 0.0
-    if full
-        output_lower = _rel_boris_lower(_rel_boris_norm(values))
-        initial_lower = _rel_boris_lower(_rel_boris_norm(initial))
-        electric_lower = _rel_boris_lower(_rel_boris_norm(electric))
-    else
-        output_lower = maximum(_rel_boris_lower, values)
-        initial_lower = maximum(_rel_boris_lower, initial)
-        electric_lower = maximum(_rel_boris_lower, electric)
-    end
+    output_lower = _rel_boris_lower(_rel_boris_norm(values))
+    initial_lower = _rel_boris_lower(_rel_boris_norm(initial))
+    electric_lower = _rel_boris_lower(_rel_boris_norm(electric))
     lower = max(initial_lower, electric_lower)
     divided = iszero(lower) ? 0.0 : max(0.0, prevfloat(lower / gamma))
     return max(output_lower, divided)
@@ -287,9 +223,9 @@ end
     c::T,
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() || return false
-    floor = floatmin(T) / eps(T)
+    _first_order_at_rest(v, E, factor, dt) && return true
     qm, normal = _first_order_factor(factor)
-    (normal & (c * c >= floor)) || return false
+    c * c >= floatmin(T) / eps(T) || return false
     words, resolved = _lorentz_factor_words(v, c)
     resolved || return false
     gamma = _BorisFirstOrder{T}(ginit, T((words[1] - Float64(ginit)) + words[2]))
@@ -305,35 +241,10 @@ end
     )
     h, kx, ky, kz, gm, _, _, _, t2, _, gf = map(x -> x.value, parts)
     momentum = max(_boris_norm_lower(map(x -> x.value, initial)), _boris_norm_lower((kx, ky, kz)))
-    ((abs(h) >= floor) & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
+    steady = _first_order_half_step(h, normal, factor, dt)
+    (steady & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
     speed = _boris_norm_lower(map(x -> x.value, out))
     return _first_order_within(out, max(speed, momentum / gf))
-end
-
-# Radius around the actual historical initial gamma, from the original v,c.
-@inline function _boris_rel_accuracy_native(out, ginit::T, v, E, B, factor, dt::T, c::T) where {T}
-    _boris_accuracy_mode() || return false
-    all(isfinite, (v..., E..., B..., _boris_factor_operands(factor)..., dt, c)) || return false
-    # Retain the existing gamma-ball input proof. Binary scaling outside
-    # this window needs a separate scaled-input loss bound, not an assumption.
-    all(_rel_prime_dd_operand, (v..., c)) || return false
-    gamma = _rel_prime_gamma_ball(v, c)
-    _rel_prime_ball_valid(gamma) || return false
-    G = _RelBorisBound(ginit, _rel_boris_distance(_rel_boris_dd_ball(gamma), ginit))
-    make(x) = _RelBorisBound(x, 0.0)
-    initial = map(x -> G * make(x), v)
-    fields = map(make, (E..., B...))
-    coefficient = _rel_boris_factor(factor, make)
-    C = make(c)
-    values, parts = _boris_rel_momentum(initial..., fields..., coefficient, make(dt), C * C)
-    # The adapter must preserve every native operation, including literal
-    # promotion and the original three-term addition order.
-    isequal(map(x -> x.center, values), out) || return false
-    return _rel_boris_accuracy_ok(
-        out,
-        values,
-        _rel_boris_scale_lower(values, initial, parts, Val(false)),
-    )
 end
 
 # This is a bounded, residual-certified repair; the inherited extreme replay
@@ -348,12 +259,12 @@ end
     G = _rel_boris_dd_ball(gamma)
     initial = map(x -> G * _rel_boris_dd(x), v)
     fields = map(_rel_boris_dd, (E..., B...))
-    coefficient = _rel_boris_factor(factor, _rel_boris_dd)
+    coefficient = _rel_boris_factor(factor)
     C = _rel_boris_dd(c)
     values, parts =
         _boris_rel_momentum(initial..., fields..., coefficient, _rel_boris_dd(dt), C * C)
     all(_rel_boris_valid, (initial..., values..., parts...)) || return out, false
-    lower = _rel_boris_scale_lower(values, initial, parts, Val(true))
+    lower = _rel_boris_scale_lower(values, initial, parts)
     _supported_relativistic_output(out, c) &&
         _rel_boris_accuracy_ok(out, values, lower) &&
         return out, true
