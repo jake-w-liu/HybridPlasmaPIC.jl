@@ -1,0 +1,181 @@
+# A torus with a hole around its magnetic axis and a shaped cross section: the map from logical
+# coordinates to space, its exact metric, the inverse map and the admitted shapes.
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+
+const LENGTHS = (; R0 = 3, r_inner = 0.5, r_outer = 1, elongation = 1)
+const OFFSETS = (; Z0 = 0, vertical_shift = 0, radial_shift = 0, triangularity = 0)
+
+# One cross section for each branch of the map. All lengths are exact binary numbers.
+const STRETCHED = (; elongation = 1.5)
+const RAISED = (; STRETCHED..., Z0 = 0.5, vertical_shift = 0.25)
+const SHIFTED = (; RAISED..., radial_shift = 0.25)
+const TRIANGULAR = (; SHIFTED..., triangularity = 0.25)
+const SECTIONS = ((;), (; Z0 = 0.5), STRETCHED, RAISED, SHIFTED, TRIANGULAR)
+
+# Equal argument types for all shapes let the constructor be compiled once.
+annulus(section = (;); n = (3, 7, 3), T = Float64) =
+    ToroidalAnnulusGrid(n; map(Float64, (; LENGTHS..., OFFSETS..., section...))..., T)
+
+# The documented map, for real and complex coordinates.
+function place(m, (xi, u, v))
+    r = m.r_inner + xi
+    R = m.R0 + r * (m.radial_shift + cospi(2u) + m.triangularity * sinpi(2u)^2)
+    Z = m.Z0 + r * (m.vertical_shift + m.elongation * sinpi(2u))
+    return [R * cospi(2v), R * sinpi(2v), Z]
+end
+
+# Its derivative from a complex step, which has no truncation error at this size.
+function derivative(m, point)
+    step = 1e-100
+    column(d) = imag(place(m, ntuple(i -> complex(point[i], (i == d) * step), 3))) ./ step
+    return stack(column, 1:3)
+end
+
+@testset "The exact metric is the derivative of the documented map" begin
+    tolerance = 128eps()
+    for section in SECTIONS
+        m = annulus(section)
+        rings = H._tah_ring_geometry(m)
+        frames = H._tah_node_frames(m, rings)
+        for I in CartesianIndices(m.n)
+            A = derivative(m, ntuple(d -> m.op.coordinates[d][I[d]], 3))
+            ring, frame = rings[I[1], I[2]], frames[I]
+            rr, ru, uu, tt = Float64.(ring.tensor)
+            @test Float64.(stack(frame.primal)) ≈ A rtol = tolerance
+            @test Float64.(stack(frame.dual))' * A ≈ I rtol = tolerance
+            @test [rr ru 0; ru uu 0; 0 0 tt] ≈ A' * A rtol = tolerance
+            # The coordinates (r, u, v) are left-handed.
+            @test Float64(ring.J) ≈ -det(A) rtol = tolerance
+            area = cross(A[:, 3], A[:, 2]) * m.dx[2] * m.dx[3]
+            @test collect(Float64.(H._tah_area_vector(m, I))) ≈ area rtol = tolerance
+        end
+        # Particles use the same metric between the nodes.
+        point = (0.1, 0.3, 0.9)
+        A, geometry = derivative(m, point), H._tah_point_geometry(m, point)
+        @test Float64(geometry.J) ≈ -det(A) rtol = tolerance
+        @test Float64.(stack(geometry.dual))' * A ≈ I rtol = tolerance
+        # The cross section r encloses the volume V(r). The trapezoidal rule in r has an error
+        # from the part of dV/dr that is quadratic in r. The sums over the angles are exact.
+        slope = m.radial_shift + m.triangularity / 4
+        V(r) = 2pi^2 * m.elongation * r^2 * (m.R0 + slope * r)
+        excess = pi^2 * m.elongation * slope * m.L[1] * m.dx[1]^2
+        volume = m.n[3] * Float64(sum(ring -> ring.volume, rings))
+        @test volume ≈ V(m.r_outer) - V(m.r_inner) + excess rtol = tolerance
+    end
+end
+
+@testset "Points map to space and back in $T" for T in (Float32, Float64)
+    points = ((0.125, 0.0, 0.0), (0.25, 0.3, 0.9), (0.375, 0.6, 0.45), (0.0625, 0.95, 0.5))
+    for section in SECTIONS
+        m = annulus(section; T)
+        for point in points
+            x = to_cartesian(m, point)
+            @test collect(x) ≈ place(m, point) rtol = 4eps(T)
+            @test collect(to_logical(m, x)) ≈ collect(point) atol = 16eps(T)
+        end
+        section == TRIANGULAR && continue
+        # A 3-4-5 triangle around the centre of the circle r = 5/8 has only binary coordinates,
+        # so the inverse must return this radius exactly.
+        r = 5 / 8
+        x = (m.R0 + m.radial_shift * r + 3 / 8, 0.0, m.Z0 + m.vertical_shift * r + m.elongation / 2)
+        xi, u, v = to_logical(m, x)
+        @test (xi, v) == (1 / 8, 0)
+        @test abs(u - atan(4, 3) / 2pi) <= 2eps(T)
+    end
+    # The outermost point, the top, the innermost point and the bottom of the outer wall.
+    m = annulus(TRIANGULAR; T)
+    turns = 0:0.25:0.75
+    wall = [(4.25, 0.0, 0.75), (3.5, 0.0, 2.25), (2.25, 0.0, 0.75), (3.5, 0.0, -0.75)]
+    @test [to_cartesian(m, (0.5, u, 0.0)) for u in turns] == wall
+    @test [to_logical(m, x) for x in wall] == [(0.5, u, 0) for u in turns]
+    @test to_logical(annulus(STRETCHED; T), (4.0, 0.0, 0.0)) == (0.5, 0, 0)
+    @test gridsize(m) == (3, 7, 3)
+end
+
+@testset "Shapes without a smooth nested map are refused" begin
+    lengths, offsets, thin = keys(LENGTHS), keys(OFFSETS), prevfloat(1.0, 2)
+    minute = (; R0 = 1e-150, r_inner = 1e-200, r_outer = 2e-200, triangularity = 0.25)
+    check_inputs(
+        "requires Float32 or Float64" => () -> annulus(; T = BigFloat),
+        "must be odd and >=3" => () -> annulus(; n = (2, 3, 3)),
+        "must be odd and >=3" => () -> annulus(; n = (3, 4, 3)),
+        "must be odd and >=3" => () -> annulus(; n = (3, 3, 1)),
+        ("must be finite and positive" => () -> annulus((; k => 0)) for k in lengths)...,
+        ("must be finite" => () -> annulus((; k => NaN)) for k in offsets)...,
+        ("survive conversion" => () -> annulus((; k => 1e-60); T = Float32) for k in offsets)...,
+        "nested-section margin" => () -> annulus((; vertical_shift = 1)),
+        "nested-section margin" => () -> annulus((; radial_shift = 0.75, vertical_shift = 0.75)),
+        "nested-section margin" => () -> annulus((; triangularity = 0.5)),
+        # The margin 1 - 1/4*(1/2 + 1/4) = 0.8125 lies below the shift hypot(0.8, 1/4) = 0.838.
+        "nested-section margin" =>
+            () -> annulus((; radial_shift = 0.8, vertical_shift = 0.25, triangularity = 0.25)),
+        "0 < r_inner < r_outer" => () -> annulus((; r_inner = 1)),
+        "positive at the outer inboard point" => () -> annulus((; R0 = 1)),
+        "positive at the outer inboard point" => () -> annulus((; R0 = 0.75, radial_shift = 0.25)),
+        # Radii that differ by a few units in the last place collapse when they are rounded.
+        "radius nodes must remain distinct" => () -> annulus((; r_inner = thin); n = (9, 3, 3)),
+        "retain the outer radius" => () -> annulus((; r_inner = eps() / 2, r_outer = 1 + eps())),
+        "vertical radius nodes collapsed" => () -> annulus((; r_inner = thin, elongation = 1.25)),
+        "vertical extrema collapsed" => () -> annulus((; Z0 = 1e17)),
+        "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
+        "minimum Jacobian is outside" => () -> annulus(minute),
+        "maximum Jacobian is outside" =>
+            () -> annulus((; R0 = 1e200, r_outer = 1e199, triangularity = 0.25)),
+    )
+end
+
+@testset "Points outside the annulus are refused" begin
+    circular, stretched, triangular = annulus(), annulus(STRETCHED), annulus(TRIANGULAR)
+    check_inputs(
+        "logical coordinate must be finite" => () -> to_cartesian(circular, (0.0, NaN, 0.0)),
+        "outside [0,ell]" => () -> to_cartesian(circular, (-0.1, 0.0, 0.0)),
+        "outside [0,ell]" => () -> to_cartesian(circular, (0.6, 0.0, 0.0)),
+        "Cartesian coordinate must be finite" => () -> to_logical(circular, (3.75, 0.0, Inf)),
+        "no admitted toroidal major radius" => () -> to_logical(circular, (0.0, 0.0, 0.75)),
+        "no admitted toroidal major radius" => () -> to_logical(circular, (1.5e308, 1.5e308, 0.0)),
+        "outside the admitted toroidal annulus" => () -> to_logical(circular, (3.25, 0.0, 0.0)),
+        "outside the admitted toroidal annulus" => () -> to_logical(circular, (4.25, 0.0, 0.0)),
+        "outside the admitted shaped annulus" => () -> to_logical(stretched, (3.25, 0.0, 0.0)),
+        "outside the admitted shaped annulus" => () -> to_logical(stretched, (4.25, 0.0, 0.0)),
+        "outside the closed Cartesian annulus" => () -> to_logical(triangular, (3.25, 0.0, 0.625)),
+        "outside the closed Cartesian annulus" => () -> to_logical(triangular, (4.5, 0.0, 0.75)),
+    )
+end
+
+@testset "A mesh whose stored geometry was changed is refused" begin
+    m = annulus(TRIANGULAR)
+    poloidal, toroidal = m._directions
+    function changed(; change...)
+        fields = map(name -> get(change, name, getfield(m, name)), fieldnames(typeof(m)))
+        return () -> to_cartesian(ToroidalAnnulusGrid(fields...), (0.0, 0.0, 0.0))
+    end
+    scalars = (
+        (; n = (3, 7, 5)),
+        (; L = 2 .* m.L),
+        (; dx = 2 .* m.dx),
+        (; R0 = NaN),
+        (; R0 = 0.5),
+        (; r_inner = 2.0),
+        (; r_outer = 2.0),
+        (; elongation = -1.5),
+        (; Z0 = Inf),
+        (; vertical_shift = 2.0),
+        (; radial_shift = NaN),
+        (; triangularity = 0.5),
+        (; tau = 6.0),
+    )
+    short = ((; r = m.r[1:2]), (; R = m.R[:, 1:3]), (; cu = m.cu[1:3]), (; sv = m.sv[1:2]))
+    check_inputs(
+        ("immutable geometry changed" => changed(; change...) for change in scalars)...,
+        ("metric cache sizes changed" => changed(; change...) for change in short)...,
+        "differs from its geometry" => changed(; _directions = nothing),
+        "shaped angular cache sizes changed" => changed(; _directions = (poloidal[1:3], toroidal)),
+        "radius cache changed" => changed(; r = 1.25 .* m.r),
+        "annular poloidal cache changed" => changed(; su = -m.su),
+        "shaped poloidal cache changed" => changed(; _directions = (reverse(poloidal), toroidal)),
+        "major-coordinate cache changed" => changed(; R = 2 .* m.R),
+        "annular toroidal cache changed" => changed(; sv = -m.sv),
+        "shaped toroidal cache changed" => changed(; _directions = (poloidal, reverse(toroidal))),
+    )
+end
