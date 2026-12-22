@@ -9,6 +9,8 @@ include("support/composite_profiles.jl")
 const SERIES, PROFILE = :material_series, :profile_series
 
 @testset "The material changes at fixed and at changing voltages" begin
+    # Two changes before the first step.
+    follow((; c = 0.25, ε = 2.0), (; ε = 3.0), (; ε = 2.5), :step)
     changes = (; ε = 3.0), :split, :step, (; ε = 2.5), 15, (; c = 0.5, ε = 2.0), :step
     static, repeated = follow((; c = 0.25, ε = 2.0), :step, 5, changes...)
     crossing = H._AdaptiveCompositeCrossing{2}(1, 1, 1 // 2, 1, 1, (true, false))
@@ -63,6 +65,8 @@ const SERIES, PROFILE = :material_series, :profile_series
         "latest material field differs" => put(raise, :current, :last_solve_report, :iterations),
         "changed particle values" => put(raise, latest..., :before, :species, 1, :id, 1),
     )
+    parts = (:prefix,), (:latest,), (:latest, :report), (:regrid,)
+    check_fields(H._ace_material_series_arrays, repeated, SERIES, parts...)
 end
 
 @testset "A dielectric fills the box and leaves it, and then the voltage vanishes" begin
@@ -71,7 +75,7 @@ end
     material, voltage = (PROFILE, :first_vacuum_transition), (PROFILE, :first_corner_transition)
     refuse(
         filled,
-        "corner history differs" => label(:corner_profile_series, 18),
+        "corner history differs" => label(18),
         "vacuum transition differs" => put((; count = 2, vacuum_after = false), material...),
         "vacuum witness differs from the first crossing" =>
             put((; count = 1, vacuum_after = true), material...),
@@ -83,6 +87,12 @@ end
         "corner witness differs from the first crossing" =>
             put((; count = 3, fallback_after = false), voltage...),
         "series epoch differs" => put(2, :epoch_start_step) ∘ put(1 / 8, :epoch_start_time),
+        "series epoch differs" => put(3, PROFILE, :regrid, :transition_count),
+        "vacuum witness differs from the first crossing" =>
+            put(1, PROFILE, :regrid, :transition_count),
+        "corner witness differs from the first crossing" =>
+            put(0, PROFILE, :regrid, :transition_count) ∘
+            put((; count = 1, fallback_after = false), voltage...),
         "its boundary epoch" => put((0.0, 0.0, 0.0, 9.0), PROFILE, :regrid, :corners),
         "transition differs from the fixed clock" => put(1 / 32, PROFILE, :latest, :last_dt),
         "next boundary transition differ" =>
@@ -117,18 +127,17 @@ end
     )
         check_rejected(operation, message, st, species)
     end
-    regions = st._configuration.dielectric_regions
-    reverse!(regions)
-    @test_throws "dielectric material regions changed" step!(st, species, 1 / 16)
-    pop!(regions)
-    @test_throws "dielectric material region inventory changed" step!(st, species, 1 / 16)
-    st._busy[] = true
-    for change! in (
+    check_calls(
+        st,
+        species,
         () -> set_neumann_flux!(st, species, nothing),
         () -> set_electrode_corners!(st, species, nothing),
         () -> set_electrostatic_boundary_profiles!(st, species, nothing, nothing),
         () -> set_dielectric_permittivity!(st, species, 3),
     )
-        @test_throws "already has an active operation" change!()
-    end
+    regions = st._configuration.dielectric_regions
+    reverse!(regions)
+    @test_throws "dielectric material regions changed" step!(st, species, 1 / 16)
+    pop!(regions)
+    @test_throws "dielectric material region inventory changed" step!(st, species, 1 / 16)
 end

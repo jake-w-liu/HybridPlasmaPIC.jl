@@ -43,12 +43,16 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
         "has a step/time change" => put(3 / 32, :epoch_start_time),
         "series differs from the fixed clock" => put(1 / 32, latest..., :last_dt),
         "historical ending potential is invalid" => put(NaN, latest..., :after_phi, 1),
+        "does not match original represented field" =>
+            put(raise, latest..., :after_solve_report, :max_residual),
         "series work differs from replay" => trade(latest...),
         "replay changed particle state" => put(raise, regrid..., :before, :species, 1, :id, 1),
         "changed its ending field" => put(raise, regrid..., :after_solve_report, :iterations),
         "boundary witness has no profile change" => unchanged,
         "axis has wall-tail charge" => put(raise, strata..., 1) ∘ put(lower, strata..., 2),
     )
+    parts = (:prefix,), (:latest,), (:latest, :report), (:regrid,)
+    check_fields(H._ace_series_arrays, joint, SERIES, parts...)
 end
 
 @testset "The flux through insulated walls changes" begin
@@ -71,8 +75,10 @@ end
             put(raise, SERIES, :latest, :before, :species, 1, :id, 1),
         "inventory schema/closure differs" => put(raise, RECEIPT, :after_inventory, :particle),
         "legacy regrid evidence differs" => put(1, SERIES, :regrid, :transition_count),
+        "an invalid profile count" => put(1, :history, :transition_count),
         "old regrid endpoint differs" => WARMER,
     )
+    check_fields(H._ace_series_arrays, changed, SERIES, (:latest,), (:latest, :report))
     # The total flux belongs to the charge in the box, which stays.
     st, species = static[2]
     more = ((1, 1), (0, 0))

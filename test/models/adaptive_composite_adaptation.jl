@@ -5,6 +5,12 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/adaptive_composite.jl")
 
+function damaged_mesh()
+    mesh = CartesianAMRHierarchy((2, 2), (2.0, 2.0))
+    mesh.free[1] += 1
+    return mesh
+end
+
 @testset "Adaptation splits the cell of a charge and joins cells in a smooth field" begin
     # The mean field has the second difference 0.26 in the cell of the unit charge at (5/4, 5/4)
     # and at most 0.19 in the others.
@@ -30,6 +36,13 @@ include("support/adaptive_composite.jl")
     st.last_regrid_report = put(-1, :selection, :refine_tags)(report)
     @test_throws "selection counts are invalid" step!(st, species, 0)
     st.last_regrid_report = report
+    # Charges can lie behind grounded faces, but not behind periodic ones.
+    tube, others = model((:periodic, :grounded))
+    split = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),); periodic = (true, false))
+    receipt = regrid!(tube, others, split).last_regrid_report
+    strata = (:after_inventory, :strata)
+    tube.last_regrid_report = (put(raise, strata..., 4) ∘ put(lower, strata..., 6))(receipt)
+    @test_throws "axis has wall-tail charge" step!(tube, others, 0)
     # Nothing changes between the thresholds.
     adapt!(st, species; limits(10.0, 0.0, 2)...)
     @test st.regrid_count == 1
@@ -80,6 +93,7 @@ end
         "one original physical cloud per axis" => refuse(; clouds = (YeeTriangularCloud(1 / 8),)),
         "tolerances must be finite nonnegative" => refuse(; rtol = -1),
         "converted tolerance pair is invalid" => refuse(; rtol = 1),
+        "converted tolerance pair is invalid" => refuse(; rtol = 0),
         "iteration limit must be a nonnegative Int" => refuse(; maxiter = -1),
         "neutrality policy does not match" => refuse(; periodic_neutrality = :neutralize),
         "background_charge must be finite" => refuse(; background_charge = NaN),
@@ -97,6 +111,7 @@ end
         "needs matched nonempty steps and profiles" => knots([0, 1], [ramp]),
         "knots require nonnegative Int steps" => knots([-1], [ramp]),
         "steps must increase strictly from zero" => knots([1], [ramp]),
+        "steps must increase strictly from zero" => knots([0, 0], [ramp, ramp]),
         "knots require explicit corner voltages" => knots([0], [nothing]),
         "program replaces fixed electrode voltages" => knots([0], [ramp]; electrode_corners = ramp),
         "requires vacuum and no harmonic drive" => knots([0], [ramp]; permittivity = 2.0),
@@ -114,7 +129,11 @@ end
         "position is nonfinite" => load(s -> s[1].x[1][1] = NaN),
         "storage roles overlap" => load(s -> s[1].v = s[1].v[[1, 1, 3]]),
         "mean electric field exceeds" => () -> model(; species = strong, small...),
+        "nearest rounding and gradual underflow" => () -> without_subnormals(refuse()),
+        "constraint cache changed" =>
+            () -> AdaptiveCompositeElectrostaticPIC(damaged_mesh(), pair(); small.clouds),
     )
+    @test build((:grounded, :grounded), pair(); rtol = 0, atol = 1e-9).rtol == 0
 end
 
 @testset "A failed operation changes nothing, and changes from outside are noticed" begin
@@ -132,6 +151,7 @@ end
         "field patch index is invalid" => () -> patch_electric_field(st, 2),
         "regrid dimension/precision differs" => remesh((2.0f0, 2.0f0)),
         "must preserve base/domain and boundaries" => remesh((2.0, 4.0)),
+        "constraint cache changed" => () -> regrid!(st, species, damaged_mesh()),
     )
         check_rejected(operation, message, st, species)
     end
@@ -145,6 +165,11 @@ end
     split = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),))
     message = "failed original residual/status admission"
     check_rejected(() -> regrid!(st, species, split), message, st, species)
+    # An empty box has no energy.
+    none = [ParticleSet{2,Float64}(0)]
+    st, _ = model(; species = none)
+    regrid!(step!(st, none, 1 / 4), none, split)
+    @test st.initial_energy == st.physical_defect == st.mesh_work == 0
     # A charge at the center of the box feels no force until it has moved.
     for (message, x) in ("first kick is nonfinite" => 0.5, "final kick is nonfinite" => 1)
         heavy = [population(1e100, 1e-200, [1], [[x, 1]], [[0.25, 0, 0]])]
@@ -152,6 +177,10 @@ end
         check_rejected(() -> step!(st, heavy, 1 / 4), message, st, heavy)
     end
 
+    function share!(st, species)
+        species[1].v = species[1].v[[1, 1, 3]]
+        return st._components[1] = H._sce_particle_arrays(species[1])
+    end
     for (message, change!) in (
         "changed; call init!" => (_, species) -> species[1].weight[1] = 1,
         "population/component identity changed" =>
@@ -165,6 +194,10 @@ end
             (st, _) -> foreach(phi -> fill!(phi, NaN), (st.phi, st._state.phi)),
         "immutable configuration changed" => (st, _) -> st.maxiter = 5,
         "physical mesh binding changed" => (st, _) -> st.mesh = H._camr_rebuild(st.mesh),
+        "constraint cache changed" => (st, _) -> st.mesh.free[1] += 1,
+        "operator cache changed" => (st, _) -> st._state.operator.diagonal[1] += 1,
+        "ownership bins changed" => (st, _) -> st._state.bins.particle[1] = 2,
+        "storage roles overlap" => share!,
     )
         st, species = model()
         change!(st, species)
@@ -173,7 +206,7 @@ end
     end
     st, species = model()
     limits = (; refine_threshold = 1.0, coarsen_threshold = 0.0, max_level = 1)
-    check_busy(
+    check_calls(
         st,
         species,
         () -> regrid!(st, species, st.mesh),

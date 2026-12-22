@@ -147,6 +147,7 @@ end
     # These records belong to other phases of a run.
     st, species = model()
     start = H._checkpoint_state(st, species)
+    @test (start.integrator, start.schema_version) == (:dynamic_composite_es, 1)
     advance!(st, species)
     history = H._checkpoint_state(st, species).history
     regrid!(init!(st, species), species, FINE)
@@ -209,7 +210,8 @@ end
         @test_throws message step!(st, species, 1 / 4)
         @test_throws message H._checkpoint_state(st, species)
     end
-    check_busy(
+    st, species = model()
+    check_calls(
         st,
         species,
         () -> regrid!(st, species, FINE),

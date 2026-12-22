@@ -76,7 +76,7 @@ near(a, b) = all(<(1e-11), abs.(a .- b))
         @test near(harmonic.field_energy, 2 * sum(abs2, field))
         @test near(harmonic.last_work, work) && near(harmonic.cumulative_work, total)
     end
-    @test H._ace_checkpoint_version(st) == 21
+    @test format(st) == (21, kind(21))
     # The work of the last step remains known when the mesh changes, also after a restart.
     st, species = model()
     step!(st, species, h)
@@ -117,9 +117,16 @@ end
     @test model((; times = (0, 1), fields = ((0, 0), (0, 0))))[1].harmonic_field == (0.0, 0.0)
     knots(times, fields = ((1, 0), (0, 1))) = () -> model((; times, fields))
     tiny = big(10.0)^-400
-    st, species = model()
-    fixed = "requires fixed vacuum homogeneous boundaries"
-    check_rejected(() -> set_dielectric_permittivity!(st, species, 2), fixed, st, species)
+    st, species = model((1, 0); walls = (:periodic, :insulated))
+    flux = ((0, 0), (1, -1))
+    for change! in (
+        () -> set_dielectric_permittivity!(st, species, 2),
+        () -> set_neumann_flux!(st, species, flux),
+        () -> set_electrostatic_boundary_profiles!(st, species, flux, nothing),
+    )
+        message = "requires fixed vacuum homogeneous boundaries"
+        check_rejected(change!, message, st, species)
+    end
     check_inputs(
         "requires times and fields" => () -> model((; times = (0, 1))),
         "needs equal lists of at least two knots" => knots((0,), ((1, 0),)),

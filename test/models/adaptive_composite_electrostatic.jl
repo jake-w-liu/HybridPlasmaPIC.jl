@@ -150,18 +150,19 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
     if haskey(result, :harmonic)
         @test result.harmonic.field_energy == 2 * sum(abs2, outer(c, (1, 1))[2:3])
     end
-    @test H._ace_checkpoint_version(st) == version
+    @test format(st) == (version, kind(version))
     check_restart(() -> model(walls; options...), (st, species) -> step!(st, species, h))
 end
 
 @testset "An archive describes the walls" begin
-    for (walls, options, version, text) in (
-        ((:grounded, :periodic), (;), 1, "mixed Cartesian composite box with periodic axes"),
-        ((:periodic, :periodic), NEUTRAL, 1, "periodic Cartesian composite torus"),
-        ((:periodic, :insulated), NEUTRAL, 3, "composite box with Neumann axes"),
+    for (walls, options, version, name, text) in (
+        ((:grounded, :grounded), (;), 1, :adaptive, "grounded Cartesian composite box"),
+        ((:grounded, :periodic), (;), 1, :mixed_adaptive, "mixed Cartesian composite box"),
+        ((:periodic, :periodic), NEUTRAL, 1, :periodic_adaptive, "periodic Cartesian composite"),
+        ((:periodic, :insulated), NEUTRAL, 3, :neumann_adaptive, "box with Neumann axes"),
     )
         st = build(walls, pair(walls); options...)
-        @test H._ace_checkpoint_version(st) == version
+        @test format(st) == (version, Symbol(name, :_composite_es))
         @test occursin(text, H._ace_boundary_description(st))
     end
 end

@@ -43,22 +43,43 @@ function check_stale_particles(st, species)
     @test isempty(differences(contents(H._checkpoint_state(st, species)), contents(saved)))
 end
 
-# While one call uses the model, every other call must fail.
-function check_busy(st, species, operations...)
-    st._busy[], path = true, tempname()
-    for operation in (
-        () -> init!(st, species),
+# While one call uses the model, every other call must fail. Except for a new start and a
+# restart, the calls must also notice a changed particle.
+function check_calls(st, species, operations...)
+    path = tempname()
+    operations = (
         () -> step!(st, species, 1 / 4),
         () -> composite_electrostatic_diagnostics(st, species),
         () -> patch_electric_field(st, 1),
         () -> save_checkpoint(path, st, species),
         () -> archive_run(path, st, species; rng_seed = 1),
+        () -> H._checkpoint_state(st, species),
+        operations...,
+    )
+    st._busy[] = true
+    for operation in (
+        () -> init!(st, species),
         () -> load_checkpoint!(st, species, path),
         () -> load_archive!(st, species, path),
-        () -> H._checkpoint_state(st, species),
         () -> H._restore_checkpoint_state!(st, species, nothing),
         operations...,
     )
         @test_throws "already has an active operation" operation()
     end
+    st._busy[] = false
+    species[1].weight[1] += 1
+    for operation in operations
+        @test_throws "changed; call init!" operation()
+    end
+    species[1].weight[1] -= 1
 end
+
+# The kinds of files of the adaptive model from version 2 on. Nothing writes version 10.
+const KINDS = split("""
+    biased neumann corner_biased dielectric flux_neumann profiled_flux_neumann
+    orthotropic_dielectric tensor_dielectric neumann_transition neumann_series
+    electrode_transition boundary_series dielectric_transition dielectric_series
+    coupled_profile_series vacuum_dielectric_profile_series corner_profile_series
+    witnessed_regrid harmonic profiled_harmonic programmed_electrode""")
+kind(version) = Symbol(KINDS[version-1], :_adaptive_composite_es)
+format(st) = H._ace_checkpoint_version(st), H._ace_checkpoint_kind(st)

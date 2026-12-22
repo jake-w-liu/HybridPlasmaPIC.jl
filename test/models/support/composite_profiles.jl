@@ -232,7 +232,7 @@ function follow(start, operations...; program = Dict())
         end
 
         record, twin = H._checkpoint_state(st, species), model(now, program)
-        @test record.schema_version == operation
+        @test (record.schema_version, record.integrator) == (operation, kind(operation))
         @test occursin(get(TEXTS, operation, ""), H._ace_boundary_description(st))
         H._restore_checkpoint_state!(twin..., record)
         @test isempty(differences(contents(twin...), contents(st, species)))
@@ -253,6 +253,16 @@ function refuse((record, run), rows...)
     @test isempty(differences(contents(run...), before))
 end
 
+# A record inside of a saved state may hold no other fields. Calling the function of the loader
+# for this record is faster than loading a state of another type.
+function check_fields(arrays, (state, (st, _)), name, parts...)
+    record, extend = getfield(state, name), x -> (; x..., extra = 1)
+    @test_throws "valid checkpoint container" arrays(1, st)
+    for path in ((), parts...)
+        @test_throws "noncanonical or unsupported fields" arrays(put(extend, path...)(record), st)
+    end
+end
+
 const INFINITE = big(1) // big(0)
 const RECEIPT, STEP = :last_regrid_report, (:current, :last_step_report)
 # These changes keep the balance of the energy.
@@ -263,5 +273,4 @@ const REMESHED = put(raise, :mesh_work) ∘ put(lower, :physical_defect) ∘ put
 const SEEDED =
     put(raise, :initial_energy) ∘ put(lower, :physical_defect) ∘ put(lower, :field_defect)
 # The name and the version of another file format.
-label(kind, version) =
-    put(Symbol(kind, :_adaptive_composite_es), :integrator) ∘ put(version, :schema_version)
+label(version) = put(kind(version), :integrator) ∘ put(version, :schema_version)

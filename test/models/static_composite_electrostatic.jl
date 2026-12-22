@@ -125,6 +125,7 @@ end
         check_rejected(() -> step!(st, species, h), message, st, species)
     end
     saved = H._checkpoint_state(st, species)
+    @test (saved.integrator, saved.schema_version) == (:static_composite_es, 1)
     for operation in (
         () -> step!(st, species, 1 / 4),
         () -> init!(st, species),
@@ -173,6 +174,9 @@ end
         @test_throws message H._checkpoint_state(st, species)
     end
     st, species = model()
+    species[1].weight[1] = 2
+    @test_throws "changed; call init!" composite_electrostatic_diagnostics(st, species)
+    @test_throws "changed; call init!" patch_electric_field(st, 1)
     species[1].q = 2
     @test_throws "original q/m are constructor-bound" init!(st, species)
     refuse(change!; options...) = () -> (s = pair(); change!(s); build(s; options...))

@@ -38,14 +38,17 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
         "mesh-work receipt differs" => put(raise, RECEIPT, :mesh_work),
         "inventory schema differs" => put(x -> x[1:8], INVENTORY..., :strata),
         "inventory identities differ" => put(raise, INVENTORY..., :inside),
+        "inventory identities differ" => put(raise, RECEIPT, :before_inventory, :inside),
         "changed physical source inventory" => outside ∘ put(lower, INVENTORY..., :net_wall),
         "ending receipt differs" => WARMER,
         "differs from its signed mesh ledger" => REMESHED,
     )
+    check_fields(H._ace_regrid_witness_arrays, remeshed, WITNESS, (:before,))
 end
 
 @testset "Voltages change between steps on one mesh" begin
-    # Two changes at the same time.
+    # Two changes at the same time, before and after the first step.
+    follow((; c = 0.25), (; c = 0.5), (; c = 0.125), :step)
     follow((; c = 0.25), :step, (; c = 0.5), (; c = 0.125), :step)
     changes = (; c = 0.5), 12, :step, 12, (; c = 0.125), :step
     isolated, _ = follow((; c = 0.25), :step, :step, changes...)
@@ -62,6 +65,8 @@ end
         # The rounded sum with the duration is still the time after the step.
         "step starts off clock" => put(prevfloat, before..., :last_step_report, :time_before),
         "ending potential is invalid" => put(NaN, VOLTAGE, :after_phi, 1),
+        "does not match original represented field" =>
+            put(raise, VOLTAGE, :after_solve_report, :max_residual),
         "transition work differs" => put(raise, VOLTAGE, :report, :residual_work),
         "changed the particle state" => put(raise, before..., :species, 1, :id, 1),
         "chronology differs" => put(0, :epoch_start_step) ∘ put(0.0, :epoch_start_time),
@@ -71,6 +76,7 @@ end
         "electrode work differs from the stored path" =>
             put(raise, before..., last_work) ∘ defect(:trajectory_defect) ∘ defect(:total_defect),
     )
+    check_fields(H._ace_electrode_transition_arrays, isolated, VOLTAGE, (:before,), (:report,))
 end
 
 @testset "A program changes the voltage after given steps" begin
@@ -90,6 +96,10 @@ end
             put(nextfloat, epoch...) ∘ put(nextfloat, report..., :epoch_start_time),
         "first remesh differs from its seed energy" => SEEDED,
         "its original solve" => put(raise, SERIES, :latest, :after_solve_report, :iterations),
+        "its original solve" =>
+            put(raise, SERIES, :latest, :before, :last_solve_report, :iterations),
+        "its original solve" => put(raise, knot..., :after_solve_report, :iterations),
+        "its original solve" => put(raise, knot..., :before, :last_solve_report, :iterations),
     )
     st, species = programmed[2]
     operation = () -> set_electrode_corners!(st, species, later)

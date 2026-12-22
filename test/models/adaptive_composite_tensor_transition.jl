@@ -16,7 +16,7 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
     refuse(
         joint,
         "inconsistent electrode ownership" => put((0.0, 0.0, 0.0, 1.0), latest..., :before_corners),
-        "vacuum history differs from its schema" => label(:vacuum_dielectric_profile_series, 17),
+        "vacuum history differs from its schema" => label(17),
         "saved material region layout" => put(nothing, latest..., :before_material),
         "historical material region layout" => put(empty, latest..., :before_material),
         "material regions are noncanonical" => put(reverse, latest..., :before_material),
@@ -33,6 +33,8 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
         "dielectric material is noncanonical" => put(vacuum, TRANSITION, :before_permittivity),
         "transition has physical history" => put(1.0, TRANSITION, :before, :last_dt),
         "transition seed energy differs" => put(raise, :initial_energy),
+        "its original solve" =>
+            put(raise, TRANSITION, :before, :state, :last_solve_report, :iterations),
         "ending dielectric field differs" => put(x -> 2x, TRANSITION, :after_phi, 1),
         "transition work differs" => put(raise, TRANSITION, :report, :cross),
         "differs from its transition" =>
@@ -40,4 +42,5 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
         "clock must be zero" => put(1.0, :last_dt),
         "physical history is not empty" => REMESHED,
     )
+    check_fields(H._ace_material_transition_arrays, initial, TRANSITION, (:before,), (:report,))
 end
