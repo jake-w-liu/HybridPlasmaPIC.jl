@@ -1,22 +1,16 @@
 # The open Hall model with isothermal electrons: field, ions, walls, sources and receipts.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/open_hall.jl")
 
 # The cells are unit squares, half as wide at both x faces. With two cells across, every
 # transverse derivative vanishes, and both rows along x obey one-dimensional equations.
 const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (4.0, 2.0), 1 / 4, 1 / 2, 1e-7
-const WIDTH = [1 / 2, 1, 1, 1, 1 / 2]
-const DX = [-1 1 0 0 0; -1/2 0 1/2 0 0; 0 -1/2 0 1/2 0; 0 0 -1/2 0 1/2; 0 0 0 -1 1]
+const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
 const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
 
 # A cold beam and a warm vapor enter on the left. The right wall reflects all ions.
 const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 8, tag = 0x00000009)
 const BEAM = OpenHallReservoir(5 / 4, 1 / 2, 0.0; COLD...)
 const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 16)
-const CLOSED = OpenHallReservoir(1.0, -1.0, 0.0)
 
 function plasma()
     return map([(40, 2.0, 4.0, 3), (16, 1.0, 1.0, 7)]) do (count, q, m, namespace)
@@ -59,9 +53,6 @@ function model(;
 end
 ready(; options...) = ((st, species) = model(; options...); init!(st, species); (st, species))
 advance!(st, species) = foreach(_ -> step!(st, species, STEP), 1:2)
-
-near(a::Number, b::Number) = abs(a - b) <= 1e-12
-near(a, b) = length(a) == length(b) && all(((x, y),) -> near(x, y), zip(a, b))
 
 # The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
 spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 / 2 : 0.0
@@ -119,36 +110,6 @@ function field_rate((By, Bz, _), ux)
     return [map(+, rate, penalty)..., [works..., sum(map(inner, B, penalty))]]
 end
 
-function rk4(rate, y, h)
-    a = rate(y)
-    b = rate(y .+ h / 2 .* a)
-    c = rate(y .+ h / 2 .* b)
-    d = rate(y .+ h .* c)
-    return y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
-end
-
-# Every segment takes two half steps. Return the state, and the largest difference from one
-# whole step together with its limit.
-function segments(rate, y, level)
-    largest(y) = maximum(b -> maximum(abs, b), y[1:2])
-    δ, worst = STEP / 2^level, (0.0, 0.0)
-    for _ = 1:2^level
-        fine = rk4(rate, rk4(rate, y, δ / 2), δ / 2)
-        gap = largest(rk4(rate, y, δ) .- fine)
-        worst = max(worst, (gap, RTOL * max(largest(y), largest(fine))))
-        y = fine
-    end
-    return y, worst
-end
-
-cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
-
-# The Boris rotation between two halves of the electric kick.
-function boris(v, E, B, f)
-    a, t = v .+ f / 2 .* E, f / 2 .* B
-    return a .+ 2 / (1 + sum(abs2, t)) .* cross3(a .+ cross3(a, t), t) .+ f / 2 .* E
-end
-
 # Number, mass, charge, momentum and energy of ions that enter or leave together.
 event(ps, w, v) = [1, ps.m * w, ps.q * w, (ps.m * w .* v)..., ps.m * w * sum(abs2, v) / 2]
 numbers(x) = [x.count, x.mass, x.charge, x.momentum..., x.kinetic]
@@ -202,9 +163,13 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     step!(st, species, STEP)
     r, f = st.last_report, st.fields
     @test (r.step, r.time, r.dt, r.level, r.segments) == (1, STEP, STEP, 2, 4)
-    trials = [segments(y -> field_rate(y, u[1]), [f0.B[2:3]..., zeros(4)], level) for level = 0:2]
-    @test [gap <= limit for (_, (gap, limit)) in trials] == [false, false, true]
-    (By, Bz, works), (gap, limit) = trials[3]
+    advance(y, h) = rk4(y -> field_rate(y, u[1]), y, h)
+    field(y) = y[1:2]
+    runs = map(0:2) do level
+        segments(advance, field, [f0.B[2:3]..., zeros(4)], STEP, level, RTOL)
+    end
+    @test [run.failed for run in runs] == [1, 1, 0]
+    (By, Bz, works), (gap, limit) = runs[3].fine, runs[3].worst
     @test near(f.B, (zeros(CELLS), By, Bz))
     @test isapprox(r.error, gap; rtol = 1e-6) && isapprox(r.tolerance, limit; rtol = 1e-12)
     # A segment takes 11 rates and 12 projections. The first segment after a rejected level
@@ -284,6 +249,21 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test d.scope == :qualified_perpendicular_numerical_reservoir
 end
 
+@testset "Newborn ions that cross the whole domain leave it in the same step" begin
+    # The four ions of a fast beam turn around at the right wall and leave on the left.
+    fast = OpenHallReservoir(2.0^-20, 2.0^20, 0.0; COLD...)
+    still, moving = map((CLOSED, fast)) do source
+        st, species = ready(; sources = [(source, CLOSED), (VAPOR, CLOSED)])
+        return step!(st, species, STEP)
+    end
+    born = numbers(moving.last_births[1])
+    @test born[1] == 4 && numbers(still.last_births[1]) == zeros(7)
+    gone = numbers(moving.last_exits[1]) - numbers(still.last_exits[1])
+    @test gone == born .* [1, 1, 1, -1, 1, 1, 1]
+    impulse(st) = st.ion_wall_history.last[2].normal_impulse
+    @test impulse(moving) - impulse(still) == 2 * born[4]
+end
+
 @testset "Without a seed the magnetic field joins both targets linearly" begin
     # The spacings 4/3 and 2/3 are rounded, so the cells do not fill the domain exactly.
     st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
@@ -299,32 +279,19 @@ end
     @test step!(st, 0) === st && isempty(differences(saved_state(st, st.owners), before))
 end
 
-# Change the value at the end of a path of field names and indices.
-function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
-    isempty(path) && return change(x)
-    name = first(path)
-    old = x isa Union{Tuple,NamedTuple,AbstractArray} ? x[name] : getfield(x, name)
-    new = edit(change, old, Base.tail(path)...)
-    x isa AbstractArray && return setindex!(copy(x), new, name)
-    x isa Union{Tuple,NamedTuple} && return Base.setindex(x, new, name)
-    fields = map(f -> f == name ? new : getfield(x, f), fieldnames(typeof(x)))
-    return typeof(x)(fields...)
-end
-damage(change, path...) = state -> edit(change, state, path...)
 # The same for the last step and for the total.
 both(change, last, total, path...) =
-    state -> edit(change, edit(change, state, :source, last, path...), :source, total, path...)
+    in_order(damage(change, :source, last, path...), damage(change, :source, total, path...))
 wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
 
 @testset "Both restart formats continue exactly, and damaged files are refused" begin
-    up(x) = x .+ 1
     totals = "retained-record/source/kick ledger identities differ"
     clock = "requires initialized positive clock/history"
     check_restart(
         ready,
         advance!;
         refused = [
-            "contains unsupported fields" => s -> merge(s, (; extra = 1)),
+            "contains unsupported fields" => damage(s -> merge(s, (; extra = 1))),
             "family, schema or phase" => damage(up, :schema),
             "fixed configuration must match" => damage(up, :configuration, :sat_speeds, 1),
             "same Julia runtime" => damage(_ -> nothing, :runtime),
@@ -344,7 +311,8 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "contains unsupported fields" =>
                 damage(x -> map(ps -> (; ps..., extra = 1), x), :species),
             "fixed original charges/masses" => damage(up, :species, 1, :q),
-            "unique nonzero indices" => s -> edit(_ -> s.species[1].id[2], s, :species, 1, :id, 1),
+            "unique nonzero indices" =>
+                s -> damage(_ -> s.species[1].id[2], :species, 1, :id, 1)(s),
             "positions must lie in" => damage(_ -> 5.0, :species, 1, :x, 1, 1),
             "positions must lie in" => damage(_ -> 2.0, :species, 1, :x, 2, 1),
             "unsupported layout" => damage(x -> (; x..., extra = 1), :source),
@@ -366,7 +334,8 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "differs from reserved births" => damage(up, :source, :next_index, 1),
             "outside the consumed provenance" => damage(x -> x + 0x100, :species, 1, :id, 1),
             "exceed their fixed policy" => damage(x -> x + 100, :source, :exits, 1, :count),
-            "last event counts exceed" => s -> edit(_ -> s.source.births, s, :source, :last_births),
+            "last event counts exceed" =>
+                s -> damage(_ -> s.source.births, :source, :last_births)(s),
             "require the configured wall history" => damage(_ -> nothing, :source, :ion_wall),
             "wall supply exceeds" => both(x -> x + 30, :last_exits, :exits, 1, :count),
             "invalid impulse" => wall(-, :last, 2, :normal_impulse),
@@ -381,7 +350,8 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "finite ordinary matching Arrays" => damage(_ -> NaN, :fields, :E, 1, 1),
             "strict density" => damage(_ -> 1e-9, :fields, :n, 1),
             "normal magnetic faces" => damage(up, :fields, :B, 1, 1),
-            "arrays must be independent" => s -> edit(_ -> s.fields.E[1], s, :fields, :J, 1),
+            "arrays must be independent" =>
+                s -> damage(_ -> s.fields.E[1], :fields, :J, 1)(s),
             "constraint gate" => damage(up, :fields, :B, 1, 3),
         ],
     )
@@ -393,18 +363,18 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
     load(state) = H._validate_checkpoint_state(state, st)
     @test load(start) === nothing
     # Energy that moves between the species keeps the total.
-    gain(state, s, amount) = edit(x -> x + amount, state, :source, :initial_totals, s, :kinetic)
-    moved = gain(gain(start, 1, 1 // 9), 2, -1 // 9)
+    gain(s, amount) = damage(x -> x + amount, :source, :initial_totals, s, :kinetic)
+    moved = in_order(gain(1, 1 // 9), gain(2, -1 // 9))
     grown = both(up, :initial_next_index, :next_index, 1)
     detached = "detached from destination"
     check_inputs(
         "requires zero clock" => () -> load(damage(up, :time)(start)),
         "carry last-step events" => () -> load(both(up, :last_exits, :exits, 1, :count)(start)),
         "differs from the seed momentum" => () -> load(wall(up, :opening_momentum)(start)),
-        "initial particle totals differ" => () -> load(moved),
+        "initial particle totals differ" => () -> load(moved(start)),
         "does not follow its actual IDs" => () -> load(grown(start)),
         "ledgers must be zero" => () -> load(damage(up, :source, :cumulative, :kick_work)(start)),
-        detached => () -> load(merge(start, (; rng = st.rng))),
+        detached => () -> load(damage(_ -> st.rng, :rng)(start)),
         detached => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
     )
 end
@@ -425,6 +395,18 @@ end
         st, species = ready(; options...)
         check_rejected(() -> step!(st, species, dt), message, st, species)
     end
+end
+
+@testset "A field that leaves the number range or cannot be projected rejects a level" begin
+    op, rng = MixedShockOperators((4, 3), LENGTHS), Xoshiro(2)
+    st, _ = model(; op, B = nothing, projection_rtol = 1e-300)
+    noise() = [randn(rng, 4, 3) for _ = 1:3]
+    B, out, large = Tuple(noise()), Tuple(noise()), Tuple(fill(floatmax(), 4, 3) for _ = 1:3)
+    check_inputs(
+        ":projection" => () -> H._open_hall_project_field!(st, out, B),
+        ":projection" => () -> H._open_hall_project_rate!(st, out, B, map(copy, B)),
+        ":affine_range" => () -> H._open_hall_affine!(out, large, 1.0, 1, (large,), (1,)),
+    )
 end
 
 @testset "Changes behind the back of the model are found" begin
@@ -510,6 +492,7 @@ end
             settled += last(H._open_hall_sat_certified(B, target, speed, width))
             total = H._from_exact(T, Q(target) + Q(B))
             @test H._open_hall_sat_assemble(target, B) === total
+            @test without_subnormals(() -> H._open_hall_sat_assemble(target, B)) === total
         end
         wide || @test settled == 100
         @test H._open_hall_sat_assemble(-zero(T), -zero(T)) === zero(T)

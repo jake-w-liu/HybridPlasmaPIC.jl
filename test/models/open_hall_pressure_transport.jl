@@ -1,22 +1,10 @@
 # Donor transport of the electron pressure between the dual cells, with heat and a bath.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/open_hall.jl")
 
 # Both faces between the two layers of the third axis are physical.
 grid(T) = MixedShockOperators((4, 3, 2), (T(1), T(2), T(3)))
 width(op, I, d) = Q(d == 1 ? op.sbp.H[I[1]] : op.dx[d])
-volume(op, I) = prod(d -> width(op, I, d), eachindex(op.n))
-energy(op, p, γ) = sum(I -> volume(op, I) * Q(p[I]), CartesianIndices(p)) / (γ - 1)
-
-# The next cell along an axis, or nothing behind an x face.
-function neighbor(op, I, axis, direction)
-    j = I[axis] + direction
-    axis == 1 && !(1 <= j <= op.n[1]) && return nothing
-    return Base.setindex(I, mod1(j, op.n[axis]), axis)
-end
+energy(op, p, γ) = total(I -> volume(op, I) * Q(p[I]), CartesianIndices(p)) / (γ - 1)
 
 # One Euler leg of length h. A face between two cells carries the volume flow of the mean of
 # their velocities, with the pressure of the cell that it leaves. An x face of the box has the
@@ -48,7 +36,7 @@ end
 @testset "A donor step takes four exact legs and rounds the pressure once" begin
     for T in (Float32, Float64)
         op, rng, γ = grid(T), Xoshiro(3), Q(T(5 / 3))
-        p, u = rand(rng, T, op.n), ntuple(_ -> randn(rng, T, op.n), 3)
+        p, u = rand(rng, T, op.n), triple(_ -> randn(rng, T, op.n))
         p[1:5:end] .= 0
         flow, inflow = map(a -> Q.(a), u), (0, 1 / 2)
         function advance(h)
@@ -85,7 +73,7 @@ end
     for T in (Float32, Float64), scale in (1.0, 4.0 * floatmin(T))
         op, rng, γ, inflow = grid(T), Xoshiro(9), T(5 / 3), (T(2 / 5), T(0))
         sparse(size) = T.(size .* randn(rng, op.n...) .* (rand(rng, op.n...) .> 1 / 5))
-        vector(size) = ntuple(_ -> sparse(size), 3)
+        vector(size) = triple(_ -> sparse(size))
         pressure, opening, ui = abs.(sparse(scale)), abs.(sparse(scale)), vector(1 / 3)
         hall = (J = vector(1 / 4), ninv = T(1 / 2) .+ rand(rng, T, op.n), gradp = vector(scale))
         ions, drift = map(a -> Q.(a), ui), map(a -> Q.(a) .* Q.(hall.ninv), hall.J)
@@ -111,8 +99,8 @@ end
         # The ions and the current J = n*(ui - ue) share the work of the electrons.
         gradient_work(u) = first(last(law(u)))
         @test work.ion == -gradient_work(ions) && work.magnetic == gradient_work(drift)
-        stored = sum(CartesianIndices(pressure)) do I
-            h * volume(op, I) * sum(d -> electrons[d][I] * Q(hall.gradp[d][I]), 1:3)
+        stored = total(CartesianIndices(pressure)) do I
+            h * volume(op, I) * total(d -> electrons[d][I] * Q(hall.gradp[d][I]), 1:3)
         end
         @test work.gradient_rounding == work.electron - stored
         # The magnetic field takes the average with two parts of the opening field, too.
@@ -168,7 +156,7 @@ end
         @test getfield(integral, name) == (a .+ b .+ c) ./ 3 .+ d
         @test getfield(two, name) == a .+ b
     end
-    large = ntuple(_ -> fill(floatmax(), 1, 1), 3)
+    large = triple(_ -> fill(floatmax(), 1, 1))
     check_inputs(
         "affine_range" =>
             () -> H._open_hall_multidim_field_blend!(large, large, large, large, Q(1)),
@@ -215,7 +203,7 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
         reservoirs = H._open_hall_make_bath(bath, Float64; donor = true)
         thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
         st = (; op, model = (; closure = (; γ = 2.0)), thermal)
-        geometry = H._open_hall_planar_geometry(st, ntuple(_ -> zero(p), 3), n)
+        geometry = H._open_hall_planar_geometry(st, triple(_ -> zero(p)), n)
         advance(p, energies) = H._open_hall_planar_pressure_step(st, p, 1 / 8, geometry, energies)
         step = advance(p, (y[5], y[6]))
         (; inward, outward) = step.bath
@@ -272,8 +260,8 @@ end
     @test all(near.(leg.gain, gain, maximum(abs, gain))) && leg.loss == vec(loss)
     @test minimum(received) < 0 < maximum(received)
     scale, (inward, outward) = sum(abs, received), (leg.receipt.inward, leg.receipt.outward)
-    @test near(inward[1], sum(x -> max(x, 0), received), scale) && inward[2] == 0
-    @test near(outward[1], sum(x -> max(-x, 0), received), scale) && outward[2] == 0
+    @test near(inward[1], total(x -> max(x, 0), received), scale) && inward[2] == 0
+    @test near(outward[1], total(x -> max(-x, 0), received), scale) && outward[2] == 0
     @test leg.closing == (1 - inward[1] + outward[1], nothing)
     # The six cells of the face may not take the whole energy of the bath in one leg.
     drained = 4 / (6 * face * Q(g))
@@ -288,8 +276,8 @@ end
     # Above the reference temperature the conductivity is constant,
     # K = κ⊥ + (κ∥ - κ⊥)*(b0^2 + B*B')/(b0^2 + B^2).
     law = (parallel = 1, perpendicular = 1 / 2, reference_temperature = 1, magnetic_scale = 1)
-    total = 1 + sum(abs2, Q.(fields))
-    K = [((d == e) * (total + 1) + Q(fields[d] * fields[e])) / 2total for d = 1:3, e = 1:3]
+    square = 1 + sum(abs2, Q.(fields))
+    K = [((d == e) * (square + 1) + Q(fields[d] * fields[e])) / 2square for d = 1:3, e = 1:3]
     # With the temperature 4 + r'*M*r the center gains div(K*grad(Θ)) = 2*sum(K.*M). A cell at
     # an x face gains the same if the temperature does not depend on x.
     for flat in (false, true)

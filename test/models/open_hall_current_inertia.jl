@@ -1,9 +1,5 @@
 # Electron inertia and resistivity on the axis of the open Hall model, with cubic ions.
-using HybridPlasmaPIC, LinearAlgebra, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/open_hall.jl")
 
 const TE, STEP, RTOL = 1 / 2, 1 / 4, 3e-9
 const CASES = (
@@ -12,15 +8,7 @@ const CASES = (
     friction = (de2 = 0.0, η = 1 / 2),
 )
 
-# The derivative on nodes with the spacing dx is centered inside and one-sided at both ends.
-function derivative(nodes, dx)
-    D = zeros(nodes, nodes)
-    for i = 1:nodes
-        low, high = max(1, i - 1), min(nodes, i + 1)
-        D[i, low], D[i, high] = -1 / ((high - low) * dx), 1 / ((high - low) * dx)
-    end
-    return D
-end
+# The equation of the electrons holds inside, and both faces keep the ideal field.
 interior(nodes) = Diagonal([1 < i < nodes for i = 1:nodes])
 
 # Both faces keep the ideal field E = -u x B. Inside, resistivity adds η*J, and the inertia of
@@ -31,7 +19,7 @@ function response(D, de2, η, u)
     return (I - de2 * P * D^2) \ (Diagonal(u) - η * P * D)
 end
 
-const WIDTH, DX = [1 / 2; ones(5); 1 / 2], derivative(7, 1)
+const DX, WIDTH = derivative(7), [1 / 2; ones(5); 1 / 2]
 inner(a, b) = sum(WIDTH .* a .* b)
 outward(a) = a[7] - a[1]
 
@@ -54,14 +42,11 @@ function model(; de2 = 1 / 4, η = 1 / 2, options...)
     )
     op = MixedShockOperators((7, 1), (6.0, 1.0))
     physics = HybridModel(IsothermalElectrons(TE); de2, η)
-    sources = [(OpenHallReservoir(1.0, -1.0, 0.0), OpenHallReservoir(1.0, -1.0, 0.0))]
-    return OpenHallHybrid(op, physics, [ps], sources; defaults..., options...), [ps]
+    sources, options = [(CLOSED, CLOSED)], (; defaults..., options...)
+    return OpenHallHybrid(op, physics, [ps], sources; options...), [ps]
 end
 ready(; options...) = ((st, species) = model(; options...); init!(st, species); (st, species))
 advance!(st, species) = foreach(h -> step!(st, species, h), (STEP, STEP / 2))
-
-near(a::Number, b::Number) = abs(a - b) <= 1e-12
-near(a, b) = length(a) == length(b) && all(((x, y),) -> near(x, y), zip(a, b))
 
 # The cubic B-spline. The node behind an end counts for the end node.
 spline(t) = t < 1 ? (4 - 6 * t^2 + 3 * t^3) / 6 : t < 2 ? (2 - t)^3 / 6 : 0.0
@@ -111,36 +96,6 @@ function field_rate((; de2, η), u, (By, Bz, _))
     return [rate..., [energy, work, outward(Ey .* Bz .- Ez .* By) + sum(ends), ends..., heat]]
 end
 
-function rk4(rate, y, h)
-    a = rate(y)
-    b = rate(y .+ h / 2 .* a)
-    c = rate(y .+ h / 2 .* b)
-    d = rate(y .+ h .* c)
-    return y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
-end
-
-# Each segment takes two half steps. Return the state, and the largest difference from one
-# whole step together with its limit.
-function segments(rate, y, h, level)
-    largest(y) = maximum(b -> maximum(abs, b), y[1:2])
-    δ, worst = h / 2^level, (0.0, 0.0)
-    for _ = 1:2^level
-        fine = rk4(rate, rk4(rate, y, δ / 2), δ / 2)
-        gap = largest(rk4(rate, y, δ) .- fine)
-        worst = max(worst, (gap, RTOL * max(largest(y), largest(fine))))
-        y = fine
-    end
-    return y, worst
-end
-
-cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
-
-# The Boris rotation between two halves of the electric kick.
-function boris(v, E, B, f)
-    a, t = v .+ f / 2 .* E, f / 2 .* B
-    return a .+ 2 / (1 + sum(abs2, t)) .* cross3(a .+ cross3(a, t), t) .+ f / 2 .* E
-end
-
 # The energy of the current, of the field with its current, and of the whole plasma.
 current_energy(de2, B) = de2 / 2 * sum(b -> inner(DX * vec(b), DX * vec(b)), B[2:3])
 field_energy(de2, B) = sum(b -> inner(vec(b), vec(b)), B) / 2 + current_energy(de2, B)
@@ -156,12 +111,15 @@ end
     for (h, level) in ((STEP, 1), (STEP / 2, 0))
         old, f0 = deepcopy(ps), deepcopy(st.fields)
         n, u = check_fields(st, ps, case)
-        trials = map(0:level) do k
-            segments(y -> field_rate(case, u[1], y), [vec.(f0.B[2:3])..., zeros(6)], h, k)
+        advance(y, h) = rk4(y -> field_rate(case, u[1], y), y, h)
+        field(y) = y[1:2]
+        runs = map(0:level) do k
+            segments(advance, field, [vec.(f0.B[2:3])..., zeros(6)], h, k, RTOL)
         end
+        @test [run.failed for run in runs] == (level == 1 ? [1, 0] : [0])
         step!(st, species, h)
-        r, f, ((By, Bz, works), (gap, limit)) = st.last_report, st.fields, last(trials)
-        @test [gap <= limit for (_, (gap, limit)) in trials] == [k == level for k = 0:level]
+        r, f = st.last_report, st.fields
+        (By, Bz, works), (gap, limit) = last(runs).fine, last(runs).worst
         @test (r.level, r.exits) == (level, 0) && near(f.B, (zeros(7), By, Bz))
         @test isapprox(r.error, gap; rtol = 1e-5) && isapprox(r.tolerance, limit; rtol = 1e-12)
         # A segment takes 11 rates and 12 projections, and only 8 after a rejected level.
@@ -236,30 +194,9 @@ end
 end
 
 @testset "Restarts continue exactly, and damaged files are refused" begin
-    function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
-        isempty(path) && return change(x)
-        name, rest = path[1], path[2:end]
-        if x isa AbstractArray
-            y = copy(x)
-            y[name] = edit(change, x[name], rest...)
-            return y
-        end
-        parts = Any[]
-        for i = 1:nfields(x)
-            push!(parts, getfield(x, i))
-        end
-        k = name isa Int ? name : Base.fieldindex(typeof(x), name)
-        parts[k] = edit(change, parts[k], rest...)
-        x isa Tuple && return Tuple(parts)
-        return x isa NamedTuple ? NamedTuple{keys(x)}(Tuple(parts)) : typeof(x)(parts...)
-    end
-    damage(change, path...) = state -> edit(change, state, path...)
     opening(change, path...) = damage(change, :inertia_witness, path...)
-    up(x) = x .+ 1
-    function warmer(state)
-        state = edit(up, state, :last_report, :energy_before)
-        return edit(up, state, :last_report, :energy_after)
-    end
+    warmer =
+        in_order(damage(up, :last_report, :energy_before), damage(up, :last_report, :energy_after))
     check_restart(
         ready,
         advance!;

@@ -1,47 +1,28 @@
 # One stage of the centered electron pressure equation: conduction, boundary heat, sources.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/open_hall.jl")
 
 # Both x faces have half cells. The transverse axes are periodic.
 grid(T) = MixedShockOperators((5, 4, 3), (T(1), T(2), T(3)))
-volume(op, I) = prod(Q, op.dx[2:3]) * Q(op.sbp.H[I[1]])
 const SERIAL = (nothing, nothing, nothing)
-
-# The next cell along an axis, or nothing behind an x face.
-function neighbor(op, I, axis, direction)
-    j = I[axis] + direction
-    axis == 1 && !(1 <= j <= op.n[1]) && return nothing
-    return Base.setindex(I, mod1(j, op.n[axis]), axis)
-end
 
 # An edge stores the heat that its lower cell gains from the upper one.
 value(pair) = Q(pair[1]) + Q(pair[2])
 function gained_heat(op, transfer, I)
-    return sum(1:3) do d
+    return total(1:3) do d
         below = neighbor(op, I, d, -1)
         value(transfer[d][I]) - (below === nothing ? 0 : value(transfer[d][below]))
     end
 end
 
-# Numbers with random signs, and with powers of two from a range as factors.
-field(rng, op, T, powers) =
-    [ldexp(randn(rng, T), rand(rng, powers)) for _ in CartesianIndices(op.n)]
-
 # Double-double terms keep about 104 bits, and a sum of them loses a few more.
 near(a, b, scale) = abs(a - b) <= scale / big(2)^98
 
 # Double-double arithmetic needs subnormal numbers. Without them everything must be rational.
-function in_mode(f, flush)
-    set_zero_subnormals(flush)
-    try
-        return f()
-    finally
-        set_zero_subnormals(false)
-    end
-end
+in_mode(f, flush) = flush ? without_subnormals(f) : f()
+
+# A parameter is a number or a profile.
+at(value::Number, _) = value
+at(values, I) = values[I]
 
 # The law of one cell that gains `heat` by conduction. The advective rate is
 # -γ*div(p*ue) + (γ - 1)*ue.grad(p). At an x face the upwind trace replaces the outflow p*ue.
@@ -71,7 +52,8 @@ function exact_cell(op, γ, inflow, cell, heat, bath, relaxation)
     conducted = once(rate)
     rate += (γ - 1) * received / V
     heated = once(rate)
-    source = Q(relaxation.rate[cell.index]) * (Q(relaxation.temperature[cell.index]) * n - p)
+    ν, target = Q(at(relaxation.rate, cell.index)), Q(at(relaxation.temperature, cell.index))
+    source = ν * (target * n - p)
     relaxed = once(rate + source)
     energy(after, before) = V * (Q(after) - Q(before)) / (γ - 1)
     return (;
@@ -112,16 +94,19 @@ const BATHS = (
     for T in (Float32, Float64), (wide, spec, bath) in BATHS
         rng, op, γ, inflow = Xoshiro(67), grid(T), T(5 / 3), (T(5 / 4), T(7 / 8))
         powers = wide ? (T == Float32 ? (-30:30) : (-340:150)) : (-1:1)
-        scalar() = field(rng, op, T, powers)
+        number() = ldexp(randn(rng, T), rand(rng, powers))
+        scalar() = [number() for _ in CartesianIndices(op.n)]
         vector() = (scalar(), scalar(), scalar())
         ions, currents, gradients, flux = vector(), vector(), vector(), vector()
         divergence, pressure, density = scalar(), abs.(scalar()), abs.(scalar())
-        relaxation = (rate = abs.(scalar()), temperature = abs.(scalar()))
-        # Some cells have the reference temperature or no relaxation. In others the electrons
-        # rest, or move much more slowly than ions and current.
+        # In the wide case all cells relax alike. Otherwise some have the reference temperature
+        # or no relaxation. In others the electrons rest, or move much more slowly than ions and
+        # current.
+        parameter() = wide ? abs(number()) : abs.(scalar())
+        relaxation = (rate = parameter(), temperature = parameter())
         for k in eachindex(pressure)
-            k % 8 == 0 && (density[k] = 1; relaxation.temperature[k] = pressure[k])
-            k % 9 == 0 && (relaxation.rate[k] = 0)
+            k % 8 == 0 && ((density[k], pressure[k]) = (1, at(relaxation.temperature, k)))
+            wide || k % 9 == 0 && (relaxation.rate[k] = 0)
             foreach((u, J) -> k % 6 == 0 && (u[k] = J[k] / density[k]), ions, currents)
             foreach(a -> k % 7 == 0 && (a[k] = 0), (ions..., currents...))
         end
@@ -129,13 +114,14 @@ const BATHS = (
         transfer = map(a -> map(x -> (Float64(x), Float64(x) * eps() / 4), a), vector())
         transfer[1][end, :, :] .= Ref((0.0, 0.0))
         constants = H._open_hall_rate_constants(op, γ, inflow)
-        settled = 0
-        cells = map(CartesianIndices(pressure)) do I
+        settled, cells, relaxed, advective = 0, [], similar(pressure), similar(pressure)
+        for I in CartesianIndices(pressure)
             side = I[1] == 1 ? 1 : I[1] == 5 ? 2 : 0
-            at(arrays) = map(a -> a[I], arrays)
-            row = (at(ions), at(currents), reciprocal[I], at(gradients))
-            local_fields = at((; divergence, flux = flux[1], pressure, density))
-            cell = (; index = I, side, region = side == 0 ? 2 : 1, row, local_fields...)
+            local_values(arrays) = map(a -> a[I], arrays)
+            u, J, slopes = map(local_values, (ions, currents, gradients))
+            row = (u, J, reciprocal[I], slopes)
+            numbers = local_values((; divergence, flux = flux[1], pressure, density))
+            cell = (; index = I, side, region = side == 0 ? 2 : 1, row, numbers...)
             electrons = Q(row[1][1]) - Q(row[2][1]) * Q(row[3])
             stream = H._open_hall_pressure_flux(cell.pressure, row[1][1], row[2][1], row[3])
             @test stream === H._from_exact(T, Q(cell.pressure) * electrons)
@@ -148,7 +134,8 @@ const BATHS = (
                 @test rates[keys(exact)] == exact
                 settled += 1
             end
-            law(get(bath, side, nothing))
+            push!(cells, law(get(bath, side, nothing)))
+            relaxed[I], advective[I] = last(cells).rates.relaxed, last(cells).rates.advective
         end
         # Only the four cells at an x face with nearly resting electrons need rationals.
         wide || @test settled >= length(cells) - 4
@@ -157,34 +144,42 @@ const BATHS = (
         hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
         out, sources = similar(pressure), (transfer, SERIAL, faces, hot, relaxation)
         totals = H._open_hall_pressure_cells!(out, stage, constants, sources...)
-        @test out == map(c -> c.rates.relaxed, cells)
-        total(f) = sum(f, cells)
-        by_face(f) = ntuple(side -> sum(c -> c.side == side ? f(c) : Q(0), cells), 2)
-        @test totals.power == total(c -> c.power) && totals.work == total(c -> c.work)
+        @test out == relaxed
+        add(f) = total(f, cells)
+        on_face(f, side) = add(c -> c.side == side ? f(c) : 0)
+        by_face(f) = (on_face(f, 1), on_face(f, 2))
+        @test totals.power == add(c -> c.power) && totals.work == add(c -> c.work)
         @test totals.faces == by_face(c -> c.enthalpy)
-        @test totals.conduction.energy == total(c -> c.stored[1])
-        @test near(totals.conduction.entropy, total(c -> c.entropy), total(c -> abs(c.entropy)))
+        @test totals.conduction.energy == add(c -> c.stored[1])
+        @test near(totals.conduction.entropy, add(c -> c.entropy), add(c -> abs(c.entropy)))
         boundary = totals.bath
         @test boundary.inward == by_face(c -> max(c.received, 0))
         @test boundary.outward == by_face(c -> max(-c.received, 0))
         @test boundary.represented_inward == by_face(c -> c.stored[2])
-        ideal = total(c -> c.received * c.affinity)
+        ideal = add(c -> c.received * c.affinity)
         @test near(boundary.ideal_joint_entropy, ideal, ideal)
         # The gas receives the rounded heat, and a finite bath loses the exact heat.
-        lost = wide ? 0 : first(by_face(c -> (c.stored[2] - c.received) / bath[1].temperature))
-        joint = total(c -> c.stored[2] * c.affinity) + lost
-        scale = ideal + total(c -> abs(c.stored[2] * c.affinity))
+        lost = wide ? 0 : on_face(c -> (c.stored[2] - c.received) / bath[1].temperature, 1)
+        joint = add(c -> c.stored[2] * c.affinity) + lost
+        scale = ideal + add(c -> abs(c.stored[2] * c.affinity))
         @test near(boundary.represented_joint_entropy, joint, scale)
-        @test totals.thermostat.heating == total(c -> max(c.source, 0))
-        @test totals.thermostat.cooling == total(c -> max(-c.source, 0))
-        @test totals.thermostat.represented == total(c -> c.stored[3])
+        @test totals.thermostat.heating == add(c -> max(c.source, 0))
+        @test totals.thermostat.cooling == add(c -> max(-c.source, 0))
+        @test totals.thermostat.represented == add(c -> c.stored[3])
+        # Without heat and sources only the advection remains.
+        wide && T == Float64 || continue
+        off = (nothing, SERIAL, nothing, nothing, nothing)
+        bare = H._open_hall_pressure_cells!(out, stage, constants, off...)
+        @test out == advective && (bare.work, bare.faces) == (totals.work, totals.faces)
+        @test bare.power == add(c -> c.power - sum(c.stored))
+        @test bare.conduction === bare.bath === bare.thermostat === nothing
     end
 end
 
 @testset "Conduction along the grid axes follows Fourier's law on every edge" begin
     op, rng = grid(Float64), Xoshiro(31)
     κ, h = (1.0, 0.5, 0.0), Q.(op.dx)
-    law, transfer = H._open_hall_heat_law(op, κ), ntuple(_ -> fill((0.0, 0.0), op.n), 3)
+    law, transfer = H._open_hall_heat_law(op, κ), triple(_ -> fill((0.0, 0.0), op.n))
     # Ordinary and nearly equal temperatures, then pressures below the double-double range.
     # In the last case, subnormal numbers are flushed to zero.
     cases = ((1, 1, false), (1e-14, 1, false), (1, 1e-80, false), (1, 1, true))
@@ -222,8 +217,8 @@ function aligned_heat(op, law, p, n, B)
     along = Q(law.parallel) - Q(law.perpendicular)
     gained, entropy = zeros(Rational{BigInt}, op.n), Q(0)
     for I in CartesianIndices(p), side in (-1, 1)
-        σ = ntuple(d -> neighbor(op, I, d, side) === nothing ? -side : side, 3)
-        J = ntuple(d -> neighbor(op, I, d, σ[d]), 3)
+        σ = triple(d -> neighbor(op, I, d, side) === nothing ? -side : side)
+        J = triple(d -> neighbor(op, I, d, σ[d]))
         m = map(j -> 2 * Θ[I] * Θ[j] / (Θ[I] + Θ[j]), J)
         g = m .* σ .* map(j -> 1 / Θ[I] - 1 / Θ[j], J) ./ h
         b, ratio = map(c -> Q(c[I]), B), Θ[I] / Q(law.reference_temperature)
@@ -260,21 +255,22 @@ end
         op, rng = grid(T), Xoshiro(37)
         # Some temperatures are squares with exact roots, and some nodes have no field.
         p, n = (T(1 / 2) .+ rand(rng, T, op.n) for _ = 1:2)
-        B = ntuple(_ -> randn(rng, T, op.n), 3)
+        B = triple(_ -> randn(rng, T, op.n))
         for k in eachindex(p)
             k % 4 == 0 && ((p[k], n[k]) = (rand(rng, (1, 4, 9)) / 4, 1))
             k % 5 == 0 && foreach(b -> b[k] = 0, B)
         end
         p .*= T(level)
         law = H._open_hall_aligned_conductivity(spec, T; allow_limit = true)
-        rule, transfer = H._open_hall_heat_law(op, law), ntuple(_ -> fill((0.0, 0.0), op.n), 3)
+        rule, transfer = H._open_hall_heat_law(op, law), triple(_ -> fill((0.0, 0.0), op.n))
         created = in_mode(flush) do
             H._open_hall_heat_edges!(transfer, SERIAL, rule, p, n, B, SERIAL)
         end
         @test iszero(created.rest) == ((spec, level, flush) in ordinary)
-        stored = map(I -> gained_heat(op, transfer, I), CartesianIndices(p))
         gained, entropy = aligned_heat(op, law, p, n, B)
-        @test all(near.(stored, gained, maximum(abs, gained)))
+        for I in CartesianIndices(p)
+            @test near(gained_heat(op, transfer, I), gained[I], maximum(abs, gained))
+        end
         @test near(Q(created), entropy, entropy)
     end
 end
@@ -287,7 +283,7 @@ end
         @test !last(H._open_hall_certified_flux(1 + (2k + 1) * eps(), 3 / 2, 0.0, 1.0))
     end
     op = grid(Float64)
-    in_mode(true) do
+    without_subnormals() do
         @test H._open_hall_certified_flux(1.0, 1.0, 0.0, 1.0) == (0, false)
         @test isnan(H._open_hall_rate_constants(op, 5 / 3, (1.0, 1.0)).closure)
     end
@@ -300,16 +296,16 @@ end
         row, index = (rest, rest, 1.0, rest), CartesianIndex(1, 1, 1)
         values = (; divergence, flux = 0.0, pressure = 1.0, density = 1.0)
         cell = (; index, side = 1, region = 1, row, values...)
-        edges = ntuple(_ -> ((heat, 0.0), (0.0, 0.0)), 3)
+        edges = triple(_ -> ((heat, 0.0), (0.0, 0.0)))
         return first(H._open_hall_exact_cell(Float64, constants, cell, edges, bath, relaxation))
     end
     @test rate().relaxed == 0
     # Both temperatures of the first edge are close to the end of the range.
     function conduct(κ)
-        p, n, B = ones(op.n), ones(op.n), ntuple(_ -> zeros(op.n), 3)
+        p, n, B = ones(op.n), ones(op.n), triple(_ -> zeros(op.n))
         p[1:2] .= huge
         n[1] = 1 / 4
-        law, transfer = H._open_hall_heat_law(op, κ), ntuple(_ -> fill((0.0, 0.0), op.n), 3)
+        law, transfer = H._open_hall_heat_law(op, κ), triple(_ -> fill((0.0, 0.0), op.n))
         return H._open_hall_heat_edges!(transfer, SERIAL, law, p, n, B, SERIAL)
     end
     isotropic =

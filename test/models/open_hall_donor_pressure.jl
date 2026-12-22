@@ -1,15 +1,10 @@
 # The open Hall model with donor transport of the electron pressure, limited heat and baths.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = H._exact_rational
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/open_hall.jl")
 
 # The cells are unit squares, half as wide at both x faces. With two cells across, every
 # transverse derivative vanishes, but electrons and heat cross both faces between the rows.
-const WIDTH, γ, INFLOW, RTOL = [1 / 2, 1, 1, 1, 1 / 2], 3 / 2, (5 / 4, 3 / 4), 1e-4
-const DX = [-1 1 0 0 0; -1/2 0 1/2 0 0; 0 -1/2 0 1/2 0; 0 0 -1/2 0 1/2; 0 0 0 -1 1]
-const CLOSED = [(OpenHallReservoir(1.0, -1.0, 0.0), OpenHallReservoir(1.0, -1.0, 0.0))]
+const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
+const γ, INFLOW, RTOL = 3 / 2, (5 / 4, 3 / 4), 1e-4
 
 # The first model has one row and one conductivity. The second one has two rows, conducts heat
 # better along the magnetic field and limits it. In both, the right bath is cold and warms up.
@@ -67,7 +62,7 @@ function ready(name; options...)
     )
     op, physics = MixedShockOperators((5, ny), (4.0, 1.0ny)), HybridModel(EvolvingElectrons(γ))
     options = (; defaults..., CASES[name]..., options...)
-    st = OpenHallHybrid(op, physics, [ps], CLOSED; options...)
+    st = OpenHallHybrid(op, physics, [ps], [(CLOSED, CLOSED)]; options...)
     return init!(st, [ps]), [ps]
 end
 advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
@@ -191,20 +186,6 @@ function advance(name, f, y, h)
     return new
 end
 
-# Each segment takes two half steps. Return the last state, and the largest difference of the
-# pressure from that of one whole step together with its limit.
-function segments(name, f, y, h, level)
-    δ, worst, m = h / 2^level, (0.0, 0.0), length(f.n)
-    pressure(y) = y[(2m+3):(3m+2)]
-    for _ = 1:2^level
-        whole, fine = advance(name, f, y, δ), advance(name, f, advance(name, f, y, δ / 2), δ / 2)
-        gap = maximum(abs, pressure(whole - fine))
-        worst = max(worst, (gap, RTOL * max(maximum(pressure(y)), maximum(pressure(fine)))))
-        y = fine
-    end
-    return y, worst
-end
-
 # The same numbers from the state, the report and the diagnostics of the model.
 entropies(x) = (x.gross_heat, x.warm_production, x.cold_heat, x.regular_part)
 energies(e) = [pool === nothing ? 0 // 1 : pool.energy for pool in e.bath.finite_reservoirs]
@@ -219,7 +200,6 @@ function reported(st, e)
     return join_numbers(state, energies(e), receipts, heats, entropy, inlet)
 end
 
-wrong(a, b) = findall(abs.(a - b) .> 1e-12)
 internal(p) = sum(Q.(WIDTH) .* Q.(p)) / (Q(γ) - 1)
 ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath, e.conduction))))
 
@@ -232,9 +212,12 @@ ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath
     for (h, level) in ((1 / 4, 1), (1 / 8, 0))
         f0 = deepcopy(st.fields)
         y = [f0.B[2][:]; f0.B[3][:]; 0; 0; f0.pe[:]; pools; zeros(21 + 2 * length(links))]
-        trials = [segments(name, f0, y, h, k) for k = 0:level]
-        @test [gap <= limit for (_, (gap, limit)) in trials] == [k == level for k = 0:level]
-        y, worst = last(trials)
+        pressure(y) = (y[(10ny+3):(15ny+2)],)
+        runs = map(0:level) do k
+            segments((y, h) -> advance(name, f0, y, h), pressure, y, h, k, RTOL)
+        end
+        @test [run.failed for run in runs] == (level == 1 ? [1, 0] : [0])
+        y, worst = last(runs).fine, last(runs).worst
         pools = y[(15ny+3):(15ny+4)]
 
         step!(st, species, h)
@@ -245,8 +228,8 @@ ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath
         e = d.electron_pressure
         heat, bath, ledger = e.history.last, e.bath.history.last, e.conduction.history.last
         list = reported(st, e)
-        @test isempty(wrong(list, y[1:length(list)]))
-        @test isempty(wrong([e.history.error, e.history.tolerance], [worst...]))
+        @test near(list, y[1:length(list)])
+        @test near((e.history.error, e.history.tolerance), worst)
 
         # The stored energies are rounded, and the ledgers collect the differences.
         outward = sum(heat.outward_enthalpy) + sum(bath.outward) - sum(bath.inward)
@@ -315,39 +298,10 @@ end
     @test H._validate_checkpoint_state(H._checkpoint_state(st, species), st) === nothing
 end
 
-# Change the value at the end of a path of field names and indices.
-function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
-    isempty(path) && return change(x)
-    name, rest = path[1], path[2:end]
-    if x isa AbstractArray
-        y = copy(x)
-        y[name] = edit(change, x[name], rest...)
-        return y
-    end
-    parts = Any[]
-    for i = 1:nfields(x)
-        push!(parts, getfield(x, i))
-    end
-    k = name isa Int ? name : Base.fieldindex(typeof(x), name)
-    parts[k] = edit(change, parts[k], rest...)
-    x isa Tuple && return Tuple(parts)
-    return x isa NamedTuple ? NamedTuple{keys(x)}(Tuple(parts)) : typeof(x)(parts...)
-end
-function in_order(@nospecialize(changes...))
-    return state -> begin
-        for change in changes
-            state = change(state)
-        end
-        return state
-    end
-end
-damage(change, path...) = state -> edit(change, state, path...)
 in_bath(change, path...) = damage(change, :bath_history, path...)
 in_links(change, path...) = damage(change, :conduction_history, path...)
 in_row(change, path...) = damage(change, :planar_pressure_witness, path...)
 in_grid(change, path...) = damage(change, :multidim_pressure_witness, path...)
-up(x) = x .+ 1
-negative(_) = -1 // 1
 # The same change of the last step and of the total, and heat that flows forth and back.
 both(history, change, path...) =
     in_order(history(change, :last, path...), history(change, :cumulative, path...))
@@ -429,22 +383,14 @@ end
 end
 
 @testset "A step that would empty a cell or a bath in one leg is refused" begin
-    function obstacle(name, h; options...)
-        st, species = ready(name; max_levels = 0, options...)
-        check_rejected(() -> step!(st, species, h), "field controller rejected level", st, species)
-        try
-            step!(st, species, h)
-        catch err
-            return err.detail.reason
-        end
-    end
     for (name, coefficient) in ((:planar, 1 / 4), (:tensor, 1 / 8))
-        @test obstacle(name, 3 / 2) == :donor_transport_bound
+        @test obstacle(ready(name; max_levels = 0)..., 3 / 2).reason == :donor_transport_bound
         # In a leg of the length 1/8 the bath gives away all of its heat.
         heat_capacity = across(name) * coefficient / 8
         right = (; coefficient, temperature = 1 / 8, heat_capacity)
         electron_thermal_bath = (CASES[name].electron_thermal_bath[1], right)
-        @test obstacle(name, 1 / 4; electron_thermal_bath) == :donor_bath_bound
+        weak = ready(name; max_levels = 0, electron_thermal_bath)
+        @test obstacle(weak..., 1 / 4).reason == :donor_bath_bound
     end
 end
 
