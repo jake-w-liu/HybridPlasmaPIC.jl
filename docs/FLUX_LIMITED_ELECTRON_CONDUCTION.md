@@ -209,9 +209,10 @@ active saved coefficients into a zero-conductivity instance.
 
 ## Tests and limits
 
-Tests: `test/test_field_aligned_conduction.jl` (policy 3) and
-`test/test_flux_limited_conduction.jl` (policies 4 and 5). No file in `test/`
-exercises `FieldAlignedSpitzerConductingElectrons` yet.
+Tests: `test/integrators/extrapolated_leapfrog.jl` compares the steps, the
+diagnostics and the restarts of every closure with a reduced equation.
+`test/integrators/extrapolated_leapfrog_waves.jl` compares a two-dimensional
+plasma with plain matrix equations.
 
 `julia --project=. benchmark/aligned_heat_reference.jl` compares the entropy
 production of the constant and Spitzer field-aligned closures with exact

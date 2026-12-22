@@ -265,8 +265,8 @@ remains unconfirmed. Repeat all five matrices on the release revision.
 
 Range tests: `test/test_kinetic_energy_range.jl`,
 `test/test_hybrid_field_energy_range.jl`, `test/test_cgl_energy_range.jl`,
-`test/test_inertia_energy_range.jl`, `test/test_evolving_pressure_energy.jl`
-and `test/test_budgets.jl`.
+`test/test_inertia_energy_range.jl`,
+`test/integrators/extrapolated_leapfrog_arithmetic.jl` and `test/test_budgets.jl`.
 
 ## Workspace cost
 
@@ -334,8 +334,7 @@ rejected with rollback; the floor never supplies an untracked source. A scalar
 **Energy.** Kinetic, magnetic and `∫p_e/(γ−1) dV` energies are the only
 reservoirs, and with periodic boundaries the continuum total is conserved. With
 fixed ions the RK4 field/pressure update closes this total at fourth order;
-coupled particle runs close the common-time total at second order
-(`test/test_transport_electrons.jl`). This is not exact discrete conservation.
+coupled particle runs close the common-time total at second order. This is not exact discrete conservation.
 
 **State, rollback and restart.** The stepper owns the carried force and its
 rollback copy. Rejected `init!`/`step!` calls also restore the carried force;
@@ -523,17 +522,12 @@ fields.
 
 ## Tests
 
-- Evolving pressure: `test/test_evolving_pressure.jl`,
-  `test/test_evolving_pressure_accuracy.jl`,
-  `test/test_evolving_pressure_energy.jl`, `test/test_evolving_pressure_io.jl`,
-  `test/mpi/replicated_hybrid.jl`.
-- Transport: `test/test_transport_electrons.jl`,
-  `test/test_transport_electrons_io.jl`,
-  `test/test_transport_hyperresistivity.jl`,
-  `test/test_transport_hyperresistive_range.jl`,
-  `test/test_transport_source_range.jl`,
-  `test/transport_hyperresistivity/edge_modes.jl`.
-- Conduction: `test/test_electron_conduction.jl`.
+- Equations of every closure in the explicit steps, damaged records and restarts:
+  `test/integrators/extrapolated_leapfrog.jl`.
+- Field and pressure in two dimensions with uneven density, compared with plain
+  matrix equations: `test/integrators/extrapolated_leapfrog_waves.jl`.
+- Kernels of the pressure equation: `test/electrons/energy_equation.jl`.
+- Ranks: `test/mpi/replicated_hybrid.jl`.
 - Range handling: `test/test_ohm_scalar_range.jl`,
   `test/test_scalar_pressure_range.jl`,
   `test/integrators/extrapolated_leapfrog_arithmetic.jl`.

@@ -462,16 +462,10 @@ total change. `recommended_dt` includes a gyrotropic pressure scale based on
 the larger accepted pressure. Heat flux, dissipative transport and external
 heat have no gyrotropic pressure partition in this model.
 
-`test/test_evolving_gyrotropic.jl` checks compression across and along the field
-against the double adiabatic invariants, an unchanged uniform plasma in an oblique
-field, and refusal of endpoints with negative pressure or a field below `minimum_B`.
-It compares one oblique step with an independent solution of the coupled field and
-pressure equations, where the electrons gain the energy that the field loses. Raw and
-archive restarts continue bit for bit. [All 84 checks in the file passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472583505)
-on Julia 1.13.5 at `710ddcc7`. A circular whistler of finite amplitude along `B`, with ions
-at rest, must also turn by the exact midpoint phase of
-`ω = k²(Bx - (p_parallel - p_perp) Bx/B²)` for both helicities and two wavelengths. The
-[finite-wave check passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473201111) at `507be725`. Dispersion with moving ions and resources remain open.
+`test/models/implicit_hybrid.jl` compares one oblique step with an independent
+solution of the coupled ion, field and pressure equations, including the ledger.
+`test/models/implicit_hybrid_solver.jl` checks refused endpoints and restarts.
+Dispersion with moving ions and resources remain open.
 
 ## Checkpoint and archive
 

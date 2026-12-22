@@ -69,7 +69,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 
 | Families | Tests (`test/`) |
 |---|---|
-| F01, F25 | `benchmark/limited_heat_reference.jl`, `benchmark/aligned_heat_reference.jl`, `models/hybrid_pic.jl`, `integrators/extrapolated_leapfrog*.jl`, `models/hall_mhd.jl`, `test_evolving_pressure*.jl`, `test_transport*.jl`, `test_cgl*.jl` |
+| F01, F25 | `benchmark/limited_heat_reference.jl`, `benchmark/aligned_heat_reference.jl`, `models/hybrid_pic.jl`, `integrators/extrapolated_leapfrog*.jl`, `electrons/energy_equation.jl`, `models/hall_mhd.jl`, `test_cgl*.jl` |
 | F02, F03 | `integrators/collisional_hybrid.jl`, `electrons/thermal_exchange.jl`, `electrons/drift_exchange.jl`, `electrons/electron_ion_cell_drag.jl`, `test_yee_fluid_saturated_conduction.jl` |
 | F04–F08 | `test_yee_longitudinal_pic.jl`, `test_yee_electromagnetic_pic.jl`, `test_yee_em_tangential_restitution.jl`, `test_yee_impact_longitudinal_pic.jl`, `test_yee_absorbing_longitudinal_pic.jl`, `test_yee_pml.jl`, `test_yee_cpml.jl`, `test_bounded_maxwell.jl`, `test_sourced_yee*.jl`, `test_yee_particle_charge.jl` |
 | F09–F11 | [Smooth and jump campaigns](EMPIC_COUPLED_ERROR_CONTROL.md), `models/electrostatic.jl`, `models/empic*.jl`, `models/full_pic.jl`, `models/radiating_empic*.jl`, `models/paired_empic.jl`, `models/coupled_empic*.jl`, `integrators/collisional_e*.jl`, `test_collisional_wrappers.jl` |
@@ -85,7 +85,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 | F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |
 | F31–F33 | `test_cuda_hybrid_host.jl`, `test_cuda_hybrid_device.jl` (device workflow), `test_cuda_mpi_electrostatic_host.jl`, `test_metal_*.jl`, `test_gathered_*_metal.jl`, `test_ngp_metal_boundaries.jl`, `test_native_device_factors.jl` |
 | F34 | `validation/` cases; `validation/test` checks their references, fits and receipts. Validation runs do not replace CI. |
-| F36 | `test_quasineutral_friction.jl` |
+| F36 | `models/quasineutral_inertial_hybrid.jl` |
 | F37 | `meshes/toroidal_solid_mesh.jl`, `fields/toroidal_solid_poisson.jl`, `initial_conditions/toroidal_solid_rotating.jl`, `models/toroidal_solid_*.jl`; on 4 MPI ranks `mpi/toroidal_solid_electrostatic.jl` |
 | Checkpoint configuration | `io/checkpoint.jl` |
 

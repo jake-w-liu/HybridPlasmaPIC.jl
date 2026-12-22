@@ -219,8 +219,8 @@ requires the same Julia version, platform and environment.
 
 ## Verification status
 
-Tests: `test/integrators/collisional_hybrid.jl`, `test/electrons/thermal_exchange.jl`
-and `test/test_flux_limited_conduction.jl`. They compare each step with the
+Tests: `test/integrators/collisional_hybrid.jl` and
+`test/electrons/thermal_exchange.jl`. They compare each step with the
 hybrid model and the collision operator applied one after the other, and cover
 steps without collisions, failed steps and restarts with the advanced random
 stream. Resource, weak-order and broader qualification is tracked under

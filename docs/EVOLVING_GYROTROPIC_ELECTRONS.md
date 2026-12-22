@@ -109,5 +109,6 @@ meaning.
 - Not modelled: nongyrotropic tensors, electron inertia, heat flux,
   collisional isotropization, weak-field (`|B| < minimum_B`) regions, GPU
   execution.
-- `test/test_evolving_gyrotropic.jl` checks both double adiabatic invariants
-  under compression in the explicit and implicit steppers.
+- `test/integrators/extrapolated_leapfrog_waves.jl` (explicit) and
+  `test/models/implicit_hybrid.jl` (implicit) compare the field, both pressures
+  and the energy ledger with plain matrix equations.

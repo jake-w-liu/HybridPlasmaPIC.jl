@@ -428,20 +428,6 @@ end
     return _from_exact(typeof(native), exact)
 end
 
-# Preserve the ordinary finite arithmetic; exact replay is only needed when an
-# intermediate product or the subtraction overflows. Reuse the canonical exact
-# owner because minimum-supported Julia's software fma can overflow at this edge.
-@inline function _hyperresistive_field_value(initial, ηH, lap)
-    value = _ordinary_transport_field_value(initial, zero(ηH), zero(lap), ηH, lap)
-    isfinite(value) && return value
-    return _hyperresistive_field_value_cold(initial, ηH, lap)
-end
-
-@noinline function _hyperresistive_field_value_cold(initial, ηH, lap)
-    _validate_pressure_finite((initial, ηH, lap), "transport hyperresistive field operands")
-    return _complete_transport_field_value(initial, zero(ηH), zero(lap), ηH, _exact_rational(lap))
-end
-
 @inline function _ordinary_transport_field_value(initial, η, current, ηH, lap)
     ohmic = iszero(η) ? initial : initial + η * current
     return ohmic - ηH * lap
@@ -538,16 +524,6 @@ function _add_complete_transport_field!(E, ideal, J, lapJ, η::T, ηH::T, g) whe
         source_scale = _transport_upadd(source_scale, receipt.source_scale)
     end
     return (; cold, source_scale)
-end
-
-# Full-Laplacian hyperresistivity shares the canonical operator with algebraic
-# closures. The public scratch retains unscaled physical ∇²J, so a
-# nonfinite rounded Laplacian rejects even if multiplication by ηH could be finite.
-# The carried ideal force is already published independently.
-function _add_hyperresistive_field!(E, J, lapJ, ηH::T, g) where {T}
-    iszero(ηH) && return E
-    _add_complete_transport_field!(E, E, J, lapJ, zero(T), ηH, g)
-    return E
 end
 
 # Carried transport Ohm law: the ion force `Eforce` uses the ideal arithmetic

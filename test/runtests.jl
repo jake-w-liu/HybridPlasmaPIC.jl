@@ -40,7 +40,7 @@ const QUEUE = get(ENV, "HPIC_TEST_QUEUE", "") # Set by run_in_processes.
 
 # The files that are not converted yet. The others with such names need a device, or another
 # test runs them.
-const NO_TEST = r"cuda|distributed|gathered|bigfloat_range|transport_(hyper|source)"
+const NO_TEST = r"cuda|distributed|gathered|bigfloat_range"
 is_old_test(file) = startswith(file, r"test_|tps_") && !occursin(NO_TEST, file)
 
 function selected_files()
