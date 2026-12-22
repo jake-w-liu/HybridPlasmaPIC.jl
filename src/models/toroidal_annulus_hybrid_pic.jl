@@ -58,7 +58,8 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
     hash((typeof(report), ntuple(i -> getfield(report, i), fieldcount(typeof(report)))), seed)
 
 """
-    ToroidalAnnulusHybridPIC(mesh, species; closure, beta0, pe0=nothing,
+    ToroidalAnnulusHybridPIC(mesh, species; closure=EvolvingElectrons{T}(5/3),
+        beta0=nothing, axisymmetric_equilibrium=nothing, pe0=nothing,
         pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing, ion_rf_heating=nothing,
         particle_boundary=:reject, max_wall_contacts=4096,
@@ -66,7 +67,10 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
         wall_restitution=nothing, wall_laws=nothing)
 
 Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
-positive-J annulus. Fixed electrical contacts and incoming pressure reservoirs
+positive-J annulus. The flux starts from `beta0`, or from the table
+`axisymmetric_equilibrium=(R=..., Z=..., psi=..., F=...)`, or else from the vacuum
+field `1/R`. The table can hold a `pressure` profile in place of `pe0`.
+Fixed electrical contacts and incoming pressure reservoirs
 have explicit measured work. Each pressure reservoir can be a nonnegative
 scalar, a face matrix, or a finite bath specified by
 `(number_density=..., heat_capacity=..., initial_temperature=...)`.

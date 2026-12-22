@@ -31,9 +31,9 @@ and the clock, then writes atomically with Julia `Serialization` (a trusted,
 same-version format). `archive_run` wraps the same payload in the checksummed
 run container (`CHECKPOINT_SCHEMA_VERSION` 4). `rng_seed` is provenance only.
 The default `normalization` is `"epsilon0=1;mu0=1/c^2"` and the default
-`boundary_desc` lists each axis as `periodic` or `pec`. There is no
-`load_archive!` method for a bare `MaxwellVacuum`; `load_archive(path)` verifies
-the checksum and returns the metadata and payload.
+`boundary_desc` lists each axis as `periodic` or `pec`. `load_archive!(model,
+path)` verifies the checksum and restores the model, and `load_archive(path)`
+returns the metadata and payload.
 
 Restore validates the whole incoming record (policy, configuration, clock,
 array types and shapes, finite values, independence, PEC entries) before

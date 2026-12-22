@@ -121,6 +121,10 @@ function load_checkpoint!(model::MaxwellVacuum, path::AbstractString)
     return _restore_checkpoint_state!(model, deserialize(path))
 end
 
+"Verify the archive checksum and restore the fields and the clock."
+load_archive!(model::MaxwellVacuum, path::AbstractString) =
+    _restore_checkpoint_state!(model, load_run(path).state)
+
 """
     archive_run(path, model::MaxwellVacuum; rng_seed, kwargs...)
 

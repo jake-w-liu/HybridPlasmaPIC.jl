@@ -62,6 +62,10 @@ end
 
 _open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} = nothing
 
+# Truncate the heat of one leg to 128 bits. Otherwise, the exact energy of a finite bath would
+# need more digits after every step. A smaller heat still satisfies the bound of its row.
+_open_hall_planar_heat_term(x::_OpenHallQ) = _round_significant(x, 128; down = true)
+
 function _open_hall_planar_diffuse!(
     candidate,
     energy,
@@ -91,6 +95,7 @@ function _open_hall_planar_diffuse!(
                 end
                 heat *= cap / (cap + abs(heat))
             end
+            heat = _open_hall_planar_heat_term(heat)
             candidate[i] -= heat
             candidate[j] += heat
         end
@@ -132,7 +137,9 @@ function _open_hall_donor_exchange_bath!(
         face = bath_step[side]
         face === nothing && return nothing
         i = face.node
-        heat = face.reservoir_loss * bath_energy[side] - face.plasma_loss * energy[i]
+        heat = _open_hall_planar_heat_term(
+            face.reservoir_loss * bath_energy[side] - face.plasma_loss * energy[i],
+        )
         entropy === nothing || _open_hall_bath_entropy!(
             entropy,
             side,

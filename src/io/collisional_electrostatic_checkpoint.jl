@@ -246,3 +246,17 @@ function load_checkpoint!(
         st.busy[] = false
     end
 end
+
+"Verify the archive checksum and restore the particles, the source clock and the random numbers."
+function load_archive!(
+    st::CollisionalElectrostaticPIC,
+    species::AbstractVector,
+    path::AbstractString,
+)
+    _acquire_collisional_espic!(st)
+    try
+        return _restore_checkpoint_state!(st, species, load_run(path).state)
+    finally
+        st.busy[] = false
+    end
+end

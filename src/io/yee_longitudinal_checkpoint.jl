@@ -336,6 +336,11 @@ function load_checkpoint!(st::YeeLongitudinalPIC, species, path::AbstractString)
     return _restore_checkpoint_state!(st, species, deserialize(path))
 end
 
+"Verify the archive checksum and restore a completed step."
+function load_archive!(st::YeeLongitudinalPIC, species, path::AbstractString)
+    return _restore_checkpoint_state!(st, species, load_run(path).state)
+end
+
 function archive_run(
     path::AbstractString,
     st::YeeLongitudinalPIC,

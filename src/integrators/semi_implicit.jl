@@ -368,7 +368,8 @@ end
 end
 
 """
-    compare_integrators_whistler(; dt_resolved=0.02, dt_stiff=0.5, kwargs...)
+    compare_integrators_whistler(; dt_resolved=0.01, dt_stiff=0.5, nsteps=200,
+                                   band_resolved=1, kwargs...)
         -> (; agree_resolved, cn_ratio_stiff, euler_ratio_stiff)
 
 Compare the conservative semi-implicit (CN) and explicit (Euler) integrators on

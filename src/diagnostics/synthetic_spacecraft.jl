@@ -157,7 +157,7 @@ end
     reflected_flux_fraction(ps, x_shock, Vs, V1; window=3.0, n1=1.0) -> Float64
 
 Reflected-ion fraction α in the literature (Leroy et al. 1982) sense: the x-flux
-of ions reflected at the shock front — within `±window` of `x_shock` and
+of ions reflected at the shock front — within `window` upstream of `x_shock` and
 shock-frame backward-moving (`vx − Vs > 0`, with the upstream plasma at +x and the
 front advancing at `Vs`) — normalized by the upstream incident flux `n1·V1`
 (`V1 = U0 + Vs`, the shock-frame upstream speed). This differs from
@@ -229,8 +229,9 @@ function crossing_time(ts::AbstractVector, vals::AbstractVector, level::Real)
         a = vals[i] - level
         b = vals[i+1] - level
         a == 0 && return Float64(ts[i])
-        if a * b < 0
-            f = a / (a - b)
+        if a < 0 < b || b < 0 < a # The product a * b could underflow to zero.
+            d = a - b
+            f = isfinite(d) ? a / d : (a / 2) / (a / 2 - b / 2)
             return Float64(ts[i]) + f * (Float64(ts[i+1]) - Float64(ts[i]))
         end
     end

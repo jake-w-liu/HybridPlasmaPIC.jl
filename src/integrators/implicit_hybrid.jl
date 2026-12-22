@@ -1592,35 +1592,38 @@ function _implicit_hybrid_residual!(
             throw(_ImplicitHybridTrialError(:electron_velocity_range))
         gamma = T(st.model.closure.γ)
         quotient = w.conduction_quotient
-        if quotient === nothing
-            active, derivative_risk = _prepare_scalar_pressure_rhs!(
-                w.pressure_rate,
-                w.midpoint.pe,
-                w.electron_velocity,
-                w.midpoint.gradp,
-                w.divergence,
-                w.midpoint.J,
-                gamma,
-                eta,
-                g,
-            )
-            iszero(eta) || _add_ohmic_pressure_heating!(w.pressure_rate, w.midpoint.J, gamma, eta)
-            _complete_scalar_pressure_if_needed!(
-                w.pressure_rate,
-                w.midpoint.pe,
-                w.electron_velocity,
-                w.midpoint.gradp,
-                w.divergence,
-                w.midpoint.J,
-                gamma,
-                eta,
-                active,
-                g;
-                derivative_risk,
-            )
-        else
-            _conduction_quotient!(quotient, w.midpoint.pe, w.midpoint.n, g)
-            try
+        # A rate that overflows is an invalid argument there, but here it ends only this trial.
+        reason = quotient === nothing ? :pressure_rate_range : :conductive_pressure_rate
+        try
+            if quotient === nothing
+                active, derivative_risk = _prepare_scalar_pressure_rhs!(
+                    w.pressure_rate,
+                    w.midpoint.pe,
+                    w.electron_velocity,
+                    w.midpoint.gradp,
+                    w.divergence,
+                    w.midpoint.J,
+                    gamma,
+                    eta,
+                    g,
+                )
+                iszero(eta) ||
+                    _add_ohmic_pressure_heating!(w.pressure_rate, w.midpoint.J, gamma, eta)
+                _complete_scalar_pressure_if_needed!(
+                    w.pressure_rate,
+                    w.midpoint.pe,
+                    w.electron_velocity,
+                    w.midpoint.gradp,
+                    w.divergence,
+                    w.midpoint.J,
+                    gamma,
+                    eta,
+                    active,
+                    g;
+                    derivative_risk,
+                )
+            else
+                _conduction_quotient!(quotient, w.midpoint.pe, w.midpoint.n, g)
                 _complete_transport_pressure_rhs!(
                     w.pressure_rate,
                     w.midpoint.pe,
@@ -1638,15 +1641,10 @@ function _implicit_hybrid_residual!(
                     conduction_work = w.conduction_work,
                     exact_work = w.exact_pressure_rate,
                 )
-            catch err
-                err isa ArgumentError || rethrow()
-                throw(
-                    _ImplicitHybridTrialError(
-                        :conductive_pressure_rate,
-                        CapturedException(err, catch_backtrace()),
-                    ),
-                )
             end
+        catch err
+            err isa ArgumentError || rethrow()
+            throw(_ImplicitHybridTrialError(reason, CapturedException(err, catch_backtrace())))
         end
         all(isfinite, w.pressure_rate) || throw(_ImplicitHybridTrialError(:pressure_rate_range))
     end

@@ -1754,15 +1754,30 @@ function load_checkpoint!(st::_CheckpointStepper, ps::ParticleSet, path::Abstrac
     return _restore_checkpoint_state!(st, ps, deserialize(path))
 end
 
-"Verify the run-container checksum, then use the canonical hybrid checkpoint restore."
-function load_archive!(
-    st::HybridStepper{D,T},
-    species::_HybridPopulations{D,T},
+"""
+    load_archive!(model, particles..., path)
+
+Verify the checksum of a file of [`archive_run`](@ref). Then restore the model and its particles
+like [`load_checkpoint!`](@ref).
+"""
+load_archive!(st::_CheckpointStepper, ps::ParticleSet, path::AbstractString) =
+    _restore_checkpoint_state!(st, ps, load_run(path).state)
+
+load_archive!(st::HallMHDState, path::AbstractString) =
+    _restore_checkpoint_state!(st, load_run(path).state)
+
+load_archive!(
+    st::Union{_HybridCheckpointStepper,ElectrostaticPIC},
+    species::AbstractVector{<:ParticleSet},
     path::AbstractString,
-) where {D,T}
-    loaded = load_run(path)
-    return _restore_checkpoint_state!(st, species, loaded.state)
-end
+) = _restore_checkpoint_state!(st, species, load_run(path).state)
+
+load_archive!(
+    st::_ElectromagneticCheckpointStepper,
+    electrons::ParticleSet,
+    ions::Union{Nothing,ParticleSet},
+    path::AbstractString,
+) = _restore_checkpoint_state!(st, electrons, ions, load_run(path).state)
 
 function load_checkpoint!(st::HallMHDState, path::AbstractString)
     return _restore_checkpoint_state!(st, deserialize(path))

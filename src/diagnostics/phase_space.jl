@@ -37,7 +37,8 @@ function velocity_histogram(
     end
     lo = _require_finite_hist_value("velocity lower bound", vmin === nothing ? minimum(v) : T(vmin))
     hi = _require_finite_hist_value("velocity upper bound", vmax === nothing ? maximum(v) : T(vmax))
-    hi <= lo && (hi = lo + one(T))           # degenerate range ⇒ avoid /0 (NaN→crash)
+    # A single velocity gets one unit, or the next number where lo + 1 rounds to lo.
+    hi <= lo && (hi = max(lo + one(T), nextfloat(lo)))
     dv = (hi - lo) / nbins
     counts = zeros(T, nbins)
     @inbounds for p in eachindex(v)
@@ -87,8 +88,9 @@ function phase_space_histogram(
         _require_finite_hist_value("velocity lower bound", vmin === nothing ? minimum(v) : T(vmin))
     vhi =
         _require_finite_hist_value("velocity upper bound", vmax === nothing ? maximum(v) : T(vmax))
-    xhi <= xlo && (xhi = xlo + one(T))       # degenerate range ⇒ avoid /0 (NaN→crash)
-    vhi <= vlo && (vhi = vlo + one(T))
+    # A single value gets one unit, or the next number where the sum with 1 rounds to it.
+    xhi <= xlo && (xhi = max(xlo + one(T), nextfloat(xlo)))
+    vhi <= vlo && (vhi = max(vlo + one(T), nextfloat(vlo)))
     dx = (xhi - xlo) / nx
     dv = (vhi - vlo) / nv
     counts = zeros(T, nx, nv)

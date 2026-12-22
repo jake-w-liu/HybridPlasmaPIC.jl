@@ -729,6 +729,22 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- `load_archive!` restores every model that `archive_run` writes. It had no method for the
+  Hall-MHD, CAM-CL, electrostatic, vacuum Maxwell, collisional electrostatic, longitudinal
+  Yee and absorbing Yee models, nor for separate electrons and ions.
+
+- `velocity_histogram` and `phase_space_histogram` accept a single large value, such as a
+  beam at 3e7 in `Float32`, where adding 1 to the lower bound does not change it. They failed
+  with an `InexactError`. `crossing_time` finds a crossing between numbers whose product
+  underflows or whose difference overflows.
+
+- An overflow of the adiabatic electron pressure rate in a Newton trial of the implicit hybrid
+  model shortens this trial, as it did with conduction. It ended the step with an error.
+
+- The exact energy of a finite electron heat bath beside a planar open Hall donor model no
+  longer needs more digits after every step, which made long runs slower and slower. Each heat
+  term is truncated to 128 bits before its update and receipts.
+
 - `memory_bytes` counts the stored weight of each particle. `load_uniform!` keeps
   every position below the excluded upper bound of its box, and `flux_speed`
   returns a positive speed for every random number when there is no drift.
