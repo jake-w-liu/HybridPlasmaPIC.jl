@@ -378,13 +378,13 @@ arithmetic is required for bitwise replay.
 ## Scope
 
 One device, fixed-step periodic D1, CIC or TSC, normal-range Float32,
-nonrelativistic electrostatics. Apple GPU runtime and resource qualification
-remain open, including UInt64 grouping, self and unequal-mass cross
-scattering, long reuse chains, stochastic weight acceptance, and restart.
-Pair supply also needs device qualification for half-kick phase and work,
-coincident path cancellation, capacity and ID rollover rejection, rollback
-and changed-count raw/archive continuation. Photoionization still
-needs Apple GPU checks of lifetime ties, finite inventory and rollback,
-equal- and unequal-mass recoil, coincident charge cancellation and raw
-and archive continuation after growth.
+nonrelativistic electrostatics.
+
+`test/device/metal_electrostatic.jl` compares the motion with a second program in
+double precision. It also covers the statistics of the bath, exact laws of self
+and cross collisions with equal and unequal weights, both particle sources, raw
+and archive restart of every source, refused input and refused steps.
+The [device workflow](../.github/workflows/devices.yml) runs it on request on a
+hosted Mac with a virtual Apple GPU. The speed and memory use on a physical Apple
+GPU are not measured yet.
 [Package status](OPENCODE_PACKAGE_STATUS.md)

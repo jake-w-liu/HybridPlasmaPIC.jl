@@ -729,6 +729,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- The velocity bath, collisions, pair supply and photoionization of the Metal electrostatic
+  model compile on Apple GPUs. Their kernels contained an LLVM intrinsic that the Metal
+  compiler refuses. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
+
 - `YeeImpactLongitudinalPIC` and `YeeAbsorbingLongitudinalPIC` no longer refuse a step because
   a particle reaches a wall early in it. The default `max_root_refinements` is now
   `2precision(T)`; to load a checkpoint written with the former default, pass `precision(T)`.
