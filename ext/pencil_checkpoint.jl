@@ -2,6 +2,10 @@
 # models. Schemas, phases, configurations and restores stay with each model.
 # A policy holds the file name of the manifest, the name prefix of the
 # generations, the tag of the envelope and the label that starts each message.
+#
+# The type of a record holds the whole configuration of its model, and every function that a
+# model passes has its own type. The functions below run once per file. They are not
+# specialized on these types, because each configuration would compile them again.
 
 # The entries of every manifest that follow the configuration and the phase.
 const _PENCIL_CHECKPOINT_FILES = (:generation, :rank_files, :rank_sha256)
@@ -34,7 +38,7 @@ end
 _pencil_checkpoint_terminal(err) =
     err isa Union{InterruptException,OutOfMemoryError,StackOverflowError,MPI.MPIError}
 
-function _pencil_checkpoint_envelope(manifest, policy)
+function _pencil_checkpoint_envelope(@nospecialize(manifest), policy)
     payload = HybridPlasmaPIC._serialize_mpi_payload(manifest)
     HybridPlasmaPIC._check_mpi_count(length(payload), "$(policy.label) manifest payload")
     return (
@@ -46,7 +50,11 @@ function _pencil_checkpoint_envelope(manifest, policy)
 end
 
 # A stored record must have exactly the required fields.
-function _pencil_checkpoint_keys(record, required, label)
+Base.@nospecializeinfer function _pencil_checkpoint_keys(
+    @nospecialize(record),
+    @nospecialize(required),
+    label,
+)
     HybridPlasmaPIC._validate_checkpoint_container(record, required)
     length(keys(record)) == length(required) ||
         throw(ArgumentError("$label checkpoint contains unsupported fields"))
@@ -68,7 +76,11 @@ function _pencil_checkpoint_manifest(path, policy)
 end
 
 # A manifest names one generation, and one file and one digest per saved rank.
-function _pencil_checkpoint_saved_files(record, nranks, policy)
+Base.@nospecializeinfer function _pencil_checkpoint_saved_files(
+    @nospecialize(record),
+    nranks,
+    policy,
+)
     (; prefix, label) = policy
     name = HybridPlasmaPIC._validate_mpi_checkpoint_filename(record.generation)
     startswith(name, prefix) && length(name) > length(prefix) ||
@@ -88,7 +100,11 @@ function _pencil_checkpoint_check_options(dir, repartition)
 end
 
 # A manifest or rank record repeats the configuration of its model.
-function _pencil_checkpoint_matches(record, expected, label)
+Base.@nospecializeinfer function _pencil_checkpoint_matches(
+    @nospecialize(record),
+    @nospecialize(expected),
+    label,
+)
     for name in keys(expected)
         value, reference = getproperty(record, name), getproperty(expected, name)
         typeof(value) === typeof(reference) && isequal(value, reference) ||
@@ -98,7 +114,7 @@ function _pencil_checkpoint_matches(record, expected, label)
 end
 
 # It also holds the clock of an initialized particle model in the precision of the grid.
-function _pencil_checkpoint_clock(record, ::Type{T}, label) where {T}
+function _pencil_checkpoint_clock(@nospecialize(record), ::Type{T}, label) where {T}
     record.initialized === true &&
         record.primed isa Bool &&
         record.last_dt isa T &&
@@ -111,15 +127,15 @@ end
 # Read a manifest and compare it with `configuration`, the record of the present model. With
 # `repartition` the saved number of ranks and their pencils can differ. `check(record)`
 # validates the clock and the histories of one kind of model.
-function _pencil_checkpoint_model_manifest(
-    check::C,
+Base.@nospecializeinfer function _pencil_checkpoint_model_manifest(
+    @nospecialize(check),
     path,
-    configuration,
-    phases,
+    @nospecialize(configuration),
+    @nospecialize(phases),
     n,
     policy;
     repartition,
-) where {C}
+)
     record = _pencil_checkpoint_manifest(path, policy)
     required = (keys(configuration)..., phases..., _PENCIL_CHECKPOINT_FILES...)
     _pencil_checkpoint_keys(record, required, policy.label)
@@ -135,7 +151,12 @@ end
 
 # Agree on the directory, on the manifest that `read_manifest(path)` returns
 # and on the location of its generation.
-function _pencil_checkpoint_open(read_manifest::F, raw_dir, policy, comm) where {F}
+Base.@nospecializeinfer function _pencil_checkpoint_open(
+    @nospecialize(read_manifest),
+    raw_dir,
+    policy,
+    comm,
+)
     context = "$(policy.label) checkpoint"
     directory = first(_agree_configuration(comm, context) do
         (realpath(raw_dir),)
@@ -161,14 +182,14 @@ end
 # manifest being replaced, `rank_record(generation)` returns this rank's file
 # and `manifest_record(generation, files, digests)` returns the manifest. The
 # records may alias the live state: every file closes before this call returns.
-function _pencil_checkpoint_publish(
-    read_manifest::F,
-    rank_record::S,
-    manifest_record::M,
+Base.@nospecializeinfer function _pencil_checkpoint_publish(
+    @nospecialize(read_manifest),
+    @nospecialize(rank_record),
+    @nospecialize(manifest_record),
     raw_dir,
     policy,
     comm,
-) where {F,S,M}
+)
     rank, nranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
     (; prefix, label) = policy
     context = "$label checkpoint"
@@ -298,7 +319,14 @@ _pencil_checkpoint_saved_layout(owned) = (
 )
 
 # A rank record has the given fields, the number of its rank and the clock of the manifest.
-function _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
+Base.@nospecializeinfer function _pencil_checkpoint_rank_header(
+    @nospecialize(state),
+    @nospecialize(manifest),
+    rank,
+    @nospecialize(fields),
+    @nospecialize(phases),
+    label,
+)
     _pencil_checkpoint_keys(state, (fields..., phases..., :rank), label)
     state.rank === rank || throw(ArgumentError("$label checkpoint rank mismatch"))
     all(name -> isequal(getproperty(state, name), getproperty(manifest, name)), phases) ||
@@ -308,7 +336,13 @@ end
 
 # Compare the arrays of a rank record with `live`, the named fields of the model, and with
 # `layout`, their place and memory order.
-function _pencil_checkpoint_rank_fields(state, live, layout, ::Type{T}, label) where {T}
+Base.@nospecializeinfer function _pencil_checkpoint_rank_fields(
+    @nospecialize(state),
+    @nospecialize(live),
+    layout,
+    ::Type{T},
+    label,
+) where {T}
     for (name, expected) in pairs(layout)
         value = getproperty(state, name)
         typeof(value) === typeof(expected) && isequal(value, expected) ||
@@ -330,7 +364,12 @@ end
 
 # Decode the particles of a rank record. They keep the order, charge and mass of the species
 # and lie in the box of the saved rank.
-function _pencil_checkpoint_rank_species(state, model, owned, label)
+Base.@nospecializeinfer function _pencil_checkpoint_rank_species(
+    @nospecialize(state),
+    model,
+    owned,
+    label,
+)
     T, P = eltype(model.g.L), eltype(model.owners)
     state.species isa Vector && length(state.species) == length(model.owners) ||
         throw(ArgumentError("$label checkpoint requires one ordered record per species"))
@@ -351,16 +390,16 @@ end
 # Copy the cells of this rank from the saved pencils that hold them. `check(state, rank,
 # layout, owned)` validates one record. It can return its particles, and
 # `arrays(fields)` lists its arrays in the order of the targets.
-function _pencil_checkpoint_read_ranks!(
-    check::C,
-    arrays::A,
+Base.@nospecializeinfer function _pencil_checkpoint_read_ranks!(
+    @nospecialize(check),
+    @nospecialize(arrays),
     targets,
-    manifest,
+    @nospecialize(manifest),
     location,
     label;
     read_rank = (path, digest, rank) -> _pencil_checkpoint_rank_state(path, digest, label),
     receive = (particles, box) -> nothing,
-) where {C,A}
+)
     box = PencilArrays.range_local(first(targets), PencilArrays.LogicalOrder())
     views = map(PencilArrays.global_view, targets)
     for (s, owned) in enumerate(manifest.owned_ranges)
@@ -377,16 +416,16 @@ end
 
 # Read the fields and the particles of a particle model. The particles keep the order of the
 # saved files, so a restore on the same pencils returns them unchanged.
-function _pencil_checkpoint_read_model!(
-    check::C,
-    arrays::A,
+Base.@nospecializeinfer function _pencil_checkpoint_read_model!(
+    @nospecialize(check),
+    @nospecialize(arrays),
     targets,
     model,
-    manifest,
+    @nospecialize(manifest),
     location,
     label;
     options...,
-) where {C,A}
+)
     T = eltype(model.g.L)
     populations = eltype(model.owners)[
         HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars

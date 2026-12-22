@@ -391,7 +391,7 @@ function _pencil_hybrid_pressure_magnetic(
     return HybridPlasmaPIC._validate_field_aligned_direction(closure, map(parent, B), eltype(B[1]))
 end
 
-function _pencil_hybrid_validate_pressure(model, fields)
+function _pencil_hybrid_validate_pressure(model, @nospecialize(fields))
     w = model._pressure
     _pencil_hybrid_pressure_state(w, _pencil_hybrid_pressure_fields(w, fields))
     return _pencil_hybrid_pressure_magnetic(w, fields.B, model.physics.closure)

@@ -50,10 +50,11 @@ mutable struct DistributedHybrid{T,G,R,P}
 end
 
 # These functions also serve saved records, which hold only the fields that the model uses.
+# The type of a record depends on them, so the longer functions are not specialized on it.
 _pencil_hybrid_has_force(f) = get(f, :E_force, nothing) !== nothing
 _pencil_hybrid_force(f) = something(get(f, :E_force, nothing), f.E)
 _pencil_hybrid_pressure_force(f) = something(f.pforce, f.gradp)
-function _pencil_hybrid_field_arrays(f)
+Base.@nospecializeinfer function _pencil_hybrid_field_arrays(@nospecialize(f))
     arrays = [f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv]
     for name in (:E_force, :cgl_dp, :pforce, :antenna_curl, :antenna_before)
         field = get(f, name, nothing)
@@ -164,25 +165,28 @@ function _pencil_hybrid_density(n, nfloor)
     return nothing
 end
 
-function _pencil_hybrid_finite_fields(fields, model)
+Base.@nospecializeinfer function _pencil_hybrid_finite_fields(@nospecialize(fields), model)
     foreach(_finite_magnitude, _pencil_hybrid_field_arrays(fields))
     _pencil_hybrid_density(parent(fields.n), model.nfloor)
     _pencil_hybrid_validate_pressure(model, fields)
     if _pencil_hybrid_has_force(fields)
         forces = _pencil_hybrid_force(fields)
         for c = 1:3
-            full, force, current = map(parent, (fields.E[c], forces[c], fields.J[c]))
-            for I in eachindex(full, force, current)
-                expected =
-                    iszero(model.η) ? force[I] :
-                    HybridPlasmaPIC._ohmic_field_value(force[I], model.η, current[I])
-                isequal(full[I], expected) || throw(
-                    ArgumentError(
-                        "distributed hybrid carried electric and ion force fields disagree",
-                    ),
-                )
-            end
+            components = map(parent, (fields.E[c], forces[c], fields.J[c]))
+            _pencil_hybrid_match_force(components..., model.η)
         end
+    end
+    return nothing
+end
+
+# The electric field is the force on the ions with the friction of the current added.
+function _pencil_hybrid_match_force(full, force, current, η)
+    for I in eachindex(full, force, current)
+        expected =
+            iszero(η) ? force[I] : HybridPlasmaPIC._ohmic_field_value(force[I], η, current[I])
+        isequal(full[I], expected) || throw(
+            ArgumentError("distributed hybrid carried electric and ion force fields disagree"),
+        )
     end
     return nothing
 end
@@ -269,17 +273,17 @@ function HybridPlasmaPIC.distributed_hybrid(
         _pencil_require_populations(species, T)
         isempty(species) && throw(ArgumentError("distributed hybrid requires an ion species"))
         _pencil_hybrid_require_ions(species)
-        (
+        (;
             T,
             g.n,
             g.L,
             g.dx,
             physics,
             coefficients,
-            Tuple((ps.q, ps.m) for ps in species),
-            Tuple(layout.by_rank),
-            _pencil_antenna_input(antenna, g),
-            _pencil_heat_coefficients(
+            species_scalars = Tuple((ps.q, ps.m) for ps in species),
+            owned_ranges = Tuple(layout.by_rank),
+            antenna = _pencil_antenna_input(antenna, g),
+            heat = _pencil_heat_coefficients(
                 electron_conductivity_axes,
                 electron_conductivity_tensor,
                 physics.closure,
@@ -289,57 +293,70 @@ function HybridPlasmaPIC.distributed_hybrid(
         )
     end
     model = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
-        field() = HybridPlasmaPIC.distributed_field(g)
-        vector() = ntuple(_ -> field(), 3)
-        coefficients = parameters[6]
-        separate = _pencil_hybrid_separates_force(physics.closure, coefficients.η)
-        gyrotropic = physics.closure isa HybridPlasmaPIC.EvolvingCGLElectrons
-        fields() = (
-            B = vector(),
-            E = vector(),
-            n = field(),
-            ui = vector(),
-            pe = field(),
-            J = vector(),
-            gradp = vector(),
-            ninv = field(),
-            E_force = separate ? vector() : nothing,
-            cgl_dp = gyrotropic ? field() : nothing,
-            pforce = gyrotropic ? vector() : nothing,
-        )
-        P, R = _PencilParticle{T}, typeof(field())
-        DistributedHybrid{T,typeof(g),R,P}(
-            g,
-            physics,
-            coefficients.nfloor,
-            coefficients.η,
-            last(parameters),
-            fields(),
-            P[ps for ps in species],
-            Tuple{T,T}[(ps.q, ps.m) for ps in species],
-            Int[length(ps.weight) for ps in species],
-            Ref(false),
-            Ref(false),
-            Ref(zero(T)),
-            Ref(zero(T)),
-            Ref(0),
-            fields(),
-            vector(),
-            vector(),
-            vector(),
-            vector(),
-            vector(),
-            vector(),
-            P[],
-            NTuple{3,Vector{T}}[],
-            NTuple{3,Vector{T}}[],
-            layout,
-            _pencil_hybrid_pressure_workspace(g, physics.closure, coefficients.η, parameters[10]),
-            _pencil_hybrid_antenna(parameters[9], g),
-        )
+        _pencil_hybrid_allocate(g, species, parameters, layout)
     end
     _pencil_prepare_antenna!(model, context)
     return model
+end
+
+# The closure, the antenna and the heat coefficients only decide what is allocated, so this
+# function is compiled once for all of them.
+Base.@nospecializeinfer function _pencil_hybrid_allocate(
+    g::DistributedFourierGrid{T},
+    species,
+    @nospecialize(parameters),
+    layout,
+) where {T}
+    (; physics, coefficients, antenna, heat, shape) = parameters
+    (; nfloor, η) = coefficients
+    closure = physics.closure
+    @noinline field() = HybridPlasmaPIC.distributed_field(g)
+    vector() = ntuple(_ -> field(), 3)
+    separate = _pencil_hybrid_separates_force(closure, η)
+    gyrotropic = closure isa HybridPlasmaPIC.EvolvingCGLElectrons
+    fields() = (
+        B = vector(),
+        E = vector(),
+        n = field(),
+        ui = vector(),
+        pe = field(),
+        J = vector(),
+        gradp = vector(),
+        ninv = field(),
+        E_force = separate ? vector() : nothing,
+        cgl_dp = gyrotropic ? field() : nothing,
+        pforce = gyrotropic ? vector() : nothing,
+    )
+    P, R = _PencilParticle{T}, typeof(field())
+    return DistributedHybrid{T,typeof(g),R,P}(
+        g,
+        physics,
+        nfloor,
+        η,
+        shape,
+        fields(),
+        P[ps for ps in species],
+        Tuple{T,T}[(ps.q, ps.m) for ps in species],
+        Int[length(ps.weight) for ps in species],
+        Ref(false),
+        Ref(false),
+        Ref(zero(T)),
+        Ref(zero(T)),
+        Ref(0),
+        fields(),
+        vector(),
+        vector(),
+        vector(),
+        vector(),
+        vector(),
+        vector(),
+        P[],
+        NTuple{3,Vector{T}}[],
+        NTuple{3,Vector{T}}[],
+        layout,
+        _pencil_hybrid_pressure_workspace(g, closure, η, heat),
+        _pencil_hybrid_antenna(antenna, g),
+    )
 end
 
 function _pencil_hybrid_stages!(model::DistributedHybrid{T}, species, context) where {T}
@@ -361,12 +378,10 @@ function _pencil_hybrid_stages!(model::DistributedHybrid{T}, species, context) w
                 resize!(a, length(ps.weight))
             end
         end
-        for (out, source) in zip(
+        _pencil_hybrid_copy_fields!(
             _pencil_hybrid_field_arrays(model._candidate),
             _pencil_hybrid_field_arrays(model.fields),
         )
-            copyto!(parent(out), parent(source))
-        end
         foreach(a -> fill!(parent(a), zero(T)), model._lapJ)
         model._staged
     end
@@ -623,8 +638,8 @@ function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, cont
 end
 
 # Copy the arrays that a step, an initialization or a restore has completed.
-function _pencil_hybrid_publish_fields!(live, staged)
-    foreach((out, a) -> copyto!(parent(out), parent(a)), live, staged)
+function _pencil_hybrid_copy_fields!(targets, sources)
+    foreach((target, source) -> copyto!(parent(target), parent(source)), targets, sources)
     return nothing
 end
 
@@ -642,7 +657,7 @@ function _pencil_hybrid_commit!(
     for (ps, replacement) in zip(species, prepared)
         HybridPlasmaPIC._publish_particle_replacement!(ps, replacement)
     end
-    _pencil_hybrid_publish_fields!(
+    _pencil_hybrid_copy_fields!(
         _pencil_hybrid_field_arrays(model.fields),
         _pencil_hybrid_field_arrays(model._candidate),
     )

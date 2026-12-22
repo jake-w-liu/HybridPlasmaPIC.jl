@@ -221,7 +221,9 @@ function _pencil_hybrid_checkpoint_live_fields(model)
         antenna_curl = source === nothing ? nothing : source.curl,
         antenna_before = reservoir === nothing ? nothing : reservoir.before,
     )
-    return fields[filter(name -> fields[name] !== nothing, keys(fields))]
+    # Not `filter(…, keys(fields))`: for a tuple, the compiler follows every possible result.
+    used = [name for name in keys(fields) if getproperty(fields, name) !== nothing]
+    return NamedTuple{Tuple(used)}(fields)
 end
 
 """
@@ -332,7 +334,7 @@ function _pencil_hybrid_read_ranks(
         _pencil_hybrid_checkpoint_config(model, manifest.nranks, collision),
         (; manifest.owned_ranges),
     )
-    function check(state, rank, layout, owned)
+    function check(@nospecialize(state), rank, layout, owned)
         fields = (keys(configuration)..., keys(layout)..., :fields, :species)
         _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
         _pencil_checkpoint_matches(state, configuration, label)
@@ -412,7 +414,7 @@ function _pencil_hybrid_restore_prepared!(model::DistributedHybrid, saved, colli
     )
     _pencil_restore_particles!(model, saved)
     map!(ps -> length(ps.weight), model._population_counts, model.owners)
-    _pencil_hybrid_publish_fields!(
+    _pencil_hybrid_copy_fields!(
         _pencil_hybrid_field_arrays(_pencil_hybrid_checkpoint_live_fields(model)),
         _pencil_hybrid_restore_staging(model),
     )

@@ -1219,7 +1219,7 @@ function mpi_step!(
     return st
 end
 
-function _serialize_mpi_payload(payload)
+function _serialize_mpi_payload(@nospecialize(payload))
     io = IOBuffer()
     Serialization.serialize(io, payload)
     return take!(io)

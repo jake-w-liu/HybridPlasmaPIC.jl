@@ -5,6 +5,8 @@ include("../support/pencil_fields.jl")
 include("../support/pencil_particles.jl")
 include("../support/pencil_hybrid.jl")
 include("../models/support/fourier_modes.jl")
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const Q = Rational{BigInt}
 
 # The same antenna for the serial model.

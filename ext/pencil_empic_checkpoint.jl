@@ -173,7 +173,7 @@ function _pencil_empic_read_ranks(
     phases = _PENCIL_EMPIC_CHECKPOINT_PHASE
     configuration =
         merge(_pencil_empic_checkpoint_config(model, manifest.nranks), (; manifest.owned_ranges))
-    function check(state, rank, layout, owned)
+    function check(@nospecialize(state), rank, layout, owned)
         fields = (keys(configuration)..., keys(layout)..., :fields, :species)
         _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
         _pencil_checkpoint_matches(state, configuration, label)
