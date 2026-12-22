@@ -196,8 +196,8 @@ fields/memories together, rebuild derived rate/kappa/alpha caches and restore
 verbatim. The classical or CFS stretch, kappa/alpha peaks and prescribed-current
 policy must match the destination. Driven schemas recompute latest source work
 from the saved electric-stage witness. Replaceable destination values may be
-stale. Restore retains physical and memory array identities and clock Refs. Trusted Serialization/ordinary-copy/exclusive-access
-premises apply. Runtime continuation acceptance is deferred.
+stale. Restore retains physical and memory array identities and clock Refs. Trusted
+Serialization/ordinary-copy/exclusive-access premises apply.
 """
 function load_checkpoint!(model::YeePML, path::AbstractString)
     _yp_acquire!(model)

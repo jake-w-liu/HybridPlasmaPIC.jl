@@ -33,7 +33,7 @@ supplied. `init!` resets the budget baseline from current finite PEC fields.
 One instance requires exclusive access. Ordinary publication excludes resource
 exhaustion, protected memory, custom setters and concurrent external mutation.
 Checkpoint/archive state includes the complete synchronized fields and exact
-ledgers; derived caches/staging are omitted. Runtime/resource acceptance is deferred.
+ledgers; derived caches/staging are omitted.
 """
 mutable struct YeeConductiveLayer{D,T}
     const inner::MaxwellVacuum{D,T}
@@ -453,8 +453,6 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
         original_energy = _yee_layer_boundary(model)
         inner = model.inner
         next_time, next_step = _validated_step_clock(inner.time[], inner.step[], h)
-        next_time > inner.time[] ||
-            throw(ArgumentError("conductive layer time must advance finitely"))
         if impulse !== nothing
             _yee_validate_impulse(impulse, inner.g)
             caches = Tuple(a for pair in model._axis_r for a in pair)

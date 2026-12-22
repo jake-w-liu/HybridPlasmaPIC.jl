@@ -391,7 +391,6 @@ function _yee_step_maxwell!(model::MaxwellVacuum{D,T}, dt::Real, impulse) where 
     dtT < maxwell_cfl(model) ||
         throw(ArgumentError("dt must be strictly below the Maxwell CFL limit"))
     next_time, next_step = _validated_step_clock(model.time[], model.step[], dtT)
-    next_time > model.time[] || throw(ArgumentError("Maxwell time must advance finitely"))
     _yee_validate_storage(model)
     if impulse !== nothing
         _yee_validate_impulse(impulse, model.g)

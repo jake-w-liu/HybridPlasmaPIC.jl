@@ -421,7 +421,6 @@ function step!(st::YeeLongitudinalPIC{T}, particles, dt::Real) where {T}
         isequal(tau, st.last_dt[]) ||
         throw(ArgumentError("longitudinal dt is fixed after the first accepted step"))
     next_time, next_step = _validated_step_clock(st.time[], st.step[], tau)
-    next_time > st.time[] || throw(ArgumentError("longitudinal time must advance finitely"))
     _yl_validate_populations(st, species)
     _yl_validate_bound(st, species)
     _yl_validate_longitudinal_fields(st, st.fields)

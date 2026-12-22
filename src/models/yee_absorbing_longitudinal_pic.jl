@@ -741,7 +741,6 @@ function step!(st::YeeAbsorbingLongitudinalPIC{T}, particles, dt::Real) where {T
         isequal(tau, st.last_dt[]) ||
         throw(ArgumentError("absorbing dt is fixed after first success"))
     next_time, next_step = _validated_step_clock(st.time[], st.step[], tau)
-    next_time > st.time[] || throw(ArgumentError("absorbing time must advance finitely"))
     oldkinetic = _kinetic_energy_checked(species, T, Val(false))
     isfinite(oldkinetic) || throw(ArgumentError("absorbing old kinetic diagnostic is nonfinite"))
     oldK = _kinetic_energy_rational(species)

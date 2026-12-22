@@ -57,7 +57,7 @@ Checkpoints retain each live memory and, for driven runs, the latest work witnes
 Particle coupling, charge projection and material equations are outside this model.
 One instance requires exclusive access; protected memory, custom setters,
 resource exhaustion and concurrent external mutation are outside ordinary-copy
-guarantees. Runtime/compiler/resource acceptance is deferred.
+guarantees.
 """
 mutable struct YeePML{D,T}
     const inner::MaxwellVacuum{D,T}
@@ -767,7 +767,6 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
         initial = _yp_boundary(model)
         inner = model.inner
         next_time, next_step = _validated_step_clock(inner.time[], inner.step[], h)
-        next_time > inner.time[] || throw(ArgumentError("PML time must advance finitely"))
         if impulse !== nothing
             _yp_validate_transverse_impulse(impulse, inner.g)
             _yee_check_independent_arrays((

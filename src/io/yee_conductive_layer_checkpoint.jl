@@ -134,7 +134,7 @@ Atomically save the distinct scalar-conductivity policy, fixed profile/timestep,
 canonical synchronized vacuum fields/clock and all exact loss/work/defect ledgers.
 Only initialized completed boundaries save. Derived axis caches and staging are
 not physical checkpoint state. This schema does not represent PML memory or a
-particle/source waveform. Runtime/restart acceptance is deferred.
+particle/source waveform.
 """
 function save_checkpoint(path::AbstractString, model::YeeConductiveLayer)
     _yee_layer_acquire!(model)

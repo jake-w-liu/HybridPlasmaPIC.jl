@@ -101,7 +101,7 @@ Atomically save synchronized Yee vacuum fields, grid/boundary/speed configuratio
 and clock in a distinct schema-1 payload. No particles, staging, RNG or prescribed
 current sequence is stored. Existing periodic/PEC component shapes and finite
 physical fields validate before serialization. Concurrent model mutation is
-unsupported. Runtime/restart acceptance is deferred.
+unsupported.
 """
 function save_checkpoint(path::AbstractString, model::MaxwellVacuum)
     return _save_checkpoint(path, model, _checkpoint_state(model))
@@ -115,7 +115,7 @@ policy, clock, finite staggered fields, independence and PEC data validate and
 detach before six ordinary copies and clock stores. Destination arrays/Refs retain
 identity; old field/clock values may be stale. No field projection or scratch
 restore occurs. Trusted Julia Serialization and the existing ordinary-copy/resource
-and exclusive-access premises apply; runtime/restart acceptance remains deferred.
+and exclusive-access premises apply.
 """
 function load_checkpoint!(model::MaxwellVacuum, path::AbstractString)
     return _restore_checkpoint_state!(model, deserialize(path))
