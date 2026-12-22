@@ -135,7 +135,7 @@ end
         "weights must be finite and nonnegative" =>
             () -> toroidal_solid_charge(BOX, one_ion(; weight = -1)),
         "requires 8 existing particles" => () -> load(one_ion()),
-        "requires finite positive charge and mass" => () -> load(one_ion(; q = -1)),
+        "requires finite positive charge and mass" => () -> load(one_ion(; q = 0)),
         "velocity requires three components" => () -> load(; velocity = (0, 0)),
         "number density must be positive" => () -> load(; number_density = 0),
     )

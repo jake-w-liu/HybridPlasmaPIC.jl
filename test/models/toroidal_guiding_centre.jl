@@ -200,7 +200,7 @@ end
         refused("requires ordered gyrocentre populations", GyrocentreSet{Float64}[]),
         refused("must share their native precision", [good, GyrocentreSet{Float32}(1; q = 1)]),
         refused("turns must be in [0,1)", particle(8, 0.5, 0.0, 1 / 8; turn = 1.0)),
-        refused("on or outside the circular wall", particle(8, 1.0, 0.0, 1 / 8)),
+        refused("on or outside the circular wall", particle(8, 0.8, 0.6, 1 / 8)),
         refused("lacks a positive whole-domain margin", particle(8, 0.5, 0.0, 1e6)),
         refused("positive major clearance"; a = 3),
         refused("nonzero equilibrium fields"; poloidal_strength = 0),

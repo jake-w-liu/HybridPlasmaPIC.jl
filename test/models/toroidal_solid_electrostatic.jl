@@ -21,7 +21,7 @@ function reference_flight(mesh, (x0, z), (vr, vt, vz), h, (en, ep, et))
         return nr, nz, nr * r1 + nz * z1
     end
     R, z, vr, vt, vz, h = big.((3 + x0, z, vr, vt, vz, h))
-    angle, heat, hits = big(0.0), big(0.0), NTuple{5,BigFloat}[]
+    angle, heat, hits = big(0.0), big(0.0), NTuple{6,BigFloat}[]
     while true
         time, face = h, 0
         for (i, (nr, nz, B)) in enumerate(walls)
@@ -42,7 +42,7 @@ function reference_flight(mesh, (x0, z), (vr, vt, vz), h, (en, ep, et))
         R, z, angle = hypot(x, y), z + vz * time, angle + atan(y, x)
         vr, vt = (x * vr + y * vt) / R, (x * vt - y * vr) / R
         iszero(face) && return (; R, z, angle, velocity = (vr, vt, vz), heat, hits)
-        push!(hits, (R - 3, z, vr, vz, vt))
+        push!(hits, (R - 3, z, vr, vz, vt, mod(angle / (2 * big(pi)), 1)))
         h -= time
         nr, nz, _ = walls[face]
         normal, before = nr * vr + nz * vz, vr^2 + vt^2 + vz^2
@@ -65,7 +65,7 @@ restitution((en, ep, et)) =
     (normal_restitution = en, poloidal_restitution = ep, toroidal_restitution = et)
 
 @testset "Reflected orbits agree with Cartesian flights" begin
-    for (mesh, law) in ((disk((2, 8)), (1, 1, 1)), (BOX, (1, 1, 1)), (BOX, (0.75, 0.5, 0.25)))
+    for mesh in (disk((2, 8)), BOX), law in ((1, 1, 1), (0.75, 0.5, 0.25))
         st = flying(mesh; particle_boundary = :specular, restitution(law)...)
         step!(st, 2.0)
         expected, p, d = flights(mesh, law), only(st.owners), report(st)
@@ -116,6 +116,13 @@ end
     @test only(p.x[1]) ≈ 0.5 atol = 4eps()
 end
 
+@testset "The angular momentum follows from the velocity along the torus" begin
+    # After a quarter turn the radial direction is y and the toroidal direction is -x.
+    velocity = [(-vt, vr, vz) for (vr, vt, vz) in VELOCITY]
+    st = started(BOX, [markers(PLACES, velocity; weight = LIGHT, turn = 1 / 4)])
+    @test report(st).angular_momentum == Q(LIGHT) * sum(SPIN)
+end
+
 @testset "Collectors keep the charge, the momentum and the energy" begin
     places, velocity = [PLACES; (0.125, 0.125)], [VELOCITY; (0.0, 0.0, 0.0)]
     st = step!(flying(BOX, places, velocity; particle_boundary = :absorbing), 2.0)
@@ -125,11 +132,13 @@ end
     @test d.charge == Q(LIGHT)
     @test [hit.slot for hit in absorbed] == 1:4
     for (hit, f) in zip(absorbed, flights(BOX))
-        @test maximum(abs, (hit.meridian..., hit.velocity...) .- first(f.hits)) <= 8eps()
+        found = (hit.meridian..., hit.velocity..., hit.turn)
+        @test maximum(abs, found .- first(f.hits)) <= 8eps()
     end
     # Wall deposits are linear along a facet, so they keep the charge and its first moments.
     wall = BOXED.meridian[BOXED.wall]
     @test sum(a.surface_charge) == 4Q(LIGHT)
+    @test a.particle_plus_collected_charge == 5Q(LIGHT)
     for k = 1:2
         moment = sum(c * x[k] for (c, x) in zip(a.surface_charge, wall))
         @test moment == Q(LIGHT) * sum(hit -> hit.meridian[k], absorbed)
@@ -163,6 +172,7 @@ end
     @test all(k -> abs(mean_energy(k) - 1 / 2) < 5 / sqrt(2n), 2:3)
     heat = sum(row -> sum(row.heat_components), d.thermal_wall.cumulative)
     @test Float64(d.initial_energy - d.kinetic_energy) ≈ heat rtol = 8eps()
+    @test sum(row -> row.represented_heat, d.thermal_wall.cumulative) ≈ heat rtol = 8eps()
 end
 
 @testset "Collecting and emitting facets act side by side" begin
@@ -238,6 +248,7 @@ end
     specular = (; particle_boundary = :specular)
     for (message, st, h) in (
         ("exits the grounded polygon", flying(BOX), 2),
+        ("exits the grounded polygon", alone((-0.5, 0.0), (-1.0, 0.0, 0.0)), 1),
         ("contact budget exhausted", flying(BOX; specular..., max_wall_contacts = 1), 8),
         # The walls R = 4 and Z = 1 are reached together. No unique normal exists there.
         ("reaches a polygon corner", alone((0.0, 0.0), (0.5, 0.0, 0.5); specular...), 4),
