@@ -205,7 +205,7 @@ end
     ]
     for (closure, other) in closures
         same(c) = H._collisional_model_matches(HybridModel(closure), HybridModel(c))
-        @testset let closure = nameof(typeof(closure))
+        @testset let kind = nameof(typeof(closure))
             @test same(deepcopy(closure))
             @test !same(other)
         end
@@ -236,7 +236,7 @@ end
         "collisional dt $positive" => with(; dt = 0),
         "epsilon0 $positive" => with(; epsilon0 = 0),
         "weight_to_number $positive" => with(; weight_to_number = -1),
-        "u_floor $positive" => with(; u_floor = Inf),
+        "u_floor $positive" => with(; u_floor = 0),
         "coulomb_log must be symmetric" => with(; coulomb_log = [1 2; 3 1]),
         "requires Xoshiro or MersenneTwister" => with(; rng = Random.default_rng()),
         "nonzero recurrence state" => with(; rng = Xoshiro(0, 0, 0, 0)),

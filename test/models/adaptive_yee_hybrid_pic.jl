@@ -177,25 +177,23 @@ end
         model,
     )
 
-    # Values of the leaves pass to the parts of a leaf, and parts that merge give their mean.
-    profile = [Q(2 + mod(i, 3)) for i in eachindex(refined.addresses)]
-    inside = [level == 1 for (level, _) in refined.addresses]
-    coarse = map(yee_mesh().addresses) do address
-        k = findfirst(==(address), refined.addresses)
-        k === nothing ? sum(profile[inside]) / 8 : profile[k]
-    end
-    spread = [
-        coarse[findfirst(==((0, level == 1 ? (1, 1, 1) : cell)), yee_mesh().addresses)] for
-        (level, cell) in refined.addresses
-    ]
-    @test sum(profile[inside]) / 8 != profile[findfirst(inside)]
-    neutral, density = RESTING[2:2], AdaptiveYeePathIonDensity(profile)
-    model = yee(UNIFORM, neutral, density; mesh = refined, resistivity = profile)
-    for (mesh, expected) in ((yee_mesh(), coarse), (refined, spread))
+    # The parts of a leaf take its value. Leaves with different values never merge.
+    values_on(mesh) = [Q(dot(base(address), (1, 2, 4)), 3) for address in mesh.addresses]
+    build(profile) = yee(
+        UNIFORM,
+        RESTING[2:2],
+        AdaptiveYeePathIonDensity(profile);
+        mesh = refined,
+        resistivity = profile,
+    )
+    model = build(values_on(refined))
+    for mesh in (yee_mesh(), refined)
         regrid!(model, mesh)
-        @test diagnose(model).ion_charge_density == expected
-        @test model._state[].operator._resistivity == expected
+        @test diagnose(model).ion_charge_density == values_on(mesh)
+        @test model._state[].operator._resistivity == values_on(mesh)
     end
+    model = build(Q.(eachindex(refined.addresses)))
+    check_rejected(() -> regrid!(model, yee_mesh()), "would merge distinct material", model)
 end
 
 @testset "Refused input" begin
