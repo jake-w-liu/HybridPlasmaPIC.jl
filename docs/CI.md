@@ -53,7 +53,8 @@ also shows which lines each testset ran.
 With `files` and `faults`, such as `40 src/models/hall_mhd`, a job changes 40
 single expressions of the traced source, one at a time, and reports which faults
 no test notices ([`tools/seeded_faults.jl`](../tools/seeded_faults.jl)). Traced
-runs set no gate and stay green when a test fails, so read their logs.
+runs set no gate and stay green when a test fails, so read their logs. Fault runs
+of the largest models can exhaust the memory of a runner. Then set `processes` to 1.
 
 ## Benchmarks
 
