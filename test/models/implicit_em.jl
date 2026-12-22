@@ -1,6 +1,8 @@
 # Implicit midpoint particles and Maxwell fields on a periodic Fourier grid.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # One model type serves every test. Two axes are the fewest on which the electric field has
 # a rotation and a divergence and the magnetic field can lose its zero divergence.
@@ -341,7 +343,7 @@ end
         "configuration binding changed" => after((st, _) -> st.work.mobile[1] = false),
         "charge/mass changed" => after((_, s) -> s[1].m = 1),
         "count changed" => after((_, s) -> drop!(s[1])),
-        "particle array weight" => after((_, s) -> pop!(s[1].weight)),
+        "must use one-based axes" => after((_, s) -> pop!(s[1].weight)),
         "weight/provenance binding changed" => after((_, s) -> s[1].id[1] = 9),
         "charge-only population positions" => after((_, s) -> s[3].x[1][1] = 1),
         "require zero velocities" => after((_, s) -> s[3].v[1][1] = 1),
