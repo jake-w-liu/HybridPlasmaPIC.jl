@@ -38,10 +38,15 @@ _rank() = ON_RANKS ? MPI.Comm_rank(MPI.COMM_WORLD) : 0
 _barrier() = ON_RANKS && MPI.Barrier(MPI.COMM_WORLD)
 
 "Call `f(directory)` with a new directory that every rank sees."
-function in_directory(f)
-    ON_RANKS || return mktempdir(f)
-    # The other ranks can still read it when this one returns, so it goes when rank 0 ends.
-    return f(MPI.bcast(_rank() == 0 ? mktempdir() : "", 0, MPI.COMM_WORLD))
+function in_directory(@nospecialize(f))
+    directory = _rank() == 0 ? mktempdir() : ""
+    ON_RANKS && (directory = MPI.bcast(directory, 0, MPI.COMM_WORLD))
+    try
+        return f(directory)
+    finally
+        # Another rank can still read it when this one is done. It then goes when rank 0 ends.
+        ON_RANKS || rm(directory; recursive = true)
+    end
 end
 
 """
@@ -148,56 +153,69 @@ function check_restart(
     refused_manifests = Pair[],
 )
     build() = (run = fresh(); run isa Tuple ? run : (run,))
-    original = build()
-    advance!(original...)
-    saved = saved_state(original...)
     in_directory() do directory
-        file, archive = _save(directory, original...), joinpath(directory, "archive")
-        single = dirname(file) == directory
-        single && archive_run(archive, original...; rng_seed = 1)
-        advance!(original...)
-        next = saved_state(original...)
-        @test !isempty(differences(saved, next))
-        formats = [load_checkpoint! => file, load_archive! => archive]
-        single || (formats = [_load_ranks! => directory])
-        for (restore!, path) in formats
-            restored = build()
-            restore!(restored..., path)
-            @test isempty(differences(saved_state(restored...), saved))
-            advance!(restored...)
-            @test isempty(differences(saved_state(restored...), next))
-        end
-        restore!, path = first(formats)
-        origin = single ? 0 : 1
-        manifest = single ? file : only(filter(isfile, readdir(directory; join = true)))
-        guarded = !single && haskey(deserialize(manifest), :payload)
-        intact = [name => read(name) for name in (file, manifest)]
-        # Load the files that `damage()` has changed on one rank.
-        function refuse(damage, message)
-            _barrier()
-            _rank() == origin && damage()
-            _barrier()
-            check_rejected(() -> restore!(original..., path), message, original...)
-            _rank() == origin && foreach(((name, bytes),) -> write(name, bytes), intact)
-            _barrier()
-        end
-        for (message, change) in refused
-            refuse(message) do
-                serialize(file, change(deserialize(file)))
-                guarded || return nothing
-                digest = bytes2hex(sha256(read(file)))
-                change_manifest(manifest) do record
-                    rank_sha256 = Base.setindex(record.rank_sha256, digest, origin + 1)
-                    merge(record, (; rank_sha256))
-                end
-            end
-        end
-        for (message, change) in refused_manifests
-            refuse(() -> change_manifest(change, manifest), message)
-        end
+        _check_restart(directory, build, advance!, refused, refused_manifests)
     end
     return nothing
 end
+
+# This body is compiled once and serves all models.
+Base.@nospecializeinfer function _check_restart(
+    directory,
+    @nospecialize(build),
+    @nospecialize(advance!),
+    @nospecialize(refused),
+    @nospecialize(refused_manifests),
+)
+    original = build()
+    advance!(original...)
+    saved = saved_state(original...)
+    file, archive = _save(directory, original...), joinpath(directory, "archive")
+    single = dirname(file) == directory
+    single && archive_run(archive, original...; rng_seed = 1)
+    advance!(original...)
+    next = saved_state(original...)
+    @test !isempty(differences(saved, next))
+    formats = Any[load_checkpoint! => file, load_archive! => archive]
+    single || (formats = Any[_load_ranks! => directory])
+    for (load!, name) in formats
+        restored = build()
+        load!(restored..., name)
+        @test isempty(differences(saved_state(restored...), saved))
+        advance!(restored...)
+        @test isempty(differences(saved_state(restored...), next))
+    end
+    restore!, path = first(formats)
+    origin = single ? 0 : 1
+    manifest = single ? file : only(filter(isfile, readdir(directory; join = true)))
+    guarded = !single && haskey(deserialize(manifest), :payload)
+    intact = [name => read(name) for name in (file, manifest)]
+    for (damage!, cases) in (_damage_file! => refused, _damage_manifest! => refused_manifests),
+        (message, change) in cases
+
+        _barrier()
+        _rank() == origin && damage!(change, file, manifest, guarded)
+        _barrier()
+        check_rejected(() -> restore!(original..., path), message, original...)
+        _rank() == origin && foreach(((name, bytes),) -> write(name, bytes), intact)
+        _barrier()
+    end
+    return nothing
+end
+
+# Change the file of this rank. A guarded manifest then also needs its new digest.
+function _damage_file!(@nospecialize(change), file, manifest, guarded)
+    serialize(file, change(deserialize(file)))
+    guarded || return nothing
+    digest = bytes2hex(sha256(read(file)))
+    change_manifest(manifest) do record
+        merge(record, (; rank_sha256 = Base.setindex(record.rank_sha256, digest, _rank() + 1)))
+    end
+    return nothing
+end
+
+_damage_manifest!(@nospecialize(change), file, manifest, guarded) =
+    change_manifest(change, manifest)
 
 """
     check_rejected(operation, message, model, particles...)
