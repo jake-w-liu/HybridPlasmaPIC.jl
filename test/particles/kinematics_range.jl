@@ -290,9 +290,8 @@ end
     population(x, v) =
         ParticleSet{1,Float64}((x,), v, ones(2), UInt64.(1:2), zeros(UInt32, 2), 1, 1)
     moves(ps) = H._coordinate_batch_certified(ps, 1.0, 1.0, 1.0)
-    turns(ps) = first(
-        H._boris_batch_admission(ps, 0.5, species(1.0, 1.0), 1.0, 1.5, 0.125, 0.03125, 1.5),
-    )
+    turns(ps) =
+        first(H._boris_batch_admission(ps, 0.5, species(1.0, 1.0), 1.0, 1.5, 0.125, 0.03125, 1.5))
     grid(ps, E, B = [1 / 64]) = H._shock_batch_certified(ps, (E,), (B,), 1.0)
     ps = population(zeros(2), v)
     @test moves(ps) && turns(ps) && grid(ps, [1 / 16])

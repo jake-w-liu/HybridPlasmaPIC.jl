@@ -71,9 +71,11 @@ end
 
 function _pencil_empic_species(model, species; bound)
     _pencil_model_species(model, species; bound)
-    !bound || map(ps -> length(ps.weight), species) == model._population_counts || throw(
-        ArgumentError("distributed electromagnetic local particle count changed; reinitialize"),
-    )
+    !bound ||
+        map(ps -> length(ps.weight), species) == model._population_counts ||
+        throw(
+            ArgumentError("distributed electromagnetic local particle count changed; reinitialize"),
+        )
     return _pencil_empic_populations(model, species)
 end
 
@@ -856,13 +858,7 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
     HybridPlasmaPIC._particle_stored_zero(h) && return model
     _pencil_pic_charges(model, species, context)
     prepared = _pencil_empic_advance_candidate!(model, species, h, context)
-    return _pencil_empic_commit!(
-        model,
-        species,
-        prepared;
-        dt = h,
-        clock = (next_time, next_step),
-    )
+    return _pencil_empic_commit!(model, species, prepared; dt = h, clock = (next_time, next_step))
 end
 
 # Private represented-source filtering for diagnostics; physical rho is retained.

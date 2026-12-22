@@ -20,8 +20,7 @@ Base.one(::Type{_RelBorisBound}) = _rel_boris_dd(1)
 
 @inline Base.:+(a::_RelBorisBound, b::_RelBorisBound) =
     _rel_boris_dd_ball(_rel_prime_ball_add(_rel_boris_ball(a), _rel_boris_ball(b)))
-@inline Base.:-(a::_RelBorisBound) =
-    _rel_boris_dd_ball(_rel_prime_ball_negate(_rel_boris_ball(a)))
+@inline Base.:-(a::_RelBorisBound) = _rel_boris_dd_ball(_rel_prime_ball_negate(_rel_boris_ball(a)))
 @inline Base.:-(a::_RelBorisBound, b::_RelBorisBound) = a + (-b)
 @inline function Base.:*(a::_RelBorisBound, b::_RelBorisBound)
     (_rel_boris_zero(a) || _rel_boris_zero(b)) && return _rel_boris_dd(0)

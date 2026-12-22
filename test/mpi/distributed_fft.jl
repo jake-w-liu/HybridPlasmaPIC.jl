@@ -13,10 +13,10 @@ const N = (6, 5, 4) # Five cells go to two ranks as two and three.
     # cosine. The axis without a transform keeps the values.
     cosine(cell) = cospi(2 * (2cell[1] / N[1] + cell[3] / N[3]))
     half(cell) = (cell[1], cell[3]) == (2, 1) ? N[1] * N[3] / 2 : 0
-    for T in (Float32, Float64), (transform, f, transformed, shape) in (
-        (FFT(), wave, coefficient, N),
-        ((RFFT(), NoTransform(), FFT()), cosine, half, (4, 5, 4)),
-    )
+    for T in (Float32, Float64),
+        (transform, f, transformed, shape) in
+        ((FFT(), wave, coefficient, N), ((RFFT(), NoTransform(), FFT()), cosine, half, (4, 5, 4)))
+
         plan = distributed_fft_plan(N; transform, real_type = T)
         input = fill_cells!(f, distributed_fft_input(plan))
         output = distributed_fft_forward!(distributed_fft_output(plan), plan, input)

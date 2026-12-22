@@ -113,7 +113,8 @@ changed(changes) = record -> merge(record, changes)
             "file names must be strings" => record(changed((; generation = 1))),
             "must be relative" => record(changed((; generation = "_model_/a"))),
             "invalid Model checkpoint generation" => record(changed((; generation = "other"))),
-            "invalid Model checkpoint generation" => record(changed((; generation = "_model_"))),
+            "invalid Model checkpoint generation" =>
+                record(changed((; generation = "_model_"))),
             "canonical ordered rank filenames" => record(changed((; rank_files = ("a", "b")))),
             "one digest per saved rank" => record(changed((; rank_sha256 = ("", "", "")))),
             "one digest per saved rank" => record(changed((; rank_sha256 = ["", "", "", ""]))),
@@ -186,7 +187,8 @@ end
         "one ordered record per species" => species(Tuple),
         "one ordered record per species" => species(records -> records[1:1]),
         "contains unsupported fields" => ion(changed((; extra = 1))),
-        "requires particles in Vectors" => ion(ps -> merge(ps, (; weight = view(ps.weight, :)))),
+        "requires particles in Vectors" =>
+            ion(ps -> merge(ps, (; weight = view(ps.weight, :)))),
         "particle q/m differs from the model" => ion(changed((; m = 2.0))),
         "not on its lower-cell anchor owner" => ion(moved),
         "must be independent" => species(((a, b),) -> [a, merge(b, (; a.weight))]),

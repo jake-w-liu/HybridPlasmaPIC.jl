@@ -23,7 +23,7 @@ nested() = StaticAMRHierarchy1D(4, 8.0, ((1, 2, 3), (2, 2, 3)))
     @test (base.leaf_first, base.leaf_last) == ([1, 2, 5, 8], [1, 4, 7, 8])
     @test mesh.patches[2].nodes == [2, 3, 5, 7, 8] && mesh.patches[3].nodes == 3:7
     # Thirds are exact, although neither precision holds them.
-    @test StaticAMRHierarchy1D(3, 1f0).vertices == [0, 1 // 3, 2 // 3, 1]
+    @test StaticAMRHierarchy1D(3, 1.0f0).vertices == [0, 1 // 3, 2 // 3, 1]
 end
 
 @testset "A node belongs to the leaf on its right" begin

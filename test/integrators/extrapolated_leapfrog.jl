@@ -53,11 +53,8 @@ heat_flux(κ, gradient, p) = inv(inv(κ * gradient) + inv(0.3 * p * sqrt(4p)))
 # At a real c the pressure is 1 + c at two neighboring nodes and 1 - c at the others, and its
 # gradient has the size c everywhere. `share` is the part of the flux along x.
 spectral(κ, share = 1) =
-    (c, h) -> runge_kutta(
-        c -> -2 / 3 * share * sum(p -> heat_flux(κ(p), c, p), (1 + c, 1 - c)) / 2,
-        c,
-        h,
-    )
+    (c, h) ->
+        runge_kutta(c -> -2 / 3 * share * sum(p -> heat_flux(κ(p), c, p), (1 + c, 1 - c)) / 2, c, h)
 
 # Heat crosses every second face. The hot side limits it, and each half of a substep is one
 # step of the strong-stability-preserving Runge-Kutta method of the second order.

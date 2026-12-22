@@ -136,7 +136,8 @@ function _pencil_cem_manifest(path, st, nranks; repartition = false)
     required = (keys(configuration)..., phases..., _PENCIL_CHECKPOINT_FILES...)
     _pencil_checkpoint_keys(record, required, policy.label)
     if repartition
-        configuration = _pencil_collision_repartition_config(st, configuration, record, policy.label)
+        configuration =
+            _pencil_collision_repartition_config(st, configuration, record, policy.label)
     end
     _pencil_collision_checkpoint_common(record, st, configuration, eltype(st.g.L))
     return _pencil_checkpoint_saved_files(record, configuration.inner_config.nranks, policy)
@@ -228,8 +229,7 @@ function HybridPlasmaPIC.load_mpi_checkpoint!(
         comm = st.g.fft.comm
         nranks = Int(MPI.Comm_size(comm))
         options = (; repartition, rng_redistribution)
-        raw_dir, config =
-            _pencil_cem_checkpoint_agreement(st, dir, nranks, context; options...)
+        raw_dir, config = _pencil_cem_checkpoint_agreement(st, dir, nranks, context; options...)
         _pencil_cem_agreement(st, st.species, context; ready = false)
         manifest, location = _pencil_checkpoint_open(raw_dir, _PENCIL_CEM_POLICY, comm) do path
             _pencil_cem_manifest(path, st, nranks; repartition)

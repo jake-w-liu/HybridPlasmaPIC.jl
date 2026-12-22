@@ -52,11 +52,7 @@ function _sh_checkpoint_keys(@nospecialize(s), expected)
         throw(ArgumentError("sheared checkpoint keys/schema do not match"))
     return nothing
 end
-function _sh_checkpoint_population(
-    @nospecialize(s),
-    st::ShearedPeriodicHybridPIC{T},
-    k,
-) where {T}
+function _sh_checkpoint_population(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}, k) where {T}
     _sh_checkpoint_keys(s, _SH_PARTICLE_KEYS)
     s.x isa NTuple{3,Vector{T}} &&
         s.v isa NTuple{3,Vector{T}} &&

@@ -148,12 +148,12 @@ end
     failures = [
         ["initial_domain", "pec_wall_crossing"] => (1 / 4, single()),
         ["initial_domain", "pec_wall_crossing"] => (1 / 4, legs()),
-        ["initial_domain", "pec_wall_contact_budget"] => (1 / 4, folded(; max_wall_contacts = 2)),
+        ["initial_domain", "pec_wall_contact_budget"] =>
+            (1 / 4, folded(; max_wall_contacts = 2)),
         ["initial_domain", "pec_wall_contact_budget"] => (2, mirrored(; max_wall_contacts = 1)),
         ["backtrack_limit", "pec_wall_contact_budget"] =>
             (1 / 4, folded(; returning..., max_wall_contacts = 1)),
-        ["endpoint_domain", "pec_incident_momentum"] =>
-            (1 / 4, mirrored(; stopped...)),
+        ["endpoint_domain", "pec_incident_momentum"] => (1 / 4, mirrored(; stopped...)),
     ]
     for (message, (dt, (st, species))) in failures
         check_rejected(() -> step!(st, species, dt), message, st, species)
@@ -203,16 +203,17 @@ end
         return merge(w, (; lorentz_impulse, residual_impulse))
     end
     refused = Pair[
-        "differs from its wall policy" => s -> merge(s, (; orbit_phase = s.orbit_phase.orbit)),
-        "contacts differ from their clock" => ledger(w -> nothing),
-        "unassigned rows" => ledger(w -> (resize!(w.contacts, 5); w)),
-        "population is outside its phase" => first_contact(; population = 3),
-        "lacks outward incidence" => turned,
-        "differs from its contact list" => ledger(w -> merge(w, (; counts = (3, 1)))),
-        "differs from its contact list" => ledger(w -> merge(w, (; wall_impulse = (Q(1), Q(1))))),
-        "wall momentum differs from its solve report" =>
-            ledger(w -> merge(w, (; lorentz_impulse = w.lorentz_impulse .+ 1))),
-        "contacts or momentum differ on replay" => split,
+        "differs from its wall policy"=>s->merge(s, (; orbit_phase = s.orbit_phase.orbit)),
+        "contacts differ from their clock"=>ledger(w -> nothing),
+        "unassigned rows"=>ledger(w -> (resize!(w.contacts, 5); w)),
+        "population is outside its phase"=>first_contact(; population = 3),
+        "lacks outward incidence"=>turned,
+        "differs from its contact list"=>ledger(w -> merge(w, (; counts = (3, 1)))),
+        "differs from its contact list"=>ledger(w -> merge(w, (; wall_impulse = (Q(1), Q(1))))),
+        "wall momentum differs from its solve report"=>ledger(
+            w -> merge(w, (; lorentz_impulse = w.lorentz_impulse .+ 1)),
+        ),
+        "contacts or momentum differ on replay"=>split,
     ]
     wrong = ((; slot = 4), (; id = UInt64(9)), (; tag = UInt32(9)), (; side = 3), (; ordinal = 2))
     for changes in (wrong..., (; fraction = Q(2)), (; impulse = Q(1)))
@@ -284,8 +285,7 @@ end
             after((st, _) -> st.orbit_phase = first(folded()).orbit_phase; build = legs),
         "reflection storage differs" =>
             after((st, _) -> empty!(st.work.specular.paths); build = mirrored),
-        "fixed configuration changed" =>
-            after((st, _) -> pop!(st.work.nonuniform); build = shared),
+        "fixed configuration changed" => after((st, _) -> pop!(st.work.nonuniform); build = shared),
         "orbit tile has the wrong grid layout" =>
             after((st, _) -> pop!(st.work.nonuniform[1].charge); build = shared),
     )

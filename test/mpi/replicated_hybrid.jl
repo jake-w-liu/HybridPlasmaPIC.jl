@@ -107,7 +107,7 @@ end
         on_rank(1, "must equal particle count 2") => () -> moments(species, 1; work = short),
         "matching moment configuration" => () -> moments(species, RANK == 1 ? 1 : 2),
         "matching moment configuration" => () -> moments(RANK == 1 ? species[1] : species, 1),
-        "matching population counts" => () -> moments(species[1:(RANK==1 ? 1 : 2)], 1),
+        "matching population counts" => () -> moments(species[1:(RANK == 1 ? 1 : 2)], 1),
     )
     @test isempty(differences(contents(fields, species), before))
 end

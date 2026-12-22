@@ -232,7 +232,8 @@ const FAULTS = [
     # An antenna without a field does no work and keeps no history.
     idle = [
         "inactive antenna work must be zero" => change(x -> x + 1, :work, :total),
-        "must have empty history" => state -> alter(a -> state.profile, state, :reservoir, :before),
+        "must have empty history" =>
+            state -> alter(a -> state.profile, state, :reservoir, :before),
     ]
     single, double = (5 / 4,), (3 / 4, 1 / 2)
     for (number, options, steps, refused) in (

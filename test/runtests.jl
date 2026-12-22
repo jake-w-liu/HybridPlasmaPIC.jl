@@ -397,7 +397,9 @@ end
         # The old rank programs take options, as in `test_distributed_models_extended.jl other`.
         report, program = joinpath(@__DIR__, "support", "testset_report.jl"), abspath(ARGS[1])
         julia = `$(Base.julia_cmd()) --project=$(Base.active_project())`
-        run(`$(MPI.mpiexec()) -n $(get(ENV, "HPIC_MPI_RANKS", "4")) $julia $report $program $(ARGS[2:end])`)
+        run(
+            `$(MPI.mpiexec()) -n $(get(ENV, "HPIC_MPI_RANKS", "4")) $julia $report $program $(ARGS[2:end])`,
+        )
     else
         files = selected_files()
         parallel = ON_RANKS ? String[] : filter(startswith("mpi/"), files)

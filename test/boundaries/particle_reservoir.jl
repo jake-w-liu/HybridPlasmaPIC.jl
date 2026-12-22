@@ -30,10 +30,8 @@ Random.rand(rng::Script, ::Type{T}) where {T<:AbstractFloat} = T(popfirst!(rng.n
 @testset "The inward flux equals the half-space integral of the Maxwellian" begin
     # The Gaussian exp(-d^2/2) is normal for the first drift of the tail and subnormal for
     # the second one. The flux is subnormal for the third one and zero for the last one.
-    for (T, spread, tail) in (
-        (Float32, 0x1p100, (-10, -14, -18, -21)),
-        (Float64, 0x1p1000, (-30, -38, -53, -55)),
-    )
+    for (T, spread, tail) in
+        ((Float32, 0x1p100, (-10, -14, -18, -21)), (Float64, 0x1p1000, (-30, -38, -53, -55)))
         rate(drift, spread) = flux_per_density(T(drift), T(spread))
         for d in (0, 0.5, 3, 10, -0.5, -1, -3, -5.5)
             # The rational error function has an error of 1.5e-7. The scaled one for outward

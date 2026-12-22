@@ -63,8 +63,7 @@ function _mhy_push!(
                 )
             end
             # Setting the DAG's duration to 2 leaves the already rounded q*h/(2m).
-            velocity =
-                first(_MES._boris_kick_parts(velocity..., E..., B..., half_kick, 2.0f0, ops))
+            velocity = first(_MES._boris_kick_parts(velocity..., E..., B..., half_kick, 2.0f0, ops))
             shift = _MES._scalar_mul(ops, h, velocity[1])
             if !(abs(shift) < L)
                 _mes_mark!(flag)

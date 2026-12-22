@@ -48,8 +48,7 @@ function plasma(; numbers = [5, 2, 3], electric = 1, magnetic = 1, ready = true,
 end
 
 # Derivative of the trigonometric interpolant through an odd number of nodes.
-derivative(n, L) =
-    [j == k ? 0.0 : pi / L * cospi(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
+derivative(n, L) = [j == k ? 0.0 : pi / L * cospi(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
 const DERIVATIVES = map(derivative, CELLS, LENGTHS)
 ddx(F) = DERIVATIVES[1] * F
 ddy(F) = F * DERIVATIVES[2]'
@@ -64,9 +63,10 @@ function shares(point)
     end
     return x * y'
 end
-density(species) = sum(species) do p
-    sum(i -> p.q * p.weight[i] / VOLUME * shares(map(x -> x[i], p.x)), eachindex(p.weight))
-end
+density(species) =
+    sum(species) do p
+        sum(i -> p.q * p.weight[i] / VOLUME * shares(map(x -> x[i], p.x)), eachindex(p.weight))
+    end
 
 largest(arrays) = maximum(a -> maximum(abs, a), arrays)
 near(a, b, limit) = all(c -> largest(a[c] .- b[c]) <= limit, eachindex(a))
@@ -329,8 +329,7 @@ end
     small = H._ImplicitEMFields(FourierGrid((3, 3), LENGTHS))
     check_inputs(
         "initial E/B must be finite" => after((st, _) -> st.fields.B[1][1] = NaN, init!),
-        "outside admitted constraint_tolerance" =>
-            after((st, _) -> st.fields.B[1][1] += 1, init!),
+        "outside admitted constraint_tolerance" => after((st, _) -> st.fields.B[1][1] += 1, init!),
         "weights must be finite and nonnegative" => after((_, s) -> s[1].weight[1] = -1, init!),
         "total charge zero" => after((_, s) -> s[1].weight[1] = 1, init!),
         "nonzero dt must survive" => after(tuple, (st, s) -> step!(st, s, big"1e-400")),

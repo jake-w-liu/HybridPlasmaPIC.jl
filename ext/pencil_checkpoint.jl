@@ -73,10 +73,8 @@ function _pencil_checkpoint_saved_files(record, nranks, policy)
     name = HybridPlasmaPIC._validate_mpi_checkpoint_filename(record.generation)
     startswith(name, prefix) && length(name) > length(prefix) ||
         throw(ArgumentError("invalid $label checkpoint generation"))
-    isequal(
-        record.rank_files,
-        ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks),
-    ) || throw(ArgumentError("$label manifest requires canonical ordered rank filenames"))
+    isequal(record.rank_files, ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks)) ||
+        throw(ArgumentError("$label manifest requires canonical ordered rank filenames"))
     record.rank_sha256 isa Tuple && length(record.rank_sha256) == nranks ||
         throw(ArgumentError("$label manifest requires one digest per saved rank"))
     return record
@@ -242,12 +240,8 @@ function _pencil_checkpoint_publish(
     end
     try
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "superseded generation cleanup") do
-            previous === nothing || _pencil_checkpoint_remove_generation(
-                directory,
-                previous.generation,
-                nranks,
-                policy,
-            )
+            previous === nothing ||
+                _pencil_checkpoint_remove_generation(directory, previous.generation, nranks, policy)
         end
     catch cleanup_error
         _pencil_checkpoint_terminal(cleanup_error) && rethrow()
@@ -328,8 +322,7 @@ function _pencil_checkpoint_rank_fields(state, live, layout, ::Type{T}, label) w
         for array in (saved isa Tuple ? saved : (saved,))
             size(array) == layout.parent_size ||
                 throw(DimensionMismatch("$label checkpoint parent-array shape mismatch"))
-            all(isfinite, array) ||
-                throw(ArgumentError("$label checkpoint fields must be finite"))
+            all(isfinite, array) || throw(ArgumentError("$label checkpoint fields must be finite"))
         end
     end
     return nothing

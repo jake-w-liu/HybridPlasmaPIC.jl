@@ -78,8 +78,9 @@ end
     end
     for scale in (1.0, floatmin(), sqrt(floatmax()), 0.0), solenoidal in (false, true)
         a = ntuple(_ -> scale .* randn(rng, ComplexF64, 7, 7, 7), 3)
-        curl(c, I) = kvec[mod1(c + 1, 3)][I[mod1(c + 1, 3)]] * a[mod1(c + 2, 3)][I] -
-                     kvec[mod1(c + 2, 3)][I[mod1(c + 2, 3)]] * a[mod1(c + 1, 3)][I]
+        curl(c, I) =
+            kvec[mod1(c + 1, 3)][I[mod1(c + 1, 3)]] * a[mod1(c + 2, 3)][I] -
+            kvec[mod1(c + 2, 3)][I[mod1(c + 2, 3)]] * a[mod1(c + 1, 3)][I]
         hats = solenoidal ? ntuple(c -> curl.(c, CartesianIndices(a[1])), 3) : a
         @test H._sheared_divergence_maxima(hats, kvec) == exact(hats)
     end
@@ -329,7 +330,7 @@ end
     lost = model([uniform(; velocity = (tiny, 0, 0))]; B0 = (0, 0, tiny))
     check_inputs(
         "odd grid sizes" => () -> PeriodicShearGrid(FourierGrid((4, 5, 5), LENGTHS); amplitude = 0),
-        "survive conversion" => () -> unit_mesh(1f0, 1e-60),
+        "survive conversion" => () -> unit_mesh(1.0f0, 1e-60),
         "shear metric" => () -> unit_mesh(1.0, floatmax()),
         "existing particles" => () -> uniform(; particles_per_axis = 2),
         "requires three components" => () -> uniform(; velocity = (1, 2)),

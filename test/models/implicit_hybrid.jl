@@ -6,8 +6,7 @@ const ISOTHERMAL, EVOLVING = IsothermalElectrons(1 / 2), EvolvingElectrons(5 / 3
 
 # Scalar fields are vectors over the nodes, and vector fields have a column for each component.
 # The derivative is that of the trigonometric interpolant through an odd number of nodes.
-derivative(n, L) =
-    [j == k ? 0.0 : pi / L * cospi(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
+derivative(n, L) = [j == k ? 0.0 : pi / L * cospi(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
 const DX = kron(I(3), derivative(5, LENGTHS[1]))
 const DY = kron(derivative(3, LENGTHS[2]), I(5))
 gradient(f) = hcat(DX * f, DY * f, zero(f))

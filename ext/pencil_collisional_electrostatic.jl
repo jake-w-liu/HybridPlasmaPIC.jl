@@ -101,8 +101,7 @@ end
 # The inner model must still be where this wrapper left it.
 function _pencil_ces_boundary(st)
     inner = st.inner
-    st.phase === :ready ||
-        throw(ArgumentError("initialize distributed collisional ES before use"))
+    st.phase === :ready || throw(ArgumentError("initialize distributed collisional ES before use"))
     if _pencil_ces_symmetric(st)
         iszero(inner.step[]) ||
             throw(ArgumentError("symmetric collisional ES requires an unadvanced field holder"))
@@ -190,8 +189,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
     context = "Distributed collisional ES construction"
     _pencil_es_agreement(inner, species, context; ready = false)
     parameters = _agree_configuration(inner.g.fft.comm, context) do
-        inner.step[] == 0 ||
-            throw(ArgumentError("construct collisional ES before inner stepping"))
+        inner.step[] == 0 || throw(ArgumentError("construct collisional ES before inner stepping"))
         HybridPlasmaPIC._particle_stored_zero(inner.background_charge) &&
             inner.neutrality === :require || throw(
             ArgumentError(
@@ -365,11 +363,13 @@ end
 function _pencil_ces_step_symmetric!(st, species, h, next_time, next_step, next_elapsed, context)
     prepared, accepted = _pencil_ces_verlet_candidate!(st, species, h, next_step, context)
     HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "energy between steps") do
-        st.last_work === nothing || accepted.before == st.last_work.after || throw(
-            ArgumentError(
-                "symmetric collisional ES opening budget differs from its prior endpoint",
-            ),
-        )
+        st.last_work === nothing ||
+            accepted.before == st.last_work.after ||
+            throw(
+                ArgumentError(
+                    "symmetric collisional ES opening budget differs from its prior endpoint",
+                ),
+            )
     end
     _pencil_es_commit!(st.inner, species, prepared)
     st.source_time = next_time
@@ -422,13 +422,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
             _pencil_collision_apply!(st, prepared, h, next_step, UInt64(1), active)
         end
         _pencil_collision_commit_rng!(st, active)
-        _pencil_es_commit!(
-            st.inner,
-            species,
-            prepared;
-            dt = h,
-            clock = (next_time, next_step),
-        )
+        _pencil_es_commit!(st.inner, species, prepared; dt = h, clock = (next_time, next_step))
         st.inner.primed[] = true
         st.source_time = next_time
         st.source_count = next_step

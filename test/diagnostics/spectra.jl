@@ -6,9 +6,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
     # frequency. A cosine puts half of its amplitude into each of its modes: two for a wave
     # along x and four for a product of waves along x and y.
     g = FourierGrid((8, 3), (4.0, 1.0))
-    field = [
-        2 + 3 * cospi(i / 2) + (-1)^i / 2 + cospi(i / 4) * cospi(2j / 3) for i = 0:7, j = 0:2
-    ]
+    field = [2 + 3 * cospi(i / 2) + (-1)^i / 2 + cospi(i / 4) * cospi(2j / 3) for i = 0:7, j = 0:2]
     k, power = power_spectrum(field, g)
     @test k ≈ pi / 2 .* (0:4) rtol = 4eps()
     @test power ≈ [48^2, 4 * 6^2, 2 * 36^2, 0, 12^2] rtol = 64eps()

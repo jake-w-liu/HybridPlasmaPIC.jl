@@ -93,7 +93,8 @@ end
     refused = [
         "unsupported checkpoint particle layout" => with(; particle_layout = :other),
         "species must be an ordered vector" => change(Tuple, :species),
-        "missing required fields: weight" => change(s -> [s[1], without(:weight)(s[2])], :species),
+        "missing required fields: weight" =>
+            change(s -> [s[1], without(:weight)(s[2])], :species),
         "population count does not match" => change(species -> species[1:1], :species),
         "requires a collection checkpoint" =>
             record -> merge(without(:particle_layout)(record), record.species[1]),

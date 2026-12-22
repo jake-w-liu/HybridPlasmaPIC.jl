@@ -334,8 +334,7 @@ function _validate_checkpoint_gyrotropic_state(
     _validate_checkpoint_finite(s.E, "checkpoint gyrotropic electric field")
     scalar = !haskey(s, :particle_layout)
     populations =
-        scalar ? [_checkpoint_species(s, Val(D), T)] :
-        _checkpoint_populations(s.species, Val(D), T)
+        scalar ? [_checkpoint_species(s, Val(D), T)] : _checkpoint_populations(s.species, Val(D), T)
     scalar &&
         !isone(only(populations).q) &&
         throw(ArgumentError("gyrotropic scalar checkpoints require unit ion charge"))

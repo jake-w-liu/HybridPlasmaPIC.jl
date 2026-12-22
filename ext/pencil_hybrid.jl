@@ -109,7 +109,8 @@ end
 
 function _pencil_hybrid_species(model, species; bound)
     _pencil_model_species(model, species; bound)
-    !bound || map(ps -> length(ps.weight), species) == model._population_counts ||
+    !bound ||
+        map(ps -> length(ps.weight), species) == model._population_counts ||
         throw(ArgumentError("distributed hybrid local particle count changed; reinitialize"))
     return _pencil_hybrid_require_ions(species)
 end
@@ -450,12 +451,7 @@ function _pencil_hybrid_ohm!(
             separate ? zero(T) : T(model.physics.ηH),
         )
         if separate
-            HybridPlasmaPIC._add_ohmic_field!(
-                map(parent, f.E),
-                map(parent, force),
-                current,
-                model.η,
-            )
+            HybridPlasmaPIC._add_ohmic_field!(map(parent, f.E), map(parent, force), current, model.η)
             if differentiated
                 inexact |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
             end

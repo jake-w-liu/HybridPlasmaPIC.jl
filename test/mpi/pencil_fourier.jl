@@ -40,10 +40,8 @@ as_tuple(fields) = fields isa Tuple ? fields : (fields,)
                 @test maximum(errors) <= gain * bound
             end
             # The filters and the projection work in place.
-            for (operator!, options) in (
-                (exp_filter!, (; α = 2, p = 1)),
-                (dealias_two_thirds!, (;)),
-            )
+            for (operator!, options) in
+                ((exp_filter!, (; α = 2, p = 1)), (dealias_two_thirds!, (;)))
                 field = fill_cells!(values[1], distributed_field(g))
                 expected = copy(values[1])
                 operator!(field, g; options...)

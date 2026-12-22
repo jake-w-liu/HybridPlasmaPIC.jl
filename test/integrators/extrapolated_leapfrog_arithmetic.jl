@@ -7,8 +7,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 @testset "A Runge-Kutta sum outside the ordinary range is rounded from its exact value" begin
     # A quotient by six is never close to a tie of this wide format.
-    exact(start, h, divisor, rates, weights) =
-        Q(start) + Q(h) * sum(weights .* Q.(rates)) / divisor
+    exact(start, h, divisor, rates, weights) = Q(start) + Q(h) * sum(weights .* Q.(rates)) / divisor
     rounded(T, x) = T(BigFloat(x; precision = 6000))
     weights(rates) = length(rates) == 1 ? (1,) : (1, 2, 2, 1)
     for T in (Float32, Float64)
@@ -28,12 +27,8 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
         end
         @test isnan(H._RK4Affine(z, 2)(z, T(Inf)))
         # The certificate of a rounding never replaces it by another number and rarely fails.
-        certify(start, h, divisor, rates) = H._rk4_affine_certified(
-            H._RK4Affine(h, divisor),
-            start,
-            rates,
-            weights(rates),
-        )
+        certify(start, h, divisor, rates) =
+            H._rk4_affine_certified(H._RK4Affine(h, divisor), start, rates, weights(rates))
         rng = Xoshiro(1)
         outcomes = map(1:300) do i
             rates = ntuple(_ -> T(randn(rng) * exp2(rand(rng, -20:20))), isodd(i) ? 1 : 4)
@@ -217,24 +212,26 @@ end
     first = Float64(weight)
     second = Float64(weight - first)
     for (c, w, v, energy) in (
-        (5, [3, 1, 0, 7], [(3, 0, 0), (0, 4, 0), (0, 0, 4.5), (0, 0, 0)], big(425) / 12),
-        (5, [1], [(4, 2.0^-200, 0)], big(50) / 3),
-        (2, [2, 1], [(0, 0, 1), (1, 0, 0)], 12 * (2third - 1)),
-        (2.0^30, [1], [(1, 0, 0)], 1 / 2),
-        (1, [1], [(0, near, 0)], 1 / sqrt(1 - big(near)^2) - 1),
-        (1, [1], [(0, 0, prevfloat(1.0))], 1 / sqrt(1 - big(prevfloat(1.0))^2) - 1),
-        (1, [1], [limit], 1 / sqrt(1 - sum(abs2, big.(limit))) - 1),
-        (1, [1, -1], [slow, fast], -2third),
-        (1, [2, -1, 1], [slow, fast, faster], 0),
-        (
-            1,
-            [1, -first, -second],
-            [slow, (1 / 2, 1 / 2, 0), (1 / 2, 0, 1 / 2)],
-            (weight - first - second) * (root - 1),
+            (5, [3, 1, 0, 7], [(3, 0, 0), (0, 4, 0), (0, 0, 4.5), (0, 0, 0)], big(425) / 12),
+            (5, [1], [(4, 2.0^-200, 0)], big(50) / 3),
+            (2, [2, 1], [(0, 0, 1), (1, 0, 0)], 12 * (2third - 1)),
+            (2.0^30, [1], [(1, 0, 0)], 1 / 2),
+            (1, [1], [(0, near, 0)], 1 / sqrt(1 - big(near)^2) - 1),
+            (1, [1], [(0, 0, prevfloat(1.0))], 1 / sqrt(1 - big(prevfloat(1.0))^2) - 1),
+            (1, [1], [limit], 1 / sqrt(1 - sum(abs2, big.(limit))) - 1),
+            (1, [1, -1], [slow, fast], -2third),
+            (1, [2, -1, 1], [slow, fast, faster], 0),
+            (
+                1,
+                [1, -first, -second],
+                [slow, (1 / 2, 1 / 2, 0), (1 / 2, 0, 1 / 2)],
+                (weight - first - second) * (root - 1),
+            ),
+            # This sum lies halfway between two numbers.
+            (1, [2, -1, 2, 3 * 2.0^-53], [slow, fast, faster, faster], 1 + 3 * big(2.0)^-53),
         ),
-        # This sum lies halfway between two numbers.
-        (1, [2, -1, 2, 3 * 2.0^-53], [slow, fast, faster, faster], 1 + 3 * big(2.0)^-53),
-    ), s in (1.0, 2.0^600, 2.0^-600)
+        s in (1.0, 2.0^600, 2.0^-600)
+
         ps = ions(1 / s, w ./ s, [s .* x for x in v])
         value = kinetic_energy_relativistic(ps, c * s)
         @test value ≈ energy atol = 8eps() rtol = 8eps()
@@ -377,12 +374,13 @@ end
         "energy requires explicit stored pressure via pe=" => () -> energy(evolving),
         "must match grid precision" => () -> energy(evolving; pe = ones(Float32, 4)),
         "must be finite and nonnegative" => () -> energy(evolving; pe = -n),
-        "γ must be greater than one at grid precision" => () -> electron_internal_energy(
-            Float32.(n),
-            EvolvingElectrons(nextfloat(1.0)),
-            narrow;
-            pe = Float32.(n),
-        ),
+        "γ must be greater than one at grid precision" =>
+            () -> electron_internal_energy(
+                Float32.(n),
+                EvolvingElectrons(nextfloat(1.0)),
+                narrow;
+                pe = Float32.(n),
+            ),
         "does not accept an alternate pe" => () -> energy(thermal; pe = n),
         "does not accept an alternate pe" =>
             () -> electron_internal_energy(n, B, gyrotropic, GRID; pe = n),

@@ -140,8 +140,7 @@ end
     check_inputs(
         "nsteps must be positive" => () -> record(; nsteps = 0),
         "MA must be finite and positive" => () -> record(; MA = 0),
-        "probes[4][1] must be finite" =>
-            () -> record(; probes = (probes[1:3]..., (Inf, 0.0, 0.0))),
+        "probes[4][1] must be finite" => () -> record(; probes = (probes[1:3]..., (Inf, 0.0, 0.0))),
         "level must be finite" => () -> record(; level = NaN, nsteps = 1),
         "field_method must be" => () -> record(; field_method = :euler),
     )

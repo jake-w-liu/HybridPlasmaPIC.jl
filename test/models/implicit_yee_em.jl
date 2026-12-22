@@ -184,7 +184,8 @@ advance!(st, species) = step!(st, species, STEP)
         "coordinate chart" => s -> (s.species[1].x[1][1] = 4; s),
         "exact physical neutrality" => s -> (s.species[1].weight[1] = 1; s),
         "fields must be finite" => s -> (s.fields.E[2][1] = NaN; s),
-        "ordinary matching arrays" => s -> merge(s, (; current = map(a -> Float32.(a), s.current))),
+        "ordinary matching arrays" =>
+            s -> merge(s, (; current = map(a -> Float32.(a), s.current))),
         "current must be finite" => s -> (s.current[1][1] = NaN; s),
         "matching exact-Q arrays" => edit(; charge_n = zeros(4)),
         "exact scalar must be finite" => s -> (s.charge_n[1] = big(1) // 0; s),
@@ -305,9 +306,12 @@ end
     heavy = (; masses = (2.0^60, 2.0^60))
     resting = (; speeds = (0, 0))
     failures = [
-        "implicit EM nonlinear_limit; velocity/E/B residuals=" => (STEP, line(; max_newton = 0)),
-        ["initial_domain", "field_range"] => (STEP, changed(meet!(2.0^1000, floatmax()), line())),
-        ["initial_domain", "current_range"] => (STEP, changed(weigh!, line(; speeds = (64, 64)))),
+        "implicit EM nonlinear_limit; velocity/E/B residuals=" =>
+            (STEP, line(; max_newton = 0)),
+        ["initial_domain", "field_range"] =>
+            (STEP, changed(meet!(2.0^1000, floatmax()), line())),
+        ["initial_domain", "current_range"] =>
+            (STEP, changed(weigh!, line(; speeds = (64, 64)))),
         # The force, the curl of B and the curl of E exceed the largest number.
         ["initial_domain", "residual_range"] => (1e10, changed(meet!(1, 1e300), line())),
         ["initial_domain", "residual_range"] =>
@@ -316,8 +320,10 @@ end
             (1e10, changed((st, _) -> amplify!(st.fields.E[2], 1e300), line(; heavy...))),
         ["initial_domain", "orbit_segment_limit"] => (STEP, plane(; max_orbit_segments = 3)),
         ["initial_domain", "orbit_segment_limit"] => (1e30, plane()),
-        ["endpoint_domain", "constraint_tolerance"] => (STEP, changed(round!, line(; strict...))),
-        ["endpoint_domain", "exact_final_residual"] => (STEP, changed(dark!, plane(; loose...))),
+        ["endpoint_domain", "constraint_tolerance"] =>
+            (STEP, changed(round!, line(; strict...))),
+        ["endpoint_domain", "exact_final_residual"] =>
+            (STEP, changed(dark!, plane(; loose...))),
         # The coupling of waves of E and B grows with the ratio of the units of B and E.
         "vacuum_maxwell_symbol" => (
             STEP,
@@ -405,8 +411,7 @@ end
         "current must be finite" => after((st, _) -> st.J[1][1] = NaN),
         "exact scalar must be finite" => after((st, _) -> st.charge_n[1] = big(1) // 0),
         "source snapshots" => after_step((st, _) -> st.charge_n[1] += 1),
-        "history differs from its report" =>
-            after_step((st, _) -> st.J[1][1] += 1e-14),
+        "history differs from its report" => after_step((st, _) -> st.J[1][1] += 1e-14),
         "nonzero dt must survive" => after(tuple, (st, s) -> step!(st, s, big"1e-400")),
         "each particle half interval" =>
             after(tuple, (st, s) -> step!(st, s, 1e-307); build = chain),
@@ -427,8 +432,7 @@ end
         "vacuum inverse field layout" =>
             after((st, _) -> pop!(st.work.maxwell.spectra[2]); build = chain),
         # The exact positions of substeps belong to a model with substeps.
-        "carries subcycle state" =>
-            after((st, _) -> st.orbit_phase = first(chain()).orbit_phase),
+        "carries subcycle state" => after((st, _) -> st.orbit_phase = first(chain()).orbit_phase),
         "one-dimensional geometry" => after((st, _) -> st.orbit_phase = nothing; build = chain),
         "tensor geometry" => after((st, _) -> st.orbit_phase = nothing; build = space),
         "storage differs from its schedule" =>

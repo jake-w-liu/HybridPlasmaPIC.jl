@@ -174,8 +174,7 @@ function _pencil_hybrid_checkpoint_clock(record, model, collision)
     _pencil_checkpoint_clock(record, eltype(model.g.L), _PENCIL_HYBRID_POLICY.label)
     _pencil_pic_phase_values(primed, last_dt, time, step)
     pressure, antenna = model._pressure, model._antenna
-    pressure === nothing ||
-        _pencil_check_pressure_history(pressure, record.electron_thermal, step)
+    pressure === nothing || _pencil_check_pressure_history(pressure, record.electron_thermal, step)
     antenna === nothing ||
         _pencil_check_antenna_history(antenna, record.antenna_source, time, step, last_dt)
     collision === nothing || _pencil_chy_validate_checkpoint_phase(collision, record)

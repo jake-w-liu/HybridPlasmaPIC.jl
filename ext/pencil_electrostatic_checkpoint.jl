@@ -133,10 +133,8 @@ function _pencil_es_read_ranks(
     (; label) = _PENCIL_ES_POLICY
     phases = _PENCIL_ES_CHECKPOINT_PHASE
     live = (E = model.E, rho = model.rho)
-    configuration = merge(
-        _pencil_es_checkpoint_config(model, manifest.nranks),
-        (; manifest.owned_ranges),
-    )
+    configuration =
+        merge(_pencil_es_checkpoint_config(model, manifest.nranks), (; manifest.owned_ranges))
     function check(state, rank, layout, owned)
         fields = (keys(configuration)..., keys(layout)..., :fields, :species)
         _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)

@@ -54,8 +54,7 @@ end
     for (message, operation) in (
         "dt must be ≥ 0" => () -> apply_antenna!(B, E, -1, GRID),
         "requires finite dt" => () -> apply_antenna!(B, E, Inf, GRID),
-        "B[2] size (5,) does not match" =>
-            () -> apply_antenna!((B[1], zeros(5), B[3]), E, 1, GRID),
+        "B[2] size (5,) does not match" => () -> apply_antenna!((B[1], zeros(5), B[3]), E, 1, GRID),
         "must not alias each other" => () -> apply_antenna!((B[1], B[2], B[1]), E, 1, GRID),
         "must not alias the magnetic field" =>
             () -> apply_antenna!(B, E, 1, GRID; work = (scratch[1], scratch[2], B[1])),

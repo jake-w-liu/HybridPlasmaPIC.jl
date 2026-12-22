@@ -282,9 +282,8 @@ function _aoh_boris_drift!(
             old = (v[1][p], v[2][p], v[3][p])
             electric = (E[1][p], E[2][p], E[3][p])
             magnetic = (B[1][p], B[2][p], B[3][p])
-            kicked = first(
-                _CH._boris_kick_parts(old..., electric..., magnetic..., qm, h, _CUDARNOps()),
-            )
+            kicked =
+                first(_CH._boris_kick_parts(old..., electric..., magnetic..., qm, h, _CUDARNOps()))
             travel = CUDA.mul_rn(abs(kicked[1]), h)
             if !all(_ch_supported, kicked) || !(0 <= travel < L / 2)
                 _ch_flag!(status, 4, p, 4)

@@ -366,8 +366,7 @@ end
         "midpoint density must be finite and at least nfloor = 1.0" =>
             () -> H._validate_transport_density([1.0, 0.5], 1.0, "midpoint"),
         "density must be finite" => () -> H._validate_transport_density([Inf], 1.0, "carried"),
-        "CAMCLStepper does not evolve" =>
-            () -> CAMCLStepper(grid, HybridModel(evolving), CIC(), 0),
+        "CAMCLStepper does not evolve" => () -> CAMCLStepper(grid, HybridModel(evolving), CIC(), 0),
         "does not support anisotropic (CGL)" =>
             () -> CAMCLStepper(grid, HybridModel(CGLElectrons(1, 1, 1, 1)), CIC(), 0),
         "CAM-CL needs NB ≥ 2" => () -> H._cl_subcycle_B!(st, 1 / 8, 1),

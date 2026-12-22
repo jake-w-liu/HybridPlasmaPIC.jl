@@ -344,13 +344,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
             nothing
         end
         _pencil_collision_commit_rng!(st, active)
-        _pencil_empic_commit!(
-            st.inner,
-            species,
-            prepared;
-            dt = h,
-            clock = (next_time, next_step),
-        )
+        _pencil_empic_commit!(st.inner, species, prepared; dt = h, clock = (next_time, next_step))
         _pencil_cem_witnesses_clock(st) && (st.source_previous_time = st.source_time)
         st.source_time = next_time
         st.source_count = next_step

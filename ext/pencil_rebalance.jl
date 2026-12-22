@@ -78,8 +78,7 @@ function HybridPlasmaPIC.pencil_rebalance_plan(
         current, _pencil_rebalance_candidates(ranks, g.n), g.n, g.L
     end
     local_loads = HybridPlasmaPIC._mpi_collective_stage(comm, context, "owned marker counts") do
-        owned =
-            PencilArrays.range_local(PencilArrays.pencil(g.physical), PencilArrays.LogicalOrder())
+        owned = PencilArrays.range_local(PencilArrays.pencil(g.physical), PencilArrays.LogicalOrder())
         _pencil_rebalance_local_loads(g, species, owned, candidates, ranks)
     end
     loads = MPI.Allreduce(local_loads, +, comm)

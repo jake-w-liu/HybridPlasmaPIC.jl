@@ -854,9 +854,8 @@ function _sg_checkpoint_admission(@nospecialize(s), st::SlabGyrokineticPIC{T}) w
         throw(ArgumentError("kinetic gyrokinetic checkpoint cannot contain an adiabatic response"))
     s.populations isa Vector && length(s.populations) == length(st.owners) ||
         throw(ArgumentError("gyrokinetic checkpoint ordered population count differs"))
-    populations = GyrocentreSet{T}[
-        _sg_checkpoint_population(p, st, k) for (k, p) in enumerate(s.populations)
-    ]
+    populations =
+        GyrocentreSet{T}[_sg_checkpoint_population(p, st, k) for (k, p) in enumerate(s.populations)]
     s.rho_gc isa Array{T,3} &&
         s.phi isa Array{T,3} &&
         size(s.rho_gc) == st.g.n &&

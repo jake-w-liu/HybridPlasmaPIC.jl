@@ -38,7 +38,9 @@ end
 function _pencil_repartition_independent(destination, source)
     for a in destination.owners, b in source.owners
         HybridPlasmaPIC._particle_sets_mightalias(a, b) && throw(
-            ArgumentError("pencil repartition requires independent source and destination particles"),
+            ArgumentError(
+                "pencil repartition requires independent source and destination particles",
+            ),
         )
     end
     return nothing
