@@ -54,21 +54,15 @@ function PencilDecomposition3D(
     length(n) == 3 || throw(
         ArgumentError("PencilDecomposition3D requires exactly three grid sizes, got $(length(n))"),
     )
-    length(ranks) == 2 || throw(
-        ArgumentError(
-            "PencilDecomposition3D requires exactly two pencil rank dimensions, got $(length(ranks))",
-        ),
-    )
+    # The method above takes every other call with three grid sizes.
     throw(
         ArgumentError(
-            "PencilDecomposition3D expects three integer grid sizes and two integer ranks",
+            "PencilDecomposition3D requires exactly two pencil rank dimensions, got $(length(ranks))",
         ),
     )
 end
 
 function _pencil_decomposition3d_checked(nn::NTuple{3,Int}, rr::NTuple{2,Int}, pp::NTuple{3,Bool})
-    all(>(0), nn) || throw(ArgumentError("global pencil grid sizes must be positive, got $nn"))
-    all(>(0), rr) || throw(ArgumentError("pencil rank grid sizes must be positive, got $rr"))
     all(pp) || throw(
         ArgumentError(
             "PencilDecomposition3D requires a fully periodic 3-D domain, got periodic=$pp",

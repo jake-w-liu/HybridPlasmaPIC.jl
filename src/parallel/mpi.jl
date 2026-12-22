@@ -256,7 +256,20 @@ function _validate_mpi_checkpoint_manifest(
 ) where {D,T}
     manifest isa NamedTuple ||
         throw(ArgumentError("MPI checkpoint manifest is not a valid container"))
-    required = (:schema, :D, :T, :ncell, :L, :ranks, :periodic, :nranks, :time, :step, :rank_files)
+    required = (
+        :schema,
+        :D,
+        :T,
+        :ncell,
+        :L,
+        :ranks,
+        :periodic,
+        :nranks,
+        :time,
+        :step,
+        :rank_files,
+        :generation,
+    )
     missing = Symbol[k for k in required if !hasproperty(manifest, k)]
     if !isempty(missing)
         throw(
@@ -265,7 +278,7 @@ function _validate_mpi_checkpoint_manifest(
             ),
         )
     end
-    manifest.schema in (1, MPI_CHECKPOINT_SCHEMA_VERSION) || throw(
+    manifest.schema == MPI_CHECKPOINT_SCHEMA_VERSION || throw(
         ArgumentError(
             "MPI checkpoint schema $(manifest.schema) ≠ $(MPI_CHECKPOINT_SCHEMA_VERSION)",
         ),
@@ -289,18 +302,13 @@ function _validate_mpi_checkpoint_manifest(
         ),
     )
     foreach(_validate_mpi_checkpoint_filename, manifest.rank_files)
-    if manifest.schema == MPI_CHECKPOINT_SCHEMA_VERSION
-        haskey(manifest, :generation) ||
-            throw(ArgumentError("MPI checkpoint manifest is missing its generation"))
-        generation = _validate_mpi_checkpoint_filename(manifest.generation)
-        startswith(generation, "_hybrid_mpi_") && length(generation) > length("_hybrid_mpi_") ||
-            throw(ArgumentError("invalid MPI checkpoint generation: $generation"))
-    end
+    generation = _validate_mpi_checkpoint_filename(manifest.generation)
+    startswith(generation, "_hybrid_mpi_") && length(generation) > length("_hybrid_mpi_") ||
+        throw(ArgumentError("invalid MPI checkpoint generation: $generation"))
     return nothing
 end
 
-_mpi_checkpoint_generation_path(dir, manifest) =
-    manifest.schema == 1 ? dir : joinpath(dir, manifest.generation)
+_mpi_checkpoint_generation_path(dir, manifest) = joinpath(dir, manifest.generation)
 
 # Only the canonical writer's rank files are removed. Never recursively remove
 # a directory, so unrelated contents remain visible as a cleanup error.
@@ -308,9 +316,8 @@ function _validate_mpi_checkpoint_owned_files(dir, manifest)
     expected = Tuple(_mpi_checkpoint_rank_filename(r) for r = 1:manifest.nranks)
     Tuple(manifest.rank_files) == expected ||
         throw(ArgumentError("cannot replace an MPI checkpoint with noncanonical rank files"))
-    if manifest.schema != 1 && islink(_mpi_checkpoint_generation_path(dir, manifest))
+    islink(_mpi_checkpoint_generation_path(dir, manifest)) &&
         throw(ArgumentError("MPI checkpoint generation must not be a symbolic link"))
-    end
     return nothing
 end
 
@@ -320,10 +327,8 @@ function _remove_mpi_checkpoint_generation(dir, manifest; staged = false)
     for file in manifest.rank_files
         rm(joinpath(location, file); force = true)
     end
-    if manifest.schema != 1
-        staged && rm(joinpath(location, "manifest.tmp"); force = true)
-        rm(location)
-    end
+    staged && rm(joinpath(location, "manifest.tmp"); force = true)
+    rm(location)
     return nothing
 end
 
@@ -415,7 +420,6 @@ Collectively write scalar or ordered-collection hybrid state into a shared
 checkpoint directory. Every rank validates its state and matching species/phase
 before writing a new generation. The manifest is published only after all rank
 files close successfully. Failures before publication preserve the old checkpoint.
-MPI schema 2 uses generation directories; loading schema 1 remains supported.
 
 The directory must have exclusive access during save/load and retain the same
 grid/layout. Successful replacement removes the superseded generation. A cleanup
@@ -522,8 +526,7 @@ identity, time, step, and logical-rank identity before the destination state is
 mutated. Reads and validation finish on all ranks before any destination changes.
 A failure is rethrown on its originating rank and reported on the other ranks.
 Scalar populations and ordered collections retain their saved representation.
-Schema 1 flat files and schema 2 generation directories are accepted. After
-loading, [`mpi_step!`](@ref) can continue the run.
+After loading, [`mpi_step!`](@ref) can continue the run.
 """
 function load_mpi_checkpoint!(
     st::HybridStepper{D,T},
