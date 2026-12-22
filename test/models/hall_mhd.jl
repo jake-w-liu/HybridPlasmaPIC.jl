@@ -64,9 +64,10 @@ close_to(fields, expected; atol = 1024eps()) = all(isapprox.(fields, expected; a
         @test fields.n ≈ fill(n, grid.n) rtol = 64eps()
         @test close_to(fields.ui, transverse(grid, FLOW, u))
         @test close_to(fields.B, transverse(grid, GUIDE, b))
-        @test close_to(fields.J, transverse(grid, 0, -k * b))
-        E = map(copy, fields.E)
-        @test close_to(E, transverse(grid, -imag(conj(u) * b), electric(u, b)))
+        # The derivative of B multiplies its rounding errors by up to 15 on the plane.
+        @test close_to(fields.J, transverse(grid, 0, -k * b); atol = 4096eps())
+        E, expected = map(copy, fields.E), transverse(grid, -imag(conj(u) * b), electric(u, b))
+        @test close_to(E, expected; atol = 4096eps())
         # Ohm's law alone gives the same field.
         foreach(a -> fill!(a, 0), fields.E)
         @test hall_mhd_ohms_law!(st) === st && fields.E == E
