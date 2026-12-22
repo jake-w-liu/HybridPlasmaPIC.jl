@@ -62,9 +62,17 @@ const TRACER = 3 * (1:8)
     end
 end
 
+# A record continues in a new model exactly as in the old one.
+function check_record(model, fresh)
+    restored = H._restore_checkpoint_state!(fresh, H._checkpoint_state(model))
+    state(model) = contents(H._checkpoint_state(model))
+    @test isempty(differences(state(restored), state(model)))
+    @test isempty(differences(state(step!(restored)), state(step!(model))))
+end
+
 @testset "A moving plasma" begin
     build() = yee(shear, STREAMS; atol = 1e-3, resistivity = 1 / 16, electron_heat = 1)
-    check_restart(build, step!)
+    check_record(step!(build()), build())
 end
 
 @testset "Friction, a pulsed source and conduction in a given density" begin
@@ -168,10 +176,7 @@ moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
             @test isempty(differences(contents(part), contents(before[name])))
         end
         haskey(before, :ion_substeps) && @test after.last_physical_ion_paths == before.paths
-        restored = H._restore_checkpoint_state!(build(), H._checkpoint_state(model))
-        state(model) = contents(H._checkpoint_state(model))
-        @test isempty(differences(state(restored), state(model)))
-        @test isempty(differences(state(step!(restored)), state(step!(model))))
+        check_record(model, build())
     end
 
     origin, report = (:origin, :configuration), :last_regrid
