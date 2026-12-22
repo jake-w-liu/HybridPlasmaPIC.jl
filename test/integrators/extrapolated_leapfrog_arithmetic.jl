@@ -138,7 +138,7 @@ end
     count = Int128(2)^33
     @test H._energy_positive_interval(1.0f0, count, 24) == (0, Inf)
     @test H._energy_positive_interval(-1.0f0, count, 24) == (-Inf, 0)
-    @test H._energy_reduction_interval(1.0f0, 1.0f0, count, 24) == (-Inf, Inf)
+    @test H._energy_reduction_interval(0.0f0, 0.0f0, count, 24) == (-Inf, Inf)
     @test H._energy_reduction_interval(NaN, 1.0, Int128(2), 53) == (-Inf, Inf)
     # The spacing of the smallest numbers is absolute.
     tiny = nextfloat(0.0)
@@ -173,6 +173,18 @@ end
         @test kinetic_energy(ps) == energy
         state = H._kinetic_energy_checked((ps,), Float64, Val(true), Val(true))
         check_bounds(state, energy, half * sum(abs, big.(w); init = 0))
+    end
+    # The ordinary sums of these ions vanish, because the square of the first speed is rounded.
+    for s in (2.0^220, 2.0^300)
+        ps = ions(2.0, s .* [1, -1 - 2.0^-29], [(1 + 2.0^-30, 0, 0), (1, 0, 0)])
+        @test kinetic_energy(ps) == s * 2.0^-60
+    end
+    # The absolute values bound the error of a sum with both signs. Above 2^22 terms of Float32
+    # this bound exceeds half of their sum, and no sum is certified.
+    @test H._kinetic_energy_absolute((ions(4.0, [2, -3], velocities),), Float64) == 50u^2
+    single = (ions(4.0f0, [2, 3], velocities),)
+    for certified in (H._kinetic_energy_normal_certified, H._kinetic_energy_operations_certified)
+        @test certified(single, 50.0f0, Int128(2)) && !certified(single, 50.0f0, Int128(2)^23)
     end
     infinite = ions(1.0, [Inf, 1], velocities)
     @test kinetic_energy(infinite) == Inf
@@ -228,14 +240,16 @@ end
         @test value ≈ energy atol = 8eps() rtol = 8eps()
         s == 1 || @test value == Float64(energy)
     end
-    # The square of v, its product with w and the product m*c^2 are too small in turn.
+    # The square of v, its product with w and the product m*c^2 are too small in turn. The last
+    # weight is too small for the arithmetic that keeps the digits of 1 - v^2.
     u = 1 + 2.0^-20
     for (m, w, v, c, energy) in (
         (2.0^600, 2.0^600, 2.0^-600, 1, 0.5),
         (2.0^1000, 2.0^-1000, 2.0^-30 * u, 1, 2.0^-61 * u^2),
         (2.0^-600, 2.0^1000, 3 * 2.0^-300, 5 * 2.0^-300, 6.25 * 2.0^-200),
+        (2.0^600, 2.0^-600, near, 1, 1 / sqrt(1 - big(near)^2) - 1),
     )
-        @test kinetic_energy_relativistic(ions(m, [w], [(v, 0, 0)]), c) == energy
+        @test kinetic_energy_relativistic(ions(m, [w], [(v, 0, 0)]), c) == Float64(energy)
     end
     precise = ions(big(1.0), [3, 1], [(3, 0, 0), (0, 4, 0)])
     @test kinetic_energy_relativistic(precise, 5) ≈ big(425) / 12 rtol = 8eps(BigFloat)
@@ -316,16 +330,25 @@ const GRID = FourierGrid((4,), (2.0,)) # The cells have the size 1/2.
     check_bounds(H._stored_pressure_internal_energy(zeros(4), 1.5, (0.5,), Val(true)), 0.0)
 end
 
-# With the density a*n and the field b*B, the coefficients 2/(a*b) and 3*b^2/a^3 give the
-# pressures 2*n*|B| across and 3*n^3/|B|^2 along the field for any a and b.
+# With the density a*n and the field b*B, the coefficients 2*s/(a*b) and 3*s*b^2/a^3 give the
+# pressures 2*s*n*|B| across and 3*s*n^3/|B|^2 along the field for any a, b and s.
 @testset "The energy of gyrotropic electrons contains half the parallel pressure" begin
+    u = 1 + 2.0^-20
     for (direction, square) in (((3, 4, 12), 169), ((1, 1, 0), 2)),
         n in ([1, 2, 4, 0], [1, 2, -4, 0]),
-        (a, b) in ((1.0, 1.0), (2.0^-400, 2.0^-600), (2.0^400, 2.0^600))
+        (a, b, s) in (
+            (1.0, 1.0, 1),
+            (2.0^-400, 2.0^-600, 1),
+            (2.0^400, 2.0^600, 1),
+            # The product of a coefficient with the cube of the density or with the density
+            # itself is subnormal and loses digits.
+            (2.0^-100, 2.0^-500, 2.0^-60 * u),
+            (2.0^-60, 2.0^450, 2.0^-610 * u),
+        )
 
-        closure = CGLElectrons{Float64}(2 / a / b, 3 * (b / a)^2 / a)
+        closure = CGLElectrons{Float64}(2s / a / b, 3s * (b / a)^2 / a)
         density, B = a .* n, map(x -> fill(b * x, 4), direction)
-        integral(n) = (2 * sum(n) * sqrt(big(square)) + 3 * sum(n .^ 3) / (2 * big(square))) / 2
+        integral(n) = s * (sum(n) * sqrt(big(square)) + 3 * sum(n .^ 3) / (4 * big(square)))
         energy = Float64(integral(n))
         @test electron_internal_energy(density, B, closure, GRID) ≈ energy rtol = 16eps()
         state = H._cgl_energy_checked(density, B, closure, GRID.dx, Val(true))
@@ -334,7 +357,9 @@ end
     # The parallel pressure has no limit where the field vanishes.
     n, B = ones(4), ntuple(_ -> zeros(4), 3)
     @test electron_internal_energy(n, B, CGLElectrons{Float64}(2, 3), GRID) == Inf
-    @test electron_internal_energy(n, B, CGLElectrons{Float64}(2, 0), GRID) == 0
+    across = CGLElectrons{Float64}(2, 0)
+    @test electron_internal_energy(n, B, across, GRID) == 0
+    check_bounds(H._cgl_energy_checked(n, B, across, GRID.dx, Val(true)), 0.0)
     # Two cells have the pressure 2, although the square of their field underflows.
     weak = (B[1], [2.0^-600, 2.0^-600, 0, 0], B[3])
     @test electron_internal_energy(n, weak, CGLElectrons{Float64}(2.0^601, 0), GRID) == 2

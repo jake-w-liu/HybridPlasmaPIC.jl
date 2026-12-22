@@ -241,6 +241,9 @@ const FAULTS = [
         (6, (; heated..., finite..., strength = 0), single, idle),
         (8, (; heated..., powered...), single, ["source phase differs" => turned]),
         (10, (; heated..., scheduled...), double, FAULTS),
+        # The antenna is still off, or it has neither a field nor energy.
+        (10, (; heated..., scheduled...), (1 / 2,), []),
+        (6, (; reservoir = (energy = 0, polarity = 1)), single, []),
     )
         @test schema(first(driven(; options...))) == number
         proceed!(st, ions) = foreach(h -> step!(st, ions, h), steps)

@@ -250,18 +250,23 @@ end
         @test isempty(differences(state(st, ions), before))
     end
     fast!(st, ions) = foreach(a -> fill!(a, 1e200), (ions.v[1], st.fields.B[3]))
-    for (message, (closure, change!)) in (
-        "carried electric field must be finite" => (IDEAL, fast!),
+    next!(st, ions) = step!(st, ions, 1 / 8)
+    for (message, (advance!, closure, change!)) in (
+        "carried electric field must be finite" => (init!, IDEAL, fast!),
         "requires positive pressure or a wholly cold state" =>
-            (LIMITED, (st, _) -> st.fields.pe .= [2, 2, 0, 0]),
+            (init!, LIMITED, (st, _) -> st.fields.pe .= [2, 2, 0, 0]),
         "unequal conductivities require nonzero magnetic direction" =>
-            (first(CASES.field_aligned), (st, _) -> foreach(B -> fill!(B, 0), st.fields.B)),
-        "transport scalar populations require q = 1" => (CONDUCTING, (_, ions) -> ions.q = 2),
+            (init!, first(CASES.field_aligned), (st, _) -> foreach(B -> fill!(B, 0), st.fields.B)),
+        "transport scalar populations require q = 1" =>
+            (init!, CONDUCTING, (_, ions) -> ions.q = 2),
+        "field input must be finite" => (next!, CONDUCTING, (st, _) -> st.fields.E[1][1] = NaN),
+        "transport carried ion force must be finite" =>
+            (next!, CONDUCTING, (st, _) -> st.pressure_work.Eforce[1][1] = NaN),
     )
         st, ions = plasma(closure)
         change!(st, ions)
         before = state(st, ions)
-        @test_throws message init!(st, ions)
+        @test_throws message advance!(st, ions)
         @test isempty(differences(state(st, ions), before))
     end
 end
@@ -297,18 +302,23 @@ end
     @test recommended_dt(st; Ω_ci = 1 / 100) == magnetic()
     single = HybridStepper(FourierGrid((1,), (1.0,)), HybridModel(CONDUCTING), CIC(), 0)
     @test recommended_dt(single) == recommended_dt(single.g)
-    # The whole bound is strict, also after the division of the step by the substeps.
-    for closure in (CONDUCTING, FACES), NB in (1, 3, 7)
+    # The whole bound is strict, also after the division of the step by the substeps. For five
+    # substeps the quotient of the rounded product would be rounded up to the bound.
+    strong = FaceFluxLimitedConductingElectrons(5 / 3; kappa = 9, LIMIT...)
+    for closure in (ConductingElectrons(5 / 3; κ = 11), strong), NB in (1, 3, 5)
         st, _ = plasma(closure; nfloor = 0.5)
         fill!(st.fn, 0.5)
         dt = recommended_dt(st; NB, safety = 1, Ω_ci = 1 / 100)
         @test H._validate_conduction_substep(st, dt / NB) === nothing
         @test_throws "strict" H._validate_conduction_substep(st, nextfloat(dt / NB, 4))
     end
-    # Zero stands for a step or substep below the resolution of the grid precision.
-    @test recommend(CONDUCTING; safety = 1e-310) == recommend(CONDUCTING; safety = 1e-308) == 0
-    @test recommend(CONDUCTING; safety = nextfloat(0.0), NB = 2^62) == 0
-    @test recommend(ConductingElectrons(5 / 3; κ = 1e300); nfloor = 1e-30) == 0
+    # Zero stands for a step or substep below the resolution of the grid precision. The bounds
+    # of the last two substeps are about 1e-330 and 1e-325.
+    @test recommend(IDEAL; safety = 1e-310) == recommend(IDEAL; safety = 1e-308, NB = 2^62) == 0
+    @test recommend(CONDUCTING; safety = 1e-308) == 0
+    extreme = ConductingElectrons(5 / 3; κ = 1e300)
+    @test recommend(extreme; nfloor = 1e-30) == 0
+    @test recommend(extreme; nfloor = 1e-20, safety = 1e-5, NB = 2^62) == 0
     @test H._conduction_dt_down(Float64, Q(1 // 10)) === prevfloat(0.1)
     @test H._conduction_dt_down(Float64, Q(1 // 3)) === 1 / 3
     @test H._conduction_dt_down(Float64, 2 * Q(floatmax())) === floatmax()
@@ -365,9 +375,9 @@ end
     weighted(ions, weight) =
         ParticleSet{1,Float64}(ions.x, ions.v, weight, ions.id, ions.tag, 1.0, 1.0)
     function share_scratch!(work)
-        (; odd, nyquist, heat, cap_remaining) = work.conduction
+        (; odd, channel, heat, cap_remaining) = work.conduction
         work.conduction =
-            H._FluxLimitedConductionWorkspace{1}(odd, nyquist, heat, heat, cap_remaining)
+            H._FluxLimitedConductionWorkspace{1}(odd, odd, channel, heat, cap_remaining)
     end
     # Each function changes the stepper, its workspace or the ions and returns the ions.
     cases = (
