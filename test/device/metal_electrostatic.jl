@@ -187,10 +187,10 @@ const PAIR = (rate = 40, capacity = 6, weight = 1 / 2, seed = 7, velocity = (1, 
         @test all(==(1 // 2), [a.weight[2:end]; b.weight])
         source = diagnose(st).pair_supply
         @test (source.born, source.remaining) == (total, 6 - total)
-        fresh = 1:source.last_born
-        @test a.x[1][end+1 .- fresh] == b.x[1][end+1 .- fresh]
+        fresh = source.last_born
+        @test last(a.x[1], fresh) == last(b.x[1], fresh)
         for ps in (a, b), c = 1:3
-            @test all(==(PAIR.velocity[c]), ps.v[c][end+1 .- fresh])
+            @test all(==(PAIR.velocity[c]), last(ps.v[c], fresh))
         end
         expected = markers((a, b))
         rho, E = solve(shape, expected, N, L / N)
@@ -253,7 +253,8 @@ const DAMAGES = [
     "time differs from its fixed step history" => saved -> (; saved..., time = 1.0f0),
     "exceed native range" => saved -> (; saved..., last_impulse = saved.last_impulse .* Inf32),
     "population order differs" => saved -> (; saved..., species = []),
-    "restored state" => saved -> (; saved..., fields = (; saved.fields..., Ex = -saved.fields.Ex)),
+    "restored state" =>
+        saved -> (; saved..., fields = (; saved.fields..., Ex = -saved.fields.Ex)),
 ]
 const RUNS = (
     plain = (SPARSE[1:1], (;)),
