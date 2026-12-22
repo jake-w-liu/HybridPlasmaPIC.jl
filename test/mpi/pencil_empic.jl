@@ -233,7 +233,7 @@ end
     # In very strong fields, the derivatives exceed the largest number, or particles move as fast
     # as light within the rounding error.
     for (message, strength, options) in (
-        ("finite materialized curl", 1e308, (;)),
+        ("materialized curl", 1e308, (;)),
         ("subluminal", 1e100, (; relativistic = true)),
     )
         strong = rest(; options...)
