@@ -196,11 +196,7 @@ end
         FieldAlignedFluxLimitedConductingElectrons(; mass..., along...) =>
             FieldAlignedFluxLimitedConductingElectrons(; mass..., along..., alpha = 0.3),
         FieldAlignedSpitzerConductingElectrons(; mass..., along...) =>
-            FieldAlignedSpitzerConductingElectrons(;
-                mass...,
-                along...,
-                reference_temperature = 2,
-            ),
+            FieldAlignedSpitzerConductingElectrons(; mass..., along..., reference_temperature = 2),
         TENSOR => CGLElectrons(0.1, 0.4, 1, 1),
     ]
     for (closure, other) in closures

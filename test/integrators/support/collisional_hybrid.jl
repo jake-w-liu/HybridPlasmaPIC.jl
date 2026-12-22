@@ -49,8 +49,7 @@ function follow!(
     exchange! = Returns(nothing),
 )
     h, previous = eltype(inner.fields.n)(dt), inner.last_dt[]
-    collide!(dt) =
-        collide_coulomb!(species, inner.g, dt; COULOMB..., coulomb_log = logarithm, rng)
+    collide!(dt) = collide_coulomb!(species, inner.g, dt; COULOMB..., coulomb_log = logarithm, rng)
     work = zeros(BigFloat, 4)
     if split === :coulomb_field_coulomb
         function half!(lag)

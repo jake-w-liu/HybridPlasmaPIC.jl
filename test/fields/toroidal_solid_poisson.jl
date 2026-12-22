@@ -44,7 +44,7 @@ function manufactured(counts, T)
     potential = zeros(T, length(charge))
     r = toroidal_solid_poisson!(potential, mesh, charge)
     exact = [Float64(1 - x^2 - z^2) for (x, z) in t.meridian]
-    return maximum(abs, (potential .- exact)[t.free]), 1 - Float64(r.energy) / (6pi^2)
+    return maximum(abs, (potential.-exact)[t.free]), 1 - Float64(r.energy) / (6pi^2)
 end
 
 @testset "The solution converges with the second order in $T" for T in (Float32, Float64)

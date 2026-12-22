@@ -157,7 +157,7 @@ end
     flow, conduction = state.electron_adiabatic, state.electron_adiabatic_conduction
     @test flow.entropy_after == tracer && all(==(3), flow.number_after)
     heat = Q(49 // 3) / 16 * Q(STEP) * 6
-    @test sum(conduction.nodal_heat[iszero.(x)]) == heat == -sum(conduction.nodal_heat[x .> 0])
+    @test sum(conduction.nodal_heat[iszero.(x)]) == heat == -sum(conduction.nodal_heat[x.>0])
     @test isapprox(conduction.entropy_production, heat * 6 // 16; rtol = 1e-30)
     stored = (conduction.entropy_after .^ 2 - tracer .^ 2) / (3 // 2)
     @test maximum(abs, stored - conduction.nodal_heat) <= 1e-28

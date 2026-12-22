@@ -113,9 +113,8 @@ end
         @test H._mixed_qdot(field, old, op) == exact((c, I) -> Q(field[c][I]) * Q(old[c][I]))
         work, norm = exact((c, I) -> Q(field[c][I]) * change(c, I)), exact((c, I) -> change(c, I)^2)
         @test H._mixed_actual_difference(field, new, old, op) == (work, norm)
-        defect = maximum(
-            abs(change(c, I) + Q(beta[c][I])) for c = 1:3 for I in CartesianIndices(op.n)
-        )
+        defect =
+            maximum(abs(change(c, I) + Q(beta[c][I])) for c = 1:3 for I in CartesianIndices(op.n))
         @test H._mixed_subtraction_defect(old, new, beta) == defect
         @test iszero(defect) == whole
         source, image = vec(old[1]), vec(new[1])
@@ -135,8 +134,7 @@ end
     project_mixed_field!(feasible, input, op, work)
     old = map(copy, out)
     field(; options...) = () -> project_mixed_field!(out, input, op, work; options...)
-    rate(B = feasible; options...) =
-        () -> project_mixed_rate!(out, input, B, op, work; options...)
+    rate(B = feasible; options...) = () -> project_mixed_rate!(out, input, B, op, work; options...)
     check_inputs(
         "field equation/constraint/work/energy gate" => field(; rtol = 1e-30),
         "field equation/constraint/work/energy gate" => field(; work_rtol = 1e-30),
@@ -150,8 +148,7 @@ end
         "projection needs a positive tolerance" => field(; rtol = 0),
         "projection work_rtol must be" => field(; work_rtol = NaN),
         "projection state_atol must be" => rate(; state_atol = -1),
-        "storage roles must be independent" =>
-            () -> project_mixed_field!(input, input, op, work),
+        "storage roles must be independent" => () -> project_mixed_field!(input, input, op, work),
         "storage roles must be independent" =>
             () -> project_mixed_field!(out, work.candidate, op, work),
         "mixed input crosses a finite" => rate(map(a -> a ./ 0, input)),

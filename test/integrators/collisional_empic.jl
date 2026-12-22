@@ -60,8 +60,16 @@ const CASES = (
         2,
     ),
     events = (LINE, CIC(), true, CALENDAR, INTEGER, (0.1, 0.05, 0.05), SWAPPED, 7),
-    event_halves =
-        (LINE, CIC(), false, CALENDAR, (; INTEGER..., HALVES...), (CAP, CAP), SWAPPED, 3),
+    event_halves = (
+        LINE,
+        CIC(),
+        false,
+        CALENDAR,
+        (; INTEGER..., HALVES...),
+        (CAP, CAP),
+        SWAPPED,
+        3,
+    ),
     coupled = (LINE, CIC(), true, COUPLED, FULL, (CAP, CAP), SHORTER, 5),
     two_sided = (LINE, TSC(), false, COUPLED, (; FULL..., HALVES...), (CAP, CAP), SHORTER, 9),
 )
@@ -126,9 +134,10 @@ function collide_at_boundary!(collide!, known, species)
     offsets = electromagnetic_diagnostics(known, species).velocity_time_offsets
     turn = curl!(map(zero, known.B), E, g)
     B = map((b, r) -> b .- known.last_sub_dt[] / 2 .* r, known.B, turn)
-    shift!(sign) = foreach(species, offsets) do ps, offset
-        iszero(offset) || kick!(ps, E, B, g, shape, -sign * offset)
-    end
+    shift!(sign) =
+        foreach(species, offsets) do ps, offset
+            iszero(offset) || kick!(ps, E, B, g, shape, -sign * offset)
+        end
     work = collide_in_phase!(collide!, shift!, species)
     schedule = known.collection.schedule
     # A model with a calendar would refuse velocities that others have changed.
@@ -190,13 +199,11 @@ function check_work(name, st, species, works, total, first_energy)
         two && @test near(flat(d.closing_coulomb), works[2])
     elseif works !== nothing
         @test near([d.last_synchronous_collision_work, d.last_carried_collision_work], sum(works))
-        cumulative =
-            [d.cumulative_synchronous_collision_work, d.cumulative_carried_collision_work]
+        cumulative = [d.cumulative_synchronous_collision_work, d.cumulative_carried_collision_work]
         @test near(cumulative, total)
         @test haskey(d, :last_initial_carried_collision_work) == two
         two || return
-        initial =
-            [d.last_initial_synchronous_collision_work, d.last_initial_carried_collision_work]
+        initial = [d.last_initial_synchronous_collision_work, d.last_initial_carried_collision_work]
         @test near(initial, works[1])
     elseif name === :subcycled
         @test d.collision_last_duration == T(CAP)

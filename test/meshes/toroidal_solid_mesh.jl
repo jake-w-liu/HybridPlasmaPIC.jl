@@ -90,9 +90,10 @@ end
         return markers(places, fill((0, 0, 0), 20); weight = rand(rng, 20), law...)
     end
     charge = toroidal_solid_charge(mesh, collect(species))
-    moment(f) = sum(species) do p
-        return sum(i -> Q(p.q) * Q(p.weight[i]) * f(Q(p.x[1][i]), Q(p.x[2][i])), 1:20)
-    end
+    moment(f) =
+        sum(species) do p
+            return sum(i -> Q(p.q) * Q(p.weight[i]) * f(Q(p.x[1][i]), Q(p.x[2][i])), 1:20)
+        end
     meridian = toroidal_solid_topology(mesh).meridian
     for f in ((x, z) -> 1, (x, z) -> x, (x, z) -> z)
         @test sum(charge .* [f(x...) for x in meridian]) == moment(f)

@@ -147,10 +147,8 @@ end
         options...,
     )
     # The plasma or its magnetic field ends at x = 3.
-    for (density, field) in (
-        (x -> x < 3 ? 1.0 : NaN, x -> ALONG),
-        (x -> 1.0, x -> x < 3 ? ALONG : HERE),
-    )
+    for (density, field) in
+        ((x -> x < 3 ? 1.0 : NaN, x -> ALONG), (x -> 1.0, x -> x < 3 ? ALONG : HERE))
         ended = short(density, field)
         @test ended.status === :invalid_medium
         @test 2 < ended.x[1, end] < 3

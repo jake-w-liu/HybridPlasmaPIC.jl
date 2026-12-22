@@ -243,8 +243,7 @@ end
         "background density must be finite" => () -> build(; background_density = Inf),
         "unsupported adaptive EMPIC" => () -> build(; particle_boundary = :lossy),
         "budget must be a nonnegative Int" => () -> build(; max_wall_contacts = -1),
-        "requires a PEC face" =>
-            () -> build(; periodic = PERIODIC, particle_boundary = :capture),
+        "requires a PEC face" => () -> build(; periodic = PERIODIC, particle_boundary = :capture),
         "violates bulk Gauss" => () -> build(; electric = many),
         "ordinary 3D particle vectors" => () -> build([ParticleSet{3,Float32}(1; q = 1, m = 1)]),
         "velocity must be finite" => () -> build([swarm((good[1], (1, NaN, 1)))]),
@@ -257,8 +256,7 @@ end
         "zero conductivity" => () -> build(; multirate_dt = STEP, conductivity = 1),
         "closed reflecting boundaries" =>
             () -> build(; multirate_dt = STEP, particle_boundary = :open),
-        "max_multirate_substeps" =>
-            () -> build(; multirate_dt = STEP, max_multirate_substeps = 0),
+        "max_multirate_substeps" => () -> build(; multirate_dt = STEP, max_multirate_substeps = 0),
         "below CFL" => () -> build(; multirate_dt = 1),
     )
 end

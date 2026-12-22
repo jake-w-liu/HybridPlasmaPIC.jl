@@ -268,8 +268,7 @@ end
     thermal(input) = build(; thermal_inflow = input)
     all_faces = ((true, true), (true, true), (true, true))
     check_inputs(
-        "requires capture or open" =>
-            () -> empic(residents(); collector_faces = all_faces),
+        "requires capture or open" => () -> empic(residents(); collector_faces = all_faces),
         "requires Boolean lower/upper pairs" => build(collector_faces = 1),
         "periodic faces cannot collect" => build(collector_faces = all_faces),
         "requires particle_boundary=:open" =>

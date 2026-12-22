@@ -73,7 +73,7 @@ function bounce(laws; relativistic = false)
             law === nothing && continue
             slows = law isa NamedTuple && law.law === :restitution
             u[d] *= slows ? -Q(law.coefficient) : -1
-            slows && haskey(law, :tangential) && (u[1:3 .!= d] *= Q(law.tangential))
+            slows && haskey(law, :tangential) && (u[(1:3) .!= d] *= Q(law.tangential))
         end
         return u ./ gamma(1, u)
     end

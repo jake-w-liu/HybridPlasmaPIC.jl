@@ -183,8 +183,7 @@ end
         "dx and half dx must be normal" => build((3, 4), (3floatmin(), 1.0)),
         "nearest rounding and gradual underflow" =>
             () -> without_subnormals(build((3, 4), (1.0, 1.0))),
-        "axis must be between 1 and 2" =>
-            () -> mixed_derivative_transpose!(out[1], v[1], op, 3),
+        "axis must be between 1 and 2" => () -> mixed_derivative_transpose!(out[1], v[1], op, 3),
         "mixed input shape must be" => curl(out, triple(() -> ones(4, 3))),
         "mixed output shape must be" => curl(triple(() -> ones(4, 3)), v),
         "mixed input crosses a finite" => curl(out, (field(), field(Inf), field())),

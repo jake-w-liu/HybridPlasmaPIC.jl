@@ -296,8 +296,7 @@ end
     streams(rows...) = start(; neutral_streams = rows)
     still, gas = (0, 0, 0), (mass = 1, velocity = (0, 0, 0), rng = Xoshiro(8))
     elastic(; more...) = start(; elastic_neutral = (; gas..., more...))
-    recoil(; more...) =
-        elastic(; inventory = 1, cross_section = 1, thermal_energy = 1, more...)
+    recoil(; more...) = elastic(; inventory = 1, cross_section = 1, thermal_energy = 1, more...)
     impact(mass, fraction) =
         start(; impact_recoil = (neutral_mass = mass, electron_fraction = fraction))
     function changed(change!)
@@ -340,10 +339,11 @@ end
             () -> start(; impact_recoil = (; neutral_mass = 5)),
         "strictly between zero and one" => () -> impact(5, 1),
         "must exactly equal represented electron plus ion mass" => () -> impact(4, 1 / 2),
-        "requires its own reaction source" => () -> start(;
-            impact_recoil = (neutral_mass = 5, electron_fraction = 1 / 2),
-            elastic_neutral = (; gas..., nσ = 1),
-        ),
+        "requires its own reaction source" =>
+            () -> start(;
+                impact_recoil = (neutral_mass = 5, electron_fraction = 1 / 2),
+                elastic_neutral = (; gas..., nσ = 1),
+            ),
         "electron and ion populations" => () -> ionizing(UNIT, species[1:1]; base...),
         "ordinary Vector particle storage" => () -> ionizing(UNIT, map(viewed, species); base...),
         "opposite electron and ion charges" => () -> ionizing(UNIT, reverse(species); base...),

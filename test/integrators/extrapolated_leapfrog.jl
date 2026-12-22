@@ -153,7 +153,8 @@ end
     conducting = [
         "checkpoint pe must be stored as Array" => put(p -> view(p, :), :pe),
         "checkpoint electron pressure must be finite and nonnegative" => put(-, :pe, 1),
-        "unsupported electron conduction checkpoint policy" => put(3, :conduction_policy_version),
+        "unsupported electron conduction checkpoint policy" =>
+            put(3, :conduction_policy_version),
         "checkpoint transport_policy_version 2 ≠ 1" => put(2, :transport_policy_version),
         "conduction tags require a flux-limited closure" => merged(; conduction_saturation = 0),
         "Eforce must be stored as three Array" => put(E -> E[1:2], :Eforce),

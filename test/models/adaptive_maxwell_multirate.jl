@@ -41,20 +41,16 @@ media_of(mesh) = layered(mesh)[(:permittivity, :permeability)]
     # The step is symmetric in time: with a reversed magnetic field it leads back.
     model = build(1)
     there = diagnose(step!(model))
-    @test there.level_intervals == [
-        (level = 0, substeps = 1, dt = STEP),
-        (level = 1, substeps = 2, dt = STEP / 2),
-    ]
+    @test there.level_intervals ==
+          [(level = 0, substeps = 1, dt = STEP), (level = 1, substeps = 2, dt = STEP / 2)]
     @test (there.time, there.step, there.finest_step, there.last_dt) == (STEP, 1, 2, STEP)
     @test energy(there) == stored(there) && there.splitting_work != 0
     back = diagnose(step!(init!(model, there.electric, -there.magnetic), STEP))
     @test largest(back.electric - e) < 1e-15 && largest(back.magnetic + b) < 1e-14
 end
 
-@testset "A uniform current only lowers the electric field, partitions = $count" for count in (
-    nothing,
-    3,
-)
+@testset "A uniform current only lowers the electric field, partitions = $count" for count in
+                                                                                     (nothing, 3)
     topology = topology_of(; periodic = PERIODIC)
     options = (sourced = true, partitions = count)
     model = AdaptiveMaxwellMultirate(topology; DIAGONAL..., options...)
@@ -300,7 +296,8 @@ end
         (source, "starts at a different nodal charge") => () -> step!(source, currents[2]),
         (source, "belongs to a different topology") => () -> step!(source, foreign),
         (source, "invalid count of remaining") => () -> advance_maxwell_subcycles!(source, 3),
-        (source, "invalid count of remaining") => () -> advance_maxwell_subcycles!(source, true),
+        (source, "invalid count of remaining") =>
+            () -> advance_maxwell_subcycles!(source, true),
     )
     for ((model, message), operation) in invalid
         check_rejected(operation, message, model)

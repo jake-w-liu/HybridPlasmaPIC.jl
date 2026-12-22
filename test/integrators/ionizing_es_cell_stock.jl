@@ -181,14 +181,12 @@ end
         "requires a common cell velocity" =>
             () -> start4(; neutral_cell_transport = :ballistic_periodic),
         "one entry per periodic grid cell" => () -> start4(; neutral_cell_supply = fill(1, 3)),
-        "neutral_cell_supply must be finite" =>
-            () -> start4(; neutral_cell_supply = [1, 1, 1, -1]),
+        "neutral_cell_supply must be finite" => () -> start4(; neutral_cell_supply = [1, 1, 1, -1]),
         "neutral_cell_exhaust must be a finite nonnegative real" =>
             () -> start4(; neutral_cell_exhaust = [1, 1, 1, "1"]),
         "schedule requires times and rates" =>
             () -> start4(; neutral_cell_exhaust = fill((; times = (0, 1)), 4)),
-        "schedule needs nonnegative rates" => () -> start4(;
-            neutral_cell_supply = fill((times = (0, 1), rates = (1, -1)), 4),
-        ),
+        "schedule needs nonnegative rates" =>
+            () -> start4(; neutral_cell_supply = fill((times = (0, 1), rates = (1, -1)), 4)),
     )
 end

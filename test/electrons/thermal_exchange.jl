@@ -263,10 +263,8 @@ end
 @testset "A step that cannot heat the ions changes nothing, $name" for name in SOME
     lonely!(fields, species) = species[2].weight[2:3] .= 0
     frozen!(fields, species) = fill!(fields.pe, 0)
-    for (message, prepare!) in (
-        "single positive marker cannot receive" => lonely!,
-        "singular mixed cold" => frozen!,
-    )
+    for (message, prepare!) in
+        ("single positive marker cannot receive" => lonely!, "singular mixed cold" => frozen!)
         st, species = start(name; prepare!)
         check_rejected(() -> step!(st, species, CAP), message, st, species)
     end

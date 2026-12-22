@@ -27,7 +27,7 @@ end
         (Float64, 1),
         (Float64, 1e200),
     ),
-    Nr in 3:6
+    Nr = 3:6
 
     g = ToroidalGrid(3scale, scale, Nr, 5, 7; T)
     R(r, θ) = g.R0 + r * cos(θ)
@@ -74,7 +74,7 @@ end
         "minor radius a must be finite" => () -> ToroidalGrid(3, 0, 8, 8, 8),
         "R0 must exceed a" => () -> ToroidalGrid(1, 1, 8, 8, 8),
         "concrete AbstractFloat" => () -> ToroidalGrid(3, 1, 8, 8, 8; T = AbstractFloat),
-        "spacings must remain" => () -> ToroidalGrid(3, 1f-45, 8, 8, 8; T = Float32),
+        "spacings must remain" => () -> ToroidalGrid(3, 1.0f-45, 8, 8, 8; T = Float32),
         "r must be finite" => () -> to_cartesian(g, Inf, 0, 0),
         "θ must be finite" => () -> to_cartesian(g, 0.5, NaN, 0),
         "φ must be finite" => () -> to_cartesian(g, 0.5, 0, Inf),

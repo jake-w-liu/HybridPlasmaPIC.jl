@@ -48,9 +48,10 @@ end
 # What the particles contribute at one time: force, charge density, current density and power.
 function stage(g, shape, light, p, x, v, E, B)
     dx, D = g.L ./ g.n, length(g.n)
-    near(i, cell, d) = sum(-1:1) do image
-        spline(shape, abs(x[i, d] / dx[d] - g.index[cell, d] + image * g.n[d]))
-    end
+    near(i, cell, d) =
+        sum(-1:1) do image
+            spline(shape, abs(x[i, d] / dx[d] - g.index[cell, d] + image * g.n[d]))
+        end
     W = [prod(d -> near(i, cell, d), 1:D) for i in axes(x, 1), cell in axes(g.index, 1)]
     e, b = W * E, W * B
     force = stack(axes(v, 1); dims = 1) do i

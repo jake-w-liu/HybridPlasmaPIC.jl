@@ -140,8 +140,7 @@ end
     zero3 = (0, 0, 0)
     ps, middle = resident(cloud(Val(2), 3)), (vector(9), vector(9))
     before = host((arrays(ps)..., middle...))
-    gathered(E, B = triple(); dt = DT, xmid = middle) =
-        () -> push_gathered!(ps, E, B, dt; xmid)
+    gathered(E, B = triple(); dt = DT, xmid = middle) = () -> push_gathered!(ps, E, B, dt; xmid)
     late = vector()
     copyto!(late, Float32[0, 0, Inf])
     uniform(; E = zero3, B = zero3, dt = DT) = () -> push_uniform!(ps, E, B, dt)

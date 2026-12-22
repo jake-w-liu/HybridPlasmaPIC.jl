@@ -149,8 +149,7 @@ end
         "interval clock/materialization differs" => interval(raise, :addition_defect),
         "accepted-trial work counters differ" => interval(2, :costs, :trials),
         "source/force/field/rounding replay" => interval(raise, :work, :particle_work),
-        "calendar/retry history differs" =>
-            phase(1 / 8, :interval, 4) ∘ phase(Q(1 // 8), :last, 4),
+        "calendar/retry history differs" => phase(1 / 8, :interval, 4) ∘ phase(Q(1 // 8), :last, 4),
         "ending physical fields differ" => put(raise, :fields, :Jx, 1),
         "ending particles differ" => put(raise, :species, 1, :tag, 1),
         "counters omit actual" => counter(raise, :trials),

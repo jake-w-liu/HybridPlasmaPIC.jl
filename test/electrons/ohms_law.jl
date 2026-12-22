@@ -69,10 +69,8 @@ miss(found, expected, T) =
     @test miss(f.J, J, T) <= 256
 end
 
-@testset "The stress of gyrotropic electrons, $T" for (T, s) in (
-    (Float32, 2.0f0^120),
-    (Float64, 2.0^1016),
-)
+@testset "The stress of gyrotropic electrons, $T" for (T, s) in
+                                                      ((Float32, 2.0f0^120), (Float64, 2.0^1016))
     # A transform of the large pressures would leave the range of the numbers.
     g, B = FourierGrid(CELLS, T.(LENGTHS)), ntuple(c -> T.(reshape(FIELD[:, c], CELLS)), 3)
     for scale in (1, s), floor in (1e-12, 1.4)
@@ -100,10 +98,8 @@ end
 @testset "Products outside the range of the numbers still give the field" begin
     # The two products of the flow and the field cancel, or there is only one of them.
     large = 2.0^600
-    for (u, B, expected) in (
-        ((0, large, large), (0, large, large), 0),
-        ((0, large, 0), (0, 0, large), -Inf),
-    )
+    for (u, B, expected) in
+        (((0, large, large), (0, large, large), 0), ((0, large, 0), (0, 0, large), -Inf))
         f = HybridFields{1,Float64}((4,))
         f.n .= 1
         foreach(fill!, (f.ui..., f.B...), (u..., B...))

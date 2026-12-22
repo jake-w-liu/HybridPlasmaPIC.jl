@@ -17,8 +17,12 @@ const CAP = 0.1
 # The number at the end identifies the format of the files in the guide.
 const CASES = (
     lie = (LINE, CIC(), (; rng = Xoshiro(5), coulomb_log = 1.5), 1),
-    synchronous =
-        (PLANE, PCS(), (; SYNCHRONOUS..., rng = MersenneTwister(6), coulomb_log = LOGARITHMS), 2),
+    synchronous = (
+        PLANE,
+        PCS(),
+        (; SYNCHRONOUS..., rng = MersenneTwister(6), coulomb_log = LOGARITHMS),
+        2,
+    ),
     accounted = (BOX, TSC(), (; ACCOUNTED..., rng = Xoshiro(7), coulomb_log = LOGARITHMS), 3),
 )
 
@@ -72,10 +76,11 @@ function follow!(known, species, dt, rng, logarithm, split)
     end
     budgets = [budget(species, known.E, g)]
     note() = push!(budgets, budget(species, known.E, g))
-    kick!() = foreach(species) do ps
-        E = gather_vector!(map(zero, ps.v), known.E, ps, g, shape)
-        foreach((v, e) -> v .+= h / 2 * ps.q / ps.m .* e, ps.v, E)
-    end
+    kick!() =
+        foreach(species) do ps
+            E = gather_vector!(map(zero, ps.v), known.E, ps, g, shape)
+            foreach((v, e) -> v .+= h / 2 * ps.q / ps.m .* e, ps.v, E)
+        end
     collide!(h / 2)
     note()
     kick!()

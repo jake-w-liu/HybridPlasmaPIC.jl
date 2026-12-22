@@ -191,8 +191,7 @@ moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
         "remesh target configuration differs" => put(2STEP, :configuration, :dt),
         "remesh checkpoint has a physical increment" => put(e -> e .+ 1, :phase, :electric),
         "remesh checkpoint receipt differs" => put(raise, report, :step),
-        "invalid electron pressure mesh work" =>
-            put(raise, report, :electron_pressure, :mesh_work),
+        "invalid electron pressure mesh work" => put(raise, report, :electron_pressure, :mesh_work),
         "clock differs from fixed-step replay" => later,
         "origin has a different Hall policy" => put(0, :origin, :schema_version),
         "origin configuration differs" => put(2STEP, origin..., :dt),

@@ -23,8 +23,7 @@ function drawn(rng, electrons, dt, area, E_iz, density_and_gas)
     for p in eachindex(electrons.weight)
         density, g = density_and_gas(p)
         iszero(density) && continue
-        u = iszero(heat(g)) ? drift(g) :
-            drift(g) .+ thermal_speed(g) .* ntuple(_ -> randn(rng), 3)
+        u = iszero(heat(g)) ? drift(g) : drift(g) .+ thermal_speed(g) .* ntuple(_ -> randn(rng), 3)
         energy = Float64(sum(abs2, velocity(electrons, p) .- Q.(u)) / 4)
         energy > E_iz || continue
         rand(rng) < -expm1(-dt * density * area(energy) * 2sqrt(energy)) && push!(events, (p, u))
