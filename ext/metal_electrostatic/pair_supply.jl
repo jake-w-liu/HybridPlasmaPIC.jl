@@ -251,7 +251,7 @@ end
     # grid. The device path contains no Float64 values or division.
     draw = words[1] >> 8
     raw = Float32(draw) * 5.960464477539063f-8 * L
-    # Asks the integer whether the product may be zero, for the reason given at `_mes_bath_weighted`.
+    # Asks the integer whether the product may be zero, for the reason at `_mes_bath_weighted`.
     resolved = _mes_supported(raw) && (!_mes_zero(raw) || iszero(draw))
     return (raw == L ? 0.0f0 : raw), resolved
 end
