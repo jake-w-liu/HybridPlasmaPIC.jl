@@ -172,7 +172,7 @@ end
         "periodic face/edge/corner" =>
             () -> square(((0, (1, 1)), (1, (1, 1))); periodic = (true, false)),
         "outside its admitted physical box" => () -> H._camr_locate(mesh, (Q(1), Q(3))),
-        "constraint cache changed" => () -> H._camr_validate(changed),
+        "constraint cache changed" => () -> cartesian_amr_patch_ghosts(changed, 1),
         "ghost patch index" => () -> cartesian_amr_patch_ghosts(mesh, 4),
         "ghost layers" => () -> cartesian_amr_patch_ghosts(mesh, 1; layers = -1),
     )

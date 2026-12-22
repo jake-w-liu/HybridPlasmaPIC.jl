@@ -92,6 +92,7 @@ end
         (st, species) -> step!(st, species, 1 / 4);
         refused = [
             "contains unsupported fields" => put(0, :extra),
+            "missing required fields: E" => s -> (; (k => s[k] for k in keys(s) if k != :E)...),
             "family/schema/phase" => put(:staggered, :phase),
             "policies must match" => put(3, :configuration, :ratio),
             "ordered species count" => put(species -> species[1:1], :species),
@@ -118,17 +119,18 @@ end
     st, species = model()
     before = saved_state(st, species)
     @test isempty(differences(saved_state(step!(st, species, 0), species), before))
-    # Bounds: the time step times the plasma frequency is below 2, and no particle comes near
-    # a plate.
+    # The time step times the plasma frequency must be below 2. No particle may reach a plate in
+    # the strongest possible field of 1/2 + 1 + 2. In this field, the light ion moves by
+    # 3h + 7h²/4, which is less than its distance of 7/2 up to a step of 0.797.
     for (message, h) in (
         "finite and nonnegative" => -1,
         "must not round to zero" => 1 // big(10)^400,
         "zero-field rest-mode bound" => 2,
-        "physical-wall exclusion tube" => 1.25,
+        "physical-wall exclusion tube" => 0.8,
     )
         check_rejected(() -> step!(st, species, h), message, st, species)
     end
-    step!(st, species, 1 / 4)
+    step!(st, species, 3 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
     live = merge(H._checkpoint_state(st, species), (; st.E))
     check_rejected("detached from live/private storage", st, species) do
@@ -150,6 +152,8 @@ end
         "composite binding storage changed" => (st, _) -> pop!(st._binding[].counts),
         "ownership-bin storage changed" => (st, _) -> pop!(st._binding[].bins.species),
         "component binding storage changed" => (st, _) -> st._binding[].components[1] = (),
+        "invalid composite ownership offsets" => (st, _) -> st._binding[].bins.offsets[2] = 0,
+        "invalid composite phase or clock" => (st, _) -> st.time[] = -1,
     )
         st, species = model()
         @test_throws message (change!(st, species); step!(st, species, 1 / 4))
@@ -162,6 +166,7 @@ end
         "weights must be finite and nonnegative" => refuse(s -> s[1].weight[1] = -1),
         "positions and velocities must be finite" => refuse(s -> s[1].v[1][1] = NaN),
         "stored-zero transverse velocities" => refuse(s -> s[1].v[2][1] = 1),
+        "strictly inside (0,L)" => refuse(s -> s[1].x[1][1] = 8),
         "electric field materialization" => refuse(s -> (s[1].q = 1e200; s[1].weight[1] = 1e200)),
         "potential materialization" => refuse(s -> s[1].weight[1] = 1e308),
     )

@@ -81,6 +81,8 @@ end
     function solution(n)
         mesh = CartesianAMRHierarchy((n, n), (1.0, 1.0), ((0, (2, 2)),))
         source, data = load(p -> 2 * sum(parabola, p), mesh), operator(mesh)
+        # A charge on a grounded side changes nothing.
+        source[first(mesh.boundary)] = 1
         phi, report = H._acq_solve(data, source, 1e-12, 1e-14, 0)
         largest = maximum(abs, source[mesh.free])
         @test report.solved && report.source_norm == largest && report.iterations <= 2 * length(phi)
@@ -122,10 +124,16 @@ end
     phi, _ = H._acq_solve(data, load(_ -> -8 // 9, mesh), 64eps(Float32), 0.0f0, 0)
     @test eltype(phi) === Float32
     @test H._acq_raw_potential(data, phi) ≈ exact rtol = 1024eps(Float32)
+    # The mean field of a cell is the field at its center.
+    centers = [(lower .+ upper) ./ 2 for (lower, upper) in zip(mesh.lower, mesh.upper)]
+    means = H._acq_means(data, mesh, phi)
+    @test means[1] ≈ [-2 / 3 - 4y / 9 for (_, y) in centers] rtol = 1024eps(Float32)
+    @test means[2] ≈ [1 - 4x / 9 for (x, _) in centers] rtol = 1024eps(Float32)
 
     # A box with insulated sides, the potential x - 2y - xyz and a full tensor.
     ε = [3 1 1//2; 1 2 -1; 1//2 -1 4]
     mesh = CartesianAMRHierarchy((2, 2, 2), (2.0, 2.0, 2.0), ((0, (2, 2, 2)),); neumann = true)
+    @test H._acq_tensor_determinant(H._acq_material_entry(ε, Val(3))) == 31 // 2
     slope((x, y, z)) = [1 - y * z, -2 - x * z, -x * y]
     density((x, y, z)) = 2 * (ε[1, 2] * z + ε[1, 3] * y + ε[2, 3] * x)
     # Outward flux at the corners of each side, with the lower tangential axis first.
