@@ -58,6 +58,8 @@ const STEPS = (
     # Powers of the wavenumber, or the number of substeps times the step, leave the range.
     ((1e-100,), (; d_i = 1e-100, ηH = 1e-300, Ω_ci = 1e101)),
     ((0.5,), (; NB = typemax(Int), Ω_ci = 1e-300)),
+    # The ratio of damping and frequency leaves the range.
+    ((0.5,), (; η = 1e-300, Ω_ci = 1e15)),
 )
 grid(dx) = FourierGrid(map(_ -> 4, dx), 4 .* dx)
 
@@ -182,6 +184,8 @@ end
     message = "fixed timestep clock cannot reach the saved step"
     check_inputs(
         message => () -> replay(one(T), 2^bits + 1),
+        # Half a unit advances only a clock whose last digit is odd.
+        message => () -> replay(one(T), 5, T(2)^bits + 2),
         message => () -> replay(floatmax(T), 2),
         message => () -> replay(zero(T), 1),
     )

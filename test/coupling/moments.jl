@@ -121,12 +121,13 @@ end
         @test all(<=(allowed), stack(map(p -> roundings(p, expected), P)))
     end
     # Negative weights can represent a correction of a distribution.
-    ps, g = pair(1.0, 0.0, 2.0)
-    ps.weight[2] = -0.5
-    # The density is 1/2 and the momentum 3, and the second moment 2, before the division by dx.
+    ps, _ = pair(1.0, 0.0, 2.0)
+    ps.weight[2] = -0.25
+    g = FourierGrid((3,), (1.5,))
+    # Before the division by dx the density is 3/4, the momentum 5/2 and the second moment 3.
     for work in (nothing, zeros(2))
-        P = pressure_tensor!(ntuple(_ -> zeros(2), 6), ps, g, NGP(); work, nfloor = 1e-3)
-        @test all(p -> isapprox(p, [2 * (2 - 9 / 0.5), 0]; rtol = 8eps()), P)
+        P = pressure_tensor!(ntuple(_ -> zeros(3), 6), ps, g, NGP(); work, nfloor = 1e-3)
+        @test all(p -> isapprox(p, [2 * (3 - 2.5^2 / 0.75), 0, 0]; rtol = 8eps()), P)
     end
 end
 

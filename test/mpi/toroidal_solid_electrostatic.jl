@@ -22,14 +22,14 @@ const ELECTRONS = (
     (8, 2, (0.2, 0.2, 0.3), (0, 0, 5)),
 )
 
-function torus(particle_boundary; options...)
-    function population(q, m, rows)
-        cartesian = map(rows) do (id, weight, place, (radial, toroidal, axial))
-            s, c = sincospi(2 * place[3])
-            id, weight, place, (c * radial - s * toroidal, s * radial + c * toroidal, axial)
-        end
-        return particles(3, q, m, cartesian)
+function population(q, m, rows)
+    cartesian = map(rows) do (id, weight, place, (radial, toroidal, axial))
+        s, c = sincospi(2 * place[3])
+        id, weight, place, (c * radial - s * toroidal, s * radial + c * toroidal, axial)
     end
+    return particles(3, q, m, cartesian)
+end
+function torus(particle_boundary; options...)
     mesh = ToroidalSolidGrid((2, 8); R0 = 3, a = 1, T = Float64)
     species = [population(1, 2, IONS), population(-1, 1 / 4, ELECTRONS)]
     return ToroidalSolidElectrostaticPIC(mesh, species; particle_boundary, options...)
@@ -86,6 +86,27 @@ end
         check_ranks(divided(torus(boundary); checkpoint = raw), serial)
         check_ranks(divided(torus(boundary); checkpoint = archive, archive = true), serial)
     end
+end
+
+@testset "The ranks agree on contacts at the end of a step" begin
+    # Each rank has a neutral particle that reaches the top Z = 1 of a box when the step ends.
+    # The box is [2, 4] x [-1, 1], and the four radii of the contacts are rounded differently.
+    corners = [(2, -1), (4, -1), (4, 1), (2, 1), (3, 0)]
+    mesh = ToroidalSolidGrid(corners, [(1, 2, 5), (2, 3, 5), (3, 4, 5), (4, 1, 5)]; R0 = 3)
+    rows = ntuple(k -> (k, 1, (0.1, 0.5, (2k - 1) / 8), (0, k, 4)), 4)
+    fresh() = init!(
+        ToroidalSolidElectrostaticPIC(
+            mesh,
+            [population(0, 1, rows)];
+            particle_boundary = :specular,
+        ),
+    )
+    serial, model = fresh(), divided(fresh())
+    foreach(st -> step!(st, DT), (serial, model))
+    @test serial.owners[1].x[2] == ones(4)
+    wall = check_ranks(model, serial).last_report.specular
+    @test wall.contacts == 4
+    @test 0 < wall.max_endpoint_snap <= eps()
 end
 
 @testset "The ranks continue a run from their file" begin
