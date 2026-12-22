@@ -99,7 +99,8 @@ end
     end
     setprecision(BigFloat, 12) do
         w = BigFloat[1; fill(big(2.0)^-13, 5000)]
-        @test H._coulomb_normalized_mean(w, w[1]) ≈ exact(w) rtol = big(2.0)^-12
+        # Half a unit of the last of 12 digits.
+        @test abs(Rational{BigInt}(H._coulomb_normalized_mean(w, w[1])) / exact(w) - 1) <= 2^-12
         ps = ParticleSet{1,BigFloat}(2)
         ps.v[1] .= (1, -1)
         collide_coulomb!(ps, 100, 1; rng = Xoshiro(3))
@@ -139,7 +140,7 @@ end
         "relative speed exceeds" => (collide(), pair([0.9M, 0.9M, 0], [0, 0, 0])),
         # The difference of the velocities turns from the second axis to the first one.
         "scattered velocity must be finite" => (
-            collide(M, M; rng = Draws(:uniform => 0.5, :uniform => 0.25)),
+            collide(M, M; rng = Draws(:normal => sqrt(0.8^3 * M), :uniform => 0.25)),
             pair([0.9M, 0.4M, 0], [0.9M, -0.4M, 0]),
         ),
         "sampled scattering angle must be finite" =>

@@ -199,7 +199,8 @@ end
             (collide(), [plasma()[1], ParticleSet{1,Float64}(1)]),
         "species mass must be finite and positive" => (collide(), changed(s -> s[1].m = 0)),
         "species charge must be finite" => (collide(), changed(s -> s[1].q = Inf)),
-        "position x[2][3] must be finite" => (collide(), changed(s -> s[1].x[2][3] = NaN)),
+        "positions must contain only finite values" =>
+            (collide(), changed(s -> s[1].x[2][3] = NaN)),
         "particle 3 velocity component 2 must be finite" =>
             (collide(), changed(s -> s[2].v[2][3] = Inf)),
         "weights must be finite" => (collide(), changed(s -> s[2].weight[3] = -1)),
@@ -240,6 +241,6 @@ end
         contents(collide_coulomb!(plasma(), grid, 0.1; options..., rng, workspace))
     end
     @test species[1] == species[2]
-    collide!(species, rng) = collide_coulomb!(species, grid, 0.1; options..., rng, workspace)
-    @test allocations(collide!, plasma(), Xoshiro(2)) == 0
+    rng = Xoshiro(2)
+    @test allocations(collide_coulomb!, plasma(), grid, 0.1; options..., rng, workspace) == 0
 end
