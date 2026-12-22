@@ -46,16 +46,17 @@ function _sh_configuration(st)
         refresh_norm = :relative_block_max_no_absolute_tolerance,
     )
 end
-function _sh_checkpoint_keys(s, expected)
+# A saved record can have any type. Without @nospecialize, each new type compiles the checks again.
+function _sh_checkpoint_keys(@nospecialize(s), expected)
     s isa NamedTuple && keys(s) == expected ||
         throw(ArgumentError("sheared checkpoint keys/schema do not match"))
     return nothing
 end
-function _sh_checkpoint_configuration(s, st)
-    physical = (species = s.species, beta = s.beta, fields = s.fields, last_report = s.last_report)
-    return _validate_checkpoint_configuration(physical, st, s.configuration)
-end
-function _sh_checkpoint_population(s, st::ShearedPeriodicHybridPIC{T}, k) where {T}
+function _sh_checkpoint_population(
+    @nospecialize(s),
+    st::ShearedPeriodicHybridPIC{T},
+    k,
+) where {T}
     _sh_checkpoint_keys(s, _SH_PARTICLE_KEYS)
     s.x isa NTuple{3,Vector{T}} &&
         s.v isa NTuple{3,Vector{T}} &&
@@ -93,11 +94,13 @@ function _sh_relative_block(saved, prepared, rtol)
         throw(ArgumentError("saved sheared derived field failed its relative refresh gate"))
     return nothing
 end
-function _sh_checkpoint_admission(s, st::ShearedPeriodicHybridPIC{T}) where {T}
-    _sh_bind(st, st.owners; values = false)
+
+# Check a saved state and compute its fields again. The endpoint stage then holds its particles
+# and its flux.
+function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) where {T}
     _sh_checkpoint_keys(s, _SH_CHECKPOINT_KEYS)
     s.integrator === :sheared_periodic_hybrid &&
-        s.schema === 1 &&
+        s.schema === 2 &&
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported sheared checkpoint family/schema/phase"))
@@ -112,41 +115,14 @@ function _sh_checkpoint_admission(s, st::ShearedPeriodicHybridPIC{T}) where {T}
     populations = [_sh_checkpoint_population(p, st, k) for (k, p) in enumerate(s.species)]
     s.beta isa NTuple{3,Array{T,3}} && typeof(s.fields) === typeof(st.fields) ||
         throw(ArgumentError("sheared checkpoint field precision/storage differs"))
-    _sh_checkpoint_keys(s.fields, keys(st.fields))
-    field_arrays = (s.beta..., _sh_field_arrays(s.fields)...)
-    all(a -> size(a) == st.g.n && all(isfinite, a), field_arrays) &&
+    fields = (s.beta..., _sh_field_arrays(s.fields)...)
+    all(a -> size(a) == st.g.n && all(isfinite, a), fields) &&
         all(>(0), s.fields.n) &&
         all(>(0), s.fields.ninv) || throw(
         ArgumentError(
             "sheared saved fields must be finite matching arrays with positive density/reciprocal",
         ),
     )
-    arrays = Any[s.species, s.configuration.metric, field_arrays...]
-    for p in populations
-        append!(arrays, _sh_particle_arrays(p))
-    end
-    live = _sh_storage_arrays(st)
-    _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
-        value isa AbstractArray && push!(live, value)
-    end
-    for i in eachindex(arrays)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-                throw(ArgumentError("incoming shear physical/configuration storage roles overlap"))
-        end
-        any(a -> _particle_arrays_mightalias(arrays[i], a), live) && throw(
-            ArgumentError(
-                "incoming shear state overlaps live public/private/readonly/plan storage",
-            ),
-        )
-    end
-    _sh_checkpoint_configuration(s, st)
-    return populations
-end
-
-function _sh_checkpoint_data(s, st::ShearedPeriodicHybridPIC)
-    populations = _sh_checkpoint_admission(s, st)
-    # Refresh calculations validate the stored physical fields.
     _sh_copy!(st.work.endpoint, populations, s.beta)
     _sh_prepare!(st, st.work.endpoint)
     isequal(s.fields.n, st.work.fields.n) && isequal(s.fields.Ji, st.work.fields.Ji) ||
@@ -161,7 +137,7 @@ function _sh_checkpoint_data(s, st::ShearedPeriodicHybridPIC)
     end
     return populations
 end
-function _validate_checkpoint_state(s, st::ShearedPeriodicHybridPIC)
+function _validate_checkpoint_state(@nospecialize(s), st::ShearedPeriodicHybridPIC)
     _sh_checkpoint_data(s, st)
     return nothing
 end
@@ -171,9 +147,9 @@ function _checkpoint_state(st::ShearedPeriodicHybridPIC, species::AbstractVector
     fields = NamedTuple{keys(st.fields)}(map(values(st.fields)) do value
         value isa Tuple ? map(copy, value) : copy(value)
     end)
-    saved = (
+    return (
         integrator = :sheared_periodic_hybrid,
-        schema = 1,
+        schema = 2,
         configuration = _sh_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
@@ -195,15 +171,13 @@ function _checkpoint_state(st::ShearedPeriodicHybridPIC, species::AbstractVector
         last_dt = st.last_dt,
         last_report = st.last_report,
     )
-    _sh_checkpoint_configuration(saved, st)
-    return saved
 end
-function _restore_checkpoint_state!(st::ShearedPeriodicHybridPIC, species::AbstractVector, incoming)
+function _restore_checkpoint_state!(
+    st::ShearedPeriodicHybridPIC,
+    species::AbstractVector,
+    @nospecialize(saved),
+)
     _sh_bind(st, species; values = false)
-    # Check the incoming graph before detachment can hide storage overlap.
-    _sh_checkpoint_admission(incoming, st)
-    saved = deepcopy(incoming)
-    # Field replay leaves the admitted endpoint coordinates and flux intact.
     populations = _sh_checkpoint_data(saved, st)
     return _sh_publish!(
         st,

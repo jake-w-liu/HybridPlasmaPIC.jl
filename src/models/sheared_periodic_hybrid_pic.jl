@@ -151,133 +151,21 @@ function _sh_particle(p::ParticleSet{3,T}; values = true) where {T}
     return nothing
 end
 
-function _sh_work_arrays(w)
-    out = Any[
-        _sh_field_arrays(w.fields)...,
-        w.moments...,
-        w.Bcov...,
-        w.Ecov...,
-        w.curl...,
-        w.gradient...,
-        w.lapJ...,
-        w.hats...,
-    ]
-    for stage in (w.old, w.trial, w.endpoint)
-        push!(out, stage.species)
-        append!(out, stage.beta)
-        for p in stage.species
-            append!(out, _sh_particle_arrays(p))
-        end
-    end
-    for rate in w.rates
-        push!(out, rate.particles)
-        append!(out, rate.beta)
-        for p in rate.particles
-            append!(out, (p.x..., p.v...))
-        end
-    end
-    return out
-end
-function _sh_storage_arrays(st)
-    out = Any[
-        st.owners,
-        st._counts,
-        st._qm,
-        st._weights,
-        st._components,
-        st.mesh._s,
-        st.beta...,
-        _sh_field_arrays(st.fields)...,
-    ]
-    for p in st.owners
-        append!(out, _sh_particle_arrays(p))
-    end
-    append!(out, st._weights)
-    append!(out, _sh_work_arrays(st.work))
-    append!(
-        out,
-        (
-            st.g.cbuf,
-            st.g.tbuf,
-            st.g.abuf,
-            st.g.sbuf,
-            st.g.midx...,
-            st.g.kfull...,
-            st.g.kvec...,
-            st.g.ik...,
-        ),
-    )
-    return out
-end
-function _sh_storage(st)
-    arrays = _sh_storage_arrays(st)
-    _particle_arrays_overlap(arrays) && throw(
-        ArgumentError("sheared public/private/readonly/FFT roles must have independent storage"),
-    )
-    _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
-        if value isa AbstractArray &&
-           !any(a -> a === value, (st.g.cbuf, st.g.tbuf, st.g.abuf, st.g.sbuf))
-            any(a -> _particle_arrays_mightalias(value, a), arrays) &&
-                throw(ArgumentError("sheared storage overlaps retained FFT plan storage"))
-        end
-    end
+function _sh_independent(species)
+    arrays = [a for p in species for a in _sh_particle_arrays(p)]
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("sheared particle components must have independent storage"))
     return nothing
 end
-function _sh_work_geometry(st)
-    N = length(st.owners)
-    all(a -> length(a) == N, (st._counts, st._qm, st._weights, st._components)) ||
-        throw(DimensionMismatch("sheared fixed inventory geometry changed"))
-    all(
-        a -> size(a) == st.g.n,
-        (
-            st.beta...,
-            _sh_field_arrays(st.fields)...,
-            _sh_field_arrays(st.work.fields)...,
-            st.work.moments...,
-            st.work.Bcov...,
-            st.work.Ecov...,
-            st.work.curl...,
-            st.work.gradient...,
-            st.work.lapJ...,
-            st.work.hats...,
-        ),
-    ) || throw(DimensionMismatch("sheared field/work geometry changed"))
-    for stage in (st.work.old, st.work.trial, st.work.endpoint)
-        length(stage.species) == N && all(a -> size(a) == st.g.n, stage.beta) ||
-            throw(DimensionMismatch("sheared private stage geometry changed"))
-        for k in eachindex(stage.species)
-            p = stage.species[k]
-            _sh_particle(p; values = false)
-            nparticles(p) == st._counts[k] &&
-                isequal((p.q, p.m), st._qm[k]) &&
-                isequal(p.weight, st._weights[k]) ||
-                throw(ArgumentError("sheared private stage inventory changed"))
-        end
-    end
-    for rate in st.work.rates
-        length(rate.particles) == N && all(a -> size(a) == st.g.n, rate.beta) ||
-            throw(DimensionMismatch("sheared private rate geometry changed"))
-        for k in eachindex(rate.particles)
-            p = rate.particles[k]
-            all(a -> length(a) == st._counts[k], (p.x..., p.v...)) ||
-                throw(DimensionMismatch("sheared private rate component count changed"))
-        end
-    end
-    return nothing
-end
-function _sh_bind(st::ShearedPeriodicHybridPIC, species; values = true)
+
+# The model keeps the particle sets and their vectors. So a call checks only what the owner of
+# the particles can change: the order of the sets and the number and values of their particles.
+function _sh_bind(st::ShearedPeriodicHybridPIC, species::AbstractVector; values = true)
     _boris_accuracy_mode() ||
         throw(ArgumentError("sheared hybrid requires nearest rounding and gradual underflow"))
-    species isa AbstractVector ||
-        throw(ArgumentError("sheared populations must be an ordered vector"))
-    Base.require_one_based_indexing(species)
-    st.g === st.mesh.logical || throw(ArgumentError("sheared logical grid binding changed"))
-    _shear_geometry(st.mesh)
     length(species) == length(st.owners) ||
         throw(DimensionMismatch("sheared population count changed"))
-    _sh_work_geometry(st)
-    for k in eachindex(st.owners)
-        p = species[k]
+    for (k, p) in enumerate(species)
         p === st.owners[k] || throw(ArgumentError("sheared population identity/order changed"))
         _sh_particle(p; values)
         nparticles(p) == st._counts[k] &&
@@ -287,7 +175,6 @@ function _sh_bind(st::ShearedPeriodicHybridPIC, species; values = true)
         all(pair -> pair[1] === pair[2], zip(_sh_particle_arrays(p), st._components[k])) ||
             throw(ArgumentError("sheared public particle leaf identities changed"))
     end
-    _sh_storage(st)
     return nothing
 end
 function _sh_acquire(st)
@@ -297,9 +184,8 @@ function _sh_acquire(st)
 end
 function _sh_report(report::ShearedHybridFieldReport{T}) where {T}
     values = (report.divergence, report.tolerance, report.source_norm)
-    all(x -> !isnan(x) && x >= 0, values) &&
+    all(>=(0), values) &&
         report.divergence <= report.tolerance &&
-        !report.source_risk &&
         report.range_resolved === all(isfinite, values) ||
         throw(ArgumentError("sheared accepted field receipt is malformed or not Faraday ready"))
     return nothing
@@ -350,13 +236,13 @@ function ShearedPeriodicHybridPIC(
 ) where {T<:Union{Float32,Float64}}
     _boris_accuracy_mode() ||
         throw(ArgumentError("sheared hybrid requires nearest rounding and gradual underflow"))
-    _shear_geometry(mesh)
     Base.require_one_based_indexing(species)
     isempty(species) && throw(ArgumentError("sheared hybrid requires at least one population"))
     all(p -> p isa _ElectrostaticHostParticle{3,T}, species) ||
         throw(ArgumentError("sheared ions must be ordinary host populations at grid precision"))
     owners = _ElectrostaticHostParticle{3,T}[p for p in species]
     foreach(_sh_particle, owners)
+    _sh_independent(owners)
     any(p -> any(>(0), p.weight), owners) ||
         throw(ArgumentError("sheared collection must carry positive full-f charge"))
     temp = _require_finite_nonnegative_real("sheared Te", Te, T)
@@ -402,7 +288,7 @@ function ShearedPeriodicHybridPIC(
         beta[1][I] = _shear_linear(initial[1], -mesh._s[I[2]], initial[2])
         beta[2][I], beta[3][I] = initial[2], initial[3]
     end
-    st = ShearedPeriodicHybridPIC{T,typeof(g),typeof(mesh),typeof(fields)}(
+    return ShearedPeriodicHybridPIC{T,typeof(g),typeof(mesh),typeof(fields)}(
         g,
         mesh,
         IsothermalElectrons{T}(temp),
@@ -424,8 +310,6 @@ function ShearedPeriodicHybridPIC(
         nothing,
         false,
     )
-    _sh_bind(st, species)
-    return st
 end
 
 function _sh_copy!(stage, species, beta)
@@ -455,13 +339,8 @@ function _sh_prepare!(st, stage)
 end
 
 # True continuous Lorentz derivative: no duration, finite-step map, rounded
-# q/m or prematurely rounded/cancelled cross product enters this owner.
+# q/m or prematurely rounded/cancelled cross product enters this owner. All operands are finite.
 function _sheared_lorentz_rate(q::T, m::T, E, v, B) where {T}
-    all(isfinite, (q, m, E..., v..., B...)) && m > 0 || throw(
-        ArgumentError(
-            "sheared Lorentz derivative requires finite original operands and positive mass",
-        ),
-    )
     return ntuple(Val(3)) do c
         j, k = mod1(c + 1, 3), mod1(c + 2, 3)
         rate, resolved = _lorentz_row_certified(q, m, E[c], v[j], B[k], v[k], B[j])

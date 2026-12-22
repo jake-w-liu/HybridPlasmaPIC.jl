@@ -127,7 +127,7 @@ use a different method; their conservation results do not transfer here.
 
 ## Checkpoint and archive
 
-Checkpoints use schema 1 of the `:sheared_periodic_hybrid` family. They store
+Checkpoints use schema 2 of the `:sheared_periodic_hybrid` family. They store
 the metric cache, fixed policies, all ion leaves and provenance, `beta`, every
 public field, clock and last report. Configuration and inventory must match the
 destination. Restore re-deposits density and current, checks the other fields

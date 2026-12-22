@@ -21,7 +21,6 @@ struct ShearedHybridFieldReport{T}
     divergence::T
     tolerance::T
     source_norm::T
-    source_risk::Bool
     range_resolved::Bool
 end
 
@@ -97,7 +96,7 @@ function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     residual <= tolerance ||
         throw(ArgumentError("sheared magnetic flux failed its fresh divergence gate"))
     values = map(x -> _from_exact(T, x), (residual, tolerance, reference))
-    return ShearedHybridFieldReport{T}(values..., false, all(isfinite, values))
+    return ShearedHybridFieldReport{T}(values..., all(isfinite, values))
 end
 
 function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}

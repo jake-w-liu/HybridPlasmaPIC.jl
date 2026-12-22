@@ -8,7 +8,7 @@ import MPI
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart
 export change_manifest, contents, differences, saved_state
-export in_directory, on_rank
+export in_directory, on_rank, without_subnormals
 
 include("testset_report.jl")
 
@@ -51,6 +51,21 @@ Return what each rank must report when only rank `origin` finds an error. That r
 own `message`. The others learn that another rank failed instead of waiting for it.
 """
 on_rank(origin, message) = _rank() == origin ? message : "another"
+
+"""
+    without_subnormals(f)
+
+Call `f()` while the processor replaces subnormal numbers by zero, which the exact arithmetic of
+the package cannot use. In a distributed test only rank 1 does so.
+"""
+function without_subnormals(@nospecialize(f))
+    set_zero_subnormals(!ON_RANKS || _rank() == 1)
+    try
+        return f()
+    finally
+        set_zero_subnormals(false)
+    end
+end
 
 # Write a checkpoint and return the file with the state of this rank. A serial model writes
 # one file, and so does a distributed model that collects its state on one rank. The others

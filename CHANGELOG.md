@@ -825,6 +825,11 @@ records which capabilities have test and CI evidence, and the
   every rank (schema 2), and schema 1 is no longer read.
   [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
 
+- The sheared periodic hybrid model no longer checks its own private arrays before every step
+  and at every restart. `ShearedHybridFieldReport` lost the field `source_risk`, which was
+  always false, so its checkpoints have schema 2, and schema 1 is no longer read.
+  [Periodic shear](docs/SHEARED_PERIODIC_HYBRID.md)
+
 - The slab gyrokinetic model has one type for all collision laws. Switching on a law no longer
   compiles the whole solver again.
 

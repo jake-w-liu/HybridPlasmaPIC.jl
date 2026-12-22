@@ -14,7 +14,6 @@ function load_sheared_uniform!(
 ) where {T}
     _boris_accuracy_mode() ||
         throw(ArgumentError("sheared loading requires nearest rounding and gradual underflow"))
-    _shear_geometry(mesh)
     _sh_particle(p; values = false)
     g = mesh.logical
     M = _require_positive_intlike("particles_per_axis", particles_per_axis)
@@ -25,21 +24,7 @@ function load_sheared_uniform!(
     length(velocity) == 3 ||
         throw(DimensionMismatch("physical loading velocity requires three components"))
     drift = ntuple(c -> _require_finite_real("loading velocity", velocity[c], T), 3)
-    arrays = _sh_particle_arrays(p)
-    geometry = (mesh._s, g.cbuf, g.tbuf, g.abuf, g.sbuf, g.midx..., g.kfull..., g.kvec..., g.ik...)
-    for i in eachindex(arrays)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-                throw(ArgumentError("loading particle leaves must be independent"))
-        end
-        any(a -> _particle_arrays_mightalias(arrays[i], a), geometry) &&
-            throw(ArgumentError("loading leaves overlap geometry or Fourier work"))
-    end
-    _visit_checkpoint_objects((g.plan, g.iplan)) do value
-        value isa AbstractArray &&
-            any(a -> _particle_arrays_mightalias(a, value), arrays) &&
-            throw(ArgumentError("loading leaves overlap retained FFT plan storage"))
-    end
+    _sh_independent((p,))
     Q = _exact_rational
     weight = _shear_round(
         T,

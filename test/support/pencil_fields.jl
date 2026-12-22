@@ -47,13 +47,3 @@ end
 
 "Return `value` on rank 1 and `usual` on every other rank."
 faulty(value, usual) = RANK == 1 ? value : usual
-
-"Call `f()` while rank 1 replaces subnormal numbers by zero, which no model accepts."
-function without_subnormals(f)
-    set_zero_subnormals(RANK == 1)
-    try
-        return f()
-    finally
-        set_zero_subnormals(false)
-    end
-end

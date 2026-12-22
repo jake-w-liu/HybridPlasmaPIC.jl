@@ -17,9 +17,6 @@ const Q = H._exact_rational
             @test to_cartesian(mesh, point) == to_logical(mesh, point) == point
         end
     end
-    altered = PeriodicShearGrid(FourierGrid((3, 3, 3), (4.0, 12.0, 4.0)); amplitude = 1)
-    altered._s[1] = 0
-    @test_throws "metric cache changed" to_cartesian(altered, (1, 1, 2))
 end
 
 # The double-double shortcuts must return the exact value rounded once.
@@ -48,6 +45,11 @@ end
         # Products below the normal range leave the shortcut.
         tiny = 4floatmin(T)
         @test H._shear_drift_rate(tiny, one(T) / 2, tiny) == tiny / 2
+        @test_throws "logical position rate" H._shear_drift_rate(zero(T), tiny, tiny)
+        scale = sqrt(tiny) / 64
+        e, w, b = scale^2 .* vector(), scale .* vector(), scale .* vector()
+        exact = ntuple(c -> once((Q(e[c]) + cross(w, b, c)) / Q(scale)), 3)
+        @test H._sheared_lorentz_rate(1 / scale, one(T), e, w, b) == exact
         mesh = PeriodicShearGrid(FourierGrid((5, 5, 5), T.((5, 7, 5))); amplitude = T(0.3))
         for y in T.(0:0.37:7)
             _, cosine = sincospi(2 * (y / T(7)))
@@ -219,18 +221,29 @@ end
 end
 
 @testset "A restart repeats the run, and a damaged file is refused" begin
+    changed(changes) = state -> merge(state, changes)
+    each_set(changes) = s -> merge(s, (; species = [merge(p, changes) for p in s.species]))
     check_restart(
         wave,
         (st, species) -> step!(st, species, 1 / 8);
         refused = [
-            "clock" => state -> merge(state, (; time = 2.0, last_dt = 3.0)),
-            "configuration" => state -> merge(state, (; configuration = nothing)),
-            "field receipt" => state -> merge(state, (; last_report = nothing)),
-            "density" => state -> (state.fields.n[1] = 2; state),
-            "refresh gate" => state -> (state.fields.E[1][1] = 2; state),
+            "keys/schema" => changed((; extra = 1)),
+            "family/schema/phase" => changed((; schema = 1)),
+            "configuration" => changed((; configuration = nothing)),
+            "clock types" => changed((; step = 1.0)),
+            "clock/completed interval" => changed((; time = 2.0, last_dt = 3.0)),
+            "field receipt" => changed((; last_report = nothing)),
+            "malformed" => changed((; last_report = ShearedHybridFieldReport(2.0, 1.0, 1.0, true))),
+            "population count" => changed((; species = [])),
+            "keys/schema" => each_set((; extra = 1)),
+            "ordinary population" => each_set((; q = 1)),
             "population inventory" => state -> (state.species[1].weight[1] = 2; state),
             "values must be finite" => state -> (state.species[1].v[1][1] = NaN; state),
             "half-open" => state -> (state.species[1].x[1][1] = -1; state),
+            "precision/storage" => changed((; beta = nothing)),
+            "finite matching arrays" => state -> (state.fields.ninv[1] = 0; state),
+            "density/current" => state -> (state.fields.n[1] = 2; state),
+            "refresh gate" => state -> (state.fields.E[1][1] = 2; state),
         ],
     )
 end
@@ -244,21 +257,41 @@ end
     check_rejected(() -> step!(st, species, Inf), "finite", st, species)
     check_rejected(() -> step!(st, species[1:1], 1 / 8), "count changed", st, species)
     check_rejected(() -> step!(st, reverse(species), 1 / 8), "order changed", st, species)
+    check_rejected(() -> init!(st, reverse(species)), "order changed", st, species)
     step!(st, species, 1 / 8)
     check_rejected(() -> step!(st, species, eps() / 64), "advance the clock", st, species)
     # From here on the model itself is damaged.
+    vectors = species[1].v
+    species[1].v = map(copy, vectors)
+    @test_throws "leaf identities" step!(st, species, 1 / 8)
+    species[1].v = vectors
     species[1].x[1][1] = LENGTHS[1]
     @test_throws "half-open" step!(st, species, 1 / 8)
     species[1].weight[1] = 0
     @test_throws "inventory changed" step!(st, species, 1 / 8)
     st.busy = true
-    @test_throws "already in use" step!(st, species, 1 / 8)
-
-    function uniform(; q = 1, options...)
-        ions = ParticleSet{3,Float64}(45; q)
-        return load_sheared_uniform!(ions, wave_mesh(); number_density = 1, options...)
+    for use in (
+        () -> init!(st),
+        () -> step!(st, species, 1 / 8),
+        () -> sheared_hybrid_diagnostics(st),
+        () -> save_checkpoint("unused", st),
+        () -> load_checkpoint!(st, "unused"),
+        () -> archive_run("unused", st; rng_seed = 1),
+        () -> load_archive!(st, "unused"),
+    )
+        @test_throws "already in use" use()
     end
+
+    load!(ions; options...) =
+        load_sheared_uniform!(ions, wave_mesh(); number_density = 1, options...)
+    uniform(; q = 1, options...) = load!(ParticleSet{3,Float64}(45; q); options...)
     model(ions; Te = 0, options...) = ShearedPeriodicHybridPIC(wave_mesh(), ions; Te, options...)
+    windows(n) = ntuple(_ -> view(zeros(45), :), n)
+    provenance = (UInt64.(1:45), zeros(UInt32, 45))
+    views = ParticleSet{3,Float64}(windows(3), windows(3), windows(1)..., provenance..., 1, 1)
+    short, shared = uniform(), uniform()
+    pop!(short.tag)
+    shared.x = (shared.x[1], shared.x[1], shared.x[3])
     idle, weightless = model([uniform()]), uniform()
     weightless.weight .= 0
     divergent, _ = wave()
@@ -271,6 +304,12 @@ end
         "survive conversion" =>
             () -> PeriodicShearGrid(FourierGrid((3, 3, 3), (1f0, 1f0, 1f0)); amplitude = 1e-60),
         "existing particles" => () -> uniform(; particles_per_axis = 2),
+        "ordinary Vector" => () -> load!(views),
+        "independent storage" => () -> load!(shared),
+        "ordinary host" => () -> model([views]),
+        "counts differ" => () -> model([short]),
+        "independent storage" => () -> model([shared]),
+        "shear component" => () -> model([uniform()]; B0 = (floatmax(), -floatmax(), 0)),
         "finite positive stored" => () -> uniform(; q = -1),
         "at least one population" => () -> model(ParticleSet{3,Float64}[]),
         "positive full-f charge" => () -> model([weightless]),
@@ -281,4 +320,17 @@ end
     # Beside a normal product, an underflowing one does not reduce the accuracy of -u x B.
     mixed = init!(model([uniform(; velocity = (tiny, 0, 1 / 8))]; B0 = (1, 0, tiny)))
     @test maximum(abs, mixed.fields.E[2] .+ 1 / 8) <= 128eps()
+    # The divergence of a uniform field and its tolerance are both exactly zero.
+    @test step!(mixed, mixed.owners, 0) === mixed
+
+    mesh, ions = wave_mesh(), uniform()
+    without_subnormals() do
+        check_inputs(
+            "gradual underflow" => () -> wave_mesh(),
+            "gradual underflow" => () -> to_cartesian(mesh, (1, 1, 1)),
+            "gradual underflow" => () -> load_sheared_uniform!(ions, mesh; number_density = 1),
+            "gradual underflow" => () -> ShearedPeriodicHybridPIC(mesh, [ions]; Te = 0),
+            "gradual underflow" => () -> init!(idle),
+        )
+    end
 end
