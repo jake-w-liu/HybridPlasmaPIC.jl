@@ -1,0 +1,470 @@
+# The pressure stages of the hybrid step, the rounding of its Runge-Kutta sums and its half kicks.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+# Four cells of a periodic box of the length 2pi hold ions of the density one, which are so
+# heavy that their drift along x never changes. The electron pressure 1 + real(c*WAVE) is a wave
+# of the wavenumber one, and the complex number c obeys an ordinary differential equation.
+const CELL, DRIFT, TILTED = pi / 2, 2.0, (0.6, 0.48, 0.64)
+const TURN = [1, im, -1, -im] # This is cis(x).
+const WAVE = [1 - im, 1 + im, -1 + im, -1 - im] # This is sqrt(2)*cis(x - pi/4).
+
+function plasma(
+    closure;
+    c = 0.5,
+    p = 1 .+ real.(c .* WAVE),
+    drift = DRIFT,
+    field = TILTED,
+    scale = 1,
+    options...,
+)
+    g = FourierGrid((4,), (2pi * scale,))
+    ions = ParticleSet{1,Float64}(4; m = 2.0^60)
+    load_lattice!(ions, (0.0,), g.L, g.n)
+    set_density_weight!(ions, 1, g)
+    fill!(ions.v[1], drift)
+    st = HybridStepper(g, HybridModel(closure; options...), CIC(), 4)
+    foreach((B, value) -> B .= value, st.fields.B, field)
+    st.fields.pe .= p
+    # The wave of the parallel pressure of gyrotropic electrons is a quarter period ahead.
+    closure isa EvolvingCGLElectrons && (st.fields.cgl_dp .= 1 .+ real.(im * c .* WAVE))
+    return init!(st, ions), ions
+end
+
+function runge_kutta(rate, y, h)
+    first = rate(y)
+    second = rate(y + h / 2 * first)
+    third = rate(y + h / 2 * second)
+    return y + h / 6 * (first + 2second + 2third + rate(y + h * third))
+end
+
+close_to(values, expected) = all(isapprox.(values, expected; atol = 64eps()))
+
+# The drift carries the pressure along, and conduction damps it.
+drifting(damping) = (c, h) -> runge_kutta(c -> -(im * DRIFT + damping) * c, c, h)
+
+# One over the limited heat flux is one over the classical flux plus one over the saturated flux.
+const LIMIT = (; electron_mass = 1 / 4, alpha = 0.3)
+heat_flux(κ, gradient, p) = inv(inv(κ * gradient) + inv(0.3 * p * sqrt(4p)))
+
+# At a real c the pressure is 1 + c at two neighboring nodes and 1 - c at the others, and its
+# gradient has the size c everywhere. `share` is the part of the flux along x.
+spectral(κ, share = 1) =
+    (c, h) -> runge_kutta(
+        c -> -2 / 3 * share * sum(p -> heat_flux(κ(p), c, p), (1 + c, 1 - c)) / 2,
+        c,
+        h,
+    )
+
+# Heat crosses every second face. The hot side limits it, and each half of a substep is one
+# step of the strong-stability-preserving Runge-Kutta method of the second order.
+through_faces(κ) = function (c, h)
+    euler(c) = c - h / 2 * 2 / 3 / CELL * heat_flux(κ(c), 2c / CELL, 1 + c)
+    for _ = 1:2
+        c = (c + euler(euler(c))) / 2
+    end
+    return c
+end
+
+const REST = (; drift = 0)
+const CASES = (
+    ideal = (EvolvingElectrons(5 / 3), drifting(0), (;)),
+    gyrotropic = (EvolvingCGLElectrons(), drifting(0), (; field = (1, 0, 0))),
+    conducting = (ConductingElectrons(5 / 3; κ = 3), drifting(2), (;)),
+    # The field makes the angle with cosine 0.6 with x.
+    field_aligned = (
+        FieldAlignedConductingElectrons(5 / 3; κ_parallel = 3, κ_perpendicular = 0.5),
+        drifting(2 / 3 * (0.5 + 2.5 * 0.36)),
+        (;),
+    ),
+    limited = (FluxLimitedConductingElectrons(5 / 3; kappa = 3, LIMIT...), spectral(p -> 3), REST),
+    field_aligned_limited = (
+        FieldAlignedFluxLimitedConductingElectrons(5 / 3; κ_parallel = 5, LIMIT...),
+        spectral(p -> 3, 0.6),
+        REST,
+    ),
+    field_aligned_Spitzer = (
+        FieldAlignedSpitzerConductingElectrons(5 / 3; κ_parallel = 5, LIMIT...),
+        spectral(p -> 3p^2.5, 0.6),
+        REST,
+    ),
+    faces = (
+        FaceFluxLimitedConductingElectrons(5 / 3; kappa = 3, LIMIT...),
+        through_faces(c -> 3),
+        REST,
+    ),
+    # The conductivity of a face contains 4*T1*T2/(T1 + T2)^2.
+    joint_faces = (
+        JointFaceFluxLimitedConductingElectrons(5 / 3; kappa_parallel = 3, LIMIT...),
+        through_faces(c -> 3 * (1 - c^2)),
+        REST,
+    ),
+)
+
+@testset "The pressure of the electrons obeys its reduced equation, $name" for name in keys(CASES)
+    closure, substep, options = CASES[name]
+    (; drift, field) = merge((; drift = DRIFT, field = TILTED), options)
+    st, ions = plasma(closure; options...)
+    c = 0.5
+    for (h, NB) in ((1 / 8, 2), (1 / 16, 1))
+        step!(st, ions, h; NB)
+        for _ = 1:NB
+            c = substep(c, h / NB)
+        end
+        (; pe, E, B) = st.fields
+        @test close_to(pe, 1 .+ real.(c .* WAVE))
+        # E = -u x B - grad(p) with the parallel pressure of gyrotropic electrons.
+        @test close_to(E[1], imag.((name === :gyrotropic ? im * c : c) .* WAVE))
+        @test close_to(E[2], drift * field[3]) && close_to(E[3], -drift * field[2])
+        @test B == fill.(field, 4)
+    end
+end
+
+@testset "Resistive losses heat conducting electrons at any field strength" begin
+    # The current of a circular field is parallel to it and has the same size everywhere.
+    for (η, ηH) in ((0.02, 0), (0.02, 0.003)), κ in (0, 3), b in (0.3, 2.0^-1017)
+        field, loss = (0, b .* real.(TURN), b .* imag.(TURN)), η + ηH
+        st, ions = plasma(ConductingElectrons(5 / 3; κ); field, η, ηH)
+        # The relative field, the mean pressure and the wave of the pressure.
+        rate((a, _, c)) =
+            [-(im * DRIFT + loss) * a, 2 / 3 * loss * abs2(b * a), -(im * DRIFT + 2 / 3 * κ) * c]
+        y = ComplexF64[1, 1, 0.5]
+        for (h, NB) in ((1 / 8, 2), (1 / 16, 1))
+            step!(st, ions, h; NB)
+            for _ = 1:NB
+                y = runge_kutta(rate, y, h / NB)
+            end
+            a, p, c = y
+            across = -(im * DRIFT + loss) * a .* TURN
+            (; pe, E, B) = st.fields
+            @test close_to(B[2] ./ b, real.(a .* TURN)) && close_to(B[3] ./ b, imag.(a .* TURN))
+            @test close_to(E[2] ./ b, real.(across)) && close_to(E[3] ./ b, imag.(across))
+            @test close_to(pe, real.(p .+ c .* WAVE))
+        end
+    end
+end
+
+@testset "A field is carried along although its product with the drift underflows" begin
+    # The wavenumber is 2^300, so a step of this length moves the ions by one over it.
+    small = 2.0^-550
+    field = (0, 0, small .* real.(WAVE))
+    for closure in (first(CASES.ideal), IsothermalElectrons(0.0))
+        st, ions = plasma(closure; p = 0, drift = small, field, scale = 2.0^-300)
+        step!(st, ions, 2.0^250)
+        a = runge_kutta(a -> -im * a, 1, 1)
+        @test close_to(st.fields.B[3] ./ small, real.(a .* WAVE))
+    end
+end
+
+const IDEAL, CONDUCTING, LIMITED, FACES =
+    first.((CASES.ideal, CASES.conducting, CASES.limited, CASES.faces))
+
+@testset "The face closures report the heat that crossed their faces" begin
+    counts(maps; finite = maps, cold = 0, warmed = 0) = (;
+        maps,
+        finite_entropy_maps = finite,
+        negative_entropy_maps = 0,
+        unresolved_entropy_maps = 0,
+        cold_to_positive_maps = cold,
+        remaining_cold_maps = 0,
+        warmed_cells = warmed,
+    )
+    counted(receipt) = receipt[keys(counts(0))]
+    for (name, κ) in ((:faces, 3), (:joint_faces, 9 / 4))
+        st, ions = plasma(first(CASES[name]); drift = 0)
+        reports = map(((1 / 8, 2), (1 / 16, 1))) do (h, NB)
+            old = copy(st.fields.pe)
+            step!(st, ions, h; NB)
+            return old, copy(st.fields.pe), face_flux_conduction_diagnostics(st)
+        end
+        for ((old, new, (; last, cumulative)), maps, total) in zip(reports, (4, 2), (4, 6))
+            # Only the rounding of the stored pressure changes the energy.
+            @test last.storage_energy == Q(CELL) / (Q(5 / 3) - 1) * (sum(Q, new) - sum(Q, old))
+            lower, upper = last.finite_entropy_bounds
+            entropy = 3 / 2 * CELL * sum(log.(new ./ old))
+            @test lower <= upper && close_to((lower, upper), entropy)
+            @test (counted(last), counted(cumulative)) == (counts(maps), counts(total))
+        end
+        one, two = last.(reports)
+        @test (one.scope, one.time, one.step) == (:accepted_conduction_half_maps, 1 / 8, 1)
+        @test (two.time, two.step) == (3 / 16, 2)
+        @test one.last == one.cumulative
+        for key in (:storage_energy, :finite_entropy_bounds)
+            @test two.cumulative[key] == one.last[key] .+ two.last[key]
+        end
+        # The first map has the largest flux relative to the saturated flux of the hot side.
+        fraction = heat_flux(κ, 1 / CELL, 1.5) / (0.3 * 1.5 * sqrt(4 * 1.5))
+        @test one.last.max_cap_fraction_squared ≈ fraction^2 rtol = 64eps()
+        @test two.last.max_cap_fraction_squared < two.cumulative.max_cap_fraction_squared
+        @test two.cumulative.max_cap_fraction_squared == one.last.max_cap_fraction_squared
+        directional = name === :faces ? nothing : :joint_directional_donor
+        @test get(two, :saturation_scope, nothing) === directional
+        # A wrapper of the stepper can take back an accepted step.
+        before = contents(st.fields, ions, two)
+        step!(st, ions, 1 / 16)
+        H._restore_pressure_transaction!(st, ions)
+        report = face_flux_conduction_diagnostics(st)
+        @test isempty(differences(contents(st.fields, ions, report), before))
+    end
+    # The first map warms both cold cells, so only the second one has a finite entropy change.
+    st, ions = plasma(FACES; p = [1, 1, 0, 0], drift = 0)
+    step!(st, ions, 1 / 8)
+    receipt = face_flux_conduction_diagnostics(st).last
+    @test counted(receipt) == counts(2; finite = 1, cold = 1, warmed = 2)
+end
+
+@testset "A rejected stage or initial state brings back the whole plasma" begin
+    state(st, ions) =
+        contents(st.fields, st.pressure_work.Eforce, st.time, st.step, st.last_dt, ions)
+    # At c = 0.74 only the sum of the four stages has a negative pressure. At c = 0.8 the
+    # second stage of the second substep has one.
+    for (c, NB, place) in ((0.74, 1, "(subcycle 1, stage 5)"), (0.8, 2, "(subcycle 2, stage 2)"))
+        st, ions = plasma(IDEAL; c)
+        before = state(st, ions)
+        @test_throws place step!(st, ions, 1 / 4; NB)
+        @test isempty(differences(state(st, ions), before))
+    end
+    fast!(st, ions) = foreach(a -> fill!(a, 1e200), (ions.v[1], st.fields.B[3]))
+    for (message, (closure, change!)) in (
+        "carried electric field must be finite" => (IDEAL, fast!),
+        "requires positive pressure or a wholly cold state" =>
+            (LIMITED, (st, _) -> st.fields.pe .= [2, 2, 0, 0]),
+        "unequal conductivities require nonzero magnetic direction" =>
+            (first(CASES.field_aligned), (st, _) -> foreach(B -> fill!(B, 0), st.fields.B)),
+        "transport scalar populations require q = 1" => (CONDUCTING, (_, ions) -> ions.q = 2),
+    )
+        st, ions = plasma(closure)
+        change!(st, ions)
+        before = state(st, ions)
+        @test_throws message init!(st, ions)
+        @test isempty(differences(state(st, ions), before))
+    end
+end
+
+@testset "The recommended step respects the bound of the conduction" begin
+    # At this gyrofrequency the magnetic bounds are far above those of the conduction.
+    recommend(closure; nfloor = 0.5, options...) =
+        recommended_dt(first(plasma(closure; nfloor)); Ω_ci = 1 / 100, options...)
+    magnetic(; options...) = recommended_dt(FourierGrid((4,), (2pi,)); Ω_ci = 1 / 100, options...)
+    # The Nyquist wave with k^2 = 4 decays fastest, and the density is at least 1/2.
+    spectral_limit = 2.785 / (2 / 3 * 3 * 4 / 0.5)
+    @test recommend(CONDUCTING) ≈ 0.8 * spectral_limit rtol = 8eps()
+    @test recommend(CONDUCTING; NB = 3, safety = 0.5) ≈ 3 * 0.5 * spectral_limit rtol = 8eps()
+    @test recommend(LIMITED) ≈ 0.8 * spectral_limit rtol = 8eps()
+    # The temperature is at most 1.5/0.5 = 3, and the conductivity grows like its power 5/2.
+    spitzer(kappa) = FluxLimitedConductingElectrons(
+        5 / 3;
+        kappa,
+        LIMIT...,
+        conductivity = :spitzer,
+        reference_temperature = 2,
+    )
+    @test recommend(spitzer(3)) ≈ 0.8 * spectral_limit / (3 / 2)^2.5 rtol = 8eps()
+    # An explicit step of the heat flow between cells keeps the pressure positive.
+    face_limit = 0.5 * CELL^2 / (2 / 3 * 3)
+    @test recommend(FACES) ≈ 0.8 * face_limit rtol = 8eps()
+    @test recommend(first(CASES.joint_faces); NB = 2) ≈ 2 * 0.8 * face_limit / 8 rtol = 8eps()
+    # Without conduction only the magnetic bound remains.
+    for closure in (ConductingElectrons(5 / 3; κ = 0), spitzer(0), IDEAL)
+        @test recommend(closure) == magnetic()
+    end
+    st, _ = plasma(spitzer(3); p = 0)
+    @test recommended_dt(st; Ω_ci = 1 / 100) == magnetic()
+    single = HybridStepper(FourierGrid((1,), (1.0,)), HybridModel(CONDUCTING), CIC(), 0)
+    @test recommended_dt(single) == recommended_dt(single.g)
+    # The whole bound is strict, also after the division of the step by the substeps.
+    for closure in (CONDUCTING, FACES), NB in (1, 3, 7)
+        st, _ = plasma(closure; nfloor = 0.5)
+        fill!(st.fn, 0.5)
+        dt = recommended_dt(st; NB, safety = 1, Ω_ci = 1 / 100)
+        @test H._validate_conduction_substep(st, dt / NB) === nothing
+        @test_throws "strict" H._validate_conduction_substep(st, nextfloat(dt / NB, 4))
+    end
+    # Zero stands for a step or substep below the resolution of the grid precision.
+    @test recommend(CONDUCTING; safety = 1e-310) == recommend(CONDUCTING; safety = 1e-308) == 0
+    @test recommend(CONDUCTING; safety = nextfloat(0.0), NB = 2^62) == 0
+    @test recommend(ConductingElectrons(5 / 3; κ = 1e300); nfloor = 1e-30) == 0
+    @test H._conduction_dt_down(Float64, Q(1 // 10)) === prevfloat(0.1)
+    @test H._conduction_dt_down(Float64, Q(1 // 3)) === 1 / 3
+    @test H._conduction_dt_down(Float64, 2 * Q(floatmax())) === floatmax()
+    @test H._conduction_dt_down(Float32, Inf) === floatmax(Float32)
+    for bound in (NaN, -1.0, -Inf)
+        @test_throws "must be nonnegative" H._conduction_dt_down(Float64, bound)
+    end
+end
+
+@testset "Fields and substeps that the stages cannot use are refused" begin
+    # Advance the fields of a plasma with the midpoint density one after a change.
+    advance(closure, h, change! = identity; options...) = function ()
+        st, _ = plasma(closure; drift = 0, options...)
+        fill!(st.fn, 1)
+        change!(st)
+        return H._advance_hybrid_fields!(st, h, 1)
+    end
+    gyrotropic(h) = advance(EvolvingCGLElectrons(), h; field = (1, 0, 0))
+    moving(u; options...) = advance(IDEAL, 1.0, st -> st.fui[1] .= u; options...)
+    # The four stages of this field are finite, but not their sum.
+    function growing!(st)
+        fill!(st.fn, 2.0^1000)
+        fill!(st.fui[1], 2.0^-20)
+        st.fields.B[3] .= 2.0^950 .* real.(WAVE)
+    end
+    uniform(size) = (0, 0, size)
+    waving = (0, 0, real.(WAVE))
+    st, _ = plasma(LIMITED)
+    check_inputs(
+        "midpoint density must be finite" => advance(IDEAL, 0.1, st -> st.fn[1] = Inf),
+        "midpoint ion velocity must be finite" => moving(NaN),
+        "midpoint density must be finite and at least" =>
+            advance(CONDUCTING, 0.1, st -> st.fn[1] = 1e-7),
+        "ideal electric field must be finite" => moving(1e200; field = uniform(1e200)),
+        "pressure rate must be finite" => moving(1e10 .* real.(WAVE); p = 1e300),
+        "magnetic rate must be finite" =>
+            moving(1e100 .* real.(WAVE); p = 0, field = uniform(1e100), scale = 1e-150),
+        "magnetic stage must be finite" =>
+            advance(IDEAL, 1e10, st -> st.fui[1] .= 1e155; p = 0, field = 1e147 .* waving),
+        "magnetic candidate must be finite" => advance(IDEAL, 2.0^40, growing!; p = 0),
+        "face conduction requires a positive resolved subcycle" => advance(FACES, 0.0),
+        "face conduction subcycle violates the strict positive" => advance(FACES, 2.0),
+        "active electron conduction requires a positive resolved" => advance(CONDUCTING, 0.0),
+        "violates the strict pure-diffusion RK4 bound" => advance(CONDUCTING, 0.5),
+        "violates the strict pure-diffusion RK4 bound" => advance(LIMITED, 0.5),
+        "conduction requires the actual RK substep" =>
+            () -> H._validate_conduction_stage(st, nothing, [Q(1)], LIMITED),
+        "gyrotropic RK4 requires a positive resolved substep" => gyrotropic(0.0),
+        "require a face flux-limited closure" => () -> face_flux_conduction_diagnostics(st),
+    )
+end
+
+@testset "Arrays with two roles are refused" begin
+    weighted(ions, weight) =
+        ParticleSet{1,Float64}(ions.x, ions.v, weight, ions.id, ions.tag, 1.0, 1.0)
+    function share_scratch!(work)
+        (; odd, nyquist, heat, cap_remaining) = work.conduction
+        work.conduction =
+            H._FluxLimitedConductionWorkspace{1}(odd, nyquist, heat, heat, cap_remaining)
+    end
+    # Each function changes the stepper, its workspace or the ions and returns the ions.
+    cases = (
+        "evolving pressure must have independent storage" =>
+            (st, _, ions) -> (st.fn = st.fields.pe; ions),
+        "evolving pressure must not alias particle storage" =>
+            (st, _, ions) -> weighted(ions, st.fields.pe),
+        "transport force size (3,)" =>
+            (_, work, ions) -> (work.Eforce = ntuple(_ -> zeros(3), 3); ions),
+        "transport force arrays must have independent storage" =>
+            (_, work, ions) -> (work.saved_Eforce = work.Eforce; ions),
+        "transport force must have independent storage" =>
+            (st, work, ions) -> (st.fn = work.Eforce[1]; ions),
+        "transport force must have independent storage" =>
+            (st, work, ions) -> (st.work = work.Eforce[1]; ions),
+        "transport force must not alias particle storage" =>
+            (_, work, ions) -> weighted(ions, work.Eforce[1]),
+        "conduction scratch must not alias electron quotient" =>
+            (_, work, ions) -> (work.quotient = work.conduction.heat; ions),
+        "conduction scratch roles must be independent" =>
+            (_, work, ions) -> (share_scratch!(work); ions),
+    )
+    for (message, change!) in cases
+        st, ions = plasma(LIMITED)
+        @test H._validate_pressure_storage(st, ions) === nothing
+        particles = change!(st, st.pressure_work, ions)
+        @test_throws message H._validate_pressure_storage(st, particles)
+    end
+end
+
+@testset "A Runge-Kutta sum outside the ordinary range is rounded from its exact value" begin
+    # A quotient by six is never close to a tie of this wide format.
+    exact(start, h, divisor, rates, weights) =
+        Q(start) + Q(h) * sum(weights .* Q.(rates)) / divisor
+    rounded(T, x) = T(BigFloat(x; precision = 6000))
+    weights(rates) = length(rates) == 1 ? (1,) : (1, 2, 2, 1)
+    for T in (Float32, Float64)
+        most, least, z = floatmax(T), nextfloat(zero(T)), zero(T)
+        for (h, divisor, start, rates) in (
+            (3least, 2, z, (most / 4,)),
+            (3least, 6, z, (most / 8, most / 8, most / 8, most / 8)),
+            (T(2), 1, -most, (most,)),
+            (T(1), 6, z, (most, most, -most, -most)),
+            (T(1), 6, z, (most / 4, T(1), -most / 8, z)),
+            (most, 6, z, (least, least, least, least)),
+            (T(0.1), 1, -(T(0.1) * T(0.2)), (T(0.2),)),
+            (T(2), 1, z, (most,)),
+        )
+            value = exact(start, h, divisor, rates, weights(rates))
+            @test H._RK4Affine(h, divisor)(start, rates...) === rounded(T, value)
+        end
+        @test isnan(H._RK4Affine(z, 2)(z, T(Inf)))
+        # The certificate of a rounding never replaces it by another number and rarely fails.
+        certify(start, h, divisor, rates) = H._rk4_affine_certified(
+            H._RK4Affine(h, divisor),
+            start,
+            rates,
+            weights(rates),
+        )
+        rng = Xoshiro(1)
+        outcomes = map(1:300) do i
+            rates = ntuple(_ -> T(randn(rng) * exp2(rand(rng, -20:20))), isodd(i) ? 1 : 4)
+            start, h, divisor = T(randn(rng)), T(exp2(-8rand(rng))), isodd(i) ? 2 : 6
+            value, certain = certify(start, h, divisor, rates)
+            certain || return missing
+            return value === rounded(T, exact(start, h, divisor, rates, weights(rates)))
+        end
+        @test all(skipmissing(outcomes))
+        @test count(ismissing, outcomes) <= 10
+        # Ties go to the even neighbor, and an exact zero is certain too.
+        half, one = eps(T) / 2, T(1)
+        @test certify(one, half, 1, (one,)) === (one, true)
+        @test certify(nextfloat(one), half, 1, (one,)) === (nextfloat(one, 2), true)
+        @test certify(one, one, 1, (-one,)) === (z, true)
+    end
+    # The small part of the last rate decides a tie of Float32 that the certificate leaves open.
+    op, rates = H._RK4Affine(eps(1.0f0) / 2, 6), (6.0f0, 0.0f0, 0.0f0, 6.0f0 * 2.0f0^-40)
+    @test last(H._rk4_affine_certified(op, 1.0f0, rates, (1, 2, 2, 1))) === false
+    @test H._rk4_affine_exact(op, 1.0f0, rates, (1, 2, 2, 1)) === nextfloat(1.0f0)
+    @test H._RK4Affine(Float16(2), 1)(-floatmax(Float16), floatmax(Float16)) === floatmax(Float16)
+    # Plain arithmetic would give 0.21000000000000002.
+    set_zero_subnormals(true)
+    value = try
+        H._RK4Affine(0.3, 6)(0.1, 0.1, 0.1, 0.9, 0.1)
+    finally
+        set_zero_subnormals(false)
+    end
+    @test value === 0.21
+    # The arrays of the sheared and annular models use the same sums.
+    out, half_step = zeros(2), H._RK4Affine(0.5, 1)
+    fill_stage(rates) =
+        H._rk4_affine_array!(out, [1.0, 2.0], (rates,), half_step, isfinite, "not finite")
+    fill_stage([2.0, 4.0])
+    @test out == [2, 4]
+    @test_throws "not finite" fill_stage([0.0, Inf])
+end
+
+@testset "Half kicks move the velocities to and from the half time level" begin
+    # v - h*a and v + h*a with a = q/m*(E + v x B) and q/m = 2, also at the end of the range.
+    factor = H._validated_boris_factor(ParticleSet{1,Float64}(1; q = 2))
+    vectors(values...) = map(x -> [Float64(x)], values)
+    for scale in (1.0, 2.0^1000)
+        v = vectors(scale, 2scale, 3scale)
+        E, B, ahead = vectors(scale / 2, 0, -scale), vectors(0, 0, 2), vectors(0, 0, 0)
+        H._predict_half_kick!(ahead, v, E, B, factor, 1 / 4, 1)
+        @test (ahead, v) == (vectors((3.25, 1, 2.5) .* scale...), vectors((1, 2, 3) .* scale...))
+        H._prime_leapfrog!(v, E, B, factor, 1 / 4, 1)
+        @test v == vectors((-1.25, 3, 3.5) .* scale...)
+    end
+    # A relativistic kick changes the momentum per mass from (3/4, 0, 0)c to (3/4, 15/16, 0)c
+    # for the first ion and to (-3/4, 0, 0)c for the second one.
+    for c in (1.0, 2.0^600, 2.0^-600)
+        v, still = ([0.6c, 0.6c], zeros(2), zeros(2)), (zeros(2), zeros(2), zeros(2))
+        E, B = ([0, 3c], zeros(2), zeros(2)), (zeros(2), zeros(2), [25 / 8, 0])
+        prime!(v, E, B) = H._prime_leapfrog!(v, E, B, factor, 1 / 4, 2, true, c)
+        prime!(v, E, B)
+        @test close_to(v[1] ./ c, [0.48, -0.6]) && close_to(v[2] ./ c, [0.6, 0])
+        @test v[3] == [0, 0]
+        v[1][2] = c
+        @test_throws "must be finite and satisfy |v| < c" prime!(v, still, still)
+    end
+end
