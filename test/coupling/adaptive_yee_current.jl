@@ -5,7 +5,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/adaptive_maxwell.jl")
 
-const CHARGE = -5 / 4
+const CHARGE = -5 // 4
 # The first way crosses an interface, and the second one crosses the seams of a periodic box:
 # two of the first axis, one of the second and none of the third.
 const WAYS = (
