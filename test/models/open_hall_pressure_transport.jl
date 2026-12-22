@@ -5,46 +5,6 @@ const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
-# Which methods these tests compile.
-const COMPILED = tempname()
-const STREAM = open(COMPILED, "w")
-const MARKS = Pair{String,Int}[]
-mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
-function report_compiled()
-    close(STREAM)
-    rows = readlines(COMPILED)
-    kinds = Dict{String,Vector{Float64}}()
-    names, first_row = Dict{String,Vector{Float64}}(), 1
-    for (part, last_row) in MARKS
-        empty!(kinds)
-        for row in rows[first_row:last_row]
-            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
-            hit === nothing && continue
-            ms, kind = parse(Float64, hit[1]), hit[2]
-            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
-            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
-            test = occursin("open_hall", first(split(kind, "HybridPlasmaPIC")))
-            package = occursin("HybridPlasmaPIC", name)
-            origin = package ? "package" : test ? "test" : "other"
-            for (table, key) in ((kinds, origin), (names, "$origin $name"))
-                entry = get!(table, key, [0.0, 0.0])
-                entry .+= (ms, 1)
-            end
-            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
-        end
-        println("[compile] == $part: ", sort!(collect(kinds); by = first))
-        first_row = last_row + 1
-    end
-    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
-        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
-        println("[compile] ", cost, first(name, 160))
-    end
-end
-
-const OLD_STDERR = stderr
-redirect_stderr(STREAM)
-ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
-
 # Both faces between the two layers of the third axis are physical.
 grid(T) = MixedShockOperators((4, 3, 2), (T(1), T(2), T(3)))
 width(op, I, d) = Q(d == 1 ? op.sbp.H[I[1]] : op.dx[d])
@@ -120,7 +80,6 @@ end
         @test still.gradient_work == 0 && still.inlet_pressure_work == (0, 0)
     end
 end
-mark("A donor step takes four exact legs and rounds the ")
 
 @testset "A leg of the coupled model rounds each cell once and balances its work" begin
     for T in (Float32, Float64), scale in (1.0, 4.0 * floatmin(T))
@@ -164,7 +123,6 @@ mark("A donor step takes four exact legs and rounds the ")
         end
     end
 end
-mark("A leg of the coupled model rounds each cell once a")
 
 @testset "A step is accepted up to the duration that drains a cell completely" begin
     # Electrons leave through both x faces of three cells with the widths 3/8, 3/4 and 3/8.
@@ -195,7 +153,68 @@ mark("A leg of the coupled model rounds each cell once a")
         "duration disappears" => () -> advance(cold, 1e-60; single...),
     )
 end
-mark("A step is accepted up to the duration that drains ")
+
+@testset "Four legs of a step count as 1/3, 1/3, 1/3 and 1, and infinite stages are refused" begin
+    rng = Xoshiro(8)
+    draw() = Q(rand(rng, -9:9)) / 7
+    legs = map(1:4) do _
+        electron, magnetic, gradient_rounding, inlet = draw(), draw(), draw(), (draw(), draw())
+        (; electron, magnetic, ion = -electron - magnetic, gradient_rounding, inlet)
+    end
+    integral = H._open_hall_donor_work_integral(legs...)
+    two = H._open_hall_donor_work_add(legs[1:2]...)
+    for name in keys(integral)
+        a, b, c, d = (getfield(leg, name) for leg in legs)
+        @test getfield(integral, name) == (a .+ b .+ c) ./ 3 .+ d
+        @test getfield(two, name) == a .+ b
+    end
+    large = ntuple(_ -> fill(floatmax(), 1, 1), 3)
+    check_inputs(
+        "affine_range" =>
+            () -> H._open_hall_multidim_field_blend!(large, large, large, large, Q(1)),
+        "donor_pressure_range" => () -> H._open_hall_multidim_pressure_store!([0.0], [Inf]),
+    )
+end
+
+@testset "Linear heat in one row advances by the polynomial of the four legs" begin
+    # At γ = 2 and without a flow, conduction and two finite baths change the pressures and the
+    # bath energies E by a linear law y' = M*y. The legs give y the exact factor
+    # 1 + z + z²/2 + z³/6 + z⁴/48 with z = h*M. All faces and spacings have the size 1.
+    op, rng, V = MixedShockOperators((4, 1), (3.0, 1.0)), Xoshiro(5), [1 // 2, 1, 1, 1 // 2]
+    p, n, κ, h = rand(rng, 4, 1), 1 .+ rand(rng, 4, 1), 3 / 4, 1 / 8
+    faces = map((1 / 2, 1 / 4)) do coefficient
+        (; coefficient, temperature = 2.0, heat_capacity = 4 * coefficient)
+    end
+    M = zeros(Rational{BigInt}, 6, 6)
+    # Heat flows from the place i to j with the given rates for one unit of p or E.
+    function connect!(i, j, from, to)
+        size(k) = k <= 4 ? V[k] : 1
+        M[i, i] -= from / size(i)
+        M[j, i] += from / size(j)
+        M[i, j] += to / size(i)
+        M[j, j] -= to / size(j)
+    end
+    foreach(i -> connect!(i, i + 1, Q(κ) / Q(n[i]), Q(κ) / Q(n[i+1])), 1:3)
+    for (side, i) in ((1, 1), (2, 4))
+        g, C = Q(faces[side].coefficient), Q(faces[side].heat_capacity)
+        connect!(i, 4 + side, g / Q(n[i]), g / C)
+    end
+    y, z = [Q.(p[:]); 4; 2], Q(h) .* M
+    exact = y + z * (y + z * (y + z * (y + z * y / 8) / 3) / 2)
+
+    conduction = H._open_hall_make_conduction(op, κ; planar = true)
+    bath = H._open_hall_make_bath(faces, Float64; donor = true)
+    thermal = (; faces = (1.0, 1.0), conduction, bath)
+    st = (; op, model = (; closure = (; γ = 2.0)), thermal)
+    geometry = H._open_hall_planar_geometry(st, (zeros(4, 1), zeros(4, 1), zeros(4, 1)), n)
+    step = H._open_hall_planar_pressure_step(st, p, h, geometry, (Q(4), Q(2)))
+    @test step.pressure[:] == H._from_exact.(Float64, exact[1:4])
+    @test step.bath_energy == Tuple(exact[5:6])
+    inward = step.bath.inward .- step.bath.outward
+    flow = [inward[1]; step.conduction.forward - step.conduction.backward; -inward[2]]
+    @test flow[1:4] - flow[2:5] == V .* (exact[1:4] - y[1:4])
+    @test all(>=(0), [step.conduction.forward; step.conduction.backward])
+end
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
 function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, energies = nothing)
@@ -252,7 +271,6 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
     @test_throws "donor_bath_bound" heat_leg(op, p, n, drained; bath...)
     @test heat_leg(op, p, n, drained * 99 // 100; bath...).closing[1] > 0
 end
-mark("The free flow of the warmer cell limits conduction")
 
 @testset "Tensor conduction is exact for quadratic temperatures and limited in each cell" begin
     op, rng, h = MixedShockOperators((3, 3, 3), (1.0, 3.0, 1.5)), Xoshiro(4), Q(1 // 8)
@@ -306,7 +324,3 @@ mark("The free flow of the warmer cell limits conduction")
     oblique, law = map(b -> fill(b, op.n), (8.0, 8.0, 0.0)), merge(law, (; perpendicular = 0))
     @test_throws "donor_tensor_row" heat_leg(op, p, n, h; B = oblique, law)
 end
-mark("Tensor conduction is exact for quadratic temperatu")
-ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
-redirect_stderr(OLD_STDERR)
-report_compiled()
