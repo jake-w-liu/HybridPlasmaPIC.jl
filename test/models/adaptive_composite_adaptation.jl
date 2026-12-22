@@ -127,6 +127,11 @@ end
     step!(st, species, 1 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
     check_stale_particles(st, species)
+    # One iteration solves the only equation of four cells, but not the two of a split mesh.
+    st, species = model(; maxiter = 1)
+    split = CartesianAMRHierarchy((2, 2), (2.0, 2.0), ((0, (1, 1)),))
+    message = "failed original residual/status admission"
+    check_rejected(() -> regrid!(st, species, split), message, st, species)
     # A charge at the center of the box feels no force until it has moved.
     for (message, x) in ("first kick is nonfinite" => 0.5, "final kick is nonfinite" => 1)
         heavy = [population(1e100, 1e-200, [1], [[x, 1]], [[0.25, 0, 0]])]

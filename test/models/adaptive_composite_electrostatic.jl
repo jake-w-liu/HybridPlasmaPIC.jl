@@ -32,27 +32,31 @@ end
 outer((a, b, c, d), (x, y)) = [a + b * x + c * y + d * x * y, -b - d * y, -c - d * x]
 near(a, b) = all(<(1e-11), abs.(a .- b))
 
-# Walls, coefficients of the outer potential, and the options that produce it.
+# Walls, coefficients of the outer potential, the options that produce it, and the version of
+# the file format.
 const NEUTRAL = (; background_charge = 1 / 4, periodic_neutrality = :neutralize)
 const BOXES = (
     (
         (:grounded, :grounded),
         (0.5, 0.25, -0.75, 0.5),
         (; electrode_corners = (0.5, 1, -1, 1.5), background_charge = 1 / 4),
+        4,
     ),
-    ((:grounded, :periodic), (0, 0.5, 0, 0), (; electrode_gradient = (0.5, 0))),
-    ((:grounded, :insulated), (1, -0.5, 0, 0), (; electrode_corners = (1, 0, 1, 0))),
-    ((:periodic, :periodic), (0, -0.5, 0.25, 0), (; harmonic_field = (0.5, -0.25))),
-    ((:periodic, :insulated), (0, -0.5, 0, 0), (; harmonic_field = (0.5, 0), NEUTRAL...)),
+    ((:grounded, :periodic), (0, 0.5, 0, 0), (; electrode_gradient = (0.5, 0)), 2),
+    ((:grounded, :insulated), (1, -0.5, 0, 0), (; electrode_corners = (1, 0, 1, 0)), 4),
+    ((:periodic, :periodic), (0, -0.5, 0.25, 0), (; harmonic_field = (0.5, -0.25)), 20),
+    ((:periodic, :insulated), (0, -0.5, 0, 0), (; harmonic_field = (0.5, 0), NEUTRAL...), 20),
     (
         (:insulated, :insulated),
         (0, -0.25, -0.5, 0),
         (; neumann_flux = ((-1 // 4, 1 // 4), (-1 // 2, 1 // 2))),
+        6,
     ),
 )
 const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
 
-@testset "Exact motion between $(walls[1]) and $(walls[2]) walls" for (walls, c, options) in BOXES
+@testset "Exact motion between $(box[1][1]) and $(box[1][2]) walls" for box in BOXES
+    walls, c, options, version = box
     periodic, h = walls .== :periodic, 1 / 4
     q, m, w = [1, 1, -2], [4, 4, 2], [1 / 2, 0, 1 / 4]
     X, V = motion(walls)
@@ -126,15 +130,18 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
     if haskey(result, :harmonic)
         @test result.harmonic.field_energy == 2 * sum(abs2, outer(c, (1, 1))[2:3])
     end
+    @test H._ace_checkpoint_version(st) == version
     check_restart(() -> model(walls; options...), (st, species) -> step!(st, species, h))
 end
 
 @testset "An archive describes the walls" begin
-    for (walls, options, text) in (
-        ((:grounded, :periodic), (;), "mixed Cartesian composite box with periodic axes"),
-        ((:periodic, :periodic), NEUTRAL, "periodic Cartesian composite torus"),
-        ((:periodic, :insulated), NEUTRAL, "composite box with Neumann axes"),
+    for (walls, options, version, text) in (
+        ((:grounded, :periodic), (;), 1, "mixed Cartesian composite box with periodic axes"),
+        ((:periodic, :periodic), NEUTRAL, 1, "periodic Cartesian composite torus"),
+        ((:periodic, :insulated), NEUTRAL, 3, "composite box with Neumann axes"),
     )
-        @test occursin(text, H._ace_boundary_description(build(walls, pair(walls); options...)))
+        st = build(walls, pair(walls); options...)
+        @test H._ace_checkpoint_version(st) == version
+        @test occursin(text, H._ace_boundary_description(st))
     end
 end

@@ -76,6 +76,7 @@ near(a, b) = all(<(1e-11), abs.(a .- b))
         @test near(harmonic.field_energy, 2 * sum(abs2, field))
         @test near(harmonic.last_work, work) && near(harmonic.cumulative_work, total)
     end
+    @test H._ace_checkpoint_version(st) == 21
     # The work of the last step remains known when the mesh changes, also after a restart.
     st, species = model()
     step!(st, species, h)
