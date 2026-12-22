@@ -26,7 +26,7 @@ const GRIDS = ((Float64, (3, 4)), (Float32, (4, 3, 2)))
     rng, high, tiny = Xoshiro(2), exponent(floatmax(T)), nextfloat(zero(T))
     small, wide = exponent(eps(T)) ÷ 2, high ÷ 2 + 10
     # The exponents of the density and of the sides, the mean density and the background.
-    for (a, l, mean, background) in (
+    cases = (
         (0, 0, 0, 1),
         # The sum with the background loses digits of the density.
         (0, 0, 0, 2.0^80),
@@ -41,6 +41,8 @@ const GRIDS = ((Float64, (3, 4)), (Float32, (4, 3, 2)))
         (0, high - 5, 0, 0),
         (0, 4 - high, 0, 0),
     )
+    # The largest error of each case as a part of the allowed one.
+    errors = map(cases) do (a, l, mean, background)
         g = box(T, n, l)
         es = ElectrostaticPIC(g, 0; n0 = background)
         es.ne .= mean .+ ldexp.(randn(rng, T, n), a)
@@ -49,8 +51,10 @@ const GRIDS = ((Float64, (3, 4)), (Float32, (4, 3, 2)))
         # Near the ends the result is rounded only once, after its modes have lost what is below
         # an eighth of the smallest number.
         bound(x) = background == 0 ? 501 * big(eps(x)) / 1000 + big(tiny) / 4 : ordinary
-        @test all(map((E, e) -> all(abs.(E .- e) .<= bound.(E)), poisson_E!(es), exact))
+        part(E, e) = Float64(maximum(abs.(E .- e) ./ bound.(E)))
+        return maximum(map(part, poisson_E!(es), exact))
     end
+    @test all(<=(1), errors)
     es = ElectrostaticPIC(box(T, n), 0)
     es.ne[1] = NaN
     @test all(isnan, poisson_E!(es)[1])
@@ -151,7 +155,9 @@ const RUNS = (
     es, particles = start()
     species = particles isa Vector ? particles : [particles]
     g, shape, T = es.g, es.shape, typeof(es.n0)
-    near(a, b) = all(abs.(a .- b) .<= 64eps(T) * maximum(abs, b; init = 0))
+    # The largest difference as a part of the largest value.
+    miss(a, b) = Float64(maximum(abs, a - b; init = 0) / maximum(abs, b; init = floatmin(T)))
+    near(limit = 64) = <=(limit * eps(T))
     exact = map(precise, species)
     momentum = [sum(ps -> ps.m * sum(ps.weight .* ps.v[c]), exact) for c = 1:3]
     E, last = field(deposited(exact, shape, g), g), 0
@@ -170,9 +176,9 @@ const RUNS = (
         charge = deposited(exact, shape, g)
         E, last = field(charge, g), dt
         parts = es.E isa Tuple ? es.E : (es.E,)
-        @test near(es.ne, -charge) && all(((a, b),) -> near(a, b), zip(parts, E))
+        @test all(near(), (miss(es.ne, -charge), map(miss, parts, E[1:length(parts)])...))
         for (ps, other) in zip(species, exact)
-            @test all(near.(ps.x, other.x)) && all(near.(ps.v, other.v))
+            @test all(near(), miss.((ps.x..., ps.v...), (other.x..., other.v...)))
         end
     end
     energy = sum(e -> sum(abs2, e), E) * prod(big, g.dx) / 2
@@ -186,7 +192,7 @@ const RUNS = (
         @test d.neutralizing_charge == (es.collection.neutrality == :neutralize ? -net : 0)
         @test d.net_charge == net + d.neutralizing_charge
         @test abs(d.deposited_charge - net) <= 64eps() * sum(abs, charges)
-        @test near(collect(d.momentum), momentum)
+        @test miss(collect(d.momentum), momentum) <= 64eps()
         kinetic = sum(ps -> ps.m / 2 * sum(v -> sum(ps.weight .* v .^ 2), ps.v), exact)
         @test d.kinetic ≈ kinetic rtol = 64eps()
         @test (d.field, d.total) == (field_energy(es), d.kinetic + d.field)
@@ -405,7 +411,7 @@ struct OtherShape <: H.ShapeFunction end
         "N must be ≥ 0" => () -> Electrostatic1D(g, -1),
         "N must be ≥ 0" => () -> ElectrostaticPIC(g, -1),
         "n0 must be finite and non-negative" => () -> Electrostatic1D(g, 1; n0 = -1),
-        "n0 must be finite and non-negative" => () -> ElectrostaticPIC(g, 1; n0 = Inf),
+        "n0 must be finite" => () -> ElectrostaticPIC(g, 1; n0 = Inf),
         "neutrality must be" => build(; neutrality = :ignore),
         "background_charge must be finite" => build(; background_charge = NaN),
         "charge_rtol must be finite and non-negative" => build(; charge_rtol = -1),
