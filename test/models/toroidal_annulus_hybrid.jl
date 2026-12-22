@@ -165,6 +165,9 @@ angular(n) = [j == k ? 0.0 : pi * (-1)^(j - k) / sinpi((j - k) / n) for j = 1:n,
     # The toroidal field is R/8. The flux out of a closed torus is that of the divergence.
     @test d.cross_section_flux.toroidal ≈ fill(sum(V) / 16pi, 3) rtol = tolerance
     @test d.cross_section_flux.radial ≈ [enclosed(r) / 16 for r in mesh.r] rtol = tolerance
+    # The diagnostics are copies, so writing into them does not change the model.
+    foreach(a -> fill!(a, 0), (d.beta..., pe, d.geometry.r, d.geometry.R))
+    @test toroidal_annulus_diagnostics(st, ions).energy == d.energy
 end
 
 @testset "Tracers gyrate in a steady uniform field" begin
@@ -180,7 +183,8 @@ end
         places() = stack(i -> [to_cartesian(mesh, ntuple(c -> p.x[c][i], 3))...], 1:30)
         start, v = places(), stack(p.v; dims = 1)
         d = toroidal_annulus_diagnostics(st, ions)
-        shape = (; SHAPE..., triangularity = 0.25, R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
+        lengths = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
+        shape = (; SHAPE..., lengths..., triangularity = 0.25, orientation = -1)
         @test shape == NamedTuple{keys(shape)}(d.geometry)
         # The section r of this shape encloses the volume 3*pi^2*r^2*(3 + (1/4 + 1/16)*r).
         @test d.represented_nominal_volume ≈ 3pi^2 * (53 / 16 - 101 / 128) rtol = 1e-14

@@ -155,12 +155,17 @@ end
         change!(st, ions)
         @test_throws message step!(st, ions, STEP)
     end
+    # Such a model cannot be saved either.
+    st, ions = deepcopy(run)
+    ions[1].id[1] += 1
+    @test_throws "values/provenance changed; call init!" H._checkpoint_state(st)
 
     # A new start accepts other fields and ions, as long as the scheme can represent them.
     scale!(st, ions, factor) = foreach(a -> a .*= factor, (st.beta..., ions[1].v..., ions[2].v...))
     starts = (
         "positive q/m and nonnegative weights" => (_, ions) -> ions[1].v[1][1] = NaN,
         "primary field/pressure stage is invalid" => (st, _) -> st.fields.pe[1] = -1,
+        "normal magnetic boundary data changed" => (st, _) -> st.beta[1][1] += 1,
         "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
         "Ohm field underflows as a whole" =>
             (st, ions) -> (st.fields.pe .= 0; scale!(st, ions, 1e-160)),
@@ -226,8 +231,10 @@ end
     for (message, damage) in damages
         @test_throws message H._restore_checkpoint_state!(st, damage(deepcopy(state)))
     end
-    others = deepcopy(st.owners)
+    others, foreign = deepcopy(st.owners), merge(state, (; schema = 0))
     @test_throws "owner/component/count" H._restore_checkpoint_state!(st, others, state)
+    # The writer checks a state before it touches a file.
+    @test_throws "unsupported annular checkpoint" H._validate_checkpoint_state(foreign, st)
     @test isempty(differences(saved_state(st), before))
     # A good state also replaces ions that were changed by hand.
     p = st.owners[1]
