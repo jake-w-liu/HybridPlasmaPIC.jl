@@ -41,8 +41,8 @@ media_of(mesh) = layered(mesh)[(:permittivity, :permeability)]
     # The step is symmetric in time: with a reversed magnetic field it leads back.
     model = build(1)
     there = diagnose(step!(model))
-    @test there.level_intervals ==
-          [(level = 0, substeps = 1, dt = STEP), (level = 1, substeps = 2, dt = STEP / 2)]
+    intervals = [(level = 0, substeps = 1, dt = STEP), (level = 1, substeps = 2, dt = STEP / 2)]
+    @test there.level_intervals == intervals
     @test (there.time, there.step, there.finest_step, there.last_dt) == (STEP, 1, 2, STEP)
     @test energy(there) == stored(there) && there.splitting_work != 0
     back = diagnose(step!(init!(model, there.electric, -there.magnetic), STEP))
@@ -183,12 +183,16 @@ end
     for advance! in (push_step!, model -> push_step!(model, 1))
         check_restart(() -> started(options), advance!)
     end
+    # On a new mesh, the plain field stops after a whole step. The divided source stops within a
+    # step, and on a second new mesh, since the first one is too coarse for that.
     haskey(options, :partitions) == haskey(options, :sourced) || continue
     model = turn!(push_step!(started(options)))
-    check_reload(() -> started(options), model, push_step!)
-    # A macro step can also stop on a mesh that is not the first one.
-    push_step!(turn!(model), 1)
-    check_reload(() -> started(options), model, st -> push_step!(st, 1))
+    if isempty(options)
+        check_reload(() -> started(options), model, push_step!)
+    else
+        push_step!(turn!(model), 1)
+        check_reload(() -> started(options), model, st -> push_step!(st, 1))
+    end
 end
 
 @testset "Damaged records of a completed step" begin
