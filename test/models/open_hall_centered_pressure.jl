@@ -58,7 +58,8 @@ function model(name; weights = WEIGHTS, speed = 1, options...)
     ps.v[1][9:10] .= (-speed, 5speed / 4)
     ps.weight .= weights
     defaults = (
-        rng = MersenneTwister(4),
+        # The generators keep their state in different ways, which matters for restarts.
+        rng = name == :baths ? MersenneTwister(4) : Xoshiro(4),
         pe = profile((i, j) -> 1 + sin(2i + j) / 4),
         electron_inflow_pressure = INFLOW,
         field_rtol = 1e-6,
@@ -356,8 +357,8 @@ end
         "thermal ledger must be zero" => load(IDLE, seed),
         "controller history must be zero" =>
             load(in_order(in_pressure(up, :error), in_pressure(up, :tolerance)), seed),
-        "RNG must be detached" => load(damage(_ -> seed.rng, :rng), seed),
-        "RNG must be detached" => load(damage(_ -> seed.rng_candidate, :rng), seed),
+        "RNG must be detached" => load(damage(_ -> changing.rng, :rng), changing),
+        "RNG must be detached" => load(damage(_ -> changing.rng_candidate, :rng), changing),
         "heat receipt must equal its cumulative" =>
             load(in_bath(up, :cumulative, :represented_inward, 1), first_step),
         "thermostat work differs from its total" =>

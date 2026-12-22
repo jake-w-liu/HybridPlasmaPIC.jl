@@ -6,16 +6,17 @@ include("support/open_hall.jl")
 const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (4.0, 2.0), 1 / 4, 1 / 2, 1e-7
 const DX, WIDTH = derivative(5), [1 / 2, 1, 1, 1, 1 / 2]
 const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
+const WAVE = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
 
 # A cold beam and a warm vapor enter on the left. The right wall reflects all ions.
 const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 8, tag = 0x00000009)
 const BEAM = OpenHallReservoir(5 / 4, 1 / 2, 0.0; COLD...)
 const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 16)
 
-function plasma()
+function plasma(T = Float64, D = 2)
     return map([(40, 2.0, 4.0, 3), (16, 1.0, 1.0, 7)]) do (count, q, m, namespace)
-        ps, k = ParticleSet{2,Float64}(count; q, m), 1:count
-        foreach((x, L, step) -> x .= L .* mod.(step .* k, 1), ps.x, LENGTHS, (0.618, 0.755))
+        ps, k, lengths = ParticleSet{D,T}(count; q, m), 1:count, (LENGTHS..., 1.0)
+        foreach((x, L, a) -> x .= L .* mod.(a .* k, 1), ps.x, lengths, (0.618, 0.755, 0.57))
         foreach((v, c) -> v .= 0.6 .* sin.(c .* k .+ m), ps.v, 1:3)
         ps.v[1] .+= 0.3
         # These two ions reach the walls.
@@ -34,7 +35,6 @@ function model(;
     sources = [(BEAM, CLOSED), (VAPOR, CLOSED)],
     options...,
 )
-    wave = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
     defaults = (
         rng = MersenneTwister(4),
         namespaces = [3, 7],
@@ -42,7 +42,7 @@ function model(;
         ion_boundary = (:absorbing, :specular),
         targets = TARGETS,
         sat_speeds = SPEEDS,
-        B = (zeros(CELLS), wave ./ 2, wave),
+        B = (zeros(CELLS), WAVE ./ 2, WAVE),
         field_rtol = RTOL,
         max_levels = 5,
         max_births = 5,
@@ -248,6 +248,36 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test contents(d.last_report) == contents(s)
     @test contents(d.source.cumulative, d.source.ion_wall) == contents(total, st.ion_wall_history)
     @test d.scope == :qualified_perpendicular_numerical_reservoir
+end
+
+@testset "A step in three dimensions and single precision repeats the planar one" begin
+    # The third axis has one cell of the width 1, which changes neither volumes nor areas.
+    function numbers_after_step(T, D)
+        to(x) = x isa Tuple ? map(to, x) : T.(x)
+        cells, closed = (CELLS..., 1)[1:D], OpenHallReservoir(to((1.0, -1.0, 0.0))...)
+        drift, weight = to(COLD.tangent_drift), T(COLD.weight)
+        beam = OpenHallReservoir(to((5 / 4, 1 / 2, 0.0))...; tangent_drift = drift, weight)
+        st, species = ready(;
+            op = MixedShockOperators(cells, to((LENGTHS..., 1.0)[1:D])),
+            physics = HybridModel(IsothermalElectrons(T(TE))),
+            species = plasma(T, D),
+            sources = [(beam, closed), (closed, closed)],
+            targets = to(TARGETS),
+            sat_speeds = to(SPEEDS),
+            B = map(b -> reshape(to(b), cells), (zeros(CELLS), WAVE ./ 2, WAVE)),
+            field_rtol = 1e-3,
+        )
+        r = step!(st, species, STEP).last_report
+        # Two newborn ions with random places are at the end of the first species.
+        ions = map(species, (2, 0)) do ps, born
+            return hcat(ps.x[1:2]..., ps.v..., ps.weight)[1:(end-born), :]
+        end
+        kick = [r.kick_energy, r.kick_work, r.kick_momentum...]
+        events = numbers.([st.last_births; st.last_exits])
+        return Any[r.level, r.births, r.exits, kick, events..., st.fields.B..., ions...]
+    end
+    lists = zip(numbers_after_step(Float32, 3), numbers_after_step(Float64, 2))
+    @test all(((a, b),) -> length(a) == length(b) && maximum(abs, a .- b) < 1e-5, lists)
 end
 
 @testset "Newborn ions that cross the whole domain leave it in the same step" begin

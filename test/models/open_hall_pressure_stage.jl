@@ -251,6 +251,8 @@ end
     tiny = merge(limited, (reference_temperature = 1e-30, electron_mass = 1e-30 / 4))
     ordinary = map(spec -> (spec, 1, false), (classical, limited, isotropic))
     cases = (ordinary..., (cold, 1, false), (tiny, 1e-30, false), (limited, 1, true))
+    # Every case first has to clear what the one before it has left.
+    transfer = triple(_ -> fill((0.0, 0.0), grid(Float64).n))
     for T in (Float32, Float64), (spec, level, flush) in cases
         op, rng = grid(T), Xoshiro(37)
         # Some temperatures are squares with exact roots, and some nodes have no field.
@@ -262,7 +264,7 @@ end
         end
         p .*= T(level)
         law = H._open_hall_aligned_conductivity(spec, T; allow_limit = true)
-        rule, transfer = H._open_hall_heat_law(op, law), triple(_ -> fill((0.0, 0.0), op.n))
+        rule = H._open_hall_heat_law(op, law)
         created = in_mode(flush) do
             H._open_hall_heat_edges!(transfer, SERIAL, rule, p, n, B, SERIAL)
         end
@@ -282,6 +284,8 @@ end
         @test !last(H._open_hall_round_rate(Float64, (1 + k * eps(), eps() / 2, 1e-30)))
         @test !last(H._open_hall_certified_flux(1 + (2k + 1) * eps(), 3 / 2, 0.0, 1.0))
     end
+    # The smallest number times a little less than 3/2 is nearest to the smallest number.
+    @test H._open_hall_pressure_flux(5e-324, 3 / 2, 2.0^-60, 1.0) === 5e-324
     op = grid(Float64)
     without_subnormals() do
         @test H._open_hall_certified_flux(1.0, 1.0, 0.0, 1.0) == (0, false)
@@ -387,6 +391,7 @@ end
     parameters(T, spec) = H._open_hall_thermostat_parameters(T, (3, 2), spec)
     relax(rate, temperature = 1; T = Float64) = parameters(T, (; rate, temperature))
     @test relax(0) === nothing && relax(zeros(3, 2)) === nothing
+    @test relax(1 / 4, 2) === (rate = 1 / 4, temperature = 2.0)
     check_inputs(
         "needs rate and temperature" => () -> parameters(Float64, (; rate = 1)),
         "thermostat rate is outside" => () -> relax(-1),

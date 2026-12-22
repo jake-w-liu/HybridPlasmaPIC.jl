@@ -70,11 +70,12 @@ function receipt(side, path, v, law)
 end
 
 # Positions and speeds on a coarse lattice start on a wall, or arrive at it exactly at the end
-# of the step or exactly with the energy of the potential step. The other ions need rounding.
-# The smallest weight vanishes if half of it is absorbed and stays if a quarter is absorbed.
+# of the step or exactly with the energy of the potential step. The other ions need rounding,
+# because many of them start with more binary places than their last position can hold. The
+# smallest weight vanishes if half of it is absorbed and stays if a quarter is absorbed.
 function ion(rng, T, k)
     lattice = iseven(k)
-    x = lattice ? (rand(rng, 0:8) / 4, rand(rng, 0:11) / 4) : (2rand(rng, T), 3rand(rng, T))
+    x = lattice ? (rand(rng, 0:8) / 4, rand(rng, 0:11) / 4) : (2rand(rng, T)^2, 3rand(rng, T))
     v = lattice ? 2 .* rand(rng, -20:20, 3) : 24 .* randn(rng, T, 3)
     return T.(x), Tuple(T.(v)), k % 5 == 0 ? nextfloat(zero(T)) : rand(rng, T)
 end
@@ -87,14 +88,14 @@ exact(value) = value === :absorbing ? Q(1) : value in (:specular, nothing) ? Q(0
 
 # Send ions of the second of two species through one step and compare each of them, the
 # receipts of all walls and the total loss with the sums over the single arrivals.
-function check_law(boundary, potential = (nothing, nothing); T = Float64, count = 100)
+function check_law(boundary, potential = (nothing, nothing); T = Float64, numbered = 1:100)
     walls = H._open_hall_ion_boundary(boundary, T, 64; sheath_potential = potential)
     law = (; T, fraction = map(exact, boundary), potential = map(exact, potential))
     rng, ions = Xoshiro(17), ParticleSet{2,T}(0; q = CHARGE, m = MASS)
     box = (T(STEP), Q(STEP), T.(LENGTHS), walls)
     ledger, exits = H._open_hall_empty_ion_wall(walls, 4), [H._OpenHallExchange() for _ = 1:4]
     expected, lost = [zeros(Rational{BigInt}, 21) for _ = 1:4], zeros(Rational{BigInt}, 7)
-    for k = 1:count
+    for k in numbered
         x, v, w = ion(rng, T, k)
         path = follow(Q(x[1]), Q(v[1]), Q(w), law)
         moved = H._open_hall_advance_ion!(ledger, 2, ions, x, v, w, box...)
@@ -118,7 +119,7 @@ function check_law(boundary, potential = (nothing, nothing); T = Float64, count 
     exited = foldl(H._open_hall_exchange_add, exits)
     loss = H._open_hall_wall_loss(exited, ledger)
     @test loss.count == exited.count && numbers(loss)[2:end] == lost[2:end]
-    run = (; walls, ledger, exits, count, extent = T(LENGTHS[1]))
+    run = (; walls, ledger, exits, count = length(numbered), extent = T(LENGTHS[1]))
     @test validate(run) === nothing
     return run
 end
@@ -145,6 +146,8 @@ validate(run) = H._open_hall_validate_ion_wall(
     check_law((1 / 4, 1 / 2), (108, -30))
     check_law((1 / 2, :specular), (nothing, 48))
     check_law((:specular, :absorbing), (-60, 0))
+    # Every fifth ion has the smallest weight, so these receipts are tiny.
+    check_law((1 / 4, 1 / 2), (108, -30); numbered = 5:5:200)
     check_law((:specular, :specular); T = Float32)
     check_law((1 / 4, 1 / 2), (108, -30); T = Float32)
 end
@@ -158,6 +161,7 @@ with(x; changes...) =
     mirror, half = check_law((:specular, :specular)), check_law((:absorbing, 0))
     partial, single = check_law((1 / 4, 1 / 2)), check_law((1 / 4, :specular))
     sheath, repelling = check_law((1 / 4, 1 / 2), (108, 108)), check_law((1, 0), (108, -12))
+    tiny = check_law((1, 1), (12, 48); numbered = 5:5:200)
     replaced(list, slot, value) = [i == slot ? value : list[i] for i in eachindex(list)]
     function damaged(run, slot, change)
         row = run.ledger[slot]
@@ -198,12 +202,15 @@ with(x; changes...) =
     for (message, run, slot, change) in rows
         @test_throws message validate(damaged(run, slot, change))
     end
-    # An ion can touch one wall only once more than the other, but more often in total than
-    # a limit of one contact allows.
+    # With one contact for each ion and one ion for each reflection, none is left for the exits.
     function crowded(run, potential)
         walls = H._open_hall_ion_boundary((1 / 4, 1 / 2), Float64, 1; sheath_potential = potential)
-        arrivals = [first(numbers(run.ledger[i])) + run.exits[i].count for i = 1:4]
-        return merge(run, (; walls, count = maximum(arrivals)))
+        return merge(run, (; walls, count = sum(row -> first(numbers(row)), run.ledger)))
+    end
+    # Ions that leave through a wall move towards it.
+    function reversed(run, slot)
+        exit = with(run.exits[slot]; momentum = .-run.exits[slot].momentum)
+        return merge(run, (; exits = replaced(run.exits, slot, exit)))
     end
     without(run) = merge(run, (; ledger = run.ledger[1:3]))
     escaped = replaced(mirror.exits, 4, H._OpenHallExchange(1, 0, 0, (0, 0, 0), 0))
@@ -216,6 +223,9 @@ with(x; changes...) =
         "at least one supplied ion" => () -> validate(merge(mirror, (; count = 0))),
         "material receipts exceed" => () -> validate(crowded(partial, nothing)),
         "sheath receipts exceed" => () -> validate(crowded(sheath, (108, 108))),
+        face_law => () -> validate(reversed(partial, 4)),
+        balance => () -> validate(reversed(tiny, 3)),
+        balance => () -> validate(reversed(tiny, 4)),
         "ion wall layouts differ" =>
             () -> H._open_hall_ion_wall_add(mirror.ledger, without(mirror).ledger),
         "partial ion wall layouts differ" =>

@@ -49,7 +49,8 @@ function ready(name; options...)
     wave = [1 + cos(i + j) / 4 for i = 1:5, j = 1:ny]
     pe = [i == 3 && j == 1 ? 0.0 : 1 + sin(2i + j) / 4 for i = 1:5, j = 1:ny]
     defaults = (
-        rng = MersenneTwister(4),
+        # The generators keep their state in different ways, which matters for restarts.
+        rng = name == :tensor ? MersenneTwister(4) : Xoshiro(4),
         B = (zero(wave), wave ./ 2, wave),
         pe,
         electron_inflow_pressure = INFLOW,
