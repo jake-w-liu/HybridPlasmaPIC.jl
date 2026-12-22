@@ -178,11 +178,15 @@ function executed_lines()
 end
 
 # Run the files until the first failure.
+function run_tests(run_file, files)
+    @testset Test.DefaultTestSet failfast = true "Seeded fault" begin
+        foreach(file -> Base.invokelatest(run_file, file), files)
+    end
+end
+
 function noticed(run_file, files)
     try
-        @testset DefaultTestSet failfast = true "Seeded fault" begin
-            foreach(file -> Base.invokelatest(run_file, file), files)
-        end
+        run_tests(run_file, files)
     catch
         return true
     end
@@ -199,7 +203,7 @@ function main(run_file, files, request)
     shuffle!(Xoshiro(seed), found)
     unique!(fault -> (fault.source, fault.line), found) # At most one fault on each line.
     println("[fault] $(length(found)) executed lines can hold a fault")
-    noticed(run_file, files) && error("The tests fail without a fault")
+    run_tests(run_file, files) # A failure without a fault ends the run here.
     for fault in first(found, count)
         started = time()
         # A fault can make a loop endless, and then nothing can continue in this process.
