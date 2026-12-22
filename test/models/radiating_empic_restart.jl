@@ -4,6 +4,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/radiating_empic.jl")
+include("support/saved_states.jl")
 
 # A list of populations that notes whether its model is locked while it is read.
 struct Watched{P} <: AbstractVector{P}
@@ -17,6 +18,10 @@ function Base.getindex(list::Watched, i::Int)
     return list.species[i]
 end
 
+schedule!(st, _) = set_empic_schedule!(st; species_stride = [1, 0])
+ledger(st, _) = radiation_ledger(st)
+observed(st, _) = radiation_ledger(identity, st)
+
 @testset "An operation locks the model, and a locked model refuses all of them" begin
     st, species = beam((; species_stride = [1, 0]))
     list = Watched(species, st, Bool[])
@@ -27,10 +32,10 @@ end
     for operate in (
         init!,
         step!,
+        schedule!,
+        ledger,
+        observed,
         electromagnetic_diagnostics,
-        (st, sets) -> radiation_ledger(st),
-        (st, sets) -> radiation_ledger(identity, st),
-        (st, sets) -> set_empic_schedule!(st; species_stride = [1, 0]),
         (st, sets) -> save_checkpoint("unused", st, sets),
         (st, sets) -> load_checkpoint!(st, sets, "unused"),
         (st, sets) -> archive_run("unused", st, sets; rng_seed = 1),
@@ -53,13 +58,16 @@ const SCHEMAS = [
 ]
 
 @testset "Each checkpoint schema continues its run" begin
-    for (options, fixed, variable) in SCHEMAS, variable_dt in (false, true), stored in (0, 1)
-        receiver = stored == 1 ? (; capacity = 1) : nothing
-        runs = [beam(options; variable_dt, receiver) for _ = 1:2]
+    # A model has a variable step and a receiver, or neither of them.
+    for (options, fixed, variable) in SCHEMAS, both in (false, true)
+        receiver = both ? (; capacity = 1) : nothing
+        runs = [beam(options; variable_dt = both, receiver) for _ = 1:2]
         step!(first(runs)...)
         state = H._checkpoint_state(first(runs)...)
-        policy, number = variable_dt ? variable : fixed
-        @test (state.source_policy, state.schema_version) == (policy, number + 6stored)
+        policy, number = both ? variable : fixed
+        @test (state.source_policy, state.schema_version) == (policy, number + 6both)
+        # A restart replaces the particles, whatever they hold.
+        fill!(last(last(runs))[1].v[1], NaN)
         H._restore_checkpoint_state!(last(runs)..., deepcopy(state))
         a, b = map(runs) do run
             step!(run...)
@@ -69,13 +77,7 @@ const SCHEMAS = [
     end
 end
 
-# Replace one entry of nested named tuples.
-damage(value, name, rest...) = state -> merge(
-    state,
-    (; name => isempty(rest) ? value : damage(value, rest...)(state[name])),
-)
-all_of(changes...) = state -> foldl((s, change) -> change(s), changes; init = state)
-populations(change) = state -> damage(map(change, state.inner.species), :inner, :species)(state)
+populations(change) = put(sets -> map(change, sets), :inner, :species)
 
 # Take steps of the given lengths.
 function advance(run, intervals...)
@@ -90,30 +92,29 @@ end
         (run...) -> advance(run, 1 / 16, 1 / 16);
         refused = [
             "missing required fields" => state -> Base.structdiff(state, (; ledger = 0)),
-            "checkpoint schema or source phase" => damage(1, :schema_version),
-            "source configuration differs" => damage(1 / 8, :dt),
-            "requires its matching relativistic model" => damage(2.0, :inner, :c),
-            "source and field clocks differ" => damage(late, :source_clock),
-            "fixed macro timestep history" => damage(1 / 8, :inner, :last_dt),
-            "fixed field timestep history" => damage(1 / 32, :inner, :last_sub_dt),
+            "checkpoint schema or source phase" => put(1, :schema_version),
+            "source configuration differs" => put(1 / 8, :dt),
+            "electromagnetic collection checkpoint schema" => put(:empic, :inner, :integrator),
+            "requires its matching relativistic model" => put(2.0, :inner, :c),
+            "source and field clocks differ" => put(late, :source_clock),
+            "fixed macro timestep history" => put(1 / 8, :inner, :last_dt),
+            "fixed field timestep history" => put(1 / 32, :inner, :last_sub_dt),
             "differs from the fixed field interval count" =>
-                all_of(damage(late, :source_clock), damage(first(late), :inner, :time)),
-            "invalid radiating EMPIC ledger" => damage(nothing, :ledger),
-            "invalid radiating EMPIC transfer" => damage(Q(-1), :ledger, :last, :energy),
-            "cumulative transfer differs" => damage(Q(1), :ledger, :last, :energy),
-            "receiver configuration differs" => damage(Q(1), :receiver, :capacity),
-            "needs exact opening and closing" => damage(nothing, :receiver_history),
-            "opening inventory is inconsistent" =>
-                damage(Q(1), :receiver_history, :before, :released),
+                put(late, :source_clock) ∘ put(first(late), :inner, :time),
+            "invalid radiating EMPIC ledger" => put(nothing, :ledger),
+            "invalid radiating EMPIC transfer" => put(Q(-1), :ledger, :last, :energy),
+            "cumulative transfer differs" => put(Q(1), :ledger, :last, :energy),
+            "receiver configuration differs" => put(Q(1), :receiver, :capacity),
+            "needs exact opening and closing" => put(nothing, :receiver_history),
+            "opening inventory is inconsistent" => put(Q(1), :receiver_history, :before, :released),
             "momentum differs from the incident share" =>
-                damage((Q(1), Q(0), Q(0)), :receiver_history, :before, :absorbed, :momentum),
+                put((Q(1), Q(0), Q(0)), :receiver_history, :before, :absorbed, :momentum),
             "cooling and absorption do not replay" =>
-                damage(Q(1), :receiver_history, :after, :released),
+                put(Q(1), :receiver_history, :after, :released),
             "requires matching counts and q/m" => populations(p -> merge(p, (; m = 2.0))),
             "requires ordinary particle vectors" =>
                 populations(p -> merge(p, (; weight = view(p.weight, :)))),
-            "requires ordinary field arrays" => state ->
-                damage(view(state.inner.fields.rho_n, :), :inner, :fields, :rho_n)(state),
+            "requires ordinary field arrays" => put(rho -> view(rho, :), :inner, :fields, :rho_n),
         ],
     )
     # The state holds no kick of the electrons since the last boundary.
@@ -121,64 +122,61 @@ end
         () -> advance(beam(SCHEDULES.calendar), 1 / 4),
         (run...) -> advance(run, 1 / 8);
         refused = [
-            "cannot match its accepted macro phase" => damage(1.0, :source_phase, :public_before),
-            "cannot match its accepted macro phase" => damage(0.0, :source_phase, :public_before),
-            "differs from its exact event calendar" =>
-                damage(Q(1), :source_phase, :exact_after),
+            "cannot match its accepted macro phase" => put(1.0, :source_phase, :public_before),
+            "cannot match its accepted macro phase" => put(0.0, :source_phase, :public_before),
+            "differs from its exact event calendar" => put(Q(1), :source_phase, :exact_after),
             "drag work without an active due kick" =>
-                state -> damage(state.ledger.total, :ledger, :last)(state),
+                state -> put(state.ledger.total, :ledger, :last)(state),
         ],
     )
     check_restart(
         () -> beam(FULL_TIME),
         (run...) -> advance(run, 1 / 8);
         refused = [
-            "duration policy differs" => damage(false, :variable_dt),
-            "configuration or ledger differs" => damage(Q(1), :ledger, :total, :energy),
-            "full-time source clock differs" => damage(Q(1), :source_phase, :exact_after),
+            "duration policy differs" => put(false, :variable_dt),
+            "configuration or ledger differs" => put(Q(1), :ledger, :total, :energy),
+            "full-time source clock differs" => put(Q(1), :source_phase, :exact_after),
         ],
     )
 
-    function refuse(message, model, saved, changes...)
-        state = all_of(changes...)(H._checkpoint_state(saved...))
+    function refuse(message, model, saved, change)
+        state = change(H._checkpoint_state(saved...))
         check_rejected(() -> H._restore_checkpoint_state!(model..., state), message, model...)
     end
     refuse(
         "differs from its actual field intervals",
         beam(),
         advance(beam(), 1 / 4),
-        damage(Q(1), :source_phase, :exact_after),
+        put(Q(1), :source_phase, :exact_after),
     )
     refuse(
         "inactive radiating EMPIC ledger must be zero",
         beam(; drag = 0),
         advance(beam(; drag = 0), 1 / 4),
-        damage(Q(1), :ledger, :total, :energy),
+        put(Q(1), :ledger, :total, :energy),
     )
     # The steps of a run with a variable step do not fit a model with a fixed one.
+    clockless(state) = Base.structdiff(state, (; source_phase = 0))
     refuse(
         "exact event time differs from its macro count",
         beam(SCHEDULES.calendar; variable_dt = false),
         advance(beam(SCHEDULES.calendar), 1 / 8, 1 / 4),
-        damage(3, :schema_version),
-        damage(CALENDAR, :source_policy),
-        state -> Base.structdiff(state, (; source_phase = 0)),
+        clockless ∘ put(3, :schema_version) ∘ put(CALENDAR, :source_policy),
     )
     refuse(
         "full-time clock differs from its fixed macro phase",
         beam(FULL_TIME; variable_dt = false),
         advance(beam(FULL_TIME), 1 / 8),
-        damage(false, :variable_dt),
-        damage(nothing, :source_phase),
+        put(false, :variable_dt) ∘ put(nothing, :source_phase),
     )
     # A receiver has nothing to release before the second step, even if the first one fills it.
     capacity, released = Q(2)^-20, Q(2)^-30
+    absorbed = put(capacity + released, :receiver_history, :before, :absorbed, :energy)
     refuse(
         "energy differs from the integrated loss",
         received(; capacity),
         advance(received(; capacity), 1 / 16, 1 / 16),
-        damage(capacity + released, :receiver_history, :before, :absorbed, :energy),
-        damage(released, :receiver_history, :before, :released),
+        absorbed ∘ put(released, :receiver_history, :before, :released),
     )
 end
 
@@ -190,23 +188,36 @@ end
         return ParticleSet{1,Float64}(x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
     end
     huge, tiny = typemax(Int), big"1e-400"
-    function build(sets = species; K = (1, 0), dt = 1 / 4, receiver = nothing, options...)
+    # The stepper can receive another list, or a model that was edited before.
+    function build(
+        sets = species;
+        list = sets,
+        edit! = identity,
+        K = (1, 0),
+        dt = 1 / 4,
+        receiver = nothing,
+        options...,
+    )
         return function ()
             inner = EMPIC(grid(), sets; relativistic = true, mobile = [true, false], options...)
+            edit!(inner)
             source = (; radiation_coefficients = K, radiation_receiver = receiver)
-            return RadiatingEMPICStepper(inner, sets; dt, source...)
+            return RadiatingEMPICStepper(inner, list; dt, source...)
         end
     end
-    function advanced()
-        inner = EMPIC(grid(), species; relativistic = true, mobile = [true, false])
-        step_empic!(init_empic!(inner, species), species, 1 / 4)
-        return RadiatingEMPICStepper(inner, species; dt = 1 / 4, radiation_coefficients = (1, 0))
+    function share!(inner)
+        staged = init_empic!(inner, species).collection.staged
+        staged[1].x = staged[2].x
     end
     check_inputs(
         "requires a supported relativistic collection" => build(; relativistic = false),
         "requires neutrality=:require" => build(; neutrality = :neutralize),
+        "species must be a typed vector" => build(; list = [1, 2]),
         "ordinary Vector particle storage" => build(views),
-        "before advancing its inner state" => advanced,
+        "timestep history is inconsistent" => build(; edit! = inner -> inner.last_dt[] = 1),
+        "before advancing its inner state" =>
+            build(; edit! = inner -> step_empic!(init_empic!(inner, species), species, 1 / 4)),
+        "candidate arrays must be independent" => build(; edit! = share!),
         "dt must be finite and positive" => build(; dt = 0),
         "dt/n_sub must be positive" => build(; dt = 2floatmin(), n_sub = huge),
         "one coefficient per population" => build(; K = (1,)),
@@ -232,34 +243,40 @@ end
     end
     act(act!; model = beam) = after((st, sets) -> nothing; act!, model)
     fixed(options = (;)) = beam(options; variable_dt = false)
+    # Each operation compares the model with the original one and with its last boundary.
+    regrid(st, _) = st.inner.g = grid()
+    shift(st, _) = st.source_clock = (1.0, 1)
+    readings = (electromagnetic_diagnostics, H._checkpoint_state)
+    for act! in (init!, step!, schedule!, readings...)
+        check_inputs("grid is fixed" => after(regrid; act!))
+    end
+    for act! in (step!, schedule!, ledger, observed, readings...)
+        check_inputs("source and field clocks differ" => after(shift; act!))
+    end
     check_inputs(
-        "grid is fixed" => after((st, _) -> st.inner.g = grid()),
-        "field substep count is fixed" => after((st, _) -> st.inner.n_sub = 2),
-        "field substep count is fixed" =>
-            after((st, _) -> st.inner.n_sub = 2; act! = (st, _) -> radiation_ledger(st)),
+        "field substep count is fixed" => after((st, _) -> st.inner.n_sub = 2; act! = init!),
+        "field substep count is fixed" => after((st, _) -> st.inner.n_sub = 2; act! = ledger),
         "EMPIC c must be finite" => after((st, _) -> st.inner.c = NaN),
         "field configuration is fixed" => after((st, _) -> st.inner.c = 3),
         "mobility is fixed" => after((st, _) -> st.inner.collection.mobile[2] = true),
         "species must be a typed vector" => act((st, _) -> step!(st, [1, 2])),
         "population count is fixed" => act((st, sets) -> step!(st, sets[1:1])),
         "owners and counts are fixed" => act((st, sets) -> step!(st, deepcopy(sets))),
-        "owners and counts are fixed" =>
-            act((st, sets) -> H._checkpoint_state(st, deepcopy(sets))),
+        "owners and counts are fixed" => act((st, sets) -> H._checkpoint_state(st, deepcopy(sets))),
+        "membership/order changed" =>
+            after((st, _) -> reverse!(st.inner.collection.owners); act! = ledger),
         "charges and masses are fixed" => after((_, sets) -> sets[2].m = 2),
-        "candidate arrays must be independent" => after() do st, _
-            staged = st.inner.collection.staged
-            staged[1].x = staged[2].x
-        end,
         "candidate arrays must be independent" => after() do st, _
             midpoints = st.inner.collection.midpoints
             midpoints[2] = midpoints[1]
         end,
         "must not alias other solver storage" =>
             after((st, _) -> st.inner.collection.staged[1].x = (st.inner.E[1],)),
+        # The first ID, 1, also says that only the first population moves.
+        "must not alias mobility storage" =>
+            after((st, sets) -> st.inner.collection.mobile.chunks = sets[1].id),
+        "physical fields must be finite" => after((st, _) -> fill!(st.inner.E[1], NaN)),
         "timestep history is inconsistent" => after((st, _) -> st.inner.last_dt[] = 1),
-        "source and field clocks differ" => after((st, _) -> st.source_clock = (1.0, 1)),
-        "source and field clocks differ" =>
-            after((st, _) -> st.source_clock = (1.0, 1); act! = H._checkpoint_state),
         "invalid variable radiating EMPIC phase" => after((st, _) -> st.source_phase = nothing),
         "phase must start at zero" =>
             after((st, _) -> st.source_phase = (; st.source_phase..., public_before = 1.0)),
@@ -267,11 +284,10 @@ end
             after((st, _) -> st.source_phase = first(beam()).source_phase; model = fixed),
         "unexpected radiation receiver history" =>
             after((st, _) -> st.receiver_history = first(received()).receiver_history),
-        "initial radiation receiver must be empty" =>
-            after(; model = received) do st, _
-                total = merge(st.receiver_history.after, (; released = Q(1)))
-                st.receiver_history = (; st.receiver_history.before, after = total)
-            end,
+        "initial radiation receiver must be empty" => after(; model = received) do st, _
+            total = merge(st.receiver_history.after, (; released = Q(1)))
+            st.receiver_history = (; st.receiver_history.before, after = total)
+        end,
         "full-time source coefficients changed" => after(
             (st, _) -> st.inner.collection.schedule.radiation = (1.0, 0.0);
             act! = init!,
@@ -291,8 +307,7 @@ end
         end,
         "requires its fixed timestep" => act((st, sets) -> step!(st, sets, 1 / 8); model = fixed),
         "must survive precision conversion" => act((st, sets) -> step!(st, sets, tiny)),
-        "require a scheduled collection" =>
-            act((st, _) -> set_empic_schedule!(st; species_stride = [1, 0])),
+        "require a scheduled collection" => act(schedule!),
         "initialize radiating EMPIC before use" => () -> step!(build()(), species),
         "initialize radiating EMPIC before use" => () -> H._checkpoint_state(build()(), species),
     )

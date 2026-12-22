@@ -50,10 +50,10 @@ const CONTROL = (
 const FULL_TIME = (; species_dt = [1 / 4, 0], event_budget = 16, error_control = CONTROL)
 
 # Electrons and ions in a wave of B. They lose energy into a receiver of finite capacity.
-function received(; capacity = 1 / 256)
+function received(options = (;); capacity = 1 / 256)
     electrons = particles((0.5, [0.25, -0.25, 0.25, -0.25], 0); q = -1)
     species = [electrons, particles((0, 0.5, 0.25); q = 1)]
-    inner = EMPIC(grid(), species; relativistic = true, c = 1)
+    inner = EMPIC(grid(), species; relativistic = true, c = 1, options...)
     inner.B[3] .= [1.25, 1.0, 0.75, 1.0]
     radiation_receiver = (; capacity, fraction = 3 / 4, cooling_power = 1 / 64)
     source = (; dt = 1 / 16, radiation_coefficients = (1 / 8, 1 / 4), radiation_receiver)

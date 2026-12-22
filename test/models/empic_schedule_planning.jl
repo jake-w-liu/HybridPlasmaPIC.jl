@@ -82,9 +82,10 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
         es = EMPIC1D(line(), species, spent; neutrality = :neutralize)
         @test (es.n_sub, Tuple(es.collection.schedule.stride)) == best[1:2]
     end
-    # The search examines two numbers and tries the divisor 1 of three and 1 and 2 of six.
-    searched = plan(KICKS; n_sub_candidates = (3, 6), search_budget = 5).receipt.search
-    @test searched == (candidates = 2, examined = 2, divisor_checks = 3)
+    # The search examines three numbers. One interval is too long, so it only tries the
+    # divisor 1 of three and the divisors 1 and 2 of six.
+    searched = plan(KICKS; n_sub_candidates = (1, 3, 6), search_budget = 6).receipt.search
+    @test searched == (candidates = 3, examined = 3, divisor_checks = 3)
     # The second of three numbers already costs more than the undivided step.
     quick = (species_dt_max = (1, 1, 0), n_sub_candidates = 1:3, search_budget = 3)
     @test plan(EQUAL; quick...).receipt.search == (candidates = 3, examined = 2, divisor_checks = 1)
@@ -155,17 +156,17 @@ end
     good = ask()()
     collection(; options...) =
         EMPIC1D(line(), species; mobile, neutrality = :neutralize, options...)
-    function advanced(; time = 1.0, step = 1)
+    function advanced(dt = 1; time = 2.0, step = 1)
         state = collection()
-        step_empic!(init_empic!(state, species), species, 1)
+        step_empic!(init_empic!(state, species), species, dt)
         state.time[], state.step[] = time, step
         return state
     end
     es, calendar = collection(), collection(; species_dt = [1, 1, 0], event_budget = 8)
     odd = collection(; n_sub = 2, species_stride = [2, 2, 0])
     odd.n_sub = 3
-    follow(state, sets = species) =
-        () -> plan_empic_schedule(state, sets, 1; species_dt_max = (1, 1, 0))
+    follow(state, sets = species; limits...) =
+        () -> plan_empic_schedule(state, sets, 1; species_dt_max = (1, 1, 0), limits...)
     function altered(; dt = good.dt, stride = good.species_stride, changes...)
         receipt = merge(good.receipt, changes)
         plan = EMPICSchedulePlan(dt, good.n_sub, stride, receipt, good._binding, good._history)
@@ -174,9 +175,14 @@ end
     single = EMPICSchedulePlan(1.0f0, 1, (1, 1, 0), good.receipt, good._binding, good._history)
     swapped = species[[2, 1, 3]]
     shifted(values) = view([1, values...], Base.IdentityUnitRange(2:4))
+    # The mean of this interval and of the next one, 1, is a limit that its rounded value exceeds.
+    long = 1 + 3eps()
+    halfway = (species_dt_max = ((1 + Q(long)) / 2, 2, 0), field_dt_max = 2, n_sub_candidates = 1:1)
     check_inputs(
         "needs a positive represented macro duration" => ask(0),
         "macro duration requires dt = 0 or" => ask(floatmin()),
+        "species must be a typed vector" =>
+            () -> plan_empic_schedule(line(), [1, 2], 1; species_dt_max = (1, 1)),
         "one Boolean mobility flag per population" => ask(; mobile = [true]),
         "field_dt_max must be finite and nonnegative" => ask(; field_dt_max = -1),
         "field_dt_max must be positive" => ask(; field_dt_max = 0),
@@ -199,8 +205,12 @@ end
         "no feasible dividing EMPIC schedule" => ask(; cost_budget = 1),
         "no feasible dividing EMPIC schedule" => ask(; event_budget = 5),
         "no feasible dividing EMPIC schedule" => follow(advanced(; time = 2.0^60)),
+        "no feasible dividing EMPIC schedule" => follow(advanced(long); halfway...),
         "cannot advance the completed step counter" => follow(advanced(; step = typemax(Int))),
+        "inconsistent with its completed clock" => follow(advanced(; time = 1 / 2)),
         "population membership/order changed" => follow(advanced(), swapped),
+        "population membership/order changed" =>
+            () -> set_empic1d_schedule!(advanced(), good; species = swapped),
         "positive divisors of n_sub" => follow(odd),
         "requires a dividing collection" => follow(calendar),
         "pass the species roster" => () -> plan_empic_schedule(es, 1; species_dt_max = longest),

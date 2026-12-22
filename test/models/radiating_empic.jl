@@ -66,7 +66,8 @@ const CASES = [
         before, time = radiation_ledger(st), 0.0
         for (step, h) in enumerate(variable_dt ? (1 / 4, 1 / 8, 1 / 8) : (1 / 4, 1 / 4))
             step == 2 && kind === :strides && set_empic_schedule!(st; species_stride = [1, 0])
-            step!(st, species, h)
+            # A step of length zero changes nothing.
+            foreach(interval -> step!(st, species, interval), (0, h))
             time += h
             v, E, energy, momentum = replay(KICKS[kind], time, drag)
             @test largest(velocity(species[1]) .- v) <= 1e-14
@@ -114,22 +115,26 @@ end
 end
 
 @testset "The receiver stores, cools and saturates exactly" begin
-    st, species = received()
-    history = [zero(Q)]
-    for _ = 1:4
-        step!(st, species)
-        ledger = radiation_ledger(st)
-        receipt = ledger.receiver.last
-        released = min(history[end], 1 // 1024)
-        absorbed = min(1 // 256 - history[end] + released, 3 // 4 * ledger.last.energy)
-        push!(history, history[end] - released + absorbed)
-        @test receipt.released == released && receipt.absorbed.energy == absorbed
-        @test ledger.receiver.stored_energy == history[end]
-        @test receipt.absorbed.momentum == absorbed / ledger.last.energy .* ledger.last.momentum
-        @test receipt.escaped.momentum == ledger.last.momentum .- receipt.absorbed.momentum
-        @test receipt.escaped.energy == ledger.last.energy - absorbed
+    # Each step has the length 1/16 and at least one kick. Deadlines also divide the steps.
+    for options in ((;), (; species_dt = [3 / 64, 3 / 64], event_budget = 16))
+        st, species = received(options)
+        history = [zero(Q)]
+        for _ = 1:4
+            step!(st, species)
+            ledger = radiation_ledger(st)
+            receipt = ledger.receiver.last
+            released = min(history[end], 1 // 1024)
+            absorbed = min(1 // 256 - history[end] + released, 3 // 4 * ledger.last.energy)
+            push!(history, history[end] - released + absorbed)
+            @test receipt.released == released && receipt.absorbed.energy == absorbed
+            @test ledger.receiver.stored_energy == history[end]
+            share = absorbed / ledger.last.energy
+            @test receipt.absorbed.momentum == share .* ledger.last.momentum
+            @test receipt.escaped.momentum == ledger.last.momentum .- receipt.absorbed.momentum
+            @test receipt.escaped.energy == ledger.last.energy - absorbed
+        end
+        @test 0 < history[2] < 1 // 256 && history[end] == 1 // 256
+        total = radiation_ledger(st).receiver.total
+        @test total.absorbed.energy - total.released == history[end]
     end
-    @test 0 < history[2] < 1 // 256 && history[end] == 1 // 256
-    total = radiation_ledger(st).receiver.total
-    @test total.absorbed.energy - total.released == history[end]
 end
