@@ -1,0 +1,82 @@
+# Initial positions, velocities and weights of a population.
+using HybridPlasmaPIC, Random, Statistics, Test, Main.TestSupport
+
+const N = 4097
+# A sample average lies within five standard errors of the exact one.
+near(sample, average, spread) = abs(mean(sample) - average) <= 5spread / sqrt(length(sample))
+
+# Always returns the largest uniform number.
+struct Largest <: AbstractRNG end
+Random.rand(::Largest, ::Type{T}) where {T<:AbstractFloat} = prevfloat(one(T))
+
+@testset "A uniform load fills the half-open box evenly" begin
+    for T in (Float32, Float64)
+        ps = ParticleSet{2,T}(N)
+        @test load_uniform!(ps, Xoshiro(1), (-1, 3), (2, 4)) === ps
+        for (x, lo, hi) in zip(ps.x, (-1, 3), (2, 4))
+            @test all(y -> lo <= y < hi, x)
+            # The largest distance between the sampled and the exact distribution function
+            # exceeds 3/sqrt(N) with a probability of 2*exp(-18).
+            shares = (sort(x) .- lo) ./ (hi - lo)
+            @test maximum(abs, shares .- (1:N) ./ N) <= 3 / sqrt(N)
+        end
+        # The upper end belongs to the neighboring box, also after rounding.
+        load_uniform!(ps, Largest(), (0, 1), (1, 2))
+        @test all(<(1), ps.x[1]) && all(<(2), ps.x[2])
+    end
+end
+
+@testset "A lattice puts one particle into the center of each cell" begin
+    for T in (Float32, Float64)
+        ps = ParticleSet{2,T}(6)
+        # The cells of the box [-1, 3) x [0, 6) measure 2 x 2, and the first axis runs fastest.
+        @test load_lattice!(ps, (-1, 0), (3, 6), (2, 3)) === ps
+        @test ps.x == ([0, 2, 0, 2, 0, 2], [1, 1, 3, 3, 5, 5])
+        line = ParticleSet{1,T}(4)
+        @test load_lattice_1d!(line, 2, 4) === line
+        @test line.x == ([2.25, 2.75, 3.25, 3.75],)
+        # Three equal particles that hold the density 2 in the volume 3*5.
+        grid = FourierGrid((4, 4), (T(3), T(5)))
+        few = ParticleSet{2,T}(3)
+        @test set_density_weight!(few, 2, grid) === few
+        @test few.weight == [10, 10, 10]
+    end
+end
+
+@testset "A Maxwellian has the requested drift and spread along each axis" begin
+    drift, spread = (3.0, -2.0, 0.5), (1.0, 0.25, 0.0)
+    for T in (Float32, Float64)
+        ps = ParticleSet{1,T}(N)
+        @test load_maxwellian!(ps, Xoshiro(2), drift, spread) === ps
+        for (v, u, s) in zip(ps.v, drift, spread)
+            @test near(v, u, s) && near((v .- u) .^ 2, s^2, sqrt(2) * s^2)
+        end
+        # Neighbors move with opposite thermal velocities, and an odd one moves with the drift.
+        @test load_quiet_velocities!(ps, Xoshiro(3), drift, spread) === ps
+        for (v, u, s) in zip(ps.v, drift, spread)
+            first_half, second_half = v[1:2:(N-1)], v[2:2:N]
+            @test maximum(abs, first_half .+ second_half .- 2u) <= 8eps(T)
+            @test near((first_half .- u) .^ 2, s^2, sqrt(2) * s^2) && v[N] == u
+        end
+    end
+end
+
+@testset "Loaders reject invalid boxes, counts and moments" begin
+    ps, rng = ParticleSet{2,Float64}(6), Xoshiro(4)
+    grid = FourierGrid((4, 4), (3.0, 5.0))
+    lattice(counts) = load_lattice!(ps, (0, 0), (1, 1), counts)
+    zeros3 = (0.0, 0.0, 0.0)
+    check_inputs(
+        "lo[2] must be finite" => () -> load_uniform!(ps, rng, (0.0, NaN), (1, 1)),
+        "hi[1] must be finite" => () -> load_uniform!(ps, rng, (0, 0), (Inf, 1.0)),
+        "hi[2] must be greater than lo[2]" => () -> load_uniform!(ps, rng, (0, 1), (1, 1)),
+        "counts[2] must be positive" => () -> lattice((6, 0)),
+        "prod(counts) must fit in Int" => () -> lattice((typemax(Int), 2)),
+        "N must equal prod(counts)" => () -> lattice((2, 2)),
+        "no particles" => () -> set_density_weight!(ParticleSet{2,Float64}(0), 1, grid),
+        "n0 must be finite and non-negative" => () -> set_density_weight!(ps, -1, grid),
+        "u0[2] must be finite" => () -> load_maxwellian!(ps, rng, (0.0, Inf, 0.0), zeros3),
+        "vth[3] must be finite and non-negative" =>
+            () -> load_quiet_velocities!(ps, rng, zeros3, (0.0, 0.0, -1.0)),
+    )
+end
