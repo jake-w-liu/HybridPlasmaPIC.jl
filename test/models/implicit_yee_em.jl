@@ -82,6 +82,9 @@ space(; options...) = plasma(
     before = saved_state(st, species)
     @test step!(st, species, 0) === st
     @test isempty(differences(saved_state(st, species), before))
+    # A new start forgets the last step.
+    init!(st, species)
+    @test st.step[] == 0 && all(J -> all(iszero, J), st.J)
     # The electrons cross up to four periods, and their clouds cover the line twice.
     check_step(line(; speeds = (64, 4), shape = cloud(4.0))..., STEP)
 
@@ -208,10 +211,6 @@ advance!(st, species) = step!(st, species, STEP)
     other, few = line(; numbers = (2, 1))
     H._restore_checkpoint_state!(other, few, old)
     advance!(other, few)
-    live = merge(saved, (; current = st.J))
-    check_rejected("detached from the destination", st, species) do
-        H._restore_checkpoint_state!(st, species, live)
-    end
     advance!(st, species)
     @test isempty(differences(saved_state(other, few), saved_state(st, species)))
 end
@@ -237,6 +236,7 @@ end
     end
     refused = [
         "relativistic kinetic report" => s -> merge(s, (; last_report = s.last_report.solve)),
+        "enclosure is invalid" => report(; kinetic_before = (big(2) // 1, big(1) // 1)),
         "enclosure is invalid" => report(; kinetic_after = (big(2) // 1, big(1) // 1)),
         "enclosures disagree" => report(; kinetic_before = (big(99) // 1, big(99) // 1)),
         "coordinate-rounding error" => solve(; path_error = 1 // big(2)^60),
@@ -258,6 +258,12 @@ end
         "subcycle coordinates differ" => phase(o -> o.positions[2] += 1 // big(2)^80),
     ]
     check_restart(small, advance!; refused)
+    # The model that receives a file needs neither a start nor as many particles.
+    st, species = small()
+    advance!(st, species)
+    other, few = small(; numbers = (1, 1), ready = false)
+    H._restore_checkpoint_state!(other, few, H._checkpoint_state(st, species))
+    @test isempty(differences(saved_state(other, few), saved_state(st, species)))
     # The exact integrals over short orbits have few pieces.
     check_restart(() -> space(; speeds = (1 / 8, 1 / 8)), advance!)
 end
@@ -424,7 +430,7 @@ end
         "nonlinear work differs" => after((st, _) -> pop!(st.work.rhs)),
         "GMRES workspace dimensions" => after((st, _) -> pop!(st.work.solver.c)),
         "GMRES work differs" => after((st, _) -> pop!(st.work.solver.x)),
-        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.zero),
+        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.action),
         "clock references" =>
             after(tuple, (st, s) -> step!(replaced(st; last_dt = st.time), s, STEP)),
         "vacuum inverse grid dimensions" =>

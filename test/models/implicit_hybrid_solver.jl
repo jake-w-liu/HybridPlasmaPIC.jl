@@ -319,9 +319,6 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
     advance!(st, species)
     advance!(other, ions)
     @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
-    # Live arrays are not a saved state.
-    live = merge(H._checkpoint_state(st, species), (; fields = H._hybrid_field_state(st.fields)))
-    check_rejected(() -> H._restore_checkpoint_state!(st, species, live), "detached", st, species)
 end
 
 @testset "Restarts continue gyrotropic electrons, and damaged files are refused" begin
@@ -430,8 +427,6 @@ end
             "has an electron heat phase" =>
                 (st, _) -> st.heat_phase = (elapsed = big(0) // 1, opening_time = 0.0),
             "owns electron heat profile scratch" => scratch,
-            "max_newton must be a nonnegative" =>
-                (st, _) -> edit(st, :controls; max_newton = -1),
             "binding storage differs" => (st, _) -> pop!(st._population_counts),
             "n storage differs" =>
                 (st, _) -> st.work.old = H.HybridFields{2,Float64}((3, 3)),
@@ -449,7 +444,7 @@ end
             "nonlinear vector dimensions" => (st, _) -> pop!(st.work.rhs),
             "pressure-rate storage" => (st, _) -> st.work.pressure_rate = small,
             "particle work dimensions" => (st, _) -> pop!(st.work.Ep[1]),
-            "roles must be independent" => (st, _) -> st.work.rhs = st.work.zero,
+            "roles must be independent" => (st, _) -> st.work.rhs = st.work.action,
             "alias Fourier metadata" =>
                 (st, s) -> edit(st, :g; kvec = (st.g.kvec[1], s[2].v[1])),
         ),

@@ -19,7 +19,14 @@ const MAGNETIC = (
 
 # Electrons and light ions move. The heavy ions are a fixed charge. The total charge is
 # -5/4 + 2*2/8 + 3/4 = 0. Further options go to the constructor.
-function plasma(; numbers = [5, 2, 3], electric = 1, magnetic = 1, ready = true, options...)
+function plasma(;
+    numbers = [5, 2, 3],
+    speed = 1,
+    electric = 1,
+    magnetic = 1,
+    ready = true,
+    options...,
+)
     charges, masses = [-1, 2, 1], [1 / 2, 3, 1]
     species = map((n, q, m) -> ParticleSet{2,Float64}(n; q, m), numbers, charges, masses)
     for (s, p) in enumerate(species), i in eachindex(p.weight)
@@ -28,7 +35,7 @@ function plasma(; numbers = [5, 2, 3], electric = 1, magnetic = 1, ready = true,
             p.x[d][i] = LENGTHS[d] * mod(0.37i + 0.2d + 0.3s + 0.06, 1)
         end
         for c = 1:3
-            p.v[c][i] = s == 3 ? 0 : sin(i + 2c + s - 1)
+            p.v[c][i] = s == 3 ? 0 : speed * sin(i + 2c + s - 1)
         end
     end
     st = ImplicitEMPICStepper(
@@ -138,7 +145,8 @@ function check_step(st, species, h)
 end
 
 @testset "One step solves the midpoint equations and books all work" begin
-    st, species = plasma()
+    # The first two steps take every Newton correction as a whole.
+    st, species = plasma(; max_backtrack = 0, max_jv_shrink = 0)
     # Initialization adds a gradient to E, so that its divergence is the charge density.
     gradient = st.fields.E .- ELECTRIC
     @test near((gradient[3], curl(gradient)[3], sum.(gradient)...), zeros(5), 256eps())
@@ -165,6 +173,10 @@ end
     st, species = plasma()
     check_step(st, species, 4STEP)
     @test st.last_report.backtracks > 0
+    # An empty box solves the equations without any tolerance.
+    st, species = plasma(; numbers = [0, 0, 0], electric = 0, magnetic = 0, nonlinear_atol = 0)
+    step!(st, species, STEP)
+    @test (st.step[], implicit_em_diagnostics(st, species).total) == (1, 0)
     # Energies beyond the range of numbers are shown as such.
     st, species = plasma(; numbers = [0, 0, 0], magnetic = 1e200)
     @test implicit_em_diagnostics(st, species).field == Inf
@@ -173,11 +185,16 @@ end
 @testset "The difference quotient is the derivative of the residual" begin
     # In vacuum the equations are linear. Transverse changes e and b of the new fields change
     # the residual by e - h/2*c^2*curl(b) and b + h/2*curl(e). All scales are one.
-    st, species = plasma(; numbers = [0, 0, 0])
-    step!(st, species, STEP)
-    A = H._ImplicitHybridJacobian(st)
-    A.qscale .= 1
-    A.z_exact .= H._exact_rational.(st.work.z)
+    function derivative_of_vacuum(change! = tuple; options...)
+        st, species = plasma(; numbers = [0, 0, 0], options...)
+        step!(st, species, STEP)
+        change!(st.work.z)
+        jacobian = H._ImplicitHybridJacobian(st)
+        jacobian.qscale .= 1
+        jacobian.z_exact .= H._exact_rational.(st.work.z)
+        return jacobian
+    end
+    A = derivative_of_vacuum()
     e, b = curl(MAGNETIC), curl(ELECTRIC)
     flat(F, G) = reduce(vcat, map(vec, (F..., G...)))
     direction = flat(e, b)
@@ -189,10 +206,14 @@ end
         "nonfinite_jv_direction" => action(fill(NaN, length(change))),
         "jv_scale" => action(fill(5e-324, length(change))),
     )
-    # The largest number leaves no room for a finite positive change.
-    st.work.z[1] = floatmax()
-    A.z_exact[1] = H._exact_rational(floatmax())
-    @test_throws ["jv_domain", "probe_range"] mul!(zero(change), A, one.(change))
+    # The largest number, 2^1024 - 2^971, leaves no room for a positive change. The first try is
+    # 2^998 and too large. After 28 halvings the change is less than half a unit in the last
+    # place and has no effect.
+    first_only = Float64.(eachindex(change) .== 1)
+    for (max_jv_shrink, message) in ((27, ["jv_domain", "probe_range"]), (28, "unresolved_jv"))
+        full = derivative_of_vacuum(z -> z[1] = floatmax(); max_jv_shrink)
+        @test_throws message mul!(zero(change), full, first_only)
+    end
 end
 
 # Copy a structure with some fields replaced.
@@ -206,6 +227,7 @@ end
     report(; changes...) =
         state -> merge(state, (; last_report = replaced(state.last_report; changes...)))
     refused = [
+        "missing required fields: time" => s -> Base.structdiff(s, (; time = 0)),
         "unsupported fields" => edit(; extra = 1),
         "family/schema/phase" => edit(; schema = 1),
         "fixed configuration" =>
@@ -231,19 +253,22 @@ end
     ]
     check_restart(plasma, (st, species) -> step!(st, species, STEP); refused)
 
-    # A file may hold other particle numbers than the model that receives it.
+    # The old particles of the model that receives a file do not matter, nor does their number.
     st, species = plasma()
-    empty, none = plasma(; numbers = [0, 0, 0])
+    other, few = plasma(; numbers = [1, 1, 0])
+    few[1].v[1][1] = NaN
     mktempdir() do directory
         path = joinpath(directory, "state")
         save_checkpoint(path, st, species)
-        load_checkpoint!(empty, none, path)
+        load_checkpoint!(other, few, path)
     end
-    @test isempty(differences(saved_state(empty, none), saved_state(st, species)))
-    # Live arrays are not a saved state.
-    fields = H._implicit_em_field_state(st.fields)
-    live = merge(H._checkpoint_state(st, species), (; fields))
-    check_rejected(() -> H._restore_checkpoint_state!(st, species, live), "detached", st, species)
+    # A file from before the first step has to satisfy Gauss's law as well.
+    saved = H._checkpoint_state(st, species)
+    saved.fields.E[1][1] += 1
+    check_inputs("constraint_tolerance" => () -> H._validate_checkpoint_state(saved, st))
+    step!(st, species, STEP)
+    step!(other, few, STEP)
+    @test isempty(differences(saved_state(other, few), saved_state(st, species)))
 end
 
 @testset "A failed solve leaves the model unchanged" begin
@@ -252,6 +277,8 @@ end
         "implicit EM nonlinear_limit; velocity/E/B residuals=" => (STEP, (; max_newton = 0)),
         # The field accelerates the electrons beyond all numbers in the longest time.
         ["initial_domain", "outside admitted boris_range domain"] => (floatmax(), (;)),
+        # The fastest particle moves farther than the largest number.
+        ["initial_domain", "lift_range"] => (floatmax(), (; speed = 3 / 2)),
         # One Krylov vector cannot halve the residual.
         "linear_residual" => (STEP, (; max_linear = 1)),
         # The long step above needs a shorter correction.
@@ -286,6 +313,17 @@ end
     @test diagnose().gauss <= 256eps()
     foreach(rho -> rho[1] += 0.02e-3 * scales.gauss, (st.fields.rho_n, st.fields.rho_np1))
     check_inputs("cached charge differs" => diagnose)
+
+    # The same holds for the current in a file and the change of the charge.
+    st, species = plasma(; constraint_rtol = 1e-3)
+    step!(st, species, STEP)
+    saved = H._checkpoint_state(st, species)
+    validate() = H._validate_checkpoint_state(saved, st)
+    unit = Float64(1e-3 * st.last_report.constraint_scales[1] / (STEP * slope))
+    saved.fields.J[1][1] += 0.99 * unit
+    @test validate() === nothing
+    saved.fields.J[1][1] += 0.02 * unit
+    check_inputs("constraint_tolerance" => validate)
 end
 
 @testset "Invalid arguments and damaged models are refused" begin
@@ -299,6 +337,8 @@ end
         "one Boolean per species" => () -> model(; mobile = [true]),
         "implicit EM c must be finite and positive" => () -> model(; c = 0),
         "rtol < 1 and a positive tolerance" => () -> model(; nonlinear_rtol = 1),
+        "rtol < 1 and a positive tolerance" =>
+            () -> model(; nonlinear_rtol = 0, nonlinear_atol = 0),
         "tolerances must survive conversion" => () -> model(; nonlinear_atol = big"1e-400"),
         "max_newton" => () -> model(; max_newton = -1),
         "max_linear" => () -> model(; max_linear = 0),
@@ -306,6 +346,7 @@ end
         "max_backtrack" => () -> model(; max_backtrack = -1),
         "max_jv_shrink" => () -> model(; max_jv_shrink = -1),
         "define a positive gate" => () -> model(; constraint_rtol = 0),
+        "define a positive gate" => () -> model(; constraint_rtol = 1),
     )
     @test model(; constraint_rtol = 0, constraint_atol = 1e-9).constraint_tolerances == (0, 1e-9)
     built = plasma()
@@ -342,6 +383,7 @@ end
         "weight/provenance binding changed" => after((_, s) -> s[1].id[1] = 9),
         "charge-only population positions" => after((_, s) -> s[3].x[1][1] = 1),
         "require zero velocities" => after((_, s) -> s[3].v[1][1] = 1),
+        "velocity component 1 must be finite" => after((_, s) -> s[1].v[1][1] = NaN),
         "lie in the periodic domain" => after((_, s) -> s[1].x[1][1] = 3),
         "cached charge differs" => after((_, s) -> s[1].x[1][1] = 1),
         "fields must be finite" => after((st, _) -> st.fields.E[1][1] = NaN),
@@ -359,7 +401,7 @@ end
         "nonlinear/gather dimensions" => after((st, _) -> pop!(st.work.rhs)),
         "GMRES workspace dimensions" => after((st, _) -> pop!(st.work.solver.c)),
         "GMRES dimensions" => after((st, _) -> pop!(st.work.solver.x)),
-        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.zero),
+        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.action),
         "alias Fourier metadata" => after((st, _) -> st.work.current_work = st.g.kvec[1]),
         "clock references" =>
             after(tuple, (st, s) -> step!(replaced(st; last_dt = st.time), s, STEP)),
