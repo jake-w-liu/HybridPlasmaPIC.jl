@@ -106,7 +106,9 @@ end
         @test Q(before) <= lo && hi <= Q(after) && after == nextfloat(before)
     end
     @test hit(vertical..., 0.25) === hit(middle, (1.0, 0.0, 0.0), 0.0625) === nothing
-    @test hit(middle, (0.0, 0.0, 0.0), 1.0) === hit(middle, (1.0, 0.0, 0.0), 0.0) === nothing
+    @test hit(middle, (0.0, 0.0, 0.0), 1.0) === nothing
+    # Without a duration only the start is checked, here on the outer wall.
+    @test hit((5 / 2, 0.0, 0.0), (1.0, 0.0, 0.0), 0.0) === nothing
     # From a point on the wall it leaves at once, also along the tangent, or it crosses.
     for (velocity, time) in (((1.0, 0.0, 0.0), 0), ((0.0, 1.0, 0.0), 0), ((-1.0, 0.0, 0.0), 1 // 4))
         @test hit((5 / 2, 0.0, 0.0), velocity, 1.0).exact_time == (time, time)
@@ -285,7 +287,9 @@ end
     # Here the wall moves so fast that the emitted velocity is lost in the sum.
     corner, fast = ((3 / 2, 2.0, 0.0), (3.0, 4.0, 0.0)), thermal((1.0, 1.0), 2.0^60)
     hot = diffuse(thermal((1e308, 1e308)); mass = nextfloat(0.0))
-    changed = ToroidalAnnulusMaterialPhase(Q.(point), (0.0, 0.0, 0.0), :interior)
+    # A position and a mesh whose stored geometry was changed.
+    changed, bent = ToroidalAnnulusMaterialPhase(Q.(point), (0.0, 0.0, 0.0), :interior), annulus()
+    bent.r[2] += 1
     # The walls of a model, and the laws of its inner wall.
     walls(boundary; limit = 1, laws = nothing, heat = nothing, spin = nothing, e = nothing) =
         () -> H._tah_material_policy(Float64, boundary, limit, heat, nothing, spin, e, laws)
@@ -319,6 +323,10 @@ end
         "logical coordinate must be finite" => () -> phase((0.1, NaN, 0.0)),
         "must be :cartesian or :logical" => () -> phase(point; coordinates = :polar),
         "differs from its Cartesian" => () -> toroidal_annulus_material_stencil(mesh, changed),
+        "differs from its Cartesian" => () -> fly(changed),
+        "radius cache changed" => () -> toroidal_annulus_contact(bent, point, velocity, 1.0),
+        "radius cache changed" => () -> toroidal_annulus_material_phase(bent, point),
+        "radius cache changed" => () -> toroidal_annulus_material_stencil(bent, changed),
         "coefficients must lie in (0, 1]" => () -> lossy(; e = (0.0, 1.0)),
         "coefficients must lie in (0, 1]" => () -> lossy(; e = (1.0, 1.5)),
         "loses its nonunit value" => () -> lossy(Float32; e = (1.0, prevfloat(1.0))),

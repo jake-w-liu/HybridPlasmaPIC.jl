@@ -234,6 +234,8 @@ end
     cool = (; angular_velocity = 1 / 8, ion_temperature = 1e-36, electron_temperature = 0.0)
     thin_gas = (; ion_density = nextfloat(0.0), electron_temperature = 0.0)
     offset, thin, strength = Base.IdentityUnitRange(2:4), annulus(; R0 = 100.0), nextfloat(0.0)
+    bent = annulus(; SHAPE...)
+    bent.r[2] += 1
     contents(p) = (p.x..., p.v..., p.weight, p.id, p.tag)
     before = map(copy, (contents(few)..., contents(p)...))
     check_inputs(
@@ -248,6 +250,8 @@ end
         "positive retained charge and mass" => () -> cold!(ions(POINTS; m = 0)),
         "offset arrays" => () -> cold!(few; velocity = offset),
         "offset arrays" => () -> cold!(few; particles_per_cell = offset),
+        "radius cache changed" => () -> load_toroidal_annulus_cold!(few, bent; number_density = 1),
+        "radius cache changed" => () -> toroidal_annulus_vacuum_flux(bent),
         "vacuum primary flux is outside" => () -> toroidal_annulus_vacuum_flux(thin; strength),
         "requires three counts" => () -> cold!(few; particles_per_cell = (1, 1)),
         "particles_per_cell[3]" => () -> cold!(few; particles_per_cell = (1, 1, 0)),
@@ -285,6 +289,7 @@ end
     admit(; change...) = () -> H._tah_equilibrium_table(merge(CANONICAL.equilibrium, change))
     psi = CANONICAL.equilibrium.psi
     single, uneven = (psi = [1.0], values = [1.0]), (psi = [0.0, 1.0], values = [1.0])
+    shifted = view([psi; psi], Base.IdentityUnitRange(2:(size(psi, 1)+1)), :)
     check_inputs(
         "requires R, Z, psi and F" => () -> H._tah_equilibrium_table((; R = 1, Z = 1, psi = 1)),
         "requires R, Z, psi and F" => admit(; extra = 1),
@@ -293,6 +298,9 @@ end
         "ordinates must be nonnegative" => admit(; R = collect(-1.0:5.0)),
         "must be a matrix indexed by R and Z" => admit(; psi = permutedims(psi)),
         "flux must be a finite real sample" => admit(; psi = fill(NaN, size(psi))),
+        "offset arrays" => admit(; Z = offset),
+        "offset arrays" => admit(; psi = shifted),
+        "offset arrays" => admit(; F = (psi = [0.0, 1.0, 2.0], values = offset)),
         "F requires a (psi, values) table" => admit(; F = nothing),
         "F flux axis needs at least two" => admit(; F = single),
         "F requires one value per flux ordinate" => admit(; F = uneven),
