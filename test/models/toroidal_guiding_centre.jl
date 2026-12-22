@@ -194,8 +194,7 @@ end
     model._busy[] = true
     check_inputs("already has an active operation" => () -> step!(model, 1))
     good = particle(8, 0.5, 0.0, 1 / 8)
-    refused(message, species = good; options...) =
-        message => () -> tokamak(species; options...)
+    refused(message, species = good; options...) = message => () -> tokamak(species; options...)
     check_inputs(
         refused("requires ordered gyrocentre populations", GyrocentreSet{Float64}[]),
         refused("must share their native precision", [good, GyrocentreSet{Float32}(1; q = 1)]),

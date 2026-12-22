@@ -8,8 +8,7 @@ include("support/toroidal_solid.jl")
 const Q = Rational{BigInt}
 const report = toroidal_solid_diagnostics
 const BOXED = toroidal_solid_topology(BOX)
-started(mesh, species; options...) =
-    init!(ToroidalSolidElectrostaticPIC(mesh, species; options...))
+started(mesh, species; options...) = init!(ToroidalSolidElectrostaticPIC(mesh, species; options...))
 
 # Straight Cartesian legs in 256-bit arithmetic between walls nr*R + nz*Z <= B. A contact keeps
 # ep of the poloidal and et of the toroidal tangent and returns en of the normal speed.

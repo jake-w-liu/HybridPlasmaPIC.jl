@@ -6,10 +6,11 @@ include("support/saved_states.jl")
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 both(f) = (f(Float32), f(Float64))
-ordinary(T) = map(GRIDS) do (n, dx, boundaries)
-    fields = (electric = 1, magnetic = 1)
-    (; name = "$T, $n cells", T, n, dx, boundaries, c = 1.25, part = 0.5, fields...)
-end
+ordinary(T) =
+    map(GRIDS) do (n, dx, boundaries)
+        fields = (electric = 1, magnetic = 1)
+        (; name = "$T, $n cells", T, n, dx, boundaries, c = 1.25, part = 0.5, fields...)
+    end
 line(name, T, c, part, electric, magnetic) =
     (; name, T, n = (4,), dx = (1,), boundaries = (:pec,), c, part, electric, magnetic)
 

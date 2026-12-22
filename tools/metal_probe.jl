@@ -51,9 +51,24 @@ try
     if PART === Val(:bath)
         arguments = (triple(), quad(), x, (y, x), y, 2.0f0, 0.5f0, 0.5f0)
         key = (UInt32(5), UInt32(6))
-        Metal.@metal threads = 4 E._mes_bath_kick!(flag, 4, arguments..., key, 0x00010001, 0x00000001)
+        Metal.@metal threads = 4 E._mes_bath_kick!(
+            flag,
+            4,
+            arguments...,
+            key,
+            0x00010001,
+            0x00000001,
+        )
     elseif PART === Val(:transfer)
-        Metal.@metal threads = 4 E._mes_coulomb_transfer!(flag, 4, quad(), triple(), triple(), y, 2.0f0)
+        Metal.@metal threads = 4 E._mes_coulomb_transfer!(
+            flag,
+            4,
+            quad(),
+            triple(),
+            triple(),
+            y,
+            2.0f0,
+        )
     else
         Metal.@metal threads = 4 kernel(PART, out, x, y)
     end

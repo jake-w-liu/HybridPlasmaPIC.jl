@@ -85,12 +85,13 @@ interior(rng, t) = [randn(rng, length(t.free)); zeros(length(t.wall))]
         return -combined(at, :curl, keys, f.electric)[2] * 3 * at.volume / (2pi * at.R)
     end
     @test gap(rate(:toroidal_flux), circulation) <= 1e-9
-    whole(density) = sum(CELLS) do k
-        sum(POINTS) do lambda
-            at = functions_at(t, k, lambda)
-            return at.volume * density(k, lambda, at)
+    whole(density) =
+        sum(CELLS) do k
+            sum(POINTS) do lambda
+                at = functions_at(t, k, lambda)
+                return at.volume * density(k, lambda, at)
+            end
         end
-    end
     @test Float64(energy) ≈ whole((k, lambda, at) -> sum(abs2, B(k, lambda)) / 2mu)
     work, close = report(st).last_work, (; rtol = 1e-9)
     @test isapprox(work.ohmic_heat / h, whole((k, l, at) -> eta * sum(abs2, J(k, l))); close...)

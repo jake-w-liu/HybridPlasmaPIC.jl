@@ -29,9 +29,10 @@ empic(species; refinements = (), periodic = PLATES, options...) =
     AdaptiveYeeEMPIC(coupling_of(box(refinements; periodic)), species; options...)
 
 place(ps, p) = ntuple(d -> Q(ps.x[d][p]), 3)
-kinetic(species) = total(species) do ps
-    total(p -> Q(ps.m) * Q(ps.weight[p]) * sum(v -> Q(v[p])^2, ps.v) / 2, eachindex(ps.weight))
-end
+kinetic(species) =
+    total(species) do ps
+        total(p -> Q(ps.m) * Q(ps.weight[p]) * sum(v -> Q(v[p])^2, ps.v) / 2, eachindex(ps.weight))
+    end
 "Everything that a step changes, as a list that `differences` compares."
 function physical(model)
     r = diagnose(model)

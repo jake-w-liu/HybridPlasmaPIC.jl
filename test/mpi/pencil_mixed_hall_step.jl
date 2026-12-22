@@ -94,10 +94,8 @@ const DIP = [(i, j) == (1, 3) ? 0.1 : 0.35 for i = 1:7, j = 1:6]
     ),
 )
     gates = (field_rtol = 1e-2, pressure_rtol = 0.1)
-    for (message, options) in (
-        message => (;),
-        ["rejected level 0 (trial_limit)", reason] => (; max_levels = 0, gates...),
-    )
+    for (message, options) in
+        (message => (;), ["rejected level 0 (trial_limit)", reason] => (; max_levels = 0, gates...))
         sim = divided(PLANE, WARM; laws..., options...)
         before = contents(mixed_hall_pic_state(sim))
         @test_throws message step!(sim, STEP)

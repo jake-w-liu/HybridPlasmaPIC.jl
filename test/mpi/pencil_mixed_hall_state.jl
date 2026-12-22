@@ -48,10 +48,8 @@ store(sim) = in_directory(directory -> save_mpi_checkpoint(directory, sim))
     ideal(closure = COLD; nfloor = FLOOR, options...) = HybridModel(closure; nfloor, options...)
     build(physics = ideal(); ions = share(bounded_plasma(PLANE)), B = field, options...) =
         distributed_mixed_hall_pic(op, physics, ions, B; options...)
-    refused(message, physics = ideal(); options...) = at_fault(
-        message,
-        () -> build(faulty(physics, ideal()); faulty(values(options), (;))...),
-    )
+    refused(message, physics = ideal(); options...) =
+        at_fault(message, () -> build(faulty(physics, ideal()); faulty(values(options), (;))...))
     control(message; options...) = refused(message; max_levels = 1, options...)
     warm(message; options...) =
         at_fault(message, () -> divided(PLANE, WARM; faulty(values(options), (;))...))

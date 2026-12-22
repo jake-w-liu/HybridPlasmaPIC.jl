@@ -300,8 +300,8 @@ const JOINT = [
         key == :rf_heating && return r.last_launch_energy
         return source === joint ? r.last_debit : r.last_partition.launched
     end
-    samples(r) = key == :rf_heating ? r.opening_density_and_temperature :
-        r.opening_density_and_temperatures
+    samples(r) =
+        key == :rf_heating ? r.opening_density_and_temperature : r.opening_density_and_temperatures
     run = fresh()
     step!(run..., T(STEP))
     first_report = report(run)
@@ -359,29 +359,33 @@ end
             () -> one_of(setup((2.0, 1.0, 1 / 2), (2.0, 1.0, 1 / 4))),
         "requires at least two receivers" => () -> joint(three; pairs = (2 => 1,)),
         "complete live ion population mapping" => () -> joint(three; feedback = SURFACE),
-        "must target distinct bound species" => () -> joint(
-            three;
-            pairs = (2 => 1, 3 => 1),
-            feedback = (; SURFACE..., ion_populations = PAIRS),
-        ),
+        "must target distinct bound species" =>
+            () -> joint(
+                three;
+                pairs = (2 => 1, 3 => 1),
+                feedback = (; SURFACE..., ion_populations = PAIRS),
+            ),
         # A plasma must have the populations for which the source was made.
-        "sole matching ion population" => () -> plasma(
-            PLAIN,
-            [beams(PLAIN, 1, 1, 1 / 2, 1) for _ = 1:2],
-            1.0;
-            ion_rf_heating = ions(PLAIN),
-        ),
-        "population order or electron differs" => () -> plasma(
-            three,
-            [beams(three, 1, 1, 1 / 2, 1) for _ = 1:3],
-            1.0;
-            ion_rf_heating = one_of(three),
-        ),
-        "population 2 differs from ray species 3" => () -> plasma(
-            three,
-            [beams(three, 1, m, 1 / 2, 1) for m = 1:2],
-            1.0;
-            ion_rf_heating = one_of(three),
-        ),
+        "sole matching ion population" =>
+            () -> plasma(
+                PLAIN,
+                [beams(PLAIN, 1, 1, 1 / 2, 1) for _ = 1:2],
+                1.0;
+                ion_rf_heating = ions(PLAIN),
+            ),
+        "population order or electron differs" =>
+            () -> plasma(
+                three,
+                [beams(three, 1, 1, 1 / 2, 1) for _ = 1:3],
+                1.0;
+                ion_rf_heating = one_of(three),
+            ),
+        "population 2 differs from ray species 3" =>
+            () -> plasma(
+                three,
+                [beams(three, 1, m, 1 / 2, 1) for m = 1:2],
+                1.0;
+                ion_rf_heating = one_of(three),
+            ),
     )
 end

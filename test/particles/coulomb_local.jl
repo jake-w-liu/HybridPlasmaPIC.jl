@@ -8,11 +8,8 @@ const CELLS, LENGTHS = (3, 2), (1.5, 0.8)
 const SETTINGS = (; epsilon0 = 0.3, weight_to_number = 7, u_floor = 0.2)
 # The cells of the electrons, the ions and a neutral species. Cells with 1, 2, 5, 0, 3 and 4
 # electrons hold 2, 3, 2, 4, 1 and 0 ions.
-const PLACES = (
-    [3, 5, 2, 3, 6, 3, 1, 6, 5, 3, 2, 6, 3, 5, 6],
-    [4, 1, 2, 4, 3, 2, 4, 1, 5, 2, 3, 4],
-    [1, 1, 3],
-)
+const PLACES =
+    ([3, 5, 2, 3, 6, 3, 1, 6, 5, 3, 2, 6, 3, 5, 6], [4, 1, 2, 4, 3, 2, 4, 1, 5, 2, 3, 4], [1, 1, 3])
 const LOGARITHMS = [0.4 1.3 0.5; 1.3 2.1 0.7; 0.5 0.7 0.9]
 
 function population(::Type{T}, cells, seed; q, m, weight = one) where {T}
@@ -95,12 +92,8 @@ end
 
 @testset "Factors far outside the range leave a moderate angle, $T" for T in (Float32, Float64)
     e, grid = (T === Float32 ? 1e15 : 1e125), FourierGrid((1,), (T(1),))
-    for (q, m, epsilon0, dt) in (
-        (e, 1, e^2, 1),
-        (1 / e, 1, 1 / e^2, 1),
-        (1, e^2, 1 / e, e^2),
-        (1, 1 / e^2, e, 1 / e^2),
-    )
+    for (q, m, epsilon0, dt) in
+        ((e, 1, e^2, 1), (1 / e, 1, 1 / e^2, 1), (1, e^2, 1 / e, e^2), (1, 1 / e^2, e, 1 / e^2))
         # With this number of real particles the variance is 1/4 at unit speed.
         number = Float64(8 * big(pi) * big(epsilon0)^2 * (big(m) / 2)^2 / big(q)^4 / dt / 4)
         species = [particles(T, [0, 0, 0.5], [0, 0, -0.5]; q, m)]
@@ -195,8 +188,7 @@ end
         "coulomb_log must be symmetric" => (collide(; coulomb_log = logarithms), plasma()),
         "species-by-species matrix" => (collide(; coulomb_log = ones(2, 2)), plasma()),
         "must be a real scalar or" => (collide(; coulomb_log = "1"), plasma()),
-        "species 2 must match grid" =>
-            (collide(), [plasma()[1], ParticleSet{1,Float64}(1)]),
+        "species 2 must match grid" => (collide(), [plasma()[1], ParticleSet{1,Float64}(1)]),
         "species mass must be finite and positive" => (collide(), changed(s -> s[1].m = 0)),
         "species charge must be finite" => (collide(), changed(s -> s[1].q = Inf)),
         "positions must contain only finite values" =>
@@ -213,10 +205,8 @@ end
         ),
         "relative speed exceeds" =>
             (collide(), changed(s -> foreach(c -> fill!(s[2].v[c], 0.9M), 1:3))),
-        "workspace precision must match" => (
-            collide(; workspace = work(plasma(Float32), single)),
-            plasma(),
-        ),
+        "workspace precision must match" =>
+            (collide(; workspace = work(plasma(Float32), single)), plasma()),
         "workspace species count" => (collide(; workspace = work(plasma()[1:2])), plasma()),
         "workspace grid cell count" =>
             (collide(; workspace = work(plasma(), FourierGrid((3, 3), LENGTHS))), plasma()),

@@ -126,8 +126,7 @@ norms(memory) = sum(a -> isnothing(a) ? Q(0) : sum(abs2, Q.(a)), Iterators.flatt
         @test iszero(d.bookkeeping_residual)
         @test d.electric_memory_square_sum == norms(memory.E)
         @test d.magnetic_memory_square_sum == norms(memory.B)
-        pml.prescribed_current &&
-            @test (d.last_source_work, d.total_source_work) == (done, works)
+        pml.prescribed_current && @test (d.last_source_work, d.total_source_work) == (done, works)
         opening = closing
     end
     for f in (em_field_energy, yee_poynting, yee_poynting_flux)
@@ -150,12 +149,8 @@ end
 
 @testset "A layer returns almost nothing of a wave, and without layers nothing is lost" begin
     layer(rate) =
-        model -> YeePML(
-            model;
-            dt = 1 / 128,
-            cells = ((0, rate > 0 ? 16 : 0),),
-            peak_rate = ((0, rate),),
-        )
+        model ->
+            YeePML(model; dt = 1 / 128, cells = ((0, rate > 0 ? 16 : 0),), peak_rate = ((0, rate),))
     @test returned(layer(64)) < 1e-3
     @test returned(layer(0)) ≈ 1 rtol = 0.01
 end
@@ -232,12 +227,8 @@ end
         "require kappa_peak exactly one" => () -> kappa(((3, 2),)),
         "alpha_peak must be finite" => () -> alpha(((-1, 0),)),
         "require a zero alpha_peak" => () -> alpha(((0, 1),)),
-        "currents support one spatial dimension" => () -> build(;
-            model = plane,
-            cells = none,
-            peak_rate = none,
-            prescribed_current = true,
-        ),
+        "currents support one spatial dimension" =>
+            () -> build(; model = plane, cells = none, peak_rate = none, prescribed_current = true),
         "requires an initialized" => () -> step_maxwell!(build(), 0.5),
         "requires its fixed converted dt" => () -> step_maxwell!(free, 0.25),
         "configured for source-free evolution" => () -> step_maxwell!(free, 0.5, impulse),

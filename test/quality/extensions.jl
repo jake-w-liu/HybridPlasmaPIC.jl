@@ -16,8 +16,7 @@ end
 
 @testset "An extension is available once its package is loaded" begin
     @test :io in loaded_extensions()
-    @test require_extension(Val(:io)) ===
-          Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICIOExt)
+    @test require_extension(Val(:io)) === Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICIOExt)
     @test extension_dependency_module(Val(:io)) === HDF5
     @test !extension_loaded(Val(:cuda))
     check_inputs(
@@ -25,7 +24,6 @@ end
         "load/import CUDA" => () -> extension_device_array_type(Val(:cuda)),
         "did not provide disallow_scalar_indexing!" => () -> disallow_scalar_indexing!(Val(:io)),
         "unsupported HybridPlasmaPIC extension rocm" => () -> extension_name(Val(:rocm)),
-        "unsupported HybridPlasmaPIC extension rocm" =>
-            () -> extension_dependency_name(Val(:rocm)),
+        "unsupported HybridPlasmaPIC extension rocm" => () -> extension_dependency_name(Val(:rocm)),
     )
 end

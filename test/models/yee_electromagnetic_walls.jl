@@ -72,8 +72,12 @@ const WALLS = (
     moving = (slow, drawing(MOVING, HOT), 3, nothing),
     sheath = (slow, drawing(SHEATH, SHEATH), 3, nothing),
     fast_mirror = (near_light, (; MIRROR..., LIGHTLIKE...), 2, reflect((1, 1))),
-    fast_passive =
-        (near_light, (; PASSIVE..., LIGHTLIKE..., LAYERED...), 2, shrink((3 / 4, 1 / 2))),
+    fast_passive = (
+        near_light,
+        (; PASSIVE..., LIGHTLIKE..., LAYERED...),
+        2,
+        shrink((3 / 4, 1 / 2)),
+    ),
     fast_hot = (near_light, (; WARM..., LIGHTLIKE...), 2, nothing),
 )
 
@@ -246,8 +250,7 @@ const FIRST = (:specular_history, :contacts, 1)
                 "contact limit differs" => put(raise, :max_wall_contacts),
                 "requires its opening state" => put(nothing, :specular_history),
                 "clock differs" => put(raise, :specular_history, :time),
-                "layer receipts differ" =>
-                    losses ∘ shift(:last_defect) ∘ shift(:total_defect),
+                "layer receipts differ" => losses ∘ shift(:last_defect) ∘ shift(:total_defect),
             ],
         )
     end

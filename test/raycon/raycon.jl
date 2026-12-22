@@ -4,12 +4,11 @@ using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 using HybridPlasmaPIC.Raycon
 const R = HybridPlasmaPIC.Raycon
 
-const REFERENCE = Dict(
-    map(eachline(joinpath(@__DIR__, "../reference/raycon_reference.txt"))) do line
+const REFERENCE =
+    Dict(map(eachline(joinpath(@__DIR__, "../reference/raycon_reference.txt"))) do line
         name, numbers = split(line, '\t')
         return String(name) => parse.(Float64, split(numbers))
-    end,
-)
+    end)
 reference(name) = REFERENCE[name]
 value(name) = only(reference(name))
 points(name) = 1:Int(value("$name/npts"))
@@ -240,7 +239,7 @@ end
         expected = reference("$name/Mon")
         agree(log(abs(core.V)), expected[2]; rtol = 1e-9)
         agree(crossing.eta2, expected[3]; rtol = 1e-8)
-        agree((y .+ 2 .* crossing.zinzst)[[1, 3]], expected[4:5]; rtol = 1e-7)
+        agree((y.+2 .* crossing.zinzst)[[1, 3]], expected[4:5]; rtol = 1e-7)
         saddle = reference("$name/Sdl")[1:4]
         limit = 1e-7 * maximum(abs, saddle[3:4])
         agree(y .+ crossing.zinzst, saddle; rtol = 1e-7, atol = limit)
@@ -527,8 +526,7 @@ end
         "must be 4-vectors" => convert_at(y, y, y[1:3]),
         "conversion inputs must be finite" => convert_at(y, y, y .* NaN),
         "degenerate osculating plane" => convert_at(y, y, y),
-        "analysis requires :cld2x2" =>
-            convert_at(y, [1, 0, 0, 0], [0, 0, 1, 0]; problem = fast),
+        "analysis requires :cld2x2" => convert_at(y, [1, 0, 0, 0], [0, 0, 1, 0]; problem = fast),
         "state must be (r, z, kr, kz)" => ray(; y = y[1:3]),
         "state must be finite" => ray(; y = y .* NaN),
         "sigma_end must exceed sigma0" => ray(; to = 0),
@@ -546,15 +544,16 @@ end
         "ill-defined here" => () -> antenna_focusing(CMOD, collect(flat)),
         "sigma_span must be positive" => () -> trace_rays(CMOD; LAUNCH..., sigma_span = 0),
         "max_conversions must be ≥ 0" => () -> trace_rays(CMOD; LAUNCH..., max_conversions = -1),
-        "omega must be finite and positive" => () -> RayconProblem(
-            cmod_units();
-            (name => getfield(CMOD, name) for name in SPECIES)...,
-            r0 = 1,
-            iaspr = 0.3,
-            elong = 1,
-            q0 = 1,
-            omega = 0,
-            kphi = 1,
-        ),
+        "omega must be finite and positive" =>
+            () -> RayconProblem(
+                cmod_units();
+                (name => getfield(CMOD, name) for name in SPECIES)...,
+                r0 = 1,
+                iaspr = 0.3,
+                elong = 1,
+                q0 = 1,
+                omega = 0,
+                kphi = 1,
+            ),
     )
 end

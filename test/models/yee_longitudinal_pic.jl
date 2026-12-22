@@ -170,8 +170,7 @@ end
         changed("identity/order changed") => late((_, species) -> reverse(species)),
         "component identity changed" =>
             late((_, species) -> species[1].weight = copy(species[1].weight)),
-        changed("source/provenance changed") =>
-            late((_, species) -> species[1].weight[1] *= 2),
+        changed("source/provenance changed") => late((_, species) -> species[1].weight[1] *= 2),
         "source/provenance changed" => late((_, species) -> species[2].tag[1] += 1),
         "zero transverse E and all B" => late((st, _) -> st.fields.B[2][1] = SHORT),
         "weights must be finite" => early(species -> species[1].weight[2] = -1),

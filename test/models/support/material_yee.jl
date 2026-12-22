@@ -31,10 +31,11 @@ function share(x, I, nodal, n)
     end
 end
 nodals(electric, c, D) = ntuple(d -> nodal(electric, c, d), D)
-gather(F, s, x, electric) = map(1:3) do c
-    kinds = nodals(electric, c, s.D)
-    total(I -> share(x ./ s.dx, I, kinds, s.n) * F[c][I], CartesianIndices(F[c]))
-end
+gather(F, s, x, electric) =
+    map(1:3) do c
+        kinds = nodals(electric, c, s.D)
+        total(I -> share(x ./ s.dx, I, kinds, s.n) * F[c][I], CartesianIndices(F[c]))
+    end
 function deposit!(charge, s, x, amount)
     for I in CartesianIndices(charge)
         charge[I] += amount * share(x ./ s.dx, I, ntuple(_ -> true, s.D), s.n)
@@ -76,8 +77,8 @@ function kick(s, p, x, v, fields)
     return u ./ gamma(u)
 end
 momentum(s, p, v) = p.m * p.w * lorentz(s, v) .* v
-kinetic(s, p, v) = s.relativistic ? p.m * p.w * s.c^2 * (lorentz(s, v) - 1) :
-                   p.m * p.w * sum(abs2, v) / 2
+kinetic(s, p, v) =
+    s.relativistic ? p.m * p.w * s.c^2 * (lorentz(s, v) - 1) : p.m * p.w * sum(abs2, v) / 2
 
 # --- The step.
 function rows(species)
@@ -176,8 +177,7 @@ function near(a, b, T, ulps = 64)
     size = max(1, maximum(abs, b; init = Q(0)))
     return length(a) == length(b) && maximum(abs, a - b; init = Q(0)) <= ulps * eps(T) * size
 end
-snapshot(model) =
-    (; material_yee_snapshot(model)..., fields_grid = model.configuration.g)
+snapshot(model) = (; material_yee_snapshot(model)..., fields_grid = model.configuration.g)
 
 "Take a step and compare it with the replay. Without `turn` the recorded velocities are used."
 function check_step(model, turn = nothing; births = ())
@@ -243,10 +243,11 @@ end
 function check_constraints(new, d, s, T)
     E, B = new.fields.E, new.fields.B
     entry(a, I) = checkbounds(Bool, a, I) ? Q(a[I]) : Q(0)
-    outflow(F, I, step) = total(1:s.D) do axis
-        unit = CartesianIndex(ntuple(k -> Int(k == axis), s.D))
-        step * (entry(F[axis], I) - entry(F[axis], I - step * unit)) / s.dx[axis]
-    end
+    outflow(F, I, step) =
+        total(1:s.D) do axis
+            unit = CartesianIndex(ntuple(k -> Int(k == axis), s.D))
+            step * (entry(F[axis], I) - entry(F[axis], I - step * unit)) / s.dx[axis]
+        end
     walls(I) = any(axis -> I[axis] in (1, s.n[axis] + 1), 1:s.D)
     flux = [prod(s.dx) * outflow(E, I, 1) for I in CartesianIndices(new.charge)]
     inside = filter(!walls, CartesianIndices(new.charge))

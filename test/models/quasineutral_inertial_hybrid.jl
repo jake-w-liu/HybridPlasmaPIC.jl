@@ -84,7 +84,9 @@ end
 runge_kutta(A, h) = I + h * A * (I + h * A / 2 * (I + h * A / 3 * (I + h * A / 4)))
 
 const SMALL = 2.0^-17
-const WAVE = [2+1im, 3-2im, -1+4im, 2-3im, -1+2im, -2+1im, 4-1im, 1+3im, 2-2im, 3+1im, -2+2im] / 4
+const REAL = [2, 3, -1, 2, -1, -2, 4, 1, 2, 3, -2]
+const IMAGINARY = [1, -2, 4, -3, 2, 1, -1, 3, -2, 1, 2]
+const WAVE = complex.(REAL, IMAGINARY) ./ 4
 
 "The amplitudes of the wave after some steps, which begins with `size` times `WAVE`."
 function advance_wave(shape, cells, size, steps, h; boost = 0.0, options...)
@@ -366,8 +368,7 @@ end
         "must have zero energy change" => put(raise, :initial_energy, :ion),
         "cannot carry Joule heating" => put(raise, :cumulative_joule_heating),
         "cannot carry heat work" => put(raise, :conduction, :cumulative_entropy_production),
-        "must have no work or witness" =>
-            put(raise, :tensor_drag, :cumulative, :ion_impulse, 1),
+        "must have no work or witness" => put(raise, :tensor_drag, :cumulative, :ion_impulse, 1),
     )
     step!(st, 1 / 32)
     no_entropy = both(
@@ -456,8 +457,8 @@ end
     nearly = 1 + big(2.0)^-80
     check_inputs(
         "requires a periodic" => () -> plasma(YeeGrid((3,), (2.25,))),
-        "needs at least one ion population" => () ->
-            QuasineutralInertialHybrid(small, ParticleSet{1,Float64}[]; electron_mass = 1),
+        "needs at least one ion population" =>
+            () -> QuasineutralInertialHybrid(small, ParticleSet{1,Float64}[]; electron_mass = 1),
         "electron mass must be finite and positive" => build(; electron_mass = 0),
         "guide field must be finite" => build(; guide_field = Inf),
         "density floor must be finite and nonnegative" => build(; nfloor = -1),

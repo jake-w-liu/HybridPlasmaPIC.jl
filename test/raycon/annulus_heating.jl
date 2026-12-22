@@ -9,8 +9,7 @@ annulus(; shape...) =
     ToroidalAnnulusGrid((3, 5, 3); R0 = 2, r_inner = 1 / 4, r_outer = 1 / 2, T = Float64, shape...)
 const MESH = annulus()
 const PROBLEM = H.Raycon.cmod_parameters()
-const UNITS =
-    PlasmaUnits(1e20, 1.0, PROBLEM.cnst.mp, PROBLEM.cnst.e, 4e-7 * pi, PROBLEM.cnst.c)
+const UNITS = PlasmaUnits(1e20, 1.0, PROBLEM.cnst.mp, PROBLEM.cnst.e, 4e-7 * pi, PROBLEM.cnst.c)
 
 # One ray with the places (R, Z) and the energy that each species has taken before each place.
 function path(places, dep; sigma = float.(0:(length(places)-1)), status = :end_of_span)

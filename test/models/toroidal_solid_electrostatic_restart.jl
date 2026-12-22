@@ -73,8 +73,7 @@ end
         :tangential,
         "must match the facets" => put(none, :restitution),
         "contact and energy ledgers do not close" => put(raise, :restitution, 1, :contacts),
-        "does not close axial momentum" =>
-            put(raise, :angular_history, :initial_angular_momentum),
+        "does not close axial momentum" => put(raise, :angular_history, :initial_angular_momentum),
     ),
     (
         :thermal,

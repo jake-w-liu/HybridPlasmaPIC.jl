@@ -209,7 +209,8 @@ function conduct(s, nodes, B, h)
         elseif haskey(s.laws, :electron_heat_flux_limit)
             hot = left > right ? nodes[i] : nodes[mod1(i + 1, s.n)]
             warm = max(left, right)
-            limit = h * Q(s.laws.electron_heat_flux_limit) * hot[1] * warm * root(warm / Q(MASS))
+            limit =
+                h * Q(s.laws.electron_heat_flux_limit) * hot[1] * warm * root(warm / Q(MASS))
             flux *= limit / (limit + abs(flux))
             fractions[i] = (flux / limit)^2
         end
@@ -226,8 +227,9 @@ function setup(model, laws)
     exact(F) = map(a -> Q.(a), F)
     P = haskey(laws, :ten_moment) ? yee_electron_pressure_tensor(model) : nothing
     nodes = map(1:only(model.g.n)) do i
-        heat = P !== nothing ? matrix([Q(a[i]) for a in P]) :
-               model.internal_energy === nothing ? nothing : Q(model.internal_energy[i])
+        heat =
+            P !== nothing ? matrix([Q(a[i]) for a in P]) :
+            model.internal_energy === nothing ? nothing : Q(model.internal_energy[i])
         Q(model.density[i]), [Q(p[i]) for p in model.momentum], heat
     end
     clouds = []
@@ -318,8 +320,9 @@ function replay(model, laws, dt)
     )
     # Mixing turns motion into heat, which only a fluid with an energy keeps.
     lost = kinetic(kicked) + internal(kicked) - kinetic(moved) - internal(moved)
-    last = cold ? (; last..., transport_loss = lost) :
-           (; last..., internal_change = internal(new) - internal(old), transport_work = -lost)
+    last =
+        cold ? (; last..., transport_loss = lost) :
+        (; last..., internal_change = internal(new) - internal(old), transport_work = -lost)
     ion_last = (
         kinetic_change = ion_kinetic(new) - ion_kinetic(old),
         lorentz_work = ion_work + more_ion_work,
@@ -382,7 +385,8 @@ function check_step(model, laws, dt)
     residuals = (
         field_residual = bend(new) - bend(r.old),
         force_source_residual = parts.lorentz_work - parts.field_source,
-        physical_total_change = parts.kinetic_change + parts.field_change +
+        physical_total_change = parts.kinetic_change +
+                                parts.field_change +
                                 get(parts, :internal_change, 0),
     )
     if !isempty(new.clouds)

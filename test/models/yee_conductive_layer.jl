@@ -41,7 +41,8 @@ function damped(layer, E, B)
             a = F[component]
             map(CartesianIndices(a)) do I
                 s = place(electric, component, I)
-                rates = [Q(peak_rate[d][k]) * depths(g, cells, s, d)[k]^power for k = 1:2, d = 1:D]
+                rates =
+                    [Q(peak_rate[d][k]) * depths(g, cells, s, d)[k]^power for k = 1:2, d = 1:D]
                 total = sum(rates)
                 iszero(total) && return a[I]
                 decay = Q(dt) * total / 4

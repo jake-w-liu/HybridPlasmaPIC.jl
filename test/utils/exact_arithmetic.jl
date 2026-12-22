@@ -19,7 +19,7 @@ function hard_cases(::Type{T}) where {T}
     ulp = m - Q(prevfloat(floatmax(T)))
     ties = [u / 2, 3u / 2, f - u / 2, 1 + e / 2, 1 + 3e / 2, 1 - e / 4, 2 - e / 2, m + ulp / 2]
     near = [tie * (1 + s * power(-k)) for tie in ties for s in (-1, 1) for k in (70, 1200)]
-    others = Q[0, u, f, m, 1//3, 10^30//7, power(-3) * m, u^3, m^3, power(5000)]
+    others = Q[0, u, f, m, 1//3, 10^30//7, power(-3)*m, u^3, m^3, power(5000)]
     return [ties; near; others]
 end
 

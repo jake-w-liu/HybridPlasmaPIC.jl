@@ -60,10 +60,14 @@ end
 "The velocity after a contact with walls that draw no numbers."
 function bounce(laws; relativistic = false)
     return function (p, sides, v, k)
-        met = [side == 0 ? nothing : laws[d][side<0 ? 1 : 2] for (d, side) in enumerate(sides)]
+        met = [side == 0 ? nothing : laws[d][side < 0 ? 1 : 2] for (d, side) in enumerate(sides)]
         ends = map(enumerate(met)) do (d, law)
-            stays = law === :capture || (law isa NamedTuple && law.law === :sheath_capture &&
-                     p.m * v[d]^2 > 2 * p.q * Q(law.wall_potential))
+            stays =
+                law === :capture || (
+                    law isa NamedTuple &&
+                    law.law === :sheath_capture &&
+                    p.m * v[d]^2 > 2 * p.q * Q(law.wall_potential)
+                )
             stays ? sides[d] : 0
         end
         any(!iszero, ends) && return Tuple(ends)
@@ -73,7 +77,7 @@ function bounce(laws; relativistic = false)
             law === nothing && continue
             slows = law isa NamedTuple && law.law === :restitution
             u[d] *= slows ? -Q(law.coefficient) : -1
-            slows && haskey(law, :tangential) && (u[(1:3) .!= d] *= Q(law.tangential))
+            slows && haskey(law, :tangential) && (u[(1:3).!=d] *= Q(law.tangential))
         end
         return u ./ gamma(1, u)
     end

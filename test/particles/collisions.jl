@@ -207,8 +207,7 @@ end
     check_unchanged(
         "collision frequency ν must be finite and non-negative" => (relax(-1), pair()),
         "requires nonnegative dt" => (relax(1, -1), pair()),
-        "particle 2 velocity component 3 must be finite" =>
-            (relax(), pair([1, 0, 0], [0, 0, NaN])),
+        "particle 2 velocity component 3 must be finite" => (relax(), pair([1, 0, 0], [0, 0, NaN])),
         "particle 2 weight must be finite" => (relax(), pair(; weight = [1, Inf])),
         "below the normalized numeric range" => (relax(), pair(; weight = [1e-200, 1e200])),
         "thermal energy exceeds" => (relax(), pair([1e200, 0, 0], [-1e200, 0, 0])),
@@ -282,8 +281,7 @@ end
             (ionize(), changed(e -> e.x[1][1] = NaN), usual),
         "electron destination" => (ionize(), stored(fast(); tag = fixed), usual),
         "ion destination" => (ionize(), fast(), stored(heavy; weight = heavy.x[1])),
-        "electron particle id space is exhausted" =>
-            (ionize(), changed(e -> e.id[1] = top), usual),
+        "electron particle id space is exhausted" => (ionize(), changed(e -> e.id[1] = top), usual),
         "electron particle id counter is exhausted" =>
             (ionize(; e_nextid = Ref(top)), fast(), usual),
         "ion particle id space is exhausted" =>

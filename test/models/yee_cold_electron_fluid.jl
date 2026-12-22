@@ -208,8 +208,7 @@ end
         "conductivity must be representable" => gas(electron_conductivity = tiny),
         "requires adiabatic or ten-moment" => line(electron_conductivity = 1),
         "cap requires ten-moment conduction" => tensor(electron_heat_flux_cap = 1),
-        "cap must be finite and positive" =>
-            tensor(; conducting(1; electron_heat_flux_cap = 0)...),
+        "cap must be finite and positive" => tensor(; conducting(1; electron_heat_flux_cap = 0)...),
         "limit applies to scalar heat" => tensor(electron_heat_flux_limit = 1),
         "requires adiabatic electrons with" => gas(electron_heat_flux_limit = 1),
         "limit must be finite and positive" =>

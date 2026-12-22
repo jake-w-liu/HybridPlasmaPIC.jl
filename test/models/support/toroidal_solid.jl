@@ -79,9 +79,11 @@ function tested(integrand, t, keys)
 end
 
 # A field with the given coefficients at a point, and the curl of such a field.
-combined(at, part, keys, coefficients) =
-    sum(getproperty(at.found[key], part) .* coefficients[i]
-        for (i, key) in enumerate(keys) if haskey(at.found, key); init = zeros(3))
+combined(at, part, keys, coefficients) = sum(
+    getproperty(at.found[key], part) .* coefficients[i] for
+    (i, key) in enumerate(keys) if haskey(at.found, key);
+    init = zeros(3),
+)
 
 times(a, b) = [a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1]]
 along(a, b) = sum(a .* b)
