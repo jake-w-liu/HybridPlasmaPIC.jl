@@ -382,7 +382,6 @@ end
 "Deposit electron density and solve the field (call once after loading)."
 function init_espic!(es::Electrostatic1D{T}, e::ParticleSet{1,T}) where {T}
     _require_espic_electrons(e)
-    _resize_espic_particle_workspaces!(es, nparticles(e))
     density!(es.ne, e, es.g, es.shape)
     poisson_E!(es)
     es.primed[] = false                 # re-arm the one-time priming for the next step
@@ -393,7 +392,6 @@ end
 function init_espic!(es::ElectrostaticPIC{D,T}, e::ParticleSet{D,T}) where {D,T}
     _espic_require_scalar(es)
     _require_espic_electrons(e)
-    _resize_espic_particle_workspaces!(es, nparticles(e))
     density!(es.ne, e, es.g, es.shape)
     poisson_E!(es)
     es.primed[] = false                 # re-arm the one-time priming for the next step
