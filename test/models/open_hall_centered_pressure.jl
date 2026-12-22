@@ -355,9 +355,17 @@ end
     rising = (; outward_flux = merge(right.outward_flux, (; slope = 4.0)))
     outward = first(ready(:fluxes; electron_thermal_bath = (left, rising)))
     foreach(st -> step!(st, 1 / 8), (first_step, changing, outward))
-    seeded = MersenneTwister(4)
-    seeded.seed = seed.fields.n
+    # The seed of a generator may be any object, but not a part of the model.
+    function seeded(part)
+        rng = MersenneTwister(4)
+        rng.seed = part
+        return "must not reference evolving simulation" => load(damage(_ -> rng, :rng), first_step)
+    end
+    (; fields, last_report, cumulative, time, thermal) = first_step
+    numbers = (fields.n, last_report.kick_work, cumulative.kick_work, time)
+    parts = (thermal, thermal.conduction, thermal.bath, thermal.thermostat)
     check_inputs(
+        map(seeded, (numbers..., map(part -> part.history, parts)...))...,
         "heat history must be zero" => load(in_bath(up, :last, :ideal_joint_entropy), seed),
         "initial thermostat heat must be zero" => load(in_thermostat(up, :last, :heating), seed),
         "conductive history must be zero" => load(in_conduction(up, :last, :ideal_entropy), seed),
@@ -366,7 +374,6 @@ end
             load(in_order(in_pressure(up, :error), in_pressure(up, :tolerance)), seed),
         "RNG must be detached" => load(damage(_ -> changing.rng, :rng), changing),
         "RNG must be detached" => load(damage(_ -> changing.rng_candidate, :rng), changing),
-        "must not reference evolving simulation" => load(damage(_ -> seeded, :rng), seed),
         "heat receipt must equal its cumulative" =>
             load(in_bath(up, :cumulative, :represented_inward, 1), first_step),
         "thermostat work differs from its total" =>
@@ -391,13 +398,18 @@ end
     for (w, coefficient, heat_capacity, h, bound) in (
         (thin, 1 / 2, 2.0, 1 / 4, 25 // 4 + 1),
         (even, 35 / 8, 2.0, 1 / 16, 25 // 4 + 35 // 4 + 1),
-        (even, 1 / 2, 1 / 16, 1 / 16, 32),
+        (even, 1 / 2, 1 / 8, 1 / 16, 16),
     )
         left = (; coefficient, temperature = 2.0, heat_capacity)
         electron_thermal_bath = (left, CASES.baths.electron_thermal_bath[2])
         detail = obstacle(ready(:baths; gas(w)..., electron_thermal_bath)..., h)
         @test detail == (conduction_interval = h, heat_rowsum = bound)
     end
+    # A thermostat with the same rate everywhere adds this rate.
+    st, _ = model(:baths; electron_temperature_relaxation = (rate = 3.0, temperature = 1.0))
+    fill!(st.fields.n, 1)
+    rowsum = H._open_hall_heat_rowsum(st, st.thermal.conduction, st.thermal.bath)
+    @test rowsum == 25 // 4 + 1 + 3
     # Without a bath and a thermostat, the product may be one. Conduction along both axes
     # allows the rate 4*κx + κy/4.
     strong = (; gas(even)..., electron_conductivity = (3.0, 16.0), pressure_rtol = 1.0)
@@ -425,6 +437,9 @@ end
 
     fast = ready(:fluxes; speed = 40, max_levels = 0)
     @test obstacle(fast..., 1 / 8).reason == :pressure_positivity
+    # Here the new pressure is exactly zero.
+    empty() = H._open_hall_pressure_affine!([1.0], [1.0], 1.0, 1, ([-1.0],), (1,))
+    @test_throws ":pressure_positivity" empty()
     hot = ready(:fluxes; speed = 2e10, max_levels = 0, pe = fill(1e300, CELLS))
     @test obstacle(hot..., 1 / 8).reason == :pressure_flux_range
     # The level 0 is too long for the thermostat, and half of the level 1 is not normal.
@@ -466,6 +481,7 @@ end
         "donor_entropy requires planar" =>
             () -> open_hall_diagnostics(first(ready(:fluxes)); donor_entropy = true),
         "histories are inconsistent" => () -> step_after(st -> st.fields.pe[1] = 2),
+        "admissible pressure" => () -> step_after(st -> st.fields.pe[1] = 0),
         "E differs from completed pressure" => () -> save_after(st -> st.fields.E[1][1] = 2),
         "requires an active face" => () -> check(nothing, record(ledger(), ledger()), 0),
         "inactive thermostat carries" =>

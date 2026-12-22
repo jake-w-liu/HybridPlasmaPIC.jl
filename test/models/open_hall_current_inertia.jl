@@ -24,11 +24,11 @@ const DX, VOLUME = derivative(7, 1 / 2), [1, 2, 2, 2, 2, 2, 1]
 inner(a, b) = sum(VOLUME .* a .* b)
 outward(a) = 4 * (a[7] - a[1])
 
-function model(; de2 = 1 / 16, η = 1 / 4, options...)
+function model(; de2 = 1 / 16, η = 1 / 4, speed = 1, options...)
     ps, k = ParticleSet{2,Float64}(13; q = 2, m = 4), 1:13
     ps.x[1] .= [mod.(0:11, 6) .+ 1 / 2; 3.1] ./ 2
     ps.x[2] .= 4 .* mod.(0.3 .* k, 1)
-    foreach((v, c) -> v .= sin.(c .* k .+ 1) ./ 2, ps.v, 1:3)
+    foreach((v, c) -> v .= speed .* sin.(c .* k .+ 1) ./ 2, ps.v, 1:3)
     ps.weight .= (3 .+ cos.(k)) ./ 4
     wave(k) = reshape(cos.(k), 7, 1)
     defaults = (
@@ -215,13 +215,23 @@ end
         ],
     )
 
+    # Without any motion and current the field keeps its value without an error.
+    for field in (0, 1)
+        B = map(b -> fill(field * b, 7, 1), (0.0, 1 / 2, 1.0))
+        still, ions = ready(; speed = 0, B)
+        step!(still, ions, STEP)
+        @test still.fields.B == B && still.last_report.error == 0
+        @test H._validate_checkpoint_state(H._checkpoint_state(still, ions), still) === nothing
+    end
+
     st, species = ready()
     step!(st, species, STEP)
     state, witness = H._checkpoint_state(st, species), H._open_hall_inertia_witness(st)
     (seed, _), (plain, _) = ready(), ready(; CASES.inertia...)
     later = edit(up, witness, :cumulative_joule)
     shared = edit(_ -> st.fields.n, witness, :opening_density)
-    check, replay = H._open_hall_validate_inertia_witness, H._open_hall_replay_inertia
+    check, whole = H._open_hall_validate_inertia_witness, edit(_ -> 0, st.last_report, :level)
+    replay(h) = H._open_hall_replay_inertia(st, witness, st.fields, h, whole)
     load(st) = H._validate_checkpoint_state(state, st)
     check_inputs(
         "fixed configuration must match" => () -> load(first(ready(; η = 1 / 8))),
@@ -232,9 +242,9 @@ end
         "current inertia requires its latest opening" => () -> check(plain, nothing, 1),
         "inconsistent reservoir heat" => () -> check(st, later, 1),
         "storage roles must be independent" => () -> check(st, shared, 1),
-        # The decay rate 4/5 allows steps up to 5/2.
-        "violates the axial resistive bound" =>
-            () -> replay(st, witness, st.fields, 3.0, edit(_ -> 0, st.last_report, :level)),
+        # The decay rate 4/5 allows steps up to 5/2. That step fails its error check instead.
+        "violates the axial resistive bound" => () -> replay(nextfloat(5 / 2)),
+        "accepted field discrepancy gate" => () -> replay(5 / 2),
     )
 end
 

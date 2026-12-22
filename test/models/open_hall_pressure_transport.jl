@@ -110,6 +110,10 @@ end
             @test H._open_hall_blend_value(a, b, Q(1 // 64), 1 / 64, rate) === mean
         end
     end
+    # Halfway between two numbers, an error of any size decides about the rounding.
+    for rest in (eps() / 2, -eps() / 4)
+        @test !last(H._open_hall_donor_round(Float64, (1.0, rest), 1.0, nothing))
+    end
 end
 
 @testset "A step is accepted up to the duration that drains a cell completely" begin
@@ -178,9 +182,9 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
     p, n, κ, m, α = rand(rng, 4, 1), 1 .+ rand(rng, 4, 1), 3 / 4, 1 / 4, 1 / 8
     left = (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0)
     bath = (left, (coefficient = 1 / 4, temperature = 1 / 4, heat_capacity = 1.0))
-    function model(law, n)
+    function model(law, n, baths = bath)
         conduction = H._open_hall_make_conduction(op, law; planar = true)
-        reservoirs = H._open_hall_make_bath(bath, Float64; donor = true)
+        reservoirs = H._open_hall_make_bath(baths, Float64; donor = true)
         thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
         st = (; op, model = (; closure = (; γ = 2.0)), thermal)
         geometry = H._open_hall_planar_geometry(st, triple(_ -> zero(n)), n)
@@ -221,11 +225,11 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
         foreach(_ -> step = advance(step.pressure, step.bath_energy, 1 / 8), 1:3)
         @test maximum(E -> ndigits(denominator(E); base = 2), step.bath_energy) < 1000
     end
-    # At κ = 1/4 and the density 1, the first cell loses its heat at the rate (4κ + 1)/V = 4,
-    # and the denser last cell at the rate 3/2. So a leg may last 1/4.
-    limited, energies = model(1 / 4, reshape([1.0, 1.0, 1.0, 2.0], 4, 1)), (Q(4), Q(1 // 4))
-    @test all(>=(0), limited(p, energies, 1 / 2).pressure)
-    @test_throws "donor_transport_bound" limited(p, energies, nextfloat(1 / 2))
+    # At κ = 1/4 and the density 1, the first cell loses its heat at the rate (4κ + 1)/V = 4. The
+    # last cell is denser and has no bath, and its rate is 4κ/(2V) = 1. So a leg may last 1/4.
+    limited = model(1 / 4, reshape([1.0, 1.0, 1.0, 2.0], 4, 1), (left, nothing))
+    @test all(>=(0), limited(p, (Q(4), nothing), 1 / 2).pressure)
+    @test_throws "donor_transport_bound" limited(p, (Q(4), nothing), nextfloat(1 / 2))
 end
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
@@ -242,29 +246,30 @@ function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, ener
     return (; heat..., transfers, conduction, receipt, closing)
 end
 
-@testset "A cell may give away all of its energy in one leg" begin
+@testset "A cell may give away all of its energy in one leg, but not more" begin
     # The middle cell has the energy 2 and the heat capacity 10. With κ*h = 2 each link along x
     # carries the heat 2*2/1 * 1/5 = 4/5, and each link along y 2*1/2 * 1/5 = 1/5. Both numbers
     # are rounded, but their sum may not exceed the energy.
     op, p, still = MixedShockOperators((3, 3), (2.0, 6.0)), zeros(3, 3), triple(_ -> zeros(3, 3))
     p[2, 2] = 1
-    heat = heat_leg(op, p, fill(5.0, 3, 3), Q(1); law = 2.0)
-    stage = (p, still, (J = still, ninv = ones(3, 3), gradp = still), (0.0, 0.0))
-    out, factors = similar(p), H._open_hall_donor_factors(op, Q(1))
-    H._open_hall_donor_cells!(out, stage..., 2.0, factors, heat, nothing)
-    @test all(==(1), heat.loss) && 0 <= out[2, 2] < 1e-37
+    function middle(p, h; u = still, law = nothing)
+        heat = law === nothing ? nothing : heat_leg(op, p, fill(5.0, 3, 3), Q(h); law)
+        stage = (p, u, (J = still, ninv = ones(3, 3), gradp = still), (0.0, 0.0))
+        out, factors = similar(p), H._open_hall_donor_factors(op, Q(h))
+        H._open_hall_donor_cells!(out, stage..., 2.0, factors, heat, nothing)
+        return out[2, 2]
+    end
+    @test 0 <= middle(p, 1; law = 2.0) < 1e-37
+    # The bound also holds for a uniform gas, which loses nothing.
+    longer = 1 + 1 // big(2)^60
+    @test_throws "donor_transport_bound" middle(ones(3, 3), longer; law = 2.0)
     # Electrons leave the cell with the speed 1/8 on both sides along x and 1/4 along y. In a
     # unit of time they take 2 * 1/8 / 1 + 2 * 1/4 / 2 = 1/2 of it, and the expansion of the
     # cell takes the same amount.
     flow = triple(_ -> zeros(3, 3))
     flow[1][1, 2], flow[1][3, 2], flow[2][2, 1], flow[2][2, 3] = -1 / 4, 1 / 4, -1 / 2, 1 / 2
-    function advance(h)
-        rates = H._open_hall_donor_factors(op, Q(h))
-        H._open_hall_donor_cells!(out, p, flow, stage[3:4]..., 2.0, rates, nothing, nothing)
-        return out[2, 2]
-    end
-    @test advance(1) == 0
-    @test_throws "donor_transport_bound" advance(1001 // 1000)
+    @test middle(p, 1; u = flow) == 0
+    @test_throws "donor_transport_bound" middle(p, longer; u = flow)
 end
 
 @testset "The free flow of the warmer cell limits conduction, and a bath counts its heat" begin
@@ -328,14 +333,17 @@ end
         end
     end
     # Below the reference temperature the conductivity falls as Θ^(5/2), which is exact for
-    # these squares. A link takes the mean of both cells.
+    # these squares. A link takes the mean of both cells, and both can lose heat through it.
     Θ = rand(rng, [1 / 16, 1 / 4, 1, 4], op.n)
     κ = map(x -> Q(min(x, 1)^2 * sqrt(min(x, 1))), Θ)
     leg = heat_leg(op, Θ .* n, n, h; B, law = merge(law, (; perpendicular = 1)))
+    loss, cells = zeros(Rational{BigInt}, length(n)), CartesianIndices(n)
     for ((i, j, d, e, _, measure), heat) in zip(leg.conduction.faces, leg.transfers)
-        gradient = e == 0 ? (Q(Θ[i]) - Q(Θ[j])) / dx[d]^2 : Q(0)
-        @test heat == h * measure * (κ[i] + κ[j]) / 2 * gradient
+        conductance = e == 0 ? h * measure * (κ[i] + κ[j]) / 2 / dx[d]^2 : Q(0)
+        @test heat == conductance * (Q(Θ[i]) - Q(Θ[j]))
+        foreach(k -> loss[k] += conductance / Q(n[k]) / volume(op, cells[k]), (i, j))
     end
+    @test leg.loss == loss
     # All links share the free flow of the cell that they leave. Each of them carries the flux
     # density |heat|*length/measure, and lengths of diagonals are rounded upward.
     p = 4 .* rand(rng, op.n...)

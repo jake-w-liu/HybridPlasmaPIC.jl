@@ -38,14 +38,14 @@ across(name) = name == :planar ? 1 : 2
 
 # Four ions sit between the nodes of each row, and one near each wall will reach it. One cell
 # holds no heat at all.
-function ready(name; options...)
+function ready(name; speed = 1, options...)
     ny = across(name)
     count = 4ny + 2
     ps = ParticleSet{2,Float64}(count; q = 2, m = 4)
     ps.x[1] .= [mod.(0:(count-3), 4) .+ 1 / 2; 1 / 64; 4 - 1 / 64] ./ 2
     ps.x[2] .= 2 .* [div.(0:(count-3), 4); 0; ny - 1]
-    foreach((v, c) -> v .= sin.(c .* (1:count) .+ 4) ./ 2, ps.v, 1:3)
-    ps.v[1][(end-1):end] .= (-1, 5 / 4)
+    foreach((v, c) -> v .= speed .* sin.(c .* (1:count) .+ 4) ./ 2, ps.v, 1:3)
+    ps.v[1][(end-1):end] .= speed .* (-1, 5 / 4)
     ps.weight .= [(3 .+ cos.(1:(count-2))) ./ 8; 1 / 16; 1 / 16]
     wave = [1 + cos(i + j) / 4 for i = 1:5, j = 1:ny]
     pe = [i == 3 && j == 1 ? 0.0 : 1 + sin(2i + j) / 4 for i = 1:5, j = 1:ny]
@@ -297,10 +297,36 @@ end
     @test all(iszero, history.cumulative.backward[19:end])
 end
 
+# A single row turns the multidimensional scheme into the planar one.
+const NO_HEAT = (
+    electron_pressure_transport = :multidimensional_donor,
+    electron_conductivity = nothing,
+    electron_thermal_bath = nothing,
+)
+
+@testset "Nothing changes at rest and at one temperature, with and without a field" begin
+    function check_rest(name, field, pe; options...)
+        B = map(b -> fill(field * b, size(pe)), (0.0, 1 / 2, 1.0))
+        st, species = ready(name; speed = 0, B, pe, options...)
+        step!(st, species, 1 / 8)
+        e = open_hall_diagnostics(st).electron_pressure
+        @test (st.fields.B, st.fields.pe) == (B, pe)
+        @test st.last_report.error == e.history.error == 0
+        @test H._validate_checkpoint_state(H._checkpoint_state(st, species), st) === nothing
+        return e
+    end
+    warm = (coefficient = 1 / 2, temperature = 1.0, heat_capacity = 1.0)
+    for name in keys(CASES), field in (0, 1)
+        bath = map(face -> face === nothing ? nothing : warm, CASES[name].electron_thermal_bath)
+        n = copy(first(ready(name)).fields.n)
+        e = check_rest(name, field, n; electron_thermal_bath = bath)
+        @test energies(e) == [name == :planar, 1]
+    end
+    check_rest(:planar, 0, zeros(5, 1); NO_HEAT...)
+end
+
 @testset "Without heat the pressure takes two steps of the public transport function" begin
-    # A single row turns the multidimensional scheme into the planar one.
-    none = (electron_conductivity = nothing, electron_thermal_bath = nothing)
-    st, species = ready(:planar; none..., electron_pressure_transport = :multidimensional_donor)
+    st, species = ready(:planar; NO_HEAT...)
     p, u = copy(st.fields.pe), map(copy, st.fields.ui)
     step!(st, species, 1 / 16)
     for _ = 1:2
@@ -418,7 +444,8 @@ end
     scalar = thermal(grid; conductivity = 1.0)
     tensor = thermal(grid; conductivity = CASES.tensor.electron_conductivity)
     pop!(tensor.conduction.faces)
-    plain = thermal(grid)
+    # Electrons may also enter without any pressure.
+    plain = thermal(grid; faces = (0.0, 0.0))
     function topology(pressure, work)
         st = (; op = grid, thermal = pressure)
         return () -> H._open_hall_validate_conduction_topology(st, work)

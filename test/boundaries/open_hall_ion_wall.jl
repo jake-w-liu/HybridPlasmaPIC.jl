@@ -72,11 +72,13 @@ end
 # Positions and speeds on a coarse lattice start on a wall, or arrive at it exactly at the end
 # of the step or exactly with the energy of the potential step. The other ions need rounding,
 # because many of them start with more binary places than their last position can hold. The
-# smallest weight vanishes if half of it is absorbed and stays if a quarter is absorbed.
+# smallest weight vanishes if half of it is absorbed and stays if a quarter is absorbed. A few
+# ions leave the lower edge so slowly that their last position is rounded to the upper edge.
 function ion(rng, T, k)
     lattice = iseven(k)
     x = lattice ? (rand(rng, 0:8) / 4, rand(rng, 0:11) / 4) : (2rand(rng, T)^2, 3rand(rng, T))
     v = lattice ? 2 .* rand(rng, -20:20, 3) : 24 .* randn(rng, T, 3)
+    k % 16 == 0 && ((x, v) = ((x[1], 0), (v[1], -1e-30, v[3])))
     return T.(x), Tuple(T.(v)), k % 5 == 0 ? nextfloat(zero(T)) : rand(rng, T)
 end
 

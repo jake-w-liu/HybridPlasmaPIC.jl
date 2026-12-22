@@ -8,6 +8,8 @@ const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (2.0, 8.0), 1 / 8, 1 / 2, 1e-7
 const DX, VOLUME, AREA = derivative(5, 1 / 2), [1, 2, 2, 2, 1], 4
 const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
 const WAVE = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
+# The namespace of the second species is the largest one.
+const SPACES = (3, 65535)
 
 # A cold beam and a warm vapor enter on the left. The right wall reflects all ions.
 const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 4, tag = 0x00000009)
@@ -15,13 +17,14 @@ const BEAM = OpenHallReservoir(5 / 4, 1 / 2, 0.0; COLD...)
 const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 8)
 
 function plasma(T = Float64, D = 2)
-    return map([(40, 2.0, 4.0, 3), (16, 1.0, 1.0, 7)]) do (count, q, m, namespace)
+    return map([(40, 2.0, 4.0, SPACES[1]), (16, 1.0, 1.0, SPACES[2])]) do (count, q, m, namespace)
         ps, k, lengths = ParticleSet{D,T}(count; q, m), 1:count, (LENGTHS..., 1.0)
         foreach((x, L, a) -> x .= L .* mod.(a .* k, 1), ps.x, lengths, (0.618, 0.755, 0.57))
         foreach((v, c) -> v .= 0.6 .* sin.(c .* k .+ m), ps.v, 1:3)
         ps.v[1] .+= 0.3
-        # These two ions reach the walls.
-        ps.x[1][1:2] .= (1 / 128, 2 - 1 / 128)
+        # These two ions start exactly on the walls and move outwards.
+        ps.x[1][1:2] .= (0, 2)
+        ps.x[2][1] = 0
         ps.v[1][1:2] .= (-2, 2)
         ps.weight .= (3 .+ cos.(k)) ./ 8
         ps.tag .= k
@@ -38,7 +41,7 @@ function model(;
 )
     defaults = (
         rng = MersenneTwister(4),
-        namespaces = [3, 7],
+        namespaces = collect(SPACES),
         shape = TSC(),
         ion_boundary = (:absorbing, :specular),
         targets = TARGETS,
@@ -48,7 +51,7 @@ function model(;
         max_levels = 5,
         max_births = 5,
         max_particles = 80,
-        max_draws = 100,
+        max_draws = typemax(Int),
     )
     return OpenHallHybrid(op, physics, species, sources; defaults..., options...), species
 end
@@ -114,7 +117,8 @@ end
 # Number, mass, charge, momentum and energy of ions that enter or leave together.
 event(ps, w, v) = [1, ps.m * w, ps.q * w, (ps.m * w .* v)..., ps.m * w * sum(abs2, v) / 2]
 numbers(x) = [x.count, x.mass, x.charge, x.momentum..., x.kinetic]
-table(ps) = hcat(ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+columns(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+table(ps) = hcat(columns(ps)...)
 
 # The first step of all ions in the fields E and B, then the births: two from the beam and
 # one from the vapor. Return the tables of both species and the receipts.
@@ -144,7 +148,7 @@ function move(old, E, B, rng)
         tangent = source.tangent_drift .+ source.tangent_spread .* (randn(rng), randn(rng))
         v = (speed, tangent...)
         born[:, s] .+= event(old[s], source.weight, v)
-        id = global_particle_id(length(old[s].weight) + k; species = (3, 7)[s])
+        id = global_particle_id(length(old[s].weight) + k; species = SPACES[s])
         push!(rows[s], [speed * age, mod(y + v[2] * age, 8), v..., source.weight, id, source.tag])
     end
     return map(r -> stack(r; dims = 1), rows), (; kick, born, left, impulse)
@@ -179,8 +183,11 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test r.field_projections == 12 + 8 + 8 + 3 * 12
 
     # The kick uses the new magnetic field with the old density and velocity.
-    rows, sums = move(old, first(ohm(n, u, f.B)), f.B, MersenneTwister(4))
+    rng = MersenneTwister(4)
+    rows, sums = move(old, first(ohm(n, u, f.B)), f.B, rng)
     @test all(map((ps, row) -> near(table(ps), row), species, rows))
+    # The model has used up the same random numbers.
+    @test rand(copy(st.rng)) == rand(rng)
     check_fields(st, species)
     @test near((r.kick_energy, r.kick_work, r.kick_momentum...), sums.kick)
     for s = 1:2
@@ -255,7 +262,7 @@ end
     # The third axis has one cell of the width 1, which changes neither volumes nor areas.
     function numbers_after_step(T, D)
         to(x) = x isa Tuple ? map(to, x) : T.(x)
-        cells, closed = (CELLS..., 1)[1:D], OpenHallReservoir(to((1.0, -1.0, 0.0))...)
+        cells, closed = (CELLS..., 1)[1:D], OpenHallReservoir(to((0.0, 1.0, 0.0))...)
         drift, weight = to(COLD.tangent_drift), T(COLD.weight)
         beam = OpenHallReservoir(to((5 / 4, 1 / 2, 0.0))...; tangent_drift = drift, weight)
         st, species = ready(;
@@ -282,12 +289,16 @@ end
 end
 
 @testset "Newborn ions that cross the whole domain leave it in the same step" begin
-    # The four ions of a fast beam turn around at the right wall and leave on the left.
+    # The four ions of a fast beam turn around at the right wall and leave on the left. Besides
+    # them there are only five ions, and the second species has none before its first birth.
     fast = OpenHallReservoir(2.0^-20, 2.0^20, 0.0; COLD...)
     still, moving = map((CLOSED, fast)) do source
-        st, species = ready(; sources = [(source, CLOSED), (VAPOR, CLOSED)])
-        return step!(st, species, STEP)
+        species = plasma()
+        foreach((ps, count) -> foreach(a -> resize!(a, count), columns(ps)), species, (5, 0))
+        st, _ = ready(; species, sources = [(source, CLOSED), (VAPOR, CLOSED)])
+        return step!(st, STEP)
     end
+    @test open_hall_diagnostics(moving).step == 1
     born = numbers(moving.last_births[1])
     @test born[1] == 4 && numbers(still.last_births[1]) == zeros(7)
     gone = numbers(moving.last_exits[1]) - numbers(still.last_exits[1])
@@ -329,6 +340,13 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
 @testset "Both restart formats continue exactly, and damaged files are refused" begin
     totals = "retained-record/source/kick ledger identities differ"
     clock = "requires initialized positive clock/history"
+    # A segment takes 8 to 12 evaluations. Together with all lower levels, a level with s
+    # segments has tried at most 2s - 1 of them.
+    calls(count) = [
+        "invalid field-controller metrics" =>
+            damage(r -> edit(_ -> count(r.segments), r, name), :last_report) for
+        name in (:rhs_evaluations, :field_projections, :rate_projections)
+    ]
     check_restart(
         ready,
         advance!;
@@ -340,10 +358,12 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "stock RNG algorithm" => damage(_ -> Xoshiro(1), :rng),
             "clock types or values are invalid" => damage(-, :time),
             clock => damage(up, :last_dt),
+            clock => damage(zero, :last_dt),
             "must match its completed clock" => damage(up, :last_report, :step),
             "exact scalar must be finite" => damage(_ -> big(1) // 0, :last_report, :kick_work),
             "report counters exceed" => damage(_ -> 9, :last_report, :births),
-            "invalid field-controller metrics" => damage(_ -> 1, :last_report, :rhs_evaluations),
+            calls(s -> 8s - 1)...,
+            calls(s -> 12 * (2s - 1) + 1)...,
             "endpoints are reversed" => damage(x -> (x[2] + 1, x[1]), :last_report, :energy_after),
             "ledger identities are inconsistent" => damage(up, :last_report, :field, :raw_power),
             "energy-change interval is inconsistent" => damage(up, :last_report, :energy_change),
@@ -374,7 +394,9 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "fixed source weight/factors" => both(x -> 2x, :last_births, :births, 1, :mass),
             "cached original factors" => damage(up, :source, :initial_totals, 1, :charge),
             "differs from reserved births" => damage(up, :source, :next_index, 1),
-            "outside the consumed provenance" => damage(x -> x + 0x100, :species, 1, :id, 1),
+            # The beam has sent 5 ions, so the next one would get the index 46.
+            "outside the consumed provenance" =>
+                damage(_ -> global_particle_id(46; species = 3), :species, 1, :id, 1),
             "exceed their fixed policy" => damage(x -> x + 100, :source, :exits, 1, :count),
             "last event counts exceed" =>
                 s -> damage(_ -> s.source.births, :source, :last_births)(s),
@@ -428,11 +450,15 @@ end
     # Every second sum of such a drift and a random part exceeds the number range.
     wide = (floatmax(), floatmax())
     wild = OpenHallReservoir(2.0, 1 / 2, 0.0; COLD..., tangent_drift = wide, tangent_spread = wide)
+    # These limits are just enough for one step, and each of the first rows lowers one of them.
+    enough = (max_levels = 2, max_births = 3, max_draws = 13, max_particles = 59, log_bits = 4096)
+    full, _ = ready(; enough...)
+    @test open_hall_diagnostics(step!(full, STEP)).log_bits == 4096
     for (message, dt, options) in (
-        ("rejected level 1 (trial_limit): (segment = 1, error = ", STEP, (; max_levels = 1)),
-        ("budget exhausted (limit 12)", STEP, (; max_draws = 12)),
-        ("exceed max_births", 1.0, (;)),
-        ("exceeds max_particles before transport", STEP, (; max_particles = 58)),
+        ("rejected level 1 (trial_limit): (segment = 1, ", STEP, (; enough..., max_levels = 1)),
+        ("exceed max_births", STEP, (; enough..., max_births = 2)),
+        ("budget exhausted (limit 12)", STEP, (; enough..., max_draws = 12)),
+        ("exceeds max_particles before", STEP, (; enough..., max_particles = 58)),
         ("materialized SAT", STEP, far),
         ("sampled tangent velocity", STEP, (; sources = [(wild, CLOSED), (VAPOR, CLOSED)])),
         ("finite and nonnegative", -STEP, (;)),
@@ -485,8 +511,10 @@ end
         () -> archive_run("no/file", busy, owners; rng_seed = 1),
         () -> load_archive!(busy, owners, "no/file"),
     )
-    double!(ps) = foreach(a -> append!(a, a), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
-    last_id(ps) = (ps.id[end] = global_particle_id(2^48 - 1; species = 3))
+    double!(ps) = foreach(a -> append!(a, a), columns(ps))
+    # The two births of the first step get the last indices, 2^48 - 2 and 2^48 - 1.
+    last_id = global_particle_id(2^48 - 3; species = 3)
+    used = step!(start_after((_, species) -> species[1].id[end] = last_id), STEP)
     check_inputs(
         map(call -> "one nonreentrant caller" => call, calls)...,
         "model is not initialized" => () -> step!(model()..., STEP),
@@ -498,13 +526,16 @@ end
         "population limit exceeded" => () -> start_after((_, species) -> double!(species[1])),
         "unique nonzero indices" =>
             () -> start_after((_, species) -> species[1].id[2] = species[1].id[1]),
-        "index is exhausted" =>
-            () -> step!(start_after((_, species) -> last_id(species[1])), STEP),
+        "index is exhausted" => () -> step!(used, STEP),
+        "seed B crosses a finite" => () -> start_after((st, _) -> st.fields.B[2][1] = NaN),
         "immutable configuration" => () -> step_after((st, _) -> st.namespaces[1] = 4),
         "cached source flux changed" => () -> step_after((st, _) -> st.fluxes[1] = (1.0, 0.0)),
         "binding/cache length differs" => () -> step_after((st, _) -> pop!(st.next_index)),
         "face-source cache length differs" => () -> step_after((st, _) -> pop!(st.alpha)),
         "fields must be finite" => () -> step_after((st, _) -> st.fields.E[1][1] = NaN),
+        "positive reciprocal" => () -> step_after((st, _) -> st.fields.ninv[1] = 0),
+        "invalid cache storage" => () -> step_after((st, _) -> pop!(st.rng.vals)),
+        "invalid cache storage" => () -> step_after((st, _) -> pop!(st.rng_candidate.vals)),
         "ordinary mixed-grid storage" => () -> step_after((st, _) -> st.fields.n = zeros(4, 2)),
         "public/private storage roles must be independent" =>
             () -> step_after((st, _) -> st.fields.n = st.work.endpoint.n),
@@ -519,8 +550,12 @@ end
     source(numbers...; options...) = () -> OpenHallReservoir(numbers...; options...)
     negative = plasma()
     negative[1].q = -1
+    # The lowest density may be the floor, but not less than it.
+    dense(nfloor) = ready(; physics = electrons(TE; nfloor))
+    lowest = minimum(first(ready()).fields.n)
+    @test minimum(first(dense(lowest)).fields.n) == lowest
     check_inputs(
-        "ion density at CartesianIndex(1" => () -> ready(; physics = electrons(TE; nfloor = 9)),
+        "ion density at CartesianIndex(" => () -> dense(nextfloat(lowest)),
         "CIC, TSC or PCS" => () -> model(; shape = NGP()),
         "require EvolvingElectrons" => () -> model(; pe = ones(CELLS)),
         "same-grid-precision Vector-backed" => () -> model(; species = light),
@@ -536,6 +571,9 @@ end
         "isothermal or evolving" => () -> model(; physics = electrons(1.0f0)),
         "zero hyperresistivity" => () -> model(; physics = electrons(TE; ηH = 1)),
         "define a positive gate" => () -> model(; field_rtol = 0),
+        "define a positive gate" => () -> model(; field_rtol = 1),
+        "define a positive gate" => () -> model(; field_rtol = big"1e-400", field_atol = 1),
+        "define a positive gate" => () -> model(; field_atol = big"1e-400"),
         "checked segment-count range" => () -> model(; max_levels = 62),
         "log_bits must lie between" => () -> model(; log_bits = 68),
         "max_draws must be a nonnegative" => () -> model(; max_draws = -1),
@@ -566,5 +604,9 @@ end
         end
         wide || @test settled == 100
         @test H._open_hall_sat_assemble(-zero(T), -zero(T)) === zero(T)
+    end
+    # Halfway between two numbers, an error of any size decides about the rounding.
+    for target in (-eps() / 2, eps() / 4)
+        @test !last(H._open_hall_sat_certified(1.0, target, 1.0, 1.0))
     end
 end

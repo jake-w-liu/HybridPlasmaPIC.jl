@@ -1,8 +1,9 @@
 # One stage of the centered electron pressure equation: conduction, boundary heat, sources.
 include("support/open_hall.jl")
 
-# Both x faces have half cells. The transverse axes are periodic.
-grid(T) = MixedShockOperators((5, 4, 3), (T(1), T(2), T(3)))
+# Both x faces have half cells. The transverse axes are periodic. If there are three planes,
+# both neighbors of the middle one are half cells.
+grid(T, planes = 5) = MixedShockOperators((planes, 4, 3), (T(1), T(3), T(6)))
 const SERIAL = (nothing, nothing, nothing)
 
 # An edge stores the heat that its lower cell gains from the upper one.
@@ -92,7 +93,8 @@ const BATHS = (
 
 @testset "The pressure rate of a stage is its exact law rounded once" begin
     for T in (Float32, Float64), (wide, spec, bath) in BATHS
-        rng, op, γ, inflow = Xoshiro(67), grid(T), T(5 / 3), (T(5 / 4), T(7 / 8))
+        rng, γ, inflow = Xoshiro(67), T(5 / 3), (T(5 / 4), T(7 / 8))
+        op = grid(T, T == Float32 ? 3 : 5)
         powers = wide ? (T == Float32 ? (-30:30) : (-340:150)) : (-1:1)
         number() = ldexp(randn(rng, T), rand(rng, powers))
         scalar() = [number() for _ in CartesianIndices(op.n)]
@@ -100,8 +102,8 @@ const BATHS = (
         ions, currents, gradients, flux = vector(), vector(), vector(), vector()
         divergence, pressure, density = scalar(), abs.(scalar()), abs.(scalar())
         # In the wide case all cells relax alike. Otherwise some have the reference temperature
-        # or no relaxation. In others the electrons rest, or move much more slowly than ions and
-        # current.
+        # or no relaxation. In others the electrons move much more slowly than ions and current,
+        # or they rest. Every second one of these has no advective rate at all.
         parameter() = wide ? abs(number()) : abs.(scalar())
         relaxation = (rate = parameter(), temperature = parameter())
         for k in eachindex(pressure)
@@ -109,14 +111,15 @@ const BATHS = (
             wide || k % 9 == 0 && (relaxation.rate[k] = 0)
             foreach((u, J) -> k % 6 == 0 && (u[k] = J[k] / density[k]), ions, currents)
             foreach(a -> k % 7 == 0 && (a[k] = 0), (ions..., currents...))
+            k % 14 == 0 && (divergence[k] = 0)
         end
         reciprocal = inv.(density)
         transfer = map(a -> map(x -> (Float64(x), Float64(x) * eps() / 4), a), vector())
         transfer[1][end, :, :] .= Ref((0.0, 0.0))
         constants = H._open_hall_rate_constants(op, γ, inflow)
-        settled, cells, relaxed, advective = 0, [], similar(pressure), similar(pressure)
-        for I in CartesianIndices(pressure)
-            side = I[1] == 1 ? 1 : I[1] == 5 ? 2 : 0
+        cells, relaxed, advective = [], similar(pressure), similar(pressure)
+        for (k, I) in enumerate(CartesianIndices(pressure))
+            side = I[1] == 1 ? 1 : I[1] == op.n[1] ? 2 : 0
             local_values(arrays) = map(a -> a[I], arrays)
             u, J, slopes = map(local_values, (ions, currents, gradients))
             row = (u, J, reciprocal[I], slopes)
@@ -128,17 +131,16 @@ const BATHS = (
             edges, heat = H._open_hall_cell_heat(transfer, SERIAL, I), gained_heat(op, transfer, I)
             rates, certain = H._open_hall_certified_cell(T, constants, cell, edges, relaxation)
             law(bath) = exact_cell(op, Q(γ), inflow, cell, heat, bath, relaxation)
+            # Only nearly resting electrons at an x face need rationals.
+            wide || (side != 0 && k % 6 == 0) || @test certain
             if certain
                 # These rates leave out the bath.
                 exact = law((; flux = 0)).rates
                 @test rates[keys(exact)] == exact
-                settled += 1
             end
             push!(cells, law(get(bath, side, nothing)))
             relaxed[I], advective[I] = last(cells).rates.relaxed, last(cells).rates.advective
         end
-        # Only the four cells at an x face with nearly resting electrons need rationals.
-        wide || @test settled >= length(cells) - 4
         stage = (; pressure, density, ions, currents, reciprocal, gradients, flux, divergence)
         faces = H._open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
         hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
@@ -177,7 +179,7 @@ const BATHS = (
 end
 
 @testset "Conduction along the grid axes follows Fourier's law on every edge" begin
-    op, rng = grid(Float64), Xoshiro(31)
+    op, rng = grid(Float64, 3), Xoshiro(31)
     κ, h = (1.0, 0.5, 0.0), Q.(op.dx)
     law, transfer = H._open_hall_heat_law(op, κ), triple(_ -> fill((0.0, 0.0), op.n))
     # Ordinary and nearly equal temperatures, then pressures below the double-double range.
@@ -252,9 +254,9 @@ end
     ordinary = map(spec -> (spec, 1, false), (classical, limited, isotropic))
     cases = (ordinary..., (cold, 1, false), (tiny, 1e-30, false), (limited, 1, true))
     # Every case first has to clear what the one before it has left.
-    transfer = triple(_ -> fill((0.0, 0.0), grid(Float64).n))
+    transfer = triple(_ -> fill((0.0, 0.0), grid(Float64, 3).n))
     for T in (Float32, Float64), (spec, level, flush) in cases
-        op, rng = grid(T), Xoshiro(37)
+        op, rng = grid(T, 3), Xoshiro(37)
         # Some temperatures are squares with exact roots, and some nodes have no field.
         p, n = (T(1 / 2) .+ rand(rng, T, op.n) for _ = 1:2)
         B = triple(_ -> randn(rng, T, op.n))
@@ -275,6 +277,17 @@ end
         end
         @test near(Q(created), entropy, entropy)
     end
+end
+
+@testset "The bound of the heat loss leaves out an axis with a single cell" begin
+    # The cells have the sides 1/2, 3 and 4. Conduction along the axes allows the losses κ/dx
+    # through an x face and 2*κ/dz^2 across. The heat flux along the magnetic field is at most
+    # 4*κ*(1/dx + 1/dz) = 9, and a cell loses it through two faces with the spacing dz.
+    op = MixedShockOperators((3, 1, 2), (1.0, 3.0, 8.0))
+    loss(κ) = H._open_hall_heat_loss_coefficients(op, H._open_hall_make_conduction(op, κ))
+    @test loss((3.0, 5.0, 4.0)) == (6, 1 / 2)
+    scales = (reference_temperature = 1, magnetic_scale = 1)
+    @test loss((; parallel = 1, perpendicular = 1 / 2, scales...)) == (9, 9 / 2)
 end
 
 @testset "Values that double-double arithmetic cannot settle are left to rationals" begin
