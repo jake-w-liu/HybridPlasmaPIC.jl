@@ -1033,10 +1033,6 @@ function _ye_validate_phase_values(
         last_dt < cfl ||
         throw(ArgumentError("saved fixed dt must remain below Maxwell CFL"))
     _yee_validate_impulse(impulse, g)
-    for c = 2:3
-        _yl_stored_zero(first(impulse[c])) && _yl_stored_zero(last(impulse[c])) ||
-            throw(ArgumentError("electromagnetic current history requires zero PEC endpoints"))
-    end
     step == 0 &&
         !all(a -> all(_yl_stored_zero, a), impulse) &&
         throw(ArgumentError("initial electromagnetic impulse must be zero"))
@@ -2770,7 +2766,6 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         throw(ArgumentError("electromagnetic dt is fixed after first success"))
     tau < maxwell_cfl(st) || throw(ArgumentError("dt must be strictly below Maxwell CFL"))
     next_time, next_step = _validated_step_clock(st.time[], st.step[], tau)
-    next_time > st.time[] || throw(ArgumentError("electromagnetic time must advance finitely"))
     _yl_validate_populations(st, species)
     _yl_validate_bound(st, species)
     _ye_validate_fields(st, st.fields)
