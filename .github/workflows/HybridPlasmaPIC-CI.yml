@@ -16,6 +16,10 @@ on:
         description: Modules whose debug messages to print, such as loading
         type: string
         default: ''
+      options:
+        description: Julia options of the test process, such as -O1
+        type: string
+        default: ''
 
 # MPICH waits spin without yielding the core unless progress is throttled. With more ranks
 # than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
@@ -55,12 +59,13 @@ jobs:
         env:
           TESTS: ${{ matrix.tests }}
           JULIA_DEBUG: ${{ inputs.debug }}
+          OPTIONS: ${{ inputs.options }}
         run: |
           lscpu | grep 'Model name'
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
-            Pkg.test(; test_args = split(ENV["TESTS"]))'
+            Pkg.test(; test_args = split(ENV["TESTS"]), julia_args = split(ENV["OPTIONS"]))'
 
   test:
     name: Julia ${{ matrix.julia-version }} (ubuntu, group ${{ matrix.group }})
