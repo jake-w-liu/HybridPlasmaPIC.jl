@@ -11,6 +11,10 @@ on:
         description: JSON list of test arguments, one job each, to trace instead of the whole suite
         type: string
         default: ''
+      faults:
+        description: Then seed COUNT faults in the traced source, given as "COUNT SOURCE...", such as "40 src/models/hall"
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -47,7 +51,11 @@ jobs:
           TESTS: ${{ matrix.tests }}
           HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ strategy.job-index }}
           TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
+          FAULTS: ${{ inputs.faults && format('{0} {1}', strategy.job-index, inputs.faults) }}
         run: |
+          if [[ -n "$FAULTS" ]]; then
+            export HPIC_SEEDED_FAULTS="$FAULTS"
+          fi
           # The process number in the file name passes the tracing on to the MPI ranks.
           julia --project=. -e '
             using Pkg

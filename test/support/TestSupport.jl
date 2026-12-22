@@ -3,7 +3,8 @@ module TestSupport
 
 using HybridPlasmaPIC, Serialization, Test
 
-export ReportedTestSet, check_inputs, check_rejected, check_restart, differences, saved_state
+export ReportedTestSet
+export allocations, check_inputs, check_rejected, check_restart, differences, saved_state
 
 include("testset_report.jl")
 
@@ -99,6 +100,16 @@ function check_rejected(@nospecialize(operation), message, @nospecialize(run...)
     @test_throws message operation()
     @test isempty(differences(saved_state(run...), before))
     return nothing
+end
+
+"""
+    allocations(f, arguments...; options...)
+
+Return the bytes that a call allocates after an earlier call has compiled it.
+"""
+function allocations(f::F, arguments::Vararg{Any,N}; options...) where {F,N}
+    f(arguments...; options...)
+    return @allocated f(arguments...; options...)
 end
 
 """

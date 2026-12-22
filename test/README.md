@@ -26,15 +26,17 @@ test ran and the lines that each testset ran.
 | Directory | Content |
 |---|---|
 | `support` | `TestSupport`, the checks shared by all files, and fixtures used by several files |
-| `utils`, `meshes`, `particles`, `coupling`, `fields`, `electrons` | numerical building blocks |
-| `models` | one file for each model or closely related group of models |
-| `io`, `diagnostics`, `verification` | storage formats, derived quantities and reference data |
 | `mpi` | programs that need several ranks |
-| `device` | programs that need a GPU |
+| `device` | programs that need a GPU; they run only on request |
 | `quality` | static analysis of the whole package |
+| all others | the tests of the directory with the same name in `src` |
 
-A file covers the source file or model of the same name. It runs in its own module and loads
-what it needs, usually `using HybridPlasmaPIC, Test, Main.TestSupport`.
+A file covers the source file of the same name. A model often has source in several
+directories, such as `models`, `io` and `diagnostics`. All of it is tested in one file, or in a
+few files that share the start of their name, below `models`.
+
+Each file runs in its own module and loads what it needs, usually
+`using HybridPlasmaPIC, Test, Main.TestSupport`.
 
 ## What a test contains
 
@@ -73,8 +75,8 @@ Two contracts hold for every model, and `TestSupport` checks them:
 Invalid arguments go into one `check_inputs(message => operation, ...)` table with one row for
 each separate check in the source. The message shows that the intended check failed.
 
-Allocation counts are tested only for functions that promise not to allocate. Time is measured
-in [`benchmark`](../benchmark), never in a test.
+Allocations are tested only for functions that promise not to allocate, with
+`allocations(f, arguments...)`. Time is measured in [`benchmark`](../benchmark), never in a test.
 
 ## Budgets
 

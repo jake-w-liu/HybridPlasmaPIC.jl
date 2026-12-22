@@ -12,12 +12,17 @@ using .TestSupport: ReportedTestSet
 # From the arithmetic up to the models, so that the first failure is the most basic one.
 const DIRECTORIES = [
     "utils",
+    "parallel",
     "meshes",
     "particles",
+    "boundaries",
     "coupling",
     "fields",
     "electrons",
+    "integrators",
+    "initial_conditions",
     "models",
+    "raycon",
     "io",
     "diagnostics",
     "verification",
@@ -401,4 +406,9 @@ end
             run_on_ranks(parallel)
         end
     end
+end
+
+if haskey(ENV, "HPIC_SEEDED_FAULTS")
+    include("../tools/seeded_faults.jl")
+    SeededFaults.main(run_file, selected_files(), split(ENV["HPIC_SEEDED_FAULTS"]))
 end
