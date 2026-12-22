@@ -112,8 +112,7 @@ function check_electrostatic(v::T, E::T, h::T, factor) where {T}
     along(x) = (x, z, z)
     exact = exact_euler(along(v), along(E), along(z), Q(factor.q) / Q(factor.m), -Q(h))
     plain, out = along(v - hq * E), along(H._es_prime_component(v, E, h, factor, hq))
-    scalar = H._euler_accuracy_scalar(plain, along(v), along(E), along(z), h, factor, hq)
-    return check_update(out, plain, exact; scalar)
+    return check_update(out, plain, exact)
 end
 
 @testset "A $T Euler half step is the plain one if that is accurate" for T in FLOATS
@@ -143,17 +142,13 @@ end
     end
 end
 
-@testset "An electrostatic half step back is the plain one if that is accurate" begin
+@testset "An electrostatic half step back within the range is the plain one" begin
+    # Four roundings cannot exceed four units. Two terms of equal length and sign come closest.
     rng = Xoshiro(4)
-    for T in FLOATS
-        cases = map(1:50) do _
-            q, m, _, _, _, h = draw(rng, T, 1, 1)
-            # Two terms of equal length and sign. The bound on their error is about 4.7 units, so
-            # that only the exact step can show that the plain one is accurate.
-            size = 0.9 + 0.1rand(rng)
-            return check_electrostatic(T(size), T(-size / (q / m * h)), h, species(q, m))
-        end
-        @test count(case -> case.kept && !case.scalar, cases) >= 45
+    for T in FLOATS, _ = 1:100
+        q, m, _, _, _, h = draw(rng, T, 1, 1)
+        size = 0.9 + 0.1rand(rng)
+        @test check_electrostatic(T(size), T(-size / (q / m * h)), h, species(q, m)).kept
     end
 end
 
@@ -164,10 +159,19 @@ end
         for (q, m, v, E, B, h) in extreme_factors(T)
             @test !check_euler(v, E, B, h, species(q, m), :prime).good
             @test !check_euler(v, E, B, h, species(q, m), :predict).good
-            @test !check_electrostatic(v[1], E[1], h, species(q, m)).good
+            @test !check_electrostatic(v[1], maximum(E), h, species(q, m)).good
         end
         # The product v x B overflows, but the kick is a quarter of the largest number.
         @test !check_euler(T.((0, root, 0)), z, T.((0, 0, 4root)), T(1 / 16), plain, :prime).good
+        # E cancels the product v x B = 2^s (1 + eps/2) up to half a step of the largest number, so
+        # that the exact velocity is the tie that rounds to infinity. The rounded product lacks its
+        # last bit, which keeps the plain velocity below the tie. Here v is a number of type T,
+        # because 2^53 + 1 is a multiple of 3 and 2^24 + 1 is one of 97.
+        top, third = floatmax(T), Q(T === Float32 ? 97 // 128 : 3 // 4)
+        product = Q(2)^(exponent(top) - 13) * (1 + Q(eps(T)) / 2)
+        v = nearest.(T, (Q(top), 2^13 * product / third, 0))
+        E, B = nearest.(T, (Q(eps(top)) / 2 - product, 0, 0)), T.((0, 0, third / 2^13))
+        @test !check_euler(v, E, B, one(T), plain, :predict).good
         # Subnormal velocities, no charge and no time step.
         v, E, B = T.((0.5, 0.25, 1)), T.((1, 2, 3)), T.((1, 1, 0.5))
         check_euler(quantum .* T.((3, 5, 7)), z, B, one(T), plain, :predict)

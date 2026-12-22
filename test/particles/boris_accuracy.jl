@@ -125,12 +125,14 @@ end
             q, m, v, E, B, dt = draw(rng, T, 1, 1)
             exact, scale = exact_kick(v, E, B, Q(q) / Q(m), dt)
             c = mod1(i, 3)
+            # The double-double arithmetic refuses a charge or a mass above 2^100.
+            large = isodd(i) ? one(T) : T(2)^110
             moved = nearest(T, exact[c] + quarters * unit(T, scale) / 4)
             out = Base.setindex(nearest.(T, exact), moved, c)
             good = accurate(out, exact, scale)
             # The double-double and the exact arithmetic decide in the same way.
-            a = (v..., E..., B..., species(q, m), dt)
-            @test H._boris_kick_dd(out, z, a...) == good
+            a = (v..., E..., B..., species(large * q, large * m), dt)
+            @test H._boris_kick_dd(out, a...) == (good && isodd(i))
             kept = H._boris_kick_repair(out, a..., true)
             @test isequal(kept, good ? out : nearest.(T, exact))
         end
@@ -203,7 +205,7 @@ end
         v, z, factor = T.((1, 2, 3)), T.((0, 0, 0)), species(one(T), one(T))
         function certificates()
             case = check_kick(v, z, z, factor, one(T))
-            replay = H._boris_kick_dd(v, z, v..., z..., z..., factor, one(T))
+            replay = H._boris_kick_dd(v, v..., z..., z..., factor, one(T))
             return case.batch, case.first_order, replay
         end
         @test all(certificates()) && !any(without_subnormals(certificates))

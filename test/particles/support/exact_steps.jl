@@ -44,19 +44,20 @@ end
 
 """
 Steps from rest, as in `draw`, whose kick stays in the range of `T` although the factor `q dt/m`
-or the quotient `q/m` alone leaves it.
+or the quotient `q/m` alone leaves it. The field changes its direction from row to row.
 """
 function extreme_factors(::Type{T}) where {T}
-    tiny, large, still = floatmin(T), inv(floatmin(T)), (0, 0, 0)
+    tiny, large, still = floatmin(T), inv(floatmin(T)), ntuple(_ -> zero(T), 3)
+    along(axis, field) = Base.setindex(still, T(field), axis)
     rows = (
         # The kicks q dt/m E are 2^-60 and 2^60.
-        (tiny, 1, still, (large, 0, 0), still, exp2(-60)),
-        (large, 1, still, (tiny, 0, 0), still, exp2(60)),
+        (tiny, 1, still, along(1, large), still, exp2(-60)),
+        (large, 1, still, along(2, tiny), still, exp2(60)),
         # The kicks are 2^-30 and 2^30.
-        (tiny, exp2(60), still, (large, 0, 0), still, exp2(30)),
-        (large, exp2(-60), still, (tiny, 0, 0), still, exp2(-30)),
+        (tiny, exp2(60), still, along(3, large), still, exp2(30)),
+        (large, exp2(-60), still, along(1, tiny), still, exp2(-30)),
         # The factor is 2.2 times the smallest number, which rounds to 2.
-        (tiny / eps(T), 1, still, (large, 0, 0), still, 2.2eps(T)^2),
+        (tiny / eps(T), 1, still, along(2, large), still, 2.2eps(T)^2),
     )
     return map(row -> map(x -> T.(x), row), rows)
 end

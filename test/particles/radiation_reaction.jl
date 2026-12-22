@@ -36,16 +36,17 @@ function check_radiation(v::NTuple{3,T}, E, B, dt::T, K::T, c::T) where {T}
     # The drag slows every component down and turns none around.
     @test all(((a, b),) -> abs(a) <= abs(b) && signbit(a) == signbit(b), zip(out, v))
     factor = magnitude(exact) / speed
-    near(x, digits) = abs(x - factor) <= 8eps(digits)
+    near(x, limit) = abs(x - factor) <= limit
     plan = H._radiation_plan(H._radiation_constants(T, K, dt, c), E, B)
     function admitted(tier, tight)
         value, good = H._radiation_native_factor(typeof(tier.Kdt).(v), tier, Val(tight))
-        @test !(tier.usable && good) || near(value, T)
+        @test !(tier.usable && good) || near(value, 8eps(T))
         return tier.usable && good
     end
     wide = T === Float64 ? plan.native : plan.wide
-    @test near(H._radiation_scaled_factor(Float64.(v), plan.scaled), Float64)
-    @test near(H._radiation_exact_factor(Float64.(v), plan.scaled), Float64)
+    # The two last tiers only round their final formula.
+    @test near(H._radiation_scaled_factor(Float64.(v), plan.scaled), 2eps())
+    @test near(H._radiation_exact_factor(Float64.(v), plan.scaled), 2eps())
     return admitted(plan.native, false), admitted(wide, false), admitted(wide, true)
 end
 
@@ -89,7 +90,9 @@ function geometries(::Type{T}) where {T}
     s, L, z, half = T(2)^-limit, T(2)^limit, T.((0, 0, 0)), T.((1 / 2, 0, 0))
     v, inexact, fast = T.((0.3, 0.3, 0)), T(0.7), near_light(T)
     return (
+        # A slow particle, and one with v²/c² = 0.78, for which 1 - v²/c² needs more digits.
         (T.((0.3, 0.2, -0.1)), T.((0.1, -0.2, 0.4)), T.((0.5, 1.1, -0.7)), one(T)),
+        (T.((0.2, 0.5, 0.7)), T.((0.5, 0.3, -0.4)), T.((0.9, -0.7, 0.5)), one(T)),
         (L .* half, z, T.((0, 1, 0)), L),
         (s .* half, z, T.((0, 1, 0)), s),
         (half, L .* T.((1, 0, 1)), z, one(T)),
@@ -108,12 +111,13 @@ const FLOATS = (Float16, Float32, Float64)
     for (case, (v, E, B, c)) in enumerate(geometries(T))
         gamma, invariant = invariants(v, E, B, c)
         # The factor changes most at depths of about log(gamma).
-        for depth in (0x1p-70, 0x1p-20, 0.5, 1.0, 2.0, 20.0, 30.0, 400.0, 5000.0)
+        depths = (0x1p-70, 0x1p-20, 0.5, 1.0, 2.0, 20.0, 30.0, 400.0, 5000.0)
+        for (turns, depth) in enumerate(depths)
             K = T(sqrt(depth * max(log(gamma), 1) / (gamma * invariant)))
             (isfinite(K) && K > 0) || continue
-            tiers = check_radiation(v, E, B, K, K, c)
+            tiers = check_radiation(map(x -> circshift(x, turns), (v, E, B))..., K, K, c)
             # An ordinary particle needs only the fastest tier.
-            @test case > 1 || all(tiers)
+            @test case > 2 || all(tiers)
         end
     end
     # Fields close to -v x B make the invariant uncertain.
@@ -146,6 +150,13 @@ end
     # No coefficient or no time means no drag, even for a velocity that is not a number.
     @test isnan(first(radiate((NaN, 0.0, 0.0), z, B, 1.0, 0.0, 1.0)))
     @test isnan(first(radiate((NaN, 0.0, 0.0), z, B, 0.0, 1.0, 1.0)))
+end
+
+@testset "The integer series encloses the exponential" begin
+    for bits = 3:12, k = 1:8
+        lower, upper = H._radiation_decay_interval(k, 16, bits)
+        @test lower <= 2^bits * exp(-big(k) / 16) <= upper
+    end
 end
 
 @testset "The BigFloat decay is the rounded exponential in every rounding mode" begin

@@ -140,6 +140,11 @@ end
         for (q, h) in ((exp2(T(20)), one(T)), (one(T), exp2(T(20))))
             @test check_priming(v, z, B, species(q, one(T)), h, T(3)).rounded
         end
+        # Only the square of the kick overflows, or only the force E + v x B.
+        plain, root, top = species(one(T), one(T)), exp2(T(exponent(floatmax(T)) ÷ 2)), floatmax(T)
+        @test check_priming(z, T.((0, 4root, 0)), z, plain, one(T), root).rounded
+        v, E, B = T.((0, 0, 0.75)), T.((0, 0.75top, 0)), T.((top, 0, 0))
+        @test check_priming(v, E, B, plain, 2floatmin(T), one(T)).rounded
         # No charge or no time step, and a particle at rest without an electric field, which does
         # not notice its turn.
         v, E = T.((2.9, 0, 0)), T.((1, 2, 3))
@@ -248,4 +253,6 @@ end
         @test H._rel_prime_round_cell(T, (Float64(top), 0.0), 0.0) === (top, false)
     end
     @test H._rel_prime_round_cell(Float32, (1e300, 0.0), 0.0) === (Inf32, false)
+    # The rounding limits next to zero are half of the smallest number, which is not a Float64.
+    @test H._rel_prime_round_cell(Float64, (0.0, 0.0), nextfloat(0.0)) === (0.0, false)
 end

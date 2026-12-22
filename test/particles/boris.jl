@@ -1,5 +1,5 @@
 # The Boris push of particles: closed-form orbits, storage and invalid input.
-using HybridPlasmaPIC, Test, Main.TestSupport
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
@@ -112,6 +112,26 @@ end
     @test ps.x[1] == [2176scale .+ 16scale .* (1:(N-1)); 131008scale]
 end
 
+@testset "Each particle of a population takes the step that it takes alone" begin
+    # These strong fields give the second rotation vector so large a rounding error that the plain
+    # formula misses the accuracy for about every sixth particle. No estimate for the whole
+    # population may admit it.
+    for (T, field) in ((Float32, 117), (Float64, 141)), E in (STILL, (exp2(-40), 0.0, 0.0))
+        rng, B = Xoshiro(1), field .* (0.6, -0.48, 0.64)
+        directions = [randn(rng, 3) for _ = 1:100]
+        velocities = [Tuple(T.(0.99 .* a ./ hypot(a...))) for a in directions]
+        steps(kick) = map(v -> kick(v..., T.(E)..., T.(B)..., one(T), T(2)), velocities)
+        alone = steps(boris_kick)
+        @test alone != steps(H._boris_kick_native)
+        for advance! in (uniform!, gathered!)
+            ps = ParticleSet{3,T}(100; q = 1, m = 1)
+            foreach((a, c) -> a .= getindex.(velocities, c), ps.v, 1:3)
+            advance!(ps, E, B, 2)
+            @test collect(zip(ps.v...)) == alone
+        end
+    end
+end
+
 @testset "The push does not depend on the treatment of subnormal numbers" begin
     for T in (Float32, Float64)
         # An ordinary particle, a neutral one with a subnormal velocity, and one whose charge
@@ -160,6 +180,7 @@ end
     # The storage check alone, because the push is compiled again for each type of array.
     check(f...; xmid = nothing) = H._check_gathered_field_storage(ps, f[1:3], f[4:6], xmid)
     middle(xmid...) = check(fields...; xmid)
+    beside(f...) = check(f...; xmid = (m, n, zeros(2)))
     for (k, name) in enumerate(("E[1]", "E[2]", "E[3]", "B[1]", "B[2]", "B[3]"))
         with(component; f = push) = f(Base.setindex(fields, component, k)...)
         check_inputs(
@@ -168,6 +189,7 @@ end
             "$name must not alias particle position or velocity" => () -> with(ps.x[2]),
             "$name must not alias particle position or velocity" => () -> with(ps.v[3]),
             "$name must contain only finite values" => () -> with([0.0, NaN]),
+            "xmid[2] must not alias gathered E or B storage" => () -> with(n; f = beside),
         )
     end
     check_inputs(
@@ -184,8 +206,6 @@ end
         "xmid[3] must use the one-based particle index range" => () -> middle(m, n, shifted),
         "xmid[3] must support ordinary writes" => () -> middle(m, n, 1.0:2.0),
         "xmid[3] must support ordinary writes" => () -> middle(m, n, fixed),
-        "xmid[2] must not alias gathered E or B" => () -> middle(m, a, n),
-        "xmid[2] must not alias gathered E or B" => () -> check(m, m, m, b, b, b; xmid = (n, b, a)),
         "xmid[2] must not alias xmid[1]" => () -> middle(m, m, n),
         "xmid[3] must not alias xmid[2]" => () -> middle(m, n, n),
     )
