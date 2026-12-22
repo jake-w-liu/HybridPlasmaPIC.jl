@@ -1,0 +1,318 @@
+--- a/src/fields/toroidal_annulus_pressure_bath.jl
++++ b/src/fields/toroidal_annulus_pressure_bath.jl
+@@ -3,6 +3,10 @@
+     heat_capacity::T
+     initial_temperature::T
+ end
++
++# All pairs of reservoirs share one model type. A type of its own for each pair would compile
++# init!, step! and the restart again, while a step looks up a reservoir once for each wall node.
++const _TAHReservoirs{T} = NTuple{2,Union{T,Matrix{T},_TAHPressureBath{T}}}
+ 
+ const _TAHPressureBathEnergy = NTuple{2,_CompositeQ}
+ 
+--- a/src/models/toroidal_annulus_hybrid_pic.jl
++++ b/src/models/toroidal_annulus_hybrid_pic.jl
+@@ -88,13 +88,13 @@
+ `(law=:thermal, temperature=Twall, seed=seed)`. A thermal face can also
+ supply its own signed `angular_velocity` about the Cartesian z axis.
+ """
+-mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
++mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
+     const mesh::M
+     const closure::C
+     const owners::Vector{_ElectrostaticHostParticle{3,T}}
+     const beta::NTuple{3,Array{T,3}}
+     const fields::F
+-    const pressure_reservoir::P
++    const pressure_reservoir::_TAHReservoirs{T}
+     const rf_heating::Union{Nothing,_AnnulusRFSource{T}}
+     const ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}}
+     const material::Union{Nothing,_TAHMaterialPolicy{T}}
+@@ -127,13 +127,13 @@
+     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
+     _busy::Threads.Atomic{Bool}
+ 
+-    function ToroidalAnnulusHybridPIC{T,M,C,F,P}(
++    function ToroidalAnnulusHybridPIC{T,M,C,F}(
+         mesh::M,
+         closure::C,
+         owners::Vector{_ElectrostaticHostParticle{3,T}},
+         beta::NTuple{3,Array{T,3}},
+         fields::F,
+-        pressure_reservoir::P,
++        pressure_reservoir::_TAHReservoirs{T},
+         rf_heating::Union{Nothing,_AnnulusRFSource{T}},
+         ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}},
+         material::Union{Nothing,_TAHMaterialPolicy{T}},
+@@ -165,8 +165,8 @@
+         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
+         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
+         busy::Threads.Atomic{Bool},
+-    ) where {T,M,C,F,P<:Tuple}
+-        return new{T,M,C,F,P}(
++    ) where {T,M,C,F}
++        return new{T,M,C,F}(
+             mesh,
+             closure,
+             owners,
+@@ -746,46 +746,45 @@
+         Tuple(beta[1][radial, j, k] for k = 1:owned.n[3] for j = 1:owned.n[2])
+     end
+     z = zero(_CompositeQ)
+-    st =
+-        ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields),typeof(reservoirs)}(
+-            owned,
+-            closure,
+-            _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
+-            beta,
+-            fields,
+-            reservoirs,
+-            heat,
+-            ion_heat,
+-            material,
+-            r,
+-            a,
+-            refresh,
+-            counts,
+-            NTuple{2,T}[(p.q, p.m) for p in species],
+-            Vector{T}[copy(p.weight) for p in species],
+-            Tuple[_tah_particle_arrays(p) for p in species],
+-            normal,
+-            work,
+-            stage(),
+-            NamedTuple(),
+-            false,
+-            zero(T),
+-            0,
+-            zero(T),
+-            z,
+-            z,
+-            z,
+-            z,
+-            z,
+-            z,
+-            zero(T),
+-            _tah_rf_initial_feedback(heat),
+-            _tah_initial_pressure_bath(reservoirs),
+-            _tah_ion_rf_initial(owned, ion_heat),
+-            nothing,
+-            nothing,
+-            Threads.Atomic{Bool}(false),
+-        )
++    st = ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields)}(
++        owned,
++        closure,
++        _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
++        beta,
++        fields,
++        reservoirs,
++        heat,
++        ion_heat,
++        material,
++        r,
++        a,
++        refresh,
++        counts,
++        NTuple{2,T}[(p.q, p.m) for p in species],
++        Vector{T}[copy(p.weight) for p in species],
++        Tuple[_tah_particle_arrays(p) for p in species],
++        normal,
++        work,
++        stage(),
++        NamedTuple(),
++        false,
++        zero(T),
++        0,
++        zero(T),
++        z,
++        z,
++        z,
++        z,
++        z,
++        z,
++        zero(T),
++        _tah_rf_initial_feedback(heat),
++        _tah_initial_pressure_bath(reservoirs),
++        _tah_ion_rf_initial(owned, ion_heat),
++        nothing,
++        nothing,
++        Threads.Atomic{Bool}(false),
++    )
+     config = _tah_configuration(st)
+     mutable_configuration = heat !== nothing || ion_heat !== nothing || _tah_profiled_pressure(st)
+     st._configuration = mutable_configuration ? deepcopy(config) : config
+@@ -1068,6 +1067,8 @@
+     return nothing
+ end
+ 
++# Reports and histories have a type of their own for each wall law. Only the functions that
++# read their numbers are compiled for each of these types.
+ function _tah_phase(
+     st,
+     reservoirs,
+@@ -1080,14 +1081,14 @@
+     controller,
+     defect,
+     rk,
+-    report,
++    @nospecialize(report),
+     endpoint,
+     rf_elapsed;
+     rf_opening,
+-    rf_feedback = st.rf_feedback,
+-    pressure_bath = st.pressure_bath,
+-    ion_rf_phase = st.ion_rf_phase,
+-    material_history = nothing,
++    @nospecialize(rf_feedback = st.rf_feedback),
++    @nospecialize(pressure_bath = st.pressure_bath),
++    @nospecialize(ion_rf_phase = st.ion_rf_phase),
++    @nospecialize(material_history = nothing),
+ )
+     T = eltype(st.beta[1])
+     reservoirs isa NTuple{3,_CompositeQ} && all(x -> _sce_q_finite(x) && x >= 0, reservoirs) ||
+@@ -1232,15 +1233,15 @@
+     controller,
+     defect,
+     rk,
+-    report,
++    @nospecialize(report),
+     endpoint,
+     rf_elapsed;
+     rf_opening,
+-    rf_feedback = st.rf_feedback,
+-    pressure_bath = st.pressure_bath,
+-    ion_rf_phase = st.ion_rf_phase,
++    @nospecialize(rf_feedback = st.rf_feedback),
++    @nospecialize(pressure_bath = st.pressure_bath),
++    @nospecialize(ion_rf_phase = st.ion_rf_phase),
+     provenance = false,
+-    material_history = nothing,
++    @nospecialize(material_history = nothing),
+ )
+     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
+     for (destination, prepared) in zip(st.owners, stage.species)
+--- a/src/io/toroidal_annulus_hybrid_checkpoint.jl
++++ b/src/io/toroidal_annulus_hybrid_checkpoint.jl
+@@ -77,13 +77,19 @@
+            4 * _tah_rotating_thermal(st)
+ end
+ 
+-function _tah_checkpoint_keys(saved, expected)
++# A saved state has a type of its own for each mesh, number of markers and set of options.
++# Without @nospecialize, each of these types would compile the checks and the restart again.
++function _tah_checkpoint_keys(@nospecialize(saved), @nospecialize(expected))
+     saved isa NamedTuple && keys(saved) == expected ||
+         throw(ArgumentError("annular checkpoint keys/schema do not match"))
+     return nothing
+ end
+ 
+-function _tah_checkpoint_population(saved, st::ToroidalAnnulusHybridPIC{T}, index) where {T}
++function _tah_checkpoint_population(
++    @nospecialize(saved),
++    st::ToroidalAnnulusHybridPIC{T},
++    index,
++) where {T}
+     _tah_checkpoint_keys(saved, _TAH_PARTICLE_KEYS)
+     saved.x isa NTuple{3,Vector{T}} &&
+         saved.v isa NTuple{3,Vector{T}} &&
+@@ -106,7 +112,7 @@
+     return population
+ end
+ 
+-function _tah_checkpoint_arrays(saved, populations)
++function _tah_checkpoint_arrays(@nospecialize(saved), populations)
+     arrays = Any[saved.species, saved.beta..., _tah_field_arrays(saved.fields)...]
+     for profile in saved.configuration.pressure_reservoir
+         profile isa Matrix && push!(arrays, profile)
+@@ -161,7 +167,7 @@
+     return objects, arrays
+ end
+ 
+-function _tah_checkpoint_graph(saved, st, arrays)
++function _tah_checkpoint_graph(@nospecialize(saved), st, arrays)
+     _tah_independent(arrays)
+     live_objects, live_arrays = _tah_checkpoint_live_graph(st)
+     function require_independent(value)
+@@ -184,7 +190,7 @@
+     return nothing
+ end
+ 
+-function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
++function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridPIC{T}) where {T}
+     _tah_storage(st, st.owners; values = false)
+     rf = st.rf_heating !== nothing
+     scheduled = _tah_rf_schedule(st) !== nothing
+@@ -238,8 +244,9 @@
+         length(saved.species) == length(st.owners) &&
+         all(index -> isassigned(saved.species, index), eachindex(saved.species)) ||
+         throw(ArgumentError("annular checkpoint ordered population layout differs"))
+-    populations =
+-        [_tah_checkpoint_population(p, st, index) for (index, p) in enumerate(saved.species)]
++    populations = _ElectrostaticHostParticle{3,T}[
++        _tah_checkpoint_population(p, st, index) for (index, p) in enumerate(saved.species)
++    ]
+     _tah_material_positions(st, get(saved, :material_history, nothing), populations)
+     saved.beta isa NTuple{3,Array{T,3}} && typeof(saved.fields) === typeof(st.fields) ||
+         throw(ArgumentError("annular checkpoint primary/derived field precision/storage differs"))
+@@ -259,7 +266,7 @@
+     return populations
+ end
+ 
+-function _tah_checkpoint_stage_graph(stage, saved, populations, st)
++function _tah_checkpoint_stage_graph(stage, @nospecialize(saved), populations, st)
+     candidates = _tah_stage_arrays(stage)
+     _tah_independent(candidates)
+     sources = _tah_checkpoint_arrays(saved, populations)
+@@ -273,7 +280,10 @@
+     return nothing
+ end
+ 
+-function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
++function _tah_validate_checkpoint_locked(
++    @nospecialize(saved),
++    st::ToroidalAnnulusHybridPIC{T},
++) where {T}
+     populations = _tah_checkpoint_layout(saved, st)
+     _tah_normal_flux(st, saved.beta)
+     _tah_contact_fields(st, saved.fields)
+@@ -336,7 +346,7 @@
+ 
+ # Canonical raw/archive writers invoke this under their caller's operation guard.
+ # Acquiring here would recursively reject save/archive after successful capture.
+-function _validate_checkpoint_state(saved, st::ToroidalAnnulusHybridPIC)
++function _validate_checkpoint_state(@nospecialize(saved), st::ToroidalAnnulusHybridPIC)
+     _tah_validate_checkpoint_locked(saved, st)
+     return nothing
+ end
+@@ -381,7 +391,7 @@
+ function _tah_restore_checkpoint_locked!(
+     st::ToroidalAnnulusHybridPIC{T},
+     species,
+-    incoming,
++    @nospecialize(incoming),
+ ) where {T}
+     _tah_storage(st, species; values = false)
+     # The original graph must reject before deepcopy can conceal its aliases.
+@@ -426,7 +436,11 @@
+     end
+ end
+ 
+-function _restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, species::AbstractVector, incoming)
++function _restore_checkpoint_state!(
++    st::ToroidalAnnulusHybridPIC,
++    species::AbstractVector,
++    @nospecialize(incoming),
++)
+     _tah_acquire(st)
+     try
+         return _tah_restore_checkpoint_locked!(st, species, incoming)
+@@ -434,7 +448,7 @@
+         _tah_release(st)
+     end
+ end
+-_restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, incoming) =
++_restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, @nospecialize(incoming)) =
+     _restore_checkpoint_state!(st, st.owners, incoming)
+ 
+ "Atomically save a complete synchronous annular phase through the canonical writer."
