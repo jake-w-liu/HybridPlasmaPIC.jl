@@ -27,9 +27,11 @@ function (change::Put)(x, depth = 1)
     return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
 end
 
-# A restart replaces the old particles. Their number and values do not matter.
+# A restart replaces the particles of the model, whatever their number and values, and no others.
 function check_stale_particles(st, species)
     saved = H._checkpoint_state(st, species)
+    others = deepcopy(species)
+    @test_throws "changed; call init!" H._restore_checkpoint_state!(st, others, saved)
     foreach(a -> push!(a, a[1]), H._sce_particle_arrays(species[1]))
     species[1].weight .= NaN
     H._restore_checkpoint_state!(st, species, saved)

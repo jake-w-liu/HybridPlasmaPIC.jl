@@ -18,7 +18,7 @@ function pair()
     return [light, heavy]
 end
 build(species; background_charge = 1 / 8) = StaticCompositeElectrostaticPIC(
-    MESH,
+    deepcopy(MESH),
     species;
     shape = YeeTriangularCloud(1 / 8),
     background_charge,
@@ -135,9 +135,11 @@ end
     end
     step!(st, species, 3 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
-    live = merge(H._checkpoint_state(st, species), (; st.E))
-    check_rejected("detached from live/private storage", st, species) do
-        H._restore_checkpoint_state!(st, species, live)
+    for live in ((; st.E), (; last_report = st.last_report[]))
+        record = merge(H._checkpoint_state(st, species), live)
+        check_rejected("detached from live/private storage", st, species) do
+            H._restore_checkpoint_state!(st, species, record)
+        end
     end
     check_stale_particles(st, species)
     push!(st.E, 0)
@@ -157,6 +159,7 @@ end
         "sources/provenance changed" => (st, species) -> species[1].weight[1] = 2,
         "storage must be independent" => (st, species) -> share!(species),
         "storage must be independent" => (st, _) -> share!(st._binding[].candidates),
+        "hierarchy widths cache changed" => (st, _) -> st.mesh.widths[1] = 1,
         "field/history sizes changed" => (st, _) -> push!(st.E, 0),
         "composite binding storage changed" => (st, _) -> pop!(st._binding[].counts),
         "ownership-bin storage changed" => (st, _) -> pop!(st._binding[].bins.species),

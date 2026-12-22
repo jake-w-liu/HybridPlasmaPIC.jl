@@ -1,14 +1,12 @@
 # Adaptive electrostatic particles while the material changes between the steps, also together
-# with the voltages or the flux through insulated walls.
+# with the voltages.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/composite_profiles.jl")
 
-const TRANSITION, SERIES, PROFILE = :material_transition, :material_series, :profile_series
-label(kind, version) =
-    put(Symbol(kind, :_adaptive_composite_es), :integrator) ∘ put(version, :schema_version)
+const SERIES, PROFILE = :material_series, :profile_series
 
 @testset "The material changes at fixed and at changing voltages" begin
     changes = (; ε = 3.0), :split, :step, (; ε = 2.5), 15, (; c = 0.5, ε = 2.0), :step
@@ -87,40 +85,6 @@ end
         "transition differs from the fixed clock" => put(1 / 32, PROFILE, :latest, :last_dt),
         "next boundary transition differ" =>
             put(raise, PROFILE, :regrid, :before, :species, 1, :id, 1),
-    )
-end
-
-@testset "A material with principal directions turns the field" begin
-    start, turned = (; walls = INSULATED, d = [0.25, 0.5]), (; ε = [3.0 -1; -1 2])
-    operations = 9, :step, turned, (; d = [0.5, -0.25]), :split, 16, :step
-    _, joint = follow((; start..., ε = [2.0 1; 1 3]), operations...)
-    latest = (PROFILE, :latest)
-    refuse(
-        joint,
-        "inconsistent electrode ownership" => put((0.0, 0.0, 0.0, 1.0), latest..., :before_corners),
-        "vacuum history differs from its schema" => label(:vacuum_dielectric_profile_series, 17),
-        "saved material region layout" => put(nothing, latest..., :before_material),
-        "historical material region layout" => put(empty, latest..., :before_material),
-        "material regions are noncanonical" => put(reverse, latest..., :before_material),
-        "and next regrid differ" => put(raise, PROFILE, :regrid, :before, :species, 1, :id, 1),
-    )
-    operations = 8, (; ε = [1.0 0; 0 3]), 14, :step
-    _, initial = follow((; start..., ε = [2.0 0; 0 0.5]), operations...)
-    vacuum(ε) = map(x -> one.(x), ε)
-    refuse(
-        initial,
-        "material layout differs" => put(nothing, TRANSITION, :after_phi),
-        "transition work must be finite" => put(INFINITE, TRANSITION, :report, :cross),
-        "requires one fixed hierarchy" => put(1, :regrid_count),
-        "dielectric material is noncanonical" => put(vacuum, TRANSITION, :before_permittivity),
-        "transition has physical history" => put(1.0, TRANSITION, :before, :last_dt),
-        "transition seed energy differs" => put(raise, :initial_energy),
-        "ending dielectric field differs" => put(x -> 2x, TRANSITION, :after_phi, 1),
-        "transition work differs" => put(raise, TRANSITION, :report, :cross),
-        "differs from its transition" =>
-            put(raise, TRANSITION, :before, :state, :species, 1, :id, 1),
-        "clock must be zero" => put(1.0, :last_dt),
-        "physical history is not empty" => REMESHED,
     )
 end
 

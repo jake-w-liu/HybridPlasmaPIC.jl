@@ -221,3 +221,6 @@ const WARMER = put(raise, RECEIPT, :kinetic_before) ∘ put(raise, RECEIPT, :kin
 const REMESHED = put(raise, :mesh_work) ∘ put(lower, :physical_defect) ∘ put(lower, :field_defect)
 const SEEDED =
     put(raise, :initial_energy) ∘ put(lower, :physical_defect) ∘ put(lower, :field_defect)
+# The name and the version of another file format.
+label(kind, version) =
+    put(Symbol(kind, :_adaptive_composite_es), :integrator) ∘ put(version, :schema_version)

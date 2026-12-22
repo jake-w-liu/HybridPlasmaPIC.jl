@@ -8,17 +8,26 @@ include("support/saved_states.jl")
 const COARSE = StaticAMRHierarchy1D(4, 8.0, ())
 const FINE = StaticAMRHierarchy1D(4, 8.0, ((1, 2, 2),))
 
-# One unit ion with a cloud that is narrower than each cell. By Gauss's law, a cell has the
-# mean field that belongs to the part of the cell behind the ion.
+# One unit ion with a cloud that is narrower than each cell. By Gauss's law, the field is
+# -1/2 + x/8 plus the charge left of x. A cell has its mean, in which the ion counts with the
+# part of the cell behind it.
 function ion(x = 5 / 2, v = 5 / 4)
     ps = ParticleSet{1,Float64}(1)
     ps.x[1][1], ps.v[1][1] = x, v
     return [ps]
 end
-build(species = ion()) =
-    DynamicCompositeElectrostaticPIC(COARSE, species; shape = YeeTriangularCloud(1 / 8))
+build(species = ion()) = DynamicCompositeElectrostaticPIC(
+    COARSE,
+    species;
+    shape = YeeTriangularCloud(1 / 8),
+    background_charge = 1 / 8,
+    left_plate_charge = -1 / 2,
+)
 model(species = ion()) = (init!(build(species), species), species)
-field(mesh, x) = clamp.((mesh.vertices[2:end] .- x) ./ mesh.widths, 0, 1)
+function field(mesh, x)
+    upper = mesh.vertices[2:end]
+    return -1 // 2 .+ (upper .- mesh.widths ./ 2) ./ 8 .+ clamp.((upper .- x) ./ mesh.widths, 0, 1)
+end
 stored(mesh, x) = sum(mesh.widths .* field(mesh, x) .^ 2) / 2
 function advance(mesh, x, v, h)
     force(x) = field(mesh, x)[searchsortedlast(mesh.vertices, x)]
@@ -77,7 +86,8 @@ end
     )
         @test H._dce_tagged_refinements(u, threshold, buffer) == runs
     end
-    # An ion at 5/2 gives the field 0, 3/4, 1, 1, with the differences -1/2 and -1/4.
+    # An ion at 5/2 adds 0, 3/4, 1 and 1 to a field with constant slope. The second differences
+    # are -1/2 and -1/4.
     st, species = model()
     adapt!(st, species; threshold = 3 / 8, buffer = 0)
     report = st.last_regrid_report
@@ -129,6 +139,7 @@ end
             "does not match current fields" => regridded(1, :max_gauss_residual),
             "physical history is missing" => put(nothing, :history),
             "invalid global/epoch provenance" => put(3, :history, :global_step),
+            "global/epoch clock is inconsistent" => put(5, :history, :epoch_start_step),
             "must be a real fixed-duration step" => put(1 / 8, :last_dt),
             "changed the retained physical-step" => put(id -> id .+ 1, :current, :species, 1, :id),
         ],
@@ -169,6 +180,7 @@ end
         "duration is fixed after first success" => () -> step!(st, species, 1 / 8),
         "nearest rounding and gradual underflow" =>
             () -> without_subnormals(() -> step!(st, species, 1 / 4)),
+        "species count is constructor-bound" => () -> init!(st, species[1:0]),
         "matching-precision interval" => () -> regrid!(st, species, other(4, 8.0f0)),
         "must preserve its base grid" => () -> regrid!(st, species, other(4, 9.0)),
         "finite and nonnegative" => () -> adapt!(st, species; threshold = NaN),
@@ -204,7 +216,8 @@ end
         () -> adapt!(st, species; threshold = 1.0),
     )
     st, none = model([ParticleSet{1,Float64}(0)])
-    @test step!(st, none, 1 / 4).initial_energy == 0
+    # The field of the plates alone has the means ±3/8 and ±1/8 in cells of width 2.
+    @test step!(st, none, 1 / 4).initial_energy == 5 // 16
     unready = ion()
     check_inputs(
         "call init! before dynamic composite" => () -> step!(build(unready), unready, 1 / 4),
