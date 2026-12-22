@@ -4,6 +4,7 @@ using HybridPlasmaPIC, LinearAlgebra, Random, Test
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
+using Base: @trace_compile as @tc
 const Q = Rational{BigInt}
 
 const SHAPE = (; elongation = 1.5, Z0 = 0.5, vertical_shift = 0.25, radial_shift = 0.25)
@@ -68,7 +69,7 @@ end
 inflow(mesh, ue, wall) = [max(-dot(row(ue, node), outward(mesh, node)), 0) for node in wall]
 const WALLS = (NODES[1, :, :], NODES[3, :, :])
 
-@testset "Fields and powers follow from the ions, the flux and the pressure" begin
+@tc @testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
     st, ions = plasma(mesh)
     d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
@@ -145,7 +146,7 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
     @test maximum(abs, d.cross_section_flux.radial) < tolerance
 end
 
-@testset "Tracers gyrate in a steady uniform field" begin
+@tc @testset "Tracers gyrate in a steady uniform field" begin
     mesh = annulus(0.25)
     function orbit_error(h)
         uniform = (; field = (x, y, z) -> [0, 0, 2], pressure = (x, y, z) -> 0.25)
@@ -179,7 +180,7 @@ end
 const RK4 = (1, 2, 2, 1) .// 6
 integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
 
-@testset "A step has fourth order and books every energy" begin
+@tc @testset "A step has fourth order and books every energy" begin
     function run(h, count)
         st, ions = plasma()
         foreach(_ -> step!(st, ions, h), 1:count)
@@ -232,7 +233,7 @@ end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath
 # from its equilibrium by the polynomial of the exponent z.
-@testset "A finite bath relaxes to the pressure of the plasma" begin
+@tc @testset "A finite bath relaxes to the pressure of the plasma" begin
     mesh, h = annulus(), 2.0^-34
     st, ions = plasma(mesh)
     entering = inflow(mesh, st.fields.ue, WALLS[1]) * 3 / 2

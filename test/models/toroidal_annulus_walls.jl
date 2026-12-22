@@ -51,6 +51,11 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
 # velocity after a contact, `spin` the angular velocity of both walls.
 function check_legs(@nospecialize(turn), mesh, @nospecialize(drift), start, speed, duration, spin)
     T, p, v, rest = eltype(mesh.r), Q[start...], Q[speed...], Q(duration)
+    # The documented bounds of a displacement, half a unit in the last place of the major
+    # radius and of the height that the outer wall reaches.
+    width = Q(mesh.R0) + (1 + Q(mesh.radial_shift)) * Q(mesh.r_outer)
+    height = (Q(mesh.elongation) + abs(Q(mesh.vertical_shift))) * Q(mesh.r_outer)
+    bounds, tiny = (width, width, height) .// big(2)^precision(T), big"1e-55"
     for (ordinal, event) in enumerate(drift.events)
         c, elapsed = contact(event), Q(duration) - rest
         face, time = first_exit(mesh, p, v, rest)
@@ -60,7 +65,9 @@ function check_legs(@nospecialize(turn), mesh, @nospecialize(drift), start, spee
         @test c.time == lo && Q[c.incoming_velocity...] == v
         @test Q[c.position...] - Q[c.anchor_displacement...] == p + (lo - elapsed) * v
         @test abs(level(mesh, c.position, face)) < big"1e-60"
-        @test maximum(abs, c.anchor_displacement) < 2eps(T)
+        @test all(abs.(c.anchor_displacement) .<= bounds)
+        missed = c.position .- (p + time * v)
+        @test all(d -> c.anchor_error[d][1] - tiny < missed[d] < c.anchor_error[d][2] + tiny, 1:3)
         @test nearest([c.outgoing_velocity...], turn(face, ordinal, v, p + time * v, c.position))
         # The energy comes from heat, from the moving wall and from rounding the velocity.
         out, wall = Q[c.outgoing_velocity...], Q(spin[face]) * Q[-c.position[2], c.position[1], 0]
@@ -143,6 +150,14 @@ end
     @test receipt.specific_ion_impulse == impulse && receipt.specific_wall_impulse == .-impulse
     @test receipt.specific_velocity_rounding_work == (sum(abs2, Q.(outgoing)) - 1) / 2
     @test toroidal_annulus_specular_contact(mesh, toroidal..., 0.5) === nothing
+
+    # This vertical flight takes half its time to the outer wall. One unit in the last place of
+    # the time is there 3/2 of the largest height error, so the contact needs a sharper time.
+    p, v = (37 / 16, 0.0, -3 / 8), (0.0, 0.0, 3 / 2)
+    fast = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(1), 1, H._tah_restitution_wall(T, (1, 1)))
+    check_legs(mesh, fast, p, v, 1.0, (0, 0)) do face, _, v, _, at
+        v - 2 * dot(v, normal(mesh, at, face)) * normal(mesh, at, face)
+    end
 end
 
 @testset "Every wall law holds in shaped sections in $T" for T in (Float32, Float64)
@@ -152,7 +167,7 @@ end
     fly(mesh, law) = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(duration), 64, law)
     # A wall with the restitution e, and one that emits a sample and moves with its rotation.
     bounce(e, v, n) = v - (1 + e) * dot(v, n) * n
-    function emit(face, ordinal, at, n)
+    function emit(face, ordinal, at, n, spin)
         vn, (vt, vp), _ = H._tah_thermal_lanes(temperature[face], seed, key, face, ordinal)
         toroidal = [-at[2], at[1], 0] / sqrt(at[1]^2 + at[2]^2)
         return vn * n + vt * toroidal + vp * cross(toroidal, n) + spin[face] * [-at[2], at[1], 0]
@@ -173,20 +188,24 @@ end
         check_legs(mesh, passive, p, v, duration, (0, 0)) do face, _, v, _, at
             bounce(e[face], v, normal(mesh, at, face))
         end
-        wall = H._tah_thermal_wall(T, temperature, seed, spin)
+        # Only the inner wall rotates.
+        halted = (spin[1], zero(T))
+        wall = H._tah_thermal_wall(T, temperature, seed, halted)
         diffuse = fly(mesh, H._TAHThermalFlight(wall, values(key)...))
-        check_legs(mesh, diffuse, p, v, duration, spin) do face, ordinal, _, _, at
-            emit(face, ordinal, at, normal(mesh, at, face))
+        check_legs(mesh, diffuse, p, v, duration, halted) do face, ordinal, _, _, at
+            emit(face, ordinal, at, normal(mesh, at, face), halted)
         end
     end
+    walls(spin) = H._tah_thermal_wall(T, temperature, seed, spin)
+    @test walls(nothing) === walls((0, 0)) !== walls(spin)
     # Each wall can have its own law.
     mesh = annulus(T; shape = SHIFTED, triangularity = 0.125)
     outer = (; law = :thermal, temperature = temperature[2], seed, angular_velocity = spin[2])
-    walls = H._tah_mixed_wall_policy(T, (; inner = :specular, outer))
-    mixed = fly(mesh, H._TAHMixedFlight{T}(walls, values(key)...))
+    policy = H._tah_mixed_wall_policy(T, (; inner = :specular, outer))
+    mixed = fly(mesh, H._TAHMixedFlight{T}(policy, values(key)...))
     check_legs(mesh, mixed, p, v, duration, (0, spin[2])) do face, ordinal, v, crossing, at
         face == 1 && return bounce(1, v, normal(mesh, crossing, face))
-        return emit(face, ordinal, at, normal(mesh, at, face))
+        return emit(face, ordinal, at, normal(mesh, at, face), spin)
     end
     @test Set(contact(event).face for event in mixed.events) == Set(1:2)
 end
@@ -266,6 +285,13 @@ end
     corner, fast = ((3 / 2, 2.0, 0.0), (3.0, 4.0, 0.0)), thermal((1.0, 1.0), 2.0^60)
     hot = diffuse(thermal((1e308, 1e308)); mass = nextfloat(0.0))
     changed = ToroidalAnnulusMaterialPhase(Q.(point), (0.0, 0.0, 0.0), :interior)
+    # The walls of a model, and the laws of its inner wall.
+    walls(boundary; limit = 1, laws = nothing, heat = nothing, spin = nothing, e = nothing) =
+        () -> H._tah_material_policy(Float64, boundary, limit, heat, nothing, spin, e, laws)
+    inner(law) = walls(:mixed; laws = (; inner = law, outer = :specular))
+    source = (; law = :thermal, temperature = 1.0, seed = 1)
+    @test fly(point, velocity, 1 / 16; max_wall_contacts = 0).position == (39 // 16, 0, 0)
+    @test walls(:specular; limit = 0)().max_wall_contacts == 0
     check_inputs(
         "flight position must be finite" =>
             () -> toroidal_annulus_contact(mesh, (NaN, 0.0, 0.0), velocity, 1.0),
@@ -304,5 +330,17 @@ end
             () -> H._tah_thermal_wall(Float64, (1.0, 1.0), 1, 1.0),
         "require an integer wall_seed" => () -> thermal(; seed = 1.0),
         "wall seed must be nonnegative" => () -> thermal(; seed = -1),
+        "particle_boundary must be :reject" => walls(:periodic),
+        "contact limit must be a nonnegative Int" => walls(:specular; limit = -1),
+        "angular velocity require :thermal" => walls(:specular; heat = (1.0, 1.0)),
+        "angular velocity require :thermal" => walls(:specular; spin = (1.0, 1.0)),
+        "wall_laws requires particle_boundary=:mixed" => walls(:specular; laws = (;)),
+        "wall_restitution requires particle_boundary" => walls(:specular; e = (0.5, 0.5)),
+        "named inner and outer wall faces" => walls(:mixed; laws = (; inner = :specular)),
+        "requires :specular or a restitution or thermal law" => inner(:thermal),
+        "only the parameters of its selected law" => inner((; law = :restitution)),
+        "only the parameters of its selected law" => inner((; source..., coefficient = 1.0)),
+        "wall temperature must be real" => inner((; source..., temperature = "1")),
+        "wall angular velocity must be real" => inner((; source..., angular_velocity = "1")),
     )
 end

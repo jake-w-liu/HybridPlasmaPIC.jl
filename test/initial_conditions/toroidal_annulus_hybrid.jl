@@ -173,6 +173,10 @@ end
         @test all(iszero, pressure)
         @test_throws "particle weight is outside" load(sign; density = 1.0)
     end
+    # Bounds with too few bits for the rounding are refined.
+    coarse = H._tah_canonical_exponential_bounds(Q(2100), 4)
+    weight = H._tah_canonical_materialize(Float64, Q(2)^-3000, coarse, "weight")
+    @test weight == Float64(big(2.0)^-3000 * exp(big(2100.0)))
     # Scaled values keep the smallest and the largest binade.
     @test H._tah_round_scaled_load(Float64, Q(3 // 4), -1074) == nextfloat(0.0)
     @test H._tah_round_scaled_load(Float64, Q(3 // 4), 1024) == ldexp(0.75, 1024)

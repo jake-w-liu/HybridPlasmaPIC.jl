@@ -5,6 +5,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
+using Base: @trace_compile as @tc
 const Q = Rational{BigInt}
 
 # The highest points of both walls lie above each other in this section, at R = 3.
@@ -123,7 +124,7 @@ function reflect(wall, ions, (; marker, face, step))
     return v, energy - (s^2 + speed^2) / 2, speed * along
 end
 
-@testset "$name walls book momentum and energy" for (name, options, walls, schema) in LAWS
+@tc @testset "$name walls book momentum and energy" for (name, options, walls, schema) in LAWS
     h = 1 / 4
     st, ions = plasma(h; field = 0.0, options...)
     p = ions[2]
@@ -160,7 +161,7 @@ end
     @test charge_before_density_rounding == sum(d.charge)
 end
 
-@testset "The ions fly between two half turns about the field" begin
+@tc @testset "The ions fly between two half turns about the field" begin
     h = 1 / 4
     st, ions = plasma(h; field = 2.0, tracers = true, div_atol = 1.0, MIXED...)
     p = ions[2]
@@ -194,7 +195,7 @@ mixed(; max_wall_contacts = 4) = plasma(
     MIXED...,
 )
 
-@testset "A run between mixed walls restarts bit for bit" begin
+@tc @testset "A run between mixed walls restarts bit for bit" begin
     check_restart(mixed, (st, ions) -> step!(st, ions, STEP))
     st, ions = mixed(; max_wall_contacts = 3)
     check_rejected("contact budget exhausted", st, ions) do
@@ -208,7 +209,7 @@ function change(record; changes...)
     return typeof(record)(map(name -> get(changes, name, getfield(record, name)), names)...)
 end
 
-@testset "A wall receipt that was changed by hand is refused" begin
+@tc @testset "A wall receipt that was changed by hand is refused" begin
     start, elastic = mixed(), plasma(STEP; ELASTIC...)
     run = deepcopy(start)
     step!(run..., STEP)

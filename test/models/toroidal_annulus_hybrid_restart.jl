@@ -4,6 +4,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
+using Base: @trace_compile as @tc
 
 const TORUS = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
 const SHAPE = (;
@@ -45,11 +46,11 @@ function change(record; changes...)
     return typeof(record)(map(name -> get(changes, name, getfield(record, name)), names)...)
 end
 
-@testset "A run restarts bit for bit" begin
+@tc @testset "A run restarts bit for bit" begin
     check_restart(() -> init!(first(plasma())), st -> step!(st, st.owners, STEP))
 end
 
-@testset "Steps outside the scheme change nothing" begin
+@tc @testset "Steps outside the scheme change nothing" begin
     st, ions = advanced()
     before, report = saved_state(st, ions), deepcopy(st.last_report)
     @test step!(st, ions, 0.0) === st && isempty(differences(saved_state(st, ions), before))
@@ -68,7 +69,7 @@ end
     end
 end
 
-@testset "A model that was changed by hand is refused" begin
+@tc @testset "A model that was changed by hand is refused" begin
     run = advanced()
     report!(st; changes...) = st.last_report = change(st.last_report; changes...)
     function endpoint!(st; changes...)
@@ -167,7 +168,7 @@ end
     @test_throws "density must be positive" init!(plasma(; weight = 0)...)
 end
 
-@testset "A damaged state is refused" begin
+@tc @testset "A damaged state is refused" begin
     st, _ = advanced()
     state, before = H._checkpoint_state(st), saved_state(st)
     alias = unsafe_wrap(Array, pointer(st.beta[1]), (3, 5, 3))
@@ -194,7 +195,7 @@ end
     @test isempty(differences(saved_state(st), before))
 end
 
-@testset "A state names its shape and fits only an equal model" begin
+@tc @testset "A state names its shape and fits only an equal model" begin
     # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. The profile adds 28 and the bath 1344.
     shapes = (
         (;) => 1,
@@ -226,7 +227,7 @@ end
     end
 end
 
-@testset "Models without a valid plasma are refused" begin
+@tc @testset "Models without a valid plasma are refused" begin
     mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS...)
     function marker(; x = 0.25, options...)
         p = ParticleSet{3,Float64}(1; options...)
