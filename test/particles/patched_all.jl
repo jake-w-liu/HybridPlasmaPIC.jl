@@ -1,6 +1,6 @@
 # All patches together with every test of the particles.
 include("support/patched_copy.jl")
-const PARTS = ("1", "2", "3", "4", "bounds", "dead")
+const PARTS = ("1", "2", "3", "4", "bounds", "dead", "tests")
 const FILES = [
     "particles/particle_set",
     "particles/loading",
