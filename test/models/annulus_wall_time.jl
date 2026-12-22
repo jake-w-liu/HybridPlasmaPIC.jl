@@ -23,7 +23,15 @@ for T in (Float32, Float64), (number, shape) in enumerate(shapes)
     again = [toroidal_annulus_material_phase(mesh, p) for p in moved]
     seconds = @elapsed foreach(p -> toroidal_annulus_material_phase(mesh, p), moved)
     println("PHASE ", T, " shape ", number, " ", exact, " ", round(1e6 * seconds / 40), " us")
-    push!(views, [p.logical for p in phases], [p.logical for p in again])
+    push!(views, string.([p.logical for p in phases]), string.([p.logical for p in again]))
+    # Flights that end inside, touch a wall or leave the annulus.
+    contacts = map(1:120) do i
+        point = map(T, phases[mod1(i, 40)].position)
+        velocity = T.((cos(i), sin(2i), cos(3i)))
+        string(toroidal_annulus_contact(mesh, point, velocity, T(2)^(mod1(i, 9) - 7)))
+    end
+    println("CONTACTS ", count(!=("nothing"), contacts), " of ", length(contacts))
+    push!(views, contacts)
 end
 serialize(ARGS[1] * ".views", views)
 
@@ -46,15 +54,18 @@ work(2, tempname())
 work(3, ARGS[1])
 Profile.init(; n = 10^7, delay = 0.005)
 @profile work(3, tempname())
+if ARGS[2] == "many"
+    work(5, tempname())
+end
 wide = IOContext(stdout, :displaysize => (10^6, 240))
 Profile.print(wide; format = :flat, sortedby = :count, mincount = 40)
 """
 
 const STATES = mktempdir()
-const VARIANTS = (before = (SOURCE, ACTIVE), offset = patched("annulus_offset.patch"))
-for (name, (_, environment)) in pairs(VARIANTS)
+const VARIANTS = (before = (SOURCE, ACTIVE), speed = patched("annulus_speed.patch"))
+for ((name, (_, environment)), size) in zip(pairs(VARIANTS), ("few", "many"))
     println("VARIANT $name")
-    @test julia(environment, ["-e", WALLS, joinpath(STATES, string(name))])
+    @test julia(environment, ["-e", WALLS, joinpath(STATES, string(name)), size])
 end
 for file in ("", ".views")
     @test allequal(read(joinpath(STATES, string(name, file))) for name in keys(VARIANTS))
