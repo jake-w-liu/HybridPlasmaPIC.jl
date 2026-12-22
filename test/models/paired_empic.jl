@@ -183,6 +183,7 @@ end
             "inventory or species factors differ" => put(2, :born),
             "clock or accepted birth count differs" => put(NaN, :last_birth, :opening_time),
             "latest fast-clock transition differs" => put(1 / 64, :last_birth, :opening_time),
+            "latest fast-clock transition differs" => put(raise, :inner, :step),
             "batch exceeds its birth limit" => put(0, :last_birth, :born),
             "endpoint density differs from replay" => put(raise, :inner, :fields, :rho_np1, 1),
             "birth transfer differs from replay" => put(raise, :last_birth, :carried_energy_change),

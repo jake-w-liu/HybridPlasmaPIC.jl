@@ -8,10 +8,8 @@ include("../support/adaptive_maxwell.jl")
 const CHARGE = -5 // 4
 # The first way crosses an interface, and the second one crosses the seams of a periodic box:
 # two of the first axis, one of the second and none of the third.
-const WAYS = (
-    ((3 / 4, 3 / 4, 1), (3 / 2, 5 / 8, 5 / 4)),
-    ((11 / 4, 1 / 4, 3 / 4), (25 / 4, -1 / 8, 1 / 2)),
-)
+const WAYS =
+    (((3 / 4, 3 / 4, 1), (3 / 2, 5 / 8, 5 / 4)), ((11 / 4, 1 / 4, 3 / 4), (25 / 4, -1 / 8, 1 / 2)))
 way(k) = AdaptiveYeeTrajectory(Float64.(WAYS[k][1]), Float64.(WAYS[k][2]), CHARGE)
 travel(k) = Q.(WAYS[k][2]) .- Q.(WAYS[k][1])
 

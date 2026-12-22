@@ -772,17 +772,5 @@ function run_perp_shock3d(;
     _, mean_xs, sigma_xs = shock_surface3d(sh)
     maxdivB = maximum(abs, magnetic_divergence3d(sh))
 
-    return (;
-        n2,
-        Bz2,
-        frozen_ratio,
-        X_rh,
-        sigma_xs,
-        mean_xs,
-        maxdivB,
-        M_real,
-        Vs,
-        xf,
-        sh,
-    )
+    return (; n2, Bz2, frozen_ratio, X_rh, sigma_xs, mean_xs, maxdivB, M_real, Vs, xf, sh)
 end

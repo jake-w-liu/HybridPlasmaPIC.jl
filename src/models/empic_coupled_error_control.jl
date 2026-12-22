@@ -756,12 +756,7 @@ function _ec_particle_branch!(
                     throw(ArgumentError("coupled mobile species lacks its trial force row"))
                 force1.increments[p]
             end
-            output = _em_lorentz_pair_output(
-                v0,
-                force0.increments[p],
-                p1,
-                Val(stage.relativistic),
-            )
+            output = _em_lorentz_pair_output(v0, force0.increments[p], p1, Val(stage.relativistic))
             all(isfinite, output) || _ec_reject(:nonfinite_velocity, which, s, p)
             stage.relativistic &&
                 !_supported_relativistic_output(output, stage.c) &&

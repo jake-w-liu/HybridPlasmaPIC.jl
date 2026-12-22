@@ -140,8 +140,7 @@ end
         "out length" => () -> gather_scalar!(short, out, ps, g, CIC()),
         "field size (2, 3) does not match" => () -> gather_scalar!(values, bad, ps, g, CIC()),
         "x[1][6] must be finite" => () -> gather_scalar!(values, out, lost, g, CIC()),
-        "out[2] length" =>
-            () -> gather_vector!((values, short, values), field, ps, g, CIC()),
+        "out[2] length" => () -> gather_vector!((values, short, values), field, ps, g, CIC()),
         "field[3] size (2, 3)" =>
             () -> gather_vector!(particles, (field[1], field[2], bad), ps, g, CIC()),
         "x[1][6] must be finite" => () -> gather_vector!(particles, field, lost, g, CIC()),

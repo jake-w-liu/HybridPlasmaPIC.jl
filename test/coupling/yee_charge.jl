@@ -106,8 +106,7 @@ end
     path(; before = old, after = new, species = ps, out = flux) =
         () -> yee_longitudinal_impulse!(out, species, before, after, g, work)
     voltage(Ex = zeros(5), x = 0.0, y = 1.0; on = g) = () -> yee_longitudinal_voltage(Ex, x, y, on)
-    force(Ex = zeros(5), x = 0.0; on = g) =
-        () -> yee_longitudinal_field(Ex, x, on; shape = cloud)
+    force(Ex = zeros(5), x = 0.0; on = g) = () -> yee_longitudinal_field(Ex, x, on; shape = cloud)
     few = new[1:5]
     broken = [0, NaN, 0, 0, 0]
     shared = YeeChargeWorkspace{Float64}(5, 3.3, rho, zeros(6))
@@ -115,8 +114,7 @@ end
         "closed PEC grid" => () -> YeeChargeWorkspace(ring),
         "one spatial dimension" => () -> YeeChargeWorkspace(plane),
         "one spatial dimension" => deposit(; grid = plane),
-        "one spatial dimension" =>
-            () -> yee_longitudinal_impulse!(flux, ps, old, new, plane, work),
+        "one spatial dimension" => () -> yee_longitudinal_impulse!(flux, ps, old, new, plane, work),
         "one spatial dimension" => voltage(; on = plane),
         "one spatial dimension" => force(; on = plane),
         "closed PEC grid" => deposit(; grid = ring),
@@ -132,8 +130,7 @@ end
         "ordinary Vector" => deposit(; out = view(rho, :)),
         "output has the wrong length" => deposit(; out = zeros(5)),
         "must be independent" => deposit(; store = shared),
-        "must not alias particle storage" =>
-            () -> yee_particle_charge!(ps.weight, ps, g, work),
+        "must not alias particle storage" => () -> yee_particle_charge!(ps.weight, ps, g, work),
         "charge q must be finite" => deposit(s -> s.q = Inf),
         "weight[2] must be finite and nonnegative" => deposit(s -> s.weight[2] = -1),
         "current position[3] must be finite" => deposit(s -> s.x[1][3] = 3.4),

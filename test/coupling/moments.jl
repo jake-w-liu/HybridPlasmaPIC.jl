@@ -145,12 +145,13 @@ end
     foreach(a -> a[21:40] .= a[1:20], (paired.x..., paired.weight))
     foreach(v -> v[21:40] .= .-v[1:20], paired.v)
     light.weight .*= T === Float32 ? 1.0f-20 : 1e-120
-    moments(species, shape) = map(0:3) do c
-        sum(species) do ps
-            factors = c == 0 ? ones(Q, count) : Q.(ps.v[c])
-            shares(shape, ps, g) * (Q(ps.q) .* Q.(ps.weight) .* factors)
+    moments(species, shape) =
+        map(0:3) do c
+            sum(species) do ps
+                factors = c == 0 ? ones(Q, count) : Q.(ps.v[c])
+                shares(shape, ps, g) * (Q(ps.q) .* Q.(ps.weight) .* factors)
+            end
         end
-    end
     cases = (
         ([ordinary], false),
         ([ordinary, paired], false),
@@ -255,8 +256,10 @@ end
         "x[2][6] must be finite" => all_species([ps, lost]),
         grids => () -> pressure_tensor!(P, ps, g, CIC(); nbuf = P[6]),
         particles => () -> pressure_tensor!(P, ps, g, CIC(); mom = (m[1], m[2], node(ps.x[1]))),
-        "nfloor must be finite and positive" => () -> pressure_tensor!(P, ps, g, CIC(); nfloor = 0),
-        "nfloor must be finite and positive" => () -> temperature_components(P, m[1]; nfloor = Inf),
+        "nfloor must be finite and positive" =>
+            () -> pressure_tensor!(P, ps, g, CIC(); nfloor = 0),
+        "nfloor must be finite and positive" =>
+            () -> temperature_components(P, m[1]; nfloor = Inf),
     )
     arrays = (ps, other, lost, cut, m, P, bad, work, f)
     before = contents(arrays...)
