@@ -120,19 +120,26 @@ end
     # For even random points this exceeds 20 with a probability of exp(-20).
     @test all(k -> abs2(sum(cis, 2pi * k .* x)) / 2^10 <= 20, 1:3)
 
-    # Without pairs the model is the plain collection. The charges of a new pair cancel, and
-    # its current starts with the next step.
-    st, species = init!(paired(; pair_rate = 0)), plasma()
-    es = seed_fields!(EMPIC(grid(), species; n_sub = 2))
+    # Without pairs the model is the plain collection, here with a small net charge. The charges
+    # of a new pair cancel, and its current starts with the next step.
+    function charged()
+        populations = plasma()
+        populations[1].weight[1] = 5 / 4
+        return populations
+    end
+    charge_rtol, species = 1 / 4, charged()
+    st = init!(paired(charged(); charge_rtol, pair_rate = 0))
+    es = seed_fields!(EMPIC(grid(), species; charge_rtol, n_sub = 2))
     init_empic!(es, species)
     step!(st, 1 / 16)
     step_empic!(es, species, 1 / 16)
-    final(es, sets) = [es.E..., es.B..., map(ps -> ps.x[1], sets)..., sets[1].v..., sets[2].v...]
+    phase(ps) = [ps.x..., ps.v...]
+    final(es, sets) = [es.E..., es.B..., es.rho_np1, phase(sets[1])..., phase(sets[2])...]
     for (a, b) in zip(final(st.inner, st.species), final(es, species))
         @test a ≈ b atol = 1e-14
     end
     @test electromagnetic_diagnostics(st).source.remaining == 4
-    first_pair = step!(init!(paired()), 1 / 16)
+    first_pair = step!(init!(paired(charged(); charge_rtol)), 1 / 16)
     @test first_pair.born == 1 && first_pair.inner.rho_np1 == st.inner.rho_np1
     @test first_pair.inner.E == st.inner.E && first_pair.inner.B == st.inner.B
 end
@@ -161,8 +168,11 @@ end
 end
 
 @testset "Restart, rejected steps and invalid input" begin
+    # A restart replaces the particles, whatever they hold.
+    runs = [init!(paired()) for _ = 1:3]
+    foreach(st -> fill!(st.species[1].weight, NaN), runs[2:3])
     check_restart(
-        () -> init!(paired()),
+        () -> popfirst!(runs),
         st -> step!(st, 1 / 16);
         refused = [
             "unsupported paired EMPIC checkpoint" => put(2, :schema),
@@ -181,14 +191,16 @@ end
         ],
     )
     st = init!(paired())
-    scratch = first(st.new_rows)
-    foreach(a -> resize!(a, 2), H._paired_empic_arrays(scratch))
-    copyto!(scratch.x[1], st.species[1].x[1])
+    # The work arrays for new pairs get the lengths of a field and of a species.
+    for (row, count) in zip(st.new_rows, (4, 2)), a in H._paired_empic_arrays(row)
+        fill!(resize!(a, count), 1)
+    end
     for (message, change) in (
         "initial phase cannot contain births" => put(1 / 64, :inner, :time),
         "contains interval history" => put(1.0, :inner, :fields, :J, 1, 1),
         "alias private replay storage" => put(st.work.stage.rho_n, :inner, :fields, :rho_np1),
-        "particles alias newborn scratch" => put(scratch.x, :inner, :species, 1, :x),
+        "alias private replay storage" => put(st.new_rows[1].weight, :inner, :fields, :rho_np1),
+        "particles alias newborn scratch" => put(st.new_rows[2].x, :inner, :species, 1, :x),
     )
         state = change(deepcopy(H._checkpoint_state(st, st.species)))
         check_rejected(() -> H._restore_checkpoint_state!(st, st.species, state), message, st)
@@ -202,7 +214,9 @@ end
     with(sets = species; options...) = () -> paired(sets; options...)
     named(ids; options...) = with([particles([1, 3], ids; q = -1, m = 1), ions]; options...)
     huge, tiny, top = typemax(Int), big"1e-400", typemax(UInt64)
+    shifted(list) = view([list; list], Base.IdentityUnitRange(2:3))
     check_inputs(
+        "offset arrays are not supported" => with(shifted(species)),
         "two host Vector-backed populations" => with([electrons]),
         "negative and equal opposite positive charge" => with([ions, electrons]),
         "negative and equal opposite positive charge" => with([electrons, electrons]),
@@ -216,15 +230,16 @@ end
         "source velocity must be finite" => with(; velocity = (0, NaN, 0)),
         "within UInt32 range" => with(; birth_tag = 2^32),
         "must be :shared or :per_species" => with(; id_namespace = :other),
-        "positive unique IDs in each namespace" => named([1, 1]),
+        "positive unique IDs in each namespace" => named([1, LAST]),
         "positive unique IDs in each namespace" => named([1, 0]),
         "overflows its particle ID namespace" => named([1, top - 7]),
         "overflows its particle ID namespace" => named([1, top - 3]; id_namespace = :per_species),
         "count exceeds Int capacity" => with(; pair_capacity = huge, id_namespace = :per_species),
     )
-    # The last of the four pairs may have the largest identifier.
+    # The last of the four pairs may have the largest identifier. An ion has the identifier LAST,
+    # which an electron may have too if each species counts for itself.
     @test named([1, top - 8])().id_origin == (top - 8, top - 8)
-    @test named([1, top - 4]; id_namespace = :per_species)().id_origin == (top - 4, LAST)
+    @test named([LAST, top - 4]; id_namespace = :per_species)().id_origin == (top - 4, LAST)
 
     # Edit a model after its first birth, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 16), options...)
@@ -236,6 +251,11 @@ end
     end
     act(act!) = after(st -> nothing; act!)
     fresh(act!) = () -> act!(paired())
+    # The model compares the clock of its fields with a copy.
+    clocked(edit!) = after() do st
+        edit!(st.inner)
+        st.clock = H._paired_empic_clock(st.inner)
+    end
     # Let the work arrays for new electrons share an array with the model.
     function share(array)
         return after() do model
@@ -262,6 +282,7 @@ end
         "staging layout differs" =>
             fresh(st -> (st.inner.collection = paired().inner.collection; init!(st))),
         "already has an accepted phase" => act(init!),
+        "offset arrays are not supported" => act(st -> step!(st, shifted(st.species), 1 / 16)),
         "must retain identity and order" =>
             act(st -> step!(st, [plasma()[1], st.species[2]], 1 / 16)),
         "must retain identity and order" =>
@@ -271,12 +292,13 @@ end
         "newborn ID, weight or tag differs" => after(st -> st.species[2].tag[end] = 1),
         "inventory or species factors differ" => after(st -> st.species[1].m = 2),
         "birth count exceeds reservoir" => after(st -> st.born = 5),
-        "physical clock and reservoir differ" => after() do st
-            st.inner.time[] = 1
-            st.clock = H._paired_empic_clock(st.inner)
-        end,
+        "physical clock and reservoir differ" => clocked(es -> es.time[] = 1),
+        "history is inconsistent with its phase" => clocked(es -> es.last_dt[] = 0),
+        "physical fields must be finite" => after(st -> st.inner.E[1][1] = NaN),
         "opening rows differ from accepted charge" => after(st -> st.species[1].x[1][1] = 0),
         "scratch species factors differ" => after(st -> st.new_rows[1].m = 2),
+        "scratch particle components must not share" =>
+            after(st -> st.new_rows[1].v = ntuple(_ -> st.new_rows[1].v[1], 3)),
         "scratch populations must be independent" =>
             after(st -> st.new_rows[1].x = st.new_rows[2].x),
         "aliases live particles" => share(st -> st.species[1].v[1]),
