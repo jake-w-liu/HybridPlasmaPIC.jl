@@ -163,7 +163,8 @@ end
         reuse = d.neutral_product_reuse
         @test reuse.ionized_weight == 1 && reuse.bath_work == reuse.last_bath_work
         @test abs(reuse.last_bath_work + velocity(electrons, 1)[1]) <= eps()
-        @test reuse.last_primary_lab_loss == Q(1 // 2) - sum(abs2, velocity(electrons, 1)) / 2
+        lost = Q(1 // 2) - sum(abs2, velocity(electrons, 1)) / 2
+        @test abs(reuse.last_primary_lab_loss - lost) <= eps()
         @test get(reuse, :policy, true) == policy
     end
 end

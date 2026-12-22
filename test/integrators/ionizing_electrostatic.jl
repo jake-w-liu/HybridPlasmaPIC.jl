@@ -269,7 +269,7 @@ end
     check_damage(
         run,
         "global id high-water mark differ" => put(raise, :nextid),
-        "must be an initialized completed boundary" => put(false, :inner, :initialized),
+        "primed checkpoint must be initialized" => put(false, :inner, :initialized),
         "requires its Xoshiro runtime" => put(v"1.0", :runtime, :julia),
         "source configuration differs" => put(raise, :E_iz),
         "counts or global id" => put(raise, :total, :events),
@@ -312,7 +312,7 @@ end
         "finite nonnegative reals" => () -> law((-1, 1), (1, 1)),
         "three real components" => () -> streams((fraction = 1, velocity = 1)),
         "survive precision conversion" =>
-            () -> start(; neutral_velocity = (big"1e-400", big(0), big(0))),
+            () -> start(; neutral_velocity = (big"1e-400", big"0.0", big"0.0")),
         "use neutral_streams or neutral_velocity" =>
             () -> start(; neutral_velocity = (1, 0, 0), neutral_streams = STREAMS),
         "must be a nonempty tuple" => () -> streams(),
