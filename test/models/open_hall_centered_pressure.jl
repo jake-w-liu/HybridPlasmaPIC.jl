@@ -400,6 +400,16 @@ end
     @test heat.inward[2] == heat.outward[2] == 1 // 32
 end
 
+@testset "Faces without a bath let no heat through" begin
+    # A heat flux of 2^-60 is too small to matter.
+    weak = (; outward_flux = 2.0^-60)
+    insulated, leaking = map((nothing, (weak, weak))) do electron_thermal_bath
+        return step!(first(ready(:fluxes; electron_thermal_bath)), 1 / 16)
+    end
+    @test near(insulated.fields.pe, leaking.fields.pe)
+    @test !haskey(open_hall_diagnostics(insulated).electron_pressure, :bath)
+end
+
 @testset "A level is refused by its heat flow, its error or an impossible stage" begin
     # The heat flux through an edge is at most 4*κ*(1/dx + 1/dy)*Θ = 5Θ/2, and the edges of a
     # cell have five times the area of its volume. So its heat decays there at most at the rate

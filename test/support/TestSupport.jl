@@ -179,8 +179,8 @@ Base.@nospecializeinfer function _check_restart(
     advance!(original...)
     next = saved_state(original...)
     @test !isempty(differences(saved, next))
-    formats = Any[load_checkpoint! => file, load_archive! => archive]
-    single || (formats = Any[_load_ranks! => directory])
+    formats = [(load_checkpoint!, file), (load_archive!, archive)]
+    single || (formats = [(_load_ranks!, directory)])
     for (load!, name) in formats
         restored = build()
         load!(restored..., name)

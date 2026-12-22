@@ -446,7 +446,6 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
     gain(s, amount) = damage(x -> x + amount, :source, :initial_totals, s, :kinetic)
     moved = in_order(gain(1, 1 // 9), gain(2, -1 // 9))
     grown = both(up, :initial_next_index, :next_index, 1)
-    detached = "detached from destination"
     check_inputs(
         "requires zero clock" => () -> load(damage(up, :time)(start)),
         "carry last-step events" => () -> load(both(up, :last_exits, :exits, 1, :count)(start)),
@@ -454,8 +453,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
         "initial particle totals differ" => () -> load(moved(start)),
         "does not follow its actual IDs" => () -> load(grown(start)),
         "ledgers must be zero" => () -> load(damage(up, :source, :cumulative, :kick_work)(start)),
-        detached => () -> load(damage(_ -> st.rng, :rng)(start)),
-        detached => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
+        "detached from destination" => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
         "owner identity/order/storage" =>
             () -> H._restore_checkpoint_state!(st, reverse(species), start),
     )

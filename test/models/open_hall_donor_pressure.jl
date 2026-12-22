@@ -209,7 +209,11 @@ function reported(st, e)
 end
 
 internal(p) = sum(Q.(VOLUME) .* Q.(p)) / (Q(γ) - 1)
-ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath, e.conduction))))
+# All numbers of the last step or of all steps, as far as the model has these receipts.
+function ledgers(e, part)
+    kept = filter(!isnothing, [e, get(e, :bath, nothing), get(e, :conduction, nothing)])
+    return last.(contents(map(x -> getfield(x.history, part), kept)))
+end
 
 @testset "Pressure, heat and entropy follow the donor equations: $name" for name in keys(CASES)
     st, species = ready(name)
@@ -283,6 +287,19 @@ ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath
     @test e.conduction.coefficient == given.electron_conductivity
     cap = name == :tensor ? (electron_mass = 1 / 4, alpha = 1 / 8) : nothing
     @test get(e.conduction, :saturation, nothing) == cap
+end
+
+@testset "On a single row both schemes move the same heat, also without conduction or a bath" begin
+    # They advance the magnetic field in different ways, so there is none.
+    B = ntuple(_ -> zeros(5, 1), 3)
+    for heat in ((;), (; electron_conductivity = nothing), (; electron_thermal_bath = nothing))
+        runs = map((:planar_donor, :multidimensional_donor)) do electron_pressure_transport
+            st, _ = ready(:planar; B, electron_pressure_transport, heat...)
+            e = open_hall_diagnostics(step!(st, 1 / 16)).electron_pressure
+            return st.fields.pe, ledgers(e, :last)
+        end
+        @test near(runs...)
+    end
 end
 
 @testset "Heat links name their cells, and diagonal ones rest in a transverse field" begin
