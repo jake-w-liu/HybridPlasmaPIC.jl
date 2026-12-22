@@ -41,13 +41,8 @@ const MOSTLY_COMPILED = r"^(integrators|initial_conditions|models)/"
 const ON_RANKS = haskey(ENV, "PMI_RANK") # Set by the MPICH launcher.
 const QUEUE = get(ENV, "HPIC_TEST_QUEUE", "") # Set by run_in_processes.
 
-# The files that are not converted yet. The others with such names need a device, or another
-# test runs them.
-const NO_TEST = r"cuda|distributed|gathered|bigfloat_range"
-is_old_test(file) = startswith(file, r"test_|tps_") && !occursin(NO_TEST, file)
-
 function selected_files()
-    files = filter(is_old_test, readdir(@__DIR__))
+    files = String[]
     for directory in filter(name -> isdir(joinpath(@__DIR__, name)), DIRECTORIES)
         for file in filter(endswith(".jl"), readdir(joinpath(@__DIR__, directory)))
             push!(files, "$directory/$file")

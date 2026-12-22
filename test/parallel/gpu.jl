@@ -60,6 +60,7 @@ end
     ps = ParticleSet{2,Float32}(3; q = 2, m = 3)
     for (k, a) in enumerate((ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
         a .= 10k .+ (1:3)
+        @test particle_array_backend(a) === :cpu
     end
     @test particle_storage_backend(ps) === :cpu
     old = contents(ps)
@@ -80,7 +81,7 @@ end
         ps.q,
         ps.m,
     )
-    @test particle_storage_backend(window) === :unknown
+    @test particle_storage_backend(window) === particle_array_backend(window.id) === :unknown
     @test isempty(differences(contents(copy_particles_to_host(window)), old))
     @test !backend_memory_status(window).device_available
     @test backend_memory_status(Val(:mixed)).backend === :mixed

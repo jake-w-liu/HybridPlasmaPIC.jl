@@ -32,9 +32,7 @@ CPU and Metal share the `_check_gathered_field_storage` preflight, which
 revalidates particle storage in case a component was resized. Rejection comes
 before CPU mutation or Metal launch, including zero-step calls.
 
-Tests: `test/particles/boris.jl`; on Metal,
-`test/test_gathered_field_metal.jl` and `test/test_gathered_midpoint_metal.jl`
-(run from `test/test_gpu_backend.jl`).
+Tests: `test/particles/boris.jl`; on Metal, `test/device/metal_particles.jl`.
 
 ## Moment storage
 
@@ -64,7 +62,7 @@ push a coordinate just below a tie onto the next node. CPU scalar and vector
 gather, deposition and moments share this stencil, and the Metal extension
 uses the same conversion. CIC and TSC keep their own weights and tie rules.
 
-Tests: `test/coupling/shapes.jl`, `test/coupling/deposit.jl`, `test/test_ngp_metal_boundaries.jl`.
+Tests: `test/coupling/shapes.jl`, `test/coupling/deposit.jl`, `test/device/metal_particles.jl`.
 
 ## Collision storage
 

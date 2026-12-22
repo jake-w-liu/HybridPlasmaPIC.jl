@@ -144,6 +144,11 @@ also replays the Maxwell update from the saved prior fields and last impulse.
 `init!(st)` restarts the clock
 and rebuilds `Ex` from the current particles, keeping the transverse fields.
 
-The `test/` suite has no runtime test of this model; it needs a Metal device.
+`test/device/metal_yee_em.jl` compares three steps with a second program in
+double precision, for each shape with undivided and divided steps. It also covers
+charge continuity, the energy balance, raw and archive restart and refused steps.
+The [device workflow](../.github/workflows/devices.yml) runs it on request
+on a hosted Mac with a virtual Apple GPU. The speed and memory use on a physical
+Apple GPU are not measured yet.
 Relativistic motion, more spatial dimensions and material boundaries are not
 supported.

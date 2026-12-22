@@ -21,6 +21,7 @@ host(values) = map(Array, values)
     device = copy_particles_to_backend(Val(:metal), ps)
     @test particle_storage_backend(device) == :metal
     @test all(a -> a isa Metal.MtlArray, arrays(device))
+    @test all(a -> particle_array_backend(a) == :metal, arrays(device))
     back = copy_particles_to_host(device)
     @test arrays(back) == arrays(ps)
     @test (back.q, back.m) == (ps.q, ps.m)

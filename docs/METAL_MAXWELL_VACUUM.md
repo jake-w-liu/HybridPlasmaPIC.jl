@@ -158,8 +158,10 @@ Schema 4 also saves the latest accepted impulse. Restore replays the damping,
 Yee and prescribed current stages on the device and checks the last signed
 receipt and closing field bits before publishing. All schemas replay the clock.
 
-Metal runtime qualification remains due. For the conductive layer it needs
-graded pulse attenuation, positive and signed energy accounting, late
-native-range rejection, and raw and archive continuation. The prescribed
-source also needs independent checks of both work signs, endpoint rejection,
-and exact replay with active damping.
+`test/device/metal_maxwell_vacuum.jl` compares three steps with a second program
+in rational numbers: periodic, between walls, with a graded layer, and with a
+prescribed current and active damping. It also covers the ledger of the layer, raw
+and archive restart, refused currents and a step beyond the native range.
+The [device workflow](../.github/workflows/devices.yml) runs it on request
+on a hosted Mac with a virtual Apple GPU. The speed and memory use on a physical
+Apple GPU are not measured yet.

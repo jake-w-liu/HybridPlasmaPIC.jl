@@ -165,13 +165,12 @@ clock. Loading a variable checkpoint requires a variable destination.
 
 ## Tests and status
 
-`test/test_metal_hybrid_resistive.jl` covers η/ηH admission, rejection of
-electron inertia and schema binding on the host, including migration from
-schemas 1 and 2. On a functional Apple GPU it covers analytic resistive
-decay, the packed Laplacian at Nyquist and raw and archive restart. It runs
-on macOS with Metal installed through `julia test/run_metal_backend.jl`.
-Apple GPU qualification of variable-interval parity and restart, complete
-step rollback, and resource use remains open.
-The quadratic closure also needs Apple GPU qualification for nonunit `n0`,
-zero `pe0`, pressure range and rollback near the Float32 normal bounds,
-both shapes, and fixed and variable raw/archive replay.
+`test/device/metal_hybrid.jl` compares three steps with the serial model in
+double precision. Its cases contain both closures, both shapes, the resistive
+terms, and fixed and variable intervals. It also covers raw and archive restart,
+files of schemas 1 and 2, refused input, and refused steps that must leave the
+model unchanged. The [device workflow](../.github/workflows/devices.yml) runs it
+on request on a hosted Mac with a virtual Apple GPU.
+
+Still open are pressures near the ends of the normal Float32 range, and the
+speed and memory use on a physical Apple GPU.
