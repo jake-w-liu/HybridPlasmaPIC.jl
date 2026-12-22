@@ -2,6 +2,7 @@
 # model, repeats the random choices and applies the law of one collision to each new pair.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -56,7 +57,7 @@ const CASES = (
         name === :resting && continue
         # The electrons lose in the laboratory what they lose to the target and its motion.
         weight(u) = sum(Q(species[1].weight[p]) for (p, target) in events if target == u)
-        used = map(weight, velocities)
+        used = collect(map(weight, velocities))
         momentum = [sum(Q(7 // 2) .* used .* Q.(getindex.(velocities, c))) for c = 1:3]
         energy = sum(Q(7 // 4) .* used .* map(u -> sum(abs2, Q.(u)), velocities))
         lost = kinetic(before[1]) - kinetic(species[1], 1:40)
@@ -190,4 +191,174 @@ end
     check_rejected("exceeds the neutral reservoir", st, species) do
         step!(st, species, 1 / 64)
     end
+end
+
+@testset "An ionizing collision shares the energy between three particles" begin
+    # The electron at speed 3 and the target of mass 5 at speed 1 have 5/3 of energy in the frame
+    # of their centre of mass, and the binding takes 1. A target at speed 2 leaves only 5/12.
+    slow, fast = (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)
+    streams = map(u -> (fraction = 1, velocity = u), (slow, fast))
+    impact_recoil = (neutral_mass = 5, electron_fraction = 1 / 4)
+    options = (; E_iz = 1, cross_section = CERTAIN, impact_recoil, neutral_inventory = 64)
+    for target in ((; neutral_velocity = slow), (; neutral_streams = streams))
+        run = started(UNIT, together(UNIT, spread(8); speed = 3); options..., target...)
+        step!(run..., 1 / 16)
+        d = electrostatic_diagnostics(run...)
+        (; last, total) = d.impact_recoil
+        @test (d.last_ionization.events, d.neutral_remaining) == (8, 56)
+        @test (last.kinetic_before, last.momentum_before) == (56, (64, 0, 0))
+        @test (last.available, last.binding) == (16 // 3, 8) && total == last
+        @test last.neutral_debit == (mass = 40, energy = 20, momentum = (40, 0, 0))
+        haskey(target, :neutral_streams) &&
+            @test d.neutral_stream_stock.last.debited_weight == (8, 0)
+        rounding = last.electron_mode_rounding + last.ion_mode_rounding + last.lab_rounding
+        @test last.kinetic_after - last.kinetic_before + last.binding == rounding
+        @test abs(rounding) <= 256eps()
+        @test maximum(abs, last.momentum_rounding) <= 64eps()
+        electrons, ions = run[2]
+        @test kinetic(electrons) + kinetic(ions, 9:16) == last.kinetic_after
+        for p = 1:8
+            @test electrons.x[1][p] == electrons.x[1][p+8] == ions.x[1][p+8]
+            a, b, ion = velocity(electrons, p), velocity(electrons, p + 8), velocity(ions, p + 8)
+            # A quarter of the remaining 2/3 separates the electrons, and the rest drives the ion.
+            @test sum(abs2, a .- b) / 4 ≈ 1 / 6 atol = 64eps()
+            @test 2 * sum(abs2, (a .+ b) ./ 2 .- ion) / 3 ≈ 1 / 2 atol = 64eps()
+        end
+        @test length(unique(electrons.v[2])) == 16
+    end
+    run = started(
+        UNIT,
+        together(UNIT, spread(8); speed = 3);
+        options...,
+        neutral_inventory = 7.5,
+        neutral_velocity = slow,
+    )
+    check_rejected(() -> step!(run..., 1 / 16), "remaining neutral inventory", run...)
+end
+
+@testset "A run continues from a file" begin
+    law = table((0, 1), (1 / 8, 1 / 8))
+    function source(cross_section; options...)
+        settings = (; cross_section, neutral_inventory = 64, E_iz = 1 / 8, options...)
+        return () -> started(UNIT, together(UNIT, spread(16); speed = 1.5); deepcopy(settings)...)
+    end
+    wind = (; neutral_velocity = TARGET)
+    streams = (; neutral_streams = STREAMS)
+    impact = (; impact_recoil = (neutral_mass = 5, electron_fraction = 0.4))
+    elastic = (mass = 4, velocity = (0.1, 0, 0), rng = Xoshiro(8))
+    gas = (; elastic..., inventory = 64, cross_section = 1 / 8, thermal_energy = 40)
+    check_sources(
+        1 => source(1 / 8),
+        2 => source(1 / 8; wind...),
+        3 => source(1 / 8; streams...),
+        4 => source(1 / 8; wind..., elastic_neutral = (; elastic..., nσ = 4)),
+        5 => source(1 / 8; elastic_neutral = gas),
+        6 => source(law),
+        7 => source(law; wind...),
+        8 => source(law; streams...),
+        15 => source(1 / 8; impact..., wind...),
+        16 => source(law; impact..., wind...),
+        17 => source(1 / 8; impact..., streams...),
+        18 => source(law; impact..., streams...),
+    )
+
+    start = source(1 / 8)
+    run = start()
+    step!(run..., 1 / 16)
+    last_ion(v) = [v[1:(end-1)]; v[end] + 1]
+    check_damage(
+        run,
+        "id metadata differs" => put(raise, :nextid),
+        "must be an initialized completed boundary" => put(false, :initialized),
+        "requires its Xoshiro runtime" => put(v"1.0", :runtime, :julia),
+        "source configuration differs" => put(raise, :E_iz),
+        "disagree with its history" => put(raise, :total, :events),
+        "last neutral debit differs" =>
+            put(raise, :last, :neutral) ∘ put(raise, :total, :neutral),
+        "charge must be exactly neutral" => put(raise, :inner, :species, 1, :weight, 1),
+        "newborn" => put(last_ion, :inner, :species, 2, :v, 2),
+        "co-location" => put(last_ion, :inner, :species, 2, :x, 1),
+    )
+end
+
+@testset "Invalid particles, targets and laws are refused" begin
+    species = together(UNIT, spread(2))
+    base = (; neutral_inventory = 4, cross_section = 1, E_iz = 1)
+    start(; options...) = ionizing(UNIT, species; base..., options...)
+    law(energy, area, above = :hold) = start(; cross_section = table(energy, area, above))
+    streams(rows...) = start(; neutral_streams = rows)
+    still, gas = (0, 0, 0), (mass = 1, velocity = (0, 0, 0), rng = Xoshiro(8))
+    elastic(; more...) = start(; elastic_neutral = (; gas..., more...))
+    recoil(; more...) =
+        elastic(; inventory = 1, cross_section = 1, thermal_energy = 1, more...)
+    impact(mass, fraction) =
+        start(; impact_recoil = (neutral_mass = mass, electron_fraction = fraction))
+    function changed(change!)
+        ps = together(UNIT, spread(2))
+        change!(ps)
+        return ionizing(UNIT, ps; base...)
+    end
+    check_inputs(
+        "neutral_inventory" => () -> ionizing(UNIT, species; cross_section = 1, E_iz = 1),
+        "neutral_inventory must be finite" => () -> start(; neutral_inventory = -1),
+        "E_iz must be finite" => () -> start(; E_iz = NaN),
+        "must survive conversion" => () -> start(; E_iz = big"1e-400"),
+        "must survive conversion" => () -> start(; neutral_inventory = big"1e-400"),
+        "must survive conversion" => () -> start(; cross_section = big"1e-400"),
+        "real area or an energy" => () -> start(; cross_section = (; energy = (0, 1))),
+        "equal energy and area sequences" => () -> law((0, 1), (1, 1, 1)),
+        "at least two knots" => () -> law((0,), (1,)),
+        "must be :hold or :zero" => () -> law((0, 1), (1, 1), :linear),
+        "strictly increasing" => () -> law((0, 1, 1), (1, 1, 1)),
+        "finite nonnegative reals" => () -> law((-1, 1), (1, 1)),
+        "three real components" => () -> streams((fraction = 1, velocity = 1)),
+        "survive precision conversion" => () -> start(; neutral_velocity = (big"1e-400", 0, 0)),
+        "use neutral_streams or neutral_velocity" =>
+            () -> start(; neutral_velocity = (1, 0, 0), neutral_streams = STREAMS),
+        "must be a nonempty tuple" => () -> streams(),
+        "needs a fraction and a velocity" => () -> streams((; fraction = 1)),
+        "stream fraction must be finite" => () -> streams((fraction = 0, velocity = still)),
+        "distinct represented velocities" => () -> streams(STREAMS[1], STREAMS[1]),
+        "requires mass, velocity and a Xoshiro" => () -> start(; elastic_neutral = (; mass = 1)),
+        "requires nσ or inventory" => () -> elastic(),
+        "different Xoshiro starting states" => () -> elastic(; nσ = 1, rng = Xoshiro(3)),
+        "elastic neutral nσ must be finite" => () -> elastic(; nσ = 0),
+        "elastic neutral mass must be finite" => () -> elastic(; nσ = 1, mass = -1),
+        "elastic neutral inventory must be finite" => () -> recoil(; inventory = 0),
+        "must survive grid conversion" => () -> recoil(; thermal_energy = big"1e-400"),
+        "times cross section must be represented" =>
+            () -> recoil(; inventory = 1e-200, cross_section = 1e-200),
+        "mass fractions must remain represented" => () -> recoil(; mass = 1e-320),
+        "requires neutral_mass and electron_fraction" =>
+            () -> start(; impact_recoil = (; neutral_mass = 5)),
+        "strictly between zero and one" => () -> impact(5, 1),
+        "must exactly equal represented electron plus ion mass" => () -> impact(4, 1 / 2),
+        "requires its own reaction source" => () -> start(;
+            impact_recoil = (neutral_mass = 5, electron_fraction = 1 / 2),
+            elastic_neutral = (; gas..., nσ = 1),
+        ),
+        "electron and ion populations" => () -> ionizing(UNIT, species[1:1]; base...),
+        "ordinary Vector particle storage" => () -> ionizing(UNIT, map(viewed, species); base...),
+        "opposite electron and ion charges" => () -> ionizing(UNIT, reverse(species); base...),
+        "weights must be finite and positive" => () -> changed(ps -> ps[1].weight[1] = 0),
+        "exact total charge neutrality" => () -> changed(ps -> ps[1].weight[1] = 2),
+        "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 3),
+        "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 0),
+        "positive, unique and reservable" => () -> changed(ps -> ps[2].id[2] = typemax(UInt64)),
+    )
+    # Particles in any order start the new numbers above the largest one.
+    st = changed(ps -> (ps[1].id .= (9, 4)))
+    @test st.nextid == 10
+
+    st, ps = started(UNIT, together(UNIT, spread(2)); base...)
+    check_inputs(
+        "initialize ionizing ES before use" => () -> step!(start(), species, 1),
+        "already has an initial" => () -> init!(st, ps),
+        "owns the original ordered populations" => () -> step!(st, species, 1),
+        "requires finite dt" => () -> step!(st, ps, Inf),
+        "requires nonnegative dt" => () -> step!(st, ps, -1),
+        "dt must survive conversion" => () -> step!(st, ps, big"1e-400"),
+    )
+    ps[1].m = 2
+    @test_throws "charges and masses are fixed" step!(st, ps, 1)
 end

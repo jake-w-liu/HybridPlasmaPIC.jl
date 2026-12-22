@@ -96,7 +96,8 @@ function check_batch(st, species, before, events, dt)
         E = gather_vector!(ntuple(_ -> zeros(T, n + births), 3), field.E, ps, g, shape)
         for (k, (p, u)) in enumerate(events)
             new = n + k
-            @test all(x -> x[new] == x[p], ps.x) && ps.weight[new] == electrons.weight[p]
+            @test all(d -> ps.x[d][new] == electrons.x[d][p], eachindex(g.n))
+            @test ps.weight[new] == electrons.weight[p]
             # The new pair starts with the velocity of the target, stored half a step earlier.
             start = [u[c] - dt / 2 * ps.q / ps.m * E[c][new] for c = 1:3]
             @test maximum(abs, [v[new] for v in ps.v] .- start) <= 256eps(T)
@@ -107,4 +108,46 @@ function check_batch(st, species, before, events, dt)
     ids = [ps.id[(n+1):end] for ps in species]
     @test ids == [2n .+ (1:2:2births), 2n .+ (2:2:2births)]
     return r
+end
+
+const UNIT = FourierGrid((4,), (1.0,))
+
+"Electrons and ions that move together, so that no charge appears until the first collision."
+function together(g::FourierGrid{D,T}, places; speed = 1, weight = 1) where {D,T}
+    n = length(places)
+    return map([(-1, 1), (1, 4)]) do (q, m)
+        ps = ParticleSet{D,T}(n; q, m)
+        foreach(d -> ps.x[d] .= getindex.(places, d), 1:D)
+        ps.v[1] .= speed
+        ps.weight .= weight
+        ps.id .= (q < 0 ? 0 : n) .+ (1:n)
+        return ps
+    end
+end
+spread(n) = [((2k - 1) / 2n,) for k = 1:n]
+
+function started(g, species; options...)
+    st = ionizing(g, species; options...)
+    return init!(st, species), species
+end
+
+"""
+Restart each source of a table `schema => start` after a step with births, and refuse the file of
+the next source.
+"""
+function check_sources(cases...; dt = 1 / 16)
+    runs = map(cases) do (schema, start)
+        st, species = start()
+        foreach(_ -> step!(st, species, dt), 1:2)
+        @testset let schema = schema
+            @test H._checkpoint_state(st, species).schema_version == schema
+            @test electrostatic_diagnostics(st, species).total_ionization.events > 0
+            check_restart(start, (model, ps) -> step!(model, ps, dt))
+        end
+        return st, species
+    end
+    load(run, other) = H._restore_checkpoint_state!(run..., H._checkpoint_state(other...))
+    for (k, run) in enumerate(runs)
+        @test_throws "unsupported ionizing ES" load(run, runs[mod1(k + 1, end)])
+    end
 end
