@@ -62,7 +62,7 @@ end
         @test agree(model.fields.E, exact[1], bounds[1])
         @test agree(model.fields.B, exact[2], bounds[2])
     end
-    length(g.n) == 1 || return
+    length(g.n) == 1 || continue
     # A current of zeros changes no bit.
     free, driven = first(vacuum(case)), first(vacuum(case))
     step_maxwell!(free, dt)

@@ -67,7 +67,7 @@ power(T, x) = ldexp(one(T), round(Int, (T === Float32 ? 80 : 600) * x))
     curls = (Q(dt) * c / 2)^2 * squares(curl(E, g, true))
     invariant = energy - volume / 2 * curls
     @test agrees(yee_modified_energy(model, dt), invariant, energy + volume / 2 * curls, 16)
-    new, impulse = map(a -> 3 .* a ./ 4, E), map(a -> reverse(a) .* scale.magnetic, E)
+    new, impulse = map(a -> 3 .* a ./ 4, E), map(a -> reverse(a) ./ 2, E)
     work(old, new, p) = volume / 2 * sum(c -> sum(Q.(p[c]) .* (Q.(old[c]) .+ Q.(new[c]))), 1:3)
     most = work(sizes(E), sizes(new), sizes(impulse))
     @test agrees(yee_source_work(E, new, impulse, g), work(E, new, impulse), most, 16)
