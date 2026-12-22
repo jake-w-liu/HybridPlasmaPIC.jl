@@ -154,8 +154,8 @@ end
         end
         # The result lies 2^-120 above the middle between 1 and the number below it, which only
         # exact arithmetic can see. The plain formula is one number too low.
-        v, E, B = (1, -3 / 2, 0), (-(3 / 2 + eps(T)) / 4, -1, 0), (0, 0, -(1 + eps(T)) / 4)
-        a = (T.(v), T.(E), T.(B), plain, T(2), exp2(T(60)))
+        u, E, B = (1, -3 / 2, 0), (-(3 / 2 + eps(T)) / 4, -1, 0), (0, 0, -(1 + eps(T)) / 4)
+        a = (T.(u), T.(E), T.(B), plain, T(2), exp2(T(60)))
         @test check_priming(a...) == (rounded = false, slow = true, resolved = false)
         @test first(H._rel_prime_repair(z, a...)) === one(T)
         # Components that vanish exactly.

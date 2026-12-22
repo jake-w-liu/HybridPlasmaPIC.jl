@@ -203,7 +203,7 @@ const UNIFORM = [(1 / 2, 1 / 3), (1 / 3, 1 / 5)] # A uniform share and its squar
 @testset "Pairs share their energy as the microcanonical laws demand" begin
     st, _ = build((; KINETIC..., VECTOR..., THERMAL..., pair_collision_rate = 1.0))
     @test H._sg_collision_law(Float64, st.pair, 0.5) ≈ 1 - exp(-0.25)
-    z, v, mu, w, m, q = (0.5, 2.5), (0.5, -0.25), (0.25, 0.5), (1, 2), (3, 2), (1, -1)
+    z, v, mu, w, m, q = (0.5, 2.5), (0.5, -0.25), (0.25, 0.5), (1, 2), (3, 2), (1 // 2, -1 // 2)
     rng, M, B = Xoshiro(3), m .* w, strength.(Ref((0.5, 0.75)), z)
     fields = H._sg_mirror_field.(Ref(st.mirror), z, L[3], B0)
     equal() = H._sg_pair_row(Float64, v..., Q(B0), Q(3), Q(0.375)^2 + Q(B0) / 4, rng)
@@ -273,6 +273,7 @@ end
                 s -> (; s..., last_pitch_collision = pitch((1, 0), Inf)),
             "original Julia runtime" => s -> (; s..., pitch_runtime = nothing),
             "requires a detached Xoshiro stream" => s -> (; s..., pitch_rng = nothing),
+            "nonzero recurrence state" => s -> (; s..., pitch_rng = Xoshiro(0, 0, 0, 0, 0)),
         ],
     )
     check_restart(

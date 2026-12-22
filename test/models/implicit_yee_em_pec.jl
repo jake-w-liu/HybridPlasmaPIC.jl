@@ -44,15 +44,18 @@ function cavity(
     return init!(st, species), species
 end
 
-# Five models cover the options. In three of them no particle may reach a plate: single orbits,
-# orbits of several legs, and relativistic orbits in unequal cells, which two tasks share.
+# Six models cover the options. In three of them no particle may reach a plate: single orbits in
+# equal cells, and in unequal cells orbits of several legs and relativistic orbits, which two tasks
+# share.
 single(; options...) = cavity(EQUAL; particle_boundary = :reject, options...)
-legs(; options...) = single(; subcycles = (4, 2), options...)
+legs(; options...) = cavity(UNEQUAL; subcycles = (4, 2), options...)
 shared(; options...) =
     cavity(UNEQUAL; kinematics = :relativistic, orbit_tiles = 2, density = NODAL, options...)
-# In the other two, orbits of several legs and relativistic orbits turn back at the plates.
+# In the other three the orbits turn back at the plates: single orbits and orbits of several legs
+# in equal cells, and relativistic orbits in unequal cells.
 reflecting = (; particle_boundary = :specular, density = UNIFORM)
-folded(; options...) = cavity(EQUAL; reflecting..., fast = 36.0, subcycles = (4, 2), options...)
+bounced(; options...) = cavity(EQUAL; reflecting..., fast = 36.0, options...)
+folded(; options...) = bounced(; subcycles = (4, 2), options...)
 mirrored(; options...) =
     cavity(UNEQUAL; reflecting..., fast = 64.0, kinematics = :relativistic, options...)
 wall(st) = implicit_yee_em_diagnostics(st).specular_wall
@@ -60,6 +63,7 @@ wall(st) = implicit_yee_em_diagnostics(st).specular_wall
 @testset "Orbits between the plates solve the midpoint equations" begin
     for (build, density) in ((single, 0.0), (legs, 0.0), (shared, NODAL))
         st, species = build(; nonlinear_rtol = 1e-12)
+        @test implicit_yee_em_diagnostics(st).surface_charge_change == (0, 0)
         check_step(st, species, 1 / 16; density)
         check_step(st, species, 1 / 32; density)
     end
@@ -80,6 +84,10 @@ end
     @test wall(st).counts == (2, 2)
     check_step(st, species, 1 / 8; density)
     @test wall(st).counts == (1, 0)
+    st, species = bounced()
+    @test wall(st) === nothing
+    check_step(st, species, 1 / 4; density)
+    @test wall(st).counts == (2, 2)
     st, species = mirrored(; max_wall_contacts = 2)
     check_step(st, species, 2; density)
     @test wall(st).counts == (2, 1)
@@ -232,8 +240,8 @@ end
     # Reflections add 4 and a background 2 to the number 1 or 2, and substeps add 128.
     schemas = map(build -> H._pyee_checkpoint_schema(first(build())), (single, legs, shared))
     @test schemas == (1, 1 + 128, 2 + 2)
-    schemas = map(build -> H._pyee_checkpoint_schema(first(build())), (folded, mirrored))
-    @test schemas == (1 + 4 + 2 + 128, 2 + 4 + 2)
+    schemas = map(build -> H._pyee_checkpoint_schema(first(build())), (bounced, folded, mirrored))
+    @test schemas == (1 + 4 + 2, 1 + 4 + 2 + 128, 2 + 4 + 2)
 end
 
 @testset "Invalid arguments are refused" begin

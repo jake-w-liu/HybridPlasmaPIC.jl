@@ -116,7 +116,7 @@ end
     rng = Xoshiro(0x62)
     for (T, span) in RANGES, trial = 1:30
         power = rand(rng, -span:span)
-        axis = trial % 5 == 0 ? (-24, 7, 0) : direction(rng)
+        axis = trial % 5 == 0 ? (-1, 0, 0) : direction(rng)
         b = axis .// isqrt(sum(abs2, axis))
         # The x axis is projected, or the y axis if the field is almost parallel to x.
         reference = abs(b[1]) < 0.9 ? 1 : 2
@@ -125,8 +125,9 @@ end
         first_axis = ntuple(i -> ((i == reference) - b[reference] * b[i]) / across, 3)
         second_axis = cross(b, first_axis)
         ρ, X = abs(draw(rng, T, power)), vector(rng, T, power)
-        # For every second centre, the first point is only the rounding error of the centre.
-        isodd(trial) && (X = T.(-Q(ρ) .* first_axis))
+        # For every second centre, a point at the start or after a quarter of the turn is only the
+        # rounding error of the centre.
+        isodd(trial) && (X = T.(-Q(ρ) .* (trial % 3 == 0 ? second_axis : first_axis)))
         B = T.(ldexp.(float.(axis), rand(rng, -span:span)))
         for (k, point) in enumerate(ring(X, ρ, B, 12))
             sine, cosine = T.(sincospi((k - 1) / promote_type(T, Float64)(6)))

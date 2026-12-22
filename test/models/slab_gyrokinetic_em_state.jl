@@ -60,6 +60,8 @@ damage(change, path...) = (saved, _) -> edit(change, saved, path...)
 up(x) = x + 1
 negative(x) = -x - 1
 gone(_) = nothing
+# All sampled pairs are called rejected, but the receipt keeps their work.
+idle(r) = edit(_ -> r.sampled_pairs, edit(_ -> (0, 0), r, :relaxed_pairs), :rejected_pairs)
 # One unit of energy moves from the perpendicular to the parallel motion.
 exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
 
@@ -88,6 +90,7 @@ exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
         (; COUPLED..., pair_collision_populations = (1, 3)) => (
             "pair collision counts are invalid" => damage(_ -> (0, 4), receipt, :relaxed_pairs),
             "counts or work bounds differ" => damage(_ -> 9, receipt, :rejected_pairs),
+            "counts or work bounds differ" => damage(idle, receipt),
             "counts or work bounds differ" => damage(_ -> Q(Inf), receipt, :energy_work_bound),
             "endpoint potential differs" => damage(up, opening, :canonical, 1, 1),
             "canonical endpoints or RNG differ" => damage(_ -> Xoshiro(9), :pair_rng),

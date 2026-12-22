@@ -99,7 +99,10 @@ space(; options...) = plasma(
 end
 
 @testset "Relativistic substeps on a line solve the midpoint equations" begin
-    check_step(chain(; nonlinear_rtol = 1e-12)..., STEP; density = NODAL)
+    st, species = chain(; nonlinear_rtol = 1e-12)
+    check_step(st, species, STEP; density = NODAL)
+    # The second step starts where the first one ended exactly, not at the stored place.
+    check_step(st, species, STEP / 2; density = NODAL)
     # Lorentz factors up to 7e5.
     check_step(chain(; speeds = (2^21, 2^19))..., STEP; density = NODAL)
 end
@@ -109,8 +112,21 @@ end
     check_step(plane(; max_orbit_segments = 4)..., STEP; density = UNIFORM)
 end
 
+# Heavy particles fly two cells along each axis in every substep. The centers and the edges of
+# their clouds pass nodes at seven different times, often together, which leaves eight pieces.
+function diagonal(max_orbit_segments)
+    masses = (2.0^60, 2.0^60)
+    st, species = space(; masses, max_orbit_segments, ready = false)
+    for (p, substeps) in zip(species, (2, 1)), d = 1:3
+        p.x[d] .= 0
+        p.v[d] .= 2 * SPACING[d] * substeps / STEP
+    end
+    return init!(st, species), species
+end
+
 @testset "Substeps in space solve the midpoint equations" begin
     check_step(space()..., STEP)
+    check_step(diagonal(8)..., STEP)
 end
 
 @testset "The inverse of the vacuum equations leaves one Krylov vector for each iteration" begin
@@ -325,6 +341,7 @@ end
         ["initial_domain", "residual_range"] =>
             (1e10, changed((st, _) -> amplify!(st.fields.E[2], 1e300), line(; heavy...))),
         ["initial_domain", "orbit_segment_limit"] => (STEP, plane(; max_orbit_segments = 3)),
+        ["initial_domain", "orbit_segment_limit"] => (STEP, diagonal(7)),
         ["initial_domain", "orbit_segment_limit"] => (1e30, plane()),
         ["endpoint_domain", "constraint_tolerance"] =>
             (STEP, changed(round!, line(; strict...))),
@@ -354,7 +371,9 @@ end
         "periodic axes or a 1D PEC cavity" => () -> direct(walls, last(plane())),
         "typed ordinary Vector" => () -> direct(st.g, Any[species...]),
         "one triangular cloud or one per tensor axis" => on(line; shape = (cloud(0.5),)),
-        "0 < half-width <= n*dx on axis 1" => on(line; shape = cloud(nextfloat(4.0))),
+        # Three rounded cells of 2.75/3 are shorter than 2.75.
+        "0 < half-width <= n*dx on axis 1" =>
+            on(line; cells = (3,), lengths = (2.75,), shape = cloud(2.75)),
         "0 < half-width <= n*dx on axis 2" => on(plane; shape = cloud.((0.5, 1.75))),
         "orbit_tiles applies to nonuniform" => on(line; orbit_tiles = 2),
         "requires particle_boundary=:periodic" => on(line; particle_boundary = :reject),

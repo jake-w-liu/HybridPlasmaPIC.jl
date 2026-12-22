@@ -225,9 +225,21 @@ end
         options = (; subcycles = 4, preconditioner = :hall_advection_chain)
         fast = check_step(plasma(CONDUCTING; resistivity = 1 / 16, options...)..., STEP)
         @test fast.linear_iterations <= 3 * fast.newton_iterations
+        # Without resistivity nothing warms cold electrons.
+        st, species = plasma(CONDUCTING; options...)
+        st.fields.pe .= 0
+        step!(st, species, STEP)
+        @test all(iszero, st.fields.pe) && st.last_report.solver.newton_iterations > 0
     end
     @testset "gyrotropic electrons" begin
-        check_step(plasma(GYROTROPIC; subcycles = 2, preconditioner = :hall)..., STEP)
+        options = (; subcycles = 2, preconditioner = :hall)
+        check_step(plasma(GYROTROPIC; options...)..., STEP)
+        # A plasma at rest leaves no residual, which its next step must accept.
+        st, species = plasma(GYROTROPIC; wave = 0, drift = REST, options...)
+        foreach(_ -> step!(st, species, STEP), 1:2)
+        ledger = st.last_report.gyrotropic_pressure
+        @test ledger.exact_perpendicular_residual == ledger.exact_parallel_residual == 0
+        @test st.step[] == 2 && all(==(1 / 2), st.fields.pe)
     end
 end
 
@@ -408,4 +420,10 @@ end
     end
     # The inverse of the first closure knows no conductivity, and each other one has its own.
     @test allunique(inverses)
+    # The ratio of the specific heats counts with all digits, also beyond those of the grid.
+    ratio = big(5) / 3
+    first_file, other_file = map((ratio, nextfloat(ratio))) do γ
+        content(EvolvingElectrons(γ), PCS())
+    end
+    @test !isequal(first_file, other_file)
 end
