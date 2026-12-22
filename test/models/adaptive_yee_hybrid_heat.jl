@@ -215,6 +215,7 @@ end
         "per_level must be a Bool" => substeps((base = 2, per_level = 1)),
         "require nonzero electron diffusivity" => substeps(2, zeros(8)),
         "require a fixed face diffusivity" => substeps(2, spitzer),
+        "require a fixed face diffusivity" => substeps(2, (; tensor = unit, displacement = 1 / 4)),
         "uncapped single pass" => entropy(; electron_diffusivity = 1, electron_heat_flux_cap = 1),
         "requires a scalar conductivity" => entropy(; electron_diffusivity = row),
         "exceeds its nodal capacity bound" => () -> step!(entropy(; electron_diffusivity = 64)()),

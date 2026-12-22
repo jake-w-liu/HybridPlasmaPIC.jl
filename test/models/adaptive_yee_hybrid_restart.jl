@@ -131,8 +131,11 @@ end
     )
     barotropic() = yee(UNIFORM, NEUTRAL, PATH; electron_pressure = 1)
     check_restart(barotropic, step!)
-    damage = put(raise, :phase, :electron_pressure, :ion_work)
-    check_damage(step!(barotropic()), "pressure state or work differs" => damage)
+    check_damage(
+        step!(barotropic()),
+        "configuration differs" => put(raise, :configuration, :electron_pressure),
+        "pressure state or work differs" => put(raise, :phase, :electron_pressure, :ion_work),
+    )
 end
 
 @testset "Local ion intervals" begin
