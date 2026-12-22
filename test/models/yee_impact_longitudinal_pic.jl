@@ -71,15 +71,15 @@ end
 end
 
 @testset "A constant force returns a particle to the wall that it left" begin
-    # Half of a cloud at a wall is in the field, which grows by less than 1/4000 up to the start.
-    # The particle falls by t^2. It lands after 1/256, and again as long after that.
-    falling = population(Float64, [2.0^-16], [0]; q = 1, weight = 0)
+    # Half of a cloud at a wall is in the field, so the particle falls by t^2. It lands after
+    # 2^-16, and again as long after that.
+    falling = population(Float64, [2.0^-32], [0]; q = 1, weight = 0)
     st, ps = start(falling; left = -4, walls = (0.5, 1), contacts = 2)
-    step!(st, ps, 9 / 1024)
+    step!(st, ps, 9 * 2.0^-18)
     @test diagnose(st, ps).last_wall_count == (2, 0)
     # The step ends at the top of the second bounce.
-    @test ps.x[1] ≈ [2.0^-20] atol = 2.0^-30
-    @test ps.v[1] ≈ [0] atol = 2.0^-17
+    @test ps.x[1] ≈ [2.0^-36] atol = 2.0^-50
+    @test ps.v[1] ≈ [0] atol = 2.0^-30
 end
 
 @testset "A charged particle bounces, restitution $e" for e in (1, 0.5)
