@@ -2,6 +2,7 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -77,6 +78,11 @@ const CASES = (
         drifting(2 / 3 * (0.5 + 2.5 * 0.36)),
         (;),
     ),
+    isotropic = (
+        FieldAlignedConductingElectrons(5 / 3; κ_parallel = 3, κ_perpendicular = 3),
+        drifting(2),
+        (;),
+    ),
     limited = (FluxLimitedConductingElectrons(5 / 3; kappa = 3, LIMIT...), spectral(p -> 3), REST),
     field_aligned_limited = (
         FieldAlignedFluxLimitedConductingElectrons(5 / 3; κ_parallel = 5, LIMIT...),
@@ -97,6 +103,17 @@ const CASES = (
     joint_faces = (
         JointFaceFluxLimitedConductingElectrons(5 / 3; kappa_parallel = 3, LIMIT...),
         through_faces(c -> 3 * (1 - c^2)),
+        REST,
+    ),
+    # A face also takes the mean of the conductivities at its two temperatures.
+    joint_Spitzer = (
+        JointFaceFluxLimitedConductingElectrons(
+            5 / 3;
+            kappa_parallel = 3,
+            reference_temperature = 1.2,
+            LIMIT...,
+        ),
+        through_faces(c -> 3 * (1 - c^2) * sum(p -> min(1, p / 1.2)^2.5, (1 + c, 1 - c)) / 2),
         REST,
     ),
 )
@@ -120,6 +137,149 @@ const IDEAL, CONDUCTING, LIMITED, FACES =
         @test close_to(E[1], imag.((name === :gyrotropic ? im * c : c) .* WAVE))
         @test close_to(E[2], drift * field[3]) && close_to(E[3], -drift * field[2])
         @test B == fill.(field, 4)
+    end
+    check_restart(() -> plasma(closure; options...), (st, ions) -> step!(st, ions, 1 / 8))
+end
+
+@testset "A damaged record of the electrons is refused" begin
+    merged(; fields...) = record -> merge(record, values(fields))
+    first_E(name) = record -> merge(record, (; name => (record.B[1], record.E[2], record.E[3])))
+    unstepped(name) = plasma(CASES[name][1]; CASES[name][3]...)
+    function stepped(name)
+        st, ions = unstepped(name)
+        step!(st, ions, 1 / 8)
+        return st, ions
+    end
+    conducting = [
+        "checkpoint pe must be stored as Array" => put(p -> view(p, :), :pe),
+        "checkpoint electron pressure must be finite and nonnegative" => put(-, :pe, 1),
+        "unsupported electron conduction checkpoint policy" => put(3, :conduction_policy_version),
+        "checkpoint transport_policy_version 2 ≠ 1" => put(2, :transport_policy_version),
+        "conduction tags require a flux-limited closure" => merged(; conduction_saturation = 0),
+        "Eforce must be stored as three Array" => put(E -> E[1:2], :Eforce),
+        "transport ion force must be finite" => put(NaN, :Eforce, 1, 1),
+        "Eforce must not alias other saved fields" => first_E(:Eforce),
+        "scalar checkpoint populations require q = 1" => put(2.0, :q),
+    ]
+    field_aligned = [
+        "unsupported field-aligned conduction checkpoint" => put(:x, :conduction_direction),
+        "field-aligned checkpoint field must be finite" => put(NaN, :E, 1, 1),
+        "nonzero magnetic direction" => put(B -> zero.(B), :B),
+    ]
+    limited = [
+        "unsupported flux-limited conduction checkpoint" => put(:x, :conduction_saturation),
+        "flux-limited checkpoint field must be finite" => put(NaN, :E, 1, 1),
+        "positive pressure or a wholly cold state" => put(0.0, :pe, 1),
+    ]
+    history(new, path...) = put(new, :conduction_history, path...)
+    faces = [
+        "unsupported face flux-limited conduction" => put(:x, :conduction_admission),
+        "face flux-limited checkpoint field must be finite" => put(NaN, :E, 1, 1),
+        "checkpoint fields must be independent" => first_E(:E),
+        "must match the accepted step" => history(raise, :step),
+        "energy, entropy or cap receipt" => history(one, :last, :cap_fraction_squared),
+        "map or warming counts" => history(raise, :last, :finite_entropy_maps),
+        "two maps per subcycle" => history(raise, :last, :maps),
+        "lacks a finite entropy domain" => history(zero, :last, :finite_entropy_maps),
+        "inconsistent face-conduction" => history(n -> n + 2, :last, :maps),
+        "must equal its cumulative history" => history(raise, :cumulative, :storage_energy),
+    ]
+    energy(new, path...) = put(new, :gyrotropic_history, path...)
+    gyrotropic = [
+        "unsupported gyrotropic pressure" => put(:x, :gyrotropic_policy),
+        "require ordinary matching Arrays" => put(p -> view(p, :), :parallel_pressure),
+        "gyrotropic electric field must be finite" => put(NaN, :E, 1, 1),
+        "require unit ion charge" => put(2.0, :q),
+        "initialize the evolving gyrotropic pressure" => energy(nothing),
+        "invalid gyrotropic initial energy" => energy(zero, :initial_energy),
+        "invalid gyrotropic pressure work receipt" => energy(raise, :last, :rk_defect),
+        "must match cumulative history" => energy(raise, :cumulative, :force_work),
+        "disagree with their energy history" => energy(raise, :initial_energy),
+    ]
+    for (name, cases) in pairs((; conducting, field_aligned, limited, faces, gyrotropic))
+        check_damage(stepped(name), cases...)
+    end
+    fresh = "unstepped face conduction has no thermal maps" => history(n -> n + 2, :last, :maps)
+    check_damage(unstepped(:faces), fresh)
+    fresh = "unadvanced gyrotropic pressure history" => energy(raise, :last, :force_work)
+    check_damage(unstepped(:gyrotropic), fresh)
+end
+
+@testset "The diagnostics measure how conduction evens out the temperature" begin
+    c, saturated = 1 / 2, p -> 0.3 * p * sqrt(4p)
+    # The part of the flux along x and the size of the flux where the pressure is p.
+    for (name, share, flux) in (
+        (:isotropic, 1, p -> 3c),
+        (:field_aligned, 0.5 + 2.5 * 0.36, p -> c),
+        (:limited, 1, p -> heat_flux(3, c, p)),
+        (:field_aligned_limited, 0.6, p -> heat_flux(3, c, p)),
+        (:field_aligned_Spitzer, 0.6, p -> heat_flux(3p^2.5, c, p)),
+    )
+        report = electron_conduction_diagnostics(plasma(CASES[name][1]; c, drift = 0)...)
+        hot, cold = 1 + c, 1 - c
+        F, f = flux(hot), flux(cold)
+        @testset let case = name
+            @test (report.scope, report.time, report.step) == (:instantaneous, 0, 0)
+            # The mean flux enters every node, because the wave has only one wavelength.
+            @test report.channel_dissipation ≈ 2CELL * share * c * (F + f) rtol = 64eps()
+            @test report.variance_rate ≈ -2 / 3 * report.channel_dissipation rtol = 64eps()
+            @test abs(report.adjoint_defect) <= 64eps()
+            @test abs(report.internal_energy_rate) <= 64eps()
+            if haskey(report, :entropy_rate)
+                target = 2CELL * share * c * (F / hot^2 + f / cold^2)
+                rate = CELL * share * (F + f) * (1 / cold - 1 / hot)
+                fraction = max(F / saturated(hot), f / saturated(cold))^2
+                @test report.entropy_domain === :positive
+                @test report.entropy_target ≈ target rtol = 64eps()
+                @test report.entropy_rate ≈ rate rtol = 64eps()
+                @test report.max_constitutive_cap_fraction_squared ≈ fraction rtol = 64eps()
+                @test report.max_prepared_cap_fraction_squared ≈ fraction rtol = 64eps()
+                defects = report.entropy_chain_defect + report.entropy_adjoint_defect
+                @test target + defects ≈ rate rtol = 64eps()
+            end
+        end
+    end
+    @test_throws "require a field-aligned or flux-limited" electron_conduction_diagnostics(
+        plasma(IDEAL)...,
+    )
+end
+
+# On a checkerboard every cell has two warmer or two colder neighbors along x and along y. With
+# the field along x half of the difference of the conductivities acts across it. A cell loses the
+# flux q through each of its faces, whose sizes along x and y are as four to three.
+@testset "The flux vector of a hot cell is limited as a whole and warms cold cells" begin
+    dt = 1 / 256
+    function half(hot, cold)
+        function euler(hot, cold)
+            # A cold cell has no harmonic mean and takes heat at the full conductivity.
+            mobility = iszero(cold) ? 1 : 4 * hot * cold / (hot + cold)^2
+            classical, cap = mobility * (hot - cold), hot^1.5
+            heat = dt / 2 * 14 * classical * cap / (cap + 5 * classical)
+            return hot - heat, cold + heat
+        end
+        return ((hot, cold) .+ euler(euler(hot, cold)...)) ./ 2
+    end
+    closure = JointFaceFluxLimitedConductingElectrons(
+        2.0;
+        kappa_parallel = 1,
+        kappa_perpendicular = 0.5,
+        electron_mass = 1,
+        alpha = 1,
+    )
+    for cold in (0.0, 0.5)
+        # The third axis has one cell, which exchanges no heat with itself.
+        g = FourierGrid((2, 2, 1), (1.0, 1.0, 1.0))
+        ions = ParticleSet{3,Float64}(4; m = 2.0^60)
+        load_lattice!(ions, (0.0, 0.0, 0.0), g.L, g.n)
+        set_density_weight!(ions, 1, g)
+        st = HybridStepper(g, HybridModel(closure; nfloor = 0.5), NGP(), 4)
+        st.fields.B[1] .= 1
+        st.fields.pe .= [1 cold; cold 1]
+        step!(init!(st, ions), ions, dt)
+        hot, warm = half(half(1.0, cold)...)
+        @test close_to(st.fields.pe, [hot warm; warm hot])
+        report = face_flux_conduction_diagnostics(st).last
+        @test (report.maps, report.warmed_cells) == (2, iszero(cold) ? 2 : 0)
     end
 end
 
