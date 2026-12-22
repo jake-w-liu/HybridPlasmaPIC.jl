@@ -265,6 +265,8 @@ function _mixed_pencil_transverse!(
     packed = _mixed_pencil_defer(failure) do
         _mixed_pencil_pack!(parent(op.physical), u, v, scale)
     end
+    # Zeros let the other ranks finish, so that they report this failure and no other.
+    packed === nothing || fill!(parent(op.physical), zero(Complex{T}))
     mul!(op.spectral, op.plan, op.physical)
     _mixed_pencil_apply_waves!(PencilArrays.global_view(op.spectral), op, (sign, a, b))
     ldiv!(op.physical, op.plan, op.spectral)
