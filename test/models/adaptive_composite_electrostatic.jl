@@ -177,6 +177,15 @@ end
     )
         check_rejected(() -> adapt!(st, species; options...), message, st, species)
     end
+    # On a torus, the largest difference of 0.36 is in the cell above the charge or left of it.
+    # The next one is 0.25. Here, both of these cells lie across a seam.
+    for (x, cell) in (([0.5, 3.75], (1, 1)), ([0.25, 0.5], (4, 1)))
+        others = [population(1, 1, [1], [x], [[0, 0, 0]])]
+        options = (; cells = (4, 4), periodic_neutrality = :neutralize)
+        torus, _ = model((:periodic, :periodic), others; options...)
+        adapt!(torus, others; limits(0.3, 0.0)...)
+        @test torus.mesh.refinements == ((0, cell),)
+    end
     # Cells of different materials stay apart.
     species = [population(1, 1, [1], [[1.25, 1.25]], [[0, 0, 0]])]
     layers = (; split = ((0, (1, 1)),), permittivity = [1, 1, 1, 2, 3, 4, 5])
