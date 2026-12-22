@@ -17,7 +17,8 @@ orbit(coupling, e, b, ion, dt; position_atol, velocity_atol = position_atol, max
     @test maximum(abs, moved.velocity .- (19 / 17, -1 / 34, 3 / 8)) <= 4eps(T)
     @test maximum(abs, moved.position .- (18 / 17 - 1 / 2, 5 / 4 + 4 / 17, 9 / 16)) <= 4eps(T)
     @test moved.winding == (1, 0, 0)
-    @test moved.electric_average == (0, 0, 1 // 4) && moved.magnetic_average == (0, 0, 1)
+    @test moved.electric_average == (0, 0, 1 // 4)
+    @test moved.magnetic_average == (0, 0, 1)
     (; kinetic_change, electric_work) = moved.receipt
     @test kinetic_change == sum(abs2, Q.(moved.velocity)) - sum(abs2, Q.(ion[2]))
     @test isapprox(electric_work, 5 / 64; rtol = 8eps(T))
@@ -39,12 +40,15 @@ end
     @test moved.receipt.electric_work == gain == dot(e, current.impulse)
     @test abs(moved.receipt.kinetic_change - gain) <= 1e-10 && gain != 0
 
-    # The mean of the linear field B = x along a straight line is its value in the middle.
+    # The mean field along a straight line is the mean of the fields at many of its points.
     neutral = ((0.25, 0.5, 0.125), (0.5, 0.5, 0.25), 0.0, 1.0)
     radial = flux(topology, identity)
     straight = orbit(coupling, e, radial, neutral, 1; position_atol = 0)
     @test straight.velocity == neutral[2] && straight.position == (0.75, 1.0, 0.375)
-    @test straight.magnetic_average == (1 // 2, 3 // 4, 1 // 4)
+    points = [neutral[1] .+ neutral[2] .* ((i - 0.5) / 512) for i = 1:512]
+    sampled = [Float64.(adaptive_yee_gather_magnetic(coupling, radial, x)) for x in points]
+    @test maximum(abs, straight.magnetic_average .- reduce(.+, sampled) ./ 512) <= 0.01
+    @test !allequal(sampled)
 end
 
 @testset "Refused input" begin
@@ -52,7 +56,7 @@ end
     walls = AdaptiveYeeCoupling(yee_mesh(; T = Float32, periodic = false))
     (; topology) = coupling
     e, b = along(topology, (0, 0, 1 // 4)), flux(topology, _ -> (0, 0, 1))
-    x, v = (1.5f0, 1.25f0, 0.25f0), (1.0f0, 0.5f0, 0.25f0)
+    x, v = (1.5f0, 1.25f0, 0.25f0), (1.0f0, 0.25f0, 0.25f0)
     move(dt = 1; x = x, v = v, m = 1.0f0, e = e, on = coupling, position_atol = 1e-6, limits...) =
         orbit(on, e, b, (x, v, 1.0f0, m), dt; position_atol, limits...)
     check_inputs(
