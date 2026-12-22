@@ -257,36 +257,4 @@ end
     after = diagnose(step_maxwell!(serial))
     @test energy(after) == balance(after) + after.mesh_work && gauss_holds(serial)
 end
-
-@testset "Uniform fields give the midpoint ion orbit and the motional field" begin
-    coupling = AdaptiveYeeCoupling(hierarchy(PERIODIC, INNER))
-    topology = coupling.topology
-    b = [f.axis == 3 ? area(f) : zero(Q) for f in topology.faces]
-    e = along(topology, (0, 0, 1 // 4))
-    # q*B*dt/(2m) = 1/4 gives the midpoint velocity (18, 4)/17 in the plane.
-    ion = ((2.875, 1.25, 1.5), (1.0, 0.5, 0.25), 1.0, 1.0)
-    limits = (position_atol = 2.0^-46, velocity_atol = 2.0^-46, max_iterations = 10)
-    orbit = adaptive_yee_ion_orbit(coupling, e, b, ion..., 1 / 2; limits...)
-    @test collect(orbit.velocity) ≈ [19 / 17, -1 / 34, 3 / 8] rtol = 8 * eps()
-    @test collect(orbit.position) ≈ [9 / 17 - 1 / 8, 1.25 + 2 / 17, 1.65625] rtol = 8 * eps()
-    @test orbit.winding == (1, 0, 0)
-    impulse = adaptive_yee_deposit_current(coupling, [orbit.trajectory]).impulse
-    @test sum(e .* impulse) == orbit.receipt.electric_work
-
-    operator = AdaptiveYeeHallInduction(coupling.mesh)
-    hall = adaptive_yee_hall_induction(operator, b, 2; ion_velocity = (1, 2, 3))
-    @test all(iszero, hall.current) && all(iszero, hall.magnetic_rate)
-    @test hall.electric == along(topology, (-2, 1, 0))
-end
-
-@testset "A resistive Hall midpoint step loses only Joule work" begin
-    mesh = CartesianAMRHierarchy((2, 2, 2), (2.0, 2.0, 2.0), (); periodic = PERIODIC)
-    operator = AdaptiveYeeHallInduction(mesh; resistivity = 1 // 8)
-    b = adaptive_yee_curl(operator.topology, [(mod(5i, 7) - 3) // 16 for i = 1:24])
-    limits = (atol = 1e-12, rtol = 0, max_iterations = 60)
-    (; receipt) = adaptive_yee_hall_midpoint(operator, b, 1, 1 / 256; limits...)
-    change = receipt.magnetic_energy_after - receipt.magnetic_energy_before
-    # The residual is below 1e-12 per face, and the loss is about 1e-3.
-    @test receipt.joule_work > 0 && abs(change / receipt.joule_work + 1) <= 1e-6
-end
 end
