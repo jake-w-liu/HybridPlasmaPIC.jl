@@ -1,0 +1,244 @@
+# Locks, checkpoints, rejected steps and invalid input of the models with charges on nodes.
+using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/planar_ngp.jl")
+
+pair(; options...) = init!(stepper(charged_pair(); mobile = [true, false], options...))
+
+# A list of populations that notes whether its model is locked while it is read.
+struct Watched{P} <: AbstractVector{P}
+    species::Vector{P}
+    model::PlanarNGPEMPICStepper
+    locked::Vector{Bool}
+end
+Base.size(list::Watched) = size(list.species)
+function Base.getindex(list::Watched, i::Int)
+    push!(list.locked, list.model.busy[])
+    return list.species[i]
+end
+
+@testset "An operation locks the model, and a locked model refuses all of them" begin
+    st = init!(calendar())
+    list = Watched(st.species, st, Bool[])
+    step!(st, list, 1 / 2)
+    @test !isempty(list.locked) && all(list.locked)
+    in_directory() do directory
+        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
+        for operate in (
+            electromagnetic_diagnostics,
+            (st, sets) -> charge_conservation_residual(st),
+            (st, sets) -> set_empic1d_schedule!(st; event_budget = 32),
+            (st, sets) -> save_checkpoint(raw, st, sets),
+            (st, sets) -> load_checkpoint!(st, sets, raw),
+            (st, sets) -> archive_run(archive, st, sets; rng_seed = 1),
+            (st, sets) -> load_archive!(st, sets, archive),
+            (st, sets) -> step!(st, sets, 0),
+            init!,
+        )
+            operate(st, st.species)
+            @test !st.busy[]
+            st.busy[] = true
+            @test_throws "already has an active operation" operate(st, st.species)
+            st.busy[] = false
+        end
+    end
+end
+
+now(value, path...) = damage(value, :state, :current, path...)
+function spoil(edit!)
+    return state -> (edit!(state.state.current); state)
+end
+const PLAIN = [
+    "missing required fields" => state -> Base.structdiff(state, (; geometry = 0)),
+    "schema, grid or configuration differs" => damage(2, :schema_version),
+    "checkpoint phase layout differs" => damage(nothing, :state),
+    "checkpoint phase layout differs" => damage(1, :state, :remark),
+    "boundary layout differs" => now(1, :remark),
+    "clock layout differs" => now(1.0, :clock, :next_h),
+    "timestep history is inconsistent" => now(1.0, :clock, :last_sub_dt),
+    "work layout differs" => now(0, :work, :work_used),
+    "cost layout differs" => now(-1, :costs, :trials),
+    "localization costs differ" => now(-1, :localization, :evaluations),
+    "counts or charge/mass differ" =>
+        spoil(current -> current.species[1] = merge(current.species[1], (; m = 2.0))),
+    "canonical node owners" => now(([2, 4], [1]), :owners),
+    "range charge or mean current differs" => spoil(current -> current.fields.Jx[1] += 1),
+    "field constraint differs" => spoil(current -> current.fields.Ex[1] += 9),
+    "measured energy or defect differs" => now(Q(3), :initial_energy),
+    "requires advancing exact clocks" => now(Q(0), :clock, :elapsed),
+    "requires its previous macro boundary" => damage(nothing, :state, :previous),
+    "replay macro duration differs" => damage(0.0, :state, :report, :requested),
+    "differs from exact macro replay" => damage(9, :state, :report, :attempts),
+]
+const RETIMED = [
+    "retimed checkpoint witnesses differ" => damage(nothing, :state, :retiming, :pending),
+    "nominal proposal is not represented" => damage((1, 1), :state, :retiming, :future, :interval),
+    "lacks its historical nominal proposal" => damage(nothing, :state, :retiming, :admission),
+    "nominal calendar rows differ" => now((last = Q[0], next = Q[1]), :calendar),
+    "phase differs from its pending interval" =>
+        spoil(current -> current.calendar.last[1] -= 1 // 8),
+]
+const SAMPLED = [
+    "deadlines must lie on their exact quantum" =>
+        spoil(current -> foreach(times -> times .+= 1 // 64, current.calendar)),
+]
+
+function retime!(st)
+    step!(st, 1 / 8)
+    return step!(set_empic1d_schedule!(st; species_dt = [1 / 4, 1 / 4]), 1 / 2)
+end
+# The table in docs/EMPIC_COUPLED_ERROR_CONTROL.md lists the number and the policy of each
+# schema. In two of the runs all intervals have the same length.
+const EQUAL = (; error_control = control(; h_min = 1 / 2))
+const SCHEMAS = (
+    (1, "", () -> pair(; EQUAL...), st -> step!(st, 1 / 2), PLAIN),
+    (2, "_nominal", () -> init!(calendar()), st -> step!(st, 1 / 2), []),
+    (3, "_retimed", () -> init!(calendar()), retime!, RETIMED),
+    (
+        4,
+        "_sampled_nominal",
+        () -> init!(calendar(; adaptive_nominal_quantum = 1 / 2, EQUAL...)),
+        st -> step!(st, 1 / 2),
+        SAMPLED,
+    ),
+)
+
+@testset "Each checkpoint schema continues its run and refuses damaged files" begin
+    @testset "schema $number" for (number, policy, fresh, advance!, refused) in SCHEMAS
+        st = fresh()
+        advance!(st)
+        state = H._checkpoint_state(st, st.species)
+        name = Symbol(:full_time_one_sided_ngp, policy)
+        @test (state.schema_version, state.phase_policy) == (number, name)
+        check_restart(fresh, advance!; refused)
+    end
+
+    st = pair()
+    in_directory() do directory
+        # A file also brings back what a run does not change.
+        path, saved = joinpath(directory, "seed"), saved_state(st)
+        save_checkpoint(path, st)
+        ps = first(st.species)
+        ps.id .+= 1
+        ps.tag .+= 1
+        ps.q, ps.m = 2, 3
+        load_checkpoint!(st, path)
+        @test isempty(differences(saved_state(st), saved))
+        seed = deserialize(path)
+        for (message, change) in (
+            "initialized seed phase differs" => now(1 / 4, :clock, :next_h),
+            "unexpected macro history" => damage((;), :state, :report),
+        )
+            serialize(path, change(seed))
+            check_rejected(() -> load_checkpoint!(st, path), message, st)
+        end
+    end
+    # No file shows that two arrays share their memory.
+    state = deepcopy(H._checkpoint_state(st, st.species))
+    shared = now(reshape(state.state.current.fields.Ey, 4), :fields, :Bz)(state)
+    restore() = H._restore_planar_ngp_checkpoint!(st, st.species, shared)
+    check_rejected(restore, "storage roles overlap", st)
+end
+
+@testset "Altered models and invalid input are rejected" begin
+    # Edit a new model, then advance it.
+    function after(edit!; act! = st -> step!(st, 1 / 2), model = pair)
+        return function ()
+            st = model()
+            edit!(st)
+            return act!(st)
+        end
+    end
+    act(act!) = after(st -> nothing; act!)
+    # Change the private record of the model after its first step.
+    record(change; act! = charge_conservation_residual) =
+        after(st -> (step!(st, 1 / 2); st.state = change(st.state)); act!)
+    build(species = charged_pair(); options...) =
+        () -> stepper(species; mobile = [true, false], options...)
+    nominal, vectors = (; species_dt = [1 / 2, 0], event_budget = 8), charged_pair()
+    views = map(vectors) do ps
+        x = map(array -> view(array, :), ps.x)
+        return ParticleSet{1,Float64}(x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
+    end
+    tiny = big"1e-400"
+    check_inputs(
+        "initialize the persistent NGP collection" => () -> step!(build()(), 1 / 2),
+        "population count is fixed" => act(st -> step!(st, st.species[1:1], 1)),
+        "population or backing identity changed" => act(st -> step_empic!(st, charged_pair(), 1)),
+        "charges and masses are fixed" => after(st -> st.species[1].m = 2),
+        "collection or Fourier configuration changed" => after(st -> st.inner.c = 3),
+        "field and clock identities are fixed" => after(st -> st.inner.Ey = zeros(4)),
+        "published state changed" => after(st -> st.inner.Ey[1] = 1),
+        "seed fields must be finite" => after(st -> st.inner.Ey[1] = NaN; act! = init!),
+        "duration must remain represented" => act(st -> step!(st, tiny)),
+        "requires the last macro duration" => act(st -> charge_conservation_residual(st, 1 / 4)),
+        "requires the last macro duration" => act(st -> charge_conservation_residual(st, tiny)),
+        "construct persistent NGP with species_dt" =>
+            act(st -> set_empic1d_schedule!(st; event_budget = 4)),
+        "requires represented pending intervals and sample" => after(
+            st -> st.state = damage(1.0, :current, :clock, :next_h)(st.state);
+            model = last(SCHEMAS)[3],
+        ),
+        "needs the preceding macro boundary" => record(damage(nothing, :previous)),
+        "lacks the last macro report" => record(damage(nothing, :report)),
+        "cumulative work differs from its final energy" =>
+            record(damage(Q(9), :current, :initial_energy); act! = st -> step!(st, 1 / 2)),
+        "ordinary Vector particle storage" => build(views),
+        "exact power-of-two periodic spacing" => build(; cells = grid(; cell = 3 / 4)),
+        "exact power-of-two periodic spacing" => build(; cells = grid(1)),
+        "unsupported coupled pair/metric/domain" =>
+            build(; error_control = merge(control(), (; domain = :cic_tsc_continuous_v1))),
+        "localization budgets must be positive" => build(; max_crossings = 0),
+        "charge atol must remain represented" => build(; charge_atol = tiny),
+        "impulse rtol must be below one" => build(; jump_rtol = 1),
+        "event_budget requires nominal species_dt" => build(; event_budget = 8),
+        "below the minimum shared interval" => build(; species_dt = [1 / 256, 0], event_budget = 8),
+        "requires species_dt and event_budget" => build(; adaptive_nominal_quantum = 1 / 8),
+        "quantum must be real" => build(; nominal..., adaptive_nominal_quantum = "1/8"),
+        "exact power of two within h_min" => build(; nominal..., adaptive_nominal_quantum = 3 / 16),
+    )
+
+    still, mobile = zeros(4), [true, false]
+    fields = (Ex = still, Ey = still, Bz = still)
+    advance(dt = 1 / 2; owners = nothing, seed = fields, proposal = control(), options...) =
+        () -> empic1d_ngp_macro(grid(), vectors, owners, seed, dt, proposal; mobile, options...)
+    long = control(; h_max = 1)
+    trial(species, horizon; seed = fields, options...) =
+        () -> empic1d_ngp_trial(grid(), species, nothing, seed, horizon, long; options...)
+    rows(last, next) = (last = Q[last, 0], next = Q[next, 0])
+    interval, start = (interval = (1 / 2, 0.0), budget = 8), Q(1 // 4)
+    planned(; options...) = advance(; nominal = interval, options...)
+    # In half a unit of time the field 2^1020 changes the velocity of this particle by 2^1024.
+    light = [particles([0], [0]; q = 32, weight = 0)]
+    check_inputs(
+        "not uniquely lifted for population 1" => trial([particles([1 / 2], [1])], 1),
+        "horizon exceeds its represented bounds" => trial(streams(), 2),
+        "nonfinite_velocity at" =>
+            trial(light, 1 / 2; seed = merge(fields, (; Ey = fill(2.0^1020, 4)))),
+        "macro duration must remain represented" => advance(tiny),
+        "time must remain represented" => advance(; time = tiny),
+        "clocks must be finite and nonnegative" => advance(; source_time = Q(-1)),
+        "next interval is outside its proposal" => advance(; next_h = 1),
+        "must match the finite planar grid" => advance(; charge_before = zeros(3)),
+        "changed the carried owner charge" => advance(; charge_before = ones(4)),
+        "macro mobility rows differ" => advance(; mobile = [true]),
+        "macro owner rows differ" => advance(; owners = [[1], [1]]),
+        "attempt budget exhausted" => advance(1; proposal = control(; trials = 1)),
+        "below its represented h_min" => advance(1 / 256),
+        "finite planar grid vectors" => advance(; seed = merge(fields, (; Ey = fill(NaN, 4)))),
+        "field_constraint at origin" => advance(; seed = merge(fields, (; Ex = [9.0, 0, 0, 0]))),
+        "requires a represented species proposal" => advance(; pending = (0.0, 0.0)),
+        "requires a closed nominal proposal" => advance(; nominal = (; budget = 8)),
+        "proposal is not represented" => advance(; nominal = (interval = (1 // 2, 0), budget = 8)),
+        "nominal calendar rows differ" => planned(; source_time = start),
+        "pending interval rows differ" => planned(; pending = (0.0,)),
+        "require zero calendar entries" => planned(; calendar = rows(0, 1)),
+        "nominal deadlines must be finite" =>
+            planned(; source_time = start, calendar = rows(1 // big(0), 1)),
+        "differs from the represented bounds" =>
+            planned(; source_time = start, calendar = rows(0, 1 // 2), pending = (0.0, 0.0)),
+    )
+    exhausted = ArgumentError("planar NGP localization evaluation budget exhausted")
+    @test_throws exhausted trial(streams(), 1 / 4; max_evaluations = 1)()
+end

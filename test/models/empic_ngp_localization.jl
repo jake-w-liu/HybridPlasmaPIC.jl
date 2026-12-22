@@ -3,30 +3,14 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/planar_ngp.jl")
 
-const Q = Rational{BigInt}
-grid(n = 4, T = Float64) = FourierGrid((n,), (T(n),))
-largest(f) = maximum(abs, f)
-
-function particles(x, u; w = zero(u), q = 1, T = Float64)
-    ps = ParticleSet{1,T}(length(x); q)
-    foreach(copyto!, (ps.x[1], ps.v[1], ps.v[2]), (x, u, w))
-    return ps
-end
-
-# On three or four cells of unit size, a central difference divided by 2*sin(2pi/n) is the
-# derivative of every mode, except for the mean and the alternating part, which it cannot see.
-# It also inverts itself, so this is the field of a density.
-function field(density)
-    n = length(density)
-    return (circshift(density, 1) .- circshift(density, -1)) ./ (4pi / n * sin(2pi / n))
-end
-
-# The larger part of the only other Fourier coefficient on such a grid.
-function amplitude(density)
-    n = length(density)
-    c = sum(density .* cis.(-2pi / n .* (0:n-1))) / n
-    return max(abs(real(c)), abs(imag(c)))
+# The largest part of the Fourier coefficients with the wave numbers k. The coefficient 1 and
+# its conjugate are the only ones that have a derivative on three or four cells.
+function amplitude(f, k = 1)
+    n = length(f)
+    coefficients = [sum(f .* cis.(-2pi / n * j .* (0:n-1))) / n for j in k]
+    return maximum(c -> largest(reim(c)), coefficients)
 end
 
 @testset "A transfer of charge changes only the field in Gauss's law" begin
@@ -34,21 +18,32 @@ end
         ([1, -1 / 2, -1 / 2], [-1 / 4, 1, -3 / 4]),
         ([1, -1 / 2, 1 / 4, -3 / 4], [0, 1 / 2, 1 / 2, -1]),
     )
-    # Two of the scales lie at the ends of the number range.
+    # Cells of size 2 double the field. Two of the scales lie at the ends of the number range.
     for (before, after) in transfers, scale in (1.0, 2.0^-1015, 2.0^1016)
         n = length(before)
-        old, new = field(before) .+ 1 / 2, field(after) .+ 1 / 2
-        jump = empic1d_charge_jump(grid(n), scale .* old, scale .* before, scale .* after)
-        @test largest(jump.electric_after ./ scale .- new) <= 8eps()
-        @test largest(jump.impulse ./ scale .- field(before .- after)) <= 8eps()
-        receipts = (jump.gauss.before, jump.gauss.after, jump.continuity)
-        for (receipt, density) in zip(receipts, (before, after, after .- before))
-            @test Float64(receipt.scale / Q(scale)) ≈ amplitude(density) rtol = 8eps()
+        old, new = 2 .* field(before) .+ 1 / 2, 2 .* field(after) .+ 1 / 2
+        input = (old, before, after)
+        jump = empic1d_charge_jump(grid(n; cell = 2), map(f -> scale .* f, input)...)
+        @test largest(jump.electric_after ./ scale .- new) <= 16eps()
+        @test largest(jump.impulse ./ scale .- (old .- new)) <= 16eps()
+        receipts = (
+            jump.gauss.before => amplitude(before),
+            jump.gauss.after => amplitude(after),
+            jump.continuity => amplitude(after .- before),
+            jump.excluded.impulse => amplitude(old .- new),
+            jump.excluded.field => max(amplitude(old, 0:n-1), amplitude(new, 0:n-1)),
+            jump.realness => largest(old .- new),
+            jump.dc_charge.admission => max(largest(before), largest(after)),
+        )
+        for (receipt, size) in receipts
+            @test Float64(receipt.scale / Q(scale)) ≈ size rtol = 16eps()
             @test receipt.residual <= 16eps() * receipt.scale
+            @test receipt.bound == 64Q(eps()) * receipt.scale
         end
         work = map(value -> Float64(value / Q(scale)^2), jump.work)
-        @test work.used ≈ (sum(abs2, old) - sum(abs2, new)) / 2 atol = 8eps()
-        @test work.field_change ≈ -work.used atol = 8eps()
+        @test work.field_before ≈ sum(abs2, old)
+        @test work.used ≈ sum(abs2, old) - sum(abs2, new) atol = 64eps()
+        @test work.field_change ≈ -work.used atol = 64eps()
     end
 
     # An alternating density has no field on an even grid.
@@ -63,23 +58,45 @@ function first_change(x, u, T = Float64; w = 0, E = 0, B = 0, h = 1, owners = no
     return empic1d_ngp_localize(grid(4, T), species, owners, fields..., h; options...)
 end
 
+# The same for an interval of the length 1/2 whose exact end is not a number.
+function inexact_change(source_gap; E = 0.0)
+    fields, budget = (fill(E, 4), zeros(4)), H._EMPIC1DNGPLocalizationBudget(100, 1)
+    return H._empic1d_ngp_localize(
+        grid(),
+        [particles([0], [1])],
+        nothing,
+        fields...,
+        1 / 2,
+        budget;
+        mobile = [true],
+        h_min = 1 / 2,
+        position_atol = 0,
+        position_rtol = 8eps(),
+        clock_atol = 0,
+        clock_rtol = 8eps(),
+        source_gap,
+    )
+end
+
 @testset "The first change of a node is found to the last bit" begin
-    # The end of the cell and the time to reach it.
+    # The end of the cell, the time to reach it, and how often the search needs a position.
+    # Only a particle that slows down could reach both ends of its cell.
     exact = [
-        (0, 1, (;), 1 // 2, 1 // 2),
-        (0, -3, (;), -1 // 2, 1 // 6),
-        (0, 0, (; E = 4), 1 // 2, 1 // 2),
-        (0, 0, (; w = -2, B = 2), -1 // 2, 1 // 2),
-        (0, 3 / 2, (; E = -2), 1 // 2, 1 // 2),
-        (0, 1 / 2, (;), 1 // 2, 1 // 1),
-        (1 / 2, 1, (; owners = [[1]]), 1 // 2, 0 // 1),
+        (0, 1, (;), 1 // 2, 1 // 2, 1),
+        (0, -3, (;), -1 // 2, 1 // 6, 1),
+        (0, 0, (; E = 4), 1 // 2, 1 // 2, 1),
+        (0, 0, (; w = -2, B = 2), -1 // 2, 1 // 2, 1),
+        (0, 3 / 2, (; E = -2), 1 // 2, 1 // 2, 2),
+        (0, 1 / 2, (;), 1 // 2, 1 // 1, 1),
+        (1 / 2, 1, (; owners = [[1]]), 1 // 2, 0 // 1, 0),
     ]
-    for (x, u, options, cut, time) in exact
-        plan = first_change(x, u; options...)
+    for (x, u, options, cut, time, evaluations) in exact
+        plan = first_change(x, u; max_evaluations = max(evaluations, 1), options...)
         low, high = plan.phase.bracket
         @test only(plan.phase.roots).exact == time && plan.duration == low
         @test low <= time <= high <= nextfloat(low) && (low == high) == (Float64(time) == time)
         @test only(plan.crossings).direction == sign(cut)
+        @test plan.phase.evaluations == evaluations
         position = only(only(plan.phase.positions).heun)
         lifted = (position.wrapped, position.lifted, position.winding)
         @test lifted == (mod(cut, 4), cut, fld(cut, 4))
@@ -93,16 +110,19 @@ end
         position = only(only(plan.phase.positions).heun)
         @test position.wrapped == 1 / 2 && position.pin == 1 // 2 - travel(low)
     end
+    # The interval ends 2^-60 after t = 1/2, and the change occurs at half of this time.
+    plan = inexact_change(1 // 2 + Q(2)^-60; E = -2.0^-58)
+    @test plan.phase.bracket == (1 / 2, nextfloat(1 / 2))
     # The particle turns round before the end of its cell.
     plan = first_change(0, 1; E = -2, h = 3 / 4)
     @test isempty(plan.crossings) && plan.phase.bracket === nothing && plan.duration == 3 / 4
     euler, heun = map(only, only(plan.phase.positions))
     @test (euler.ideal, heun.ideal) == (3 // 4, 3 // 16) && heun.wrapped == 3 / 16
 
-    # Two particles change their nodes at the same irrational time and a third one later.
-    species = [particles([0, 5 / 4, 2], [0, 0, 1 / 2])]
-    plan = empic1d_ngp_localize(grid(), species, nothing, [2.0, 1, 0, 0], zeros(4), 1)
-    @test [(row.particle, row.direction) for row in plan.crossings] == [(1, 1), (2, 1)]
+    # Two particles change their nodes at the same irrational time and the first one later.
+    species, E = [particles([2, 0, 5 / 4], [1 / 2, 0, 0])], [2.0, 1, 0, 0]
+    plan = empic1d_ngp_localize(grid(), species, nothing, E, zeros(4), 1; max_crossings = 3)
+    @test [(row.particle, row.direction) for row in plan.crossings] == [(2, 1), (3, 1)]
     @test plan.phase.root_candidates == 3
 end
 
@@ -111,7 +131,7 @@ crossing(particle, id, direction; population = 1) =
 
 @testset "A particle takes its charge to the next node" begin
     g, mobile = grid(), [true, false]
-    pair, fixed = particles([0, 0], [1, -1]), particles([0], [0]; q = -2)
+    pair, fixed = charged_pair()
     pair.id .= [11, 12]
     plan = empic1d_ngp_localize(g, [pair, fixed], nothing, zeros(4), zeros(4), 1; mobile)
     @test plan.duration == 1 / 2 && plan.crossings == [crossing(1, 11, 1), crossing(2, 12, -1)]
@@ -143,12 +163,11 @@ end
     group(x, u, E; options...) =
         () -> empic1d_ngp_localize(grid(), [particles(x, u)], nothing, E, zeros(4), 1; options...)
     check_inputs(
-        "reached a grazing event" => change(0, 1; E = -1),
+        "reached a grazing event" => change(0, 2; E = -4),
         "reached a grazing event" => change(1 / 2, 0; E = 1, owners = [[1]]),
         "reverses or lacks an outgoing velocity" => change(0, -1 / 8; E = 4),
         "events overlap at grid time precision" => group([0, 2], [0, sqrt(1 / 2)], [2.0, 0, 0, 0]),
         "crossing budget exhausted" => group([0, 0], [1, 1], zeros(4); max_crossings = 1),
-        "evaluation budget exhausted" => change(0, 0; E = 2, max_evaluations = 1),
         "event is below h_min" => change(0, 3; h_min = 1 / 4),
         "exceeds its clock bound" => change(0, 3; clock_rtol = 0),
         "pin exceeds its position bound" => change(0, 3; position_rtol = 0),
@@ -157,6 +176,9 @@ end
         "horizon requires dt = 0 or" => change(0, 1; h = floatmin()),
         "accepted time bounds" => change(0, 1; h = 1 / 8, h_min = 1 / 4),
         "h_min requires dt = 0 or" => change(0, 1; h_min = floatmin()),
+        "exceeds its exact source gap" => () -> inexact_change(Q(1 // 4)),
+        "horizon cannot be enclosed" => () -> inexact_change(Q(2)^1024),
+        "horizon cannot be enclosed" => () -> inexact_change(Q(floatmax()) + 1),
         "mobility rows differ" => change(0, 1; mobile = [true, true]),
         "fields must match the grid" => group([0], [1], zeros(3)),
         "fields must be finite" => change(0, 1; B = NaN),
@@ -168,18 +190,17 @@ end
         "owner rows differ" => change(0, 1; owners = [[1, 1]]),
         "does not touch its represented position" => change(0, 1; owners = [[3]]),
     )
+    exhausted = ArgumentError("planar NGP localization evaluation budget exhausted")
+    @test_throws exhausted first_change(0, 3 / 2; E = -2, max_evaluations = 1)
 
     pair, fixed = particles([1 / 2, 7 / 2], [1, -1]), particles([0], [0]; q = -2)
     pair.id .= [11, 12]
     both, moving, nodes = [pair, fixed], [true, false], [[1, 1], [1]]
     event(rows...; g = grid(), owners = nodes, sets = both, mobile = moving) =
         () -> empic1d_charge_jump(g, zeros(g.n), sets, owners, collect(rows); mobile)
-    heavy, spoiled = particles([0], [0]; q = 2), particles([0], [0]; q = Inf)
-    heavy.weight .= floatmax()
-    negative = particles([0], [0])
-    negative.weight .= -1
     single(ps, g = grid()) = event(; g, owners = nothing, sets = [ps], mobile = [true])
-    start, still = [particles([0, 0], [1, -1]), fixed], zeros(4)
+    start, still, short = charged_pair(), zeros(4), deepcopy(both)
+    resize!(short[1].x[1], 1)
     localize(horizon) =
         empic1d_ngp_localize(grid(), start, nothing, still, still, horizon; mobile = moving)
     complete(plan, sets = both; g = grid()) = () -> empic1d_charge_jump(g, still, sets, plan)
@@ -191,14 +212,15 @@ end
         "an exact cut and outgoing velocity" => event(crossing(1, 11, -1)),
         "disagrees with the incoming owner" => event(crossing(1, 11, 1); owners = [[2, 1], [1]]),
         "mobility rows differ" => event(; mobile = [true]),
-        "charges must be finite" => single(spoiled),
-        "weights must be finite and nonnegative" => single(negative),
-        "event density cannot be stored" => single(heavy),
+        "charges must be finite" => single(particles([0], [0]; q = Inf)),
+        "weights must be finite and nonnegative" => single(particles([0], [0]; weight = -1)),
+        "event density cannot be stored" => single(particles([0], [0]; q = 2, weight = floatmax())),
         "at least two finite periodic cells" => single(particles([0], [0]), grid(1)),
-        "power-of-two periodic spacing" => single(particles([0], [0]), FourierGrid((4,), (3.0,))),
-        "jump grid differs" => complete(localize(1); g = FourierGrid((4,), (8.0,))),
+        "power-of-two periodic spacing" => single(particles([0], [0]), grid(; cell = 3 / 4)),
+        "jump grid differs" => complete(localize(1); g = grid(; cell = 2)),
         "jump requires a crossing" => complete(localize(1 / 4)),
         "jump populations differ" => complete(localize(1), [pair]),
+        "particle array x1 must use one-based axes" => complete(localize(1), short),
         "differ from the accepted endpoint" => complete(localize(1), [fixed, pair]),
     )
 
@@ -217,7 +239,7 @@ end
             transfer([1.1, 0, -1.1, 0]; E = fill(2.0^53, 4), charge_atol = 10, rtol = 2.0^-60),
         "charge spectrum cannot be stored" =>
             transfer([huge, 0, -huge, 0]; before = [-huge, 0, huge, 0]),
-        "impulse spectrum cannot be stored" => transfer(step; g = FourierGrid((4,), (1e10,))),
+        "impulse spectrum cannot be stored" => transfer(step; g = grid(; cell = 2.5e9)),
         "jump field cannot be stored" => transfer(step; E = fill(huge, 4)),
         "must match the planar grid" => transfer(zeros(3)),
         "jump inputs must be finite" => transfer(fill(NaN, 4)),
@@ -225,4 +247,14 @@ end
         "rtol must be below one" => transfer(zeros(4); rtol = 1),
         "a finite planar Fourier operator" => transfer(zeros(4); g = leaking),
     )
+    set_zero_subnormals(true)
+    try
+        check_inputs(
+            "NGP localization requires nearest rounding" => change(0, 1),
+            "NGP events require nearest rounding" => event(),
+            "charge jump requires nearest rounding" => transfer(zeros(4)),
+        )
+    finally
+        set_zero_subnormals(false)
+    end
 end

@@ -1,57 +1,24 @@
 # Particles that carry their charge from node to node, with the complete Maxwell equations.
 # A step ends its smooth intervals where a particle changes its nearest node or, on request,
 # at a deadline of a species.
-using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
-const H = HybridPlasmaPIC
+using HybridPlasmaPIC, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/planar_ngp.jl")
 
-const Q = Rational{BigInt}
-grid() = FourierGrid((4,), (4.0,))
-largest(f) = maximum(abs, f)
-
-function particles(x, u; w = zero(u), weight = 1, q = 1, m = 1)
-    ps = ParticleSet{1,Float64}(length(x); q, m)
-    foreach(copyto!, (ps.x[1], ps.v[1], ps.v[2]), (x, u, w))
-    ps.weight .= weight
-    return ps
-end
-# Two charges leave a node in opposite directions, and a fixed charge balances them there.
-charged_pair() = [particles([0, 0], [1, -1]), particles([0], [0]; q = -2)]
-# Coincident streams of opposite charge feel no field, so all their motion is rational.
-streams() = [particles([1 / 2, 7 / 2], [1, -1]; q) for q in (1, -1)]
-
-# An interval is accepted if its two stages agree within `tol`.
-control(tol = 1 / 2; h_min = 1 / 128, h_max = 1 / 2, trials = 128) = (
-    pair = :projected_euler_heun_v1,
-    metric = :component_max_v1,
-    domain = :ngp_planar_one_sided_v1,
-    atol = (x = tol, v = tol, E = tol, B = tol, clock = 128eps()),
-    rtol = (x = 0.0, v = 0.0, E = 0.0, B = 0.0, clock = 0.0),
-    h_min = h_min,
-    h_max = h_max,
-    max_trials = trials,
-    max_force_evals = 100_000,
-    max_deposits = 1_000_000,
-    max_fft_calls = 100_000,
-    max_report_cells = 2_000_000,
-)
-stepper(species; error_control = control(), options...) =
-    PlanarNGPEMPICStepper(grid(), species; error_control, options...)
-
-# On four cells of unit size the central difference, times pi/2, is the exact derivative of
-# every mode, except for the mean and the alternating part, which it cannot see. Its inverse
-# has the same form and gives the field of a density.
+# On four cells of unit size: the derivative without the alternating part, the total of an
+# amount at each node, and the larger part of the only Fourier coefficient with a derivative.
+const ALTERNATING = [1, -1, 1, -1]
 slope(f) = pi / 4 .* (circshift(f, -1) .- circshift(f, 1))
-field(density) = (circshift(density, 1) .- circshift(density, -1)) ./ pi
 nodal(amount, node) = [sum(amount[node.==j]) for j = 1:4]
+coefficient(f) = max(abs(f[1] - f[3]), abs(f[2] - f[4])) / 4
 
 # The rates of change of both velocities, of Ex, Ey and Bz, and of the time integral of Jy
 # while every particle keeps its node. Ex loses the mean current. The alternating part of Jy
 # drops out, because the derivatives cannot balance it.
 function rates((u, w, Ex, Ey, Bz), node, charge, force, c)
-    Jy, alternating = nodal(charge .* w, node), [1, -1, 1, -1]
-    Jy .-= alternating .* sum(alternating .* Jy) ./ 4
+    Jy = nodal(charge .* w, node)
+    Jy .-= ALTERNATING .* sum(ALTERNATING .* Jy) ./ 4
     return (
         force .* (Ex[node] .+ w .* Bz[node]),
         force .* (Ey[node] .- u .* Bz[node]),
@@ -104,13 +71,16 @@ end
     @test largest(inner.Ex .- 1 / 8 .- field(nodal(charge, node))) <= 8eps()
     seed = charge_conservation_residual(st, 0; details = true)
     @test iszero(seed.absolute) && iszero(seed.duration) && iszero(charge_conservation_residual(st))
-    changed = 0
+    # The sum reads the change of the charge and the current at each node.
+    @test seed.fft_closure === nothing && seed.observation_costs.report_cells == 8
+    changed, costs, searches = 0, seed.replay_costs, (evaluations = 0, root_candidates = 0)
     for step = 1:2
-        before, rho = state(), copy(inner.rho_np1)
+        before, rho, scale = state(), copy(inner.rho_np1), 0.0
         step_empic!(st, 1 / 2)
         report = electromagnetic_diagnostics(st; macro_continuity = true)
+        history = report.last_ngp_macro
         Jx = Jy = zeros(4)
-        for row in report.last_ngp_macro.accepted
+        for row in history.accepted
             h, d = row.duration, rem.(x .- node .+ 1, 4, RoundNearest)
             a = force .* (y[3][node] .+ y[2] .* y[5][node])
             time = min.(leaving.(d, y[1], a, 1), leaving.(d, y[1], a, -1))
@@ -128,8 +98,9 @@ end
             @test all(time[node.==after] .> h)
             changed += count(node .!= after)
             node = after
-            jump = field(nodal(charge, node) .- old)
-            y = (smooth[1], smooth[2], smooth[3] .+ jump, smooth[4:6]...)
+            jump = nodal(charge, node) .- old
+            scale += coefficient(jump)
+            y = (smooth[1], smooth[2], smooth[3] .+ field(jump), smooth[4:6]...)
         end
         @test largest(rem.(all_of(ps -> ps.x[1]) .- x, 4, RoundNearest)) <= 64eps()
         @test maximum(map((a, b) -> largest(a .- b), state(), y[1:5])) <= 64eps()
@@ -140,28 +111,46 @@ end
         clock, gained = report.clock, energy(state()) - energy(before)
         @test (clock.source_time, clock.step) == (step // 2, step)
         @test abs(clock.time - step / 2) <= 8eps() && clock.elapsed ≈ step / 2
-        @test Float64(report.last_ngp_macro.work.total_defect) ≈ gained atol = 64eps()
+        @test Float64(history.work.total_defect) ≈ gained atol = 64eps()
 
         # The smooth current and the jumps together change the longitudinal field.
-        receipt = report.macro_continuity
-        @test receipt.charge_delta == Q.(inner.rho_np1) .- Q.(rho)
+        receipt, delta = report.macro_continuity, Q.(inner.rho_np1) .- Q.(rho)
+        @test receipt.charge_delta == delta
+        @test receipt.dc.charge_delta == sum(delta) / 4
+        @test receipt.nyquist.charge_delta == sum(ALTERNATING .* delta) / 4
         @test largest(Float64.(receipt.impulse) .- before[3] .+ inner.Ex) <= 64eps()
-        @test receipt.absolute <= 16eps() && receipt.duration == 1 / 2
+        @test Float64(receipt.dc.impulse) ≈ sum(before[3] .- inner.Ex) / 4 atol = 16eps()
+        @test receipt.duration == 1 / 2
+        @test receipt.elapsed == sum(row -> Q(row.duration), history.accepted)
+        @test receipt.absolute <= 16eps() && receipt.relative * receipt.scale == receipt.absolute
+        @test Float64(receipt.scale) ≈ scale rtol = 64eps()
+        @test receipt.component_bound == 64Q(eps()) * receipt.scale
         @test isequal(charge_conservation_residual(st, 1 / 2; details = true), receipt)
         @test charge_conservation_residual(st) == receipt.relative
+
+        # The costs of the steps add up. The sum over a step has to repeat it.
+        spent = map(+, history.costs, history.publication_costs)
+        costs, searches = map(+, costs, spent), map(+, searches, history.localization)
+        @test report.costs == costs && report.localization == searches
+        @test receipt.replay_costs == spent && receipt.observation_costs.report_cells == 8
     end
     @test changed >= 3
+
+    # Two cells have no derivative. The charge feels only the field of the mean current 1/2.
+    pair = [particles([0], [1]), particles([1], [0]; q = -1)]
+    step!(init!(stepper(pair; cells = grid(2), mobile = [true, false])), 1 / 4)
+    @test pair[1].x[1] == [1 / 4] && pair[1].v[1] == [1 - 1 / 64]
 end
+
+last_step(st) = electromagnetic_diagnostics(st).last_ngp_macro
 
 @testset "An interval is repeated with half its length if it fails" begin
     # The pair reaches the cuts at t = 1/2. The charge at the nodes is then (-2, 1, 0, 1) and
     # the field 2/pi slows both particles. Its Euler and Heun positions differ by h^2/pi.
     tol = 0.006
     st = stepper(charged_pair(); error_control = control(tol), mobile = [true, false])
-    init!(st)
-    step!(st, 1)
-    report = electromagnetic_diagnostics(st)
-    history = report.last_ngp_macro
+    step!(init!(st), 1)
+    report, history = electromagnetic_diagnostics(st), last_step(st)
     @test [row.duration for row in history.accepted] == [1 / 2; fill(1 / 8, 4)]
     @test [row.horizon for row in history.rejected] == [1 / 2, 1 / 4]
     for (row, h) in zip(history.rejected, (1 / 2, 1 / 4))
@@ -182,22 +171,43 @@ end
     @test work.coupling_defect ≈ 4 / pi^2 + v^2 - 1 atol = 16eps()
     @test work.total_defect ≈ work.coupling_defect atol = 16eps()
 
-    # A particle must not travel a quarter of the period in one interval.
-    st = stepper(streams(); error_control = control(; h_max = 1))
-    init!(st)
-    step!(st, 1)
-    history = electromagnetic_diagnostics(st).last_ngp_macro
+    # A change after t = 1/4 shortens the first attempt. The mean current 1/4 slows the particle
+    # by 1/128 in this time, but only in the second stage. The next attempt lasts 1/8. Two such
+    # intervals end just before the change.
+    options = (; error_control = control(1 / 256; h_min = 2.0^-20), neutrality = :neutralize)
+    history = last_step(step!(init!(stepper([particles([1 / 4], [1])]; options...)), 1 / 2))
+    row = first(history.rejected)
+    @test (row.horizon, row.failure.duration) == (1 / 2, 1 / 4)
+    @test Float64(row.failure.defect) ≈ 2 && first(history.accepted).horizon == 1 / 8
+
+    # A particle must not travel a quarter of the period in one interval. Such an attempt only
+    # reads the charge of the four particles and fills one entry of the report.
+    long = control(; h_max = 1)
+    history = last_step(step!(init!(stepper(streams(); error_control = long)), 1))
     @test [row.duration for row in history.accepted] == [0, 1 / 2, 1 / 2]
-    failure = only(history.rejected).failure
+    row = only(history.rejected)
+    failure = row.failure
     @test (failure.reason, failure.population, failure.particle) == (:travel, 1, 1)
     @test failure.duration == 1
+    @test row.costs == merge(map(zero, row.costs), (deposits = 4, report_cells = 1))
+
+    # The rest of the step after a change lies between two numbers, here closer to the upper or
+    # to the lower one. The next interval takes the lower one, but the exact clock counts all.
+    for (start, closer) in ((0.2, >), (0.21, <))
+        pair = [particles([start], [3 / 4]; q) for q in (1, -1)]
+        st = step!(init!(stepper(pair; error_control = long)), 1)
+        change, rest = last_step(st).accepted
+        @test rest.gap == 1 - Q(change.duration) && closer(Q(Float64(rest.gap)), rest.gap)
+        @test rest.duration < rest.gap < nextfloat(rest.duration)
+        @test electromagnetic_diagnostics(st).clock.source_time == 1
+    end
 end
 
-calendar(; options...) =
-    stepper(streams(); species_dt = [1 / 2, 3 / 4], event_budget = 64, options...)
-
 @testset "Each species follows its own deadlines" begin
-    st = init!(calendar())
+    # The first step makes two decisions, the pending change at its start and one interval.
+    st = init!(calendar(; event_budget = 3))
+    check_rejected(() -> step!(st, 1 / 2), "decision/interval budget exhausted", st)
+    st = init!(calendar(; event_budget = 4))
     look() = electromagnetic_diagnostics(st)
     deadlines(report) = (report.last_deadline, report.next_deadline)
     @test look().owners == [[2, 1], [2, 1]]
@@ -209,13 +219,14 @@ calendar(; options...) =
     @test first_row.duration == 0
     @test [(row.from, row.to) for row in first_row.crossings] == [(1, 4), (1, 4)]
     @test deadlines(report) == ([0, 0], [1 // 2, 3 // 4]) && report.owners == [[2, 4], [2, 4]]
-    @test (report.species_dt, report.event_budget) == ((1 / 2, 3 / 4), 64)
+    @test (report.species_dt, report.event_budget) == ((1 / 2, 3 / 4), 4)
 
-    # A new interval begins at the next deadline. The budget counts decisions and intervals.
-    set_empic1d_schedule!(st; species_dt = [3 / 4, 1 / 2], event_budget = 2)
-    @test look().pending_species_dt == (1 / 2, 3 / 4)
-    check_rejected(() -> step!(st, 1 / 2), "decision/interval budget exhausted", st)
+    # A new interval begins at the next deadline. Without a change the model stays the same.
+    set_empic1d_schedule!(st; species_dt = [1 / 2, 3 / 4])
+    @test !haskey(look(), :pending_species_dt)
+    set_empic1d_schedule!(st; species_dt = [3 / 4, 1 / 2], event_budget = 63)
     set_empic1d_schedule!(st; event_budget = 64)
+    @test (look().pending_species_dt, look().event_budget) == ((1 / 2, 3 / 4), 64)
     step!(st, 1 / 2)
     report = look()
     @test deadlines(report) == ([1 // 2, 3 // 4], [5 // 4, 5 // 4])
@@ -232,6 +243,12 @@ calendar(; options...) =
     @test deadlines(report) == ([7 // 2, 15 // 4], [17 // 4, 17 // 4])
     @test all(iszero, report.work)
 
+    # A change before the first step holds from the start.
+    st = set_empic1d_schedule!(init!(calendar()); species_dt = [1 / 4, 1 / 4])
+    @test look().pending_species_dt == (0, 0) && look().admission_schedule === nothing
+    step!(st, 1 / 2)
+    @test deadlines(look()) == ([1 // 4, 1 // 4], [1 // 2, 1 // 2])
+
     # Intervals that follow the accuracy of the last step stay on multiples of a quantum.
     st = init!(calendar(; adaptive_nominal_quantum = 1 / 8))
     step!(st, 1 / 8)
@@ -246,30 +263,43 @@ calendar(; options...) =
 end
 
 @testset "One attempt and an empty step do not change the input" begin
-    species, still = charged_pair(), zeros(4)
-    fields, mobile = (Ex = still, Ey = still, Bz = still), [true, false]
-    trial = empic1d_ngp_trial(grid(), species, nothing, fields, 1 / 2, control(); mobile)
-    @test (trial.smooth.dt, trial.phase.source_time) == (1 / 2, 1 // 2)
-    @test largest(trial.phase.fields.Ex .- field([-2, 1, 0, 1])) <= 4eps()
-    @test trial.phase.owners == [[2, 4], [1]] && trial.phase.species[1].x[1] == [1 / 2, 7 / 2]
-    @test species[1].x[1] == [0, 0] && still == zeros(4)
+    # In cells of half the size the pair leaves its node at t = 1/4, which is also the shortest
+    # interval. Its transverse current 2 * (1 + 1) loses the alternating part 1.
+    cells, pair, still, mobile = grid(; cell = 1 / 2), charged_pair(), zeros(4), [true, false]
+    foreach(ps -> fill!(ps.x[1], 1), pair)
+    fill!(pair[1].v[2], 1)
+    fields, shortest = (Ex = still, Ey = still, Bz = still), control(; h_min = 1 / 4)
+    options = (; mobile, c = 2, time = 3)
+    trial = empic1d_ngp_trial(cells, pair, nothing, fields, 1 / 2, shortest; options...)
+    smooth, phase = trial.smooth, trial.phase
+    @test (smooth.dt, phase.elapsed) == (1 / 4, 1 // 4)
+    @test (phase.time, phase.source_time) == (13 / 4, 13 // 4)
+    @test phase.owners == [[4, 2], [3]] && phase.species[1].x[1] == [5 / 4, 3 / 4]
+    @test phase.charge == [0, 2, -4, 2]
+    @test largest(phase.fields.Ex .- field([0, 1, -2, 1])) <= 4eps()
+    @test largest(smooth.high.fields.Jy .- [-1, 1, 3, 1]) <= 4eps()
+    @test largest(phase.fields.Ey .+ [-1, 1, 3, 1] ./ 4) <= 4eps()
+    # The second stage keeps the node of the particles at the ends of its cell.
+    places = [(row.coordinate, row.base, row.weights) for (row,) in smooth.stage1.stencil[1]]
+    @test places == [(5 / 2, 2, (1.0,)), (3 / 2, 2, (1.0,))]
+    # In such cells the energy is a quarter of the sum of the squares.
+    @test Float64(trial.jump.work.used) ≈ -2 / pi^2 rtol = 16eps()
+    stored = sum(phase.fields.Ex .^ 2 .+ phase.fields.Ey .^ 2 .+ 4 .* phase.fields.Bz .^ 2) / 4
+    @test Float64(trial.work.field_after) ≈ stored rtol = 16eps()
+    # All three particles give their charge before and after the smooth part. Each of the two
+    # stages gathers one force and gives two currents for both mobile particles. The jump
+    # takes two charges out and puts them back in.
+    costs = trial.costs
+    @test (costs.trials, costs.force_evals, costs.deposits) == (1, 4, 3 + 8 + 3 + 4)
+    @test pair[1].x[1] == [1, 1] && still == zeros(4)
 
-    # A summed spectrum is off by its largest distance from the sum over all jumps.
-    g, meter = grid(), H._ec_meter(control())
-    accepted = empic1d_ngp_macro(g, species, nothing, fields, 1 / 2, control(); mobile).accepted
-    jump = only(accepted).result.jump
-    spectra = map((jump.charge_delta, Q.(jump.impulse))) do values
-        spectrum = H._empic1d_jump_spectrum(values, g, meter)
-        spectrum[2] += 1
-        return spectrum
-    end
-    closure = H._empic1d_ngp_macro_fft_closure(g, accepted, spectra..., meter)
-    @test closure == (charge = 1 // 4, divergence = Q(imag(g.ik[1][2])) / 4)
-
-    # An empty step takes no pending event. It works with and without deadlines.
-    nominal = (interval = (1 / 2, 0.0), budget = 8)
-    for options in ((;), (; nominal, pending = (0.0, 0.0)))
-        species[1].x[1] .= [7 / 2, 0]
+    # An empty step takes no pending event. It works with and without deadlines. Its report
+    # holds 7 numbers of 3 particles, 4 fields in 4 cells, 3 nodes and 4 entries of lists.
+    # Deadlines add 4 numbers, and their schedule adds two intervals of each species and the
+    # budget.
+    species, nominal = charged_pair(), (interval = (1 / 2, 0.0), budget = 8)
+    species[1].x[1] .= [7 / 2, 0]
+    for (options, entries) in ((;) => 44, (; nominal, pending = (0.0, 0.0)) => 53)
         held = empic1d_ngp_macro(
             grid(),
             species,
@@ -283,159 +313,52 @@ end
         @test held.attempts == 0 && isempty(held.accepted) && held.source_finish == 0
         @test held.phase.owners == [[4, 1], [1]] && held.phase.charge == [-1, 0, 0, 1]
         @test held.phase.species[1].x[1] == [7 / 2, 0] && held.work.kinetic_after == 1
+        @test (held.costs.deposits, held.costs.report_cells) == (3, entries)
         @test haskey(held, :decisions) == haskey(options, :nominal)
     end
 end
 
-# Replace one entry of nested named tuples.
-damage(value, name, rest...) = state -> merge(
-    state,
-    (; name => isempty(rest) ? value : damage(value, rest...)(state[name])),
-)
-function spoil(edit!)
-    return state -> (edit!(state.state.current); state)
-end
+@testset "The sum over a step refuses rows that do not belong together" begin
+    g, still, meter = grid(), zeros(4), H._ec_meter(control())
+    fields, mobile = (Ex = still, Ey = still, Bz = still), [true, false]
+    rows = empic1d_ngp_macro(g, charged_pair(), nothing, fields, 1 / 2, control(); mobile).accepted
+    row = only(rows)
+    jump = row.result.jump
+    # A summed spectrum is off by its largest distance from the sum over all jumps.
+    spectra = map((jump.charge_delta, Q.(jump.impulse))) do values
+        spectrum = H._empic1d_jump_spectrum(values, g, meter)
+        spectrum[2] += 1
+        return spectrum
+    end
+    closure = H._empic1d_ngp_macro_fft_closure(g, rows, spectra..., meter)
+    @test closure == (charge = 1 // 4, divergence = Q(imag(g.ik[1][2])) / 4)
 
-@testset "Restart, rejected steps and invalid input" begin
-    now(value, path...) = damage(value, :state, :current, path...)
-    plain = [
-        "missing required fields" => state -> Base.structdiff(state, (; geometry = 0)),
-        "schema, grid or configuration differs" => damage(2, :schema_version),
-        "checkpoint phase layout differs" => damage(nothing, :state),
-        "checkpoint phase layout differs" => damage(1, :state, :remark),
-        "boundary layout differs" => now(1, :remark),
-        "clock layout differs" => now(1.0, :clock, :next_h),
-        "work layout differs" => now(0, :work, :work_used),
-        "cost layout differs" => now(-1, :costs, :trials),
-        "localization costs differ" => now(-1, :localization, :evaluations),
-        "counts or charge/mass differ" =>
-            spoil(now -> now.species[1] = merge(now.species[1], (; m = 2.0))),
-        "canonical node owners" => now(([2, 4], [1]), :owners),
-        "range charge or mean current differs" => spoil(current -> current.fields.Jx[1] += 1),
-        "field constraint differs" => spoil(current -> current.fields.Ex[1] += 9),
-        "measured energy or defect differs" => now(Q(3), :initial_energy),
-        "requires advancing exact clocks" => now(Q(0), :clock, :elapsed),
-        "requires its previous macro boundary" => damage(nothing, :state, :previous),
-        "replay macro duration differs" => damage(0.0, :state, :report, :requested),
-        "differs from exact macro replay" => damage(9, :state, :report, :attempts),
-    ]
-    retimed = [
-        "retimed checkpoint witnesses differ" => damage(nothing, :state, :retiming, :pending),
-        "lacks its historical nominal proposal" => damage(nothing, :state, :retiming, :admission),
-        "nominal calendar rows differ" => now((last = Q[0], next = Q[1]), :calendar),
-        "phase differs from its pending interval" =>
-            spoil(current -> current.calendar.last[1] -= 1 // 8),
-    ]
-    sampled = [
-        "deadlines must lie on their exact quantum" =>
-            spoil(current -> foreach(times -> times .+= 1 // 64, current.calendar)),
-    ]
-    unstepped = [
-        "initialized seed phase differs" => now(1 / 4, :clock, :next_h),
-        "unexpected macro history" => damage((;), :state, :report),
-    ]
-    pair() = init!(stepper(charged_pair(); mobile = [true, false]))
-    check_restart(pair, st -> step!(st, 5 / 8); refused = plain)
-    check_restart(() -> init!(calendar()), st -> step!(st, 1 / 2))
-    function retime!(st)
-        step!(st, 1 / 8)
-        return step!(set_empic1d_schedule!(st; species_dt = [1 / 4, 1 / 4]), 1 / 2)
-    end
-    check_restart(() -> init!(calendar()), retime!; refused = retimed)
-    quantum() = init!(calendar(; adaptive_nominal_quantum = 1 / 8))
-    check_restart(quantum, st -> step!(st, 3 / 8); refused = sampled)
-    mktempdir() do directory
-        path, st = joinpath(directory, "seed"), pair()
-        save_checkpoint(path, st)
-        seed = deserialize(path)
-        for (message, change) in unstepped
-            serialize(path, change(seed))
-            check_rejected(() -> load_checkpoint!(st, path), message, st)
-        end
-    end
-
-    # Edit a new model, then advance it.
-    function after(edit!; act! = st -> step!(st, 1 / 2))
-        return function ()
-            st = pair()
-            edit!(st)
-            return act!(st)
-        end
-    end
-    unchanged(st) = nothing
-    build(species = charged_pair(); options...) =
-        () -> stepper(species; mobile = [true, false], options...)
-    nominal, vectors = (; species_dt = [1 / 2, 0], event_budget = 8), charged_pair()
-    views = map(vectors) do ps
-        x = map(array -> view(array, :), ps.x)
-        return ParticleSet{1,Float64}(x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-    end
-    narrow = FourierGrid((4,), (3.0,))
-    tiny = big"1e-400"
-    check_inputs(
-        "initialize the persistent NGP collection" => () -> step!(build()(), 1 / 2),
-        "already has an active operation" => after(st -> st.busy[] = true),
-        "population count is fixed" => after(unchanged; act! = st -> step!(st, st.species[1:1], 1)),
-        "population or backing identity changed" =>
-            after(unchanged; act! = st -> step_empic!(st, charged_pair(), 1)),
-        "charges and masses are fixed" => after(st -> st.species[1].m = 2),
-        "collection or Fourier configuration changed" => after(st -> st.inner.c = 3),
-        "field and clock identities are fixed" => after(st -> st.inner.Ey = zeros(4)),
-        "published state changed" => after(st -> st.inner.Ey[1] = 1),
-        "seed fields must be finite" => after(st -> st.inner.Ey[1] = NaN; act! = init!),
-        "duration must remain represented" => after(unchanged; act! = st -> step!(st, tiny)),
-        "requires the last macro duration" =>
-            after(unchanged; act! = st -> charge_conservation_residual(st, 1 / 4)),
-        "construct persistent NGP with species_dt" =>
-            after(unchanged; act! = st -> set_empic1d_schedule!(st; event_budget = 4)),
-        "ordinary Vector particle storage" => build(views),
-        "exact power-of-two periodic spacing" =>
-            () -> PlanarNGPEMPICStepper(narrow, vectors; error_control = control()),
-        "unsupported coupled pair/metric/domain" =>
-            build(; error_control = merge(control(), (; domain = :cic_tsc_continuous_v1))),
-        "localization budgets must be positive" => build(; max_crossings = 0),
-        "charge atol must remain represented" => build(; charge_atol = tiny),
-        "impulse rtol must be below one" => build(; jump_rtol = 1),
-        "event_budget requires nominal species_dt" => build(; event_budget = 8),
-        "below the minimum shared interval" => build(; species_dt = [1 / 256, 0], event_budget = 8),
-        "requires species_dt and event_budget" => build(; adaptive_nominal_quantum = 1 / 8),
-        "quantum must be real" => build(; nominal..., adaptive_nominal_quantum = "1/8"),
-        "exact power of two within h_min" => build(; nominal..., adaptive_nominal_quantum = 3 / 16),
+    leaking = grid()
+    leaking.ik[1][1] = 1im
+    add(row; cells = g, last = [-2.0, 1, 0, 1]) =
+        () -> H._empic1d_ngp_macro_continuity(cells, still, last, (row,), meter)
+    altered(value, path...) = add(damage(value, :result, path...)(row))
+    record(time, jump = nothing) = () -> H._empic1d_ngp_macro_record!(
+        Set([(1, 2, UInt64(3))]),
+        (; phase = (; source_time = time), jump),
+        1,
     )
-
-    still, mobile = zeros(4), [true, false]
-    fields = (Ex = still, Ey = still, Bz = still)
-    advance(dt = 1 / 2; owners = nothing, seed = fields, proposal = control(), options...) =
-        () -> empic1d_ngp_macro(grid(), vectors, owners, seed, dt, proposal; mobile, options...)
-    trial(species, horizon) =
-        () -> empic1d_ngp_trial(grid(), species, nothing, fields, horizon, control(; h_max = 1))
-    rows(last, next) = (last = Q[last, 0], next = Q[next, 0])
-    interval, start = (interval = (1 / 2, 0.0), budget = 8), Q(1 // 4)
-    planned(; options...) = advance(; nominal = interval, options...)
+    again = (; crossings = [(population = 1, particle = 2, id = UInt64(3))])
     check_inputs(
-        "not uniquely lifted for population 1" => trial([particles([1 / 2], [1])], 1),
-        "horizon exceeds its represented bounds" => trial(streams(), 2),
-        "macro duration must remain represented" => advance(tiny),
-        "time must remain represented" => advance(; time = tiny),
-        "clocks must be finite and nonnegative" => advance(; source_time = Q(-1)),
-        "next interval is outside its proposal" => advance(; next_h = 1),
-        "must match the finite planar grid" => advance(; charge_before = zeros(3)),
-        "changed the carried owner charge" => advance(; charge_before = ones(4)),
-        "macro mobility rows differ" => advance(; mobile = [true]),
-        "macro owner rows differ" => advance(; owners = [[1], [1]]),
-        "attempt budget exhausted" => advance(1; proposal = control(; trials = 1)),
-        "below its represented h_min" => advance(1 / 256),
-        "finite planar grid vectors" => advance(; seed = merge(fields, (; Ey = fill(NaN, 4)))),
-        "field_constraint at origin" => advance(; seed = merge(fields, (; Ex = [9.0, 0, 0, 0]))),
-        "requires a represented species proposal" => advance(; pending = (0.0, 0.0)),
-        "requires a closed nominal proposal" => advance(; nominal = (; budget = 8)),
-        "proposal is not represented" => advance(; nominal = (interval = (1 // 2, 0), budget = 8)),
-        "nominal calendar rows differ" => planned(; source_time = start),
-        "pending interval rows differ" => planned(; pending = (0.0,)),
-        "require zero calendar entries" => planned(; calendar = rows(0, 1)),
-        "nominal deadlines must be finite" =>
-            planned(; source_time = start, calendar = rows(1 // big(0), 1)),
-        "differs from the represented bounds" =>
-            planned(; source_time = start, calendar = rows(0, 1 // 2), pending = (0.0, 0.0)),
+        "a derivative with zero DC" => add(row; cells = leaking),
+        "smooth macro charge or current differs" =>
+            altered([1.0, 0, 0, 0], :smooth, :high, :fields, :Jx),
+        "jump has a different opening charge" => altered(ones(4), :jump, :charge_before),
+        "jump charge delta differs" => altered(zeros(Q, 4), :jump, :charge_delta),
+        "row has a different closing charge" => altered(still, :phase, :charge),
+        "endpoint charge does not telescope" => add(row; last = still),
+        "differs from its accepted receipt" => altered(2 .* jump.impulse, :jump, :impulse),
+        "DC charge or jump leakage exceeds" => altered(jump.impulse .+ 1, :jump, :impulse),
+        "Nyquist impulse exceeds" => altered(jump.impulse .+ ALTERNATING, :jump, :impulse),
+        "source clock moved backward" => record(0),
+        "made no source progress" => record(1),
+        "changed owner twice at one source time" => record(1, again),
+        "work history is discontinuous" => () -> H._empic1d_ngp_macro_work([row, row]),
+        "must carry an accepted smooth interval" => () -> H._planar_ngp_final_current([]),
     )
 end
