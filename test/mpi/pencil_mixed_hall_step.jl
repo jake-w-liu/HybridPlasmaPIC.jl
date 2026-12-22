@@ -59,6 +59,24 @@ opening(time, received) = (source_time = time, bath_energy = (nothing, 0.2 + rec
     @test gap((report,) => (state.report.field,)) == 0
 end
 
+# In one interval the conduction must not take more heat from a node than the node holds.
+@testset "The longest interval of conduction, thin node $node" for node in ((1, 2), (4, 3))
+    op, κ = distributed_mixed_shock_operators(PLANE...), (0.5, 0.25)
+    work = distributed_mixed_hall_step_workspace(op; electron_conductivity = κ, INFLOW...)
+    n = ones(op.n)
+    n[node...] = 0.5
+    uniform = map(value -> fill(value, op.n), (0, 0.5, 0.7, 0.3))
+    start = owned((uniform..., n), op)
+    vector() = ntuple(_ -> distributed_field(op), 3)
+    out, ui = (vector(), distributed_field(op)), vector()
+    physics = HybridModel(WARM; nfloor = FLOOR)
+    advance!(h) =
+        advance_mixed_hall_field!(out..., start[1:3], start[4:5]..., ui, physics, op, work, h)
+    longest = 0.5 / ((WARM.γ - 1) * sum(2 .* κ ./ op.dx .^ 2))
+    @test advance!(0.99longest) isa NamedTuple
+    @test_throws on_rank(1, "heat exchange exceeds its explicit timestep") advance!(1.01longest)
+end
+
 # In the first case the heat flux at the lower wall changes its sign in the middle of the step. The
 # first stage of the whole step takes 0.13 from the pressure there, which one node of rank 1 does
 # not have. In the second case the bath is so small that it follows the plasma within the step.
