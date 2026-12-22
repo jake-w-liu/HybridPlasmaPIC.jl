@@ -56,14 +56,15 @@ jobs:
           TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
           FAULTS: ${{ inputs.faults && format('{0} {1}', strategy.job-index, inputs.faults) }}
         run: |
-          # The process number in the file name passes the tracing on to the MPI ranks.
+          # The process number in the file name passes the tracing on to the MPI ranks. Most of
+          # the time is compilation, and the lines that run do not depend on its level.
           run_tests() {
             julia --project=. -e '
               using Pkg
               Pkg.instantiate()
               Pkg.test(;
                   coverage = ENV["TRACE"],
-                  julia_args = `--code-coverage=@$(pwd())`,
+                  julia_args = `-O0 --code-coverage=@$(pwd())`,
                   test_args = split(ENV["TESTS"]),
               )'
           }
