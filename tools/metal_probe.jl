@@ -45,8 +45,7 @@ work(::Val{:energies}, x, y) =
     E._mes_bath_energy((x, y, x), (y, x, 2x), y, unsafe_trunc(Int32, x))[1]
 work(::Val{:momenta}, x, y) =
     sum(d -> E._mes_bath_momentum(x, d * y, y, unsafe_trunc(Int32, x))[1], (0.5f0, 1.5f0, 3.0f0))
-work(::Val{:particle}, x, y) =
-    sum(E._mes_coulomb_particle_transfer((x, y, x), (y, x, 2x), y, x)[1])
+work(::Val{:particle}, x, y) = sum(E._mes_coulomb_particle_transfer((x, y, x), (y, x, 2x), y, x)[1])
 
 function outputs(flag, transfer, before, after)
     i = Int(Metal.thread_position_in_grid().x)
