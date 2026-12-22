@@ -1,0 +1,329 @@
+# Particles in a conducting box whose walls return or keep them.
+using HybridPlasmaPIC, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/material_yee.jl")
+
+const DT = 1 / 8
+const FLAT = ((4, 3), (3 / 4, 1))
+const DEEP = ((4, 3, 2), (3 / 4, 1, 5 / 4))
+box((n, dx); T = Float64) = grid(T, n, dx, map(_ -> :pec, n))
+restitution(coefficient; more...) = (; law = :restitution, coefficient, more...)
+
+sheath(wall_potential) = (; law = :sheath_capture, wall_potential)
+
+# Three particles meet one or more walls, one stays inside, and one without a charge meets an
+# edge of the box. Particles have as many coordinates as the box.
+function crowd(T, D)
+    rows = [
+        ((3 / 8, 1 / 4, 1 / 4), (-4, -9 / 2, 1 / 2)),
+        ((11 / 4, 5 / 2, 9 / 4), (3, 8, 5)),
+        ((5 / 4, 3 / 2, 1), (3 / 4, -1 / 2, 1)),
+        ((23 / 8, 2, 1 / 2), (5, 1, -2)),
+    ]
+    edge = [((1 / 4, 1 / 8, 5 / 4), (-4, -2, 1))]
+    return [particles(T, D, rows; q = -1 / 4), particles(T, D, edge; q = 0, m = 3)]
+end
+"The same below the speed of light, which is 3/2."
+function rapid()
+    rows = [
+        ((1 / 16, 1), (-5 / 4, 1 / 4, 1 / 2)),
+        ((47 / 16, 47 / 16), (1, 3 / 4, 0)),
+        ((5 / 4, 3 / 2), (3 / 4, -1 / 2, 1)),
+    ]
+    edge = [((1 / 16, 1 / 32), (-1, -1 / 2, 1 / 2))]
+    return [particles(Float64, 2, rows; q = -1 / 4), particles(Float64, 2, edge; q = 0, m = 3)]
+end
+
+function born(step, id, side, position, velocity; population = 1)
+    label = (; id = UInt64(id), tag = UInt32(7))
+    return (; step, population, axis = 1, side, position, velocity, weight = 1 / 4, label...)
+end
+const BIRTHS = (
+    born(1, 11, -1, (0.0, 1.5), (8.0, 1.0, 0.5)),
+    born(2, 12, 1, (3.0, 0.75), (-1.0, 0.5, 0.0)),
+    born(2, 3, -1, (0.0, 2.25), (0.5, 0.0, 1.0); population = 2),
+)
+
+"A model with the field of its charge and, unless `waves` is zero, other fields."
+function start(shape, species; T = Float64, waves = 1 / 4, options...)
+    g = box(shape; T)
+    build(; more...) = MaterialYeePIC(g, species; dt = DT, c = 3 / 2, options..., more...)
+    (; fields) = material_yee_snapshot(build())
+    # The curl of any fields has no sources.
+    twisted = fill_fields!(YeeFields(g), waves, waves, g)
+    foreach((a, b) -> a .+= T.(b), fields.E, curl(twisted.B, g, false))
+    foreach((a, b) -> a .+= T.(b), fields.B, curl(twisted.E, g, true))
+    return build(; fields)
+end
+
+"The velocity after a contact with walls that draw no numbers."
+function bounce(laws; relativistic = false)
+    return function (p, sides, v, k)
+        met = [side == 0 ? nothing : laws[d][side<0 ? 1 : 2] for (d, side) in enumerate(sides)]
+        ends = map(enumerate(met)) do (d, law)
+            stays = law === :capture || (law isa NamedTuple && law.law === :sheath_capture &&
+                     p.m * v[d]^2 > 2 * p.q * Q(law.wall_potential))
+            stays ? sides[d] : 0
+        end
+        any(!iszero, ends) && return Tuple(ends)
+        gamma(sign, w) = relativistic ? root(1 + sign * sum(abs2, w) / Q(3 / 2)^2) : Q(1)
+        u = v ./ gamma(-1, v)
+        for (d, law) in enumerate(met)
+            law === nothing && continue
+            slows = law isa NamedTuple && law.law === :restitution
+            u[d] *= slows ? -Q(law.coefficient) : -1
+            slows && haskey(law, :tangential) && (u[1:3 .!= d] *= Q(law.tangential))
+        end
+        return u ./ gamma(1, u)
+    end
+end
+
+const LAWS = (
+    flat = ((:capture, restitution(1 / 2; tangential = 3 / 4)), (sheath(-60), sheath(-40))),
+    deep = ((:specular, :capture), (:capture, :specular), (:specular, :specular)),
+    rapid = ((restitution(1 / 2), :specular), (:specular, restitution(3 / 4))),
+)
+const FIXED = [(i - 2j) / 16 for i = 0:4, j = 0:3]
+
+@testset "Two steps in a flat box" begin
+    options = (; wall_laws = LAWS.flat, births = BIRTHS, fixed_charge = FIXED)
+    model = start(FLAT, crowd(Float64, 2); options...)
+    @test maxwell_cfl(model) ≈ 1 / (3 / 2 * hypot(4 / 3, 1)) rtol = 2eps()
+    r, d = check_step(model, bounce(LAWS.flat); births = BIRTHS[1:1])
+    @test (d.issued, d.pending) == (1, 2)
+    kinds = [(e.population, Int(e.id), e.kind) for e in r.events]
+    stops = [(1, 1, :return), (1, 1, :capture), (1, 2, :capture), (1, 4, :return)]
+    @test kinds == [(1, 11, :birth); stops; (2, 1, :capture)]
+    r, d = check_step(model, bounce(LAWS.flat); births = BIRTHS[2:3])
+    @test (d.issued, d.pending) == (3, 0)
+end
+
+@testset "Two steps in a deep box, $T" for T in (Float32, Float64)
+    model = start(DEEP, crowd(T, 3); T, wall_laws = LAWS.deep)
+    r, _ = check_step(model, bounce(LAWS.deep))
+    # The last particle meets an edge, where only one wall keeps it.
+    @test last(r.events).sides == [0, -1, 0]
+    check_step(model, bounce(LAWS.deep))
+end
+
+@testset "Two steps near the speed of light" begin
+    model = start(FLAT, rapid(); wall_laws = LAWS.rapid, relativistic = true)
+    r, _ = check_step(model, bounce(LAWS.rapid; relativistic = true))
+    @test last(r.events).sides == [-1, -1]
+    check_step(model, bounce(LAWS.rapid; relativistic = true))
+end
+
+heat(temperature...) = (; law = :thermal, temperature)
+const HOT = ((heat(1 / 4, 2, 1 / 2), :specular), (heat(2, 2, 1), :capture))
+const EVEN = ((heat(1 / 4, 1 / 4, 1 / 4), :specular), (heat(1, 1, 1), :specular))
+const DRAWING = ((false, crowd(Float64, 2), HOT), (true, rapid(), EVEN))
+@testset "Two steps with walls that draw" for (relativistic, species, wall_laws) in DRAWING
+    model = start(FLAT, species; wall_laws, wall_seed = 5, relativistic)
+    _, d = check_step(model)
+    # Both walls of the edge draw.
+    @test last(d.events).sides == (-1, -1)
+    @test all(>(0), last(d.events).outgoing[1:2])
+    check_step(model)
+end
+
+"The largest distance between the values and a uniform distribution, in units of its scatter."
+function misfit(values)
+    x, n = sort(values), length(values)
+    return maximum(k -> max(k / n - x[k], x[k] - (k - 1) / n), 1:n) * sqrt(n)
+end
+
+@testset "Walls draw from their distributions" begin
+    # Particles without weight meet the lower wall of the second axis. A right distribution
+    # exceeds the distance 2 with probability 7e-4.
+    count, m = 1500, 2
+    rows = fill(((3 / 2, 1 / 16), (0, -1, 1 / 4)), count)
+    drops = particles(Float64, 2, rows; q = 0, m, weight = 0)
+    function after(law; options...)
+        wall_laws = ((:specular, :specular), (law, :specular))
+        model = start(FLAT, [drops]; waves = 0, wall_laws, wall_seed = 3, options...)
+        return [Float64.(e.outgoing) for e in material_yee_diagnostics(step!(model)).events]
+    end
+    found = after(heat(1 / 4, 2, 1 / 2))
+    @test length(found) == count
+    @test misfit([exp(-m * v[2]^2 / 2 / 2) for v in found]) < 2
+    for (d, temperature) in ((1, 1 / 4), (3, 1 / 2))
+        variance = temperature / m
+        @test abs(sum(v -> v[d], found)) < 5sqrt(count * variance)
+        @test sum(v -> v[d]^2, found) ≈ count * variance rtol = 5sqrt(2 / count)
+    end
+
+    found, c = after(heat(1, 1, 1); relativistic = true), 3 / 2
+    warmth = 1 / (m * c^2)
+    # The part of the momentum flux above the energy of a particle.
+    function above(v)
+        z = (1 / sqrt(1 - sum(abs2, v) / c^2) - 1) / warmth
+        return exp(-z) * (1 + z + warmth / (1 + warmth) * z^2 / 2)
+    end
+    @test length(found) == count
+    @test misfit(above.(found)) < 2
+    @test misfit([v[2]^2 / sum(abs2, v) for v in found]) < 2
+    @test misfit([mod2pi(atan(v[3], v[1])) / 2pi for v in found]) < 2
+end
+
+@testset "The first field has the least energy along each line" begin
+    (; fields) = material_yee_snapshot(MaterialYeePIC(box(FLAT), crowd(Float64, 2); dt = DT))
+    @test maximum(abs, sum(fields.E[1]; dims = 1)) < 4eps()
+    @test maximum(abs, fields.E[1]) > 0.01
+    @test all(iszero, (fields.E[2]..., fields.E[3]..., fields.B[1]..., fields.B[2]...))
+end
+
+const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
+@testset "Collisions act within cells" begin
+    ring = [((1 + k / 32, 1.5), (cospi(k / 4) / 2, sinpi(k / 4) / 2, k / 10)) for k = 0:7]
+    alone = ((2.5, 0.5), (1 / 2, 1 / 4, 0))
+    species = particles(Float64, 2, [ring; alone]; q = 1)
+    (free, _), (scattered, d) = map((nothing, SCATTERING)) do collisions
+        model = step!(MaterialYeePIC(box(FLAT), species; dt = DT, collisions))
+        only(material_yee_snapshot(model).species), material_yee_diagnostics(model)
+    end
+    @test free.x == scattered.x
+    speed(ps, i) = [v[i] for v in ps.v]
+    @test all(i -> speed(free, i) != speed(scattered, i), 1:8)
+    @test speed(free, 9) == speed(scattered, 9)
+    change(f) = (total(i -> f(Q.(speed(ps, i))), 1:9) for ps in (scattered, free))
+    gained = [-(change(v -> v[c])...) / 2 for c = 1:3]
+    energy = -(change(v -> sum(abs2, v))...) / 4
+    @test collect(only(d.collisions).momentum) == gained
+    @test only(d.collisions).energy == energy
+    @test all(p -> abs(p) < 64eps(), [gained; energy])
+end
+
+"A model with births, random walls and, unless they are `nothing`, collisions."
+function busy(; collisions = SCATTERING, options...)
+    walls = (; wall_laws = HOT, wall_seed = 5)
+    return start(FLAT, crowd(Float64, 2); walls..., births = BIRTHS, collisions, options...)
+end
+
+@testset "Grouped steps equal single ones" begin
+    single, grouped, events = busy(), busy(), []
+    for _ = 1:4
+        append!(events, material_yee_diagnostics(step!(single)).events)
+    end
+    step!(grouped; substeps = 4)
+    keep(st) = Base.structdiff(material_yee_snapshot(st), (; current = 0))
+    @test isempty(differences(contents(keep(single)), contents(keep(grouped))))
+    a, b = material_yee_diagnostics(single), material_yee_diagnostics(grouped)
+    @test isequal(b.events, events)
+    @test isequal(a.material, b.material)
+end
+
+@testset "A run continues from a file" begin
+    advance!(model) = step!(model; substeps = 2)
+    check_restart(busy, advance!)
+    frame(change, place...) = put(change, :frame, place...)
+    function edit(change!)
+        return frame(:species, 1) do ps
+            ps = deepcopy(ps)
+            change!(ps)
+            ps
+        end
+    end
+    inside(surface) = (surface = copy(surface); surface[2, 2] = 1; surface)
+    refused = Pair[
+        "phase or configuration differs"=>put(:other, :phase),
+        "clock differs"=>frame(raise, :time),
+        "deposited nodal charge differs"=>frame(charge -> charge .+ 1, :charge),
+        "supported on PEC nodes"=>frame(inside, :surface),
+        "wall and surface charge differ"=>frame(raise, :totals, 1, 1, :charge),
+        "schedule cursor"=>frame(raise, :issued),
+        "species factors differ"=>edit(ps -> ps.m += 1),
+        "tag or weight differs"=>edit(ps -> ps.tag[1] += 1),
+        "unissued or reordered marker"=>edit(ps -> ps.id[1] = 77),
+        "marker motion or inventory differs"=>edit(ps -> ps.v[1][1] += 1),
+        "field or surface state differs"=>frame(B -> 2B, :fields, :B, 3),
+        "opening interval differs"=>put(raise, :receipt, :steps),
+        "energy differ from replay"=>put(raise, :receipt, :work, :current_work),
+    ]
+    check_restart(() -> busy(; collisions = nothing), advance!; refused)
+
+    initial, model = busy(), step!(busy())
+    in_directory() do directory
+        path = joinpath(directory, "initial")
+        save_checkpoint(path, initial)
+        load_checkpoint!(model, path)
+    end
+    @test isempty(differences(saved_state(model), saved_state(initial)))
+end
+
+@testset "Invalid models" begin
+    species() = crowd(Float64, 2)
+    build(; options...) = () -> MaterialYeePIC(box(FLAT), species(); dt = DT, options...)
+    function edited(change!)
+        changed = species()
+        change!(changed[1])
+        return () -> MaterialYeePIC(box(FLAT), changed; dt = DT)
+    end
+    birth(; changes...) = build(; births = ((; BIRTHS[1]..., changes...),))
+    mirrors = (:specular, :specular)
+    fast(law) = build(;
+        wall_laws = ((law, :specular), mirrors),
+        relativistic = true,
+        c = 20,
+        dt = 1 / 64,
+        wall_seed = 1,
+    )
+    colliding(; changes...) = build(; collisions = (; SCATTERING..., changes...))
+    periodic = grid(Float64, (4, 3), (3 / 4, 1), (:periodic, :pec))
+    neutral = particles(Float64, 2, [((1, 1), (0, 0, 0))]; q = 0)
+    swirl, broken = YeeFields(box(FLAT)), YeeFields(box(FLAT))
+    swirl.B[1][2, 1] = 1
+    broken.E[3][2, 2] = NaN
+    check_inputs(
+        "exactly tiled" => () -> MaterialYeePIC(periodic, species(); dt = DT),
+        "path or contact budget" => build(max_segments = 0),
+        "light speed must be finite and positive" => build(c = 0),
+        "interval must be finite and positive" => build(dt = 0),
+        "strictly sub-CFL" => build(dt = 1),
+        "ordered host populations" => () -> MaterialYeePIC(box(FLAT), crowd(Float32, 2); dt = DT),
+        "layout, factors, weight or IDs" => edited(ps -> ps.id[2] = 1),
+        "position outside the box" => edited(ps -> ps.x[1][1] = 4),
+        "outside the kinematic domain" => edited(ps -> ps.v[1][1] = Inf),
+        "outside the kinematic domain" => build(relativistic = true),
+        "births must be an ordered collection" => build(births = 1),
+        "invalid material Yee birth row" => birth(weight = 0.0),
+        "invalid material Yee birth row" => build(births = BIRTHS[[2, 1]]),
+        "point inward on a single face" => birth(side = 1),
+        "point inward on a single face" => birth(position = (0.0, 0.0)),
+        "birth ID already issued" => birth(id = UInt64(1)),
+        "one lower/upper material pair" => build(wall_laws = (:specular, :specular)),
+        "sheath collection needs" => fast(sheath(1)),
+        "relativistic material walls require" => fast(HOT[1][1]),
+        "fixed charge must be a finite" => build(fixed_charge = zeros(2, 2)),
+        "fields differ from the grid type" => build(fields = 1),
+        "bulk Gauss law differs" => build(fields = YeeFields(box(FLAT))),
+        "magnetic divergence exceeds" =>
+            () -> MaterialYeePIC(box(FLAT), neutral; dt = DT, fields = swirl),
+        "Yee fields must be finite" => build(fields = broken),
+        "requires nonrelativistic velocities" =>
+            build(; relativistic = true, c = 20, dt = 1 / 64, collisions = SCATTERING),
+        "collisions require coulomb_log" => build(collisions = (; seed = 1)),
+        "velocity floor must be finite and positive" => colliding(u_floor = 0),
+        "coulomb_log" => colliding(coulomb_log = -1),
+    )
+end
+
+@testset "Steps that fail change nothing" begin
+    model = busy()
+    for (message, call) in (
+        "positive number of representable steps" => () -> step!(model; substeps = 0),
+        "configured fine interval" => () -> step!(model, DT / 2),
+    )
+        check_rejected(call, message, model)
+    end
+    single(x, v; options...) =
+        start(FLAT, [particles(Float64, 2, [(x, v)]; q = 0)]; waves = 0, options...)
+    for (message, box) in (
+        # The first step has no contact, and the second has two.
+        "contact budget exhausted" => single((1, 1), (10, 9, 0); max_contacts = 1),
+        "crossing budget exhausted" => single((1, 1), (8, 0, 0); max_segments = 1),
+        "rounds onto a plate" => single((1, prevfloat(3.0)), (0, 6 * 2.0^-51, 0)),
+    )
+        check_rejected(() -> step!(box; substeps = 2), message, box)
+    end
+end
