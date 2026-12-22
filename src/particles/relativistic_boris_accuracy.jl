@@ -68,9 +68,9 @@ end
     return max(output_lower, divided)
 end
 
+# Whether each enclosed value is within four ulps of the result at the scale `lower`. A
+# value without a bound has an infinite distance.
 @inline function _rel_boris_accuracy_ok(out::NTuple{3,T}, values, lower) where {T}
-    all(_rel_boris_valid, values) || return false
-    isfinite(lower) && lower >= 0 || return false
     e = iszero(lower) ? exponent(floatmin(T)) : max(exponent(lower), exponent(floatmin(T)))
     tolerance = ldexp(1.0, e - precision(T) + 3)
     return all(1:3) do i

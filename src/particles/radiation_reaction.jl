@@ -492,14 +492,14 @@ function _radiation_decay(exponent::BigFloat)
                zero(BigFloat)
     end
 
+    # The argument a/2^squarings = magnitude/divisor is at most 1/2. The power of two is
+    # positive because the magnitude is an integer.
     squarings = Int(max(0, binade + 2))
-    shift = Int128(power) - squarings
-    numerator = shift >= 0 ? magnitude << Int(shift) : magnitude
-    divisor = BigInt(1) << Int(max(0, -shift))
+    divisor = BigInt(1) << Int(squarings - Int128(power))
     guard = squarings + ndigits(bits; base = 2) + 8
     while true
         width = Base.checked_add(bits, guard)
-        lower, upper = _radiation_decay_interval(numerator, divisor, width)
+        lower, upper = _radiation_decay_interval(magnitude, divisor, width)
         scale = -Int128(width)
         for _ = 1:squarings
             lower *= lower

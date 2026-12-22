@@ -322,16 +322,14 @@ end
 # underflowing product adds absolute error at most floatmin*eps/2, and the
 # products inside E + u×B are amplified by |h*qm|. Their total stays below
 # floatmin*eps*(1 + |h*qm|), which the scale threshold keeps under eps*S/256.
+# An overflow inside E + u×B or of the kick leaves a result that is not finite.
 @inline function _euler_kick_in_range(out::NTuple{3,T}, parts, u, h::T, factor, hq::T) where {T}
     T <: _RangeGuardedFloat || return true
     qm = _boris_native_factor(factor)
-    ax, ay, az, kx, ky, kz = parts
+    _, _, _, kx, ky, kz = parts
     S = max(abs(u[1]), abs(u[2]), abs(u[3]), abs(kx), abs(ky), abs(kz))
     return _euler_factor_in_range(factor, T) &
            _kinematics_product_in_range(hq, h, qm) &
-           isfinite(ax) &
-           isfinite(ay) &
-           isfinite(az) &
            isfinite(out[1]) &
            isfinite(out[2]) &
            isfinite(out[3]) &
@@ -380,45 +378,27 @@ end
 end
 
 # Electrostatic priming of one velocity component, v - (h*qm)*E, in the
-# historical order. Joint range/accuracy admission uses the same bounds with
-# zero magnetic field. Unresolved finite inputs use exact stored operands.
+# historical order. In range it needs no check of its accuracy: with u = eps/2, the
+# three roundings of the kick change its exact value K by less than 3u|K|. If e is
+# the exponent of max(|v|, |K|), this is below 6u*2^e, and the rounded difference
+# adds at most 2u*2^e. The sum is four ulps at that scale. (When the kick rounds up
+# to 2^(e+1) or beyond, the difference still rounds to at most 2^(e+2), and the bound
+# holds.) Out of range the exact result is rounded once.
 @inline function _es_prime_component(v::T, E::T, h::T, factor, hq::T) where {T}
     k = hq * E
-    out = v - k
-    T <: _RangeGuardedFloat || return out
-    qm = _boris_native_factor(factor)
+    T <: _RangeGuardedFloat || return v - k
     S = max(abs(v), abs(k))
     range =
         _euler_factor_in_range(factor, T) &
-        _kinematics_product_in_range(hq, h, qm) &
-        isfinite(out) &
-        (iszero(S) | (S >= floatmin(T) * T(256)))
-    z = zero(T)
-    range &&
-        _euler_accuracy_scalar((out, z, z), (v, z, z), (E, z, z), (z, z, z), h, factor, hq) &&
-        return out
-    return _es_prime_component_repair(out, v, E, h, factor, range)
+        _kinematics_product_in_range(hq, h, _boris_native_factor(factor)) &
+        (iszero(S) | (floatmin(T) * T(256) <= S <= floatmax(T) / 4))
+    return range ? v - k : _es_prime_component_repair(v - k, v, E, h, factor)
 end
 
-@noinline function _es_prime_component_repair(
-    out::T,
-    v::T,
-    E::T,
-    h::T,
-    factor,
-    retain_native::Bool = false,
-) where {T}
+@noinline function _es_prime_component_repair(out::T, v::T, E::T, h::T, factor) where {T}
     all(isfinite, (v, E, h)) || return out
-    V, electric = _exact_rational(v), _exact_rational(E)
-    kick = (_exact_rational(h) * _boris_exact_factor(factor)) * electric
-    exact = V - kick
-    scale2 = max(V^2, kick^2)
-    z = zero(T)
-    qzero = zero(exact)
-    if retain_native && _boris_exact_native_ok((out, z, z), (exact, qzero, qzero), scale2)
-        return out
-    end
-    primed = _kinematics_round(T, exact)
+    kick = _exact_rational(h) * _boris_exact_factor(factor) * _exact_rational(E)
+    primed = _kinematics_round(T, _exact_rational(v) - kick)
     isfinite(primed) || throw(
         ArgumentError(
             "electrostatic priming: the half-step backed-up velocity exceeds the range of $T; rescale the units or reduce dt",
@@ -432,11 +412,12 @@ end
 # Guard for the momentum back-up u = γ0 v0 - h*qm*(E + v0×B) and v = u/γ(u).
 # Underflowing products inside E + v0×B are amplified by |qm| and then |h|; the
 # total stays below floatmin*eps*(1 + |h|)*(1 + |qm|), which the scale
-# threshold keeps under eps*S/256 for S = max(|γ0 v0|, |h a|).
+# threshold keeps under eps*S/256 for S = max(|γ0 v0|, |h a|). The Lorentz factor
+# gm of the result is finite only if h, the force, the kick k and u are, and then
+# the velocity is finite too.
 @inline function _rel_prime_in_range(
     out::NTuple{3,T},
     g,
-    a,
     k,
     gm,
     h::T,
@@ -455,15 +436,8 @@ end
            publication_resolved &
            isfinite(c2) &
            (c2 >= tiny) &
-           isfinite(h) &
            ((abs(h) >= tiny) | iszero(h)) &
-           isfinite(a[1]) &
-           isfinite(a[2]) &
-           isfinite(a[3]) &
            isfinite(gm) &
-           isfinite(out[1]) &
-           isfinite(out[2]) &
-           isfinite(out[3]) &
            (iszero(S) | (S >= tiny * T(256) * (one(T) + abs(h)) * (one(T) + abs(qm))))
 end
 
@@ -700,8 +674,8 @@ end
            _euler_batch_accuracy(h, factor, hq, umax, emax, bmax, smin)
 end
 
-# Electrostatic priming v - (h*qm)*E: joint range/accuracy admission from one
-# reduction, retaining the guard's per-component scale lower bound.
+# Electrostatic priming v - (h*qm)*E: every component of the batch is in the range
+# of `_es_prime_component`, which implies its accuracy.
 @inline function _es_prime_batch_certificate(v, E, h::T, factor, hq::T, C, indices) where {T}
     T <: _RangeGuardedFloat || return true
     qm = _boris_native_factor(factor)
@@ -716,8 +690,7 @@ end
     return _euler_factor_in_range(factor, T) &
            _kinematics_product_in_range(hq, h, qm) &
            (4 * (vmax + abs(hq) * emax) <= floatmax(T) / 4) &
-           (smin >= floatmin(T) * T(256)) &&
-           _euler_batch_accuracy(h, factor, hq, vmax, emax, zero(T), smin)
+           (smin >= floatmin(T) * T(256))
 end
 
 # max|a| over a tuple of arrays, each over its own indices (drift certificates).

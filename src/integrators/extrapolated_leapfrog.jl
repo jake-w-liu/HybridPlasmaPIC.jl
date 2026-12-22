@@ -1510,7 +1510,7 @@ function _prime_leapfrog_loop!(
             umz = g[3] - k[3]
             gm = sqrt(o + (umx * umx + umy * umy + umz * umz) / c2)
             primed = (umx / gm, umy / gm, umz / gm)
-            if !_rel_prime_in_range(primed, g, (ax, ay, az), k, gm, h, factor, c2, gap_resolved) ||
+            if !_rel_prime_in_range(primed, g, k, gm, h, factor, c2, gap_resolved) ||
                !_supported_relativistic_output(primed, c)
                 if T <: _RangeGuardedFloat
                     exact_coefficient === nothing &&

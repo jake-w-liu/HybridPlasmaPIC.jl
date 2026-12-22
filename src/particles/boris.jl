@@ -84,17 +84,17 @@ end
 # launch the host admits original q,m only when qm is normal or q is true zero,
 # then checks the velocity-independent part of the range guard:
 # h = qm*dt/2 finite and normal (or an exact zero from a zero factor), h*E
-# finite, and t = h*B with finite |t|² and f = 2/(1 + |t|²) >= floatmin.
+# finite, and t = h*B with f = 2/(1 + |t|²) >= floatmin, which also excludes an
+# infinite |t|².
 # Velocity-dependent range loss on the device (subnormal or overflowing
 # velocity terms, drifts) is unsupported; use CPU storage for such states.
 function _require_native_uniform_boris(qm::T, dt::T, E::NTuple{3,T}, B::NTuple{3,T}) where {T}
     z = zero(T)
-    _, (h, hEx, hEy, hEz, _, _, _, t2, f) = _boris_kick_parts(z, z, z, E..., B..., qm, dt)
+    _, (h, hEx, hEy, hEz, _, _, _, _, f) = _boris_kick_parts(z, z, z, E..., B..., qm, dt)
     _kinematics_product_in_range(h, qm, dt) &
     isfinite(hEx) &
     isfinite(hEy) &
     isfinite(hEz) &
-    isfinite(t2) &
     (f >= floatmin(T)) && return nothing
     throw(
         ArgumentError(
@@ -107,8 +107,9 @@ end
 # underflowing product adds absolute error at most floatmin*eps/2, amplified at
 # most by (1 + tau) through the rotation; the scale threshold keeps the total
 # below eps*S/16. f = 2/(1 + t2) >= floatmin excludes t2 near overflow, where f
-# and s lose precision. An intermediate overflow reaches an output as Inf or
-# NaN because only f divides. Every term is combined with `&` (branch-free).
+# and s lose precision, and it is zero or NaN when t2 is not finite. Any other
+# overflow, also of h, reaches an output as Inf or NaN because only f divides.
+# Every term is combined with `&` (branch-free).
 @inline function _boris_kick_in_range(
     out::NTuple{3,T},
     parts,
@@ -118,12 +119,10 @@ end
     qm::T,
     dt::T,
 ) where {T}
-    h, hEx, hEy, hEz, tx, ty, tz, t2, f = parts
+    h, hEx, hEy, hEz, tx, ty, tz, _, f = parts
     S = max(abs(vx), abs(vy), abs(vz), abs(hEx), abs(hEy), abs(hEz))
     tau = max(abs(tx), abs(ty), abs(tz))
-    return isfinite(h) &
-           ((abs(h) >= floatmin(T)) | (iszero(h) & (iszero(qm) | iszero(dt)))) &
-           isfinite(t2) &
+    return ((abs(h) >= floatmin(T)) | (iszero(h) & (iszero(qm) | iszero(dt)))) &
            (f >= floatmin(T)) &
            isfinite(out[1]) &
            isfinite(out[2]) &
@@ -191,7 +190,7 @@ end
         _boris_first_order_accurate((vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
         return out
     range &&
-        _boris_kick_dd(out, parts, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) &&
+        _boris_kick_dd(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) &&
         return out
     return _boris_kick_repair(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, range)
 end
@@ -213,7 +212,6 @@ struct _BorisDDOps <: _ScalarOps end
 
 @noinline function _boris_kick_dd(
     out::NTuple{3,T},
-    parts,
     vx::T,
     vy::T,
     vz::T,
@@ -311,6 +309,8 @@ end
     return map(x -> _from_exact(T, x), exact)
 end
 
+# Whether a finite native result is within four ulps of the exact one at the scale
+# sqrt(scale2). It never is where the exact result rounds to infinity.
 function _boris_exact_native_ok(out::NTuple{3,T}, exact, scale2::Rational{BigInt}) where {T}
     Q = Rational{BigInt}
     minimum = exponent(floatmin(T))
@@ -323,10 +323,8 @@ function _boris_exact_native_ok(out::NTuple{3,T}, exact, scale2::Rational{BigInt
     end
     tolerance = 4Q(2)^(e - precision(T) + 1)
     threshold = _exact_rational(floatmax(T)) + Q(2)^(exponent(floatmax(T)) - precision(T))
-    return all(1:3) do c
-        x = exact[c]
-        abs(x) >= threshold ? isinf(out[c]) && signbit(out[c]) == (x < 0) :
-        isfinite(out[c]) && abs(_exact_rational(out[c]) - x) <= tolerance
+    return all(zip(out, exact)) do (a, x)
+        abs(x) < threshold && abs(_exact_rational(a) - x) <= tolerance
     end
 end
 

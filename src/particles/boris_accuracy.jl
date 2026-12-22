@@ -283,9 +283,9 @@ end
     return output, kick, radius
 end
 
+# Whether a result of the given size and error bound is accurate at the scale `lower`.
+# An unresolved bound is infinite and fails.
 @inline function _euler_accuracy_finish(bound, lower, ::Type{T}) where {T}
-    all(x -> isfinite(x) && x >= 0, bound) || return false
-    isfinite(lower) && lower >= 0 || return false
     e = iszero(lower) ? exponent(floatmin(T)) : max(exponent(lower), exponent(floatmin(T)))
     tolerance = ldexp(1.0, e - precision(T) + 3)
     return _boris_upper_add(bound[1], bound[2]) <= Float64(floatmax(T)) && bound[2] <= tolerance
@@ -298,7 +298,6 @@ end
     eligible || return false
     V, A, C = map(x -> maximum(abs, Float64.(x)), (v, E, B))
     bound, _, radius = _euler_accuracy_bounds(hq, V, A, C, coefficient)
-    all(isfinite, bound) || return false
     # Each term is a lower bound on the retained exact Euclidean term scale
     # max(norm(v), |H|norm(E), |H|norm(v)norm(B)); no cancelled force is used.
     lower_h = _boris_lower_difference(abs(Float64(hq)), radius)
@@ -318,8 +317,8 @@ end
     bound, kick, _ = _euler_accuracy_bounds(hq, umax, emax, bmax, coefficient)
     # The Euler reduction chooses max|v| for a moving row. A resting row has
     # v=0 exactly and chooses max|RN(hq*E)|, so subtracting the kick error gives
-    # a lower bound on |H|norm(E). ES chooses the max of these two quantities
-    # per component. Inf means no nonzero native scale: use the quantum floor.
+    # a lower bound on |H|norm(E). Inf means no nonzero native scale: use the
+    # quantum floor.
     lower = _boris_lower_difference(Float64(smin), kick[2])
     return _euler_accuracy_finish(bound, lower, T)
 end
@@ -388,27 +387,19 @@ end
     _boris_accuracy_mode() || return false
     eligible, coefficient, _ = _boris_coefficient(factor, dt, h)
     eligible || return false
-    bounds = _boris_batch_bounds(h, vmax, emax, bmax, coefficient)
-    maximum_value = Float64(floatmax(T))
-    all(c -> isfinite(c[1]) && isfinite(c[2]) && c[1] <= maximum_value, bounds) || return false
-    kick, out = bounds[2], last(bounds)
     # Inf means every native scale is zero (or there is no particle). Each
-    # such particle has v=0 and RN(hE)=0, so exact |aE_i|<=(1+kappa)D/2.
-    # Exact Cayley orthogonality gives |out|<4D when 3(1+kappa)^2<16.
-    one_plus = _boris_upper_add(1.0, coefficient)
-    _boris_upper_mul(3.0, _boris_upper_mul(one_plus, one_plus)) < 16.0 || return false
-    if !isinf(smin)
-        isfinite(smin) || return false
-        lower = _boris_lower_difference(Float64(smin), kick[2])
-        e = iszero(lower) ? exponent(floatmin(T)) : max(exponent(lower), exponent(floatmin(T)))
-        tolerance = ldexp(1.0, e - precision(T) + 3)
-        out[2] <= tolerance || return false
-    end
-    return _boris_upper_add(out[1], out[2]) <= maximum_value
+    # such particle has v=0 and RN(hE)=0, so exact |aE_i|<=(1+kappa)D/2 with
+    # kappa <= 3u. Exact Cayley orthogonality then gives |out|<4D.
+    isinf(smin) && return true
+    bounds = _boris_batch_bounds(h, vmax, emax, bmax, coefficient)
+    kick, out = bounds[2], last(bounds)
+    lower = _boris_lower_difference(Float64(smin), kick[2])
+    e = iszero(lower) ? exponent(floatmin(T)) : max(exponent(lower), exponent(floatmin(T)))
+    return out[2] <= ldexp(1.0, e - precision(T) + 3)
 end
 
-# The old predicate remains a range predicate. This owner alone authorizes
-# production native batch bypass after independently checking full accuracy.
+# The range certificate keeps every intermediate and result below floatmax/4.
+# With the accuracy bound it admits the native loop for the whole batch.
 @inline function _boris_batch_admission(h, factor, dt, vmax, emax, bmax, smin)
     range, vbound =
         _boris_batch_certificate(h, _boris_native_factor(factor), dt, vmax, emax, bmax, smin)

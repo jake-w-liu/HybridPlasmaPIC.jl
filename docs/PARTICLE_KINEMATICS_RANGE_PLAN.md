@@ -40,8 +40,8 @@ Gathered-push midpoint buffers have a separate
 | Boris kick | `boris_kick` (`src/particles/boris.jl`, `boris_accuracy.jl`) | Joint range and four-ulp accuracy admission; unresolved IEEE inputs replay exactly |
 | Relativistic Boris | `_boris_rel` (`src/models/full_pic.jl`) | Momentum range guards, normal `c²`, resolved Lorentz factors, supported output velocity, then the DD tier and exact-gap replay |
 | Euler priming and predictor | `_euler_kick` (used by `_prime_leapfrog!`, `_predict_half_kick!`, `_prime_empic1d!`) | Range conditions, four-ulp term-scale bound and finite exact margin |
-| Relativistic priming | `_rel_prime_in_range` / `_rel_prime_repair` | Normal `c²`, `h` normal or zero, finite acceleration and γ, resolved input Lorentz factor, rounded output `β² <= 1/2` |
-| ES priming | `_es_prime_component` | Range conditions, electric-only four-ulp bound and finite exact margin |
+| Relativistic priming | `_rel_prime_in_range` / `_rel_prime_repair` | Normal `c²`, `h` normal or zero, finite γ of the result, resolved input Lorentz factor, rounded output `β² <= 1/2` |
+| ES priming | `_es_prime_component` | Range conditions alone, because four roundings in this range stay within four ulps |
 | Drift and midpoint | `_particle_coordinate` | Finite native result within half of `floatmax`, or a zero displacement factor; otherwise exact overflow classification |
 
 The `dt` guard is `_require_resolved_dt` in `src/utils/validation.jl`. It is

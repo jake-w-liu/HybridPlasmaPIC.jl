@@ -119,10 +119,7 @@ end
     all(_rel_prime_dd_operand, (v..., e..., b..., qm, h, c)) || return out, false
     gamma0 = _rel_prime_gamma_ball(v, c)
     _rel_prime_ball_valid(gamma0) || return out, false
-    vmax, emax, bmax = _abs3(Float64.(v)...), _abs3(Float64.(e)...), _abs3(Float64.(b)...)
-    hq = abs(Float64(h) * Float64(qm))
-    scale = abs(gamma0[1][1]) * vmax + hq * (emax + 2vmax * bmax)
-    isfinite(scale) && scale <= 0x1p300 || return out, false
+    # An overflow below leaves an enclosure without a bound, and then no result.
     V, E, B = map(_rel_prime_ball, v), map(_rel_prime_ball, e), map(_rel_prime_ball, b)
     Qm, H, C = _rel_prime_ball(qm), _rel_prime_ball(h), _rel_prime_ball(c)
     momentum = ntuple(3) do i

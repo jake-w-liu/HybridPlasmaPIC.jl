@@ -1745,7 +1745,6 @@ function _prime_empic1d_loop!(
             if !_rel_prime_in_range(
                 primed,
                 (gx, gy, umz),
-                (ax, ay, z),
                 (kx, ky, z),
                 gm,
                 h,
