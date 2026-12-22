@@ -13,7 +13,8 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
         rank_seed(1234, LogicalRankLayout((2,)), 1),
     )
     @test allunique([vec(seeds); others...])
-    @test rank_seed(1234, layout(), 4; stream = 1) == seeds[4, 2]
+    # A program in another language gave this number, which old runs need to be repeated.
+    @test rank_seed(1234, layout(), 4; stream = 1) === seeds[4, 2] === 0x1802e9c9e83f1f6a
     @test rand(rank_rng(1234, layout(), 4; stream = 1), 4) == rand(MersenneTwister(seeds[4, 2]), 4)
     check_inputs(
         "base_seed must be nonnegative" => () -> rank_seed(-1, layout(), 1),
