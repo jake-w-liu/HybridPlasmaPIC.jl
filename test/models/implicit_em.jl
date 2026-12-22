@@ -135,6 +135,25 @@ function check_step(st, species, h)
     return nothing
 end
 
+@testset "Cost of the parts" begin
+    @testset "constructor" begin
+        @test first(plasma(; ready = false)) isa ImplicitEMPICStepper
+    end
+    st, species = plasma(; ready = false)
+    @testset "initialization" begin
+        @test init!(st, species) === st
+    end
+    @testset "step" begin
+        @test step!(st, species, STEP) === st
+    end
+    @testset "check" begin
+        check_step(st, species, STEP)
+    end
+    @testset "state" begin
+        @test !isempty(saved_state(st, species))
+    end
+end
+
 @testset "One step solves the midpoint equations and books all work" begin
     st, species = plasma()
     # Initialization adds a gradient to E, so that its divergence is the charge density.
@@ -163,7 +182,6 @@ end
     st, species = plasma()
     check_step(st, species, 4STEP)
     @test st.last_report.backtracks > 0
-    @info "EM" st.last_report.newton_iterations st.last_report.linear_iterations
     # Energies beyond the range of numbers are shown as such.
     st, species = plasma(; numbers = [0, 0, 0], magnetic = 1e200)
     @test implicit_em_diagnostics(st, species).field == Inf
@@ -249,8 +267,8 @@ end
     weak = (; numbers = [0, 0, 0], electric = 1e-30, magnetic = 1e-30, nonlinear_atol = 0)
     failures = (
         "implicit EM nonlinear_limit; velocity/E/B residuals=" => (STEP, (; max_newton = 0)),
-        # Particles with a speed near one cannot move for the longest time.
-        ["initial_domain", "outside admitted lift_range domain"] => (floatmax(), (;)),
+        # The field accelerates the electrons beyond all numbers in the longest time.
+        ["initial_domain", "outside admitted boris_range domain"] => (floatmax(), (;)),
         # One Krylov vector cannot halve the residual.
         "linear_residual" => (STEP, (; max_linear = 1)),
         # The long step above needs a shorter correction.
