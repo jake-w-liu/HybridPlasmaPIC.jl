@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # One rounding costs half a unit in the last place. The compensated products add a little.
 function rounded_once(value, exact)

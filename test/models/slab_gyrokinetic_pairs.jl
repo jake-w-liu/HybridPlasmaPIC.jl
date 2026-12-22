@@ -3,6 +3,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CELLS, L, B0 = (3, 4, 3), (3.0, 2.0, 6.0), 1.25
 

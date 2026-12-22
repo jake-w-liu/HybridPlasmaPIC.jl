@@ -2,6 +2,8 @@
 # slab_gyrokinetic_pic.jl compares its steps with the equations.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Two ions, and two markers whose charge decides whether the whole is neutral.
 function markers(charge)
