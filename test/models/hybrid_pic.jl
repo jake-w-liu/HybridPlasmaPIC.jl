@@ -244,6 +244,19 @@ end
     end
 end
 
+# The change q*E*h/m of a velocity can be an ordinary number although q/m is none.
+@testset "The ratio of charge and mass can leave the number range" begin
+    extremes = ((1.0, 2.0^-1074, 2.0^-1021, 2.0^-61), (2.0^-1074, 2.0^600, 2.0^400, 2.0^400))
+    for build in (HybridStepper, CAMCLStepper), (q, m, h, E) in extremes
+        ion = (; q, m, n = 0.0, x = 0.0, v = zeros(3))
+        st, species = plasma(build, IsothermalElectrons(0), [ion, ion]; guide = 0, b = 0)
+        fill!(st.fields.E[3], E)
+        take_step!(st, species, h, 2)
+        kick = big(q) * E * h / 2m
+        @test all(ps -> all(==(kick), ps.v[3]), species)
+    end
+end
+
 @testset "The moments are the density and the mean velocity above the floor" begin
     g, f = FourierGrid((4,), (4.0,)), H.HybridFields{1,Float64}((4,))
     # Half of the first ion belongs to each of the nodes 2 and 3. A quarter of the second one

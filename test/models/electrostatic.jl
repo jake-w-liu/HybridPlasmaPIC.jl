@@ -155,9 +155,10 @@ const RUNS = (
     es, particles = start()
     species = particles isa Vector ? particles : [particles]
     g, shape, T = es.g, es.shape, typeof(es.n0)
-    # The largest difference as a part of the largest value.
-    miss(a, b) = Float64(maximum(abs, a - b; init = 0) / maximum(abs, b; init = floatmin(T)))
-    near(limit = 64) = <=(limit * eps(T))
+    # The largest error as a part of the largest value, or of the side of the box.
+    largest(a) = maximum(abs, a; init = floatmin(T))
+    miss(a, b, scale = largest(b)) = Float64(largest(a - b) / scale)
+    small = <=(64eps(T))
     exact = map(precise, species)
     momentum = [sum(ps -> ps.m * sum(ps.weight .* ps.v[c]), exact) for c = 1:3]
     E, last = field(deposited(exact, shape, g), g), 0
@@ -176,9 +177,9 @@ const RUNS = (
         charge = deposited(exact, shape, g)
         E, last = field(charge, g), dt
         parts = es.E isa Tuple ? es.E : (es.E,)
-        @test all(near(), (miss(es.ne, -charge), map(miss, parts, E[1:length(parts)])...))
+        @test all(small, (miss(es.ne, -charge), map(miss, parts, E[1:length(parts)])...))
         for (ps, other) in zip(species, exact)
-            @test all(near(), miss.((ps.x..., ps.v...), (other.x..., other.v...)))
+            @test all(small, (map(miss, ps.x, other.x, g.L)..., map(miss, ps.v, other.v)...))
         end
     end
     energy = sum(e -> sum(abs2, e), E) * prod(big, g.dx) / 2
@@ -192,7 +193,7 @@ const RUNS = (
         @test d.neutralizing_charge == (es.collection.neutrality == :neutralize ? -net : 0)
         @test d.net_charge == net + d.neutralizing_charge
         @test abs(d.deposited_charge - net) <= 64eps() * sum(abs, charges)
-        @test miss(collect(d.momentum), momentum) <= 64eps()
+        @test small(miss(collect(d.momentum), momentum))
         kinetic = sum(ps -> ps.m / 2 * sum(v -> sum(ps.weight .* v .^ 2), ps.v), exact)
         @test d.kinetic ≈ kinetic rtol = 64eps()
         @test (d.field, d.total) == (field_energy(es), d.kinetic + d.field)
