@@ -6,7 +6,6 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/four_cells.jl")
 include("support/saved_states.jl")
 struct OtherShape <: H.ShapeFunction end
-grid(Model) = Model === EMPIC1D ? FourierGrid((4,), (4.0,)) : FourierGrid((4, 4), (4.0, 4.0))
 
 # Uniform electrons, ions and fixed charges in uniform fields. The planar model has no v_z.
 const LIGHT, CHARGE, MASS, DENSITY = 2.5, [-1.0, 1.0, 0.5], [1.0, 4.0, 1.0], [1.0, 0.75, 0.25]
@@ -36,8 +35,9 @@ end
 # Uniform beams stay uniform, so their complete motion reduces to a few numbers. A species is
 # kicked when its interval is over, from the middle of that interval to the middle of the next
 # one. In between all species drift, and E loses sum(q*n*v) times the elapsed time. A field
-# interval ends at an equal part of the step or at a deadline of a species.
-function reference(count, start, c)
+# interval ends at an equal part of the step or at a deadline of a species. No cell is shorter
+# than `side`.
+function reference(count, start, c, side)
     E, time, last, next = start.E, 0.0, zeros(count), zeros(count)
     u = [v ./ sqrt(1 - sum(abs2, v) / c^2) for v in start.v[1:count]]
     x = [(0.0, 0.0, 0.0) for _ in u]
@@ -49,13 +49,13 @@ function reference(count, start, c)
             for i = 1:count
                 longest[i] > 0 && next[i] == time || continue
                 interval, rate, v = longest[i], CHARGE[i] / MASS[i], velocity()[i]
-                if limits !== nothing && i == 1
-                    # The electrons halve their interval until all three bounds hold.
+                if limits !== nothing && i == 2
+                    # The ions halve their interval until all three bounds hold.
                     next[i] > last[i] && (interval = min(interval, 2 * (next[i] - last[i])))
                     bound = min(
-                        limits.rotation / sum(abs, start.B),
-                        limits.electric * LIGHT / sum(abs, E),
-                        limits.travel / sum(abs, v),
+                        limits.rotation / sum(abs, rate .* start.B),
+                        limits.electric * LIGHT / sum(abs, rate .* E),
+                        limits.travel * side / sum(abs, v),
                     )
                     interval /= 2.0^max(0, ceil(Int, log2(interval / bound)))
                 end
@@ -91,8 +91,8 @@ const OPTIONS = (
     adaptive = (;
         species_dt = [1, 1, 0],
         event_budget = 64,
-        species_adaptive = [true, false, false],
-        species_dt_min = [2.0^-10, 0, 0],
+        species_adaptive = [false, true, false],
+        species_dt_min = [0, 2.0^-10, 0],
         schedule_limits = LIMITS,
     ),
 )
@@ -108,15 +108,15 @@ const PROGRAMS = (
     ],
     # First each of the three bounds is the shortest one, then the growth by a factor of two.
     adaptive = [
-        (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; rotation = 0.07))),
-        (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; electric = 0.02))),
+        (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; rotation = 0.02))),
+        (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; electric = 0.004))),
         (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; travel = 0.07))),
         (1 / 4, 1, [1 / 4, 1 / 4, 0], LIMITS),
     ],
 )
 
 function build(Model, kind; relativistic = false, options...)
-    g, start = grid(Model), Model === EMPIC1D ? PLANAR : SPATIAL
+    g, start = cells(Model), Model === EMPIC1D ? PLANAR : SPATIAL
     species = map(1:(kind === :scalar ? 2 : 3)) do i
         ps = ParticleSet{length(g.n),Float64}(prod(g.n); q = CHARGE[i], m = MASS[i])
         load_lattice!(ps, zero.(g.L), g.L, g.n)
@@ -162,7 +162,7 @@ const RUNS = filter(
     for relativistic in (false, true)
         es, species = build(Model, kind; relativistic)
         start, c = Model === EMPIC1D ? PLANAR : SPATIAL, relativistic ? LIGHT : Inf
-        advance = reference(length(species), start, c)
+        advance = reference(length(species), start, c, minimum(es.g.dx))
         origin, E, volume = map(ps -> map(copy, ps.x), species), start.E, prod(es.g.L)
         for (count, (dt, parts, longest, limits...)) in enumerate(PROGRAMS[kind])
             configure!(es, kind, dt, parts, longest, limits...)
@@ -251,13 +251,13 @@ end
 # velocity then have no effect, although each of their currents exceeds the number range.
 @testset "Charges and currents are added over the species before rounding" begin
     @testset "$Model" for Model in (EMPIC1D, EMPIC)
-        fields = map((0.0, floatmax())) do weight
-            g = grid(Model)
-            species = map([(1, weight, 2), (-1, weight, 2), (1, 1, 1 / 4)]) do (q, w, speed)
+        fields = map((0.0, floatmax() / 2)) do density
+            g = cells(Model)
+            species = map([(1, density, 4), (-1, density, 4), (1, 1, 1 / 4)]) do (q, n, speed)
                 ps = ParticleSet{length(g.n),Float64}(1; q)
-                foreach(x -> fill!(x, 1), ps.x)
+                foreach(fill!, ps.x, g.dx)
                 fill!(ps.v[2], speed)
-                fill!(ps.weight, w)
+                fill!(ps.weight, n * prod(g.dx))
                 return ps
             end
             es = Model(g, species; neutrality = :neutralize)
@@ -455,7 +455,7 @@ end
         "membership/order changed" => () -> step_empic!(es, [ions, electrons, fixed], 1),
         "substep dt/n_sub requires dt = 0" => () -> step_empic!(plain, parts, 2floatmin()),
         "specified per population" => after((es, _) -> es.mobile = true),
-        "share its owning grid" => after((es, _) -> es.g = grid(EMPIC1D)),
+        "share its owning grid" => after((es, _) -> es.g = cells(EMPIC1D)),
         "public and staged fields must not alias" => after((es, _) -> es.Ex = es.Ey),
         "must not alias Fourier storage" => after((es, _) -> es.Ex = es.g.kfull[1]),
         "gather storage must be independent" => after((es, _) -> es.Exp = es.Ey),
@@ -482,7 +482,7 @@ end
         "event/counter budget exhausted" =>
             after((es, _) -> set_empic1d_schedule!(es; event_budget = 2), :calendar),
         "below species_dt_min" => limited(),
-        "halving budget exhausted" => limited(; event_budget = 2, species_dt_min = [2.0^-40, 0, 0]),
+        "halving budget exhausted" => limited(; event_budget = 2, species_dt_min = [0, 2.0^-40, 0]),
         "explicit species_stride before" => () -> set_empic_schedule!(plain; species_stride = rows),
         "require construction with species_dt" =>
             () -> set_empic1d_schedule!(es; species_dt = rows),

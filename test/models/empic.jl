@@ -17,25 +17,26 @@ at(vectors, p) = map(v -> v[p], vectors)
 @testset "A light wave follows its discrete dispersion relation $case" for case in CASES
     (Model, mobile), h, c, mi, a = case, 1 / 4, 2.0, 4.0, 2.0^-60
     n, n_sub = Model === EMPIC1D ? (8,) : (4, 8), 2 - mobile
-    g = FourierGrid(n, Float64.(n))
+    g = FourierGrid(n, n .* (2.0, 1.5)[1:length(n)])
     species = map(((-1, 1), (1, mi))[1:(1+mobile)]) do (q, m)
         ps = ParticleSet{length(n),Float64}(prod(n); q, m)
         load_lattice!(ps, zero.(g.L), g.L, n)
         set_density_weight!(ps, 1, g)
     end
     es = Model(g, prod(n); c, mi, mobile, n_sub)
-    k = ((2pi ./ n)..., 0, 0)[1:3]
+    k = ((2pi ./ g.L)..., 0, 0)[1:3]
     # Linear polarization in one dimension, circular in two.
     e = Model === EMPIC1D ? (0, 1, 0) : (-k[2], k[1], -im * hypot(k...)) ./ hypot(k...)
-    S = prod(cos.(k ./ 2))
+    S = prod(cos.(k[1:length(n)] .* g.dx ./ 2))
     s = h / 2 * sqrt(c^2 * sum(abs2, k) + S^2 * (1 + mobile / mi))
     b = h / (2 * s) .* cross(k, e)
     u(ps) = im * h * ps.q * S / (2 * s * ps.m) .* e
     wave(amplitude, x, angle) = a * real(amplitude * cis(sum(k[1:length(x)] .* x) - angle))
+    place(I) = (Tuple(I) .- 1) .* g.dx
     for d = 1:3
         for I in CartesianIndices(n)
-            electric(es)[d][I] = wave(e[d], Tuple(I) .- 1, 0)
-            magnetic(es)[d][I] = wave(b[d] * sqrt(1 - s^2), Tuple(I) .- 1, 0)
+            electric(es)[d][I] = wave(e[d], place(I), 0)
+            magnetic(es)[d][I] = wave(b[d] * sqrt(1 - s^2), place(I), 0)
         end
         for ps in species, p in eachindex(ps.weight)
             ps.v[d][p] = wave(u(ps)[d] * sqrt(1 - s^2), at(ps.x, p), 0)
@@ -48,9 +49,9 @@ at(vectors, p) = map(v -> v[p], vectors)
     angle, defect = 4 * n_sub * asin(s), 0.0
     for d = 1:3
         for I in CartesianIndices(n)
-            x = Tuple(I) .- 1
-            defect = max(defect, abs(electric(es)[d][I] - wave(e[d], x, angle)))
-            defect = max(defect, abs(magnetic(es)[d][I] - wave(b[d], x, angle - asin(s))))
+            defect = max(defect, abs(electric(es)[d][I] - wave(e[d], place(I), angle)))
+            expected = wave(b[d], place(I), angle - asin(s))
+            defect = max(defect, abs(magnetic(es)[d][I] - expected))
         end
         for ps in species, p in eachindex(ps.weight)
             expected = wave(u(ps)[d], at(ps.x, p), angle - asin(s))
@@ -59,7 +60,7 @@ at(vectors, p) = map(v -> v[p], vectors)
     end
     @test defect <= 64eps() * a
     # The square of a cosine is 1/2 on average.
-    energy = prod(n) * a^2 / 4 * (sum(abs2, e) + c^2 * sum(abs2, b))
+    energy = prod(g.L) * a^2 / 4 * (sum(abs2, e) + c^2 * sum(abs2, b))
     @test em_field_energy(es) ≈ energy rtol = 64eps()
 end
 

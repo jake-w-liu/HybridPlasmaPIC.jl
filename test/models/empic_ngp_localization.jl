@@ -53,10 +53,12 @@ end
     @test [(mode.index, mode.charge_delta) for mode in jump.excluded.modes] == [(1, 0), (8, 1)]
 end
 
-# One particle of unit charge and mass in uniform fields. Its acceleration is E + w*B.
+# One particle of unit charge and mass in uniform fields. Its acceleration is E + w*B. Lengths
+# count cells of size 2, also in the velocities and in E.
 function first_change(x, u, T = Float64; w = 0, E = 0, B = 0, h = 1, owners = nothing, options...)
-    species, fields = [particles([x], [u]; w = [w], T)], (fill(T(E), 4), fill(T(B), 4))
-    return empic1d_ngp_localize(grid(4, T), species, owners, fields..., h; options...)
+    species = [particles([x], [u]; w = [w], T, cell = 2)]
+    fields = fill(T(2 * E), 4), fill(T(B), 4)
+    return empic1d_ngp_localize(grid(4, T; cell = 2), species, owners, fields..., h; options...)
 end
 
 # The same for an interval of the length 1/2 whose exact end is not a number.
@@ -100,7 +102,7 @@ end
         @test plan.phase.evaluations == evaluations
         position = only(only(plan.phase.positions).heun)
         lifted = (position.wrapped, position.lifted, position.winding)
-        @test lifted == (mod(cut, 4), cut, fld(cut, 4))
+        @test lifted == (2mod(cut, 4), 2cut, fld(cut, 4))
     end
     # The particle starts at rest or slows down, and the time is irrational.
     for T in (Float32, Float64), (u, E) in ((0, 2), (2, -2))
@@ -109,7 +111,7 @@ end
         travel(t) = u * Q(t) + E * Q(t)^2 / 2
         @test high == nextfloat(low) && travel(low) < 1 // 2 < travel(high)
         position = only(only(plan.phase.positions).heun)
-        @test position.wrapped == 1 / 2 && position.pin == 1 // 2 - travel(low)
+        @test position.wrapped == 1 && position.pin == 1 - 2travel(low)
     end
     # The interval ends 2^-60 after t = 1/2, and the change occurs at half of this time.
     plan = inexact_change(1 // 2 + Q(2)^-60; E = -2.0^-58)
@@ -118,7 +120,7 @@ end
     plan = first_change(0, 1; E = -2, h = 3 / 4)
     @test isempty(plan.crossings) && plan.phase.bracket === nothing && plan.duration == 3 / 4
     euler, heun = map(only, only(plan.phase.positions))
-    @test (euler.ideal, heun.ideal) == (3 // 4, 3 // 16) && heun.wrapped == 3 / 16
+    @test (euler.ideal, heun.ideal) == (3 // 2, 3 // 8) && heun.wrapped == 3 / 8
 
     # Two particles change their nodes at the same irrational time and the first one later.
     species, E = [particles([2, 0, 5 / 4], [1 / 2, 0, 0])], [2.0, 1, 0, 0]
@@ -130,24 +132,26 @@ end
 crossing(particle, id, direction; population = 1) =
     (; population, particle, id = UInt64(id), direction)
 
+# In cells of size 2 all densities are half of the charges, and a field is the same as in unit
+# cells that hold these charges.
 @testset "A particle takes its charge to the next node" begin
-    g, mobile = grid(), [true, false]
+    g, mobile = grid(; cell = 2), [true, false]
     pair, fixed = charged_pair()
     pair.id .= [11, 12]
-    plan = empic1d_ngp_localize(g, [pair, fixed], nothing, zeros(4), zeros(4), 1; mobile)
-    @test plan.duration == 1 / 2 && plan.crossings == [crossing(1, 11, 1), crossing(2, 12, -1)]
-    pair.x[1] .= [1 / 2, 7 / 2]
+    plan = empic1d_ngp_localize(g, [pair, fixed], nothing, zeros(4), zeros(4), 2; mobile)
+    @test plan.duration == 1 && plan.crossings == [crossing(1, 11, 1), crossing(2, 12, -1)]
+    pair.x[1] .= [1, 7]
     jump = empic1d_charge_jump(g, zeros(4), [pair, fixed], plan)
-    @test jump.owners_after == [[2, 4], [1]] && jump.ideal_charge_delta == [-2, 1, 0, 1]
+    @test jump.owners_after == [[2, 4], [1]] && 2 .* jump.ideal_charge_delta == [-2, 1, 0, 1]
     @test [(row.from, row.to) for row in jump.crossings] == [(1, 2), (1, 4)]
-    @test (jump.charge_before, jump.charge_after) == (zeros(4), [-2, 1, 0, 1])
+    @test (jump.charge_before, 2 .* jump.charge_after) == (zeros(4), [-2, 1, 0, 1])
     @test largest(jump.electric_after .- field([-2, 1, 0, 1])) <= 4eps()
 
     # A uniform background or a zero total can replace the fixed charge.
-    for options in ((; background_charge = -1 / 2), (; neutralize = true))
+    for options in ((; background_charge = -1 / 4), (; neutralize = true))
         E, owners = field([2, 0, 0, 0]), [[1, 1]]
         jump = empic1d_charge_jump(g, E, [pair], owners, plan.crossings; options...)
-        @test jump.charge_before == [3 / 2, -1 / 2, -1 / 2, -1 / 2]
+        @test 2 .* jump.charge_before == [3 / 2, -1 / 2, -1 / 2, -1 / 2]
         @test largest(jump.electric_after) <= 4eps()
     end
 

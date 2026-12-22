@@ -2,18 +2,18 @@
 # field. The files that test their model include this fixture.
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
-grid() = FourierGrid((4,), (4.0,))
+grid() = FourierGrid((4,), (8.0,))
 
 function particles(v; q, m = 1)
     ps = ParticleSet{1,Float64}(4; q, m)
-    ps.x[1] .= 0.5:3.5
+    ps.x[1] .= 1:2:7
     foreach((out, a) -> out .= a, ps.v, v)
     ps.weight .= 1 / 4
     return ps
 end
 
 # Uniform electrons move in the plane across a uniform B, and fixed ions balance their charge.
-const C, B, DRAG, DENSITY = 2.0, 1.5, 1 / 8, 1 / 4
+const C, B, DRAG, DENSITY = 2.0, 1.5, 1 / 8, 1 / 8
 const START, SEED = 0.9 - 0.6im, 0.25 + 0.125im
 function beam(options = (;); drag = DRAG, variable_dt = true, receiver = nothing)
     species = [particles((reim(START)..., 0); q = -1), particles((0, 0, 0); q = 1)]

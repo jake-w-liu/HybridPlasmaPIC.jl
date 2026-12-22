@@ -1,14 +1,15 @@
-# Particles on a few cells of unit size that give their whole charge to the nearest node. The
-# files that test their models include this fixture.
+# Particles on a few cells that give their whole charge to the nearest node. The files that test
+# their models include this fixture.
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 grid(n = 4, T = Float64; cell = 1) = FourierGrid((n,), (T(cell * n),))
 largest(f) = maximum(abs, f)
 
-function particles(x, u; w = zero(u), weight = 1, q = 1, m = 1, T = Float64)
+# Positions and velocities count cells. The weight is the density of the particle at its node.
+function particles(x, u; w = zero(u), weight = 1, q = 1, m = 1, T = Float64, cell = 1)
     ps = ParticleSet{1,T}(length(x); q, m)
-    foreach(copyto!, (ps.x[1], ps.v[1], ps.v[2]), (x, u, w))
-    ps.weight .= weight
+    foreach((a, b) -> a .= cell .* b, (ps.x[1], ps.v[1], ps.v[2]), (x, u, w))
+    ps.weight .= cell .* weight
     return ps
 end
 # Two charges leave a node in opposite directions, and a fixed charge balances them there.

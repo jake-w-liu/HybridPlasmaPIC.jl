@@ -111,28 +111,29 @@ const CASES = ((EMPIC1D, Float64, (4,)), (EMPIC1D, Float32, (4,)), (EMPIC, Float
     end
     all_near(new, exact, size) = all(map((a, b, c) -> all(near.(a, b, c)), new, exact, size))
     while count < (planar ? 300 : 40)
-        # The exponents of the length, of the time step, and of E on the even and the odd cells
-        # of an axis, which do not affect each other. All terms of an equation then have about
-        # the same size if c is near L/dt, B near E*dt/L, J near E/dt and the charge near E/L.
+        # The exponents of the length, of the time step and of E. The terms of an equation have
+        # about the same size if c is near L/dt, B near E*dt/L, J near E/dt and the charge near
+        # E/L. On one axis E has two sizes for the even and the odd cells, which do not affect
+        # each other. Otherwise its first component differs from the others.
         l, t, e = rand(rng, low:high), rand(rng, low:high), rand(rng, low:high, 2)
-        planar || (e[2] = e[1])
         parts = (e, reverse(e) .+ t .- l, e .- t, reverse(e) .- l)
         all(x -> low + 8 <= x <= high - 10, (l, t, l - t)) || continue
         all(x -> low - 40 <= x <= high - 10, reduce(vcat, parts)) || continue
         count += 1
         g = FourierGrid(n, map(_ -> abs(number(l)), n))
         es, dt, before = Model(g, 1; c = abs(number(l - t))), abs(number(t)), abs(number(t))
-        for (F, x) in zip(stored(es), parts), f in F, i in eachindex(f)
-            f[i] = number(x[mod1(i, 2)])
+        for (F, x) in zip(stored(es), parts), (c, f) in enumerate(F), i in eachindex(f)
+            f[i] = number(x[planar ? mod1(i, 2) : min(c, 2)])
         end
         exact(F) = map(f -> Q.(f), F)
         E, B, J, c = exact(electric(es)), exact(magnetic(es)), exact(current(es)), Q(es.c)
-        # A bound of every derivative. On one axis only the two neighbours take part.
-        function reach(F)
-            f, k = sum(f -> abs.(f), F), sum(k -> Q(k[2]), g.kvec)
+        # A bound of each component of a curl, in which the two other components take part, and on
+        # one axis only the two neighbours.
+        reach(F) = ntuple(3) do d
+            f, k = abs.(F[mod1(d + 1, 3)]) .+ abs.(F[mod1(d + 2, 3)]), sum(k -> Q(k[2]), g.kvec)
             return k .* (planar ? circshift(f, 1) .+ circshift(f, -1) : fill(maximum(f), n))
         end
-        sizes(F, change) = map(f -> abs.(f) .+ change, F)
+        sizes(F, change) = map((f, moved) -> abs.(f) .+ moved, F, change)
 
         half, whole = Q(before) / 2, (Q(before) + Q(dt)) / 2
         derivatives = centre!(es, before)
@@ -141,22 +142,22 @@ const CASES = ((EMPIC1D, Float64, (4,)), (EMPIC1D, Float32, (4,)), (EMPIC, Float
         @test all_near(magnetic(es), B .- whole .* curl(E, g), sizes(B, whole .* reach(E)))
         B = exact(magnetic(es))
         change = Q(dt) .* (c^2 .* curl(B, g) .- J)
-        moved = map((f, j) -> abs.(f) .+ Q(dt) .* (c^2 .* reach(B) .+ abs.(j)), E, J)
-        @test all_near(electric(es), E .+ change, moved)
+        moved = map((r, j) -> Q(dt) .* (c^2 .* r .+ abs.(j)), reach(B), J)
+        @test all_near(electric(es), E .+ change, sizes(E, moved))
 
         delta = Q.(es.rho_np1) .- Q.(es.rho_n)
         visible = delta .- hidden(delta) .+ sum(delta) / length(delta)
         flow = Q(dt) .* sum(d -> slope(J[d], d, g), eachindex(n))
         scale = iszero(visible) ? one(Q) : largest((visible,))
         residual = largest((visible .+ flow,)) / scale
-        size = largest((delta,)) + Q(dt) * maximum(reach(J))
+        size = largest((delta,)) + Q(dt) * largest(reach(J))
         @test near(charge_conservation_residual(es, dt), residual, (1 + residual) * size / scale)
     end
 end
 
 @testset "A population is kicked like its single particles, $Model" for Model in (EMPIC1D, EMPIC)
-    rng, n, count = Xoshiro(12), Model === EMPIC1D ? (4,) : (4, 4), 0
-    g, ps = FourierGrid(n, Float64.(n)), ParticleSet{length(n),Float64}(4; q = -1)
+    rng, g, count = Xoshiro(12), cells(Model), 0
+    ps = ParticleSet{length(g.n),Float64}(4; q = -1)
     factor = H._validated_boris_factor(ps)
     while count < 200
         # The exponents of the time step and of the velocity. The fields turn the particle by an
@@ -183,18 +184,18 @@ end
 
 # The cells hold small differences of large charges. Each of them is rounded once.
 @testset "The total charge is that of the particles, mobile = $mobile" for mobile in (false, true)
-    rng, g = Xoshiro(11), FourierGrid((4,), (4.0,))
+    rng, g = Xoshiro(11), cells(EMPIC1D)
     electrons, ions = map((-1, 1)) do q
         ps = ParticleSet{1,Float64}(256; q)
-        ps.x[1] .= mod.((0:255) ./ 64 .+ 1e-3 .* randn(rng, 256), 4)
-        ps.weight .= (1 .+ 1e-3 .* randn(rng, 256)) ./ 64
+        ps.x[1] .= mod.((0:255) ./ 128 .+ 1e-3 .* randn(rng, 256), 2)
+        ps.weight .= (1 .+ 1e-3 .* randn(rng, 256)) ./ 128
         return ps
     end
     es = EMPIC1D(g, 1; mobile, mi = 1)
     init_empic!(es, electrons, (mobile ? (ions,) : ())...)
-    positive = mobile ? sum(Q, ions.weight) : Q(4)
-    defect = sum(Q, es.rho_n) - positive + sum(Q, electrons.weight)
-    @test abs(defect) <= eps() / 2 * sum(abs, es.rho_n) <= 0.01eps()
+    positive = mobile ? sum(Q, ions.weight) : Q(2)
+    defect = sum(Q, es.rho_n) / 2 - positive + sum(Q, electrons.weight)
+    @test abs(defect) <= eps() / 4 * sum(abs, es.rho_n) <= 0.01eps()
 end
 
 # Exponents of E, B, c and the length of the domain. Nothing stands for a field that vanishes.

@@ -7,11 +7,11 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/planar_ngp.jl")
 include("support/saved_states.jl")
 
-# On four cells of unit size: the derivative without the alternating part, the total of an
-# amount at each node, and the larger part of the only Fourier coefficient with a derivative.
-const ALTERNATING = [1, -1, 1, -1]
-slope(f) = pi / 4 .* (circshift(f, -1) .- circshift(f, 1))
-nodal(amount, node) = [sum(amount[node.==j]) for j = 1:4]
+# On four cells of size 2: the derivative without the alternating part, the density of an amount
+# at each node, and the larger part of the only Fourier coefficient with a derivative.
+const CELL, ALTERNATING = 2, [1, -1, 1, -1]
+slope(f) = pi / 4CELL .* (circshift(f, -1) .- circshift(f, 1))
+nodal(amount, node) = [sum(amount[node.==j]) for j = 1:4] ./ CELL
 coefficient(f) = max(abs(f[1] - f[3]), abs(f[2] - f[4])) / 4
 # The number of entries in all arrays of a record.
 entries(x::AbstractArray) = length(x) + sum(entries, x; init = 0)
@@ -26,7 +26,7 @@ function rates((u, w, Ex, Ey, Bz), node, charge, force, c)
     return (
         force .* (Ex[node] .+ w .* Bz[node]),
         force .* (Ey[node] .- u .* Bz[node]),
-        fill(-sum(charge .* u) / 4, 4),
+        fill(-sum(charge .* u) / 4CELL, 4),
         -c^2 .* slope(Bz) .- Jy,
         -slope(Ey),
         Jy,
@@ -39,9 +39,10 @@ end
 
 # The time at which a particle at the distance d from its node leaves the cell on side s.
 function leaving(d, u, a, s)
-    discriminant = u^2 + 2 * s * a * (1 / 2 - s * d)
+    rest = CELL / 2 - s * d
+    discriminant = u^2 + 2 * s * a * rest
     root = discriminant < 0 ? 0.0 : s * u + sqrt(discriminant)
-    return root > 0 ? (1 - 2 * s * d) / root : Inf
+    return root > 0 ? 2rest / root : Inf
 end
 
 @testset "Particles follow Heun's method between the changes of their nodes" begin
@@ -52,15 +53,17 @@ end
         w = [0.3, -0.2, 0.5],
         weight = [1 / 2, 3 / 4, 1],
         q = -1,
+        cell = CELL,
     )
-    ions = particles([0.9, 3.2], [-0.7, 0.6]; w = [0.2, -0.4], weight = [5 / 4, 1 / 2], m = 4)
-    species, c = [electrons, ions], 2
+    others = (; w = [0.2, -0.4], weight = [5 / 4, 1 / 2], m = 4, cell = CELL)
+    ions = particles([0.9, 3.2], [-0.7, 0.6]; others...)
+    species, cells, c = [electrons, ions], grid(; cell = CELL), 4
     # Two particles may change their nodes shortly after one another.
-    error_control = control(; h_min = 2.0^-20)
-    st = stepper(species; c, background_charge = 1 / 8, error_control)
+    error_control = control(1; h_min = 2.0^-20)
+    st = stepper(species; cells, c, background_charge = 1 / 8, error_control)
     inner = st.inner
-    fill!(inner.Ex, 1 / 8)
-    copyto!(inner.Ey, [0.2, -0.1, 0.3, 0.05])
+    fill!(inner.Ex, 1 / 4)
+    copyto!(inner.Ey, [0.4, -0.2, 0.6, 0.1])
     copyto!(inner.Bz, [0.1, 0.3, -0.2, 0.15])
     init_empic!(st)
 
@@ -71,9 +74,9 @@ end
     velocity(k) = all_of(ps -> ps.v[k])
     state() = map(copy, (velocity(1), velocity(2), inner.Ex, inner.Ey, inner.Bz))
     energy((u, w, Ex, Ey, Bz)) =
-        sum(mass .* (u .^ 2 .+ w .^ 2)) / 2 + sum(Ex .^ 2 .+ Ey .^ 2 .+ c^2 .* Bz .^ 2) / 2
+        sum(mass .* (u .^ 2 .+ w .^ 2)) / 2 + CELL * sum(Ex .^ 2 .+ Ey .^ 2 .+ c^2 .* Bz .^ 2) / 2
     y = (state()..., zeros(4))
-    @test largest(inner.Ex .- 1 / 8 .- field(nodal(charge, node))) <= 8eps()
+    @test largest(inner.Ex .- 1 / 4 .- CELL .* field(nodal(charge, node))) <= 16eps()
     seed = charge_conservation_residual(st, 0; details = true)
     @test iszero(seed.absolute) && iszero(seed.duration) && iszero(charge_conservation_residual(st))
     # The sum reads the change of the charge and the current at each node.
@@ -86,10 +89,10 @@ end
         history = report.last_ngp_macro
         Jx = Jy = zeros(4)
         for row in history.accepted
-            h, d = row.duration, rem.(x .- node .+ 1, 4, RoundNearest)
+            h, d = row.duration, rem.(x .- CELL .* (node .- 1), 4CELL, RoundNearest)
             a = force .* (y[3][node] .+ y[2] .* y[5][node])
             time = min.(leaving.(d, y[1], a, 1), leaving.(d, y[1], a, -1))
-            x = mod.(x .+ h .* y[1] .+ h^2 / 2 .* a, 4)
+            x = mod.(x .+ h .* y[1] .+ h^2 / 2 .* a, 4CELL)
             smooth = heun(y, h, node, charge, force, c)
             Jx, Jy = (y[3] .- smooth[3]) ./ h, (smooth[6] .- y[6]) ./ h
             old, after = nodal(charge, node), copy(node)
@@ -98,32 +101,32 @@ end
                 after[p] = mod1(node[p] + change.direction, 4)
                 @test (change.from, change.to) == (node[p], after[p])
                 @test abs(time[p] - h) <= 32eps()
-                x[p] = mod(node[p] - 1 + change.direction / 2, 4)
+                x[p] = CELL * mod(node[p] - 1 + change.direction / 2, 4)
             end
             @test all(time[node.==after] .> h)
             changed += count(node .!= after)
             node = after
             jump = nodal(charge, node) .- old
             scale += coefficient(jump)
-            y = (smooth[1], smooth[2], smooth[3] .+ field(jump), smooth[4:6]...)
+            y = (smooth[1], smooth[2], smooth[3] .+ CELL .* field(jump), smooth[4:6]...)
         end
-        @test largest(rem.(all_of(ps -> ps.x[1]) .- x, 4, RoundNearest)) <= 64eps()
-        @test maximum(map((a, b) -> largest(a .- b), state(), y[1:5])) <= 64eps()
-        @test max(largest(inner.Jx .- Jx), largest(inner.Jy .- Jy)) <= 1024eps()
-        density = nodal(charge, node) .- sum(charge) / 4
+        @test largest(rem.(all_of(ps -> ps.x[1]) .- x, 4CELL, RoundNearest)) <= 128eps()
+        @test maximum(map((a, b) -> largest(a .- b), state(), y[1:5])) <= 128eps()
+        @test max(largest(inner.Jx .- Jx), largest(inner.Jy .- Jy)) <= 2048eps()
+        density = nodal(charge, node) .- sum(charge) / 4CELL
         @test largest(inner.rho_np1 .- density) <= 8eps() && inner.rho_n == inner.rho_np1
         @test reduce(vcat, report.owners) == node
         clock, gained = report.clock, energy(state()) - energy(before)
         @test (clock.source_time, clock.step) == (step // 2, step)
         @test abs(clock.time - step / 2) <= 8eps() && clock.elapsed ≈ step / 2
-        @test Float64(history.work.total_defect) ≈ gained atol = 64eps()
+        @test Float64(history.work.total_defect) ≈ gained atol = 512eps()
 
         # The smooth current and the jumps together change the longitudinal field.
         receipt, delta = report.macro_continuity, Q.(inner.rho_np1) .- Q.(rho)
         @test receipt.charge_delta == delta
         @test receipt.dc.charge_delta == sum(delta) / 4
         @test receipt.nyquist.charge_delta == sum(ALTERNATING .* delta) / 4
-        @test largest(Float64.(receipt.impulse) .- before[3] .+ inner.Ex) <= 64eps()
+        @test largest(Float64.(receipt.impulse) .- before[3] .+ inner.Ex) <= 128eps()
         @test receipt.dc.impulse == sum(receipt.impulse) / 4
         @test receipt.duration == 1 / 2
         @test receipt.elapsed == sum(row -> Q(row.duration), history.accepted)

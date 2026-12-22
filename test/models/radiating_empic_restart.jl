@@ -214,7 +214,7 @@ end
         "must survive precision conversion" => build(; K = (tiny, 0)),
         "require a zero radiation coefficient" => build(; K = (1, 1)),
         "require a zero radiation coefficient" =>
-            build([neutral, ions]; background_charge = -1 / 4),
+            build([neutral, ions]; background_charge = -DENSITY),
         "needs capacity" => build(; receiver = (; fraction = 1)),
         "fraction must be at most one" => build(; receiver = (; capacity = 1, fraction = 2)),
         "capacity must be finite and nonnegative" => build(; receiver = (; capacity = -1)),
