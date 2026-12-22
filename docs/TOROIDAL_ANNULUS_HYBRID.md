@@ -742,7 +742,7 @@ compares the cold, rotating and canonical loads and the imported flux with their
 and [`test/meshes/toroidal_annulus_mesh.jl`](../test/meshes/toroidal_annulus_mesh.jl) compares
 the metric with the derivative of the documented map and, in both precisions, the map with its
 inverse.
-[`test/test_toroidal_annulus_inputs.jl`](../test/test_toroidal_annulus_inputs.jl) checks the
+[`test/io/toroidal_geqdsk.jl`](../test/io/toroidal_geqdsk.jl) checks the
 G-EQDSK reader. Status is tracked in [package status](OPENCODE_PACKAGE_STATUS.md).
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
