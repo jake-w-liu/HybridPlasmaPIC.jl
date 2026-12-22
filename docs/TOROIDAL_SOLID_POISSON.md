@@ -500,18 +500,25 @@ destination with matching imported geometry, populations and wall
 configuration before restore. The latest-step replay uses the same
 element ownership and material-facet selection.
 
-[`test/test_toroidal_solid_models.jl`](../test/test_toroidal_solid_models.jl)
-[passed all 373 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50448542058). It covers second-order
-Poisson convergence, renumbered meshes, repeated elastic and passive contacts
-against high-precision Cartesian flights, corner rejection, collected charge
-and angular momentum, flux-weighted thermal emission, energy order, the
-rotating load, and raw and archive restarts in Float64.
+The tests cover each part in Float64, and the mesh, the cold load and the
+Poisson convergence also in Float32.
 
-Still due are contacts inside collinear facets, inner-wall grazing,
-poloidal-only restitution, signed wall heating and cooling, incident-angle
-independence of the thermal flux, mixed-sign and zero-weight collection,
-re-emission followed by capture, Float32 restarts and refinement on
-unstructured imported meshes. Secondary emission and evolving surface
+- [`test/meshes/toroidal_solid_mesh.jl`](../test/meshes/toroidal_solid_mesh.jl):
+  volumes, renumbered imports, point location, deposit, gather and the cold load.
+- [`test/fields/toroidal_solid_poisson.jl`](../test/fields/toroidal_solid_poisson.jl):
+  Gauss' law at every vertex and second-order convergence.
+- [`test/initial_conditions/toroidal_solid_rotating.jl`](../test/initial_conditions/toroidal_solid_rotating.jl):
+  the Maxwell–Boltzmann law of each rotating population.
+- [`test/models/toroidal_solid_electrostatic.jl`](../test/models/toroidal_solid_electrostatic.jl):
+  elastic and passive contacts against high-precision Cartesian flights,
+  contacts at the end of a step, rejected corners, collected charge and
+  momentum, thermal emission, the electric force and the energy order.
+- [`test/models/toroidal_solid_electrostatic_restart.jl`](../test/models/toroidal_solid_electrostatic_restart.jl):
+  raw and archive restarts and damaged files for every law of the wall.
+
+Still due are inner-wall grazing, incident-angle independence of the thermal
+flux, mixed-sign and zero-weight collection, re-emission followed by capture,
+Float32 restarts and refinement on unstructured imported meshes. Secondary emission and evolving surface
 temperature remain open.
 
 ## Axisymmetric Hall induction
@@ -615,13 +622,11 @@ tolerances and boundary policy. It reconstructs
 the latest opening fields, replays all RK4 stages, and checks closing
 cochains, the clock, conserved flux and signed work before publication.
 Restore requires compatible represented mass solves. The
-[solid-torus tests](../test/test_toroidal_solid_models.jl) check the vacuum
-harmonic, Hall circulation, differential rotation, pressure-driven curl,
-energy order, rollback and restart. Further cases compare resistive decay
-and the Hall drift of a toroidal field with continuous solutions on two
-meshes, and restart an imported mesh. All
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50466169989)
-on Julia 1.13.5.
+[induction tests](../test/models/toroidal_solid_hall.jl) use an imported mesh.
+They check the weak laws of Ampère and Ohm for every test function, with
+rotation and pressure, and Faraday's law and the work in a very short step.
+They also check the vacuum harmonic, the decay of two resistive modes on two
+meshes, the energy order, rejected steps and the restart.
 
 Local toroidal flux converges slowly under Hall drift. For
 `R*Bphi = 1 + (1-r^2)^3/2` an independent Float64 port gave these errors
@@ -719,9 +724,9 @@ boundary, mass-solve policy and particle inventory. It replays the
 latest coupled RK4 advance from the saved opening cochains and
 canonical particle phase, then checks closing particles, charge,
 fields and signed work before publishing. The
-[solid-torus tests](../test/test_toroidal_solid_models.jl) check one ion orbit,
-energy order, canonical momentum, rollback and restart. They also compare an
-orbit across triangle edges in a poloidal field with a Cartesian orbit, and
-a cold compressional wave with Hall drift with a continuous linear solution,
-each on two meshes. All of these checks
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467025140) at `67887521`.
+[hybrid tests](../test/models/toroidal_solid_hybrid_pic.jl) check the weak laws of
+Ampère and Ohm with two ion species, and the acceleration of an ion of each
+species in every triangle. They also check the energy order, the charge, flux
+and canonical momentum of ions that cross triangles, rejected steps and the
+restart. A cold compressional wave with Hall drift is compared with a
+continuous linear solution on two meshes.
