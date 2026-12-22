@@ -12,7 +12,7 @@ const SPITZER =
 const FINITE = (coefficient = 0.1, temperature = 0.4, heat_capacity = 0.5)
 const COOLING = (initial = 0.5, asymptote = 0.1, timescale = 0.25)
 const PENALTY = (targets = ((0.5, 0.7), (0.6, 0.8)), sat_speeds = (0.5, 0.25))
-const CONTROL = (max_levels = 3, field_rtol = 1e-4)
+const CONTROL = (max_levels = 3, field_rtol = 1e-7)
 wave(k) = [1 + cos(k * i + j) / 4 for i = 1:7, j = 1:6]
 
 # The laws for the ions at the walls, for the electrons and for their heat.
@@ -149,10 +149,11 @@ parts(x) = ntuple(i -> getfield(x, i), nfields(x))
         step!(st, species, dt)
         @test step!(sim, dt) === sim
         found = errors(sim, st, species)
-        RANK == 0 && println(stderr, "TRIAL ", name, " ", found)
+        r, heat = st.last_report, st.thermal
+        pair = heat === nothing ? () : (heat.history[].error, heat.history[].tolerance)
+        RANK == 0 && println(stderr, "TRIAL ", name, " ", (r.level, r.error, r.tolerance, pair))
         @test all(<=(1e-13), found)
         gaps = map(gap, receipts(st, sim, before, species))
-        RANK == 0 && println(stderr, "TRIAL ", st.last_report.level, " ", gaps)
         @test all(<=(1e-12), gaps)
     end
 end

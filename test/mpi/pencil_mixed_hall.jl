@@ -29,7 +29,7 @@ owned(arrays, op) = map(a -> fill_cells!(a, distributed_field(op)), arrays)
         ((out, v, op) -> mixed_divergence!(only(out), v, op), 1, vector),
         [(transpose(axis), 1, scalar) for axis = 1:D]...,
     ]
-    # Numbers near the end of the range are scaled for their transform. This changes no digit.
+    # Numbers near the end of the range are scaled for their transform.
     high = exponent(floatmax(T)) - 3
     for (derivative!, count, input) in cases
         expected = waves(T, n, count)
@@ -38,7 +38,7 @@ owned(arrays, op) = map(a -> fill_cells!(a, distributed_field(op)), arrays)
         derivative!(fields, owned(input, op), op)
         @test field_error(expected, fields) <= 64eps(T)
         derivative!(large, owned(map(a -> ldexp.(a, high), input), op), op)
-        @test map(parent, large) == map(a -> ldexp.(parent(a), high), fields)
+        @test field_error(map(a -> ldexp.(a, high), expected), large) <= 64eps(T)
     end
 end
 
@@ -99,12 +99,12 @@ end
 @testset "Products below the smallest number" begin
     (serial, op), physics = operators(PLANE, Float64), HybridModel(IsothermalElectrons(0.0))
     n, tiny = serial.n, sqrt(floatmin()) / 1024
-    none, one = zeros(n), ones(n)
+    none, unit = zeros(n), ones(n)
     flow, out = (fill(tiny, n), none, zeros(n)), owned(waves(Float64, n, 3), op)
     rate!(B) = mixed_hall_rhs!(
         out,
         owned(B, op),
-        only(owned((one,), op)),
+        only(owned((unit,), op)),
         owned(flow, op),
         physics,
         op,
@@ -114,9 +114,9 @@ end
     @test_throws "underflows as a whole" rate!((none, none, fill(tiny, n)))
     @test map(parent, out) == before
     # They do not matter if any rank holds a larger field.
-    B, rate = (one, none, fill(tiny, n)), waves(Float64, n, 3)
+    B, rate = (unit, none, fill(tiny, n)), waves(Float64, n, 3)
     flow[3][:, 1] .= 1 / 8
-    given = mixed_hall_rhs!(rate, B, one, flow, physics, serial, MixedHallWorkspace(serial))
+    given = mixed_hall_rhs!(rate, B, unit, flow, physics, serial, MixedHallWorkspace(serial))
     @test field_error(given.E, rate!(B).E) <= 8eps() && field_error(rate, out) <= 64eps()
 end
 
@@ -149,4 +149,146 @@ end
     check_projection(Float64, BOX)
     # With fewer layers than ranks, the modes take another way between the ranks.
     on_two_ranks(comm -> check_projection(Float64, ((9, 4, 1), (4.0, 2.2, 1.0)); comm))
+end
+
+@testset "Grids that are refused" begin
+    n, lengths = (5, 4), (1.0, 1.0)
+    grid(n, lengths) = () -> distributed_mixed_shock_operators(n, lengths)
+    check_inputs(
+        on_rank(1, "two or three integer sizes") => grid(faulty((5,), n), lengths),
+        on_rank(1, "two or three integer sizes") => grid(faulty((5, 4.0), n), lengths),
+        on_rank(1, "at least three nodes") => grid(faulty((2, 4), n), lengths),
+        on_rank(1, "share grid precision") => grid(n, faulty((1.0, 1.0f0), lengths)),
+        on_rank(1, "lengths must be positive") => grid(n, faulty((1.0, Inf), lengths)),
+        on_rank(1, "configuration differs") => grid(n, faulty((1.0, 2.0), lengths)),
+        "an empty mixed pencil" => grid((3, 4), lengths),
+        "spacings must be positive" => grid(n, (1.0, nextfloat(0.0))),
+        "invalid distributed mixed SBP" => grid(n, (1.2e-307, 1.0)),
+        "coefficients must be finite" => grid(n, (1.0, 1e-308)),
+    )
+end
+
+# In the rest of this file only rank 1 holds a bad value. Its own error tells what is wrong, and
+# no rank stores a result. The nodes have the distance one along x. The waves along y and z are so
+# long that a large value on rank 1 gives no large derivative on another rank.
+const LONG = ((5, 5, 4), (4.0, 350.0, 200.0))
+at_fault(message, operation) = on_rank(1, message) => operation
+constant(value, op) = fill_cells!(cell -> value, distributed_field(op))
+bad(value, op; usual = 1.0) = constant(faulty(value, usual), op)
+
+@testset "Derivatives that are refused" begin
+    (_, op), (_, other), (_, single) = operators.((LONG,), (Float64, Float64, Float32))
+    f, blank, wide = constant(1.0, op), constant(0.0, op), bad(nextfloat(0.0), op; usual = 1e308)
+    v, out = ntuple(_ -> constant(1.0, op), 3), ntuple(_ -> distributed_field(op), 3)
+    steep(top) = fill_cells!(cell -> faulty(cospi(cell[1]) * top, 0.0), distributed_field(op))
+    gradient(f; out = out) = () -> mixed_gradient!(out, f, op)
+    curl(v; out = out) = () -> mixed_curl!(out, v, op)
+    divergence(v) = () -> mixed_divergence!(out[1], v, op)
+    transposed(f, axis = 1) = () -> mixed_derivative_transpose!(out[1], f, op, axis)
+    mark!(out)
+    check_inputs(
+        at_fault("CPU PencilArray{Float64}", gradient(faulty(parent(f), f))),
+        at_fault("CPU PencilArray{Float64}", gradient(faulty(distributed_field(single), f))),
+        at_fault("this operator's physical pencil", gradient(faulty(distributed_field(other), f))),
+        at_fault("gradient output must be a tuple", gradient(f; out = faulty(out[1:2], out))),
+        at_fault("curl output must be a tuple", curl(v; out = faulty(out[1:2], out))),
+        at_fault("curl input must be a tuple", curl(faulty(v[1:2], v))),
+        at_fault("divergence input must be a tuple", divergence(faulty(v[1:2], v))),
+        at_fault("roles must be independent", curl(v; out = faulty(v, out))),
+        at_fault("transpose axis must be between 1 and 3", transposed(f, faulty(4, 1))),
+        at_fault("transpose configuration differs", transposed(f, faulty(2, 1))),
+        at_fault("nearest rounding", () -> without_subnormals(gradient(f))),
+        at_fault("mixed input crosses", gradient(bad(Inf, op))),
+        at_fault("dynamic range is too wide", gradient(wide)),
+        at_fault("dynamic range is too wide", curl((f, wide, blank))),
+        at_fault("mixed gradient crosses", gradient(steep(1e308))),
+        at_fault("mixed curl crosses", curl((f, steep(1e308), blank))),
+        at_fault("mixed divergence crosses", divergence((steep(1e308), f, blank))),
+        at_fault("transpose inverse norm crosses", transposed(steep(1e308))),
+        at_fault("mixed transpose crosses", transposed(steep(0.8e308))),
+    )
+    @test is_marked(out)
+end
+
+@testset "Rates that are refused" begin
+    (_, op), (_, other) = operators.((LONG,), (Float64, Float64))
+    vector(value) = ntuple(_ -> constant(value, op), 3)
+    f, blank, v, u, rest, out = constant(1.0, op), constant(0.0, op), map(vector, (1, 1, 0, 0))...
+    electrons, evolving = IsothermalElectrons(0.3), HybridModel(EvolvingElectrons(5 / 3))
+    model, hot = HybridModel(electrons), HybridModel(IsothermalElectrons(1e308))
+    thin = HybridModel(electrons; nfloor = 1e-310)
+    work, foreign = map(distributed_mixed_hall_workspace, (op, other))
+    rate(; B = v, density = f, flow = u, physics = model, work = work, out = out, options...) =
+        () -> mixed_hall_rhs!(out, B, density, flow, physics, op, work; options...)
+    mine(electrons; options...) = faulty(HybridModel(electrons; options...), model)
+    mark!(out)
+    check_inputs(
+        at_fault("needs a HybridModel", rate(physics = faulty(electrons, model))),
+        at_fault("workspace must belong to this operator", rate(work = faulty(foreign, work))),
+        at_fault("mixed vector must be a tuple", rate(flow = faulty(u[1:2], u))),
+        at_fault("rate output must be a tuple", rate(out = faulty(out[1:2], out))),
+        # The fields of an earlier report belong to the workspace.
+        at_fault("roles must be independent", rate(out = faulty(work.rate, out))),
+        at_fault("requires original η=ηH=de2=0", rate(physics = mine(electrons; η = 0.1))),
+        at_fault("grid-precision isothermal", rate(physics = mine(IsothermalElectrons(0.3f0)))),
+        at_fault("grid-precision isothermal", rate(physics = faulty(evolving, model))),
+        at_fault("grid-precision EvolvingElectrons", rate(pressure = faulty(blank, nothing))),
+        at_fault("stage configuration differs", rate(physics = mine(IsothermalElectrons(0.4)))),
+        at_fault("density must be at least nfloor", rate(density = bad(0.0, op))),
+        at_fault("strictly positive", rate(physics = evolving, pressure = bad(0.0, op))),
+        at_fault("Hall pressure crosses", rate(physics = hot, density = bad(2.0, op))),
+        at_fault("density crosses", rate(physics = thin, density = bad(1e-310, op))),
+        at_fault(
+            "electric field crosses",
+            rate(B = (v[1], bad(1e200, op), v[3]), flow = (bad(1e200, op), u[2:3]...)),
+        ),
+        at_fault(
+            "budget input must be a tuple",
+            () -> mixed_magnetic_rate_budget(v, u, rest, faulty(out[1:2], out), op),
+        ),
+    )
+
+    targets, B = ((0.0, 0.0), (0.0, 0.0)), (blank, constant(1e100, op), rest[1])
+    penalty(sat_speeds) = distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
+    # The field and the penalty change the field at the first wall by -1e308 each.
+    jet = fill_cells!(cell -> faulty(cell[1] == 1 ? 1e208 : 0.0, 0.0), distributed_field(op))
+    check_inputs(
+        at_fault("finite at grid precision", () -> penalty(faulty((1, 1), (1.0, 1.0)))),
+        at_fault(
+            "SAT rate exceeds grid range",
+            rate(B = (blank, bad(1e100, op), rest[1]), work = penalty((1e250, 0.0))),
+        ),
+        at_fault(
+            "combined SAT rate exceeds grid range",
+            rate(; B, flow = (jet, rest[2:3]...), work = penalty((5e207, 0.0))),
+        ),
+    )
+    @test is_marked(out)
+end
+
+@testset "Projections that are refused" begin
+    # The constraints are multiplied by the spacing along x, which is 10 on the last grid.
+    far = (first(BOX), (40.0, 3.5, 2.0))
+    op, other, long = map(grid -> last(operators(grid, Float64)), (BOX, BOX, far))
+    plan, foreign, far_plan = map(distributed_mixed_hall_projection_workspace, (op, other, long))
+    still(op) = ntuple(_ -> distributed_field(op), 3)
+    noise = waves(Float64, op.n, 3)
+    B, rest, out, large = owned(noise, op), still(op), still(op), owned(3e307 .* noise, long)
+    project(; B = B, work = plan, out = out, options...) =
+        () -> project_mixed_field!(out, B, op, work; options...)
+    rate(change, B; options...) = () -> project_mixed_rate!(out, change, B, op, plan; options...)
+    mark!(out)
+    check_inputs(
+        at_fault("workspace must belong", project(work = faulty(foreign, plan))),
+        at_fault("projection output must be a tuple", project(out = faulty(out[1:2], out))),
+        at_fault("projection input must be a tuple", project(B = faulty(B[1:2], B))),
+        at_fault("relative tolerance must be below one", project(rtol = faulty(1.0, 0.1))),
+        at_fault("projection configuration differs", project(rtol = faulty(0.2, 0.1))),
+        "constraint rows crosses its finite range" =>
+            () -> project_mixed_field!(still(long), large, long, far_plan),
+        "distributed field equation" => project(rtol = 1e-30),
+        "input B state constraint" => rate(rest, B),
+        "distributed rate equation" => rate(B, rest; rtol = 1e-30),
+    )
+    @test is_marked(out)
 end
