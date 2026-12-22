@@ -80,8 +80,8 @@ end
 @testset "The error of a smooth potential falls with the square of the cell size" begin
     # The product of two parabolas vanishes on the grounded sides of the unit square.
     parabola(x) = x * (1 - x)
-    function solution(n)
-        mesh = CartesianAMRHierarchy((n, n), (1.0, 1.0), ((0, (2, 2)),))
+    function solution(n, split)
+        mesh = CartesianAMRHierarchy((n, n), (1.0, 1.0), split)
         source, data = load(p -> 2 * sum(parabola, p), mesh), operator(mesh)
         # A charge on a grounded side changes nothing.
         source[first(mesh.boundary)] = 1
@@ -93,9 +93,12 @@ end
         return maximum(abs, phi - exact), 1 // 90 - H._acq_energy(data, phi)
     end
     # The energy of the exact field is 1/90. The finite elements miss the energy of their error.
-    (coarse, lost), (fine, less) = solution(4), solution(8)
+    (coarse, lost), (fine, less) = solution(4, ((0, (2, 2)),)), solution(8, ((0, (2, 2)),))
     @test coarse / fine ≈ 4 rtol = 0.05
     @test lost / less ≈ 4 rtol = 0.05
+    # Splitting all of four cells gives the same mesh as sixteen cells.
+    all_split = ((0, (1, 1)), (0, (2, 1)), (0, (1, 2)), (0, (2, 2)))
+    @test all(solution(2, (all_split..., (1, (2, 2)))) .≈ (coarse, lost))
 end
 
 @testset "A layered capacitor has the same displacement in both layers" begin

@@ -10,9 +10,10 @@ const SERIES = :neumann_series
 # An explicit profile without any flux. The model then holds no profile.
 closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
 
-@testset "Voltage and flux change together between two plates" begin
-    changes = (; γ = -0.25, d = [0.0, 0.5]), :step, :split, 13, (; γ = 0.5, d = [0.0, -0.25]), :step
-    joint = only(follow((; walls = PLATES, γ = 0.25, d = [0.0, 0.25]), :step, changes...))
+@testset "Voltage and flux change alone and together between two plates" begin
+    changes = :split, (; d = [0.0, 0.5]), :step, (; γ = -0.25), :step, :join
+    later = 13, (; γ = 0.5, d = [0.0, -0.25]), :step
+    joint = only(follow((; walls = PLATES, γ = 0.25, d = [0.0, 0.25]), changes..., later...))
     latest, regrid = (SERIES, :latest), (SERIES, :regrid)
     strata = (RECEIPT, :after_inventory, :strata)
     # The state before the change becomes the state after it.
@@ -33,7 +34,7 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
         "field witness has an invalid layout" => put(nothing, latest..., :after_phi),
         "requires active corner voltages" => put(nothing, :history, :electrode_corners),
         "historical profile layout differs" => put(x -> x[keys(x)[1:6]], :history),
-        "lost its regrid receipt" => put(0, :regrid_count),
+        "lost its regrid receipt" => put(0, :regrid_count) ∘ put(0, latest..., :regrid_count),
         "an invalid profile count" => put(9, :history, :transition_count),
         "wrong active boundary profile" => put((0.0, 9.0, 0.0, 9.0), :history, :electrode_corners),
         "lost its Neumann series epoch" => put(0, regrid..., :transition_count),
