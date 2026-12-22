@@ -112,5 +112,5 @@ magnetic endpoint energy, and for a reservoir replay the last midpoint update
 (work, polarity, impulse, rounding branch, power supply and every carried B
 value) before publishing.
 
-No distributed antenna test exists yet; `test/test_antenna_hybrid.jl` covers
+No distributed antenna test exists yet; `test/models/antenna_hybrid.jl` covers
 the serial antenna only.

@@ -611,19 +611,6 @@ function _sg_storage(st)
     _particle_arrays_overlap(arrays) && throw(
         ArgumentError("gyrokinetic public/private/metadata storage roles must be independent"),
     )
-    # FFT plans may retain arrays in addition to the four explicit grid buffers.
-    _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
-        if value isa AbstractArray
-            for a in arrays
-                any(x -> value === x, (st.g.cbuf, st.g.tbuf, st.g.abuf, st.g.sbuf)) && continue
-                _particle_arrays_mightalias(value, a) && throw(
-                    ArgumentError(
-                        "gyrokinetic physical/configuration storage overlaps FFT plan storage",
-                    ),
-                )
-            end
-        end
-    end
     return nothing
 end
 function _sg_validate_spatial_mirror(st, mirror::_SlabGyroSpatialMirror)

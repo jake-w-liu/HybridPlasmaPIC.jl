@@ -44,8 +44,7 @@ function two_ion_hybrid()
     momentum_error =
         maximum(abs(sum(mass[s] * (measured[s][c] - initial[s][c]) for s = 1:2)) for c = 1:3)
     all(isfinite, (velocity_error, momentum_error)) || error("Nonfinite two-ion result")
-    # This fixed dt resolves the analytic orbit; the independent convergence
-    # tests in test_multispecies_hybrid.jl establish the temporal order.
+    # This fixed dt resolves the analytic orbit.
     velocity_error < 1e-6 || error("Two-ion trajectory disagrees with the analytic solution")
     @printf(
         "Two ions: %d protons, %d alpha particles; electron density %.3f\n",

@@ -524,10 +524,7 @@ carry into the next interval.
 The schema numbers above apply to CIC. TSC adds 256 and PCS adds 512 to the
 corresponding schema. Restore checks the spline both in that number and in
 `configuration.shape`. The heat mode below covers one restart for each
-spline. On axes of one, two or three nodes, where a stencil repeats nodes,
-`test/test_implicit_hybrid.jl` compares fields, orbits and particle work with
-a longer box of identical copies and checks restart. This comparison
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467506998) on Julia 1.13.5.
+spline.
 
 Only initialized states can be saved. Particles and every public field array
 are stored verbatim. Restore requires the same species count, order and q/m
@@ -564,50 +561,20 @@ checks the field-aligned Nyquist term independently of the linearization.
 [The Julia 1.13.5 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49452427575/job/152228929735)
 measured orders 2.0003–2.0032 for the three gains across CIC, TSC and PCS.
 The maximum oblique Nyquist pressure error over eight steps was
-1.11 × 10⁻¹⁶. All 2,328 regression checks and the historical schema 1
-write and continuation checks passed.
+1.11 × 10⁻¹⁶.
 
 ## Tests
 
-- `test/test_implicit_hybrid.jl`: construction, a rational Picard oracle for
-  the coupled equations, timestep advice, failure preservation, solver caps,
-  the Jacobian action, and bitwise checkpoint continuation. Its
-  helical-mode case seeds each circular polarization in 1D with uniform
-  density `n` and guide field `Bx`; with `U = vy + i*vz` and `W = By + i*Bz`,
-  the accepted samples must match `(I-h*A/2)^(-1)*(I+h*A/2)` for
+- `test/models/implicit_hybrid.jl` compares single steps with an independent dense
+  form of the midpoint equations. There the derivatives are matrices, each cloud is
+  the sum over its periodic images, and orbits, moments, fields, pressures and work
+  are formed again. The cases are isothermal, heated, conducting and gyrotropic
+  electrons with one to four substeps. The file also covers the schedule and the
+  energy limit of the heating, the recommended step and the schema numbers.
+- `test/models/implicit_hybrid_solver.jl` applies each preconditioner and then the
+  solver's own Jacobian to changes of a uniform plasma, which must return unchanged.
+  It also covers failed solves, shortened probes, restarts, damaged checkpoints and
+  refused arguments.
 
-  ```text
-  A = i*Bx * [0          (q/m)*k/n;
-              k          k^2/n    ]
-  ```
-
-- `test/test_implicit_hybrid_pressure.jl`: evolving-pressure rows, two-way
-  coupling, cold pressure, state preservation on rejection, timestep advice
-  with pressure, and schema 2 restart.
-- `test/test_implicit_hybrid_subcycle.jl`: `subcycles=1` bitwise identity,
-  a substep oracle, work duality, schemas 10/11 restart and admission.
-- `test/test_implicit_hybrid_heating.jl`: constant and scheduled doses across
-  knots from cold and warm pressure, uniform and nonuniform profiles with
-  zero-power cells, depletion within a step, zero power, the heated energy
-  balance, decay of two oblique waves under field-aligned conduction, its
-  isotropic reduction and zero-field rejection, rollback, and raw/archive
-  continuation for schemas 19, 27, 35, 44, 86, 128, 170 and 195. The file
-  [passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50463008894) on Julia 1.13.
-- `test/test_implicit_hybrid_phase.jl`: clock admission.
-
-Parallel whistler and ion-cyclotron waves of both helicities follow the exact midpoint
-map in `test/test_implicit_hybrid.jl`. The same file compares one step of small oblique
-waves, with all compressional and transverse branches at once, with the linearized
-discrete equations of cold cloud-in-cell markers. That check
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473848847) at `1a7438e5`.
-Independent checks remain for general nonlinear residuals, warm-ion and higher-dimensional
-dispersion, Ohmic work and resource budgets. On
-uniform plasmas in 1D–3D,
-`test/test_implicit_hybrid.jl` applies `:hall` and `:hall_advection` and then the
-solver's own Jacobian to random fields, which must return unchanged. A stiff step
-must also need at least 20 times fewer linear iterations than without them.
-[Both checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472145518) at `10e89517`. For limited heat, `test/test_implicit_hybrid_heating.jl`
-compares plane waves with the exact midpoint amplitude under all three spectral
-limiters, in 1D and along both diagonals in 2D. It also checks cold states, and
-solutions and restart with every preconditioner (schemas 35–42). They
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469001947) on Julia 1.13.5.
+Warm-ion dispersion, dispersion in more than one dimension and resource budgets have
+no independent check yet.

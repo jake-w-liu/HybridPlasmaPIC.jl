@@ -126,8 +126,8 @@ explicit or hybrid steppers are rejected.
 
 ## Tests and limits
 
-Tests are in `test/test_implicit_em.jl`. Not established: convergence order,
-dispersion, matched-error cost and nonlinear stability at large steps.
-The charge-only mode is checked against the cold electron response over fixed
-ions, an independent charge deposit and Fourier sum for Gauss's law, unchanged
-ion positions, schema-2 restart and rejection of moved or moving ions.
+`test/models/implicit_em.jl` compares single steps in 2D with an independent dense
+form of the midpoint equations, with two mobile species and a fixed charge. It also
+covers the constraint tolerances, restarts, damaged checkpoints, failed solves and
+refused arguments. Not established: convergence order, dispersion, matched-error cost
+and nonlinear stability at large steps.

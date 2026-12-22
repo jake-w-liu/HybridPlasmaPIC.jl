@@ -168,15 +168,14 @@ clock.
 
 ## Tests and open items
 
-`test/test_antenna_hybrid.jl` covers the constant prescribed drive with
-`EvolvingElectrons` in `Float32` and `Float64`. It checks the work
-ledger, exact work at extreme magnitudes, rollback after a failed step, a
-disabled source, and raw and archive continuation. With ions of mass `2^60` at rest,
-only the source changes the field. Sixteen steps of an isolated, a constantly powered
-and a scheduled, enveloped reservoir must then follow an independent midpoint solve
-in both precisions, with exact energy and supply accounts. Further checks cover an
-enveloped drive, directed rounding of a nearly empty reservoir, a failed step that
-supplies nothing, and replay of schemas 2, 5, 7, 9 and 10. These reservoir and envelope
-checks [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475126431) at `1d65c901`. Conducting closures have no antenna test. Direct RF
-particle forcing, Raycon coupling, non-scalar closures and device backends
+`test/models/hybrid_pic.jl` compares a driven wave of large amplitude with its exact
+reduced equations. In `test/models/antenna_hybrid.jl` the ions are so heavy that only the
+source changes the field. The field and the exact work must then follow the time
+integral of the drive, with and without an envelope. An isolated, a constantly powered
+and a scheduled reservoir must follow the closed form of their exchange with the field.
+The file also covers the directed rounding of a nearly empty reservoir, a drive that
+removes the direction of field-aligned conduction, rejected steps, restarts, damaged
+checkpoints and shared storage.
+
+Direct RF particle forcing, Raycon coupling, non-scalar closures and device backends
 are not supported.

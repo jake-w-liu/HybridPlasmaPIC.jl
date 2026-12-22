@@ -974,42 +974,28 @@ orders agree to the precision shown.
 
 ## Tests and open work
 
-Tests:
+Tests, all below `test/models`:
 
-- `test/test_slab_gyrokinetic.jl`: essentials (wrapping, zonal solve, gather,
-  dt guards, deposition, checkpoint/archive), Lorentz pitch moments and the
-  pitch RNG transaction and restart.
-- `test/test_slab_gyrokinetic_oracles.jl`: independent ring-TSC deposit and
-  Larmor radius, independent FFT field solve with E×B and parallel drift and
-  energy reservoirs, invariant and domain guards.
-- `test/test_slab_gyrokinetic_guides.jl`: mirror bounce and transit against
-  closed-form times, fourth-order marker energy in full-vector and sheared
-  guides, the local tensor operator on five guides, Maxwellian and
-  kinetic-electron field symbols with their energies, and raw/archive
-  continuation for schemas 3, 4, 6, 7, 20, 21 and 26. The sheared guide also has
-  ring gathers across both seams, energy exchange between field and particles
-  against an independent port, and admission checks. The file
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467242134) on Julia 1.13.5.
-- `test/test_slab_gyrokinetic_pairs.jl`: constant-guide and default mirror pair
-  laws for equal, weighted and interspecies pairs, with momentum and energy per
-  pair, first and second moments of the sampled law, the relaxation probability
-  and raw/archive continuation for schemas 9–14.
-- `test/test_slab_gyrokinetic_em.jl`: one electromagnetic step and its energies
-  against a dense reference with either gyroaverage, the discrete inertial
-  Alfvén wave period, zero-Larmor exchange against a collisionless twin,
-  equal-row swaps, reflections and representation rejections, coupled exchange
-  roots for one population, two populations and two channels in both precisions,
-  the binned relative entropy, and raw/archive continuation for schemas 8,
-  15–18, 23–25, 28 and 29.
-- `test/test_slab_gyrokinetic_weights.jl`: bath weights against the law in
-  extended precision, exact number and nonnegative weights, field and particle
-  work, first-order coupled splitting, frozen-velocity composition, cold tails
-  with large phase volumes, and schema 27 continuation and rejected edits.
-  Every check in these three files
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464836427) on Julia 1.13.5.
-- `test/test_slab_gyrokinetic_mirror_thermal_pairs.jl`: mirror magnitude and
-  torsion, the `B*par` Jacobian law, per-pair invariants, schema 19 continuation
-  and admission.
+- `gyrokinetics.jl`: the drifts, the push and the gyroaverage of one guiding centre
+  against exact rational arithmetic.
+- `slab_gyrokinetic_pic.jl`: one step with each guide field, polarization and
+  electron model against an independent dense reference. The reference holds the
+  ring deposit, the field equation, the drifts, the energies and, for the
+  electromagnetic model, the canonical momentum with either gyroaverage. The
+  file also covers extreme units, the exact sum of the ring samples and the
+  polarization of a Maxwellian.
+- `slab_gyrokinetic_pic_state.jl`: rejected inputs and states, refused and empty
+  steps, restarts of the field models, and archives.
+- `slab_gyrokinetic_pairs.jl`: the invariants of each pair law in a step at rest,
+  the two half steps around the motion, the decay rates of the Lorentz operator,
+  the microcanonical laws, and the random numbers after a restart.
+- `slab_gyrokinetic_em.jl`: momentum and energy of each pair exchange, the
+  relative entropy and the free-energy budget, and the random partners and
+  order of the pairs.
+- `slab_gyrokinetic_em_state.jl`: rejected options and vector potentials,
+  restarts, and damaged checkpoints of the electromagnetic models.
+- `slab_gyrokinetic_weights.jl`: the weight bath against its exact law, the work
+  on the field, tiny exponentials, and the restart of the bath.
 
 The coupled ring law still needs acceptance rates measured over realistic
 loadings. Its channel table still needs a same-population scope in the same

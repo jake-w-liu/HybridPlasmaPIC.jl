@@ -142,50 +142,6 @@ struct ImplicitHybridConvergenceError{T} <: Exception
     pressure_residual::Union{Nothing,T}
 end
 
-ImplicitHybridConvergenceError{T}(
-    reason,
-    velocity,
-    magnetic,
-    tolerance,
-    newton,
-    linear,
-    evaluations,
-    backtracks,
-    cause,
-) where {T} = ImplicitHybridConvergenceError{T}(
-    reason,
-    velocity,
-    magnetic,
-    tolerance,
-    newton,
-    linear,
-    evaluations,
-    backtracks,
-    cause,
-    nothing,
-)
-ImplicitHybridConvergenceError(
-    reason,
-    velocity::T,
-    magnetic::T,
-    tolerance::T,
-    newton::Int,
-    linear::Int,
-    evaluations::Int,
-    backtracks::Int,
-    cause,
-) where {T} = ImplicitHybridConvergenceError{T}(
-    reason,
-    velocity,
-    magnetic,
-    tolerance,
-    newton,
-    linear,
-    evaluations,
-    backtracks,
-    cause,
-)
-
 function Base.showerror(io::IO, err::ImplicitHybridConvergenceError)
     print(
         io,

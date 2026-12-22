@@ -576,44 +576,17 @@ before publication.
 
 ## Tests
 
-- `test/test_implicit_yee_em.jl` (1D): analytic DC response, nonuniform
-  published `Ex` on odd and even grids, constraint and work receipts,
-  persistence, failure preservation, constructor guards, diagnostics.
-- `test/test_implicit_yee_transverse.jl` (1D): an independent four-cell vacuum
-  Maxwell Cayley map with both polarizations and the Yee Nyquist mode, and a
-  magnetized two-population cold-plasma midpoint map with unequal `q/m`. It also holds
-  the vacuum preconditioner checks.
-- `test/test_implicit_yee_cell_tiling.jl`: seam lifts against `P`, a vacuum
-  Cayley map on an inexactly tiled grid, wide-cloud partition of unity and
-  deposits against an independent image sum, a uniform background, planar
-  persistence, and exact tilings keeping schema 2.
-- `test/test_implicit_yee_nonuniform.jl`: unequal PEC cells with charge, orbit
-  current, force, field update, plate Gauss and energy rebuilt from direct cloud
-  integrals in both kinematics, tiled scatter parity, raw and archive replay into
-  populations of other sizes, rejection of a plate crossing, and the lowest vacuum
-  mode of a graded cavity in both polarizations with second-order frequency error. These
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470210291) on Julia 1.13.5.
-- `test/test_implicit_yee_subcycles.jl` (1D–3D): population counts 4 and 2, with
-  forces, currents, charge, fields and energy rebuilt from direct cloud integrals
-  along every leg. Cases include seam and full-period crossings, unequal cloud
-  widths, diagonal legs through shared knots, segment-budget rejection, proper
-  velocities near 10⁶ c with kinetic-change bounds, raw and archive replay, and
-  variable steps of a uniform magnetized plasma against its exact linear system.
-  All of them
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50469883387)
-  on Julia 1.13.5.
-- `test/test_implicit_yee_pec.jl` (1D): a uniform cavity with a net charge and
-  reflecting plates in both kinematics, with every leg, contact, impulse, current,
-  field, plate charge and energy rebuilt from direct cloud integrals. It also covers
-  up to three contacts per step, contacts at either end of a step, the contact
-  budget, raw and archive replay, and two exact vacuum modes. These
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470210291)
-  on Julia 1.13.5 with one leg per step. The same checks now also use population
-  counts 4 and 2 for reflecting plates and for an event-free relativistic cavity, with
-  a return to the same plate in a later leg and a contact exactly between two legs.
-  [All cases passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472142141) at `10e89517`.
-  The cases with several species also run on unequal cells and
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475629599) at `e4a56cad`.
+- `test/models/implicit_yee_em.jl` compares single steps on periodic grids in 1D, 2D
+  and 3D with an independent form of the midpoint equations. It integrates the
+  clouds directly along every leg of the orbits and forms charge, currents, forces,
+  fields and energies again in extended precision. The cases have several species with
+  unequal charges and masses, unequal cells and cloud widths, a fixed background,
+  population counts up to 4, crossings of the whole period, common knots of all axes
+  and Lorentz factors up to 7 × 10⁵. The file also covers the inverse of the vacuum
+  equations, restarts, damaged checkpoints, failed solves and refused arguments.
+- `test/models/implicit_yee_em_pec.jl` does the same between two conducting plates, in
+  cells of equal and of unequal widths. Orbits turn back at the plates up to three
+  times in a step, also at the ends of a leg and in a later leg.
 
 ### Charged transverse mode
 
