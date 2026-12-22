@@ -12,6 +12,10 @@ on:
         description: JSON list of test arguments, one job each, such as ["particles", "models/empic io"]
         type: string
         default: ''
+      debug:
+        description: Modules whose debug messages to print, such as loading
+        type: string
+        default: ''
 
 # MPICH waits spin without yielding the core unless progress is throttled. With more ranks
 # than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
@@ -50,7 +54,9 @@ jobs:
       - name: Run the selected tests
         env:
           TESTS: ${{ matrix.tests }}
+          JULIA_DEBUG: ${{ inputs.debug }}
         run: |
+          lscpu | grep 'Model name'
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
