@@ -19,6 +19,7 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
         "particle component sizes differ" => put(empty, :current, :species, 1, :weight),
         "refinement order is not canonical" => put(reverse, :current, :refinements),
         "saved potential is invalid" => put(NaN, :current, :phi, 1),
+        "does not match original represented field" => put(phi -> 2phi, :current, :phi),
         "phase types or bounds differ" => put(-1, :regrid_count),
         "must retain positive duration" => put(0.0, :last_dt),
         "epoch origin is inconsistent" => put(0, :epoch_start_step),
@@ -95,9 +96,8 @@ end
 closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
 
 @testset "Voltage and flux change together between two plates" begin
-    start, changes = (; c = 0.25, b = 0.25), ((; c = -0.125, b = -0.125), (; c = 0.5, b = 0.5))
-    operations = :step, changes[1], :step, :split, 13, changes[2], :step
-    joint = only(follow((; walls = PLATES, γ = 0.5, start...), operations...))
+    changes = (; γ = -0.25, d = [0.0, 0.5]), :step, :split, 13, (; γ = 0.5, d = [0.0, -0.25]), :step
+    joint = only(follow((; walls = PLATES, γ = 0.25, d = [0.0, 0.25]), :step, changes...))
     latest, regrid = (SERIES, :latest), (SERIES, :regrid)
     strata = (RECEIPT, :after_inventory, :strata)
     # The state before the change becomes the state after it.
@@ -120,9 +120,9 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
         "historical profile layout differs" => put(x -> x[keys(x)[1:6]], :history),
         "lost its regrid receipt" => put(0, :regrid_count),
         "an invalid profile count" => put(9, :history, :transition_count),
-        "wrong active boundary profile" => put((0.0, 1.0, 0.0, 9.0), :history, :electrode_corners),
+        "wrong active boundary profile" => put((0.0, 9.0, 0.0, 9.0), :history, :electrode_corners),
         "lost its Neumann series epoch" => put(0, regrid..., :transition_count),
-        "noncanonical corners" => put((-0.0, 1.0, 0.0, 2.0), latest..., :before_corners),
+        "noncanonical corners" => put((-0.0, 1.0, 0.0, 1.0), latest..., :before_corners),
         "Neumann profile is noncanonical" => put(closed, latest..., :before_flux),
         "has a step/time change" => put(3 / 32, :epoch_start_time),
         "series differs from the fixed clock" => put(1 / 32, latest..., :last_dt),

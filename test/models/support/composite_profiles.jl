@@ -5,41 +5,44 @@ include("saved_states.jl")
 const GROUNDED, INSULATED = (:grounded, :grounded), (:insulated, :insulated)
 const PLATES = (:grounded, :insulated)
 
-# All particles stay in the quarter [0, 1/2]² of the box [0, 2]² with 2×2 cells. Voltages on
-# the walls give the potential c x y + γ x, and the flux through insulated walls gives the
-# displacement d - b (y, x). Between two plates, the flux through the other sides belongs to
-# c x y, so that b is c. Only the grounded box holds charges. With s = Σ Q x y, they add
+# All particles stay in the quarter [0, 1/2]² of the box [0, 2]² with 2×2 cells. The voltages of
+# grounded walls give the potential c x y, and the flux through insulated walls gives the
+# displacement d - b (y, x). Only the grounded box holds charges. With s = Σ Q x y, they add
 # g s x y / ε. On four cells, the only free vertex has the stiffness 8/3, so that g = 3/8. This
 # remains if two opposite cells without charges are split, because x y is harmonic. If the cell
 # at the origin is split, its center and the center of the box have the stiffness
 # [8/3 -2/3; -2/3 17/6], and g is 16 times the first element of the inverse, which is 51/8.
-const START = (; walls = GROUNDED, c = 0.0, γ = 0.0, b = 0.0, d = [0.0, 0.0], ε = 1.0, g = 3 / 8)
+const START =
+    (; walls = GROUNDED, c = 0.0, γ = 0.0, b = 0.0, d = [0.0, 0.0], ε = 1.0, fine = false)
 const COARSE, FINE = ((0, (1, 2)), (0, (2, 1))), ((0, (1, 1)), (0, (2, 2)))
+strength(now) = now.fine ? 51 / 8 : 3 / 8
 
+# Between two plates, the voltages give γ x and the flux d₂ through the other sides gives
+# d₂ x (β + α y) near the origin. By symmetry, three vertices have unknown potentials. For a unit
+# flux, they are 168/239, 144/239 and 99/478 at (1, 0), (3/2, 0) and (3/2, 1/2) on the coarse
+# mesh. The fine mesh is its mirror image, so that the energy 198/239 d₂² is the same.
 function outer(now, (x, y))
     now.walls == INSULATED && return now.ε \ (now.d - now.b * [y, x])
-    return -now.c * [y, x] - [now.γ, 0]
+    β, α = now.fine ? (288, -378) ./ 239 : (168, -168) ./ 239
+    return -now.c * [y, x] - [now.γ, 0] - now.d[2] * [β + α * y, α * x]
 end
-field(now, s, (x, y)) = outer(now, (x, y)) - now.ε \ (now.g * s * [y, x])
-voltage(now, (x, y)) = now.c * x * y + now.γ * x
+field(now, s, (x, y)) = outer(now, (x, y)) - now.ε \ (strength(now) * s * [y, x])
 
 # Integral of E δ E' over the box. Gauss's rule with two points per cell is exact. The fields
 # of the charges and of the walls are orthogonal.
 function pairing(now, next, δ, s)
     points = [i + 1 / 2 + t for i = 0:1 for t in (-1, 1) ./ sqrt(12)]
     walls = sum(outer(now, (x, y))' * δ * outer(next, (x, y)) for x in points, y in points) / 4
-    return s == 0 ? walls : walls + δ * now.g * s^2 / (now.ε * next.ε)
+    return s == 0 ? walls : walls + δ * strength(now) * s^2 / (now.ε * next.ε)
 end
-energy(now, s) = pairing(now, now, now.ε, s) / 2
-# Works of the material, the voltages and the flux while the particles rest. Between two plates,
-# the integral of φ ∂φ/∂n / 2 over the insulated sides is half of the energy 16 c² / 3 of c x y.
+plates(now) = [0, 2now.γ^2, 198 / 239 * now.d[2]^2]
+energy(now, s) = now.walls == PLATES ? sum(plates(now)) : pairing(now, now, now.ε, s) / 2
+# Works of the material, the voltages and the flux while the particles rest.
 function works(now, next, s)
+    now.walls == PLATES && return plates(next) - plates(now)
     material = -pairing(now, next, next.ε - now.ε, s) / 2
     walls = energy(next, s) - energy(now, s) - material
-    now.walls == GROUNDED && return [material, walls, 0]
-    now.walls == INSULATED && return [material, 0, walls]
-    sides = 8 / 3 * (next.c^2 - now.c^2)
-    return [material, walls - sides, sides]
+    return now.walls == GROUNDED ? [material, walls, 0] : [material, 0, walls]
 end
 
 function pair(now)
@@ -51,15 +54,13 @@ function pair(now)
     end
     return species
 end
-# Without voltages at the corners, a gradient gives the potential γ x.
 function corners(now)
-    now.c == 0 && return nothing
-    return (0.0, 2now.γ, 0.0, 2now.γ + 4now.c)
+    now.walls == PLATES && return (0.0, 2now.γ, 0.0, 2now.γ)
+    return now.c == 0 ? nothing : (0.0, 0.0, 0.0, 4now.c)
 end
 function flux(now)
     b, (d, e) = 2now.b, now.d
-    across = now.walls == PLATES ? ((0, 0), (0, 0)) : ((-d, b - d), (d, d - b))
-    return across, ((-e, b - e), (e, e - b))
+    return ((-d, b - d), (d, d - b)), ((-e, b - e), (e, e - b))
 end
 box(now, split = COARSE) =
     CartesianAMRHierarchy((2, 2), (2.0, 2.0), split; neumann = now.walls .== :insulated)
@@ -67,7 +68,8 @@ box(now, split = COARSE) =
 function model(now, program = Dict())
     steps = sort!(collect(keys(program)))
     electrodes = if isempty(program)
-        slope = now.c == 0 ? now.γ : 0.0
+        # Without voltages at the corners, a gradient gives the potential γ x.
+        slope = now.walls == PLATES ? 0.0 : now.γ
         (; electrode_corners = corners(now), electrode_gradient = (slope, 0.0))
     else
         profiles = [corners(merge(now, (; c = program[n]))) for n in steps]
@@ -118,7 +120,7 @@ function follow(start, operations...; program = Dict())
     X, V, rates = [[0.25, 0.3], [0.3, 0.2]], [[0.4, -0.3], [-0.5, 0.2]], [1 / 2, -1 / 2]
     Q = now.walls == GROUNDED ? [4, -1] : [0, 0]
     moment() = sum(Q .* prod.(X))
-    outside() = sum(Q .* voltage.(Ref(now), X))
+    outside() = now.c * moment()
     function kick!()
         s = moment()
         foreach((v, x, rate) -> v .+= h / 2 * rate * field(now, s, x), V, X, rates)
@@ -136,7 +138,7 @@ function follow(start, operations...; program = Dict())
             step!(st, species, h)
             next = merge(now, (; c = get(program, steps, now.c)))
         elseif operation in (:split, :join)
-            next = merge(now, (; g = operation == :split ? 51 / 8 : 3 / 8))
+            next = merge(now, (; fine = operation == :split))
             mesh += energy(next, moment()) - energy(now, moment())
             regrid!(st, species, box(now, operation == :split ? FINE : COARSE))
         elseif operation isa NamedTuple

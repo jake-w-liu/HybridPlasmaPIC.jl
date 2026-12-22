@@ -161,6 +161,8 @@ end
         "requires finite dt" => () -> step!(st, species, Inf),
         "must not round to zero" => () -> step!(st, species, 1 // big(10)^400),
         "duration is fixed after first success" => () -> step!(st, species, 1 / 8),
+        "nearest rounding and gradual underflow" =>
+            () -> without_subnormals(() -> step!(st, species, 1 / 4)),
         "matching-precision interval" => () -> regrid!(st, species, other(4, 8.0f0)),
         "must preserve its base grid" => () -> regrid!(st, species, other(4, 9.0)),
         "finite and nonnegative" => () -> adapt!(st, species; threshold = NaN),

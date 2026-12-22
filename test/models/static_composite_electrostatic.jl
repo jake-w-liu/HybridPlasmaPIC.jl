@@ -87,6 +87,8 @@ end
             "policies must match" => put(3, :configuration, :ratio),
             "ordered species count" => put(species -> species[1:1], :species),
             "require ordinary matching Vectors" => put(E -> E[1:4], :E),
+            "particles must use ordinary Vectors" =>
+                put(x -> [merge(p, (; weight = view(p.weight, :))) for p in x], :species),
             "arrays must be independent" => put(v -> v[[1, 2, 2]], :species, 1, :v),
             "invalid composite phase or clock" => put(-1.0, :time),
             "integrated-current history" => put(j -> j[1:4], :last_impulse),
@@ -120,6 +122,8 @@ end
     )
         check_rejected(() -> step!(st, species, h), message, st, species)
     end
+    flushed() = without_subnormals(() -> step!(st, species, 1 / 4))
+    check_rejected(flushed, "nearest rounding and gradual underflow", st, species)
     step!(st, species, 3 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
     live = merge(H._checkpoint_state(st, species), (; st.E))
@@ -136,8 +140,7 @@ end
         "particle count changed" =>
             (st, species) -> foreach(a -> push!(a, a[1]), H._sce_particle_arrays(species[1])),
         "sources/provenance changed" => (st, species) -> species[1].weight[1] = 2,
-        "storage must be independent" =>
-            (st, species) -> species[1].v = species[1].v[[1, 2, 2]],
+        "storage must be independent" => (st, species) -> species[1].v = species[1].v[[1, 2, 2]],
         "field/history sizes changed" => (st, _) -> push!(st.E, 0),
         "composite binding storage changed" => (st, _) -> pop!(st._binding[].counts),
         "ownership-bin storage changed" => (st, _) -> pop!(st._binding[].bins.species),
@@ -149,6 +152,9 @@ end
         @test_throws message (change!(st, species); step!(st, species, 1 / 4))
     end
     refuse(change!; options...) = () -> (s = pair(); change!(s); model(s; options...))
+    # The field of 5e299 adds 2.5e292 to the largest speed, whose last place is worth 2e292.
+    fast = pair()
+    fast[1].q, fast[1].weight[1], fast[1].v[1][1] = 1e303, 1e-3, floatmax()
     check_inputs(
         "call init! before" => () -> step!(build(pair()), pair(), 1 / 4),
         "ordinary Vector particles" => () -> build([ParticleSet{1,Float32}(0)]),
@@ -159,5 +165,6 @@ end
         "strictly inside (0,L)" => refuse(s -> s[1].x[1][1] = 8),
         "electric field materialization" => refuse(s -> (s[1].q = 1e200; s[1].weight[1] = 1e200)),
         "potential materialization" => refuse(s -> s[1].weight[1] = 1e308),
+        "kick must round finite" => () -> step!(model(fast)..., 1e-310),
     )
 end

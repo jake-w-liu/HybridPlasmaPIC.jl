@@ -3,6 +3,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
 
 # On 2×2 unit cells, the Green's function of the bilinear elements is a sum over modes. A mode
 # of an axis has a shape with its slope, a stiffness, a mass and a norm, all with respect to the
@@ -167,6 +168,10 @@ end
     report = st.last_regrid_report
     @test st.mesh.refinements == ((0, (2, 2)),) && report.selection.refine_tags == 1
     @test (report.before_leaves, report.after_leaves) == (16, 19)
+    # Without a split cell before, none can have been joined.
+    st.last_regrid_report = put(1, :selection, :coarsened)(report)
+    @test_throws "selection/topology bounds differ" step!(st, species, 0)
+    st.last_regrid_report = report
     # Nothing changes between the thresholds.
     adapt!(st, species; limits(10.0, 0.0, 2)...)
     @test st.regrid_count == 1
@@ -257,6 +262,8 @@ end
     for (message, operation) in (
         "requires nonnegative dt" => () -> step!(st, species, -1),
         "duration rounds to zero" => () -> step!(st, species, 1 // big(10)^400),
+        "nearest rounding and gradual underflow" =>
+            () -> without_subnormals(() -> step!(st, species, 1 / 4)),
         "outside its admitted physical box" => () -> step!(st, species, 4),
         "outside its admitted physical box" => field((2.5, 1.0)),
         "requires finite coordinates" => field((NaN, 1.0)),

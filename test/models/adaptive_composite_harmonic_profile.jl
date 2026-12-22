@@ -100,6 +100,8 @@ end
         refused = [
             "harmonic work ledger differs" => put(big(1) // big(0), :harmonic_work),
             "harmonic work differs from its represented path" => shift,
+            "last step receipt is absent" => put(nothing, :current, :last_step_report),
+            "periodic transport receipt type differs" => put(nothing, :current, :transport),
             "transport population layout differs" => transport(empty, :old_positions),
             "transport component counts differ" => transport(x -> (x[1], [x[2]; 0]), :winding, 1),
             "transport operands/defect are invalid" =>

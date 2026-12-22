@@ -138,4 +138,9 @@ end
     )
         check_rejected(operation, message, st, species)
     end
+    regions = st._configuration.dielectric_regions
+    reverse!(regions)
+    @test_throws "dielectric material regions changed" step!(st, species, 1 / 16)
+    pop!(regions)
+    @test_throws "dielectric material region inventory changed" step!(st, species, 1 / 16)
 end

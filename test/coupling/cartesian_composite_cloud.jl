@@ -182,6 +182,9 @@ end
     @test event.(events) == expected
     @test before == [(0, 0), (0, 0), (1, 0), (1, 0), (0, 0), (0, 0)]
     @test after == [(0, 0), (1, 0), (1, 0), (2, 0), (-1, 0), (-1, -1)]
+    # A path through 2^70 periods has too many entries for a list.
+    winding[1][1][1] = big(2)^70
+    @test_throws "seam count does not fit Int" H._pacc_crossings(mesh, [old.x], [new], winding)
 end
 
 @testset "A drift keeps the period count and the rounding of its end" begin
