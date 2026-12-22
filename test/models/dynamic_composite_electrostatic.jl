@@ -220,6 +220,8 @@ end
     st, none = model([ParticleSet{1,Float64}(0)])
     # The field of the plates alone has the means ±3/8 and ±1/8 in cells of width 2.
     @test step!(st, none, 1 / 4).initial_energy == 5 // 16
+    st = DynamicCompositeElectrostaticPIC(COARSE, none; shape = YeeTriangularCloud(1 / 8))
+    @test step!(init!(st, none), none, 1 / 4).initial_energy == 0
     unready = ion()
     check_inputs(
         "call init! before dynamic composite" => () -> step!(build(unready), unready, 1 / 4),

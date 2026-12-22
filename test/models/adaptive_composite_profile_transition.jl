@@ -46,9 +46,9 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
     check_fields(H._ace_regrid_witness_arrays, remeshed, WITNESS, (:before,))
 end
 
-@testset "Voltages change between steps on one mesh" begin
-    # Two changes at the same time, before and after the first step.
-    follow((; c = 0.25), (; c = 0.5), (; c = 0.125), :step)
+@testset "Voltages change between steps" begin
+    # Two changes at the same time, once with a new mesh in between.
+    follow((; c = 0.25), (; c = 0.5), :split, (; c = 0.125), :step)
     follow((; c = 0.25), :step, (; c = 0.5), (; c = 0.125), :step)
     changes = (; c = 0.5), 12, :step, 12, (; c = 0.125), :step
     isolated, _ = follow((; c = 0.25), :step, :step, changes...)
@@ -81,7 +81,8 @@ end
 
 @testset "A program changes the voltage after given steps" begin
     program = Dict(0 => 0.25, 1 => 0.5, 3 => -0.25)
-    programmed = only(follow((; c = 0.25), :split, :step, :step, :step, 22, :step; program))
+    operations = :split, 22, :step, :step, :step, 22, :step
+    _, programmed = follow((; c = 0.25), operations...; program)
     knot, later = (SERIES, :regrid), (0.0, 0.0, 0.0, 2.0)
     epoch, report = (:history, :epoch_start_time), (:history, :state, :last_step_report)
     refuse(

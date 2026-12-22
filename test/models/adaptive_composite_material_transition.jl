@@ -11,9 +11,13 @@ const SERIES, PROFILE = :material_series, :profile_series
 @testset "The material changes at fixed and at changing voltages" begin
     # Two changes before the first step.
     follow((; c = 0.25, ε = 2.0), (; ε = 3.0), (; ε = 2.5), :step)
-    changes = (; ε = 3.0), :split, :step, (; ε = 2.5), 15, (; c = 0.5, ε = 2.0), :step
-    static, repeated = follow((; c = 0.25, ε = 2.0), :step, 5, changes...)
-    crossing = H._AdaptiveCompositeCrossing{2}(1, 1, 1 // 2, 1, 1, (true, false))
+    # The second file holds a change right after a new mesh.
+    changes = (; ε = 3.0), :split, :step, (; ε = 2.5), 15, :step, :join, (; ε = 3.5), 15
+    joint = (; c = 0.5, ε = 2.0), :step
+    static, repeated = follow((; c = 0.25, ε = 2.0), :step, 5, changes..., joint...)
+    # A particle passes a face at the fraction t of the step.
+    crossing(t, cell) = H._AdaptiveCompositeCrossing{2}(1, 1, t, 1, cell, (true, false))
+    passed(t, cell) = put(x -> [x; crossing(t, cell)], STEP..., :crossings)
     prior = (:current, :prior_electrode_phi)
     work = put(raise, STEP..., :field_before) ∘ put(raise, STEP..., :source_work)
     defects = put(lower, STEP..., :trajectory_defect) ∘ put(lower, STEP..., :total_defect)
@@ -38,7 +42,8 @@ const SERIES, PROFILE = :material_series, :profile_series
         "step work identities differ" => put(raise, STEP..., :kick_work),
         "its ending physical state" =>
             put(raise, STEP..., :kinetic_before) ∘ put(raise, STEP..., :kinetic_after),
-        "crossing receipt is invalid" => put(x -> [x; crossing], STEP..., :crossings),
+        "crossing receipt is invalid" => passed(1 // 2, 1),
+        "crossing receipt is invalid" => passed(3 // 2, 2),
         "step work differs from its original rows" => work ∘ defects,
         "electrode voltage energy is invalid" => put(raise, :electrode_regrid_offset),
         "electrode work differs from the voltage ledger" =>
