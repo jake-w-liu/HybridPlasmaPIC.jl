@@ -5,8 +5,9 @@
 # OUTPUT receives functions.tsv, with every definition that has no executed line, and
 # lines.tsv, with the unexecuted line ranges of the other definitions. Julia counts no
 # visit to a call that it evaluates during compilation, so a short trait function can be
-# listed although tests depend on it. MPI and device jobs are not part of the traces.
+# listed although tests depend on it. The device extensions need hardware and are left out.
 const ROOT = realpath(joinpath(@__DIR__, ".."))
+const HOST_EXTENSIONS = r"^ext/(pencil_|HybridPlasmaPIC(IO|PencilFFTS)Ext)"
 
 # Sum the visits of each line over all traces, by path relative to the repository.
 function read_traces(directory)
@@ -78,9 +79,9 @@ function report(traces, output)
     missed = NamedTuple[]
     partial = NamedTuple[]
     total = executed = 0
-    for (base, _, files) in walkdir(joinpath(ROOT, "src")), file in files
-        endswith(file, ".jl") || continue
+    for root in ("src", "ext"), (base, _, files) in walkdir(joinpath(ROOT, root)), file in files
         path = relpath(joinpath(base, file), ROOT)
+        endswith(file, ".jl") && (root == "src" || occursin(HOST_EXTENSIONS, path)) || continue
         lines = get(visits, path, Dict{Int,Int}())
         tree = Meta.parseall(read(joinpath(ROOT, path), String); filename = path)
         for definition in definitions!(NamedTuple[], tree, 1)

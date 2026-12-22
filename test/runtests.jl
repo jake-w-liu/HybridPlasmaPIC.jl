@@ -317,10 +317,12 @@ function _hpic_selected_groups()
     )
 end
 
-@testset "HybridPlasmaPIC" begin
+include("testset_report.jl")
+
+@testset ReportedTestSet "HybridPlasmaPIC" begin
     for group in _hpic_selected_groups(), file in HPIC_TEST_GROUPS[group]
-        t0 = time()
-        include(file)
-        println("[test timing] group=$group file=$file seconds=$(round(time() - t0; digits = 1))")
+        @testset "$file" begin
+            include(file)
+        end
     end
 end

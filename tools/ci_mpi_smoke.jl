@@ -17,4 +17,5 @@ end
 launcher = MPI.mpiexec()
 launcher === nothing && error("MPI launcher unavailable")
 @info "Running MPI smoke" section ranks
-run(`$launcher -n $ranks $(Base.julia_cmd()) --project=$(pwd()) $program $arguments`)
+report = joinpath(test_directory, "testset_report.jl")
+run(`$launcher -n $ranks $(Base.julia_cmd()) --project=$(pwd()) $report $program $arguments`)
