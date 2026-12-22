@@ -201,10 +201,14 @@ end
     return fraction, ((bits >> 23) % Int32) - Int32(126)
 end
 
+# x*2^power for a normal number with a normal result, which then only changes the exponent bits.
 @inline function _mes_bath_scale(x::Float32, power::Int32)
     _mes_zero(x) && return x, true
-    value = ldexp(x, power)
-    return value, _mes_supported(value) && !_mes_zero(value)
+    exponent = (_mes_bits(x) >> 23) % Int32
+    shifted = exponent + power
+    valid = (Int32(0) < exponent < Int32(255)) & (Int32(0) < shifted < Int32(255))
+    bits = (reinterpret(UInt32, x) & 0x807fffff) | ((shifted % UInt32) << 23)
+    return ifelse(valid, reinterpret(Float32, bits), x), valid
 end
 
 @inline function _mes_bath_energy(before, after, factor, mass_power)

@@ -27,7 +27,7 @@ kick(shape, p, E) =
     rho, E = solve(shape, points, N, L / N, 1 / 8)
     @test error_of((Array(st.fields.rho), Array(st.fields.Ex)), (rho, E)) <= 1e-6
     for step = 1:4
-        old = energy.(copy_particles_to_host.(st.species))
+        old, old_E = energy.(copy_particles_to_host.(st.species)), E
         @test step!(st) === st
         points = [kick(shape, p, E) for p in points]
         points = [merge(p, (; x = p.x + DT * p.v[1])) for p in points]
@@ -46,12 +46,16 @@ kick(shape, p, E) =
             :projected_gauss_error,
             :last_projected_ampere_error,
             :last_field_work_residual,
-            :last_particle_work_residual,
         )
             @testset "$residual" begin
                 @test abs(getproperty(r, residual)) <= 1e-5
             end
         end
+        # The field gives up exactly the work of the averaged field. What remains between it and
+        # the kinetic energy is the energy error of the step.
+        field_change = L / N * (sum(abs2, E) - sum(abs2, old_E)) / 2
+        change = r.last_kinetic_change + field_change
+        @test abs(r.last_particle_work_residual - change) <= 1e-5
     end
     before = saved_state(st)
     step!(st; dt = 0)
@@ -177,8 +181,10 @@ const PAIR = (rate = 40, capacity = 6, weight = 1 / 2, seed = 7, velocity = (1, 
 @testset "A supply of pairs, $shape" for shape in (CIC(), TSC())
     seeds = [ions((0.3, (0, 0, 0)); q = -1, first_id = 4), ions(; q = 1, m = 3)]
     st = model_of(seeds; shape, pair_supply = PAIR)
+    E = last(solve(shape, markers(seeds), N, L / N))
     # Forty pairs per unit of time give 2, 5 and 7 pairs after three steps. Six are left.
     for total in (2, 5, 6, 6)
+        old, old_E = sum(energy, copy_particles_to_host.(st.species)), E
         step!(st)
         a, b = copy_particles_to_host.(st.species)
         @test (nparticles(a), nparticles(b)) == (1 + total, total)
@@ -195,7 +201,12 @@ const PAIR = (rate = 40, capacity = 6, weight = 1 / 2, seed = 7, velocity = (1, 
         expected = markers((a, b))
         rho, E = solve(shape, expected, N, L / N)
         @test error_of((Array(st.fields.rho), Array(st.fields.Ex)), (rho, E)) <= 1e-5
-        @test abs(diagnose(st).last_particle_work_residual) <= 1e-5
+        # A new pair has the kinetic energy 5 and no net charge. The other energies change only
+        # by the energy error of the step.
+        kinetic_change = sum(energy, (a, b)) - old - 5fresh
+        field_change = L / N * (sum(abs2, E) - sum(abs2, old_E)) / 2
+        residual = diagnose(st).last_particle_work_residual
+        @test abs(residual - kinetic_change - field_change) <= 1e-5
     end
     late = model_of(seeds; pair_supply = (; PAIR..., birth_limit = 2))
     step!(late)
