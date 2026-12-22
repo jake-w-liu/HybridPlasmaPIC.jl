@@ -5,6 +5,46 @@ const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
+# Which methods these tests compile.
+const COMPILED = tempname()
+const STREAM = open(COMPILED, "w")
+const MARKS = Pair{String,Int}[]
+mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
+function report_compiled()
+    close(STREAM)
+    rows = readlines(COMPILED)
+    kinds = Dict{String,Vector{Float64}}()
+    names, first_row = Dict{String,Vector{Float64}}(), 1
+    for (part, last_row) in MARKS
+        empty!(kinds)
+        for row in rows[first_row:last_row]
+            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
+            hit === nothing && continue
+            ms, kind = parse(Float64, hit[1]), hit[2]
+            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+            test = occursin("open_hall", first(split(kind, "HybridPlasmaPIC")))
+            package = occursin("HybridPlasmaPIC", name)
+            origin = package ? "package" : test ? "test" : "other"
+            for (table, key) in ((kinds, origin), (names, "$origin $name"))
+                entry = get!(table, key, [0.0, 0.0])
+                entry .+= (ms, 1)
+            end
+            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
+        end
+        println("[compile] == $part: ", sort!(collect(kinds); by = first))
+        first_row = last_row + 1
+    end
+    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
+        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
+        println("[compile] ", cost, first(name, 160))
+    end
+end
+
+const OLD_STDERR = stderr
+redirect_stderr(STREAM)
+ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
+
 # The cells are unit squares, half as wide at both x faces. With two cells across, every
 # transverse derivative vanishes, and both rows along x obey one-dimensional equations.
 const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (4.0, 2.0), 1 / 4, 1 / 2, 1e-7
@@ -283,6 +323,7 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test contents(d.source.cumulative, d.source.ion_wall) == contents(total, st.ion_wall_history)
     @test d.scope == :qualified_perpendicular_numerical_reservoir
 end
+mark("A step follows the equations of the field, the ion")
 
 @testset "Without a seed the magnetic field joins both targets linearly" begin
     # The spacings 4/3 and 2/3 are rounded, so the cells do not fill the domain exactly.
@@ -298,6 +339,7 @@ end
     before = saved_state(st, st.owners)
     @test step!(st, 0) === st && isempty(differences(saved_state(st, st.owners), before))
 end
+mark("Without a seed the magnetic field joins both targe")
 
 # Change the value at the end of a path of field names and indices.
 function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
@@ -408,6 +450,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
         detached => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
     )
 end
+mark("Both restart formats continue exactly, and damaged")
 
 @testset "A step that cannot be taken leaves the model unchanged" begin
     far = (targets = ((1e308, 0.0), (0.0, 0.0)), sat_speeds = (4.0, 0.0))
@@ -426,6 +469,7 @@ end
         check_rejected(() -> step!(st, species, dt), message, st, species)
     end
 end
+mark("A step that cannot be taken leaves the model uncha")
 
 @testset "Changes behind the back of the model are found" begin
     function step_after(change!; options...)
@@ -460,6 +504,7 @@ end
         "fields must be finite" => () -> step_after((st, _) -> st.fields.E[1][1] = NaN),
     )
 end
+mark("Changes behind the back of the model are found")
 
 @testset "Invalid arguments are refused" begin
     electrons(Te; options...) = HybridModel(IsothermalElectrons(Te); options...)
@@ -495,6 +540,7 @@ end
         "finite represented boundary" => source(1.0, floatmax(), floatmax()),
     )
 end
+mark("Invalid arguments are refused")
 
 @testset "The boundary penalty is its exact value rounded once" begin
     for T in (Float32, Float64), wide in (false, true)
@@ -515,3 +561,7 @@ end
         @test H._open_hall_sat_assemble(-zero(T), -zero(T)) === zero(T)
     end
 end
+mark("The boundary penalty is its exact value rounded on")
+ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
+redirect_stderr(OLD_STDERR)
+report_compiled()

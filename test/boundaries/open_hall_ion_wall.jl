@@ -4,6 +4,46 @@ const H = HybridPlasmaPIC
 const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+# Which methods these tests compile.
+const COMPILED = tempname()
+const STREAM = open(COMPILED, "w")
+const MARKS = Pair{String,Int}[]
+mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
+function report_compiled()
+    close(STREAM)
+    rows = readlines(COMPILED)
+    kinds = Dict{String,Vector{Float64}}()
+    names, first_row = Dict{String,Vector{Float64}}(), 1
+    for (part, last_row) in MARKS
+        empty!(kinds)
+        for row in rows[first_row:last_row]
+            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
+            hit === nothing && continue
+            ms, kind = parse(Float64, hit[1]), hit[2]
+            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+            test = occursin("open_hall", first(split(kind, "HybridPlasmaPIC")))
+            package = occursin("HybridPlasmaPIC", name)
+            origin = package ? "package" : test ? "test" : "other"
+            for (table, key) in ((kinds, origin), (names, "$origin $name"))
+                entry = get!(table, key, [0.0, 0.0])
+                entry .+= (ms, 1)
+            end
+            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
+        end
+        println("[compile] == $part: ", sort!(collect(kinds); by = first))
+        first_row = last_row + 1
+    end
+    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
+        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
+        println("[compile] ", cost, first(name, 160))
+    end
+end
+
+const OLD_STDERR = stderr
+redirect_stderr(STREAM)
+ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
 once(x) = H._from_exact(Float64, x)
 
 const LENGTHS, STEP, CHARGE, MASS = (2.0, 3.0), 1 / 8, 2.0, 3.0
@@ -145,6 +185,7 @@ validate(run) = H._open_hall_validate_ion_wall(
     check_law((1 / 2, :specular), (nothing, 48))
     check_law((:specular, :absorbing), (-60, 0))
 end
+mark("Every wall law equals the sum over its single cont")
 
 # Replace some fields of a record.
 with(x::NamedTuple; changes...) = typeof(x)(merge(x, (; changes...)))
@@ -219,6 +260,7 @@ with(x; changes...) =
             () -> H._open_hall_ion_wall_add(partial.ledger, without(partial).ledger),
     )
 end
+mark("Receipts that no wall can produce are refused")
 
 @testset "The number of contacts is limited, and invalid wall laws are refused" begin
     function law(boundary; limit = 8, T = Float64, potential = nothing)
@@ -254,3 +296,7 @@ end
         "potential disappears" => () -> law((0, 0); potential = (0, 1e-60), T = Float32),
     )
 end
+mark("The number of contacts is limited, and invalid wal")
+ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
+redirect_stderr(OLD_STDERR)
+report_compiled()

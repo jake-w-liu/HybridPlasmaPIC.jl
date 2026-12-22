@@ -5,6 +5,46 @@ const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
+# Which methods these tests compile.
+const COMPILED = tempname()
+const STREAM = open(COMPILED, "w")
+const MARKS = Pair{String,Int}[]
+mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
+function report_compiled()
+    close(STREAM)
+    rows = readlines(COMPILED)
+    kinds = Dict{String,Vector{Float64}}()
+    names, first_row = Dict{String,Vector{Float64}}(), 1
+    for (part, last_row) in MARKS
+        empty!(kinds)
+        for row in rows[first_row:last_row]
+            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
+            hit === nothing && continue
+            ms, kind = parse(Float64, hit[1]), hit[2]
+            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+            test = occursin("open_hall", first(split(kind, "HybridPlasmaPIC")))
+            package = occursin("HybridPlasmaPIC", name)
+            origin = package ? "package" : test ? "test" : "other"
+            for (table, key) in ((kinds, origin), (names, "$origin $name"))
+                entry = get!(table, key, [0.0, 0.0])
+                entry .+= (ms, 1)
+            end
+            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
+        end
+        println("[compile] == $part: ", sort!(collect(kinds); by = first))
+        first_row = last_row + 1
+    end
+    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
+        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
+        println("[compile] ", cost, first(name, 160))
+    end
+end
+
+const OLD_STDERR = stderr
+redirect_stderr(STREAM)
+ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
+
 # Both x faces have half cells. The transverse axes are periodic.
 grid(T) = MixedShockOperators((5, 4, 3), (T(1), T(2), T(3)))
 volume(op, I) = prod(Q, op.dx[2:3]) * Q(op.sbp.H[I[1]])
@@ -180,6 +220,7 @@ const BATHS = (
         @test totals.thermostat.represented == total(c -> c.stored[3])
     end
 end
+mark("The pressure rate of a stage is its exact law roun")
 
 @testset "Conduction along the grid axes follows Fourier's law on every edge" begin
     op, rng = grid(Float64), Xoshiro(31)
@@ -207,6 +248,7 @@ end
         @test near(Q(created), entropy, entropy)
     end
 end
+mark("Conduction along the grid axes follows Fourier's l")
 
 # Each node samples the gradients towards its neighbors on both sides, and an x end node uses
 # its inner neighbor twice. With the harmonic mean m of the two temperatures and the gradient
@@ -278,6 +320,7 @@ end
         @test near(Q(created), entropy, entropy)
     end
 end
+mark("Conduction along the magnetic field follows the li")
 
 @testset "Values that double-double arithmetic cannot settle are left to rationals" begin
     # These sums and the products 3/2 * (1 + eps) and 3/2 * (1 + 3eps) lie halfway between two
@@ -292,6 +335,7 @@ end
         @test isnan(H._open_hall_rate_constants(op, 5 / 3, (1.0, 1.0)).closure)
     end
 end
+mark("Values that double-double arithmetic cannot settle")
 
 @testset "A rate or a heat flow beyond the number range is refused" begin
     op, huge, rest = grid(Float64), floatmax(), (0.0, 0.0, 0.0)
@@ -323,6 +367,7 @@ end
         "conductive_rate_range" => () -> conduct(isotropic),
     )
 end
+mark("A rate or a heat flow beyond the number range is r")
 
 @testset "Invalid conductivities are refused" begin
     plane(T) = MixedShockOperators((3, 2), (T(1), T(1)))
@@ -352,6 +397,7 @@ end
         "scalar or tensor conductivity" => () -> conduct((1, 1); donor_graph = graph),
     )
 end
+mark("Invalid conductivities are refused")
 
 @testset "Invalid thermal faces are refused, and faces without heat are left out" begin
     function bath(face; T = Float64, allow_affine = true, allow_finite = true)
@@ -386,6 +432,7 @@ end
         "needs stage energy" => () -> H._open_hall_bath_stage_faces((finite(), nothing), Q(1)),
     )
 end
+mark("Invalid thermal faces are refused, and faces witho")
 
 @testset "Invalid relaxation profiles are refused" begin
     parameters(T, spec) = H._open_hall_thermostat_parameters(T, (3, 2), spec)
@@ -402,3 +449,7 @@ end
         "must have shape (3, 2)" => () -> relax(ones(2, 3)),
     )
 end
+mark("Invalid relaxation profiles are refused")
+ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
+redirect_stderr(OLD_STDERR)
+report_compiled()

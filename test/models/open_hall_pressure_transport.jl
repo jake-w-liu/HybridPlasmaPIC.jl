@@ -5,6 +5,46 @@ const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
+# Which methods these tests compile.
+const COMPILED = tempname()
+const STREAM = open(COMPILED, "w")
+const MARKS = Pair{String,Int}[]
+mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
+function report_compiled()
+    close(STREAM)
+    rows = readlines(COMPILED)
+    kinds = Dict{String,Vector{Float64}}()
+    names, first_row = Dict{String,Vector{Float64}}(), 1
+    for (part, last_row) in MARKS
+        empty!(kinds)
+        for row in rows[first_row:last_row]
+            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
+            hit === nothing && continue
+            ms, kind = parse(Float64, hit[1]), hit[2]
+            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+            test = occursin("open_hall", first(split(kind, "HybridPlasmaPIC")))
+            package = occursin("HybridPlasmaPIC", name)
+            origin = package ? "package" : test ? "test" : "other"
+            for (table, key) in ((kinds, origin), (names, "$origin $name"))
+                entry = get!(table, key, [0.0, 0.0])
+                entry .+= (ms, 1)
+            end
+            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
+        end
+        println("[compile] == $part: ", sort!(collect(kinds); by = first))
+        first_row = last_row + 1
+    end
+    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
+        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
+        println("[compile] ", cost, first(name, 160))
+    end
+end
+
+const OLD_STDERR = stderr
+redirect_stderr(STREAM)
+ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
+
 # Both faces between the two layers of the third axis are physical.
 grid(T) = MixedShockOperators((4, 3, 2), (T(1), T(2), T(3)))
 width(op, I, d) = Q(d == 1 ? op.sbp.H[I[1]] : op.dx[d])
@@ -80,6 +120,7 @@ end
         @test still.gradient_work == 0 && still.inlet_pressure_work == (0, 0)
     end
 end
+mark("A donor step takes four exact legs and rounds the ")
 
 @testset "A leg of the coupled model rounds each cell once and balances its work" begin
     for T in (Float32, Float64), scale in (1.0, 4.0 * floatmin(T))
@@ -123,6 +164,7 @@ end
         end
     end
 end
+mark("A leg of the coupled model rounds each cell once a")
 
 @testset "A step is accepted up to the duration that drains a cell completely" begin
     # Electrons leave through both x faces of three cells with the widths 3/8, 3/4 and 3/8.
@@ -153,6 +195,7 @@ end
         "duration disappears" => () -> advance(cold, 1e-60; single...),
     )
 end
+mark("A step is accepted up to the duration that drains ")
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
 function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, energies = nothing)
@@ -209,6 +252,7 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
     @test_throws "donor_bath_bound" heat_leg(op, p, n, drained; bath...)
     @test heat_leg(op, p, n, drained * 99 // 100; bath...).closing[1] > 0
 end
+mark("The free flow of the warmer cell limits conduction")
 
 @testset "Tensor conduction is exact for quadratic temperatures and limited in each cell" begin
     op, rng, h = MixedShockOperators((3, 3, 3), (1.0, 3.0, 1.5)), Xoshiro(4), Q(1 // 8)
@@ -262,3 +306,7 @@ end
     oblique, law = map(b -> fill(b, op.n), (8.0, 8.0, 0.0)), merge(law, (; perpendicular = 0))
     @test_throws "donor_tensor_row" heat_leg(op, p, n, h; B = oblique, law)
 end
+mark("Tensor conduction is exact for quadratic temperatu")
+ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
+redirect_stderr(OLD_STDERR)
+report_compiled()
