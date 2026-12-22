@@ -3,14 +3,14 @@
 CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
 machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
 for each push and pull request. Four further workflows are started by hand:
-source coverage, benchmarks, validation cases and tests on a CUDA device.
+source coverage, benchmarks, validation cases and device tests.
 
 ## Main workflow
 
 | Job | What it runs |
 |-----|--------------|
 | `Tests 1/8` to `Tests 8/8` | `Pkg.test()` on the latest stable Julia 1.x; the jobs share the test files, including Aqua and JET |
-| `CUDA extension load` | loads the CUDA extension without a GPU, with CUDA.jl 6.4.1 on Julia 1.13 and with the latest 6.x on the latest Julia, and runs `test/test_cuda_hybrid_host.jl` and `test/test_cuda_mpi_electrostatic_host.jl` |
+| `CUDA extension load` | loads the CUDA extension without a GPU, with CUDA.jl 6.4.1 on Julia 1.13 and with the latest 6.x on the latest Julia, and runs `test/device/cuda_host.jl` |
 | `Formatting check` | JuliaFormatter 1 on the whole repository; a failure uploads `formatter.patch` |
 
 Julia 1.13 is the minimum supported version.
@@ -105,12 +105,15 @@ receipts and build logs.
 
 ## Devices
 
-[Resident CUDA device essentials](../.github/workflows/cuda-device-essentials.yml)
-runs `test/test_cuda_hybrid_device.jl` on a self-hosted Linux x64 runner
-labelled `cuda`. The hosted CUDA jobs only load the extension and check host-side
-admission; they do not execute device code. Metal tests run on a Mac with
-`julia test/run_metal_backend.jl`. Accelerator acceptance needs a run on the
-target GPU.
+[`devices.yml`](../.github/workflows/devices.yml) runs the files in `test/device`.
+Its `metal` input selects files for a hosted Mac, which has a virtual Apple GPU.
+Its `cuda` input starts `cuda_host.jl` and `cuda_hybrid.jl` on a self-hosted Linux
+x64 runner labelled `cuda`. A missing device fails a test and never skips it. The
+jobs do not fail the run, so read their logs.
+
+The `CUDA extension load` jobs of the main workflow have no GPU. They check the
+parts of the extension that work on the host and execute no device code.
+Accelerator acceptance needs a run on the target GPU.
 
 ## Acceptance and publication
 

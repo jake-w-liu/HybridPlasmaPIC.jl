@@ -316,9 +316,9 @@ configured shape. The manifest records `layout`, the vector of each
 rank's inclusive upper cell, and every shard records its owned bounds in
 that layout. For schemas 1 to 4, restore reconstructs the uniform layout
 from the saved cell and rank counts and validates each shard against it.
-The [host fixture](../test/test_cuda_mpi_electrostatic_host.jl) reconstructs
-all four legacy layouts, verifies serialized shard checksums and copies the
-overlap of two saved slabs into the middle of three target slabs. Live MPI
+The [host test](../test/device/cuda_host.jl) reads files of all four schemas,
+verifies their checksums and reconstructs their layouts. It also checks the
+planned layouts and the common cells of two slabs against independent sums. Live MPI
 exchange and publication on GPU require a separate device run.
 The matching bath-enabled schemas 9 through 12 add the bath settings and
 its accepted epoch and global ledger. The pair-enabled schemas 13 through 16

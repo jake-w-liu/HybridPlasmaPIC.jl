@@ -222,19 +222,16 @@ walls and multi-GPU.
 
 ## Tests
 
-- `test/test_cuda_hybrid_host.jl` (with `test/test_cuda_hybrid_intervals_host.jl`)
-  runs in the `cuda-host` job of `.github/workflows/HybridPlasmaPIC-CI.yml`
-  against CUDA 6.4.1 and the latest 6.x. It checks extension loading,
-  dispatch and host admission, including interval phase, schema 3–4
-  payloads and migration of fixed-interval schemas 1–2. Device evolution
-  uses the device tests below.
-- `test/test_cuda_hybrid_device.jl` needs working CUDA and cuFFT and fails,
-  rather than skips, without them. It compares a small even-grid fixed-interval
-  case and an odd-grid variable-interval case with the CPU method, each with an
-  empty species and changed-count raw/archive continuation, plus a late
-  rejection with unchanged public state.
-  Run it with the manual `cuda-device-essentials.yml` workflow on a
-  self-hosted Linux x64 runner labelled `cuda`.
+- `test/device/cuda_host.jl` needs no GPU. The `cuda-host` job of the main
+  workflow runs it with CUDA 6.4.1 and the latest 6.x. It checks the admitted
+  intervals and models, and reads payloads of schemas 1–4.
+- `test/device/cuda_hybrid.jl` needs working CUDA and cuFFT and fails, rather
+  than skips, without them. It compares six cases with the CPU method: every
+  closure, both shapes, even and odd grids, resistive terms, and fixed and
+  variable intervals. Each case has an empty species and continues from a raw
+  and an archived file. Refused steps must leave the state unchanged. Start it
+  with the `cuda` input of `devices.yml` on a self-hosted Linux x64 runner
+  labelled `cuda`. No NVIDIA GPU has run it yet.
 
 Quadratic device qualification remains due for nonunit reference density,
 scaled pressure range and late rejection, both shapes, variable intervals,
