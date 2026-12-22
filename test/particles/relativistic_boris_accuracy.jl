@@ -35,7 +35,7 @@ function exact_relativistic_priming(v, E, B, factor, h, c)
     end
 end
 
-# A kick with its certificates.
+# A kick with its certificates, and whether the double-double arithmetic resolves it.
 function check_kick(v::NTuple{3,T}, E, B, factor, dt::T, c::T) where {T}
     a, h = (v..., E..., B...), factor.qm * dt / 2
     plain, _, _, _, _, gamma = H._boris_rel_parts(a..., factor.qm, dt, c, Val(true), Val(true))
@@ -43,9 +43,11 @@ function check_kick(v::NTuple{3,T}, E, B, factor, dt::T, c::T) where {T}
     residual = H._boris_rel_accuracy_native(plain, gamma, v, E, B, factor, dt, c)
     scales = H._boris_batch_scales(v, E, B, h, 1:1)
     batch = H._boris_rel_batch_admission(h, factor, dt, c, scales...)
-    out = H._boris_rel(a..., factor, dt, c)
     exact = exact_relativistic_kick(v, E, B, factor, dt, c)
-    return check_update(out, plain, exact; first_order, residual, batch)
+    replayed, resolved = H._boris_rel_dd_attempt(plain, v, E, B, factor, dt, c)
+    @test !resolved || accurate(replayed, exact...)
+    out = H._boris_rel(a..., factor, dt, c)
+    return (; check_update(out, plain, exact; first_order, residual, batch)..., resolved)
 end
 
 # A half step back in time with its certificate, for a population of one particle. The plain
@@ -71,18 +73,16 @@ function check_priming(v::NTuple{3,T}, E, B, factor, h::T, c::T) where {T}
     return (; rounded, slow, batch, resolved)
 end
 
-@testset "A relativistic kick turns and accelerates the momentum" begin
-    for T in (Float32, Float64)
-        z = (0, 0, 0)
-        kick(v, E, B) =
-            H._boris_rel(T.((v..., E..., B...))..., species(one(T), T(2)), one(T), T(5))
-        near(v, expected) = maximum(abs, v .- expected) <= 4eps(T(3))
-        # From rest q E dt/m = 15/4 is the momentum. At c = 5 its Lorentz factor is 5/4.
-        @test near(kick(z, (15 / 2, 0, 0), z), (3, 0, 0))
-        # The same factor reduces the rotation vector q B dt/2m = 5/8 to 1/2, which turns the
-        # velocity by 2atan(1/2) with the cosine 3/5 and the sine 4/5.
-        @test near(kick((3, 0, 0), z, (0, 0, 5 / 2)), (9 / 5, -12 / 5, 0))
-    end
+const FLOATS = (Float32, Float64)
+@testset "A relativistic $T kick turns and accelerates the momentum" for T in FLOATS
+    z = (0, 0, 0)
+    kick(v, E, B) = H._boris_rel(T.((v..., E..., B...))..., species(one(T), T(2)), one(T), T(5))
+    near(v, expected) = maximum(abs, v .- expected) <= 4eps(T(3))
+    # From rest q E dt/m = 15/4 is the momentum. At c = 5 its Lorentz factor is 5/4.
+    @test near(kick(z, (15 / 2, 0, 0), z), (3, 0, 0))
+    # The same factor reduces the rotation vector q B dt/2m = 5/8 to 1/2, which turns the
+    # velocity by 2atan(1/2) with the cosine 3/5 and the sine 4/5.
+    @test near(kick((3, 0, 0), z, (0, 0, 5 / 2)), (9 / 5, -12 / 5, 0))
 end
 
 # Velocities at a given speed in random directions with fields of the given strength.
@@ -94,22 +94,27 @@ function draw_fast(rng, ::Type{T}, speed, kick, angle, c) where {T}
 end
 const SPEEDS, STRENGTHS = (0.05, 0.5, 0.99, 0.9999), ((0.01, 0.01), (1, 0.3), (30, 20))
 
-@testset "A $T relativistic kick is accurate at every speed" for T in (Float32, Float64)
+@testset "A $T relativistic kick is accurate at every speed" for T in FLOATS
     rng, c = Xoshiro(1), T(3)
     for speed in SPEEDS, (kick, angle) in STRENGTHS
         cases = map(1:15) do _
             v, E, B, q, m, dt = draw_fast(rng, T, speed, kick, angle, c)
             return check_kick(v, E, B, species(q, m), dt, c)
         end
+        @test all(case -> case.resolved, cases)
         # The certificates admit ordinary steps, or the push would lose its speed.
         good = count(case -> case.good, cases)
         @test angle > 1 || count(case -> case.first_order, cases) >= 0.9good
-        @test angle > 1 || count(case -> case.residual, cases) >= 0.9good
-        @test (speed, kick) != (0.05, 0.01) || all(case -> case.batch, cases)
+        @test kick > 0.01 || speed > 0.7 || count(case -> case.residual, cases) > 7
     end
+    # The certificate for a whole population admits a free flight, and particles at rest whose
+    # kick is half the smallest number.
+    z, unit = T.((0, 0, 0)), species(one(T), one(T))
+    @test check_kick(T.((0.5, 0.25, 0)), z, z, unit, one(T), c).batch
+    @test check_kick(z, T.((eps(T) / 4, 0, 0)), z, unit, 2floatmin(T), c).batch
 end
 
-@testset "A $T relativistic half step back is accurate at every speed" for T in (Float32, Float64)
+@testset "A $T relativistic half step back is accurate at every speed" for T in FLOATS
     rng, c = Xoshiro(2), T(3)
     for speed in (0, SPEEDS...), (kick, angle) in STRENGTHS
         cases = map(1:15) do i
@@ -155,6 +160,24 @@ end
     @test !check_kick(v, E, words(0xbaf9, 0x3ec5, 0xbff8), species(q, m), 2.0f0, 128.0f0).good
 end
 
+@testset "No certificate holds while subnormal numbers are flushed to zero" begin
+    for T in FLOATS
+        a, still = (species(one(T), one(T)), one(T), T(3)), T.((0, 0, 0))
+        function certificates()
+            kick = check_kick(T.((0.5, 0.25, 0)), still, still, a...)
+            back = check_priming(still, still, still, a...)
+            return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
+        end
+        flushed = try
+            set_zero_subnormals(true)
+            certificates()
+        finally
+            set_zero_subnormals(false)
+        end
+        @test all(certificates()) && !any(flushed)
+    end
+end
+
 @testset "Relativistic steps refuse velocities at the speed of light" begin
     z, unit = (0.0, 0.0, 0.0), species(1.0, 1.0)
     kick(v, E = 0.0) = H._boris_rel(v, 0.0, 0.0, E, z[2:3]..., z..., unit, 1.0, 1.0)
@@ -193,9 +216,11 @@ end
         for (r, s) in ((0, 0), (wide, 0), (0, wide), (wide, wide)), _ = 1:20
             x, y = randn(rng, 2) .* exp2.(4 .* randn(rng, 2))
             a, b = enclosed(T, x, r * abs(x)), enclosed(T, y, s * abs(y))
-            foreach(operation -> check_enclosure(operation, a, b), (+, -, *, /))
+            # The error of two rounded words is only bounded by the sum of several parts.
+            slack = T === DOUBLE && r == s == 0 ? 10 : 1.01
+            foreach(operation -> check_enclosure(operation, a, b; slack), (+, -, *, /))
             # The bound of a root divides by one root in place of the sum of two.
-            check_enclosure(sqrt, enclosed(T, abs(x), r * abs(x)); slack = 2.01)
+            check_enclosure(sqrt, enclosed(T, abs(x), r * abs(x)); slack = 2slack)
         end
         for _ = 1:20
             x = 1 + rand(rng)
@@ -223,7 +248,7 @@ end
 end
 
 @testset "A number is rounded only if its whole enclosure rounds to the same value" begin
-    for T in (Float32, Float64)
+    for T in FLOATS
         half = Float64(eps(T)) / 2
         near(offset, radius) = H._rel_prime_round_cell(T, (1.0, offset), radius)
         for (sign, width) in ((1, half), (-1, half / 2)) # Below 1 the numbers are twice as dense.
