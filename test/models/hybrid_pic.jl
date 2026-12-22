@@ -1,0 +1,362 @@
+# Kinetic ions with massless fluid electrons: the hybrid stepper and its CAM-CL variant.
+using HybridPlasmaPIC, LinearAlgebra, Serialization, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+
+# A circular wave exp(i*K*x) runs along a uniform field. With one ion of each population per
+# cell the density is uniform, and all ions of a population move alike up to a rotation by
+# K*x about the x axis. The first ion of each population and the amplitudes of the fields
+# therefore describe the plasma, at any amplitude of the wave. A vector is written as its
+# x component and the complex number F_y + i*F_z, so curl(F) = -K*F for a transverse wave.
+const CELLS, LENGTH = 8, 4.0
+const DX, K = LENGTH / CELLS, 2pi / LENGTH
+const NODES = DX .* (0:CELLS-1)
+
+const PROTONS = (; q = 1.0, m = 1.0, n = 0.6, x = 0.1, v = [0.4, 0.2, -0.1])
+const ALPHAS = (; q = 2.0, m = 5.0, n = 0.3, x = 0.35, v = [-0.7, 0.1, 0.3])
+const THERMAL = IsothermalElectrons(0.2)
+
+# The three components at all nodes, or at all ions relative to the first one.
+function spread(along, across)
+    turned = across .* cis.(K .* NODES)
+    return fill(along, CELLS), real.(turned), imag.(turned)
+end
+
+function plasma(build, closure, ions; b = 0.5 + 0.2im, guide = 1.5, options...)
+    st = build(FourierGrid((CELLS,), (LENGTH,)), HybridModel(closure; options...), CIC(), 0)
+    foreach(copyto!, st.fields.B, spread(guide, b))
+    fill!(st.fields.pe, 0.3)
+    species = map(ions) do ion
+        ps = ParticleSet{1,Float64}(CELLS; ion.q, ion.m)
+        fill!(ps.weight, ion.n * DX)
+        ps.x[1] .= mod.(ion.x .+ NODES, LENGTH)
+        foreach(copyto!, ps.v, spread(ion.v[1], complex(ion.v[2], ion.v[3])))
+        return ps
+    end
+    particles = length(species) == 1 ? only(species) : species
+    st isa HybridStepper ? init!(st, particles) : init_camcl!(st, particles)
+    return st, particles
+end
+
+# The smallest number of field substeps is also the default.
+take_step!(st::HybridStepper, ions, h, NB) = NB == 1 ? step!(st, ions, h) : step!(st, ions, h; NB)
+take_step!(st::CAMCLStepper, ions, h, NB) =
+    NB == 2 ? step_camcl!(st, ions, h) : step_camcl!(st, ions, h; NB)
+
+# Linear interpolation multiplies a wave by this factor, and deposition by its conjugate.
+function shape(x)
+    f = mod(x / DX, 1)
+    return (1 - f) * cis(-K * f * DX) + f * cis(K * (1 - f) * DX)
+end
+
+function runge_kutta(rate, y, h)
+    first = rate(y)
+    second = rate(y + h / 2 * first)
+    third = rate(y + h / 2 * second)
+    return y + h / 6 * (first + 2second + 2third + rate(y + h * third))
+end
+
+# Two copies of the field, half a substep apart (Matthews 1994).
+function cyclic_leapfrog((a, c), rate, h, NB)
+    c += h / 2 * rate(a)
+    for n = 1:NB
+        a += h * rate(c)
+        c += (n < NB ? h : h / 2) * rate(a)
+    end
+    return a, c
+end
+
+# The largest component of a transverse wave at the nodes.
+peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
+
+# Follow the reduced plasma through steps (h, NB, factor). The field is multiplied by the
+# factor before the step. Transport electrons push the ions without the resistive field and
+# are heated by it.
+function follow(
+    ions,
+    steps;
+    cyclic = false,
+    transport = false,
+    tension = B -> 1,
+    b = 0.5 + 0.2im,
+    guide = 1.5,
+    η = 0,
+    ηH = 0,
+    de2 = 0,
+    nfloor = 0,
+)
+    x, v, p = [ion.x for ion in ions], [ion.v for ion in ions], 0.3
+    density = max(sum(ion.q * ion.n for ion in ions), nfloor)
+    resistance = η + ηH * K^2
+    at((along, across), x) = [along; reim(shape(x) * across * cis(K * x))...]
+    function flow(x, v)
+        parts = map(ions, x, v) do ion, x, v
+            across = conj(shape(x)) * complex(v[2], v[3]) * cis(-K * x)
+            ion.q * ion.n / density .* (v[1], across)
+        end
+        return reduce(.+, parts)
+    end
+    # E = -u x B + (J x B - F)/n + eta*J - etaH*lap(J). The tension 1 - (p_par - p_perp)/B^2
+    # contains the electron force F, which is zero for a scalar pressure.
+    function electric((along, across), b, resistance)
+        hall = im * guide * tension(hypot(guide, abs(b))) / density
+        total = im * (guide * across - along * b) + K * (hall - resistance) * b
+        return -imag(conj(across) * b), total / (1 + de2 * K^2)
+    end
+    fields(u, b) = (electric(u, b, transport ? 0 : resistance), electric(u, b, resistance))
+    force, E = fields(flow(x, v), b)
+    last = substep = 0.0
+    copies = (b, b)
+    return map(steps) do (h, NB, factor)
+        factor == 1 || (substep = 0.0)
+        b *= factor
+        v = map(ions, x, v) do ion, x, v
+            e, B, ratio = at(force, x), at((guide, b), x), ion.q / ion.m
+            # The first step moves the velocity back by half a step.
+            last == 0 && (v -= h / 2 * ratio * (e + v × B))
+            # The new velocity w solves w = v + a*(e + (v + w)/2 x B).
+            a = ratio * (last == 0 ? h : (last + h) / 2)
+            C = a / 2 * [0 B[3] -B[2]; -B[3] 0 B[1]; B[2] -B[1] 0]
+            (I - C) \ ((I + C) * v + a * e)
+        end
+        u = flow(x .+ h / 2 .* first.(v), v)
+        rate(b) = K * electric(u, b, resistance)[2]
+        if cyclic
+            # A new substep or copies that differ by more than a tenth start from their mean.
+            h / NB == substep || (copies = (b, b))
+            copies = cyclic_leapfrog(copies, rate, h / NB, NB)
+            b = sum(copies) / 2
+            near = peak(copies[1] - copies[2]) <= max(guide, peak(copies[1])) / 10
+            substep = near ? h / NB : 0.0
+        else
+            heating = transport ? 2 / 3 * resistance * K^2 : 0
+            for _ = 1:NB
+                b, p = runge_kutta(y -> [rate(y[1]), heating * abs2(y[1])], [b, p], h / NB)
+            end
+        end
+        x = x .+ h .* first.(v)
+        force, _ = fields(flow(x, v), b)
+        predicted = map(ions, x, v) do ion, x, v
+            v + h / 2 * ion.q / ion.m * (at(force, x) + v × at((guide, b), x))
+        end
+        force, E = fields(flow(x, predicted), b)
+        last = h
+        return (; x, v, b, E, p = real(p))
+    end
+end
+
+@testset "A circular wave of any amplitude moves as its first ions and amplitudes predict" begin
+    both, losses = [PROTONS, ALPHAS], (; η = 0.02, ηH = 0.003)
+    # CGL electrons with p_perp = 0.1*n*B and p_par = 0.3*n^3/B^2 at the density n = 1.2.
+    tension(B) = 1 - (0.3 * 1.2^3 / B^2 - 0.1 * 1.2 * B) / B^2
+    for (build, closure, ions, options, known) in (
+        (HybridStepper, THERMAL, both, (; losses..., de2 = 0.1), (;)),
+        (HybridStepper, THERMAL, [PROTONS], (; nfloor = 2), (;)),
+        (HybridStepper, CGLElectrons(0.1, 0.3, 1, 1), both, (; losses..., de2 = 0.1), (; tension)),
+        (HybridStepper, TransportElectrons(5 / 3), both, losses, (; transport = true)),
+        (CAMCLStepper, THERMAL, both, (; losses..., de2 = 0.1), (; cyclic = true)),
+        (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
+        # The fast decay of this field drives the copies of CAM-CL apart.
+        (CAMCLStepper, THERMAL, both, (; guide = 0, η = 3.3), (; cyclic = true)),
+    )
+        st, particles = plasma(build, closure, ions; options...)
+        least = build === HybridStepper ? 1 : 2
+        steps = [(1 / 8, 2, 1), (1 / 8, 2, 1), (1 / 8, 2, 1.25), (1 / 16, 3, 1), (1 / 16, least, 1)]
+        for (n, wave) in enumerate(follow(ions, steps; options..., known...))
+            h, NB, factor = steps[n]
+            factor == 1 || foreach(B -> B .*= factor, st.fields.B[2:3])
+            take_step!(st, particles, h, NB)
+            guide = get(options, :guide, 1.5)
+            @test all(isapprox.(st.fields.B, spread(guide, wave.b); atol = 256eps()))
+            @test all(isapprox.(st.fields.E, spread(wave.E...); atol = 256eps()))
+            for (ps, x, v) in zip(H._pressure_populations(particles), wave.x, wave.v)
+                transverse = complex(v[2], v[3])
+                @test all(isapprox.(ps.v, spread(v[1], transverse); atol = 256eps()))
+                @test all(x -> 0 <= x < LENGTH, ps.x[1])
+                shift = rem.(ps.x[1] .- x .- NODES, LENGTH, RoundNearest)
+                @test maximum(abs, shift) <= 256eps()
+            end
+            if closure isa TransportElectrons
+                @test st.fields.pe ≈ fill(wave.p, CELLS) rtol = 64eps()
+            end
+        end
+        @test st.time[] == sum(first, steps) && st.step[] == 5 && st.last_dt[] == 1 / 16
+    end
+end
+
+# Ions at the cell centers with a small displacement a*cos(K*x) deposit the density
+# n = 1 + (2a/dx)*sin(K*dx/2)*sin(K*x) on the nodes. The mean of E = -Te*n' over two nodes
+# contains cos(K*dx/2), so each ion oscillates with w^2 = Te*K*sin(K*dx)/dx.
+@testset "An ion-acoustic wave oscillates at its discrete frequency" begin
+    centers, resting = NODES .+ DX / 2, (; PROTONS..., n = 1.0, v = zeros(3))
+    for build in (HybridStepper, CAMCLStepper)
+        a, u = 2.0^-27, 2.0^-28
+        st, ions = plasma(build, THERMAL, [resting]; guide = 0, b = 0)
+        ions.x[1] .= centers .+ a .* cos.(K .* centers)
+        ions.v[1] .= u .* cos.(K .* centers)
+        st isa HybridStepper ? init!(st, ions) : init_camcl!(st, ions)
+        square = 0.2 * K * sin(K * DX) / DX
+        # The velocity starts at the time zero and moves on by half of each step around it.
+        for (h, kick) in ((1 / 4, 1 / 8), (1 / 8, 3 / 16))
+            u -= kick * square * a
+            a += h * u
+            take_step!(st, ions, h, 2)
+        end
+        @test ions.x[1] ≈ centers .+ a .* cos.(K .* centers) atol = 32eps()
+        @test ions.v[1] ≈ u .* cos.(K .* centers) atol = 32eps()
+        field = -0.2 * K * 2a / DX * sin(K * DX / 2) .* cos.(K .* NODES)
+        @test st.fields.E[1] ≈ field atol = 32eps()
+    end
+end
+
+@testset "The moments are the density and the mean velocity above the floor" begin
+    g, f = FourierGrid((4,), (4.0,)), H.HybridFields{1,Float64}((4,))
+    # Half of the first ion belongs to each of the nodes 2 and 3. A quarter of the second one
+    # belongs to node 1 and the rest to node 4, where the floor replaces the density.
+    function ion(x, weight, v, q)
+        ps = ParticleSet{1,Float64}(1; q)
+        ps.x[1][1], ps.weight[1] = x, weight
+        foreach(fill!, ps.v, v)
+        return ps
+    end
+    pair = ParticleSet{1,Float64}(2; q = 3)
+    pair.x[1] .= [1.5, 3.25]
+    pair.weight .= [4, 1]
+    foreach((v, values) -> v .= values, pair.v, ([1, 4], [-2, 8], [4, 0]))
+    # One population gives the number density, whatever its charge.
+    @test H.compute_moments!(f, pair, g, CIC(), 1) === f
+    @test f.n == [0.25, 2, 2, 0.75]
+    @test f.ui == ([1, 1, 1, 3], [2, -2, -2, 6], [0, 4, 4, 0])
+    # Several populations are weighted with their charge.
+    species = [ion(1.5, 4, (1, -2, 4), 2), ion(3.25, 1, (4, 8, 0), 1 / 2)]
+    for options in ((;), (; works = [zeros(1), zeros(1)]))
+        @test H.compute_moments_multi!(f, species, g, CIC(), 1; options...) === f
+        @test f.n == [0.125, 4, 4, 0.375]
+        @test f.ui == ([0.5, 1, 1, 1.5], [1, -2, -2, 3], [0, 4, 4, 0])
+    end
+    check_inputs(
+        "nfloor must be finite and positive" => () -> H.compute_moments!(f, pair, g, CIC(), 0),
+        "nfloor must be finite and positive" =>
+            () -> H.compute_moments_multi!(f, species, g, CIC(), 0),
+    )
+end
+
+@testset "A restart repeats the next step bit for bit" begin
+    fresh(build) = plasma(build, THERMAL, [PROTONS, ALPHAS]; η = 0.02)
+    check_restart(
+        () -> fresh(HybridStepper),
+        (st, ions) -> step!(st, ions, 1 / 8);
+        refused = [
+            "integrator camcl" => state -> merge(state, (; integrator = :camcl)),
+            "last_dt must be zero" => state -> merge(state, (; last_dt = 0.0)),
+        ],
+    )
+    # An archive of CAM-CL can be read but not loaded, so `check_restart` does not apply.
+    (original, ions), (restored, copies) = fresh(CAMCLStepper), fresh(CAMCLStepper)
+    step_camcl!(original, ions, 1 / 8)
+    mktempdir() do directory
+        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
+        save_checkpoint(raw, original, ions)
+        archive_run(archive, original, ions; rng_seed = 1)
+        state = deserialize(raw)
+        with(; change...) = merge(state, values(change))
+        @test isequal(load_archive(archive).state, state)
+        load_checkpoint!(restored, copies, raw)
+        @test isempty(differences(saved_state(restored, copies), saved_state(original, ions)))
+        step_camcl!(original, ions, 1 / 8)
+        step_camcl!(restored, copies, 1 / 8)
+        @test isempty(differences(saved_state(restored, copies), saved_state(original, ions)))
+        for (message, damaged) in (
+            "integrator rk4" => with(; integrator = :rk4),
+            "missing required fields: Blag" => Base.structdiff(state, (; Blag = 0)),
+            "cl_h type Float32" => with(; cl_h = 1.0f0),
+            "cl_h must be finite" => with(; cl_h = -1.0),
+            "cl_live must be a Bool" => with(; cl_live = 1),
+            "requires positive cl_h" => with(; cl_h = 0.0),
+        )
+            serialize(raw, damaged)
+            check_rejected(message, original, ions) do
+                load_checkpoint!(original, ions, raw)
+            end
+        end
+    end
+end
+
+@testset "Invalid steps and ions leave the plasma unchanged" begin
+    # A step of zero length does not use up the first half step either.
+    for (build, least) in ((HybridStepper, 1), (CAMCLStepper, 2))
+        st, ions = plasma(build, THERMAL, [PROTONS, ALPHAS])
+        before = saved_state(st, ions)
+        @test take_step!(st, ions, 0, least) === st
+        @test isempty(differences(saved_state(st, ions), before))
+        for (message, h, NB) in (
+            ("requires NB >= $least magnetic subcycles", 1 / 8, least - 1),
+            ("dt/NB must remain nonzero", 2floatmin(), typemax(Int)),
+            ("requires nonnegative dt", -1 / 8, least),
+        )
+            check_rejected(() -> take_step!(st, ions, h, NB), message, st, ions)
+        end
+    end
+    st, ions = plasma(HybridStepper, THERMAL, [PROTONS, ALPHAS])
+    protons, alphas = ions
+    x, v = alphas.x, alphas.v
+    twice = (v[1], v[2], v[1])
+    alias = ParticleSet{1,Float64}(x, twice, alphas.weight, alphas.id, alphas.tag, 2.0, 5.0)
+    function changed(change!)
+        species = deepcopy(ions)
+        change!(last(species))
+        return species
+    end
+    for (message, species) in (
+        "components must not alias" => [protons, alias],
+        "must have independent particle storage" => [protons, protons],
+        "ion charge must be positive" => changed(ps -> ps.q = -2),
+        "arrays must have length 8" => changed(ps -> pop!(ps.id)),
+        "position x[1][3] must be finite" => changed(ps -> ps.x[1][3] = NaN),
+        "particle 3 velocity component 2 must be finite" => changed(ps -> ps.v[2][3] = Inf),
+        "weights must be finite and nonnegative" => changed(ps -> ps.weight[3] = -1),
+    )
+        check_rejected(() -> step!(st, species, 1 / 8), message, st, ions)
+        @test_throws message init!(st, species)
+    end
+end
+
+@testset "Invalid models are rejected" begin
+    evolving, transport, tensor = EvolvingElectrons(), TransportElectrons(), EvolvingCGLElectrons()
+    grid = FourierGrid((CELLS,), (LENGTH,))
+    at_precision(T, closure; options...) =
+        H._validate_evolving_model(HybridModel(closure; options...), T)
+    st, _ = plasma(CAMCLStepper, THERMAL, [PROTONS])
+    check_inputs(
+        "η must be finite and non-negative" => () -> HybridModel(THERMAL; η = -1),
+        "ηH must be finite and non-negative" => () -> HybridModel(THERMAL; ηH = -1),
+        "nfloor must be finite and positive" => () -> HybridModel(THERMAL; nfloor = 0),
+        "de2 must be finite and non-negative" => () -> HybridModel(THERMAL; de2 = -1),
+        "EvolvingElectrons requires η = ηH = de2 = 0" => () -> HybridModel(evolving; η = 1),
+        "scalar electron transport requires de2 = 0" => () -> HybridModel(transport; de2 = 1),
+        "require eta = etaH = de2 = 0" => () -> HybridModel(tensor; ηH = 1),
+        "γ must be greater than one at grid precision" =>
+            () -> at_precision(Float32, EvolvingElectrons(1 + 1e-12)),
+        "nfloor must be finite" => () -> at_precision(Float32, evolving; nfloor = 1e-60),
+        "transport η underflows" => () -> at_precision(Float32, transport; η = 1e-60),
+        "transport ηH underflows" => () -> at_precision(Float32, transport; ηH = 1e-60),
+        "require a Float32/64 grid" => () -> at_precision(Float16, tensor),
+        "nfloor must be finite" => () -> at_precision(Float32, tensor; nfloor = 1e-60),
+        "minimum_B must be finite" => () -> at_precision(Float32, EvolvingCGLElectrons(1e-60)),
+        "midpoint density must be finite and at least nfloor = 1.0" =>
+            () -> H._validate_transport_density([1.0, 0.5], 1.0, "midpoint"),
+        "density must be finite" => () -> H._validate_transport_density([Inf], 1.0, "carried"),
+        "CAMCLStepper does not evolve" =>
+            () -> CAMCLStepper(grid, HybridModel(evolving), CIC(), 0),
+        "does not support anisotropic (CGL)" =>
+            () -> CAMCLStepper(grid, HybridModel(CGLElectrons(1, 1, 1, 1)), CIC(), 0),
+        "CAM-CL needs NB ≥ 2" => () -> H._cl_subcycle_B!(st, 1 / 8, 1),
+        "workspace length must be nonnegative" =>
+            () -> H._resize_hybrid_particle_workspaces!(st, -1),
+    )
+    set_zero_subnormals(true)
+    try
+        @test_throws "gradual underflow" HybridModel(tensor)
+    finally
+        set_zero_subnormals(false)
+    end
+end

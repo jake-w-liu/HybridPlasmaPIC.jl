@@ -9,19 +9,18 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 end
 
 @testset "A resolved soliton is followed with fourth order in time" begin
-    n, box, wave = 256, 40.0, (1.0, 0.5, 6.0, 1.0)
+    n, box, wave = 512, 40.0, (1.0, 0.5, 6.0, 1.0)
     x = box / n .* (0:n-1)
-    start = kdv_soliton(wave..., x, 0, 38, box)
+    exact(t) = kdv_soliton(wave..., x, t, 38, box)
+    step(h, count; options...) = kdv_solve(exact(0), box, wave[2:4]..., h, count; options...)
     # The local error of one step is of fifth order.
-    errors = map((0.02, 0.01)) do h
-        exact = kdv_soliton(wave..., x, h, 38, box)
-        maximum(abs, kdv_solve(start, box, wave[2:4]..., h, 1) - exact)
-    end
-    @test errors[1] / errors[2] ≈ 32 rtol = 0.2
-    # The filter does not change a resolved wave, and the mean value is conserved.
-    unfiltered = kdv_solve(start, box, wave[2:4]..., 0.05, 3; dealias = false)
-    @test unfiltered ≈ kdv_solve(start, box, wave[2:4]..., 0.05, 3) rtol = 1e-9
-    @test sum(unfiltered) ≈ sum(start) rtol = 1e-12
+    errors = map(h -> maximum(abs, step(h, 1) - exact(h)), (0.005, 0.0025))
+    @test errors[1] / errors[2] ≈ 32 rtol = 0.1
+    # The spectrum falls like exp(-pi*k/2) and is below rounding where the filter starts, so
+    # the filter does not change this wave. The mean value is conserved.
+    unfiltered = step(0.005, 3; dealias = false)
+    @test unfiltered ≈ step(0.005, 3) rtol = 1e-13
+    @test sum(unfiltered) ≈ sum(exact(0)) rtol = 1e-13
 end
 
 @testset "A linear wave moves at its phase speed for any time step" begin
