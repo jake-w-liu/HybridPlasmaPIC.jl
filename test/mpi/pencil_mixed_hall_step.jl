@@ -93,6 +93,31 @@ const DIP = [(i, j) == (1, 3) ? 0.1 : 0.35 for i = 1:7, j = 1:6]
     @test all(<=(1e-13), errors(sim, st, species))
 end
 
+# The whole step and its two halves differ too much in the pressure or in the energy of the bath.
+# This bath loses the part exp(-0.9) of its excess temperature in one step.
+const SMALL = (temperature = 4.0, heat_capacity = 0.0146)
+@testset "The last level fails because of its $name" for (name, laws) in (
+    (:pressure_error, (; pressure_rtol = 1e-9)),
+    (:bath_error, (; pressure_rtol = 2e-3, heat(0.01, -0.5; SMALL...)...)),
+)
+    options = (; field_rtol = 1e-2, laws..., max_levels = 0)
+    st, species = whole(PLANE, WARM; options...)
+    sim = divided(PLANE, WARM; options...)
+    details = map((() -> step!(st, species, STEP), () -> step!(sim, STEP))) do advance
+        try
+            advance()
+            (;)
+        catch err
+            err isa OpenHallControllerError || rethrow()
+            err.detail
+        end
+    end
+    @test all(detail -> haskey(detail, name), details)
+    @test gap(details[1:1] => details[2:2]) <= 1e-12
+    # Half of the shortest step is not a normal number.
+    @test_throws "rejected level 0 (duration)" step!(sim, 2floatmin())
+end
+
 @testset "All ranks try again or none" begin
     vote(mine, others) = EXT._mixed_pencil_trial_failure(faulty(mine, others), MPI.COMM_WORLD)
     rejected = H._OpenHallRetry(:affine_range, "node 5")

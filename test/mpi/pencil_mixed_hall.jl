@@ -185,6 +185,8 @@ bad(value, op; usual = 1.0) = constant(faulty(value, usual), op)
     divergence(v) = () -> mixed_divergence!(out[1], v, op)
     transposed(f, axis = 1) = () -> mixed_derivative_transpose!(out[1], f, op, axis)
     mark!(out)
+    # A rank that fails must not send the old contents of its buffer to the others.
+    fill!(parent(op.physical), NaN)
     check_inputs(
         at_fault("CPU PencilArray{Float64}", gradient(faulty(parent(f), f))),
         at_fault("CPU PencilArray{Float64}", gradient(faulty(distributed_field(single), f))),
