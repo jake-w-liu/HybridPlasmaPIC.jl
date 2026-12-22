@@ -55,19 +55,29 @@ jobs:
           HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ strategy.job-index }}
           TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
           FAULTS: ${{ inputs.faults && format('{0} {1}', strategy.job-index, inputs.faults) }}
+          HPIC_LAST_SEEDED_FAULT: ${{ github.workspace }}/last-seeded-fault.txt
         run: |
           if [[ -n "$FAULTS" ]]; then
             export HPIC_SEEDED_FAULTS="$FAULTS"
           fi
           # The process number in the file name passes the tracing on to the MPI ranks.
-          julia --project=. -e '
-            using Pkg
-            Pkg.instantiate()
-            Pkg.test(;
-                coverage = ENV["TRACE"],
-                julia_args = `--code-coverage=@$(pwd())`,
-                test_args = split(ENV["TESTS"]),
-            )' 2>&1 | tee trace-log.txt
+          run_tests() {
+            julia --project=. -e '
+              using Pkg
+              Pkg.instantiate()
+              Pkg.test(;
+                  coverage = ENV["TRACE"],
+                  julia_args = `--code-coverage=@$(pwd())`,
+                  test_args = split(ENV["TESTS"]),
+              )' 2>&1 | tee -a trace-log.txt
+          }
+          # A seeded fault can crash Julia. Start again as long as another fault was tried.
+          last=
+          until run_tests; do
+            now=$(cat "$HPIC_LAST_SEEDED_FAULT" 2>/dev/null || true)
+            [[ "$now" != "$last" ]] || exit 1
+            last=$now
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: trace-${{ strategy.job-index }}

@@ -155,11 +155,20 @@ function collect_faults!(found, path, target, executed)
     return found
 end
 
+# Without its bounds checks a method with a wrong index would damage the memory of Julia.
+with_bounds_checks(ex) = ex
+function with_bounds_checks(ex::Expr)
+    ex.head === :macrocall &&
+        first(ex.args) === Symbol("@inbounds") &&
+        return with_bounds_checks(last(ex.args))
+    return Expr(ex.head, map(with_bounds_checks, ex.args)...)
+end
+
 function changed_definition(fault)
     definition = deepcopy(fault.definition)
     parent = foldl((ex, i) -> ex.args[i], fault.place[1:(end-1)]; init = definition)
     parent.args[fault.place[end]] = fault.change
-    return definition
+    return with_bounds_checks(definition)
 end
 
 # Line visits that the runtime has counted so far, for the package sources only.
@@ -204,14 +213,24 @@ function main(run_file, files, request)
     filter!(fault -> any(source -> startswith(fault.source, source), sources), found)
     shuffle!(Xoshiro(seed), found)
     unique!(fault -> (fault.source, fault.line), found) # At most one fault on each line.
+    chosen = first(found, count)
     println("[fault] $(length(found)) executed lines can hold a fault")
+    # A fault can still crash Julia. This file holds the number of the last fault, so that the
+    # program can be started again and continue with the next one.
+    record = get(ENV, "HPIC_LAST_SEEDED_FAULT", tempname())
+    number, state = isfile(record) ? split(read(record, String)) : ("0", "finished")
+    last_fault = parse(Int, number)
+    state == "started" && println("[fault] noticed by a crash: $(describe(chosen[last_fault]))")
     run_tests(run_file, files) # A failure without a fault ends the run here.
-    for fault in first(found, count)
+    for i = (last_fault+1):length(chosen)
+        fault = chosen[i]
         started = time()
+        write(record, "$i started")
         # A fault can make a loop endless, and then nothing can continue in this process.
         watch = Timer(600; spawn = true) do _
             println("[fault] noticed without an end after 600 s: $(describe(fault))")
             flush(stdout)
+            write(record, "$i finished")
             exit(1)
         end
         Core.eval(fault.target, changed_definition(fault))
@@ -221,6 +240,7 @@ function main(run_file, files, request)
         seconds = round(time() - started; digits = 1)
         println("[fault] $verdict in $seconds s: $(describe(fault))")
         flush(stdout)
+        write(record, "$i finished")
     end
     return nothing
 end
