@@ -10,15 +10,6 @@ const PULSE = (times = (0.0, 4STEP), gains = (0, 1))
 # With the electron number 3 at each node, the pressure field has exact numbers and no curl.
 const TRACER = 3 * (1:8)
 
-# Each damaged state must be refused, and the model must keep its own.
-function check_damage(model, cases...)
-    saved = H._checkpoint_state(model)
-    for (message, change) in cases
-        @test_throws message H._restore_checkpoint_state!(model, change(saved))
-    end
-    @test isempty(differences(contents(H._checkpoint_state(model)), contents(saved)))
-end
-
 @testset "Documented format numbers" begin
     # docs/ADAPTIVE_YEE_HYBRID_PIC.md lists the numbers for a given density, for a density of
     # the ion paths and for a file with a new mesh. Local ion intervals add 128 to the last two.

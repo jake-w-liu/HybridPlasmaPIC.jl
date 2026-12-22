@@ -27,6 +27,17 @@ function (change::Put)(x, depth = 1)
     return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
 end
 
+# Each damaged state must be refused, and the model must keep its own. The model stands alone or
+# in a tuple with its particles.
+function check_damage(run, cases...)
+    run = run isa Tuple ? run : (run,)
+    saved = H._checkpoint_state(run...)
+    for (message, change) in cases
+        @test_throws message H._restore_checkpoint_state!(run..., change(saved))
+    end
+    @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
+end
+
 # A restart replaces the particles of the model, whatever their number and values. Only a new
 # start can take others.
 function check_stale_particles(st, species)

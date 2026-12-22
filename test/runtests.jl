@@ -64,9 +64,10 @@ function share(files)
     return files[k:n:end]
 end
 
-# Each file gets its own module, so files cannot depend on each other.
+# Each file gets its own module, so files cannot depend on each other. The name of a file can be
+# that of a function which the package exports, so the name of the module gets an addition.
 function run_file(file)
-    name = Symbol(replace(first(splitext(file)), r"\W" => '_'))
+    name = Symbol(replace(first(splitext(file)), r"\W" => '_'), "_module")
     sandbox = @eval(Main, module $name end)
     Base.include(sandbox, joinpath(@__DIR__, file))
     return nothing
