@@ -135,6 +135,20 @@ end
     end
 end
 
+@testset "The push of ordinary particles needs no memory of its own" begin
+    for T in (Float32, Float64)
+        # Exact arithmetic would allocate numbers for each particle that it repeats.
+        function bytes(N)
+            ps, fields = ParticleSet{3,T}(N), ntuple(c -> fill(T(c / 10), N), 6)
+            foreach((v, k) -> v .= cos.(k .* (1:N)), ps.v, (1, 2, 3))
+            E, B, xmid = fields[1:3], fields[4:6], map(similar, ps.x)
+            alike = allocations(push_uniform!, ps, E1, B1, 0.1)
+            return alike + allocations(push_gathered!, ps, E, B, 0.1; xmid)
+        end
+        @test bytes(100) == bytes(1)
+    end
+end
+
 @testset "Invalid input is refused before any particle moves" begin
     ps = population(Float64, (4, 5, 6), (7, 8, 9))
     before = deepcopy(components(ps))
