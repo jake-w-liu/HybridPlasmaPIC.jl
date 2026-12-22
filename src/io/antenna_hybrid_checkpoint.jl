@@ -92,7 +92,7 @@ function _checkpoint_state(
 end
 
 function _validate_antenna_reservoir_checkpoint(
-    s,
+    @nospecialize(s),
     st,
     reservoir::_AntennaReservoir{D,T},
 ) where {D,T}
@@ -154,7 +154,28 @@ function _validate_antenna_reservoir_checkpoint(
     return nothing
 end
 
-function _validate_antenna_transport_checkpoint(s, st::AntennaHybridStepper{D,T}) where {D,T}
+# The Ohmic-only owner can be replayed directly from the represented current and ion force.
+function _validate_antenna_ohmic_field(
+    E::Array{T,D},
+    J::Array{T,D},
+    force::Array{T,D},
+    η::T,
+) where {D,T}
+    for i in eachindex(E, J, force)
+        expected = iszero(η) ? force[i] : _ohmic_field_value(force[i], η, J[i])
+        isequal(E[i], expected) || throw(
+            ArgumentError(
+                "antenna transport checkpoint electric field disagrees with its carried ion force",
+            ),
+        )
+    end
+    return nothing
+end
+
+function _validate_antenna_transport_checkpoint(
+    @nospecialize(s),
+    st::AntennaHybridStepper{D,T},
+) where {D,T}
     model = s.inner.model
     _validate_transport_density(s.fields.n, T(model.nfloor), "antenna checkpoint endpoint")
     s.floor_count == 0 ||
@@ -175,8 +196,9 @@ function _validate_antenna_transport_checkpoint(s, st::AntennaHybridStepper{D,T}
             ),
         )
     end
-    records = haskey(s.inner, :particle_layout) ? s.inner.species : (s.inner,)
-    populations = ParticleSet{D,T}[_checkpoint_species(record, Val(D), T) for record in records]
+    populations =
+        haskey(s.inner, :particle_layout) ? _checkpoint_populations(s.inner.species, Val(D), T) :
+        [_checkpoint_species(s.inner, Val(D), T)]
     _validate_hybrid_species(populations)
     for ps in populations
         _require_particle_ordinary_stores(ps, "antenna transport checkpoint")
@@ -189,25 +211,17 @@ function _validate_antenna_transport_checkpoint(s, st::AntennaHybridStepper{D,T}
         end
     end
 
-    # The Ohmic-only owner can be replayed directly from the represented
-    # current and ion force. The full-field inventory separately preserves the
-    # hyperresistive electric field and materialized current Laplacian.
+    # With hyperresistivity, the field inventory also preserves the electric field and the
+    # materialized current Laplacian.
     if iszero(model.ηH)
-        η = T(model.η)
-        for c = 1:3, i in eachindex(force[c])
-            expected =
-                iszero(η) ? force[c][i] : _ohmic_field_value(force[c][i], η, s.fields.J[c][i])
-            isequal(s.fields.E[c][i], expected) || throw(
-                ArgumentError(
-                    "antenna transport checkpoint electric field disagrees with its carried ion force",
-                ),
-            )
+        for c = 1:3
+            _validate_antenna_ohmic_field(s.fields.E[c], s.fields.J[c], force[c], T(model.η))
         end
     end
     return nothing
 end
 
-function _validate_checkpoint_state(s, st::AntennaHybridStepper{D,T}) where {D,T}
+function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D,T}) where {D,T}
     pulse = st._envelope
     reservoir = st._reservoir
     reservoir === nothing || _antenna_reservoir_check_arithmetic(T)
@@ -286,7 +300,7 @@ end
 function _restore_checkpoint_state!(
     st::AntennaHybridStepper{D,T},
     particles::_HybridPopulations{D,T},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     _antenna_hybrid_storage(st, particles)
     _validate_checkpoint_state(s, st)
