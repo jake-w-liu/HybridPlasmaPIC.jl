@@ -153,7 +153,7 @@ end
         "ownership-bin storage changed" => (st, _) -> pop!(st._binding[].bins.species),
         "component binding storage changed" => (st, _) -> st._binding[].components[1] = (),
         "invalid composite ownership offsets" => (st, _) -> st._binding[].bins.offsets[2] = 0,
-        "invalid composite phase or clock" => (st, _) -> st.time[] = -1,
+        "unadvanced composite clock/current/report" => (st, _) -> st.last_dt[] = 1 / 4,
     )
         st, species = model()
         @test_throws message (change!(st, species); step!(st, species, 1 / 4))
