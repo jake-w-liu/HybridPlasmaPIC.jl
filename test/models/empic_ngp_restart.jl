@@ -166,6 +166,8 @@ end
         "population or backing identity changed" => act(st -> step_empic!(st, charged_pair(), 1)),
         "population or backing identity changed" =>
             act(st -> restore(st, H._checkpoint_state(st, st.species), charged_pair())),
+        "population or backing identity changed" =>
+            after(st -> st.species[1].weight = copy(st.species[1].weight)),
         "particle array v2 must use one-based axes" => act() do st
             state = H._checkpoint_state(st, st.species)
             resize!(st.species[1].v[2], 1)
