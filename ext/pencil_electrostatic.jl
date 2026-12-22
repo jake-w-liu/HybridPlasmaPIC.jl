@@ -29,13 +29,8 @@ function _pencil_es_mode(::Type{T}) where {T}
     return nothing
 end
 
-_pencil_es_phase(model) = _pencil_pic_phase_values(
-    model.initialized[],
-    model.primed[],
-    model.last_dt[],
-    model.time[],
-    model.step[],
-)
+_pencil_es_phase(model) =
+    _pencil_pic_phase_values(model.primed[], model.last_dt[], model.time[], model.step[])
 
 # The cached binding: a restore can replace particles whose present values are stale.
 function _pencil_es_bound_config(model::DistributedElectrostaticPIC{T}) where {T}

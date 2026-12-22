@@ -63,7 +63,7 @@ identify the configuration:
 
 ## Saved state
 
-Each rank file stores, in parent memory order:
+Each rank file stores, for the cells of its rank:
 
 - 18 field arrays: B, E, ion velocity `ui`, current `J` and `gradp` (three
   components each), density `n`, reciprocal density `ninv` and electron
@@ -112,9 +112,8 @@ shape) on the new communicator; species slots may start empty. Then call
 `load_mpi_checkpoint!(model, dir; repartition = true)` on every rank.
 
 Saved rank boxes must form an exact Cartesian cover. Each destination reads
-the overlapping rank files, copies its field overlap using the saved memory
-permutation, and keeps the particles whose lower-cell anchor it now owns,
-in saved rank order. IDs are not renumbered. The restored state is bitwise
+the overlapping rank files, copies its field overlap and keeps the particles
+whose lower-cell anchor it now owns, in saved rank order. IDs are not renumbered. The restored state is bitwise
 identical; later steps use the new FFT layout and differ by roundoff. A file of
 size `B` read by `m` destinations costs about `2mB` filesystem bytes; only
 metadata, status and (for evolving pressure) one exact energy partial per rank

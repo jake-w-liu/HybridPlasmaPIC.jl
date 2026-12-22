@@ -142,9 +142,8 @@ Build the destination on the same global grid with the saved `collision_seed`
 load_mpi_checkpoint!(state, dir; repartition = true)
 ```
 
-The destination may use a different supported rank count, pencil ownership
-or memory permutation; all ranks must pass the same option. For ES and EM the
-loader:
+The destination may use a different supported rank count or pencil ownership;
+all ranks must pass the same option. For ES and EM the loader:
 
 - verifies the saved ownership cover and rank checksums, and each rank reads
   only the saved files that overlap its pencil;
@@ -180,7 +179,7 @@ load_mpi_checkpoint!(state, dir; repartition = true,
 
 Any other value, or the symbol with `repartition=false` or a global seed, is
 rejected. Identical ordered ownership means saved rank `r` owned exactly the
-logical cells destination rank `r` owns; memory permutation does not matter.
+cells that destination rank `r` owns.
 
 On a changed layout each destination rank seeds the saved algorithm with `S`,
 the first 16 bytes (big-endian UInt128) of the SHA-256 of:

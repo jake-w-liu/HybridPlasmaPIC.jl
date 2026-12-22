@@ -6,16 +6,8 @@
 # The entries of every manifest that follow the configuration and the phase.
 const _PENCIL_CHECKPOINT_FILES = (:generation, :rank_files, :rank_sha256)
 
-function _pencil_checkpoint_generation_name(name, policy)
-    (; prefix, label) = policy
-    name = HybridPlasmaPIC._validate_mpi_checkpoint_filename(name)
-    startswith(name, prefix) && length(name) > length(prefix) ||
-        throw(ArgumentError("invalid $label checkpoint generation"))
-    return name
-end
-
 function _pencil_checkpoint_generation_path(dir, name, policy)
-    location = joinpath(dir, _pencil_checkpoint_generation_name(name, policy))
+    location = joinpath(dir, name)
     !islink(location) && isdir(location) ||
         throw(ArgumentError("$(policy.label) checkpoint generation must be an ordinary directory"))
     return location
@@ -77,8 +69,10 @@ end
 
 # A manifest names one generation, and one file and one digest per saved rank.
 function _pencil_checkpoint_saved_files(record, nranks, policy)
-    (; label) = policy
-    _pencil_checkpoint_generation_name(record.generation, policy)
+    (; prefix, label) = policy
+    name = HybridPlasmaPIC._validate_mpi_checkpoint_filename(record.generation)
+    startswith(name, prefix) && length(name) > length(prefix) ||
+        throw(ArgumentError("invalid $label checkpoint generation"))
     isequal(
         record.rank_files,
         ntuple(HybridPlasmaPIC._mpi_checkpoint_rank_filename, nranks),
@@ -270,14 +264,9 @@ function _pencil_checkpoint_publish(
 end
 
 function _pencil_checkpoint_rank_state(path, digest, label)
-    !islink(path) && isfile(path) ||
-        throw(ArgumentError("$label rank file must be an ordinary file"))
-    return open(path, "r") do io
-        bytes2hex(HybridPlasmaPIC.SHA.sha256(io)) == digest ||
-            throw(ArgumentError("$label rank checksum mismatch"))
-        seekstart(io)
-        HybridPlasmaPIC.Serialization.deserialize(io)
-    end
+    _pencil_checkpoint_file_digest(path, label) == digest ||
+        throw(ArgumentError("$label rank checksum mismatch"))
+    return HybridPlasmaPIC.Serialization.deserialize(path)
 end
 
 # The boxes of the saved ranks must be pencils along x that divide the grid.
@@ -307,18 +296,12 @@ function _pencil_checkpoint_layout(field)
     )
 end
 
-function _pencil_checkpoint_saved_layout(state, owned, label)
-    state isa NamedTuple && hasproperty(state, :permutation) ||
-        throw(ArgumentError("$label saved rank needs a memory permutation"))
-    order = state.permutation
-    order isa NTuple{3,Int} && allunique(order) && all(d -> 1 <= d <= 3, order) ||
-        throw(ArgumentError("$label saved memory permutation is invalid"))
-    return (
-        logical_ranges = map(r -> (first(r), last(r)), owned),
-        permutation = order,
-        parent_size = ntuple(d -> length(owned[order[d]]), 3),
-    )
-end
+# The same for a saved rank with the cells `owned`. PencilFFTs never permutes physical fields.
+_pencil_checkpoint_saved_layout(owned) = (
+    logical_ranges = map(r -> (first(r), last(r)), owned),
+    permutation = (1, 2, 3),
+    parent_size = map(length, owned),
+)
 
 # A rank record has the given fields, the number of its rank and the clock of the manifest.
 function _pencil_checkpoint_rank_header(state, manifest, rank, fields, phases, label)
@@ -392,15 +375,8 @@ function _pencil_checkpoint_read_ranks!(
         any(isempty, overlap) && continue
         path = joinpath(location, manifest.rank_files[s])
         state = read_rank(path, manifest.rank_sha256[s], s - 1)
-        layout = _pencil_checkpoint_saved_layout(state, owned, label)
-        particles = check(state, s - 1, layout, owned)
-        _pencil_checkpoint_copy_intersection!(
-            views,
-            arrays(state.fields),
-            overlap,
-            owned,
-            layout.permutation,
-        )
+        particles = check(state, s - 1, _pencil_checkpoint_saved_layout(owned), owned)
+        _pencil_checkpoint_copy_intersection!(views, arrays(state.fields), overlap, owned)
         receive(particles, box)
     end
     return nothing
@@ -439,15 +415,11 @@ function _pencil_checkpoint_read_model!(
     return populations
 end
 
-# Each target uses logical global indices. A saved parent uses local indices in
-# memory order, whose axes can differ from both logical and destination order.
-function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned, order)
-    D = length(overlap)
-    for I in CartesianIndices(overlap)
-        J = ntuple(d -> I[order[d]] - first(owned[order[d]]) + 1, D)
-        for c in eachindex(targets)
-            targets[c][I] = fields[c][J...]
-        end
+# The targets have global indices, and the saved arrays start at the first cell of `owned`.
+function _pencil_checkpoint_copy_intersection!(targets, fields, overlap, owned)
+    saved = map((cells, box) -> cells .- (first(box) - 1), overlap, owned)
+    foreach(targets, fields) do target, field
+        copyto!(target, CartesianIndices(overlap), field, CartesianIndices(saved))
     end
     return nothing
 end

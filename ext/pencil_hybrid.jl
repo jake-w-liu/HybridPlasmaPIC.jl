@@ -176,7 +176,7 @@ function _pencil_hybrid_finite_fields(fields, model)
 end
 
 function _pencil_hybrid_phase(model)
-    phase = (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[])
+    phase = (model.primed[], model.last_dt[], model.time[], model.step[])
     _pencil_pic_phase_values(phase...)
     return phase
 end

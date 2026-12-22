@@ -1052,8 +1052,7 @@ function _mixed_pic_checkpoint_accept_packet!(
     packet.source === source ||
         throw(ArgumentError("mixed Hall checkpoint remap packet came from the wrong source"))
     arrays = _mixed_pic_checkpoint_local_fields(packet.B, packet.pressure, sim, overlap)
-    order = ntuple(identity, length(overlap))
-    _pencil_checkpoint_copy_intersection!(targets, arrays, overlap, overlap, order)
+    _pencil_checkpoint_copy_intersection!(targets, arrays, overlap, overlap)
     packet.species isa Vector{Tuple{Int,P}} ||
         throw(ArgumentError("mixed Hall checkpoint remap packet has invalid particle storage"))
     previous = 0

@@ -170,9 +170,9 @@ end
 
 # Check the clock of a record and the histories that belong to it.
 function _pencil_hybrid_checkpoint_clock(record, model, collision)
-    (; initialized, primed, last_dt, time, step) = record
+    (; primed, last_dt, time, step) = record
     _pencil_checkpoint_clock(record, eltype(model.g.L), _PENCIL_HYBRID_POLICY.label)
-    _pencil_pic_phase_values(initialized, primed, last_dt, time, step)
+    _pencil_pic_phase_values(primed, last_dt, time, step)
     pressure, antenna = model._pressure, model._antenna
     pressure === nothing ||
         _pencil_check_pressure_history(pressure, record.electron_thermal, step)

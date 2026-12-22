@@ -566,17 +566,15 @@ end
         @test inconsistent isa (rank == 0 ? ErrorException : ArgumentError)
         @test isequal(_pencil_boundary(fields, species, phase, caches), before)
 
-        # Rewrite the first source file with cyclically permuted parent arrays
-        # and real digests (same physical checkpoint), then corrupt it by one byte.
+        # Rewrite the first source file with real digests (same physical checkpoint),
+        # then corrupt it by one byte.
         legacy_box = if rank == 0
             ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
             manifest_path = joinpath(directory, ext._PENCIL_ES_POLICY.manifest)
             manifest = ext._pencil_es_manifest(manifest_path, source, half)
             path = joinpath(directory, manifest.generation, manifest.rank_files[1])
             state = ext._pencil_checkpoint_rank_state(path, manifest.rank_sha256[1], ext._PENCIL_ES_POLICY.label)
-            inverse_order = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
-            order = (2, 3, 1)
-            reorder(array) = permutedims(permutedims(array, inverse_order), order)
+            order, reorder = state.permutation, copy
             data = (E = map(reorder, state.fields.E), rho = reorder(state.fields.rho))
             permuted =
                 merge(state, (permutation = order, parent_size = size(data.rho), fields = data))

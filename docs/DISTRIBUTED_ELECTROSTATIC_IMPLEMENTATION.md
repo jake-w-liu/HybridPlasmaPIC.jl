@@ -186,7 +186,7 @@ Both are collective. Save requires an initialized model; do not call
   default mode also requires the same rank count and owned ranges. Local
   particle counts may change.
 - Saved: initialized/primed flags, `last_dt`, time and step; the three E
-  components and `rho` in parent memory order; every local
+  components and `rho` on the cells of the rank; every local
   x/v/weight/ID/tag/q/m record. Plans, caches and scratch are not saved.
 - Loading copies fields and particles verbatim: no Poisson solve, recentering,
   migration or ID renumbering. Time is not reconstructed from step count.

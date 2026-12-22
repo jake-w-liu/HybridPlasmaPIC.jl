@@ -54,7 +54,6 @@ end
 
 _pencil_collision_checkpoint_field_phase(st::DistributedCollisionalEMPIC, record) =
     _pencil_empic_phase_values(
-        record.initialized,
         record.primed,
         record.last_dt,
         record.time,

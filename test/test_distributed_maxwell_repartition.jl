@@ -35,12 +35,8 @@ function _maxwell_repartition_bits(model, comm)
     return first(_repartition_global_bits(arrays, (), 6, comm))
 end
 
-# A saved rank state rewritten in the non-self-inverse parent order (2, 3, 1).
-function _repartition_reorder(state)
-    inverse = ntuple(d -> findfirst(==(d), state.permutation)::Int, 3)
-    order = (2, 3, 1)
-    return order, array -> permutedims(permutedims(array, inverse), order)
-end
+# Every saved array is in logical order, so rewriting a file keeps its arrays.
+_repartition_reorder(state) = (state.permutation, copy)
 
 # One collective load: the rejecting rank sees ArgumentError, the others
 # ErrorException; success returns nothing.
@@ -135,7 +131,17 @@ end
         end
         MPI.Barrier(comm)
         err = _repartition_load_error(model, directory)
-        @test err isa (rank == 0 ? ArgumentError : ErrorException)
+        # Every rank whose pencil overlaps the first saved one checks the damaged file.
+        ext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
+        saved = ext._pencil_maxwell_manifest(
+            joinpath(directory, ext._PENCIL_MAXWELL_POLICY.manifest),
+            model,
+            MPI.Comm_size(comm);
+            repartition = true,
+        ).owned_ranges[1]
+        box = PencilArrays.range_local(first(fields), PencilArrays.LogicalOrder())
+        overlaps = !any(isempty, map(intersect, box, saved))
+        @test err isa (overlaps ? ArgumentError : ErrorException)
         @test isequal(map(parent, fields), before) && isnan(time[]) && step[] == -1
         MPI.Barrier(comm)
         if damage !== nothing

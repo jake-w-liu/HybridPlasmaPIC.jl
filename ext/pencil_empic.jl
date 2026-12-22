@@ -113,7 +113,6 @@ _pencil_empic_fast_dt(dt, n_sub) = n_sub == 1 ? dt : dt / n_sub
 _pencil_empic_last_sub_dt(model) = _pencil_empic_fast_dt(model.last_dt[], model.n_sub)
 
 function _pencil_empic_phase_values(
-    initialized::Bool,
     primed::Bool,
     last_dt::T,
     time::T,
@@ -122,7 +121,7 @@ function _pencil_empic_phase_values(
     n_sub::Int = 1,
 ) where {T}
     fast = _pencil_empic_fast_dt(last_dt, n_sub)
-    _pencil_pic_phase_values(initialized, primed, fast, time, step)
+    _pencil_pic_phase_values(primed, fast, time, step)
     primed &&
         !(fast < cfl) &&
         throw(
@@ -160,7 +159,6 @@ end
 
 function _pencil_empic_phase(model)
     _pencil_empic_phase_values(
-        model.initialized[],
         model.primed[],
         model.last_dt[],
         model.time[],

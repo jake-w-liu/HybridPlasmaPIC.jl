@@ -78,22 +78,14 @@ function _pencil_restore_particles!(model, saved)
     return nothing
 end
 
-function _pencil_pic_phase_values(
-    initialized::Bool,
-    primed::Bool,
-    last_dt::T,
-    time::T,
-    step::Int,
-) where {T}
+# The clock of an initialized model.
+function _pencil_pic_phase_values(primed::Bool, last_dt::T, time::T, step::Int) where {T}
     isfinite(time) && time >= zero(time) && step >= 0 ||
         throw(ArgumentError("distributed PIC clock is invalid"))
     isfinite(last_dt) && (
         primed ? HybridPlasmaPIC._stored_positive(last_dt) :
         HybridPlasmaPIC._particle_stored_zero(last_dt)
     ) || throw(ArgumentError("distributed PIC last_dt must be positive exactly when primed"))
-    primed &&
-        !initialized &&
-        throw(ArgumentError("a primed distributed PIC model must be initialized"))
     if step == 0
         HybridPlasmaPIC._particle_stored_zero(time) && !primed || throw(
             ArgumentError(

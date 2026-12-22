@@ -43,13 +43,7 @@ end
 
 function _pencil_es_checkpoint_clock(record, ::Type{T}) where {T}
     _pencil_checkpoint_clock(record, T, _PENCIL_ES_POLICY.label)
-    return _pencil_pic_phase_values(
-        record.initialized,
-        record.primed,
-        record.last_dt,
-        record.time,
-        record.step,
-    )
+    return _pencil_pic_phase_values(record.primed, record.last_dt, record.time, record.step)
 end
 
 function _pencil_es_manifest(
