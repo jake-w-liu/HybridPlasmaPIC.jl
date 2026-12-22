@@ -8,15 +8,19 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # The place of a particle is (R - 3, Z, turn), and its velocity points along R, along the turn
 # and along Z. In the first step, ion 7 crosses the whole quarter of rank 1, ion 3 enters the
-# quarter of rank 2, where ion 5 starts on the border, and the electrons go to rank 0.
+# quarter of rank 2, where ion 5 starts on the border, and two electrons go to rank 0. In the
+# second step, ion 7 reaches the wall on rank 2 and electron 8 on rank 1.
 const DT = 1 / 8
 const IONS = (
     (7, 2, (0.8, 0.1, 0.24), (-36, 30, 1)),
     (3, 3, (0.1, 0.2, 0.499), (0, 0.5, 0.1)),
     (5, 5, (-0.3, 0.1, 0.5), (0.1, 0.05, 0)),
 )
-const ELECTRONS =
-    ((2, 4, (0.2, -0.3, 0.999), (0, 0.5, 0)), (6, 1, (-0.2, 0.3, 0.26), (0, -6, 0)))
+const ELECTRONS = (
+    (2, 4, (0.2, -0.3, 0.999), (0, 0.5, 0)),
+    (6, 1, (-0.2, 0.3, 0.26), (0, -6, 0)),
+    (8, 2, (0.2, 0.2, 0.3), (0, 0, 5)),
+)
 
 function torus(particle_boundary; options...)
     function population(q, m, rows)
@@ -59,16 +63,16 @@ end
     serial, start = init!(torus(boundary)), torus(boundary)
     # Only rank 0 gives the state. The others give the same configuration.
     model = divided(RANK == 0 ? init!(start) : start)
-    @test check_ranks(model, serial).counts_by_rank == [[1, 0], [1, 1], [1, 0], [0, 1]]
+    @test check_ranks(model, serial).counts_by_rank == [[1, 0], [1, 2], [1, 0], [0, 1]]
     step!(serial, DT)
     @test step!(model, DT) === model
-    @test check_ranks(model, serial).counts_by_rank == [[0, 2], [0, 0], [3, 0], [0, 0]]
+    @test check_ranks(model, serial).counts_by_rank == [[0, 2], [0, 1], [3, 0], [0, 0]]
     before = saved_state(model)
     @test step!(model, 0) === model
     @test isempty(differences(saved_state(model), before))
     if boundary === :reject
-        # Ion 7, which is now on rank 2, would leave the torus.
-        check_rejected(() -> step!(model, DT), on_rank(2, "exits the grounded polygon"), model)
+        message = RANK in (1, 2) ? "exits the grounded polygon" : "another"
+        check_rejected(() -> step!(model, DT), message, model)
     else
         for dt in (DT, DT / 2)
             foreach(st -> step!(st, dt), (serial, model))
@@ -105,6 +109,8 @@ end
     for (message, call) in (
         "timestep must be nonnegative" => () -> step!(model, -DT),
         on_rank(1, "PIC rank settings differ") => () -> step!(model, faulty(DT / 2, DT)),
+        on_rank(1, "PIC rank settings differ") =>
+            () -> RANK == 1 ? toroidal_solid_diagnostics(model) : step!(model, DT),
         on_rank(1, "an active operation") => () -> occupied(() -> step!(model, DT), model),
     )
         check_rejected(call, message, model)
