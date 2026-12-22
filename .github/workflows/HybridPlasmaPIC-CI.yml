@@ -20,6 +20,10 @@ on:
         description: Julia options of the test process, such as -O1
         type: string
         default: ''
+      trial:
+        description: Report failing tests in their job only, without failing the run and sending mail
+        type: boolean
+        default: false
 
 # MPICH waits spin without yielding the core unless progress is throttled. With more ranks
 # than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
@@ -42,6 +46,7 @@ jobs:
   selected:
     name: Tests (${{ matrix.tests }})
     if: ${{ inputs.files }}
+    continue-on-error: ${{ inputs.trial == true }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
