@@ -8,7 +8,7 @@ import MPI
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart
 export change_manifest, contents, differences, saved_state
-export in_directory, on_rank, without_subnormals
+export faulty, in_directory, on_rank, without_subnormals
 
 include("testset_report.jl")
 
@@ -56,6 +56,9 @@ Return what each rank must report when only rank `origin` finds an error. That r
 own `message`. The others learn that another rank failed instead of waiting for it.
 """
 on_rank(origin, message) = _rank() == origin ? message : "another"
+
+"Return `value` on rank 1 and `usual` on every other rank."
+faulty(value, usual) = _rank() == 1 ? value : usual
 
 """
     without_subnormals(f)

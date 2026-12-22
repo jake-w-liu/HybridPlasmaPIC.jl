@@ -44,6 +44,3 @@ function on_two_ranks(f)
     MPI.Barrier(MPI.COMM_WORLD)
     return nothing
 end
-
-"Return `value` on rank 1 and `usual` on every other rank."
-faulty(value, usual) = RANK == 1 ? value : usual
