@@ -139,6 +139,19 @@ end
     end
 end
 
+# The velocity after an inelastic contact is rounded once for each particle.
+@testset "Rounded velocities of two particles" begin
+    options = (particle_boundary = :restitution, normal_restitution = ((1, 1 // 3), UNIT, UNIT))
+    starts = [((23 / 8, 1 / 2, 5 / 4), (v, 0, 0)) for v in (32, 40)]
+    model = empic([swarm(starts...; q = 0, m = 2)]; options...)
+    step!(model, STEP)
+    ps, r = only(adaptive_yee_particles(model)), diagnose(model)
+    @test ps.v[1] == [-32 / 3, -40 / 3]
+    rounding = sum(v -> (Q(-v / 3)^2 - (v // 3)^2) / 2, (32, 40))
+    @test r.wall_velocity_roundoff_work == rounding
+    @test r.last_kinetic_change == r.wall_work + rounding
+end
+
 @testset "Charge and current with $(options.particle_boundary) walls" for options in (
     (particle_boundary = :specular,),
     (particle_boundary = :specular, multirate_dt = STEP, refinements = INNER),
