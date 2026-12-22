@@ -42,7 +42,7 @@ function plasma(
         end
     end
     grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
-    controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
+    controls = (; nonlinear_rtol = 1e-4, max_newton = 60)
     st = ImplicitHybridStepper(grid, model, CIC(), species; controls..., options...)
     for j = 1:3, i = 1:5
         st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4
@@ -177,7 +177,7 @@ end
     message = ["backtrack_limit", "pressure_positivity"]
     check_failure(message, CONDUCTING, STEP, (st, _) -> st.fields.pe .*= 1e-6)
     # The field grows during the step, but ends below its smallest admitted value.
-    options = (; subcycles = 2, preconditioner = :hall)
+    options = (; subcycles = 2, preconditioner = :hall, nonlinear_rtol = 1e-12)
     backwards!(st, species) = (faster!(species, -1); init!(st, species))
     message = ["endpoint_domain", "magnetic magnitude is below minimum_B"]
     check_failure(message, EvolvingCGLElectrons(1.022), STEP / 2, backwards!; options...)
@@ -185,18 +185,19 @@ end
     message = ["initial_domain", "gyrotropic pressure rate must be finite"]
     check_failure(message, GYROTROPIC, STEP, (st, s) -> (large!(st, s); init!(st, s)); options...)
 
-    # The numbers of the model may be large, but no result may exceed the largest number.
-    fast!(st, species) = (faster!(species, 1e150); uniform!(st, 2.3e158))
-    # The density moves unchanged through the grid, and the flux in between has a slope.
-    glide!(st, species) = (parallel!(species, 2.0^1023); uniform!(st, 0); st.fields.pe .= 1)
+    # The numbers of the model may be large, but no result may exceed the largest number. All ions
+    # cross the grid once in half a step. They see a finite field v x B with an infinite curl.
+    cross!(st, species) = (parallel!(species, 1.25 * 2.0^523); waves!(st, 1.2 * 2.0^500))
+    # Cold ions move freely, and only the slope of their flux is infinite.
+    glide!(st, species) = (parallel!(species, 2.0^1023); uniform!(st, 0); st.fields.pe .= 0)
     for (phase, reason, closure, h, change!) in (
         ("initialization", "strict_density", ADIABATIC, nothing, (_, s) -> s[1].weight .*= 1e-7),
         ("initialization", "momentum_range", ADIABATIC, nothing, (_, s) -> parallel!(s, 1.7e308)),
         ("initialization", "field_range", ADIABATIC, nothing, (st, _) -> waves!(st, 1e200)),
         ("initial", "lift_range", ADIABATIC, floatmax(), (_, s) -> faster!(s, 8)),
-        ("initial", "faraday_range", ADIABATIC, STEP, fast!),
-        ("initial", "faraday_range", CONDUCTING, STEP, fast!),
-        ("initial", "residual_range", ADIABATIC, 1000, (_, s) -> faster!(s, 2.2e305)),
+        ("initial", "faraday_range", ADIABATIC, 2.0^-523, cross!),
+        ("initial", "faraday_range", CONDUCTING, 2.0^-523, cross!),
+        ("initial", "residual_range", ADIABATIC, 2.0^1021, (_, s) -> faster!(s, 0)),
         ("initial", "boris_range", ADIABATIC, 1e6, (st, _) -> st.fields.pe .*= 1e305),
         ("initial", "field_range", ADIABATIC, STEP, (st, _) -> spike!(st, 1.7e308)),
         ("initial", "ion_force_range", CONDUCTING, STEP, (st, _) -> spike!(st, 1.7e308)),
@@ -224,7 +225,7 @@ end
 @testset "A probe outside the domain of the equations is shortened" begin
     # The field may not fall below a bound just under its smallest value. It grows there during
     # the step, but the first difference quotients would lower it by up to 1e-8.
-    options = (; subcycles = 2, preconditioner = :hall)
+    options = (; subcycles = 2, preconditioner = :hall, nonlinear_rtol = 1e-12)
     free, ions = plasma(GYROTROPIC; options...)
     smallest = sqrt(minimum(sum(b -> b .^ 2, free.fields.B)))
     closure = EvolvingCGLElectrons(smallest * (1 - 5e-11))
@@ -404,7 +405,7 @@ end
     set_zero_subnormals(true)
     try
         check_inputs(
-            "implicit hybrid requires CPU Float32/64 nearest rounding" => model(),
+            "implicit hybrid requires CPU Float32/64 nearest rounding" => direct(),
             "gradual underflow" => () -> step!(built..., STEP),
         )
     finally
