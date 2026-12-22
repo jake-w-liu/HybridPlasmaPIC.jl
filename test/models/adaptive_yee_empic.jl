@@ -34,10 +34,12 @@ const MEDIA = (("vacuum", _ -> (;)), ("layers", layered))
         step!(model, STEP)
     end
     ps = only(adaptive_yee_particles(model))
-    @test only.(ps.v) ≈ collect(speed(8count)) rtol = 1e-13
+    # Two rates keep a uniform magnetic field only up to the error of the splitting.
+    error = long_step === nothing ? 1e-13 : 1e-5
+    @test collect(only.(ps.v)) ≈ speed(8count) rtol = error
     path = x + h * sum(k -> speed(2k - 1), 1:(4count))
-    @test only.(ps.x) ≈ mod.(path, SIZE) rtol = 1e-13
-    @test diagnose(model).electric == along(topology, E)
+    @test collect(only.(ps.x)) ≈ mod.(path, SIZE) rtol = error
+    @test diagnose(model).electric ≈ along(topology, E) rtol = error
 end
 
 @testset "Particles keep charge and current consistent, $name" for (name, refinements, medium) in (
@@ -69,7 +71,7 @@ end
     foreach(_ -> check_step(model; wraps = true), 1:2)
     # The field of the particle itself changes its path only a little.
     ps = only(adaptive_yee_particles(model))
-    @test only.(ps.x) ≈ collect(mod.(x .+ v ./ 32, SIZE)) atol = 1e-3
+    @test collect(only.(ps.x)) ≈ collect(mod.(x .+ v ./ 32, SIZE)) atol = 1e-3
     @test_throws "exact total neutrality" empic([swarm((x, v))]; periodic = PERIODIC)
 end
 
