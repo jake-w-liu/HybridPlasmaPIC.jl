@@ -110,12 +110,14 @@ const FLOATS = (Float16, Float32, Float64)
 @testset "Every tier gives the exact factor for a $T particle at any optical depth" for T in FLOATS
     for (case, (v, E, B, c)) in enumerate(geometries(T))
         gamma, invariant = invariants(v, E, B, c)
-        # The factor changes most at depths of about log(gamma).
+        # The factor changes most at depths of about log(gamma). The axes take turns, except next
+        # to the speed of light, where the rounded square of v depends on the order of its terms.
         depths = (0x1p-70, 0x1p-20, 0.5, 1.0, 2.0, 20.0, 30.0, 400.0, 5000.0)
         for (turns, depth) in enumerate(depths)
             K = T(sqrt(depth * max(log(gamma), 1) / (gamma * invariant)))
             (isfinite(K) && K > 0) || continue
-            tiers = check_radiation(map(x -> circshift(x, turns), (v, E, B))..., K, K, c)
+            turned = map(x -> v === near_light(T) ? x : circshift(x, turns), (v, E, B))
+            tiers = check_radiation(turned..., K, K, c)
             # An ordinary particle needs only the fastest tier.
             @test case > 2 || all(tiers)
         end

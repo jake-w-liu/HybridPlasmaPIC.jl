@@ -372,6 +372,10 @@ end
     strong.beta[2] .= floatmax() / 2 .* cospi.(2 .* (0:2) ./ 3)
     check_inputs(
         "logical current is not finite" => () -> init!(strong),
+        # Particles in one plane reach only three of the five cells along the third axis.
+        "strictly positive" => extreme((p, c) -> p.x[3] .= 0),
+        "charge density exceeds" => extreme((p, c) -> (p.x[3] .= 0; p.weight .= floatmax())),
+        "ion current exceeds" => extreme((p, c) -> (p.weight .*= 2; p.v[1] .= floatmax())),
         "without losing positive pressure" =>
             extreme((p, c) -> p.weight ./= 4; Te = nextfloat(0.0)),
         "pressure gradient is not finite" =>
