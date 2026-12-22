@@ -205,24 +205,21 @@ end
 end
 
 @testset "A ray stops where it cannot go on" begin
-    # A wave at the rim that runs outwards.
-    rim = [map_flux(CMOD.eq, 0.999, 0).r, 0, 30, 0]
-    rim[3] *= sign(trajectory_rhs(CMOD, rim)[1])
     outside = [CMOD.eq.r0 + 1.3 * rho_edge(CMOD.eq), 0, -31.5, 0]
     coarse = (initial_step = 2e-4, rtol = 1e-12, atol = 1e-14, max_steps = 1)
     plane = zeros(2, 2)
     for (y, span, options, status) in (
         (START, 1e-8, (;), :end_of_span),
         (START, 5e-2, coarse, :max_steps),
-        (rim, 1e-3, (;), :left_domain),
+        # The first step crosses the wall of the plasma.
+        (START, 1.0, (; initial_step = 1.0), :left_domain),
         (outside, 1e-3, (;), :left_domain),
     )
         ray = integrate_ray(CMOD, y, 0, span; detect_conversion = false, options...)
         wave = integrate_ray_amplitude(CMOD, y, plane, 0, span; options...)
         @test ray.status === wave.status === status
         @test size(ray.y, 2) == length(ray.sigma) && size(wave.y, 2) == length(wave.sigma)
-        # The ray starts inside the rim and moves before it stops.
-        @test (length(ray.sigma) > 1) == (y === rim || span == 1e-8)
+        @test (length(ray.sigma) > 1) == (status === :end_of_span)
         status === :end_of_span && @test ray.sigma[end] ≈ span rtol = 1e-6
     end
 end
@@ -518,7 +515,7 @@ end
         "initial_step must be positive" => ray(; initial_step = 0),
         "state must be (r, z, kr, kz)" => wave(; y = y[1:3]),
         "symmetric 2×2 focusing tensor" => wave(; W = [1.0 2.0; 3.0 4.0]),
-        "initial state must be finite" => wave(; W = plane .* NaN),
+        "initial state must be finite" => wave(; y = START .* NaN),
         "sigma_end must exceed sigma0" => wave(; to = 0),
         "rtol and atol must be positive" => wave(; atol = 0),
         "caustic thresholds must be positive" => wave(; wmax_x = 0),
