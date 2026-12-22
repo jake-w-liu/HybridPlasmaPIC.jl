@@ -168,6 +168,16 @@ const FAILING = (:lie, :accounted)
     check_rejected(() -> step!(st, species), "relative velocity exceeds", st, species)
 end
 
+@testset "A new start opens a new account" begin
+    st, species = started(:accounted)
+    init!(st, species)
+    @test iszero(flat(electrostatic_diagnostics(st, species).source_accounting.cumulative[1]))
+    step!(st, species, CAP / 2)
+    # A file is written only if the intervals of the account add up to the clock.
+    in_directory(path -> save_checkpoint(joinpath(path, "run"), st, species))
+    @test st.source_time == st.dt / 2
+end
+
 @testset "Restart" begin
     match(name) = "collisional ES checkpoint $name must match the destination"
     also(; more...) = record -> merge(record, more)

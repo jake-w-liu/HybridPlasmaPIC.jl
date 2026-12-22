@@ -242,6 +242,24 @@ idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges
     check_restart(without, (st, species) -> step!(st, species, CAP))
 end
 
+@testset "Warm electrons heat ions that are all at rest" begin
+    function rest!(fields, species)
+        foreach(ps -> foreach(v -> fill!(v, 0), ps.v), species)
+        foreach(B -> fill!(B, 0), fields.B)
+    end
+    st, species = start(:linear; prepare! = rest!)
+    known, ions = hybrid(CASES.linear[1:3]...), arranged(LINE)
+    rest!(known.fields, ions)
+    init!(known, ions)
+    rng, parts = copy(CASES.linear[5].rng), nothing
+    exchange(h) = parts = exchange!(known, ions, h, rng)
+    follow!(known, ions, CAP, rng, PROTONS_ONLY; exchange! = exchange)
+    step!(st, species, CAP)
+    @test all(<=(1), errors(st.inner, species, known, ions))
+    @test [any(!iszero, ps.v[1]) for ps in species] == [true, true, false]
+    check_receipt(st, species, parts)
+end
+
 @testset "A step that cannot heat the ions changes nothing, $name" for name in SOME
     lonely!(fields, species) = species[2].weight[2:3] .= 0
     frozen!(fields, species) = fill!(fields.pe, 0)
