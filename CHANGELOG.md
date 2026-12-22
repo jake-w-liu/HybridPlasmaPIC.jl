@@ -756,9 +756,9 @@ records which capabilities have test and CI evidence, and the
 
 - Exact largest-difference scans compare every pair when subnormals may be flushed, since
   flushing can make unequal subnormal operands compare equal, and order two-sum pairs in the
-  default mode. The multidimensional open Hall donor rounds each interior and bath heat term
-  once to 128 bits before its update and receipts, so its conduction and entropy sums stay
-  short.
+  default mode. The multidimensional open Hall donor truncates each interior and bath heat
+  term to 128 bits before its update and receipts. Its conduction and entropy sums stay
+  short, and a cell can give all of its energy to cold neighbors in one step.
 
 - Hosted MPI jobs with more ranks than cores set MPICH's progress throttle, so waiting
   ranks yield their core. An 8-rank `Allreduce` on a 4-core runner took 7.6 ms and now
