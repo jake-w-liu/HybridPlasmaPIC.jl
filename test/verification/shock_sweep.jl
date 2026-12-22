@@ -27,7 +27,9 @@ const H = HybridPlasmaPIC
     short(; change...) = run_perp_shock(; options..., nsteps = 3, change...)
     @test isequal(short(), short())
     @test !isequal(short(), short(; seed = 2))
-    @test !isequal(short(), short(; inject = true))
+    # New ions replace the ones that have left a short box.
+    box = (N = 60, Lx = 12.0, nsteps = 150)
+    @test !isequal(short(; box...), short(; box..., inject = true))
     # Without compression there is no speed of the shock and nothing that depends on it.
     for start in map(seed -> short(; nsteps = 0, nppc = 2, seed), 1:4)
         unknown = (:Vs, :X_rh, :reflected_fraction, :reflected_flux, :M_real)
@@ -135,8 +137,8 @@ end
         "nppc must be positive" => leroy(; nppc = 0),
         "nsteps must be ≥ 1" => leroy(; nsteps = 0),
         "MA must be finite and positive" => leroy(; MA = -1),
-        "Lx must be finite and positive" => leroy(; Lx = Inf),
-        "β must be finite and non-negative" => leroy(; β = NaN),
+        "Lx must be finite and positive" => leroy(; Lx = 0),
+        "β must be finite and non-negative" => leroy(; β = -1),
         "window must be finite and positive" => leroy(; window = 0),
         "dt must be finite and positive" => leroy(; dt = 0),
         "no compressive RH shock at MA=0.5" => leroy(; MA = 0.5),

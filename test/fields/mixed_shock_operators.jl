@@ -141,22 +141,21 @@ end
 @testset "Invalid grids, fields and models are rejected" begin
     op = MixedShockOperators((3, 4), (1.0, 1.0))
     field(value = 1.0) = fill(value, 3, 4)
-    v, out, density = triple(field), triple(field), field()
+    v, B, out, density = triple(field), triple(field), triple(field), field()
     build(n, L) = () -> MixedShockOperators(n, L)
     cold = HybridModel(IsothermalElectrons(0.0))
     warm = HybridModel(EvolvingElectrons())
-    rate(physics = cold; n = density, B = v, work = MixedHallWorkspace(op), options...) =
+    rate(physics = cold; n = density, B = B, work = MixedHallWorkspace(op), options...) =
         () -> mixed_hall_rhs!(out, B, n, v, physics, op, work; options...)
     curl(out, v) = () -> mixed_curl!(out, v, op)
     small = MixedShockOperators((3, 2), (1.0, 1.0))
-
     steep = [(-1)^i * 1e308 for i = 1:3, j = 1:4]
-    line, single = MixedShockOperators((3, 1), (1.0, 1.0)), triple(() -> ones(3, 1))
+    line, uniform = MixedShockOperators((3, 1), (1.0, 1.0)), () -> triple(() -> ones(3, 1))
     planar(; pressure) = mixed_hall_rhs!(
-        triple(() -> zeros(3, 1)),
-        single,
+        uniform(),
+        uniform(),
         ones(3, 1),
-        single,
+        uniform(),
         warm,
         line,
         MixedHallWorkspace(line);

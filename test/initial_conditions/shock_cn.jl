@@ -55,7 +55,7 @@ end
     # The operator uses the stored spectrum and plans.
     large = ShockCNWorkspace(shock(Float64, (3, 16, 16), LENGTHS))
     A = H._ShockCNOperator(large.trial, 0.1, large.fourier)
-    out, x = zeros(size(A, 1)), rand(size(A, 1))
+    out, x = zeros(first(size(A))), rand(first(size(A)))
     @test allocations(mul!, out, A, x) < sizeof(large.fourier.spectrum)
 end
 

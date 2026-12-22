@@ -79,7 +79,8 @@ end
 @testset "Rounding that contradicts itself does not disturb the solution" begin
     op = MixedShockOperators((5, 4, 4), (4.0, 2pi, 2pi))
     feasible, tiny = ntuple(_ -> zeros(op.n), 3), 2.0^-53
-    sine(i), cosine(i) = sinpi((i - 1) / 2), cospi((i - 1) / 2)
+    sine(i) = sinpi((i - 1) / 2)
+    cosine(i) = cospi((i - 1) / 2)
     for y = 1:4, z = 1:4
         feasible[1][2, y, z] = cosine(y)
         feasible[2][1, y, z] = -sine(y)
@@ -141,7 +142,7 @@ end
         "field equation/constraint/work/energy gate" => field(; work_rtol = 1e-30),
         "rate equation/constraint/power gate" => rate(; rtol = 1e-30),
         "rate equation/constraint/power gate" => rate(; work_rtol = 1e-30),
-        "input B state constraint gate" => rate(input),
+        "input B state constraint gate" => rate(map(copy, input)),
         "input B state constraint gate" => rate(; state_rtol = 1e-30),
         "projection_rtol must be finite and non-negative" => field(; rtol = -1),
         "projection_atol must be finite and non-negative" => field(; atol = -1),

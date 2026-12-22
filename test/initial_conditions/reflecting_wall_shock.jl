@@ -35,11 +35,12 @@ end
 
 @testset "The electron energy equation replaces the power law" begin
     g, sh, ps = ready(Float64, 1; closure = :energy)
+    sh.pe[3] = 0.1
     before = state(g, sh)
     take_step!(sh, ps, 0.25)
     expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 2; energy = true)
     check_state(g, sh, expected)
-    @test any(==(0.9 * 0.3), sh.pe)
+    @test sh.pe[3] == 0.9 * 0.3 # the floor
     @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
 end
 
@@ -98,6 +99,7 @@ end
         foreach(a -> fill!(a, 1), ps.x)
         foreach((a, value) -> fill!(a, value), ps.v, (0.97large, 0.194large, 0))
         fill!(D == 3 ? sh.B[3] : sh.Bz, 0x1p1020)
+        fill!(ps.weight, 0) # Its current would overflow.
         if recycled
             bath = (V1 = 1, vthi = 0, V2 = 1, vth2 = 0, B_down = 1, p_up = 1)
             step_leroy_shock!(sh, ps, dt; bc = LeroyBoundary(Xoshiro(1); bath...))
