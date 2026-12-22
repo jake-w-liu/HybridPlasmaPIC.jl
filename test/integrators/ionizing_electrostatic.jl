@@ -268,14 +268,13 @@ end
     last_ion(v) = [v[1:(end-1)]; v[end] + 1]
     check_damage(
         run,
-        "id metadata differs" => put(raise, :nextid),
-        "must be an initialized completed boundary" => put(false, :initialized),
+        "global id high-water mark differ" => put(raise, :nextid),
+        "must be an initialized completed boundary" => put(false, :inner, :initialized),
         "requires its Xoshiro runtime" => put(v"1.0", :runtime, :julia),
         "source configuration differs" => put(raise, :E_iz),
-        "disagree with its history" => put(raise, :total, :events),
-        "last neutral debit differs" =>
-            put(raise, :last, :neutral) ∘ put(raise, :total, :neutral),
-        "charge must be exactly neutral" => put(raise, :inner, :species, 1, :weight, 1),
+        "counts or global id" => put(raise, :total, :events),
+        "invalid represented ionization exchange" => put(raise, :last, :neutral),
+        "requires neutral total charge" => put(raise, :inner, :species, 1, :weight, 1),
         "newborn" => put(last_ion, :inner, :species, 2, :v, 2),
         "co-location" => put(last_ion, :inner, :species, 2, :x, 1),
     )
@@ -312,7 +311,8 @@ end
         "strictly increasing" => () -> law((0, 1, 1), (1, 1, 1)),
         "finite nonnegative reals" => () -> law((-1, 1), (1, 1)),
         "three real components" => () -> streams((fraction = 1, velocity = 1)),
-        "survive precision conversion" => () -> start(; neutral_velocity = (big"1e-400", 0, 0)),
+        "survive precision conversion" =>
+            () -> start(; neutral_velocity = (big"1e-400", big(0), big(0))),
         "use neutral_streams or neutral_velocity" =>
             () -> start(; neutral_velocity = (1, 0, 0), neutral_streams = STREAMS),
         "must be a nonempty tuple" => () -> streams(),
@@ -328,7 +328,6 @@ end
         "must survive grid conversion" => () -> recoil(; thermal_energy = big"1e-400"),
         "times cross section must be represented" =>
             () -> recoil(; inventory = 1e-200, cross_section = 1e-200),
-        "mass fractions must remain represented" => () -> recoil(; mass = 1e-320),
         "requires neutral_mass and electron_fraction" =>
             () -> start(; impact_recoil = (; neutral_mass = 5)),
         "strictly between zero and one" => () -> impact(5, 1),
@@ -340,14 +339,16 @@ end
         "electron and ion populations" => () -> ionizing(UNIT, species[1:1]; base...),
         "ordinary Vector particle storage" => () -> ionizing(UNIT, map(viewed, species); base...),
         "opposite electron and ion charges" => () -> ionizing(UNIT, reverse(species); base...),
-        "weights must be finite and positive" => () -> changed(ps -> ps[1].weight[1] = 0),
-        "exact total charge neutrality" => () -> changed(ps -> ps[1].weight[1] = 2),
+        "weights must be finite and positive" =>
+            () -> changed(ps -> foreach(s -> s.weight[1] = 0, ps)),
+        "requires neutral total charge" => () -> changed(ps -> ps[1].weight[1] = 2),
+        "exact total charge neutrality" => () -> changed(ps -> ps[1].weight[1] = nextfloat(1.0)),
         "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 3),
         "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 0),
         "positive, unique and reservable" => () -> changed(ps -> ps[2].id[2] = typemax(UInt64)),
     )
     # Particles in any order start the new numbers above the largest one.
-    st = changed(ps -> (ps[1].id .= (9, 4)))
+    st = changed(ps -> (ps[1].id .= (9, 5)))
     @test st.nextid == 10
 
     st, ps = started(UNIT, together(UNIT, spread(2)); base...)

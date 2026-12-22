@@ -147,8 +147,10 @@ function check_sources(cases...; dt = 1 / 16)
         return st, species
     end
     load(run, other) = H._restore_checkpoint_state!(run..., H._checkpoint_state(other...))
+    # A plain source cannot read the longer record of another one, and it knows its own number.
+    refusal = r"unsupported ionizing ES|missing required fields"
     for (k, run) in enumerate(runs)
-        @test_throws "unsupported ionizing ES" load(run, runs[mod1(k + 1, end)])
+        @test_throws refusal load(run, runs[mod1(k + 1, end)])
     end
 end
 
