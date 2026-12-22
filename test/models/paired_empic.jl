@@ -6,15 +6,22 @@ const H = HybridPlasmaPIC
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
-grid() = FourierGrid((4,), (4.0,))
+const CELL = 1 / 2
+grid(cell = CELL) = FourierGrid((4,), (4cell,))
 
-function particles(x, ids; q, m)
+# Positions count cells. The identifiers and the seed need more than 32 bits.
+function particles(x, ids; q, m, cell = CELL)
     ps = ParticleSet{1,Float64}(length(x); q, m)
-    ps.x[1] .= x
+    ps.x[1] .= cell .* x
     ps.id .= ids
     return ps
 end
-plasma() = [particles([1, 3], 1:2; q = -1, m = 1), particles([2.5, 0.25], 3:4; q = 1, m = 4)]
+const LAST = 2^33 + 4
+plasma(; cell = CELL) = [
+    particles([1, 3], LAST .+ (-3:-2); q = -1, m = 1, cell),
+    particles([2.5, 0.25], LAST .+ (-1:0); q = 1, m = 4, cell),
+]
+none() = [particles(1:0, 1:0; q = -1, m = 1), particles(1:0, 1:0; q = 1, m = 4)]
 function seed_fields!(es)
     es.E[2] .= [1 / 4, 0, -1 / 4, 0]
     fill!(es.B[3], 1)
@@ -29,21 +36,28 @@ const SOURCE = (
     velocity = VELOCITY,
     birth_limit = 2,
     birth_tag = 7,
-    seed = 11,
+    seed = 2^35 + 11,
     n_sub = 2,
 )
-function paired(species = plasma(); options...)
-    st = PairedEMPICStepper(grid(), species; SOURCE..., options...)
+function paired(species = plasma(); cells = grid(), options...)
+    st = PairedEMPICStepper(cells, species; SOURCE..., options...)
     seed_fields!(st.inner)
     return st
 end
 
-# The derivative on four cells of unit size, and linear interpolation between their centers.
-slope(f) = pi / 4 .* (circshift(f, -1) .- circshift(f, 1))
+# The derivative on four cells, and linear interpolation between their centers.
+slope(f) = pi / 4CELL .* (circshift(f, -1) .- circshift(f, 1))
 function at(f, x)
-    cell = floor(Int, x)
-    return (cell + 1 - x) * f[cell+1] + (x - cell) * f[mod1(cell + 2, 4)]
+    cell, rest = fldmod(x / CELL, 1)
+    return (1 - rest) * f[Int(cell)+1] + rest * f[mod1(Int(cell) + 2, 4)]
 end
+
+# The positions as fractions of the domain. Another program computed them with ten rounds of
+# Philox4x32 (Salmon et al., 2011) and reproduces the published test vectors. The counter
+# holds the two halves of the electron's identifier, the direction and the word 0x50414952.
+# The key holds the two halves of the seed.
+const FRACTIONS =
+    [0x1.f7164cd564cf6p-1, 0x1.fd1a1bafe2f9cp-1, 0x1.d10962032b0c5p-1, 0x1.97480eaa5e31ap-2]
 
 @testset "A pair enters at one point with the velocity of the reservoir" begin
     st = init!(paired())
@@ -56,13 +70,14 @@ end
         @test (report.born, report.remaining) == (due, 4 - due)
         @test (birth.opening_time, birth.born) == (time, due - born)
         @test charge_conservation_residual(es, es.last_sub_dt[]) <= 1e-13
-        @test species[1].x[1][new] == species[2].x[1][new]
+        @test species[1].x[1][new] == 4CELL .* FRACTIONS[(born+1):due]
+        @test species[2].x[1][new] == species[1].x[1][new]
 
         # The stored velocities are half a field step older than the electric field. So is B.
         B = (es.B[1], es.B[2] .+ h / 4 .* slope(es.E[3]), es.B[3] .- h / 4 .* slope(es.E[2]))
         energy, momentum = zero(Q), zeros(Q, 3)
         for (row, ps) in enumerate(species)
-            @test length(ps.weight) == 2 + due && ps.id[new] == 4 .+ 2 .* (new .- 3) .+ row
+            @test length(ps.weight) == 2 + due && ps.id[new] == LAST .+ 2 .* (new .- 3) .+ row
             @test all(==(1 / 2), ps.weight[new]) && all(==(7), ps.tag[new])
             for p in new
                 e, b = map(f -> at(f, ps.x[1][p]), es.E), map(f -> at(f, ps.x[1][p]), B)
@@ -86,34 +101,73 @@ end
 end
 
 @testset "The pairs do not depend on the steps and fill the domain evenly" begin
-    many = (; pair_rate = 2^12, pair_capacity = 2^10, birth_limit = 2^10, n_sub = 1)
+    many = (; pair_rate = 2^13, pair_capacity = 2^10, birth_limit = 2^10, n_sub = 1)
     function supply(steps...; options...)
         st = init!(paired(; many..., id_namespace = :per_species, options...))
         foreach(h -> step!(st, h), steps)
         return st.species
     end
-    once, twice, other = supply(1 / 4), supply(3 / 16, 1 / 16), supply(1 / 4; seed = 12)
-    for (a, b, origin) in zip(once, twice, (2, 4))
+    once, twice, other = supply(1 / 8), supply(3 / 32, 1 / 32), supply(1 / 8; seed = 12)
+    for (a, b, origin) in zip(once, twice, (LAST - 2, LAST))
         @test a.id[3:end] == b.id[3:end] == origin .+ (1:2^10)
         # The last pairs have not moved yet.
         @test a.x[1][(end-255):end] == b.x[1][(end-255):end]
     end
-    x = once[1].x[1][3:end]
-    @test all(0 .<= x .< 4) && x != other[1].x[1][3:end]
+    x = once[1].x[1][3:end] ./ 4CELL
+    @test all(0 .<= x .< 1) && 4CELL .* x != other[1].x[1][3:end]
     # For even random points this exceeds 20 with a probability of exp(-20).
-    @test all(k -> abs2(sum(cis, pi / 2 * k .* x)) / 2^10 <= 20, 1:3)
+    @test all(k -> abs2(sum(cis, 2pi * k .* x)) / 2^10 <= 20, 1:3)
 
-    # Without pairs the model is the plain collection.
+    # Without pairs the model is the plain collection. The charges of a new pair cancel, and
+    # its current starts with the next step.
     st, species = init!(paired(; pair_rate = 0)), plasma()
     es = seed_fields!(EMPIC(grid(), species; n_sub = 2))
     init_empic!(es, species)
-    step!(st, 1 / 4)
-    step_empic!(es, species, 1 / 4)
+    step!(st, 1 / 16)
+    step_empic!(es, species, 1 / 16)
     final(es, sets) = [es.E..., es.B..., map(ps -> ps.x[1], sets)..., sets[1].v..., sets[2].v...]
     for (a, b) in zip(final(st.inner, st.species), final(es, species))
         @test a ≈ b atol = 1e-14
     end
     @test electromagnetic_diagnostics(st).source.remaining == 4
+    first_pair = step!(init!(paired()), 1 / 16)
+    @test first_pair.born == 1 && first_pair.inner.rho_np1 == st.inner.rho_np1
+    @test first_pair.inner.E == st.inner.E && first_pair.inner.B == st.inner.B
+end
+
+# A list of populations that notes whether its model is locked while it is read.
+struct Watched{P} <: AbstractVector{P}
+    species::Vector{P}
+    model::PairedEMPICStepper
+    locked::Vector{Bool}
+end
+Base.size(list::Watched) = size(list.species)
+function Base.getindex(list::Watched, i::Int)
+    push!(list.locked, list.model.busy[])
+    return list.species[i]
+end
+
+@testset "Every operation locks the model and releases it" begin
+    in_directory() do directory
+        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
+        operations = (
+            init!,
+            (st, sets) -> step!(st, sets, 1 / 16),
+            electromagnetic_diagnostics,
+            (st, sets) -> save_checkpoint(raw, st, sets),
+            (st, sets) -> load_checkpoint!(st, sets, raw),
+            (st, sets) -> archive_run(archive, st, sets; rng_seed = 1),
+            (st, sets) -> load_archive!(st, sets, archive),
+        )
+        st = paired()
+        for operate in operations
+            list = Watched(st.species, st, Bool[])
+            operate(st, list)
+            @test !isempty(list.locked) && all(list.locked) && !st.busy[]
+        end
+        st.busy[] = true
+        @test_throws "state is already in use" step!(st, 1 / 16)
+    end
 end
 
 # Replace one entry of nested named tuples.
@@ -151,10 +205,16 @@ spoil(edit!) = state -> (edit!(state.inner); state)
         ],
     )
     st = init!(paired())
+    scratch = first(st.new_rows)
+    foreach(a -> resize!(a, 2), H._paired_empic_arrays(scratch))
     for (message, change) in (
         "initial phase cannot contain births" => damage(1 / 64, :inner, :time),
         "contains interval history" => spoil(inner -> inner.fields.J[1][1] = 1),
         "alias private replay storage" => damage(st.work.stage.rho_n, :inner, :fields, :rho_np1),
+        "particles alias newborn scratch" => spoil() do inner
+            copyto!(scratch.x[1], inner.species[1].x[1])
+            inner.species[1] = merge(inner.species[1], (; x = scratch.x))
+        end,
     )
         state = change(deepcopy(H._checkpoint_state(st, st.species)))
         check_rejected(() -> H._restore_checkpoint_state!(st, st.species, state), message, st)
@@ -165,9 +225,9 @@ spoil(edit!) = state -> (edit!(state.inner); state)
     @test isempty(differences(saved_state(st), before))
 
     electrons, ions = species = plasma()
-    twin, unnamed = particles([1, 3], [1, 1]; q = -1, m = 1), particles([1], [0]; q = -1, m = 1)
     with(sets = species; options...) = () -> paired(sets; options...)
-    huge, tiny = typemax(Int), big"1e-400"
+    named(ids; options...) = with([particles([1, 3], ids; q = -1, m = 1), ions]; options...)
+    huge, tiny, top = typemax(Int), big"1e-400", typemax(UInt64)
     check_inputs(
         "two host Vector-backed populations" => with([electrons]),
         "negative and equal opposite positive charge" => with([ions, electrons]),
@@ -182,12 +242,16 @@ spoil(edit!) = state -> (edit!(state.inner); state)
         "source velocity must be finite" => with(; velocity = (0, NaN, 0)),
         "within UInt32 range" => with(; birth_tag = 2^32),
         "must be :shared or :per_species" => with(; id_namespace = :other),
-        "positive unique IDs in each namespace" => with([twin, ions]),
-        "positive unique IDs in each namespace" => with([unnamed, ions]),
-        "overflows its particle ID namespace" => with(; pair_capacity = huge),
+        "positive unique IDs in each namespace" => named([1, 1]),
+        "positive unique IDs in each namespace" => named([1, 0]),
+        "overflows its particle ID namespace" => named([1, top - 7]),
+        "overflows its particle ID namespace" => named([1, top - 3]; id_namespace = :per_species),
         "count exceeds Int capacity" =>
             with(; pair_capacity = huge, id_namespace = :per_species),
     )
+    # The last of the four pairs may have the largest identifier.
+    @test named([1, top - 8])().id_origin == (top - 8, top - 8)
+    @test named([1, top - 4]; id_namespace = :per_species)().id_origin == (top - 4, LAST)
 
     # Edit a model after its first birth, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 16), options...)
@@ -197,25 +261,73 @@ spoil(edit!) = state -> (edit!(state.inner); state)
             return act!(st)
         end
     end
+    act(act!) = after(st -> nothing; act!)
     fresh(act!) = () -> act!(paired())
-    unchanged(st) = nothing
+    # Let the work arrays for new electrons share an array with the model.
+    function share(array)
+        return after() do st
+            a, scratch = array(st), first(st.new_rows)
+            foreach(b -> resize!(b, length(a)), H._paired_empic_arrays(scratch))
+            scratch.x = (a,)
+        end
+    end
+    # The first pair enters an empty domain with a prescribed field.
+    function alone(edit!; cell = CELL, options...)
+        st = paired(none(); cells = grid(cell), pair_rate = 8, n_sub = 1, options...)
+        edit!(st.inner)
+        return () -> step!(init!(st), 1 / 8)
+    end
+    heavy = plasma(; cell = 2.0^-8)
+    foreach(ps -> fill!(ps.weight, 2.0^1020), heavy)
     check_inputs(
         "initialize paired EMPIC before stepping" => fresh(st -> step!(st, 1 / 16)),
         "initialize paired EMPIC before diagnostics" => fresh(electromagnetic_diagnostics),
         "initialize paired EMPIC before saving" => fresh(st -> save_checkpoint("unused", st)),
         "initial fields must be finite" => fresh(st -> (st.inner.E[1][1] = NaN; init!(st))),
-        "already has an accepted phase" => after(unchanged; act! = init!),
-        "state is already in use" => after(st -> st.busy[] = true),
+        "uninitialized state retains live owners" =>
+            fresh(st -> (append!(st.inner.collection.owners, st.species); init!(st))),
+        "staging layout differs" =>
+            fresh(st -> (st.inner.collection = paired().inner.collection; init!(st))),
+        "already has an accepted phase" => act(init!),
         "must retain identity and order" =>
-            after(unchanged; act! = st -> step!(st, reverse(st.species), 1 / 16)),
+            act(st -> step!(st, [plasma()[1], st.species[2]], 1 / 16)),
+        "must retain identity and order" =>
+            act(st -> step!(st, [st.species[1], plasma()[2]], 1 / 16)),
         "phase or numerical configuration changed" => after(st -> st.inner.c = 3),
         "initial marker metadata changed" => after(st -> st.species[1].tag[1] = 1),
         "newborn ID, weight or tag differs" => after(st -> st.species[2].tag[end] = 1),
         "inventory or species factors differ" => after(st -> st.species[1].m = 2),
+        "birth count exceeds reservoir" => after(st -> st.born = 5),
+        "physical clock and reservoir differ" => after() do st
+            st.inner.time[] = 1
+            st.clock = H._paired_empic_clock(st.inner)
+        end,
+        "opening rows differ from accepted charge" => after(st -> st.species[1].x[1][1] = 0),
+        "scratch species factors differ" => after(st -> st.new_rows[1].m = 2),
         "scratch populations must be independent" =>
             after(st -> st.new_rows[1].x = st.new_rows[2].x),
-        "requires a represented nonnegative duration" =>
-            after(unchanged; act! = st -> step!(st, tiny)),
+        "aliases live particles" => share(st -> st.species[1].v[1]),
+        "aliases staged particles" => share(st -> st.work.staged[1].v[1]),
+        "aliases midpoint storage" => share(st -> st.work.midpoints[1][1]),
+        "aliases field storage" => share(st -> st.work.stage.Ep[1]),
+        "aliases FFT storage" => share(st -> st.inner.g.kvec[1]),
+        "requires a represented nonnegative duration" => act(st -> step!(st, tiny)),
         "fast interval underflows" => () -> step!(init!(paired(; n_sub = huge)), 2floatmin()),
+        "signed charge density exceeds the numeric range" =>
+            () -> init!(paired(heavy; cells = grid(2.0^-8))),
+        "priming: particle 1 velocity component 2 must be finite" =>
+            alone(es -> fill!(es.E[2], 2.0^980); velocity = (0, floatmax(), 0)),
+        # The step turns this wave over and multiplies it by 19.
+        "closing centered magnetic field is nonfinite" =>
+            alone(es -> es.B[3] .= floatmax() / 8 .* [1, 0, -1, 0]; cell = 2.0^-8, c = 1 / 8),
     )
+    set_zero_subnormals(true)
+    try
+        check_inputs(
+            "requires nearest rounding and gradual underflow" => paired,
+            "requires nearest rounding and gradual underflow" => () -> step!(st, 1 / 16),
+        )
+    finally
+        set_zero_subnormals(false)
+    end
 end

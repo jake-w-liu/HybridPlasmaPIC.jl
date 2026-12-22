@@ -7,6 +7,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const COUNTS, MOBILE = (2, 5, 3), (true, true, false)
 const EQUAL = (field = 1, charge = 1, transport = 1, kick = 1)
 const KICKS = merge(EQUAL, (; kick = 32))
+const Q = Rational{BigInt}
 
 function roster(D)
     return map(collect(COUNTS)) do count
@@ -45,14 +46,14 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
 
 @testset "A plan costs least among all divisions and the next step follows it" begin
     species, longest = roster(1), (0.34, 0.5, 0.0)
-    options = (; species_dt_max = longest, n_sub_candidates = 1:12)
-    plan(cost; more...) = plan_empic_schedule(
+    plan(cost_weights; dt = 1, more...) = plan_empic_schedule(
         line(),
         species,
-        1;
+        dt;
         mobile = collect(MOBILE),
-        cost_weights = cost,
-        options...,
+        species_dt_max = longest,
+        n_sub_candidates = 1:12,
+        cost_weights,
         more...,
     )
     # Expensive kicks pay for more field intervals: two and three kicks need six of them.
@@ -63,18 +64,40 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
     @test choice(plan(KICKS; event_budget = 13)) == cheapest(1, longest, 1, KICKS; events = 13)
     @test choice(plan(KICKS; field_dt_max = 0.15)) == cheapest(1, longest, 0.15, KICKS)
     @test choice(plan(KICKS; n_sub_candidates = (7, 3, 3)))[1] == 3
+    # Twelve field intervals cost as much as six if only kicks count. The smaller number wins.
+    free = map(zero, EQUAL)
+    @test choice(plan((; free..., kick = 1))) == cheapest(1, longest, 1, (; free..., kick = 1))
     still = plan_empic_schedule(line(), species, 1; mobile = falses(3), species_dt_max = zeros(3))
     @test (still.n_sub, still.species_stride) == (1, (0, 0, 0))
+    # The shortest step cannot be divided.
+    shortest = plan(EQUAL; dt = 2floatmin(), species_dt_max = (1, 1, 0), field_dt_max = 1)
+    @test shortest.n_sub == 1
+
+    # A budget may be used up. Without limits on the intervals the step stays undivided.
+    for limits in (longest, (1, 1, 0))
+        best = cheapest(1, limits, 1, KICKS)
+        budgets = (cost_budget = best[3], event_budget = best[4])
+        spent = plan(KICKS; species_dt_max = limits, budgets...)
+        @test choice(spent) == best
+        es = EMPIC1D(line(), species, spent; neutrality = :neutralize)
+        @test (es.n_sub, Tuple(es.collection.schedule.stride)) == best[1:2]
+    end
+    # The search examines two numbers and tries the divisor 1 of three and 1 and 2 of six.
+    searched = plan(KICKS; n_sub_candidates = (3, 6), search_budget = 5).receipt.search
+    @test searched == (candidates = 2, examined = 2, divisor_checks = 3)
+    # The second of three numbers already costs more than the undivided step.
+    quick = (species_dt_max = (1, 1, 0), n_sub_candidates = 1:3, search_budget = 3)
+    @test plan(EQUAL; quick...).receipt.search == (candidates = 3, examined = 2, divisor_checks = 1)
 
     first_plan = plan(KICKS)
     es = EMPIC1D(line(), species, first_plan; neutrality = :neutralize)
     init_empic!(es, species)
-    # Half of the first intervals still counts in the second step. Without it, seven field
-    # intervals or four kicks of each species would do.
-    for (cost_weights, shorter, field_dt_max) in ((KICKS, 1.0, 0.2), (EQUAL, 0.8, 0.15))
+    # Half of the first intervals still counts in the later steps. Without it, seven field
+    # intervals or four kicks of each species would do in the third one.
+    steps = ((KICKS, longest, 1 / 6), (KICKS, longest, 1 / 6), (EQUAL, 0.8 .* longest, 0.15))
+    for (cost_weights, species_dt_max, field_dt_max) in steps
         carried = Tuple(es.collection.schedule.last_species_dt)
         previous = es.step[] == 0 ? nothing : (; fast = es.last_sub_dt[], species = carried)
-        species_dt_max = shorter .* longest
         next = plan_empic_schedule(
             es,
             1;
@@ -84,20 +107,32 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
             cost_weights,
         )
         @test choice(next) == cheapest(1, species_dt_max, field_dt_max, cost_weights; previous)
-        clock, before = next.receipt.clock, es.time[]
+        receipt = next.receipt
+        clock, before = receipt.clock, es.time[]
         set_empic1d_schedule!(es, next)
         step_empic!(es, species, next.dt)
         @test (es.time[], es.step[], es.n_sub) == (clock.next_time, clock.next_step, next.n_sub)
-        @test clock.elapsed == H._exact_rational(es.time[]) - H._exact_rational(before)
-        @test clock.partition_defect == next.n_sub * H._exact_rational(es.last_sub_dt[]) - 1
-        report = electromagnetic_diagnostics(es, species)
-        @test report.last_species_dt == collect(next.receipt.species_dt)
+        @test clock.elapsed == Q(es.time[]) - Q(before)
+        @test clock.represented_partition == next.n_sub * Q(es.last_sub_dt[])
+        @test clock.partition_defect == clock.represented_partition - 1
+        @test clock.clock_roundoff == clock.elapsed - clock.represented_partition
+        kicks = electromagnetic_diagnostics(es, species).last_species_dt
+        @test kicks == collect(receipt.species_dt)
+        # The first field interval and kick are centered on the start of the step.
+        old = something(previous, (; fast = es.last_sub_dt[], species = kicks))
+        field, spans = Q(old.fast) + Q(es.last_sub_dt[]), Q.(old.species) .+ Q.(kicks)
+        @test receipt.exact_first_field_interval == field / 2
+        @test receipt.first_field_interval == Float64(field / 2)
+        @test collect(receipt.exact_first_species_kick_dt) == spans ./ 2
+        @test collect(receipt.first_species_kick_dt) == Float64.(spans ./ 2)
+        @test receipt.represented_kick_spacing == next.species_stride .* Q(es.last_sub_dt[])
     end
     @test (es.n_sub, Tuple(es.collection.schedule.stride)) == (8, (1, 2, 0))
     # The plan belongs to the state for which it was made.
     @test_throws "completed boundary changed" set_empic1d_schedule!(es, first_plan)
 
     square, sheet = FourierGrid((4, 4), (4.0, 4.0)), roster(2)
+    options = (; species_dt_max = longest, n_sub_candidates = 1:12)
     next = plan_empic_schedule(square, sheet, 1; mobile = collect(MOBILE), options...)
     es = EMPIC(square, sheet, next; neutrality = :neutralize)
     @test (es.n_sub, Tuple(es.collection.schedule.stride)) == choice(next)[1:2]
@@ -120,11 +155,17 @@ end
     good = ask()()
     collection(; options...) =
         EMPIC1D(line(), species; mobile, neutrality = :neutralize, options...)
-    es, late = collection(), collection()
-    init_empic!(late, species)
-    step_empic!(late, species, 1)
-    late.time[] = 2.0^60
-    calendar = collection(; species_dt = [1, 1, 0], event_budget = 8)
+    function advanced(; time = 1.0, step = 1)
+        es = collection()
+        step_empic!(init_empic!(es, species), species, 1)
+        es.time[], es.step[] = time, step
+        return es
+    end
+    es, calendar = collection(), collection(; species_dt = [1, 1, 0], event_budget = 8)
+    odd = collection(; n_sub = 2, species_stride = [2, 2, 0])
+    odd.n_sub = 3
+    follow(state, sets = species) =
+        () -> plan_empic_schedule(state, sets, 1; species_dt_max = (1, 1, 0))
     function altered(; dt = good.dt, stride = good.species_stride, changes...)
         receipt = merge(good.receipt, changes)
         plan = EMPICSchedulePlan(dt, good.n_sub, stride, receipt, good._binding, good._history)
@@ -132,6 +173,7 @@ end
     end
     single = EMPICSchedulePlan(1.0f0, 1, (1, 1, 0), good.receipt, good._binding, good._history)
     swapped = species[[2, 1, 3]]
+    shifted(values) = view([1, values...], Base.IdentityUnitRange(2:4))
     check_inputs(
         "needs a positive represented macro duration" => ask(0),
         "macro duration requires dt = 0 or" => ask(floatmin()),
@@ -139,21 +181,28 @@ end
         "field_dt_max must be finite and nonnegative" => ask(; field_dt_max = -1),
         "field_dt_max must be positive" => ask(; field_dt_max = 0),
         "one entry per population" => ask(; species_dt_max = (1,)),
+        "offset arrays are not supported" => ask(; species_dt_max = shifted(longest)),
         "positive on mobile rows and zero on fixed rows" => ask(; species_dt_max = (1, 1, 1)),
         "needs field, charge, transport and kick entries" => ask(; cost_weights = (; field = 1)),
         "at least one EMPIC cost weight" => ask(; cost_weights = map(zero, EQUAL)),
         "n_sub_candidates must be nonempty" => ask(; n_sub_candidates = ()),
+        "n_sub_candidates must be nonempty and fit" => ask(; search_budget = 11),
+        "offset arrays are not supported" => ask(; n_sub_candidates = shifted((3, 4, 6))),
         "n_sub candidate must be a positive integer" => ask(; n_sub_candidates = (0,)),
         "event_budget must be a positive integer" => ask(; event_budget = 0),
-        "exhausted search_budget" => ask(; n_sub_candidates = 100:101, search_budget = 10),
+        # The two numbers and three divisors 1, 1 and 2 need five searches. In the other case
+        # the second number is too dear at once, so two numbers and one divisor need three.
         "exhausted search_budget" =>
-            ask(; n_sub_candidates = (3, 4), event_budget = 10, search_budget = 2),
+            ask(; cost_weights = KICKS, n_sub_candidates = (3, 6), search_budget = 4),
+        "exhausted search_budget" =>
+            ask(; species_dt_max = (1, 1, 0), n_sub_candidates = (1, 2), search_budget = 2),
         "no feasible dividing EMPIC schedule" => ask(; cost_budget = 1),
         "no feasible dividing EMPIC schedule" => ask(; event_budget = 5),
-        "no feasible dividing EMPIC schedule" =>
-            () -> plan_empic_schedule(late, 1; species_dt_max = (1, 1, 0)),
-        "requires a dividing collection" =>
-            () -> plan_empic_schedule(calendar, species, 1; species_dt_max = longest),
+        "no feasible dividing EMPIC schedule" => follow(advanced(; time = 2.0^60)),
+        "cannot advance the completed step counter" => follow(advanced(; step = typemax(Int))),
+        "population membership/order changed" => follow(advanced(), swapped),
+        "positive divisors of n_sub" => follow(odd),
+        "requires a dividing collection" => follow(calendar),
         "pass the species roster" => () -> plan_empic_schedule(es, 1; species_dt_max = longest),
         "pass species when applying" => () -> set_empic1d_schedule!(es, good),
         "plan precision differs" => () -> set_empic1d_schedule!(es, single; species),
@@ -161,6 +210,7 @@ end
         "use the EMPIC schedule plan" => () -> EMPIC1D(line(), species, good; n_sub = 2),
         "roster or completed boundary changed" => () -> EMPIC1D(line(), swapped, good),
         "duration or arithmetic mode differs" => altered(; dt = floatmin()),
+        "positive divisors of n_sub" => altered(; stride = (2, 1, 0)),
         "field interval is infeasible" => altered(; dt = 100.0),
         "field cadence differs" => altered(; field_dt = 1.0),
         "species 1 exceeds its duration ceiling" =>
@@ -168,4 +218,13 @@ end
         "species 1 cadence differs" => altered(; species_dt = (1.0, 1.0, 0.0)),
         "work, budget or clock differs" => altered(; cost = 1),
     )
+    set_zero_subnormals(true)
+    try
+        check_inputs(
+            "requires nearest rounding and gradual underflow" => ask(),
+            "duration or arithmetic mode differs" => altered(),
+        )
+    finally
+        set_zero_subnormals(false)
+    end
 end

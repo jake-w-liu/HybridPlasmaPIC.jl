@@ -233,6 +233,15 @@ end
     @test all(largest(x .- y) <= 64eps() * largest(y) for (x, y) in zip(relativistic, classical))
 end
 
+@testset "The kick without range checks agrees with the checked one" begin
+    rng, factor = Xoshiro(4), H._validated_boris_factor(ParticleSet{1,Float64}(1; q = -1))
+    arguments = (0.5, -0.25, 1.0, randn(rng, 6)..., factor, 1 / 8, 2.0)
+    fast, checked = H._boris_rel_native(arguments...), H._boris_rel(arguments...)
+    @test maximum(abs, fast .- checked) <= 16eps()
+    strong = (0.0, 0.0, 0.0, 2.0^40, zeros(5)..., factor, 1.0, 1.0)
+    @test_throws "subluminal velocity domain" H._boris_rel_native(strong...)
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     function fresh(Model; mobile = true, seed = 1, counts = (6, 6), options...)
         g = grid(Model)

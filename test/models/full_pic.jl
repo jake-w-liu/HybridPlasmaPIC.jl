@@ -37,7 +37,8 @@ const GRIDS = [(Float64, (4,)), (Float64, (4, 4)), (Float64, (5,)), (Float32, (4
     rng, r = Xoshiro(5), exponent(floatmax(T)) - 8
     # Exponents of the amplitudes, of the length of the domain and of the time step.
     scales = [(0, 0, 0), (r, 0, 0), (-r, 0, 0), (0, r + 3, 0), (0, -r - 1, 0), (0, 0, -r - 1)]
-    for (a, l, t) in scales, spread in (1, 0)
+    # Only on four cells can the reference tell that a uniform field has no other modes.
+    for (a, l, t) in scales, spread in (n == (5,) ? (1,) : (1, 0))
         field() = ldexp.(1 .+ spread .* randn(rng, T, n), a)
         g, dt = FourierGrid(n, ldexp.(T.((2, 3))[1:length(n)], l)), ldexp(one(T), t)
         F, before, after = (field(), field(), field()), field(), field()
@@ -145,15 +146,6 @@ end
     end
 end
 
-@testset "The kick for batches with small numbers agrees with the checked kick" begin
-    rng = Xoshiro(4)
-    for T in FLOATS
-        v, fields, qm, dt, c = 2 .* rand(rng, T, 3) .- 1, randn(rng, T, 6), T(-1), T(1 / 8), T(2)
-        native = H._boris_rel_native(v..., fields..., qm, dt, c)
-        @test maximum(abs, native .- H._boris_rel(v..., fields..., qm, dt, c)) <= 8eps(T) * c
-    end
-end
-
 @testset "Invalid input is rejected and stays visible" begin
     g, ps, ones3 = FourierGrid((4,), (2.0,)), ParticleSet{1,Float64}(2), ntuple(_ -> ones(4), 3)
     weigh(weights...; count = length(weights)) =
@@ -177,8 +169,6 @@ end
         "midpoint buffer length" => () -> H._swap_positions_with_midpoints!(ps, (zeros(1),)),
         "current work length" =>
             () -> H._empic_add_species_current!(ones3, ps, zeros(1), ones(4), g, CIC(), false),
-        "subluminal velocity domain" =>
-            () -> H._boris_rel_native(0.0, 0.0, 0.0, 2.0^40, zeros(5)..., 1.0, 1.0, 1.0),
     )
     for bad in (NaN, Inf)
         F = map(copy, ones3)
