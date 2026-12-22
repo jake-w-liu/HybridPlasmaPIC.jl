@@ -6,14 +6,12 @@ include("support/adaptive_yee_empic.jl")
 
 # Eight cells between two walls, or fifteen if the first one is divided.
 const OPEN, UNIT, REST = (nothing, nothing), (1, 1), ((0, 0, 0), (0, 0, 0))
-small(refinements = ()) = yee_mesh(refinements; periodic = PLATES)
 # In each step, one particle meets a wall in the first cell and the other one stays inside.
 swarms() = pair(((0.3, 0.7, 0.3), (-32, 4, 2)), ((1.2, 0.8, 0.2), (3, -8, 4)))
-fresh(options; refinements = (), species = swarms()) =
-    AdaptiveYeeEMPIC(coupling_of(small(refinements)), species; options...)
+fresh(options; refinements = (), species = swarms(), periodic = PLATES) =
+    AdaptiveYeeEMPIC(coupling_of(yee_mesh(refinements; periodic)), species; options...)
 # Without a law for the walls, only one particle that stays inside.
-species_for(options) =
-    haskey(options, :particle_boundary) ? swarms() : [swarm(((0.3, 0.7, 0.3), (8, 4, 2)))]
+inner() = [swarm(((0.3, 0.7, 0.3), (8, 4, 2)))]
 
 const HOT = (
     particle_boundary = :thermal,
@@ -63,7 +61,10 @@ const RECORDS = (
 one_step!(model) = step!(model, STEP)
 two_steps!(model) = step!(model, 2STEP; substeps = 2)
 # A change of the mesh between the coarse and the refined one.
-turn!(model) = regrid!(model, small(isempty(model.coupling.mesh.refinements) ? CORNER : ()))
+function turn!(model)
+    (; refinements, periodic_axes) = model.coupling.mesh
+    return regrid!(model, yee_mesh(isempty(refinements) ? CORNER : (); periodic = periodic_axes))
+end
 version(model) = H._checkpoint_state(model).schema_version
 
 @testset "Restart, $name walls" for (name, (number, options)) in pairs(RECORDS)
@@ -71,23 +72,21 @@ version(model) = H._checkpoint_state(model).schema_version
     @test version(model) == number
     check_restart(() -> fresh(options), one_step!)
     # The reflecting laws have separate layouts for groups of steps and for new meshes.
-    restored = fresh(options)
-    H._restore_checkpoint_state!(restored, H._checkpoint_state(two_steps!(model)))
-    @test isempty(differences(saved_state(restored), saved_state(model)))
-    foreach(two_steps!, (restored, model))
-    @test isempty(differences(saved_state(restored), saved_state(model)))
+    check_reload(() -> fresh(options), two_steps!(model), two_steps!)
 end
 
-@testset "Restart on a new mesh, $name" for (name, options, number) in (
-    ("no walls", (;), 5),
-    ("thermal", HOT, 6),
-    ("open", RECORDS.inflow[2], 12),
-    ("conducting", (; particle_boundary = :specular, conductivity = 2), 13),
+# A conductor keeps charge on its nodes, which a new mesh cannot move along a wall.
+@testset "Restart on a new mesh, $name" for (name, number, options, species, periodic) in (
+    ("no walls", 5, (;), inner, PLATES),
+    ("thermal", 6, HOT, swarms, PLATES),
+    ("open", 12, RECORDS.inflow[2], swarms, PLATES),
+    ("conducting", 13, (; conductivity = 2), swarms, true),
 )
-    build() = fresh(options; species = species_for(options))
+    build() = fresh(options; species = species(), periodic)
     name == "no walls" && check_restart(build, model -> turn!(one_step!(model)))
-    check_restart(build, model -> turn!(two_steps!(model)))
-    @test version(turn!(two_steps!(build()))) == number
+    model = turn!(two_steps!(build()))
+    @test version(model) == number
+    check_reload(build, model, two_steps!)
 end
 
 @testset "Restart of selected and conducting collectors" begin
@@ -102,8 +101,10 @@ end
     @test_throws message H._restore_checkpoint_state!(fresh(options), record)
 end
 
-two_rates(options) =
-    fresh((; options..., multirate_dt = STEP); refinements = CORNER, species = species_for(options))
+function two_rates(options)
+    species = haskey(options, :particle_boundary) ? swarms() : inner()
+    return fresh((; options..., multirate_dt = STEP); refinements = CORNER, species)
+end
 const TWO_RATES = (
     ("no walls", 20, (;)),
     ("specular", 21, RECORDS.specular[2]),
@@ -116,17 +117,11 @@ const TWO_RATES = (
     @test version(build()) == number
     check_restart(build, one_step!)
     name in ("specular", "thermal") || continue
-    check_restart(build, model -> turn!(one_step!(model)))
     # The mesh changes twice at one time, and then again after two steps.
-    model = one_step!(one_step!(turn!(turn!(one_step!(build())))))
+    model = one_step!(turn!(turn!(one_step!(build()))))
     @test version(model) == 25
-    for _ = 1:2
-        restored = build()
-        H._restore_checkpoint_state!(restored, H._checkpoint_state(model))
-        foreach(one_step!, (restored, model))
-        @test isempty(differences(saved_state(restored), saved_state(model)))
-        turn!(model)
-    end
+    check_reload(build, model, one_step!)
+    check_reload(build, turn!(model), one_step!)
 end
 
 @testset "A record of another model" begin
@@ -186,7 +181,7 @@ end
         "cumulative field work differs" => put(raise, :initial_energy),
         "macro interval differs from replay" => put(raise, :latest, :intervals, 1, :current_work),
         "wall interval differs from replay" =>
-            put(half, :latest, :wall_intervals, 1, :events, 1, :parameter),
+            put(half, :latest, :wall_intervals, 2, :events, 1, :parameter),
     )
     turn!(quick)
     check_damage(quick, "cumulative mesh work differs" => put(raise, :mesh_work))

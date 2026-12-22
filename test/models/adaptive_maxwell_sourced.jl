@@ -160,8 +160,8 @@ end
     # The flux circles mainly around the lower edge at (1, 1/2).
     topology = AdaptiveYeeTopology(CartesianAMRHierarchy((3, 3, 2), SIZE; periodic = PEC))
     strength = Dict((1, 1 / 2) => 1, (2, 1 / 2) => 1 / 8, (1, 1) => 1 / 4)
-    current(e) = e.axis == 3 ? get(strength, e.lower[1:2], 0) / (1 + e.lower[3]) : 0
-    edges = map(current, topology.edges)
+    current(e) = e.axis == 3 ? get(strength, e.lower[1:2], 0) / (1 + e.lower[3]) : 0.0
+    edges = Float64.(map(current, topology.edges))
     charge, magnetic = zeros(length(topology.vertices)), adaptive_yee_curl(topology, edges)
     model = init!(AdaptiveMaxwellSourced(topology), charge; magnetic)
     opening, density = diagnose(model), adaptive_maxwell_leaf_energy_density(model)
@@ -234,9 +234,9 @@ turn!(model) = regrid!(model, yee_mesh(on_fine(model) ? () : CORNER))
 
 @testset "Restart of a $name model" for (name, options) in pairs(MEDIA)
     one_step!(model) = step!(model, STEP)
-    for advance! in (one_step!, pair_of_steps!, model -> turn!(pair_of_steps!(model)))
-        check_restart(() -> started(options), advance!)
-    end
+    build() = started(options)
+    foreach(advance! -> check_restart(build, advance!), (one_step!, pair_of_steps!))
+    check_reload(build, turn!(pair_of_steps!(build())), pair_of_steps!)
 end
 
 @testset "Damaged records" begin

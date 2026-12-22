@@ -177,14 +177,11 @@ end
         check_restart(() -> started(options), advance!)
     end
     haskey(options, :partitions) == haskey(options, :sourced) || continue
-    check_restart(() -> started(options), model -> turn!(push_step!(model)))
+    model = turn!(push_step!(started(options)))
+    check_reload(() -> started(options), model, push_step!)
     # A macro step can also stop on a mesh that is not the first one.
-    interrupted = push_step!(turn!(turn!(push_step!(started(options)))), 1)
-    restored = started(options)
-    H._restore_checkpoint_state!(restored, H._checkpoint_state(interrupted))
-    @test isempty(differences(saved_state(restored), saved_state(interrupted)))
-    foreach(model -> push_step!(model, 1), (restored, interrupted))
-    @test isempty(differences(saved_state(restored), saved_state(interrupted)))
+    push_step!(turn!(model), 1)
+    check_reload(() -> started(options), model, st -> push_step!(st, 1))
 end
 
 @testset "Damaged records of a completed step" begin

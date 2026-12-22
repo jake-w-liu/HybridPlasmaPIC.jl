@@ -38,6 +38,16 @@ function check_damage(run, cases...)
     @test isempty(differences(contents(H._checkpoint_state(run...)), contents(saved)))
 end
 
+# Load the state of a model that owns its particles into a fresh one. Both must then agree, also
+# after another advance.
+function check_reload(fresh, model, advance!)
+    restored = fresh()
+    H._restore_checkpoint_state!(restored, H._checkpoint_state(model))
+    @test isempty(differences(saved_state(restored), saved_state(model)))
+    foreach(advance!, (restored, model))
+    @test isempty(differences(saved_state(restored), saved_state(model)))
+end
+
 # A restart replaces the particles of the model, whatever their number and values. Only a new
 # start can take others.
 function check_stale_particles(st, species)
