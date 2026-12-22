@@ -1,0 +1,60 @@
+# Particles that are divided between ranks. The test of a distributed particle model includes this
+# file after `pencil_fields.jl`. It starts the model and its serial counterpart, which has tests of
+# its own, from the same particles and compares them after some steps.
+using Random
+
+const N, LENGTHS = (6, 5, 4), (3.1, 5.3, 7.7)
+const CELLS = FourierGrid(N, LENGTHS)
+pencils(; options...) = distributed_fourier_grid(N, LENGTHS; options...)
+
+"""
+    population(count; q, m, seed = count)
+
+Return random particles, which are the same on every rank. The first one starts near a corner of
+the box and leaves through it at once.
+"""
+function population(count; q, m, seed = count)
+    rng, ps = Xoshiro(seed), ParticleSet{3,Float64}(count; q, m)
+    for (x, v, side) in zip(ps.x, ps.v, LENGTHS)
+        x .= side .* rand(rng, count)
+        v .= randn(rng, count)
+        x[1], v[1] = 1e-3, -1
+    end
+    ps.weight .= rand(rng, count)
+    ps.tag .= rand(rng, UInt32(0):UInt32(9), count)
+    return ps
+end
+
+"""
+    share(species, ranks = 4)
+
+Return the particles that this rank starts with. These are every fourth one, wherever it is, so
+most of them must move to another rank.
+"""
+share(species, ranks = 4) = [
+    HybridPlasmaPIC._subset_particles(ps, RANK+1:ranks:nparticles(ps)) for ps in species
+]
+without_particles(species) = [ParticleSet{3,Float64}(0; ps.q, ps.m) for ps in species]
+
+columns(ps) = (ps.x..., ps.v..., ps.weight, ps.tag)
+
+"""
+    particle_error(owners, species)
+
+Return the largest difference between the particles of all ranks and those of a serial model.
+Their order differs, but the number of each particle stays. The weights show if one is lost.
+"""
+function particle_error(owners, species)
+    errors = map(owners, species) do part, whole
+        maximum(zip(columns(part), columns(whole))) do (mine, all)
+            sorted = zeros(length(all))
+            foreach((id, value) -> sorted[id] += value, part.id, mine)
+            maximum(abs, MPI.Allreduce(sorted, +, MPI.COMM_WORLD) - all)
+        end
+    end
+    return maximum(errors)
+end
+
+"Return the largest difference between fields and global arrays as a part of the largest value."
+field_error(arrays, fields) =
+    maximum(largest_error.(arrays, fields)) / maximum(a -> maximum(abs, a), arrays)
