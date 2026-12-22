@@ -194,7 +194,6 @@ function _ec_trial_particle_branch!(
                 ntuple(c -> before.v[c][p], 3),
                 increment0,
                 increment1,
-                stage.c,
                 Val(false),
             )
             all(isfinite, velocity) || _ec_reject(:nonfinite_velocity, which, s, p)

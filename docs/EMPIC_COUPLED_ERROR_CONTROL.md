@@ -523,16 +523,11 @@ and compilation. Each time is a single sample, and larger grids are unmeasured.
 
 ## Tests and open limits
 
-Tests: `test/test_empic_coupled_error_control.jl` and
-`test/test_empic_coupled_effectivity.jl` (with the replay fixture
-`test/empic_controller_replay_fixture.jl`). The first file also checks planar
-NGP initialization, ties at the first and last cuts and zero-duration
-diagnostics. `test/test_empic_controller_replay.jl` checks
-fresh-process smooth continuation on one Float64 configuration.
-`test/test_ngp_boundaries.jl` compares one planar node crossing with its closed
-form in both precisions: the jump, a trial up to the crossing, and a macro step
-through it, whole and continued from its phase
-([passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50456075997)).
+Tests: `test/models/coupled_empic.jl` compares one interval with an independent
+Heun step, and checks the chosen intervals, the ledger, the work budgets and the
+effectivity. `test/models/coupled_empic_restart.jl` covers checkpoints. The planar
+NGP path has `test/models/empic_ngp_localization.jl`,
+`test/models/empic_ngp_persistent.jl` and `test/models/empic_ngp_restart.jl`.
 
 The [uniform oscillation study](#observe-temporal-true-error-and-effectivity)
 measures temporal order in its stated regime. Error bounds and effectivity

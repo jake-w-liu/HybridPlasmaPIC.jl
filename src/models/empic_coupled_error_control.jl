@@ -760,7 +760,6 @@ function _ec_particle_branch!(
                 v0,
                 force0.increments[p],
                 p1,
-                stage.c,
                 Val(stage.relativistic),
             )
             all(isfinite, output) || _ec_reject(:nonfinite_velocity, which, s, p)

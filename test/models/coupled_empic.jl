@@ -164,6 +164,8 @@ const PAIRS = (
     @test interval.norm == maximum(interval.norms)
     @test interval.lifts.high[1].winding[1] == [0, 1]
     @test (es.time[], es.step[], es.last_dt[], es.last_sub_dt[]) == (h, 1, h, h)
+    # The field and the particles now have the same time.
+    @test es isa EMPIC ? es.Bc == es.B : es.Bzc == es.Bz
     @test iszero(report.magnetic_time_offset) && all(iszero, report.velocity_time_offsets)
 
     # The ledger holds exact sums of the stored numbers.
@@ -259,7 +261,8 @@ end
     foreach(_ -> step_empic!(es, species, 0.1), 1:3)
     report = electromagnetic_diagnostics(es, species)
     @test es.time[] == 0.1 + 0.1 + 0.1 && report.source_time == 3Q(0.1)
-    @test report.public_clock_defect == Q(0.1 + 0.1 + 0.1) - 3Q(0.1) != 0
+    defect = Q(0.1 + 0.1 + 0.1) - 3Q(0.1)
+    @test report.public_clock_defect == report.public_minus_actual == defect != 0
 end
 
 @testset "A step without enough work or intervals changes nothing" begin

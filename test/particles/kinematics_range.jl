@@ -328,7 +328,7 @@ function increment(
     return H._em_lorentz_scaled_parts(a..., Val(relativistic); options...)
 end
 advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
-    8 .* H._em_lorentz_pair_output(T.(v) ./ 8, parts..., T(5 / 8), Val(relativistic))
+    8 .* H._em_lorentz_pair_output(T.(v) ./ 8, parts..., Val(relativistic))
 
 @testset "A full Lorentz step rounds the exact velocity once" begin
     for T in (Float32, Float64)

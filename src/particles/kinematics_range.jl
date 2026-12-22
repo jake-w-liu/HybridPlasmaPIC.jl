@@ -81,7 +81,6 @@ function _em_lorentz_pair_output(
     v0::NTuple{3,T},
     p0,
     p1,
-    c::T,
     ::Val{rel},
 ) where {T<:Union{Float32,Float64},rel}
     Q = _exact_rational
