@@ -18,6 +18,8 @@ const SERIES, PROFILE = :material_series, :profile_series
     refuse(
         static,
         "aliases live/private/geometry" => put(static[2][1].phi, :current, :phi),
+        "aliases live/private/geometry" => put(static[2][1]._state.phi, :current, :phi),
+        "storage roles overlap" => put(v -> v[[1, 2, 2]], :current, :species, 1, :v),
         "noncanonical or unsupported fields" => s -> (; s..., extra = 1),
         "require canonical Int tuples" => put((((0, 1), (1, 2)),), :current, :refinements),
         "exact-type vectors/scalars" =>

@@ -188,7 +188,15 @@ function follow(start, operations...; program = Dict())
             outward = result.dielectric.neumann_outward_displacement_flux
             @test near(outward, result.neumann.prescribed_face_flux)
         end
-        operation == :end && break
+        if operation == :end
+            # A state that has moved on can be saved again. A new format would take seconds to
+            # compile.
+            known = [record.schema_version for (record, _) in saved]
+            if H._ace_checkpoint_version(st) in known
+                @test H._checkpoint_state(st, species).step == steps
+            end
+            break
+        end
 
         record, twin = H._checkpoint_state(st, species), model(now, program)
         @test record.schema_version == operation

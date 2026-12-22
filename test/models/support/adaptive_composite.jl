@@ -18,9 +18,9 @@ function pair(walls = (:grounded, :grounded))
     ions = population(1, 4, [1 / 2, 0], X[1:2], V[1:2])
     return [ions, population(-2, 2, [1 / 4], X[3:3], V[3:3])]
 end
-function build(walls, species; cells = (2, 2), split = (), options...)
+function build(walls, species; cells = (2, 2), L = Float64.(cells), split = (), options...)
     periodic, neumann = walls .== :periodic, walls .== :insulated
-    mesh = CartesianAMRHierarchy(cells, Float64.(cells), split; periodic, neumann)
+    mesh = CartesianAMRHierarchy(cells, L, split; periodic, neumann)
     clouds = YeeTriangularCloud.((1 / 16, 1 / 8))
     return AdaptiveCompositeElectrostaticPIC(mesh, species; clouds, rtol = 1e-13, options...)
 end

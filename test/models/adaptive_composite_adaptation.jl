@@ -17,9 +17,18 @@ include("support/adaptive_composite.jl")
     report = st.last_regrid_report
     @test st.mesh.refinements == ((0, (2, 2)),) && report.selection.refine_tags == 1
     @test (report.before_leaves, report.after_leaves) == (16, 19)
-    # Without a split cell before, none can have been joined.
-    st.last_regrid_report = put(1, :selection, :coarsened)(report)
-    @test_throws "selection/topology bounds differ" step!(st, species, 0)
+    # The mean field of the split cell is the mean over its parts.
+    whole, parts = patch_electric_field(st, 1), patch_electric_field(st, 2)
+    @test size(whole[1]) == (4, 4) && [sum(E) / 4 for E in parts] ≈ [E[2, 2] for E in whole]
+    # All of the 16 cells can be selected, none can have been joined, and one is split.
+    for (count, most) in (:refine_tags => 16, :coarsened => 0, :balance_refined => 1)
+        st.last_regrid_report = put(most, :selection, count)(report)
+        step!(st, species, 0)
+        st.last_regrid_report = put(most + 1, :selection, count)(report)
+        @test_throws "selection/topology bounds differ" step!(st, species, 0)
+    end
+    st.last_regrid_report = put(-1, :selection, :refine_tags)(report)
+    @test_throws "selection counts are invalid" step!(st, species, 0)
     st.last_regrid_report = report
     # Nothing changes between the thresholds.
     adapt!(st, species; limits(10.0, 0.0, 2)...)
@@ -64,6 +73,9 @@ end
     knots(steps, corners; options...) =
         refuse(; electrode_program = (; steps, corners), options...)
     load(change!) = () -> (species = pair(); change!(species); model(; species))
+    # A potential of 1e149 over a cell of width 1e-160 has a mean field above 1e308.
+    small = (; L = (2e-160, 2e-160), clouds = YeeTriangularCloud.((1e-161, 1e-161)))
+    strong = [population(1, 1, [1e150], [[5e-161, 5e-161]], [[0, 0, 0]])]
     check_inputs(
         "one original physical cloud per axis" => refuse(; clouds = (YeeTriangularCloud(1 / 8),)),
         "tolerances must be finite nonnegative" => refuse(; rtol = -1),
@@ -101,6 +113,7 @@ end
         "weights must be finite nonnegative" => load(s -> s[1].weight[1] = -1),
         "position is nonfinite" => load(s -> s[1].x[1][1] = NaN),
         "storage roles overlap" => load(s -> s[1].v = s[1].v[[1, 1, 3]]),
+        "mean electric field exceeds" => () -> model(; species = strong, small...),
     )
 end
 

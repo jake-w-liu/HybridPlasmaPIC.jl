@@ -45,7 +45,8 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
 end
 
 @testset "Voltages change between steps on one mesh" begin
-    isolated = only(follow((; c = 0.25), :step, :step, (; c = 0.5), 12, (; c = 0.125), :step))
+    changes = (; c = 0.5), 12, :step, 12, (; c = 0.125), :step
+    isolated, _ = follow((; c = 0.25), :step, :step, changes...)
     before, last_work = (VOLTAGE, :before, :state), :last_electrode_work
     defect(name) = put(lower, before..., :last_step_report, name)
     refuse(
@@ -86,6 +87,7 @@ end
         "retained epoch start differs" =>
             put(nextfloat, epoch...) ∘ put(nextfloat, report..., :epoch_start_time),
         "first remesh differs from its seed energy" => SEEDED,
+        "its original solve" => put(raise, SERIES, :latest, :after_solve_report, :iterations),
     )
     st, species = programmed[2]
     operation = () -> set_electrode_corners!(st, species, later)

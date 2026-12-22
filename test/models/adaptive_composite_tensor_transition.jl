@@ -22,7 +22,7 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
         "material regions are noncanonical" => put(reverse, latest..., :before_material),
         "and next regrid differ" => put(raise, PROFILE, :regrid, :before, :species, 1, :id, 1),
     )
-    operations = 8, (; ε = [1.0 0; 0 3]), 14, :step
+    operations = 8, (; ε = [1.0 0; 0 3]), 14, :step, 14, (; ε = [2.0 0; 0 1]), :step
     _, initial = follow((; start..., ε = [2.0 0; 0 0.5]), operations...)
     vacuum(ε) = map(x -> one.(x), ε)
     refuse(

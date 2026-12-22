@@ -160,6 +160,13 @@ end
         integral(p -> slope(p)' * ε * slope(p) / 2, mesh, k)
     end
     @test H._acq_energy(data, phi) ≈ energy rtol = 1e-12
+
+    # The flux through a side that closes around the axis y can only depend on z.
+    axes = (; periodic = (false, true, false), neumann = (true, false, true))
+    tube = CartesianAMRHierarchy((2, 2, 2), (2.0, 2.0, 2.0), ((0, (2, 2, 2)),); axes...)
+    configure(side) = H._ace_neumann_configuration(tube, ((side, 0), (0, 0), (0, 0)))
+    @test configure((1, 1, 2, 2)) == (((1, 1, 2, 2), 0), (0, 0), (0, 0))
+    @test_throws "must match across periodic seams" configure((1, 2, 1, 2))
 end
 
 @testset "Materials keep their simplest form and their borders" begin
