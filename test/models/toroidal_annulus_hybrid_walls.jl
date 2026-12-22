@@ -1,7 +1,7 @@
 # Ions between the walls of the toroidal annulus. The fields act in two half steps, and between
 # them the ions fly freely from contact to contact. test/models/toroidal_annulus_walls.jl checks
 # single flights and the wall laws in general positions.
-using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport; using Base: @trace_compile
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
@@ -102,14 +102,14 @@ function reflect(wall, ions, (; marker, face, step))
     return v, energy - (s^2 + speed^2) / 2, speed * along
 end
 
-@testset "$name walls book momentum and energy" for (name, options, walls) in LAWS
+@trace_compile @testset "$name walls book momentum and energy" for (name, options, walls) in LAWS
     h = 1 / 4
     st, ions = plasma(h; options...)
     p = ions[2]
-    Base.@trace_compile step!(st, ions, h)
+    step!(st, ions, h)
     first_wall = toroidal_annulus_diagnostics(st, ions).material.last_wall
-    Base.@trace_compile step!(st, ions, h)
-    d = Base.@trace_compile toroidal_annulus_diagnostics(st, ions)
+    step!(st, ions, h)
+    d = toroidal_annulus_diagnostics(st, ions)
     (; phases, last_wall, cumulative_wall, wall_heat, charge_before_density_rounding) = d.material
     heats = works = Q(0)
     for contact in CONTACTS
@@ -137,13 +137,13 @@ end
     @test charge_before_density_rounding == sum(d.charge)
 end
 
-@testset "The ions fly between two half turns about the field" begin
+@trace_compile @testset "The ions fly between two half turns about the field" begin
     h = 1 / 4
     st, ions = plasma(h; field = 2.0, tracers = true, MIXED...)
     p = ions[2]
     places() = stack(phase -> Float64[phase.position...], st.material.history.phases[2])
     start, v = places(), stack(p.v; dims = 1)
-    Base.@trace_compile step!(st, ions, h)
+    step!(st, ions, h)
     # The charge 2 and the mass 3 turn vx + i*vy by the angle -4/3 in unit time.
     z = -4im / 3 * h / 2
     turn = 1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24
@@ -156,12 +156,12 @@ end
     @test stack(p.v; dims = 1)[:, free] ≈ after[:, free] rtol = 1e-14
     # The wall sends one ion back in the middle of its flight, and the field turns it afterwards.
     vx, vy, vz = reflect(COLD, ions, last(CONTACTS))[1]
-    sent = turn * Float64(vx + im * vy)
+    sent = turn * ComplexF64(vx + im * vy)
     @test [p.v[c][30] for c = 1:3] ≈ [real(sent), imag(sent), vz] rtol = 1e-14
 end
 
-@testset "A run between mixed walls restarts bit for bit" begin
+@trace_compile @testset "A run between mixed walls restarts bit for bit" begin
     h = 1 / 32
     fresh() = plasma(h; field = 2.0, pressure = 0.25, MIXED...)
-    Base.@trace_compile check_restart(fresh, (st, ions) -> step!(st, ions, h))
+    check_restart(fresh, (st, ions) -> step!(st, ions, h))
 end

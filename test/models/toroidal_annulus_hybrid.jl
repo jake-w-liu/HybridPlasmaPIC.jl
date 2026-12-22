@@ -1,6 +1,6 @@
 # Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct, and
 # reservoirs feed electrons through them.
-using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport; using Base: @trace_compile
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
@@ -66,7 +66,7 @@ end
 inflow(mesh, ue, wall) = [max(-dot(row(ue, node), outward(mesh, node)), 0) for node in wall]
 const WALLS = (NODES[1, :, :], NODES[3, :, :])
 
-@testset "Fields and powers follow from the ions, the flux and the pressure" begin
+@trace_compile @testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
     st, ions = plasma(mesh)
     d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
@@ -105,12 +105,12 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
         through(a) = [dot(row(a, node), outward(mesh, node)) for node in wall]
         entering = inflow(mesh, ue, wall)
         controlled(node) = dot(row(Ji, node) - row(J, node), row(E, node) - row(Eohm, node))
-        radiated(node) = dot(cross(row(E, node), row(B, node)), outward(mesh, node))
         @test power.nu[face] ≈ maximum(entering ./ V[wall]) rtol = tolerance
         source = sum(entering .* (targets[face] .- pe[wall])) * 3 / 2
         @test power.thermal_controller[face] ≈ source rtol = tolerance
         @test power.electric_controller[face] ≈ sum(V[wall] .* controlled.(wall)) rtol = tolerance
-        @test power.poynting[face] ≈ sum(radiated, wall) rtol = tolerance
+        # The field of a conductor is normal, so nothing radiates through it.
+        @test abs(power.poynting[face]) < tolerance
         @test power.enthalpy[face] ≈ 5 / 2 * sum(pe[wall] .* through(ue)) rtol = tolerance
         @test trace.ion_charge[face] ≈ sum(through(Ji)) rtol = tolerance
         @test trace.total_current[face] ≈ sum(through(J)) atol = tolerance
@@ -143,7 +143,7 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
     @test maximum(abs, d.cross_section_flux.radial) < tolerance
 end
 
-@testset "Tracers gyrate in a steady uniform field" begin
+@trace_compile @testset "Tracers gyrate in a steady uniform field" begin
     mesh = annulus(0.25)
     function orbit_error(h)
         uniform = (; field = (x, y, z) -> [0, 0, 2], pressure = (x, y, z) -> 0.25)
@@ -175,7 +175,7 @@ end
 const RK4 = (1, 2, 2, 1) .// 6
 integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
 
-@testset "A step has fourth order and books every energy" begin
+@trace_compile @testset "A step has fourth order and books every energy" begin
     function run(h, count)
         st, ions = plasma()
         foreach(_ -> step!(st, ions, h), 1:count)
@@ -231,7 +231,7 @@ end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath
 # from its equilibrium by the polynomial of the exponent z.
-@testset "A finite bath relaxes to the pressure of the plasma" begin
+@trace_compile @testset "A finite bath relaxes to the pressure of the plasma" begin
     mesh, h = annulus(), 2.0^-34
     st, ions = plasma(mesh)
     entering = inflow(mesh, st.fields.ue, WALLS[1]) * 3 / 2
