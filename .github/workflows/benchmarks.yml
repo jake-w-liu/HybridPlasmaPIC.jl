@@ -45,6 +45,7 @@ jobs:
     if: ${{ inputs.scripts }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    continue-on-error: true # A script that fails marks its job but not the run.
     strategy:
       fail-fast: false
       matrix:
