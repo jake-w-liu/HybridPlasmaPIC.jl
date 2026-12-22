@@ -321,7 +321,7 @@ end
     negative.weight[1] = -1
     weightless.weight .= 0
     second = view([uniform(), uniform()], Base.IdentityUnitRange(2:2))
-    idle = model([uniform()])
+    quiet, idle = ParticleSet{3,Float64}(8 * 45), model([uniform()])
     divergent, _ = wave()
     divergent.beta[3][1] = 2
     # The only nonzero product, of a tiny drift and a tiny field, is subnormal.
@@ -333,6 +333,8 @@ end
         "shear metric" => () -> unit_mesh(1.0, floatmax()),
         "existing particles" => () -> uniform(; particles_per_axis = 2),
         "requires three components" => () -> uniform(; velocity = (1, 2)),
+        "number weight exceeds" =>
+            () -> load!(quiet; number_density = nextfloat(0.0), particles_per_axis = 2),
         "ordinary Vector" => () -> load!(views),
         "independent storage" => () -> load!(shared),
         "ordinary host" => () -> model([views]),

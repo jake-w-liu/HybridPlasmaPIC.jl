@@ -58,21 +58,49 @@ as_tuple(fields) = fields isa Tuple ? fields : (fields,)
     end
 end
 
+@testset "Each operator admits a strong wave along a short axis" begin
+    # The sum over 120 cells and the wave number k would raise the wave to 30 times the largest
+    # number. Only the largest wave number of the short axis tells how far it must be scaled.
+    strong = floatmax() / 2
+    for axis = 1:3
+        lengths = ntuple(d -> d == axis ? 0.003 : 5.0, 3)
+        g, k = distributed_fourier_grid(N, lengths), 2pi / lengths[axis]
+        phase(cell) = 2pi * cell[axis] / N[axis]
+        slope(cell) = -strong * sin(phase(cell))
+        wave = fill_cells!(cell -> strong / k * cos(phase(cell)), distributed_field(g))
+        curved = fill_cells!(cell -> strong / k^2 * cos(phase(cell)), distributed_field(g))
+        out, blank = distributed_field(g), distributed_field(g)
+        w = ntuple(_ -> distributed_field(g), 3)
+        only_in(c, value, others) = ntuple(d -> d == c ? value : others, 3)
+        agrees(expected, field) = largest_error(expected, field) <= 64eps() * strong
+        @test agrees(slope, deriv(wave, g, axis))
+        @test agrees(slope, staggered_deriv(wave, g, axis, (0, 0, 0)))
+        @test agrees(slope, divergence!(out, only_in(axis, wave, blank), g))
+        @test agrees(cell -> -strong * cos(phase(cell)), laplacian!(out, curved, g))
+        gradient!(w, wave, g)
+        @test all(agrees.(only_in(axis, slope, cell -> 0), w))
+        curl!(w, only_in(mod1(axis + 1, 3), wave, blank), g)
+        @test all(agrees.(only_in(mod1(axis + 2, 3), slope, cell -> 0), w))
+    end
+end
+
 @testset "Half-cell shifts move resolved waves and remove the shortest one" begin
-    # Mode 3 of 6 cells changes its sign from cell to cell and is zero halfway between them.
-    g = distributed_fourier_grid(N, (3.0, 5.0, 7.0))
-    phase(I, shift) = 2pi * sum((1, -2, 1) .* (Tuple(I) .- 1 .+ shift ./ 2) ./ N) + 0.3
+    # The shortest wave along an axis with an even number of cells changes its sign from cell
+    # to cell and is zero halfway between them.
+    g, modes = distributed_fourier_grid(N, (3.0, 5.0, 7.0)), (2, -2, 1)
+    phase(I, shift) = 2pi * sum(modes .* (Tuple(I) .- 1 .+ shift ./ 2) ./ N) + 0.3
     at(f, shift) = [f(phase(I, shift)) for I in CartesianIndices(N)]
     shortest = [cospi(I[1]) for I in CartesianIndices(N)]
-    wave = fill_cells!(at(cos, (0, 0, 0)) .+ shortest, distributed_field(g))
+    on_both = [cospi(I[1] + I[3]) for I in CartesianIndices(N)]
+    wave = fill_cells!(at(cos, (0, 0, 0)) .+ shortest .+ on_both, distributed_field(g))
     for shift in ((1, 0, 0), (-1, 1, 0), (1, -1, 1))
         @test largest_error(at(cos, shift), staggered_shift(wave, g, shift)) <= 32eps()
-        for (axis, k) in enumerate(2pi .* (1, -2, 1) ./ (3, 5, 7))
+        for (axis, k) in enumerate(2pi .* modes ./ (3, 5, 7))
             slope = staggered_deriv(wave, g, axis, shift)
             @test largest_error(-k .* at(sin, shift), slope) <= 128eps()
         end
     end
-    # Without a shift along the first axis the shortest wave stays.
+    # Without a shift along the first axis, the shortest wave along this axis alone stays.
     shifted = staggered_shift(wave, g, (0, 0, 1))
     @test largest_error(at(cos, (0, 0, 1)) .+ shortest, shifted) <= 32eps()
     @test parent(staggered_deriv(wave, g, 2, (0, 0, 0))) == parent(deriv(wave, g, 2))
@@ -143,6 +171,25 @@ end
             () -> staggered_deriv!(out, f, g, faulty(0, 1), (0, 1, 0)),
     )
         @test_throws on_rank(1, message) operation()
+    end
+    another(fields) = faulty((fields[1], fields[2], elsewhere), fields)
+    for operation in (
+        () -> deriv!(faulty(elsewhere, out), f, g, 1),
+        () -> gradient!(another(w), f, g),
+        () -> gradient!(w, faulty(elsewhere, f), g),
+        () -> divergence!(faulty(elsewhere, out), u, g),
+        () -> divergence!(out, another(u), g),
+        () -> curl!(another(w), u, g),
+        () -> curl!(w, another(u), g),
+        () -> laplacian!(faulty(elsewhere, out), f, g),
+        () -> laplacian!(out, faulty(elsewhere, f), g),
+        () -> project_divfree!(another(w), g),
+        () -> exp_filter!(faulty(elsewhere, out), g),
+        () -> dealias_two_thirds!(faulty(elsewhere, out), g),
+        () -> staggered_shift!(faulty(elsewhere, out), f, g, (0, 1, 0)),
+        () -> staggered_shift!(out, faulty(elsewhere, f), g, (0, 1, 0)),
+    )
+        @test_throws on_rank(1, "this grid's physical pencil") operation()
     end
     @test outputs == before && numbers == wave_numbers
 end
