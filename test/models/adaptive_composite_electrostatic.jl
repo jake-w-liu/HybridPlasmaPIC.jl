@@ -166,3 +166,15 @@ end
         @test occursin(text, H._ace_boundary_description(st))
     end
 end
+
+@testset "The walls and the material cannot change under a prescribed uniform field" begin
+    st, species = model((:periodic, :insulated); harmonic_field = (0.5, 0), NEUTRAL...)
+    flux, message = ((0, 0), (1, -1)), "requires fixed vacuum homogeneous boundaries"
+    for change! in (
+        () -> set_neumann_flux!(st, species, flux),
+        () -> set_electrostatic_boundary_profiles!(st, species, flux, nothing),
+        () -> set_dielectric_permittivity!(st, species, 2),
+    )
+        check_rejected(change!, message, st, species)
+    end
+end

@@ -117,16 +117,6 @@ end
     @test model((; times = (0, 1), fields = ((0, 0), (0, 0))))[1].harmonic_field == (0.0, 0.0)
     knots(times, fields = ((1, 0), (0, 1))) = () -> model((; times, fields))
     tiny = big(10.0)^-400
-    st, species = model((1, 0); walls = (:periodic, :insulated))
-    flux = ((0, 0), (1, -1))
-    for change! in (
-        () -> set_dielectric_permittivity!(st, species, 2),
-        () -> set_neumann_flux!(st, species, flux),
-        () -> set_electrostatic_boundary_profiles!(st, species, flux, nothing),
-    )
-        message = "requires fixed vacuum homogeneous boundaries"
-        check_rejected(change!, message, st, species)
-    end
     check_inputs(
         "requires times and fields" => () -> model((; times = (0, 1))),
         "needs equal lists of at least two knots" => knots((0,), ((1, 0),)),
