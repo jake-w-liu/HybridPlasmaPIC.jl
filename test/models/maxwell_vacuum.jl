@@ -13,13 +13,15 @@ end
 line(name, T, c, part, electric, magnetic) =
     (; name, T, n = (4,), dx = (1,), boundaries = (:pec,), c, part, electric, magnetic)
 
-# `part` is the step in units of the largest one. The factor of the electric stage leaves the
-# range of ordinary numbers in the rows with extreme speeds and spacings.
+# `part` is the step in units of the largest one. In the rows with extreme speeds and spacings the
+# factor of one stage leaves the range of ordinary numbers. Two powers of two then replace it, or
+# exact arithmetic if this is not enough.
 const CASES = (
     ordinary(Float32)...,
     ordinary(Float64)...,
     line("Float32, slow light", Float32, 2.0^-70, 2.0^-80, 2.0^-60, 2.0^100),
-    line("Float64, slow light", Float64, 2.0^-600, 2.0^-500, 2.0^-120, 2.0^1000),
+    line("Float64, slow light", Float64, 2.0^-600, 2.0^-500, 2.0^-200, 2.0^900),
+    line("Float64, fast light", Float64, 2.0^600, 2.0^-500, 2.0^900, 2.0^-200),
     line("Float64, slowest light", Float64, 2.0^-1000, 2.0^-1000, 2.0^-1000, 2.0^1000),
     (;
         name = "Float64, thin and wide cells",
