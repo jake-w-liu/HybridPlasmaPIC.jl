@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Two cells of width 3/2 per axis. The one at the upper corner is split.
 function box(sides...)

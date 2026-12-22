@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Three cells of width 1 per axis. The middle one is split.
 square(; options...) = CartesianAMRHierarchy((3, 3), (3.0, 3.0), ((0, (2, 2)),); options...)

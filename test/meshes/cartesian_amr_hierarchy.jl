@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Nine unit cells. One of them is split into four.
 square(refinements; options...) = CartesianAMRHierarchy((3, 3), (3.0, 3.0), refinements; options...)

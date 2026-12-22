@@ -1,6 +1,8 @@
 # Which cells of a Cartesian hierarchy a refinement adds around the marked ones.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const MESH = CartesianAMRHierarchy((4, 4), (4.0, 4.0); periodic = (true, false))
 const COUNTS = H._aca_denominators((4, 4), 2)
