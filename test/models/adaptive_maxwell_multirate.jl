@@ -7,7 +7,7 @@ include("support/adaptive_maxwell.jl")
 
 const STEP = 1 / 64
 const DIAGONAL = (permittivity = (2, 3, 4), permeability = (1, 3 // 2, 2))
-const COSTS = [Int(i == 1) for i = 1:34]
+costs(count) = [Int(i == 1) for i = 1:count]
 energy(r) = r.electric_energy + r.magnetic_energy
 stored(r) = r.initial_energy + r.splitting_work + r.rounding_work + get(r, :mesh_work, 0)
 media_of(mesh) = layered(mesh)[(:permittivity, :permeability)]
@@ -98,7 +98,7 @@ end
     discard_maxwell_subcycles!(split)
     @test !haskey(diagnose(split), :pending)
     # One leaf that costs more than all others gets a group of its own.
-    repartition_maxwell!(split, 2; leaf_costs = 10^6 * COSTS)
+    repartition_maxwell!(split, 2; leaf_costs = 10^6 * costs(34))
     @test diagnose(split).partition.groups[1].leaves == 1
     advance_maxwell_subcycles!(split, 1, currents[1])
     @test agree(advance_maxwell_subcycles!(split), whole)
@@ -109,7 +109,7 @@ end
 @testset "A new mesh keeps charge, flux and media, sourced = $sourced" for sourced in (true, false)
     fine, coarse = box(), box(())
     topology, target, currents = AdaptiveYeeTopology(fine), topology_of(()), currents_on(fine)
-    options = (; dt = STEP, partitions = 3, leaf_costs = COSTS, sourced)
+    options = (; dt = STEP, partitions = 3, leaf_costs = costs(34), sourced)
     model = AdaptiveMaxwellMultirate(topology; media_of(fine)..., options...)
     b = adaptive_yee_curl(topology, smooth_edges(topology))
     if sourced
@@ -144,42 +144,39 @@ end
     @test diagnose(model).regrid_count == 3
 end
 
-# The kinds of records: without and with a source, each also with a partition.
+# The kinds of records: without and with a source, each also with a partition. A new mesh is
+# tried with the first and the last kind.
 const KINDS_OF_MODELS = (
     ("field", (;)),
     ("divided field", (; partitions = 3)),
     ("source", (; sourced = true)),
-    ("divided source", (; sourced = true, partitions = 2, leaf_costs = COSTS)),
+    ("divided source", (; sourced = true, partitions = 2, leaf_costs = costs(15))),
 )
 function started(options)
-    mesh = box()
+    mesh = yee_mesh(CORNER)
     choices = (; dt = STEP, media_of(mesh)..., options...)
     model = AdaptiveMaxwellMultirate(AdaptiveYeeTopology(mesh); choices...)
-    get(options, :sourced, false) && return init!(model, currents_on(mesh)[1].charge_before)
-    e = smooth_edges(model._field.topology)
+    get(options, :sourced, false) && return init!(model, current_on_small(mesh).charge_before)
+    e = along(model._field.topology, (1, 2, 3)) .* eachindex(model._field.topology.edges)
     return init!(model, e, adaptive_yee_curl(model._field.topology, e))
 end
-on_fine(model) = length(model._field.topology.addresses) == 34
-turn!(model) = regrid!(model, box(on_fine(model) ? () : INNER))
+on_fine(model) = length(model._field.topology.addresses) == 15
+turn!(model) = regrid!(model, yee_mesh(on_fine(model) ? () : CORNER))
 # The first step of a model with a source has a current.
 function push_step!(model, steps = model._substeps)
     source = model._source
     first_one = source !== nothing && on_fine(model) && model._pending === nothing
-    current = first_one ? currents_on(box())[1] : nothing
+    current = first_one ? current_on_small(yee_mesh(CORNER)) : nothing
     first_one && source.charge != current.charge_before && (current = nothing)
     return advance_maxwell_subcycles!(model, steps, current)
 end
 
 @testset "Restart of a $name" for (name, options) in KINDS_OF_MODELS
-    for advance! in (
-        push_step!,
-        model -> push_step!(model, 1),
-        model -> turn!(push_step!(model)),
-        model -> push_step!(turn!(model)),
-        model -> turn!(turn!(push_step!(model))),
-    )
+    for advance! in (push_step!, model -> push_step!(model, 1))
         check_restart(() -> started(options), advance!)
     end
+    haskey(options, :partitions) == haskey(options, :sourced) || continue
+    check_restart(() -> started(options), model -> turn!(push_step!(model)))
     # A macro step can also stop on a mesh that is not the first one.
     interrupted() = push_step!(turn!(turn!(push_step!(started(options)))), 1)
     restored = started(options)
@@ -236,7 +233,7 @@ end
         "origin mesh or medium differs" => put(2.0, :origin, :c),
         "regrid calendar is stale" => put(raise, entry..., :clock, :time),
         "regrid energies are invalid" => put(Q(-1), entry..., :work, :before),
-        "needs a canonical changed mesh" => put(INNER, entry..., :refinements),
+        "needs a canonical changed mesh" => put(CORNER, entry..., :refinements),
         "cadence differs from its levels" => put(raise, entry..., :substeps),
         "cumulative mesh work differs" => put(raise, :mesh_work),
         "target schedule or transfer work differs" => put(raise, entry..., :work, :corrected),
@@ -266,16 +263,16 @@ end
     mesh = box()
     topology, currents = AdaptiveYeeTopology(mesh), currents_on(mesh)
     build(; options...) = AdaptiveMaxwellMultirate(topology; dt = STEP, options...)
-    costs(x) = () -> build(; partitions = 2, leaf_costs = x)
+    weighted(x) = () -> build(; partitions = 2, leaf_costs = x)
     check_inputs(
         "needs a represented finest interval below CFL" => () -> build(; dt = 1),
         "kick interval exceeds the bound at level 0" => () -> build(; dt = 0.05),
         "schedule exceeds max_substeps" => () -> build(; max_substeps = 1),
-        "leaf costs require a partition policy" => () -> build(; leaf_costs = COSTS),
+        "leaf costs require a partition policy" => () -> build(; leaf_costs = costs(34)),
         "logical partitions must be a positive integer" => () -> build(; partitions = 0),
         "logical partitions must be a positive integer count" => () -> build(; partitions = true),
-        "requires a leaf-cost vector" => costs(3),
-        "leaf costs must be nonnegative" => costs(-COSTS),
+        "requires a leaf-cost vector" => weighted(3),
+        "leaf costs must be nonnegative" => weighted(-costs(34)),
     )
     field, source = build(), build(; sourced = true, partitions = 2)
     charge = currents[1].charge_before

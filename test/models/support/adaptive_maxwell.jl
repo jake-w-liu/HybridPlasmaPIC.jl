@@ -14,6 +14,16 @@ function currents_on(mesh)
     return [adaptive_yee_deposit_current(coupling, [way]) for way in ways]
 end
 
+# Restarts use a periodic mesh of eight cells, or of fifteen if the first one is divided. Two
+# opposite charges move in it.
+const APART = ((1 / 4, 3 / 8, 1 / 8), (5 / 4, 2, 3 / 4))
+function current_on_small(mesh)
+    ways = map((1, -1), APART) do sign, x
+        AdaptiveYeeTrajectory(Float64.(x), Float64.(x .+ (1 / 4, 3 / 4, 1 / 8)), sign * CHARGE)
+    end
+    return adaptive_yee_deposit_current(AdaptiveYeeCoupling(mesh), collect(ways))
+end
+
 # Each cell of the coarse box has its own medium, which all of its parts share.
 function layered(mesh)
     cell(a) = cld.(a[2], 2^a[1])

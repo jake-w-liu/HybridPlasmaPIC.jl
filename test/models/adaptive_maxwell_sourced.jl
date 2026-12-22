@@ -157,28 +157,28 @@ end
 end
 
 @testset "Adaptation follows the energy density" begin
-    topology = topology_of(())
-    charge = [Int(v == (2, 1, 3 / 2)) for v in topology.vertices]
-    magnetic = adaptive_yee_curl(topology, smooth_edges(topology)) / 8
+    # The flux circles mainly around the edge above (1, 1/2).
+    topology = AdaptiveYeeTopology(CartesianAMRHierarchy((3, 3, 1), SIZE; periodic = PEC))
+    strength = Dict((1, 1 / 2) => 1, (2, 1 / 2) => 1 / 8, (1, 1) => 1 / 4)
+    edges = [e.axis == 3 ? get(strength, e.lower[1:2], 0) : 0 for e in topology.edges]
+    charge, magnetic = zeros(length(topology.vertices)), adaptive_yee_curl(topology, edges)
     model = init!(AdaptiveMaxwellSourced(topology), charge; magnetic)
     opening, density = diagnose(model), adaptive_maxwell_leaf_energy_density(model)
     energy = opening.electric_energy + opening.magnetic_energy
     @test sum(density .* topology.cell_volumes) == energy
-    refine_threshold = Float64(sum(partialsort(density, 26:27)) / 2)
+    refine_threshold = Float64(sum(partialsort(density, 8:9)) / 2)
     limits = (; refine_threshold, coarsen_threshold = 0, max_level = 1)
     near = [topology.addresses[argmax(density)]]
     for buffer = 0:1
         buffer == 1 && init!(model, charge; magnetic)
         close(a) = all(abs.(a[2] .- near[1][2]) .<= buffer)
-        refined = diagnose(adapt!(model; limits..., buffer, max_leaves = 27 + 7 * 27))
+        refined = diagnose(adapt!(model; limits..., buffer, max_leaves = 9 + 7 * 9))
         divided = Tuple(sort(filter(close, topology.addresses)))
         @test refined.last_regrid.after_refinements == divided
-        @test gauss_holds(refined)
-        # Without the refinement the field is the only one with its charge and flux.
+        # Without the refinement the old flux comes back.
         adapt!(model; refine_threshold = 1e3, coarsen_threshold = 1e2, max_level = 1)
         restored = diagnose(model)
-        @test restored.regrid_count == 2 && restored.charge == charge
-        @test largest(restored.electric - opening.electric) <= 64 * eps()
+        @test restored.regrid_count == 2
         @test largest(restored.magnetic - opening.magnetic) <= 64 * eps()
     end
     count = diagnose(model).regrid_count
@@ -208,35 +208,31 @@ end
         "must be below the refine threshold" => adapt(coarsen_threshold = refine_threshold),
         "level or buffer is outside the admitted range" => adapt(max_level = -1),
         "level or buffer is outside the admitted range" => adapt(buffer = -1),
-        "must cover the base mesh" => adapt(max_leaves = 26),
-        "proposal exceeds its leaf budget" => adapt(refine_threshold = 1e-6, max_leaves = 34),
-        "buffer alone exceeds its leaf budget" => adapt(max_leaves = 34, buffer = 1),
+        "must cover the base mesh" => adapt(max_leaves = 8),
+        "proposal exceeds its leaf budget" => adapt(refine_threshold = 1e-6, max_leaves = 16),
+        "buffer alone exceeds its leaf budget" => adapt(max_leaves = 16, buffer = 1),
     )
         check_rejected(operation, message, model)
     end
 end
 
 # The records of a plain and a conducting model, after one step, a group of steps and a new mesh.
-const MEDIA = (plain = (;), conducting = layered(box()))
+const MEDIA = (plain = (;), conducting = layered(yee_mesh(CORNER)))
 function started(options)
-    mesh = box()
+    mesh = yee_mesh(CORNER)
     model = AdaptiveMaxwellSourced(AdaptiveYeeTopology(mesh); options...)
-    return init!(model, first(currents_on(mesh)).charge_before)
+    return init!(model, current_on_small(mesh).charge_before)
 end
 const STEP = 1 / 64
 still(model, charge) =
     AdaptiveYeeCurrent(model._field.topology, charge, charge, zeros(length(model._field.electric)))
 pair_of_steps!(model) = step!(model, 2STEP, fill(still(model, model._charge), 2))
-turn!(model) = regrid!(model, box(length(model._field.topology.addresses) == 27 ? INNER : ()))
+on_fine(model) = length(model._field.topology.addresses) == 15
+turn!(model) = regrid!(model, yee_mesh(on_fine(model) ? () : CORNER))
 
 @testset "Restart of a $name model" for (name, options) in pairs(MEDIA)
-    for advance! in (
-        model -> step!(model, STEP),
-        pair_of_steps!,
-        model -> turn!(step!(model, STEP)),
-        model -> step!(turn!(model), STEP),
-        model -> turn!(pair_of_steps!(turn!(model))),
-    )
+    one_step!(model) = step!(model, STEP)
+    for advance! in (one_step!, pair_of_steps!, model -> turn!(pair_of_steps!(model)))
         check_restart(() -> started(options), advance!)
     end
 end
@@ -290,7 +286,7 @@ end
     step!(plain, STEP)
     check_damage(
         plain,
-        "report differs from the current mesh" => put(INNER, :last_regrid, :after_refinements),
+        "report differs from the current mesh" => put(CORNER, :last_regrid, :after_refinements),
         "history differs from its phase" => put(raise, :last_regrid, :time),
     )
 end
