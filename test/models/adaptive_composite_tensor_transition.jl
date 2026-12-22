@@ -15,19 +15,24 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
     latest = (PROFILE, :latest)
     refuse(
         joint,
-        "inconsistent electrode ownership" => put((0.0, 0.0, 0.0, 1.0), latest..., :before_corners),
         "vacuum history differs from its schema" => label(17),
-        "saved material region layout" => put(nothing, latest..., :before_material),
         "historical material region layout" => put(empty, latest..., :before_material),
         "material regions are noncanonical" => put(reverse, latest..., :before_material),
         "and next regrid differ" => put(raise, PROFILE, :regrid, :before, :species, 1, :id, 1),
+    )
+    check_record(
+        H._ace_material_series_arrays,
+        joint,
+        PROFILE,
+        (),
+        "inconsistent electrode ownership" => put((0.0, 0.0, 0.0, 1.0), :latest, :before_corners),
+        "saved material region layout" => put(nothing, :latest, :before_material),
     )
     operations = 8, (; ε = [1.0 0; 0 3]), 14, :step, 14, (; ε = [2.0 0; 0 1]), :step
     _, initial = follow((; start..., ε = [2.0 0; 0 0.5]), operations...)
     vacuum(ε) = map(x -> one.(x), ε)
     refuse(
         initial,
-        "material layout differs" => put(nothing, TRANSITION, :after_phi),
         "transition work must be finite" => put(INFINITE, TRANSITION, :report, :cross),
         "requires one fixed hierarchy" => put(1, :regrid_count),
         "dielectric material is noncanonical" => put(vacuum, TRANSITION, :before_permittivity),
@@ -42,5 +47,11 @@ const TRANSITION, PROFILE = :material_transition, :profile_series
         "clock must be zero" => put(1.0, :last_dt),
         "physical history is not empty" => REMESHED,
     )
-    check_fields(H._ace_material_transition_arrays, initial, TRANSITION, (:before,), (:report,))
+    check_record(
+        H._ace_material_transition_arrays,
+        initial,
+        TRANSITION,
+        ((:before,), (:report,)),
+        "material layout differs" => put(nothing, :after_phi),
+    )
 end

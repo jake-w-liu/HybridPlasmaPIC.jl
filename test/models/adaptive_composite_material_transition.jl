@@ -27,13 +27,6 @@ const SERIES, PROFILE = :material_series, :profile_series
         "aliases live/private/geometry" => put(static[2][1]._state.phi, :current, :phi),
         "storage roles overlap" => put(v -> v[[1, 2, 2]], :current, :species, 1, :v),
         "noncanonical or unsupported fields" => s -> (; s..., extra = 1),
-        "require canonical Int tuples" => put((((0, 1), (1, 2)),), :current, :refinements),
-        "exact-type vectors/scalars" =>
-            put(x -> [merge(p, (; q = 1)) for p in x], :current, :species),
-        "saved solve receipt type differs" => put(nothing, :current, :last_solve_report),
-        "saved step receipt type differs" => put(1, STEP...),
-        "saved prior work field type differs" => put(1, prior...),
-        "saved transport type differs" => put(1, :current, :transport),
         "prior work field is invalid" => put(NaN, prior..., 1),
         "fails original Gauss" => put(x -> 2x, prior..., 1),
         "last step chronology differs" => put(raise, STEP..., :step_after),
@@ -49,6 +42,19 @@ const SERIES, PROFILE = :material_series, :profile_series
         "electrode work differs from the voltage ledger" =>
             put(raise, :initial_electrode_voltage_energy) ∘ put(lower, :initial_energy),
     )
+    check_record(
+        H._ace_payload_arrays,
+        static,
+        :current,
+        (),
+        "exact-type vectors/scalars" => put(x -> [merge(p, (; q = 1)) for p in x], :species),
+        "saved solve receipt type differs" => put(nothing, :last_solve_report),
+        "saved step receipt type differs" => put(1, :last_step_report),
+        "saved prior work field type differs" => put(1, :prior_electrode_phi),
+        "saved transport type differs" => put(1, :transport),
+    )
+    cells, st = put(((0, 1), (1, 2)), :refinements)(static[1].current), static[2][1]
+    @test_throws "require canonical Int tuples" H._ace_prepare_payload(st, cells)
     latest = (SERIES, :latest)
     # Two other split cells side by side have one more free vertex.
     beside = put(((0, (1, 1)), (0, (1, 2))), RECEIPT, :before_refinements)
@@ -71,7 +77,7 @@ const SERIES, PROFILE = :material_series, :profile_series
         "changed particle values" => put(raise, latest..., :before, :species, 1, :id, 1),
     )
     parts = (:prefix,), (:latest,), (:latest, :report), (:regrid,)
-    check_fields(H._ace_material_series_arrays, repeated, SERIES, parts...)
+    check_record(H._ace_material_series_arrays, repeated, SERIES, parts)
 end
 
 @testset "A dielectric fills the box and leaves it, and then the voltage vanishes" begin

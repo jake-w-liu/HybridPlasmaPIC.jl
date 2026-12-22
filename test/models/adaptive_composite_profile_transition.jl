@@ -26,7 +26,6 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
         "remesh witness has an incompatible phase" => put(0, :regrid_count),
         "cumulative energy ledger differs" => put(raise, :initial_energy),
         "has stale prior history" => put(0, :epoch_start_step) ∘ put(0.0, :epoch_start_time),
-        "lost its preceding physical payload" => put(nothing, :history),
         "retained history epoch/global clock differs" => put(1, :history, :epoch_start_step),
         "retained ending particles differ" => put(raise, :history, :state, :species, 1, :id, 1),
         "profiles differ from their static phase" => put(1, WITNESS, :transition_count),
@@ -43,7 +42,10 @@ const SERIES, VOLTAGE = :neumann_series, :electrode_transition
         "ending receipt differs" => WARMER,
         "differs from its signed mesh ledger" => REMESHED,
     )
-    check_fields(H._ace_regrid_witness_arrays, remeshed, WITNESS, (:before,))
+    check_record(H._ace_regrid_witness_arrays, remeshed, WITNESS, ((:before,),))
+    st, species = remeshed[2]
+    st._history = nothing
+    @test_throws "lost its preceding physical payload" step!(st, species, 0)
 end
 
 @testset "Voltages change between steps" begin
@@ -56,8 +58,6 @@ end
     defect(name) = put(lower, before..., :last_step_report, name)
     refuse(
         isolated,
-        "voltage transition lacks corner profiles" => put(nothing, VOLTAGE, :before_corners),
-        "voltage ending field layout differs" => put(nothing, VOLTAGE, :after_phi),
         "transition work must be finite" => put(INFINITE, VOLTAGE, :report, :neumann_work),
         "voltage profile is invalid" => put((0.0, 0.0, 0.0, 2.0), VOLTAGE, :before_corners),
         "transition clock layout differs" => put(1, VOLTAGE, :before, :epoch_start_step),
@@ -76,7 +76,14 @@ end
         "electrode work differs from the stored path" =>
             put(raise, before..., last_work) ∘ defect(:trajectory_defect) ∘ defect(:total_defect),
     )
-    check_fields(H._ace_electrode_transition_arrays, isolated, VOLTAGE, (:before,), (:report,))
+    check_record(
+        H._ace_electrode_transition_arrays,
+        isolated,
+        VOLTAGE,
+        ((:before,), (:report,)),
+        "voltage transition lacks corner profiles" => put(nothing, :before_corners),
+        "voltage ending field layout differs" => put(nothing, :after_phi),
+    )
 end
 
 @testset "A program changes the voltage after given steps" begin

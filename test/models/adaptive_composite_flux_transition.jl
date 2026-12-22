@@ -30,9 +30,6 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
         "count or work prefix differs" => put(0, SERIES, :count),
         "series work receipt differs" => put(INFINITE, latest..., :report, :residual_work),
         "regrid profile count differs" => put(9, regrid..., :transition_count),
-        "Neumann profile type differs" => put(1, latest..., :before_flux),
-        "field witness has an invalid layout" => put(nothing, latest..., :after_phi),
-        "requires active corner voltages" => put(nothing, :history, :electrode_corners),
         "historical profile layout differs" => put(x -> x[keys(x)[1:6]], :history),
         "lost its regrid receipt" => put(0, :regrid_count) ∘ put(0, latest..., :regrid_count),
         "an invalid profile count" => put(9, :history, :transition_count),
@@ -51,8 +48,15 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
         "boundary witness has no profile change" => unchanged,
         "axis has wall-tail charge" => put(raise, strata..., 1) ∘ put(lower, strata..., 2),
     )
-    parts = (:prefix,), (:latest,), (:latest, :report), (:regrid,)
-    check_fields(H._ace_series_arrays, joint, SERIES, parts...)
+    check_record(
+        H._ace_series_arrays,
+        joint,
+        SERIES,
+        ((:prefix,), (:latest,), (:latest, :report), (:regrid,)),
+        "Neumann profile type differs" => put(1, :latest, :before_flux),
+        "field witness has an invalid layout" => put(nothing, :latest, :after_phi),
+        "requires active corner voltages" => put(nothing, :latest, :before_corners),
+    )
 end
 
 @testset "The flux through insulated walls changes" begin
@@ -62,12 +66,13 @@ end
     report = (:current, :last_step_report)
     refuse(
         static,
-        "background density requires original Q" => put(0.0, :current, :background_density),
         "bound background density differs" => put(raise, :current, :background_density),
         "times differ from the fixed step count" =>
             put(prevfloat, :time) ∘ put(prevfloat, report..., :time_after) ∘
             put(t -> prevfloat(t, 2), report..., :time_before),
     )
+    rounded = "background density requires original Q" => put(0.0, :background_density)
+    check_record(H._ace_payload_arrays, static, :current, (), rounded)
     refuse(
         changed,
         "preceding boundary profile" => put(closed, :history, :neumann_flux),
@@ -78,7 +83,7 @@ end
         "an invalid profile count" => put(1, :history, :transition_count),
         "old regrid endpoint differs" => WARMER,
     )
-    check_fields(H._ace_series_arrays, changed, SERIES, (:latest,), (:latest, :report))
+    check_record(H._ace_series_arrays, changed, SERIES, ((:latest,), (:latest, :report)))
     # The total flux belongs to the charge in the box, which stays.
     st, species = static[2]
     more = ((1, 1), (0, 0))

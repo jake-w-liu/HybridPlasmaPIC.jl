@@ -253,13 +253,17 @@ function refuse((record, run), rows...)
     @test isempty(differences(contents(run...), before))
 end
 
-# A record inside of a saved state may hold no other fields. Calling the function of the loader
-# for this record is faster than loading a state of another type.
-function check_fields(arrays, (state, (st, _)), name, parts...)
+# A record inside of a saved state, and its parts, must have the known fields and types. Loading a
+# state of another type takes seconds to compile, so call the function of the loader that reads
+# this record.
+function check_record(arrays, (state, (st, _)), name, parts, rows...)
     record, extend = getfield(state, name), x -> (; x..., extra = 1)
     @test_throws "valid checkpoint container" arrays(1, st)
     for path in ((), parts...)
         @test_throws "noncanonical or unsupported fields" arrays(put(extend, path...)(record), st)
+    end
+    for (message, damage) in rows
+        @test_throws message arrays(damage(record), st)
     end
 end
 
