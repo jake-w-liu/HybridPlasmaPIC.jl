@@ -1,0 +1,115 @@
+# Heating of the electrons in a toroidal annulus by a prescribed power, which a schedule or a
+# limited launch energy can vary in time.
+using HybridPlasmaPIC, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("../models/support/saved_states.jl")
+include("../models/support/heated_annulus.jl")
+
+const STEP = 1 / 1024
+# The power density grows along the radius and the angle. A part of the power misses the annulus.
+function heat(T = Float64; scale = 1, envelope = nothing, limit = nothing)
+    mesh = ring(T)
+    density = [Q(i + j, 64) * scale for i = 1:3, j = 1:4]
+    # The three toroidal cells have equal volumes.
+    volume(I) = H._tah_volume(mesh, CartesianIndex(I, 1))
+    inside = 3 * sum(I -> density[I] * volume(I), CartesianIndices(density))
+    schedule = H._tah_rf_envelope(envelope, T)
+    power = (inside + Q(1, 128) * scale, inside)
+    return H._AnnulusRFHeat{T}(H._tah_rf_geometry(mesh), density, 1, power..., schedule, limit)
+end
+report(st, species) = toroidal_annulus_diagnostics(st, species).rf_heating
+
+@testset "A step applies the mean power of its schedule" begin
+    # Two steps with either source must give the same state in every bit.
+    function twins(T, sources...)
+        runs = map(rf_heating -> annulus(T; rf_heating), sources)
+        foreach(run -> foreach(_ -> step!(run..., T(STEP)), 1:2), runs)
+        states = map(((st, _),) -> contents(st.beta, st.fields, st.owners, st.stage_defect), runs)
+        @test isempty(differences(states...))
+        return runs
+    end
+    _, silent = twins(Float64, nothing, heat(; envelope = (times = (0, 1), gains = (0, 0))))
+    rf = report(silent...)
+    @test iszero(rf.cumulative_work) && iszero(rf.power_gain)
+    # The gain rises from 1 to 2 in the first step and falls back in the second.
+    tent = (times = (0, STEP, 2STEP), gains = (1, 2, 1))
+    sources = heat(Float32; scale = Q(3 // 2)), heat(Float32; envelope = tent)
+    constant, scheduled = map(run -> report(run...), twins(Float32, sources...))
+    @test constant.cumulative_work == 2Q(STEP) * constant.annulus_power
+    for name in (:last_work, :cumulative_work, :cumulative_outside_energy, :last_stage_defect)
+        @test getproperty(scheduled, name) == getproperty(constant, name)
+    end
+end
+
+# A schedule with a corner inside the second and the third step. With the time in steps, its gain
+# is 4t/3 up to t = 3/2 and 2 - 3(t - 3/2)/2 from there to t = 5/2.
+const PULSE = (times = (0, 3STEP / 2, 5STEP / 2), gains = (0, 2, 1 / 2))
+function pulse(t::Q)
+    t <= 3 // 2 && return (exposure = 2t^2 / 3, gain = 4t / 3)
+    s = min(t, Q(5 // 2)) - 3 // 2
+    return (exposure = 3 // 2 + 2s - 3s^2 / 4, gain = t > 5 // 2 ? Q(0) : 2 - 3s / 2)
+end
+steady(t::Q) = (exposure = t, gain = Q(1))
+
+@testset "The work is the integral of the power, $name" for (name, envelope, law, limit) in (
+    ("with a schedule", PULSE, pulse, nothing),
+    ("with a schedule and a limit", PULSE, pulse, Q(2)),
+    ("with a limit", nothing, steady, Q(3 // 2)),
+)
+    # The launch energy ends the heating after this exposure, given in steps.
+    delivered(t) = limit === nothing ? law(t).exposure : min(law(t).exposure, limit)
+    source = heat(; envelope, limit = limit === nothing ? nothing : limit * Q(STEP))
+    st, species = annulus(; rf_heating = source)
+    for k = 0:4
+        k > 0 && step!(st, species, STEP)
+        d = toroidal_annulus_diagnostics(st, species)
+        rf, total = d.rf_heating, delivered(Q(k)) * Q(STEP)
+        recent = total - delivered(Q(max(k - 1, 0))) * Q(STEP)
+        @test (rf.cumulative_exposure, rf.last_exposure) == (total, recent)
+        @test (rf.cumulative_work, rf.last_work) == (total, recent) .* rf.annulus_power
+        @test rf.cumulative_outside_energy == total * Q(1, 128)
+        @test rf.power_gain == (delivered(Q(k)) == limit ? 0 : law(Q(k)).gain)
+        @test iszero(d.accounting_defect)
+        limit === nothing && continue
+        kept = (limit * Q(STEP) - total) * (rf.annulus_power + Q(1, 128))
+        @test rf.launch_reservoir.remaining_energy == kept
+    end
+end
+
+@testset "A restart continues the schedule" begin
+    advance!(st, species) = step!(st, species, STEP)
+    fresh() = annulus(; rf_heating = heat(; envelope = PULSE, limit = 2Q(STEP)))
+    check_restart(
+        fresh,
+        advance!;
+        refused = [
+            "family/schema/phase" => put(raise, :schema),
+            "source/closure/boundary policy differs" =>
+                put(raise, :configuration, :rf_heating, :launch_energy),
+            "opening time precision differs" => put(0.0f0, :rf_opening),
+            "opening differs from the completed clock" => put(STEP / 2, :rf_opening),
+            "exposure differs from the completed clock" => put(raise, :rf_elapsed),
+        ],
+    )
+    check_damage(fresh(), "unadvanced annular RF phase has work" => put(raise, :rf_elapsed))
+    check_damage(
+        annulus(; rf_heating = heat(; envelope = PULSE)),
+        "phase has an opening time" => put(STEP, :rf_opening),
+    )
+end
+
+@testset "Refused schedules" begin
+    schedule(times, gains) = () -> H._tah_rf_envelope((; times, gains), Float32)
+    check_inputs(
+        "gains must be nonnegative" => schedule((0, 1), (1, -1)),
+        "times must be nonnegative" => schedule((-1, 1), (1, 1)),
+        "times must increase strictly at grid precision" => schedule((1, 1 + 1e-9), (1, 1)),
+        "lists with at least two knots" => schedule((0,), (1,)),
+        "requires times and gains" => () -> H._tah_rf_envelope((0, 1), Float32),
+        "original annular mesh and precision" => () -> annulus(; rf_heating = heat(Float32)),
+        "launch_energy must be nonnegative" => () -> H._tah_rf_launch_energy(-1, Float64),
+    )
+end

@@ -1,0 +1,198 @@
+# Heating of the ions in a toroidal annulus. The energy waits at the nodes of the mesh until two
+# particles are near, whose relative motion can take it.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
+include("support/heated_annulus.jl")
+
+# The velocities at one node after their thermal part has gained the energy `work`.
+function warmed(velocities, weights, mass, work)
+    m = mass .* big.(weights)
+    bulk = map(v -> sum(m .* v) / sum(m), velocities)
+    thermal = sum(map((v, u) -> sum(m .* (v .- u) .^ 2), velocities, bulk)) / 2
+    factor = sqrt(1 + BigFloat(work) / thermal)
+    return map((v, u) -> u .+ factor .* (v .- u), velocities, bulk)
+end
+
+@testset "Ions near one node take its energy, $T" for T in (Float32, Float64)
+    mesh = ring(T)
+    drift = (1 / 4, -1 / 8, 1 / 2)
+    # The node, the distance from it in cells, the weight and the velocity of each ion.
+    rows = (
+        # Warm ions at the node (2, 1, 1). A tie goes to the first node, and the angles wrap.
+        ((2, 1, 1), (0, 0, 0), 1 / 2, (1 / 4, 0, 1 / 8)),
+        ((2, 1, 1), (1 / 2, 1 / 4, 0), 1 / 4, (-1 / 2, 3 / 8, 0)),
+        ((1, 1, 3), (3 / 4, 0, 3 / 4), 1, (1 / 8, -1 / 4, 1)),
+        # Cold ions at (2, 2, 2). By falling weight they form the groups {4, 6} and {5, 7}.
+        ((2, 2, 2), (0, 0, 0), 1 / 2, drift),
+        ((2, 2, 2), (1 / 8, 0, 0), 1 / 2, drift),
+        ((2, 2, 2), (0, 1 / 8, 0), 1 / 4, drift),
+        ((2, 2, 2), (0, 0, 1 / 8), 1 / 8, drift),
+        # One ion alone at (2, 3, 3), and one beside an ion without weight at (3, 2, 1).
+        ((2, 3, 3), (0, 0, 0), 1, drift),
+        ((2, 2, 1), (3 / 4, 0, 0), 1, drift),
+        ((2, 2, 1), (3 / 4, 0, 0), 0, (0, 0, 0)),
+        # Two ions on the inner wall at (1, 1, 2).
+        ((1, 1, 2), (0, 0, 0), 1, drift),
+        ((1, 1, 2), (0, 0, 0), 1, (0, 0, 0)),
+        # Two ions at (1, 3, 1), whose energy is too small to change a velocity.
+        ((1, 3, 1), (1 / 4, 0, 0), 1, drift),
+        ((1, 3, 1), (1 / 4, 0, 0), 1, (1, 1, 1)),
+    )
+    ions = ParticleSet{3,T}(length(rows); q = 1, m = 3)
+    for (p, (node, offset, weight, velocity)) in enumerate(rows), d = 1:3
+        ions.x[d][p] = mesh.op.coordinates[d][node[d]] + T(offset[d]) * mesh.dx[d]
+        ions.v[d][p] = velocity[d]
+        ions.weight[p] = weight
+    end
+    before = map(copy, ions.v)
+    power = Q[0 0 0 0; 1//4 1//2 1//8 0; 0 1//16 0 0]
+    pending = zeros(Q, mesh.n)
+    pending[2, 1, 1], pending[1, 1, 2] = 1 // 32, 1 // 64
+    pending[1, 3, 1] = 1 // big(2)^200
+    opening, exposure = copy(pending), Q(1 // 8)
+    available = [pending[I] + exposure * power[I[1], I[2]] for I in CartesianIndices(pending)]
+
+    left, opened, work = H._tah_ion_rf_apply!(ions, mesh, power, pending, exposure)
+    @test pending == opening && isequal(opened, before)
+    released = [CartesianIndex(2, 1, 1), CartesianIndex(2, 2, 2)]
+    @test work.ideal == sum(available[released])
+    available_after = copy(available)
+    available_after[released] .= 0
+    @test left == available_after
+    @test map(v -> v[8:end], ions.v) == map(v -> v[8:end], before)
+
+    hot = warmed(map(v -> v[1:3], before), ions.weight[1:3], 3, available[2, 1, 1])
+    @test map(v -> v[1:3], ions.v) == map(v -> T.(v), hot)
+    # The masses 9/4 and 15/8 of the groups part along the axis with the relative speed
+    # sqrt(2W/mu).
+    first_mass, second_mass = big(9 / 4), big(15 / 8)
+    total = first_mass + second_mass
+    speed = sqrt(2 * BigFloat(available[2, 2, 2]) * total / (first_mass * second_mass))
+    expected = drift[3] .+ speed / total .* [second_mass, -first_mass, second_mass, -first_mass]
+    @test ions.v[3][4:7] == T.(expected)
+    @test map(v -> v[4:7], ions.v[1:2]) == map(v -> v[4:7], before[1:2])
+
+    # The record holds the changes of the stored velocities, which are close to the ideal ones.
+    masses = 3 .* Q.(ions.weight)
+    change(f) = sum(masses .* (f(map(a -> Q.(a), ions.v)) .- f(map(a -> Q.(a), before))))
+    @test work.stored == change(v -> sum(a -> a .^ 2, v)) / 2
+    @test work.momentum == ntuple(d -> change(v -> v[d]), 3)
+    @test abs(work.stored - work.ideal) <= 32 * eps(T)
+    @test maximum(abs, work.momentum) <= 32 * eps(T)
+end
+
+@testset "The stored work has no systematic error in $T" for T in (Float32, Float64)
+    rng = Xoshiro(11)
+    for thermal in (0, 1 / 8)
+        p = ParticleSet{3,T}(6; q = 1, m = 2)
+        p.weight .= T[1, 2, 3, 1, 2, 3] ./ 4
+        foreach(v -> v .= T(0.1) .+ T(thermal) .* randn(rng, T, 6), p.v)
+        work = Q(1 // 10)
+        receipt = H._tah_ion_rf_deposit!(p, collect(1:6), work, Q(p.m), map(copy, p.v))
+        @test receipt.ideal == work
+        # Correct rounding left less than 0.4 eps in an exact calculation over 300 seeds.
+        errors = Float64.(abs.([receipt.stored - work; receipt.momentum...]) ./ 4eps(T))
+        @test all(<=(1), errors)
+    end
+end
+
+const STEP, SITE = 1 / 1024, (2, 2, 2)
+# The launch lasts one and a half steps. All its power in the annulus goes to one ring of nodes.
+const RATE, LIMIT = Q(1 // 16), 3Q(STEP) / 2
+function source()
+    power = zeros(Q, 3, 4)
+    power[2, 2] = RATE
+    # The third population, with the charge 3 and the mass 5, is the second one of the ray.
+    receiver, shares = (3, 2, 3.0, 5.0), (Q(1 // 4), 3RATE, Q(1 // 64))
+    geometry = H._tah_rf_geometry(ring())
+    return H._TAHIonRFHeating{Float64}(geometry, receiver..., power, shares..., 1, nothing, LIMIT)
+end
+# One ion waits at the site. The other crosses into it along the torus in the third step.
+function pair()
+    mesh, markers = ring(), ParticleSet{3,Float64}(2; q = 3, m = 5)
+    node = ntuple(d -> mesh.op.coordinates[d][SITE[d]], 3)
+    foreach(d -> markers.x[d] .= node[d] + mesh.dx[d] / 8, 1:3)
+    edge = (markers.x[1][1], markers.x[2][1], node[3] + mesh.dx[3] / 2)
+    reach = mesh.dx[3] / 1024
+    chord = to_cartesian(mesh, edge .+ (0, 0, reach)) .- to_cartesian(mesh, edge)
+    speed = 1 / 4
+    markers.x[3][2] = edge[3] + 5 / 2 * STEP * speed * reach / hypot(chord...)
+    foreach((v, c) -> v .= (0, -speed * c / hypot(chord...)), markers.v, chord)
+    markers.weight .= (2.0^-10, 2.0^-9)
+    markers.id .= 101:102
+    return markers
+end
+function stepped(count, ion_rf_heating = source())
+    run = annulus(; others = [pair()], ion_rf_heating)
+    foreach(_ -> step!(run..., STEP), 1:count)
+    return run
+end
+report(run) = toroidal_annulus_diagnostics(run...).ion_rf_heating
+
+@testset "The energy of a spent launch waits for a second ion" begin
+    run, cold = stepped(0), stepped(0, nothing)
+    moved((st, species)) = contents(st.beta, st.fields, species)
+    for k = 1:2
+        foreach(r -> step!(r..., STEP), (run, cold))
+        # A single ion cannot take heat, so it moves as without heating.
+        @test isempty(differences(moved(run), moved(cold)))
+        result, exposure = report(run), min(k * Q(STEP), LIMIT)
+        waiting = zeros(Q, 3, 4, 3)
+        waiting[2, 2, :] .= exposure * RATE
+        @test result.pending_energy == waiting
+        @test iszero(result.cumulative_work.ideal)
+        @test result.launch_reservoir.remaining_energy == (LIMIT - exposure) / 4
+        partition = result.cumulative_partition
+        @test partition.mapped_absorption == 3 * RATE * exposure
+        @test partition.outside_absorption == exposure / 64
+        @test partition.launched == exposure / 4
+    end
+    # No energy arrives in the third step, which releases the waiting share.
+    foreach(r -> step!(r..., STEP), (run, cold))
+    result, ions, twin = report(run), run[2][3], cold[2][3]
+    @test iszero(result.last_exposure)
+    @test result.last_work.ideal == result.cumulative_work.ideal == RATE * LIMIT
+    @test iszero(result.pending_energy[SITE...]) && result.total_pending == 2 * RATE * LIMIT
+    @test ions.x == twin.x
+    @test map(p -> p.v, run[2][1:2]) == map(p -> p.v, cold[2][1:2])
+    @test ions.v == map(v -> Float64.(v), warmed(twin.v, twin.weight, 5, RATE * LIMIT))
+    @test iszero(toroidal_annulus_diagnostics(run...).accounting_defect)
+end
+
+@testset "A restart keeps the waiting energy" begin
+    advance!(st, species) = step!(st, species, STEP)
+    phase(new, path...) = put(new, :ion_rf_phase, path...)
+    # The first file is written before the release, and the second one after it.
+    check_restart(() -> stepped(1), advance!)
+    check_restart(
+        () -> stepped(2),
+        advance!;
+        refused = [
+            "schema/phase" => put(raise, :schema),
+            "ion RF phase differs" => phase(nothing),
+            "differs from the represented clock" => phase(raise, :elapsed),
+            "invalid annular ion RF pending grid" => phase(-, :pending),
+            "invalid annular ion RF endpoint work" => phase(-, :last_work, :ideal),
+            "differ from mapped absorption" => phase(raise, :last_work, :ideal),
+            "velocity differs from its population" => phase(nothing, :before),
+            "ledger is inconsistent" => phase(raise, :last_work, :stored),
+            "differ from replay" => phase(raise, :before, 1, 1),
+        ],
+    )
+    unused = phase(map(copy, stepped(0)[2][3].v), :before)
+    check_damage(stepped(1), "has an unused opening velocity" => unused)
+end
+
+@testset "The receiver must be the population of the ray" begin
+    heavier = pair()
+    heavier.m = 6
+    heated(others...) = annulus(; others, ion_rf_heating = source())
+    check_inputs(
+        "requires a selected population" => () -> heated(),
+        "charge and mass differ" => () -> heated(heavier),
+    )
+end
