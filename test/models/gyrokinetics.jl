@@ -4,7 +4,10 @@ const H = HybridPlasmaPIC
 const Q = H._exact_rational
 
 # One rounding costs half a unit in the last place. The compensated products add a little.
-rounded_once(value, exact) = abs(Q(value) - exact) <= Q(eps(value)) * 501 // 1000
+function rounded_once(value, exact)
+    iszero(value) && return iszero(exact)
+    return abs(Q(value) - exact) <= Q(eps(value)) * 501 // 1000
+end
 
 function cross(a, b)
     product(i, j) = Q(a[i]) * Q(b[j]) - Q(a[j]) * Q(b[i])
@@ -37,8 +40,10 @@ direction(rng) = Tuple(shuffle(rng, [3, 4, 0]) .* rand(rng, (-1, 1), 3))
         curvature = curvature_drift(vpar, q, m, B, κ)
         parallel = Q(m) * Q(vpar)^2
         @test all(rounded_once.(curvature, parallel / Q(q) / strength^2 .* cross(B, κ)))
+        # The sum rounds the scaled terms, their sum and the result.
         total = drift_velocity(; vpar, vperp, q, m, E, B, gradB, κ)
-        @test all(rounded_once.(total, Q.(electric) .+ Q.(gradient) .+ Q.(curvature)))
+        exact = Q.(electric) .+ Q.(gradient) .+ Q.(curvature)
+        @test all(abs.(Q.(total) .- exact) .<= 3Q(eps(T)) / 2 .* abs.(exact))
 
         # The push uses the magnetic moment and rounds only the final position and velocity.
         drift = cross(E, B) .+ (Q(μ) .* cross(B, gradB) .+ parallel .* cross(B, κ)) ./ Q(q)
