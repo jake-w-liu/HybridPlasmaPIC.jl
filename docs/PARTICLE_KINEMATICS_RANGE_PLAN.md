@@ -214,24 +214,22 @@ reinterpreted as hidden momentum.
 
 ## Verification
 
-- `test/test_particle_kinematics_range.jl` (with `test/particle_kinematics/`)
-  keeps 10⁵ ordinary inputs per IEEE type and compares Boris, relativistic
-  Boris, priming, predictor, ES priming and drift bitwise against the original
-  formulas. For relativistic priming, an independent 4096-bit reference
-  classifies the output: `β² <= 1/2` keeps the original bits and faster
-  outputs must equal the independently rounded stage. Range witnesses agree
-  with exact or 4096-bit references within four ulps; unresolved `dt` is
-  rejected without state change.
-- `test/test_boris_accuracy.jl`, `test/test_native_device_factors.jl`,
-  `test/test_model_factor_admission.jl` and `test/test_io_hybrid_factors.jl`
-  cover factor admission and checkpoint factor checks.
-- `test/test_relativistic_validation.jl`, `test/test_relativistic_output_closure.jl`
-  and `test/test_relativistic_species_factors.jl` cover the velocity domain,
-  output publication, rollback and relativistic factors.
+- `test/particles/kinematics_range.jl` compares drifts, Lorentz factors and
+  Euler half steps of ordinary and extreme numbers with exact rational values.
+  A result keeps the bits of the plain formula if that is within four ulps, and
+  otherwise is the exact value, rounded once. The file also checks each batch
+  certificate on both sides of its limits, and the velocity domain.
+- `test/particles/boris_accuracy.jl` and
+  `test/particles/relativistic_boris_accuracy.jl` do the same for the kicks.
+  Relativistic priming is compared with a 512-bit reference: up to `β² = 1/2`
+  within four ulps, and beyond it with the reference, rounded once.
+- `test/test_native_device_factors.jl`, `test/test_model_factor_admission.jl`
+  and `test/test_io_hybrid_factors.jl` cover factor admission and checkpoint
+  factor checks. `test/models/empic.jl` covers the rollback of a step in which a
+  particle reaches the speed of light.
 - The manual workflow **Relativistic normal accuracy observation**
   (`.github/workflows/relativistic-normal-diagnostic.yml`, latest stable
   Julia 1.x) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares
-  kick and priming stages for a fixed input corpus (derived from
-  `test/test_boris_accuracy.jl`) against independent 512- and 1024-bit Cayley
-  references. A zero exit means the observation completed, not that every row
-  passed.
+  kick and priming stages for a fixed input corpus against independent 512-
+  and 1024-bit Cayley references. A zero exit means the observation completed,
+  not that every row passed.

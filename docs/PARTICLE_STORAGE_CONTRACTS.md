@@ -32,8 +32,7 @@ CPU and Metal share the `_check_gathered_field_storage` preflight, which
 revalidates particle storage in case a component was resized. Rejection comes
 before CPU mutation or Metal launch, including zero-step calls.
 
-Tests: `test/test_gathered_field_storage.jl`,
-`test/test_gathered_midpoint_storage.jl`; on Metal,
+Tests: `test/particles/boris.jl`; on Metal,
 `test/test_gathered_field_metal.jl` and `test/test_gathered_midpoint_metal.jl`
 (run from `test/test_gpu_backend.jl`).
 
@@ -90,7 +89,7 @@ growth for both the electron and ion destinations and reject shared backing
 between them before reserving IDs, changing primaries or appending. Calls with
 no births keep the no-growth path.
 
-Tests: `test/test_particle_growth.jl`, `test/test_ionization_growth_alias.jl`.
+Tests: `test/particles/particle_set.jl`, `test/test_ionization_growth_alias.jl`.
 
 ## Migration
 
@@ -138,5 +137,4 @@ the global move count and reductions in both costs.
 | Float64 | 4,096 | 9,119,208 | 8,429,976 | 4,479 | 376 |
 | Float64 | 32,768 | 24,910,528 | 19,400,704 | 33,123 | 348 |
 
-Tests: `test/test_migration_storage.jl`, `test/test_migration_storage_mpi.jl`,
-`test/test_periodic_migration.jl`, `test/test_periodic_migration_mpi.jl`.
+Tests: `test/particles/migration.jl` and, on MPI ranks, `test/mpi/transport.jl`.

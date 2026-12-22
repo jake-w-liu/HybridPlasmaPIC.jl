@@ -3,7 +3,7 @@ using HybridPlasmaPIC, LinearAlgebra
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
-# Existing normal-range nonrelativistic failures from test_boris_accuracy.jl.
+# Numbers within the range for which the plain nonrelativistic kick misses the accuracy.
 # This finite-c adaptation is an unverified candidate until this script runs.
 const ROWS = (
     (0x3e80, 0x39d7, (0x38b0, 0x3d4c, 0xbe81), (0x3a90, 0xb8e1, 0xbdc8), (0x3e7a, 0x3eb6, 0x3ffc)),

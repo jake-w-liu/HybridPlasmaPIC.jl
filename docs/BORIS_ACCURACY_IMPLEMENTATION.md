@@ -3,8 +3,9 @@
 This is the numerical contract for nonrelativistic CPU Boris kicks and the
 explicit Euler kicks used for priming and prediction. Source:
 `src/particles/boris.jl` and `src/particles/boris_accuracy.jl`. Tests:
-`test/test_boris_accuracy.jl`. The related range contract for charge, mass
-and relativistic kinematics is in
+`test/particles/boris_accuracy.jl` for the Boris kick and
+`test/particles/kinematics_range.jl` for the Euler kicks. The related range
+contract for charge, mass and relativistic kinematics is in
 [PARTICLE_KINEMATICS_RANGE_PLAN.md](PARTICLE_KINEMATICS_RANGE_PLAN.md).
 
 ## Boris kick
