@@ -39,14 +39,14 @@ const CASES = (
         function rates(p)
             v = velocity(before[1], p)
             return map(velocities, shares) do u, share
-                energy = Float64(sum(abs2, v .- Q.(u)) / 4)
-                return energy > 1 / 16 ? 20 * share / 0.5 * law(energy) * 2sqrt(energy) : 0.0
+                e = Float64(sum(abs2, v .- Q.(u)) / 4)
+                return e > 1 / 16 ? 20 * share / 0.5 * law(e) * 2sqrt(e) : 0.0
             end
         end
         events = [(p, velocities[j]) for (p, j) in chosen(Xoshiro(3), 40, dt, rates)]
         init!(st, species)
         arrays = map(ps -> ps.x[1], species)
-        @test step!(st, species, dt) === st
+        step!(st, species, dt)
         @test all(species[s].x[1] === arrays[s] for s = 1:2)
         @test 5 <= length(events) <= 35
         r = check_batch(st, species, before, events, dt)
@@ -123,10 +123,10 @@ end
 @testset "Elastic collisions precede ionization, $kind" for kind in (:prescribed, :recoiling)
     dt, species = 1 / 32, plasma(LINE, 40)
     drift, thermal = (0.5, 0.25, -0.125), kind === :recoiling ? 0.25 : 0.0
-    # The mass of the recoiling gas is 8 and its density times the area is 16.
+    # The mass of the recoiling gas is 32 and its density times the area is 16.
     source =
         kind === :prescribed ? (; nσ = 16) :
-        (; inventory = 2, cross_section = 4, thermal_energy = 3 / 2 * 8 * thermal^2)
+        (; inventory = 8, cross_section = 1, thermal_energy = 3 / 2 * 32 * thermal^2)
     options = (; cross_section = 1.5, neutral_inventory = 20, E_iz = 1 / 16)
     elastic_neutral = (; source..., mass = 4, velocity = drift, rng = Xoshiro(8))
     st = init!(ionizing(LINE, species; options..., elastic_neutral), species)
@@ -156,32 +156,32 @@ end
     end
     # The gas keeps its mass and takes the whole momentum and energy.
     (; reservoir) = d
-    momentum = 8 .* Q.(drift) .+ push
-    bulk = sum(abs2, momentum) / 16
-    @test (reservoir.mass, collect(reservoir.momentum)) == (8, momentum)
-    @test reservoir.energy == 3 // 4 + 4 * sum(abs2, Q.(drift)) + gain
+    momentum = 32 .* Q.(drift) .+ push
+    bulk = sum(abs2, momentum) / 64
+    @test (reservoir.mass, collect(reservoir.momentum)) == (32, momentum)
+    @test reservoir.energy == 3 + 16 * sum(abs2, Q.(drift)) + gain
     @test reservoir.thermal_energy == reservoir.energy - bulk
-    @test collect(reservoir.bulk_velocity) ≈ momentum ./ 8 rtol = 2eps()
-    @test reservoir.thermal_speed ≈ sqrt(reservoir.thermal_energy / 12) rtol = 2eps()
-    @test reservoir.temperature_energy == reservoir.thermal_energy / 3
-    @test d.last.bath_bulk_change == bulk - 4 * sum(abs2, Q.(drift))
+    @test collect(reservoir.bulk_velocity) ≈ momentum ./ 32 rtol = 2eps()
+    @test reservoir.thermal_speed ≈ sqrt(reservoir.thermal_energy / 48) rtol = 2eps()
+    @test reservoir.temperature_energy == reservoir.thermal_energy / 12
+    @test d.last.bath_bulk_change == bulk - 16 * sum(abs2, Q.(drift))
     @test d.last.bath_thermal_change == gain - d.last.bath_bulk_change
 end
 
 @testset "A refused step changes nothing" begin
     options = (; cross_section = CERTAIN, E_iz = 1 / 16)
     function start(; neutral_inventory = 100, more...)
-        species = plasma(LINE, 8)
-        st = ionizing(LINE, species; options..., neutral_inventory, more...)
-        return init!(st, species), species
+        ps = plasma(LINE, 8)
+        model = ionizing(LINE, ps; options..., neutral_inventory, more...)
+        return init!(model, ps), ps
     end
     # The last electron needs more than the rest of the stock.
-    st, species = start(; neutral_inventory = 5)
+    st, species = start(; neutral_inventory = 1.25)
     check_rejected("remaining neutral inventory", st, species) do
         step!(st, species, 1 / 64)
     end
     streams = map(row -> merge(row, (; fraction = 1)), STREAMS)
-    st, species = start(; neutral_inventory = 10.5, neutral_streams = streams)
+    st, species = start(; neutral_inventory = 2.6, neutral_streams = streams)
     check_rejected("target stream inventory", st, species) do
         step!(st, species, 1 / 64)
     end

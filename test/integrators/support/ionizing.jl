@@ -23,7 +23,7 @@ function plasma(g::FourierGrid{D,T}, n; speed = 1, spread = 0.3, seed = 1) where
     electrons, ions = map([(-1, 1 / 2), (1, 3)]) do (q, m)
         ps = ParticleSet{D,T}(n; q = q / 8, m)
         foreach(copyto!, ps.x, places)
-        ps.weight .= 1 .+ (1:n) .// 16
+        ps.weight .= (16 .+ (1:n)) .// 64
         return ps
     end
     foreach((v, u) -> v .= u .+ T(spread) .* randn!(rng, v), electrons.v, (T(speed), 0, 0))
