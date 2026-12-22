@@ -6,6 +6,7 @@
 #
 #   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl BASELINE
 #
+# The baseline of the recorded results is 438544a3, which sums the ions with rational numbers.
 # Times are observations without a gate. Both revisions must reach the same bits.
 # Further processes print sampled profiles of the current revision's Float64 steps and time
 # one field advance with each model of the electron pressure.

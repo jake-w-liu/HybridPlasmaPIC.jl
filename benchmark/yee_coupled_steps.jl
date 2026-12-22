@@ -1,6 +1,7 @@
-# Remote observation through the existing yee-electromagnetic-pic manual suite.
-# Reports complete public steps, allocation traffic and GC metadata, without
-# performance thresholds. Initialization/checkpoints/logging are not timed.
+# Time and allocation of complete public steps of the bounded Yee models, with the work of the
+# garbage collector. There is no threshold. Initialization and checkpoints are not timed.
+#
+#   julia --threads=1 --project=. benchmark/yee_coupled_steps.jl
 module ClosedYeeStepCostObservation
 using HybridPlasmaPIC, SHA
 const H = HybridPlasmaPIC
@@ -216,7 +217,6 @@ function run_observation()
         flush_to_zero = get_zero_subnormals(),
         runner_os = get(ENV, "RUNNER_OS", nothing),
         runner_arch = get(ENV, "RUNNER_ARCH", nothing),
-        suite = get(ENV, "IMPLEMENTATION_SUITE", nothing),
         phase = :warmed_matched_fixed_dt,
         profiles = 13,
         samples = 3,

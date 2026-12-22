@@ -5,6 +5,7 @@
 #
 #   julia --threads=1 --project=. benchmark/shock_cn_steps.jl BASELINE
 #
+# The baseline of the recorded results is ce52836b, the first solver with implicit fields.
 # Times are observations without a gate. Both revisions must reach the same state.
 using Serialization
 

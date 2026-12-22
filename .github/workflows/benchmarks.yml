@@ -1,0 +1,133 @@
+name: Benchmarks
+
+# Run scripts of benchmark/ on hosted runners, one job each. The header of a script states what
+# it measures and its arguments. The log holds the results. A script that writes files gets the
+# directory "results", which is kept as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      scripts:
+        description: JSON list of scripts below benchmark/ with their arguments, such as ["particle_kicks.jl baseline"]
+        type: string
+        default: ''
+      baselines:
+        description: Commits to compare with, separated by blanks. Their directories are baseline, baseline2 and so on
+        type: string
+        default: ''
+      ranks:
+        description: Number of MPI ranks, or 0 for a script without MPI
+        type: string
+        default: '0'
+      options:
+        description: Julia options, such as --heap-size-hint=6G
+        type: string
+        default: ''
+      variables:
+        description: Environment variables for the scripts, such as ENERGY_SIDE=32
+        type: string
+        default: ''
+      tps_papers:
+        description: Run the Python tests of benchmark/tps_papers
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  JULIA_CPU_TARGET: haswell,-rdrnd # As in the main workflow, whose cache these jobs restore.
+  JULIA_NUM_THREADS: '1'
+  OPENBLAS_NUM_THREADS: '1'
+
+jobs:
+  script:
+    name: ${{ matrix.script }}
+    if: ${{ inputs.scripts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ${{ fromJSON(inputs.scripts || '["none"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Comparisons need older commits.
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+          cache-name: "julia-cache;workflow=HybridPlasmaPIC CI;job=test;cpu=haswell;julia=1"
+          include-matrix: 'false'
+      - name: Prepare the packages and the baselines
+        shell: bash
+        env:
+          SCRIPT: ${{ matrix.script }}
+          BASELINES: ${{ inputs.baselines }}
+        run: |
+          set -euo pipefail
+          lscpu | grep 'Model name'
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          script=benchmark/${SCRIPT%% *}
+          number=
+          for commit in $BASELINES; do
+            git worktree add --detach "baseline$number" "$commit"
+            # Some scripts start Julia in the older checkout, which then needs the same packages.
+            if grep -q shared_environment.jl "$script"; then
+              julia benchmark/shared_environment.jl "baseline$number"
+              julia --project="baseline$number" -e 'using Pkg; Pkg.instantiate(); using HybridPlasmaPIC'
+            fi
+            number=$(( ${number:-1} + 1 ))
+          done
+          # The package loads the pencil packages only on request.
+          if grep -q PencilFFTs "$script"; then
+            julia --project="$RUNNER_TEMP/pencils" -e '
+              using Pkg
+              Pkg.develop(path = pwd())
+              Pkg.add(["MPI", "PencilArrays", "PencilFFTs"])'
+            echo "PROJECT=$RUNNER_TEMP/pencils" >> "$GITHUB_ENV"
+          fi
+      - name: Run the script
+        shell: bash
+        env:
+          SCRIPT: ${{ matrix.script }}
+          RANKS: ${{ inputs.ranks }}
+          OPTIONS: ${{ inputs.options }}
+          VARIABLES: ${{ inputs.variables }}
+        run: |
+          set -euo pipefail
+          julia=(julia --startup-file=no --project="${PROJECT:-.}" $OPTIONS benchmark/$SCRIPT)
+          if (( RANKS > 0 )); then
+            julia=(julia --project=. -e 'import MPI; run(`$(MPI.mpiexec()) $ARGS`)' -- -n "$RANKS" "${julia[@]}")
+          fi
+          # A runner without free memory loses its connection and its log. This limit stops only
+          # Julia instead.
+          sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+            -p MemoryMax=14G -p MemorySwapMax=0 -- \
+            env HOME="$HOME" PATH="$PATH" $VARIABLES "${julia[@]}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-${{ strategy.job-index }}
+          path: results
+          if-no-files-found: ignore
+
+  tps-papers:
+    name: Tools of the TPS papers
+    if: ${{ inputs.tps_papers }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Run the Python tests
+        run: |
+          python -m pip install numpy scipy mpmath matplotlib
+          for dir in benchmark/tps_papers{,/forecast,/p2physics,/p2pulse,/prepare,/surfacewave,/trapped}; do
+            python -BO -m unittest discover -s "$dir" -p 'test_*.py' -v
+          done

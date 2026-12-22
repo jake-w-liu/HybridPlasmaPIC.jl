@@ -5,6 +5,7 @@
 #
 #   julia --threads=1 --project=. benchmark/particle_kicks.jl BASELINE
 #
+# The baseline of the recorded results is 14309937, before the check of each particle.
 # Times are observations without a gate. Both revisions must reach the same bits.
 using Serialization
 
