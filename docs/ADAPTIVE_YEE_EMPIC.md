@@ -670,13 +670,18 @@ to rebuild the saved hierarchy on the same base and domain.
   laws and emission laws.
 - One shared particle clock. Multirate magnetic kicks use level intervals.
 - No accelerator or distributed backend.
-- [`test_adaptive_yee_open_empic.jl`](../test/test_adaptive_yee_open_empic.jl)
-  checks prescribed and thermal launches, and
-  [`test_adaptive_yee_walls.jl`](../test/test_adaptive_yee_walls.jl) checks
-  wall reflection, sheath and thermal re-emission, media, conductors,
-  regridding and multirate steps. The launch checks
-  [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443248317)
-  at `e336a04f`, and the second file
-  [passed 221 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50458365529)
-  at `e9394ae4`. See F22 in
-  [the support matrix](OPENCODE_SUPPORT_MATRIX.md).
+
+## Tests
+
+- [`adaptive_yee_empic.jl`](../test/models/adaptive_yee_empic.jl): orbits in
+  uniform fields, charge and current in each kind of medium, reversed motion,
+  groups of steps, new meshes and the adaptation.
+- [`adaptive_yee_empic_walls.jl`](../test/models/adaptive_yee_empic_walls.jl):
+  exact bounce paths, rough walls, thermal and sheath emission, also with two
+  rates.
+- [`adaptive_yee_empic_open.jl`](../test/models/adaptive_yee_empic_open.jl):
+  collected particles, prescribed launches and thermal inflow.
+- [`adaptive_yee_empic_restart.jl`](../test/models/adaptive_yee_empic_restart.jl):
+  every kind of checkpoint, archives and files of the versions 9 and 10.
+
+F22 in [the support matrix](OPENCODE_SUPPORT_MATRIX.md) lists the cases.

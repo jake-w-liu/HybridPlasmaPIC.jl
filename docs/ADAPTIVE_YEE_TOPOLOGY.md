@@ -64,5 +64,5 @@ This complex underlies the
 [charge-conserving sourced solver](ADAPTIVE_MAXWELL_SOURCED.md),
 [adaptive Yee EMPIC](ADAPTIVE_YEE_EMPIC.md) and the
 [adaptive Yee hybrid PIC](ADAPTIVE_YEE_HYBRID_PIC.md).
-`test/test_adaptive_maxwell.jl` checks the exact Stokes and Gauss identities
-on a refined complex.
+`test/meshes/adaptive_yee_topology.jl` checks the exact Stokes and Gauss
+identities on a refined complex.

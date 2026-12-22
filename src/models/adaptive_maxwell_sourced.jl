@@ -627,7 +627,7 @@ function step_maxwell!(
         before = candidate.modified_before
         work, roundoff = candidate.current_work, candidate.roundoff_work
         for i = 2:count
-            clock = _amv_advance_clock(candidate.time::T, candidate.step, h::T)
+            clock = _validated_step_clock(candidate.time::T, candidate.step, h::T)
             charge, material_charge, candidate, receipt = _ams_substep(
                 model,
                 h,

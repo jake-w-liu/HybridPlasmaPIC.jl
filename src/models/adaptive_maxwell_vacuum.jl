@@ -320,13 +320,7 @@ function _amv_positive_clock(model::AdaptiveMaxwellVacuum{T}, tau::T) where {T}
         throw(ArgumentError("adaptive Maxwell requires a fixed represented duration"))
     tau < maxwell_cfl(model) ||
         throw(ArgumentError("adaptive Maxwell duration exceeds the strict stability bound"))
-    return _amv_advance_clock(model.time, model.step, tau)
-end
-
-function _amv_advance_clock(time::T, step::Int, tau::T) where {T<:Union{Float32,Float64}}
-    after, next = _validated_step_clock(time, step, tau)
-    after > time || throw(ArgumentError("adaptive Maxwell clock must advance strictly"))
-    return after, next
+    return _validated_step_clock(model.time, model.step, tau)
 end
 
 function _amv_subcycle_phase(model::AdaptiveMaxwellVacuum{T}, dt, count::Int) where {T}

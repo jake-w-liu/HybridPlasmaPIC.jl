@@ -242,5 +242,6 @@ chain but keeps cumulative mesh work.
 
 All field time steps are global. Call `adapt!` at a completed boundary
 when the leaf energy indicator calls for refinement. CPU Float32/Float64 only.
-`test/test_adaptive_maxwell.jl` checks charge and work for a current across a
-refinement interface, a uniform conductor and the ion orbit in uniform fields.
+`test/models/adaptive_maxwell_sourced.jl` checks charge, Ampère's law and work
+for currents in layered, diagonal and conducting media, new meshes, the
+adaptation and restarts.

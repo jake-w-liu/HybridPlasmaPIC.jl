@@ -120,9 +120,9 @@ solver also supports [regridding](#regridding-level-dependent-maxwell).
 Dispersive media and distributed
 or GPU execution are not implemented.
 
-`test/test_adaptive_maxwell.jl` checks cavity dispersion on uniform and
-refined meshes, the weak wave equation across an interface, leaf selection
-and multirate steps. It [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50452710133) at `40b4f41a`.
+`test/models/adaptive_maxwell_vacuum.jl` checks the dispersion of a cavity on
+uniform and refined meshes, uniform fields, the energy of each leaf, the weak
+wave equation across an interface and restarts.
 
 ## Level-dependent time stepping
 
@@ -320,8 +320,8 @@ Pending raw and archive schemas add 16 to the synchronized schema, including
 partitioned and remeshed runs. Restore checks the completed history on a
 detached hierarchy and replays the exact prefix before publication.
 A synchronized save retains its original format.
-`test/test_adaptive_maxwell.jl` compares split and full steps, raw and archive
-restart, and rejection of altered pending records. These checks
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50467510478) on Julia 1.13.5.
+`test/models/adaptive_maxwell_multirate.jl` compares interrupted and whole
+steps, and checks the order in time, new meshes, raw and archive restarts and
+the rejection of altered records.
 The [CUDA multirate solver](CUDA_ADAPTIVE_MAXWELL.md) saves at synchronized
 boundaries only.

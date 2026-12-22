@@ -2516,7 +2516,7 @@ function _aep_subcycle_locked!(
     for i = 2:count
         destination = source === first ? alternate : first
         candidate = result.field
-        clock = _amv_advance_clock(candidate.time::T, candidate.step, dt::T)
+        clock = _validated_step_clock(candidate.time::T, candidate.step, dt::T)
         if trace !== nothing
             emission =
                 _aep_prepare_emission(model, source, nothing, clock[2], h; old = emission, trace)
