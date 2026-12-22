@@ -277,7 +277,7 @@ end
         "drift requires finite" => warm(drift = (NaN, 0)),
         "temperature profile requires times" => warm(temperature = (; times = (0, 1))),
         "requires matching knots" => warm(temperature = profile((0, 1), pair[1:1])),
-        "profile times must strictly increase" => warm(temperature = profile((1, 0), pair)),
+        "profile times must strictly increase" => warm(temperature = profile((1, 1), pair)),
         "knots require 2 real components" => warm(drift = profile((0, 1), pair)),
         "scheduled_inflow requires particle_boundary" =>
             closed((; timed(SCHEDULED)..., capture_newborns = false)),
