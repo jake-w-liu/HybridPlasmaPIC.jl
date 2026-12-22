@@ -1,65 +1,15 @@
 # Preconditioners, failures, restarts and refused states of the implicit hybrid model.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/implicit_hybrid.jl")
 
-const CELLS, LENGTHS, STEP = (5, 3), (5 / 8, 1 / 2), 1 / 16
-const SPACING = LENGTHS ./ CELLS
-const VOLUME = prod(SPACING)
-const GUIDE, DRIFT, REST = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8), (0, 0, 0)
-
-# The same type of electrons conducts heat along and across the field, or not at all.
-conducting(along, across) = FieldAlignedSpitzerConductingElectrons(
-    5 / 3;
-    κ_parallel = along,
-    κ_perpendicular = across,
-    electron_mass = 1,
-    reference_temperature = 3 / 4,
-)
-const CONDUCTING, ADIABATIC = conducting(1 / 8, 1 / 32), conducting(0, 0)
-const GYROTROPIC = EvolvingCGLElectrons()
-
-# Fifteen ions with q = m = 1, one for each cell, and three with q = 2 and m = 3 carry a wave of
-# all quantities. Without the wave the plasma is uniform, and the three ions have no weight.
 # Heat conduction comes with a resistivity.
-function plasma(
-    closure = CONDUCTING;
-    wave = 1 / 4,
-    drift = DRIFT,
-    numbers = (15, 3),
-    ready = true,
-    resistivity = closure isa EvolvingCGLElectrons || closure === ADIABATIC ? 0 : 1 / 16,
-    options...,
-)
-    species = map((n, q, m) -> ParticleSet{2,Float64}(n; q, m), [numbers...], [1, 2], [1, 3])
-    for (s, p) in enumerate(species), i in eachindex(p.weight)
-        p.weight[i] = s == 1 ? VOLUME : wave * VOLUME / 4
-        cell = Tuple(CartesianIndices(CELLS)[i])
-        for d = 1:2
-            p.x[d][i] = SPACING[d] * (cell[d] - 1 / 2 + wave * sin(3i + d) / 3)
-        end
-        for c = 1:3
-            p.v[c][i] = drift[c] + wave * sin(i + 2c + s) / 2
-        end
-    end
-    grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
-    controls = (; nonlinear_rtol = 1e-4, max_newton = 60)
-    st = ImplicitHybridStepper(grid, model, CIC(), species; controls..., options...)
-    for j = 1:3, i = 1:5
-        st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4
-        st.fields.B[2][i, j] = GUIDE[2] + wave * sinpi(2i / 5) / 2
-        st.fields.B[3][i, j] = GUIDE[3] + wave * cos(i - 2j) / 2
-        st.fields.pe[i, j] = 1 / 2 + wave * sin(i + 2j) / 8
-        closure isa EvolvingCGLElectrons || continue
-        gyrotropic_electron_pressures(st).parallel[i, j] = 3 / 4 + wave * cos(2i - j) / 8
-    end
-    ready && init!(st, species)
-    return st, species
+function setup(closure = CONDUCTING; options...)
+    resistive = !(closure isa EvolvingCGLElectrons || closure === ADIABATIC)
+    return plasma(closure; resistivity = resistive ? 1 / 16 : 0, nonlinear_rtol = 1e-4, options...)
 end
 
-near(a, b, limit) = all(<=(limit), abs.(a .- b))
 scale!(arrays, factor) = foreach(a -> a .*= factor, arrays)
+drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
 
 # The matrix A of the linearized equations of one step from the present state, and the
 # approximate inverse N of it that the solver uses.
@@ -78,7 +28,7 @@ apply(A, s) = mul!(similar(s), A, s)
     # inverses are then exact for a change s of all fields, which are the last 60 unknowns, or
     # of the velocities of ions without weight, which are the 36 unknowns before them.
     function check_inverse(closure, preconditioner, rows; drift = DRIFT, subcycles = 1)
-        st, species = plasma(closure; wave = 0, preconditioner, drift, subcycles)
+        st, species = setup(closure; wave = 0, preconditioner, drift, subcycles)
         A, N = linearized(st, species, 1 / 4)
         checked = length(st.work.z) .- rows
         s = [i in checked ? sin(i) : 0.0 for i in eachindex(st.work.z)]
@@ -92,13 +42,18 @@ apply(A, s) = mul!(similar(s), A, s)
     end
     fields, velocities, isotropic = 0:59, 60:95, conducting(1 / 8, 1 / 8)
     hall, waves = check_inverse(ADIABATIC, :hall, fields; drift = REST)
-    advection, _ = check_inverse(isotropic, :hall_advection, fields)
+    advection, _ = check_inverse(aligned(1 / 8, 1 / 8), :hall_advection, fields)
     check_inverse(isotropic, :hall_advection_chain, fields; subcycles = 4)
     check_inverse(isotropic, :hall_advection_chain, velocities; subcycles = 4)
     chain, v = check_inverse(ADIABATIC, :boris_chain, velocities; subcycles = 4)
     # A sum of large numbers may be small. The second substep adds about 1 to -1/2 here.
     v .= [181 <= i <= 189 ? 1.0 : 190 <= i <= 198 ? -1 / 2 : 0.0 for i in eachindex(v)]
     @test near(apply(chain, floatmax() * v) / floatmax(), apply(chain, v), 8eps())
+    # Without a magnetic field, each of the four substeps adds the changes of those before it.
+    st, species = setup(ADIABATIC; wave = 0, preconditioner = :boris_chain, subcycles = 4)
+    scale!(st.fields.B, 0)
+    _, sums = linearized(st, species, 1 / 4)
+    @test apply(sums, one.(v)) == [repeat(1:4; inner = 45); repeat(1:4; inner = 9); ones(60)]
 
     wide = [i == 55 ? floatmax() / 4 : i == 56 ? 5e-324 : 0.0 for i = 1:114]
     check_inputs(
@@ -117,9 +72,35 @@ apply(A, s) = mul!(similar(s), A, s)
     )
 end
 
+@testset "The inverses hold for each wave in three dimensions" begin
+    # A wave b*exp(i*k*x) has the current J = i*k x b. In a plasma with the flow u and the field B,
+    # half a step of dB/dt = -curl(E) with E = -u x b - B x J/n + eta*J gives the matrix A of b.
+    skew(a) = [0 -a[3] a[2]; a[3] 0 -a[1]; -a[2] a[1] 0]
+    lengths, h, n = (1.0, 2.0, 4.0), 1 / 4, 2
+    for (preconditioner, u, η) in ((:hall, REST, 0), (:hall_advection, DRIFT, 1 / 16))
+        grid, model = FourierGrid((3, 3, 3), lengths), HybridModel(ADIABATIC; η)
+        ions = [ParticleSet{3,Float64}(1; q = 1, m = 1)]
+        st = ImplicitHybridStepper(grid, model, CIC(), ions; preconditioner)
+        (; old, midpoint, hall, advection) = st.work
+        for f in (old, midpoint)
+            fill!(f.n, n)
+            foreach(fill!, f.B, GUIDE)
+            foreach(fill!, f.ui, u)
+        end
+        st.work.h = h
+        H._implicit_hybrid_field_inverse(st)
+        inverse = preconditioner === :hall ? hall.inverse : advection.magnetic_inverse
+        for (mode, N) in pairs(inverse)
+            J = im * skew(2pi ./ lengths .* (0, 1, -1)[[Tuple(mode)...]])
+            A = I + h / 2 * J * (η * J - skew(u) - skew(GUIDE) * J / n)
+            @test near(transpose(reshape([N...], 3, 3)) * A, I(3), 1e-12)
+        end
+    end
+end
+
 @testset "Preconditioners stay bounded and are left out where they do nothing" begin
     uniform(closure, preconditioner; drift = REST) =
-        plasma(closure; wave = 0, drift, preconditioner)
+        setup(closure; wave = 0, drift, preconditioner)
     # In a very long step the inverse of a wave along x levels off at a fixed strength.
     for (closure, preconditioner, drift, rows, strength) in (
         (ADIABATIC, :hall, REST, 70:84, eps()^(1 / 2)),
@@ -148,7 +129,7 @@ end
     # vector for each of eight substeps, but only one in all when the chain is inverted.
     solutions = map((:identity => 8, :boris_chain => 1)) do (preconditioner, iterations)
         options = (; preconditioner, subcycles = 8, nonlinear_rtol = 1e-6)
-        st, species = plasma(ADIABATIC; wave = 0, options...)
+        st, species = setup(ADIABATIC; wave = 0, options...)
         species[2].v[1] .+= 1
         step!(st, species, 1 / 4)
         @test st.last_report.solver.linear_iterations == iterations
@@ -160,7 +141,7 @@ end
 @testset "A failed solve leaves the model unchanged" begin
     # Change a model and take a step h, or initialize the model once more.
     function check_failure(message, closure, h, change! = tuple; options...)
-        st, species = plasma(closure; options...)
+        st, species = setup(closure; options...)
         change!(st, species)
         action = h === nothing ? () -> init!(st, species) : () -> step!(st, species, h)
         check_rejected(action, message, st, species)
@@ -217,7 +198,7 @@ end
         ["conductive_direction", "nonzero magnetic direction"] => w -> w.z[[55, 70, 85]] .= 0,
         "exact_pressure_residual" => w -> w.exact_pressure_residual = 1,
     )
-        st, species = plasma()
+        st, species = setup()
         step!(st, species, STEP)
         change!(st.work)
         check_inputs(message => () -> H._implicit_hybrid_endpoint!(st))
@@ -228,16 +209,16 @@ end
     # The field may not fall below a bound just under its smallest value. It grows there during
     # the step, but the first difference quotients would lower it by up to 1e-8.
     options = (; subcycles = 2, preconditioner = :hall, nonlinear_rtol = 1e-12)
-    free, ions = plasma(GYROTROPIC; options...)
+    free, ions = setup(GYROTROPIC; options...)
     smallest = sqrt(minimum(sum(b -> b .^ 2, free.fields.B)))
     closure = EvolvingCGLElectrons(smallest * (1 - 5e-11))
-    bounded, others = plasma(closure; options...)
+    bounded, others = setup(closure; options...)
     step!(free, ions, STEP)
     step!(bounded, others, STEP)
     evaluations(st) = st.last_report.solver.residual_evaluations
     @test evaluations(free) < evaluations(bounded) <= evaluations(free) + 8
     @test near(stack(free.fields.B), stack(bounded.fields.B), 1e-10)
-    strict, ions = plasma(closure; max_jv_shrink = 0, options...)
+    strict, ions = setup(closure; max_jv_shrink = 0, options...)
     message = ["jv_domain", "magnetic magnitude is below minimum_B"]
     check_rejected(() -> step!(strict, ions, STEP), message, strict, ions)
 end
@@ -253,16 +234,13 @@ function edit(x, path...; changes...)
     return replaced(x; path[1] => edit(getfield(x, path[1]), path[2:end]...; changes...))
 end
 
-# The gain of the heating rises from 0 to 1 in one unit of time and falls back in another. The
-# power of 25 delivers 25*h^2/2 in the first step h and three times as much in the second.
-const PULSE = (times = (0, 1, 2), gains = (0, 1, 0))
-const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
+# The total power of 25 delivers 25*h^2/2 in the first step h and three times as much in the second.
 const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope = PULSE)
 
 @testset "Restarts continue heated electrons, and damaged files are refused" begin
     # The second step uses up the energy of the source.
     options = (; electron_heat_energy_limit = 1 / 10, subcycles = 2, preconditioner = :boris_chain)
-    heated(; numbers = (15, 3)) = plasma(; HEATING..., options..., numbers)
+    heated(; numbers = (15, 3)) = setup(; HEATING..., options..., numbers)
     advance!(st, species) = step!(st, species, STEP)
     solver(; changes...) = s -> edit(s, :last_report, :solver; changes...)
     pressure(; changes...) = s -> edit(s, :last_report, :pressure; changes...)
@@ -289,6 +267,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         "history must be finite and nonnegative" => s -> edit(s; last_dt = -1.0),
         "clock/history with last_dt <= time" => s -> edit(s; last_dt = 1.0),
         "half steps are not resolved" => s -> edit(s; last_dt = 5e-324),
+        "substep dt/subcycles must be at least" =>
+            s -> edit(edit(s; last_dt = 8e-308), :last_report, :solver; dt = 8e-308),
         "requires zero clock/history" => s -> edit(s; step = 0),
         "must match its completed clock/history" => s -> edit(s; step = 2),
         "invalid residual metrics" => solver(; velocity_residual = 1.0),
@@ -326,9 +306,11 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
     ]
     check_restart(heated, advance!; refused)
 
-    # A file may hold other particle numbers than the model that receives it.
+    # The old particles of the model that receives a file do not matter, nor does their number.
     st, species = heated()
     other, ions = heated(; numbers = (15, 0))
+    drop!(ions[1])
+    ions[1].m, ions[1].weight[1] = 2, NaN
     mktempdir() do directory
         path = joinpath(directory, "state")
         save_checkpoint(path, st, species)
@@ -343,7 +325,7 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
 end
 
 @testset "Restarts continue gyrotropic electrons, and damaged files are refused" begin
-    fresh() = plasma(GYROTROPIC; subcycles = 2, preconditioner = :hall)
+    fresh() = setup(GYROTROPIC; subcycles = 2, preconditioner = :hall)
     solver(; changes...) = s -> edit(s, :last_report, :solver; changes...)
     pressure(; changes...) = s -> edit(s, :last_report, :gyrotropic_pressure; changes...)
     unit = big(1) // 1
@@ -364,10 +346,10 @@ end
 end
 
 @testset "Invalid arguments are refused" begin
-    model(closure = CONDUCTING; options...) = () -> plasma(closure; ready = false, options...)
+    model(closure = CONDUCTING; options...) = () -> setup(closure; ready = false, options...)
     heat(power; options...) = model(; electron_heat_power_density = power, options...)
     pulse(times, gains) = heat(1; electron_heat_envelope = (; times, gains))
-    isothermal, (_, species) = IsothermalElectrons(1 / 2), plasma(; ready = false)
+    isothermal, (_, species) = IsothermalElectrons(1 / 2), setup(; ready = false)
     # Models and lists of species that skip the checks of their own constructors.
     function direct(closure = isothermal; list = species, coefficients = (0.0, 0.0, 1e-6, 0.0))
         hybrid = HybridModel(closure, coefficients...)
@@ -402,7 +384,7 @@ end
             model(GYROTROPIC; electron_heat_power_density = 1),
     )
     @test first(heat(0)()).external_heat === nothing
-    built = plasma()
+    built = setup()
     without_subnormals() do
         check_inputs(
             "implicit hybrid requires CPU Float32/64 nearest rounding" => direct(),
@@ -415,13 +397,12 @@ end
     advance!(st, species) = step!(st, species, STEP)
     # Change a model or its particles and use it. A change may also return another model.
     function check_damage(message, change!, action! = advance!; closure = CONDUCTING, options...)
-        st, species = plasma(closure; options...)
+        st, species = setup(closure; options...)
         changed = change!(st, species)
         model = changed isa ImplicitHybridStepper ? changed : st
         @test_throws message action!(model, species)
     end
-    drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
-    stepped, ions = plasma()
+    stepped, ions = setup()
     advance!(stepped, ions)
     small, exact = zeros(3, 3), zeros(Rational{BigInt}, 3, 3)
     scratch(st, _) = edit(st, :work; external_pressure_profile = zeros(Rational{BigInt}, CELLS))
@@ -449,6 +430,8 @@ end
             "has an electron heat phase" =>
                 (st, _) -> st.heat_phase = (elapsed = big(0) // 1, opening_time = 0.0),
             "owns electron heat profile scratch" => scratch,
+            "max_newton must be a nonnegative" =>
+                (st, _) -> edit(st, :controls; max_newton = -1),
             "binding storage differs" => (st, _) -> pop!(st._population_counts),
             "n storage differs" =>
                 (st, _) -> st.work.old = H.HybridFields{2,Float64}((3, 3)),
@@ -547,6 +530,6 @@ end
         check_damage("initialize implicit hybrid", tuple, action!; ready = false)
     end
     for action! in (started..., others...)
-        check_damage("concurrent or reentrant", (st, _) -> st.busy = true, action!)
+        check_damage("concurrent or reentrant", (st, _) -> H._acquire_implicit_hybrid!(st), action!)
     end
 end

@@ -1,64 +1,8 @@
 # Implicit midpoint ions, magnetic field and electron pressure on a periodic Fourier grid.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
-
-# One plasma serves every test. The cells are so small that one step turns the shortest
-# whistler by 20 radians, and only an implicit step stays stable.
-const CELLS, LENGTHS, STEP = (5, 3), (5 / 8, 1 / 2), 1 / 16
-const SPACING = LENGTHS ./ CELLS
-const VOLUME = prod(SPACING)
-const GUIDE, DRIFT = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8)
+include("support/implicit_hybrid.jl")
 
 const ISOTHERMAL, EVOLVING = IsothermalElectrons(1 / 2), EvolvingElectrons(5 / 3)
-const GYROTROPIC = EvolvingCGLElectrons()
-aligned(along, across) =
-    FieldAlignedConductingElectrons(5 / 3; κ_parallel = along, κ_perpendicular = across)
-const LIMITED = FieldAlignedSpitzerConductingElectrons(
-    5 / 3;
-    κ_parallel = 1 / 8,
-    κ_perpendicular = 1 / 32,
-    electron_mass = 1,
-    reference_temperature = 3 / 4,
-)
-
-# Fifteen ions with q = m = 1, one for each cell, and three with q = 2 and m = 3 carry a wave of
-# all quantities. Without the wave the plasma is uniform, and the three ions have no weight.
-function plasma(
-    closure;
-    wave = 1 / 4,
-    drift = DRIFT,
-    shape = CIC(),
-    resistivity = 0,
-    ready = true,
-    options...,
-)
-    species = [ParticleSet{2,Float64}(15; q = 1, m = 1), ParticleSet{2,Float64}(3; q = 2, m = 3)]
-    for (s, p) in enumerate(species), i in eachindex(p.weight)
-        p.weight[i] = s == 1 ? VOLUME : wave * VOLUME / 4
-        cell = Tuple(CartesianIndices(CELLS)[i])
-        for d = 1:2
-            p.x[d][i] = SPACING[d] * (cell[d] - 1 / 2 + wave * sin(3i + d) / 3)
-        end
-        for c = 1:3
-            p.v[c][i] = drift[c] + wave * sin(i + 2c + s) / 2
-        end
-    end
-    grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
-    controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
-    st = ImplicitHybridStepper(grid, model, shape, species; controls..., options...)
-    for j = 1:3, i = 1:5
-        st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4
-        st.fields.B[2][i, j] = GUIDE[2] + wave * sinpi(2i / 5) / 2
-        st.fields.B[3][i, j] = GUIDE[3] + wave * cos(i - 2j) / 2
-        st.fields.pe[i, j] = 1 / 2 + wave * sin(i + 2j) / 8
-        closure === GYROTROPIC || continue
-        gyrotropic_electron_pressures(st).parallel[i, j] = 3 / 4 + wave * cos(2i - j) / 8
-    end
-    ready && init!(st, species)
-    return st, species
-end
 
 # Scalar fields are vectors over the nodes, and vector fields have a column for each component.
 # The derivative is that of the trigonometric interpolant through an odd number of nodes.
@@ -181,7 +125,6 @@ function midpoint(st, old, z, h; heat = 0)
     return (; e..., n, M, rhs, work, ends, new)
 end
 
-near(a, b, limit) = all(<=(limit), abs.(a .- b))
 kinetic(s) = sum(p -> p.m / 2 * dot(p.weight, dots(p.v, p.v)), s.particles)
 momentum(s) = sum(p -> p.m * p.v' * p.weight, s.particles)
 magnetic(s) = VOLUME / 2 * dot(s.B, s.B)
@@ -264,10 +207,6 @@ function check_step(st, species, h; heat = 0)
     return solver
 end
 
-# The gain of the heating rises from 0 to 1 in one unit of time and falls back in another.
-const PULSE = (times = (0, 1, 2), gains = (0, 1, 0))
-const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
-
 @testset "One step solves the midpoint equations and conserves energy and momentum" begin
     @testset "isothermal electrons" begin
         st, species = plasma(ISOTHERMAL)
@@ -285,7 +224,7 @@ const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
     end
     @testset "resistive electrons with limited heat conduction" begin
         options = (; subcycles = 4, preconditioner = :hall_advection_chain)
-        fast = check_step(plasma(LIMITED; resistivity = 1 / 16, options...)..., STEP)
+        fast = check_step(plasma(CONDUCTING; resistivity = 1 / 16, options...)..., STEP)
         @test fast.linear_iterations <= 3 * fast.newton_iterations
     end
     @testset "gyrotropic electrons" begin
@@ -297,15 +236,18 @@ end
     # The residual of arbitrary new values shows the law without a solution.
     for closure in (aligned(0, 0), aligned(1 / 8, 1 / 8), aligned(1 / 8, 1 / 32))
         st, species = plasma(closure; resistivity = 1 / 16, ready = false)
+        st.fields.pe .*= 4
         old = snapshot(st, species)
         H._implicit_hybrid_stage!(st, species, STEP)
         z = st.work.z + [sin(i) / 16 for i in eachindex(st.work.z)]
         residual = similar(z)
         H._implicit_hybrid_residual!(residual, st, z)
         expected = z - midpoint(st, old, z, STEP).rhs
-        # After the 54 velocities come 45 values of B, relative to the largest one, and 15 of p.
-        residual[55:99] *= maximum(abs, old.B)
-        @test near(residual[55:end], expected[55:end], 1024eps())
+        # After 54 velocities below one come 45 values of B and 15 of p. The solver divides each
+        # group and its residuals by the largest old value.
+        units = [ones(54); fill(maximum(abs, old.B), 45); fill(maximum(old.p), 15)]
+        @test [H._implicit_pic_scale(st, i, 54) for i in eachindex(z)] == units
+        @test near((units .* residual)[55:end], expected[55:end], 1024eps())
     end
 end
 
@@ -319,7 +261,7 @@ end
         (; electron_heat_energy_limit = 3full / 2) => (3 / 4, 1 / 2, 1 / 4, 0),
     )
         heating = (; electron_heat_power_density = 1 / 4, schedule...)
-        st, species = plasma(EVOLVING; wave = 0, drift = (0, 0, 0), shape = PCS(), heating...)
+        st, species = plasma(EVOLVING; wave = 0, drift = REST, shape = PCS(), heating...)
         delivered = 0.0
         for (h, dose) in zip((3 / 4, 1 / 2, 1, 1 / 4), doses)
             step!(st, species, h)
@@ -343,7 +285,7 @@ end
 
 @testset "An infinite electron energy is reported without a defect" begin
     # A uniform plasma at rest keeps its pressure. Its energy p*V/(1.01 - 1) is about 3e309.
-    st, species = plasma(EvolvingElectrons(1.01); wave = 0, drift = (0, 0, 0), shape = PCS())
+    st, species = plasma(EvolvingElectrons(1.01); wave = 0, drift = REST, shape = PCS())
     st.fields.pe .= 1e308
     step!(st, species, STEP)
     solver = st.last_report.solver
@@ -351,7 +293,7 @@ end
     @test solver.range_status === :unresolved_free_energy_range
     @test solver.free_energy_defect === nothing && all(==(1e308), st.fields.pe)
     # Isothermal electrons have another report.
-    other, ions = plasma(ISOTHERMAL; wave = 0, drift = (0, 0, 0))
+    other, ions = plasma(ISOTHERMAL; wave = 0, drift = REST)
     step!(other, ions, STEP)
     other.last_report = st.last_report
     check_inputs("isothermal report policy" => () -> implicit_hybrid_diagnostics(other, ions))
@@ -361,7 +303,7 @@ end
     # The advice is a quarter of the shortest time, with the largest wave numbers of the grid.
     kx, ky = 4pi / LENGTHS[1], 2pi / LENGTHS[2]
     k, B = hypot(kx, ky), hypot(GUIDE...)
-    uniform(closure; options...) = plasma(closure; wave = 0, drift = (0, 0, 0), options...)
+    uniform(closure; options...) = plasma(closure; wave = 0, drift = REST, options...)
     fastest(st, rate) = recommended_dt(st) ≈ 1 / 4 / rate
     # A whistler has the rate H = k^2*B/n and a compression F = k*sqrt(B^2/n + c), where c is the
     # slope of the pressure over the density. Together they have H/2 + sqrt(H^2/4 + F^2).
@@ -377,6 +319,10 @@ end
     st, species = uniform(EVOLVING; shape = PCS(), subcycles = 2)
     st.fields.pe[1] = 2
     @test fastest(st, waves(B, 5 / 3 * 2))
+    # A half of each substep must be a normal number.
+    smallest = 4 * floatmin()
+    @test recommended_dt(st; max_dt = smallest) == smallest
+    @test recommended_dt(st; max_dt = prevfloat(smallest)) == 0
     # The orbits are resolved by the substeps.
     st.fields.n .= 2.0^40
     @test fastest(st, B / 2)
@@ -385,7 +331,7 @@ end
 
     st, _ = uniform(GYROTROPIC)
     @test fastest(st, waves(B, 3 * 3 / 4))
-    st, _ = uniform(LIMITED; resistivity = 1 / 16)
+    st, _ = uniform(CONDUCTING; resistivity = 1 / 16)
     foreach(b -> b ./= 1024, st.fields.B)
     st.fields.pe .= 1e-6
     @test fastest(st, k^2 / 16)
@@ -394,7 +340,6 @@ end
 
     @test recommended_dt(st; safety = 1) ≈ 4 * recommended_dt(st)
     @test recommended_dt(st; max_dt = 1e-9) == 1e-9
-    @test recommended_dt(st; max_dt = floatmin()) == 0
     check_inputs(
         "safety must be finite and positive" => () -> recommended_dt(st; safety = 0),
         "safety must be in (0, 1]" => () -> recommended_dt(st; safety = 2),
@@ -431,7 +376,7 @@ end
         (TransportElectrons(5 / 3), TSC(), 256 .+ (7, 8, 9, 16, 17, 18, 25, 26)),
         (ConductingElectrons(5 / 3; κ = 1 / 8), CIC(), 19:26),
         (aligned(1 / 8, 1 / 32), CIC(), 27:34),
-        (LIMITED, CIC(), 35:42),
+        (CONDUCTING, CIC(), 35:42),
     )
         for ((preconditioner, subcycles), format) in zip(modes, formats)
             st, _ = plasma(closure; shape, preconditioner, subcycles, ready = false)
@@ -445,15 +390,23 @@ end
         st, _ = plasma(EVOLVING; shape = PCS(), ready = false, heating...)
         @test H._implicit_hybrid_checkpoint_schema(st) == 512 + 2 + format
     end
-    # A file also holds the coefficients of the closure.
-    for (closure, other) in (
-        (ConductingElectrons(5 / 3; κ = 1 / 8), ConductingElectrons(5 / 3; κ = 1 / 4)),
-        (aligned(1 / 8, 1 / 32), aligned(1 / 8, 0)),
+    # A file also holds the coefficients of the closure and the number of substeps.
+    content(closure, shape = CIC(); options...) = H._implicit_hybrid_configuration(
+        first(plasma(closure; shape, preconditioner = :hall_advection, ready = false, options...)),
     )
-        content(c) = H._implicit_hybrid_configuration(
-            first(plasma(c; preconditioner = :hall_advection, ready = false)),
-        )
-        @test isequal(content(closure), content(closure))
-        @test !isequal(content(closure), content(other))
+    @test !isequal(content(CONDUCTING; subcycles = 2), content(CONDUCTING; subcycles = 4))
+    isotropic(κ) = ConductingElectrons(5 / 3; κ)
+    models = (
+        (TransportElectrons(5 / 3), TSC()) => (TransportElectrons(3 / 2), TSC()),
+        (isotropic(1 / 8),) => (isotropic(1 / 4),),
+        (aligned(1 / 8, 1 / 32),) => (aligned(1 / 8, 0),),
+        (CONDUCTING,) => (conducting(1 / 8, 0),),
+    )
+    inverses = map(models) do (closure, other)
+        @test isequal(content(closure...), content(closure...))
+        @test !isequal(content(closure...), content(other...))
+        return content(closure...).preconditioner
     end
+    # The inverse of the first closure knows no conductivity, and each other one has its own.
+    @test allunique(inverses)
 end
