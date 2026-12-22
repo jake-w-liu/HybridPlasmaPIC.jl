@@ -129,7 +129,8 @@ end
 end
 
 @testset "Refused input" begin
-    coarse, level(n, dx, x0) = AMRGrid([1.0, 2.0], 1.0; x0 = 3.0), AMRGrid(zeros(n), dx; x0)
+    coarse = AMRGrid([1.0, 2.0], 1.0; x0 = 3.0)
+    level(n, dx, x0) = AMRGrid(zeros(n), dx; x0)
     check_inputs(
         "requires at least one cell" => () -> AMRGrid(Float64[], 1.0),
         "AMRGrid dx must be finite and positive" => () -> AMRGrid([1.0], 0),

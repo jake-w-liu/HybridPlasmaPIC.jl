@@ -56,7 +56,7 @@ const STEPS = (
     ((0.5,), (; η = 0.5, ηH = 0.03)),
     ((0.5, 0.25), (; d_i = 0.1, η = 1)),
     # Powers of the wavenumber, or the number of substeps times the step, leave the range.
-    ((1e-100,), (; d_i = 1e100, ηH = 1e-300, Ω_ci = 1e90)),
+    ((1e-100,), (; d_i = 1e-100, ηH = 1e-300, Ω_ci = 1e101)),
     ((0.5,), (; NB = typemax(Int), Ω_ci = 1e-300)),
 )
 grid(dx) = FourierGrid(map(_ -> 4, dx), 4 .* dx)
@@ -67,13 +67,14 @@ grid(dx) = FourierGrid(map(_ -> 4, dx), 4 .* dx)
     @test dt ≈ largest(dx; options...) rtol = 1e-12
     # One extended number is enough for a step that is certainly not too long.
     number(x) = x isa Symbol ? x : big(x)
+    extended = map(number, (; safety = 0.8, options...))
+    damped = haskey(options, :η) || haskey(options, :ηH)
     for bits in (40, 300), mode in (RoundNearest, RoundUp)
         # The corners of the polygon are decimal numbers, which the source keeps in Float64.
-        bits == 300 && get(options, :integrator, :rk4) === :rk4 && length(options) > 1 && continue
-        extended = map(number, options)
+        bits == 300 && damped && !haskey(options, :integrator) && continue
         certain = setprecision(BigFloat, bits) do
             setrounding(BigFloat, mode) do
-                found = recommended_dt(grid(dx); safety = big(0.8), extended...)
+                found = recommended_dt(grid(dx); extended...)
                 @test precision(found) == precision(BigFloat) == bits
                 @test rounding(BigFloat) == mode
                 return found
@@ -86,7 +87,8 @@ end
 
 @testset "A huge number of substeps needs extended numbers" begin
     dt = recommended_dt(grid((0.5,)); NB = big(10)^400)
-    @test dt isa BigFloat && dt ≈ 0.8 * 0.3 rtol = 1e-15
+    @test dt isa BigFloat
+    @test dt ≈ 0.8 * 0.3 rtol = 1e-15
     fraction(safety) = recommended_dt(grid((0.5,)); η = 1 // 2, safety)
     plain, extended = fraction(0.8), fraction(big(0.8))
     @test extended ≈ plain rtol = 1e-12
