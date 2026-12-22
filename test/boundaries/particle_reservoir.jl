@@ -7,7 +7,7 @@ const H = HybridPlasmaPIC
 # integral Phi has the series 1/2 + phi(z)*(z + z^3/3 + z^5/(3*5) + ...).
 density(z) = exp(-z^2 / 2) / sqrt(2big(pi))
 function distribution(z)
-    term = total = z
+    term = total = BigFloat(z)
     n = 1
     while abs(term) > eps(total)
         n += 2
