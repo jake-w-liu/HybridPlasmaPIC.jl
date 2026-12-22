@@ -95,4 +95,4 @@ handling are the same as in
 [case 27](../27_nhds_dispersion_comparison/README.md#reference-provenance):
 missing tools, a failed build or a missing raw output give a failed
 availability metric, never a skip. Offline provenance failure tests are in
-`test/test_reference_provenance.jl`.
+`validation/test/reference_provenance.jl`.

@@ -1,6 +1,6 @@
 module ModeHistoryTests
 using Test, LinearAlgebra
-include(joinpath(@__DIR__, "..", "validation", "mode_history.jl"))
+include(joinpath(@__DIR__, "..", "mode_history.jl"))
 
 @testset "Signed frequency and rate from independent exponential histories" begin
     # Samples are converted to Float64; Float32 input checks that conversion.

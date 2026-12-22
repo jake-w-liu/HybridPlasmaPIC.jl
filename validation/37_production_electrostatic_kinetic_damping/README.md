@@ -73,7 +73,7 @@ The Gaussian tail bound
 `beta = max(0, -Im omega)/(k*v_s)`, must be at most `1e-13`. The
 backward pole is `-conj(omega)`, and its residual is checked separately.
 
-[`test_electrostatic_kinetic_reference.jl`](../../test/test_electrostatic_kinetic_reference.jl)
+[`electrostatic_kinetic_damping.jl`](../test/electrostatic_kinetic_damping.jl)
 checks the quadrature against an independent 256-bit series for `Z`. It
 also checks the identity `Z' = -2(1 + zeta*Z)`, the cold limit, the
 weak-damping Langmuir asymptote at `k = 0.2`, mirror symmetry, the quiet

@@ -24,7 +24,7 @@ The reference, initializer and sampler live in
 [`oblique_hall_history.jl`](../oblique_hall_history.jl); the eigenproblem comes
 from `test/oracles/hybrid_dispersion_oracle.jl` and the fit from
 `_fit_mode_history` ([`mode_history.jl`](../mode_history.jl)). The tests are in
-`test/test_oblique_hall_history.jl`.
+`validation/test/oblique_hall_history.jl`.
 
 ## Reference equations
 

@@ -1,6 +1,6 @@
 module ParallelWaveHistoryTests
 using HybridPlasmaPIC, LinearAlgebra, Test
-include(joinpath(@__DIR__, "..", "validation", "parallel_wave_history.jl"))
+include(joinpath(@__DIR__, "..", "parallel_wave_history.jl"))
 
 @testset "Cold CIC eigenmode initialization and adjoint force" begin
     amplitude = 1e-4

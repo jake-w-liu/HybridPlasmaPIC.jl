@@ -92,6 +92,16 @@ solvers and report conditional fit errors separately from discretization and
 correlated-particle uncertainty. Cases 36–39 preserve every attempt in
 its own `run_<UTC time>_<suffix>` subdirectory.
 
+## Tests of the tools
+
+`validation/test` checks the references, fits and receipts that the cases
+share. The workflow "Physics validation cases" runs these tests before every
+case, and alone if its group is `tools`:
+
+```sh
+julia --project=validation validation/test/runtests.jl
+```
+
 ## Plotting
 
 Unless `--no-plots` is given, `run_validation.jl` runs
@@ -105,7 +115,8 @@ julia --project=@v#.# validation/plot_validation.jl --artifact-dir validation/ar
 The plotter requires a global `PlotlySupply` at exactly `1.8.0` and stops
 otherwise. It uses PlotlySupply's high-level constructors without overriding
 the package template or axis styling, and records the version, path and
-active template in `plot_metadata.csv`.
+active template in `plot_metadata.csv`. `validation/test/plots.jl` tests the
+selection of the cases in the same environment.
 
 ## External Open-Source Cross-Checks
 

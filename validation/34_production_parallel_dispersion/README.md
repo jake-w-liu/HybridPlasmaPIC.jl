@@ -20,8 +20,8 @@ the default suite (`default = false`).
 
 The wave setup lives in [`parallel_wave_history.jl`](../parallel_wave_history.jl)
 and the fit in `_fit_mode_history` ([`mode_history.jl`](../mode_history.jl)).
-Their tests are `test/test_parallel_wave_history.jl` and
-`test/test_mode_history.jl`.
+Their tests are `parallel_wave_history.jl` and `mode_history.jl` in
+`validation/test`.
 
 ## Matrix and references
 

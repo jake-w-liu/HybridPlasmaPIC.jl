@@ -5,12 +5,31 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, weibel, oblique-damping, kinetic-damping, external]
+        options: [wave, weibel, oblique-damping, kinetic-damping, external, tools]
 permissions:
   contents: read
 jobs:
+  tools:
+    name: Tests of the tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - name: Test what the cases share
+        run: |
+          julia --project=validation -e 'using Pkg; Pkg.instantiate()'
+          julia --project=validation validation/test/runtests.jl
   validation:
     name: ${{ matrix.case }}
+    needs: tools
+    if: ${{ inputs.group != 'tools' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '37_')) && 350 || 180 }}
     strategy:

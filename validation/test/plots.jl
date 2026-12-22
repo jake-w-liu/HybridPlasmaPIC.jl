@@ -2,7 +2,7 @@
 
 using Test
 
-include(joinpath(@__DIR__, "plot_validation.jl"))
+include(joinpath(@__DIR__, "..", "plot_validation.jl"))
 
 @testset "validation plot case selection" begin
     options = _parse_plot_args(

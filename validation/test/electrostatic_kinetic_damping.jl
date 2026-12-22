@@ -1,7 +1,7 @@
 module ElectrostaticKineticReferenceTests
 using HybridPlasmaPIC, LinearAlgebra, Random, Test
-const CASE = joinpath(@__DIR__, "..", "validation", "37_production_electrostatic_kinetic_damping")
-include(joinpath(@__DIR__, "..", "validation", "mode_history.jl"))
+const CASE = joinpath(@__DIR__, "..", "37_production_electrostatic_kinetic_damping")
+include(joinpath(@__DIR__, "..", "mode_history.jl"))
 include(joinpath(CASE, "reference.jl"))
 include(joinpath(CASE, "history.jl"))
 
@@ -302,9 +302,7 @@ end
 
 module ElectrostaticKineticCaseTests
 using Test, TOML
-include(
-    joinpath(@__DIR__, "..", "validation", "37_production_electrostatic_kinetic_damping", "run.jl"),
-)
+include(joinpath(@__DIR__, "..", "37_production_electrostatic_kinetic_damping", "run.jl"))
 
 const RECEIPT = "$(_ESKD_ID)_provenance.toml"
 run_dirs(root) = filter(isdir, readdir(root; join = true))

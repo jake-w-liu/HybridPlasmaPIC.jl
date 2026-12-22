@@ -1,6 +1,6 @@
 module ExternalReferenceProvenanceTests
 using Test
-include(joinpath(@__DIR__, "..", "validation", "reference_provenance.jl"))
+include(joinpath(@__DIR__, "..", "reference_provenance.jl"))
 const RP = ReferenceProvenance
 
 const GIT = Sys.which("git")
@@ -147,7 +147,7 @@ end
 end
 
 @testset "Reference writer locks and missing tools fail before building" begin
-    validation = abspath(joinpath(@__DIR__, "..", "validation"))
+    validation = dirname(@__DIR__)
     @test_throws ArgumentError RP._request("unknown", validation)
     withenv("FC" => "unavailable-reference-compiler-4928") do
         @test_throws RP.ReferenceFailure RP._request("nhds", validation)

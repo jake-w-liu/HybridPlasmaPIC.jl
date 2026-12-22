@@ -1,6 +1,6 @@
 module ValidationFrequencyTests
 using Test
-include(joinpath(@__DIR__, "..", "validation", "common.jl"))
+include(joinpath(@__DIR__, "..", "common.jl"))
 
 # _peak_frequency is generic in the float type; Float64 covers it.
 @testset "Complex frequency bin, sign and offset invariants" begin

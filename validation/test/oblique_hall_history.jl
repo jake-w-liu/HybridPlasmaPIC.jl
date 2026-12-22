@@ -1,7 +1,7 @@
 module ObliqueHallHistoryTests
 using HybridPlasmaPIC, LinearAlgebra, Test
-include(joinpath(@__DIR__, "..", "validation", "oblique_hall_history.jl"))
-include(joinpath(@__DIR__, "..", "validation", "mode_history.jl"))
+include(joinpath(@__DIR__, "..", "oblique_hall_history.jl"))
+include(joinpath(@__DIR__, "..", "mode_history.jl"))
 
 # Independently derived in (density,ux,uy,uz,by,bz), unlike the oracle's
 # (ux,uy,uz,bx,by,bz,pressure) frequency matrix.
@@ -167,7 +167,7 @@ end
 
 module ObliqueHallCaseTests
 using Test, TOML
-include(joinpath(@__DIR__, "..", "validation", "35_production_oblique_hall", "run.jl"))
+include(joinpath(@__DIR__, "..", "35_production_oblique_hall", "run.jl"))
 @testset "Frozen oblique matrix and visible run failures" begin
     profiles = _oblique_hall_profiles()
     orders = _oblique_order_profiles()

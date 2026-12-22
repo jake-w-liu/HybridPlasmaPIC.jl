@@ -59,4 +59,4 @@ Missing tools or a failed build produce a failed availability metric carrying
 the original diagnostic; too few parsed points fail their metric. Neither is a
 skip. The recorded identities verify the local cache; they do not make the
 toolchain hermetic or guarantee bitwise agreement across machines. Offline
-provenance failure tests are in `test/test_reference_provenance.jl`.
+provenance failure tests are in `validation/test/reference_provenance.jl`.
