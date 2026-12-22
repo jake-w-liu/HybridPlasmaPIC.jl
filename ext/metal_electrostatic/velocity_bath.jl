@@ -211,6 +211,14 @@ end
     return ifelse(valid, reinterpret(Float32, bits), x), valid
 end
 
+# The factor is a product of two fractions, so it is between 1/4 and 1. `_mes_mul` would also ask
+# whether it is zero. LLVM writes this question about a positive number as `llvm.is.fpclass`,
+# which GPUCompiler 2.32 leaves in the kernel and the Metal compiler refuses.
+@inline function _mes_bath_weighted(x::Float32, factor::Float32)
+    value = x * factor
+    return value, _mes_supported(value) && (!_mes_zero(value) || _mes_zero(x))
+end
+
 @inline function _mes_bath_energy(before, after, factor, mass_power)
     speed = 0.0f0
     for d = 1:3
@@ -231,7 +239,7 @@ end
         scaled, oks = _mes_add(scaled, part)
         valid &= oka && okb && okd && okm && okp && oks
     end
-    weighted, okw = _mes_mul(scaled, factor)
+    weighted, okw = _mes_bath_weighted(scaled, factor)
     work, ok = _mes_bath_scale(weighted, power + power + mass_power)
     return work, valid && okw && ok
 end
@@ -242,7 +250,7 @@ end
     a, oka = _mes_bath_scale(before, -power)
     b, okb = _mes_bath_scale(after, -power)
     delta, okd = _mes_add(b, -a)
-    weighted, okw = _mes_mul(delta, factor)
+    weighted, okw = _mes_bath_weighted(delta, factor)
     value, ok = _mes_bath_scale(weighted, power + mass_power)
     return value, oka && okb && okd && okw && ok
 end

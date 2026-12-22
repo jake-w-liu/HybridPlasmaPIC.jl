@@ -1,5 +1,5 @@
 # Temporary: find the part of a kernel that the compiler of a virtual Apple GPU refuses.
-const PARTS = ["add", "energy", "momentum", "momenta", "particle", "mark", "transfer", "bath"]
+const PARTS = ["particle", "transfer", "bath"]
 isempty(ARGS) && (println(join(PARTS, " ")); exit())
 import Metal
 using HybridPlasmaPIC
