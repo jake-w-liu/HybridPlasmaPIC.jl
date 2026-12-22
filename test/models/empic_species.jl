@@ -294,7 +294,7 @@ end
             "supported subluminal range" => put(LIGHT, :species, 1, :v, 1, 1),
             "original stored zero velocity" => put(1.0, :species, 3, :v, 1, 1),
             "neutral total charge" => put(3.0, :species, 1, :weight, 1),
-            "fields must be finite" => put(NaN, :fields, :E, 1, 1),
+            "fields must be finite" => put(E -> NaN * E, :fields, :E, 1),
             "fields must be independent" => state -> put(state.fields.E, :fields, :B)(state),
             "cannot contain schedule fields" => add(; species_stride = [1, 1, 0]),
             "requires an event-schedule destination" => add(; event_phase = nothing),
@@ -317,7 +317,7 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
-            "impulse/work differs" => put(later, :event_phase, :report, :impulse, 1, 1),
+            "impulse/work differs" => put(p -> later.(p), :event_phase, :report, :impulse, 1),
         ],
     )
     cases = ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))

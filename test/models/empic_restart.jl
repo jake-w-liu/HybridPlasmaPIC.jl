@@ -89,8 +89,8 @@ end
     end
     start(e, i = nothing) = () -> init_empic!(with(), e, i)
     advance(dt; e = electrons, i = ions, m = es) = () -> step_empic!(m, e, i, dt)
-    halted, minced = with(), with(; n_sub = typemax(Int))
-    halted.n_sub = 0
+    halted, minced, blind = with(), with(; n_sub = typemax(Int)), with()
+    halted.n_sub, electric(blind)[2][1] = 0, NaN
     check_inputs(
         "n_sub must be" => () -> with(; n_sub = 0),
         "n0 must be" => () -> with(; n0 = -1),
@@ -114,6 +114,7 @@ end
         "substep dt/n_sub requires dt = 0 or" => advance(2floatmin()),
         "must be representable and positive" => advance(2floatmin(); m = minced),
         "n_sub must be" => advance(1; m = halted),
+        "input values must be finite" => advance(1 / 8; m = blind),
         "inconsistent with its phase" => advance(1; m = with(; last_dt = 1)),
     )
 end

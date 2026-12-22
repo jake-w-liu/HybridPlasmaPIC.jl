@@ -5,18 +5,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/radiating_empic.jl")
 include("support/saved_states.jl")
-
-# A list of populations that notes whether its model is locked while it is read.
-struct Watched{P} <: AbstractVector{P}
-    species::Vector{P}
-    model::RadiatingEMPICStepper
-    locked::Vector{Bool}
-end
-Base.size(list::Watched) = size(list.species)
-function Base.getindex(list::Watched, i::Int)
-    push!(list.locked, list.model.busy[])
-    return list.species[i]
-end
+include("support/watched_species.jl")
 
 schedule!(st, _) = set_empic_schedule!(st; species_stride = [1, 0])
 ledger(st, _) = radiation_ledger(st)

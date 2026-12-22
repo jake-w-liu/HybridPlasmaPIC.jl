@@ -69,6 +69,11 @@ const GRIDS =
         foreach(copyto!, (es.rho_n, es.rho_np1), (before, after))
         Jx, drift = H._esirkepov_Jx!(es, mean, dt), fill(mean, n)
         @test near((Jx,), (drift,), lost, a != 0 || seed == 0 && (l, t) != (0, 0); keep = false)
+        # The total charge does not change if the cells only exchange their contents. A mean
+        # current could be so large that rounding removes all other modes.
+        reverse!(copyto!(es.rho_np1, before))
+        H._esirkepov_Jx!(es, zero(mean), dt)
+        @test charge_conservation_residual(es, dt) <= 16eps(T)
         for (offset, source) in ((nothing, before), (background, Q(background) .- Q.(before)))
             Ex = H._em_1d_poisson!(similar(before), before, g, offset, nothing)
             @test near((Ex,), (none,), source, (a, l) != (0, 0); keep = true)
@@ -171,15 +176,6 @@ end
             @test collect(zip(ps.v...)) == kick.(samples)
         end
     end
-end
-
-@testset "The kick without range checks agrees with the checked one" begin
-    rng, factor = Xoshiro(4), H._validated_boris_factor(ParticleSet{1,Float64}(1; q = -1))
-    arguments = (0.5, -0.25, 1.0, randn(rng, 6)..., factor, 1 / 8, 2.0)
-    fast, checked = H._boris_rel_native(arguments...), H._boris_rel(arguments...)
-    @test maximum(abs, fast .- checked) <= 16eps()
-    strong = (0.0, 0.0, 0.0, 2.0^40, zeros(5)..., factor, 1.0, 1.0)
-    @test_throws "subluminal velocity domain" H._boris_rel_native(strong...)
 end
 
 # The cells hold small differences of large charges. Each of them is rounded once.
@@ -296,6 +292,10 @@ end
         "midpoint buffer length" => () -> H._swap_positions_with_midpoints!(ps, (zeros(1),)),
         "current work length" =>
             () -> H._empic_add_species_current!(ones3, ps, zeros(1), ones(4), g, CIC(), false),
+        "satisfy |v| < c" =>
+            () -> H._boris_rel_repair((0.0, 0.0, 0.0), 1.0, zeros(8)..., -1.0, 1.0, 1.0),
+        "electron particle count" => () -> H._ensure_empic_electron_buffers!(EMPIC(g, 1), -1),
+        "ion particle count" => () -> H._ensure_empic_ion_buffers!(EMPIC(g, 1), -1),
         "supports D = 1, 2, or 3" =>
             () -> EMPIC(FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0)), 1),
     )

@@ -4,6 +4,8 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
+include("support/watched_species.jl")
 
 const Q = Rational{BigInt}
 const CELL = 1 / 2
@@ -135,18 +137,6 @@ end
     @test first_pair.inner.E == st.inner.E && first_pair.inner.B == st.inner.B
 end
 
-# A list of populations that notes whether its model is locked while it is read.
-struct Watched{P} <: AbstractVector{P}
-    species::Vector{P}
-    model::PairedEMPICStepper
-    locked::Vector{Bool}
-end
-Base.size(list::Watched) = size(list.species)
-function Base.getindex(list::Watched, i::Int)
-    push!(list.locked, list.model.busy[])
-    return list.species[i]
-end
-
 @testset "Every operation locks the model and releases it" begin
     in_directory() do directory
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
@@ -170,51 +160,35 @@ end
     end
 end
 
-# Replace one entry of nested named tuples.
-damage(value, name, rest...) = state -> merge(
-    state,
-    (; name => isempty(rest) ? value : damage(value, rest...)(state[name])),
-)
-function receipt(; time = 0.0, born = 1, energy = 0)
-    function change(state)
-        old = state.last_birth
-        new = old.carried_energy_change + energy, old.carried_momentum_change
-        return merge(state, (; last_birth = H._PairedEMPICBirthReport(time, born, new...)))
-    end
-    return change
-end
-spoil(edit!) = state -> (edit!(state.inner); state)
-
 @testset "Restart, rejected steps and invalid input" begin
     check_restart(
         () -> init!(paired()),
         st -> step!(st, 1 / 16);
         refused = [
-            "unsupported paired EMPIC checkpoint" => damage(2, :schema),
-            "source configuration differs" => damage(UInt64(12), :configuration, :seed),
-            "birth receipt or count differs" => damage(5, :born),
-            "requires native synchronous EMPIC state" => damage((;), :inner),
-            "numerical configuration differs" => damage(2.0, :inner, :c),
-            "inventory or species factors differ" => damage(2, :born),
-            "clock or accepted birth count differs" => receipt(; time = NaN),
-            "latest fast-clock transition differs" => receipt(; time = 1 / 64),
-            "batch exceeds its birth limit" => receipt(; born = 0),
-            "endpoint density differs from replay" => spoil(inner -> inner.fields.rho_np1[1] += 1),
-            "birth transfer differs from replay" => receipt(; energy = 1),
-            "newborn differs from replay" => spoil(inner -> inner.species[1].v[1][end] += 1),
+            "unsupported paired EMPIC checkpoint" => put(2, :schema),
+            "source configuration differs" => put(UInt64(12), :configuration, :seed),
+            "birth receipt or count differs" => put(5, :born),
+            "requires native synchronous EMPIC state" => put((;), :inner),
+            "numerical configuration differs" => put(2.0, :inner, :c),
+            "inventory or species factors differ" => put(2, :born),
+            "clock or accepted birth count differs" => put(NaN, :last_birth, :opening_time),
+            "latest fast-clock transition differs" => put(1 / 64, :last_birth, :opening_time),
+            "batch exceeds its birth limit" => put(0, :last_birth, :born),
+            "endpoint density differs from replay" => put(raise, :inner, :fields, :rho_np1, 1),
+            "birth transfer differs from replay" => put(raise, :last_birth, :carried_energy_change),
+            # The first pair is the third row.
+            "newborn differs from replay" => put(raise, :inner, :species, 1, :v, 1, 3),
         ],
     )
     st = init!(paired())
     scratch = first(st.new_rows)
     foreach(a -> resize!(a, 2), H._paired_empic_arrays(scratch))
+    copyto!(scratch.x[1], st.species[1].x[1])
     for (message, change) in (
-        "initial phase cannot contain births" => damage(1 / 64, :inner, :time),
-        "contains interval history" => spoil(inner -> inner.fields.J[1][1] = 1),
-        "alias private replay storage" => damage(st.work.stage.rho_n, :inner, :fields, :rho_np1),
-        "particles alias newborn scratch" => spoil() do inner
-            copyto!(scratch.x[1], inner.species[1].x[1])
-            inner.species[1] = merge(inner.species[1], (; x = scratch.x))
-        end,
+        "initial phase cannot contain births" => put(1 / 64, :inner, :time),
+        "contains interval history" => put(1.0, :inner, :fields, :J, 1, 1),
+        "alias private replay storage" => put(st.work.stage.rho_n, :inner, :fields, :rho_np1),
+        "particles alias newborn scratch" => put(scratch.x, :inner, :species, 1, :x),
     )
         state = change(deepcopy(H._checkpoint_state(st, st.species)))
         check_rejected(() -> H._restore_checkpoint_state!(st, st.species, state), message, st)
@@ -246,8 +220,7 @@ spoil(edit!) = state -> (edit!(state.inner); state)
         "positive unique IDs in each namespace" => named([1, 0]),
         "overflows its particle ID namespace" => named([1, top - 7]),
         "overflows its particle ID namespace" => named([1, top - 3]; id_namespace = :per_species),
-        "count exceeds Int capacity" =>
-            with(; pair_capacity = huge, id_namespace = :per_species),
+        "count exceeds Int capacity" => with(; pair_capacity = huge, id_namespace = :per_species),
     )
     # The last of the four pairs may have the largest identifier.
     @test named([1, top - 8])().id_origin == (top - 8, top - 8)

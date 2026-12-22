@@ -4,20 +4,9 @@ using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/planar_ngp.jl")
 include("support/saved_states.jl")
+include("support/watched_species.jl")
 
 pair(; options...) = init!(stepper(charged_pair(); mobile = [true, false], options...))
-
-# A list of populations that notes whether its model is locked while it is read.
-struct Watched{P} <: AbstractVector{P}
-    species::Vector{P}
-    model::PlanarNGPEMPICStepper
-    locked::Vector{Bool}
-end
-Base.size(list::Watched) = size(list.species)
-function Base.getindex(list::Watched, i::Int)
-    push!(list.locked, list.model.busy[])
-    return list.species[i]
-end
 
 @testset "An operation locks the model, and a locked model refuses all of them" begin
     st = init!(calendar())
