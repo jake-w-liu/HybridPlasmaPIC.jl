@@ -250,11 +250,6 @@ end
     return power >= 0 ? value * (BigInt(1) << power) : value / (BigInt(1) << -power)
 end
 
-# The high word is the nearest Float64 to log(2); the low word is its rounded
-# residual. Keeping both prevents a large binary exponent from magnifying the
-# high word's rounding error near the cooling transition.
-const _RADIATION_LOG2 = (0x1.62e42fefa39efp-1, 0x1.abc9e3b39803fp-56)
-
 function _radiation_exact_invariant(velocity, electric, magnetic, c2)
     force = ntuple(3) do i
         j, k = i % 3 + 1, (i + 1) % 3 + 1
@@ -276,9 +271,9 @@ end
     iszero(chi2) && return 1.0
     kdt = _radiation_scale_exact(_exact_rational(s.Kdt[1]) + _exact_rational(s.Kdt[2]), s.eKdt)
     alpha2 = (kdt * chi2)^2 / r
-    # For finite binary64 operands, r > 2^-4196. At alpha >= 4096,
-    # floatmax(Float64)*gamma*exp(-alpha) is below the minimum subnormal.
-    alpha2 >= 4096^2 && return 0.0
+    # Finite binary64 operands have r > 2^-320. Beyond alpha = 354 the factor
+    # is below exp(-354)/sqrt(r) < 2^-350, far below a normwise ulp.
+    alpha2 > 354^2 && return 0.0
     # |dF/dalpha| <= 1: this endpoint is below a Float64 normwise ulp.
     alpha2 < _exact_rational(0x1p-120) && return 1.0
     alpha = _sqrt_from_exact(Float64, alpha2)
@@ -286,31 +281,9 @@ end
     low = _from_exact(Float64, residual / (2 * _exact_rational(alpha)))
     rh = _from_exact(Float64, r)
     rl = _from_exact(Float64, r - _exact_rational(rh))
-    if 2alpha <= 708
-        em1 = expm1(2alpha)
-        exponential = em1 + (1 + em1) * (2low)
-        x = fma(rh, exponential, rl * exponential)
-        return inv(sqrt(1 + x))
-    end
-    # Normalize the exact ratio before taking its logarithm, including ratios
-    # too small for a Float64. Only the normalized mantissa enters libm.
-    n, d = numerator(r), denominator(r)
-    power = ndigits(n; base = 2) - ndigits(d; base = 2)
-    (power >= 0 ? n < d << power : n << -power < d) && (power -= 1)
-    mantissa = _radiation_scale_exact(r, -power)
-    mh = _from_exact(Float64, mantissa)
-    ml = _from_exact(Float64, mantissa - _exact_rational(mh))
-    lnr = _dd_add(_dd_mul(_RADIATION_LOG2, Float64(power)), log(mh))
-    lnr = _dd_add(lnr, ml / mh)
-    argument = _dd_add(lnr, (2alpha, 2low))
-    argument[1] < -60 * _RADIATION_LOG2[1] && return 1.0
-    if argument[1] <= 50 * _RADIATION_LOG2[1]
-        exponential = exp(argument[1]) * (1 + argument[2])
-        return inv(sqrt(1 + (exponential - rh)))
-    end
-    # Here F < 2^-25. Omitting log1p((1-r)*exp(-argument)) changes
-    # F by less than 2^-75, below the normwise velocity budget.
-    return exp(-(argument[1] + argument[2]) / 2)
+    em1 = expm1(2alpha)
+    exponential = em1 + (1 + em1) * (2low)
+    return inv(sqrt(1 + fma(rh, exponential, rl * exponential)))
 end
 
 # Velocity factor for finite subluminal v and positive K, dt. Powers of two keep
@@ -332,10 +305,8 @@ function _radiation_scaled_factor(v::NTuple{3,Float64}, s::_RadiationScaled)
         # |v| < c exactly) up to the underflow noted below.
         N = _eft_sum_dd((s.c2[2], s.c2[1], -p1[2], -p1[1], -p2[2], -p2[1], -p3[2], -p3[1]))
     end
+    # Finite operands have r > 2^-320, far above the lost low square parts.
     r = _dd_mul(N, s.invc2)
-    # Below this range the discarded low square parts need not be small
-    # relative to the Lorentz gap. Complete it from the stored operands.
-    r[1] >= 0x1p-800 || return _radiation_exact_factor(v, s)
     ev = exponent(vmax)
     kF = if !s.hasB
         s.eE + 1
@@ -378,20 +349,13 @@ function _radiation_scaled_factor(v::NTuple{3,Float64}, s::_RadiationScaled)
     A = _dd_div(_dd_mul(s.Kdt, χ2V4), _dd_mul(_dd_mul(V2, V2), _dd_sqrt(r)))
     A[1] > 0 || return 1.0  # underflow is below the certified absolute budget
     e = s.eKdt + 2kF
-    ea = exponent(A[1]) + e
-    ea >= 12 && return 0.0
-    ea < -60 && return 1.0
+    exponent(A[1]) + e < -60 && return 1.0
     αh, αl = ldexp(A[1], e), ldexp(A[2], e)
-    if 2αh <= 708
-        E1 = expm1(2αh)
-        Em = E1 + (1 + E1) * (2αl)
-        X = fma(r[1], Em, r[2] * Em)
-        X <= 0x1p50 && return inv(sqrt(1 + X))
-    end
-    # 1 + X = r·exp(2α)·(1 + q), q = exp(-2α)(1 - r)/r ≤ 2^-50 here.
-    lnr = log(r[1]) + r[2] / r[1]
-    qq = exp(log1p(-r[1]) - lnr - 2αh)
-    return exp(-(lnr + 2αh + 2αl + log1p(qq)) / 2)
+    # Beyond this depth F < exp(-354)/sqrt(r) < 2^-350.
+    2αh <= 708 || return 0.0
+    E1 = expm1(2αh)
+    Em = E1 + (1 + E1) * (2αl)
+    return inv(sqrt(1 + fma(r[1], Em, r[2] * Em)))
 end
 
 # ----------------------------------------------------------------------------------------

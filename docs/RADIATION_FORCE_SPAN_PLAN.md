@@ -111,29 +111,26 @@ one normwise ulp.
 
 Below the switch the gap is summed exactly as a nonoverlapping expansion of at
 most eight terms, smallest first; a `128u²` relative budget covers summation,
-reciprocal and multiplication. For `r >= 2^-800` (the source's
-`r[1] >= 0x1p-800` check) lost square tails contribute below about `2^-273`
-relatively, and the factor sensitivity is below 150. Smaller gaps go to the
-exact path.
+reciprocal and multiplication. For `r >= 2^-800` lost square tails contribute
+below about `2^-273` relatively, and the factor sensitivity is below 150.
 
-## Exact factor and exponential/logarithmic branches
+Stored operands cannot reach that limit. Scale `c` into `[1, 2)` and subtract
+the squares in decreasing order. A difference that is not zero is a multiple of
+the squared unit in the last place of the last component, and a component that
+cancels more than half of the previous difference is larger than the square
+root of that half. So the three differences are at least `2^-106`, `2^-212` and
+`2^-318`, and `r > 2^-320`.
+
+## Exact factor and exponential branch
 
 - `c²`, `K·dt`, the force and `χ²` are rebuilt as exact rationals from the
   stored operands. For a subluminal velocity `χ² >= 0`.
 - Endpoints use exact `α²`: `α < 2^-60` returns 1 (`|dF/dα| <= 1`);
-  `α >= 4096` returns 0, since `r > 2^-4196` for binary64 operands and even
-  `floatmax · F` underflows.
+  `α > 354` returns 0, since `r > 2^-320` gives
+  `F < exp(-354)/sqrt(r) < 2^-350`. The double-double path does the same.
 - The exact square-root residual divided by `2α` gives the second word of `α`.
-- If `2α <= 708`, `expm1` is used directly. A subnormal loss in the two-word
-  `r` can be amplified by `exp(708)`, but the absolute factor error stays
-  below about `2^-54.5`. Only an absolute (not relative) bound holds here.
-- Otherwise `r` is normalized before its logarithm, so ratios below the
-  Float64 range survive. A two-word `log 2` carries the exponent; libm only
-  sees a mantissa in `[1, 2)`. Its accuracy is an inherited assumption.
-- Argument below `−60 log 2`: return 1 (error under `2^-61`). Above
-  `50 log 2`: `F < 2^-25` and dropping `log1p(q)` with `q <= 2^-50` changes
-  `F` by under `2^-76` (the source comment quotes the looser `2^-75`). In
-  between, `r` is tiny, so `exp(argument) − r_h` has no dangerous cancellation.
+- For `2α <= 708`, `expm1` is finite and used directly. Its accuracy is an
+  inherited assumption.
 
 All integers and rationals are local to the call; the exact converters touch
 MPFR only in their separate `T === BigFloat` branches.
@@ -143,5 +140,4 @@ MPFR only in their separate `T === BigFloat` branches.
 The certificate holds under the stated normalized-DD and IEEE assumptions. It
 is not a formal (Coq/Gappa) proof, the libm bounds are assumed, and the
 numerical sweep is not exhaustive. Tests:
-[`test/test_radiation_arithmetic.jl`](../test/test_radiation_arithmetic.jl)
-and [`test/test_radiation_inputs.jl`](../test/test_radiation_inputs.jl).
+[`test/particles/radiation_reaction.jl`](../test/particles/radiation_reaction.jl).
