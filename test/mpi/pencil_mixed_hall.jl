@@ -115,9 +115,10 @@ end
     @test map(parent, out) == before
     # They do not matter if any rank holds a larger field.
     B, rate = (ones(n), zeros(n), fill(tiny, n)), waves(Float64, n, 3)
-    flow[3][:, 1] .= 1 / 8
+    flow[3][2:3, 1] .= 1 / 8
     given = mixed_hall_rhs!(rate, B, density, flow, physics, serial, MixedHallWorkspace(serial))
-    @test field_error(given.E, rate!(B).E) <= 8eps() && field_error(rate, out) <= 64eps()
+    @test field_error(given.E, rate!(B).E) <= 8eps()
+    @test field_error(rate, out) <= 64eps()
 end
 
 "Return the numbers of a report without the fields that it borrows."
