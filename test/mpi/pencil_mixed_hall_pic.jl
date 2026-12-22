@@ -9,6 +9,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const SPITZER =
     (parallel = 0.1, perpendicular = 0.02, reference_temperature = 0.3, magnetic_scale = 0.5)
+const LIMIT = (electron_mass = 0.1, alpha = 0.5)
 const FINITE = (coefficient = 0.1, temperature = 0.4, heat_capacity = 0.5)
 const COOLING = (initial = 0.5, asymptote = 0.1, timescale = 0.25)
 const PENALTY = (targets = ((0.5, 0.7), (0.6, 0.8)), sat_speeds = (0.5, 0.25))
@@ -17,7 +18,8 @@ const LEVELS = Int[] # The levels at which the controller accepts a step.
 wave(k) = [1 + cos(k * i + j) / 4 for i = 1:7, j = 1:6]
 
 # The laws for the ions at the walls, for the electrons and for their heat. The first number is that
-# of the checkpoint format, which the guide explains.
+# of the checkpoint format, which the guide explains. The smallest conductivities are outside the
+# range of double-double arithmetic, so the heat between two ranks then comes from exact numbers.
 const CASES = (
     isothermal = (49, PLANE, IsothermalElectrons(0.3), (; shape = CIC(), PENALTY...)),
     fluxes = (
@@ -38,7 +40,7 @@ const CASES = (
         (
             shape = PCS(),
             ion_boundary = (0.3, :specular),
-            electron_conductivity = (0.05, 0.02, 0.03),
+            electron_conductivity = (0.05, 0.02, 1e-70),
             electron_thermal_bath = (
                 (coefficient = 0.1, temperature = 0.5),
                 (coefficient = 0.05, temperature = COOLING),
@@ -66,7 +68,7 @@ const CASES = (
         EvolvingElectrons(5 / 3),
         (
             shape = CIC(),
-            electron_conductivity = (; SPITZER..., electron_mass = 0.1, alpha = 0.5),
+            electron_conductivity = (; SPITZER..., perpendicular = 1e-20, LIMIT...),
             electron_thermal_bath = (FINITE, nothing),
         ),
     ),
