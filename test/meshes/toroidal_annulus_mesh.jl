@@ -38,9 +38,9 @@ end
         m = annulus(section)
         rings = H._tah_ring_geometry(m)
         frames = H._tah_node_frames(m, rings)
-        for I in CartesianIndices(m.n)
-            A = derivative(m, ntuple(d -> m.op.coordinates[d][I[d]], 3))
-            ring, frame = rings[I[1], I[2]], frames[I]
+        for node in CartesianIndices(m.n)
+            A = derivative(m, ntuple(d -> m.op.coordinates[d][node[d]], 3))
+            ring, frame = rings[node[1], node[2]], frames[node]
             rr, ru, uu, tt = Float64.(ring.tensor)
             @test Float64.(stack(frame.primal)) ≈ A rtol = tolerance
             @test Float64.(stack(frame.dual))' * A ≈ I rtol = tolerance
@@ -48,7 +48,7 @@ end
             # The coordinates (r, u, v) are left-handed.
             @test Float64(ring.J) ≈ -det(A) rtol = tolerance
             area = cross(A[:, 3], A[:, 2]) * m.dx[2] * m.dx[3]
-            @test collect(Float64.(H._tah_area_vector(m, I))) ≈ area rtol = tolerance
+            @test collect(Float64.(H._tah_area_vector(m, node))) ≈ area rtol = tolerance
         end
         # Particles use the same metric between the nodes.
         point = (0.1, 0.3, 0.9)
