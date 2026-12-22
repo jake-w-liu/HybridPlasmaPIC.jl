@@ -92,12 +92,16 @@ end
 end
 
 @testset "Ordinary values need no exact arithmetic, which would allocate" begin
-    X, E, B = (0.1, 0.2, 0.3), (0.5, 0.2, -0.1), (0.3, -1.2, 2.0)
-    slopes = (; gradB = (0.4, 0.0, 0.3), κ = (0.1, -0.2, 0.05))
-    marker = (; vpar = 0.7, vperp = 1.1, q = 1.0, m = 1.0)
-    @test allocations(drift_velocity; marker..., E, B, slopes...) == 0
+    X, B, marker = (0.1, 0.2, 0.3), (0.3, -1.2, 2.0), (; vpar = 0.7, vperp = 1.1, q = 1.0, m = 1.0)
     gc = GuidingCentre(X, 0.7, 1.1, 1.0, 1.0)
-    @test allocations(push_guiding_centre!, gc; dt = 0.1, E, B, slopes..., gradpar_B = 0.2) == 0
+    # The fields of the second row give no drift at all.
+    for (E, gradB, κ) in (
+        ((0.5, 0.2, -0.1), (0.4, 0.0, 0.3), (0.1, -0.2, 0.05)),
+        (2 .* B, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+    )
+        @test allocations(drift_velocity; marker..., E, B, gradB, κ) == 0
+        @test allocations(push_guiding_centre!, gc; dt = 0.1, E, B, gradB, κ, gradpar_B = 0.2) == 0
+    end
     @test allocations(gyroaverage, first, X, 0.7, B) == 0
 end
 
@@ -177,7 +181,7 @@ end
     end
     calls = Ref(0)
     count(result) = _ -> (calls[] += 1; result)
-    average(f, X = E, ρ = 1.0; n = 4) = gyroaverage(f, X, ρ, B; n)
+    average(f, X = E, ρ = 1.0; field = B, n = 4) = gyroaverage(f, X, ρ, field; n)
     check_inputs(
         "E must have exactly three" => () -> exb_drift((1.0, 0.0), B),
         "E[1] must be real" => () -> exb_drift((1.0im, 0.0, 0.0), B),
@@ -186,24 +190,30 @@ end
         "E×B drift[2]" => () -> exb_drift((M, 0.0, 0.0), B),
         "vperp must be real" => () -> gradb_drift(1.0im, 1.0, 1.0, B, G),
         "vperp must be nonnegative" => () -> gradb_drift(-1.0, 1.0, 1.0, B, G),
+        "q must be finite" => () -> gradb_drift(1.0, Inf, 1.0, B, G),
         "q must be nonzero" => () -> gradb_drift(1.0, 0.0, 1.0, B, G),
+        "m must be finite" => () -> gradb_drift(1.0, 1.0, Inf, B, G),
         "m must be positive" => () -> gradb_drift(1.0, 1.0, 0.0, B, G),
         "gradB[2] must be finite" => () -> gradb_drift(1.0, 1.0, 1.0, B, (0.0, NaN, 0.0)),
         "grad-B drift[1]" => () -> gradb_drift(1.0, 1.0, M, B, G),
         "vpar must be finite" => () -> curvature_drift(NaN, 1.0, 1.0, B, G),
+        "q must be finite" => () -> curvature_drift(1.0, Inf, 1.0, B, G),
         "q must be nonzero" => () -> curvature_drift(1.0, 0.0, 1.0, B, G),
         "m must be positive" => () -> curvature_drift(1.0, 1.0, -1.0, B, G),
         "κ[1] must be finite" => () -> curvature_drift(1.0, 1.0, 1.0, B, (Inf, 0.0, 0.0)),
         "curvature drift[1]" => () -> curvature_drift(1.0, 1.0, M, B, G),
         "μ must be nonnegative" => () -> centre(; μ = -1.0),
         "vpar must be finite" => () -> centre(; vpar = Inf),
+        "q must be finite" => () -> centre(; q = Inf),
         "q must be nonzero" => () -> centre(; q = 0.0),
         "m must be positive" => () -> centre(; m = 0.0),
         "X[1] must be finite" => () -> push(gc -> gc.X = (NaN, 0.0, 0.0)),
         "vpar must be finite" => () -> push(gc -> gc.vpar = NaN),
         "μ must be nonnegative" => () -> push(gc -> gc.μ = -1),
+        "q must be finite" => () -> push(gc -> gc.q = Inf),
         "q must be nonzero" => () -> push(gc -> gc.q = 0),
         "m must be positive" => () -> push(gc -> gc.m = 0),
+        "B must have exactly three" => () -> push(; B = (B..., 0.0)),
         "dt must be finite and representable" =>
             () -> push(; gc = GuidingCentre((0.0f0, 0.0f0, 0.0f0), 0, 0, 1, 1), dt = 1e-60),
         "E[1] must be finite and representable" =>
@@ -211,6 +221,7 @@ end
         "updated X[2]" => () -> push(; E = (M, 0.0, 0.0)),
         "updated vpar" => () -> push(; gradpar_B = M, dt = 2),
         "n >= 3" => () -> average(count(1.0); n = 2),
+        "B must have exactly three" => () -> average(count(1.0); field = (B..., 0.0)),
         "ρ must be nonnegative" => () -> average(count(1.0), E, -1.0),
         "ring point[1] must be finite" => () -> average(count(1.0), (M, 0.0, 0.0), M),
     )

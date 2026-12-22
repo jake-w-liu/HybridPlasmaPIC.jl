@@ -54,6 +54,7 @@ end
         return slab(species; permittivity = 1.0)
     end
     species = markers(1)
+    shifted = view([species; species], Base.IdentityUnitRange(3:4))
     check_inputs(
         "gyrocentres require nearest rounding" =>
             () -> without_subnormals(() -> GyrocentreSet{Float64}(1)),
@@ -68,6 +69,7 @@ end
         "must be nonnegative" => () -> spoiled(p -> (p.weight[1] = -1; nothing)),
         "roles must be independent" => () -> spoiled(p -> with(p; vpar = p.mu)),
         "at least three cells per axis" => () -> ions(; cells = (3, 2, 3)),
+        "offset arrays are not supported" => () -> slab(shifted; Te = 2.0),
         "at least one gyrocentre population" => () -> slab(GyrocentreSet{Float64}[]),
         "must match grid precision" => () -> slab([GyrocentreSet{Float32}(1)]),
         "B0 must be finite and positive" => () -> ions(; B0 = 0.0),
@@ -178,6 +180,7 @@ end
         @test isempty(differences(contents(st), before))
     end
     st = init!(ions())
+    shifted = view([st.owners; st.owners], Base.IdentityUnitRange(3:4))
     # The electromagnetic diagnostics repeat the receipts of the last step.
     function altered(name, entry)
         em = init!(neutral(; MAGNETIC...))
@@ -187,6 +190,7 @@ end
     end
     check_inputs(
         "must be an ordered vector" => () -> slab_gyrokinetic_diagnostics(st, Tuple(st.owners)),
+        "offset arrays are not supported" => () -> slab_gyrokinetic_diagnostics(st, shifted),
         "population count changed" => () -> slab_gyrokinetic_diagnostics(st, st.owners[1:1]),
         "identity/order changed" => () -> slab_gyrokinetic_diagnostics(st, reverse(st.owners)),
         "differs from its Ampère receipt" =>

@@ -157,8 +157,10 @@ end
 
 @testset "The bath names each unusable input" begin
     row(; changes...) = loaded(; weight_bath = (merge(IONS, (; changes...)), nothing))
+    shifted = view([ELECTRONS, IONS, ELECTRONS], Base.IdentityUnitRange(2:3))
     check_inputs(
         "one declaration per ordered population" => () -> loaded(; weight_bath = (IONS,)),
+        "offset arrays are not supported" => () -> loaded(; weight_bath = shifted),
         "at least one active population" => () -> loaded(; weight_bath = (nothing, nothing)),
         "rows require rate, temperature" => () -> row(; time = 1),
         "scalar parameters must be real" => () -> row(; rate = "1"),

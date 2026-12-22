@@ -81,8 +81,9 @@ end
 @testset "One step on a uniform mesh solves the equations" begin
     ions = GyrocentreSet{Float64}(2; q = 2, m = 16)
     electrons = GyrocentreSet{Float64}(2; q = -1, m = 2)
-    # One marker leaves the box through its upper end and one through the lower end.
-    foreach((a, b) -> a .= b, ions.X, ((0.6, 3.1), (1.3, 6.2), (0.3, 1.9)))
+    # One marker leaves the box through its upper end and one through the lower end. The ring of
+    # the second ion crosses two sides of the box.
+    foreach((a, b) -> a .= b, ions.X, ((0.6, 3.8), (1.3, 7.8), (0.3, 1.9)))
     foreach((a, b) -> a .= b, electrons.X, ((2.3, 1.2), (3.7, 7.9), (1.1, 0.2)))
     ions.vpar .= (0.5, 1.5)
     electrons.vpar .= (-1, -2.5)
@@ -294,6 +295,8 @@ end
     check_inputs(
         "gyrokinetics requires nearest rounding" => () -> without_subnormals(with),
         "same fully periodic" => () -> slab(CartesianAMRHierarchy((2, 2, 2), L), species),
+        "offset arrays are not supported" =>
+            () -> slab(mesh, view([species; species], Base.IdentityUnitRange(2:3))),
         "ordered gyrocentre populations" => () -> slab(mesh, GyrocentreSet{Float64}[]),
         "of the mesh precision" => () -> slab(mesh, [GyrocentreSet{Float32}(1)]),
         "storage arrays overlap" => () -> slab(mesh, [species[1], species[1]]),

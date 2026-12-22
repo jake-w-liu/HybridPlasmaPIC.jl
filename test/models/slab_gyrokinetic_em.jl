@@ -37,7 +37,7 @@ function build(options; moments = MOMENTS)
     settings = (; B0, nring = 4, FIELDS..., active..., options...)
     return SlabGyrokineticPIC(FourierGrid(CELLS, L), species; settings...), species
 end
-model(options) = (run = build(options); init!(run...); run)
+model(options; keys...) = (run = build(options; keys...); init!(run...); run)
 
 const RATE, WEIGHTED = (; pair_collision_rate = 2.0^90), (; pair_collision_weighting = :weighted)
 const POINT = (; electromagnetic_gyroaverage = :zero_larmor)
@@ -276,6 +276,44 @@ end
     end
 end
 
+@testset "The partners and the order of the pairs are random" begin
+    # The first cell holds the markers 1 and 2 of the first two populations. It also holds the
+    # markers 1 to 3 of the third one, which have equal ring rows if their radii are one half,
+    # three halves and five halves of the box.
+    moments = (MOMENTS[1:2]..., 0.75 .* (1, 9, 25, 1))
+    drawn(draw) = Set(reduce(vcat, [draw() for _ = 1:40]))
+    st, species = model(COUPLED; moments)
+    within = [(k, i, i + 1) for k = 1:2 for i in (1, 3)]
+    found = drawn(() -> H._sg_em_coupled_intrapopulation_pairs(st, species, st.pair))
+    @test found == Set([within; (3, 1, 2); (3, 1, 3); (3, 2, 3)])
+
+    st, species = model((; COUPLED..., pair_collision_populations = (1, 3)); moments)
+    markers = Dict(1 => 1:2, 3 => 1:3)
+    for (a, b) in ((1, 3), (3, 1))
+        found = drawn(() -> H._sg_em_coupled_cross_pairs(st, species, st.pair, (a, b)))
+        @test found == Set((a, i, b, j) for i in markers[a] for j in markers[b])
+    end
+
+    st, species = model(FIXED; moments)
+    em, stage = st.electromagnetic, st.work.endpoint
+    swapped = drawn() do
+        velocity = copy(stage[3].vpar)
+        H._sg_parallel_ring_pairs!(em, species, st._mu, stage, st.pair, 1.0)
+        return [findall(stage[3].vpar .!= velocity)]
+    end
+    @test swapped == Set([[1, 2], [1, 3], [2, 3]])
+
+    # Two warm markers in a cell always form the same pair. Each exchange changes the field for
+    # the next one, so different orders have different results.
+    st, species = model(COUPLED)
+    results = map(1:6) do _
+        stage = deepcopy(st.work.endpoint)
+        H._sg_em_coupled_ring_pairs!(st, stage, st.pair, 1.0; initial = nothing)
+        return [row.vpar for row in stage]
+    end
+    @test !allequal(results)
+end
+
 @testset "The start refuses a vector potential that it cannot solve or store" begin
     # The populations with other charges and numbers, and a tracer. It drives no current, but
     # its canonical velocity holds the potential times q/m.
@@ -435,6 +473,8 @@ end
         "ring exchange probability" => () -> H._sg_ring_probability(Float64, 1e-200, 1e-200),
         "requires temperatures, parallel_edges" => () -> free(; edges = ()),
         "real temperatures in a tuple" => () -> free(; temperatures = 1.0),
+        "offset arrays are not supported" =>
+            () -> free(; moment_edges = view([1.0, 0.5], Base.IdentityUnitRange(2:2))),
         "one temperature and drift per population" => () -> free(; temperatures = (1.0, 1.0)),
         "reference temperature must be" => () -> free(; temperatures = (0.0, 1.0, 1.0)),
         "parallel drift must be finite" => () -> free(; drifts = (NaN, 0.0, 0.0)),

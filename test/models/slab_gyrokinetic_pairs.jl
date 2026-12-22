@@ -47,6 +47,7 @@ const LOCAL = (; polarization = :local_perpendicular)
 const PITCH, PAIRS = (; pitch_collision_rate = 2.0^70), (; pair_collision_rate = 2.0^90)
 const WEIGHTED = (; pair_collision_weighting = :weighted)
 const CROSS = (; pair_collision_populations = (1, 2))
+const REVERSED = (; pair_collision_populations = (2, 1))
 const THERMAL = (; pair_collision_law = :mirror_thermal)
 
 strength(tilt, z) = B0 * sqrt(1 + (tilt[1] * sinpi(2z / L[3]))^2 + (tilt[2] * cospi(2z / L[3]))^2)
@@ -89,7 +90,7 @@ const CASES = [
     ("cross pairs", 12, 3, (; KINETIC..., PAIRS..., CROSS...)),
     ("equal mirror pairs", 10, 2, (; KINETIC..., PLANAR..., PAIRS...)),
     ("weighted mirror pairs", 13, 2, (; KINETIC..., VECTOR..., PAIRS..., WEIGHTED...)),
-    ("cross mirror pairs", 14, 2, (; KINETIC..., PLANAR..., PAIRS..., CROSS...)),
+    ("cross mirror pairs", 14, 2, (; KINETIC..., PLANAR..., PAIRS..., REVERSED...)),
     ("thermal pairs", 19, 3, (; KINETIC..., PLANAR..., PAIRS..., THERMAL..., WEIGHTED...)),
     ("thermal cross pairs", 19, 3, (; KINETIC..., VECTOR..., PAIRS..., THERMAL..., CROSS...)),
 ]
@@ -132,6 +133,10 @@ const CASES = [
             moved = sum(abs, w .* (energies() - energy)) / 2
             @test 0 < moved <= r.perpendicular_energy_transfer + 1e-14
         end
+        # The first cell has more markers than partners. Random pairs still reach each marker.
+        settled = energies()
+        foreach(_ -> step!(st, species, 2.0^-70), 1:8)
+        @test all((energies() .!= settled)[[1, 2, 3, 8, 9]])
     end
 end
 
