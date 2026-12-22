@@ -155,12 +155,12 @@ end
     even = exp.(-v .^ 2)
     density = 0.25 * sum(even)
     # Without momentum of the ripple the mean of p^2/n is p^2/sqrt(n^2 - 4a^2).
-    s = NL.Population(v, -1.0, 3.0, 0.1, even .* (1 .+ 0.4 .* v), reshape(0.3im .* even, :, 1))
-    s.ref .= even .* (1 .+ 0.1 .* v)
+    s = NL.Population(v, -1.0, 3.0, 0.1, even .* (1 .+ 0.1 .* v), reshape(0.3im .* even, :, 1))
+    s.ref .= even .* (1 .+ 0.05 .* v)
     momentum(slope) = 0.25 * slope * sum(v .^ 2 .* even)
     result = NL.species_diagnostics(s)
-    flow = 3 / 2 * (momentum(0.4)^2 / (0.8 * density) - momentum(0.1)^2 / density)
-    @test result.drift ≈ momentum(0.3) / density
+    flow = 3 / 2 * (momentum(0.1)^2 / (0.8 * density) - momentum(0.05)^2 / density)
+    @test result.drift ≈ momentum(0.05) / density
     @test result.flow ≈ flow
     # The two distributions have the same energy, so heat pays for the flow.
     @test result.gain ≈ 0 atol = 1e-14

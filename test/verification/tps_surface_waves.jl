@@ -168,7 +168,7 @@ end
     @test W.maxwell_surface_pole(E.MatchedFamily(alpha = -1), -0.03).omega ≈ pole.omega
     @test W.mobile_ion_surface_pole(f, 0.03; mu = 0).omega ≈ electrostatic
     @test abs(W.mobile_ion_surface_pole(f, 0.03).omega - electrostatic) > 1e-7
-    @test_throws "must be nonzero" W.maxwell_surface_pole(f, 0.0)
+    @test_throws "invalid Maxwell parameters" W.maxwell_surface_pole(f, 0.0)
     K = 0.0015
     theta = π / 2
     d = W.detected_branch(f, K, theta)

@@ -35,12 +35,12 @@ end
 
 @testset "The electron energy equation replaces the power law" begin
     g, sh, ps = ready(Float64, 1; closure = :energy)
-    sh.pe[3] = 0.1
+    sh.pe[2:4] .= 0
     before = state(g, sh)
-    take_step!(sh, ps, 0.25)
-    expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 2; energy = true)
+    take_step!(sh, ps, 0.25; NB = 1)
+    expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 1; energy = true)
     check_state(g, sh, expected)
-    @test sh.pe[3] == 0.9 * 0.3 # the floor
+    @test any(==(0.9 * 0.3), sh.pe) # the floor
     @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
 end
 

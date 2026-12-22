@@ -17,7 +17,7 @@ using LinearAlgebra, SHA, Test
     @test K.cold_action(c, s, view(hcat(f, f), :, 2)) == j
     @test K.cold_action(c, s, reshape(f, :, 1)) == reshape(j, :, 1)
     @test_throws "invalid DG mesh" K.cold_core(; cfg..., length = big"1e500")
-    @test_throws "invalid exterior parameters" K.half_range_exterior(; omega_c = big"1e500")
+    @test_throws "unrepresentable gyro parameters" K.half_range_exterior(; omega_c = big"1e500")
     # Compute the physical trace at the caller's precision before Float64 storage.
     span = big"37.123456789123456789"
     wide = K.cold_core(; n = 3, degree = 2, nx = 4, length = span)

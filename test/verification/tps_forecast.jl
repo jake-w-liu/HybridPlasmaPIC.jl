@@ -99,41 +99,24 @@ using Test
     @test_throws "inside positive core" F.core_minimum(p; lo = -0.1)
     @test_throws "must follow the observation" F.forecast_crossing(m, s.t)
     # For one Gaussian the observed distribution and its moments give the same margin.
-    single = T.FrozenState(s.t, s.ne, s.ni, 1800, T.GaussianMixture([0.3], [1.0], 0.5), ion)
+    cold = T.GaussianMixture([0.001], [1.0], 0.008)
+    single = T.FrozenState(s.t, s.ne, s.ni, 1800, T.GaussianMixture([0.3], [1.0], 0.5), cold)
     observed, gaussian = F.snapshot_core(single, d), F.snapshot_core(single, d; skew = 0)
     @test observed.phase ≈ gaussian.phase atol = 1e-11
     @test observed.P ≈ gaussian.P rtol = 1e-9
+    # Its margin becomes positive before the fall ends.
+    drifting = F.Forecast(single, d, 2.1)
+    crossing = F.forecast_crossing(drifting, b.t)
+    @test s.t < crossing.time < b.t
+    @test crossing.core.P ≈ 0 atol = 1e-9
+    @test F.core_minimum(F.forecast_state(drifting, crossing.time - 0.001)).P < 0
+    @test F.core_minimum(F.forecast_state(drifting, crossing.time + 0.001)).P > 0
+    @test crossing.state.impulse == F.forecast_state(drifting, crossing.time).impulse
+    @test crossing.moments == F.forecast_moments(crossing.state)
+    @test F.forecast_crossing(drifting, s.t + 0.001) === nothing
     window = (; points = 21, lo = 0.0, hi = 1.0)
     @test F.dominant_minimum(x -> 1.0, x -> (unused = x,); window...) === nothing
     @test F.dominant_minimum(x -> x - 0.5, x -> (a = x, b = -x); window...).phase == 0.5
     @test_throws "nonfinite" F.dominant_minimum(x -> NaN, x -> (a = x,); window...)
     @test_throws "unbracketed zero" F.bisect(x -> x + 1, 0.0, 1.0; xtol = 1e-12)
-end
-
-@testset "PROBE" begin
-    F, T = TPSForecast, TPSOnset
-    b = T.ReflectedBeam(;
-        rise = 1.1,
-        cutoff = 90.0,
-        fall = 0.27,
-        amplitude = 0.38,
-        mirror_ratio = 1.65,
-        length_m = 3.5e6,
-        v0_m_s = 6.1e6,
-        nu_s_inv = 41.0,
-        emin_kev = 47,
-        emax_kev = 163,
-        number_flux_index = 3.7,
-    )
-    d = F.FallDriver(b; rise = 1.1, cutoff = 90.0)
-    for u in (-0.3, 0.0, 0.3, 0.6), width in (0.008, 0.014, 0.02)
-        e = T.GaussianMixture([u], [1.0], 0.5)
-        s = T.FrozenState(90.07, 1.02, 1.05, 1800, e, T.GaussianMixture([0.001], [1.0], width))
-        m = F.Forecast(s, d, 2.1)
-        margins = map(range(s.t, b.t; length = 5)) do t
-            c = F.core_minimum(F.forecast_state(m, t))
-            isnothing(c) ? NaN : c.P
-        end
-        println("PROBE ", u, " ", width, " ", margins)
-    end
 end
