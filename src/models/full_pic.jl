@@ -960,31 +960,32 @@ function init_empic!(
 end
 
 function _empic1d_gauss!(es::EMPIC1D, meter = nothing; null_modes = nothing)
-    _em_1d_poisson!(es.Ex, es.rho_n, es.g, nothing, meter, null_modes)
+    _em_1d_poisson!(es.Ex, es.rho_n, es.g, meter; null_modes)
     return nothing
 end
 
+# With `negate` the source is a density of electrons, whose charge has the other sign.
 function _em_1d_poisson!(
     out,
     source,
     g::FourierGrid{1,T},
-    offset,
-    meter,
+    meter = nothing;
+    negate = false,
     null_modes = nothing,
 ) where {T}
     n, cb = only(g.n), g.cbuf
     bounds = _em_density_transform_bounds(T, n)
     recover_range = _empic_extended_range(meter)
-    sensitive = if !recover_range && offset === nothing
-        cb .= source
-        false
-    elseif offset === nothing
+    sensitive = if negate
+        _em_poisson_background_input!(cb, source, bounds)
+    elseif recover_range
         _em_projection_input!(cb, source, bounds)
     else
-        _em_poisson_background_input!(cb, source, bounds)
+        cb .= source
+        false
     end
     if sensitive
-        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing, null_modes)
+        recovered = _em_range_poisson(source, g, meter; negate, null_modes)
         recovered === nothing || return copyto!(out, only(recovered))
     end
     _empic_fft_charge!(meter, 1)
@@ -1004,7 +1005,7 @@ function _em_1d_poisson!(
         end
     end
     if inverse_sensitive && !sensitive
-        recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing, null_modes)
+        recovered = _em_range_poisson(source, g, meter; negate, null_modes)
         recovered === nothing || return copyto!(out, only(recovered))
     end
     _empic_fft_charge!(meter, 1)

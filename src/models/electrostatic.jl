@@ -128,7 +128,7 @@ end
 
 "Solve −∂²φ = ρ/ε0, E = −∂φ, spectrally: Ê_m = −i ρ̂_m/(ε0 k_m), Ê_0 = 0."
 function poisson_E!(es::Electrostatic1D)
-    return _em_1d_poisson!(es.E, es.ne, es.g, es.n0, nothing)
+    return _em_1d_poisson!(es.E, es.ne, es.g; negate = true)
 end
 
 # Longitudinal Fourier modes share exact-zero classification and one cold

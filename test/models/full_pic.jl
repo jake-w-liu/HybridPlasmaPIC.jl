@@ -5,16 +5,8 @@ using HybridPlasmaPIC, Random, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/four_cells.jl")
+include("support/fourier_modes.jl")
 const FLOATS = (Float64, Float32)
-
-# On four points every factor of a Fourier transform is a power of i, and nothing is rounded.
-turn(k, n) = n == 4 ? (1, im, -1, -im)[mod(k, 4)+1] : cispi(2 * big(mod(k, n)) / n)
-function transform(f, direction)
-    factor(x, m) = prod(turn.(direction .* (Tuple(x) .- 1) .* (Tuple(m) .- 1), size(f)))
-    cells = CartesianIndices(f)
-    return [sum(f[x] * factor(x, m) for x in cells) for m in cells]
-end
-inverse(modes) = real.(transform(modes, 1)) ./ length(modes)
 
 # The field nearest to F whose divergence is the source. No derivative sees the modes with
 # k = 0. A field keeps them, a current keeps only its mean.
@@ -76,7 +68,7 @@ const GRIDS =
         end
 
         length(n) == 1 || continue
-        es, mean, background = EMPIC1D(g, 1), first(F[1]), first(after)
+        es, mean = EMPIC1D(g, 1), first(F[1])
         foreach(copyto!, (es.rho_n, es.rho_np1), (before, after))
         Jx, drift = H._esirkepov_Jx!(es, mean, dt), fill(mean, n)
         @test near((Jx,), (drift,), lost, a != 0 || seed == 0 && (l, t) != (0, 0); keep = false)
@@ -88,12 +80,9 @@ const GRIDS =
         # The caller may prescribe the mean and the alternating part, which no charge determines.
         parts = first(F[1], 2 - isodd(only(n)))
         kept = [parts[mod1(i, length(parts))] for i = 1:only(n)]
-        sources = (
-            (nothing, before, nothing, none),
-            (background, Q(background) .- Q.(before), Q.(parts), kept),
-        )
-        for (offset, source, modes, extra) in sources
-            Ex = H._em_1d_poisson!(similar(before), before, g, offset, nothing, modes)
+        for (negate, source, null_modes, extra) in
+            ((false, before, nothing, none), (true, -before, Q.(parts), kept))
+            Ex = H._em_1d_poisson!(similar(before), before, g; negate, null_modes)
             @test near((Ex,), (extra,), source, (a, l) != (0, 0); keep = true)
         end
     end
@@ -396,7 +385,7 @@ end
         @test !any(isfinite, H._spectral_divergence_project!(F, ones(4), g)[1])
         es = EMPIC1D(g, 1)
         es.rho_n[1] = bad
-        @test !all(isfinite, H._em_1d_poisson!(es.Ex, es.rho_n, g, nothing, nothing))
+        @test !all(isfinite, H._em_1d_poisson!(es.Ex, es.rho_n, g))
         @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 1.0))
     end
     @test all(isnan, H._zero_nyquist_mode!([NaN, 1.0, 2.0, 3.0]))
