@@ -200,8 +200,14 @@ end
 # 2 for the squares 1/4, 13/16 and 3/4. All speeds change by the factor s, and mass and weight
 # by its inverse. This keeps the energy, but the squares can leave the range of the numbers.
 @testset "The relativistic energy is exact for a speed of light of any size" begin
-    third, near = 1 / sqrt(big(3)), 1 - 2.0^-20 - 2.0^-50
+    third, near = 1 / sqrt(big(3)), 0.999999
     slow, fast, faster = (1 / 2, 0, 0), (3 / 4, 1 / 2, 0), (1 / 2, 1 / 2, 1 / 2)
+    # The sum of two weights brings the energy of ions with the factor sqrt(2) close to that of
+    # one slow ion. A tiny difference remains, because the two square roots are independent.
+    root = sqrt(big(2))
+    weight = (2third - 1) / (root - 1)
+    first = Float64(weight)
+    second = Float64(weight - first)
     for (c, w, v, energy) in (
         (5, [3, 1, 0, 7], [(3, 0, 0), (0, 4, 0), (0, 0, 4.5), (0, 0, 0)], big(425) / 12),
         (5, [1], [(4, 2.0^-200, 0)], big(50) / 3),
@@ -211,6 +217,12 @@ end
         (1, [1], [(0, 0, prevfloat(1.0))], 1 / sqrt(1 - big(prevfloat(1.0))^2) - 1),
         (1, [1, -1], [slow, fast], -2third),
         (1, [2, -1, 1], [slow, fast, faster], 0),
+        (
+            1,
+            [1, -first, -second],
+            [slow, (1 / 2, 1 / 2, 0), (1 / 2, 0, 1 / 2)],
+            (weight - first - second) * (root - 1),
+        ),
         # This sum lies halfway between two numbers.
         (1, [2, -1, 2, 3 * 2.0^-53], [slow, fast, faster, faster], 1 + 3 * big(2.0)^-53),
     ), s in (1.0, 2.0^600, 2.0^-600)
@@ -298,7 +310,9 @@ const GRID = FourierGrid((4,), (2.0,)) # The cells have the size 1/2.
     small = FourierGrid((4,), (4s,))
     @test electron_internal_energy(n, EvolvingElectrons(γ), small; pe = pe ./ s^10) == 2.0^955
     check_bounds(H._stored_pressure_internal_energy(pe ./ s^10, γ, (s,), Val(true)), 2.0^955)
-    check_bounds(H._stored_pressure_internal_energy(pe, 1.5, (0.5,), Val(true)), 8.0)
+    state = H._electron_internal_energy_checked(n, EvolvingElectrons(1.5), GRID, pe, Val(true))
+    check_bounds(state, 8.0)
+    @test state.gamma == 1.5
     check_bounds(H._stored_pressure_internal_energy(zeros(4), 1.5, (0.5,), Val(true)), 0.0)
 end
 
@@ -307,7 +321,7 @@ end
 @testset "The energy of gyrotropic electrons contains half the parallel pressure" begin
     for (direction, square) in (((3, 4, 12), 169), ((1, 1, 0), 2)),
         n in ([1, 2, 4, 0], [1, 2, -4, 0]),
-        (a, b) in ((1, 1), (2.0^-400, 2.0^-600), (2.0^400, 2.0^600))
+        (a, b) in ((1.0, 1.0), (2.0^-400, 2.0^-600), (2.0^400, 2.0^600))
 
         closure = CGLElectrons{Float64}(2 / a / b, 3 * (b / a)^2 / a)
         density, B = a .* n, map(x -> fill(b * x, 4), direction)

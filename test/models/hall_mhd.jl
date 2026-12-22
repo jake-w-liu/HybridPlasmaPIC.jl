@@ -1,5 +1,5 @@
 # Hall-MHD: fluid ions and massless electrons on a periodic grid.
-using HybridPlasmaPIC, LinearAlgebra, Serialization, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -146,34 +146,26 @@ end
     @test step_hall_mhd!(st, 0) === st && isempty(differences(saved_state(st), before))
 end
 
-# An archive of this model can be read but not loaded, so `check_restart` does not apply.
-@testset "A restart repeats the next step and an archive holds the same state" begin
-    original = wave(LINE, THERMAL, 0.3, 0.4im; Ti = 0.1, η = 0.02, ηH = 0.003)
-    step_hall_mhd!(original, 1 / 32)
-    restored = HallMHDState(FourierGrid(LINE.n, LINE.L), HallMHDModel(THERMAL))
-    mktempdir() do directory
-        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
-        save_checkpoint(raw, original)
-        archive_run(archive, original; rng_seed = 1)
-        state = deserialize(raw)
-        @test isequal(load_archive(archive).state, state)
-        @test load_checkpoint!(restored, raw) === restored
-        @test isempty(differences(saved_state(restored), saved_state(original)))
-        foreach(st -> step_hall_mhd!(st, 1 / 16), (original, restored))
-        @test isempty(differences(saved_state(restored), saved_state(original)))
-        for (message, change) in (
-            "integrator rk4" => (; integrator = :rk4),
-            "model type" => (; model = HallMHDModel(IsothermalElectrons(1.0f0))),
-            "Ti must be finite" => (; model = HallMHDModel(THERMAL, -1.0, 0.0, 0.0, 1.0)),
-            "time must be finite" => (; time = NaN),
-            "floor_count must be" => (; floor_count = 8),
-            "valid checkpoint container" => (; fields = nothing),
-            "has 2 stage_lapJ arrays" => (; stage_lapJ = state.stage_lapJ[1:2]),
-        )
-            serialize(raw, merge(state, change))
-            check_rejected(() -> load_checkpoint!(original, raw), message, original)
-        end
+@testset "A restart repeats the next step bit for bit" begin
+    # The file replaces the model of the states that it restores.
+    options = (; Ti = 0.1, η = 0.02, ηH = 0.003)
+    function fresh()
+        st = wave(LINE, THERMAL, 0.3, 0.4im; options...)
+        options = (;)
+        return st
     end
+    with(; change...) = state -> merge(state, values(change))
+    refused = [
+        "integrator rk4" => with(; integrator = :rk4),
+        "model type" => with(; model = HallMHDModel(IsothermalElectrons(1.0f0))),
+        "Ti must be finite" => with(; model = HallMHDModel(THERMAL, -1.0, 0.0, 0.0, 1.0)),
+        "time must be finite" => with(; time = NaN),
+        "floor_count must be" => with(; floor_count = 8),
+        "valid checkpoint container" => with(; fields = nothing),
+        "has 2 stage_lapJ arrays" =>
+            state -> merge(state, (; stage_lapJ = state.stage_lapJ[1:2])),
+    ]
+    check_restart(fresh, st -> step_hall_mhd!(st, 1 / 32); refused)
 end
 
 @testset "Invalid models are rejected" begin

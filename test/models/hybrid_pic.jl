@@ -1,5 +1,5 @@
 # Kinetic ions with massless fluid electrons: the hybrid stepper, also with an antenna, and CAM-CL.
-using HybridPlasmaPIC, LinearAlgebra, Serialization, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -275,43 +275,23 @@ end
 end
 
 @testset "A restart repeats the next step bit for bit" begin
-    fresh(build) = plasma(build, THERMAL, BOTH; η = 0.02)
-    check_restart(
-        () -> fresh(HybridStepper),
-        (st, ions) -> step!(st, ions, 1 / 8);
-        refused = [
-            "integrator camcl" => state -> merge(state, (; integrator = :camcl)),
-            "last_dt must be zero" => state -> merge(state, (; last_dt = 0.0)),
+    with(; change...) = state -> merge(state, values(change))
+    for (build, refused) in (
+        HybridStepper => [
+            "integrator camcl" => with(; integrator = :camcl),
+            "last_dt must be zero" => with(; last_dt = 0.0),
         ],
-    )
-    # An archive of CAM-CL can be read but not loaded, so `check_restart` does not apply.
-    (original, ions), (restored, copies) = fresh(CAMCLStepper), fresh(CAMCLStepper)
-    step_camcl!(original, ions, 1 / 8)
-    mktempdir() do directory
-        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
-        save_checkpoint(raw, original, ions)
-        archive_run(archive, original, ions; rng_seed = 1)
-        state = deserialize(raw)
-        with(; change...) = merge(state, values(change))
-        @test isequal(load_archive(archive).state, state)
-        load_checkpoint!(restored, copies, raw)
-        @test isempty(differences(saved_state(restored, copies), saved_state(original, ions)))
-        step_camcl!(original, ions, 1 / 8)
-        step_camcl!(restored, copies, 1 / 8)
-        @test isempty(differences(saved_state(restored, copies), saved_state(original, ions)))
-        for (message, damaged) in (
+        CAMCLStepper => [
             "integrator rk4" => with(; integrator = :rk4),
-            "missing required fields: Blag" => Base.structdiff(state, (; Blag = 0)),
+            "missing required fields: Blag" => state -> Base.structdiff(state, (; Blag = 0)),
             "cl_h type Float32" => with(; cl_h = 1.0f0),
             "cl_h must be finite" => with(; cl_h = -1.0),
             "cl_live must be a Bool" => with(; cl_live = 1),
             "requires positive cl_h" => with(; cl_h = 0.0),
-        )
-            serialize(raw, damaged)
-            check_rejected(message, original, ions) do
-                load_checkpoint!(original, ions, raw)
-            end
-        end
+        ],
+    )
+        fresh() = plasma(build, THERMAL, BOTH; η = 0.02)
+        check_restart(fresh, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
     end
 end
 
