@@ -1,8 +1,6 @@
 # Implicit midpoint ions, magnetic field and electron pressure on a periodic Fourier grid.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # One plasma serves every test. The cells are so small that one step turns the shortest
 # whistler by 20 radians, and only an implicit step stays stable.
@@ -78,7 +76,6 @@ end
 
 # Share of a spline cloud in a node at a distance of r cells.
 share(::CIC, r) = max(0, 1 - r)
-share(::TSC, r) = r < 1 / 2 ? 3 / 4 - r^2 : max(0, 3 / 2 - r)^2 / 2
 share(::PCS, r) = r < 1 ? 2 / 3 - r^2 + r^3 / 2 : max(0, 2 - r)^3 / 6
 # Shares of each particle (column) in all nodes, which lie at multiples of the spacing.
 function clouds(shape, positions)
@@ -272,10 +269,10 @@ const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
 
 @testset "One step solves the midpoint equations and conserves energy and momentum" begin
     @testset "isothermal electrons" begin
-        st, species = plasma(ISOTHERMAL; shape = TSC())
+        st, species = plasma(ISOTHERMAL)
         slow = check_step(st, species, STEP)
         check_step(st, species, STEP / 2)
-        fast = check_step(plasma(ISOTHERMAL; shape = TSC(), preconditioner = :hall)..., STEP)
+        fast = check_step(plasma(ISOTHERMAL; preconditioner = :hall)..., STEP)
         @test 8 * fast.linear_iterations <= slow.linear_iterations
     end
     @testset "heated electrons" begin
@@ -297,16 +294,17 @@ end
 
 @testset "Resistive heating and heat conduction enter the pressure equation" begin
     # The residual of arbitrary new values shows the law without a solution.
-    for closure in (TransportElectrons(5 / 3), CONDUCTING, ALIGNED)
+    for closure in (ConductingElectrons(5 / 3; κ = 0), CONDUCTING, ALIGNED)
         st, species = plasma(closure; resistivity = 1 / 16, ready = false)
         old = snapshot(st, species)
         H._implicit_hybrid_stage!(st, species, STEP)
         z = st.work.z + [sin(i) / 16 for i in eachindex(st.work.z)]
         residual = similar(z)
         H._implicit_hybrid_residual!(residual, st, z)
+        expected = z - midpoint(st, old, z, STEP).rhs
         # After the 54 velocities come 45 values of B, relative to the largest one, and 15 of p.
         residual[55:99] *= maximum(abs, old.B)
-        @test near(residual[55:end], (z - midpoint(st, old, z, STEP).rhs)[55:end], 1024eps())
+        @test near(residual[55:end], expected[55:end], 1024eps())
     end
 end
 
@@ -342,6 +340,17 @@ end
     end
 end
 
+@testset "An infinite electron energy is reported without a defect" begin
+    # A uniform plasma at rest keeps its pressure. Its energy p*V/(1.01 - 1) is about 3e309.
+    st, species = plasma(EvolvingElectrons(1.01); wave = 0, drift = (0, 0, 0), shape = PCS())
+    st.fields.pe .= 1e308
+    step!(st, species, STEP)
+    solver = st.last_report.solver
+    @test (solver.electron_free_energy_before, solver.electron_free_energy_after) == (Inf, Inf)
+    @test solver.range_status === :unresolved_free_energy_range
+    @test solver.free_energy_defect === nothing && all(==(1e308), st.fields.pe)
+end
+
 @testset "The recommended step resolves the fastest process" begin
     # The advice is a quarter of the shortest time, with the largest wave numbers of the grid.
     kx, ky = 4pi / LENGTHS[1], 2pi / LENGTHS[2]
@@ -352,7 +361,7 @@ end
     # slope of the pressure over the density. Together they have H/2 + sqrt(H^2/4 + F^2).
     waves(b, c) = k^2 * b / 2 + hypot(k^2 * b / 2, k * sqrt(b^2 + c))
 
-    st, _ = uniform(ISOTHERMAL; shape = TSC())
+    st, _ = uniform(ISOTHERMAL)
     foreach(b -> b ./= 64, st.fields.B)
     @test fastest(st, waves(B / 64, 1 / 2))
     # The electrons flow with the ions and carry the current.
@@ -411,9 +420,9 @@ end
         (:hall_advection_chain, 2),
     )
     for (closure, shape, formats) in (
-        (ISOTHERMAL, TSC(), 256 .+ (1, 3, 5, 10, 12, 14, 25, 26)),
+        (ISOTHERMAL, CIC(), (1, 3, 5, 10, 12, 14, 25, 26)),
         (EVOLVING, PCS(), 512 .+ (2, 4, 6, 11, 13, 15, 25, 26)),
-        (TransportElectrons(5 / 3), CIC(), (7, 8, 9, 16, 17, 18, 25, 26)),
+        (TransportElectrons(5 / 3), TSC(), 256 .+ (7, 8, 9, 16, 17, 18, 25, 26)),
         (CONDUCTING, CIC(), 19:26),
         (ALIGNED, CIC(), 27:34),
         (LIMITED, CIC(), 35:42),
