@@ -17,6 +17,8 @@ Pkg.test(; test_args = ["mpi"])                     # on 4 MPI ranks, or HPIC_MP
 ```
 
 `HPIC_TEST_PROCESSES=3` lets three processes work through the files that need no ranks.
+The files of `models`, `integrators` and `initial_conditions` then run with `-O0`, because they
+spend most of their time on compilation.
 `HPIC_TEST_SHARE=2/8` takes every eighth file from the second on.
 
 The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) accepts the same arguments
