@@ -32,11 +32,6 @@ end
 
 function _TimestepBounds(x::Real)
     _timestep_check_exponent(x)
-    # Base's directed Rational conversion is enclosing for positive values.
-    # Negate a positive enclosure for negative rationals, including typemin.
-    if x isa Rational && x < 0
-        return -_TimestepBounds(-big(x))
-    end
     lo = setrounding(BigFloat, RoundDown) do
         BigFloat(x)
     end

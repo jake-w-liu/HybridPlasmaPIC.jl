@@ -15,6 +15,10 @@ on:
         description: Then seed COUNT faults in the traced source, given as "COUNT SOURCE...", such as "40 src/models/hall"
         type: string
         default: ''
+      processes:
+        description: Number of processes that share the faults of one job
+        type: string
+        default: '3'
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ jobs:
     name: Trace ${{ matrix.tests || matrix.share }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    continue-on-error: true # A runner that is lost must not fail the run either.
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +59,7 @@ jobs:
           JULIA_NUM_THREADS: '2'
           HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ strategy.job-index }}
           TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
+          SHARES: ${{ inputs.processes }}
           FAULTS: ${{ inputs.faults && format('{0} {1}', strategy.job-index, inputs.faults) }}
         run: |
           # The process number in the file name passes the tracing on to the MPI ranks. Most of
@@ -85,9 +91,9 @@ jobs:
               last=$now
             done
           }
-          # The ranks of an MPI test need all 4 cores. Any other test needs one, so 3 processes
-          # share the faults and the memory of the runner.
-          shares=3
+          # The ranks of an MPI test need all 4 cores. Any other test needs one, so several
+          # processes share the faults and the memory of the runner.
+          shares=$SHARES
           [[ "$TESTS" != mpi/* ]] || shares=1
           for (( share = 1; share <= shares; share++ )); do
             # Print each result at once, because a runner can fail before the end.
@@ -112,6 +118,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
