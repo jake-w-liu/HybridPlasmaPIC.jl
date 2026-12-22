@@ -1,11 +1,8 @@
 # Implicit midpoint particles and fields on periodic Yee grids with triangular clouds.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
-const H = HybridPlasmaPIC
-const Q = Rational{BigInt}
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/implicit_yee.jl")
 
-const C, STEP = 3.0, 1 / 4
+const STEP = 1 / 4
 const CELLS, SPACING, GUIDE = (4, 3, 3), (1.0, 0.5, 0.25), (0.5, 1.0, -1.0)
 const NODAL, UNIFORM = [2, -3, 1 / 2, 1 / 4], -1 / 16
 
@@ -77,268 +74,6 @@ space(; options...) = plasma(
     speeds = (1, 1),
     options...,
 )
-
-# The state in plain numbers. All arrays have three axes, and an axis without extent has one
-# cell. Substeps end between the represented positions, so all positions are exact numbers.
-function snapshot(st, species, density)
-    D, phase = length(st.g.n), st.orbit_phase
-    clouds = st.shape isa Tuple ? st.shape : ntuple(_ -> st.shape, D)
-    wide(f, filler) = ntuple(d -> d <= D ? f(d) : filler, 3)
-    n, h = wide(d -> st.g.n[d], 1), wide(d -> Q(st.g.dx[d]), Q(1))
-    a = wide(d -> Q(clouds[d].half_width), Q(1 // 2))
-    fixed = prod(h) * Q.(density) .+ zeros(Q, n)
-    grid = (; D, n, h, a, period = n .* h, volume = prod(h), fixed)
-    particles = []
-    for (s, ps) in enumerate(species), i in eachindex(ps.weight)
-        row = length(particles) + 1
-        stored = [d <= D ? ps.x[d][i] : 0.0 for d = 1:3]
-        exact = phase === nothing ? () : H._pyee_orbit_axes(phase.positions)
-        x = [d <= length(exact) ? exact[d][row] : Q(stored[d]) for d = 1:3]
-        u, charge = [v[i] for v in ps.v], Q(ps.q) * Q(ps.weight[i])
-        push!(particles, (; s, i, ps.q, ps.m, w = ps.weight[i], charge, stored, x, u))
-    end
-    E, B, J = map(F -> [reshape(copy(a), n) for a in F], (st.fields.E, st.fields.B, st.J))
-    charge = reshape(copy(st.charge_np1), n)
-    counts = something(st.orbit_schedule, (1, 1))
-    relativistic = st._kinematics isa Val{:relativistic}
-    substeps = phase !== nothing
-    return (; grid, particles, counts, substeps, relativistic, E, B, J, charge)
-end
-
-# Shares of a triangular cloud of half-width a at x in the nodes and in the cells of a periodic
-# axis. The integrands are quadratic between their kinks, where Simpson's rule is exact.
-function shares(x, a, h, n)
-    nodes, cells = zeros(typeof(x), n), zeros(typeof(x), n)
-    kinks = [x - a; x; x + a; [h * j for j = ceil(Int, (x - a) / h):floor(Int, (x + a) / h)]]
-    sort!(kinks)
-    for (low, high) in zip(kinks, kinks[2:end])
-        middle = (low + high) / 2
-        j = floor(Int, middle / h)
-        for (s, part) in ((low, 1 // 6), (middle, 4 // 6), (high, 1 // 6))
-            mass = (high - low) * part * (a - abs(s - x)) / a^2
-            right = s / h - j
-            cells[mod1(j + 1, n)] += mass
-            nodes[mod1(j + 1, n)] += (1 - right) * mass
-            nodes[mod1(j + 2, n)] += right * mass
-        end
-    end
-    return nodes, cells
-end
-outer(a, b, c) = a .* b' .* reshape(c, 1, 1, :)
-function deposit(grid, particles)
-    return grid.fixed + sum(particles) do p
-        p.charge * outer(map(first, map(shares, Tuple(p.x), grid.a, grid.h, grid.n))...)
-    end
-end
-
-# The equations are evaluated with numbers of 256 bits. The model is exact up to its rounding
-# of each Lorentz factor to about 1e-32.
-const TINY = 1e-25
-# Nodes and weights of Gauss's rule with five points on [0, 1], exact up to the degree nine.
-const GAUSS = let root = 2sqrt(big(10) / 7), share = 13sqrt(big(70)), middle = big(1) / 2
-    far, close = sqrt(5 + root) / 6, sqrt(5 - root) / 6
-    light, heavy = (322 - share) / 1800, (322 + share) / 1800
-    [
-        (middle - far, light),
-        (middle - close, heavy),
-        (middle, big(64) / 225),
-        (middle + close, heavy),
-        (middle + far, light),
-    ]
-end
-# Averages along the leg from x to y of the shares of a cloud in the components of E and then of
-# B. While no edge and no center of the cloud passes a node, each axis adds a cubic factor.
-function leg_means(grid, x, y)
-    times = [big(0.0), big(1.0)]
-    for d = 1:3, offset in (-grid.a[d], 0, grid.a[d])
-        x[d] == y[d] && continue
-        low, high = minmax(x[d], y[d]) .+ offset
-        for j = ceil(Int, low / grid.h[d]):floor(Int, high / grid.h[d])
-            push!(times, clamp((j * grid.h[d] - offset - x[d]) / (y[d] - x[d]), 0, 1))
-        end
-    end
-    sort!(times)
-    means = [zeros(BigFloat, grid.n) for _ = 1:6]
-    for (start, stop) in zip(times, times[2:end]), (point, weight) in GAUSS
-        start == stop && continue
-        place = x + (start + (stop - start) * point) * (y - x)
-        rows = map(shares, Tuple(place), grid.a, grid.h, grid.n)
-        for c = 1:6
-            # E lies in the cells of its own axis and at the nodes of the others, B vice versa.
-            kinds = ntuple(d -> c <= 3 ? 1 + (d == c) : 2 - (d == c - 3), 3)
-            means[c] += (stop - start) * weight * outer(map(getindex, rows, kinds)...)
-        end
-    end
-    return means
-end
-# The place at which y is stored. A number that rounds up to the period is stored as zero.
-function landing(y, period)
-    start = floor(y / period) * period
-    stored = Float64(y - start)
-    return start + (stored >= period ? period : stored)
-end
-
-shifted(F, d, k) = circshift(F, ntuple(axis -> k * (axis == d), 3))
-slope(grid, F, d, forward) = (forward ? shifted(F, d, -1) - F : F - shifted(F, d, 1)) / grid.h[d]
-function curl(grid, F, c, forward)
-    next, last = mod1(c + 1, 3), mod1(c + 2, 3)
-    return slope(grid, F[last], next, forward) - slope(grid, F[next], last, forward)
-end
-# The largest charge that errors of the two currents along an axis can bring to each node.
-strays(F, d) = abs.(F) + shifted(abs.(F), d, 1)
-gamma(state, u) = state.relativistic ? sqrt(1 + dot(u, u) / C^2) : big(1.0)
-# The component of B along a line cannot change, so it is no unknown.
-first_magnetic(grid) = grid.D == 1 ? 2 : 1
-
-# The midpoint equations for the velocities after each substep of tau and for the new fields,
-# with means of the shares along each leg and means of the old and the new fields:
-#
-#     u1 = u0 + tau*q/m*(E + V x B),   E1 = E0 + dt*(c^2*curl(B) - J),   B1 = B0 - dt*curl(E).
-#
-# The mean velocity is V = (u0 + u1)/(g0 + g1) with g = sqrt(1 + u^2/c^2), or g = 1 without
-# relativity. The current has the same shares as the force. The vector z holds the velocities
-# after each substep and then the new fields. Return the right-hand sides in this order.
-function midpoint(old, z, new, dt)
-    (; grid, particles, counts) = old
-    E = [(big.(a) + b) / 2 for (a, b) in zip(old.E, new.E)]
-    B = [(big.(a) + b) / 2 for (a, b) in zip(old.B, new.B)]
-    J, slipped = [zeros(BigFloat, grid.n) for _ = 1:3], zeros(BigFloat, grid.n)
-    rhs, ends, base, work, path_error = big.(z), [], 0, big(0.0), big(0.0)
-    for s = 1:2
-        group, tau = filter(p -> p.s == s, particles), big(dt) / counts[s]
-        N = length(group)
-        for p in group
-            x, u = BigFloat.(p.x), big.(p.u)
-            for leg = 1:counts[s]
-                rows = base + 3N * (leg - 1) + p.i .+ (0:N:2N)
-                next, charge = big.(z[rows]), p.charge / counts[s]
-                V = (u + next) / (gamma(old, u) + gamma(old, next))
-                ideal = x + tau * V .* ((1:3) .<= grid.D)
-                y = old.substeps ? ideal : landing.(ideal, grid.period)
-                means = leg_means(grid, x, y)
-                electric = [dot(E[c], means[c]) for c = 1:3]
-                magnetic = [dot(B[c], means[c+3]) for c = 1:3]
-                rhs[rows] = u + tau * p.q / p.m * (electric + cross(V, magnetic))
-                J += charge / grid.volume * V .* means[1:3]
-                work += dt * charge * dot(V, electric)
-                slip = y - ideal
-                path_error = max(path_error, maximum(abs, slip))
-                slipped += sum(d -> strays(charge * slip[d] / grid.h[d] * means[d], d), 1:3)
-                x, u = y, next
-            end
-            push!(ends, (; x, u))
-        end
-        base += 3N * counts[s]
-    end
-    fields = [old.E[c] + dt * (C^2 * curl(grid, B, c, false) - Float64.(J[c])) for c = 1:3]
-    append!(fields, [old.B[c] - dt * curl(grid, E, c, true) for c = first_magnetic(grid):3])
-    rhs[(base+1):end] = reduce(vcat, map(vec, fields))
-    return (; rhs, E, J, ends, work, path_error, slipped)
-end
-
-largest(arrays) = maximum(a -> maximum(abs, a), arrays)
-near(a, b, limit) = maximum(abs, a .- b) <= limit
-momentum(state) = sum(p -> Q(p.m) * Q(p.w) * Q.(p.u), state.particles)
-function kinetic(state)
-    return sum(state.particles) do p
-        u = big.(p.u)
-        p.m * big(p.w) * dot(u, u) / (1 + gamma(state, u))
-    end
-end
-function field(state)
-    electric, magnetic = map(F -> sum(a -> sum(abs2, Q.(a)), F), (state.E, state.B))
-    return state.grid.volume / 2 * (electric + Q(C)^2 * magnetic)
-end
-# What leaves the cell around each node along each axis, for the electric field or the current.
-fluxes(grid, F) = [grid.volume * slope(grid, Q.(F[d]), d, false) for d = 1:grid.D]
-gauss(state) = maximum(abs, sum(fluxes(state.grid, state.E)) - state.charge)
-# Charges are compared with the largest of one, the sum of all moving charges, the charge of a
-# node, and the sum of the fluxes around a node.
-function charge_unit(state)
-    around = sum(f -> abs.(f), fluxes(state.grid, state.E))
-    return max(1, sum(p -> abs(p.charge), state.particles), largest((state.charge, around)))
-end
-
-# Take one step, compare it with these equations and check the books.
-function check_step(st, species, dt; density = 0.0)
-    old, clock = snapshot(st, species, density), (st.step[] + 1, st.time[] + dt, dt)
-    step!(st, species, dt)
-    new, z, report = snapshot(st, species, density), st.work.z, st.last_report
-    solve = report isa RelativisticYeeSolveReport ? report.solve : report
-    (; grid, relativistic) = old
-    mid = midpoint(old, z, new, dt)
-
-    # Each residual is measured in units of the largest old value, but at least of one. The
-    # stored fields also satisfy Gauss's law, so they may differ from the solution.
-    units = [max(1, largest(F)) for F in ([p.u for p in old.particles], old.E, old.B)]
-    fields = [vec(stack(new.E)); vec(stack(new.B[first_magnetic(grid):3]))]
-    velocities = length(z) - length(fields)
-    electric = velocities + 3prod(grid.n)
-    stored = [z[1:velocities]; fields]
-    blocks = (1:velocities, (velocities+1):electric, (electric+1):length(z))
-    for (k, rows) in enumerate(blocks)
-        solution, state = map(a -> (a[rows] - mid.rhs[rows]) / units[k], (z, stored))
-        @test near(st.work.residual[rows], solution, eps() * solve.tolerance)
-        @test near(solve.exact_residuals[k], largest((solution, state)), TINY)
-    end
-    @test solve.scales == Tuple(units)
-    @test solve.tolerance ≈ 64eps() + st.controls.rtol * solve.initial_residual
-    @test all(solve.exact_residuals .<= solve.tolerance)
-    for (p, e) in zip(new.particles, mid.ends)
-        @test p.u == e.u && p.stored == Float64.(p.x)
-        @test near(p.x, mod.(e.x, grid.period), TINY)
-    end
-    @test largest(new.J - mid.J) <= eps() * largest(mid.J)
-
-    # The charges are exact numbers. Only rounded positions and currents can violate their
-    # conservation law.
-    unit = charge_unit(old)
-    growth = new.charge - old.charge + Q(dt) * sum(fluxes(grid, new.J))
-    lost = [dt * grid.volume / grid.h[d] * (new.J[d] - mid.J[d]) for d = 1:grid.D]
-    @test new.charge == deposit(grid, new.particles)
-    @test (solve.charge_scale, solve.gauss) == (unit, gauss(new) / unit)
-    @test solve.continuity == maximum(abs, growth) / unit
-    @test near(solve.current_rounding_bound, maximum(sum(map(strays, lost, 1:grid.D))) / unit, TINY)
-    @test near(solve.kinematic_bound, maximum(mid.slipped) / unit, TINY)
-    @test near(solve.path_error, mid.path_error, TINY)
-
-    # The particles gain the work that the fields lose.
-    limit, K = TINY * maximum(units), (kinetic(old), kinetic(new))
-    power = sum(c -> sum(mid.E[c] .* new.J[c]), 1:3)
-    @test solve.delta_field == field(new) - field(old)
-    @test near(solve.delta_kinetic, K[2] - K[1], limit)
-    @test near((solve.particle_work, solve.exact_current_work), mid.work, limit)
-    @test near(solve.current_work, dt * grid.volume * power, limit)
-    @test near(solve.energy_change, 0, 100 * solve.tolerance * maximum(units))
-    @test solve.momentum_change == Tuple(momentum(new) - momentum(old))
-    @test (solve.step, solve.time, solve.dt) == clock == (st.step[], st.time[], st.last_dt[])
-
-    d = implicit_yee_em_diagnostics(st)
-    @test isempty(differences(contents(d.last_report), contents(report)))
-    @test (d.kinetic, d.field, d.total) == Float64.((K[2], field(new), K[2] + field(new)))
-    @test d.momentum == Tuple(Float64.(momentum(new)))
-    @test (d.charge, d.gauss) == (0, gauss(new) / charge_unit(new))
-    @test (d.velocity_time_offset, d.magnetic_time_offset, d.current_time_offset) == (0, 0, -dt / 2)
-    fixed = sum(grid.fixed)
-    @test (get(d, :background_charge, 0), get(d, :mobile_charge, 0)) == (fixed, -fixed)
-    @test get(d, :orbit_subcycles, (1, 1)) == old.counts
-    if grid.D > 1
-        outflow = grid.volume * sum(c -> slope(grid, Q.(new.B[c]), c, true), 1:grid.D)
-        faces = maximum(c -> grid.volume / grid.h[c] * maximum(abs, Q.(new.B[c])), 1:grid.D)
-        @test d.magnetic_gauss == maximum(abs, outflow) / max(1, faces)
-    end
-    if relativistic
-        for (energy, (low, high)) in zip(K, (report.kinetic_before, report.kinetic_after))
-            @test low <= energy <= high <= energy * (1 + TINY)
-        end
-        miss = abs(K[2] - K[1] - solve.delta_kinetic)
-        @test miss <= report.kinetic_change_error_bound <= TINY * K[2]
-        @test d.kinematics === :relativistic_proper_velocity
-        @test d.kinetic_bounds == report.kinetic_after
-        @test d.total_bounds == report.kinetic_after .+ field(new)
-    end
-    return solve
-end
 
 @testset "Straight orbits on a line solve the midpoint equations" begin
     st, species = line(; nonlinear_rtol = 1e-12)
@@ -421,13 +156,6 @@ end
     end
 end
 
-# Copy a structure with some fields replaced.
-function replaced(x; changes...)
-    values = (; changes...)
-    return typeof(x)(map(name -> get(values, name, getfield(x, name)), fieldnames(typeof(x)))...)
-end
-edit(; changes...) = state -> merge(state, (; changes...))
-unstepped = (; time = 0.0, step = 0, last_dt = 0.0, last_report = nothing)
 advance!(st, species) = step!(st, species, STEP)
 
 @testset "Restarts continue straight orbits, and damaged files are refused" begin
@@ -498,7 +226,8 @@ end
             return merge(s, (; orbit_phase = replaced(s.orbit_phase; interval = changed)))
         end
     end
-    instant = (; time = 1e-307, dt = 1e-307)
+    # The smallest step for two substeps is 8.9e-308.
+    instant = (; time = 6e-308, dt = 6e-308)
     function wrong_start(s)
         (; nonlinear_rtol, nonlinear_atol) = s.configuration
         initial_residual = 2 * s.last_report.solve.initial_residual
@@ -515,7 +244,7 @@ end
         "phase differs from its geometry" => edit(; orbit_phase = nothing),
         "have interval history" => edit(; unstepped...),
         "each particle half interval" =>
-            s -> merge(solve(; instant...)(s), (; time = 1e-307, last_dt = 1e-307)),
+            s -> merge(solve(; instant...)(s), (; time = 6e-308, last_dt = 6e-308)),
         "opening clock differs" => interval(; opening_time = 1.0),
         "opening position differs" => phase(o -> o.interval.opening[1] = 5),
         "solution differ in layout" => phase(o -> pop!(o.interval.solution)),
@@ -555,10 +284,12 @@ end
     end
     amplify!(F, factor) = F .*= factor
     weigh!(_, species) = foreach(p -> amplify!(p.weight, 2.0^1023), species)
-    # Charges of 2^1000 separate in the largest uniform field.
-    function meet!(st, species)
-        foreach(p -> (p.x[1] .= 1; p.weight .*= 2.0^1000), species)
-        st.fields.E[1] .= floatmax()
+    # Charges at the same place cancel, and any uniform field satisfies Gauss's law.
+    function meet!(charge, field)
+        return function (st, species)
+            foreach(p -> (p.x[1] .= 1; p.weight .*= charge), species)
+            st.fields.E[1] .= field
+        end
     end
     # Charges at the nodes give a field without a rounding error.
     function round!(st, species)
@@ -574,11 +305,10 @@ end
     resting = (; speeds = (0, 0))
     failures = [
         "implicit EM nonlinear_limit; velocity/E/B residuals=" => (STEP, line(; max_newton = 0)),
-        ["initial_domain", "field_range"] => (STEP, changed(meet!, line())),
+        ["initial_domain", "field_range"] => (STEP, changed(meet!(2.0^1000, floatmax()), line())),
         ["initial_domain", "current_range"] => (STEP, changed(weigh!, line(; speeds = (64, 64)))),
         # The force, the curl of B and the curl of E exceed the largest number.
-        ["initial_domain", "residual_range"] =>
-            (1e10, changed((st, _) -> st.fields.E[1] .= 1e300, line())),
+        ["initial_domain", "residual_range"] => (1e10, changed(meet!(1, 1e300), line())),
         ["initial_domain", "residual_range"] =>
             (1e10, changed((st, _) -> amplify!(st.fields.B[2], 1e300), line(; resting...))),
         ["initial_domain", "residual_range"] =>
@@ -633,13 +363,7 @@ end
         "scalar or a nodal array at grid precision" =>
             on(line; background_charge = zeros(Float32, 4)),
     )
-    # Exact differences need subnormal numbers. All later tests need them too.
-    set_zero_subnormals(true)
-    try
-        check_inputs("gradual underflow" => line)
-    finally
-        set_zero_subnormals(false)
-    end
+    without_subnormals(() -> check_inputs("gradual underflow" => line))
 end
 
 @testset "Damaged models are refused" begin

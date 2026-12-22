@@ -358,7 +358,7 @@ function check_step(st, species, dt; density = 0.0)
     @test get(d, :orbit_subcycles, map(_ -> 1, old.counts)) == old.counts
     if old.relativistic
         for (energy, (low, high)) in zip(K, (report.kinetic_before, report.kinetic_after))
-            @test low <= energy <= high <= energy * (1 + TINY)
+            @test low <= energy <= high <= low + TINY * energy
         end
         miss = abs(K[2] - K[1] - solve.delta_kinetic)
         @test miss <= report.kinetic_change_error_bound <= TINY * K[2]
