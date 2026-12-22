@@ -22,6 +22,9 @@ permissions:
 env:
   MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
   MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
+  # Hosted runners have different processors. Packages compiled for the oldest one load on
+  # all of them, so a restored cache saves the precompilation, which takes about 3 minutes.
+  JULIA_CPU_TARGET: haswell,-rdrnd
 
 jobs:
   selected:
@@ -42,7 +45,7 @@ jobs:
         with:
           save-always: 'false'
           delete-old-caches: 'false'
-          cache-name: "julia-cache;workflow=HybridPlasmaPIC CI;job=test;julia=1"
+          cache-name: "julia-cache;workflow=HybridPlasmaPIC CI;job=test;cpu=haswell;julia=1"
           include-matrix: 'false'
       - name: Run the tests with line tracing
         continue-on-error: true

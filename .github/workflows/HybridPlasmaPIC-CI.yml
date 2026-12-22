@@ -28,6 +28,9 @@ on:
 env:
   MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
   MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
+  # Hosted runners have different processors. Packages compiled for the oldest one load on
+  # all of them, so a restored cache saves the precompilation, which takes about 3 minutes.
+  JULIA_CPU_TARGET: haswell,-rdrnd
 
 concurrency:
   # Keep the running suite and only the newest pending revision per branch or PR.
@@ -53,7 +56,7 @@ jobs:
         with:
           save-always: 'false'
           delete-old-caches: 'false'
-          cache-name: "julia-cache;workflow=${{ github.workflow }};job=test;julia=1"
+          cache-name: "julia-cache;workflow=${{ github.workflow }};job=test;cpu=haswell;julia=1"
           include-matrix: 'false'
       - name: Run the selected tests
         env:
@@ -86,7 +89,7 @@ jobs:
           save-always: 'false'
           delete-old-caches: 'false'
           # Groups of one Julia version share one cache key to bound depot cache use.
-          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};julia=${{ matrix.julia-version }}"
+          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};cpu=haswell;julia=${{ matrix.julia-version }}"
           include-matrix: 'false'
       - name: Instantiate and test
         shell: bash # Includes pipefail so tee cannot hide a failed test run.
