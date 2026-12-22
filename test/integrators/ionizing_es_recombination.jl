@@ -169,6 +169,34 @@ end
     end
 end
 
+@testset "Two atoms compete by weight and speed" begin
+    draws = Xoshiro(3)
+    clock, choice = rand(draws), rand(draws)
+    # In the second step the fast atom is in the cell of the electron from 1/8 to 3/8, and the
+    # slow one always. The electron reacts at the time 1/4.
+    fast, slow, slow_weight = sqrt(2), sqrt(17) / 4, 1024.0
+    for side in (-1, 1)
+        fast_weight = slow_weight * slow / fast * choice / (1 - choice) * (1 + side * 1e-9)
+        exposure = 4 * (slow_weight * slow / 4 + fast_weight * fast / 8)
+        atoms = [(5 / 8, (1.0, 0.0, 0.0), fast_weight)]
+        push!(atoms, (1 / 4, (1 / 4, 0.0, 0.0), slow_weight))
+        electrons = [atoms; (3 / 8, (0.0, 1.0, 0.0), 1.0)]
+        ions = [atoms; (7 / 8, (0.0, 0.0, 0.0), 1.0)]
+        run = started(
+            UNIT,
+            rows(electrons, ions);
+            neutral_inventory = 0,
+            E_iz = 1 / 8,
+            cross_section = -log1p(-clock) / exposure,
+            recombination = deepcopy(ALWAYS),
+            reuse_products = :ballistic_residence,
+            residence_budget = 16,
+        )
+        foreach(_ -> step!(run..., 1 / 2), 1:2)
+        @test velocity(run[2][2], 2) == [side > 0 ? 1 : 1 / 4, 0, 0]
+    end
+end
+
 @testset "Atoms that are used up or cross too many cells stop the step" begin
     for policy in (true, :cell_local, :ballistic_residence)
         run = reusing(policy, 3; donor = 1 / 2)
@@ -181,14 +209,25 @@ end
 end
 
 @testset "A run with recombination continues from a file" begin
-    function source(recombination; weight = 1 .+ (1:16) ./ 16)
+    function source(recombination; weight = 1 .+ (1:16) ./ 16, options...)
         settings = (; neutral_inventory = 64, cross_section = 1 / 8, E_iz = 1 / 8, recombination)
-        return () -> started(UNIT, together(UNIT, spread(16); weight); deepcopy(settings)...)
+        return function ()
+            species = together(UNIT, spread(16); weight)
+            return started(UNIT, species; deepcopy((; settings..., options...))...)
+        end
     end
+    common = (rate = 1 / 2, weight = 1, rng = Xoshiro(8))
     check_sources(
-        9 => source((rate = 1 / 2, weight = 1, rng = Xoshiro(8)); weight = 1),
+        9 => source(common; weight = 1),
         10 => source(law(1 / 2)),
         11 => source(law(1 / 2; neutral_transport = :ballistic));
+        dt = 1 / 8,
+    )
+    streams = ((fraction = 1, velocity = (0, 1, 0)), (fraction = 3, velocity = (0, 0, 1)))
+    still = (mass = 5, velocity = (0, 0, 0), nσ = 1, rng = Xoshiro(9))
+    check_sources(
+        9 => source(common; weight = 1, elastic_neutral = still),
+        10 => source(law(1 / 2); neutral_streams = streams, elastic_neutral = still);
         dt = 1 / 8,
     )
     check_sources(
@@ -197,6 +236,14 @@ end
         14 => () -> reusing(:ballistic_residence, 3);
         dt = 1 / 2,
     )
+    # The birth places of the atoms follow from all earlier steps.
+    for policy in (:cell_local, :ballistic_residence)
+        run, other = reusing(policy, 3), reusing(policy, 3)
+        foreach(dt -> step!(run..., dt), (1 / 2, 1 / 2, 1 / 4))
+        @test electrostatic_diagnostics(run...).recombination.last.events > 0
+        H._restore_checkpoint_state!(other..., H._checkpoint_state(run...))
+        @test isempty(differences(saved_state(other...), saved_state(run...)))
+    end
 end
 
 @testset "Invalid recombination is refused" begin
