@@ -253,7 +253,7 @@ const DAMAGES = [
     "time differs from its fixed step history" => saved -> (; saved..., time = 1.0f0),
     "exceed native range" => saved -> (; saved..., last_impulse = saved.last_impulse .* Inf32),
     "population order differs" => saved -> (; saved..., species = []),
-    "restored state" => saved -> (; saved..., fields = (; saved.fields..., Ex = saved.fields.rho)),
+    "restored state" => saved -> (; saved..., fields = (; saved.fields..., Ex = -saved.fields.Ex)),
 ]
 const RUNS = (
     plain = (SPARSE[1:1], (;)),
