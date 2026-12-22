@@ -111,7 +111,6 @@ metrics) — no MPI required to compute or to study a proposed partition.
 """
 function load_imbalance(counts::AbstractArray{<:Real})
     n = length(counts)
-    n == 0 && return 1.0
     maxcount = 0.0
     tot = 0.0
     @inbounds for i in eachindex(counts)
@@ -184,8 +183,6 @@ function _equal_cell_ranges(ncells::Integer, ntiles::Integer)
 end
 
 function _can_partition_with_cap(percell::AbstractVector{Int}, nparts::Integer, cap::Integer)
-    nparts >= 1 || return isempty(percell)
-    isempty(percell) && return true
     parts = 1
     acc = 0
     @inbounds for w in percell
@@ -202,7 +199,6 @@ function _can_partition_with_cap(percell::AbstractVector{Int}, nparts::Integer, 
 end
 
 function _minimax_load_cap(percell::AbstractVector{Int}, nparts::Integer)
-    isempty(percell) && return 0
     lo = maximum(percell)
     hi = sum(percell)
     while lo < hi
@@ -218,7 +214,6 @@ end
 
 function _ranges_for_cap(percell::AbstractVector{Int}, nparts::Integer, cap::Integer)
     ncells = length(percell)
-    nparts == 0 && return UnitRange{Int}[]
     ranges = UnitRange{Int}[]
     start = 1
     acc = 0

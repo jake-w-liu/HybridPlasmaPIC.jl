@@ -118,9 +118,8 @@ function _em_lorentz_pair_output(
     end
 end
 
-# The single rounding back to T: an IEEE conversion or a correctly rounded
-# exact conversion, including subnormal results and overflow to ±Inf.
-@inline _kinematics_round(::Type{T}, x::AbstractFloat) where {T} = T(x)
+# The single, correctly rounded conversion back to T, including subnormal
+# results and overflow to ±Inf.
 _kinematics_round(::Type{T}, x::Rational{BigInt}) where {T} = _from_exact(T, x)
 _kinematics_round(::Type{T}, x::BigFloat) where {T} = _from_exact(T, _exact_rational(x))
 
@@ -361,8 +360,6 @@ end
     retain_native::Bool = false,
 ) where {T,mode}
     all(isfinite, (u..., e..., b..., h)) || return out
-    qm = _boris_native_factor(factor)
-    (!(factor isa _BorisSpeciesFactors) && !isfinite(qm)) && return out
     U, E, B = map(x -> map(_exact_rational, x), (u, e, b))
     H = _exact_rational(h) * _boris_exact_factor(factor)
     exact, _ = _euler_kick_parts(U..., E..., B..., H, Val(mode))
@@ -412,8 +409,6 @@ end
     retain_native::Bool = false,
 ) where {T}
     all(isfinite, (v, E, h)) || return out
-    qm = _boris_native_factor(factor)
-    (!(factor isa _BorisSpeciesFactors) && !isfinite(qm)) && return out
     V, electric = _exact_rational(v), _exact_rational(E)
     kick = (_exact_rational(h) * _boris_exact_factor(factor)) * electric
     exact = V - kick

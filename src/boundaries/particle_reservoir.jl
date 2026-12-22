@@ -110,7 +110,6 @@ end
     half_decay_limit = T(2) * sqrt(-log(nextfloat(zero(T))))
     b <= half_decay_limit || return zero(T)
     half_decay = exp(-(b * b) / 4)
-    iszero(half_decay) && return zero(T)
     prefactor = σ / sqrt(T(2π)) * _negative_flux_shape(b)
     return (prefactor * half_decay) * half_decay
 end
