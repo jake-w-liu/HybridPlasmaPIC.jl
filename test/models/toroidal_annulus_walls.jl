@@ -152,11 +152,12 @@ end
     @test toroidal_annulus_specular_contact(mesh, toroidal..., 0.5) === nothing
 
     # This vertical flight takes half its time to the outer wall. One unit in the last place of
-    # the time is there 3/2 of the largest height error, so the contact needs a sharper time.
-    p, v = (37 / 16, 0.0, -3 / 8), (0.0, 0.0, 3 / 2)
-    fast = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(1), 1, H._tah_restitution_wall(T, (1, 1)))
+    # the time moves the ion by three times the largest height error, so the contact needs a
+    # sharper time.
+    p, v, law = (37 / 16, 0.0, -3 / 8), (0.0, 0.0, 3 / 2), H._tah_restitution_wall(T, (1, 3 / 4))
+    fast = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(1), 1, law)
     check_legs(mesh, fast, p, v, 1.0, (0, 0)) do face, _, v, _, at
-        v - 2 * dot(v, normal(mesh, at, face)) * normal(mesh, at, face)
+        v - 7 // 4 * dot(v, normal(mesh, at, face)) * normal(mesh, at, face)
     end
 end
 
