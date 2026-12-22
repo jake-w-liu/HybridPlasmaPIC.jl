@@ -63,13 +63,14 @@ const PULSE = (times = (0, 1 / 32, 1), gains = (1, -1 / 2, 2))
 const SCHEDULE = (times = (0, 5 / 64, 1 / 8), powers = (0, 1, 1 / 2))
 const TANK = (energy = 1 / 8, polarity = -1)
 
-# The first grid belongs to the run, and the other one to the ranks that take it over.
+# The first grid belongs to the run, and the other one to the ranks that take it over. The number
+# at the end identifies the format of the files in the guide.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 along(parallel, across) = (κ_parallel = parallel, κ_perpendicular = across)
 const RUNS = (
-    (IsothermalElectrons(0.3), CIC(), WIDE, SLICES, (;), nothing),
-    (EvolvingElectrons(5 / 3), TSC(), ROWS, WIDE, (;), (;)),
-    (TransportElectrons(7 / 5), PCS(), SLICES, ROWS, (; η = 0.02), (; envelope = PULSE)),
+    (IsothermalElectrons(0.3), CIC(), WIDE, SLICES, (;), nothing, 1),
+    (EvolvingElectrons(5 / 3), TSC(), ROWS, WIDE, (;), (;), 6),
+    (TransportElectrons(7 / 5), PCS(), SLICES, ROWS, (; η = 0.02), (; envelope = PULSE), 49),
     (
         ConductingElectrons(5 / 3; κ = 0.1),
         CIC(),
@@ -77,6 +78,7 @@ const RUNS = (
         ROWS,
         (; η = 0.01),
         (; envelope = PULSE, reservoir = TANK, reservoir_power = 1),
+        9,
     ),
     (
         FieldAlignedConductingElectrons(5 / 3; along(0.1, 0.02)...),
@@ -85,6 +87,7 @@ const RUNS = (
         WIDE,
         (;),
         (; reservoir = TANK, reservoir_power = SCHEDULE),
+        44,
     ),
     (
         FieldAlignedFluxLimitedConductingElectrons(5 / 3; along(0.1, 0.02)..., electron_mass = 0.1),
@@ -92,12 +95,13 @@ const RUNS = (
         ROWS,
         SLICES,
         (; η = 0.02),
-        (; reservoir = TANK),
+        (; reservoir = (energy = 1 / 8, polarity = 1)),
+        140,
     ),
-    (EvolvingCGLElectrons(0.1), CIC(), WIDE, SLICES, (;), nothing),
+    (EvolvingCGLElectrons(0.1), CIC(), WIDE, SLICES, (;), nothing, 7),
 )
 @testset "Four ranks repeat the run of $(nameof(typeof(case[1])))" for case in RUNS
-    closure, shape, process_grid, other, resistance, antenna = case
+    closure, shape, process_grid, other, resistance, antenna, schema = case
     # The floor of the density sets the recommended step for conducting electrons.
     options = (; shape, antenna, resistance..., nfloor = 0.05)
     species = ions()
@@ -123,7 +127,7 @@ const RUNS = (
     grid = pencils(; process_grid = other)
     loaded, moved = [divided(without_particles(species), closure; grid, options...) for _ = 1:2]
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_hybrid!(moved, model) === moved
@@ -161,6 +165,12 @@ const RUNS = (
         thermal, rounding = d.electron_thermal, 64eps() * internal
         @test thermal.initial_energy ≈ start.electron_internal rtol = eps()
         @test Tuple(thermal.cumulative) == map(+, Tuple.(receipts)...)
+        # A receipt holds the entries that its electrons need.
+        adiabatic = closure isa Union{EvolvingElectrons,EvolvingCGLElectrons}
+        limited = closure isa FieldAlignedFluxLimitedConductingElectrons
+        @test haskey(thermal.last, :conduction_work) == !adiabatic
+        @test haskey(thermal.last, :joule_heating) == (hybrid.model.η > 0)
+        @test haskey(thermal.last, :conductive_entropy) == limited
         for name in intersect(DEFECTS, keys(thermal.last))
             @test all(<=(rounding), [abs(receipt[name]) for receipt in receipts])
         end
@@ -226,21 +236,21 @@ end
     # Electrons with such a small mass have no limit for their heat flux.
     light =
         FieldAlignedFluxLimitedConductingElectrons(7 / 5; along(0.4, 0.1)..., electron_mass = 1e-40)
-    for (K, closure, heat, counts) in (
-        (Diagonal([0.3, 0.1, 0.2]), plain, (; electron_conductivity_axes = (0.3, 0.1, 0.2)), N),
-        (tensor, plain, (; electron_conductivity_tensor = tensor), N),
-        (tensor, plain, (; electron_conductivity_tensor = Tuple(Tuple.(eachrow(tensor)))), N),
-        (Diagonal(fill(0.3, 3)), aligned(0.3, 0.3), (;), N),
-        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), N),
-        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), (6, 4, 2)),
-        (0.1I + 0.3b * b', light, (;), (6, 4, 2)),
+    for (K, closure, heat, counts, schema) in (
+        (Diagonal([0.3, 0.1, 0.2]), plain, (; electron_conductivity_axes = (0.3, 0.1, 0.2)), N, 14),
+        (tensor, plain, (; electron_conductivity_tensor = tensor), N, 25),
+        (tensor, plain, (; electron_conductivity_tensor = Tuple(Tuple.(eachrow(tensor)))), N, 25),
+        (Diagonal(fill(0.3, 3)), aligned(0.3, 0.3), (;), N, 36),
+        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), N, 36),
+        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), (6, 4, 2), 36),
+        (0.1I + 0.3b * b', light, (;), (6, 4, 2), 91),
     )
         model = resting(closure; heat, counts)
         step!(model, model.owners, 1 / 4; NB = 2)
         grid = distributed_fourier_grid(counts, LENGTHS; process_grid = ROWS)
         next = resting(closure; heat, counts, grid)
         in_directory() do directory
-            save_mpi_checkpoint(directory, model)
+            @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
             load_mpi_checkpoint!(next, directory; repartition = true)
         end
         step!(next, next.owners, 1 / 8)
@@ -281,6 +291,10 @@ end
     parts = MPI.gather(sum(n -> n * log(big(n)), parent(model.fields.n)), MPI.COMM_WORLD)
     d = hybrid_diagnostics(model, model.owners)
     RANK == 0 && @test d.electron_free == Float64(0.3 * prod(big, CELLS.dx) * sum(parts))
+    # The logarithm of an odd number does not contain that of two.
+    fill!(parent(model.fields.n), 3)
+    d = hybrid_diagnostics(model, model.owners)
+    @test d.electron_free == Float64(0.3 * prod(big, CELLS.dx) * 120 * 3 * log(big(3)))
     cold = resting(IsothermalElectrons(0.0))
     d = hybrid_diagnostics(cold, cold.owners)
     @test (d.electron_free, d.kinetic, d.total) == (0, 0, d.magnetic)

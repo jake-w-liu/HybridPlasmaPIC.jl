@@ -97,6 +97,11 @@ tensor(κ) = (; electron_conductivity_tensor = κ)
         heat("either conductivity axes or a tensor", (; directions(1, 1, 1)..., tensor(1)...)),
     )
 
+    # These are the largest modes on both sides.
+    for mode in ((2, 2, 1), (-2, -2, -1))
+        @test build(; antenna = (; WAVE..., mode)) isa EXT.DistributedHybrid
+    end
+
     # The configuration is valid, but the numbers of one rank leave the range of Float64. The mode
     # along the third axis belongs to rank 0. Each of these antennas has its peak at the second of
     # the five cells along the second axis, which rank 1 holds.

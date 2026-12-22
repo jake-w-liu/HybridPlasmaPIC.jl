@@ -65,23 +65,39 @@ function undivided(
     return init!(serial, species)
 end
 
-# The first grid belongs to the run, and the other one to the ranks that take it over. Run `n`
-# starts n times, and each start uses new random numbers.
+# The first grid belongs to the run, and the other one to the ranks that take it over. The numbers
+# at the end identify the format of the files, the collisions and the hybrid model in the guide.
+# Run `n` starts n times, and each start uses new random numbers.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const RUNS = (
-    (ISOTHERMAL, WIDE, SLICES, (;), (; coulomb_log = [1.0 0.6; 0.6 0.0])),
+    (ISOTHERMAL, WIDE, SLICES, (;), (; coulomb_log = [1.0 0.6; 0.6 0.0]), (10, 0, 0)),
     (
         RESISTIVE,
         ROWS,
         WIDE,
         (; η = 0.02, shape = TSC()),
         (; collision_stream = PHILOX, step_policy = :variable),
+        (10, 5, 6),
     ),
-    (ISOTHERMAL, SLICES, ROWS, (; shape = PCS()), (; split = SYNCHRONOUS, step_policy = :variable)),
-    (RESISTIVE, WIDE, ROWS, (; η = 0.02), (; split = SYNCHRONOUS, collision_stream = PHILOX)),
+    (
+        ISOTHERMAL,
+        SLICES,
+        ROWS,
+        (; shape = PCS()),
+        (; split = SYNCHRONOUS, step_policy = :variable),
+        (10, 7, 45),
+    ),
+    (
+        RESISTIVE,
+        WIDE,
+        ROWS,
+        (; η = 0.02),
+        (; split = SYNCHRONOUS, collision_stream = PHILOX),
+        (10, 8, 4),
+    ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
-    closure, process_grid, other, physics, options = RUNS[run]
+    closure, process_grid, other, physics, options, schemas = RUNS[run]
     epoch, variable, species = run - 1, haskey(options, :step_policy), crowd()
     serial = undivided(species, closure; physics..., options...)
     grid = pencils(; process_grid)
@@ -120,7 +136,9 @@ const RUNS = (
     )
     loaded, moved = target(), target()
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        record = saved_manifest(save_mpi_checkpoint(directory, model))
+        names = (:schema, :collision_schema, :composed_schema)
+        @test map(name -> get(record, name, 0), names) == schemas
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_hybrid!(moved, model) === moved

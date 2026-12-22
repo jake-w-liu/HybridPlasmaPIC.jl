@@ -25,18 +25,21 @@ function change!(ps)
 end
 
 # In the second run a background makes up for the charge of the particles. With PCS and four
-# slices, each particle acts on the cells of all ranks.
+# slices, each particle acts on the cells of all ranks. The number at the end identifies the
+# format of the files in the guide.
 const MISSING = -sum(ps -> ps.q * sum(ps.weight), plasma()) / prod(LENGTHS)
 const RUNS = (
-    (CIC(), (2, 2), (1, 4), (; neutrality = :neutralize, background_charge = 1 / 4)),
-    (TSC(), (4, 1), (2, 2), (; background_charge = MISSING)),
-    (PCS(), (1, 4), (4, 1), (; charge_rtol = 1)),
+    (CIC(), (2, 2), (1, 4), (; neutrality = :neutralize, background_charge = 1 / 4), 1),
+    (TSC(), (4, 1), (2, 2), (; background_charge = MISSING), 2),
+    (PCS(), (1, 4), (4, 1), (; charge_rtol = 1), 3),
 )
-@testset "Four ranks repeat the serial run with $shape" for (shape, grids..., options) in RUNS
+@testset "Four ranks repeat the serial run with $(run[1])" for run in RUNS
+    shape, grids..., options, schema = run
     species = plasma()
     serial = init_espic!(ElectrostaticPIC(CELLS, species; shape, options...), species)
-    mine = share(species)
-    model = electrostatic(mine; grid = pencils(; process_grid = grids[1]), shape, options...)
+    mine, grid = share(species), pencils(; process_grid = grids[1])
+    # The start replaces the particle sets that the model was built with.
+    model = electrostatic(without_particles(species); grid, shape, options...)
     @test init_espic!(model, mine) === model
     function advance!(dt)
         step_espic!(serial, species, dt)
@@ -76,7 +79,7 @@ const RUNS = (
     grid = pencils(; process_grid = grids[2])
     loaded, moved = [electrostatic(without_particles(species); grid, shape, options...) for _ = 1:2]
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_espic!(moved, model) === moved

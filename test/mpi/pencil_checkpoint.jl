@@ -211,6 +211,7 @@ end
         "positive exactly when primed" => changed((; primed = false)),
         "must have zero time and unprimed velocity" => changed((; step = 0)),
         "must have positive time and primed velocity" => changed((; last_dt = 1.0)),
+        "half steps are not resolved" => changed((; last_dt = 5e-324)),
     ]
     # The last fault concerns the particles of all ranks together.
     refused = [

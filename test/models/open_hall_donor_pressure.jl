@@ -212,7 +212,7 @@ internal(p) = sum(Q.(VOLUME) .* Q.(p)) / (Q(γ) - 1)
 # All numbers of the last step or of all steps, as far as the model has these receipts.
 function ledgers(e, part)
     kept = filter(!isnothing, [e, get(e, :bath, nothing), get(e, :conduction, nothing)])
-    return last.(contents(map(x -> getfield(x.history, part), kept)))
+    return last.(contents(map(x -> getfield(x.history, part), kept)...))
 end
 
 @testset "Pressure, heat and entropy follow the donor equations: $name" for name in keys(CASES)

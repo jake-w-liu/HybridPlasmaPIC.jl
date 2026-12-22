@@ -1,7 +1,7 @@
 # Charged particles that collide and move in their electrostatic field, divided between 4 ranks.
 # This file also tests the parts that all collisional models share: the random numbers, the
 # intervals, the clock and the generators of the ranks.
-using HybridPlasmaPIC, Serialization, Test, Main.TestSupport
+using HybridPlasmaPIC, Test, Main.TestSupport
 include("../support/pencil_fields.jl")
 include("../support/pencil_particles.jl")
 include("../support/pencil_collisions.jl")
@@ -66,18 +66,19 @@ function advance_serial!(serial, species, dt, epoch, step; split_policy = CARRIE
     return record!()
 end
 
-# The first grid belongs to the run, and the other one to the ranks that take it over. Run `n`
-# starts n times, and each start uses new random numbers.
+# The first grid belongs to the run, and the other one to the ranks that take it over. The number
+# at the end identifies the format of the files in the guide. Run `n` starts n times, and each
+# start uses new random numbers.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const RUNS = (
-    (CIC(), WIDE, SLICES, (; coulomb_log = [1.0 0.6; 0.6 0.0])),
-    (TSC(), ROWS, WIDE, (; collision_stream = PHILOX, step_policy = :variable)),
-    (PCS(), SLICES, ROWS, (; split_policy = SYMMETRIC, step_policy = :variable)),
-    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC, collision_stream = PHILOX)),
-    (CIC(), WIDE, SLICES, (; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2))),
+    (CIC(), WIDE, SLICES, (; coulomb_log = [1.0 0.6; 0.6 0.0]), 2),
+    (TSC(), ROWS, WIDE, (; collision_stream = PHILOX, step_policy = :variable), 6),
+    (PCS(), SLICES, ROWS, (; split_policy = SYMMETRIC, step_policy = :variable), 20),
+    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC, collision_stream = PHILOX), 21),
+    (CIC(), WIDE, SLICES, (; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2)), 18),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
-    shape, process_grid, other, options = RUNS[run]
+    shape, process_grid, other, options, schema = RUNS[run]
     epoch, variable = run - 1, haskey(options, :step_policy)
     species = plasma()
     serial = init_espic!(ElectrostaticPIC(CELLS, species; shape), species)
@@ -118,7 +119,7 @@ const RUNS = (
     grid = pencils(; process_grid = other)
     loaded, moved = [colliding(without_particles(species); grid, shape, options...) for _ = 1:2]
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_espic!(moved, model) === moved
@@ -162,10 +163,11 @@ const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
     @test moved[1].rng == moved[2].rng
     @test allunique(MPI.Allgather(moved[1].rng.s0, MPI.COMM_WORLD))
     in_directory() do directory
-        path, options = save_mpi_checkpoint(directory, model), (; rng_redistribution = RESEED)
+        record, key = saved_manifest(save_mpi_checkpoint(directory, model)), IOBuffer()
+        @test record.schema == 1
+        options = (; rng_redistribution = RESEED)
         loaded = load_mpi_checkpoint!(reseeded(), directory; repartition = true, options...)
         # The guide on the random numbers describes this seed.
-        record, key = deserialize(IOBuffer(deserialize(path).payload)), IOBuffer()
         name = "pencil_collisional_electrostatic_manifest"
         for text in ("HybridPlasmaPIC rank stream redistribution v1", name, record.generation)
             write(key, text, 0x00)
@@ -187,6 +189,17 @@ const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
         "requires rng_redistribution=:sha256" => () -> repartition_espic!(reseeded(), model),
         "matching rank or global streams" => () -> repartition_espic!(target(; grid), model),
     )
+
+    # The files of two ranks hold only two generators.
+    in_directory() do directory
+        on_two_ranks() do comm
+            pair = colliding(share(plasma(), 2); grid = pencils(; comm), OWN...)
+            save_mpi_checkpoint(directory, start!(pair))
+        end
+        options = (; repartition = true, rng_redistribution = RESEED)
+        loaded = load_mpi_checkpoint!(target(; OWN...), directory; options...)
+        @test allunique(MPI.Allgather(loaded.rng.s0, MPI.COMM_WORLD))
+    end
 end
 
 merged(; changes...) = record -> merge(record, changes)
@@ -295,6 +308,8 @@ end
     )
     @test limit(PHILOX, SEED, (; n = (2^12, 2^12, 2^8 - 1)), 65535) === PHILOX
     @test build(; coulomb_log = 2).coulomb_log === 2.0
+    seeds = (0, typemax(UInt64))
+    @test all(seed -> build(; collision_seed = seed).collision_seed === UInt64(seed), seeds)
 end
 
 @testset "A refused call changes nothing on any rank" begin

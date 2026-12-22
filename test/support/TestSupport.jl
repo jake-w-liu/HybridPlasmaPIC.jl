@@ -7,7 +7,7 @@ import MPI
 
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart
-export change_manifest, contents, differences, saved_state
+export change_manifest, contents, differences, saved_manifest, saved_state
 export faulty, in_directory, on_rank, without_subnormals
 
 include("testset_report.jl")
@@ -121,6 +121,9 @@ function differences(a, b)
     return [path for ((path, x), (_, y)) in zip(a, b) if !isequal(x, y)]
 end
 
+"Return the record in the manifest of a distributed checkpoint, which all ranks read."
+saved_manifest(path) = deserialize(IOBuffer(deserialize(path).payload))
+
 """
     change_manifest(change, path)
 
@@ -129,7 +132,7 @@ manifest stores the bytes of the record with their digest, which stays valid.
 """
 function change_manifest(@nospecialize(change), path)
     manifest, bytes = deserialize(path), IOBuffer()
-    serialize(bytes, change(deserialize(IOBuffer(manifest.payload))))
+    serialize(bytes, change(saved_manifest(path)))
     payload = take!(bytes)
     serialize(path, merge(manifest, (; payload, sha256 = bytes2hex(sha256(payload)))))
     return nothing

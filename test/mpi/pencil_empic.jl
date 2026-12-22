@@ -37,18 +37,19 @@ small(errors) = all(<=(128eps()), errors)
 # a density with such waves and the mean, on two cells along each of these axes.
 flat_part(rho) = [sum(rho[i:2:end, :, k:2:end]) / 30 for i = 1:2, k = 1:2]
 
-# The first grid belongs to the run, and the other one to the ranks that take it over.
+# The first grid belongs to the run, and the other one to the ranks that take it over. The number
+# at the end identifies the format of the files in the guide.
 const MISSING = -sum(ps -> ps.q * sum(ps.weight), plasma()) / prod(LENGTHS)
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const RUNS = (
-    (CIC(), WIDE, SLICES, (; neutrality = :neutralize, background_charge = 1 / 4)),
-    (CIC(), SLICES, WIDE, (; neutrality = :neutralize, relativistic = true)),
-    (TSC(), ROWS, WIDE, (; background_charge = MISSING, mobile = [true, false], n_sub = 3)),
-    (PCS(), SLICES, ROWS, (; charge_rtol = 1, relativistic = true, n_sub = 2)),
-    (PCS(), WIDE, SLICES, (; charge_rtol = 1, mobile = [false, true])),
+    (CIC(), WIDE, SLICES, (; neutrality = :neutralize, background_charge = 1 / 4), 1),
+    (CIC(), SLICES, WIDE, (; neutrality = :neutralize, relativistic = true), 2),
+    (TSC(), ROWS, WIDE, (; background_charge = MISSING, mobile = [true, false], n_sub = 3), 20),
+    (PCS(), SLICES, ROWS, (; charge_rtol = 1, relativistic = true, n_sub = 2), 21),
+    (PCS(), WIDE, SLICES, (; charge_rtol = 1, mobile = [false, true]), 6),
 )
 @testset "Four ranks repeat run $run, with $(RUNS[run][1])" for run in eachindex(RUNS)
-    shape, process_grid, other, options = RUNS[run]
+    shape, process_grid, other, options, schema = RUNS[run]
     species, substeps = plasma(), get(options, :n_sub, 1)
     for (ps, mobile) in zip(species, get(options, :mobile, (true, true)))
         mobile || foreach(v -> fill!(v, 0), ps.v)
@@ -56,8 +57,9 @@ const RUNS = (
     serial = EMPIC(CELLS, species; c = C, shape, options...)
     foreach(copyto!, (serial.E..., serial.B...), SEED)
     init_empic!(serial, species)
-    mine = share(species)
-    model = electromagnetic(mine; grid = pencils(; process_grid), shape, options...)
+    mine, grid = share(species), pencils(; process_grid)
+    # The start replaces the particle sets that the model was built with.
+    model = electromagnetic(without_particles(species); grid, shape, options...)
     @test init_empic!(model, mine) === model
     start = electromagnetic_diagnostics(model, mine)
     @test start.velocity_time_offset == start.magnetic_time_offset == 0
@@ -83,7 +85,8 @@ const RUNS = (
     @test d.physical_neutrality_residual == d.particle_charge + d.background_charge
     @test d.physical_policy_compensator == known.neutralizing_charge
     scale = sum(ps -> abs(ps.q) * sum(ps.weight), species)
-    @test abs(d.deposited_grid_charge - d.physical_neutrality_residual) <= 64eps() * scale
+    parts = MPI.gather(sum(Q, parent(model.rho_np1)), MPI.COMM_WORLD)
+    RANK == 0 && @test d.deposited_grid_charge == sum(parts) * prod(Q, CELLS.dx)
     @test abs(d.grid_dc_charge_change) <= 64eps() * scale
     @test d.grid_dc_compensator == -d.deposited_grid_charge
     @test d.declared_volume == prod(Q, LENGTHS)
@@ -107,7 +110,7 @@ const RUNS = (
     loaded, moved =
         [electromagnetic(without_particles(species); grid, shape, options...) for _ = 1:2]
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_empic!(moved, model) === moved
@@ -163,6 +166,17 @@ function started(; dt = 1 / 8, options...)
     return iszero(dt) ? model : step_empic!(model, mine, dt)
 end
 advance!(model, dt = 1 / 8) = step_empic!(model, model.owners, dt)
+
+@testset "Without fields, the residuals are the density and its change" begin
+    model = started()
+    foreach(field -> fill!(parent(field), 0), (model.E..., model.J..., model.rho_n))
+    # A field can belong to the wave, but not to the mean.
+    fill_cells!(cell -> 1 / 4 + cospi(cell[1] / 3) / 8, model.rho_np1)
+    d = electromagnetic_diagnostics(model, model.owners)
+    @test [d.unresolved_density_max, d.gauss_residual_max] ≈ [1 / 4, 1 / 8] rtol = 16eps()
+    @test d.continuity_residual_max == d.continuity_source_max
+    @test d.continuity_source_max ≈ 3 / 8 rtol = 16eps()
+end
 
 @testset "Every rank learns of an argument that one rank refuses" begin
     mine, rest = share(plasma()), without_particles(plasma())

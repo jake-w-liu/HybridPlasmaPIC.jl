@@ -108,19 +108,21 @@ function check_work((; opening, closing, previous, cumulative), changes, energy)
     @test flat(cumulative) == flat(previous) + flat(opening) + flat(closing)
 end
 
-# The first grid belongs to the run, and the other one to the ranks that take it over. The fields
-# take `n_sub` steps for each step of the collisions. In the last run, only the electrons move.
+# The first grid belongs to the run, and the other one to the ranks that take it over. The number
+# at the end identifies the format of the files in the guide. The fields take `n_sub` steps for
+# each step of the collisions. In the last run, only the electrons move.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const LONG = 3 / 16 # A third of it is a binary number, too.
 const RUNS = (
-    ((; n_sub = 3), WIDE, SLICES, (; dt = LONG)),
+    ((; n_sub = 3), WIDE, SLICES, (; dt = LONG), 66),
     (
         (; shape = TSC(), n_sub = 2),
         ROWS,
         WIDE,
         (; step_policy = :variable, collision_stream = PHILOX),
+        70,
     ),
-    ((; shape = PCS()), SLICES, ROWS, (; split_policy = SYNCHRONOUS)),
+    ((; shape = PCS()), SLICES, ROWS, (; split_policy = SYNCHRONOUS), 18),
     (
         (; n_sub = 3, mobile = [true, false]),
         WIDE,
@@ -131,10 +133,11 @@ const RUNS = (
             dt = LONG,
             coulomb_log = [1.0 0.0; 0.0 0.0],
         ),
+        116,
     ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
-    field, process_grid, other, options = RUNS[run]
+    field, process_grid, other, options, schema = RUNS[run]
     epoch, variable, n_sub = run - 1, haskey(options, :step_policy), get(field, :n_sub, 1)
     species, mobile = plasma(), get(field, :mobile, [true, true])
     foreach((ps, moves) -> moves || foreach(v -> fill!(v, 0), ps.v), species, mobile)
@@ -189,7 +192,7 @@ const RUNS = (
     grid = pencils(; process_grid = other)
     loaded, moved = [colliding(without_particles(species); grid, field, options...) for _ = 1:2]
     in_directory() do directory
-        save_mpi_checkpoint(directory, model)
+        @test saved_manifest(save_mpi_checkpoint(directory, model)).schema == schema
         @test load_mpi_checkpoint!(loaded, directory; repartition = true) === loaded
     end
     @test repartition_empic!(moved, model) === moved
