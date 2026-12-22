@@ -41,6 +41,8 @@ end
     integral = H._exact_rational(3)
     @test H._antenna_update_value(largest, largest, integral) == -2largest
     @test_throws "not finite" H._antenna_update_value(-largest, largest, integral)
+    # Without a curl even the sign of a zero stays.
+    @test H._antenna_update_value(-0.0, 0.0, integral) === -0.0
 end
 
 @testset "A rejected update leaves the field unchanged" begin

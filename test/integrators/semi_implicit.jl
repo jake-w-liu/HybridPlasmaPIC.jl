@@ -37,8 +37,8 @@ end
     check_factor(3 // 5, 0.25f0, Float32)
     check_factor(big(3), 0.25, BigFloat)
     check_factor(pi, 0.5, Float64; exact = parts(Float64(pi), 0.5))
-    for (w, dt) in ((0, NaN), (Inf, 0.5), (0.5, Inf), (big(-Inf), big(1.0)), (big(0.5), big(Inf)))
-        @test isequal(cn_multiplier(w, dt), (1 - im * w * dt / 2) / (1 + im * w * dt / 2))
+    for (w, dt) in ((1, Inf), (Inf, 0.5), (0.5, Inf), (big(-Inf), big(1.0)), (big(0.5), big(Inf)))
+        @test all(isnan, reim(cn_multiplier(w, dt)))
     end
 end
 
@@ -54,10 +54,12 @@ end
 @testset "BigFloat factors are rounded once in the current precision and direction" begin
     # Both integers fit into 4096 bits, so MPFR rounds only their quotient.
     once(q) = BigFloat(numerator(q); precision = 4096) / BigFloat(denominator(q); precision = 4096)
-    # The square of a product of such factors, whose bits are all one, needs its full width.
-    w, dt = prevfloat(BigFloat(1; precision = 24)), prevfloat(BigFloat(1; precision = 30))
-    cases = [(s * w, ldexp(dt, power)) for power in (-600, -2, 1, 3, 30, 600) for s in (-1, 1)]
-    push!(cases, (big(1.0), big(2.0)))
+    # All bits of these factors are one, so the square of their product needs its full width.
+    dense(bits, scale) = BigFloat(scale * (1 - 2.0^-bits); precision = bits)
+    cases = [(dense(24, s), dense(30, 2.0^n)) for n in (-600, -2, 1, 3, 30, 600) for s in (-1, 1)]
+    # The real part vanishes at the product 2. A small product 2^n gives an imaginary part that
+    # lies just below 2^n and therefore belongs to the numbers with the next smaller exponent.
+    append!(cases, [(big(1.0), big(2.0)), (big(1.0), big(2.0^-600))])
     for bits in (3, 53, 256),
         direction in (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero)
 
@@ -103,7 +105,7 @@ end
         (1 // 3, 7 // 11, 2pi),
         (0.0, 1.0, floatmin()),
     )
-    for (B0, n0, L) in cases, n in (7, 8)
+    for (B0, n0, L) in cases, n in (1, 7, 8)
         # The packet is complex, so the last mode of an even grid keeps its frequency.
         modes = [m <= n ÷ 2 ? m : m - n for m = 0:n-1]
         exact = [Float64(Q(B0) / Q(n0) * (Q(2pi) * m / Q(L))^2) for m in modes]

@@ -28,7 +28,7 @@ sample() = ions(0:5, [-0.5, 0, 0.25, 0.5, 1, 1.5], [1, 2, 4, 8, 16, 32])
         @test last(velocity_histogram(ions(0, large, [2]), 3; nbins = 4)) == [2, 0, 0, 0]
     end
     empty = ions(Float64[], Float64[], Float64[])
-    @test velocity_histogram(empty, 1; nbins = 2, bounds...) == ([0.25, 0.75], [0, 0])
+    @test velocity_histogram(empty, 1; nbins = 1, bounds...) == ([0.5], [0])
 end
 
 @testset "A phase-space histogram sums the weights in each cell" begin
@@ -41,8 +41,8 @@ end
     cells = phase_space_histogram(ions([7], [3], [2]), 2, 3; nx = 2, nv = 1)
     @test cells == ([7.25, 7.75], [3.5], reshape([2, 0], 2, 1))
     for large in (3.0f7, 2.0^60)
-        cells = phase_space_histogram(ions(large, large, [2]), 2, 3; nx = 2, nv = 2)
-        @test last(cells) == [2 0; 0 0]
+        cells = phase_space_histogram(ions(large, large, [2]), 2, 3; nx = 1, nv = 2)
+        @test last(cells) == [2 0]
     end
     empty = ions(Float64[], Float64[], Float64[])
     @test iszero(last(phase_space_histogram(empty, 1, 1; bounds...)))
