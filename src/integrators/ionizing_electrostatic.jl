@@ -1590,7 +1590,6 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         _ionizing_es_boundary(st)
         iszero(h) && return st
         time, step = _validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("ionizing ES clock cannot advance"))
         es = st.inner
         zero_stock = zero(_IonizingESQ)
         product_stock = st.product_stock
