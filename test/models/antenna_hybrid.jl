@@ -3,6 +3,8 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # On four nodes of a box of length 2pi, the antenna field (0, sin(x) - cos(x), 0)/8 has the
 # curl (0, 0, PATTERN/8) without rounding. The ions of mass 2^60 stay at rest, and the Hall
@@ -145,7 +147,8 @@ end
     )
         check_rejected(() -> step!(st, ions, h), message, st, ions)
     end
-    # The energy of the source is checked although no step can make it negative.
+    # The energy of the source is checked although no step can make it negative. No checkpoint
+    # accepts such a state, so only the message shows that the step was rejected.
     source = (energy = 1, polarity = 1)
     for (message, options) in (
         "reservoir energy cannot be negative" => (;),
@@ -153,7 +156,7 @@ end
     )
         st, ions = driven(; reservoir = source, options...)
         st._work[] = merge(st._work[], (; total = Q(2)))
-        check_rejected(() -> step!(st, ions, 1 / 64), message, st, ions)
+        @test_throws message step!(st, ions, 1 / 64)
     end
     set_zero_subnormals(true)
     try
