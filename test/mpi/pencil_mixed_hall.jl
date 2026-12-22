@@ -99,24 +99,24 @@ end
 @testset "Products below the smallest number" begin
     (serial, op), physics = operators(PLANE, Float64), HybridModel(IsothermalElectrons(0.0))
     n, tiny = serial.n, sqrt(floatmin()) / 1024
-    none, unit = zeros(n), ones(n)
-    flow, out = (fill(tiny, n), none, zeros(n)), owned(waves(Float64, n, 3), op)
+    density, flow = ones(n), (fill(tiny, n), zeros(n), zeros(n))
+    out = owned(waves(Float64, n, 3), op)
     rate!(B) = mixed_hall_rhs!(
         out,
         owned(B, op),
-        only(owned((unit,), op)),
+        only(owned((density,), op)),
         owned(flow, op),
         physics,
         op,
         distributed_mixed_hall_workspace(op),
     )
     before = map(copy ∘ parent, out)
-    @test_throws "underflows as a whole" rate!((none, none, fill(tiny, n)))
+    @test_throws "underflows as a whole" rate!((zeros(n), zeros(n), fill(tiny, n)))
     @test map(parent, out) == before
     # They do not matter if any rank holds a larger field.
-    B, rate = (unit, none, fill(tiny, n)), waves(Float64, n, 3)
+    B, rate = (ones(n), zeros(n), fill(tiny, n)), waves(Float64, n, 3)
     flow[3][:, 1] .= 1 / 8
-    given = mixed_hall_rhs!(rate, B, unit, flow, physics, serial, MixedHallWorkspace(serial))
+    given = mixed_hall_rhs!(rate, B, density, flow, physics, serial, MixedHallWorkspace(serial))
     @test field_error(given.E, rate!(B).E) <= 8eps() && field_error(rate, out) <= 64eps()
 end
 
