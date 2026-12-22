@@ -140,7 +140,13 @@ end
     foreach(p -> foreach(a -> fill!(a, 0), (p.X..., p.mu)), species)
     st = slab(species; Te = 1e-3)
     @test_throws "electron density must remain finite and strictly positive" init!(st)
-    @test_throws "local polarization solve failed" init!(neutral(; LOCAL..., field_rtol = 1e-30))
+    st = neutral(; LOCAL..., field_rtol = 1e-30)
+    @test_throws "failed its fresh original tensor residual" init!(st)
+    # In an extremely long box, the smallest eigenvalue vanishes beside the largest one.
+    species = markers(-1)
+    species[2].X[3] .= 2e9
+    st = slab(species; permittivity = 0.25, lengths = (3.0, 4.0, 6e9), LOCAL...)
+    @test_throws "local polarization solve failed" init!(st)
 end
 
 @testset "A step refuses a model that was changed from outside" begin
@@ -207,16 +213,17 @@ end
     end
     small(model) = flushed(() -> step!(model, model.owners, 0.25))
     check_rejected(() -> small(st), "slab gyrokinetics requires nearest rounding", st)
-    # A vector guide admits a marker only while its effective field points forward.
-    for model in (st, init!(neutral(; GUIDE...)))
+    guided = init!(neutral(; GUIDE...))
+    for model in (st, guided)
         before = saved_state(model)
         @test step!(model, model.owners, 0) === model
         @test isempty(differences(saved_state(model), before))
-        model.mirror === nothing && continue
-        model.owners[1].vpar[1] = -100
-        message = "B* parallel must be strictly positive"
-        check_rejected(() -> step!(model, model.owners, 0), message, model)
     end
+    # A vector guide admits a marker only while its effective field points forward.
+    guided.owners[1].vpar[1] = -100
+    before = contents(guided)
+    @test_throws "B* parallel must be strictly positive" step!(guided, guided.owners, 0)
+    @test isempty(differences(contents(guided), before))
 end
 
 # A saved state with a changed entry of its field receipt or of its electromagnetic part.
