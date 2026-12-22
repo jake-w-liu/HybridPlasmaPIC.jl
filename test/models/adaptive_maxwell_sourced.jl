@@ -154,6 +154,9 @@ end
         @test result.magnetic == flux(target, x -> b)
         @test iszero(result.mesh_work)
     end
+    empty = diagnose(regrid!(AdaptiveMaxwellSourced(topology_of(())), box()))
+    @test empty.regrid_count == 1
+    @test all(iszero, empty.electric) && all(iszero, empty.magnetic) && iszero(empty.mesh_work)
 end
 
 @testset "Adaptation follows the energy density" begin
@@ -326,12 +329,14 @@ end
     uneven = AdaptiveMaxwellSourced(topology; permeability = eachindex(topology.addresses))
     message = "would merge distinct material regions"
     check_rejected(() -> regrid!(uneven, box(())), message, uneven)
-    # A charge in the middle of a cell face would reach the edges of the box.
-    corner = topology_of(((0, (1, 1, 1)),))
-    grounded = AdaptiveMaxwellSourced(corner)
-    init!(grounded, [Int(v == (0, 1 / 4, 3 / 8)) for v in corner.vertices])
+    # A charge in the middle of a cell face would reach the edges of the box, and one in the middle
+    # of the last cell would reach the upper walls.
     message = "would move charge across PEC wall strata"
-    check_rejected(() -> regrid!(grounded, box(())), message, grounded)
+    for (cell, place) in (((1, 1, 1), (0, 1 / 4, 3 / 8)), ((3, 3, 3), (5 / 2, 5 / 4, 15 / 8)))
+        corner = topology_of(((0, cell),))
+        grounded = init!(AdaptiveMaxwellSourced(corner), [Int(v == place) for v in corner.vertices])
+        check_rejected(() -> regrid!(grounded, box(())), message, grounded)
+    end
 
     model._busy[] = true
     for operation in (
