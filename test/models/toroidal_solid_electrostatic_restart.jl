@@ -94,7 +94,7 @@ end
         :mixed,
         "must match its facets" => put(none, :restitution),
         "collector facet carries thermal" => put(raise, :restitution, 2, :contacts),
-        "contacts do not close" => put(none, :report, :thermal_contacts),
+        "thermal and collector exchanges do not close" => put(none, :report, :thermal_contacts),
     ),
 )
     advance!(st) = step!(st, 2.0)

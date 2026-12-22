@@ -89,11 +89,11 @@ end
 end
 
 @testset "The ranks agree on contacts at the end of a step" begin
-    # Each rank has a neutral particle that reaches the top Z = 1 of a box when the step ends.
-    # The box is [2, 4] x [-1, 1], and the four radii of the contacts are rounded differently.
+    # Each rank has a neutral particle that reaches the outer wall of a box when the step ends.
+    # The box is [2, 4] x [-1, 1]. The contact at Z = 1/8 + k/2^60 is stored at Z = 1/8.
     corners = [(2, -1), (4, -1), (4, 1), (2, 1), (3, 0)]
     mesh = ToroidalSolidGrid(corners, [(1, 2, 5), (2, 3, 5), (3, 4, 5), (4, 1, 5)]; R0 = 3)
-    rows = ntuple(k -> (k, 1, (0.1, 0.5, (2k - 1) / 8), (0, k, 4)), 4)
+    rows = ntuple(k -> (k, 1, (0.5, k * 2.0^-60, (k - 1) / 4), (4, 0, 1)), 4)
     fresh() = init!(
         ToroidalSolidElectrostaticPIC(
             mesh,
@@ -103,10 +103,10 @@ end
     )
     serial, model = fresh(), divided(fresh())
     foreach(st -> step!(st, DT), (serial, model))
-    @test serial.owners[1].x[2] == ones(4)
+    @test serial.owners[1].x[1:2] == (ones(4), fill(1 / 8, 4))
     wall = check_ranks(model, serial).last_report.specular
     @test wall.contacts == 4
-    @test 0 < wall.max_endpoint_snap <= eps()
+    @test wall.max_endpoint_snap == 4 // big(2)^60
 end
 
 @testset "The ranks continue a run from their file" begin

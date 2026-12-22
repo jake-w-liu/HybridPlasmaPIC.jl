@@ -152,11 +152,17 @@ function wave(; options...)
 end
 
 @testset "The time integration has the fourth order" begin
-    energy(d) = d.magnetic_energy
-    (_, coarse), (st, fine) = drift(wave, energy, 1 / 8, 4), drift(wave, energy, 1 / 8, 8)
+    runs = map(steps -> drift(wave, d -> d.magnetic_energy, 1 / 8, steps), (4, 8, 16))
+    coarse, middle, fine = map(runs) do (st, _)
+        f = fields(st)
+        return Float64.([f.poloidal_flux; f.toroidal_flux])
+    end
+    change(a, b) = maximum(abs, a .- b)
+    @test 3.5 < log2(change(coarse, middle) / change(middle, fine)) < 4.5
     # Without resistivity only the error of the time integration changes the energy.
-    @test 16 < coarse / fine < 40
-    @test (report(st).time, report(st).step) == (1 / 8, 8)
+    @test abs(runs[2][2]) < abs(runs[1][2]) / 16
+    d = report(runs[2][1])
+    @test (d.time, d.step) == (1 / 8, 8)
 end
 
 @testset "A restart repeats the run" begin

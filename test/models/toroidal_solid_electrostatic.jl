@@ -192,12 +192,18 @@ end
         slope = mixture(map(i -> st.potential[i], BOXED.triangles[k]), gradient)
         return -collect(slope), triangle_volume(BOXED, k)
     end
-    fan = [fields[k] for k in eachindex(fields) if 1 in BOXED.triangles[k]]
-    expected = [[sum(E * V for (E, V) in fan) / sum(last, fan)]; first.(fields)]
     h = 2.0^-16
     step!(st, h)
     found = [[ions.v[1][i], ions.v[3][i]] ./ (4h) for i = 1:8]
-    @test gap(reduce(hcat, found), reduce(hcat, expected)) <= 1e-7
+    fan = filter(k -> 1 in BOXED.triangles[k], eachindex(fields))
+    axis = sum(k -> prod(fields[k]), fan) / sum(k -> fields[k][2], fan)
+    # The first particle feels the second half of its kick in the triangle that it enters.
+    entered = only(filter(fan) do k
+        shares = functions_at(BOXED, k, POINTS[1]).gradient
+        return all(g -> along(g, found[1] .* h .- centroid(BOXED, k)) > -1 / 3, shares)
+    end)
+    expected = [[(axis + fields[entered][1]) / 2]; first.(fields)]
+    @test all(<=(1e-7), map(gap, found, expected))
 end
 
 @testset "The energy error has the second order" begin
