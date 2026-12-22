@@ -195,13 +195,6 @@ end
 
 # ---------------------------------------------------------------- four-spacecraft timing
 
-"""
-    crossing_time(ts, vals, level) -> Float64
-
-First linear-interpolated time at which the time series `vals` crosses `level`
-(either direction). Returns `NaN` if no crossing exists. The building block for
-multi-spacecraft timing of a boundary crossing.
-"""
 function _require_finite_real_sequence(name::AbstractString, xs)
     @inbounds for i in eachindex(xs)
         x = xs[i]
@@ -219,6 +212,13 @@ end
     )
 end
 
+"""
+    crossing_time(ts, vals, level) -> Float64
+
+First linear-interpolated time at which the time series `vals` crosses `level`
+(either direction). Returns `NaN` if no crossing exists. The building block for
+multi-spacecraft timing of a boundary crossing.
+"""
 function crossing_time(ts::AbstractVector, vals::AbstractVector, level::Real)
     length(ts) == length(vals) || throw(DimensionMismatch("ts and vals must have the same length"))
     _require_finite_real_sequence("ts", ts)
@@ -237,6 +237,9 @@ function crossing_time(ts::AbstractVector, vals::AbstractVector, level::Real)
     return n > 0 && vals[end] == level ? Float64(ts[end]) : NaN
 end
 
+@inline _det3(a11, a12, a13, a21, a22, a23, a31, a32, a33) =
+    a11 * (a22 * a33 - a23 * a32) - a12 * (a21 * a33 - a23 * a31) + a13 * (a21 * a32 - a22 * a31)
+
 """
     four_spacecraft_timing(positions::NTuple{4,NTuple{3}}, times::NTuple{4})
         -> (; normal, speed, slowness)
@@ -249,9 +252,6 @@ return the unit normal `n̂ = m/|m|`, the phase speed `V = 1/|m|`, and `m`.
 The crossing times must be non-degenerate (the four probes not coplanar with the
 boundary motion), else the 3×3 system is singular and the result is non-finite.
 """
-@inline _det3(a11, a12, a13, a21, a22, a23, a31, a32, a33) =
-    a11 * (a22 * a33 - a23 * a32) - a12 * (a21 * a33 - a23 * a31) + a13 * (a21 * a32 - a22 * a31)
-
 function four_spacecraft_timing(positions::NTuple{4,NTuple{3,<:Real}}, times::NTuple{4,<:Real})
     pos = ntuple(i -> _require_finite_point3("positions[$i]", positions[i], Float64), 4)
     ts = ntuple(i -> _require_finite_real("times[$i]", times[i], Float64), 4)

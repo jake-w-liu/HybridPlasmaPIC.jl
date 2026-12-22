@@ -586,23 +586,6 @@ end
 
 # ---------------------------------------------------------------- anisotropic (CGL) pressure
 
-"""
-    anisotropic_pressure_force!(Fp, n, B, closure::CGLElectrons, g; bfloor=1e-12) -> Fp
-
-Compute the electron pressure-tensor divergence `∇·P_e` (a 3-vector, into the 3-tuple
-`Fp`) for the gyrotropic CGL closure, `P_e = p_⊥ I + (p_∥ − p_⊥) bb`, `b = B/|B|`:
-
-    [∇·P_e]_i = ∂_i p_⊥  +  Σ_{j=1}^{D} ∂_j( (p_∥−p_⊥) b_j b_i ),   i = 1,2,3
-
-with `p_⊥ = C_⊥ n|B|`, `p_∥ = C_∥ n³/|B|²`. The first term is `∇p_⊥` (spatial
-components only); the second is the divergence of the field-aligned stress, done with
-`divergence!` over the `D` grid directions. In the isotropic limit `p_∥ = p_⊥` (`Δp=0`)
-this reduces to `∇p_⊥`, i.e. the scalar `∇p_e`. `|B|` is floored by `bfloor` to protect
-`b`.
-
-Direct calls allocate their scratch. Solver calls reuse `HybridFields` workspaces so
-repeated CGL Ohm and magnetic-subcycle evaluations do not allocate full grids.
-"""
 function _validate_anisotropic_pressure_force(
     Fp::NTuple{3,<:Array{T,D}},
     n::Array{T,D},
@@ -753,6 +736,23 @@ function _anisotropic_pressure_force_core!(
     return Fp
 end
 
+"""
+    anisotropic_pressure_force!(Fp, n, B, closure::CGLElectrons, g; bfloor=1e-12) -> Fp
+
+Compute the electron pressure-tensor divergence `∇·P_e` (a 3-vector, into the 3-tuple
+`Fp`) for the gyrotropic CGL closure, `P_e = p_⊥ I + (p_∥ − p_⊥) bb`, `b = B/|B|`:
+
+    [∇·P_e]_i = ∂_i p_⊥  +  Σ_{j=1}^{D} ∂_j( (p_∥−p_⊥) b_j b_i ),   i = 1,2,3
+
+with `p_⊥ = C_⊥ n|B|`, `p_∥ = C_∥ n³/|B|²`. The first term is `∇p_⊥` (spatial
+components only); the second is the divergence of the field-aligned stress, done with
+`divergence!` over the `D` grid directions. In the isotropic limit `p_∥ = p_⊥` (`Δp=0`)
+this reduces to `∇p_⊥`, i.e. the scalar `∇p_e`. `|B|` is floored by `bfloor` to protect
+`b`.
+
+Direct calls allocate their scratch. Solver calls reuse `HybridFields` workspaces so
+repeated CGL Ohm and magnetic-subcycle evaluations do not allocate full grids.
+"""
 function anisotropic_pressure_force!(
     Fp::NTuple{3,<:Array{T,D}},
     n::Array{T,D},

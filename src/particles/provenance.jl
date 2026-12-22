@@ -227,8 +227,6 @@ Reduce the event log for one particle `id` to the full §9.4 provenance record:
 first_crossing_time, last_crossing_time, reflection_flag, max_kinetic_energy)`.
 Times default to `NaN` and `max_kinetic_energy` to `0.0` when no event is logged.
 """
-# ponytail: O(n_events) linear scan per id; build the Dict form below for a full
-# reduction, or add an id→indices index if per-id queries become hot.
 function provenance_summary(log::ParticleProvenanceLog, id::Integer)
     idU = UInt64(id)
     inj_t = NaN
