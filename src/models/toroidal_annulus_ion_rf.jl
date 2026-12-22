@@ -27,34 +27,6 @@ struct _TAHIonRFFeedback{T}
     exposure_limit::Union{Nothing,_CompositeQ}
     ray::NamedTuple
     projection::_TAHIonRFProjection
-
-    function _TAHIonRFFeedback{T}(
-        geometry::NamedTuple,
-        population::Int,
-        ray_species::Int,
-        charge::T,
-        mass::T,
-        launch_power::_CompositeQ,
-        calibration::_CompositeQ,
-        envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}},
-        exposure_limit::Union{Nothing,_CompositeQ},
-        ray::NamedTuple,
-        projection::_TAHIonRFProjection,
-    ) where {T}
-        return new{T}(
-            geometry,
-            population,
-            ray_species,
-            charge,
-            mass,
-            launch_power,
-            calibration,
-            envelope,
-            exposure_limit,
-            ray,
-            projection,
-        )
-    end
 end
 
 struct _TAHIonRFBinding{T}
@@ -73,28 +45,6 @@ struct _TAHJointIonRFHeating{T}
     exposure_limit::Union{Nothing,_CompositeQ}
     ray::NamedTuple
     projection::_TAHIonRFProjection
-
-    function _TAHJointIonRFHeating(
-        geometry::NamedTuple,
-        receivers::Vector{_TAHIonRFBinding{T}},
-        launch_power::_CompositeQ,
-        calibration::_CompositeQ,
-        envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}},
-        exposure_limit::Union{Nothing,_CompositeQ},
-        ray::NamedTuple,
-        projection::_TAHIonRFProjection,
-    ) where {T}
-        return new{T}(
-            geometry,
-            receivers,
-            launch_power,
-            calibration,
-            envelope,
-            exposure_limit,
-            ray,
-            projection,
-        )
-    end
 end
 
 const _TAHIonRFSource{T} = Union{_TAHIonRFHeating{T},_TAHIonRFFeedback{T},_TAHJointIonRFHeating{T}}
@@ -123,17 +73,6 @@ struct _TAHIonRFFeedbackPhase{T}
     power::_TAHRFPartition
     opening::_TAHRFPartition
     total::_TAHRFPartition
-
-    function _TAHIonRFFeedbackPhase(
-        receiver::_TAHIonRFPhase{T},
-        moments::Vector{NTuple{3,_CompositeQ}},
-        node_power::Union{Nothing,Matrix{_CompositeQ}},
-        power::_TAHRFPartition,
-        opening::_TAHRFPartition,
-        total::_TAHRFPartition,
-    ) where {T}
-        return new{T}(receiver, moments, node_power, power, opening, total)
-    end
 end
 
 struct _TAHMultiIonRFFeedbackPhase{T}
@@ -155,14 +94,6 @@ struct _TAHJointIonRFPartition
     receivers::Vector{_TAHReceiverRFShares}
     other::_CompositeQ
     unallocated::_CompositeQ
-
-    function _TAHJointIonRFPartition(
-        receivers::Vector{_TAHReceiverRFShares},
-        other::_CompositeQ,
-        unallocated::_CompositeQ,
-    )
-        return new(receivers, other, unallocated)
-    end
 end
 
 struct _TAHJointIonRFPhase{T}
@@ -172,17 +103,6 @@ struct _TAHJointIonRFPhase{T}
     power::_TAHJointIonRFPartition
     opening::_TAHJointIonRFPartition
     total::_TAHJointIonRFPartition
-
-    function _TAHJointIonRFPhase(
-        receivers::Vector{_TAHIonRFPhase{T}},
-        moments::Matrix{_CompositeQ},
-        node_power::Union{Nothing,Vector{Matrix{_CompositeQ}}},
-        power::_TAHJointIonRFPartition,
-        opening::_TAHJointIonRFPartition,
-        total::_TAHJointIonRFPartition,
-    ) where {T}
-        return new{T}(receivers, moments, node_power, power, opening, total)
-    end
 end
 
 const _TAHIonRFPhaseState{T} = Union{
