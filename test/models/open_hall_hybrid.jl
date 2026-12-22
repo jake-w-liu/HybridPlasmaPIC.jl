@@ -307,6 +307,16 @@ end
     @test impulse(moving) - impulse(still) == 2 * born[4]
 end
 
+# Uniform random numbers can be exactly zero, although this happens rarely.
+struct Zeros <: AbstractRNG end
+Random.rand(::Zeros, ::Type{Float64}) = 0.0
+Random.randn(::Zeros, ::Type{Float64}) = 0.0
+
+@testset "A birth accepts random numbers that are zero" begin
+    birth = H._open_hall_sample_birth(Zeros(), BEAM, 2, LENGTHS)
+    @test birth == (position = (2, 0), velocity = (-1 / 2, 1 / 4, -1 / 4), age_draw = 0)
+end
+
 @testset "The entropy of the electrons is a sum of logarithms of odd numbers and of two" begin
     # The cells inside have the volume 2, and those at both faces 1. With Te = 1/2 the terms
     # Te*V*n*log(n) of 3 = 3*2^0, 6 = 3*2^1, 1/2 = 2^-1 and 3/4 = 3*2^-2 add up to
@@ -449,6 +459,11 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
         "owner identity/order/storage" =>
             () -> H._restore_checkpoint_state!(st, reverse(species), start),
     )
+    # Loading replaces all values and numbers of ions, also those that somebody has changed.
+    species[1].q = 3
+    foreach(empty!, columns(species[2]))
+    H._restore_checkpoint_state!(st, species, start)
+    @test isempty(differences(contents(H._checkpoint_state(st, species)), contents(start)))
 end
 
 @testset "A step that cannot be taken leaves the model unchanged" begin

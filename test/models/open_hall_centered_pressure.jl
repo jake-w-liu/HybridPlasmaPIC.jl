@@ -390,6 +390,16 @@ end
     )
 end
 
+@testset "A heat flux that rises through zero takes back the heat that it gave" begin
+    # The flux 4t - 1/4 changes its sign in the middle of the step. Each half of the step moves
+    # the heat 1/16 * 1/4 / 2 through a unit of area, and the face has the area 4.
+    rising = (; outward_flux = (intercept = -1 / 4, slope = 4.0))
+    electron_thermal_bath = (first(CASES.fluxes.electron_thermal_bath), rising)
+    st = step!(first(ready(:fluxes; electron_thermal_bath)), 1 / 8)
+    heat = open_hall_diagnostics(st).electron_pressure.bath.history.last
+    @test heat.inward[2] == heat.outward[2] == 1 // 32
+end
+
 @testset "A level is refused by its heat flow, its error or an impossible stage" begin
     # The heat flux through an edge is at most 4*κ*(1/dx + 1/dy)*Θ = 5Θ/2, and the edges of a
     # cell have five times the area of its volume. So its heat decays there at most at the rate
