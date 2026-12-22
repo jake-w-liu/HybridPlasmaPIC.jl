@@ -11,7 +11,7 @@ const IONS = (
     temperature = 0.5,
     drift = 0.25,
     quantum = QUANTUM,
-    phase_volumes = 1 .+ (1:8) ./ 8,
+    phase_volumes = collect(1 .+ (1:8) ./ 8),
 )
 const ELECTRONS =
     (rate = 0.5, temperature = 0.2, drift = -0.125, quantum = 2QUANTUM, phase_volumes = ones(8))
@@ -91,10 +91,10 @@ end
     ions.vpar .= (0, 1.08, 3)
     electron.weight .= 3
     volumes = [1, 2.0^861, 2.0^1000]
-    cold = (rate = 1, temperature = 2.0^-10, drift = 0, quantum = 2.0^-16, phase_volumes = volumes)
+    cold = (; IONS..., temperature = 2.0^-10, drift = 0.0, phase_volumes = volumes)
     st = slab([ions, electron]; weight_bath = [cold, nothing], permittivity = FIELD_FREE)
-    advance!(st, 1)
-    @test ions.weight == relaxed(ions, cold, ones(3), 1)
+    advance!(st, 1.0)
+    @test ions.weight == relaxed(ions, cold, ones(3), 1.0)
     @test ions.weight[1] > 1 && 0.5 < ions.weight[2] < 1.5 && ions.weight[3] < 0.5
     @test electron.weight == [3]
 
@@ -158,10 +158,10 @@ end
         "at least one active population" => () -> loaded(; weight_bath = (nothing, nothing)),
         "rows require rate, temperature" => () -> row(; time = 1),
         "scalar parameters must be real" => () -> row(; rate = "1"),
-        "rate must be finite and positive" => () -> row(; rate = 0),
-        "temperature must be finite and positive" => () -> row(; temperature = 0),
+        "rate must be finite and positive" => () -> row(; rate = 0.0),
+        "temperature must be finite and positive" => () -> row(; temperature = 0.0),
         "drift must be finite" => () -> row(; drift = NaN),
-        "quantum must be finite and positive" => () -> row(; quantum = 0),
+        "quantum must be finite and positive" => () -> row(; quantum = 0.0),
         "quantum must be a power of two" => () -> row(; quantum = 3QUANTUM),
         "one positive phase volume per marker" => () -> row(; phase_volumes = ones(7)),
         "phase volume must be finite and positive" => () -> row(; phase_volumes = zeros(8)),

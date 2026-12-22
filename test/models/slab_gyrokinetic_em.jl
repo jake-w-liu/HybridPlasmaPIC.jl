@@ -71,16 +71,6 @@ function collision_work(st)
     return filter(part -> part isa Rational, parts), counts
 end
 
-# A new model takes over the state with its random numbers and repeats the next step.
-function check_transfer(options, format, st, species, dt)
-    @test H._sg_checkpoint_schema(st) == format
-    twin = build(options)
-    H._restore_checkpoint_state!(twin..., H._checkpoint_state(st, species))
-    @test isempty(differences(state(twin...), state(st, species)))
-    foreach(run -> step!(run..., dt), ((st, species), twin))
-    @test isempty(differences(state(twin...), state(st, species)))
-end
-
 # At rest, the time is too short for any motion, and the pairs share their energy with the
 # magnetic field. In flight there are no fields, and each marker keeps its speed until the next
 # exchange. The last number is the largest difference between a receipt and the change of the
@@ -111,6 +101,8 @@ const CASES = [
     accepted = refused = 0
     for (fields, dt, tolerance) in (AT_REST, IN_FLIGHT)
         st, species = model((; options..., fields...))
+        @test H._sg_checkpoint_schema(st) == format
+        @test H._sg_configuration(st).pair_collision_rate == 2.0^90
         # The first step also settles the last bits of the vector potential.
         step!(st, species, dt)
         before, velocity = ledger(st, species), canonical(st)
@@ -163,11 +155,6 @@ const CASES = [
     # Rounding or a mean without a binary image refuses some of the drawn pairs.
     @test format == 16 || accepted > 0
     @test format < 18 || refused > 0
-
-    fields, dt, _ = IN_FLIGHT
-    st, species = model((; options..., fields...))
-    step!(st, species, dt)
-    check_transfer((; options..., fields...), format, st, species, dt)
 end
 
 const TEMPERATURES, DRIFTS = (8.0, 200.0, 4.0), (0.5, 0.0, -1.0)
@@ -204,16 +191,17 @@ function free_energy(st, species)
 end
 
 const FREE_CASES = [
-    ("no collisions", 28, (;), 2.0^-4),
-    ("perpendicular exchange", 28, HEAT, 2.0^-4),
-    ("equal rings", 29, FIXED, 2.0^-70),
-    ("coupled rings", 29, COUPLED, 2.0^-4),
-    ("channels", 29, (; COUPLED..., CHANNEL..., collision_rng = Xoshiro(2)), 2.0^-4),
+    ("no collisions", (;), 2.0^-4),
+    ("perpendicular exchange", HEAT, 2.0^-4),
+    ("equal rings", FIXED, 2.0^-70),
+    ("coupled rings", COUPLED, 2.0^-4),
 ]
 
 @testset "The free energy follows the entropy with $(first(case))" for case in FREE_CASES
-    _, format, options, dt = case
+    _, options, dt = case
+    rings = haskey(options, :pair_collision_law)
     st, species = model((; options..., FREE...))
+    @test H._sg_checkpoint_schema(st) == (rings ? 29 : 28)
     point = haskey(options, :electromagnetic_gyroaverage) ? POINT : (;)
     calm, twins = model((; point..., FREE...))
     before = free_energy(st, species)
@@ -232,7 +220,7 @@ const FREE_CASES = [
     changes = st.pair === nothing ? zeros(Rational{BigInt}, 3) : first(collision_work(st))
     @test work == changes[1] + changes[2]
     @test any(!iszero, closing.relative_entropy) == (st.pair !== nothing)
-    if format == 29
+    if rings
         # The rings only exchange parallel velocities, and only after the motion.
         gain = entropy.(species, 1:3) - entropy.(twins, 1:3)
         @test collect(Float64.(closing.relative_entropy)) ≈ gain atol = 1e-12
@@ -240,7 +228,6 @@ const FREE_CASES = [
         @test (closing.parallel_kinetic, closing.magnetic) == (changes[1], changes[2])
         @test all(iszero, (closing.perpendicular_kinetic, closing.polarization, closing.electric))
     end
-    check_transfer((; options..., FREE...), format, st, species, dt)
 end
 
 @testset "The parts of the collision laws and of the entropy are accurate" begin
@@ -281,7 +268,19 @@ end
     end
 end
 
-@testset "A vector potential that cannot be solved or stored changes nothing" begin
+@testset "The start refuses a vector potential that it cannot solve or store" begin
+    # The populations with other charges and numbers, and a tracer. It drives no current, but
+    # its canonical velocity holds the potential times q/m.
+    function extreme(; charge = 1, number = 1, tracer = (1, 1), permeability = 0.5)
+        species = map(last(build((;)))) do p
+            weight = number .* p.weight
+            return GyrocentreSet{Float64}(p.X, p.vpar, p.mu, weight, p.id, p.tag, charge * p.q, p.m)
+        end
+        push!(species, GyrocentreSet{Float64}(1; q = tracer[1], m = tracer[2]))
+        species[4].weight .= 0
+        settings = (; B0, nring = 4, FIELDS..., permeability)
+        return init!(SlabGyrokineticPIC(FourierGrid(CELLS, L), species; settings...))
+    end
     # In an extremely long box, the smallest eigenvalue vanishes beside the largest one. The
     # two populations cancel their charges.
     function distant(speed)
@@ -292,32 +291,17 @@ end
         end
         species[1].vpar .= (speed, -speed)
         settings = (; B0, nring = 4, FIELDS..., COUPLED..., collision_rng = Xoshiro(1))
-        return SlabGyrokineticPIC(FourierGrid(CELLS, (6e9, 2.0, 4.0)), species; settings...)
-    end
-    # A tracer drives no current, but its canonical velocity holds the potential times q/m.
-    function tracer(q, m)
-        st, species = build((;))
-        push!(species, GyrocentreSet{Float64}(1; q, m))
-        species[4].weight .= 0
-        return SlabGyrokineticPIC(st.g, species; B0, nring = 4, FIELDS...)
-    end
-    function dense(charge, number; permeability = 0.5)
-        st, species = build((;))
-        species = map(species) do p
-            weight = number .* p.weight
-            return GyrocentreSet{Float64}(p.X, p.vpar, p.mu, weight, p.id, p.tag, charge * p.q, p.m)
-        end
-        return SlabGyrokineticPIC(st.g, species; B0, nring = 4, FIELDS..., permeability)
+        return init!(SlabGyrokineticPIC(FourierGrid(CELLS, (6e9, 2.0, 4.0)), species; settings...))
     end
     check_inputs(
-        "gyrokinetic Ampère solve failed" => () -> init!(distant(1.0)),
-        "vector potential is not finite" => () -> init!(dense(1, 1e3; permeability = 1e308)),
-        "canonical parallel velocity is not finite" => () -> init!(tracer(1e10, 1e-300)),
-        "lost the supplied mechanical velocity" => () -> init!(tracer(1, 1e-12)),
-        "charge density is not representable" => () -> init!(dense(1e10, 1e300)),
+        "gyrokinetic Ampère solve failed" => () -> distant(1.0),
+        "vector potential is not finite" => () -> extreme(; number = 1e3, permeability = 1e308),
+        "canonical parallel velocity is not finite" => () -> extreme(; tracer = (1e10, 1e-300)),
+        "lost the supplied mechanical velocity" => () -> extreme(; tracer = (1, 1e-12)),
+        "charge density is not representable" => () -> extreme(; charge = 1e10, number = 1e300),
     )
     # At rest there is no current, but no pair can find its common potential.
-    st = init!(distant(0.0))
+    st = distant(0.0)
     drawn = sum(1:4) do _
         step!(st, st.owners, 2.0^-70)
         r = st.pair.report[]
@@ -327,98 +311,89 @@ end
     @test drawn > 0 && all(iszero, canonical(st))
 end
 
-# A state with changed entries of the collision receipt or of the record of the free energy.
-function changed(s, part; changes...)
-    old = s[part]
-    values = [get(changes, name, getfield(old, name)) for name in fieldnames(typeof(old))]
-    return (; s..., part => typeof(old)(values...))
+# Change the value at the end of a path of names and indices.
+function edit(change, x, path...)
+    isempty(path) && return change(x)
+    name, rest = first(path), Base.tail(path)
+    indexed = x isa Union{Tuple,NamedTuple,AbstractArray}
+    new = edit(change, indexed ? x[name] : getfield(x, name), rest...)
+    x isa AbstractArray && return setindex!(copy(x), new, name)
+    indexed && return Base.setindex(x, new, name)
+    return typeof(x)((f == name ? new : getfield(x, f) for f in fieldnames(typeof(x)))...)
 end
-receipt(s; changes...) = changed(s, :last_pair_collision; changes...)
-record(s; changes...) = changed(s, :free_energy; changes...)
-initial(s; changes...) = record(s; initial = merge(s.free_energy.initial, (; changes...)))
-function channel(s, name; changes...)
-    work = merge(getfield(s.last_pair_collision, name), (; changes...))
-    return receipt(s; name => work)
-end
+# A damaged state, made from the saved one or from the one before the first step.
+damage(change, path...) = (saved, _) -> edit(change, saved, path...)
+up(x) = x + 1
+negative(x) = -x - 1
+gone(_) = nothing
 # One unit of energy moves from the perpendicular to the parallel motion.
-const ONE = big(1) // 1
-exchanged(phase) =
-    merge(phase, (; parallel = phase.parallel + ONE, perpendicular = phase.perpendicular - ONE))
-function stage(s, name)
-    latest = s.free_energy.latest
-    return record(s; latest = merge(latest, (; name => exchanged(latest[name]))))
-end
-bump!(s, values) = (values[1][1] += 1; s)
-unseeded(s) = (; s..., pair_opening = (; s.pair_opening..., rng = nothing))
+exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
 
-@testset "A damaged checkpoint of an electromagnetic slab changes nothing" begin
+@testset "Checkpoints continue exactly, and damaged ones change nothing" begin
+    receipt, opening, record = :last_pair_collision, :pair_opening, :free_energy
     for (options, cases) in (
         HEAT => (
-            "cannot contain source field work" => s -> receipt(s; field_energy_change = ONE),
-            "requires typed coordinates, moments and RNG" => unseeded,
-            "moments or marker counts differ" => s -> (s.pair_opening.mu[1][1] = -1; s),
-            "outside the periodic chart" => s -> (s.pair_opening.X[1][1][1] = -1; s),
-            "moments, work or RNG differ" => s -> bump!(s, s.pair_opening.mu),
+            "initial electromagnetic pair state" => (s, fresh) -> (; fresh..., s.pair_opening),
+            "cannot contain source field work" => damage(up, receipt, :field_energy_change),
+            "requires typed coordinates, moments and RNG" => damage(gone, opening, :rng),
+            "moments or marker counts differ" => damage(negative, opening, :mu, 1, 1),
+            "outside the periodic chart" => damage(negative, opening, :X, 1, 1, 1),
+            "moments, work or RNG differ" => damage(up, opening, :mu, 1, 1),
         ),
         FIXED => (
-            "nonzero field work or impulse" => s -> receipt(s; field_energy_change = ONE),
-            "nonzero source work" => s -> receipt(s; kinetic_rounding = ONE),
-            "lacks its canonical source rows" => unseeded,
-            "canonical endpoints or RNG differ" => s -> bump!(s, s.pair_opening.canonical),
+            "nonzero field work or impulse" => damage(up, receipt, :field_energy_change),
+            "nonzero source work" => damage(up, receipt, :kinetic_rounding),
+            "lacks its canonical source rows" => damage(gone, opening, :rng),
+            "canonical endpoints or RNG differ" => damage(up, opening, :canonical, 1, 1),
         ),
         (; FIXED..., WEIGHTED...) => (
-            "ring pair checkpoint counts differ" => s -> receipt(s; sampled_pairs = 9),
-            "pre-exchange potential differs" => s -> bump!(s, s.pair_opening.canonical),
+            "ring pair checkpoint counts differ" => damage(_ -> 9, receipt, :sampled_pairs),
+            "pre-exchange potential differs" => damage(up, opening, :canonical, 1, 1),
         ),
         COUPLED => (
-            "counts or work bounds differ" => s -> receipt(s; rejected_pairs = 9),
-            "endpoint potential differs" => s -> bump!(s, s.pair_opening.canonical),
-            "canonical endpoints or RNG differ" => s -> (; s..., pair_rng = Xoshiro(9)),
+            "counts or work bounds differ" => damage(_ -> 9, receipt, :rejected_pairs),
+            "endpoint potential differs" => damage(up, opening, :canonical, 1, 1),
+            "canonical endpoints or RNG differ" => damage(_ -> Xoshiro(9), :pair_rng),
         ),
         (; COUPLED..., CHANNEL...) => (
-            "order or populations differ" => s -> receipt(s; cross_population = ()),
-            "counts or work differ" => s -> channel(s, :same_population; sampled = 9),
-            "totals do not reconcile" => s -> channel(s, :total; energy_work_bound = ONE),
+            "order or populations differ" => damage(_ -> (), receipt, :cross_population),
+            "counts or work differ" => damage(_ -> 9, receipt, :same_population, :sampled),
+            "totals do not reconcile" => damage(up, receipt, :total, :energy_work_bound),
         ),
         FREE => (
-            "history type differs" => s -> (; s..., free_energy = nothing),
-            "phase is invalid" => s -> initial(s; parallel = -ONE),
-            "entropy scaling differs" => s -> initial(s; particle_free_energy = ONE),
-            "Hamiltonian history differs" => s -> initial(s; parallel = ONE),
-            "differs from its initialized phase" => s -> stage(s, :before),
-            "lacks finite opening" => s -> record(s; opening = nothing),
-            "differs from fixed geometry" => s -> (s.free_energy.opening.mu[1][1] = -1; s),
-            "changes fixed moments" => s -> bump!(s, s.free_energy.opening.mu),
-            "stages differ from the replayed" => s -> stage(s, :before_closing),
+            "history contains completed work" =>
+                (s, fresh) -> edit(_ -> s.free_energy.opening, fresh, record, :opening),
+            "history type differs" => damage(gone, record),
+            "phase is invalid" => damage(negative, record, :initial, :parallel),
+            "entropy scaling differs" => damage(up, record, :initial, :particle_free_energy),
+            "Hamiltonian history differs" => damage(up, record, :initial, :parallel),
+            "differs from its initialized phase" => damage(exchanged, record, :latest, :before),
+            "lacks finite opening" => damage(gone, record, :opening),
+            "differs from fixed geometry" => damage(negative, record, :opening, :mu, 1, 1),
+            "changes fixed moments" => damage(up, record, :opening, :mu, 1, 1),
+            "stages differ from the replayed" =>
+                damage(exchanged, record, :latest, :before_closing),
         ),
         (; HEAT..., FREE...) =>
-            ("pair replay operands differ" => s -> bump!(s, s.free_energy.opening.mu),),
-        (; COUPLED..., FREE...) =>
-            ("differs from its pre-exchange" => s -> bump!(s, s.pair_opening.canonical),),
+            ("pair replay operands differ" => damage(up, record, :opening, :mu, 1, 1),),
+        (; COUPLED..., CHANNEL..., FREE...) =>
+            ("differs from its pre-exchange" => damage(up, opening, :canonical, 1, 1),),
     )
-        run = model(options)
+        run, twin = model(options), build(options)
         fresh = H._checkpoint_state(run...)
         step!(run..., 2.0^-4)
-        before, saved = state(run...), H._checkpoint_state(run...)
-        damaged = Pair[message => change(deepcopy(saved)) for (message, change) in cases]
-        # A state without a completed step cannot know the opening of a step.
-        if haskey(options, :pair_collision_rate)
-            opened = (; fresh..., pair_opening = saved.pair_opening)
-            push!(damaged, "initial electromagnetic pair state has opening operands" => opened)
-        else
-            opened = record(fresh; opening = saved.free_energy.opening)
-            push!(damaged, "history contains completed work" => opened)
-        end
-        for (message, s) in damaged
-            @test_throws message H._restore_checkpoint_state!(run..., s)
+        saved, before = H._checkpoint_state(run...), state(run...)
+        for (message, change) in cases
+            damaged = change(saved, fresh)
+            @test_throws message H._restore_checkpoint_state!(run..., damaged)
             @test isempty(differences(state(run...), before))
         end
+        # A new model takes over the state with its random numbers and repeats the next step.
+        H._restore_checkpoint_state!(twin..., saved)
+        @test isempty(differences(state(twin...), before))
+        foreach(slab -> step!(slab..., 2.0^-4), (run, twin))
+        @test isempty(differences(state(twin...), state(run...)))
     end
-end
-
-@testset "A restart repeats coupled rings and their free energy" begin
-    options = (; COUPLED..., CHANNEL..., FREE...)
-    check_restart(() -> model(options), (st, species) -> step!(st, species, 2.0^-4))
 end
 
 @testset "The electromagnetic options name each unusable input" begin

@@ -1,5 +1,6 @@
-# What the collisionless slab model accepts as input, as its live state and as a checkpoint.
-# slab_gyrokinetic_pic.jl compares its steps with the equations.
+# What the slab model accepts as input, as its live state and as a checkpoint. The tests of its
+# steps are in slab_gyrokinetic_pic.jl and, with collisions, in slab_gyrokinetic_pairs.jl and
+# slab_gyrokinetic_em.jl.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
@@ -24,7 +25,7 @@ neutral(; options...) = slab(markers(-1); permittivity = 0.25, options...)
 
 const LOCAL, FLR = (; polarization = :local_perpendicular), (; polarization = :maxwellian_flr)
 const GUIDE = (; mirror_amplitude = 0.5, mirror_y_amplitude = 0.5)
-const SHEAR = (; GUIDE..., LOCAL..., mirror_x_shear = (mode = 1, phase_turns = 0))
+const SHEAR = (; GUIDE..., LOCAL..., mirror_x_shear = (mode = 1, phase_turns = 0.125))
 const MAGNETIC = (; permeability = 0.5)
 const RATE, RING = (; pair_collision_rate = 1.0), (; pair_collision_law = :fixed_ring_parallel)
 const CROSS = (; pair_collision_populations = (1, 2))
@@ -269,7 +270,7 @@ end
     )
 end
 
-@testset "A damaged checkpoint of another field model changes nothing" begin
+@testset "The other field models restart exactly and refuse damaged checkpoints" begin
     amplitude = "cannot contain an adiabatic response"
     for (options, cases) in (
         LOCAL => (
@@ -286,8 +287,12 @@ end
             "electromagnetic energy phase differs" => s -> magnetic(s, :energy, :initial),
         ),
     )
-        st = init!(neutral(; options...))
+        st, twin = init!(neutral(; options...)), neutral(; options...)
         step!(st, st.owners, 0.25)
+        H._restore_checkpoint_state!(twin, twin.owners, H._checkpoint_state(st, st.owners))
+        @test isempty(differences(saved_state(twin), saved_state(st)))
+        foreach(model -> step!(model, model.owners, 0.25), (st, twin))
+        @test isempty(differences(saved_state(twin), saved_state(st)))
         for (message, change) in cases
             state = change(H._checkpoint_state(st, st.owners))
             check_rejected(() -> H._restore_checkpoint_state!(st, st.owners, state), message, st)
@@ -296,5 +301,61 @@ end
         live = (; H._checkpoint_state(st, st.owners)..., phi = st.phi)
         message = "must be detached from live"
         check_rejected(() -> H._restore_checkpoint_state!(st, st.owners, live), message, st)
+    end
+end
+
+# Copies of the options in which one number, one order or the weighting is another one. The
+# channels sort their populations.
+variants(x::Union{Real,Vector}) = [2x]
+variants(x::Tuple{Int,Int}) = [reverse(x)]
+variants(x::Tuple) = [Base.setindex(x, v, i) for i in eachindex(x) for v in variants(x[i])]
+variants(x::NamedTuple) =
+    [(; x..., name => v) for name in keys(x) if name !== :populations for v in variants(x[name])]
+variants(x) = x === :equal ? [:weighted] : []
+
+@testset "A checkpoint belongs to one set of parameters" begin
+    collision_rng, tolerances = Xoshiro(1), (; field_rtol = 1e-8, field_atol = 1e-8)
+    box = (; cells = (3, 3, 3), lengths = (3.0, 4.0, 5.0), B0 = 1.0)
+    harmonics = (; mirror_modes = (1, 2), mirror_phase_turns = (0.25, 0.125))
+    thermal = (; mirror_amplitude = 0.5, pair_collision_law = :mirror_thermal)
+    coupled = (; ampere_atol = 1e-8, pair_collision_law = :coupled_ring_parallel)
+    equal = (; pair_collision_weighting = :equal)
+    reference = (
+        temperatures = (8.0, 4.0),
+        drifts = (0.5, 1.0),
+        parallel_edges = (0.5, 1.5),
+        moment_edges = (0.5, 1.5),
+    )
+    row = (rate = 1.0, temperature = 1.0, drift = 1.0, quantum = 0.5, phase_volumes = ones(2))
+    for (charge, options) in (
+        1 => (; Te = 2.0, e = 0.5, nring = 3, box..., tolerances...),
+        1 => (; Te = 2.0, GUIDE..., harmonics...),
+        1 => (; Te = 2.0, pitch_collision_rate = 1.0, collision_rng),
+        -1 => SHEAR,
+        -1 => (; FLR..., polarization_temperatures = (1.0, 2.0)),
+        -1 => (; LOCAL..., weight_bath = (row, nothing)),
+        -1 => (; thermal..., RATE..., CROSS..., collision_rng),
+        -1 => (; thermal..., RATE..., equal..., collision_rng),
+        -1 => (; MAGNETIC..., coupled..., RATE..., CHANNEL..., equal..., collision_rng),
+        -1 => (; MAGNETIC..., electromagnetic_free_energy = reference),
+    )
+        charge < 0 && (options = (; permittivity = 0.25, options...))
+        saved(options) = contents(H._sg_configuration(slab(markers(charge); options...)))
+        original = saved(options)
+        @test isempty(filter(changed -> saved(changed) == original, variants(options)))
+    end
+end
+
+@testset "The archive names the units of the model" begin
+    mktempdir() do directory
+        for (st, unit) in (
+            ions() => "Te energy",
+            neutral() => "vacuum permittivity",
+            neutral(; MAGNETIC...) => "vacuum permittivity and permeability",
+        )
+            path = archive_run(joinpath(directory, unit), init!(st); rng_seed = 1)
+            normalization = "coherent SI-form slab gyrokinetic ($unit)"
+            @test load_archive(path).meta.normalization == normalization
+        end
     end
 end

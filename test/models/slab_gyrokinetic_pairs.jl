@@ -3,6 +3,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CELLS, L, B0 = (3, 4, 3), (3.0, 2.0, 6.0), 1.25
 
@@ -50,7 +52,6 @@ const THERMAL = (; pair_collision_law = :mirror_thermal)
 strength(tilt, z) = B0 * sqrt(1 + (tilt[1] * sinpi(2z / L[3]))^2 + (tilt[2] * cospi(2z / L[3]))^2)
 each(f, species) = [f(p, i) for p in species for i in eachindex(p.mu)]
 totals(labels, values) = [sum(values[findall(==(x), labels)]) for x in unique(labels)]
-state(run...) = contents(H._checkpoint_state(run...))
 receipt(st) = st.pair === nothing ? st.pitch.report[] : st.pair.report[]
 
 # Markers with the same label may form pairs: those of one cell and, without a cross law, of
@@ -98,6 +99,9 @@ const CASES = [
     charge = haskey(options, :Te) ? 1 : -1
     equal = startswith(first(case), "equal")
     st, species = model(options; charge, equal)
+    @test H._sg_checkpoint_schema(st) == format
+    saved = H._sg_configuration(st)
+    @test pairs == 0 ? saved.pitch_collision_rate == 2.0^70 : saved.pair_collision_rate == 2.0^90
     tilt = (get(options, :mirror_amplitude, 0), get(options, :mirror_y_amplitude, 0))
     energies() = each(species) do p, i
         return p.m * p.vpar[i]^2 / 2 + p.mu[i] * strength(tilt, p.X[3][i])
@@ -129,14 +133,6 @@ const CASES = [
             @test 0 < moved <= r.perpendicular_energy_transfer + 1e-14
         end
     end
-
-    # A new model takes over the state with its random numbers and repeats the next step.
-    @test H._sg_checkpoint_schema(st) == format
-    twin = build(options; charge, equal)
-    H._restore_checkpoint_state!(twin..., H._checkpoint_state(st, species))
-    @test isempty(differences(state(twin...), state(st, species)))
-    foreach(run -> step!(run..., 2.0^-70), ((st, species), twin))
-    @test isempty(differences(state(twin...), state(st, species)))
 end
 
 @testset "The two halves of $name enclose the motion" for (name, options) in (

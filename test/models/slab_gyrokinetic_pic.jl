@@ -2,6 +2,8 @@
 # equations in docs/SLAB_GYROKINETIC.md.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const N, L, POINTS, B0 = (3, 4, 3), (3.0, 5.0, 4.0), 4, 1.25
 const D, CELL, NODES = L ./ N, prod(L) / prod(N), vec(CartesianIndices(N))
@@ -279,6 +281,7 @@ const CASES = [
 @testset "One step solves the equations with $(first(case))" for case in CASES
     _, format, charge, options, shown = case
     st, species = model(charge; options...)
+    @test H._sg_checkpoint_schema(st) == format
     ref = Reference(species, Dict{Symbol,Any}(pairs(options)))
     Z = state(species)
     Z[4, :] += fields(ref, Z; mechanical = true).shift
@@ -291,13 +294,6 @@ const CASES = [
     @test d.electron_background_charge == -7 - 7charge
     isempty(ref.magnetic) || @test d.energy.last_total_change ≈ after - before atol = 1e-10
     @test all(key -> isequal(d[key], shown[key]), keys(shown))
-
-    # A new model takes over the complete state.
-    @test H._sg_checkpoint_schema(st) == format
-    twin = build(charge; options...)
-    saved = H._checkpoint_state(st, species)
-    H._restore_checkpoint_state!(twin..., saved)
-    @test isempty(differences(contents(H._checkpoint_state(twin...)), contents(saved)))
 end
 
 @testset "Extreme units of charge and number do not change the motion" begin
