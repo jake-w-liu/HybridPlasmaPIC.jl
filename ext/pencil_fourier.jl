@@ -211,11 +211,6 @@ function _require_physical_field(
     PencilArrays.pencil(a) === PencilArrays.pencil(g.physical) || throw(
         ArgumentError("$(_operand_label(name, component)) must use this grid's physical pencil"),
     )
-    axes(a) == axes(g.physical) || throw(
-        DimensionMismatch(
-            "$(_operand_label(name, component)) axes do not match the grid's owned cells",
-        ),
-    )
     _aliases_workspace(a, g) && throw(
         ArgumentError(
             "$(_operand_label(name, component)) must not alias private Fourier workspace storage",
