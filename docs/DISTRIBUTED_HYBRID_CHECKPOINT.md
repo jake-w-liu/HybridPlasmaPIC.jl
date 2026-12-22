@@ -121,8 +121,9 @@ cross MPI. Save to a new directory on the new layout.
 
 ## Tests
 
-`test/test_distributed_hybrid_repartition.jl` saves isothermal CIC state on
-half the ranks, checks rejection with rollback, bitwise restore and continued
-stepping. `test/test_distributed_collisional_hybrid.jl` covers same-layout
-restart of the collisional wrapper. Other closures, TSC, PCS and antenna schemas have
-no actual-rank restart test yet.
+In `test/mpi/pencil_hybrid.jl`, another process grid continues the run of every
+closure from its files and from the live model. `test/mpi/pencil_hybrid_state.jl`
+restarts a run with limited heat and a driven antenna bit for bit, and changes
+single entries of its files. `test/mpi/pencil_collisional_hybrid.jl` covers the
+collisional wrapper, and `test/mpi/pencil_checkpoint.jl` damaged files and
+interrupted saves.

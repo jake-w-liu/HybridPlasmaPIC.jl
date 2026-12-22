@@ -143,7 +143,7 @@ restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and
 ## Circular Hall mode
 
 Run `julia --startup-file=no --threads=1 --project=. benchmark/sheared_hall_wave.jl`
-or select `sheared-hybrid` in Implementation essentials. The cold ions
+or run it in the [benchmark workflow](CI.md#benchmarks). The cold ions
 start at logical nodes with unit charge, mass and number density. Each z
 plane moves by a common Cartesian translation. The y shift is uniform on
 that plane and the logical x shift is uniform along every row. Thus each

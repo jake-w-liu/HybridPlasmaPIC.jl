@@ -161,7 +161,7 @@ Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
 
 ## Serial resource campaign
 
-Dispatch `collision-resources` in [Implementation essentials](../.github/workflows/implementation-essentials.yml).
+The drivers of this campaign run in the [benchmark workflow](CI.md#benchmarks).
 The [timing driver](../benchmark/collisions.jl) compares reuse against default
 allocation in Float32 and Float64. Each pair starts with identical particles
 and independent `Xoshiro(12)` generators. The complete public call includes
@@ -189,7 +189,7 @@ raw times, medians, the median paired ratio and the ratio of medians
 calls and the existing test budgets. Investigate nonzero scratch bytes before
 accepting a workload.
 
-Dispatch `collision-peaks` for process memory. The [peak driver](../benchmark/collision_peak_memory.jl)
+The [peak driver](../benchmark/collision_peak_memory.jl) measures the memory of whole processes. It
 compares `143f2892` with the candidate on one runner per precision. Both
 checkouts use the same manifest. Each of the 18 profile and storage pairs
 runs seven fresh processes per revision in alternating order, at the largest

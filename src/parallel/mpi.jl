@@ -799,9 +799,7 @@ _mpi_reduce_plan(plan::Union{NamedTuple,Tuple}, ctx) =
 
 Allreduce a rank-local diagnostic value over `ctx.comm`. Supports the same leaf
 types as [`reduce_diagnostics`](@ref): numbers, arrays, tuples, and named
-tuples. This is real MPI transport; one-rank tests exercise it through
-`MPI.COMM_SELF`, and multi-rank tests exercise two, four, and eight local ranks.
-All ranks must use the same operation, ordered keys, tuple sizes, array axes
+tuples. All ranks must use the same operation, ordered keys, tuple sizes, array axes
 and leaf element types. Leaf elements must be isbits numbers. Complex
 leaves admit sums only. Boolean sums return `Int` counts and extrema
 remain Boolean. Array leaves use host staging when GPU-aware MPI is unavailable.

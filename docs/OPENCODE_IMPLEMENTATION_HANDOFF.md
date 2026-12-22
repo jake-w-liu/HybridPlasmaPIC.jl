@@ -86,7 +86,7 @@ CAP-GLOBAL · depends on: none · owners: `Project.toml`, `docs/DEEP_DEBUG_TRACK
 <a id="p01"></a>
 ### P01 — Close current CI and compiler regressions
 
-CAP-GLOBAL · depends on: [P00](#p00) · owners: `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/implementation-essentials.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`
+CAP-GLOBAL · depends on: [P00](#p00) · owners: `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/benchmarks.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`
 
 - **Now:** The November loader and compiler repairs are in place. The whole-tree JET cap stays at 86. Later CI findings and pending evidence are tracked in [Open defects](DEEP_DEBUG_TRACKER.md#open-defects).
 - **Deliver:** Triage every failed job from raw logs (compiler trees, formatter findings, focused prerequisites, MPI failures) and keep every numerical, compiler and resource gate.
@@ -157,7 +157,7 @@ CAP-003 · depends on: [P01](#p01) · owners: `src/parallel/pencil_decomposition
 <a id="p09"></a>
 ### P09 — Accept actual-pencil solver lifecycles
 
-CAP-003 · depends on: [P08](#p08) · owners: `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_hybrid.jl`, `tools/ci_distributed_fft.jl`
+CAP-003 · depends on: [P08](#p08) · owners: `ext/pencil_electrostatic.jl`, `ext/pencil_empic.jl`, `ext/pencil_hybrid.jl`, `test/mpi`
 
 - **Now:** Production vacuum and charged pencil families restart on matching and changed layouts.
 - **Deliver:** Numerical, collective, phase and persistence acceptance for every existing pencil family.

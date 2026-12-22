@@ -56,6 +56,6 @@ The full version measures the wave frequency:
 
 ## Status
 
-CI runs on the latest stable Julia 1.x release with MPI checks on 2, 4 and
-8 ranks. The [package status](docs/OPENCODE_PACKAGE_STATUS.md) lists
+CI runs on the latest stable Julia 1.x release and tests the distributed
+models on 4 MPI ranks. The [package status](docs/OPENCODE_PACKAGE_STATUS.md) lists
 implemented models and the validation work that remains.

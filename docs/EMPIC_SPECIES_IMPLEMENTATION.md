@@ -346,10 +346,9 @@ compares transforms of rational numbers with direct sums, for each kind of axis
 length. [The field tests](../test/models/full_pic.jl) compare the projection, the
 current correction and the residual with exact results.
 
-The `electromagnetic-continuity` workflow also runs the
-[complete-call campaign](../benchmark/empic_continuity.jl). Ordinary planar
-and D1–3 corrections and residuals must match the pre-repair revision in
-value, allocated bytes and allocation count on three warmed calls. The
+The [complete-call campaign](../benchmark/empic_continuity.jl) compares ordinary
+planar and D1–3 corrections and residuals with the pre-repair revision. Values,
+allocated bytes and allocation counts must match on three warmed calls. The
 exceptional matrix uses exact quarter waves on 8³, 12³ and 16³ grids with
 both precisions. It checks the current projection and divergence against
 analytical amplitudes and records time and allocation per operation.

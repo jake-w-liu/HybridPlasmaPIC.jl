@@ -4,17 +4,14 @@
 
 Run the package suite, formatting, Aqua, JET and real MPI checks on the hosted
 workflows, and match the evidence to the exact source revision
-([CI guide](docs/CI.md)). Start from an existing focused suite. When current
-coverage cannot distinguish the behavior, add a small regression or an
-independent physical oracle that states its expected value, tolerance, and
-derivation or reference.
+([CI guide](docs/CI.md)). A change comes with a test that fails without it.
+The [test guide](test/README.md) says where the test belongs, how it finds an
+independent expected value and how long it may take.
 
 The optional local entry point is `julia --project=. -e 'using Pkg; Pkg.test()'`,
-which loads the test-only dependencies. `HPIC_TEST_GROUP` selects one group
-from [the test index](test/runtests.jl); unset or `all` runs every group. For
-formatting, use the `format-candidate` suite of the
-[focused workflow](.github/workflows/implementation-essentials.yml) or
-JuliaFormatter 1 with the repository `.JuliaFormatter.toml`.
+which loads the test-only dependencies. `test_args` selects files. For
+formatting, use JuliaFormatter 1 with the repository `.JuliaFormatter.toml`, or
+apply the `formatter.patch` that a failed formatting check in CI uploads.
 
 ## Source changes
 

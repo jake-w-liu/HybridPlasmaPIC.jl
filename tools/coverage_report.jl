@@ -1,4 +1,4 @@
-# Merge LCOV traces of the test groups and list the source that no test ran.
+# Merge the LCOV traces of all test jobs and list the source that no test ran.
 #
 #   julia --startup-file=no tools/coverage_report.jl TRACES OUTPUT
 #

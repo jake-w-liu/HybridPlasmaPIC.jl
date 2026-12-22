@@ -8,12 +8,10 @@ particle models built on the same grid are the
 [EMPIC](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) and
 [hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) guides.
 
-MPI tests: `test/test_distributed_models_core.jl` (vacuum lifecycle) and
-`test/test_distributed_maxwell_repartition.jl` (changed-layout restore).
-Grid operator tests are `test/test_distributed_derivative.jl`,
-`test/test_distributed_operators.jl` and
-`test/test_distributed_inverse_headroom.jl` (included by
-`test/test_distributed_fft_core.jl`) and `test/test_distributed_staggered.jl`.
+`test/mpi/pencil_maxwell.jl` compares steps on 4 ranks with the closed form of a
+wave, and tests rejected calls, restarts and transfers.
+`test/mpi/pencil_fourier.jl` tests the operators of the grid, and
+`test/mpi/pencil_checkpoint.jl` damaged files and interrupted saves.
 
 ## Distributed Fourier grid
 
@@ -86,8 +84,7 @@ operation, and so does a model that is both source and destination.
 The transfer preserves stored field values, including signed zero. Future
 steps depend on the FFT layout's roundoff. Use the
 [changed-layout checkpoint](#checkpoint-and-restart) to restart with a
-different rank count. [The live transfer passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50450720383)
-between process grids at 2, 4 and 8 ranks.
+different rank count.
 
 ## Synchronized spectral map
 

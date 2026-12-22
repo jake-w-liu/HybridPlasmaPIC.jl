@@ -183,13 +183,10 @@ provided.
 
 ## Tests
 
-`test/test_distributed_collisional_rank_streams.jl` (run by
-`test/test_distributed_models_extended.jl` at 2, 4 and 8 MPI ranks) saves a
-stock-RNG collisional ES run on half the ranks and restores it on all of them.
-It checks the redistribution admission rules, the derived per-rank seeds
-against an independent oracle, exact field and particle records, and bitwise
-continuation on an identical layout.
-`test/test_distributed_collisional_live_transfer.jl` moves and restores seeded
-states between process grids and continues them, with either split. With zero
-logarithms it compares the symmetric split to an independent velocity-Verlet map
-over two unequal intervals and a zero step.
+`test/mpi/pencil_collisional_electrostatic.jl` repeats complete runs of 4 ranks
+with the serial models. The random numbers of the serial runs come from a second
+implementation of the documented streams. The runs cover each shape, both splits,
+both seeded streams, variable intervals and a restart on another process grid.
+They also compare the energy and momentum that each part of a symmetric step
+reports. Further tests cover rank-local generators, their declared reseed and
+rejected calls.

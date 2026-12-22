@@ -83,10 +83,9 @@ communicator. Move the accepted state with `repartition_espic!`,
 `repartition_empic!` or `repartition_hybrid!`. The planner measures marker
 load. Field compute and communication costs still need separate measurement.
 
-`test/test_distributed_live_repartition.jl` places most markers in one
-transverse slice and compares every process grid with independently binned
-counts. It also checks ties and collective rejection of a misplaced marker.
-[All checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50450720383) at 2, 4 and 8 ranks.
+`test/mpi/pencil_rebalance.jl` places markers along single lines of cells, for
+which the best process grid is known. It also checks ties and the rejection of a
+misplaced marker on every rank.
 
 ## Operators
 
@@ -165,4 +164,9 @@ reject:
 
 The workspace belongs to one caller at a time, and the communicator remains
 caller-owned. These operators hold no model state and have no checkpoint
-schema. The staggered operator tests passed on [eight ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50475269392/job/155745161631) at `2382f88e`.
+schema.
+
+`test/mpi/pencil_fourier.jl` compares every operator with the serial grid, and
+the staggered ones with single waves. `test/mpi/distributed_fft.jl` tests the
+transforms, `test/mpi/pencil_active_fourier.jl` the grids that leave ranks idle,
+and `test/mpi/pencil_poisson.jl` the field of a density.

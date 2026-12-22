@@ -175,8 +175,7 @@ and primed flags, last macro duration, time and step count. The common
 substep count determines the carried fast interval from that duration.
 Existing destination owners, field
 arrays and clock references persist, and the local particle counts reflect
-the new ownership. Source state is preserved. The transfer tests
-[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
+the new ownership. Source state is preserved.
 
 ## Checkpoint and restart
 
@@ -230,18 +229,12 @@ particles move over MPI. Save to a new directory on the new layout.
 
 ## Tests and limits
 
-Actual-rank tests: `test/test_distributed_models_core.jl` (charged lifecycle),
-`test/test_distributed_empic_repartition.jl` (nonrelativistic CIC matching and
-changed-layout restart, rollback after rejected restores, retry and
-continuation) and
-`test/test_distributed_empic_fixed_populations.jl` (TSC relativistic fixed
-rows against a uniform background with restart and repartition; CIC
-nonrelativistic fixed-row admission, rollback, stepping and rejection of a positive
-scalar Coulomb logarithm). The last file also
-compares two common substeps with two single-rate steps bitwise for CIC,
-relativistic CIC and TSC, with a changed fast interval, and continues their
-checkpoints on the same and a transposed process grid. It also makes only the second
-substep fail, checks that the public state is unchanged and compares a shorter retry
-with a model that never failed. These checks
-[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50484053842) at `347ee0eb`. Per-species schedules, relativistic collisions, nonperiodic fields
+`test/mpi/pencil_empic.jl` compares runs on 4 ranks with the serial model. They
+cover each shape, both movers, fixed populations and common substeps. Another
+process grid continues each run from its files and from the live model. Further
+tests check that momenta of different ranks cancel exactly, that a substep which
+fails undoes the earlier ones, and that a refused call changes nothing on any
+rank. `test/mpi/pencil_checkpoint.jl` tests damaged files and interrupted saves.
+
+Per-species schedules, relativistic collisions, nonperiodic fields
 and GPU execution remain outside this model.

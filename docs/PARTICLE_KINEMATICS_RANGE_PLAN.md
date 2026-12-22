@@ -228,9 +228,3 @@ reinterpreted as hidden momentum.
   and `test/io/checkpoint.jl` cover the factors on devices and in checkpoints.
   `test/models/empic_restart.jl` covers the rollback of a step in which a particle
   reaches the speed of light.
-- The manual workflow **Relativistic normal accuracy observation**
-  (`.github/workflows/relativistic-normal-diagnostic.yml`, latest stable
-  Julia 1.x) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares
-  kick and priming stages for a fixed input corpus against independent 512-
-  and 1024-bit Cayley references. A zero exit means the observation completed,
-  not that every row passed.

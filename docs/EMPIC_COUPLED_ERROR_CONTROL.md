@@ -479,7 +479,7 @@ schema 4, which replays the sampled decisions on restore.
 ### Planar jump and calendar campaign
 
 Run `julia --startup-file=no --threads=1 --project=. benchmark/planar_ngp_calendar.jl`
-or select `planar-ngp` in Implementation essentials. On four unit cells,
+or run it in the [benchmark workflow](CI.md#benchmarks). On four unit cells,
 two mobile unit charges depart from the same node in opposite directions.
 A stationary charge of −2 cancels the initial density. The simultaneous
 jump has density change (−2, 1, 0, 1). Its resolved impulse is
@@ -525,10 +525,9 @@ and compilation. Each time is a single sample, and larger grids are unmeasured.
 
 Tests: `test/test_empic_coupled_error_control.jl` and
 `test/test_empic_coupled_effectivity.jl` (with the replay fixture
-`test/empic_controller_replay_fixture.jl`) run in the `coupled-empic` group
-of `.github/workflows/implementation-essentials.yml`. The controller suite
-checks planar NGP initialization, ties at the first and last cuts and
-zero-duration diagnostics. `test/test_empic_controller_replay.jl` checks
+`test/empic_controller_replay_fixture.jl`). The first file also checks planar
+NGP initialization, ties at the first and last cuts and zero-duration
+diagnostics. `test/test_empic_controller_replay.jl` checks
 fresh-process smooth continuation on one Float64 configuration.
 `test/test_ngp_boundaries.jl` compares one planar node crossing with its closed
 form in both precisions: the jump, a trial up to the crossing, and a macro step

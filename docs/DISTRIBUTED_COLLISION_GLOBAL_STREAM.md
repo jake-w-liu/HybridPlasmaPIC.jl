@@ -202,10 +202,8 @@ equal. The next save stores the derived streams in the ordinary stock
 payload, so later matching-layout restores are bitwise again. The checkpoint
 schema is unchanged.
 
-`test/test_distributed_collisional_rank_streams.jl` covers this policy for
-collisional ES. `test/test_distributed_collisional_live_transfer.jl` moves
-seeded ES, EM and hybrid states and stock ES states between process grids and
-continues both copies. It also restores each seeded checkpoint onto the other
-grid. Both files
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50461899414) at 2, 4 and 8 ranks
-at `4774e6ac`.
+`test/support/pencil_collisions.jl` holds a second implementation of both seeded
+streams. The three files `test/mpi/pencil_collisional_*.jl` repeat complete runs
+of 4 ranks with it and continue them on another process grid. The file on the
+electrostatic model also computes the seed of a stock generator from the saved
+files, as described above.

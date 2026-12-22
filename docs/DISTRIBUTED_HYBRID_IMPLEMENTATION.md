@@ -22,11 +22,11 @@ Related guides:
   any closure, shape and antenna this model admits
 - [Distributed Fourier grid and operators](DISTRIBUTED_FOURIER_OPERATORS.md)
 
-MPI tests: `test/test_distributed_models_core.jl` (isothermal lifecycle and
-same-layout restart), `test/test_distributed_hybrid_repartition.jl`
-(changed-layout restore) and `test/test_distributed_collisional_hybrid.jl`
-(evolving and resistive transport closures under collisions). The other
-closures, TSC, PCS, CGL and the antenna have no MPI runtime test yet.
+`test/mpi/pencil_hybrid.jl` compares runs of all seven closures on 4 ranks with
+the serial model, with each shape and kind of antenna. It also checks the
+direction and the limit of the heat flux and the energy budgets.
+`test/mpi/pencil_hybrid_state.jl` tests what the model refuses, its restart and
+its transfer.
 
 ## Construction and state
 
@@ -104,9 +104,7 @@ All checks finish before the destination publishes into its existing
 field, particle-owner and clock objects.
 
 The [collisional wrapper checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md)
-also preserves the outer collision source. The transfer tests of the
-isothermal model
-[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
+also preserves the outer collision source.
 
 ## Normalization and numerical map
 

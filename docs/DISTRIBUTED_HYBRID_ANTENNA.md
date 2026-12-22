@@ -112,5 +112,7 @@ magnetic endpoint energy, and for a reservoir replay the last midpoint update
 (work, polarity, impulse, rounding branch, power supply and every carried B
 value) before publishing.
 
-No distributed antenna test exists yet; `test/models/antenna_hybrid.jl` covers
-the serial antenna only.
+`test/mpi/pencil_hybrid.jl` compares driven runs on 4 ranks with the serial
+antenna: a prescribed envelope, a finite reservoir, and constant and scheduled
+power. `test/mpi/pencil_hybrid_state.jl` tests the restart and an antenna that
+stays silent.

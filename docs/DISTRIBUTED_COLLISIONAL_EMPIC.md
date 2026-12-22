@@ -155,10 +155,10 @@ File-level behaviour follows the
 
 ## Tests
 
-`test/test_distributed_empic_fixed_populations.jl` checks that the
-constructor rejects a positive scalar Coulomb logarithm with fixed
-charge-only populations.
-`test/test_distributed_collisional_live_transfer.jl` steps seeded models with
-either split and with two common substeps, moves and restores them between
-process grids and continues them. It moves stock rank streams the same way, with
-and without the declared reseed.
+`test/mpi/pencil_collisional_empic.jl` repeats complete runs of 4 ranks with the
+serial models. The random numbers of the serial runs come from a second
+implementation of the documented streams. The runs cover each shape, both splits,
+both seeded streams, fixed populations, common substeps, variable intervals and a
+restart on another process grid, and they compare the reported work of the
+collisions. `test/mpi/pencil_collisional_electrostatic.jl` tests what all
+collisional models share.

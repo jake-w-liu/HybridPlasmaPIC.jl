@@ -52,7 +52,7 @@ Independent writable views and documented sequential scratch reuse remain
 valid. The serial and MPI paths share these checks; the MPI path tells all
 ranks about a predictable rejection before deposition and reduction.
 
-Tests: `test/test_moment_storage.jl`, `test/test_moment_storage_mpi.jl`.
+Tests: `test/test_moment_storage.jl` and, on MPI ranks, `test/mpi/replicated_hybrid.jl`.
 
 ## Shape stencils: NGP nearest node
 

@@ -164,8 +164,7 @@ bitwise unchanged.
 The destination keeps its `ParticleSet` objects, field arrays and clock
 references. Local particle ordering can change when ownership changes.
 The source stays usable and the destination takes its initialized and
-primed flags, last step size, time and step count. The transfer tests
-[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
+primed flags, last step size, time and step count.
 
 ## Checkpoint and restart
 
@@ -210,11 +209,13 @@ no fields or particles move over MPI. Save to a new directory on the new layout.
 
 ## Tests and limits
 
-Actual-rank tests are in `test/test_distributed_models_core.jl` (CIC lifecycle,
-periodic-corner migration, checkpoint corruption/retry and restart onto more
-ranks) and `test/test_distributed_fft*.jl`; CI runs them through
-`tools/ci_distributed_fft.jl` (see [CI](CI.md)). TSC and PCS await
-actual-rank qualification. Subcycling, GPU and measured scaling are not supported.
+`test/mpi/pencil_electrostatic.jl` compares runs on 4 ranks with the serial
+model, for each shape and neutrality policy. Another process grid continues each
+run from its files and from the live model. Further tests check that the density is
+rounded once and that a refused call changes nothing on any rank.
+`test/mpi/pencil_checkpoint.jl` tests damaged files and interrupted saves.
+
+Subcycling, GPU and measured scaling are not supported.
 The [collisional composition](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) adds
 Coulomb collisions on top of this model with all three shapes; the
 [distributed EM model](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares its

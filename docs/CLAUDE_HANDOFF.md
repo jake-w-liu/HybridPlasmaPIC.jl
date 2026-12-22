@@ -61,7 +61,8 @@ allocation, timing and value checks.
    signed impulse, entropy, dispersion and tensor work independently.
 
 ```sh
-gh workflow run implementation-essentials.yml --ref main -f suite=yee-layers -f layer_case=oblique-cpml-te
+gh workflow run benchmarks.yml --ref main -f options=--heap-size-hint=6G \
+    -f scripts='["yee_layer_characterization/run.jl oblique-cpml-te results"]'
 ```
 
 ## Complete every workstream
@@ -136,7 +137,7 @@ loop even when the skill is unavailable.
   fallback costs in the full coupled EMPIC controller and transfers on real
   devices.
   **P43** requires all 79 milestones, compatibility and migration evidence,
-  and all 28 [CI jobs](CI.md#main-workflow) passing on the published SHA.
+  and all [CI jobs](CI.md#main-workflow) passing on the published SHA.
 - Verify a clean checkout and matching local and remote `main`. Report the
   [five-row package chart](OPENCODE_PACKAGE_STATUS.md#summary) with counts
   and percentages, milestone totals, checks, measured costs and remaining

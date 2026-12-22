@@ -16,6 +16,9 @@ Pkg.test(; test_args = ["particles", "models/empic"]) # a directory and some fil
 Pkg.test(; test_args = ["mpi"])                     # on 4 MPI ranks, or HPIC_MPI_RANKS
 ```
 
+`HPIC_TEST_PROCESSES=3` lets three processes work through the files that need no ranks.
+`HPIC_TEST_SHARE=2/8` takes every eighth file from the second on.
+
 The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) accepts the same arguments
 when it is started by hand. Each run prints the time and compile time of every testset. The
 [coverage workflow](../.github/workflows/source-coverage.yml) lists the source lines that no

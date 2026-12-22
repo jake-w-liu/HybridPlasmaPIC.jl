@@ -329,7 +329,5 @@ update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 | `test/test_yee_longitudinal_pic.jl` | initializer, time map, continuity and energy, admission limits, rollback, restart |
 | `test/test_yee_electromagnetic_pic.jl` | currents, rest and time-map references, refinement, zero-transverse reduction, rollback, restart |
 
-The `longitudinal-pic` and `yee-electromagnetic-pic` suites in
-`.github/workflows/implementation-essentials.yml` run these files; the latter
-also runs `benchmark/yee_coupled_steps.jl` to record complete-step time and
-allocations.
+[`benchmark/yee_coupled_steps.jl`](../benchmark/yee_coupled_steps.jl) records the
+time and the allocations of complete steps.

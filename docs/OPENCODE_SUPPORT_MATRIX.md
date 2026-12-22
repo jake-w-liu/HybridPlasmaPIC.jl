@@ -65,9 +65,9 @@ Where a family's model allows it, each row must be exercised with these variants
 
 ## Focused case index
 
-Focused tests for each family. Full CI groups and focused suites are registered in `test/runtests.jl` and `.github/workflows/implementation-essentials.yml`.
+The tests of each family. Every CI run contains all of them; `test/runtests.jl` also runs a selection.
 
-| Families | Focused tests (`test/`) |
+| Families | Tests (`test/`) |
 |---|---|
 | F01, F25 | `benchmark/limited_heat_reference.jl`, `benchmark/aligned_heat_reference.jl`, `models/hybrid_pic.jl`, `integrators/extrapolated_leapfrog*.jl`, `models/hall_mhd.jl`, `test_evolving_pressure*.jl`, `test_transport*.jl`, `test_cgl*.jl` |
 | F02, F03 | `test_collisional_hybrid.jl`, `test_collisional_hybrid_two_sided.jl`, `test_collisional_checkpoint.jl`, `test_collisional_physics.jl`, `test_collisional_wrappers.jl`, `test_collisional_cgl.jl`, `test_electron_ion_thermal_exchange.jl`, `test_electron_ion_overlap.jl`, `test_electron_ion_drift_exchange.jl`, `test_yee_fluid_saturated_conduction.jl` |
@@ -82,7 +82,7 @@ Focused tests for each family. Full CI groups and focused suites are registered 
 | F24 | `test_shock*.jl` (includes `test_shock_cn.jl` and `test_shock_cn_fourier_cache.jl`) |
 | F26 | `models/antenna_hybrid.jl`, `test_ray_tracing.jl`, `test_raycon.jl`, `fields/antenna.jl`, `particles/radiation_reaction.jl` |
 | F27 | `test_ionizing_electrostatic.jl`, `test_ionizing_maxwellian_bath.jl`, `test_ionizing_neutral_stock_growth.jl`, `test_ionization_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
-| F28–F30, F35 | `test_pencil_decomposition.jl`, `test_distributed_*.jl` (includes `test_distributed_staggered.jl`, `test_distributed_collisional_hybrid.jl` and `test_distributed_mixed_hall_controller.jl`), `test_mpi*.jl`, `test_*_mpi.jl`, `tools/ci_distributed_fft.jl` |
+| F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |
 | F31–F33 | `test_cuda_hybrid_host.jl`, `test_cuda_hybrid_device.jl` (device workflow), `test_cuda_mpi_electrostatic_host.jl`, `test_metal_*.jl`, `test_gathered_*_metal.jl`, `test_ngp_metal_boundaries.jl`, `test_native_device_factors.jl` |
 | F34 | `validation/` cases; `validation/test` checks their references, fits and receipts. Validation runs do not replace CI. |
 | F36 | `test_quasineutral_friction.jl` |

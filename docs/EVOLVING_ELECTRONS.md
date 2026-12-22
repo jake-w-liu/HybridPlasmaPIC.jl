@@ -185,7 +185,7 @@ elapsed medians and the median paired ratio. Four doubled-work controls must
 exceed 1.5 on both measures. Each profile uses 48 alternating pairs after
 five warmed batches of at least 50 ms of calling-thread CPU time.
 
-Use `energy-resources` in [Implementation essentials](CI.md#manual-workflows).
+Run it with `baseline small` in the [benchmark workflow](CI.md#benchmarks).
 The small matrix covers 60 of the 324 ordinary profiles. The other matrices
 cover 54 mixed-precision, 132 large-field, 88 large-particle and 16 signed
 arithmetic profiles. For these compatibility cases, require identical values,
@@ -526,7 +526,7 @@ fields.
 - Evolving pressure: `test/test_evolving_pressure.jl`,
   `test/test_evolving_pressure_accuracy.jl`,
   `test/test_evolving_pressure_energy.jl`, `test/test_evolving_pressure_io.jl`,
-  `test/test_evolving_pressure_mpi.jl`.
+  `test/mpi/replicated_hybrid.jl`.
 - Transport: `test/test_transport_electrons.jl`,
   `test/test_transport_electrons_io.jl`,
   `test/test_transport_hyperresistivity.jl`,

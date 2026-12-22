@@ -139,26 +139,12 @@ run into a new checkpoint directory.
 
 ## Tests
 
-`test/test_distributed_collisional_hybrid.jl`, run by
-`test/test_distributed_models_extended.jl` at 2 MPI ranks, checks the
-schema-10 identity for the isothermal record; for the evolving closure, its
-composed identity, one collisional step and a same-layout restore; and for the
-resistive transport closure, zero-log bitwise parity with the bare hybrid, an
-active step whose positions, B, pressure and thermal ledger match the bare
-step bitwise while per-cell ion momentum and energy are conserved, same-layout
-restart continuation, and duplicate-ID rollback and retry.
-
-The same file runs unequal intervals for both splits and both generators
-(`collision_schema` 3, 5, 7 and 9) with a pulsed finite-reservoir antenna
-and a scheduled power supply, whose exact supply is checked.
-With zero Coulomb logs, the run must equal the bare hybrid bitwise at the same
-intervals, including the antenna work. Active runs check the reported
-intervals, zero-length and over-cap calls, rejection of a checkpoint with a
-different cap, and continuation from a checkpoint: bitwise on the same process
-grid, to rounding on a transposed one. The two-sided split also checks energy
-conservation at the integer time and the exact sum of the accepted work.
-
-Kicks transverse to the relative velocity must be uncorrelated between the opening and
-closing streams of a step, and between a closing and the next opening, within five
-standard deviations over 2,048 pairs. The scheduled supply and the stream check
-[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50484053842) at `347ee0eb`. Weak convergence order remains untested for this model.
+`test/mpi/pencil_collisional_hybrid.jl` repeats complete runs of 4 ranks with the
+serial wrapper. The random numbers of the serial runs come from a second
+implementation of the documented streams. The runs cover the isothermal and the
+resistive transport closure, each shape, both splits, both seeded streams,
+variable intervals and a restart on another process grid. Further tests check that
+the antenna acts before the ions collide, that the saved clock and work fit
+together, and that a refused call changes nothing on any rank.
+`test/mpi/pencil_collisional_electrostatic.jl` tests what all collisional models
+share. Weak convergence order remains untested for this model.
