@@ -315,7 +315,7 @@ spoil(edit!) = state -> (edit!(state.inner); state)
         "fast interval underflows" => () -> step!(init!(paired(; n_sub = huge)), 2floatmin()),
         "signed charge density exceeds the numeric range" =>
             () -> init!(paired(heavy; cells = grid(2.0^-8))),
-        "priming: particle 1 velocity component 2 must be finite" =>
+        "half-step backed-up velocity exceeds the range of Float64" =>
             alone(es -> fill!(es.E[2], 2.0^980); velocity = (0, floatmax(), 0)),
         # The step turns this wave over and multiplies it by 19.
         "closing centered magnetic field is nonfinite" =>
