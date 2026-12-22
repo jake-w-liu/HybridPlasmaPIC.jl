@@ -20,6 +20,10 @@ on:
         description: Julia options of the test process, such as -O1
         type: string
         default: ''
+      checks:
+        description: Also check the formatting and the CUDA extension on its host, beside the selected files
+        type: boolean
+        default: false
       trial:
         description: Report failing tests in their job only, without failing the run and sending mail
         type: boolean
@@ -286,7 +290,8 @@ jobs:
 
   cuda-host:
     name: CUDA extension load (Julia ${{ matrix.julia-version }}, host only)
-    if: ${{ !inputs.files }}
+    if: ${{ !inputs.files || inputs.checks }}
+    continue-on-error: ${{ inputs.trial == true }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -344,7 +349,8 @@ jobs:
 
   format:
     name: Formatting check (JuliaFormatter)
-    if: ${{ !inputs.files }}
+    if: ${{ !inputs.files || inputs.checks }}
+    continue-on-error: ${{ inputs.trial == true }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
