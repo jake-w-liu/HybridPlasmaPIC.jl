@@ -231,6 +231,19 @@ function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, ener
     return (; heat..., transfers, conduction, receipt, closing)
 end
 
+@testset "A cell may give all of its energy to cold neighbors in one leg" begin
+    # The middle cell has the energy 2 and the heat capacity 10. With κ*h = 2 each link along x
+    # carries the heat 2*2/1 * 1/5 = 4/5, and each link along y 2*1/2 * 1/5 = 1/5. Both numbers
+    # are rounded, but their sum may not exceed the energy.
+    op, p, still = MixedShockOperators((3, 3), (2.0, 6.0)), zeros(3, 3), triple(_ -> zeros(3, 3))
+    p[2, 2] = 1
+    heat = heat_leg(op, p, fill(5.0, 3, 3), Q(1); law = 2.0)
+    stage = (p, still, (J = still, ninv = ones(3, 3), gradp = still), (0.0, 0.0))
+    out, factors = similar(p), H._open_hall_donor_factors(op, Q(1))
+    H._open_hall_donor_cells!(out, stage..., 2.0, factors, heat, nothing)
+    @test all(==(1), heat.loss) && 0 <= out[2, 2] < 1e-37
+end
+
 @testset "The free flow of the warmer cell limits conduction, and a bath counts its heat" begin
     op, rng, h = grid(Float64), Xoshiro(21), Q(1 // 64)
     p, n = rand(rng, op.n...), 1 .+ rand(rng, op.n...)
