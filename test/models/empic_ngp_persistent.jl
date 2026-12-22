@@ -254,6 +254,18 @@ end
     @test trial.phase.owners == [[2, 4], [1]] && trial.phase.species[1].x[1] == [1 / 2, 7 / 2]
     @test species[1].x[1] == [0, 0] && still == zeros(4)
 
+    # A summed spectrum is off by its largest distance from the sum over all jumps.
+    g, meter = grid(), H._ec_meter(control())
+    accepted = empic1d_ngp_macro(g, species, nothing, fields, 1 / 2, control(); mobile).accepted
+    jump = only(accepted).result.jump
+    spectra = map((jump.charge_delta, Q.(jump.impulse))) do values
+        spectrum = H._empic1d_jump_spectrum(values, g, meter)
+        spectrum[2] += 1
+        return spectrum
+    end
+    closure = H._empic1d_ngp_macro_fft_closure(g, accepted, spectra..., meter)
+    @test closure == (charge = 1 // 4, divergence = Q(imag(g.ik[1][2])) / 4)
+
     # An empty step takes no pending event. It works with and without deadlines.
     nominal = (interval = (1 / 2, 0.0), budget = 8)
     for options in ((;), (; nominal, pending = (0.0, 0.0)))

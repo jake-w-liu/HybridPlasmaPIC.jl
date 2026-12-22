@@ -177,7 +177,7 @@ end
 
 # In units of the length 2^-a and the time 2^-b every number only changes its exponent. The
 # extreme units leave the range in which the ordinary transforms and products are safe.
-const UNITS = [(-507, -507, 2), (507, 507, 2), (510, 0, 16), (-510, 0, 1 / 4)]
+const UNITS = [(-507, -507, 2), (507, 507, 2), (510, 0, 16), (-510, 0, 1 / 4), (1022, 515, 2)]
 current(es::EMPIC) = es.J
 current(es::EMPIC1D) = (es.Jx, es.Jy)
 quantities(es, species, a, b) = [
@@ -199,10 +199,11 @@ end
 @testset "Extreme units of length and time change only the exponents $case" for case in CASES
     Model, mobile = case
     function run(a, b, c)
-        rng, usual = Xoshiro(7), grid(Model)
+        rng, usual, relativistic = Xoshiro(7), grid(Model), c == 16
         species = scattered(rng, usual, 4.0)[1:(1+mobile)]
         g, n0 = FourierGrid(usual.n, ldexp.(usual.L, a)), ldexp(2.0, -2b)
-        es = Model(g, 1; n0, c = ldexp(Float64(c), a - b), mi = 4.0, mobile, n_sub = 2)
+        options = (; n0, c = ldexp(Float64(c), a - b), mi = 4.0, mobile, relativistic)
+        es = Model(g, 1; n_sub = 2, options...)
         foreach(f -> randn!(rng, f), (electric(es)..., magnetic(es)...))
         convert!(quantities(es, species, a, b), 1)
         init_empic!(es, species...)
@@ -210,11 +211,26 @@ end
         residual = charge_conservation_residual(es, ldexp(1 / 16, b))
         return residual, convert!(quantities(es, species, a, b), -1)
     end
-    for (a, b, c) in UNITS
+    # The weights in the plane have no units in which only the fields are this small.
+    for (a, b, c) in (Model === EMPIC1D ? [UNITS; (-1010, 5, 2)] : UNITS)
         (residual, extreme), (_, usual) = run(a, b, c), run(0, 0, c)
         @test residual <= 1e-12
         @test all(largest(x .- y) <= 1e-12 * largest(y) for (x, y) in zip(extreme, usual))
     end
+end
+
+@testset "Far below the speed of light the particles move classically $case" for case in CASES
+    Model, mobile = case
+    relativistic, classical = map((true, false)) do relativistic
+        rng, g = Xoshiro(9), grid(Model)
+        species = scattered(rng, g, 4.0)[1:(1+mobile)]
+        es = Model(g, 1; c = 2.0^40, mi = 4.0, mobile, relativistic)
+        foreach(f -> randn!(rng, f), (electric(es)..., magnetic(es)...))
+        init_empic!(es, species...)
+        step_empic!(es, species..., 1 / 8)
+        return map(last, quantities(es, species, 0, 0))
+    end
+    @test all(largest(x .- y) <= 64eps() * largest(y) for (x, y) in zip(relativistic, classical))
 end
 
 @testset "Restart, rejected steps and invalid input" begin

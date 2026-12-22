@@ -24,13 +24,13 @@ force(v, E) = E - im * B * v
 gamma(u) = sqrt(1 + abs2(u) / C^2)
 invariant(v, E) = abs2(force(v, E)) - real(conj(v) * E)^2 / C^2
 
-function beam(options = (;); drag = DRAG, source = (; variable_dt = true))
+function beam(options = (;); drag = DRAG, variable_dt = true)
     species = [particles((reim(START)..., 0); q = -1), particles((0, 0, 0); q = 1)]
     mobile, relativistic = [true, false], true
     inner = EMPIC(grid(), species; c = C, mobile, relativistic, options...)
     foreach(fill!, (inner.E[1], inner.E[2], inner.B[3]), (reim(SEED)..., B))
-    radiation_coefficients = (drag, 0)
-    st = RadiatingEMPICStepper(inner, species; dt = 1 / 4, radiation_coefficients, source...)
+    dt, radiation_coefficients = 1 / 4, (drag, 0)
+    st = RadiatingEMPICStepper(inner, species; dt, radiation_coefficients, variable_dt)
     return init!(st, species), species
 end
 velocity(ps) = ps.v[1] .+ im .* ps.v[2]
@@ -67,7 +67,6 @@ end
 
 # The steps 1/4, 1/8 and 1/8 have two field intervals each. Every kick has a time and an
 # interval. From the second step on, the electrons with strides take every field interval.
-const STEPS = (1 / 4, 1 / 8, 1 / 8)
 const SCHEDULES = (
     common = (;),
     strides = (; species_stride = [2, 0]),
@@ -79,13 +78,20 @@ const KICKS = (
     strides = vcat([(0.0, 1 / 4)], SHORT),
     calendar = [(0.0, 3 / 16), (3 / 16, 3 / 16), (3 / 8, 3 / 16)],
 )
-const CASES = [(:common, 0), (:common, DRAG), (:strides, DRAG), (:calendar, DRAG)]
+# The schedule, the coefficient K and whether the length of the step may change.
+const CASES = [
+    (:common, 0, true),
+    (:common, DRAG, true),
+    (:strides, DRAG, true),
+    (:calendar, DRAG, true),
+    (:calendar, DRAG, false),
+]
 
 @testset "The kicked and cooled electrons drive the field" begin
-    @testset "$kind, coefficient $drag" for (kind, drag) in CASES
-        st, species = beam((; n_sub = 2, SCHEDULES[kind]...); drag)
+    @testset "$kind, K = $drag, $variable_dt" for (kind, drag, variable_dt) in CASES
+        st, species = beam((; n_sub = 2, SCHEDULES[kind]...); drag, variable_dt)
         before, time = radiation_ledger(st), 0.0
-        for (step, h) in enumerate(STEPS)
+        for (step, h) in enumerate(variable_dt ? (1 / 4, 1 / 8, 1 / 8) : (1 / 4, 1 / 4))
             step == 2 && kind === :strides && set_empic_schedule!(st; species_stride = [1, 0])
             step!(st, species, h)
             time += h
@@ -102,10 +108,12 @@ const CASES = [(:common, 0), (:common, DRAG), (:strides, DRAG), (:calendar, DRAG
 
             snapshot = radiation_ledger(identity, st)
             phase = (public_before = time - h, exact_before = Q(time - h), exact_after = Q(time))
+            variable_dt || (phase = nothing)
             @test snapshot.source_clock == (time, step) && snapshot.source_phase == phase
             report = electromagnetic_diagnostics(st, species)
             @test snapshot.radiation == report.radiation == ledger
-            @test (report.source_clock, report.source_phase) == ((time, step), phase)
+            @test report.source_clock == (time, step)
+            @test get(report, :source_phase, nothing) == phase
             before = ledger
         end
     end
@@ -134,16 +142,18 @@ const FULL_TIME = (; species_dt = [1 / 4, 0], event_budget = 16, error_control =
     drag(v, E) = DRAG * invariant(v, E)
     rate(v, E) = sqrt(s(v)) * (-force(v, E) + (real(conj(v) * E) / C^2 - drag(v, E)) * v)
     lost(v, E) = drag(v, E) / s(v) .* (abs2(v), real(v))
-    st, species = beam(FULL_TIME)
-    v, E, total = START, SEED, (0.0, 0.0)
-    for h in (1 / 4, 1 / 8)
-        step!(st, species, h)
-        w, F = v + h * rate(v, E), E + h * DENSITY * v
-        total = total .+ h / 2 .* (lost(v, E) .+ lost(w, F))
-        v, E = v + h / 2 * (rate(v, E) + rate(w, F)), E + h / 2 * DENSITY * (v + w)
-        @test largest(velocity(species[1]) .- v) <= 1e-14
-        @test largest(electric(st) .- E) <= 1e-14
-        @test all(isapprox.(loss(radiation_ledger(st).total), total; atol = 1e-14))
+    for variable_dt in (true, false)
+        st, species = beam(FULL_TIME; variable_dt)
+        v, E, total = START, SEED, (0.0, 0.0)
+        for h in (1 / 4, variable_dt ? 1 / 8 : 1 / 4)
+            step!(st, species, h)
+            w, F = v + h * rate(v, E), E + h * DENSITY * v
+            total = total .+ h / 2 .* (lost(v, E) .+ lost(w, F))
+            v, E = v + h / 2 * (rate(v, E) + rate(w, F)), E + h / 2 * DENSITY * (v + w)
+            @test largest(velocity(species[1]) .- v) <= 1e-14
+            @test largest(electric(st) .- E) <= 1e-14
+            @test all(isapprox.(loss(radiation_ledger(st).total), total; atol = 1e-14))
+        end
     end
 end
 
@@ -284,7 +294,6 @@ all_of(changes...) = state -> foldl((s, change) -> change(s), changes; init = st
         end
     end
     act(act!; options...) = after((st, sets) -> nothing; act!, options...)
-    fixed = (; variable_dt = false)
     check_inputs(
         "concurrent or reentrant" => after((st, _) -> st.busy[] = true),
         "grid is fixed" => after((st, _) -> st.inner.g = grid()),
@@ -301,7 +310,8 @@ all_of(changes...) = state -> foldl((s, change) -> change(s), changes; init = st
         "must not alias other solver storage" =>
             after((st, _) -> st.inner.collection.staged[1].x = (st.inner.E[1],)),
         "source and field clocks differ" => after((st, _) -> st.source_clock = (1.0, 1)),
-        "requires its fixed timestep" => act((st, sets) -> step!(st, sets, 1 / 8); source = fixed),
+        "requires its fixed timestep" =>
+            act((st, sets) -> step!(st, sets, 1 / 8); variable_dt = false),
         "must survive precision conversion" => act((st, sets) -> step!(st, sets, tiny)),
         "require a scheduled collection" =>
             act((st, _) -> set_empic_schedule!(st; species_stride = [1, 0])),
