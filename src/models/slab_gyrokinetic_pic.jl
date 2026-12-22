@@ -144,9 +144,6 @@ struct _SlabGyroMirror{T}
     end
 end
 
-_SlabGyroMirror(amplitude, wavenumber, rings) =
-    _SlabGyroMirror(amplitude, wavenumber, _sg_default_mirror_harmonic(), rings)
-
 const _SlabMirrorVector = NTuple{3,Rational{BigInt}}
 
 struct _SlabGyroVectorField
@@ -185,11 +182,6 @@ struct _SlabGyroVectorMirror{T}
     ) where {T}
         return new{T}(amplitude, y_amplitude, wavenumber, harmonics, rings)
     end
-end
-
-function _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, rings)
-    harmonics = ntuple(_ -> _sg_default_mirror_harmonic(), 2)
-    return _SlabGyroVectorMirror(amplitude, y_amplitude, wavenumber, harmonics, rings)
 end
 
 struct _SlabGyroSpatialField
@@ -1908,9 +1900,6 @@ function _sg_stream_add(state, sample)
                (parts, _gyro_exact_parts(parts) + _exact_rational(sample))
     end
     return parts, exact + _exact_rational(sample)
-end
-function _sg_gather(st::SlabGyrokineticPIC{T}, stage, k, p, radii = st._radius) where {T}
-    return _sg_gather(st, _sg_ring(st, stage, k, p, radii))
 end
 
 function _sg_stream_add(state, sample::Rational{BigInt})
