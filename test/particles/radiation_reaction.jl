@@ -149,6 +149,11 @@ end
         @test H._radiation_scaled_factor(velocity, plan) === 1.0
         velocity === z || @test H._radiation_exact_factor(velocity, plan) === 1.0
     end
+    # A motion along B feels no force and keeps all digits.
+    for k = 2:9
+        along = (1 / big(k), big(1.0) / 7, big(0.0))
+        @test radiate(along, (0, 0, 0), along, 1, 1, 1) == along
+    end
     # No coefficient or no time means no drag, even for a velocity that is not a number.
     @test isnan(first(radiate((NaN, 0.0, 0.0), z, B, 1.0, 0.0, 1.0)))
     @test isnan(first(radiate((NaN, 0.0, 0.0), z, B, 0.0, 1.0, 1.0)))

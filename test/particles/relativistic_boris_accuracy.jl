@@ -152,6 +152,12 @@ end
             a = (u, e, T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
             @test check_kick(a...).first_order && check_priming(a...).rounded
         end
+        # The result lies 2^-120 above the middle between 1 and the number below it, which only
+        # exact arithmetic can see. The plain formula is one number too low.
+        v, E, B = (1, -3 / 2, 0), (-(3 / 2 + eps(T)) / 4, -1, 0), (0, 0, -(1 + eps(T)) / 4)
+        a = (T.(v), T.(E), T.(B), plain, T(2), exp2(T(60)))
+        @test check_priming(a...) == (rounded = false, slow = true, resolved = false)
+        @test first(H._rel_prime_repair(z, a...)) === one(T)
         # Components that vanish exactly.
         back = H._rel_prime_repair(v, v, T.((1, 0, 0)), z, species(one(T), one(T)), one(T), T(3))
         @test back[2:3] === (zero(T), zero(T))
