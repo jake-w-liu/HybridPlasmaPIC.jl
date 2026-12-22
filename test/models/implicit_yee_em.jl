@@ -257,7 +257,8 @@ end
         "subcycle coordinates differ" => phase(o -> o.positions[2] += 1 // big(2)^80),
     ]
     check_restart(small, advance!; refused)
-    check_restart(space, advance!)
+    # The exact integrals over short orbits have few pieces.
+    check_restart(() -> space(; speeds = (1 / 8, 1 / 8)), advance!)
 end
 
 @testset "Each combination of options has its own file format" begin

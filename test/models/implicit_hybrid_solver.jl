@@ -1,6 +1,8 @@
 # Preconditioners, failures, restarts and refused states of the implicit hybrid model.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CELLS, LENGTHS, STEP = (5, 3), (5 / 8, 1 / 2), 1 / 16
 const SPACING = LENGTHS ./ CELLS

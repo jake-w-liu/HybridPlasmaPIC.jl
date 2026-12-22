@@ -1,6 +1,8 @@
 # Implicit midpoint ions, magnetic field and electron pressure on a periodic Fourier grid.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # One plasma serves every test. The cells are so small that one step turns the shortest
 # whistler by 20 radians, and only an implicit step stays stable.
