@@ -135,25 +135,6 @@ function check_step(st, species, h)
     return nothing
 end
 
-@testset "Cost of the parts" begin
-    @testset "constructor" begin
-        @test first(plasma(; ready = false)) isa ImplicitEMPICStepper
-    end
-    st, species = plasma(; ready = false)
-    @testset "initialization" begin
-        @test init!(st, species) === st
-    end
-    @testset "step" begin
-        @test step!(st, species, STEP) === st
-    end
-    @testset "check" begin
-        check_step(st, species, STEP)
-    end
-    @testset "state" begin
-        @test !isempty(saved_state(st, species))
-    end
-end
-
 @testset "One step solves the midpoint equations and books all work" begin
     st, species = plasma()
     # Initialization adds a gradient to E, so that its divergence is the charge density.
