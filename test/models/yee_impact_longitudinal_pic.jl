@@ -70,6 +70,22 @@ end
     @test ps.x[1] ≈ [3.875 / 4 - 3 / 64] rtol = 32eps()
 end
 
+@testset "A constant force returns a particle to the wall that it left" begin
+    # A particle without weight falls by t^2. It meets the right wall once and the left one twice.
+    falling = population(Float64, [7 / 8], [1]; q = 1, weight = 0)
+    st, ps = start(falling; left = -2, walls = (0.5, 1), contacts = 3)
+    step!(st, ps, 2)
+    first = (1 - sqrt(big(1 // 2))) / 2
+    speed = 1 - 2first
+    second = (sqrt(speed^2 + 4) - speed) / 2
+    leaving = (speed + 2second) / 2
+    # The third flight takes as long as the speed `leaving`, and the wall halves the speed again.
+    rest = 2 - first - second - leaving
+    @test ps.x[1] ≈ [leaving / 2 * rest - rest^2] atol = 64eps()
+    @test ps.v[1] ≈ [leaving / 2 - 2rest] atol = 64eps()
+    @test diagnose(st, ps).last_wall_count == (2, 1)
+end
+
 @testset "A charged particle bounces, restitution $e" for e in (1, 0.5)
     charged = population(Float64, [1 / 128, 0.5], [-1, 0]; q = 1, weight = (1, 1 / 128))
     st, ps = start(charged; left = -2, walls = (e, 1))
