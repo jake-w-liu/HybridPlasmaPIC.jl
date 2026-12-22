@@ -55,6 +55,28 @@ function particle_error(owners, species)
     return maximum(errors)
 end
 
+"""
+    check_manifest(model, message => change, ...)
+
+The first file of a checkpoint describes the state for all ranks. Each `change` of its record
+must keep the model from reading the files of its own checkpoint.
+"""
+function check_manifest(model, cases...)
+    in_directory() do directory
+        path = save_mpi_checkpoint(directory, model)
+        intact = read(path)
+        for (message, change) in cases
+            RANK == 0 && change_manifest(change, path)
+            MPI.Barrier(MPI.COMM_WORLD)
+            @test_throws message load_mpi_checkpoint!(model, directory)
+            RANK == 0 && write(path, intact)
+            MPI.Barrier(MPI.COMM_WORLD)
+        end
+        @test load_mpi_checkpoint!(model, directory) === model
+    end
+    return nothing
+end
+
 "Return the largest difference between fields and global arrays as a part of the largest value."
 field_error(arrays, fields) =
     maximum(largest_error.(arrays, fields)) / maximum(a -> maximum(abs, a), arrays)

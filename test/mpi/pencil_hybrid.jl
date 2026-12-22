@@ -271,11 +271,10 @@ end
     @test largest_error(Returns(1), model.fields.B[1]) <= 64eps()
 end
 
-# The curl of this wave is parallel to it, so such a field has no Hall force. It is also so weak
-# that the electric field changes none of its bits. Then the antenna removes it completely.
+# The curl of this wave is parallel to it, so such a field has no Hall force. The four cells of
+# the third axis make this exact, and the antenna removes the field completely.
 @testset "Heat along the field stops an antenna that removes the field" begin
-    weak = 2.0^-200
-    antenna = (mode = (1, 0, 0), cosine = (0.0, weak, 0.0), sine = (0.0, 0.0, -weak))
+    antenna = (mode = (0, 0, 1), cosine = (0.5, 0.0, 0.0), sine = (0.0, -0.5, 0.0))
     closure = FieldAlignedConductingElectrons(7 / 5; along(0.4, 0.1)...)
     model = resting(closure; antenna)
     foreach((B, curl) -> parent(B) .= parent(curl) ./ 16, model.fields.B, model._antenna.curl)

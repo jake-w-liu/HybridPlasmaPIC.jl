@@ -255,24 +255,14 @@ end
 @testset "The saved clock must be one that the model can reach" begin
     model = started(; dt = 1 / 4, n_sub = 2)
     changed(; changes...) = record -> merge(record, changes)
-    in_directory() do directory
-        path = save_mpi_checkpoint(directory, model)
-        intact = read(path)
-        for (message, change) in (
-            "strictly sub-CFL" => changed(; time = 1.0, last_dt = 1.0),
-            "common substep history" => changed(; time = 1 / 2),
-            "common substep history" => changed(; time = 1 / 8, step = 2),
-            "n_sub does not match the model" => changed(; n_sub = 1),
-            "schema does not match the model" => changed(; schema = 1),
-        )
-            RANK == 0 && change_manifest(change, path)
-            MPI.Barrier(MPI.COMM_WORLD)
-            @test_throws message load_mpi_checkpoint!(model, directory)
-            RANK == 0 && write(path, intact)
-            MPI.Barrier(MPI.COMM_WORLD)
-        end
-        @test load_mpi_checkpoint!(model, directory) === model
-    end
+    check_manifest(
+        model,
+        "strictly sub-CFL" => changed(; time = 1.0, last_dt = 1.0),
+        "common substep history" => changed(; time = 1 / 2),
+        "common substep history" => changed(; time = 1 / 8, step = 2),
+        "n_sub does not match the model" => changed(; n_sub = 1),
+        "schema does not match the model" => changed(; schema = 1),
+    )
 end
 
 @testset "A model moves only to one with the same physics" begin
