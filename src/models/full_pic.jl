@@ -985,7 +985,7 @@ function _em_1d_poisson!(
     elseif offset === nothing
         _em_projection_input!(cb, source, bounds)
     else
-        _em_poisson_background_input!(cb, source, offset, bounds)
+        _em_poisson_background_input!(cb, source, bounds)
     end
     if sensitive
         recovered = _em_range_poisson(source, g, meter; negate = offset !== nothing, null_modes)

@@ -290,7 +290,7 @@ Scalar electron states instead solve from the caller-supplied `n0-ne` array.
 """
 function poisson_E!(es::ElectrostaticPIC)
     if es.collection === nothing
-        return _espic_poisson_E!(es.E, es.ne, es.n0, es.g)
+        return _espic_poisson_E!(es.E, es.ne, es.g)
     end
     work = _espic_collection(es)
     work.initialized[] || throw(
@@ -304,32 +304,10 @@ function poisson_E!(es::ElectrostaticPIC)
     return es.E
 end
 
-@inline function _em_background_subtraction_residual(background, value, charge)
-    # FastTwoSum's error term, with the larger operand first and the sum
-    # already stored. The caller has admitted nearest rounding and finite sums.
-    return abs(background) >= abs(value) ? -value - (charge - background) :
-           background - (charge + value)
-end
-
-function _em_poisson_background_input!(work, density, background::T, bounds) where {T}
-    sensitive = false
-    rounded = false
-    check_translation = !iszero(background) && _boris_accuracy_mode()
-    @inbounds for I in eachindex(work, density)
-        value = density[I]
-        charge = background - value
-        work[I] = charge
-        sensitive |= _em_density_difference_sensitive(value, background, charge, bounds)
-        rounded |=
-            check_translation &&
-            !sensitive &&
-            !rounded &&
-            !iszero(_em_background_subtraction_residual(background, value, charge))
-    end
-    # A uniform background contributes only to DC. If its subtraction
-    # rounded, replace it with a reference whose subtraction is exact.
-    sensitive && return true
-    rounded || return false
+# The charge up to a uniform part, which the field does not contain. If all densities lie within
+# a factor of two, the one next to zero is subtracted. Every difference is then exact, and the
+# rounding errors of the transform are relative to the variation instead of the mean.
+function _em_poisson_background_input!(work, density::AbstractArray{T}, bounds) where {T}
     lower, upper = extrema(density)
     reference = if zero(T) < lower && upper / 2 <= lower
         lower
@@ -338,6 +316,7 @@ function _em_poisson_background_input!(work, density, background::T, bounds) whe
     else
         zero(T)
     end
+    sensitive = false
     @inbounds for I in eachindex(work, density)
         charge = reference - density[I]
         work[I] = charge
@@ -358,10 +337,10 @@ function _espic_range_poisson!(E, ne, g::FourierGrid{D,T}) where {D,T}
     return true
 end
 
-function _espic_poisson_E!(E, ne, n0::T, g::FourierGrid{D,T}) where {D,T}
+function _espic_poisson_E!(E, ne, g::FourierGrid{D,T}) where {D,T}
     cb = g.cbuf
     bounds = _em_density_transform_bounds(T, length(cb))
-    forward_sensitive = _em_poisson_background_input!(cb, ne, n0, bounds)
+    forward_sensitive = _em_poisson_background_input!(cb, ne, bounds)
     forward_sensitive && _espic_range_poisson!(E, ne, g) && return E
     g.plan * cb
     buffers = (g.tbuf, g.abuf, g.sbuf)
@@ -774,7 +753,7 @@ function _espic_collection_fields!(es, species)
     _charge_density_sum!(work.ne, work.density, species, es.g, es.shape; sign = -one(eltype(es.ne)))
     all(isfinite, work.ne) ||
         throw(ArgumentError("electrostatic deposited charge exceeds numeric range"))
-    _espic_poisson_E!(work.E, work.ne, es.n0, es.g)
+    _espic_poisson_E!(work.E, work.ne, es.g)
     all(a -> all(isfinite, a), work.E) ||
         throw(ArgumentError("electrostatic field exceeds numeric range"))
     return work
