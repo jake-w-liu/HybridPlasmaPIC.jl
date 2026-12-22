@@ -33,6 +33,8 @@ const CONTROL = (
 const SCALAR = (; coulomb_log = 1.5)
 const COUPLED = (; species_dt = [CAP, CAP], event_budget = 64, error_control = CONTROL)
 const SHORTER = (; error_control = (; CONTROL..., h_max = 1 / 16))
+const CALENDAR = (; species_dt = [0.05, 0.08], event_budget = 64)
+const SWAPPED = (; species_dt = [0.08, 0.05])
 # The grid, the shape, whether fixed charges take part, the options of both models, the intervals,
 # the options that change after the first step, and the format of the files in the guide.
 const CASES = (
@@ -57,16 +59,9 @@ const CASES = (
         (; species_stride = [2, 1]),
         2,
     ),
-    events = (
-        LINE,
-        CIC(),
-        true,
-        (; species_dt = [0.05, 0.08], event_budget = 64),
-        INTEGER,
-        (0.1, 0.05, 0.05),
-        (; species_dt = [0.08, 0.05]),
-        7,
-    ),
+    events = (LINE, CIC(), true, CALENDAR, INTEGER, (0.1, 0.05, 0.05), SWAPPED, 7),
+    event_halves =
+        (LINE, CIC(), false, CALENDAR, (; INTEGER..., HALVES...), (CAP, CAP), SWAPPED, 3),
     coupled = (LINE, CIC(), true, COUPLED, FULL, (CAP, CAP), SHORTER, 5),
     two_sided = (LINE, TSC(), false, COUPLED, (; FULL..., HALVES...), (CAP, CAP), SHORTER, 9),
 )
