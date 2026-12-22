@@ -175,6 +175,48 @@ grid(Model) = Model === EMPIC1D ? FourierGrid((4,), (2.0,)) : FourierGrid((4, 4)
     @test charge_conservation_residual(es, h) ≈ 1 rtol = tolerance
 end
 
+# In units of the length 2^-a and the time 2^-b every number only changes its exponent. The
+# extreme units leave the range in which the ordinary transforms and products are safe.
+const UNITS = [(-507, -507, 2), (507, 507, 2), (510, 0, 16), (-510, 0, 1 / 4)]
+current(es::EMPIC) = es.J
+current(es::EMPIC1D) = (es.Jx, es.Jy)
+quantities(es, species, a, b) = [
+    a => [x for ps in species for x in ps.x],
+    a - b => [v for ps in species for v in ps.v],
+    length(es.g.n) * a - 2b => [ps.weight for ps in species],
+    a - 2b => electric(es),
+    -b => magnetic(es),
+    a - 3b => current(es),
+    -2b => (es.rho_n, es.rho_np1),
+]
+function convert!(quantities, direction)
+    for (exponent, parts) in quantities, part in parts
+        part .= ldexp.(part, direction * exponent)
+    end
+    return map(last, quantities)
+end
+
+@testset "Extreme units of length and time change only the exponents $case" for case in CASES
+    Model, mobile = case
+    function run(a, b, c)
+        rng, usual = Xoshiro(7), grid(Model)
+        species = scattered(rng, usual, 4.0)[1:(1+mobile)]
+        g, n0 = FourierGrid(usual.n, ldexp.(usual.L, a)), ldexp(2.0, -2b)
+        es = Model(g, 1; n0, c = ldexp(Float64(c), a - b), mi = 4.0, mobile, n_sub = 2)
+        foreach(f -> randn!(rng, f), (electric(es)..., magnetic(es)...))
+        convert!(quantities(es, species, a, b), 1)
+        init_empic!(es, species...)
+        foreach(_ -> step_empic!(es, species..., ldexp(1 / 8, b)), 1:2)
+        residual = charge_conservation_residual(es, ldexp(1 / 16, b))
+        return residual, convert!(quantities(es, species, a, b), -1)
+    end
+    for (a, b, c) in UNITS
+        (residual, extreme), (_, usual) = run(a, b, c), run(0, 0, c)
+        @test residual <= 1e-12
+        @test all(largest(x .- y) <= 1e-12 * largest(y) for (x, y) in zip(extreme, usual))
+    end
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     function fresh(Model; mobile = true, seed = 1, counts = (6, 6), options...)
         g = grid(Model)
