@@ -48,6 +48,23 @@ function draw(rng, ::Type{T}, kick, angle) where {T}
     return q, m, vector(1), vector(kick / h), vector(angle / h), dt
 end
 
+"""
+Steps from rest, as in `draw`, whose kick stays in the range of `T` although the factor `q dt/m`
+or the quotient `q/m` alone leaves it.
+"""
+function extreme_factors(::Type{T}) where {T}
+    tiny, large, still = floatmin(T), inv(floatmin(T)), (0, 0, 0)
+    rows = (
+        # The kicks q dt/m E are 2^-60 and 2^60.
+        (tiny, 1, still, (large, 0, 0), still, exp2(-60)),
+        (large, 1, still, (tiny, 0, 0), still, exp2(60)),
+        # The kicks are 2^-30 and 2^30.
+        (tiny, exp2(60), still, (large, 0, 0), still, exp2(30)),
+        (large, exp2(-60), still, (tiny, 0, 0), still, exp2(-30)),
+    )
+    return map(row -> map(x -> T.(x), row), rows)
+end
+
 magnitude(x) = sqrt(BigFloat(dot(x, x)))
 # The Cayley transform of w -> w x t, a turn about t by twice the arctangent of its length.
 turn(w, t) = ((1 - dot(t, t)) * w + 2dot(t, w) * t + 2cross(w, t)) / (1 + dot(t, t))

@@ -21,25 +21,26 @@ function check_kick(v::NTuple{3,T}, E, B, factor, dt::T) where {T}
     return check_update(kick, plain, exact; batch, first_order, scalar)
 end
 
-@testset "A kick keeps an accurate plain result and otherwise rounds the exact one" begin
-    for T in (Float16, Float32, Float64)
-        rng = Xoshiro(1)
-        for angle in (0.001, 0.25, 20)
-            cases = map(1:60) do i
-                q, m, a... = draw(rng, T, (0.001, 1, 30)[mod1(i, 3)], angle)
-                named = check_kick(a[1:3]..., q / m, a[4])
-                return T === Float16 ? named : check_kick(a[1:3]..., species(q, m), a[4])
-            end
-            T === Float16 && continue
-            # Ordinary numbers stay in the safe range, so the accuracy alone decides.
-            @test all(case -> case.kept == case.good, cases)
-            # The fast certificates admit ordinary steps, or the push would lose its speed.
-            admitted = count(case -> case.first_order, cases)
-            @test angle > 1 || admitted >= 0.98count(case -> case.good, cases)
-            @test angle > 0.001 || all(case -> case.batch && case.scalar, cases[1:3:end])
+const FLOATS = (Float16, Float32, Float64)
+@testset "A $T kick is the plain one if that is accurate, or the rounded exact one" for T in FLOATS
+    rng = Xoshiro(1)
+    for angle in (0.001, 0.25, 20)
+        cases = map(1:60) do i
+            q, m, a... = draw(rng, T, (0.001, 1, 30)[mod1(i, 3)], angle)
+            named = check_kick(a[1:3]..., q / m, a[4])
+            return T === Float16 ? named : check_kick(a[1:3]..., species(q, m), a[4])
         end
+        T === Float16 && continue
+        # Ordinary numbers stay in the safe range, so the accuracy alone decides.
+        @test all(case -> case.kept == case.good, cases)
+        # The fast certificates admit ordinary steps, or the push would lose its speed.
+        admitted = count(case -> case.first_order, cases)
+        @test angle > 1 || admitted >= 0.98count(case -> case.good, cases)
+        @test angle > 0.001 || all(case -> case.batch && case.scalar, cases[1:3:end])
     end
-    # With these numbers the plain formula stays in range and still misses the accuracy.
+end
+
+@testset "A plain result within range is replaced when it misses the accuracy" begin
     q, m, v... = reinterpret.(Float16, (0x3e80, 0x39d7, 0x38b0, 0x3d4c, 0xbe81))
     E = reinterpret.(Float16, (0x3a90, 0xb8e1, 0xbdc8))
     B = reinterpret.(Float16, (0x3e7a, 0x3eb6, 0x3ffc))
@@ -48,19 +49,14 @@ end
 
 @testset "A kick survives overflow and underflow of its intermediate results" begin
     for T in (Float32, Float64)
-        top, tiny, quantum, z = floatmax(T), floatmin(T), nextfloat(zero(T)), (0, 0, 0)
+        top, quantum, z = floatmax(T), nextfloat(zero(T)), (0, 0, 0)
         function check(q, m, v, E, B, dt)
             factor, a = species(T(q), T(m)), (T.(v), T.(E), T.(B))
             isfinite(factor.qm) && check_kick(a..., factor.qm, T(dt))
             return check_kick(a..., factor, T(dt))
         end
         for row in (
-            # The factor q dt/m underflows or overflows, but the kicks are 2^-60 and 2^60.
-            (tiny, 1, z, (1 / tiny, 0, 0), z, exp2(-60)),
-            (1 / tiny, 1, z, (tiny, 0, 0), z, exp2(60)),
-            # The quotient q/m alone does, and the kicks are 2^-30 and 2^30.
-            (tiny, exp2(60), z, (1 / tiny, 0, 0), z, exp2(30)),
-            (1 / tiny, exp2(-60), z, (tiny, 0, 0), z, exp2(-30)),
+            extreme_factors(T)...,
             # The square of the rotation vector overflows, which means half a turn.
             (1, 1, (1, 0.5, 0.25), z, (0, 0, top / 4), 2),
             # The first half kick leaves the range. After half a turn the second one returns.
