@@ -56,13 +56,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
     @test H._rk4_affine_exact(op, 1.0f0, rates, (1, 2, 2, 1)) === nextfloat(1.0f0)
     @test H._RK4Affine(Float16(2), 1)(-floatmax(Float16), floatmax(Float16)) === floatmax(Float16)
     # Plain arithmetic would give 0.21000000000000002.
-    set_zero_subnormals(true)
-    value = try
-        H._RK4Affine(0.3, 6)(0.1, 0.1, 0.1, 0.9, 0.1)
-    finally
-        set_zero_subnormals(false)
-    end
-    @test value === 0.21
+    @test without_subnormals(() -> H._RK4Affine(0.3, 6)(0.1, 0.1, 0.1, 0.9, 0.1)) === 0.21
     # The arrays of the sheared and annular models use the same sums.
     out, half_step = zeros(2), H._RK4Affine(0.5, 1)
     fill_stage(rates) =

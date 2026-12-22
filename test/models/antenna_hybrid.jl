@@ -158,12 +158,8 @@ end
         st._work[] = merge(st._work[], (; total = Q(2)))
         @test_throws message step!(st, ions, 1 / 64)
     end
-    set_zero_subnormals(true)
-    try
-        @test_throws "gradual underflow" step!(st, ions, 1 / 64)
-        @test_throws "gradual underflow" driven(; reservoir = source)
-    finally
-        set_zero_subnormals(false)
+    for operation in (() -> step!(st, ions, 1 / 64), () -> driven(; reservoir = source))
+        @test_throws "gradual underflow" without_subnormals(operation)
     end
 end
 
@@ -241,10 +237,9 @@ const FAULTS = [
     single, double = (5 / 4,), (3 / 4, 1 / 2)
     for (number, options, steps, refused) in (
         (1, ideal, single, ["work disagrees" => early]),
-        (2, (; ideal..., timed...), (1 / 2,), ["must deliver zero work" => free]),
-        (5, (; ideal..., finite..., strength = 0), single, idle),
-        (6, (; heated..., finite...), double, Pair[]),
-        (7, (; ideal..., powered...), single, ["source phase differs" => turned]),
+        (4, (; heated..., timed...), (1 / 2,), ["must deliver zero work" => free]),
+        (6, (; heated..., finite..., strength = 0), single, idle),
+        (8, (; heated..., powered...), single, ["source phase differs" => turned]),
         (10, (; heated..., scheduled...), double, FAULTS),
     )
         @test schema(first(driven(; options...))) == number
@@ -253,9 +248,10 @@ const FAULTS = [
     end
     # The other formats combine the same parts.
     for (number, options) in (
+        2 => (; ideal..., timed...),
         3 => heated,
-        4 => (; heated..., timed...),
-        8 => (; heated..., powered...),
+        5 => (; ideal..., finite...),
+        7 => (; ideal..., powered...),
         9 => (; ideal..., scheduled...),
     )
         @test schema(first(driven(; options...))) == number

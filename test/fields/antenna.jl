@@ -63,15 +63,9 @@ end
             () -> apply_antenna!(B, E, 1, GRID; work = (GRID.kvec[1], scratch[2:3]...)),
         "B[2][1] must be finite" => () -> apply_antenna!(lost, E, 1, GRID),
         "finite materialized curl" => () -> apply_antenna!(B, huge, 2.0^-20, short),
+        "gradual underflow" => () -> without_subnormals(() -> apply_antenna!(B, E, 1, GRID)),
     )
         @test_throws message operation()
         @test B == uniform(1, 2, 3)
     end
-    set_zero_subnormals(true)
-    try
-        @test_throws "gradual underflow" apply_antenna!(B, E, 1, GRID)
-    finally
-        set_zero_subnormals(false)
-    end
-    @test B == uniform(1, 2, 3)
 end

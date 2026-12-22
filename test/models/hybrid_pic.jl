@@ -366,11 +366,6 @@ end
         "CAM-CL needs NB ≥ 2" => () -> H._cl_subcycle_B!(st, 1 / 8, 1),
         "workspace length must be nonnegative" =>
             () -> H._resize_hybrid_particle_workspaces!(st, -1),
+        "gradual underflow" => () -> without_subnormals(() -> HybridModel(tensor)),
     )
-    set_zero_subnormals(true)
-    try
-        @test_throws "gradual underflow" HybridModel(tensor)
-    finally
-        set_zero_subnormals(false)
-    end
 end
