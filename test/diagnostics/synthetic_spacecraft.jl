@@ -72,6 +72,9 @@ end
     @test crossing_time(times, [0, 2, 3], 2) == 1
     @test crossing_time(times, [0, 1, 2], 2) == 3
     @test isnan(crossing_time(times, [0, 1, 2], 5))
+    # The product or the difference of these values leaves the range of Float64.
+    @test crossing_time(times, [-1e-200, 1e-200, 0], 0) == 0.5
+    @test crossing_time(times, [-1e308, 1e308, 0], 0) == 0.5
     @test isnan(crossing_time(Float64[], Float64[], 0))
     check_inputs(
         "same length" => () -> crossing_time(times, [0, 1], 0),
@@ -83,13 +86,13 @@ end
 end
 
 @testset "Four crossing times give the normal and the speed of a plane" begin
-    normal, speed = (2 / 3, -1 / 3, 2 / 3), 4
-    probes = ((1.0, 2.0, 3.0), (2.0, 2.0, 3.5), (1.0, 4.0, 2.0), (0.0, 1.0, 4.0))
-    times = map(r -> 5 + sum(normal .* r) / speed, probes)
+    # The matrix of the distances has the determinant one, so the slowness has no rounding error.
+    probes, slowness = ((1, 2, 3), (2, 3, 4), (2, 4, 5), (2, 4, 6)), (0.5, -0.25, 0.5)
+    times = map(r -> 1 + sum(slowness .* r), probes)
     timing = four_spacecraft_timing(probes, times)
-    @test all(isapprox.(timing.normal, normal; atol = 64eps()))
-    @test timing.speed ≈ speed rtol = 64eps()
-    @test all(isapprox.(timing.slowness, normal ./ speed; atol = 64eps()))
+    @test timing.slowness == slowness
+    @test timing.speed ≈ 4 / 3 rtol = 4eps()
+    @test all(isapprox.(timing.normal, (2 / 3, -1 / 3, 2 / 3); rtol = 4eps()))
     # Probes in one plane or a plane that meets all of them at once do not fix the motion.
     flat = (probes[1:3]..., probes[1])
     for (r, t) in ((flat, times), (probes, (1.0, 1.0, 1.0, 1.0)))

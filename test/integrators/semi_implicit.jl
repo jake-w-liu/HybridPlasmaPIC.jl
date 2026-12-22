@@ -37,7 +37,7 @@ end
     check_factor(3 // 5, 0.25f0, Float32)
     check_factor(big(3), 0.25, BigFloat)
     check_factor(pi, 0.5, Float64; exact = parts(Float64(pi), 0.5))
-    for (w, dt) in ((Inf, 0.5), (0, NaN), (big(-Inf), big(1.0)))
+    for (w, dt) in ((0, NaN), (Inf, 0.5), (0.5, Inf), (big(-Inf), big(1.0)), (big(0.5), big(Inf)))
         @test isequal(cn_multiplier(w, dt), (1 - im * w * dt / 2) / (1 + im * w * dt / 2))
     end
 end
@@ -54,8 +54,9 @@ end
 @testset "BigFloat factors are rounded once in the current precision and direction" begin
     # Both integers fit into 4096 bits, so MPFR rounds only their quotient.
     once(q) = BigFloat(numerator(q); precision = 4096) / BigFloat(denominator(q); precision = 4096)
-    w, dt = BigFloat(0.3; precision = 24), BigFloat(0.7; precision = 30)
-    cases = [(s * w, ldexp(dt, power)) for power in (-600, -2, 0, 3, 600) for s in (-1, 1)]
+    # The square of a product of such factors, whose bits are all one, needs its full width.
+    w, dt = prevfloat(BigFloat(1; precision = 24)), prevfloat(BigFloat(1; precision = 30))
+    cases = [(s * w, ldexp(dt, power)) for power in (-600, -2, 1, 3, 30, 600) for s in (-1, 1)]
     push!(cases, (big(1.0), big(2.0)))
     for bits in (3, 53, 256),
         direction in (RoundNearest, RoundDown, RoundUp, RoundToZero, RoundFromZero)
@@ -75,18 +76,20 @@ end
     @test cn_multiplier(far, far) == complex(big(-1.0), -ldexp(big(4.0), -2^61))
     @test cn_multiplier(inv(far), inv(far)) == complex(big(1.0), -ldexp(big(1.0), -2^61))
     @test cn_multiplier(far, inv(far)) == complex(big(3) / 5, big(-4) / 5)
-    # A small exponent range has no room for the square of w*dt.
+    # In the first range of exponents w^4 underflows, in the second one 4 + w^4 overflows.
     lowest, highest = Base.MPFR.get_emin(), Base.MPFR.get_emax()
-    large, small = try
-        Base.MPFR.set_emin!(-4)
-        Base.MPFR.set_emax!(4)
-        cn_multiplier(big(2.0), big(4.0)), cn_multiplier(big(0.25), big(0.5))
-    finally
-        Base.MPFR.set_emin!(lowest)
-        Base.MPFR.set_emax!(highest)
+    for (low, high, bits, w) in ((-2, 4, 1, 0.5), (-11, 4, 4, 1.875))
+        w = BigFloat(w; precision = bits)
+        factor = try
+            Base.MPFR.set_emin!(low)
+            Base.MPFR.set_emax!(high)
+            cn_multiplier(w, w)
+        finally
+            Base.MPFR.set_emin!(lowest)
+            Base.MPFR.set_emax!(highest)
+        end
+        @test isequal(factor, complex(once.(parts(w, w))...))
     end
-    @test isequal(large, complex(once(big(-15 // 17)), once(big(-8 // 17))))
-    @test isequal(small, complex(once(big(255 // 257)), once(big(-32 // 257))))
 end
 
 @testset "Whistler frequencies are accurate over the whole range" begin
@@ -145,6 +148,8 @@ end
     @test result.cn_ratio_stiff ≈ 1 rtol = 64eps()
     growth = (1 .+ [0, 1, 4, 1] .^ 2 ./ 4) .^ 2
     @test result.euler_ratio_stiff ≈ sum(growth .* energy) / sum(energy) rtol = 64eps()
+    start = compare_integrators_whistler(; options..., nsteps = 0, band_resolved = 0)
+    @test values(start) == (0, 1, 1)
 end
 
 @testset "Invalid packets are rejected" begin
