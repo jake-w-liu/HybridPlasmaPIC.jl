@@ -180,7 +180,7 @@ end
     report = sheared_hybrid_diagnostics(st)
     kinetic, magnetic = 3 * 45 / 2 * sum(abs2, u) / 2, 45 * sum(abs2, B) / 2
     free = Te * sum(x -> x * log(x), n)
-    @test report.number ≈ [45 / 2] && report.charge ≈ [45]
+    @test report.number ≈ [22.5] && report.charge ≈ [45.0]
     @test all(report.momentum .≈ 3 * 45 / 2 .* u)
     @test report.energy.kinetic ≈ kinetic && report.energy.magnetic ≈ magnetic
     @test report.energy.electron_free_energy ≈ free atol = 64eps()
