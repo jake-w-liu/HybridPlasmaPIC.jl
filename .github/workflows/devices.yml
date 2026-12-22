@@ -50,12 +50,9 @@ jobs:
         env:
           FILES: ${{ inputs.metal }}
         run: |
-          if [ "$FILES" = probe ]; then
-            for part in $(julia --startup-file=no tools/metal_probe.jl); do
-              julia tools/metal_probe.jl "$part" || true
-            done
-            exit
-          fi
+          for part in $(julia --startup-file=no tools/metal_probe.jl); do
+            julia tools/metal_probe.jl "$part" || true
+          done
           # Each file has its own process, because the driver serves no process any more in
           # which the compilation of a kernel has failed.
           status=0
