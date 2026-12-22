@@ -211,12 +211,13 @@ end
         "must have zero time and unprimed velocity" => changed((; step = 0)),
         "must have positive time and primed velocity" => changed((; last_dt = 1.0)),
     ]
-    check_restart(
-        plasma,
-        model -> step_espic!(model, model.owners, 1 / 8);
-        refused = [on_rank(1, message) => change for (message, change) in refused],
-        refused_manifests,
-    )
+    # The last fault concerns the particles of all ranks together.
+    refused = [
+        [on_rank(1, message) => change for (message, change) in refused]
+        "requires neutral total charge" => ion(ps -> merge(ps, (; weight = 2 .* ps.weight)))
+    ]
+    advance!(model) = step_espic!(model, model.owners, 1 / 8)
+    check_restart(plasma, advance!; refused, refused_manifests)
     in_directory() do directory
         model = plasma()
         save(place) = save_mpi_checkpoint(place, model)

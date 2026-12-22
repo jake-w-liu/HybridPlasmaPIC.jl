@@ -82,26 +82,28 @@ end
     end
 end
 
-@testset "Half-cell shifts move resolved waves and remove the shortest one" begin
-    # The shortest wave along an axis with an even number of cells changes its sign from cell
-    # to cell and is zero halfway between them.
-    g, modes = distributed_fourier_grid(N, (3.0, 5.0, 7.0)), (2, -2, 1)
+# The shortest wave along an axis with an even number of cells changes its sign from cell to cell
+# and is zero halfway between them.
+@testset "Half-cell shifts move other waves and remove the shortest, $T" for T in (Float32, Float64)
+    g, modes = distributed_fourier_grid(N, T.((3, 5, 7))), (2, -2, 1)
     phase(I, shift) = 2pi * sum(modes .* (Tuple(I) .- 1 .+ shift ./ 2) ./ N) + 0.3
     at(f, shift) = [f(phase(I, shift)) for I in CartesianIndices(N)]
     shortest = [cospi(I[1]) for I in CartesianIndices(N)]
     on_both = [cospi(I[1] + I[3]) for I in CartesianIndices(N)]
     wave = fill_cells!(at(cos, (0, 0, 0)) .+ shortest .+ on_both, distributed_field(g))
     for shift in ((1, 0, 0), (-1, 1, 0), (1, -1, 1))
-        @test largest_error(at(cos, shift), staggered_shift(wave, g, shift)) <= 32eps()
+        @test largest_error(at(cos, shift), staggered_shift(wave, g, shift)) <= 32eps(T)
         for (axis, k) in enumerate(2pi .* modes ./ (3, 5, 7))
             slope = staggered_deriv(wave, g, axis, shift)
-            @test largest_error(-k .* at(sin, shift), slope) <= 128eps()
+            @test largest_error(-k .* at(sin, shift), slope) <= 128eps(T)
         end
     end
     # Without a shift along the first axis, the shortest wave along this axis alone stays.
     shifted = staggered_shift(wave, g, (0, 0, 1))
-    @test largest_error(at(cos, (0, 0, 1)) .+ shortest, shifted) <= 32eps()
+    @test largest_error(at(cos, (0, 0, 1)) .+ shortest, shifted) <= 32eps(T)
     @test parent(staggered_deriv(wave, g, 2, (0, 0, 0))) == parent(deriv(wave, g, 2))
+    # The output can take the place of the input.
+    @test parent(staggered_shift!(wave, wave, g, (0, 0, 1))) == parent(shifted)
 end
 
 @testset "A fault on one rank leaves the outputs of all ranks alone" begin

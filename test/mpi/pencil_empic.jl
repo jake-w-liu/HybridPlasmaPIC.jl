@@ -134,6 +134,27 @@ end
     @test d.total ≈ d.kinetic + d.field rtol = 2eps()
 end
 
+# After one substep, the momentum of this light particle is 5e7*m*C, and the second one makes it
+# three times as large. Above 9.5e7*m*C, the rounded speed is that of light.
+@testset "A later substep that fails undoes the earlier ones" begin
+    function light(n_sub)
+        ps = ParticleSet{3,Float64}(1; q = 1, m = 1 / 1.6e9)
+        foreach(x -> fill!(x, 0), ps.x)
+        ps.weight .= 2.0^-60
+        mine, options = share([ps]), (; neutrality = :neutralize, relativistic = true, n_sub)
+        model = distributed_empic(pencils(), mine; grid_dc = :project, c = C, options...)
+        # The electric field is strongest at the particle, where no magnetic field arises.
+        fill_cells!(cell -> cospi(cell[3] / 2), model.E[2])
+        return init_empic!(model, mine)
+    end
+    single, double = light(1), light(2)
+    step_empic!(single, single.owners, 1 / 8)
+    @test_throws on_rank(0, "subluminal") step_empic!(single, single.owners, 1 / 8)
+    before = state(double)
+    @test_throws on_rank(0, "subluminal") step_empic!(double, double.owners, 1 / 4)
+    @test isempty(differences(state(double), before))
+end
+
 "Return a model after a step, or before its first one."
 function started(; dt = 1 / 8, options...)
     mine = share(plasma())
