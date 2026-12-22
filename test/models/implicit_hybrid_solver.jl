@@ -400,16 +400,12 @@ end
             model(GYROTROPIC; electron_heat_power_density = 1),
     )
     @test first(heat(0)()).external_heat === nothing
-    # Exact differences need subnormal numbers. All later tests need them too.
     built = plasma()
-    set_zero_subnormals(true)
-    try
+    without_subnormals() do
         check_inputs(
             "implicit hybrid requires CPU Float32/64 nearest rounding" => direct(),
             "gradual underflow" => () -> step!(built..., STEP),
         )
-    finally
-        set_zero_subnormals(false)
     end
 end
 

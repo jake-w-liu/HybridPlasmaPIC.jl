@@ -308,16 +308,12 @@ end
         "define a positive gate" => () -> model(; constraint_rtol = 0),
     )
     @test model(; constraint_rtol = 0, constraint_atol = 1e-9).constraint_tolerances == (0, 1e-9)
-    # Exact differences need subnormal numbers. All later tests need them too.
     built = plasma()
-    set_zero_subnormals(true)
-    try
+    without_subnormals() do
         check_inputs(
             "gradual underflow" => model,
             "gradual underflow" => () -> step!(built..., STEP),
         )
-    finally
-        set_zero_subnormals(false)
     end
 
     # The action follows a change of the model or of its particles.
