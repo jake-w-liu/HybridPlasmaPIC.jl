@@ -122,9 +122,8 @@ completed state to reproduce the same seeding. This follows the domain of
 live transfer and has its own seed identity alongside the checkpoint policy.
 
 The transfer routes detached whole particles and carried fields by global
-indices. It checks both collision-cell ownership and exact global particle
-count, charge, momentum and kinetic energy. ES and EM also verify the current
-density against the routed particles. Hybrid carries the thermal and antenna
+indices. ES and EM verify the current density against the routed
+particles. Hybrid carries the thermal and antenna
 histories and the reservoir's field operands with the original leapfrog phase.
 The destination receives the same collision epoch, source count and time,
 including the exact elapsed sum for variable ES and EM and the latest interval
@@ -151,10 +150,8 @@ loader:
   only the saved files that overlap its pencil;
 - copies field samples by global index, including the EM current and both
   density endpoints;
-- moves whole particle records by the shape-independent lower-cell anchor and
-  checks that positive-weight particles land on their collision-cell owner;
-- checks that global particle count, charge, momentum and kinetic energy
-  equal the saved values exactly;
+- moves whole particle records by the shape-independent lower-cell anchor,
+  which is also their collision cell;
 - takes the epoch, half-step phase and clock (including the exact elapsed sum
   under variable stepping) from the same generation.
 

@@ -362,20 +362,18 @@ end
 """
     load_mpi_checkpoint!(model::DistributedHybrid, dir; repartition=false) -> model
 
-Restore exact typed cached physics/qm, the configured shape and complete
-carried fields, particles and phase. The default requires matching rank count
-and layout. Old destination field/qm/count/cache/clock/phase values may
-be stale; ordinary representation and immutable configuration remain required.
-Deserialize into private rank data and prepare replacement
-leaves/count rows on every rank before any public store. No reconstruction, deposition,
-Poisson, curl, Ohm, predictor, recentering, priming or field projection occurs.
-Finite-reservoir antenna policies replay the last substep in scratch to
-validate the saved operands and work.
+Collectively restore a checkpoint of [`save_mpi_checkpoint`](@ref). The grid, the physics, the
+shape, the antenna and the charge and mass of every species must match the model. Its present
+fields, particles, histories and clock are replaced and can hold any value.
 
-With `repartition=true`, allow a different rank count or physical pencil layout
-on the same global grid. Each destination reads the old rank files intersecting
-its box and restores their fields and marker records before publication. All
-ranks must agree on the restore mode.
+Each rank reads the saved files that intersect its pencil. It checks their digests, fields and
+particles. All ranks compare the thermal and antenna histories with the saved fields before any
+rank changes the model. For an antenna with a finite reservoir, they repeat its last update in
+scratch arrays. All fields keep the saved bits, because no moment, curl, Ohm's law or predictor
+is evaluated.
+
+By default the number of ranks and their pencils must match, and the particles keep their order.
+With `repartition=true` both can differ. All ranks must agree on the mode.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(model::DistributedHybrid, dir; repartition = false)
     return _pencil_hybrid_load_checkpoint!(model, dir, nothing; repartition)

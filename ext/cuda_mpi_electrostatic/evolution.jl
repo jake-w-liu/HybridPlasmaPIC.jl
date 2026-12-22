@@ -64,10 +64,8 @@ mutable struct _ResidentCUDAMPIES{C} <: _CH.CUDAMPIElectrostaticStepper
 end
 
 _dcp_count(slab) = slab.upper - slab.lower + 1
-_dcp_bounds(n, rank, ranks) = (rank * n ÷ ranks + 1, (rank + 1) * n ÷ ranks)
 
 # A layout stores the inclusive upper owned cell of each zero-based rank.
-# The uniform layout reproduces `_dcp_bounds` for every rank.
 _dcp_uniform_layout(n, ranks) = Int[(r + 1) * n ÷ ranks for r = 0:(ranks-1)]
 _dcp_layout_bounds(layout, rank) = (rank == 0 ? 1 : layout[rank] + 1, layout[rank+1])
 _dcp_layout_owner(layout, cell) = searchsortedfirst(layout, cell) - 1

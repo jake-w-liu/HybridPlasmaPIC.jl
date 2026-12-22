@@ -202,7 +202,8 @@ end
     # The uniform construction layout reproduces the closed-form rank bounds.
     for P = 2:5, n = P:24
         layout = ext._dcp_uniform_layout(n, P)
-        @test all(r -> ext._dcp_layout_bounds(layout, r) == ext._dcp_bounds(n, r, P), 0:(P-1))
+        bounds(r) = (r * n ÷ P + 1, (r + 1) * n ÷ P)
+        @test all(r -> ext._dcp_layout_bounds(layout, r) == bounds(r), 0:(P-1))
         @test ext._dcp_check_layout(layout, n, P, 1) === nothing
         n ÷ P >= 2 && @test ext._dcp_check_layout(layout, n, P, 2) === nothing
     end

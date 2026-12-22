@@ -226,8 +226,8 @@ model owns no communicator or plan lifetime. Calls are collective, nonconcurrent
 nearest/gradual only. Migration replaces component leaves while owner objects stay
 stable. Ready operations reject changed local counts; same-count external mutation
 cannot be detected and is unsupported. Reinitialize after external population
-changes. See `docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md` for phase, source, range,
-publication and pending runtime/checkpoint acceptance.
+changes. See `docs/DISTRIBUTED_EMPIC_IMPLEMENTATION.md` for phase, sources, range and
+publication.
 """
 function HybridPlasmaPIC.distributed_empic(
     g::DistributedFourierGrid{T},
@@ -1134,7 +1134,7 @@ nominal negative last_dt/2 offsets. Absolute resolved Gauss/continuity diagnosti
 retain their declared finite FFT/materialized-derivative boundaries; unresolved
 charge/DC and source size are reported separately. No exact conservation or
 cancellation-relative FFT accuracy is asserted. Diagnostics change private work
-only. All numerical/compiler/collective/resource acceptance remains deferred.
+only.
 """
 function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic diagnostics"

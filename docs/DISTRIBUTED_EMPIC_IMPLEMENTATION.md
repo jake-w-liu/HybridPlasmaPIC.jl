@@ -203,8 +203,8 @@ state without another `init_empic!`.
   SHA-256-checked rank file per rank.
 - Must match exactly: precision, global n/L/dx, `c`, mover, shape, mobility,
   common substep count, background charge, neutrality policy and tolerance, `grid_dc = :project`,
-  ordered species q/m. The default mode also requires the same rank count, owned
-  ranges and memory permutation. Local particle counts may change.
+  ordered species q/m. The default mode also requires the same rank count and owned
+  ranges. Local particle counts may change.
 - Saved per rank: eleven arrays (E, B, J components, `rho_n`, `rho_np1`) in
   parent order, every x/v/weight/ID/tag/q/m record, and initialized/primed,
   `last_dt`, time and step. At step 0, J must be zero and the two rho endpoints

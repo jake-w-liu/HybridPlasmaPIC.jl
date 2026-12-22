@@ -154,8 +154,8 @@ policies. Its local populations can start empty.
 
 Particles route to the destination's lower-cell owners with their original
 records, and the three electric field components use their global logical
-indices. Per-species counts and physical neutrality are checked
-collectively. The transferred density must agree bitwise with the exact
+indices. Physical neutrality is checked collectively. The transferred
+density must agree bitwise with the exact
 charge deposition of the routed particles, including the configured
 background. This verifies the relationship between the carried density
 and the particles before publication. The carried electric field stays
@@ -164,8 +164,8 @@ bitwise unchanged.
 The destination keeps its `ParticleSet` objects, field arrays and clock
 references. Local particle ordering can change when ownership changes.
 The source stays usable and the destination takes its initialized and
-primed flags, last step size, time and step count. Real-rank qualification
-of the live transfer remains pending.
+primed flags, last step size, time and step count. The transfer tests
+[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
 
 ## Checkpoint and restart
 
@@ -183,8 +183,8 @@ Both are collective. Save requires an initialized model; do not call
   CIC, schema 2 is TSC and schema 3 is PCS.
 - Must match exactly: precision, shape, global n/L/dx, background charge,
   neutrality policy and tolerance, `grid_dc=:project`, ordered species q/m. The
-  default mode also requires the same rank count, owned ranges and memory
-  permutation. Local particle counts may change.
+  default mode also requires the same rank count and owned ranges. Local
+  particle counts may change.
 - Saved: initialized/primed flags, `last_dt`, time and step; the three E
   components and `rho` in parent memory order; every local
   x/v/weight/ID/tag/q/m record. Plans, caches and scratch are not saved.

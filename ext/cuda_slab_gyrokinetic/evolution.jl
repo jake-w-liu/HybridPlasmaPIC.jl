@@ -71,7 +71,6 @@ end
 
 _cgk_phase(N) = ntuple(_ -> _ch_float(N), 4)
 _cgk_fields(N) = (rho = _ch_float(N), phi = _ch_float(N))
-_cgk_grid(st) = st.configuration.grid
 _cgk_population_arrays(p) = (p.mu, p.weight, p.id, p.tag, p.radius)
 
 function _cgk_positive(x, name)

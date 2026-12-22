@@ -62,8 +62,7 @@ every rank. Time and step start at zero.
 
 `step_maxwell!(model, dt)` is collective. The converted `dt` must be positive,
 equal on every rank and strictly below `maxwell_cfl(model)`. Nearest rounding
-and gradual underflow are required. Physical and private fields must not
-overlap each other or the grid workspace. All three curls write private
+and gradual underflow are required. All three curls write private
 fields; the six physical arrays and the clock are committed only after the
 last collective success, so a recoverable failure leaves the state unchanged
 on every rank.
@@ -81,8 +80,8 @@ Each rank uses one field's worth of send and receive storage and reuses it
 for each component. Only its peer intersections are packed. The source
 stays usable and the destination retains its plan, arrays and clock
 references. Its field values, time and step publish together after all
-ranks validate receipt. An invalid source or overlapping storage rejects
-the collective operation.
+ranks have received their cells. An invalid source rejects the collective
+operation, and so does a model that is both source and destination.
 
 The transfer preserves stored field values, including signed zero. Future
 steps depend on the FFT layout's roundoff. Use the
@@ -129,13 +128,15 @@ scaling and allocation have not been measured.
 rank passes the same directory.
 
 **Format.** A checksummed envelope `pencil_maxwell_manifest.ser` holds a
-schema-1 manifest: discretization policies, precision, global `n`, `L`, `dx`,
-`c`, rank count, time and step, the generation name (prefix
-`_pencil_maxwell_`), ordered rank filenames and each file's SHA-256. Each rank
-file holds its rank, owned logical ranges, memory permutation, parent array
-dimensions and the six field arrays. Plans, communicators and scratch are not
-stored, and no RNG is involved. Files use trusted Julia `Serialization`;
-digests detect corruption but do not authenticate input.
+schema-2 manifest: discretization policies, precision, global `n`, `L`, `dx`,
+`c`, rank count, the cells of every rank, time and step, the generation name
+(prefix `_pencil_maxwell_`), ordered rank filenames and each file's SHA-256.
+Each rank file repeats the configuration and the clock and adds its rank, owned
+logical ranges, memory permutation, parent array dimensions and the six field
+arrays. Plans, communicators and scratch are not stored, and no RNG is
+involved. Files use trusted Julia `Serialization`; digests detect corruption
+but do not authenticate input. Schema 1, which did not record the cells of the
+ranks, is not read.
 
 **Save.** Each rank writes and hashes its own file in a new generation; rank
 zero then publishes the manifest atomically. A failure before publication
@@ -143,7 +144,7 @@ keeps the previous manifest and removes only the new generation's files. A
 failure while cleaning the superseded generation is reported after the new
 checkpoint is already usable. No global field is assembled.
 
-**Restore.** The default requires the same rank layout and memory permutation.
+**Restore.** The default requires the same rank layout.
 All files, digests, shapes and values are validated on every rank before any
 field or clock is overwritten; a recoverable failure leaves the model
 unchanged.
@@ -152,7 +153,7 @@ unchanged.
 policies must match; rank count and ownership may differ. The saved boxes
 must form an exact Cartesian cover of the mesh. Each destination rank reads
 only the files that intersect its pencil, so no field values cross MPI and no
-rank builds a global field. Filesystem traffic is about `2(m+1)B` bytes for a
+rank builds a global field. Filesystem traffic is about `2mB` bytes for a
 file of size `B` read by `m` destinations. Restored fields and time/step are
 bit-exact; later evolution on the new FFT layout agrees numerically, not
 bitwise. Save to a new directory after restoring on a new layout.

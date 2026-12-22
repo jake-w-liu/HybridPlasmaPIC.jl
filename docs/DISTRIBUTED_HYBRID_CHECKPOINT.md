@@ -87,8 +87,8 @@ layout lookups, FFT plans, the communicator and any RNG state.
   `nfloor`. It adds no neutrality, Poisson, projection or div B condition.
 - Restore requires matching precision, shape, physics (including Te, `nfloor`,
   η, conductivity, adiabatic index), grid, ordered species and q/m. The default
-  mode also requires the same rank count, owned ranges and memory permutation.
-  Local particle counts may change, including to zero.
+  mode also requires the same rank count and owned ranges. Local particle
+  counts may change, including to zero.
 - Restore checks checksums, strict keys and types, phase, finite fields,
   `n >= nfloor`, positive-ion particles, lower-cell ownership, and the thermal,
   Joule, gyrotropic or antenna ledgers before anything is published. A failed

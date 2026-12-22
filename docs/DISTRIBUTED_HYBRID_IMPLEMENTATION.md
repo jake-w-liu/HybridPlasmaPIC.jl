@@ -78,8 +78,8 @@ Replacing particles or editing fields between operations without calling
 
 All calls are collective and must run in the same order on every rank, one
 caller at a time, with nearest rounding and gradual underflow. The
-communicator and FFT plan stay caller-owned. Fields, particle arrays and
-private work must not overlap (checked with `Base.mightalias`).
+communicator and FFT plan stay caller-owned. The particle arrays of a model
+must not overlap (checked with `Base.mightalias`).
 
 ## Live repartition
 
@@ -104,8 +104,9 @@ All checks finish before the destination publishes into its existing
 field, particle-owner and clock objects.
 
 The [collisional wrapper checkpoint](DISTRIBUTED_HYBRID_CHECKPOINT.md)
-also preserves the outer collision source. Live transfer qualification
-on real MPI ranks remains pending.
+also preserves the outer collision source. The transfer tests of the
+isothermal model
+[passed on 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50485318274) at `682e983b`.
 
 ## Normalization and numerical map
 

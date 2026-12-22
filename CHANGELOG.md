@@ -803,6 +803,15 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The distributed models share one implementation of each checkpoint check and one restore,
+  which reads any saved layout. A model no longer checks its own private arrays before
+  every step. Checkpoints of the distributed vacuum Maxwell model record the cells of
+  every rank (schema 2), and schema 1 is no longer read.
+  [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
+
+- `load_mpi_checkpoint!` of the replicated hybrid model reads only the current format with
+  generation directories. The flat files of schema 1 are no longer read.
+
 - Exact tie decisions and sums without rationals, with the same results: RK4 stages that
   round to a tie use an error-free expansion, exact product sums take normal products as
   two 32-bit digits, and the native rounding check reads the x86 control register once.

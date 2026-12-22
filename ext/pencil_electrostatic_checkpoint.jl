@@ -166,24 +166,19 @@ end
 """
     load_mpi_checkpoint!(model::DistributedElectrostaticPIC, dir; repartition=false) -> model
 
-Collectively restore cached model policy/q/m and, by default, matching rank
-count and pencil ownership/permutation. Destination physical values and clock/phase
-may be stale; valid ordinary storage/configuration is required. Source checksum,
-typed phase, particles, fields, ownership and original physical neutrality pass
-on all ranks before publication. Local counts may change through fully prepared
-same-type leaves; ParticleSet owners, field arrays and phase Ref identities persist.
-E/rho restore verbatim, without migration or a Poisson solve. Derived lookup/ghost
-and particle/FFT scratch is omitted and reused by later normal staging.
+Collectively restore a checkpoint of [`save_mpi_checkpoint`](@ref). The grid, the policies and
+the charge and mass of every species must match the model. Its present fields, particles and
+clock are replaced and can hold any value.
 
-With `repartition=true`, allow different rank counts or physical-pencil layouts
-of the same global grid. Every destination reads the saved files intersecting its
-owned cells and restores their raw field samples and owned particles without a
-field solve. All ranks must agree on this option. Same-layout loads use the
-original rank-local path by default.
+Each rank reads the saved files that intersect its pencil. It checks their digests, fields and
+particles, and all ranks check the total charge, before any rank changes the model. `E` and `rho`
+keep the saved bits, because no particle moves and no Poisson equation is solved. Particle sets,
+field arrays and clock references keep their identity.
 
-No current-phase agreement, public resizing or late validation occurs on restore.
-Shared-filesystem/exclusive-access, trusted-Serialization and MPI/fatal-resource
-exclusions match save.
+By default the number of ranks and their pencils must match, and the particles keep their order.
+With `repartition=true` both can differ. All ranks must agree on the mode.
+
+The limits on the file system, `Serialization` and MPI failures are those of the save.
 """
 function HybridPlasmaPIC.load_mpi_checkpoint!(
     model::DistributedElectrostaticPIC,
