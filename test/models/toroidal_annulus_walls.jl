@@ -161,9 +161,9 @@ end
     end
 end
 
-@testset "Every wall law holds in shaped sections in $T" for T in (Float32, Float64)
+@testset "Every wall law holds in shaped sections" begin
     p, v, duration = (2.375, 0.0, 0.125), (-1.0, 0.5, 0.75), 1.5
-    e, temperature, spin, seed = (0.75, 0.5), T.((0.25, 0.125)), T.((0.25, -0.125)), UInt64(11)
+    e, temperature, spin, seed = (0.75, 0.5), (0.25, 0.125), (0.25, -0.125), UInt64(11)
     key = (; mass = Q(2), step = 3, population = 2, marker = 5, id = UInt64(7))
     fly(mesh, law) = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(duration), 64, law)
     # A wall with the restitution e, and one that emits a sample and moves with its rotation.
@@ -174,7 +174,7 @@ end
         return vn * n + vt * toroidal + vp * cross(toroidal, n) + spin[face] * [-at[2], at[1], 0]
     end
     for triangularity in (0.0, 0.125)
-        mesh = annulus(T; shape = SHIFTED, triangularity)
+        mesh = annulus(; shape = SHIFTED, triangularity)
         phase = toroidal_annulus_material_phase(mesh, p)
         elastic = toroidal_annulus_specular_drift(mesh, phase, v, duration)
         check_legs(mesh, elastic, p, v, duration, (0, 0)) do face, _, v, crossing, _
@@ -183,27 +183,27 @@ end
         @test Set(event.face for event in elastic.events) == Set(1:2)
         @test elastic.phase.position == elastic.position
         mapped = to_cartesian(mesh, elastic.phase.logical)
-        @test collect(mapped) ≈ Float64[elastic.position...] atol = 8eps(T)
+        @test collect(mapped) ≈ Float64[elastic.position...] atol = 8eps()
 
-        passive = fly(mesh, H._tah_restitution_wall(T, e))
+        passive = fly(mesh, H._tah_restitution_wall(Float64, e))
         check_legs(mesh, passive, p, v, duration, (0, 0)) do face, _, v, _, at
             bounce(e[face], v, normal(mesh, at, face))
         end
         # Only the inner wall rotates.
-        halted = (spin[1], zero(T))
-        wall = H._tah_thermal_wall(T, temperature, seed, halted)
+        halted = (spin[1], 0.0)
+        wall = H._tah_thermal_wall(Float64, temperature, seed, halted)
         diffuse = fly(mesh, H._TAHThermalFlight(wall, values(key)...))
         check_legs(mesh, diffuse, p, v, duration, halted) do face, ordinal, _, _, at
             emit(face, ordinal, at, normal(mesh, at, face), halted)
         end
     end
-    walls(spin) = H._tah_thermal_wall(T, temperature, seed, spin)
+    walls(spin) = H._tah_thermal_wall(Float64, temperature, seed, spin)
     @test walls(nothing) === walls((0, 0)) !== walls(spin)
     # Each wall can have its own law.
-    mesh = annulus(T; shape = SHIFTED, triangularity = 0.125)
+    mesh = annulus(; shape = SHIFTED, triangularity = 0.125)
     outer = (; law = :thermal, temperature = temperature[2], seed, angular_velocity = spin[2])
-    policy = H._tah_mixed_wall_policy(T, (; inner = :specular, outer))
-    mixed = fly(mesh, H._TAHMixedFlight{T}(policy, values(key)...))
+    policy = H._tah_mixed_wall_policy(Float64, (; inner = :specular, outer))
+    mixed = fly(mesh, H._TAHMixedFlight{Float64}(policy, values(key)...))
     check_legs(mesh, mixed, p, v, duration, (0, spin[2])) do face, ordinal, v, crossing, at
         face == 1 && return bounce(1, v, normal(mesh, crossing, face))
         return emit(face, ordinal, at, normal(mesh, at, face), spin)

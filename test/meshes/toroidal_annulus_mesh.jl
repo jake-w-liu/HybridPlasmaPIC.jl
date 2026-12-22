@@ -130,7 +130,14 @@ end
         "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
         "minimum Jacobian is outside" => () -> annulus(minute),
         "maximum Jacobian is outside" =>
-            () -> annulus((; R0 = 1e200, r_outer = 1e199, triangularity = 0.25)),
+            () -> annulus((; R0 = 1e150, r_outer = 1e149, elongation = 1e50, triangularity = 0.25)),
+        # The outer wall comes closer to the axis than the smallest number, 2^-1104.
+        "outer inboard point is outside" => () -> annulus((;
+            R0 = prevfloat(2.0^-1000),
+            r_inner = 2.0^-1001,
+            r_outer = 2.0^-1000,
+            radial_shift = 2.0^-53 + 2.0^-104,
+        )),
     )
     # The outer wall may come close to the axis of the torus.
     @test minimum(annulus((; R0 = 1, radial_shift = 0.25)).R) > 0.25
@@ -157,9 +164,9 @@ end
 @testset "A mesh whose stored geometry was changed is refused" begin
     m = annulus(TRIANGULAR)
     poloidal, toroidal = m._directions
-    function changed(; change...)
-        fields = map(name -> get(change, name, getfield(m, name)), fieldnames(typeof(m)))
-        return () -> to_cartesian(ToroidalAnnulusGrid(fields...), (0.0, 0.0, 0.0))
+    function changed(mesh = m, operation = to_cartesian; change...)
+        fields = map(name -> get(change, name, getfield(mesh, name)), fieldnames(typeof(mesh)))
+        return () -> operation(ToroidalAnnulusGrid(fields...), (0.0, 0.0, 0.0))
     end
     scalars = (
         (; n = (3, 7, 5)),
@@ -180,6 +187,7 @@ end
     check_inputs(
         ("immutable geometry changed" => changed(; change...) for change in scalars)...,
         ("metric cache sizes changed" => changed(; change...) for change in short)...,
+        "immutable geometry changed" => changed(annulus(), to_logical; tau = 6.0),
         "differs from its geometry" => changed(; _directions = nothing),
         "shaped angular cache sizes changed" => changed(; _directions = (poloidal[1:3], toroidal)),
         "radius cache changed" => changed(; r = 1.25 .* m.r),

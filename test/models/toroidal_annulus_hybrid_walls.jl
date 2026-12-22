@@ -2,7 +2,8 @@
 # them the ions fly freely from contact to contact. test/models/toroidal_annulus_walls.jl checks
 # single flights and the wall laws in general positions.
 using HybridPlasmaPIC, Test, Main.TestSupport
-# The code of this file runs too rarely to be worth optimizing.
+# The code of this file runs too rarely to be worth optimizing. Loops avoid compiled code for
+# each type of record.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
 using Base: @trace_compile as @tc
@@ -32,11 +33,11 @@ const CONTACTS = (
 function vertical_flux(mesh, field)
     rings = H._tah_ring_geometry(mesh)
     frames = H._tah_node_frames(mesh, rings)
-    return ntuple(3) do c
-        return map(CartesianIndices(mesh.n)) do node
-            return Float64(rings[node[1], node[2]].J * frames[node].dual[c][3] * Q(field))
-        end
+    beta = (zeros(3, 5, 3), zeros(3, 5, 3), zeros(3, 5, 3))
+    for node in CartesianIndices(mesh.n), c = 1:3
+        beta[c][node] = rings[node[1], node[2]].J * frames[node].dual[c][3] * Q(field)
     end
+    return beta
 end
 
 # Without a field the model starts in its vacuum field, and without options it has no pressure
@@ -131,10 +132,12 @@ end
     # The elongated section with a radial shift and a triangularity has the number 5827.
     @test H._tah_checkpoint_schema(st) == 5827 + schema
     step!(st, ions, h)
-    first_wall = toroidal_annulus_diagnostics(st, ions).material.last_wall
+    first_wall = getfield(toroidal_annulus_diagnostics(st, ions), :material).last_wall
     step!(st, ions, h)
+    # Each law has its own type of diagnostics, and `d.energy` would be compiled for all of them.
     d = toroidal_annulus_diagnostics(st, ions)
-    (; phases, last_wall, cumulative_wall, wall_heat, charge_before_density_rounding) = d.material
+    energy, material = getfield(d, :energy), getfield(d, :material)
+    (; phases, last_wall, cumulative_wall, wall_heat, charge_before_density_rounding) = material
     heats = works = Q(0)
     for contact in CONTACTS
         (; marker, face, step) = contact
@@ -156,9 +159,10 @@ end
     @test cumulative_wall.count == (2, 2)
     @test cumulative_wall.impulse == map(.+, first_wall.impulse, last_wall.impulse)
     @test wall_heat == -heats
-    @test d.energy.total - d.initial_energy == heats + works + sum(cumulative_wall.rounding)
-    @test d.accounting_defect == 0
-    @test charge_before_density_rounding == sum(d.charge)
+    gained = energy.total - getfield(d, :initial_energy)
+    @test gained == heats + works + sum(cumulative_wall.rounding)
+    @test getfield(d, :accounting_defect) == 0
+    @test charge_before_density_rounding == sum(getfield(d, :charge))
 end
 
 @tc @testset "The ions fly between two half turns about the field" begin
@@ -205,8 +209,11 @@ end
 
 # Copy an immutable record with some new values.
 function change(record; changes...)
-    names = fieldnames(typeof(record))
-    return typeof(record)(map(name -> get(changes, name, getfield(record, name)), names)...)
+    new, fields = values(changes), Any[]
+    for name in fieldnames(typeof(record))
+        push!(fields, getfield(isdefined(new, name) ? new : record, name))
+    end
+    return typeof(record)(fields...)
 end
 
 @tc @testset "A wall receipt that was changed by hand is refused" begin
@@ -227,8 +234,9 @@ end
     contact!(st, i; changes...) =
         event!(st, i; contact = change(events(st)[i].contact; changes...))
     function late!(st)
-        (stage, others...), second = st.last_report.stages
-        report!(st; stages = ((change(stage; dt = STEP / 4), others...), second))
+        stages = st.last_report.stages
+        late = change(stages[1][1]; dt = STEP / 4)
+        report!(st; stages = ((late, stages[1][2:4]...), stages[2]))
     end
     function hotter!(st)
         (; heat, rounding) = st.material.history.wall

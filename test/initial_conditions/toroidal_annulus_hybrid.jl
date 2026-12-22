@@ -232,6 +232,7 @@ end
     borrowed = unsafe_wrap(Vector{Float64}, pointer(mesh.op.temp), POINTS)
     fast = ions(27POINTS; m = nextfloat(0.0))
     cool = (; angular_velocity = 1 / 8, ion_temperature = 1e-36, electron_temperature = 0.0)
+    thin_gas = (; ion_density = nextfloat(0.0), electron_temperature = 0.0)
     offset, thin, strength = Base.IdentityUnitRange(2:4), annulus(; R0 = 100.0), nextfloat(0.0)
     contents(p) = (p.x..., p.v..., p.weight, p.id, p.tag)
     before = map(copy, (contents(few)..., contents(p)...))
@@ -253,6 +254,8 @@ end
         "requires 60 existing particles" => () -> cold!(few; particles_per_cell = (2, 1, 1)),
         "roles overlap" => () -> cold!(stored((line, line, copy(line)), copy(line))),
         "overlaps mesh or operator" => () -> cold!(stored(zeroed(), borrowed)),
+        "require grid-precision ordinary 3D host" =>
+            () -> cold!(stored(map(a -> view(a, :), zeroed()), line)),
         "ion_temperature must be positive" => () -> rotating!(p, mesh; ion_temperature = 0.0),
         "must be nonnegative" => () -> rotating!(p, mesh; electron_temperature = -1.0),
         "exceeds its represented range" => () -> rotating!(p, mesh; angular_velocity = 100.0),
@@ -272,6 +275,9 @@ end
         "marker is outside the imported R domain" =>
             () -> canonical!(p, mesh; equilibrium = table(; R = collect(extrema(mesh.R)))),
         "speed must be finite" => () -> canonical!(fast, mesh; ion_temperature = 1e308),
+        "particle weight is outside" => () -> canonical!(p, mesh; thin_gas...),
+        "particle weight is outside" =>
+            () -> canonical!(p, mesh; thin_gas..., angular_velocity = 1 / 8),
         "rotating canonical velocities collapse" => () -> canonical!(p, mesh; cool...),
     )
     @test isequal((contents(few)..., contents(p)...), before)

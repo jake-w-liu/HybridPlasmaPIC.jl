@@ -1,7 +1,8 @@
 # Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct, and
 # reservoirs feed electrons through them.
 using HybridPlasmaPIC, LinearAlgebra, Random, Test
-# The code of this file runs too rarely to be worth optimizing.
+# The code of this file runs too rarely to be worth optimizing. Loops and vectors avoid compiled
+# code for each mesh, function and array type.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
 using Base: @trace_compile as @tc
@@ -11,22 +12,28 @@ const SHAPE = (; elongation = 1.5, Z0 = 0.5, vertical_shift = 0.25, radial_shift
 annulus(triangularity = 0.0) =
     ToroidalAnnulusGrid((3, 5, 3); R0 = 3.0, r_inner = 0.5, r_outer = 1.0, SHAPE..., triangularity)
 const NODES = CartesianIndices((3, 5, 3))
-row(a, node) = [a[c][node] for c = 1:3]
-place(mesh, node) = collect(to_cartesian(mesh, ntuple(d -> mesh.op.coordinates[d][node[d]], 3)))
+const WALLS = (1:3:43, 3:3:45) # The numbers of the nodes on each wall.
+row(a, k) = [a[1][k], a[2][k], a[3][k]]
+function place(mesh, k)
+    (i, j, l), (xi, u, v) = Tuple(NODES[k]), mesh.op.coordinates
+    return collect(to_cartesian(mesh, (xi[i], u[j], v[l])))
+end
 # test/meshes compares the volumes, areas and frames with the documented map.
-volumes(mesh) = [Float64(H._tah_volume(mesh, node)) for node in NODES]
-outward(mesh, node) = (node[1] == 1 ? -1 : 1) * collect(Float64.(H._tah_area_vector(mesh, node)))
+volumes(mesh) = [Float64(H._tah_volume(mesh, node)) for node in vec(NODES)]
+function outward(mesh, k)
+    return (NODES[k][1] == 1 ? -1 : 1) * collect(Float64.(H._tah_area_vector(mesh, NODES[k])))
+end
 
 # The flux density J*dual*B of a magnetic field that is given in space.
 function flux(mesh, field)
     rings = H._tah_ring_geometry(mesh)
     frames = H._tah_node_frames(mesh, rings)
-    return ntuple(3) do c
-        return map(NODES) do node
-            along = dot(frames[node].dual[c], field(place(mesh, node)...))
-            return Float64(rings[node[1], node[2]].J * along)
-        end
+    beta = (zeros(3, 5, 3), zeros(3, 5, 3), zeros(3, 5, 3))
+    for (k, node) in enumerate(NODES), c = 1:3
+        along = dot(frames[node].dual[c], field(place(mesh, k)...))
+        beta[c][node] = rings[node[1], node[2]].J * along
     end
+    return beta
 end
 
 # This field has the current (0, 0, 1/4). Its products with the metric are quadratic in r and
@@ -49,7 +56,8 @@ function plasma(mesh = annulus(); field = curled, pressure = uneven, tracers = f
         ions[2].weight .= 0
         foreach(v -> v .= 0, ions[1].v)
     end
-    beta0, pe0 = flux(mesh, field), [pressure(place(mesh, node)...) for node in NODES]
+    beta0, pe0 = flux(mesh, field), zeros(3, 5, 3)
+    foreach(k -> pe0[k] = pressure(place(mesh, k)...), 1:45)
     reservoirs = (; pressure_reservoir = (BATH, PROFILE), div_atol = 1.0)
     st = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0, reservoirs..., options...)
     return init!(st, ions), ions
@@ -62,12 +70,11 @@ function stamp(mesh, p, i)
         d == 1 || (distance = distance - round.(distance))
         return max.(1 .- abs.(distance) ./ mesh.dx[d], 0)
     end
-    return [hats[1][i] * hats[2][j] * hats[3][k] for i = 1:3, j = 1:5, k = 1:3]
+    return [hats[1][i[1]] * hats[2][i[2]] * hats[3][i[3]] for i in vec(NODES)]
 end
 
 # The electron volume that enters through each node of a wall.
-inflow(mesh, ue, wall) = [max(-dot(row(ue, node), outward(mesh, node)), 0) for node in wall]
-const WALLS = (NODES[1, :, :], NODES[3, :, :])
+inflow(mesh, ue, wall) = [max(-dot(row(ue, k), outward(mesh, k)), 0) for k in wall]
 
 @tc @testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
@@ -79,45 +86,45 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
         (; p.q, p.m, w = p.weight[i], x = [x...], v = row(p.v, i), stamp = stamp(mesh, p, i))
     end
     density = sum(s -> s.q * s.w * s.stamp, markers) ./ V
-    @test n ≈ density rtol = 1e-14
-    for node in NODES
-        x, inside = place(mesh, node), node[1] == 2
-        flow = sum(s -> s.q * s.w * s.stamp[node] * s.v, markers) / V[node]
-        current = inside ? [0, 0, 1 / 4] : row(J, node)
-        gradient = inside ? [x[1] / 32, x[2] / 32, 1 / 32] : row(gradp, node)
-        electrons = (flow - current) / density[node]
-        ohm = -cross(electrons, curled(x...)) - gradient / density[node]
-        normal = normalize(outward(mesh, node))
+    @test vec(n) ≈ density rtol = 1e-14
+    for k = 1:45
+        x, inside = place(mesh, k), NODES[k][1] == 2
+        flow = sum(s -> s.q * s.w * s.stamp[k] * s.v, markers) / V[k]
+        current = inside ? [0, 0, 1 / 4] : row(J, k)
+        gradient = inside ? [x[1] / 32, x[2] / 32, 1 / 32] : row(gradp, k)
+        electrons = (flow - current) / density[k]
+        ohm = -cross(electrons, curled(x...)) - gradient / density[k]
+        normal = normalize(outward(mesh, k))
         # Only the normal electric field remains on a conductor.
         field = inside ? ohm : dot(ohm, normal) * normal
-        got = stack(a -> row(a, node), (Ji, ui, B, J, gradp, ue, Eohm, E))
-        ion = flow / density[node]
+        got = stack([row(a, k) for a in (Ji, ui, B, J, gradp, ue, Eohm, E)])
+        ion = flow / density[k]
         @test got ≈ [flow ion curled(x...) current gradient electrons ohm field] atol = 1e-13
     end
 
     power, tolerance = d.last_endpoint, 1e-12
-    total(a, b) = sum(node -> V[node] * dot(row(a, node), row(b, node)), NODES)
-    push = sum(s -> s.q * s.w * dot(s.v, [sum(s.stamp .* E[c]) for c = 1:3]), markers)
+    total(a, b) = sum(k -> V[k] * dot(row(a, k), row(b, k)), 1:45)
+    push = sum(s -> s.q * s.w * dot(s.v, [dot(s.stamp, vec(E[c])) for c = 1:3]), markers)
     @test power.kinetic_power ≈ push rtol = tolerance
     @test power.particle_work ≈ push rtol = tolerance
     @test power.grid_work ≈ total(Ji, E) rtol = tolerance
     @test power.current_work ≈ total(J, E) rtol = tolerance
     @test power.pressure_work ≈ total(ue, gradp) rtol = tolerance
-    trace, targets = d.grid_boundary_trace, (0.5, PROFILE)
+    trace, targets = d.grid_boundary_trace, (fill(0.5, 15), vec(PROFILE))
     for (face, wall) in enumerate(WALLS)
-        through(a) = [dot(row(a, node), outward(mesh, node)) for node in wall]
+        through(a) = [dot(row(a, k), outward(mesh, k)) for k in wall]
         entering = inflow(mesh, ue, wall)
-        controlled(node) = dot(row(Ji, node) - row(J, node), row(E, node) - row(Eohm, node))
+        controlled = [dot(row(Ji, k) - row(J, k), row(E, k) - row(Eohm, k)) for k in wall]
         @test power.nu[face] ≈ maximum(entering ./ V[wall]) rtol = tolerance
-        source = sum(entering .* (targets[face] .- pe[wall])) * 3 / 2
+        source = dot(entering, targets[face] - pe[wall]) * 3 / 2
         @test power.thermal_controller[face] ≈ source rtol = tolerance
-        @test power.electric_controller[face] ≈ sum(V[wall] .* controlled.(wall)) rtol = tolerance
+        @test power.electric_controller[face] ≈ dot(V[wall], controlled) rtol = tolerance
         # The field of a conductor is normal, so nothing radiates through it.
         @test abs(power.poynting[face]) < tolerance
-        @test power.enthalpy[face] ≈ 5 / 2 * sum(pe[wall] .* through(ue)) rtol = tolerance
+        @test power.enthalpy[face] ≈ 5 / 2 * dot(pe[wall], through(ue)) rtol = tolerance
         @test trace.ion_charge[face] ≈ sum(through(Ji)) rtol = tolerance
         @test trace.total_current[face] ≈ sum(through(J)) atol = tolerance
-        @test trace.electron_number[face] ≈ sum(n[wall] .* through(ue)) rtol = tolerance
+        @test trace.electron_number[face] ≈ dot(n[wall], through(ue)) rtol = tolerance
         @test abs(trace.current_closure_defect[face]) < tolerance
     end
     # With these powers each reservoir of energy balances.
@@ -134,7 +141,7 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
     @test d.energy.kinetic == kinetic && d.energy.total == sum(Tuple(d.energy)[1:3])
     @test d.energy.magnetic ≈ total(B, B) / 2 rtol = tolerance
     @test d.snapshot_magnetic_energy ≈ total(B, B) / 2 rtol = tolerance
-    @test d.energy.electron ≈ sum(V .* pe) * 3 / 2 rtol = tolerance
+    @test d.energy.electron ≈ dot(V, vec(pe)) * 3 / 2 rtol = tolerance
     @test d.deposited_charge ≈ sum(d.charge) rtol = tolerance
     @test d.minimum_density == minimum(n)
     # The section r encloses this volume, and the trapezoidal rule in r adds a little to it.
@@ -177,8 +184,14 @@ end
     @test orbit_error(1 / 4) / orbit_error(1 / 8) ≈ 2^5 rtol = 0.1
 end
 
-const RK4 = (1, 2, 2, 1) .// 6
-integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
+# The integral of a power over a step from its four stages.
+function integral(report, value)
+    stages, total = report.stages, zero(Q)
+    for i = 1:4
+        total += (1, 2, 2, 1)[i] // 6 * value(stages[i])
+    end
+    return Q(report.dt) * total
+end
 
 @tc @testset "A step has fourth order and books every energy" begin
     function run(h, count)
@@ -188,10 +201,13 @@ integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
     end
     h = 2.0^-5
     whole, halves, half, quarters = run(h, 1), run(h / 2, 2), run(h / 2, 1), run(h / 4, 2)
-    parts(st, ions) = (cat(st.beta...; dims = 4), st.fields.pe, stack(ions[1].v), stack(ions[2].x))
-    coarse, fine = parts(whole...) .- parts(halves...), parts(half...) .- parts(quarters...)
-    for (a, b) in zip(coarse, fine)
-        @test norm(a) / norm(b) ≈ 2^5 rtol = 0.05
+    function parts(st, ions)
+        groups = (st.beta, (st.fields.pe,), ions[1].v, ions[2].x)
+        return [vcat(map(vec, group)...) for group in groups]
+    end
+    distances(a, b) = map(norm, parts(a...) - parts(b...))
+    for (coarse, fine) in zip(distances(whole, halves), distances(half, quarters))
+        @test coarse / fine ≈ 2^5 rtol = 0.05
     end
     # Each energy changes by the integral of its power. The error is of fifth order in the
     # quadratic energies. The thermal energy is linear in the pressure and has no error.
@@ -228,7 +244,8 @@ integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
     @test bath.cumulative_external_controller_work == external
     @test bath.combined_accounting_defect == 0
     # A conducting wall keeps its normal flux.
-    @test st.beta[1][[1, 3], :, :] == flux(annulus(), curled)[1][[1, 3], :, :]
+    normal = flux(annulus(), curled)[1]
+    @test all(wall -> st.beta[1][wall] == normal[wall], WALLS)
 end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath

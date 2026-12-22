@@ -1,7 +1,8 @@
 # States of the toroidal annulus that are saved, restored or refused. The other files of this
 # model test its physics.
 using HybridPlasmaPIC, Test, Main.TestSupport
-# The code of this file runs too rarely to be worth optimizing.
+# The code of this file runs too rarely to be worth optimizing. Loops avoid compiled code for
+# each type of record.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
 using Base: @trace_compile as @tc
@@ -42,8 +43,11 @@ end
 
 # Copy an immutable record with some new values.
 function change(record; changes...)
-    names = fieldnames(typeof(record))
-    return typeof(record)(map(name -> get(changes, name, getfield(record, name)), names)...)
+    new, fields = values(changes), Any[]
+    for name in fieldnames(typeof(record))
+        push!(fields, getfield(isdefined(new, name) ? new : record, name))
+    end
+    return typeof(record)(fields...)
 end
 
 @tc @testset "A run restarts bit for bit" begin
