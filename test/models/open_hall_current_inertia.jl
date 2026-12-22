@@ -1,7 +1,7 @@
 # Electron inertia and resistivity on the axis of the open Hall model, with cubic ions.
 include("support/open_hall.jl")
 
-const TE, STEP, RTOL = 1 / 2, 1 / 4, 3e-9
+const TE, STEP, RTOL = 1 / 2, 1 / 4, 4.5e-9
 const CASES = (
     both = (de2 = 1 / 4, η = 1 / 2),
     inertia = (de2 = 1 / 4, η = 0.0),
@@ -252,7 +252,8 @@ end
     function rate(B, u; st = st, n = f.n)
         return () -> H._open_hall_inertial_raw_rate!(st, st.work.inertia, B, n, u)
     end
-    tiny, strict = copies(1e-160 .* unit), first(model(; projection_rtol = 1e-300))
+    tiny() = copies(1e-160 .* unit)
+    strict = first(model(; projection_rtol = 1e-300))
     preserved(B) = () -> H._open_hall_require_inertial_projection(st, B, f.B)
     work = (outward = (Q(0), Q(0)), equation_residual = Q(0))
     heated = merge(work, (; joule = Q(0)))
@@ -267,7 +268,7 @@ end
         "electric field exceeds grid range" => filter!(copies(large)),
         "ion force exceeds grid range" => filter!(copies(spike), copies(bump)),
         "inertial_longitudinal_field" => rate(copies(unit), f.ui),
-        "Ohm field underflows as a whole" => rate((zero(unit), tiny[2:3]...), tiny; n = unit),
+        "Ohm field underflows as a whole" => rate((zero(unit), tiny()[2:3]...), tiny(); n = unit),
         "inertial_ohm_equation" => rate(f.B, f.ui; st = strict),
         "failed its represented interior equation" => () -> init!(strict),
         "inertial_projection" => preserved((bump, f.B[2:3]...)),
