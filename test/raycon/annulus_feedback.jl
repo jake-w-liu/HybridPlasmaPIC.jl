@@ -8,7 +8,7 @@ include("../models/support/saved_states.jl")
 
 # One electron species with the density of its ions in the field of C-Mod. The wave is resonant
 # with deuterium on the magnetic axis. Every ion has a mass, a charge and a part of the density.
-function setup(ions...; T = Float64, shaping...)
+function setup(ions...; T = Float64, temperature = 3.0, shaping...)
     masses, charges, parts = first.(ions), map(ion -> ion[2], ions), last.(ions)
     count = length(ions) + 1
     prob = H.Raycon.RayconProblem(;
@@ -18,7 +18,7 @@ function setup(ions...; T = Float64, shaping...)
         n0 = [1e20; 1e20 .* parts...],
         na = fill(0.9, count),
         nb = fill(1.0, count),
-        t0 = fill(3.0, count),
+        t0 = fill(temperature, count),
         ta = fill(0.9, count),
         tb = fill(1.0, count),
         freq = 60e6,
@@ -145,10 +145,12 @@ end
 # Two opposed beams in every cell, which give the ions a temperature.
 function beams((; mesh), q, m, number_density, temperature)
     T = typeof(mesh.R0)
-    p = ParticleSet{3,T}(2^3 * 2 * 5 * 3; q, m)
-    loading = (; number_density = T(number_density), particles_per_cell = (2, 2, 2))
+    p = ParticleSet{3,T}(2^2 * 2 * 5 * 3; q, m)
+    loading = (; number_density = T(number_density), particles_per_cell = (2, 1, 2))
     load_toroidal_annulus_cold!(p, mesh; loading...)
-    foreach(v -> v .= sqrt(T(temperature / m)) .* (-1) .^ eachindex(v), p.v)
+    # The direction changes twice in every cell along the torus.
+    direction = (-1) .^ floor.(Int, 2 .* p.x[3] ./ mesh.dx[3])
+    foreach(v -> v .= sqrt(T(temperature / m)) .* direction, p.v)
     return p
 end
 const STEP = 1 / 1024
@@ -283,7 +285,7 @@ const JOINT = [
             isempty(walls) && break
             # The first particle reaches the inner wall and the last one the outer wall.
             gap, width = T(2)^-16, case.mesh.L[1]
-            for (slot, xi, wall, far) in ((1, gap, 0, width), (240, width - gap, width, 0))
+            for (slot, xi, wall, far) in ((1, gap, 0, width), (120, width - gap, width, 0))
                 p.x[1][slot] = xi
                 angles = (p.x[2][slot], p.x[3][slot])
                 place(x) = to_cartesian(case.mesh, (T(x), angles...))
@@ -324,7 +326,7 @@ end
 
 @testset "Refused sources" begin
     three, two = setup(HALVES...), setup((4.0, 2.0, 1 / 2))
-    cmod = merge(PLAIN, (; prob = H.Raycon.cmod_parameters()))
+    cold = setup(DEUTERIUM; temperature = 0.0)
     denser = merge(PLAIN, (; prob = setup((2.0, 1.0, 1 / 2)).prob))
     lost = Base.structdiff(SURFACE, (; blend_span = 0))
     surface(; changes...) = (; SURFACE..., changes...)
@@ -344,9 +346,8 @@ end
         "requires flux_surfaces, blend_span" => () -> ions(PLAIN; feedback = lost),
         "one singly charged negative species" => () -> electrons(PLAIN; electron_species = 2),
         "scale must be positive" => () -> electrons(PLAIN; scale = 0),
-        # The density of this plasma vanishes at its edge.
-        "needs positive baseline density" =>
-            () -> electrons(cmod; feedback = surface(; blend_span = (0.1, 1))),
+        "feedback needs positive baseline density" => () -> electrons(cold),
+        "feedback needs positive baseline density" => () -> ions(cold),
         "must be a named tuple" => () -> ions(PLAIN; feedback = (0.4, 64)),
         "one ion and one electron channel" => () -> ions(three),
         "opposite unit charges" => () -> ions(two),

@@ -1,0 +1,540 @@
+# Rays of radio waves in a tokamak, their conversion into other waves and their absorption.
+# Reference numbers come from the original MATLAB program RAYCON (tools/raycon_reference.m).
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+using HybridPlasmaPIC.Raycon
+const R = HybridPlasmaPIC.Raycon
+
+const REFERENCE = Dict(
+    map(eachline(joinpath(@__DIR__, "../reference/raycon_reference.txt"))) do line
+        name, numbers = split(line, '\t')
+        return String(name) => parse.(Float64, split(numbers))
+    end,
+)
+reference(name) = REFERENCE[name]
+value(name) = only(reference(name))
+points(name) = 1:Int(value("$name/npts"))
+# Every number must agree within a part of its reference or within an absolute limit.
+agree(found, expected; options...) =
+    @test all(map((a, b) -> isapprox(a, b; options...), Tuple(found), Tuple(expected)))
+
+# The plasma of Alcator C-Mod with electrons, deuterium and helium-3.
+const CMOD = cmod_parameters()
+const FULL = cmod_parameters(; model = :cld3x3)
+const LAUNCH = (s = 0.4, theta = 0.001, kr = -31.5, kz = 0.0)
+const START = launch_ray(CMOD; LAUNCH...)
+# The fields with one entry for each species, and the arguments of the constructor.
+const SPECIES = (:amass, :acharge, :n0, :na, :nb, :t0, :ta, :tb)
+const ARGUMENTS = (:cnst, :eq, SPECIES..., :freq, :kphi, :model)
+changed(; changes...) =
+    RayconProblem(; (name => getfield(CMOD, name) for name in ARGUMENTS)..., changes...)
+# Polar coordinates around the magnetic axis. The angle turns downwards.
+polar(eq, r, z) = (hypot(r - eq.r0, z), atan(-z, r - eq.r0))
+slope(f, x, h) = (f(x + h) - f(x - h)) / 2h
+# The derivatives of a function of r and z.
+slopes(f, (r, z), h) = slope(x -> f(x, z), r, h), slope(x -> f(r, x), z, h)
+
+@testset "The flux surfaces of the equilibrium" begin
+    eq = CMOD.eq
+    for k in points("solovev")
+        flux = solovev_flux(eq, value("solovev/$k/rho"), value("solovev/$k/theta"); order = 3)
+        found = values(flux)
+        expected = [value("solovev/$k/$name") for name in keys(flux)]
+        agree(found, expected; rtol = 1e-9, atol = 1e-9)
+    end
+    # Each derivative is the slope of the derivative before it.
+    chain = (
+        (:sflx, :dsdr, :dsdz),
+        (:dsdr, :dsdr2, :dsdrz),
+        (:dsdz, :dsdrz, :dsdz2),
+        (:dsdr2, :dsdr3, :dsdr2z),
+        (:dsdz2, :dsdrz2, :dsdz3),
+    )
+    flux(r, z) = solovev_flux(eq, polar(eq, r, z)...; order = 3)
+    for place in ((0.71, -0.02), (0.73, 0.15)), (name, names...) in chain
+        found = slopes((r, z) -> getproperty(flux(r, z), name), place, 1e-6)
+        expected = [getproperty(flux(place...), key) for key in names]
+        agree(found, expected; rtol = name === :sflx ? 1e-7 : 1e-6, atol = 1e-6)
+    end
+    flat = SolovevEquilibrium(; b0 = 1.0, r0 = 1.0, q0 = 1.0, iaspr = 0.3, elong = 0.5)
+    for (shape, s, angle) in ((eq, 0.15, 0.001), (eq, 0.95, -1.2), (eq, 0.95, 3.1), (flat, 0.9, 0))
+        place = map_flux(shape, s, angle)
+        @test solovev_flux(shape, place.rho, angle).sflx ≈ s atol = 1e-10
+        agree(polar(shape, place.r, place.z), (place.rho, angle); atol = 1e-13)
+    end
+    mesh = flux_surface_mesh(eq; ns = 3, nt = 4)
+    @test size(mesh.r) == size(mesh.z) == (3, 5)
+    @test mesh.r[2, 3] == map_flux(eq, mesh.s[2], mesh.theta[3]).r
+    # The search passes a region where the function has no value, and bisects a jump.
+    @test R._fzero_near(x -> x < 0 ? NaN : x - 1, 0.5) ≈ 1 atol = 1e-10
+    @test R._brent(x -> x < 1 / 3 ? -1.0 : 2.0, 0.0, 1.0) ≈ 1 / 3 atol = 1e-10
+end
+
+@testset "The magnetic field and its local axes" begin
+    eq = CMOD.eq
+    basis = [Symbol(:e, a, c) for a in "nbp", c in "rfz"]
+    # The normal of a flux surface has no toroidal component.
+    parts = setdiff(basis, [:enef])
+    for k in points("magnetic")
+        field = magnetic_geometry(eq, value("solovev/$k/rho"), value("solovev/$k/theta"))
+        compare(names; options...) = agree(
+            [getproperty(field, Symbol(name)) for name in names],
+            [value("magnetic/$k/$name") for name in names];
+            options...,
+        )
+        compare(["b"; "dbds"; "dbdt"; "bp"; string.(parts)]; rtol = 1e-7, atol = 1e-9)
+        # MATLAB takes these derivatives from differences, whose rounding errors are larger.
+        rates = ["d$name$d" for name in parts for d in ("dr", "dz")]
+        compare(rates; rtol = 1e-4, atol = 1e-4)
+        compare(["dbds2", "dbdst", "dbdt2"]; rtol = 0.3, atol = 1.0)
+        frame = [getproperty(field, name) for name in basis]
+        @test frame * frame' ≈ I rtol = 1e-12
+    end
+    # The second derivatives of the axes are slopes of the first ones.
+    place = (0.58, -0.12)
+    geometry(r, z) = magnetic_geometry(eq, polar(eq, r, z)...)
+    for name in parts, d in ("dr", "dz")
+        found = slopes((r, z) -> getproperty(geometry(r, z), Symbol(:d, name, d)), place, 1e-6)
+        names = d == "dr" ? ("dr2", "drz") : ("drz", "dz2")
+        expected = [getproperty(geometry(place...), Symbol(:d, name, n)) for n in names]
+        agree(found, expected; rtol = 1e-3, atol = 1e-4)
+    end
+end
+
+@testset "The derivatives of the field strength at scale $scale" for (scale, elong) in (
+    (1e-3, 0.7),
+    (1.0, 1.6),
+    (1e3, 2.3),
+)
+    # Differences with 256 bits leave no visible error of truncation or rounding.
+    eq = SolovevEquilibrium(; b0 = 7.9, r0 = 0.67 * scale, q0 = 2.0, iaspr = 0.22 / 0.67, elong)
+    setprecision(BigFloat, 256) do
+        r0, b0, tall = big(eq.r0), big(eq.b0), big(eq.elong)^2
+        flux = big(eq.psin) / (big(eq.iaspr) * r0^2)^2
+        function strength(r, z)
+            along_r, along_z = flux * r * (2z^2 / tall + r^2 - r0^2), 2flux * r^2 * z / tall
+            return sqrt((b0 * r0)^2 + along_r^2 + along_z^2) / r
+        end
+        h = r0 / big(10)^20
+        for (part, angle) in ((0.1, 0.0), (0.15, 0.7), (0.2, -1.2), (1e-6, 2.0))
+            place = big.(R._sol_coords(eq, eq.r0 * part, angle))
+            first_ones = slopes(strength, place, h)
+            along_r = slopes((r, z) -> slopes(strength, (r, z), h)[1], place, h)
+            along_z = slopes((r, z) -> slopes(strength, (r, z), h)[2], place, h)
+            found = R._dmagnetic(eq, eq.r0 * part, angle)
+            units = eq.b0 ./ (eq.r0, eq.r0, eq.r0^2, eq.r0^2, eq.r0^2)
+            expected = (first_ones..., along_r..., along_z[2])
+            agree(found[1:5] ./ units, Float64.(expected ./ units); rtol = 1e-12, atol = 1e-12)
+        end
+    end
+end
+
+@testset "The dispersion relation" begin
+    for k in points("disp_eig")
+        y = reference("disp_eig/$k/y")
+        agree(dispersion_U(CMOD, y), value("disp_eig/$k/U"); rtol = 1e-6, atol = 1e-8)
+        agree(dispersion_U(FULL, y), value("disp_eig_3x3/$k/U"); rtol = 1e-6, atol = 1e-8)
+        monitors = conversion_monitors(CMOD, y)
+        @test iszero(monitors.mon1)
+        agree(monitors.mon2, reference("disp_eig/$k/mon")[2]; rtol = 1e-6)
+        rates = reference("disp_eig/$k/trj")
+        agree(trajectory_rhs(CMOD, y), rates; rtol = 1e-4, atol = 1e-6 * maximum(abs, rates))
+    end
+    # A small step of the place in meters and of the wave number in 1/m.
+    y, steps = [0.8, 0.05, -31.5, 5.0], (1e-7, 1e-7, 1e-4, 1e-4)
+    along(f, i, h) = slope(x -> f([j == i ? x : y[j] for j = 1:4]), y[i], h)
+    for problem in (CMOD, FULL)
+        core = R._disp_core(problem, y...)
+        axis = polarization(problem, y)
+        @test norm(axis) ≈ 1 rtol = 1e-12
+        @test norm(core.DD * axis - core.U * axis) <= 1e-10 * maximum(abs, core.DD)
+        # The ray moves along (dU/dkr, dU/dkz, -dU/dr, -dU/dz).
+        gradient = [along(z -> dispersion_U(problem, z), i, steps[i]) for i = 1:4]
+        rates = trajectory_rhs(problem, y)
+        agree(rates, [gradient[3:4]; -gradient[1:2]]; rtol = 2e-5, atol = 1e-8)
+        # Neighbouring rays separate by the slopes of these rates.
+        tangent = trajectory_rhs(problem, [y; vec(Matrix(1.0I, 4, 4))])
+        @test tangent[1:4] == rates
+        for i = 1:4
+            column = along(z -> trajectory_rhs(problem, z), i, 10 * steps[i])
+            limit = 1e-6 * maximum(abs, column)
+            agree(tangent[(4i+1):(4i+4)], column; rtol = 5e-3, atol = limit)
+        end
+    end
+    frequency(x) = dispersion_U(changed(; freq = x), y)
+    expected = slope(frequency, CMOD.freq, 1e-7 * CMOD.freq) / 2pi
+    @test dUdomega(CMOD, y) ≈ expected rtol = 1e-5
+    # On the magnetic axis the density has no slope.
+    axis = plasma_profiles(CMOD, 0)
+    @test all(iszero, axis.dLNnds) && axis.dLNnds2 == -2 .* CMOD.na .* CMOD.nb
+    # Every species of a plasma with two species has its own cyclotron frequency.
+    two = changed(; (name => getfield(CMOD, name)[1:2] for name in SPECIES)...)
+    deuterium = cyclotron_frequencies(CMOD, 0.75, 0.0)[2:2]
+    @test cyclotron_frequencies(two, 0.75, 0.0) == deuterium
+end
+
+@testset "The gamma function of a complex number" begin
+    parts = map(name -> reference("cgamma/$name"), ("z_re", "z_im", "g_re", "g_im"))
+    for (x, y, expected...) in zip(parts...)
+        # The reference has no number at the poles.
+        any(isnan, expected) && continue
+        agree(reim(cgamma(complex(x, y))), expected; rtol = 1e-9, atol = 1e-12)
+    end
+    @test cgamma(5) ≈ 24 rtol = 1e-12
+    @test cgamma(1 / 2) ≈ sqrt(pi) rtol = 1e-12
+    @test abs2(cgamma(2.7im)) ≈ pi / (2.7 * sinh(2.7pi)) rtol = 1e-11
+    @test cgamma(-1.4 - 2.2im) ≈ conj(cgamma(-0.4 + 2.2im) / (-1.4 + 2.2im)) rtol = 1e-10
+end
+
+@testset "A ray stays on the dispersion surface" begin
+    agree(START, reference("launch/y0"); rtol = 1e-9, atol = 1e-10)
+    # A launch keeps the given poloidal mode number.
+    y = launch_ray(CMOD; LAUNCH..., theta = 0.5, m = 1)
+    rho, angle = polar(CMOD.eq, y[1], y[2])
+    @test -rho * (y[3] * sin(angle) + y[4] * cos(angle)) ≈ 1 rtol = 1e-10
+    @test abs(dispersion_U(CMOD, START)) < 1e-8 && abs(dispersion_U(CMOD, y)) < 1e-8
+    # MATLAB stored one place after the other.
+    total = Int(value("ray/npts"))
+    places = reshape(reference("ray/y"), 4, total)
+    for i in (total ÷ 2, total)
+        ray = integrate_ray(CMOD, START, 0, reference("ray/t")[i]; detect_conversion = false)
+        @test ray.status === :end_of_span
+        errors = abs.(ray.y[:, end] .- places[:, i]) ./ [1e-5, 1e-5, 1e-3, 1e-3]
+        @test all(<=(1), errors)
+        @test maximum(y -> abs(dispersion_U(CMOD, y)), eachcol(ray.y)) < 1e-4
+    end
+end
+
+@testset "A ray stops where it cannot go on" begin
+    rim = [map_flux(CMOD.eq, 0.999, 0).r, 0, 30, 0]
+    outside = [CMOD.eq.r0 + 1.3 * rho_edge(CMOD.eq), 0, -31.5, 0]
+    coarse = (initial_step = 2e-4, rtol = 1e-12, atol = 1e-14, max_steps = 1)
+    plane = zeros(2, 2)
+    for (y, span, options, status) in (
+        (START, 1e-8, (;), :end_of_span),
+        (START, 5e-2, coarse, :max_steps),
+        (rim, 1e-3, (;), :left_domain),
+        (outside, 1e-3, (;), :left_domain),
+    )
+        ray = integrate_ray(CMOD, y, 0, span; detect_conversion = false, options...)
+        wave = integrate_ray_amplitude(CMOD, y, plane, 0, span; options...)
+        @test ray.status === wave.status === status
+        @test size(ray.y, 2) == length(ray.sigma) && size(wave.y, 2) == length(wave.sigma)
+        # The ray starts inside the rim and moves before it stops.
+        @test (length(ray.sigma) > 1) == (y === rim || span == 1e-8)
+        status === :end_of_span && @test ray.sigma[end] ≈ span rtol = 1e-6
+    end
+    @test integrate_ray(CMOD, [0.75, -0.1, 1e200, 0], 0, 1e-3).status === :nonfinite_rhs
+end
+
+@testset "A wave converts into another one" begin
+    # The determinant, its slopes and the crossing point from MATLAB. Its signs are opposite.
+    velocity, bend = reference("dispertok_zdot"), reference("dispertok_zddot")
+    area = abs(dot(velocity[1:2], bend[3:4]) - dot(velocity[3:4], bend[1:2]))
+    for k in points("dispertok")
+        y, name = reference("dispertok/$k/y"), "dispertok/$k"
+        core = R._detU_core(CMOD, Tuple(y); need2nd = true)
+        agree(core.U, value("$name/Dsp"); rtol = 1e-8)
+        agree(msw_dispersion(CMOD, y), value("$name/Msw"); rtol = 1e-8)
+        agree(cyclotron_frequencies(CMOD, y[1], y[2]), reference("$name/Frq"); rtol = 1e-9)
+        rates = (-core.dUdkr, -core.dUdkz, core.dUdr, core.dUdz)
+        agree(rates, reference("$name/Trj")[1:4]; rtol = 1e-6)
+        crossing = R._osculating(core, velocity ./ sqrt(area), bend ./ sqrt(area))
+        expected = reference("$name/Mon")
+        agree(log(abs(core.V)), expected[2]; rtol = 1e-9)
+        agree(crossing.eta2, expected[3]; rtol = 1e-8)
+        agree((y .+ 2 .* crossing.zinzst)[[1, 3]], expected[4:5]; rtol = 1e-7)
+        saddle = reference("$name/Sdl")[1:4]
+        limit = 1e-7 * maximum(abs, saddle[3:4])
+        agree(y .+ crossing.zinzst, saddle; rtol = 1e-7, atol = limit)
+    end
+    # MATLAB iterates the polarization to a tolerance of 1e-4.
+    saddle, incoming = Tuple(reference("conversion/zst")), Tuple(reference("conversion/y0"))
+    found = R._conversion_coefficients(CMOD, saddle, incoming)
+    factor = complex(value("conversion/beta_re"), value("conversion/beta_im"))
+    agree((found.tau, abs(found.beta)), (value("conversion/tau"), abs(factor)); rtol = 1e-5)
+    # The sign of an eigenvector is free.
+    @test abs(rem(angle(found.beta) - angle(factor), pi, RoundNearest)) < 1e-4
+    transmitted = reference("conversion/ytrs")
+    limit = 1e-8 * maximum(abs, transmitted[3:4])
+    agree(found.transmitted, transmitted; rtol = 1e-6, atol = limit)
+
+    # The determinant with three components is the product of the eigenvalues.
+    core = R._detU_core(FULL, (0.8, 0.05, -31.5, 5.0))
+    @test core.U ≈ prod(eigvals(Hermitian(core.DD))) rtol = 1e-12
+    rates = map(G -> R._detU_directional(core.DD, G), core.G)
+    agree((core.dUdr, core.dUdz, core.dUdkr, core.dUdkz), rates; rtol = 1e-10, atol = 1e-10)
+    # The iteration does not settle for this matrix.
+    @test abs.(R._power_iterate(ComplexF64[2 0; 0 1])) ≈ [1, 0] atol = 1e-12
+
+    splits = map((CMOD, FULL)) do problem
+        result = trace_rays(problem; LAUNCH..., sigma_span = 2e-2)
+        @test !isempty(result.conversions)
+        @test length(result.rays) == 1 + length(result.conversions)
+        for (j, (; ray, sigma, conversion)) in enumerate(result.conversions)
+            @test is_valid(conversion)
+            # The new ray starts at the same time on the other side of the crossing.
+            child = result.rays[j+1]
+            @test child.parent == ray && child.sigma[1] == sigma
+            @test child.y[:, 1] == collect(conversion.transmitted)
+            far = problem === CMOD ? 1 : abs(dispersion_U(problem, child.y[:, 1] .* 1.05))
+            @test abs(dispersion_U(problem, child.y[:, 1])) < 1e-3 * far
+            # Both waves together carry the energy of the first one.
+            @test 0 < conversion.tau < 1
+            @test abs2(conversion.beta) + conversion.tau^2 ≈ 1 rtol = 1e-10
+        end
+        return first(result.conversions).conversion
+    end
+    # The electrostatic wave is far away, so it changes the numbers by a few percent.
+    parts = map(c -> (c.tau, c.eta2, abs(c.beta)), splits)
+    agree(parts...; rtol = 0.1)
+    @test splits[1].saddle[1] ≈ splits[2].saddle[1] rtol = 1e-3
+    whole = trace_rays(CMOD; LAUNCH..., max_conversions = 0)
+    @test isempty(whole.conversions) && only(whole.rays).status === :end_of_span
+    # A search that leaves the plasma finds no conversion.
+    rim = [map_flux(CMOD.eq, 0.999, 0).r, 0, 30, 0]
+    @test !is_valid(analyze_conversion(CMOD, rim, [1, 0, 0, 0], [0, 0, 1, 0]))
+end
+
+# The matrix by which small shifts of the start change the end of a ray, from Runge-Kutta steps.
+function tangent_map(span, steps)
+    u, h = [START; vec(Matrix(1.0I, 4, 4))], span / steps
+    rate(u) = trajectory_rhs(CMOD, u)
+    for _ = 1:steps
+        a = rate(u)
+        b = rate(u .+ h / 2 .* a)
+        c = rate(u .+ h / 2 .* b)
+        d = rate(u .+ h .* c)
+        u = u .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
+    end
+    return reshape(u[5:20], 4, 4)
+end
+square(W) = [W[1] W[2]; W[2] W[3]]
+
+@testset "The wave front bends as the neighbouring rays do" begin
+    # The second wave passes a focus, near which it is described by its wave numbers.
+    for (front, span, steps, limits) in (
+        ([50.0 5.0; 5.0 30.0], 2e-3, 1000, (1e-4, 1e-6)),
+        ([-2500.0 0.0; 0.0 -2500.0], 6e-3, 3000, (1e-3, 1e-2)),
+    )
+        wave = integrate_ray_amplitude(CMOD, START, front, 0, span; damping = false)
+        @test wave.status === :end_of_span
+        @test (wave.nmaslov > 0) == (front[1] < 0)
+        S = tangent_map(span, steps)
+        spread = S[1:2, 1:2] + S[1:2, 3:4] * front
+        expected = (S[3:4, 1:2] + S[3:4, 3:4] * front) / spread
+        found, power = square(wave.W[:, end]), wave.lnE2[end]
+        if wave.inkspace[end]
+            power -= 2log(2pi) + log(abs(det(found)))
+            found = inv(found)
+        end
+        @test maximum(abs, found .- expected) <= limits[1] * maximum(abs, expected)
+        @test power ≈ -log(abs(det(spread))) atol = limits[2]
+        @test all(iszero, wave.lnP) && all(iszero, wave.dep)
+    end
+    # The front of the antenna follows the flux surface, and the wave stays on the
+    # dispersion surface along it.
+    front = antenna_focusing(CMOD, START)
+    flux = solovev_flux(CMOD.eq, polar(CMOD.eq, START[1], START[2])...; order = 1)
+    tangent, rates = [-flux.dsdz, flux.dsdr], trajectory_rhs(CMOD, START)
+    @test front == front'
+    @test abs(dot(tangent, front, tangent)) <= 1e-10 * norm(front) * norm(tangent)^2
+    @test front * rates[1:2] ≈ rates[3:4] rtol = 1e-6
+end
+
+@testset "The plasma takes the power that the wave loses" begin
+    # At one point the species gain what the wave loses. A cold plasma takes nothing.
+    state = [START; 10; 1; 5; -0.3; 0; 0; 0; 0; -0.7]
+    rates, free = R._amp_rhs(CMOD, state, false, true), R._amp_rhs(CMOD, state, false, false)
+    @test sum(rates[10:12]) ≈ -rates[13] * exp(-0.7) rtol = 1e-12
+    @test rates[13] ≈ rates[8] - free[8] rtol = 1e-12
+    @test rates[13] < 0 == free[13]
+    cold = changed(; t0 = zeros(3))
+    @test all(iszero, R._amp_rhs(cold, state, false, true)[10:13])
+
+    plane, focused = zeros(2, 2), [-2500.0 0.0; 0.0 -2500.0]
+    wave(front; options...) = integrate_ray_amplitude(CMOD, START, front, 0, 8e-3; options...)
+    damped, free = wave(plane), wave(plane; damping = false)
+    # Damping and focusing change the amplitude independently.
+    @test damped.lnE2[end] - free.lnE2[end] ≈ damped.lnP[end] rtol = 1e-4
+    caustic = wave(focused)
+    @test caustic.nmaslov > 0
+    for run in (damped, caustic)
+        @test run.status === :end_of_span
+        @test 1 - 1e-12 <= sum(Rational{BigInt}, run.dep[:, end]) <= 1
+        @test all(>=(0), diff(run.dep; dims = 2))
+    end
+    @test caustic.dep[3, end] ≈ damped.dep[3, end] rtol = 1e-3
+    # Helium takes most of it where the wave has its cyclotron frequency, at R = 0.672 m.
+    electrons, deuterium, helium = damped.dep[:, end]
+    @test helium > electrons > 1e6 * deuterium
+    half = findfirst(>=(helium / 2), damped.dep[3, :])
+    @test 0.65 <= damped.y[1, half] <= 0.72
+    # Without a change of the description the focus stops a wave that still has power.
+    stopped = wave(focused; max_maslov = 0)
+    @test stopped.status === :caustic_failure && sum(stopped.dep[:, end]) < 1 / 2
+end
+
+@testset "The rays keep the launched power, damping = $damping" for damping in (true, false)
+    result = trace_rays(CMOD; LAUNCH..., sigma_span = 2.5e-2, amplitude = true, damping)
+    @test length(result.amplitude) == length(result.rays) > 1
+    kept = map(result.amplitude) do wave
+        @test wave.status in (:end_of_span, :absorbed, :parent_absorbed)
+        return isempty(wave.lnP) ? 0.0 : exp(wave.lnP[end]) + sum(wave.dep[:, end])
+    end
+    @test sum(kept) ≈ 1 rtol = 1e-9
+    @test damping == any(wave -> any(>(0), wave.dep), result.amplitude)
+end
+
+@testset "Normalized units" begin
+    units = cmod_units()
+    di, rate = inertial_length(units), gyrofrequency(units)
+    thermal = units.mi * alfven_speed(units)^2 / (1000 * units.e)
+    eq = CMOD.eq
+    problem = RayconProblem(
+        units;
+        r0 = eq.r0 / di,
+        b0 = eq.b0 / units.B0,
+        eq.iaspr,
+        eq.elong,
+        eq.q0,
+        amass = CMOD.amass .* CMOD.cnst.mp ./ units.mi,
+        n0 = CMOD.n0 ./ units.n0,
+        t0 = CMOD.t0 ./ thermal,
+        CMOD.acharge,
+        CMOD.na,
+        CMOD.nb,
+        CMOD.ta,
+        CMOD.tb,
+        omega = CMOD.omega / rate,
+        kphi = CMOD.kphi * di,
+        cnst = RayconConstants(),
+    )
+    # The preset uses the constants of the package.
+    for given in (problem, cmod_parameters(units)), name in (SPECIES..., :freq, :omega, :kphi)
+        agree(getfield(given, name), getfield(CMOD, name); rtol = 1e-12)
+    end
+    agree((problem.eq.r0, problem.eq.b0, problem.eq.psin), (eq.r0, eq.b0, eq.psin); rtol = 1e-12)
+
+    # A place in units of di and a wave number in units of 1/di.
+    scale = [1 / di, 1 / di, di, di]
+    launch = (; LAUNCH..., kr = LAUNCH.kr * di)
+    start = launch_ray(units, CMOD; launch...)
+    @test start ≈ START .* scale rtol = 1e-12
+    front = [50.0 5.0; 5.0 30.0]
+    antenna = antenna_focusing(CMOD, START) .* di^2
+    @test antenna_focusing(units, CMOD, start) ≈ antenna rtol = 1e-10
+    function same_wave(a, b, rtol)
+        @test a.status === b.status && a.inkspace == b.inkspace
+        isempty(a.sigma) && return nothing
+        @test a.y ≈ b.y .* scale rtol = 1e-9
+        @test a.W ≈ b.W .* map(k -> k ? di^-2 : di^2, b.inkspace)' rtol = rtol
+        @test a.lnE2 ≈ b.lnE2 rtol = rtol
+        @test a.dep ≈ b.dep rtol = rtol
+        return nothing
+    end
+    span = (0, 2e-3)
+    a, b = integrate_ray(units, CMOD, start, span...), integrate_ray(CMOD, START, span...)
+    @test a.status === b.status && a.y ≈ b.y .* scale rtol = 1e-9
+    same_wave(
+        integrate_ray_amplitude(units, CMOD, start, front .* di^2, span...; damping = false),
+        integrate_ray_amplitude(CMOD, START, front, span...; damping = false),
+        1e-9,
+    )
+    options = (sigma_span = 2e-2, amplitude = true)
+    a = trace_rays(units, CMOD; launch..., W0 = front .* di^2, options...)
+    b = trace_rays(CMOD; LAUNCH..., W0 = front, options...)
+    @test map(ray -> ray.parent, a.rays) == map(ray -> ray.parent, b.rays)
+    for (p, q) in zip(a.rays, b.rays)
+        @test p.y ≈ q.y .* scale rtol = 1e-9
+    end
+    foreach((p, q) -> same_wave(p, q, 1e-6), a.amplitude, b.amplitude)
+    for (p, q) in zip(a.conversions, b.conversions)
+        p, q = p.conversion, q.conversion
+        agree((p.tau, p.eta2, p.beta), (q.tau, q.eta2, q.beta); rtol = 1e-9)
+        for name in (:saddle, :incoming, :converted, :transmitted)
+            @test collect(getfield(p, name)) ≈ collect(getfield(q, name)) .* scale rtol = 1e-9
+        end
+    end
+end
+
+@testset "Refused inputs" begin
+    eq, y, plane = CMOD.eq, [0.75, 0.0, -20.0, 0.0], zeros(2, 2)
+    fast = cmod_parameters(; model = :msw1x1)
+    ray(; y = START, from = 0, to = 1e-3, options...) =
+        () -> integrate_ray(CMOD, y, from, to; options...)
+    wave(; y = START, W = plane, to = 1e-3, options...) =
+        () -> integrate_ray_amplitude(CMOD, y, W, 0, to; options...)
+    convert_at(y, velocity, bend; problem = CMOD) =
+        () -> analyze_conversion(problem, y, velocity, bend)
+    flat = (START[1], 0.0, -31.5, 0.0)
+    none = (; (name => Float64[] for name in SPECIES)...)
+    check_inputs(
+        "q0 must be finite and positive" =>
+            () -> SolovevEquilibrium(; b0 = 1, r0 = 1, q0 = 0, iaspr = 0.3, elong = 1),
+        "at least one species" => () -> changed(; none...),
+        "acharge must have one entry per species" => () -> changed(; acharge = [-1.0]),
+        "t0 must be finite" => () -> changed(; t0 = [1, 2, NaN]),
+        "amass must be positive" => () -> changed(; amass = [1, 2, 0]),
+        "n0 must be non-negative" => () -> changed(; n0 = [1, 2, -1]),
+        "exponents nb must be positive" => () -> changed(; nb = zeros(3)),
+        "freq must be finite and positive" => () -> changed(; freq = 0),
+        "kphi must be finite" => () -> changed(; kphi = Inf),
+        "model must be :cld2x2" => () -> changed(; model = :other),
+        "must remain finite in Float64" => () -> changed(; n0 = [1, 2, big(10.0)^400]),
+        "must stay positive in Float64" => () -> changed(; nb = [1, 2, big(10.0)^-400]),
+        "must fit the Float64 rate domain" => () -> changed(; freq = 1e308),
+        "rho must be finite and ≥ 0" => () -> solovev_flux(eq, -0.1, 0),
+        "theta must be finite" => () -> solovev_flux(eq, 0.1, NaN),
+        "order must be 0, 1, 2 or 3" => () -> solovev_flux(eq, 0.1, 0; order = 4),
+        "derivatives require sflxa = 0" => () -> solovev_flux(eq, 0.1, 0; order = 1, sflxa = 1),
+        "singular on the magnetic axis" => () -> solovev_flux(eq, 0, 0; order = 1),
+        "s must be finite and positive" => () -> map_flux(eq, 0, 0),
+        "theta must be finite" => () -> map_flux(eq, 0.5, Inf),
+        "ns ≥ 2 and nt ≥ 4" => () -> flux_surface_mesh(eq; ns = 1),
+        "rho must be finite and positive" => () -> magnetic_geometry(eq, 0, 0),
+        "theta must be finite" => () -> magnetic_geometry(eq, 0.1, NaN),
+        "outside the plasma" => () -> plasma_profiles(CMOD, 1),
+        "outside the temperature profile" => () -> plasma_profiles(changed(; ta = [2, 2, 2]), 0.8),
+        "not bracketed" => () -> R._brent(x -> x + 1, 0.0, 1.0),
+        "not finite at the starting guess" => () -> R._fzero_near(x -> NaN, 1.0),
+        "left the function domain" => () -> R._fzero_near(x -> x == 1 ? 1.0 : NaN, 1.0),
+        "could not bracket a root" => () -> R._fzero_near(x -> 1.0, 1.0),
+        "state must be (r, z, kr, kz)" => () -> dispersion_U(CMOD, y[1:3]),
+        "state must be finite" => () -> dispersion_U(CMOD, y .* NaN),
+        "4 or 20 components" => () -> trajectory_rhs(CMOD, y[1:3]),
+        "supports :cld2x2 and :cld3x3" => () -> trajectory_rhs(fast, y),
+        "no radial wavenumber" => () -> launch_ray(CMOD; LAUNCH..., m = 100),
+        "must be 4-vectors" => convert_at(y, y, y[1:3]),
+        "conversion inputs must be finite" => convert_at(y, y, y .* NaN),
+        "degenerate osculating plane" => convert_at(y, y, y),
+        "analysis requires :cld2x2" =>
+            convert_at(y, [1, 0, 0, 0], [0, 0, 1, 0]; problem = fast),
+        "state must be (r, z, kr, kz)" => ray(; y = y[1:3]),
+        "state must be finite" => ray(; y = y .* NaN),
+        "sigma_end must exceed sigma0" => ray(; to = 0),
+        "rtol and atol must be positive" => ray(; rtol = 0),
+        "initial_step must be positive" => ray(; initial_step = 0),
+        "state must be (r, z, kr, kz)" => wave(; y = y[1:3]),
+        "symmetric 2×2 focusing tensor" => wave(; W = [1.0 2.0; 3.0 4.0]),
+        "initial state must be finite" => wave(; W = plane .* NaN),
+        "sigma_end must exceed sigma0" => wave(; to = 0),
+        "rtol and atol must be positive" => wave(; atol = 0),
+        "caustic thresholds must be positive" => wave(; wmax_x = 0),
+        "initial_step must be positive" => wave(; initial_step = 0),
+        "amplitude state must be finite" => wave(; lnE20 = Inf),
+        "state must be (r, z, kr, kz)" => () -> antenna_focusing(CMOD, y[1:3]),
+        "ill-defined here" => () -> antenna_focusing(CMOD, collect(flat)),
+        "sigma_span must be positive" => () -> trace_rays(CMOD; LAUNCH..., sigma_span = 0),
+        "max_conversions must be ≥ 0" => () -> trace_rays(CMOD; LAUNCH..., max_conversions = -1),
+        "omega must be finite and positive" => () -> RayconProblem(
+            cmod_units();
+            (name => getfield(CMOD, name) for name in SPECIES)...,
+            r0 = 1,
+            iaspr = 0.3,
+            elong = 1,
+            q0 = 1,
+            omega = 0,
+            kphi = 1,
+        ),
+    )
+end
