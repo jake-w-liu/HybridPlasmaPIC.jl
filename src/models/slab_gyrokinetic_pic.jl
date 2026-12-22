@@ -377,7 +377,7 @@ It supports source-free EM, symmetric zero-Larmor perpendicular pairs and
 the fixed- or coupled-finite-ring parallel endpoint exchanges.
 See `docs/SLAB_GYROKINETIC.md` for units, nullspace and acceptance limitations.
 """
-mutable struct SlabGyrokineticPIC{T,G,C,P}
+mutable struct SlabGyrokineticPIC{T,G}
     const g::G
     const owners::Vector{GyrocentreSet{T}}
     const B0::T
@@ -403,8 +403,10 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
     const _lambda::Array{T,3}
     const _gain::T
     const work::_SlabGyroWork{T}
-    const pitch::C
-    const pair::P
+    # All collision laws share one model type. A type of its own for each law would compile
+    # init! and step! again, while a step looks up the law only a few times.
+    const pitch::Union{Nothing,_SlabPitchDiffusion{T}}
+    const pair::Union{Nothing,_SlabPairRelaxation{T}}
     const electromagnetic::Union{Nothing,_SlabGyroEM{T}}
     const mirror::Union{
         Nothing,
@@ -426,7 +428,7 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
     last_report::Union{Nothing,SlabGyrokineticFieldReport{T}}
     const busy::Threads.Atomic{Bool}
 
-    function SlabGyrokineticPIC{T,G,C,P}(
+    function SlabGyrokineticPIC{T,G}(
         g::G,
         owners::Vector{GyrocentreSet{T}},
         B0::T,
@@ -452,8 +454,8 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         _lambda::Array{T,3},
         _gain::T,
         work::_SlabGyroWork{T},
-        pitch::C,
-        pair::P,
+        pitch::Union{Nothing,_SlabPitchDiffusion{T}},
+        pair::Union{Nothing,_SlabPairRelaxation{T}},
         electromagnetic::Union{Nothing,_SlabGyroEM{T}},
         mirror::Union{
             Nothing,
@@ -474,8 +476,8 @@ mutable struct SlabGyrokineticPIC{T,G,C,P}
         last_dt::T,
         last_report::Union{Nothing,SlabGyrokineticFieldReport{T}},
         busy::Threads.Atomic{Bool},
-    ) where {T,G,C,P}
-        return new{T,G,C,P}(
+    ) where {T,G}
+        return new{T,G}(
             g,
             owners,
             B0,
@@ -1115,7 +1117,7 @@ function SlabGyrokineticPIC(
         zeros(Complex{T}, g.n),
         signed_charge ? zeros(Rational{BigInt}, g.n) : nothing,
     )
-    st = SlabGyrokineticPIC{T,typeof(g),typeof(pitch),typeof(pair)}(
+    st = SlabGyrokineticPIC{T,typeof(g)}(
         g,
         owners,
         B,

@@ -825,6 +825,9 @@ records which capabilities have test and CI evidence, and the
   every rank (schema 2), and schema 1 is no longer read.
   [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
 
+- The slab gyrokinetic model has one type for all collision laws. Switching on a law no longer
+  compiles the whole solver again.
+
 - The first particle kick compiles about 5 seconds faster, and a relativistic one 11 seconds
   faster, because the double-double operations of the accuracy checks are called instead of
   inlined. Results and run times are unchanged.
