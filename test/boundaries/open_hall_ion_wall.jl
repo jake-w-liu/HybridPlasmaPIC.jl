@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 once(x) = H._from_exact(Float64, x)
 
 const LENGTHS, STEP, CHARGE, MASS = (2.0, 3.0), 1 / 8, 2.0, 3.0

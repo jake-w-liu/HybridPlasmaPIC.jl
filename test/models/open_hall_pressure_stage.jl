@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Both x faces have half cells. The transverse axes are periodic.
 grid(T) = MixedShockOperators((5, 4, 3), (T(1), T(2), T(3)))

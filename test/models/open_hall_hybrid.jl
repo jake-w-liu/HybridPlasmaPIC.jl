@@ -2,6 +2,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # The cells are unit squares, half as wide at both x faces. With two cells across, every
 # transverse derivative vanishes, and both rows along x obey one-dimensional equations.
