@@ -1,5 +1,7 @@
 # Joining populations and moving particles between the ranks of a decomposed box.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 components(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 

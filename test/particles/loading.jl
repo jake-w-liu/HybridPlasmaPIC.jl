@@ -1,5 +1,7 @@
 # Initial positions, velocities and weights of a population.
 using HybridPlasmaPIC, Random, Statistics, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const N = 4097
 # A sample average lies within five standard errors of the exact one.

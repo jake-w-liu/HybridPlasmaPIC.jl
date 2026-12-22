@@ -1,6 +1,8 @@
 # The accuracy of the Boris kick, and the certificates that admit its plain formula.
 using HybridPlasmaPIC, Random, Test
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/exact_steps.jl")
 
 exact_ratio(factor) = factor isa Number ? Q(factor) : Q(factor.q) / Q(factor.m)
@@ -9,15 +11,15 @@ exact_ratio(factor) = factor isa Number ? Q(factor) : Q(factor.q) / Q(factor.m)
 # charge and mass and asks the certificates first.
 function check_kick(v::NTuple{3,T}, E, B, factor, dt::T) where {T}
     a, qm = (v..., E..., B...), H._boris_native_factor(factor)
-    plain, parts, nodes = call(H._boris_kick_parts, a..., qm, dt, Val(true))
+    plain, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
     exact = exact_kick(v, E, B, exact_ratio(factor), dt)
-    factor isa Number && return check_update(call(boris_kick, a..., qm, dt), plain, exact)
-    scales = call(H._boris_batch_scales, v, E, B, parts[1], 1:1)
-    batch, bound = call(H._boris_batch_admission, parts[1], factor, dt, scales...)
+    factor isa Number && return check_update(boris_kick(a..., qm, dt), plain, exact)
+    scales = H._boris_batch_scales(v, E, B, parts[1], 1:1)
+    batch, bound = H._boris_batch_admission(parts[1], factor, dt, scales...)
     @test !batch || maximum(abs, plain) <= bound
-    first_order = call(H._boris_first_order_accurate, v, E, B, factor, dt)
-    scalar = call(H._boris_accuracy_scalar, plain, parts, nodes, v, E, B, factor, dt)
-    kick = call(H._kick_eval, Val(true), a..., factor, dt)
+    first_order = H._boris_first_order_accurate(v, E, B, factor, dt)
+    scalar = H._boris_accuracy_scalar(plain, parts, nodes, v, E, B, factor, dt)
+    kick = H._kick_eval(Val(true), a..., factor, dt)
     return check_update(kick, plain, exact; batch, first_order, scalar)
 end
 
@@ -72,8 +74,8 @@ end
             @test check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt).kept
         end
         # Input that is not finite spreads as in the plain formula.
-        @test all(isnan, call(boris_kick, T.((NaN, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1))...))
-        @test all(isnan, call(boris_kick, T.((1, 1, 1, 1, 1, 1, 0, 0, 0, Inf, 1))...))
+        @test all(isnan, boris_kick(T.((NaN, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1))...))
+        @test all(isnan, boris_kick(T.((1, 1, 1, 1, 1, 1, 0, 0, 0, Inf, 1))...))
     end
 end
 
@@ -108,17 +110,17 @@ end
             a = (v..., E..., B...)
             for factor in (species(q, m), q / m, species(zero(T), m))
                 qm, ratio = H._boris_native_factor(factor), exact_ratio(factor)
-                _, parts, nodes = call(H._boris_kick_parts, a..., qm, dt, Val(true))
-                exact = last(call(H._boris_kick_parts, Q.(a)..., ratio, Q(dt), Val(true)))
+                _, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
+                exact = last(H._boris_kick_parts(Q.(a)..., ratio, Q(dt), Val(true)))
                 errors = [abs(Q(x) - y) for (x, y) in zip(nodes, exact)]
                 below(x, limits) = all(((e, l),) -> isfinite(l) && e <= Q(l), zip(x, limits))
                 _, coefficient, truezero = H._boris_coefficient(factor, dt, parts[1])
-                radii = call(H._boris_scalar_radii, nodes, v, E, B, coefficient, truezero)
+                radii = H._boris_scalar_radii(nodes, v, E, B, coefficient, truezero)
                 @test below(errors, radii)
                 # An operation with a zero operand has no error.
                 @test all(((x, r),) -> !iszero(x) || iszero(r), zip(exact, radii))
                 largest = map(x -> maximum(abs, x), (v, E, B))
-                bounds = call(H._boris_batch_bounds, parts[1], factor, dt, largest..., coefficient)
+                bounds = H._boris_batch_bounds(parts[1], factor, dt, largest..., coefficient)
                 @test below(abs.(Q.(nodes)), first.(bounds)) && below(errors, last.(bounds))
             end
         end
@@ -132,7 +134,7 @@ end
             q, m, v, E, B, dt = draw(rng, T, kick, angle)
             ratio, normal = H._first_order_factor(species(q, m))
             a = map(H._first_order, (v..., E..., B...))
-            out, _ = call(H._boris_kick_parts, a..., ratio, H._first_order(dt))
+            out, _ = H._boris_kick_parts(a..., ratio, H._first_order(dt))
             exact, scale = exact_kick(v, E, B, Q(q) / Q(m), dt)
             # The certificate allows eps/64 of the scale for all that the estimate omits.
             rest = [abs(Q(x.value) + Q(x.error) - y) for (x, y) in zip(out, exact)]

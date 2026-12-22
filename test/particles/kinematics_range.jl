@@ -2,6 +2,8 @@
 # Euler half steps, full Lorentz steps, and the certificates that admit a batch of particles.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/exact_steps.jl")
 
 const FLOATS = (Float16, Float32, Float64)
@@ -93,11 +95,11 @@ function check_euler(v::NTuple{3,T}, E, B, h::T, factor, mode) where {T}
         @test within(plain, exact, output) && abs(Q(hq) - ratio * Q(h)) <= radius
         @test within(parts[4:6], forward .* (exact .- Q.(v)), kick)
     end
-    first_order = call(H._euler_first_order_accurate, v, E, B, h, factor, hq, Val(mode))
-    scalar = call(H._euler_accuracy_scalar, plain, v, E, B, h, factor, hq)
-    scales = call(H._euler_batch_scales, v, E, B, hq, 1:1, T)
-    batch = call(H._euler_batch_certificate, h, factor, hq, scales...)
-    out = call(H._euler_kick, v, E, B, h, factor, hq, Val(mode))
+    first_order = H._euler_first_order_accurate(v, E, B, h, factor, hq, Val(mode))
+    scalar = H._euler_accuracy_scalar(plain, v, E, B, h, factor, hq)
+    scales = H._euler_batch_scales(v, E, B, hq, 1:1, T)
+    batch = H._euler_batch_certificate(h, factor, hq, scales...)
+    out = H._euler_kick(v, E, B, h, factor, hq, Val(mode))
     return check_update(out, plain, (exact, scale); first_order, scalar, batch)
 end
 

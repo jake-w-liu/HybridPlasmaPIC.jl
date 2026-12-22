@@ -1,5 +1,7 @@
 # Specular reflection at the walls of a half-open box.
 using HybridPlasmaPIC, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 @testset "A wall mirrors the position and turns the normal velocity" begin
     for T in (Float32, Float64)

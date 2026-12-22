@@ -1,6 +1,8 @@
 # Flux-weighted injection of a drifting Maxwellian through one face of a box.
 using HybridPlasmaPIC, Random, Statistics, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # With d = drift/spread, the flux of the particles slower than x*spread is the integral of
 # s*phi(s - d) from 0 to x in units of the spread, where phi is the normal density. Its

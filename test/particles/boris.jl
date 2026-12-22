@@ -1,6 +1,8 @@
 # The Boris push of particles: closed-form orbits, storage and invalid input.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const Q = Rational{BigInt}
 
 # Particles with the given velocities at the position (1, 2, 3).

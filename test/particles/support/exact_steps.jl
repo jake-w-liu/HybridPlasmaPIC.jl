@@ -29,12 +29,6 @@ function check_update(out::NTuple{3,T}, plain, (exact, scale); certificates...) 
     return (; good, kept, certificates...)
 end
 
-"""
-Call without inlining. The guarded updates are long, and every inlined copy would be compiled
-again.
-"""
-call(f, arguments...) = Base.invokelatest(f, arguments...)
-
 species(q, m) = HybridPlasmaPIC._BorisSpeciesFactors(q, m, q / m)
 
 """
