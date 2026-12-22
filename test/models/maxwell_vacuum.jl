@@ -21,7 +21,17 @@ const CASES = (
     ordinary(Float64)...,
     line("Float32, slow light", Float32, 2.0^-70, 2.0^-80, 2.0^-60, 2.0^100),
     line("Float64, slow light", Float64, 2.0^-600, 2.0^-500, 2.0^-200, 2.0^900),
-    line("Float64, fast light", Float64, 2.0^600, 2.0^-500, 2.0^900, 2.0^-200),
+    (;
+        name = "Float64, fast light in wide cells",
+        T = Float64,
+        n = (4,),
+        dx = (2.0^600,),
+        boundaries = (:pec,),
+        c = 2.0^500,
+        part = 2.0^-600,
+        electric = 2.0^900,
+        magnetic = 2.0^-200,
+    ),
     line("Float64, slowest light", Float64, 2.0^-1000, 2.0^-1000, 2.0^-1000, 2.0^1000),
     (;
         name = "Float64, thin and wide cells",
