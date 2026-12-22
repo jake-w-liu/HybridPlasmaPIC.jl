@@ -194,10 +194,8 @@ end
             st -> st.state = put(1.0, :current, :clock, :next_h)(st.state);
             model = last(SCHEMAS)[3],
         ),
-        "below the minimum shared interval" => after(
-            st -> set_empic1d_schedule!(st; species_dt = [1 / 256, 1 / 256]);
-            model = SCHEMAS[2][3],
-        ),
+        "below the minimum shared interval" =>
+            () -> set_empic1d_schedule!(init!(calendar()); species_dt = [1 / 256, 1 / 256]),
         "phase differs from its pending interval" =>
             record(put(raise, :current, :calendar, :next, 1); model = SCHEMAS[2][3]),
         "needs the preceding macro boundary" => record(put(nothing, :previous)),

@@ -269,17 +269,16 @@ end
     @test deadlines(report) == ([1 // 2, 1 // 2], [3 // 4, 3 // 4])
     @test report.last_nominal_species_dt == report.pending_species_dt == (1 / 4, 1 / 4)
 
-    # After a change at t = 13/32 the rest of the step takes 3/32. Twice this time is then
-    # allowed, but it is no multiple of the quantum. A fixed species has no deadline.
-    species = [particles([3 / 32], [1]; q) for q in (1, -1)]
-    push!(species, particles([0], [0]; q = 0))
-    options = (; species_dt = [1 / 2, 1 / 2, 0], event_budget = 8, adaptive_nominal_quantum = 1 / 8)
-    st = step!(init!(stepper(species; mobile = [true, true, false], options...)), 1 / 2)
+    # A neutral particle changes its node at t = 13/32, so the last interval takes 3/32. The next
+    # one may take twice as long, but not on this quantum. A fixed species has no deadline.
+    species = [particles([3 / 32], [1]; q = 0), particles([0], [0]; q = 0)]
+    options = (; species_dt = [1 / 2, 0], event_budget = 8, adaptive_nominal_quantum = 1 / 8)
+    st = step!(init!(stepper(species; mobile = [true, false], options...)), 1 / 2)
     report = look()
-    @test (report.nominal_sample, report.next_nominal_species_dt) == (3 / 16, (1 / 8, 1 / 8, 0))
-    @test [row.species for row in report.last_ngp_macro.decisions] == [1, 2]
-    # The report keeps three intervals and their budget.
-    @test report.last_ngp_macro.publication_costs.report_cells == 4
+    @test (report.nominal_sample, report.next_nominal_species_dt) == (3 / 16, (1 / 8, 0))
+    @test [row.species for row in report.last_ngp_macro.decisions] == [1]
+    # The report keeps two intervals and their budget.
+    @test report.last_ngp_macro.publication_costs.report_cells == 3
 end
 
 @testset "One attempt and an empty step do not change the input" begin
@@ -320,7 +319,7 @@ end
     # budget.
     species, nominal = charged_pair(), (interval = (1 / 2, 0.0), budget = 8)
     species[1].x[1] .= [7 / 2, 0]
-    for (options, entries) in ((;) => 44, (; nominal, pending = (0.0, 0.0)) => 53)
+    for (options, count) in ((;) => 44, (; nominal, pending = (0.0, 0.0)) => 53)
         held = empic1d_ngp_macro(
             grid(),
             species,
@@ -334,7 +333,7 @@ end
         @test held.attempts == 0 && isempty(held.accepted) && held.source_finish == 0
         @test held.phase.owners == [[4, 1], [1]] && held.phase.charge == [-1, 0, 0, 1]
         @test held.phase.species[1].x[1] == [7 / 2, 0] && held.work.kinetic_after == 1
-        @test (held.costs.deposits, held.costs.report_cells) == (3, entries)
+        @test (held.costs.deposits, held.costs.report_cells) == (3, count)
         @test haskey(held, :decisions) == haskey(options, :nominal)
     end
 end
