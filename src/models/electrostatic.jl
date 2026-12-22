@@ -393,11 +393,9 @@ function _espic_poisson_E!(E, ne, n0::T, g::FourierGrid{D,T}) where {D,T}
 end
 
 @inline function _require_espic_electrons(e::ParticleSet{D,T}) where {D,T}
-    q = _require_finite_real("electron charge q", e.q, T)
-    m = _require_finite_real("electron mass m", e.m, T)
-    q == -one(T) ||
+    e.q == -one(T) ||
         throw(ArgumentError("electrostatic PIC requires electron ParticleSet with q = -1"))
-    m == one(T) ||
+    e.m == one(T) ||
         throw(ArgumentError("electrostatic PIC requires electron ParticleSet with m = 1"))
     return nothing
 end
@@ -868,7 +866,6 @@ function electrostatic_diagnostics(es::ElectrostaticPIC{D,T}, species::AbstractV
         throw(ArgumentError("initialize the electrostatic species collection before diagnostics"))
     _espic_require_bound_species(work, species)
     kinetic = kinetic_energy(species)
-    momentum = isempty(species) ? ntuple(_ -> zero(T), 3) : total_momentum(species)
     field = field_energy(es)
     neutralizing = work.neutrality === :neutralize ? -charges.net : zero(charges.net)
     return (
@@ -878,7 +875,7 @@ function electrostatic_diagnostics(es::ElectrostaticPIC{D,T}, species::AbstractV
         net_charge = charges.net + neutralizing,
         deposited_charge = (_exact_rational(es.n0) * length(es.ne) - _exact_float_sum(es.ne)) *
                            prod(_exact_rational, es.g.dx),
-        momentum = momentum,
+        momentum = total_momentum(species),
         kinetic = kinetic,
         field = field,
         total = kinetic + field,
