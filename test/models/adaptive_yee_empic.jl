@@ -8,7 +8,7 @@ include("support/adaptive_yee_empic.jl")
 
 const MEDIA = (("vacuum", _ -> (;)), ("layers", layered))
 
-@testset "A marker follows the Boris path, macro step = $macro" for macro in (nothing, STEP)
+@testset "A marker follows the Boris path, macro step = $long_step" for long_step in (nothing, STEP)
     # The marker has no weight, so that the fields stay as they are.
     E, B, rate = [3.0, 1.0, -2.0], [3.0, -4.0, 12.0], -4.0
     axis = B / 13
@@ -22,9 +22,9 @@ const MEDIA = (("vacuum", _ -> (;)), ("layers", layered))
         periodic = PERIODIC,
         electric = along(topology, E),
         magnetic = flux(topology, _ -> B),
-        multirate_dt = macro,
+        multirate_dt = long_step,
     )
-    count = macro === nothing ? 1 : 2
+    count = long_step === nothing ? 1 : 2
     h = STEP / count
     # In the frame of the drift, each half step turns the velocity by the same angle.
     turned(k) = cos(k * angle) * across - sin(k * angle) * cross(axis, across)
