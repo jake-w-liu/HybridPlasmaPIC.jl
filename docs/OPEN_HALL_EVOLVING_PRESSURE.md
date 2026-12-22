@@ -145,11 +145,12 @@ is `Θᵢ=Uᵢ/Cᵢ` for fixed heat capacity `Cᵢ=Vᵢnᵢ/(γ−1)`. Thus `C�
 of energy per temperature and the face power `K(Θᵢ−Θᵢ₊₁)` has units of
 energy per time.
 
-Each SSP Euler leg transfers `δ K(Θᵢ−Θᵢ₊₁)` from node i to node i+1.
-The amount is subtracted at one endpoint and added at the other.
-The transfer is well-defined when one or both endpoints are cold.
-The scalar diffusion operator owns the internal faces. The separate
-finite bath law controls any x boundary heat.
+Each SSP Euler leg transfers `δ K(Θᵢ−Θᵢ₊₁)` from node i to node i+1. This
+amount is truncated to 128 significant bits. The truncated amount is then
+subtracted at one endpoint and added at the other. The transfer is
+well-defined when one or both endpoints are cold. The scalar diffusion
+operator owns the internal faces. The separate finite bath law controls any
+x boundary heat.
 
 Let `mᵢ` be the number of internal faces at node i. The combined row
 admission for each leg is
@@ -165,13 +166,13 @@ uses the same frozen density and includes both transport and diffusion.
 The pressure discrepancy gate compares the joint endpoints. Only the
 accepted fine SSP stages enter the thermal and face heat receipts.
 
-`electron_pressure.conduction.history` stores exact heat transferred in
-each direction on every internal face. The `last` and `cumulative`
-summaries give signed `face_transfer` (positive to the right), positive
-`nodal_heating` and `nodal_cooling`, and their signed `nodal_net_heat`.
-Both directional transfers are retained if the heat flux reverses within
-a step. The sum of nodal heat gains equals the sum of losses. Pressure
-rounding is included in the common signed `rk_defect`.
+`electron_pressure.conduction.history` stores the exact sums of these
+truncated amounts in each direction on every internal face. The `last` and
+`cumulative` summaries give signed `face_transfer` (positive to the right),
+positive `nodal_heating` and `nodal_cooling`, and their signed
+`nodal_net_heat`. Both directional transfers are retained if the heat flux
+reverses within a step. The sum of nodal heat gains equals the sum of
+losses. Pressure rounding is included in the common signed `rk_defect`.
 
 ### Donor heat entropy
 
@@ -215,14 +216,15 @@ Q_cap = δ A α p_hot sqrt(Θ_hot/mₑ)
 q_limited = q_cl Q_cap/(Q_cap + |q_cl|)
 ```
 
-Both `q_cl` and `Q_cap` are energies transferred over the leg. A
-nonzero classical transfer selects a strictly positive donor temperature
-even when the recipient is cold. Equal temperatures give zero transfer
-without a root evaluation. The scaled, downward-rounded root keeps the
-represented cap positive and bounded by the ideal free-streaming value.
-The same limited energy is subtracted from one node and added to the
-other. The multiplier lies between zero and one, so the classical joint
-row bound still guarantees nonnegative SSP stages.
+Both `q_cl` and `Q_cap` are energies transferred over the leg. A nonzero
+classical transfer selects a strictly positive donor temperature even when
+the recipient is cold. Equal temperatures give zero transfer without a root
+evaluation. The scaled, downward-rounded root keeps the represented cap
+positive and bounded by the ideal free-streaming value. The limited energy
+is truncated to 128 significant bits. The same truncated amount is
+subtracted from one node and added to the other. The multiplier lies between
+zero and one, so the classical joint row bound still guarantees nonnegative
+SSP stages.
 
 Each accepted fine stage records the limited transfer in the existing
 directional heat history. Diagnostics show the represented cap parameters
@@ -241,11 +243,12 @@ and `nothing` to insulate the other. Each finite bath starts with
 W = G(E_b/C_b − Uᵢ/Cᵢ),    G = A g
 ```
 
-and the bath receives the exact opposite power. An Euler leg of duration
-`δ` adds `δW` to the gas node and subtracts it from the reservoir.
-The same leg adds `δG/Cᵢ` to the joint plasma transport and diffusion
-row bound. The reservoir requires `δG/C_b < 1` so its own contribution
-stays strictly positive even with a cold plasma endpoint.
+and the bath receives the opposite power. An Euler leg of duration `δ`
+truncates `δW` to 128 significant bits, adds the result to the gas node and
+subtracts it from the reservoir. The same leg adds `δG/Cᵢ` to the joint
+plasma transport and diffusion row bound. The reservoir requires
+`δG/C_b < 1` so its own contribution stays strictly positive even with a
+cold plasma endpoint.
 
 The SSP pressure and bath use the same opening, midpoint, endpoint and
 blended-midpoint stage inputs within each segment. Both use the same
@@ -255,12 +258,13 @@ compares the coarse and fine bath energy scaled by `nᵢ/C_b`, alongside
 the pressure discrepancy. Only the accepted two-half path contributes
 heat to the receipts.
 
-`electron_pressure.bath.history` gives separate exact inward and
-outward energy by face. Finite bath energy equals its initial inventory
-plus cumulative outward minus inward heat. The stage exchange can warm
-an electron node at zero temperature. [Donor heat entropy](#donor-heat-entropy)
-resolves each transfer. Pressure rounding belongs to the common signed
-`rk_defect`. The bath energy remains exact.
+`electron_pressure.bath.history` gives the separate exact sums of these
+truncated amounts inward and outward by face. Finite bath energy equals its
+initial inventory plus cumulative outward minus inward heat. The stage
+exchange can warm an electron node at zero temperature.
+[Donor heat entropy](#donor-heat-entropy) resolves each transfer. Pressure
+rounding belongs to the common signed `rk_defect`. The bath energy is not
+rounded.
 
 ## Coupled multidimensional warm/cold pressure
 
@@ -368,13 +372,14 @@ wrap. A finite face bath adds its own normal Robin links.
 Singleton axes contribute no links. Two-cell periodic axes keep their
 distinct wrapped paths even when paths have the same endpoint pair.
 
-Every accepted link subtracts and adds the same exact
-`δG(Tᵢ−Tⱼ)`. The sum of its conductances enters the same joint node bound
-as scalar diffusion. The directional heat history lists axial edges
-first, then diagonal edges by increasing axis pair, sign `(-1,+1)` and
-column-major node order. Raw and archive replay rebuild the stage tensors
-and latest accepted exchanges from the opening pressure, density and
-magnetic field. The heat update does not divide by temperature.
+Every accepted link truncates `δG(Tᵢ−Tⱼ)` to 128 significant bits, and
+subtracts and adds the same truncated amount. The sum of its conductances
+enters the same joint node bound as scalar diffusion. The directional heat
+history lists axial edges first, then diagonal edges by increasing axis
+pair, sign `(-1,+1)` and column-major node order. Raw and archive replay
+rebuild the stage tensors and latest accepted exchanges from the opening
+pressure, density and magnetic field. The heat update does not divide by
+temperature.
 
 ### Shared hot-donor cap for the tensor
 
@@ -764,26 +769,24 @@ with finite Robin baths must be first order. This campaign passed at
 
 ## Tests and scope
 
-`test/test_open_hall_limited_heat.jl` checks the saturated field-aligned
-kernel and its unsaturated counterpart against an exact rational oracle, the
-limiter admission rules and a step/checkpoint round trip, with the unsaturated
-model as the stepped reference. `test/test_distributed_mixed_hall_controller.jl`
-runs the native-pencil controller with evolving pressure and an affine
-prescribed face flux. `test/test_open_hall_boundaries.jl` compares the
-thermostat and the fixed, relaxing, finite and prescribed face heat laws with
-small ordinary differential equations, and checks both donor pressure steps with
-a finite bath, scalar conduction, a cold plasma and restart. These cases keep the
-electrons at rest. Beyond the [finite-bath reference](#finite-bath-reference),
-compare a stationary cold node next to a warm node under scalar diffusion.
-Exercise the joint donor and bath loss bounds with simultaneous advection
-and interior transport.
-The capped policy needs separate warm-to-cold, equal-temperature and
+`test/models/open_hall_pressure_stage.jl` compares one centered pressure
+rate with rational arithmetic: advection, every heat conduction law, the
+bath faces, the thermostat and all receipts.
+`test/models/open_hall_pressure_transport.jl` does the same for
+`open_hall_pressure_transport` and for the planar and multidimensional donor
+stages. Two files follow complete steps of moving plasmas, with their
+diagnostics, restarts and rejected steps:
+`test/models/open_hall_centered_pressure.jl` the centered scheme, and
+`test/models/open_hall_donor_pressure.jl` both donor schemes with cold
+cells, conduction and finite baths.
+`test/test_distributed_mixed_hall_controller.jl` runs the native-pencil
+controller with evolving pressure and an affine prescribed face flux. The
+capped policy needs separate warm-to-cold, equal-temperature and
 cap-dominated comparisons. The multidimensional donor needs resolved-axis
 work pairing, two-cell periodic, warm/cold transport, restart and rollback
 qualification. The tensor path also needs diagonal-dominance, oblique-link,
 cold transfer, and oriented checkpoint comparisons. Compare the nodal
 diagnostics with the signed incidence of the saved links on a resolved
 periodic plane and on a two-cell transverse axis with coincident diagonal
-endpoints. The shared tensor
-cap also needs diagonal-area and simultaneous-outflow comparisons.
-Sheath laws remain open.
+endpoints. The shared tensor cap also needs diagonal-area and
+simultaneous-outflow comparisons. Sheath laws remain open.

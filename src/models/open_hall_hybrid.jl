@@ -997,10 +997,13 @@ function _open_hall_make_thermal(
     )
 end
 
-mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: AbstractModel
+# The type depends on the grid only. If the closure, the particle shape, the random numbers and
+# the electron heat were type parameters, every combination of them would compile init!, step!,
+# restarts and diagnostics again. Loops over cells and particles get these parts as arguments.
+mutable struct OpenHallHybrid{D,T,O,C,W} <: AbstractModel
     const op::O
-    const model::M
-    const shape::S
+    const model::HybridModel
+    const shape::ShapeFunction
     const fields::HybridFields{D,T}
     const owners::Vector{_ElectrostaticHostParticle{D,T}}
     const _species_scalars::Vector{Tuple{T,T}}
@@ -1011,9 +1014,9 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
     const targets::NTuple{2,NTuple{2,T}}
     const sat_speeds::NTuple{2,T}
     const controls::C
-    const _configuration::K
-    const rng::R
-    const rng_candidate::R
+    const _configuration::NamedTuple
+    const rng::Random.AbstractRNG
+    const rng_candidate::Random.AbstractRNG
     const alpha::Vector{_OpenHallQ}
     const next_index::Vector{UInt64}
     const initial_next_index::Vector{UInt64}
@@ -1030,7 +1033,7 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
     const last_dt::Base.RefValue{T}
     last_report::Union{Nothing,OpenHallStepReport{T}}
     const work::W
-    const thermal::H
+    const thermal::Any # nothing or an _OpenHallThermal{D,T}
     const ion_boundary::Union{
         Nothing,
         NTuple{2,Symbol},
@@ -1048,8 +1051,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
     function OpenHallHybrid(
         before::Tuple{
             O,
-            M,
-            S,
+            HybridModel,
+            ShapeFunction,
             HybridFields{D,T},
             Vector{_ElectrostaticHostParticle{D,T}},
             Vector{Tuple{T,T}},
@@ -1060,7 +1063,7 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
             NTuple{2,NTuple{2,T}},
             NTuple{2,T},
             C,
-            K,
+            NamedTuple,
         },
         rngs::Tuple{R,R},
         after::Tuple{
@@ -1080,7 +1083,7 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
             Base.RefValue{T},
             Union{Nothing,OpenHallStepReport{T}},
             W,
-            H,
+            Any,
             Union{
                 Nothing,
                 NTuple{2,Symbol},
@@ -1095,8 +1098,8 @@ mutable struct OpenHallHybrid{D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}} <: Abstra
             },
             Bool,
         },
-    ) where {D,T,O,M,R,C,W,K,H,S<:Union{CIC,TSC,PCS}}
-        return new{D,T,O,M,R,C,W,K,H,S}(before..., rngs..., after...)
+    ) where {D,T,O,R<:Random.AbstractRNG,C,W}
+        return new{D,T,O,C,W}(before..., rngs..., after...)
     end
 end
 
@@ -2303,11 +2306,13 @@ end
 function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
-    return _OpenHallWorkspace(
+    hall, projection = MixedHallWorkspace(op), MixedHallProjectionWorkspace(op)
+    axial = Union{Nothing,_OpenHallCurrentInertia{D,T}}
+    return _OpenHallWorkspace{D,T,typeof(hall),typeof(projection),axial}(
         HybridFields{D,T}(op.n),
         HybridFields{D,T}(op.n),
-        MixedHallWorkspace(op),
-        MixedHallProjectionWorkspace(op),
+        hall,
+        projection,
         inertia,
         V(),
         V(),
@@ -2639,11 +2644,8 @@ function _open_hall_pair_duration(h::T, level::Int) where {T}
     return delta, half
 end
 
-_open_hall_magnetic(B, op) = _open_hall_magnetic(B, op, _ExactProductSum(), _ExactProductSum())
 _open_hall_magnetic(B, op, face::_ExactProductSum, interior::_ExactProductSum) =
     prod(_exact_rational, op.dx) * _mixed_qdot(B, B, op, face, interior) / 2
-_open_hall_power(B, rate, op) =
-    _open_hall_power(B, rate, op, _ExactProductSum(), _ExactProductSum())
 _open_hall_power(B, rate, op, face::_ExactProductSum, interior::_ExactProductSum) =
     prod(_exact_rational, op.dx) * _mixed_qdot(B, rate, op, face, interior)
 
@@ -3371,12 +3373,13 @@ function _open_hall_pressure_rate!(
     conduction = thermal.conduction
     conduction isa Union{Nothing,_OpenHallConduction} ||
         throw(ArgumentError("open Hall donor conduction requires the donor pressure step"))
+    flux = thermal.flux::NTuple{D,Array{T,D}}
     for d = 1:D, I in CartesianIndices(pressure)
         value = _open_hall_pressure_flux(pressure[I], ui[d][I], w.J[d][I], w.ninv[I])
         isfinite(value) || throw(_OpenHallRetry(:pressure_flux_range, (axis = d, index = I)))
-        thermal.flux[d][I] = value
+        flux[d][I] = value
     end
-    _mixed_divergence!(thermal.divergence, thermal.flux, op)
+    _mixed_divergence!(thermal.divergence, flux, op)
     transfer, below = nothing, ntuple(_ -> nothing, Val(D))
     ideal_entropy = zero(_OpenHallQ)
     if conduction !== nothing
@@ -3394,7 +3397,7 @@ function _open_hall_pressure_rate!(
         currents = w.J,
         reciprocal = w.ninv,
         gradients = w.gradp,
-        flux = thermal.flux,
+        flux,
         divergence = thermal.divergence,
     )
     totals = _open_hall_pressure_cells!(

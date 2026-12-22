@@ -89,7 +89,6 @@ _open_hall_thermostat_cumulative(history::_OpenHallThermostatHistory) = history.
 
 _open_hall_thermostat_net(::Nothing) = zero(_OpenHallQ)
 _open_hall_thermostat_net(row::_OpenHallThermostatLedger) = row.heating - row.cooling
-_open_hall_thermostat_defect(::Nothing) = zero(_OpenHallQ)
 _open_hall_thermostat_defect(row::_OpenHallThermostatLedger) =
     row.represented - _open_hall_thermostat_net(row)
 

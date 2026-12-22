@@ -801,13 +801,6 @@ _OpenHallPressureSums() = _OpenHallPressureSums(
     return nothing
 end
 
-# Pressure work and electron internal power over the summed cells.
-function _open_hall_pressure_totals(sums, area, gamma_minus_one, H)
-    faces, interior = area * _exact_rational(H[1]), area * _exact_rational(H[2])
-    weighted(pair) = faces * _exact_rational(pair[1]) + interior * _exact_rational(pair[2])
-    return weighted(sums.work), weighted(sums.rate) / gamma_minus_one
-end
-
 # Exact running totals of one rate evaluation. Pairs are per face for the enthalpy trace
 # and per region otherwise.
 struct _OpenHallStageSums

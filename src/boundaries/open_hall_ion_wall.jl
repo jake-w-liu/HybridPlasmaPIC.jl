@@ -236,7 +236,6 @@ function _open_hall_ion_wall_add(
     return map(_open_hall_ion_wall_add, a, b)
 end
 
-_open_hall_note_ion_wall!(::Nothing, species, momentum, path) = nothing
 function _open_hall_note_ion_wall!(ledger, species, momentum, path)
     haskey(path, :contacts) || return nothing
     for side = 1:2
@@ -460,7 +459,6 @@ _open_hall_wall_loss(exits, wall, rows) = exits
 
 _open_hall_wall_row_impulse(row::_OpenHallIonWall) = row.normal_impulse
 _open_hall_wall_row_impulse(row::_OpenHallPartialIonWall) = row.reflection.normal_impulse
-_open_hall_normal_wall_impulse(::Nothing) = zero(Rational{BigInt})
 _open_hall_normal_wall_impulse(ledger) =
     sum(_open_hall_wall_row_impulse, ledger; init = zero(Rational{BigInt}))
 _open_hall_normal_wall_impulse(::Nothing, species) = zero(Rational{BigInt})

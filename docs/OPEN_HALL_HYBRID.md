@@ -364,11 +364,10 @@ The payload schema depends on the shape and thermal policy
 | Multidimensional donor pressure with finite-capacity Robin faces, with optional scalar diffusion | 533 | 534 |
 | Multidimensional donor pressure with finite-capacity Robin faces and positive-stencil tensor diffusion | 1557 | 1558 |
 
-PCS adds 2048 to the corresponding CIC schema, preserving all wall and thermal
-policy offsets. Axial current inertia adds 8192 and Ohmic induction adds
-32768. `test/test_open_hall_hybrid.jl` checks the cubic deposit and gather on a
-2D grid against the closed-form spline, and raw and archive restart of the
-isothermal model.
+PCS adds 2048 to the corresponding CIC schema, preserving all wall and
+thermal policy offsets. Axial current inertia adds 8192 and Ohmic induction
+adds 32768. `test/models/open_hall_checkpoint_schema.jl` checks these
+numbers.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
@@ -445,11 +444,15 @@ interior, 0.983–1.000 at the faces, 1.522–1.553 in the SBP norm and
 
 ## Tests
 
-`test/test_open_hall_hybrid.jl` covers the isothermal CIC model (including
-save, load and archive round trips), the mixed operator identities, projection
-and SAT control. `test/test_open_hall_limited_heat.jl` covers flux-limited
-aligned heat with CIC and TSC, including restart.
-`test/test_open_hall_boundaries.jl` compares specular, partly absorbing and
-sheathed ion faces with exact flights, including repeated reflections, the
-contact limit and restart. Wall qualification still needs exact final-time
-ties, a newborn return exit and archive continuation.
+`test/models/open_hall_hybrid.jl` follows two steps of the isothermal model
+with TSC ions, reservoirs, a reflecting face and the SAT penalty. It
+compares fields, ions and receipts with independent equations, and repeats
+the first step in three dimensions and single precision. It also checks the
+diagnostics, both restart formats, damaged checkpoints and rejected steps.
+`test/models/open_hall_current_inertia.jl` does the same in one row for
+axial current inertia and resistivity with PCS ions.
+`test/boundaries/open_hall_ion_wall.jl` compares specular, partly absorbing
+and sheathed ion faces with exact flights in both precisions, including
+repeated reflections and the contact limit. The tests of the electron
+pressure are listed in
+[Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md#tests-and-scope).

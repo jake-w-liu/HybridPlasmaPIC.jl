@@ -162,7 +162,6 @@ end
 
 _open_hall_donor_bath_inward(::Nothing) = zero(_OpenHallQ)
 _open_hall_donor_bath_inward(heat::Tuple) = sum(heat)
-_open_hall_donor_bath_inward(heat::_OpenHallPlanarBathLedger) = -_open_hall_bath_outward(heat)
 
 _open_hall_donor_bath_blend(::Nothing, ::Nothing) = nothing
 function _open_hall_donor_bath_blend(opening::Tuple, endpoint::Tuple)

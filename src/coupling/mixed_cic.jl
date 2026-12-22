@@ -97,14 +97,14 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     return nothing
 end
 
-function _open_hall_gather!(st::OpenHallHybrid{D,T}, ps, fields) where {D,T}
+_open_hall_gather!(st::OpenHallHybrid, ps, fields) = _open_hall_gather!(st, st.shape, ps, fields)
+function _open_hall_gather!(st::OpenHallHybrid{D,T}, shape::ShapeFunction, ps, fields) where {D,T}
     n = nparticles(ps)
     Ep, Bp = st.work.Ep, st.work.Bp
     for a in (Ep..., Bp...)
         length(a) >= n ||
             throw(DimensionMismatch("open Hall particle gather capacity was not prepared"))
     end
-    shape = st.shape
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     for p = 1:n
         stencil = ntuple(d -> _stencil1d(shape, _particle_cell_position(ps, st.op, d, p)), D)

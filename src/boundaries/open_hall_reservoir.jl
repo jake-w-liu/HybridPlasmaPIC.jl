@@ -63,9 +63,6 @@ end
 
 # Return the first normal exit or a once-rounded retained endpoint. Periodic
 # wrapping composes the complete displacement before one exact mod and round.
-_open_hall_ballistic(position, velocity, age, op::MixedShockOperators) =
-    _open_hall_ballistic(position, velocity, age, op.L)
-
 function _open_hall_ballistic(position, velocity, age, lengths::NTuple{D,T}) where {D,T}
     Q = _exact_rational
     x, vx = Q(position[1]), Q(velocity[1])
