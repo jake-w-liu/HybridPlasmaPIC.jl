@@ -770,25 +770,18 @@ multirate integration, accelerators and MPI remain open.
 
 ## Tests
 
-- `test/test_ionizing_electrostatic.jl`: growth with reservoir debit and
-  newborn phase, late-depletion rollback, empty populations, raw/archive
-  continuation.
-- `test/test_ionizing_maxwellian_bath.jl`: bath admission and schema, exact
-  equality of a cold bath with one stream, the single-removal identity,
-  sampled-rate and depletion statistics, warm-bath exhaustion rejection,
-  raw/archive continuation, and the bath nested in the elastic schema.
-- `test/test_ionizing_neutral_stock_growth.jl`: stored bits, exact totals and
-  restart after 32 and 128 steps of each rounded stage, cold baths that stay
-  cold, the unrounded fallback and rejection of `_v1` files.
-- `test/test_ionization_arithmetic.jl`, `test/test_ionization_growth_alias.jl`:
-  threshold and optical-depth arithmetic, and storage-aliasing guards.
-- `test/test_ionizing_targets.jl`: the collinear recoil example with one target
-  and with streams, the triangular feed pulse over unequal steps, reactions in
-  D1 cells with different drifts at a face and at the seam, signed work,
-  overdraw rollback, recombination rates, residual weights, product motion and
-  radiated energy, donor selection by each reuse policy, the residence budget,
-  and raw/archive continuation for schemas 9–18 and 21–26. The file
-  [passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50462722350) on Julia 1.13.
+The tests compare each step with an independent replay of the same random
+numbers, and every ledger with an exact sum over the particles.
 
-Elastic scattering appears only as the nested record in the bath tests.
-D2/D3 cell stocks have no regression tests yet.
+- `test/integrators/ionizing_electrostatic.jl`: gas at rest, moving, in streams
+  and with a cross-section table, prescribed and recoiling elastic scattering,
+  impact recoil, restarts of schemas 1–8 and 15–18, damaged records and invalid
+  arguments.
+- `test/integrators/ionizing_es_cell_stock.jl`: a neutral stock in each cell, in
+  one to three dimensions, with supply, exhaust and transport.
+- `test/integrators/ionizing_es_maxwellian_target.jl`: warm gas in the box or in
+  each cell, with feed, exhaust and transport, and the bounded size of the
+  stored fractions.
+- `test/integrators/ionizing_es_recombination.jl`: recombination with common and
+  unequal weights, the path of the atoms that it leaves, their ionization under
+  each reuse policy, and restarts of schemas 9–14.

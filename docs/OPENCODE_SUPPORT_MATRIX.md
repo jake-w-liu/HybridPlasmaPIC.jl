@@ -81,7 +81,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 | F23 | `benchmark/open_donor_reference.jl`, `benchmark/open_heat_reference.jl`, [Manufactured induction](OPEN_HALL_HYBRID.md#manufactured-hall-induction), `models/open_hall_*.jl`, `boundaries/open_hall_ion_wall.jl` |
 | F24 | `test_shock*.jl` (includes `test_shock_cn.jl` and `test_shock_cn_fourier_cache.jl`) |
 | F26 | `models/antenna_hybrid.jl`, `diagnostics/ray_tracing.jl`, `raycon/raycon.jl`, `fields/antenna.jl`, `particles/radiation_reaction.jl` |
-| F27 | `test_ionizing_electrostatic.jl`, `test_ionizing_maxwellian_bath.jl`, `test_ionizing_neutral_stock_growth.jl`, `test_ionization_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
+| F27 | `integrators/ionizing_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
 | F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |
 | F31–F33 | `test_cuda_hybrid_host.jl`, `test_cuda_hybrid_device.jl` (device workflow), `test_cuda_mpi_electrostatic_host.jl`, `test_metal_*.jl`, `test_gathered_*_metal.jl`, `test_ngp_metal_boundaries.jl`, `device/*.jl` |
 | F34 | `validation/` cases; `validation/test` checks their references, fits and receipts. Validation runs do not replace CI. |
