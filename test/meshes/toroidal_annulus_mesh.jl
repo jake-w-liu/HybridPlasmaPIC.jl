@@ -12,6 +12,8 @@ const RAISED = (; STRETCHED..., Z0 = 0.5, vertical_shift = 0.25)
 const SHIFTED = (; RAISED..., radial_shift = 0.25)
 const TRIANGULAR = (; SHIFTED..., triangularity = 0.25)
 const SECTIONS = ((;), (; Z0 = 0.5), STRETCHED, RAISED, SHIFTED, TRIANGULAR)
+# This torus comes close to its axis, and its radii lie in three binades.
+const FAT = (; R0 = 21 / 32, r_inner = 1 / 8, r_outer = 5 / 8)
 
 # Equal argument types for all shapes let the constructor be compiled once.
 annulus(section = (;); n = (3, 7, 3), T = Float64) =
@@ -55,6 +57,8 @@ end
         A, geometry = derivative(m, point), H._tah_point_geometry(m, point)
         @test Float64(geometry.J) ≈ -det(A) rtol = tolerance
         @test Float64.(stack(geometry.dual))' * A ≈ I rtol = tolerance
+        # Shaped sections use directions of exactly unit length.
+        @test m._directions === nothing || sum(abs2, geometry.toroidal) == 1
         # The cross section r encloses the volume V(r). The trapezoidal rule in r has an error
         # from the part of dV/dr that is quadratic in r. The sums over the angles are exact.
         slope = m.radial_shift + m.triangularity / 4
@@ -66,21 +70,27 @@ end
 end
 
 @testset "Points map to space and back in $T" for T in (Float32, Float64)
-    points = ((0.125, 0.0, 0.0), (0.25, 0.3, 0.9), (0.375, 0.6, 0.45), (0.0625, 0.95, 0.5))
-    for section in SECTIONS
+    points = (
+        (0.125, 0.0, 0.0),
+        (0.25, 0.3, 0.9),
+        (0.375, 0.6, 0.45),
+        (0.0625, 0.95, 0.5),
+        (0.4375, 0.4375, 0.1875),
+    )
+    for section in (SECTIONS..., map(section -> (; section..., FAT...), SECTIONS[3:6])...)
         m = annulus(section; T)
         for point in points
             x = to_cartesian(m, point)
-            @test collect(x) ≈ place(m, point) rtol = 4eps(T)
+            @test collect(x) ≈ place(m, Float64.(T.(point))) rtol = 4eps(T)
             @test collect(to_logical(m, x)) ≈ collect(point) atol = 16eps(T)
         end
-        section == TRIANGULAR && continue
+        haskey(section, :triangularity) && continue
         # A 3-4-5 triangle around the centre of the circle r = 5/8 has only binary coordinates,
         # so the inverse must return this radius exactly.
         r = 5 / 8
         x = (m.R0 + m.radial_shift * r + 3 / 8, 0.0, m.Z0 + m.vertical_shift * r + m.elongation / 2)
         xi, u, v = to_logical(m, x)
-        @test (xi, v) == (1 / 8, 0)
+        @test (xi, v) == (r - m.r_inner, 0)
         @test abs(u - atan(4, 3) / 2pi) <= 2eps(T)
     end
     # The outermost point, the top, the innermost point and the bottom of the outer wall.
@@ -99,6 +109,14 @@ end
     # The Jacobian of this torus lies between 276r^2 and 790r^2.
     torus(r) =
         annulus((; R0 = 4r, r_inner = r / 2, r_outer = r, elongation = 4, triangularity = 0.25))
+    # The outer wall comes closer to the axis than the smallest number, to 2^-1104.
+    grazing(triangularity) = annulus((;
+        R0 = prevfloat(2.0^-1000),
+        r_inner = 2.0^-1001,
+        r_outer = 2.0^-1000,
+        radial_shift = 2.0^-53 + 2.0^-104,
+        triangularity,
+    ))
     check_inputs(
         "requires Float32 or Float64" => () -> annulus(; T = BigFloat),
         "must be odd and >=3" => () -> annulus(; n = (2, 3, 3)),
@@ -129,19 +147,24 @@ end
                 () -> annulus((; R0 = 2.0^53, r_inner = 1.125, r_outer = 2.5, triangularity)) for
             triangularity in (0.25, 0.375)
         )...,
+        # Here only the inboard points collapse, both to 2^53 + 6.
+        "collapse at a major-radius extremum" => () -> annulus((;
+            R0 = 2.0^53 + 8,
+            r_inner = 1.5,
+            r_outer = 3,
+            radial_shift = 0.25,
+            triangularity = 0.25,
+        )),
         "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
         "minimum Jacobian is outside" => () -> torus(9e-164),
         "maximum Jacobian is outside" => () -> torus(4.8e152),
-        # The outer wall comes closer to the axis than the smallest number, 2^-1104.
-        "outer inboard point is outside" => () -> annulus((;
-            R0 = prevfloat(2.0^-1000),
-            r_inner = 2.0^-1001,
-            r_outer = 2.0^-1000,
-            radial_shift = 2.0^-53 + 2.0^-104,
-        )),
+        "outer inboard point is outside" => () -> grazing(0.0),
+        "inboard radius is outside" => () -> grazing(0.25),
     )
     # Between these limits a torus of any size is accepted.
     @test torus(1.6e-163).n == torus(3.7e152).n == (3, 7, 3)
+    # The centre of an elongated section may move by more than the minor radius.
+    @test annulus((; elongation = 2, vertical_shift = 1.2, triangularity = 0.25)).n == (3, 7, 3)
     # The outer wall may come close to the axis of the torus.
     @test minimum(annulus((; R0 = 1, radial_shift = 0.25)).R) > 0.25
 end
@@ -186,11 +209,14 @@ end
         (; triangularity = 0.5),
         (; tau = 6.0),
     )
+    damaged = annulus()
+    damaged.op.sbp.H[1] *= 2
     short = ((; r = m.r[1:2]), (; R = m.R[:, 1:3]), (; cu = m.cu[1:3]), (; sv = m.sv[1:2]))
     check_inputs(
         ("immutable geometry changed" => changed(; change...) for change in scalars)...,
         ("metric cache sizes changed" => changed(; change...) for change in short)...,
         "immutable geometry changed" => changed(annulus(), to_logical; tau = 6.0),
+        "SBP norm cache changed" => () -> to_cartesian(damaged, (0.0, 0.0, 0.0)),
         "differs from its geometry" => changed(; _directions = nothing),
         "shaped angular cache sizes changed" => changed(; _directions = (poloidal[1:3], toroidal)),
         "radius cache changed" => changed(; r = 1.25 .* m.r),

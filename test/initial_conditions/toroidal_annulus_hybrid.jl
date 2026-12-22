@@ -49,8 +49,8 @@ unit_load(mesh) = load_toroidal_annulus_cold!(ions(POINTS), mesh; number_density
 # The thermal loads place 27 markers at each point of the cold load.
 group(point) = 27 * (point - 1) .+ (1:27)
 
-# Number, place and velocity moments of one group. The velocity components point along e_R,
-# e_phi and e_Z.
+# Number, place, velocity moments and largest radial speed of one group. The velocity components
+# point along e_R, e_phi and e_Z.
 function moments(p, mesh, point)
     markers = group(point)
     x, y, Z = to_cartesian(mesh, ntuple(d -> p.x[d][first(markers)], 3))
@@ -60,7 +60,8 @@ function moments(p, mesh, point)
     number = sum(w)
     mean = v' * w / number
     spread = (v .- mean')' * (w .* (v .- mean')) / number
-    return (; number, R, Z, mean, spread, fourth = sum(w .* vz .^ 4) / number)
+    fourth, fastest = sum(w .* vz .^ 4) / number, maximum(v[:, 1])
+    return (; number, R, Z, mean, spread, fourth, fastest)
 end
 
 # The major radius and the height of a mesh node.
@@ -132,6 +133,8 @@ canonical!(p, mesh; change...) = load_toroidal_annulus_canonical!(p, mesh; CANON
         @test s.number ≈ density * cold.weight[point] rtol = tolerance
         @test s.mean ≈ [0, omega * s.R + shift, 0] atol = tolerance
         @test s.spread ≈ Diagonal([Ti, Ti - shift^2, Ti]) atol = tolerance
+        # The points of the three-point rule lie along e_R, e_phi and e_Z.
+        @test s.fastest ≈ sqrt(3Ti) rtol = tolerance
     end
     for I in CartesianIndices(pressure)
         density, _ = expected(node(mesh, I[1], I[2])...)
@@ -183,7 +186,7 @@ end
 end
 
 @testset "Vacuum and imported fluxes give the documented field" begin
-    mesh = annulus(; SHAPE...)
+    mesh = annulus(; n = (3, 7, 3), SHAPE...)
     rings = H._tah_ring_geometry(mesh)
     frames = H._tah_node_frames(mesh, rings)
     # The physical field at a node, from the metric that test/meshes compares with the map.
@@ -208,15 +211,18 @@ end
         @test field(seed.beta, I) ≈ B rtol = 64eps()
         @test seed.pressure[I] ≈ 2 + psi / 8 rtol = 4eps()
     end
-    # A constant flux leaves the vacuum field, and adding one changes nothing.
-    flux_of(psi) = H._tah_axisymmetric_equilibrium_seed(mesh, table(psi)).beta
+    # A constant flux leaves the vacuum field, and adding one changes nothing. The extrema of
+    # this flux are -1/2 and 1/2.
+    flux_of(psi; options...) =
+        H._tah_axisymmetric_equilibrium_seed(mesh, table(psi; options...)).beta
+    slab(R, Z) = clamp(Z - 1 / 2, -1 / 2, 1 / 2)
     @test flux_of((R, Z) -> 0.5) == vacuum
-    @test flux_of((R, Z) -> linear(R, Z) + 2.0^40) == flux_of(linear)
+    @test flux_of((R, Z) -> slab(R, Z) + 2.0^40) == flux_of(slab)
     # A wall on a flux surface has no normal field.
-    plateau(R, Z) = max(R - 3.75, 0)
-    ridge = table(plateau; R = [1.5, 3.75, 4.5])
-    radial = first(H._tah_axisymmetric_equilibrium_seed(mesh, ridge).beta)
-    @test all(iszero, radial[1, :, :]) && !all(iszero, radial[2, :, :])
+    for slope in (1, 3, 5)
+        radial = first(flux_of((R, Z) -> slope * max(R - 3.75, 0); R = [0.0, 3.75, 4.5]))
+        @test all(iszero, radial[1, :, :]) && !all(iszero, radial[2, :, :])
+    end
 end
 
 @testset "Loads and tables outside their range change nothing" begin
@@ -234,6 +240,8 @@ end
     cool = (; angular_velocity = 1 / 8, ion_temperature = 1e-36, electron_temperature = 0.0)
     thin_gas = (; ion_density = nextfloat(0.0), electron_temperature = 0.0)
     offset, thin, strength = Base.IdentityUnitRange(2:4), annulus(; R0 = 100.0), nextfloat(0.0)
+    seed(mesh, equilibrium) = H._tah_axisymmetric_equilibrium_seed(mesh, equilibrium)
+    slight = (; table()..., pressure = (psi = [-1.0, 10.0], values = [0.0, strength]))
     bent = annulus(; SHAPE...)
     bent.r[2] += 1
     contents(p) = (p.x..., p.v..., p.weight, p.id, p.tag)
@@ -253,6 +261,9 @@ end
         "radius cache changed" => () -> load_toroidal_annulus_cold!(few, bent; number_density = 1),
         "radius cache changed" => () -> toroidal_annulus_vacuum_flux(bent),
         "vacuum primary flux is outside" => () -> toroidal_annulus_vacuum_flux(thin; strength),
+        "imported primary flux is outside" =>
+            () -> seed(thin, table((R, Z) -> 1.0; R = [90.0, 110.0], F = strength)),
+        "imported electron pressure is outside" => () -> seed(mesh, slight),
         "requires three counts" => () -> cold!(few; particles_per_cell = (1, 1)),
         "particles_per_cell[3]" => () -> cold!(few; particles_per_cell = (1, 1, 0)),
         "requires 60 existing particles" => () -> cold!(few; particles_per_cell = (2, 1, 1)),
@@ -260,10 +271,14 @@ end
         "overlaps mesh or operator" => () -> cold!(stored(zeroed(), borrowed)),
         "require grid-precision ordinary 3D host" =>
             () -> cold!(stored(map(a -> view(a, :), zeroed()), line)),
+        "number_density must be positive" => () -> rotating!(p, mesh; number_density = 0.0),
         "ion_temperature must be positive" => () -> rotating!(p, mesh; ion_temperature = 0.0),
+        "ion_temperature must be positive" => () -> canonical!(p, mesh; ion_temperature = 0.0),
         "must be nonnegative" => () -> rotating!(p, mesh; electron_temperature = -1.0),
         "exceeds its represented range" => () -> rotating!(p, mesh; angular_velocity = 100.0),
         "density is outside" => () -> rotating!(p, mesh; angular_velocity = 7.0),
+        "density is outside" =>
+            () -> rotating!(p, mesh; angular_velocity = 1.0, number_density = strength),
         "speed must be finite" => () -> rotating!(fast, mesh; ion_temperature = 1e308),
         "velocities collapse" =>
             () -> rotating!(p, mesh; ion_temperature = 1e-40, electron_temperature = 1.0),

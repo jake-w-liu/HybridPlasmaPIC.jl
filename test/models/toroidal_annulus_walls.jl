@@ -96,13 +96,18 @@ end
         receipt = (; face, wall, outward_sign = -side(face), exact_time = eighth, time = eighth)
         @test hit(middle, (speed, 0.0, 0.0), duration) == receipt
     end
+    # The line of this inboard flight also meets the inner wall, but on the other side.
+    @test hit((13 / 8, 0.0, 0.0), (-1.0, 0.0, 0.0), 3.75).exact_time == (1 // 8, 1 // 8)
     # A toroidal flight leaves where (19/8)^2 + t^2 = (5/2)^2. A vertical one touches the inner
-    # circle, which is no exit, and leaves where (1/4)^2 + (t - 1/8)^2 = (1/2)^2.
+    # circle, which is no exit, and leaves where (1/4)^2 + (t - 1/8)^2 = (1/2)^2. A chord crosses
+    # the outer wall twice, where (47/32)^2 + (t - 15/16)^2 = (3/2)^2.
     toroidal, vertical = (middle, (0.0, 1.0, 0.0)), ((9 / 4, 0.0, -1 / 8), (0.0, 0.0, 1.0))
-    for (flight, offset, square) in ((toroidal, 0, 39 // 64), (vertical, 1 // 8, 3 // 16))
-        exit = hit(flight..., 2.0)
+    chord = (47 / 32, -15 / 16, 0.0), (0.0, 1.0, 0.0)
+    roots = sqrt(big(39)) / 8, (1 + sqrt(big(12))) / 8, (30 - sqrt(big(95))) / 32
+    for (flight, time) in zip((toroidal, vertical, chord), roots)
+        exit = hit(flight..., 1.25)
         (lo, hi), (before, after) = exit.exact_time, exit.time
-        @test exit.wall === :outer && (lo - offset)^2 < square < (hi - offset)^2
+        @test exit.wall === :outer && lo < time < hi
         @test Q(before) <= lo && hi <= Q(after) && after == nextfloat(before)
     end
     @test hit(vertical..., 0.25) === hit(middle, (1.0, 0.0, 0.0), 0.0625) === nothing
@@ -140,6 +145,14 @@ end
         @test c.position == (11 // 5, 0, -3 // 20) && c.outgoing_velocity == T.(velocity)
         @test result.specific_wall_heat == (1 - e^2) * (3 // 5)^2 / 2
     end
+    # At the speed 25/32 this contact comes at 39/100. That is no binary number, but the
+    # components of the new velocity are.
+    slower = first(drift(vertical[1], (0.0, 0.0, 25 / 32), 1.0).events)
+    lo, hi = slower.exact_contact_time
+    @test lo < 39 // 100 < hi && slower.outgoing_velocity == (3 / 4, 0, 7 / 32)
+    # The wall is met after half of a duration that is no binary number either.
+    halfway, _ = H._tah_annular_contact(mesh, Q.(radial[1]), Q.((3 // 8, 0, 0)), Q(2 // 3))
+    @test halfway.exact_time == (1 // 3, 1 // 3)
 
     # A toroidal flight from x = 75/32 meets the outer wall at y = 5*sqrt(31)/32. The y
     # component 1 - 2*(y/R)^2 = 97/128 is a stored number although the time is irrational.
@@ -152,6 +165,11 @@ end
     @test receipt.specific_ion_impulse == impulse && receipt.specific_wall_impulse == .-impulse
     @test receipt.specific_velocity_rounding_work == (sum(abs2, Q.(outgoing)) - 1) / 2
     @test toroidal_annulus_specular_contact(mesh, toroidal..., 0.5) === nothing
+    # From x = 5/2*s the y component becomes v*(2s^2 - 1). For these values it lies in the
+    # middle between two stored numbers, and the one with an even last digit is taken.
+    v, s = T === Float32 ? (1, 7681 // 2^13) : (5 // 4, 65000001 // 2^26)
+    even = toroidal_annulus_specular_contact(mesh, (5 // 2 * s, 0, 0), (0, v, 0), 2)
+    @test even.outgoing_velocity[2] == T(big(v * (2s^2 - 1)))
 
     # This vertical flight takes half its time to the outer wall. One unit in the last place of
     # the time moves the ion by three times the largest height error, so the contact needs a
@@ -164,7 +182,8 @@ end
 end
 
 @testset "Every wall law holds in shaped sections" begin
-    p, v, duration = (2.375, 0.0, 0.125), (-1.0, 0.5, 0.75), 1.5
+    # In the triangular section this flight meets the inner wall at an angle of five degrees.
+    p, v, duration = (1.9375, 0.0, 0.5625), (-0.5, 0.25, -0.625), 1.5
     e, temperature, spin, seed = (0.75, 0.5), (0.25, 0.125), (0.25, -0.125), UInt64(11)
     key = (; mass = Q(2), step = 3, population = 2, marker = 5, id = UInt64(7))
     fly(mesh, law) = H._tah_run_wall_drift(mesh, Q.(p), Q.(v), Q(duration), 64, law)
@@ -265,6 +284,13 @@ end
     end
     # Just below the seam the angle rounds to one, which is the coordinate zero.
     @test phase((Q(19 // 8), -Q(10)^-40, Q(1 // 8))).logical[3] === zero(T)
+    # The logical radius of a point just off the inner wall rounds to that of the wall.
+    r = 1 // 4 + Q(10)^-400
+    near = phase((2 + r * 15 // 16, Q(0), 1 // 8 + r // 8))
+    @test near.wall === :interior && near.logical === (zero(T), zero(T), zero(T))
+    # A flight starts from the exact position.
+    moved = toroidal_annulus_specular_drift(mesh, inside, (0.0, 1.0, 0.0), 1 / 64)
+    @test moved.position == position .+ (0, 1 // 64, 0)
 end
 
 @testset "Flights without a defined contact are refused" begin
@@ -306,8 +332,8 @@ end
         "flight duration must be finite" => () -> fly(point, velocity, Inf),
         "nonnegative and survive conversion" => () -> fly(point, velocity, -1.0),
         "nonnegative and survive conversion" => () -> fly(point, velocity, big"1e-400"),
-        "starts outside the closed annulus" => () -> fly((21 / 8, 0.0, 0.0)),
-        "starts outside the closed annulus" => () -> fly((2.0, 0.0, 0.0)),
+        "starts outside the closed annulus" => () -> fly((nextfloat(5 / 2), 0.0, 0.0)),
+        "starts outside the closed annulus" => () -> fly((prevfloat(9 / 4), 0.0, 0.0)),
         "limit must be a nonnegative Int" => () -> fly(point; max_wall_contacts = -1),
         "contact budget exhausted" => () -> fly(point; max_wall_contacts = 3),
         "specular contact requires a strictly outward" => () -> fly(tangent...),
