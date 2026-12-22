@@ -126,13 +126,13 @@ function check_law(boundary, potential = (nothing, nothing); T = Float64, number
     return run
 end
 
-validate(run) = H._open_hall_validate_ion_wall(
+validate(run, scalars = [(1.0, 1.0), (CHARGE, MASS)]) = H._open_hall_validate_ion_wall(
     run.walls,
     run.ledger,
     run.exits,
     run.extent,
     run.count,
-    [(1.0, 1.0), (CHARGE, MASS)],
+    scalars,
 )
 
 @testset "Every wall law equals the sum over its single contacts" begin
@@ -241,16 +241,25 @@ end
     end
     @test law((:absorbing, 1)) === nothing
     @test law((0, :absorbing); potential = (0, nothing)) == (:specular, :absorbing)
-    # Starting at 1/4, the ion reaches the left wall after 1/4 and every other wall after 2.
+    # Starting at 1/4, the ion reaches the left wall after 1/4 and every other wall after 2. Its
+    # charge and mass are one. Its receipt must be valid even if it uses all allowed contacts.
     function fly(walls, speed)
         ions, ledger = ParticleSet{2,Float64}(0), H._open_hall_empty_ion_wall(walls, 2)
-        ion = ((1 / 4, 0.0), (speed, 0.0, 0.0), 1.0)
-        return H._open_hall_advance_ion!(ledger, 1, ions, ion..., STEP, Q(STEP), LENGTHS, walls)
+        ion, exits = ((1 / 4, 0.0), (speed, 0.0, 0.0), 1.0), [H._OpenHallExchange() for _ = 1:2]
+        box = (STEP, Q(STEP), LENGTHS, walls)
+        moved = H._open_hall_advance_ion!(ledger, 1, ions, ion..., box...)
+        event = H._open_hall_event(ions, moved.weight, moved.velocity)
+        moved.face == 0 || (exits[moved.face] = event)
+        receipt = (; walls, ledger, exits, count = 1, extent = LENGTHS[1])
+        @test validate(receipt, [(1.0, 1.0)]) === nothing
+        return moved
     end
     partial(limit) = law((1 / 2, 1 / 2); limit)
-    sheath(limit) = law((1 / 2, :absorbing); limit, potential = (1, 0))
+    sheath(limit, drop = 1) = law((1 / 2, :absorbing); limit, potential = (drop, 0))
     @test fly(partial(3), -40.0).weight == 1 / 8
     @test fly(sheath(1), -8.0).weight == 1 / 2 && fly(sheath(2), -20.0).face == 2
+    # At the end of the step this ion arrives with exactly the energy 2 of the potential step.
+    @test fly(sheath(1, 2), -2.0).weight == 1
     pair, fraction = "one left and one right face law", "or a fraction in [0, 1]"
     check_inputs(
         "partial ion absorption exceeds" => () -> fly(partial(2), -40.0),
