@@ -60,9 +60,8 @@ closed(flux) = map(pair -> map(face -> zero.(face), pair), flux)
 end
 
 @testset "The flux through insulated walls changes" begin
-    changes = (; b = 0.0), 11, :step, :join, (; d = [0.5, -0.25]), :step
     start = (; walls = INSULATED, b = 0.5, d = [0.25, 0.5])
-    static, changed = follow(start, :step, :step, 7, :split, changes...)
+    static, changed = follow(start, :step, :step, 7, :split, (; b = 0.0), 11, :step, :join)
     report = (:current, :last_step_report)
     refuse(
         static,
@@ -84,6 +83,9 @@ end
         "old regrid endpoint differs" => WARMER,
     )
     check_record(H._ace_series_arrays, changed, SERIES, ((:latest,), (:latest, :report)))
+    # In a file of version 13, this record would also hold voltages.
+    series, st = changed[1].neumann_series, changed[2][1]
+    @test_throws "differs from its schema" H._ace_series_arrays(series, st; composed = true)
     # The total flux belongs to the charge in the box, which stays.
     st, species = static[2]
     more = ((1, 1), (0, 0))

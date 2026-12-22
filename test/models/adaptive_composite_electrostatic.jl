@@ -58,7 +58,7 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
 @testset "Exact motion between $(box[1][1]) and $(box[1][2]) walls" for box in BOXES
     walls, c, options, version = box
     periodic, h = walls .== :periodic, 1 / 4
-    q, m, w = [1, 1, -2], [4, 4, 2], [1 / 2, 0, 1 / 4]
+    q, m, w = [0.6, 0.6, -0.7], [2.4, 2.4, 0.7], [0.7, 0, 0.6]
     X, V = motion(walls)
     # A uniform background loads the nodes like four charges in the middle of the cells.
     charges, points = [q .* w; fill(get(options, :background_charge, 0), 4)], [X; vec(CENTRES)]

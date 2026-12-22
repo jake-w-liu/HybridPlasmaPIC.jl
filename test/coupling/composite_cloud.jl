@@ -39,7 +39,7 @@ const NARROW = YeeTriangularCloud(0.25)
     # population is a tracer without charge.
     species = (
         population(Float32, [0.125, 3.0, 5.0]; weight = [1, 0.75, 0]),
-        population(Float64, [4.3, 7.9, 1.0]; q = -2, weight = [0.5, 3, 0]),
+        population(Float64, [4.3, 7.9, 1.0]; q = -0.3, weight = [0.7, 9, 0]),
     )
     # The widths are smaller than a cell, larger than several cells and larger than the box.
     for cloud in YeeTriangularCloud.((0.25f0, 1.5, 20.0))
@@ -63,12 +63,14 @@ const NARROW = YeeTriangularCloud(0.25)
 end
 
 @testset "The current of a moving cloud takes charge from one node to the next" begin
-    old = (population(Float32, [0.5, 3.0]), population(Float64, [4.25, 6.0]; q = -2))
-    new = (population(Float32, [3.0, 2.875]), population(Float64, [7.5, 6.0]; q = -2))
+    heavy(x) = population(Float64, x; q = -0.3, weight = [0.7, 9])
+    old = (population(Float32, [0.5, 3.0]), heavy([4.25, 6.0]))
+    new = (population(Float32, [3.0, 2.875]), heavy([7.5, 6.0]))
     current = H._sce_cloud_impulse!(similar(MESH.widths), old, new, MESH, NARROW)
     @test charges(new, NARROW) - charges(old, NARROW) == [0; current] - [current; 0]
     # No cloud reaches a wall, so the total current is the change of the dipole moment.
-    @test sum(MESH.widths .* current) == (3 - 0.5) + (2.875 - 3) - 2 * (7.5 - 4.25)
+    dipole = Q(3 - 0.5) + Q(2.875 - 3) - Q(0.3) * Q(0.7) * Q(7.5 - 4.25)
+    @test sum(MESH.widths .* current) == dipole
 end
 
 @testset "Particles are listed by cell and counted at the interfaces that they pass" begin

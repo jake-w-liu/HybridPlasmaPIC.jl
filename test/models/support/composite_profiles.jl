@@ -46,8 +46,8 @@ function works(now, next, s)
 end
 
 function pair(now)
-    species = [ParticleSet{2,Float64}(1; q = 1, m = 2), ParticleSet{2,Float64}(1; q = -2, m = 4)]
-    starts = (4, 0.25, 0.3, 0.4, -0.3), (1 / 2, 0.3, 0.2, -0.5, 0.2)
+    species = [ParticleSet{2,Float64}(1; q, m) for (q, m) in ((0.7, 1.4), (-0.3, 0.6))]
+    starts = (5.9, 0.25, 0.3, 0.4, -0.3), (3.1, 0.3, 0.2, -0.5, 0.2)
     for (ps, (w, start...)) in zip(species, starts)
         foreach((a, value) -> a[1] = value, (ps.x..., ps.v[1:2]...), start)
         ps.weight[1] = now.walls == GROUNDED ? w : 0
@@ -98,6 +98,8 @@ const CHANGES = (
     :neumann_transition,
 )
 const WORKS = (:material_work, :electrode_work, :neumann_work, :residual_work)
+# The report shows no complete records of these changes.
+const RECORDS = (:neumann_series, :material_series, :profile_series, :regrid_witness)
 # What an archive says about the walls, for some file formats.
 const TEXTS = Dict(
     7 => "fixed outward Neumann displacement",
@@ -131,7 +133,7 @@ function follow(start, operations...; program = Dict())
     now, h, saved = merge(START, start), 1 / 16, []
     st, species = model(now, program)
     X, V, rates = [[0.25, 0.3], [0.3, 0.2]], [[0.4, -0.3], [-0.5, 0.2]], [1 / 2, -1 / 2]
-    Q = now.walls == GROUNDED ? [4, -1] : [0, 0]
+    Q = now.walls == GROUNDED ? [0.7 * 5.9, -0.3 * 3.1] : [0, 0]
     moment() = sum(Q .* prod.(X))
     outside() = now.c * moment()
     function kick!()
@@ -178,6 +180,7 @@ function follow(start, operations...; program = Dict())
         operation isa Int || operation == :end || continue
 
         result = composite_electrostatic_diagnostics(st, species)
+        @test isempty(intersect(keys(result), RECORDS))
         @test result.accounting_defect == 0 && near(result.field_energy, energy(now, moment()))
         @test result.epoch_steps == steps - epoch
         ledger = pick(result, :electrode, (; last_work = 0, cumulative_work = 0))

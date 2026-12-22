@@ -88,7 +88,7 @@ end
     points = [(0.25, 0.5, 1.75)[1:D], (2.7, 2.9, 0.1)[1:D], (1.6, 1.5, 2.25)[1:D]]
     species = [
         population(points[1:1], Float32; q = 3, weight = 0.5),
-        population(points[2:3]; q = -1, weight = [2.25, 1]),
+        population(points[2:3]; q = -0.3, weight = [2.3, 0.7]),
     ]
     raw = [Q((-1)^i * i) / 3 for i in eachindex(mesh.vertices)]
     condense(charge) = [

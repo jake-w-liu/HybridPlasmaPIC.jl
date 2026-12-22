@@ -75,9 +75,16 @@ const SERIES, PROFILE = :material_series, :profile_series
         "exchange differs from its replay" => trade(latest...),
         "latest material field differs" => put(raise, :current, :last_solve_report, :iterations),
         "changed particle values" => put(raise, latest..., :before, :species, 1, :id, 1),
+        # Both values are right, but they share memory.
+        "storage roles overlap" =>
+            s -> put(s.material_series.regrid.material, latest..., :before_material)(s),
     )
     parts = (:prefix,), (:latest,), (:latest, :report), (:regrid,)
     check_record(H._ace_material_series_arrays, repeated, SERIES, parts)
+    # Files of versions 11 and 16 hold other records.
+    series, st = repeated[1].material_series, repeated[2][1]
+    @test_throws "schema has material history" H._ace_series_arrays(series, st; composed = false)
+    @test_throws "profile format differs" H._ace_material_series_arrays(series, st; composed = true)
 end
 
 @testset "A dielectric fills the box and leaves it, and then the voltage vanishes" begin

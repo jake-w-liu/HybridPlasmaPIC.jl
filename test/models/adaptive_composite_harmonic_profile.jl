@@ -41,8 +41,9 @@ box(walls, split = ()) = CartesianAMRHierarchy(
     neumann = walls .== :insulated,
 )
 function model(harmonic_field = PROFILE; walls = TORUS, options...)
-    ion, clouds = ParticleSet{2,Float64}(1; q = 2, m = 4), YeeTriangularCloud.((1 / 16, 1 / 8))
-    foreach((a, x) -> a[1] = x, (ion.x..., ion.v[1:2]..., ion.weight), (1.5, 0.5, 0.5, -0.25, 0.5))
+    ion = ParticleSet{2,Float64}(1; q = 0.7, m = 1.4)
+    foreach((a, x) -> a[1] = x, (ion.x..., ion.v[1:2]..., ion.weight), (1.5, 0.5, 0.5, -0.25, 1.3))
+    clouds = YeeTriangularCloud.((1 / 16, 1 / 8))
     periodic_neutrality = :grounded in walls ? :require : :neutralize
     options = (; clouds, rtol = 1e-13, periodic_neutrality, harmonic_field, options...)
     return init!(AdaptiveCompositeElectrostaticPIC(box(walls), [ion]; options...), [ion]), [ion]
@@ -51,7 +52,7 @@ near(a, b) = all(<(1e-11), abs.(a .- b))
 
 @testset "The charge takes the exact impulse and work of the field" begin
     st, species = model()
-    X, V, Q, rate, h, total = [1.5, 0.5], [0.5, -0.25], 1, 1 / 2, 1 / 2, 0.0
+    X, V, Q, rate, h, total = [1.5, 0.5], [0.5, -0.25], 0.7 * 1.3, 1 / 2, 1 / 2, 0.0
     for n = 0:3
         t = n * h
         # The field at time s acts on the displacement for the rest of the step. The first kick
