@@ -6,7 +6,8 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/adaptive_maxwell.jl")
 
 const STEP = 1 / 64
-const DIAGONAL = (permittivity = (2, 3, 4), permeability = (1, 3 // 2, 2))
+# The waves of a refined diagonal medium need a shorter step.
+const DIAGONAL = (permittivity = (2, 3, 4), permeability = (1, 3 // 2, 2), dt = STEP / 8)
 costs(count) = [Int(i == 1) for i = 1:count]
 energy(r) = r.electric_energy + r.magnetic_energy
 stored(r) = r.initial_energy + r.splitting_work + r.rounding_work + get(r, :mesh_work, 0)
@@ -44,7 +45,7 @@ end
     3,
 )
     topology = topology_of(; periodic = PERIODIC)
-    options = (dt = STEP, sourced = true, partitions = count)
+    options = (sourced = true, partitions = count)
     model = AdaptiveMaxwellMultirate(topology; DIAGONAL..., options...)
     e, j, b = (1, -2, 1), (1 // 4, 1 // 2, -1 // 8), (2, 1, -1 // 2)
     impulse = H._ayh_apply(model._field._hodge.electric, along(topology, j))
@@ -77,7 +78,7 @@ end
     agree(a, b) = isempty(differences(physical(a), physical(b)))
 
     whole, fresh = opened(), opened()
-    result = diagnose(step!(whole, STEP, currents[1]))
+    result = diagnose(step!(whole, get(options, :dt, STEP), currents[1]))
     @test result.charge == currents[1].charge_after && gauss_holds(result)
     @test energy(result) == stored(result) - result.total_current_work
 
@@ -178,12 +179,12 @@ end
     haskey(options, :partitions) == haskey(options, :sourced) || continue
     check_restart(() -> started(options), model -> turn!(push_step!(model)))
     # A macro step can also stop on a mesh that is not the first one.
-    interrupted() = push_step!(turn!(turn!(push_step!(started(options)))), 1)
+    interrupted = push_step!(turn!(turn!(push_step!(started(options)))), 1)
     restored = started(options)
-    H._restore_checkpoint_state!(restored, H._checkpoint_state(interrupted()))
-    @test isempty(differences(saved_state(restored), saved_state(interrupted())))
-    push_step!(restored, 1)
-    @test isempty(differences(saved_state(restored), saved_state(push_step!(interrupted(), 1))))
+    H._restore_checkpoint_state!(restored, H._checkpoint_state(interrupted))
+    @test isempty(differences(saved_state(restored), saved_state(interrupted)))
+    foreach(model -> push_step!(model, 1), (restored, interrupted))
+    @test isempty(differences(saved_state(restored), saved_state(interrupted)))
 end
 
 @testset "Damaged records of a completed step" begin

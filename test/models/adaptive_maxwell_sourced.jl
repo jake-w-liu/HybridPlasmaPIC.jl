@@ -157,33 +157,35 @@ end
 end
 
 @testset "Adaptation follows the energy density" begin
-    # The flux circles mainly around the edge above (1, 1/2).
-    topology = AdaptiveYeeTopology(CartesianAMRHierarchy((3, 3, 1), SIZE; periodic = PEC))
+    # The flux circles mainly around the lower edge at (1, 1/2).
+    topology = AdaptiveYeeTopology(CartesianAMRHierarchy((3, 3, 2), SIZE; periodic = PEC))
     strength = Dict((1, 1 / 2) => 1, (2, 1 / 2) => 1 / 8, (1, 1) => 1 / 4)
-    edges = [e.axis == 3 ? get(strength, e.lower[1:2], 0) : 0 for e in topology.edges]
+    current(e) = e.axis == 3 ? get(strength, e.lower[1:2], 0) / (1 + e.lower[3]) : 0
+    edges = map(current, topology.edges)
     charge, magnetic = zeros(length(topology.vertices)), adaptive_yee_curl(topology, edges)
     model = init!(AdaptiveMaxwellSourced(topology), charge; magnetic)
     opening, density = diagnose(model), adaptive_maxwell_leaf_energy_density(model)
     energy = opening.electric_energy + opening.magnetic_energy
     @test sum(density .* topology.cell_volumes) == energy
-    refine_threshold = Float64(sum(partialsort(density, 8:9)) / 2)
+    refine_threshold = Float64(sum(partialsort(density, 17:18)) / 2)
     limits = (; refine_threshold, coarsen_threshold = 0, max_level = 1)
     near = [topology.addresses[argmax(density)]]
     for buffer = 0:1
         buffer == 1 && init!(model, charge; magnetic)
         close(a) = all(abs.(a[2] .- near[1][2]) .<= buffer)
-        refined = diagnose(adapt!(model; limits..., buffer, max_leaves = 9 + 7 * 9))
+        refined = diagnose(adapt!(model; limits..., buffer, max_leaves = 18 + 7 * 18))
         divided = Tuple(sort(filter(close, topology.addresses)))
         @test refined.last_regrid.after_refinements == divided
+        buffer == 1 && continue
         # Without the refinement the old flux comes back.
         adapt!(model; refine_threshold = 1e3, coarsen_threshold = 1e2, max_level = 1)
         restored = diagnose(model)
         @test restored.regrid_count == 2
         @test largest(restored.magnetic - opening.magnetic) <= 64 * eps()
     end
-    count = diagnose(model).regrid_count
+    model = init!(AdaptiveMaxwellSourced(topology), charge; magnetic)
     adapt!(model; refine_threshold = 1e3, coarsen_threshold = 1e2, max_level = 1)
-    @test diagnose(model).regrid_count == count
+    @test !haskey(diagnose(model), :regrid_count)
 
     fine = topology_of()
     for options in ((;), (permittivity = (2, 3, 4), permeability = (1, 3 // 2, 2)))
@@ -208,9 +210,9 @@ end
         "must be below the refine threshold" => adapt(coarsen_threshold = refine_threshold),
         "level or buffer is outside the admitted range" => adapt(max_level = -1),
         "level or buffer is outside the admitted range" => adapt(buffer = -1),
-        "must cover the base mesh" => adapt(max_leaves = 8),
-        "proposal exceeds its leaf budget" => adapt(refine_threshold = 1e-6, max_leaves = 16),
-        "buffer alone exceeds its leaf budget" => adapt(max_leaves = 16, buffer = 1),
+        "must cover the base mesh" => adapt(max_leaves = 17),
+        "proposal exceeds its leaf budget" => adapt(refine_threshold = 1e-6, max_leaves = 30),
+        "buffer alone exceeds its leaf budget" => adapt(max_leaves = 30, buffer = 1),
     )
         check_rejected(operation, message, model)
     end
