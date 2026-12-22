@@ -775,7 +775,7 @@ export collide_bgk!, collide_coulomb!, collide_neutral_mcc!, ionize_mcc!
 export CoulombCollisionWorkspace
 export deposit_scalar_threaded!, density_threaded!
 export energy_budget, momentum_budget, jdotE_density, resistive_dissipation
-export archive_run, load_archive, load_archive!, sample_particles, operators_match
+export archive_run, load_archive, load_archive!, sample_particles
 export initial_ramp!, ramp_width_scan, box_length_scan
 export PerpShock2D,
     init_shock2d!,

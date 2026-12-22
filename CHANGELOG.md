@@ -745,6 +745,8 @@ records which capabilities have test and CI evidence, and the
   longer needs more digits after every step, which made long runs slower and slower. Each heat
   term is truncated to 128 bits before its update and receipts.
 
+- `write_field` accepts an array without dimensions whose element is not a `Float64`.
+
 - `memory_bytes` counts the stored weight of each particle. `load_uniform!` keeps
   every position below the excluded upper bound of its box, and `flux_speed`
   returns a positive speed for every random number when there is no drift.
@@ -836,10 +838,23 @@ records which capabilities have test and CI evidence, and the
 - The slab gyrokinetic model has one type for all collision laws. Switching on a law no longer
   compiles the whole solver again.
 
-- The first particle kick compiles about 5 seconds faster, and a relativistic one 11 seconds
-  faster, because the double-double operations of the accuracy checks are called instead of
-  inlined. Results and run times are unchanged.
+- The first particle kick compiles about 7 seconds faster and the first relativistic one about 24
+  seconds faster. One set of accuracy checks and the certificates for whole relativistic batches
+  are gone, because the remaining checks admit the same kicks. A kick with a gathered field takes
+  80 instead of 105 ns per particle. Kicks with numbers near the ends of the `Float32` or `Float64`
+  range are always computed exactly, which can take three times as long as before.
   [CPU Boris accuracy](docs/BORIS_ACCURACY_IMPLEMENTATION.md)
+
+- Radiation damping returns a zero velocity beyond an optical depth of 354, where the factor is
+  below 2^-350.
+  [Radiation force](docs/RADIATION_FORCE_SPAN_PLAN.md)
+
+- Saving and restoring a model compiles less, because the checks of a record are compiled once
+  and not again for the types of every record. In hosted runs, the restart tests of the
+  electromagnetic gyrokinetic model fell from 28 to 14 seconds.
+
+- `operators_match` is gone. It compared `SpectralOperators.deriv!` with itself, because this
+  package only re-exports that function.
 
 - `load_mpi_checkpoint!` of the replicated hybrid model reads only the current format with
   generation directories. The flat files of schema 1 are no longer read.

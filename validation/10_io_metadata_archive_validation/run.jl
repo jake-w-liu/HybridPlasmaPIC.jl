@@ -59,8 +59,6 @@ function case_10_io_metadata_archive_validation(artifact_dir::AbstractString)
             sample.x[1] == ps.x[1][sample_expected] &&
             sample.v[1] == ps.v[1][sample_expected] ? 0.0 : 1.0
 
-        operator_error = operators_match(FourierGrid((8, 6), (2π, 2π))) ? 0.0 : 1.0
-
         artifact = joinpath(artifact_dir, "10_io_metadata_archive_validation.csv")
         rows = (
             ("write_read_field_max_abs_error", field_error, 0.0, "absolute", field_error, 0.0),
@@ -90,14 +88,13 @@ function case_10_io_metadata_archive_validation(artifact_dir::AbstractString)
                 0.0,
             ),
             ("sample_particles_stride_error", sample_error, 0.0, "absolute", sample_error, 0.0),
-            ("operators_match_boolean_error", operator_error, 0.0, "absolute", operator_error, 0.0),
         )
         _write_metric_csv(artifact, rows)
         return _metric_rows_to_results(
             id = id,
             category = "io_metadata_archive",
             reference_kind = "roundtrip",
-            reference = "exact Serialization/raw-field roundtrips, archive checksum load, sampled particle indices, operator parity",
+            reference = "exact Serialization/raw-field roundtrips, archive checksum load, sampled particle indices",
             rows = rows,
             artifact = artifact,
         )

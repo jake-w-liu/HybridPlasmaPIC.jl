@@ -1,19 +1,4 @@
-# io_extra.jl — portable field dumps + asynchronous output staging (additive).
-#
-# Two independent I/O helpers:
-#
-#   write_field / read_field : a tiny, self-describing, cross-language-readable
-#       binary container for dense Float64 arrays — no HDF5 / external dep. The
-#       layout is fixed little-endian-on-host native order (Julia `write` uses
-#       host byte order; the format records ndims+shape so any reader knowing
-#       the (documented) host endianness can reconstruct the array). Round-trips
-#       any Float64 AbstractArray exactly.
-#
-#   async_save : stage a checkpoint write off the calling thread via
-#       `Threads.@spawn` + Serialization, returning the Task so the caller can
-#       overlap I/O with computation and `wait` on it later.
-#
-# Serialization is already imported module-wide (checkpoint.jl); no new dep.
+# Field files in a simple binary format that other languages can read, and output in the background.
 
 # On-disk magic + format version for write_field (8-byte tag, then a UInt8
 # version). Lets a reader sanity-check the stream before trusting the sizes.
@@ -41,10 +26,7 @@ The data is written in Julia's native column-major iteration order via the
 `Array` itself, so `read_field` reconstructs the array exactly. Returns `path`.
 """
 function write_field(path::AbstractString, A::AbstractArray)
-    data = eltype(A) === Float64 ? A : Float64.(A)
-    # Materialize to a dense Array so the on-disk byte order is column-major and
-    # contiguous regardless of the input array type (views, ranges, etc.).
-    arr = data isa Array{Float64} ? data : convert(Array{Float64}, data)
+    arr = A isa Array{Float64} ? A : Array{Float64}(A) # dense, in column-major order
     open(path, "w") do io
         write(io, _FIELD_MAGIC)
         write(io, _FIELD_FORMAT_VERSION)

@@ -13,7 +13,7 @@ const BLOCK = reshape(collect(1.0:30.0), 6, 5)
             reshape(BLOCK, 3, 2, 5),
             view(BLOCK, 2:3:5, 4:-1:2),
             zeros(0, 3),
-            fill(42.0),
+            fill(42),
             [1 2; 3 4],
         )
             @test write_field(path, A) == path

@@ -1536,98 +1536,37 @@ function _restore_checkpoint_state!(
 end
 
 """
-    save_checkpoint(path, stepper, ps)
-    save_checkpoint(path, stepper, species::AbstractVector)
-    save_checkpoint(path, empic, electrons, ions)
-    save_checkpoint(path, hall::HallMHDState)
-    save_checkpoint(path, model::MaxwellVacuum)
+    save_checkpoint(path, model) -> path
+    save_checkpoint(path, model, particles) -> path
+    save_checkpoint(path, model, electrons, ions) -> path
 
-Serialize the restartable state (model, shape, particles, B, carried E, time,
-step, and previous timestep for the staggered particle velocities) to `path`.
-Supports [`HybridStepper`](@ref) and [`CAMCLStepper`](@ref); CAM-CL checkpoints
-also preserve the persistent cyclic-leapfrog field copies and subcycle phase.
-Scalar Hybrid/CAM-CL save and restore require finite signed charge and positive
-finite mass through the stepping factor owner, without a quotient restriction.
-Other legacy snapshot field/weight value policies are unchanged.
-Hybrid species collections are stored in order, with each population's charge,
-mass, phase space, and provenance. Populations require independent storage and
-the positive-ion validation used by collection stepping.
-[`CollisionalHybridStepper`](@ref) saves only initialized completed boundaries,
-including its full advanced RNG, source ledger, fixed configuration and all
-public hybrid fields. Its versioned payload requires the same Julia runtime and
-platform; the RNG seed alone does not describe a stochastic continuation.
-[`CollisionalEMPICStepper`](@ref) uses schemas 1–10 for generic EMPIC
-collections. The payload preserves the collision split, timestep, RNG and
-completed source ledger. The ready snapshot retains the velocities at their
-carried phase and the actual current from the last field advance. Persistent
-event schedules also retain pending kick deadlines.
-Both collision `epsilon0` and `weight_to_number` are explicit, positive and equal
-at the stored precision to match the unit Maxwell source coefficient.
-`CollisionalElectrostaticPIC` keeps full RNG, normalization and source clock.
-Schema 1 saves the fixed field-then-collision policy and its carried half-time
-velocities. Schema 2 saves the variable Coulomb–Verlet–Coulomb policy with
-full-time velocities and the previous actual source interval. Schema 3 adds
-opt-in source work, exact clock replay and the latest opening witness. Collision
-`epsilon0` and `weight_to_number` are explicit, positive and equal at stored precision.
-For [`Electrostatic1D`](@ref) and [`ElectrostaticPIC`](@ref), save the electron
-particles, electric field, number density, background density, and priming/timestep
-state. Collection `ElectrostaticPIC` checkpoints also store ordered arbitrary
-species, neutrality policy and charge tolerance. CIC preserves the unversioned
-scalar and schema-1 collection layouts. NGP, TSC and PCS use schema 2 with
-the shape bound to the destination. ES populations share one velocity half level. Background density, policy and tolerance must match
-the destination; saved physical species values replace the destination values.
-[`EMPIC1D`](@ref) and [`EMPIC`](@ref) preserve their physics configuration,
-electric/magnetic fields, current and charge snapshots, and full/fast timestep
-history. Supply the ion `ParticleSet` exactly when `mobile=true`; electron and
-ion storage must be independent. Particle workspaces are resized on restore;
-scratch values are recomputed during stepping. `EMPIC` collection schema 1 stores
-ordered arbitrary species, per-population mobility, neutrality/background policy
-and the common fast velocity phase alongside these fields. Opted-in generic
-species schedules instead use schema2/policy1 with `species_stride` and
-`last_species_dt`; loading schema 2 requires an opted-in destination.
-A valid generic schema-1 payload with no schedule fields can migrate to a
-dividing destination. Mobile rows use stride 1 and retain the saved fast phase.
-`EMPIC1D` collections use distinct schema 2 `:empic1d_collection` with required
-`polarization=:ex_ey_bz`, integer `schedule_policy=1`, ordered `species_stride`
-and `last_species_dt`, and physical `Ex/Ey/Bz/Jx/Jy/rho_n/rho_np1` fields.
-Valid specialized schema-1 payloads migrate with the same all-fast schedule.
-Scalar, generic collection and specialized collection payloads cannot be
-interchanged. Collection policy, background, tolerance, mobility and shape type
-must match the destination. Saved relativistic mode, c, n_sub, species strides and
-physical species values replace destination values. The saved mode and c govern
-particle-domain validation, including the original planar EMPIC1D velocities,
-before any restore publication. Every incoming leaf is detached and revalidated,
-and destination capacity is reserved before physical values are copied in place.
-Mutable model/shape parameters must be independent of particle and evolving
-solver storage, including FFT plans, scratch arrays, and clock/phase references. Links to
-evolving storage are rejected before serialization can detach them. Array checks
-use Base's alias and parent interfaces; custom arrays must implement those
-interfaces consistently with their logical storage. Access outside a declared
-view is not inspected.
-[`HallMHDState`](@ref) stores its model, fluid fields, public derived fields,
-and time/step counters without particle arguments. The retained stage `lapJ`
-values are saved because inactive hyperresistivity can carry them into the public
-fields. Other RK workspaces are rebuilt during stepping; saved derived fields
-are restored without reevaluating Ohm's law.
+Write the complete state of a run to the file `path`. After [`load_checkpoint!`](@ref) the run
+continues with the same bits.
 
-`MaxwellVacuum` uses a distinct field-only schema with synchronized E/B, exact
-Yee grid/boundary/speed configuration and completed clock. No particles, source
-waveform or preceding timestep is invented. Its matching destination arrays and
-Refs restore in place after detached incoming validation; no field projection.
-`YeeConductiveLayer` has a separate scalar-conductivity schema containing that
-canonical vacuum payload, fixed staggered profile/timestep and exact loss/work/
-defect ledgers. Derived caches/staging are omitted. Incoming budget identity and
-fields detach/validate before publication; PML memory and particles are not supplied.
-`YeePML` retains its separate directional ADE policy, every causal memory and
-signed exchange/field-defect ledger. Completed count-zero memories must all be
-stored zero; advanced memories restore verbatim without reconstructing history.
+Pass the particles as in the steps of the model: one [`ParticleSet`](@ref), the vector of the
+populations, or electrons and ions, where `ions` is `nothing` unless they move. A model that owns
+its particles and a model without particles take none.
 
-Publish by same-directory rename after serialization, flush and close succeed;
-earlier failures preserve the previous file. Cleanup failures accompany the
-original error. Existing file rwx permissions are retained; new files use 0600.
-Symlinks are followed to their referent, whose inode is replaced; other hardlinks
-keep the old contents. Requires directory write access and no concurrent directory
-mutation. This does not guarantee durability after an operating-system crash.
+The record holds the configuration of the model, its fields, the particles with their IDs and
+tags, the clock and the last time step. It also holds what an integrator carries from one step to
+the next, such as the field copies and the subcycle phase of [`CAMCLStepper`](@ref), the current
+Laplacian of [`HallMHDState`](@ref), the accumulated work and entropy of a heat-flux limiter, or
+the random numbers of collisions. The guide of each model in `docs` describes its record and the
+version of its schema.
+
+The state is checked before anything is written. Particle arrays must not share memory. The
+configuration must not refer to an array that the run changes, because the file would then hold
+a separate copy of it. An array type of another package must therefore define `parent` and
+`Base.mightalias`.
+
+`Serialization` ties the file to the types of this package. Restore it with the version that wrote
+it, unless the guide of the model names older schemas that can still be read.
+
+The new contents are written to a temporary file in the same directory, which then replaces
+`path`, so a failure leaves the old file as it was. An existing file keeps its permissions and a new
+one gets 0600. A symbolic link is followed, while other hard links keep the old contents. No other
+process may change the directory meanwhile, and a crash of the operating system can still lose the
+file.
 """
 function save_checkpoint(path::AbstractString, st::_CheckpointStepper, ps::ParticleSet)
     return _save_checkpoint(path, st, _checkpoint_state(st, ps))
@@ -1661,154 +1600,28 @@ function _validate_checkpoint_state(
     throw(ArgumentError("checkpoint validation requires a resident Metal implementation"))
 end
 
-function _save_checkpoint(
-    path::AbstractString,
-    st::Union{
-        _CheckpointStepper,
-        HallMHDState,
-        MaxwellVacuum,
-        AdaptiveMaxwellVacuum,
-        AdaptiveMaxwellMultirate,
-        AdaptiveMaxwellSourced,
-        AdaptiveYeeHybridPIC,
-        AdaptiveYeeEMPIC,
-        MaterialYeePIC,
-        YeeColdElectronFluid,
-        QuasineutralInertialHybrid,
-        YeeConductiveLayer,
-        YeePML,
-        AntennaHybridStepper,
-        RadiatingEMPICStepper,
-        PairedEMPICStepper,
-        PlanarNGPEMPICStepper,
-        CollisionalHybridStepper,
-        ElectronIonCellDrag,
-        CollisionalEMPICStepper,
-        CollisionalElectrostaticPIC,
-        IonizingElectrostaticPIC,
-        ImplicitHybridStepper,
-        ImplicitEMPICStepper,
-        ImplicitYeeEMPICStepper,
-        CUDAHybridStepper,
-        CUDAAxialOpenHall,
-        CUDAElectrostaticStepper,
-        CUDAImplicitElectrostaticStepper,
-        CUDAYeeEMStepper,
-        CUDASlabGyrokineticPIC,
-        MetalElectrostaticStepper,
-        MetalMaxwellVacuum,
-        MetalYeeEMStepper,
-        MetalHybridStepper,
-        SlabGyrokineticPIC,
-        AdaptiveSlabGyrokineticPIC,
-        OpenHallHybrid,
-        ShearedPeriodicHybridPIC,
-        ToroidalAnnulusHybridPIC,
-        ToroidalSolidElectrostaticPIC,
-        StaticCompositeElectrostaticPIC,
-        DynamicCompositeElectrostaticPIC,
-        AdaptiveCompositeElectrostaticPIC,
-        _ClosedYeeCheckpointStepper,
-    },
-    @nospecialize(state),
-)
+function _save_checkpoint(path::AbstractString, @nospecialize(st), @nospecialize(state))
     _validate_checkpoint_state(state, st)
     _atomic_serialize(path, state)
     return path
 end
 
 """
-    load_checkpoint!(stepper, ps, path)
-    load_checkpoint!(stepper, species::AbstractVector, path)
-    load_checkpoint!(empic, electrons, ions, path)
-    load_checkpoint!(hall::HallMHDState, path)
-    load_checkpoint!(model::MaxwellVacuum, path)
+    load_checkpoint!(model, path) -> model
+    load_checkpoint!(model, particles, path) -> model
+    load_checkpoint!(model, electrons, ions, path) -> model
 
-Restore a checkpoint into a `stepper`/`ps` of matching dimension, precision,
-grid, and integrator (particle arrays are resized to match).
-Destination arrays that do not support resizing must already have the saved
-particle count; writable views are restored in place. Particle components must
-have independent storage so restoring one cannot overwrite another.
-Hybrid destinations require matching concrete model/shape types; the checkpoint
-replaces their parameters, including custom mutable parameters, so restored
-evolution uses the saved physics.
-For `EvolvingElectrons`, stored pressure is required and restored verbatim. Its
-shape, precision, finite nonnegative values, and ideal model parameters are
-validated before mutation. Algebraic closures retain pressure-free payloads.
-`TransportElectrons` payloads also require `transport_policy_version = 1` and
-the carried ion force `Eforce` (three independent finite grid `Array`s); the
-force is restored verbatim, never rebuilt from half-time particle moments.
-`ConductingElectrons` additionally requires integer `conduction_policy_version = 2`,
-including when κ is zero; policy-1 payloads are rejected before mutation. The
-saved model replaces γ/κ and derived quotient/transform scratch is not persisted.
-`FieldAlignedConductingElectrons` requires integer policy 3 and its exact tensor,
-Nyquist, direction and preparation tags. Incoming B is validated against the
-saved coefficients, including zero-to-active restore. Both original coefficients
-and gamma replace matching-concrete-type model values; derived norm and gradient
-scratch retain their identity and are not loaded.
-`FluxLimitedConductingElectrons` requires integer policy 4 and the exact
-harmonic cap, channel, preparation and admission tags. Restore validates the
-incoming pressure and model coefficients. `FieldAlignedFluxLimitedConductingElectrons`
-uses policy 5 with its full-tensor cap and direction tags. Admission includes
-the incoming three-component B. Derived flux and source arrays are recomputed.
-`FieldAlignedSpitzerConductingElectrons` uses policy 6, which also stores the
-temperature-law tag and reference-temperature parameter.
-`FaceFluxLimitedConductingElectrons` uses policy 7 in 1D or policy 8 on
-2D/3D Cartesian grids.
-`JointFaceFluxLimitedConductingElectrons` uses policy 9 for the donor-vector cap.
-Both restore the accepted half-map energy, entropy and cold-front history.
-Collection destinations require the same number of ordered populations and
-matching dimension/precision. Each population keeps its existing storage while
-saved charge, mass, provenance and phase space replace its values. Every
-population is validated before any is changed; scalar and collection layouts
-are distinct and cannot be interchanged on restore.
-Collisional destinations additionally require identical fixed timestep, model,
-shape, collision normalization, RNG algorithm, per-population counts, charges
-and masses. They restore the saved full RNG and public state in place without
-resizing particles. Construct a fresh matching wrapper before loading; do not
-call `init!` after loading, since that resets the physical clock.
-`CollisionalEMPICStepper` additionally requires matching fixed electromagnetic
-configuration and split policy. Its ordinary Vector destinations keep fixed
-counts and storage while saved weights, provenance, phase space and nested
-physical fields replace their values. The complete incoming RNG and inner state
-are detached and validated before publication; the source clock and both fast/full
-timestep histories restore with the RNG. No field projection or current refresh
-is performed on restore.
-`CollisionalElectrostaticPIC` similarly requires matching fixed populations,
-configuration and full RNG algorithm/runtime. Its nested E/ne and velocity phase
-restore verbatim, with the sole wrapper source clock/count; ES has no inner
-time/step counters. Destination old physical, clock and inner-phase values may be
-replaced after storage/configuration preflight. No Poisson solve or time
-reconstruction from count times timestep is performed.
-`YeeConductiveLayer` requires matching fixed grid/speed/profile/timestep policy.
-Its nested fields/clock and exact budget restore verbatim; derived axis caches
-prepare before any publication. Old destination fields, clock and ledger values
-may be stale. No field projection or PML state substitution occurs; runtime
-continuation acceptance remains deferred.
-`YeePML` additionally validates/detaches all incoming directional memories and
-their step-zero/PEC/zero-rate constraints. Old destination memory values are
-replaceable; fixed profile/timestep policy and storage must match. No scalar
-absorber or vacuum payload is silently upgraded to PML history.
-Electrostatic destinations must have the same background density `n0`, which
-is immutable; their saved fields, density, and leapfrog phase are restored directly.
-Electromagnetic destinations require the same ion mobility and concrete shape
-type; saved physics parameters replace the destination values. Supply independent
-electron and ion destinations for mobile runs. Both species are validated before
-either is changed. Ordered EMPIC1D collections instead require their distinct
-collection tag and `:ex_ey_bz` polarization; all populations are validated using
-the saved c and relativistic mode, with exactly planar stored velocities.
-Their saved n_sub and species strides replace destination configuration together;
-each stored species interval is restored independently of the current schedule.
-Specialized schema 1 migrates after validation of the original envelope. A
-completed step gives mobile rows their saved `last_sub_dt` history. Schema-1
-payloads with schema-2 schedule fields are rejected. Destination configuration and
-history values being replaced do not constrain an otherwise valid restore.
-Hall-MHD destinations require the same concrete model/closure type; saved model
-parameters replace destination values while existing field arrays remain in place.
-Checkpoints missing fields required by their model family are rejected.
-After loading, `step!`, `step_camcl!`, `step_espic!`, or `step_empic!` continues bitwise-identically to the
-original run with the same stepping inputs. Hall-MHD continues with
-`step_hall_mhd!`, including the same `project_b` inputs.
+Restore a file of [`save_checkpoint`](@ref) in place. Further steps give the same bits as those of
+the original run. Do not call `init!` after loading, because it resets the clock.
+
+Build `model` like the saved one, with the same type, grid, number format and shape function, and
+pass the same number of populations. What a model fixes when it is built must agree with the file,
+for example its background density or its walls. The saved parameters, fields and particles then
+replace the present ones. Particle arrays are resized. An array that cannot be resized must
+already have the saved length.
+
+The whole record is checked before the first array changes, so a refused file leaves the model and
+the particles as they were.
 """
 function load_checkpoint!(st::_CheckpointStepper, ps::ParticleSet, path::AbstractString)
     return _restore_checkpoint_state!(st, ps, deserialize(path))

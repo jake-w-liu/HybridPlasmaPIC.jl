@@ -1,7 +1,7 @@
 # provenance.jl (§5.3 particles/)
 #
 # Deterministic per-rank random streams and rank-independent particle IDs.
-# Run-level provenance/repro is in io/restart.jl (archive_run/operators_match).
+# The description of a whole run is in io/metadata.jl.
 
 const _PARTICLE_ID_SPECIES_BITS = 16
 const _PARTICLE_ID_INDEX_BITS = 64 - _PARTICLE_ID_SPECIES_BITS

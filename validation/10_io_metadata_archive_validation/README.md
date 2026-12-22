@@ -9,7 +9,7 @@ dump helpers.
 - Async save snapshot behavior.
 - `RunMetadata`, `save_run`, and `load_run` contracts.
 - `archive_run` and `load_archive` state recovery.
-- Particle sampling stride and operator-match checks.
+- Particle sampling stride.
 
 ## Reference
 
