@@ -14,7 +14,7 @@ function transform(f, direction)
     cells = CartesianIndices(f)
     return [sum(f[x] * factor(x, m) for x in cells) for m in cells]
 end
-inverse(::Type{T}, modes) where {T} = T.(real.(transform(modes, 1)) ./ length(modes))
+inverse(modes) = real.(transform(modes, 1)) ./ length(modes)
 
 # The field nearest to F whose divergence is the source. No derivative sees the modes with
 # k = 0. A field keeps them, a current keeps only its mean.
@@ -29,7 +29,7 @@ function projected(F, source, g; keep)
             foreach(f -> f[m] = 0, modes)
         end
     end
-    return map(f -> inverse(eltype(g.dx), f), modes)
+    return map(inverse, modes)
 end
 
 const GRIDS =
@@ -55,11 +55,14 @@ const GRIDS =
         field(peak = 8) = ldexp.(1 .+ spread .* (peak .* most .+ randn(rng, T, n)), a)
         g, dt = FourierGrid(n, ldexp.(T.((2, 3))[1:length(n)], l)), ldexp(one(T), t)
         F, before, after = seed .* (field(), field(), field()), field(), field(24)
-        # An extreme result is rounded only once.
+        # An extreme result is rounded only once, after its modes have lost what is below an eighth
+        # of the smallest number. With its 256 bits the reference cannot decide how to round a
+        # result in the middle between two numbers.
         function near(result, F, source, extreme; keep)
             expected = projected(F, source, g; keep)
-            defect = largest(map((x, y) -> x .- y, result, expected))
-            return defect <= (extreme ? tiny : 8eps(T) * largest(expected))
+            ordinary = 8Q(eps(T)) * largest(expected)
+            bound(x) = extreme ? Q(501, 1000) * Q(eps(x)) + Q(tiny) / 4 : ordinary
+            return all(map((f, exact) -> all(abs.(f .- exact) .<= bound.(f)), result, expected))
         end
         lost, none = (Q.(before) .- Q.(after)) ./ Q(dt), zero(before)
         E = H._spectral_divergence_project!(map(copy, F), before, g)
@@ -174,7 +177,7 @@ end
 
 @testset "A derivative keeps the numbers of every size" begin
     # On four cells a value affects only its two neighbours, which do not feel the other values.
-    # The transform refuses a number below 2^-140 next to the largest ones.
+    # The transform refuses numbers close to the smallest one next to the largest ones.
     es, huge = EMPIC1D(FourierGrid((4,), (2.0f0,)), 1), floatmax(Float32) / 8
     @test all(-139:exponent(huge)) do x
         es.Ey .= [huge, ldexp(1.0f0, x), -huge, 0]
@@ -259,9 +262,11 @@ end
 end
 
 # Exponents of E, B, c and the length of the domain. Nothing stands for a field that vanishes.
-# The squares of the fields and of c leave the range of a float, their product returns to it.
+# The squares of the fields and of c leave the range of a float, their product returns to it. In
+# the second row only the product of two cell sides leaves it.
 const ENERGIES = [
     (0, 0, 1, 0),
+    (400, 390, 1, -600),
     (-700, -700, 1, 900),
     (700, 690, 1, -900),
     (0, -700, 700, 0),
@@ -271,7 +276,6 @@ const ENERGIES = [
     (-30, -530, 500, 0),
     (-100, 500, -600, 0),
     (nothing, -300, -300, 900),
-    (400, 390, 1, -600),
     (-700, nothing, 1, 900),
 ]
 squares(fields) = sum(f -> sum(abs2, Q.(f)), fields)
@@ -279,7 +283,8 @@ squares(fields) = sum(f -> sum(abs2, Q.(f)), fields)
 const PRECISIONS = [(Model, T) for Model in (EMPIC1D, EMPIC) for T in FLOATS]
 @testset "The field energy is the exact sum, rounded once, $case" for case in PRECISIONS
     Model, T = case
-    rng, n = Xoshiro(6), Model === EMPIC1D ? (4,) : (4, 4)
+    # In the first rows, one or two, no number leaves the range.
+    rng, (n, ordinary) = Xoshiro(6), Model === EMPIC1D ? ((4,), 2) : ((4, 4), 1)
     model(c, l) = Model(FourierGrid(n, ldexp.(T.((2, 3))[1:length(n)], l)), 1; c = ldexp(one(T), c))
     for exponents in ENERGIES
         e, b, c, l = map(x -> x === nothing || T === Float64 ? x : x ÷ 10, exponents)
@@ -290,7 +295,7 @@ const PRECISIONS = [(Model, T) for Model in (EMPIC1D, EMPIC) for T in FLOATS]
         end
         expected = T((squares(E) + Q(es.c)^2 * squares(B)) * prod(Q, es.g.dx) / 2)
         # Only ordinary numbers of type Float64 are added in ordinary arithmetic.
-        rtol = T === Float64 && exponents == first(ENERGIES) ? 16eps() : 0
+        rtol = T === Float64 && exponents in first(ENERGIES, ordinary) ? 16eps() : 0
         @test em_field_energy(es) ≈ expected rtol = rtol
     end
     es = model(0, 0)
@@ -339,7 +344,7 @@ end
     for f in fields
         modes = transform(Q.(f), -1)
         modes[3] = 0
-        @test H._zero_nyquist_mode!(copy(f)) == inverse(T, modes)
+        @test H._zero_nyquist_mode!(copy(f)) == T.(inverse(modes))
     end
     @test H._zero_nyquist_mode!(T[1, 2, 4]) == [1, 2, 4]
     # The second shift changes 1 to slightly less than the middle between two numbers.
