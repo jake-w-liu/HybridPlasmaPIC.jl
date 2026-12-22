@@ -18,8 +18,8 @@ const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature =
 const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
 const STEP = 1 / 32
 
-# Two populations in the vacuum field 1/R with a uniform pressure. The last marker has no weight
-# and flies towards the outer wall.
+# Two populations in the vacuum field 1/R with a uniform pressure, and one without markers. The
+# last marker has no weight and flies towards the outer wall.
 function plasma(; shape = (;), weight = 1, options...)
     mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS..., shape...)
     ions = [ParticleSet{3,Float64}(30; q = k, m = 2k - 1) for k = 1:2]
@@ -29,6 +29,7 @@ function plasma(; shape = (;), weight = 1, options...)
         p.weight .*= weight
     end
     ions[2].weight[30], ions[2].v[1][30] = 0, 4
+    push!(ions, ParticleSet{3,Float64}(0))
     settings = (; pe0 = 0.25, pressure_reservoir = (BATH, PROFILE), options...)
     return ToroidalAnnulusHybridPIC(mesh, ions; settings...), ions
 end
@@ -183,7 +184,7 @@ end
     st, _ = advanced()
     state, before = H._checkpoint_state(st), saved_state(st)
     alias = unsafe_wrap(Array, pointer(st.beta[1]), (3, 5, 3))
-    ions(s; changes...) = (; species = [merge(s.species[1], values(changes)), s.species[2]])
+    ions(s; changes...) = (; species = [merge(s.species[1], values(changes)), s.species[2:3]...])
     function wider(s)
         last_endpoint = change(s.last_endpoint; divergence_tolerance = 1)
         last_report = change(s.last_report; endpoint = last_endpoint)
