@@ -172,9 +172,9 @@ end
 end
 
 @testset "Each contact and step draws anew" begin
-    st, species = start(quick(); drawing(HOT, HOT)...)
+    st, species = start(slow(); drawing(HOT, HOT)...)
     speeds = Q[]
-    for _ = 1:3
+    for _ = 1:8
         step!(st, species, DT)
         wall = diagnose(st, species).specular_wall
         append!(speeds, [abs(c.ideal_outgoing[1]) for c in wall.contacts])

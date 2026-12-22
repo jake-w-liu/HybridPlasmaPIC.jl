@@ -79,7 +79,7 @@ end
         "completed boundary"=>put(false, :initialized),
         "destination precision"=>put(Float32, :last_work),
         "energy-change history"=>put(NaN, :last_physical_energy_change),
-        "zero PEC endpoints"=>put(raise, :last_impulse, 2, 1),
+        "zero tangential electric data"=>put(raise, :last_impulse, 2, 1),
         "zero tangential E"=>put(raise, :fields, :E, 3, 9),
         "zero Bx"=>put(raise, :fields, :B, 1, 1),
         "plate charge"=>put(raise, :right_plate_charge),

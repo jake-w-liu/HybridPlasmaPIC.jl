@@ -242,6 +242,15 @@ function bywall(f, s, items)
     return [sum(f, filter(p -> at(side, s, p), items); init = f(NOTHING)) for side = 1:2]
 end
 
+"The rows of an inflow for the replay."
+function births(st, species, inflow)
+    return map(inflow) do b
+        ps, x = species[b.population], b.side in (:left, 1) ? Q(0) : Q(st.g.L[1])
+        v, w = Q.(collect(b.velocity)), Q(b.weight)
+        (; b.population, slot = 0, q = Q(ps.q), m = Q(ps.m), w, x, v)
+    end
+end
+
 "Compare a step with its replay. `births` are rows for the replay, `options` go to the step."
 function check_step(st, species, dt; births = (), turn = nothing, options...)
     s, start, modified = setup(st), diagnose(st, species), yee_modified_energy(st, dt)
