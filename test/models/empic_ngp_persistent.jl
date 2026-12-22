@@ -20,13 +20,13 @@ charged_pair() = [particles([0, 0], [1, -1]), particles([0], [0]; q = -2)]
 streams() = [particles([1 / 2, 7 / 2], [1, -1]; q) for q in (1, -1)]
 
 # An interval is accepted if its two stages agree within `tol`.
-control(tol = 1 / 2; h_max = 1 / 2, trials = 128) = (
+control(tol = 1 / 2; h_min = 1 / 128, h_max = 1 / 2, trials = 128) = (
     pair = :projected_euler_heun_v1,
     metric = :component_max_v1,
     domain = :ngp_planar_one_sided_v1,
     atol = (x = tol, v = tol, E = tol, B = tol, clock = 128eps()),
     rtol = (x = 0.0, v = 0.0, E = 0.0, B = 0.0, clock = 0.0),
-    h_min = 1 / 128,
+    h_min = h_min,
     h_max = h_max,
     max_trials = trials,
     max_force_evals = 100_000,
@@ -81,7 +81,9 @@ end
     )
     ions = particles([0.9, 3.2], [-0.7, 0.6]; w = [0.2, -0.4], weight = [5 / 4, 1 / 2], m = 4)
     species, c = [electrons, ions], 2
-    st = stepper(species; c, neutrality = :neutralize)
+    # Two particles may change their nodes shortly after one another.
+    error_control = control(; h_min = 2.0^-20)
+    st = stepper(species; c, neutrality = :neutralize, error_control)
     inner = st.inner
     fill!(inner.Ex, 1 / 8)
     copyto!(inner.Ey, [0.2, -0.1, 0.3, 0.05])
