@@ -114,6 +114,8 @@ end
         "rank 2 component 1 is too short for halo=2" => () -> halos([zeros(6), slab]; halo = 2),
         "different face shape" =>
             () -> halos([zeros(4, 2), zeros(4, 3)], LogicalRankLayout((2, 1))),
+        "different face shape" =>
+            () -> halos([zeros(2, 4), zeros(3, 4)], LogicalRankLayout((1, 2))),
         "op must be :sum, :min, or :max" => () -> reduce_diagnostics([1]; op = :mean),
         "empty diagnostic collection" => () -> reduce_diagnostics(Int[]),
         "must have the same keys" => () -> reduce_diagnostics([(a = 1,), (b = 1,)]),

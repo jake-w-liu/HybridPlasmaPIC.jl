@@ -27,6 +27,8 @@ end
     @test plan(ALONG_Z, ALONG_Y) == result((2, 2), (2, 2), 4, 4, 8, false)
     # An even load has the same maximum in every layout, so the present one stays.
     @test plan(CartesianIndices((4, 4, 4))) == result((2, 2), (2, 2), 16, 16, 64, false)
+    # The transforms also divide the first axis, whose single cell admits one process.
+    @test EXT._pencil_rebalance_candidates(4, (1, 4, 4)) == [(1, 4)]
 end
 
 @testset "Every rank reports particles that no rank should hold" begin

@@ -5,10 +5,14 @@ const Q = H._exact_rational
 
 @testset "The map keeps the position under translations of any size" begin
     for T in (Float32, Float64)
-        # The shift is A*sin(2pi*y/Ly), which is A/2 at y/Ly = 1/12.
-        mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), T.((4, 12, 4))); amplitude = T(1 / 2))
-        @test all(isapprox.(to_cartesian(mesh, (1, 1, 2)), (5 / 4, 1, 2); atol = 4eps(T)))
-        @test all(isapprox.(to_logical(mesh, (1, 1, 2)), (3 / 4, 1, 2); atol = 4eps(T)))
+        # The shift is A*sin(2pi*y/Ly), which is A/2 at y/Ly = 1/12. The second amplitude
+        # shifts by 125 periods and a half.
+        for (amplitude, shift) in ((1 / 2, 1 / 4), (1001, 1 / 2))
+            mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), T.((4, 12, 4))); amplitude)
+            atol = 4 * max(1, amplitude) * eps(T)
+            @test all(isapprox.(to_cartesian(mesh, (1, 1, 2)), (1 + shift, 1, 2); atol))
+            @test all(isapprox.(to_logical(mesh, (1, 1, 2)), (1 - shift, 1, 2); atol))
+        end
         # At y/Ly = 1/4 the shift is a whole number of periods. Adding it in floating point
         # would lose the position in the first case and overflow in the second.
         for (L, shift) in ((one(T), ldexp(one(T), precision(T))), (floatmax(T), floatmax(T)))
@@ -50,11 +54,13 @@ end
         e, w, b = scale^2 .* vector(), scale .* vector(), scale .* vector()
         exact = ntuple(c -> once((Q(e[c]) + cross(w, b, c)) / Q(scale)), 3)
         @test H._sheared_lorentz_rate(1 / scale, one(T), e, w, b) == exact
-        mesh = PeriodicShearGrid(FourierGrid((5, 5, 5), T.((5, 7, 5))); amplitude = T(0.3))
-        for y in T.(0:0.37:7)
-            _, cosine = sincospi(2 * (y / T(7)))
-            slope = Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(T(7))
-            @test H._shear_slope(mesh, y) == once(slope)
+        for amplitude in (T(0.3), tiny)
+            mesh = PeriodicShearGrid(FourierGrid((5, 5, 5), T.((5, 7, 5))); amplitude)
+            for y in T.(0:0.37:7)
+                _, cosine = sincospi(2 * (y / T(7)))
+                slope = Q(mesh.amplitude) * Q(mesh.tau) * Q(cosine) / Q(T(7))
+                @test H._shear_slope(mesh, y) == once(slope)
+            end
         end
     end
 end
@@ -88,7 +94,11 @@ end
 #
 # The equations are linear in the wave, so one RK4 step multiplies it by
 # 1 + z + z^2/2 + z^3/6 + z^4/24 with z = i*w*h.
-const LENGTHS, SHEAR, FIELD = (3.0, 3.0, 5.0), 1 / 4, 1 / 8
+#
+# The cells have unequal sides and a volume of 2, so that no wrong factor of a size is lost.
+const SPACING, SHEAR, FIELD = (1 / 2, 2.0, 2.0), 1 / 4, 1 / 8
+const LENGTHS = (3, 3, 5) .* SPACING
+const VOLUME = prod(LENGTHS)
 const K, SHAPE = 2pi / LENGTHS[3], (3 + cospi(2 / 5)) / 4
 const FREQUENCY = (K^2 + SHAPE^2 - 1 + hypot(K^2 + SHAPE^2 - 1, 2K)) / 2
 const SPEED = FIELD * K * SHAPE / (FREQUENCY + 1 - SHAPE^2)
@@ -121,7 +131,7 @@ end
 @testset "A circular wave follows its discrete dispersion relation" begin
     st, species = wave()
     start = map(p -> map(copy, p.x), species)
-    h = 1 / 4
+    h = 3 / 4
     step!(st, species, h)
     z = im * FREQUENCY * h
     growth = 1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24
@@ -145,6 +155,16 @@ end
     end
 end
 
+@testset "A gather rounds the exact sum over its stencil once" begin
+    # On a node, the factors are 1/8, 3/4 and 1/8, whose sum is one. A sum of 27 rounded
+    # products misses these values.
+    st, (ions, _) = wave()
+    E, B = (1, 2, 3) ./ 10, (4, 5, 6) ./ 10
+    foreach(fill!, st.work.fields.E, E)
+    foreach(fill!, st.work.fields.B, B)
+    @test H._sheared_gather(st, ions, 1) == (E, B)
+end
+
 @testset "A quiet load divides each cell evenly" begin
     ions = ParticleSet{3,Float64}(8 * 45)
     options = (; number_density = 2, velocity = (1, 2, 3), particles_per_axis = 2)
@@ -152,11 +172,12 @@ end
     # Along each axis, one ion lies a quarter of a cell before the node and one after it.
     sides, cells = CartesianIndices((2, 2, 2)), CartesianIndices((3, 3, 5))
     for d = 1:3
-        place(side, cell) = mod(cell[d] - 1 + (side[d] == 1 ? -1 : 1) / 4, LENGTHS[d])
+        place(side, cell) =
+            mod((cell[d] - 1 + (side[d] == 1 ? -1 : 1) / 4) * SPACING[d], LENGTHS[d])
         @test ions.x[d] == vec([place(side, cell) for side in sides, cell in cells])
         @test all(==(d), ions.v[d])
     end
-    @test all(==(1 / 4), ions.weight)
+    @test all(==(2 * prod(SPACING) / 8), ions.weight)
 end
 
 # Ions with the common velocity u and the charge density 1 + a*cos(k*x) at the nodes, where
@@ -180,17 +201,17 @@ end
         @test all(c -> abs(st.fields.B[c][I] - B[c]) <= 4eps(), 1:3)
     end
     report = sheared_hybrid_diagnostics(st)
-    kinetic, magnetic = 3 * 45 / 2 * sum(abs2, u) / 2, 45 * sum(abs2, B) / 2
-    free = Te * sum(x -> x * log(x), n)
-    @test report.number ≈ [22.5] && report.charge ≈ [45.0]
-    @test all(report.momentum .≈ 3 * 45 / 2 .* u)
+    kinetic, magnetic = 3 * VOLUME / 2 * sum(abs2, u) / 2, VOLUME * sum(abs2, B) / 2
+    free = Te * sum(x -> x * log(x), n) * prod(SPACING)
+    @test report.number ≈ [VOLUME / 2] && report.charge ≈ [VOLUME]
+    @test all(report.momentum .≈ 3 * VOLUME / 2 .* u)
     @test report.energy.kinetic ≈ kinetic && report.energy.magnetic ≈ magnetic
     @test report.energy.electron_free_energy ≈ free atol = 64eps()
     @test report.energy.total ≈ kinetic + magnetic + free
     @test report.minimum_density ≈ minimum(n) && report.maximum_shear ≈ k[2] * SHEAR
-    @test abs(report.deposited_charge_defect) <= 45 * 4eps()
+    @test abs(report.deposited_charge_defect) <= VOLUME * 4eps()
     @test all(report.mean_beta .≈ B)
-    @test all(report.mean_cross_section_flux .≈ B .* (15, 15, 9))
+    @test all(report.mean_cross_section_flux .≈ B .* VOLUME ./ LENGTHS)
 
     # One mode of a cosine has half its amplitude. The three terms of the divergence partly
     # cancel, but the norm that scales the relative tolerance adds their magnitudes.
@@ -205,19 +226,18 @@ end
 @testset "Diagnostics give the energy, charge and work of the wave" begin
     # With the velocity a quarter turn ahead, the field does work on the ions.
     st, species = wave(; turn = im)
-    volume = prod(LENGTHS)
     report = sheared_hybrid_diagnostics(st, species)
-    @test report.energy.magnetic ≈ volume * (1 + FIELD^2) / 2 rtol = 64eps()
-    @test report.energy.kinetic ≈ volume * SPEED^2 / 2 rtol = 64eps()
-    @test report.charge ≈ [volume / 2, volume / 2] rtol = 64eps()
-    @test maximum(abs, report.momentum) <= 64eps() * volume
+    @test report.energy.magnetic ≈ VOLUME * (1 + FIELD^2) / 2 rtol = 64eps()
+    @test report.energy.kinetic ≈ VOLUME * SPEED^2 / 2 rtol = 64eps()
+    @test report.charge ≈ [VOLUME / 2, VOLUME / 2] rtol = 64eps()
+    @test maximum(abs, report.momentum) <= 64eps() * VOLUME
     @test report.quadrature_volume_defect == 0 && report.range_resolved
     work = K * FIELD * SHAPE * SPEED
     for current in (st.fields.Ji, st.fields.J)
         @test sum(sum(current[c] .* st.fields.E[c]) for c = 1:3) / 45 ≈ work rtol = 256eps()
     end
-    @test abs(report.ion_work_pairing_defect) <= 256eps() * work * volume
-    @test abs(report.magnetic_curl_work_defect) <= 256eps() * work * volume
+    @test abs(report.ion_work_pairing_defect) <= 256eps() * work * VOLUME
+    @test abs(report.magnetic_curl_work_defect) <= 256eps() * work * VOLUME
 end
 
 @testset "A restart repeats the run, and a damaged file is refused" begin
@@ -260,15 +280,20 @@ end
     check_rejected(() -> init!(st, reverse(species)), "order changed", st, species)
     step!(st, species, 1 / 8)
     check_rejected(() -> step!(st, species, eps() / 64), "advance the clock", st, species)
-    # From here on the model itself is damaged.
-    vectors = species[1].v
-    species[1].v = map(copy, vectors)
-    @test_throws "leaf identities" step!(st, species, 1 / 8)
-    species[1].v = vectors
-    species[1].x[1][1] = LENGTHS[1]
-    @test_throws "half-open" step!(st, species, 1 / 8)
-    species[1].weight[1] = 0
-    @test_throws "inventory changed" step!(st, species, 1 / 8)
+    tiny_step = big"1e-400"
+    check_rejected(() -> step!(st, species, tiny_step), "survive conversion", st, species)
+    for (message, damage!) in (
+        "leaf identities" => (st, p) -> p.v = map(copy, p.v),
+        "values must be finite" => (st, p) -> p.v[1][1] = NaN,
+        "half-open" => (st, p) -> p.x[1][1] = LENGTHS[1],
+        "inventory changed" => (st, p) -> p.weight[1] = 0,
+        "completed interval" => (st, p) -> st.time = -1,
+        "positive actual density" => (st, p) -> st.fields.n[1] = 0,
+    )
+        damaged, populations = wave()
+        damage!(damaged, first(populations))
+        @test_throws message step!(damaged, populations, 1 / 8)
+    end
     st.busy = true
     for use in (
         () -> init!(st),
@@ -284,16 +309,19 @@ end
 
     load!(ions; options...) =
         load_sheared_uniform!(ions, wave_mesh(); number_density = 1, options...)
-    uniform(; q = 1, options...) = load!(ParticleSet{3,Float64}(45; q); options...)
+    uniform(; q = 1, m = 1, options...) = load!(ParticleSet{3,Float64}(45; q, m); options...)
     model(ions; Te = 0, options...) = ShearedPeriodicHybridPIC(wave_mesh(), ions; Te, options...)
+    unit_mesh(L, amplitude) = PeriodicShearGrid(FourierGrid((3, 3, 3), (L, L, L)); amplitude)
     windows(n) = ntuple(_ -> view(zeros(45), :), n)
     provenance = (UInt64.(1:45), zeros(UInt32, 45))
     views = ParticleSet{3,Float64}(windows(3), windows(3), windows(1)..., provenance..., 1, 1)
-    short, shared = uniform(), uniform()
+    short, shared, negative, weightless = uniform(), uniform(), uniform(), uniform()
     pop!(short.tag)
     shared.x = (shared.x[1], shared.x[1], shared.x[3])
-    idle, weightless = model([uniform()]), uniform()
+    negative.weight[1] = -1
     weightless.weight .= 0
+    second = view([uniform(), uniform()], Base.IdentityUnitRange(2:2))
+    idle = model([uniform()])
     divergent, _ = wave()
     divergent.beta[3][1] = 2
     # The only nonzero product, of a tiny drift and a tiny field, is subnormal.
@@ -301,9 +329,10 @@ end
     lost = model([uniform(; velocity = (tiny, 0, 0))]; B0 = (0, 0, tiny))
     check_inputs(
         "odd grid sizes" => () -> PeriodicShearGrid(FourierGrid((4, 5, 5), LENGTHS); amplitude = 0),
-        "survive conversion" =>
-            () -> PeriodicShearGrid(FourierGrid((3, 3, 3), (1f0, 1f0, 1f0)); amplitude = 1e-60),
+        "survive conversion" => () -> unit_mesh(1f0, 1e-60),
+        "shear metric" => () -> unit_mesh(1.0, floatmax()),
         "existing particles" => () -> uniform(; particles_per_axis = 2),
+        "requires three components" => () -> uniform(; velocity = (1, 2)),
         "ordinary Vector" => () -> load!(views),
         "independent storage" => () -> load!(shared),
         "ordinary host" => () -> model([views]),
@@ -311,12 +340,44 @@ end
         "independent storage" => () -> model([shared]),
         "shear component" => () -> model([uniform()]; B0 = (floatmax(), -floatmax(), 0)),
         "finite positive stored" => () -> uniform(; q = -1),
+        "finite positive stored" => () -> uniform(; m = 0),
+        "finite nonnegative values" => () -> model([negative]),
+        "requires three components" => () -> model([uniform()]; B0 = (0, 1)),
+        "survive conversion" => () -> model([uniform()]; Te = big"1e-400"),
+        "offset arrays" => () -> model(second),
         "at least one population" => () -> model(ParticleSet{3,Float64}[]),
         "positive full-f charge" => () -> model([weightless]),
         "initialize" => () -> step!(idle, idle.owners, 1 / 8),
+        "initialize" => () -> sheared_hybrid_diagnostics(idle),
         "divergence gate" => () -> init!(divergent),
         "underflows" => () -> init!(lost),
     )
+    for tolerances in ((; div_rtol = 1), (; div_rtol = 0), (; refresh_rtol = 1))
+        @test_throws "positive allowance" model([uniform()]; tolerances...)
+    end
+
+    # The input of each result below is a number, but the result itself overflows or vanishes.
+    # Here c is cos(k*x) with k > 4, so that a derivative along x exceeds its field.
+    large = sqrt(floatmax())
+    function extreme(change!; options...)
+        population = uniform()
+        change!(population, cospi.(2 .* population.x[1] ./ LENGTHS[1]))
+        plasma = model([population]; options...)
+        return () -> init!(plasma)
+    end
+    strong = model([uniform()])
+    strong.beta[2] .= floatmax() / 2 .* cospi.(2 .* (0:2) ./ 3)
+    check_inputs(
+        "logical current is not finite" => () -> init!(strong),
+        "without losing positive pressure" =>
+            extreme((p, c) -> p.weight ./= 4; Te = nextfloat(0.0)),
+        "pressure gradient is not finite" =>
+            extreme((p, c) -> p.weight .*= 1 .+ c; Te = 0.6floatmax()),
+        "electric field is not finite" => extreme((p, c) -> p.v[1] .= 2large; B0 = (0, 0, large)),
+        "magnetic rate is not representable" =>
+            extreme((p, c) -> p.v[1] .= large .* c; B0 = (0, 0, large)),
+    )
+
     # Beside a normal product, an underflowing one does not reduce the accuracy of -u x B.
     mixed = init!(model([uniform(; velocity = (tiny, 0, 1 / 8))]; B0 = (1, 0, tiny)))
     @test maximum(abs, mixed.fields.E[2] .+ 1 / 8) <= 128eps()
