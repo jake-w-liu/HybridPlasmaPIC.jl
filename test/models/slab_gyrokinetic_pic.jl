@@ -269,7 +269,7 @@ const CASES = [
     ("a negative population", 22, -0.5, (; ADIABATIC..., PLANAR..., LOCAL...), (;)),
     ("Maxwellian polarization", 21, -1.0, (; KINETIC..., FLR...), (;)),
     ("kinetic electrons", 6, -1.0, (; KINETIC...), (;)),
-    ("a vector guide", 7, -1.0, (; KINETIC..., VECTOR..., LOCAL...), (; VECTOR...)),
+    ("a vector guide", 7, 1.0, (; ADIABATIC..., VECTOR..., LOCAL...), (; VECTOR...)),
     ("vector harmonics", 20, -1.0, (; KINETIC..., VECTOR..., HARMONICS...), HARMONICS),
     ("a sheared guide", 26, -1.0, (; KINETIC..., VECTOR..., LOCAL..., SHEAR...), SHEAR),
     ("a vector potential", 8, -1.0, (; KINETIC..., MAGNETIC...), (;)),
@@ -295,6 +295,28 @@ const CASES = [
     # A new model takes over the complete state.
     @test H._sg_checkpoint_schema(st) == format
     twin = build(charge; options...)
-    H._restore_checkpoint_state!(twin..., H._checkpoint_state(st, species))
-    @test isempty(differences(saved_state(twin...), saved_state(st, species)))
+    saved = H._checkpoint_state(st, species)
+    H._restore_checkpoint_state!(twin..., saved)
+    @test isempty(differences(contents(H._checkpoint_state(twin...)), contents(saved)))
+end
+
+@testset "Extreme units of charge and number do not change the motion" begin
+    st, species = model(1.0; ADIABATIC...)
+    step!(st, species, 0.25)
+    # Tiny marker numbers need the exact charge sum, and tiny potentials the exact gradient.
+    for charge_unit in (1.0, 2.0^1015)
+        scaled, twins = model(1.0; charge_unit, number_unit = 2.0^-1015, ADIABATIC...)
+        step!(scaled, twins, 0.25)
+        @test state(twins) ≈ state(species) atol = 1e-10
+    end
+end
+
+@testset "The polarization of a Maxwellian is accurate for all Larmor radii" begin
+    # 1 - I0(b)*exp(-b) is the mean of 1 - exp(-b*(1 - cos(t))) over all angles t. The mean
+    # over equal steps converges faster than any power of the number of steps.
+    for b in (1e-18, 1e-9, 0.5, 1.0, 20.0, 128.0, 129.0, 1e4)
+        mean = sum(j -> -expm1(-2b * sinpi(j / 1024)^2), 0:1023) / 1024
+        @test Float64(H._sg_maxwellian_complement(H._exact_rational(b))) ≈ mean rtol = 1e-14
+    end
+    @test H._sg_maxwellian_complement(H._exact_rational(0x1p112)) == 1
 end

@@ -1,0 +1,291 @@
+# What the collisionless slab model accepts as input, as its live state and as a checkpoint.
+# slab_gyrokinetic_pic.jl compares its steps with the equations.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+
+# Two ions, and two markers whose charge decides whether the whole is neutral.
+function markers(charge)
+    species = [GyrocentreSet{Float64}(2; q, m) for (q, m) in ((1, 2), (charge, 1))]
+    for (k, p) in enumerate(species)
+        foreach(d -> p.X[d] .= (0.3k + d / 4, 1.1k + d / 8), 1:3)
+        p.vpar .= (0.5, -0.25)
+        p.mu .= 0.125k
+    end
+    return species
+end
+function slab(species; cells = (3, 3, 3), lengths = (3.0, 4.0, 5.0), options...)
+    grid = FourierGrid(cells, lengths)
+    return SlabGyrokineticPIC(grid, species; B0 = 1.0, nring = 3, options...)
+end
+ions(; options...) = slab(markers(1); Te = 2.0, options...)
+neutral(; options...) = slab(markers(-1); permittivity = 0.25, options...)
+
+const LOCAL, FLR = (; polarization = :local_perpendicular), (; polarization = :maxwellian_flr)
+const GUIDE = (; mirror_amplitude = 0.5, mirror_y_amplitude = 0.5)
+const SHEAR = (; GUIDE..., LOCAL..., mirror_x_shear = (mode = 1, phase_turns = 0))
+const MAGNETIC = (; permeability = 0.5)
+const RATE, RING = (; pair_collision_rate = 1.0), (; pair_collision_law = :fixed_ring_parallel)
+const CROSS = (; pair_collision_populations = (1, 2))
+const WEIGHTED = (; pair_collision_weighting = :weighted)
+const CHANNEL = (; pair_collision_channels = ((populations = (1, 2), rate = 1.0),))
+
+# An operation on a processor that rounds tiny numbers to zero.
+function flushed(operation)
+    set_zero_subnormals(true)
+    try
+        operation()
+    finally
+        set_zero_subnormals(false)
+    end
+end
+
+@testset "The defaults are those of the documentation" begin
+    st = SlabGyrokineticPIC(FourierGrid((3, 3, 3), (3.0, 4.0, 5.0)), markers(1); B0 = 1, Te = 2)
+    @test (st.nring, st.e, st.field_rtol, st.field_atol) == (16, 1, sqrt(eps()), 0)
+    @test eltype(st.owners[1]) == Float64 && nparticles(st.owners[1]) == 2
+end
+
+@testset "The constructors name each unusable input" begin
+    # The same ions with one damaged array, charge or mass.
+    function spoiled(change)
+        species = markers(1)
+        species[1] = something(change(species[1]), species[1])
+        return slab(species; Te = 2.0)
+    end
+    with(p; vpar = p.vpar, q = p.q, m = p.m) =
+        GyrocentreSet{Float64}(p.X, vpar, p.mu, p.weight, p.id, p.tag, q, m)
+    # A charge so large that the radius of the ring vanishes in Float64.
+    function pointlike()
+        species = [GyrocentreSet{Float64}(1; q) for q in (1e200, -1e200)]
+        foreach(p -> fill!(p.mu, 1e-300), species)
+        return slab(species; permittivity = 1.0)
+    end
+    species = markers(1)
+    check_inputs(
+        "gyrocentres require nearest rounding" => () -> flushed(() -> GyrocentreSet{Float64}(1)),
+        "slab gyrokinetics requires" => () -> flushed(() -> slab(species; Te = 2.0)),
+        "q must remain nonzero" => () -> GyrocentreSet{Float64}(1; q = 0),
+        "m must be finite and positive" => () -> GyrocentreSet{Float64}(1; m = 0),
+        "component counts differ" => () -> spoiled(p -> (pop!(p.vpar); nothing)),
+        "must be finite and nonzero" => () -> spoiled(p -> with(p; q = 0.0)),
+        "mass finite and positive" => () -> spoiled(p -> with(p; m = 0.0)),
+        "physical values must be finite" => () -> spoiled(p -> (p.vpar[1] = NaN; nothing)),
+        "must be nonnegative" => () -> spoiled(p -> (p.mu[1] = -1; nothing)),
+        "must be nonnegative" => () -> spoiled(p -> (p.weight[1] = -1; nothing)),
+        "roles must be independent" => () -> spoiled(p -> with(p; vpar = p.mu)),
+        "at least three cells per axis" => () -> ions(; cells = (3, 2, 3)),
+        "at least one gyrocentre population" => () -> slab(GyrocentreSet{Float64}[]),
+        "must match grid precision" => () -> slab([GyrocentreSet{Float32}(1)]),
+        "B0 must be finite and positive" => () -> ions(; B0 = 0.0),
+        "e must be finite and positive" => () -> ions(; e = 0.0),
+        "use permittivity without Te" => () -> neutral(; Te = 2.0),
+        "permittivity must be strictly positive" => () -> neutral(; permittivity = 0.0),
+        "require a positive Te" => () -> slab(markers(1)),
+        "Te must be finite and positive" => () -> ions(; Te = 0.0),
+        "nring must be at least three" => () -> ions(; nring = 2),
+        "field_atol must be finite and non-negative" => () -> ions(; field_atol = -1.0),
+        "field tolerances require rtol<1" => () -> ions(; field_rtol = 1.0),
+        "and a positive tolerance" => () -> ions(; field_rtol = 0.0),
+        "require exact neutrality" => () -> slab(markers(1); permittivity = 0.25),
+        "positive net gyrocentre charge" => () -> slab(markers(-1); Te = 2.0),
+        "must be positive normal values" => () -> ions(; B0 = 1e200),
+        # chi is normal here, but not its product with the smallest squared wavenumber.
+        "field symbols must be positive finite normal values" =>
+            () -> ions(; lengths = (3e4, 5.0, 4.0), B0 = 1e151),
+        "radius must be finite and positive" => pointlike,
+        "mirror_amplitude must be nonnegative" => () -> ions(; mirror_amplitude = -0.5),
+        "must survive grid conversion" => () -> ions(; mirror_amplitude = big"1e-400"),
+        "require x and y entries" => () -> ions(; mirror_modes = (1,)),
+        "mode must be a positive integer" => () -> ions(; mirror_modes = (0, 1)),
+        "phase turns must be finite" => () -> ions(; mirror_phase_turns = (0, Inf)),
+        "requires mode and phase_turns" => () -> neutral(; mirror_x_shear = (mode = 1,)),
+        "requires positive mirror_y_amplitude" =>
+            () -> neutral(; SHEAR..., mirror_y_amplitude = 0.0),
+        "must be :finite_larmor or" => () -> neutral(; electromagnetic_gyroaverage = :no),
+        "zero-Larmor gyroaverage requires" =>
+            () -> neutral(; electromagnetic_gyroaverage = :zero_larmor),
+        "must be :equal or :weighted" => () -> ions(; pair_collision_weighting = :no),
+        "gyrocentre pair law must be" => () -> ions(; pair_collision_law = :no),
+        "active pair channels require" => () -> neutral(; CHANNEL...),
+        "mirror thermal pairs require" =>
+            () -> ions(; GUIDE..., pair_collision_law = :mirror_thermal),
+        "parallel ring exchange requires" => () -> neutral(; RING..., RATE...),
+        "same-population pairs" => () -> neutral(; MAGNETIC..., RING..., RATE..., CROSS...),
+        "weighted gyrocentre pairs require" => () -> ions(; WEIGHTED...),
+        "interspecies gyrocentre pairs require" => () -> ions(; CROSS...),
+        "same-population laws cannot be combined" => () -> ions(; RATE..., WEIGHTED..., CROSS...),
+        "single gyrocentre collision policy" => () -> ions(; RATE..., pitch_collision_rate = 1.0),
+        "electromagnetic pairs require" => () -> neutral(; MAGNETIC..., RATE...),
+        "pitch collision rate must be finite" => () -> ions(; pitch_collision_rate = -1.0),
+        "must survive grid conversion" => () -> ions(; pitch_collision_rate = big"1e-400"),
+        "requires a positive pitch rate" => () -> ions(; collision_rng = Xoshiro(1)),
+        "requires an explicit Xoshiro" => () -> ions(; pitch_collision_rate = 1.0),
+        "electromagnetic slab requires" => () -> neutral(; MAGNETIC..., GUIDE...),
+        "gyrokinetic polarization must be" => () -> ions(; polarization = :no),
+        "requires a uniform electrostatic slab" => () -> neutral(; GUIDE..., FLR...),
+        "one reference temperature per population" => () -> neutral(; FLR...),
+        "must be real energies" => () -> neutral(; FLR..., polarization_temperatures = (1.0, true)),
+        "requires polarization=:maxwellian_flr" =>
+            () -> neutral(; polarization_temperatures = (1.0, 1.0)),
+        "free energy requires an electromagnetic slab" =>
+            () -> neutral(; electromagnetic_free_energy = (;)),
+        "weight bath requires a uniform" => () -> neutral(; weight_bath = ()),
+    )
+end
+
+@testset "The first field solve refuses what it cannot represent" begin
+    # Cold electrons copy the ion density, which almost vanishes far from a single node. The
+    # mean over y and z does not take part, and it exceeds the mean density there.
+    species = markers(1)
+    foreach(p -> foreach(a -> fill!(a, 0), (p.X..., p.mu)), species)
+    st = slab(species; Te = 1e-3)
+    @test_throws "electron density must remain finite and strictly positive" init!(st)
+    @test_throws "local polarization solve failed" init!(neutral(; LOCAL..., field_rtol = 1e-30))
+end
+
+@testset "A step refuses a model that was changed from outside" begin
+    plane, tensor = (; mirror_amplitude = 0.5), LOCAL
+    for (message, build, options, change) in (
+        ("workspace is already in use", ions, (;), st -> st.busy[] = true),
+        ("invalid synchronous gyrokinetic phase", ions, (;), st -> st.initialized = false),
+        ("clock/completed interval disagree", ions, (;), st -> st.last_dt = 1),
+        ("requires its field receipt", ions, (;), st -> st.last_report = nothing),
+        ("boundary fields must be finite", ions, (;), st -> st.phi[1] = NaN),
+        ("must be periodic representatives", ions, (;), st -> st.owners[1].X[1][1] = 3),
+        ("fixed charges/masses/mu/weights", ions, (;), st -> st.owners[1].mu[1] += 1),
+        ("fixed charges/masses/mu/weights", ions, (;), st -> st.owners[1].weight[1] += 1),
+        ("particle count changed", ions, (;), st -> foreach(pop!, H._sg_arrays(st.owners[1]))),
+        ("Fourier metadata changed", ions, (;), st -> st.g.kfull[1][2] *= 2),
+        ("fixed inventory geometry changed", ions, (;), st -> pop!(st._counts)),
+        ("fixed quadrature geometry changed", ions, (;), st -> pop!(st._phases)),
+        ("invariant/radius geometry changed", ions, (;), st -> pop!(st._mu[1])),
+        ("stage population count changed", ions, (;), st -> pop!(st.work.old)),
+        ("stage component geometry changed", ions, (;), st -> pop!(st.work.old[1].vpar)),
+        ("mirror ring cache must match", ions, plane, st -> pop!(st.mirror.rings[1])),
+        ("coefficients changed", ions, tensor, st -> pop!(st.polarization.rows)),
+        ("workspace layout changed", ions, tensor, st -> pop!(st.polarization.rhs)),
+        ("electromagnetic field/work", neutral, MAGNETIC, st -> pop!(st.electromagnetic.rhs)),
+        ("marker workspace changed", neutral, MAGNETIC, st -> pop!(st.electromagnetic.rows[1])),
+        ("canonical phase", neutral, MAGNETIC, st -> st.electromagnetic.apar[1] = NaN),
+    )
+        st = init!(build(; options...))
+        change(st)
+        before = contents(st)
+        @test_throws message step!(st, st.owners, 0.25)
+        @test isempty(differences(contents(st), before))
+    end
+    st = init!(ions())
+    # The electromagnetic diagnostics repeat the receipts of the last step.
+    function altered(name, entry)
+        em = init!(neutral(; MAGNETIC...))
+        receipt = getfield(em.electromagnetic, name)
+        receipt[] = merge(receipt[], NamedTuple{(entry,)}((big(1) // 1,)))
+        return em
+    end
+    check_inputs(
+        "must be an ordered vector" => () -> slab_gyrokinetic_diagnostics(st, Tuple(st.owners)),
+        "population count changed" => () -> slab_gyrokinetic_diagnostics(st, st.owners[1:1]),
+        "identity/order changed" => () -> slab_gyrokinetic_diagnostics(st, reverse(st.owners)),
+        "differs from its Ampère receipt" =>
+            () -> slab_gyrokinetic_diagnostics(altered(:report, :gauge)),
+        "energy differs from its receipt" =>
+            () -> slab_gyrokinetic_diagnostics(altered(:energy, :after)),
+    )
+end
+
+@testset "A refused step leaves the model as it was, and so does an empty one" begin
+    st = init!(ions())
+    step!(st, st.owners, 0.25)
+    for (message, dt) in (
+        "must be nonnegative" => -0.25,
+        "nonzero inputs must survive conversion" => big"1e-400",
+        "does not advance the clock" => 1e-300,
+        # The first stage gives a velocity whose displacement overflows in the next one.
+        "RK stage is not representable" => 1e300,
+    )
+        check_rejected(() -> step!(st, st.owners, dt), message, st)
+    end
+    small(model) = flushed(() -> step!(model, model.owners, 0.25))
+    check_rejected(() -> small(st), "slab gyrokinetics requires nearest rounding", st)
+    # A vector guide admits a marker only while its effective field points forward.
+    for model in (st, init!(neutral(; GUIDE...)))
+        before = saved_state(model)
+        @test step!(model, model.owners, 0) === model
+        @test isempty(differences(saved_state(model), before))
+        model.mirror === nothing && continue
+        model.owners[1].vpar[1] = -100
+        message = "B* parallel must be strictly positive"
+        check_rejected(() -> step!(model, model.owners, 0), message, model)
+    end
+end
+
+# A saved state with a changed entry of its field receipt or of its electromagnetic part.
+function receipt(s; changes...)
+    names = fieldnames(SlabGyrokineticFieldReport)
+    values = [get(changes, name, getfield(s.last_report, name)) for name in names]
+    return (; s..., last_report = SlabGyrokineticFieldReport{Float64}(values...))
+end
+function magnetic(s, part, entry)
+    changed = merge(s.electromagnetic[part], NamedTuple{(entry,)}((big(-1) // 1,)))
+    fields = merge(s.electromagnetic, NamedTuple{(part,)}((changed,)))
+    return (; s..., electromagnetic = fields)
+end
+
+@testset "A restart repeats the run, and a damaged checkpoint changes nothing" begin
+    check_restart(
+        () -> init!(ions()),
+        st -> step!(st, st.owners, 0.25);
+        refused = [
+            "fields/schema do not match" => s -> (; s..., extra = 1),
+            "unsupported gyrokinetic checkpoint" => s -> (; s..., schema = 2),
+            "field policy differs" =>
+                s -> (; s..., configuration = (; s.configuration..., nring = 4)),
+            "clock/receipt types differ" => s -> (; s..., time = 0.25f0),
+            "clock/completed interval disagree" => s -> (; s..., last_dt = 0.5),
+            "receipt contains NaN" => s -> receipt(s; residual = NaN),
+            "receipt norm is negative" => s -> receipt(s; gauge = -1.0),
+            "range flag disagrees" => s -> receipt(s; range_resolved = false),
+            "ordered population count differs" => s -> (pop!(s.populations); s),
+            "population storage/precision differs" =>
+                s -> (; s..., populations = [(; p..., q = Float32(p.q)) for p in s.populations]),
+            "population inventory/mu differs" => s -> (s.populations[1].mu[1] += 1; s),
+            "fixed marker weights differ" => s -> (s.populations[1].weight[1] += 1; s),
+            "published periodic representatives" => s -> (s.populations[1].X[1][1] = 3; s),
+            "fields must be finite" => s -> (s.phi[1] = NaN; s),
+            "incoming physical/configuration roles" => s -> (; s..., phi = s.rho_gc),
+            "saved density differs" => s -> (s.rho_gc[1] += 1; s),
+            "fresh modal field residual" => s -> (s.phi[1] += 1; s),
+            "zero-mean gauge gate" => s -> (s.phi .+= 1; s),
+        ],
+    )
+end
+
+@testset "A damaged checkpoint of another field model changes nothing" begin
+    amplitude = "cannot contain an adiabatic response"
+    for (options, cases) in (
+        LOCAL => (
+            amplitude => s -> receipt(s; electron_response_amplitude = 1.0),
+            "fresh original tensor residual" => s -> (s.phi[1] += 1; s),
+        ),
+        SHEAR => ("local field receipt differs" => s -> receipt(s; residual = 0.0),),
+        MAGNETIC => (
+            "storage or receipt differs" => s -> (s.electromagnetic.apar[1] = NaN; s),
+            "plane-mean gauge gate" => s -> (s.electromagnetic.apar .+= 1; s),
+            "original kinetic Ampère row" => s -> (s.electromagnetic.apar[1:2] .+= (1, -1); s),
+            "mechanical velocities differ" => s -> (s.populations[1].vpar[1] += 1; s),
+            "current receipt differs" => s -> magnetic(s, :ampere, :gauge),
+            "electromagnetic energy phase differs" => s -> magnetic(s, :energy, :initial),
+        ),
+    )
+        st = init!(neutral(; options...))
+        step!(st, st.owners, 0.25)
+        for (message, change) in cases
+            state = change(H._checkpoint_state(st, st.owners))
+            check_rejected(() -> H._restore_checkpoint_state!(st, st.owners, state), message, st)
+        end
+        # Loading also needs a state that shares no array with the live model.
+        live = (; H._checkpoint_state(st, st.owners)..., phi = st.phi)
+        message = "must be detached from live"
+        check_rejected(() -> H._restore_checkpoint_state!(st, st.owners, live), message, st)
+    end
+end
