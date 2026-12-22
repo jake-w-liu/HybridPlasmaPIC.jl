@@ -1,6 +1,8 @@
 # Kinetic ions with massless fluid electrons: the hybrid stepper, also with an antenna, and CAM-CL.
 using HybridPlasmaPIC, LinearAlgebra, Serialization, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # A circular wave exp(i*K*x) runs along a uniform field. With one ion of each population per
 # cell the density is uniform, and all ions of a population move alike up to a rotation by
