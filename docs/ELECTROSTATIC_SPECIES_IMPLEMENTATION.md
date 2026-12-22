@@ -69,10 +69,9 @@ total energy. Energies use the stored half-time velocities and full-time `E`;
 `save_checkpoint` and `archive_run` write `integrator = :espic_collection`,
 with `schema_version = 1` for CIC. Scalar CIC payloads retain the unversioned
 `:espic` or `:espic1d` layout. The other shapes use schema 2 and store the
-selected shape. Restore requires a matching solver, layout and shape.
-It validates and detaches the whole payload
-(including payloads that reference the destination's own arrays), then writes
-saved fields verbatim without a new Poisson solve.
+selected shape. Restore requires a matching solver, layout and shape. It checks
+the whole payload and the storage of the destination first. Then it copies the
+saved fields and particles without a new Poisson solve.
 
 ## Physics and limits
 

@@ -1096,8 +1096,8 @@ function _restore_checkpoint_state!(
     else
         nothing
     end
-    # The canonical ES collection loader validates and reserves both destination
-    # populations, then copies the carried fields, phase and particles verbatim.
+    # The canonical ES collection loader validates both destination populations, then
+    # copies the carried fields, phase and particles verbatim.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
     copy!(st.rng, saved.rng)
     st.time, st.step = saved.time, saved.step

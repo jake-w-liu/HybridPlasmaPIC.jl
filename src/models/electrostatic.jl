@@ -506,10 +506,7 @@ function _espic_push!(ps::ParticleSet{D,T}, Ep::NTuple{C}, g, dt::T, primed, las
     if !primed
         h = dt / 2
         hq = h * qm
-        components = ntuple(c -> ps.v[c], Val(C))
-        storage_safe =
-            !(T <: _RangeGuardedFloat) || _euler_batch_storage_safe(components, components, Ep, ())
-        if storage_safe && _es_prime_batch_certificate(ps.v, Ep, h, factor, hq, C, indices)
+        if _es_prime_batch_certificate(ps.v, Ep, h, factor, hq, C, indices)
             _espic_prime!(ps, Ep, h, factor, hq, Val(false))
         else
             _espic_prime!(ps, Ep, h, factor, hq, Val(true))
@@ -630,8 +627,6 @@ function ElectrostaticPIC(
 ) where {D,T}
     _espic_require_shape(shape)
     1 <= D <= 3 || throw(ArgumentError("ElectrostaticPIC supports D = 1, 2, or 3"))
-    T in (Float32, Float64) ||
-        throw(ArgumentError("electrostatic collections require Float32 or Float64"))
     neutrality in (:require, :neutralize) ||
         throw(ArgumentError("neutrality must be :require or :neutralize"))
     background = _require_finite_real("background_charge", background_charge, T)
@@ -708,16 +703,8 @@ function _espic_validate_collection_type(species, g::FourierGrid{D,T}) where {D,
 end
 
 function _espic_validate_storage(es::ElectrostaticPIC{D,T}, species) where {D,T}
-    work = _espic_collection(es)
     _espic_validate_collection_type(species, es.g)
-    _require_grid_tuple(:E, es.E, es.g)
-    _require_grid_array(:ne, es.ne, es.g)
-    _require_grid_tuple(:staged_E, work.E, es.g)
-    _require_grid_array(:staged_ne, work.ne, es.g)
-    _require_grid_array(:density, work.density, es.g)
     for (i, ps) in enumerate(species)
-        ps isa ParticleSet{D,T} ||
-            throw(ArgumentError("electrostatic species must match grid dimension and precision"))
         _check_particle_storage_axes(ps)
         _require_particle_ordinary_stores(ps, "electrostatic collection")
         all(
@@ -734,25 +721,10 @@ function _espic_validate_storage(es::ElectrostaticPIC{D,T}, species) where {D,T}
             _particle_sets_mightalias(ps, species[j]) &&
                 throw(ArgumentError("electrostatic populations must have independent storage"))
         end
-        for a in (
-            es.E...,
-            es.ne,
-            es.Ep...,
-            work.E...,
-            work.ne,
-            work.density,
-            es.g.kvec...,
-            es.g.cbuf,
-            es.g.tbuf,
-            es.g.abuf,
-            es.g.sbuf,
-        )
+        # The staged copies and the scratch arrays never leave the model.
+        for a in (es.E..., es.ne, es.g.kvec...)
             _mightalias_particle_storage(a, ps) &&
                 throw(ArgumentError("electrostatic particles must not alias solver storage"))
-        end
-        for staged in work.staged
-            _particle_sets_mightalias(ps, staged) &&
-                throw(ArgumentError("electrostatic particles must not alias staged storage"))
         end
     end
     return nothing
@@ -872,8 +844,6 @@ function step_espic!(es::ElectrostaticPIC{D,T}, species::AbstractVector, dt::Rea
     work.initialized[] ||
         throw(ArgumentError("initialize the electrostatic species collection before stepping"))
     _espic_require_bound_species(work, species)
-    isfinite(es.last_dt[]) && (es.primed[] ? es.last_dt[] > zero(T) : iszero(es.last_dt[])) ||
-        throw(ArgumentError("electrostatic last_dt must be positive exactly when primed"))
     all(a -> all(isfinite, a), es.E) || throw(ArgumentError("electrostatic field must be finite"))
     iszero(dtT) && return es
     _espic_collection_advance_candidate!(es, species, work, dtT)

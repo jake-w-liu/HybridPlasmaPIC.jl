@@ -202,9 +202,8 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
     last_dt = _collisional_espic_saved_last_dt(saved, st)
     ledger = st.accounting
     ledger === nothing || _ces_replay_accounting!(st, saved)
-    # Canonical ES restore detaches again, validates destinations and reserves
-    # owner capacity before its first store. Fixed matching Vector counts avoid
-    # particle resizing. All stock RNG state/cache sizes passed preflight.
+    # The collection loader validates the destinations before its first store. Fixed matching
+    # Vector counts avoid particle resizing. All stock RNG state/cache sizes passed preflight.
     _restore_checkpoint_state!(st.inner, st.species, saved.inner)
     copy!(st.rng, saved.rng)
     st.source_time = saved.source_time

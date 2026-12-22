@@ -908,24 +908,26 @@ _espic_checkpoint_integrator(::Electrostatic1D) = :espic1d
 _espic_checkpoint_integrator(st::ElectrostaticPIC) =
     st.collection === nothing ? :espic : :espic_collection
 
-# CIC retains the original unversioned scalar and schema-1 collection records.
+# A record with CIC names no shape, and that of a scalar model has no schema number either.
 # Every other shape is part of the solver identity, including in wrappers.
 _espic_collection_schema(st) = st.shape isa CIC ? 1 : 2
 _espic_shape_fields(::CIC) = (;)
 _espic_shape_fields(shape::_PeriodicESShape) = (schema_version = 2, shape = shape)
 
 function _validate_espic_checkpoint_shape(@nospecialize(s), st)
-    if st.shape isa CIC
-        !haskey(s, :shape) ||
-            throw(ArgumentError("legacy electrostatic checkpoints have implicit CIC coupling"))
-        if st isa Electrostatic1D || st.collection === nothing
-            !haskey(s, :schema_version) ||
-                throw(ArgumentError("legacy scalar electrostatic checkpoints are unversioned"))
-        end
-    else
-        get(s, :schema_version, nothing) === 2 && get(s, :shape, nothing) === st.shape ||
-            throw(ArgumentError("electrostatic checkpoint shape differs from its destination"))
-    end
+    get(s, :shape, CIC()) === st.shape ||
+        throw(ArgumentError("electrostatic checkpoint shape differs from its destination"))
+    get(s, :schema_version, 1) === _espic_collection_schema(st) ||
+        throw(ArgumentError("unsupported electrostatic checkpoint schema"))
+    return nothing
+end
+
+function _validate_espic_checkpoint_phase(@nospecialize(s), ::Type{T}) where {T}
+    s.primed isa Bool || throw(ArgumentError("checkpoint primed must be a Bool"))
+    s.last_dt isa T &&
+        isfinite(s.last_dt) &&
+        (s.primed ? s.last_dt > zero(T) : iszero(s.last_dt)) ||
+        throw(ArgumentError("checkpoint last_dt must be positive exactly when primed"))
     return nothing
 end
 
@@ -951,16 +953,9 @@ function _validate_checkpoint_state(@nospecialize(s), st::_ElectrostaticCheckpoi
     _validate_checkpoint_particle_scalars(s, T)
     s.q == -one(T) && s.m == one(T) ||
         throw(ArgumentError("electrostatic checkpoint requires electrons with q = -1 and m = 1"))
-    s.n0 isa T || throw(ArgumentError("checkpoint n0 type $(typeof(s.n0)) ≠ $T"))
-    isfinite(s.n0) && s.n0 >= zero(T) ||
-        throw(ArgumentError("checkpoint n0 must be finite and nonnegative"))
-    isequal(s.n0, st.n0) || throw(ArgumentError("checkpoint background density $(s.n0) ≠ $(st.n0)"))
-    s.primed isa Bool || throw(ArgumentError("checkpoint primed must be a Bool"))
-    s.last_dt isa T || throw(ArgumentError("checkpoint last_dt type $(typeof(s.last_dt)) ≠ $T"))
-    isfinite(s.last_dt) && s.last_dt >= zero(T) ||
-        throw(ArgumentError("checkpoint last_dt must be finite and nonnegative"))
-    (s.primed ? s.last_dt > zero(T) : iszero(s.last_dt)) ||
-        throw(ArgumentError("checkpoint last_dt must be positive exactly when primed"))
+    s.n0 isa T && isequal(s.n0, st.n0) ||
+        throw(ArgumentError("checkpoint background density $(s.n0) ≠ $(st.n0)"))
+    _validate_espic_checkpoint_phase(s, T)
     _validate_checkpoint_particle_state(s, Val(length(st.g.n)))
     _validate_checkpoint_array(:ne, s.ne, st.ne)
     if st isa Electrostatic1D
@@ -1696,10 +1691,8 @@ function _validate_espic_collection_checkpoint(
     _validate_checkpoint_container(s, _ESPIC_COLLECTION_CHECKPOINT_FIELDS)
     _validate_espic_checkpoint_shape(s, st)
     _validate_checkpoint_grid(s, st.g)
-    s.integrator === :espic_collection &&
-        s.particle_layout === :collection &&
-        s.schema_version === _espic_collection_schema(st) ||
-        throw(ArgumentError("unsupported electrostatic collection checkpoint schema"))
+    s.integrator === :espic_collection && s.particle_layout === :collection ||
+        throw(ArgumentError("unsupported electrostatic collection checkpoint"))
     work = _espic_collection(st)
     s.n0 isa T && isequal(s.n0, st.n0) ||
         throw(ArgumentError("checkpoint background_charge does not match destination"))
@@ -1707,24 +1700,14 @@ function _validate_espic_collection_checkpoint(
         throw(ArgumentError("checkpoint neutrality policy does not match destination"))
     s.charge_rtol isa T && isequal(s.charge_rtol, work.charge_rtol) ||
         throw(ArgumentError("checkpoint charge_rtol does not match destination"))
-    s.primed isa Bool && s.initialized isa Bool ||
-        throw(ArgumentError("checkpoint phase flags must be Bool"))
-    s.last_dt isa T &&
-        isfinite(s.last_dt) &&
-        (s.primed ? s.last_dt > zero(T) : iszero(s.last_dt)) ||
-        throw(ArgumentError("checkpoint last_dt must be positive exactly when primed"))
+    _validate_espic_checkpoint_phase(s, T)
+    s.initialized isa Bool || throw(ArgumentError("checkpoint initialized must be a Bool"))
     s.primed && !s.initialized && throw(ArgumentError("primed checkpoint must be initialized"))
-    populations = _checkpoint_populations(s.species, Val(D), T)
-    _espic_validate_species(st, populations)
+    _espic_validate_species(st, _checkpoint_populations(s.species, Val(D), T))
     _validate_checkpoint_array(:ne, s.ne, st.ne)
     _validate_checkpoint_field_components(:E, s.E, st.E)
-    for a in (s.ne, s.E...)
-        all(isfinite, a) || throw(ArgumentError("checkpoint electrostatic fields must be finite"))
-        for ps in populations
-            _mightalias_particle_storage(a, ps) &&
-                throw(ArgumentError("checkpoint particles must not alias fields"))
-        end
-    end
+    all(a -> all(isfinite, a), (s.ne, s.E...)) ||
+        throw(ArgumentError("checkpoint electrostatic fields must be finite"))
     return nothing
 end
 
@@ -1733,10 +1716,7 @@ function _checkpoint_state(
     species::AbstractVector{<:ParticleSet},
 ) where {D,T}
     work = _espic_collection(st)
-    _espic_validate_species(st, species)
-    if work.initialized[]
-        _espic_require_bound_species(work, species)
-    end
+    work.initialized[] && _espic_require_bound_species(work, species)
     record = (
         integrator = :espic_collection,
         D = D,
@@ -1769,33 +1749,21 @@ function _restore_checkpoint_state!(
         throw(ArgumentError("destination species must match grid dimension and precision"))
     length(species) == length(s.species) ||
         throw(ArgumentError("checkpoint population count does not match destination"))
-    # Destination particle values are replaced; validate storage without requiring
-    # the old destination charge or phase to match the saved physical state.
+    # The record replaces the particles, so only their storage must be valid.
     _espic_validate_owner_types(work, species)
     _espic_validate_storage(st, species)
     for (ps, record) in zip(species, s.species)
-        _validate_checkpoint_destination(ps, length(record.weight))
+        _require_particle_resize_support(ps, length(record.weight), "checkpoint")
     end
-    # In-memory inputs may reference live destination fields or particles.
-    # Detach all leaves together before any copy can overwrite a later source.
-    saved = deepcopy(s)
-    _validate_checkpoint_state(saved, st)
-    for (ps, record) in zip(species, saved.species)
-        count = length(record.weight)
-        for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-            a isa Vector && length(a) != count && sizehint!(a, count)
-        end
-    end
-    sizehint!(work.owners, length(species))
-    for (ps, record) in zip(species, saved.species)
+    for (ps, record) in zip(species, s.species)
         _restore_checkpoint_particles!(ps, record)
     end
-    copyto!(st.ne, saved.ne)
-    foreach(copyto!, st.E, saved.E)
+    copyto!(st.ne, s.ne)
+    foreach(copyto!, st.E, s.E)
     empty!(work.owners)
     append!(work.owners, species)
-    work.initialized[] = saved.initialized
-    st.primed[] = saved.primed
-    st.last_dt[] = saved.last_dt
+    work.initialized[] = s.initialized
+    st.primed[] = s.primed
+    st.last_dt[] = s.last_dt
     return st
 end
