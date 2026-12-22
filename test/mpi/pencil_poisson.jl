@@ -53,14 +53,6 @@ end
     outputs = map(parent, (E..., unbounded...))
     foreach(output -> fill!(output, 7), outputs)
     solve(E, rho; options...) = distributed_poisson_field!(E, rho, grid; options...)
-    function solve_without_subnormals()
-        set_zero_subnormals(RANK == 1)
-        try
-            solve(E, rho)
-        finally
-            set_zero_subnormals(false)
-        end
-    end
     check_inputs(
         "requires exact neutral charge" => () -> solve(E, charged),
         on_rank(1, "input values must be finite") => () -> solve(E, infinite),
@@ -69,7 +61,8 @@ end
             () -> solve(E, rho; neutrality = faulty(:ignore, :require)),
         on_rank(1, "configuration differs") =>
             () -> solve(E, rho; neutrality = faulty(:neutralize, :require)),
-        on_rank(1, "nearest rounding and gradual underflow") => solve_without_subnormals,
+        on_rank(1, "nearest rounding and gradual underflow") =>
+            () -> without_subnormals(() -> solve(E, rho)),
         on_rank(1, "charge density must be") => () -> solve(E, faulty(zeros(4, 4, 4), rho)),
         on_rank(1, "must be a three-tuple") => () -> solve(faulty(E[1:2], E), rho),
         on_rank(1, "must be independent") => () -> solve(faulty((E[1], E[1], E[2]), E), rho),

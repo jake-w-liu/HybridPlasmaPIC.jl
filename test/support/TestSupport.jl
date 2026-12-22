@@ -2,11 +2,12 @@
 module TestSupport
 
 using HybridPlasmaPIC, Serialization, Test
+using HybridPlasmaPIC.SHA: sha256
 import MPI
 
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart
-export contents, differences, saved_state
+export change_manifest, contents, differences, saved_state
 export in_directory, on_rank
 
 include("testset_report.jl")
@@ -98,7 +99,21 @@ function differences(a, b)
 end
 
 """
-    check_restart(fresh, advance!; refused = [])
+    change_manifest(change, path)
+
+Replace the record in the manifest of a distributed checkpoint by `change(record)`. The
+manifest stores the bytes of the record with their digest, which stays valid.
+"""
+function change_manifest(@nospecialize(change), path)
+    manifest, bytes = deserialize(path), IOBuffer()
+    serialize(bytes, change(deserialize(IOBuffer(manifest.payload))))
+    payload = take!(bytes)
+    serialize(path, merge(manifest, (; payload, sha256 = bytes2hex(sha256(payload)))))
+    return nothing
+end
+
+"""
+    check_restart(fresh, advance!; refused = [], refused_manifests = [])
 
 Every restart format must bring a new model to the saved state, and the next step must
 then repeat the original one bit for bit. `fresh()` returns the model, or a tuple of the
@@ -107,10 +122,16 @@ tuple. `advance!` receives the same values.
 
 Each pair `message => change` in `refused` describes a damaged file. `change` receives the
 saved state and returns the damaged one. Loading it must fail with an error that contains
-`message` and leave the model as it was. If each rank has its own file, only the file of the
-last rank is damaged, and still no rank may change.
+`message` and leave the model as it was. If each rank has its own file, the file of rank 1 is
+damaged, and [`on_rank`](@ref) tells what the other ranks report. The pairs in
+`refused_manifests` change the record that describes the files of all ranks instead.
 """
-function check_restart(@nospecialize(fresh), @nospecialize(advance!); refused = Pair[])
+function check_restart(
+    @nospecialize(fresh),
+    @nospecialize(advance!);
+    refused = Pair[],
+    refused_manifests = Pair[],
+)
     build() = (run = fresh(); run isa Tuple ? run : (run,))
     original = build()
     advance!(original...)
@@ -132,16 +153,32 @@ function check_restart(@nospecialize(fresh), @nospecialize(advance!); refused = 
             @test isempty(differences(saved_state(restored...), next))
         end
         restore!, path = first(formats)
-        origin = single ? 0 : MPI.Comm_size(MPI.COMM_WORLD) - 1
-        intact = read(file)
+        origin = single ? 0 : 1
+        manifest = single ? file : only(filter(isfile, readdir(directory; join = true)))
+        guarded = !single && haskey(deserialize(manifest), :payload)
+        intact = [name => read(name) for name in (file, manifest)]
+        # Load the files that `damage()` has changed on one rank.
+        function refuse(damage, message)
+            _barrier()
+            _rank() == origin && damage()
+            _barrier()
+            check_rejected(() -> restore!(original..., path), message, original...)
+            _rank() == origin && foreach(((name, bytes),) -> write(name, bytes), intact)
+            _barrier()
+        end
         for (message, change) in refused
-            _rank() == origin && serialize(file, change(deserialize(file)))
-            _barrier()
-            check_rejected(on_rank(origin, message), original...) do
-                restore!(original..., path)
+            refuse(message) do
+                serialize(file, change(deserialize(file)))
+                guarded || return nothing
+                digest = bytes2hex(sha256(read(file)))
+                change_manifest(manifest) do record
+                    rank_sha256 = Base.setindex(record.rank_sha256, digest, origin + 1)
+                    merge(record, (; rank_sha256))
+                end
             end
-            _rank() == origin && write(file, intact)
-            _barrier()
+        end
+        for (message, change) in refused_manifests
+            refuse(() -> change_manifest(change, manifest), message)
         end
     end
     return nothing

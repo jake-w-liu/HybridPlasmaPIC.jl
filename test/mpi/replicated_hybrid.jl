@@ -171,7 +171,8 @@ end
 @testset "A restart continues every rank bit for bit" begin
     advance!(st, held, ctx) = mpi_step!(st, held, ctx, 0.1)
     check_restart(() -> (start()..., CTX), advance!)
-    refused = ["time 9.0 ≠ manifest 0.1" => state -> merge(state, (; time = 9.0))]
+    late = on_rank(1, "time 9.0 ≠ manifest 0.1")
+    refused = [late => state -> merge(state, (; time = 9.0))]
     check_restart(advance!; refused) do
         st, ps = hybrid(IsothermalElectrons(0.1)), first(ions())
         mpi_init!(st, ps, CTX)
