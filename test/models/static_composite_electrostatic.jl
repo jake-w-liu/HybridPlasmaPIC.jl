@@ -73,20 +73,17 @@ end
     @test_throws BoundsError patch_electric_field(st, 3)
 end
 
-# Damaged files: some values replaced, some values of the last report replaced, and one array
-# used for two velocity components.
-set(; changes...) = state -> merge(state, (; changes...))
-function share(state)
-    species = copy(state.species)
-    species[1] = merge(species[1], (; v = species[1].v[[1, 2, 2]]))
-    return merge(state, (; species))
-end
-function report(; changes...)
-    return function (state)
-        old, new = state.last_report, values(changes)
-        fields = (get(new, name, getfield(old, name)) for name in fieldnames(typeof(old)))
-        return merge(state, (; last_report = typeof(old)(fields...)))
+# Put another value at one place of a saved state. Names and vector indices lead to it.
+function put(new, path...)
+    isempty(path) && return old -> new isa Function ? new(old) : new
+    key, inner = path[1], put(new, path[2:end]...)
+    rebuild(x::NamedTuple) = merge(x, (; key => inner(get(x, key, nothing))))
+    rebuild(x::Vector) = [i == key ? inner(y) : y for (i, y) in pairs(x)]
+    function rebuild(x)
+        old = (name => getfield(x, name) for name in fieldnames(typeof(x)))
+        return typeof(x)((name == key ? inner(y) : y for (name, y) in old)...)
     end
+    return rebuild
 end
 
 @testset "A restart is exact, and a damaged file is refused" begin
@@ -94,25 +91,25 @@ end
         model,
         (st, species) -> step!(st, species, 1 / 4);
         refused = [
-            "contains unsupported fields" => set(; extra = 0),
-            "family/schema/phase" => set(; phase = :staggered),
-            "policies must match" => set(; configuration = (; T = Float64)),
-            "ordered species count" => state -> merge(state, (; species = state.species[1:1])),
-            "require ordinary matching Vectors" => state -> merge(state, (; E = state.E[1:4])),
-            "arrays must be independent" => share,
-            "invalid composite phase or clock" => set(; time = -1.0),
-            "integrated-current history" => set(; last_impulse = Rational{BigInt}[]),
-            "unadvanced composite clock" => set(; step = 0),
-            "duration not exceeding time" => set(; last_dt = 1.0),
-            "report or duration" => set(; last_report = nothing),
-            "source_work must be a finite exact scalar" => report(; source_work = 1 // 0),
-            "energy report identities" => report(; source_work = 0),
-            "magnitudes must be nonnegative" => report(; max_gauss_residual = -1),
-            "interface crossing counts" => report(; interface_crossings = [0, 3]),
-            "fields must be finite" => state -> (state.E[1] = NaN; state),
-            "right plate does not match" => set(; right_plate_charge = Q(0)),
-            "declared rounded original-source solve" => state -> (state.E[1] += 1; state),
-            "residuals do not match current fields" => report(; max_gauss_residual = 1),
+            "contains unsupported fields" => put(0, :extra),
+            "family/schema/phase" => put(:staggered, :phase),
+            "policies must match" => put(3, :configuration, :ratio),
+            "ordered species count" => put(species -> species[1:1], :species),
+            "require ordinary matching Vectors" => put(E -> E[1:4], :E),
+            "arrays must be independent" => put(v -> v[[1, 2, 2]], :species, 1, :v),
+            "invalid composite phase or clock" => put(-1.0, :time),
+            "integrated-current history" => put(j -> j[1:4], :last_impulse),
+            "unadvanced composite clock" => put(0, :step),
+            "duration not exceeding time" => put(1.0, :last_dt),
+            "report or duration" => put(nothing, :last_report),
+            "source_work must be a finite exact scalar" => put(1 // 0, :last_report, :source_work),
+            "energy report identities" => put(0, :last_report, :source_work),
+            "magnitudes must be nonnegative" => put(-1, :last_report, :max_gauss_residual),
+            "interface crossing counts" => put([0, 3], :last_report, :interface_crossings),
+            "fields must be finite" => put(NaN, :E, 1),
+            "right plate does not match" => put(Q(0), :right_plate_charge),
+            "declared rounded original-source solve" => put(1.0, :E, 1),
+            "residuals do not match current fields" => put(1, :last_report, :max_gauss_residual),
         ],
     )
 end
@@ -157,11 +154,7 @@ end
         st, species = model()
         @test_throws message (change!(st, species); step!(st, species, 1 / 4))
     end
-    function refuse(change!; options...)
-        species = pair()
-        change!(species)
-        return () -> model(species; options...)
-    end
+    refuse(change!; options...) = () -> (s = pair(); change!(s); model(s; options...))
     check_inputs(
         "call init! before" => () -> step!(build(pair()), pair(), 1 / 4),
         "ordinary Vector particles" => () -> build([ParticleSet{1,Float32}(0)]),
