@@ -828,14 +828,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
-- Replace the test suite. Its folders mirror `src`, expected values come from closed
-  forms or independent programs, and eight CI jobs share the files. The CI workflow
-  takes about 7 minutes instead of about 95. The [test guide](test/README.md)
-  describes the rules.
-
 - The test suite is new. Its files follow the directories of `src`, compare with independent
-  expected values and run on eight hosted jobs. Tests on Metal and CUDA devices and seeded
-  faults have workflows of their own.
+  expected values and run on eight hosted jobs, which takes about 7 minutes instead of 95.
+  Tests on Metal and CUDA devices and seeded faults have workflows of their own.
   [Test guide](test/README.md), [hosted verification](docs/CI.md)
 
 - The compression of an oblique or perpendicular shock is bisected down to neighboring numbers.
