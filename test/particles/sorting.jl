@@ -72,7 +72,7 @@ end
 @testset "The load imbalance is the maximum over the mean" begin
     @test load_imbalance([3, 1]) == 1.5
     @test load_imbalance(Int[]) == load_imbalance([0.0, 0.0]) == 1
-    @test tile_loads([1, 2, 3, 4, 5], 2) == [1 + 2 + 3, 4 + 5]
+    @test tile_loads([1, 2, 3, 4, 5], 2) == [1 + 2 + 3, 4 + 5] && tile_loads([1, 2], 1) == [3]
     # Nine particles in each outer cell and one in each of the four inner cells.
     grid = FourierGrid((6,), (6.0,))
     ps = ParticleSet{1,Float64}(22)
@@ -102,7 +102,7 @@ end
     end
     estimate(; options...) = memory_bytes(; ncells = 1, nppc = 1, D = 3, options...)
     @test estimate(; ncells = 5, nppc = 7, nspecies = 2) == 70estimate()
-    @test estimate(; nppc = 0) == 0
+    @test estimate(; ncells = 0) == estimate(; nppc = 0) == estimate(; nspecies = 0) == 0
     check_inputs(
         "ncells must be ≥ 0" => () -> estimate(; ncells = -1),
         "nppc must be ≥ 0" => () -> estimate(; nppc = -1),

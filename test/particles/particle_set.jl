@@ -127,6 +127,11 @@ end
         push!(components(uneven)[k], 0)
         @test_throws "particle array $name must use one-based axes 1:2" grow(uneven)
     end
+    # The weights set the number of particles, so only their axis can be wrong.
+    weights(range) = view(zeros(3), Base.IdentityUnitRange(range))
+    moved = replaced(ps, 6, weights(1:2))
+    moved.weight = weights(2:3)
+    @test_throws "particle array weight must use one-based axes 1:2" grow(moved)
 end
 
 @testset "Constant and atomic storage is not accepted for ordinary writes" begin

@@ -46,7 +46,10 @@ end
 @testset "A Maxwellian has the requested drift and spread along each axis" begin
     drift, spread = (3.0, -2.0, 0.5), (1.0, 0.25, 0.0)
     for T in (Float32, Float64)
-        ps = ParticleSet{1,T}(N)
+        # The velocities fill the first N elements of longer arrays.
+        longer, x = ntuple(_ -> zeros(T, N + 2), 3), (zeros(T, N),)
+        v = map(a -> view(a, 1:N), longer)
+        ps = ParticleSet{1,T}(x, v, ones(T, N), UInt64.(1:N), zeros(UInt32, N), 1, 1)
         @test load_maxwellian!(ps, Xoshiro(2), drift, spread) === ps
         for (v, u, s) in zip(ps.v, drift, spread)
             @test near(v, u, s) && near((v .- u) .^ 2, s^2, sqrt(2) * s^2)
@@ -58,6 +61,7 @@ end
             @test maximum(abs, first_half .+ second_half .- 2u) <= 8eps(T)
             @test near((first_half .- u) .^ 2, s^2, sqrt(2) * s^2) && v[N] == u
         end
+        @test all(a -> iszero(a[(N+1):end]), longer)
     end
 end
 

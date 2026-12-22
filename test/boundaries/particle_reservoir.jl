@@ -50,7 +50,7 @@ Random.rand(rng::Script, ::Type{T}) where {T<:AbstractFloat} = T(popfirst!(rng.n
         @test rate(last(tail) * spread, spread) == 0
         # A beam without spread, and both ends of the range.
         huge, tiny = floatmax(T), nextfloat(zero(T))
-        @test (rate(2, 0), rate(-2, 0)) == (2, 0)
+        @test (rate(2, 0), rate(0, 0), rate(-2, 0)) == (2, 0, 0)
         @test (rate(huge, 1), rate(-huge, 1)) == (huge, 0)
         @test (rate(1, tiny), rate(-1, tiny)) == (1, 0)
     end
@@ -132,11 +132,13 @@ end
         @test (ps.weight, ps.id, ps.tag) == (fill(0.5, 3), 11:13, ones(3))
         # With 3/8 of a particle in each step, the fractions add up to one in the second step.
         @test [inject!(ps; w = 4, acc, nextid) for _ = 1:3] == [0, 1, 0]
+        # Nothing crosses the face without a density or a time step.
+        @test inject!(ps; n0 = 0, acc, nextid) == inject!(ps; dt = 0, acc, nextid) == 0
         @test (acc[], nextid[], nparticles(ps)) == (0.625, 15, 4)
     end
     ps = ParticleSet{1,Float64}(0)
     # The product n0*a overflows before the subnormal step reduces it to one particle.
-    @test inject!(ps; n0 = 1e200, a = 1e120, dt = 1e-320, w = 1) == 1
+    @test inject!(ps; n0 = 1e200, a = 1e120, dt = 1e-320, w = 1, nextid = Ref(UInt64(1))) == 1
     @test inject!(ps; nextid = Ref(typemax(UInt64) - 3)) == 3
 
     # A thermal plasma at rest gives Rayleigh speeds, and uniform shares of the slab that a

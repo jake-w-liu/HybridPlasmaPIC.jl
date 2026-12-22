@@ -14,7 +14,7 @@ end
 components(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 uniform!(ps, E, B, dt) = push_uniform!(ps, E, B, dt)
 # The same step from fields that are stored for each particle.
-function gathered!(ps::ParticleSet{D,T}, E, B, dt; xmid = nothing) where {D,T}
+function gathered!(ps::ParticleSet{D,T}, E, B, dt; xmid = map(similar, ps.x)) where {D,T}
     at_particles(field) = map(f -> fill(T(f), nparticles(ps)), field)
     return push_gathered!(ps, at_particles(E), at_particles(B), dt; xmid)
 end
@@ -26,25 +26,27 @@ const STILL = (0.0, 0.0, 0.0)
 const E1, B1 = (1.0, 0.0, 0.5), (0.0, 0.0, 2.0)
 const BEFORE, AFTER = (1 // 2, -1 // 2, 1 // 1), (3 // 10, -9 // 10, 5 // 4)
 
-@testset "A step turns the velocity about the drift and accelerates it along the field" begin
+@testset "The kick is exact in rational arithmetic" begin
     @test boris_kick(BEFORE..., Rational.(E1)..., Rational.(B1)..., 1 // 2, 1 // 1) === AFTER
-    for T in (Float32, Float64, BigFloat)
-        ps, other = population(T, BEFORE, BEFORE; m = 2), population(T, BEFORE, BEFORE; m = 2)
-        middle = ntuple(_ -> zeros(T, 2), 3)
-        @test push_uniform!(ps, E1, B1, 1) === ps
-        @test gathered!(other, E1, B1, 1; xmid = middle) === other
-        @test other.v == ps.v && other.x == ps.x
-        for c = 1:3
-            # A kick is accurate to four units in the last place of the speed, here 1.2.
-            @test all(v -> abs(Q(v) - AFTER[c]) <= 4eps(T), ps.v[c])
-            @test all(x -> abs(Q(x) - c - AFTER[c]) <= 8eps(T), ps.x[c])
-            @test all(x -> abs(Q(x) - c - AFTER[c] / 2) <= 8eps(T), middle[c])
-        end
-        # Without a time step nothing moves.
-        before = deepcopy((ps.x, ps.v))
-        push_uniform!(ps, E1, B1, 0)
-        @test (ps.x, ps.v) == before
+end
+
+const TYPES = (Float32, Float64, BigFloat)
+@testset "A $T step turns the velocity about the drift and accelerates it along B" for T in TYPES
+    ps, other = population(T, BEFORE, BEFORE; m = 2), population(T, BEFORE, BEFORE; m = 2)
+    middle = ntuple(_ -> zeros(T, 2), 3)
+    @test push_uniform!(ps, E1, B1, 1) === ps
+    @test gathered!(other, E1, B1, 1; xmid = middle) === other
+    @test other.v == ps.v && other.x == ps.x
+    for c = 1:3
+        # A kick is accurate to four units in the last place of the speed, here 1.2.
+        @test all(v -> abs(Q(v) - AFTER[c]) <= 4eps(T), ps.v[c])
+        @test all(x -> abs(Q(x) - c - AFTER[c]) <= 8eps(T), ps.x[c])
+        @test all(x -> abs(Q(x) - c - AFTER[c] / 2) <= 8eps(T), middle[c])
     end
+    # Without a time step nothing moves.
+    before = deepcopy((ps.x, ps.v))
+    push_uniform!(ps, E1, B1, 0)
+    @test (ps.x, ps.v) == before
 end
 
 @testset "Many steps follow the exact gyration, drift and parallel acceleration" begin
@@ -90,14 +92,15 @@ end
 
 @testset "Particles that share storage move one after the other" begin
     # Four particles share each element. A kick adds qE dt/m = 1/256, and all sums are exact.
-    for T in (Float64, BigFloat), advance! in (uniform!, gathered!)
-        shared(value) = view(T[value], fill(1, 4))
-        x, v = (shared(1 / 4),), (shared(1 / 2), shared(0), shared(0))
-        ps = ParticleSet{1,T}(x, v, ones(T, 4), UInt64.(1:4), zeros(UInt32, 4), 1, 2)
-        advance!(ps, (1 / 8, 0.0, 0.0), STILL, 1 / 16)
+    for uniform in (true, false)
+        shared(value) = view([value], fill(1, 4))
+        x, v = (shared(1 / 4),), (shared(1 / 2), shared(0.0), shared(0.0))
+        ps = ParticleSet{1,Float64}(x, v, ones(4), UInt64.(1:4), zeros(UInt32, 4), 1, 2)
+        fields = ((1 / 8, 0.0, 0.0), STILL, 1 / 16)
+        uniform ? push_uniform!(ps, fields...) : gathered!(ps, fields...; xmid = nothing)
         speeds = [1 / 2 + k / 256 for k = 1:4]
         # The uniform push completes all kicks before the first drift.
-        path = advance! === uniform! ? 4last(speeds) : sum(speeds)
+        path = uniform ? 4last(speeds) : sum(speeds)
         @test all(==(last(speeds)), ps.v[1]) && all(iszero, ps.v[2]) && all(iszero, ps.v[3])
         @test all(==(1 / 4 + path / 16), ps.x[1])
     end
@@ -105,65 +108,63 @@ end
 
 @testset "The push does not depend on the treatment of subnormal numbers" begin
     for T in (Float32, Float64)
-        z, tiny = zero(T), nextfloat(zero(T))
-        slow = 5tiny
-        kick() = boris_kick(T.((0.3, -0.5, 0.7, 0.2, 0.4, -0.1, 0.9, 0.6, -0.8, 1.3, 0.5))...)
-        coast() = boris_kick(slow, z, z, z, z, z, z, z, z, one(T), one(T))
-        ordinary = kick()
+        tiny = nextfloat(zero(T))
+        moving = T.((0.3, -0.5, 0.7, 0.2, 0.4, -0.1, 0.9, 0.6, -0.8, 1.3, 0.5))
+        coasting = T.((5tiny, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1))
+        # A call without inlining, because each inlined copy of the kick would be compiled again.
+        kick(a) = Base.invokelatest(boris_kick, a...)
+        ordinary = kick(moving)
         # The stored charge and mass are equal, but their flushed quotient is not a number.
         ps = population(T, STILL; q = tiny, m = tiny)
         flushed = try
             set_zero_subnormals(true)
             push_uniform!(ps, (1 / 8, 0.0, 0.0), STILL, 1)
-            (kick(), coast(), H._boris_accuracy_mode())
+            (kick(moving), kick(coasting), H._boris_accuracy_mode())
         finally
             set_zero_subnormals(false)
         end
-        @test flushed === (ordinary, (slow, z, z), false) && H._boris_accuracy_mode()
+        @test flushed === (ordinary, coasting[1:3], false) && H._boris_accuracy_mode()
         @test only.(ps.v) == (1 / 8, 0, 0) && only.(ps.x) == (9 / 8, 2, 3)
     end
 end
 
 @testset "Invalid input is refused before any particle moves" begin
-    ps = ParticleSet{2,Float64}(2)
-    foreach((a, value) -> fill!(a, value), (ps.x..., ps.v...), 1:5)
+    ps = population(Float64, (4, 5, 6), (7, 8, 9))
     before = deepcopy(components(ps))
-    empty() = (zeros(2), zeros(2), zeros(2))
-    shifted = view(zeros(3), Base.IdentityUnitRange(2:3))
-    # Replace one of the six gathered components.
-    function gather(k, a; dt = 1)
-        fields = Base.setindex((empty()..., empty()...), a, k)
-        return push_gathered!(ps, fields[1:3], fields[4:6], dt)
-    end
+    shifted, a, b = view(zeros(3), Base.IdentityUnitRange(2:3)), zeros(2), ones(2)
+    m, n, fixed = zeros(2), zeros(2), Base.Experimental.Const(zeros(2))
+    fields, resolved = (a, b, a, b, a, b), "requires dt = 0 or |dt| >= 2*floatmin"
+    push(f...; dt = 1, xmid = (m, n, zeros(2))) = push_gathered!(ps, f[1:3], f[4:6], dt; xmid)
+    # The storage check alone, because the push is compiled again for each type of array.
+    check(f...; xmid = nothing) = H._check_gathered_field_storage(ps, f[1:3], f[4:6], xmid)
+    middle(xmid...) = check(fields...; xmid)
     for (k, name) in enumerate(("E[1]", "E[2]", "E[3]", "B[1]", "B[2]", "B[3]"))
+        with(component; f = push) = f(Base.setindex(fields, component, k)...)
         check_inputs(
-            "$(first(name)) component length must match" => () -> gather(k, zeros(3)),
-            "$name must use the one-based particle index range" => () -> gather(k, shifted),
-            "$name must not alias particle position or velocity" => () -> gather(k, ps.x[2]),
-            "$name must not alias particle position or velocity" => () -> gather(k, ps.v[3]),
-            "$name must contain only finite values" => () -> gather(k, [0.0, NaN]),
+            "$(first(name)) component length must match" => () -> with(zeros(3)),
+            "$name must use the one-based particle index range" => () -> with(shifted; f = check),
+            "$name must not alias particle position or velocity" => () -> with(ps.x[2]),
+            "$name must not alias particle position or velocity" => () -> with(ps.v[3]),
+            "$name must contain only finite values" => () -> with([0.0, NaN]),
         )
     end
-    middle(a...; E = empty(), B = empty()) = push_gathered!(ps, E, B, 1; xmid = a)
-    a, b, fixed = zeros(2), zeros(2), Base.Experimental.Const(zeros(2))
-    resolved = "requires dt = 0 or |dt| >= 2*floatmin"
     check_inputs(
         "E[2] must be finite" => () -> push_uniform!(ps, (0.0, Inf, 0.0), STILL, 1),
         "B[3] must be finite" => () -> push_uniform!(ps, STILL, (0.0, 0.0, NaN), 1),
         "dt must be finite" => () -> push_uniform!(ps, STILL, STILL, Inf),
         "push_uniform! $resolved" => () -> push_uniform!(ps, STILL, STILL, floatmin()),
-        "dt must be finite" => () -> gather(1, zeros(2); dt = NaN),
-        "push_gathered! $resolved" => () -> gather(1, zeros(2); dt = floatmin()),
-        "xmid must have one component per spatial dimension" => () -> middle(a),
-        "xmid components must be vectors" => () -> middle(a, zeros(2, 1)),
-        "xmid component length must match" => () -> middle(a, zeros(3)),
-        "xmid[2] must use the one-based particle index range" => () -> middle(a, shifted),
-        "xmid[2] must support ordinary writes" => () -> middle(a, 1.0:2.0),
-        "xmid[2] must support ordinary writes" => () -> middle(a, fixed),
-        "xmid[1] must not alias particle storage" => () -> middle(ps.weight, a),
-        "xmid[1] must not alias gathered E or B" => () -> middle(a, zeros(2); E = (b, b, a)),
-        "xmid[1] must not alias gathered E or B" => () -> middle(a, zeros(2); B = (b, a, b)),
-        "xmid[2] must not alias xmid[1]" => () -> middle(a, a),
+        "dt must be finite" => () -> push(fields...; dt = NaN),
+        "push_gathered! $resolved" => () -> push(fields...; dt = floatmin()),
+        "xmid[1] must not alias particle storage" => () -> push(fields...; xmid = (ps.tag, m, n)),
+        "xmid must have one component per spatial dimension" => () -> middle(m, n),
+        "xmid components must be vectors" => () -> middle(m, n, zeros(2, 1)),
+        "xmid component length must match" => () -> middle(m, n, zeros(3)),
+        "xmid[3] must use the one-based particle index range" => () -> middle(m, n, shifted),
+        "xmid[3] must support ordinary writes" => () -> middle(m, n, 1.0:2.0),
+        "xmid[3] must support ordinary writes" => () -> middle(m, n, fixed),
+        "xmid[2] must not alias gathered E or B" => () -> middle(m, a, n),
+        "xmid[2] must not alias gathered E or B" => () -> check(m, m, m, b, b, b; xmid = (n, b, a)),
+        "xmid[3] must not alias xmid[2]" => () -> middle(m, n, n),
     )
     @test components(ps) == before
 

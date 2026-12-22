@@ -1,4 +1,4 @@
-# Exact velocity updates, and the accuracy that every guarded update promises.
+# Exact velocity updates, and the contract that every guarded update keeps.
 using LinearAlgebra: cross, dot
 
 const Q = Rational{BigInt}
@@ -18,6 +18,36 @@ function accurate(out::NTuple{3,T}, exact, scale) where {T}
     end
 end
 
+"""
+A guarded update keeps the plain result only if that is accurate, and otherwise rounds the
+exact one once. No certificate may admit an inaccurate plain result.
+"""
+function check_update(out::NTuple{3,T}, plain, (exact, scale); certificates...) where {T}
+    good, kept = accurate(plain, exact, scale), isequal(out, plain)
+    @test kept ? good : out == nearest.(T, exact)
+    @test good || !any(values(certificates))
+    return (; good, kept, certificates...)
+end
+
+"""
+Call without inlining. The guarded updates are long, and every inlined copy would be compiled
+again.
+"""
+call(f, arguments...) = Base.invokelatest(f, arguments...)
+
+species(q, m) = HybridPlasmaPIC._BorisSpeciesFactors(q, m, q / m)
+
+"""
+Charge, mass, velocity, fields and time step for half kicks of about `kick` and rotation
+vectors of about `angle`. A component is zero now and then.
+"""
+function draw(rng, ::Type{T}, kick, angle) where {T}
+    q, m, dt = ntuple(_ -> T(exp2(2rand(rng) - 1)), 3)
+    h = q / m * dt / 2
+    vector(scale) = ntuple(_ -> T(rand(rng) < 0.1 ? 0 : scale * randn(rng)), 3)
+    return q, m, vector(1), vector(kick / h), vector(angle / h), dt
+end
+
 magnitude(x) = sqrt(BigFloat(dot(x, x)))
 # The Cayley transform of w -> w x t, a turn about t by twice the arctangent of its length.
 turn(w, t) = ((1 - dot(t, t)) * w + 2dot(t, w) * t + 2cross(w, t)) / (1 + dot(t, t))
@@ -31,4 +61,12 @@ function exact_kick(v, E, B, ratio, dt)
     h = ratio * Q(dt) / 2
     k = h * E
     return Tuple(turn(v + k, h * B) + k), max(magnitude(v), magnitude(k))
+end
+
+"The forward Euler step `v + h (q/m) (E + v x B)`, and the largest length among its terms."
+function exact_euler(v, E, B, ratio, h)
+    v, E, B = map(x -> collect(Q, x), (v, E, B))
+    H = ratio * Q(h)
+    terms = (magnitude(v), abs(H) * magnitude(E), abs(H) * magnitude(v) * magnitude(B))
+    return Tuple(v + H * (E + cross(v, B))), maximum(terms)
 end
