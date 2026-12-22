@@ -71,8 +71,8 @@ jobs:
             run_tests 2>&1 | tee trace-log.txt
             exit
           fi
-          # Try share $1 of $2 of the faults. A fault can crash Julia. Then start again, as long
-          # as another fault was tried.
+          # Try share $1 of $2 of the faults. A fault can end Julia. Then start again, as long as
+          # another fault was tried.
           try_faults() {
             export HPIC_SEEDED_FAULTS="$FAULTS" HPIC_SEEDED_FAULT_SHARE="$1 $2"
             export HPIC_LAST_SEEDED_FAULT="$PWD/last-seeded-fault-$1.txt"
@@ -89,10 +89,13 @@ jobs:
           shares=3
           [[ "$TESTS" != mpi/* ]] || shares=1
           for (( share = 1; share <= shares; share++ )); do
-            try_faults $share $shares > "fault-log-$share.txt" 2>&1 &
+            # Print each result at once, because a runner can fail before the end.
+            try_faults $share $shares 2>&1 | tee "fault-log-$share.txt" |
+              grep --line-buffered '^\[fault\]' &
           done
           wait
-          cat fault-log-*.txt | tee trace-log.txt
+          cat fault-log-*.txt > trace-log.txt
+          grep -v '^\[fault\]' trace-log.txt
       - uses: actions/upload-artifact@v7
         with:
           name: trace-${{ strategy.job-index }}

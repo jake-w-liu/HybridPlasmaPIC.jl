@@ -225,34 +225,35 @@ function noticed(run_file, files)
     return false
 end
 
+# End this process after some seconds, or never for 0. A fault can make a loop endless, and then
+# only the operating system can still act.
+set_alarm(seconds) = ccall(:alarm, Cuint, (Cuint,), seconds)
+
 # Try the faults one after another in this process.
 function main(run_file, files, request)
     snapshot = tempname() * ".info"
     ccall(:jl_write_coverage_data, Cvoid, (Cstring,), snapshot)
     chosen = choose_faults(request, [snapshot])
     rm(snapshot)
-    # A fault can still crash Julia. This file holds the number of the last fault, so that the
+    # A fault can still end Julia. This file holds the number of the last fault, so that the
     # program can be started again and continue with the next one.
     record = get(ENV, "HPIC_LAST_SEEDED_FAULT", tempname())
     number, state = isfile(record) ? split(read(record, String)) : ("0", "finished")
     last_fault = parse(Int, number)
-    state == "started" && println("[fault] noticed by a crash: $(describe(chosen[last_fault]))")
+    state == "started" &&
+        println("[fault] noticed by a crash or an endless loop: $(describe(chosen[last_fault]))")
+    started = time()
     run_tests(run_file, files) # A failure without a fault ends the run here.
+    limit = ceil(Int, 60 + 2 * (time() - started))
     for i = (last_fault+1):length(chosen)
         fault = chosen[i]
         started = time()
         write(record, "$i started")
-        # A fault can make a loop endless, and then nothing can continue in this process.
-        watch = Timer(600; spawn = true) do _
-            println("[fault] noticed without an end after 600 s: $(describe(fault))")
-            flush(stdout)
-            write(record, "$i finished")
-            exit(1)
-        end
+        set_alarm(limit)
         Core.eval(fault.target, changed_definition(fault))
         verdict = noticed(run_file, files) ? "noticed" : "SURVIVED"
         Core.eval(fault.target, fault.definition)
-        close(watch)
+        set_alarm(0)
         report(verdict, started, fault)
         write(record, "$i finished")
     end
