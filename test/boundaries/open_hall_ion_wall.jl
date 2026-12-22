@@ -148,7 +148,8 @@ validate(run, scalars = [(1.0, 1.0), (CHARGE, MASS)]) = H._open_hall_validate_io
     # A potential of 3v^2/4 turns ions up to the normal speed v.
     check_law((:absorbing, :absorbing), (12, 48))
     check_law((1 / 4, 1 / 2), (108, -30))
-    check_law((1 / 2, :specular), (nothing, 48))
+    # This small potential turns only the slow ions.
+    check_law((1 / 2, :specular), (nothing, 1 / 4))
     check_law((:specular, :absorbing), (-60, 0))
     # Every fifth ion has the smallest weight, so these receipts are tiny.
     check_law((1 / 4, 1 / 2), (108, -30); numbered = 5:5:200)
@@ -257,11 +258,11 @@ end
     end
     @test law((:absorbing, 1)) === nothing
     @test law((0, :absorbing); potential = (0, nothing)) == (:specular, :absorbing)
-    # Starting at 1/4, the ion reaches the left wall after 1/4 and every other wall after 2. Its
+    # Starting at 1/4, an ion reaches the left wall after 1/4 and every other wall after 2. Its
     # charge and mass are one. Its receipt must be valid even if it uses all allowed contacts.
-    function fly(walls, speed, weight = 1.0)
+    function fly(walls, speed, weight = 1.0; start = 1 / 4)
         ions, ledger = ParticleSet{2,Float64}(0), H._open_hall_empty_ion_wall(walls, 2)
-        ion, exits = ((1 / 4, 0.0), (speed, 0.0, 0.0), weight), [H._OpenHallExchange() for _ = 1:2]
+        ion, exits = ((start, 0.0), (speed, 0.0, 0.0), weight), [H._OpenHallExchange() for _ = 1:2]
         box = (STEP, Q(STEP), LENGTHS, walls)
         moved = H._open_hall_advance_ion!(ledger, 1, ions, ion..., box...)
         event = H._open_hall_event(ions, moved.weight, moved.velocity)
@@ -281,6 +282,12 @@ end
     for (walls, speed) in ((partial(3), -40.0), (sheath(1), -8.0), (sheath(1, 2), -2.0))
         @test fly(walls, speed, 0.0).face == 0
     end
+    # The last position 3/2 - 2^-53 and the kept weights 1/2 + 2^-54 and 3/2 of the smallest
+    # number lie halfway between two numbers. So these receipts hold the largest possible errors.
+    quarter, tiny = law((1 / 4, 1 / 4)), nextfloat(0.0)
+    @test fly(law((0, 0)), -12.0; start = 2.0^-53).position[1] == 3 / 2
+    @test fly(quarter, -8.0, nextfloat(2 / 3)).weight == 1 / 2
+    @test fly(quarter, -8.0, 2tiny).weight == 2tiny
     pair, fraction = "one left and one right face law", "or a fraction in [0, 1]"
     check_inputs(
         "partial ion absorption exceeds" => () -> fly(partial(2), -40.0),
