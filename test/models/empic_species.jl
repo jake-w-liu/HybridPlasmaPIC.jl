@@ -157,10 +157,15 @@ function configure!(es, kind, dt, parts, longest, limits...)
     return es
 end
 
-@testset "Uniform beams follow their exact motion under every schedule" begin
-    for Model in (EMPIC1D, EMPIC), kind in keys(PROGRAMS), relativistic in (false, true)
-        # The planar collection always owns strides.
-        Model === EMPIC1D && kind === :common && continue
+# The planar collection always owns strides.
+const RUNS = filter(
+    !=((EMPIC1D, :common)),
+    [(Model, kind) for Model in (EMPIC1D, EMPIC) for kind in keys(PROGRAMS)],
+)
+
+@testset "Uniform beams follow their exact motion $run" for run in RUNS
+    Model, kind = run
+    for relativistic in (false, true)
         es, species = build(Model, kind; relativistic)
         start, c = Model === EMPIC1D ? PLANAR : SPATIAL, relativistic ? LIGHT : Inf
         advance = reference(length(species), start, c)
@@ -223,7 +228,7 @@ end
         (2, (; species_stride = [1, 2])),
         (2, (; species_dt = [1 / 8, 1 / 4], event_budget = 16)),
     )
-    for Model in (EMPIC1D, EMPIC), (n_sub, options) in schedules
+    @testset "$Model $options" for Model in (EMPIC1D, EMPIC), (n_sub, options) in schedules
         g, rng = grid(Model), Xoshiro(0x5c)
         pair = map(((-1, 1, 7), (1, 4, 5))) do (q, m, count)
             ps = ParticleSet{length(g.n),Float64}(count; q, m)
@@ -258,7 +263,7 @@ end
 # At a node, a charge feels no force of its own. Two opposite charges there with the same
 # velocity then have no effect, although each of their currents exceeds the number range.
 @testset "Charges and currents are added over the species before rounding" begin
-    for Model in (EMPIC1D, EMPIC)
+    @testset "$Model" for Model in (EMPIC1D, EMPIC)
         fields = map((0.0, floatmax())) do weight
             g = grid(Model)
             species = map([(1, weight, 2), (-1, weight, 2), (1, 1, 1 / 4)]) do (q, w, speed)
@@ -335,7 +340,8 @@ end
                 spoil(state -> state.event_phase.report.impulse[1][1] += 1 // 64),
         ],
     )
-    for (Model, kind) in ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
+    @testset "$Model $kind" for (Model, kind) in
+                                ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
         first_step = first(PROGRAMS[kind])
         function fresh(; relativistic = true)
             model = build(Model, kind; relativistic)

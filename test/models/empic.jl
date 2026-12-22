@@ -1,6 +1,8 @@
 # Electrons and optional ions with the complete Maxwell equations on a periodic grid.
 using HybridPlasmaPIC, Random, Serialization, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The model and whether its ions move.
+const CASES = [(Model, mobile) for Model in (EMPIC1D, EMPIC) for mobile in (false, true)]
 
 # The planar model stores only the components of a wave along x with E along y.
 electric(es::EMPIC) = es.E
@@ -20,55 +22,53 @@ end
 #     s^2 = (h/2)^2 * (c^2*k^2 + S^2*sum(n*q^2/m)),    B = h*(k x E)/(2s),    v = i*h*q*S*E/(2s*m).
 #
 # B and v belong to half steps. The mean of two neighbours is cos(w*h/2) times as large.
-@testset "A light wave follows its discrete dispersion relation" begin
-    h, c, mi, a = 1 / 4, 2.0, 4.0, 2.0^-60
-    for Model in (EMPIC1D, EMPIC), mobile in (false, true)
-        n, n_sub = Model === EMPIC1D ? (8,) : (4, 8), 2 - mobile
-        g = FourierGrid(n, Float64.(n))
-        species = map(((-1, 1), (1, mi))[1:(1+mobile)]) do (q, m)
-            ps = ParticleSet{length(n),Float64}(prod(n); q, m)
-            load_lattice!(ps, zero.(g.L), g.L, n)
-            set_density_weight!(ps, 1, g)
-        end
-        es = Model(g, prod(n); c, mi, mobile, n_sub)
-        k = ((2pi ./ n)..., 0, 0)[1:3]
-        # Linear polarization in one dimension, circular in two.
-        e = Model === EMPIC1D ? (0, 1, 0) : (-k[2], k[1], -im * hypot(k...)) ./ hypot(k...)
-        S = prod(cos.(k ./ 2))
-        s = h / 2 * sqrt(c^2 * sum(abs2, k) + S^2 * (1 + mobile / mi))
-        b = h / (2 * s) .* cross(k, e)
-        u(ps) = im * h * ps.q * S / (2 * s * ps.m) .* e
-        wave(amplitude, x, angle) = a * real(amplitude * cis(sum(k[1:length(x)] .* x) - angle))
-        for d = 1:3
-            for I in CartesianIndices(n)
-                electric(es)[d][I] = wave(e[d], Tuple(I) .- 1, 0)
-                magnetic(es)[d][I] = wave(b[d] * sqrt(1 - s^2), Tuple(I) .- 1, 0)
-            end
-            for ps in species, p in eachindex(ps.weight)
-                ps.v[d][p] = wave(u(ps)[d] * sqrt(1 - s^2), at(ps.x, p), 0)
-            end
-        end
-        init_empic!(es, species...)
-        foreach(_ -> step_empic!(es, species..., n_sub * h), 1:2)
-        clock = (es.time[], es.step[], es.last_dt[], es.last_sub_dt[])
-        @test clock == (2 * n_sub * h, 2, n_sub * h, h)
-        angle, defect = 4 * n_sub * asin(s), 0.0
-        for d = 1:3
-            for I in CartesianIndices(n)
-                x = Tuple(I) .- 1
-                defect = max(defect, abs(electric(es)[d][I] - wave(e[d], x, angle)))
-                defect = max(defect, abs(magnetic(es)[d][I] - wave(b[d], x, angle - asin(s))))
-            end
-            for ps in species, p in eachindex(ps.weight)
-                expected = wave(u(ps)[d], at(ps.x, p), angle - asin(s))
-                defect = max(defect, abs(ps.v[d][p] - expected))
-            end
-        end
-        @test defect <= 64eps() * a
-        # The square of a cosine is 1/2 on average.
-        energy = prod(n) * a^2 / 4 * (sum(abs2, e) + c^2 * sum(abs2, b))
-        @test em_field_energy(es) ≈ energy rtol = 64eps()
+@testset "A light wave follows its discrete dispersion relation $case" for case in CASES
+    (Model, mobile), h, c, mi, a = case, 1 / 4, 2.0, 4.0, 2.0^-60
+    n, n_sub = Model === EMPIC1D ? (8,) : (4, 8), 2 - mobile
+    g = FourierGrid(n, Float64.(n))
+    species = map(((-1, 1), (1, mi))[1:(1+mobile)]) do (q, m)
+        ps = ParticleSet{length(n),Float64}(prod(n); q, m)
+        load_lattice!(ps, zero.(g.L), g.L, n)
+        set_density_weight!(ps, 1, g)
     end
+    es = Model(g, prod(n); c, mi, mobile, n_sub)
+    k = ((2pi ./ n)..., 0, 0)[1:3]
+    # Linear polarization in one dimension, circular in two.
+    e = Model === EMPIC1D ? (0, 1, 0) : (-k[2], k[1], -im * hypot(k...)) ./ hypot(k...)
+    S = prod(cos.(k ./ 2))
+    s = h / 2 * sqrt(c^2 * sum(abs2, k) + S^2 * (1 + mobile / mi))
+    b = h / (2 * s) .* cross(k, e)
+    u(ps) = im * h * ps.q * S / (2 * s * ps.m) .* e
+    wave(amplitude, x, angle) = a * real(amplitude * cis(sum(k[1:length(x)] .* x) - angle))
+    for d = 1:3
+        for I in CartesianIndices(n)
+            electric(es)[d][I] = wave(e[d], Tuple(I) .- 1, 0)
+            magnetic(es)[d][I] = wave(b[d] * sqrt(1 - s^2), Tuple(I) .- 1, 0)
+        end
+        for ps in species, p in eachindex(ps.weight)
+            ps.v[d][p] = wave(u(ps)[d] * sqrt(1 - s^2), at(ps.x, p), 0)
+        end
+    end
+    init_empic!(es, species...)
+    foreach(_ -> step_empic!(es, species..., n_sub * h), 1:2)
+    clock = (es.time[], es.step[], es.last_dt[], es.last_sub_dt[])
+    @test clock == (2 * n_sub * h, 2, n_sub * h, h)
+    angle, defect = 4 * n_sub * asin(s), 0.0
+    for d = 1:3
+        for I in CartesianIndices(n)
+            x = Tuple(I) .- 1
+            defect = max(defect, abs(electric(es)[d][I] - wave(e[d], x, angle)))
+            defect = max(defect, abs(magnetic(es)[d][I] - wave(b[d], x, angle - asin(s))))
+        end
+        for ps in species, p in eachindex(ps.weight)
+            expected = wave(u(ps)[d], at(ps.x, p), angle - asin(s))
+            defect = max(defect, abs(ps.v[d][p] - expected))
+        end
+    end
+    @test defect <= 64eps() * a
+    # The square of a cosine is 1/2 on average.
+    energy = prod(n) * a^2 / 4 * (sum(abs2, e) + c^2 * sum(abs2, b))
+    @test em_field_energy(es) ≈ energy rtol = 64eps()
 end
 
 # Linear weighting, written out: the nodes around a position and their weights.
@@ -123,55 +123,54 @@ function scattered(rng, g::FourierGrid{D}, mi; counts = (7, 5)) where {D}
 end
 grid(Model) = Model === EMPIC1D ? FourierGrid((4,), (2.0,)) : FourierGrid((4, 4), (2.0, 3.0))
 
-@testset "One step of scattered particles satisfies the discrete equations" begin
+@testset "One step of scattered particles satisfies the discrete equations $case" for case in CASES
+    Model, mobile = case
     # The curl of the new field reaches about 100, so this allows for some 40 roundings.
     rng, h, c, mi, tolerance = Xoshiro(0x21), 1 / 8, 2.0, 4.0, 4096eps()
-    for Model in (EMPIC1D, EMPIC), mobile in (false, true)
-        g = grid(Model)
-        species = scattered(rng, g, mi)[1:(1+mobile)]
-        es = Model(g, 1; n0 = 2, c, mi, mobile)
-        foreach(f -> randn!(rng, f), (electric(es)..., magnetic(es)...))
-        Model === EMPIC1D && fill!(es.Ex, 0)
-        function charge()
-            density = fill(mobile ? 0.0 : 2.0, g.n)
-            for ps in species, p in eachindex(ps.weight)
-                deposit!(density, ps.q * ps.weight[p], at(ps.x, p), g)
-            end
-            return density
+    g = grid(Model)
+    species = scattered(rng, g, mi)[1:(1+mobile)]
+    es = Model(g, 1; n0 = 2, c, mi, mobile)
+    foreach(f -> randn!(rng, f), (electric(es)..., magnetic(es)...))
+    Model === EMPIC1D && fill!(es.Ex, 0)
+    function charge()
+        density = fill(mobile ? 0.0 : 2.0, g.n)
+        for ps in species, p in eachindex(ps.weight)
+            deposit!(density, ps.q * ps.weight[p], at(ps.x, p), g)
         end
-        seed = map(copy, electric(es))
-        init_empic!(es, species...)
-        E, B, start = map(copy, electric(es)), map(copy, magnetic(es)), deepcopy(species)
-        @test deviation(E, charge(), curl(seed, g), hidden.(seed), g) <= tolerance
-        step_empic!(es, species..., h)
-
-        current, defect = ntuple(_ -> zeros(g.n), 3), 0.0
-        for (ps, old) in zip(species, start), p in eachindex(ps.weight)
-            x, v, push = at(old.x, p), at(ps.v, p), h * ps.q / ps.m
-            e, b = gather(E, x, g), gather(B, x, g)
-            # The loaded velocity belongs to the time of E, half a step after the kick begins.
-            opening = at(old.v, p) .- push / 2 .* (e .+ cross(at(old.v, p), b))
-            kick = v .- opening .- push .* (e .+ cross((v .+ opening) ./ 2, b))
-            move = h .* v[1:length(x)]
-            drift = rem.(at(ps.x, p) .- x .- move, g.L, RoundNearest)
-            defect = max(defect, maximum(abs, kick), maximum(abs, drift))
-            middle = mod.(x .+ move ./ 2, g.L)
-            foreach((J, u) -> deposit!(J, ps.q * ps.weight[p] * u, middle, g), current, v)
-        end
-        @test defect <= tolerance
-
-        half = B .- h / 2 .* curl(E, g)
-        @test largest(magnetic(es) .- half) <= tolerance
-        rotation = curl(E .+ h .* (c^2 .* curl(half, g) .- current), g)
-        unseen = map((f, J) -> hidden(f) .- h * sum(J) / length(J), E, current)
-        @test deviation(electric(es), charge(), rotation, unseen, g) <= tolerance
-        @test largest((es.rho_np1 .- charge(),)) <= tolerance
-
-        @test charge_conservation_residual(es, h) <= tolerance
-        # Twice the current removes the change of the charge once too often.
-        foreach(J -> J .*= 2, Model === EMPIC1D ? (es.Jx,) : es.J)
-        @test charge_conservation_residual(es, h) ≈ 1 rtol = tolerance
+        return density
     end
+    seed = map(copy, electric(es))
+    init_empic!(es, species...)
+    E, B, start = map(copy, electric(es)), map(copy, magnetic(es)), deepcopy(species)
+    @test deviation(E, charge(), curl(seed, g), hidden.(seed), g) <= tolerance
+    step_empic!(es, species..., h)
+
+    current, defect = ntuple(_ -> zeros(g.n), 3), 0.0
+    for (ps, old) in zip(species, start), p in eachindex(ps.weight)
+        x, v, push = at(old.x, p), at(ps.v, p), h * ps.q / ps.m
+        e, b = gather(E, x, g), gather(B, x, g)
+        # The loaded velocity belongs to the time of E, half a step after the kick begins.
+        opening = at(old.v, p) .- push / 2 .* (e .+ cross(at(old.v, p), b))
+        kick = v .- opening .- push .* (e .+ cross((v .+ opening) ./ 2, b))
+        move = h .* v[1:length(x)]
+        drift = rem.(at(ps.x, p) .- x .- move, g.L, RoundNearest)
+        defect = max(defect, maximum(abs, kick), maximum(abs, drift))
+        middle = mod.(x .+ move ./ 2, g.L)
+        foreach((J, u) -> deposit!(J, ps.q * ps.weight[p] * u, middle, g), current, v)
+    end
+    @test defect <= tolerance
+
+    half = B .- h / 2 .* curl(E, g)
+    @test largest(magnetic(es) .- half) <= tolerance
+    rotation = curl(E .+ h .* (c^2 .* curl(half, g) .- current), g)
+    unseen = map((f, J) -> hidden(f) .- h * sum(J) / length(J), E, current)
+    @test deviation(electric(es), charge(), rotation, unseen, g) <= tolerance
+    @test largest((es.rho_np1 .- charge(),)) <= tolerance
+
+    @test charge_conservation_residual(es, h) <= tolerance
+    # Twice the current removes the change of the charge once too often.
+    foreach(J -> J .*= 2, Model === EMPIC1D ? (es.Jx,) : es.J)
+    @test charge_conservation_residual(es, h) ≈ 1 rtol = tolerance
 end
 
 @testset "Restart, rejected steps and invalid input" begin
@@ -212,7 +211,7 @@ end
         raw, archive, damaged = joinpath.(directory, ("raw", "archive", "damaged"))
         load_raw!(run) = load_checkpoint!(run..., raw)
         load_archived!(run) = H._restore_checkpoint_state!(run..., load_archive(archive).state)
-        for Model in (EMPIC1D, EMPIC), mobile in (false, true)
+        @testset "$Model $mobile" for (Model, mobile) in CASES
             original = fresh(Model; mobile)
             step_empic!(original..., 1 / 4)
             saved = saved_state(original...)
