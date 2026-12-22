@@ -104,6 +104,9 @@ const CASES = (
     ),
 )
 
+const IDEAL, CONDUCTING, LIMITED, FACES =
+    first.((CASES.ideal, CASES.conducting, CASES.limited, CASES.faces))
+
 @testset "The pressure of the electrons obeys its reduced equation, $name" for name in keys(CASES)
     closure, substep, options = CASES[name]
     (; drift, field) = merge((; drift = DRIFT, field = TILTED), options)
@@ -120,6 +123,28 @@ const CASES = (
         @test close_to(E[1], imag.((name === :gyrotropic ? im * c : c) .* WAVE))
         @test close_to(E[2], drift * field[3]) && close_to(E[3], -drift * field[2])
         @test B == fill.(field, 4)
+    end
+end
+
+# Light ions at the cell centers with the small velocity u*cos(x) compress the electrons, whose
+# pressure is 1 + P*sin(x). The mean of two neighboring cells contains the factor cos(CELL/2).
+@testset "Moving ions compress the electrons, and the pressure pushes them back" begin
+    st, ions = plasma(IDEAL; c = 0, drift = 0)
+    nodes, centers = CELL .* (0:3), CELL .* (0.5:3.5)
+    u, P, mean = 2.0^-27, 2.0^-28, cos(CELL / 2)
+    ions.m = 1
+    ions.v[1] .= u .* cos.(centers)
+    foreach(B -> fill!(B, 0), st.fields.B)
+    st.fields.pe .+= P .* sin.(nodes)
+    init!(st, ions)
+    # The velocity starts at the time zero and moves on by half of each step around it.
+    for (h, kick) in ((1 / 4, 1 / 8), (1 / 8, 3 / 16))
+        u -= kick * mean * P
+        P += h * 5 / 3 * mean * u
+        step!(st, ions, h; NB = 2)
+        @test close_to(st.fields.pe, 1 .+ P .* sin.(nodes))
+        @test close_to(st.fields.E[1], -P .* cos.(nodes))
+        @test close_to(ions.v[1], u .* cos.(centers))
     end
 end
 
@@ -151,16 +176,13 @@ end
     # The wavenumber is 2^300, so a step of this length moves the ions by one over it.
     small = 2.0^-550
     field = (0, 0, small .* real.(WAVE))
-    for closure in (first(CASES.ideal), IsothermalElectrons(0.0))
+    for closure in (IDEAL, IsothermalElectrons(0.0))
         st, ions = plasma(closure; p = 0, drift = small, field, scale = 2.0^-300)
         step!(st, ions, 2.0^250)
         a = runge_kutta(a -> -im * a, 1, 1)
         @test close_to(st.fields.B[3] ./ small, real.(a .* WAVE))
     end
 end
-
-const IDEAL, CONDUCTING, LIMITED, FACES =
-    first.((CASES.ideal, CASES.conducting, CASES.limited, CASES.faces))
 
 @testset "The face closures report the heat that crossed their faces" begin
     counts(maps; finite = maps, cold = 0, warmed = 0) = (;
@@ -173,8 +195,8 @@ const IDEAL, CONDUCTING, LIMITED, FACES =
         warmed_cells = warmed,
     )
     counted(receipt) = receipt[keys(counts(0))]
-    for (name, κ) in ((:faces, 3), (:joint_faces, 9 / 4))
-        st, ions = plasma(first(CASES[name]); drift = 0)
+    for (name, κ) in ((:faces, 3), (:joint_faces, 3 * (1 - 1 / 16)))
+        st, ions = plasma(first(CASES[name]); c = 1 / 4, drift = 0)
         reports = map(((1 / 8, 2), (1 / 16, 1))) do (h, NB)
             old = copy(st.fields.pe)
             step!(st, ions, h; NB)
@@ -196,7 +218,7 @@ const IDEAL, CONDUCTING, LIMITED, FACES =
             @test two.cumulative[key] == one.last[key] .+ two.last[key]
         end
         # The first map has the largest flux relative to the saturated flux of the hot side.
-        fraction = heat_flux(κ, 1 / CELL, 1.5) / (0.3 * 1.5 * sqrt(4 * 1.5))
+        fraction = heat_flux(κ, 1 / 2 / CELL, 5 / 4) / (0.3 * 5 / 4 * sqrt(4 * 5 / 4))
         @test one.last.max_cap_fraction_squared ≈ fraction^2 rtol = 64eps()
         @test two.last.max_cap_fraction_squared < two.cumulative.max_cap_fraction_squared
         @test two.cumulative.max_cap_fraction_squared == one.last.max_cap_fraction_squared

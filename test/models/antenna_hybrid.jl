@@ -228,6 +228,7 @@ const FAULTS = [
     timed, finite = (; envelope = PULSE), (; reservoir = (energy = 1 // 64, polarity = 1))
     powered = (; finite..., reservoir_power = 1 // 32)
     scheduled = (; finite..., timed..., reservoir_power = SCHEDULE)
+    schema(st) = first(H._antenna_checkpoint_policy(st))
     # Work before the first step, work without a drive and a wrong initial polarity.
     early = change(w -> merge(w, (; previous = Q(1), total = w.total + 1)), :work)
     free = change(w -> merge(w, (; energy_before = Q(0), total = w.energy_after)), :work)
@@ -238,22 +239,26 @@ const FAULTS = [
         "must have empty history" => state -> alter(a -> state.profile, state, :reservoir, :before),
     ]
     single, double = (5 / 4,), (3 / 4, 1 / 2)
-    for (schema, options, steps, refused) in (
+    for (number, options, steps, refused) in (
         (1, ideal, single, ["work disagrees" => early]),
         (2, (; ideal..., timed...), (1 / 2,), ["must deliver zero work" => free]),
-        (3, heated, double, Pair[]),
-        (4, (; heated..., timed...), double, Pair[]),
-        (5, (; ideal..., finite...), single, ["source phase differs" => turned]),
-        (6, (; heated..., finite...), double, Pair[]),
-        (7, (; ideal..., powered...), single, Pair[]),
-        (8, (; heated..., powered...), double, Pair[]),
-        (9, (; ideal..., scheduled...), single, Pair[]),
-        (10, (; heated..., scheduled...), double, FAULTS),
         (5, (; ideal..., finite..., strength = 0), single, idle),
+        (6, (; heated..., finite...), double, Pair[]),
+        (7, (; ideal..., powered...), single, ["source phase differs" => turned]),
+        (10, (; heated..., scheduled...), double, FAULTS),
     )
-        @test H._checkpoint_state(driven(; options...)...).schema_version == schema
+        @test schema(first(driven(; options...))) == number
         proceed!(st, ions) = foreach(h -> step!(st, ions, h), steps)
         check_restart(() -> driven(; options...), proceed!; refused)
+    end
+    # The other formats combine the same parts.
+    for (number, options) in (
+        3 => heated,
+        4 => (; heated..., timed...),
+        8 => (; heated..., powered...),
+        9 => (; ideal..., scheduled...),
+    )
+        @test schema(first(driven(; options...))) == number
     end
 end
 

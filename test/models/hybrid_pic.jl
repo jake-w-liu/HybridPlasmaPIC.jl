@@ -13,8 +13,9 @@ const CELLS, LENGTH = 8, 4.0
 const DX, K = LENGTH / CELLS, 2pi / LENGTH
 const NODES = DX .* (0:CELLS-1)
 
-const PROTONS = (; q = 1.0, m = 1.0, n = 0.6, x = 0.1, v = [0.4, 0.2, -0.1])
-const ALPHAS = (; q = 2.0, m = 5.0, n = 0.3, x = 0.35, v = [-0.7, 0.1, 0.3])
+# One of the alpha particles leaves the box and comes back on the other side.
+const PROTONS = (; q = 1.0, m = 1.0, n = 0.6, x = 0.35, v = [0.4, 0.2, -0.1])
+const ALPHAS = (; q = 2.0, m = 5.0, n = 0.3, x = 0.1, v = [-0.7, 0.1, 0.3])
 const BOTH, THERMAL = [PROTONS, ALPHAS], IsothermalElectrons(0.2)
 
 # The three components at all nodes, or at all ions relative to the first one.
@@ -27,15 +28,21 @@ const DRIVE = 0.3 - 0.1im # The amplitude of the electric field of the antenna.
 driven(g, model, shape, N) = AntennaHybridStepper(g, model, spread(0.0, DRIVE); shape)
 fields(st) = st isa AntennaHybridStepper ? st.inner.fields : st.fields
 
-function plasma(build, closure, ions; b = 0.5 + 0.2im, guide = 1.5, options...)
-    st = build(FourierGrid((CELLS,), (LENGTH,)), HybridModel(closure; options...), CIC(), 0)
-    foreach(copyto!, fields(st).B, spread(guide, b))
+# In two dimensions the wave runs along y, and all vectors are turned so that x, y and z
+# become y, z and x. This returns the components along the axes of the wave.
+turned(F, D) = D == 1 ? F : (F[2], F[3], F[1])
+
+function plasma(build, closure, ions; D = 1, b = 0.5 + 0.2im, guide = 1.5, options...)
+    g = D == 1 ? FourierGrid((CELLS,), (LENGTH,)) : FourierGrid((1, CELLS), (DX, LENGTH))
+    st = build(g, HybridModel(closure; options...), CIC(), 0)
+    foreach(copyto!, turned(fields(st).B, D), spread(guide, b))
     fill!(fields(st).pe, 0.3)
     species = map(ions) do ion
-        ps = ParticleSet{1,Float64}(CELLS; ion.q, ion.m)
-        fill!(ps.weight, ion.n * DX)
-        ps.x[1] .= mod.(ion.x .+ NODES, LENGTH)
-        foreach(copyto!, ps.v, spread(ion.v[1], complex(ion.v[2], ion.v[3])))
+        ps = ParticleSet{D,Float64}(CELLS; ion.q, ion.m)
+        fill!(ps.weight, ion.n * prod(g.dx))
+        fill!(ps.x[1], DX / 3)
+        ps.x[D] .= mod.(ion.x .+ NODES, LENGTH)
+        foreach(copyto!, turned(ps.v, D), spread(ion.v[1], complex(ion.v[2], ion.v[3])))
         return ps
     end
     particles = length(species) == 1 ? only(species) : species
@@ -44,6 +51,13 @@ function plasma(build, closure, ions; b = 0.5 + 0.2im, guide = 1.5, options...)
 end
 
 initialize!(st, ions) = st isa CAMCLStepper ? init_camcl!(st, ions) : init!(st, ions)
+
+# A copy of some ions without weight.
+function tracers(ions)
+    copied = deepcopy(ions)
+    fill!(copied.weight, 0)
+    return copied
+end
 
 # The smallest number of field substeps is also the default.
 take_step!(st, ions, h, NB) = NB == 1 ? step!(st, ions, h) : step!(st, ions, h; NB)
@@ -82,6 +96,7 @@ peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
 function follow(
     ions,
     steps;
+    D = 1, # The number of dimensions changes nothing.
     cyclic = false,
     transport = false,
     drive = 0,
@@ -164,10 +179,12 @@ const HEAVY = (; LOSSES..., de2 = 0.1)
 const TENSOR, HEATED = CGLElectrons(0.1, 0.3, 1, 1), TransportElectrons(5 / 3)
 const CASES = (
     isothermal = (HybridStepper, THERMAL, BOTH, HEAVY, (;)),
+    isothermal_2D = (HybridStepper, THERMAL, BOTH, (; HEAVY..., D = 2), (;)),
     floor = (HybridStepper, THERMAL, [PROTONS], (; nfloor = 2), (;)),
     CGL = (HybridStepper, TENSOR, BOTH, HEAVY, (; tension)),
     antenna = (driven, HEATED, BOTH, LOSSES, (; transport = true, drive = DRIVE)),
     CAMCL = (CAMCLStepper, THERMAL, BOTH, HEAVY, (; cyclic = true)),
+    CAMCL_2D = (CAMCLStepper, THERMAL, BOTH, (; HEAVY..., D = 2), (; cyclic = true)),
     CAMCL_floor = (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
     # The fast decay of this field drives the copies of CAM-CL apart by 19 percent.
     CAMCL_decay = (CAMCLStepper, THERMAL, BOTH, (; guide = 0, η = 72, de2 = 4), (; cyclic = true)),
@@ -176,20 +193,25 @@ const CASES = (
 @testset "A wave of any amplitude obeys its reduced equations, $name" for name in keys(CASES)
     build, closure, ions, options, known = CASES[name]
     st, particles = plasma(build, closure, ions; options...)
-    f, guide, least = fields(st), get(options, :guide, 1.5), build === CAMCLStepper ? 2 : 1
+    guide, least, D = get(options, :guide, 1.5), build === CAMCLStepper ? 2 : 1, get(options, :D, 1)
+    B, E = map(F -> vec.(turned(F, D)), (fields(st).B, fields(st).E))
     steps = [(1 / 16, 2, 1), (1 / 16, 2, 1), (1 / 16, 2, 1.25), (1 / 32, 3, 1), (1 / 32, least, 1)]
     for ((h, NB, factor), wave) in zip(steps, follow(ions, steps; options..., known...))
-        factor == 1 || foreach(B -> B .*= factor, f.B[2:3])
+        if factor != 1
+            foreach(b -> b .*= factor, B[2:3])
+            # More particles need larger workspaces, but without weight they change nothing.
+            particles isa Vector && push!(particles, tracers(first(particles)))
+        end
         take_step!(st, particles, h, NB)
-        @test close_to(f.B, spread(guide, wave.b))
-        @test close_to(f.E, spread(wave.E...))
+        @test close_to(B, spread(guide, wave.b))
+        @test close_to(E, spread(wave.E...))
         for (ps, x, v) in zip(H._pressure_populations(particles), wave.x, wave.v)
-            @test close_to(ps.v, spread(v[1], complex(v[2], v[3])))
-            @test all(x -> 0 <= x < LENGTH, ps.x[1])
-            shift = rem.(ps.x[1] .- x .- NODES, LENGTH, RoundNearest)
+            @test close_to(turned(ps.v, D), spread(v[1], complex(v[2], v[3])))
+            @test all(x -> 0 <= x < LENGTH, ps.x[D])
+            shift = rem.(ps.x[D] .- x .- NODES, LENGTH, RoundNearest)
             @test maximum(abs, shift) <= 64eps()
         end
-        closure === HEATED && @test f.pe ≈ fill(wave.p, CELLS) atol = 64eps()
+        closure === HEATED && @test close_to(fields(st).pe, wave.p)
     end
     clock = st isa AntennaHybridStepper ? st.inner : st
     @test (clock.time[], clock.step[], clock.last_dt[]) == (1 / 4, 5, 1 / 32)

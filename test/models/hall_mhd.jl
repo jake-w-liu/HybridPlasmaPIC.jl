@@ -1,5 +1,7 @@
 # Hall-MHD: fluid ions and massless electrons on a periodic grid.
 using HybridPlasmaPIC, LinearAlgebra, Serialization, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # The wave vector k and two directions that complete it to a right-handed system. The line
 # has electrons of scalar pressure and the plane has the tensor pressure of CGL electrons.
