@@ -4,6 +4,8 @@
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CELLS, L, B0 = (3, 3, 3), (2.0, 2.0, 4.0), 1.5
 const FIELDS = (; permittivity = 0.25, permeability = 0.5)
@@ -80,8 +82,9 @@ function check_transfer(options, format, st, species, dt)
 end
 
 # At rest, the time is too short for any motion, and the pairs share their energy with the
-# magnetic field. In flight there are no fields, and all speeds stay binary fractions. The
-# last number is the largest difference between a receipt and the change of the state.
+# magnetic field. In flight there are no fields, and each marker keeps its speed until the next
+# exchange. The last number is the largest difference between a receipt and the change of the
+# state.
 const AT_REST = (FIELDS, 2.0^-70, 0)
 const IN_FLIGHT = ((; permittivity = 2.0^80, permeability = 2.0^-80), 1.0, 1e-20)
 
@@ -115,7 +118,9 @@ const CASES = [
         heat() = each((p, i) -> Q(p.weight[i]) * Q(p.mu[i]) * Q(B0), species)
         warmth = heat()
         step!(st, species, dt)
-        @test each((p, i) -> p.X[3][i], species) == mod.(height + dt * speed, L[3])
+        # Both sums are rounded once, below twice the length of the box.
+        shift = each((p, i) -> p.X[3][i], species) - mod.(height + dt * speed, L[3])
+        @test maximum(abs, shift) <= eps(2L[3])
         parts, counts = collision_work(st)
         @test all(abs.(ledger(st, species) - before - parts[1:3]) .<= tolerance)
         energy = slab_gyrokinetic_diagnostics(st, species).energy
@@ -203,7 +208,7 @@ const FREE_CASES = [
     ("perpendicular exchange", 28, HEAT, 2.0^-4),
     ("equal rings", 29, FIXED, 2.0^-70),
     ("coupled rings", 29, COUPLED, 2.0^-4),
-    ("channels", 29, (; COUPLED..., CHANNEL...), 2.0^-4),
+    ("channels", 29, (; COUPLED..., CHANNEL..., collision_rng = Xoshiro(2)), 2.0^-4),
 ]
 
 @testset "The free energy follows the entropy with $(first(case))" for case in FREE_CASES
@@ -229,6 +234,8 @@ const FREE_CASES = [
     @test any(!iszero, closing.relative_entropy) == (st.pair !== nothing)
     if format == 29
         # The rings only exchange parallel velocities, and only after the motion.
+        gain = entropy.(species, 1:3) - entropy.(twins, 1:3)
+        @test collect(Float64.(closing.relative_entropy)) ≈ gain atol = 1e-12
         @test (mover.free_energy, opening.free_energy) == (free.free_energy, 0)
         @test (closing.parallel_kinetic, closing.magnetic) == (changes[1], changes[2])
         @test all(iszero, (closing.perpendicular_kinetic, closing.polarization, closing.electric))
