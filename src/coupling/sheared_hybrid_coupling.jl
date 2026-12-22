@@ -14,15 +14,13 @@ function _sheared_moments!(st, species)
         Val(:periodic),
         (prod(Q, st.g.dx),),
     ) do k, value
-        k == 1 ? _shear_round(T, value, "sheared charge density"; preserve_nonzero = true) :
-        _shear_round(T, value, "sheared ion current")
+        _shear_round(T, value, k == 1 ? "sheared charge density" : "sheared ion current")
     end
     for I in eachindex(f.n)
         f.n[I] > 0 || throw(
             ArgumentError("sheared actual density must be strictly positive; no floor is supplied"),
         )
-        f.ninv[I] =
-            _shear_round(T, inv(Q(f.n[I])), "sheared reciprocal density"; preserve_nonzero = true)
+        f.ninv[I] = _shear_round(T, inv(Q(f.n[I])), "sheared reciprocal density")
         for c = 1:3
             f.ui[c][I] = _shear_round(T, Q(f.Ji[c][I]) / Q(f.n[I]), "sheared ion velocity")
         end
