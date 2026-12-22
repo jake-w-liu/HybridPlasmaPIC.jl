@@ -17,7 +17,7 @@ const _MixedPICCheckpointLedger = Union{
 function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
     op, work, physics = sim.op, sim.work, sim.physics
     T = eltype(op.L)
-    _mixed_pencil_storage(op)
+    HybridPlasmaPIC._mixed_mode(T)
     PencilArrays.permutation(PencilArrays.pencil(op.physical)) isa PencilArrays.NoPermutation ||
         throw(ArgumentError("mixed Hall checkpoint requires physical pencils in logical order"))
     work.sat.hall.op === op ||

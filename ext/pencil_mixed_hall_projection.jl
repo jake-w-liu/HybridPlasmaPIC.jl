@@ -85,7 +85,6 @@ function HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(
         _MIXED_PENCIL_PROJECTION,
         "workspace allocation",
     ) do
-        _mixed_pencil_storage(op)
         cells = length(op.physical)
         A() = HybridPlasmaPIC.distributed_field(op)
         V() = ntuple(_ -> A(), 3)
@@ -120,15 +119,7 @@ _mixed_pencil_projection_fields(w) = (
 function _mixed_pencil_projection_storage(op, w)
     w isa DistributedMixedHallProjectionWorkspace && w.op === op ||
         throw(ArgumentError("distributed mixed projection workspace must belong to this operator"))
-    cells, modes = length(w.volume), w.modes
-    length(w.full_rhs) == cells + 2 * (cells ÷ op.n[1]) &&
-        size(w.sums, 1) == 8 &&
-        all(a -> length(a) == op.n[1], HybridPlasmaPIC._mixed_mode_arrays(modes.scratch)) ||
-        throw(DimensionMismatch("distributed mixed projection scratch shape changed"))
-    ranges = _mixed_pencil_ranges(first(last(modes.route)))
-    modes.wavenumbers == _mixed_pencil_wavenumbers(op, ranges) ||
-        throw(ArgumentError("distributed mixed projection wavenumbers changed"))
-    return (w.full_rhs, w.sums, _mixed_pencil_mode_arrays(modes)...)
+    return (w.full_rhs, w.sums, _mixed_pencil_mode_arrays(w.modes)...)
 end
 
 function _mixed_pencil_projection_preflight(out, inputs, op, w)

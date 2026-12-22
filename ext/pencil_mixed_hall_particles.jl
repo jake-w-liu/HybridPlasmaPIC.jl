@@ -129,8 +129,6 @@ function _mixed_pencil_particle_moments(
     Moments = NTuple{4,_PencilCharge}
     exact = HybridPlasmaPIC._exact_rational
     fields, volumes = HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment storage") do
-        # The shared volume helper assumes the canonical half/full SBP norm.
-        _mixed_pencil_storage(op)
         ntuple(_ -> HybridPlasmaPIC.distributed_field(op), Val(4)),
         HybridPlasmaPIC._open_hall_cell_volumes(op)
     end

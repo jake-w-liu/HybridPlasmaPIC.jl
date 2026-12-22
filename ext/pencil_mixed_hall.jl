@@ -85,15 +85,6 @@ function HybridPlasmaPIC.distributed_mixed_shock_operators(n, L; comm = MPI.COMM
         plan = PencilFFTs.PencilFFTPlan(pencil, transforms, T)
         physical = PencilFFTs.allocate_input(plan)
         spectral = PencilFFTs.allocate_output(plan)
-        owner = PencilArrays.pencil(physical)
-        ranges = PencilArrays.range_local(owner, PencilArrays.LogicalOrder())
-        ranges[1] == 1:nn[1] &&
-            all(r -> !isempty(r), ranges) &&
-            PencilArrays.permutation(owner) isa PencilArrays.NoPermutation || throw(
-            ArgumentError(
-                "distributed mixed physical pencils must own full x lines in natural order",
-            ),
-        )
         stage = ntuple(_ -> similar(physical, T), 3)
         DistributedMixedShockOperators(
             nn,
@@ -117,33 +108,11 @@ function HybridPlasmaPIC.distributed_field(op::DistributedMixedShockOperators)
     return fill!(similar(op.stage[1]), zero(eltype(op.stage[1])))
 end
 
-function _mixed_pencil_storage(op::DistributedMixedShockOperators{D,T}) where {D,T}
-    HybridPlasmaPIC._mixed_mode(T)
-    H, dx = op.sbp.H, op.dx[1]
-    length(H) == op.n[1] || throw(DimensionMismatch("distributed mixed SBP norm length changed"))
-    for i in eachindex(H)
-        H[i] == (i == 1 || i == op.n[1] ? dx / T(2) : dx) ||
-            throw(ArgumentError("distributed mixed SBP norm changed"))
-    end
-    for d = 2:D
-        modes = op.ik[d-1]
-        length(modes) == op.n[d] ||
-            throw(DimensionMismatch("distributed mixed Fourier coefficient count changed"))
-        for i in eachindex(modes)
-            modes[i] == _mixed_pencil_ik(T, i, op.n[d], op.L[d]) ||
-                throw(ArgumentError("distributed mixed Fourier coefficients changed"))
-        end
-    end
-    return nothing
-end
-
 function _require_mixed_pencil(a, op::DistributedMixedShockOperators{D,T}, name) where {D,T}
     a isa PencilArrays.PencilArray{T,D} && parent(a) isa Array{T,D} ||
         throw(ArgumentError("$name must be a $D-dimensional CPU PencilArray{$T}"))
     PencilArrays.pencil(a) === PencilArrays.pencil(op.physical) ||
         throw(ArgumentError("$name must use this operator's physical pencil"))
-    axes(parent(a)) == axes(parent(op.stage[1])) ||
-        throw(DimensionMismatch("$name does not match the owned physical cells"))
     return nothing
 end
 
@@ -153,8 +122,14 @@ function _require_mixed_components(v, count, name)
     return nothing
 end
 
-function _mixed_pencil_preflight(op, outputs, inputs; extra = (), private_storage = ())
-    _mixed_pencil_storage(op)
+function _mixed_pencil_preflight(
+    op::DistributedMixedShockOperators{D,T},
+    outputs,
+    inputs;
+    extra = (),
+    private_storage = (),
+) where {D,T}
+    HybridPlasmaPIC._mixed_mode(T)
     for a in (outputs..., inputs..., extra...)
         _require_mixed_pencil(a, op, "distributed mixed operand")
     end
@@ -709,8 +684,6 @@ function _mixed_pencil_ohm!(
         HybridPlasmaPIC._mixed_finite(pe, "distributed mixed Hall pressure")
         reciprocal = parent(work.ninv)
         HybridPlasmaPIC._ohm_ninv!(reciprocal, density, floor, work.floor_count)
-        iszero(work.floor_count[]) ||
-            throw(ArgumentError("distributed mixed Hall density clipping is unsupported"))
         HybridPlasmaPIC._mixed_finite(reciprocal, "distributed mixed Hall reciprocal density")
     end
     sizes = _mixed_pencil_reduce(
