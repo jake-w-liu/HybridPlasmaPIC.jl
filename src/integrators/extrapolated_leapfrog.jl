@@ -1060,9 +1060,10 @@ function _rk4_B!(st::HybridStepper{D,T}, h::T) where {D,T}
     return B
 end
 
-# Constant transport adds ηJ−ηH∇²J to the field that drives Faraday and
-# matching positive Ohmic/hyperresistive heat, all from this stage's current.
-# The ideal closure and η=ηH=0 leave the stage arithmetic untouched.
+# Constant transport adds ηJ to the field that drives Faraday and the matching
+# positive Ohmic heat, both from this stage's current. The ideal closure and η=0
+# leave the stage arithmetic untouched. A stage with hyperresistivity never gets
+# here, because `_transport_hyperpressure_rhs!` completes it.
 _add_transport_stage_sources!(st, rate) = _add_transport_stage_sources!(st, rate, st.model.closure)
 _add_transport_stage_sources!(st, rate, ::ElectronClosure) = nothing
 function _add_transport_stage_sources!(
@@ -1070,28 +1071,11 @@ function _add_transport_stage_sources!(
     rate::Array{T},
     closure::_ScalarTransportClosure,
 ) where {T}
-    model, f, w, g = st.model, st.fields, st.pressure_work, st.g
-    η = T(model.η)
-    ηH = T(model.ηH)
-    if !iszero(ηH)
-        _add_transport_hyper_sources!(st, rate, g)
-        return nothing
-    end
+    f, η = st.fields, T(st.model.η)
     if !iszero(η)
         _add_ohmic_field!(st.Escr, st.Escr, f.J, η)
         _add_ohmic_pressure_heating!(rate, f.J, T(closure.γ), η)
     end
-    return nothing
-end
-
-# Specialize on the grid's concrete FFT plan types before extracting inline
-# array tuples. The stepper's grid field intentionally erases those parameters.
-function _add_transport_hyper_sources!(st, rate::Array{T}, g) where {T}
-    f, w, model = st.fields, st.pressure_work, st.model
-    η, ηH = T(model.η), T(model.ηH)
-    _add_complete_transport_field!(st.Escr, st.Escr, f.J, f.lapJ, η, ηH, g)
-    iszero(η) || _add_ohmic_pressure_heating!(rate, f.J, T(model.closure.γ), η)
-    _add_hyperresistive_pressure_heating!(rate, f.J, f.gradp, w.divue, T(model.closure.γ), ηH, g)
     return nothing
 end
 

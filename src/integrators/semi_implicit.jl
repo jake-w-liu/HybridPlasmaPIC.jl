@@ -214,9 +214,7 @@ function _cn_complete(::Type{T}, ω, dt) where {T<:AbstractFloat}
     nn, dd = n^2, d^2
     real_compare = let nn = nn, dd = dd, power = power
         function (q, e)
-            # Every queried threshold is in [0,1]. At one the exact result is
-            # strictly smaller; this also avoids a negative numerator coefficient.
-            _compare_scaled(q, e, BigInt(1), Int128(0)) >= 0 && return -1
+            # In the binade -1 the search asks only for thresholds in [0,1), so scale > q.
             scale = BigInt(1) << Int(-e)
             return _compare_scaled(dd * (scale - q), Int128(0), nn * (scale + q), 2power)
         end

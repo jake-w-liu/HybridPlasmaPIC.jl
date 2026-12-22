@@ -230,23 +230,8 @@ end
 # Each real channel contributes a positive square through the same range-safe
 # numerical owner as Ohmic heating. Both scratch owners have been consumed
 # by advection; gradient! shares one forward transform across spatial axes.
-function _add_hyperresistive_pressure_heating!(
-    out,
-    J,
-    gradJ,
-    scratch,
-    γ::T,
-    ηH::T,
-    g::FourierGrid{D,T},
-) where {D,T}
-    _add_represented_hyperresistive_heating!(out, J, gradJ, scratch, γ, ηH, g) || throw(
-        ArgumentError("hyperresistive pressure channels require complete scaled rate evaluation"),
-    )
-    return out
-end
-
-# The coupled owner may replay the complete equation when a physical derivative
-# channel cannot be stored. Never feed Inf to the scaled square's exponent owner.
+# The result is false when a derivative channel cannot be stored. The caller then
+# evaluates the complete equation. Never feed Inf to the scaled square's exponent owner.
 function _add_represented_hyperresistive_heating!(
     out,
     J,

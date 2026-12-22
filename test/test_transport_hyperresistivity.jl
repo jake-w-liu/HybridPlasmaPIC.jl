@@ -66,7 +66,7 @@ end
         # Isolate the dissipative exchange from ideal flow/pressure work.
         heat = zeros(T, n)
         args = (heat, f.J, f.gradp, st.pressure_work.divue, T(5 / 3), T(0.025), g)
-        HybridPlasmaPIC._add_hyperresistive_pressure_heating!(args...)
+        @test HybridPlasmaPIC._add_represented_hyperresistive_heating!(args...)
         loss = -T(0.025) * sum(dot(vec(f.J[c]), vec(f.lapJ[c])) for c = 1:3)
         @test minimum(heat) >= 0
         @test isapprox(sum(heat) / (T(5 / 3) - 1), loss; rtol = 512eps(T), atol = 512eps(T))
