@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
       tps_papers:
-        description: Run the Python tests of benchmark/tps_papers
+        description: Run the tests of the scripts in benchmark/tps_papers
         type: boolean
         default: false
 
@@ -139,3 +139,13 @@ jobs:
           for dir in benchmark/tps_papers{,/forecast,/p2physics,/p2pulse,/prepare,/surfacewave,/trapped}; do
             python -BO -m unittest discover -s "$dir" -p 'test_*.py' -v
           done
+      - name: Run the Julia tests
+        if: ${{ !cancelled() }}
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          failed=0
+          for file in benchmark/tps_papers/*/test_scripts.jl; do
+            echo "== $file"
+            julia --project=. "$file" || failed=1
+          done
+          exit $failed

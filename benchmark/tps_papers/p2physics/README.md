@@ -28,7 +28,7 @@ From the package root (use new output directories beneath an existing parent):
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 JULIA_NUM_THREADS=1 JULIA_PKG_OFFLINE=true
-julia --startup-file=no --compiled-modules=existing --project=. test/test_tps_open_kinetics.jl
+julia --startup-file=no --compiled-modules=existing --project=. test/verification/tps_open_kinetics.jl
 julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/cold_probes.jl "$OUT/cold_native"
 "$PYTHON" -B benchmark/tps_papers/p2physics/verify_cold.py "$PAPER_ROOT/priority2_research" "$OUT/cold_native"
 ```
@@ -99,7 +99,6 @@ Example, reference S=256: `F` 1280 rows, `J` 768, `Q` 768×144, `T` 144×144,
 `H` 144×1280. The direct magnetic trace columns of H are zero, not omitted.
 
 ```sh
-julia --startup-file=no --compiled-modules=existing --project=. test/test_tps_open_kinetics_orbits.jl
 for grid in coarse reference; do
     julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/p2physics/native_orbit_probes.jl "$grid" "$OUT/${grid}_native"
     arch -x86_64 "$PYTHON_X86" -B benchmark/tps_papers/p2physics/verify_orbits.py "$PAPER_ROOT/priority2_research" "$OUT/${grid}_native" --grid "$grid"

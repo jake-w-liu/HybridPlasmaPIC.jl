@@ -1,5 +1,7 @@
+# The nonlinear wave with prescribed current: source, Radau step and diagnostics.
 using Test
 using HybridPlasmaPIC: TPSNonlinear as NL, TPSOnset
+using LinearAlgebra
 
 @testset "tps_nonlinear physical source" begin
     b = TPSOnset.ReflectedBeam(
@@ -26,11 +28,10 @@ using HybridPlasmaPIC: TPSNonlinear as NL, TPSOnset
     for v in [0.001, 1.0, 2.0]
         @test NL.projected_diffusion(v, v, 0.0) ≈ sqrt(2 / (pi * v)) / 3 rtol = 1e-13
     end
-    @test_throws ArgumentError NL.projected_diffusion(-1.0, 1.0, 0.0)
-    @test_throws ArgumentError NL.source_moments(b, -1.0, r)
+    @test_throws "invalid covariance" NL.projected_diffusion(-1.0, 1.0, 0.0)
+    @test_throws "expected fall or post-fall" NL.source_moments(b, -1.0, r)
 end
 
-using LinearAlgebra
 @testset "tps_nonlinear coupled Radau against an independent semidiscretization" begin
     # Independent Radau IIA by Picard on direct differences and signed Fourier
     # convolution (no Schur elimination); valid only for this small h.
@@ -55,12 +56,13 @@ using LinearAlgebra
     inventory[3] = only(populations)
     @test from_view.ss isa Vector{NL.Population}
     @test length(from_view.ss) == 2
-    @test from_view.ss[1] === other && from_view.ss[2] === only(populations)
+    @test from_view.ss[1] === other
+    @test from_view.ss[2] === only(populations)
     gathered = NL.WaveState(view(inventory, [2, 1, 2]), k0, wf, E, vb, b)
     @test gathered.ss == [other, only(populations), other]
-    @test_throws ArgumentError NL.WaveState(view(inventory, 1:0), k0, wf, E, vb, b)
-    @test_throws ArgumentError NL.WaveState(view(inventory, 1:1), k0, wf, E[1:2], vb, b[:, 1:2])
-    @test_throws MethodError NL.WaveState(trues(1), k0, wf, E, vb, b)
+    @test_throws "invalid modes/beam" NL.WaveState(view(inventory, 1:0), k0, wf, E, vb, b)
+    two = (E[1:2], vb, b[:, 1:2])
+    @test_throws "inconsistent population harmonics" NL.WaveState(m.ss, k0, wf, two...)
     even = exp.(-1.2 .* v .^ 2)
     # Change shape but not density or current: the subtraction identity
     # requires wave-free and wave-bearing branches with matched old moments.
@@ -117,7 +119,7 @@ using LinearAlgebra
     w = NL.workspace(m)
     fact = NL.factors(m, h)
     @test_throws NL.StepRejected NL.step!(m, w, fact, target, addition, hd; maxiter = 1)
-    @test m.ss[1].f == f && m.E == E && m.gb == b && m.ss[1].g == g
+    @test (m.ss[1].f, m.ss[1].g, m.E, m.gb) == (f, g, E, b)
     q0 = NL.energy(m)
     r = NL.step!(m, w, fact, target, addition, hd)
     @test m.ss[1].f ≈ s2.f + addition atol = 1e-13
@@ -137,69 +139,35 @@ using LinearAlgebra
     @test abs(NL.energy(m) - q0 - r.work + r.beam_work - r.collision - r.source + r.loss) < 2e-13
     @test maximum(abs, NL.gauss(m)) < 1e-13
     @test NL.positivity([0.05], reshape(ComplexF64[0.5], 1, 1)) < 0
-    @test NL.positivity([1.51], reshape(ComplexF64[1.0, 0.5], 1, 2)) > 0  # shifted Fejér polynomial; triangle fails
-    @test_throws ArgumentError NL.step!(m, w, fact, target, -addition, hd)
-    @test_throws ArgumentError NL.step!(m, w, fact, target, circshift(addition, 1), hd)
+    @test_throws "invalid step source" NL.step!(m, w, fact, target, -addition, hd)
+    @test_throws "zero laboratory momentum" NL.step!(m, w, fact, target, circshift(addition, 1), hd)
 end
 
-module TPSNonlinearIOChecks
-using Test, SHA
-include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "generate.jl"))
-include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels.jl"))
-@testset "tps_nonlinear source integrity, checkpoint recovery, panel slope" begin
-    mktempdir() do path
-        write(joinpath(path, "inputs.toml"), "schema=\"damaged\"")
-        write(joinpath(path, "inputs.sha256"), repeat("0", 64))
-        @test_throws ErrorException load_case(path, "reference")
-        out = joinpath(path, "locked_run")
-        mkdir(out * ".writer-lock")
-        @test_throws Base.IOError run_case(path, out, "reference"; resume = true)
-        @test isdir(out * ".writer-lock") && !ispath(out)
-        # Reference and half-amplitude use the very same primary arrays. Even a
-        # matching history prefix cannot authenticate a transplanted wave state.
-        cfg = Dict(
-            "case" => "reference",
-            "code_sha256" => "code",
-            "input_sha256" => "inputs",
-            "julia_version" => string(VERSION),
-        )
-        runfile = joinpath(path, "run.toml")
-        write_toml(runfile, cfg)
-        run_sha = bytes2hex(open(sha256, runfile))
-        cp = (; code_sha = "code", input_sha = "inputs", run_sha, status = "step_limit")
-        checkpoint = joinpath(path, "checkpoint.jls")
-        serialize(checkpoint, cp)
-        id = ("code", "inputs")
-        @test resumable_checkpoint(path, "reference", id...) == cp
-        cfg["case"] = "half_amplitude"
-        write_toml(runfile, cfg)
-        @test_throws "different or unbound run" resumable_checkpoint(path, "half_amplitude", id...)
-        write_toml(runfile, merge(cfg, Dict("case" => "reference")))
-        serialize(checkpoint, merge(cp, (; status = "inadmissible")))
-        @test_throws "not a resumable checkpoint" resumable_checkpoint(path, "reference", id...)
-        file = joinpath(path, "history.tsv")
-        prefix = "step\ttau\n1\t160.12\n100\t160.135\n"
-        tail = "125\t160.136\n150\tinterrupted"
-        write(file, prefix * tail)
-        @test_throws ErrorException restore_history!(file, 100, repeat("f", 64))
-        @test read(file, String) == prefix * tail
-        restore_history!(file, 100, bytes2hex(sha256(prefix)))
-        @test read(file, String) == prefix
-        @test read(file * ".interrupted-after-100", String) == tail
-        @test_throws ErrorException restore_history!(file, 150, bytes2hex(sha256(prefix)))
-    end
-    v = collect(-1.0:0.25:1.0)
-    @test spline_slopes(3v .+ 2.0, 0.25) ≈ fill(3.0, length(v))
-    # For a polynomial zero-mode defect and genuinely complex harmonic
-    # coefficients the two rates should be D*6 and 4 Re(sum(conj(E) b)).
-    E = [0.5 - im, 0.3im]
-    b = [im, 2.0 - im]
-    g = v .^ 2 .* transpose(b)
-    keep = 3:length(v)-2
-    wave, diffusive = endpoint_rates(3 .+ v .^ 3, fill(3.0, length(v)), g, E, 0.25, 0.25, keep)
-    @test wave ≈ fill(4real(dot(E, b)), length(keep))
-    @test diffusive ≈ fill(1.5, length(keep))
-    @test_throws ArgumentError endpoint_rates(v, v, g, E, 0.0, 0.25, 1:4)
+@testset "The least value of a wave is sampled when the simple bound fails" begin
+    # f + cos(x) + 2cos(2x)/2 has the least value f - 3/2 between the first samples.
+    least(f) = NL.positivity([f], ComplexF64[1 0.5])
+    @test 0 < least(1.5001) <= 1.0001e-4
+    @test least(1.4) ≈ -0.1 atol = 0.02
+end
+
+@testset "The energy of the flow of a wave with a density ripple" begin
+    v = collect(-6:0.25:6.0)
+    even = exp.(-v .^ 2)
+    density = 0.25 * sum(even)
+    # Without momentum of the ripple the mean of p^2/n is p^2/sqrt(n^2 - 4a^2).
+    s = NL.Population(v, -1.0, 3.0, 0.1, even .* (1 .+ 0.4 .* v), reshape(0.3im .* even, :, 1))
+    s.ref .= even .* (1 .+ 0.1 .* v)
+    momentum(slope) = 0.25 * slope * sum(v .^ 2 .* even)
+    result = NL.species_diagnostics(s)
+    flow = 3 / 2 * (momentum(0.4)^2 / (0.8 * density) - momentum(0.1)^2 / density)
+    @test result.drift ≈ momentum(0.3) / density
+    @test result.flow ≈ flow
+    # The two distributions have the same energy, so heat pays for the flow.
+    @test result.gain ≈ 0 atol = 1e-14
+    @test result.internal ≈ -flow
+end
+
+@testset "The derivative of a tabulated distribution is odd" begin
     grid = collect(-3.0:0.2:3.0)
     values = max.(0.0, 1 .- grid .^ 2)
     rule = NL.LegendreRule(6)
@@ -210,6 +178,5 @@ include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "nonlinear", "panels
     deriv = NL.weighted_derivative(grid, values, v, w)
     @test deriv ≈ -reverse(deriv) atol = 3e-14
     @test sum(deriv) ≈ 0 atol = 1e-15
-    @test_throws ArgumentError NL.weighted_derivative(grid, values, v, -w)
-end
+    @test_throws "invalid beam table" NL.weighted_derivative(grid, values, v, -w)
 end

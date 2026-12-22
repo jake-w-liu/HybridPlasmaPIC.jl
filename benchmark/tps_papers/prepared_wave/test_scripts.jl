@@ -1,6 +1,7 @@
+# Run on request: benchmarks.yml with the input `tps_papers`.
 module TPSPreparedWaveTest
 using Test
-include(joinpath(@__DIR__, "../benchmark/tps_papers/prepared_wave/seed.jl"))
+include("seed.jl")
 @testset "tps_prepared_wave common phase-space seed and trust boundary" begin
     v = collect(range(-3.0, 3.0; length = 513))
     dv = (last(v) - first(v)) / (length(v) - 1)
@@ -29,7 +30,7 @@ include(joinpath(@__DIR__, "../benchmark/tps_papers/prepared_wave/seed.jl"))
         @test_throws "refusing output" woutside(joinpath(path, "oops"), path)
     end
 end
-include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/conditional_integrals.jl"))
+include("../nonlinear/conditional_integrals.jl")
 @testset "tps_prepared_wave signed full-window conditional work" begin
     c = (; seed_time = 0.0, stop = 1.0, ts = [0.0, 0.25, 1.0], current = [-1.0, -0.75, 0.0])
     # b=t-1, E_c=t; exact collision work -1/6, escape+bath=-1/4.
@@ -57,7 +58,7 @@ end
 
 module TPSPreparedWaveWriterTest
 using Test
-include(joinpath(@__DIR__, "../benchmark/tps_papers/prepared_wave/run.jl"))
+include("run.jl")
 @testset "tps_prepared_wave guarded resume path" begin
     mktempdir() do tmp
         pair = mkdir(joinpath(tmp, "pair"))

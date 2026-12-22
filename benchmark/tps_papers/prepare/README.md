@@ -39,7 +39,8 @@ R=/path/to/read-only/PLASMA/priority3_complete
 E=/path/to/unused-or-existing/evidence-parent
 B=benchmark/tps_papers/prepare
 J=(julia --startup-file=no --compiled-modules=existing --project=.)
-"${J[@]}" test/test_tps_prepare.jl
+"${J[@]}" test/verification/tps_prepare.jl
+"${J[@]}" "$B/test_scripts.jl"
 "${J[@]}" "$B/generate.jl" all "$R" "$E/small" 744 4096
 "$PYTHON" -B "$B/verify.py" "$R" "$E/small" > "$E/small-check.json"
 for s in 744 746; do

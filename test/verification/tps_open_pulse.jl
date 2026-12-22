@@ -1,3 +1,4 @@
+# A magnetic pulse in the open box and the modes extracted from it.
 using Test, LinearAlgebra
 using HybridPlasmaPIC: TPSOpenPulse as P
 @testset "P2 pulse, lead and reflection" begin
@@ -8,8 +9,8 @@ using HybridPlasmaPIC: TPSOpenPulse as P
     @test extrema(mesh.sigma) == (0, 0.5)
     @test all(iszero, mesh.sigma[abs.(mesh.x).<40])
     @test all(==(0.5), mesh.sigma[abs.(mesh.x).>72])
-    @test_throws ArgumentError P.lead_mesh(10)
-    @test_throws ArgumentError P.lead_mesh(24; ramp = 38)
+    @test_throws "integer number of source cells" P.lead_mesh(10)
+    @test_throws "invalid symmetric lead" P.lead_mesh(24; ramp = 38)
     a, b = P.pulse_source(true), P.pulse_source(false)
     @test a.core_density == b.core_density
     @test a.beam_amplitude > b.beam_amplitude == 0
@@ -79,7 +80,8 @@ end
         phase_subdivisions = 2,
     )
     m = P.pulse_model(; opt...)
-    @test iszero(m.a.state) && all(o -> iszero(o.state), m.os)
+    @test iszero(m.a.state)
+    @test all(o -> iszero(o.state), m.os)
     @test !iszero(m.field)
     for i = 1:3
         r = P.step!(m; audit = true)
@@ -99,7 +101,7 @@ end
         @test P.fold(b.field, b.mesh.nt, b.d, p) ≈ P.fold(m.field, m.mesh.nt, m.d, p) rtol = 2e-12
         @test norm(P.fold(b.field, b.mesh.nt, b.d, -p)) < 2e-22 * norm(b.field)
     end
-    @test_throws ArgumentError P.pulse_model(; phase_subdivisions = 0)
+    @test_throws "invalid field, time or phase" P.pulse_model(; phase_subdivisions = 0)
     @test_throws ArgumentError P.pulse_model(; dt = nextfloat(0.0))
     @test_throws ArgumentError P.pulse_model(; dt = big"1e500")
 end
@@ -130,56 +132,8 @@ end
     @test b.centers == [63.5, 83.5, 103.5, 123.5]
     @test all(>(0), b.amplitudes)
     @test P._slope(b.centers, log.(b.amplitudes)) ≈ real(samples[1]) rtol = 1e-11
-    @test_throws ArgumentError P.pulse_dmd(t, zero(f), nt, d, dt, p)
-    @test_throws ArgumentError P.pulse_dmd(vcat(1.0, t[2:end]), f, nt, d, dt, p)
-    @test_throws ArgumentError P.band_amplitudes(t, f, nt, d, dt, p; lo = 0.9001, hi = 0.9002)
-end
-
-module TPSPulseHistoryTest
-using Test
-include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "p2pulse", "compare.jl"))
-
-@testset "completed snapshot time and exact size before allocation" begin
-    mktempdir() do dir
-        fields = zeros(ComplexF64, 12, 3)
-        fields[end, :] .= 1
-        path = joinpath(dir, "fields.c128")
-        write(path, fields)
-        meta = Dict{String,Any}(
-            "complete" => true,
-            "n" => 2,
-            "maxwell_degree" => 0,
-            "count" => 3,
-            "dt" => 0.5,
-            "snapshot_dt" => 1.0,
-            "tmax" => 2.0,
-            "field_sha256" => bytes2hex(open(sha256, path)),
-        )
-        save() = open(io -> TOML.print(io, meta), joinpath(dir, "run.toml"), "w")
-        save()
-        _, t, actual = history(dir)
-        @test actual == fields && t == 0:2
-        meta["tmax"] = 2.25
-        save()
-        @test_throws "time grid" history(dir)
-        meta["tmax"] = 2.0
-        meta["n"] = 1_000_000
-        save()
-        @test_throws "snapshot byte count" history(dir)
-    end
-end
-@testset "every compared DMD profile has complete finite coefficients" begin
-    mktempdir() do dir
-        path = joinpath(dir, "nonprincipal.c128")
-        profile = ones(ComplexF64, 8, 12, 6)
-        write(path, profile)
-        @test read_blind_profile(path, 8, 24) == profile
-        open(io -> write(io, UInt8(0)), path, "a")
-        @test_throws "byte count" read_blind_profile(path, 8, 24)
-        profile[end] = NaN
-        write(path, profile)
-        @test_throws "invalid blind DMD profile" read_blind_profile(path, 8, 24)
-    end
-end
-
+    @test_throws "zero sector field" P.pulse_dmd(t, zero(f), nt, d, dt, p)
+    @test_throws "uniformly spaced" P.pulse_dmd(vcat(1.0, t[2:end]), f, nt, d, dt, p)
+    band = (lo = 0.9001, hi = 0.9002)
+    @test_throws "too few Fourier bins" P.band_amplitudes(t, f, nt, d, dt, p; band...)
 end

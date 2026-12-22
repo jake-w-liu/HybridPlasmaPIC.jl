@@ -19,7 +19,9 @@ J=(julia --startup-file=no --compiled-modules=existing --project=. --heap-size-h
 "$PY" -B "$B/verify.py" "$OUT" "$SVC"
 "$PY" -B "$B/test_broad.py"
 "$PY" -B "$B/tps_evidence_failures.py" "$OUT" "$SVC"
-"${J[@]}" -e 'include("test/test_tps_surface.jl"); include("test/tps_surfacewaves.jl"); include("test/tps_surfacewaves_tensor.jl")'
+"${J[@]}" test/verification/tps_surface.jl
+"${J[@]}" test/verification/tps_surface_waves.jl
+"${J[@]}" "$B/test_scripts.jl"
 ```
 
 The aggregate generator runs stages serially and publishes a directory only after success. To run a single calculation, use `"${J[@]}" "$B/STAGE.jl" NEW_STAGE_DIR`, with `STAGE` one of `equilibrium`, `longitudinal`, `pulse`, `maxwell`, `stability`, `continuation` or `covariance`. `panels.jl FRESH_STAGE_ROOT NEW_PANEL_DIR` only postprocesses fresh Julia results; none of its output feeds a solver. Verifiers open the archive read-only and compare arrays, coordinates, signs and refinement data. The failure test corrupts disposable copies of **fresh stage outputs only**. No PDFs, large generated tables or archive files belong in git.

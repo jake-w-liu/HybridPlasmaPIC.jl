@@ -17,7 +17,8 @@ run=$(mktemp -d "$PWD/tmp/onset.XXXXXX")
 julia --startup-file=no --project=. "$case_dir/generate.jl" "$inputs" "$run/data"
 julia --startup-file=no --project=. "$case_dir/verify.jl" "$inputs" "$run/data" > "$run/verification.toml"
 cat "$run/verification.toml"
-julia --startup-file=no --project=. test/test_tps_onset.jl
+julia --startup-file=no --project=. test/verification/tps_onset.jl
+julia --startup-file=no --project=. "$case_dir/test_scripts.jl"
 ```
 
 `generate.jl` requires an existing output parent and a **new** destination outside `compact_inputs`. It publishes the directory only after the solves, residuals, reverse tracking and resolution checks succeed. To run without even having a paper reference file available, supply an input directory containing **only** `driver.json` and `fast{744,746}_{history,reset}.npz` (the four primary snapshots at the root of `compact_inputs`, not the seed histograms or multi-time `onset/` data). `primary_inputs.py` pins the SHA-256 of those five files, checks NPZ CRCs and decodes the checked bytes. Julia checks counts against both the retained particle totals and densities, bin geometry, exact parallel moments, freeze time and driver domain. `verify.jl` is a separate, read-only second step; point it at the reference-bearing input tree.

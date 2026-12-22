@@ -29,7 +29,8 @@ for p in on off; do "${J[@]}" "$B/extract.jl" "$E/paper_$p" "$E/dmd_paper_$p"; d
 "${J[@]}" "$B/compare.jl" "$E/dmd_paper_on" "$O/coarse_-1_em/open" "$O/coarse_1_em/open" "$E/cmp_paper"
 python3 -B "$B/check_band.py" "$E/paper_on" "$E/paper_off" "$E/dmd_paper_on" "$E/dmd_paper_off" "$E/band_paper.json"
 MPLBACKEND=Agg python3 -B "$B/figure.py" "$E/dmd_paper_on" "$E/dmd_paper_off" "$E/cmp_paper" "$E/figure4.pdf"
-"${J[@]}" test/test_tps_open_pulse.jl
+"${J[@]}" test/verification/tps_open_pulse.jl
+"${J[@]}" "$B/test_scripts.jl"
 ```
 
 Use `pilot on/off .5 500`, `lean on/off .5 600/500` in the same way. Use `field5 on .5 600` and `phase1 on .5 600` for the one-parameter comparisons. Each output directory must be new; incomplete files have no success flag. No paper or preceding run is a generator input. The raw file consists of consecutive source snapshots (one per normalized time unit) of 6 component-major complex128 arrays: degree fastest, then cell, then component. `run.toml` gives dimensions, finite physical parameters, threads, durations, raw SHA256, Julia version, peak process RSS and source state sizes. Tested on little-endian hardware.

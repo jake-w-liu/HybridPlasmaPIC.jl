@@ -11,7 +11,7 @@ reference files, archived initial roots or fitted response curves enter generati
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 JULIA_NUM_THREADS=1 JULIA_PKG_OFFLINE=true
-julia --startup-file=no --compiled-modules=existing --project=. test/tps_surface_layer.jl
+julia --startup-file=no --compiled-modules=existing --project=. test/verification/tps_surface_layer.jl
 julia --startup-file=no --compiled-modules=existing --project=. benchmark/tps_papers/layer/generate.jl "$OUT"
 # PY: Python ≥3.11 with NumPy and SciPy; PAPER: immutable surface_velocity_correlations root
 PYTHONDONTWRITEBYTECODE=1 "$PY" benchmark/tps_papers/layer/verify.py "$OUT" "$PAPER" > "$REPORT"

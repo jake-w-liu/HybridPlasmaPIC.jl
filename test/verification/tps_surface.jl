@@ -87,7 +87,7 @@ using Test
         # A finite answer is not necessarily resolved near the rotation angle.
         # At this frequency the coarse time nodes alias the near-cold integral.
         hard = 0.8 + 0.4im
-        @test_throws ArgumentError S.bulk_dielectric(f, 1e-8, 0, hard; nt = 96)
+        @test_throws "resol" S.bulk_dielectric(f, 1e-8, 0, hard; nt = 96)
         @test S.bulk_dielectric(f, 1e-8, 0, hard; nt = 640) ≈ 1 - inv(hard^2) atol = 5e-11
     end
 
@@ -95,7 +95,7 @@ using Test
         rplus, rminus = S.surface_pole(f, 0.1), S.surface_pole(f, -0.1)
         plus, minus = rplus.omega, rminus.omega
         for (r, k) in ((rplus, 0.1), (rminus, -0.1))
-            @test r.residual < 5e-13 && r.coarse_residual < 5e-13
+            @test max(r.residual, r.coarse_residual) < 5e-13
             @test r.refinement == abs(r.omega - r.coarse_omega) < 2e-10
             @test r.residual ≈ abs(S.surface_denominator(f, k, r.omega)) atol = 1e-14
             @test abs(S.surface_denominator(f, k, r.omega; nq = 96, nt = 192)) < 3e-12
@@ -110,11 +110,11 @@ using Test
             S.damping_contrast(plus, minus), S.damping_contrast(rp, rm), S.damping_contrast(cp, cm)
         @test c.signed ≈ -cr.signed atol = 2e-12
         @test c.magnitude ≈ cr.magnitude atol = 2e-12
-        @test abs(cc.signed) < 2e-12 && abs(cc.ratio - 1) < 1e-10
+        @test abs(cc.signed) < 2e-12
+        @test cc.ratio ≈ 1 atol = 1e-10
         @test c.ratio * cr.ratio ≈ 1 atol = 1e-10
         @test c.percent ≈ 100 * (c.ratio - 1)
         @test round(c.percent; digits = 1) == 40.9 # paper's reported relative-to-minus result
-        @info "specular nonretarded interface" plus minus control = cp contrast = c
 
         # Halve k away from the headline point. The even shift away from the
         # cold surface frequency is O(|k|), while the complex odd split is O(k²).
@@ -129,23 +129,30 @@ using Test
     end
 
     @testset "invalid inputs and unresolved results fail closed" begin
-        for kw in
-            ((p = 0,), (p = 2000,), (U = NaN,), (U = -0.1,), (U = 1,), (d = 1,), (alpha = Inf,))
-            @test_throws ArgumentError S.MatchedFamily(; kw...)
+        for (kw, message) in (
+            ((p = 0,), "p ≥ 1"),
+            ((p = 2000,), "p ≥ 1"),
+            ((U = NaN,), "U must be"),
+            ((U = -0.1,), "U must be"),
+            ((U = 1,), "U must be"),
+            ((d = 1,), "d must be"),
+            ((alpha = Inf,), "alpha must be"),
+        )
+            @test_throws message S.MatchedFamily(; kw...)
         end
-        @test_throws ArgumentError S.bulk_dielectric(f, NaN, 0, 1)
-        @test_throws ArgumentError S.bulk_dielectric(f, 1, Inf, 1)
-        @test_throws ArgumentError S.bulk_dielectric(f, 1, 0, Inf)
-        @test_throws DomainError S.bulk_dielectric(f, 0, 0, 0)
-        @test_throws DomainError S.bulk_dielectric(f, 1, 0.1, 0.8 + 1im)
-        @test_throws ArgumentError S.surface_pole(f, 0)
-        @test_throws ArgumentError S.surface_pole(f, 0.1; nt = 1)
-        @test_throws ArgumentError S.surface_pole(f, 0.1; nq = 1)
-        @test_throws ArgumentError S.surface_pole(f, 0.1; maxiter = 0)
+        @test_throws "wave number must be finite" S.bulk_dielectric(f, NaN, 0, 1)
+        @test_throws "wave number must be finite" S.bulk_dielectric(f, 1, Inf, 1)
+        @test_throws "frequency must be finite" S.bulk_dielectric(f, 1, 0, Inf)
+        @test_throws "singular Gaussian timescale" S.bulk_dielectric(f, 0, 0, 0)
+        @test_throws "non-growing rotated-time envelope" S.bulk_dielectric(f, 1, 0.1, 0.8 + 1im)
+        @test_throws "must be nonzero" S.surface_pole(f, 0)
+        @test_throws "at least two" S.surface_pole(f, 0.1; nt = 1)
+        @test_throws "at least two" S.surface_pole(f, 0.1; nq = 1)
+        @test_throws "maxiter must be positive" S.surface_pole(f, 0.1; maxiter = 0)
         @test_throws "did not converge" S.surface_pole(f, 0.1; maxiter = 1)
         @test_throws "quadrature unresolved" S.surface_pole(f, 0.1; nq = 3)
-        @test_throws ArgumentError S.damping_contrast(1 + 0.1im, 1)
-        @test_throws ArgumentError S.damping_contrast(1 - 0.1im, 1 + 0.1im)
-        @test_throws ArgumentError S.damping_contrast(1 + 1e308im, 1 + 1e-308im)
+        @test_throws "positive-frequency damped poles" S.damping_contrast(1 + 0.1im, 1)
+        @test_throws "positive-frequency damped poles" S.damping_contrast(1 - 0.1im, 1 + 0.1im)
+        @test_throws "not representable" S.damping_contrast(1 + 1e308im, 1 + 1e-308im)
     end
 end

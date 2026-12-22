@@ -91,7 +91,8 @@ waiting MPICH rank then yields its core after every failed poll. On a 4-core run
 one Allreduce on 8 ranks took 7.6 ms without this throttle and 9.2 µs with it. On 4
 ranks it took 0.4 µs either way.
 
-The input `tps_papers` runs the Python tests of `benchmark/tps_papers`.
+The input `tps_papers` runs the tests of the scripts in `benchmark/tps_papers`: the
+Python files `test_*.py` and the Julia files `test_scripts.jl`.
 
 ## Physics validation cases
 

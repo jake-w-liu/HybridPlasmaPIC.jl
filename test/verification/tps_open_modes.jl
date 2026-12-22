@@ -1,3 +1,4 @@
+# Open electromagnetic modes: returns, parity, traces, poles and Green functions.
 using HybridPlasmaPIC: TPSOpenModes as M
 using LinearAlgebra
 using Random
@@ -32,14 +33,14 @@ using Test
         @test budget.stored > 0
         @test abs(budget.defect) < 1e-13 * norm(state)^2
     end
-    @test_throws ArgumentError M.XReturn(u, 0, 0)
-    @test_throws ArgumentError M.XReturn(ucopy, NaN, 1)
-    @test_throws ArgumentError M.XReturn(ucopy, 0, -1)
-    @test_throws ArgumentError M.reflection(direct, physical, NaN)
-    @test_throws DimensionMismatch M.network_power(direct, physical, 0.02im, [1, 2])
+    @test_throws "unitary two-photon basis" M.XReturn(u, 0, 0)
+    @test_throws "passive real mirror" M.XReturn(ucopy, NaN, 1)
+    @test_throws "passive real mirror" M.XReturn(ucopy, 0, -1)
+    @test_throws "invalid Laplace frequency" M.reflection(direct, physical, NaN)
+    @test_throws "incompatible ports" M.network_power(direct, physical, 0.02im, [1, 2])
     ports = 1.0:7.0
-    @test M.network_power(delayed, physical, 0.02im, ports) ==
-          M.network_power(delayed, physical, 0.02im, ComplexF64.(ports))
+    power(ports) = M.network_power(delayed, physical, 0.02im, ports)
+    @test power(ports) == power(ComplexF64.(ports))
 
     # With a matched medium and no mirror, all incident power is transmitted,
     # even when its square cannot be represented in the input sample type.
@@ -59,7 +60,7 @@ using Test
         outgoing = view([0, 1, 0, 2, 0, x], 2:2:6)
         budget = M.network_power(net, medium, 0.0, outgoing)
         @test eltype(budget.medium_out) == Complex{BigFloat}
-        @test budget.medium_out[3] == x && budget.medium_in[3] == r * x
+        @test (budget.medium_out[3], budget.medium_in[3]) == (x, r * x)
     end
 end
 
@@ -74,7 +75,7 @@ end
     for c = 1:3, k = 1:2, ell = 0:2
         @test current[ell+1, 5-k, c] == (c == 1 ? 1 : -1) * (-1)^ell * current[ell+1, k, c]
     end
-    @test_throws ArgumentError M.current_projection(3, 2, -1)
+    @test_throws "requires even n" M.current_projection(3, 2, -1)
 end
 
 @testset "tps_joint_trace_elimination" begin
@@ -110,15 +111,15 @@ end
             k = ((side-1)*half+1):side*half
             r = isnothing(nets[side]) ? f.medium : M.reflection(nets[side], f.medium, z)
             # The returning distribution must be the *joint* scattering result.
-            @test [f.ci * b.faces[side]; b.incoming[k, :]] ≈
-                  r * [f.co * b.faces[side]; b.outgoing[k, :]]
+            returned = [f.ci * b.faces[side]; b.incoming[k, :]]
+            @test returned ≈ r * [f.co * b.faces[side]; b.outgoing[k, :]]
         end
         @test_throws DimensionMismatch M.eliminate(z, G, H, T[:, 1:5], D, faces, p, nets)
         @test_throws ArgumentError M.eliminate(0.1im, G, H, T, D, faces, p, nets)
     end
     # Contact current is algebraic. It cancels, not a second kinetic population.
     @test M.closure([2.0], [3.0], [5.0], [2.0], fill(5.0, 1, 1), fill(3.0, 1, 1)) == [0.0]
-    @test_throws ErrorException M.closure([NaN], [1.0], [1.0], [1.0], ones(1, 1), ones(1, 1))
+    @test_throws "nonfinite current closure" M.closure([NaN], [1], [1], [1], [1;;], [1;;])
 end
 
 @testset "tps_live_complex_pole" begin
@@ -132,11 +133,12 @@ end
     @test abs(s.lambda - root) < 1e-12
     @test norm(op(s.lambda) * s.current) < 1e-12
     @test norm(s.current) ≈ 1
-    @test first(visits) == start && any(==(s.lambda), visits)
+    @test first(visits) == start
+    @test s.lambda in visits
     @test length(unique(visits)) > 3
     @test_throws ArgumentError M.solve_pole(probe, start, op(start); current = [0, 0])
-    @test_throws ErrorException M.solve_pole(probe, start, op(start); maxiter = 0)
-    @test_throws ErrorException M.solve_pole((z, v) -> [NaN, NaN], start, op(start))
+    @test_throws "no certified pole" M.solve_pole(probe, start, op(start); maxiter = 0)
+    @test_throws "invalid live action" M.solve_pole((z, v) -> [NaN, NaN], start, op(start))
 end
 
 @testset "tps_causal_green_and_energy" begin
@@ -164,98 +166,6 @@ end
             @test abs(b.balance) < 2e-12 * b.energy
         end
     end
-    @test_throws ArgumentError M.green_maps(-1, n, deg, L)
-    @test_throws DimensionMismatch M.electromagnetic_budget(λ, [1], ([1], [2]), n, deg, L)
-end
-
-module TPSContourSourceTest
-using Test
-const DRIVER = joinpath(@__DIR__, "..", "benchmark", "tps_papers", "p2modes")
-include(joinpath(DRIVER, "adaptive_lane.jl"))
-
-@testset "physical contour refuses unbound code before execution" begin
-    mktempdir() do root
-        @test_throws "physical model inventory" load_contour_model(root)
-        src = mkdir(joinpath(root, "model-source"))
-        @test_throws "physical model inventory" load_contour_model(root)
-        sentinel = joinpath(root, "must-not-run")
-        pins = TOML.parsefile(joinpath(DRIVER, "adaptive-source.toml"))["source_sha256"]
-        for file in keys(pins)
-            write(joinpath(src, file), "touch($(repr(sentinel)))\n")
-        end
-        @test_throws "different physical implementation" load_contour_model(root)
-        @test !ispath(sentinel)
-        write(joinpath(src, "unlisted.jl"), "")
-        @test_throws "physical model inventory" load_contour_model(root)
-        @test !ispath(joinpath(root, "lane_1"))
-    end
-end
-end
-
-module TPSArchivedContourTest
-using Test
-include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "p2modes", "conditional_checks.jl"))
-
-@testset "zero ratio winding is not evidence of all accepted archive samples" begin
-    mktempdir() do dir
-        corners = (0.024 + 0.80im, 0.075 + 0.80im, 0.075 + 1.05im, 0.024 + 1.05im)
-        for n in (76, 77)
-            a = ones(ComplexF64, 7, n)
-            # One CCW lap with finite constant quotient phasors and maximum arc zero.
-            counts = (10, 20, 10, n - 40)
-            a[1, :] = [
-                corners[i] + (corners[mod1(i + 1, 4)] - corners[i]) * (j / counts[i]) for
-                i = 1:4 for j = 0:counts[i]-1
-            ]
-            @test winding(a).counts == zeros(Int, 6)
-            open(io -> put_matrix(io, a), joinpath(dir, "ratio_phases.bin"), "w")
-            @test_throws ErrorException archived_winding(dir, "ratio")
-        end
-    end
-end
-end
-
-module TPSContourCoordinatorTest
-using Test
-using ..TPSContourSourceTest: adaptive_bytes
-include(joinpath(@__DIR__, "..", "benchmark", "tps_papers", "p2modes", "adaptive_coordinator.jl"))
-
-@testset "coordinator counts only witnessed, physically valid measurements" begin
-    row = Dict(
-        m => Dict(s => Dict("phase" => 0.0, "logabs" => -900.0) for s in ("boundary", "-1", "1")) for m in ("em", "es", "mirror", "delayed")
-    )
-    for d in values(row), s in ("-1", "1")
-        merge!(d[s], Dict("action_error" => 0.0, "parity_leak" => 0.0))
-    end
-    mktempdir() do dir
-        base = mkdir(joinpath(dir, "base"))
-        function save(i)
-            z = coord_z((i - 1) * AQ)
-            raw = sprint(
-                io ->
-                    TOML.print(io, Dict("lambda" => [real(z), imag(z)], "determinants" => row)),
-            )
-            write(joinpath(base, "node_$i.toml"), raw)
-            return "$i\t$(bytes2hex(sha256(raw)))\n"
-        end
-        ledger = save.(1:60)
-        file = joinpath(base, "node-sha256.tsv")
-        write(file, join(ledger))
-        rep = census_level(fill(row, 60), 0, nothing)
-        open(io -> TOML.print(io, rep), joinpath(base, "level_0.toml"), "w")
-        @test length(coord_base(base)) == 60
-        t = AQ ÷ 3
-        bytes = adaptive_bytes(t, coord_z(t), row)
-        sample = joinpath(dir, "point.bin")
-        write(sample, bytes)
-        receipt = "$t\t$(bytes2hex(sha256(bytes)))"
-        @test coord_binary(sample, t, receipt) == coord_cols(row)
-        @test_throws "unwitnessed adaptive binary" coord_binary(sample, t, "")
-        row["es"]["-1"]["action_error"] = NaN
-        ledger[1] = save(1)
-        @test_throws "unwitnessed adaptive base" coord_base(base)
-        write(file, join(ledger))
-        @test_throws "invalid native determinant" coord_base(base)
-    end
-end
+    @test_throws "invalid cold auxiliary medium" M.green_maps(-1, n, deg, L)
+    @test_throws "expected full current" M.electromagnetic_budget(λ, [1], ([1], [2]), n, deg, L)
 end

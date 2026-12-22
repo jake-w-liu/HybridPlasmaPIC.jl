@@ -1,6 +1,68 @@
+# Run on request: benchmarks.yml with the input `tps_papers`.
+module TPSNonlinearIOChecks
+using Test, SHA
+include("generate.jl")
+include("panels.jl")
+@testset "tps_nonlinear source integrity, checkpoint recovery, panel slope" begin
+    mktempdir() do path
+        write(joinpath(path, "inputs.toml"), "schema=\"damaged\"")
+        write(joinpath(path, "inputs.sha256"), repeat("0", 64))
+        @test_throws ErrorException load_case(path, "reference")
+        out = joinpath(path, "locked_run")
+        mkdir(out * ".writer-lock")
+        @test_throws Base.IOError run_case(path, out, "reference"; resume = true)
+        @test isdir(out * ".writer-lock") && !ispath(out)
+        # Reference and half-amplitude use the very same primary arrays. Even a
+        # matching history prefix cannot authenticate a transplanted wave state.
+        cfg = Dict(
+            "case" => "reference",
+            "code_sha256" => "code",
+            "input_sha256" => "inputs",
+            "julia_version" => string(VERSION),
+        )
+        runfile = joinpath(path, "run.toml")
+        write_toml(runfile, cfg)
+        run_sha = bytes2hex(open(sha256, runfile))
+        cp = (; code_sha = "code", input_sha = "inputs", run_sha, status = "step_limit")
+        checkpoint = joinpath(path, "checkpoint.jls")
+        serialize(checkpoint, cp)
+        id = ("code", "inputs")
+        @test resumable_checkpoint(path, "reference", id...) == cp
+        cfg["case"] = "half_amplitude"
+        write_toml(runfile, cfg)
+        @test_throws "different or unbound run" resumable_checkpoint(path, "half_amplitude", id...)
+        write_toml(runfile, merge(cfg, Dict("case" => "reference")))
+        serialize(checkpoint, merge(cp, (; status = "inadmissible")))
+        @test_throws "not a resumable checkpoint" resumable_checkpoint(path, "reference", id...)
+        file = joinpath(path, "history.tsv")
+        prefix = "step\ttau\n1\t160.12\n100\t160.135\n"
+        tail = "125\t160.136\n150\tinterrupted"
+        write(file, prefix * tail)
+        @test_throws ErrorException restore_history!(file, 100, repeat("f", 64))
+        @test read(file, String) == prefix * tail
+        restore_history!(file, 100, bytes2hex(sha256(prefix)))
+        @test read(file, String) == prefix
+        @test read(file * ".interrupted-after-100", String) == tail
+        @test_throws ErrorException restore_history!(file, 150, bytes2hex(sha256(prefix)))
+    end
+    v = collect(-1.0:0.25:1.0)
+    @test spline_slopes(3v .+ 2.0, 0.25) ≈ fill(3.0, length(v))
+    # For a polynomial zero-mode defect and genuinely complex harmonic
+    # coefficients the two rates should be D*6 and 4 Re(sum(conj(E) b)).
+    E = [0.5 - im, 0.3im]
+    b = [im, 2.0 - im]
+    g = v .^ 2 .* transpose(b)
+    keep = 3:length(v)-2
+    wave, diffusive = endpoint_rates(3 .+ v .^ 3, fill(3.0, length(v)), g, E, 0.25, 0.25, keep)
+    @test wave ≈ fill(4real(dot(E, b)), length(keep))
+    @test diffusive ≈ fill(1.5, length(keep))
+    @test_throws ArgumentError endpoint_rates(v, v, g, E, 0.0, 0.25, 1:4)
+end
+end
+
 module TPSWorkTableTest
 using Test
-include(joinpath(@__DIR__, "../benchmark/tps_papers/nonlinear/work_table.jl"))
+include("work_table.jl")
 
 @testset "eight supplied-state arms remain distinct from fresh wave runs" begin
     mktempdir() do dir

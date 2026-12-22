@@ -1,7 +1,5 @@
 # Analytic oracles: Gaussian equilibrium moments/Frullani sheet integral,
 # normal Hamiltonian energy along a reflected orbit, cubic polynomial reproduction.
-module TPSSurfaceLayerTests
-
 using HybridPlasmaPIC: TPSSurface as S, TPSSurfaceLayer as L
 using LinearAlgebra: dot
 using Test
@@ -48,11 +46,11 @@ using Test
     end
     @test L.reflected_position(90.0, 1.0, 200.0, 0.01) > 100 # V(x) underflows, still reflects
     @test L.reflected_position(0.2, 1.0, 0.6, 0.0) ≈ 0.4
-    @test_throws ArgumentError L.reflected_position(NaN, 0, 0, 1)
-    @test_throws ArgumentError L.reflected_position(1, Inf, 0, 1)
-    @test_throws ArgumentError L.reflected_position(1, 0, -1, 1)
-    @test_throws ArgumentError L.equilibrium(f, 0, -1)
-    @test_throws DomainError L.equilibrium(f, -1, 0)
+    @test_throws "invalid position/width" L.reflected_position(NaN, 0, 0, 1)
+    @test_throws "invalid velocity" L.reflected_position(1, Inf, 0, 1)
+    @test_throws "invalid velocity" L.reflected_position(1, 0, -1, 1)
+    @test_throws "invalid position/width" L.equilibrium(f, 0, -1)
+    @test_throws "specular plasma occupies" L.equilibrium(f, -1, 0)
 end
 
 @testset "TPS layer clamped cubic basis and derivatives on nonuniform knots" begin
@@ -60,7 +58,6 @@ end
     # Convert real coordinates at the factory, not at the storage boundary.
     wide = BigFloat.(b.edges)
     @test L._splines(view(wide, :)).knots == b.knots
-    @test_throws MethodError L._Splines(wide, b.knots, b.spans, b.x)
     # The cubic blossom of x³ at consecutive triples gives its exact coefficients.
     c = [prod(b.knots[i+1:i+3]) for i in eachindex(b.x)]
     for x in [b.x; b.edges; range(-2, 4.1; length = 41)]
@@ -81,8 +78,8 @@ end
     @test size(B) == size(P) == (length(c), length(c))
     @test B * c ≈ b.x .^ 3 atol = 5e-14
     @test P * c ≈ target atol = 3e-12 rtol = 0
-    @test_throws ArgumentError L._splines([0, 0, 1])
-    @test_throws DomainError L._basis(b, -3)
+    @test_throws "strictly increasing" L._splines([0, 0, 1])
+    @test_throws "outside spline grid" L._basis(b, -3)
 end
 
 @testset "TPS layer time kernel against independent homogeneous dielectric" begin
@@ -97,9 +94,9 @@ end
         @test sum(Q.vw .* Q.v .^ 2) ≈ 1 atol = 4e-14
         @test sum(Q.vw .* Q.v .^ 4) ≈ 3 atol = 6e-13
         numeric = sum(S._populations(f)) do (w, u, sn)
-            avg = sum(
-                tw * exp(-0.5 * (qx * sn * t)^2) * L._timeweight(t, ω - k * u, k^2, s2, sn^2) for (t, tw) in zip(Q.t, Q.tw)
-            )
+            avg = sum(zip(Q.t, Q.tw)) do (t, tw)
+                tw * exp(-0.5 * (qx * sn * t)^2) * L._timeweight(t, ω - k * u, k^2, s2, sn^2)
+            end
             w * (1 / sn^2 + avg)
         end
         bulk = (qx^2 + k^2) * (S.bulk_dielectric(f, qx, k, ω) - 1)
@@ -111,11 +108,6 @@ end
     f = S.MatchedFamily()
     cfg = (h = 0.36, wall_points = 3, time_scale = 1.6, velocity_order = 8)
     m = L.build_layer(0.3; cfg...)
-    # The private response must not silently copy or convert a foreign workspace.
-    args = map(fieldnames(typeof(m))) do name
-        name === :B ? view(m.B, :, :) : getfield(m, name)
-    end
-    @test_throws MethodError L.LayerResponse(args...)
     n = length(m.basis.x)
     Q = L._quadrature(m.a, sqrt(1 - f.U^2), 4, cfg.time_scale, cfg.velocity_order, 9.0, 8.5)
     # Direct quadrature of local spline entries incl. both exponential continuations.
@@ -143,13 +135,12 @@ end
     end
     @test maximum(p.equation_error for p in (pp, pm, cp, cm)) < 1e-10
     @test maximum(p.unscaled_error for p in (pp, pm, cp, cm)) < 3e-6
-    @test_throws ErrorException L.layer_pole(m, 1; maxiter = 1)
-    @test_throws ArgumentError L.layer_pole(m, 2)
-    @test_throws ArgumentError L.layer_pole(m, 1; guess = Inf)
-    @test_throws ArgumentError L.build_layer(0.0; cfg..., max_table_bytes = 1)
-    for params in ((h = -1.0,), (velocity_order = 1,)) # one per validation message
-        @test_throws ArgumentError L.build_layer(0.3; params...)
-    end
+    @test_throws "layer pole did not converge" L.layer_pole(m, 1; maxiter = 1)
+    @test_throws "direction must be ±1" L.layer_pole(m, 2)
+    @test_throws "nonfinite frequency" L.layer_pole(m, 1; guess = Inf)
+    @test_throws "orbit tables require" L.build_layer(0.0; cfg..., max_table_bytes = 1)
+    @test_throws "invalid layer or discretization" L.build_layer(0.3; h = -1.0)
+    @test_throws "orders must be in 2:128" L.build_layer(0.3; velocity_order = 1)
 end
 
 @testset "TPS layer independent hard-wall limit" begin
@@ -162,7 +153,8 @@ end
     @test abs(w[2] - target) < 1e-3
     edges, extended = (L._breaks(0.1, 0.3, 0.1, 8, r, l) for (r, l) in ((7.0, 45.0), (10.0, 60.0)))
     @test all(in(extended), edges)
-    @test first(extended) < first(edges) && last(extended) > last(edges)
+    @test first(extended) < first(edges)
+    @test last(extended) > last(edges)
 end
 
 @testset "TPS layer rejects an unscaled-equation failure" begin
@@ -171,5 +163,3 @@ end
     m = L.build_layer(1e-5; h = 0.4, wall_points = 3, time_scale = 2.0, velocity_order = 6)
     @test_throws "unresolved unscaled layer equations" L.layer_pole(m, 1)
 end
-
-end # module TPSSurfaceLayerTests

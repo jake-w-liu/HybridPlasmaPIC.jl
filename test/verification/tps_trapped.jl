@@ -1,3 +1,4 @@
+# The stationary equilibrium of electrons trapped around a finite source.
 using HybridPlasmaPIC: TPSTrapped as T
 using Test
 
@@ -14,7 +15,7 @@ using Test
         @test (T.potential(s, x + h)[2] - T.potential(s, x - h)[2]) / (2h) ≈ second atol = 3e-8
         p = T.densities(s, x)
         @test p.ion ≈ p.electron - second / 52^2 atol = 1e-15
-        @test p.electric == -grad / 52^2 || p.electric ≈ -grad / 52^2
+        @test p.electric ≈ -grad / 52^2
         @test p.ion > 0
         @test T.beam_parallel(s, x, 0.20) == T.beam_parallel(s, x, -0.20)
         @test T.beam_parallel(no_beam, x, 0.20) == 0
@@ -27,9 +28,9 @@ using Test
     @test T.densities(s, 0.0).electron ≈ 1.0 atol = 1e-8 # small tails of the two barriers
     @test T.densities(s, 100.0).electron ≈ 0.002 atol = 1e-14
     @test T.potential(s, floatmax(Float64)) == (0.0, 0.0, 0.0)
-    @test_throws ArgumentError T.potential(s, NaN)
-    @test_throws ArgumentError T.beam_parallel(s, 0.0, Inf)
-    @test_throws ArgumentError T.reference_source(; beam_fraction = 0.999)
-    @test_throws ArgumentError T.reference_source(; corrugation = -1.0)
-    @test_throws ArgumentError T.reference_source(; atol = 0.0)
+    @test_throws "x must be finite" T.potential(s, NaN)
+    @test_throws "vx must be finite" T.beam_parallel(s, 0.0, Inf)
+    @test_throws "invalid" T.reference_source(; beam_fraction = 0.999)
+    @test_throws "invalid beam fraction" T.reference_source(; corrugation = -1.0)
+    @test_throws "invalid beam fraction" T.reference_source(; atol = 0.0)
 end
