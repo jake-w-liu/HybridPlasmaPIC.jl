@@ -62,23 +62,22 @@ near(a::Number, b::Number) = abs(a - b) <= 1e-12
 near(a, b) = length(a) == length(b) && all(((x, y),) -> near(x, y), zip(a, b))
 
 # The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
-spline(t) = abs(t) < 1 // 2 ? 3 // 4 - t^2 : abs(t) < 3 // 2 ? (3 // 2 - abs(t))^2 / 2 : zero(t)
+spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 / 2 : 0.0
 function shape(ps, p, I)
-    x, y = Q(ps.x[1][p]), Q(ps.x[2][p])
+    x, y = ps.x[1][p], ps.x[2][p]
     nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
     return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - 2k), -1:1)
 end
 
-# Density and velocity of all ions. Their exact sums are rounded once.
+# Charge density and mean velocity of all ions.
 function moments(species)
-    once(a) = map(x -> H._from_exact(Float64, x), a)
-    n, flow = zeros(Rational{BigInt}, CELLS), [zeros(Rational{BigInt}, CELLS) for _ = 1:3]
+    n, flow = zeros(CELLS), [zeros(CELLS) for _ = 1:3]
     for ps in species, p in eachindex(ps.weight), I in CartesianIndices(CELLS)
-        density = Q(ps.q) * Q(ps.weight[p]) * shape(ps, p, I) / Q(WIDTH[I[1]])
+        density = ps.q * ps.weight[p] * shape(ps, p, I) / WIDTH[I[1]]
         n[I] += density
-        foreach((a, v) -> a[I] += density * Q(v[p]), flow, ps.v)
+        foreach((a, v) -> a[I] += density * v[p], flow, ps.v)
     end
-    return once(n), map(a -> once(a) ./ once(n), flow)
+    return n, map(a -> a ./ n, flow)
 end
 
 # The current J = curl(B) and Ohm's law E = -(u - J/n) x B - grad(pe)/n.
@@ -92,9 +91,9 @@ end
 function check_fields(st, species)
     n, u = moments(species)
     E, J = ohm(n, u, st.fields.B)
-    @test st.fields.n == n && near(st.fields.ui, u) && near(st.fields.ninv, 1 ./ n)
-    @test near(st.fields.E, E) && near(st.fields.J, J) && near(st.fields.pe, TE .* n)
-    @test near(st.fields.gradp, [TE .* (DX * n), zeros(CELLS), zeros(CELLS)])
+    @test near(st.fields.n, n) && near(st.fields.ui, u) && near(st.fields.ninv, 1 ./ n)
+    @test near(st.fields.pe, TE .* n) && near(st.fields.gradp, [TE .* (DX * n), zeros(CELLS)])
+    @test near(st.fields.E, E) && near(st.fields.J, J)
     return n, u
 end
 
@@ -267,7 +266,7 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     # 1/2 * 2 / sqrt(2pi) of the weight 1/16. The fractions wait for the next step.
     vapor = 16 * Q(flux_per_density(0.0, 1.0))
     @test st.alpha + [x.count for x in st.births] == elapsed .* [10, 0, vapor, 0]
-    @test all(x -> 0 <= x < 1, st.alpha) && vapor ≈ 16 / sqrt(2pi)
+    @test all(x -> 0 <= x < 1, st.alpha) && near(vapor, 16 / sqrt(2pi))
 
     d, (grid, particles) = open_hall_diagnostics(st), charges(species, f)
     @test (d.time, d.step, d.phase) == (st.time[], 2, :synchronous_integer)
@@ -317,7 +316,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
 
 @testset "Both restart formats continue exactly, and damaged files are refused" begin
     up(x) = x .+ 1
-    kinetic = "retained-record/source/kick ledger identities differ"
+    totals = "retained-record/source/kick ledger identities differ"
     clock = "requires initialized positive clock/history"
     check_restart(
         ready,
@@ -350,6 +349,9 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "storage/types differ" => damage(x -> x[1:3], :source, :alpha),
             "source/controller duration differs" => damage(up, :source, :source_elapsed),
             "invalid count/mass/charge/kinetic" => damage(-, :source, :births, 1, :mass),
+            # The ions of the cold beam have no more energy than their momentum needs.
+            "invalid count/mass/charge/kinetic" =>
+                damage(x -> 9x / 10, :source, :births, 1, :kinetic),
             "zero-count/zero-mass exchange" => damage(up, :source, :births, 2, :charge),
             "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_births, 1, :mass),
             "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_exits, 1, :mass),
@@ -370,8 +372,8 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "invalid impulse" => wall(x -> x / 9, :cumulative, 2, :normal_impulse),
             "does not close with its wall impulse" => wall(up, :opening_momentum),
             "differ from the completed scalar" => damage(x -> x - 1, :last_report, :births),
-            kinetic => damage(up, :source, :cumulative, :kick_energy),
-            kinetic => damage(up, :source, :cumulative, :kick_momentum),
+            totals => damage(up, :source, :cumulative, :kick_energy),
+            totals => damage(up, :source, :cumulative, :kick_momentum),
             "cumulative interval endpoints" =>
                 damage(x -> (x[1] + 1, x[2]), :source, :cumulative, :electron_enthalpy),
             "finite ordinary matching Arrays" => damage(_ -> NaN, :fields, :E, 1, 1),

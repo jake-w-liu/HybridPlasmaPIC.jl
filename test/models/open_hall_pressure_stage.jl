@@ -284,9 +284,10 @@ end
         @test !last(H._open_hall_round_rate(Float64, (1 + k * eps(), eps() / 2, 1e-30)))
         @test !last(H._open_hall_certified_flux(1 + (2k + 1) * eps(), 3 / 2, 0.0, 1.0))
     end
+    op = grid(Float64)
     in_mode(true) do
         @test H._open_hall_certified_flux(1.0, 1.0, 0.0, 1.0) == (0, false)
-        @test isnan(H._open_hall_rate_constants(grid(Float64), 5 / 3, (1.0, 1.0)).closure)
+        @test isnan(H._open_hall_rate_constants(op, 5 / 3, (1.0, 1.0)).closure)
     end
 end
 
