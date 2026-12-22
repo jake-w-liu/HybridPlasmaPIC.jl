@@ -176,44 +176,57 @@ end
     )
 end
 
-@testset "Linear heat in one row advances by the polynomial of the four legs" begin
-    # At γ = 2 and without a flow, conduction and two finite baths change the pressures and the
-    # bath energies E by a linear law y' = M*y. The legs give y the exact factor
-    # 1 + z + z²/2 + z³/6 + z⁴/48 with z = h*M. All faces and spacings have the size 1.
-    op, rng, V = MixedShockOperators((4, 1), (3.0, 1.0)), Xoshiro(5), [1 // 2, 1, 1, 1 // 2]
-    p, n, κ, h = rand(rng, 4, 1), 1 .+ rand(rng, 4, 1), 3 / 4, 1 / 8
-    faces = map((1 / 2, 1 / 4)) do coefficient
-        (; coefficient, temperature = 2.0, heat_capacity = 4 * coefficient)
-    end
-    M = zeros(Rational{BigInt}, 6, 6)
-    # Heat flows from the place i to j with the given rates for one unit of p or E.
-    function connect!(i, j, from, to)
-        size(k) = k <= 4 ? V[k] : 1
-        M[i, i] -= from / size(i)
-        M[j, i] += from / size(j)
-        M[i, j] += to / size(i)
-        M[j, j] -= to / size(j)
-    end
-    foreach(i -> connect!(i, i + 1, Q(κ) / Q(n[i]), Q(κ) / Q(n[i+1])), 1:3)
-    for (side, i) in ((1, 1), (2, 4))
-        g, C = Q(faces[side].coefficient), Q(faces[side].heat_capacity)
-        connect!(i, 4 + side, g / Q(n[i]), g / C)
-    end
-    y, z = [Q.(p[:]); 4; 2], Q(h) .* M
-    exact = y + z * (y + z * (y + z * (y + z * y / 8) / 3) / 2)
+# Every heat is rounded to 128 bits. The free flow α*p*sqrt(Θ/m) uses a root rounded downward.
+near(a, b, scale) = abs(a - b) <= scale / big(2)^120
+free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
 
-    conduction = H._open_hall_make_conduction(op, κ; planar = true)
-    bath = H._open_hall_make_bath(faces, Float64; donor = true)
-    thermal = (; faces = (1.0, 1.0), conduction, bath)
-    st = (; op, model = (; closure = (; γ = 2.0)), thermal)
-    geometry = H._open_hall_planar_geometry(st, (zeros(4, 1), zeros(4, 1), zeros(4, 1)), n)
-    step = H._open_hall_planar_pressure_step(st, p, h, geometry, (Q(4), Q(2)))
-    @test step.pressure[:] == H._from_exact.(Float64, exact[1:4])
-    @test step.bath_energy == Tuple(exact[5:6])
-    inward = step.bath.inward .- step.bath.outward
-    flow = [inward[1]; step.conduction.forward - step.conduction.backward; -inward[2]]
-    @test flow[1:4] - flow[2:5] == V .* (exact[1:4] - y[1:4])
-    @test all(>=(0), [step.conduction.forward; step.conduction.backward])
+@testset "Heat in one row takes the same four legs, and its baths keep short numbers" begin
+    # At γ = 2 the heat q that enters a cell of the size V adds q/V to its pressure. All faces
+    # and spacings have the size 1.
+    op, rng, V = MixedShockOperators((4, 1), (3.0, 1.0)), Xoshiro(5), [1 // 2, 1, 1, 1 // 2]
+    p, n, κ, m, α = rand(rng, 4, 1), 1 .+ rand(rng, 4, 1), 3 / 4, 1 / 4, 1 / 8
+    left = (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0)
+    bath = (left, (coefficient = 1 / 4, temperature = 1 / 4, heat_capacity = 1.0))
+    for law in (κ, (scalar = κ, electron_mass = m, alpha = α))
+        # The state holds the pressures and both bath energies. Heat flows from the left bath
+        # through the four cells to the right one.
+        function leg(y)
+            Θ, q = y[1:4] ./ Q.(n[:]), zeros(Rational{BigInt}, 5)
+            q[1], q[5] = (y[5] / 2 - Θ[1]) / 2, (Θ[4] - y[6]) / 4
+            for i = 1:3
+                q[i+1], hot = Q(κ) * (Θ[i] - Θ[i+1]), Θ[i] > Θ[i+1] ? i : i + 1
+                free = free_flow(α, m, y[hot], Θ[hot])
+                law == κ || (q[i+1] *= free / (free + abs(q[i+1])))
+            end
+            heat = q ./ 16
+            return y + [(heat[1:4] - heat[2:5]) ./ V; -heat[1]; heat[5]], heat
+        end
+        y = [Q.(p[:]); 4; 1 // 4]
+        y1, a = leg(y)
+        y2, b = leg(y1)
+        y3, c = leg(y2)
+        closing, d = leg((2y + y3) / 3)
+        forward, backward = map((1, -1)) do sign
+            one_way(heat) = max.(sign .* heat, 0)
+            (one_way(a) + one_way(b) + one_way(c)) / 3 + one_way(d)
+        end
+
+        conduction = H._open_hall_make_conduction(op, law; planar = true)
+        reservoirs = H._open_hall_make_bath(bath, Float64; donor = true)
+        thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
+        st = (; op, model = (; closure = (; γ = 2.0)), thermal)
+        geometry = H._open_hall_planar_geometry(st, ntuple(_ -> zero(p), 3), n)
+        advance(p, energies) = H._open_hall_planar_pressure_step(st, p, 1 / 8, geometry, energies)
+        step = advance(p, (y[5], y[6]))
+        (; inward, outward) = step.bath
+        @test step.pressure[:] == H._from_exact.(Float64, closing[1:4])
+        @test all(near.(step.bath_energy, Tuple(closing[5:6]), 4))
+        @test all(near.([inward[1]; step.conduction.forward; outward[2]], forward, 1))
+        @test all(near.([outward[1]; step.conduction.backward; inward[2]], backward, 1))
+        # The exact energy of a bath must not need more and more digits.
+        foreach(_ -> step = advance(step.pressure, step.bath_energy), 1:3)
+        @test maximum(E -> ndigits(denominator(E); base = 2), step.bath_energy) < 1000
+    end
 end
 
 # The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
@@ -229,10 +242,6 @@ function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, ener
     heat, transfers, (receipt, closing) = H._open_hall_multidim_heat(st, p, graph, leg...)
     return (; heat..., transfers, conduction, receipt, closing)
 end
-
-# Every heat is rounded to 128 bits. The free flow α*p*sqrt(Θ/m) uses a root rounded downward.
-near(a, b, scale) = abs(a - b) <= scale / big(2)^120
-free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
 
 @testset "The free flow of the warmer cell limits conduction, and a bath counts its heat" begin
     op, rng, h = grid(Float64), Xoshiro(21), Q(1 // 64)

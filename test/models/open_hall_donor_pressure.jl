@@ -11,12 +11,12 @@ const WIDTH, γ, INFLOW, RTOL = [1 / 2, 1, 1, 1, 1 / 2], 3 / 2, (5 / 4, 3 / 4), 
 const DX = [-1 1 0 0 0; -1/2 0 1/2 0 0; 0 -1/2 0 1/2 0; 0 0 -1/2 0 1/2; 0 0 0 -1 1]
 const CLOSED = [(OpenHallReservoir(1.0, -1.0, 0.0), OpenHallReservoir(1.0, -1.0, 0.0))]
 
-# The first model has one row and one conductivity. The second one has two rows and conducts
-# heat better along the magnetic field. In both, the right bath is cold and warms up.
+# The first model has one row and one conductivity. The second one has two rows, conducts heat
+# better along the magnetic field and limits it. In both, the right bath is cold and warms up.
 const CASES = (
     planar = (
         electron_pressure_transport = :planar_donor,
-        electron_conductivity = (scalar = 1 / 4, electron_mass = 1 / 4, alpha = 1 / 8),
+        electron_conductivity = 1 / 4,
         electron_thermal_bath = (
             (coefficient = 1 / 2, temperature = 2.0, heat_capacity = 2.0),
             (coefficient = 1 / 4, temperature = 1 / 8, heat_capacity = 1.0),
@@ -136,13 +136,14 @@ function rates(name, f, y)
         push!(fluxes, sum(κ) / 2 * (Θ[I] - Θ[J]))
         leaving[fluxes[end] > 0 ? I : J] += abs(fluxes[end])
     end
-    # The free flow α*p*sqrt(Θ/m) of the warmer cell limits its heat fluxes, each one on its
-    # own in the first model and all together in the second one.
+    # In the second model the free flow α*p*sqrt(Θ/m) of the warmer cell limits the sum of all
+    # heat fluxes that leave it.
     forward, backward = Float64[], Float64[]
     for ((I, J, axis), flux) in zip(faces(ny), fluxes)
         hot = flux > 0 ? I : J
-        free, total = p[hot] * sqrt(Θ[hot]) / 4, name == :planar ? abs(flux) : leaving[hot]
-        q = iszero(flux) ? flux : (axis == 1 ? 1 : WIDTH[I[1]]) * flux * free / (free + total)
+        free = p[hot] * sqrt(Θ[hot]) / 4
+        limit = name == :planar || iszero(flux) ? 1 : free / (free + leaving[hot])
+        q = (axis == 1 ? 1 : WIDTH[I[1]]) * flux * limit
         heat[I] -= q
         heat[J] += q
         push!(forward, max(q, 0))
@@ -375,7 +376,7 @@ const DAMAGED = (
         "energy differs from the preceding" => in_row(up, :opening_pressure, 1),
         "replay rejected its pressure step" => in_row(_ -> 1e9, :opening_velocity_x, 3),
         "failed pressure discrepancy gate" => in_row(_ -> 4.0, :opening_velocity_x, 3),
-        "failed bath discrepancy gate" => in_row(_ -> 1 / 4, :opening_density, 5),
+        "failed bath discrepancy gate" => in_row(_ -> 19 / 64, :opening_density, 5),
         "work differs from its donor replay" => in_row(x -> x + 1e-9, :opening_velocity_x, 3),
         "face heat differs from its donor replay" => link_exchange(1),
         "reservoir energies or heat differ" => bath_exchange(1),
