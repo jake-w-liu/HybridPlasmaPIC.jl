@@ -17,6 +17,21 @@ H._scalar_sub(ops::Recorder, a, b) = note(ops, a - b)
 H._scalar_mul(ops::Recorder, a, b) = note(ops, a * b)
 H._scalar_div(ops::Recorder, a, b) = note(ops, a / b)
 
+# The stage of the kick to which each operation after the first one belongs. The components of a
+# stage share one bound.
+const STAGES = vcat(
+    1,
+    fill(2, 3), # the kick
+    fill(3, 3), # the velocity after it
+    fill(4, 3), # the rotation vector
+    fill(5, 3), # its squares
+    6:9, # their sum, the denominator and the factor of the second rotation vector
+    fill(10, 3), # the second rotation vector
+    repeat([11, 11, 12, 13], 3), # the cross products with the first one
+    repeat([14, 14, 15, 16], 3), # and with the second one
+    fill(17, 3),
+)
+
 "The results of the 48 operations of a kick."
 function operations(a...)
     ops = Recorder([])
@@ -140,8 +155,9 @@ end
                 # The second operation gives the factor h = q dt/2m.
                 _, coefficient, _ = H._boris_coefficient(factor, dt, plain[2])
                 largest = map(x -> maximum(abs, x), (v, E, B))
-                bounds = H._boris_batch_bounds(plain[2], factor, dt, largest..., coefficient)
-                @test below(abs.(Q.(plain)), first.(bounds)) && below(errors, last.(bounds))
+                bounds = H._boris_batch_bounds(plain[2], largest..., coefficient)[STAGES]
+                sizes = abs.(Q.(plain[2:end]))
+                @test below(sizes, first.(bounds)) && below(errors[2:end], last.(bounds))
             end
         end
     end
