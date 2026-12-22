@@ -17,13 +17,14 @@ nearest(s, n) = s - n * round(s / n)
 nodes(shape, s, n) = [at_nodes(shape, nearest(s - (i - 1), n)) for i = 1:n]
 faces(shape, s, n) = [at_faces(shape, nearest(s - (i - 1 / 2), n)) for i = 1:n]
 
-"The particles of the host in double precision: charge, mass, weight, position and velocity."
+"Copies of the particles in double precision: charge, mass, weight, position and velocity."
 function markers(species)
-    return [
-        (; q = Float64(ps.q), m = Float64(ps.m), w = Float64(ps.weight[p]), x, v) for
-        ps in species for p in eachindex(ps.weight) for
-        (x, v) in ((Float64(ps.x[1][p]), map(v -> Float64(v[p]), ps.v)),)
-    ]
+    double(a) = Float64.(Array(a))
+    return mapreduce(vcat, species) do ps
+        q, m = Float64(ps.q), Float64(ps.m)
+        rows = zip(double(ps.weight), double(ps.x[1]), zip(map(double, ps.v)...))
+        return [(; q, m, w, x, v) for (w, x, v) in rows]
+    end
 end
 
 "Compare particles on the device with markers. A position can have crossed the seam."
@@ -39,3 +40,10 @@ end
 
 "Relative difference of two lists of arrays, measured by the largest value of the second."
 error_of(a, b) = maximum(map((x, y) -> maximum(abs, x .- y), a, b)) / maximum(maximum.(abs, b))
+
+"Charge density at the nodes and the field without mean value that it gives at the faces."
+function solve(shape, points, n, dx, background = 0)
+    rho = sum(p -> p.q * p.w / dx * nodes(shape, p.x / dx, n), points) .+ background
+    E = cumsum(dx .* (rho .- sum(rho) / n))
+    return rho, E .- sum(E) / n
+end

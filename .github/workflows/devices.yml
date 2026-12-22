@@ -50,11 +50,18 @@ jobs:
         env:
           FILES: ${{ inputs.metal }}
         run: |
-          if [ "$FILES" = old ]; then
-            for file in test_gpu_backend test_metal_uniform_push test_ngp_metal_boundaries test_metal_hybrid_resistive device/metal_normalization; do
-              echo "== $file"
-              julia "test/$file.jl" || true
+          if [ "$FILES" = probe ]; then
+            for part in $(julia --startup-file=no tools/metal_probe.jl); do
+              julia tools/metal_probe.jl "$part" || true
             done
-          else
-            julia test/runtests.jl $FILES
+            exit
           fi
+          # Each file has its own process, because the driver serves no process any more in
+          # which the compilation of a kernel has failed.
+          status=0
+          for start in $FILES; do
+            for file in $(cd test && ls "$start"*.jl); do
+              julia test/runtests.jl "$file" || status=1
+            done
+          done
+          exit $status

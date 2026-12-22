@@ -11,12 +11,6 @@ snapshot(st) = metal_electrostatic_host_snapshot(st)
 energy(ps) = Q(ps.m) / 2 * sum(a -> sum(Q.(ps.weight) .* Q.(a) .^ 2), ps.v)
 momentum(ps) = map(a -> Q(ps.m) * sum(Q.(ps.weight) .* Q.(a)), ps.v)
 
-function solve(shape, points, background)
-    dx = L / N
-    rho = sum(p -> p.q * p.w / dx * nodes(shape, p.x / dx, N), points) .+ background
-    E = cumsum(dx .* (rho .- sum(rho) / N))
-    return rho, E .- sum(E) / N
-end
 kick(shape, p, E) =
     merge(p, (; v = p.v .+ (p.q / p.m * DT / 2 * sum(faces(shape, p.x / (L / N), N) .* E), 0, 0)))
 
@@ -30,14 +24,14 @@ kick(shape, p, E) =
     ]
     st = model_of(species; shape, background_charge = 1 / 8)
     points = markers(species)
-    rho, E = solve(shape, points, 1 / 8)
+    rho, E = solve(shape, points, N, L / N, 1 / 8)
     @test error_of((Array(st.fields.rho), Array(st.fields.Ex)), (rho, E)) <= 1e-6
     for step = 1:4
         old = energy.(copy_particles_to_host.(st.species))
         @test step!(st) === st
         points = [kick(shape, p, E) for p in points]
         points = [merge(p, (; x = p.x + DT * p.v[1])) for p in points]
-        rho, E = solve(shape, points, 1 / 8)
+        rho, E = solve(shape, points, N, L / N, 1 / 8)
         points = [kick(shape, p, E) for p in points]
         check_markers(st.species, points, L)
         @test error_of((Array(st.fields.rho), Array(st.fields.Ex)), (rho, E)) <= 1e-5
@@ -199,7 +193,7 @@ const PAIR = (rate = 40, capacity = 6, weight = 1 / 2, seed = 7, velocity = (1, 
             @test all(==(PAIR.velocity[c]), ps.v[c][end+1 .- fresh])
         end
         expected = markers((a, b))
-        rho, E = solve(shape, expected, 0)
+        rho, E = solve(shape, expected, N, L / N)
         @test error_of((Array(st.fields.rho), Array(st.fields.Ex)), (rho, E)) <= 1e-5
         @test abs(diagnose(st).last_particle_work_residual) <= 1e-5
     end
