@@ -5,6 +5,42 @@ const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
+# Which methods these tests compile.
+const COMPILED = tempname()
+const STREAM = open(COMPILED, "w")
+const MARKS = Pair{String,Int}[]
+mark(name) = (flush(STREAM); push!(MARKS, name => countlines(COMPILED)))
+function report_compiled()
+    close(STREAM)
+    rows = readlines(COMPILED)
+    kinds = Dict{String,Vector{Float64}}()
+    names, first_row = Dict{String,Vector{Float64}}(), 1
+    for (part, last_row) in MARKS
+        empty!(kinds)
+        for row in rows[first_row:last_row]
+            hit = match(r"#= *([0-9.]+) ms =# precompile\(Tuple\{(.*)", row)
+            hit === nothing && continue
+            ms, kind = parse(Float64, hit[1]), hit[2]
+            inner = match(r"^typeof\(Core.kwcall\), .*?, (typeof\([^)]*\))", kind)
+            name = inner === nothing ? first(split(kind, ", ")) : "kw " * inner[1]
+            test = occursin("Main.models", kind) || occursin("Main.var", kind)
+            package = occursin("HybridPlasmaPIC", name)
+            origin = package ? "package" : test ? "test" : "other"
+            for (table, key) in ((kinds, origin), (names, "$origin $name"))
+                entry = get!(table, key, [0.0, 0.0])
+                entry .+= (ms, 1)
+            end
+            ms > 300 && println("[compile] slow $(round(Int, ms)) ms ", first(kind, 300))
+        end
+        println("[compile] == $part: ", sort!(collect(kinds); by = first))
+        first_row = last_row + 1
+    end
+    for (name, (ms, count)) in first(sort!(collect(names); by = x -> -x[2][1]), 150)
+        cost = "$(lpad(round(Int, ms), 7)) ms $(lpad(Int(count), 4))  "
+        println("[compile] ", cost, first(name, 160))
+    end
+end
+
 # The cells are unit squares, half as wide at both x faces. With two cells across, every
 # transverse derivative vanishes, and heat flows between both cells through two edges.
 const CELLS, LENGTHS, γ, INFLOW = (5, 2), (4.0, 2.0), 3 / 2, (5 / 4, 3 / 4)
@@ -239,8 +275,12 @@ const STEPS = (
 )
 advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
 
+const OLD_STDERR = stderr
+redirect_stderr(STREAM)
+ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
 @testset "The pressure and all receipts follow their equations: $name" for name in keys(CASES)
     st, species = ready(name)
+    mark("$name ready")
     total, lost, time, initial = zeros(Rational{BigInt}, 12), 0.0, 0.0, internal(st.fields.pe)
     for (h, trials, evaluations) in STEPS[name]
         old, f0 = deepcopy(only(species)), deepcopy(st.fields)
@@ -249,10 +289,13 @@ advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
             segments(law, start(st, lost, time), h, level, CASES[name].pressure_rtol)
         end
         @test map(run -> run.failed, runs) == last.(trials)
+        mark("$name $h oracle")
         (By, Bz, p, lost, time, sums) = last(runs).fine
 
         step!(st, species, h)
+        mark("$name $h step")
         r, f, e = st.last_report, st.fields, open_hall_diagnostics(st).electron_pressure
+        mark("$name $h diagnostics")
         @test (r.level, r.rhs_evaluations) == (first(last(trials)), evaluations)
         @test near(f.B, (zeros(CELLS), By, Bz)) && near(f.pe, p)
         @test near((e.history.error, e.history.tolerance), last(runs).worst)
@@ -285,6 +328,7 @@ advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
     end
 end
 
+mark("equations")
 # Change the value at the end of a path of field names and indices.
 function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
     isempty(path) && return change(x)
@@ -377,6 +421,7 @@ const DAMAGED = (
     check_restart(() -> ready(name), advance!; refused = DAMAGED[name])
 end
 
+mark("restarts")
 @testset "Damaged files from the start and from the first step are refused" begin
     saved(st) = H._checkpoint_state(st, st.owners)
     load(change, st) = () -> H._validate_checkpoint_state(change(saved(st)), st)
@@ -510,3 +555,7 @@ end
         "requires its accepted dyadic level" => () -> affine(1.0, 1.0),
     )
 end
+mark("rest")
+ccall(:jl_force_trace_compile_timing_disable, Cvoid, ())
+redirect_stderr(OLD_STDERR)
+report_compiled()
