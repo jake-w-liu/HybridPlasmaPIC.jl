@@ -90,6 +90,7 @@ end
     @test [to_cartesian(m, (0.5, u, 0.0)) for u in turns] == wall
     @test [to_logical(m, x) for x in wall] == [(0.5, u, 0) for u in turns]
     @test to_logical(annulus(STRETCHED; T), (4.0, 0.0, 0.0)) == (0.5, 0, 0)
+    @test to_logical(annulus(STRETCHED; T), (3.5, 0.0, 0.0)) == (0, 0, 0)
     @test gridsize(m) == (3, 7, 3)
 end
 
@@ -118,11 +119,21 @@ end
         "retain the outer radius" => () -> annulus((; r_inner = eps() / 2, r_outer = 1 + eps())),
         "vertical radius nodes collapsed" => () -> annulus((; r_inner = thin, elongation = 1.25)),
         "vertical extrema collapsed" => () -> annulus((; Z0 = 1e17)),
+        # Above 2^53 only even numbers are stored, so just the upper or outboard points collapse.
+        "vertical extrema collapsed" =>
+            () -> annulus((; R0 = 4, r_inner = 1, r_outer = 3, Z0 = 2.0^53)),
+        (
+            "collapse at a major-radius extremum" =>
+                () -> annulus((; R0 = 2.0^53, r_inner = 1.125, r_outer = 2.5, triangularity)) for
+            triangularity in (0.25, 0.375)
+        )...,
         "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
         "minimum Jacobian is outside" => () -> annulus(minute),
         "maximum Jacobian is outside" =>
             () -> annulus((; R0 = 1e200, r_outer = 1e199, triangularity = 0.25)),
     )
+    # The outer wall may come close to the axis of the torus.
+    @test minimum(annulus((; R0 = 1, radial_shift = 0.25)).R) > 0.25
 end
 
 @testset "Points outside the annulus are refused" begin

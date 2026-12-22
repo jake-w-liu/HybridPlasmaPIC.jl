@@ -173,6 +173,9 @@ end
         @test all(iszero, pressure)
         @test_throws "particle weight is outside" load(sign; density = 1.0)
     end
+    # Scaled values keep the smallest and the largest binade.
+    @test H._tah_round_scaled_load(Float64, Q(3 // 4), -1074) == nextfloat(0.0)
+    @test H._tah_round_scaled_load(Float64, Q(3 // 4), 1024) == ldexp(0.75, 1024)
 end
 
 @testset "Vacuum and imported fluxes give the documented field" begin
@@ -201,8 +204,11 @@ end
         @test field(seed.beta, I) ≈ B rtol = 64eps()
         @test seed.pressure[I] ≈ 2 + psi / 8 rtol = 4eps()
     end
-    # A constant flux leaves the vacuum field. A wall on a flux surface has no normal field.
-    @test H._tah_axisymmetric_equilibrium_seed(mesh, table((R, Z) -> 0.5)).beta == vacuum
+    # A constant flux leaves the vacuum field, and adding one changes nothing.
+    flux_of(psi) = H._tah_axisymmetric_equilibrium_seed(mesh, table(psi)).beta
+    @test flux_of((R, Z) -> 0.5) == vacuum
+    @test flux_of((R, Z) -> linear(R, Z) + 2.0^40) == flux_of(linear)
+    # A wall on a flux surface has no normal field.
     plateau(R, Z) = max(R - 3.75, 0)
     ridge = table(plateau; R = [1.5, 3.75, 4.5])
     radial = first(H._tah_axisymmetric_equilibrium_seed(mesh, ridge).beta)
@@ -222,6 +228,7 @@ end
     borrowed = unsafe_wrap(Vector{Float64}, pointer(mesh.op.temp), POINTS)
     fast = ions(27POINTS; m = nextfloat(0.0))
     cool = (; angular_velocity = 1 / 8, ion_temperature = 1e-36, electron_temperature = 0.0)
+    offset, thin, strength = Base.IdentityUnitRange(2:4), annulus(; R0 = 100.0), nextfloat(0.0)
     contents(p) = (p.x..., p.v..., p.weight, p.id, p.tag)
     before = map(copy, (contents(few)..., contents(p)...))
     check_inputs(
@@ -233,6 +240,10 @@ end
         "requires three components" => () -> cold!(few; velocity = (1.0, 1.0)),
         "velocity[2] must be a finite" => () -> cold!(few; velocity = (1.0, Inf, 1.0)),
         "positive retained charge and mass" => () -> cold!(ions(POINTS; q = 0)),
+        "positive retained charge and mass" => () -> cold!(ions(POINTS; m = 0)),
+        "offset arrays" => () -> cold!(few; velocity = offset),
+        "offset arrays" => () -> cold!(few; particles_per_cell = offset),
+        "vacuum primary flux is outside" => () -> toroidal_annulus_vacuum_flux(thin; strength),
         "requires three counts" => () -> cold!(few; particles_per_cell = (1, 1)),
         "particles_per_cell[3]" => () -> cold!(few; particles_per_cell = (1, 1, 0)),
         "requires 60 existing particles" => () -> cold!(few; particles_per_cell = (2, 1, 1)),
@@ -247,6 +258,7 @@ end
             () -> rotating!(p, mesh; ion_temperature = 1e-40, electron_temperature = 1.0),
         "must be :strict or" => () -> canonical!(p, mesh; density_exterior = :linear),
         "must be nonnegative" => () -> canonical!(p, mesh; electron_temperature = -1.0),
+        "ion_density must be positive" => () -> canonical!(p, mesh; ion_density = 0.0),
         "potential must be a finite" => () -> canonical!(p, mesh; electrostatic_potential = NaN),
         "profile must be nonnegative" =>
             () -> canonical!(p, mesh; ion_density = (psi = [-10.0, 10.0], values = [-1.0, 1.0])),
