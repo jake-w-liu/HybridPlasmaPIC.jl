@@ -79,35 +79,40 @@ function whole(
 end
 
 """
-    divided(grid, closure; ions, pressure, options...)
+    divided(grid, closure; ions, pressure, nfloor, comm, options...)
 
 Return the distributed model for the same plasma, which projects the seed of the field itself.
+With `comm = MPI.COMM_SELF` each rank has a complete model of its own.
 """
 function divided(
     grid,
     closure;
     ions = bounded_plasma(grid),
     pressure = seed_pressure(first(grid)),
+    nfloor = FLOOR,
+    comm = MPI.COMM_WORLD,
     options...,
 )
-    op = distributed_mixed_shock_operators(grid...)
+    op = distributed_mixed_shock_operators(grid...; comm)
     evolving = closure isa EvolvingElectrons
     electrons = evolving ? (pressure = only(owned((pressure,), op)), INFLOW...) : (;)
     return distributed_mixed_hall_pic(
         op,
-        HybridModel(closure; nfloor = FLOOR),
-        share(ions),
+        HybridModel(closure; nfloor),
+        comm === MPI.COMM_SELF ? ions : share(ions),
         owned(seed_field(first(grid)), op);
         electrons...,
         options...,
     )
 end
 
-"Return the largest difference between the numbers in two receipts of the same form."
+"Return the largest difference between the numbers in two receipts, or `Inf` for unlike ones."
 function gap((a, b))
     expected, actual = contents(a...), contents(b...)
     first.(expected) == first.(actual) || return Inf
-    return maximum(map((x, y) -> Float64(abs(last(x) - last(y))), expected, actual))
+    distance(x::Number, y::Number) = Float64(abs(x - y))
+    distance(x, y) = isequal(x, y) ? 0.0 : Inf
+    return maximum(map((x, y) -> distance(last(x), last(y)), expected, actual))
 end
 
 "Return the largest differences from the serial model as parts of the largest values."
