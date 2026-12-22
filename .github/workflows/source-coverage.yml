@@ -6,6 +6,11 @@ name: Source coverage
 # still leaves its trace.
 on:
   workflow_dispatch:
+    inputs:
+      files:
+        description: JSON list of test arguments, one job each, to trace instead of the whole suite
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -15,8 +20,55 @@ env:
   MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
 
 jobs:
+  selected:
+    name: Trace ${{ matrix.tests }}
+    if: ${{ inputs.files }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ${{ fromJSON(inputs.files || '["none"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+          cache-name: "julia-cache;workflow=HybridPlasmaPIC CI;job=test;julia=1"
+          include-matrix: 'false'
+      - name: Run the tests with line tracing
+        continue-on-error: true
+        shell: bash
+        env:
+          TESTS: ${{ matrix.tests }}
+          HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ strategy.job-index }}
+          TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
+        run: |
+          # The process number in the file name passes the tracing on to the MPI ranks.
+          julia --project=. -e '
+            using Pkg
+            Pkg.instantiate()
+            Pkg.test(;
+                coverage = ENV["TRACE"],
+                julia_args = `--code-coverage=@$(pwd())`,
+                test_args = split(ENV["TESTS"]),
+            )' 2>&1 | tee trace-log.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trace-${{ strategy.job-index }}
+          path: |
+            trace-*.info
+            testsets-*.tsv
+            trace-log.txt
+          if-no-files-found: error
+
   trace:
     name: Trace group ${{ matrix.group }}
+    if: ${{ !inputs.files }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -59,6 +111,7 @@ jobs:
 
   trace-mpi:
     name: Trace ${{ matrix.program }} on ${{ matrix.ranks }} ranks
+    if: ${{ !inputs.files }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -114,7 +167,7 @@ jobs:
 
   report:
     name: List unexecuted source
-    needs: [trace, trace-mpi]
+    needs: [selected, trace, trace-mpi]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
