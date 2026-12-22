@@ -2,8 +2,6 @@
 # equations in docs/SLAB_GYROKINETIC.md.
 using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 const H = HybridPlasmaPIC
-# The code of this file runs too rarely to be worth optimizing.
-Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const N, L, POINTS, B0 = (3, 4, 3), (3.0, 5.0, 4.0), 4, 1.25
 const D, CELL, NODES = L ./ N, prod(L) / prod(N), vec(CartesianIndices(N))
