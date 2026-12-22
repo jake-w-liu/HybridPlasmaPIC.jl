@@ -6,8 +6,7 @@ _pyee_make_orbit_work(::NonuniformYeeGrid, particles, slots) =
 _pyee_orbit_initial_phase(schedule, ::NonuniformYeeGrid{T}) where {T} =
     schedule === nothing ? nothing : _PyeeOrbitPhase{T}(_PyeeRational[], nothing)
 
-function _pyee_stepper_geometry(g::NonuniformYeeGrid{T}, shape) where {T}
-    _implicit_em_mode(T)
+function _pyee_stepper_geometry(g::NonuniformYeeGrid, shape)
     shape isa YeeTriangularCloud ||
         throw(ArgumentError("nonuniform implicit PEC requires one triangular cloud"))
     n, Q = g.n[1], _exact_rational

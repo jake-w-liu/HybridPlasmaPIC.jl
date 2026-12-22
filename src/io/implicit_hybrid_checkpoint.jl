@@ -90,11 +90,10 @@ end
 function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
     _implicit_hybrid_binding(st, species)
     _implicit_hybrid_boundary(st)
-    configuration = _implicit_hybrid_configuration(st)
     state = (
         integrator = :implicit_hybrid_midpoint,
         schema = _implicit_hybrid_checkpoint_schema(st),
-        configuration = configuration,
+        configuration = _implicit_hybrid_configuration(st),
         phase = :synchronous_integer,
         initialized = true,
         species = [_checkpoint_particle_state(ps) for ps in species],
@@ -111,14 +110,6 @@ function _checkpoint_state(st::ImplicitHybridStepper, species::AbstractVector)
         profile = source.profile_reference
         profile === nothing || (state = merge(state, (heat_power_profile = copy(profile),)))
     end
-    # The evolving receipt is a known exact numeric record, validated by its
-    # report owner. It is not opaque configuration or retained storage metadata.
-    metadata =
-        st.model.closure isa _ImplicitHybridIndependentPressure ? configuration :
-        (configuration, st.last_report)
-    _validate_checkpoint_configuration(state, st, metadata)
-    # Capture itself is detached so the shared writer's validation observes the
-    # same independent ordinary arrays that a deserialized payload must own.
     return deepcopy(state)
 end
 
@@ -210,43 +201,11 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         _implicit_hybrid_particle_arrays(populations)...,
         profile_arrays...,
     )
-    live = (
-        _implicit_hybrid_field_arrays(st.fields)...,
-        st.owners,
-        st._species_scalars,
-        st._population_counts,
-        _implicit_hybrid_particle_arrays(st.owners)...,
-        _implicit_hybrid_work_arrays(st.work)...,
-        _implicit_hybrid_heat_arrays(st.external_heat)...,
-        st.g.cbuf,
-        st.g.tbuf,
-        st.g.abuf,
-        st.g.sbuf,
-        st.g.midx...,
-        st.g.kfull...,
-        st.g.ik...,
-        st.g.kvec...,
-    )
-    for i in eachindex(arrays)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
-                ArgumentError(
-                    "implicit hybrid checkpoint physical storage roles must be independent",
-                ),
-            )
-        end
-        for a in live
-            _particle_arrays_mightalias(arrays[i], a) && throw(
-                ArgumentError(
-                    "implicit hybrid checkpoint must be detached from live public/private storage",
-                ),
-            )
-        end
+    for i in eachindex(arrays), j = 1:(i-1)
+        _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
+            ArgumentError("implicit hybrid checkpoint physical storage roles must be independent"),
+        )
     end
-    metadata =
-        st.model.closure isa _ImplicitHybridIndependentPressure ? s.configuration :
-        (s.configuration, s.last_report)
-    _validate_checkpoint_configuration(s, st, metadata)
     if st.model.closure isa EvolvingCGLElectrons
         _implicit_hybrid_validate_gyrotropic_checkpoint(s, st, populations)
     end
@@ -294,28 +253,23 @@ function _restore_checkpoint_state!(
     # identity, ordinary storage, cached binding, grid and solver policy are not.
     _implicit_hybrid_binding(st, species; values = false, counts = false)
     _validate_checkpoint_state(s, st)
-    saved = deepcopy(s)
-    _validate_checkpoint_state(saved, st)
     incoming =
-        _ElectrostaticHostParticle{D,T}[_checkpoint_species(p, Val(D), T) for p in saved.species]
+        _ElectrostaticHostParticle{D,T}[_checkpoint_species(p, Val(D), T) for p in s.species]
     prepared, counts = _implicit_hybrid_replacements(incoming)
     fields = HybridFields{D,T}(st.g.n; anisotropic = st.model.closure isa EvolvingCGLElectrons)
-    _restore_checkpoint_fields!(_hybrid_field_state(fields), saved.fields)
-    fields.floor_count[] = saved.floor_count
-    # Reserve all stage leaves, gather/nonlinear vectors and concrete GMRES
-    # storage before the first public store. This does not reconstruct physics.
-    _implicit_hybrid_reserve!(st, incoming)
+    _restore_checkpoint_fields!(_hybrid_field_state(fields), s.fields)
+    fields.floor_count[] = s.floor_count
     return _implicit_hybrid_commit!(
         st,
         prepared,
         counts,
         fields,
         true,
-        saved.time,
-        saved.step,
-        saved.last_dt,
-        saved.last_report,
-        get(saved, :heat_phase, nothing),
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_report,
+        get(s, :heat_phase, nothing),
     )
 end
 
@@ -346,10 +300,10 @@ end
 """
     load_checkpoint!(st::ImplicitHybridStepper, species, path)
 
-Validate matching fixed configuration and complete incoming state, detach and
-prepare every replacement and solver buffer, then publish fields/particles and
-history verbatim. Stale destination physical values and phase are allowed.
-Evolving CGL reproduces derived fields in detached scratch before publication.
+Validate matching fixed configuration and complete incoming state and prepare
+every replacement, then publish fields/particles and history verbatim. Stale
+destination physical values and phase are allowed. Evolving CGL reproduces
+derived fields in private scratch before publication.
 Restore performs no implicit solve.
 """
 function load_checkpoint!(st::ImplicitHybridStepper, species::AbstractVector, path::AbstractString)

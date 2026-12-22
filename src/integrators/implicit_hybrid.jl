@@ -272,7 +272,6 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     trial::Vector{T}
     trial_residual::Vector{T}
     rhs::Vector{T}
-    zero::Vector{T}
     action::Vector{T}
     solver::Krylov.GmresWorkspace{T,T,Vector{T}}
     h::T
@@ -865,7 +864,6 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
         _gmres_workspace_arrays(w.solver)...,
     )
@@ -970,7 +968,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         throw(DimensionMismatch("implicit hybrid GMRES vector lengths differ"))
     all(
         a -> length(a) == n,
-        (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.zero, w.action),
+        (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
     ) || throw(DimensionMismatch("implicit hybrid nonlinear vector dimensions differ"))
     _implicit_hybrid_subcycles(st.subcycles)
     old_count = 0
@@ -1037,18 +1035,6 @@ function _implicit_hybrid_binding(
     counts::Bool = values,
 ) where {D,T}
     _implicit_hybrid_mode(T)
-    _implicit_hybrid_model(st.model, T)
-    c = st.controls
-    _implicit_hybrid_controls(
-        T,
-        c.rtol,
-        c.atol,
-        c.max_newton,
-        c.max_linear,
-        c.memory,
-        c.max_backtrack,
-        c.max_jv_shrink,
-    )
     _implicit_hybrid_storage(st)
     species isa Vector{<:ParticleSet{D,T}} && length(species) == length(st.owners) ||
         throw(ArgumentError("implicit hybrid requires its fixed ordinary ordered species Vector"))
@@ -1207,7 +1193,6 @@ function _implicit_hybrid_workspace(
         zeros(T, n),
         zeros(T, n),
         zeros(T, n),
-        zeros(T, n),
         _implicit_hybrid_solver(
             T,
             n,
@@ -1256,7 +1241,6 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
     )
         resize!(a, n)
@@ -2241,7 +2225,6 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
         end
     end
     _implicit_hybrid_validate_report(report, T, time, step, w.h)
-    _implicit_hybrid_report_policy(st, report)
     return report
 end
 

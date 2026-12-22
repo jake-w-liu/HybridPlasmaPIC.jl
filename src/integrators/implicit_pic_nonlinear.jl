@@ -32,7 +32,7 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     all(isfinite, p) || throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
     all(iszero, p) && return fill!(out, zero(T))
     pnorm = BLAS.nrm2(p)
-    isfinite(pnorm) && pnorm > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
+    isfinite(pnorm) || throw(_implicit_pic_failure(st, :jv_scale))
     nv = 3length(w.Ep[1])
     zscale = one(T)
     for i in eachindex(w.z)
@@ -43,7 +43,7 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     epsilon = _from_exact(T, Q(sqrt(eps(T))) * Q(zscale) / Q(pnorm))
     isfinite(epsilon) && epsilon > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
     cause = nothing
-    for attempt = 0:st.controls.max_jv_shrink
+    for _ = 0:st.controls.max_jv_shrink
         changed = false
         qepsilon = Q(epsilon)
         try
@@ -65,9 +65,7 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
             _implicit_pic_trial_error(st, err) || rethrow()
             cause = CapturedException(err, catch_backtrace())
         end
-        attempt == st.controls.max_jv_shrink && break
         epsilon /= 2
-        epsilon > zero(T) || throw(_implicit_pic_failure(st, :unresolved_jv, cause))
     end
     throw(_implicit_pic_failure(st, :jv_domain, cause))
 end
@@ -112,38 +110,24 @@ function _implicit_pic_solve!(
         rhsnorm = BLAS.nrm2(w.rhs)
         target = rhsnorm / 2
         estimated_target = target / 2
-        isfinite(rhsnorm) && isfinite(target) && estimated_target > zero(T) ||
+        isfinite(rhsnorm) && estimated_target > zero(T) ||
             throw(_implicit_pic_failure(st, :linear_tolerance_range))
-        fill!(w.zero, zero(T))
-        # Check the defined action at the explicit zero correction before
-        # touching restarted history. No previous correction is retained.
-        mul!(w.action, A, w.zero)
-        for i in eachindex(w.action)
-            w.action[i] = _from_exact(T, Q(w.action[i]) + Q(w.residual[i]))
+        if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
+            N = _implicit_pic_right_preconditioner(st)
         end
-        zero_residual = BLAS.nrm2(w.action)
-        isfinite(zero_residual) || throw(_implicit_pic_failure(st, :linear_initial_residual))
-        delta = if zero_residual <= target
-            w.zero
-        else
-            if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
-                N = _implicit_pic_right_preconditioner(st)
-            end
-            Krylov.gmres!(
-                w.solver,
-                A,
-                w.rhs,
-                w.zero;
-                N,
-                restart = true,
-                reorthogonalization = true,
-                atol = estimated_target,
-                rtol = zero(T),
-                itmax = controls.max_linear,
-                callback = _ -> _implicit_hybrid_linear_tick!(st),
-            )
-            Krylov.solution(w.solver)
-        end
+        Krylov.gmres!(
+            w.solver,
+            A,
+            w.rhs;
+            N,
+            restart = true,
+            reorthogonalization = true,
+            atol = estimated_target,
+            rtol = zero(T),
+            itmax = controls.max_linear,
+            callback = _ -> _implicit_hybrid_linear_tick!(st),
+        )
+        delta = Krylov.solution(w.solver)
         all(isfinite, delta) || throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
         mul!(w.action, A, delta)
         for i in eachindex(w.action)
@@ -155,7 +139,7 @@ function _implicit_pic_solve!(
         accepted = false
         cause = nothing
         alpha = one(T)
-        for backtrack = 0:controls.max_backtrack
+        for _ = 0:controls.max_backtrack
             changed = false
             qalpha = Q(alpha)
             try
@@ -182,9 +166,7 @@ function _implicit_pic_solve!(
                 cause = CapturedException(err, catch_backtrace())
             end
             w.backtracks = Base.checked_add(w.backtracks, 1)
-            backtrack == controls.max_backtrack && break
             alpha /= 2
-            alpha > zero(T) || throw(_implicit_pic_failure(st, :unresolved_line_search, cause))
         end
         accepted || throw(_implicit_pic_failure(st, :backtrack_limit, cause))
     end

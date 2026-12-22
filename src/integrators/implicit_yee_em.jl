@@ -267,7 +267,6 @@ mutable struct _CompatibleYeeWork{T,D}
     trial::Vector{T}
     trial_residual::Vector{T}
     rhs::Vector{T}
-    zero::Vector{T}
     action::Vector{T}
     solver::Krylov.GmresWorkspace{T,T,Vector{T}}
     h::T
@@ -348,7 +347,6 @@ mutable struct _CompatibleYeeWork{T,D}
             ntuple(_ -> qvec(slots), D),
             qgrid(),
             qvec(length(species)),
-            vector(),
             vector(),
             vector(),
             vector(),
@@ -452,8 +450,7 @@ end
 # Stepper admission. The shared fluid-ion owner keeps the strict
 # _pyee_geometry contract. Bounding a by one period is a cost and support
 # policy: the cloud support then spans at most two periods.
-function _pyee_stepper_geometry(g::YeeGrid{D,T}, shape) where {D,T}
-    _implicit_em_mode(T)
+function _pyee_stepper_geometry(g::YeeGrid{D}, shape) where {D}
     if _pyee_pec(g)
         shape isa YeeTriangularCloud && _exact_rational(g.L[1]) == first(_pyee_period(g)) || throw(
             ArgumentError("compatible implicit PEC requires one cloud and exactly tiled plates"),
@@ -678,7 +675,6 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
     )
         resize!(a, dimension)
@@ -743,7 +739,6 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
         _gmres_workspace_arrays(w.solver)...,
     )
@@ -811,7 +806,6 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
             w.trial,
             w.trial_residual,
             w.rhs,
-            w.zero,
             w.action,
         ),
     ) || throw(DimensionMismatch("compatible Yee nonlinear work differs"))
@@ -871,8 +865,7 @@ function _pyee_binding(
     counts = true,
     sources = true,
 ) where {T,S,K,M,D}
-    _pyee_stepper_geometry(st.g, st.shape)
-    _require_finite_positive_real("compatible Yee c", st.c, T)
+    _implicit_em_mode(T)
     isequal(st._configuration, _pyee_configuration(st)) ||
         throw(ArgumentError("compatible Yee fixed configuration changed"))
     species isa AbstractVector && length(species) == length(st.owners) ||
@@ -1062,7 +1055,6 @@ end
 
 function _pyee_relativistic_gradient(gamma0, gamma1, u0, u1, ::Type{T}) where {T}
     reciprocal = _pyee_reciprocal_gamma(gamma0[2] + gamma1[2], T, RoundDown)
-    reciprocal > 0 || throw(_CompatibleYeeTrialError(:relativistic_gradient))
     return map((a, b) -> reciprocal * (a + b), u0, u1)
 end
 

@@ -100,7 +100,6 @@ mutable struct _ImplicitEMWorkspace{D,T}
     trial::Vector{T}
     trial_residual::Vector{T}
     rhs::Vector{T}
-    zero::Vector{T}
     action::Vector{T}
     solver::Krylov.GmresWorkspace{T,T,Vector{T}}
     h::T
@@ -232,7 +231,6 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) 
         vector(),
         vector(),
         vector(),
-        vector(),
         _implicit_hybrid_solver(T, n, controls.memory),
         zero(T),
         one(T),
@@ -269,7 +267,6 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
     )
         resize!(a, n)
@@ -309,7 +306,6 @@ function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
         w.trial,
         w.trial_residual,
         w.rhs,
-        w.zero,
         w.action,
         _gmres_workspace_arrays(w.solver)...,
     )
@@ -365,7 +361,6 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
                 w.trial,
                 w.trial_residual,
                 w.rhs,
-                w.zero,
                 w.action,
             ),
         ) || throw(DimensionMismatch("implicit EM nonlinear/gather dimensions differ"))
@@ -393,8 +388,6 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
 end
 function _implicit_em_particles(st::ImplicitEMPICStepper{D,T}, species) where {D,T}
     for (s, ps) in enumerate(species)
-        ps isa _ElectrostaticHostParticle{D,T} ||
-            throw(ArgumentError("implicit EM requires matching ordinary Vector particles"))
         _check_particle_storage_axes(ps)
         _validated_boris_factor(ps)
         _validate_particle_positions(ps)
@@ -422,28 +415,12 @@ function _implicit_em_binding(
     sources = values,
 ) where {D,T}
     _implicit_em_mode(T)
-    all(isodd, st.g.n) ||
-        throw(ArgumentError("implicit EM first family requires odd spatial grid lengths"))
-    _require_finite_positive_real("implicit EM c", st.c, T)
-    c = st.controls
-    _implicit_pic_controls(
-        T,
-        c.rtol,
-        c.atol,
-        c.max_newton,
-        c.max_linear,
-        c.memory,
-        c.max_backtrack,
-        c.max_jv_shrink,
-        "implicit EM",
-    )
-    _implicit_em_constraint_controls(T, st.constraint_tolerances...)
     isequal(
         _implicit_em_configuration(
             st.g,
             st.c,
             st._species_scalars,
-            c,
+            st.controls,
             st.constraint_tolerances,
             st.work.mobile,
         ),
@@ -792,8 +769,7 @@ function ImplicitEMPICStepper(
     constraint_atol = zero(T),
 ) where {D,T}
     _implicit_em_mode(T)
-    1 <= D <= 3 && all(isodd, g.n) ||
-        throw(ArgumentError("implicit EM requires D1–3 and odd spatial grid lengths"))
+    all(isodd, g.n) || throw(ArgumentError("implicit EM requires odd spatial grid lengths"))
     species isa Vector{<:ParticleSet{D,T}} &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) || throw(
         ArgumentError(

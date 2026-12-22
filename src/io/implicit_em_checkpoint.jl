@@ -99,24 +99,10 @@ function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D
         ArgumentError("implicit EM checkpoint requires finite ordinary matching field Arrays"),
     )
     incoming = (s.species, fields_in..., _implicit_hybrid_particle_arrays(populations)...)
-    owned =
-        (_implicit_em_owned_arrays(st)..., st.g.midx..., st.g.kfull..., st.g.ik..., st.g.kvec...)
-    for i in eachindex(incoming)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(incoming[i], incoming[j]) &&
-                throw(ArgumentError("implicit EM checkpoint physical roles must be independent"))
-        end
-        for a in owned
-            _particle_arrays_mightalias(incoming[i], a) && throw(
-                ArgumentError(
-                    "implicit EM checkpoint must be detached from destination/grid storage",
-                ),
-            )
-        end
+    for i in eachindex(incoming), j = 1:(i-1)
+        _particle_arrays_mightalias(incoming[i], incoming[j]) &&
+            throw(ArgumentError("implicit EM checkpoint physical roles must be independent"))
     end
-    # Configuration contains only fixed scalar/type/policy tuples. Known Q
-    # report records are finite-validated by their owner, not opaque metadata.
-    _validate_checkpoint_configuration(s, st, s.configuration)
     fields = _ImplicitEMFields(st.g)
     _restore_checkpoint_fields!(_implicit_em_field_state(fields), s.fields)
     _implicit_em_checkpoint_physical!(st, fields, populations, s.step, s.last_dt, s.last_report)
@@ -152,31 +138,25 @@ function _checkpoint_state(st::ImplicitEMPICStepper, species::AbstractVector)
         last_dt = st.last_dt[],
         last_report = st.last_report,
     )
-    _validate_checkpoint_configuration(state, st, config)
-    saved = deepcopy(state)
-    _validate_checkpoint_state(saved, st)
-    return saved
+    return deepcopy(state)
 end
 function _restore_checkpoint_state!(st::ImplicitEMPICStepper, species::AbstractVector, s)
     # Stale physical/source-binding/count/qm/clock/report values are replaceable;
     # actual owner/storage/configuration and copy roles remain mandatory.
     _implicit_em_binding(st, species; values = false, counts = false, sources = false)
-    _implicit_em_checkpoint_data(s, st)
-    saved = deepcopy(s)
-    incoming, fields = _implicit_em_checkpoint_data(saved, st)
+    incoming, fields = _implicit_em_checkpoint_data(s, st)
     prepared, counts = _implicit_em_replacements(incoming)
     bindings = _implicit_em_bindings(incoming, st.work.mobile)
-    _implicit_em_reserve!(st, incoming)
     return _implicit_em_commit!(
         st,
         prepared,
         counts,
         bindings,
         fields,
-        saved.time,
-        saved.step,
-        saved.last_dt,
-        saved.last_report,
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_report,
     )
 end
 
@@ -199,10 +179,10 @@ end
 """
     load_checkpoint!(st::ImplicitEMPICStepper, species, path)
 
-Validate original links, detach/revalidate and prepare all physical replacements,
-source bindings and solver capacity before one publication. Saved fields and
-synchronous phase are authoritative; no public redeposition, projection, field
-solve, priming or phase conversion is performed.
+Validate the file and prepare all physical replacements and source bindings
+before one publication. Saved fields and synchronous phase are authoritative;
+no public redeposition, projection, field solve, priming or phase conversion is
+performed.
 """
 function load_checkpoint!(st::ImplicitEMPICStepper, species::AbstractVector, path::AbstractString)
     _acquire_implicit_em!(st)

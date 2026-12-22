@@ -109,23 +109,10 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
         _implicit_hybrid_particle_arrays(populations)...,
         _pyee_orbit_arrays(orbit)...,
     )
-    owned = _pyee_owned_arrays(st)
-    for i in eachindex(incoming)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(incoming[i], incoming[j]) &&
-                throw(ArgumentError("compatible Yee incoming physical roles must be independent"))
-        end
-        for a in owned
-            _particle_arrays_mightalias(incoming[i], a) && throw(
-                ArgumentError(
-                    "compatible Yee incoming state must be detached from the destination",
-                ),
-            )
-        end
+    for i in eachindex(incoming), j = 1:(i-1)
+        _particle_arrays_mightalias(incoming[i], incoming[j]) &&
+            throw(ArgumentError("compatible Yee incoming physical roles must be independent"))
     end
-    # Configuration contains detached value metadata. Q source/report records
-    # have their explicit numeric owner; shared BigInt values are not metadata.
-    _validate_checkpoint_configuration(s, st, s.configuration)
     fields = YeeFields{D,T}(s.fields.E, s.fields.B)
     _pyee_field_values(fields, st.g)
     if orbit === nothing || orbit isa _PyeePECPhase
@@ -221,33 +208,27 @@ function _checkpoint_state(st::ImplicitYeeEMPICStepper, species::AbstractVector)
         last_report = st.last_report,
     )
     _pyee_checkpoint_has_interval(st) && (state = merge(state, (orbit_phase = st.orbit_phase,)))
-    _validate_checkpoint_configuration(state, st, state.configuration)
-    saved = deepcopy(state)
-    _validate_checkpoint_state(saved, st)
-    return saved
+    return deepcopy(state)
 end
 function _restore_checkpoint_state!(st::ImplicitYeeEMPICStepper, species::AbstractVector, s)
     _pyee_binding(st, species; values = false, counts = false, sources = false)
-    _pyee_checkpoint_data(s, st)
-    saved = deepcopy(s)
-    incoming, fields = _pyee_checkpoint_data(saved, st)
+    incoming, fields = _pyee_checkpoint_data(s, st)
     prepared, counts = _implicit_em_replacements(incoming)
     bindings = _implicit_em_bindings(incoming)
-    _pyee_reserve!(st, incoming)
     return _pyee_commit!(
         st,
         prepared,
         counts,
         bindings,
         fields,
-        saved.current,
-        saved.charge_n,
-        saved.charge_np1,
-        saved.time,
-        saved.step,
-        saved.last_dt,
-        saved.last_report,
-        get(saved, :orbit_phase, nothing),
+        s.current,
+        s.charge_n,
+        s.charge_np1,
+        s.time,
+        s.step,
+        s.last_dt,
+        s.last_report,
+        get(s, :orbit_phase, nothing),
     )
 end
 
@@ -266,7 +247,7 @@ function save_checkpoint(path::AbstractString, st::ImplicitYeeEMPICStepper, spec
         _release_pyee!(st)
     end
 end
-"Validate original links, detach/revalidate and prepare complete physical/source/phase replacement before publication."
+"Validate the file and prepare the complete physical/source/phase replacement before publication."
 function load_checkpoint!(
     st::ImplicitYeeEMPICStepper,
     species::AbstractVector,

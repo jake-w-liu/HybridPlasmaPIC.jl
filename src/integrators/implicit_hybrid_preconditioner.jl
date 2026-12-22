@@ -111,7 +111,7 @@ function _implicit_hybrid_advection_inverse(
 ) where {D,T}
     g, w = st.g, st.work
     # The base residual or accepted line search has already reconstructed this
-    # midpoint. GMRES's zero action does not overwrite its physical operands.
+    # midpoint.
     midpoint = w.midpoint
     Q = _exact_rational
     half = Q(w.h) / 2
