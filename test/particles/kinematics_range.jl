@@ -106,6 +106,16 @@ function check_euler(v::NTuple{3,T}, E, B, h::T, factor, mode) where {T}
     return check_update(out, plain, (exact, scale); first_order, scalar, batch)
 end
 
+# An electrostatic half step back. Without a magnetic field each component is a step of its own.
+function check_electrostatic(v::T, E::T, h::T, factor) where {T}
+    z, hq = zero(T), h * factor.qm
+    along(x) = (x, z, z)
+    exact = exact_euler(along(v), along(E), along(z), Q(factor.q) / Q(factor.m), -Q(h))
+    plain, out = along(v - hq * E), along(H._es_prime_component(v, E, h, factor, hq))
+    scalar = H._euler_accuracy_scalar(plain, along(v), along(E), along(z), h, factor, hq)
+    return check_update(out, plain, exact; scalar)
+end
+
 @testset "A $T Euler half step is the plain one if that is accurate" for T in FLOATS
     rng = Xoshiro(2)
     for mode in (:prime, :predict)
@@ -133,14 +143,21 @@ end
     end
 end
 
-@testset "An Euler half step survives overflow and underflow of its intermediate results" begin
-    # Without a magnetic field each component is a step of its own.
-    function check_electrostatic(v::T, E::T, h, factor) where {T}
-        z, hq = zero(T), h * factor.qm
-        exact = exact_euler((v, z, z), (E, z, z), (z, z, z), Q(factor.q) / Q(factor.m), -Q(h))
-        out = H._es_prime_component(v, E, h, factor, hq)
-        return check_update((out, z, z), (v - hq * E, z, z), exact)
+@testset "An electrostatic half step back is the plain one if that is accurate" begin
+    rng = Xoshiro(4)
+    for T in FLOATS
+        cases = map(1:50) do _
+            q, m, _, _, _, h = draw(rng, T, 1, 1)
+            # Two terms of equal length and sign. The bound on their error is about 4.7 units, so
+            # that only the exact step can show that the plain one is accurate.
+            size = 0.9 + 0.1rand(rng)
+            return check_electrostatic(T(size), T(-size / (q / m * h)), h, species(q, m))
+        end
+        @test count(case -> case.kept && !case.scalar, cases) >= 45
     end
+end
+
+@testset "An Euler half step survives overflow and underflow of its intermediate results" begin
     for T in (Float32, Float64)
         root, quantum, z = sqrt(floatmax(T)), nextfloat(zero(T)), T.((0, 0, 0))
         plain = species(one(T), one(T))
@@ -221,6 +238,7 @@ end
             boris,
             (1, half, 1 / 64, 0, root / 4, 1 / 64) => (1, half, 1 / 64, 0, root / 2, 1 / 64),
             (1, half, top / 16, 0, 0, 1) => (1, half, top / 8, 0, 0, 1),
+            (1, half, 0, top / 16, 0, 1) => (1, half, 0, top / 8, 0, 1),
             (1, half, 1, 0, 0, 256tiny) => (1, half, 1, 0, 0, 255tiny),
             (0, 0, 1, 1, 1, 1) => (tiny, 0, 1, 1, 1, 1),
         )
@@ -230,6 +248,7 @@ end
             euler,
             (1, 1 / 8, 1 / 8, 1) => (1, 1, 1, 1), # The accuracy ends here.
             (top / 16, 0, 0, 1) => (top / 8, 0, 0, 1),
+            (0, top / 8, 0, top / 16) => (0, top / 4, 0, top / 8),
             (1, 0, 0, 384tiny) => (1, 0, 0, 383tiny),
         )
         function electrostatic(v, E; factor = plain, h = half)
@@ -291,22 +310,22 @@ end
 
 # The increment of a full step h, by default at v = 3c/5 with the Lorentz factor 5/4. There the
 # force F = E + v x B = (1, -1, 0) does the work v.E = 3, so that the velocity changes by
-# h (q/m) (F - v (v.E)/c²) / (5/4) = (16/25, -1, 0) / 10.
+# h (q/m) (F - v (v.E)/c²) / (5/4) = (16/25, -1, 0) / 10. All speeds are in units of 1/8.
 function increment(
     T = Float64;
     v = (3, 0, 0),
     E = (1, 2, 0),
-    m = 2,
-    h = 1 // 4,
+    m = 8,
+    h = 1 // 1,
     c = 5,
     relativistic = true,
     options...,
 )
-    a = (T.(v), T.(E), T.((0, 0, 1)), species(one(T), T(m)), big(h), T(c))
+    a = (T.(v) ./ 8, T.(E) ./ 8, T.((0, 0, 1)), species(one(T), T(m)), big(h), T(c) / 8)
     return H._em_lorentz_scaled_parts(a..., Val(relativistic); options...)
 end
 advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
-    H._em_lorentz_pair_output(T.(v), parts..., T(5), Val(relativistic))
+    8 .* H._em_lorentz_pair_output(T.(v) ./ 8, parts..., T(5 / 8), Val(relativistic))
 
 @testset "A full Lorentz step rounds the exact velocity once" begin
     for T in (Float32, Float64)
@@ -326,9 +345,9 @@ advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
         end
         # Radiation takes h K chi² v / (5/4) with chi² = F² - (v.E/c)² = 41/25 from the velocity,
         # which is h K chi² (5/4)² v of momentum and v times as much energy.
-        packet, transfer = increment(T; radiation = T(1 / 2))
+        packet, transfer = increment(T; radiation = T(8))
         @test advanced(T, packet, nothing) === T.((2.572, -0.1, 0))
-        @test transfer == (energy = 369 // 128, momentum = (123 // 128, 0, 0))
+        @test transfer == (energy = 369 // 128 // 64, momentum = (123 // 128 // 8, 0, 0))
         @test increment(T; radiation = zero(T)).packet == first
     end
 end
@@ -337,9 +356,10 @@ end
     operands = "full-time Lorentz operands must be finite with positive c and interval"
     radiation = "full-time radiation coefficient must be finite and nonnegative"
     layout, valid = "full-time Lorentz increment layout differs", increment()
+    infinite = big.((1 // 0, 0 // 1, 0 // 1))
     check_inputs(
         operands => () -> increment(; v = (NaN, 0, 0)),
-        operands => () -> increment(; c = -5),
+        operands => () -> increment(; c = 0, relativistic = false),
         operands => () -> increment(; h = 0 // 1),
         operands => () -> increment(; h = 1 // 0),
         "full-time Lorentz mass must be positive" => () -> increment(; m = -1),
@@ -349,7 +369,9 @@ end
         "full-time radiation requires relativistic motion" =>
             () -> increment(; relativistic = false, radiation = 1.0),
         layout => () -> advanced(Float64, (; valid..., coefficient = (1, 2, 3)), nothing),
+        layout => () -> advanced(Float64, (; valid..., coefficient = infinite), nothing),
         layout => () -> advanced(Float64, valid, (; valid..., gap = big(0 // 1))),
+        layout => () -> advanced(Float64, valid, (; valid..., gap = big(3 // 2))),
         layout => () -> advanced(Float64, valid, nothing; relativistic = false),
     )
 end

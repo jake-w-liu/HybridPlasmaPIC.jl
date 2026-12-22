@@ -44,6 +44,8 @@ function check_kick(v::NTuple{3,T}, E, B, factor, dt::T, c::T) where {T}
     replayed, resolved = H._boris_rel_dd_attempt(plain, v, E, B, factor, dt, c)
     @test !resolved || accurate(replayed, exact...)
     out = H._boris_rel(a..., factor, dt, c)
+    # For a unit mass the quotient alone gives the same kick.
+    @test !isone(factor.m) || H._boris_rel(a..., factor.qm, dt, c) === out
     return (; check_update(out, plain, exact; first_order)..., resolved)
 end
 
@@ -52,7 +54,9 @@ end
 # the error of its Lorentz factor.
 function check_priming(v::NTuple{3,T}, E, B, factor, h::T, c::T) where {T}
     boxes(x) = map(a -> [a], x)
-    out = only.(H._prime_leapfrog!(boxes(v), boxes(E), boxes(B), factor, h, 1, true, c))
+    prime(factor) = only.(H._prime_leapfrog!(boxes(v), boxes(E), boxes(B), factor, h, 1, true, c))
+    out = prime(factor)
+    @test !isone(factor.m) || prime(factor.qm) === out
     exact, scale = exact_relativistic_priming(v, E, B, factor, h, c)
     slow = all(w -> 2dot(w, w) <= Q(c)^2, (Q.(v), exact))
     rounded = out == nearest.(T, exact)
@@ -131,9 +135,14 @@ end
             a = (v, E, B, species(q, m), dt, ldexp(one(T), 70))
             @test !check_kick(a...).kept && check_priming(a...).rounded
         end
+        # The force v x B underflows, and a large time step or quotient q/m brings back its error.
+        v, z, B = floatmin(T) / 4096 .* T.((3, 5, 7)), T.((0, 0, 0)), T.((0.7, -0.4, 0.3))
+        for (q, h) in ((exp2(T(20)), one(T)), (one(T), exp2(T(20))))
+            @test check_priming(v, z, B, species(q, one(T)), h, T(3)).rounded
+        end
         # No charge or no time step, and a particle at rest without an electric field, which does
         # not notice its turn.
-        v, z, E = T.((2.9, 0, 0)), T.((0, 0, 0)), T.((1, 2, 3))
+        v, E = T.((2.9, 0, 0)), T.((1, 2, 3))
         for (q, dt, u, e) in ((0, 1, v, E), (0, 1, z, E), (1, 0, v, E), (1, 0, z, E), (1, 1, z, z))
             a = (u, e, T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
             @test check_kick(a...).first_order && check_priming(a...).rounded

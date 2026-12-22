@@ -132,8 +132,9 @@ end
         @test (ps.weight, ps.id, ps.tag) == (fill(0.5, 3), 11:13, ones(3))
         # With 3/8 of a particle in each step, the fractions add up to one in the second step.
         @test [inject!(ps; w = 4, acc, nextid) for _ = 1:3] == [0, 1, 0]
-        # Nothing crosses the face without a density or a time step.
-        @test inject!(ps; n0 = 0, acc, nextid) == inject!(ps; dt = 0, acc, nextid) == 0
+        # Nothing crosses the face without a density or a time step, even if the flux overflows.
+        fast = (; a = floatmax(T), σ = floatmax(T), acc, nextid)
+        @test inject!(ps; n0 = 0, fast...) == inject!(ps; dt = 0, fast...) == 0
         @test (acc[], nextid[], nparticles(ps)) == (0.625, 15, 4)
     end
     ps = ParticleSet{1,Float64}(0)
