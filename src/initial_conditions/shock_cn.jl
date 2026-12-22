@@ -22,33 +22,28 @@ const _ShockCNParticles{T} =
 
 # Transverse Fourier derivative storage for the CN operator: one grid-sized
 # complex spectrum and four in-place FFTW plans bound to it at construction.
-# `ky`/`kz` hold the Nyquist-zeroed multipliers for the periods in `lengths`;
-# they are refreshed from the shock's Ly/Lz before every CN solve.
+# `ky`/`kz` hold the wavenumbers, which every CN solve computes from the shock's Ly/Lz.
 struct _ShockCNFourier{T<:Union{Float32,Float64},F<:Tuple,B<:Tuple}
     spectrum::Array{Complex{T},3}
     forward::F
     inverse::B
     ky::Vector{T}
     kz::Vector{T}
-    lengths::Vector{T}
     function _ShockCNFourier(
         spectrum::Array{Complex{T},3},
         ky::Vector{T},
         kz::Vector{T},
-        lengths::Vector{T},
     ) where {T<:Union{Float32,Float64}}
-        all(>(0), size(spectrum)) ||
-            throw(ArgumentError("CN Fourier cache dimensions must be positive"))
         # Default ESTIMATE planning, as in the uncached derivative. ESTIMATE
         # planning does not write to `spectrum`.
         forward = (plan_fft!(spectrum, 2), plan_fft!(spectrum, 3))
         inverse = (plan_ifft!(spectrum, 2), plan_ifft!(spectrum, 3))
-        return new{T,typeof(forward),typeof(inverse)}(spectrum, forward, inverse, ky, kz, lengths)
+        return new{T,typeof(forward),typeof(inverse)}(spectrum, forward, inverse, ky, kz)
     end
 end
 
 _ShockCNFourier(::Type{T}, dims::NTuple{3,Int}) where {T<:Union{Float32,Float64}} =
-    _ShockCNFourier(zeros(Complex{T}, dims), zeros(T, dims[2]), zeros(T, dims[3]), zeros(T, 2))
+    _ShockCNFourier(zeros(Complex{T}, dims), zeros(T, dims[2]), zeros(T, dims[3]))
 
 # Plain deepcopy would copy the FFTW plan pointers without their destroy
 # finalizers, so a copy could execute plans freed with the original. Copy the
@@ -59,76 +54,23 @@ function Base.deepcopy_internal(c::_ShockCNFourier{T}, dict::IdDict) where {T}
         Base.deepcopy_internal(c.spectrum, dict)::Array{Complex{T},3},
         Base.deepcopy_internal(c.ky, dict)::Vector{T},
         Base.deepcopy_internal(c.kz, dict)::Vector{T},
-        Base.deepcopy_internal(c.lengths, dict)::Vector{T},
     )
     dict[c] = fresh
     return fresh
 end
 
-# Spectral multiplier of the uncached `_fourier_d!` for index `j` of `nd`.
-function _shock_cn_fourier_symbol(::Type{T}, j::Int, nd::Int, L::T) where {T}
-    m = j - 1
-    mp = m <= nd ÷ 2 ? m : m - nd
-    nyquist = iseven(nd) ? nd ÷ 2 + 1 : 0
-    return j == nyquist ? zero(T) : T(2π) * mp / L
-end
-
-function _check_shock_cn_fourier_layout(c::_ShockCNFourier)
-    dims = size(c.spectrum)
-    length(c.ky) == dims[2] && length(c.kz) == dims[3] && length(c.lengths) == 2 ||
-        throw(DimensionMismatch("CN Fourier cache multiplier lengths differ"))
-    return dims
-end
-
 function _refresh_shock_cn_fourier!(c::_ShockCNFourier{T}, sh::PerpShock3D{T}) where {T}
-    dims = _check_shock_cn_fourier_layout(c)
-    dims == size(sh.n) ||
-        throw(DimensionMismatch("CN Fourier cache dimensions differ from the shock grid"))
-    Ly = _require_finite_positive_real("Ly", sh.Ly, T)
-    Lz = _require_finite_positive_real("Lz", sh.Lz, T)
-    for j in eachindex(c.ky)
-        c.ky[j] = _shock_cn_fourier_symbol(T, j, dims[2], Ly)
+    for (wavenumbers, L) in ((c.ky, sh.Ly), (c.kz, sh.Lz)), j in eachindex(wavenumbers)
+        wavenumbers[j] = _shock_wavenumber(T, j, length(wavenumbers), L)
     end
-    for k in eachindex(c.kz)
-        c.kz[k] = _shock_cn_fourier_symbol(T, k, dims[3], Lz)
-    end
-    c.lengths[1] = Ly
-    c.lengths[2] = Lz
     return c
 end
 
-# Cached spectral derivative along periodic dim `d`: the arithmetic of the
-# uncached method, with the spectrum and plans of `cache`.
-function _fourier_d!(out::_Arr3{T}, f::_Arr3{T}, L::T, d::Int, cache::_ShockCNFourier{T}) where {T}
-    (d == 2 || d == 3) || throw(ArgumentError("d must be 2 or 3"))
-    fh = cache.spectrum
-    _check_shock_cn_fourier_layout(cache)
-    size(f) == size(fh) && size(out) == size(fh) ||
-        throw(DimensionMismatch("CN Fourier cache size differs from the derivative arrays"))
-    L == cache.lengths[d-1] ||
-        throw(ArgumentError("stale CN Fourier cache: period $L was not refreshed"))
-    @inbounds for i in eachindex(f, fh)
-        fh[i] = Complex{T}(f[i], zero(T))
-    end
-    if d == 2
-        cache.forward[1] * fh
-        ky = cache.ky
-        @inbounds for k3 in axes(fh, 3), j in axes(fh, 2), i in axes(fh, 1)
-            fh[i, j, k3] *= Complex{T}(zero(T), ky[j])
-        end
-        cache.inverse[1] * fh
-    else
-        cache.forward[2] * fh
-        kz = cache.kz
-        @inbounds for k3 in axes(fh, 3), j in axes(fh, 2), i in axes(fh, 1)
-            fh[i, j, k3] *= Complex{T}(zero(T), kz[k3])
-        end
-        cache.inverse[2] * fh
-    end
-    @inbounds for i in eachindex(out, fh)
-        out[i] = real(fh[i])
-    end
-    return out
+# The derivative of the uncached method with the spectrum and plans of `cache`.
+function _fourier_d!(out::_Arr3{T}, f::_Arr3{T}, ::T, d::Int, cache::_ShockCNFourier{T}) where {T}
+    (; spectrum, forward, inverse, ky, kz) = cache
+    d == 2 && return _spectral_derivative!(out, f, spectrum, forward[1], inverse[1], ky, d)
+    return _spectral_derivative!(out, f, spectrum, forward[2], inverse[2], kz, d)
 end
 
 """
@@ -184,58 +126,13 @@ function _shock_cn_controls(::Type{T}, rtol, atol, maxiter) where {T}
     return r, a, _require_positive_intlike("cn_maxiter", maxiter)
 end
 
-function _validate_shock_cn_particles(ps::ParticleSet{3,T}; check_values::Bool = true) where {T}
+# The trial particles are resized and copied back, so the storage must allow both.
+function _validate_shock_cn_particles(ps::ParticleSet{3,T}) where {T}
     ps isa _ShockCNParticles{T} ||
         throw(ArgumentError("CN requires ordinary CPU Vector particle storage"))
     _check_particle_storage_axes(ps)
     _particle_components_mightalias(ps, _particle_backing_mightalias) &&
         throw(ArgumentError("CN particle components must not share backing storage"))
-    if check_values
-        for a in (ps.x..., ps.v..., ps.weight)
-            all(isfinite, a) || throw(ArgumentError("CN particle values must be finite"))
-        end
-    end
-    return nothing
-end
-
-function _validate_shock_cn_state(sh::PerpShock3D{T}; check_values::Bool = true) where {T}
-    T in (Float32, Float64) || throw(ArgumentError("CN supports Float32 and Float64"))
-    sh.nx >= 3 && sh.ny >= 1 && sh.nz >= 1 || throw(ArgumentError("invalid CN grid dimensions"))
-    dims = (sh.nx, sh.ny, sh.nz)
-    for a in _shock_cn_arrays(sh)
-        size(a) == dims || throw(DimensionMismatch("CN shock arrays must match $dims"))
-    end
-    for (a, n) in zip(_shock_cn_geometry(sh), (sh.nx, sh.ny, sh.nz, sh.nx))
-        length(a) == n || throw(DimensionMismatch("CN grid geometry length mismatch"))
-        all(isfinite, a) || throw(ArgumentError("CN grid geometry must be finite"))
-    end
-    for (name, value) in (("Lx", sh.Lx), ("Ly", sh.Ly), ("Lz", sh.Lz), ("nfloor", sh.nfloor))
-        _require_finite_positive_real(name, value, T)
-    end
-    _require_finite_nonnegative_real("Te", sh.Te, T)
-    _require_finite_nonnegative_real("η", sh.η, T)
-    _require_valid_gamma(sh.γe, T)
-    _require_finite_real("τ", sh.τ, T)
-    _require_finite_real("B0", sh.B0, T)
-    dx = sh.Lx / (sh.nx - 1)
-    sh.sbp.n == sh.nx && sh.sbp.dx == dx && sh.dy == sh.Ly / sh.ny && sh.dz == sh.Lz / sh.nz ||
-        throw(ArgumentError("CN grid spacings and dimensions are inconsistent"))
-    isfinite(inv(dx)) && dx / 2 > zero(T) && sh.dy > zero(T) && sh.dz > zero(T) ||
-        throw(ArgumentError("CN grid spacings must be representable"))
-    for i in eachindex(sh.sbp.H)
-        sh.sbp.H[i] == (i == 1 || i == sh.nx ? dx / 2 : dx) ||
-            throw(ArgumentError("CN SBP norm is inconsistent with the grid"))
-    end
-    arrays = (_shock_cn_arrays(sh)..., _shock_cn_geometry(sh)...)
-    for i in eachindex(arrays), j = 1:(i-1)
-        Base.mightalias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("CN shock arrays must not share backing storage"))
-    end
-    if check_values
-        for a in (sh.B..., sh.E..., sh.u...)
-            all(isfinite, a) || throw(ArgumentError("CN fields and velocity must be finite"))
-        end
-    end
     return nothing
 end
 
@@ -244,7 +141,6 @@ function ShockCNWorkspace(
     ps::ParticleSet{3,T} = ParticleSet{3,T}(0);
     memory::Integer = 20,
 ) where {T}
-    _validate_shock_cn_state(sh)
     _validate_shock_cn_particles(ps)
     m = _require_positive_intlike("CN memory", memory)
     n = 3length(sh.n)
@@ -261,60 +157,6 @@ function ShockCNWorkspace(
         zeros(T, n),
         fourier,
     )
-end
-
-function _validate_shock_cn_workspace(ws, sh::PerpShock3D, ps::ParticleSet)
-    throw(ArgumentError("cn_workspace must have the same precision as the shock"))
-end
-
-function _validate_shock_cn_workspace(
-    ws::ShockCNWorkspace{T},
-    sh::PerpShock3D{T},
-    ps::ParticleSet{3,T},
-) where {T}
-    _validate_shock_cn_state(sh)
-    _validate_shock_cn_particles(ps)
-    size(ws.trial.n) == size(sh.n) ||
-        throw(DimensionMismatch("CN workspace grid dimensions differ"))
-    _validate_shock_cn_state(ws.trial; check_values = false)
-    _validate_shock_cn_particles(ws.particles; check_values = false)
-    n = 3length(sh.n)
-    s = ws.solver
-    _validate_gmres_workspace_layout(s, n; name = "CN Krylov")
-    buffers = (ws.rhs, ws.guess, ws.residual, _gmres_workspace_vectors(s)...)
-    all(a -> length(a) == n, buffers) || throw(DimensionMismatch("CN solver vector lengths differ"))
-    fourier = ws.fourier
-    _check_shock_cn_fourier_layout(fourier) == size(sh.n) ||
-        throw(DimensionMismatch("CN Fourier cache dimensions differ"))
-    # Krylov resets every statistics vector even with history collection off.
-    # Their backing storage must be independent before any solver call.
-    storage = (
-        ws.rhs,
-        ws.guess,
-        ws.residual,
-        fourier.spectrum,
-        fourier.ky,
-        fourier.kz,
-        fourier.lengths,
-        _gmres_workspace_arrays(s)...,
-        _shock_cn_arrays(ws.trial)...,
-        _shock_cn_geometry(ws.trial)...,
-        _shock_cn_arrays(sh)...,
-        _shock_cn_geometry(sh)...,
-    )
-    for i in eachindex(storage)
-        for j = 1:(i-1)
-            (storage[i] === storage[j] || Base.mightalias(storage[i], storage[j])) &&
-                throw(ArgumentError("CN workspace and shock storage must be independent"))
-        end
-        _mightalias_particle_storage(storage[i], ps, _particle_backing_mightalias) &&
-            throw(ArgumentError("CN workspace/shock must not alias caller particles"))
-        _mightalias_particle_storage(storage[i], ws.particles, _particle_backing_mightalias) &&
-            throw(ArgumentError("CN workspace/shock must not alias trial particles"))
-    end
-    _particle_sets_mightalias(ps, ws.particles, _particle_backing_mightalias) &&
-        throw(ArgumentError("CN trial and caller particles must have independent storage"))
-    return nothing
 end
 
 function _copy_shock_cn_state!(dst::PerpShock3D{T}, src::PerpShock3D{T}) where {T}
@@ -356,9 +198,6 @@ Base.size(A::_ShockCNOperator) = (3length(A.shock.n), 3length(A.shock.n))
 Base.eltype(::_ShockCNOperator{T}) where {T} = T
 
 function LinearAlgebra.mul!(out::Vector{T}, A::_ShockCNOperator{T}, x::Vector{T}) where {T}
-    T === Float32 ||
-        T === Float64 ||
-        throw(ArgumentError("CN operator requires a concrete Float32 or Float64 precision"))
     sh = A.shock
     n = length(sh.n)
     for c = 1:3
@@ -374,25 +213,16 @@ end
 
 function _cn_b3d!(
     sh::PerpShock3D{T},
-    h::T;
-    workspace::ShockCNWorkspace{T} = ShockCNWorkspace(sh),
-    rtol::Real = 100eps(T),
-    atol::Real = 0,
-    maxiter::Integer = 200,
-) where {T<:Union{Float32,Float64}}
-    rtolT, atolT, limit = _shock_cn_controls(T, rtol, atol, maxiter)
-    isfinite(h) && h >= zero(T) ||
-        throw(ArgumentError("CN interval must be finite and nonnegative"))
-    ws = workspace
+    h::T,
+    ws::ShockCNWorkspace{T},
+    rtol::T,
+    atol::T,
+    maxiter::Int,
+) where {T}
     n = length(sh.n)
-    length(ws.rhs) == 3n || throw(DimensionMismatch("CN workspace grid dimensions differ"))
-    # Checks the cache against this grid, then rebuilds multipliers from Ly/Lz.
     _refresh_shock_cn_fourier!(ws.fourier, sh)
     _b_rhs3d!(sh.k1, sh.B, sh, sh.B0, ws.fourier)
     half = h / 2
-    h > zero(T) &&
-        half == zero(T) &&
-        throw(ArgumentError("CN half interval is not representable; reduce subcycling"))
     @inbounds for c = 1:3, i = 1:n
         q = (c - 1) * n + i
         ws.guess[q] = sh.B[c][i]
@@ -407,7 +237,7 @@ function _cn_b3d!(
     # Storage is a CPU Vector{Float32/64}; use its scaled BLAS Euclidean norm
     # directly, including overflow/nonfinite handling checked below.
     rhsnorm = BLAS.nrm2(ws.rhs)
-    tolerance = atolT + rtolT * rhsnorm
+    tolerance = atol + rtol * rhsnorm
     isfinite(rhsnorm) && isfinite(tolerance) && all(isfinite, ws.guess) ||
         throw(ShockCNConvergenceError(T(Inf), tolerance, 0))
     A = _ShockCNOperator(sh, half, ws.fourier)
@@ -430,7 +260,7 @@ function _cn_b3d!(
         reorthogonalization = true,
         atol = tolerance / 2,
         rtol = zero(T),
-        itmax = limit,
+        itmax = maxiter,
     )
     solution = Krylov.solution(ws.solver)
     mul!(ws.residual, A, solution)

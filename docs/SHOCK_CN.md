@@ -34,28 +34,23 @@ GMRES storage, three solver vectors, and a transverse Fourier cache:
 - one complex spectrum the size of the grid;
 - in-place forward and inverse FFT plans along `y` and `z` (default
   `ESTIMATE` planning), created once and bound to that spectrum;
-- the `y`/`z` multipliers `2πm/L` with the Nyquist entry zeroed, and the
-  `(Ly, Lz)` they were built from.
+- the wavenumbers `2πm/L` along `y` and `z` with the Nyquist entry zeroed.
 
 Every operator application in a CN solve takes its eight transverse
 derivatives through the cache, so no spectrum is allocated and no plan is built
-per derivative. Each solve first checks the cache dimensions against the grid
-(`DimensionMismatch`) and recomputes the multipliers from the current `Ly`/`Lz`,
-so consistent changes of the transverse periods between steps are supported. A
-derivative requested with a period that differs from the recorded one raises an
-`ArgumentError`. RK4, `compute_E3d!` and `magnetic_divergence3d` keep the
-uncached per-call transforms.
+per derivative. Each solve computes the wavenumbers from the current `Ly`/`Lz`,
+so the transverse periods may change between steps. A workspace for another grid
+size raises a `DimensionMismatch`. RK4, `compute_E3d!` and
+`magnetic_divergence3d` keep the uncached per-call transforms.
 
-The cached multipliers are computed by the same expression as the uncached
-derivative, and the transform sequence is the same. Results agree with the
-uncached derivative to FFT roundoff; bitwise equality is expected but not
-promised, because FFTW may choose different kernels for different buffers.
+Both derivatives share their wavenumbers and the code around the transforms.
+Results agree to FFT roundoff; bitwise equality is expected but not promised,
+because FFTW may choose different kernels for different buffers.
 
 The workspace is scratch, never checkpoint state, and holds no history between
-steps. One workspace serves one task at a time. Workspace validation rejects
-cache arrays that alias the solver vectors, either shock, or either particle
-set. `deepcopy` gives the copy its own spectrum and newly created plans, so
-neither copy depends on plans destroyed with the other.
+steps. One workspace serves one task at a time. `deepcopy` gives the copy its
+own spectrum and newly created plans, so neither copy depends on plans destroyed
+with the other.
 
 ## Regression coverage
 

@@ -155,7 +155,7 @@ function ramp_width_scan(;
         # downstream slab between wall and front
         dmask = (sh.x .> T(2)) .& (sh.x .< xf - T(2))
         any(dmask) || (dmask = sh.x .< xf)
-        n2_meas = _ramp_slab_mean(sh.n, dmask)
+        n2_meas = _slab_mean(sh.n, dmask)
         Bz_jump = sh.Bz[1] - sh.Bz[end]
         push!(out, (; width0 = T(wd), xf, width_measured = wmeas, n2_meas, Bz_jump))
     end
@@ -215,17 +215,4 @@ function box_length_scan(;
         push!(out, (; Lx = Float64(LxT), N = Nb, n2 = r.n2, Bz2 = r.Bz2, Vs = r.Vs))
     end
     return out
-end
-
-# arithmetic mean of `v` over masked nodes (NaN if none) — local helper
-function _ramp_slab_mean(v::AbstractVector{T}, mask::AbstractVector{Bool}) where {T}
-    s = zero(T)
-    c = 0
-    @inbounds for i in eachindex(v)
-        if mask[i]
-            s += v[i]
-            c += 1
-        end
-    end
-    return c > 0 ? s / c : T(NaN)
 end

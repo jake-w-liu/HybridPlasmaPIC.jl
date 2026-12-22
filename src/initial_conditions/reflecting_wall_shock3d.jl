@@ -156,35 +156,30 @@ function _sbp_dx3d!(out::_Arr3{T}, f::_Arr3{T}, s::SBP1D{T}) where {T}
     return out
 end
 
-# Spectral first derivative along periodic dim `d` (2=y or 3=z), Nyquist zeroed.
+# Wavenumber of index `j` of `nd` in a first derivative, with the Nyquist wave set to zero.
+function _shock_wavenumber(::Type{T}, j::Int, nd::Int, L::T) where {T}
+    2(j - 1) == nd && return zero(T)
+    mode = j - 1 <= nd ÷ 2 ? j - 1 : j - 1 - nd
+    return T(2π) * mode / L
+end
+
+# Spectral first derivative along periodic dim `d` (2=y or 3=z).
 function _fourier_d!(out::_Arr3{T}, f::_Arr3{T}, L::T, d::Int) where {T}
-    (d == 2 || d == 3) || throw(ArgumentError("d must be 2 or 3"))
-    nd = size(f, d)
-    fh = Array{Complex{T}}(undef, size(f))
-    @inbounds for i in eachindex(f)
-        fh[i] = Complex{T}(f[i], zero(T))
+    spectrum = Array{Complex{T}}(undef, size(f))
+    wavenumbers = T[_shock_wavenumber(T, j, size(f, d), L) for j in axes(f, d)]
+    forward, inverse = plan_fft!(spectrum, d), plan_ifft!(spectrum, d)
+    return _spectral_derivative!(out, f, spectrum, forward, inverse, wavenumbers, d)
+end
+
+function _spectral_derivative!(out, f, spectrum, forward, inverse, wavenumbers, d)
+    spectrum .= f
+    forward * spectrum
+    @inbounds for I in CartesianIndices(spectrum)
+        k = wavenumbers[I[d]]
+        spectrum[I] *= Complex(zero(k), k)
     end
-    plan_fft!(fh, d) * fh
-    nyquist = iseven(nd) ? nd ÷ 2 + 1 : 0
-    if d == 2
-        @inbounds for k3 in axes(fh, 3), j in axes(fh, 2), i in axes(fh, 1)
-            m = j - 1
-            mp = m <= nd ÷ 2 ? m : m - nd
-            kval = j == nyquist ? zero(T) : T(2π) * mp / L
-            fh[i, j, k3] *= Complex{T}(zero(T), kval)
-        end
-    else
-        @inbounds for k3 in axes(fh, 3), j in axes(fh, 2), i in axes(fh, 1)
-            m = k3 - 1
-            mp = m <= nd ÷ 2 ? m : m - nd
-            kval = k3 == nyquist ? zero(T) : T(2π) * mp / L
-            fh[i, j, k3] *= Complex{T}(zero(T), kval)
-        end
-    end
-    plan_ifft!(fh, d) * fh
-    @inbounds for i in eachindex(out, fh)
-        out[i] = real(fh[i])
-    end
+    inverse * spectrum
+    out .= real.(spectrum)
     return out
 end
 
@@ -441,13 +436,16 @@ function step_shock3d!(
             throw(ArgumentError("CN options require field_method=:cn"))
         return _step_shock3d!(sh, ps, dtT, NB, nothing, zero(T), zero(T), 0)
     end
-    cycles = _require_positive_intlike("CN NB", NB)
     rtol, atol, maxiter = _shock_cn_controls(T, cn_rtol, cn_atol, cn_maxiter)
     ws = cn_workspace === nothing ? ShockCNWorkspace(sh, ps) : cn_workspace
-    _validate_shock_cn_workspace(ws, sh, ps)
+    ws isa ShockCNWorkspace{T} ||
+        throw(ArgumentError("cn_workspace must have the same precision as the shock"))
+    size(ws.trial.n) == size(sh.n) ||
+        throw(DimensionMismatch("CN workspace grid dimensions differ"))
+    _validate_shock_cn_particles(ps)
     _copy_shock_cn_state!(ws.trial, sh)
     _copy_shock_cn_particles!(ws.particles, ps)
-    _step_shock3d!(ws.trial, ws.particles, dtT, cycles, ws, rtol, atol, maxiter)
+    _step_shock3d!(ws.trial, ws.particles, dtT, NB, ws, rtol, atol, maxiter)
     for a in (ws.trial.B..., ws.trial.E..., ws.trial.u..., ws.trial.n, ws.trial.pe)
         all(isfinite, a) || throw(DomainError(:cn, "nonfinite final shock state"))
     end
@@ -551,22 +549,11 @@ function _step_shock3d!(
     end
     deposit_moments3d!(sh, ps)
     hb = dtT / NB
-    cn_workspace !== nothing &&
-        dtT > zero(T) &&
-        hb == zero(T) &&
-        throw(ArgumentError("CN substep interval is not representable; reduce subcycling"))
     for _ = 1:NB
         if cn_workspace === nothing
             _rk4_b3d!(sh, hb)
         else
-            _cn_b3d!(
-                sh,
-                hb;
-                workspace = cn_workspace,
-                rtol = cn_rtol,
-                atol = cn_atol,
-                maxiter = cn_maxiter,
-            )
+            _cn_b3d!(sh, hb, cn_workspace, cn_rtol, cn_atol, cn_maxiter)
         end
     end
     compute_E3d!(sh)
@@ -682,6 +669,22 @@ function _load_shock3d(;
     return sh, ps
 end
 
+# Downstream compression of the transverse means along x. The front is the first outward
+# drop of Bz below the middle of the ramp, scanned from the compressed peak: the far
+# upstream empties as ions drift to the wall, so a search for the steepest gradient would
+# fail. The downstream slab runs from a few cells off the wall to just inside the front.
+function _shock3d_diag(sh::PerpShock3D{T}) where {T}
+    profile(a) = dropdims(sum(a; dims = (2, 3)); dims = (2, 3)) ./ (sh.ny * sh.nz)
+    n, Bz = profile(sh.n), profile(sh.B[3])
+    peak = argmax(Bz)
+    level = (sh.B0 + Bz[peak]) / 2
+    front = something(findnext(<(level), Bz, peak), sh.nx)
+    first_node = something(findfirst(>(T(3)), sh.x), 1)
+    slab = first_node:max(first_node, front - 1)
+    n2, Bz2 = sum(view(n, slab)) / length(slab), sum(view(Bz, slab)) / length(slab)
+    return (; n2, Bz2, frozen_ratio = (Bz2 / sh.B0) / n2, xf = sh.x[front])
+end
+
 """
     run_perp_shock3d(; MA, nx=64, ny=16, nz=16, Lx=80, Ly=12, Lz=12, Te=0.125,
                        γe=5/3, vthi=0.35, η=0.02, nppc=8, nsteps=400, dt=0.02,
@@ -738,13 +741,6 @@ function run_perp_shock3d(;
     U0 = MAT * vA
     vth = T(vthi)
     sh, ps = _load_shock3d(; MA, nx, ny, nz, Lx, Ly, Lz, Te, γe, vthi, η, nppc, seed, db_turb)
-    field_method in (:rk4, :cn) || throw(ArgumentError("field_method must be :rk4 or :cn"))
-    if field_method === :rk4
-        cn_rtol == 100eps(T) && cn_atol == 0 && cn_maxiter == 200 && cn_memory == 20 ||
-            throw(ArgumentError("CN options require field_method=:cn"))
-    else
-        _shock_cn_controls(T, cn_rtol, cn_atol, cn_maxiter)
-    end
     cn_workspace = field_method === :cn ? ShockCNWorkspace(sh, ps; memory = cn_memory) : nothing
     for _ = 1:nsteps
         step_shock3d!(
@@ -761,29 +757,7 @@ function run_perp_shock3d(;
     end
     _require_all_finite("Bz", sh.B[3], "unstable 3-D run")
 
-    # Downstream slab average. Use the transverse-averaged Bz/n profiles along x.
-    # The shock front is the first outward drop of Bz below the ramp midpoint,
-    # scanning from the compressed peak (robust: the far upstream depletes as ions
-    # drift into the wall, so a global gradient locator is unreliable here). The
-    # downstream slab runs from a few cells off the wall to just inside the front.
-    nbar = dropdims(sum(sh.n; dims = (2, 3)); dims = (2, 3)) ./ (ny * nz)
-    Bzbar = dropdims(sum(sh.B[3]; dims = (2, 3)); dims = (2, 3)) ./ (ny * nz)
-    ipk = argmax(Bzbar)
-    thr = (B0 + Bzbar[ipk]) / 2
-    ifr = nx
-    for i = ipk:nx
-        if Bzbar[i] < thr
-            ifr = i
-            break
-        end
-    end
-    xf = sh.x[ifr]
-    ilo = findfirst(>(T(3)), sh.x)
-    ilo === nothing && (ilo = 1)
-    ihi = max(ilo, ifr - 1)
-    slab = ilo:ihi
-    n2 = sum(@view nbar[slab]) / length(slab)
-    Bz2 = sum(@view Bzbar[slab]) / length(slab)
+    (; n2, Bz2, frozen_ratio, xf) = _shock3d_diag(sh)
 
     # shock speed from mass conservation Vs = U0/(n2−1) (front tracking in 3-D is
     # noisy; the mass-flux estimate is the robust EOS-independent measure).
@@ -801,7 +775,7 @@ function run_perp_shock3d(;
     return (;
         n2,
         Bz2,
-        frozen_ratio = (Bz2 / B0) / n2,
+        frozen_ratio,
         X_rh,
         sigma_xs,
         mean_xs,

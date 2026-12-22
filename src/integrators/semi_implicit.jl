@@ -240,8 +240,6 @@ end
 # and ω = c k² is even in k, so the Nyquist bin m = n/2 (even n) gets its full
 # ω = c·(π n/L)² — zeroing it is the odd-derivative (ik) convention, which does
 # not apply to an even operator (cf. the laplacian! Nyquist handling, §3).
-_whistler_omega(n::Integer, L::Real, c::Real) = _whistler_omega(n, L, c, 1)
-
 function _whistler_omega(n::Integer, L::Real, B0::Real, n0::Real)
     n = Int(n)
     ω = Vector{Float64}(undef, n)

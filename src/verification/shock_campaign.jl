@@ -68,28 +68,6 @@ function _shock3d_restart_bitmatch(
     return _shock3d_state_equal(sh_a, sh_b) && _particle_state_equal(ps_a, ps_b)
 end
 
-# transverse-averaged downstream compression / frozen-in of a 3-D shock state
-function _shock3d_diag(sh::PerpShock3D{T}) where {T}
-    ny, nz = sh.ny, sh.nz
-    nbar = dropdims(sum(sh.n; dims = (2, 3)); dims = (2, 3)) ./ (ny * nz)
-    Bzbar = dropdims(sum(sh.B[3]; dims = (2, 3)); dims = (2, 3)) ./ (ny * nz)
-    ipk = argmax(Bzbar)
-    thr = (sh.B0 + Bzbar[ipk]) / 2
-    ifr = sh.nx
-    for i = ipk:sh.nx
-        if Bzbar[i] < thr
-            ifr = i
-            break
-        end
-    end
-    ilo = findfirst(>(T(3)), sh.x)
-    ilo === nothing && (ilo = 1)
-    slab = ilo:max(ilo, ifr - 1)
-    n2 = sum(@view nbar[slab]) / length(slab)
-    Bz2 = sum(@view Bzbar[slab]) / length(slab)
-    return (; n2, Bz2, frozen_ratio = (Bz2 / sh.B0) / n2)
-end
-
 """
     production_3d_case(; MA=4.0, nx=40, ny=8, nz=8, Lx=70, Ly=10, Lz=10, nppc=8,
                          nsteps_pre=150, nsteps_post=150, dt=0.03, seed=1)

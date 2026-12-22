@@ -104,19 +104,9 @@ function run_perp_shock(;
             first_id = Np + 1,
         ) : nothing
 
-    # time-march; sample the front position as a fallback speed diagnostic. The
-    # outermost half-amplitude crossing can be corrupted by kinetic Bz ripples in
-    # short low-ppc sweeps, so it is no longer the primary speed measurement.
     dt = T(0.02)
-    rec_every = max(1, nsteps ÷ 28)        # ~28 samples ⇒ a well-conditioned fit
-    pos = T[]
-    tt = T[]
-    for st = 1:nsteps
+    for _ = 1:nsteps
         step_shock!(sh, ps, dt; NB = 2, injector = injector)
-        if st % rec_every == 0
-            push!(pos, _front_crossing(sh.Bz, sh.x, B0))
-            push!(tt, st * dt)
-        end
     end
     _require_all_finite("Bz", sh.Bz, "unstable run")
 
@@ -131,40 +121,26 @@ function run_perp_shock(;
     n2 = _slab_mean(sh.n, dmask)
     Bz2 = _slab_mean(sh.Bz, dmask)
 
-    # Shock speed from mass conservation, Vs = U0/(n2−1). This is the robust
-    # EOS-independent measure used by the 3-D shock diagnostics too. The sampled
-    # front track is retained only as a fallback for non-compressive/invalid runs:
-    # kinetic Bz ripples can create distant half-level crossings and corrupt a
-    # slope fit in short, low-ppc sweeps.
-    Vs_mass = isfinite(n2) && n2 > one(T) ? U0 / (n2 - one(T)) : T(NaN)
-    Vs = isfinite(Vs_mass) ? Vs_mass : _front_speed(pos, tt, LxT)
+    # Shock speed from mass conservation, Vs = U0/(n2−1). It needs no equation of
+    # state. Without a compression there is no shock, and all results that need its
+    # speed are NaN.
+    Vs = n2 > one(T) ? U0 / (n2 - one(T)) : T(NaN)
 
     # realized shock-frame Mach number and fluid RH compression at that Mach
     M_real = (U0 + Vs) / vA
     p1 = vth^2 + T(Te)                     # upstream pressure (ion + electron)
-    rh = rankine_hugoniot(MHDState(one(T), U0 + Vs, zero(T), p1, zero(T), B0), T(γe))
-    X_rh = rh.X
+    upstream = MHDState(one(T), M_real, zero(T), p1, zero(T), B0)
+    X_rh = isfinite(Vs) ? rankine_hugoniot(upstream, T(γe)).X : T(NaN)
 
     frozen_ratio = (Bz2 / B0) / n2
 
-    # reflected-ion fraction (weighted): shock front moving in +x at Vs, plasma
-    # upstream at +x. classify_reflected uses the rest-frame front position and
-    # the front speed in the same (rest) frame.
-    refl = classify_reflected(ps, xf, Vs)
-    wtot = zero(T)
-    wrefl = zero(T)
-    w = ps.weight
-    @inbounds for p in eachindex(w)
-        wtot += w[p]
-        refl[p] && (wrefl += w[p])
+    # Reflected ions move ahead of the front, which moves in +x at Vs. α is their flux
+    # over the upstream flux n₁·V₁, the quantity of Leroy 1982 and Hellinger 2002.
+    reflected_fraction = reflected_flux = T(NaN)
+    if isfinite(Vs)
+        reflected_fraction = sum(ps.weight[classify_reflected(ps, xf, Vs)]) / sum(ps.weight)
+        reflected_flux = reflected_flux_fraction(ps, xf, Vs, U0 + Vs)
     end
-    reflected_fraction = wtot > 0 ? wrefl / wtot : zero(T)
-
-    # literature-style reflected fraction α (flux at the front / upstream flux
-    # n₁·V₁), the apples-to-apples quantity for Leroy 1982 / Hellinger 2002.
-    reflected_flux =
-        isfinite(xf) && isfinite(Vs) && isfinite(M_real) ?
-        reflected_flux_fraction(ps, xf, Vs, U0 + Vs) : T(NaN)
 
     return (; n2, Bz2, Vs, X_rh, frozen_ratio, reflected_fraction, reflected_flux, M_real, xf)
 end
@@ -454,64 +430,8 @@ function run_perp_shock_leroy(;
     )
 end
 
-# weighted-free arithmetic mean of `v` over the masked nodes (NaN if empty)
-function _slab_mean(v::AbstractVector{T}, mask::AbstractVector{Bool}) where {T}
-    s = zero(T)
-    c = 0
-    @inbounds for i in eachindex(v)
-        if mask[i]
-            s += v[i]
-            c += 1
-        end
-    end
-    return c > 0 ? s / c : T(NaN)
-end
-
-# outermost (largest-x) crossing of the half-amplitude level between the
-# downstream field Bz[1] (wall side) and the upstream B0 (inflow side). Linearly
-# interpolated; returns the wall node if no crossing exists yet (pre-formation).
-function _front_crossing(Bz::AbstractVector{T}, x::AbstractVector{T}, B0::T) where {T}
-    n = length(Bz)
-    lvl = (Bz[1] + B0) / 2
-    @inbounds for i = n-1:-1:1
-        d0 = Bz[i] - lvl
-        d1 = Bz[i+1] - lvl
-        if d0 * d1 <= 0 && Bz[i] != Bz[i+1]
-            f = (lvl - Bz[i]) / (Bz[i+1] - Bz[i])
-            return x[i] + f * (x[i+1] - x[i])
-        end
-    end
-    return x[1]
-end
-
-# least-squares slope dpos/dt over the back half of the sampled front track
-# (the early samples include the wall start-up transient). Pre-formation samples
-# pinned at/near the inflow boundary `Lx` are dropped first. Falls back to the
-# full clean record / a finite difference for very short tracks.
-function _front_speed(pos::AbstractVector{T}, tt::AbstractVector{T}, Lx::T) where {T}
-    keep = [pos[i] > T(1) && pos[i] < Lx - T(1) for i in eachindex(pos)]
-    p = pos[keep]
-    t = tt[keep]
-    m = length(p)
-    m >= 2 || return T(NaN)
-    i0 = max(1, m ÷ 2)                     # back half
-    (m - i0 + 1) >= 2 || (i0 = m - 1)      # need ≥2 points
-    xs = @view t[i0:m]
-    ys = @view p[i0:m]
-    n = length(xs)
-    sx = zero(T)
-    sy = zero(T)
-    sxx = zero(T)
-    sxy = zero(T)
-    @inbounds for k = 1:n
-        sx += xs[k]
-        sy += ys[k]
-        sxx += xs[k]^2
-        sxy += xs[k] * ys[k]
-    end
-    denom = n * sxx - sx^2
-    return denom != 0 ? (n * sxy - sx * sy) / denom : (ys[end] - ys[1]) / (xs[end] - xs[1])
-end
+# Mean of `v` over the masked nodes, NaN for an empty mask.
+_slab_mean(v, mask) = sum(v[mask]) / count(mask)
 
 """
     perp_shock_sweep(MAs; kwargs...) -> Vector{NamedTuple}

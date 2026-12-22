@@ -14,85 +14,6 @@
 # u² = u_x² + u_y². Both are reported as the NORMAL (+x) flux evaluated at the
 # inflow node (x=Lx) and the wall node (x=0); a steady shock balances them.
 
-# Exact entries are unnormalized nodal sums owned by this one call.
-struct _ShockIonFluxState{T}
-    flux::Vector{T}
-    error::Float64
-    exact::Union{Nothing,Dict{Int,Rational{BigInt}}}
-end
-function _shock_flux_factor_range_certified(::Type{T}, factors) where {T}
-    # Four factors and one positive two-term sum fit strictly inside the
-    # normal range. The reciprocal denominator uses the same symmetric box.
-    span = fld(min(exponent(floatmax(T)), -exponent(floatmin(T))) - 4, 4)
-    lower, upper = ldexp(one(T), -span), ldexp(one(T), span)
-    return all(x -> _kinetic_factor_certified(x, lower, upper), factors)
-end
-
-function _shock_bulk_energy_flux(n::T, ux::T, uy::T) where {T}
-    ordinary = T(0.5) * n * (ux^2 + uy^2) * ux
-    (T === Float32 || T === Float64) || return ordinary
-    all(isfinite, (n, ux, uy)) || return ordinary
-    _shock_flux_factor_range_certified(T, (n, ux, uy)) && return ordinary
-    value = _shock_exact_bulk_flux(n, ux, uy)
-    iszero(value) && return signbit(n) ⊻ signbit(ux) ? -zero(T) : zero(T)
-    return _from_exact(T, value)
-end
-
-function _shock_electron_enthalpy_flux(gamma::T, pressure::T, ux::T) where {T}
-    gap = gamma - one(T)
-    ordinary = (gamma / gap) * pressure * ux
-    (T === Float32 || T === Float64) || return ordinary
-    all(isfinite, (gamma, pressure, ux)) && !iszero(gap) || return ordinary
-    _shock_flux_factor_range_certified(T, (gamma, gap, pressure, ux)) && return ordinary
-    value = _shock_exact_enthalpy_flux(gamma, pressure, ux)
-    if iszero(value)
-        negative = signbit(gamma) ⊻ signbit(gap) ⊻ signbit(pressure) ⊻ signbit(ux)
-        return negative ? -zero(T) : zero(T)
-    end
-    return _from_exact(T, value)
-end
-
-function _shock_flux_factor_quantum(x::T) where {T<:Union{Float32,Float64}}
-    fraction, exponent = frexp(x)
-    integer = Int64(ldexp(fraction, precision(T)))
-    return exponent - precision(T) + trailing_zeros(integer)
-end
-
-function _shock_flux_quantum(sh, ps)
-    minimum_quantum = typemax(Int)
-    @inbounds for p in eachindex(ps.weight)
-        weight, vx, vy, vz = ps.weight[p], ps.v[1][p], ps.v[2][p], ps.v[3][p]
-        if iszero(weight) || iszero(vx)
-            continue
-        end
-        base = _shock_flux_factor_quantum(weight) + _shock_flux_factor_quantum(vx) - 1
-        speed = 2 * _shock_flux_factor_quantum(vx)
-        iszero(vy) || (speed = min(speed, 2 * _shock_flux_factor_quantum(vy)))
-        iszero(vz) || (speed = min(speed, 2 * _shock_flux_factor_quantum(vz)))
-        _, _, wa, wb = _cic_sbp(ps.x[1][p], sh.s.dx, sh.s.n)
-        iszero(wa) ||
-            (minimum_quantum = min(minimum_quantum, base + speed + _shock_flux_factor_quantum(wa)))
-        iszero(wb) ||
-            (minimum_quantum = min(minimum_quantum, base + speed + _shock_flux_factor_quantum(wb)))
-    end
-    return minimum_quantum == typemax(Int) ? nothing : minimum_quantum
-end
-
-function _shock_flux_float32_product_error(value::Float32)
-    # A contribution has at most seven normal rounded operations. Expressing
-    # gamma(7) relative to its stored value gives 7u/(1-14u). Float64 bounds
-    # avoid the loose Float32 count-times-total estimate on large populations.
-    u = 2.0^-24
-    factor = nextfloat((7u) / (1 - 14u))
-    return nextfloat(factor * abs(Float64(value)))
-end
-
-function _shock_flux_float32_sum_error(result::Float32)
-    # Half the upward Float32 ULP bounds rounding, including subnormal sums.
-    # It is exactly representable in Float64; overflow requests exact replay.
-    return isfinite(result) ? 0.5 * Float64(eps(result)) : Inf
-end
-
 # ---------------------------------------------------------------- 1D boundary energy flux
 
 """
@@ -111,278 +32,59 @@ x=Lx and the reflecting-wall node x=0):
   with the same CIC/H-norm as the moments; without `ps` it falls back to the
   bulk-only fluid estimate `½ n (u_x²+u_y²) u_x` (no ion thermal flux).
 * `enthalpy`  — the electron ENTHALPY flux `γ_e/(γ_e−1)·p_e·u_x` = internal
-  energy `p_e/(γ_e−1)·u_x` plus pressure work `p_e·u_x` (the term previously
-  omitted). Non-finite for the isothermal limit γ_e→1: the enthalpy density
-  `p_e/(γ_e−1)` itself diverges there (unlike `energy_budget`, whose isothermal
-  total closes via the free energy `T_e ∫ n ln n dV`).
-* `total`     — `magnetic .+ kinetic .+ enthalpy`.
+  energy `p_e/(γ_e−1)·u_x` plus pressure work `p_e·u_x`.
+* `total`     — the sum of the three.
 
 Sign convention: positive = energy carried in +x. Inflowing upstream plasma
 (u_x<0) carries energy in −x (toward the wall), so its inflow entries are
 negative.
 
-Finite Float32/Float64 kinetic and enthalpy components retain the complete
-stored factors when intermediate arithmetic loses range. Particle flux also
-retains the complete nodal sum, CIC weights and SBP normalization. Certified
-ordinary cases preserve the existing operation order; these are not promised
-to be single-rounded. When the total is outside the certified normal range,
-its magnetic, kinetic and enthalpy terms retain their complete stored inputs
-through the final addition and rounding. Component outputs keep their own
-rounding; ordinary totals preserve component-addition order.
+Each result is computed exactly from the stored fields and particles and rounded
+once. The boundary fields and all particles must be finite.
 """
 function boundary_energy_flux(
     sh::PerpShock{T};
     ps::Union{Nothing,ParticleSet{1,T}} = nothing,
 ) where {T}
-    N = sh.s.n
-    γe = sh.γe
-    # electron enthalpy flux  h_e = γe/(γe−1) · p_e · u_x  (internal energy + p·u work)
-    enth(i) = _shock_electron_enthalpy_flux(γe, sh.pe[i], sh.ux[i])
-    # magnetic / Poynting flux S_x = E_y B_z at each boundary
-    mag_inflow = sh.Ey[N] * sh.Bz[N]
-    mag_wall = sh.Ey[1] * sh.Bz[1]
-    enth_inflow = enth(N)
-    enth_wall = enth(1)
-    ion_error = 0.0
-    exact_nodes = nothing
-    if ps === nothing
-        # bulk-only ion kinetic flux ½ n |u|² u_x (ion thermal flux needs the ions)
-        bulk(i) = _shock_bulk_energy_flux(sh.n[i], sh.ux[i], sh.uy[i])
-        kin_inflow = bulk(N)
-        kin_wall = bulk(1)
-    else
-        # full kinetic-ion energy flux Σ_p w ½|v|² v_x (bulk + thermal) at the boundary
-        state = _shock_ion_flux_state(sh, ps)
-        Fe, ion_error, exact_nodes = state.flux, state.error, state.exact
-        kin_inflow = Fe[N]
-        kin_wall = Fe[1]
+    _require_valid_gamma(sh.γe, T)
+    if ps !== nothing
+        _require_finite_real_sequence("particle positions", ps.x[1])
+        for (name, v) in zip(("vx", "vy", "vz"), ps.v)
+            _require_finite_real_sequence("particle velocities $name", v)
+        end
+        _require_finite_real_sequence("particle weights", ps.weight)
     end
-    magnetic = (mag_inflow, mag_wall)
-    kinetic = (kin_inflow, kin_wall)
-    enthalpy = (enth_inflow, enth_wall)
-    total = (
-        _shock_total_flux(sh, ps, N, mag_inflow, kin_inflow, enth_inflow, ion_error, exact_nodes),
-        _shock_total_flux(sh, ps, 1, mag_wall, kin_wall, enth_wall, ion_error, exact_nodes),
-    )
-    return (; magnetic, kinetic, enthalpy, total)
+    inflow, wall = _node_energy_flux(sh, ps, sh.s.n), _node_energy_flux(sh, ps, 1)
+    return map(tuple, inflow, wall)
 end
 
-# Full kinetic-ion energy-flux density Σ_p w·½|v|²·v_x deposited on the SBP grid
-# (the same CIC stencil + H-norm as deposit_moments!), returned as a length-N
-# vector. CIC's partition of unity makes Σ_i H[i]·F[i] = Σ_p w·½|v|²·v_x exactly.
-function _ion_energy_flux(sh::PerpShock{T}, ps::ParticleSet{1,T}) where {T}
-    return _shock_ion_flux_state(sh, ps).flux
+# The energy fluxes at one node. Only the final values are rounded.
+function _node_energy_flux(sh::PerpShock{T}, ps, node) where {T}
+    fields = (sh.Ey[node], sh.Bz[node], sh.pe[node], sh.n[node], sh.ux[node], sh.uy[node])
+    all(isfinite, fields) || throw(ArgumentError("shock fields must be finite at both boundaries"))
+    Ey, Bz, pe, n, ux, uy = map(_exact_rational, fields)
+    γe = _exact_rational(sh.γe)
+    magnetic = Ey * Bz
+    kinetic = ps === nothing ? n * (ux^2 + uy^2) * ux / 2 : _ion_energy_flux(sh, ps, node)
+    enthalpy = γe / (γe - 1) * pe * ux
+    total = magnetic + kinetic + enthalpy
+    return map(value -> _from_exact(T, value), (; magnetic, kinetic, enthalpy, total))
 end
 
-function _shock_ion_flux_state(sh::PerpShock{T}, ps::ParticleSet{1,T}) where {T}
-    N, dx = sh.s.n, sh.s.dx
-    acc = zeros(T, N)::Vector{T}
-    xp, vx, vy, vz, w = ps.x[1], ps.v[1], ps.v[2], ps.v[3], ps.weight
-    _require_finite_real_sequence("particle positions", xp)
-    _require_finite_real_sequence("particle velocities vx", vx)
-    _require_finite_real_sequence("particle velocities vy", vy)
-    _require_finite_real_sequence("particle velocities vz", vz)
-    _require_finite_real_sequence("particle weights", w)
-    eligible = (T === Float32 || T === Float64) && all(x -> isfinite(x) && x > 0, sh.s.H)
-    normal = true
-    absolute = zero(T)
-    wide_error = 0.0
-    @inbounds for p in eachindex(w)
-        a, b, wa, wb = _cic_sbp(xp[p], dx, N)
-        x2, y2, z2 = vx[p]^2, vy[p]^2, vz[p]^2
-        speed2 = x2 + y2 + z2
-        half = T(0.5) * speed2
-        directed = half * vx[p]
-        flux = directed * w[p]
-        ca, cb = wa * flux, wb * flux
-        left_a = acc[a]
-        acc[a] = left_a + ca
-        result_a = acc[a]
-        left_b = acc[b]
-        acc[b] = left_b + cb
-        result_b = acc[b]
-        if eligible
-            normal &=
-                _kinetic_normal_product(vx[p], vx[p], x2) &&
-                _kinetic_normal_product(vy[p], vy[p], y2) &&
-                _kinetic_normal_product(vz[p], vz[p], z2) &&
-                isfinite(speed2) &&
-                _kinetic_normal_product(T(0.5), speed2, half) &&
-                _kinetic_normal_product(half, vx[p], directed) &&
-                _kinetic_normal_product(directed, w[p], flux) &&
-                _kinetic_normal_product(wa, flux, ca) &&
-                _kinetic_normal_product(wb, flux, cb)
-            absolute += abs(ca)
-            absolute += abs(cb)
-            if T === Float32 && normal
-                wide_error = nextfloat(wide_error + _shock_flux_float32_product_error(ca))
-                wide_error = nextfloat(wide_error + _shock_flux_float32_sum_error(result_a))
-                wide_error = nextfloat(wide_error + _shock_flux_float32_product_error(cb))
-                wide_error = nextfloat(wide_error + _shock_flux_float32_sum_error(result_b))
-            end
-        end
-    end
-    if !eligible || (normal && iszero(absolute))
-        @inbounds for i = 1:N
-            acc[i] /= sh.s.H[i]
-        end
-        return _ShockIonFluxState(acc, eligible ? 0.0 : Inf, nothing)
-    end
-    # For Float64, each contribution has at most seven rounded operations before at most
-    # 2Np additions. The shared bound adds four to its count, so 2Np+4 leaves
-    # a full operation of slack and includes the positive absolute reduction.
-    error = if !normal || !isfinite(absolute)
-        Inf
-    elseif T === Float32
-        wide_error
-    else
-        _kinetic_energy_error_bound(absolute, 2Int128(length(w)) + 4)
-    end
-    uncertain = false
-    minimum_quantum = nothing
-    @inbounds for i = 1:N
-        raw, norm = acc[i], sh.s.H[i]
-        lower = prevfloat(abs(raw) - error)
-        upper = nextfloat(abs(raw) + error)
-        upper_ok = isfinite(nextfloat(T(upper / norm)))
-        lower_ok = lower > 0 && prevfloat(lower / norm) >= floatmin(T)
-        if normal && upper_ok && !lower_ok && !iszero(raw)
-            minimum_quantum === nothing && (minimum_quantum = _shock_flux_quantum(sh, ps))
-            # Every complete term and rounded binary intermediate is a multiple
-            # of this dyadic quantum. It excludes a nonzero subnormal result
-            # after normalization even when the global error bound is loose.
-            # Computed zero still takes the exact path to check cancellation.
-            _, norm_exponent = frexp(norm)
-            lower_ok =
-                minimum_quantum !== nothing &&
-                minimum_quantum - norm_exponent >= exponent(floatmin(T))
-        end
-        certified = lower_ok && upper_ok
-        acc[i] = certified ? raw / norm : T(NaN)
-        uncertain |= !certified
-    end
-    uncertain || return _ShockIonFluxState(acc, Float64(error), nothing)
-    # NaN marks only a private, uncertified output node. A lazy dictionary
-    # avoids exact-allocation overhead for untouched zero nodes.
-    exact = nothing
-    @inbounds for p in eachindex(w)
-        a, b, wa, wb = _cic_sbp(xp[p], dx, N)
-        need_a = isnan(acc[a]) && !iszero(wa)
-        need_b = isnan(acc[b]) && !iszero(wb)
-        (need_a || need_b) && !iszero(w[p]) && !iszero(vx[p]) || continue
-        value = _shock_exact_particle_flux(w[p], vx[p], vy[p], vz[p])
-        exact === nothing && (exact = Dict{Int,Rational{BigInt}}())
-        for (i, coefficient, needed) in ((a, wa, need_a), (b, wb, need_b))
-            needed || continue
-            exact[i] = get(exact, i, zero(Rational{BigInt})) + Rational{BigInt}(coefficient) * value
-        end
-    end
-    if exact === nothing
-        @inbounds for i = 1:N
-            isnan(acc[i]) && (acc[i] = zero(T))
-        end
-        return _ShockIonFluxState(acc, isfinite(error) ? Float64(error) : 0.0, nothing)
-    end
-    zero_value = zero(Rational{BigInt})
-    @inbounds for i = 1:N
-        isnan(acc[i]) || continue
-        value = exact === nothing ? zero_value : get(exact, i, zero_value)
-        acc[i] = iszero(value) ? zero(T) : _from_exact(T, value / Rational{BigInt}(sh.s.H[i]))
-    end
-    return _ShockIonFluxState(acc, isfinite(error) ? Float64(error) : 0.0, exact)
-end
-
-_shock_exact_bulk_flux(n, ux, uy) =
-    Rational{BigInt}(n) * (Rational{BigInt}(ux)^2 + Rational{BigInt}(uy)^2) * Rational{BigInt}(ux) /
-    2
-_shock_exact_enthalpy_flux(gamma, pressure, ux) =
-    Rational{BigInt}(gamma) * Rational{BigInt}(pressure) * Rational{BigInt}(ux) /
-    (Rational{BigInt}(gamma) - 1)
-_shock_exact_particle_flux(w, vx, vy, vz) =
-    Rational{BigInt}(w) *
-    (Rational{BigInt}(vx)^2 + Rational{BigInt}(vy)^2 + Rational{BigInt}(vz)^2) *
-    Rational{BigInt}(vx) / 2
-
-function _shock_zero_boundary_ion_flux(sh, ps, node)
-    for p in eachindex(ps.weight)
-        (iszero(ps.weight[p]) || iszero(ps.v[1][p])) && continue
-        a, b, wa, wb = _cic_sbp(ps.x[1][p], sh.s.dx, sh.s.n)
-        ((a == node && !iszero(wa)) || (b == node && !iszero(wb))) && return false
-    end
-    return true
-end
-
-function _shock_exact_boundary_ion_flux(sh, ps, node)
+# Exact Σ_p w·½|v|²·v_x of the ions at one node, with the CIC weights and the SBP norm
+# of `deposit_moments!`.
+function _ion_energy_flux(sh::PerpShock, ps::ParticleSet{1}, node)
+    Q = _exact_rational
+    vx, vy, vz = ps.v
     total = zero(Rational{BigInt})
     for p in eachindex(ps.weight)
-        (iszero(ps.weight[p]) || iszero(ps.v[1][p])) && continue
         a, b, wa, wb = _cic_sbp(ps.x[1][p], sh.s.dx, sh.s.n)
-        need_a, need_b = a == node && !iszero(wa), b == node && !iszero(wb)
-        (need_a || need_b) || continue
-        value = _shock_exact_particle_flux(ps.weight[p], ps.v[1][p], ps.v[2][p], ps.v[3][p])
-        need_a && (total += Rational{BigInt}(wa) * value)
-        need_b && (total += Rational{BigInt}(wb) * value)
+        a == node || b == node || continue
+        share = (a == node) * Q(wa) + (b == node) * Q(wb)
+        speed2 = Q(vx[p])^2 + Q(vy[p])^2 + Q(vz[p])^2
+        total += share * Q(ps.weight[p]) * speed2 * Q(vx[p]) / 2
     end
-    return total / Rational{BigInt}(sh.s.H[node])
-end
-
-function _shock_total_flux(
-    sh::PerpShock{T},
-    ps,
-    i,
-    magnetic,
-    kinetic,
-    enthalpy,
-    ion_error,
-    exact_nodes,
-) where {T}
-    ordinary = magnetic + kinetic + enthalpy
-    (T === Float32 || T === Float64) || return ordinary
-    gamma, pressure, ux, ey, bz = sh.γe, sh.pe[i], sh.ux[i], sh.Ey[i], sh.Bz[i]
-    all(isfinite, (gamma, pressure, ux, ey, bz)) && gamma != one(T) || return ordinary
-    if ps === nothing
-        all(isfinite, (sh.n[i], sh.uy[i])) || return ordinary
-    else
-        all(x -> isfinite(x) && x > 0, sh.s.H) || return ordinary
-    end
-    factors = _shock_flux_factor_range_certified(T, (gamma, gamma - one(T), pressure, ux, ey, bz))
-    if ps === nothing
-        factors &= _shock_flux_factor_range_certified(T, (sh.n[i], sh.uy[i]))
-    end
-    if factors && all(isfinite, (magnetic, kinetic, enthalpy, ordinary))
-        absolute = abs(magnetic) + abs(kinetic) + abs(enthalpy)
-        if iszero(absolute) && (ps === nothing || _shock_zero_boundary_ion_flux(sh, ps, i))
-            return ordinary
-        end
-        # Four component operations and two additions fit within k=8, including
-        # the positive absolute reduction. Add the independent ion error when
-        # the particle component comes from a longer deposited reduction.
-        error = Float64(_kinetic_energy_error_bound(absolute, Int128(4)))
-        if ps !== nothing
-            normalization_error = nextfloat(0.5 * Float64(eps(kinetic)))
-            particle_error =
-                nextfloat(nextfloat(ion_error / Float64(sh.s.H[i])) + normalization_error)
-            error = nextfloat(error + particle_error)
-        end
-        lower = prevfloat(abs(Float64(ordinary)) - error)
-        upper = nextfloat(abs(Float64(ordinary)) + error)
-        if lower >= floatmin(T) && isfinite(nextfloat(T(upper)))
-            return ordinary
-        end
-    end
-    complete_kinetic = if ps === nothing
-        _shock_exact_bulk_flux(sh.n[i], ux, sh.uy[i])
-    elseif exact_nodes !== nothing && haskey(exact_nodes, i)
-        exact_nodes[i] / Rational{BigInt}(sh.s.H[i])
-    else
-        _shock_exact_boundary_ion_flux(sh, ps, i)
-    end
-    value =
-        Rational{BigInt}(ey) * Rational{BigInt}(bz) +
-        complete_kinetic +
-        _shock_exact_enthalpy_flux(gamma, pressure, ux)
-    iszero(value) && return iszero(ordinary) ? ordinary : zero(T)
-    return _from_exact(T, value)
+    return total / Q(sh.s.H[node])
 end
 
 # ---------------------------------------------------------------- 2D surface spectrum

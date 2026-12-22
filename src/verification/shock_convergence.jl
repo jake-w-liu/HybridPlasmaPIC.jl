@@ -22,51 +22,25 @@
 # to make the Mach sweep + convergence demonstration a single, testable call.
 
 """
-    mach_sweep(; MAs=[1.2, 2.0, 4.0, 6.0], N=512, Lx=120.0, Te=0.125, γe=5/3,
-                 vthi=0.35, η=0.02, nppc=32, nsteps=600, seed=1)
+    mach_sweep(; MAs=[1.2, 2.0, 4.0, 6.0], nppc=32, nsteps=600, kwargs...)
         -> Vector{NamedTuple}
 
 Run [`run_perp_shock`](@ref) once for each upstream Alfvén Mach number in `MAs`,
-forwarding the shared keyword arguments, and return the per-`MA` diagnostic
-NamedTuples (each augmented with its input `MA`). The default `MAs` covers the
+and return the per-`MA` diagnostic NamedTuples (each augmented with its input
+`MA`). This is [`perp_shock_sweep`](@ref) with fewer particles and steps, and it
+forwards all other keyword arguments. The default `MAs` covers the
 full 1-D `M_A = 1.2, 2, 4, 6` perpendicular-shock set.
 
 Each element is the full `run_perp_shock` result
-`(; MA, n2, Bz2, Vs, X_rh, frozen_ratio, reflected_fraction, M_real, xf)`. The
+`(; MA, n2, Bz2, Vs, X_rh, frozen_ratio, reflected_fraction, reflected_flux,
+M_real, xf)`. The
 supercritical runs (`M_A ≥ 2`) form a real, flux-frozen shock: the frozen-in
 ratio `(Bz2/B0)/n2 ≈ 1` and the downstream compression sits in `2 < n2 < 4`
 (above the weak limit, below the strong-shock fluid ceiling). `nsteps`/`nppc`/`N`
 are kept modest by default so the whole sweep runs in a few seconds.
 """
-function mach_sweep(;
-    MAs = [1.2, 2.0, 4.0, 6.0],
-    N::Integer = 512,
-    Lx::Real = 120.0,
-    Te::Real = 0.125,
-    γe::Real = 5 / 3,
-    vthi::Real = 0.35,
-    η::Real = 0.02,
-    nppc::Integer = 32,
-    nsteps::Integer = 600,
-    seed::Integer = 1,
-)
-    out = NamedTuple[]
-    for MA in MAs
-        r = run_perp_shock(;
-            MA = MA,
-            N = Int(N),
-            Lx = Lx,
-            Te = Te,
-            γe = γe,
-            vthi = vthi,
-            η = η,
-            nppc = Int(nppc),
-            nsteps = Int(nsteps),
-            seed = Int(seed),
-        )
-        push!(out, (; MA = Float64(MA), r...))
-    end
-    return out
+function mach_sweep(; MAs = [1.2, 2.0, 4.0, 6.0], nppc = 32, nsteps = 600, kwargs...)
+    return perp_shock_sweep(Float64.(MAs); nppc, nsteps, kwargs...)
 end
 
 """
