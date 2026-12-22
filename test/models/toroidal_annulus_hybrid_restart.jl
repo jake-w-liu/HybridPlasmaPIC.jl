@@ -97,7 +97,9 @@ end
         "already has an active operation" => (st, _) -> st._busy[] = true,
         "bath phase differs from its contacts" => (st, _) -> st.pressure_bath = nothing,
         "fixed population layout changed" => (_, ions) -> pop!(ions),
+        "radius cache changed" => (st, _) -> st.mesh.r[2] += 1,
         "fixed configuration changed" => (st, _) -> st._weights[1][1] *= 2,
+        "fixed configuration changed" => (st, _) -> st.pressure_reservoir[2][1] *= 2,
         "owner/component/count binding" => (_, ions) -> ions[1] = deepcopy(ions[1]),
         "positive q/m and nonnegative weights" => (_, ions) -> ions[1].v[1][1] = NaN,
         "leaves its admitted radial interval" => (_, ions) -> ions[1].x[1][1] = 1,
@@ -157,6 +159,7 @@ end
     # A new start accepts other fields and ions, as long as the scheme can represent them.
     scale!(st, ions, factor) = foreach(a -> a .*= factor, (st.beta..., ions[1].v..., ions[2].v...))
     starts = (
+        "positive q/m and nonnegative weights" => (_, ions) -> ions[1].v[1][1] = NaN,
         "primary field/pressure stage is invalid" => (st, _) -> st.fields.pe[1] = -1,
         "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
         "Ohm field underflows as a whole" =>
@@ -279,8 +282,13 @@ end
     end
     build(ions = [marker()]; options...) =
         () -> ToroidalAnnulusHybridPIC(mesh, ions; options...)
-    faces(inner, others...) =
-        () -> H._tah_reservoirs_at_initialization((inner, others...), PROFILE, mesh)
+    reservoirs(setting, pressure = PROFILE) =
+        H._tah_reservoirs_at_initialization(setting, pressure, mesh)
+    faces(inner, others...) = () -> reservoirs((inner, others...))
+    # Indices that start at two.
+    from_two(count) = Base.IdentityUnitRange(2:(count+1))
+    bent = deepcopy(mesh)
+    bent.r[2] += 1
     vacuum = toroidal_annulus_vacuum_flux(mesh)
     # A constant flux function with F = 1 has the field of the default.
     pressure = (psi = [-1.0, 1.0], values = [0.5, 0.5])
@@ -290,12 +298,13 @@ end
     @test all(==(0.5), imported.fields.pe) && all(==(0.0), default.fields.pe)
     @test build(; pe0 = zeros(3, 5, 3))().fields.pe == default.fields.pe
     pe = reshape(collect(1.0:45.0), 3, 5, 3)
-    traces = H._tah_reservoirs_at_initialization(:initial_trace, pe, mesh)
-    @test traces == (pe[1, :, :], pe[3, :, :])
+    @test reservoirs(:initial_trace, pe) == (pe[1, :, :], pe[3, :, :])
     check_inputs(
         "requires grid-precision EvolvingElectrons" =>
             build(; closure = EvolvingElectrons{Float32}(2)),
+        "radius cache changed" => () -> ToroidalAnnulusHybridPIC(bent, [marker()]),
         "requires at least one population" => build([]),
+        "offset arrays are not supported" => build(view([marker(), marker()], from_two(1))),
         "require grid-precision ordinary 3D host" => build([ParticleSet{3,Float32}(1)]),
         "positive q/m and nonnegative weights" => build([marker(; q = 0)]),
         "positive q/m and nonnegative weights" => build([marker(; m = 0)]),
@@ -318,6 +327,8 @@ end
         "below one with positive allowance" => build(; refresh_rtol = 1.0),
         "geometry roles overlap" => build(; beta0 = vacuum[[1, 1, 3]]),
         "pressure reservoirs require two faces" => faces(0.0),
+        "offset arrays are not supported" => () -> reservoirs(from_two(2)),
+        "offset arrays are not supported" => faces(0.0, view([PROFILE; PROFILE], from_two(5), :)),
         "requires a scalar, face matrix or finite bath" => faces(0.0, "1"),
         "must match the transverse nodes" => faces(0.0, PROFILE'),
         "reservoir values must be real" => faces(0.0, PROFILE .+ 0im),

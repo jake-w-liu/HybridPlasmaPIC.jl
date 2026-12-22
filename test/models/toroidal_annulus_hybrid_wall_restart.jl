@@ -88,8 +88,11 @@ end
             st -> contact!(st, 1; specific_velocity_rounding_work = 1),
         run => "stationary heat differs from its face law" => hotter!,
         run => "completed wall history differs" => st -> wall!(st; count = (3, 2)),
-        run => "opening receipt differs" =>
-            st -> history!(st; opening_wall = (; opening(st)..., count = (-1, 0))),
+        (
+            run => "opening receipt differs" =>
+                st -> history!(st; opening_wall = (; opening(st)..., count)) for
+            count in ((-1, 0), (1, 0))
+        )...,
         run => "opening reaction has no recorded contacts" =>
             st -> history!(st; opening_axial_impulse = (Q(1), Q(0))),
         run => "axial reaction or mechanical work differs" =>

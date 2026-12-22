@@ -45,7 +45,7 @@ const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature =
 const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
 
 # Electrons come from a finite bath inside and from a pressure profile outside. Every test uses
-# this type of model, because each further type costs a minute of compilation.
+# these two kinds of reservoirs, because the model is compiled again for each other pair.
 function plasma(mesh = annulus(); field = curled, pressure = uneven, tracers = false, options...)
     ions = [ParticleSet{3,Float64}(30; q = k, m = 2k - 1) for k = 1:2]
     for (k, p) in enumerate(ions)
