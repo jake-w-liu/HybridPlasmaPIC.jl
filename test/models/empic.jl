@@ -105,6 +105,11 @@ end
     end
     seed = map(copy, electric(es))
     init_empic!(es, species...)
+    # A population may grow between two steps. Two halves of a particle act like the whole one.
+    for ps in species
+        ps.weight ./= 2
+        append_particles!(ps, ps)
+    end
     E, B, start = map(copy, electric(es)), map(copy, magnetic(es)), deepcopy(species)
     @test deviation(E, charge(), curl(seed, g), hidden.(seed), g) <= tolerance
     step_empic!(es, species..., h)

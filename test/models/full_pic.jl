@@ -35,15 +35,17 @@ end
 const GRIDS =
     [(Float64, (4,)), (Float64, (4, 4)), (Float64, (5,)), (Float64, (6,)), (Float32, (4,))]
 @testset "The longitudinal parts of E and J are exact, $T on $n cells" for (T, n) in GRIDS
-    rng, high = Xoshiro(5), exponent(floatmax(T))
+    rng, high, tiny = Xoshiro(5), exponent(floatmax(T)), nextfloat(zero(T))
+    low = exponent(tiny) + 10
     # Exponents of the amplitudes, of the length of the domain and of the time step.
     scales = [
         (0, 0, 0),
-        (high - 8, 0, 0),
-        (8 - high, 0, 0),
+        (high - 5, 0, 0),
+        (low, 0, 0),
         (0, high - 5, 0),
         (0, 4 - high, 0),
         (0, 0, 4 - high),
+        (low, high - 5, 0),
     ]
     # Only on four cells can the reference tell that a uniform field has no other modes. In all
     # other fields the first cell holds most of the amount. A random sum could be so small that
@@ -53,19 +55,22 @@ const GRIDS =
         field(peak = 8) = ldexp.(1 .+ spread .* (peak .* most .+ randn(rng, T, n)), a)
         g, dt = FourierGrid(n, ldexp.(T.((2, 3))[1:length(n)], l)), ldexp(one(T), t)
         F, before, after = seed .* (field(), field(), field()), field(), field(24)
-        # An extreme result is rounded only once, if the transform on four cells is exact.
+        # An extreme result is rounded only once.
         function near(result, F, source, extreme; keep)
-            tolerance = !extreme ? 8eps(T) : n == (4,) ? 0 : eps(T)
             expected = projected(F, source, g; keep)
-            return largest(map((x, y) -> x .- y, result, expected)) <= tolerance * largest(expected)
+            defect = largest(map((x, y) -> x .- y, result, expected))
+            return defect <= (extreme ? tiny : 8eps(T) * largest(expected))
         end
         lost, none = (Q.(before) .- Q.(after)) ./ Q(dt), zero(before)
         E = H._spectral_divergence_project!(map(copy, F), before, g)
         @test near(E, F, before, a != 0 || seed == 0 && l != 0; keep = true)
         B = H._spectral_divergence_project!(map(copy, F), nothing, g)
         @test near(B, F, none, a != 0; keep = true)
-        J = H._empic_correct_current!(map(similar, F), F, before, after, g, dt)
-        @test near(J, F, lost, a != 0 || seed == 0 && (l, t) != (0, 0); keep = false)
+        # The second current has only one component, and the charge does not change.
+        for (raw, final, source) in ((F, after, lost), ((none, F[2], none), before, none))
+            J = H._empic_correct_current!(map(similar, F), raw, before, final, g, dt)
+            @test near(J, raw, source, a != 0 || seed == 0 && (l, t) != (0, 0); keep = false)
+        end
 
         length(n) == 1 || continue
         es, mean, background = EMPIC1D(g, 1), first(F[1]), first(after)
@@ -76,10 +81,17 @@ const GRIDS =
         # current could be so large that rounding removes all other modes.
         reverse!(copyto!(es.rho_np1, before))
         H._esirkepov_Jx!(es, zero(mean), dt)
-        @test charge_conservation_residual(es, dt) <= 16eps(T)
-        for (offset, source) in ((nothing, before), (background, Q(background) .- Q.(before)))
-            Ex = H._em_1d_poisson!(similar(before), before, g, offset, nothing)
-            @test near((Ex,), (none,), source, (a, l) != (0, 0); keep = true)
+        @test charge_conservation_residual(es, dt) <= 16max(eps(T), tiny / largest((es.Jx,)))
+        # The caller may prescribe the mean and the alternating part, which no charge determines.
+        parts = first(F[1], 2 - isodd(only(n)))
+        kept = [parts[mod1(i, length(parts))] for i = 1:only(n)]
+        sources = (
+            (nothing, before, nothing, none),
+            (background, Q(background) .- Q.(before), Q.(parts), kept),
+        )
+        for (offset, source, modes, extra) in sources
+            Ex = H._em_1d_poisson!(similar(before), before, g, offset, nothing, modes)
+            @test near((Ex,), (extra,), source, (a, l) != (0, 0); keep = true)
         end
     end
 end
@@ -153,21 +165,42 @@ const CASES = ((EMPIC1D, Float64, (4,)), (EMPIC1D, Float32, (4,)), (EMPIC, Float
         size = largest((delta,)) + Q(dt) * largest(reach(J))
         @test near(charge_conservation_residual(es, dt), residual, (1 + residual) * size / scale)
     end
+    # Only the sum E - dt*J is in the range, not dt*J.
+    full, huge = Model(FourierGrid(n, T.(n)), 1), floatmax(T)
+    foreach(f -> fill!(f, huge), (stored(full)[1]..., stored(full)[3]...))
+    advance!(full, centre!(full, one(T)), one(T), T(3 / 2))
+    @test all(f -> all(==(-huge / 2), f), stored(full)[1])
 end
 
-@testset "A population is kicked like its single particles, $Model" for Model in (EMPIC1D, EMPIC)
-    rng, g, count = Xoshiro(12), cells(Model), 0
-    ps = ParticleSet{length(g.n),Float64}(4; q = -1)
+@testset "A derivative keeps the numbers of every size" begin
+    # On four cells a value affects only its two neighbours, which do not feel the other values.
+    # The transform refuses a number below 2^-140 next to the largest ones.
+    es, huge = EMPIC1D(FourierGrid((4,), (2.0f0,)), 1), floatmax(Float32) / 8
+    @test all(-139:exponent(huge)) do x
+        es.Ey .= [huge, ldexp(1.0f0, x), -huge, 0]
+        centre!(es, 2.0f0)
+        expected = -slope(Q.(es.Ey), 1, es.g)
+        all(abs.(es.Bzc .- expected) .<= 4eps(Float32) .* abs.(expected) .+ nextfloat(0.0f0))
+    end
+    # A mean over two stages contains the parts of both, each with its own scale.
+    stages = map(scale -> (; electric = [[(ones(4), Q(scale))]]), (4, 8))
+    parts = H._empic_weighted_derivative(stages, (Q(1 // 4), Q(3 // 4)), :electric, 1)
+    @test parts == [(ones(4), 1), (ones(4), 6)]
+end
+
+@testset "A population moves like its single particles, $Model" for Model in (EMPIC1D, EMPIC)
+    rng, g, D = Xoshiro(12), cells(Model), Model === EMPIC1D ? 1 : 2
+    ps = ParticleSet{D,Float64}(4; q = -1)
     factor = H._validated_boris_factor(ps)
-    while count < 200
+    for _ = 1:200
         # The exponents of the time step and of the velocity. The fields turn the particle by an
-        # angle near one and change its velocity by about as much as it has.
-        t, v = rand(rng, -1000:1000), rand(rng, -1000:1000)
-        -1000 <= v - t <= 1000 || continue
-        count += 1
-        dt, c = ldexp(1.0, t), ldexp(4.0, v)
-        numbers(x) = ldexp.(2 .* rand(rng, 4) .- 1, x)
-        velocity, E, B = map(x -> ntuple(_ -> numbers(x), 3), (v, v - t, -t))
+        # angle near one and change its velocity by about as much as it has, if their numbers
+        # exist. A component can be much smaller than the others.
+        t, v = rand(rng, -1015:1015), rand(rng, -1060:1015)
+        e = clamp(v - t, -1060, 1015)
+        dt, c = ldexp(1.0, t), ldexp(4.0, max(v, e + t))
+        numbers(x) = ldexp.(2 .* rand(rng, 4) .- 1, x - rand(rng, (0, 300)))
+        velocity, E, B = map(x -> ntuple(_ -> numbers(x), 3), (v, e, -t))
         if Model === EMPIC1D
             foreach(f -> fill!(f, 0), (E[3], B[1], B[2]))
         end
@@ -178,8 +211,26 @@ end
             foreach(copyto!, ps.v, velocity)
             H._push_velocities!(Model(g, 1; c, relativistic), ps, fields..., dt)
             @test collect(zip(ps.v...)) == kick.(samples)
+            # The planar model has its own half step back in time. It makes a few roundings of the
+            # largest term, like the formula for all components.
+            Model === EMPIC1D || continue
+            planar = map(copy, velocity)
+            H._prime_empic1d!(planar, fields..., factor, dt, 4, relativistic, c)
+            for p = 1:4
+                single = map(F -> map(f -> f[p:p], F), (velocity, E, B))
+                term = largest((single[1]..., dt .* single[2][1], dt .* single[2][2]))
+                H._prime_leapfrog!(single..., factor, dt, 1, relativistic, c)
+                defect = largest(map((a, b) -> a[p:p] .- b, planar, single[1]))
+                @test defect <= 16eps() * term + nextfloat(0.0)
+            end
         end
     end
+    # The sum of a position and its change can be in the range although the change is not.
+    unit, mid = 2.0^1023, ntuple(_ -> zeros(4), D)
+    foreach(x -> fill!(x, unit / 2), ps.x)
+    foreach((v, moves) -> fill!(v, moves ? -unit : 0), ps.v, (true, D == 2, false))
+    H._drift_record_mid!(ps, (D == 1 ? (only(mid), 2.0, unit) : (mid, 2.0, (unit, unit)))...)
+    @test all(x -> all(==(-3 * (unit / 2)), x), ps.x) && all(x -> all(==(unit / 2), x), mid)
 end
 
 # The cells hold small differences of large charges. Each of them is rounded once.
@@ -198,6 +249,15 @@ end
     @test abs(defect) <= eps() / 4 * sum(abs, es.rho_n) <= 0.01eps()
 end
 
+@testset "The difference of the background and the electrons is rounded once" begin
+    unit, g, ps = 2.0^1023, cells(EMPIC1D), ParticleSet{1,Float64}(1; q = -1)
+    es = EMPIC1D(g, 1; n0 = unit)
+    # The density of the electrons is 5/2*unit, which exceeds the range.
+    ps.x[1][1], ps.weight[1] = g.dx[1], 5 / 4 * unit
+    init_empic!(es, ps)
+    @test es.rho_n == unit .* [1, -3 / 2, 1, 1]
+end
+
 # Exponents of E, B, c and the length of the domain. Nothing stands for a field that vanishes.
 # The squares of the fields and of c leave the range of a float, their product returns to it.
 const ENERGIES = [
@@ -209,6 +269,10 @@ const ENERGIES = [
     (nothing, nothing, 700, 900),
     (509, 0, 1, 0),
     (-30, -530, 500, 0),
+    (-100, 500, -600, 0),
+    (nothing, -300, -300, 900),
+    (400, 390, 1, -600),
+    (-700, nothing, 1, 900),
 ]
 squares(fields) = sum(f -> sum(abs2, Q.(f)), fields)
 
@@ -239,14 +303,16 @@ end
 @testset "A sum of squares is exact and its bounds hold" begin
     # 1 + 2^-24 is the middle between two numbers of type Float32. The last square decides.
     es = EMPIC1D(FourierGrid((4,), (8.0f0,)), 1)
-    es.Ex .= [1, 2.0^-12, 2.0^-60, 0]
-    @test em_field_energy(es) == nextfloat(1.0f0)
+    for (last, energy) in ((0, 1.0f0), (2.0^-60, nextfloat(1.0f0)))
+        es.Ex .= [1, 2.0^-12, last, 0]
+        @test em_field_energy(es) == energy
+    end
 
     rng = Xoshiro(8)
     for T in FLOATS
         tiny, huge = nextfloat(zero(T)), floatmax(T)
         lists = (T[tiny, huge, 0, -1], T[tiny, 3tiny, 0], T[0], ldexp.(randn(rng, T, 64), 90))
-        for f in (lists..., randn(rng, T, 64), T[1, Inf])
+        for f in (lists..., randn(rng, T, 64), T[huge, Inf])
             @test H._field_square_sum_exact((f, f)) == 2 * sum(abs2, Q.(f))
         end
     end
@@ -255,21 +321,30 @@ end
     @test H._field_square_sum_exact((many,)) == length(many) * Q(many[1])^2
 
     # A sum of n numbers has a relative error of less than n*eps.
-    lower, upper = H._field_roundoff_bounds(1.0, Int128(1000))
+    lower, upper = H._field_roundoff_bounds(4.0, Int128(1000)) ./ 4
     @test 1 - 1001eps() <= lower <= 1 - 1000eps() && 1 + 1000eps() <= upper <= 1 + 1001eps()
     @test H._field_roundoff_bounds(1.0, Int128(2)^52) === nothing
 end
 
 @testset "An alternating part and a uniform shift leave with one rounding, $T" for T in FLOATS
     tiny, huge = nextfloat(zero(T)), floatmax(T)
-    for f in (T[1, 2, -3, 5], T[huge, -huge, huge, -huge], T[huge, -1, 0, 1], T[tiny, 0, 0, 0])
+    # Without its alternating part, the second field is close to the middle between two numbers.
+    fields = (
+        T[1, 2, -3, 5],
+        T[huge, huge, eps(huge)/2^60, 2eps(huge)],
+        T[huge, -huge, huge, -huge],
+        T[huge, -1, 0, 1],
+        T[tiny, 0, 0, 0],
+    )
+    for f in fields
         modes = transform(Q.(f), -1)
         modes[3] = 0
         @test H._zero_nyquist_mode!(copy(f)) == inverse(T, modes)
     end
     @test H._zero_nyquist_mode!(T[1, 2, 4]) == [1, 2, 4]
-    cells = T[0, 0.1, -1, huge, -huge]
-    for shift in Q.((1 // 10, -1 // 10, Q(tiny) / 3, 3 * Q(huge) / 2, -3 * Q(huge) / 2))
+    # The second shift changes 1 to slightly less than the middle between two numbers.
+    cells, edge = T[0, 0.1, 1, -1, huge, -huge], Q(eps(T)) * (1 + Q(2)^-100) / 4
+    for shift in Q.((1 // 10, edge, -edge, Q(tiny) / 3, 3 * Q(huge) / 2, -3 * Q(huge) / 2))
         @test H._empic_complete_charge_shift!(copy(cells), shift) == T.(Q.(cells) .- shift)
     end
 end
@@ -294,21 +369,30 @@ end
         "leaves no normal input band" =>
             () -> H._em_normalized_derivative_parts(ones(4), g, 1, (1, 1), (-1050, 1050)),
         "midpoint buffer length" => () -> H._swap_positions_with_midpoints!(ps, (zeros(1),)),
+        "midpoint buffer length" => () -> H._drift_record_mid!(ps, (zeros(1),), 1.0, (2.0,)),
         "current work length" =>
             () -> H._empic_add_species_current!(ones3, ps, zeros(1), ones(4), g, CIC(), false),
         "satisfy |v| < c" =>
             () -> H._boris_rel_repair((0.0, 0.0, 0.0), 1.0, zeros(8)..., -1.0, 1.0, 1.0),
+        "_prime_empic1d!: input velocity" =>
+            () -> H._prime_empic1d!(ones3, ones3..., -1.0, 1.0, 1, true, 1.0),
         "electron particle count" => () -> H._ensure_empic_electron_buffers!(EMPIC(g, 1), -1),
         "ion particle count" => () -> H._ensure_empic_ion_buffers!(EMPIC(g, 1), -1),
         "supports D = 1, 2, or 3" =>
             () -> EMPIC(FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0)), 1),
     )
-    @test EMPIC(g, 1).g === g
+    # One axis and no electrons are enough.
+    @test H._ensure_empic_electron_buffers!(EMPIC(g, 1), 0).g === g
     for bad in (NaN, Inf)
         F = map(copy, ones3)
         F[1][1] = bad
         J = H._empic_correct_current!(map(copy, F), F, ones(4), ones(4), g, 1.0)
         @test !any(isfinite, J[1])
         @test !any(isfinite, H._spectral_divergence_project!(F, ones(4), g)[1])
+        es = EMPIC1D(g, 1)
+        es.rho_n[1] = bad
+        @test !all(isfinite, H._em_1d_poisson!(es.Ex, es.rho_n, g, nothing, nothing))
+        @test !all(isfinite, H._esirkepov_Jx!(es, 1.0, 1.0))
     end
+    @test all(isnan, H._zero_nyquist_mode!([NaN, 1.0, 2.0, 3.0]))
 end

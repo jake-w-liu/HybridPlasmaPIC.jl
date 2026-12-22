@@ -16,7 +16,7 @@ end
 @testset "A transfer of charge changes only the field in Gauss's law" begin
     transfers = (
         ([1, -1 / 2, -1 / 2], [-1 / 4, 1, -3 / 4]),
-        ([1, -1 / 2, 1 / 4, -3 / 4], [0, 1 / 2, 1 / 2, -1]),
+        ([1, -1 / 2, 1 / 4, -3 / 4], [0, 3 / 4, 1 / 2, -5 / 4]),
     )
     # Cells of size 2 double the field. Two of the scales lie at the ends of the number range.
     for (before, after) in transfers, scale in (1.0, 2.0^-1015, 2.0^1016)
@@ -51,6 +51,14 @@ end
     jump = empic1d_charge_jump(grid(14), fill(0.3, 14), zeros(14), repeat([1.0, -1], 7))
     @test jump.electric_after == fill(0.3, 14) && jump.impulse == zeros(14)
     @test [(mode.index, mode.charge_delta) for mode in jump.excluded.modes] == [(1, 0), (8, 1)]
+    # The record contains the change of the total charge, and what rounding leaves of the mean and
+    # of the alternating part of the impulse.
+    still, change = zeros(14), [1; 2; -2; zeros(11)]
+    jump = empic1d_charge_jump(grid(14), still, still, change; charge_atol = 1)
+    means = [sum(Q, jump.impulse), sum(Q, repeat([1, -1], 7) .* jump.impulse)] ./ 14
+    @test jump.dc_charge.change == 1 // 14
+    @test [mode.impulse for mode in jump.excluded.modes] == means
+    @test jump.excluded.impulse.residual == largest(means) > 0
 end
 
 # One particle of unit charge and mass in uniform fields. Its acceleration is E + w*B. Lengths
@@ -147,13 +155,20 @@ crossing(particle, id, direction; population = 1) =
     @test (jump.charge_before, 2 .* jump.charge_after) == (zeros(4), [-2, 1, 0, 1])
     @test largest(jump.electric_after .- field([-2, 1, 0, 1])) <= 4eps()
 
-    # A uniform background or a zero total can replace the fixed charge.
-    for options in ((; background_charge = -1 / 4), (; neutralize = true))
+    # A uniform background or a zero total can replace the fixed charge, or nothing does.
+    choices = (((; background_charge = -1 / 4), 1 / 2), ((; neutralize = true), 1 / 2), ((;), 0))
+    for (options, uniform) in choices
         E, owners = field([2, 0, 0, 0]), [[1, 1]]
-        jump = empic1d_charge_jump(g, E, [pair], owners, plan.crossings; options...)
-        @test 2 .* jump.charge_before == [3 / 2, -1 / 2, -1 / 2, -1 / 2]
+        jump = empic1d_charge_jump(g, E, [pair], owners, reverse(plan.crossings); options...)
+        @test 2 .* jump.charge_before == [2, 0, 0, 0] .- uniform
+        @test [row.particle for row in jump.crossings] == [1, 2]
         @test largest(jump.electric_after) <= 4eps()
     end
+    # The sum 2^53 + 1 is no number. The other cells take what its rounding removes.
+    crowd = particles([0, 0, 1, 2, 3], zeros(5); weight = [2.0^53, 1, 1, 1, 1])
+    density, none = [2.0^53, 5 / 4, 5 / 4, 5 / 4], empty(plan.crossings)
+    jump = empic1d_charge_jump(grid(), field(density), [crowd], nothing, none)
+    @test jump.charge_before == density
 
     # Between two nodes a particle belongs to the upper one unless its owner is known.
     E, change = field([-1, 1, 0, 0]), [crossing(2, 12, -1)]
@@ -229,6 +244,7 @@ end
         "jump requires a crossing" => complete(localize(1 / 4)),
         "jump populations differ" => complete(localize(1), [pair]),
         "particle array x1 must use one-based axes" => complete(localize(1), short),
+        "particle array x1 must use one-based axes" => event(; sets = short),
         "planar velocities and fixed rows" => complete(localize(1), tilted),
         "differ from the accepted endpoint" => complete(localize(1), [fixed, pair]),
     )

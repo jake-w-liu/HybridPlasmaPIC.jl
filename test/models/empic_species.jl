@@ -247,26 +247,31 @@ end
     end
 end
 
-# At a node, a charge feels no force of its own. Two opposite charges there with the same
-# velocity then have no effect, although each of their currents exceeds the number range.
+# At a node, a charge feels no force of its own. Opposite charges there with the same velocity
+# then have no effect, although the densities and currents of each species exceed the number
+# range. One more electron makes the field.
 @testset "Charges and currents are added over the species before rounding" begin
-    @testset "$Model" for Model in (EMPIC1D, EMPIC)
-        fields = map((0.0, floatmax() / 2)) do density
+    @testset "$Model, scalar = $scalar" for Model in (EMPIC1D, EMPIC), scalar in (false, true)
+        fields = map((0.0, 3 / 4 * floatmax())) do density
             g = cells(Model)
-            species = map([(1, density, 4), (-1, density, 4), (1, 1, 1 / 4)]) do (q, n, speed)
-                ps = ParticleSet{length(g.n),Float64}(1; q)
+            species = map([(-1, [density, density, 1]), (1, [density, density, 0])]) do (q, n)
+                ps = ParticleSet{length(g.n),Float64}(3; q)
                 foreach(fill!, ps.x, g.dx)
-                fill!(ps.v[2], speed)
-                fill!(ps.weight, n * prod(g.dx))
+                foreach(v -> v .= [4, 4, 1 / 4], ps.v[1:2])
+                ps.weight .= n .* prod(g.dx)
                 return ps
             end
-            es = Model(g, species; neutrality = :neutralize)
-            init_empic!(es, species)
-            step_empic!(es, species, 1 / 4)
-            electric(es)
+            es =
+                scalar ? Model(g, 1; mobile = true, mi = 1) :
+                Model(g, species; neutrality = :neutralize)
+            sets = scalar ? species : (species,)
+            init_empic!(es, sets...)
+            step_empic!(es, sets..., 1 / 4)
+            electric(es)[1:2]
         end
-        @test fields[1] == fields[2]
-        @test any(!iszero, fields[1][2])
+        for (ordinary, extreme) in zip(fields...)
+            @test maximum(abs, extreme .- ordinary) <= 16eps() * maximum(abs, ordinary) != 0
+        end
     end
 end
 
@@ -393,6 +398,8 @@ end
             "charge_rtol must be" => either(closed; charge_rtol = -1),
             "c must be" => either(closed; c = 0),
             "neutral total charge" => either(closed; background_charge = 0),
+            "requires its ordered species vector" => () -> init_empic!(es, species[1:2]...),
+            "requires its ordered species vector" => () -> step_empic!(es, species[1:2]..., 1),
         )
     end
 
@@ -448,7 +455,6 @@ end
         "supporting ordinary writes" => () -> EMPIC1D(es.g, read_only; closed...),
         "storage type changed" => () -> init_empic!(es, read_only),
         "require an electromagnetic collection state" => () -> step_empic!(scalar, species, 1),
-        "requires its ordered species vector" => () -> init_empic!(es, electrons, ions),
         "before stepping" => () -> step_empic!(idle, species, 1),
         "before diagnostics" => () -> electromagnetic_diagnostics(idle, species),
         "count must match mobility flags" => () -> step_empic!(es, species[1:2], 1),

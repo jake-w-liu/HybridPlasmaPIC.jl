@@ -100,6 +100,7 @@ end
         "with q = -1" => start(ions, ions),
         "with m = 1" => start(particles(; q = -1, m = 2), ions),
         "with q = 1" => start(electrons, electrons),
+        "with m > 0" => start(electrons, particles(; m = -1)),
         "must equal the EMPIC constructor" => start(electrons, particles(; m = 5)),
         "init_empic!: particle" => start(particles(; speed = 16, q = -1), ions),
         "init_empic! ion species" => start(electrons, particles(; speed = 16, m = 4)),
