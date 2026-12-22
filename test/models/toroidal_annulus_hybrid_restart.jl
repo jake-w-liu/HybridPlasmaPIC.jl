@@ -5,7 +5,6 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # each type of record.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
-using Base: @trace_compile as @tc
 
 const TORUS = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
 const SHAPE = (;
@@ -50,11 +49,11 @@ function change(record; changes...)
     return typeof(record)(fields...)
 end
 
-@tc @testset "A run restarts bit for bit" begin
+@testset "A run restarts bit for bit" begin
     check_restart(() -> init!(first(plasma())), st -> step!(st, st.owners, STEP))
 end
 
-@tc @testset "Steps outside the scheme change nothing" begin
+@testset "Steps outside the scheme change nothing" begin
     st, ions = advanced()
     before, report = saved_state(st, ions), deepcopy(st.last_report)
     @test step!(st, ions, 0.0) === st && isempty(differences(saved_state(st, ions), before))
@@ -73,7 +72,7 @@ end
     end
 end
 
-@tc @testset "A model that was changed by hand is refused" begin
+@testset "A model that was changed by hand is refused" begin
     run = advanced()
     report!(st; changes...) = st.last_report = change(st.last_report; changes...)
     function endpoint!(st; changes...)
@@ -170,13 +169,26 @@ end
         @test_throws message step!(init!(st, ions), ions, STEP)
     end
     @test_throws "density must be positive" init!(plasma(; weight = 0)...)
+    @test_throws "reciprocal density is outside" init!(plasma(; weight = 1e-310)...)
+    # A plasma without any energy stays at rest.
+    st, ions = run
+    st.fields.pe .= 0
+    scale!(st, ions, 0.0)
+    step!(init!(st, ions), ions, STEP)
+    @test st.step == 1 && sum(st.last_report.after) == st.initial_energy == 0
+    @test H._checkpoint_state(st).initial_energy == 0
 end
 
-@tc @testset "A damaged state is refused" begin
+@testset "A damaged state is refused" begin
     st, _ = advanced()
     state, before = H._checkpoint_state(st), saved_state(st)
     alias = unsafe_wrap(Array, pointer(st.beta[1]), (3, 5, 3))
     ions(s; changes...) = (; species = [merge(s.species[1], values(changes)), s.species[2]])
+    function wider(s)
+        last_endpoint = change(s.last_endpoint; divergence_tolerance = 1)
+        last_report = change(s.last_report; endpoint = last_endpoint)
+        return merge(s, (; last_endpoint, last_report))
+    end
     damages = (
         "keys/schema do not match" => s -> s[(:integrator, :schema)],
         "unsupported annular checkpoint family" => s -> merge(s, (; schema = 0)),
@@ -187,33 +199,50 @@ end
         "population factors/count/weights" => s -> merge(s, ions(s; q = 2.0)),
         "saved turns must be half-open" => s -> (s.species[1].x[2][1] = 1; s),
         "field precision/storage differs" => s -> merge(s, (; beta = Array{Float32}.(s.beta))),
-        "require finite matching arrays" => s -> (s.fields.n[1] = NaN; s),
-        "geometry roles overlap" => s -> merge(s, (; beta = s.beta[[1, 1, 3]])),
-        "retains live mutable storage" => s -> merge(s, (; beta = st.beta)),
+        "require finite matching arrays" => s -> (s.beta[2][1] = NaN; s),
+        "require finite matching arrays" => s -> (s.fields.n[1] = 0; s),
+        "require finite matching arrays" => s -> (s.fields.ninv[1] = 0; s),
+        "require finite matching arrays" => s -> (s.fields.pe[1] = -1; s),
+        "geometry roles overlap" => s -> merge(s, ions(s; x = s.species[1].x[[1, 2, 2]])),
+        "retains live mutable storage" => s -> merge(s, (; st.last_report)),
         "overlaps live public/private" => s -> merge(s, (; beta = (alias, s.beta[2:3]...))),
         "reconstruction failed its relative gate" => s -> (s.fields.E[1][1] += 1; s),
+        "failed its relative refresh gate" => s -> (s.fields.E[1][2] += 1; s),
+        "divergence source allowance" => wider,
     )
     for (message, damage) in damages
         @test_throws message H._restore_checkpoint_state!(st, damage(deepcopy(state)))
     end
+    others = deepcopy(st.owners)
+    @test_throws "owner/component/count" H._restore_checkpoint_state!(st, others, state)
+    @test isempty(differences(saved_state(st), before))
+    # A good state also replaces ions that were changed by hand.
+    p = st.owners[1]
+    foreach(array -> fill!(array, 1), H._tah_particle_arrays(p))
+    p.q = p.m = 5
+    H._restore_checkpoint_state!(st, state)
     @test isempty(differences(saved_state(st), before))
 end
 
-@tc @testset "A state names its shape and fits only an equal model" begin
+@testset "A state names its shape and fits only an equal model" begin
     # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. The profile adds 28 and the bath 1344.
+    @test H._tah_checkpoint_schema(first(plasma())) == 1 + 28 + 1344
     shapes = (
-        (;) => 1,
         (; elongation = 1.5) => 3,
         (; Z0 = 0.5) => 225,
         (; vertical_shift = 0.25) => 225,
         (; radial_shift = 0.25) => 449,
         (; triangularity = 0.25) => 5377,
     )
+    settings = Any[]
     for (shape, number) in shapes
-        @test H._tah_checkpoint_schema(first(plasma(; shape))) == number + 28 + 1344
+        st, other = first(plasma(; shape)), first(plasma(; shape = map(x -> x + 1 / 16, shape)))
+        @test H._tah_checkpoint_schema(st) == number + 28 + 1344
+        push!(settings, st._configuration, other._configuration)
     end
+    @test allunique(settings)
     state = H._checkpoint_state(init!(first(plasma(; shape = SHAPE))))
-    settings = (
+    changes = (
         ((; shape = (; SHAPE..., k => v + 1 / 16)) for (k, v) in pairs((; TORUS..., SHAPE...)))...,
         (; closure = EvolvingElectrons(2.0)),
         (; weight = 2),
@@ -225,13 +254,13 @@ end
         (; pressure_reservoir = ((; BATH..., initial_temperature = 0.5), PROFILE)),
         (; pressure_reservoir = (BATH, 2 .* PROFILE)),
     )
-    for setting in settings
+    for setting in changes
         other, _ = plasma(; shape = SHAPE, setting...)
         @test_throws "fixed geometry/source/closure" H._restore_checkpoint_state!(other, state)
     end
 end
 
-@tc @testset "Models without a valid plasma are refused" begin
+@testset "Models without a valid plasma are refused" begin
     mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS...)
     function marker(; x = 0.25, options...)
         p = ParticleSet{3,Float64}(1; options...)
@@ -249,6 +278,7 @@ end
     imported, default = build(; axisymmetric_equilibrium = equilibrium)(), build()()
     @test imported.beta == default.beta == vacuum && default.pressure_reservoir == (0, 0)
     @test all(==(0.5), imported.fields.pe) && all(==(0.0), default.fields.pe)
+    @test build(; pe0 = zeros(3, 5, 3))().fields.pe == default.fields.pe
     pe = reshape(collect(1.0:45.0), 3, 5, 3)
     traces = H._tah_reservoirs_at_initialization(:initial_trace, pe, mesh)
     @test traces == (pe[1, :, :], pe[3, :, :])
@@ -258,6 +288,7 @@ end
         "requires at least one population" => build([]),
         "require grid-precision ordinary 3D host" => build([ParticleSet{3,Float32}(1)]),
         "positive q/m and nonnegative weights" => build([marker(; q = 0)]),
+        "positive q/m and nonnegative weights" => build([marker(; m = 0)]),
         "leaves its admitted radial interval" => build([marker(; x = 1.0)]),
         "outside its logical domain" =>
             () -> H._particle_cell_position(marker(; x = 1.0), mesh, 1, 1),
@@ -273,6 +304,8 @@ end
         "div_atol must be finite and non-negative" => build(; div_atol = -1.0),
         "refresh_rtol must be finite and positive" => build(; refresh_rtol = 0.0),
         "below one with positive allowance" => build(; div_rtol = 0.0),
+        "below one with positive allowance" => build(; div_rtol = 1.0),
+        "below one with positive allowance" => build(; refresh_rtol = 1.0),
         "geometry roles overlap" => build(; beta0 = vacuum[[1, 1, 3]]),
         "pressure reservoirs require two faces" => faces(0.0),
         "requires a scalar, face matrix or finite bath" => faces(0.0, "1"),

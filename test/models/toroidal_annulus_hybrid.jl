@@ -5,7 +5,6 @@ using HybridPlasmaPIC, LinearAlgebra, Random, Test
 # code for each mesh, function and array type.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
-using Base: @trace_compile as @tc
 const Q = Rational{BigInt}
 
 const SHAPE = (; elongation = 1.5, Z0 = 0.5, vertical_shift = 0.25, radial_shift = 0.25)
@@ -36,9 +35,10 @@ function flux(mesh, field)
     return beta
 end
 
-# This field has the current (0, 0, 1/4). Its products with the metric are quadratic in r and
-# have two harmonics, so the discrete curl and gradient are exact between the walls.
-curled(x, y, z) = [x / 16 - y / 8, y / 16 + x / 8, 1 - z / 8]
+# This field has the current (0, 0, 1/4) and the divergence 1/16. Its products with the metric
+# are quadratic in r and have two harmonics, so the discrete curl and gradient are exact between
+# the walls.
+curled(x, y, z) = [x / 16 - y / 8, y / 16 + x / 8, 1 - z / 16]
 uneven(x, y, z) = 1 / 4 + z / 32 + (x^2 + y^2) / 64
 
 const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature = 1.0)
@@ -76,7 +76,10 @@ end
 # The electron volume that enters through each node of a wall.
 inflow(mesh, ue, wall) = [max(-dot(row(ue, k), outward(mesh, k)), 0) for k in wall]
 
-@tc @testset "Fields and powers follow from the ions, the flux and the pressure" begin
+# The derivative of the trigonometric interpolation between n angles.
+angular(n) = [j == k ? 0.0 : pi * (-1)^(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
+
+@testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
     st, ions = plasma(mesh)
     d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
@@ -131,6 +134,17 @@ inflow(mesh, ue, wall) = [max(-dot(row(ue, k), outward(mesh, k)), 0) for k in wa
     for name in propertynames(power)
         endswith(string(name), "defect") && @test abs(getproperty(power, name)) < tolerance
     end
+    slopes, divergence = ([-4.0 4 0; -2 0 2; 0 -4 4], angular(5), angular(3)), zeros(45)
+    for k = 1:45, c = 1:3, m = 1:size(slopes[c], 1)
+        other = CartesianIndex(ntuple(axis -> axis == c ? m : NODES[k][axis], 3))
+        divergence[k] += slopes[c][NODES[k][c], m] * d.beta[c][other]
+    end
+    J = [15 * V[k] / (NODES[k][1] == 2 ? 1 / 4 : 1 / 8) for k = 1:45]
+    @test power.divergence ≈ maximum(abs, divergence ./ J) rtol = tolerance
+    # The relative tolerance refers to the largest divergence of a flux of this size.
+    largest = sum(c -> opnorm(slopes[c], Inf) * maximum(abs, d.beta[c]), 1:3)
+    relative = Float64(power.divergence_tolerance - 1) / sqrt(eps())
+    @test 1 <= relative * minimum(J) / largest <= 2
 
     exact(s) = Q(s.m) * Q(s.w)
     @test d.number == [sum(Q, p.weight) for p in ions] && d.charge == [1, 2] .* d.number
@@ -140,20 +154,20 @@ inflow(mesh, ue, wall) = [max(-dot(row(ue, k), outward(mesh, k)), 0) for k in wa
     kinetic = sum(s -> exact(s) * sum(abs2, Q.(s.v)) / 2, markers)
     @test d.energy.kinetic == kinetic && d.energy.total == sum(Tuple(d.energy)[1:3])
     @test d.energy.magnetic ≈ total(B, B) / 2 rtol = tolerance
-    @test d.snapshot_magnetic_energy ≈ total(B, B) / 2 rtol = tolerance
     @test d.energy.electron ≈ dot(V, vec(pe)) * 3 / 2 rtol = tolerance
-    @test d.deposited_charge ≈ sum(d.charge) rtol = tolerance
+    @test abs(d.snapshot_metric_energy_defect) < tolerance
+    @test abs(d.deposited_charge_defect) < tolerance
     @test d.minimum_density == minimum(n)
     # The section r encloses this volume, and the trapezoidal rule in r adds a little to it.
     enclosed(r) = 2pi^2 * 1.5 * r^2 * (3 + r / 4)
     @test d.represented_nominal_volume ≈ enclosed(1) - enclosed(0.5) rtol = tolerance
     @test d.quadrature_volume_defect ≈ pi^2 * 1.5 / 4 * 0.5 * 0.25^2 rtol = tolerance
-    # The toroidal field is R/8. No flux passes through a closed torus.
+    # The toroidal field is R/8. The flux out of a closed torus is that of the divergence.
     @test d.cross_section_flux.toroidal ≈ fill(sum(V) / 16pi, 3) rtol = tolerance
-    @test maximum(abs, d.cross_section_flux.radial) < tolerance
+    @test d.cross_section_flux.radial ≈ [enclosed(r) / 16 for r in mesh.r] rtol = tolerance
 end
 
-@tc @testset "Tracers gyrate in a steady uniform field" begin
+@testset "Tracers gyrate in a steady uniform field" begin
     mesh = annulus(0.25)
     function orbit_error(h)
         uniform = (; field = (x, y, z) -> [0, 0, 2], pressure = (x, y, z) -> 0.25)
@@ -168,6 +182,8 @@ end
         d = toroidal_annulus_diagnostics(st, ions)
         shape = (; SHAPE..., triangularity = 0.25, R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
         @test shape == NamedTuple{keys(shape)}(d.geometry)
+        # The section r of this shape encloses the volume 3*pi^2*r^2*(3 + (1/4 + 1/16)*r).
+        @test d.represented_nominal_volume ≈ 3pi^2 * (53 / 16 - 101 / 128) rtol = 1e-14
         step!(st, ions, h)
         # The charge 2 and the mass 3 turn vx + i*vy by the angle -4/3 in unit time.
         z, w = -4im / 3 * h, v[1, :] + im * v[2, :]
@@ -193,7 +209,7 @@ function integral(report, value)
     return Q(report.dt) * total
 end
 
-@tc @testset "A step has fourth order and books every energy" begin
+@testset "A step has fourth order and books every energy" begin
     function run(h, count)
         st, ions = plasma()
         foreach(_ -> step!(st, ions, h), 1:count)
@@ -250,7 +266,7 @@ end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath
 # from its equilibrium by the polynomial of the exponent z.
-@tc @testset "A finite bath relaxes to the pressure of the plasma" begin
+@testset "A finite bath relaxes to the pressure of the plasma" begin
     mesh, h = annulus(), 2.0^-34
     st, ions = plasma(mesh)
     entering = inflow(mesh, st.fields.ue, WALLS[1]) * 3 / 2
@@ -269,6 +285,23 @@ end
     relax(1.0, 2; particle_boundary = :specular)
     # The second stage of a much longer step would take more than the bath holds.
     @test_throws "negative or nonfinite trial energy" relax(32.0, 1)
+end
+
+@testset "Walls that return the ions change neither the fields nor the powers" begin
+    # Between walls the model follows exact positions in space.
+    free, walled = plasma(), plasma(; particle_boundary = :specular)
+    (st, _), (other, _) = free, walled
+    for (a, b) in zip(H._tah_field_arrays(st.fields), H._tah_field_arrays(other.fields))
+        @test vec(a) ≈ vec(b) atol = 1e-13
+    end
+    for name in fieldnames(typeof(st.last_endpoint))
+        a, b = getfield(st.last_endpoint, name), getfield(other.last_endpoint, name)
+        @test [a...] ≈ [b...] atol = 1e-12
+    end
+    d, observed = toroidal_annulus_diagnostics(free...), toroidal_annulus_diagnostics(walled...)
+    spin = getfield(observed, :mechanical_axial_angular_momentum)
+    @test spin ≈ d.mechanical_axial_angular_momentum atol = 1e-12
+    @test getfield(observed, :material).last_wall.count == (0, 0)
 end
 
 # On a circular section most markers take a short sum of rounded products instead of the exact

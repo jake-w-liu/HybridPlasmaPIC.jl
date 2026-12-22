@@ -6,10 +6,9 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 # each type of record.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
-using Base: @trace_compile as @tc
 const Q = Rational{BigInt}
 
-# The highest points of both walls lie above each other in this section, at R = 3.
+# In this section the highest points of both walls have the major radius 3.
 const SHAPE = (;
     elongation = 1.5,
     Z0 = 0.5,
@@ -17,11 +16,12 @@ const SHAPE = (;
     radial_shift = -0.25,
     triangularity = 0.25,
 )
-const TOPS = ([3, 0, 11 // 8], [3, 0, 9 // 4])
+# One point of each wall, a quarter turn apart.
+const TOPS = ([3, 0, 11 // 8], [0, 3, 9 // 4])
 const SPEED = 7 / 8
 
-# Four ions of the second population fly up or down to a highest point. The first and the last
-# one arrive in the middle of the first step, the other two in the middle of the second step.
+# Four ions of the second population fly up or down to these points. The first and the last one
+# arrive in the middle of the first step, the other two in the middle of the second step.
 const CONTACTS = (
     (; marker = 1, face = 1, step = 1),
     (; marker = 2, face = 1, step = 2),
@@ -49,25 +49,25 @@ function plasma(h; field = nothing, tracers = false, runner = false, options...)
         load_toroidal_annulus_cold!(p, mesh; number_density = 1 / k)
         p.id .= 100k .+ (1:30)
     end
-    p = ions[2]
-    function start!(marker, radius, speed)
-        foreach(d -> p.x[d][marker] = (radius, 0.25, 0.0)[d], 1:3)
+    function start!(p, marker, radius, turn, speed)
+        foreach(d -> p.x[d][marker] = (radius, 0.25, turn)[d], 1:3)
         foreach(d -> p.v[d][marker] = (0.0, 0.0, speed)[d], 1:3)
     end
     if tracers
-        p.weight .= 0
-        foreach(c -> p.v[c] .= cos.((c + 2) .* (1:30)) ./ 8, 1:3)
+        ions[2].weight .= 0
+        foreach(c -> ions[2].v[c] .= cos.((c + 2) .* (1:30)) ./ 8, 1:3)
     end
     for (; marker, face, step) in CONTACTS
         # The height changes by 7/4 of the radius, so this distance takes the time (step - 1/2)*h.
         distance = (step - 1 / 2) * h / 2
-        face == 1 ? start!(marker, distance, -SPEED) : start!(marker, 0.5 - distance, SPEED)
+        place = face == 1 ? (distance, 0.0, -SPEED) : (0.5 - distance, 0.25, SPEED)
+        start!(ions[2], marker, place...)
     end
     if runner
-        # This ion without weight meets the inner wall after h/8. There it loses half of its
-        # speed, and it reaches the outer wall after another h/2.
-        p.weight[3] = 0
-        start!(3, 0.25, -7 / 2h)
+        # This ion without weight leaves the inner wall at once. It loses half of its speed there
+        # and reaches the outer wall after h/2.
+        ions[1].weight[3] = 0
+        start!(ions[1], 3, 0.0, 0.0, -7 / 2h)
     end
     beta0 = field === nothing ? nothing : vertical_flux(mesh, field)
     return init!(ToroidalAnnulusHybridPIC(mesh, ions; beta0, options...), ions), ions
@@ -86,28 +86,22 @@ const ELASTIC = (;
     particle_boundary = :mixed,
     wall_laws = (inner = :specular, outer = (law = :restitution, coefficient = 1.0)),
 )
+const PASSIVE = (; particle_boundary = :restitution, wall_restitution = (0.5, 0.75))
+const THERMAL = (;
+    particle_boundary = :thermal,
+    wall_temperature = (1 / 16, 1 / 32),
+    wall_seed = 7,
+    wall_angular_velocity = (1 / 8, -1 / 4),
+)
+const TWIN = (; particle_boundary = :mixed, wall_laws = (inner = :specular, outer = :specular))
 # The last entry is the part of the schema number that names the walls.
 const LAWS = (
     ("Specular", (; particle_boundary = :specular), ((; e = 1), (; e = 1)), 4),
-    (
-        "Passive",
-        (; particle_boundary = :restitution, wall_restitution = (0.5, 0.75)),
-        ((; e = 1 // 2), (; e = 3 // 4)),
-        16,
-    ),
-    (
-        "Rotating thermal",
-        (;
-            particle_boundary = :thermal,
-            wall_temperature = (1 / 16, 1 / 32),
-            wall_seed = 7,
-            wall_angular_velocity = (1 / 8, -1 / 4),
-        ),
-        (HOT, COLD),
-        12,
-    ),
+    ("Passive", PASSIVE, ((; e = 1 // 2), (; e = 3 // 4)), 16),
+    ("Rotating thermal", THERMAL, (HOT, COLD), 12),
     ("Mixed", MIXED, ((; e = 1 // 2), COLD), 24),
     ("Elastic", ELASTIC, ((; e = 1), (; e = 1)), 20),
+    ("Twin specular", TWIN, ((; e = 1), (; e = 1)), 20),
 )
 
 # An ion meets a highest point head-on. Return its velocity after the contact, and the heat and
@@ -118,14 +112,14 @@ function reflect(wall, ions, (; marker, face, step))
     key = (; mass = Q(3), step, population = 2, marker, id = ions[2].id[marker])
     normal, (toroidal, poloidal), energy =
         H._tah_thermal_lanes(wall.temperature, wall.seed, key, face, 1)
-    # The wall moves with this speed along y. It drags the ion and works on it.
+    # The wall moves with this speed about the z axis. It drags the ion and works on it.
     speed = 3 * Q(wall.omega)
-    along = Q(Float64(toroidal + speed))
-    v = [inward * poloidal, along, inward * normal]
-    return v, energy - (s^2 + speed^2) / 2, speed * along
+    along, across = Q(Float64(toroidal + speed)), inward * poloidal
+    tangent = face == 1 ? [across, along] : [-along, across]
+    return [tangent; inward * normal], energy - (s^2 + speed^2) / 2, speed * along
 end
 
-@tc @testset "$name walls book momentum and energy" for (name, options, walls, schema) in LAWS
+@testset "$name walls book momentum and energy" for (name, options, walls, schema) in LAWS
     h = 1 / 4
     st, ions = plasma(h; field = 0.0, options...)
     p = ions[2]
@@ -138,7 +132,7 @@ end
     d = toroidal_annulus_diagnostics(st, ions)
     energy, material = getfield(d, :energy), getfield(d, :material)
     (; phases, last_wall, cumulative_wall, wall_heat, charge_before_density_rounding) = material
-    heats = works = Q(0)
+    heats, works, spins = Q(0), Q(0), zeros(Q, 2, 2)
     for contact in CONTACTS
         (; marker, face, step) = contact
         v, heat, work = reflect(walls[face], ions, contact)
@@ -148,13 +142,18 @@ end
         @test [phases[2][marker].position...] == TOPS[face] + Q((2.5 - step) * h) * v
         wall = step == 1 ? first_wall : last_wall
         @test wall.count[face] == 1
-        arrival = Q[0, 0, face == 1 ? -SPEED : SPEED]
-        @test [wall.impulse[face]...] == mass * (arrival - v)
+        impulse = mass * (Q[0, 0, face == 1 ? -SPEED : SPEED] - v)
+        @test [wall.impulse[face]...] == impulse
+        spins[face, step] = TOPS[face][1] * impulse[2] - TOPS[face][2] * impulse[1]
         haskey(wall, :heat) && @test wall.heat[face] == mass * heat
         haskey(wall, :mechanical) && @test wall.mechanical[face] == mass * work
         @test abs(wall.rounding[face]) < 1e-16
         heats += mass * heat
         works += mass * work
+    end
+    if haskey(material, :last_axial_wall_impulse)
+        @test [material.last_axial_wall_impulse...] == spins[:, 2]
+        @test [material.cumulative_axial_wall_impulse...] == spins[:, 1] + spins[:, 2]
     end
     @test cumulative_wall.count == (2, 2)
     @test cumulative_wall.impulse == map(.+, first_wall.impulse, last_wall.impulse)
@@ -165,7 +164,7 @@ end
     @test charge_before_density_rounding == sum(getfield(d, :charge))
 end
 
-@tc @testset "The ions fly between two half turns about the field" begin
+@testset "The ions fly between two half turns about the field" begin
     h = 1 / 4
     st, ions = plasma(h; field = 2.0, tracers = true, div_atol = 1.0, MIXED...)
     p = ions[2]
@@ -199,7 +198,7 @@ mixed(; max_wall_contacts = 4) = plasma(
     MIXED...,
 )
 
-@tc @testset "A run between mixed walls restarts bit for bit" begin
+@testset "A run between mixed walls restarts bit for bit" begin
     check_restart(mixed, (st, ions) -> step!(st, ions, STEP))
     st, ions = mixed(; max_wall_contacts = 3)
     check_rejected("contact budget exhausted", st, ions) do
@@ -216,13 +215,13 @@ function change(record; changes...)
     return typeof(record)(fields...)
 end
 
-@tc @testset "A wall receipt that was changed by hand is refused" begin
+@testset "A wall receipt that was changed by hand is refused" begin
     start, elastic = mixed(), plasma(STEP; ELASTIC...)
     run = deepcopy(start)
     step!(run..., STEP)
     step!(elastic..., STEP)
     @test run[1].last_report.wall.count == (2, 2)
-    @test [e.marker for e in run[1].last_report.events] == [1, 3, 3, 30]
+    @test [e.marker for e in run[1].last_report.events] == [3, 3, 1, 30]
 
     phases(st) = st.material.history.phases
     events(st) = st.last_report.events
@@ -260,7 +259,7 @@ end
         run => "event marker slot differs" => st -> event!(st, 1; marker = 31),
         run => "event phase or anchor receipt is invalid" => st -> reverse!(events(st)),
         run => "contact heat is nonfinite" => st -> event!(st, 1; specific_ion_heat = 1 // 0),
-        run => "heat must match a passive wall" => st -> event!(st, 1; specific_ion_heat = 1),
+        run => "heat must match a passive wall" => st -> event!(st, 1; specific_ion_heat = 0),
         elastic => "heat must match a passive wall" => st -> event!(st, 2; specific_ion_heat = 1),
         elastic => "specular contact must have zero heat" =>
             st -> event!(st, 1; specific_ion_heat = 1),
@@ -318,4 +317,29 @@ end
         damaged = damage(deepcopy(state))
         @test_throws message H._restore_checkpoint_state!(run..., damaged)
     end
+end
+
+@testset "A state fits only equal walls" begin
+    heat = (; THERMAL..., wall_angular_velocity = nothing)
+    laws(; options...) = (; MIXED..., wall_laws = merge(MIXED.wall_laws, values(options)))
+    policies = (
+        (;),
+        (; particle_boundary = :specular),
+        (; particle_boundary = :specular, max_wall_contacts = 5),
+        PASSIVE,
+        (; PASSIVE..., wall_restitution = (0.75, 0.5)),
+        heat,
+        (; heat..., wall_temperature = (1 / 32, 1 / 16)),
+        (; heat..., wall_seed = 8),
+        THERMAL,
+        (; THERMAL..., wall_angular_velocity = (-1 / 4, 1 / 8)),
+        MIXED,
+        laws(; inner = :specular),
+        laws(; outer = (; MIXED.wall_laws.outer..., seed = 8)),
+        ELASTIC,
+        TWIN,
+    )
+    settings = Any[]
+    foreach(options -> push!(settings, first(plasma(STEP; options...))._configuration), policies)
+    @test allunique(settings)
 end
