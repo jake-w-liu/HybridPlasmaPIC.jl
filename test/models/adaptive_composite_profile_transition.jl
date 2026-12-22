@@ -9,7 +9,8 @@ include("support/composite_profiles.jl")
 const SERIES, VOLTAGE = :neumann_series, :electrode_transition
 
 @testset "A voltage appears after a regrid and changes" begin
-    remeshed = only(follow((;), :step, :split, 19, (; c = 0.5), :step, (; c = -0.25), :step))
+    changes = (; c = 0.5), :step, 18, (; c = -0.25), :step
+    remeshed, _ = follow((;), :step, :split, 19, changes...)
     WITNESS, INVENTORY = :regrid_witness, (RECEIPT, :after_inventory)
     outside = put(raise, INVENTORY..., :background) ∘ put(lower, INVENTORY..., :free_conductor)
     refuse(

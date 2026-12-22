@@ -23,5 +23,6 @@ function (change::Put)(x, depth = 1)
         old = getfield(x, name)
         push!(fields, name == key ? change(old, depth + 1) : old)
     end
+    x isa Tuple && return Tuple(fields)
     return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
 end
