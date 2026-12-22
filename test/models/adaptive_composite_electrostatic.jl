@@ -179,14 +179,17 @@ end
     )
         check_rejected(() -> adapt!(st, species; options...), message, st, species)
     end
-    # On a torus, the largest difference of 0.36 is in the cell above the charge or left of it.
-    # The next one is 0.25. Here, both of these cells lie across a seam.
+    # On a torus with ε = 2, the largest difference of 0.18 is in the cell above the charge or
+    # left of it. The next one is 0.12. Here, both of these cells lie across a seam.
     for (x, cell) in (([0.5, 3.75], (1, 1)), ([0.25, 0.5], (4, 1)))
         others = [population(1, 1, [1], [x], [[0, 0, 0]])]
-        options = (; cells = (4, 4), periodic_neutrality = :neutralize)
+        options = (; cells = (4, 4), periodic_neutrality = :neutralize, permittivity = 2)
         torus, _ = model((:periodic, :periodic); species = others, options...)
-        adapt!(torus, others; limits(0.3, 0.0)...)
+        adapt!(torus, others; limits(0.15, 0.0)...)
         @test torus.mesh.refinements == ((0, cell),)
+        result = composite_electrostatic_diagnostics(torus, others)
+        jumps = result.dielectric.seam_normal_displacement_jumps
+        @test jumps == 2 * result.seam_normal_flux_jumps && any(!iszero, jumps)
     end
     # Cells of different materials stay apart.
     species = [population(1, 1, [1], [[1.25, 1.25]], [[0, 0, 0]])]
@@ -269,7 +272,7 @@ end
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
     # A charge at the center of the box feels no force until it has moved.
     for (message, x) in ("first kick is nonfinite" => 0.5, "final kick is nonfinite" => 1)
-        heavy = [population(1e200, 1e-100, [1], [[x, 1]], [[0.25, 0, 0]])]
+        heavy = [population(1e100, 1e-200, [1], [[x, 1]], [[0.25, 0, 0]])]
         st, _ = model(; species = heavy)
         check_rejected(() -> step!(st, heavy, 1 / 4), message, st, heavy)
     end
@@ -285,6 +288,8 @@ end
         "population count differs" => (_, species) -> pop!(species),
         "binding metadata changed" => (st, _) -> pop!(st._counts),
         "public potential storage changed" => (st, _) -> st.phi = zeros(5),
+        "physical potential is invalid" =>
+            (st, _) -> foreach(phi -> fill!(phi, NaN), (st.phi, st._state.phi)),
         "immutable configuration changed" => (st, _) -> st.maxiter = 5,
         "physical mesh binding changed" => (st, _) -> st.mesh = H._camr_rebuild(st.mesh),
         "already has an active operation" => (st, _) -> st._busy[] = true,
@@ -294,4 +299,14 @@ end
     end
     new = build((:grounded, :grounded), pair())
     @test_throws "call init! before" step!(new, new._owners, 1 / 4)
+end
+
+@testset "An archive describes the walls" begin
+    for (walls, options, text) in (
+        ((:grounded, :periodic), (;), "mixed Cartesian composite box with periodic axes"),
+        ((:periodic, :periodic), NEUTRAL, "periodic Cartesian composite torus"),
+        ((:periodic, :insulated), NEUTRAL, "composite box with Neumann axes"),
+    )
+        @test occursin(text, H._ace_boundary_description(build(walls, pair(walls); options...)))
+    end
 end

@@ -1,6 +1,8 @@
 # A uniform electric field that changes in time and moves a charge around a torus.
 using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # The field is linear between these times and zero outside.
 const TIMES, FIELDS = [1 / 4, 3 / 4, 3 / 2], [[1.0, -0.5], [2.0, 1.0], [-1.0, 0.5]]
@@ -74,6 +76,8 @@ near(a, b) = all(<(1e-11), abs.(a .- b))
         @test near(harmonic.last_work, work) && near(harmonic.cumulative_work, total)
     end
     # The work of the last step remains known when the mesh changes, also after a restart.
+    st, species = model()
+    step!(st, species, h)
     before = composite_electrostatic_diagnostics(st, species).harmonic
     regrid!(st, species, box(TORUS, ((0, (1, 1)),)))
     twin, others = model()
@@ -86,13 +90,18 @@ end
 function put(new, path...)
     isempty(path) && return old -> new isa Function ? new(old) : new
     key, inner = path[1], put(new, path[2:end]...)
-    rebuild(x::NamedTuple) = merge(x, (; key => inner(get(x, key, nothing))))
-    rebuild(x::Vector) = [i == key ? inner(y) : y for (i, y) in pairs(x)]
-    function rebuild(x)
-        old = (name => getfield(x, name) for name in fieldnames(typeof(x)))
-        return typeof(x)((name == key ? inner(y) : y for (name, y) in old)...)
+    return function (x)
+        if x isa Vector
+            y = copy(x)
+            y[key] = inner(x[key])
+            return y
+        end
+        names, fields = fieldnames(typeof(x)), []
+        for name in names
+            push!(fields, name == key ? inner(getfield(x, name)) : getfield(x, name))
+        end
+        return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
     end
-    return rebuild
 end
 
 @testset "A restart is exact, and a damaged file is refused" begin
