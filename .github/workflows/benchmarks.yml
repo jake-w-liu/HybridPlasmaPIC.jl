@@ -44,7 +44,7 @@ env:
 
 jobs:
   script:
-    name: ${{ matrix.script }}
+    name: Benchmark ${{ matrix.script }}
     if: ${{ inputs.scripts }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
