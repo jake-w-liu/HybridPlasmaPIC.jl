@@ -8,8 +8,7 @@ const PART = Val(Symbol(only(ARGS)))
 
 # Each part returns a value together with its validity.
 work(::Val{:add}, x, y) = E._mes_add(x, y)
-work(::Val{:energy}, x, y) =
-    E._mes_bath_energy((x, y, x), (y, x, 2x), y, unsafe_trunc(Int32, x))
+work(::Val{:energy}, x, y) = E._mes_bath_energy((x, y, x), (y, x, 2x), y, unsafe_trunc(Int32, x))
 work(::Val{:momentum}, x, y) = E._mes_bath_momentum(x, y, y, unsafe_trunc(Int32, x))
 function work(::Val{:momenta}, x, y)
     parts = map(d -> E._mes_bath_momentum(x, d * y, y, unsafe_trunc(Int32, x)), (0.5f0, 1.5f0))
