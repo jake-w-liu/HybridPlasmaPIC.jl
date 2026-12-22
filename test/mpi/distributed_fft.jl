@@ -1,23 +1,9 @@
 # Transforms of a 3-D array whose second and third axes are divided between 4 ranks.
 using HybridPlasmaPIC, Test, Main.TestSupport
-import MPI, PencilArrays, PencilFFTs
+include("../support/pencil_fields.jl")
 import PencilFFTs.Transforms: FFT, FFT!, NoTransform, RFFT
 
-ensure_mpi_initialized!()
-const RANK = mpi_comm_rank()
-const EXT = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICPencilFFTSExt)
 const N = (6, 5, 4) # Five cells go to two ranks as two and three.
-
-# Fill the part of this rank from a function of the zero-based global cell, or compare it.
-function fill_cells!(f, field)
-    cells = PencilArrays.global_view(field)
-    foreach(I -> cells[I] = f(Tuple(I) .- 1), CartesianIndices(cells))
-    return field
-end
-function largest_error(f, field)
-    cells = PencilArrays.global_view(field)
-    return maximum(I -> abs(cells[I] - f(Tuple(I) .- 1)), CartesianIndices(cells))
-end
 
 @testset "A wave has one coefficient at the place of its mode" begin
     # Each axis has another mode, so an exchange of two axes would show.
@@ -64,9 +50,8 @@ end
 
 @testset "Every rank reports a plan that cannot be built" begin
     plan(n = N; options...) = distributed_fft_plan(n; options...)
-    odd_one(value, usual) = RANK == 1 ? value : usual
     check_inputs(
-        on_rank(1, "requires exactly three grid sizes, got 2") => () -> plan(odd_one((8, 8), N)),
+        on_rank(1, "requires exactly three grid sizes, got 2") => () -> plan(faulty((8, 8), N)),
         "grid sizes must be integers" => () -> plan((8.0, 8, 8)),
         "n[2] must be a positive integer" => () -> plan((8, 0, 8)),
         "grid sizes must be a tuple" => () -> plan([8, 8, 8]),
@@ -81,7 +66,7 @@ end
         "no distributed FFT process grid for 4 MPI ranks" => () -> plan((8, 1, 8)),
         "invalid input data type for" => () -> plan(; transform = (FFT(), RFFT(), FFT())),
         on_rank(1, "configuration differs between MPI ranks") =>
-            () -> plan(; real_type = odd_one(Float32, Float64)),
+            () -> plan(; real_type = faulty(Float32, Float64)),
     )
 end
 

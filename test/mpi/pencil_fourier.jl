@@ -1,23 +1,10 @@
 # Fourier operators on fields that are divided between 4 ranks.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
-import MPI, PencilArrays
+include("../support/pencil_fields.jl")
 
-ensure_mpi_initialized!()
-const RANK = mpi_comm_rank()
 const N = (6, 5, 4) # Five cells go to two ranks as two and three.
 
-# The part of a global array that this rank owns, and its largest difference from one.
-function local_part(g, values)
-    field = distributed_field(g)
-    cells = PencilArrays.global_view(field)
-    foreach(I -> cells[I] = values[I], CartesianIndices(cells))
-    return field
-end
-function difference(field, values)
-    cells = PencilArrays.global_view(field)
-    return maximum(I -> abs(cells[I] - values[I]), CartesianIndices(cells))
-end
-difference(fields::Tuple, values::Tuple) = maximum(difference.(fields, values))
+as_tuple(fields) = fields isa Tuple ? fields : (fields,)
 
 @testset "All operators agree with those of the serial grid" begin
     rng = Xoshiro(0xf0)
@@ -34,12 +21,12 @@ difference(fields::Tuple, values::Tuple) = maximum(difference.(fields, values))
         for values in (ordinary, huge)
             # Only the transforms round differently, relative to the largest value.
             bound = 32eps(T) * maximum(maximum.(abs, values))
-            v = map(value -> local_part(g, value), values)
+            v = map(value -> fill_cells!(value, distributed_field(g)), values)
             scalar, vector = distributed_field(g), ntuple(_ -> distributed_field(g), 3)
             array, arrays = zeros(T, N), ntuple(_ -> zeros(T, N), 3)
             for axis = 1:3
                 slope = deriv(v[1], g, axis)
-                @test difference(slope, deriv(values[1], serial, axis)) <= k * bound
+                @test largest_error(deriv(values[1], serial, axis), slope) <= k * bound
             end
             for (operator!, out, input, expected, whole, gain) in (
                 (gradient!, vector, v[1], arrays, values[1], k),
@@ -49,22 +36,24 @@ difference(fields::Tuple, values::Tuple) = maximum(difference.(fields, values))
             )
                 operator!(out, input, g)
                 operator!(expected, whole, serial)
-                @test difference(out, expected) <= gain * bound
+                errors = largest_error.(as_tuple(expected), as_tuple(out))
+                @test maximum(errors) <= gain * bound
             end
             # The filters and the projection work in place.
             for (operator!, options) in (
                 (exp_filter!, (; α = 2, p = 1)),
                 (dealias_two_thirds!, (;)),
             )
-                field, expected = local_part(g, values[1]), copy(values[1])
+                field = fill_cells!(values[1], distributed_field(g))
+                expected = copy(values[1])
                 operator!(field, g; options...)
                 operator!(expected, serial; options...)
-                @test difference(field, expected) <= bound
+                @test largest_error(expected, field) <= bound
             end
             expected = map(copy, values)
             project_divfree!(v, g)
             project_divfree!(expected, serial)
-            @test difference(v, expected) <= bound
+            @test maximum(largest_error.(expected, v)) <= bound
         end
     end
 end
@@ -75,17 +64,17 @@ end
     phase(I, shift) = 2pi * sum((1, -2, 1) .* (Tuple(I) .- 1 .+ shift ./ 2) ./ N) + 0.3
     at(f, shift) = [f(phase(I, shift)) for I in CartesianIndices(N)]
     shortest = [cospi(I[1]) for I in CartesianIndices(N)]
-    wave = local_part(g, at(cos, (0, 0, 0)) .+ shortest)
+    wave = fill_cells!(at(cos, (0, 0, 0)) .+ shortest, distributed_field(g))
     for shift in ((1, 0, 0), (-1, 1, 0), (1, -1, 1))
-        @test difference(staggered_shift(wave, g, shift), at(cos, shift)) <= 32eps()
+        @test largest_error(at(cos, shift), staggered_shift(wave, g, shift)) <= 32eps()
         for (axis, k) in enumerate(2pi .* (1, -2, 1) ./ (3, 5, 7))
             slope = staggered_deriv(wave, g, axis, shift)
-            @test difference(slope, -k .* at(sin, shift)) <= 128eps()
+            @test largest_error(-k .* at(sin, shift), slope) <= 128eps()
         end
     end
     # Without a shift along the first axis the shortest wave stays.
     shifted = staggered_shift(wave, g, (0, 0, 1))
-    @test difference(shifted, at(cos, (0, 0, 1)) .+ shortest) <= 32eps()
+    @test largest_error(at(cos, (0, 0, 1)) .+ shortest, shifted) <= 32eps()
     @test parent(staggered_deriv(wave, g, 2, (0, 0, 0))) == parent(deriv(wave, g, 2))
 end
 
@@ -102,7 +91,6 @@ end
     foreach(rand!, outputs)
     before = map(copy, outputs)
 
-    faulty(value, usual) = RANK == 1 ? value : usual
     for operation in (
         x -> deriv!(out, x, g, 1),
         x -> gradient!(w, x, g),

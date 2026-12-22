@@ -127,7 +127,7 @@ end
         "matching ordered species charge and mass" => (st, s) -> reverse!(s),
         "matching step counts" => (st, s) -> (st.step[] = 1; st.time[] = st.last_dt[] = 0.1),
         "matching clock history and density floor" => (st, s) -> st.time[] = 0.1,
-        on_rank(1, "stage") => (st, s) -> st.fields.pe .= 1e-8 .+ (NODES .== 1),
+        on_rank(1, "subcycle 1") => (st, s) -> st.fields.pe .= 1e-8 .+ (NODES .== 1),
     )
         st, species = start()
         RANK == 1 && damage!(st, species)
