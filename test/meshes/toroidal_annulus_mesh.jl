@@ -96,7 +96,9 @@ end
 
 @testset "Shapes without a smooth nested map are refused" begin
     lengths, offsets, thin = keys(LENGTHS), keys(OFFSETS), prevfloat(1.0, 2)
-    minute = (; R0 = 1e-150, r_inner = 1e-200, r_outer = 2e-200, triangularity = 0.25)
+    # The Jacobian of this torus lies between 276r^2 and 790r^2.
+    torus(r) =
+        annulus((; R0 = 4r, r_inner = r / 2, r_outer = r, elongation = 4, triangularity = 0.25))
     check_inputs(
         "requires Float32 or Float64" => () -> annulus(; T = BigFloat),
         "must be odd and >=3" => () -> annulus(; n = (2, 3, 3)),
@@ -128,9 +130,8 @@ end
             triangularity in (0.25, 0.375)
         )...,
         "collapse at a major-radius extremum" => () -> annulus((; TRIANGULAR..., R0 = 1e17)),
-        "minimum Jacobian is outside" => () -> annulus(minute),
-        "maximum Jacobian is outside" =>
-            () -> annulus((; R0 = 1e150, r_outer = 1e149, elongation = 1e50, triangularity = 0.25)),
+        "minimum Jacobian is outside" => () -> torus(9e-164),
+        "maximum Jacobian is outside" => () -> torus(4.8e152),
         # The outer wall comes closer to the axis than the smallest number, 2^-1104.
         "outer inboard point is outside" => () -> annulus((;
             R0 = prevfloat(2.0^-1000),
@@ -139,6 +140,8 @@ end
             radial_shift = 2.0^-53 + 2.0^-104,
         )),
     )
+    # Between these limits a torus of any size is accepted.
+    @test torus(1.6e-163).n == torus(3.7e152).n == (3, 7, 3)
     # The outer wall may come close to the axis of the torus.
     @test minimum(annulus((; R0 = 1, radial_shift = 0.25)).R) > 0.25
 end

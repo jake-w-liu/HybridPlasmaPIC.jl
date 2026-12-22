@@ -39,7 +39,10 @@ end
     step!(run..., STEP)
     step!(elastic..., STEP)
     @test run[1].last_report.wall.count == (2, 2)
-    @test [e.marker for e in run[1].last_report.events] == [3, 3, 1, 18]
+    contacts = run[1].last_report.events
+    @test [e.marker for e in contacts] == [3, 3, 1, 18]
+    # Equal receipts are one element of a set.
+    @test length(Set([contacts; deepcopy(contacts)])) == 4
 
     phases(st) = st.material.history.phases
     events(st) = st.last_report.events
