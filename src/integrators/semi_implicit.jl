@@ -16,7 +16,7 @@
 # Σ|b_k|² to round-off and is UNCONDITIONALLY stable (no whistler CFL). Forward
 # Euler gives b^{n+1}_k = (1 − iω_k dt) b^n_k with |·| = √(1+ω²dt²) > 1 — it
 # always grows. This is the conservative semi-implicit method; it is verified
-# against the explicit scheme in test_semiimplicit.jl.
+# against the explicit scheme in test/integrators/semi_implicit.jl.
 
 """
     cn_multiplier(ω, dt) -> Complex
@@ -214,7 +214,9 @@ function _cn_complete(::Type{T}, ω, dt) where {T<:AbstractFloat}
     nn, dd = n^2, d^2
     real_compare = let nn = nn, dd = dd, power = power
         function (q, e)
-            # In the binade -1 the search asks only for thresholds in [0,1), so scale > q.
+            # A threshold of one or more exceeds the result. Rounding asks for one if the user
+            # has set an exponent range whose smallest number is two or more.
+            e >= 0 && return -1
             scale = BigInt(1) << Int(-e)
             return _compare_scaled(dd * (scale - q), Int128(0), nn * (scale + q), 2power)
         end
