@@ -95,3 +95,7 @@ function check_step(model, dt = STEP; wraps = false, options...)
     end
     return new
 end
+
+"The mean of the values lies within five standard errors of the expected one."
+near(values, mean, deviation) =
+    abs(sum(values) / length(values) - mean) <= 5 * deviation / sqrt(length(values))

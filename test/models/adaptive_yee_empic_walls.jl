@@ -157,10 +157,6 @@ end
     check_step(model)
 end
 
-"The mean of the values lies within five standard errors of the expected one."
-near(values, mean, deviation) =
-    abs(sum(values) / length(values) - mean) <= 5 * deviation / sqrt(length(values))
-
 const KINDS_OF_STEPS = ((:thermal, nothing), (:mixed, nothing), (:thermal, STEP), (:mixed, STEP))
 @testset "Thermal emission, $law, macro step = $rate" for (law, rate) in KINDS_OF_STEPS
     count, mass = 512, 4
