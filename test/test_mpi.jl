@@ -122,20 +122,18 @@ end
         @test isnan(bad.x[1][2])
         @test bad.id == UInt64[101, 102]
 
-        status = GPUAwareMPIStatus(false, false, false, :test, "host-only one-rank test")
-
         # Zero particle mass is rejected before any particle or gathered-field mutation.
         badmass = ParticleSet{1,Float64}(4; q = 1.0, m = 0.0)
         load_lattice_1d!(badmass, 0.0, 10.0)
         set_density_weight!(badmass, 1.0, g)
         st_bad = HybridStepper(g, HybridModel(IsothermalElectrons(0.0)), NGP(), nparticles(badmass))
         fill!(st_bad.fields.B[3], 1.0)
-        mpi_init!(st_bad, badmass, ctx; gpu_status = status)
+        mpi_init!(st_bad, badmass, ctx)
         x_bad0 = copy(badmass.x[1])
         v_bad0 = ntuple(c -> copy(badmass.v[c]), 3)
         Ep_bad0 = ntuple(c -> copy(st_bad.Ep[c]), 3)
         Bp_bad0 = ntuple(c -> copy(st_bad.Bp[c]), 3)
-        @test_throws ArgumentError mpi_step!(st_bad, badmass, ctx, 0.1; NB = 1, gpu_status = status)
+        @test_throws ArgumentError mpi_step!(st_bad, badmass, ctx, 0.1; NB = 1)
         @test st_bad.step[] == 0
         @test badmass.x[1] == x_bad0
         @test all(badmass.v[c] == v_bad0[c] for c = 1:3)
@@ -156,7 +154,6 @@ end
             NGP(),
             0.0,
             ctx;
-            gpu_status = status,
         )
         @test all(==(1.0), f.n)
         @test all(all(==(c + 1.0), f.ui[c]) for c = 1:3)
@@ -253,16 +250,15 @@ end
         st = HybridStepper(g, HybridModel(IsothermalElectrons(0.0)), NGP(), nparticles(ps))
         fill!(st.fields.B[3], 1.0)
         init!(st, ps)
-        status = gpu_aware_mpi_status()
 
         x0 = copy(ps.x[1])
         v0 = ntuple(c -> copy(ps.v[c]), 3)
         B0 = ntuple(c -> copy(st.fields.B[c]), 3)
         time0, step0, work_len0 = st.time[], st.step[], length(st.work)
 
-        @test_throws ArgumentError mpi_step!(st, ps, ctx, 0.1; NB = 0, gpu_status = status)
-        @test_throws ArgumentError mpi_step!(st, ps, ctx, NaN; NB = 1, gpu_status = status)
-        @test_throws ArgumentError mpi_step!(st, ps, ctx, -0.1; NB = 1, gpu_status = status)
+        @test_throws ArgumentError mpi_step!(st, ps, ctx, 0.1; NB = 0)
+        @test_throws ArgumentError mpi_step!(st, ps, ctx, NaN; NB = 1)
+        @test_throws ArgumentError mpi_step!(st, ps, ctx, -0.1; NB = 1)
         @test (st.time[], st.step[], length(st.work)) == (time0, step0, work_len0)
         @test ps.x[1] == x0
         @test all(ps.v[c] == v0[c] for c = 1:3)

@@ -397,7 +397,7 @@ if WORLD_SIZE in (2, 4, 8)
             serial_st = _multirank_stepper(g, nparticles(serial))
             mpi_st = _multirank_stepper(g, nparticles(local_ps))
             init!(serial_st, serial)
-            mpi_init!(mpi_st, local_ps, ctx; gpu_status = _MULTIRANK_STATUS)
+            mpi_init!(mpi_st, local_ps, ctx)
             @test _max_field_error(mpi_st.fields, serial_st.fields) < 2.0e-12
             # A zero interval must not let one rank return while peers enter
             # deposition. A one-rank stalled clock must also reject everywhere.
@@ -410,9 +410,8 @@ if WORLD_SIZE in (2, 4, 8)
                 CIC(),
                 mpi_st.model.nfloor,
                 ctx;
-                gpu_status = _MULTIRANK_STATUS,
             )
-            @test_throws ArgumentError mpi_init!(mpi_st, mixed, ctx; gpu_status = _MULTIRANK_STATUS)
+            @test_throws ArgumentError mpi_init!(mpi_st, mixed, ctx)
             # Different precision or cell counts must never reach a typed
             # collective. A different physical box or shape would otherwise
             # silently combine incompatible moments of the same size.
@@ -433,7 +432,6 @@ if WORLD_SIZE in (2, 4, 8)
                     shape,
                     mpi_st.model.nfloor,
                     ctx;
-                    gpu_status = _MULTIRANK_STATUS,
                 )
                 @test all(==(T(7)), fields.n)
                 if defect !== :shape
@@ -448,14 +446,12 @@ if WORLD_SIZE in (2, 4, 8)
                 mpi_st,
                 local_ps,
                 ctx;
-                gpu_status = _MULTIRANK_STATUS,
             )
             @test_throws ArgumentError mpi_step!(
                 mpi_st,
                 local_ps,
                 ctx,
                 0.025;
-                gpu_status = _MULTIRANK_STATUS,
             )
             mpi_st.model = saved_model
             for defect in (:zero, :clock, :migration, :cycles)
@@ -470,7 +466,6 @@ if WORLD_SIZE in (2, 4, 8)
                     dt;
                     NB = first_rank && defect === :cycles ? 1 : 2,
                     migrate_particles = !(first_rank && defect === :migration),
-                    gpu_status = _MULTIRANK_STATUS,
                 )
                 @test mpi_st.time[] == t0 && mpi_st.step[] == 0
                 @test (local_ps.x, local_ps.v) == (initial[1], initial[2])
@@ -479,7 +474,7 @@ if WORLD_SIZE in (2, 4, 8)
             end
             for _ = 1:3
                 step!(serial_st, serial, 0.025; NB = 2)
-                mpi_step!(mpi_st, local_ps, ctx, 0.025; NB = 2, gpu_status = _MULTIRANK_STATUS)
+                mpi_step!(mpi_st, local_ps, ctx, 0.025; NB = 2)
                 @test _max_field_error(mpi_st.fields, serial_st.fields) < 2.0e-10
                 _multirank_check_diagnostics(local_ps, ctx, serial)
             end
@@ -489,8 +484,8 @@ if WORLD_SIZE in (2, 4, 8)
             g, serial = _field_coupled_reference_state(Val(D))
             local_ps = _rank_budget_particles(serial, g, ctx.layout, ctx.logical_rank)
             mpi_st = _multirank_stepper(g, nparticles(local_ps))
-            mpi_init!(mpi_st, local_ps, ctx; gpu_status = _MULTIRANK_STATUS)
-            advance!(st, ps) = mpi_step!(st, ps, ctx, 0.025; NB = 2, gpu_status = _MULTIRANK_STATUS)
+            mpi_init!(mpi_st, local_ps, ctx)
+            advance!(st, ps) = mpi_step!(st, ps, ctx, 0.025; NB = 2)
             foreach(_ -> advance!(mpi_st, local_ps), 1:2)
 
             dir = joinpath(tempdir(), "HybridPlasmaPIC_mpi_checkpoint_size$(WORLD_SIZE)")

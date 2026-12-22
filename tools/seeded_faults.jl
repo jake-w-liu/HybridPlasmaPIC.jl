@@ -2,11 +2,12 @@
 #
 # test/runtests.jl includes this file after the tests when HPIC_SEEDED_FAULTS holds
 # "SEED COUNT SOURCE...", where each SOURCE is the start of a path such as src/models/hall.
+# With HPIC_SEEDED_FAULT_SHARE = "K N" this process tries the K-th of N shares of the faults.
 # Line tracing of the package must be on, because only lines that the tests ran are changed.
 # A fault that survives shows a result that no test checks, or a change without any effect.
 module SeededFaults
 
-using HybridPlasmaPIC, Random, Test
+using HybridPlasmaPIC, Random, Serialization, Test
 
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 const SWAPS = Dict(
@@ -171,12 +172,10 @@ function changed_definition(fault)
     return with_bounds_checks(definition)
 end
 
-# Line visits that the runtime has counted so far, for the package sources only.
-function executed_lines()
-    snapshot = tempname() * ".info"
-    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), snapshot)
+# The lines that count at least one visit in one of the coverage files.
+function executed_lines(traces)
     executed, source = Dict{String,Set{Int}}(), ""
-    for row in eachline(snapshot)
+    for trace in traces, row in eachline(trace)
         if startswith(row, "SF:")
             source = relpath(row[4:end], ROOT)
         elseif startswith(row, "DA:") && !endswith(row, ",0")
@@ -184,8 +183,30 @@ function executed_lines()
             push!(get!(Set{Int}, executed, source), line)
         end
     end
-    rm(snapshot)
     return executed
+end
+
+# Choose the faults of this process in the lines that the tests executed.
+function choose_faults(request, traces)
+    seed, count = parse.(Int, request[1:2])
+    sources, executed, found = request[3:end], executed_lines(traces), Fault[]
+    collect_faults!(found, joinpath(ROOT, "src", "HybridPlasmaPIC.jl"), HybridPlasmaPIC, executed)
+    for file in filter(endswith("Ext.jl"), readdir(joinpath(ROOT, "ext")))
+        extension = Base.get_extension(HybridPlasmaPIC, Symbol(first(splitext(file))))
+        extension === nothing ||
+            collect_faults!(found, joinpath(ROOT, "ext", file), extension, executed)
+    end
+    filter!(fault -> any(source -> startswith(fault.source, source), sources), found)
+    shuffle!(Xoshiro(seed), found)
+    unique!(fault -> (fault.source, fault.line), found) # At most one fault on each line.
+    println("[fault] $(length(found)) executed lines can hold a fault")
+    share, shares = parse.(Int, split(get(ENV, "HPIC_SEEDED_FAULT_SHARE", "1 1")))
+    return first(found, count)[share:shares:end]
+end
+
+function report(verdict, started, fault)
+    println("[fault] $verdict in $(round(time() - started; digits = 1)) s: $(describe(fault))")
+    flush(stdout)
 end
 
 # Run the files until the first failure.
@@ -204,17 +225,12 @@ function noticed(run_file, files)
     return false
 end
 
+# Try the faults one after another in this process.
 function main(run_file, files, request)
-    seed, count = parse.(Int, request[1:2])
-    sources = request[3:end]
-    found = Fault[]
-    root = joinpath(ROOT, "src", "HybridPlasmaPIC.jl")
-    collect_faults!(found, root, HybridPlasmaPIC, executed_lines())
-    filter!(fault -> any(source -> startswith(fault.source, source), sources), found)
-    shuffle!(Xoshiro(seed), found)
-    unique!(fault -> (fault.source, fault.line), found) # At most one fault on each line.
-    chosen = first(found, count)
-    println("[fault] $(length(found)) executed lines can hold a fault")
+    snapshot = tempname() * ".info"
+    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), snapshot)
+    chosen = choose_faults(request, [snapshot])
+    rm(snapshot)
     # A fault can still crash Julia. This file holds the number of the last fault, so that the
     # program can be started again and continue with the next one.
     record = get(ENV, "HPIC_LAST_SEEDED_FAULT", tempname())
@@ -237,10 +253,42 @@ function main(run_file, files, request)
         verdict = noticed(run_file, files) ? "noticed" : "SURVIVED"
         Core.eval(fault.target, fault.definition)
         close(watch)
-        seconds = round(time() - started; digits = 1)
-        println("[fault] $verdict in $seconds s: $(describe(fault))")
-        flush(stdout)
+        report(verdict, started, fault)
         write(record, "$i finished")
+    end
+    println("[fault] peak memory $(round(Sys.maxrss() / 2^30; digits = 1)) GiB")
+    return nothing
+end
+
+# Try the faults of an MPI program. A rank that fails cannot tell the others, which would wait
+# for it forever. So every fault gets a launch of its own, which ends at the first failed test.
+function main_on_ranks(launch, request)
+    # The ranks have written the lines that they ran, each into a file of its own.
+    pattern = unsafe_string(Base.JLOptions().output_code_coverage)
+    traces = filter(endswith(".info"), readdir(dirname(pattern); join = true))
+    chosen = choose_faults(request, traces)
+    isempty(chosen) && return nothing
+    path = tempname()
+    launch = addenv(launch, "HPIC_SEEDED_DEFINITION" => path, "HPIC_TEST_TRACE" => nothing)
+    # Run the tests with another definition. Return whether they ended in time and passed.
+    function try_definition(target, definition, seconds)
+        Core.eval(target, definition) # An invalid definition ends the run here.
+        serialize(path, (target, definition))
+        output = pipeline(ignorestatus(launch); stdout = devnull, stderr = devnull)
+        process = run(output; wait = false)
+        ended = timedwait(() -> process_exited(process), seconds; pollint = 0.5) === :ok
+        ended || kill(process)
+        return ended, success(process)
+    end
+    started = time()
+    last(try_definition(chosen[1].target, chosen[1].definition, 3600)) ||
+        error("The tests fail without a fault")
+    limit = 60 + 2 * (time() - started)
+    for fault in chosen
+        started = time()
+        ended, passed = try_definition(fault.target, changed_definition(fault), limit)
+        Core.eval(fault.target, fault.definition)
+        report(passed ? "SURVIVED" : ended ? "noticed" : "noticed without an end", started, fault)
     end
     return nothing
 end

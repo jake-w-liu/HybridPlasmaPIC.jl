@@ -104,11 +104,19 @@ end
         @test_throws "manifest is missing fields: schema" load()
         serialize(path, "manifest")
         @test_throws "not a valid container" load()
-        # A save would remove files that this package did not name.
+        # A save removes the files of the checkpoint that it replaces. So it refuses to start
+        # when the package did not name them, or when they lie behind a link.
+        save() = save_mpi_checkpoint(directory, st, ps, ctx)
         serialize(path, merge(manifest, (; rank_files = ("notes.txt",))))
-        @test_throws "noncanonical rank files" save_mpi_checkpoint(directory, st, ps, ctx)
-
+        @test_throws "noncanonical rank files" save()
         serialize(path, manifest)
+        generation = joinpath(directory, manifest.generation)
+        mv(generation, joinpath(directory, "elsewhere"))
+        symlink(joinpath(directory, "elsewhere"), generation)
+        @test_throws "must not be a symbolic link" save()
+        rm(generation)
+        mv(joinpath(directory, "elsewhere"), generation)
+
         for (message, changed) in (
             "schema 1 ≠ manifest 2" => (; mpi_schema = 1),
             "logical rank 2 ≠ 1" => (; logical_rank = 2),
@@ -125,6 +133,23 @@ end
         @test_throws "checkpoint is missing fields: mpi_size" load()
         serialize(rank_path, state)
         @test load() === st
+    end
+    free_mpi_communicator!(ctx)
+end
+
+@testset "Electrons with their own transport stay on one process" begin
+    ctx = create_cartesian_communicator(LogicalRankLayout((1,)); comm = MPI.COMM_SELF)
+    g, ps = FourierGrid((4,), (1.0,)), ParticleSet{1,Float64}(1)
+    for electrons in (TransportElectrons(5 / 3), EvolvingCGLElectrons())
+        st = HybridStepper(g, HybridModel(electrons), CIC(), 1)
+        check_inputs(
+            "supports serial HybridStepper only" => () -> mpi_init!(st, ps, ctx),
+            "supports serial HybridStepper only" => () -> mpi_step!(st, ps, ctx, 0),
+            "supports serial HybridStepper only" =>
+                () -> save_mpi_checkpoint("unused", st, ps, ctx),
+            "supports serial HybridStepper only" =>
+                () -> load_mpi_checkpoint!(st, ps, "unused", ctx),
+        )
     end
     free_mpi_communicator!(ctx)
 end

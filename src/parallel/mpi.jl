@@ -1050,7 +1050,7 @@ function _mpi_moments!(
 end
 
 """
-    mpi_compute_moments!(f, ps, g, shape, nfloor, ctx; work=..., gpu_status=...)
+    mpi_compute_moments!(f, ps, g, shape, nfloor, ctx; work=nothing)
 
 Compute globally replicated hybrid moments from rank-local particles. Each rank
 deposits its local density and momentum density on the full grid, then real MPI
@@ -1077,14 +1077,13 @@ function mpi_compute_moments!(
     nfloor,
     ctx::MPICartesianCommunicator{D};
     work::Union{Nothing,Vector{T}} = nothing,
-    gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
 ) where {D,T}
     _mpi_moments!(f.n, f.ui, ps, g, shape, nfloor, ctx; work)
     return f
 end
 
 """
-    mpi_init!(stepper, ps, ctx; gpu_status=...)
+    mpi_init!(stepper, ps, ctx)
 
 MPI reference initialization matching [`init!`](@ref), but with moments summed
 over rank-local particle subsets. Accepts one population or an ordered positive
@@ -1098,8 +1097,7 @@ restores the public fields, particle positions/velocities, and clocks on every r
 function mpi_init!(
     st::HybridStepper{D,T},
     ps::_HybridPopulations{D,T},
-    ctx::MPICartesianCommunicator{D};
-    gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
+    ctx::MPICartesianCommunicator{D},
 ) where {D,T}
     count = _mpi_hybrid_init_count(st, ps, ctx)
     _resize_hybrid_particle_workspaces!(st, count)
@@ -1127,7 +1125,7 @@ function mpi_init!(
 end
 
 """
-    mpi_step!(stepper, ps, ctx, dt; NB=1, gpu_status=..., migrate_particles=true)
+    mpi_step!(stepper, ps, ctx, dt; NB=1, migrate_particles=true)
 
 Advance a replicated-field MPI reference step. Particle push, Ohm's law, and
 Faraday use the same kernels as [`step!`](@ref); moment deposition is summed
@@ -1155,7 +1153,6 @@ function mpi_step!(
     ctx::MPICartesianCommunicator{D},
     dt::Real;
     NB::Integer = 1,
-    gpu_status::GPUAwareMPIStatus = gpu_aware_mpi_status(),
     migrate_particles::Bool = true,
 ) where {D,T}
     dtT, next_time, next_step, count =
@@ -1304,10 +1301,7 @@ function _mpi_rank_for_logical(ctx::MPICartesianCommunicator{D}, logical_rank::I
     return MPI.Cart_rank(ctx.comm, coords0)
 end
 
-function _validate_mpi_particle_migration_inputs!(
-    ps::ParticleSet{D,T},
-    ctx::MPICartesianCommunicator{D},
-) where {D,T<:Real}
+function _validate_mpi_particle_migration_inputs!(ps::ParticleSet, ctx)
     local_bad_position =
         _mpi_collective_stage(ctx.comm, "MPI particle migration", "storage validation") do
             _check_particle_storage_axes(ps)
@@ -1324,13 +1318,6 @@ function _validate_mpi_particle_migration_inputs!(
     (isnan(ps.q) || isnan(ps.m)) &&
         throw(ArgumentError("MPI particle migration requires non-NaN charge and mass"))
     return nothing
-end
-
-function _validate_mpi_particle_migration_inputs!(
-    ps::ParticleSet{D,T},
-    ctx::MPICartesianCommunicator{D},
-) where {D,T}
-    throw(ArgumentError("MPI particle migration requires real particle scalar type, got $T"))
 end
 
 const _MPI_FIELD_HALO_TAG_UPPER = 0x4841

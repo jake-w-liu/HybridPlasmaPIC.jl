@@ -3,11 +3,16 @@
 #   Pkg.test("HybridPlasmaPIC"; test_args = ["particles", "models/empic"])
 #
 # runs particles/*.jl and models/empic*.jl. README.md holds the rules for writing a test.
-using HybridPlasmaPIC, Test
+using HybridPlasmaPIC, Serialization, Test
 import MPI
 
 include("support/TestSupport.jl")
 using .TestSupport: ReportedTestSet
+
+if haskey(ENV, "HPIC_SEEDED_DEFINITION") # tools/seeded_faults.jl starts the ranks with it.
+    import PencilArrays, PencilFFTs # The definition can be in their extension.
+    Core.eval(deserialize(ENV["HPIC_SEEDED_DEFINITION"])...)
+end
 
 # From the arithmetic up to the models, so that the first failure is the most basic one.
 const DIRECTORIES = [
@@ -57,12 +62,10 @@ function run_file(file)
 end
 
 # One launch shares the compilation between the MPI files. Every rank starts this script.
-function run_on_ranks(files)
+function launch_ranks(files; options = ``)
     ranks = get(ENV, "HPIC_MPI_RANKS", "4")
-    julia = `$(Base.julia_cmd()) --project=$(Base.active_project())`
-    launch = `$(MPI.mpiexec()) -n $ranks $julia $(@__FILE__) $files`
-    @test success(run(ignorestatus(launch)))
-    return nothing
+    julia = `$(Base.julia_cmd()) $options --project=$(Base.active_project())`
+    return `$(MPI.mpiexec()) -n $ranks $julia $(@__FILE__) $files`
 end
 
 # HPIC_TEST_GROUP selects one suite group ("1".."16"); unset/"all" runs every group in order.
@@ -404,12 +407,18 @@ end
             end
         end
         isempty(parallel) || @testset "mpi" begin
-            run_on_ranks(parallel)
+            @test success(run(ignorestatus(launch_ranks(parallel))))
         end
     end
 end
 
-if haskey(ENV, "HPIC_SEEDED_FAULTS")
+if !ON_RANKS && haskey(ENV, "HPIC_SEEDED_FAULTS")
     include("../tools/seeded_faults.jl")
-    SeededFaults.main(run_file, selected_files(), split(ENV["HPIC_SEEDED_FAULTS"]))
+    if all(startswith("mpi/"), selected_files())
+        import PencilArrays, PencilFFTs # The faults can be in their extension.
+        launch = launch_ranks(selected_files(); options = `--code-coverage=none`)
+        SeededFaults.main_on_ranks(launch, split(ENV["HPIC_SEEDED_FAULTS"]))
+    else
+        SeededFaults.main(run_file, selected_files(), split(ENV["HPIC_SEEDED_FAULTS"]))
+    end
 end

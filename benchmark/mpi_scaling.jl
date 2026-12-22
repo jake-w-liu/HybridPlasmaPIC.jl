@@ -139,21 +139,18 @@ function _bench_mpi_step(opts, comm::MPI.Comm; collection::Bool = false)
         model = HybridModel(IsothermalElectrons(0.03); nfloor = 1e-5)
         st = HybridStepper(g, model, CIC(), nparticles(ps))
         fill!(st.fields.B[3], 1.0)
-        status =
-            GPUAwareMPIStatus(false, false, false, :benchmark, "host-only MPI scaling benchmark")
-        mpi_init!(st, populations, ctx; gpu_status = status)
+        mpi_init!(st, populations, ctx)
 
         for _ = 1:opts.warmup
-            mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb, gpu_status = status)
+            mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb)
         end
 
-        local_bytes =
-            @allocated mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb, gpu_status = status)
+        local_bytes = @allocated mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb)
         maximum_local_bytes = MPI.Allreduce(local_bytes, max, comm)
 
         seconds = _timed_max(comm) do
             for _ = 1:opts.reps
-                mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb, gpu_status = status)
+                mpi_step!(st, populations, ctx, opts.dt; NB = opts.nb)
             end
         end
         finite = all(a -> all(isfinite, a), (st.fields.B..., st.fields.E...))

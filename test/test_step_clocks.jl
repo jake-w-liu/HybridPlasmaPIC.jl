@@ -156,12 +156,11 @@ end
 @testset "MPI clock rejects invalid advancement before moment reduction or mutation" begin
     ensure_mpi_initialized!()
     ctx = create_cartesian_communicator(LogicalRankLayout((1,)); comm = MPI.COMM_SELF)
-    status = GPUAwareMPIStatus(false, false, false, :test, "CPU clock test")
     try
         T = Float64
         st, ps, _ = clock_case(HybridStepper, 1, T)
-        mpi_init!(st, ps, ctx; gpu_status = status)
-        advance = dt -> mpi_step!(st, ps, ctx, dt; NB = 2, gpu_status = status)
+        mpi_init!(st, ps, ctx)
+        advance = dt -> mpi_step!(st, ps, ctx, dt; NB = 2)
         advance(floatmax(T))
         clock_rejects_unchanged(advance, st, ps, floatmax(T))
         st.time[] = zero(T)

@@ -825,6 +825,9 @@ records which capabilities have test and CI evidence, and the
   every rank (schema 2), and schema 1 is no longer read.
   [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
 
+- `mpi_compute_moments!`, `mpi_init!` and `mpi_step!` no longer accept `gpu_status`. They only
+  work with host arrays and never used it, but they asked the MPI library for it in every call.
+
 - The sheared periodic hybrid model no longer checks its own private arrays before every step
   and at every restart. `ShearedHybridFieldReport` lost the field `source_risk`, which was
   always false, so its checkpoints have schema 2, and schema 1 is no longer read.

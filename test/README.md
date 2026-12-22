@@ -19,7 +19,8 @@ Pkg.test(; test_args = ["mpi"])                     # on 4 MPI ranks, or HPIC_MP
 The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) accepts the same arguments
 when it is started by hand. Each run prints the time and compile time of every testset. The
 [coverage workflow](../.github/workflows/source-coverage.yml) lists the source lines that no
-test ran and the lines that each testset ran.
+test ran and the lines that each testset ran. It can also change single expressions of the
+source, one at a time, and report which of these faults no test notices.
 
 ## Layout
 

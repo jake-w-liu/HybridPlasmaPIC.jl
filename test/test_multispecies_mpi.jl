@@ -102,7 +102,6 @@ end
 @testset "MPI ion collections" begin
     ensure_mpi_initialized!()
     size, rank = MPI.Comm_size(MPI.COMM_WORLD), MPI.Comm_rank(MPI.COMM_WORLD)
-    status = GPUAwareMPIStatus(false, false, false, :test, "CPU collection regression")
     # The collection paths are generic in T and D: one Float64 1-D and one Float32 3-D layout.
     for (T, D) in ((Float64, 1), (Float32, 3))
         layout =
@@ -122,13 +121,13 @@ end
                     st = deepcopy(reference)
                     species = [mpi_ion_subset(ps, rank, size) for ps in full]
                     init!(reference, full)
-                    mpi_init!(st, species, ctx; gpu_status = status)
+                    mpi_init!(st, species, ctx)
                     mpi_ion_compare(st, species, reference, full, ctx)
                     # Variable dt and NB, with and without migration.
                     for (NB, dt) in enumerate(T.((0.001, 0.0007)))
                         migrate = isodd(NB)
                         step!(reference, full, dt; NB)
-                        options = (gpu_status = status, migrate_particles = migrate)
+                        options = (; migrate_particles = migrate)
                         mpi_step!(st, species, ctx, dt; NB, options...)
                         mpi_ion_compare(st, species, reference, full, ctx; migrated = migrate)
                     end
@@ -157,7 +156,6 @@ end
                         nf,
                         ctx;
                         work,
-                        gpu_status = status,
                     )
                     expected_n = zeros(T, st.g.n)
                     expected_n[1] = T(5 / 8)
@@ -173,12 +171,12 @@ end
                 if rank != 0
                     species = [ParticleSet{D,T}(0; q = T(s), m = T(s^2)) for s = 1:2]
                 end
-                mpi_init!(st, species, ctx; gpu_status = status)
-                mpi_step!(st, species, ctx, T(0.0001); gpu_status = status)
+                mpi_init!(st, species, ctx)
+                mpi_step!(st, species, ctx, T(0.0001))
                 @test MPI.Allreduce(sum(nparticles, species), +, ctx.comm) == 2
                 for empty in (ParticleSet{D,T}[], [ParticleSet{D,T}(0; q = T(2), m = T(4))])
-                    mpi_init!(st, empty, ctx; gpu_status = status)
-                    mpi_step!(st, empty, ctx, T(0.001); gpu_status = status)
+                    mpi_init!(st, empty, ctx)
+                    mpi_step!(st, empty, ctx, T(0.001))
                     @test all(iszero, st.fields.n)
                     @test all(a -> all(iszero, a), st.fields.ui)
                     @test st.step[] == 1
@@ -192,9 +190,9 @@ end
     ctx = create_cartesian_communicator(LogicalRankLayout((size,); periodic = (true,)))
     try
         @testset "collection validation is collective and precedes mutation" begin
-            host_step!(s, p, dt; kw...) = mpi_step!(s, p, ctx, dt; gpu_status = status, kw...)
+            host_step!(s, p, dt; kw...) = mpi_step!(s, p, ctx, dt; kw...)
             host_moments!(s, p, nf; kw...) =
-                mpi_compute_moments!(s.fields, p, s.g, CIC(), nf, ctx; gpu_status = status, kw...)
+                mpi_compute_moments!(s.fields, p, s.g, CIC(), nf, ctx; kw...)
             local_error = Union{ArgumentError,DimensionMismatch}
             split_species(full) = [mpi_ion_subset(ps, rank, size) for ps in full]
             fixture() = mpi_ion_fixture(Float64, Val(1), CIC(), IsothermalElectrons(0.03))
@@ -204,13 +202,13 @@ end
                 st, full = mpi_ion_fixture(Float32, Val(1), CIC(), IsothermalElectrons(0.03f0))
                 species = split_species(full)
                 populations = collection ? species : species[1]
-                mpi_init!(st, populations, ctx; gpu_status = status)
+                mpi_init!(st, populations, ctx)
                 if !collection || rank == 0
                     st.model = HybridModel(st.model.closure; nfloor = floor)
                 end
                 before = mpi_ion_state(st, species)
                 if operation == :init
-                    @test_throws ArgumentError mpi_init!(st, populations, ctx; gpu_status = status)
+                    @test_throws ArgumentError mpi_init!(st, populations, ctx)
                 else
                     @test_throws ArgumentError host_step!(st, populations, 0.001f0)
                 end
@@ -229,7 +227,7 @@ end
             )
                 st, full = fixture()
                 species = split_species(full)
-                mpi_init!(st, species, ctx; gpu_status = status)
+                mpi_init!(st, species, ctx)
                 if rank == size - 1
                     ps = species[2]
                     defect == :charge && (ps.q = -1.0)
@@ -260,7 +258,7 @@ end
             before = mpi_ion_state(st, species)
             host_step!(st, species, 0.0)
             @test isequal(before, mpi_ion_state(st, species))
-            @test_throws ArgumentError mpi_init!(st, species, ctx; gpu_status = status)
+            @test_throws ArgumentError mpi_init!(st, species, ctx)
             @test isequal(before, mpi_ion_state(st, species))
             species[2].q = 2.0
             before = mpi_ion_state(st, species)
@@ -306,7 +304,7 @@ end
                     )
                 end
                 init!(reference, full)
-                mpi_init!(st, viewed, ctx; gpu_status = status)
+                mpi_init!(st, viewed, ctx)
                 before = mpi_ion_state(st, viewed)
                 @test_throws ArgumentError host_step!(st, viewed, 0.001)
                 @test isequal(before, mpi_ion_state(st, viewed))
@@ -320,7 +318,7 @@ end
                     (:count, :order, :mass, :step, :time, :last_dt, :dt, :zero_dt, :NB, :migration)
                     st, full = fixture()
                     species = split_species(full)
-                    mpi_init!(st, species, ctx; gpu_status = status)
+                    mpi_init!(st, species, ctx)
                     if rank == 0
                         mismatch == :count && pop!(species)
                         mismatch == :order && reverse!(species)
