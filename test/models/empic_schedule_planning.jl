@@ -156,10 +156,10 @@ end
     collection(; options...) =
         EMPIC1D(line(), species; mobile, neutrality = :neutralize, options...)
     function advanced(; time = 1.0, step = 1)
-        es = collection()
-        step_empic!(init_empic!(es, species), species, 1)
-        es.time[], es.step[] = time, step
-        return es
+        state = collection()
+        step_empic!(init_empic!(state, species), species, 1)
+        state.time[], state.step[] = time, step
+        return state
     end
     es, calendar = collection(), collection(; species_dt = [1, 1, 0], event_budget = 8)
     odd = collection(; n_sub = 2, species_stride = [2, 2, 0])

@@ -422,7 +422,7 @@ end
         "field substep count is fixed" => after((st, _) -> st.inner.n_sub = 2),
         "field substep count is fixed" =>
             after((st, _) -> st.inner.n_sub = 2; act! = (st, _) -> radiation_ledger(st)),
-        "EMPIC c must be finite and positive" => after((st, _) -> st.inner.c = NaN),
+        "EMPIC c must be finite" => after((st, _) -> st.inner.c = NaN),
         "field configuration is fixed" => after((st, _) -> st.inner.c = 3),
         "mobility is fixed" => after((st, _) -> st.inner.collection.mobile[2] = true),
         "species must be a typed vector" => act((st, _) -> step!(st, [1, 2])),

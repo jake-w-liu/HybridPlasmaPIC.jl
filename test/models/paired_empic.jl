@@ -103,9 +103,9 @@ end
 @testset "The pairs do not depend on the steps and fill the domain evenly" begin
     many = (; pair_rate = 2^13, pair_capacity = 2^10, birth_limit = 2^10, n_sub = 1)
     function supply(steps...; options...)
-        st = init!(paired(; many..., id_namespace = :per_species, options...))
-        foreach(h -> step!(st, h), steps)
-        return st.species
+        model = init!(paired(; many..., id_namespace = :per_species, options...))
+        foreach(h -> step!(model, h), steps)
+        return model.species
     end
     once, twice, other = supply(1 / 8), supply(3 / 32, 1 / 32), supply(1 / 8; seed = 12)
     for (a, b, origin) in zip(once, twice, (LAST - 2, LAST))
@@ -256,26 +256,26 @@ spoil(edit!) = state -> (edit!(state.inner); state)
     # Edit a model after its first birth, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 16), options...)
         return function ()
-            st = step!(init!(paired(; options...)), 1 / 16)
-            edit!(st)
-            return act!(st)
+            model = step!(init!(paired(; options...)), 1 / 16)
+            edit!(model)
+            return act!(model)
         end
     end
     act(act!) = after(st -> nothing; act!)
     fresh(act!) = () -> act!(paired())
     # Let the work arrays for new electrons share an array with the model.
     function share(array)
-        return after() do st
-            a, scratch = array(st), first(st.new_rows)
-            foreach(b -> resize!(b, length(a)), H._paired_empic_arrays(scratch))
-            scratch.x = (a,)
+        return after() do model
+            a, row = array(model), first(model.new_rows)
+            foreach(b -> resize!(b, length(a)), H._paired_empic_arrays(row))
+            row.x = (a,)
         end
     end
     # The first pair enters an empty domain with a prescribed field.
     function alone(edit!; cell = CELL, options...)
-        st = paired(none(); cells = grid(cell), pair_rate = 8, n_sub = 1, options...)
-        edit!(st.inner)
-        return () -> step!(init!(st), 1 / 8)
+        model = paired(none(); cells = grid(cell), pair_rate = 8, n_sub = 1, options...)
+        edit!(model.inner)
+        return () -> step!(init!(model), 1 / 8)
     end
     heavy = plasma(; cell = 2.0^-8)
     foreach(ps -> fill!(ps.weight, 2.0^1020), heavy)
