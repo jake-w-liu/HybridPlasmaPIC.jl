@@ -120,16 +120,16 @@ const RUNS = (
 end
 
 @testset "The momenta of two ranks cancel exactly" begin
-    # The Lorentz factor of both particles is 8/sqrt(43).
-    ps = ParticleSet{3,Float64}(2; q = 1, m = 3)
-    foreach((x, side) -> x .= side .* [0.1, 0.9], ps.x, LENGTHS)
-    foreach((v, speed) -> v .= [speed, -speed], ps.v, (1, -1 / 2, 1 / 4))
+    # The Lorentz factor is 8/sqrt(43) for one pair and 2 for the other.
+    ps = ParticleSet{3,Float64}(4; q = 1, m = 3)
+    foreach((x, side) -> x .= side .* [0.1, 0.9, 0.3, 0.6], ps.x, LENGTHS)
+    foreach((v, speed) -> v .= [speed, -speed, 1, -1], ps.v, (1, -1 / 2, 1 / 4))
     ps.weight .= 5
     mine = share([ps])
     model = electromagnetic(mine; neutrality = :neutralize, relativistic = true)
     d = electromagnetic_diagnostics(init_empic!(model, mine), mine)
     @test d.momentum == (0, 0, 0)
-    kinetic = 2 * 5 * 3 * C^2 * (8 / sqrt(big(43)) - 1)
+    kinetic = 2 * 5 * 3 * C^2 * (8 / sqrt(big(43)) + 2 - 2)
     @test d.kinetic == Float64(kinetic)
     @test d.total ≈ d.kinetic + d.field rtol = 2eps()
 end

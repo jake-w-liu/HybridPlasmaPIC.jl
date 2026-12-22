@@ -2,18 +2,19 @@
 # models include this file after `pencil_particles.jl`.
 
 """
-    plasma()
+    ions(; per_cell = 1, alphas = 9)
 
-Return one proton near the center of each cell, so that no node is empty, and nine alpha
-particles anywhere. They are the same on every rank.
+Return `per_cell` protons for each cell, which are spread so evenly that no node is empty, and
+alpha particles anywhere. They are the same on every rank.
 """
-function plasma()
-    protons, alphas = population(prod(N); q = 1, m = 1), population(9; q = 2, m = 4)
-    rng = Xoshiro(1)
-    load_lattice!(protons, (0.0, 0.0, 0.0), LENGTHS, N)
-    foreach((x, dx) -> x .+= dx / 4 .* (2 .* rand(rng, length(x)) .- 1), protons.x, CELLS.dx)
-    protons.weight .= prod(CELLS.dx) .* (protons.weight .+ 1) ./ 2
-    return [protons, alphas]
+function ions(; per_cell = 1, alphas = 9)
+    counts, rng = (per_cell * N[1], N[2:3]...), Xoshiro(1)
+    protons, heavy = population(prod(counts); q = 1, m = 1), population(alphas; q = 2, m = 4)
+    load_lattice!(protons, (0.0, 0.0, 0.0), LENGTHS, counts)
+    distances = LENGTHS ./ counts
+    foreach((x, dx) -> x .+= dx / 4 .* (2 .* rand(rng, length(x)) .- 1), protons.x, distances)
+    protons.weight .= prod(distances) .* (protons.weight .+ 1) ./ 2
+    return [protons, heavy]
 end
 
 # A uniform field and two positive pressures, each with small random parts of all waves.
@@ -51,4 +52,13 @@ function divided(
     foreach(fill_cells!, FIELD, hybrid.fields.B)
     foreach(fill_cells!, PRESSURE, pressures(hybrid, closure))
     return hybrid
+end
+
+"Return the largest differences from a serial model as parts of the largest values."
+function errors(model, hybrid, species)
+    f, mine, closure = hybrid.fields, model.fields, hybrid.model.closure
+    vectors = map(name -> field_error(getproperty(f, name), mine[name]), (:B, :E, :J, :ui))
+    density = field_error((f.n,), (mine.n,))
+    pressure = field_error(pressures(hybrid, closure), pressures(model, closure))
+    return (vectors..., density, pressure, particle_error(model.owners, species))
 end

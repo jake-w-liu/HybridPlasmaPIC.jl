@@ -39,18 +39,27 @@ without_particles(species) = [ParticleSet{3,Float64}(0; ps.q, ps.m) for ps in sp
 columns(ps) = (ps.x..., ps.v..., ps.weight, ps.tag)
 
 """
-    particle_error(owners, species)
+    together(owners, species)
 
-Return the largest difference between the particles of all ranks and those of a serial model.
-Their order differs, but the number of each particle stays. The weights show if one is lost.
+Return the particles of all ranks in the order of their numbers, as in the serial `species`. A
+lost particle has no weight, and the values of a repeated one are added.
 """
-function particle_error(owners, species)
-    errors = map(owners, species) do part, whole
-        maximum(zip(columns(part), columns(whole))) do (mine, all)
-            sorted = zeros(length(all))
-            foreach((id, value) -> sorted[id] += value, part.id, mine)
-            maximum(abs, MPI.Allreduce(sorted, +, MPI.COMM_WORLD) - all)
+function together(owners, species)
+    return map(owners, species) do part, serial
+        sorted = deepcopy(serial)
+        foreach(columns(part), columns(sorted)) do mine, whole
+            fill!(whole, 0)
+            foreach((id, value) -> whole[id] += value, part.id, mine)
+            MPI.Allreduce!(whole, +, MPI.COMM_WORLD)
         end
+        sorted
+    end
+end
+
+"Return the largest difference between the particles of all ranks and those of a serial model."
+function particle_error(owners, species)
+    errors = map(together(owners, species), species) do mine, serial
+        maximum(map((a, b) -> maximum(abs, Float64.(a) - b), columns(mine), columns(serial)))
     end
     return maximum(errors)
 end

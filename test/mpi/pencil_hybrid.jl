@@ -28,14 +28,6 @@ function undivided(species, closure; shape, antenna, physics...)
     return serial, hybrid
 end
 
-# The largest differences as parts of the largest values.
-function errors(model, hybrid, species)
-    f, mine, closure = hybrid.fields, model.fields, hybrid.model.closure
-    vectors = map(name -> field_error(getproperty(f, name), mine[name]), (:B, :E, :J, :ui))
-    density = field_error((f.n,), (mine.n,))
-    pressure = field_error(pressures(hybrid, closure), pressures(model, closure))
-    return (vectors..., density, pressure, particle_error(model.owners, species))
-end
 small(errors) = all(<=(256eps()), errors)
 
 energy(c::IsothermalElectrons, f) = c.Te * sum(n -> n * log(n), f.n)
@@ -108,7 +100,7 @@ const RUNS = (
     closure, shape, process_grid, other, resistance, antenna = case
     # The floor of the density sets the recommended step for conducting electrons.
     options = (; shape, antenna, resistance..., nfloor = 0.05)
-    species = plasma()
+    species = ions()
     mine = share(species)
     serial, hybrid = undivided(species, closure; options...)
     model = divided(mine, closure; grid = pencils(; process_grid), options...)
@@ -198,13 +190,22 @@ const RUNS = (
     end
 end
 
-# Heavy ions rest in the centers of all cells. Their density is one up to rounding.
-function resting(closure; mass = 2.0^60, velocity = (0, 0, 0), field = GUIDE, options...)
-    ps = ParticleSet{3,Float64}(prod(N); q = 1, m = mass)
-    load_lattice!(ps, (0.0, 0.0, 0.0), LENGTHS, N)
-    ps.weight .= prod(CELLS.dx)
+# Heavy ions rest in the centers of all cells.
+function resting(
+    closure;
+    counts = N,
+    grid = distributed_fourier_grid(counts, LENGTHS),
+    density = 1,
+    mass = 2.0^60,
+    velocity = (0, 0, 0),
+    field = GUIDE,
+    options...,
+)
+    ps = ParticleSet{3,Float64}(prod(counts); q = 1, m = mass)
+    load_lattice!(ps, (0.0, 0.0, 0.0), LENGTHS, counts)
+    ps.weight .= density * prod(LENGTHS ./ counts)
     foreach(fill!, ps.v, velocity)
-    model = divided(share([ps]), closure; options...)
+    model = divided(share([ps]), closure; grid, options...)
     foreach((B, value) -> fill!(parent(B), value), model.fields.B, field)
     return init!(model, model.owners)
 end
@@ -212,41 +213,80 @@ end
 # A uniform field has no current, so nothing but heat moves. Each wave exp(ikx) of the pressure
 # then decays at the rate (γ - 1)k'Kk. A Runge-Kutta step multiplies it by the first five terms
 # of the exponential. Products of two axes contain first derivatives, which are zero for the
-# shortest wave of an axis with an even number of cells.
+# shortest wave of an axis with an even number of cells. An axis of two cells has no other wave.
 @testset "Heat follows the axes, a tensor or the field" begin
-    waves = map((n, L) -> 2pi / L .* [2j < n ? j : j - n for j = 0:n-1], N, LENGTHS)
-    function decay(K, m)
-        k = [waves[d][m[d]] for d = 1:3]
-        derivative = [2(m[d] - 1) == N[d] ? 0.0 : k[d] for d = 1:3]
-        return dot(derivative, K, derivative) + dot(diag(K), k .^ 2 - derivative .^ 2)
+    function decay(K, waves, counts)
+        k = 2pi ./ LENGTHS .* map((j, n) -> 2j < n ? j : j - n, waves, counts)
+        derivative = map((k, j, n) -> 2j == n ? 0.0 : k, k, waves, counts)
+        return dot(derivative, K * collect(derivative)) + dot(diag(K), k .^ 2 .- derivative .^ 2)
     end
     tensor, b = [0.3 0.1 -0.1; 0.1 0.4 0.05; -0.1 0.05 0.2], normalize(collect(GUIDE))
     plain = ConductingElectrons(7 / 5; κ = 0)
     aligned(κ...) = FieldAlignedConductingElectrons(7 / 5; along(κ...)...)
-    for (K, closure, heat) in (
-        (Diagonal([0.3, 0.1, 0.2]), plain, (; electron_conductivity_axes = (0.3, 0.1, 0.2))),
-        (tensor, plain, (; electron_conductivity_tensor = tensor)),
-        (tensor, plain, (; electron_conductivity_tensor = Tuple(Tuple.(eachrow(tensor))))),
-        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;)),
-        (Diagonal(fill(0.3, 3)), aligned(0.3, 0.3), (;)),
+    # Electrons with such a small mass have no limit for their heat flux.
+    light = FieldAlignedFluxLimitedConductingElectrons(
+        7 / 5;
+        along(0.4, 0.1)...,
+        electron_mass = 1e-40,
     )
-        model = resting(closure; heat)
+    for (K, closure, heat, counts) in (
+        (Diagonal([0.3, 0.1, 0.2]), plain, (; electron_conductivity_axes = (0.3, 0.1, 0.2)), N),
+        (tensor, plain, (; electron_conductivity_tensor = tensor), N),
+        (tensor, plain, (; electron_conductivity_tensor = Tuple(Tuple.(eachrow(tensor)))), N),
+        (Diagonal(fill(0.3, 3)), aligned(0.3, 0.3), (;), N),
+        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), N),
+        (0.1I + 0.3b * b', aligned(0.4, 0.1), (;), (6, 4, 2)),
+        (0.1I + 0.3b * b', light, (;), (6, 4, 2)),
+    )
+        model = resting(closure; heat, counts)
         step!(model, model.owners, 1 / 4; NB = 2)
-        next = resting(closure; heat, grid = pencils(; process_grid = SLICES))
+        grid = distributed_fourier_grid(counts, LENGTHS; process_grid = ROWS)
+        next = resting(closure; heat, counts, grid)
         in_directory() do directory
             save_mpi_checkpoint(directory, model)
             load_mpi_checkpoint!(next, directory; repartition = true)
         end
         step!(next, next.owners, 1 / 8)
-        factors = map(CartesianIndices(N)) do I
-            z = -1 / 8 * 2 / 5 * decay(K, Tuple(I))
+        factors = map(CartesianIndices(counts)) do I
+            z = -1 / 8 * 2 / 5 * decay(K, Tuple(I) .- 1, counts)
             evalpoly(z, (1, 1, 1 / 2, 1 / 6, 1 / 24))^3
         end
-        expected = inverse(factors .* transform(PRESSURE[1], -1))
+        start = PRESSURE[1][Base.OneTo.(counts)...]
+        expected = inverse(factors .* transform(start, -1))
         @test field_error((expected,), (next.fields.pe,)) <= 64eps()
         thermal = hybrid_diagnostics(next, next.owners).electron_thermal
         @test abs(thermal.cumulative.internal_change) <= 64eps() * thermal.initial_energy
     end
+end
+
+# On four cells, the wave p = 1 + a cos(kz) has a gradient g only where the pressure is one. The
+# flux there is κg/(1 + κ|g|√m/α), because it cannot exceed α/√m.
+@testset "The largest heat flux slows the decay of a wave" begin
+    κ, m, α, k, h = 0.3, 0.1, 0.02, 2pi / LENGTHS[3], 1 / 4
+    limit = (electron_mass = m, alpha = α)
+    closure = FieldAlignedFluxLimitedConductingElectrons(7 / 5; along(κ, κ)..., limit...)
+    model, wave = resting(closure), a -> cell -> 1 + a * cospi(cell[3] / 2)
+    fill_cells!(wave(1 / 4), model.fields.pe)
+    step!(init!(model, model.owners), model.owners, h)
+    rate(a) = -2 / 5 * κ * k^2 * a / (1 + κ * k * a * sqrt(m) / α)
+    r1 = rate(1 / 4)
+    r2 = rate(1 / 4 + h / 2 * r1)
+    r3 = rate(1 / 4 + h / 2 * r2)
+    r4 = rate(1 / 4 + h * r3)
+    expected = 1 / 4 + h / 6 * (r1 + 2r2 + 2r3 + r4)
+    @test largest_error(wave(expected), model.fields.pe) <= 64eps()
+end
+
+# If all densities are almost one, their terms n log(n) almost vanish. Their sum must keep all
+# digits.
+@testset "The free energy is rounded once" begin
+    model = resting(IsothermalElectrons(0.3); density = 1 + 2.0^-40)
+    parts = MPI.gather(sum(n -> n * log(big(n)), parent(model.fields.n)), MPI.COMM_WORLD)
+    d = hybrid_diagnostics(model, model.owners)
+    RANK == 0 && @test d.electron_free == Float64(0.3 * prod(big, CELLS.dx) * sum(parts))
+    cold = resting(IsothermalElectrons(0.0))
+    d = hybrid_diagnostics(cold, cold.owners)
+    @test (d.electron_free, d.kinetic, d.total) == (0, 0, d.magnetic)
 end
 
 # A Runge-Kutta step damps a decaying wave as long as the product of the rate and the substep

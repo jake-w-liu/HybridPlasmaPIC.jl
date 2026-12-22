@@ -19,7 +19,7 @@ start!(model) = init!(model, model.owners)
 
 "Return a model of the plasma after some steps."
 function started(closure; steps = 1, options...)
-    model = start!(divided(share(plasma()), closure; nfloor = FLOOR, options...))
+    model = start!(divided(share(ions()), closure; nfloor = FLOOR, options...))
     foreach(_ -> advance!(model), 1:steps)
     return model
 end
@@ -46,7 +46,7 @@ directions(κ...) = (; electron_conductivity_axes = κ)
 tensor(κ) = (; electron_conductivity_tensor = κ)
 
 @testset "Every rank learns of an argument that one rank refuses" begin
-    grid, mine, cold = pencils(), share(plasma()), IsothermalElectrons(0.3)
+    grid, mine, cold = pencils(), share(ions()), IsothermalElectrons(0.3)
     build(physics = HybridModel(cold); cells = grid, species = mine, options...) =
         distributed_hybrid(cells, species, physics; options...)
     physics(message, bad) = on_rank(1, message) => () -> build(faulty(bad, HybridModel(cold)))
@@ -121,7 +121,7 @@ end
 
 @testset "A refused call changes nothing on any rank" begin
     model = resistive(; antenna = (;))
-    before, unready = state(model), divided(share(plasma()), IsothermalElectrons(0.3))
+    before, unready = state(model), divided(share(ions()), IsothermalElectrons(0.3))
     check_inputs(
         on_rank(1, "real dt and integer NB") => () -> advance!(model, faulty("1", 1 / 8)),
         on_rank(1, "real dt and integer NB") => () -> advance!(model; NB = faulty(3.0, 3)),
@@ -142,7 +142,7 @@ end
         "no configured antenna" => () -> antenna_work(isothermal()),
         "initialize distributed hybrid before use" => () -> advance!(unready),
         # Nine particles leave some cells empty. Both messages of the ranks name the density.
-        "density" => () -> start!(divided(share(plasma()[2:2]), IsothermalElectrons(0.3))),
+        "density" => () -> start!(divided(share(ions()[2:2]), IsothermalElectrons(0.3))),
     )
     @test advance!(model, 0) === model
     @test isempty(differences(state(model), before))
@@ -267,11 +267,21 @@ end
     @test_throws on_rank(1, "pre-source fields must be empty") antenna_work(early)
 end
 
+@testset "A silent antenna changes nothing and keeps its energy" begin
+    silence = (times = (0, 1), gains = (0, 0))
+    silent, plain = isothermal(; antenna = (; envelope = silence, reservoir = TANK)), isothermal()
+    everything(model) = contents(model.fields, model.owners)
+    @test isempty(differences(everything(silent), everything(plain)))
+    work = antenna_work(silent)
+    @test (work.total, work.last_magnetic_impulse) == (0, 0)
+    @test (work.reservoir_energy, work.reservoir_polarity) == (TANK.energy, TANK.polarity)
+end
+
 @testset "A model moves only to one with the same physics" begin
     ideal, slices = EvolvingElectrons(5 / 3), pencils(; process_grid = (1, 4))
     source = adiabatic(; antenna = (;))
     target(closure = ideal; grid = slices, nfloor = FLOOR, antenna = (;), options...) =
-        divided(without_particles(plasma()), closure; grid, nfloor, antenna, options...)
+        divided(without_particles(ions()), closure; grid, nfloor, antenna, options...)
     move!(target, source = source) = () -> repartition_hybrid!(target, source)
     reversed = MPI.Comm_split(MPI.COMM_WORLD, 0, -RANK) # The ranks in reverse order.
     policies = "matching physical and source policies"
