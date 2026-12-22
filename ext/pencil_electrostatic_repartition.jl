@@ -41,16 +41,7 @@ function _pencil_es_prepare_live_repartition(destination, source, context)
     end
     prepared = _pencil_migrate(source.owners, destination.g, destination._layout, context)
     _pencil_pic_charges(destination, prepared, context)
-    _pencil_deposit_moments!(
-        destination._candidate_rho,
-        prepared,
-        destination.g,
-        destination._layout,
-        destination.background_charge,
-        0,
-        context;
-        shape = destination.shape,
-    )
+    _pencil_deposit_charge!(destination._candidate_rho, destination, prepared, context)
     _pencil_repartition_pic_fields!(
         (destination._candidate_E..., destination._candidate_rho),
         (source.E..., source.rho),

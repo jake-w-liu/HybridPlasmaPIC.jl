@@ -1,5 +1,5 @@
 # Actual physical-pencil electromagnetic PIC; no replicated fields or serial state.
-mutable struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
+mutable struct DistributedEMPIC{T,G,R,P,S,F}
     const g::G
     const E::NTuple{3,R}
     const B::NTuple{3,R}
@@ -11,7 +11,7 @@ mutable struct DistributedEMPIC{T,G,R,P,S,F,A<:_PencilPICShape}
     const neutrality::Symbol
     const charge_rtol::T
     const grid_dc::Symbol
-    const shape::A
+    const shape::HybridPlasmaPIC.ShapeFunction
     const relativistic::Bool
     const n_sub::Int
     const mobile::Vector{Bool}
@@ -556,16 +556,7 @@ function HybridPlasmaPIC.init_empic!(model::DistributedEMPIC{T}, species) where 
     prepared = _pencil_migrate(staged, model.g, model._layout, context)
     _pencil_pic_charges(model, prepared, context)
     fields = model._candidate
-    _pencil_deposit_moments!(
-        fields.rho_n,
-        prepared,
-        model.g,
-        model._layout,
-        model.background_charge,
-        0,
-        context;
-        shape = model.shape,
-    )
+    _pencil_deposit_charge!(fields.rho_n, model, prepared, context)
     _pencil_empic_constraint!(
         model,
         fields.E,
@@ -640,16 +631,7 @@ function _pencil_empic_advance_candidate!(
     previous = model.primed[] ? _pencil_empic_last_sub_dt(model) : fast
     staged = opening === nothing ? _pencil_empic_stages!(model, species, context) : opening
     fields = model._candidate
-    _pencil_deposit_moments!(
-        fields.rho_n,
-        staged,
-        model.g,
-        model._layout,
-        model.background_charge,
-        0,
-        context;
-        shape = model.shape,
-    )
+    _pencil_deposit_charge!(fields.rho_n, model, staged, context)
     for child = 1:model.n_sub
         if child > 1
             current = staged
@@ -671,6 +653,37 @@ function _pencil_empic_advance_candidate!(
     return staged
 end
 
+# Move the velocities and the magnetic field from the opening time to half an interval before it.
+function _pencil_empic_prime!(model::DistributedEMPIC{T}, staged, h, context) where {T}
+    fields = model._candidate
+    electric, magnetic = _pencil_gather((fields.E, fields.B), model, staged, context)
+    HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
+        for (s, (ps, Ep, Bp)) in enumerate(zip(staged, electric, magnetic))
+            # Fixed rows keep their stored zero velocity; they have no stagger.
+            model.mobile[s] || continue
+            HybridPlasmaPIC._prime_leapfrog!(
+                ps.v,
+                Ep,
+                Bp,
+                HybridPlasmaPIC._validated_boris_factor(ps),
+                h / 2,
+                length(ps.weight),
+                model.relativistic,
+                model.c,
+            )
+            if model.relativistic
+                HybridPlasmaPIC._require_subluminal_velocities(
+                    ps,
+                    model.c,
+                    "distributed electromagnetic prime",
+                )
+            end
+        end
+        _pencil_empic_magnetic!(fields.B, fields.B, model._curl, h, zero(T), true)
+    end
+    return nothing
+end
+
 function _pencil_empic_substep_candidate!(
     model::DistributedEMPIC{T},
     staged,
@@ -680,42 +693,12 @@ function _pencil_empic_substep_candidate!(
     context,
 ) where {T}
     fields, relativistic = model._candidate, model.relativistic
-    electric =
-        _pencil_gather(fields.E, staged, model.g, model._layout, context; shape = model.shape)
     _pencil_empic_curl!(model, fields.E, context)
-    if prime
-        magnetic =
-            _pencil_gather(fields.B, staged, model.g, model._layout, context; shape = model.shape)
-        HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "leapfrog priming") do
-            for (s, (ps, Ep, Bp)) in enumerate(zip(staged, electric, magnetic))
-                # Fixed rows keep their stored zero velocity; they have no stagger.
-                model.mobile[s] || continue
-                HybridPlasmaPIC._prime_leapfrog!(
-                    ps.v,
-                    Ep,
-                    Bp,
-                    HybridPlasmaPIC._validated_boris_factor(ps),
-                    h / 2,
-                    length(ps.weight),
-                    relativistic,
-                    model.c,
-                )
-                if relativistic
-                    HybridPlasmaPIC._require_subluminal_velocities(
-                        ps,
-                        model.c,
-                        "distributed electromagnetic prime",
-                    )
-                end
-            end
-            _pencil_empic_magnetic!(fields.B, fields.B, model._curl, h, zero(T), true)
-        end
-    end
+    prime && _pencil_empic_prime!(model, staged, h, context)
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "magnetic centering") do
         _pencil_empic_magnetic!(model._Bc, fields.B, model._curl, previous, zero(T))
     end
-    magnetic =
-        _pencil_gather(model._Bc, staged, model.g, model._layout, context; shape = model.shape)
+    electric, magnetic = _pencil_gather((fields.E, model._Bc), model, staged, context)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -750,29 +733,18 @@ function _pencil_empic_substep_candidate!(
             _pencil_pic_population(ps)
         end
     end
-    for c = 1:3
-        _pencil_deposit_moments!(
-            model._Jraw[c],
-            staged,
-            model.g,
-            model._layout,
-            zero(T),
-            c,
-            context;
-            midpoints = model._midpoints,
-            shape = model.shape,
-        )
-    end
     _pencil_deposit_moments!(
-        fields.rho_np1,
+        model._Jraw,
         staged,
         model.g,
         model._layout,
-        model.background_charge,
-        0,
+        (zero(T), zero(T), zero(T)),
+        (1, 2, 3),
+        model.shape,
         context;
-        shape = model.shape,
+        midpoints = model._midpoints,
     )
+    _pencil_deposit_charge!(fields.rho_np1, model, staged, context)
     _pencil_empic_constraint!(
         model,
         fields.J,

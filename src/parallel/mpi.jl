@@ -563,13 +563,24 @@ function _mpi_collective_stage(f, comm::MPI.Comm, context::AbstractString, phase
     result = try
         f()
     catch err
-        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) && rethrow()
-        MPI.Allreduce(1, max, comm)
+        _mpi_report_failure(err, comm)
         rethrow()
     end
+    _mpi_require_success(comm, context, phase)
+    return result
+end
+
+# Every stage is compiled for its own closure. These two parts are compiled once for all stages.
+@noinline function _mpi_report_failure(@nospecialize(err), comm::MPI.Comm)
+    err isa Union{InterruptException,OutOfMemoryError,StackOverflowError} ||
+        MPI.Allreduce(1, max, comm)
+    return nothing
+end
+
+@noinline function _mpi_require_success(comm::MPI.Comm, context, phase)
     MPI.Allreduce(0, max, comm) == 0 ||
         throw(ErrorException("$context $phase failed on another rank"))
-    return result
+    return nothing
 end
 
 _mpi_checkpoint_stage(f, ctx, phase::AbstractString) =
@@ -824,8 +835,7 @@ function _mpi_collective_validate(f, ctx)
     result = try
         f()
     catch err
-        (err isa InterruptException || err isa OutOfMemoryError || err isa StackOverflowError) && rethrow()
-        MPI.Allreduce(1, max, ctx.comm)
+        _mpi_report_failure(err, ctx.comm)
         rethrow()
     end
     MPI.Allreduce(0, max, ctx.comm) == 0 ||

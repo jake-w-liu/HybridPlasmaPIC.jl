@@ -301,7 +301,7 @@ _pencil_ces_local_field_energy(st, electric) =
 
 function _pencil_ces_verlet_candidate!(st, species, h, next_step, context)
     inner, g = st.inner, st.g
-    comm, layout, shape = g.fft.comm, inner._layout, inner.shape
+    comm, layout = g.fft.comm, inner._layout
     stages = _PENCIL_CES_SYMMETRIC_STAGES
     half = h / 2
     opening_key = _pencil_ces_stage_step(next_step, stages.opening)
@@ -315,7 +315,7 @@ function _pencil_ces_verlet_candidate!(st, species, h, next_step, context)
             local_after = active ? HybridPlasmaPIC._ces_budget(staged, field) : local_before
             return local_before, local_after
         end
-    opening_field = _pencil_gather(inner.E, staged, g, layout, context; shape)
+    opening_field = only(_pencil_gather((inner.E,), inner, staged, context))
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "opening Verlet kick and drift") do
         for (ps, electric) in zip(staged, opening_field)
             HybridPlasmaPIC._collisional_espic_forward_kick!(ps, electric, half)
@@ -324,7 +324,7 @@ function _pencil_ces_verlet_candidate!(st, species, h, next_step, context)
     end
     prepared = _pencil_migrate(staged, g, layout, context)
     _pencil_es_fields!(inner, prepared, context)
-    closing_field = _pencil_gather(inner._candidate_E, prepared, g, layout, context; shape)
+    closing_field = only(_pencil_gather((inner._candidate_E,), inner, prepared, context))
     before_closing, after = HybridPlasmaPIC._mpi_collective_stage(
         comm,
         context,

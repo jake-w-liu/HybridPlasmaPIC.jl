@@ -10,15 +10,7 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
         scratch, scratch
     else
         f = inner._candidate
-        _pencil_gather_fields(
-            (_pencil_hybrid_force(f), f.B),
-            particles,
-            st.g,
-            inner._layout,
-            context,
-            inner.shape,
-            Val(false),
-        )
+        _pencil_gather((_pencil_hybrid_force(f), f.B), inner, particles, context)
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "synchronized Coulomb half") do
         for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)

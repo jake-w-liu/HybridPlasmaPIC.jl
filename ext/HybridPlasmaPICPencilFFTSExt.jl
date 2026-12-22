@@ -117,30 +117,43 @@ function _checked_fft_configuration(n, transform, periodic, real_type, process_g
     return nn, transforms, real_type, topology_dims
 end
 
+# Return the result of `f`, which must be equal on all ranks. Every call has its own closure and
+# type of result, so the code behind them is kept apart and compiled once.
 @inline function _agree_configuration(f, comm, context)
     configuration, encoded =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "configuration validation") do
             value = f()
-            bytes = HybridPlasmaPIC._serialize_mpi_payload(value)
-            length(bytes) <= typemax(Cint) || throw(
-                ArgumentError(
-                    "$(lowercase(context)) configuration exceeds the MPI message-size limit",
-                ),
-            )
-            value, bytes
+            value, _encoded_configuration(value, context)
         end
+    _compare_configurations(Ref{Any}(configuration), encoded, comm, context)
+    return configuration
+end
+
+@noinline function _encoded_configuration(@nospecialize(value), context)
+    bytes = HybridPlasmaPIC._serialize_mpi_payload(value)
+    length(bytes) <= typemax(Cint) || throw(
+        ArgumentError("$(lowercase(context)) configuration exceeds the MPI message-size limit"),
+    )
+    return bytes
+end
+
+@noinline function _compare_configurations(configuration::Ref{Any}, encoded, comm, context)
     count = MPI.Bcast(Cint(length(encoded)), 0, comm)
     reference = MPI.Comm_rank(comm) == 0 ? encoded : Vector{UInt8}(undef, count)
     MPI.Bcast!(reference, 0, comm)
     HybridPlasmaPIC._mpi_collective_stage(comm, context, "configuration agreement") do
+        # Equal bytes hold equal values. Equal values can have different bytes, for example if
+        # only one rank holds the same array twice.
+        encoded == reference && return nothing
         # Collision policies use named records, while FFT plans and phase
         # agreements use positional tuples. Check the wire shape on every rank.
-        record = configuration isa NamedTuple ? NamedTuple : Tuple
-        agreed = HybridPlasmaPIC._deserialize_mpi_payload(record, reference)
-        isequal(configuration, agreed) ||
+        value = configuration[]
+        record = value isa NamedTuple ? NamedTuple : Tuple
+        isequal(value, HybridPlasmaPIC._deserialize_mpi_payload(record, reference)) ||
             throw(ArgumentError("$(lowercase(context)) configuration differs between MPI ranks"))
+        return nothing
     end
-    return configuration
+    return nothing
 end
 
 """

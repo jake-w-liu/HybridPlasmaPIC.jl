@@ -1,4 +1,4 @@
-mutable struct DistributedElectrostaticPIC{T,G,R,P,S<:_PencilPICShape}
+mutable struct DistributedElectrostaticPIC{T,G,R,P}
     const g::G
     const E::NTuple{3,R}
     const rho::R
@@ -6,7 +6,7 @@ mutable struct DistributedElectrostaticPIC{T,G,R,P,S<:_PencilPICShape}
     const neutrality::Symbol
     const charge_rtol::T
     const grid_dc::Symbol
-    const shape::S
+    const shape::HybridPlasmaPIC.ShapeFunction
     const owners::Vector{P}
     const _species_scalars::Vector{Tuple{T,T}}
     const initialized::Base.RefValue{Bool}
@@ -158,16 +158,7 @@ end
 
 function _pencil_es_fields!(model, species, context)
     _pencil_pic_charges(model, species, context)
-    _pencil_deposit_moments!(
-        model._candidate_rho,
-        species,
-        model.g,
-        model._layout,
-        model.background_charge,
-        0,
-        context;
-        shape = model.shape,
-    )
+    _pencil_deposit_charge!(model._candidate_rho, model, species, context)
     # Explicit stored policy: do not weaken the standalone strict :require API.
     HybridPlasmaPIC.distributed_poisson_field!(
         model._candidate_E,
@@ -255,7 +246,7 @@ end
 # Includes canonical private first-step priming, but no public phase store.
 function _pencil_es_advance_candidate!(model, species, h, context)
     staged = _pencil_es_stages!(model, species, context)
-    gathers = _pencil_gather(model.E, staged, model.g, model._layout, context; shape = model.shape)
+    gathers = only(_pencil_gather((model.E,), model, staged, context))
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "canonical particle push") do
         for (ps, field) in zip(staged, gathers)
             HybridPlasmaPIC._espic_push!(ps, field, model.g, h, model.primed[], model.last_dt[])

@@ -1,10 +1,10 @@
 # Rank-owned kinetic ions and electron closure on physical Fourier pencils.
-mutable struct DistributedHybrid{T,G,R,P,M,F,W,A,S<:_PencilPICShape}
+mutable struct DistributedHybrid{T,G,R,P,M,F,W,A}
     const g::G
     const physics::M
     const nfloor::T
     const η::T
-    const shape::S
+    const shape::HybridPlasmaPIC.ShapeFunction
     const fields::F
     const owners::Vector{P}
     const _species_scalars::Vector{Tuple{T,T}}
@@ -376,9 +376,9 @@ function _pencil_hybrid_moments!(
         model._layout,
         ntuple(_ -> zero(T), Val(4)),
         (0, 1, 2, 3),
+        model.shape,
         context;
         midpoints,
-        shape = model.shape,
     )
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
@@ -576,15 +576,7 @@ end
 
 function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, context) where {T}
     f = model._candidate
-    electric, magnetic = _pencil_gather_fields(
-        (_pencil_hybrid_force(f), f.B),
-        species,
-        model.g,
-        model._layout,
-        context,
-        model.shape,
-        Val(false),
-    )
+    electric, magnetic = _pencil_gather((_pencil_hybrid_force(f), f.B), model, species, context)
     predicted = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -775,15 +767,7 @@ function _pencil_hybrid_step!(
     staged = _pencil_hybrid_stages!(model, species, context)
     opening_work = _pencil_hybrid_opening_particles!(source, staged, h, clock[2], context)
     f = model._candidate
-    electric, magnetic = _pencil_gather_fields(
-        (_pencil_hybrid_force(f), f.B),
-        staged,
-        model.g,
-        model._layout,
-        context,
-        model.shape,
-        Val(false),
-    )
+    electric, magnetic = _pencil_gather((_pencil_hybrid_force(f), f.B), model, staged, context)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,

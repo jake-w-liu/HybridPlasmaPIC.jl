@@ -176,15 +176,7 @@ function _pencil_cem_half!(
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "integer-time magnetic centering") do
             _pencil_empic_magnetic!(inner._Bc, fields.B, inner._curl, fast_interval, zero(T))
         end
-        _pencil_gather_fields(
-            (fields.E, inner._Bc),
-            view(particles, participants),
-            st.g,
-            inner._layout,
-            context,
-            inner.shape,
-            Val(false),
-        )
+        _pencil_gather((fields.E, inner._Bc), inner, view(particles, participants), context)
     end
     return HybridPlasmaPIC._mpi_collective_stage(
         comm,

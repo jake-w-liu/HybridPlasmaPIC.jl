@@ -347,18 +347,22 @@ function _pencil_migrate(species::Vector{P}, g, layout, context) where {P}
     end
 end
 
-function _pencil_gather(
-    components,
+# The type of a model does not name its shape, so all shapes share one compiled model. The next
+# two functions select the kernel of the shape at run time. Gather groups of three components:
+_pencil_gather(groups, model, species, context) =
+    _pencil_gather_fields(groups, species, model.g, model._layout, context, model.shape, Val(false))
+
+# Deposit the charge of all species and add the uniform background.
+_pencil_deposit_charge!(rho, model, species, context) = _pencil_deposit_moments!(
+    (rho,),
     species,
-    g,
-    layout,
-    context;
-    shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
+    model.g,
+    model._layout,
+    (model.background_charge,),
+    (0,),
+    model.shape,
+    context,
 )
-    return only(
-        _pencil_gather_fields((components,), species, g, layout, context, shape, Val(false)),
-    )
-end
 
 # Every node that the stencils of the local ions reach, as a dense block. On axis d,
 # `slots[d][i]` is the block coordinate of global coordinate i and `coordinates[d]` its
@@ -525,31 +529,6 @@ function _pencil_gather_fields(
     end
 end
 
-# Exact contributions cross ranks before volume division and grid rounding.
-function _pencil_deposit_moments!(
-    out,
-    species,
-    g,
-    layout,
-    background,
-    component::Int,
-    context;
-    midpoints = nothing,
-    shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
-)
-    return _pencil_deposit_moments!(
-        (out,),
-        species,
-        g,
-        layout,
-        (background,),
-        (component,),
-        context;
-        midpoints,
-        shape,
-    )
-end
-
 function _pencil_at_midpoints(f, ps, midpoints, s)
     midpoints === nothing && return f()
     HybridPlasmaPIC._swap_positions_with_midpoints!(ps, midpoints[s])
@@ -659,6 +638,8 @@ function _pencil_certified_moments!(
     return MPI.Allreduce(Int(complete), min, comm) == 1
 end
 
+# Exact contributions cross ranks before volume division and grid rounding. Component 0 is the
+# charge, and components 1 to 3 are the current.
 function _pencil_deposit_moments!(
     outputs::NTuple{F},
     species,
@@ -666,9 +647,9 @@ function _pencil_deposit_moments!(
     layout,
     backgrounds::NTuple{F},
     components::NTuple{F,Int},
+    shape,
     context;
     midpoints = nothing,
-    shape::_PencilPICShape = HybridPlasmaPIC.CIC(),
 ) where {F}
     Q = HybridPlasmaPIC._exact_rational
     out = first(outputs)
