@@ -21,14 +21,14 @@ const EQUAL = ((0.5, 0.5, 0.5, 0.5), (4, 4, 4, 4), (4, 4, 4, 0))
 const UNEQUAL = ((0.5, 1.5, 1, 2), (1, 3, 4, 8), (1, 3, 2, 0))
 const COLUMNS = ((1, 1, 2, 2), (1, 1, 2, 2), (1, 1, 1, 1))
 
-function build(options)
+function build(options; moments = MOMENTS)
     species = map(1:3) do k
         p = GyrocentreSet{Float64}(4; q = CHARGES[k], m = MASSES[k])
         for i = 1:4
             place = ((0.75, 0.375, 0.5), (0.25, 0.25, 1.75))[COLUMNS[k][i]] .+ k ./ (8, 32, 8)
             foreach(d -> p.X[d][i] = place[d], 1:3)
         end
-        p.mu .= MOMENTS[k]
+        p.mu .= moments[k]
         p.vpar .= SPEEDS[k]
         p.weight .= haskey(options, :pair_collision_weighting) ? UNEQUAL[k] : EQUAL[k]
         return p
@@ -248,6 +248,14 @@ end
     @test exchange(1.5, -2.5, big(1) // 3) === nothing
     @test exchange(floatmax(), -floatmax(), big(0) // 1) === nothing
 
+    # Markers of one weight at one place with one moment would only exchange their names.
+    for options in (FIXED, COUPLED)
+        st, species = build(options; moments = (1, 1, 1))
+        velocity = canonical(init!(st, species))
+        step!(st, species, 2.0^-70)
+        @test last(st.pair.report[].relaxed_pairs) == 0 && canonical(st) == velocity
+    end
+
     # Differences of the normal distribution function between the cuts.
     for (cuts, shares) in (
         () => [1.0],
@@ -350,17 +358,14 @@ exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
             "ring pair checkpoint counts differ" => damage(_ -> 9, receipt, :sampled_pairs),
             "pre-exchange potential differs" => damage(up, opening, :canonical, 1, 1),
         ),
-        COUPLED => (
+        # The third population has only three markers with a weight.
+        (; COUPLED..., pair_collision_populations = (1, 3)) => (
+            "pair collision counts are invalid" => damage(_ -> (0, 4), receipt, :relaxed_pairs),
             "counts or work bounds differ" => damage(_ -> 9, receipt, :rejected_pairs),
             "endpoint potential differs" => damage(up, opening, :canonical, 1, 1),
             "canonical endpoints or RNG differ" => damage(_ -> Xoshiro(9), :pair_rng),
         ),
-        (; COUPLED..., CHANNEL...) => (
-            "order or populations differ" => damage(_ -> (), receipt, :cross_population),
-            "counts or work differ" => damage(_ -> 9, receipt, :same_population, :sampled),
-            "totals do not reconcile" => damage(up, receipt, :total, :energy_work_bound),
-        ),
-        FREE => (
+        (; HEAT..., FREE...) => (
             "history contains completed work" =>
                 (s, fresh) -> edit(_ -> s.free_energy.opening, fresh, record, :opening),
             "history type differs" => damage(gone, record),
@@ -370,25 +375,32 @@ exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
             "differs from its initialized phase" => damage(exchanged, record, :latest, :before),
             "lacks finite opening" => damage(gone, record, :opening),
             "differs from fixed geometry" => damage(negative, record, :opening, :mu, 1, 1),
-            "changes fixed moments" => damage(up, record, :opening, :mu, 1, 1),
+            "pair replay operands differ" => damage(up, record, :opening, :mu, 1, 1),
             "stages differ from the replayed" =>
                 damage(exchanged, record, :latest, :before_closing),
         ),
-        (; HEAT..., FREE...) =>
-            ("pair replay operands differ" => damage(up, record, :opening, :mu, 1, 1),),
-        (; COUPLED..., CHANNEL..., FREE...) =>
-            ("differs from its pre-exchange" => damage(up, opening, :canonical, 1, 1),),
+        (; COUPLED..., CHANNEL..., FREE...) => (
+            "order or populations differ" => damage(_ -> (), receipt, :cross_population),
+            "counts or work differ" => damage(_ -> 9, receipt, :same_population, :sampled),
+            "totals do not reconcile" => damage(up, receipt, :total, :energy_work_bound),
+            "changes fixed moments" => damage(up, record, :opening, :mu, 1, 1),
+            "differs from its pre-exchange" => damage(up, opening, :canonical, 1, 1),
+        ),
     )
         run, twin = model(options), build(options)
         fresh = H._checkpoint_state(run...)
-        step!(run..., 2.0^-4)
+        # A new model takes over the state before the first step and repeats this step.
+        H._restore_checkpoint_state!(twin..., fresh)
+        foreach(slab -> step!(slab..., 2.0^-4), (run, twin))
         saved, before = H._checkpoint_state(run...), state(run...)
+        @test isempty(differences(state(twin...), before))
         for (message, change) in cases
             damaged = change(saved, fresh)
             @test_throws message H._restore_checkpoint_state!(run..., damaged)
             @test isempty(differences(state(run...), before))
         end
-        # A new model takes over the state with its random numbers and repeats the next step.
+        # Another one takes over the later state with its random numbers.
+        twin = build(options)
         H._restore_checkpoint_state!(twin..., saved)
         @test isempty(differences(state(twin...), before))
         foreach(slab -> step!(slab..., 2.0^-4), (run, twin))

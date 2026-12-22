@@ -8,13 +8,14 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const N, L, POINTS, B0 = (3, 4, 3), (3.0, 5.0, 4.0), 4, 1.25
 const D, CELL, NODES = L ./ N, prod(L) / prod(N), vec(CartesianIndices(N))
 
-# Two populations of three markers, with a tracer and a marker outside of the box. The charge
-# of the second population decides whether they are neutral. The units of charge and number
-# change all inputs, but not the motion.
+# Two populations of three markers. One is a tracer, one lies outside of the box, and one lies
+# below it by the smallest number. The charge of the second population decides whether they are
+# neutral. The units of charge and number change all inputs, but not the motion.
 function build(charge; charge_unit = 1.0, number_unit = 1.0, e = 1.0, options...)
     first_set = GyrocentreSet{Float64}(3; q = 2charge_unit, m = 6)
     second_set = GyrocentreSet{Float64}(3; q = charge * charge_unit, m = 0.5)
-    X = [3.3 2.2 1.4 0.9 2.7 1.8; 1.1 4.4 2.9 0.2 3.3 1.7; 3.7 0.6 1.9 2.6 0.1 3.2]
+    X = [3.3 2.2 1.4 0.9 2.7 1.8; 1.1 4.4 2.9 0.2 3.3 1.7; 3.7 0.6 1.9 2.6 0 3.2]
+    X[3, 5] = -nextfloat(0.0)
     foreach(d -> (first_set.X[d] .= X[d, 1:3]; second_set.X[d] .= X[d, 4:6]), 1:3)
     first_set.vpar .= (0.5, -1, 0.25)
     second_set.vpar .= (1, -0.75, 0.5)
@@ -195,15 +196,18 @@ function advance(ref, Z, h)
 end
 
 # Compare the model with the reference state and return the energy.
-function check_state(ref, Z, st, species)
+function check_state(ref, Z, st, species; deposit = 1e-12)
+    # The field of a uniform polarization has a direct solution. The other solvers stop at a
+    # residual of 1e-12.
+    tolerance = st.polarization === nothing ? 1e-13 : 1e-10
     q, m, mu, w = columns(ref)
     (; rho, phi, a, shift, G) = fields(ref, Z)
     v, found = Z[4, :] - shift, state(species)
-    @test maximum(abs, rem.(found[1:3, :] - Z[1:3, :], [L...], RoundNearest)) <= 1e-10
+    @test maximum(abs, rem.(found[1:3, :] - Z[1:3, :], [L...], RoundNearest)) <= tolerance
     @test all(0 .<= found[1:3, :] .< [L...])
-    @test found[4, :] ≈ v atol = 1e-10
-    @test vec(st.rho_gc) ≈ rho atol = 1e-12
-    @test vec(st.phi) ≈ phi atol = 1e-10
+    @test found[4, :] ≈ v atol = tolerance
+    @test maximum(abs, vec(st.rho_gc) - rho) <= deposit * maximum(abs, rho)
+    @test vec(st.phi) ≈ phi atol = tolerance
 
     d = slab_gyrokinetic_diagnostics(st, species)
     sites = [guide(ref, complex(Z[1:3, p]), v[p], s) for (p, s) in enumerate(ref.markers)]
@@ -285,7 +289,7 @@ const CASES = [
     ref = Reference(species, Dict{Symbol,Any}(pairs(options)))
     Z = state(species)
     Z[4, :] += fields(ref, Z; mechanical = true).shift
-    before = check_state(ref, Z, st, species)
+    before = check_state(ref, Z, st, species; deposit = 96eps())
     @test step!(st, species, 0.25) === st
     after = check_state(ref, advance(ref, Z, 0.25), st, species)
     d = slab_gyrokinetic_diagnostics(st, species)
@@ -294,6 +298,17 @@ const CASES = [
     @test d.electron_background_charge == -7 - 7charge
     isempty(ref.magnetic) || @test d.energy.last_total_change ≈ after - before atol = 1e-10
     @test all(key -> isequal(d[key], shown[key]), keys(shown))
+
+    # The mean of any potential over a ring and the slopes of this mean.
+    potential = sin.(1:prod(N))
+    copyto!(st.work.phi, potential)
+    for (p, s) in enumerate(ref.markers)
+        average(X) = sum(shares(ref, X, s) .* potential)
+        X = complex(state(species)[1:3, p])
+        ring = H._sg_ring(st, species, fldmod1(p, 3)..., st._radius)
+        expected = [real(average(X)); gradient(average, X)]
+        @test collect(H._sg_gather(st, ring)) ≈ expected atol = 1e-13
+    end
 end
 
 @testset "Extreme units of charge and number do not change the motion" begin
@@ -304,6 +319,17 @@ end
         scaled, twins = model(1.0; charge_unit, number_unit = 2.0^-1015, ADIABATIC...)
         step!(scaled, twins, 0.25)
         @test state(twins) ≈ state(species) atol = 1e-10
+    end
+end
+
+@testset "The samples of a ring are added without any rounding" begin
+    Q = H._exact_rational
+    empty_sum = ((0.0, 0.0, 0, true), nothing)
+    # The sum of the first three numbers needs more digits than two numbers can hold.
+    for samples in ((1.0, 2.0^-60, 2.0^-120, -1.0), (0.5, 1 // big(3), 2.0^-60, -0.5), (0.1, 0.2))
+        total = foldl(H._sg_stream_add, samples; init = empty_sum)
+        mean = H._gyro_ring_mean(total..., length(samples), Float64)
+        @test mean == Float64(sum(Q, samples) / length(samples))
     end
 end
 

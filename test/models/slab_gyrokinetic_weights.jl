@@ -131,6 +131,10 @@ end
 opening(s) = s.weight_history.opening
 
 @testset "A restart repeats the bath, and a damaged checkpoint changes nothing" begin
+    # Before the first step there is no transfer yet.
+    st, twin = loaded(), loaded(species -> species[1].vpar .= 0)
+    H._restore_checkpoint_state!(twin, twin.owners, H._checkpoint_state(st, st.owners))
+    @test isempty(differences(saved_state(twin), saved_state(st)))
     check_restart(
         loaded,
         advance!;

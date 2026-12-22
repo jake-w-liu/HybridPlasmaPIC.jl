@@ -277,9 +277,13 @@ end
                 s -> (; s..., last_pair_collision = pair((0, 0), 1)),
         ],
     )
-    # A step that fails after its first collisions gives the random numbers back.
-    run = model((; KINETIC..., PAIRS...))
+    # A step that fails after its first collisions gives the random numbers back. The model
+    # draws them from a copy of the given generator.
+    collision_rng = Xoshiro(2)
+    run = model((; KINETIC..., PAIRS..., collision_rng))
     check_rejected(() -> step!(run..., 1e300), "RK stage is not representable", run...)
+    step!(run..., 0.25)
+    @test collision_rng == Xoshiro(2)
 end
 
 @testset "Collisions refuse rates, populations and results that they cannot represent" begin

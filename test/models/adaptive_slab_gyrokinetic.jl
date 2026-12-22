@@ -283,16 +283,6 @@ end
     end
 end
 
-# An operation on a processor that rounds tiny numbers to zero.
-function flushed(operation)
-    set_zero_subnormals(true)
-    try
-        operation()
-    finally
-        set_zero_subnormals(false)
-    end
-end
-
 @testset "The model names each unusable input and state" begin
     mesh, species = grid((2, 2, 2)), pair()
     with(; options...) = slab(mesh, species; options...)
@@ -302,18 +292,18 @@ end
         return slab(mesh, markers)
     end
     check_inputs(
-        "gyrokinetics requires nearest rounding" => () -> flushed(with),
+        "gyrokinetics requires nearest rounding" => () -> without_subnormals(with),
         "same fully periodic" => () -> slab(CartesianAMRHierarchy((2, 2, 2), L), species),
         "ordered gyrocentre populations" => () -> slab(mesh, GyrocentreSet{Float64}[]),
         "of the mesh precision" => () -> slab(mesh, [GyrocentreSet{Float32}(1)]),
         "storage arrays overlap" => () -> slab(mesh, [species[1], species[1]]),
-        "B0 must be finite and positive" => () -> with(; B0 = 0),
-        "permittivity must be finite and positive" => () -> with(; permittivity = 0),
-        "dt must be finite and positive" => () -> with(; dt = 0),
-        "rtol must be finite and non-negative" => () -> with(; rtol = -1),
-        "atol must be finite and non-negative" => () -> with(; atol = -1),
-        "requires rtol < 1" => () -> with(; rtol = 1),
-        "and a positive field tolerance" => () -> with(; rtol = 0),
+        "B0 must be finite and positive" => () -> with(; B0 = 0.0),
+        "permittivity must be finite and positive" => () -> with(; permittivity = 0.0),
+        "dt must be finite and positive" => () -> with(; dt = 0.0),
+        "rtol must be finite and non-negative" => () -> with(; rtol = -1.0),
+        "atol must be finite and non-negative" => () -> with(; atol = -1.0),
+        "requires rtol < 1" => () -> with(; rtol = 1.0),
+        "and a positive field tolerance" => () -> with(; rtol = 0.0),
         "maxiter must be a nonnegative" => () -> with(; maxiter = -1),
         "nring must be a positive integer" => () -> with(; nring = 0),
         "ring count needs at least three" => () -> with(; nring = 2),
@@ -322,7 +312,7 @@ end
     )
     st = with()
     for (message, operation) in (
-        "gyrokinetics requires nearest rounding" => () -> flushed(() -> step!(st)),
+        "gyrokinetics requires nearest rounding" => () -> without_subnormals(() -> step!(st)),
         "population order or count differs" => () -> step!(st, st.owners[1:1]),
         "population identity differs" => () -> step!(st, reverse(st.owners)),
         "dt must be finite and non-negative" => () -> step!(st, -DT),

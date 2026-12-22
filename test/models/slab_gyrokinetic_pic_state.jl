@@ -32,16 +32,6 @@ const CROSS = (; pair_collision_populations = (1, 2))
 const WEIGHTED = (; pair_collision_weighting = :weighted)
 const CHANNEL = (; pair_collision_channels = ((populations = (1, 2), rate = 1.0),))
 
-# An operation on a processor that rounds tiny numbers to zero.
-function flushed(operation)
-    set_zero_subnormals(true)
-    try
-        operation()
-    finally
-        set_zero_subnormals(false)
-    end
-end
-
 @testset "The defaults are those of the documentation" begin
     st = SlabGyrokineticPIC(FourierGrid((3, 3, 3), (3.0, 4.0, 5.0)), markers(1); B0 = 1, Te = 2)
     @test (st.nring, st.e, st.field_rtol, st.field_atol) == (16, 1, sqrt(eps()), 0)
@@ -65,8 +55,9 @@ end
     end
     species = markers(1)
     check_inputs(
-        "gyrocentres require nearest rounding" => () -> flushed(() -> GyrocentreSet{Float64}(1)),
-        "slab gyrokinetics requires" => () -> flushed(() -> slab(species; Te = 2.0)),
+        "gyrocentres require nearest rounding" =>
+            () -> without_subnormals(() -> GyrocentreSet{Float64}(1)),
+        "slab gyrokinetics requires" => () -> without_subnormals(() -> slab(species; Te = 2.0)),
         "q must remain nonzero" => () -> GyrocentreSet{Float64}(1; q = 0),
         "m must be finite and positive" => () -> GyrocentreSet{Float64}(1; m = 0),
         "component counts differ" => () -> spoiled(p -> (pop!(p.vpar); nothing)),
@@ -145,6 +136,9 @@ end
     @test_throws "electron density must remain finite and strictly positive" init!(st)
     st = neutral(; LOCAL..., field_rtol = 1e-30)
     @test_throws "failed its fresh original tensor residual" init!(st)
+    # A tolerance above all charge densities accepts a potential of zero.
+    st = init!(neutral(; LOCAL..., field_atol = floatmax()))
+    @test all(iszero, st.phi) && st.last_report.residual > 0
     # In an extremely long box, the smallest eigenvalue vanishes beside the largest one.
     species = markers(-1)
     species[2].X[3] .= 2e9
@@ -214,7 +208,7 @@ end
     )
         check_rejected(() -> step!(st, st.owners, dt), message, st)
     end
-    small(model) = flushed(() -> step!(model, model.owners, 0.25))
+    small(model) = without_subnormals(() -> step!(model, model.owners, 0.25))
     check_rejected(() -> small(st), "slab gyrokinetics requires nearest rounding", st)
     guided = init!(neutral(; GUIDE...))
     for model in (st, guided)
@@ -331,6 +325,7 @@ variants(x) = x === :equal ? [:weighted] : []
         1 => (; Te = 2.0, e = 0.5, nring = 3, box..., tolerances...),
         1 => (; Te = 2.0, GUIDE..., harmonics...),
         1 => (; Te = 2.0, pitch_collision_rate = 1.0, collision_rng),
+        -0.5 => (; Te = 2.0),
         -1 => SHEAR,
         -1 => (; FLR..., polarization_temperatures = (1.0, 2.0)),
         -1 => (; LOCAL..., weight_bath = (row, nothing)),
@@ -339,7 +334,7 @@ variants(x) = x === :equal ? [:weighted] : []
         -1 => (; MAGNETIC..., coupled..., RATE..., CHANNEL..., equal..., collision_rng),
         -1 => (; MAGNETIC..., electromagnetic_free_energy = reference),
     )
-        charge < 0 && (options = (; permittivity = 0.25, options...))
+        charge == -1 && (options = (; permittivity = 0.25, options...))
         saved(options) = contents(H._sg_configuration(slab(markers(charge); options...)))
         original = saved(options)
         @test isempty(filter(changed -> saved(changed) == original, variants(options)))

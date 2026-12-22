@@ -85,6 +85,20 @@ end
         @test_throws "total drift[1] must be finite" total(M, M, z)
     end
     @test exb_drift((1, 2, 0), (0, 0, 2)) === (1.0, -0.5, 0.0)
+    # Stored digits beyond the working precision remain after the other digits cancel.
+    small = big(2.0)^-200
+    E, B = (3 + 25small, big(4.0), big(0.0)), (big(3.0), big(4.0), big(0.0))
+    @test setprecision(() -> exb_drift(E, B), 64) == (0, 0, 4small)
+end
+
+@testset "Ordinary values need no exact arithmetic, which would allocate" begin
+    X, E, B = (0.1, 0.2, 0.3), (0.5, 0.2, -0.1), (0.3, -1.2, 2.0)
+    slopes = (; gradB = (0.4, 0.0, 0.3), κ = (0.1, -0.2, 0.05))
+    marker = (; vpar = 0.7, vperp = 1.1, q = 1.0, m = 1.0)
+    @test allocations(drift_velocity; marker..., E, B, slopes...) == 0
+    gc = GuidingCentre(X, 0.7, 1.1, 1.0, 1.0)
+    @test allocations(push_guiding_centre!, gc; dt = 0.1, E, B, slopes..., gradpar_B = 0.2) == 0
+    @test allocations(gyroaverage, first, X, 0.7, B) == 0
 end
 
 # The points of the ring in the order of the calls.
