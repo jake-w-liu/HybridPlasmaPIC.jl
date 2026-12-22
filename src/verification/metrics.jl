@@ -71,7 +71,7 @@ H-norm-normalized residual
 
     r = ‖∇·B‖_H / ‖B‖_H ,   B = ∇×A  (analytically ∇·B ≡ 0).
 
-Expected magnitude and convergence (verified in `test_completeness.jl`):
+Expected magnitude and convergence (verified in `test/verification/metrics.jl`):
 
   * `r` is **small but NOT machine zero** — it is the SBP-x truncation of `∂x Bx`
     (Fourier-y resolves `∂y By` to roundoff for a band-limited y-profile, so the

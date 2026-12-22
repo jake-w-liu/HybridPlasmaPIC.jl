@@ -278,12 +278,6 @@ _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:AbstractFloat} = T(val
     return largest[1], max(largest[2], abs(_exact_rational(a) - _exact_rational(b)))
 end
 
-# Hardware binary types follow the floating-point mode; others round exactly as stated.
-_difference_filtered(::Type{T}) where {T} = !(T <: Base.IEEEFloat) || _boris_accuracy_mode()
-
-function _exact_max_difference(a::AbstractArray{T}, b::AbstractArray{T}) where {T<:AbstractFloat}
-    return _exact_max_difference_scan(a, b, _difference_filtered(T))
-end
 function _exact_max_difference_scan(a, b, filtered)
     largest = (zero(eltype(a)), zero(Rational{BigInt}))
     for i in eachindex(a, b)
@@ -316,44 +310,11 @@ end
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})
     n, d = numerator(value), denominator(value)
     iszero(n) && return zero(BigFloat)
-    nbits, dbits = ndigits(n; base = 2), ndigits(d; base = 2)
-    minimum = ccall((:mpfr_get_emin, Base.MPFR.libmpfr), Clong, ())
-    maximum = ccall((:mpfr_get_emax, Base.MPFR.libmpfr), Clong, ())
-    if iszero(d) || (minimum <= nbits <= maximum && minimum <= dbits <= maximum)
-        # Exact integer operands followed by one division retain the ordinary
-        # result and the caller's precision and rounding mode.
-        nfloat = BigFloat(n; precision = max(2, nbits))
-        dfloat = BigFloat(d; precision = max(2, dbits))
-        return nfloat / dfloat
-    end
-
-    negative = n < 0
-    magnitude = abs(n)
-    binade = nbits - dbits
-    if binade >= 0 ? magnitude < d << binade : magnitude << -binade < d
-        binade -= 1
-    end
-    # Retain p significant bits plus guard/sticky bits without first converting
-    # either integer. A nonzero remainder distinguishes a tie from its upper
-    # side; folding it into the low bit preserves all directed rounding choices.
-    quantum = binade - precision(BigFloat) - 1
-    scaled_n, scaled_d = quantum >= 0 ? (magnitude, d << quantum) : (magnitude << -quantum, d)
-    whole, remainder = divrem(scaled_n, scaled_d)
-    iszero(remainder) || (whole |= 1)
-    negative && (whole = -whole)
-    result = zero(BigFloat)
-    # Significand and scale enter MPFR together, so compact exponent limits
-    # apply to the complete result, including overflow and underflow endpoints.
-    ccall(
-        (:mpfr_set_z_2exp, Base.MPFR.libmpfr),
-        Cint,
-        (Ref{BigFloat}, Ref{BigInt}, Clong, Base.MPFR.MPFRRoundingMode),
-        result,
-        whole,
-        quantum,
-        Base.MPFR.rounding_raw(BigFloat),
-    )
-    return result
+    # Exact integer operands followed by one division follow the caller's precision
+    # and rounding mode.
+    nfloat = BigFloat(n; precision = max(2, ndigits(n; base = 2)))
+    dfloat = BigFloat(d; precision = max(2, ndigits(d; base = 2)))
+    return nfloat / dfloat
 end
 
 function _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:Union{Float16,Float32,Float64}}

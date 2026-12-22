@@ -1821,7 +1821,6 @@ end
 function _ayhym_advance(context::_AdaptiveYeeHybridContext, controls, stored_dt)
     old = context.phase
     next_time, next_step = _validated_step_clock(old.time, old.step, stored_dt)
-    next_time > old.time || throw(ArgumentError("adaptive Yee hybrid model clock must advance"))
     operator, coupling, density = context.operator, context.coupling, context.density
     heat, adiabatic = old.electron_heat, old.electron_adiabatic
     pressure_input = adiabatic === nothing ? context.pressure : _ayhym_accepted_entropy(old)

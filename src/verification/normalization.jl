@@ -100,27 +100,6 @@ inertial_length(u::PlasmaUnits) = _scale(:length, u)
 # Keep ordinary arithmetic and its rounding order. A zero, subnormal or
 # nonfinite intermediate instead requires the complete physical expression.
 @inline _ordinary_unit_scale(x::T) where {T<:AbstractFloat} = isfinite(x) && x >= floatmin(T)
-# MPFR has no subnormals. Directed overflow/underflow can return finite
-# endpoints. Interior exponents certify the same strict endpoint predicate
-# without constructing two BigFloat bounds for every ordinary arithmetic result.
-@inline function _normalization_interior_magnitude(x::BigFloat)
-    isfinite(x) && !iszero(x) || return false
-    e = exponent(x)
-    minimum = ccall((:mpfr_get_emin, Base.MPFR.libmpfr), Clong, ())
-    maximum = ccall((:mpfr_get_emax, Base.MPFR.libmpfr), Clong, ())
-    minimum - 1 <= e < maximum || return false
-    if e == minimum - 1
-        bound = floatmin(BigFloat)
-        (signbit(x) ? x < -bound : x > bound) || return false
-    end
-    if e == maximum - 1
-        bound = floatmax(BigFloat)
-        (signbit(x) ? x > -bound : x < bound) || return false
-    end
-    return true
-end
-
-@inline _ordinary_unit_scale(x::BigFloat) = x > 0 && _normalization_interior_magnitude(x)
 
 @inline function _alfven_scale(u::PlasmaUnits)
     density = u.mu0 * u.n0
@@ -271,9 +250,6 @@ end
 @inline _needs_complete_normalization(value, result) = false
 @inline function _needs_complete_normalization(value::Real, result::AbstractFloat)
     return _normalization_finite_nonzero(value) && !_ordinary_unit_scale(abs(result))
-end
-@inline function _needs_complete_normalization(value::Real, result::BigFloat)
-    return _normalization_finite_nonzero(value) && !_normalization_interior_magnitude(result)
 end
 @inline function _needs_complete_normalization(value::Complex, result::Complex)
     return _needs_complete_normalization(real(value), real(result)) ||

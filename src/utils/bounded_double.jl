@@ -50,7 +50,6 @@ end
     iszero(value[1]) && iszero(a.error) && iszero(b.error) && return _BOUNDED_ZERO
     return _bounded_result(value, a.error + b.error)
 end
-@inline _bounded_sub(a::_BoundedDouble, b::_BoundedDouble) = _bounded_add(a, _bounded_neg(b))
 
 @inline function _bounded_mul(a::_BoundedDouble, b::_BoundedDouble)
     # An undecided factor may stand for an operand that the rationals would reject.
@@ -74,8 +73,6 @@ end
     value = _dd_div(a.value, b.value)
     return _bounded_result(value, (a.error + abs(value[1]) * b.error) / room)
 end
-
-@inline _bounded_inv(a::_BoundedDouble) = _bounded_div(_BoundedDouble((1.0, 0.0), 0.0), a)
 
 # The exact value rounded once to T, with whether that rounding is certain. Only an exact
 # zero is a certain zero.
