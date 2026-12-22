@@ -122,8 +122,20 @@ end
 _tah_contact_root_count(chain, lo, hi) =
     _tah_contact_variations(chain, lo, 1) - _tah_contact_variations(chain, hi, -1)
 
+# An upper bound of |poly(t) - poly(0)| for 0 <= t <= duration.
+function _tah_contact_change(poly, duration)
+    change = zero(_CompositeQ)
+    for i in reverse(2:length(poly))
+        change = (change + abs(poly[i])) * duration
+    end
+    return change
+end
+
 function _tah_contact_first_exit(poly, outward, duration)
     length(poly) > 1 || return nothing
+    # Most flights are too short to reach the wall. Their polynomial keeps its sign, and counting
+    # its roots would take most of the time of a step.
+    abs(first(poly)) > _tah_contact_change(poly, duration) && return nothing
     start = zero(_CompositeQ)
     if iszero(first(poly)) && _tah_contact_side(poly, start, 1) == outward
         return (start, start)

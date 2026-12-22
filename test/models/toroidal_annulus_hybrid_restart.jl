@@ -261,6 +261,8 @@ end
         "overlaps live public/private" => s -> merge(s, (; beta = (alias, s.beta[2:3]...))),
         "reconstruction failed its relative gate" => s -> (s.fields.E[1][1] += 1; s),
         "failed its relative refresh gate" => s -> (s.fields.E[1][2] += 1; s),
+        "synchronous energy ledger is inconsistent" =>
+            s -> merge(s, (; outward_work = s.outward_work + 1)),
         "divergence source allowance" => wider,
     )
     for (message, damage) in damages

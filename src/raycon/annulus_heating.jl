@@ -2,10 +2,9 @@ function _tah_ray_midpoint_stencil(mesh::ToroidalAnnulusGrid{T}, R, Z) where {T}
     Q = _exact_rational
     # Classify against the original radii without a rounded hypot at a contact.
     if _tah_shifted(mesh)
-        level = _tah_radius_level(mesh, R^2, Z)
-        low, high = level(Q(mesh.r_inner)), level(Q(mesh.r_outer))
-        low >= 0 && high <= 0 || return nothing
-        offset, _, radius = _tah_radial_view(mesh, level, low, high)
+        view = _tah_radial_view(mesh, R^2, Z)
+        view === nothing && return nothing
+        offset, _, radius = view
         vertical = _tah_centered_vertical(mesh, Z, radius)
         radial = R - _tah_section_center_at_height(mesh, radius, vertical)
         xi = Q(offset)

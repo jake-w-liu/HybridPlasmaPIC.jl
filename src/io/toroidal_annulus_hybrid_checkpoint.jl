@@ -77,13 +77,23 @@ function _tah_checkpoint_schema(st)
            4 * _tah_rotating_thermal(st)
 end
 
-function _tah_checkpoint_keys(saved, expected)
+# A saved state has a type of its own for each mesh, number of markers and set of options.
+# Without @nospecialize, each of these types would compile the checks and the restart again.
+function _tah_checkpoint_keys(@nospecialize(saved), @nospecialize(expected))
     saved isa NamedTuple && keys(saved) == expected ||
         throw(ArgumentError("annular checkpoint keys/schema do not match"))
     return nothing
 end
 
-function _tah_checkpoint_population(saved, st::ToroidalAnnulusHybridPIC{T}, index) where {T}
+# An entry that a state holds only with some options. get would be compiled for each type.
+_tah_checkpoint_entry(@nospecialize(saved), name::Symbol, @nospecialize(default)) =
+    isdefined(saved, name) ? getfield(saved, name) : default
+
+function _tah_checkpoint_population(
+    @nospecialize(saved),
+    st::ToroidalAnnulusHybridPIC{T},
+    index,
+) where {T}
     _tah_checkpoint_keys(saved, _TAH_PARTICLE_KEYS)
     saved.x isa NTuple{3,Vector{T}} &&
         saved.v isa NTuple{3,Vector{T}} &&
@@ -106,7 +116,7 @@ function _tah_checkpoint_population(saved, st::ToroidalAnnulusHybridPIC{T}, inde
     return population
 end
 
-function _tah_checkpoint_arrays(saved, populations)
+function _tah_checkpoint_arrays(@nospecialize(saved), populations)
     arrays = Any[saved.species, saved.beta..., _tah_field_arrays(saved.fields)...]
     for profile in saved.configuration.pressure_reservoir
         profile isa Matrix && push!(arrays, profile)
@@ -114,19 +124,19 @@ function _tah_checkpoint_arrays(saved, populations)
     for population in populations
         append!(arrays, _tah_particle_arrays(population))
     end
-    if haskey(saved, :material_history)
+    if isdefined(saved, :material_history)
         push!(arrays, saved.material_history.phases)
         append!(arrays, saved.material_history.phases)
         saved.last_report === nothing || push!(arrays, saved.last_report.events)
     end
-    if haskey(saved, :rf_feedback)
+    if isdefined(saved, :rf_feedback)
         projection = saved.configuration.rf_heating.projection
         push!(arrays, projection, saved.rf_feedback.samples)
         append!(arrays, projection)
         density = saved.rf_feedback.density
         density === nothing || push!(arrays, density)
     end
-    if haskey(saved, :ion_rf_phase)
+    if isdefined(saved, :ion_rf_phase)
         history = saved.ion_rf_phase
         heat = saved.configuration.ion_rf_heating
         if history isa Union{_TAHIonRFLivePhase,_TAHJointIonRFPhase}
@@ -161,7 +171,7 @@ function _tah_checkpoint_live_graph(st)
     return objects, arrays
 end
 
-function _tah_checkpoint_graph(saved, st, arrays)
+function _tah_checkpoint_graph(@nospecialize(saved), st, arrays)
     _tah_independent(arrays)
     live_objects, live_arrays = _tah_checkpoint_live_graph(st)
     function require_independent(value)
@@ -184,7 +194,7 @@ function _tah_checkpoint_graph(saved, st, arrays)
     return nothing
 end
 
-function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
+function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridPIC{T}) where {T}
     _tah_storage(st, st.owners; values = false)
     rf = st.rf_heating !== nothing
     scheduled = _tah_rf_schedule(st) !== nothing
@@ -238,9 +248,11 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
         length(saved.species) == length(st.owners) &&
         all(index -> isassigned(saved.species, index), eachindex(saved.species)) ||
         throw(ArgumentError("annular checkpoint ordered population layout differs"))
-    populations =
-        [_tah_checkpoint_population(p, st, index) for (index, p) in enumerate(saved.species)]
-    _tah_material_positions(st, get(saved, :material_history, nothing), populations)
+    populations = _ElectrostaticHostParticle{3,T}[
+        _tah_checkpoint_population(p, st, index) for (index, p) in enumerate(saved.species)
+    ]
+    material_history = _tah_checkpoint_entry(saved, :material_history, nothing)
+    _tah_material_positions(st, material_history, populations)
     saved.beta isa NTuple{3,Array{T,3}} && typeof(saved.fields) === typeof(st.fields) ||
         throw(ArgumentError("annular checkpoint primary/derived field precision/storage differs"))
     _tah_checkpoint_keys(saved.fields, keys(st.fields))
@@ -259,7 +271,7 @@ function _tah_checkpoint_layout(saved, st::ToroidalAnnulusHybridPIC{T}) where {T
     return populations
 end
 
-function _tah_checkpoint_stage_graph(stage, saved, populations, st)
+function _tah_checkpoint_stage_graph(stage, @nospecialize(saved), populations, st)
     candidates = _tah_stage_arrays(stage)
     _tah_independent(candidates)
     sources = _tah_checkpoint_arrays(saved, populations)
@@ -273,14 +285,17 @@ function _tah_checkpoint_stage_graph(stage, saved, populations, st)
     return nothing
 end
 
-function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T}) where {T}
+function _tah_validate_checkpoint_locked(
+    @nospecialize(saved),
+    st::ToroidalAnnulusHybridPIC{T},
+) where {T}
     populations = _tah_checkpoint_layout(saved, st)
     _tah_normal_flux(st, saved.beta)
     _tah_contact_fields(st, saved.fields)
     reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe)
-    rf_elapsed = get(saved, :rf_elapsed, zero(_CompositeQ))
-    pressure_bath = get(saved, :pressure_bath, nothing)
-    ion_rf_phase = get(saved, :ion_rf_phase, nothing)
+    rf_elapsed = _tah_checkpoint_entry(saved, :rf_elapsed, zero(_CompositeQ))
+    pressure_bath = _tah_checkpoint_entry(saved, :pressure_bath, nothing)
+    ion_rf_phase = _tah_checkpoint_entry(saved, :ion_rf_phase, nothing)
     _tah_phase(
         st,
         reservoirs,
@@ -296,11 +311,11 @@ function _tah_validate_checkpoint_locked(saved, st::ToroidalAnnulusHybridPIC{T})
         saved.last_report,
         saved.last_endpoint,
         rf_elapsed;
-        rf_opening = get(saved, :rf_opening, zero(T)),
-        rf_feedback = get(saved, :rf_feedback, nothing),
+        rf_opening = _tah_checkpoint_entry(saved, :rf_opening, zero(T)),
+        rf_feedback = _tah_checkpoint_entry(saved, :rf_feedback, nothing),
         pressure_bath,
         ion_rf_phase,
-        material_history = get(saved, :material_history, nothing),
+        material_history = _tah_checkpoint_entry(saved, :material_history, nothing),
     )
     if st.material !== nothing && saved.last_report !== nothing
         _tah_material_replay(
@@ -336,7 +351,7 @@ end
 
 # Canonical raw/archive writers invoke this under their caller's operation guard.
 # Acquiring here would recursively reject save/archive after successful capture.
-function _validate_checkpoint_state(saved, st::ToroidalAnnulusHybridPIC)
+function _validate_checkpoint_state(@nospecialize(saved), st::ToroidalAnnulusHybridPIC)
     _tah_validate_checkpoint_locked(saved, st)
     return nothing
 end
@@ -381,7 +396,7 @@ end
 function _tah_restore_checkpoint_locked!(
     st::ToroidalAnnulusHybridPIC{T},
     species,
-    incoming,
+    @nospecialize(incoming),
 ) where {T}
     _tah_storage(st, species; values = false)
     # The original graph must reject before deepcopy can conceal its aliases.
@@ -405,13 +420,13 @@ function _tah_restore_checkpoint_locked!(
         saved.rk_defect,
         saved.last_report,
         saved.last_endpoint,
-        get(saved, :rf_elapsed, zero(_CompositeQ));
-        rf_opening = get(saved, :rf_opening, zero(T)),
-        rf_feedback = get(saved, :rf_feedback, nothing),
-        pressure_bath = get(saved, :pressure_bath, nothing),
-        ion_rf_phase = get(saved, :ion_rf_phase, nothing),
+        _tah_checkpoint_entry(saved, :rf_elapsed, zero(_CompositeQ));
+        rf_opening = _tah_checkpoint_entry(saved, :rf_opening, zero(T)),
+        rf_feedback = _tah_checkpoint_entry(saved, :rf_feedback, nothing),
+        pressure_bath = _tah_checkpoint_entry(saved, :pressure_bath, nothing),
+        ion_rf_phase = _tah_checkpoint_entry(saved, :ion_rf_phase, nothing),
         provenance = true,
-        material_history = get(saved, :material_history, nothing),
+        material_history = _tah_checkpoint_entry(saved, :material_history, nothing),
     )
 end
 
@@ -426,7 +441,11 @@ function _checkpoint_state(st::ToroidalAnnulusHybridPIC, species::AbstractVector
     end
 end
 
-function _restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, species::AbstractVector, incoming)
+function _restore_checkpoint_state!(
+    st::ToroidalAnnulusHybridPIC,
+    species::AbstractVector,
+    @nospecialize(incoming),
+)
     _tah_acquire(st)
     try
         return _tah_restore_checkpoint_locked!(st, species, incoming)
@@ -434,7 +453,7 @@ function _restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, species::Abstr
         _tah_release(st)
     end
 end
-_restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, incoming) =
+_restore_checkpoint_state!(st::ToroidalAnnulusHybridPIC, @nospecialize(incoming)) =
     _restore_checkpoint_state!(st, st.owners, incoming)
 
 "Atomically save a complete synchronous annular phase through the canonical writer."

@@ -41,7 +41,7 @@ end
 curled(x, y, z) = [x / 16 - y / 8, y / 16 + x / 8, 1 - z / 16]
 uneven(x, y, z) = 1 / 4 + z / 32 + (x^2 + y^2) / 64
 
-const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature = 1.0)
+const BATH = (; number_density = 0.25, heat_capacity = 2.0, initial_temperature = 2.0)
 const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
 
 # Electrons come from a finite bath inside and from a pressure profile outside. Every test uses
@@ -255,7 +255,7 @@ end
     bath, opening = d.pressure_bath, first_step.pressure_bath.energy
     paid = integral(report, r -> r.thermal_controller[1])
     @test bath.initial_energy == (4, 0) && bath.remaining_energy == (opening[1] - paid, 0)
-    @test bath.temperature == (bath.remaining_energy[1] / 4, nothing)
+    @test bath.temperature == (bath.remaining_energy[1] / 2, nothing)
     @test bath.last_work_to_plasma == (paid, 0)
     @test bath.cumulative_work_to_plasma == (4 - bath.remaining_energy[1], 0)
     @test bath.combined_energy == d.energy.total + bath.remaining_energy[1]

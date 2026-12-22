@@ -88,13 +88,13 @@ be `:specular`, `(law=:restitution, coefficient=e)`, or
 `(law=:thermal, temperature=Twall, seed=seed)`. A thermal face can also
 supply its own signed `angular_velocity` about the Cartesian z axis.
 """
-mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
+mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     const mesh::M
     const closure::C
     const owners::Vector{_ElectrostaticHostParticle{3,T}}
     const beta::NTuple{3,Array{T,3}}
     const fields::F
-    const pressure_reservoir::P
+    const pressure_reservoir::_TAHReservoirs{T}
     const rf_heating::Union{Nothing,_AnnulusRFSource{T}}
     const ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}}
     const material::Union{Nothing,_TAHMaterialPolicy{T}}
@@ -127,13 +127,13 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
 
-    function ToroidalAnnulusHybridPIC{T,M,C,F,P}(
+    function ToroidalAnnulusHybridPIC{T,M,C,F}(
         mesh::M,
         closure::C,
         owners::Vector{_ElectrostaticHostParticle{3,T}},
         beta::NTuple{3,Array{T,3}},
         fields::F,
-        pressure_reservoir::P,
+        pressure_reservoir::_TAHReservoirs{T},
         rf_heating::Union{Nothing,_AnnulusRFSource{T}},
         ion_rf_heating::Union{Nothing,_TAHIonRFSource{T}},
         material::Union{Nothing,_TAHMaterialPolicy{T}},
@@ -165,8 +165,8 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F,P<:Tuple}
         last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}},
         last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}},
         busy::Threads.Atomic{Bool},
-    ) where {T,M,C,F,P<:Tuple}
-        return new{T,M,C,F,P}(
+    ) where {T,M,C,F}
+        return new{T,M,C,F}(
             mesh,
             closure,
             owners,
@@ -746,46 +746,45 @@ function ToroidalAnnulusHybridPIC(
         Tuple(beta[1][radial, j, k] for k = 1:owned.n[3] for j = 1:owned.n[2])
     end
     z = zero(_CompositeQ)
-    st =
-        ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields),typeof(reservoirs)}(
-            owned,
-            closure,
-            _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
-            beta,
-            fields,
-            reservoirs,
-            heat,
-            ion_heat,
-            material,
-            r,
-            a,
-            refresh,
-            counts,
-            NTuple{2,T}[(p.q, p.m) for p in species],
-            Vector{T}[copy(p.weight) for p in species],
-            Tuple[_tah_particle_arrays(p) for p in species],
-            normal,
-            work,
-            stage(),
-            NamedTuple(),
-            false,
-            zero(T),
-            0,
-            zero(T),
-            z,
-            z,
-            z,
-            z,
-            z,
-            z,
-            zero(T),
-            _tah_rf_initial_feedback(heat),
-            _tah_initial_pressure_bath(reservoirs),
-            _tah_ion_rf_initial(owned, ion_heat),
-            nothing,
-            nothing,
-            Threads.Atomic{Bool}(false),
-        )
+    st = ToroidalAnnulusHybridPIC{T,typeof(owned),typeof(closure),typeof(fields)}(
+        owned,
+        closure,
+        _ElectrostaticHostParticle{3,T}[p::_ElectrostaticHostParticle{3,T} for p in species],
+        beta,
+        fields,
+        reservoirs,
+        heat,
+        ion_heat,
+        material,
+        r,
+        a,
+        refresh,
+        counts,
+        NTuple{2,T}[(p.q, p.m) for p in species],
+        Vector{T}[copy(p.weight) for p in species],
+        Tuple[_tah_particle_arrays(p) for p in species],
+        normal,
+        work,
+        stage(),
+        NamedTuple(),
+        false,
+        zero(T),
+        0,
+        zero(T),
+        z,
+        z,
+        z,
+        z,
+        z,
+        z,
+        zero(T),
+        _tah_rf_initial_feedback(heat),
+        _tah_initial_pressure_bath(reservoirs),
+        _tah_ion_rf_initial(owned, ion_heat),
+        nothing,
+        nothing,
+        Threads.Atomic{Bool}(false),
+    )
     config = _tah_configuration(st)
     mutable_configuration = heat !== nothing || ion_heat !== nothing || _tah_profiled_pressure(st)
     st._configuration = mutable_configuration ? deepcopy(config) : config
