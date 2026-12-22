@@ -133,7 +133,8 @@ end
     ("an uneven medium", Float64, (permittivity = [1 + mod(i, 3) for i = 1:34],)),
     ("a diagonal medium", Float64, DIAGONAL),
 )
-    topology = topology_of(; T)
+    # The refined mesh would take ten times as long in the diagonal medium.
+    topology = topology_of(medium == DIAGONAL ? () : INNER; T)
     e = smooth_edges(topology)
     build() = init!(AdaptiveMaxwellVacuum(topology; medium...), e, adaptive_yee_curl(topology, e))
     dt = safe_step(build())
