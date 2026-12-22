@@ -293,11 +293,7 @@ function _pencil_collision_validate_elapsed(st, elapsed, time::T, count, interva
         ispow2(denominator(elapsed)) &&
         isequal(time, HybridPlasmaPIC._from_exact(T, elapsed)) ||
         throw(ArgumentError("Pencil collisional PIC exact time differs from its public clock"))
-    if iszero(count)
-        iszero(elapsed) ||
-            throw(ArgumentError("unstepped Pencil collisional PIC requires zero exact time"))
-        return nothing
-    end
+    iszero(count) && return nothing
     minimum = 2 * floatmin(T)
     minimum <= interval <= st.dt ||
         throw(ArgumentError("Pencil collisional PIC last interval is outside its resolved cap"))
