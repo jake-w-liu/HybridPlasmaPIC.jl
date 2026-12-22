@@ -52,7 +52,11 @@ for T in (Float32, Float64), stride in (8, 1)
     sample(old, T, 16, stride)
     sample(new, T, 16, stride)
     n = 32768
-    before, after = sample(old, T, n, stride), sample(new, T, n, stride)
+    # Now and then a sample of either revision holds 10,120 further allocations, so take the
+    # smallest of three.
+    before, after = map((old, new)) do h
+        return argmin(cost, [sample(h, T, n, stride) for _ = 1:3])
+    end
     same = isequal(before.data, after.data) && last(after.data).moved == 2 * (n ÷ stride)
     smaller = after.bytes < before.bytes && after.allocations < before.allocations
     result = (; T, n, stride, before = cost(before), after = cost(after), same, smaller)

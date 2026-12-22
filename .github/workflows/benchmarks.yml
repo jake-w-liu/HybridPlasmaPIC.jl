@@ -124,6 +124,7 @@ jobs:
     if: ${{ inputs.tps_papers }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

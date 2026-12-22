@@ -133,8 +133,7 @@ function rates(name, n, ux, (By, Bz, p, lost, time, _))
 end
 
 # Every segment must reproduce the pressure of one whole step. Start with no receipts.
-trial(rate, y, h, level, rtol) =
-    segments((y, h) -> rk4(rate, y, h), y -> y[3:3], y, h, level, rtol)
+trial(rate, y, h, level, rtol) = segments((y, h) -> rk4(rate, y, h), y -> y[3:3], y, h, level, rtol)
 start(st, lost = 0.0, time = 0.0) = [st.fields.B[2:3]..., st.fields.pe, lost, time, zeros(12)]
 
 # The same receipts of the last step or of all steps, from the diagnostics. What the pressure
@@ -332,7 +331,8 @@ const DAMAGED = (
         "E differs from completed pressure" => damage(up, :fields, :E, 1, 1),
     ],
     fluxes = [
-        "invalid open Hall boundary heat" => in_bath(negative, :last, :represented_joint_entropy),
+        "invalid open Hall boundary heat" =>
+            in_bath(negative, :last, :represented_joint_entropy),
         "no Robin entropy receipt" => in_bath(up, :last, :ideal_joint_entropy),
         "no Robin entropy receipt" => in_bath(up, :last, :represented_joint_entropy),
         "differs from its flux and elapsed time" => exchange(1),
@@ -494,10 +494,11 @@ end
         "must be strictly positive" => () -> model(:fluxes; pe = zeros(CELLS)),
         "pressure seed crosses a finite" => () -> model(:fluxes; pe = fill(NaN, CELLS)),
         # This gas has the energy 1/4. A model may start with any positive energy.
-        "donor_entropy requires planar" => () -> open_hall_diagnostics(
-            first(ready(:fluxes; pe = fill(1 / 64, CELLS)));
-            donor_entropy = true,
-        ),
+        "donor_entropy requires planar" =>
+            () -> open_hall_diagnostics(
+                first(ready(:fluxes; pe = fill(1 / 64, CELLS)));
+                donor_entropy = true,
+            ),
         "histories are inconsistent" => () -> step_after(st -> st.fields.pe[1] = 2),
         "admissible pressure" => () -> step_after(st -> st.fields.pe[1] = 0),
         "E differs from completed pressure" => () -> save_after(st -> st.fields.E[1][1] = 2),

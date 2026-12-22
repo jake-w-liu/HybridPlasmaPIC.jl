@@ -128,14 +128,8 @@ function check_law(boundary, potential = (nothing, nothing); T = Float64, number
     return run
 end
 
-validate(run, scalars = [(1.0, 1.0), (CHARGE, MASS)]) = H._open_hall_validate_ion_wall(
-    run.walls,
-    run.ledger,
-    run.exits,
-    run.extent,
-    run.count,
-    scalars,
-)
+validate(run, scalars = [(1.0, 1.0), (CHARGE, MASS)]) =
+    H._open_hall_validate_ion_wall(run.walls, run.ledger, run.exits, run.extent, run.count, scalars)
 
 @testset "Every wall law equals the sum over its single contacts" begin
     check_law((:absorbing, :absorbing))

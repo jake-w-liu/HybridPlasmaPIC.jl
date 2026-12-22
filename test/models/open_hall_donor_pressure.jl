@@ -188,7 +188,8 @@ function advance(name, f, y, h)
         b = rate(y + h / 2 * a)
         c = rate(y + h / 2 * b)
         d = rate(y + h * c)
-        new[1:12] = (y + h / 6 * (a + 2b + 2c + d))[1:12]
+        endpoint = y + h / 6 * (a + 2b + 2c + d)
+        new[1:12] = endpoint[1:12]
     end
     return new
 end

@@ -230,9 +230,10 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     s, total, elapsed = st.last_report, st.cumulative, Q(STEP) + Q(0.05)
     @test s.clock_rounding == Q(st.time[]) - elapsed != 0
     @test total.duration == st.source_elapsed == elapsed
-    added(names, total, a, b) = all(names) do name
-        getfield(total, name) == getfield(a, name) .+ getfield(b, name)
-    end
+    added(names, total, a, b) =
+        all(names) do name
+            getfield(total, name) == getfield(a, name) .+ getfield(b, name)
+        end
     names = (:kick_energy, :kick_work, :kick_momentum, :event_energy)
     @test added((names..., :electron_enthalpy, :energy_residual), total, r, s)
     @test added(fieldnames(typeof(ledger)), total.field, ledger, s.field)
@@ -430,8 +431,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "finite ordinary matching Arrays" => damage(_ -> NaN, :fields, :E, 1, 1),
             "strict density" => damage(_ -> 1e-9, :fields, :n, 1),
             "normal magnetic faces" => damage(up, :fields, :B, 1, 1),
-            "arrays must be independent" =>
-                s -> damage(_ -> s.fields.E[1], :fields, :J, 1)(s),
+            "arrays must be independent" => s -> damage(_ -> s.fields.E[1], :fields, :J, 1)(s),
             "constraint gate" => damage(up, :fields, :B, 1, 3),
         ],
     )
@@ -600,8 +600,7 @@ end
         "checked segment-count range" => () -> model(; max_levels = 62),
         "log_bits must lie between" => () -> model(; log_bits = 68),
         "max_draws must be a nonnegative" => () -> model(; max_draws = -1),
-        "tolerance disappears" =>
-            () -> model(; projection_rtol = big"1e-400", projection_atol = 1),
+        "tolerance disappears" => () -> model(; projection_rtol = big"1e-400", projection_atol = 1),
         "one Float32/64 precision" => source(1.0, 1.0, 1.0; tangent_drift = (1, 1)),
         "must be finite" => source(NaN, 1.0, 1.0),
         "nonnegative and weight positive" => source(1.0, 1.0, 1.0; weight = 0.0),

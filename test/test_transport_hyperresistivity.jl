@@ -145,10 +145,8 @@ end
             @test isequal(HybridPlasmaPIC._checkpoint_state(target, restored), archived)
             step!(source, ps, T(0.001))
             step!(target, restored, T(0.001))
-            @test isequal(
-                transport_io_public_state(source, ps),
-                transport_io_public_state(target, restored),
-            )
+            states = map(HybridPlasmaPIC._checkpoint_state, (source, target), (ps, restored))
+            @test isequal(states...)
         end
     end
     # Positive sources cannot conceal loss of pressure admissibility.
