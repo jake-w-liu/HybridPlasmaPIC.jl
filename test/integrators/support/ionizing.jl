@@ -151,3 +151,22 @@ function check_sources(cases...; dt = 1 / 16)
         @test_throws "unsupported ionizing ES" load(run, runs[mod1(k + 1, end)])
     end
 end
+
+# A source that acts during two steps, and its integrals over them.
+const PULSE = (times = (1 / 64, 1 / 16, 1 / 8), rates = (0, 2, 0))
+const STEPS = (1 / 16, 1 / 8)
+amount(::Nothing, k) = Q(0)
+amount(rate::Real, k) = Q(rate) * Q(STEPS[k])
+amount(::NamedTuple, k) = (Q(3 // 64), Q(1 // 16))[k]
+
+bits(q) = ndigits(numerator(q); base = 2) + ndigits(denominator(q); base = 2)
+
+# Matter of constant density in each cell overlaps two cells after a shift along an axis.
+function shifted(w, shift)
+    for (d, s) in enumerate(shift)
+        whole = floor(Int, s)
+        by(k) = ntuple(axis -> axis == d ? k : 0, ndims(w))
+        w = (1 + whole - s) .* circshift(w, by(whole)) .+ (s - whole) .* circshift(w, by(whole + 1))
+    end
+    return w
+end

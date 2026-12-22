@@ -55,22 +55,6 @@ end
     end
 end
 
-const PULSE = (times = (1 / 64, 1 / 16, 1 / 8), rates = (0, 2, 0))
-const STEPS = (1 / 16, 1 / 8)
-# The integrals of the pulse over the two steps.
-amount(::Nothing, k) = Q(0)
-amount(rate::Real, k) = Q(rate) * Q(STEPS[k])
-amount(::NamedTuple, k) = (Q(3 // 64), Q(1 // 16))[k]
-# Matter of constant density in each cell overlaps two cells after a shift along an axis.
-function shifted(w, shift)
-    for (d, s) in enumerate(shift)
-        whole = floor(Int, s)
-        by(k) = ntuple(axis -> axis == d ? k : 0, ndims(w))
-        w = (1 + whole - s) .* circshift(w, by(whole)) .+ (s - whole) .* circshift(w, by(whole + 1))
-    end
-    return w
-end
-
 @testset "Neutral matter moves, grows and drains, $name" for (name, g, speed, options) in (
     ("all together", PLANE, (1.7, -0.9, 0.3), (:transport, :supply, :exhaust)),
     ("whole cells", UNIT, (-4.0, 0.0, 0.0), (:transport,)),
@@ -127,7 +111,6 @@ end
     end
     # The stored fractions stay short. Exact ones would gain a hundred digits in every step.
     foreach(_ -> step!(run..., 1 / 100), 1:12)
-    bits(q) = ndigits(numerator(q); base = 2) + ndigits(denominator(q); base = 2)
     @test maximum(bits, diagnostics(run).remaining_weight) <= 400
 end
 

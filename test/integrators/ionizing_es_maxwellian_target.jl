@@ -1,0 +1,361 @@
+# Neutral gas with a drift and a temperature, for the whole box or for each cell. The reference
+# draws a velocity of the gas for each electron and keeps the moments of the gas exactly.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+include("support/ionizing.jl")
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+# Mass, momentum and energy of `weight` atoms of mass `m`.
+function gas(weight, u, thermal; m = 7 // 2)
+    mass, velocity = Q(m) * Q(weight), Q.(collect(u))
+    return [mass; mass .* velocity; Q(thermal) + mass * sum(abs2, velocity) / 2]
+end
+heat(g) = iszero(g[1]) ? Q(0) : g[5] - sum(abs2, g[2:4]) / 2g[1]
+drift(g) = Tuple(Float64.(g[2:4] ./ g[1]))
+thermal_speed(g) = Float64(sqrt(big(2 * heat(g) / 3g[1])))
+row(r) = [r.mass; collect(r.momentum); r.energy]
+near(a, b) = maximum(abs, a .- b) <= maximum(abs, b) / big(2)^100
+total(rows) = reduce(+, rows; init = zeros(Q, 5))
+
+"Electrons that ionize, with the velocity of the atom that each one meets."
+function drawn(rng, electrons, dt, area, E_iz, density_and_gas)
+    events = Tuple{Int,NTuple{3,Float64}}[]
+    for p in eachindex(electrons.weight)
+        density, g = density_and_gas(p)
+        iszero(density) && continue
+        u = iszero(heat(g)) ? drift(g) :
+            drift(g) .+ thermal_speed(g) .* ntuple(_ -> randn(rng), 3)
+        energy = Float64(sum(abs2, velocity(electrons, p) .- Q.(u)) / 4)
+        energy > E_iz || continue
+        rand(rng) < -expm1(-dt * density * area(energy) * 2sqrt(energy)) && push!(events, (p, u))
+    end
+    return events
+end
+debit(electrons, (p, u)) = gas(electrons.weight[p], u, 0)
+
+@testset "Electrons ionize atoms of a gas, $name" for (name, thermal, options, supply, x) in (
+    ("cold", 0, (;), 0, 0),
+    ("warm", 30, (; neutral_velocity = (0.25, -0.5, 0)), 0, 0),
+    (
+        "warm with feed and exhaust",
+        30,
+        (;
+            neutral_velocity = (0.25, -0.5, 0),
+            neutral_feed = (rate = 256, velocity = (0, 1, 0), thermal_energy_per_neutral = 2),
+            neutral_exhaust = 16,
+        ),
+        8,
+        Q(1 // 2),
+    ),
+)
+    dt, E_iz, section = 1 / 32, 1 / 16, table((0, 2), (1, 0.5))
+    species = plasma(LINE, 40)
+    before = moved(LINE, species, dt)
+    settings = (; neutral_inventory = 20, neutral_thermal_energy = thermal, options...)
+    run = started(LINE, species; cross_section = section, E_iz, settings...)
+    fed = iszero(supply) ? zeros(Q, 5) : gas(supply, (0, 1, 0), 2supply)
+    opening = gas(20, get(options, :neutral_velocity, (0, 0, 0)), thermal) .+ fed
+    area(e) = e < 2 ? 1 - e / 4 : 0.5
+    density = (20 + supply) / 0.5
+    events = drawn(Xoshiro(3), before[1], dt, area, E_iz, p -> (density, opening))
+    step!(run..., dt)
+    @test 5 <= length(events) <= 35
+    r = check_batch(run..., before, events, dt)
+    d = electrostatic_diagnostics(run...).neutral_bath
+    used = total(debit(before[1], event) for event in events)
+    @test row(d.last.debit) == used && d.total == d.last
+    @test d.last.primary_lab_loss == kinetic(before[1]) - kinetic(species[1], 1:40)
+    @test d.last.primary_lab_loss == r.kinetic_loss + d.last.bath_work
+    rest = opening .- used
+    left = row(d.remaining)
+    @test near(left, rest ./ (1 + x))
+    if iszero(x)
+        @test left == rest
+    else
+        @test row(d.feed.last) == fed && d.feed.total == d.feed.last
+        @test left .+ row(d.exhaust.last) == rest && d.exhaust.total == d.exhaust.last
+        @test (d.exhaust.last_exposure, d.exhaust.last_fraction) == (x, x / (1 + x))
+        @test d.exhaust.last.weight == d.exhaust.last.mass / Q(7 // 2)
+    end
+    @test d.remaining.weight == left[1] / Q(7 // 2)
+    @test d.remaining.thermal_energy == heat(left)
+    @test d.remaining.bulk_velocity == drift(left)
+    @test d.remaining.thermal_speed == thermal_speed(left)
+    @test d.remaining.temperature_energy == 2 * heat(left) / (3 * d.remaining.weight)
+end
+
+@testset "Feed and exhaust change the gas between collisions, $name" for (name, start, options) in (
+    (
+        "drifting",
+        (6.5, (0.3, -0.2, 0.1), 1.5),
+        (; feed = (3, (1, 0, 0.7), 1 / 4), neutral_exhaust = PULSE),
+    ),
+    ("empty at the start", (0, (0, 0, 0), 0), (; feed = (PULSE, (1, 0, 0), 1 / 4))),
+    ("cold", (6.5, (0.3, -0.2, 0.1), 0), (; neutral_exhaust = 8)),
+)
+    (weight, u, thermal), (; feed) = start, (; feed = nothing, options...)
+    names = (:rate, :velocity, :thermal_energy_per_neutral)
+    run = started(
+        UNIT,
+        together(UNIT, spread(2));
+        cross_section = 0,
+        E_iz = 1,
+        neutral_inventory = weight,
+        neutral_velocity = u,
+        neutral_thermal_energy = thermal,
+        neutral_feed = isnothing(feed) ? nothing : NamedTuple{names}(feed),
+        neutral_exhaust = get(options, :neutral_exhaust, nothing),
+    )
+    initial = expected = gas(weight, u, thermal; m = 5)
+    bath() = electrostatic_diagnostics(run...).neutral_bath
+    @test isnothing(bath().remaining.bulk_velocity) == iszero(weight)
+    for (k, dt) in enumerate(STEPS)
+        step!(run..., dt)
+        d = bath()
+        ledger = initial
+        if !isnothing(feed)
+            fed(w) = gas(w, feed[2], w * Q(feed[3]); m = 5)
+            expected = expected .+ fed(amount(feed[1], k))
+            @test row(d.feed.last) == fed(amount(feed[1], k))
+            @test row(d.feed.total) == fed(sum(amount(feed[1], l) for l = 1:k))
+            ledger = ledger .+ row(d.feed.total)
+        end
+        if haskey(options, :neutral_exhaust)
+            x = amount(options.neutral_exhaust, k)
+            @test near(row(d.exhaust.last), expected .* x ./ (1 + x))
+            expected = expected ./ (1 + x)
+            ledger = ledger .- row(d.exhaust.total)
+        end
+        @test row(d.remaining) == ledger && near(ledger, expected)
+        @test iszero(d.remaining.thermal_energy) == (name == "cold")
+    end
+end
+
+@testset "The stored moments of a gas that cools without end stay short" begin
+    # Each step keeps a sixteenth of the internal energy, and the cold feed replaces the mass.
+    feed = (rate = 25, velocity = (0.25, 0, 0), thermal_energy_per_neutral = 0)
+    options = (; neutral_inventory = 6.5, neutral_velocity = (0.3, -0.2, 0.1))
+    run = started(
+        UNIT,
+        together(UNIT, spread(2));
+        options...,
+        cross_section = 0,
+        E_iz = 1,
+        neutral_thermal_energy = 1.5,
+        neutral_exhaust = 1500,
+        neutral_feed = feed,
+    )
+    foreach(_ -> step!(run..., 1 / 100), 1:80)
+    d = electrostatic_diagnostics(run...).neutral_bath
+    @test 0 < d.remaining.thermal_energy < d.remaining.energy / big(2)^280
+    @test all(q -> ispow2(denominator(q)), row(d.exhaust.total))
+end
+
+@testset "The split of a gas is exact, and both parts stay physical" begin
+    third = (1 // 3, -2 // 7, 0)
+    for heat_part in (Q(1 // 9), Q(0), 1 // big(2)^400)
+        whole = gas(1, third, heat_part; m = 5)
+        stock = H._ionizing_es_maxwell_realizable(whole[1], Tuple(whole[2:4]), whole[5])
+        (; removed, remaining) = H._ionizing_es_maxwell_split(Q(1), Q(0), Q(1 // 2), stock)
+        parts = row(removed), row(remaining)
+        @test sum(parts) == whole && near(parts[1], whole ./ 3)
+        @test all(part -> (heat(part) > 0) == (heat_part > 0) && heat(part) >= 0, parts)
+    end
+    for value in (Q(1 // 3), Q(-1 // 3), Q(7), Q(0), big(2)^300 // 3, 1 - 1 // big(2)^129)
+        rounded = H._ionizing_es_round_down(value)
+        odd = numerator(rounded) >> trailing_zeros(numerator(rounded) + iszero(rounded))
+        @test ispow2(denominator(rounded)) && ndigits(odd; base = 2) <= 128
+        @test sign(rounded) == sign(value) && 0 <= abs(value) - abs(rounded)
+        @test abs(value - rounded) <= abs(value) / big(2)^127
+    end
+end
+
+@testset "A gas gives no more than it has" begin
+    options = (; cross_section = CERTAIN, E_iz = 0)
+    start(inventory, thermal; more...) = started(
+        UNIT,
+        together(UNIT, spread(1));
+        options...,
+        neutral_inventory = inventory,
+        neutral_thermal_energy = thermal,
+        more...,
+    )
+    # The last atom never carries exactly the remaining momentum and energy.
+    run = start(1, 1)
+    check_rejected(() -> step!(run..., 1 / 16), "leaves unbalanced momentum or energy", run...)
+    # The feed of the first step does not suffice for one event.
+    feed = (rate = 2, velocity = (0, 0, 0), thermal_energy_per_neutral = 1 / 4)
+    run = start(0, 0; neutral_feed = feed)
+    check_rejected(() -> step!(run..., 1 / 8), "exceeds the remaining neutral inventory", run...)
+    run = start(4, 0)
+    step!(run..., 1 / 16)
+    @test electrostatic_diagnostics(run...).neutral_bath.remaining.weight == 3
+end
+
+bath(inventory, velocity, thermal_energy) = (; inventory, velocity, thermal_energy)
+const BATHS = [
+    bath(12, (0.5, 0.25, 0), 9) bath(6, (0, -0.5, 0.25), 0)
+    bath(0, (0, 0, 0), 0) bath(9, (-0.25, 0, 0), 4)
+    bath(8, (0, 0, 0), 2) bath(10, (0.125, 0.25, 0), 20)
+]
+
+@testset "Electrons ionize the gas of their cell" begin
+    dt, E_iz, species = 1 / 32, 1 / 16, plasma(PLANE, 40)
+    before = moved(PLANE, species, dt)
+    cells = [gas(b.inventory, b.velocity, b.thermal_energy) for b in vec(BATHS)]
+    run = started(PLANE, species; cross_section = 2, E_iz, neutral_cell_baths = BATHS)
+    cell(p) = 1 + sum(floor.(Int, (before[1].x[1][p] / 0.5, before[1].x[2][p] / 0.4)) .* (1, 3))
+    # A cell has the area 0.2.
+    of_cell(p) = (vec(BATHS)[cell(p)].inventory / 0.2, cells[cell(p)])
+    events = drawn(Xoshiro(3), before[1], dt, e -> 2, E_iz, of_cell)
+    step!(run..., dt)
+    @test 5 <= length(events) <= 35
+    r = check_batch(run..., before, events, dt)
+    d = electrostatic_diagnostics(run...).neutral_cell_baths
+    used = [total(debit(before[1], e) for e in events if cell(e[1]) == j) for j = 1:6]
+    @test map(row, d.last.per_cell) == map(row, d.total.per_cell) == used
+    @test map(row, d.remaining) == cells .- used
+    @test row(d.last.debit) == sum(used)
+    @test d.last.primary_lab_loss == kinetic(before[1]) - kinetic(species[1], 1:40)
+    @test d.last.primary_lab_loss == r.kinetic_loss + d.last.bath_work
+    @test (d.cell_shape, d.cell_volume) == ((3, 2), Q(1.5) * Q(0.8) / 6)
+    @test isnothing(d.remaining[2].bulk_velocity) && isnothing(d.remaining[2].thermal_speed)
+    @test d.remaining[1].bulk_velocity == drift(cells[1] .- used[1])
+    @test d.remaining[1].thermal_speed == thermal_speed(cells[1] .- used[1])
+    @test d.remaining[1].thermal_energy == heat(cells[1] .- used[1])
+    @test d.remaining[1].weight == d.remaining[1].mass / Q(7 // 2)
+end
+
+"Move packets of each cell: most gas moves with the drift, the rest faster or slower on each axis."
+function streamed(g, cells, dt)
+    D = length(g.n)
+    result = [zeros(Q, g.n) for _ = 1:5]
+    for (j, whole) in enumerate(cells)
+        iszero(whole[1]) && continue
+        v = Q(thermal_speed(whole))
+        shifts = [[Q(0), Q(0), Q(0)]]
+        iszero(v) || append!(shifts, [s .* 2v .* ((1:3) .== d) for d = 1:D for s in (-1, 1)])
+        for (k, shift) in enumerate(shifts)
+            part = k > 1 ? Q(1 // 8) : 1 - Q(length(shifts) - 1) / 8
+            # The packets move apart with some of the internal energy.
+            apart = (length(shifts) - 1) * whole[1] * (2v)^2 / 16
+            energy = whole[5] - apart + sum(shift .* whole[2:4]) + whole[1] * sum(abs2, shift) / 2
+            packet = part .* [whole[1]; whole[2:4] .+ whole[1] .* shift; energy]
+            speed = Q.(drift(whole)) .+ shift
+            place = zeros(Q, g.n)
+            place[j] = 1
+            overlap = shifted(place, Q(dt) .* speed[1:D] .* g.n ./ Q.(g.L))
+            foreach((a, b) -> a .+= b .* overlap, result, packet)
+        end
+    end
+    return [[a[j] for a in result] for j in eachindex(cells)]
+end
+
+@testset "The gas of a cell spreads by drift and heat, $name" for (name, g, baths) in (
+    ("warm", PLANE, BATHS),
+    ("cold", UNIT, [bath(w, (0.3, -0.2, 0.1), 0) for w in (1, 2, 0.5, 3)]),
+    ("two cold winds", UNIT, [bath(w, (0.5w, 0, 0), 0) for w in (1, 2, 1, 2)]),
+)
+    run = started(
+        g,
+        together(g, [0.1 .* g.L, 0.7 .* g.L]);
+        cross_section = 0,
+        E_iz = 1,
+        neutral_cell_baths = baths,
+        neutral_cell_bath_transport = :ballistic_moments,
+    )
+    cells = [gas(b.inventory, b.velocity, b.thermal_energy; m = 5) for b in vec(baths)]
+    for dt in STEPS
+        step!(run..., dt)
+        d = electrostatic_diagnostics(run...).neutral_cell_baths
+        after, expected = map(row, d.remaining), streamed(g, cells, dt)
+        scale = maximum(maximum.(abs, cells))
+        @test maximum(maximum.(abs, after .- expected)) <= 1e-13 * scale
+        @test sum(after) == sum(cells)
+        @test row(d.transport.before) == row(d.transport.after) == sum(cells)
+        @test map(row, d.transport.per_cell) == after .- cells
+        @test d.transport.thermal_change == sum(heat, after) - sum(heat, cells)
+        name == "cold" && @test all(iszero ∘ heat, after)
+        cells = after
+    end
+    # Different winds mix in a cell and warm it, so only the later steps round all cells.
+    foreach(_ -> step!(run..., 1 / 100), 1:12)
+    d = electrostatic_diagnostics(run...).neutral_cell_baths
+    @test maximum(cell -> maximum(bits, row(cell)), d.remaining) <= 800
+end
+
+@testset "A run with a gas continues from a file" begin
+    law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0)
+    settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)
+    function source(cross_section; g = UNIT, options...)
+        places = length(g.n) == 1 ? spread(16) : [mod.(k .* (0.3, 0.17), g.L) for k = 1:16]
+        all_options = (; cross_section, E_iz = 1 / 8, options...)
+        return () -> started(g, together(g, places); deepcopy(all_options)...)
+    end
+    feed(rate) =
+        (; neutral_feed = (; rate, velocity = (0.5, 0, 0), thermal_energy_per_neutral = 1 / 4))
+    drain = (; neutral_exhaust = PULSE)
+    scatter = (; elastic_neutral = (nσ = 0.5, mass = 4, velocity = (0, 0, 0), rng = Xoshiro(8)))
+    check_sources(
+        19 => source(1 / 8; settings...),
+        20 => source(law; settings...),
+        21 => source(1 / 8; settings..., feed(32)...),
+        24 => source(law; settings..., feed(PULSE)...),
+        35 => source(1 / 8; settings..., drain...),
+        38 => source(law; settings..., feed(32)..., neutral_exhaust = 2),
+        4 => source(1 / 8; settings..., scatter...),
+    )
+    neutral_cell_baths =
+        [bath(16, wind, 6), bath(9, (0, 0, 0), 0), bath(8, wind, 2), bath(20, wind, 0)]
+    baths = (; neutral_cell_baths)
+    flow = (; neutral_cell_bath_transport = :ballistic_moments)
+    check_sources(
+        53 => source(1 / 8; baths...),
+        54 => source(law; baths...),
+        57 => source(1 / 8; baths..., flow...),
+    )
+    plane = (; g = PLANE, neutral_cell_baths = BATHS)
+    check_sources(55 => source(1 / 4; plane...), 60 => source(law; plane..., flow...))
+end
+
+@testset "Invalid gases are refused" begin
+    species = together(UNIT, spread(2))
+    base = (; cross_section = 1, E_iz = 1)
+    warm = (; base..., neutral_inventory = 4, neutral_thermal_energy = 1)
+    start(; options...) = ionizing(UNIT, species; warm..., options...)
+    feed = (rate = 1, velocity = (0, 0, 0), thermal_energy_per_neutral = 1)
+    inlet(neutral_thermal_energy = 1; options...) =
+        start(; neutral_thermal_energy, neutral_feed = (; feed..., options...))
+    good = fill(bath(1, (0, 0, 0), 1), 4)
+    cells(neutral_cell_baths; options...) =
+        ionizing(UNIT, species; base..., neutral_cell_baths, options...)
+    one_cell(b) = cells([good[1:3]; [b]])
+    streams = ((fraction = 1, velocity = (1, 0, 0)),)
+    check_inputs(
+        "neutral_thermal_energy must be finite" => () -> start(; neutral_thermal_energy = -1),
+        "must be a finite nonnegative real" => () -> start(; neutral_thermal_energy = "1"),
+        "must survive grid conversion" => () -> start(; neutral_thermal_energy = big"1e-400"),
+        "requires its own reaction source" => () -> start(; neutral_streams = streams),
+        "thermal speed must remain represented" =>
+            () -> start(; neutral_inventory = 1e-320, neutral_thermal_energy = 1e300),
+        "an empty Maxwellian bath requires" => () -> start(; neutral_inventory = 0),
+        "neutral_feed requires a Maxwellian" => () -> inlet(nothing),
+        "neutral_exhaust requires a Maxwellian" =>
+            () -> start(; neutral_thermal_energy = nothing, neutral_exhaust = 1),
+        "neutral_feed requires rate, velocity" => () -> start(; neutral_feed = (; rate = 1)),
+        "rate must be positive" => () -> inlet(; rate = 0),
+        "schedule requires times and rates" => () -> inlet(; rate = (; times = (0, 1))),
+        "nonnegative rates and a positive knot" =>
+            () -> inlet(; rate = (times = (0, 1), rates = (0, 0))),
+        "thermal_energy_per_neutral must be finite" =>
+            () -> inlet(; thermal_energy_per_neutral = -1),
+        "requires neutral_cell_baths" =>
+            () -> start(; neutral_cell_bath_transport = :ballistic_moments),
+        "must be :ballistic_moments" => () -> cells(good; neutral_cell_bath_transport = :fluid),
+        "one entry per periodic grid cell" => () -> cells(good[1:3]),
+        "needs inventory, velocity and thermal_energy" => () -> one_cell((; inventory = 1)),
+        "bath inventory must be finite" => () -> one_cell(bath(-1, (0, 0, 0), 1)),
+        "bath thermal_energy must be finite" => () -> one_cell(bath(1, (0, 0, 0), Inf)),
+        "a cell-resolved neutral reservoir requires" => () -> cells(good; neutral_inventory = 1),
+    )
+end
