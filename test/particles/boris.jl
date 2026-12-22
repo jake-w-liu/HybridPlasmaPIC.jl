@@ -31,22 +31,29 @@ const BEFORE, AFTER = (1 // 2, -1 // 2, 1 // 1), (3 // 10, -9 // 10, 5 // 4)
 end
 
 const TYPES = (Float32, Float64, BigFloat)
-@testset "A $T step turns the velocity about the drift and accelerates it along B" for T in TYPES
-    ps, other = population(T, BEFORE, BEFORE; m = 2), population(T, BEFORE, BEFORE; m = 2)
-    middle = ntuple(_ -> zeros(T, 2), 3)
+@testset "A uniform $T field turns the velocity about the drift and accelerates it" for T in TYPES
+    ps = population(T, BEFORE, BEFORE; m = 2)
     @test push_uniform!(ps, E1, B1, 1) === ps
-    @test gathered!(other, E1, B1, 1; xmid = middle) === other
-    @test other.v == ps.v && other.x == ps.x
     for c = 1:3
         # A kick is accurate to four units in the last place of the speed, here 1.2.
         @test all(v -> abs(Q(v) - AFTER[c]) <= 4eps(T), ps.v[c])
         @test all(x -> abs(Q(x) - c - AFTER[c]) <= 8eps(T), ps.x[c])
-        @test all(x -> abs(Q(x) - c - AFTER[c] / 2) <= 8eps(T), middle[c])
     end
     # Without a time step nothing moves.
     before = deepcopy((ps.x, ps.v))
     push_uniform!(ps, E1, B1, 0)
     @test (ps.x, ps.v) == before
+end
+
+@testset "Fields stored for each $T particle give the same step and its midpoint" for T in TYPES
+    ps, other = population(T, BEFORE, BEFORE; m = 2), population(T, BEFORE, BEFORE; m = 2)
+    push_uniform!(other, E1, B1, 1)
+    middle = map(similar, ps.x)
+    @test gathered!(ps, E1, B1, 1; xmid = middle) === ps
+    @test (ps.x, ps.v) == (other.x, other.v)
+    for c = 1:3
+        @test all(x -> abs(Q(x) - c - AFTER[c] / 2) <= 8eps(T), middle[c])
+    end
 end
 
 @testset "Many steps follow the exact gyration, drift and parallel acceleration" begin
@@ -90,41 +97,46 @@ end
     end
 end
 
-@testset "Particles that share storage move one after the other" begin
-    # Four particles share each element. A kick adds qE dt/m = 1/256, and all sums are exact.
-    for uniform in (true, false)
-        shared(value) = view([value], fill(1, 4))
-        x, v = (shared(1 / 4),), (shared(1 / 2), shared(0.0), shared(0.0))
-        ps = ParticleSet{1,Float64}(x, v, ones(4), UInt64.(1:4), zeros(UInt32, 4), 1, 2)
-        fields = ((1 / 8, 0.0, 0.0), STILL, 1 / 16)
-        uniform ? push_uniform!(ps, fields...) : gathered!(ps, fields...; xmid = nothing)
-        speeds = [1 / 2 + k / 256 for k = 1:4]
-        # The uniform push completes all kicks before the first drift.
-        path = uniform ? 4last(speeds) : sum(speeds)
-        @test all(==(last(speeds)), ps.v[1]) && all(iszero, ps.v[2]) && all(iszero, ps.v[3])
-        @test all(==(1 / 4 + path / 16), ps.x[1])
-    end
+@testset "Particles that share one velocity are pushed one after the other" begin
+    # All particles but the last gain qE dt/m = (16, 1/2, 0) * 2^1007 and so bring the common
+    # velocity to (131008, 4094, 0) * 2^1007, which is atan(1/32) away from the x axis. The last
+    # one turns it by -2atan(1/32) to the other side of this axis. There the plain formula
+    # overflows, although the bounds that follow from the first velocity exclude it.
+    N, scale = 8053, ldexp(1.0, 1007)
+    v = map(value -> view([value * scale], fill(1, N)), (2176.0, 68.0, 0.0))
+    ps = ParticleSet{1,Float64}((zeros(N),), v, ones(N), UInt64.(1:N), zeros(UInt32, N), 1, 1)
+    field(value, last) = [fill(value, N - 1); last]
+    E = (field(16scale, 0.0), field(scale / 2, 0.0), zeros(N))
+    push_gathered!(ps, E, (zeros(N), zeros(N), field(0.0, 1 / 16)), 1)
+    @test first.(ps.v) == (131008scale, -4094scale, 0)
+    @test ps.x[1] == [2176scale .+ 16scale .* (1:(N-1)); 131008scale]
 end
 
 @testset "The push does not depend on the treatment of subnormal numbers" begin
     for T in (Float32, Float64)
+        # An ordinary particle, a neutral one with a subnormal velocity, and one whose charge
+        # and mass are equal although their flushed quotient is not a number.
         tiny = nextfloat(zero(T))
-        moving = T.((0.3, -0.5, 0.7, 0.2, 0.4, -0.1, 0.9, 0.6, -0.8, 1.3, 0.5))
-        coasting = T.((5tiny, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1))
-        # A call without inlining, because each inlined copy of the kick would be compiled again.
-        kick(a) = Base.invokelatest(boris_kick, a...)
-        ordinary = kick(moving)
-        # The stored charge and mass are equal, but their flushed quotient is not a number.
-        ps = population(T, STILL; q = tiny, m = tiny)
-        flushed = try
+        particles() = (
+            population(T, BEFORE; m = 2),
+            population(T, (5tiny, 0, 0); q = 0),
+            population(T, STILL; q = tiny, m = tiny),
+        )
+        function advance(sets)
+            foreach(ps -> push_uniform!(ps, (0.5, 0.0, 0.25), B1, 1), sets)
+            return map(ps -> only.((ps.v..., ps.x...)), sets)
+        end
+        ordinary, others = advance(particles()), particles()
+        flushed, mode = try
             set_zero_subnormals(true)
-            push_uniform!(ps, (1 / 8, 0.0, 0.0), STILL, 1)
-            (kick(moving), kick(coasting), H._boris_accuracy_mode())
+            advance(others), H._boris_accuracy_mode()
         finally
             set_zero_subnormals(false)
         end
-        @test flushed === (ordinary, coasting[1:3], false) && H._boris_accuracy_mode()
-        @test only.(ps.v) == (1 / 8, 0, 0) && only.(ps.x) == (9 / 8, 2, 3)
+        @test flushed === ordinary && !mode && H._boris_accuracy_mode()
+        # The last particle turns by a right angle between the halves (1/4, 0, 1/8) of its kick.
+        @test ordinary[2] == (5tiny, 0, 0, 1, 2, 3)
+        @test ordinary[3] == (1 / 4, -1 / 4, 1 / 4, 5 / 4, 7 / 4, 13 / 4)
     end
 end
 
@@ -134,6 +146,7 @@ end
     shifted, a, b = view(zeros(3), Base.IdentityUnitRange(2:3)), zeros(2), ones(2)
     m, n, fixed = zeros(2), zeros(2), Base.Experimental.Const(zeros(2))
     fields, resolved = (a, b, a, b, a, b), "requires dt = 0 or |dt| >= 2*floatmin"
+    taken = (ps.weight, m, n)
     push(f...; dt = 1, xmid = (m, n, zeros(2))) = push_gathered!(ps, f[1:3], f[4:6], dt; xmid)
     # The storage check alone, because the push is compiled again for each type of array.
     check(f...; xmid = nothing) = H._check_gathered_field_storage(ps, f[1:3], f[4:6], xmid)
@@ -155,7 +168,7 @@ end
         "push_uniform! $resolved" => () -> push_uniform!(ps, STILL, STILL, floatmin()),
         "dt must be finite" => () -> push(fields...; dt = NaN),
         "push_gathered! $resolved" => () -> push(fields...; dt = floatmin()),
-        "xmid[1] must not alias particle storage" => () -> push(fields...; xmid = (ps.tag, m, n)),
+        "xmid[1] must not alias particle storage" => () -> push(fields...; xmid = taken),
         "xmid must have one component per spatial dimension" => () -> middle(m, n),
         "xmid components must be vectors" => () -> middle(m, n, zeros(2, 1)),
         "xmid component length must match" => () -> middle(m, n, zeros(3)),
