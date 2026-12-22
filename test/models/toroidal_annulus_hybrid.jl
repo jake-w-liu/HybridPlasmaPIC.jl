@@ -1,0 +1,251 @@
+# Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct, and
+# reservoirs feed electrons through them.
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = Rational{BigInt}
+
+const SHAPE = (; elongation = 1.5, Z0 = 0.5, vertical_shift = 0.25, radial_shift = 0.25)
+annulus(triangularity = 0.0) =
+    ToroidalAnnulusGrid((3, 5, 3); R0 = 3.0, r_inner = 0.5, r_outer = 1.0, SHAPE..., triangularity)
+const NODES = CartesianIndices((3, 5, 3))
+row(a, node) = [a[c][node] for c = 1:3]
+place(mesh, node) = collect(to_cartesian(mesh, ntuple(d -> mesh.op.coordinates[d][node[d]], 3)))
+# test/meshes compares the volumes, areas and frames with the documented map.
+volumes(mesh) = [Float64(H._tah_volume(mesh, node)) for node in NODES]
+outward(mesh, node) = (node[1] == 1 ? -1 : 1) * collect(Float64.(H._tah_area_vector(mesh, node)))
+
+# The flux density J*dual*B of a magnetic field that is given in space.
+function flux(mesh, field)
+    rings = H._tah_ring_geometry(mesh)
+    frames = H._tah_node_frames(mesh, rings)
+    return ntuple(3) do c
+        return map(NODES) do node
+            along = dot(frames[node].dual[c], field(place(mesh, node)...))
+            return Float64(rings[node[1], node[2]].J * along)
+        end
+    end
+end
+
+# This field has the current (0, 0, 1/4). Its products with the metric are quadratic in r and
+# have two harmonics, so the discrete curl and gradient are exact between the walls.
+curled(x, y, z) = [x / 16 - y / 8, y / 16 + x / 8, 1 - z / 8]
+uneven(x, y, z) = 1 / 4 + z / 32 + (x^2 + y^2) / 64
+
+const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature = 1.0)
+const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
+
+# Electrons come from a finite bath inside and from a pressure profile outside. Every test uses
+# this type of model, because each further type costs a minute of compilation.
+function plasma(mesh = annulus(); field = curled, pressure = uneven, tracers = false, options...)
+    ions = [ParticleSet{3,Float64}(30; q = k, m = 2k - 1) for k = 1:2]
+    for (k, p) in enumerate(ions)
+        load_toroidal_annulus_cold!(p, mesh; number_density = 1 / k)
+        foreach(c -> p.v[c] .= cos.((c + k) .* (1:30)) ./ 8, 1:3)
+    end
+    if tracers
+        ions[2].weight .= 0
+        foreach(v -> v .= 0, ions[1].v)
+    end
+    beta0, pe0 = flux(mesh, field), [pressure(place(mesh, node)...) for node in NODES]
+    reservoirs = (; pressure_reservoir = (BATH, PROFILE), div_atol = 1.0)
+    st = ToroidalAnnulusHybridPIC(mesh, ions; beta0, pe0, reservoirs..., options...)
+    return init!(st, ions), ions
+end
+
+# Trilinear weights of all nodes for one marker. Distances along the angles are periodic.
+function stamp(mesh, p, i)
+    hats = map(1:3) do d
+        distance = p.x[d][i] .- mesh.op.coordinates[d]
+        d == 1 || (distance = distance - round.(distance))
+        return max.(1 .- abs.(distance) ./ mesh.dx[d], 0)
+    end
+    return [hats[1][i] * hats[2][j] * hats[3][k] for i = 1:3, j = 1:5, k = 1:3]
+end
+
+# The electron volume that enters through each node of a wall.
+inflow(mesh, ue, wall) = [max(-dot(row(ue, node), outward(mesh, node)), 0) for node in wall]
+const WALLS = (NODES[1, :, :], NODES[3, :, :])
+
+@testset "Fields and powers follow from the ions, the flux and the pressure" begin
+    mesh = annulus()
+    st, ions = plasma(mesh)
+    d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
+    (; n, Ji, ui, B, J, gradp, ue, Eohm, E, pe) = d.fields
+    markers = map(collect(Iterators.product(1:30, ions))) do (i, p)
+        x = to_cartesian(mesh, ntuple(c -> p.x[c][i], 3))
+        (; p.q, p.m, w = p.weight[i], x = [x...], v = row(p.v, i), stamp = stamp(mesh, p, i))
+    end
+    density = sum(s -> s.q * s.w * s.stamp, markers) ./ V
+    @test n ≈ density rtol = 1e-14
+    for node in NODES
+        x, inside = place(mesh, node), node[1] == 2
+        flow = sum(s -> s.q * s.w * s.stamp[node] * s.v, markers) / V[node]
+        current = inside ? [0, 0, 1 / 4] : row(J, node)
+        gradient = inside ? [x[1] / 32, x[2] / 32, 1 / 32] : row(gradp, node)
+        electrons = (flow - current) / density[node]
+        ohm = -cross(electrons, curled(x...)) - gradient / density[node]
+        normal = normalize(outward(mesh, node))
+        # Only the normal electric field remains on a conductor.
+        field = inside ? ohm : dot(ohm, normal) * normal
+        got = stack(a -> row(a, node), (Ji, ui, B, J, gradp, ue, Eohm, E))
+        ion = flow / density[node]
+        @test got ≈ [flow ion curled(x...) current gradient electrons ohm field] atol = 1e-13
+    end
+
+    power, tolerance = d.last_endpoint, 1e-12
+    total(a, b) = sum(node -> V[node] * dot(row(a, node), row(b, node)), NODES)
+    push = sum(s -> s.q * s.w * dot(s.v, [sum(s.stamp .* E[c]) for c = 1:3]), markers)
+    @test power.kinetic_power ≈ push rtol = tolerance
+    @test power.particle_work ≈ push rtol = tolerance
+    @test power.grid_work ≈ total(Ji, E) rtol = tolerance
+    @test power.current_work ≈ total(J, E) rtol = tolerance
+    @test power.pressure_work ≈ total(ue, gradp) rtol = tolerance
+    trace, targets = d.grid_boundary_trace, (0.5, PROFILE)
+    for (face, wall) in enumerate(WALLS)
+        through(a) = [dot(row(a, node), outward(mesh, node)) for node in wall]
+        entering = inflow(mesh, ue, wall)
+        controlled(node) = dot(row(Ji, node) - row(J, node), row(E, node) - row(Eohm, node))
+        radiated(node) = dot(cross(row(E, node), row(B, node)), outward(mesh, node))
+        @test power.nu[face] ≈ maximum(entering ./ V[wall]) rtol = tolerance
+        source = sum(entering .* (targets[face] .- pe[wall])) * 3 / 2
+        @test power.thermal_controller[face] ≈ source rtol = tolerance
+        @test power.electric_controller[face] ≈ sum(V[wall] .* controlled.(wall)) rtol = tolerance
+        @test power.poynting[face] ≈ sum(radiated, wall) rtol = tolerance
+        @test power.enthalpy[face] ≈ 5 / 2 * sum(pe[wall] .* through(ue)) rtol = tolerance
+        @test trace.ion_charge[face] ≈ sum(through(Ji)) rtol = tolerance
+        @test trace.total_current[face] ≈ sum(through(J)) atol = tolerance
+        @test trace.electron_number[face] ≈ sum(n[wall] .* through(ue)) rtol = tolerance
+        @test abs(trace.current_closure_defect[face]) < tolerance
+    end
+    # With these powers each reservoir of energy balances.
+    for name in propertynames(power)
+        endswith(string(name), "defect") && @test abs(getproperty(power, name)) < tolerance
+    end
+
+    exact(s) = Q(s.m) * Q(s.w)
+    @test d.number == [sum(Q, p.weight) for p in ions] && d.charge == [1, 2] .* d.number
+    @test [d.momentum...] == sum(s -> exact(s) * Q.(s.v), markers)
+    spin = sum(s -> s.m * s.w * cross(s.x, s.v)[3], markers)
+    @test d.mechanical_axial_angular_momentum ≈ spin rtol = tolerance
+    kinetic = sum(s -> exact(s) * sum(abs2, Q.(s.v)) / 2, markers)
+    @test d.energy.kinetic == kinetic && d.energy.total == sum(Tuple(d.energy)[1:3])
+    @test d.energy.magnetic ≈ total(B, B) / 2 rtol = tolerance
+    @test d.snapshot_magnetic_energy ≈ total(B, B) / 2 rtol = tolerance
+    @test d.energy.electron ≈ sum(V .* pe) * 3 / 2 rtol = tolerance
+    @test d.deposited_charge ≈ sum(d.charge) rtol = tolerance
+    @test d.minimum_density == minimum(n)
+    # The section r encloses this volume, and the trapezoidal rule in r adds a little to it.
+    enclosed(r) = 2pi^2 * 1.5 * r^2 * (3 + r / 4)
+    @test d.represented_nominal_volume ≈ enclosed(1) - enclosed(0.5) rtol = tolerance
+    @test d.quadrature_volume_defect ≈ pi^2 * 1.5 / 4 * 0.5 * 0.25^2 rtol = tolerance
+    # The toroidal field is R/8. No flux passes through a closed torus.
+    @test d.cross_section_flux.toroidal ≈ fill(sum(V) / 16pi, 3) rtol = tolerance
+    @test maximum(abs, d.cross_section_flux.radial) < tolerance
+end
+
+@testset "Tracers gyrate in a steady uniform field" begin
+    mesh = annulus(0.25)
+    function orbit_error(h)
+        uniform = (; field = (x, y, z) -> [0, 0, 2], pressure = (x, y, z) -> 0.25)
+        st, ions = plasma(mesh; tracers = true, uniform...)
+        p = ions[2]
+        # Half of the tracers start on each seam, and some of them cross it.
+        copyto!(p.x[2], [zeros(15); ones(15) ./ 3])
+        copyto!(p.x[3], [ones(15) ./ 3; ones(15)])
+        init!(st, ions)
+        places() = stack(i -> [to_cartesian(mesh, ntuple(c -> p.x[c][i], 3))...], 1:30)
+        start, v = places(), stack(p.v; dims = 1)
+        fluxes = toroidal_annulus_diagnostics(st, ions).cross_section_flux
+        step!(st, ions, h)
+        # The charge 2 and the mass 3 turn vx + i*vy by the angle -4/3 in unit time.
+        z, w = -4im / 3 * h, v[1, :] + im * v[2, :]
+        turned = (1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24) * w
+        @test stack(p.v; dims = 1) ≈ [real(turned)'; imag(turned)'; v[3, :]'] rtol = 1e-14
+        @test all(x -> 0 <= x < 1, [p.x[2]; p.x[3]])
+        @test maximum(p.x[2]) > 0.99 && maximum(p.x[3]) > 0.99
+        arc = (cis(-4 / 3 * h) - 1) / (-4im / 3) * w
+        # The flux through a poloidal section is that of the ring between its ends.
+        rings = 2pi * (mesh.R[3, :] .^ 2 - mesh.R[1, :] .^ 2)
+        @test fluxes.poloidal ≈ rings rtol = 1e-14
+        return norm(places() - start - [real(arc)'; imag(arc)'; h * v[3, :]'])
+    end
+    @test orbit_error(1 / 4) / orbit_error(1 / 8) ≈ 2^5 rtol = 0.1
+end
+
+const RK4 = (1, 2, 2, 1) .// 6
+integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
+
+@testset "A step has fourth order and books every energy" begin
+    function run(h, count)
+        st, ions = plasma()
+        foreach(_ -> step!(st, ions, h), 1:count)
+        return st, ions
+    end
+    h = 2.0^-5
+    whole, halves, half, quarters = run(h, 1), run(h / 2, 2), run(h / 2, 1), run(h / 4, 2)
+    parts(st, ions) = (cat(st.beta...; dims = 4), st.fields.pe, stack(ions[1].v), stack(ions[2].x))
+    coarse, fine = parts(whole...) .- parts(halves...), parts(half...) .- parts(quarters...)
+    for (a, b) in zip(coarse, fine)
+        @test norm(a) / norm(b) ≈ 2^5 rtol = 0.05
+    end
+    # Each energy changes by the integral of its power. The error is of fifth order in the
+    # quadratic energies. The thermal energy is linear in the pressure and has no error.
+    kinetic, magnetic, thermal =
+        map(enumerate((:kinetic_power, :magnetic_power, :thermal_power))) do (i, power)
+            return map((whole, half)) do (st, _)
+                (; before, after) = report = st.last_report
+                return after[i] - before[i] - integral(report, r -> getproperty(r, power))
+            end
+        end
+    @test kinetic[1] / kinetic[2] ≈ 2^5 rtol = 0.1
+    @test abs(magnetic[1]) > 2^5 * abs(magnetic[2]) && maximum(abs, thermal) < 1e-12
+
+    st, ions = halves
+    report, first_step = st.last_report, half[1]
+    d = toroidal_annulus_diagnostics(st, ions)
+    @test (d.time, d.step, d.last_dt) == (h, 2, h / 2) && d.accounting_defect == 0
+    leaving(r) = sum(r.poynting) + sum(r.enthalpy)
+    controller(r) = sum(r.electric_controller) + sum(r.thermal_controller)
+    @test d.cumulative_outward_work == first_step.outward_work + integral(report, leaving)
+    @test d.cumulative_controller_work == first_step.controller_work + integral(report, controller)
+    @test d.cumulative_stage_defect == first_step.stage_defect + report.stage_defect
+    @test d.cumulative_rk_defect == first_step.rk_defect + report.rk_defect
+    # The inner bath pays for the electrons that it heats.
+    bath, opening = d.pressure_bath, first_step.pressure_bath.energy
+    paid = integral(report, r -> r.thermal_controller[1])
+    @test bath.initial_energy == (4, 0) && bath.remaining_energy == (opening[1] - paid, 0)
+    @test bath.temperature == (bath.remaining_energy[1] / 4, nothing)
+    @test bath.last_work_to_plasma == (paid, 0)
+    @test bath.cumulative_work_to_plasma == (4 - bath.remaining_energy[1], 0)
+    @test bath.combined_energy == d.energy.total + bath.remaining_energy[1]
+    @test bath.combined_initial_energy == d.initial_energy + 4
+    external = d.cumulative_controller_work - bath.cumulative_work_to_plasma[1]
+    @test bath.cumulative_external_controller_work == external
+    @test bath.combined_accounting_defect == 0
+    # A conducting wall keeps its normal flux.
+    @test st.beta[1][[1, 3], :, :] == flux(annulus(), curled)[1][[1, 3], :, :]
+    # A step of zero length changes nothing.
+    before = saved_state(st, ions)
+    @test step!(st, ions, 0.0) === st && isempty(differences(saved_state(st, ions), before))
+end
+
+# In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath
+# from its equilibrium by the polynomial of the exponent z.
+@testset "A finite bath relaxes to the pressure of the plasma" begin
+    mesh, h = annulus(), 2.0^-34
+    st, ions = plasma(mesh)
+    entering = inflow(mesh, st.fields.ue, WALLS[1]) * 3 / 2
+    function relax(z)
+        heat_capacity = 0.5 * sum(entering) * h / z
+        bath = (; number_density = 0.5, heat_capacity, initial_temperature = 1.0)
+        st, ions = plasma(mesh; pressure_reservoir = (bath, PROFILE))
+        step!(st, ions, h)
+        final = dot(entering, st.fields.pe[WALLS[1]]) / sum(entering) / 0.5
+        decay = 1 - z + z^2 / 2 - z^3 / 6 + z^4 / 24
+        temperature = toroidal_annulus_diagnostics(st, ions).pressure_bath.temperature[1]
+        @test temperature ≈ final + (1 - final) * decay rtol = 1e-9
+    end
+    relax(1.0)
+    # The second stage of a much longer step would take more than the bath holds.
+    @test_throws "negative or nonfinite trial energy" relax(32.0)
+end
