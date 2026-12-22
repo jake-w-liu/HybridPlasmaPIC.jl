@@ -71,8 +71,20 @@ function renew!(inner, species, lag)
     iszero(lag) || H._recenter_carried_E!(inner, species, lag)
 end
 
-"Advance the hybrid model and its ions by a step with collisions. Return the work of both halves."
-function follow!(inner, species, dt, rng, logarithm; NB = 1, split = :lie, _...)
+"""
+Advance the hybrid model and its ions by a step with collisions, and return the work of both
+halves. `exchange!(h)` acts after the collisions.
+"""
+function follow!(
+    inner,
+    species,
+    dt,
+    rng,
+    logarithm;
+    NB = 1,
+    split = :field_then_coulomb,
+    exchange! = Returns(nothing),
+)
     h, previous = eltype(inner.fields.n)(dt), inner.last_dt[]
     collide!(dt) =
         collide_coulomb!(species, inner.g, dt; COULOMB..., coulomb_log = logarithm, rng)
@@ -86,6 +98,7 @@ function follow!(inner, species, dt, rng, logarithm; NB = 1, split = :lie, _...)
     else
         step!(inner, species, h; NB)
         collide!(h)
+        exchange!(h)
     end
     renew!(inner, species, h)
     return work
