@@ -26,6 +26,18 @@ const PLANE_AND_BOX = ((5, 4), (4, 3, 3))
     end
 end
 
+@testset "The derivatives of SpectralOperators are exported" begin
+    s = SBP1D(5, 2.0) # It is exact for lines, and in the middle also for parabolas.
+    x = 0:0.5:2
+    @test sbp_deriv(collect(3x), s) ≈ fill(3, 5)
+    @test sbp_deriv!(zeros(5), collect(x .^ 2), s) ≈ [0.5, 1, 2, 3, 3.5]
+    wave = [i * cospi(j / 2) for i = 0:4, j = 0:3]
+    slope = [-pi / 6 * i * sinpi(j / 2) for i = 0:4, j = 0:3]
+    @test sbp_deriv_x!(zeros(5, 4), wave, s) ≈ [2 * cospi(j / 2) for i = 0:4, j = 0:3]
+    @test fourier_deriv_y!(zeros(5, 4), wave, 12.0) ≈ slope
+    @test fourier_deriv_y!(zeros(5, 4), wave, FourierDerivYWorkspace(5, 4, 12.0)) ≈ slope
+end
+
 @testset "The transposed derivative is the adjoint on $n cells" for n in PLANE_AND_BOX
     D = length(n)
     op = MixedShockOperators(n, ntuple(d -> d + 1.0, D))

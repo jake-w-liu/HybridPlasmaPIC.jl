@@ -113,6 +113,7 @@ cells the rounding of the stored `c` can exceed `100eps(T)` of them. Set `atol` 
 - Workspaces hold no physical state; rebuild them from geometry after a
   restart.
 
-The complete steps in `test/models/open_hall_*.jl` use the operators and the
-projection. `test/mpi/pencil_mixed_hall.jl` compares them with their distributed
+`test/fields/mixed_shock_operators.jl` and `test/fields/mixed_hall_projection.jl`
+cover the operators and the projection, and the complete steps in
+`test/models/open_hall_*.jl` use them. `test/mpi/pencil_mixed_hall.jl` compares them with their distributed
 counterparts.

@@ -79,7 +79,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 | F19–F21 | [Charged dielectric interface](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md#charged-dielectric-interface), `models/static_composite_electrostatic.jl`, `models/dynamic_composite_electrostatic.jl`, `models/adaptive_composite_*.jl`, `fields/cartesian_composite_poisson.jl` |
 | F22 | `meshes/adaptive_yee_topology.jl`, `coupling/adaptive_yee_current.jl` and `models/adaptive_maxwell_*.jl` (refined operators, cavity modes, sourced and multirate steps); `models/adaptive_yee_hybrid_*.jl`, `fields/adaptive_yee_hall_induction.jl` and `coupling/adaptive_yee_ion_orbit.jl` (hybrid steps, pressure, heat and regridding); `models/adaptive_yee_empic*.jl` (launches and thermal inflow, wall laws, media, multirate steps and regridding); `models/maxwell_vacuum.jl` and `coupling/yee_charge.jl` cover neighboring field and coupling primitives |
 | F23 | `benchmark/open_donor_reference.jl`, `benchmark/open_heat_reference.jl`, [Manufactured induction](OPEN_HALL_HYBRID.md#manufactured-hall-induction), `models/open_hall_*.jl`, `boundaries/open_hall_ion_wall.jl` |
-| F24 | `test_shock*.jl` (includes `test_shock_cn.jl` and `test_shock_cn_fourier_cache.jl`) |
+| F24 | `initial_conditions/*shock*.jl`, `diagnostics/shock_surface.jl`, `verification/shock_*.jl` |
 | F26 | `models/antenna_hybrid.jl`, `diagnostics/ray_tracing.jl`, `raycon/raycon.jl`, `fields/antenna.jl`, `particles/radiation_reaction.jl` |
 | F27 | `integrators/ionizing_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
 | F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |

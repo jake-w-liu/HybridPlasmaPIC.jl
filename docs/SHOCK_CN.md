@@ -54,15 +54,12 @@ with the other.
 
 ## Regression coverage
 
-`test/test_shock_cn.jl` compares the solve with an independently assembled
-dense trapezoid, analytic Fourier modes, restart and transaction behavior.
-`test/test_shock_cn_fourier_cache.jl` compares the cached derivative and
-operator with dense Fourier-series matrices. It also covers period refresh,
-stale-cache rejection, `deepcopy` independence, dimension admission, and
-operator allocation below one spectrum against the uncached path's eight.
+[`test/initial_conditions/shock_cn.jl`](../test/initial_conditions/shock_cn.jl) compares a
+step with a dense trapezoid that is assembled independently. It also covers changed
+transverse periods, copied workspaces, a solve that does not converge and the allocations of
+the cached operator.
 
-The [solver tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447803) and the [cache tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50465611593/job/155715447932)
-passed at `24a790c0`. [`benchmark/shock_cn_steps.jl`](../benchmark/shock_cn_steps.jl) compares
+[`benchmark/shock_cn_steps.jl`](../benchmark/shock_cn_steps.jl) compares
 whole-step time and allocation with the `ce52836` CN baseline. At `4abd3821` the
 [states agreed bit for bit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50474677555)
 and a step allocated 0.21, 0.63 and 1.58 MB instead of 6.65, 20.7 and 52.1 MB on

@@ -71,4 +71,5 @@ julia --project=validation validation/run_validation.jl --case 25_leroy1982_perp
 The runner writes metric rows to `artifacts/25_leroy1982_perp_shock.csv` and
 the plotter writes a PDF of each error against its tolerance. Fast unit tests
 for `run_perp_shock_leroy` and the energy closure are in
-[`test/test_shock_injection.jl`](../../test/test_shock_injection.jl).
+[`test/verification/shock_sweep.jl`](../../test/verification/shock_sweep.jl) and
+[`test/initial_conditions/reflecting_wall_shock.jl`](../../test/initial_conditions/reflecting_wall_shock.jl).

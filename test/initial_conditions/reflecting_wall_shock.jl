@@ -31,6 +31,10 @@ end
     @test take_step!(sh, ps, 0.25; NB = 3) === sh
     check_particles(ps, kept(g, rows))
     check_state(g, sh, advanced(g, ps, before.B, pe, PARAMETERS, 0.25, 3))
+    n = copy(sh.n)
+    fill!(sh.n, 0)
+    (deposit_moments!, deposit_moments2d!, deposit_moments3d!)[D](sh, ps)
+    @test sh.n == n
 end
 
 @testset "The electron energy equation replaces the power law" begin
