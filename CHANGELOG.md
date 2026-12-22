@@ -809,6 +809,11 @@ records which capabilities have test and CI evidence, and the
   every rank (schema 2), and schema 1 is no longer read.
   [Distributed Maxwell](docs/DISTRIBUTED_MAXWELL_IMPLEMENTATION.md)
 
+- The first particle kick compiles about 5 seconds faster, and a relativistic one 11 seconds
+  faster, because the double-double operations of the accuracy checks are called instead of
+  inlined. Results and run times are unchanged.
+  [CPU Boris accuracy](docs/BORIS_ACCURACY_IMPLEMENTATION.md)
+
 - `load_mpi_checkpoint!` of the replicated hybrid model reads only the current format with
   generation directories. The flat files of schema 1 are no longer read.
 

@@ -21,7 +21,10 @@ const _RelPrimeBall = Tuple{_DoubleFloat64,Float64}
 end
 const _REL_PRIME_PRODUCT_LOSS = 4nextfloat(0.0)
 
-@inline function _rel_prime_ball_add(a::_RelPrimeBall, b::_RelPrimeBall)
+# Each of the four operations below has some hundred instructions. They are called and not
+# inlined, because an expression with a hundred of them would take seconds to compile and
+# would not run faster.
+@noinline function _rel_prime_ball_add(a::_RelPrimeBall, b::_RelPrimeBall)
     _rel_prime_ball_valid(a) && _rel_prime_ball_valid(b) || return _rel_prime_unresolved()
     z = _dd_add(a[1], b[1])
     residual = _eft_abs_sum_bound((a[1]..., b[1]..., -z[1], -z[2]))
@@ -32,7 +35,7 @@ end
 @inline _rel_prime_ball_sub(a::_RelPrimeBall, b::_RelPrimeBall) =
     _rel_prime_ball_add(a, _rel_prime_ball_negate(b))
 
-@inline function _rel_prime_ball_mul(a::_RelPrimeBall, b::_RelPrimeBall)
+@noinline function _rel_prime_ball_mul(a::_RelPrimeBall, b::_RelPrimeBall)
     _rel_prime_ball_valid(a) && _rel_prime_ball_valid(b) || return _rel_prime_unresolved()
     z = _dd_mul(a[1], b[1])
     products = _rel_prime_product_words(a[1], b[1])
@@ -48,7 +51,7 @@ end
     return z, _eft_add_upper(residual, uncertainty)
 end
 
-@inline function _rel_prime_ball_div(a::_RelPrimeBall, b::_RelPrimeBall)
+@noinline function _rel_prime_ball_div(a::_RelPrimeBall, b::_RelPrimeBall)
     _rel_prime_ball_valid(a) && _rel_prime_ball_valid(b) || return _rel_prime_unresolved()
     lower = prevfloat(_rel_prime_abs_lower(b[1]) - b[2])
     lower > 0 || return _rel_prime_unresolved()
@@ -64,7 +67,7 @@ end
     return z, _eft_div_upper(numerator, lower)
 end
 
-@inline function _rel_prime_ball_sqrt(a::_RelPrimeBall)
+@noinline function _rel_prime_ball_sqrt(a::_RelPrimeBall)
     _rel_prime_ball_valid(a) && a[1][1] > 0 || return _rel_prime_unresolved()
     prevfloat(_rel_prime_abs_lower(a[1]) - a[2]) > 0 || return _rel_prime_unresolved()
     z = _dd_sqrt(a[1])
