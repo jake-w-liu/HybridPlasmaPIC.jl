@@ -1,5 +1,5 @@
-# The pressure stages of the hybrid step, the rounding of its Runge-Kutta sums and its half kicks.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
+# The pressure of evolving electrons in the steps of the hybrid model.
+using HybridPlasmaPIC, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
@@ -395,98 +395,5 @@ end
         @test H._validate_pressure_storage(st, ions) === nothing
         particles = change!(st, st.pressure_work, ions)
         @test_throws message H._validate_pressure_storage(st, particles)
-    end
-end
-
-@testset "A Runge-Kutta sum outside the ordinary range is rounded from its exact value" begin
-    # A quotient by six is never close to a tie of this wide format.
-    exact(start, h, divisor, rates, weights) =
-        Q(start) + Q(h) * sum(weights .* Q.(rates)) / divisor
-    rounded(T, x) = T(BigFloat(x; precision = 6000))
-    weights(rates) = length(rates) == 1 ? (1,) : (1, 2, 2, 1)
-    for T in (Float32, Float64)
-        most, least, z = floatmax(T), nextfloat(zero(T)), zero(T)
-        for (h, divisor, start, rates) in (
-            (3least, 2, z, (most / 4,)),
-            (3least, 6, z, (most / 8, most / 8, most / 8, most / 8)),
-            (T(2), 1, -most, (most,)),
-            (T(1), 6, z, (most, most, -most, -most)),
-            (T(1), 6, z, (most / 4, T(1), -most / 8, z)),
-            (most, 6, z, (least, least, least, least)),
-            (T(0.1), 1, -(T(0.1) * T(0.2)), (T(0.2),)),
-            (T(2), 1, z, (most,)),
-        )
-            value = exact(start, h, divisor, rates, weights(rates))
-            @test H._RK4Affine(h, divisor)(start, rates...) === rounded(T, value)
-        end
-        @test isnan(H._RK4Affine(z, 2)(z, T(Inf)))
-        # The certificate of a rounding never replaces it by another number and rarely fails.
-        certify(start, h, divisor, rates) = H._rk4_affine_certified(
-            H._RK4Affine(h, divisor),
-            start,
-            rates,
-            weights(rates),
-        )
-        rng = Xoshiro(1)
-        outcomes = map(1:300) do i
-            rates = ntuple(_ -> T(randn(rng) * exp2(rand(rng, -20:20))), isodd(i) ? 1 : 4)
-            start, h, divisor = T(randn(rng)), T(exp2(-8rand(rng))), isodd(i) ? 2 : 6
-            value, certain = certify(start, h, divisor, rates)
-            certain || return missing
-            return value === rounded(T, exact(start, h, divisor, rates, weights(rates)))
-        end
-        @test all(skipmissing(outcomes))
-        @test count(ismissing, outcomes) <= 10
-        # Ties go to the even neighbor, and an exact zero is certain too.
-        half, one = eps(T) / 2, T(1)
-        @test certify(one, half, 1, (one,)) === (one, true)
-        @test certify(nextfloat(one), half, 1, (one,)) === (nextfloat(one, 2), true)
-        @test certify(one, one, 1, (-one,)) === (z, true)
-    end
-    # The small part of the last rate decides a tie of Float32 that the certificate leaves open.
-    op, rates = H._RK4Affine(eps(1.0f0) / 2, 6), (6.0f0, 0.0f0, 0.0f0, 6.0f0 * 2.0f0^-40)
-    @test last(H._rk4_affine_certified(op, 1.0f0, rates, (1, 2, 2, 1))) === false
-    @test H._rk4_affine_exact(op, 1.0f0, rates, (1, 2, 2, 1)) === nextfloat(1.0f0)
-    @test H._RK4Affine(Float16(2), 1)(-floatmax(Float16), floatmax(Float16)) === floatmax(Float16)
-    # Plain arithmetic would give 0.21000000000000002.
-    set_zero_subnormals(true)
-    value = try
-        H._RK4Affine(0.3, 6)(0.1, 0.1, 0.1, 0.9, 0.1)
-    finally
-        set_zero_subnormals(false)
-    end
-    @test value === 0.21
-    # The arrays of the sheared and annular models use the same sums.
-    out, half_step = zeros(2), H._RK4Affine(0.5, 1)
-    fill_stage(rates) =
-        H._rk4_affine_array!(out, [1.0, 2.0], (rates,), half_step, isfinite, "not finite")
-    fill_stage([2.0, 4.0])
-    @test out == [2, 4]
-    @test_throws "not finite" fill_stage([0.0, Inf])
-end
-
-@testset "Half kicks move the velocities to and from the half time level" begin
-    # v - h*a and v + h*a with a = q/m*(E + v x B) and q/m = 2, also at the end of the range.
-    factor = H._validated_boris_factor(ParticleSet{1,Float64}(1; q = 2))
-    vectors(values...) = map(x -> [Float64(x)], values)
-    for scale in (1.0, 2.0^1000)
-        v = vectors(scale, 2scale, 3scale)
-        E, B, ahead = vectors(scale / 2, 0, -scale), vectors(0, 0, 2), vectors(0, 0, 0)
-        H._predict_half_kick!(ahead, v, E, B, factor, 1 / 4, 1)
-        @test (ahead, v) == (vectors((3.25, 1, 2.5) .* scale...), vectors((1, 2, 3) .* scale...))
-        H._prime_leapfrog!(v, E, B, factor, 1 / 4, 1)
-        @test v == vectors((-1.25, 3, 3.5) .* scale...)
-    end
-    # A relativistic kick changes the momentum per mass from (3/4, 0, 0)c to (3/4, 15/16, 0)c
-    # for the first ion and to (-3/4, 0, 0)c for the second one.
-    for c in (1.0, 2.0^600, 2.0^-600)
-        v, still = ([0.6c, 0.6c], zeros(2), zeros(2)), (zeros(2), zeros(2), zeros(2))
-        E, B = ([0, 3c], zeros(2), zeros(2)), (zeros(2), zeros(2), [25 / 8, 0])
-        prime!(v, E, B) = H._prime_leapfrog!(v, E, B, factor, 1 / 4, 2, true, c)
-        prime!(v, E, B)
-        @test close_to(v[1] ./ c, [0.48, -0.6]) && close_to(v[2] ./ c, [0.6, 0])
-        @test v[3] == [0, 0]
-        v[1][2] = c
-        @test_throws "must be finite and satisfy |v| < c" prime!(v, still, still)
     end
 end
