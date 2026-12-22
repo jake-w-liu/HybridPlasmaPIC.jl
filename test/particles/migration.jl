@@ -122,6 +122,8 @@ Base.parent(a::SharedSelection) = a.data
     with(r, ps) = Base.setindex!(copy(ranks), ps, r)
     lost_position = population(1:2)
     lost_position.x[1][2] = Inf
+    nonfinite = HybridPlasmaPIC._has_nonfinite_particle_positions
+    @test nonfinite(lost_position) && !nonfinite(ranks[1])
     # One particle in a box with one rank, with positions of the given storage.
     function shared(x, y)
         ps = ParticleSet{2,Float64}((x, y), population(1:1).v, [4.0], UInt64[1], UInt32[5], 2, 3)
