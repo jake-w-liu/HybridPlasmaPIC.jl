@@ -1,7 +1,7 @@
 name: HybridPlasmaPIC CI
 
-# CPU package, formatting and MPI checks run on GitHub-hosted Ubuntu runners.
-# Device-specific checks require a runner with the corresponding hardware.
+# Package tests, formatting and the CUDA extension without a GPU, on GitHub-hosted runners.
+# docs/CI.md describes the jobs.
 
 on:
   push:
@@ -12,14 +12,14 @@ on:
         description: JSON list of test arguments, one job each, such as ["particles", "models/empic io"]
         type: string
         default: ''
-      debug:
-        description: Modules whose debug messages to print, such as loading
-        type: string
-        default: ''
       options:
-        description: Julia options of the test process, such as -O1
+        description: Julia options of the test process, such as --check-bounds=yes
         type: string
         default: ''
+      processes:
+        description: Number of processes that share the test files of a job
+        type: string
+        default: '3'
       checks:
         description: Also check the formatting and the CUDA extension on its host, beside the selected files
         type: boolean
@@ -29,11 +29,9 @@ on:
         type: boolean
         default: false
 
-# MPICH waits spin without yielding the core unless progress is throttled. With more ranks
-# than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
-# 8 ranks and 4 cores took 7.6 ms without the throttle and 9.2 us with it, and 4 ranks
-# kept 0.4 us (benchmark/mpi_oversubscription.jl).
 env:
+  # MPICH waits spin without yielding the core unless progress is throttled. A waiting rank
+  # can then hold the core that another rank needs (benchmark/mpi_oversubscription.jl).
   MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
   MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
   # Hosted runners have different processors. Packages compiled for the oldest one load on
@@ -47,246 +45,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  selected:
-    name: Tests (${{ matrix.tests }})
-    if: ${{ inputs.files }}
+  test:
+    name: Tests ${{ matrix.tests || matrix.share }}
     continue-on-error: ${{ inputs.trial == true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        tests: ${{ fromJSON(inputs.files || '["none"]') }}
+        # Eight jobs share the test files, unless a dispatch selects some.
+        tests: ${{ fromJSON(inputs.files || '[""]') }}
+        share: ${{ fromJSON(inputs.files && '["1/1"]' || '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
-          version: '1'
+          version: '1' # The latest stable version. Project.toml holds the oldest one.
       - uses: julia-actions/cache@v3
         with:
           save-always: 'false'
           delete-old-caches: 'false'
+          # All jobs share one cache.
           cache-name: "julia-cache;workflow=${{ github.workflow }};job=test;cpu=haswell;julia=1"
           include-matrix: 'false'
-      - name: Run the selected tests
+      - name: Run the tests
         env:
           TESTS: ${{ matrix.tests }}
-          JULIA_DEBUG: ${{ inputs.debug }}
           OPTIONS: ${{ inputs.options }}
+          HPIC_TEST_SHARE: ${{ matrix.share }}
+          HPIC_TEST_PROCESSES: ${{ inputs.processes || '3' }}
+          JULIA_NUM_THREADS: '2' # For the loops that share their work between threads.
         run: |
           lscpu | grep 'Model name'
           julia --project=. -e '
             using Pkg
             Pkg.instantiate()
             Pkg.test(; test_args = split(ENV["TESTS"]), julia_args = split(ENV["OPTIONS"]))'
-
-  test:
-    name: Julia ${{ matrix.julia-version }} (ubuntu, group ${{ matrix.group }})
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        julia-version: ['1'] # Latest stable Julia 1.x, with the 1.13 floor in Project.toml.
-        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: ${{ matrix.julia-version }}
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-          # Groups of one Julia version share one cache key to bound depot cache use.
-          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};cpu=haswell;julia=${{ matrix.julia-version }}"
-          include-matrix: 'false'
-      - name: Instantiate and test
-        shell: bash # Includes pipefail so tee cannot hide a failed test run.
-        env:
-          HPIC_TEST_GROUP: ${{ matrix.group }}
-        run: |
-          # Exercise radiation attenuation on distinct Julia worker threads.
-          if [[ "$HPIC_TEST_GROUP" == 3 ]]; then
-            export JULIA_NUM_THREADS=2
-          fi
-          julia --project=. -e '
-            using Pkg
-            Pkg.instantiate()
-            Pkg.test()' 2>&1 | tee test-log.txt
-      - name: Upload test log
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-log-julia-${{ matrix.julia-version }}-group-${{ matrix.group }}
-          path: test-log.txt
-          if-no-files-found: warn
-
-  # Step limits are hang guards set to about 3x the slowest measured step:
-  # hosted runners ran identical MPI work up to 2.8x slower (2026-12-04).
-  mpi-smoke:
-    name: Real MPI smoke (${{ matrix.ranks }}-rank)
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ranks: [2, 4, 8]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-      - name: Instantiate MPI smoke environment
-        id: mpi-smoke-setup
-        timeout-minutes: 20
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
-      - name: Run real MPI core regressions
-        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 20 }}
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-          JULIA_NUM_THREADS: '1'
-          OPENBLAS_NUM_THREADS: '1'
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_mpi_smoke.jl core 2>&1 | tee mpi-smoke.log
-      - name: Run real MPI evolving-pressure regressions
-        if: ${{ !cancelled() && steps.mpi-smoke-setup.outcome == 'success' }}
-        timeout-minutes: 20
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-          JULIA_NUM_THREADS: '1'
-          OPENBLAS_NUM_THREADS: '1'
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_mpi_smoke.jl pressure 2>&1 | tee mpi-smoke-pressure.log
-      - name: Upload mpi-smoke log
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mpi-smoke-log-${{ matrix.ranks }}-ranks
-          path: |
-            mpi-smoke.log
-            mpi-smoke-pressure.log
-          if-no-files-found: warn
-
-  distributed-fft:
-    name: Distributed FFT regressions (${{ matrix.ranks }}-rank)
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ranks: [2, 4, 8]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-      - name: Prepare distributed FFT environment
-        id: distributed-fft-setup
-        timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl prepare \
-            "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-fft-setup.log
-      - name: Run distributed FFT core regressions
-        timeout-minutes: ${{ matrix.ranks == 8 && 45 || 20 }}
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl core \
-            "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-fft-core.log
-      - name: Run distributed FFT metadata regressions
-        # A core failure stays red while metadata can produce its own result.
-        if: ${{ !cancelled() && steps.distributed-fft-setup.outcome == 'success' }}
-        timeout-minutes: ${{ matrix.ranks == 8 && 30 || 20 }}
-        env:
-          MPI_RANKS: ${{ matrix.ranks }}
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl metadata \
-            "$RUNNER_TEMP/distributed-fft-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-fft-metadata.log
-      - name: Upload distributed FFT logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: distributed-fft-log-${{ matrix.ranks }}-ranks
-          path: |
-            distributed-fft-setup.log
-            distributed-fft-core.log
-            distributed-fft-metadata.log
-          if-no-files-found: warn
-
-  distributed-models:
-    name: Physical-pencil models (latest Julia, ${{ matrix.ranks }}-rank)
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ranks: [2, 4, 8]
-    env:
-      MPI_RANKS: ${{ matrix.ranks }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-      - name: Prepare physical-pencil environment
-        timeout-minutes: 30
-        shell: bash
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl prepare \
-            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-models-setup.log
-      - name: Run physical-pencil model lifecycles
-        timeout-minutes: ${{ matrix.ranks == 8 && 90 || 45 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl models \
-            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-models.log
-      - name: Run extended physical-pencil model lifecycles
-        # Feature composition with MPI needs one real multi-rank layout; the
-        # 2/4/8 layout coverage is in the core step above.
-        if: matrix.ranks == 2
-        timeout-minutes: 45
-        shell: bash
-        run: |
-          set -euo pipefail
-          julia --project=. tools/ci_distributed_fft.jl models-extended \
-            "$RUNNER_TEMP/distributed-models-env" "$MPI_RANKS" \
-            2>&1 | tee distributed-models-extended.log
-      - name: Retain physical-pencil output
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: distributed-models-latest-${{ matrix.ranks }}-ranks-${{ github.sha }}
-          path: |
-            distributed-models-setup.log
-            distributed-models.log
-            distributed-models-extended.log
-          if-no-files-found: warn
 
   cuda-host:
     name: CUDA extension load (Julia ${{ matrix.julia-version }}, host only)

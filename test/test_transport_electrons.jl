@@ -540,3 +540,9 @@ end
         end
     end
 end
+
+# These files use the functions above.
+include("test_transport_hyperresistivity.jl")
+include("transport_hyperresistivity/edge_modes.jl")
+include("test_transport_hyperresistive_range.jl")
+include("test_transport_source_range.jl")

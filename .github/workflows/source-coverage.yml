@@ -2,8 +2,8 @@ name: Source coverage
 
 # Run the package tests with line tracing and list the source that no test ran.
 # Each trace also records the package lines that every testset ran, so a testset that
-# adds nothing can be found. The traced runs are slower and set no gate. A failed test
-# still leaves its trace.
+# adds nothing can be found. The traced runs set no gate. A failed test still leaves its
+# trace. Faults seeded in the traced source show whether the tests notice them.
 on:
   workflow_dispatch:
     inputs:
@@ -22,20 +22,18 @@ permissions:
 env:
   MPIR_CVAR_CH4_PROGRESS_THROTTLE: '1'
   MPIR_CVAR_CH4_PROGRESS_THROTTLE_NO_PROGRESS_COUNT: '0'
-  # Hosted runners have different processors. Packages compiled for the oldest one load on
-  # all of them, so a restored cache saves the precompilation, which takes about 3 minutes.
-  JULIA_CPU_TARGET: haswell,-rdrnd
+  JULIA_CPU_TARGET: haswell,-rdrnd # As in the main workflow, whose cache these jobs restore.
 
 jobs:
-  selected:
-    name: Trace ${{ matrix.tests }}
-    if: ${{ inputs.files }}
+  trace:
+    name: Trace ${{ matrix.tests || matrix.share }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        tests: ${{ fromJSON(inputs.files || '["none"]') }}
+        tests: ${{ fromJSON(inputs.files || '[""]') }}
+        share: ${{ fromJSON(inputs.files && '["1/1"]' || '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -52,6 +50,8 @@ jobs:
         shell: bash
         env:
           TESTS: ${{ matrix.tests }}
+          HPIC_TEST_SHARE: ${{ matrix.share }}
+          JULIA_NUM_THREADS: '2'
           HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ strategy.job-index }}
           TRACE: ${{ github.workspace }}/trace-${{ strategy.job-index }}-%p.info
           FAULTS: ${{ inputs.faults && format('{0} {1}', strategy.job-index, inputs.faults) }}
@@ -106,108 +106,9 @@ jobs:
             trace-log.txt
           if-no-files-found: error
 
-  trace:
-    name: Trace group ${{ matrix.group }}
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-      - name: Run the tests with line tracing
-        continue-on-error: true
-        shell: bash
-        env:
-          HPIC_TEST_GROUP: ${{ matrix.group }}
-          HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-group-${{ matrix.group }}
-        run: |
-          if [[ "$HPIC_TEST_GROUP" == 3 ]]; then
-            export JULIA_NUM_THREADS=2
-          fi
-          julia --project=. -e '
-            using Pkg
-            Pkg.instantiate()
-            trace = joinpath(pwd(), "trace-$(ENV["HPIC_TEST_GROUP"]).info")
-            Pkg.test(; coverage = trace, julia_args = `--code-coverage=@$(pwd())`)' \
-            2>&1 | tee trace-log.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: trace-${{ matrix.group }}
-          path: |
-            trace-${{ matrix.group }}.info
-            testsets-*.tsv
-            trace-log.txt
-          if-no-files-found: error
-
-  trace-mpi:
-    name: Trace ${{ matrix.program }} on ${{ matrix.ranks }} ranks
-    if: ${{ !inputs.files }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        program: [smoke-core, smoke-pressure, core, metadata, models]
-        ranks: [2, 4]
-        include:
-          - { program: smoke-core, ranks: 8 }
-          - { program: models-extended-collisional, ranks: 2 }
-          - { program: models-extended-mixed-hall-fields, ranks: 2 }
-          - { program: models-extended-mixed-hall-controller, ranks: 2 }
-          - { program: models-extended-mixed-hall-boundaries, ranks: 2 }
-          - { program: models-extended-other, ranks: 2 }
-    env:
-      PROGRAM: ${{ matrix.program }}
-      MPI_RANKS: ${{ matrix.ranks }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1'
-      - uses: julia-actions/cache@v3
-        with:
-          save-always: 'false'
-          delete-old-caches: 'false'
-      - name: Run the MPI program with line tracing
-        continue-on-error: true
-        shell: bash
-        env:
-          HPIC_TEST_TRACE: ${{ github.workspace }}/testsets-${{ matrix.program }}-${{ matrix.ranks }}
-        run: |
-          set -euo pipefail
-          if [[ "$PROGRAM" == smoke-* ]]; then
-            julia --project=. -e 'using Pkg; Pkg.instantiate()'
-            launch=(tools/ci_mpi_smoke.jl "${PROGRAM#smoke-}")
-          else
-            environment="$RUNNER_TEMP/trace-env"
-            julia --project=. tools/ci_distributed_fft.jl prepare "$environment" "$MPI_RANKS"
-            launch=(tools/ci_distributed_fft.jl "$PROGRAM" "$environment" "$MPI_RANKS")
-          fi
-          # The launcher hands its coverage options to every rank.
-          julia --project=. --code-coverage="trace-$PROGRAM-$MPI_RANKS-%p.info" \
-            --code-coverage="@$PWD" "${launch[@]}" 2>&1 | tee trace-log.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: trace-${{ matrix.program }}-${{ matrix.ranks }}
-          path: |
-            trace-*.info
-            testsets-*.tsv
-            trace-log.txt
-          if-no-files-found: error
-
   report:
     name: List unexecuted source
-    needs: [selected, trace, trace-mpi]
+    needs: trace
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

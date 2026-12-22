@@ -1,12 +1,7 @@
 # Print the time and compile time of each testset. With HPIC_TEST_TRACE set and line
 # coverage on, also write the package lines that each testset ran. Nested testsets take
-# the type of their parent, so one ReportedTestSet reports every testset below it.
-#
-# An MPI program runs as
-#
-#   mpiexec -n 2 julia test/support/testset_report.jl PROGRAM ARGUMENTS...
-#
-# where rank 0 prints the report and the first failed test ends the run.
+# the type of their parent, so one ReportedTestSet reports every testset below it. Of the
+# ranks of an MPI launch, rank 0 prints the report.
 using Test
 
 struct ReportedTestSet <: Test.AbstractTestSet
@@ -36,8 +31,9 @@ function Test.finish(ts::ReportedTestSet)
     seconds = round(time() - ts.started; digits = 1)
     compile = round(_compile_seconds() - ts.compiled; digits = 1)
     row = "depth=$depth seconds=$seconds compile=$compile name=$(ts.inner.description)"
-    # Short nested testsets would only lengthen the log.
-    REPORT_RANK == "0" && (depth <= 1 || seconds >= 1) && println("[testset] ", row)
+    # Short nested testsets would only lengthen the log. One string per row keeps the rows of
+    # several processes apart.
+    REPORT_RANK == "0" && (depth <= 1 || seconds >= 1) && print(stderr, "[testset] $row\n")
     trace = get(ENV, "HPIC_TEST_TRACE", "")
     # Deeper testsets count towards the one that contains them.
     isempty(trace) || depth > 3 || _trace_lines("$trace-$REPORT_RANK.tsv", row)
@@ -67,12 +63,4 @@ function _trace_lines(path, row)
     end
     rm(snapshot)
     return nothing
-end
-
-if abspath(PROGRAM_FILE) == @__FILE__
-    let program = abspath(popfirst!(ARGS))
-        @testset ReportedTestSet failfast = true "$(basename(program))" begin
-            include(program)
-        end
-    end
 end
