@@ -5,7 +5,8 @@ using HybridPlasmaPIC, Serialization, Test
 import MPI
 
 export ReportedTestSet
-export allocations, check_inputs, check_rejected, check_restart, differences, saved_state
+export allocations, check_inputs, check_rejected, check_restart
+export contents, differences, saved_state
 export in_directory, on_rank
 
 include("testset_report.jl")
@@ -81,6 +82,14 @@ function saved_state(@nospecialize(run...))
         filter!(entry -> first(entry) != "state.generation", state)
     end
 end
+
+"""
+    contents(values...)
+
+Copy all that the values hold, in the form of [`saved_state`](@ref). This also serves a
+model whose state is so damaged that no checkpoint can be written.
+"""
+contents(@nospecialize(values...)) = _collect!(Pair{String,Any}[], "value", deepcopy(values))
 
 "List the paths at which two saved states differ. Equal states give an empty list."
 function differences(a, b)
