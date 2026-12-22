@@ -65,3 +65,40 @@ jobs:
             done
           done
           exit $status
+
+  cuda:
+    name: CUDA (Julia ${{ matrix.julia-version }})
+    if: ${{ inputs.cuda }}
+    runs-on: [self-hosted, linux, x64, cuda]
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - julia-version: '1.13'
+            cuda-version: '6.4.1' # The oldest version that Project.toml admits.
+          - julia-version: '1'
+            cuda-version: '6'
+    env:
+      CUDA_VERSION: ${{ matrix.cuda-version }}
+      JULIA_PROJECT: ${{ github.workspace }}/../cuda-${{ matrix.julia-version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.julia-version }}
+      - uses: julia-actions/cache@v3
+        with:
+          delete-old-caches: 'false'
+      - name: Prepare the packages
+        run: |
+          mkdir -p "$JULIA_PROJECT"
+          julia -e '
+            using Pkg
+            Pkg.develop(path = pwd())
+            version = ENV["CUDA_VERSION"]
+            version == "6" || (version = VersionNumber(version))
+            Pkg.add([Pkg.PackageSpec(; name = "CUDA", version), Pkg.PackageSpec("MPI")])'
+      - name: Run the tests
+        run: julia test/runtests.jl device/cuda

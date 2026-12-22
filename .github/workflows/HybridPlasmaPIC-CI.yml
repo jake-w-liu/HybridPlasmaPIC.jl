@@ -120,17 +120,15 @@ jobs:
             version = ENV["CUDA_TEST_VERSION"]
             # Test the exact declared floor; the other row resolves supported 6.x.
             requirement = version == "6" ? version : VersionNumber(version)
-            Pkg.add(Pkg.PackageSpec(name = "CUDA", version = requirement))' \
+            Pkg.add([Pkg.PackageSpec(name = "CUDA", version = requirement), Pkg.PackageSpec("MPI")])' \
             2>&1 | tee cuda-host-setup.log
       - name: Load extension and check host admissions
         timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
-          julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/test_cuda_hybrid_host.jl \
+          julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/runtests.jl device/cuda_host \
             2>&1 | tee cuda-host.log
-          julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/test_cuda_mpi_electrostatic_host.jl \
-            2>&1 | tee -a cuda-host.log
       - name: Retain host extension output
         if: always()
         uses: actions/upload-artifact@v7

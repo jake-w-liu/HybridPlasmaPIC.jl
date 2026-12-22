@@ -1,0 +1,267 @@
+# The parts of the CUDA models that work without a GPU: the lengths of steps, the contents of
+# checkpoints and the division of a grid between ranks. CUDA must be installed, but no test
+# touches a device.
+using HybridPlasmaPIC, Test, Main.TestSupport
+using Random, Serialization
+import CUDA
+const H = HybridPlasmaPIC
+const E = Base.get_extension(H, :HybridPlasmaPICCUDAExt)
+const DT = 1 / 128
+
+@testset "The extension serves CUDA arrays" begin
+    @test extension_dependency_module(Val(:cuda)) === CUDA
+    @test isconcretetype(E._ResidentCUDAHybrid{Nothing,Nothing,Nothing})
+    @test isconcretetype(E._ResidentCUDAMPIES{Nothing})
+    cuda = GPUAwareMPIStatus(true, true, false, :test, "CUDA capability")
+    rocm = GPUAwareMPIStatus(true, false, true, :test, "ROCm capability")
+    matrix = CUDA.CuArray{Float32,2}
+    @test H._mpi_direct_device_array(matrix, cuda)
+    @test !H._mpi_direct_device_array(matrix, rocm)
+    @test !H._mpi_direct_device_array(SubArray{Float32,2,<:matrix}, cuda)
+end
+
+@testset "Lengths of a step" begin
+    @test E._ch_duration(-0.0, DT) == 0
+    @test E._ch_duration(DT / 2) == DT / 2
+    @test E._ch_fixed_step(3DT / 4, 2) == (3DT / 4, 2)
+    # The first kick spans one step, and later ones the halves of two steps.
+    @test E._ch_kick_interval(false, DT, DT / 2) == DT / 2
+    @test E._ch_kick_interval(true, DT, DT / 2) == 3DT / 4
+    @test E._ch_phase(true, false, 0.0, 0, 0.0) === nothing
+    @test E._ch_phase(true, true, 1.5DT, 2, DT / 2) === nothing
+    phase(primed, time, step, last; start = true, options...) =
+        () -> E._ch_phase(start, primed, time, step, last; options...)
+    advanced = "advanced phase requires"
+    check_inputs(
+        "must be finite and nonnegative" => () -> E._ch_duration(-DT),
+        "requires its fixed saved dt" => () -> E._ch_duration(DT / 2, DT),
+        "dt must be positive normal" => () -> E._ch_duration(5e-324),
+        "dt/2 must be positive normal" => () -> E._ch_fixed_step(floatmin(Float64), 2),
+        "dt/NB/6 must be positive normal" => () -> E._ch_fixed_step(8floatmin(Float64), 2),
+        "NB must be a positive Int" => () -> E._ch_fixed_step(DT, 0),
+        "phase has incorrect scalar types" => phase(true, 1.0f0, 1, DT),
+        "is not initialized" => phase(false, 0.0, 0, 0.0; start = false),
+        "time/count must be finite" => phase(true, Inf, 1, DT),
+        "count zero requires unprimed" => phase(true, 0.0, 0, 0.0),
+        advanced => phase(false, DT, 1, DT),
+        advanced => phase(true, DT, 1, DT; start = false, ready = false),
+        advanced => phase(true, DT / 4, 2, DT / 2),
+        advanced => phase(true, DT, 2, 0.0),
+        advanced => phase(true, DT, 2, floatmin(Float64)),
+    )
+end
+
+const MODEL = HybridModel(IsothermalElectrons(1 / 16))
+@testset "Models" begin
+    @test E._ch_model(MODEL) === nothing
+    refused(closure; options...) = () -> E._ch_model(HybridModel(closure; options...))
+    electrons = MODEL.closure
+    check_inputs(
+        "Te must be zero or positive normal" => refused(IsothermalElectrons(5e-324)),
+        "require represented gamma = 2" => refused(PolytropicElectrons(1.0, 1.0, 5 / 3)),
+        "pe0 must be zero or positive normal" => refused(PolytropicElectrons(5e-324, 1.0, 2.0)),
+        "nfloor must be positive normal" => refused(electrons; nfloor = 5e-324),
+        "η and ηH must be zero" => refused(electrons; η = 5e-324),
+        "requires de2 = 0" => refused(electrons; de2 = 1),
+    )
+end
+
+# What the reader of a checkpoint needs to know about the model that takes it.
+function destination(shape)
+    metadata = H.SpectralOperators._fourier_metadata((4,), (4.0,))
+    g = (n = (4,), L = (4.0,), dx = metadata.dx, gain = maximum(abs, metadata.kvec[1]), metadata)
+    scalars = [(1.0, 1.0)]
+    configuration = E._ch_configuration(g, MODEL, DT, 2, scalars, shape)
+    return (; shape, configuration, g, dt = DT, species = [nothing], scalars, model = MODEL)
+end
+
+"The content of a checkpoint after two steps, of which the last one has the length `last`."
+function record(st, schema; last = DT, time = 2DT, step = 2)
+    zeros3() = (zeros(4), zeros(4), zeros(4))
+    names = (:julia, :cuda, :cufft, :spectraloperators, :device_name, :device_capability)
+    ions = (
+        x = ([0.5, 1.5, 2.5, 3.5],),
+        v = zeros3(),
+        weight = ones(4),
+        id = UInt64[1, 2, 3, 4],
+        tag = zeros(UInt32, 4),
+        q = 1.0,
+        m = 1.0,
+    )
+    fields = (
+        n = ones(4),
+        ui = zeros3(),
+        B = (fill(0.5, 4), zeros(4), zeros(4)),
+        E = zeros3(),
+        J = zeros3(),
+        pe = fill(1 / 16, 4),
+        gradp = (zeros(4),),
+        ninv = ones(4),
+    )
+    saved = (;
+        integrator = :cuda_hybrid_d1,
+        schema,
+        policy = E._CH_POLICY,
+        configuration = deepcopy(st.configuration),
+        metadata = deepcopy(st.g.metadata),
+        initialized = true,
+        primed = step > 0,
+        time,
+        step,
+        last_dt = last,
+        interval_policy = :variable_leapfrog_average_kick,
+        velocity_phase = step == 0 ? :loaded_integer : :integer_fields_half_velocity,
+        velocity_offset = step == 0 ? 0.0 : -last / 2,
+        species = [ions],
+        fields,
+        floor_count = 0,
+        runtime = NamedTuple{names}(ntuple(_ -> "host", 6)),
+    )
+    # The first files belong to steps of one length.
+    return schema > 2 ? saved : Base.structdiff(saved, (; interval_policy = 0))
+end
+
+const SCHEMAS = ((CIC(), 1, 3), (TSC(), 2, 4))
+@testset "Checkpoints of the hybrid model, $shape" for (shape, old, new) in SCHEMAS
+    st = destination(shape)
+    accepts(saved) = E._ch_host_state(saved, st) === nothing
+    @test accepts(record(st, old))
+    @test accepts(record(st, new; last = DT / 2, time = 1.5DT))
+    @test accepts(record(st, new; last = 0.0, time = 0.0, step = 0))
+    reads(saved) = () -> E._ch_host_state(saved, st)
+    current = record(st, new)
+    check_inputs(
+        "has unsupported keys" => reads(Dict(:schema => new)),
+        "unsupported CUDA hybrid checkpoint family" => reads((; current..., schema = old)),
+        "unsupported CUDA hybrid checkpoint family" => reads((; current..., schema = 7 - new)),
+        "unsupported CUDA hybrid checkpoint family" => reads((; record(st, old)..., schema = new)),
+        "unsupported CUDA hybrid checkpoint interval" =>
+            reads((; current..., interval_policy = :fixed)),
+        "fixed configuration must match" => reads((; current..., configuration = (;))),
+        "Fourier metadata must match" => reads((; current..., metadata = (;))),
+        "advanced phase requires" => reads(record(st, new; time = DT / 2)),
+        "velocity phase is inconsistent" => reads((; current..., velocity_offset = -DT)),
+        "must equal its fixed dt" => reads(record(st, old; last = DT / 2)),
+    )
+end
+
+# The cuts and loads of a division, from a new sum over the cells for each of them.
+load(counts, lower, upper) = sum(Int128, counts[lower+1:upper]; init = Int128(0))
+loads(counts, layout) = [load(counts, a, b) for (a, b) in zip([0; layout[1:end-1]], layout)]
+even(n, ranks) = [r * n ÷ ranks for r = 1:ranks]
+function balanced(counts, ranks, width)
+    n, total = length(counts), sum(Int128, counts)
+    iszero(total) && return even(n, ranks)
+    layout = Int[]
+    for k = 1:ranks-1
+        cut = findfirst(c -> ranks * load(counts, 0, c) >= k * total, 1:n)
+        lowest = width + (isempty(layout) ? 0 : last(layout))
+        push!(layout, clamp(cut, lowest, n - (ranks - k) * width))
+    end
+    return [layout; n]
+end
+
+@testset "Division of the cells between ranks" begin
+    rng = Xoshiro(4)
+    for trial = 1:60
+        ranks, width = rand(rng, 2:6), rand(rng, 1:2)
+        n = rand(rng, ranks*width:24)
+        # All particles are in one cell, or none exist, or they are anywhere.
+        counts = zeros(Int64, n)
+        trial % 3 == 1 && (counts[rand(rng, 1:n)] = 100)
+        trial % 3 == 2 && rand!(rng, counts, 0:9)
+        layout = E._dcp_balanced_layout(counts, ranks, width)
+        current = E._dcp_uniform_layout(n, ranks)
+        @test layout == balanced(counts, ranks, width)
+        @test current == even(n, ranks)
+        @test E._dcp_check_layout(layout, n, ranks, width) === nothing
+        @test E._dcp_layout_widths(layout) == diff([0; layout])
+        before, after = maximum(loads(counts, current)), maximum(loads(counts, layout))
+        adopt = after < before
+        decision = E._dcp_rebalance_loads(counts, current, layout)
+        @test decision == (; previous_max = before, max = after, total = sum(counts), adopt)
+        for cell = 1:n
+            owner = count(<(cell), layout)
+            lower, upper = E._dcp_layout_bounds(layout, owner)
+            @test lower <= cell <= upper
+            @test E._dcp_layout_owner(layout, cell) == E._dcp_layout_rank(layout, cell) == owner
+        end
+        # The common cells of an old and a new slab, with their offsets in both.
+        old, new = E._dcp_layout_bounds(current, 0), E._dcp_layout_bounds(layout, 1)
+        common = intersect(old[1]:old[2], new[1]:new[2])
+        offsets = isempty(common) ? (0, 0) : first(common) .- (old[1], new[1])
+        @test E._dcp_restart_overlap(old, new) == (length(common), offsets...)
+    end
+    divide(counts, ranks, width) = () -> E._dcp_balanced_layout(Int64.(counts), ranks, width)
+    check(layout, ranks, width) = () -> E._dcp_check_layout(layout, 8, ranks, width)
+    check_inputs(
+        "needs the minimum width" => divide(ones(5), 3, 2),
+        "occupancy is negative" => divide([1, -1, 2, 0], 2, 1),
+        "overflow" => divide(fill(typemax(Int64), 4), 2, 1),
+        "needs one Int upper cell per rank" => check(Int32[3, 8], 2, 1),
+        "must increase strictly" => check([3, 3, 8], 3, 1),
+        "must increase strictly" => check([typemin(Int), 8], 2, 1),
+        "is too thin" => check([1, 8], 2, 2),
+        "must end at the last grid cell" => check([3, 7], 2, 1),
+    )
+end
+
+# The first files have no list of the cells of each rank, which were divided evenly.
+@testset "First files of the slab model, schema $schema" for (schema, shape, migration) in (
+    (1, CIC(), :neighbor),
+    (2, CIC(), :arbitrary),
+    (3, TSC(), :neighbor),
+    (4, TSC(), :arbitrary),
+)
+    phase = (initialized = true, time = 0.25, step = 2, last_dt = 0.125)
+    ps = ParticleSet{1,Float64}(1; q = -1.0, m = 1.0)
+    configuration =
+        E._dcp_seed_config((10,), (10.0,), [ps], phase.last_dt, 0.0, 2, migration, shape, nothing)
+    in_directory() do base
+        generation = "cuda-slab-es-first"
+        directory = mkdir(joinpath(base, generation))
+        sha256 = UInt8[]
+        for rank = 0:1
+            owned = (5rank + 1, 5rank + 5)
+            ps.x[1][1], ps.id[1] = 5rank + 0.5, rank + 1
+            cells = collect(Float64, owned[1]:owned[2])
+            shard = (;
+                integrator = :cuda_mpi_slab_es_d1,
+                schema,
+                configuration,
+                rank,
+                owned,
+                phase,
+                fields = (rho = cells, Ex = -cells),
+                species = [H._checkpoint_particle_state(ps)],
+                transfer = (0, 0),
+                device_uuid = "device $rank",
+            )
+            migration == :arbitrary && (shard = (; shard..., winding = (0.0, 0.0)))
+            path = joinpath(directory, "rank-$rank.jls")
+            serialize(path, shard)
+            append!(sha256, E._dcp_digest(path))
+        end
+        integrator = :cuda_mpi_slab_es_manifest
+        manifest = (; integrator, schema, configuration, phase, generation, sha256)
+        # Three ranks take the files of two.
+        target = (; configuration = (; configuration..., ranks = 3), size = 3, layout = [3, 7, 10])
+        saved = E._dcp_manifest(manifest, target; repartition = true)
+        @test saved == [5, 10]
+        for rank = 0:1
+            owned = E._dcp_layout_bounds(saved, rank)
+            shard = E._dcp_read_shard(base, manifest, rank, owned)
+            @test only(shard.species).id == [rank + 1]
+            @test shard.fields.rho == owned[1]:owned[2]
+        end
+        mixed = (; manifest..., layout = saved)
+        changed = (; manifest..., sha256 = [~sha256[1]; sha256[2:end]])
+        check_inputs(
+            "requires its exact saved rank count" => () -> E._dcp_manifest(manifest, target),
+            "schema or configuration type differs" =>
+                () -> E._dcp_manifest(mixed, target; repartition = true),
+            "checksum differs" => () -> E._dcp_read_shard(base, changed, 0, (1, 5)),
+            "ownership or phase differs" => () -> E._dcp_read_shard(base, manifest, 0, (1, 3)),
+        )
+    end
+end
