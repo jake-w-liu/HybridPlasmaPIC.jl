@@ -131,7 +131,8 @@ const BATHS = (
             heat = gained_heat(op, transfer, I)
             exact_cell(op, Q(γ), inflow, cell, heat, get(bath, side, nothing), relaxation)
         end
-        wide || @test settled >= 57
+        # Only the four cells at an x face with nearly resting electrons need rationals.
+        wide || @test settled >= length(cells) - 4
         stage = (; pressure, density, ions, currents, reciprocal, gradients, flux, divergence)
         faces = H._open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
         hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
