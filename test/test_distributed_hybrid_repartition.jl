@@ -46,9 +46,8 @@ end
         fields = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
         parents, owner = map(parent, fields), only(species)
         phase = (model.initialized, model.primed, model.last_dt, model.time, model.step)
-        phase = (phase..., model._floor_count)
         caches = (model._species_scalars, model._population_counts)
-        model.time[], model.step[], model._floor_count[] = NaN, -1, 3
+        model.time[], model.step[] = NaN, -1
         fill!(model._population_counts, -1)
         before = _pencil_boundary(fields, species, phase, caches)
         @test_throws ArgumentError load_mpi_checkpoint!(model, directory)
@@ -90,7 +89,7 @@ end
         MPI.Barrier(comm)
 
         @test load_mpi_checkpoint!(model, directory; repartition = true) === model
-        @test model.initialized[] && model.primed[] && iszero(model._floor_count[])
+        @test model.initialized[] && model.primed[]
         @test model.step[] == 1 && model.time[] == model.last_dt[] == 1 / 32
         @test _hybrid_repartition_bits(model, species, comm) == expected
         @test only(model.owners) === owner && only(model._population_counts) == length(owner.weight)

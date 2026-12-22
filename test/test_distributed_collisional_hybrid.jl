@@ -201,7 +201,6 @@ Base.@nospecializeinfer function _chy_composition(grid, @nospecialize(physics), 
             inner.last_dt,
             inner.time,
             inner.step,
-            inner._floor_count,
         )
         caches = (inner._species_scalars, inner._population_counts)
         before = _pencil_boundary(fields, active_species, phase, caches)
