@@ -330,7 +330,9 @@ end
     limited = FluxLimitedConductingElectrons(; kappa = 0.1, electron_mass = 0.1)
     # The limited conduction must use the mass that the exchange uses.
     same = FluxLimitedConductingElectrons(; kappa = 0.1, electron_mass = ELECTRON_MASS)
-    @test first(build(:nearest; closure = same)).inner.model.closure === same
+    st, species = start(:nearest; closure = same)
+    report = electron_conduction_diagnostics(st, species)
+    @test report == electron_conduction_diagnostics(st.inner, species)
     check_inputs(
         "electron_mass must be finite and positive" => () -> request(; electron_mass = 0),
         "must be finite and nonnegative" => () -> request(; coulomb_log = -1),
