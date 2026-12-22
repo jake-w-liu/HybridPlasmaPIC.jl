@@ -157,6 +157,12 @@ end
     end
 end
 
+@testset "A particle that only just crosses the sheath turns before the wall" begin
+    # Its energy 5 * 2^2 / 2 is the height -40 * -1/4 of the barrier.
+    contact = only(rain(2; q = -1 / 4, m = 5, number = 1, WALLS.sheath[2]...))
+    @test contact.ideal_outgoing == (2, 1 / 8, 1 / 4)
+end
+
 @testset "A wall draws velocities near the speed of light" begin
     after = [Float64.(c.outgoing) for c in rain(FAST; WARM..., LIGHTLIKE...)]
     @test length(after) == MANY

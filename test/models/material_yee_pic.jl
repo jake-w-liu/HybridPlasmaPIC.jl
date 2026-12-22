@@ -12,8 +12,8 @@ restitution(coefficient; more...) = (; law = :restitution, coefficient, more...)
 
 sheath(wall_potential) = (; law = :sheath_capture, wall_potential)
 
-# Three particles meet one or more walls, one stays inside, and one without a charge meets an
-# edge of the box. Particles have as many coordinates as the box.
+# Three particles meet one or more walls and one stays inside. Of two without a charge, one meets
+# a wall at the end of the step and the other an edge of the box.
 function crowd(T, D)
     rows = [
         ((3 / 8, 1 / 4, 1 / 4), (-4, -9 / 2, 1 / 2)),
@@ -21,8 +21,8 @@ function crowd(T, D)
         ((5 / 4, 3 / 2, 1), (3 / 4, -1 / 2, 1)),
         ((23 / 8, 2, 1 / 2), (5, 1, -2)),
     ]
-    edge = [((1 / 4, 1 / 8, 5 / 4), (-4, -2, 1))]
-    return [particles(T, D, rows; q = -1 / 4), particles(T, D, edge; q = 0, m = 3)]
+    neutral = [((1 / 2, 2, 1 / 2), (-4, 0, 0)), ((1 / 4, 1 / 8, 5 / 4), (-4, -2, 1))]
+    return [particles(T, D, rows; q = -1 / 4), particles(T, D, neutral; q = 0, m = 3)]
 end
 "The same below the speed of light, which is 3/2."
 function rapid()
@@ -94,7 +94,7 @@ const FIXED = [(i - 2j) / 16 for i = 0:4, j = 0:3]
     @test (d.issued, d.pending) == (1, 2)
     kinds = [(e.population, Int(e.id), e.kind) for e in r.events]
     stops = [(1, 1, :return), (1, 1, :capture), (1, 2, :capture), (1, 4, :return)]
-    @test kinds == [(1, 11, :birth); stops; (2, 1, :capture)]
+    @test kinds == [(1, 11, :birth); stops; (2, 1, :capture); (2, 2, :capture)]
     r, d = check_step(model, bounce(LAWS.flat); births = BIRTHS[2:3])
     @test (d.issued, d.pending) == (3, 0)
 end
@@ -291,6 +291,7 @@ end
         "point inward on a single face" => birth(side = 1),
         "point inward on a single face" => birth(position = (0.0, 0.0)),
         "birth ID already issued" => birth(id = UInt64(1)),
+        "birth ID already issued" => build(births = BIRTHS[[1, 1]]),
         "one lower/upper material pair" => build(wall_laws = (:specular, :specular)),
         "sheath collection needs" => fast(sheath(1)),
         "relativistic material walls require" => fast(HOT[1][1]),
