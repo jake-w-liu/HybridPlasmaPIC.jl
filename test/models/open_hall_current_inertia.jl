@@ -19,17 +19,17 @@ function response(D, de2, η, u)
     return (I - de2 * P * D^2) \ (Diagonal(u) - η * P * D)
 end
 
-# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
-const DX, VOLUME = derivative(7, 1 / 2), [1 / 2; ones(5); 1 / 2]
+# The cells have the sizes 1/2 and 4 and the volume 2, and both x faces cut theirs in half.
+const DX, VOLUME = derivative(7, 1 / 2), [1, 2, 2, 2, 2, 2, 1]
 inner(a, b) = sum(VOLUME .* a .* b)
-outward(a) = 2 * (a[7] - a[1])
+outward(a) = 4 * (a[7] - a[1])
 
 function model(; de2 = 1 / 16, η = 1 / 4, options...)
     ps, k = ParticleSet{2,Float64}(13; q = 2, m = 4), 1:13
     ps.x[1] .= [mod.(0:11, 6) .+ 1 / 2; 3.1] ./ 2
-    ps.x[2] .= 2 .* mod.(0.3 .* k, 1)
+    ps.x[2] .= 4 .* mod.(0.3 .* k, 1)
     foreach((v, c) -> v .= sin.(c .* k .+ 1) ./ 2, ps.v, 1:3)
-    ps.weight .= (3 .+ cos.(k)) ./ 8
+    ps.weight .= (3 .+ cos.(k)) ./ 4
     wave(k) = reshape(cos.(k), 7, 1)
     defaults = (
         rng = Xoshiro(4),
@@ -41,7 +41,7 @@ function model(; de2 = 1 / 16, η = 1 / 4, options...)
         max_particles = 13,
         max_draws = 0,
     )
-    op = MixedShockOperators((7, 1), (3.0, 2.0))
+    op = MixedShockOperators((7, 1), (3.0, 4.0))
     physics = HybridModel(IsothermalElectrons(TE); de2, η)
     sources, options = [(CLOSED, CLOSED)], (; defaults..., options...)
     return OpenHallHybrid(op, physics, [ps], sources; options...), [ps]
@@ -91,7 +91,7 @@ function field_rate((; de2, η), u, (By, Bz, _))
     B, rate, J = (By, Bz), (DX * Ez, -DX * Ey), (-DX * Bz, DX * By)
     change = (-DX * rate[2], DX * rate[1])
     ends = [-de2 * VOLUME[i] * sum(k -> J[k][i] * change[k][i], 1:2) for i in (1, 7)]
-    heat = η * sum(j -> sum(abs2, j[2:6]), J)
+    heat = 2η * sum(j -> sum(abs2, j[2:6]), J)
     energy = sum(map(inner, B, rate)) + de2 * sum(map(inner, J, change))
     work = inner(J[1], u .* Bz) - inner(J[2], u .* By) + heat
     return [rate..., [energy, work, outward(Ey .* Bz .- Ez .* By) + sum(ends), ends..., heat]]
@@ -133,7 +133,7 @@ end
             s = shape(old.x[1][p])
             e, b = Tuple(sum(s .* a) for a in push), (0.0, sum(s .* By), sum(s .* Bz))
             v = boris(getindex.(old.v, p), e, b, h * ps.q / ps.m)
-            place = (old.x[1][p] + h * v[1], mod(old.x[2][p] + h * v[2], 2))
+            place = (old.x[1][p] + h * v[1], mod(old.x[2][p] + h * v[2], 4))
             @test near(getindex.(ps.v, p), v) && near(getindex.(ps.x, p), place)
         end
         check_fields(st, ps, case)

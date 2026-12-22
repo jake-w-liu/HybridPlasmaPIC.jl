@@ -1,18 +1,18 @@
 # The open Hall model with isothermal electrons: field, ions, walls, sources and receipts.
 include("support/open_hall.jl")
 
-# The cells have the sizes 1/2 and 2 and the volume 1, and both x faces cut theirs in half.
+# The cells have the sizes 1/2 and 4 and the volume 2, and both x faces cut theirs in half.
 # With two cells across, every transverse derivative vanishes, and both rows along x obey
 # one-dimensional equations.
-const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (2.0, 4.0), 1 / 8, 1 / 2, 1e-7
-const DX, VOLUME, AREA = derivative(5, 1 / 2), [1 / 2, 1, 1, 1, 1 / 2], 2
+const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (2.0, 8.0), 1 / 8, 1 / 2, 1e-7
+const DX, VOLUME, AREA = derivative(5, 1 / 2), [1, 2, 2, 2, 1], 4
 const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
 const WAVE = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
 
 # A cold beam and a warm vapor enter on the left. The right wall reflects all ions.
-const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 8, tag = 0x00000009)
+const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 4, tag = 0x00000009)
 const BEAM = OpenHallReservoir(5 / 4, 1 / 2, 0.0; COLD...)
-const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 16)
+const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 8)
 
 function plasma(T = Float64, D = 2)
     return map([(40, 2.0, 4.0, 3), (16, 1.0, 1.0, 7)]) do (count, q, m, namespace)
@@ -23,7 +23,7 @@ function plasma(T = Float64, D = 2)
         # These two ions reach the walls.
         ps.x[1][1:2] .= (1 / 128, 2 - 1 / 128)
         ps.v[1][1:2] .= (-2, 2)
-        ps.weight .= (3 .+ cos.(k)) ./ 16
+        ps.weight .= (3 .+ cos.(k)) ./ 8
         ps.tag .= k
         return assign_global_particle_ids!(ps; species = namespace)
     end
@@ -58,7 +58,7 @@ advance!(st, species) = foreach(_ -> step!(st, species, STEP), 1:2)
 # The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
 spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 / 2 : 0.0
 function shape(ps, p, I)
-    x, y = 2 * ps.x[1][p], ps.x[2][p] / 2
+    x, y = 2 * ps.x[1][p], ps.x[2][p] / 4
     nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
     return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - 2k), -1:1)
 end
@@ -128,7 +128,7 @@ function move(old, E, B, rng)
         new = boris(v, e, b, STEP * ps.q / ps.m)
         work, gain = ps.q * STEP * sum(e .* (v .+ new)) / 2, ps.m .* (new .- v)
         kick .+= w .* [ps.m * (sum(abs2, new) - sum(abs2, v)) / 2, work, gain...]
-        x, y = ps.x[1][p] + STEP * new[1], mod(ps.x[2][p] + STEP * new[2], 4)
+        x, y = ps.x[1][p] + STEP * new[1], mod(ps.x[2][p] + STEP * new[2], 8)
         if x < 0
             left[:, s] .+= event(ps, w, new)
             continue
@@ -140,12 +140,12 @@ function move(old, E, B, rng)
     end
     for (s, source) in enumerate((BEAM, VAPOR)), k = 1:(3-s)
         speed = s == 1 ? 1 / 2 : sqrt(-2 * log1p(-rand(rng)))
-        age, y = STEP * rand(rng), 4 * rand(rng)
+        age, y = STEP * rand(rng), 8 * rand(rng)
         tangent = source.tangent_drift .+ source.tangent_spread .* (randn(rng), randn(rng))
         v = (speed, tangent...)
         born[:, s] .+= event(old[s], source.weight, v)
         id = global_particle_id(length(old[s].weight) + k; species = (3, 7)[s])
-        push!(rows[s], [speed * age, mod(y + v[2] * age, 4), v..., source.weight, id, source.tag])
+        push!(rows[s], [speed * age, mod(y + v[2] * age, 8), v..., source.weight, id, source.tag])
     end
     return map(r -> stack(r; dims = 1), rows), (; kick, born, left, impulse)
 end
@@ -230,8 +230,8 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test added((names..., :electron_enthalpy, :energy_residual), total, r, s)
     @test added(fieldnames(typeof(ledger)), total.field, ledger, s.field)
     @test numbers.(st.births) == births .+ numbers.(st.last_births)
-    # The beam sends 5/4 * 1/2 * 4 ions of the weight 1/8 in a unit of time, and the vapor
-    # 1/2 * 4 / sqrt(2pi) of the weight 1/16. The fractions wait for the next step.
+    # The beam sends 5/4 * 1/2 * 8 ions of the weight 1/4 in a unit of time, and the vapor
+    # 1/2 * 8 / sqrt(2pi) of the weight 1/8. The fractions wait for the next step.
     vapor = 32 * Q(flux_per_density(0.0, 1.0))
     @test st.alpha + [x.count for x in st.births] == elapsed .* [20, 0, vapor, 0]
     @test all(x -> 0 <= x < 1, st.alpha) && near(vapor, 32 / sqrt(2pi))
@@ -297,25 +297,25 @@ end
 end
 
 @testset "The entropy of the electrons is a sum of logarithms of odd numbers and of two" begin
-    # The cells inside have the volume 1, and those at both faces 1/2. With Te = 1/2 the terms
+    # The cells inside have the volume 2, and those at both faces 1. With Te = 1/2 the terms
     # Te*V*n*log(n) of 3 = 3*2^0, 6 = 3*2^1, 1/2 = 2^-1 and 3/4 = 3*2^-2 add up to
-    #     log(3): (2 * 3 + 6)/4 + 6 * 3/8 = 21/4,  log(2): 6/4 - 1/8 - 2 * 6 * 3/8 = -25/8.
+    #     log(3): (2 * 3 + 6)/2 + 6 * 3/4 = 21/2,  log(2): 6/2 - 1/4 - 2 * 6 * 3/4 = -25/4.
     n = [i == 1 ? 3.0 : i == 5 ? (6.0, 1 / 2)[j] : 3 / 4 for i = 1:5, j = 1:2]
     terms(n) = H._open_hall_electron_terms(first(model()), (; n))
-    @test terms(n) == Dict(3 => 21 // 4, 2 => -25 // 8)
+    @test terms(n) == Dict(3 => 21 // 2, 2 => -25 // 4)
     @test_throws "require positive represented density" terms(0 * n)
 end
 
 @testset "Without a seed the magnetic field joins both targets linearly" begin
-    # The spacings 2/3 and 4/3 are rounded, so the cells do not fill the domain exactly.
+    # The spacings 2/3 and 8/3 are rounded, so the cells do not fill the domain exactly.
     st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
     line = [(1 - i / 3) .* TARGETS[1] .+ i / 3 .* TARGETS[2] for i = 0:3, _ = 1:3]
     @test near(st.fields.B, (zeros(4, 3), first.(line), last.(line)))
-    d, face = open_hall_diagnostics(st), 3 * Q(4 / 3)
-    @test (d.declared_volume, d.declared_face_area) == (8, 4)
+    d, face = open_hall_diagnostics(st), 3 * Q(8 / 3)
+    @test (d.declared_volume, d.declared_face_area) == (16, 8)
     @test (d.stored_norm_volume, d.quadrature_face_area) == (3 * Q(2 / 3) * face, face)
-    @test d.volume_discrepancy == 3 * Q(2 / 3) * face - 8 != 0
-    @test d.face_area_discrepancy == face - 4 != 0
+    @test d.volume_discrepancy == 3 * Q(2 / 3) * face - 16 != 0
+    @test d.face_area_discrepancy == face - 8 != 0
     @test d.last_report === nothing && iszero(d.last_kick_defect)
     before = saved_state(st, st.owners)
     @test step!(st, 0) === st && isempty(differences(saved_state(st, st.owners), before))
@@ -356,7 +356,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "unique nonzero indices" =>
                 s -> damage(_ -> s.species[1].id[2], :species, 1, :id, 1)(s),
             "positions must lie in" => damage(_ -> 3.0, :species, 1, :x, 1, 1),
-            "positions must lie in" => damage(_ -> 4.0, :species, 1, :x, 2, 1),
+            "positions must lie in" => damage(_ -> 8.0, :species, 1, :x, 2, 1),
             "unsupported layout" => damage(x -> (; x..., extra = 1), :source),
             "storage/types differ" => damage(x -> x[1:3], :source, :alpha),
             "source/controller duration differs" => damage(up, :source, :source_elapsed),
