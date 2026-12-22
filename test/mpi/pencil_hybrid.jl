@@ -294,7 +294,7 @@ end
 @testset "A nearly empty reservoir never delivers more than it has" begin
     energy = 4 / 5 * 60 * prod(CELLS.dx) * eps()
     # The curl of this electric field is a wave of amplitude one.
-    unit = (mode = (0, 0, 1), cosine = (LENGTHS[3] / 2pi, 0, 0), sine = (0, 0, 0))
+    unit = (mode = (0, 0, 1), cosine = (LENGTHS[3] / 2pi, 0.0, 0.0), sine = (0.0, 0.0, 0.0))
     antenna = (; unit..., reservoir = (; energy, polarity = 1))
     model = resting(EvolvingElectrons(5 / 3); field = (0, 0, 0), antenna)
     wave = cell -> sinpi(cell[3] / 2)
