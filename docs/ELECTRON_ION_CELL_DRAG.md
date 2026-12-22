@@ -62,7 +62,7 @@ electron bulk and thermal energy, momenta and totals), `drift_heating`,
 before anything is published; invalid input, aliased storage or a non-finite
 rounded result aborts the whole call. The source keeps no history; a caller
 integrating it owns phase and rollback. Tests:
-`test/test_electron_ion_drift_exchange.jl`.
+`test/electrons/drift_exchange.jl`.
 
 ## Spatial cell drag
 
@@ -161,6 +161,6 @@ interval, rates and ordered charges and masses; particle counts may differ.
 
 [Temperature equilibration](ELECTRON_ION_THERMAL_EXCHANGE.md) is a separate
 source. The cell map prescribes rates and excludes field evolution and
-MPI/device execution. `test/test_electron_transfer_models.jl` checks unequal
-weights in a warm cell, an ion-free cell, the signed defects and restart. The
-reference campaign above checks cold cells and single-marker rollback.
+MPI/device execution. `test/electrons/electron_ion_cell_drag.jl` compares the
+relaxation with its closed form and checks the ledgers, restarts and refused
+input. The reference campaign above checks cold cells and single-marker rollback.

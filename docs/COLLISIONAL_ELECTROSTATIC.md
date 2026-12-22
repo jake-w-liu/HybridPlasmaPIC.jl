@@ -149,19 +149,16 @@ Earlier steps retain cumulative receipts.
 
 ## Tests and status
 
-`test/test_collisional_wrappers.jl` constructs and steps the default policy.
-For the accounted synchronous split it checks the exact energy and momentum
-balance over unequal intervals, zero collision work at zero logarithm, time
-reversal without collisions, restart between unequal intervals and rejection
-of an altered opening. These checks [pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50464831955) on Julia 1.13.
-Further cases compare the deflection of single pairs under both splits with the
-exact mean of the sampled law, and follow two single-speed populations to one
-temperature and a Maxwellian fourth moment. A plasma wave carried by fast
-electrons over heavy ions follows linear moment equations that include the
-speed dependence of the scattering rate, and the synchronous split approaches
-their continuous solution at second order. These three
-[pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50468673545) on Julia 1.13.5. The same wave now also runs under the Lie split, which must
-follow its own moment map and converge at first order. That case also
-[passes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470303250).
+`test/integrators/collisional_electrostatic.jl` compares every step of both splits
+with the documented stages, checks the exact energy and momentum account over
+unequal intervals, and covers restarts, failed steps and refused input.
+
+`test/test_collisional_wrappers.jl` holds three statistical studies. The first
+compares the deflection of single pairs with the exact mean of the sampled law.
+The second follows two single-speed populations to one temperature and a
+Maxwellian fourth moment. The third is a plasma wave that fast electrons carry
+over heavy ions. It follows linear moment equations that include the speed
+dependence of the scattering rate. The synchronous split approaches their
+continuous solution at second order and the Lie split at first order.
 Progress is tracked under P37 in
 [package status](OPENCODE_PACKAGE_STATUS.md).

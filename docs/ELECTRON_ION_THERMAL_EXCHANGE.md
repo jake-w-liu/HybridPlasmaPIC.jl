@@ -44,10 +44,8 @@ hyperresistivity and conduction keep their own coefficients and heating.
 - Grid `gamma == T(5/3)`, `de2 == 0`, and deposited electron density at least
   `nfloor`. Initialize the stored pressure before `init!`.
 - Fixed steps, or `variable_intervals=true` with the default
-  `split=:field_then_coulomb`. `test/test_electron_ion_thermal_exchange.jl` compares
-  three unequal intervals with an independent solve and restarts between them. [That
-  check passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473309821) at `4b63674d`. The two-sided
-  `split=:coulomb_field_coulomb` rejects `electron_ion`.
+  `split=:field_then_coulomb`. The two-sided `split=:coulomb_field_coulomb`
+  rejects `electron_ion`.
 
 Not supported: isothermal or CGL electrons, implicit stepping, non-Cartesian or
 open boundaries, distributed or device storage.
@@ -156,5 +154,5 @@ and shapes cannot be swapped on restart. All-zero logarithms keep the schema
 but skip the thermal work. `dt = 0` is a no-op, and `init!` resets the report
 and clock while keeping the RNG stream.
 
-Tests: `test/test_electron_ion_thermal_exchange.jl` (NGP) and
-`test/test_electron_ion_overlap.jl` (CIC/TSC).
+Tests: `test/electrons/thermal_exchange.jl` compares the steps of all shapes,
+including unequal intervals, with an independent solution.

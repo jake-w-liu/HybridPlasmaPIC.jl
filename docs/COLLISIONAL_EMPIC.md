@@ -224,7 +224,6 @@ stochastic continuation requires the same Julia runtime and platform.
 
 ## Tests and status
 
-Tests: `test/test_collisional_wrappers.jl` (construction and stepping) and
-`test/test_collisional_empic_fixed_sources.jl` (carried and integer-endpoint
-fixed sources). Runtime qualification of the endpoint policies is tracked under P31
+Tests: `test/integrators/collisional_empic.jl` (all velocity policies, splits and
+schedules, fixed sources, restarts and refused input). Runtime qualification of the endpoint policies is tracked under P31
 and P37 in [package status](OPENCODE_PACKAGE_STATUS.md).

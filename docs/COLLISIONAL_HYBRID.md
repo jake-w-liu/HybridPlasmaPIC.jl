@@ -219,13 +219,11 @@ requires the same Julia version, platform and environment.
 
 ## Verification status
 
-Tests: `test/test_collisional_hybrid.jl`, `test/test_collisional_checkpoint.jl`,
-`test/test_collisional_physics.jl`, `test/test_collisional_cgl.jl`,
-`test/test_collisional_hybrid_two_sided.jl` and
-`test/test_flux_limited_conduction.jl`, plus the thermal-exchange tests linked
-from its guide. They cover bitwise equality with the explicit component
-sequence, zero-log reduction, rollback and retry, and checkpoint
-continuation with the advanced RNG. Resource, weak-order and broader qualification is tracked under
+Tests: `test/integrators/collisional_hybrid.jl`, `test/electrons/thermal_exchange.jl`
+and `test/test_flux_limited_conduction.jl`. They compare each step with the
+hybrid model and the collision operator applied one after the other, and cover
+steps without collisions, failed steps and restarts with the advanced random
+stream. Resource, weak-order and broader qualification is tracked under
 P02 and P35–P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
 
 Not supported: electron–ion drag, electron inertia, higher-order splitting,

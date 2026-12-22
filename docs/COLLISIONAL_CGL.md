@@ -109,7 +109,7 @@ normalization, logarithms, populations and policy must match, and malformed
 metadata is rejected before anything is written. A seed alone does not
 reproduce an advanced stream.
 
-Tests: `test/test_collisional_cgl.jl`.
+Tests: `test/integrators/collisional_hybrid.jl`.
 
 This page covers the serial wrapper; the MPI pencil composition is described in
 [distributed collisional hybrid](DISTRIBUTED_COLLISIONAL_HYBRID.md). Not
