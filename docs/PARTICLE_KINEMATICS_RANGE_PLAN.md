@@ -224,7 +224,7 @@ reinterpreted as hidden momentum.
   Relativistic priming is compared with a 512-bit reference: up to `β² = 1/2`
   within four ulps, and beyond it with the reference, rounded once.
 - `test/models/hybrid_pic.jl` and `test/models/electrostatic.jl` step ions whose
-  ratio of charge and mass leaves the number range. `test/test_native_device_factors.jl`
+  ratio of charge and mass leaves the number range. `test/particles/boris.jl`
   and `test/io/checkpoint.jl` cover the factors on devices and in checkpoints.
   `test/models/empic_restart.jl` covers the rollback of a step in which a particle
   reaches the speed of light.

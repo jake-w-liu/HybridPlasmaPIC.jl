@@ -46,4 +46,4 @@ the sheet/control growth ratio is at least 5. Configuration: `Nx=64`, `Ny=128`,
 rejects a `dt` above the 2-D whistler CFL limit, `Ly ≤ 4λ`, and `δ = 0`.
 
 The case is not in the quick set; run it with `--case 32_magnetic_reconnection`.
-Unit tests: `test/test_instabilities.jl`.
+Unit tests: `test/verification/instability_sweep.jl`.

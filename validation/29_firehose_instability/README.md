@@ -26,7 +26,7 @@ Gates (`29_firehose_instability.csv`):
 - the analytic threshold flag is true for the unstable run and false for the control;
 - unstable/stable energy ratio is at least 100.
 
-Unit tests for `firehose_growth` are in `test/test_instabilities.jl`.
+Unit tests for `firehose_growth` are in `test/verification/instability_sweep.jl`.
 
 ## Running
 

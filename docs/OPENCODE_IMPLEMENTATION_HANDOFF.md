@@ -11,7 +11,7 @@ The frozen November packet holds the original package records and source reviews
 
 ## Working rules
 
-Review each coherent change by source inspection and push it to `main` with its tracker updates. GitHub queues each push under the [branch concurrency policy](CI.md#main-workflow). Check the failing SHA before comparing logs with the current source and repair confirmed defects. Final qualification requires all checks on the exact published revision. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/test_jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
+Review each coherent change by source inspection and push it to `main` with its tracker updates. GitHub queues each push under the [branch concurrency policy](CI.md#main-workflow). Check the failing SHA before comparing logs with the current source and repair confirmed defects. Final qualification requires all checks on the exact published revision. Never raise the JET cap (`JET_TOTAL_BASELINE = 86` in `test/quality/jet.jl`), weaken filters, loosen numerical tolerances, remove cases, skip failed jobs or turn errors into success to obtain green CI. Source review alone cannot establish runtime or scientific correctness.
 
 <a id="first-actions-and-parallel-execution"></a>
 ## Working order and parallel lanes
@@ -86,7 +86,7 @@ CAP-GLOBAL · depends on: none · owners: `Project.toml`, `docs/DEEP_DEBUG_TRACK
 <a id="p01"></a>
 ### P01 — Close current CI and compiler regressions
 
-CAP-GLOBAL · depends on: [P00](#p00) · owners: `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/benchmarks.yml`, `test/test_jet.jl`, `src/models/empic_collection.jl`
+CAP-GLOBAL · depends on: [P00](#p00) · owners: `.github/workflows/HybridPlasmaPIC-CI.yml`, `.github/workflows/benchmarks.yml`, `test/quality/jet.jl`, `src/models/empic_collection.jl`
 
 - **Now:** The November loader and compiler repairs are in place. The whole-tree JET cap stays at 86. Later CI findings and pending evidence are tracked in [Open defects](DEEP_DEBUG_TRACKER.md#open-defects).
 - **Deliver:** Triage every failed job from raw logs (compiler trees, formatter findings, focused prerequisites, MPI failures) and keep every numerical, compiler and resource gate.

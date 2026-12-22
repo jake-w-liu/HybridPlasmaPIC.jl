@@ -28,4 +28,4 @@ ratio is at least 100. Configuration: `N=128`, `Lx=25.6`, `nppc=200`, `dt=0.02`,
 1600 steps, `seed=1`.
 
 The case is not in the quick set; run it with `--case 30_ion_cyclotron_instability`.
-Unit tests: `test/test_instabilities.jl`.
+Unit tests: `test/verification/instability_sweep.jl`.

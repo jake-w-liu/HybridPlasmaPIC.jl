@@ -120,7 +120,7 @@ loop even when the skill is unavailable.
 - Use Julia 1.13 or later on GitHub. Keep Julia, tests, benchmarks, parsers,
   formatters, MPI and device jobs off the shared development machine.
   Review source and callers before pushing. Keep all assertions, resource
-  limits, Aqua checks and the [JET cap](../test/test_jet.jl). Read the full
+  limits, Aqua checks and the [JET cap](../test/quality/jet.jl). Read the full
   JET report trees. Investigate any new findings even below the cap.
 - Assign one writer per path. The integration lead owns shared exports,
   dependencies, IO codecs, workflow files, test registration and global docs.

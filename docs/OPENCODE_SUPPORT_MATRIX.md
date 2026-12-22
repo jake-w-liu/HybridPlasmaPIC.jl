@@ -83,7 +83,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 | F26 | `models/antenna_hybrid.jl`, `diagnostics/ray_tracing.jl`, `raycon/raycon.jl`, `fields/antenna.jl`, `particles/radiation_reaction.jl` |
 | F27 | `test_ionizing_electrostatic.jl`, `test_ionizing_maxwellian_bath.jl`, `test_ionizing_neutral_stock_growth.jl`, `test_ionization_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
 | F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |
-| F31–F33 | `test_cuda_hybrid_host.jl`, `test_cuda_hybrid_device.jl` (device workflow), `test_cuda_mpi_electrostatic_host.jl`, `test_metal_*.jl`, `test_gathered_*_metal.jl`, `test_ngp_metal_boundaries.jl`, `test_native_device_factors.jl` |
+| F31–F33 | `test_cuda_hybrid_host.jl`, `test_cuda_hybrid_device.jl` (device workflow), `test_cuda_mpi_electrostatic_host.jl`, `test_metal_*.jl`, `test_gathered_*_metal.jl`, `test_ngp_metal_boundaries.jl`, `device/*.jl` |
 | F34 | `validation/` cases; `validation/test` checks their references, fits and receipts. Validation runs do not replace CI. |
 | F36 | `models/quasineutral_inertial_hybrid.jl` |
 | F37 | `meshes/toroidal_solid_mesh.jl`, `fields/toroidal_solid_poisson.jl`, `initial_conditions/toroidal_solid_rotating.jl`, `models/toroidal_solid_*.jl`; on 4 MPI ranks `mpi/toroidal_solid_electrostatic.jl` |

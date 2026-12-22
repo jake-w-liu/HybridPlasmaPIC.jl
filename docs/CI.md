@@ -115,7 +115,7 @@ target GPU.
 
 - Keep every numerical, resource, Aqua and JET gate. Do not raise budgets or
   swallow exit codes to get a green run. The JET report budget is
-  `JET_TOTAL_BASELINE` in `test/test_jet.jl`.
+  `JET_TOTAL_BASELINE` in `test/quality/jet.jl`.
 - Review the source, update the tracker and push each completed change to
   `main`. GitHub starts the automatic workflow.
 - Qualify the final published `main` SHA against its full workflow. Read the

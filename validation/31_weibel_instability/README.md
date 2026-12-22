@@ -41,4 +41,4 @@ and that the streaming/control energy ratio is at least 100. Configuration:
 `c·dt·|k|max ≤ 1.9`.
 
 The case is not in the quick set; run it with `--case 31_weibel_instability`.
-Unit tests: `test/test_instabilities.jl`.
+Unit tests: `test/verification/instability_sweep.jl`.

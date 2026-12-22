@@ -41,4 +41,4 @@ julia --project=validation validation/run_validation.jl --case 21_published_prei
 ```
 
 Unit tests for the reference and comparator are in
-[`test/test_external_reference.jl`](../../test/test_external_reference.jl).
+[`test/verification/oracles.jl`](../../test/verification/oracles.jl).
