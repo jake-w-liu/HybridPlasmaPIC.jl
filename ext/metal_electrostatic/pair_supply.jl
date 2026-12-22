@@ -249,8 +249,10 @@ end
     words = _MES._philox4x32_10((id % UInt32, (id >> 32) % UInt32, 0x00000001, 0x50414952), key)
     # The high 24 bits of the first word give exactly the Float32 [0,1)
     # grid. The device path contains no Float64 values or division.
-    unit = Float32(words[1] >> 8) * 5.960464477539063f-8
-    raw, resolved = _mes_mul(unit, L)
+    draw = words[1] >> 8
+    raw = Float32(draw) * 5.960464477539063f-8 * L
+    # Asks the integer whether the product may be zero, for the reason given at `_mes_bath_weighted`.
+    resolved = _mes_supported(raw) && (!_mes_zero(raw) || iszero(draw))
     return (raw == L ? 0.0f0 : raw), resolved
 end
 

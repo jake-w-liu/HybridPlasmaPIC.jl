@@ -50,15 +50,6 @@ jobs:
         env:
           FILES: ${{ inputs.metal }}
         run: |
-          for part in $(julia --startup-file=no tools/metal_probe.jl); do
-            julia tools/metal_probe.jl "$part" || true
-          done
-          echo "=== Messages of the Metal compiler"
-          sudo log show --last 10m --info --debug --style compact --predicate \
-            'process CONTAINS "MTLCompiler" OR (process == "julia" AND eventMessage CONTAINS[c] "compil")' \
-            | tail -200 | cut -c1-600 || true
-          ls -t /Library/Logs/DiagnosticReports ~/Library/Logs/DiagnosticReports | head -20 || true
-          echo "=== End of the messages"
           # Each file has its own process, because the driver serves no process any more in
           # which the compilation of a kernel has failed.
           status=0

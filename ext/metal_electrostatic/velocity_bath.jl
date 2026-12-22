@@ -212,8 +212,8 @@ end
 end
 
 # The factor is a product of two fractions, so it is between 1/4 and 1. `_mes_mul` would also ask
-# whether it is zero. LLVM writes this question about a positive number as `llvm.is.fpclass`,
-# which GPUCompiler 2.32 leaves in the kernel and the Metal compiler refuses.
+# whether it is zero. LLVM writes this question about a number without a sign as
+# `llvm.is.fpclass`, which GPUCompiler 2.32 leaves in the kernel and the Metal compiler refuses.
 @inline function _mes_bath_weighted(x::Float32, factor::Float32)
     value = x * factor
     return value, _mes_supported(value) && (!_mes_zero(value) || _mes_zero(x))

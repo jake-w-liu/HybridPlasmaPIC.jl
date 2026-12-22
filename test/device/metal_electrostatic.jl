@@ -72,15 +72,16 @@ end
     foreach(_ -> step!(cold), 1:3)
     @test maximum(abs, only.(Array.(cold.species[1].v)) .- exp(-12DT) .* still[2]) <= 1e-6
     @test only.(Array.(cold.species[2].v)) == still[2]
+    # A step moves no particle by half a cell, which takes nine standard deviations here.
     bath = model_of(
         [ions(hot; q = 0, m = 2, weight = 1 / 4)];
-        velocity_bath = (frequency = 8, temperature = 3 / 2, seed = 3),
+        velocity_bath = (frequency = 8, temperature = 3 / 8, seed = 3),
     )
     for steps in (1, 40)
         foreach(_ -> step!(bath), 1:steps)
         t = bath.step * DT
         # The mean of the squares of 12288 normal numbers has the relative deviation 0.013.
-        variance = 3 / 4 * (1 - exp(-16t))
+        variance = 3 / 16 * (1 - exp(-16t))
         v = map(Array, only(bath.species).v)
         @test sum(a -> sum(abs2, a), v) / (3 * 4096) ≈ variance rtol = 0.065
         for a in v
