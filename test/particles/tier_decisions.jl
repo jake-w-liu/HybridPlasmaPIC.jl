@@ -49,6 +49,7 @@ classes(::Type{T}) where {T} = (
     "weak fields" => (; kick = 0.001, angle = 0.001),
     "turn by more than 90 degrees" => (; kick = 1, angle = 3),
     "no charge" => (; q = 0.0),
+    "no charge, at rest" => (; q = 0.0, speed = 0),
     "no time step" => (; dt = 0.0),
     "no fields" => (; kick = 0, angle = 0),
     "no magnetic field" => (; angle = 0),

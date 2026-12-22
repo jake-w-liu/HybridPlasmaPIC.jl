@@ -9,8 +9,8 @@ diff --git a/docs/BORIS_ACCURACY_IMPLEMENTATION.md b/docs/BORIS_ACCURACY_IMPLEME
 -   tolerance.
 -3. The 48-operation bound for one particle.
 -4. For an in-range scalar result, a double-double ball replay of the same
-+   far from the ends of the range. Charge and time step may also be exactly
-+   zero, and so may velocity and electric field together. It admits nearly
++   far from the ends of the range. The charge or the time step may also be
++   exactly zero, and so may the kick of a particle at rest. It admits nearly
 +   every kick inside the tolerance.
 +3. For an in-range scalar result, a double-double ball replay of the same
     expression with the original `q/m` division. This needs nearest rounding
@@ -803,40 +803,35 @@ diff --git a/src/particles/boris_accuracy.jl b/src/particles/boris_accuracy.jl
  # First-order certificates. This number carries the native value of an expression
  # and the difference of the exact value from it. Each operation adds its own
  # rounding error, which is exact (FMA for products, quotients and roots, TwoSum for
-@@ -656,14 +184,18 @@
+@@ -664,6 +192,16 @@
+     return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal
  end
  
- # The stored coefficient with its difference from the original q/m, and whether
--# that difference is free of underflow.
-+# that difference is free of underflow. Without charge both are exactly zero.
- @inline _first_order_factor(qm) = _first_order(qm), true
- @inline function _first_order_factor(f::_BorisSpeciesFactors{T}) where {T}
-     floor = floatmin(T) / eps(T)
-     normal = isfinite(f.qm) & (abs(f.q) >= floor) & (abs(f.qm) >= floor)
--    return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal
-+    return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal | iszero(f.q)
- end
- 
-+# Whether the product h = qm*dt/2 keeps its error, or is exactly zero because a factor is.
-+@inline _first_order_product(h::T, qm::T, dt::T) where {T} =
-+    (abs(h) >= floatmin(T) / eps(T)) | iszero(qm) | iszero(dt)
++# Whether the half step h = q/m*dt/2 keeps its error, or is exactly zero because
++# the charge or dt is.
++@inline _first_order_half_step(h::T, normal, factor, dt) where {T} =
++    (normal & (abs(h) >= floatmin(T) / eps(T))) | _boris_zero_factor(factor) | iszero(dt)
++
++# Whether a particle at rest gets no kick h*E, because a factor is exactly zero.
++# The kick formulas then give exactly zero, whatever the rotation.
++@inline _first_order_at_rest(v, E, factor, dt) =
++    all(iszero, v) && (all(iszero, E) || _boris_zero_factor(factor) || iszero(dt))
 +
  # Whether each error is within four ulps at `scale`. The factor 0.999 covers the
  # rounding of the scale itself. Comparisons are false for NaN.
  @inline function _first_order_within(out::NTuple{3,_BorisFirstOrder}, scale::T) where {T}
-@@ -684,11 +216,14 @@
+@@ -684,11 +222,13 @@
      dt::T,
  ) where {T<:Union{Float32,Float64}}
      _boris_accuracy_mode() || return false
-+    # Without motion and electric field the exact result is zero, whatever the rotation.
-+    all(iszero, (v..., E...)) && return true
++    _first_order_at_rest(v, E, factor, dt) && return true
      qm, normal = _first_order_factor(factor)
      inputs = map(_first_order, (v..., E..., B...))
      out, parts = _boris_kick_parts(inputs..., qm, _first_order(dt))
      h, kx, ky, kz = parts[1].value, parts[2].value, parts[3].value, parts[4].value
 -    (normal & (abs(h) >= floatmin(T) / eps(T)) & (parts[8].value <= one(T))) || return false
-+    resolved = _first_order_product(h, qm.value, dt)
-+    (normal & resolved & (parts[8].value <= one(T))) || return false
++    resolved = _first_order_half_step(h, normal, factor, dt)
++    (resolved & (parts[8].value <= one(T))) || return false
      return _first_order_within(out, max(_boris_norm_lower(v), _boris_norm_lower((kx, ky, kz))))
  end
  
@@ -999,22 +994,25 @@ diff --git a/src/particles/relativistic_boris_accuracy.jl b/src/particles/relati
      lower = max(initial_lower, electric_lower)
      divided = iszero(lower) ? 0.0 : max(0.0, prevfloat(lower / gamma))
      return max(output_lower, divided)
-@@ -287,6 +223,8 @@
+@@ -287,9 +223,9 @@
      c::T,
  ) where {T<:Union{Float32,Float64}}
      _boris_accuracy_mode() || return false
-+    # Without motion and electric field the exact result is zero, whatever the rotation.
-+    all(iszero, (v..., E...)) && return true
-     floor = floatmin(T) / eps(T)
+-    floor = floatmin(T) / eps(T)
++    _first_order_at_rest(v, E, factor, dt) && return true
      qm, normal = _first_order_factor(factor)
-     (normal & (c * c >= floor)) || return false
-@@ -305,37 +243,12 @@
+-    (normal & (c * c >= floor)) || return false
++    c * c >= floatmin(T) / eps(T) || return false
+     words, resolved = _lorentz_factor_words(v, c)
+     resolved || return false
+     gamma = _BorisFirstOrder{T}(ginit, T((words[1] - Float64(ginit)) + words[2]))
+@@ -305,37 +241,12 @@
      )
      h, kx, ky, kz, gm, _, _, _, t2, _, gf = map(x -> x.value, parts)
      momentum = max(_boris_norm_lower(map(x -> x.value, initial)), _boris_norm_lower((kx, ky, kz)))
 -    ((abs(h) >= floor) & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
-+    product = _first_order_product(h, qm.value, dt)
-+    (product & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
++    steady = _first_order_half_step(h, normal, factor, dt)
++    (steady & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
      speed = _boris_norm_lower(map(x -> x.value, out))
      return _first_order_within(out, max(speed, momentum / gf))
  end
@@ -1048,7 +1046,7 @@ diff --git a/src/particles/relativistic_boris_accuracy.jl b/src/particles/relati
  # This is a bounded, residual-certified repair; the inherited extreme replay
  # remains separate. Each value has an enclosure, not an assumed DD error bound.
  @noinline function _boris_rel_dd_attempt(out::NTuple{3,T}, v, E, B, factor, dt::T, c::T) where {T}
-@@ -348,12 +261,12 @@
+@@ -348,12 +259,12 @@
      G = _rel_boris_dd_ball(gamma)
      initial = map(x -> G * _rel_boris_dd(x), v)
      fields = map(_rel_boris_dd, (E..., B...))
@@ -1118,22 +1116,27 @@ diff --git a/test/particles/boris_accuracy.jl b/test/particles/boris_accuracy.jl
      end
  end
  
-@@ -70,9 +89,13 @@
+@@ -68,11 +87,16 @@
+         )
+             @test !check(row...).good
          end
-         # Subnormal velocities, equal subnormal charge and mass, no charge and no time step.
+-        # Subnormal velocities, equal subnormal charge and mass, no charge and no time step.
++        # Subnormal velocities, and equal subnormal charge and mass.
++        v, E, B = (0.5, 0.25, 1), (1, 2, 3), (3, 0, 4)
          check(1, 1, (3quantum, 5quantum, 7quantum), z, (1, 1, 0.5), 1)
-+        # The first-order certificate admits the last two, which are exact.
-         for (q, m, dt) in ((quantum, quantum, 1), (0, 1, 1), (1, 1, 0))
+-        for (q, m, dt) in ((quantum, quantum, 1), (0, 1, 1), (1, 1, 0))
 -            @test check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt).kept
-+            case = check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt)
-+            @test case.kept && case.first_order == iszero(q * dt)
++        @test check(quantum, quantum, v, E, B, 1).kept
++        # The first-order certificate knows that nothing happens without charge or time step,
++        # and that a particle at rest without an electric field does not notice its turn.
++        for (q, u, dt) in ((0, v, 1), (0, z, 1), (1, v, 0), (1, z, 0))
++            @test check(q, 1, u, E, B, dt).first_order
          end
-+        # A particle at rest without an electric field does not notice a turn by 2atan(5/2).
-+        @test check(1, 1, z, z, (3, 0, 4), 1).first_order
++        @test check(1, 1, z, z, B, 1).first_order
          # Input that is not finite spreads as in the plain formula.
          @test all(isnan, boris_kick(T.((NaN, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1))...))
          @test all(isnan, boris_kick(T.((1, 1, 1, 1, 1, 1, 0, 0, 0, Inf, 1))...))
-@@ -110,18 +133,14 @@
+@@ -110,18 +134,14 @@
              a = (v..., E..., B...)
              for factor in (species(q, m), q / m, species(zero(T), m))
                  qm, ratio = H._boris_native_factor(factor), exact_ratio(factor)
@@ -1158,18 +1161,6 @@ diff --git a/test/particles/boris_accuracy.jl b/test/particles/boris_accuracy.jl
              end
          end
      end
-@@ -156,9 +175,10 @@
-         @test H._boris_norm_lower(sqrt(low) .* T.((3, 0, 4))) ≈ 5sqrt(low)
-         @test H._boris_norm_lower(sqrt(low) .* T.((0, 0.99, 0))) == 0
-         # The charge and the quotient need all their digits, and the quotient must be finite.
-+        # No charge at all is exact.
-         usable(q, m) = last(H._first_order_factor(species(T(q), T(m))))
-         @test usable(low, 1) && !usable(low / 2, 1 / 4) && !usable(2low, 4)
--        @test usable(high, 1) && !usable(high, 1 / 128)
-+        @test usable(high, 1) && !usable(high, 1 / 128) && usable(0, 1)
-     end
- end
- 
 @@ -193,7 +213,7 @@
          @test H._boris_upper_div(bad, 1.0) == Inf
          @test H._boris_lower_difference(1.0, bad) == H._boris_lower_product(bad, 1.0) == 0
@@ -1206,23 +1197,27 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
      end
      # The certificate for a whole population admits a free flight, and particles at rest whose
      # kick is half the smallest number.
-@@ -144,11 +142,11 @@
+@@ -144,12 +142,14 @@
              a = (v, E, B, species(q, m), dt, ldexp(one(T), 70))
              @test !check_kick(a...).kept && check_priming(a...).rounded
          end
 -        # No charge, no time step, and components that vanish exactly.
-+        # No charge, no time step, no velocity and force, and components that vanish exactly.
-         v, z = T.((2.9, 0, 0)), T.((0, 0, 0))
+-        v, z = T.((2.9, 0, 0)), T.((0, 0, 0))
 -        for (q, dt) in ((0, 1), (1, 0))
 -            a = (v, T.((1, 2, 3)), T.((1, 1, 1)), species(T(q), one(T)), T(dt), T(3))
 -            @test check_kick(a...).good && check_priming(a...).rounded
-+        for (q, dt, velocity, E) in ((0, 1, v, (1, 2, 3)), (1, 0, v, (1, 2, 3)), (1, 1, z, z))
-+            a = (velocity, T.(E), T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
++        # No charge or no time step, and a particle at rest without an electric field, which does
++        # not notice its turn.
++        v, z, E = T.((2.9, 0, 0)), T.((0, 0, 0)), T.((1, 2, 3))
++        for (q, dt, u, e) in ((0, 1, v, E), (0, 1, z, E), (1, 0, v, E), (1, 0, z, E), (1, 1, z, z))
++            a = (u, e, T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
 +            @test check_kick(a...).first_order && check_priming(a...).rounded
          end
++        # Components that vanish exactly.
          back = H._rel_prime_repair(v, v, T.((1, 0, 0)), z, species(one(T), one(T)), one(T), T(3))
          @test back[2:3] === (zero(T), zero(T))
-@@ -166,7 +164,7 @@
+     end
+@@ -166,7 +166,7 @@
          function certificates()
              kick = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
              back = check_priming(still, still, still, a...)
@@ -1231,7 +1226,7 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
          end
          @test all(certificates()) && !any(while_flushing(certificates))
      end
-@@ -188,10 +186,8 @@
+@@ -188,10 +188,8 @@
      @test H._rel_prime_repair(z, z, (Inf, 0.0, 0.0), z, unit, 1.0, 1.0) === z
  end
  
@@ -1244,7 +1239,7 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
  center(x) = sum(Q, x.center)
  
  # The radius holds the exact results for both ends of each operand, and hardly more.
-@@ -203,38 +199,36 @@
+@@ -203,38 +201,36 @@
  end
  
  @testset "Every operation on enclosed numbers is sound and sharp" begin

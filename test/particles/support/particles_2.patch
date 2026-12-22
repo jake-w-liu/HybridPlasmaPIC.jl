@@ -855,7 +855,7 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
      end
  end
  
-@@ -162,9 +151,8 @@
+@@ -164,9 +153,8 @@
      for T in FLOATS
          a, still = (species(one(T), one(T)), one(T), T(3)), T.((0, 0, 0))
          function certificates()
