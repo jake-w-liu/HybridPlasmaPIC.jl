@@ -17,14 +17,13 @@ const THERMAL = (;
     wall_angular_velocity = (1 / 8, -1 / 4),
 )
 const TWIN = (; particle_boundary = :mixed, wall_laws = (inner = :specular, outer = :specular))
-# The last entry is the part of the schema number that names the walls.
 const LAWS = (
-    ("Specular", (; particle_boundary = :specular), ((; e = 1), (; e = 1)), 4),
-    ("Passive", PASSIVE, ((; e = 1 // 2), (; e = 3 // 4)), 16),
-    ("Rotating thermal", THERMAL, (HOT, COLD), 12),
-    ("Mixed", MIXED, ((; e = 1 // 2), COLD), 24),
-    ("Elastic", ELASTIC, ((; e = 1), (; e = 1)), 20),
-    ("Twin specular", TWIN, ((; e = 1), (; e = 1)), 20),
+    ("Specular", (; particle_boundary = :specular), ((; e = 1), (; e = 1))),
+    ("Passive", PASSIVE, ((; e = 1 // 2), (; e = 3 // 4))),
+    ("Rotating thermal", THERMAL, (HOT, COLD)),
+    ("Mixed", MIXED, ((; e = 1 // 2), COLD)),
+    ("Elastic", ELASTIC, ((; e = 1), (; e = 1))),
+    ("Twin specular", TWIN, ((; e = 1), (; e = 1))),
 )
 
 # An ion meets a highest point head-on. Return its velocity after the contact, and the heat and
@@ -42,12 +41,10 @@ function reflect(wall, ions, (; marker, face, step))
     return [tangent; inward * normal], energy - (s^2 + speed^2) / 2, speed * along
 end
 
-@testset "$name walls book momentum and energy" for (name, options, walls, schema) in LAWS
+@testset "$name walls book momentum and energy" for (name, options, walls) in LAWS
     h = 1 / 4
     st, ions = plasma(h; field = 0.0, options...)
     p = ions[2]
-    # The elongated section with a radial shift and a triangularity has the number 5827.
-    @test H._tah_checkpoint_schema(st) == 5827 + schema
     step!(st, ions, h)
     first_wall = getfield(toroidal_annulus_diagnostics(st, ions), :material).last_wall
     step!(st, ions, h)
@@ -110,27 +107,33 @@ end
     @test [p.v[c][18] for c = 1:3] ≈ [real(sent), imag(sent), vz] rtol = 1e-14
 end
 
-@testset "A state fits only equal walls" begin
+@testset "A state names its walls and fits only equal ones" begin
     heat = (; THERMAL..., wall_angular_velocity = nothing)
     laws(; options...) = (; MIXED..., wall_laws = merge(MIXED.wall_laws, values(options)))
+    # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. This section adds 3 + 448 + 5376.
     policies = (
-        (;),
-        (; particle_boundary = :specular),
-        (; particle_boundary = :specular, max_wall_contacts = 5),
-        PASSIVE,
-        (; PASSIVE..., wall_restitution = (0.75, 0.5)),
-        heat,
-        (; heat..., wall_temperature = (1 / 32, 1 / 16)),
-        (; heat..., wall_seed = 8),
-        THERMAL,
-        (; THERMAL..., wall_angular_velocity = (-1 / 4, 1 / 8)),
-        MIXED,
-        laws(; inner = :specular),
-        laws(; outer = (; MIXED.wall_laws.outer..., seed = 8)),
-        ELASTIC,
-        TWIN,
+        (;) => 0,
+        (; particle_boundary = :specular) => 4,
+        (; particle_boundary = :specular, max_wall_contacts = 5) => 4,
+        PASSIVE => 16,
+        (; PASSIVE..., wall_restitution = (0.75, 0.5)) => 16,
+        heat => 8,
+        (; heat..., wall_temperature = (1 / 32, 1 / 16)) => 8,
+        (; heat..., wall_seed = 8) => 8,
+        THERMAL => 12,
+        (; THERMAL..., wall_angular_velocity = (0.0, 1 / 8)) => 12,
+        MIXED => 24,
+        laws(; inner = :specular) => 24,
+        laws(; outer = (; MIXED.wall_laws.outer..., seed = 8)) => 24,
+        laws(; outer = (; law = :thermal, temperature = 1 / 32, seed = 7)) => 20,
+        ELASTIC => 20,
+        TWIN => 20,
     )
     settings = Any[]
-    foreach(options -> push!(settings, first(plasma(1 / 4; options...))._configuration), policies)
+    for (options, number) in policies
+        st, _ = plasma(1 / 4; options...)
+        @test H._tah_checkpoint_schema(st) == 3 + 448 + 5376 + number
+        push!(settings, st._configuration)
+    end
     @test allunique(settings)
 end

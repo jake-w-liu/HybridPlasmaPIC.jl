@@ -277,7 +277,7 @@ end
         step!(st, ions, h)
         final = dot(entering, st.fields.pe[WALLS[1]]) / sum(entering) / 0.5
         decay = (1 - z + z^2 / 2 - z^3 / 6 + z^4 / 24)^parts
-        temperature = toroidal_annulus_diagnostics(st, ions).pressure_bath.temperature[1]
+        temperature = toroidal_annulus_diagnostics(st).pressure_bath.temperature[1]
         @test temperature ≈ final + (1 - final) * decay rtol = 1e-9
     end
     relax(1.0, 1)

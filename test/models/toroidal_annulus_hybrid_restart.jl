@@ -155,7 +155,6 @@ end
     # A new start accepts other fields and ions, as long as the scheme can represent them.
     scale!(st, ions, factor) = foreach(a -> a .*= factor, (st.beta..., ions[1].v..., ions[2].v...))
     starts = (
-        "physical-divergence gate" => (st, _) -> st.beta[2][2, 1, 1] += 1,
         "primary field/pressure stage is invalid" => (st, _) -> st.fields.pe[1] = -1,
         "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
         "Ohm field underflows as a whole" =>
@@ -169,6 +168,13 @@ end
         change!(st, ions)
         @test_throws message step!(init!(st, ions), ions, STEP)
     end
+    # A refused start leaves the last run as it was.
+    st, ions = deepcopy(run)
+    st.beta[2][2, 1, 1] += 1
+    held() = contents(st.beta, st.fields, st.last_report, st.time, st.step, ions)
+    before = held()
+    @test_throws "physical-divergence gate" init!(st, ions)
+    @test isempty(differences(held(), before))
     @test_throws "density must be positive" init!(plasma(; weight = 0)...)
     @test_throws "reciprocal density is outside" init!(plasma(; weight = 1e-310)...)
     # A plasma without any energy stays at rest.
@@ -319,5 +325,6 @@ end
             faces((; BATH..., number_density = 0.0), 0.0),
         "heat capacity must be finite and positive" =>
             faces((; BATH..., heat_capacity = 0.0), 0.0),
+        "must be finite and non-negative" => faces((; BATH..., initial_temperature = -1.0), 0.0),
     )
 end
