@@ -86,8 +86,8 @@ const BATHS = (
     ),
     (
         true,
-        ((outward_flux = 3 / 4,), (coefficient = 3 / 8, temperature = RELAXING)),
-        ((flux = 3 // 4,), (coefficient = 3 // 8, temperature = 7 // 8)),
+        ((coefficient = 1 / 4, temperature = 3), (coefficient = 3 / 8, temperature = RELAXING)),
+        ((coefficient = 1 // 4, temperature = 3), (coefficient = 3 // 8, temperature = 7 // 8)),
     ),
 )
 

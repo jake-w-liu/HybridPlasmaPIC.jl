@@ -409,11 +409,11 @@ end
         detail = obstacle(ready(:baths; gas(w)..., electron_thermal_bath)..., h)
         @test detail == (conduction_interval = h, heat_rowsum = bound)
     end
-    # A thermostat with the same rate everywhere adds this rate.
+    # A thermostat with the same rate everywhere adds this rate, with and without conduction.
     st, _ = model(:baths; electron_temperature_relaxation = (rate = 3.0, temperature = 1.0))
     fill!(st.fields.n, 1)
-    rowsum = H._open_hall_heat_rowsum(st, st.thermal.conduction, st.thermal.bath)
-    @test rowsum == 25 // 4 + 1 + 3
+    rowsum(work) = H._open_hall_heat_rowsum(st, work, st.thermal.bath)
+    @test (rowsum(st.thermal.conduction), rowsum(nothing)) == (25 // 4 + 1 + 3, 1 + 3)
     # Without a bath and a thermostat, the product may be one. Conduction along both axes
     # allows the rate 4*κx + κy/4.
     strong = (; gas(even)..., electron_conductivity = (3.0, 16.0), pressure_rtol = 1.0)
