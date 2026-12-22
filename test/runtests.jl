@@ -37,7 +37,7 @@ const DIRECTORIES = [
 ]
 # Nearly all of the time of these files is compilation, which level 0 cuts in half. The kernels
 # that they call have their own tests, which run at the usual level.
-const MOSTLY_COMPILED = r"^(integrators|initial_conditions|models)/"
+const MOSTLY_COMPILED = r"^(integrators|initial_conditions|models|raycon)/"
 const ON_RANKS = haskey(ENV, "PMI_RANK") # Set by the MPICH launcher.
 const QUEUE = get(ENV, "HPIC_TEST_QUEUE", "") # Set by run_in_processes.
 
