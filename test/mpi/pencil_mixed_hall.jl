@@ -14,7 +14,6 @@ operators((n, lengths), T; options...) = (
     MixedShockOperators(n, T.(lengths)),
     distributed_mixed_shock_operators(n, T.(lengths); options...),
 )
-owned(arrays, op) = map(a -> fill_cells!(a, distributed_field(op)), arrays)
 
 @testset "Derivatives in $T on $(length(grid[1])) axes" for T in (Float32, Float64),
     grid in (PLANE, BOX)

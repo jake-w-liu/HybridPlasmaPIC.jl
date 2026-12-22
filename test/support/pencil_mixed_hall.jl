@@ -35,16 +35,26 @@ seed_pressure(n) = (rand(Xoshiro(4), n...) .+ 2) ./ 8
 const INFLOW = (; electron_inflow_pressure = (0.3, 0.2))
 const FLOOR = 0.05 # No node has a smaller density.
 
+"Return the part of each global array that this rank owns."
+owned(arrays, op) = map(a -> fill_cells!(a, distributed_field(op)), arrays)
+
 """
-    whole(grid, closure; options...)
+    whole(grid, closure; ions, pressure, options...)
 
 Return the serial model and its ions. The seed of its magnetic field must obey the constraints.
 """
-function whole(grid, closure; electron_outward_heat_flux = nothing, options...)
-    n, op, species = first(grid), MixedShockOperators(grid...), bounded_plasma(grid)
+function whole(
+    grid,
+    closure;
+    ions = bounded_plasma(grid),
+    pressure = seed_pressure(first(grid)),
+    electron_outward_heat_flux = nothing,
+    options...,
+)
+    n, op, species = first(grid), MixedShockOperators(grid...), ions
     B = map(similar, seed_field(n))
     project_mixed_field!(B, seed_field(n), op, MixedHallProjectionWorkspace(op))
-    electrons = closure isa EvolvingElectrons ? (pe = seed_pressure(n), INFLOW...) : (;)
+    electrons = closure isa EvolvingElectrons ? (pe = pressure, INFLOW...) : (;)
     if electron_outward_heat_flux !== nothing
         electron_thermal_bath = map(q -> (; outward_flux = q), electron_outward_heat_flux)
         electrons = (; electrons..., electron_thermal_bath)
@@ -66,20 +76,25 @@ function whole(grid, closure; electron_outward_heat_flux = nothing, options...)
 end
 
 """
-    divided(grid, closure; options...)
+    divided(grid, closure; ions, pressure, options...)
 
 Return the distributed model for the same plasma, which projects the seed of the field itself.
 """
-function divided(grid, closure; options...)
-    n, op = first(grid), distributed_mixed_shock_operators(grid...)
-    field(values) = fill_cells!(values, distributed_field(op))
-    electrons =
-        closure isa EvolvingElectrons ? (pressure = field(seed_pressure(n)), INFLOW...) : (;)
+function divided(
+    grid,
+    closure;
+    ions = bounded_plasma(grid),
+    pressure = seed_pressure(first(grid)),
+    options...,
+)
+    op = distributed_mixed_shock_operators(grid...)
+    evolving = closure isa EvolvingElectrons
+    electrons = evolving ? (pressure = only(owned((pressure,), op)), INFLOW...) : (;)
     return distributed_mixed_hall_pic(
         op,
         HybridModel(closure; nfloor = FLOOR),
-        share(bounded_plasma(grid)),
-        map(field, seed_field(n));
+        share(ions),
+        owned(seed_field(first(grid)), op);
         electrons...,
         options...,
     )
