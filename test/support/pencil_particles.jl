@@ -31,9 +31,8 @@ end
 Return the particles that this rank starts with. These are every fourth one, wherever it is, so
 most of them must move to another rank.
 """
-share(species, ranks = 4) = [
-    HybridPlasmaPIC._subset_particles(ps, RANK+1:ranks:nparticles(ps)) for ps in species
-]
+share(species, ranks = 4) =
+    [HybridPlasmaPIC._subset_particles(ps, RANK+1:ranks:nparticles(ps)) for ps in species]
 without_particles(species) = [ParticleSet{3,Float64}(0; ps.q, ps.m) for ps in species]
 
 columns(ps) = (ps.x..., ps.v..., ps.weight, ps.tag)

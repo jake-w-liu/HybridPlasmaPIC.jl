@@ -443,7 +443,7 @@ function _open_hall_multidim_bath_step(bath, duration)
     return _OpenHallMultidimBathStep(bath, duration)
 end
 
-function _open_hall_donor_exchange_bath!(
+function _open_hall_multidim_bath_heat!(
     candidate,
     energy,
     bath_energy,
@@ -555,7 +555,8 @@ function _open_hall_multidim_heat(
             _open_hall_interior_entropy!(entropy, energy, transfers, diffusion, divisor)
     end
     exchange =
-        _open_hall_donor_exchange_bath!(gained, energy, bath_energy, bath_step, entropy, divisor)
+        bath_step === nothing ? (nothing, nothing) :
+        _open_hall_multidim_bath_heat!(gained, energy, bath_energy, bath_step, entropy, divisor)
     rows = (
         diffusion === nothing ? nothing : diffusion.row_loss,
         bath_step === nothing ? nothing : bath_step.geometry.row_loss,

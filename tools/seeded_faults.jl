@@ -51,16 +51,18 @@ is_signature(ex) =
     ex isa Expr &&
     (ex.head === :call || (ex.head in (:where, :(::)) && is_signature(first(ex.args))))
 is_definition(ex) =
-    ex isa Expr &&
-    ((ex.head === :function && length(ex.args) == 2) ||
-     (ex.head === :(=) && is_signature(first(ex.args))) ||
-     (ex.head === :macrocall && ex.args[1] in FOLLOWED_MACROS && is_definition(last(ex.args))))
+    ex isa Expr && (
+        (ex.head === :function && length(ex.args) == 2) ||
+        (ex.head === :(=) && is_signature(first(ex.args))) ||
+        (ex.head === :macrocall && ex.args[1] in FOLLOWED_MACROS && is_definition(last(ex.args)))
+    )
 
 function describe(fault)
     shown(ex) = replace(first(string(ex), 70), r"\s+" => " ")
     place = "$(fault.source):$(fault.line)"
     # A changed branch is described by its condition.
-    fault.original isa Expr && fault.original.head in (:if, :elseif) &&
+    fault.original isa Expr &&
+        fault.original.head in (:if, :elseif) &&
         return "$place negate $(shown(first(fault.original.args)))"
     fault.change === nothing && return "$place delete $(shown(fault.original))"
     return "$place $(shown(fault.original)) => $(shown(fault.change))"
