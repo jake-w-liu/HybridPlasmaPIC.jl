@@ -2,9 +2,11 @@
 module TestSupport
 
 using HybridPlasmaPIC, Serialization, Test
+import MPI
 
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart, differences, saved_state
+export in_directory, on_rank
 
 include("testset_report.jl")
 
@@ -29,17 +31,54 @@ Base.@nospecializeinfer function _collect!(found, path, @nospecialize(x))
     return found
 end
 
+const ON_RANKS = haskey(ENV, "PMI_RANK") # Set by the MPICH launcher.
+_rank() = ON_RANKS ? MPI.Comm_rank(MPI.COMM_WORLD) : 0
+_barrier() = ON_RANKS && MPI.Barrier(MPI.COMM_WORLD)
+
+"Call `f(directory)` with a new directory that every rank sees."
+function in_directory(f)
+    ON_RANKS || return mktempdir(f)
+    # The other ranks can still read it when this one returns, so it goes when rank 0 ends.
+    return f(MPI.bcast(_rank() == 0 ? mktempdir() : "", 0, MPI.COMM_WORLD))
+end
+
+"""
+    on_rank(origin, message)
+
+Return what each rank must report when only rank `origin` finds an error. That rank keeps its
+own `message`. The others learn that another rank failed instead of waiting for it.
+"""
+on_rank(origin, message) = _rank() == origin ? message : "another"
+
+# Write a checkpoint and return the file with the state of this rank. A serial model writes
+# one file, and so does a distributed model that collects its state on one rank. The others
+# write a file for each rank into a directory with a new name.
+function _save(directory, @nospecialize(run...))
+    path = joinpath(directory, "raw")
+    if applicable(save_checkpoint, path, run...)
+        save_checkpoint(path, run...)
+        return path
+    end
+    save_mpi_checkpoint(directory, run...)
+    generation = only(filter(isdir, readdir(directory; join = true)))
+    return joinpath(generation, "rank_$(lpad(_rank() + 1, 6, '0')).ser")
+end
+
+_load_ranks!(model, directory) = load_mpi_checkpoint!(model, directory)
+_load_ranks!(model, particles, ctx, directory) =
+    load_mpi_checkpoint!(model, particles, directory, ctx)
+
 """
     saved_state(model, particles...)
 
 Return the content of the raw checkpoint, which is the complete state of the model, as
-pairs of a path and a value.
+pairs of a path and a value. A distributed model gives the part of this rank.
 """
 function saved_state(@nospecialize(run...))
-    return mktempdir() do directory
-        path = joinpath(directory, "state")
-        save_checkpoint(path, run...)
-        _collect!(Pair{String,Any}[], "state", deserialize(path))
+    return in_directory() do directory
+        state = _collect!(Pair{String,Any}[], "state", deserialize(_save(directory, run...)))
+        # The name of the directory differs from one checkpoint to the next.
+        filter!(entry -> first(entry) != "state.generation", state)
     end
 end
 
@@ -52,39 +91,48 @@ end
 """
     check_restart(fresh, advance!; refused = [])
 
-Both restart formats must bring a new model to the saved state, and the next step must
+Every restart format must bring a new model to the saved state, and the next step must
 then repeat the original one bit for bit. `fresh()` returns the model, or a tuple of the
-model and its particles, ready to step. `advance!` receives the same values.
+model and its particles, ready to step. A replicated MPI run adds its communicator to the
+tuple. `advance!` receives the same values.
 
 Each pair `message => change` in `refused` describes a damaged file. `change` receives the
 saved state and returns the damaged one. Loading it must fail with an error that contains
-`message` and leave the model as it was.
+`message` and leave the model as it was. If each rank has its own file, only the file of the
+last rank is damaged, and still no rank may change.
 """
 function check_restart(@nospecialize(fresh), @nospecialize(advance!); refused = Pair[])
     build() = (run = fresh(); run isa Tuple ? run : (run,))
     original = build()
     advance!(original...)
     saved = saved_state(original...)
-    mktempdir() do directory
-        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
-        save_checkpoint(raw, original...)
-        archive_run(archive, original...; rng_seed = 1)
+    in_directory() do directory
+        file, archive = _save(directory, original...), joinpath(directory, "archive")
+        single = dirname(file) == directory
+        single && archive_run(archive, original...; rng_seed = 1)
         advance!(original...)
         next = saved_state(original...)
         @test !isempty(differences(saved, next))
-        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+        formats = [load_checkpoint! => file, load_archive! => archive]
+        single || (formats = [_load_ranks! => directory])
+        for (restore!, path) in formats
             restored = build()
             restore!(restored..., path)
             @test isempty(differences(saved_state(restored...), saved))
             advance!(restored...)
             @test isempty(differences(saved_state(restored...), next))
         end
+        restore!, path = first(formats)
+        origin = single ? 0 : MPI.Comm_size(MPI.COMM_WORLD) - 1
+        intact = read(file)
         for (message, change) in refused
-            damaged = joinpath(directory, "damaged")
-            serialize(damaged, change(deserialize(raw)))
-            check_rejected(message, original...) do
-                load_checkpoint!(original..., damaged)
+            _rank() == origin && serialize(file, change(deserialize(file)))
+            _barrier()
+            check_rejected(on_rank(origin, message), original...) do
+                restore!(original..., path)
             end
+            _rank() == origin && write(file, intact)
+            _barrier()
         end
     end
     return nothing
