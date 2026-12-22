@@ -1,0 +1,284 @@
+# States of the toroidal annulus that are saved, restored or refused. The other files of this
+# model test its physics.
+using HybridPlasmaPIC, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+const H = HybridPlasmaPIC
+
+const TORUS = (; R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
+const SHAPE = (;
+    elongation = 1.5,
+    Z0 = 0.5,
+    vertical_shift = 0.25,
+    radial_shift = 0.25,
+    triangularity = 0.25,
+)
+const BATH = (; number_density = 0.5, heat_capacity = 4.0, initial_temperature = 1.0)
+const PROFILE = [0.25 + j / 16 + k / 32 for j = 1:5, k = 1:3]
+const STEP = 1 / 32
+
+# Two populations in the vacuum field 1/R with a uniform pressure. The last marker has no weight
+# and flies towards the outer wall.
+function plasma(; shape = (;), weight = 1, options...)
+    mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS..., shape...)
+    ions = [ParticleSet{3,Float64}(30; q = k, m = 2k - 1) for k = 1:2]
+    for (k, p) in enumerate(ions)
+        load_toroidal_annulus_cold!(p, mesh; number_density = 1 / k)
+        foreach(c -> p.v[c] .= cos.((c + k) .* (1:30)) ./ 8, 1:3)
+        p.weight .*= weight
+    end
+    ions[2].weight[30], ions[2].v[1][30] = 0, 4
+    settings = (; pe0 = 0.25, pressure_reservoir = (BATH, PROFILE), options...)
+    return ToroidalAnnulusHybridPIC(mesh, ions; settings...), ions
+end
+
+# The same run after its first step.
+function advanced()
+    st, ions = plasma()
+    step!(init!(st, ions), ions, STEP)
+    return st, ions
+end
+
+# Copy an immutable record with some new values.
+function change(record; changes...)
+    names = fieldnames(typeof(record))
+    return typeof(record)(map(name -> get(changes, name, getfield(record, name)), names)...)
+end
+
+@testset "A run restarts bit for bit" begin
+    check_restart(() -> init!(first(plasma())), st -> step!(st, st.owners, STEP))
+end
+
+@testset "Steps outside the scheme change nothing" begin
+    st, ions = advanced()
+    before, report = saved_state(st, ions), deepcopy(st.last_report)
+    @test step!(st, ions, 0.0) === st && isempty(differences(saved_state(st, ions), before))
+    @test isequal(st.last_report, report) && hash(st.last_report) == hash(report)
+    @test !isequal(report, change(report; step = 2))
+    for (message, dt) in (
+        "dt must be finite" => NaN,
+        "dt must be nonnegative" => -STEP,
+        "must survive conversion" => big"1e-400",
+        "does not advance the clock" => 1e-300,
+        "leaves its admitted radial interval" => 0.25,
+        # The electrons renew the pressure at the inner wall with the frequency 0.42.
+        "exceeds the SAT-only relaxation bound" => 4.0,
+    )
+        check_rejected(() -> step!(st, ions, dt), message, st, ions)
+    end
+end
+
+@testset "A model that was changed by hand is refused" begin
+    run = advanced()
+    report!(st; changes...) = st.last_report = change(st.last_report; changes...)
+    function endpoint!(st; changes...)
+        st.last_endpoint = change(st.last_endpoint; changes...)
+        report!(st; endpoint = st.last_endpoint)
+    end
+    # Equal shifts of a power and of its defects keep a receipt consistent in itself.
+    function shift!(st, names...)
+        shifted(x) = x isa Tuple ? x .+ (1, 0) : x + 1
+        endpoint!(st; (name => shifted(getfield(st.last_endpoint, name)) for name in names)...)
+    end
+    function late!(st)
+        first_stage = change(st.last_report.stages[1]; dt = STEP / 2)
+        report!(st; stages = (first_stage, st.last_report.stages[2:4]...))
+    end
+    bath!(st; changes...) = st.pressure_bath = change(st.pressure_bath; changes...)
+    empty = zeros(1, 1, 1)
+    changes = (
+        "already has an active operation" => (st, _) -> st._busy[] = true,
+        "bath phase differs from its contacts" => (st, _) -> st.pressure_bath = nothing,
+        "fixed population layout changed" => (_, ions) -> pop!(ions),
+        "fixed configuration changed" => (st, _) -> st._weights[1][1] *= 2,
+        "owner/component/count binding" => (_, ions) -> ions[1] = deepcopy(ions[1]),
+        "positive q/m and nonnegative weights" => (_, ions) -> ions[1].v[1][1] = NaN,
+        "leaves its admitted radial interval" => (_, ions) -> ions[1].x[1][1] = 1,
+        "original particle factors/weights" => (_, ions) -> ions[1].weight[1] *= 2,
+        "stage population layout changed" => (st, _) -> pop!(st.work.old.species),
+        "stage field geometry changed" =>
+            (st, _) -> st.work.trial = change(st.work.trial; pe = empty),
+        "stage count changed" =>
+            (st, _) -> foreach(pop!, H._tah_particle_arrays(st.work.trial.species[1])),
+        "rate population layout changed" => (st, _) -> pop!(st.work.endpoint_rate.particles),
+        "rate field geometry changed" =>
+            (st, _) -> st.work.endpoint_rate = change(st.work.endpoint_rate; pe = empty),
+        "particle-rate geometry changed" =>
+            (st, _) -> pop!(st.work.endpoint_rate.particles[1].v[1]),
+        "work/field geometry changed" => (st, _) -> st.work.divue = empty,
+        "inactive transport scratch changed" => (st, _) -> st.work.zero_current[1][1] = 1,
+        "geometry roles overlap" => (st, _) -> st.work.divue = st.work.divbeta,
+        "initialize the annular hybrid" => (st, _) -> st.initialized = false,
+        "primary fields changed; call init!" => (st, _) -> st.fields.pe[1] += 1,
+        "values/provenance changed; call init!" => (_, ions) -> ions[1].id[1] += 1,
+        "turns must be half-open" =>
+            (st, ions) -> ions[1].x[2][1] = st._committed.species[1].x[2][1] = 1,
+        "normal magnetic boundary data changed" =>
+            (st, _) -> st.beta[1][1] = st._committed.beta[1][1] = 1,
+        "synchronous phase/accounting is invalid" => (st, _) -> st.time = NaN,
+        "synchronous energy ledger is inconsistent" => (st, _) -> st.outward_work += 1,
+        "inconsistent source/work/admission" =>
+            (st, _) -> st.last_endpoint = change(st.last_endpoint; lorentz_defect = 1),
+        "endpoint duration differs" => (st, _) -> st.last_dt *= 2,
+        "carries completed-step history" => (st, _) -> st.step = 0,
+        "lacks a real positive completed interval" => (st, _) -> st.last_report = nothing,
+        "report has invalid phase/reservoirs" => (st, _) -> report!(st; step = 2),
+        "stage durations differ" => (st, _) -> late!(st),
+        "complete step energy ledger" => (st, _) -> report!(st; outward_work = 1),
+        "report differs from its current primary" =>
+            (st, _) -> report!(st; endpoint = st.last_report.stages[1]),
+        "first completed interval/history" =>
+            (st, _) -> (st.time = 2STEP; report!(st; time = 2STEP)),
+        "bath initial energy differs" => (st, _) -> bath!(st; opening = (5, 0)),
+        "differs from recorded thermal contact work" => (st, _) -> bath!(st; energy = (5, 0)),
+        "fixed annular pressure reservoir carries" => (st, _) -> bath!(st; energy = (4, 1)),
+        "source/pressure field differs" => (st, _) -> st.fields.n[1] *= 2,
+        "failed its relative refresh gate" => (st, _) -> st.fields.B[1][1] += 1,
+        "covectors must be stored zero" => (st, _) -> st.fields.Ecov[2][1] = 1e-300,
+        "contact powers/relaxation differ" =>
+            (st, _) -> shift!(st, :poynting, :magnetic_defect, :balance_defect),
+        "divergence source allowance" => (st, _) -> shift!(st, :divergence_tolerance),
+        "power/defect failed its source-work" =>
+            (st, _) -> shift!(st, :kinetic_power, :lorentz_defect, :balance_defect),
+    )
+    for (message, change!) in changes
+        st, ions = deepcopy(run)
+        change!(st, ions)
+        @test_throws message step!(st, ions, STEP)
+    end
+
+    # A new start accepts other fields and ions, as long as the scheme can represent them.
+    scale!(st, ions, factor) = foreach(a -> a .*= factor, (st.beta..., ions[1].v..., ions[2].v...))
+    starts = (
+        "physical-divergence gate" => (st, _) -> st.beta[2][2, 1, 1] += 1,
+        "primary field/pressure stage is invalid" => (st, _) -> st.fields.pe[1] = -1,
+        "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
+        "Ohm field underflows as a whole" =>
+            (st, ions) -> (st.fields.pe .= 0; scale!(st, ions, 1e-160)),
+        # The flow carries the pressure of a single node away from its neighbours.
+        "RK pressure must remain nonnegative" =>
+            (st, _) -> (st.fields.pe .= 0; st.fields.pe[2, 1, 1] = 1),
+    )
+    for (message, change!) in starts
+        st, ions = deepcopy(run)
+        change!(st, ions)
+        @test_throws message step!(init!(st, ions), ions, STEP)
+    end
+    @test_throws "density must be positive" init!(plasma(; weight = 0)...)
+end
+
+@testset "A damaged state is refused" begin
+    st, _ = advanced()
+    state, before = H._checkpoint_state(st), saved_state(st)
+    alias = unsafe_wrap(Array, pointer(st.beta[1]), (3, 5, 3))
+    ions(s; changes...) = (; species = [merge(s.species[1], values(changes)), s.species[2]])
+    damages = (
+        "keys/schema do not match" => s -> s[(:integrator, :schema)],
+        "unsupported annular checkpoint family" => s -> merge(s, (; schema = 0)),
+        "pressure bath phase differs" => s -> merge(s, (; pressure_bath = nothing)),
+        "phase/receipt/exact-ledger types differ" => s -> merge(s, (; time = 0.0f0)),
+        "ordered population layout differs" => s -> merge(s, (; species = s.species[1:1])),
+        "precision/ordinary storage differs" => s -> merge(s, ions(s; q = 1.0f0)),
+        "population factors/count/weights" => s -> merge(s, ions(s; q = 2.0)),
+        "saved turns must be half-open" => s -> (s.species[1].x[2][1] = 1; s),
+        "field precision/storage differs" => s -> merge(s, (; beta = Array{Float32}.(s.beta))),
+        "require finite matching arrays" => s -> (s.fields.n[1] = NaN; s),
+        "geometry roles overlap" => s -> merge(s, (; beta = s.beta[[1, 1, 3]])),
+        "retains live mutable storage" => s -> merge(s, (; beta = st.beta)),
+        "overlaps live public/private" => s -> merge(s, (; beta = (alias, s.beta[2:3]...))),
+        "reconstruction failed its relative gate" => s -> (s.fields.E[1][1] += 1; s),
+    )
+    for (message, damage) in damages
+        @test_throws message H._restore_checkpoint_state!(st, damage(deepcopy(state)))
+    end
+    @test isempty(differences(saved_state(st), before))
+end
+
+@testset "A state names its shape and fits only an equal model" begin
+    # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. The profile adds 28 and the bath 1344.
+    shapes = (
+        (;) => 1,
+        (; elongation = 1.5) => 3,
+        (; Z0 = 0.5) => 225,
+        (; vertical_shift = 0.25) => 225,
+        (; radial_shift = 0.25) => 449,
+        (; triangularity = 0.25) => 5377,
+    )
+    for (shape, number) in shapes
+        @test H._tah_checkpoint_schema(first(plasma(; shape))) == number + 28 + 1344
+    end
+    state = H._checkpoint_state(init!(first(plasma(; shape = SHAPE))))
+    settings = (
+        ((; shape = (; SHAPE..., k => v + 1 / 16)) for (k, v) in pairs((; TORUS..., SHAPE...)))...,
+        (; closure = EvolvingElectrons(2.0)),
+        (; weight = 2),
+        (; div_rtol = 1e-6),
+        (; div_atol = 1e-6),
+        (; refresh_rtol = 1e-6),
+        (; pressure_reservoir = ((; BATH..., number_density = 1.0), PROFILE)),
+        (; pressure_reservoir = ((; BATH..., heat_capacity = 1.0), PROFILE)),
+        (; pressure_reservoir = ((; BATH..., initial_temperature = 0.5), PROFILE)),
+        (; pressure_reservoir = (BATH, 2 .* PROFILE)),
+    )
+    for setting in settings
+        other, _ = plasma(; shape = SHAPE, setting...)
+        @test_throws "fixed geometry/source/closure" H._restore_checkpoint_state!(other, state)
+    end
+end
+
+@testset "Models without a valid plasma are refused" begin
+    mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS...)
+    function marker(; x = 0.25, options...)
+        p = ParticleSet{3,Float64}(1; options...)
+        p.x[1] .= x
+        return p
+    end
+    build(ions = [marker()]; options...) =
+        () -> ToroidalAnnulusHybridPIC(mesh, ions; options...)
+    faces(inner, others...) =
+        () -> H._tah_reservoirs_at_initialization((inner, others...), PROFILE, mesh)
+    vacuum = toroidal_annulus_vacuum_flux(mesh)
+    # A constant flux function with F = 1 has the field of the default.
+    pressure = (psi = [-1.0, 1.0], values = [0.5, 0.5])
+    equilibrium = (; R = [1.0, 5.0], Z = [-2.0, 2.0], psi = zeros(2, 2), F = 1.0, pressure)
+    imported, default = build(; axisymmetric_equilibrium = equilibrium)(), build()()
+    @test imported.beta == default.beta == vacuum && default.pressure_reservoir == (0, 0)
+    @test all(==(0.5), imported.fields.pe) && all(==(0.0), default.fields.pe)
+    pe = reshape(collect(1.0:45.0), 3, 5, 3)
+    traces = H._tah_reservoirs_at_initialization(:initial_trace, pe, mesh)
+    @test traces == (pe[1, :, :], pe[3, :, :])
+    check_inputs(
+        "requires grid-precision EvolvingElectrons" =>
+            build(; closure = EvolvingElectrons{Float32}(2)),
+        "requires at least one population" => build([]),
+        "require grid-precision ordinary 3D host" => build([ParticleSet{3,Float32}(1)]),
+        "positive q/m and nonnegative weights" => build([marker(; q = 0)]),
+        "leaves its admitted radial interval" => build([marker(; x = 1.0)]),
+        "outside its logical domain" =>
+            () -> H._particle_cell_position(marker(; x = 1.0), mesh, 1, 1),
+        "supply beta0 or axisymmetric_equilibrium" =>
+            build(; beta0 = vacuum, axisymmetric_equilibrium = equilibrium),
+        "supply pe0 or the equilibrium" =>
+            build(; pe0 = 0.5, axisymmetric_equilibrium = equilibrium),
+        "beta0 requires matching finite" => build(; beta0 = pe),
+        "initial pressure must be finite and non-negative" => build(; pe0 = -1.0),
+        "nonzero annular pressure disappears" => build(; pe0 = big"1e-400"),
+        "pe0 requires matching nonnegative" => build(; pe0 = -pe),
+        "div_rtol must be finite and non-negative" => build(; div_rtol = -1.0),
+        "div_atol must be finite and non-negative" => build(; div_atol = -1.0),
+        "refresh_rtol must be finite and positive" => build(; refresh_rtol = 0.0),
+        "below one with positive allowance" => build(; div_rtol = 0.0),
+        "geometry roles overlap" => build(; beta0 = vacuum[[1, 1, 3]]),
+        "pressure reservoirs require two faces" => faces(0.0),
+        "requires a scalar, face matrix or finite bath" => faces(0.0, "1"),
+        "must match the transverse nodes" => faces(0.0, PROFILE'),
+        "reservoir values must be real" => faces(0.0, PROFILE .+ 0im),
+        "reservoir must be finite and non-negative" => faces(-1.0, 0.0),
+        "nonzero pressure reservoir disappears" => faces(big"1e-400", 0.0),
+        "requires number_density, heat_capacity" => faces((; number_density = 1.0), 0.0),
+        "number density must be finite and positive" =>
+            faces((; BATH..., number_density = 0.0), 0.0),
+        "heat capacity must be finite and positive" =>
+            faces((; BATH..., heat_capacity = 0.0), 0.0),
+    )
+end

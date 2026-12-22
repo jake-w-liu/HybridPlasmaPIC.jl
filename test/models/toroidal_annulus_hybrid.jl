@@ -1,6 +1,8 @@
 # Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct, and
 # reservoirs feed electrons through them.
-using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport; using Base: @trace_compile
+using HybridPlasmaPIC, LinearAlgebra, Random, Test
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 
@@ -66,7 +68,7 @@ end
 inflow(mesh, ue, wall) = [max(-dot(row(ue, node), outward(mesh, node)), 0) for node in wall]
 const WALLS = (NODES[1, :, :], NODES[3, :, :])
 
-@trace_compile @testset "Fields and powers follow from the ions, the flux and the pressure" begin
+@testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
     st, ions = plasma(mesh)
     d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
@@ -143,7 +145,7 @@ const WALLS = (NODES[1, :, :], NODES[3, :, :])
     @test maximum(abs, d.cross_section_flux.radial) < tolerance
 end
 
-@trace_compile @testset "Tracers gyrate in a steady uniform field" begin
+@testset "Tracers gyrate in a steady uniform field" begin
     mesh = annulus(0.25)
     function orbit_error(h)
         uniform = (; field = (x, y, z) -> [0, 0, 2], pressure = (x, y, z) -> 0.25)
@@ -155,7 +157,9 @@ end
         init!(st, ions)
         places() = stack(i -> [to_cartesian(mesh, ntuple(c -> p.x[c][i], 3))...], 1:30)
         start, v = places(), stack(p.v; dims = 1)
-        fluxes = toroidal_annulus_diagnostics(st, ions).cross_section_flux
+        d = toroidal_annulus_diagnostics(st, ions)
+        shape = (; SHAPE..., triangularity = 0.25, R0 = 3.0, r_inner = 0.5, r_outer = 1.0)
+        @test shape == NamedTuple{keys(shape)}(d.geometry)
         step!(st, ions, h)
         # The charge 2 and the mass 3 turn vx + i*vy by the angle -4/3 in unit time.
         z, w = -4im / 3 * h, v[1, :] + im * v[2, :]
@@ -166,7 +170,7 @@ end
         arc = (cis(-4 / 3 * h) - 1) / (-4im / 3) * w
         # The flux through a poloidal section is that of the ring between its ends.
         rings = 2pi * (mesh.R[3, :] .^ 2 - mesh.R[1, :] .^ 2)
-        @test fluxes.poloidal ≈ rings rtol = 1e-14
+        @test d.cross_section_flux.poloidal ≈ rings rtol = 1e-14
         return norm(places() - start - [real(arc)'; imag(arc)'; h * v[3, :]'])
     end
     @test orbit_error(1 / 4) / orbit_error(1 / 8) ≈ 2^5 rtol = 0.1
@@ -175,7 +179,7 @@ end
 const RK4 = (1, 2, 2, 1) .// 6
 integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
 
-@trace_compile @testset "A step has fourth order and books every energy" begin
+@testset "A step has fourth order and books every energy" begin
     function run(h, count)
         st, ions = plasma()
         foreach(_ -> step!(st, ions, h), 1:count)
@@ -224,28 +228,42 @@ integral(report, value) = Q(report.dt) * sum(RK4 .* value.(report.stages))
     @test bath.combined_accounting_defect == 0
     # A conducting wall keeps its normal flux.
     @test st.beta[1][[1, 3], :, :] == flux(annulus(), curled)[1][[1, 3], :, :]
-    # A step of zero length changes nothing.
-    before = saved_state(st, ions)
-    @test step!(st, ions, 0.0) === st && isempty(differences(saved_state(st, ions), before))
 end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath
 # from its equilibrium by the polynomial of the exponent z.
-@trace_compile @testset "A finite bath relaxes to the pressure of the plasma" begin
+@testset "A finite bath relaxes to the pressure of the plasma" begin
     mesh, h = annulus(), 2.0^-34
     st, ions = plasma(mesh)
     entering = inflow(mesh, st.fields.ue, WALLS[1]) * 3 / 2
-    function relax(z)
-        heat_capacity = 0.5 * sum(entering) * h / z
+    function relax(z, parts; options...)
+        heat_capacity = 0.5 * sum(entering) * h / (parts * z)
         bath = (; number_density = 0.5, heat_capacity, initial_temperature = 1.0)
-        st, ions = plasma(mesh; pressure_reservoir = (bath, PROFILE))
+        st, ions = plasma(mesh; pressure_reservoir = (bath, PROFILE), options...)
         step!(st, ions, h)
         final = dot(entering, st.fields.pe[WALLS[1]]) / sum(entering) / 0.5
-        decay = 1 - z + z^2 / 2 - z^3 / 6 + z^4 / 24
+        decay = (1 - z + z^2 / 2 - z^3 / 6 + z^4 / 24)^parts
         temperature = toroidal_annulus_diagnostics(st, ions).pressure_bath.temperature[1]
         @test temperature ≈ final + (1 - final) * decay rtol = 1e-9
     end
-    relax(1.0)
+    relax(1.0, 1)
+    # Between walls that return the ions, the fields act in two half steps.
+    relax(1.0, 2; particle_boundary = :specular)
     # The second stage of a much longer step would take more than the bath holds.
-    @test_throws "negative or nonfinite trial energy" relax(32.0)
+    @test_throws "negative or nonfinite trial energy" relax(32.0, 1)
+end
+
+# On a circular section most markers take a short sum of rounded products instead of the exact
+# frame, which test/meshes compares with the documented map.
+@testset "Position rates of a circular section are rounded once in $T" for T in (Float32, Float64)
+    mesh = ToroidalAnnulusGrid((3, 5, 3); R0 = 3, r_inner = 0.5, r_outer = 1, T)
+    random, short = Xoshiro(1), 0
+    for _ = 1:200
+        point, v = Tuple(rand(random, T, 3) .* mesh.L), Tuple(randn(random, T, 3))
+        rates = map(dual -> T(dot(dual, Q.(v))), H._tah_point_geometry(mesh, point).dual)
+        @test H._tah_position_rate(mesh, point, v) == rates
+        short += H._tah_orthogonal_position_rate(mesh, point, v) !== nothing
+    end
+    @test short > 150
+    @test H._tah_orthogonal_position_rate(mesh, T.((0.6, 0, 0)), T.((1, 0, 0))) === nothing
 end
