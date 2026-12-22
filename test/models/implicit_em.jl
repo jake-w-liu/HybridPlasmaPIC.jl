@@ -1,0 +1,343 @@
+# Implicit midpoint particles and Maxwell fields on a periodic Fourier grid.
+using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+
+# One model type serves every test. Two axes are the fewest on which the electric field has
+# a rotation and a divergence and the magnetic field can lose its zero divergence.
+const CELLS, LENGTHS, C, STEP = (5, 3), (2.5, 2.0), 2.0, 1 / 2
+const SPACING = LENGTHS ./ CELLS
+const VOLUME = prod(SPACING)
+const ELECTRIC = ntuple(c -> [sin(c * i + 2j) / 2 for i = 1:5, j = 1:3], 3)
+# Bx depends on y only and By on x only, so the divergence is zero.
+const MAGNETIC = (
+    [1 / 2 + cospi(2j / 3) / 4 for i = 1:5, j = 1:3],
+    [sinpi(2i / 5) / 2 for i = 1:5, j = 1:3],
+    [cos(i - 2j) / 2 for i = 1:5, j = 1:3],
+)
+
+# Electrons and light ions move. The heavy ions are a fixed charge. The total charge is
+# -5/4 + 2*2/8 + 3/4 = 0. Further options go to the constructor.
+function plasma(; numbers = [5, 2, 3], electric = 1, magnetic = 1, ready = true, options...)
+    charges, masses = [-1, 2, 1], [1 / 2, 3, 1]
+    species = map((n, q, m) -> ParticleSet{2,Float64}(n; q, m), numbers, charges, masses)
+    for (s, p) in enumerate(species), i in eachindex(p.weight)
+        p.weight[i] = (1 / 4, 1 / 8, 1 / 4)[s]
+        for d = 1:2
+            p.x[d][i] = LENGTHS[d] * mod(0.37i + 0.2d + 0.3s + 0.06, 1)
+        end
+        for c = 1:3
+            p.v[c][i] = s == 3 ? 0 : sin(i + 2c + s - 1)
+        end
+    end
+    st = ImplicitEMPICStepper(
+        FourierGrid(CELLS, LENGTHS),
+        CIC(),
+        species;
+        c = C,
+        mobile = [true, true, false],
+        nonlinear_rtol = 1e-12,
+        max_newton = 60,
+        options...,
+    )
+    foreach((a, seed) -> a .= electric .* seed, st.fields.E, ELECTRIC)
+    foreach((a, seed) -> a .= magnetic .* seed, st.fields.B, MAGNETIC)
+    ready && init!(st, species)
+    return st, species
+end
+
+# Derivative of the trigonometric interpolant through an odd number of nodes.
+derivative(n, L) =
+    [j == k ? 0.0 : pi / L * cospi(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
+const DERIVATIVES = map(derivative, CELLS, LENGTHS)
+ddx(F) = DERIVATIVES[1] * F
+ddy(F) = F * DERIVATIVES[2]'
+curl(F) = (ddy(F[3]), -ddx(F[3]), ddx(F[2]) - ddy(F[1]))
+divergence(F) = ddx(F[1]) + ddy(F[2])
+
+# Shares of a linear cloud in the nodes, which lie at multiples of the spacing.
+function shares(point)
+    x, y = map(1:2) do d
+        distance = point[d] / SPACING[d] .- (0:(CELLS[d]-1))
+        max.(0, 1 .- abs.(rem.(distance, float(CELLS[d]), RoundNearest)))
+    end
+    return x * y'
+end
+density(species) = sum(species) do p
+    sum(i -> p.q * p.weight[i] / VOLUME * shares(map(x -> x[i], p.x)), eachindex(p.weight))
+end
+
+largest(arrays) = maximum(a -> maximum(abs, a), arrays)
+near(a, b, limit) = all(c -> largest(a[c] .- b[c]) <= limit, eachindex(a))
+kinetic(species) = sum(p -> p.m / 2 * sum(v -> dot(p.weight, v .^ 2), p.v), species)
+momentum(species) = map(c -> sum(p -> p.m * dot(p.weight, p.v[c]), species), (1, 2, 3))
+field(f) = VOLUME / 2 * sum(c -> sum(abs2, f.E[c]) + C^2 * sum(abs2, f.B[c]), 1:3)
+
+# Take one step and compare it with the midpoint equations, written with the matrices above.
+# Without an index, v, E and B are means of the old and the new value:
+#
+#     x1 = x0 + h*v,    v1 = v0 + h*q/m*(E + v x B) at x0 + h/2*v,
+#     B1 = B0 - h*curl(E),    E1 = E0 + h*(c^2*curl(B) - J),    div(E1) = rho1.
+#
+# J is the current of the clouds at x0 + h/2*v plus the gradient that conserves the charge.
+function check_step(st, species, h)
+    start, old = deepcopy(species), deepcopy(st.fields)
+    step!(st, species, h)
+    new, report = st.fields, st.last_report
+    solved, rounded = 32 * (report.tolerance + eps()), 64eps()
+    E, B = ((new.E .+ old.E) ./ 2, (new.B .+ old.B) ./ 2)
+    current = map(zero, E)
+    for (s, (p, q)) in enumerate(zip(start, species)), i in eachindex(p.weight)
+        x0, x1 = map(x -> x[i], p.x), map(x -> x[i], q.x)
+        v0, v1 = map(v -> v[i], p.v), map(v -> v[i], q.v)
+        v = (v0 .+ v1) ./ 2
+        cloud = shares(x0 .+ h / 2 .* v[1:2])
+        e, b = map(F -> dot(cloud, F), E), map(F -> dot(cloud, F), B)
+        gain = s == 3 ? 0 : h * p.q / p.m
+        @test near(v1 .- v0, gain .* (e .+ Tuple(cross([v...], [b...]))), solved)
+        @test near(rem.(x1 .- x0 .- h .* v[1:2], LENGTHS, RoundNearest), (0, 0), 8eps())
+        foreach((J, u) -> J .+= p.q * p.weight[i] * u / VOLUME .* cloud, current, v)
+    end
+    @test new.rho_n == old.rho_np1
+    @test largest(new.rho_np1 - density(species)) <= 16eps()
+    @test near((divergence(new.E), divergence(new.B)), (new.rho_np1, 0), 256eps())
+    @test largest((new.rho_np1 - new.rho_n) / h + divergence(new.J)) <= 256eps()
+    gradient = new.J .- new.Jraw
+    @test near(new.Jraw, current, 16eps())
+    @test near((gradient[3], curl(gradient)[3], sum.(gradient)...), zeros(5), 256eps())
+    @test near(new.B, old.B .- h .* curl(E), solved)
+    @test near(new.E, old.E .+ h .* (C^2 .* curl(B) .- new.J), solved)
+
+    # The gather is the transpose of the deposition, so the particles gain the work of the
+    # uncorrected current. The fields lose the work of the corrected one.
+    raw, corrected = map(J -> h * VOLUME * sum(dot.(E, J)), (new.Jraw, new.J))
+    gains = (kinetic(species) - kinetic(start), field(new) - field(old))
+    works = (report.particle_work, report.raw_work, report.current_work)
+    @test near(gains, (raw, -corrected), solved)
+    @test near((report.delta_kinetic, report.delta_field), gains, rounded)
+    @test near(works, (raw, raw, corrected), rounded)
+    @test near(report.defects, (0, 0, raw - corrected, 0), solved)
+    @test report.energy_change == sum(report.defects)
+    @test near(report.momentum_change, momentum(species) .- momentum(start), rounded)
+
+    # Residuals are relative to the largest old value, but at least to one. Constraints are
+    # relative to the density of all charges in one cell and to the largest B over dx.
+    velocities = [v for p in start for v in p.v]
+    @test report.scales == map(a -> max(1, largest(a)), (velocities, old.E, old.B))
+    references = (5 / 2 / VOLUME, max(1, largest(old.B) / SPACING[1]))
+    @test near(report.constraint_scales, references, rounded)
+    @test report.tolerance ≈ 64eps() + 1e-12 * report.initial_residual
+    # Each linear solution leaves a quarter of the residual, and 4^20 is about 1e12. The
+    # residual is evaluated at both ends, for each Krylov vector, and twice for each
+    # Newton iteration, to verify the linear solution and to try it.
+    @test report.newton_iterations <= 20
+    fixed = 2 + report.linear_iterations + 2 * report.newton_iterations
+    @test report.residual_evaluations == fixed + report.backtracks
+    return nothing
+end
+
+@testset "One step solves the midpoint equations and books all work" begin
+    st, species = plasma()
+    # Initialization adds a gradient to E, so that its divergence is the charge density.
+    gradient = st.fields.E .- ELECTRIC
+    @test near((gradient[3], curl(gradient)[3], sum.(gradient)...), zeros(5), 256eps())
+    rho = density(species)
+    @test near((st.fields.rho_n, divergence(st.fields.E)), (rho, rho), 256eps())
+    @test st.fields.B == MAGNETIC && all(iszero, st.fields.J)
+
+    check_step(st, species, STEP)
+    check_step(st, species, STEP / 2)
+    @test (st.time[], st.step[], st.last_dt[]) == (3STEP / 2, 2, STEP / 2)
+    d = implicit_em_diagnostics(st, species)
+    @test near((d.kinetic, d.field), (kinetic(species), field(st.fields)), 64eps())
+    @test d.total ≈ d.kinetic + d.field && d.particle_charge == 0
+    @test near(d.momentum, momentum(species), 64eps())
+    @test max(d.gauss, d.magnetic_divergence) <= 256eps()
+    offsets = (d.velocity_time_offset, d.magnetic_time_offset, d.current_time_offset)
+    @test offsets == (0, 0, -STEP / 4)
+    @test d.mobile == (true, true, false) && d.last_report.step == 2
+    before = saved_state(st, species)
+    step!(st, species, 0)
+    @test isempty(differences(saved_state(st, species), before))
+
+    # Light crosses 8 cells in a long step, and a whole Newton correction is once too large.
+    st, species = plasma()
+    check_step(st, species, 4STEP)
+    @test st.last_report.backtracks > 0
+    @info "EM" st.last_report.newton_iterations st.last_report.linear_iterations
+    # Energies beyond the range of numbers are shown as such.
+    st, species = plasma(; numbers = [0, 0, 0], magnetic = 1e200)
+    @test implicit_em_diagnostics(st, species).field == Inf
+end
+
+@testset "The difference quotient is the derivative of the residual" begin
+    # In vacuum the equations are linear. Transverse changes e and b of the new fields change
+    # the residual by e - h/2*c^2*curl(b) and b + h/2*curl(e). All scales are one.
+    st, species = plasma(; numbers = [0, 0, 0])
+    step!(st, species, STEP)
+    A = H._ImplicitHybridJacobian(st)
+    A.qscale .= 1
+    A.z_exact .= H._exact_rational.(st.work.z)
+    e, b = curl(MAGNETIC), curl(ELECTRIC)
+    flat(F, G) = reduce(vcat, map(vec, (F..., G...)))
+    direction = flat(e, b)
+    change = flat(e .- STEP / 2 * C^2 .* curl(b), b .+ STEP / 2 .* curl(e))
+    @test mul!(zero(change), A, direction) ≈ change rtol = 1e-6
+    @test iszero(mul!(copy(change), A, zero(change)))
+    action(p) = () -> mul!(zero(p), A, p)
+    check_inputs(
+        "nonfinite_jv_direction" => action(fill(NaN, length(change))),
+        "jv_scale" => action(fill(5e-324, length(change))),
+    )
+    # The largest number leaves no room for a finite positive change.
+    st.work.z[1] = floatmax()
+    A.z_exact[1] = H._exact_rational(floatmax())
+    @test_throws ["jv_domain", "probe_range"] mul!(zero(change), A, one.(change))
+end
+
+# Copy a structure with some fields replaced.
+function replaced(x; changes...)
+    values = (; changes...)
+    return typeof(x)(map(name -> get(values, name, getfield(x, name)), fieldnames(typeof(x)))...)
+end
+
+@testset "Both restart formats continue the run, and damaged files are refused" begin
+    edit(; changes...) = state -> merge(state, (; changes...))
+    report(; changes...) =
+        state -> merge(state, (; last_report = replaced(state.last_report; changes...)))
+    refused = [
+        "unsupported fields" => edit(; extra = 1),
+        "family/schema/phase" => edit(; schema = 1),
+        "fixed configuration" =>
+            s -> merge(s, (; configuration = merge(s.configuration, (; c = 3.0)))),
+        "completed clock/history" => edit(; time = 2STEP),
+        "zero current and equal charges" =>
+            edit(; time = 0.0, step = 0, last_dt = 0.0, last_report = nothing),
+        "ordered species count" => s -> merge(s, (; species = s.species[1:2])),
+        "fixed original factors" => s -> (s.species[1] = merge(s.species[1], (; m = 1.0)); s),
+        "ordinary matching field Arrays" => s -> (s.fields.E[1][1] = NaN; s),
+        "roles must be independent" =>
+            s -> merge(s, (; fields = merge(s.fields, (; rho_n = s.fields.rho_np1)))),
+        "differs from its particles" => s -> (s.species[1].x[1][1] = 1; s),
+        # The charge no longer balances the current or the electric field.
+        "constraint_tolerance" => s -> (s.fields.J[1][1] += 1; s),
+        "constraint_tolerance" => s -> (s.fields.E[1][1] += 1; s),
+        "exact report scalar" => report(; delta_kinetic = big(1) // 0),
+        "report scalar must be finite" => report(; tolerance = NaN),
+        "residual/scale policy" => report(; velocity_residual = 1.0),
+        "fixed solver policy" => report(; backtracks = -1),
+        "constraint metrics" => report(; gauss = 1.0),
+        "work ledger" => report(; energy_change = big(1) // 1),
+    ]
+    check_restart(plasma, (st, species) -> step!(st, species, STEP); refused)
+
+    # A file may hold other particle numbers than the model that receives it.
+    st, species = plasma()
+    empty, none = plasma(; numbers = [0, 0, 0])
+    mktempdir() do directory
+        path = joinpath(directory, "state")
+        save_checkpoint(path, st, species)
+        load_checkpoint!(empty, none, path)
+    end
+    @test isempty(differences(saved_state(empty, none), saved_state(st, species)))
+    # Live arrays are not a saved state.
+    fields = H._implicit_em_field_state(st.fields)
+    live = merge(H._checkpoint_state(st, species), (; fields))
+    check_rejected(() -> H._restore_checkpoint_state!(st, species, live), "detached", st, species)
+end
+
+@testset "A failed solve leaves the model unchanged" begin
+    weak = (; numbers = [0, 0, 0], electric = 1e-30, magnetic = 1e-30, nonlinear_atol = 0)
+    failures = (
+        "implicit EM nonlinear_limit; velocity/E/B residuals=" => (STEP, (; max_newton = 0)),
+        # Particles with a speed near one cannot move for the longest time.
+        ["initial_domain", "outside admitted lift_range domain"] => (floatmax(), (;)),
+        # One Krylov vector cannot halve the residual.
+        "linear_residual" => (STEP, (; max_linear = 1)),
+        # The long step above needs a shorter correction.
+        "backtrack_limit" => (4STEP, (; max_backtrack = 0)),
+        # The tolerance of 1e-300 times the residual underflows for weak fields.
+        "tolerance_range" => (STEP, (; weak..., nonlinear_rtol = 1e-300)),
+        # The largest curl of B is 1.9e306, so h*c^2*curl(B) is finite but its norm is not.
+        "linear_tolerance_range" => (20, (; weak..., electric = 0, magnetic = 1e306)),
+    )
+    for (message, (h, options)) in failures
+        st, species = plasma(; options...)
+        check_rejected(() -> step!(st, species, h), message, st, species)
+        @test !st.busy
+    end
+end
+
+@testset "Invalid arguments and damaged models are refused" begin
+    _, species = plasma()
+    function model(; cells = CELLS, list = species, mobile = [true, true, false], options...)
+        return ImplicitEMPICStepper(FourierGrid(cells, LENGTHS), CIC(), list; mobile, options...)
+    end
+    check_inputs(
+        "odd spatial grid lengths" => () -> model(; cells = (4, 3)),
+        "ordinary typed Vector" => () -> model(; list = Any[species...]),
+        "one Boolean per species" => () -> model(; mobile = [true]),
+        "implicit EM c must be finite and positive" => () -> model(; c = 0),
+        "rtol < 1 and a positive tolerance" => () -> model(; nonlinear_rtol = 1),
+        "tolerances must survive conversion" => () -> model(; nonlinear_atol = big"1e-400"),
+        "max_newton" => () -> model(; max_newton = -1),
+        "max_linear" => () -> model(; max_linear = 0),
+        "memory" => () -> model(; memory = 0),
+        "max_backtrack" => () -> model(; max_backtrack = -1),
+        "max_jv_shrink" => () -> model(; max_jv_shrink = -1),
+        "define a positive gate" => () -> model(; constraint_rtol = 0),
+    )
+    set_zero_subnormals(true)
+    check_inputs("gradual underflow" => model)
+    set_zero_subnormals(false)
+
+    # The action follows a change of the model or of its particles.
+    function after(change!, action! = (st, s) -> step!(st, s, STEP); options...)
+        return function ()
+            run = plasma(; options...)
+            change!(run...)
+            return action!(run...)
+        end
+    end
+    after_step(change!) = after((st, s) -> (step!(st, s, STEP); change!(st, s)))
+    drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
+    small = H._ImplicitEMFields(FourierGrid((3, 3), LENGTHS))
+    check_inputs(
+        "initialize implicit EM" => after(tuple; ready = false),
+        "initial E/B must be finite" => after((st, _) -> st.fields.B[1][1] = NaN, init!),
+        "outside admitted constraint_tolerance" =>
+            after((st, _) -> st.fields.B[1][1] += 1, init!),
+        "weights must be finite and nonnegative" => after((_, s) -> s[1].weight[1] = -1, init!),
+        "total charge zero" => after((_, s) -> s[1].weight[1] = 1, init!),
+        "nonzero dt must survive" => after(tuple, (st, s) -> step!(st, s, big"1e-400")),
+        "nonreentrant" => after((st, _) -> st.busy = true),
+        "ordered ordinary population" => after(tuple, (st, s) -> step!(st, s[1:2], STEP)),
+        "identity/order/storage changed" => after((_, s) -> s[1] = deepcopy(s[1])),
+        "configuration binding changed" => after((st, _) -> st.work.mobile[1] = false),
+        "charge/mass changed" => after((_, s) -> s[1].m = 1),
+        "count changed" => after((_, s) -> drop!(s[1])),
+        "weight/provenance binding changed" => after((_, s) -> s[1].id[1] = 9),
+        "charge-only population positions" => after((_, s) -> s[3].x[1][1] = 1),
+        "require zero velocities" => after((_, s) -> s[3].v[1][1] = 1),
+        "lie in the periodic domain" => after((_, s) -> s[1].x[1][1] = 3),
+        "cached charge differs" => after((_, s) -> s[1].x[1][1] = 1),
+        "fields must be finite" => after((st, _) -> st.fields.E[1][1] = NaN),
+        "zero current and equal charge" => after((st, _) -> st.fields.J[1][1] = 1),
+        "clock/history types or values" => after((st, _) -> st.time[] = NaN),
+        "zero clock/history and no report" => after((st, _) -> st.time[] = 1),
+        "last dt <= time" => after_step((st, _) -> st.last_dt[] = 1),
+        "completed clock/history" => after_step((st, _) -> st.last_report = nothing),
+        # Each private array has a fixed size and its own memory.
+        "binding/cache row count" => after((st, _) -> pop!(st._population_counts)),
+        "field dimensions" => after((st, _) -> st.work.old = small),
+        "grid work dimensions" => after((st, _) -> st.work.density = zeros(3, 3)),
+        "Fourier metadata dimensions" => after((st, _) -> pop!(st.g.kvec[1])),
+        "private species count" => after((st, _) -> pop!(st.work.old_species)),
+        "nonlinear/gather dimensions" => after((st, _) -> pop!(st.work.rhs)),
+        "GMRES workspace dimensions" => after((st, _) -> pop!(st.work.solver.c)),
+        "GMRES dimensions" => after((st, _) -> pop!(st.work.solver.x)),
+        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.zero),
+        "alias Fourier metadata" => after((st, _) -> st.work.current_work = st.g.kvec[1]),
+        "clock references" =>
+            after(tuple, (st, s) -> step!(replaced(st; last_dt = st.time), s, STEP)),
+    )
+end
