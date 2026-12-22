@@ -62,4 +62,4 @@ All files are written to `artifacts/` with the prefix `33_raycon_paper_validatio
 - `_fig6_7_rz.csv`/`.pdf`, `_fig9_10_dh_rz.csv`/`.pdf`: computed `(R, Z)` traces
   with the launch targets.
 
-`plot.jl` makes the PDFs. Unit tests for the module are in `test/test_raycon.jl`.
+`plot.jl` makes the PDFs. Unit tests for the module are in `test/raycon/raycon.jl`.

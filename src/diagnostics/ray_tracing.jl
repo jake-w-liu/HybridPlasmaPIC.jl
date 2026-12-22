@@ -19,7 +19,7 @@
 #
 # whose three non-negative roots u are the slow, intermediate (shear-Alfvén /
 # ion-cyclotron), and fast (magnetosonic / whistler) branches at arbitrary angle,
-# Hall term included. RAY-001 verifies these roots against the independent HYB-006
+# Hall term included. The tests verify these roots against the independent HYB-006
 # eigenvalue oracle (test/oracles/hybrid_dispersion_oracle.jl) and the closed-form
 # parallel R/L modes ω = ±k²/2 + k√(1+k²/4) and perpendicular fast mode.
 #
@@ -149,7 +149,7 @@ relation at wavevector `k` in a plasma with density `n` and magnetic field `B`
 (Ω_ci-normalized units), sorted ascending: `(ω_slow, ω_intermediate, ω_fast)`.
 Branch labels are by local frequency ordering (the standard ray-tracing caveat:
 across parameter space the ordered roots may swap physical identity at branch
-degeneracies). Verified against the HYB-006 eigenvalue oracle (RAY-001).
+degeneracies). Verified against the HYB-006 eigenvalue oracle.
 """
 function hybrid_wave_frequencies(
     k::NTuple{3,<:Real},
@@ -288,7 +288,7 @@ end
 Group velocity `v_g = ∂ω/∂k = −(∂D/∂k)/(∂D/∂ω)` (3-tuple, units of v_A) and
 frequency of the selected `branch` (`:slow`, `:intermediate`, `:fast`) at a single
 plasma point. Throws for degenerate points where the branch frequency vanishes or
-`∂D/∂ω = 0`. Verified against the oracle's numerical `dω/dk` (RAY-003).
+`∂D/∂ω = 0`. Verified against numerical slopes of `ω(k)`.
 """
 function wave_group_velocity(
     k::NTuple{3,<:Real},

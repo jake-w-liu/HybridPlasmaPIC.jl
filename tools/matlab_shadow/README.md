@@ -3,7 +3,7 @@
 `dmagnetic.m` here replaces the upstream RAYCON `dmagnetic.m` when
 [`tools/raycon_reference.m`](../raycon_reference.m) generates
 `test/reference/raycon_reference.json` (the data behind
-`test/reference/raycon_reference.txt`, which `test/test_raycon.jl` reads).
+`test/reference/raycon_reference.txt`, which `test/raycon/raycon.jl` reads).
 Add this directory to the MATLAB path before the RAYCON directory.
 
 The only change from upstream is the central-difference step: 1e-5 instead of

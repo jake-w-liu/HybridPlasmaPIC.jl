@@ -27,7 +27,7 @@ the CONVERTED one (upstream convention). After `max_conversions` splits
 further conversion detection — upstream stops the ray there instead, losing
 the remaining trajectory. Conversion analysis runs for `:cld2x2`
 (MATLAB-pinned) and `:cld3x3` (the corrected extension of upstream's
-sign-broken 3×3 layer; see the port notes).
+sign-broken 3×3 layer; see `docs/RAY_TRACING.md`).
 
 Returns `(; rays, conversions)`:
   * `rays` — vector of `(; parent, sigma, y, status)` per traced ray

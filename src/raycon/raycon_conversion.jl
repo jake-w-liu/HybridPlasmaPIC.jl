@@ -9,7 +9,7 @@
 #   η² = |e₁ᴴ·DD·e₂|²/⟨∇α, J∇λ⟩   (coupling),  τ = e^{−πη²}  (transmission),
 #   β = √(2πτ) / (η·Γ(−iη²))      (conversion phase/amplitude factor).
 #
-# Upstream parity notes (see the port-notes doc):
+# Upstream parity notes (see docs/RAY_TRACING.md):
 #  - the (r,z) chain here deliberately has NO field-curvature corrections and
 #    the second-derivative chain omits ∂²(s,t)/∂(r,z)² terms — exactly as
 #    dispertok.m; the exact-eigenvalue tracing lives in raycon_dispersion.jl;

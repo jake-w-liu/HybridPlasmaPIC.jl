@@ -8,12 +8,10 @@
 #   * A. Jaun, E.R. Tracy, A.N. Kaufman, Plasma Phys. Control. Fusion 49 (2007) 43.
 #   * E.R. Tracy, A.N. Kaufman, A. Jaun, Phys. Plasmas 14 (2007) 082102.
 #
-# This is a faithful port of /Users/jake/PlasmaWorkspace/raycon (MATLAB) — the
-# mapping of every upstream .m file, all preserved upstream quirks, and every
-# deliberate deviation are documented in
-# docs/superpowers/specs/2026-07-05-raycon-port-notes.md. Reference data dumped
+# This is a faithful port of the MATLAB program. docs/RAY_TRACING.md lists the
+# deviations from it and the upstream quirks that were kept. Reference data dumped
 # from the original MATLAB code (tools/raycon_reference.m) pins the ported
-# layers against the original in test/test_raycon.jl — at machine precision for
+# layers against the original in test/raycon/raycon.jl — at machine precision for
 # the deterministic layers (equilibrium, geometry, dispersion, saddle,
 # trajectory RHS) and at algorithm-tolerance level where upstream's own loose
 # iterations limit reproducibility (conversion coefficients, ~1e-5).
@@ -39,13 +37,13 @@
 #     dispertok.m lines 476-477 "FIX THIS"): exact polynomial extraction of
 #     the determinant derivatives plus Tracy–Kaufman near-null-subspace
 #     coupling, reducing to the pinned 2x2 result when the electrostatic
-#     branch decouples (RCN-014);
+#     branch decouples;
 #   - the (upstream-disabled) amplitude-transport layer is completed rather
 #     than skipped: integrate_ray_amplitude / trace_rays(amplitude=true)
 #     evolve the Riccati focusing tensor, lnE² and eikonal phase with Maslov
 #     caustic switching, cyclotron/Landau/TTMP damping with per-species
 #     deposition, and conversion amplitude bookkeeping, verified against
-#     symplectic tangent-map oracles (RCN-015).
+#     symplectic tangent-map oracles.
 
 module Raycon
 
