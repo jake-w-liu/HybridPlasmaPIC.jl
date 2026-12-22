@@ -1,9 +1,8 @@
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, MPI, Test
 
 # Ion walls, thin sheaths, the electron thermostat and Robin baths of the native mixed
-# Hall PIC. As in the serial test/test_open_hall_boundaries.jl, resting ions of unit
-# density without magnetic field leave a straight flight or a small ordinary
-# differential equation.
+# Hall PIC. Resting ions of unit density without magnetic field leave a straight flight or a
+# small ordinary differential equation.
 
 const _MHB_MOVERS = (
     (id = 65, x = (1 / 16, 9 / 16), v = (-4.0, 2.0, 0.0)),

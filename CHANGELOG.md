@@ -743,7 +743,8 @@ records which capabilities have test and CI evidence, and the
 
 - The exact energy of a finite electron heat bath beside a planar open Hall donor model no
   longer needs more digits after every step, which made long runs slower and slower. Each heat
-  term is truncated to 128 bits before its update and receipts.
+  term is truncated to 128 bits before its update and receipts. Both donor models repeat the
+  last step when they load a file, so they refuse files with heat from earlier versions.
 
 - `write_field` accepts an array without dimensions whose element is not a `Float64`.
 

@@ -236,6 +236,22 @@ end
     end
 end
 
+@testset "A save does not remove files behind a link" begin
+    in_directory() do directory
+        save() = save_mpi_checkpoint(directory, hybrid(Obstructed()), ions(), CTX)
+        save()
+        if RANK == 0
+            old = only(filter(isdir, readdir(directory; join = true)))
+            mv(old, old * ".moved")
+            symlink(old * ".moved", old)
+        end
+        MPI.Barrier(MPI.COMM_WORLD)
+        listing = readdir(directory)
+        @test_throws on_rank(0, "must not be a symbolic link") save()
+        @test readdir(directory) == listing
+    end
+end
+
 @testset "A failed save whose files cannot be removed reports both errors" begin
     in_directory() do directory
         st, species = hybrid(Obstructed()), ions()
