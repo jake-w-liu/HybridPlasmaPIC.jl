@@ -39,6 +39,8 @@ const N = (6, 5, 4) # Five cells go to two ranks as two and three.
     @test distributed_fft_roundtrip_error(plan, fields) <= 8eps()
 end
 
+@test isempty(detect_ambiguities(EXT))
+
 @testset "The process grid leaves no rank without cells" begin
     grid(n; options...) = size(PencilFFTs.topology(distributed_fft_plan(n; options...).plan))
     @test grid((8, 8, 8)) == (2, 2)

@@ -24,12 +24,14 @@ const HOT = OpenHallReservoir(0.2, 3.0, 1.0; tangent_spread = (0.5, 0.25), weigh
 const FAST = OpenHallReservoir(0.06, 30.0, 0.0; weight = 1 / 4, tag = UInt32(4))
 const FASTER = OpenHallReservoir(0.05, 50.0, 0.0; weight = 1 / 4)
 
-# In each step a source is active from one time to another, and so many times as strong.
+# In each step a source is active from one time to another, and so many times as strong. The guide
+# explains the numbers of the checkpoint formats.
 const ALWAYS = ((0, 1 // 8, 1), (1 // 8, 1 // 4, 1))
 const PULSED = ((0, 1 // 16, 1), (1 // 8, 1 // 4, 2))
 const LATE = ((0, 0, 0), (1 // 8, 1 // 4, 1))
 const CASES = (
     absorbing = (
+        schema = 17,
         sources = ((WARM, FAST), (CLOSED, HOT)),
         active = (ALWAYS, ALWAYS, ALWAYS, PULSED),
         options = (
@@ -40,6 +42,7 @@ const CASES = (
         ),
     ),
     reflecting = (
+        schema = 1041,
         sources = ((FASTER, CLOSED), (CLOSED, CLOSED)),
         active = (LATE, ALWAYS, ALWAYS, ALWAYS),
         options = (
@@ -183,6 +186,7 @@ end
 @testset "Ions follow the law of the sources between $name walls" for name in keys(CASES)
     steps = history(CASES[name])
     sim = free(CASES[name]; needs(steps)...)
+    @test EXT._mixed_pic_checkpoint_config(sim).schema == CASES[name].schema
     for expected in steps
         @test step!(sim, 1 / 8) === sim
         state = mixed_hall_pic_state(sim)
@@ -197,6 +201,14 @@ end
         hits = reduce(hcat, [[wall.contacts, wall.normal_impulse] for wall in report.ion_wall])
         @test maximum(abs, hits - expected.hits) == 0
     end
+end
+
+@testset "A restart continues the sources" begin
+    fresh() = free(CASES.absorbing; needs(history(CASES.absorbing))...)
+    advance!(sim) = step!(sim, 1 / 8)
+    late(record) = merge(record, (; phase = merge(record.phase, (; time = 2record.phase.time))))
+    check_restart(fresh, advance!; refused_manifests = ["first-step duration differs" => late])
+    check_manifest(advance!(advance!(fresh())), "differs from its represented clock" => late)
 end
 
 const ENOUGH = needs(history(CASES.absorbing)[1:1])

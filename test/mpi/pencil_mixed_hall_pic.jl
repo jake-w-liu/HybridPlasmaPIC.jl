@@ -16,10 +16,12 @@ const CONTROL = (max_levels = 3, field_rtol = 1e-7)
 const LEVELS = Int[] # The levels at which the controller accepts a step.
 wave(k) = [1 + cos(k * i + j) / 4 for i = 1:7, j = 1:6]
 
-# The laws for the ions at the walls, for the electrons and for their heat.
+# The laws for the ions at the walls, for the electrons and for their heat. The first number is that
+# of the checkpoint format, which the guide explains.
 const CASES = (
-    isothermal = (PLANE, IsothermalElectrons(0.3), (; shape = CIC(), PENALTY...)),
+    isothermal = (49, PLANE, IsothermalElectrons(0.3), (; shape = CIC(), PENALTY...)),
     fluxes = (
+        1077,
         BOX,
         EvolvingElectrons(5 / 3),
         (
@@ -30,6 +32,7 @@ const CASES = (
         ),
     ),
     baths = (
+        7753,
         BOX,
         EvolvingElectrons(3 / 2),
         (
@@ -45,6 +48,7 @@ const CASES = (
         ),
     ),
     sheath = (
+        18175,
         PLANE,
         EvolvingElectrons(3 / 2),
         (
@@ -57,6 +61,7 @@ const CASES = (
         ),
     ),
     saturated = (
+        339,
         BOX,
         EvolvingElectrons(5 / 3),
         (
@@ -137,13 +142,14 @@ end
 parts(x) = ntuple(i -> getfield(x, i), nfields(x))
 
 @testset "Both models make the same steps: $name" for name in keys(CASES)
-    grid, closure, options = CASES[name]
+    schema, grid, closure, options = CASES[name]
     pressure = closure isa EvolvingElectrons ? (; pressure_rtol = 1e-3) : (;)
     options = (; CONTROL..., pressure..., options...)
     st, species = whole(grid, closure; options...)
     sim = divided(grid, closure; options...)
     start = mixed_hall_pic_state(sim)
     @test (start.time, start.step, start.report) == (0, 0, nothing)
+    @test EXT._mixed_pic_checkpoint_config(sim).schema == schema
     @test all(<=(1e-13), errors(sim, st, species))
     for dt in (1 / 32, 1 / 64)
         before = totals(st, species)
