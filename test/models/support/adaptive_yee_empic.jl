@@ -19,10 +19,14 @@ end
 pair(a = ((0.9, 0.62, 0.86), (16, 4, -8)), b = ((1.53, 0.71, 1.27), (-24, -8, -4))) =
     [swarm(a; m = 4), swarm(b; q = -1 / 2, weight = 1, first_id = 2)]
 
-function empic(species; refinements = (), periodic = PLATES, options...)
-    coupling = AdaptiveYeeCoupling(box(refinements; periodic))
-    return AdaptiveYeeEMPIC(coupling, species; options...)
+# Models never change a mesh, so that all tests can share it.
+const COUPLINGS = Dict()
+function coupling_of(mesh)
+    key = (mesh.refinements, mesh.L, mesh.periodic_axes)
+    return get!(() -> AdaptiveYeeCoupling(mesh), COUPLINGS, key)
 end
+empic(species; refinements = (), periodic = PLATES, options...) =
+    AdaptiveYeeEMPIC(coupling_of(box(refinements; periodic)), species; options...)
 
 place(ps, p) = ntuple(d -> Q(ps.x[d][p]), 3)
 kinetic(species) = total(species) do ps
