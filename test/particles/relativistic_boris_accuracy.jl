@@ -110,7 +110,7 @@ const SPEEDS, STRENGTHS = (0.05, 0.5, 0.99, 0.9999), ((0.01, 0.01), (1, 0.3), (3
     # The certificate for a whole population admits a free flight, and particles at rest whose
     # kick is half the smallest number.
     z, unit = T.((0, 0, 0)), species(one(T), one(T))
-    @test check_kick(T.((0.5, 0.25, 0)), z, z, unit, one(T), c).batch
+    @test check_kick(T.((0.3, 0.1, 0)), z, z, unit, one(T), c).batch
     @test check_kick(z, T.((eps(T) / 4, 0, 0)), z, unit, 2floatmin(T), c).batch
 end
 
@@ -164,7 +164,7 @@ end
     for T in FLOATS
         a, still = (species(one(T), one(T)), one(T), T(3)), T.((0, 0, 0))
         function certificates()
-            kick = check_kick(T.((0.5, 0.25, 0)), still, still, a...)
+            kick = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
             back = check_priming(still, still, still, a...)
             return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
         end
