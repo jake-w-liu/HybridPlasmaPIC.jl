@@ -1,0 +1,21 @@
+diff --git a/src/particles/kinematics_range.jl b/src/particles/kinematics_range.jl
+--- a/src/particles/kinematics_range.jl
++++ b/src/particles/kinematics_range.jl
+@@ -205,8 +205,15 @@
+ # relative-rounding factors in normal IEEE arithmetic. The eight-epsilon band
+ # also covers tiny underflowed contributions; resolve it from the original
+ # components rather than a second rounded v/c tuple.
+-@noinline function _subluminal_velocity_exact(v, c)
+-    return sum(x -> _exact_rational(x)^2, v) < _exact_rational(c)^2
++@noinline _rational_subluminal(v, c) = sum(x -> _exact_rational(x)^2, v) < _exact_rational(c)^2
++
++# The words of the gap sum the exact products of the scaled components. Such
++# products lose at most a few of the smallest numbers, far below the limit here.
++_subluminal_velocity_exact(v, c) = _rational_subluminal(v, c)
++@noinline function _subluminal_velocity_exact(v::NTuple{3,T}, c::T) where {T<:_RangeGuardedFloat}
++    gap = first(_lorentz_gap_words(v, c)[2])
++    _boris_accuracy_mode() && abs(gap) >= 0x1p-900 && return gap > 0
++    return _rational_subluminal(v, c)
+ end
+ 
+ @inline function _subluminal_velocity_supported(v, c, beta2)

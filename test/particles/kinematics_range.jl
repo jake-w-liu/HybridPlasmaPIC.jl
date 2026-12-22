@@ -67,6 +67,9 @@ end
         @test all(((rounded, exact, valid),) -> valid == (rounded && exact), cases)
         # Rounding alone would accept some velocities that are too fast.
         @test (true, false, false) in cases && (true, true, true) in cases
+        # The length of (7, 14, 22) is exactly 27.
+        square, valid = H._subluminal_velocity_parts(T.((7, 14, 22)), T(27))
+        @test square < 1 && !valid
     end
     fast, message = (2.0, 0.0, 0.0), "rounded output is outside the supported subluminal"
     publish = H._publish_relativistic_velocity
@@ -167,6 +170,19 @@ end
             "leapfrog $message" => () -> kick(-partner, :prime),
             "electrostatic $message" => () -> H._es_prime_component(x, -partner, h, plain, h),
         )
+    end
+end
+
+@testset "No Euler certificate holds while subnormal numbers are flushed to zero" begin
+    for T in (Float32, Float64)
+        v, z, h, factor = T.((1, 2, 3)), T.((0, 0, 0)), one(T), species(one(T), one(T))
+        function certificates()
+            case = check_euler(v, z, z, h, factor, :prime)
+            a = (([v...],), ([z...],), h, factor, h, 1, 1:3)
+            electrostatic = H._es_prime_batch_certificate(a...)
+            return case.first_order, case.scalar, case.batch, electrostatic
+        end
+        @test all(certificates()) && !any(while_flushing(certificates))
     end
 end
 

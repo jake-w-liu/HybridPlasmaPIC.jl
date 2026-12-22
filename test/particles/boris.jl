@@ -177,6 +177,7 @@ end
         "xmid[3] must support ordinary writes" => () -> middle(m, n, fixed),
         "xmid[2] must not alias gathered E or B" => () -> middle(m, a, n),
         "xmid[2] must not alias gathered E or B" => () -> check(m, m, m, b, b, b; xmid = (n, b, a)),
+        "xmid[2] must not alias xmid[1]" => () -> middle(m, m, n),
         "xmid[3] must not alias xmid[2]" => () -> middle(m, n, n),
     )
     @test components(ps) == before

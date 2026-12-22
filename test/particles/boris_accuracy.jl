@@ -143,6 +143,37 @@ end
     end
 end
 
+@testset "The first-order certificate ends at four units and near the limits of the range" begin
+    for T in (Float32, Float64)
+        low, high = floatmin(T) / eps(T), floatmax(T) / 64
+        number(error) = H._BorisFirstOrder(one(T), T(error))
+        within(error, scale) = H._first_order_within(number.((0, error, 0)), T(scale))
+        # Four units in the last place of 1.5 are 4eps.
+        @test within(3.9eps(T), 1.5) && !within(4.1eps(T), 1.5) && !within(NaN, 1.5)
+        @test within(0, 1.01low) && !within(0, low / 1.01)
+        @test within(0, high) && !within(0, 1.01high)
+        # A length whose square is smaller than `low` counts as zero.
+        @test H._boris_norm_lower(sqrt(low) .* T.((3, 0, 4))) ≈ 5sqrt(low)
+        @test H._boris_norm_lower(sqrt(low) .* T.((0, 0.99, 0))) == 0
+        # The charge and the quotient need all their digits, and the quotient must be finite.
+        usable(q, m) = last(H._first_order_factor(species(T(q), T(m))))
+        @test usable(low, 1) && !usable(low / 2, 1 / 4) && !usable(2low, 4)
+        @test usable(high, 1) && !usable(high, 1 / 128)
+    end
+end
+
+@testset "No certificate holds while subnormal numbers are flushed to zero" begin
+    for T in (Float32, Float64)
+        v, z, factor = T.((1, 2, 3)), T.((0, 0, 0)), species(one(T), one(T))
+        function certificates()
+            case = check_kick(v, z, z, factor, one(T))
+            replay = H._boris_kick_dd(v, z, v..., z..., z..., factor, one(T))
+            return case.batch, case.first_order, replay
+        end
+        @test all(certificates()) && !any(while_flushing(certificates))
+    end
+end
+
 @testset "Outward rounding encloses the exact result and marks invalid operands" begin
     rng = Xoshiro(5)
     for _ = 1:100

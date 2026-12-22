@@ -69,6 +69,7 @@ function run!(out, kick::F, V, E, B, rest...) where {F}
     end
     return out
 end
+bytes(f::F, a::Vararg{Any,N}) where {F,N} = (f(a...); @allocated f(a...))
 nanoseconds(f, N) = (f(); round(minimum(@elapsed(f()) for _ = 1:5) / N * 1e9; digits = 1))
 counts(tiers) = join([count(==(k), tiers) for k = 1:4], '/')
 
@@ -172,8 +173,9 @@ end
     for T in (Float64, Float32)
         rng, ps = Xoshiro(3), ParticleSet{1,T}(N; q = -1, m = 1)
         E, B = ntuple(_ -> T.(0.1 .* randn(rng, N)), 3), ntuple(_ -> T.(0.2 .* randn(rng, N)), 3)
-        start = ntuple(_ -> T.(randn(rng, N)), 3)
-        function time(f)
+        thermal, rest = ntuple(_ -> T.(randn(rng, N)), 3), ntuple(_ -> zeros(T, N), 3)
+        beam = map(x -> fill(T(x), N), (4, 1, 0))
+        function time(f, start = thermal)
             f()
             seconds = minimum(1:5) do _
                 foreach(copyto!, ps.v, start)
@@ -181,13 +183,38 @@ end
             end
             return round(seconds / N * 1e9; digits = 1)
         end
+        push(rel, E = E, B = B) = H._push_empic_velocities!(ps, E, B, T(1), rel, T(20))
         print("[push] $T gathered ", time(() -> push_gathered!(ps, E, B, T(1))))
-        push(rel) = H._push_empic_velocities!(ps, E, B, T(1), rel, T(20))
         println(" EMPIC ", time(() -> push(false)), " relativistic ", time(() -> push(true)))
+        factor = H._BorisSpeciesFactors(T(-1), T(1), T(-1))
+        prime() = H._prime_leapfrog!(ps.v, E, B, factor, T(1 / 2), N, true, T(20))
+        print("[start] $T relativistic push at rest without E ", time(() -> push(true, rest), rest))
+        print(" beam in free flight ", time(() -> push(true, rest, rest), beam))
+        print(" thermal in free flight ", time(() -> push(true, rest, rest)))
+        println(" priming at rest ", time(prime, rest), " thermal ", time(prime))
     end
 end
 
-bytes(f::F, a::Vararg{Any,N}) where {F,N} = (f(a...); @allocated f(a...))
+@testset "The check of particles near the speed of light" begin
+    N = 1000
+    for T in (Float32, Float64), k in (2, 6, 12)
+        c, gap = T(1.5), exp2(k - precision(T))
+        v, weak = T.(c .* (0.6, -0.48, 0.64) .* (1 - gap)), T.((0.01, 0.02, 0.01))
+        factor, dt = H._BorisSpeciesFactors(T(1), T(1), T(1)), T(0.01)
+        V, E, out = fill(v, N), fill(weak, N), fill(v, N)
+        ps = ParticleSet{1,T}(N; q = 1, m = 1)
+        foreach(fill!, ps.v, v)
+        supported(v) = H._subluminal_velocity_supported(v, c, sum(abs2, v ./ c))
+        for (name, f) in (
+            "check" => () -> count(supported, V),
+            "kick" => () -> run!(out, H._boris_rel, V, E, E, factor, dt, c),
+            "drag" => () -> apply_radiation_reaction!(ps, weak, weak, dt; K = floatmin(T), c),
+        )
+            print("[light] $T 1 - |v|/c = 2^", k - precision(T), " $name ")
+            println(nanoseconds(f, N), " ns ", bytes(f) / N, " bytes")
+        end
+    end
+end
 
 @testset "Bytes per call for particles near the speed of light" begin
     for T in (Float32, Float64)

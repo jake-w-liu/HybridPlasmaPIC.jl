@@ -31,6 +31,16 @@ end
 
 species(q, m) = HybridPlasmaPIC._BorisSpeciesFactors(q, m, q / m)
 
+"The result of `f` on a processor that flushes subnormal numbers to zero."
+function while_flushing(f)
+    set_zero_subnormals(true)
+    try
+        return f()
+    finally
+        set_zero_subnormals(false)
+    end
+end
+
 """
 Charge, mass, velocity, fields and time step for half kicks of about `kick` and rotation
 vectors of about `angle`. A component is zero now and then.
@@ -55,6 +65,8 @@ function extreme_factors(::Type{T}) where {T}
         # The kicks are 2^-30 and 2^30.
         (tiny, exp2(60), still, (large, 0, 0), still, exp2(30)),
         (large, exp2(-60), still, (tiny, 0, 0), still, exp2(-30)),
+        # The factor is 2.2 times the smallest number, which rounds to 2.
+        (tiny / eps(T), 1, still, (large, 0, 0), still, 2.2eps(T)^2),
     )
     return map(row -> map(x -> T.(x), row), rows)
 end

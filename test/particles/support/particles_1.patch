@@ -1,0 +1,1313 @@
+diff --git a/docs/BORIS_ACCURACY_IMPLEMENTATION.md b/docs/BORIS_ACCURACY_IMPLEMENTATION.md
+--- a/docs/BORIS_ACCURACY_IMPLEMENTATION.md
++++ b/docs/BORIS_ACCURACY_IMPLEMENTATION.md
+@@ -33,13 +33,13 @@
+ 2. For each particle of a batch that fails, the rounding errors of the
+    native operations, carried to the output to first order. `Float32` and
+    `Float64` use it when `|q/m*dt*B/2|` is at most one and the operands are
+-   far from the ends of the range. It admits nearly every kick inside the
+-   tolerance.
+-3. The 48-operation bound for one particle.
+-4. For an in-range scalar result, a double-double ball replay of the same
++   far from the ends of the range. Charge and time step may also be exactly
++   zero, and so may velocity and electric field together. It admits nearly
++   every kick inside the tolerance.
++3. For an in-range scalar result, a double-double ball replay of the same
+    expression with the original `q/m` division. This needs nearest rounding
+-   and gradual underflow.
+-5. Otherwise, exact replay with the original factors.
++   and gradual underflow. It decides about `Float16` kicks and faster turns.
++4. Otherwise, exact replay with the original factors.
+ 
+ Native bits that meet the tolerance are kept, and an unresolved result is
+ rounded once. Under other floating-point modes, only the exact path is
+@@ -91,8 +91,7 @@
+ 
+ When the batch bound fails, each kick is first checked with the first-order
+ rounding error of its native result, including that of the initial Lorentz
+-factor. Float64 ball bounds, a double-double replay and the BigFloat tier
+-follow for the rest.
++factor. A double-double replay and the BigFloat tier follow for the rest.
+ 
+ Relativistic priming and kicks carry the original factors into range repair
+ and finite-output publication. Their native expression still uses the
+diff --git a/docs/PARTICLE_KINEMATICS_RANGE_PLAN.md b/docs/PARTICLE_KINEMATICS_RANGE_PLAN.md
+--- a/docs/PARTICLE_KINEMATICS_RANGE_PLAN.md
++++ b/docs/PARTICLE_KINEMATICS_RANGE_PLAN.md
+@@ -161,9 +161,10 @@
+ never clips.
+ 
+ **Kick certificate.** `src/particles/relativistic_boris_accuracy.jl` evaluates
+-the unchanged `_boris_rel_momentum` expression with residual-bounded native or
+-double-word centers. Scalar admission needs the four-ulp normwise bound, a
+-finite exact-result margin and a supported output. The batch admission used by
++the unchanged `_boris_rel_momentum` expression with first-order errors, and for
++the remaining kicks with residual-bounded double-word centers. Scalar admission
++needs the four-ulp normwise bound, a finite exact-result margin and a supported
++output. The batch admission used by
+ both EMPIC kick owners combines the range predicate with an aggregate finite-c
+ error bound, so range-only callers cannot bypass it.
+ 
+diff --git a/ext/cuda_axial_open_hall/kernels.jl b/ext/cuda_axial_open_hall/kernels.jl
+--- a/ext/cuda_axial_open_hall/kernels.jl
++++ b/ext/cuda_axial_open_hall/kernels.jl
+@@ -283,15 +283,7 @@
+             electric = (E[1][p], E[2][p], E[3][p])
+             magnetic = (B[1][p], B[2][p], B[3][p])
+             kicked = first(
+-                _CH._boris_kick_parts(
+-                    old...,
+-                    electric...,
+-                    magnetic...,
+-                    qm,
+-                    h,
+-                    Val(false),
+-                    _CUDARNOps(),
+-                ),
++                _CH._boris_kick_parts(old..., electric..., magnetic..., qm, h, _CUDARNOps()),
+             )
+             travel = CUDA.mul_rn(abs(kicked[1]), h)
+             if !all(_ch_supported, kicked) || !(0 <= travel < L / 2)
+diff --git a/ext/cuda_hybrid/kernels.jl b/ext/cuda_hybrid/kernels.jl
+--- a/ext/cuda_hybrid/kernels.jl
++++ b/ext/cuda_hybrid/kernels.jl
+@@ -170,7 +170,6 @@
+                     B[3][p],
+                     qm,
+                     kick,
+-                    Val(false),
+                     _CUDARNOps(),
+                 ),
+             )
+diff --git a/ext/cuda_yee_em/kernels.jl b/ext/cuda_yee_em/kernels.jl
+--- a/ext/cuda_yee_em/kernels.jl
++++ b/ext/cuda_yee_em/kernels.jl
+@@ -130,8 +130,7 @@
+             u = (v[1][p], v[2][p], v[3][p])
+             e = (E[1][p], E[2][p], E[3][p])
+             b = (B[1][p], B[2][p], B[3][p])
+-            result =
+-                first(_CH._boris_kick_parts(u..., e..., b..., qm, half, Val(false), _CUDARNOps()))
++            result = first(_CH._boris_kick_parts(u..., e..., b..., qm, half, _CUDARNOps()))
+             for c = 1:3
+                 _ch_supported(result[c]) || _ch_flag!(status, 4, p, c)
+                 out[c][p] = result[c]
+diff --git a/ext/cuda_yee_em/pec_particles_kernels.jl b/ext/cuda_yee_em/pec_particles_kernels.jl
+--- a/ext/cuda_yee_em/pec_particles_kernels.jl
++++ b/ext/cuda_yee_em/pec_particles_kernels.jl
+@@ -106,7 +106,7 @@
+         e = (E[1][cell], ey, ez)
+         b = (0.0, B[1][cell], B[2][cell])
+     end
+-    result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, Val(false), _CUDARNOps()))
++    result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, _CUDARNOps()))
+     return result, oky && okz && all(_ch_supported, result)
+ end
+ 
+diff --git a/ext/metal_hybrid/kernels.jl b/ext/metal_hybrid/kernels.jl
+--- a/ext/metal_hybrid/kernels.jl
++++ b/ext/metal_hybrid/kernels.jl
+@@ -63,9 +63,8 @@
+                 )
+             end
+             # Setting the DAG's duration to 2 leaves the already rounded q*h/(2m).
+-            velocity = first(
+-                _MES._boris_kick_parts(velocity..., E..., B..., half_kick, 2.0f0, Val(false), ops),
+-            )
++            velocity =
++                first(_MES._boris_kick_parts(velocity..., E..., B..., half_kick, 2.0f0, ops))
+             shift = _MES._scalar_mul(ops, h, velocity[1])
+             if !(abs(shift) < L)
+                 _mes_mark!(flag)
+diff --git a/ext/metal_yee_em/kernels.jl b/ext/metal_yee_em/kernels.jl
+--- a/ext/metal_yee_em/kernels.jl
++++ b/ext/metal_yee_em/kernels.jl
+@@ -173,7 +173,6 @@
+                     bz,
+                     coefficient,
+                     2.0f0,
+-                    Val(false),
+                     _MetalYeeBorisOps(flag),
+                 ),
+             )
+diff --git a/src/models/full_pic.jl b/src/models/full_pic.jl
+--- a/src/models/full_pic.jl
++++ b/src/models/full_pic.jl
+@@ -729,7 +729,7 @@
+ # classic Boris): works in momentum u = γv. Returns updated (vx,vy,vz). c is the
+ # speed of light. Reduces to the non-relativistic boris_kick as c→∞. Ordinary
+ # inputs keep the native operation order. IEEE range/accuracy admission uses
+-# residual enclosures; unresolved extreme replay remains a separate tier.
++# first-order errors; the double-double and extreme replays are separate tiers.
+ @inline function _boris_rel_parts(
+     vx::T,
+     vy::T,
+@@ -798,25 +798,14 @@
+     if T <: _RangeGuardedFloat
+         if _euler_factor_in_range(factor, T) &&
+            _boris_rel_in_range(out, parts, u, qm, dt, c2, gap_resolved) &&
+-           (
+-               _boris_rel_first_order_accurate(
+-                   ginit,
+-                   (vx, vy, vz),
+-                   (Ex, Ey, Ez),
+-                   (Bx, By, Bz),
+-                   factor,
+-                   dt,
+-                   c,
+-               ) || _boris_rel_accuracy_native(
+-                   out,
+-                   ginit,
+-                   (vx, vy, vz),
+-                   (Ex, Ey, Ez),
+-                   (Bx, By, Bz),
+-                   factor,
+-                   dt,
+-                   c,
+-               )
++           _boris_rel_first_order_accurate(
++               ginit,
++               (vx, vy, vz),
++               (Ex, Ey, Ez),
++               (Bx, By, Bz),
++               factor,
++               dt,
++               c,
+            ) &&
+            _supported_relativistic_output(out, c)
+             return out
+diff --git a/src/particles/boris.jl b/src/particles/boris.jl
+--- a/src/particles/boris.jl
++++ b/src/particles/boris.jl
+@@ -1,8 +1,8 @@
+ # Boris.jl — Boris pusher (from particles.jl)
+ 
+ # The plain Boris formula in the caller's arithmetic and historical operation
+-# order. It is shared by the guarded CPU kick, its wide repair and the Metal
+-# kernel; the optional compile-time trace supplies the CPU accuracy guard.
++# order. It is shared by the guarded CPU kick, its accuracy checks, its wide
++# repair and the device kernels.
+ @inline function _boris_kick_parts(
+     vx::T,
+     vy::T,
+@@ -15,9 +15,8 @@
+     Bz::T,
+     qm::T,
+     dt::T,
+-    ::Val{trace} = Val(false),
+     ops::_ScalarOps = _DefaultScalarOps(),
+-) where {T,trace}
++) where {T}
+     n1 = _scalar_mul(ops, qm, dt)
+     n2 = _scalar_div(ops, n1, 2)
+     n3 = _scalar_mul(ops, n2, Ex)
+@@ -37,8 +36,6 @@
+         n16 = _scalar_add(ops, n15, n14)
+     else
+         # Generic arithmetic keeps its historical variadic operator dispatch.
+-        # Only an explicitly requested generic diagnostic trace adds a prefix.
+-        n15 = trace ? _scalar_add(ops, n12, n13) : nothing
+         n16 = n12 + n13 + n14
+     end
+     n17 = _scalar_add(ops, 1, n16)
+@@ -75,58 +72,6 @@
+     n48 = _scalar_add(ops, n45, n5)
+     out = (n46, n47, n48)
+     parts = (n2, n3, n4, n5, n9, n10, n11, n16, n18)
+-    trace && return out,
+-    parts,
+-    (
+-        n1,
+-        n2,
+-        n3,
+-        n4,
+-        n5,
+-        n6,
+-        n7,
+-        n8,
+-        n9,
+-        n10,
+-        n11,
+-        n12,
+-        n13,
+-        n14,
+-        n15,
+-        n16,
+-        n17,
+-        n18,
+-        n19,
+-        n20,
+-        n21,
+-        n22,
+-        n23,
+-        n24,
+-        n25,
+-        n26,
+-        n27,
+-        n28,
+-        n29,
+-        n30,
+-        n31,
+-        n32,
+-        n33,
+-        n34,
+-        n35,
+-        n36,
+-        n37,
+-        n38,
+-        n39,
+-        n40,
+-        n41,
+-        n42,
+-        n43,
+-        n44,
+-        n45,
+-        n46,
+-        n47,
+-        n48,
+-    )
+     return out, parts
+ end
+ 
+@@ -236,7 +181,7 @@
+     dt::T,
+ ) where {T}
+     qm = _boris_native_factor(factor)
+-    out, parts, nodes = _boris_kick_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt, Val(true))
++    out, parts = _boris_kick_parts(vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, qm, dt)
+     # Stored nonfinite operands keep the historical IEEE expression. A species
+     # quotient can be nonfinite despite finite original q,m and must go cold.
+     all(isfinite, (vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, dt)) || return out
+@@ -246,24 +191,12 @@
+         _boris_first_order_accurate((vx, vy, vz), (Ex, Ey, Ez), (Bx, By, Bz), factor, dt) &&
+         return out
+     range &&
+-        _boris_accuracy_scalar(
+-            out,
+-            parts,
+-            nodes,
+-            (vx, vy, vz),
+-            (Ex, Ey, Ez),
+-            (Bx, By, Bz),
+-            factor,
+-            dt,
+-        ) &&
+-        return out
+-    range &&
+         _boris_kick_dd(out, parts, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt) &&
+         return out
+     return _boris_kick_repair(out, vx, vy, vz, Ex, Ey, Ez, Bx, By, Bz, factor, dt, range)
+ end
+ 
+-# Double-double certification tier between the a-priori certificate and the
++# Double-double certification tier between the first-order certificate and the
+ # exact replay. The canonical expression is replayed in rigorous Float64
+ # double-double ball arithmetic through the existing _RelBorisBound ops.
+ # The canonical residual-distance owner encloses the full DD center and
+@@ -317,7 +250,6 @@
+         dd(Float64(Bz)),
+         h,
+         dd(Float64(dt)),
+-        Val(false),
+         _BorisDDOps(),
+     )
+     all(_rel_boris_valid, dd_out) || return false
+diff --git a/src/particles/boris_accuracy.jl b/src/particles/boris_accuracy.jl
+--- a/src/particles/boris_accuracy.jl
++++ b/src/particles/boris_accuracy.jl
+@@ -1,6 +1,6 @@
+ # Sufficient CPU accuracy bounds for the canonical Boris and Euler expressions.
+ # All arithmetic below is positive Float64 outward bounding, not a general
+-# interval API. The fixed Boris nodes must stay DAG-equal to boris.jl.
++# interval API.
+ struct _BorisSpeciesFactors{T<:_RangeGuardedFloat}
+     q::T
+     m::T
+@@ -138,479 +138,7 @@
+         rho,
+     )
+ end
+-@inline function _boris_reciprocal_error(d, ed, rho)
+-    lower = max(1.0, _boris_lower_difference(d, ed))
+-    raw_product = d * lower
+-    denominator = isfinite(raw_product) ? _boris_lower_product(d, lower) : 0.0
+-    return denominator > 0 ?
+-           _boris_upper_add(_boris_upper_div(_boris_upper_mul(2.0, ed), denominator), rho) : Inf
+-end
+ 
+-# Every radius corresponds to the same numbered actual native operation.
+-@inline function _boris_scalar_radii(nodes::NTuple{48,T}, v, E, B, coefficient, truezero) where {T}
+-    u, D = ldexp(1.0, -precision(T)), Float64(nextfloat(zero(T)))
+-    vx, vy, vz = Float64.(v)
+-    Ex, Ey, Ez = Float64.(E)
+-    Bx, By, Bz = Float64.(B)
+-    z1 = truezero
+-    r1 = _boris_upper_mul(coefficient, abs(Float64(nodes[1])))
+-    z2 = truezero
+-    r2 = _boris_upper_mul(coefficient, abs(Float64(nodes[2])))
+-    z3 = (z2 || iszero(Ex))
+-    r3 =
+-        (z2 || iszero(Ex)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            Ex,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(Ex)) ? 0.0 : _boris_local_rounding(Float64(nodes[3]), u, D)),
+-        )
+-    z4 = (z2 || iszero(Ey))
+-    r4 =
+-        (z2 || iszero(Ey)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            Ey,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(Ey)) ? 0.0 : _boris_local_rounding(Float64(nodes[4]), u, D)),
+-        )
+-    z5 = (z2 || iszero(Ez))
+-    r5 =
+-        (z2 || iszero(Ez)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            Ez,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(Ez)) ? 0.0 : _boris_local_rounding(Float64(nodes[5]), u, D)),
+-        )
+-    z6 = (iszero(vx) && z3)
+-    r6 = _boris_sum_error(
+-        0.0,
+-        r3,
+-        ((iszero(vx) || z3) ? 0.0 : _boris_local_rounding(Float64(nodes[6]), u, D)),
+-    )
+-    z7 = (iszero(vy) && z4)
+-    r7 = _boris_sum_error(
+-        0.0,
+-        r4,
+-        ((iszero(vy) || z4) ? 0.0 : _boris_local_rounding(Float64(nodes[7]), u, D)),
+-    )
+-    z8 = (iszero(vz) && z5)
+-    r8 = _boris_sum_error(
+-        0.0,
+-        r5,
+-        ((iszero(vz) || z5) ? 0.0 : _boris_local_rounding(Float64(nodes[8]), u, D)),
+-    )
+-    z9 = (z2 || iszero(Bx))
+-    r9 =
+-        (z2 || iszero(Bx)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            Bx,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(Bx)) ? 0.0 : _boris_local_rounding(Float64(nodes[9]), u, D)),
+-        )
+-    z10 = (z2 || iszero(By))
+-    r10 =
+-        (z2 || iszero(By)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            By,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(By)) ? 0.0 : _boris_local_rounding(Float64(nodes[10]), u, D)),
+-        )
+-    z11 = (z2 || iszero(Bz))
+-    r11 =
+-        (z2 || iszero(Bz)) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[2]),
+-            Bz,
+-            r2,
+-            0.0,
+-            ((z2 || iszero(Bz)) ? 0.0 : _boris_local_rounding(Float64(nodes[11]), u, D)),
+-        )
+-    z12 = (z9 || z9)
+-    r12 =
+-        (z9 || z9) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[9]),
+-            Float64(nodes[9]),
+-            r9,
+-            r9,
+-            ((z9 || z9) ? 0.0 : _boris_local_rounding(Float64(nodes[12]), u, D)),
+-        )
+-    z13 = (z10 || z10)
+-    r13 =
+-        (z10 || z10) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[10]),
+-            Float64(nodes[10]),
+-            r10,
+-            r10,
+-            ((z10 || z10) ? 0.0 : _boris_local_rounding(Float64(nodes[13]), u, D)),
+-        )
+-    z14 = (z11 || z11)
+-    r14 =
+-        (z11 || z11) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[11]),
+-            Float64(nodes[11]),
+-            r11,
+-            r11,
+-            ((z11 || z11) ? 0.0 : _boris_local_rounding(Float64(nodes[14]), u, D)),
+-        )
+-    z15 = (z12 && z13)
+-    r15 = _boris_sum_error(
+-        r12,
+-        r13,
+-        ((z12 || z13) ? 0.0 : _boris_local_rounding(Float64(nodes[15]), u, D)),
+-    )
+-    z16 = (z15 && z14)
+-    r16 = _boris_sum_error(
+-        r15,
+-        r14,
+-        ((z15 || z14) ? 0.0 : _boris_local_rounding(Float64(nodes[16]), u, D)),
+-    )
+-    z17 = (false && z16)
+-    r17 = _boris_sum_error(
+-        0.0,
+-        r16,
+-        ((false || z16) ? 0.0 : _boris_local_rounding(Float64(nodes[17]), u, D)),
+-    )
+-    z18 = false
+-    r18 = _boris_reciprocal_error(
+-        Float64(nodes[17]),
+-        r17,
+-        _boris_local_rounding(Float64(nodes[18]), u, D),
+-    )
+-    z19 = (z18 || z9)
+-    r19 =
+-        (z18 || z9) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[18]),
+-            Float64(nodes[9]),
+-            r18,
+-            r9,
+-            ((z18 || z9) ? 0.0 : _boris_local_rounding(Float64(nodes[19]), u, D)),
+-        )
+-    z20 = (z18 || z10)
+-    r20 =
+-        (z18 || z10) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[18]),
+-            Float64(nodes[10]),
+-            r18,
+-            r10,
+-            ((z18 || z10) ? 0.0 : _boris_local_rounding(Float64(nodes[20]), u, D)),
+-        )
+-    z21 = (z18 || z11)
+-    r21 =
+-        (z18 || z11) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[18]),
+-            Float64(nodes[11]),
+-            r18,
+-            r11,
+-            ((z18 || z11) ? 0.0 : _boris_local_rounding(Float64(nodes[21]), u, D)),
+-        )
+-    z22 = (z7 || z11)
+-    r22 =
+-        (z7 || z11) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[7]),
+-            Float64(nodes[11]),
+-            r7,
+-            r11,
+-            ((z7 || z11) ? 0.0 : _boris_local_rounding(Float64(nodes[22]), u, D)),
+-        )
+-    z23 = (z8 || z10)
+-    r23 =
+-        (z8 || z10) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[8]),
+-            Float64(nodes[10]),
+-            r8,
+-            r10,
+-            ((z8 || z10) ? 0.0 : _boris_local_rounding(Float64(nodes[23]), u, D)),
+-        )
+-    z24 = (z22 && z23)
+-    r24 = _boris_sum_error(
+-        r22,
+-        r23,
+-        ((z22 || z23) ? 0.0 : _boris_local_rounding(Float64(nodes[24]), u, D)),
+-    )
+-    z25 = (z6 && z24)
+-    r25 = _boris_sum_error(
+-        r6,
+-        r24,
+-        ((z6 || z24) ? 0.0 : _boris_local_rounding(Float64(nodes[25]), u, D)),
+-    )
+-    z26 = (z8 || z9)
+-    r26 =
+-        (z8 || z9) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[8]),
+-            Float64(nodes[9]),
+-            r8,
+-            r9,
+-            ((z8 || z9) ? 0.0 : _boris_local_rounding(Float64(nodes[26]), u, D)),
+-        )
+-    z27 = (z6 || z11)
+-    r27 =
+-        (z6 || z11) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[6]),
+-            Float64(nodes[11]),
+-            r6,
+-            r11,
+-            ((z6 || z11) ? 0.0 : _boris_local_rounding(Float64(nodes[27]), u, D)),
+-        )
+-    z28 = (z26 && z27)
+-    r28 = _boris_sum_error(
+-        r26,
+-        r27,
+-        ((z26 || z27) ? 0.0 : _boris_local_rounding(Float64(nodes[28]), u, D)),
+-    )
+-    z29 = (z7 && z28)
+-    r29 = _boris_sum_error(
+-        r7,
+-        r28,
+-        ((z7 || z28) ? 0.0 : _boris_local_rounding(Float64(nodes[29]), u, D)),
+-    )
+-    z30 = (z6 || z10)
+-    r30 =
+-        (z6 || z10) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[6]),
+-            Float64(nodes[10]),
+-            r6,
+-            r10,
+-            ((z6 || z10) ? 0.0 : _boris_local_rounding(Float64(nodes[30]), u, D)),
+-        )
+-    z31 = (z7 || z9)
+-    r31 =
+-        (z7 || z9) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[7]),
+-            Float64(nodes[9]),
+-            r7,
+-            r9,
+-            ((z7 || z9) ? 0.0 : _boris_local_rounding(Float64(nodes[31]), u, D)),
+-        )
+-    z32 = (z30 && z31)
+-    r32 = _boris_sum_error(
+-        r30,
+-        r31,
+-        ((z30 || z31) ? 0.0 : _boris_local_rounding(Float64(nodes[32]), u, D)),
+-    )
+-    z33 = (z8 && z32)
+-    r33 = _boris_sum_error(
+-        r8,
+-        r32,
+-        ((z8 || z32) ? 0.0 : _boris_local_rounding(Float64(nodes[33]), u, D)),
+-    )
+-    z34 = (z29 || z21)
+-    r34 =
+-        (z29 || z21) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[29]),
+-            Float64(nodes[21]),
+-            r29,
+-            r21,
+-            ((z29 || z21) ? 0.0 : _boris_local_rounding(Float64(nodes[34]), u, D)),
+-        )
+-    z35 = (z33 || z20)
+-    r35 =
+-        (z33 || z20) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[33]),
+-            Float64(nodes[20]),
+-            r33,
+-            r20,
+-            ((z33 || z20) ? 0.0 : _boris_local_rounding(Float64(nodes[35]), u, D)),
+-        )
+-    z36 = (z34 && z35)
+-    r36 = _boris_sum_error(
+-        r34,
+-        r35,
+-        ((z34 || z35) ? 0.0 : _boris_local_rounding(Float64(nodes[36]), u, D)),
+-    )
+-    z37 = (z6 && z36)
+-    r37 = _boris_sum_error(
+-        r6,
+-        r36,
+-        ((z6 || z36) ? 0.0 : _boris_local_rounding(Float64(nodes[37]), u, D)),
+-    )
+-    z38 = (z33 || z19)
+-    r38 =
+-        (z33 || z19) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[33]),
+-            Float64(nodes[19]),
+-            r33,
+-            r19,
+-            ((z33 || z19) ? 0.0 : _boris_local_rounding(Float64(nodes[38]), u, D)),
+-        )
+-    z39 = (z25 || z21)
+-    r39 =
+-        (z25 || z21) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[25]),
+-            Float64(nodes[21]),
+-            r25,
+-            r21,
+-            ((z25 || z21) ? 0.0 : _boris_local_rounding(Float64(nodes[39]), u, D)),
+-        )
+-    z40 = (z38 && z39)
+-    r40 = _boris_sum_error(
+-        r38,
+-        r39,
+-        ((z38 || z39) ? 0.0 : _boris_local_rounding(Float64(nodes[40]), u, D)),
+-    )
+-    z41 = (z7 && z40)
+-    r41 = _boris_sum_error(
+-        r7,
+-        r40,
+-        ((z7 || z40) ? 0.0 : _boris_local_rounding(Float64(nodes[41]), u, D)),
+-    )
+-    z42 = (z25 || z20)
+-    r42 =
+-        (z25 || z20) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[25]),
+-            Float64(nodes[20]),
+-            r25,
+-            r20,
+-            ((z25 || z20) ? 0.0 : _boris_local_rounding(Float64(nodes[42]), u, D)),
+-        )
+-    z43 = (z29 || z19)
+-    r43 =
+-        (z29 || z19) ? 0.0 :
+-        _boris_product_error(
+-            Float64(nodes[29]),
+-            Float64(nodes[19]),
+-            r29,
+-            r19,
+-            ((z29 || z19) ? 0.0 : _boris_local_rounding(Float64(nodes[43]), u, D)),
+-        )
+-    z44 = (z42 && z43)
+-    r44 = _boris_sum_error(
+-        r42,
+-        r43,
+-        ((z42 || z43) ? 0.0 : _boris_local_rounding(Float64(nodes[44]), u, D)),
+-    )
+-    z45 = (z8 && z44)
+-    r45 = _boris_sum_error(
+-        r8,
+-        r44,
+-        ((z8 || z44) ? 0.0 : _boris_local_rounding(Float64(nodes[45]), u, D)),
+-    )
+-    z46 = (z37 && z3)
+-    r46 = _boris_sum_error(
+-        r37,
+-        r3,
+-        ((z37 || z3) ? 0.0 : _boris_local_rounding(Float64(nodes[46]), u, D)),
+-    )
+-    z47 = (z41 && z4)
+-    r47 = _boris_sum_error(
+-        r41,
+-        r4,
+-        ((z41 || z4) ? 0.0 : _boris_local_rounding(Float64(nodes[47]), u, D)),
+-    )
+-    z48 = (z45 && z5)
+-    r48 = _boris_sum_error(
+-        r45,
+-        r5,
+-        ((z45 || z5) ? 0.0 : _boris_local_rounding(Float64(nodes[48]), u, D)),
+-    )
+-    return (
+-        r1,
+-        r2,
+-        r3,
+-        r4,
+-        r5,
+-        r6,
+-        r7,
+-        r8,
+-        r9,
+-        r10,
+-        r11,
+-        r12,
+-        r13,
+-        r14,
+-        r15,
+-        r16,
+-        r17,
+-        r18,
+-        r19,
+-        r20,
+-        r21,
+-        r22,
+-        r23,
+-        r24,
+-        r25,
+-        r26,
+-        r27,
+-        r28,
+-        r29,
+-        r30,
+-        r31,
+-        r32,
+-        r33,
+-        r34,
+-        r35,
+-        r36,
+-        r37,
+-        r38,
+-        r39,
+-        r40,
+-        r41,
+-        r42,
+-        r43,
+-        r44,
+-        r45,
+-        r46,
+-        r47,
+-        r48,
+-    )
+-end
+-
+-@inline function _boris_accuracy_scalar(
+-    out,
+-    parts,
+-    nodes::NTuple{48,T},
+-    v,
+-    E,
+-    B,
+-    factor,
+-    dt::T,
+-) where {T}
+-    _boris_accuracy_mode() || return false
+-    all(isfinite, nodes) || return false
+-    eligible, coefficient, truezero = _boris_coefficient(factor, dt, parts[1])
+-    eligible || return false
+-    radii = _boris_scalar_radii(nodes, v, E, B, coefficient, truezero)
+-    all(x -> isfinite(x) && x >= 0, radii) || return false
+-    lower = max(
+-        maximum(abs, Float64.(v)),
+-        _boris_lower_difference(abs(Float64(nodes[3])), radii[3]),
+-        _boris_lower_difference(abs(Float64(nodes[4])), radii[4]),
+-        _boris_lower_difference(abs(Float64(nodes[5])), radii[5]),
+-    )
+-    e = iszero(lower) ? exponent(floatmin(T)) : max(exponent(lower), exponent(floatmin(T)))
+-    tolerance = ldexp(1.0, e - precision(T) + 3)
+-    margin =
+-        _boris_upper_add(abs(Float64(out[1])), radii[46]) <= Float64(floatmax(T)) &&
+-        _boris_upper_add(abs(Float64(out[2])), radii[47]) <= Float64(floatmax(T)) &&
+-        _boris_upper_add(abs(Float64(out[3])), radii[48]) <= Float64(floatmax(T))
+-    return margin && max(radii[46], radii[47], radii[48]) <= tolerance
+-end
+-
+ # First-order certificates. This number carries the native value of an expression
+ # and the difference of the exact value from it. Each operation adds its own
+ # rounding error, which is exact (FMA for products, quotients and roots, TwoSum for
+@@ -656,14 +184,18 @@
+ end
+ 
+ # The stored coefficient with its difference from the original q/m, and whether
+-# that difference is free of underflow.
++# that difference is free of underflow. Without charge both are exactly zero.
+ @inline _first_order_factor(qm) = _first_order(qm), true
+ @inline function _first_order_factor(f::_BorisSpeciesFactors{T}) where {T}
+     floor = floatmin(T) / eps(T)
+     normal = isfinite(f.qm) & (abs(f.q) >= floor) & (abs(f.qm) >= floor)
+-    return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal
++    return _BorisFirstOrder(f.qm, fma(-f.qm, f.m, f.q) / f.m), normal | iszero(f.q)
+ end
+ 
++# Whether the product h = qm*dt/2 keeps its error, or is exactly zero because a factor is.
++@inline _first_order_product(h::T, qm::T, dt::T) where {T} =
++    (abs(h) >= floatmin(T) / eps(T)) | iszero(qm) | iszero(dt)
++
+ # Whether each error is within four ulps at `scale`. The factor 0.999 covers the
+ # rounding of the scale itself. Comparisons are false for NaN.
+ @inline function _first_order_within(out::NTuple{3,_BorisFirstOrder}, scale::T) where {T}
+@@ -684,11 +216,14 @@
+     dt::T,
+ ) where {T<:Union{Float32,Float64}}
+     _boris_accuracy_mode() || return false
++    # Without motion and electric field the exact result is zero, whatever the rotation.
++    all(iszero, (v..., E...)) && return true
+     qm, normal = _first_order_factor(factor)
+     inputs = map(_first_order, (v..., E..., B...))
+     out, parts = _boris_kick_parts(inputs..., qm, _first_order(dt))
+     h, kx, ky, kz = parts[1].value, parts[2].value, parts[3].value, parts[4].value
+-    (normal & (abs(h) >= floatmin(T) / eps(T)) & (parts[8].value <= one(T))) || return false
++    resolved = _first_order_product(h, qm.value, dt)
++    (normal & resolved & (parts[8].value <= one(T))) || return false
+     return _first_order_within(out, max(_boris_norm_lower(v), _boris_norm_lower((kx, ky, kz))))
+ end
+ 
+diff --git a/src/particles/relativistic_boris_accuracy.jl b/src/particles/relativistic_boris_accuracy.jl
+--- a/src/particles/relativistic_boris_accuracy.jl
++++ b/src/particles/relativistic_boris_accuracy.jl
+@@ -1,14 +1,13 @@
+ # Residual arithmetic for the one canonical relativistic Boris expression.
+-# This private payload is used only by that expression, in nearest/gradual
+-# IEEE arithmetic. Its DD tier reuses the existing priming residual owners.
+-struct _RelBorisBound{T<:Union{_RangeGuardedFloat,_DoubleFloat64}} <: Number
+-    center::T
++# This private payload is used only by that expression and the double-double
++# replay of the nonrelativistic one, in nearest/gradual IEEE arithmetic. It
++# reuses the existing priming residual owners.
++struct _RelBorisBound <: Number
++    center::_DoubleFloat64
+     radius::Float64
+ end
+ 
+-@inline _rel_boris_ball(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat} =
+-    ((Float64(a.center), 0.0), a.radius)
+-@inline _rel_boris_ball(a::_RelBorisBound{_DoubleFloat64}) = (a.center, a.radius)
++@inline _rel_boris_ball(a::_RelBorisBound) = (a.center, a.radius)
+ @inline _rel_boris_dd(x) = _RelBorisBound(_rel_prime_word(x), 0.0)
+ @inline _rel_boris_dd_ball(a::_RelPrimeBall) = _RelBorisBound(a[1], a[2])
+ @inline _rel_boris_valid(a) = _rel_prime_ball_valid(_rel_boris_ball(a))
+@@ -17,98 +16,41 @@
+ @inline _rel_boris_lower(a) =
+     max(0.0, prevfloat(_rel_prime_abs_lower(_rel_boris_ball(a)[1]) - a.radius))
+ 
+-@inline _rel_boris_constant(::Type{T}, x) where {T<:_RangeGuardedFloat} = _RelBorisBound(T(x), 0.0)
+-@inline _rel_boris_constant(::Type{_DoubleFloat64}, x) = _rel_boris_dd(x)
+-Base.one(::Type{_RelBorisBound{T}}) where {T} = _rel_boris_constant(T, 1)
++Base.one(::Type{_RelBorisBound}) = _rel_boris_dd(1)
+ 
+-@inline function Base.:+(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
+-    z = a.center + b.center
+-    residual = _eft_abs_sum_bound((Float64(a.center), Float64(b.center), -Float64(z)))
+-    return _RelBorisBound(z, _boris_sum_error(a.radius, b.radius, residual))
+-end
+-@inline Base.:-(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat} =
+-    _RelBorisBound(-a.center, a.radius)
+-@inline Base.:-(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T} = a + (-b)
+-
+-@inline function Base.:*(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
+-    z = a.center * b.center
+-    (_rel_boris_zero(a) || _rel_boris_zero(b)) && return _RelBorisBound(z, 0.0)
+-    x, y = Float64(a.center), Float64(b.center)
+-    product = _eft_two_product(x, y)
+-    residual = _eft_add_upper(_eft_abs_sum_bound((product..., -Float64(z))), nextfloat(0.0))
+-    return _RelBorisBound(z, _boris_product_error(x, y, a.radius, b.radius, residual))
+-end
+-
+-@inline function Base.:/(a::_RelBorisBound{T}, b::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
+-    z = a.center / b.center
+-    lower = _rel_boris_lower(b)
+-    lower > 0 || return _RelBorisBound(z, Inf)
+-    _rel_boris_zero(a) && return _RelBorisBound(z, 0.0)
+-    product = _eft_two_product(Float64(b.center), Float64(z))
+-    residual = _eft_add_upper(
+-        _eft_abs_sum_bound((Float64(a.center), -product[1], -product[2])),
+-        nextfloat(0.0),
+-    )
+-    numerator = _eft_add_upper(
+-        residual,
+-        _eft_add_upper(a.radius, _eft_mul_upper(abs(Float64(z)), b.radius)),
+-    )
+-    return _RelBorisBound(z, _eft_div_upper(numerator, lower))
+-end
+-
+-@inline function Base.sqrt(a::_RelBorisBound{T}) where {T<:_RangeGuardedFloat}
+-    z = sqrt(a.center)
+-    _rel_boris_zero(a) && return _RelBorisBound(z, 0.0)
+-    z > 0 || return _RelBorisBound(z, Inf)
+-    product = _eft_two_product(Float64(z), Float64(z))
+-    residual = _eft_add_upper(
+-        _eft_abs_sum_bound((Float64(a.center), -product[1], -product[2])),
+-        nextfloat(0.0),
+-    )
+-    # sqrt(A)-z = (A-z²)/(sqrt(A)+z), whose denominator is at least z.
+-    return _RelBorisBound(z, _eft_div_upper(_eft_add_upper(residual, a.radius), Float64(z)))
+-end
+-
+-@inline Base.:+(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64}) =
++@inline Base.:+(a::_RelBorisBound, b::_RelBorisBound) =
+     _rel_boris_dd_ball(_rel_prime_ball_add(_rel_boris_ball(a), _rel_boris_ball(b)))
+-@inline Base.:-(a::_RelBorisBound{_DoubleFloat64}) =
++@inline Base.:-(a::_RelBorisBound) =
+     _rel_boris_dd_ball(_rel_prime_ball_negate(_rel_boris_ball(a)))
+-@inline function Base.:*(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64})
++@inline Base.:-(a::_RelBorisBound, b::_RelBorisBound) = a + (-b)
++@inline function Base.:*(a::_RelBorisBound, b::_RelBorisBound)
+     (_rel_boris_zero(a) || _rel_boris_zero(b)) && return _rel_boris_dd(0)
+     return _rel_boris_dd_ball(_rel_prime_ball_mul(_rel_boris_ball(a), _rel_boris_ball(b)))
+ end
+-@inline function Base.:/(a::_RelBorisBound{_DoubleFloat64}, b::_RelBorisBound{_DoubleFloat64})
++@inline function Base.:/(a::_RelBorisBound, b::_RelBorisBound)
+     _rel_boris_lower(b) > 0 && _rel_boris_zero(a) && return _rel_boris_dd(0)
+     return _rel_boris_dd_ball(_rel_prime_ball_div(_rel_boris_ball(a), _rel_boris_ball(b)))
+ end
+-@inline Base.sqrt(a::_RelBorisBound{_DoubleFloat64}) =
++@inline Base.sqrt(a::_RelBorisBound) =
+     _rel_boris_zero(a) ? _rel_boris_dd(0) :
+     _rel_boris_dd_ball(_rel_prime_ball_sqrt(_rel_boris_ball(a)))
+ 
+ for operation in (:+, :-, :*, :/)
+     @eval begin
+-        @inline Base.$operation(a::_RelBorisBound{T}, b::Integer) where {T} =
+-            $operation(a, _rel_boris_constant(T, b))
+-        @inline Base.$operation(a::Integer, b::_RelBorisBound{T}) where {T} =
+-            $operation(_rel_boris_constant(T, a), b)
++        @inline Base.$operation(a::_RelBorisBound, b::Integer) = $operation(a, _rel_boris_dd(b))
++        @inline Base.$operation(a::Integer, b::_RelBorisBound) = $operation(_rel_boris_dd(a), b)
+     end
+ end
+ 
+-@inline function _rel_boris_factor(factor::_BorisSpeciesFactors, make)
+-    return make(factor.q) / make(factor.m)
+-end
+-@inline _rel_boris_factor(factor::Number, make) = make(factor)
++@inline _rel_boris_factor(factor::_BorisSpeciesFactors) =
++    _rel_boris_dd(factor.q) / _rel_boris_dd(factor.m)
++@inline _rel_boris_factor(factor::Number) = _rel_boris_dd(factor)
+ 
+ @inline function _rel_boris_distance(a, x)
+     isfinite(x) || return Inf
+     delta = _rel_prime_ball_sub(_rel_boris_ball(a), _rel_prime_ball(x))
+     return _eft_add_upper(_rel_prime_abs_upper(delta[1]), delta[2])
+ end
+-@inline function _rel_boris_distance(a::_RelBorisBound{T}, x::T) where {T<:_RangeGuardedFloat}
+-    isequal(a.center, x) && return a.radius
+-    isfinite(x) || return Inf
+-    return _eft_add_upper(_eft_abs_sum_bound((Float64(a.center), -Float64(x))), a.radius)
+-end
+ 
+ @inline function _rel_boris_norm(a)
+     squared = a[1] * a[1] + a[2] * a[2] + a[3] * a[3]
+@@ -241,19 +183,13 @@
+     return _boris_rel_batch_accuracy(h, factor, dt, c, vmax, emax, bmax, smin)
+ end
+ 
+-@inline function _rel_boris_scale_lower(values, initial, parts, ::Val{full}) where {full}
++@inline function _rel_boris_scale_lower(values, initial, parts)
+     electric = (parts[2], parts[3], parts[4])
+     gamma = _rel_boris_upper(parts[11])
+     isfinite(gamma) && gamma > 0 || return 0.0
+-    if full
+-        output_lower = _rel_boris_lower(_rel_boris_norm(values))
+-        initial_lower = _rel_boris_lower(_rel_boris_norm(initial))
+-        electric_lower = _rel_boris_lower(_rel_boris_norm(electric))
+-    else
+-        output_lower = maximum(_rel_boris_lower, values)
+-        initial_lower = maximum(_rel_boris_lower, initial)
+-        electric_lower = maximum(_rel_boris_lower, electric)
+-    end
++    output_lower = _rel_boris_lower(_rel_boris_norm(values))
++    initial_lower = _rel_boris_lower(_rel_boris_norm(initial))
++    electric_lower = _rel_boris_lower(_rel_boris_norm(electric))
+     lower = max(initial_lower, electric_lower)
+     divided = iszero(lower) ? 0.0 : max(0.0, prevfloat(lower / gamma))
+     return max(output_lower, divided)
+@@ -287,6 +223,8 @@
+     c::T,
+ ) where {T<:Union{Float32,Float64}}
+     _boris_accuracy_mode() || return false
++    # Without motion and electric field the exact result is zero, whatever the rotation.
++    all(iszero, (v..., E...)) && return true
+     floor = floatmin(T) / eps(T)
+     qm, normal = _first_order_factor(factor)
+     (normal & (c * c >= floor)) || return false
+@@ -305,37 +243,12 @@
+     )
+     h, kx, ky, kz, gm, _, _, _, t2, _, gf = map(x -> x.value, parts)
+     momentum = max(_boris_norm_lower(map(x -> x.value, initial)), _boris_norm_lower((kx, ky, kz)))
+-    ((abs(h) >= floor) & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
++    product = _first_order_product(h, qm.value, dt)
++    (product & (t2 <= one(T)) & (momentum <= 16 * abs(c) * min(gm, gf))) || return false
+     speed = _boris_norm_lower(map(x -> x.value, out))
+     return _first_order_within(out, max(speed, momentum / gf))
+ end
+ 
+-# Radius around the actual historical initial gamma, from the original v,c.
+-@inline function _boris_rel_accuracy_native(out, ginit::T, v, E, B, factor, dt::T, c::T) where {T}
+-    _boris_accuracy_mode() || return false
+-    all(isfinite, (v..., E..., B..., _boris_factor_operands(factor)..., dt, c)) || return false
+-    # Retain the existing gamma-ball input proof. Binary scaling outside
+-    # this window needs a separate scaled-input loss bound, not an assumption.
+-    all(_rel_prime_dd_operand, (v..., c)) || return false
+-    gamma = _rel_prime_gamma_ball(v, c)
+-    _rel_prime_ball_valid(gamma) || return false
+-    G = _RelBorisBound(ginit, _rel_boris_distance(_rel_boris_dd_ball(gamma), ginit))
+-    make(x) = _RelBorisBound(x, 0.0)
+-    initial = map(x -> G * make(x), v)
+-    fields = map(make, (E..., B...))
+-    coefficient = _rel_boris_factor(factor, make)
+-    C = make(c)
+-    values, parts = _boris_rel_momentum(initial..., fields..., coefficient, make(dt), C * C)
+-    # The adapter must preserve every native operation, including literal
+-    # promotion and the original three-term addition order.
+-    isequal(map(x -> x.center, values), out) || return false
+-    return _rel_boris_accuracy_ok(
+-        out,
+-        values,
+-        _rel_boris_scale_lower(values, initial, parts, Val(false)),
+-    )
+-end
+-
+ # This is a bounded, residual-certified repair; the inherited extreme replay
+ # remains separate. Each value has an enclosure, not an assumed DD error bound.
+ @noinline function _boris_rel_dd_attempt(out::NTuple{3,T}, v, E, B, factor, dt::T, c::T) where {T}
+@@ -348,12 +261,12 @@
+     G = _rel_boris_dd_ball(gamma)
+     initial = map(x -> G * _rel_boris_dd(x), v)
+     fields = map(_rel_boris_dd, (E..., B...))
+-    coefficient = _rel_boris_factor(factor, _rel_boris_dd)
++    coefficient = _rel_boris_factor(factor)
+     C = _rel_boris_dd(c)
+     values, parts =
+         _boris_rel_momentum(initial..., fields..., coefficient, _rel_boris_dd(dt), C * C)
+     all(_rel_boris_valid, (initial..., values..., parts...)) || return out, false
+-    lower = _rel_boris_scale_lower(values, initial, parts, Val(true))
++    lower = _rel_boris_scale_lower(values, initial, parts)
+     _supported_relativistic_output(out, c) &&
+         _rel_boris_accuracy_ok(out, values, lower) &&
+         return out, true
+diff --git a/test/particles/boris_accuracy.jl b/test/particles/boris_accuracy.jl
+--- a/test/particles/boris_accuracy.jl
++++ b/test/particles/boris_accuracy.jl
+@@ -7,20 +7,39 @@
+ 
+ exact_ratio(factor) = factor isa Number ? Q(factor) : Q(factor.q) / Q(factor.m)
+ 
++"Arithmetic that notes each result."
++struct Recorder <: H._ScalarOps
++    results::Vector{Any}
++end
++note(ops, x) = last(push!(ops.results, x))
++H._scalar_add(ops::Recorder, a, b) = note(ops, a + b)
++H._scalar_sub(ops::Recorder, a, b) = note(ops, a - b)
++H._scalar_mul(ops::Recorder, a, b) = note(ops, a * b)
++H._scalar_div(ops::Recorder, a, b) = note(ops, a / b)
++
++"The results of the 48 operations of a kick."
++function operations(a...)
++    ops = Recorder([])
++    H._boris_kick_parts(a..., ops)
++    x = ops.results
++    # Rational numbers add the three squares, number 12 to 14, in one unreported call.
++    length(x) == 48 || splice!(x, 15:14, [x[12] + x[13], x[12] + x[13] + x[14]])
++    return x
++end
++
+ # The public function takes the rounded quotient q/m. The particle push keeps the original
+ # charge and mass and asks the certificates first.
+ function check_kick(v::NTuple{3,T}, E, B, factor, dt::T) where {T}
+     a, qm = (v..., E..., B...), H._boris_native_factor(factor)
+-    plain, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
++    plain, parts = H._boris_kick_parts(a..., qm, dt)
+     exact = exact_kick(v, E, B, exact_ratio(factor), dt)
+     factor isa Number && return check_update(boris_kick(a..., qm, dt), plain, exact)
+     scales = H._boris_batch_scales(v, E, B, parts[1], 1:1)
+     batch, bound = H._boris_batch_admission(parts[1], factor, dt, scales...)
+     @test !batch || maximum(abs, plain) <= bound
+     first_order = H._boris_first_order_accurate(v, E, B, factor, dt)
+-    scalar = H._boris_accuracy_scalar(plain, parts, nodes, v, E, B, factor, dt)
+     kick = H._kick_eval(Val(true), a..., factor, dt)
+-    return check_update(kick, plain, exact; batch, first_order, scalar)
++    return check_update(kick, plain, exact; batch, first_order)
+ end
+ 
+ const FLOATS = (Float16, Float32, Float64)
+@@ -38,7 +57,7 @@
+         # The fast certificates admit ordinary steps, or the push would lose its speed.
+         admitted = count(case -> case.first_order, cases)
+         @test angle > 1 || admitted >= 0.98count(case -> case.good, cases)
+-        @test angle > 0.001 || all(case -> case.batch && case.scalar, cases[1:3:end])
++        @test angle > 0.001 || all(case -> case.batch, cases[1:3:end])
+     end
+ end
+ 
+@@ -70,9 +89,13 @@
+         end
+         # Subnormal velocities, equal subnormal charge and mass, no charge and no time step.
+         check(1, 1, (3quantum, 5quantum, 7quantum), z, (1, 1, 0.5), 1)
++        # The first-order certificate admits the last two, which are exact.
+         for (q, m, dt) in ((quantum, quantum, 1), (0, 1, 1), (1, 1, 0))
+-            @test check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt).kept
++            case = check(q, m, (0.5, 0.25, 1), (1, 2, 3), (1, 1, 1), dt)
++            @test case.kept && case.first_order == iszero(q * dt)
+         end
++        # A particle at rest without an electric field does not notice a turn by 2atan(5/2).
++        @test check(1, 1, z, z, (3, 0, 4), 1).first_order
+         # Input that is not finite spreads as in the plain formula.
+         @test all(isnan, boris_kick(T.((NaN, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1))...))
+         @test all(isnan, boris_kick(T.((1, 1, 1, 1, 1, 1, 0, 0, 0, Inf, 1))...))
+@@ -110,18 +133,14 @@
+             a = (v..., E..., B...)
+             for factor in (species(q, m), q / m, species(zero(T), m))
+                 qm, ratio = H._boris_native_factor(factor), exact_ratio(factor)
+-                _, parts, nodes = H._boris_kick_parts(a..., qm, dt, Val(true))
+-                exact = last(H._boris_kick_parts(Q.(a)..., ratio, Q(dt), Val(true)))
+-                errors = [abs(Q(x) - y) for (x, y) in zip(nodes, exact)]
++                plain, exact = operations(a..., qm, dt), operations(Q.(a)..., ratio, Q(dt))
++                errors = [abs(Q(x) - y) for (x, y) in zip(plain, exact)]
+                 below(x, limits) = all(((e, l),) -> isfinite(l) && e <= Q(l), zip(x, limits))
+-                _, coefficient, truezero = H._boris_coefficient(factor, dt, parts[1])
+-                radii = H._boris_scalar_radii(nodes, v, E, B, coefficient, truezero)
+-                @test below(errors, radii)
+-                # An operation with a zero operand has no error.
+-                @test all(((x, r),) -> !iszero(x) || iszero(r), zip(exact, radii))
++                # The second operation gives the factor h = q dt/2m.
++                _, coefficient, _ = H._boris_coefficient(factor, dt, plain[2])
+                 largest = map(x -> maximum(abs, x), (v, E, B))
+-                bounds = H._boris_batch_bounds(parts[1], factor, dt, largest..., coefficient)
+-                @test below(abs.(Q.(nodes)), first.(bounds)) && below(errors, last.(bounds))
++                bounds = H._boris_batch_bounds(plain[2], factor, dt, largest..., coefficient)
++                @test below(abs.(Q.(plain)), first.(bounds)) && below(errors, last.(bounds))
+             end
+         end
+     end
+@@ -156,9 +175,10 @@
+         @test H._boris_norm_lower(sqrt(low) .* T.((3, 0, 4))) ≈ 5sqrt(low)
+         @test H._boris_norm_lower(sqrt(low) .* T.((0, 0.99, 0))) == 0
+         # The charge and the quotient need all their digits, and the quotient must be finite.
++        # No charge at all is exact.
+         usable(q, m) = last(H._first_order_factor(species(T(q), T(m))))
+         @test usable(low, 1) && !usable(low / 2, 1 / 4) && !usable(2low, 4)
+-        @test usable(high, 1) && !usable(high, 1 / 128)
++        @test usable(high, 1) && !usable(high, 1 / 128) && usable(0, 1)
+     end
+ end
+ 
+@@ -193,7 +213,7 @@
+         @test H._boris_upper_div(bad, 1.0) == Inf
+         @test H._boris_lower_difference(1.0, bad) == H._boris_lower_product(bad, 1.0) == 0
+     end
+-    @test H._boris_upper_div(1.0, 0.0) == H._boris_reciprocal_error(floatmax(), 0.0, 0.0) == Inf
++    @test H._boris_upper_div(1.0, 0.0) == Inf
+     @test H._boris_upper_add(0.0, 1.0) == H._boris_upper_add(1.0, 0.0) == 1
+     @test H._boris_lower_difference(1.0, 0.0) == 1 && H._boris_lower_difference(1.0, 2.0) == 0
+     @test H._boris_upper_mul(0.0, 1.0) == H._boris_upper_div(0.0, 1.0) == 0
+diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/relativistic_boris_accuracy.jl
+--- a/test/particles/relativistic_boris_accuracy.jl
++++ b/test/particles/relativistic_boris_accuracy.jl
+@@ -40,14 +40,13 @@
+     a, h = (v..., E..., B...), factor.qm * dt / 2
+     plain, _, _, _, _, gamma = H._boris_rel_parts(a..., factor.qm, dt, c, Val(true), Val(true))
+     first_order = H._boris_rel_first_order_accurate(gamma, v, E, B, factor, dt, c)
+-    residual = H._boris_rel_accuracy_native(plain, gamma, v, E, B, factor, dt, c)
+     scales = H._boris_batch_scales(v, E, B, h, 1:1)
+     batch = H._boris_rel_batch_admission(h, factor, dt, c, scales...)
+     exact = exact_relativistic_kick(v, E, B, factor, dt, c)
+     replayed, resolved = H._boris_rel_dd_attempt(plain, v, E, B, factor, dt, c)
+     @test !resolved || accurate(replayed, exact...)
+     out = H._boris_rel(a..., factor, dt, c)
+-    return (; check_update(out, plain, exact; first_order, residual, batch)..., resolved)
++    return (; check_update(out, plain, exact; first_order, batch)..., resolved)
+ end
+ 
+ # A half step back in time with its certificate, for a population of one particle. The plain
+@@ -105,7 +104,6 @@
+         # The certificates admit ordinary steps, or the push would lose its speed.
+         good = count(case -> case.good, cases)
+         @test angle > 1 || count(case -> case.first_order, cases) >= 0.9good
+-        @test kick > 0.01 || speed > 0.7 || count(case -> case.residual, cases) > 7
+     end
+     # The certificate for a whole population admits a free flight, and particles at rest whose
+     # kick is half the smallest number.
+@@ -144,11 +142,11 @@
+             a = (v, E, B, species(q, m), dt, ldexp(one(T), 70))
+             @test !check_kick(a...).kept && check_priming(a...).rounded
+         end
+-        # No charge, no time step, and components that vanish exactly.
++        # No charge, no time step, no velocity and force, and components that vanish exactly.
+         v, z = T.((2.9, 0, 0)), T.((0, 0, 0))
+-        for (q, dt) in ((0, 1), (1, 0))
+-            a = (v, T.((1, 2, 3)), T.((1, 1, 1)), species(T(q), one(T)), T(dt), T(3))
+-            @test check_kick(a...).good && check_priming(a...).rounded
++        for (q, dt, velocity, E) in ((0, 1, v, (1, 2, 3)), (1, 0, v, (1, 2, 3)), (1, 1, z, z))
++            a = (velocity, T.(E), T.((3, 0, 4)), species(T(q), one(T)), T(dt), T(3))
++            @test check_kick(a...).first_order && check_priming(a...).rounded
+         end
+         back = H._rel_prime_repair(v, v, T.((1, 0, 0)), z, species(one(T), one(T)), one(T), T(3))
+         @test back[2:3] === (zero(T), zero(T))
+@@ -166,7 +164,7 @@
+         function certificates()
+             kick = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
+             back = check_priming(still, still, still, a...)
+-            return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
++            return (kick.first_order, kick.batch, kick.resolved, back.batch)
+         end
+         @test all(certificates()) && !any(while_flushing(certificates))
+     end
+@@ -188,10 +186,8 @@
+     @test H._rel_prime_repair(z, z, (Inf, 0.0, 0.0), z, unit, 1.0, 1.0) === z
+ end
+ 
+-# Enclosed numbers have one word, or two words of which the second is a rounding error.
+-const DOUBLE = H._DoubleFloat64
+-enclosed(::Type{T}, x, radius) where {T<:AbstractFloat} = H._RelBorisBound(T(x), radius)
+-enclosed(::Type{DOUBLE}, x, radius) = H._RelBorisBound((x, eps(x) / 3), radius)
++# Enclosed numbers have two words, of which the second is a rounding error.
++enclosed(x, radius) = H._RelBorisBound((x, eps(x) / 3), radius)
+ center(x) = sum(Q, x.center)
+ 
+ # The radius holds the exact results for both ends of each operand, and hardly more.
+@@ -203,38 +199,36 @@
+ end
+ 
+ @testset "Every operation on enclosed numbers is sound and sharp" begin
+-    for T in (Float32, Float64, DOUBLE)
+-        rng = Xoshiro(4)
+-        # Radii far above the rounding errors, or none.
+-        wide = T === DOUBLE ? 1e-20 : 1e-3
+-        for (r, s) in ((0, 0), (wide, 0), (0, wide), (wide, wide)), _ = 1:20
+-            x, y = randn(rng, 2) .* exp2.(4 .* randn(rng, 2))
+-            a, b = enclosed(T, x, r * abs(x)), enclosed(T, y, s * abs(y))
+-            # The error of two rounded words is only bounded by the sum of several parts.
+-            slack = T === DOUBLE && r == s == 0 ? 10 : 1.01
+-            foreach(operation -> check_enclosure(operation, a, b; slack), (+, -, *, /))
+-            # The bound of a root divides by one root in place of the sum of two.
+-            check_enclosure(sqrt, enclosed(T, abs(x), r * abs(x)); slack = 2slack)
+-        end
+-        for _ = 1:20
+-            x = 1 + rand(rng)
+-            check_enclosure(u -> (5 - 2 / (1 + u * u)) * 3 / 7, enclosed(T, x, wide * x))
+-        end
+-        exact, hole = enclosed(T, 0.0, 0.0), enclosed(T, 1.0, 1.0)
+-        # A quotient or a root of numbers that may vanish has no bound. An exact zero has.
+-        @test !H._rel_boris_valid(hole / hole) && !H._rel_boris_valid(sqrt(exact + hole - hole))
+-        for z in (exact / enclosed(T, 1.0, 0.5), exact * enclosed(T, 1.0, Inf), sqrt(exact))
+-            @test center(z) == z.radius == 0
+-        end
+-        # Distances and lengths include the radius.
+-        x, near = enclosed(T, -1.0, 0.25), T === DOUBLE ? Float64 : T
+-        @test H._rel_boris_distance(x, near(-1.5)) ≈ 0.75 && H._rel_boris_lower(x) ≈ 0.75
+-        @test H._rel_boris_distance(x, near(Inf)) == Inf && H._rel_boris_upper(x) ≈ 1.25
+-        @test H._rel_boris_distance(x, near(-1)) ≈ 0.25 && H._rel_boris_lower(hole) == 0
++    rng = Xoshiro(4)
++    # Radii far above the rounding errors, or none.
++    wide = 1e-20
++    for (r, s) in ((0, 0), (wide, 0), (0, wide), (wide, wide)), _ = 1:20
++        x, y = randn(rng, 2) .* exp2.(4 .* randn(rng, 2))
++        a, b = enclosed(x, r * abs(x)), enclosed(y, s * abs(y))
++        # The error of two rounded words is only bounded by the sum of several parts.
++        slack = r == s == 0 ? 10 : 1.01
++        foreach(operation -> check_enclosure(operation, a, b; slack), (+, -, *, /))
++        # The bound of a root divides by one root in place of the sum of two.
++        check_enclosure(sqrt, enclosed(abs(x), r * abs(x)); slack = 2slack)
+     end
++    for _ = 1:20
++        x = 1 + rand(rng)
++        check_enclosure(u -> (5 - 2 / (1 + u * u)) * 3 / 7, enclosed(x, wide * x))
++    end
++    exact, hole = H._rel_boris_dd(0), enclosed(1.0, 1.0)
++    # A quotient or a root of numbers that may vanish has no bound. An exact zero has.
++    @test !H._rel_boris_valid(hole / hole) && !H._rel_boris_valid(sqrt(exact + hole - hole))
++    for z in (exact / enclosed(1.0, 0.5), exact * enclosed(1.0, Inf), sqrt(exact))
++        @test center(z) == z.radius == 0
++    end
++    # Distances and lengths include the radius.
++    ball = enclosed(-1.0, 0.25)
++    @test H._rel_boris_distance(ball, -1.5) ≈ 0.75 && H._rel_boris_lower(ball) ≈ 0.75
++    @test H._rel_boris_distance(ball, Inf) == Inf && H._rel_boris_upper(ball) ≈ 1.25
++    @test H._rel_boris_distance(ball, -1.0) ≈ 0.25 && H._rel_boris_lower(hole) == 0
+     # Products near the smallest number lose their rounding error.
+-    for T in (Float64, DOUBLE), k = 1:20
+-        small, large = map(n -> enclosed(T, ldexp(1 + k / 21, n), 0.0), (-530, 530))
++    for k = 1:20
++        small, large = map(n -> enclosed(ldexp(1 + k / 21, n), 0.0), (-530, 530))
+         check_enclosure(*, small, small)
+         check_enclosure(/, small, large)
+         check_enclosure(sqrt, small * small; slack = 20)
