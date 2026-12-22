@@ -277,6 +277,7 @@ end
     @test isempty(differences(saved_state(step!(st, species, 0), species), before))
     step!(st, species, 1 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
+    check_stale_particles(st, species)
     # A charge at the center of the box feels no force until it has moved.
     for (message, x) in ("first kick is nonfinite" => 0.5, "final kick is nonfinite" => 1)
         heavy = [population(1e100, 1e-200, [1], [[x, 1]], [[0.25, 0, 0]])]
@@ -290,8 +291,6 @@ end
             (_, species) -> species[1].weight = copy(species[1].weight),
         "particle count changed" =>
             (_, species) -> foreach(a -> push!(a, a[1]), H._sce_particle_arrays(species[1])),
-        "original q/m differ from construction" =>
-            (st, species) -> (species[1].q = 2; init!(st, species)),
         "population count differs" => (_, species) -> pop!(species),
         "binding metadata changed" => (st, _) -> pop!(st._counts),
         "public potential storage changed" => (st, _) -> st.phi = zeros(5),
@@ -299,11 +298,24 @@ end
             (st, _) -> foreach(phi -> fill!(phi, NaN), (st.phi, st._state.phi)),
         "immutable configuration changed" => (st, _) -> st.maxiter = 5,
         "physical mesh binding changed" => (st, _) -> st.mesh = H._camr_rebuild(st.mesh),
-        "already has an active operation" => (st, _) -> st._busy[] = true,
     )
         st, species = model()
-        @test_throws message (change!(st, species); step!(st, species, 1 / 4))
+        change!(st, species)
+        @test_throws message step!(st, species, 1 / 4)
+        @test_throws message H._checkpoint_state(st, species)
     end
+    st, species = model()
+    limits = (; refine_threshold = 1.0, coarsen_threshold = 0.0, max_level = 1)
+    check_busy(
+        st,
+        species,
+        () -> regrid!(st, species, st.mesh),
+        () -> adapt!(st, species; limits...),
+        () -> composite_electric_field(st, (1.0, 1.0)),
+    )
+    st, species = model()
+    species[1].q = 2
+    @test_throws "original q/m differ from construction" init!(st, species)
     new = build((:grounded, :grounded), pair())
     @test_throws "call init! before" step!(new, new._owners, 1 / 4)
 end

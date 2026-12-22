@@ -101,6 +101,11 @@ end
             "family/schema/configuration" => put(2, :schema_version),
             "ordinary exact-type Vectors" => put(E -> Float32.(E), :current, :E),
             "ordinary ordered particle records" => put((), :current, :species),
+            "ordinary Vector particles" => put(
+                x -> [merge(p, (; weight = view(p.weight, :))) for p in x],
+                :current,
+                :species,
+            ),
             "unsupported physical step report" => put(0, :current, :last_report),
             "numerical policy differs" => put(5, :current, :configuration, :nbase),
             "immutable canonical tuple" => put(collect, :current, :configuration, :refinements),
@@ -149,6 +154,7 @@ end
             H._restore_checkpoint_state!(st, species, state)
         end
     end
+    check_stale_particles(st, species)
     H._restore_checkpoint_state!(st, species, start)
     @test isempty(differences(saved_state(st, species), saved_state(model()...)))
 end
@@ -175,7 +181,6 @@ end
         return st._components[1] = H._sce_particle_arrays(species[1])
     end
     for (message, change!) in (
-        "already has an active operation" => (st, _) -> st._busy[] = true,
         "population count changed" => (_, species) -> pop!(species),
         "component binding layout changed" => (st, _) -> st._components[1] = (),
         "no longer match their epoch" => (st, _) -> st.E = copy(st.E),
@@ -190,7 +195,16 @@ end
         st, species = model()
         change!(st, species)
         @test_throws message step!(st, species, 1 / 4)
+        @test_throws message H._checkpoint_state(st, species)
     end
+    check_busy(
+        st,
+        species,
+        () -> regrid!(st, species, FINE),
+        () -> adapt!(st, species; threshold = 1.0),
+    )
+    st, none = model([ParticleSet{1,Float64}(0)])
+    @test step!(st, none, 1 / 4).initial_energy == 0
     unready = ion()
     check_inputs(
         "call init! before dynamic composite" => () -> step!(build(unready), unready, 1 / 4),

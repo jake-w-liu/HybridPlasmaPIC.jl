@@ -143,4 +143,13 @@ end
     @test_throws "dielectric material regions changed" step!(st, species, 1 / 16)
     pop!(regions)
     @test_throws "dielectric material region inventory changed" step!(st, species, 1 / 16)
+    st._busy[] = true
+    for change! in (
+        () -> set_neumann_flux!(st, species, nothing),
+        () -> set_electrode_corners!(st, species, nothing),
+        () -> set_electrostatic_boundary_profiles!(st, species, nothing, nothing),
+        () -> set_dielectric_permittivity!(st, species, 3),
+    )
+        @test_throws "already has an active operation" change!()
+    end
 end

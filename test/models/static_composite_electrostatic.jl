@@ -105,6 +105,8 @@ end
             "residuals do not match current fields" => put(1, :last_report, :max_gauss_residual),
         ],
     )
+    # A file names the type and the bits of each parameter.
+    @test H._sce_ieee_config(1.5f0) == (Float32, 0x3fc00000)
 end
 
 @testset "Invalid input, steps and changes from outside are refused" begin
@@ -122,25 +124,39 @@ end
     )
         check_rejected(() -> step!(st, species, h), message, st, species)
     end
-    flushed() = without_subnormals(() -> step!(st, species, 1 / 4))
-    check_rejected(flushed, "nearest rounding and gradual underflow", st, species)
+    saved = H._checkpoint_state(st, species)
+    for operation in (
+        () -> step!(st, species, 1 / 4),
+        () -> init!(st, species),
+        () -> H._restore_checkpoint_state!(st, species, saved),
+    )
+        flushed() = without_subnormals(operation)
+        check_rejected(flushed, "nearest rounding and gradual underflow", st, species)
+    end
     step!(st, species, 3 / 4)
     check_rejected(() -> step!(st, species, 1 / 8), "fixed after first success", st, species)
     live = merge(H._checkpoint_state(st, species), (; st.E))
     check_rejected("detached from live/private storage", st, species) do
         H._restore_checkpoint_state!(st, species, live)
     end
+    check_stale_particles(st, species)
+    push!(st.E, 0)
+    @test_throws "field/history sizes changed" H._restore_checkpoint_state!(st, species, saved)
+    # Half of the smallest number is no floating-point number, but a step can still use it.
+    st, none = model([ParticleSet{1,Float64}(0)])
+    step!(st, none, nextfloat(0.0))
+    @test (st.time[], st.step[]) == (nextfloat(0.0), 1)
 
+    share!(species) = species[1].v = species[1].v[[1, 2, 2]]
     for (message, change!) in (
         "species count is constructor-bound" => (st, species) -> pop!(species),
-        "original q/m are constructor-bound" =>
-            (st, species) -> (species[1].q = 2; init!(st, species)),
         "order/identity changed" => (st, species) -> species[1] = deepcopy(species[1]),
         "component identity changed" => (st, species) -> species[1].weight = [1.0],
         "particle count changed" =>
             (st, species) -> foreach(a -> push!(a, a[1]), H._sce_particle_arrays(species[1])),
         "sources/provenance changed" => (st, species) -> species[1].weight[1] = 2,
-        "storage must be independent" => (st, species) -> species[1].v = species[1].v[[1, 2, 2]],
+        "storage must be independent" => (st, species) -> share!(species),
+        "storage must be independent" => (st, _) -> share!(st._binding[].candidates),
         "field/history sizes changed" => (st, _) -> push!(st.E, 0),
         "composite binding storage changed" => (st, _) -> pop!(st._binding[].counts),
         "ownership-bin storage changed" => (st, _) -> pop!(st._binding[].bins.species),
@@ -149,22 +165,32 @@ end
         "unadvanced composite clock/current/report" => (st, _) -> st.last_dt[] = 1 / 4,
     )
         st, species = model()
-        @test_throws message (change!(st, species); step!(st, species, 1 / 4))
+        change!(st, species)
+        @test_throws message step!(st, species, 1 / 4)
+        @test_throws message H._checkpoint_state(st, species)
     end
-    refuse(change!; options...) = () -> (s = pair(); change!(s); model(s; options...))
+    st, species = model()
+    species[1].q = 2
+    @test_throws "original q/m are constructor-bound" init!(st, species)
+    refuse(change!; options...) = () -> (s = pair(); change!(s); build(s; options...))
+    solve(change!) = () -> (s = pair(); change!(s); model(s))
     # The field of 5e299 adds 2.5e292 to the largest speed, whose last place is worth 2e292.
     fast = pair()
     fast[1].q, fast[1].weight[1], fast[1].v[1][1] = 1e303, 1e-3, floatmax()
     check_inputs(
         "call init! before" => () -> step!(build(pair()), pair(), 1 / 4),
         "ordinary Vector particles" => () -> build([ParticleSet{1,Float32}(0)]),
+        "offset arrays are not supported" => () -> H._sce_population_storage(
+            view(pair(), Base.IdentityUnitRange(2:2)),
+            Float64,
+        ),
         "background_charge must be finite" => refuse(identity; background_charge = NaN),
         "weights must be finite and nonnegative" => refuse(s -> s[1].weight[1] = -1),
         "positions and velocities must be finite" => refuse(s -> s[1].v[1][1] = NaN),
         "stored-zero transverse velocities" => refuse(s -> s[1].v[2][1] = 1),
         "strictly inside (0,L)" => refuse(s -> s[1].x[1][1] = 8),
-        "electric field materialization" => refuse(s -> (s[1].q = 1e200; s[1].weight[1] = 1e200)),
-        "potential materialization" => refuse(s -> s[1].weight[1] = 1e308),
+        "electric field materialization" => solve(s -> (s[1].q = 1e200; s[1].weight[1] = 1e200)),
+        "potential materialization" => solve(s -> s[1].weight[1] = 1e308),
         "kick must round finite" => () -> step!(model(fast)..., 1e-310),
     )
 end

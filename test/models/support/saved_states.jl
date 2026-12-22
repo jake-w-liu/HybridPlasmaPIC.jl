@@ -26,3 +26,32 @@ function (change::Put)(x, depth = 1)
     x isa Tuple && return Tuple(fields)
     return x isa NamedTuple ? NamedTuple{names}(Tuple(fields)) : typeof(x)(fields...)
 end
+
+# A restart replaces the old particles. Their number and values do not matter.
+function check_stale_particles(st, species)
+    saved = H._checkpoint_state(st, species)
+    foreach(a -> push!(a, a[1]), H._sce_particle_arrays(species[1]))
+    species[1].weight .= NaN
+    H._restore_checkpoint_state!(st, species, saved)
+    @test isempty(differences(contents(H._checkpoint_state(st, species)), contents(saved)))
+end
+
+# While one call uses the model, every other call must fail.
+function check_busy(st, species, operations...)
+    st._busy[], path = true, tempname()
+    for operation in (
+        () -> init!(st, species),
+        () -> step!(st, species, 1 / 4),
+        () -> composite_electrostatic_diagnostics(st, species),
+        () -> patch_electric_field(st, 1),
+        () -> save_checkpoint(path, st, species),
+        () -> archive_run(path, st, species; rng_seed = 1),
+        () -> load_checkpoint!(st, species, path),
+        () -> load_archive!(st, species, path),
+        () -> H._checkpoint_state(st, species),
+        () -> H._restore_checkpoint_state!(st, species, nothing),
+        operations...,
+    )
+        @test_throws "already has an active operation" operation()
+    end
+end
