@@ -223,10 +223,11 @@ reinterpreted as hidden momentum.
   `test/particles/relativistic_boris_accuracy.jl` do the same for the kicks.
   Relativistic priming is compared with a 512-bit reference: up to `β² = 1/2`
   within four ulps, and beyond it with the reference, rounded once.
-- `test/test_native_device_factors.jl`, `test/test_model_factor_admission.jl`
-  and `test/io/checkpoint.jl` cover factor admission and checkpoint
-  factor checks. `test/models/empic.jl` covers the rollback of a step in which a
-  particle reaches the speed of light.
+- `test/models/hybrid_pic.jl` and `test/models/electrostatic.jl` step ions whose
+  ratio of charge and mass leaves the number range. `test/test_native_device_factors.jl`
+  and `test/io/checkpoint.jl` cover the factors on devices and in checkpoints.
+  `test/models/empic_restart.jl` covers the rollback of a step in which a particle
+  reaches the speed of light.
 - The manual workflow **Relativistic normal accuracy observation**
   (`.github/workflows/relativistic-normal-diagnostic.yml`, latest stable
   Julia 1.x) runs `.github/diagnostics/relativistic_normal_accuracy.jl`. It compares

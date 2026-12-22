@@ -313,11 +313,10 @@ The banded path remains available to coupled states constructed with
 `extended_spectral_range=true`. Existing schemas 4–11 replay their original
 transforms and work counts.
 
-Tests: `test/test_empic.jl` (Maxwell range, scaled bands, projection, continuity
-diagnostic, current correction), `test/test_empic1d.jl`,
-`test/test_empic_nyquist_range.jl`, `test/test_empic_legacy_current_mode.jl`,
-`test/test_empic_charge_combination.jl`, `test/test_empic_current_combination.jl`
-and `test/test_empic_charge_conservation.jl`.
+Tests: `test/models/full_pic.jl` (field equations, projection, current correction,
+continuity diagnostic, total charge and field energy with numbers of every size),
+`test/models/empic.jl` (one light wave, one step of scattered particles and extreme
+units) and `test/models/empic_species.jl` (charges and currents of several species).
 
 ### Cancellation in the range fallback
 
@@ -342,9 +341,10 @@ places for the grid size, wave-number and timestep gain and, in the residual,
 a small density denominator. This is a finite-precision method. Exact rounding
 at an arbitrary tie or overflow threshold is unproven. The ordinary FFTW
 path, grids with Gaussian-integer roots only and coupled schemas 4–11
-keep their existing transforms. The [regressions](../test/test_empic_integer_fft.jl)
-exercise displaced impulses, including prime lengths, and the analytical
-5×5 projection against the original `64eps(T)*norm(J_ref, Inf) + qmin/2` target.
+keep their existing transforms. [Their test](../test/models/empic_integer_fft.jl)
+compares transforms of rational numbers with direct sums, for each kind of axis
+length. [The field tests](../test/models/full_pic.jl) compare the projection, the
+current correction and the residual with exact results.
 
 The `electromagnetic-continuity` workflow also runs the
 [complete-call campaign](../benchmark/empic_continuity.jl). Ordinary planar
@@ -413,16 +413,12 @@ allocated 14,452,816–95,610,504 bytes.
 
 ## Tests
 
-- `test/test_empic_species.jl`: store admission, fixed rows, summed current,
-  legacy equivalence, staged rollback, checkpoint/archive and strided restore.
-- `test/test_empic1d_species.jl`: planar references, continuity, rollback,
-  checkpoint/archive, dividing schedules and schema-1 migration.
-- `test/test_empic_species_schedule.jl`: dividing schedules against a rational
-  Boris oracle, all-fast equivalence, setters and schema-1 migration.
-- `test/test_empic_persistent_schedule.jl`: persistent calendar, adaptive
-  sampling, all-row current, rollback and schema 3.
-- `test/test_empic_relativistic_species.jl`: relativistic moments, fast phases,
-  continuity and rollback.
+- `test/models/empic_species.jl`: exact motion, energy and momentum of uniform
+  beams with common, dividing, persistent and adaptive intervals, agreement with
+  the scalar model, summed current, restarts of schemas 1–3, rejected steps and
+  rejected collections.
+- `test/models/empic_schedule_planning.jl`: cost, feasibility and limits of a
+  planned dividing schedule.
 
 ## Limits
 

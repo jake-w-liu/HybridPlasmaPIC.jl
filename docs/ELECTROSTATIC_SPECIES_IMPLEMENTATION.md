@@ -83,7 +83,7 @@ The integrator is explicit leapfrog: energy converges with `dt`, but exact
 discrete energy conservation is not claimed. No timing or performance claim is
 made.
 
-Tests: `test/test_electrostatic_species.jl` (charge and neutrality, cold-mode
-convergence, failure staging, storage, variable-step checkpoint continuation)
-and `test/test_electrostatic_species_diversity.jl` (three charged species,
-particle growth).
+Tests: `test/models/electrostatic.jl` compares the field with sums of exact waves
+and the scalar and collection models with a second leapfrog, for steps of
+different length. It also checks charge, momentum and energy, pushes with numbers
+of every size, restarts, and that a refused step changes nothing.

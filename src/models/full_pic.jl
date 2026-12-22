@@ -73,13 +73,9 @@
 # the middle substep with the whole-dt_ion drift lumped the ion current into one
 # substep and left the others time-inconsistent → the earlier 1st-order behavior.]
 #
-# Verified oracles (test_empic1d.jl):
-#   (1) transverse EM-wave dispersion ω² = ω_pe² + c²k² (≥2 k values, <3%);
-#   (2) charge conservation max|ρ^{n+1}−ρ^n + dt ∂xJx|/scale < 1e-10;
-#   (3) total energy bounded over the run;
-#   (4) mobile ions leave the high-frequency EM dispersion unchanged (<3%);
-#   (5) n_sub=1 vs n_sub=2 agree on the dispersion (convergence, few %);
-#   (6) a v≈0.9c relativistic electron beam does not blow up the field energy.
+# Tests: test/models/empic.jl compares a light wave with its exact discrete dispersion relation
+# and one step of scattered particles with the discrete equations, with and without mobile ions.
+# test/models/full_pic.jl checks the field equations with numbers of every size.
 
 mutable struct _EMPICSpeciesSchedule{T}
     stride::Vector{Int}
