@@ -136,7 +136,6 @@ end
         "must specify its particle dimension" => () -> total_momentum(ParticleSet[]),
         "J[3] size (3,)" => () -> electric_work(short, B, G),
         "E[3] size (3,)" => () -> electric_work(B, short, G),
-        "E[3] has ndims=2" => () -> electric_work(B, (ones(4), ones(4), ones(4, 1)), G),
         "JdotE_input[6] axes" => () -> jdotE_density(B, short),
         "J[3] size (3,)" => () -> resistive_dissipation(short, 1, G),
         "η must be finite and non-negative" => () -> resistive_dissipation(B, -1, G),

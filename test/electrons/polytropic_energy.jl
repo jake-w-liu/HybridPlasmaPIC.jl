@@ -50,6 +50,9 @@ end
     @test pair == even
     pair, _ = energies(s .* [9, 4], PolytropicElectrons(a / 2s, 25 / s, 0.5), b)
     @test pair == -even
+    # The product 49*c is odd and needs 54 digits, and the ratio 7/3 is no binary number.
+    c = 183820392953899
+    @test first(energies([7s], PolytropicElectrons(9c / s, 3.0, 2.0), 1 / s)) == 2.0^53 + 60
     # A second density adds less than any number, but this decides the direction.
     for k in (26, 27)
         closure = PolytropicElectrons(a, 1.0, 2.0^2k)

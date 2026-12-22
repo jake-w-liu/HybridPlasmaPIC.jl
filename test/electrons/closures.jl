@@ -35,7 +35,8 @@ const CONDUCTING = (
     # The parallel coefficient is 2*4^2/3^3, and the pressures follow the density and the field.
     closure = CGLElectrons(6, 2, 3, 4)
     @test (closure.Cperp, closure.Cpar) == (1 / 2, 32 / 27)
-    @test H.cgl_pperp(closure, 3, 2) == 3 && H.cgl_ppar(closure, 3, 2) ≈ 8 rtol = 4eps()
+    @test H.cgl_pperp(closure, 3, 2) == 3
+    @test H.cgl_ppar(closure, 3, 2) ≈ 8 rtol = 4eps()
     # The product of the density and the field is too large.
     @test CGLElectrons(1e308, 0, 1e308, 2).Cperp == 1 / 2
     @test electron_pressure!(zeros(2), [3, -1.0], IsothermalElectrons(2)) == [6, -2]

@@ -139,19 +139,25 @@ end
 
 @testset "A ray stops where it cannot go on" begin
     short(density, field; k = (0.7, 0.0, 0.0), options...) = trace_ray(
-        AnalyticRayMedium((x, y, z) -> density(x), (x, y, z) -> field),
+        AnalyticRayMedium((x, y, z) -> density(x), (x, y, z) -> field(x)),
         HERE,
         k;
         dt = 0.1,
         nsteps = 200,
         options...,
     )
-    # The plasma ends at x = 3.
-    ended = short(x -> x < 3 ? 1.0 : NaN, ALONG)
-    @test ended.status === :invalid_medium
-    @test 2 < ended.x[1, end] < 3 && size(ended.k, 2) == size(ended.vg, 2) == length(ended.t)
+    # The plasma or its magnetic field ends at x = 3.
+    for (density, field) in (
+        (x -> x < 3 ? 1.0 : NaN, x -> ALONG),
+        (x -> 1.0, x -> x < 3 ? ALONG : HERE),
+    )
+        ended = short(density, field)
+        @test ended.status === :invalid_medium
+        @test 2 < ended.x[1, end] < 3
+        @test size(ended.k, 2) == size(ended.vg, 2) == length(ended.t)
+    end
     # A step over a whole layer misses the change of the wave number.
-    coarse = short(x -> 1 + 0.3 * sin(x), ACROSS; dt = 8.0)
+    coarse = short(x -> 1 + 0.3 * sin(x), x -> ACROSS; dt = 8.0)
     @test coarse.status === :residual
     @test coarse.residual[end] > 1e-2 >= maximum(coarse.residual[1:(end-1)])
 end

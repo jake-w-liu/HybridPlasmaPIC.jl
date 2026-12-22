@@ -38,13 +38,11 @@ end
 end
 
 @testset "A pressure halfway between two numbers gets an even last digit" begin
-    # The products 9*m and 3*m are odd and need 54 digits, one more than a number has.
-    m, s = 1000799917193445, 2.0^600
-    square = PolytropicElectrons(m / 2.0^900, 1.0, 2.0)
-    @test only(pressure(Float64, [3s], square)) == 2.0^353 * (1 + 3 * 2.0^-51)
-    m = 3002399751580331
-    root = PolytropicElectrons(m / 2.0^652, 1 / s, 0.5)
-    @test only(pressure(Float64, [9s], root)) == 2.0
+    # The products 49*a and 7*b are odd and need 54 digits, one more than a number has.
+    a, b, s = 183820392953899, 1286742750677285, 2.0^600
+    square, root = PolytropicElectrons(9a / s, 3.0, 2.0), PolytropicElectrons(3b / s, 9 / s, 0.5)
+    @test only(pressure(Float64, [7s], square)) == s * (2.0^53 + 60)
+    @test only(pressure(Float64, [49s], root)) == 2.0^53 + 4
 end
 
 @testset "Every storage of the density gives the same pressure" begin
@@ -59,7 +57,7 @@ end
     @test shared[1:6] == vec(p)
     @test electron_pressure!(n, n, c) === n == p
     # Other numbers use the formula directly.
-    mixed = Union{Float32,Float64}[0.75f0, 1.5, -1]
+    mixed = Union{Float32,Float64}[0.75f0, 1.5, -1.0]
     @test electron_pressure!(zeros(3), mixed, c) ≈ expected([0.75, 1.5, -1], c) rtol = 8eps()
     precise = PolytropicElectrons(big(0.7), big(1.3), big(2.0))
     @test electron_pressure!(big.(zeros(1)), [big(2.6)], precise) ≈ [2.8] rtol = 8eps()

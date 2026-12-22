@@ -261,6 +261,27 @@ end
     @test core.U ≈ prod(eigvals(Hermitian(core.DD))) rtol = 1e-12
     rates = map(G -> R._detU_directional(core.DD, G), core.G)
     agree((core.dUdr, core.dUdz, core.dUdkr, core.dUdkz), rates; rtol = 1e-10, atol = 1e-10)
+    # The curvature of the determinant over the wave numbers is the slope of its slopes.
+    for problem in (CMOD, FULL)
+        determinant(kr, kz) = R._detU_core(problem, (0.8, 0.05, kr, kz); need2nd = true)
+        found = determinant(-31.5, 5.0).T2[3:4, 3:4]
+        for (j, name) in enumerate((:dUdkr, :dUdkz))
+            bends = slopes((kr, kz) -> getproperty(determinant(kr, kz), name), (-31.5, 5.0), 1e-3)
+            agree(found[:, j], bends; rtol = 1e-7, atol = 1e-7 * maximum(abs, found))
+        end
+    end
+    # The front of the new wave follows its dispersion surface and fits the front of the old one.
+    old, before, after = [2.0 0.5; 0.5 -1.0], [1.0, -2.0, 0.5, 3.0], [0.7, 1.1, -2.0, 0.4]
+    front = R._slam_matching(old, before, after)
+    turned = [0 1; -1 0] * (after[1:2] + old * after[3:4])
+    @test front ≈ front' rtol = 1e-14
+    @test front * after[3:4] ≈ -after[1:2] rtol = 1e-13
+    @test dot(before[1:2] + front * before[3:4], turned) ≈ 0 atol = 1e-12
+    @test R._slam_matching(old, before, [after[1:2]; 0; 0]) == old
+    # With three components the ray watches the sum of the products of two eigenvalues.
+    a, b, c = eigvals(Hermitian(core.DD))
+    monitor = conversion_monitors(FULL, [0.8, 0.05, -31.5, 5.0]).mon2
+    @test monitor ≈ abs(a * b + b * c + c * a) rtol = 1e-10
     # The iteration does not settle for this matrix.
     @test abs.(R._power_iterate(ComplexF64[2 0; 0 1])) ≈ [1, 0] atol = 1e-12
 
