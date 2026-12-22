@@ -10,8 +10,10 @@ const DT = 1 / 128
 
 @testset "The extension serves CUDA arrays" begin
     @test extension_dependency_module(Val(:cuda)) === CUDA
-    @test isconcretetype(E._ResidentCUDAHybrid{Nothing,Nothing,Nothing})
-    @test isconcretetype(E._ResidentCUDAMPIES{Nothing})
+    @test E._ResidentCUDAHybrid <: CUDAHybridStepper
+    slabs = E._ResidentCUDAMPIES
+    @test slabs <: CUDAMPIElectrostaticStepper
+    @test hasmethod(cuda_mpi_electrostatic_rebalance!, Tuple{slabs{Nothing}})
     cuda = GPUAwareMPIStatus(true, true, false, :test, "CUDA capability")
     rocm = GPUAwareMPIStatus(true, false, true, :test, "ROCm capability")
     matrix = CUDA.CuArray{Float32,2}

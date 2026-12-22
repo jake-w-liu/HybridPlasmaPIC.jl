@@ -82,6 +82,11 @@ close_to(a, b) = isapprox(a, b; atol = 2e-10)
         found = compare()
         @test (found.last_dt, found.velocity_offset) == (h, -h / 2)
     end
+    report, fields = cuda_hybrid_host_diagnostics(st), serial.fields
+    pe = closure === CONDUCTING ? fields.pe : nothing
+    budget = energy_budget(hosts, fields.B, fields.n, serial.model.closure, g; pe)
+    @test collect(values(report.energy)) ≈ collect(values(budget)) atol = 1e-8
+    @test (report.time, report.step) == (sum(steps), 3) && report.divergence_max <= 1e-10
     in_directory() do directory
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
         save_checkpoint(raw, st)
