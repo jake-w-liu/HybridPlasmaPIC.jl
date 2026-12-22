@@ -7,7 +7,7 @@ const FINE = StaticAMRHierarchy1D(4, 8.0, ((1, 2, 2),))
 
 # One unit ion with a cloud that is narrower than each cell. By Gauss's law, a cell has the
 # mean field that belongs to the part of the cell behind the ion.
-function ion(x = 5 / 2, v = 1 / 2)
+function ion(x = 5 / 2, v = 5 / 4)
     ps = ParticleSet{1,Float64}(1)
     ps.x[1][1], ps.v[1][1] = x, v
     return [ps]
@@ -25,8 +25,9 @@ function advance(mesh, x, v, h)
 end
 
 @testset "A new mesh leaves the ion in place and books the change of the field energy" begin
+    # The ion passes the node at 3 in the second step, and its cloud ends each step in one cell.
     st, species = model()
-    x, v, h = 5 // 2, 1 // 2, 1 // 4
+    x, v, h = 5 // 2, 5 // 4, 1 // 4
     start = stored(COARSE, x) + v^2 / 2
     defect = work = 0 // 1
     for (k, new) in enumerate((FINE, COARSE, FINE))
