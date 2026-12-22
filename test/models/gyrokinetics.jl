@@ -116,7 +116,7 @@ end
     rng = Xoshiro(0x62)
     for (T, span) in RANGES, trial = 1:30
         power = rand(rng, -span:span)
-        axis = trial % 5 == 0 ? (-1, 0, 0) : direction(rng)
+        axis = trial % 5 == 0 ? (-24, 7, 0) : direction(rng)
         b = axis .// isqrt(sum(abs2, axis))
         # The x axis is projected, or the y axis if the field is almost parallel to x.
         reference = abs(b[1]) < 0.9 ? 1 : 2
