@@ -124,7 +124,7 @@ const HPIC_TEST_GROUPS = [
         "test_reference_provenance.jl",
         "test_validation_frequency.jl",
         "test_mode_history.jl",
-        include("tps_study_files.jl")...,
+        (is_present("tps_study_files.jl") ? include("tps_study_files.jl") : ())...,
         "test_parallel_wave_history.jl",
         "test_oblique_hall_history.jl",
     ],
