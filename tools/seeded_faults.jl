@@ -73,7 +73,7 @@ function changes(ex)
     ex isa Bool && return [!ex]
     ex isa Integer && return [ex + one(ex)]
     ex isa AbstractFloat && return [iszero(ex) ? one(ex) : 2ex]
-    ex isa Expr || return []
+    ex isa Expr && !isempty(ex.args) || return [] # An empty tuple has no arguments.
     name = first(ex.args)
     if ex.head === :call && length(ex.args) == 3 && haskey(SWAPS, name)
         return [Expr(:call, SWAPS[name], ex.args[2], ex.args[3])]
