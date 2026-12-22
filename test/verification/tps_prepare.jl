@@ -117,6 +117,7 @@ end
     end
     @test (s.ledger.added, s.ledger.removed) == (72, 72)
     @test s.ledger.replaced > 0
+    @test s.ledger.bath_e[4] > 0
     @test sum(P.observe(s, d).e.counts) == s.n
     # Verify raw bin assignments independent of generator searchsortedlast.
     m = P.observe(s, d).e

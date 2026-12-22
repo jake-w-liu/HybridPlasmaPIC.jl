@@ -134,6 +134,8 @@ end
     beam_power(s) = -2real(sum(conj.(s.E) .* vec(transpose(vb) * s.b)))
     ambient_power(s) = 2q * dv * real(sum(conj.(s.E) .* vec(transpose(v) * s.g)))
     @test r.beam_work ≈ h * (3beam_power(s1) + beam_power(s2)) / 4 atol = 1e-18
+    beam_push(s) = -2real(sum(conj.(s.E) .* vec(sum(s.b; dims = 1))))
+    @test r.beam_impulse ≈ h * (3beam_push(s1) + beam_push(s2)) / 4 atol = 1e-18
     @test only(r.mode_work) ≈ h * (3ambient_power(s1) + ambient_power(s2)) / 4 atol = 1e-18
     @test r.extra ≈ r.work - r.refwork atol = 1e-14
     @test abs(NL.energy(m) - q0 - r.work + r.beam_work - r.collision - r.source + r.loss) < 2e-13

@@ -29,6 +29,11 @@ using HybridPlasmaPIC: TPSOpenPulse as P
     @test norm(P.initial_field(mesh, 6))^2 < norm(F)^2 < exact
     @test norm(enriched)^2 ≈ exact rtol = 2e-14
     @test reshape(enriched, 12, :)[1:8, :] ≈ reshape(F, 8, :)
+    # At the right end of a cell every Legendre polynomial is one.
+    weights = sqrt.((2 .* (0:11) .+ 1) ./ mesh.dx)
+    ends = vec(transpose(weights) * reshape(enriched, 12, :))[5mesh.nt+1:end]
+    pulse(x) = 1e-10 * cos(3x) * exp(-(x - 0.7)^2 / 8)
+    @test ends ≈ pulse.(mesh.x .+ mesh.dx / 2) atol = 1e-16
 end
 
 @testset "Projected phase memory and six-field midpoint" begin
