@@ -142,6 +142,19 @@ function _switch_on_downstream(up::MHDState{T}, γ::T, μ0::T) where {T}
     return MHDState{T}(X * up.ρ, u2x, u2y, p2, up.Bn, Bt2), X
 end
 
+# Bisect a sign change of `R` between `a` and `b` down to neighbouring numbers. Close to
+# the Alfvén point the energy flux varies steeply, so a wider bracket would leave a
+# residual far above rounding.
+function _bisect_compression(R, a::T, b::T, Ra::T) where {T}
+    while true
+        m = (a + b) / 2
+        a < m < b || return m
+        Rm = R(m)
+        Rm == 0 && return m
+        sign(Rm) == sign(Ra) ? (a = m) : (b = m)
+    end
+end
+
 # Evolutionary (Alfvén-point) ordering: a physical fast-family shock keeps
 # M_An ≥ 1 on both sides, a slow-family shock M_An ≤ 1 on both; a branch that
 # CROSSES the Alfvén point (1→3, 1→4, 2→4) is non-evolutionary. Switch-on sits
@@ -193,23 +206,7 @@ function rankine_hugoniot(up::MHDState{T}, γ::Real; μ0::Real = 1.0) where {T}
             found = true
             break
         elseif isfinite(Rprev) && isfinite(Rc) && sign(Rc) != sign(Rprev)
-            # bisect [Xprev, Xc]
-            a, b, fa = Xprev, Xc, Rprev
-            for _ = 1:200
-                m = (a + b) / 2
-                fm = Renergy(m)
-                if fm == 0 || (b - a) < T(1e-14) * m
-                    a = b = m
-                    break
-                end
-                if sign(fm) != sign(fa)
-                    b = m
-                else
-                    a = m
-                    fa = fm
-                end
-            end
-            Xsol = (a + b) / 2
+            Xsol = _bisect_compression(Renergy, Xprev, Xc, Rprev)
             found = true
             break
         end
@@ -261,17 +258,7 @@ function rh_branches(up::MHDState{T}, γ::Real; μ0::Real = 1.0, nscan::Int = 20
         Xc = lo + (hi - lo) * i / nscan
         Rc = R(Xc)
         if Rprev != 0 && isfinite(Rprev) && isfinite(Rc) && sign(Rc) != sign(Rprev)
-            a, b, fa = Xprev, Xc, Rprev
-            for _ = 1:200
-                m = (a + b) / 2
-                fm = R(m)
-                if fm == 0 || (b - a) < T(1e-13) * m
-                    a = b = m
-                    break
-                end
-                sign(fm) != sign(fa) ? (b = m) : (a = m; fa = fm)
-            end
-            Xs = (a + b) / 2
+            Xs = _bisect_compression(R, Xprev, Xc, Rprev)
             down = _downstream(up, Xs, μ)
             push!(branches, (; X = Xs, down, residuals = _rh_residuals(up, down, γT, μ)))
         end
