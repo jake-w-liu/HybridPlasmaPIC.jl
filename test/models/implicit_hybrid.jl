@@ -9,49 +9,53 @@ const SPACING = LENGTHS ./ CELLS
 const VOLUME = prod(SPACING)
 const GUIDE, DRIFT = (1 / 2, 1 / 4, 1), (1 / 2, 1 / 4, 1 / 8)
 
-const ISOTHERMAL = IsothermalElectrons(1 / 2)
-const EVOLVING = EvolvingElectrons(5 / 3)
+const ISOTHERMAL, EVOLVING = IsothermalElectrons(1 / 2), EvolvingElectrons(5 / 3)
 const GYROTROPIC = EvolvingCGLElectrons()
-limited(; κ_parallel = 1 / 8, κ_perpendicular = 1 / 32) = FieldAlignedSpitzerConductingElectrons(
+const CONDUCTING = ConductingElectrons(5 / 3; κ = 1 / 8)
+const ALIGNED = FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 8, κ_perpendicular = 1 / 32)
+const LIMITED = FieldAlignedSpitzerConductingElectrons(
     5 / 3;
-    κ_parallel,
-    κ_perpendicular,
+    κ_parallel = 1 / 8,
+    κ_perpendicular = 1 / 32,
     electron_mass = 1,
     reference_temperature = 3 / 4,
 )
 
-# Fifteen ions with q = m = 1, one for each cell, and three with q = 2 and m = 3 carry waves of
-# all quantities. Without a wave the plasma is uniform, and the three ions have no weight.
-function plasma(closure; wave = 1 / 4, shape = CIC(), drift = DRIFT, ready = true, options...)
+# Fifteen ions with q = m = 1, one for each cell, and three with q = 2 and m = 3 carry a wave of
+# all quantities. Without the wave the plasma is uniform, and the three ions have no weight.
+function plasma(
+    closure;
+    wave = 1 / 4,
+    drift = DRIFT,
+    shape = CIC(),
+    resistivity = 0,
+    ready = true,
+    options...,
+)
     species = [ParticleSet{2,Float64}(15; q = 1, m = 1), ParticleSet{2,Float64}(3; q = 2, m = 3)]
-    for i = 1:15, d = 1:2
-        cell = CartesianIndices(CELLS)[i][d]
-        species[1].x[d][i] = SPACING[d] * (cell - 1 / 2 + wave * sin(3i + d) / 3)
-    end
-    for i = 1:3, d = 1:2
-        species[2].x[d][i] = LENGTHS[d] * mod(0.37i + 0.2d + 0.66, 1)
-    end
     for (s, p) in enumerate(species), i in eachindex(p.weight)
         p.weight[i] = s == 1 ? VOLUME : wave * VOLUME / 4
+        cell = Tuple(CartesianIndices(CELLS)[i])
+        for d = 1:2
+            p.x[d][i] = SPACING[d] * (cell[d] - 1 / 2 + wave * sin(3i + d) / 3)
+        end
         for c = 1:3
             p.v[c][i] = drift[c] + wave * sin(i + 2c + s) / 2
         end
     end
-    st = stepper(closure, species; shape, options...)
+    grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
+    controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
+    st = ImplicitHybridStepper(grid, model, shape, species; controls..., options...)
     for j = 1:3, i = 1:5
         st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4
         st.fields.B[2][i, j] = GUIDE[2] + wave * sinpi(2i / 5) / 2
         st.fields.B[3][i, j] = GUIDE[3] + wave * cos(i - 2j) / 2
         st.fields.pe[i, j] = 1 / 2 + wave * sin(i + 2j) / 8
-        closure === GYROTROPIC && (st.fields.cgl_dp[i, j] = 3 / 4 + wave * cos(2i - j) / 8)
+        closure === GYROTROPIC || continue
+        gyrotropic_electron_pressures(st).parallel[i, j] = 3 / 4 + wave * cos(2i - j) / 8
     end
     ready && init!(st, species)
     return st, species
-end
-function stepper(closure, species; shape = CIC(), resistivity = 0, nfloor = 1e-6, options...)
-    grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity, nfloor)
-    controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
-    return ImplicitHybridStepper(grid, model, shape, species; controls..., options...)
 end
 
 # Scalar fields are vectors over the nodes, and vector fields have a column for each component.
@@ -261,8 +265,8 @@ function check_step(st, species, h; heat = 0)
 end
 
 # The gain of the heating rises from 0 to 1 in one unit of time and falls back in another.
-const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
 const PULSE = (times = (0, 1, 2), gains = (0, 1, 0))
+const POWER = [64.0 + 8i - 4j for i = 1:5, j = 1:3]
 
 @testset "One step solves the midpoint equations and conserves energy and momentum" begin
     @testset "isothermal electrons" begin
@@ -281,7 +285,7 @@ const PULSE = (times = (0, 1, 2), gains = (0, 1, 0))
     end
     @testset "resistive electrons with limited heat conduction" begin
         options = (; subcycles = 4, preconditioner = :hall_advection_chain)
-        fast = check_step(plasma(limited(); resistivity = 1 / 16, options...)..., STEP)
+        fast = check_step(plasma(LIMITED; resistivity = 1 / 16, options...)..., STEP)
         @test fast.linear_iterations <= 3 * fast.newton_iterations
     end
     @testset "gyrotropic electrons" begin
@@ -289,20 +293,150 @@ const PULSE = (times = (0, 1, 2), gains = (0, 1, 0))
     end
 end
 
-@testset "Each law of heat conduction enters the pressure equation" begin
-    # The residual of arbitrary new values shows the law. It needs no solution.
-    for closure in (
-        ConductingElectrons(5 / 3; κ = 1 / 8),
-        FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 8, κ_perpendicular = 1 / 32),
-    )
+@testset "Resistive heating and heat conduction enter the pressure equation" begin
+    # The residual of arbitrary new values shows the law without a solution.
+    for closure in (TransportElectrons(5 / 3), CONDUCTING, ALIGNED)
         st, species = plasma(closure; resistivity = 1 / 16, ready = false)
         old = snapshot(st, species)
         H._implicit_hybrid_stage!(st, species, STEP)
         z = st.work.z + [sin(i) / 16 for i in eachindex(st.work.z)]
         residual = similar(z)
         H._implicit_hybrid_residual!(residual, st, z)
-        fields = length(z) .- (59:-1:15)
-        residual[fields] *= maximum(abs, old.B)
-        @test near(residual, z - midpoint(st, old, z, STEP).rhs, 1024eps())
+        # After the 54 velocities come 45 values of B, relative to the largest one, and 15 of p.
+        residual[55:99] *= maximum(abs, old.B)
+        @test near(residual[55:end], (z - midpoint(st, old, z, STEP).rhs)[55:end], 1024eps())
+    end
+end
+
+@testset "A heat source delivers the dose of its schedule up to its energy limit" begin
+    # A uniform plasma at rest takes all heat into its pressure.
+    full = prod(LENGTHS) / 4
+    for (schedule, doses) in (
+        (; electron_heat_envelope = PULSE) => (9 / 32, 7 / 16, 9 / 32, 0),
+        (; electron_heat_envelope = PULSE, electron_heat_energy_limit = full / 2) =>
+            (9 / 32, 7 / 32, 0, 0),
+        (; electron_heat_energy_limit = 3full / 2) => (3 / 4, 1 / 2, 1 / 4, 0),
+    )
+        heating = (; electron_heat_power_density = 1 / 4, schedule...)
+        st, species = plasma(EVOLVING; wave = 0, drift = (0, 0, 0), shape = PCS(), heating...)
+        delivered = 0.0
+        for (h, dose) in zip((3 / 4, 1 / 2, 1, 1 / 4), doses)
+            step!(st, species, h)
+            delivered += dose
+            heat = implicit_hybrid_diagnostics(st, species).external_heat
+            @test (heat.power_density, heat.elapsed) == (1 / 4, st.time[])
+            @test heat.gain_one_power ≈ full
+            @test heat.last_work ≈ st.last_report.external_heat_work ≈ dose * full
+            @test heat.cumulative_work ≈ delivered * full
+            @test all(≈(1 / 2 + 2 / 3 * delivered / 4), st.fields.pe)
+            limit = get(schedule, :electron_heat_energy_limit, nothing)
+            if limit === nothing
+                @test heat.reservoir === nothing
+            else
+                @test heat.reservoir.initial_energy == limit
+                @test near(heat.reservoir.remaining_energy, limit - delivered * full, 8eps())
+            end
+        end
+    end
+end
+
+@testset "The recommended step resolves the fastest process" begin
+    # The advice is a quarter of the shortest time, with the largest wave numbers of the grid.
+    kx, ky = 4pi / LENGTHS[1], 2pi / LENGTHS[2]
+    k, B = hypot(kx, ky), hypot(GUIDE...)
+    uniform(closure; options...) = plasma(closure; wave = 0, drift = (0, 0, 0), options...)
+    fastest(st, rate) = recommended_dt(st) ≈ 1 / 4 / rate
+    # A whistler has the rate H = k^2*B/n and a compression F = k*sqrt(B^2/n + c), where c is the
+    # slope of the pressure over the density. Together they have H/2 + sqrt(H^2/4 + F^2).
+    waves(b, c) = k^2 * b / 2 + hypot(k^2 * b / 2, k * sqrt(b^2 + c))
+
+    st, _ = uniform(ISOTHERMAL; shape = TSC())
+    foreach(b -> b ./= 64, st.fields.B)
+    @test fastest(st, waves(B / 64, 1 / 2))
+    # The electrons flow with the ions and carry the current.
+    st.fields.ui[1][2], st.fields.ui[2][1], st.fields.J[1][3] = -100, 300, 50
+    @test fastest(st, kx * (100 + 50) + ky * 300)
+
+    st, species = uniform(EVOLVING; shape = PCS(), subcycles = 2)
+    st.fields.pe[1] = 2
+    @test fastest(st, waves(B, 5 / 3 * 2))
+    # The orbits are resolved by the substeps.
+    st.fields.n .= 2.0^40
+    @test fastest(st, B / 2)
+    species[1].v[2][1] = -1000
+    @test fastest(st, 1000 / SPACING[2] / 2)
+
+    st, _ = uniform(GYROTROPIC)
+    @test fastest(st, waves(B, 3 * 3 / 4))
+    st, _ = uniform(LIMITED; resistivity = 1 / 16)
+    foreach(b -> b ./= 1024, st.fields.B)
+    st.fields.pe .= 1e-6
+    @test fastest(st, k^2 / 16)
+    st.fields.pe .= 16
+    @test fastest(st, 2 / 3 * (16 / (3 / 4))^(5 / 2) / 8 * k^2)
+
+    @test recommended_dt(st; safety = 1) ≈ 4 * recommended_dt(st)
+    @test recommended_dt(st; max_dt = 1e-9) == 1e-9
+    @test recommended_dt(st; max_dt = floatmin()) == 0
+    check_inputs(
+        "safety must be finite and positive" => () -> recommended_dt(st; safety = 0),
+        "safety must be in (0, 1]" => () -> recommended_dt(st; safety = 2),
+        "max_dt must be finite and positive" => () -> recommended_dt(st; max_dt = 0),
+    )
+    # A late clock cannot count a short step.
+    st, species = uniform(EVOLVING; shape = PCS())
+    step!(st, species, 2.0^60)
+    @test recommended_dt(st) == 0
+    # Nothing happens in a cold plasma without a field, and the clock itself sets the limit.
+    st, species = uniform(EVOLVING; shape = PCS())
+    foreach(a -> a .= 0, (st.fields.B..., st.fields.pe))
+    @test recommended_dt(st) == floatmax()
+    step!(st, species, 2.0^1000 + 3 * 2.0^970)
+    dt = recommended_dt(st)
+    @test isfinite(st.time[] + dt) && isinf(st.time[] + nextfloat(dt))
+end
+
+@testset "The number of a file format names the electrons, the shape and the solver" begin
+    # The table in docs/IMPLICIT_HYBRID.md.
+    modes = (
+        (:identity, 1),
+        (:hall, 1),
+        (:hall_advection, 1),
+        (:identity, 2),
+        (:hall, 2),
+        (:hall_advection, 2),
+        (:boris_chain, 2),
+        (:hall_advection_chain, 2),
+    )
+    for (closure, shape, formats) in (
+        (ISOTHERMAL, TSC(), 256 .+ (1, 3, 5, 10, 12, 14, 25, 26)),
+        (EVOLVING, PCS(), 512 .+ (2, 4, 6, 11, 13, 15, 25, 26)),
+        (TransportElectrons(5 / 3), CIC(), (7, 8, 9, 16, 17, 18, 25, 26)),
+        (CONDUCTING, CIC(), 19:26),
+        (ALIGNED, CIC(), 27:34),
+        (LIMITED, CIC(), 35:42),
+    )
+        for ((preconditioner, subcycles), format) in zip(modes, formats)
+            st, _ = plasma(closure; shape, preconditioner, subcycles, ready = false)
+            @test H._implicit_hybrid_checkpoint_schema(st) == format
+        end
+    end
+    @test H._implicit_hybrid_checkpoint_schema(first(plasma(GYROTROPIC; ready = false))) == 211
+    for (electron_heat_power_density, electron_heat_energy_limit, format) in
+        ((1, nothing, 42), (POWER, nothing, 84), (1, 1, 126), (POWER, 1, 168))
+        heating = (; electron_heat_power_density, electron_heat_energy_limit)
+        st, _ = plasma(EVOLVING; shape = PCS(), ready = false, heating...)
+        @test H._implicit_hybrid_checkpoint_schema(st) == 512 + 2 + format
+    end
+    # A file also holds the coefficients of the closure.
+    for (closure, other) in (
+        (CONDUCTING, ConductingElectrons(5 / 3; κ = 1 / 4)),
+        (ALIGNED, FieldAlignedConductingElectrons(5 / 3; κ_parallel = 1 / 8)),
+    )
+        content(c) = H._implicit_hybrid_configuration(
+            first(plasma(c; preconditioner = :hall_advection, ready = false)),
+        )
+        @test isequal(content(closure), content(closure))
+        @test !isequal(content(closure), content(other))
     end
 end

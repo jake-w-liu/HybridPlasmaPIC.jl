@@ -266,6 +266,26 @@ end
     end
 end
 
+@testset "Fields and charges may miss the constraints by a relative tolerance" begin
+    st, species = plasma(; constraint_rtol = 1e-3)
+    diagnose() = implicit_em_diagnostics(st, species)
+    # The largest change of the divergence by a unit change of Ex or Bx in one node.
+    slope = maximum(abs, DERIVATIVES[1][:, 1])
+    scales = (gauss = 5 / 2 / VOLUME, magnetic_divergence = max(1, 3 / 4 / SPACING[1]))
+    for (F, name) in ((st.fields.E[1], :gauss), (st.fields.B[1], :magnetic_divergence))
+        unit = 1e-3 * scales[name] / slope
+        F[1] += 0.99 * unit
+        @test diagnose()[name] ≈ 0.99e-3
+        F[1] += 0.02 * unit
+        check_inputs("constraint_tolerance" => diagnose)
+        F[1] -= 1.01 * unit
+    end
+    foreach(rho -> rho[1] += 0.99e-3 * scales.gauss, (st.fields.rho_n, st.fields.rho_np1))
+    @test diagnose().gauss <= 256eps()
+    foreach(rho -> rho[1] += 0.02e-3 * scales.gauss, (st.fields.rho_n, st.fields.rho_np1))
+    check_inputs("cached charge differs" => diagnose)
+end
+
 @testset "Invalid arguments and damaged models are refused" begin
     _, species = plasma()
     function model(; cells = CELLS, list = species, mobile = [true, true, false], options...)
@@ -285,9 +305,18 @@ end
         "max_jv_shrink" => () -> model(; max_jv_shrink = -1),
         "define a positive gate" => () -> model(; constraint_rtol = 0),
     )
+    @test model(; constraint_rtol = 0, constraint_atol = 1e-9).constraint_tolerances == (0, 1e-9)
+    # Exact differences need subnormal numbers. All later tests need them too.
+    built = plasma()
     set_zero_subnormals(true)
-    check_inputs("gradual underflow" => model)
-    set_zero_subnormals(false)
+    try
+        check_inputs(
+            "gradual underflow" => model,
+            "gradual underflow" => () -> step!(built..., STEP),
+        )
+    finally
+        set_zero_subnormals(false)
+    end
 
     # The action follows a change of the model or of its particles.
     function after(change!, action! = (st, s) -> step!(st, s, STEP); options...)
@@ -301,19 +330,18 @@ end
     drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
     small = H._ImplicitEMFields(FourierGrid((3, 3), LENGTHS))
     check_inputs(
-        "initialize implicit EM" => after(tuple; ready = false),
         "initial E/B must be finite" => after((st, _) -> st.fields.B[1][1] = NaN, init!),
         "outside admitted constraint_tolerance" =>
             after((st, _) -> st.fields.B[1][1] += 1, init!),
         "weights must be finite and nonnegative" => after((_, s) -> s[1].weight[1] = -1, init!),
         "total charge zero" => after((_, s) -> s[1].weight[1] = 1, init!),
         "nonzero dt must survive" => after(tuple, (st, s) -> step!(st, s, big"1e-400")),
-        "nonreentrant" => after((st, _) -> st.busy = true),
         "ordered ordinary population" => after(tuple, (st, s) -> step!(st, s[1:2], STEP)),
         "identity/order/storage changed" => after((_, s) -> s[1] = deepcopy(s[1])),
         "configuration binding changed" => after((st, _) -> st.work.mobile[1] = false),
         "charge/mass changed" => after((_, s) -> s[1].m = 1),
         "count changed" => after((_, s) -> drop!(s[1])),
+        "particle array weight" => after((_, s) -> pop!(s[1].weight)),
         "weight/provenance binding changed" => after((_, s) -> s[1].id[1] = 9),
         "charge-only population positions" => after((_, s) -> s[3].x[1][1] = 1),
         "require zero velocities" => after((_, s) -> s[3].v[1][1] = 1),
@@ -339,4 +367,23 @@ end
         "clock references" =>
             after(tuple, (st, s) -> step!(replaced(st; last_dt = st.time), s, STEP)),
     )
+
+    # Every function needs a model that no other call uses, and most need an initialized one.
+    started = (
+        (st, s) -> step!(st, s, STEP),
+        implicit_em_diagnostics,
+        (st, s) -> save_checkpoint("unused", st, s),
+        (st, s) -> archive_run("unused", st, s),
+    )
+    others = (
+        init!,
+        (st, s) -> load_checkpoint!(st, s, "unused"),
+        (st, s) -> load_archive!(st, s, "unused"),
+    )
+    for action! in started
+        check_inputs("initialize implicit EM" => after(tuple, action!; ready = false))
+    end
+    for action! in (started..., others...)
+        check_inputs("nonreentrant" => after((st, _) -> st.busy = true, action!))
+    end
 end
