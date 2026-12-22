@@ -1,0 +1,197 @@
+# One step of the shock models in one to three dimensions against dense matrices.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+include("support/shocks.jl")
+
+const SIZES, LENGTHS = (5, 4, 3), (2.0, 3.0, 1.7)
+# The large floor of the density also acts on some of the nodes.
+const PARAMETERS = (Te = 0.3, γe = 1.5, η = 0.1, τ = 0.7, B0 = 1.2, nfloor = 0.9)
+
+function ready(T, D; count = 60, options...)
+    sizes, lengths = SIZES[1:D], LENGTHS[1:D]
+    sh = disturb!(shock(T, sizes, lengths; PARAMETERS..., options...); seed = 3)
+    ps = ions(T, lengths, count; seed = D)
+    start!(sh, ps)
+    return grid(sizes, lengths), sh, ps
+end
+
+@testset "One step in $D dimensions in $T" for D = 1:3, T in (Float32, Float64)
+    g, sh, ps = ready(T, D)
+    before = state(g, sh)
+    n, u = moments(g, ps, PARAMETERS)
+    pe = 0.3 .* n .^ 1.5
+    check_state(g, sh, (; n, u, before.B, pe, E = ohm(g, n, u, before.B, pe, PARAMETERS)))
+    @test any(<(0.9), n) && any(>(0.9), n)
+    rows = moved(g, ps, before, 0.25)
+    # Some ions meet the wall and some leave through the inflow boundary.
+    @test any(row -> row.x[1] < 0, rows)
+    @test 0 < length(kept(g, rows)) < 60
+    @test take_step!(sh, ps, 0.25; NB = 3) === sh
+    check_particles(ps, kept(g, rows))
+    check_state(g, sh, advanced(g, ps, before.B, pe, PARAMETERS, 0.25, 3))
+end
+
+@testset "The electron energy equation replaces the power law" begin
+    g, sh, ps = ready(Float64, 1; closure = :energy)
+    before = state(g, sh)
+    take_step!(sh, ps, 0.25)
+    expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 2; energy = true)
+    check_state(g, sh, expected)
+    @test any(==(0.9 * 0.3), sh.pe)
+    @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
+end
+
+const CLOSURES = (:polytropic, :energy)
+
+@testset "Lost ions return from one of two baths ($closure)" for closure in CLOSURES
+    g, sh, ps = ready(Float64, 1; closure)
+    before = state(g, sh)
+    rows = moved(g, ps, before, 0.25)
+    bath = (V1 = 2.0, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3.0, p_up = 0.5)
+    # The same random numbers give the bath and the velocity of every returned ion.
+    rng, sides = Xoshiro(5), Bool[]
+    rows = map(rows) do row
+        0 <= row.x[1] <= 2 && return row
+        upstream = rand(rng) < 0.5
+        push!(sides, upstream)
+        x = upstream ? 2 - 2e-6 : 2e-6
+        normal = upstream ? -flux_speed(rng, 2.0, 0.3) : flux_speed(rng, -0.5, 0.4)
+        width = upstream ? 0.3 : 0.4
+        (; x = (x, 0.0, 0.0), v = (normal, width * randn(rng), width * randn(rng)), row.id)
+    end
+    @test any(sides) && !all(sides)
+    @test step_leroy_shock!(sh, ps, 0.25; bc = LeroyBoundary(Xoshiro(5); bath...)) === sh
+    check_particles(ps, rows)
+    energy, down = closure === :energy, (0.5, 3.0)
+    expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 2; energy, down)
+    check_state(g, sh, expected)
+end
+
+@testset "New ions enter with the flux of the upstream plasma" begin
+    g, sh, ps = ready(Float64, 1)
+    # The flux 1.375*2 over 0.25 brings 5.5 ions of weight 0.125, and the half ion is kept.
+    options = (n0 = 1.375, drift = 2, vthi = 0, ut = (0.3, -0.4), σt = 0, weight = 0.125)
+    injector = ShockInjector(Xoshiro(1); options..., first_id = 1000)
+    for ids in (1000:1004, 1005:1010)
+        inside = length(kept(g, moved(g, ps, state(g, sh), 0.25)))
+        step_shock!(sh, ps, 0.25; injector)
+        new = inside+1:length(ps.weight)
+        @test ps.id[new] == ids
+        @test all(==(1), ps.tag[new])
+        @test all(==(0.125), ps.weight[new])
+        @test all(x -> 1.5 <= x <= 2, ps.x[1][new])
+        @test map(v -> unique(v[new]), ps.v) == ([-2], [0.3], [-0.4])
+    end
+    n, _ = moments(g, ps, PARAMETERS)
+    @test sh.n ≈ vec(n) rtol = 1e-13
+end
+
+# A very fast ion in a very short step. The rotation by the angle atan(8/15) overflows in
+# between, but the final velocity does not.
+@testset "A step close to the largest velocities in $D dimensions" for D = 1:3
+    lengths = (16.0, 3.0, 1.7)[1:D]
+    large, dt = floatmax(), 0x1p-1021
+    for recycled in (D == 1 ? (false, true) : (false,))
+        sh, ps = shock(Float64, SIZES[1:D], lengths), ions(Float64, lengths, 1; seed = 1)
+        foreach(a -> fill!(a, 1), ps.x)
+        foreach((a, value) -> fill!(a, value), ps.v, (0.97large, 0.194large, 0))
+        fill!(D == 3 ? sh.B[3] : sh.Bz, 0x1p1020)
+        if recycled
+            bath = (V1 = 1, vthi = 0, V2 = 1, vth2 = 0, B_down = 1, p_up = 1)
+            step_leroy_shock!(sh, ps, dt; bc = LeroyBoundary(Xoshiro(1); bath...))
+        else
+            take_step!(sh, ps, dt)
+        end
+        cosine, sine = 15 / 17, 8 / 17
+        v = (cosine * 0.97 + sine * 0.194, cosine * 0.194 - sine * 0.97, 0) .* large
+        @test collect(map(only, ps.v) ./ large) ≈ collect(v ./ large) rtol = 1e-14
+        @test only(ps.x[1]) ≈ 1 + dt * v[1] rtol = 1e-14
+        D == 1 || @test only(ps.x[2]) ≈ mod(1 + dt * v[2], 3) rtol = 1e-13
+    end
+end
+
+@testset "The electron pressure keeps its accuracy at extreme densities" begin
+    for D = 1:3, density in (0x1p600, 0x1p-600)
+        sh = shock(Float64, SIZES[1:D], LENGTHS[1:D]; Te = 1 / density, γe = 2)
+        fill!(sh.n, density)
+        (compute_E!, compute_E2d!, compute_E3d!)[D](sh)
+        @test all(==(density), sh.pe)
+        fill!(sh.n, -1)
+        sh.γe = 1.5
+        @test_throws DomainError (compute_E!, compute_E2d!, compute_E3d!)[D](sh)
+    end
+end
+
+@testset "A uniform load has the weight of its density" begin
+    @test shock_density_weight(3, 2, 4) == 1.5
+    @test shock2d_density_weight(3, 2, 5, 4) == 7.5
+    @test shock3d_density_weight(3, 2, 5, 7, 4) == 52.5
+end
+
+@testset "Invalid models, weights and steps are rejected" begin
+    build(D, lengths = LENGTHS[1:D]; options...) =
+        () -> shock(Float64, SIZES[1:D], lengths; options...)
+    for D = 1:3
+        check_inputs(
+            "Lx must be finite and positive" => build(D, (0, 1, 1)[1:D]),
+            "Te must be finite and non-negative" => build(D; Te = -1),
+            "γ must be finite and > 1" => build(D; γe = 1),
+            "η must be finite and non-negative" => build(D; η = -1),
+            "τ must be finite" => build(D; τ = NaN),
+            "B0 must be finite" => build(D; B0 = NaN),
+            "nfloor must be finite and positive" => build(D; nfloor = 0),
+        )
+        g, sh, ps = ready(Float64, D; count = 2)
+        name = ("step_shock!", "step_shock2d!", "step_shock3d!")[D]
+        old = contents(state(g, sh), ps)
+        check_inputs(
+            "$name requires NB >= 1" => () -> take_step!(sh, ps, 0.1; NB = 0),
+            "$name requires finite dt" => () -> take_step!(sh, ps, Inf),
+            "$name requires nonnegative dt" => () -> take_step!(sh, ps, -0.1),
+        )
+        @test isempty(differences(contents(state(g, sh), ps), old))
+    end
+    weight(D, n0, lengths, count) =
+        () -> (shock_density_weight, shock2d_density_weight, shock3d_density_weight)[D](
+            n0,
+            lengths...,
+            count,
+        )
+    _, idle, pair = ready(Float64, 1; count = 2)
+    bath(p_up) = LeroyBoundary(Xoshiro(1); V1 = 1, vthi = 1, V2 = 1, vth2 = 1, B_down = 1, p_up)
+    injector(; options...) =
+        () -> ShockInjector(Xoshiro(1); drift = 1, vthi = 1, weight = 1, options...)
+    check_inputs(
+        "Ly must be finite and positive" => build(2, (1, 0)),
+        "Ly must be finite and positive" => build(3, (1, 0, 1)),
+        "Lz must be finite and positive" => build(3, (1, 1, 0)),
+        "nx must be a positive integer" => () -> PerpShock3D(0, 1, 1, 1.0, 1.0, 1.0),
+        "ny must be a positive integer" => () -> PerpShock3D(3, 0, 1, 1.0, 1.0, 1.0),
+        "nz must be a positive integer" => () -> PerpShock3D(3, 1, 0, 1.0, 1.0, 1.0),
+        "closure must be :polytropic or :energy" => build(1; closure = :isothermal),
+        "n0 must be finite and non-negative" => weight(1, -1, (1,), 1),
+        "Lx must be finite and positive" => weight(1, 1, (0,), 1),
+        "N must be a positive integer" => weight(1, 1, (1,), 0),
+        "n0 must be finite and non-negative" => weight(2, Inf, (1, 1), 1),
+        "Lx must be finite and positive" => weight(2, 1, (0, 1), 1),
+        "Ly must be finite and positive" => weight(2, 1, (1, Inf), 1),
+        "Np must be a positive integer" => weight(2, 1, (1, 1), 0),
+        "n0 must be finite and non-negative" => weight(3, -1, (1, 1, 1), 1),
+        "Lx must be finite and positive" => weight(3, 1, (0, 1, 1), 1),
+        "Ly must be finite and positive" => weight(3, 1, (1, 0, 1), 1),
+        "Lz must be finite and positive" => weight(3, 1, (1, 1, 0), 1),
+        "Np must be a positive integer" => weight(3, 1, (1, 1, 1), 0),
+        "n0 must be finite and non-negative" => injector(; n0 = -1),
+        "drift must be finite" => injector(; drift = NaN),
+        "vthi must be finite and non-negative" => injector(; vthi = -1),
+        "σt must be finite and non-negative" => injector(; σt = -1),
+        "weight must be finite and positive" => injector(; weight = 0),
+        "first_id must be ≥ 1" => injector(; first_id = 0),
+        "p_up must be in [0,1]" => () -> bath(-0.1),
+        "p_up must be in [0,1]" => () -> bath(1.1),
+        "step_leroy_shock! requires finite dt" =>
+            () -> step_leroy_shock!(idle, pair, NaN; bc = bath(1)),
+    )
+end
