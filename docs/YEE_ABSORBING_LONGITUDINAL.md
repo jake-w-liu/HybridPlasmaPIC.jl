@@ -16,7 +16,7 @@ diagnostics = yee_absorbing_longitudinal_diagnostics(state, particles)
 
 Constructor keywords: `shape::YeeTriangularCloud` (required), `background_charge`,
 `left_plate_charge` (both default zero) and `max_root_refinements` (default
-`precision(T)`).
+`2precision(T)`).
 
 ## Requirements and rejected cases
 

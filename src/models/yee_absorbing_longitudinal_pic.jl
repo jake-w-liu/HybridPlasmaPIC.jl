@@ -18,7 +18,7 @@ end
 """
     YeeAbsorbingLongitudinalPIC(g; shape::YeeTriangularCloud,
         background_charge=zero(T), left_plate_charge=zero(T),
-        max_root_refinements=precision(T))
+        max_root_refinements=2precision(T))
 
 Nonrelativistic CPU Float32/64 longitudinal PIC with zero or one certified
 isolated passive center capture per fixed external step. The complete rigid
@@ -98,7 +98,7 @@ struct YeeAbsorbingLongitudinalPIC{T,S<:YeeTriangularCloud,B,P}
         shape::YeeTriangularCloud,
         background_charge = zero(T),
         left_plate_charge = zero(T),
-        max_root_refinements = precision(T),
+        max_root_refinements = 2precision(T),
     ) where {T}
         g.periodic[1] && throw(ArgumentError("absorbing longitudinal PIC requires closed PEC"))
         cap = _require_positive_intlike("max_root_refinements", max_root_refinements)

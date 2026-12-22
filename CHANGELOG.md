@@ -729,6 +729,12 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- `YeeImpactLongitudinalPIC` and `YeeAbsorbingLongitudinalPIC` no longer refuse a step because
+  a particle reaches a wall early in it. The default `max_root_refinements` is now
+  `2precision(T)`; to load a checkpoint written with the former default, pass `precision(T)`.
+  A contact time is accepted only once its bracket is narrow, since a wide one made later
+  contacts of the same step impossible to resolve.
+
 - `load_archive!` restores every model that `archive_run` writes. It had no method for the
   Hall-MHD, CAM-CL, electrostatic, vacuum Maxwell, collisional electrostatic, longitudinal
   Yee and absorbing Yee models, nor for separate electrons and ions.

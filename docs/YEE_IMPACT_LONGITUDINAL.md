@@ -23,8 +23,9 @@ diagnostics = yee_impact_longitudinal_diagnostics(state, particles)
 - `particles` is one `ParticleSet` or an ordered vector of them. Transverse
   velocities, transverse E and all of B must be zero.
 - The first accepted positive `dt` fixes the step.
-- `max_root_refinements` (default `precision(T)`) is the bisection budget per
-  cluster. It limits work; it is not a tolerance.
+- `max_root_refinements` (default `2precision(T)`) is the bisection budget per
+  cluster. It limits work; it is not a tolerance. A contact early in the step
+  needs more than `precision(T)` bisections.
 - `max_contact_clusters` (default 1) is the number of contact clusters allowed
   per step. Simultaneous hits by several particles share one cluster.
 - `normal_restitution = (left, right)`, each in (0, 1], default `(1, 1)`
@@ -48,7 +49,8 @@ round.
 For a free drift `x_free = x + s·u`, the snap residual is `r_snap = wall - x_free`
 and the predictor residual is `r_pred = r_snap + s·(u - u*)`. Snap and source
 gates use `r_snap`; event-time conditioning uses `r_pred`. The snap must satisfy
-`|r_snap| ≤ 4 ulp(|x| + |s·u|)`.
+`|r_snap| ≤ 4 ulp(|x| + |s·u|)`. The bracket of each contact time must also be so
+narrow that no particle moves more than 4 ulp of its reach within it.
 
 The step carries physical bounds on hit time, position, velocity, force and the
 field-invariant defect through each reflection

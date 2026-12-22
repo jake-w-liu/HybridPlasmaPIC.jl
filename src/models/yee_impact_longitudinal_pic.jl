@@ -80,7 +80,7 @@ end
 """
     YeeImpactLongitudinalPIC(g; shape::YeeTriangularCloud,
         background_charge=zero(T), left_plate_charge=zero(T),
-        max_root_refinements=precision(T), max_contact_clusters=1,
+        max_root_refinements=2precision(T), max_contact_clusters=1,
         normal_restitution=(1,1))
 
 Nonrelativistic CPU Float32/64 longitudinal cloud PIC with passive center-wall
@@ -291,7 +291,7 @@ function YeeImpactLongitudinalPIC(
     shape::YeeTriangularCloud,
     background_charge = zero(T),
     left_plate_charge = zero(T),
-    max_root_refinements = precision(T),
+    max_root_refinements = 2precision(T),
     max_contact_clusters = 1,
     normal_restitution = (one(T), one(T)),
 ) where {T}
@@ -1538,7 +1538,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
             end
         end
     end
-    eta, maxsnap, Rcharge = zero(s), zero(s), zero(s)
+    eta, maxsnap, Rcharge, spread = zero(s), zero(s), zero(s), zero(s)
     for contact in group
         r = stage.roots[contact.bracket]
         ps, p, k = _yi_particle(stage, species, r.particle)
@@ -1564,6 +1564,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
         predictor = wall - (x + s * v + stage.acceleration[first][r.particle] * s^2 / 2)
         eta = max(eta, abs(predictor) / nu)
         maxsnap = max(maxsnap, abs(snap))
+        spread = max(spread, r.hi - r.lo)
         stage.residual[1][r.particle] = snap
         Rcharge += abs(_exact_rational(ps.q) * _exact_rational(ps.weight[p])) * abs(snap)
     end
@@ -1571,6 +1572,9 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         x, v = _exact_rational(ps.x[1][p]), _exact_rational(ps.v[1][p])
+        # A midpoint can meet the contact while its bracket is still wide. The width enters
+        # the error of all later contacts, so it must be small as well.
+        V[i] * spread <= 4 * _yi_ulp(T, abs(x) + horizon * V[i]) || return nothing
         V[i] * eta + A[i] * eta^2 / 2 <= 4 * _yi_ulp(T, abs(x) + horizon * V[i]) &&
             2A[i] * eta <= 4 * _yi_ulp(T, abs(v) + horizon * A[i]) || return nothing
         snap = abs(stage.residual[1][i])
