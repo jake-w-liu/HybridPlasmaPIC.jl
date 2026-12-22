@@ -1,5 +1,8 @@
 # Temporary: print the methods that the adaptive composite files compile, with their time.
 using HybridPlasmaPIC, Test
+include("support/source_changes.jl")
+without_counts()
+without_record_types()
 ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
 for name in ("profile_transition", "material_transition")
     path = joinpath(@__DIR__, "adaptive_composite_$name.jl")
