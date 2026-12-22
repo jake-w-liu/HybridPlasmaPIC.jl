@@ -12,12 +12,6 @@ function drifting(T, m, weight, x, v)
     return ps
 end
 
-"Return the same particles in arrays of another type."
-function viewed(ps::ParticleSet{D,T}) where {D,T}
-    arrays = map(a -> view(a, :), H._sce_particle_arrays(ps))
-    return ParticleSet{D,T}(arrays[1:D], arrays[D+1:D+3], arrays[D+4:end]..., ps.q, ps.m)
-end
-
 # Two bodies approach their common velocity. The energy that they lose is heat.
 function approach(ue, ui, me, mi, depth)
     common, kept = (me .* ue .+ mi .* ui) ./ (me + mi), exp(-big(depth))

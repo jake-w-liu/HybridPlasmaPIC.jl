@@ -8,7 +8,7 @@ import MPI
 export ReportedTestSet
 export allocations, check_inputs, check_rejected, check_restart
 export change_manifest, contents, differences, saved_manifest, saved_state
-export faulty, in_directory, on_rank, without_subnormals
+export faulty, in_directory, on_rank, viewed, without_subnormals
 
 include("testset_report.jl")
 
@@ -59,6 +59,12 @@ on_rank(origin, message) = _rank() == origin ? message : "another"
 
 "Return `value` on rank 1 and `usual` on every other rank."
 faulty(value, usual) = _rank() == 1 ? value : usual
+
+"Return the same particles in arrays of another type, for models that need ordinary arrays."
+function viewed(ps::ParticleSet{D,T}) where {D,T}
+    arrays = map(a -> view(a, :), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    return ParticleSet{D,T}(arrays[1:D], arrays[D+1:D+3], arrays[D+4:end]..., ps.q, ps.m)
+end
 
 """
     without_subnormals(f)

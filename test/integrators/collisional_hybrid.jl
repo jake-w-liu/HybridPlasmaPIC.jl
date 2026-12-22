@@ -1,0 +1,302 @@
+# Kinetic ions that collide and move with fluid electrons.
+using HybridPlasmaPIC, Test, Main.TestSupport
+include("support/collisional_hybrid.jl")
+include("../models/support/saved_states.jl")
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+const LINE, PLANE = FourierGrid((6,), (3.0,)), FourierGrid((4, 3), (2.0f0, 1.8f0))
+const ISOTHERMAL, HEATED = IsothermalElectrons(0.3), TransportElectrons(7 / 5)
+const TENSOR = CGLElectrons(0.1, 0.3, 1, 1)
+const LOSSES = (; η = 0.02, ηH = 0.001)
+const CAP = 0.1
+# The number at the end identifies the format of the files in the guide.
+const CASES = (
+    fixed = (LINE, ISOTHERMAL, NGP(), (;), (; rng = Xoshiro(5), coulomb_log = 1.5), 1),
+    tensor = (LINE, TENSOR, CIC(), (;), (; rng = Xoshiro(6), coulomb_log = LOGARITHMS), 4),
+    two_sided = (
+        PLANE,
+        HEATED,
+        PCS(),
+        LOSSES,
+        (; TWO_SIDED..., rng = MersenneTwister(7), coulomb_log = LOGARITHMS),
+        6,
+    ),
+)
+
+function model(name; closure = CASES[name][2], physics = CASES[name][4])
+    grid, _, shape, _ = CASES[name]
+    return hybrid(grid, closure, shape; physics...)
+end
+"Return a model that has not started, and its ions."
+function build(name; inner = model(name), species = gas(inner.g), options...)
+    st = CollisionalHybridStepper(
+        inner,
+        species;
+        dt = CAP,
+        COULOMB...,
+        CASES[name][5]...,
+        options...,
+    )
+    return st, species
+end
+function start(name; options...)
+    st, species = build(name; options...)
+    return init!(st, species), species
+end
+advance!(st, species, dt = CAP) = step!(st, species, dt; NB = 2)
+function started(name; options...)
+    st, species = start(name; options...)
+    return advance!(st, species), species
+end
+
+@testset "Every step follows the documented stages, $name" for name in keys(CASES)
+    _, _, _, _, options, schema = CASES[name]
+    two_sided, rng, total = name === :two_sided, copy(options.rng), zeros(BigFloat, 2)
+    split = get(options, :split, :field_then_coulomb)
+    st, species = start(name)
+    known, ions = model(name), gas(st.grid)
+    init!(known, ions)
+    for dt in (two_sided ? (0.1, 0.05, 0.05) : (CAP, CAP))
+        work = follow!(known, ions, dt, rng, options.coulomb_log; NB = 2, split)
+        @test advance!(st, species, dt) === st
+        @test all(<=(1), errors(st.inner, species, known, ions))
+        @test next(st.rng) == next(rng)
+        two_sided || continue
+        total += work[1:2] + work[3:4]
+        policy, receipts... = values(H.collisional_hybrid_collision_work(st, species))
+        @test policy == split
+        @test maximum(abs, collect(receipts) .- [work; total]) <= 256eps(st.dt) * kinetic(species)
+    end
+    @test (st.source_time, st.source_count) == (known.time[], known.step[])
+    @test H._checkpoint_state(st, species).schema == schema
+end
+
+@testset "The clocks of unequal intervals" begin
+    st, species = start(:two_sided)
+    @test H.collisional_hybrid_phase(st, species) === nothing
+    a, b = 0.1f0, 0.05f0
+    advance!(st, species, a)
+    phase = H.collisional_hybrid_phase(st, species)
+    @test (phase.incoming_velocity_time, phase.outgoing_velocity_time) == (0, Q(a) / 2)
+    @test (phase.backward_prime, phase.field_kick) == (a / 2, a)
+    advance!(st, species, b)
+    @test H.collisional_hybrid_phase(st, species) == (;
+        step = 2,
+        opening = a,
+        closing = a + b,
+        previous_dt = a,
+        dt = b,
+        source_opening = Q(a),
+        source_closing = Q(a) + Q(b),
+        incoming_velocity_time = Q(a) / 2,
+        outgoing_velocity_time = Q(a) + Q(b) / 2,
+        backward_prime = 0,
+        field_kick = (a + b) / 2,
+    )
+end
+
+@testset "Without collisions the plain hybrid model remains" begin
+    for options in ((;), TWO_SIDED)
+        st, species = start(:fixed; coulomb_log = 0, options...)
+        known, ions = model(:fixed), gas(LINE)
+        init!(known, ions)
+        for _ = 1:2
+            advance!(st, species)
+            advance!(known, ions)
+        end
+        @test isempty(differences(contents(st.inner.fields, species), contents(known.fields, ions)))
+        @test next(st.rng) == next(CASES.fixed[5].rng)
+    end
+end
+
+@testset "A step that fails late changes nothing, not even the random numbers" begin
+    # Two protons with opposite velocities along the magnetic field are alone in the last cell.
+    # Collisions in the other cells have drawn numbers when their relative velocity overflows.
+    st, species = started(:fixed)
+    protons = species[1]
+    inside = findall(>=(2.5), protons.x[1])
+    protons.weight[inside] .= 0
+    pair = inside[1:2]
+    protons.weight[pair] .= 0.1
+    protons.x[1][pair] .= 2.75
+    protons.v[1][pair] .= 0
+    protons.v[3][pair] .= (0.6, -0.6) .* floatmax()
+    foreach(b -> fill!(b, 0), st.inner.fields.B[1:2])
+    failure = "relative velocity exceeds numeric range"
+    check_rejected(() -> advance!(st, species), failure, st, species)
+
+    st, species = started(:two_sided)
+    foreach(ps -> fill!(ps.weight, 0), species)
+    check_rejected(() -> init!(st, species), "at least nfloor", st, species)
+end
+
+@testset "Restart" begin
+    also(; more...) = record -> merge(record, more)
+    match(name) = "collisional checkpoint $name must match the destination"
+    refused = [
+        "unsupported collisional checkpoint schema" => put(2, :schema),
+        "same Julia runtime" => put(v"1.0", :runtime, :julia),
+        "must be an initialized completed boundary" => put(false, :initialized),
+        match("model and shape") => put(raise, :inner, :model, :nfloor),
+        match("dt") => put(raise, :dt),
+        match("epsilon0") => put(raise, :epsilon0),
+        match("weight_to_number") => put(raise, :weight_to_number),
+        match("u_floor") => put(raise, :u_floor),
+        match("Coulomb logarithms") => put(raise, :coulomb_log),
+        "source ledger must match" => put(raise, :source_count),
+        "inconsistent timestep history" => put(x -> x / 2, :inner, :last_dt),
+        "species count must match" => put(rows -> rows[1:1], :inner, :species),
+        "counts, charges and masses must match" => put(raise, :inner, :species, 1, :m),
+        "checkpoint fields must be finite" => put(n -> NaN .* n, :fields, :n),
+        "inner and public fields disagree" => put(E -> 2E, :fields, :E, 1),
+        "floor count must be nonnegative" => put(-1, :floor_count),
+        match("RNG algorithm") => put(MersenneTwister(1), :rng),
+        "nonzero recurrence state" => put(Xoshiro(0, 0, 0, 0), :rng),
+        "cannot carry variable interval fields" => also(; source_elapsed = 0),
+        "cannot carry CGL schema fields" => also(; cgl_policy_version = 1),
+        "cannot carry thermal schema fields" => also(; electron_ion = nothing),
+    ]
+    check_restart(() -> start(:fixed), advance!; refused)
+    refused = [
+        "invalid field inventory" => record -> Base.structdiff(record, (; split_policy = 0)),
+        "its declared schema and source split" => put(5, :schema),
+        "inner and public pressure disagree" => put(pe -> 2pe, :fields, :pe),
+        "interval layout differs" => put([1.0], :source_runs),
+        "interval run is invalid" => put(runs -> [runs; runs], :source_runs),
+        "differs from replay" => put(raise, :source_elapsed),
+        "split policy differs" => put(:field_then_coulomb, :split_policy),
+        "two finite exact values" => put(big(1) // 0, :cumulative_work, 1),
+        "first-step work is inconsistent" => put(raise, :last_initial_work, 1),
+    ]
+    check_restart(() -> start(:two_sided), advance!; refused)
+    check_damage(
+        start(:two_sided),
+        "unadvanced variable collisional checkpoint" => put(raise, :source_elapsed),
+        "requires an accepted two-sided step" => put(raise, :cumulative_work, 1),
+    )
+    refused = [
+        "requires checkpoint schema 4" => put(1, :schema),
+        "force policy must match" => put(2, :cgl_policy_version),
+    ]
+    check_restart(() -> start(:tensor), advance!; refused)
+end
+
+@testset "A model is bound to its closure" begin
+    mass, along = (; electron_mass = 0.1), (; κ_parallel = 0.2, κ_perpendicular = 0.1)
+    wide(κ) = ConductingElectrons(big(5) / 3; κ = big(κ))
+    closures = [
+        ISOTHERMAL => IsothermalElectrons(0.4),
+        EvolvingElectrons(1.5) => EvolvingElectrons(1.6),
+        wide(0.07) => wide(nextfloat(0.07)),
+        FieldAlignedConductingElectrons(; along...) =>
+            FieldAlignedConductingElectrons(; along..., κ_perpendicular = 0),
+        FluxLimitedConductingElectrons(; mass..., kappa = 0.1) =>
+            FluxLimitedConductingElectrons(; mass..., kappa = 0.1, alpha = 0.3),
+        FieldAlignedFluxLimitedConductingElectrons(; mass..., along...) =>
+            FieldAlignedFluxLimitedConductingElectrons(; mass..., along..., alpha = 0.3),
+        FieldAlignedSpitzerConductingElectrons(; mass..., along...) =>
+            FieldAlignedSpitzerConductingElectrons(;
+                mass...,
+                along...,
+                reference_temperature = 2,
+            ),
+        TENSOR => CGLElectrons(0.1, 0.4, 1, 1),
+    ]
+    for (closure, other) in closures
+        same(c) = H._collisional_model_matches(HybridModel(closure), HybridModel(c))
+        @testset let closure = nameof(typeof(closure))
+            @test same(deepcopy(closure))
+            @test !same(other)
+        end
+    end
+end
+
+@testset "Refused models" begin
+    worn = MersenneTwister(1)
+    rand(worn)
+    worn.vals[end] = NaN
+    used = model(:fixed)
+    ions = gas(LINE)
+    step!(init!(used, ions), ions, CAP)
+    face = FaceFluxLimitedConductingElectrons(; kappa = 0.1, electron_mass = 0.1)
+    polytropic = PolytropicElectrons(1, 1, 5 / 3)
+    with(; options...) = () -> build(:fixed; options...)
+    at(; options...) = with(; inner = model(:fixed; options...))
+    positive = "must be finite and positive"
+    check_inputs(
+        "unsupported collisional hybrid split policy" => with(; split = :lie),
+        "requires variable_intervals=true" => with(; split = :coulomb_field_coulomb),
+        "excludes electron-ion exchange" => with(; TWO_SIDED..., electron_ion = 1),
+        "nothing or ElectronIonThermalExchange" => with(; electron_ion = 1),
+        "requires a standalone HybridStepper" => at(; closure = face),
+        "requires isothermal, evolving-pressure" => at(; closure = polytropic),
+        "require η = ηH = de2 = 0" => at(; physics = LOSSES),
+        "from an unadvanced inner stepper" => with(; inner = used),
+        "collisional dt $positive" => with(; dt = 0),
+        "epsilon0 $positive" => with(; epsilon0 = 0),
+        "weight_to_number $positive" => with(; weight_to_number = -1),
+        "u_floor $positive" => with(; u_floor = Inf),
+        "coulomb_log must be symmetric" => with(; coulomb_log = [1 2; 3 1]),
+        "requires Xoshiro or MersenneTwister" => with(; rng = Random.default_rng()),
+        "nonzero recurrence state" => with(; rng = Xoshiro(0, 0, 0, 0)),
+        "invalid live Float64 cache" => with(; rng = worn),
+        "match grid dimension and precision" => with(; species = gas(PLANE)),
+        "require standard Vector storage" => with(; species = map(viewed, gas(LINE))),
+        "requires dt = 0 or |dt| >=" => with(; variable_intervals = true, dt = floatmin()),
+        "gradual underflow" => () -> without_subnormals(with(; variable_intervals = true)),
+    )
+end
+
+@testset "Refused steps" begin
+    st, species = started(:fixed)
+    for (message, operation) in (
+        "requires NB >= 1" => () -> step!(st, species, CAP; NB = 0),
+        "requires its fixed dt" => () -> advance!(st, species, CAP / 2),
+        "species count is fixed" => () -> advance!(st, species[1:1]),
+        "identities and order are fixed" => () -> advance!(st, reverse(species)),
+        "require variable_intervals=true" => () -> H.collisional_hybrid_phase(st, species),
+        "requires split=:coulomb_field_coulomb" =>
+            () -> H.collisional_hybrid_collision_work(st, species),
+        "require an enabled thermal" => () -> electron_ion_exchange_diagnostics(st, species),
+    )
+        check_rejected(operation, message, st, species)
+    end
+    before = saved_state(st, species)
+    @test advance!(st, species, 0) === st
+    @test isempty(differences(saved_state(st, species), before))
+
+    st.busy[] = true
+    archive = tempname()
+    for operation in (
+        () -> init!(st, species),
+        () -> advance!(st, species),
+        () -> H.collisional_hybrid_phase(st, species),
+        () -> H.collisional_hybrid_collision_work(st, species),
+        () -> electron_ion_exchange_diagnostics(st, species),
+        () -> save_checkpoint(archive, st, species),
+        () -> load_checkpoint!(st, species, archive),
+        () -> load_archive!(st, species, archive),
+    )
+        @test_throws "concurrent or reentrant" operation()
+    end
+    st.busy[] = false
+
+    st, species = started(:two_sided)
+    tiny = () -> advance!(st, species, 1e-60)
+    check_rejected(tiny, "must not underflow at grid precision", st, species)
+    st.coulomb_log[1] = 9
+    @test_throws "Coulomb logarithms are fixed" advance!(st, species)
+
+    @test_throws "initialize collisional stepping" advance!(build(:fixed)...)
+    for (message, change!) in (
+        "does not match the field clock" => (st, species) -> advance!(st.inner, species),
+        "counts, charges and masses are fixed" => (st, species) -> species[1].q = 3,
+        "collisional field" => (st, species) -> st.inner.fields.E[1][2] = NaN,
+        "floor count must be nonnegative" => (st, species) -> st.inner.fields.floor_count[] = -1,
+    )
+        st, species = started(:fixed)
+        change!(st, species)
+        @test_throws message advance!(st, species)
+    end
+end
