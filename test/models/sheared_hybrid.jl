@@ -17,6 +17,9 @@ const Q = H._exact_rational
             @test to_cartesian(mesh, point) == to_logical(mesh, point) == point
         end
     end
+    altered = PeriodicShearGrid(FourierGrid((3, 3, 3), (4.0, 12.0, 4.0)); amplitude = 1)
+    altered._s[1] = 0
+    @test_throws "metric cache changed" to_cartesian(altered, (1, 1, 2))
 end
 
 # The double-double shortcuts must return the exact value rounded once.
@@ -140,6 +143,63 @@ end
     end
 end
 
+@testset "A quiet load divides each cell evenly" begin
+    ions = ParticleSet{3,Float64}(8 * 45)
+    options = (; number_density = 2, velocity = (1, 2, 3), particles_per_axis = 2)
+    load_sheared_uniform!(ions, wave_mesh(); options...)
+    # Along each axis, one ion lies a quarter of a cell before the node and one after it.
+    sides, cells = CartesianIndices((2, 2, 2)), CartesianIndices((3, 3, 5))
+    for d = 1:3
+        place(side, cell) = mod(cell[d] - 1 + (side[d] == 1 ? -1 : 1) / 4, LENGTHS[d])
+        @test ions.x[d] == vec([place(side, cell) for side in sides, cell in cells])
+        @test all(==(d), ions.v[d])
+    end
+    @test all(==(1 / 4), ions.weight)
+end
+
+# Ions with the common velocity u and the charge density 1 + a*cos(k*x) at the nodes, where
+# k is a wave vector of the logical grid, in a uniform oblique field.
+@testset "A density wave gives the pressure force and all sums" begin
+    u, B, Te, k = (1 / 4, -1 / 2, 1 / 8), (1 / 8, 1 / 2, 1.0), 1 / 2, 2pi ./ LENGTHS
+    phase = [sum(k .* (Tuple(I) .- 1)) for I in CartesianIndices((3, 3, 5))]
+    mesh, ions = wave_mesh(), ParticleSet{3,Float64}(45; q = 2, m = 3)
+    load_sheared_uniform!(ions, mesh; number_density = 1 / 2, velocity = u)
+    ions.weight .*= 1 .+ vec(cos.(phase)) ./ 4
+    st = ShearedPeriodicHybridPIC(mesh, [ions]; Te, B0 = B, div_atol = 1, div_rtol = 1 / 2)
+    init!(st)
+    # The shape factor of the deposition is 5/8 along an axis of three cells.
+    a = (5 / 8)^2 * SHAPE / 4
+    n = 1 .+ a .* cos.(phase)
+    for I in CartesianIndices(n)
+        slope = 2pi * SHEAR / LENGTHS[2] * cospi(2 * (I[2] - 1) / 3)
+        force = Te * a * sin(phase[I]) / n[I] .* (k[1], k[2] - slope * k[1], k[3])
+        E = (9 / 16, 15 / 64, -3 / 16) .+ force # The first part is -u x B.
+        @test all(c -> abs(st.fields.E[c][I] - E[c]) <= 64eps(), 1:3)
+        @test all(c -> abs(st.fields.B[c][I] - B[c]) <= 4eps(), 1:3)
+    end
+    report = sheared_hybrid_diagnostics(st)
+    kinetic, magnetic = 3 * 45 / 2 * sum(abs2, u) / 2, 45 * sum(abs2, B) / 2
+    free = Te * sum(x -> x * log(x), n)
+    @test report.number ≈ [45 / 2] && report.charge ≈ [45]
+    @test all(report.momentum .≈ 3 * 45 / 2 .* u)
+    @test report.energy.kinetic ≈ kinetic && report.energy.magnetic ≈ magnetic
+    @test report.energy.electron_free_energy ≈ free atol = 64eps()
+    @test report.energy.total ≈ kinetic + magnetic + free
+    @test report.minimum_density ≈ minimum(n) && report.maximum_shear ≈ k[2] * SHEAR
+    @test abs(report.deposited_charge_defect) <= 45 * 4eps()
+    @test all(report.mean_beta .≈ B)
+    @test all(report.mean_cross_section_flux .≈ B .* (15, 15, 9))
+
+    # One mode of a cosine has half its amplitude. The three terms of the divergence partly
+    # cancel, but the norm that scales the relative tolerance adds their magnitudes.
+    d = (1 / 4, -1 / 8, 1 / 4)
+    foreach(c -> st.beta[c] .+= d[c] .* cos.(phase), 1:3)
+    terms = k .* d ./ 2
+    receipt = init!(st).last_report
+    @test receipt.divergence ≈ abs(sum(terms)) && receipt.source_norm ≈ sum(abs, terms)
+    @test receipt.tolerance ≈ 1 + sum(abs, terms) / 2
+end
+
 @testset "Diagnostics give the energy, charge and work of the wave" begin
     # With the velocity a quarter turn ahead, the field does work on the ions.
     st, species = wave(; turn = im)
@@ -149,7 +209,6 @@ end
     @test report.energy.kinetic ≈ volume * SPEED^2 / 2 rtol = 64eps()
     @test report.charge ≈ [volume / 2, volume / 2] rtol = 64eps()
     @test maximum(abs, report.momentum) <= 64eps() * volume
-    @test report.mean_beta[3] == 1 && report.mean_cross_section_flux[3] ≈ 9
     @test report.quadrature_volume_defect == 0 && report.range_resolved
     work = K * FIELD * SHAPE * SPEED
     for current in (st.fields.Ji, st.fields.J)
@@ -159,23 +218,41 @@ end
     @test abs(report.magnetic_curl_work_defect) <= 256eps() * work * volume
 end
 
-@testset "Restart, rejected steps and invalid input" begin
+@testset "A restart repeats the run, and a damaged file is refused" begin
     check_restart(
         wave,
         (st, species) -> step!(st, species, 1 / 8);
         refused = [
             "clock" => state -> merge(state, (; time = 2.0, last_dt = 3.0)),
             "configuration" => state -> merge(state, (; configuration = nothing)),
+            "field receipt" => state -> merge(state, (; last_report = nothing)),
             "density" => state -> (state.fields.n[1] = 2; state),
             "refresh gate" => state -> (state.fields.E[1][1] = 2; state),
+            "population inventory" => state -> (state.species[1].weight[1] = 2; state),
+            "values must be finite" => state -> (state.species[1].v[1][1] = NaN; state),
+            "half-open" => state -> (state.species[1].x[1][1] = -1; state),
         ],
     )
+end
+
+@testset "Rejected steps change nothing, and invalid input is reported" begin
     st, species = wave()
     before = saved_state(st, species)
     step!(st, species, 0)
     @test isempty(differences(saved_state(st, species), before))
     check_rejected(() -> step!(st, species, -1 / 8), "nonnegative", st, species)
     check_rejected(() -> step!(st, species, Inf), "finite", st, species)
+    check_rejected(() -> step!(st, species[1:1], 1 / 8), "count changed", st, species)
+    check_rejected(() -> step!(st, reverse(species), 1 / 8), "order changed", st, species)
+    step!(st, species, 1 / 8)
+    check_rejected(() -> step!(st, species, eps() / 64), "advance the clock", st, species)
+    # From here on the model itself is damaged.
+    species[1].x[1][1] = LENGTHS[1]
+    @test_throws "half-open" step!(st, species, 1 / 8)
+    species[1].weight[1] = 0
+    @test_throws "inventory changed" step!(st, species, 1 / 8)
+    st.busy = true
+    @test_throws "already in use" step!(st, species, 1 / 8)
 
     function uniform(; q = 1, options...)
         ions = ParticleSet{3,Float64}(45; q)
