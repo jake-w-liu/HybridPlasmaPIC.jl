@@ -1224,7 +1224,7 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
 -            return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
 +            return (kick.first_order, kick.batch, kick.resolved, back.batch)
          end
-         @test all(certificates()) && !any(while_flushing(certificates))
+         @test all(certificates()) && !any(without_subnormals(certificates))
      end
 @@ -188,10 +188,8 @@
      @test H._rel_prime_repair(z, z, (Inf, 0.0, 0.0), z, unit, 1.0, 1.0) === z

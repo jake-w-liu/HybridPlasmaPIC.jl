@@ -142,7 +142,7 @@ diff --git a/docs/PARTICLE_KINEMATICS_RANGE_PLAN.md b/docs/PARTICLE_KINEMATICS_R
 diff --git a/src/integrators/extrapolated_leapfrog.jl b/src/integrators/extrapolated_leapfrog.jl
 --- a/src/integrators/extrapolated_leapfrog.jl
 +++ b/src/integrators/extrapolated_leapfrog.jl
-@@ -1466,16 +1466,11 @@
+@@ -1450,16 +1450,11 @@
      c = one(eltype(v[1])),
  )
      T = eltype(v[1])
@@ -162,7 +162,7 @@ diff --git a/src/integrators/extrapolated_leapfrog.jl b/src/integrators/extrapol
          scales = _euler_batch_scales(v, Ep, Bp, h * qm, 1:np, T)
          if storage_safe && _euler_batch_certificate(h, factor, h * qm, scales...)
              _prime_leapfrog_loop!(v, Ep, Bp, factor, h, np, c, Val(false), Val(false))
-@@ -1502,7 +1497,7 @@
+@@ -1486,7 +1481,7 @@
      qm = _boris_native_factor(factor)
      ex, ey, ez = Ep
      bx, by, bz = Bp
@@ -171,7 +171,7 @@ diff --git a/src/integrators/extrapolated_leapfrog.jl b/src/integrators/extrapol
          # Cache the coefficient equality only if a particle needs cold priming.
          exact_coefficient = nothing
          c2 = c * c
-@@ -1518,9 +1513,7 @@
+@@ -1502,9 +1497,7 @@
                      "_prime_leapfrog!: input velocity must be finite and satisfy |v| < c",
                  ),
              )
@@ -182,7 +182,7 @@ diff --git a/src/integrators/extrapolated_leapfrog.jl b/src/integrators/extrapol
              e = (ex[p], ey[p], ez[p])
              b = (bx[p], by[p], bz[p])
              ax = qm * (e[1] + (v0y * b[3] - v0z * b[2]))
-@@ -1533,10 +1526,8 @@
+@@ -1517,10 +1510,8 @@
              umz = g[3] - k[3]
              gm = sqrt(o + (umx * umx + umy * umy + umz * umz) / c2)
              primed = (umx / gm, umy / gm, umz / gm)
@@ -865,5 +865,5 @@ diff --git a/test/particles/relativistic_boris_accuracy.jl b/test/particles/rela
 +            case = check_kick(T.((0.3, 0.1, 0)), still, still, a...)
 +            return case.first_order, case.resolved
          end
-         @test all(certificates()) && !any(while_flushing(certificates))
+         @test all(certificates()) && !any(without_subnormals(certificates))
      end

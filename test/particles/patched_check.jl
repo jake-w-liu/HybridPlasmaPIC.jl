@@ -1,7 +1,7 @@
-# All three patches, with the static analysis of the package.
+# All four patches, with the static analysis of the package.
 include("support/patched_copy.jl")
 run_patched(
-    ["particles_1.patch", "particles_2.patch", "particles_3.patch"],
+    map(k -> "particles_$k.patch", 1:4),
     [
         "particles/radiation_reaction",
         "particles/kinematics",

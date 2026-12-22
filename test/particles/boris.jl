@@ -127,12 +127,7 @@ end
             return map(ps -> only.((ps.v..., ps.x...)), sets)
         end
         ordinary, others = advance(particles()), particles()
-        flushed, mode = try
-            set_zero_subnormals(true)
-            advance(others), H._boris_accuracy_mode()
-        finally
-            set_zero_subnormals(false)
-        end
+        flushed, mode = without_subnormals(() -> (advance(others), H._boris_accuracy_mode()))
         @test flushed === ordinary && !mode && H._boris_accuracy_mode()
         # The last particle turns by a right angle between the halves (1/4, 0, 1/8) of its kick.
         @test ordinary[2] == (5tiny, 0, 0, 1, 2, 3)

@@ -31,16 +31,6 @@ end
 
 species(q, m) = HybridPlasmaPIC._BorisSpeciesFactors(q, m, q / m)
 
-"The result of `f` on a processor that flushes subnormal numbers to zero."
-function while_flushing(f)
-    set_zero_subnormals(true)
-    try
-        return f()
-    finally
-        set_zero_subnormals(false)
-    end
-end
-
 """
 Charge, mass, velocity, fields and time step for half kicks of about `kick` and rotation
 vectors of about `angle`. A component is zero now and then.

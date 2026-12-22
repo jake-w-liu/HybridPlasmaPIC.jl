@@ -1,5 +1,5 @@
 # The accuracy of the Boris kick, and the certificates that admit its plain formula.
-using HybridPlasmaPIC, Random, Test
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -170,7 +170,7 @@ end
             replay = H._boris_kick_dd(v, z, v..., z..., z..., factor, one(T))
             return case.batch, case.first_order, replay
         end
-        @test all(certificates()) && !any(while_flushing(certificates))
+        @test all(certificates()) && !any(without_subnormals(certificates))
     end
 end
 

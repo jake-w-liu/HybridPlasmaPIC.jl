@@ -182,7 +182,7 @@ end
             electrostatic = H._es_prime_batch_certificate(a...)
             return case.first_order, case.scalar, case.batch, electrostatic
         end
-        @test all(certificates()) && !any(while_flushing(certificates))
+        @test all(certificates()) && !any(without_subnormals(certificates))
     end
 end
 

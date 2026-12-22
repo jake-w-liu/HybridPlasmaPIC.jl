@@ -168,7 +168,7 @@ end
             back = check_priming(still, still, still, a...)
             return (kick.first_order, kick.residual, kick.batch, kick.resolved, back.batch)
         end
-        @test all(certificates()) && !any(while_flushing(certificates))
+        @test all(certificates()) && !any(without_subnormals(certificates))
     end
 end
 
