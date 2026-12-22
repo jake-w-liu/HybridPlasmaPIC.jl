@@ -10,14 +10,14 @@ pencils(; options...) = distributed_fourier_grid(N, LENGTHS; options...)
 """
     population(count; q, m, seed = count)
 
-Return random particles, which are the same on every rank. The first one starts near a corner of
-the box and leaves through it at once.
+Return random particles, which are the same on every rank. No component of a velocity exceeds
+one. The first particle starts near a corner of the box and leaves through it at once.
 """
 function population(count; q, m, seed = count)
     rng, ps = Xoshiro(seed), ParticleSet{3,Float64}(count; q, m)
     for (x, v, side) in zip(ps.x, ps.v, LENGTHS)
         x .= side .* rand(rng, count)
-        v .= randn(rng, count)
+        v .= 2 .* rand(rng, count) .- 1
         x[1], v[1] = 1e-3, -1
     end
     ps.weight .= rand(rng, count)

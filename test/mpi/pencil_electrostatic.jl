@@ -32,11 +32,11 @@ const RUNS = (
     (TSC(), (4, 1), (2, 2), (; background_charge = MISSING)),
     (PCS(), (1, 4), (4, 1), (; charge_rtol = 1)),
 )
-@testset "Four ranks repeat the serial run with $shape" for (shape, first, second, options) in RUNS
+@testset "Four ranks repeat the serial run with $shape" for (shape, grids..., options) in RUNS
     species = plasma()
     serial = init_espic!(ElectrostaticPIC(CELLS, species; shape, options...), species)
     mine = share(species)
-    model = electrostatic(mine; grid = pencils(; process_grid = first), shape, options...)
+    model = electrostatic(mine; grid = pencils(; process_grid = grids[1]), shape, options...)
     @test init_espic!(model, mine) === model
     function advance!(dt)
         step_espic!(serial, species, dt)
@@ -73,7 +73,7 @@ const RUNS = (
     @test d.deposition_discrepancy == d.deposited_grid_charge - background - d.particle_charge
 
     # Ranks with other cells take over the run from its files, and from the model itself.
-    grid = pencils(; process_grid = second)
+    grid = pencils(; process_grid = grids[2])
     loaded, moved =
         [electrostatic(without_particles(species); grid, shape, options...) for _ = 1:2]
     in_directory() do directory
@@ -104,7 +104,7 @@ end
         fresh(; options...) =
             electrostatic(without_particles(species); neutrality = :neutralize, options...)
         check_inputs(
-            "nranks does not match the model" => () -> load!(fresh()),
+            "owned_ranges does not match the model" => () -> load!(fresh()),
             "missing required fields: shape" => () -> load!(fresh(; shape = TSC())),
         )
         @test small(errors(load!(fresh(); repartition = true), serial, species))
