@@ -321,7 +321,7 @@ function check_step(st, species, dt; density = 0.0)
         @test p.u == e.u && p.stored == Float64.(p.x)
         @test all(d -> near(p.x[d], closed ? e.x[d] : mod(e.x[d], axes[d].nodes[end]), TINY), 1:3)
     end
-    @test largest(new.J - mid.J) <= eps() * largest(mid.J)
+    @test largest(new.J .- mid.J) <= eps() * largest(mid.J)
 
     # The charges are exact numbers. Only rounded positions and currents can violate their
     # conservation law.

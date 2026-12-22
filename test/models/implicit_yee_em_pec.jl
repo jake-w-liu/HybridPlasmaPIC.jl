@@ -256,7 +256,7 @@ end
     )
     for (message, damage!) in (
         "geometry layout differs" => grid -> pop!(grid._dual),
-        "exact node differs" => grid -> grid._x[2] += 1 // 8,
+        "exact node differs" => grid -> grid._nodes[2] += 1 / 8,
         "cell width differs" => grid -> grid._width[1] += 1 // 8,
         "dual width differs" => grid -> grid._dual[1] += 1 // 8,
     )
