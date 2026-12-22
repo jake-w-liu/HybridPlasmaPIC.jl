@@ -200,7 +200,7 @@ end
     # The first particle feels the second half of its kick in the triangle that it enters.
     entered = only(filter(fan) do k
         shares = functions_at(BOXED, k, POINTS[1]).gradient
-        return all(g -> along(g, found[1] .* h .- centroid(BOXED, k)) > -1 / 3, shares)
+        return all(g -> along(g, axis .* h .- centroid(BOXED, k)) > -1 / 3, shares)
     end)
     expected = [[(axis + fields[entered][1]) / 2]; first.(fields)]
     @test all(<=(1e-7), map(gap, found, expected))
