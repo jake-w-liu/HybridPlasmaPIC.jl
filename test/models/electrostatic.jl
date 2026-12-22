@@ -156,8 +156,8 @@ const RUNS = (
     species = particles isa Vector ? particles : [particles]
     g, shape, T = es.g, es.shape, typeof(es.n0)
     # The largest error as a part of the largest value, or of the side of the box.
-    largest(a) = maximum(abs, a; init = floatmin(T))
-    miss(a, b, scale = largest(b)) = Float64(largest(a - b) / scale)
+    largest(a, least = zero(T)) = maximum(abs, a; init = least)
+    miss(a, b, scale = largest(b, floatmin(T))) = Float64(largest(a - b) / scale)
     small = <=(64eps(T))
     exact = map(precise, species)
     momentum = [sum(ps -> ps.m * sum(ps.weight .* ps.v[c]), exact) for c = 1:3]
