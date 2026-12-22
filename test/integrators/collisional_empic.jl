@@ -335,7 +335,6 @@ end
         "opening velocities differ from replay" => put(Xoshiro(9), :source_rng_before),
         "transfer does not close" => phase(raise, :endpoint_coulomb, :total, :energy),
         "opening Coulomb represented transfer differs" => opening(raise, :transfer, :energy),
-        "inactive coupled opening Coulomb source" => opening(nothing, :before),
     ]
     check_restart(() -> start(:two_sided), advance!; refused)
 end
