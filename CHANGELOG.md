@@ -828,6 +828,16 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The test suite is new. Its files follow the directories of `src`, compare with independent
+  expected values and run on eight hosted jobs. Tests on Metal and CUDA devices and seeded
+  faults have workflows of their own.
+  [Test guide](test/README.md), [hosted verification](docs/CI.md)
+
+- The compression of an oblique or perpendicular shock is bisected down to neighboring numbers.
+
+- The adaptive composite electrostatic model no longer reads files of format 10.
+  [Adaptive composite electrostatics](docs/ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+
 - The distributed models share one implementation of each checkpoint check and one restore,
   which reads any saved layout. A model no longer checks its own private arrays before
   every step. Checkpoints of the distributed vacuum Maxwell model record the cells of
