@@ -321,6 +321,8 @@ end
             @test heat.last_nodal_heat ≈ integral(d -> d.conduction.nodal_heat_rate) rtol = 1e-3
             @test heat.last_entropy_production ≈ entropy rtol = 1e-3
             @test after.time == after.last_dt == h
+            total = sum(after.energy) - sum(before.energy)
+            @test closing.last_total_change == closing.cumulative_total_change == total
         end
     end
 end
@@ -384,6 +386,7 @@ end
         st,
         "schema or integrator policy differs" => put(raise, :schema_version),
         "electron parameters or ion binding differs" => put(raise, :config, :electron_mass),
+        "electron parameters or ion binding differs" => put(raise, :config, :collision_rates, 1),
         "must be finite and use grid precision" => put(NaN, :last_dt),
         "timestep differs from its clock" => put(dt -> dt / 2, :last_dt),
         "requires its ordered ion populations" => put(species -> species[1:1], :particles),

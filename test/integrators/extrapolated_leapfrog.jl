@@ -138,7 +138,7 @@ const IDEAL, CONDUCTING, LIMITED, FACES =
         @test close_to(E[2], drift * field[3]) && close_to(E[3], -drift * field[2])
         @test B == fill.(field, 4)
     end
-    check_restart(() -> plasma(closure; options...), (st, ions) -> step!(st, ions, 1 / 8))
+    check_restart(() -> plasma(closure; options...), (st, ions) -> step!(st, ions, 1 / 16))
 end
 
 @testset "A damaged record of the electrons is refused" begin
@@ -239,6 +239,16 @@ end
             end
         end
     end
+    # However well the electrons conduct, they carry no more than the saturated flux.
+    best = FluxLimitedConductingElectrons(5 / 3; kappa = floatmax(), LIMIT...)
+    report = electron_conduction_diagnostics(plasma(best; c, drift = 0)...)
+    @test report.channel_dissipation ≈ 2CELL * c * (saturated(1 + c) + saturated(1 - c)) rtol =
+        64eps()
+    # At the temperatures 1, 4, 16 and 4 the Nyquist wave also cools the coldest node.
+    st, ions = plasma(LIMITED; p = [1, 1 / 1024, 16, 1 / 1024], drift = 0, nfloor = 1e-6)
+    ions.x[1] .= CELL .* (0:3)
+    ions.weight .= CELL .* [1, 1 / 4096, 1, 1 / 4096]
+    @test_throws "source decreases entropy" electron_conduction_diagnostics(init!(st, ions), ions)
     @test_throws "require a field-aligned or flux-limited" electron_conduction_diagnostics(
         plasma(IDEAL)...,
     )
