@@ -69,7 +69,7 @@ end
     errors = map((16, 32)) do steps
         v = (v0, 0.0, 0.0)
         for _ = 1:steps
-            v = radiate(v, (0, 0, 0), (0, 0, B), duration / steps, K, c)
+            v = radiate(v, (0, 0, 0), (0.0, 0.0, B), duration / steps, K, c)
         end
         return clock(v[1]) - clock(v0) - duration
     end
