@@ -148,7 +148,9 @@ avoid evaluating their magnetic force on every fine tick. The electric
 constitutive solve and Faraday drift still cover the whole mesh. At a single
 level the map becomes electric half kick, magnetic drift and electric half
 kick. The symmetric composition is second order in time for the fixed
-spatial operator.
+spatial operator. The kicks of the separate levels cancel only together, so
+a uniform magnetic field on a refined mesh changes the electric field by an
+error of this order. A single-level mesh keeps such a field exactly.
 
 The constructor checks the maximum number of fine intervals, exact
 representability of the fine duration, the global CFL bound at that duration,
