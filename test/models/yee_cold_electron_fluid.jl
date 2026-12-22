@@ -170,6 +170,11 @@ end
     check_damage(initial, "does not match physical state" => shift)
 end
 
+function changed_ion(; q = 1, x = 1, v = 0, weight = 1)
+    ps = ParticleSet{1,Float64}(1; q, m = 1)
+    ps.x[1][1], ps.v[1][1], ps.weight[1] = x, v, weight
+    return ps
+end
 @testset "Invalid models" begin
     line(; options...) =
         () -> YeeColdElectronFluid(
@@ -232,11 +237,6 @@ end
         "requires ten_moment=true" => () -> yee_electron_pressure_tensor(start()),
         "no mobile ion populations" => () -> yee_fluid_ions(start()),
     )
-end
-function changed_ion(; q = 1, x = 1, v = 0, weight = 1)
-    ps = ParticleSet{1,Float64}(1; q, m = 1)
-    ps.x[1][1], ps.v[1][1], ps.weight[1] = x, v, weight
-    return ps
 end
 
 @testset "Invalid states and steps" begin

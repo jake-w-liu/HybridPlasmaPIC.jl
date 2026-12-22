@@ -377,8 +377,10 @@ function check_step(model, laws, dt)
     @test d.longitudinal_ampere_error < 8eps(T)
     @test abs(d.charge) < 64eps(T)
     parts = r.last
+    # The scheme keeps the field energy less (c dt)^2/8 |curl E|^2.
+    bend(s) = s.dx / 8 * (Q(SPEED) * r.h)^2 * total(F -> sum(abs2, F), curl(s.E, s.g, true))
     residuals = (
-        field_residual = Q(0),
+        field_residual = bend(new) - bend(r.old),
         force_source_residual = parts.lorentz_work - parts.field_source,
         physical_total_change = parts.kinetic_change + parts.field_change +
                                 get(parts, :internal_change, 0),
