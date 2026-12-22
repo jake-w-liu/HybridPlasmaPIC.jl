@@ -172,12 +172,10 @@ function _dce_checkpoint_data(saved, st::DynamicCompositeElectrostaticPIC{T}) wh
     incoming, _ = _dce_static_arrays(saved.current, T)
     saved.history === nothing || append!(incoming, _dce_history_arrays(saved.history, T))
     _dce_independent(incoming)
-    live = _dce_owned_arrays(st, st._owners)
-    for array in incoming, destination in live
-        _particle_arrays_mightalias(array, destination) && throw(
-            ArgumentError("dynamic checkpoint must be detached from live/private/geometry storage"),
-        )
-    end
+    # _dce_storage has found that the live arrays share nothing with each other.
+    _particle_arrays_overlap(append!(incoming, _dce_owned_arrays(st, st._owners))) && throw(
+        ArgumentError("dynamic checkpoint must be detached from live/private/geometry storage"),
+    )
     current = _dce_prepare_epoch(st, saved.current)
     _dce_phase(
         st,

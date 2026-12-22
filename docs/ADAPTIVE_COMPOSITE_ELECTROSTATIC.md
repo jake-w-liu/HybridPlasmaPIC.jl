@@ -447,7 +447,7 @@ guaranteed.
 
 The kind is chosen by `_ace_checkpoint_kind` in
 `src/io/adaptive_composite_electrostatic_checkpoint.jl`. Programmed electrodes
-use schema 22 at every phase. Completed-state histories (10–19) take
+use schema 22 at every phase. Completed-state histories (11–19) take
 precedence for other configurations. Otherwise the first match in the order
 20, 9, 8, 7, 6, 5, 4, 3, 2, then 1 applies.
 
@@ -462,7 +462,6 @@ precedence for other configurations. Otherwise the first match in the order
 | 7 | `:profiled_flux_neumann_adaptive_composite_es` | Corner-profiled Neumann flux |
 | 8 | `:orthotropic_dielectric_adaptive_composite_es` | Diagonal dielectric |
 | 9 | `:tensor_dielectric_adaptive_composite_es` | Full tensor dielectric |
-| 10 | `:neumann_transition_adaptive_composite_es` | One Neumann change |
 | 11 | `:neumann_series_adaptive_composite_es` | Repeated Neumann changes |
 | 12 | `:electrode_transition_adaptive_composite_es` | First corner-voltage change |
 | 13 | `:boundary_series_adaptive_composite_es` | Combined or repeated Neumann and corner changes |
@@ -518,20 +517,28 @@ The same job passed 765 regression checks.
 
 ## Tests and scope
 
-- `test/test_adaptive_composite_electrostatic.jl`: grounded boxes in 2D/3D,
-  Float64 with mixed Float32/Float64 clouds, regrid, `adapt!`, raw and
-  archive restart.
-- `test/test_periodic_adaptive_composite_electrostatic.jl`: fully periodic mode.
-- `test/test_harmonic_adaptive_composite_electrostatic.jl`: harmonic field,
-  including a mixed periodic/Neumann box.
+The tests of the model use Float64 in 2D. They compare the motion of a few
+particles with the exact solution of the discrete equations.
+
+- `test/models/adaptive_composite_electrostatic.jl`: grounded, periodic and
+  insulated walls and their mixtures, with background charge, harmonic field,
+  electrode voltages and prescribed flux, and restarts.
+- `test/models/adaptive_composite_adaptation.jl`: `adapt!`, invalid options and
+  failed operations.
+- `test/models/adaptive_composite_harmonic_profile.jl`: impulse and work of the
+  harmonic field.
+- `test/models/adaptive_composite_profile_transition.jl`,
+  `adaptive_composite_flux_transition.jl`,
+  `adaptive_composite_material_transition.jl` and
+  `adaptive_composite_tensor_transition.jl`: voltages, voltage programs, flux
+  and dielectric materials that change between the steps, across regrids and
+  restarts.
+- `test/meshes/cartesian_amr_hierarchy.jl`,
+  `test/coupling/cartesian_composite_cloud.jl` and
+  `test/fields/cartesian_composite_poisson.jl`: the mesh, the clouds and the
+  field solve in 2D and 3D, also with Float32.
 
 The interface campaign exercises fixed plate bias and a dielectric change.
-The first test file also runs voltage programs, with and without a fixed
-Neumann flux, against hand-set voltages, the superposed plate field and the
-exact work on one marker, across a regrid and restarts. It compares prescribed
-flux in 2D and 3D with bilinear and trilinear potentials, including profile
-changes, a moving tracer, a charged pair and restart. These program and flux tests
-[passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50470206593) on Julia 1.13.5.
 Continuous electrode and material profiles, particle wall events, EM coupling,
 subcycling and distributed or GPU execution remain outside this solver's scope.
 See [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.

@@ -120,6 +120,6 @@ The implementation prioritizes exact checks: it rebuilds the static layout to
 validate caches, and field/report work allocates exact rationals. No
 zero-allocation or speed claim is made.
 
-Tests: `test/test_static_composite_electrostatic.jl`. Interface self-force,
+Tests: `test/models/static_composite_electrostatic.jl`. Interface self-force,
 refinement convergence, independent-code comparison and resource measurements
 are open.

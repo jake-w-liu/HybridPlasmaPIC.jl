@@ -67,11 +67,11 @@ end
 
 function _ace_profile_admission(st)
     existing = st._boundary_series
-    legacy =
-        st._material_transition === nothing ? _ace_legacy_boundary(st) : st._material_transition
-    count = existing === nothing ? Int(legacy !== nothing) : existing.count
+    single =
+        st._material_transition === nothing ? st._electrode_transition : st._material_transition
+    count = existing === nothing ? Int(single !== nothing) : existing.count
     folded =
-        existing === nothing ? (legacy === nothing ? (;) : legacy.report) :
+        existing === nothing ? (single === nothing ? (;) : single.report) :
         _ace_series_totals(existing)
     values = map(k -> get(folded, k, zero(_CompositeQ)), _ACE_PROFILE_FOLD)
     prefix = NamedTuple{_ACE_PROFILE_FOLD}(values)

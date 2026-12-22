@@ -91,23 +91,13 @@ function _sce_checkpoint_data(s, st::StaticCompositeElectrostaticPIC{T}) where {
     end
     s.last_report isa StaticCompositeESReport && push!(incoming, s.last_report.interface_crossings)
     writable, readonly = _sce_arrays(st, st._binding[].owners)
-    destination = vcat(writable, readonly)
-    for i in eachindex(incoming)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(incoming[i], incoming[j]) && throw(
-                ArgumentError(
-                    "static composite checkpoint physical/history arrays must be independent",
-                ),
-            )
-        end
-        for a in destination
-            _particle_arrays_mightalias(incoming[i], a) && throw(
-                ArgumentError(
-                    "static composite checkpoint must be detached from live/private storage",
-                ),
-            )
-        end
-    end
+    _particle_arrays_overlap(incoming) && throw(
+        ArgumentError("static composite checkpoint physical/history arrays must be independent"),
+    )
+    # The live arrays share nothing with each other.
+    _particle_arrays_overlap(append!(incoming, writable, readonly)) && throw(
+        ArgumentError("static composite checkpoint must be detached from live/private storage"),
+    )
     _sce_state_values(
         st,
         populations,

@@ -88,6 +88,7 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
         # Fixed voltages and the uniform field of a torus do work. A fixed flux does none.
         @test near(result.field_energy - start.field_energy - work, energy() - before)
         @test near(result.kinetic_energy, sum(m .* w .* sum.(abs2, V)) / 2)
+        @test result.total_energy == result.kinetic_energy + result.field_energy
         @test work == ledger.cumulative_work && result.accounting_defect == 0
         # The works of the kicks and of the moving charges balance both energies.
         report = result.last_step_report

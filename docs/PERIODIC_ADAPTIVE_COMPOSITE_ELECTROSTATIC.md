@@ -203,7 +203,7 @@ promised. For a mixed periodic/grounded mask, see
 
 ## Tests
 
-`test/test_periodic_adaptive_composite_electrostatic.jl` and
-`test/test_harmonic_adaptive_composite_electrostatic.jl` cover the periodic
-and constant-harmonic paths. The waveform still needs independent impulse,
-path work and raw/archive continuation checks.
+`test/models/adaptive_composite_electrostatic.jl` and
+`test/models/adaptive_composite_harmonic_profile.jl` cover the periodic
+and harmonic paths. The second file compares the impulse and the path work of
+a waveform with exact integrals and restarts it from both file formats.

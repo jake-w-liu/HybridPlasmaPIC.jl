@@ -10,7 +10,7 @@ and wall guards. There is one field `E` on unique leaves and one potential
 Scope: 1D CPU only. D2/3 and periodic adaptive solves are in
 [Cartesian adaptive ES](ADAPTIVE_COMPOSITE_ELECTROSTATIC.md); hybrid/EM,
 distributed/device and subcycled AMR are not part of this family. Tests:
-`test/test_dynamic_composite_electrostatic.jl`.
+`test/models/dynamic_composite_electrostatic.jl`.
 
 ## Construct and evolve
 

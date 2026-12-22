@@ -163,10 +163,8 @@ _dce_release(st::DynamicCompositeElectrostaticPIC) =
     (Threads.atomic_xchg!(st._busy, false); nothing)
 
 function _dce_independent(arrays)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("dynamic composite physical/private/history storage roles overlap"))
-    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("dynamic composite physical/private/history storage roles overlap"))
     return nothing
 end
 

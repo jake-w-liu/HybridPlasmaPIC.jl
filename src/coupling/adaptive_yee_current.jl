@@ -56,16 +56,16 @@ Build shared face fans and leaf tetrahedra for compatible nodal charge and
 path-current deposition. Use `coupling.topology` for the matching field model.
 Treat the owned geometry and interpolation data as read-only.
 """
-struct AdaptiveYeeCoupling{T<:Union{Float32,Float64},R<:Tuple}
-    mesh::CartesianAMRHierarchy{3,T,R}
+struct AdaptiveYeeCoupling{T<:Union{Float32,Float64}}
+    mesh::CartesianAMRHierarchy{3,T}
     topology::AdaptiveYeeTopology{T}
     tetrahedra::Vector{Vector{_AycTetrahedron}}
 
-    function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T,R}) where {T,R}
+    function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T}) where {T}
         _camr_validate(mesh)
         owned = _camr_rebuild(mesh)
         topology = AdaptiveYeeTopology(owned)
-        return new{T,R}(owned, topology, _ayc_tetrahedra(owned, topology))
+        return new{T}(owned, topology, _ayc_tetrahedra(owned, topology))
     end
 end
 

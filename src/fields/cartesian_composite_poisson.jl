@@ -621,11 +621,7 @@ struct _AdaptiveQ1Jacobi{T,O}
     data::O
 end
 Base.size(A::_AdaptiveQ1Operator) = (length(A.data.diagonal), length(A.data.diagonal))
-Base.size(A::_AdaptiveQ1Jacobi) = (length(A.data.diagonal), length(A.data.diagonal))
-Base.size(A::Union{_AdaptiveQ1Operator,_AdaptiveQ1Jacobi}, d::Integer) =
-    d <= 2 ? length(A.data.diagonal) : 1
 Base.eltype(::_AdaptiveQ1Operator{T}) where {T} = T
-Base.eltype(::_AdaptiveQ1Jacobi{T}) where {T} = T
 function LinearAlgebra.mul!(out::Vector{T}, A::_AdaptiveQ1Operator{T}, input::Vector{T}) where {T}
     value = _acq_free_apply(A.data, input)
     for i in eachindex(out)

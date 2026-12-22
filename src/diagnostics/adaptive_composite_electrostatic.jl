@@ -425,17 +425,7 @@ function _ace_boundary_transition_observation(st)
             ),
         )
     end
-    transition = st._neumann_transition
-    transition === nothing && return (;)
-    return (
-        neumann_transition = (;
-            time = transition.before.global_time,
-            step = transition.before.global_step,
-            before_flux = transition.before_flux,
-            after_flux = st.neumann_flux,
-            transition.report...,
-        ),
-    )
+    return (;)
 end
 
 function _ace_neumann_traces(st, flux)

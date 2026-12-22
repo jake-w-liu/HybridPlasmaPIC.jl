@@ -44,10 +44,12 @@ struct _CartesianAMRSeam{D}
     area::_CompositeQ
     shift::NTuple{D,Int}
 end
-struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
+struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64}}
     nbase::NTuple{D,Int}
     L::NTuple{D,T}
-    refinements::R
+    # The type does not name the number of refinements, because each new number would compile the
+    # solvers again.
+    refinements::Tuple{Vararg{Tuple{Int,NTuple{D,Int}}}}
     periodic::Bool
     periodic_axes::NTuple{D,Bool}
     neumann_axes::NTuple{D,Bool}
@@ -69,10 +71,10 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
     refined::Dict{Tuple{Int,NTuple{D,Int}},Int}
     leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int}
 
-    function CartesianAMRHierarchy{D,T,R}(
+    function CartesianAMRHierarchy{D,T}(
         nbase::NTuple{D,Int},
         L::NTuple{D,T},
-        refinements::R,
+        refinements::Tuple{Vararg{Tuple{Int,NTuple{D,Int}}}},
         periodic_axes::NTuple{D,Bool},
         neumann_axes::NTuple{D,Bool},
         patches::Vector{_CartesianAMRPatch{D}},
@@ -92,8 +94,8 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64},R<:Tuple}
         seams::Vector{_CartesianAMRSeam{D}},
         refined::Dict{Tuple{Int,NTuple{D,Int}},Int},
         leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int},
-    ) where {D,T<:Union{Float32,Float64},R<:Tuple}
-        return new{D,T,R}(
+    ) where {D,T<:Union{Float32,Float64}}
+        return new{D,T}(
             nbase,
             L,
             refinements,
@@ -136,7 +138,7 @@ end
 function _camr_hierarchy(
     n::NTuple{D,Int},
     L::NTuple{D,T},
-    specs::R,
+    specs::Vector{Tuple{Int,NTuple{D,Int}}},
     periodic_axes::NTuple{D,Bool},
     neumann_axes::NTuple{D,Bool},
     patches::Vector{_CartesianAMRPatch{D}},
@@ -156,11 +158,11 @@ function _camr_hierarchy(
     seams::Vector{_CartesianAMRSeam{D}},
     refined::Dict{Tuple{Int,NTuple{D,Int}},Int},
     leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int},
-) where {D,T,R<:Tuple}
-    return CartesianAMRHierarchy{D,T,R}(
+) where {D,T}
+    return CartesianAMRHierarchy{D,T}(
         n,
         L,
-        specs,
+        Tuple(specs),
         periodic_axes,
         neumann_axes,
         patches,
@@ -223,7 +225,7 @@ function _camr_specs(n::NTuple{D,Int}, refinements) where {D}
             throw(ArgumentError("Cartesian refinement is missing an ancestor"))
         push!(seen, a)
     end
-    return Tuple(result), denominators
+    return result, denominators
 end
 function _camr_bounds(a::Tuple{Int,NTuple{D,Int}}, L, denominators) where {D}
     h = ntuple(d -> _exact_rational(L[d]) / denominators[a[1]+1][d], D)
@@ -358,11 +360,11 @@ end
 function _camr_layout(
     n::NTuple{D,Int},
     L::NTuple{D,T},
-    specs::R,
+    specs::Vector{Tuple{Int,NTuple{D,Int}}},
     denominators::Vector{NTuple{D,Int}},
     periodic_axes::NTuple{D,Bool},
     neumann_axes::NTuple{D,Bool},
-) where {D,T,R<:Tuple}
+) where {D,T}
     refined = Dict{Tuple{Int,NTuple{D,Int}},Int}(a => k + 1 for (k, a) in enumerate(specs))
     patchcells = Vector{Vector{Tuple{Int,NTuple{D,Int}}}}()
     push!(patchcells, [(0, I) for I in _camr_indices(n)])

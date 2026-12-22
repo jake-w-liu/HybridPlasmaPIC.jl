@@ -399,7 +399,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
     const _busy::Threads.Atomic{Bool}
 
     function AdaptiveYeeEMPIC(
-        coupling::AdaptiveYeeCoupling{T,R},
+        coupling::AdaptiveYeeCoupling{T},
         species::AbstractVector;
         c = 1,
         background_density::_AycScalar = 0,
@@ -419,7 +419,7 @@ mutable struct AdaptiveYeeEMPIC{T<:Union{Float32,Float64}}
         collector_faces = nothing,
         multirate_dt = nothing,
         max_multirate_substeps::Integer = 1024,
-    ) where {T,R}
+    ) where {T}
         isfinite(background_density) ||
             throw(ArgumentError("adaptive EMPIC background density must be finite"))
         particle_boundary in
