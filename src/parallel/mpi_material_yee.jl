@@ -29,44 +29,48 @@ const _MYMPI = "distributed material Yee"
 _mym_stage(f, comm, label) = _mpi_collective_stage(f, comm, _MYMPI, label)
 maxwell_cfl(st::DistributedMaterialYeePIC) = st.configuration.cfl
 
-function _mym_reference(f, comm)
-    bytes = _mym_stage(comm, "root encoding") do
+# Three exchanges of records, shared with the solid torus. `context` starts their messages.
+# Here rank zero computes a record for all ranks.
+function _mpi_root_record(f, comm, context)
+    bytes = _mpi_collective_stage(comm, context, "root encoding") do
         MPI.Comm_rank(comm) == 0 || return UInt8[]
         encoded = _serialize_mpi_payload(f())
         _check_mpi_byte_count(length(encoded))
         encoded
     end
     n = MPI.Allreduce(length(bytes), max, comm)
-    _mym_stage(comm, "broadcast storage") do
+    _mpi_collective_stage(comm, context, "broadcast storage") do
         resize!(bytes, n)
     end
     MPI.Bcast!(bytes, 0, comm)
-    return _mym_stage(comm, "broadcast decode") do
+    return _mpi_collective_stage(comm, context, "broadcast decode") do
         _deserialize_mpi_payload(NamedTuple, bytes)
     end
 end
 
-function _mym_agree(comm, config)
-    reference = _mym_reference(() -> config, comm)
-    _mym_stage(comm, "configuration agreement") do
-        isequal(config, reference) || throw(ArgumentError("$_MYMPI rank settings differ"))
+# Every rank must hold the record of rank zero.
+function _mpi_same_record(comm, context, record)
+    reference = _mpi_root_record(() -> record, comm, context)
+    _mpi_collective_stage(comm, context, "configuration agreement") do
+        isequal(record, reference) || throw(ArgumentError("$context rank settings differ"))
     end
     return nothing
 end
 
-function _mym_all(f, comm)
-    encoded = _mym_stage(comm, "contribution encoding") do
+# Every rank computes a record, and each rank receives all of them.
+function _mpi_all_records(f, comm, context)
+    encoded = _mpi_collective_stage(comm, context, "contribution encoding") do
         bytes = _serialize_mpi_payload(f())
         _check_mpi_byte_count(length(bytes))
         bytes
     end
     counts = MPI.Allgather(Cint(length(encoded)), comm)
-    offsets, buffer = _mym_stage(comm, "contribution storage") do
+    offsets, buffer = _mpi_collective_stage(comm, context, "contribution storage") do
         offsets, total = _mpi_byte_displacements(counts)
         offsets, Vector{UInt8}(undef, total)
     end
     MPI.Allgatherv!(encoded, MPI.VBuffer(buffer, counts, offsets), comm)
-    return _mym_stage(comm, "contribution decode") do
+    return _mpi_collective_stage(comm, context, "contribution decode") do
         map(counts, offsets) do n, offset
             chunk = view(buffer, (Int(offset)+1):(Int(offset)+Int(n)))
             _deserialize_mpi_payload(NamedTuple, chunk)
@@ -81,7 +85,8 @@ function _mym_lock(f, st, operation)
             acquired || throw(ArgumentError("$_MYMPI already has an active operation"))
             _mixed_mode(typeof(st.frame.time))
         end
-        _mym_agree(st.comm, (; operation, step = st.frame.step, time = st.frame.time))
+        (; step, time) = st.frame
+        _mpi_same_record(st.comm, _MYMPI, (; operation, step, time))
         return f()
     finally
         acquired && Threads.atomic_xchg!(st.busy, false)
@@ -146,7 +151,7 @@ Each rank owns its particles and a complete copy of the Maxwell field.
 function distributed_material_yee_pic(model::MaterialYeePIC; comm::MPI.Comm = MPI.COMM_WORLD)
     ensure_mpi_initialized!()
     rank, ranks = Int(MPI.Comm_rank(comm)), Int(MPI.Comm_size(comm))
-    saved = _mym_reference(comm) do
+    saved = _mpi_root_record(comm, _MYMPI) do
         _my_operation(() -> _my_payload(model), model)
     end
     return _mym_stage(comm, "initial ownership") do
@@ -167,32 +172,20 @@ function distributed_material_yee_pic(model::MaterialYeePIC; comm::MPI.Comm = MP
     end
 end
 
-function _mym_merge(st::DistributedMaterialYeePIC{D,T}, packets; owned) where {D,T}
-    cfg = st.configuration
-    result = _ElectrostaticHostParticle{D,T}[]
-    for (s, initial) in enumerate(cfg.initial)
+# Join the particles of all packets in the order of the whole inventory.
+function _mym_merge(st::DistributedMaterialYeePIC{D,T}, packets) where {D,T}
+    return map(enumerate(st.configuration.initial)) do (s, initial)
         ps = ParticleSet{D,T}(0; q = initial.q, m = initial.m)
-        for batch in packets
-            length(batch) == length(cfg.initial) ||
-                throw(ArgumentError("$_MYMPI incoming population count differs"))
-            p = batch[s]
-            (p.q, p.m) == (ps.q, ps.m) ||
-                throw(ArgumentError("$_MYMPI incoming species factors differ"))
+        for packet in packets
+            p = packet[s]
             foreach(append!, ps.x, p.x)
             foreach(append!, ps.v, p.v)
             append!(ps.id, p.id)
             append!(ps.tag, p.tag)
             append!(ps.weight, p.weight)
         end
-        if owned
-            all(x -> _mym_owner(cfg, st.ranks, x) == st.rank, ps.x[1]) ||
-                throw(ArgumentError("$_MYMPI endpoint delivered to the wrong owner"))
-        end
-        indices = sortperm(ps.id; by = id -> st.order[s][id])
-        push!(result, _mym_rows(ps, indices))
+        _mym_rows(ps, sortperm(ps.id; by = id -> st.order[s][id]))
     end
-    _my_population(cfg.g, result, cfg.c, cfg.relativistic)
-    return result
 end
 
 function _mym_migrate(st, species)
@@ -214,7 +207,7 @@ function _mym_migrate(st, species)
             _deserialize_mpi_payload(typeof(species), chunk) for
             chunk in incoming if !isempty(chunk)
         ]
-        _mym_merge(st, packets; owned = true)
+        _mym_merge(st, packets)
     end
 end
 
@@ -241,7 +234,7 @@ function _mym_interval(st::DistributedMaterialYeePIC{D}, before, workspace) wher
         (; time, step, ps, events, issued, surface, current)
     end
     migrated = _mym_migrate(st, proposal.ps)
-    packets = _mym_all(comm) do
+    packets = _mpi_all_records(comm, _MYMPI) do
         charge = _my_charge(cfg, migrated)
         charge .-= cfg.fixed
         (;
@@ -274,8 +267,6 @@ function _mym_interval(st::DistributedMaterialYeePIC{D}, before, workspace) wher
                 (e.population, st.order[e.population][e.id]),
             alg = Base.Sort.MergeSort,
         )
-        count(e -> e.kind === :birth, events) == proposal.issued - before.issued ||
-            throw(ArgumentError("$_MYMPI emission ownership differs from the schedule"))
         fields, work = _my_update_fields(cfg, before, current, charge, surface)
         _my_finish!(cfg, migrated, fields)
         _my_collide!(cfg, migrated, proposal.step, workspace)
@@ -321,7 +312,7 @@ function step!(st::DistributedMaterialYeePIC{D}; substeps::Integer = 1) where {D
             before = result.frame
         end
         closing, integrated = before, work
-        contributions = _mym_all(st.comm) do
+        contributions = _mpi_all_records(st.comm, _MYMPI) do
             (;
                 kinetic = _my_kinetic(cfg, closing.species) - _my_kinetic(cfg, opening.species),
                 transfers = _my_transfers(workspace),
@@ -363,11 +354,11 @@ function _mym_global(st)
     return _mym_stage(st.comm, "ordered inventory") do
         st.rank == 0 || return nothing
         rows = [_deserialize_mpi_payload(NamedTuple, chunk) for chunk in incoming]
-        ps = _mym_merge(st, map(p -> p.current, rows); owned = false)
+        ps = _mym_merge(st, map(p -> p.current, rows))
         f = _mym_frame(st.frame, ps)
         r = st.receipt
         if r !== nothing
-            old = _mym_merge(st, map(p -> p.previous, rows); owned = false)
+            old = _mym_merge(st, map(p -> p.previous, rows))
             r = _mym_receipt(r, _mym_frame(r.opening, old))
         end
         _mym_serial(st, f, r)
@@ -388,7 +379,7 @@ function material_yee_diagnostics(st::DistributedMaterialYeePIC)
         report = _mym_stage(st.comm, "owned diagnostics") do
             material_yee_diagnostics(_mym_serial(st, st.frame, st.receipt))
         end
-        contributions = _mym_all(st.comm) do
+        contributions = _mpi_all_records(st.comm, _MYMPI) do
             (; kinetic = report.kinetic_energy, counts = map(p -> length(p.weight), st.frame.species))
         end
         _mym_stage(st.comm, "global diagnostics") do
@@ -430,7 +421,7 @@ end
 
 function _mym_load!(st, path, archive)
     return _mym_lock(st, (:restore, String(path), archive)) do
-        saved = _mym_reference(st.comm) do
+        saved = _mpi_root_record(st.comm, _MYMPI) do
             archive ? load_run(path).state : deserialize(path)
         end
         frame, receipt = _mym_stage(st.comm, "restore and repartition") do

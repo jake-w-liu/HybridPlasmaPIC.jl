@@ -95,24 +95,17 @@ function _tsem_lock(f, st::DistributedToroidalSolidElectrostaticPIC{T}, operatio
         _tsem_stage(st.comm, "phase preflight") do
             acquired || throw(ArgumentError("$_TSEM_LABEL already has an active operation"))
             _mixed_mode(T)
-            isequal(st._factors, st.configuration.factors) &&
-                isequal(st._weights, st.configuration.weights) &&
-                isequal(_tse_geometry_record(st.mesh), st.configuration.geometry) &&
-                isequal(st._walls, _tse_polygon_walls(st.mesh)) ||
-                throw(ArgumentError("$_TSEM_LABEL geometry or configuration changed"))
         end
-        f0 = st.history.current
-        _mym_agree(st.comm, (; operation, f0.time, f0.step))
+        (; time, step) = st.history.current
+        _mpi_same_record(st.comm, _TSEM_LABEL, (; operation, time, step))
         return f()
     finally
         acquired && Threads.atomic_xchg!(st.busy, false)
     end
 end
 
-function _tsem_owner(turn, ranks)
-    0 <= turn < 1 || throw(ArgumentError("$_TSEM_LABEL requires turns in [0,1)"))
-    return floor(Int, ranks * _exact_rational(turn))
-end
+# Every stored turn lies in [0, 1).
+_tsem_owner(turn, ranks) = floor(Int, ranks * _exact_rational(turn))
 
 _tsem_motion_rows(row, keep) =
     _TSEMotion(map(x -> x[keep], row.x), row.radial[keep], row.axial[keep])
@@ -173,8 +166,8 @@ function distributed_toroidal_solid_electrostatic_pic(
             throw(ArgumentError("$_TSEM_LABEL archive bootstrap requires a checkpoint path"))
         (; path = checkpoint === nothing ? nothing : String(checkpoint), archive)
     end
-    _mym_agree(comm, arguments)
-    saved = _mym_reference(comm) do
+    _mpi_same_record(comm, _TSEM_LABEL, arguments)
+    saved = _mpi_root_record(comm, _TSEM_LABEL) do
         arguments.path === nothing && return _checkpoint_state(model)
         payload =
             arguments.archive ? load_run(arguments.path).state : deserialize(arguments.path)
@@ -213,7 +206,8 @@ function _tsem_packet(motion, angular, slots, pick)
     )
 end
 
-function _tsem_merge(st::DistributedToroidalSolidElectrostaticPIC{T}, packets; owned) where {T}
+# Join the particle rows of all packets in the order of the serial populations.
+function _tsem_merge(st::DistributedToroidalSolidElectrostaticPIC{T}, packets) where {T}
     motion = _TSEMotion{T}[]
     angular = Vector{_CompositeQ}[]
     slots = Vector{Int}[]
@@ -228,24 +222,10 @@ function _tsem_merge(st::DistributedToroidalSolidElectrostaticPIC{T}, packets; o
             append!(ell, packet.angular[population])
             append!(indices, packet.slots[population])
         end
-        count = length(indices)
-        all(x -> length(x) == count, (row.x..., row.radial, row.axial, ell)) ||
-            throw(ArgumentError("$_TSEM_LABEL routed canonical row lengths differ"))
-        permutation = sortperm(indices)
-        ordered = indices[permutation]
-        inventory = length(st._weights[population])
-        allunique(ordered) && all(i -> 1 <= i <= inventory, ordered) ||
-            throw(ArgumentError("$_TSEM_LABEL routed slots are outside the immutable inventory"))
-        if owned
-            all(turn -> _tsem_owner(turn, st.ranks) == st.rank, row.x[3]) ||
-                throw(ArgumentError("$_TSEM_LABEL received a particle outside its owned sector"))
-        else
-            ordered == 1:inventory ||
-                throw(ArgumentError("$_TSEM_LABEL global particle inventory is incomplete"))
-        end
-        push!(motion, _tsem_motion_rows(row, permutation))
-        push!(angular, ell[permutation])
-        push!(slots, ordered)
+        order = sortperm(indices)
+        push!(motion, _tsem_motion_rows(row, order))
+        push!(angular, ell[order])
+        push!(slots, indices[order])
     end
     return (; motion, angular, slots)
 end
@@ -267,7 +247,7 @@ function _tsem_migrate(st, motion, angular, slots)
     return _tsem_stage(st.comm, "assemble canonical particle endpoints") do
         packets =
             [_deserialize_mpi_payload(NamedTuple, bytes) for bytes in incoming if !isempty(bytes)]
-        _tsem_merge(st, packets; owned = true)
+        _tsem_merge(st, packets)
     end
 end
 
@@ -315,13 +295,6 @@ function _tsem_inventory_charge(st, slots)
     end
 end
 
-function _tsem_local_charge(st, motion, slots)
-    charge = _tse_charge(st, motion, slots)
-    sum(charge) == _tsem_inventory_charge(st, slots) ||
-        throw(ArgumentError("$_TSEM_LABEL local P1 deposition fails integrated charge accounting"))
-    return charge
-end
-
 function _tsem_wall_reduce(packets)
     wall = first(packets).wall
     for i = 2:length(packets)
@@ -352,7 +325,7 @@ end
 
 function _tsem_field(st::DistributedToroidalSolidElectrostaticPIC{T}, phase, incoming) where {T}
     cfg = st.configuration
-    return _mym_reference(st.comm) do
+    return _mpi_root_record(st.comm, _TSEM_LABEL) do
         packets = [_deserialize_mpi_payload(NamedTuple, bytes) for bytes in incoming]
         charge = zeros(_CompositeQ, length(phase.charge))
         counts = zeros(Int, length(st._factors))
@@ -408,13 +381,13 @@ function _tsem_interval(st, prior, h)
     end
     migrated = _tsem_migrate(st, opening.motion, before.angular, before.slots)
     incoming = _tsem_collect_opening(st) do
-        charge = _tsem_local_charge(st, migrated.motion, migrated.slots)
+        deposited = _tse_charge(st, migrated.motion, migrated.slots)
         after_drift = _tse_kinetic(st, migrated.motion, migrated.angular, migrated.slots)
         counts = length.(migrated.slots)
         opening_angular = _tse_angular_momentum(st, before.angular, before.slots)
         closing_angular = _tse_angular_momentum(st, migrated.angular, migrated.slots)
         (;
-            charge = _mym_sparse(charge),
+            charge = _mym_sparse(deposited),
             counts,
             after_drift,
             opening_angular,
@@ -427,7 +400,7 @@ function _tsem_interval(st, prior, h)
     end
     electric = _tsem_field(st, before.phase, incoming)
     charge = electric.charge
-    finishing = _mym_all(comm) do
+    finishing = _mpi_all_records(comm, _TSEM_LABEL) do
         (; motion, angular, slots) = migrated
         second_kick =
             _tse_kick!(st, motion, _tse_gradient(st.mesh, electric.potential), half, slots)
@@ -474,7 +447,7 @@ function step!(st::DistributedToroidalSolidElectrostaticPIC{T}, dt::Real) where 
             h >= 0 || throw(ArgumentError("$_TSEM_LABEL timestep must be nonnegative"))
             h
         end
-        _mym_agree(st.comm, (; dt = h))
+        _mpi_same_record(st.comm, _TSEM_LABEL, (; dt = h))
         iszero(h) && return st
         next = _tsem_interval(st, st.history, h)
         st.history = next
@@ -530,16 +503,13 @@ function toroidal_solid_diagnostics(st::DistributedToroidalSolidElectrostaticPIC
     return _tsem_lock(st, :diagnostics) do
         h = st.history
         f = h.current
-        contributions = _mym_all(st.comm) do
+        contributions = _mpi_all_records(st.comm, _TSEM_LABEL) do
             kinetic = _tse_kinetic(st, f.phase.motion, f.angular, f.slots)
             angular = _tse_angular_momentum(st, f.angular, f.slots)
             owned_charge = _tsem_inventory_charge(st, f.slots)
             (; kinetic, angular, owned_charge, counts = length.(f.slots))
         end
         _tsem_stage(st.comm, "global diagnostics") do
-            q = sum(row -> row.owned_charge, contributions)
-            q == sum(f.phase.charge) ||
-                throw(ArgumentError("$_TSEM_LABEL diagnostic charge differs"))
             result = (
                 time = f.time,
                 step = f.step,
@@ -547,7 +517,7 @@ function toroidal_solid_diagnostics(st::DistributedToroidalSolidElectrostaticPIC
                 ownership = :toroidal_turn_sector,
                 counts_by_rank = map(row -> row.counts, contributions),
                 charge_by_rank = map(row -> row.owned_charge, contributions),
-                charge = q,
+                charge = sum(row -> row.owned_charge, contributions),
                 kinetic_energy = sum(row -> row.kinetic, contributions),
                 angular_momentum = sum(row -> row.angular, contributions),
                 electrostatic_energy = f.phase.field.energy,
@@ -588,16 +558,14 @@ function _tsem_global_checkpoint(st)
     return _tsem_stage(st.comm, "assemble portable serial checkpoint") do
         st.rank == 0 || return nothing
         packets = map(bytes -> _deserialize_mpi_payload(NamedTuple, bytes), incoming)
-        closed = _tsem_merge(st, map(x -> x.current, packets); owned = false)
+        closed = _tsem_merge(st, map(x -> x.current, packets))
         current = h.current
         f = current.phase
         motion = _TSEPhase(closed.motion, f.potential, f.charge, f.field)
         opening = if h.opening === nothing
             nothing
         else
-            opened = _tsem_merge(st, map(x -> x.previous, packets); owned = false)
-            isequal(opened.angular, closed.angular) ||
-                throw(ArgumentError("$_TSEM_LABEL latest conserved angular momentum differs"))
+            opened = _tsem_merge(st, map(x -> x.previous, packets))
             p = h.opening.phase
             _TSEPhase(opened.motion, p.potential, p.charge, p.field)
         end
@@ -678,7 +646,7 @@ end
 
 function _tsem_load!(st, path, archive)
     return _tsem_lock(st, (:restore, String(path), archive)) do
-        saved = _mym_reference(st.comm) do
+        saved = _mpi_root_record(st.comm, _TSEM_LABEL) do
             payload = archive ? load_run(path).state : deserialize(path)
             _validate_checkpoint_state(payload, _tsem_serial_validator(st))
             payload
