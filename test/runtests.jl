@@ -52,10 +52,6 @@ end
 function run_file(file)
     name = Symbol(replace(first(splitext(file)), r"\W" => '_'))
     sandbox = @eval(Main, module $name end)
-    if get(ENV, "HPIC_TEST_INTERPRET", "") == "1"
-        options = :(Base.Experimental.@compiler_options compile = min optimize = 0 infer = false)
-        Core.eval(sandbox, options)
-    end
     Base.include(sandbox, joinpath(@__DIR__, file))
     return nothing
 end

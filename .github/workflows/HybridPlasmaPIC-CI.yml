@@ -12,10 +12,6 @@ on:
         description: JSON list of test arguments, one job each, such as ["particles", "models/empic io"]
         type: string
         default: ''
-      interpret:
-        description: Run the code of the test files in the interpreter
-        type: boolean
-        default: false
 
 # MPICH waits spin without yielding the core unless progress is throttled. With more ranks
 # than cores a waiting rank then holds its core until the scheduler tick: one Allreduce on
@@ -54,7 +50,6 @@ jobs:
       - name: Run the selected tests
         env:
           TESTS: ${{ matrix.tests }}
-          HPIC_TEST_INTERPRET: ${{ inputs.interpret && '1' || '' }}
         run: |
           julia --project=. -e '
             using Pkg
