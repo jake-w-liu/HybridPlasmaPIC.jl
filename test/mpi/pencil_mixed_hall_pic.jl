@@ -13,6 +13,7 @@ const FINITE = (coefficient = 0.1, temperature = 0.4, heat_capacity = 0.5)
 const COOLING = (initial = 0.5, asymptote = 0.1, timescale = 0.25)
 const PENALTY = (targets = ((0.5, 0.7), (0.6, 0.8)), sat_speeds = (0.5, 0.25))
 const CONTROL = (max_levels = 3, field_rtol = 1e-7)
+const LEVELS = Int[] # The levels at which the controller accepts a step.
 wave(k) = [1 + cos(k * i + j) / 4 for i = 1:7, j = 1:6]
 
 # The laws for the ions at the walls, for the electrons and for their heat.
@@ -135,7 +136,9 @@ function receipts(st, sim, (ions, field, electrons), species)
 end
 parts(x) = ntuple(i -> getfield(x, i), nfields(x))
 
+RANK == 0 && ccall(:jl_force_trace_compile_timing_enable, Cvoid, ())
 @testset "Both models make the same steps: $name" for name in keys(CASES)
+    RANK == 0 && println(stderr, "MARK ", name)
     grid, closure, options = CASES[name]
     pressure = closure isa EvolvingElectrons ? (; pressure_rtol = 1e-3) : (;)
     options = (; CONTROL..., pressure..., options...)
@@ -148,12 +151,10 @@ parts(x) = ntuple(i -> getfield(x, i), nfields(x))
         before = totals(st, species)
         step!(st, species, dt)
         @test step!(sim, dt) === sim
-        found = errors(sim, st, species)
-        r, heat = st.last_report, st.thermal
-        pair = heat === nothing ? () : (heat.history[].error, heat.history[].tolerance)
-        RANK == 0 && println(stderr, "TRIAL ", name, " ", (r.level, r.error, r.tolerance, pair))
-        @test all(<=(1e-13), found)
+        @test all(<=(1e-13), errors(sim, st, species))
         gaps = map(gap, receipts(st, sim, before, species))
         @test all(<=(1e-12), gaps)
+        push!(LEVELS, st.last_report.level)
     end
 end
+@test extrema(LEVELS) == (0, 2)
