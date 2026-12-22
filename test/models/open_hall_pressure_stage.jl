@@ -24,12 +24,22 @@ function gained_heat(op, transfer, I)
     end
 end
 
-# Numbers between 2^-spread and 2^spread with random signs.
-field(rng, op, T, spread) =
-    [ldexp(randn(rng, T), rand(rng, (-spread):spread)) for _ in CartesianIndices(op.n)]
+# Numbers with random signs, and with powers of two from a range as factors.
+field(rng, op, T, powers) =
+    [ldexp(randn(rng, T), rand(rng, powers)) for _ in CartesianIndices(op.n)]
 
 # Double-double terms keep about 104 bits, and a sum of them loses a few more.
 near(a, b, scale) = abs(a - b) <= scale / big(2)^98
+
+# Double-double arithmetic needs subnormal numbers. Without them everything must be rational.
+function in_mode(f, flush)
+    set_zero_subnormals(flush)
+    try
+        return f()
+    finally
+        set_zero_subnormals(false)
+    end
+end
 
 # The law of one cell that gains `heat` by conduction. The advective rate is
 # -γ*div(p*ue) + (γ - 1)*ue.grad(p). At an x face the upwind trace replaces the outflow p*ue.
@@ -63,7 +73,7 @@ function exact_cell(op, γ, inflow, cell, heat, bath, relaxation)
     relaxed = once(rate + source)
     energy(after, before) = V * (Q(after) - Q(before)) / (γ - 1)
     return (;
-        relaxed,
+        rates = (; advective, conducted, heated, relaxed),
         side = cell.side,
         power = energy(relaxed, 0),
         work = V * work,
@@ -77,8 +87,8 @@ function exact_cell(op, γ, inflow, cell, heat, bath, relaxation)
 end
 
 # At the time 3/4 the affine flux is -1/8, the relaxing bath has the temperature
-# (1/4*2 + 3/4*1/2)/(1/4 + 3/4), and the finite bath holds the energy 5. The wide number range
-# leaves the range of double-double arithmetic in Float64.
+# (1/4*2 + 3/4*1/2)/(1/4 + 3/4), and the finite bath holds the energy 5. The wide numbers
+# leave the range of double-double arithmetic in Float64.
 const RELAXING = (initial = 2, asymptote = 1 / 2, timescale = 1 / 4)
 const BATHS = (
     (
@@ -99,7 +109,8 @@ const BATHS = (
 @testset "The pressure rate of a stage is its exact law rounded once" begin
     for T in (Float32, Float64), (wide, spec, bath) in BATHS
         rng, op, γ, inflow = Xoshiro(67), grid(T), T(5 / 3), (T(5 / 4), T(7 / 8))
-        scalar() = field(rng, op, T, wide ? exponent(floatmax(T)) ÷ 4 : 1)
+        powers = wide ? (T == Float32 ? (-30:30) : (-340:150)) : (-1:1)
+        scalar() = field(rng, op, T, powers)
         vector() = (scalar(), scalar(), scalar())
         ions, currents, gradients, flux = vector(), vector(), vector(), vector()
         divergence, pressure, density = scalar(), abs.(scalar()), abs.(scalar())
@@ -126,10 +137,16 @@ const BATHS = (
             electrons = Q(row[1][1]) - Q(row[2][1]) * Q(row[3])
             stream = H._open_hall_pressure_flux(cell.pressure, row[1][1], row[2][1], row[3])
             @test stream === H._from_exact(T, Q(cell.pressure) * electrons)
-            edges = H._open_hall_cell_heat(transfer, SERIAL, I)
-            settled += last(H._open_hall_certified_cell(T, constants, cell, edges, relaxation))
-            heat = gained_heat(op, transfer, I)
-            exact_cell(op, Q(γ), inflow, cell, heat, get(bath, side, nothing), relaxation)
+            edges, heat = H._open_hall_cell_heat(transfer, SERIAL, I), gained_heat(op, transfer, I)
+            rates, certain = H._open_hall_certified_cell(T, constants, cell, edges, relaxation)
+            law(bath) = exact_cell(op, Q(γ), inflow, cell, heat, bath, relaxation)
+            if certain
+                # These rates leave out the bath.
+                exact = law((; flux = 0)).rates
+                @test rates[keys(exact)] == exact
+                settled += 1
+            end
+            law(get(bath, side, nothing))
         end
         # Only the four cells at an x face with nearly resting electrons need rationals.
         wide || @test settled >= length(cells) - 4
@@ -138,7 +155,7 @@ const BATHS = (
         hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
         out, sources = similar(pressure), (transfer, SERIAL, faces, hot, relaxation)
         totals = H._open_hall_pressure_cells!(out, stage, constants, sources...)
-        @test out == map(c -> c.relaxed, cells)
+        @test out == map(c -> c.rates.relaxed, cells)
         total(f) = sum(f, cells)
         by_face(f) = ntuple(side -> sum(c -> c.side == side ? f(c) : Q(0), cells), 2)
         @test totals.power == total(c -> c.power) && totals.work == total(c -> c.work)
@@ -167,10 +184,14 @@ end
     κ, h = (1.0, 0.5, 0.0), Q.(op.dx)
     law, transfer = H._open_hall_heat_law(op, κ), ntuple(_ -> fill((0.0, 0.0), op.n), 3)
     # Ordinary and nearly equal temperatures, then pressures below the double-double range.
-    for (spread, level) in ((1.0, 1.0), (1e-14, 1.0), (1.0, 1e-80))
+    # In the last case, subnormal numbers are flushed to zero.
+    cases = ((1, 1, false), (1e-14, 1, false), (1, 1e-80, false), (1, 1, true))
+    for (spread, level, flush) in cases
         p, n = (scale .* (1 .+ spread .* rand(rng, op.n...)) for scale in (level, 1.0))
-        created = H._open_hall_heat_edges!(transfer, SERIAL, law, p, n, nothing, SERIAL)
-        @test iszero(created.rest) == (level == 1)
+        created = in_mode(flush) do
+            H._open_hall_heat_edges!(transfer, SERIAL, law, p, n, nothing, SERIAL)
+        end
+        @test iszero(created.rest) == (level == 1 && !flush)
         Θ, entropy = Q.(p) ./ Q.(n), Q(0)
         for I in CartesianIndices(p), d = 1:3
             above = neighbor(op, I, d, 1)
@@ -227,8 +248,13 @@ end
         (parallel = 1, perpendicular = 1 / 64, reference_temperature = 1, magnetic_scale = 1 / 8)
     limited = merge(classical, (electron_mass = 1 / 4, alpha = 1 / 16))
     isotropic = merge(limited, (; perpendicular = 1))
-    cases = ((classical, 1), (limited, 1), (isotropic, 1), (limited, 1e-30))
-    for T in (Float32, Float64), (spec, level) in cases
+    # Some or all nodes need rational arithmetic if the temperature is far below its reference,
+    # if the pressure is tiny, or if subnormal numbers are flushed to zero.
+    cold = merge(limited, (; reference_temperature = 2.0^60))
+    tiny = merge(limited, (reference_temperature = 1e-30, electron_mass = 1e-30 / 4))
+    ordinary = map(spec -> (spec, 1, false), (classical, limited, isotropic))
+    cases = (ordinary..., (cold, 1, false), (tiny, 1e-30, false), (limited, 1, true))
+    for T in (Float32, Float64), (spec, level, flush) in cases
         op, rng = grid(T), Xoshiro(37)
         # Some temperatures are squares with exact roots, and some nodes have no field.
         p, n = (T(1 / 2) .+ rand(rng, T, op.n) for _ = 1:2)
@@ -240,12 +266,27 @@ end
         p .*= T(level)
         law = H._open_hall_aligned_conductivity(spec, T; allow_limit = true)
         rule, transfer = H._open_hall_heat_law(op, law), ntuple(_ -> fill((0.0, 0.0), op.n), 3)
-        created = H._open_hall_heat_edges!(transfer, SERIAL, rule, p, n, B, SERIAL)
-        @test iszero(created.rest) == (level == 1)
+        created = in_mode(flush) do
+            H._open_hall_heat_edges!(transfer, SERIAL, rule, p, n, B, SERIAL)
+        end
+        @test iszero(created.rest) == ((spec, level, flush) in ordinary)
         stored = map(I -> gained_heat(op, transfer, I), CartesianIndices(p))
         gained, entropy = aligned_heat(op, law, p, n, B)
         @test all(near.(stored, gained, maximum(abs, gained)))
         @test near(Q(created), entropy, entropy)
+    end
+end
+
+@testset "Values that double-double arithmetic cannot settle are left to rationals" begin
+    # These sums and the products 3/2 * (1 + eps) and 3/2 * (1 + 3eps) lie halfway between two
+    # numbers, so an error of any size decides about the rounding.
+    for k in (0, 1)
+        @test !last(H._open_hall_round_rate(Float64, (1 + k * eps(), eps() / 2, 1e-30)))
+        @test !last(H._open_hall_certified_flux(1 + (2k + 1) * eps(), 3 / 2, 0.0, 1.0))
+    end
+    in_mode(true) do
+        @test H._open_hall_certified_flux(1.0, 1.0, 0.0, 1.0) == (0, false)
+        @test isnan(H._open_hall_rate_constants(grid(Float64), 5 / 3, (1.0, 1.0)).closure)
     end
 end
 

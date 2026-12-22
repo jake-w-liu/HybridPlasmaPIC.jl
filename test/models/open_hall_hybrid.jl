@@ -1,0 +1,513 @@
+# The open Hall model with isothermal electrons: field, ions, walls, sources and receipts.
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const Q = H._exact_rational
+
+# The cells are unit squares, half as wide at both x faces. With two cells across, every
+# transverse derivative vanishes, and both rows along x obey one-dimensional equations.
+const CELLS, LENGTHS, STEP, TE, RTOL = (5, 2), (4.0, 2.0), 1 / 4, 1 / 2, 1e-7
+const WIDTH = [1 / 2, 1, 1, 1, 1 / 2]
+const DX = [-1 1 0 0 0; -1/2 0 1/2 0 0; 0 -1/2 0 1/2 0; 0 0 -1/2 0 1/2; 0 0 0 -1 1]
+const TARGETS, SPEEDS = ((1 / 4, 1.0), (1 / 2, 5 / 4)), (1 / 2, 1 / 4)
+
+# A cold beam and a warm vapor enter on the left. The right wall reflects all ions.
+const COLD = (tangent_drift = (1 / 4, -1 / 4), weight = 1 / 8, tag = 0x00000009)
+const BEAM = OpenHallReservoir(5 / 4, 1 / 2, 0.0; COLD...)
+const VAPOR = OpenHallReservoir(1 / 2, 0.0, 1.0; tangent_spread = (1 / 2, 1 / 4), weight = 1 / 16)
+const CLOSED = OpenHallReservoir(1.0, -1.0, 0.0)
+
+function plasma()
+    return map([(40, 2.0, 4.0, 3), (16, 1.0, 1.0, 7)]) do (count, q, m, namespace)
+        ps, k = ParticleSet{2,Float64}(count; q, m), 1:count
+        foreach((x, L, step) -> x .= L .* mod.(step .* k, 1), ps.x, LENGTHS, (0.618, 0.755))
+        foreach((v, c) -> v .= 0.6 .* sin.(c .* k .+ m), ps.v, 1:3)
+        ps.v[1] .+= 0.3
+        # These two ions reach the walls.
+        ps.x[1][1:2] .= (1 / 64, 4 - 1 / 64)
+        ps.v[1][1:2] .= (-2, 2)
+        ps.weight .= (3 .+ cos.(k)) ./ 16
+        ps.tag .= k
+        return assign_global_particle_ids!(ps; species = namespace)
+    end
+end
+
+function model(;
+    op = MixedShockOperators(CELLS, LENGTHS),
+    physics = HybridModel(IsothermalElectrons(TE)),
+    species = plasma(),
+    sources = [(BEAM, CLOSED), (VAPOR, CLOSED)],
+    options...,
+)
+    wave = [1 + cos(i + j) / 4 for i = 1:5, j = 1:2]
+    defaults = (
+        rng = MersenneTwister(4),
+        namespaces = [3, 7],
+        shape = TSC(),
+        ion_boundary = (:absorbing, :specular),
+        targets = TARGETS,
+        sat_speeds = SPEEDS,
+        B = (zeros(CELLS), wave ./ 2, wave),
+        field_rtol = RTOL,
+        max_levels = 5,
+        max_births = 5,
+        max_particles = 80,
+        max_draws = 100,
+    )
+    return OpenHallHybrid(op, physics, species, sources; defaults..., options...), species
+end
+ready(; options...) = ((st, species) = model(; options...); init!(st, species); (st, species))
+advance!(st, species) = foreach(_ -> step!(st, species, STEP), 1:2)
+
+near(a::Number, b::Number) = abs(a - b) <= 1e-12
+near(a, b) = length(a) == length(b) && all(((x, y),) -> near(x, y), zip(a, b))
+
+# The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
+spline(t) = abs(t) < 1 // 2 ? 3 // 4 - t^2 : abs(t) < 3 // 2 ? (3 // 2 - abs(t))^2 / 2 : zero(t)
+function shape(ps, p, I)
+    x, y = Q(ps.x[1][p]), Q(ps.x[2][p])
+    nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
+    return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - 2k), -1:1)
+end
+
+# Density and velocity of all ions. Their exact sums are rounded once.
+function moments(species)
+    once(a) = map(x -> H._from_exact(Float64, x), a)
+    n, flow = zeros(Rational{BigInt}, CELLS), [zeros(Rational{BigInt}, CELLS) for _ = 1:3]
+    for ps in species, p in eachindex(ps.weight), I in CartesianIndices(CELLS)
+        density = Q(ps.q) * Q(ps.weight[p]) * shape(ps, p, I) / Q(WIDTH[I[1]])
+        n[I] += density
+        foreach((a, v) -> a[I] += density * Q(v[p]), flow, ps.v)
+    end
+    return once(n), map(a -> once(a) ./ once(n), flow)
+end
+
+# The current J = curl(B) and Ohm's law E = -(u - J/n) x B - grad(pe)/n.
+function ohm(n, u, B)
+    J = [zeros(CELLS), -DX * B[3], DX * B[2]]
+    electrons = map((u, J) -> u .- J ./ n, u, J)
+    Ex = electrons[3] .* B[2] .- electrons[2] .* B[3] .- TE .* (DX * n) ./ n
+    return [Ex, u[1] .* B[3], -u[1] .* B[2]], J
+end
+
+function check_fields(st, species)
+    n, u = moments(species)
+    E, J = ohm(n, u, st.fields.B)
+    @test st.fields.n == n && near(st.fields.ui, u) && near(st.fields.ninv, 1 ./ n)
+    @test near(st.fields.E, E) && near(st.fields.J, J) && near(st.fields.pe, TE .* n)
+    @test near(st.fields.gradp, [TE .* (DX * n), zeros(CELLS), zeros(CELLS)])
+    return n, u
+end
+
+inner(a, b) = sum(WIDTH .* a .* b)
+outward(a) = sum(a[5, :]) - sum(a[1, :])
+
+# The rate of By and Bz and of four integrals: the work of the flow on the field, the work
+# J*E on the plasma, the outward Poynting flux and the work of the penalty. The penalty pulls
+# the field at both x faces towards its target.
+function field_rate((By, Bz, _), ux)
+    B, rate = (By, Bz), map(b -> -DX * (ux .* b), (By, Bz))
+    penalty = map((1, 2)) do c
+        pull = zeros(CELLS)
+        for (side, i) in ((1, 1), (2, 5))
+            pull[i, :] .= -SPEEDS[side] / WIDTH[i] .* (B[c][i, :] .- TARGETS[side][c])
+        end
+        return pull
+    end
+    current = -sum(b -> inner(DX * b, ux .* b), B)
+    works = [sum(map(inner, B, rate)), current, outward(ux .* (By .^ 2 .+ Bz .^ 2))]
+    return [map(+, rate, penalty)..., [works..., sum(map(inner, B, penalty))]]
+end
+
+function rk4(rate, y, h)
+    a = rate(y)
+    b = rate(y .+ h / 2 .* a)
+    c = rate(y .+ h / 2 .* b)
+    d = rate(y .+ h .* c)
+    return y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
+end
+
+# Every segment takes two half steps. Return the state, and the largest difference from one
+# whole step together with its limit.
+function segments(rate, y, level)
+    largest(y) = maximum(b -> maximum(abs, b), y[1:2])
+    δ, worst = STEP / 2^level, (0.0, 0.0)
+    for _ = 1:2^level
+        fine = rk4(rate, rk4(rate, y, δ / 2), δ / 2)
+        gap = largest(rk4(rate, y, δ) .- fine)
+        worst = max(worst, (gap, RTOL * max(largest(y), largest(fine))))
+        y = fine
+    end
+    return y, worst
+end
+
+cross3(a, b) = (a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1])
+
+# The Boris rotation between two halves of the electric kick.
+function boris(v, E, B, f)
+    a, t = v .+ f / 2 .* E, f / 2 .* B
+    return a .+ 2 / (1 + sum(abs2, t)) .* cross3(a .+ cross3(a, t), t) .+ f / 2 .* E
+end
+
+# Number, mass, charge, momentum and energy of ions that enter or leave together.
+event(ps, w, v) = [1, ps.m * w, ps.q * w, (ps.m * w .* v)..., ps.m * w * sum(abs2, v) / 2]
+numbers(x) = [x.count, x.mass, x.charge, x.momentum..., x.kinetic]
+table(ps) = hcat(ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+
+# The first step of all ions in the fields E and B, then the births: two from the beam and
+# one from the vapor. Return the tables of both species and the receipts.
+function move(old, E, B, rng)
+    kick, born, left, impulse = zeros(5), zeros(7, 2), zeros(7, 2), zeros(2)
+    rows = [Vector{Float64}[] for _ = 1:2]
+    for (s, ps) in enumerate(old), p in eachindex(ps.weight)
+        v, w = getindex.(ps.v, p), ps.weight[p]
+        weights = [shape(ps, p, I) for I in CartesianIndices(CELLS)]
+        e, b = map(field -> Tuple(sum(weights .* a) for a in field), (E, B))
+        new = boris(v, e, b, STEP * ps.q / ps.m)
+        work, gain = ps.q * STEP * sum(e .* (v .+ new)) / 2, ps.m .* (new .- v)
+        kick .+= w .* [ps.m * (sum(abs2, new) - sum(abs2, v)) / 2, work, gain...]
+        x, y = ps.x[1][p] + STEP * new[1], mod(ps.x[2][p] + STEP * new[2], 2)
+        if x < 0
+            left[:, s] .+= event(ps, w, new)
+            continue
+        elseif x > 4
+            impulse[s] += 2 * ps.m * w * new[1]
+            x, new = 8 - x, (-new[1], new[2], new[3])
+        end
+        push!(rows[s], [x, y, new..., w, ps.id[p], ps.tag[p]])
+    end
+    for (s, source) in enumerate((BEAM, VAPOR)), k = 1:(3-s)
+        speed = s == 1 ? 1 / 2 : sqrt(-2 * log1p(-rand(rng)))
+        age, y = STEP * rand(rng), 2 * rand(rng)
+        tangent = source.tangent_drift .+ source.tangent_spread .* (randn(rng), randn(rng))
+        v = (speed, tangent...)
+        born[:, s] .+= event(old[s], source.weight, v)
+        id = global_particle_id(length(old[s].weight) + k; species = (3, 7)[s])
+        push!(rows[s], [speed * age, mod(y + v[2] * age, 2), v..., source.weight, id, source.tag])
+    end
+    return map(r -> stack(r; dims = 1), rows), (; kick, born, left, impulse)
+end
+
+magnetic(B) = sum(b -> sum(Q.(WIDTH) .* Q.(b) .^ 2), B) / 2
+kinetic(ps) = Q(ps.m) * sum(v -> sum(Q.(ps.weight) .* Q.(v) .^ 2), ps.v) / 2
+electronic(n) = TE * sum(WIDTH .* big.(n) .* log.(big.(n)))
+energy(species, f) = sum(kinetic, species) + magnetic(f.B) + electronic(f.n)
+encloses((low, high), x) = low <= x <= high && high - low < 1e-15
+
+@testset "A step follows the equations of the field, the ions and the sources" begin
+    st, species = model()
+    @test init!(st, species) === st
+    old, f0 = deepcopy(species), deepcopy(st.fields)
+    n, u = check_fields(st, species)
+    step!(st, species, STEP)
+    r, f = st.last_report, st.fields
+    @test (r.step, r.time, r.dt, r.level, r.segments) == (1, STEP, STEP, 2, 4)
+    trials = [segments(y -> field_rate(y, u[1]), [f0.B[2:3]..., zeros(4)], level) for level = 0:2]
+    @test [gap <= limit for (_, (gap, limit)) in trials] == [false, false, true]
+    (By, Bz, works), (gap, limit) = trials[3]
+    @test near(f.B, (zeros(CELLS), By, Bz))
+    @test isapprox(r.error, gap; rtol = 1e-6) && isapprox(r.tolerance, limit; rtol = 1e-12)
+    # A segment takes 11 rates and 12 projections. The first segment after a rejected level
+    # finds the whole step and the first rate of its half step already done.
+    @test r.rhs_evaluations == r.rate_projections == 11 + 8 + 8 + 3 * 11
+    @test r.field_projections == 12 + 8 + 8 + 3 * 12
+
+    # The kick uses the new magnetic field with the old density and velocity.
+    rows, sums = move(old, first(ohm(n, u, f.B)), f.B, MersenneTwister(4))
+    @test all(map((ps, row) -> near(table(ps), row), species, rows))
+    check_fields(st, species)
+    @test near((r.kick_energy, r.kick_work, r.kick_momentum...), sums.kick)
+    for s = 1:2
+        @test near(numbers(st.last_births[2s-1]), sums.born[:, s])
+        @test near(numbers(st.last_exits[2s-1]), sums.left[:, s])
+        @test all(iszero, [numbers(st.last_births[2s]); numbers(st.last_exits[2s])])
+        walls = st.ion_wall_history.last[2s-1:2s]
+        @test near([wall.normal_impulse for wall in walls], (0, sums.impulse[s]))
+    end
+    # A birth draws its age, its place and two normals, and the vapor also its speed.
+    @test (r.births, r.exits, r.uniform_requests) == (3, sum(sums.left[1, :]), 2 * 4 + 5)
+
+    # The ledger of the field, with nothing but rounding errors in the last terms.
+    ledger, gain = r.field, magnetic(f.B) - magnetic(f0.B)
+    flows = (ledger.raw_power, ledger.current_work, ledger.outward_poynting, ledger.sat_work)
+    @test near(flows, works) && ledger.delta_magnetic == gain
+    @test near(ledger.rk_defect, gain - works[1] - works[4])
+    projection = (ledger.rate_projection_work, ledger.endpoint_projection_work)
+    rest = (ledger.raw_identity_defect, ledger.assembly_work, ledger.stage_projection_energy)
+    @test near((projection..., rest...), zeros(5))
+    @test all(x -> 0 <= x <= 1e-13, (r.worst_constraint, r.worst_equation, r.worst_work))
+
+    # The electrons carry the enthalpy Te*n*(log(n) + 1) through the faces.
+    before, after = energy(old, f0), energy(species, f)
+    enthalpy(f) = outward(f.ui[1] .* TE .* f.n .* (1 .+ log.(f.n)))
+    flow, sources = STEP / 2 * (enthalpy(f0) + enthalpy(f)), sum(sums.born[7, :] - sums.left[7, :])
+    @test encloses(r.energy_before, before) && encloses(r.energy_after, after)
+    @test encloses(r.energy_change, after - before)
+    @test near(r.electron_enthalpy, (flow, flow)) && near(r.event_energy, sources)
+    residual = after - before - sources + works[3] + flow
+    @test near(r.energy_residual, (residual, residual))
+    charges(species, f) =
+        (sum(Q.(WIDTH) .* Q.(f.n)), sum(ps -> Q(ps.q) * sum(Q, ps.weight), species))
+    @test (r.grid_charge_before, r.physical_charge_before) == charges(old, f0)
+    @test (r.grid_charge_after, r.physical_charge_after) == charges(species, f)
+
+    # The second step adds to all totals. Its length and the sum of the times are rounded.
+    births = numbers.(st.last_births)
+    step!(st, species, 0.1)
+    s, total, elapsed = st.last_report, st.cumulative, Q(STEP) + Q(0.1)
+    @test s.clock_rounding == Q(st.time[]) - elapsed != 0
+    @test total.duration == st.source_elapsed == elapsed
+    added(names, total, a, b) = all(names) do name
+        getfield(total, name) == getfield(a, name) .+ getfield(b, name)
+    end
+    names = (:kick_energy, :kick_work, :kick_momentum, :event_energy)
+    @test added((names..., :electron_enthalpy, :energy_residual), total, r, s)
+    @test added(fieldnames(typeof(ledger)), total.field, ledger, s.field)
+    @test numbers.(st.births) == births .+ numbers.(st.last_births)
+    # The beam sends 5/4 * 1/2 * 2 ions of the weight 1/8 in a unit of time, and the vapor
+    # 1/2 * 2 / sqrt(2pi) of the weight 1/16. The fractions wait for the next step.
+    vapor = 16 * Q(flux_per_density(0.0, 1.0))
+    @test st.alpha + [x.count for x in st.births] == elapsed .* [10, 0, vapor, 0]
+    @test all(x -> 0 <= x < 1, st.alpha) && vapor ≈ 16 / sqrt(2pi)
+
+    d, (grid, particles) = open_hall_diagnostics(st), charges(species, f)
+    @test (d.time, d.step, d.phase) == (st.time[], 2, :synchronous_integer)
+    @test d.kinetic == sum(kinetic, species) && d.magnetic == magnetic(f.B)
+    @test encloses(d.total_energy_interval, energy(species, f))
+    @test d.certified_total == Float64(energy(species, f)) && d.log_bits == 53 + 16
+    @test (d.represented_grid_charge, d.physical_particle_charge) == (grid, particles)
+    @test d.grid_charge_defect == grid - particles
+    @test d.last_kick_defect == s.kick_energy - s.kick_work
+    @test d.cumulative_kick_defect == total.kick_energy - total.kick_work
+    @test contents(d.last_report) == contents(s)
+    @test contents(d.source.cumulative, d.source.ion_wall) == contents(total, st.ion_wall_history)
+    @test d.scope == :qualified_perpendicular_numerical_reservoir
+end
+
+@testset "Without a seed the magnetic field joins both targets linearly" begin
+    # The spacings 4/3 and 2/3 are rounded, so the cells do not fill the domain exactly.
+    st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
+    line = [(1 - i / 3) .* TARGETS[1] .+ i / 3 .* TARGETS[2] for i = 0:3, _ = 1:3]
+    @test near(st.fields.B, (zeros(4, 3), first.(line), last.(line)))
+    d, face = open_hall_diagnostics(st), 3 * Q(2 / 3)
+    @test (d.declared_volume, d.declared_face_area) == (8, 2)
+    @test (d.stored_norm_volume, d.quadrature_face_area) == (3 * Q(4 / 3) * face, face)
+    @test d.volume_discrepancy == 3 * Q(4 / 3) * face - 8 != 0
+    @test d.face_area_discrepancy == face - 2 != 0
+    @test d.last_report === nothing && iszero(d.last_kick_defect)
+    before = saved_state(st, st.owners)
+    @test step!(st, 0) === st && isempty(differences(saved_state(st, st.owners), before))
+end
+
+# Change the value at the end of a path of field names and indices.
+function edit(@nospecialize(change), @nospecialize(x), @nospecialize(path...))
+    isempty(path) && return change(x)
+    name = first(path)
+    old = x isa Union{Tuple,NamedTuple,AbstractArray} ? x[name] : getfield(x, name)
+    new = edit(change, old, Base.tail(path)...)
+    x isa AbstractArray && return setindex!(copy(x), new, name)
+    x isa Union{Tuple,NamedTuple} && return Base.setindex(x, new, name)
+    fields = map(f -> f == name ? new : getfield(x, f), fieldnames(typeof(x)))
+    return typeof(x)(fields...)
+end
+damage(change, path...) = state -> edit(change, state, path...)
+# The same for the last step and for the total.
+both(change, last, total, path...) =
+    state -> edit(change, edit(change, state, :source, last, path...), :source, total, path...)
+wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
+
+@testset "Both restart formats continue exactly, and damaged files are refused" begin
+    up(x) = x .+ 1
+    kinetic = "retained-record/source/kick ledger identities differ"
+    clock = "requires initialized positive clock/history"
+    check_restart(
+        ready,
+        advance!;
+        refused = [
+            "contains unsupported fields" => s -> merge(s, (; extra = 1)),
+            "family, schema or phase" => damage(up, :schema),
+            "fixed configuration must match" => damage(up, :configuration, :sat_speeds, 1),
+            "same Julia runtime" => damage(_ -> nothing, :runtime),
+            "stock RNG algorithm" => damage(_ -> Xoshiro(1), :rng),
+            "clock types or values are invalid" => damage(-, :time),
+            clock => damage(up, :last_dt),
+            "must match its completed clock" => damage(up, :last_report, :step),
+            "exact scalar must be finite" => damage(_ -> big(1) // 0, :last_report, :kick_work),
+            "report counters exceed" => damage(_ -> 9, :last_report, :births),
+            "invalid field-controller metrics" => damage(_ -> 1, :last_report, :rhs_evaluations),
+            "endpoints are reversed" => damage(x -> (x[2] + 1, x[1]), :last_report, :energy_after),
+            "ledger identities are inconsistent" => damage(up, :last_report, :field, :raw_power),
+            "energy-change interval is inconsistent" => damage(up, :last_report, :energy_change),
+            "signed reservoir definition" => damage(up, :last_report, :energy_residual),
+            "inactive density floor" => damage(up, :floor_count),
+            "ordered population count" => damage(x -> x[1:1], :species),
+            "contains unsupported fields" =>
+                damage(x -> map(ps -> (; ps..., extra = 1), x), :species),
+            "fixed original charges/masses" => damage(up, :species, 1, :q),
+            "unique nonzero indices" => s -> edit(_ -> s.species[1].id[2], s, :species, 1, :id, 1),
+            "positions must lie in" => damage(_ -> 5.0, :species, 1, :x, 1, 1),
+            "positions must lie in" => damage(_ -> 2.0, :species, 1, :x, 2, 1),
+            "unsupported layout" => damage(x -> (; x..., extra = 1), :source),
+            "storage/types differ" => damage(x -> x[1:3], :source, :alpha),
+            "source/controller duration differs" => damage(up, :source, :source_elapsed),
+            "invalid count/mass/charge/kinetic" => damage(-, :source, :births, 1, :mass),
+            "zero-count/zero-mass exchange" => damage(up, :source, :births, 2, :charge),
+            "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_births, 1, :mass),
+            "invalid count/mass/charge/kinetic" => damage(x -> 9x, :source, :last_exits, 1, :mass),
+            "sentinel is invalid" => damage(zero, :source, :next_index, 1),
+            "initial population cannot fit" => damage(one, :source, :initial_next_index, 1),
+            "carry must lie in" => damage(up, :source, :alpha, 1),
+            "source/count/duration identity" => damage(x -> x / 2, :source, :alpha, 3),
+            "fixed source weight/factors" => both(x -> 2x, :last_births, :births, 1, :mass),
+            "cached original factors" => damage(up, :source, :initial_totals, 1, :charge),
+            "differs from reserved births" => damage(up, :source, :next_index, 1),
+            "outside the consumed provenance" => damage(x -> x + 0x100, :species, 1, :id, 1),
+            "exceed their fixed policy" => damage(x -> x + 100, :source, :exits, 1, :count),
+            "last event counts exceed" => s -> edit(_ -> s.source.births, s, :source, :last_births),
+            "require the configured wall history" => damage(_ -> nothing, :source, :ion_wall),
+            "wall supply exceeds" => both(x -> x + 30, :last_exits, :exits, 1, :count),
+            "invalid impulse" => wall(-, :last, 2, :normal_impulse),
+            "invalid impulse" => wall(-, :cumulative, 2, :normal_impulse),
+            "invalid impulse" => wall(x -> x / 9, :cumulative, 2, :normal_impulse),
+            "does not close with its wall impulse" => wall(up, :opening_momentum),
+            "differ from the completed scalar" => damage(x -> x - 1, :last_report, :births),
+            kinetic => damage(up, :source, :cumulative, :kick_energy),
+            kinetic => damage(up, :source, :cumulative, :kick_momentum),
+            "cumulative interval endpoints" =>
+                damage(x -> (x[1] + 1, x[2]), :source, :cumulative, :electron_enthalpy),
+            "finite ordinary matching Arrays" => damage(_ -> NaN, :fields, :E, 1, 1),
+            "strict density" => damage(_ -> 1e-9, :fields, :n, 1),
+            "normal magnetic faces" => damage(up, :fields, :B, 1, 1),
+            "arrays must be independent" => s -> edit(_ -> s.fields.E[1], s, :fields, :J, 1),
+            "constraint gate" => damage(up, :fields, :B, 1, 3),
+        ],
+    )
+
+    # A state before the first step, and references to the storage of the model itself.
+    st, species = ready()
+    start = H._checkpoint_state(st, species)
+    advance!(st, species)
+    load(state) = H._validate_checkpoint_state(state, st)
+    @test load(start) === nothing
+    # Energy that moves between the species keeps the total.
+    gain(state, s, amount) = edit(x -> x + amount, state, :source, :initial_totals, s, :kinetic)
+    moved = gain(gain(start, 1, 1 // 9), 2, -1 // 9)
+    grown = both(up, :initial_next_index, :next_index, 1)
+    detached = "detached from destination"
+    check_inputs(
+        "requires zero clock" => () -> load(damage(up, :time)(start)),
+        "carry last-step events" => () -> load(both(up, :last_exits, :exits, 1, :count)(start)),
+        "differs from the seed momentum" => () -> load(wall(up, :opening_momentum)(start)),
+        "initial particle totals differ" => () -> load(moved),
+        "does not follow its actual IDs" => () -> load(grown(start)),
+        "ledgers must be zero" => () -> load(damage(up, :source, :cumulative, :kick_work)(start)),
+        detached => () -> load(merge(start, (; rng = st.rng))),
+        detached => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),
+    )
+end
+
+@testset "A step that cannot be taken leaves the model unchanged" begin
+    far = (targets = ((1e308, 0.0), (0.0, 0.0)), sat_speeds = (4.0, 0.0))
+    for (message, dt, options) in (
+        ("rejected level 1 (trial_limit): (segment = 1, error = ", STEP, (; max_levels = 1)),
+        ("budget exhausted (limit 12)", STEP, (; max_draws = 12)),
+        ("exceed max_births", 1.0, (;)),
+        ("exceeds max_particles before transport", STEP, (; max_particles = 58)),
+        ("materialized SAT", STEP, far),
+        ("finite and nonnegative", -STEP, (;)),
+        ("finite and nonnegative", NaN, (;)),
+        ("disappears at grid precision", big"1e-400", (;)),
+        ("preserve the complete external interval", 5e-324, (;)),
+    )
+        st, species = ready(; options...)
+        check_rejected(() -> step!(st, species, dt), message, st, species)
+    end
+end
+
+@testset "Changes behind the back of the model are found" begin
+    function step_after(change!; options...)
+        st, species = ready(; options...)
+        change!(st, species)
+        return step!(st, species, STEP)
+    end
+    function start_after(change!)
+        st, species = model()
+        change!(st, species)
+        return init!(st, species)
+    end
+    double!(ps) = foreach(a -> append!(a, a), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    last_id(ps) = (ps.id[end] = global_particle_id(2^48 - 1; species = 3))
+    check_inputs(
+        "model is not initialized" => () -> step!(model()..., STEP),
+        "init! is one-time" => () -> init!(ready()...),
+        "one nonreentrant caller" => () -> step_after((st, _) -> st.busy = true),
+        "bound ordered ordinary population" => () -> step_after((_, species) -> pop!(species)),
+        "owner identity/order/storage" => () -> step_after((_, species) -> reverse!(species)),
+        "charge/mass binding" => () -> step_after((_, species) -> species[1].q = 3),
+        "counts changed outside" => () -> step_after((_, species) -> double!(species[1])),
+        "population limit exceeded" => () -> start_after((_, species) -> double!(species[1])),
+        "unique nonzero indices" =>
+            () -> start_after((_, species) -> species[1].id[2] = species[1].id[1]),
+        "index is exhausted" =>
+            () -> step!(start_after((_, species) -> last_id(species[1])), STEP),
+        "immutable configuration" => () -> step_after((st, _) -> st.namespaces[1] = 4),
+        "cached source flux changed" => () -> step_after((st, _) -> st.fluxes[1] = (1.0, 0.0)),
+        "binding/cache length differs" => () -> step_after((st, _) -> pop!(st.next_index)),
+        "face-source cache length differs" => () -> step_after((st, _) -> pop!(st.alpha)),
+        "fields must be finite" => () -> step_after((st, _) -> st.fields.E[1][1] = NaN),
+    )
+end
+
+@testset "Invalid arguments are refused" begin
+    electrons(Te; options...) = HybridModel(IsothermalElectrons(Te); options...)
+    closed, light = [(CLOSED, CLOSED)], [ParticleSet{2,Float32}(1)]
+    source(numbers...; options...) = () -> OpenHallReservoir(numbers...; options...)
+    negative = plasma()
+    negative[1].q = -1
+    check_inputs(
+        "ion density at CartesianIndex(1" => () -> ready(; physics = electrons(TE; nfloor = 9)),
+        "CIC, TSC or PCS" => () -> model(; shape = NGP()),
+        "require EvolvingElectrons" => () -> model(; pe = ones(CELLS)),
+        "same-grid-precision Vector-backed" => () -> model(; species = light),
+        "one fixed same-precision source pair" => () -> model(; sources = closed),
+        "tangent targets/speeds" => () -> model(; sat_speeds = (-1.0, 0.0)),
+        "namespace count differs" => () -> model(; namespaces = [3]),
+        "distinct species namespaces" => () -> model(; namespaces = [3, 3]),
+        "positive original ion charge" => () -> model(; species = negative),
+        "initial population exceeds" => () -> model(; max_particles = 55),
+        "zero injector rate" => () -> model(; sources = [(CLOSED, BEAM), closed...]),
+        "requires Xoshiro or MersenneTwister" => () -> model(; rng = RandomDevice()),
+        "seed B requires matching" => () -> model(; B = (zeros(CELLS), zeros(CELLS))),
+        "isothermal or evolving" => () -> model(; physics = electrons(1.0f0)),
+        "zero hyperresistivity" => () -> model(; physics = electrons(TE; ηH = 1)),
+        "define a positive gate" => () -> model(; field_rtol = 0),
+        "checked segment-count range" => () -> model(; max_levels = 62),
+        "log_bits must lie between" => () -> model(; log_bits = 68),
+        "max_draws must be a nonnegative" => () -> model(; max_draws = -1),
+        "tolerance disappears" =>
+            () -> model(; projection_rtol = big"1e-400", projection_atol = 1),
+        "one Float32/64 precision" => source(1.0, 1.0, 1.0; tangent_drift = (1, 1)),
+        "must be finite" => source(NaN, 1.0, 1.0),
+        "nonnegative and weight positive" => source(1.0, 1.0, 1.0; weight = 0.0),
+        "finite represented boundary" => source(1.0, floatmax(), floatmax()),
+    )
+end
+
+@testset "The boundary penalty is its exact value rounded once" begin
+    for T in (Float32, Float64), wide in (false, true)
+        # The wide numbers leave the range of double-double arithmetic in Float64.
+        limits = wide ? (exponent(floatmin(T)):(exponent(floatmax(T))-1)) : (-8:8)
+        rng, settled = Xoshiro(61), 0
+        draw() = ldexp(1 + rand(rng, T), rand(rng, limits)) * rand(rng, (-1, 1))
+        for k = 1:100
+            B, speed, width = draw(), k % 7 == 0 ? zero(T) : abs(draw()), abs(draw())
+            target = k % 5 == 0 ? B : k % 5 == 1 ? nextfloat(B) : draw()
+            exact = H._from_exact(T, -Q(speed) * (Q(B) - Q(target)) / Q(width))
+            @test H._open_hall_sat_row(B, target, speed, width) === exact
+            settled += last(H._open_hall_sat_certified(B, target, speed, width))
+            total = H._from_exact(T, Q(target) + Q(B))
+            @test H._open_hall_sat_assemble(target, B) === total
+        end
+        wide || @test settled == 100
+        @test H._open_hall_sat_assemble(-zero(T), -zero(T)) === zero(T)
+    end
+end

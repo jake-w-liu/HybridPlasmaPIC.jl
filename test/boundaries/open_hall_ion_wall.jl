@@ -231,7 +231,7 @@ end
     partial(limit) = law((1 / 2, 1 / 2); limit)
     sheath(limit) = law((1 / 2, :absorbing); limit, potential = (1, 0))
     @test fly(partial(3), -40.0).weight == 1 / 8
-    @test fly(sheath(2), -20.0).face == 2
+    @test fly(sheath(1), -8.0).weight == 1 / 2 && fly(sheath(2), -20.0).face == 2
     pair, fraction = "one left and one right face law", "or a fraction in [0, 1]"
     check_inputs(
         "partial ion absorption exceeds" => () -> fly(partial(2), -40.0),

@@ -17,11 +17,12 @@ using HybridPlasmaPIC, Test, Main.TestSupport
         @test apply_absorbing!(ps, (1, -1), (2, 3)) == 4
         @test content() == inside
         @test apply_absorbing!(ps, (1, -1), (2, 3)) == 0 && content() == inside
-        ps.x[2][3] = NaN
+        without(d) = (ps.x[d][3] = NaN; apply_absorbing!(ps, (1, -1), (2, 3)))
         check_inputs(
-            "x[2][3] must be finite" => () -> apply_absorbing!(ps, (1, -1), (2, 3)),
             "hi[2] must be greater than lo[2]" => () -> apply_absorbing!(ps, (1, 3), (2, 3)),
+            "x[2][3] must be finite" => () -> without(2),
+            "x[1][3] must be finite" => () -> without(1),
         )
-        @test content()[4:end] == inside[4:end]
+        @test content()[3:end] == inside[3:end]
     end
 end
