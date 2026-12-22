@@ -109,6 +109,8 @@ end
     # The Jacobian of this torus lies between 276r^2 and 790r^2.
     torus(r) =
         annulus((; R0 = 4r, r_inner = r / 2, r_outer = r, elongation = 4, triangularity = 0.25))
+    # Beyond 2^53 only even numbers are stored, so this torus loses its highest or lowest point.
+    remote(Z0) = annulus((; R0 = 4, r_inner = 1, r_outer = 3, Z0))
     # The outer wall comes closer to the axis than the smallest number, to 2^-1104.
     grazing(triangularity) = annulus((;
         R0 = prevfloat(2.0^-1000),
@@ -139,9 +141,9 @@ end
         "retain the outer radius" => () -> annulus((; r_inner = eps() / 2, r_outer = 1 + eps())),
         "vertical radius nodes collapsed" => () -> annulus((; r_inner = thin, elongation = 1.25)),
         "vertical extrema collapsed" => () -> annulus((; Z0 = 1e17)),
-        # Above 2^53 only even numbers are stored, so just the upper or outboard points collapse.
-        "vertical extrema collapsed" =>
-            () -> annulus((; R0 = 4, r_inner = 1, r_outer = 3, Z0 = 2.0^53)),
+        "vertical extrema collapsed" => () -> remote(2.0^53),
+        "vertical extrema collapsed" => () -> remote(-2.0^53),
+        # Here only the outboard points collapse.
         (
             "collapse at a major-radius extremum" =>
                 () -> annulus((; R0 = 2.0^53, r_inner = 1.125, r_outer = 2.5, triangularity)) for

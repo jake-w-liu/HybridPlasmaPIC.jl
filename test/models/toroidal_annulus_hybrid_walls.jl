@@ -9,7 +9,6 @@ include("support/annulus_walls.jl")
 
 const HOT = (; temperature = 1 / 16, seed = UInt64(7), omega = 1 / 8)
 const COLD = (; temperature = 1 / 32, seed = UInt64(7), omega = -1 / 4)
-const PASSIVE = (; particle_boundary = :restitution, wall_restitution = (0.5, 0.75))
 const THERMAL = (;
     particle_boundary = :thermal,
     wall_temperature = (1 / 16, 1 / 32),
@@ -114,7 +113,7 @@ end
     policies = (
         (;) => 0,
         (; particle_boundary = :specular) => 4,
-        (; particle_boundary = :specular, max_wall_contacts = 5) => 4,
+        (; particle_boundary = :specular, max_wall_contacts = 0) => 4,
         PASSIVE => 16,
         (; PASSIVE..., wall_restitution = (0.75, 0.5)) => 16,
         RESTING => 8,

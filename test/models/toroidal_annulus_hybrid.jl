@@ -308,6 +308,21 @@ end
     @test getfield(observed, :material).last_wall.count == (0, 0)
 end
 
+# The free step moves the ions together with the fields. Between walls the fields act for half a
+# step, the ions fly, and the fields act again. This changes a step by the third order in its size.
+@testset "A step between walls differs from a free step by its splitting alone" begin
+    function distance(h)
+        steps = map((:reject, :specular)) do particle_boundary
+            st, ions = plasma(; particle_boundary)
+            step!(st, ions, h)
+            arrays = Any[st.beta..., st.fields.pe, ions[1].v..., ions[2].v...]
+            return reduce(vcat, map(vec, arrays))
+        end
+        return norm(steps[1] - steps[2])
+    end
+    @test distance(1 / 32) / distance(1 / 64) ≈ 2^3 rtol = 0.1
+end
+
 # On a circular section most markers take a short sum of rounded products instead of the exact
 # frame, which test/meshes compares with the documented map.
 @testset "Position rates of a circular section are rounded once in $T" for T in (Float32, Float64)

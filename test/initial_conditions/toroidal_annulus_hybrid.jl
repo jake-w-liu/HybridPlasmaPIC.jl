@@ -94,6 +94,7 @@ rotating!(p, mesh; change...) = load_toroidal_annulus_rotating!(p, mesh; ROTATIN
     for I in CartesianIndices(pressure)
         @test pressure[I] ≈ density(mesh.R[I[1], I[2]]) / 16 rtol = tolerance
     end
+    @test all(iszero, rotating!(p, mesh; electron_temperature = 0.0))
 end
 
 # Bilinear interpolation reproduces this flux exactly. The heights are in descending order.
@@ -279,6 +280,8 @@ end
         "density is outside" => () -> rotating!(p, mesh; angular_velocity = 7.0),
         "density is outside" =>
             () -> rotating!(p, mesh; angular_velocity = 1.0, number_density = strength),
+        "rotation electron pressure is outside" =>
+            () -> rotating!(p, mesh; electron_temperature = strength, number_density = 0.1),
         "speed must be finite" => () -> rotating!(fast, mesh; ion_temperature = 1e308),
         "velocities collapse" =>
             () -> rotating!(p, mesh; ion_temperature = 1e-40, electron_temperature = 1.0),

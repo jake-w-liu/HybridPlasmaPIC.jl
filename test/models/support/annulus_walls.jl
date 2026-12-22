@@ -75,6 +75,7 @@ const MIXED = (;
         outer = (law = :thermal, temperature = 1 / 32, seed = 7, angular_velocity = -1 / 4),
     ),
 )
+const PASSIVE = (; particle_boundary = :restitution, wall_restitution = (0.5, 0.75))
 const ELASTIC = (;
     particle_boundary = :mixed,
     wall_laws = (inner = :specular, outer = (law = :restitution, coefficient = 1.0)),

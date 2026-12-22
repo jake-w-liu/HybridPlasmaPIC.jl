@@ -34,10 +34,11 @@ function change(record; changes...)
 end
 
 @testset "A wall receipt that was changed by hand is refused" begin
-    start, elastic = mixed(), plasma(STEP; ELASTIC...)
+    start, passive, elastic = mixed(), plasma(STEP; PASSIVE...), plasma(STEP; ELASTIC...)
     run = deepcopy(start)
-    step!(run..., STEP)
-    step!(elastic..., STEP)
+    for model in (run, passive, elastic)
+        step!(model..., STEP)
+    end
     @test run[1].last_report.wall.count == (2, 2)
     contacts = run[1].last_report.events
     @test [e.marker for e in contacts] == [3, 3, 1, 18]
@@ -53,10 +54,11 @@ end
     event!(st, i; changes...) = events(st)[i] = change(events(st)[i]; changes...)
     contact!(st, i; changes...) =
         event!(st, i; contact = change(events(st)[i].contact; changes...))
-    function late!(st)
-        stages = st.last_report.stages
-        late = change(stages[1][1]; dt = STEP / 4)
-        report!(st; stages = ((late, stages[1][2:4]...), stages[2]))
+    # The first of the four stages of the first half step.
+    function stage!(st; changes...)
+        first_half, second_half = st.last_report.stages
+        changed = change(first_half[1]; changes...)
+        report!(st; stages = ((changed, first_half[2:4]...), second_half))
     end
     function hotter!(st)
         (; heat, rounding) = st.material.history.wall
@@ -71,7 +73,8 @@ end
             st -> phases(st)[1][1] = change(phases(st)[1][1]; wall = :inner),
         run => "phase and marker view differ" => st -> phases(st)[1][1] = phases(st)[1][2],
         run => "step phase or primary reservoirs differ" => st -> report!(st; step = 2),
-        run => "source stage duration differs" => late!,
+        run => "source stage duration differs" => st -> stage!(st; dt = STEP / 4),
+        run => "inconsistent source/work/admission" => st -> stage!(st; lorentz_defect = 1),
         run => "material endpoint duration differs" =>
             st -> report!(st; endpoint = change(st.last_endpoint; dt = STEP / 2)),
         run => "complete-step work receipt differs" => st -> report!(st; outward_work = 1),
@@ -79,14 +82,18 @@ end
         run => "contains an unset event" => st -> report!(st; events = similar(events(st))),
         run => "event marker slot differs" => st -> event!(st, 1; marker = 19),
         run => "event phase or anchor receipt is invalid" => st -> reverse!(events(st)),
+        run => "event phase or anchor receipt is invalid" =>
+            st -> contact!(st, 1; anchor_displacement = (Q(1), Q(0), Q(0))),
         run => "contact heat is nonfinite" => st -> event!(st, 1; specific_ion_heat = 1 // 0),
         run => "heat must match a passive wall" => st -> event!(st, 1; specific_ion_heat = 0),
+        passive => "heat must match a passive wall" => st -> event!(st, 1; specific_ion_heat = 0),
         elastic => "heat must match a passive wall" => st -> event!(st, 2; specific_ion_heat = 1),
         elastic => "specular contact must have zero heat" =>
             st -> event!(st, 1; specific_ion_heat = 1),
         run => "impulse or kinetic receipt differs" =>
             st -> contact!(st, 1; specific_velocity_rounding_work = 1),
         run => "stationary heat differs from its face law" => hotter!,
+        passive => "stationary heat differs from its face law" => hotter!,
         run => "completed wall history differs" => st -> wall!(st; count = (3, 2)),
         (
             run => "opening receipt differs" =>

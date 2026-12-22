@@ -20,12 +20,13 @@ const STEP = 1 / 32
 
 # Two populations in the vacuum field 1/R with a uniform pressure, and one without markers. The
 # last marker has no weight and flies towards the outer wall.
-function plasma(; shape = (;), weight = 1, options...)
+function plasma(; shape = (;), uniform = false, weight = 1, options...)
     mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS..., shape...)
     ions = [ParticleSet{3,Float64}(30; q = k, m = 2k - 1) for k = 1:2]
     for (k, p) in enumerate(ions)
         load_toroidal_annulus_cold!(p, mesh; number_density = 1 / k)
         foreach(c -> p.v[c] .= cos.((c + k) .* (1:30)) ./ 8, 1:3)
+        uniform && fill!(p.weight, 1)
         p.weight .*= weight
     end
     ions[2].weight[30], ions[2].v[1][30] = 0, 4
@@ -73,6 +74,29 @@ end
     end
     shifted = view([ions[1:1]; ions], Base.IdentityUnitRange(2:4))
     @test_throws "offset arrays are not supported" step!(st, shifted, STEP)
+    @test_throws "initialize the annular hybrid" step!(plasma()..., STEP)
+end
+
+@testset "Only one operation runs at a time" begin
+    st, _ = advanced()
+    state, nowhere = H._checkpoint_state(st), joinpath("missing", "file")
+    st._busy[] = true
+    operations = (
+        init!,
+        st -> step!(st, st.owners, STEP),
+        toroidal_annulus_diagnostics,
+        H._checkpoint_state,
+        st -> H._restore_checkpoint_state!(st, state),
+        st -> save_checkpoint(nowhere, st),
+        st -> load_checkpoint!(st, nowhere),
+        st -> archive_run(nowhere, st),
+        st -> load_archive!(st, nowhere),
+    )
+    for operation in operations
+        @test_throws "already has an active operation" operation(st)
+    end
+    # A refused operation does not end the running one.
+    @test st._busy[]
 end
 
 @testset "A model that was changed by hand is refused" begin
@@ -87,14 +111,15 @@ end
         shifted(x) = x isa Tuple ? x .+ (1, 0) : x + 1
         endpoint!(st; (name => shifted(getfield(st.last_endpoint, name)) for name in names)...)
     end
-    function late!(st)
-        first_stage = change(st.last_report.stages[1]; dt = STEP / 2)
+    function stage!(st; changes...)
+        first_stage = change(st.last_report.stages[1]; changes...)
         report!(st; stages = (first_stage, st.last_report.stages[2:4]...))
     end
     bath!(st; changes...) = st.pressure_bath = change(st.pressure_bath; changes...)
+    share_rates!(work) =
+        work.endpoint_rate = change(work.endpoint_rate; particles = copy(work.rates[1].particles))
     empty = zeros(1, 1, 1)
     changes = (
-        "already has an active operation" => (st, _) -> st._busy[] = true,
         "bath phase differs from its contacts" => (st, _) -> st.pressure_bath = nothing,
         "fixed population layout changed" => (_, ions) -> pop!(ions),
         "radius cache changed" => (st, _) -> st.mesh.r[2] += 1,
@@ -109,6 +134,9 @@ end
             (st, _) -> st.work.trial = change(st.work.trial; pe = empty),
         "stage count changed" =>
             (st, _) -> foreach(pop!, H._tah_particle_arrays(st.work.trial.species[1])),
+        "particle array v1 must use one-based axes" =>
+            (st, _) -> pop!(st.work.trial.species[1].v[1]),
+        "particle array v1 must use one-based axes" => (_, ions) -> pop!(ions[1].v[1]),
         "rate population layout changed" => (st, _) -> pop!(st.work.endpoint_rate.particles),
         "rate field geometry changed" =>
             (st, _) -> st.work.endpoint_rate = change(st.work.endpoint_rate; pe = empty),
@@ -117,7 +145,12 @@ end
         "work/field geometry changed" => (st, _) -> st.work.divue = empty,
         "inactive transport scratch changed" => (st, _) -> st.work.zero_current[1][1] = 1,
         "geometry roles overlap" => (st, _) -> st.work.divue = st.work.divbeta,
-        "initialize the annular hybrid" => (st, _) -> st.initialized = false,
+        "geometry roles overlap" => (st, _) -> st.work.divue = st.mesh.op.temp,
+        "geometry roles overlap" => (st, _) -> st._weights[1] = st.owners[1].weight,
+        "geometry roles overlap" => (st, _) -> st._configuration = H._tah_configuration(st),
+        "geometry roles overlap" =>
+            (st, _) -> st.work.trial = change(st.work.trial; species = copy(st.owners)),
+        "geometry roles overlap" => (st, _) -> share_rates!(st.work),
         "primary fields changed; call init!" => (st, _) -> st.fields.pe[1] += 1,
         "values/provenance changed; call init!" => (_, ions) -> ions[1].id[1] += 1,
         "turns must be half-open" =>
@@ -132,12 +165,14 @@ end
         "carries completed-step history" => (st, _) -> st.step = 0,
         "lacks a real positive completed interval" => (st, _) -> st.last_report = nothing,
         "report has invalid phase/reservoirs" => (st, _) -> report!(st; step = 2),
-        "stage durations differ" => (st, _) -> late!(st),
+        "stage durations differ" => (st, _) -> stage!(st; dt = STEP / 2),
+        "inconsistent source/work/admission" => (st, _) -> stage!(st; lorentz_defect = 1),
         "complete step energy ledger" => (st, _) -> report!(st; outward_work = 1),
         "report differs from its current primary" =>
             (st, _) -> report!(st; endpoint = st.last_report.stages[1]),
         "first completed interval/history" =>
             (st, _) -> (st.time = 2STEP; report!(st; time = 2STEP)),
+        "unadvanced annular RF phase has work" => (st, _) -> st.rf_elapsed = 1,
         "bath initial energy differs" => (st, _) -> bath!(st; opening = (5, 0)),
         "differs from recorded thermal contact work" => (st, _) -> bath!(st; energy = (5, 0)),
         "fixed annular pressure reservoir carries" => (st, _) -> bath!(st; energy = (4, 1)),
@@ -254,14 +289,16 @@ end
         (; radial_shift = 0.25) => 449,
         (; triangularity = 0.25) => 5377,
     )
+    # With equal weights the models differ only in their settings.
+    model(; options...) = first(plasma(; uniform = true, options...))
     settings = Any[]
     for (shape, number) in shapes
-        st, other = first(plasma(; shape)), first(plasma(; shape = map(x -> x + 1 / 16, shape)))
+        st, other = model(; shape), model(; shape = map(x -> x + 1 / 16, shape))
         @test H._tah_checkpoint_schema(st) == number + 28 + 1344
         push!(settings, st._configuration, other._configuration)
     end
     @test allunique(settings)
-    state = H._checkpoint_state(init!(first(plasma(; shape = SHAPE))))
+    state = H._checkpoint_state(init!(model(; shape = SHAPE)))
     changes = (
         ((; shape = (; SHAPE..., k => v + 1 / 16)) for (k, v) in pairs((; TORUS..., SHAPE...)))...,
         (; closure = EvolvingElectrons(2.0)),
@@ -275,20 +312,21 @@ end
         (; pressure_reservoir = (BATH, 2 .* PROFILE)),
     )
     for setting in changes
-        other, _ = plasma(; shape = SHAPE, setting...)
+        other = model(; shape = SHAPE, setting...)
         @test_throws "fixed geometry/source/closure" H._restore_checkpoint_state!(other, state)
     end
 end
 
 @testset "Models without a valid plasma are refused" begin
     mesh = ToroidalAnnulusGrid((3, 5, 3); TORUS...)
-    function marker(; x = 0.25, options...)
-        p = ParticleSet{3,Float64}(1; options...)
-        p.x[1] .= x
+    function marker(; count = 1, x = 0.25, options...)
+        p = ParticleSet{3,Float64}(count; options...)
+        foreach(d -> fill!(p.x[d], x), 1:3)
         return p
     end
     build(ions = [marker()]; options...) =
         () -> ToroidalAnnulusHybridPIC(mesh, ions; options...)
+    crowd = marker(; count = 45)
     reservoirs(setting, pressure = PROFILE) =
         H._tah_reservoirs_at_initialization(setting, pressure, mesh)
     faces(inner, others...) = () -> reservoirs((inner, others...))
@@ -304,12 +342,13 @@ end
     @test imported.beta == default.beta == vacuum && default.pressure_reservoir == (0, 0)
     @test all(==(0.5), imported.fields.pe) && all(==(0.0), default.fields.pe)
     @test build(; pe0 = zeros(3, 5, 3))().fields.pe == default.fields.pe
+    @test build(; div_rtol = 0.0, div_atol = 1.0)().div_atol == 1
     pe = reshape(collect(1.0:45.0), 3, 5, 3)
     @test reservoirs(:initial_trace, pe) == (pe[1, :, :], pe[3, :, :])
     check_inputs(
         "requires grid-precision EvolvingElectrons" =>
             build(; closure = EvolvingElectrons{Float32}(2)),
-        "radius cache changed" => () -> ToroidalAnnulusHybridPIC(bent, [marker()]),
+        "radius cache changed" => () -> ToroidalAnnulusHybridPIC(bent, [marker()]; beta0 = vacuum),
         "requires at least one population" => build([]),
         "offset arrays are not supported" => build(view([marker(), marker()], from_two(1))),
         "require grid-precision ordinary 3D host" => build([ParticleSet{3,Float32}(1)]),
@@ -333,6 +372,7 @@ end
         "below one with positive allowance" => build(; div_rtol = 1.0),
         "below one with positive allowance" => build(; refresh_rtol = 1.0),
         "geometry roles overlap" => build(; beta0 = vacuum[[1, 1, 3]]),
+        "geometry roles overlap" => build([crowd]; pe0 = reshape(crowd.weight, 3, 5, 3)),
         "pressure reservoirs require two faces" => faces(0.0),
         "offset arrays are not supported" => () -> reservoirs(from_two(2)),
         "offset arrays are not supported" => faces(0.0, view([PROFILE; PROFILE], from_two(5), :)),
@@ -344,8 +384,7 @@ end
         "requires number_density, heat_capacity" => faces((; number_density = 1.0), 0.0),
         "number density must be finite and positive" =>
             faces((; BATH..., number_density = 0.0), 0.0),
-        "heat capacity must be finite and positive" =>
-            faces((; BATH..., heat_capacity = 0.0), 0.0),
+        "heat capacity must be finite and positive" => faces((; BATH..., heat_capacity = 0.0), 0.0),
         "must be finite and non-negative" => faces((; BATH..., initial_temperature = -1.0), 0.0),
     )
 end
