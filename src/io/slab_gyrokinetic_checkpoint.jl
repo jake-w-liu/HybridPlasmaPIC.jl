@@ -339,7 +339,9 @@ function _sg_configuration(st)
         ),
     )
 end
-function _sg_checkpoint_keys(s, expected)
+# A saved state has a type of its own for each set of options. Without @nospecialize, each of
+# these types would compile the checks and the restart again.
+function _sg_checkpoint_keys(@nospecialize(s), @nospecialize(expected))
     s isa NamedTuple && keys(s) == expected ||
         throw(ArgumentError("gyrokinetic checkpoint fields/schema do not match"))
     return nothing
@@ -436,7 +438,7 @@ end
 # The generic graph validator registers payload arrays as owned. Configuration
 # itself must remain the independent graph being checked, so register only the
 # physical payload (plus the complete destination/scratch/FFT graph it visits).
-function _sg_checkpoint_configuration(s, st)
+function _sg_checkpoint_configuration(@nospecialize(s), st)
     physical =
         (populations = s.populations, rho_gc = s.rho_gc, phi = s.phi, last_report = s.last_report)
     if st.electromagnetic !== nothing
@@ -453,10 +455,10 @@ function _sg_checkpoint_configuration(s, st)
     end
     return _validate_checkpoint_configuration(physical, st, s.configuration)
 end
-_sg_checkpoint_collision_data(s, ::_SlabPitchDiffusion) =
+_sg_checkpoint_collision_data(@nospecialize(s), ::_SlabPitchDiffusion) =
     (s.pitch_runtime, s.pitch_rng, s.last_pitch_collision)
 
-_sg_checkpoint_collision_data(s, ::_SlabPairRelaxation) =
+_sg_checkpoint_collision_data(@nospecialize(s), ::_SlabPairRelaxation) =
     (s.pair_runtime, s.pair_rng, s.last_pair_collision)
 
 function _sg_checkpoint_collision_receipt(st, ::_SlabPitchDiffusion, receipt, step)
@@ -577,7 +579,11 @@ function _sg_checkpoint_ring_channel_report(st, collision, receipt, step)
     return nothing
 end
 
-function _sg_checkpoint_ring_inputs!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+function _sg_checkpoint_ring_inputs!(
+    st::SlabGyrokineticPIC{T},
+    @nospecialize(s),
+    populations,
+) where {T}
     collision = _sg_collision(st)
     collision === nothing && return (st._radius, st._mu)
     runtime, rng, receipt = _sg_checkpoint_collision_data(s, collision)
@@ -618,7 +624,7 @@ function _sg_em_checkpoint_arrays(st, saved)
     return (saved.apar, saved.canonical, saved.canonical...)
 end
 
-function _sg_em_checkpoint_replay!(st, s, populations)
+function _sg_em_checkpoint_replay!(st, @nospecialize(s), populations)
     saved = s.electromagnetic
     receipt = _sg_em_replay!(st, populations, saved.apar, saved.canonical; redeposit = false)
     isequal(receipt, saved.ampere) ||
@@ -633,7 +639,7 @@ function _sg_em_checkpoint_replay!(st, s, populations)
     return nothing
 end
 
-function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, s) where {T}
+function _sg_em_pair_checkpoint_arrays(st::SlabGyrokineticPIC{T}, pair, @nospecialize(s)) where {T}
     saved = s.pair_opening
     if iszero(s.step)
         saved === nothing ||
@@ -690,7 +696,7 @@ end
 function _sg_em_parallel_pair_replay!(
     st::SlabGyrokineticPIC{T},
     pair::_SlabPairRelaxation{T},
-    s,
+    @nospecialize(s),
     populations;
     initial = nothing,
 ) where {T}
@@ -733,7 +739,12 @@ function _sg_em_parallel_pair_replay!(
     return nothing
 end
 
-function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) where {T}
+function _sg_em_pair_replay!(
+    st::SlabGyrokineticPIC{T},
+    pair,
+    @nospecialize(s),
+    populations,
+) where {T}
     iszero(s.step) && return nothing
     opening = s.pair_opening
     _validate_collisional_rng_pair(opening.rng, s.pair_rng, "electromagnetic pair endpoints")
@@ -745,7 +756,7 @@ function _sg_em_pair_replay!(st::SlabGyrokineticPIC{T}, pair, s, populations) wh
         copyto!(pair.mu[k], opening.mu[k])
         p = populations[k]
         for i in eachindex(p.mu)
-            pair.radius[k][i] = _sg_radius(T, p.q, p.m, st.B0, opening.mu[k][i])
+            pair.radius[k][i] = _sg_radius(T, p.q, p.m, st.B0, pair.mu[k][i])
         end
     end
     probability = _sg_collision_law(T, pair, s.last_dt)
@@ -805,7 +816,7 @@ function _sg_weight_checkpoint_arrays(st::SlabGyrokineticPIC{T}, history, step) 
     return (opening.weights, opening.weights..., opening.phi)
 end
 
-function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
+function _sg_checkpoint_admission(@nospecialize(s), st::SlabGyrokineticPIC{T}) where {T}
     _sg_bind(st, st.owners; values = false)
     active = st.pitch !== nothing
     em = st.electromagnetic
@@ -843,7 +854,9 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
         throw(ArgumentError("kinetic gyrokinetic checkpoint cannot contain an adiabatic response"))
     s.populations isa Vector && length(s.populations) == length(st.owners) ||
         throw(ArgumentError("gyrokinetic checkpoint ordered population count differs"))
-    populations = [_sg_checkpoint_population(p, st, k) for (k, p) in enumerate(s.populations)]
+    populations = GyrocentreSet{T}[
+        _sg_checkpoint_population(p, st, k) for (k, p) in enumerate(s.populations)
+    ]
     s.rho_gc isa Array{T,3} &&
         s.phi isa Array{T,3} &&
         size(s.rho_gc) == st.g.n &&
@@ -869,29 +882,26 @@ function _sg_checkpoint_admission(s, st::SlabGyrokineticPIC{T}) where {T}
     live = _sg_storage_arrays(st)
     push!(live, st.owners, st._components)
     _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
-        value isa AbstractArray && push!(live, value)
+        value isa AbstractArray && !any(a -> a === value, live) && push!(live, value)
     end
-    for i in eachindex(arrays)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
-                ArgumentError(
-                    "gyrokinetic incoming physical/configuration roles must be independent",
-                ),
-            )
-        end
-        for a in live
-            _particle_arrays_mightalias(arrays[i], a) && throw(
-                ArgumentError(
-                    "gyrokinetic checkpoint must be detached from live public/private/metadata storage",
-                ),
-            )
-        end
-    end
+    _particle_arrays_overlap(arrays) && throw(
+        ArgumentError("gyrokinetic incoming physical/configuration roles must be independent"),
+    )
+    # _sg_bind has found that the live arrays share nothing with each other.
+    _particle_arrays_overlap(append!(live, arrays)) && throw(
+        ArgumentError(
+            "gyrokinetic checkpoint must be detached from live public/private/metadata storage",
+        ),
+    )
     _sg_checkpoint_configuration(s, st)
     return populations
 end
 
-function _sg_weight_checkpoint_replay!(st::SlabGyrokineticPIC{T}, s, populations) where {T}
+function _sg_weight_checkpoint_replay!(
+    st::SlabGyrokineticPIC{T},
+    @nospecialize(s),
+    populations,
+) where {T}
     iszero(s.step) && return nothing
     w, history = st.work, s.weight_history
     opening = history.opening
@@ -918,7 +928,7 @@ function _sg_weight_checkpoint_replay!(st::SlabGyrokineticPIC{T}, s, populations
     return nothing
 end
 
-function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
+function _sg_checkpoint_data(@nospecialize(s), st::SlabGyrokineticPIC{T}) where {T}
     populations = _sg_checkpoint_admission(s, st)
     em, pair = st.electromagnetic, st.pair
     # Check the stored fields against the original equations.
@@ -975,7 +985,7 @@ function _sg_checkpoint_data(s, st::SlabGyrokineticPIC{T}) where {T}
     st.weight_bath === nothing || _sg_weight_checkpoint_replay!(st, s, populations)
     return populations
 end
-function _validate_checkpoint_state(s, st::SlabGyrokineticPIC)
+function _validate_checkpoint_state(@nospecialize(s), st::SlabGyrokineticPIC)
     _sg_checkpoint_data(s, st)
     return nothing
 end
@@ -1076,7 +1086,7 @@ end
 function _restore_checkpoint_state!(
     st::SlabGyrokineticPIC{T},
     populations::AbstractVector,
-    s,
+    @nospecialize(s),
 ) where {T}
     _sg_bind(st, populations; values = false)
     # Check the incoming graph before detachment can hide storage overlap.

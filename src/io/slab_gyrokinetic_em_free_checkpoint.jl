@@ -21,7 +21,11 @@ function _sg_free_checkpoint_phase(st, phase::_SlabFreePhase)
     return nothing
 end
 
-function _sg_free_checkpoint_arrays(st::SlabGyrokineticPIC{T}, saved, populations) where {T}
+function _sg_free_checkpoint_arrays(
+    st::SlabGyrokineticPIC{T},
+    @nospecialize(saved),
+    populations,
+) where {T}
     history = saved.free_energy
     history isa _SlabFreeHistory{T} ||
         throw(ArgumentError("gyrokinetic checkpoint free-energy history type differs"))
@@ -82,7 +86,7 @@ function _sg_free_checkpoint_arrays(st::SlabGyrokineticPIC{T}, saved, population
     )
 end
 
-function _sg_free_checkpoint_opening!(st, saved, radii, first_moments)
+function _sg_free_checkpoint_opening!(st, @nospecialize(saved), radii, first_moments)
     iszero(saved.step) && return nothing
     opening = saved.free_energy.opening
     w, em = st.work, st.electromagnetic
@@ -114,7 +118,7 @@ function _sg_free_checkpoint_opening!(st, saved, radii, first_moments)
     return before, opened
 end
 
-function _sg_free_checkpoint_mover!(st, saved, populations, radii, moments)
+function _sg_free_checkpoint_mover!(st, @nospecialize(saved), populations, radii, moments)
     opening = saved.free_energy.opening
     w = st.work
     for k in eachindex(w.old)
@@ -143,7 +147,7 @@ end
 
 function _sg_free_checkpoint_endpoint!(
     st,
-    saved,
+    @nospecialize(saved),
     populations,
     opening_budget,
     free_pair,

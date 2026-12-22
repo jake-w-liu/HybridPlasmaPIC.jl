@@ -260,7 +260,7 @@ function _archive_run(
         AdaptiveCompositeElectrostaticPIC,
         _ClosedYeeCheckpointStepper,
     },
-    state;
+    @nospecialize(state);
     rng_seed::Integer,
     normalization::AbstractString = "Omega_ci",
     filter_desc::AbstractString = "",

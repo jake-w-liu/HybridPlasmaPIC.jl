@@ -27,7 +27,7 @@ end
 # This function owns the file-backed stream and the original staging inode.
 # The caller must exclude concurrent directory mutation; identity checks also
 # prevent serializer/IO callbacks from substituting another entry for that file.
-function _publish_serialized(write_contents, target, temporary, io::IO, mode)
+function _publish_serialized(@nospecialize(write_contents), target, temporary, io::IO, mode)
     identity = nothing
     try
         identity = stat(io)
@@ -68,7 +68,7 @@ function _publish_serialized(write_contents, target, temporary, io::IO, mode)
     end
 end
 
-function _atomic_serialize(path::AbstractString, value)
+function _atomic_serialize(path::AbstractString, @nospecialize(value))
     target = _serial_publication_target(path)
     mode = if ispath(target)
         isfile(target) || throw(ArgumentError("checkpoint destination must be a regular file"))

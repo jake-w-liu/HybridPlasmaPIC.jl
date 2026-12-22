@@ -618,11 +618,9 @@ function _sg_storage_arrays(st)
 end
 function _sg_storage(st)
     arrays = _sg_storage_arrays(st)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _particle_arrays_mightalias(arrays[i], arrays[j]) && throw(
-            ArgumentError("gyrokinetic public/private/metadata storage roles must be independent"),
-        )
-    end
+    _particle_arrays_overlap(arrays) && throw(
+        ArgumentError("gyrokinetic public/private/metadata storage roles must be independent"),
+    )
     # FFT plans may retain arrays in addition to the four explicit grid buffers.
     _visit_checkpoint_objects((st.g.plan, st.g.iplan)) do value
         if value isa AbstractArray

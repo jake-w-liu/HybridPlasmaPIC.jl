@@ -111,18 +111,24 @@ const _COLLECTION_CHECKPOINT_REQUIRED_FIELDS = (
 const _HALL_CHECKPOINT_REQUIRED_FIELDS =
     (:integrator, :D, :T, :ncell, :L, :model, :fields, :stage_lapJ, :floor_count, :time, :step)
 
-function _validate_checkpoint_container(s, required = _CHECKPOINT_REQUIRED_FIELDS)
+# The type of a saved record tells its fields and their types. Without @nospecialize the checks
+# would be compiled again for each of these types.
+function _validate_checkpoint_container(
+    @nospecialize(s),
+    @nospecialize(required = _CHECKPOINT_REQUIRED_FIELDS),
+)
     s isa NamedTuple ||
         throw(ArgumentError("checkpoint file does not contain a valid checkpoint container"))
-    if !all(k -> haskey(s, k), required)
-        missing = Symbol[k for k in required if !haskey(s, k)]
-        missing_list = join(string.(missing), ", ")
-        throw(ArgumentError("checkpoint is missing required fields: $missing_list"))
+    absent = Symbol[]
+    for name in required
+        haskey(s, name) || push!(absent, name)
     end
+    isempty(absent) ||
+        throw(ArgumentError("checkpoint is missing required fields: $(join(absent, ", "))"))
     return nothing
 end
 
-function _validate_checkpoint_vector(name::Symbol, a, N::Int, ::Type{T}) where {T}
+function _validate_checkpoint_vector(name::Symbol, @nospecialize(a), N::Int, ::Type{T}) where {T}
     a isa AbstractVector ||
         throw(ArgumentError("checkpoint $(name) is $(typeof(a)), expected AbstractVector{$T}"))
     eltype(a) === T || throw(
@@ -136,7 +142,11 @@ function _validate_checkpoint_vector(name::Symbol, a, N::Int, ::Type{T}) where {
     return nothing
 end
 
-function _validate_checkpoint_array(name::Symbol, a, reference::AbstractArray{T}) where {T}
+function _validate_checkpoint_array(
+    name::Symbol,
+    @nospecialize(a),
+    reference::AbstractArray{T},
+) where {T}
     a isa AbstractArray ||
         throw(ArgumentError("checkpoint $(name) is $(typeof(a)), expected AbstractArray{$T}"))
     eltype(a) === T || throw(
@@ -149,7 +159,7 @@ function _validate_checkpoint_array(name::Symbol, a, reference::AbstractArray{T}
     return nothing
 end
 
-function _validate_checkpoint_particle_scalars(s, ::Type{T}) where {T}
+function _validate_checkpoint_particle_scalars(@nospecialize(s), ::Type{T}) where {T}
     s.q isa T || throw(
         ArgumentError("checkpoint q type $(typeof(s.q)) ≠ $T (would silently convert on restore)"),
     )
@@ -160,13 +170,13 @@ function _validate_checkpoint_particle_scalars(s, ::Type{T}) where {T}
     return nothing
 end
 
-function _validate_checkpoint_scalar_state(s, ::Type{T}) where {T}
+function _validate_checkpoint_scalar_state(@nospecialize(s), ::Type{T}) where {T}
     _validate_checkpoint_particle_scalars(s, T)
     _validate_checkpoint_time_state(s, T)
     return nothing
 end
 
-function _validate_checkpoint_clock_state(s, ::Type{T}) where {T}
+function _validate_checkpoint_clock_state(@nospecialize(s), ::Type{T}) where {T}
     s.time isa T || throw(
         ArgumentError(
             "checkpoint time type $(typeof(s.time)) ≠ $T (would silently convert on restore)",
@@ -182,7 +192,7 @@ function _validate_checkpoint_clock_state(s, ::Type{T}) where {T}
     return nothing
 end
 
-function _validate_checkpoint_time_state(s, ::Type{T}) where {T}
+function _validate_checkpoint_time_state(@nospecialize(s), ::Type{T}) where {T}
     _validate_checkpoint_clock_state(s, T)
     s.last_dt isa T || throw(ArgumentError("checkpoint last_dt type $(typeof(s.last_dt)) ≠ $T"))
     isfinite(s.last_dt) && s.last_dt >= zero(T) ||
@@ -193,10 +203,10 @@ function _validate_checkpoint_time_state(s, ::Type{T}) where {T}
     return nothing
 end
 
-_validate_checkpoint_particle_state(s, dims::Val) =
+_validate_checkpoint_particle_state(@nospecialize(s), dims::Val) =
     _validate_checkpoint_particle_state(s, dims, s.T)
 
-function _validate_checkpoint_particle_state(s, ::Val{D}, ::Type{T}) where {D,T}
+function _validate_checkpoint_particle_state(@nospecialize(s), ::Val{D}, ::Type{T}) where {D,T}
     s.x isa Tuple || throw(ArgumentError("checkpoint positions must be stored as a tuple"))
     s.v isa Tuple || throw(ArgumentError("checkpoint velocities must be stored as a tuple"))
     length(s.x) == D ||
@@ -218,7 +228,7 @@ function _validate_checkpoint_particle_state(s, ::Val{D}, ::Type{T}) where {D,T}
     return nothing
 end
 
-function _checkpoint_species(s, dims::Val{D}, ::Type{T}) where {D,T}
+function _checkpoint_species(@nospecialize(s), dims::Val{D}, ::Type{T}) where {D,T}
     _validate_checkpoint_container(s, _CHECKPOINT_PARTICLE_FIELDS)
     _validate_checkpoint_particle_state(s, dims, T)
     _validate_checkpoint_particle_scalars(s, T)
@@ -227,7 +237,17 @@ function _checkpoint_species(s, dims::Val{D}, ::Type{T}) where {D,T}
     return ParticleSet{D,T}(s.x, s.v, s.weight, s.id, s.tag, s.q, s.m)
 end
 
-function _validate_checkpoint_field_components(name::Symbol, components, reference)
+function _checkpoint_populations(@nospecialize(records), dims::Val{D}, ::Type{T}) where {D,T}
+    records isa AbstractVector ||
+        throw(ArgumentError("checkpoint species must be an ordered vector"))
+    populations = ParticleSet{D,T}[]
+    for record in records
+        push!(populations, _checkpoint_species(record, dims, T))
+    end
+    return populations
+end
+
+function _validate_checkpoint_field_components(name::Symbol, @nospecialize(components), reference)
     components isa Tuple ||
         throw(ArgumentError("checkpoint $name fields must be stored as a tuple"))
     length(components) == length(reference) || throw(
@@ -241,7 +261,7 @@ function _validate_checkpoint_field_components(name::Symbol, components, referen
     return nothing
 end
 
-function _validate_checkpoint_fields(saved, fields::NamedTuple)
+function _validate_checkpoint_fields(@nospecialize(saved), fields::NamedTuple)
     _validate_checkpoint_container(saved, keys(fields))
     for (name, reference) in pairs(fields)
         if reference isa Tuple
@@ -275,7 +295,10 @@ function _restore_checkpoint_fields!(fields::NamedTuple{names}, saved::NamedTupl
     return _copy_checkpoint_fields!(fields, NamedTuple{names}(saved))
 end
 
-function _validate_checkpoint_field_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
+function _validate_checkpoint_field_state(
+    @nospecialize(s),
+    st::_HybridCheckpointStepper{D,T},
+) where {D,T}
     _validate_checkpoint_field_components(:B, s.B, st.fields.B)
     _validate_checkpoint_field_components(:E, s.E, st.fields.E)
     if _evolves_pressure(s.model.closure)
@@ -290,14 +313,14 @@ end
 
 const _GYROTROPIC_CHECKPOINT_POLICY = :stored_pressure_pair_projected_moment_rk4_v1
 
-function _validate_checkpoint_gyrotropic_state(s, st, ::ElectronClosure)
-    all(name -> !haskey(s, name), (:parallel_pressure, :gyrotropic_policy, :gyrotropic_history)) ||
+function _validate_checkpoint_gyrotropic_state(@nospecialize(s), st, ::ElectronClosure)
+    isdisjoint(keys(s), (:parallel_pressure, :gyrotropic_policy, :gyrotropic_history)) ||
         throw(ArgumentError("gyrotropic checkpoint metadata requires EvolvingCGLElectrons"))
     return nothing
 end
 
 function _validate_checkpoint_gyrotropic_state(
-    s,
+    @nospecialize(s),
     st::HybridStepper{D,T},
     closure::EvolvingCGLElectrons,
 ) where {D,T}
@@ -308,15 +331,14 @@ function _validate_checkpoint_gyrotropic_state(
         s.B isa NTuple{3,Array{T,D}} &&
         s.E isa NTuple{3,Array{T,D}} ||
         throw(ArgumentError("checkpoint gyrotropic fields require ordinary matching Arrays"))
-    foreach(a -> _validate_pressure_finite(a, "checkpoint gyrotropic electric field"), s.E)
+    _validate_checkpoint_finite(s.E, "checkpoint gyrotropic electric field")
+    scalar = !haskey(s, :particle_layout)
     populations =
-        haskey(s, :particle_layout) ?
-        map(record -> _checkpoint_species(record, Val(D), T), s.species) :
-        (_checkpoint_species(s, Val(D), T),)
-    if !haskey(s, :particle_layout)
-        isone(only(populations).q) ||
-            throw(ArgumentError("gyrotropic scalar checkpoints require unit ion charge"))
-    end
+        scalar ? [_checkpoint_species(s, Val(D), T)] :
+        _checkpoint_populations(s.species, Val(D), T)
+    scalar &&
+        !isone(only(populations).q) &&
+        throw(ArgumentError("gyrotropic scalar checkpoints require unit ion charge"))
     particle_arrays =
         Tuple(a for ps in populations for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
     _gyrotropic_independent((s.pe, s.parallel_pressure, s.B..., s.E...), particle_arrays)
@@ -330,12 +352,18 @@ function _validate_checkpoint_gyrotropic_state(
     return nothing
 end
 
-_evolving_pressure_checkpoint_copy(s, ::ElectronClosure) = s
-_evolving_pressure_checkpoint_copy(s, ::Union{EvolvingCGLElectrons,_FaceFluxTransportClosure}) =
-    deepcopy(s)
+_evolving_pressure_checkpoint_copy(@nospecialize(s), ::ElectronClosure) = s
+_evolving_pressure_checkpoint_copy(
+    @nospecialize(s),
+    ::Union{EvolvingCGLElectrons,_FaceFluxTransportClosure},
+) = deepcopy(s)
 
-_restore_checkpoint_gyrotropic!(st, s, ::ElectronClosure) = nothing
-function _restore_checkpoint_gyrotropic!(st::HybridStepper, s, ::EvolvingCGLElectrons)
+_restore_checkpoint_gyrotropic!(st, @nospecialize(s), ::ElectronClosure) = nothing
+function _restore_checkpoint_gyrotropic!(
+    st::HybridStepper,
+    @nospecialize(s),
+    ::EvolvingCGLElectrons,
+)
     copyto!(st.fields.cgl_dp, s.parallel_pressure)
     _publish_gyrotropic_history!(st, s.gyrotropic_history)
     return nothing
@@ -354,62 +382,65 @@ const _FACE_FLUX_LIMITED_POLICY_VERSION = 7
 const _CARTESIAN_FACE_FLUX_LIMITED_POLICY_VERSION = 8
 const _JOINT_FACE_FLUX_LIMITED_POLICY_VERSION = 9
 
-_validate_checkpoint_conduction_state(s, ::ElectronClosure) = nothing
-function _validate_checkpoint_conduction_state(s, ::ConductingElectrons)
-    _validate_checkpoint_container(s, (:conduction_policy_version,))
-    s.conduction_policy_version === _CONDUCTION_POLICY_VERSION ||
-        throw(ArgumentError("unsupported electron conduction checkpoint policy"))
+# The tags of the transport and conduction methods must be those that this version writes.
+function _validate_checkpoint_tags(@nospecialize(s), @nospecialize(expected), method)
+    _validate_checkpoint_container(s, keys(expected))
+    for name in keys(expected)
+        getproperty(s, name) === getproperty(expected, name) ||
+            throw(ArgumentError("unsupported $method checkpoint policy"))
+    end
     return nothing
 end
 
-function _validate_checkpoint_conduction_state(s, closure::FieldAlignedConductingElectrons)
-    _validate_checkpoint_container(
+function _validate_checkpoint_finite(@nospecialize(fields), context)
+    for field in fields
+        _validate_pressure_finite(field, context)
+    end
+    return nothing
+end
+
+_validate_checkpoint_conduction_state(@nospecialize(s), ::ElectronClosure) = nothing
+function _validate_checkpoint_conduction_state(@nospecialize(s), closure::ConductingElectrons)
+    return _validate_checkpoint_tags(
         s,
-        (
-            :conduction_policy_version,
-            :conduction_operator,
-            :conduction_direction,
-            :conduction_preparation,
-        ),
+        _conduction_checkpoint_state(closure),
+        "electron conduction",
     )
-    s.conduction_policy_version === _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION &&
-        s.conduction_operator === :odd_tensor_diagonal_nyquist &&
-        s.conduction_direction === :original_Q_nonzero_projector &&
-        s.conduction_preparation === :two_term_axis_null_gradient_flux ||
-        throw(ArgumentError("unsupported field-aligned conduction checkpoint policy"))
+end
+
+function _validate_checkpoint_conduction_state(
+    @nospecialize(s),
+    closure::FieldAlignedConductingElectrons,
+)
+    expected = _conduction_checkpoint_state(closure)
+    _validate_checkpoint_tags(s, expected, "field-aligned conduction")
     # Admission follows the incoming model, including zero-to-active restore.
     # The derived direction/gradient workspace is recomputed, never loaded.
     T = eltype(s.pe)
     _electron_conductivity(closure, T)
-    for array in (s.B..., s.E...)
-        _validate_pressure_finite(array, "field-aligned checkpoint field")
-    end
+    _validate_checkpoint_finite((s.B..., s.E...), "field-aligned checkpoint field")
     _validate_field_aligned_direction(closure, s.B, T)
     return nothing
 end
 
-function _validate_checkpoint_conduction_state(s, closure::_FluxLimitedTransportClosure)
+function _validate_checkpoint_conduction_state(
+    @nospecialize(s),
+    closure::_FluxLimitedTransportClosure,
+)
     expected = _conduction_checkpoint_state(closure)
-    _validate_checkpoint_container(s, keys(expected))
-    all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
-        throw(ArgumentError("unsupported flux-limited conduction checkpoint policy"))
+    _validate_checkpoint_tags(s, expected, "flux-limited conduction")
     _validate_flux_pressure(s.pe, closure)
-    for array in (s.B..., s.E...)
-        _validate_pressure_finite(array, "flux-limited checkpoint field")
-    end
+    _validate_checkpoint_finite((s.B..., s.E...), "flux-limited checkpoint field")
     _validate_field_aligned_direction(closure, s.B, eltype(s.pe))
     return nothing
 end
 
-function _validate_checkpoint_conduction_state(s, closure::_FaceFluxTransportClosure)
+function _validate_checkpoint_conduction_state(@nospecialize(s), closure::_FaceFluxTransportClosure)
     expected = _conduction_checkpoint_state(closure, ndims(s.pe))
-    _validate_checkpoint_container(s, (keys(expected)..., :conduction_history))
-    all(key -> getproperty(s, key) === getproperty(expected, key), keys(expected)) ||
-        throw(ArgumentError("unsupported face flux-limited conduction checkpoint policy"))
+    _validate_checkpoint_tags(s, expected, "face flux-limited conduction")
+    _validate_checkpoint_container(s, (:conduction_history,))
     _validate_face_history(s.conduction_history, s.step, closure)
-    for array in (s.B..., s.E...)
-        _validate_pressure_finite(array, "face flux-limited checkpoint field")
-    end
+    _validate_checkpoint_finite((s.B..., s.E...), "face flux-limited checkpoint field")
     physical = (s.pe, s.B..., s.E...)
     for i in eachindex(physical), j = 1:i-1
         _particle_arrays_mightalias(physical[i], physical[j]) &&
@@ -418,7 +449,10 @@ function _validate_checkpoint_conduction_state(s, closure::_FaceFluxTransportClo
     return nothing
 end
 
-function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
+function _validate_checkpoint_transport_state(
+    @nospecialize(s),
+    st::_HybridCheckpointStepper{D,T},
+) where {D,T}
     _validate_checkpoint_container(s, (:transport_policy_version, :Eforce))
     _validate_checkpoint_conduction_state(s, s.model.closure)
     if !(s.model.closure isa Union{_FluxLimitedTransportClosure,_FaceFluxTransportClosure}) &&
@@ -432,17 +466,18 @@ function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,
     )
     s.Eforce isa NTuple{3,Array{T,D}} ||
         throw(ArgumentError("checkpoint Eforce must be stored as three Array{$T,$D}"))
+    # A valid writer stores independent arrays; shared payload storage
+    # indicates a malformed or hand-edited state.
+    others = Any[s.E..., s.B..., s.pe]
     for c = 1:3
         force = s.Eforce[c]
         _require_grid_array(:Eforce, c, force, st.g)
         _validate_pressure_finite(force, "checkpoint transport ion force")
-        # A valid writer stores independent arrays; shared payload storage
-        # indicates a malformed or hand-edited state.
-        aliased = any(k -> _particle_arrays_mightalias(force, s.Eforce[k]), 1:(c-1))
-        for other in (s.E..., s.B..., s.pe)
-            aliased |= _particle_arrays_mightalias(force, other)
+        for other in others
+            _particle_arrays_mightalias(force, other) &&
+                throw(ArgumentError("checkpoint Eforce must not alias other saved fields"))
         end
-        aliased && throw(ArgumentError("checkpoint Eforce must not alias other saved fields"))
+        push!(others, force)
     end
     if !haskey(s, :particle_layout)
         isone(s.q) || throw(ArgumentError("transport scalar checkpoint populations require q = 1"))
@@ -450,7 +485,10 @@ function _validate_checkpoint_transport_state(s, st::_HybridCheckpointStepper{D,
     return nothing
 end
 
-function _validate_checkpoint_integrator_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
+function _validate_checkpoint_integrator_state(
+    @nospecialize(s),
+    st::_HybridCheckpointStepper{D,T},
+) where {D,T}
     expected = st isa CAMCLStepper ? :camcl : :rk4
     s.integrator === expected ||
         throw(ArgumentError("checkpoint integrator $(s.integrator) ≠ $expected"))
@@ -468,7 +506,7 @@ function _validate_checkpoint_integrator_state(s, st::_HybridCheckpointStepper{D
     return nothing
 end
 
-function _validate_checkpoint_grid(s, g::FourierGrid{D,T}) where {D,T}
+function _validate_checkpoint_grid(@nospecialize(s), g::FourierGrid{D,T}) where {D,T}
     s.D == D || throw(ArgumentError("checkpoint dimension $(s.D) ≠ $D"))
     s.T == T || throw(
         ArgumentError(
@@ -507,7 +545,7 @@ end
 # visit upgrades a metadata visit; each object is expanded at most once per mode.
 # Optional edge records distinguish actual serialized fields from synthetic
 # custom-container iteration, without invoking a serializer or constructor.
-function _visit_checkpoint_objects(f, roots; backing = nothing, record = nothing)
+function _visit_checkpoint_objects(f, @nospecialize(roots); backing = nothing, record = nothing)
     pending = Tuple{Any,Bool}[(roots, true)]
     seen = IdDict{Any,Bool}()
     while !isempty(pending)
@@ -626,7 +664,11 @@ function _checkpoint_packed_chunks(array::AbstractArray)
     return nothing
 end
 
-function _validate_checkpoint_configuration_graph(configuration, graph, require_independent)
+function _validate_checkpoint_configuration_graph(
+    @nospecialize(configuration),
+    graph,
+    require_independent,
+)
     # Logical iteration can expose a raw pointer that lives in a wrapper's data.
     # Built-in value codecs reconstruct their private native resources instead.
     reached = IdSet{Any}()
@@ -729,7 +771,13 @@ end
 # detached configuration; the Yee geometry grids own no solver scratch.
 _checkpoint_owned_scratch(g::FourierGrid) = (g.plan, g.iplan, g.cbuf, g.tbuf, g.abuf, g.sbuf)
 _checkpoint_owned_scratch(::Union{YeeGrid,NonuniformYeeGrid}) = ()
-function _register_checkpoint_configuration_owned!(remember, remember_backing, owned, s, st)
+function _register_checkpoint_configuration_owned!(
+    remember,
+    remember_backing,
+    owned,
+    @nospecialize(s),
+    st,
+)
     # Configuration is replaced on restore, whereas these arrays are copied into
     # destination storage. Include the payload to reject retained incoming links.
     for name in keys(s)
@@ -748,7 +796,8 @@ function _register_checkpoint_configuration_owned!(remember, remember_backing, o
     return nothing
 end
 
-function _validate_checkpoint_configuration(s, st, configuration)
+function _validate_checkpoint_configuration(@nospecialize(s), st, @nospecialize(configuration))
+    _checkpoint_pointer_free_bits(typeof(configuration)) && return nothing
     return _validate_checkpoint_configuration_registered(
         configuration,
     ) do remember, remember_backing, owned
@@ -756,7 +805,10 @@ function _validate_checkpoint_configuration(s, st, configuration)
     end
 end
 
-function _validate_checkpoint_configuration_registered(register_owned!, configuration)
+function _validate_checkpoint_configuration_registered(
+    @nospecialize(register_owned!),
+    @nospecialize(configuration),
+)
     _checkpoint_pointer_free_bits(typeof(configuration)) && return nothing
     # Whether any visit reached an object logically, not only as backing storage.
     owned = IdDict{Any,Bool}()
@@ -810,7 +862,7 @@ function _validate_checkpoint_configuration_registered(register_owned!, configur
     return nothing
 end
 
-function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where {D,T}
+function _validate_checkpoint_state(@nospecialize(s), st::_HybridCheckpointStepper{D,T}) where {D,T}
     collection = s isa NamedTuple && haskey(s, :particle_layout)
     _validate_checkpoint_container(
         s,
@@ -841,11 +893,7 @@ function _validate_checkpoint_state(s, st::_HybridCheckpointStepper{D,T}) where 
         s.particle_layout === :collection ||
             throw(ArgumentError("unsupported checkpoint particle layout $(s.particle_layout)"))
         _validate_checkpoint_time_state(s, T)
-        s.species isa AbstractVector ||
-            throw(ArgumentError("checkpoint species must be an ordered vector"))
-        populations =
-            ParticleSet{D,T}[_checkpoint_species(record, Val(D), T) for record in s.species]
-        _validate_hybrid_species(populations)
+        _validate_hybrid_species(_checkpoint_populations(s.species, Val(D), T))
     else
         _validate_checkpoint_scalar_state(s, T)
         _validate_checkpoint_particle_state(s, Val(D))
@@ -867,7 +915,7 @@ _espic_collection_schema(st) = st.shape isa CIC ? 1 : 2
 _espic_shape_fields(::CIC) = (;)
 _espic_shape_fields(shape::_PeriodicESShape) = (schema_version = 2, shape = shape)
 
-function _validate_espic_checkpoint_shape(s, st)
+function _validate_espic_checkpoint_shape(@nospecialize(s), st)
     if st.shape isa CIC
         !haskey(s, :shape) ||
             throw(ArgumentError("legacy electrostatic checkpoints have implicit CIC coupling"))
@@ -882,7 +930,7 @@ function _validate_espic_checkpoint_shape(s, st)
     return nothing
 end
 
-function _validate_checkpoint_state(s, st::_ElectrostaticCheckpointStepper)
+function _validate_checkpoint_state(@nospecialize(s), st::_ElectrostaticCheckpointStepper)
     if s isa NamedTuple && haskey(s, :particle_layout)
         st isa ElectrostaticPIC && st.collection !== nothing || throw(
             ArgumentError(
@@ -1035,14 +1083,18 @@ function _pressure_checkpoint_state(st::HybridStepper{D}, c::_FaceFluxTransportC
     )
 end
 
-_restore_transport_checkpoint_force!(st, s, ::ElectronClosure) = nothing
-function _restore_transport_checkpoint_force!(st::HybridStepper, s, ::_ScalarTransportClosure)
+_restore_transport_checkpoint_force!(st, @nospecialize(s), ::ElectronClosure) = nothing
+function _restore_transport_checkpoint_force!(
+    st::HybridStepper,
+    @nospecialize(s),
+    ::_ScalarTransportClosure,
+)
     foreach(copyto!, st.pressure_work.Eforce, s.Eforce)
     return nothing
 end
 
-_restore_face_checkpoint_history!(::CAMCLStepper, s) = nothing
-function _restore_face_checkpoint_history!(st::HybridStepper, s)
+_restore_face_checkpoint_history!(::CAMCLStepper, @nospecialize(s)) = nothing
+function _restore_face_checkpoint_history!(st::HybridStepper, @nospecialize(s))
     st.model.closure isa _FaceFluxTransportClosure || return nothing
     _publish_hybrid_thermal_history!(st, s.conduction_history)
     return nothing
@@ -1137,7 +1189,7 @@ function _checkpoint_state(
     )
 end
 
-function _validate_checkpoint_state(s, st::_ElectromagneticCheckpointStepper)
+function _validate_checkpoint_state(@nospecialize(s), st::_ElectromagneticCheckpointStepper)
     if s isa NamedTuple && haskey(s, :particle_layout)
         st.collection !== nothing || throw(
             ArgumentError(
@@ -1218,7 +1270,7 @@ function _checkpoint_state(st::HallMHDState{D,T}) where {D,T}
     )
 end
 
-function _validate_checkpoint_state(s, st::HallMHDState{D,T}) where {D,T}
+function _validate_checkpoint_state(@nospecialize(s), st::HallMHDState{D,T}) where {D,T}
     _validate_checkpoint_container(s, _HALL_CHECKPOINT_REQUIRED_FIELDS)
     _validate_checkpoint_grid(s, st.g)
     s.integrator === :hall_mhd ||
@@ -1242,7 +1294,7 @@ function _validate_checkpoint_state(s, st::HallMHDState{D,T}) where {D,T}
     return nothing
 end
 
-function _restore_checkpoint_state!(st::HallMHDState, s)
+function _restore_checkpoint_state!(st::HallMHDState, @nospecialize(s))
     _validate_checkpoint_state(s, st)
     st.model = s.model
     _restore_checkpoint_fields!(_hall_checkpoint_fields(st), s.fields)
@@ -1259,7 +1311,7 @@ function _validate_checkpoint_destination(ps::ParticleSet, N::Int)
     return _require_particle_resize_support(ps, N, "checkpoint")
 end
 
-function _restore_checkpoint_particles!(ps::ParticleSet{D}, s) where {D}
+function _restore_checkpoint_particles!(ps::ParticleSet{D}, @nospecialize(s)) where {D}
     N = length(s.weight)
     for d = 1:D
         length(ps.x[d]) == N || resize!(ps.x[d], N)
@@ -1283,7 +1335,7 @@ end
 function _validate_hybrid_checkpoint_restore(
     st::_HybridCheckpointStepper{D,T},
     ps::ParticleSet{D,T},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     _validate_checkpoint_state(s, st)
     haskey(s, :particle_layout) &&
@@ -1298,7 +1350,7 @@ end
 function _validate_hybrid_checkpoint_restore(
     st::_HybridCheckpointStepper{D,T},
     species::AbstractVector{<:ParticleSet},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     _validate_checkpoint_state(s, st)
     haskey(s, :particle_layout) ||
@@ -1322,7 +1374,7 @@ function _validate_hybrid_checkpoint_restore(
     return total
 end
 
-function _restore_validated_hybrid_checkpoint!(st, ps::ParticleSet, s, count::Int)
+function _restore_validated_hybrid_checkpoint!(st, ps::ParticleSet, @nospecialize(s), count::Int)
     s = _evolving_pressure_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     _restore_checkpoint_particles!(ps, s)
@@ -1335,7 +1387,12 @@ _require_thermal_checkpoint_particle_stores(ps, ::EvolvingCGLElectrons) =
 _require_thermal_checkpoint_particle_stores(ps, ::_FaceFluxTransportClosure) =
     _require_particle_ordinary_stores(ps, "face conduction checkpoint restore")
 
-function _restore_validated_hybrid_checkpoint!(st, species::AbstractVector, s, count::Int)
+function _restore_validated_hybrid_checkpoint!(
+    st,
+    species::AbstractVector,
+    @nospecialize(s),
+    count::Int,
+)
     s = _evolving_pressure_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     for (ps, record) in zip(species, s.species)
@@ -1347,7 +1404,7 @@ end
 function _restore_checkpoint_state!(
     st::_HybridCheckpointStepper{D,T},
     ps::ParticleSet{D,T},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     count = _validate_hybrid_checkpoint_restore(st, ps, s)
     return _restore_validated_hybrid_checkpoint!(st, ps, s, count)
@@ -1356,13 +1413,13 @@ end
 function _restore_checkpoint_state!(
     st::_HybridCheckpointStepper,
     species::AbstractVector{<:ParticleSet},
-    s,
+    @nospecialize(s),
 )
     count = _validate_hybrid_checkpoint_restore(st, species, s)
     return _restore_validated_hybrid_checkpoint!(st, species, s, count)
 end
 
-function _restore_hybrid_checkpoint_fields!(st::_HybridCheckpointStepper, s)
+function _restore_hybrid_checkpoint_fields!(st::_HybridCheckpointStepper, @nospecialize(s))
     st.model = s.model
     st.shape = s.shape
     for c = 1:3
@@ -1400,14 +1457,17 @@ function _resize_empic_checkpoint_workspaces!(st::EMPIC, ne, ni)
     return nothing
 end
 
-_restore_checkpoint_state!(st::_ElectromagneticCheckpointStepper, electrons::ParticleSet, s) =
-    _restore_checkpoint_state!(st, electrons, nothing, s)
+_restore_checkpoint_state!(
+    st::_ElectromagneticCheckpointStepper,
+    electrons::ParticleSet,
+    @nospecialize(s),
+) = _restore_checkpoint_state!(st, electrons, nothing, s)
 
 function _restore_checkpoint_state!(
     st::_ElectromagneticCheckpointStepper,
     electrons::ParticleSet,
     ions::Union{Nothing,ParticleSet},
-    s,
+    @nospecialize(s),
 )
     _require_scalar_empic(st)
     _validate_checkpoint_state(s, st)
@@ -1452,7 +1512,7 @@ end
 function _restore_checkpoint_state!(
     st::_ElectrostaticCheckpointStepper,
     ps::ParticleSet{D,T},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     _validate_checkpoint_state(s, st)
     s.D == D && s.T === T || throw(
@@ -1650,7 +1710,7 @@ function _save_checkpoint(
         AdaptiveCompositeElectrostaticPIC,
         _ClosedYeeCheckpointStepper,
     },
-    state,
+    @nospecialize(state),
 )
     _validate_checkpoint_state(state, st)
     _atomic_serialize(path, state)
@@ -1820,7 +1880,10 @@ const _ESPIC_COLLECTION_CHECKPOINT_FIELDS = (
     :initialized,
 )
 
-function _validate_espic_collection_checkpoint(s, st::ElectrostaticPIC{D,T}) where {D,T}
+function _validate_espic_collection_checkpoint(
+    @nospecialize(s),
+    st::ElectrostaticPIC{D,T},
+) where {D,T}
     _validate_checkpoint_container(s, _ESPIC_COLLECTION_CHECKPOINT_FIELDS)
     _validate_espic_checkpoint_shape(s, st)
     _validate_checkpoint_grid(s, st.g)
@@ -1842,9 +1905,7 @@ function _validate_espic_collection_checkpoint(s, st::ElectrostaticPIC{D,T}) whe
         (s.primed ? s.last_dt > zero(T) : iszero(s.last_dt)) ||
         throw(ArgumentError("checkpoint last_dt must be positive exactly when primed"))
     s.primed && !s.initialized && throw(ArgumentError("primed checkpoint must be initialized"))
-    s.species isa AbstractVector ||
-        throw(ArgumentError("checkpoint species must be an ordered vector"))
-    populations = ParticleSet{D,T}[_checkpoint_species(record, Val(D), T) for record in s.species]
+    populations = _checkpoint_populations(s.species, Val(D), T)
     _espic_validate_species(st, populations)
     _validate_checkpoint_array(:ne, s.ne, st.ne)
     _validate_checkpoint_field_components(:E, s.E, st.E)
@@ -1891,7 +1952,7 @@ end
 function _restore_checkpoint_state!(
     st::ElectrostaticPIC{D,T},
     species::AbstractVector{<:ParticleSet},
-    s,
+    @nospecialize(s),
 ) where {D,T}
     work = _espic_collection(st)
     _validate_checkpoint_state(s, st)

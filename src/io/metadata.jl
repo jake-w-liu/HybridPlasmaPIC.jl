@@ -51,21 +51,7 @@ function _file_content_hash(path::AbstractString)
     return bytes2hex(SHA.sha256(read(path)))
 end
 
-# Locate the package root = nearest ancestor directory containing Project.toml.
-# Robust to this file's depth in the src/ tree (it lives at src/io/), so the
-# reorganization into §5.3 subdirectories cannot break the Project/Manifest hash.
-function _pkg_root()
-    d = @__DIR__
-    for _ = 1:8
-        isfile(joinpath(d, "Project.toml")) && return d
-        nd = dirname(d)
-        nd == d && break          # reached the filesystem root
-        d = nd
-    end
-    return dirname(@__DIR__)        # fallback (matches the original flat-src behavior)
-end
-
-_serial_rank_layout() = "serial;ranks=1;dims=(1);coords=(0);periodic=false"
+const _SERIAL_RANK_LAYOUT = "serial;ranks=1;dims=(1);coords=(0);periodic=false"
 
 function _validated_rng_seed(rng_seed::Integer)
     typemin(Int) <= rng_seed <= typemax(Int) ||
@@ -98,14 +84,12 @@ function capture_metadata(;
     timestamp::AbstractString = "",
     rank_layout::AbstractString = "",
 )
-    root = _pkg_root()
+    root = dirname(dirname(@__DIR__))
     git_commit = try
         readchomp(pipeline(`git -C $root rev-parse HEAD`; stderr = devnull))
-    catch
+    catch # The package is not in a repository, or there is no git.
         "unknown"
     end
-    # Guard against an empty success (e.g. git returns nothing useful).
-    isempty(git_commit) && (git_commit = "unknown")
 
     project_hash = _file_content_hash(joinpath(root, "Project.toml"))
     manifest_hash = _file_content_hash(joinpath(root, "Manifest.toml"))
@@ -115,23 +99,15 @@ function capture_metadata(;
         string(Dates.format(Dates.unix2datetime(time()), dateformat"yyyy-mm-ddTHH:MM:SS"), 'Z') :
         String(timestamp)
 
-    # Backend/hardware provenance. This solver runs on the CPU; the hardware
-    # string combines the CPU model with the logical-thread count. Guard the
-    # cpu_info() lookup so a runtime that returns an empty vector (rare, but not
-    # impossible on exotic platforms) still yields a nonempty hardware string.
-    backend = "CPU"
-    cpu_model = try
-        info = Sys.cpu_info()
-        isempty(info) ? "unknown CPU" : strip(info[1].model)
-    catch
+    cpu = try
+        strip(first(Sys.cpu_info()).model)
+    catch # The system does not describe its processors.
         "unknown CPU"
     end
-    isempty(cpu_model) && (cpu_model = "unknown CPU")
-    hardware = string(cpu_model, " x", Sys.CPU_THREADS)
-    layout = isempty(rank_layout) ? _serial_rank_layout() : String(rank_layout)
+    layout = isempty(rank_layout) ? _SERIAL_RANK_LAYOUT : String(rank_layout)
 
     return RunMetadata(
-        String(git_commit),
+        git_commit,
         string(VERSION),
         project_hash,
         manifest_hash,
@@ -141,8 +117,8 @@ function capture_metadata(;
         String(boundary_desc),
         String(diagnostic_desc),
         ts,
-        backend,
-        hardware,
+        "CPU",
+        "$cpu x$(Sys.CPU_THREADS)",
         layout,
     )
 end
@@ -164,7 +140,7 @@ Publish atomically after the complete container is written and closed, preservin
 the previous file on pre-publication failure. File permissions, symlinks, hardlinks
 and directory-access requirements follow [`save_checkpoint`](@ref).
 """
-function save_run(path::AbstractString, state, meta::RunMetadata)
+function save_run(path::AbstractString, @nospecialize(state), meta::RunMetadata)
     buffer = IOBuffer()
     serialize(buffer, state)
     payload = take!(buffer)
