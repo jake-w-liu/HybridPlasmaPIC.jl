@@ -36,7 +36,7 @@ _chy_fields(f) = (
     f.J...,
     f.gradp...,
     f.ninv,
-    (hasproperty(f, :E_force) ? f.E_force : ())...,
+    something(f.E_force, ())...,
 )
 
 # All models of one composition share a single Fourier workspace, used by one

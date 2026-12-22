@@ -1,4 +1,8 @@
 const _PencilAntennaQ = Rational{BigInt}
+const _PencilAntennaPhase{T} = NamedTuple{
+    (:time_before, :integral, :work),
+    Tuple{T,_PencilAntennaQ,HybridPlasmaPIC._AntennaHybridWork},
+}
 const _PencilReservoirAntennaPhase{T} = NamedTuple{
     (:time_before, :integral, :work, :reservoir),
     Tuple{
@@ -14,13 +18,13 @@ mutable struct _PencilAntennaReservoirFields{R}
     const staged_before::NTuple{3,R}
 end
 
-mutable struct _PencilHybridAntenna{C,E,R,H,S,W}
-    const configuration::C
-    const envelope::E
+mutable struct _PencilHybridAntenna{T,R} <: _PencilAntenna
+    const configuration::NamedTuple
+    const envelope::Union{Nothing,HybridPlasmaPIC._AntennaLinearEnvelope{T}}
     const curl::NTuple{3,R}
-    const history::Base.RefValue{H}
-    const reservoir::S
-    const supply_power::W
+    const history::Base.RefValue{Union{_PencilAntennaPhase{T},_PencilReservoirAntennaPhase{T}}}
+    const reservoir::Union{Nothing,_PencilAntennaReservoirFields{R}}
+    const supply_power::HybridPlasmaPIC._AntennaSupplyPower
 end
 
 _pencil_empty_antenna_phase(::Type{T}) where {T} = (
@@ -97,11 +101,12 @@ function _pencil_hybrid_antenna(configuration, g::DistributedFourierGrid{T}) whe
             ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3),
         )
     power = HybridPlasmaPIC._antenna_reservoir_power(get(configuration, :reservoir_power, nothing))
-    return _PencilHybridAntenna(
+    history = _pencil_empty_antenna_phase(T, config)
+    return _PencilHybridAntenna{T,eltype(fields)}(
         configuration,
         pulse,
         fields,
-        Ref(_pencil_empty_antenna_phase(T, config)),
+        Ref{Union{_PencilAntennaPhase{T},_PencilReservoirAntennaPhase{T}}}(history),
         reservoir,
         power,
     )
@@ -129,8 +134,9 @@ end
 function _pencil_prepare_antenna!(model::DistributedHybrid{T}, context) where {T}
     source = model._antenna
     source === nothing && return nothing
-    c, g = source.configuration, model.g
-    _pencil_antenna_active(c) || return nothing
+    g = model.g
+    _pencil_antenna_active(source.configuration) || return nothing
+    (; mode, cosine, sine) = source.configuration
     # The pressure/Ohm staging code clears these arrays before using them.
     profile = model._lapJ
     comm = g.fft.comm
@@ -141,9 +147,9 @@ function _pencil_prepare_antenna!(model::DistributedHybrid{T}, context) where {T
         denominator = BigInt(period)
         # Modular numerators use the common integer cell count. The largest
         # term is below count*n[d]/2, which leaves room for three Int128 terms.
-        stride = ntuple(d -> Int128(c.mode[d]) * (period ÷ g.n[d]), 3)
+        stride = ntuple(d -> Int128(mode[d]) * (period ÷ g.n[d]), 3)
         exact = HybridPlasmaPIC._exact_rational
-        cosine, sine = map(exact, c.cosine), map(exact, c.sine)
+        even, odd = map(exact, cosine), map(exact, sine)
         for I in CartesianIndices(owned)
             turn = mod(sum(stride[d] * (I[d] - 1) for d = 1:3), period)
             centered = turn > period ÷ 2 ? turn - period : turn
@@ -151,7 +157,7 @@ function _pencil_prepare_antenna!(model::DistributedHybrid{T}, context) where {T
             s, a = sincospi(argument)
             qs, qa = exact(s), exact(a)
             for d = 1:3
-                value = HybridPlasmaPIC._from_exact(T, cosine[d] * qa + sine[d] * qs)
+                value = HybridPlasmaPIC._from_exact(T, even[d] * qa + odd[d] * qs)
                 isfinite(value) ||
                     throw(ArgumentError("distributed hybrid antenna profile exceeds grid range"))
                 views[d][I] = value
@@ -217,8 +223,6 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
         ArgumentError("distributed hybrid antenna work does not close on its source interval"),
     )
     if h isa _PencilReservoirAntennaPhase{T}
-        config === nothing &&
-            throw(ArgumentError("missing distributed antenna reservoir configuration"))
         r = h.reservoir
         valid_polarity = (Int8(-1), Int8(1))
         _pencil_antenna_reservoir_energy(source, start, work.previous) >= 0 &&

@@ -1,11 +1,31 @@
 # Rank-owned kinetic ions and electron closure on physical Fourier pencils.
-mutable struct DistributedHybrid{T,G,R,P,M,F,W,A}
+# The files for the electron pressure and the antenna define types below these two. A model does
+# not name them, so its code is compiled once for all closures and antennas.
+abstract type _PencilElectronPressure end
+abstract type _PencilAntenna end
+
+# Only some closures use the last three fields.
+const _PencilHybridFields{R} = @NamedTuple{
+    B::NTuple{3,R},
+    E::NTuple{3,R},
+    n::R,
+    ui::NTuple{3,R},
+    pe::R,
+    J::NTuple{3,R},
+    gradp::NTuple{3,R},
+    ninv::R,
+    E_force::Union{Nothing,NTuple{3,R}},
+    cgl_dp::Union{Nothing,R},
+    pforce::Union{Nothing,NTuple{3,R}},
+}
+
+mutable struct DistributedHybrid{T,G,R,P}
     const g::G
-    const physics::M
+    const physics::HybridPlasmaPIC.HybridModel
     const nfloor::T
     const η::T
     const shape::HybridPlasmaPIC.ShapeFunction
-    const fields::F
+    const fields::_PencilHybridFields{R}
     const owners::Vector{P}
     const _species_scalars::Vector{Tuple{T,T}}
     const _population_counts::Vector{Int}
@@ -14,7 +34,7 @@ mutable struct DistributedHybrid{T,G,R,P,M,F,W,A}
     const last_dt::Base.RefValue{T}
     const time::Base.RefValue{T}
     const step::Base.RefValue{Int}
-    const _candidate::F
+    const _candidate::_PencilHybridFields{R}
     const _k1::NTuple{3,R}
     const _k2::NTuple{3,R}
     const _k3::NTuple{3,R}
@@ -25,16 +45,21 @@ mutable struct DistributedHybrid{T,G,R,P,M,F,W,A}
     const _midpoints::Vector{NTuple{3,Vector{T}}}
     const _vpred::Vector{NTuple{3,Vector{T}}}
     const _layout::_PencilParticleLayout
-    const _pressure::W
-    const _antenna::A
+    const _pressure::Union{Nothing,_PencilElectronPressure}
+    const _antenna::Union{Nothing,_PencilAntenna}
 end
 
-_pencil_hybrid_has_force(f) = hasproperty(f, :E_force)
-_pencil_hybrid_force(f) = _pencil_hybrid_has_force(f) ? f.E_force : f.E
+# These functions also serve saved records, which hold only the fields that the model uses.
+_pencil_hybrid_has_force(f) = get(f, :E_force, nothing) !== nothing
+_pencil_hybrid_force(f) = something(get(f, :E_force, nothing), f.E)
+_pencil_hybrid_pressure_force(f) = something(f.pforce, f.gradp)
 function _pencil_hybrid_field_arrays(f)
-    arrays = (f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv)
-    _pencil_hybrid_has_force(f) && (arrays = (arrays..., f.E_force...))
-    return hasproperty(f, :cgl_dp) ? (arrays..., f.cgl_dp, f.pforce...) : arrays
+    arrays = [f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv]
+    for name in (:E_force, :cgl_dp, :pforce, :antenna_curl, :antenna_before)
+        field = get(f, name, nothing)
+        field === nothing || append!(arrays, field isa Tuple ? field : (field,))
+    end
+    return arrays
 end
 
 function _pencil_hybrid_mode(::Type{T}) where {T}
@@ -50,36 +75,21 @@ function _pencil_hybrid_physics(physics, ::Type{T}) where {T}
     physics isa HybridPlasmaPIC.HybridModel ||
         throw(ArgumentError("distributed hybrid requires HybridModel"))
     closure = physics.closure
-    if closure isa HybridPlasmaPIC.IsothermalElectrons{T}
-        isfinite(closure.Te) && HybridPlasmaPIC._stored_nonnegative(closure.Te) ||
-            throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
-    elseif closure isa Union{
+    # The constructors of the evolving closures check their coefficients.
+    closure isa Union{
+        HybridPlasmaPIC.IsothermalElectrons{T},
         HybridPlasmaPIC.EvolvingElectrons{T},
         HybridPlasmaPIC.TransportElectrons{T},
         HybridPlasmaPIC.ConductingElectrons{T},
         HybridPlasmaPIC.FieldAlignedConductingElectrons{T},
         HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons{T},
-    }
-        isfinite(closure.γ) && closure.γ > one(T) ||
-            throw(ArgumentError("distributed hybrid evolving pressure requires finite gamma > 1"))
-        if closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
-            HybridPlasmaPIC._field_aligned_conductivities(closure, T)
-        elseif closure isa HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons
-            HybridPlasmaPIC._electron_conductivity(closure, T)
-        elseif closure isa HybridPlasmaPIC.ConductingElectrons
-            isfinite(closure.κ) && HybridPlasmaPIC._stored_nonnegative(closure.κ) || throw(
-                ArgumentError("distributed hybrid conductivity must be finite and nonnegative"),
-            )
-        end
-    elseif closure isa HybridPlasmaPIC.EvolvingCGLElectrons{T}
-        isfinite(closure.minimum_B) && HybridPlasmaPIC._stored_positive(closure.minimum_B) ||
-            throw(ArgumentError("distributed gyrotropic minimum_B must be finite and positive"))
-    else
-        throw(
-            ArgumentError(
-                "distributed hybrid requires a supported grid-precision electron closure",
-            ),
-        )
+        HybridPlasmaPIC.EvolvingCGLElectrons{T},
+    } || throw(
+        ArgumentError("distributed hybrid requires a supported grid-precision electron closure"),
+    )
+    if closure isa HybridPlasmaPIC.IsothermalElectrons
+        isfinite(closure.Te) && HybridPlasmaPIC._stored_nonnegative(closure.Te) ||
+            throw(ArgumentError("distributed hybrid Te must be finite and nonnegative"))
     end
     all(HybridPlasmaPIC._particle_stored_zero, (physics.ηH, physics.de2)) ||
         throw(ArgumentError("distributed hybrid requires original ηH = de2 = 0"))
@@ -159,8 +169,9 @@ function _pencil_hybrid_finite_fields(fields, model)
     _pencil_hybrid_density(parent(fields.n), model.nfloor)
     _pencil_hybrid_validate_pressure(model, fields)
     if _pencil_hybrid_has_force(fields)
+        forces = _pencil_hybrid_force(fields)
         for c = 1:3
-            full, force, current = map(parent, (fields.E[c], fields.E_force[c], fields.J[c]))
+            full, force, current = map(parent, (fields.E[c], forces[c], fields.J[c]))
             for I in eachindex(full, force, current)
                 expected =
                     iszero(model.η) ? force[I] :
@@ -278,27 +289,26 @@ function HybridPlasmaPIC.distributed_hybrid(
         )
     end
     model = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "model allocation") do
-        vector() = ntuple(_ -> HybridPlasmaPIC.distributed_field(g), 3)
+        field() = HybridPlasmaPIC.distributed_field(g)
+        vector() = ntuple(_ -> field(), 3)
         coefficients = parameters[6]
-        force = _pencil_hybrid_separates_force(physics.closure, coefficients.η)
-        function fields()
-            base = (
-                B = vector(),
-                E = vector(),
-                n = HybridPlasmaPIC.distributed_field(g),
-                ui = vector(),
-                pe = HybridPlasmaPIC.distributed_field(g),
-                J = vector(),
-                gradp = vector(),
-                ninv = HybridPlasmaPIC.distributed_field(g),
-            )
-            if physics.closure isa HybridPlasmaPIC.EvolvingCGLElectrons
-                return merge(base, (cgl_dp = HybridPlasmaPIC.distributed_field(g), pforce = vector()))
-            end
-            return force ? merge(base, (E_force = vector(),)) : base
-        end
-        P = _PencilParticle{T}
-        DistributedHybrid(
+        separate = _pencil_hybrid_separates_force(physics.closure, coefficients.η)
+        gyrotropic = physics.closure isa HybridPlasmaPIC.EvolvingCGLElectrons
+        fields() = (
+            B = vector(),
+            E = vector(),
+            n = field(),
+            ui = vector(),
+            pe = field(),
+            J = vector(),
+            gradp = vector(),
+            ninv = field(),
+            E_force = separate ? vector() : nothing,
+            cgl_dp = gyrotropic ? field() : nothing,
+            pforce = gyrotropic ? vector() : nothing,
+        )
+        P, R = _PencilParticle{T}, typeof(field())
+        DistributedHybrid{T,typeof(g),R,P}(
             g,
             physics,
             coefficients.nfloor,
@@ -437,7 +447,6 @@ function _pencil_hybrid_ohm!(
     risk = HybridPlasmaPIC._mpi_collective_stage(comm, context, "Ohm field admission") do
         _finite_vector_magnitude(f.J)
         force = _pencil_hybrid_force(f)
-        separate = _pencil_hybrid_has_force(f)
         current = map(parent, f.J)
         inexact = HybridPlasmaPIC._ohm_field_rows!(
             map(parent, force),
@@ -445,12 +454,12 @@ function _pencil_hybrid_ohm!(
             map(parent, B),
             current,
             map(parent, model._lapJ),
-            map(parent, _pencil_hybrid_pressure_force(model._pressure, f)),
+            map(parent, _pencil_hybrid_pressure_force(f)),
             parent(f.ninv),
-            separate ? zero(T) : model.η,
-            separate ? zero(T) : T(model.physics.ηH),
+            zero(T),
+            zero(T),
         )
-        if separate
+        if _pencil_hybrid_has_force(f)
             HybridPlasmaPIC._add_ohmic_field!(map(parent, f.E), map(parent, force), current, model.η)
             if differentiated
                 inexact |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
@@ -742,9 +751,7 @@ function _pencil_hybrid_step!(
         if HybridPlasmaPIC._particle_stored_zero(h)
             h, nB, (model.time[], model.step[])
         else
-            time, step = HybridPlasmaPIC._validated_step_clock(model.time[], model.step[], h)
-            time > model.time[] || throw(ArgumentError("distributed hybrid time must advance"))
-            h, nB, (time, step)
+            h, nB, HybridPlasmaPIC._validated_step_clock(model.time[], model.step[], h)
         end
     end
     HybridPlasmaPIC._mpi_collective_stage(

@@ -212,20 +212,16 @@ function _pencil_hybrid_saved_clock(model, collision = nothing)
     return merge(clock, (collision_source = _pencil_chy_checkpoint_phase(collision),))
 end
 
+# The fields of a checkpoint. A field that the model does not use has no entry.
 function _pencil_hybrid_checkpoint_live_fields(model)
     source = model._antenna
-    source === nothing && return model.fields
-    fields = merge(model.fields, (antenna_curl = source.curl,))
-    reservoir = source.reservoir
-    return reservoir === nothing ? fields : merge(fields, (antenna_before = reservoir.before,))
-end
-
-function _pencil_hybrid_checkpoint_arrays(fields)
-    base = _pencil_hybrid_field_arrays(fields)
-    hasproperty(fields, :antenna_curl) || return base
-    with_curl = (base..., fields.antenna_curl...)
-    return hasproperty(fields, :antenna_before) ? (with_curl..., fields.antenna_before...) :
-           with_curl
+    reservoir = source === nothing ? nothing : source.reservoir
+    fields = (;
+        model.fields...,
+        antenna_curl = source === nothing ? nothing : source.curl,
+        antenna_before = reservoir === nothing ? nothing : reservoir.before,
+    )
+    return fields[filter(name -> fields[name] !== nothing, keys(fields))]
 end
 
 """
@@ -318,9 +314,9 @@ function _pencil_hybrid_restore_staging(model)
     fields = _pencil_hybrid_field_arrays(model._candidate)
     source = model._antenna
     source === nothing && return fields
-    with_curl = (fields..., model._lapJ...)
-    return source.reservoir === nothing ? with_curl :
-           (with_curl..., source.reservoir.staged_before...)
+    append!(fields, model._lapJ)
+    source.reservoir === nothing || append!(fields, source.reservoir.staged_before)
+    return fields
 end
 
 function _pencil_hybrid_read_ranks(
@@ -348,7 +344,7 @@ function _pencil_hybrid_read_ranks(
     end
     particles = _pencil_checkpoint_read_model!(
         check,
-        _pencil_hybrid_checkpoint_arrays,
+        _pencil_hybrid_field_arrays,
         _pencil_hybrid_restore_staging(model),
         model,
         manifest,
@@ -417,7 +413,7 @@ function _pencil_hybrid_restore_prepared!(model::DistributedHybrid, saved, colli
     _pencil_restore_particles!(model, saved)
     map!(ps -> length(ps.weight), model._population_counts, model.owners)
     _pencil_hybrid_publish_fields!(
-        _pencil_hybrid_checkpoint_arrays(_pencil_hybrid_checkpoint_live_fields(model)),
+        _pencil_hybrid_field_arrays(_pencil_hybrid_checkpoint_live_fields(model)),
         _pencil_hybrid_restore_staging(model),
     )
     _pencil_publish_pressure!(model._pressure, thermal)

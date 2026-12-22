@@ -42,7 +42,7 @@ function _pencil_hybrid_prepare_live_repartition(destination, source, context)
     particles = _pencil_migrate(source.owners, destination.g, destination._layout, context)
     _pencil_repartition_field_transfer!(
         _pencil_hybrid_restore_staging(destination),
-        _pencil_hybrid_checkpoint_arrays(_pencil_hybrid_checkpoint_live_fields(source)),
+        _pencil_hybrid_field_arrays(_pencil_hybrid_checkpoint_live_fields(source)),
         source._layout.by_rank,
         destination._layout.by_rank,
         comm,

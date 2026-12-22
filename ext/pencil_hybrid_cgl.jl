@@ -14,7 +14,7 @@ const _PencilCGLHistory = NamedTuple{
     Tuple{_PencilPressureQ,_PencilCGLLedger,_PencilCGLLedger},
 }
 
-mutable struct _PencilCGLPressure{R}
+mutable struct _PencilCGLPressure{R} <: _PencilElectronPressure
     const ue::NTuple{3,R}
     const divergence::R
     const stage::NTuple{2,R}
@@ -45,7 +45,6 @@ end
 
 _pencil_hybrid_closure_config(c::HybridPlasmaPIC.EvolvingCGLElectrons) = (minimum_B = c.minimum_B,)
 _pencil_hybrid_pressure_fields(::_PencilCGLPressure, f) = (f.pe, f.cgl_dp)
-_pencil_hybrid_pressure_force(::_PencilCGLPressure, f) = f.pforce
 _pencil_pressure_stage(w::_PencilCGLPressure) = w.stage
 _pencil_pressure_rates(w::_PencilCGLPressure) = w.rates
 
@@ -88,7 +87,7 @@ function _pencil_cgl_tensor_force!(
     magnetic = map(parent, B)
     perp, parallel = map(parent, pressure)
     row = map(parent, model._lapJ)
-    gradient = map(parent, f.gradp)
+    gradient, force = map(parent, f.gradp), _pencil_hybrid_pressure_force(f)
     compression, aligned, inverse = w.compression, w.aligned, w.inverse_B2
     represented = zero(_PencilPressureQ)
     HybridPlasmaPIC._mpi_collective_stage(
@@ -128,7 +127,7 @@ function _pencil_cgl_tensor_force!(
                 end
                 work
             end
-        SpectralOperators.divergence!(f.pforce[c], model._lapJ, g)
+        SpectralOperators.divergence!(force[c], model._lapJ, g)
     end
     return represented
 end
@@ -214,7 +213,7 @@ function _pencil_hybrid_coupled_rhs!(
     rparallel = _pencil_cgl_pressure_rate!(outp[2], p[2], model, w, true, context)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "gyrotropic work") do
         perp, parallel = map(parent, p)
-        pforce = map(parent, f.pforce)
+        pforce = map(parent, _pencil_hybrid_pressure_force(f))
         strain = force = zero(_PencilPressureQ)
         for I in eachindex(perp, parallel)
             pc = Q(perp[I])
@@ -262,12 +261,6 @@ end
 
 _pencil_check_pressure_history(::_PencilCGLPressure, history, step, energy = nothing) =
     _pencil_check_cgl_history(history, step, energy)
-_pencil_hybrid_thermal(w::_PencilCGLPressure) = w.history[]
-
-function _pencil_publish_pressure!(w::_PencilCGLPressure, history::_PencilCGLHistory)
-    w.history[] = history
-    return nothing
-end
 
 """
     gyrotropic_electron_pressures(model::DistributedHybrid)

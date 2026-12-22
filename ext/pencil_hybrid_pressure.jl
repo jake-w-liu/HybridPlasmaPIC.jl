@@ -87,15 +87,16 @@ mutable struct _PencilSpectralHeat{C,A}
     const symbol::A
 end
 
-mutable struct _PencilHybridPressure{R,C,H,D}
+mutable struct _PencilHybridPressure{R} <: _PencilElectronPressure
     const ue::NTuple{3,R}
     const divergence::R
     const stage::R
     const rates::NTuple{4,R}
-    const conduction::C
-    const directional::D
+    const conduction::Union{Nothing,R}
+    const directional::Union{Nothing,_PencilSpectralHeat,_PencilAlignedHeat,_PencilCappedHeat}
     const resistive::Bool
-    const history::Base.RefValue{Union{Nothing,H}}
+    const history_type::DataType
+    const history::Base.RefValue{Union{Nothing,NamedTuple}}
 end
 
 _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) = nothing
@@ -274,14 +275,13 @@ function _pencil_hybrid_pressure_workspace(
     field() = HybridPlasmaPIC.distributed_field(g)
     conducting = closure isa _PencilConductingElectrons
     capped = closure isa HybridPlasmaPIC.FieldAlignedFluxLimitedConductingElectrons
-    H = if capped
+    history_type = if capped
         _PencilCappedHistory
     elseif _pencil_hybrid_separates_force(closure, η)
         _PencilTransportHistory
     else
         conducting ? _PencilConductingHistory : _PencilPressureHistory
     end
-    stage = field()
     directional = if capped
         _pencil_capped_heat(g, closure)
     elseif closure isa HybridPlasmaPIC.FieldAlignedConductingElectrons
@@ -294,16 +294,16 @@ function _pencil_hybrid_pressure_workspace(
     else
         _pencil_active_heat(directional)
     end
-    conduction = active ? field() : nothing
-    return _PencilHybridPressure{typeof(stage),typeof(conduction),H,typeof(directional)}(
+    return _PencilHybridPressure(
         ntuple(_ -> field(), 3),
         field(),
-        stage,
+        field(),
         ntuple(_ -> field(), 4),
-        conduction,
+        active ? field() : nothing,
         directional,
         !iszero(η),
-        Ref{Union{Nothing,H}}(nothing),
+        history_type,
+        Ref{Union{Nothing,NamedTuple}}(nothing),
     )
 end
 
@@ -372,7 +372,6 @@ _pencil_pressure_parents(pressure::Tuple) = map(parent, pressure)
 _pencil_pressure_components(pressure) = (pressure,)
 _pencil_pressure_components(pressure::Tuple) = pressure
 _pencil_pressure_stage(w::_PencilHybridPressure) = w.stage
-_pencil_hybrid_pressure_force(work, fields) = fields.gradp
 _pencil_hybrid_prepare_pressure_force!(work, model, B, context) = nothing
 _pencil_hybrid_pressure_magnetic(work, B, closure) = nothing
 function _pencil_hybrid_pressure_magnetic(
@@ -401,8 +400,7 @@ end
 _pencil_pressure_rates(::Nothing) = (nothing, nothing, nothing, nothing)
 _pencil_pressure_rates(w::_PencilHybridPressure) = w.rates
 _pencil_hybrid_thermal(::Nothing) = nothing
-_pencil_hybrid_thermal(w::_PencilHybridPressure) = w.history[]
-_pencil_pressure_history_type(::_PencilHybridPressure{R,C,H}) where {R,C,H} = H
+_pencil_hybrid_thermal(w::_PencilElectronPressure) = w.history[]
 
 _pencil_hybrid_pressure_state(::Nothing, pressure) = nothing
 function _pencil_hybrid_pressure_state(::_PencilHybridPressure, pressure)
@@ -411,10 +409,10 @@ function _pencil_hybrid_pressure_state(::_PencilHybridPressure, pressure)
     return nothing
 end
 
-function _pencil_prepare_conduction(model, p, B, context)
-    scratch = model._pressure.conduction
+function _pencil_prepare_conduction(w, model, p, B, context)
+    scratch = w.conduction
     scratch === nothing && return nothing
-    directional = model._pressure.directional
+    directional = w.directional
     if directional isa _PencilCappedHeat
         return _pencil_prepare_capped_conduction(model, p, B, scratch, directional, context)
     end
@@ -516,13 +514,14 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         _finite_vector_magnitude(w.ue)
     end
     SpectralOperators.divergence!(w.divergence, w.ue, g)
-    heat = _pencil_prepare_conduction(model, p, B, context)
+    heat = _pencil_prepare_conduction(w, model, p, B, context)
+    # The type of the closure is not known here, but the loop needs the type of its exponent.
+    gamma = HybridPlasmaPIC._exact_rational(model.physics.closure.γ)::_PencilPressureQ
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "pressure rate and work") do
         Q = HybridPlasmaPIC._exact_rational
         base, out, divue = map(parent, (p, outp, w.divergence))
         gradient = map(parent, f.gradp)
         T = eltype(base)
-        gamma = Q(model.physics.closure.γ)
         internal = gamma - 1
         pressure_work = rate_work = rate_rounding = zero(_PencilPressureQ)
         joule_work = induction_defect = pressure_work
@@ -570,14 +569,13 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         end
         volume = prod(Q, g.dx)
         work = (volume * pressure_work, volume * rate_work / internal)
-        history_type = _pencil_pressure_history_type(w)
-        history_type === _PencilPressureHistory && return work
+        w.history_type === _PencilPressureHistory && return work
         projected = heat === nothing ? zero(_PencilPressureQ) : heat.projected
         removed = heat === nothing ? zero(_PencilPressureQ) : heat.removed
         thermal = (work..., volume * projected, volume * removed, volume * rate_rounding / internal)
-        history_type === _PencilConductingHistory && return thermal
+        w.history_type === _PencilConductingHistory && return thermal
         transport = (thermal..., volume * joule_work, volume * induction_defect)
-        history_type === _PencilCappedHistory || return transport
+        w.history_type === _PencilCappedHistory || return transport
         entropy =
             heat === nothing ? zero(_PencilPressureQ) : get(heat, :entropy, zero(_PencilPressureQ))
         return (transport..., volume * entropy)
@@ -586,7 +584,7 @@ end
 
 _pencil_pressure_local_work(::Nothing) = nothing
 function _pencil_pressure_local_work(w::_PencilHybridPressure)
-    H = _pencil_pressure_history_type(w)
+    H = w.history_type
     n =
         H === _PencilPressureHistory ? 2 :
         H === _PencilConductingHistory ? 5 : H === _PencilCappedHistory ? 8 : 7
@@ -710,14 +708,14 @@ function _pencil_check_pressure_history(w::_PencilHybridPressure, history, step,
         history,
         step,
         energy;
-        history_type = _pencil_pressure_history_type(w),
+        w.history_type,
         active = w.conduction !== nothing,
         resistive = w.resistive,
     )
 end
 
 _pencil_publish_pressure!(::Nothing, ::Nothing) = nothing
-function _pencil_publish_pressure!(w::_PencilHybridPressure{R,C,H}, history::H) where {R,C,H}
+function _pencil_publish_pressure!(w::_PencilElectronPressure, history)
     w.history[] = history
     return nothing
 end
