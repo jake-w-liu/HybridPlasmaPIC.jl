@@ -196,6 +196,8 @@ end
 @testset "The relativistic energy is exact for a speed of light of any size" begin
     third, near = 1 / sqrt(big(3)), 0.999999
     slow, fast, faster = (1 / 2, 0, 0), (3 / 4, 1 / 2, 0), (1 / 2, 1 / 2, 1 / 2)
+    # These squares add up to less than one, but their rounded sum is one.
+    limit = (1 / 3, 2 / 3, 2 / 3)
     # The sum of two weights brings the energy of ions with the factor sqrt(2) close to that of
     # one slow ion. A tiny difference remains, because the two square roots are independent.
     root = sqrt(big(2))
@@ -209,6 +211,7 @@ end
         (2.0^30, [1], [(1, 0, 0)], 1 / 2),
         (1, [1], [(0, near, 0)], 1 / sqrt(1 - big(near)^2) - 1),
         (1, [1], [(0, 0, prevfloat(1.0))], 1 / sqrt(1 - big(prevfloat(1.0))^2) - 1),
+        (1, [1], [limit], 1 / sqrt(1 - sum(abs2, big.(limit))) - 1),
         (1, [1, -1], [slow, fast], -2third),
         (1, [2, -1, 1], [slow, fast, faster], 0),
         (
@@ -251,7 +254,10 @@ end
     @test energy(Inf, 0) == Inf
     @test H._relativistic_beta_root(3.0, 0.0, 0.0, 5.0, 1) == (9 / 25, 4 / 5)
     @test H._relativistic_beta_root(1.0, 0.0, 0.0, 2.0, 1) == (1 / 4, sqrt(3 / 4))
+    # These squares add up to more than one, but their rounded sum is less than one.
+    limit = ions(1.0, [1], [(20 / 33, 25 / 33, 8 / 33)])
     check_inputs(
+        "particle 1 has |v| ≥ c" => () -> kinetic_energy_relativistic(limit, 1),
         "particle 2 has |v| ≥ c" => () -> energy(1, 3),
         "particle 2 has |v| ≥ c" => () -> energy(Inf, 3),
         "particle 2 velocity must be finite" => () -> energy(1, NaN),
@@ -329,6 +335,9 @@ end
     n, B = ones(4), ntuple(_ -> zeros(4), 3)
     @test electron_internal_energy(n, B, CGLElectrons{Float64}(2, 3), GRID) == Inf
     @test electron_internal_energy(n, B, CGLElectrons{Float64}(2, 0), GRID) == 0
+    # Two cells have the pressure 2, although the square of their field underflows.
+    weak = (B[1], [2.0^-600, 2.0^-600, 0, 0], B[3])
+    @test electron_internal_energy(n, weak, CGLElectrons{Float64}(2.0^601, 0), GRID) == 2
     @test electron_internal_energy(n, (B[1], n, B[3]), CGLElectrons{BigFloat}(2, 3), GRID) == 7
     @test isnan(electron_internal_energy(n, CGLElectrons{Float64}(2, 3), GRID))
 end

@@ -199,8 +199,10 @@ const CASES = (
     for ((h, NB, factor), wave) in zip(steps, follow(ions, steps; options..., known...))
         if factor != 1
             foreach(b -> b .*= factor, B[2:3])
-            # More particles need larger workspaces, but without weight they change nothing.
-            particles isa Vector && push!(particles, tracers(first(particles)))
+            # A species without ions changes nothing. Neither do ions without weight, although
+            # they need larger workspaces.
+            particles isa Vector &&
+                push!(particles, ParticleSet{D,Float64}(0), tracers(first(particles)))
         end
         take_step!(st, particles, h, NB)
         @test close_to(B, spread(guide, wave.b))
@@ -302,13 +304,18 @@ end
         before = saved_state(st, ions)
         @test take_step!(st, ions, 0, least) === st
         @test isempty(differences(saved_state(st, ions), before))
+        take_step!(st, ions, 1 / 8, least)
         for (message, h, NB) in (
+            ("does not advance the clock", 1e-300, least),
             ("requires NB >= $least magnetic subcycles", 1 / 8, least - 1),
             ("dt/NB must remain nonzero", 2floatmin(), typemax(Int)),
             ("requires nonnegative dt", -1 / 8, least),
         )
             check_rejected(() -> take_step!(st, ions, h, NB), message, st, ions)
         end
+        # The time cannot be shorter than the last step.
+        st.time[] = 0
+        @test_throws "inconsistent with its completed clock" take_step!(st, ions, 1 / 8, least)
     end
     st, ions = plasma(HybridStepper, THERMAL, BOTH)
     protons, alphas = ions
