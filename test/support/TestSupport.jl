@@ -49,13 +49,17 @@ function differences(a, b)
 end
 
 """
-    check_restart(fresh, advance!)
+    check_restart(fresh, advance!; refused = [])
 
 Both restart formats must bring a new model to the saved state, and the next step must
 then repeat the original one bit for bit. `fresh()` returns the model, or a tuple of the
 model and its particles, ready to step. `advance!` receives the same values.
+
+Each pair `message => change` in `refused` describes a damaged file. `change` receives the
+saved state and returns the damaged one. Loading it must fail with an error that contains
+`message` and leave the model as it was.
 """
-function check_restart(@nospecialize(fresh), @nospecialize(advance!))
+function check_restart(@nospecialize(fresh), @nospecialize(advance!); refused = Pair[])
     build() = (run = fresh(); run isa Tuple ? run : (run,))
     original = build()
     advance!(original...)
@@ -73,6 +77,13 @@ function check_restart(@nospecialize(fresh), @nospecialize(advance!))
             @test isempty(differences(saved_state(restored...), saved))
             advance!(restored...)
             @test isempty(differences(saved_state(restored...), next))
+        end
+        for (message, change) in refused
+            damaged = joinpath(directory, "damaged")
+            serialize(damaged, change(deserialize(raw)))
+            check_rejected(message, original...) do
+                load_checkpoint!(original..., damaged)
+            end
         end
     end
     return nothing

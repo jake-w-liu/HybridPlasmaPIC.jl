@@ -179,5 +179,6 @@ in Float64 for the rotated mode.
 
 ## Tests
 
-`test/test_sheared_hybrid.jl` covers large translations in both precisions
-and the coupled periodic shear essentials in Float64.
+`test/models/sheared_hybrid.jl` compares one step of the circular mode with its exact
+RK4 solution on five axial nodes. It also covers the map, the rounding of the particle
+and metric rates, the divergence maxima, diagnostics, restart and invalid input.
