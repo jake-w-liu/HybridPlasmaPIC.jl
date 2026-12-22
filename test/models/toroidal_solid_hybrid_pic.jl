@@ -9,6 +9,7 @@ include("support/toroidal_solid.jl")
 const report, snapshot = toroidal_solid_diagnostics, toroidal_solid_hybrid_snapshot
 const BOXED = toroidal_solid_topology(BOX)
 const CELLS = eachindex(BOXED.triangles)
+const Q = Rational{BigInt}
 
 # Turn the components (R, phi, Z) of a vector at a toroidal angle into Cartesian ones.
 function cartesian(v, turn)
@@ -26,7 +27,7 @@ end
     speeds = [[randn(rng, 3) for _ in CELLS] for _ in laws]
     weights = [1 .+ rand(rng, length(CELLS)) for _ in laws]
     ions = map(laws, places, speeds, weights) do law, place, speed, weight
-        points = [Tuple(sum(place[k] .* corners(t, k))) for k in CELLS]
+        points = [mixture(place[k], corners(t, k)) for k in CELLS]
         return markers(points, map(v -> cartesian(v, law.turn), speed); weight, law...)
     end
     st = ToroidalSolidHybridPIC(
@@ -100,7 +101,7 @@ end
 function plasma(; scale = 1 / 32, options...)
     velocity = [(k % 3 == 0 ? 2 : -1, iseven(k) ? 4 : -4, k % 4 < 2 ? 2 : -2) for k in CELLS]
     places = [Tuple(centroid(BOXED, k)) for k in CELLS]
-    weight = [Float64(sum(functions_at(BOXED, k, l).volume for l in POINTS)) for k in CELLS]
+    weight = [triangle_volume(BOXED, k) for k in CELLS]
     return ToroidalSolidHybridPIC(
         BOX,
         markers(places, velocity; weight, scale);
@@ -121,11 +122,11 @@ end
     foreach(_ -> step!(st, 1 / 8), 1:4)
     s, d = snapshot(st), report(st)
     p = only(s.ions)
-    cell(p, i) = H._tsm_locate_index(BOX, (big(p.x[1][i] // 1), big(p.x[2][i] // 1)))[1]
+    cell(p, i) = H._tsm_locate_index(BOX, (Q(p.x[1][i]), Q(p.x[2][i])))[1]
     @test count(i -> cell(p, i) != cell(only(start.ions), i), eachindex(p.weight)) >= 2
     @test s.canonical_momentum == start.canonical_momentum
     @test sum(s.toroidal_flux) == sum(start.toroidal_flux) == d.toroidal_flux
-    @test sum(s.ion_charge) == sum(big.(p.weight .// 1)) == d.total_ion_charge
+    @test sum(s.ion_charge) == sum(Q, p.weight) == d.total_ion_charge
     for i in eachindex(p.weight)
         sine, cosine = sincospi(2 * p.x[3][i])
         psi = toroidal_solid_gather(BOX, s.poloidal_flux, ntuple(d -> p.x[d][i], 3))
@@ -150,7 +151,7 @@ end
             # One marker at the volume centroid gives every vertex the same density.
             radius = 3 .+ first.(corners(t, k))
             share = (sum(radius) .+ radius) ./ (4 * sum(radius))
-            return sum(share .* corners(t, k))
+            return mixture(share, corners(t, k))
         end
         weight = 2pi .* area .* (3 .+ first.(center))
         dipole = [z * (3 - x^2 - z^2) / 2 for (x, z) in center]

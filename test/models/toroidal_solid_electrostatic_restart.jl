@@ -1,0 +1,104 @@
+# Restarts of the electrostatic solid torus with every law of the wall.
+using HybridPlasmaPIC, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+# The code of this file runs too rarely to be worth optimizing.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+include("support/saved_states.jl")
+include("support/toroidal_solid.jl")
+
+const HOT = (wall_temperature = 1 / 64, wall_seed = 3)
+const MASK = (false, true, true, false, false)
+const COLLECTING = (particle_boundary = :absorbing, absorbing_facets = MASK)
+# The order gives the format number. An imported mesh adds seven.
+const LAWS = (
+    reject = (;),
+    specular = (; particle_boundary = :specular),
+    normal = (particle_boundary = :specular, normal_restitution = 0.75),
+    tangential = (particle_boundary = :specular, poloidal_restitution = 0.5),
+    thermal = (; particle_boundary = :thermal, HOT...),
+    collecting = COLLECTING,
+    mixed = (; COLLECTING..., HOT...),
+)
+
+# Two populations whose own field stays far below the rounding of the velocities.
+function torus(law, mesh = BOX)
+    places = [(0.25, -0.125), (-0.5, 0.25), (0.125, 0.5), (-0.375, -0.5)]
+    velocity = [(1.25, 0.5, 0.75), (-1.0, 0.75, -0.5), (0.5, -1.0, 1.5), (-0.75, 0.25, 1.0)]
+    ions = markers(places, velocity; weight = 2.0^-60)
+    electrons = markers(places[1:2], velocity[3:4]; q = -1, m = 1 / 4, weight = 2.0^-60)
+    electrons.id .= 11:12
+    return init!(ToroidalSolidElectrostaticPIC(mesh, [ions, electrons]; LAWS[law]...))
+end
+none(rows) = rows[1:0]
+
+@testset "Each law of the wall has its own format" begin
+    schema(mesh) = [H._checkpoint_state(torus(law, mesh)).schema for law in keys(LAWS)]
+    @test schema(disk((1, 5))) == 1:7
+    @test schema(BOX) == 8:14
+end
+
+@testset "A restart repeats free flights" begin
+    fresh() = torus(:reject, disk((2, 8)))
+    check_restart(fresh, st -> step!(st, 1 / 16))
+    check_damage(
+        step!(fresh(), 1 / 16),
+        "family or fixed configuration" => put(raise, :schema),
+        "clock or energy ledger differs" => put(-, :initial_energy),
+        "lacks its opening phase" => put(raise, :opening_time),
+        "population layout differs" => put(none, :ell),
+        "marker provenance differs" => put(none, :provenance, 1, :id),
+        "canonical phase differs" => put(nothing, :motion),
+        "field storage differs" => put(none, :motion, :potential),
+        "particle layout, range or turn differs" => put(raise, :motion, :motion, 1, :x, 3, 1),
+        "differs from barycentric deposition" => put(raise, :motion, :charge, 1),
+        "Poisson receipt differs" => put(raise, :motion, :field, :energy),
+        "flight or work differs from replay" => put(nextfloat, :motion, :motion, 1, :radial, 1),
+        "first-step work differs" => put(raise, :initial_energy),
+    )
+    check_damage(fresh(), "has completed-step state" => put(raise, :last_dt))
+end
+
+@testset "A restart repeats the contacts with a $law wall" for (law, rows...) in (
+    (
+        :specular,
+        "wall ledger has invalid totals" => put(-1, :wall_contacts),
+        "differs from the latest step" => put(0, :wall_contacts),
+    ),
+    (
+        :normal,
+        "must match the facets" => put(none, :restitution),
+        "does not close its contact and energy" => put(raise, :restitution, 1, :contacts),
+    ),
+    (
+        :tangential,
+        "must match the facets" => put(none, :restitution),
+        "contact and energy ledgers do not close" => put(raise, :restitution, 1, :contacts),
+        "does not close axial momentum" =>
+            put(raise, :angular_history, :initial_angular_momentum),
+    ),
+    (
+        :thermal,
+        "must match the facets" => put(none, :restitution),
+        "contact and energy ledgers do not close" => put(raise, :restitution, 1, :contacts),
+        "invalid contact address or value" => put(-, :report, :contacts, 1, :sample, 1),
+        "differs from its completed timestep" => put(raise, :report, :duration),
+    ),
+    (
+        :collecting,
+        "collected wall shape differs" => put(none, :absorption, :facets),
+        "nodal wall charge differs" => put(raise, :absorption, :surface_charge, 1),
+        "torque does not close" => put(raise, :absorption, :initial_angular_momentum),
+        "seed provenance differs" => put(none, :absorption, :seed_provenance),
+    ),
+    (
+        :mixed,
+        "must match its facets" => put(none, :restitution),
+        "collector facet carries thermal" => put(raise, :restitution, 2, :contacts),
+        "contacts do not close" => put(none, :report, :thermal_contacts),
+    ),
+)
+    advance!(st) = step!(st, 2.0)
+    check_restart(() -> torus(law), advance!)
+    check_damage(advance!(torus(law)), rows...)
+    @test toroidal_solid_diagnostics(advance!(torus(law))).wall_contacts >= 4
+end

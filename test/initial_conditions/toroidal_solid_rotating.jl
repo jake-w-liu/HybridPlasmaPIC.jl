@@ -23,8 +23,8 @@ const LAWS = (
         R, w, thermal = 3 + point[1], p.weight[rows], law.temperature / law.m
         phi = toroidal_solid_gather(mesh, seed.potential, point)
         exponent = law.m * law.angular_velocity^2 * (R^2 - 9) / 2 - law.q * phi
-        volume = functions_at(t, k, POINTS[1]).volume
-        @test sum(w) ≈ volume / 2 * exp(Float64(exponent / law.temperature)) rtol = tolerance
+        number = triangle_volume(t, k) / 2 * exp(Float64(exponent / law.temperature))
+        @test sum(w) ≈ number rtol = tolerance
         # At a quarter turn the toroidal direction is -x, and at three quarters it is x.
         drift = (turn < 1 / 2 ? -1 : 1) * law.angular_velocity * R
         for (d, bulk) in enumerate((drift, 0, 0))

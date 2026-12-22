@@ -14,12 +14,12 @@ include("../models/support/toroidal_solid.jl")
     r = toroidal_solid_poisson!(potential, mesh, charge; options...)
     flux, energy = zeros(length(charge)), 0.0
     for (k, nodes) in enumerate(t.triangles)
-        at = functions_at(t, k, POINTS[1])
-        field = sum(potential[collect(nodes)] .* collect.(at.gradient))
-        for (i, g) in zip(nodes, at.gradient)
-            flux[i] += epsilon * at.volume * along(field, g)
+        gradient, volume = functions_at(t, k, POINTS[1]).gradient, triangle_volume(t, k)
+        field = mixture(map(i -> potential[i], nodes), gradient)
+        for (i, g) in zip(nodes, gradient)
+            flux[i] += epsilon * volume * along(field, g)
         end
-        energy += epsilon * at.volume * along(field, field) / 2
+        energy += epsilon * volume * along(field, field) / 2
     end
     # The wall takes up the flux that the charge does not explain.
     reaction = [zeros(length(t.free)); Float64.(r.wall_reaction)]

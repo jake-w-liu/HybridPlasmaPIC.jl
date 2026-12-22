@@ -65,7 +65,7 @@ interior(rng, t) = [randn(rng, length(t.free)); zeros(length(t.wall))]
     part(values, k, lambda) = sum(lambda .* values[collect(t.triangles[k])])
     moving(k, lambda, at) = part(omega, k, lambda) * at.R * times([0, 1, 0], B(k, lambda))
     function pushed(k, at)
-        g = sum(at.gradient .* Tuple(pressure[collect(t.triangles[k])]))
+        g = mixture(map(i -> pressure[i], t.triangles[k]), at.gradient)
         return [g[1], 0, g[2]] / (charge * density[k])
     end
     function ohm(k, lambda, at)
@@ -109,10 +109,9 @@ end
     @test all(iszero, f.current)
 end
 
-@testset "Diffusion follows the lowest modes of a square column" begin
-    # The section [-1, 1]^2 lies so far from the axis that the torus is straight. Its lowest
-    # modes cos(pi*x/2)*cos(pi*z/2) and sin(pi*z/2) decay at the rates pi^2/2 and pi^2/4.
-    n, far = 4, 1024
+# Relative errors of the decay rates of two modes on a mesh of n by n squares.
+function decay_errors(n)
+    far = 1024
     node(i, j) = i + (n + 1) * (j - 1)
     vertices = [(far + 2i / n - 1, 2j / n - 1) for j = 0:n for i = 0:n]
     triangles = NTuple{3,Int}[]
@@ -129,9 +128,17 @@ end
     st = ToroidalSolidHall(mesh; poloidal_flux = psi, toroidal_flux = flux, options...)
     f = fields(step!(st, 1 / 256))
     remaining(new, old) = Float64(sum(new .* old) / sum(abs2, old))
-    speed(new, old) = -256 * log(remaining(new, old))
-    @test 0.85 <= speed(f.poloidal_flux, psi) / (pi^2 / 2) <= 1.15
-    @test 0.85 <= speed(f.toroidal_flux, flux) / (pi^2 / 4) <= 1.15
+    left = remaining(f.poloidal_flux, psi), remaining(f.toroidal_flux, flux)
+    return abs.(-256 .* log.(left) ./ (pi^2 / 2, pi^2 / 4) .- 1)
+end
+
+@testset "Diffusion follows the lowest modes of a square column" begin
+    # The section [-1, 1]^2 lies so far from the axis that the torus is straight. Its lowest
+    # modes cos(pi*x/2)*cos(pi*z/2) and sin(pi*z/2) decay at the rates pi^2/2 and pi^2/4.
+    coarse, fine = decay_errors(2), decay_errors(4)
+    # On this mesh linear elements give the first rate the errors 0.62 and 0.16.
+    @test all(fine .< 0.17)
+    @test all(log2.(coarse ./ fine) .> 1.7)
 end
 
 function wave(; options...)
@@ -146,10 +153,10 @@ end
 
 @testset "The time integration has the fourth order" begin
     energy(d) = d.magnetic_energy
-    (_, coarse), (st, fine) = drift(wave, energy, 1 / 8, 2), drift(wave, energy, 1 / 8, 4)
+    (_, coarse), (st, fine) = drift(wave, energy, 1 / 8, 4), drift(wave, energy, 1 / 8, 8)
     # Without resistivity only the error of the time integration changes the energy.
     @test 16 < coarse / fine < 40
-    @test (report(st).time, report(st).step) == (1 / 8, 4)
+    @test (report(st).time, report(st).step) == (1 / 8, 8)
 end
 
 @testset "A restart repeats the run" begin

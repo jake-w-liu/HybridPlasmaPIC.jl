@@ -26,6 +26,7 @@ end
 
 corners(t, k) = map(i -> Float64.(t.meridian[i]), t.triangles[k])
 centroid(t, k) = map(+, corners(t, k)...) ./ 3
+mixture(weights, points) = reduce(.+, map((w, point) -> w .* point, weights, points))
 
 # The final state and the change of the energy after equal steps over a time span.
 function drift(fresh, energy, span, steps)
@@ -40,7 +41,8 @@ const POINTS = ((2 / 3, 1 / 6, 1 / 6), (1 / 6, 2 / 3, 1 / 6), (1 / 6, 1 / 6, 2 /
 
 # The test functions of the electric field at one point of triangle k, with their curls. All
 # vectors have the components (R, phi, Z). Each vertex gives lambda/R along phi, and each edge
-# from a to b gives lambda_a*grad(lambda_b) - lambda_b*grad(lambda_a) in the meridian.
+# from a to b gives lambda_a*grad(lambda_b) - lambda_b*grad(lambda_a) in the meridian. The
+# volume is the part of the triangle that belongs to one of its three integration points.
 function functions_at(t, k, lambda)
     nodes, v = t.triangles[k], corners(t, k)
     across(a, b) = a[1] * b[2] - a[2] * b[1]
@@ -60,6 +62,8 @@ function functions_at(t, k, lambda)
     end
     return (; found, R, gradient, volume = pi * double * R / 3)
 end
+
+triangle_volume(t, k) = sum(lambda -> functions_at(t, k, lambda).volume, POINTS)
 
 # Integrate a function of the triangle, the point and the test function over the torus, once for
 # each test function. Those in `keys` vanish along the wall.
