@@ -90,6 +90,19 @@ end
     )
 end
 
+@testset "Another mesh changes the charge of the plates around two materials" begin
+    # The materials form a checkerboard. No particle carries a charge, so that the voltages times
+    # the charges of the plates are twice the energy of the field, on every mesh.
+    plates = merge(START, (; walls = PLATES, γ = 0.5))
+    ε = [floor(x) == floor(y) ? 1 : 9 for (x, y) in box(plates).lower]
+    st, species = model(merge(plates, (; ε)))
+    regrid!(st, species, box(plates, FINE))
+    result = composite_electrostatic_diagnostics(st, species)
+    electrode, change = result.electrode, result.mesh_work
+    @test near(electrode.weighted_reaction_pairing, 2 * result.field_energy)
+    @test near(electrode.regrid_reaction_change, 2change) && change > 0.01
+end
+
 @testset "A change that the history cannot repeat is refused" begin
     ramp = merge(START, (; γ = 0.5, ε = 2.0))
     st, species = model(ramp)

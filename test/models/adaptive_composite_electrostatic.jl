@@ -73,6 +73,7 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
     st, species = model(walls; options...)
     start, before, work = composite_electrostatic_diagnostics(st, species), energy(), 0
     for _ = 1:2
+        old = deepcopy(X)
         kick!()
         foreach((x, v) -> x .+= h * v[1:2], X, V)
         kick!()
@@ -88,6 +89,12 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
         @test near(result.field_energy - start.field_energy - work, energy() - before)
         @test near(result.kinetic_energy, sum(m .* w .* sum.(abs2, V)) / 2)
         @test work == ledger.cumulative_work && result.accounting_defect == 0
+        # The works of the kicks and of the moving charges balance both energies.
+        report = result.last_step_report
+        @test near([report.kick_defect, report.field_defect], 0)
+        # The lines between the cells are at whole numbers.
+        passed = sum(count(floor.(x) .!= floor.(y)) for (x, y) in zip(old, X))
+        @test sum(e -> count(e.axes), report.crossings; init = 0) == passed
     end
 
     means = [[field(p)[d+1] for p in CENTRES] for d = 1:2]
@@ -109,6 +116,10 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
         [s.area * (normal(f, s.left, s.axis) - normal(f, s.right, s.axis)) for s in faces]
     @test near(result.interior_normal_flux_jumps, flux(mesh.faces[result.interior_faces]))
     @test near(get(result, :seam_normal_flux_jumps, []), flux(mesh.seams))
+    # The mean fields of the cells do not hold the uniform field of a torus.
+    uniform = get(options, :harmonic_field, (0, 0))
+    own = [[normal(field, k, d) - uniform[d] for k = 1:4] for d = 1:2]
+    @test near(result.E_mean[1], own[1]) && near(result.E_mean[2], own[2])
     if :grounded in walls
         outward = flux(mesh.faces[result.boundary_faces])
         @test near(result.outward_boundary_flux, outward) && near(result.weak_gauss_residual, 0)
@@ -116,15 +127,24 @@ const CENTRES = [[x, y] for x in (0.5, 1.5), y in (0.5, 1.5)]
         @test near(sum(result.net_wall_charge), -sum(charges))
         @test near(result.physical_flux_reaction_defect, sum(outward) - sum(charges))
         voltage = sum(e * outer(c, p)[1] for (e, p) in zip(charges, points))
-        @test near(result.electrode.voltage_energy, voltage)
+        electrode = result.electrode
+        @test near(electrode.voltage_energy, voltage)
+        # Without charges, the voltages times the charges of the walls are twice the energy.
+        stored = 2 * ((c[2] + c[4])^2 + (c[3] + c[4])^2 + 2c[4]^2 / 3)
+        potentials = [outer(c, x)[1] for x in mesh.vertices[mesh.masters[mesh.boundary]]]
+        @test near(electrode.vacuum_field_energy, stored)
+        @test near(sum(potentials .* electrode.vacuum_nodal_reaction), 2stored)
     else
         @test result.inventory.neutralizing_charge == -sum(charges)
         @test near(result.full_gauss_residual, 0)
+        average = all(periodic) ? :harmonic_mean_field : :volume_mean_electric_field
+        @test near(result[average][1:2], sum.(own) ./ 4)
     end
     if :insulated in walls
         faces = mesh.faces[result.neumann_boundary_faces]
         prescribed = haskey(result, :neumann) ? result.neumann.prescribed_face_flux : 0
         @test near(result.neumann_outward_flux, flux(faces))
+        haskey(result, :neumann) && @test near(result.neumann.represented_face_flux, flux(faces))
         @test near(prescribed, flux(faces, p -> outer(c, p)))
     end
     if haskey(result, :harmonic)

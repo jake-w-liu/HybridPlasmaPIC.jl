@@ -110,6 +110,19 @@ const TEXTS = Dict(
     22 => "electrode voltage program",
 )
 
+# A face with equal ends holds one number, and walls without any flux hold nothing.
+ends(::Nothing) = ((0, 0), (0, 0)), ((0, 0), (0, 0))
+ends(flux) = map(axis -> map(face -> face isa Tuple ? face : (face, face), axis), flux)
+# Check the walls and the material in a report, which can omit some of them.
+function check_report(report, now, prefix = "")
+    value(name, default) = pick(report, Symbol(prefix, name), default)
+    @test value(:corners, corners(now)) == corners(now)
+    @test ends(value(:flux, flux(now))) == flux(now)
+    entry = now.ε == 1 ? [] : [H._acq_material_entry(now.ε, Val(2))]
+    cells = something(value(:material, value(:permittivity, entry)), [])
+    @test unique(x isa Pair ? last(x) : x for x in cells) == entry
+end
+
 # Check the model against the exact motion after each operation: a step, another mesh or other
 # profiles. A number is the format of a file with the state. There and at the end, also check
 # the energies and works. Go on with a model that starts from the saved state, and return these
@@ -126,6 +139,7 @@ function follow(start, operations...; program = Dict())
         foreach((v, x, rate) -> v .+= h / 2 * rate * field(now, s, x), V, X, rates)
     end
     steps, changes, last, path, mesh, exchange = 0, 0, 0.0, 0.0, 0.0, zeros(3)
+    epoch, latest, remeshed = 0, nothing, nothing
     for operation in (operations..., :end)
         next = now
         if operation == :step
@@ -141,6 +155,7 @@ function follow(start, operations...; program = Dict())
             next = merge(now, (; fine = operation == :split))
             mesh += energy(next, moment()) - energy(now, moment())
             regrid!(st, species, box(now, operation == :split ? FINE : COARSE))
+            epoch, remeshed = steps, (now, changes)
         elseif operation isa NamedTuple
             next = merge(now, operation)
             for _ = 1:2 # The second call finds nothing to change.
@@ -150,6 +165,7 @@ function follow(start, operations...; program = Dict())
         if operation isa NamedTuple || next.c != now.c
             exchange += works(now, next, moment())
             changes += 1
+            epoch, latest = steps, (now, next, steps)
         end
         now = next
 
@@ -163,8 +179,15 @@ function follow(start, operations...; program = Dict())
 
         result = composite_electrostatic_diagnostics(st, species)
         @test result.accounting_defect == 0 && near(result.field_energy, energy(now, moment()))
+        @test result.epoch_steps == steps - epoch
         ledger = pick(result, :electrode, (; last_work = 0, cumulative_work = 0))
         @test near(ledger.last_work, last) && near(ledger.cumulative_work, path)
+        # The voltages times the charges of the particles and times those that they induce.
+        voltage = outside()
+        induced = pairing(now, now, now.ε, 0) - voltage
+        @test near(pick(ledger, :voltage_energy, voltage), voltage)
+        @test near(pick(ledger, :weighted_reaction_pairing, induced), induced)
+        @test near(pick(ledger, :regrid_reaction_change, 0), 0)
         found = 0
         for name in CHANGES
             isdefined(result, name) || continue
@@ -174,6 +197,16 @@ function follow(start, operations...; program = Dict())
                 @test near(pick(totals, work, 0), value)
             end
             @test pick(change, :count, 1) == changes
+            before, after, step = latest
+            @test (change.step, change.time) == (step, step * h)
+            check_report(change, before, :before_)
+            check_report(change, after, :after_)
+            if remeshed !== nothing && isdefined(change, :cumulative)
+                material = pick(change, :last_regrid_material, nothing)
+                regrid = pick(change, :last_regrid_profile, material)
+                @test regrid.transition_count == remeshed[2]
+                check_report(regrid, remeshed[1])
+            end
             found += 1
         end
         @test found == (changes > 0)
