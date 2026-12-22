@@ -49,7 +49,7 @@ function ready(name; options...)
     wave = [1 + cos(i + j) / 4 for i = 1:5, j = 1:ny]
     pe = [i == 3 && j == 1 ? 0.0 : 1 + sin(2i + j) / 4 for i = 1:5, j = 1:ny]
     defaults = (
-        rng = Xoshiro(4),
+        rng = MersenneTwister(4),
         B = (zero(wave), wave ./ 2, wave),
         pe,
         electron_inflow_pressure = INFLOW,
@@ -269,6 +269,12 @@ ledgers(e, part) = last.(contents(map(x -> getfield(x.history, part), (e, e.bath
         @test entropies(total) == map(+, map(entropies, parts)...)
         @test total.production == (level == 1 ? :positive_infinity : total.regular_part)
     end
+    # The diagnostics repeat the parameters of the heat.
+    e, given = open_hall_diagnostics(st).electron_pressure, CASES[name]
+    @test (e.inflow_pressure, e.bath.faces) == (INFLOW, given.electron_thermal_bath)
+    @test e.conduction.coefficient == given.electron_conductivity
+    cap = name == :tensor ? (electron_mass = 1 / 4, alpha = 1 / 8) : nothing
+    @test get(e.conduction, :saturation, nothing) == cap
 end
 
 @testset "Heat links name their cells, and diagonal ones rest in a transverse field" begin

@@ -58,7 +58,7 @@ function model(name; weights = WEIGHTS, speed = 1, options...)
     ps.v[1][9:10] .= (-speed, 5speed / 4)
     ps.weight .= weights
     defaults = (
-        rng = Xoshiro(4),
+        rng = MersenneTwister(4),
         pe = profile((i, j) -> 1 + sin(2i + j) / 4),
         electron_inflow_pressure = INFLOW,
         field_rtol = 1e-6,
@@ -144,6 +144,7 @@ function receipts(e, part)
         source = e.thermostat
         (; heating, cooling, represented) = getfield(source.history, part)
         defect = represented - (heating - cooling)
+        @test (source.rate, source.temperature) == (RATE, REFERENCE)
         @test reported(source, :net_work) == heating - cooling
         @test reported(source, :storage_defect) == defect
         excess += defect
@@ -250,6 +251,10 @@ advance!(st, species) = foreach(h -> step!(st, species, h), (1 / 4, 1 / 8))
             @test e.bath.energy_with_plasma == after + stored
         end
     end
+    # The diagnostics repeat the parameters of the heat.
+    e, given = open_hall_diagnostics(st).electron_pressure, CASES[name]
+    @test (e.inflow_pressure, e.bath.faces) == (INFLOW, given.electron_thermal_bath)
+    @test e.conduction.coefficient == given.electron_conductivity
 end
 
 # Changes of the four histories, of the last step and the total alike, and of the report.
