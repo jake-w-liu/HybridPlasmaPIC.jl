@@ -281,6 +281,8 @@ end
     check_rejected(() -> init!(st, reverse(species)), "order changed", st, species)
     step!(st, species, 1 / 8)
     check_rejected(() -> step!(st, species, eps() / 64), "advance the clock", st, species)
+    # The first stage of this step is still finite, and a later one is not.
+    check_rejected(() -> step!(st, species, 1e200), "finite", st, species)
     tiny_step = big"1e-400"
     check_rejected(() -> step!(st, species, tiny_step), "survive conversion", st, species)
     for (message, damage!) in (

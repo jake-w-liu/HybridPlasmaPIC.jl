@@ -57,9 +57,10 @@ end
     outer = 1 / 2 + 2 * (r_outer^3 - r_inner^3) / (3π * R0 * (r_outer^2 - r_inner^2))
     @test _annulus_gas_shares(circle, (2.0, R0, 4.0)) ≈ [1 - outer, outer] rtol = 1e-5
     # The markers of a uniform gas have these shares, and twice the temperature of the walls. The
-    # walls hardly turn here.
+    # walls hardly turn here. The markers start on a lattice, which needs many columns in θ to
+    # resolve the ranges of R.
     slow = (; angular_velocity = 2.0^-10, step = 2.0^-10, settling = 0, samples = 1)
-    gas = (; _ANNULUS_GAS..., slow...)
+    gas = (; _ANNULUS_GAS..., slow..., per_cell = (4, 16, 1))
     result = _annulus_gas_run(gas)
     @test result.shares ≈ _annulus_gas_shares(gas, gas.edges) rtol = 0.05
     @test sum(result.shares .* result.temperatures) ≈ 2 rtol = 0.03

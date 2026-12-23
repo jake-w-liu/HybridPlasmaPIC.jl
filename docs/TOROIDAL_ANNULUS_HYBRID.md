@@ -755,6 +755,8 @@ G-EQDSK reader. Status is tracked in [package status](OPENCODE_PACKAGE_STATUS.md
 
 The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
 provides metric and volume references for shifted and triangular geometry.
+[Case 44](../validation/44_toroidal_annulus_walls/README.md) compares waves between the
+walls and a rotating gas with separate solutions.
 Projection across both surfaces and material/RF restart checks remain open in both
 precisions.
 
@@ -773,3 +775,22 @@ Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [model lifecycle](../src/models/toroidal_annulus_hybrid_pic.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and
 [checkpoint](../src/io/toroidal_annulus_hybrid_checkpoint.jl).
+
+## Package gates
+
+Record of P19 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers this model and the [sheared periodic hybrid](SHEARED_PERIODIC_HYBRID.md) on one CPU
+process. Imported equilibria and further geometry belong to P20.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Maps, metric, equations, walls, reservoirs, precision and limits are in the two guides. |
+| G2 architecture | pass | One set of operators and one step serve all sections, walls and sources of the annulus. |
+| G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406516859) in the operators, reservoirs and the model with the present walls: 54 of 60 noticed. An [earlier run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51378408462) noticed 54 of 60 in the sheared model. The others repeat a check, skip a zero, widen a tolerance that the test brackets, or belong to other tests. |
+| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. Case [44](../validation/44_toroidal_annulus_walls/README.md) must finish. |
+| G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
+| G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | Both models are serial. |
+| G9 resources and review | pending | A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) describes the annulus before its present walls. |
+| G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

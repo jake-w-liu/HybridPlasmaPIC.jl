@@ -196,14 +196,27 @@ end
         "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
         "Ohm field underflows as a whole" =>
             (st, ions) -> (st.fields.pe .= 0; scale!(st, ions, 1e-160)),
-        # The flow carries the pressure of a single node away from its neighbours.
-        "RK pressure must remain nonnegative" =>
-            (st, _) -> (st.fields.pe .= 0; st.fields.pe[2, 1, 1] = 1),
     )
     for (message, change!) in starts
         st, ions = deepcopy(run)
         change!(st, ions)
         @test_throws message step!(init!(st, ions), ions, STEP)
+    end
+    # A step that fails in a later stage changes nothing. The flow carries the pressure of a
+    # single node away from its neighbours.
+    st, ions = deepcopy(run)
+    st.fields.pe .= 0
+    st.fields.pe[2, 1, 1] = 1
+    init!(st, ions)
+    check_rejected("RK pressure must remain nonnegative", st, ions) do
+        step!(st, ions, STEP)
+    end
+    # This bath is warmer than the plasma and holds almost no heat.
+    small = (; BATH..., heat_capacity = 2.0^-20)
+    st, ions = plasma(; pressure_reservoir = (small, PROFILE))
+    init!(st, ions)
+    check_rejected("negative or nonfinite trial energy", st, ions) do
+        step!(st, ions, STEP)
     end
     # A refused start leaves the last run as it was.
     st, ions = deepcopy(run)
