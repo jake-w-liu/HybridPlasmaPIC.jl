@@ -60,7 +60,7 @@ finer mesh, and each of the others doubles the number of steps, places, speeds, 
 | Change of the parallel momentum, relative to `kz` times that energy over the frequency | 5% |
 | Change of the number of ions | 0 |
 | Roots of the determinant that grow faster than 0.0015 | exactly 2 |
-| Order of the change of ω with the mesh, 2 in theory | 0.5 |
+| Order of the mesh error of ω in the theory, on 32 and 64 cells along x, against 2 | 0.5 |
 
 The limits were fixed before the first run of this package. Trials with the Python program and
 260,000 to 590,000 markers had missed the frequency by up to 2%, the growth rate by up to 3%, the flux
@@ -68,7 +68,28 @@ by up to 5% and the energy by 3%.
 
 ## Results
 
-The case has not finished a run yet.
+[The hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371668229/job/158722220023)
+at `1f5a02f0` passed all 51 checks. The columns give the differences from the theory of the same mesh,
+and the change of the energy.
+
+| Run | Frequency | Growth rate | Heat flux | Other waves | Energy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Basic setting | 0.8% | 2.3% | 0.0% | 3.0% | 3.2% |
+| Finer mesh | 1.0% | 0.8% | 2.8% | 2.1% | 1.0% |
+| 60 steps | 1.4% | 2.1% | 0.3% | 2.9% | 0.8% |
+| 96 places | 0.3% | 0.1% | 1.2% | 1.9% | 0.3% |
+| 64 speeds | 0.9% | 0.3% | 1.2% | 1.2% | 0.8% |
+| 12 magnetic moments | 0.4% | 0.8% | 0.7% | 0.8% | 0.3% |
+| 16 points on a ring | 0.0% | 0.5% | 0.2% | 2.4% | 1.5% |
+
+The parallel momentum changed by at most 0.3% and the number of ions not at all. Two of the checks
+concern the theory alone: it has exactly one growing mode and its mirror image, and its ω approaches
+the value without a mesh with the order 1.92 on 32 and 64 cells along x. With 24 cells the frequency is
+still 22% above that value in the theory and 23% in the simulation, so a study of the frequency itself
+needs more cells.
+
+The runs took 64 minutes on four threads and 5.3 GB. The basic one follows 589,824 markers and spent
+48 µs on a marker in each step.
 
 ## Running
 

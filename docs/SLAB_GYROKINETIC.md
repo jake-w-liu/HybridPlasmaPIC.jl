@@ -974,6 +974,16 @@ shown.
 | Velocity | 2.000 | 2.000 | 1.19 × 10⁻⁵ |
 | Ring | 4.020 | 4.005 | 1.06 × 10⁻⁸ |
 
+## Growing temperature-gradient mode
+
+Case [43](../validation/43_slab_temperature_gradient/README.md) starts the
+model with an unstable drift wave in a slab whose ion temperature varies
+along x. The wave grows by a factor of about 20 and carries heat down the
+gradient. Frequency, growth rate, shape and heat flux are compared with a
+separate solution of the linear equations for the same mesh. In seven runs
+with different resolutions the largest differences are 1.4%, 2.3%, 3.0% and
+2.8%. The energy changes by at most 3.2% of the energy of the wave.
+
 ## Tests and open work
 
 Tests, all below `test/models`:
@@ -1003,8 +1013,8 @@ The coupled ring law still needs acceptance rates measured over realistic
 loadings. Its channel table still needs a same-population scope in the same
 sweep as the cross channels.
 Open physics work includes kinetic dispersion and finite-Larmor Alfvén
-references, refinement of evolving transport observables,
-independent-code comparison (e.g. GX), nonlinear polarization, toroidal
+references, saturated turbulent transport, comparison with another
+gyrokinetic code (e.g. GX), nonlinear polarization, toroidal
 geometry and MPI/device execution for this model. Status is tracked in
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md) (P21, P22).
 
@@ -1020,10 +1030,10 @@ and the electromagnetic slab belong to P22, and the CUDA slab to P14.
 | G1 model | pass | Equations, units, time levels, ring rule, precision and limits are in this guide. |
 | G2 architecture | pass | One deposit, one field solve and one Runge–Kutta stage serve all slab models. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371986407/job/158719013222) change one operation at a time, and the tests noticed 50 of 60. The three gaps found this way have tests. The other faults changed an error bound, a scale that cancels or the constant of the gauge. |
-| G4 independent result | pending | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The [nonlinear wave](#nonlinear-slab-wave) reaches fourth order in time. The growing temperature-gradient mode of case [43](../validation/43_slab_temperature_gradient/README.md) must finish. |
+| G4 independent result | pass | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The [nonlinear wave](#nonlinear-slab-wave) reaches fourth order in time. The [growing temperature-gradient mode](#growing-temperature-gradient-mode) has the frequency, growth rate, shape and heat flux of a separate linear theory. |
 | G5 failure | pass | The tests named "refuse" or "refused" check invalid input, lost stages and failed field solves. The state stays unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | not applicable | This model is serial. The CUDA slab belongs to P14. |
-| G9 resources and review | pending | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The last change of the field report and the cost of case 43 are not measured yet. |
-| G10 documentation | pending | The results of case 43 must enter this guide, the package status and the case itself. |
+| G9 resources and review | pending | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The last change of the field report is not measured yet. |
+| G10 documentation | pass | This guide, case 43, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
