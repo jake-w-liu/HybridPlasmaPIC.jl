@@ -193,6 +193,15 @@ least 1e-5. The return fluence is still compared within 2%. Its prediction comes
 from the bins if the second echo starts after the return window. Otherwise it
 comes from the complete response.
 
+Eighteen cases passed this check, ten at normal incidence and eight strips, in
+[one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51245589994) at `55fa3e8b`
+and [another](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51246613564) at
+`cdb34ccc`. The error of the layer was at most 6.3e-11, in the deep case, and at
+most 1.5e-11 in all others. The error of the bare wall was at most 1.5e-10. The
+other stretch missed by a factor of at least 1.0 in every PML and CPML case and by
+7.8e-3 for the scalar layer at normal incidence, which differs little from PML. The
+measured returns equal those in the tables above and below at every digit given.
+
 ## Oblique results
 
 The [conductive TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440705772)

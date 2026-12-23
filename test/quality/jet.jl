@@ -20,8 +20,9 @@ end
     JET.print_reports(stdout, own)
     @test isempty(own)
     # Measured 2026-11-03 with JET 0.13.1: 86 reports on Julia 1.12.7 and 79 on 1.13.3, all in
-    # Base and in other packages, mostly on the paths through Krylov, MPI and Serialization.
+    # Base and in other packages. Some were on paths through Krylov.jl, which is no longer used.
     JET_TOTAL_BASELINE = 86
+    println(length(reports), " reports in Base and other packages")
     length(reports) > JET_TOTAL_BASELINE && show(stdout, MIME"text/plain"(), result)
     @test length(reports) <= JET_TOTAL_BASELINE
 end

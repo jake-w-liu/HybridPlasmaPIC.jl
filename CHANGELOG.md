@@ -864,6 +864,10 @@ records which capabilities have test and CI evidence, and the
   solid-torus models from earlier versions are refused.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
+- The package solves linear systems with its own conjugate gradients and restarted GMRES and no
+  longer depends on Krylov.jl. All models give the same bits as before, and a process that loads
+  the package needs 28 MB less memory.
+
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
   corner and 18 times faster on 64 cells, and it allocates about a tenth of the memory. The exact
   sums and solutions use integers over one common denominator.
