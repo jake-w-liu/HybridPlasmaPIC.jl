@@ -183,8 +183,7 @@ end
 
 # Integer entries avoid one rational reduction per matrix value.
 function _exact_rows_hold(rows::_ExactIntegerRows, solution::Vector{_ExactQ}, load::Vector{BigInt})
-    common = lcm(map(denominator, solution))
-    scaled = [numerator(common * value) for value in solution]
+    scaled, common = _common_integers(solution)
     return all(eachindex(rows)) do i
         sum(value * scaled[j] for (j, value) in rows[i]) == common * load[i]
     end
@@ -202,26 +201,35 @@ function _exact_block_solve!(
         solution[unknowns] .= zero(_ExactQ)
         return solution
     end
-    common = lcm(map(denominator, scaled))
-    load = [numerator(common * value) for value in scaled]
+    load, common = _common_integers(scaled)
     # Cramer's rule bounds each numerator and denominator by these row sums.
     bits = sum(_exact_row_bits, rows) + ndigits(sum(abs, load); base = 2)
     limit = cld(2 * bits + 2, 30)
 
     n = length(unknowns)
-    residual, digit = copy(load), Vector{UInt64}(undef, n)
-    lifted, modulus = fill(zero(BigInt), n), one(BigInt)
+    mpz = Base.GMP.MPZ
+    # These integers are changed in place, so each entry is its own object.
+    residual, digit = map(mpz.set, load), Vector{UInt64}(undef, n)
+    lifted, modulus = [BigInt(0) for _ = 1:n], BigInt(1)
+    divisor, product = BigInt(prime), BigInt(0)
     attempt = min(8, limit)
     for count = 1:limit
         for i = 1:n
-            digit[i] = mod(residual[i], prime)
+            mpz.fdiv_r!(product, residual[i], divisor)
+            digit[i] = product % UInt64
         end
         _exact_modular_solve!(digit, factor)
         for i = 1:n
-            lifted[i] += modulus * digit[i]
-            residual[i] = div(residual[i] - sum(v * digit[j] for (j, v) in rows[i]), prime)
+            mpz.mul_ui!(product, modulus, digit[i])
+            mpz.add!(lifted[i], product)
+            for (j, value) in rows[i]
+                mpz.mul_ui!(product, value, digit[j])
+                mpz.sub!(residual[i], product)
+            end
+            # The digits solve the rows modulo the prime, so it divides the residual.
+            mpz.tdiv_q!(residual[i], divisor)
         end
-        modulus *= prime
+        mpz.mul!(modulus, divisor)
         candidate = if all(iszero, residual)
             map(_ExactQ, lifted)
         elseif count == attempt

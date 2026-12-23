@@ -73,18 +73,6 @@ const _AYHI_CUBATURE = (
     ((2, 2, 2, 6), 9),
 )
 
-function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_CompositeQ}, quantity)
-    hodge = operator._hodge
-    free = hodge.free_edges
-    values = _ayh_inverse(hodge, load)
-    represented = _ayh_apply(hodge.electric, values)
-    for i in eachindex(load)
-        valid = free[i] ? represented[i] == load[i] : iszero(values[i]) && iszero(load[i])
-        valid || throw(ArgumentError("adaptive Hall $(quantity) violates its free edge equation"))
-    end
-    return values
-end
-
 # The Hall form of one tetrahedron for its own six edges and four faces, as integers
 # values[face, i, j] with i < j over the returned unit. The shape of face k is
 # (x-p_k)/(3V), so the volume cancels.
@@ -247,7 +235,7 @@ end
 _ayhi_reconstruct_ion_current(operator, ::Nothing) = nothing
 
 function _ayhi_reconstruct_ion_current(operator, rate::Vector{_CompositeQ})
-    cochain = _ayhi_edge_solve(operator, rate, "prescribed ion current")
+    cochain = _ayh_inverse(operator._hodge, rate)
     return _AdaptiveYeeWeakIonCurrent(rate, cochain)
 end
 
@@ -386,7 +374,7 @@ end
 
 function _ayhi_ampere(operator, b)
     (; magnetic_dual, current_load) = _ayhi_ampere_load(operator, b)
-    current = _ayhi_edge_solve(operator, current_load, "Ampère current")
+    current = _ayh_inverse(operator._hodge, current_load)
     return (; magnetic_dual, current_load, current)
 end
 
@@ -415,7 +403,7 @@ function _ayhi_ohmic(operator, ampere, η::Vector{_CompositeQ})
             end
         end
     end
-    electric = _ayhi_edge_solve(operator, load, "resistive electric load")
+    electric = _ayh_inverse(operator._hodge, load)
     power = _ayh_dot(ampere.current, load)
     power >= 0 || throw(ArgumentError("adaptive Hall Joule power is negative"))
     return (; electric, load, power)
@@ -469,7 +457,7 @@ function _ayhi_ideal_induction(
     hall_load, motional_load = loads.hall_load, loads.motional_load
     motion_active = ion_velocity !== nothing || ion_current !== nothing
     electric_load = motion_active ? hall_load + motional_load : hall_load
-    electric = _ayhi_edge_solve(operator, electric_load, "electric induction load")
+    electric = _ayh_inverse(operator._hodge, electric_load)
     magnetic_rate = map(-, adaptive_yee_curl(topology, electric))
     divergence_rate = adaptive_yee_divergence(topology, magnetic_rate)
     all(iszero, divergence_rate) &&

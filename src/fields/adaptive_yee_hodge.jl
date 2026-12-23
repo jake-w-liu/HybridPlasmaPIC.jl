@@ -40,9 +40,17 @@ struct _AdaptiveYeeFormHodge
     end
 end
 
+# The mass matrix of one leaf, also as integers over `unit`.
 struct _AdaptiveYeeFanBlock
     entities::Vector{Int}
     matrix::Matrix{_CompositeQ}
+    integers::Matrix{BigInt}
+    unit::BigInt
+
+    function _AdaptiveYeeFanBlock(entities::Vector{Int}, matrix::Matrix{_CompositeQ})
+        integers, unit = _common_integers(matrix)
+        return new(entities, matrix, integers, unit)
+    end
 end
 
 struct _AdaptiveYeeFanForm
@@ -593,12 +601,29 @@ function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFanForm, input, leaf, average
     return nothing
 end
 
+# The sums run over integers, so each output needs one greatest common divisor.
 function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
-    output = fill(zero(_CompositeQ), length(hodge.diagonal))
-    for leaf in eachindex(hodge.blocks)
-        _ayh_add_leaf!(output, hodge, input, leaf, nothing, nothing)
+    mpz = Base.GMP.MPZ
+    values, input_unit = _common_integers(input)
+    matrix_unit = mapreduce(block -> block.unit, lcm, hodge.blocks)
+    totals = [BigInt(0) for _ in hodge.diagonal]
+    row, product = BigInt(0), BigInt(0)
+    for (; entities, integers, unit) in hodge.blocks
+        factor = div(matrix_unit, unit)
+        for (i, target) in enumerate(entities)
+            mpz.set_si!(row, 0)
+            for (j, source) in enumerate(entities)
+                iszero(values[source]) && continue
+                # The matrix is symmetric, and this order follows its storage.
+                mpz.mul!(product, integers[j, i], values[source])
+                mpz.add!(row, product)
+            end
+            mpz.mul!(row, factor)
+            mpz.add!(totals[target], row)
+        end
     end
-    return output
+    output_unit = matrix_unit * input_unit
+    return map(total -> total // output_unit, totals)
 end
 
 # Symmetric local mass matrix of one leaf over `block.entities`.
