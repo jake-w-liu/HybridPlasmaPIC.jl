@@ -218,12 +218,7 @@ end
 # Call this before the functions below whenever one of them has changed.
 _find_resistivity!(st, n, p) = _find_resistivity!(st.friction, st.model, n, p)
 _find_resistivity!(friction, model, n, p) = nothing
-function _find_resistivity!(
-    w::_SpeciesFriction{D,T},
-    model::CoulombHybridModel,
-    n,
-    p,
-) where {D,T}
+function _find_resistivity!(w::_SpeciesFriction{D,T}, model::CoulombHybridModel, n, p) where {D,T}
     c, unit, floor = model.closure, T(model.resistivity) * w.top, T(model.nfloor)
     iszero(unit) && return nothing # Only the viscosity acts.
     lowest = typemax(T)
@@ -266,7 +261,9 @@ function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
             (γ - 1) *
             η *
             (
-                J[1] * (J[1] + 2 * G[1]) + J[2] * (J[2] + 2 * G[2]) + J[3] * (J[3] + 2 * G[3]) +
+                J[1] * (J[1] + 2 * G[1]) +
+                J[2] * (J[2] + 2 * G[2]) +
+                J[3] * (J[3] + 2 * G[3]) +
                 w.heat
             )
     end

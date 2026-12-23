@@ -159,8 +159,7 @@ _electron_ion_configuration(::Nothing) = nothing
 _electron_ion_law(config) =
     iszero(config.resistivity) ?
     (electron_mass = config.electron_mass, logarithm = config.binding) :
-    config.coulomb ?
-    (coulomb_resistivity = config.resistivity, species = length(config.binding)) :
+    config.coulomb ? (coulomb_resistivity = config.resistivity, species = length(config.binding)) :
     (; config.resistivity, species = length(config.binding))
 _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} =
     (policy = config.policy, _electron_ion_law(config)..., log_bits = config.log_bits)
@@ -195,7 +194,7 @@ function _validate_electron_ion_config(
         throw(ArgumentError("invalid electron-ion thermal policy or electron mass"))
     iszero(config.resistivity) ||
         isequal(config.resistivity, T(_exchange_resistivity(inner.model))) &&
-        config.coulomb == (inner.model isa CoulombHybridModel) ||
+            config.coulomb == (inner.model isa CoulombHybridModel) ||
         throw(ArgumentError("electron-ion exchange must keep the resistivity of its model"))
     length(config.logarithm) == length(species) == length(config.binding) && all(
         a ->

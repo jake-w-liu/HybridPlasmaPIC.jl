@@ -123,8 +123,7 @@ function follow(
     density = max(charge, nfloor)
     at((along, across), x) = [real(along); reim(shape(x) * across * cis(K * x))...]
     temperature(p) = transport ? real(p) / charge : THERMAL.Te
-    ohmic(p) =
-        resistivity === nothing ? η : resistivity * square / charge / sqrt(temperature(p)^3)
+    ohmic(p) = resistivity === nothing ? η : resistivity * square / charge / sqrt(temperature(p)^3)
     # The mean velocity of each species.
     flow(x, v) = map((x, v) -> [v[1], conj(shape(x)) * complex(v[2], v[3]) * cis(-K * x)], x, v)
     current(us) = sum(ion.q * ion.n * u for (ion, u) in zip(ions, us))
@@ -133,7 +132,9 @@ function follow(
     # The forces on a unit of charge that the friction exerts on each species.
     function friction(us, b, p)
         hyper = [0, -ηH * K^3 * b]
-        return [ion.q * charge / square * ohmic(p) * s + hyper for (ion, s) in zip(ions, slips(us, b))]
+        return [
+            ion.q * charge / square * ohmic(p) * s + hyper for (ion, s) in zip(ions, slips(us, b))
+        ]
     end
     # E = -u x B + (J x B - F)/n and the friction. The tension 1 - (p_par - p_perp)/B^2 contains
     # the electron force F, which is zero for a scalar pressure.
@@ -337,13 +338,19 @@ end
     charged = ParticleSet{1,Float64}(1; q = 2)
     cold, protons = plasma(HybridStepper, HEATED, [PROTONS]; resistivity = 9)
     fill!(cold.fields.pe, 0)
-    check_rejected(() -> step!(cold, protons, 1 / 1024), "positive electron temperature", cold, protons)
+    check_rejected(
+        () -> step!(cold, protons, 1 / 1024),
+        "positive electron temperature",
+        cold,
+        protons,
+    )
     check_inputs(
         "known after the start" => () -> recommended_dt(unstarted),
         "needs a collection for ions" => () -> init!(unstarted, charged),
-        "resistivity must be finite and nonnegative" => () -> model(closure; resistivity = -1),
+        "resistivity must be finite and non-negative" => () -> model(closure; resistivity = -1),
         "needs a positive resistivity or viscosity" => () -> model(closure; resistivity = 0),
-        "electron temperature must be finite" => () -> model(IsothermalElectrons(0); resistivity = 1),
+        "electron temperature must be finite" =>
+            () -> model(IsothermalElectrons(0); resistivity = 1),
         "needs isothermal, polytropic or scalar" =>
             () -> model(EvolvingElectrons(5 / 3); resistivity = 1),
         "requires de2 = 0" => () -> model(HEATED; resistivity = 1, de2 = 1),

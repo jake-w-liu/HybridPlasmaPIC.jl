@@ -320,7 +320,9 @@ function _validate_checkpoint_friction(
     count = haskey(s, :particle_layout) ? length(s.species) : 1
     if !_rubs(s.model, T, count)
         haskey(s, :friction) && throw(
-            ArgumentError("checkpoint friction requires several resistive species or a Coulomb model"),
+            ArgumentError(
+                "checkpoint friction requires several resistive species or a Coulomb model",
+            ),
         )
         return nothing
     end
@@ -330,7 +332,8 @@ function _validate_checkpoint_friction(
     for field in s.friction
         _validate_checkpoint_field_components(:friction, field, st.fields.E)
     end
-    names = s.model isa CoulombHybridModel ? (:friction_density, :resistivity) : (:friction_density,)
+    names =
+        s.model isa CoulombHybridModel ? (:friction_density, :resistivity) : (:friction_density,)
     _validate_checkpoint_container(s, names)
     for name in names
         field = getproperty(s, name)

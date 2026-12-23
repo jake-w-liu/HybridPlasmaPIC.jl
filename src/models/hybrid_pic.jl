@@ -114,9 +114,8 @@ _closure_temperature(c::PolytropicElectrons, n::T) where {T} =
 function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T}
     c = model.closure
     iszero(model.η) || throw(ArgumentError("a Coulomb model has no constant resistivity"))
-    for name in (:resistivity, :viscosity)
-        value = getfield(model, name)
-        iszero(_require_finite_nonnegative_real(String(name), value, T)) == iszero(value) ||
+    for (name, value) in (("resistivity", model.resistivity), ("viscosity", model.viscosity))
+        iszero(_require_finite_nonnegative_real(name, value, T)) == iszero(value) ||
             throw(ArgumentError("$name vanishes at grid precision"))
     end
     iszero(model.resistivity) &&
@@ -139,11 +138,11 @@ end
 
 # Also used at stepping and restore boundaries: positional model construction
 # and deserialization must not bypass the evolving closure's physical contract.
-_validate_evolving_model(model::HybridModel, ::Type{T}) where {T} = _validate_hybrid_model(model, T)
+_validate_evolving_model(model::HybridModel, ::Type{T}) where {T} =
+    model.closure isa EvolvingCGLElectrons ? _validate_gyrotropic_model(model, T) :
+    _validate_hybrid_model(model, T)
 function _validate_hybrid_model(model::_HybridModels, ::Type{T}) where {T}
-    if model.closure isa EvolvingCGLElectrons
-        _validate_gyrotropic_model(model, T)
-    elseif _evolves_pressure(model.closure)
+    if _evolves_pressure(model.closure)
         γ = _require_finite_real("γ", model.closure.γ, T)
         γ > one(T) ||
             throw(ArgumentError("evolving electron γ must be greater than one at grid precision"))

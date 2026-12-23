@@ -1587,8 +1587,7 @@ function _carried_ohms_law!(st)
     _carried_ohms_law!(st, st.model.closure)
     if st.friction !== nothing
         # The other closures have just done this.
-        _transports_electrons(st.model.closure) &&
-            _find_resistivity!(st, st.fields.n, st.fields.pe)
+        _transports_electrons(st.model.closure) && _find_resistivity!(st, st.fields.n, st.fields.pe)
         common = _resistive_field!(st.Escr, st, st.model.closure)
         _carry_friction!(st.friction, common, st.fields.J, st.fields.n, st.model.η)
     end
