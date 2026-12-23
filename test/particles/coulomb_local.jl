@@ -146,6 +146,31 @@ end
     @test conserved() ≈ start rtol = 1e-11
 end
 
+@testset "Many collisions give the drift and diffusion of the Landau operator" begin
+    # Two beams of different number, weight and mass pass each other at unit speed. The logarithm
+    # makes the factor (qa*qb)^2*logLambda/(8pi*epsilon0^2*mu^2) one.
+    numbers, weights, masses, dt = (60_000, 40_000), (1, 3), (1, 2), 1e-4 / 120_000
+    species = map((1, 2)) do s
+        beam = fill([0, 0, 1.5 - s], numbers[s])
+        particles(Float64, beam; weight = weights[s], m = masses[s])
+    end
+    settings = (; epsilon0 = 1, weight_to_number = 1, rng = Xoshiro(7))
+    coulomb_log = [0 1; 1 0] .* (8pi * (2 / 3)^2)
+    collide_coulomb!(species, FourierGrid((1,), (1.0,)), dt; settings..., coulomb_log)
+    for (a, b) in ((1, 2), (2, 1))
+        share, depth = masses[b] / 3, weights[b] * numbers[b] * dt
+        v, count = species[a].v, numbers[a]
+        slowed = abs(sum(v[3]) / count - (1.5 - a))
+        # The heavier particles accept only a part of the 60,000 pairs. The square of a normal number
+        # has the relative second moment 3, and that of its projection on one axis has 4.5.
+        accepted = numbers[1] * min(1, weights[b] / weights[a])
+        @test slowed ≈ 2 * share * depth rtol = 5sqrt(3 / accepted)
+        for c = 1:2
+            @test sum(abs2, v[c]) / count ≈ 2 * share^2 * depth rtol = 5sqrt(4.5 / accepted)
+        end
+    end
+end
+
 @testset "Without time, charge or logarithm nothing is drawn" begin
     grid = FourierGrid(CELLS, LENGTHS)
     rng, species = Draws(), plasma()
