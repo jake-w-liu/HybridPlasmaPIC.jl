@@ -729,6 +729,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- The limited electron heat flux of the distributed hybrid stays below its cap at any conductivity.
+  Rounding could lift it above the cap before, and the step then ended with an error.
 - The strain work of evolving gyrotropic electrons no longer gets longer with every step, in
   memory and in checkpoints. Each cell enters it with about 100 bits.
   [Gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md)
@@ -845,6 +847,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- A step of the serial hybrid model with spectral heat conduction is 70 to 210 times faster. Its
+  conduction now starts from temperature differences that are rounded once, so results differ in
+  the last digits, and checkpoints with the earlier `conduction_preparation` are refused.
 - Models that round each formula once are faster, because they use exact fractions only where a
   rounding is uncertain. A step of the implicit hybrid is 25 times faster. A step of the
   distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the electrons.
