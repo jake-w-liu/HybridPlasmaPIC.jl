@@ -587,7 +587,6 @@ function step!(st::StaticCompositeElectrostaticPIC{T}, species::AbstractVector, 
         isequal(tau, st.last_dt[]) ||
         throw(ArgumentError("composite dt is fixed after first success"))
     next_time, next_step = _validated_step_clock(st.time[], st.step[], tau)
-    next_time > st.time[] || throw(ArgumentError("composite time must advance finitely"))
     _sce_ready(st, species)
     _sce_admit(st, species, tau)
     binding = st._binding[]

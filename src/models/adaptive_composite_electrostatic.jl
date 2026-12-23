@@ -1738,8 +1738,6 @@ function step!(
             isequal(tau, st.last_dt) ||
             throw(ArgumentError("adaptive composite duration is fixed after first success"))
         time, count = _validated_step_clock(st.time, st.step, tau)
-        time > st.time ||
-            throw(ArgumentError("adaptive composite global time must advance strictly"))
         old = st._state
         old === nothing && throw(ArgumentError("call init! before adaptive composite stepping"))
         private = _ace_copy(old.species, Val(D), T)

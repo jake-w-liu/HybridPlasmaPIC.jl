@@ -823,7 +823,6 @@ function _CH.step!(st::_ResidentCUDAYeeEM, species::AbstractVector = st.species;
             _cye_boundary(st, species)
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
-            time > st.time || throw(ArgumentError("CUDA Yee EM time must advance"))
             impulse = st.candidate_impulse
             input = ((only(ps.x), ps.v) for ps in species)
             final, cycles = if st.cycles === nothing

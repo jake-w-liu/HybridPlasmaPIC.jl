@@ -815,8 +815,6 @@ function HybridPlasmaPIC.step_empic!(model::DistributedEMPIC{T}, species, dt) wh
                 fast,
                 model.n_sub,
             )
-            time > model.time[] ||
-                throw(ArgumentError("distributed electromagnetic time must advance"))
             h, time, step
         end
     end

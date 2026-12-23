@@ -464,7 +464,6 @@ function _MES.step!(st::_ResidentMetalYeeEM; dt::Real = st.configuration.dt)
         isequal(h, cfg.dt) || throw(ArgumentError("$_MYE_CONTEXT requires its fixed timestep"))
         _mye_validate_clock(st)
         time, step = _MES._validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("$_MYE_CONTEXT time must advance"))
         prepared = _mes_batch() do
             n = only(cfg.n)
             trial, impulse = st.candidate, st.candidate_impulse

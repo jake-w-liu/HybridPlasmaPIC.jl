@@ -4373,8 +4373,6 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             throw(ArgumentError("open Hall nonzero original dt disappears at grid precision"))
         _particle_stored_zero(h) && return st
         next_time, next_step = _validated_step_clock(st.time[], st.step[], h)
-        next_time > st.time[] ||
-            throw(ArgumentError("open Hall clock must strictly advance at grid precision"))
         _open_hall_pair_duration(h, 0)
         plan = _open_hall_birth_plan(st, h)
         _open_hall_reserve!(st, species)

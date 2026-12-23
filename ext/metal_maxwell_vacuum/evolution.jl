@@ -349,7 +349,6 @@ function _MES.step_maxwell!(st::_ResidentMetalVacuum, dt::Real; current_impulse 
         h = _mvm_parameter("dt", dt)
         isequal(h, cfg.dt) || throw(ArgumentError("$_MVM_CONTEXT requires its fixed timestep"))
         next_time, next_step = _MES._validated_step_clock(st.time, st.step, h)
-        next_time > st.time || throw(ArgumentError("$_MVM_CONTEXT time must advance"))
         layer_phase = _mes_batch() do
             fill!(st.flag, UInt32(0))
             impulse = _mvm_prepare_current!(st.current, st, current_impulse)

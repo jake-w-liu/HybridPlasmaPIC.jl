@@ -502,8 +502,6 @@ function step!(
             isequal(h, st.dt) ||
             throw(ArgumentError("collisional ES step! requires its fixed dt"))
         next_time, next_count = _validated_step_clock(st.source_time, st.source_count, h)
-        next_time > st.source_time ||
-            throw(ArgumentError("collisional ES clock must advance at the stored precision"))
         active = _collisional_active(st.coulomb_log)
         active && copy!(st.candidate_rng, st.rng)
         previous_phase = st.phase

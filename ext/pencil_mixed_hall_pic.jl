@@ -628,8 +628,6 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
             end
             HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
             time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
-            time > old.time ||
-                throw(ArgumentError("mixed Hall PIC clock must advance in grid precision"))
             return h, time, step, floor, sim.shape, source_time, energy, sim.ion_boundary
         end
     iszero(h) && return sim

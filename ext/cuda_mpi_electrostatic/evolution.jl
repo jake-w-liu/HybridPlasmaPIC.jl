@@ -1055,7 +1055,6 @@ function _CH.step!(st::_ResidentCUDAMPIES; dt::Real = st.configuration.dt)
         _ch_zero(h) && return st
         time, step, bath_step, pair_supply = _dcp_stage(st, "next clock") do
             new_time, new_step = _CH._validated_step_clock(st.time, st.step, h)
-            new_time > st.time || throw(ArgumentError("MPI/CUDA slab clock must advance"))
             counter =
                 st.bath === nothing ? nothing :
                 _CH._counter_cell_word("velocity bath step", new_step, 1)

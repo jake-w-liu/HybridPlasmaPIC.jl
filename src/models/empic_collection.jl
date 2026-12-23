@@ -2438,7 +2438,6 @@ function _empic_event_advance!(
             _empic_event_next(schedule.candidate, work.mobile, time, finish, base, es.n_sub)
         h = _empic_event_interval(T, edge - time)
         next_time, _ = _validated_step_clock(stage.time[], es.step[], h)
-        next_time > stage.time[] || throw(ArgumentError("persistent public clock cannot advance"))
         push!(intervals, h)
         _empic_event_budget(schedule, intervals, kicks)
         oldE = map(copy, _empic_event_E(stage))

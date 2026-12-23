@@ -471,7 +471,6 @@ function _CH.step!(
             return st
         end
         time, step = _CH._validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("$_CYP_CONTEXT time must advance"))
         ledger =
             _cyp_propose!(st, species, st.fields, st.candidate, st.next_impulse, st.motion, step)
         previous = _CYPMotion[(only(ps.x), ps.v) for ps in species]

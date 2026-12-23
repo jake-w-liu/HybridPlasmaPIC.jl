@@ -660,7 +660,6 @@ function _CH.step!(
             _ces_boundary(st, species)
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
-            time > st.time || throw(ArgumentError("CUDA electrostatic time must advance"))
             pair_supply =
                 st.photo_stock === nothing ? _ces_pair_proposal(st, time) :
                 _ces_photo_proposal(st, time)

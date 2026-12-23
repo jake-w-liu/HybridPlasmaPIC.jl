@@ -663,7 +663,6 @@ function _MES.step!(
                 return nothing
             end
             time, step = _MES._validated_step_clock(st.time, st.step, h)
-            time > st.time || throw(ArgumentError("Metal electrostatic time must advance"))
             pair_supply = _mes_pair_proposal(st, time)
             old_source = st.pair_supply
             paired = old_source !== nothing && old_source.born > 0

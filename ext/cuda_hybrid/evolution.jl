@@ -466,8 +466,6 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             _ch_boundary(st, species)
             _ch_zero(h) && return nothing
             time, count = _CH._validated_step_clock(st.time, st.step, h)
-            time > st.time ||
-                throw(ArgumentError("CUDA hybrid dt does not advance stored time"))
             kick = _ch_kick_interval(st.primed, st.last_dt, h)
             _ch_copy_fields!(st.candidate, st.fields)
             for (s, ps) in enumerate(species)

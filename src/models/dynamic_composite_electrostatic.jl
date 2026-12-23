@@ -627,7 +627,6 @@ function step!(st::DynamicCompositeElectrostaticPIC{T}, species::AbstractVector,
             isequal(tau, st.last_dt) ||
             throw(ArgumentError("dynamic composite duration is fixed after first success"))
         time, count = _validated_step_clock(st.time, st.step, tau)
-        time > st.time || throw(ArgumentError("dynamic composite global time must advance"))
         current = _dce_clone_epoch(st)
         private = _dce_private_species(current)
         step!(current, private, tau)

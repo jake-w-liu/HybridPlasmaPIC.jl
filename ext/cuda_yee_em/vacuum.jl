@@ -351,7 +351,6 @@ function _CH.step_maxwell!(st::_ResidentCUDAYeeVacuum, dt::Real; current_impulse
             return st
         end
         time, step = _CH._validated_step_clock(st.time, st.step, h)
-        time > st.time || throw(ArgumentError("$_CYV_CONTEXT time must advance"))
         phase = _cyv_scope(st) do
             _cyv_field_values(st, st.fields)
             impulse = _cyv_prepare_current!(st.current, st, current_impulse)

@@ -280,8 +280,6 @@ function HybridPlasmaPIC.step_espic!(model::DistributedElectrostaticPIC{T}, spec
         else
             next_time, next_step =
                 HybridPlasmaPIC._validated_step_clock(model.time[], model.step[], h)
-            next_time > model.time[] ||
-                throw(ArgumentError("distributed electrostatic time must advance"))
             h, next_time, next_step
         end
     end
