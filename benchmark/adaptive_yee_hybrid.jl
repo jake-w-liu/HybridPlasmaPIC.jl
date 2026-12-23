@@ -1,0 +1,121 @@
+# Time of one step and of one change of the mesh of `AdaptiveYeeHybridPIC`, for meshes with and
+# without refined cells and for three models of the electron pressure.
+#
+#   julia --threads=1 --project=. benchmark/adaptive_yee_hybrid.jl
+#
+# Times are observations without a gate. `digest` depends on every bit of the final fields,
+# ions and electrons, so equal digests of two revisions show equal results.
+# The last lines are sampled profiles of the source lines on the largest mesh.
+using HybridPlasmaPIC, Profile
+using Random: Xoshiro
+using SHA: sha256
+
+const Q = Rational{BigInt}
+const PER_CELL = 4
+const STEPS = 3
+# A profile of this many seconds shows every source line above one percent.
+const PROFILE_SECONDS, PROFILE_INTERVAL = 10.0, 2e-3
+const CORNER = ((0, (1, 1, 1)),)
+const ELECTRONS = (
+    barotropic = _ -> (electron_pressure = 1 // 4,),
+    adiabatic = nodes -> (electron_entropy = [Q(8 + mod(i, 8), 4) for i = 1:nodes],),
+    conducting = nodes -> (
+        electron_entropy = [Q(8 + mod(i, 8), 4) for i = 1:nodes],
+        electron_heat_power_density = 1 // 1024,
+        electron_diffusivity = 1 // 16,
+    ),
+)
+
+# Cubic cells with side 1/2, four ions in each and a sheared magnetic field.
+box(n, refinements) =
+    CartesianAMRHierarchy((n, n, n), (n / 2, n / 2, n / 2), refinements; periodic = true)
+
+function load(n, refinements, electrons)
+    mesh = box(n, refinements)
+    topology = AdaptiveYeeTopology(mesh)
+    magnetic = map(topology.faces) do face
+        area = prod(face.upper[d] - face.lower[d] for d = 1:3 if d != face.axis)
+        Q((1.0, face.lower[1] < n / 4 ? 0.25 : -0.25, 0.0)[face.axis]) * area
+    end
+    rng = Xoshiro(1)
+    ions = map(Iterators.product(1:PER_CELL, CartesianIndices((n, n, n)))) do (_, cell)
+        position = ntuple(d -> (cell[d] - 1 + rand(rng)) / 2, 3)
+        velocity = ntuple(_ -> 0.25 * randn(rng), 3)
+        # Four charges of 1/8 in a cell of volume 1/8 give the electron density 4.
+        (; position, velocity, charge = 0.125, mass = 0.125)
+    end
+    return AdaptiveYeeHybridPIC(
+        mesh,
+        magnetic,
+        vec(ions),
+        AdaptiveYeePathIonDensity(4);
+        dt = 1 / 64,
+        edge_atol = 1e-8,
+        face_atol = 1e-8,
+        position_atol = 1e-12,
+        velocity_atol = 1e-12,
+        max_iterations = 60,
+        max_orbit_iterations = 60,
+        electrons(length(topology.vertices))...,
+    )
+end
+
+function digest(model)
+    state = adaptive_yee_hybrid_state(model)
+    parts = Any[state.magnetic, state.electric, state.ions]
+    for name in (:electron_adiabatic, :electron_adiabatic_conduction)
+        haskey(state, name) && push!(parts, getproperty(state, name).entropy_after)
+    end
+    return bytes2hex(sha256(repr(parts)))[1:16]
+end
+
+function show_profile(name, operation)
+    Profile.init(; n = 10^7, delay = PROFILE_INTERVAL)
+    Profile.clear()
+    start = time()
+    Profile.@profile while time() - start < PROFILE_SECONDS
+        operation()
+    end
+    println("profile of ", name)
+    Profile.print(
+        IOContext(stdout, :displaysize => (1000, 200));
+        C = true,
+        format = :flat,
+        sortedby = :count,
+        mincount = round(Int, PROFILE_SECONDS / PROFILE_INTERVAL / 100),
+    )
+    return nothing
+end
+
+function measure(n, refinements, name, electrons; profiled = false)
+    model = load(n, refinements, electrons)
+    # The other mesh gains or loses the refined corner.
+    meshes = (box(n, isempty(refinements) ? CORNER : ()), box(n, refinements))
+    step!(model)
+    steps = [@timed(step!(model)) for _ = 1:STEPS]
+    stepped = digest(model)
+    foreach(mesh -> regrid!(model, mesh), meshes)
+    changes = [@timed(regrid!(model, mesh)) for mesh in meshes]
+    println((;
+        cells = n^3,
+        refined = !isempty(refinements),
+        electrons = name,
+        step_s = minimum(sample -> sample.time, steps),
+        step_mb = minimum(sample -> sample.bytes, steps) / 1e6,
+        regrid_s = map(sample -> sample.time, Tuple(changes)),
+        regrid_mb = map(sample -> sample.bytes / 1e6, Tuple(changes)),
+        digest = stepped,
+        regrid_digest = digest(model),
+    ))
+    flush(stdout)
+    if profiled
+        show_profile("step", () -> step!(model))
+        show_profile("regrid", () -> foreach(mesh -> regrid!(model, mesh), meshes))
+    end
+    return nothing
+end
+
+for n in (2, 4), refinements in ((), CORNER), (name, electrons) in pairs(ELECTRONS)
+    largest = n == 4 && !isempty(refinements) && name === :conducting
+    measure(n, refinements, name, electrons; profiled = largest)
+end
