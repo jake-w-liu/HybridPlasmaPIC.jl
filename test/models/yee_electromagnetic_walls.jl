@@ -126,6 +126,7 @@ end
         @test wall.wall_work == (0, 0)
     end
     name === :sheath && check_sheath(st, species)
+    name === :fast_hot && @test [c.law for c in wall.contacts] == [:thermal, :specular]
     # The fields of the first step now act on the particles, too.
     law === nothing || check_step(st, species, DT; turn)
 end
@@ -139,8 +140,8 @@ end
 # Many particles without weight meet the left wall in one step. A right distribution exceeds the
 # distance 2 with probability 7e-4.
 const MANY = 1500
-function rain(speed; q = 0, m = 2, weight = 0, number = MANY, options...)
-    drops = particles(Float64, fill((1 / 8, (-speed, 1 / 8, 1 / 4)), number)...; q, m, weight)
+function rain(speed; along = (1 / 8, 1 / 4), q = 0, m = 2, weight = 0, number = MANY, options...)
+    drops = particles(Float64, fill((1 / 8, (-speed, along...)), number)...; q, m, weight)
     st, species = start([drops]; waves = 0, options...)
     step!(st, species, DT)
     return diagnose(st, species).specular_wall.contacts
@@ -167,10 +168,12 @@ end
     @test contact.ideal_outgoing == (2, 1 / 8, 1 / 4)
 end
 
-@testset "A wall draws velocities near the speed of light" begin
-    after = [Float64.(c.outgoing) for c in rain(FAST; WARM..., LIGHTLIKE...)]
+# The heat is the thermal energy in units of the rest energy of a particle.
+@testset "A wall of heat $heat draws velocities near the speed of light" for heat in (1 / 9, 1)
+    hot = (; RELATIVISTIC..., temperature = heat * 2 * 1.5^2)
+    warm = mixed(hot, :specular; wall_seed = 5)
+    after = [Float64.(c.outgoing) for c in rain(FAST; warm..., LIGHTLIKE...)]
     @test length(after) == MANY
-    heat = 1 / 2 / (2 * 1.5^2)
     # The part of the momentum flux above the energy y of a particle, in units of its mass.
     function above(v)
         z = (1 / sqrt(1 - sum(abs2, v) / 1.5^2) - 1) / heat
@@ -195,9 +198,11 @@ end
 
 @testset "A wall can keep almost all of the speed, or give almost the speed of light" begin
     almost = (; PASSIVE..., normal_restitution = (prevfloat(1.0), 1), LIGHTLIKE...)
-    for c in rain(1.2; weight = 1, number = 50, almost...)
-        @test 0 < sum(abs2, c.outgoing) <= sum(abs2, c.incoming)
-    end
+    # With the nearest numbers as its components this velocity would gain speed.
+    c = only(rain(1.4; along = (0.24, 0.12), weight = 1, number = 1, almost...))
+    @test 0 < sum(abs2, c.outgoing) <= sum(abs2, c.incoming)
+    all_of_it = (; MIRROR..., normal_restitution = (1, 1 / 2))
+    @test only(rain(4; weight = 1, number = 1, all_of_it...)).wall_heat == 0
     hot = mixed((; RELATIVISTIC..., temperature = 2.0^100), :specular; wall_seed = 1)
     for c in rain(1.2; weight = 1, number = 50, hot..., LIGHTLIKE...)
         @test 1.4999 < sqrt(sum(abs2, c.outgoing)) < 1.5

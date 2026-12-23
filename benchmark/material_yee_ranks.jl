@@ -16,8 +16,7 @@ const RANK_STEP, RANK_STEPS = 1 / 32, 16
 
 # Rows of the identifier, tag, weight, place and velocity of each particle.
 particle_rows(ps) = Dict(
-    ps.id[i] =>
-        (ps.tag[i], ps.weight[i], map(x -> x[i], ps.x)..., map(v -> v[i], ps.v)...) for
+    ps.id[i] => (ps.tag[i], ps.weight[i], map(x -> x[i], ps.x)..., map(v -> v[i], ps.v)...) for
     i in eachindex(ps.id)
 )
 

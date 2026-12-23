@@ -37,7 +37,7 @@ function start(species; T = Float64, waves = 1, options...)
     end
     return init!(st, species), species
 end
-const LAYER = (cells = ((2, 3),), peak_rate = ((8, 4),))
+const LAYER = (cells = ((1, 3),), peak_rate = ((8, 4),))
 root(x) = setprecision(() -> Q(sqrt(BigFloat(x))), BigFloat, 256)
 total(f, items) = sum(f, items; init = Q(0))
 exact(F) = [Q.(a) for a in F]
@@ -302,6 +302,7 @@ function check_step(st, species, dt; births = (), turn = nothing, options...)
     check_captures(s, start, d, r, close, wall, sum(supply) - r.birth)
     haskey(d, :open_boundary) && check_births(s, start, d, r, close, births, supply)
     haskey(d, :specular_wall) && check_contacts(s, d.specular_wall, r, near, close)
+    haskey(d, :specular_wall) && check_places(s, d.specular_wall.contacts, live, Q(dt))
     return r, d
 end
 
@@ -375,8 +376,30 @@ function check_births(s, start, d, r, close, births, supply)
     @test o.last.energy_from_reservoirs == o.last.kinetic_to_particles .- o.last.birth_work
 end
 
+event(contact) = get(contact, :contact, contact)
+
+"The exact normal velocity with which a particle leaves a wall."
+function departure(contact, p)
+    haskey(contact, :ideal_outgoing_normal) && return contact.ideal_outgoing_normal
+    haskey(contact, :ideal_outgoing) && return contact.ideal_outgoing[1]
+    haskey(contact, :outgoing) && return contact.outgoing[1]
+    # A mirror reports the momentum that it takes. The fast one leaves out the Lorentz factor.
+    name = haskey(contact, :momentum_coefficient) ? :momentum_coefficient : :wall_momentum
+    return -contact[name] / (2p.m * p.w)
+end
+
+# The place of a particle is rounded once, at the end of its last flight.
+function check_places(s, contacts, live, dt)
+    events = event.(contacts)
+    for (i, e) in enumerate(events)
+        same(other) = (other.population, other.slot) == (e.population, e.slot)
+        p, wall = only(filter(same, live)), e.side === :left ? 0 : s.L
+        rounding = p.x - wall - (dt - e.elapsed) * departure(contacts[i], p)
+        @test e.position_rounding == (findlast(same, events) == i ? rounding : 0)
+    end
+end
+
 function check_contacts(s, wall, r, near, close)
-    event(contact) = get(contact, :contact, contact)
     place(e) = (e.population, e.slot, e.side === :left ? 1 : 2)
     events = map(event, wall.contacts)
     @test place.(events) == [(p.population, p.slot, p.side) for p in r.contacts]

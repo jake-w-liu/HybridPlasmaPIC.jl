@@ -267,6 +267,12 @@ end
     refused = Pair["schema"=>put(raise, :schema_version)]
     fresh() = start(deepcopy(species); options...)
     check_restart(fresh, (st, ps) -> step!(st, ps, DT; inflow); refused)
+    # A new start forgets the captures of the last step.
+    st, ps = fresh()
+    step!(st, ps, DT; inflow)
+    state = H._checkpoint_state(init!(st, ps), ps)
+    @test get(state, :drift_contact, nothing) === nothing
+    @test get(state, :relativistic_capture_opening, nothing) === nothing
 end
 
 @testset "Invalid sources" begin

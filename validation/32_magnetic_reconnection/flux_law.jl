@@ -125,13 +125,12 @@ function _flux_history(p)
     # Heat of the electrons from resistivity and hyperresistivity. The ions feel the whole field
     # here, so its dissipative part also works on them, and the electrons get only the part of
     # their own current.
-    heat() =
-        cell * sum(1:3) do c
-            J = fields.J[c]
-            force = p.eta .* J
-            iszero(p.eta_h) || (force .-= p.eta_h .* _flux_laplacian(mesh, J))
-            sum(force .* (J .- fields.n .* fields.ui[c]))
-        end
+    heat() = cell * sum(1:3) do c
+        J = fields.J[c]
+        force = p.eta .* J
+        iszero(p.eta_h) || (force .-= p.eta_h .* _flux_laplacian(mesh, J))
+        sum(force .* (J .- fields.n .* fields.ui[c]))
+    end
     function mode_power()
         amplitude = fft(fields.B[2], 1)
         return sum(abs2, @view amplitude[2, :])
