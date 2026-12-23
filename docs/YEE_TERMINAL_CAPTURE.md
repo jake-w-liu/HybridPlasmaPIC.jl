@@ -196,8 +196,8 @@ before rounding and applying the longitudinal source row. Each particle's
 signed death work is its exact charge times the unit-charge row work for its
 plate against the shared electric midpoint. The sum enters the field and
 wall budgets, with a separate group defect for the actual represented
-field-energy change plus that raw work. Each passive wall receipt must be
-nonnegative independently. The dying charge contributes no later live
+field-energy change plus that raw work. Each receipt of a passive wall must
+be nonnegative independently. The dying charge contributes no later live
 current. Particles that survive the entire step must end their exact and
 stored drift strictly inside. Any budget, field, transport or passivity failure
 rejects the entire external step.
@@ -281,6 +281,12 @@ layer and total live-domain energy change `Δ(K+U)`, the total defect is
 ```text
 Δ(K+U) + D + Σ_face (K_capture + W_death + W_birth - K_birth)
 ```
+
+The energy of an arrival at an open face, `K_capture + W_death`, may be
+negative. This happens to a slow particle that the field near the plate
+holds back: moving the rest of its cloud into the plate then costs more than
+its kinetic energy. The reservoir supplies the difference, and its signed
+energy records it. A passive plate rejects the step instead.
 
 The reservoir accounts for the charge and particle recoil of the
 prescribed source at the PEC surface. The caller chooses source rows

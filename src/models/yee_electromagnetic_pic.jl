@@ -754,6 +754,9 @@ With `particle_boundary=:open`, `step!(state, particles, dt; inflow)` accepts
 prescribed `(population, side, weight, velocity, tag)` rows. Each row gives
 an inward 3D drift velocity at the opening of the step. Both plates can
 supply charge, and incumbent arrivals still use grouped drift capture.
+The faces are reservoirs: the energy of an arrival, its kinetic energy and the
+signed work of its charge transfer, may be negative. Other capturing plates
+are passive and refuse such a step.
 The closing endpoint of every newborn must lie strictly inside the domain.
 With `capture_newborns=true`, newborns that reach the opposite plate during
 their first drift join the same chronological capture groups and count toward
@@ -985,6 +988,8 @@ end
 _ye_capture_history(st) = st._capture === nothing ? nothing : st._capture[]
 _ye_inflow_history(st) = st._inflow === nothing ? nothing : st._inflow[]
 _ye_clustered_capture(st) = st.max_drift_captures > 1 || st._inflow !== nothing
+# A passive plate only receives energy. An open face is a reservoir, which may also give some.
+_ye_passive_plates(st) = st._inflow === nothing
 
 _yee_closed_plate_values(st::YeeElectromagneticPIC) =
     (_ye_free_left(st, _ye_capture_history(st)), st.right_plate_charge[])
@@ -1704,11 +1709,13 @@ function _ye_cluster_capture_totals(
                 physical = _ye_capture_physics(arrival)
                 death = physical.charge * cluster.death_work_per_charge[side]
                 cluster_death_work += death
-                physical.kinetic + death >= 0 || throw(
-                    ArgumentError(
-                        "electromagnetic grouped arrival would deliver negative wall energy",
-                    ),
-                )
+                _ye_passive_plates(st) &&
+                    physical.kinetic + death < 0 &&
+                    throw(
+                        ArgumentError(
+                            "electromagnetic grouped arrival would deliver negative wall energy",
+                        ),
+                    )
                 count = Base.setindex(count, count[side] + 1, side)
                 charge = Base.setindex(charge, charge[side] + physical.charge, side)
                 impulse = Base.setindex(impulse, map(+, impulse[side], physical.impulse), side)
@@ -1861,14 +1868,17 @@ function _ye_validate_capture_ledger(
             isfinite(total_kinetic) &&
             isfinite(death_work) &&
             total_kinetic >= 0 &&
-            total_received >= 0 &&
+            (!_ye_passive_plates(st) || total_received >= 0) &&
             (side == 1 ? impulse[1] <= 0 : impulse[1] >= 0) ||
             throw(ArgumentError("electromagnetic cumulative wall work or impulse is invalid"))
         if grouped !== nothing && grouped.count[side] > 0
             recent = grouped.count[side]
             recent <= ledger.total_count[side] &&
                 grouped.kinetic[side] <= total_kinetic &&
-                grouped.kinetic[side] + grouped.work[side] <= total_received &&
+                (
+                    !_ye_passive_plates(st) ||
+                    grouped.kinetic[side] + grouped.work[side] <= total_received
+                ) &&
                 (
                     side == 1 ? grouped.impulse[side][1] >= impulse[1] :
                     grouped.impulse[side][1] <= impulse[1]

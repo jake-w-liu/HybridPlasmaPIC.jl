@@ -729,6 +729,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- An open bounded Yee plasma no longer stops when the field at a plate holds back a slow particle that
+  still arrives. The reservoir behind the open face supplies the missing energy and records it.
+  [Open faces](docs/YEE_TERMINAL_CAPTURE.md)
 - The limited electron heat flux of the distributed hybrid stays below its cap at any conductivity.
   Rounding could lift it above the cap before, and the step then ended with an error.
 - The strain work of evolving gyrotropic electrons no longer gets longer with every step, in

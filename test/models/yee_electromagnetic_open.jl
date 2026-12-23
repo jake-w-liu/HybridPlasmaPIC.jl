@@ -104,6 +104,18 @@ end
     @test isempty(r.arrived)
 end
 
+@testset "An open wall gives energy to a slow particle that the plate holds back" begin
+    slow = particles(Float64, (1 / 64, (-1 / 4, 0, 0)), (1, (0, 1 / 4, 1 / 8)); q = 1 / 4)
+    st, species = start([slow]; OPEN..., waves = 0, left_plate_charge = 8)
+    r, d = check_step(st, species, DT)
+    @test length(r.arrived) == 1
+    @test d.drift_capture.last.wall_energy[1] < 0
+    # The records of both steps are checked again by the next one.
+    r, d = check_step(st, species, DT)
+    @test isempty(r.arrived)
+    @test d.open_boundary.cumulative_reservoir_energy[1] < 0
+end
+
 const SOURCES = (("warm", drawn(THERMAL), THERMAL), ("equal", timed(SCHEDULED), SCHEDULED))
 @testset "Sources of $name particles" for (name, options, sources) in SOURCES
     st, species = start(some(); options...)
