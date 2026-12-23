@@ -12,6 +12,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `PerpShock` takes the heat diffusivity of its electron energy equation as `κe`, and `LeroyBoundary`
+  takes the downstream electron pressure as `pe_down`.
 - Implicit Yee PEC cavities accept particle subcycles with rejecting or
   reflecting plates, on equal or unequal cells. Positions stay exact between legs and steps, and the
   contact limit covers all legs of an interval.
@@ -730,6 +732,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- The shock models no longer push ions with the resistive field. Friction with the electrons cancels
+  that force, and all Ohmic heat goes to the electrons. Shocks with resistivity change their results.
 - Ring collisions of the electromagnetic gyrokinetic slab exchange every pair they draw. Before,
   weights with many digits had nearly all pairs refused, because their momentum cannot be stored
   exactly. The receipt now holds its rounding. Checkpoints of these laws use schemas 30 to 34,
