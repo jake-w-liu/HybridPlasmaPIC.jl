@@ -151,10 +151,13 @@ function _face_euler!(
             cap_squared = cap_coefficient * ph^2 * temperature[hot]
             cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
             classical = mobility * delta
-            flux = _face_short(classical * cap / (cap + abs(classical)))
-            fraction = flux^2 / cap_squared
+            share = classical / (cap + abs(classical))
+            flux = _face_short(share * cap)
+            # A maximum does not grow with the number of faces, so its ratio stays exact. The
+            # transferred flux is this one rounded down.
+            fraction = share^2 * (cap^2 / cap_squared)
             fraction < 1 || error("face-conduction flux exceeded its hot-donor cap")
-            peak = max(peak, _face_short(fraction))
+            peak = max(peak, fraction)
             # Both cells use the same exact transfer before final pressure storage.
             transfer = row_scale * flux
             out[i] -= transfer
