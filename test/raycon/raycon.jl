@@ -226,8 +226,9 @@ end
     # must still take the same way as with a short first step.
     label(y) = solovev_flux(CMOD.eq, polar(CMOD.eq, y[1], y[2])...).sflx
     span, plane = 3e-2, zeros(2, 2)
-    for (s, kr) in ((0.4, -31.5), (0.9, -31.5), (0.9, 31.5))
-        start = launch_ray(CMOD; LAUNCH..., s, kr)
+    # The wave with a negative wave number travels inwards. The other one turns before the edge.
+    for kr in (-31.5, 31.5)
+        start = launch_ray(CMOD; LAUNCH..., kr)
         ray(; options...) =
             integrate_ray(CMOD, start, 0, span; detect_conversion = false, options...)
         wave(; options...) =
