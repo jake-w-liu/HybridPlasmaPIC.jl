@@ -45,7 +45,6 @@ struct ToroidalAnnulusStepReport{T}
     after::NTuple{3,_CompositeQ}
     stages::NTuple{4,ToroidalAnnulusStageReport{T}}
     endpoint::ToroidalAnnulusStageReport{T}
-    outward_work::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
@@ -60,7 +59,7 @@ Base.hash(report::ToroidalAnnulusStepReport, seed::UInt) =
 """
     ToroidalAnnulusHybridPIC(mesh, species; closure=EvolvingElectrons{T}(5/3),
         beta0=nothing, axisymmetric_equilibrium=nothing, pe0=nothing,
-        pressure_reservoir=(0,0), div_rtol=sqrt(eps(T)), div_atol=0,
+        pressure_reservoir=(nothing,nothing), div_rtol=sqrt(eps(T)), div_atol=0,
         refresh_rtol=sqrt(eps(T)), rf_heating=nothing, ion_rf_heating=nothing,
         particle_boundary=:reject, max_wall_contacts=4096,
         wall_temperature=nothing, wall_seed=nothing, wall_angular_velocity=nothing,
@@ -70,11 +69,11 @@ Coupled full-f ions, magnetic flux and adiabatic electron pressure on a
 positive-J annulus. The flux starts from `beta0`, or from the table
 `axisymmetric_equilibrium=(R=..., Z=..., psi=..., F=...)`, or else from the vacuum
 field `1/R`. The table can hold a `pressure` profile in place of `pe0`.
-Fixed electrical contacts and incoming pressure reservoirs
-have explicit measured work. Each pressure reservoir can be a nonnegative
-scalar, a face matrix, or a finite bath specified by
+Both walls conduct and keep their magnetic flux, and no electrons cross them.
+A wall exchanges heat with the electrons only if it has a pressure reservoir.
+This can be a nonnegative scalar, a face matrix, or a finite bath specified by
 `(number_density=..., heat_capacity=..., initial_temperature=...)`.
-Use `:initial_trace` for fixed incoming data from the two initial face traces.
+Use `:initial_trace` for the initial pressures on both walls.
 The `:specular`, `:thermal` and `:restitution`
 particle policies use a full material drift between two frozen-position
 collective source halves.
@@ -114,7 +113,6 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     step::Int
     last_dt::T
     initial_energy::_CompositeQ
-    outward_work::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
@@ -153,7 +151,6 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
         step::Int,
         last_dt::T,
         initial_energy::_CompositeQ,
-        outward_work::_CompositeQ,
         controller_work::_CompositeQ,
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
@@ -192,7 +189,6 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             step,
             last_dt,
             initial_energy,
-            outward_work,
             controller_work,
             stage_defect,
             rk_defect,
@@ -233,7 +229,7 @@ function _tah_configuration(st)
         shape = :complete_CIC_fold_x_periodic_turns,
         moments = :whole_collection_charge_cartesian_current,
         source_policy = :reject_underflowing_ohm_field,
-        boundary = :zero_tangential_covector_incoming_pressure_SAT_v1,
+        boundary = :conducting_faces_of_half_cells_v1,
         pressure_reservoir = map(_tah_pressure_reservoir_config, st.pressure_reservoir),
         normal_flux = st._normal_flux,
         sat_coefficient = 1,
@@ -252,7 +248,6 @@ function _tah_configuration(st)
             (
                 geometry = :elliptical_annulus_normalized_turns_sigma_minus_one,
                 metric = :reciprocal_elongation_full_gram_v1,
-                boundary = :normal_e_projection_incoming_pressure_sat_v1,
                 elongation = m.elongation,
             ),
         )
@@ -274,8 +269,6 @@ function _tah_configuration(st)
             (
                 geometry = geometry,
                 metric = metric,
-                boundary = _tah_orthogonal(m) ? config.boundary :
-                           :normal_e_projection_incoming_pressure_sat_v1,
                 elongation = m.elongation,
                 Z0 = m.Z0,
                 vertical_shift = m.vertical_shift,
@@ -359,16 +352,6 @@ function _tah_configuration(st)
     heat === nothing || (config = merge(config, (rf_heating = _tah_rf_config(heat),)))
     ions = st.ion_rf_heating
     return ions === nothing ? config : merge(config, (ion_rf_heating = _tah_ion_rf_config(ions),))
-end
-
-function _tah_normal_flux(st, beta)
-    mesh = st.mesh
-    for (face, side) in enumerate((1, mesh.n[1])), k = 1:mesh.n[3], j = 1:mesh.n[2]
-        index = j + (k - 1) * mesh.n[2]
-        _exact_rational(beta[1][side, j, k]) == _exact_rational(st._normal_flux[face][index]) ||
-            throw(ArgumentError("annular normal magnetic boundary data changed"))
-    end
-    return nothing
 end
 
 function _tah_stage_arrays(stage)
@@ -580,6 +563,7 @@ function _tah_reservoir_pressure(value::Real, ::Type{T}) where {T}
 end
 
 function _tah_reservoir_face(value, dims, ::Type{T}) where {T}
+    value === nothing && return nothing
     value isa Real && return _tah_reservoir_pressure(value, T)
     value isa NamedTuple && return _tah_pressure_bath(value, T)
     value isa AbstractMatrix || throw(
@@ -622,7 +606,7 @@ function ToroidalAnnulusHybridPIC(
     beta0 = nothing,
     axisymmetric_equilibrium = nothing,
     pe0 = nothing,
-    pressure_reservoir = (zero(T), zero(T)),
+    pressure_reservoir = (nothing, nothing),
     div_rtol = sqrt(eps(T)),
     div_atol = zero(T),
     refresh_rtol = sqrt(eps(T)),
@@ -771,7 +755,6 @@ function ToroidalAnnulusHybridPIC(
         zero(T),
         0,
         zero(T),
-        z,
         z,
         z,
         z,
@@ -961,9 +944,6 @@ function _tah_report_valid(report::ToroidalAnnulusStageReport{T}) where {T}
                 report.magnetic_power,
                 report.thermal_power,
                 report.pressure_work,
-                report.poynting...,
-                report.enthalpy...,
-                report.electric_controller...,
                 report.thermal_controller...,
                 report.lorentz_defect,
                 report.shape_defect,
@@ -983,13 +963,10 @@ function _tah_report_valid(report::ToroidalAnnulusStageReport{T}) where {T}
         report.lorentz_defect == report.kinetic_power - report.particle_work &&
         report.shape_defect == report.particle_work - report.grid_work &&
         report.ohm_defect ==
-        report.grid_work - report.current_work + report.pressure_work -
-        sum(report.electric_controller) &&
-        report.magnetic_defect ==
-        report.magnetic_power + report.current_work + sum(report.poynting) &&
+        report.grid_work - report.current_work + report.pressure_work &&
+        report.magnetic_defect == report.magnetic_power + report.current_work &&
         report.thermal_defect ==
-        report.thermal_power - sum(report.thermal_controller) - report.pressure_work +
-        sum(report.enthalpy) &&
+        report.thermal_power - sum(report.thermal_controller) - report.pressure_work &&
         report.balance_defect ==
         report.lorentz_defect +
         report.shape_defect +
@@ -1018,9 +995,7 @@ function _tah_step_report(
     endpoint,
     ion_work = zero(_CompositeQ),
 )
-    outward = _tah_integral(stages, h, r -> sum(r.poynting) + sum(r.enthalpy))
-    controller =
-        _tah_integral(stages, h, r -> sum(r.electric_controller) + sum(r.thermal_controller))
+    controller = _tah_integral(stages, h, r -> sum(r.thermal_controller))
     defect = _tah_integral(stages, h, r -> r.balance_defect)
     rk =
         sum(after) - sum(before) - ion_work -
@@ -1033,7 +1008,6 @@ function _tah_step_report(
         after,
         stages,
         endpoint,
-        outward,
         controller,
         defect,
         rk,
@@ -1069,10 +1043,10 @@ function _tah_step_valid(
     )
     all(
         name -> getfield(report, name) == getfield(expected, name),
-        (:outward_work, :controller_work, :stage_defect, :rk_defect),
+        (:controller_work, :stage_defect, :rk_defect),
     ) &&
-        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
-        ion_work == report.stage_defect + report.rk_defect ||
+        sum(report.after) - sum(report.before) - report.controller_work - ion_work ==
+        report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular complete step energy ledger is inconsistent"))
     return nothing
 end
@@ -1085,7 +1059,6 @@ function _tah_phase(
     count,
     h,
     initial,
-    outward,
     controller,
     defect,
     rk,
@@ -1114,12 +1087,12 @@ function _tah_phase(
         time >= 0 &&
         isfinite(h) &&
         h >= 0 &&
-        all(_sce_q_finite, (initial, outward, controller, defect, rk)) &&
+        all(_sce_q_finite, (initial, controller, defect, rk)) &&
         initial >= 0 &&
         endpoint isa ToroidalAnnulusStageReport{T} ||
         throw(ArgumentError("annular synchronous phase/accounting is invalid"))
     _tah_ion_rf_validate(st, ion_rf_phase, time, count, h)
-    energy - initial + outward - controller - _tah_material_energy(material_history) -
+    energy - initial - controller - _tah_material_energy(material_history) -
     _tah_ion_rf_stored(ion_rf_phase) == defect + rk ||
         throw(ArgumentError("annular synchronous energy ledger is inconsistent"))
     _tah_rf_phase(st, time, count, h, rf_elapsed, rf_opening)
@@ -1131,7 +1104,7 @@ function _tah_phase(
         _particle_stored_zero(time) &&
             _particle_stored_zero(h) &&
             report === nothing &&
-            all(iszero, (outward, controller, defect, rk)) ||
+            all(iszero, (controller, defect, rk)) ||
             throw(ArgumentError("unadvanced annular phase carries completed-step history"))
     else
         report_type = _tah_material_report_type(st, T)
@@ -1146,7 +1119,6 @@ function _tah_phase(
         if count == 1
             isequal(time, h) &&
                 sum(report.before) == initial &&
-                outward == report.outward_work &&
                 controller == report.controller_work &&
                 defect == report.stage_defect &&
                 rk == report.rk_defect ||
@@ -1198,7 +1170,6 @@ function _tah_ready(st, species)
     _tah_same_primary(st, species)
     material_history = st.material === nothing ? nothing : st.material.history
     _tah_material_positions(st, material_history, species)
-    _tah_normal_flux(st, st.beta)
     metric = _tah_metric(st.mesh)
     reservoirs = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
     _tah_phase(
@@ -1209,7 +1180,6 @@ function _tah_ready(st, species)
         st.step,
         st.last_dt,
         st.initial_energy,
-        st.outward_work,
         st.controller_work,
         st.stage_defect,
         st.rk_defect,
@@ -1228,7 +1198,6 @@ function _tah_ready(st, species)
         metric,
     )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
-    _tah_contact_fields(st, st.fields, metric)
     _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st, metric)
     return observed, metric
 end
@@ -1241,7 +1210,6 @@ function _tah_publish!(
     count,
     h,
     initial,
-    outward,
     controller,
     defect,
     rk,
@@ -1272,7 +1240,7 @@ function _tah_publish!(
     st._committed = stage
     st.work.endpoint = old
     st.time, st.step, st.last_dt = time, count, h
-    st.initial_energy, st.outward_work, st.controller_work = initial, outward, controller
+    st.initial_energy, st.controller_work = initial, controller
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
     st.rf_feedback = rf_feedback
@@ -1324,7 +1292,6 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             z,
             z,
             z,
-            z,
             nothing,
             endpoint,
             z;
@@ -1343,7 +1310,6 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             0,
             zero(T),
             initial,
-            z,
             z,
             z,
             z,
@@ -1412,8 +1378,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             endpoint,
             _tah_ion_rf_last_stored(ion_rf_phase),
         )
-        outward, controller =
-            st.outward_work + report.outward_work, st.controller_work + report.controller_work
+        controller = st.controller_work + report.controller_work
         defect, rk = st.stage_defect + report.stage_defect, st.rk_defect + report.rk_defect
         _tah_phase(
             st,
@@ -1423,7 +1388,6 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             count,
             h,
             st.initial_energy,
-            outward,
             controller,
             defect,
             rk,
@@ -1444,7 +1408,6 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             count,
             h,
             st.initial_energy,
-            outward,
             controller,
             defect,
             rk,

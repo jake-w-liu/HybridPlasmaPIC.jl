@@ -1,8 +1,8 @@
 """
     toroidal_annulus_diagnostics(state, species=state.owners)
 
-Detached physical reservoirs, source/flux/metric observations and actual signed
-contact/pressure-controller ledgers. Source review is not boundary stability,
+Detached physical reservoirs, source/flux/metric observations and the signed
+ledgers of the pressure reservoirs. Source review is not boundary stability,
 axis convergence, finite-step conservation or resource acceptance.
 """
 function toroidal_annulus_diagnostics(
@@ -132,11 +132,10 @@ function toroidal_annulus_diagnostics(
             snapshot_magnetic_energy = snapshot_magnetic,
             snapshot_metric_energy_defect = snapshot_magnetic - reservoirs[2],
             initial_energy = deepcopy(st.initial_energy),
-            cumulative_outward_work = deepcopy(st.outward_work),
             cumulative_controller_work = deepcopy(st.controller_work),
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
-            accounting_defect = energy - st.initial_energy + st.outward_work - st.controller_work - _tah_material_energy(material) -
+            accounting_defect = energy - st.initial_energy - st.controller_work - _tah_material_energy(material) -
                                 _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
                                 st.rk_defect,
             physical_volume = volume,
@@ -271,7 +270,7 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
     combined_initial = st.initial_energy + sum(initial)
     external_controller = st.controller_work - sum(cumulative)
     defect =
-        combined_energy - combined_initial + st.outward_work - external_controller -
+        combined_energy - combined_initial - external_controller -
         _tah_material_energy(material) - _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
         st.rk_defect
     return (

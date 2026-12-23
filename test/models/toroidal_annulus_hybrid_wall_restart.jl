@@ -77,7 +77,7 @@ end
         run =>
             "material endpoint duration differs" =>
                 st -> report!(st; endpoint = change(st.last_endpoint; dt = STEP / 2)),
-        run => "complete-step work receipt differs" => st -> report!(st; outward_work = 1),
+        run => "complete-step work receipt differs" => st -> report!(st; controller_work = 1),
         run =>
             "event count exceeds its contact budget" => st -> push!(events(st), events(st)[4]),
         run => "contains an unset event" => st -> report!(st; events = similar(events(st))),

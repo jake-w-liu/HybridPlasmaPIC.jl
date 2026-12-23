@@ -1,5 +1,5 @@
-# Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct, and
-# reservoirs feed electrons through them.
+# Ions, magnetic flux and electron pressure on the toroidal annulus. Both walls conduct and hold
+# back the electrons, which exchange heat with reservoirs there.
 using HybridPlasmaPIC, LinearAlgebra, Random, Test
 # The code of this file runs too rarely to be worth optimizing. Loops and vectors avoid compiled
 # code for each mesh, function and array type.
@@ -23,17 +23,19 @@ function outward(mesh, k)
     return (NODES[k][1] == 1 ? -1 : 1) * collect(Float64.(H._tah_area_vector(mesh, NODES[k])))
 end
 
-# The flux density J*dual*B of a magnetic field that is given in space.
-function flux(mesh, field)
+# The flux density J*dual*v of the vector v(k) at each node k.
+function density(mesh, v)
     metric = H._tah_metric(mesh)
-    beta = (zeros(3, 5, 3), zeros(3, 5, 3), zeros(3, 5, 3))
+    result = (zeros(3, 5, 3), zeros(3, 5, 3), zeros(3, 5, 3))
     for (k, node) in enumerate(NODES)
         section, turn = H._tah_node(metric, H._ExactNumber(), node)
-        along = H._tah_components(section.dual, turn, Q.(field(place(mesh, k)...)))
-        foreach(c -> beta[c][node] = section.J * along[c], 1:3)
+        along = H._tah_components(section.dual, turn, Q.(v(k)))
+        foreach(c -> result[c][node] = section.J * along[c], 1:3)
     end
-    return beta
+    return result
 end
+# That of a magnetic field that is given in space.
+flux(mesh, field) = density(mesh, k -> field(place(mesh, k)...))
 
 # This field has the current (0, 0, 1/4) and the divergence 1/16. Its products with the metric
 # are quadratic in r and have two harmonics, so the discrete curl and gradient are exact between
@@ -78,31 +80,41 @@ inflow(mesh, ue, wall) = [max(-dot(row(ue, k), outward(mesh, k)), 0) for k in wa
 
 # The derivative of the trigonometric interpolation between n angles.
 angular(n) = [j == k ? 0.0 : pi * (-1)^(j - k) / sinpi((j - k) / n) for j = 1:n, k = 1:n]
+const SLOPES = ([-4.0 4 0; -2 0 2; 0 -4 4], angular(5), angular(3))
+# Across the half cell of a wall, the slope of a quantity that vanishes on the face of the wall is
+# its mean value on the two nearest nodes over the thickness 1/8, with a sign.
+const CLOSED = ([4.0 4 0; -2 0 2; 0 -4 -4], SLOPES[2:3]...)
+# The derivative along the axis c.
+function slope(a, c, slopes)
+    result = zeros(45)
+    for k = 1:45, m = 1:size(slopes[c], 1)
+        other = CartesianIndex(ntuple(axis -> axis == c ? m : NODES[k][axis], 3))
+        result[k] += slopes[c][NODES[k][c], m] * a[other]
+    end
+    return result
+end
 
 @testset "Fields and powers follow from the ions, the flux and the pressure" begin
     mesh = annulus()
     st, ions = plasma(mesh)
     d, V = toroidal_annulus_diagnostics(st, ions), volumes(mesh)
-    (; n, Ji, ui, B, J, gradp, ue, Eohm, E, pe) = d.fields
+    (; n, Ji, ui, B, J, gradp, ue, E, Ecov, pe) = d.fields
     markers = map(collect(Iterators.product(1:30, ions))) do (i, p)
         x = to_cartesian(mesh, ntuple(c -> p.x[c][i], 3))
         (; p.q, p.m, w = p.weight[i], x = [x...], v = row(p.v, i), stamp = stamp(mesh, p, i))
     end
-    density = sum(s -> s.q * s.w * s.stamp, markers) ./ V
-    @test vec(n) ≈ density rtol = 1e-14
+    charge = sum(s -> s.q * s.w * s.stamp, markers) ./ V
+    @test vec(n) ≈ charge rtol = 1e-14
     for k = 1:45
         x, inside = place(mesh, k), NODES[k][1] == 2
         flow = sum(s -> s.q * s.w * s.stamp[k] * s.v, markers) / V[k]
         current = inside ? [0, 0, 1 / 4] : row(J, k)
         gradient = inside ? [x[1] / 32, x[2] / 32, 1 / 32] : row(gradp, k)
-        electrons = (flow - current) / density[k]
-        ohm = -cross(electrons, curled(x...)) - gradient / density[k]
-        normal = normalize(outward(mesh, k))
-        # Only the normal electric field remains on a conductor.
-        field = inside ? ohm : dot(ohm, normal) * normal
-        got = stack([row(a, k) for a in (Ji, ui, B, J, gradp, ue, Eohm, E)])
-        ion = flow / density[k]
-        @test got ≈ [flow ion curled(x...) current gradient electrons ohm field] atol = 1e-13
+        electrons = (flow - current) / charge[k]
+        ohm = -cross(electrons, curled(x...)) - gradient / charge[k]
+        got = stack([row(a, k) for a in (Ji, ui, B, J, gradp, ue, E)])
+        ion = flow / charge[k]
+        @test got ≈ [flow ion curled(x...) current gradient electrons ohm] atol = 1e-13
     end
 
     power, tolerance = d.last_endpoint, 1e-12
@@ -117,34 +129,46 @@ angular(n) = [j == k ? 0.0 : pi * (-1)^(j - k) / sinpi((j - k) / n) for j = 1:n,
     for (face, wall) in enumerate(WALLS)
         through(a) = [dot(row(a, k), outward(mesh, k)) for k in wall]
         entering = inflow(mesh, ue, wall)
-        controlled = [dot(row(Ji, k) - row(J, k), row(E, k) - row(Eohm, k)) for k in wall]
         @test power.nu[face] ≈ maximum(entering ./ V[wall]) rtol = tolerance
         source = dot(entering, targets[face] - pe[wall]) * 3 / 2
         @test power.thermal_controller[face] ≈ source rtol = tolerance
-        @test power.electric_controller[face] ≈ dot(V[wall], controlled) rtol = tolerance
-        # The field of a conductor is normal, so nothing radiates through it.
-        @test abs(power.poynting[face]) < tolerance
-        @test power.enthalpy[face] ≈ 5 / 2 * dot(pe[wall], through(ue)) rtol = tolerance
         @test trace.ion_charge[face] ≈ sum(through(Ji)) rtol = tolerance
         @test trace.total_current[face] ≈ sum(through(J)) atol = tolerance
         @test trace.electron_number[face] ≈ dot(n[wall], through(ue)) rtol = tolerance
         @test abs(trace.current_closure_defect[face]) < tolerance
     end
-    # With these powers each reservoir of energy balances.
+    # Nothing else passes through a wall, so with these powers each reservoir of energy balances.
     for name in propertynames(power)
         endswith(string(name), "defect") && @test abs(getproperty(power, name)) < tolerance
     end
-    slopes, divergence = ([-4.0 4 0; -2 0 2; 0 -4 4], angular(5), angular(3)), zeros(45)
-    for k = 1:45, c = 1:3, m = 1:size(slopes[c], 1)
-        other = CartesianIndex(ntuple(axis -> axis == c ? m : NODES[k][axis], 3))
-        divergence[k] += slopes[c][NODES[k][c], m] * d.beta[c][other]
-    end
-    J = [15 * V[k] / (NODES[k][1] == 2 ? 1 / 4 : 1 / 8) for k = 1:45]
-    @test power.divergence ≈ maximum(abs, divergence ./ J) rtol = tolerance
+    jacobian = [15 * V[k] / (NODES[k][1] == 2 ? 1 / 4 : 1 / 8) for k = 1:45]
+    divergence = sum(c -> slope(d.beta[c], c, SLOPES), 1:3) ./ jacobian
+    @test power.divergence ≈ maximum(abs, divergence) rtol = tolerance
     # The relative tolerance refers to the largest divergence of a flux of this size.
-    largest = sum(c -> opnorm(slopes[c], Inf) * maximum(abs, d.beta[c]), 1:3)
+    largest = sum(c -> opnorm(SLOPES[c], Inf) * maximum(abs, d.beta[c]), 1:3)
     relative = Float64(power.divergence_tolerance - 1) / sqrt(eps())
-    @test 1 <= relative * minimum(J) / largest <= 2
+    @test 1 <= relative * minimum(jacobian) / largest <= 2
+
+    # On the face of a wall the tangential field and the flux of the electrons vanish.
+    rates = st.work.endpoint_rate
+    # The rows of this matrix are the gradients of the coordinates, so the columns of its inverse
+    # are the directions along them.
+    units = [density(mesh, k -> [i == 1, i == 2, i == 3]) for i = 1:3]
+    gradients(k) = [units[i][c][k] / jacobian[k] for c = 1:3, i = 1:3]
+    along = stack(k -> inv(gradients(k))' * row(E, k), 1:45)
+    @test stack(k -> row(Ecov, k), 1:45) ≈ along atol = 1e-13
+    curl(a, b) = slope(Ecov[b], a, CLOSED) - slope(Ecov[a], b, CLOSED)
+    for (rate, (a, b)) in zip(rates.beta, ((2, 3), (3, 1), (1, 2)))
+        @test vec(rate) ≈ curl(a, b) atol = 1e-12
+    end
+    streams = density(mesh, k -> row(ue, k))
+    compression = sum(c -> slope(streams[c], c, CLOSED), 1:3) ./ jacobian
+    heated = zeros(45)
+    for (face, wall) in enumerate(WALLS)
+        heated[wall] = inflow(mesh, ue, wall) ./ V[wall] .* (targets[face] - pe[wall])
+    end
+    advected = [dot(row(ue, k), row(gradp, k)) for k = 1:45]
+    @test vec(rates.pe) ≈ heated - advected - 5 / 3 * vec(pe) .* compression atol = 1e-12
 
     exact(s) = Q(s.m) * Q(s.w)
     @test d.number == [sum(Q, p.weight) for p in ions] && d.charge == [1, 2] .* d.number
@@ -245,9 +269,7 @@ end
     report, first_step = st.last_report, half[1]
     d = toroidal_annulus_diagnostics(st, ions)
     @test (d.time, d.step, d.last_dt) == (h, 2, h / 2) && d.accounting_defect == 0
-    leaving(r) = sum(r.poynting) + sum(r.enthalpy)
-    controller(r) = sum(r.electric_controller) + sum(r.thermal_controller)
-    @test d.cumulative_outward_work == first_step.outward_work + integral(report, leaving)
+    controller(r) = sum(r.thermal_controller)
     @test d.cumulative_controller_work == first_step.controller_work + integral(report, controller)
     @test d.cumulative_stage_defect == first_step.stage_defect + report.stage_defect
     @test d.cumulative_rk_defect == first_step.rk_defect + report.rk_defect
@@ -263,9 +285,20 @@ end
     external = d.cumulative_controller_work - bath.cumulative_work_to_plasma[1]
     @test bath.cumulative_external_controller_work == external
     @test bath.combined_accounting_defect == 0
-    # A conducting wall keeps its normal flux.
-    normal = flux(annulus(), curled)[1]
-    @test all(wall -> st.beta[1][wall] == normal[wall], WALLS)
+    # The face of a conducting wall keeps its flux. The node there is a mean over half a cell. It
+    # follows the field, but neither its sum over the wall nor the divergence changes.
+    normal, start = flux(annulus(), curled)[1], first_step.last_report.stages[1]
+    @test all(face -> [d.normal_flux_data[face]...] == normal[WALLS[face]], 1:2)
+    @test all(wall -> maximum(abs, st.beta[1][wall] - normal[wall]) > 1e-4, WALLS)
+    @test all(wall -> sum(st.beta[1][wall]) ≈ sum(normal[wall]) rtol = 1e-13, WALLS)
+    @test d.last_endpoint.divergence ≈ start.divergence rtol = 1e-12
+end
+
+@testset "A wall without a reservoir exchanges no heat" begin
+    st, _ = plasma(; pressure_reservoir = (nothing, PROFILE))
+    (; nu, thermal_controller, balance_defect) = st.last_endpoint
+    @test nu[1] == thermal_controller[1] == 0 && nu[2] > 0
+    @test abs(balance_defect) < 1e-12
 end
 
 # In one very short step the plasma stays as it is, and RK4 multiplies the distance of the bath

@@ -6,7 +6,8 @@ end
 
 # All pairs of reservoirs share one model type. A type of its own for each pair would compile
 # init!, step! and the restart again, while a step looks up a reservoir once for each wall node.
-const _TAHReservoirs{T} = NTuple{2,Union{T,Matrix{T},_TAHPressureBath{T}}}
+# A wall without a reservoir exchanges no heat.
+const _TAHReservoirs{T} = NTuple{2,Union{Nothing,T,Matrix{T},_TAHPressureBath{T}}}
 
 const _TAHPressureBathEnergy = NTuple{2,_CompositeQ}
 

@@ -12,7 +12,6 @@ const _TAH_CHECKPOINT_KEYS = (
     :step,
     :last_dt,
     :initial_energy,
-    :outward_work,
     :controller_work,
     :stage_defect,
     :rk_defect,
@@ -21,61 +20,10 @@ const _TAH_CHECKPOINT_KEYS = (
 )
 const _TAH_RF_CHECKPOINT_KEYS = (_TAH_CHECKPOINT_KEYS..., :rf_elapsed)
 const _TAH_SCHEDULED_RF_CHECKPOINT_KEYS = (_TAH_RF_CHECKPOINT_KEYS..., :rf_opening)
-# Unscheduled schemas reach at most 4 + 28 + 24 = 56, so a scheduled RF
-# envelope adds 56 and its schemas (58 and above) stay disjoint.
-const _TAH_SCHEDULED_RF_SCHEMA_OFFSET = 56
-# Scheduled schemas reach at most 112. A bounded launch keeps the same
-# phase keys and uses a separate schema with its capacity in configuration.
-const _TAH_LIMITED_RF_SCHEMA_OFFSET = 112
-# All unshifted compositions fit in 1:224. Axis or shell offsets bind a new
-# physical geometry in both the raw checkpoint and run archive.
-const _TAH_SHIFTED_SCHEMA_OFFSET = 224
-# Radially displaced surfaces have separate major-radius centers and use a
-# disjoint range even when the vertical offset is zero.
-const _TAH_RADIAL_SHIFT_SCHEMA_OFFSET = 448
-# The prior combinations occupy at most schemas 1:672.
-const _TAH_RF_FEEDBACK_SCHEMA_OFFSET = 672
-# The largest previous combination adds 672 to a schema at most 672.
-const _TAH_PRESSURE_BATH_SCHEMA_OFFSET = 1344
-# The ion endpoint source adds an independent phase above all prior schemas.
-const _TAH_ION_RF_SCHEMA_OFFSET = 2688
-# The signed triangularity and curved radial levels bind their own geometry.
-const _TAH_TRIANGULAR_SCHEMA_OFFSET = 5376
-# Live ion Raycon profiles add a replay witness above all prescribed schemas.
-const _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET = 10752
-# Multispecies surface moments and the other-species absorption ledger have a separate witness.
-const _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET = 21504
-# One launch can have several distinct endpoint receivers and work witnesses.
-const _TAH_JOINT_ION_RF_SCHEMA_OFFSET = 43008
+# The saved configuration names the geometry, the walls and all sources. Earlier versions counted
+# such options in the schema, up to 86016.
+const _TAH_CHECKPOINT_SCHEMA = 86017
 const _TAH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
-
-function _tah_checkpoint_schema(st)
-    heat = st.rf_heating
-    base = (isone(st.mesh.elongation) ? 1 : 3) + (heat !== nothing)
-    _tah_rf_schedule(st) === nothing || (base += _TAH_SCHEDULED_RF_SCHEMA_OFFSET)
-    if heat !== nothing && heat.exposure_limit !== nothing
-        base += _TAH_LIMITED_RF_SCHEMA_OFFSET
-    end
-    if _tah_radially_shifted(st.mesh)
-        base += _TAH_RADIAL_SHIFT_SCHEMA_OFFSET
-    elseif _tah_vertically_shifted(st.mesh)
-        base += _TAH_SHIFTED_SCHEMA_OFFSET
-    end
-    _tah_rf_feedback(st) && (base += _TAH_RF_FEEDBACK_SCHEMA_OFFSET)
-    _tah_has_pressure_bath(st) && (base += _TAH_PRESSURE_BATH_SCHEMA_OFFSET)
-    st.ion_rf_heating === nothing || (base += _TAH_ION_RF_SCHEMA_OFFSET)
-    _tah_triangular(st.mesh) && (base += _TAH_TRIANGULAR_SCHEMA_OFFSET)
-    st.ion_rf_heating isa _TAHIonRFTraceSource && (base += _TAH_ION_RF_FEEDBACK_SCHEMA_OFFSET)
-    _tah_ion_rf_multi(st.ion_rf_heating) && (base += _TAH_MULTI_ION_RF_FEEDBACK_SCHEMA_OFFSET)
-    st.ion_rf_heating isa _TAHJointIonRFHeating && (base += _TAH_JOINT_ION_RF_SCHEMA_OFFSET)
-    _tah_profiled_pressure(st) && (base += 28)
-    mixed = _tah_mixed_walls(st)
-    mixed === nothing || return base + (_tah_mixed_rotating(mixed) ? 24 : 20)
-    _tah_restitution_enabled(st) && return base + 16
-    return base +
-           (_tah_thermal_enabled(st) ? 8 : 4 * (st.material !== nothing)) +
-           4 * _tah_rotating_thermal(st)
-end
 
 # A saved state has a type of its own for each mesh, number of markers and set of options.
 # Without @nospecialize, each of these types would compile the checks and the restart again.
@@ -209,7 +157,7 @@ function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridP
     ions && (phase_keys = (phase_keys..., :ion_rf_phase))
     _tah_checkpoint_keys(saved, material ? (phase_keys..., :material_history) : phase_keys)
     saved.integrator === :toroidal_annulus_hybrid &&
-        saved.schema === _tah_checkpoint_schema(st) &&
+        saved.schema === _TAH_CHECKPOINT_SCHEMA &&
         saved.phase === :synchronous_integer &&
         saved.initialized === true ||
         throw(ArgumentError("unsupported annular checkpoint family/schema/phase"))
@@ -235,7 +183,6 @@ function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridP
             _sce_q_finite,
             (
                 saved.initial_energy,
-                saved.outward_work,
                 saved.controller_work,
                 saved.stage_defect,
                 saved.rk_defect,
@@ -290,9 +237,7 @@ function _tah_validate_checkpoint_locked(
     st::ToroidalAnnulusHybridPIC{T},
 ) where {T}
     populations = _tah_checkpoint_layout(saved, st)
-    _tah_normal_flux(st, saved.beta)
     metric = _tah_metric(st.mesh)
-    _tah_contact_fields(st, saved.fields, metric)
     reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe, metric)
     rf_elapsed = _tah_checkpoint_entry(saved, :rf_elapsed, zero(_CompositeQ))
     pressure_bath = _tah_checkpoint_entry(saved, :pressure_bath, nothing)
@@ -305,7 +250,6 @@ function _tah_validate_checkpoint_locked(
         saved.step,
         saved.last_dt,
         saved.initial_energy,
-        saved.outward_work,
         saved.controller_work,
         saved.stage_defect,
         saved.rk_defect,
@@ -366,7 +310,7 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
     rf = st.rf_heating !== nothing
     state = (
         integrator = :toroidal_annulus_hybrid,
-        schema = _tah_checkpoint_schema(st),
+        schema = _TAH_CHECKPOINT_SCHEMA,
         configuration = st._configuration,
         phase = :synchronous_integer,
         initialized = st.initialized,
@@ -380,7 +324,6 @@ function _tah_checkpoint_snapshot_locked(st::ToroidalAnnulusHybridPIC, species)
         step = st.step,
         last_dt = st.last_dt,
         initial_energy = st.initial_energy,
-        outward_work = st.outward_work,
         controller_work = st.controller_work,
         stage_defect = st.stage_defect,
         rk_defect = st.rk_defect,
@@ -417,7 +360,6 @@ function _tah_restore_checkpoint_locked!(
         saved.step,
         saved.last_dt,
         saved.initial_energy,
-        saved.outward_work,
         saved.controller_work,
         saved.stage_defect,
         saved.rk_defect,
@@ -495,19 +437,19 @@ function archive_run(
     rng_seed::Integer = 0,
     normalization::AbstractString = "Omega_ci; toroidal annulus logical x, Cartesian v; e=mu0=1",
     boundary_desc::AbstractString = if st.material === nothing
-        "equipotential contacts; incoming electron-pressure reservoirs; stage-domain ions"
+        "conducting walls; electron-pressure reservoirs; stage-domain ions"
     elseif _tah_mixed_rotating(_tah_mixed_walls(st))
-        "equipotential contacts; incoming pressure reservoirs; independent rotating ion wall laws"
+        "conducting walls; electron-pressure reservoirs; independent rotating ion wall laws"
     elseif _tah_mixed_walls(st) !== nothing
-        "equipotential contacts; incoming pressure reservoirs; independent stationary ion wall laws"
+        "conducting walls; electron-pressure reservoirs; independent stationary ion wall laws"
     elseif _tah_rotating_thermal(st)
-        "equipotential contacts; incoming pressure reservoirs; rotating diffuse thermal ions"
+        "conducting walls; electron-pressure reservoirs; rotating diffuse thermal ions"
     elseif _tah_thermal_enabled(st)
-        "equipotential contacts; incoming electron-pressure reservoirs; diffuse thermal ions"
+        "conducting walls; electron-pressure reservoirs; diffuse thermal ions"
     elseif _tah_restitution_enabled(st)
-        "equipotential contacts; incoming pressure reservoirs; stationary ion restitution"
+        "conducting walls; electron-pressure reservoirs; stationary ion restitution"
     else
-        "equipotential contacts; incoming electron-pressure reservoirs; stationary specular ions"
+        "conducting walls; electron-pressure reservoirs; stationary specular ions"
     end,
     kwargs...,
 )

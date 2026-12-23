@@ -150,10 +150,8 @@ end
         "values/provenance changed; call init!" => (_, ions) -> ions[1].id[1] += 1,
         "turns must be half-open" =>
             (st, ions) -> ions[1].x[2][1] = st._committed.species[1].x[2][1] = 1,
-        "normal magnetic boundary data changed" =>
-            (st, _) -> st.beta[1][1] = st._committed.beta[1][1] = 1,
         "synchronous phase/accounting is invalid" => (st, _) -> st.time = NaN,
-        "synchronous energy ledger is inconsistent" => (st, _) -> st.outward_work += 1,
+        "synchronous energy ledger is inconsistent" => (st, _) -> st.controller_work += 1,
         "inconsistent source/work/admission" =>
             (st, _) -> st.last_endpoint = change(st.last_endpoint; lorentz_defect = 1),
         "endpoint duration differs" => (st, _) -> st.last_dt *= 2,
@@ -162,7 +160,7 @@ end
         "report has invalid phase/reservoirs" => (st, _) -> report!(st; step = 2),
         "stage durations differ" => (st, _) -> stage!(st; dt = STEP / 2),
         "inconsistent source/work/admission" => (st, _) -> stage!(st; lorentz_defect = 1),
-        "complete step energy ledger" => (st, _) -> report!(st; outward_work = 1),
+        "complete step energy ledger" => (st, _) -> report!(st; controller_work = 1),
         "report differs from its current primary" =>
             (st, _) -> report!(st; endpoint = st.last_report.stages[1]),
         "first completed interval/history" =>
@@ -173,9 +171,7 @@ end
         "fixed annular pressure reservoir carries" => (st, _) -> bath!(st; energy = (4, 1)),
         "source/pressure field differs" => (st, _) -> st.fields.n[1] *= 2,
         "failed its relative refresh gate" => (st, _) -> st.fields.B[1][1] += 1,
-        "covectors must be stored zero" => (st, _) -> st.fields.Ecov[2][1] = 1e-300,
-        "contact powers/relaxation differ" =>
-            (st, _) -> shift!(st, :poynting, :magnetic_defect, :balance_defect),
+        "contact powers/relaxation differ" => (st, _) -> shift!(st, :nu),
         "divergence source allowance" => (st, _) -> shift!(st, :divergence_tolerance),
         "power/defect failed its source-work" =>
             (st, _) -> shift!(st, :kinetic_power, :lorentz_defect, :balance_defect),
@@ -195,7 +191,8 @@ end
     starts = (
         "positive q/m and nonnegative weights" => (_, ions) -> ions[1].v[1][1] = NaN,
         "primary field/pressure stage is invalid" => (st, _) -> st.fields.pe[1] = -1,
-        "normal magnetic boundary data changed" => (st, _) -> st.beta[1][1] += 1,
+        # A uniform flux has no divergence, but the faces of the walls keep theirs.
+        "physical-divergence gate" => (st, _) -> st.beta[1] .+= 1,
         "Ohm field is not finite" => (st, ions) -> scale!(st, ions, 1e200),
         "Ohm field underflows as a whole" =>
             (st, ions) -> (st.fields.pe .= 0; scale!(st, ions, 1e-160)),
@@ -251,13 +248,12 @@ end
         "require finite matching arrays" => s -> (s.fields.ninv[1] = 0; s),
         "require finite matching arrays" => s -> (s.fields.pe[1] = -1; s),
         "geometry roles overlap" => s -> merge(s, ions(s; x = s.species[1].x[[1, 2, 2]])),
-        "normal magnetic boundary data changed" => s -> (s.beta[1][1] += 1; s),
         "retains live mutable storage" => s -> merge(s, (; st.last_report)),
         "overlaps live public/private" => s -> merge(s, (; beta = (alias, s.beta[2:3]...))),
-        "reconstruction failed its relative gate" => s -> (s.fields.E[1][1] += 1; s),
-        "failed its relative refresh gate" => s -> (s.fields.E[1][2] += 1; s),
+        "failed its relative refresh gate" => s -> (s.fields.E[1][1] += 1; s),
+        "synchronous energy ledger is inconsistent" => s -> (s.beta[1][1] += 1; s),
         "synchronous energy ledger is inconsistent" =>
-            s -> merge(s, (; outward_work = s.outward_work + 1)),
+            s -> merge(s, (; controller_work = s.controller_work + 1)),
         "divergence source allowance" => wider,
     )
     for (message, damage) in damages
@@ -276,23 +272,13 @@ end
     @test isempty(differences(saved_state(st), before))
 end
 
-@testset "A state names its shape and fits only an equal model" begin
-    # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. The profile adds 28 and the bath 1344.
-    @test H._tah_checkpoint_schema(first(plasma())) == 1 + 28 + 1344
-    shapes = (
-        (; elongation = 1.5) => 3,
-        (; Z0 = 0.5) => 225,
-        (; vertical_shift = 0.25) => 225,
-        (; radial_shift = 0.25) => 449,
-        (; triangularity = 0.25) => 5377,
-    )
+@testset "A state fits only an equal model" begin
     # With equal weights the models differ only in their settings.
     model(; options...) = first(plasma(; uniform = true, options...))
-    settings = Any[]
-    for (shape, number) in shapes
-        st, other = model(; shape), model(; shape = map(x -> x + 1 / 16, shape))
-        @test H._tah_checkpoint_schema(st) == number + 28 + 1344
-        push!(settings, st._configuration, other._configuration)
+    settings = Any[model()._configuration]
+    for name in keys(SHAPE), shift in (0, 1 / 16)
+        shape = NamedTuple{(name,)}((SHAPE[name] + shift,))
+        push!(settings, model(; shape)._configuration)
     end
     @test allunique(settings)
     state = H._checkpoint_state(init!(model(; shape = SHAPE)))
@@ -307,6 +293,7 @@ end
         (; pressure_reservoir = ((; BATH..., heat_capacity = 1.0), PROFILE)),
         (; pressure_reservoir = ((; BATH..., initial_temperature = 0.5), PROFILE)),
         (; pressure_reservoir = (BATH, 2 .* PROFILE)),
+        (; pressure_reservoir = (BATH, nothing)),
     )
     for setting in changes
         other = model(; shape = SHAPE, setting...)
@@ -335,12 +322,14 @@ end
     pressure = (psi = [-1.0, 1.0], values = [0.5, 0.5])
     equilibrium = (; R = [1.0, 5.0], Z = [-2.0, 2.0], psi = zeros(2, 2), F = 1.0, pressure)
     imported, default = build(; axisymmetric_equilibrium = equilibrium)(), build()()
-    @test imported.beta == default.beta == vacuum && default.pressure_reservoir == (0, 0)
+    @test imported.beta == default.beta == vacuum
+    @test default.pressure_reservoir == (nothing, nothing)
     @test all(==(0.5), imported.fields.pe) && all(==(0.0), default.fields.pe)
     @test build(; pe0 = zeros(3, 5, 3))().fields.pe == default.fields.pe
     @test build(; div_rtol = 0.0, div_atol = 1.0)().div_atol == 1
     pe = reshape(collect(1.0:45.0), 3, 5, 3)
     @test reservoirs(:initial_trace, pe) == (pe[1, :, :], pe[3, :, :])
+    @test reservoirs((nothing, 0.5)) == (nothing, 0.5)
     check_inputs(
         "requires grid-precision EvolvingElectrons" =>
             build(; closure = EvolvingElectrons{Float32}(2)),

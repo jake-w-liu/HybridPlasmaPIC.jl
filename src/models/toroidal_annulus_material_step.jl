@@ -134,7 +134,6 @@ struct _TAHThermalMaterialStepReport{T}
     endpoint::ToroidalAnnulusStageReport{T}
     events::Vector{_TAHThermalMaterialWallEvent{T}}
     wall::_TAHThermalWallTotals
-    outward_work::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
@@ -149,7 +148,6 @@ struct _TAHThermalMaterialStepReport{T}
         endpoint::ToroidalAnnulusStageReport{T},
         events::Vector{_TAHThermalMaterialWallEvent{T}},
         wall::_TAHThermalWallTotals,
-        outward_work::_CompositeQ,
         controller_work::_CompositeQ,
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
@@ -164,7 +162,6 @@ struct _TAHThermalMaterialStepReport{T}
             endpoint,
             events,
             wall,
-            outward_work,
             controller_work,
             stage_defect,
             rk_defect,
@@ -182,7 +179,6 @@ struct _TAHMaterialStepReport{T}
     endpoint::ToroidalAnnulusStageReport{T}
     events::Vector{_TAHMaterialWallEvent{T}}
     wall::_TAHMaterialWallTotals
-    outward_work::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
@@ -197,7 +193,6 @@ struct _TAHMaterialStepReport{T}
         endpoint::ToroidalAnnulusStageReport{T},
         events::Vector{_TAHMaterialWallEvent{T}},
         wall::_TAHMaterialWallTotals,
-        outward_work::_CompositeQ,
         controller_work::_CompositeQ,
         stage_defect::_CompositeQ,
         rk_defect::_CompositeQ,
@@ -212,7 +207,6 @@ struct _TAHMaterialStepReport{T}
             endpoint,
             events,
             wall,
-            outward_work,
             controller_work,
             stage_defect,
             rk_defect,
@@ -230,7 +224,6 @@ struct _TAHRotatingMaterialStepReport{T}
     endpoint::ToroidalAnnulusStageReport{T}
     events::Vector{_TAHThermalMaterialWallEvent{T}}
     wall::_TAHRotatingWallTotals
-    outward_work::_CompositeQ
     controller_work::_CompositeQ
     stage_defect::_CompositeQ
     rk_defect::_CompositeQ
@@ -762,12 +755,11 @@ function _tah_material_report(
 ) where {T}
     half = _tah_material_half_time(h)
     integrate(value) = _tah_integral(stages[1], half, value) + _tah_integral(stages[2], half, value)
-    outward = integrate(r -> sum(r.poynting) + sum(r.enthalpy))
-    controller = integrate(r -> sum(r.electric_controller) + sum(r.thermal_controller))
+    controller = integrate(r -> sum(r.thermal_controller))
     defect = integrate(r -> r.balance_defect)
     powers = integrate(r -> r.kinetic_power + r.magnetic_power + r.thermal_power)
     rk = sum(after) - sum(before) - _tah_wall_energy(wall) - ion_work - powers
-    work = (outward, controller, defect, rk)
+    work = (controller, defect, rk)
     if wall isa _TAHMaterialWallTotals
         events isa Vector{_TAHMaterialWallEvent{T}} ||
             throw(ArgumentError("annular material events differ from their wall receipt"))
@@ -843,9 +835,9 @@ function _tah_step_valid(report::_TAHMaterialReport, time, count, h, ion_work = 
     )
     all(
         name -> getfield(report, name) == getfield(expected, name),
-        (:outward_work, :controller_work, :stage_defect, :rk_defect),
+        (:controller_work, :stage_defect, :rk_defect),
     ) &&
-        sum(report.after) - sum(report.before) + report.outward_work - report.controller_work -
+        sum(report.after) - sum(report.before) - report.controller_work -
         _tah_wall_energy(report.wall) - ion_work == report.stage_defect + report.rk_defect ||
         throw(ArgumentError("annular material complete-step work receipt differs"))
     return nothing
@@ -1017,7 +1009,6 @@ function _tah_material_advance!(st, species, h, time, count, metric)
         wall,
         _tah_ion_rf_last_stored(ion_rf_phase),
     )
-    outward = st.outward_work + report.outward_work
     controller = st.controller_work + report.controller_work
     defect = st.stage_defect + report.stage_defect
     rk = st.rk_defect + report.rk_defect
@@ -1029,7 +1020,6 @@ function _tah_material_advance!(st, species, h, time, count, metric)
         count,
         h,
         st.initial_energy,
-        outward,
         controller,
         defect,
         rk,
@@ -1051,7 +1041,6 @@ function _tah_material_advance!(st, species, h, time, count, metric)
         count,
         h,
         st.initial_energy,
-        outward,
         controller,
         defect,
         rk,

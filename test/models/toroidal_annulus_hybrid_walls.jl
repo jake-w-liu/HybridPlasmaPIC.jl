@@ -107,33 +107,28 @@ end
     @test [p.v[c][18] for c = 1:3] ≈ [real(sent), imag(sent), vz] rtol = 1e-14
 end
 
-@testset "A state names its walls and fits only equal ones" begin
+@testset "Each choice of walls has a configuration of its own" begin
     laws(; options...) = (; MIXED..., wall_laws = merge(MIXED.wall_laws, values(options)))
-    # The table in docs/TOROIDAL_ANNULUS_HYBRID.md. This section adds 3 + 448 + 5376.
     policies = (
-        (;) => 0,
-        (; particle_boundary = :specular) => 4,
-        (; particle_boundary = :specular, max_wall_contacts = 0) => 4,
-        PASSIVE => 16,
-        (; PASSIVE..., wall_restitution = (0.75, 0.5)) => 16,
-        RESTING => 8,
-        (; RESTING..., wall_temperature = (1 / 32, 1 / 16)) => 8,
-        (; RESTING..., wall_seed = 8) => 8,
-        THERMAL => 12,
-        (; THERMAL..., wall_angular_velocity = (0.0, 1 / 8)) => 12,
-        MIXED => 24,
-        laws(; inner = :specular) => 24,
-        laws(; outer = (; MIXED.wall_laws.outer..., seed = 8)) => 24,
-        laws(; outer = (; law = :thermal, temperature = 1 / 32, seed = 7)) => 20,
-        ELASTIC => 20,
-        TWIN => 20,
+        (;),
+        (; particle_boundary = :specular),
+        (; particle_boundary = :specular, max_wall_contacts = 0),
+        PASSIVE,
+        (; PASSIVE..., wall_restitution = (0.75, 0.5)),
+        RESTING,
+        (; RESTING..., wall_temperature = (1 / 32, 1 / 16)),
+        (; RESTING..., wall_seed = 8),
+        THERMAL,
+        (; THERMAL..., wall_angular_velocity = (0.0, 1 / 8)),
+        MIXED,
+        laws(; inner = :specular),
+        laws(; outer = (; MIXED.wall_laws.outer..., seed = 8)),
+        laws(; outer = (; law = :thermal, temperature = 1 / 32, seed = 7)),
+        ELASTIC,
+        TWIN,
     )
     settings = Any[]
-    for (options, number) in policies
-        st, _ = plasma(1 / 4; options...)
-        @test H._tah_checkpoint_schema(st) == 3 + 448 + 5376 + number
-        push!(settings, st._configuration)
-    end
+    foreach(options -> push!(settings, first(plasma(1 / 4; options...))._configuration), policies)
     @test allunique(settings)
 end
 

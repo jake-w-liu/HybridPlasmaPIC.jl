@@ -5,8 +5,7 @@
 #
 #   julia --threads=1 --project=. benchmark/annulus_step.jl BASELINE
 #
-# The baseline of the recorded results is 982ed8d5, which forms every nodal field from rational
-# numbers. Times are observations without a gate. Both revisions must reach the same bits, and the
+# Times are observations without a gate. Both revisions must reach the same bits, and the
 # exact energy reports of their steps must agree. A last process prints a sampled profile of
 # the current revision for each section.
 using Profile, Serialization

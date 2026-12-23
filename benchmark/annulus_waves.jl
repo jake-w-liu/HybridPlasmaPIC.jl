@@ -4,9 +4,11 @@
 #
 # Cold ions fill the annulus with a uniform density and a uniform electron pressure in the field
 # of a current on the axis. This state is steady. Small random velocities then excite every wave
-# of the mesh. The walls receive no energy, so the waves must not grow: the script fails if the
+# of the mesh. Nothing passes through the walls, so the waves must not grow: the script fails if the
 # kinetic energy of the ions in the last quarter of a run exceeds the largest one in the first
 # quarter by more than a tenth. The rates are those of the amplitude in inverse gyrofrequencies.
+# At c86e2ddf the walls still removed the tangential field at their nodes instead of their faces.
+# The energies then grew by the factors 11, 367, 6620 and 15200, with the rates 0.08 to 0.64.
 using HybridPlasmaPIC, Printf, Random
 
 const SHAPED = (elongation = 1.5, radial_shift = 0.1, triangularity = 0.2)
@@ -29,7 +31,6 @@ function plasma((; cells, pressure, section))
         [ions];
         beta0 = toroidal_annulus_vacuum_flux(mesh; strength = 4.0),
         pe0 = fill(pressure, cells),
-        pressure_reservoir = (pressure, pressure),
     )
     init!(st, st.owners)
     return st
