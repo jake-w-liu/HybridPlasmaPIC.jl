@@ -218,8 +218,8 @@ function _validate_empic_event_checkpoint(
         throw(ArgumentError("checkpoint persistent field inventory differs"))
     _validate_checkpoint_fields(s.fields, _empic_event_fields(st))
     for value in values(s.fields), array in (value isa Tuple ? value : (value,))
-        array isa Array{T,D} && all(isfinite, array) ||
-            throw(ArgumentError("checkpoint persistent fields require finite ordinary grid arrays"))
+        array isa Array{T,D} ||
+            throw(ArgumentError("checkpoint persistent fields require ordinary grid arrays"))
     end
     _empic_event_checkpoint_proposal_layout(s.event_proposal, T)
     phase = _empic_event_checkpoint_phase(s.event_phase, T)

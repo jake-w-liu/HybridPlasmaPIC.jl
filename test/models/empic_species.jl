@@ -348,7 +348,7 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
-            "finite ordinary grid arrays" => put(E -> NaN * E, :fields, :E, 1),
+            "ordinary grid arrays" => put(E -> view(E, :, :, :), :fields, :E, 1),
             "report layout differs" => put(add(; remark = 1), :event_phase, :report),
             "report initial phase differs" =>
                 put(NaN, :event_phase, :report, :initial, :interval, 1),
@@ -555,5 +555,5 @@ end
     step_empic!(level, species, 2.0^-10)
     @test level.time[] == 2.0^-10
     hyper = FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0))
-    check_inputs("supports D = 1, 2, or 3" => () -> EMPIC(hyper, [ParticleSet{4,Float64}(1)]))
+    check_inputs("supports D = 1, 2, or 3" => () -> EMPIC(hyper, ParticleSet{4,Float64}[]))
 end
