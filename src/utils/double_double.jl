@@ -66,6 +66,7 @@ end
     return rest < y ? rest : zero(rest)
 end
 
+_exact_rational(x::_DoubleDouble) = sum(_exact_rational, x.value)
 @inline _from_exact(::Type{T}, x::_DoubleDouble) where {T<:Union{Float32,Float64}} = T(x.value[1])
 # Integers near a number: unbounded for a fraction, and Int for a double-double.
 _floor_integer(x::Rational{BigInt}) = floor(BigInt, x)

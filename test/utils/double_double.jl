@@ -6,7 +6,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const Q = Rational{BigInt}
 const Double = H._DoubleDouble
-exactly(x) = Q(x.value[1]) + Q(x.value[2])
+exactly(x) = H._exact_rational(x)
 
 @testset "Each operation keeps about 103 bits" begin
     rng, unit = Xoshiro(139), 1 // big(2)^103
@@ -34,6 +34,7 @@ end
     end
     @test abs(exactly(Double(1 // 3)) - 1 // 3) <= 1 // big(2)^107
     @test H._number_maker(Double)(1 // 4) == Double(0.25)
+    @test exactly(Double((1.0, 0x1p-80))) == 1 + 1 // big(2)^80
     @test exactly(Double(3.0)^2) == 9
     @test exactly(Double(3.0)^4) == 81
     @test !isfinite(Double(big(10) // 1 * big(10)^400))

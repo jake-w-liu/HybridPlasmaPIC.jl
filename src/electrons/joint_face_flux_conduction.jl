@@ -23,7 +23,7 @@ function _joint_temperature_scale(temperature, reference, ::Type{T}) where {T}
     temperature >= reference && return one(_HeatFluxQ)
     iszero(temperature) && return zero(_HeatFluxQ)
     ratio = temperature / reference
-    return ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown)
+    return _face_short(ratio^2 * _scaled_positive_rational_root(T, ratio, RoundDown))
 end
 
 function _joint_sample!(
@@ -47,18 +47,23 @@ function _joint_sample!(
         factor = _joint_temperature_scale(center, reference, T)
         field = iszero(contrast) ? (z, z, z) : map(a -> Q(a[I]), magnetic)
         norm_squared = sum(abs2, field)
-        anisotropy = iszero(norm_squared) ? z : contrast / (norm_squared + field_scale_squared)
+        anisotropy =
+            iszero(norm_squared) ? z :
+            _face_short(contrast / (norm_squared + field_scale_squared))
         base = parallel - anisotropy * norm_squared
         for (sample, orientation) in zip(samples, (-1, 1))
             nodes = ntuple(d -> _joint_face_neighbor(I, d, orientation, count), dimensions)
             neighbors = map(J -> temperature[J], nodes)
             weights = map(neighbors) do other
-                iszero(center) || iszero(other) ? z : 2 * center * other / (center + other)
+                iszero(center) || iszero(other) ? z :
+                _face_short(2 * center * other / (center + other))
             end
             gradient = ntuple(dimensions) do d
                 other = neighbors[d]
                 iszero(weights[d]) || count[d] == 1 ? z :
-                (2 * orientation) * (other - center) * inverse_spacing[d] / (center + other)
+                _face_short(
+                    (2 * orientation) * (other - center) * inverse_spacing[d] / (center + other),
+                )
             end
             projection = iszero(anisotropy) ? z : sum(d -> field[d] * gradient[d], 1:length(count))
             for d in eachindex(sample)
@@ -78,6 +83,7 @@ function _joint_sample!(
                     weights[d] *
                     (base * gradient[d] + anisotropy * field[d] * projection) / 2
                 end
+                flux = _face_short(flux)
                 sample[d][I] = flux
                 if !iszero(flux)
                     donor = flux > 0 ? J : I
@@ -111,7 +117,7 @@ function _joint_limit_samples!(
         cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
         demand = _scaled_positive_rational_root(T, demand_squared, RoundUp)
         drain = scale * sum(d -> outgoing[d][I] * inverse_spacing[d], eachindex(outgoing))
-        limiter[I] = min(cap / (cap + demand), p / (2 * drain))
+        limiter[I] = _face_short(min(cap / (cap + demand), p / (2 * drain)))
     end
     return nothing
 end
@@ -142,20 +148,22 @@ end
 
 function _joint_entropy_balance!(out, input, density)
     all(p -> !iszero(p), input) || return one(_HeatFluxQ)
-    linear = quadratic = zero(_HeatFluxQ)
+    linear = quadratic = magnitude = zero(_HeatFluxQ)
     for i in eachindex(out, input, density)
         p = _face_exact(input[i])
-        relative = (out[i] - p) / p
-        relative >= -1 // 2 || error("joint conduction exceeded its pressure budget")
+        relative = _face_short((out[i] - p) / p)
         n = _exact_rational(density[i])
         linear += n * relative
         quadratic += n * relative^2
+        magnitude += n * abs(relative)
     end
-    linear >= 0 || error("joint conduction instantaneous entropy is negative")
-    linear >= quadratic && return one(_HeatFluxQ)
+    # Far above the rounding to 128 bits and far below the entropy of any stored difference.
+    slack = _exact_binary_scale(magnitude, -110)
+    linear >= -slack || error("joint conduction instantaneous entropy is negative")
+    linear - slack >= quadratic + slack && return one(_HeatFluxQ)
     # For r >= -1/2, log(1+r) >= r-r². Applying the same factor to all
     # transfers preserves conservation and reduces the realized donor cap.
-    factor = linear / quadratic
+    factor = _face_short(max(linear - slack, zero(slack)) / (quadratic + slack))
     for i in eachindex(out, input)
         p = _face_exact(input[i])
         out[i] = p + factor * (out[i] - p)
@@ -181,7 +189,7 @@ function _face_conduction_euler!(
     for i in eachindex(out, input, density)
         p = _face_exact(input[i])
         out[i] = p
-        temperature[i] = p / Q(density[i])
+        temperature[i] = _face_short(p / Q(density[i]))
     end
     inverse_spacing = map(inv, spacing)
     parallel = Q(c.κ_parallel)
@@ -220,8 +228,8 @@ function _face_conduction_euler!(
         iszero(outgoing_squared) && continue
         fraction = outgoing_squared / (cap_coefficient * p^2 * temperature[I])
         fraction < 1 || error("joint conductive flux exceeded its donor cap")
-        peak = max(peak, fraction)
+        peak = max(peak, _face_short(fraction))
     end
     entropy_factor = _joint_entropy_balance!(out, input, density)
-    return peak * entropy_factor^2
+    return _face_short(peak * entropy_factor^2)
 end

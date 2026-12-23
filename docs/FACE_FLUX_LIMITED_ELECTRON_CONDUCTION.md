@@ -49,8 +49,10 @@ strictly below its hot-side cap. Each face is capped independently.
 Each magnetic subcycle `h = dt/NB` is a Strang split: a conduction map of
 width `h/2`, the usual coupled B/pressure RK4 step, then another `h/2`
 conduction map. Each conduction map is a two-stage SSPRK2 step that uses the
-midpoint density and recomputes `Θ` and the hot donor at each stage. Its
-arithmetic is exact; only the final pressure is rounded.
+midpoint density and recomputes `Θ` and the hot donor at each stage.
+Temperatures, fluxes and limits are rounded toward zero to 128 bits. All later
+sums are exact, so both cells of a face take the same transfer. The final
+pressure is rounded to its storage type.
 
 The isolated conduction step requires
 
@@ -59,9 +61,9 @@ h (γ−1) κ Σ_d 1/dx[d]² / min(n) < 1
 ```
 
 Under this bound each Euler stage is a density-weighted convex combination of
-neighbouring temperatures. In exact arithmetic the map therefore conserves
-thermal energy, keeps pressure nonnegative and stays within the initial
-temperature range. Rounding the final pressure gives a small signed energy
+neighbouring temperatures. Before the final rounding the map therefore conserves
+thermal energy exactly, keeps pressure nonnegative and stays within the initial
+temperature range up to the 128-bit rounding. Rounding the final pressure gives a small signed energy
 defect, which is reported. A positive cell stays positive after rounding.
 Singleton axes transfer nothing but are still counted in the bound.
 
@@ -74,8 +76,8 @@ order of the full particle–field scheme.
 ## Entropy, diagnostics and restart
 
 For positive pressure the conductive entropy at fixed density is
-`prod(dx) Σ n log Θ / (γ−1)`. Each exact Euler stage, and so the SSPRK2 map,
-cannot decrease it. A map that starts with a cold cell begins at entropy
+`prod(dx) Σ n log Θ / (γ−1)`. Each Euler stage, and so the SSPRK2 map,
+cannot decrease it before the final rounding. A map that starts with a cold cell begins at entropy
 −∞ and contributes no finite entropy term.
 
 `face_flux_conduction_diagnostics(stepper)` returns `last` and `cumulative`

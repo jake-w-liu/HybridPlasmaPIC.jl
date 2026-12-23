@@ -107,6 +107,10 @@ end
 
 _face_exact(x::_HeatFluxQ) = x
 _face_exact(x) = _exact_rational(x)
+# A quotient has its own divisor in every cell or face, and exact sums of quotients therefore grow
+# with each term. Temperatures, fluxes and limits keep 128 bits and are exact from there on, so
+# that both cells of a face take the same transfer. Rounding toward zero keeps every bound.
+_face_short(x::_HeatFluxQ) = _round_significant(x, 128; down = true)
 
 function _face_euler!(
     out,
@@ -122,7 +126,7 @@ function _face_euler!(
     temperature = work.temperature
     for i in eachindex(out, input, density)
         pressure = _face_exact(input[i])
-        temperature[i] = pressure / _exact_rational(density[i])
+        temperature[i] = _face_short(pressure / _exact_rational(density[i]))
         out[i] = pressure
     end
 
@@ -147,10 +151,10 @@ function _face_euler!(
             cap_squared = cap_coefficient * ph^2 * temperature[hot]
             cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
             classical = mobility * delta
-            flux = classical * cap / (cap + abs(classical))
+            flux = _face_short(classical * cap / (cap + abs(classical)))
             fraction = flux^2 / cap_squared
             fraction < 1 || error("face-conduction flux exceeded its hot-donor cap")
-            peak = max(peak, fraction)
+            peak = max(peak, _face_short(fraction))
             # Both cells use the same exact transfer before final pressure storage.
             transfer = row_scale * flux
             out[i] -= transfer

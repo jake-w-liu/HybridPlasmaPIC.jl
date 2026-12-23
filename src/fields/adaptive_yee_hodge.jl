@@ -426,7 +426,7 @@ function _ayh_apply(hodge::_AdaptiveYeeForm, input, scales...)
 end
 
 # x' M x with one greatest common divisor.
-function _ayh_square(hodge::_AdaptiveYeeForm, input)
+function _ayh_square(hodge::_AdaptiveYeeForm, input)::_CompositeQ
     values, input_unit = _common_integers(input)
     totals, unit = _ayh_products(hodge, values)
     return _ayh_integer_dot(totals, values) // (unit * input_unit^2)
@@ -442,7 +442,7 @@ function _ayh_integer_dot(x, y)
     return total
 end
 
-function _ayh_dot(x, y)
+function _ayh_dot(x, y)::_CompositeQ
     (left, left_unit), (right, right_unit) = _common_integers(x), _common_integers(y)
     return _ayh_integer_dot(left, right) // (left_unit * right_unit)
 end
