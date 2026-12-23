@@ -64,8 +64,10 @@ end
     density = named([fill(1, count); fill(2, count)]; background = 2, background_charge_number = 3)
     state = diagnose(advanced(yee(UNIFORM, ions, density; resistivity = eta, electron_heat = 0)))
     final = 2u - opening
-    errors = [collect(p.velocity) - final[3s-2:3s] for (s, part) in
-              enumerate(Iterators.partition(state.ions, count)) for p in part]
+    errors = [
+        collect(p.velocity) - final[3s-2:3s] for
+        (s, part) in enumerate(Iterators.partition(state.ions, count)) for p in part
+    ]
     @test maximum(e -> maximum(abs, e), errors) <= 4e-9
     @test maximum(abs, final - opening) > 1e-3
     topology = AdaptiveYeeTopology(yee_mesh())
@@ -256,8 +258,7 @@ end
         "numbers must be positive" => () -> named([1]; background_charge_number = 0),
         "must be indices of charge_numbers" => () -> named([3]),
         "one index for each ion" => () -> build(named([1])),
-        "require nonnegative charges" =>
-            () -> build(named([1]); ions = changed(; charge = -1.0)),
+        "require nonnegative charges" => () -> build(named([1]); ions = changed(; charge = -1.0)),
         "positive total leaf density" => () -> build(; ions = changed(; charge = -100.0)),
         "finite nonnegative tolerances" => () -> build(; atol = -1),
         "iteration limits must be in" => () -> build(; max_iterations = 0),

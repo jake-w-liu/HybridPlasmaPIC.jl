@@ -71,8 +71,15 @@ function check_record(model, fresh)
 end
 
 @testset "A moving plasma" begin
-    build(density; options...) =
-        yee(shear, STREAMS, density; atol = 1e-3, resistivity = 1 / 16, electron_heat = 1, options...)
+    build(density; options...) = yee(
+        shear,
+        STREAMS,
+        density;
+        atol = 1e-3,
+        resistivity = 1 / 16,
+        electron_heat = 1,
+        options...,
+    )
     check_record(step!(build(DENSITY)), build(DENSITY))
     # Two species with several intervals in the refined cell.
     species(numbers = [1, 2, 1, 2, 1, 2, 1, 2]) =
@@ -189,7 +196,8 @@ moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
         after = diagnose(model; electron_flow = true)
         @test after.physical_refinements == ()
         for name in keys(before)
-            occursin(r"^(receipt|ohmic|ion_sub|ion_ex|electron_(?!external))", String(name)) || continue
+            occursin(r"^(receipt|ohmic|ion_sub|ion_ex|electron_(?!external))", String(name)) ||
+                continue
             part = after[Symbol(:last_physical_, name)]
             @test isempty(differences(contents(part), contents(before[name])))
         end

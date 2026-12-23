@@ -27,9 +27,8 @@ end
 
 function _ayhy_ion_species(members, charge_numbers, background)
     members === nothing && charge_numbers === nothing && background === nothing && return nothing
-    members isa AbstractVector{<:Integer} && charge_numbers isa AbstractVector || throw(
-        ArgumentError("adaptive Yee ion species require both ion_species and charge_numbers"),
-    )
+    members isa AbstractVector{<:Integer} && charge_numbers isa AbstractVector ||
+        throw(ArgumentError("adaptive Yee ion species require both ion_species and charge_numbers"))
     Base.require_one_based_indexing(members)
     numbers = collect(_ayt_values(charge_numbers, length(charge_numbers)))
     stationary = only(_ayt_values([something(background, 1)], 1))
@@ -72,8 +71,10 @@ function _ayhy_ion_friction(operator::AdaptiveYeeHallInduction{T}, species, back
     shapes = map(form.blocks) do block
         map(axes3) do axis
             uniform = _ayhi_circulation(form.geometry, block.entities, axis)
-            [_ayt_sum(j -> block.matrix[i, j] * uniform[j], eachindex(uniform)) for
-             i in eachindex(block.entities)]
+            [
+                _ayt_sum(j -> block.matrix[i, j] * uniform[j], eachindex(uniform)) for
+                i in eachindex(block.entities)
+            ]
         end
     end
     measures = form.geometry.measures
@@ -196,8 +197,7 @@ function _ayhy_ion_exchange(operator, totals::_AYHYSpeciesTotals{T}, ampere, h) 
         P = species.background * rest + _ayt_sum(s -> species.charge_numbers[s] * rho[s], kinds)
         share = n / P
         total = ntuple(d -> _ayt_sum(s -> flux[s][d], kinds), Val(3))
-        weighted =
-            ntuple(d -> _ayt_sum(s -> species.charge_numbers[s] * flux[s][d], kinds), Val(3))
+        weighted = ntuple(d -> _ayt_sum(s -> species.charge_numbers[s] * flux[s][d], kinds), Val(3))
         G = map((a, b) -> share * a - b, weighted, total)
         J = map(friction.shapes[k]) do shape
             edges = blocks[k].entities
@@ -242,11 +242,12 @@ end
 _ayhy_next_friction(friction, ::Nothing) = nothing
 _ayhy_next_friction(::Nothing, ::NamedTuple) = nothing
 function _ayhy_next_friction(friction::_AYHYIonFriction{T}, exchange::NamedTuple) where {T}
-    rounded(values) = map(values) do vector
-        stored = map(x -> _from_exact(T, x), vector)
-        all(isfinite, stored) || throw(OverflowError("adaptive Yee friction overflows"))
-        stored
-    end
+    rounded(values) =
+        map(values) do vector
+            stored = map(x -> _from_exact(T, x), vector)
+            all(isfinite, stored) || throw(OverflowError("adaptive Yee friction overflows"))
+            stored
+        end
     return _AYHYIonFriction{T}(
         friction.species,
         friction.background,
