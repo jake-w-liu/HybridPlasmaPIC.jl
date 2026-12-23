@@ -170,6 +170,17 @@ empic_common() = empic()
 empic_strides() = empic(; species_stride = [1, 2])
 empic_calendar() = empic(; species_dt = [1 / 64, 1 / 32], event_budget = 16)
 
+# The same populations with the periodic Poisson field alone.
+function electrostatic_species()
+    g, count = FourierGrid((32, 32), (8.0, 8.0)), 16384
+    electrons = plasma(Val(2), count, g.L; q = -1.0, speed = 0.3)
+    ions = plasma(Val(2), count, g.L; m = 25.0, speed = 0.02, seed = 2)
+    species = [electrons, ions]
+    st = ElectrostaticPIC(g, species)
+    init_espic!(st, species)
+    return () -> step_espic!(st, species, 1 / 32), 2count, species, (st, species)
+end
+
 function adaptive_yee_empic()
     lengths, count = (3.0, 1.5, 2.25), 100
     mesh = CartesianAMRHierarchy((3, 3, 3), lengths, ((0, (2, 2, 2)),); periodic = true)
@@ -337,6 +348,7 @@ const CASES = (;
     empic_common,
     empic_strides,
     empic_calendar,
+    electrostatic_species,
     adaptive_yee_empic,
     face_conduction,
     joint_conduction,
