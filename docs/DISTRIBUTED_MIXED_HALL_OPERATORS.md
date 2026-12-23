@@ -214,7 +214,10 @@ Face pressures and every stage pressure must be finite and positive. With
 
 At the x faces the outward normal flux uses the upwind pressure (configured
 inflow pressure or local pressure), giving enthalpy flux
-`γ pe_upwind n·ue / (γ - 1)` per face area. B and `pe` share the RK4 stages,
+`γ pe_upwind n·ue / (γ - 1)` per face area. The step workspace takes
+`specular_faces = (low, high)` for faces that reflect every ion. There the
+electrons cross only with the current, so `ue` is `-J * ninv` and the
+pressure is the local one. B and `pe` share the RK4 stages,
 publish together, and either may update in place.
 
 ### Boundary heat

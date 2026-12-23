@@ -126,6 +126,9 @@ publishes only the accepted two-half trajectory. The usual trial
 refinement handles a failed donor row bound. Exhausting it leaves fields,
 particles, source state, RNG, clocks and receipts unchanged.
 
+At a [specular wall](OPEN_HALL_HYBRID.md#stationary-ion-walls) no ion leaves. Without a normal field
+no current crosses the face either, so both donor policies move no electrons through it.
+
 In x, `Σ Fᵢⱼ(pⱼ−pᵢ)` is the ideal SBP 2–1 pairing
 `Σ Vᵢ uₓᵢ (Dₓp)ᵢ`, because each internal face uses the average
 of its two nodal velocities. The stored Ohm gradient can round.

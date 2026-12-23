@@ -86,7 +86,8 @@ rounds once. E and B gathers share one remote-node request.
 For example, set `ion_boundary=(:specular, :absorbing)` on every rank to
 reflect ions at the low x face and keep the high face open. A reflecting
 face requires zero represented injector rate. Each face keeps its separate
-magnetic and electron heat settings.
+magnetic and electron heat settings. No ion crosses the wall, so electrons
+carry enthalpy through it only with the current.
 
 The wall uses the post-Boris velocity. Exact normal displacement decides
 whether the particle reaches a face, including contact at the end of the

@@ -166,9 +166,9 @@ Two rules replace it:
   leaves an electric field, `E = −∇pe/n`. The sheath takes up its part along the wall. Such a
   wall conducts, so a current may cross it, and the projection leaves `Jx` free there.
 
-At every specular wall, with or without a normal field, evolving electron pressure flows through
-the face only with the current, at the local pressure. No ion crosses the wall, so the mean ion
-velocity of its row does not count.
+At every specular wall, with or without a normal field, the electrons carry enthalpy through the
+face only with the current, at the local pressure. No ion crosses the wall, so the mean ion velocity
+of its row does not count. This holds for all electron laws.
 
 These rules were chosen from the growth rates of small waves on a uniform plasma of cold ions
 between two faces: 1404 settings with `Bn` from 0.1 to 0.9, inflow speeds up to 3.3, penalties
@@ -176,6 +176,9 @@ from half the speed, three meshes and wave numbers up to 4. With them no wave gr
 the rounding, 1e-13. With the plain current at the inflow, or
 with the electric field of the interior at the wall, waves grow at rates up to 0.3. This is a
 linear result for a uniform plasma. The tests check the energy balance of the discrete model.
+The model itself follows separate linear solutions within 7e-4 in 16 settings of
+`benchmark/open_hall_waves.jl`, with `Bn` of 0.42 and 0.9, with and without an inflow, and beside a
+wall. [None of these waves grows](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51355621595).
 
 ## Axial electron current inertia
 
