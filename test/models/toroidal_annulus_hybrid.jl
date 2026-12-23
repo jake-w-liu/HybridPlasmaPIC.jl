@@ -246,7 +246,8 @@ end
         foreach(_ -> step!(st, ions, h), 1:count)
         return st, ions
     end
-    h = 2.0^-5
+    # The fastest waves turn by a small angle in this time.
+    h = 2.0^-7
     whole, halves, half, quarters = run(h, 1), run(h / 2, 2), run(h / 2, 1), run(h / 4, 2)
     function parts(st, ions)
         groups = (st.beta, (st.fields.pe,), ions[1].v, ions[2].x)
@@ -293,7 +294,7 @@ end
     normal, start = flux(annulus(), curled)[1], first_step.last_report.stages[1]
     for (face, wall) in zip(d.normal_flux_data, WALLS)
         @test [face...] == normal[wall]
-        @test maximum(abs, st.beta[1][wall] - normal[wall]) > 1e-4
+        @test maximum(abs, st.beta[1][wall] - normal[wall]) > h / 300
         @test sum(st.beta[1][wall]) ≈ sum(normal[wall]) rtol = 1e-13
     end
     @test d.last_endpoint.divergence ≈ start.divergence rtol = 1e-12
@@ -358,7 +359,7 @@ end
         end
         return norm(steps[1] - steps[2])
     end
-    @test distance(1 / 32) / distance(1 / 64) ≈ 2^3 rtol = 0.1
+    @test distance(1 / 256) / distance(1 / 512) ≈ 2^3 rtol = 0.1
 end
 
 # Most rates need no rational numbers. The exact frame, which test/meshes compares with the
