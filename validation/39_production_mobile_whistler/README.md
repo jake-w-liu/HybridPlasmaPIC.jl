@@ -79,7 +79,8 @@ OLS standard errors.
 
 The attempt keeps the streamed raw histories, reference paths, fits,
 seed ensembles, gate results, source and environment hashes, and any
-failed profile or fit. Execution of the fixed gates remains open.
+failed profile or fit. All fixed gates passed on the [hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50446119902)
+at `04cefe75`.
 
 ## Matched NHDS comparison
 

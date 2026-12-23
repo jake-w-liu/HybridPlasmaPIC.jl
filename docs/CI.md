@@ -103,7 +103,8 @@ Python files `test_*.py` and the Julia files `test_scripts.jl`.
 
 The manual `validation-cases.yml` workflow first tests the tools that the cases
 share and loads every case under `validation/`. It then runs one group with a job
-per case. `wave` runs cases 38, 39 and 36. `oblique-damping` runs case 36 alone
+per case. `fluid-wave` runs cases 18 to 20, 34 and 35, `instability` cases 29 to 33
+and `shock` cases 24 to 26. `wave` runs cases 38, 39 and 36. `oblique-damping` runs case 36 alone
 and `kinetic-damping` runs case 37. `external` builds the pinned NHDS and
 Hybrid-VPIC sources for cases 27, 39 and 28. Each job saves its histories,
 receipts and build logs.
