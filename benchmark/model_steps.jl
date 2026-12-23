@@ -160,6 +160,29 @@ function adaptive_yee_empic()
     return () -> step!(st, 1 / 64), 2count, st
 end
 
+# Electron heat through the faces of a periodic plane with a hot stripe.
+function face_heat(closure)
+    n, lengths = 16, (4.0, 4.0)
+    g, count = FourierGrid((n, n), lengths), 16n^2
+    ions = plasma(Val(2), count, lengths)
+    st = HybridStepper(g, HybridModel(closure; nfloor = 0.1), TSC(), count)
+    st.fields.B[1] .= 1
+    st.fields.B[3] .= 1 / 2
+    st.fields.pe .= [1 + sinpi(2(i - 1) / n) / 2 for i = 1:n, j = 1:n]
+    init!(st, ions)
+    return () -> step!(st, ions, 1 / 256; NB = 2), n^2, st
+end
+const HEAT = (; electron_mass = 1 / 100, alpha = 0.4)
+face_conduction() = face_heat(FaceFluxLimitedConductingElectrons(5 / 3; kappa = 0.1, HEAT...))
+joint_conduction() = face_heat(
+    JointFaceFluxLimitedConductingElectrons(
+        5 / 3;
+        kappa_parallel = 0.1,
+        kappa_perpendicular = 0.01,
+        HEAT...,
+    ),
+)
+
 const CASES = (;
     solid_hall,
     solid_hybrid,
@@ -171,6 +194,8 @@ const CASES = (;
     static_composite,
     implicit_yee,
     adaptive_yee_empic,
+    face_conduction,
+    joint_conduction,
 )
 
 function show_profile(name, operation)
@@ -200,6 +225,7 @@ state(st::ToroidalSolidHybridPIC) =
 state(st::ToroidalGuidingCentre) = state(toroidal_guiding_centre_snapshot(st).populations)
 state(st::QuasineutralInertialHybrid) =
     quasineutral_inertial_state(st)[(:particles, :electric, :magnetic, :internal_energy)]
+state(st::HybridStepper) = (st.fields.pe, st.fields.B, st.fields.E)
 state(st::AdaptiveYeeEMPIC) = state(adaptive_yee_particles(st))
 # Particle sets inside of a snapshot.
 fingerprint(x::Union{ParticleSet,GyrocentreSet}, seed) = fingerprint(state(x), seed)
