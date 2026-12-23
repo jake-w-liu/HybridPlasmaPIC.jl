@@ -4464,7 +4464,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
                         opening_friction = map(copy, friction.stage),
                         axial_witness.work,
                         axial_witness.cumulative_joule,
-                        cumulative_ion = previous_ion + field.inertia.ion,
+                        cumulative_ion = previous_ion + _open_hall_ion_friction(field.inertia),
                     )
                 end
             else

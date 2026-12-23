@@ -344,7 +344,7 @@ function open_hall_diagnostics(
                     ideal_current_work = st.last_report.field.current_work - loss,
                     equation_residual = work.equation_residual,
                 )
-                several ? merge(parts, (ion_friction_work = work.ion,)) : parts
+                several ? merge(parts, (ion_friction_work = _open_hall_ion_friction(work),)) : parts
             end
             ohmic = (
                 policy = _OPEN_HALL_OHMIC_POLICY,
