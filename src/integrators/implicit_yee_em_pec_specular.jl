@@ -1,12 +1,12 @@
 _pyee_wall_budget(::Nothing) = nothing
 _pyee_wall_budget(work::_PyeePECSpecularWork) = work.max_contacts
 
-_pyee_make_specular_work(::Nothing, count) = nothing
-_pyee_make_specular_work(budget::Int, count) = _PyeePECSpecularWork(
+_pyee_make_specular_work(::Nothing, count, ::Type) = nothing
+_pyee_make_specular_work(budget::Int, count, ::Type{N}) where {N} = _PyeePECSpecularWork(
     budget,
-    Vector{_PyeePECReflectionPath}(undef, count),
+    Vector{_PyeePECReflectionPath{N}}(undef, count),
     _PyeePECSpecularContact[],
-    zeros(_PyeeRational, 3),
+    zeros(N, 3),
     nothing,
 )
 
@@ -59,7 +59,7 @@ function _pyee_specular_path(x, displacement, L, budget, previous = 0)
     end
     # Count before converting or visiting any reflected leg. An exact
     # opening or closing contact belongs to this interval.
-    full = floor(BigInt, (travel - first_distance) / L)
+    full = _floor_integer((travel - first_distance) / L)
     full < budget - previous || throw(_CompatibleYeeTrialError(:pec_wall_contact_budget))
     count = Int(full) + 1
     distance = travel - first_distance - full * L
@@ -80,7 +80,7 @@ end
 # `fraction` is the share of the whole interval spent on this straight piece and
 # `legs` the number of equal subcycles. The return value is its chart velocity kick.
 function _pyee_specular_leg!(w, geometry, slot, x, y, fraction, legs, parity, velocity, charge, qm)
-    z = zero(_PyeeRational)
+    z = zero(fraction)
     iszero(fraction) && return (z, z, z)
     electric, magnetic = _pyee_cavity_leg!(
         w,
@@ -116,14 +116,11 @@ end
 
 function _pyee_couple_specular!(w, g, shape, solution, counts)
     specular = w.specular::_PyeePECSpecularWork
-    z = zero(_PyeeRational)
-    geometry = _pyee_cavity_geometry(g, shape)
+    geometry = _pyee_cavity_geometry(w, g, shape)
     empty!(specular.contacts)
     specular.ledger = nothing
-    foreach(
-        a -> fill!(a, z),
-        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound, specular.lorentz_impulse),
-    )
+    _pyee_clear_coupling!(w)
+    fill!(specular.lorentz_impulse, zero(eltype(w.charge1)))
     slot_base = 0
     for (population, ps) in enumerate(w.old_species)
         n = nparticles(ps)
@@ -140,7 +137,7 @@ end
 
 function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block, leg, legs)
     specular, orbits = w.specular::_PyeePECSpecularWork, w.orbits
-    Q, z = _exact_rational, zero(_PyeeRational)
+    Q, z = _pyee_number(w), zero(eltype(w.charge1))
     ps, qm = w.old_species[population], w.factors[population]
     n = nparticles(ps)
     slot = block + p
@@ -151,12 +148,12 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
     virtual = if iszero(path.count)
         (z, z, z)
     elseif leg == 1
-        _pyee_proper_velocity(ps, p)
+        _pyee_proper_velocity(ps, p, Q)
     else
         ntuple(c -> Q(solution[3*(block-n)+(c-1)*n+p]), 3)
     end
     x = orbits === nothing ? Q(ps.x[1][p]) : (orbits::_PyeeOrbitWork).origins[slot]
-    previous = (leg - 1) * one(_PyeeRational) / legs
+    previous = (leg - 1) * one(z) / legs
     parity = isodd(path.previous) ? -1 : 1
     for contact = 1:path.count
         share = (path.first_distance + (contact - 1) * geometry.length) / path.travel
@@ -179,7 +176,8 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
         _pyee_specular_lorentz!(specular, kick, parity, mass)
         virtual = map(+, virtual, kick)
         incoming = (parity * virtual[1], virtual[2], virtual[3])
-        push!(
+        # Trial values keep no list of contacts.
+        _pyee_is_exact(w) && push!(
             specular.contacts,
             _PyeePECSpecularContact((
                 population,
@@ -204,7 +202,7 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
         slot,
         x,
         finish,
-        leg * one(_PyeeRational) / legs - previous,
+        leg * one(z) / legs - previous,
         legs,
         parity,
         velocity,
@@ -215,6 +213,7 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
     # The zero-contact reduction keeps the existing represented straight gather.
     # Reflected legs keep exact event timing, so their rounding defect comes solely
     # from the last deposit. Subcycles store the exact finish and have no defect.
+    _pyee_is_exact(w) || return nothing
     first = iszero(path.count) ? x : path.finish
     _pyee_specular_rounding!(w, geometry, first, stored, abs(charge * (stored - path.finish)))
     return nothing

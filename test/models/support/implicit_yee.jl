@@ -404,6 +404,19 @@ function check_plates(old, new, mid, d, solve)
     @test gain == collect(wall.lorentz_impulse .+ wall.residual_impulse)
 end
 
+# The trial points of a solve use numbers with twice the digits of Float64. Near the start of a
+# step they must give the residuals of exact numbers.
+function check_trial(st, species, dt)
+    H._pyee_stage!(st, species, dt)
+    z = st.work.z .* (1 .+ sin.(eachindex(st.work.z)) / 2^10)
+    exact, trial = zero(z), zero(z)
+    largest_parts = H._pyee_trial_residual!(trial, st, z)
+    H._pyee_residual!(exact, st, z; exact = true)
+    parts = map(x -> Q(x.value[1]) + Q(x.value[2]), largest_parts)
+    @test near(parts, st.work.exact_residuals, TINY)
+    @test near(trial, exact, eps() * largest((exact,)))
+end
+
 # Copy a structure with some fields replaced. Some types find their parameters themselves.
 function replaced(x; changes...)
     T, changed = typeof(x), (; changes...)

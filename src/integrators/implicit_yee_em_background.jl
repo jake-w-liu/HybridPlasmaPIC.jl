@@ -81,8 +81,9 @@ _pyee_add_background!(out, ::Nothing, g) = nothing
 _pyee_background_fraction(g, i) = _pyee_pec(g) && (i == 1 || i == g.n[1] + 1) ? 1 // 2 : 1
 
 function _pyee_add_background!(out, background::_PyeeUniformBackground, g)
+    charge = _number_maker(eltype(out))(background.node_charge)
     for i in eachindex(out)
-        out[i] += background.node_charge * _pyee_background_fraction(g, i)
+        out[i] += charge * _pyee_background_fraction(g, i)
     end
     return nothing
 end
@@ -98,7 +99,7 @@ end
 end
 
 function _pyee_add_background!(out, background::_PyeeNodalBackground, g)
-    Q = _exact_rational
+    Q = _number_maker(eltype(out))
     volume = prod(Q, g.dx)
     for i in eachindex(out)
         density = _pyee_nodal_background_value(background, i)
@@ -108,10 +109,13 @@ function _pyee_add_background!(out, background::_PyeeNodalBackground, g)
     return nothing
 end
 
-function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper)
-    tensor = st.work.tensor
+function _pyee_charge!(out, species, st::ImplicitYeeEMPICStepper, w = st.work)
+    tensor = w.tensor
     if st.g isa NonuniformYeeGrid
-        _pyee_nonuniform_charge!(out, species, st)
+        _pyee_nonuniform_charge!(out, species, w)
+    elseif _pyee_pec(st.g) && !_pyee_is_exact(w)
+        positions = Iterators.flatten(ps.x[1] for ps in species)
+        _pyee_cavity_orbit_charge!(out, species, positions, _pyee_cavity_geometry(w, st))
     elseif _pyee_pec(st.g)
         fill!(out, zero(_PyeeRational))
         _yee_charge_kernel!(out, species, nothing, nothing, st.g, Val(true), Val(:charge), st.shape)

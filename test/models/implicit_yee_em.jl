@@ -6,6 +6,8 @@ const STEP = 1 / 4
 const CELLS, SPACING, GUIDE = (4, 3, 3), (1.0, 0.5, 0.25), (0.5, 1.0, -1.0)
 const NODAL, UNIFORM = [2, -3, 1 / 2, 1 / 4], -1 / 16
 
+advance!(st, species) = step!(st, species, STEP)
+
 # Electrons and ions without any symmetry. The last electron has no weight, and the last ion
 # balances the charge of all others and of a fixed background density.
 function plasma(
@@ -129,6 +131,29 @@ end
     check_step(diagonal(8)..., STEP)
 end
 
+# The electrons and ions creep along the line by 2^-106 to 2^-108 in each substep, but move fast
+# across it. They are so heavy that no force changes their speeds by more than 2^-106.
+function creeping()
+    masses = (2.0^110, 2.0^110)
+    st, species = chain(; kinematics = :nonrelativistic, masses, ready = false)
+    foreach(p -> p.v[1] .= 2.0^-104, species)
+    return init!(st, species), species
+end
+
+@testset "Trial points agree with exact numbers, which decide in case of doubt" begin
+    for build in (line, chain, plane, space)
+        check_trial(build()..., STEP)
+    end
+    # The average over an orbit divides by its length. The trial points cannot resolve such short
+    # orbits, so the solve starts again in exact numbers.
+    st, species = creeping()
+    H._pyee_stage!(st, species, STEP)
+    check_inputs("final_residual" => () -> H._implicit_pic_solve!(st, Float64))
+    st, species = creeping()
+    check_step(st, species, STEP; density = NODAL)
+    check_restart(creeping, advance!)
+end
+
 @testset "The inverse of the vacuum equations leaves one Krylov vector for each iteration" begin
     # Heavy particles at rest do not see the light, which crosses twelve cells in each step.
     vacuum = (; masses = (2.0^60, 2.0^60), speeds = (0, 0), nonlinear_rtol = 1e-12)
@@ -174,8 +199,6 @@ end
         @test high - low <= low / big(2)^105
     end
 end
-
-advance!(st, species) = step!(st, species, STEP)
 
 @testset "Restarts continue straight orbits, and damaged files are refused" begin
     report(; changes...) = s -> merge(s, (; last_report = replaced(s.last_report; changes...)))

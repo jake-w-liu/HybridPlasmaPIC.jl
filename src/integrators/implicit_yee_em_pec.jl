@@ -11,7 +11,7 @@ function _pyee_current_values(current, g)
 end
 
 function _pyee_pec_endpoint(ideal, L::T) where {T}
-    Q = _exact_rational
+    Q = _number_maker(typeof(ideal))
     0 <= ideal <= Q(L) || throw(_CompatibleYeeTrialError(:pec_wall_crossing))
     stored = _from_exact(T, ideal)
     return (wrapped = stored, lifted = Q(stored))
@@ -34,11 +34,10 @@ _pyee_pec_surfaces(fields, charge) = (
 # divergence rows. PEC tangential shape rows contribute only at interior
 # nodes. The same rational orbit averages scatter current and gather fields.
 function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
-    Q = _exact_rational
+    Q = _pyee_number(w)
     h, a = Q(g.dx[1]), Q(shape.half_width)
     n = g.n[1]
-    z = zero(_PyeeRational)
-    foreach(row -> fill!(row, z), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    _pyee_clear_coupling!(w)
     offset = 0
     for ps in w.old_species
         for p in eachindex(ps.weight)
@@ -92,21 +91,20 @@ function _pyee_pec_opening_fields(phase::_PyeeOrbitPhase)
 end
 
 # Exact closed-cloud nodal charge at carried coordinates, with both end tails.
-function _pyee_cavity_orbit_charge!(out, species, positions, g, shape)
-    Q = _exact_rational
-    geometry = _pyee_cavity_geometry(g, shape)
-    index = 0
-    for ps in species, p in eachindex(ps.weight)
-        index += 1
+function _pyee_cavity_orbit_charge!(out, species, positions, geometry)
+    Q = _number_maker(eltype(out))
+    fill!(out, Q(false))
+    owners = ((ps, p) for ps in species for p in eachindex(ps.weight))
+    for ((ps, p), x) in zip(owners, positions)
         charge = Q(ps.q) * Q(ps.weight[p])
-        iszero(charge) || _pyee_cavity_deposit!(out, geometry, positions[index], charge)
+        iszero(charge) || _pyee_cavity_deposit!(out, geometry, Q(x), charge)
     end
     return out
 end
 
 function _pyee_cavity_deposit!(out, geometry, x, charge)
     h, a = geometry.dx, geometry.width
-    remaining = one(_PyeeRational)
+    remaining = one(x)
     edges = _yee_cloud_edge_span(x, x, h, a, geometry.cells)
     for edge in edges
         cumulative = first(_yee_cloud_edge(x, edge * h, h, a))
@@ -117,12 +115,13 @@ function _pyee_cavity_deposit!(out, geometry, x, charge)
     return nothing
 end
 
-_pyee_cavity_geometry(g::YeeGrid{1}, shape) = (
-    dx = _exact_rational(g.dx[1]),
-    width = _exact_rational(shape.half_width),
-    cells = g.n[1],
-    length = _exact_rational(g.L[1]),
-)
+_pyee_cavity_geometry(w, st) = _pyee_cavity_geometry(w, st.g, st.shape)
+_pyee_cavity_geometry(w, ::NonuniformYeeGrid, shape) =
+    (w.nonuniform::_PyeeNonuniformWork).geometry
+function _pyee_cavity_geometry(w, g::YeeGrid{1}, shape)
+    Q = _pyee_number(w)
+    return (dx = Q(g.dx[1]), width = Q(shape.half_width), cells = g.n[1], length = Q(g.L[1]))
+end
 
 # Couple one straight physical leg. `charge` carries its share of the macro interval
 # and `share` its part of the particle's own force average. Polar E and axial B are
@@ -130,7 +129,7 @@ _pyee_cavity_geometry(g::YeeGrid{1}, shape) = (
 function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, velocity)
     ex, ey, ez, by, bz = _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
     electric = (parity * ex, ey, ez)
-    magnetic = (zero(_PyeeRational), parity * by, parity * bz)
+    magnetic = (zero(by), parity * by, parity * bz)
     for c = 1:3
         w.Ep[c][slot] += share * electric[c]
         w.Bp[c][slot] += share * magnetic[c]
@@ -140,7 +139,7 @@ end
 
 # Scatter the current of one straight leg and return the fields averaged along it.
 function _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
-    z = zero(_PyeeRational)
+    z = zero(x)
     dx, width, n = geometry.dx, geometry.width, geometry.cells
     ex = ey = ez = by = bz = z
     vx, vy, vz = velocity
@@ -165,12 +164,12 @@ end
 
 # Event-free subcycles. Every leg ends at its exact coordinate, so no rounding
 # defect enters the nodal charge balance.
-function _pyee_couple_cavity_legs!(st, orbit::_PyeeOrbitWork)
-    w, Q, z = st.work, _exact_rational, zero(_PyeeRational)
+function _pyee_couple_cavity_legs!(w, st, orbit::_PyeeOrbitWork)
+    Q = _pyee_number(w)
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
-    geometry = _pyee_cavity_geometry(st.g, st.shape)
+    geometry = _pyee_cavity_geometry(w, st)
     origins = orbit.origins
-    foreach(a -> fill!(a, z), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
+    _pyee_clear_coupling!(w)
     slot = 0
     for (s, ps) in enumerate(w.old_species), _ = 1:counts[s], p in eachindex(ps.weight)
         slot += 1

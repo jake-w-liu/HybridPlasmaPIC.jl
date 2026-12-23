@@ -42,19 +42,24 @@ end
     return (a[positive] - a[negative]) / g.dx[axis]
 end
 
-function _yee_difference_exact(a, I, axis, g, forward)
+# The same difference in the numbers that `number` makes.
+function _yee_difference_of(number::N, a, I, axis, g, forward) where {N}
     indices = _yee_difference_indices(I, axis, g, forward)
-    indices === nothing && return zero(Rational{BigInt})
+    indices === nothing && return number(false)
     positive, negative = indices
-    return (_exact_rational(a[positive]) - _exact_rational(a[negative])) /
-           _exact_rational(g.dx[axis])
+    return (number(a[positive]) - number(a[negative])) / number(g.dx[axis])
 end
 
-function _yee_curl_exact(fields, I, c, g, electric)
+function _yee_curl_of(number::N, fields, I, c, g, electric) where {N}
     j, k = mod1(c + 1, 3), mod1(c + 2, 3)
-    return _yee_difference_exact(fields[k], I, j, g, electric) -
-           _yee_difference_exact(fields[j], I, k, g, electric)
+    return _yee_difference_of(number, fields[k], I, j, g, electric) -
+           _yee_difference_of(number, fields[j], I, k, g, electric)
 end
+
+_yee_difference_exact(a, I, axis, g, forward) =
+    _yee_difference_of(_ExactNumber(), a, I, axis, g, forward)
+_yee_curl_exact(fields, I, c, g, electric) =
+    _yee_curl_of(_ExactNumber(), fields, I, c, g, electric)
 
 # ---------------------------------------------------------------- row engine
 #

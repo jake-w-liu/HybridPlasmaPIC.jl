@@ -30,26 +30,20 @@ function _pyee_check_orbit_duration(st, h::T) where {T}
     return nothing
 end
 
-_pyee_orbit_axes(row::Vector{_PyeeRational}) = (row,)
+_pyee_orbit_axes(row::Vector) = (row,)
 _pyee_orbit_axes(rows::Tuple) = rows
 
-_pyee_make_orbit_work(::YeeGrid{1}, particles, slots) = _pyee_line_orbit_work(particles, slots)
-function _pyee_line_orbit_work(particles, slots)
-    return _PyeeOrbitWork(
-        zeros(_PyeeRational, particles),
-        zeros(_PyeeRational, particles),
-        zeros(_PyeeRational, slots),
-        Dict{Int,_PyeeRational}(),
-    )
+_pyee_make_orbit_work(::YeeGrid{1}, particles, slots, ::Type{N}) where {N} =
+    _pyee_line_orbit_work(particles, slots, N)
+function _pyee_line_orbit_work(particles, slots, ::Type{N}) where {N}
+    row(count) = zeros(N, count)
+    return _PyeeOrbitWork(row(particles), row(particles), row(slots), Dict{Int,N}())
 end
 
-function _pyee_make_orbit_work(::YeeGrid{D}, particles, slots) where {D}
-    return _PyeeTensorOrbitWork(
-        ntuple(_ -> zeros(_PyeeRational, particles), Val(D)),
-        ntuple(_ -> zeros(_PyeeRational, particles), Val(D)),
-        ntuple(_ -> zeros(_PyeeRational, slots), Val(D)),
-        Dict{CartesianIndex{D},_PyeeRational}(),
-    )
+function _pyee_make_orbit_work(::YeeGrid{D}, particles, slots, ::Type{N}) where {D,N}
+    rows(count) = ntuple(_ -> zeros(N, count), Val(D))
+    balance = Dict{CartesianIndex{D},N}()
+    return _PyeeTensorOrbitWork(rows(particles), rows(particles), rows(slots), balance)
 end
 
 _pyee_orbit_arrays(::Nothing) = ()
@@ -161,11 +155,11 @@ function _pyee_validate_orbit_positions(
     return nothing
 end
 
-function _pyee_orbit_charge!(out, species, positions::Vector{_PyeeRational}, st)
-    fill!(out, zero(_PyeeRational))
-    Q, g = _exact_rational, st.g
+function _pyee_orbit_charge!(out, species, positions::Vector{N}, st, w = st.work) where {N}
+    fill!(out, zero(N))
+    Q, g = _number_maker(N), st.g
     if _pyee_pec(g)
-        _pyee_cavity_orbit_charge!(out, species, positions, g, st.shape)
+        _pyee_cavity_orbit_charge!(out, species, positions, _pyee_cavity_geometry(w, st))
         _pyee_add_background!(out, st._background, g)
         return out
     end
@@ -211,17 +205,17 @@ function _pyee_stage_orbit!(
     return nothing
 end
 
-function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where {T,S,K,M,D}
-    w, Q = st.work, _exact_rational
+function _pyee_orbit_endpoints!(w, st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where {T,S,K,M,D}
+    Q = _pyee_number(w)
     orbit = something(w.orbits)
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
     relativity = w.relativity
-    light2 = relativity === nothing ? zero(_PyeeRational) : Q(st.c)^2
-    periods = _pyee_period(st.g)
+    light2 = relativity === nothing ? Q(false) : Q(st.c)^2
+    periods = map(Q, _pyee_period(st.g))
     cavity, specular = _pyee_pec(st.g), w.specular
     origins, closing = _pyee_orbit_axes(orbit.origins), _pyee_orbit_axes(orbit.endpoint)
     foreach(copyto!, closing, _pyee_orbit_axes(orbit.opening))
-    foreach(a -> fill!(a, zero(_PyeeRational)), w.path_error)
+    foreach(a -> fill!(a, Q(false)), w.path_error)
     particle_base = slot_base = 0
     for (s, old) in enumerate(w.old_species)
         endpoint = w.endpoint_species[s]
@@ -233,7 +227,7 @@ function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where
             for p = 1:n
                 slot = slot_base + p
                 row = ntuple(c -> block + (c - 1) * n + p, Val(3))
-                before = k == 1 ? _pyee_proper_velocity(old, p) : map(i -> Q(z[i-3n]), row)
+                before = k == 1 ? _pyee_proper_velocity(old, p, Q) : map(i -> Q(z[i-3n]), row)
                 after = map(i -> Q(z[i]), row)
                 velocity = if relativity === nothing
                     map((a, b) -> (a + b) / 2, before, after)
@@ -275,20 +269,17 @@ function _pyee_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, z) where
 end
 
 @inline function _pyee_orbit_balance!(balance, i, amount)
-    iszero(amount) || (balance[i] = get(balance, i, zero(_PyeeRational)) + amount)
+    iszero(amount) || (balance[i] = get(balance, i, zero(amount)) + amount)
     return nothing
 end
 
-function _pyee_couple_orbits!(st)
-    w, Q, g = st.work, _exact_rational, st.g
+function _pyee_couple_orbits!(w, st)
+    Q, g = _pyee_number(w), st.g
     orbit = w.orbits::_PyeeOrbitWork
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
     dx, a = Q(only(g.dx)), Q(st.shape.half_width)
     ncell = only(g.n)
-    foreach(
-        field -> fill!(field, zero(_PyeeRational)),
-        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound),
-    )
+    _pyee_clear_coupling!(w)
     particle_base = slot_base = 0
     for (s, old) in enumerate(w.old_species)
         n, count = nparticles(old), counts[s]
@@ -302,7 +293,8 @@ function _pyee_couple_orbits!(st)
                 charge = Q(old.q) * Q(old.weight[p])
                 macro_charge = charge / count
                 vx = w.average_velocity[1][slot]
-                advected = duration * charge * vx
+                # Only exact numbers can show that the charge is conserved exactly.
+                advected = _pyee_is_exact(w) ? duration * charge * vx : zero(vx)
                 balance = empty!(orbit.balance)
                 if !iszero(advected)
                     _pyee_each_basis(x, x, g, a, Val(true)) do i, coefficient
@@ -341,10 +333,10 @@ function _pyee_couple_orbits!(st)
     return nothing
 end
 
-function _pyee_orbit_force!(out::Vector{T}, st, z, v_scale) where {T}
-    w, Q = st.work, _exact_rational
+function _pyee_orbit_force!(out::Vector{T}, w, st, z, v_scale) where {T}
+    Q = _pyee_number(w)
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
-    exact_v = zero(_PyeeRational)
+    exact_v = Q(false)
     slot_base = 0
     for (s, old) in enumerate(w.old_species)
         n, count = nparticles(old), counts[s]
@@ -592,11 +584,16 @@ function _pyee_replay_accepted_trial!(
         zero(T);
         continuity = false,
     )
-    initial = _pyee_residual!(w.residual, st, w.z)
-    isequal(maximum(initial), report.initial_residual) ||
+    # A solve that had to repeat its trials in exact numbers reports their first residual.
+    matches(exact) = isequal(
+        maximum(_pyee_residual!(w.residual, st, w.z; exact)),
+        report.initial_residual,
+    )
+    matches(false) ||
+        matches(true) ||
         throw(ArgumentError("compatible Yee initial residual differs on replay"))
     copyto!(w.z, interval.solution)
-    metrics = _pyee_residual!(w.residual, st, w.z)
+    metrics = _pyee_residual!(w.residual, st, w.z; exact = true)
     _implicit_pic_set_metrics!(st, metrics)
     w.initial_residual, w.tolerance = report.initial_residual, report.tolerance
     w.newton_iterations, w.linear_iterations = report.newton_iterations, report.linear_iterations

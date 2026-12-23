@@ -101,12 +101,18 @@ function apply_yee_pec!(fields::YeeFields, g::NonuniformYeeGrid{T}) where {T}
     return fields
 end
 
-function _yee_difference_exact(a, I::CartesianIndex{1}, axis, g::NonuniformYeeGrid, forward)
-    (axis == 1 && (forward || 1 < I[1] <= g.n[1])) || return zero(Rational{BigInt})
-    Q = _exact_rational
+function _yee_difference_of(
+    number::N,
+    a,
+    I::CartesianIndex{1},
+    axis,
+    g::NonuniformYeeGrid,
+    forward,
+) where {N}
+    (axis == 1 && (forward || 1 < I[1] <= g.n[1])) || return number(false)
     i = I[1]
     if forward
-        return (Q(a[i+1]) - Q(a[i])) / g._width[i]
+        return (number(a[i+1]) - number(a[i])) / number(g._width[i])
     end
-    return (Q(a[i]) - Q(a[i-1])) / g._dual[i]
+    return (number(a[i]) - number(a[i-1])) / number(g._dual[i])
 end

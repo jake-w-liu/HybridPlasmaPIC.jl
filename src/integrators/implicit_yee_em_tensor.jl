@@ -7,10 +7,11 @@ const _PYEE_ORBIT_RULES = (
     ((989, 5888, -928, 10496, -4540, 10496, -928, 5888, 989), 28350),
 )
 
-function _pyee_tensor_work(g::YeeGrid{D}, shape) where {D}
-    spacing = map(_exact_rational, g.dx)
+function _pyee_tensor_work(g::YeeGrid{D}, shape, ::Type{N}) where {D,N}
+    Q = _number_maker(N)
+    spacing = map(Q, g.dx)
     cloud = _pyee_map_widths(g, shape) do width
-        half_width = _exact_rational(width)
+        half_width = Q(width)
         half_width, 2half_width^2
     end
     return _CompatibleYeeTensorWork(
@@ -18,10 +19,10 @@ function _pyee_tensor_work(g::YeeGrid{D}, shape) where {D}
         map(*, g.n, spacing),
         cloud,
         prod(spacing),
-        ntuple(_ -> _PyeeStencilEntry[], Val(D)),
-        ntuple(_ -> _PyeeStencilEntry[], Val(D)),
-        _PyeeRational[],
-        _PyeeKnotStream[],
+        ntuple(_ -> _PyeeStencilEntry{N}[], Val(D)),
+        ntuple(_ -> _PyeeStencilEntry{N}[], Val(D)),
+        N[],
+        _PyeeKnotStream{N}[],
     )
 end
 
@@ -74,13 +75,13 @@ function _pyee_each_tensor_node(
 end
 
 function _pyee_tensor_charge!(
-    out::Array{_PyeeRational,D},
+    out::Array{N,D},
     species,
     g::YeeGrid{D},
-    tensor::_CompatibleYeeTensorWork{D},
-) where {D}
-    Q = _exact_rational
-    fill!(out, zero(_PyeeRational))
+    tensor::_CompatibleYeeTensorWork{D,N},
+) where {D,N}
+    Q = _number_maker(N)
+    fill!(out, zero(N))
     for ps in species, p in eachindex(ps.weight)
         charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
@@ -93,14 +94,15 @@ function _pyee_tensor_charge!(
 end
 
 function _pyee_orbit_charge!(
-    out::Array{_PyeeRational,D},
+    out::Array{N,D},
     species,
-    positions::NTuple{D,Vector{_PyeeRational}},
+    positions::NTuple{D,Vector{N}},
     st,
-) where {D}
-    Q = _exact_rational
-    tensor = st.work.tensor::_CompatibleYeeTensorWork{D}
-    fill!(out, zero(_PyeeRational))
+    w = st.work,
+) where {N,D}
+    Q = _number_maker(N)
+    tensor = w.tensor::_CompatibleYeeTensorWork{D,N}
+    fill!(out, zero(N))
     marker = 0
     for ps in species, p in eachindex(ps.weight)
         marker += 1
@@ -116,11 +118,11 @@ function _pyee_orbit_charge!(
     return out
 end
 
-function _pyee_tensor_knots!(tensor::_CompatibleYeeTensorWork, x, travel, limit)
+function _pyee_tensor_knots!(tensor::_CompatibleYeeTensorWork{D,N}, x, travel, limit) where {D,N}
     knots, streams = tensor.knots, tensor.streams
     empty!(knots)
     empty!(streams)
-    push!(knots, zero(_PyeeRational))
+    push!(knots, zero(N))
     for d in eachindex(travel)
         distance = travel[d]
         iszero(distance) && continue
@@ -129,7 +131,7 @@ function _pyee_tensor_knots!(tensor::_CompatibleYeeTensorWork, x, travel, limit)
             start, stop = minmax(x[d] + offset, x[d] + distance + offset)
             # Keep only strict interior crossings. Index arithmetic is unbounded
             # even when a finite particle displacement spans many periods.
-            lo, hi = floor(BigInt, start / h) + 1, ceil(BigInt, stop / h) - 1
+            lo, hi = _floor_integer(start / h) + 1, _ceil_integer(stop / h) - 1
             count = hi - lo + 1
             count < limit || throw(_CompatibleYeeTrialError(:orbit_segment_limit))
             count > 0 || continue
@@ -159,22 +161,28 @@ function _pyee_tensor_knots!(tensor::_CompatibleYeeTensorWork, x, travel, limit)
             end
         end
     end
-    push!(knots, one(_PyeeRational))
+    push!(knots, one(N))
     return knots
 end
 
 # One varying factor has degree at most three. The rules have exactness
 # degrees 3, 7 and 9 and share evaluations at consecutive segment endpoints.
-function _pyee_tensor_samples(f, tensor, x::NTuple{D}, travel, limit) where {D}
+function _pyee_tensor_samples(
+    f::F,
+    tensor::_CompatibleYeeTensorWork{D,N},
+    x::NTuple{D},
+    travel,
+    limit,
+) where {F,D,N}
     moving = count(x -> !iszero(x), travel)
     if iszero(moving)
-        f(x, one(_PyeeRational))
+        f(x, one(N))
         return nothing
     end
     knots = _pyee_tensor_knots!(tensor, x, travel, limit)
     weights, denominator = _PYEE_ORBIT_RULES[moving]
     subdivisions = length(weights) - 1
-    previous_width = zero(_PyeeRational)
+    previous_width = zero(N)
     for k = 2:length(knots)
         lower, upper = knots[k-1], knots[k]
         width = upper - lower
@@ -192,9 +200,9 @@ function _pyee_tensor_samples(f, tensor, x::NTuple{D}, travel, limit) where {D}
     return nothing
 end
 
-struct _PyeeTensorLegBalance{D}
-    rows::Dict{CartesianIndex{D},_PyeeRational}
-    face_scale::NTuple{D,_PyeeRational}
+struct _PyeeTensorLegBalance{D,N}
+    rows::Dict{CartesianIndex{D},N}
+    face_scale::NTuple{D,N}
 end
 
 @inline _pyee_tensor_continuity!(w, g, ::Nothing, c, i, coefficient, contribution) = nothing
@@ -292,17 +300,11 @@ function _pyee_couple_tensor_segment!(
     return nothing
 end
 
-function _pyee_couple_tensor!(
-    w::_CompatibleYeeWork{T,D},
-    species,
-    g::YeeGrid{D,T},
-    limit::Int,
-) where {T,D}
-    Q = _exact_rational
+function _pyee_couple_tensor!(w, species, g::YeeGrid{D}, limit::Int) where {D}
+    Q = _pyee_number(w)
     tensor = w.tensor::_CompatibleYeeTensorWork{D}
     h, volume = tensor.spacing, tensor.volume
-    foreach(a -> fill!(a, zero(_PyeeRational)), (w.exact_current..., w.Ep..., w.Bp...))
-    fill!(w.kinematic_bound, zero(_PyeeRational))
+    _pyee_clear_coupling!(w)
     cursor = 0
     for ps in species, p in eachindex(ps.weight)
         cursor += 1
@@ -311,24 +313,25 @@ function _pyee_couple_tensor!(
         travel = ntuple(d -> w.lift[d][row] - x[d], Val(D))
         charge = Q(ps.q) * Q(ps.weight[p])
         flux = ntuple(c -> charge * w.average_velocity[c][row] / volume, 3)
-        path_bound = ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
+        path_bound = if _pyee_is_exact(w)
+            ntuple(d -> abs(charge * w.path_error[d][row]) / h[d], Val(D))
+        else
+            nothing
+        end
         _pyee_couple_tensor_segment!(w, g, tensor, limit, row, x, travel, flux, path_bound)
     end
     return nothing
 end
 
-function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {D}
-    w, g, Q = st.work, st.g, _exact_rational
+function _pyee_couple_tensor_orbits!(w, st, orbit::_PyeeTensorOrbitWork{D}) where {D}
+    g, Q = st.g, _pyee_number(w)
     tensor = w.tensor::_CompatibleYeeTensorWork{D}
     counts = st.orbit_schedule::Tuple{Vararg{Int}}
     limit, volume = st.max_orbit_segments, tensor.volume
     # A leg contributes its current averaged over the macro interval. The
     # macro duration and face area recover its integrated incidence.
     leg = _PyeeTensorLegBalance(orbit.balance, map(h -> w.tau * volume / h, tensor.spacing))
-    foreach(
-        a -> fill!(a, zero(_PyeeRational)),
-        (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound),
-    )
+    _pyee_clear_coupling!(w)
     particle_base = slot_base = 0
     for (s, old) in enumerate(w.old_species)
         n, count = nparticles(old), counts[s]
@@ -341,7 +344,8 @@ function _pyee_couple_tensor_orbits!(st, orbit::_PyeeTensorOrbitWork{D}) where {
                 charge = Q(old.q) * Q(old.weight[p])
                 density = charge / (count * volume)
                 flux = ntuple(c -> density * w.average_velocity[c][row], Val(3))
-                moving_charge = !iszero(charge) && any(!iszero, travel)
+                # Only exact numbers can show that the charge is conserved exactly.
+                moving_charge = _pyee_is_exact(w) && !iszero(charge) && any(!iszero, travel)
                 if moving_charge
                     empty!(leg.rows)
                     endpoint = if k == count
@@ -386,22 +390,23 @@ end
 # centered correction broadcasts over the already averaged axes.
 function _pyee_tensor_divergence!(
     fields::NTuple{3,Array{T,D}},
-    scratch,
+    scratch::NTuple{3,Array{N,D}},
     target,
     g::YeeGrid{D},
     forward,
     failure,
-) where {T,D}
-    Q = _exact_rational
+) where {T,N,D}
+    Q = _number_maker(N)
     h = map(Q, g.dx)
     volume = prod(h)
     target === nothing ||
+        N === _DoubleDouble ||
         iszero(sum(target)) ||
         throw(ArgumentError("compatible Yee tensor divergence requires a neutral source"))
     residual, primitive = scratch[1], scratch[2]
     for i in CartesianIndices(residual)
-        source = target === nothing ? zero(_PyeeRational) : target[i] / volume
-        residual[i] = source - _pyee_divergence(fields, i, g, forward)
+        source = target === nothing ? zero(N) : target[i] / volume
+        residual[i] = source - _pyee_divergence(fields, i, g, forward, Q)
     end
     for d = 1:D
         n = g.n[d]
@@ -409,7 +414,7 @@ function _pyee_tensor_divergence!(
         for base in coarse
             line_index(j) = CartesianIndex(Base.setindex(Tuple(base), j, d))
             line_mean = sum(j -> residual[line_index(j)], 1:n) / n
-            prefix = total = zero(_PyeeRational)
+            prefix = total = zero(N)
             primitive[base] = prefix
             for j = 2:n
                 source_index = line_index(forward ? j - 1 : j)

@@ -93,6 +93,21 @@ end
     @test wall(st).counts == (2, 1)
 end
 
+@testset "Trial points between the plates agree with exact numbers" begin
+    for (build, dt) in ((single, 1 / 16), (legs, 1 / 16), (shared, 1 / 16))
+        check_trial(build()..., dt)
+    end
+    for (build, dt) in ((bounced, 1 / 4), (folded, 1 / 4), (mirrored, 2))
+        check_trial(build()..., dt)
+    end
+    # Only exact numbers may find that an orbit leaves the cavity.
+    st, species = single()
+    H._pyee_stage!(st, species, 1 / 16)
+    z = fill(100.0, length(st.work.z))
+    @test H._pyee_trial_residual!(zero(z), st, z) === nothing
+    check_inputs("pec_wall_crossing" => () -> H._pyee_residual!(zero(z), st, z))
+end
+
 # The field pulls a light electron back to the left plate. All others have no charge.
 returning = (;
     x = ([1 / 16, 2, 2.5], [1, 3]),
@@ -293,8 +308,9 @@ end
             after((st, _) -> st.orbit_phase = first(folded()).orbit_phase; build = legs),
         "reflection storage differs" =>
             after((st, _) -> empty!(st.work.specular.paths); build = mirrored),
-        "fixed configuration changed" => after((st, _) -> pop!(st.work.nonuniform); build = shared),
+        "fixed configuration changed" =>
+            after((st, _) -> pop!(st.work.nonuniform.tiles); build = shared),
         "orbit tile has the wrong grid layout" =>
-            after((st, _) -> pop!(st.work.nonuniform[1].charge); build = shared),
+            after((st, _) -> pop!(st.work.nonuniform.tiles[1].charge); build = shared),
     )
 end

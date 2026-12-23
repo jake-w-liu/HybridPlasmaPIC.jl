@@ -20,7 +20,7 @@ end
 # function only if it lies in (-(a+dx), L+a). Hence |k| <= images, which is 1
 # whenever a <= L/2 and n >= 2.
 function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
-    h = _exact_rational(g.dx[1])
+    h = _number_maker(typeof(x))(g.dx[1])
     L = g.n[1] * h
     images = ceil(Int, (a + h) / L)
     d = y - x
@@ -37,7 +37,7 @@ function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
     else
         travel = abs(d)
         if travel >= L
-            cycles = floor(BigInt, travel / L)
+            cycles = _floor_integer(travel / L)
             remainder = travel - cycles * L
             # Translation invariance and partition of unity give one nodal
             # basis integral h over a period. The edge basis is a normalized
@@ -69,13 +69,14 @@ function _pyee_each_basis(f, x, y, g::YeeGrid{1}, a, ::Val{nodal}) where {nodal}
     end
     return nothing
 end
-function _pyee_charge!(out::Vector{Rational{BigInt}}, species, g::YeeGrid{1}, shape)
-    fill!(out, zero(Rational{BigInt}))
-    a = _exact_rational(shape.half_width)
+function _pyee_charge!(out::Vector{N}, species, g::YeeGrid{1}, shape) where {N}
+    fill!(out, zero(N))
+    Q = _number_maker(N)
+    a = Q(shape.half_width)
     for ps in species, p in eachindex(ps.weight)
-        charge = _exact_rational(ps.q) * _exact_rational(ps.weight[p])
+        charge = Q(ps.q) * Q(ps.weight[p])
         iszero(charge) && continue
-        x = _exact_rational(ps.x[1][p])
+        x = Q(ps.x[1][p])
         _pyee_each_basis(x, x, g, a, Val(true)) do i, coefficient
             out[i] += charge * coefficient
         end
@@ -83,13 +84,12 @@ function _pyee_charge!(out::Vector{Rational{BigInt}}, species, g::YeeGrid{1}, sh
     return out
 end
 
-# Both deposit and gather consume each identical original-Q coefficient in this
-# one pass; no rounded sample or per-particle/grid coefficient matrix intervenes.
+# Both deposit and gather consume each identical coefficient in this one pass;
+# no rounded sample or per-particle/grid coefficient matrix intervenes.
 function _pyee_couple!(w, species, g::YeeGrid{1}, shape, _)
-    Q = _exact_rational
+    Q = _pyee_number(w)
     h, a = Q(g.dx[1]), Q(shape.half_width)
-    foreach(a -> fill!(a, zero(Rational{BigInt})), (w.exact_current..., w.Ep..., w.Bp...))
-    fill!(w.kinematic_bound, zero(Rational{BigInt}))
+    _pyee_clear_coupling!(w)
     offset = 0
     for ps in species
         for p in eachindex(ps.weight)

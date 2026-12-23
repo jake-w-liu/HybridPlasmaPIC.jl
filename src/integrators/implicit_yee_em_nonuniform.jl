@@ -1,8 +1,8 @@
 _pyee_pec(::NonuniformYeeGrid) = true
 _pyee_charge_shape(g::NonuniformYeeGrid) = (g.n[1] + 1,)
 _pyee_period(g::NonuniformYeeGrid) = map(_exact_rational, g.L)
-_pyee_make_orbit_work(::NonuniformYeeGrid, particles, slots) =
-    _pyee_line_orbit_work(particles, slots)
+_pyee_make_orbit_work(::NonuniformYeeGrid, particles, slots, ::Type{N}) where {N} =
+    _pyee_line_orbit_work(particles, slots, N)
 _pyee_orbit_initial_phase(schedule, ::NonuniformYeeGrid{T}) where {T} =
     schedule === nothing ? nothing : _PyeeOrbitPhase{T}(_PyeeRational[], nothing)
 
@@ -32,7 +32,7 @@ function _pyee_stepper_geometry(g::NonuniformYeeGrid, shape)
 end
 
 _pyee_tile_count(::Nothing) = 1
-_pyee_tile_count(tiles::Vector{_PyeeNonuniformTile}) = length(tiles)
+_pyee_tile_count(work) = length(work.tiles)
 
 _pyee_node_word(x::Float32) = reinterpret(UInt32, x)
 _pyee_node_word(x::Float64) = reinterpret(UInt64, x)
@@ -51,30 +51,36 @@ function _pyee_nonuniform_configuration(g::NonuniformYeeGrid, tiles, max_wall_co
     )
 end
 
-_pyee_nonuniform_work(::YeeGrid, tiles) = nothing
-function _pyee_nonuniform_work(g::NonuniformYeeGrid, tiles::Int)
-    n = g.n[1]
-    return _PyeeNonuniformTile[
-        _PyeeNonuniformTile(
-            zeros(_PyeeRational, n + 1),
-            ntuple(c -> zeros(_PyeeRational, _yee_shape(g, true, c)), 3),
-            zeros(_PyeeRational, n + 1),
-        ) for _ = 1:tiles
-    ]
+_pyee_nonuniform_work(::YeeGrid, shape, tiles, ::Type) = nothing
+function _pyee_nonuniform_work(g::NonuniformYeeGrid, shape, tiles::Int, ::Type{N}) where {N}
+    n, Q = g.n[1], _number_maker(N)
+    row() = zeros(N, n + 1)
+    current() = ntuple(c -> zeros(N, _yee_shape(g, true, c)), 3)
+    geometry = _PyeeUnequalCavity(
+        n,
+        map(Q, g._x),
+        map(Q, g._width),
+        map(Q, g._dual),
+        Q(shape.half_width),
+        Q(g.L[1]),
+    )
+    tile() = _PyeeNonuniformTile(row(), current(), row())
+    return _PyeeNonuniformWork(geometry, [tile() for _ = 1:tiles])
 end
 
 _pyee_nonuniform_arrays(::YeeGrid, work) = ()
 _pyee_nonuniform_tile_arrays(tile) = (tile.charge, tile.current..., tile.rounding)
+_pyee_nonuniform_private_arrays(::Nothing) = ()
+_pyee_nonuniform_private_arrays(work) = (
+    work.geometry.nodes,
+    work.geometry.widths,
+    work.geometry.duals,
+    Iterators.flatten(map(_pyee_nonuniform_tile_arrays, work.tiles))...,
+)
 
 function _pyee_nonuniform_arrays(g::NonuniformYeeGrid, work)
     work === nothing && throw(ArgumentError("nonuniform Yee requires private orbit tiles"))
-    return (
-        g._nodes,
-        g._x,
-        g._width,
-        g._dual,
-        Iterators.flatten(map(_pyee_nonuniform_tile_arrays, work))...,
-    )
+    return (g._nodes, g._x, g._width, g._dual, _pyee_nonuniform_private_arrays(work)...)
 end
 
 function _pyee_nonuniform_storage(::YeeGrid, work)
@@ -83,9 +89,15 @@ function _pyee_nonuniform_storage(::YeeGrid, work)
 end
 
 function _pyee_nonuniform_storage(g::NonuniformYeeGrid, work)
-    work isa Vector{_PyeeNonuniformTile} && !isempty(work) ||
+    work isa _PyeeNonuniformWork && !isempty(work.tiles) ||
         throw(ArgumentError("nonuniform Yee requires at least one private orbit tile"))
-    for tile in work
+    N, geometry = eltype(work.geometry.nodes), work.geometry
+    Q = _number_maker(N)
+    all(
+        ((stored, original),) -> isequal(stored, map(Q, original)),
+        ((geometry.nodes, g._x), (geometry.widths, g._width), (geometry.duals, g._dual)),
+    ) || throw(ArgumentError("nonuniform Yee private geometry differs from its grid"))
+    for tile in work.tiles
         length(tile.charge) == length(tile.rounding) == g.n[1] + 1 &&
             all(c -> size(tile.current[c]) == _yee_shape(g, true, c), 1:3) ||
             throw(DimensionMismatch("nonuniform Yee orbit tile has the wrong grid layout"))
@@ -94,7 +106,7 @@ function _pyee_nonuniform_storage(g::NonuniformYeeGrid, work)
 end
 
 # Tile indices own reductions independently of Julia task migration.
-function _pyee_nonuniform_tiles(f, work, particles)
+function _pyee_nonuniform_tiles(f::F, work, particles) where {F}
     active = min(length(work), particles)
     active == 0 && return active
     if active == 1
@@ -124,26 +136,16 @@ function _pyee_nonuniform_particles(f, species, range)
     return nothing
 end
 
-function _pyee_nonuniform_span(g, x, y, a)
-    first_edge = clamp(searchsortedlast(g._x, min(x, y) - a), 1, g.n[1])
-    last_edge = clamp(searchsortedlast(g._x, max(x, y) + a), 1, g.n[1])
-    return first_edge:last_edge
+function _pyee_nonuniform_span(geometry, x, y)
+    edge(place) = clamp(searchsortedlast(geometry.nodes, place), 1, geometry.cells)
+    return edge(min(x, y) - geometry.width):edge(max(x, y) + geometry.width)
 end
-
-struct _PyeeUnequalCavity{T}
-    grid::NonuniformYeeGrid{T}
-    width::_PyeeRational
-    length::_PyeeRational
-end
-_pyee_cavity_geometry(g::NonuniformYeeGrid, shape) =
-    _PyeeUnequalCavity(g, _exact_rational(shape.half_width), _exact_rational(g.L[1]))
 
 function _pyee_cavity_deposit!(out, geometry::_PyeeUnequalCavity, x, charge)
-    g, a = geometry.grid, geometry.width
-    edges = _pyee_nonuniform_span(g, x, x, a)
-    left = one(_PyeeRational)
+    edges = _pyee_nonuniform_span(geometry, x, x)
+    left = one(x)
     for i in edges
-        right = first(_yee_cloud_edge(x, g._x[i], g._width[i], a))
+        right = first(_yee_cloud_edge(x, geometry.nodes[i], geometry.widths[i], geometry.width))
         out[i] += charge * (left - right)
         left = right
     end
@@ -151,13 +153,13 @@ function _pyee_cavity_deposit!(out, geometry::_PyeeUnequalCavity, x, charge)
     return nothing
 end
 
-function _pyee_nonuniform_charge!(out, species, st)
-    Q = _exact_rational
-    geometry = _pyee_cavity_geometry(st.g, st.shape)
-    fill!(out, zero(_PyeeRational))
+function _pyee_nonuniform_charge!(out::Vector{N}, species, w) where {N}
+    Q = _number_maker(N)
+    (; geometry, tiles) = w.nonuniform::_PyeeNonuniformWork
+    fill!(out, zero(N))
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
-    count = _pyee_nonuniform_tiles(st.work.nonuniform, total) do tile, range
-        charge = fill!(tile.charge, zero(_PyeeRational))
+    count = _pyee_nonuniform_tiles(tiles, total) do tile, range
+        charge = fill!(tile.charge, zero(N))
         _pyee_nonuniform_particles(species, range) do ps, p, _
             weight = Q(ps.q) * Q(ps.weight[p])
             iszero(weight) || _pyee_cavity_deposit!(charge, geometry, Q(ps.x[1][p]), weight)
@@ -165,7 +167,7 @@ function _pyee_nonuniform_charge!(out, species, st)
         end
     end
     for i = 1:count, node in eachindex(out)
-        out[node] += st.work.nonuniform[i].charge[node]
+        out[node] += tiles[i].charge[node]
     end
     return out
 end
@@ -182,32 +184,33 @@ end
     return average, (A1 - A0) / (y - x)
 end
 
-@inline function _pyee_nonuniform_tangential!(w, current, g, marker, i, A, charge, velocity)
-    1 < i <= g.n[1] || return nothing
+@inline function _pyee_nonuniform_tangential!(w, current, geometry, marker, i, A, charge, velocity)
+    1 < i <= geometry.cells || return nothing
     for c = 2:3
-        current[c][i] += charge * velocity[c] * A / g._dual[i]
+        current[c][i] += charge * velocity[c] * A / geometry.duals[i]
         w.Ep[c][marker] += A * w.mean_E[c][i]
     end
     return nothing
 end
 
-function _pyee_couple_nonuniform!(st, g)
-    w, Q = st.work, _exact_rational
-    a = Q(st.shape.half_width)
-    z = zero(_PyeeRational)
-    foreach(row -> fill!(row, z), (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound))
-    count = _pyee_nonuniform_tiles(w.nonuniform, length(w.Ep[1])) do tile, range
+function _pyee_couple_nonuniform!(w)
+    Q = _pyee_number(w)
+    (; geometry, tiles) = w.nonuniform::_PyeeNonuniformWork
+    a, z = geometry.width, Q(false)
+    _pyee_clear_coupling!(w)
+    count = _pyee_nonuniform_tiles(tiles, length(w.Ep[1])) do tile, range
         foreach(row -> fill!(row, z), (tile.current..., tile.rounding))
         _pyee_nonuniform_particles(w.old_species, range) do ps, p, marker
             x, y = Q(ps.x[1][p]), w.lift[1][marker]
             charge = Q(ps.q) * Q(ps.weight[p])
             velocity = ntuple(c -> w.average_velocity[c][marker], Val(3))
             defect = abs(charge * w.path_error[1][marker])
-            edges = _pyee_nonuniform_span(g, x, y, a)
-            left = one(_PyeeRational)
+            edges = _pyee_nonuniform_span(geometry, x, y)
+            left = one(x)
             for i in edges
-                width = g._width[i]
-                right, coefficient = _pyee_nonuniform_coefficients(x, y, g._x[i], width, a)
+                width = geometry.widths[i]
+                right, coefficient =
+                    _pyee_nonuniform_coefficients(x, y, geometry.nodes[i], width, a)
                 tile.current[1][i] += charge * velocity[1] * coefficient
                 gather = width * coefficient
                 w.Ep[1][marker] += gather * w.mean_E[1][i]
@@ -219,7 +222,7 @@ function _pyee_couple_nonuniform!(st, g)
                 _pyee_nonuniform_tangential!(
                     w,
                     tile.current,
-                    g,
+                    geometry,
                     marker,
                     i,
                     left - right,
@@ -231,7 +234,7 @@ function _pyee_couple_nonuniform!(st, g)
             _pyee_nonuniform_tangential!(
                 w,
                 tile.current,
-                g,
+                geometry,
                 marker,
                 last(edges) + 1,
                 left,
@@ -242,7 +245,7 @@ function _pyee_couple_nonuniform!(st, g)
         end
     end
     for i = 1:count
-        tile = w.nonuniform[i]
+        tile = tiles[i]
         for c = 1:3, node in eachindex(w.exact_current[c])
             w.exact_current[c][node] += tile.current[c][node]
         end
@@ -254,29 +257,28 @@ function _pyee_couple_nonuniform!(st, g)
 end
 
 function _pyee_cavity_path!(w, geometry::_PyeeUnequalCavity, x, y, charge, parity, velocity)
-    g, a = geometry.grid, geometry.width
-    z = zero(_PyeeRational)
+    a, z = geometry.width, zero(x)
     ex = ey = ez = by = bz = z
     vx, vy, vz = velocity
-    edges = _pyee_nonuniform_span(g, x, y, a)
-    left = one(_PyeeRational)
+    edges = _pyee_nonuniform_span(geometry, x, y)
+    left = one(x)
     # Node i takes the share between the cumulative clouds of its two cells. The node after
     # the last edge takes the remainder.
     for i = first(edges):(last(edges)+1)
         right = z
         if i <= last(edges)
-            width = g._width[i]
-            right, coefficient = _pyee_nonuniform_coefficients(x, y, g._x[i], width, a)
+            width = geometry.widths[i]
+            right, coefficient = _pyee_nonuniform_coefficients(x, y, geometry.nodes[i], width, a)
             w.exact_current[1][i] += charge * (parity * vx) * coefficient
             gather = width * coefficient
             ex += gather * w.mean_E[1][i]
             by += gather * w.mean_B[2][i]
             bz += gather * w.mean_B[3][i]
         end
-        if 1 < i <= g.n[1]
+        if 1 < i <= geometry.cells
             weight = left - right
-            w.exact_current[2][i] += charge * vy * weight / g._dual[i]
-            w.exact_current[3][i] += charge * vz * weight / g._dual[i]
+            w.exact_current[2][i] += charge * vy * weight / geometry.duals[i]
+            w.exact_current[3][i] += charge * vz * weight / geometry.duals[i]
             ey += weight * w.mean_E[2][i]
             ez += weight * w.mean_E[3][i]
         end
@@ -287,19 +289,17 @@ end
 
 function _pyee_specular_rounding!(w, geometry::_PyeeUnequalCavity, x, y, defect)
     iszero(defect) && return nothing
-    g, a = geometry.grid, geometry.width
-    for i in _pyee_nonuniform_span(g, x, y, a)
-        bound = defect * _pyee_specular_edge(x, y, g._x[i], g._width[i], a)
+    (; nodes, widths, width) = geometry
+    for i in _pyee_nonuniform_span(geometry, x, y)
+        bound = defect * _pyee_specular_edge(x, y, nodes[i], widths[i], width)
         w.kinematic_bound[i] += bound
         w.kinematic_bound[i+1] += bound
     end
     return nothing
 end
 
-function _pyee_ex_mean(g::NonuniformYeeGrid, row)
-    Q = _exact_rational
-    return sum(i -> Q(row[i]) * g._width[i], eachindex(row)) / Q(g.L[1])
-end
+_pyee_ex_mean(g::NonuniformYeeGrid, row, Q) =
+    sum(i -> Q(row[i]) * Q(g._width[i]), eachindex(row)) / Q(g.L[1])
 
 function _pyee_charge_scale(g::NonuniformYeeGrid, fields, species, charge)
     Q = _exact_rational

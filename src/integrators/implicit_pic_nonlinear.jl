@@ -2,6 +2,7 @@
 # algorithm. Physics residuals, scales, trial-domain errors and reports stay in
 # their owning models; this is not a public solver callback interface.
 _implicit_pic_residual!(out, st::ImplicitHybridStepper, z) = _implicit_hybrid_residual!(out, st, z)
+_implicit_pic_final_residual!(out, st, z) = _implicit_pic_residual!(out, st, z)
 _implicit_pic_failure(st::ImplicitHybridStepper, reason, cause = nothing) =
     _implicit_hybrid_failure(st, reason, cause)
 _implicit_pic_trial(::ImplicitHybridStepper, reason) = _ImplicitHybridTrialError(reason)
@@ -193,7 +194,7 @@ function _implicit_pic_solve!(
     # Reconstruct every coupled quantity from immutable old snapshots and z.
     # GMRES's action/probe and the accepted trial cache are not acceptance data.
     final = try
-        _implicit_pic_residual!(w.residual, st, w.z)
+        _implicit_pic_final_residual!(w.residual, st, w.z)
     catch err
         _implicit_pic_trial_error(st, err) || rethrow()
         throw(_implicit_pic_failure(st, :final_domain, CapturedException(err, catch_backtrace())))

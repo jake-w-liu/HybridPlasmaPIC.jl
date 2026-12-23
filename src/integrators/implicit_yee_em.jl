@@ -47,28 +47,35 @@ end
 _pyee_common_report(report::CompatibleYeeSolveReport) = report
 _pyee_common_report(report::RelativisticYeeSolveReport) = report.solve
 
-struct _CompatibleYeeRelativisticWork
-    before::Vector{NTuple{2,Rational{BigInt}}}
-    after::Vector{NTuple{2,Rational{BigInt}}}
-
-    function _CompatibleYeeRelativisticWork(
-        before::Vector{NTuple{2,Rational{BigInt}}},
-        after::Vector{NTuple{2,Rational{BigInt}}},
-    )
-        return new(before, after)
-    end
+struct _CompatibleYeeRelativisticWork{N}
+    before::Vector{NTuple{2,N}}
+    after::Vector{NTuple{2,N}}
 end
 
 _pyee_gamma_arrays(::Nothing) = ()
 _pyee_gamma_arrays(work::_CompatibleYeeRelativisticWork) = (work.before, work.after)
 
 const _PyeeRational = Rational{BigInt}
-const _PyeeStencilEntry = Tuple{Int,_PyeeRational}
+const _PyeeStencilEntry{N} = Tuple{Int,N}
 
-struct _PyeeNonuniformTile
-    charge::Vector{_PyeeRational}
-    current::NTuple{3,Vector{_PyeeRational}}
-    rounding::Vector{_PyeeRational}
+struct _PyeeNonuniformTile{N}
+    charge::Vector{N}
+    current::NTuple{3,Vector{N}}
+    rounding::Vector{N}
+end
+
+struct _PyeeUnequalCavity{N}
+    cells::Int
+    nodes::Vector{N}
+    widths::Vector{N}
+    duals::Vector{N}
+    width::N
+    length::N
+end
+
+struct _PyeeNonuniformWork{N}
+    geometry::_PyeeUnequalCavity{N}
+    tiles::Vector{_PyeeNonuniformTile{N}}
 end
 
 struct _PyeeOrbitInterval{T}
@@ -84,11 +91,11 @@ struct _PyeeOrbitPhase{T}
     interval::Union{Nothing,_PyeeOrbitInterval{T}}
 end
 
-struct _PyeeOrbitWork
-    opening::Vector{_PyeeRational}
-    endpoint::Vector{_PyeeRational}
-    origins::Vector{_PyeeRational}
-    balance::Dict{Int,_PyeeRational}
+struct _PyeeOrbitWork{N}
+    opening::Vector{N}
+    endpoint::Vector{N}
+    origins::Vector{N}
+    balance::Dict{Int,N}
 end
 
 struct _PyeeTensorOrbitInterval{D,T}
@@ -104,11 +111,11 @@ struct _PyeeTensorOrbitPhase{D,T}
     interval::Union{Nothing,_PyeeTensorOrbitInterval{D,T}}
 end
 
-struct _PyeeTensorOrbitWork{D}
-    opening::NTuple{D,Vector{_PyeeRational}}
-    endpoint::NTuple{D,Vector{_PyeeRational}}
-    origins::NTuple{D,Vector{_PyeeRational}}
-    balance::Dict{CartesianIndex{D},_PyeeRational}
+struct _PyeeTensorOrbitWork{D,N}
+    opening::NTuple{D,Vector{N}}
+    endpoint::NTuple{D,Vector{N}}
+    origins::NTuple{D,Vector{N}}
+    balance::Dict{CartesianIndex{D},N}
 end
 
 const _PyeeOrbitPhaseState{D,T} = Union{_PyeeOrbitPhase{T},_PyeeTensorOrbitPhase{D,T}}
@@ -121,10 +128,10 @@ struct _PyeePECInterval{T}
     solution::Vector{T}
 end
 
-struct _PyeePECReflectionPath
-    finish::_PyeeRational
-    travel::_PyeeRational
-    first_distance::_PyeeRational
+struct _PyeePECReflectionPath{N}
+    finish::N
+    travel::N
+    first_distance::N
     previous::Int # contacts made by earlier legs of the same interval
     count::Int
     first_side::Int
@@ -171,52 +178,29 @@ const _PyeePECPhase{T} = Union{_PyeePECInterval{T},_PyeePECReflectionInterval{T}
 const _PyeeIntervalPhase{D,T} =
     Union{_PyeeOrbitPhaseState{D,T},_PyeePECPhase{T},_PyeeReflectedOrbitPhase{T}}
 
-mutable struct _PyeePECSpecularWork
+mutable struct _PyeePECSpecularWork{N}
     const max_contacts::Int
-    const paths::Vector{_PyeePECReflectionPath}
+    const paths::Vector{_PyeePECReflectionPath{N}}
     const contacts::Vector{_PyeePECSpecularContact}
-    const lorentz_impulse::Vector{_PyeeRational}
+    const lorentz_impulse::Vector{N}
     ledger::Union{Nothing,_PyeePECSpecularLedger}
-
-    function _PyeePECSpecularWork(
-        max_contacts::Int,
-        paths::Vector{_PyeePECReflectionPath},
-        contacts::Vector{_PyeePECSpecularContact},
-        lorentz_impulse::Vector{_PyeeRational},
-        ledger::Union{Nothing,_PyeePECSpecularLedger},
-    )
-        return new(max_contacts, paths, contacts, lorentz_impulse, ledger)
-    end
 end
 
-struct _PyeeKnotStream
-    time::_PyeeRational
-    interval::_PyeeRational
+struct _PyeeKnotStream{N}
+    time::N
+    interval::N
     remaining::Int
 end
 
-struct _CompatibleYeeTensorWork{D}
-    spacing::NTuple{D,_PyeeRational}
-    periods::NTuple{D,_PyeeRational}
-    cloud::NTuple{D,NTuple{2,_PyeeRational}}
-    volume::_PyeeRational
-    nodes::NTuple{D,Vector{_PyeeStencilEntry}}
-    edges::NTuple{D,Vector{_PyeeStencilEntry}}
-    knots::Vector{_PyeeRational}
-    streams::Vector{_PyeeKnotStream}
-
-    function _CompatibleYeeTensorWork(
-        spacing::NTuple{D,_PyeeRational},
-        periods::NTuple{D,_PyeeRational},
-        cloud::NTuple{D,NTuple{2,_PyeeRational}},
-        volume::_PyeeRational,
-        nodes::NTuple{D,Vector{_PyeeStencilEntry}},
-        edges::NTuple{D,Vector{_PyeeStencilEntry}},
-        knots::Vector{_PyeeRational},
-        streams::Vector{_PyeeKnotStream},
-    ) where {D}
-        return new{D}(spacing, periods, cloud, volume, nodes, edges, knots, streams)
-    end
+struct _CompatibleYeeTensorWork{D,N}
+    spacing::NTuple{D,N}
+    periods::NTuple{D,N}
+    cloud::NTuple{D,NTuple{2,N}}
+    volume::N
+    nodes::NTuple{D,Vector{_PyeeStencilEntry{N}}}
+    edges::NTuple{D,Vector{_PyeeStencilEntry{N}}}
+    knots::Vector{N}
+    streams::Vector{_PyeeKnotStream{N}}
 end
 
 _pyee_tensor_arrays(::Nothing) = ()
@@ -237,6 +221,36 @@ struct _PyeeMaxwellWork{D,T,F,I}
     spectra::NTuple{6,Array{Complex{T},D}}
     forward::F
     inverse::I
+end
+
+# The arrays that one evaluation of the coupled equations fills, in double-doubles. The trial
+# points of a solve use them. The accepted point is evaluated in the exact arrays of
+# `_CompatibleYeeWork`, which have the same names.
+mutable struct _PyeeTrialNumbers{D}
+    tau::_DoubleDouble
+    const charge1::Array{_DoubleDouble,D}
+    const mean_E::NTuple{3,Array{_DoubleDouble,D}}
+    const mean_B::NTuple{3,Array{_DoubleDouble,D}}
+    const exact_current::NTuple{3,Array{_DoubleDouble,D}}
+    const average_velocity::NTuple{3,Vector{_DoubleDouble}}
+    const Ep::NTuple{3,Vector{_DoubleDouble}}
+    const Bp::NTuple{3,Vector{_DoubleDouble}}
+    const force_residual::NTuple{3,Vector{_DoubleDouble}}
+    const exact_electric_residual::NTuple{3,Array{_DoubleDouble,D}}
+    const exact_magnetic_residual::NTuple{3,Array{_DoubleDouble,D}}
+    const lift::NTuple{D,Vector{_DoubleDouble}}
+    const path_error::NTuple{D,Vector{_DoubleDouble}}
+    const kinematic_bound::Array{_DoubleDouble,D}
+    const factors::Vector{_DoubleDouble}
+    const relativity::Union{Nothing,_CompatibleYeeRelativisticWork{_DoubleDouble}}
+    const tensor::Union{Nothing,_CompatibleYeeTensorWork{D,_DoubleDouble}}
+    const orbits::Union{
+        Nothing,
+        _PyeeOrbitWork{_DoubleDouble},
+        _PyeeTensorOrbitWork{D,_DoubleDouble},
+    }
+    const specular::Union{Nothing,_PyeePECSpecularWork{_DoubleDouble}}
+    const nonuniform::Union{Nothing,_PyeeNonuniformWork{_DoubleDouble}}
 end
 
 mutable struct _CompatibleYeeWork{T,D}
@@ -285,12 +299,18 @@ mutable struct _CompatibleYeeWork{T,D}
     linear_iterations::Int
     residual_evaluations::Int
     backtracks::Int
-    const relativity::Union{Nothing,_CompatibleYeeRelativisticWork}
-    const tensor::Union{Nothing,_CompatibleYeeTensorWork{D}}
+    const relativity::Union{Nothing,_CompatibleYeeRelativisticWork{Rational{BigInt}}}
+    const tensor::Union{Nothing,_CompatibleYeeTensorWork{D,Rational{BigInt}}}
     const maxwell::Union{Nothing,_PyeeMaxwellWork{D,T}}
-    const orbits::Union{Nothing,_PyeeOrbitWork,_PyeeTensorOrbitWork{D}}
-    const specular::Union{Nothing,_PyeePECSpecularWork}
-    const nonuniform::Union{Nothing,Vector{_PyeeNonuniformTile}}
+    const orbits::Union{
+        Nothing,
+        _PyeeOrbitWork{Rational{BigInt}},
+        _PyeeTensorOrbitWork{D,Rational{BigInt}},
+    }
+    const specular::Union{Nothing,_PyeePECSpecularWork{Rational{BigInt}}}
+    const nonuniform::Union{Nothing,_PyeeNonuniformWork{Rational{BigInt}}}
+    const trial_numbers::_PyeeTrialNumbers{D}
+    exact_trials::Bool
 
     function _CompatibleYeeWork(
         g::Union{YeeGrid,NonuniformYeeGrid},
@@ -313,19 +333,21 @@ mutable struct _CompatibleYeeWork{T,D}
         qfield(electric) = ntuple(c -> zeros(Rational{BigInt}, _yee_shape(g, electric, c)), 3)
         qparticle() = ntuple(_ -> qvec(slots), 3)
         vector() = zeros(T, dimension)
-        relativity =
-            _pyee_is_relativistic(mode) ?
-            _CompatibleYeeRelativisticWork(
-                Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
-                Vector{NTuple{2,Rational{BigInt}}}(undef, slots),
-            ) : nothing
-        if g isa YeeGrid
-            tensor = D == 1 ? nothing : _pyee_tensor_work(g, shape)
-            inverse = maxwell ? _pyee_maxwell_work(g) : nothing
-        else
-            tensor = inverse = nothing
-        end
-        orbits = orbit_schedule === nothing ? nothing : _pyee_make_orbit_work(g, total, slots)
+        inverse = maxwell && g isa YeeGrid ? _pyee_maxwell_work(g) : nothing
+        subcycled = orbit_schedule !== nothing
+        parts(N) = _pyee_optional_work(
+            N,
+            g,
+            shape,
+            Val(D),
+            mode,
+            subcycled,
+            total,
+            slots,
+            max_wall_contacts,
+            orbit_tiles,
+        )
+        exact, trial = parts(Rational{BigInt}), parts(_DoubleDouble)
         return new{T,D}(
             YeeFields(g),
             YeeFields(g),
@@ -372,15 +394,111 @@ mutable struct _CompatibleYeeWork{T,D}
             0,
             0,
             0,
-            relativity,
-            tensor,
+            exact.relativity,
+            exact.tensor,
             inverse,
-            orbits,
-            _pyee_make_specular_work(max_wall_contacts, slots),
-            _pyee_nonuniform_work(g, orbit_tiles),
+            exact.orbits,
+            exact.specular,
+            exact.nonuniform,
+            _pyee_trial_numbers(g, Val(D), slots, length(species), trial),
+            false,
         )
     end
 end
+
+# The parts of the workspace that only some models need, for one kind of numbers.
+function _pyee_optional_work(
+    ::Type{N},
+    g,
+    shape,
+    ::Val{D},
+    mode,
+    subcycled,
+    particles,
+    slots,
+    max_wall_contacts,
+    orbit_tiles,
+) where {N,D}
+    gammas() = Vector{NTuple{2,N}}(undef, slots)
+    return (
+        relativity = _pyee_is_relativistic(mode) ?
+                     _CompatibleYeeRelativisticWork(gammas(), gammas()) : nothing,
+        tensor = D == 1 ? nothing : _pyee_tensor_work(g, shape, N),
+        orbits = subcycled ? _pyee_make_orbit_work(g, particles, slots, N) : nothing,
+        specular = _pyee_make_specular_work(max_wall_contacts, slots, N),
+        nonuniform = _pyee_nonuniform_work(g, shape, orbit_tiles, N),
+    )
+end
+
+function _pyee_trial_numbers(g, ::Val{D}, slots, populations, parts) where {D}
+    numbers(shape) = zeros(_DoubleDouble, shape)
+    field(electric) = ntuple(c -> numbers(_yee_shape(g, electric, c)), 3)
+    particle(count) = ntuple(_ -> numbers(slots), count)
+    return _PyeeTrialNumbers{D}(
+        zero(_DoubleDouble),
+        numbers(_pyee_charge_shape(g)),
+        field(true),
+        field(false),
+        field(true),
+        particle(3),
+        particle(3),
+        particle(3),
+        particle(3),
+        field(true),
+        field(false),
+        particle(D),
+        particle(D),
+        numbers(_pyee_charge_shape(g)),
+        numbers(populations),
+        parts...,
+    )
+end
+
+# The workspace as an evaluation at a trial point sees it. Its numbers hide the exact ones.
+struct _PyeeTrialWork{W,D}
+    shared::W
+    numbers::_PyeeTrialNumbers{D}
+end
+@inline function Base.getproperty(w::_PyeeTrialWork, name::Symbol)
+    numbers = getfield(w, :numbers)
+    return hasfield(typeof(numbers), name) ? getfield(numbers, name) :
+           getproperty(getfield(w, :shared), name)
+end
+
+@inline _pyee_number(w) = _number_maker(eltype(w.charge1))
+@inline _pyee_is_exact(w) = eltype(w.charge1) === Rational{BigInt}
+
+# Clear the sums over all orbits.
+function _pyee_clear_coupling!(w)
+    arrays = (w.exact_current..., w.Ep..., w.Bp..., w.kinematic_bound)
+    foreach(a -> fill!(a, zero(eltype(a))), arrays)
+    return nothing
+end
+
+_pyee_slot_arrays(w) = (
+    w.average_velocity...,
+    w.Ep...,
+    w.Bp...,
+    w.force_residual...,
+    w.lift...,
+    w.path_error...,
+    _pyee_gamma_arrays(w.relativity)...,
+)
+_pyee_trial_arrays(w::_PyeeTrialNumbers) = (
+    w.charge1,
+    w.mean_E...,
+    w.mean_B...,
+    w.exact_current...,
+    w.exact_electric_residual...,
+    w.exact_magnetic_residual...,
+    w.kinematic_bound,
+    w.factors,
+    _pyee_slot_arrays(w)...,
+    _pyee_tensor_arrays(w.tensor)...,
+    _pyee_orbit_arrays(w.orbits)...,
+    _pyee_specular_arrays(w.specular)...,
+    _pyee_nonuniform_private_arrays(w.nonuniform)...,
+)
 mutable struct ImplicitYeeEMPICStepper{T,S,K,M,D,B,G}
     const g::G
     const shape::S
@@ -470,18 +588,15 @@ function _pyee_stepper_geometry(g::YeeGrid{D}, shape) where {D}
 end
 # Wrap into [0,P) and round once. A rounded value at or above an unrepresentable
 # period P moves to the next winding at stored zero.
-function _pyee_cell_lift(
-    ideal::Rational{BigInt},
-    period::Rational{BigInt},
-    ::Type{T},
-) where {T<:Union{Float32,Float64}}
-    winding = floor(BigInt, ideal / period)
+function _pyee_cell_lift(ideal::N, period::N, ::Type{T}) where {N,T<:Union{Float32,Float64}}
+    Q = _number_maker(N)
+    winding = _floor_integer(ideal / period)
     wrapped = _from_exact(T, ideal - winding * period)
-    if _exact_rational(wrapped) >= period
+    if Q(wrapped) >= period
         wrapped = zero(T)
         winding += 1
     end
-    lifted = _exact_rational(wrapped) + winding * period
+    lifted = Q(wrapped) + winding * period
     return (wrapped = wrapped, lifted = lifted, winding = winding, defect = lifted - ideal)
 end
 function _pyee_configuration(
@@ -648,24 +763,16 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
     _pic_prepare_species_stages!(w.endpoint_species, species)
     total = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     slots = _pyee_orbit_slots(species, st.orbit_schedule, total)
-    for a in (
-        w.average_velocity...,
-        w.Ep...,
-        w.Bp...,
-        w.force_residual...,
-        w.lift...,
-        w.path_error...,
-        _pyee_gamma_arrays(w.relativity)...,
-    )
-        resize!(a, slots)
+    for numbers in (w, w.trial_numbers)
+        foreach(row -> resize!(row, slots), _pyee_slot_arrays(numbers))
+        orbit = numbers.orbits
+        if orbit !== nothing
+            foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.opening))
+            foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.endpoint))
+            foreach(row -> resize!(row, slots), _pyee_orbit_axes(orbit.origins))
+        end
+        numbers.specular === nothing || resize!(numbers.specular.paths, slots)
     end
-    orbit = w.orbits
-    if orbit !== nothing
-        foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.opening))
-        foreach(row -> resize!(row, total), _pyee_orbit_axes(orbit.endpoint))
-        foreach(row -> resize!(row, slots), _pyee_orbit_axes(orbit.origins))
-    end
-    w.specular === nothing || resize!(w.specular.paths, slots)
     dimension = _pyee_dimension(st.g, slots)
     for a in
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
@@ -723,6 +830,7 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         _pyee_orbit_arrays(st.orbit_phase)...,
         _pyee_specular_arrays(w.specular)...,
         _pyee_nonuniform_arrays(st.g, w.nonuniform)...,
+        _pyee_trial_arrays(w.trial_numbers)...,
         (w.maxwell === nothing ? () : (w.solver.p,))...,
         w.z,
         w.residual,
@@ -739,7 +847,13 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     n, w, ns = st.g.n, st.work, length(st.owners)
     all(
         a -> axes(a, 1) == Base.OneTo(ns),
-        (st._species_scalars, st._population_counts, st.source_bindings, w.factors),
+        (
+            st._species_scalars,
+            st._population_counts,
+            st.source_bindings,
+            w.factors,
+            w.trial_numbers.factors,
+        ),
     ) || throw(DimensionMismatch("compatible Yee binding/cache row count differs"))
     for f in (st.fields, w.old_fields, w.endpoint)
         _yee_check_shape(f.E, st.g, true)
@@ -747,15 +861,37 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     end
     all(
         a -> size(a) == _pyee_charge_shape(st.g),
-        (st.charge_n, st.charge_np1, w.charge0, w.charge1, w.kinematic_bound),
+        (
+            st.charge_n,
+            st.charge_np1,
+            w.charge0,
+            w.charge1,
+            w.kinematic_bound,
+            w.trial_numbers.charge1,
+            w.trial_numbers.kinematic_bound,
+        ),
     ) || throw(DimensionMismatch("compatible Yee charge work differs"))
     for c = 1:3
         all(
             a -> size(a) == _yee_shape(st.g, true, c),
-            (st.J[c], w.current[c], w.mean_E[c], w.exact_current[c], w.exact_electric_residual[c]),
+            (
+                st.J[c],
+                w.current[c],
+                w.mean_E[c],
+                w.exact_current[c],
+                w.exact_electric_residual[c],
+                w.trial_numbers.mean_E[c],
+                w.trial_numbers.exact_current[c],
+                w.trial_numbers.exact_electric_residual[c],
+            ),
         ) && all(
             a -> size(a) == _yee_shape(st.g, false, c),
-            (w.mean_B[c], w.exact_magnetic_residual[c]),
+            (
+                w.mean_B[c],
+                w.exact_magnetic_residual[c],
+                w.trial_numbers.mean_B[c],
+                w.trial_numbers.exact_magnetic_residual[c],
+            ),
         ) || throw(DimensionMismatch("compatible Yee field work differs"))
     end
     for stages in (w.old_species, w.endpoint_species)
@@ -773,21 +909,14 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
     _pyee_orbit_storage(st, total, slots)
     _pyee_specular_storage(st, slots)
     _pyee_nonuniform_storage(st.g, w.nonuniform)
+    _pyee_nonuniform_storage(st.g, w.trial_numbers.nonuniform)
     _pyee_is_relativistic(st) == (w.relativity !== nothing) ||
         throw(ArgumentError("compatible Yee kinematic workspace differs from its policy"))
     (length(n) > 1) == (w.tensor !== nothing) ||
         throw(ArgumentError("compatible Yee tensor workspace differs from its grid"))
     all(
         a -> length(a) == slots,
-        (
-            w.average_velocity...,
-            w.Ep...,
-            w.Bp...,
-            w.force_residual...,
-            w.lift...,
-            w.path_error...,
-            _pyee_gamma_arrays(w.relativity)...,
-        ),
+        (_pyee_slot_arrays(w)..., _pyee_slot_arrays(w.trial_numbers)...),
     ) && all(
         a -> length(a) == dimension,
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
@@ -977,6 +1106,8 @@ function _pyee_failure(st, reason, cause = nothing)
     )
 end
 _implicit_pic_residual!(out, st::ImplicitYeeEMPICStepper, z) = _pyee_residual!(out, st, z)
+_implicit_pic_final_residual!(out, st::ImplicitYeeEMPICStepper, z) =
+    _pyee_residual!(out, st, z; exact = true)
 _implicit_pic_failure(st::ImplicitYeeEMPICStepper, reason, cause = nothing) =
     _pyee_failure(st, reason, cause)
 _implicit_pic_trial(::ImplicitYeeEMPICStepper, reason) = _CompatibleYeeTrialError(reason)
@@ -1019,7 +1150,14 @@ function _pyee_reciprocal_gamma(gamma, ::Type{T}, direction) where {T}
     return coefficient // (BigInt(1) << shift)
 end
 
-_pyee_proper_velocity(ps, p) = ntuple(c -> _exact_rational(ps.v[c][p]), 3)
+# The double-doubles of a trial point take the root itself for both bounds.
+function _pyee_gamma_bounds(u2::_DoubleDouble, light2::_DoubleDouble, ::Type)
+    gamma = sqrt(one(u2) + u2 / light2)
+    return gamma, gamma
+end
+_pyee_reciprocal_gamma(gamma::_DoubleDouble, ::Type, direction) = one(gamma) / gamma
+
+_pyee_proper_velocity(ps, p, Q = _exact_rational) = ntuple(c -> Q(ps.v[c][p]), 3)
 
 function _pyee_stage_gammas!(w, light2, ::Type{T}, schedule = nothing) where {T}
     relativity = w.relativity::_CompatibleYeeRelativisticWork
@@ -1042,7 +1180,8 @@ function _pyee_relativistic_gradient(gamma0, gamma1, u0, u1, ::Type{T}) where {T
 end
 
 function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type{T}) where {T}
-    u0, u1 = _pyee_proper_velocity(old, p), _pyee_proper_velocity(endpoint, p)
+    Q = _pyee_number(w)
+    u0, u1 = _pyee_proper_velocity(old, p, Q), _pyee_proper_velocity(endpoint, p, Q)
     relativity = w.relativity::_CompatibleYeeRelativisticWork
     gamma1 = _pyee_gamma_bounds(sum(abs2, u1), light2, T)
     relativity.after[index] = gamma1
@@ -1053,15 +1192,20 @@ function _pyee_relativistic_velocity!(w, old, endpoint, p, index, light2, ::Type
     return nothing
 end
 
-function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where {T}
-    w, Q, g = st.work, _exact_rational, st.g
+_pyee_single_orbit_lift(ideal::Rational{BigInt}, L, period, tiled) =
+    tiled ? _periodic_represented_lift(ideal, L) : _pyee_cell_lift(ideal, period, typeof(L))
+_pyee_single_orbit_lift(ideal::_DoubleDouble, L, period, tiled) =
+    _pyee_cell_lift(ideal, period, typeof(L))
+
+function _pyee_single_orbit_endpoints!(w, st::ImplicitYeeEMPICStepper{T}, z) where {T}
+    Q, g = _pyee_number(w), st.g
     tau, light2 = w.tau, Q(st.c)^2
     relativistic = _pyee_is_relativistic(st)
     pec = _pyee_pec(g)
     specular = w.specular
     # Exactly tiled axes keep the canonical lift, so their replay is unchanged.
     tensor = w.tensor
-    periods = tensor === nothing ? _pyee_period(g) : tensor.periods
+    periods = tensor === nothing ? map(Q, _pyee_period(g)) : tensor.periods
     tiled = map((L, P) -> Q(L) == P, g.L, periods)
     i, offset = 0, 0
     for (old, endpoint) in zip(w.old_species, w.endpoint_species)
@@ -1094,10 +1238,8 @@ function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where 
                     ideal = _coordinate_eval(Val(true), x, w.average_velocity[d][index], tau)
                     if pec
                         _pyee_pec_endpoint(ideal, g.L[d])
-                    elseif tiled[d]
-                        _periodic_represented_lift(ideal, g.L[d])
                     else
-                        _pyee_cell_lift(ideal, periods[d], T)
+                        _pyee_single_orbit_lift(ideal, g.L[d], periods[d], tiled[d])
                     end
                 end
                 endpoint.x[d][p] = represented.wrapped
@@ -1110,11 +1252,11 @@ function _pyee_single_orbit_endpoints!(st::ImplicitYeeEMPICStepper{T}, z) where 
     return i
 end
 
-function _pyee_single_orbit_force!(out::Vector{T}, st, z, v_scale) where {T}
-    w, Q = st.work, _exact_rational
+function _pyee_single_orbit_force!(out::Vector{T}, w, z, v_scale) where {T}
+    Q = _pyee_number(w)
     tau = w.tau
     i, offset = 0, 0
-    exact_v = zero(Rational{BigInt})
+    exact_v = Q(false)
     for (s, old) in enumerate(w.old_species)
         n = nparticles(old)
         for p in eachindex(old.weight)
@@ -1146,14 +1288,48 @@ function _pyee_single_orbit_force!(out::Vector{T}, st, z, v_scale) where {T}
     return exact_v
 end
 
-function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vector{T}) where {T}
-    w, Q, g = st.work, _exact_rational, st.g
+function _pyee_residual!(
+    out::Vector{T},
+    st::ImplicitYeeEMPICStepper{T},
+    z::Vector{T};
+    exact::Bool = st.work.exact_trials,
+) where {T}
+    w = st.work
     w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_CompatibleYeeTrialError(:iterate_range))
+    metrics = exact ? nothing : _pyee_trial_residual!(out, st, z)
+    metrics === nothing || return map(x -> _from_exact(T, x), metrics)
+    w.exact_residuals = _pyee_evaluate_residual!(out, w, st, z)
+    return map(x -> _from_exact(T, x), w.exact_residuals)
+end
+
+# The residual in double-doubles, or `nothing` where only exact numbers can decide whether the
+# point lies in the domain of the model.
+function _pyee_trial_residual!(out, st, z)
+    w = st.work
+    try
+        return _pyee_evaluate_residual!(out, _PyeeTrialWork(w, w.trial_numbers), st, z)
+    catch err
+        err isa Union{_CompatibleYeeTrialError,InexactError,OverflowError} || rethrow()
+        return nothing
+    end
+end
+
+function _pyee_evaluate_residual!(
+    out::Vector{T},
+    w,
+    st::ImplicitYeeEMPICStepper{T},
+    z::Vector{T},
+) where {T}
+    Q, g = _pyee_number(w), st.g
     tau, light2 = w.tau, Q(st.c)^2
     v_scale, e_scale, b_scale = Q(w.velocity_scale), Q(w.electric_scale), Q(w.magnetic_scale)
-    i = w.orbits === nothing ? _pyee_single_orbit_endpoints!(st, z) : _pyee_orbit_endpoints!(st, z)
+    i = if w.orbits === nothing
+        _pyee_single_orbit_endpoints!(w, st, z)
+    else
+        _pyee_orbit_endpoints!(w, st, z)
+    end
     magnetic_components = _pyee_magnetic_components(g)
     for c = 1:3, index in eachindex(w.endpoint.E[c])
         i += 1
@@ -1161,7 +1337,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     end
     if _pyee_1d(g)
         copyto!(w.endpoint.B[1], w.old_fields.B[1])
-        fill!(w.exact_magnetic_residual[1], zero(Rational{BigInt}))
+        fill!(w.exact_magnetic_residual[1], Q(false))
     end
     for c in magnetic_components, index in eachindex(w.endpoint.B[c])
         i += 1
@@ -1169,12 +1345,12 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     end
     orbit = w.orbits
     if orbit === nothing
-        _pyee_charge!(w.charge1, w.endpoint_species, st)
+        _pyee_charge!(w.charge1, w.endpoint_species, st, w)
     else
-        _pyee_orbit_charge!(w.charge1, w.endpoint_species, orbit.endpoint, st)
+        _pyee_orbit_charge!(w.charge1, w.endpoint_species, orbit.endpoint, st, w)
     end
     failure = _CompatibleYeeTrialError(:field_range)
-    _pyee_condition_electric!(st, g, w.charge1, failure)
+    _pyee_condition_electric!(w, g, w.charge1, failure)
     _pyee_condition_magnetic!(w, g, failure)
     for c = 1:3, index in eachindex(w.endpoint.E[c])
         w.mean_E[c][index] = (Q(w.old_fields.E[c][index]) + Q(w.endpoint.E[c][index])) / 2
@@ -1186,15 +1362,15 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         if w.specular !== nothing
             _pyee_couple_specular!(w, g, st.shape, z, st.orbit_schedule)
         elseif _pyee_pec(g)
-            _pyee_couple_cavity_legs!(st, orbit)
+            _pyee_couple_cavity_legs!(w, st, orbit)
         else
-            _pyee_couple_orbits!(st)
+            _pyee_couple_orbits!(w, st)
         end
     elseif orbit isa _PyeeTensorOrbitWork
-        _pyee_couple_tensor_orbits!(st, orbit)
+        _pyee_couple_tensor_orbits!(w, st, orbit)
     elseif g isa NonuniformYeeGrid
         if w.specular === nothing
-            _pyee_couple_nonuniform!(st, g)
+            _pyee_couple_nonuniform!(w)
         else
             _pyee_couple_specular!(w, g, st.shape, z, nothing)
         end
@@ -1215,13 +1391,13 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         w.current[c][index] = value
     end
     exact_v =
-        w.orbits === nothing ? _pyee_single_orbit_force!(out, st, z, v_scale) :
-        _pyee_orbit_force!(out, st, z, v_scale)
+        w.orbits === nothing ? _pyee_single_orbit_force!(out, w, z, v_scale) :
+        _pyee_orbit_force!(out, w, st, z, v_scale)
     i = 3length(w.Ep[1])
-    exact_e = exact_b = zero(Rational{BigInt})
+    exact_e = exact_b = Q(false)
     for c = 1:3, index in CartesianIndices(w.endpoint.E[c])
         i += 1
-        curl = _yee_curl_exact(w.mean_B, index, c, g, false)
+        curl = _yee_curl_of(Q, w.mean_B, index, c, g, false)
         exact =
             Q(z[i]) - Q(w.old_fields.E[c][index]) - tau * (light2 * curl - Q(w.current[c][index]))
         w.exact_electric_residual[c][index] =
@@ -1235,7 +1411,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
     end
     for c in magnetic_components, index in CartesianIndices(w.endpoint.B[c])
         i += 1
-        curl = _yee_curl_exact(w.mean_E, index, c, g, true)
+        curl = _yee_curl_of(Q, w.mean_E, index, c, g, true)
         exact = Q(z[i]) - Q(w.old_fields.B[c][index]) + tau * curl
         w.exact_magnetic_residual[c][index] =
             Q(w.endpoint.B[c][index]) - Q(w.old_fields.B[c][index]) + tau * curl
@@ -1245,8 +1421,7 @@ function _pyee_residual!(out::Vector{T}, st::ImplicitYeeEMPICStepper{T}, z::Vect
         out[i] = value
         exact_b = max(exact_b, abs(normalized))
     end
-    w.exact_residuals = (exact_v, exact_e, exact_b)
-    return map(x -> _from_exact(T, x), w.exact_residuals)
+    return exact_v, exact_e, exact_b
 end
 _pyee_charge_scale(st, fields, species, charge) = _pyee_charge_scale(st.g, fields, species, charge)
 
@@ -1316,21 +1491,42 @@ function _pyee_stage_values!(st::ImplicitYeeEMPICStepper{T}, h::T) where {T}
         i += 1
         w.z[i] = value
     end
+    _pyee_stage_trial_numbers!(w)
     return nothing
 end
-function _pyee_gauss_ex!(
-    st::ImplicitYeeEMPICStepper{T},
-    charge::Vector{Rational{BigInt}},
-    mean::Rational{BigInt},
-    failure,
-) where {T}
-    w, n = st.work, st.g.n[1]
+
+# Convert what stays the same during a solve.
+function _pyee_stage_trial_numbers!(w)
+    numbers = w.trial_numbers
+    numbers.tau = _DoubleDouble(w.tau)
+    map!(_DoubleDouble, numbers.factors, w.factors)
+    relativity, orbit = w.relativity, w.orbits
+    if relativity !== nothing
+        # Only the first substep of an orbit has its opening factor yet.
+        before = something(numbers.relativity).before
+        for i in eachindex(before, relativity.before)
+            isassigned(relativity.before, i) || continue
+            before[i] = map(_DoubleDouble, relativity.before[i])
+        end
+    end
+    if orbit !== nothing
+        opening = something(numbers.orbits).opening
+        for (row, exact) in zip(_pyee_orbit_axes(opening), _pyee_orbit_axes(orbit.opening))
+            map!(_DoubleDouble, row, exact)
+        end
+    end
+    return nothing
+end
+
+function _pyee_gauss_ex!(w, g, charge::Vector, mean, failure)
+    n, Q = g.n[1], _pyee_number(w)
+    T = eltype(w.endpoint.E[1])
     prefix = w.exact_electric_residual[1]
-    prefix[1] = zero(Rational{BigInt})
+    prefix[1] = Q(false)
     for i = 2:n
         prefix[i] = prefix[i-1] + charge[i]
     end
-    prefix_mean = _pyee_ex_mean(st.g, prefix)
+    prefix_mean = _pyee_ex_mean(g, prefix, Q)
     for i = 1:n
         value = _from_exact(T, mean + prefix[i] - prefix_mean)
         isfinite(value) || throw(failure)
@@ -1338,26 +1534,25 @@ function _pyee_gauss_ex!(
     end
     return nothing
 end
-_pyee_ex_mean(g::YeeGrid{1}, row) = sum(_exact_rational, row) / g.n[1]
+_pyee_ex_mean(g::YeeGrid{1}, row, Q) = sum(Q, row) / g.n[1]
 
-_pyee_condition_electric!(st, g::YeeGrid{1}, charge, failure) =
-    _pyee_condition_1d_electric!(st, g, charge, failure)
-_pyee_condition_electric!(st, g::NonuniformYeeGrid, charge, failure) =
-    _pyee_condition_1d_electric!(st, g, charge, failure)
+_pyee_condition_electric!(w, g::YeeGrid{1}, charge, failure) =
+    _pyee_condition_1d_electric!(w, g, charge, failure)
+_pyee_condition_electric!(w, g::NonuniformYeeGrid, charge, failure) =
+    _pyee_condition_1d_electric!(w, g, charge, failure)
 
-function _pyee_condition_1d_electric!(st, g, charge, failure)
-    mean = _pyee_ex_mean(g, st.work.endpoint.E[1])
-    _pyee_gauss_ex!(st, charge, mean, failure)
+function _pyee_condition_1d_electric!(w, g, charge, failure)
+    mean = _pyee_ex_mean(g, w.endpoint.E[1], _pyee_number(w))
+    _pyee_gauss_ex!(w, g, charge, mean, failure)
     if _pyee_pec(g)
         for c = 2:3
-            component = st.work.endpoint.E[c]
+            component = w.endpoint.E[c]
             component[1] = component[end] = zero(eltype(component))
         end
     end
     return nothing
 end
-function _pyee_condition_electric!(st, g::YeeGrid, charge, failure)
-    w = st.work
+function _pyee_condition_electric!(w, g::YeeGrid, charge, failure)
     return _pyee_tensor_divergence!(
         w.endpoint.E,
         w.exact_electric_residual,
@@ -1371,8 +1566,8 @@ _pyee_condition_magnetic!(w, g::YeeGrid{1}, failure) = nothing
 _pyee_condition_magnetic!(w, g::NonuniformYeeGrid, failure) = nothing
 _pyee_condition_magnetic!(w, g::YeeGrid, failure) =
     _pyee_tensor_divergence!(w.endpoint.B, w.exact_magnetic_residual, nothing, g, true, failure)
-_pyee_divergence(fields, i, g, forward) =
-    sum(d -> _yee_difference_exact(fields[d], i, d, g, forward), eachindex(g.n))
+_pyee_divergence(fields, i, g, forward, Q = _ExactNumber()) =
+    sum(d -> _yee_difference_of(Q, fields[d], i, d, g, forward), eachindex(g.n))
 
 function _pyee_commit!(
     st::ImplicitYeeEMPICStepper{T,S,K,M,D},
@@ -1644,7 +1839,7 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
         _pyee_stage!(st, species, zero(T); initial = true)
         w = st.work
         _pyee_condition_electric!(
-            st,
+            w,
             st.g,
             w.charge0,
             ArgumentError("compatible Yee initial electric field does not round finite"),
@@ -1681,6 +1876,25 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
         _release_pyee!(st)
     end
 end
+# Solve with trial points in double-doubles. They have far more digits than any tolerance
+# needs, but an orbit shorter than about 1e-23 of a cell can lose them. A solve that fails is
+# therefore repeated in exact numbers, which decide whether the failure is real.
+function _pyee_solve!(st, ::Type{T}) where {T}
+    w = st.work
+    try
+        return _implicit_pic_solve!(st, T)
+    catch err
+        err isa ImplicitEMConvergenceError || rethrow()
+    end
+    _pyee_stage_values!(st, w.h)
+    w.exact_trials = true
+    try
+        return _implicit_pic_solve!(st, T)
+    finally
+        w.exact_trials = false
+    end
+end
+
 function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real) where {T}
     _acquire_pyee!(st)
     try
@@ -1695,7 +1909,7 @@ function step!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector, dt::Real
         _pyee_ready!(st)
         iszero(h) && return st
         time, count = _validated_step_clock(st.time[], st.step[], h, 1)
-        _implicit_pic_solve!(st, T)
+        _pyee_solve!(st, T)
         report = try
             _pyee_report(st, time, count)
         catch err
