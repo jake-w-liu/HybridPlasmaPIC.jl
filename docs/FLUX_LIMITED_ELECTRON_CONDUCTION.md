@@ -110,9 +110,13 @@ the harmonic transition and Spitzer exponent follow
 The represented gradient is `(DΘ, NΘ)` and one mobility `a` is shared by the
 whole vector. With `q = −a (DΘ, NΘ)` the source is
 `H = −Σ_d D_d q_Dd + Σ_d N_d q_Nd`, and the pressure rate is `s H`. Both
-operators annihilate constants and the final line projection gives
-`Σ H = 0`. The code checks the joint cap on the prepared flux inputs before
-admitting them.
+operators annihilate constants, and subtracting the mean over all cells gives
+`Σ H = 0`. One complex transform per axis serves both `D` and `N`.
+
+Each component of the flux is rounded once from the original pressure and
+density. The ratio `|q_cl|/q_sat` is rounded up and enlarged by a few units in
+the last place first. The rounded flux therefore never exceeds its cap, however
+large the conductivity is.
 
 Each stage also checks the projected entropy rate at frozen density,
 `V s/(γ−1) Σ H/Θ` (cell volume `V`), and rejects a negative value. This gate
@@ -123,7 +127,7 @@ Admission rules:
 - Active nonuniform conduction requires strictly positive pressure.
 - A constant `Θ`, including a wholly cold state, gives exactly zero heat.
 - A mixture of cold and warm cells rejects.
-- `kappa = 0` uses plain transport and skips the quotient and flux.
+- `kappa = 0` uses plain transport and computes no temperature or flux.
 
 ## Constant field-aligned conductivity
 
@@ -190,7 +194,7 @@ reject a recommended `dt`; this bound does not establish positivity or accuracy.
 
 `electron_conduction_diagnostics(st, species)` deposits fresh density at the
 current positions and evaluates the conductive source without changing state.
-It returns exact rational integrals:
+It returns rational integrals, in which a term with a divisor has about 100 bits:
 
 - `internal_energy_rate`, `variance_rate = <Θ, Fp_heat>`,
   `channel_dissipation` and `adjoint_defect = variance_rate + s·channel_dissipation`.
@@ -219,5 +223,9 @@ production of the constant and Spitzer field-aligned closures with exact
 integrals on a periodic line. It passed at `4c40de80` in
 [run 50443739132](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443739132).
 
+`test/electrons/spectral_conduction.jl` compares the heat of every closure with
+derivative matrices and checks the cap at extreme conductivities.
+
 These limited spectral closures do not support spatially varying reference
-coefficients, physical boundaries, MPI or GPU execution.
+coefficients, physical boundaries or GPU execution. The distributed hybrid
+supports [one of them](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#harmonic-field-aligned-heat-cap).

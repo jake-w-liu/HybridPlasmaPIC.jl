@@ -270,8 +270,8 @@ One harmonic factor scales the full tensor flux `-(K DΘ)` and all three
 completion fluxes `-K_ii N_i Θ`. For the combined classical vector `q_cl`,
 the factor is `1/(1 + |q_cl|/q_sat)`, with
 `q_sat² = alpha² pe² Θ/electron_mass`. The same scale is applied to all six
-components. The prepared vector is certified against this cap after native
-FFT input scaling. An odd component with zero Fourier symbol still counts
+components. The ratio is rounded up and enlarged by a few units in the last
+place, so the rounded vector never exceeds this cap. An odd component with zero Fourier symbol still counts
 toward the cap if the tensor gives it a nonzero transverse flux.
 
 The native divergence is `-Σ_i D_i q_odd,i + Σ_i N_i q_nyquist,i`. Its exact
@@ -295,8 +295,8 @@ and the represented Fourier gains before limiting.
 
 The FFT state, six channels and thermal scratch stay rank-owned. The native
 range treatment uses global temperature centering and exact global heat
-projection. The serial solver's line-centered banded FFT has a distinct
-rounding path. Matching and changed-layout continuation bind the conductivity,
+projection. The serial solver evaluates the same cell formulas but measures the
+temperature from the first cell of each line, so its last digits differ. Matching and changed-layout continuation bind the conductivity,
 mass, cap factor, thermal symbol convention and exact accepted ledger.
 Runtime qualification requires resolved warm modes, Nyquist and field direction
 checks, cap-active entropy checks, and restart on actual MPI ranks.

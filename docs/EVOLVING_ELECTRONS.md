@@ -274,8 +274,9 @@ algebraic closures allocate none. For D dimensions, Ncell grid cells and
 Nparticle local particles, this is `(27 + D)*Ncell + (D + 3)*Nparticle`
 grid-precision values plus array headers. Particle buffers resize with the
 local particle count. Transport closures add six `Ncell` arrays for the carried
-ion force and its rollback copy. `ConductingElectrons` adds one exact
-`Rational{BigInt}` quotient grid. Successful steps copy public state into the
+ion force and its rollback copy. The closures with spectral heat conduction add
+`2D` grids for the heat flux and one grid of three Float64 numbers per cell for
+the pressure rate. Successful steps copy public state into the
 rollback buffers; rejected steps also copy it back.
 
 ## Constant Ohmic transport
@@ -415,33 +416,34 @@ equation is
 
 ```
 ∂p_e/∂t = −u_e·∇p_e − γ p_e ∇·u_e + (γ−1) [η|J|² + H_H + κ L(Θ)],
-Θ = Q(p_e)/Q(n).
+Θ = p_e/n.
 ```
 
-`Θ` is the exact rational quotient of the stored pressure and the deposited
-density, kept in a `Rational{BigInt}` grid; it need not fit the grid's float
-type. `L` is the Fourier Laplacian with the stored full wavenumbers, including
+`Θ` is the exact quotient of the stored pressure and the deposited density. It
+is never stored, so it need not fit the grid's float type. `L` is the Fourier Laplacian with the stored full wavenumbers, including
 even-grid Nyquist.
 
 Numerical method, per axis `d`:
 
-1. Remove the background `Θ` at index 1 along axis `d`. That background has
-   zero axis Laplacian, so constant and axis-null temperatures need no
-   transform.
-2. Approximate each nonzero residual `r_d` by two normalized IEEE terms, with
-   error `|r_d − a_d| ≤ u²|r_d|`, `u = 2^(−precision(T))`.
-3. Apply `−Q(k_full[d])²` through the dyadic FFT, take the real part, and
-   subtract the exact rational mean along each axis line. The conductive
-   source then has exactly zero global sum before the final rounding.
-4. Add the result to the complete signed advection/compression/heating rate.
-   Only that complete rate is rounded. It must be finite, and a nonzero rate
-   that rounds wholly to zero is rejected.
+1. Subtract the value of `Θ` at index 1 along axis `d` from each quotient and
+   round the difference `r_d` once, in units of a power of two. A small contrast
+   of the temperature thus keeps all its digits. A temperature that is constant
+   along the axis gives zero and needs no transform.
+2. Scale the values to the size one, transform them, multiply by `−k_full[d]²`,
+   transform back and take the real part.
 
-With `Λ_d = max(k_full[d]²)` and `S_cond = Σ_d Λ_d ‖r_d‖₂`, preparation adds at
-most `u² S_cond` to the operator's l2 error. FFTW itself is finite precision,
-with no verified universal error constant, and severe signed cancellation can
-magnify the relative error of the final rate. `κ = 0` skips quotient
-preparation, transforms and projection and keeps the transport arithmetic.
+The heat is the sum over the axes less its exact mean over all cells, so its
+global sum is exactly zero before the final rounding. It is added to advection,
+compression and the other heat. This complete rate is evaluated in certified
+double-doubles, or in exact fractions where they cannot decide the rounding, and
+is rounded once. It must be finite, and a nonzero rate that rounds wholly to
+zero is rejected.
+
+With `Λ_d = max(k_full[d]²)`, the rounding of step 1 changes the heat by at most
+`κ u Σ_d Λ_d ‖r_d‖₂` in the l2 norm, `u = 2^(−precision(T))`. This has the size
+of the rounding error of the transforms, for which FFTW gives no verified
+constant. Severe cancellation can magnify the relative error of the final rate.
+`κ = 0` skips these steps and keeps the transport arithmetic.
 
 In the ideal semidiscrete operator, conduction has zero mean, so it
 redistributes `∫p_e/(γ−1) dV`. At frozen positive density it dissipates
@@ -461,10 +463,10 @@ substep underflows. The grid overload `recommended_dt(g; ...)` does not include
 conduction.
 
 **Restart.** Checkpoints and archives save κ in the closure, the pressure and
-carried force, `transport_policy_version = 1`, and the required integer
-`conduction_policy_version = 2`, also when κ = 0. Missing, policy-1, boolean or
-differently typed versions are rejected before mutation. Quotient and transform
-scratch is not saved. A matching `ConductingElectrons` destination takes the
+carried force, `transport_policy_version = 1`, the required integer
+`conduction_policy_version = 2` and the tag `conduction_preparation` of the
+method above, also when κ = 0. A missing or different version or tag is rejected
+before mutation. Scratch arrays are not saved. A matching `ConductingElectrons` destination takes the
 saved κ.
 
 ## Numerical range handling
@@ -497,8 +499,9 @@ inertia, CGL or CAM-CL, and general FFT conditioning.
 
 **Pressure rate.** `_complete_transport_pressure_rhs!`
 (`src/electrons/energy_equation.jl`) combines advection, compression, Ohmic
-heat and, when active, hyperresistive heat and conduction in exact arithmetic
-before one conversion. It runs when a derivative or rate is nonfinite, a
+heat and, when active, hyperresistive heat and conduction. It rounds the complete
+rate once, from certified double-doubles or else from exact fractions. It always
+runs with active conduction, and otherwise when a derivative or rate is nonfinite, a
 nonzero product loses range, the whole rate is tiny, or per-axis checks of the
 original variation and stored gradient flag the differentiated axis. Exact zero
 and complete signed cancellation are valid. The required physical `lapJ` and

@@ -239,10 +239,10 @@ under `external_heat`. For a finite reservoir, its remaining energy is
 
 `HybridModel(ConductingElectrons(γ; κ); η)` adds constant isotropic heat
 conduction to the joint pressure row. Each nonlinear evaluation, including
-the accepted midpoint, builds the exact quotient
-`Θ = Q(pbar)/Q(nbar)` from its current pressure and deposited density.
+the accepted midpoint, takes the temperature `Θ = pbar/nbar` from its
+current pressure and deposited density.
 It adds `RN_T(γ-1)*κ*L(Θ)` to the signed pressure rate using the same
-[full Fourier Laplacian and line-mean projection](EVOLVING_ELECTRONS.md#constant-isotropic-conduction)
+[full Fourier Laplacian and removal of the mean](EVOLVING_ELECTRONS.md#constant-isotropic-conduction)
 as the explicit closure. Conductive heat has exactly zero global sum
 before the complete pressure rate is rounded. The existing pressure
 work receipt includes the final represented rate and its rounding.
@@ -272,7 +272,7 @@ one cap per node. Unequal reference coefficients require a magnetic direction
 even if they round to the same grid value. With active limiting the pressure
 must be strictly positive everywhere or zero everywhere at each accepted
 state and trial midpoint. Probes with mixed cold and warm nodes are inadmissible.
-The solver reuses independent arrays for the exact quotient and pressure rate.
+The solver reuses its arrays for the heat flux and the pressure rate.
 
 ## Bounded Newton and GMRES policy
 
