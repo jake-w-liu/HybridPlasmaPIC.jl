@@ -364,31 +364,40 @@ _pencil_deposit_charge!(rho, model, species, context) = _pencil_deposit_moments!
     context,
 )
 
-# Every node that the stencils of the local ions reach, as a dense block. On axis d,
+# A dense block with every node that the stencils of the local ions reach. On axis d,
 # `slots[d][i]` is the block coordinate of global coordinate i and `coordinates[d]` its
-# inverse. A node coordinate on one axis depends only on the stencil offset on that axis,
-# so the diagonal offsets mark every axis; a node outside the block has a zero slot and
-# fails its bounds check.
+# inverse. A node outside the block has a zero slot and fails its bounds check.
+# After a migration the lower cell node of every ion is in the ranges `owned`, which then give
+# the block. Without them the ions mark it. A node coordinate on one axis depends only on the
+# stencil offset on that axis, so the diagonal offsets mark every axis.
 # `midpoints` moves the ions of each species to the positions their deposits use.
 function _pencil_stencil_block(
     species,
     g,
     shape,
-    stamp,
     boundary,
-    ::Val{D},
+    ::Val{D};
     midpoints = nothing,
+    owned = nothing,
 ) where {D}
     marks = ntuple(d -> falses(g.n[d]), Val(D))
-    for (s, ps) in enumerate(species)
-        _pencil_at_midpoints(ps, midpoints, s) do
-            for p in eachindex(ps.weight)
-                st = _pencil_particle_stencil(shape, ps, g, p)
-                for k = 1:HybridPlasmaPIC.width(shape)
-                    node = _pencil_stencil_node(st, ntuple(_ -> k, Val(D)), g.n, boundary)
-                    foreach((mark, i) -> mark[i] = true, marks, node)
+    if owned === nothing
+        for (s, ps) in enumerate(species)
+            _pencil_at_midpoints(ps, midpoints, s) do
+                for p in eachindex(ps.weight)
+                    st = _pencil_particle_stencil(shape, ps, g, p)
+                    for k = 1:HybridPlasmaPIC.width(shape)
+                        node = _pencil_stencil_node(st, ntuple(_ -> k, Val(D)), g.n, boundary)
+                        foreach((mark, i) -> mark[i] = true, marks, node)
+                    end
                 end
             end
+        end
+    elseif any(ps -> !isempty(ps.weight), species)
+        # The two wider shapes start at the lower cell node or one node below it.
+        below, above = shape isa HybridPlasmaPIC.CIC ? (0, 1) : (1, 2)
+        for d = 1:D, i = (first(owned[d])-below):(last(owned[d])+above)
+            marks[d][mod1(i, g.n[d])] = true
         end
     end
     coordinates = map(findall, marks)
@@ -397,19 +406,7 @@ function _pencil_stencil_block(
         slot[axis] = eachindex(axis)
         slot
     end
-    reached = falses(map(length, coordinates))
-    for (s, ps) in enumerate(species)
-        _pencil_at_midpoints(ps, midpoints, s) do
-            for p in eachindex(ps.weight)
-                st = _pencil_particle_stencil(shape, ps, g, p)
-                for offset in stamp
-                    node = _pencil_stencil_node(st, Tuple(offset), g.n, boundary)
-                    reached[map(getindex, slots, node)...] = true
-                end
-            end
-        end
-    end
-    return (; slots, coordinates, reached)
+    return (; slots, coordinates, size = map(length, coordinates))
 end
 
 @inline _pencil_block_index(block, node) = CartesianIndex(map(getindex, block.slots, node))
@@ -421,7 +418,8 @@ function _pencil_gather_fields(
     layout::_PencilPartitionLayout{D},
     context,
     shape,
-    complete,
+    complete;
+    anchored = nothing,
 ) where {F,D}
     # Use the same stencil request round trip for all field groups.
     components = Tuple(Iterators.flatten(groups))
@@ -433,10 +431,9 @@ function _pencil_gather_fields(
     owned = layout.by_rank[layout.rank]
     (block, requests), outgoing =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil request preparation") do
-            reach = _pencil_stencil_block(species, g, shape, stamp, boundary, Val(D))
+            reach = _pencil_stencil_block(species, g, shape, boundary, Val(D); owned = anchored)
             nodes = [Node[] for _ in layout.by_rank]
-            for J in CartesianIndices(reach.reached)
-                reach.reached[J] || continue
+            for J in CartesianIndices(reach.size)
                 node = ntuple(d -> reach.coordinates[d][J[d]], Val(D))
                 rank = _pencil_node_owner(layout, node)
                 rank == layout.rank || push!(nodes[rank], node)
@@ -469,10 +466,9 @@ function _pencil_gather_fields(
     returned = HybridPlasmaPIC._mpi_alltoallv_bytes(replies, comm)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "stencil gather") do
         # One dense block of vectors per field group, so that a node costs one lookup.
-        blocks = map(_ -> fill(ntuple(_ -> zero(T), Val(3)), size(block.reached)), groups)
+        blocks = map(_ -> fill(ntuple(_ -> zero(T), Val(3)), block.size), groups)
         views = map(group -> map(PencilArrays.global_view, group), groups)
-        for (J, reached) in pairs(IndexCartesian(), block.reached)
-            reached || continue
+        for J in CartesianIndices(block.size)
             node = ntuple(d -> block.coordinates[d][J[d]], Val(D))
             _pencil_contains(owned, node) || continue
             foreach(blocks, views) do values, group
@@ -556,6 +552,7 @@ function _pencil_certified_moments!(
     comm,
     context;
     midpoints = nothing,
+    anchored = nothing,
 ) where {F,T,D}
     Row = HybridPlasmaPIC._MomentRow{F}
     Node = NTuple{D,Int}
@@ -567,9 +564,16 @@ function _pencil_certified_moments!(
             fill!(parent(totals), empty)
             owned = PencilArrays.global_view(totals)
             # Rows of every reached node add up locally in visit order, as on one rank.
-            stamp = CartesianIndices(ntuple(_ -> HybridPlasmaPIC.width(shape), Val(D)))
-            reach = _pencil_stencil_block(species, g, shape, stamp, boundary, Val(D), midpoints)
-            local_rows = fill(empty, size(reach.reached))
+            reach = _pencil_stencil_block(
+                species,
+                g,
+                shape,
+                boundary,
+                Val(D);
+                midpoints,
+                owned = anchored,
+            )
+            local_rows = fill(empty, reach.size)
             in_range = all(enumerate(species)) do (s, ps)
                 _pencil_at_midpoints(ps, midpoints, s) do
                     HybridPlasmaPIC._foreach_certified_deposit(

@@ -50,9 +50,8 @@ function _mixed_pencil_particle_preflight(
     species,
     layout,
     context;
-    canonical::Bool,
     fields = (),
-    shape = HybridPlasmaPIC.CIC(),
+    shape = nothing,
 ) where {D,T}
     return _agree_configuration(op.comm, context) do
         layout isa _PencilPartitionLayout{D} ||
@@ -66,7 +65,6 @@ function _mixed_pencil_particle_preflight(
         Base.require_one_based_indexing(species)
         foreach(_pencil_pic_population, species)
         HybridPlasmaPIC._require_independent_hybrid_species(species)
-        canonical && _pencil_owned_particles(species, op, layout)
         if !isempty(fields)
             for group in fields
                 _require_mixed_components(group, 3, "particle gather field")
@@ -74,7 +72,7 @@ function _mixed_pencil_particle_preflight(
             _mixed_pencil_preflight(op, (), Tuple(Iterators.flatten(fields)))
         end
         factors = Tuple((ps.q, ps.m) for ps in species)
-        canonical || return factors
+        shape === nothing && return factors
         _pencil_require_particle_shape(shape)
         return factors, _pencil_shape_tag(shape)
     end
@@ -86,7 +84,7 @@ function _mixed_pencil_migrate_particles(
     layout,
 ) where {D,T}
     context = "Distributed mixed Hall particle migration"
-    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = false)
+    _mixed_pencil_particle_preflight(op, species, layout, context)
     staged =
         HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "typed population references") do
             HybridPlasmaPIC._ElectrostaticHostParticle{D,T}[ps for ps in species]
@@ -94,6 +92,7 @@ function _mixed_pencil_migrate_particles(
     return _pencil_migrate(staged, op, layout, context)
 end
 
+# The particles have been migrated, so that this rank owns their lower cell nodes.
 function _mixed_pencil_gather_particles(
     op::DistributedMixedShockOperators,
     species,
@@ -104,9 +103,10 @@ function _mixed_pencil_gather_particles(
 )
     context = "Distributed mixed Hall particle gather"
     fields = (E, B)
-    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, fields, shape)
+    _mixed_pencil_particle_preflight(op, species, layout, context; fields, shape)
+    anchored = layout.by_rank[layout.rank]
     electric, magnetic =
-        _pencil_gather_fields(fields, species, op, layout, context, shape, Val(true))
+        _pencil_gather_fields(fields, species, op, layout, context, shape, Val(true); anchored)
     return (; electric, magnetic)
 end
 
@@ -117,6 +117,7 @@ end
     return nothing
 end
 
+# The particles have been migrated, as for the gather.
 function _mixed_pencil_particle_moments(
     op::DistributedMixedShockOperators{D,T},
     species,
@@ -124,7 +125,7 @@ function _mixed_pencil_particle_moments(
     shape = HybridPlasmaPIC.CIC(),
 ) where {D,T}
     context = "Distributed mixed Hall particle moments"
-    _mixed_pencil_particle_preflight(op, species, layout, context; canonical = true, shape)
+    _mixed_pencil_particle_preflight(op, species, layout, context; shape)
     Node = NTuple{D,Int}
     Moments = NTuple{4,_PencilCharge}
     exact = HybridPlasmaPIC._exact_rational
@@ -146,7 +147,8 @@ function _mixed_pencil_particle_moments(
         shape,
         Val(:fold_x),
         op.comm,
-        context,
+        context;
+        anchored = layout.by_rank[layout.rank],
     ) && return moments
     sums, outgoing =
         HybridPlasmaPIC._mpi_collective_stage(op.comm, context, "moment preparation") do
