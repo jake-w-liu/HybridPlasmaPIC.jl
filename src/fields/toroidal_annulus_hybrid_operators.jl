@@ -35,7 +35,10 @@ Base.hash(report::ToroidalAnnulusStageReport, seed::UInt) =
 _tah_dot(a, b) = sum((x * y for (x, y) in zip(a, b)); init = zero(_CompositeQ))
 _tah_row(a, I) = ntuple(c -> _exact_rational(a[c][I]), 3)
 @inline _tah_stored(a, I) = (a[1][I], a[2][I], a[3][I])
-@inline _tah_put!(a, I, values) = (a[1][I], a[2][I], a[3][I] = values; nothing)
+@inline function _tah_put!(a, I, values)
+    a[1][I], a[2][I], a[3][I] = values
+    return nothing
+end
 function _tah_cross(a, b)
     return ntuple(
         c -> a[mod1(c + 1, 3)] * b[mod1(c + 2, 3)] - a[mod1(c + 2, 3)] * b[mod1(c + 1, 3)],

@@ -146,7 +146,7 @@ end
     radial_shift,
     r,
     cosine,
-    triangularity = 0,
+    triangularity,
     number = _ExactNumber(),
 )
     c = number(cosine)
@@ -168,7 +168,7 @@ end
 function _tah_radial_clearance(R0, radial_shift, outer)
     iszero(radial_shift) && return outer < R0
     # Nesting implies radial_shift < 1, so the inboard radius decreases outward.
-    return _tah_major_coordinate(R0, radial_shift, outer, -1) > 0
+    return _tah_major_coordinate(R0, radial_shift, outer, -1, 0) > 0
 end
 
 # A frame holds the (R, Z) components of its radial and of its poloidal direction, and the
