@@ -1,23 +1,10 @@
 #!/usr/bin/env julia
 #
-# SHK-004 / Leroy et al. (1982): sustained perpendicular hybrid shock vs the
-# canonical published benchmark. Reference numbers are digitized from the actual
-# paper (J. Geophys. Res. 87(A7), 5081-5094, doi:10.1029/JA087iA07p05081),
-# bundled in ref/leroy1982.pdf:
-#   • Table 1 (M_A=6, β_e=β_i=1, η/4π=1.2e-4): overshoot B_max/B2 = 1.26 ± 0.06,
-#     reflected fraction α = 13.7% ± 4.0%.
-#   • Table 2 (same case vs resistivity): overshoot spans 1.0-1.5 as η/4π goes
-#     6e-4 -> 3e-6, and α spans 10-23%.
-#   • Fig 10 / p.5088: α RISES with M_A; M_A=8 overshoot ~1.35 (high η) .. 1.7.
-#   • Compression: the kinetic shock compresses LESS than the fluid RH value.
-#
-# The model is run with run_perp_shock_leroy — the §11.3 wall-less, shock-REST-frame
-# two-state shock that IS Leroy's setup: upstream inflow at x=Lx, downstream thermal-
-# reservoir outflow at x=0, no wall. The downstream thermal reservoir (not a specular
-# wall) is what lets the self-consistent ion reflection / energetic foot develop, so
-# the reflected fraction α reaches Leroy's regime — the reflecting-wall run_perp_shock_rh
-# reproduces overshoot/compression but suppresses α (its specular wall short-circuits
-# reflection).
+# Case 25: the perpendicular shocks of Leroy, Winske, Goodrich, Wu and Papadopoulos (1982),
+# J. Geophys. Res. 87(A7), 5081-5094, doi:10.1029/JA087iA07p05081.
+# published.jl repeats the runs of its Tables 1, 2 and 4 and of its Figure 10. The runs here check
+# run_perp_shock_leroy, a coarser setup of the same shock in its rest frame: plasma enters at
+# x = Lx, and a thermal reservoir takes the ions that leave at x = 0.
 
 if !isdefined(@__MODULE__, :ValidationCase)
     include(joinpath(@__DIR__, "..", "common.jl"))
@@ -33,56 +20,17 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString)
     r4 = run_perp_shock_leroy(; MA = 4.0, seed = 1, cfg...)
     r6 = run_perp_shock_leroy(; MA = 6.0, seed = 1, cfg...)
     r8 = run_perp_shock_leroy(; MA = 8.0, seed = 1, cfg...)
-    rescfg = (β = 1.0, nppc = 64, nsteps = 1000, Lx = 200.0, t_avg_start = 8.0)
-    r6_coarse = run_perp_shock_leroy(; MA = 6.0, N = 256, seed = 1, rescfg...)
-    r6_fine = run_perp_shock_leroy(; MA = 6.0, N = 512, seed = 1, rescfg...)
 
-    # --- gated reproductions (honest, seed/resolution-robust) ---
     frame_err = maximum(abs(r.M_real - MA) / MA for (r, MA) in ((r4, 4.0), (r6, 6.0), (r8, 8.0)))
     comp_err = maximum(abs(r.compression - r.X_rh) / r.X_rh for r in (r4, r6, r8))         # downstream holds the fluid RH state
-    over_real = max(0.0, 1.1 - r6.overshoot, r6.overshoot - 2.0)                            # a real, bounded magnetic overshoot
     alpha_trend = (r4.reflected_flux < r6.reflected_flux < r8.reflected_flux) ? 0.0 : 1.0
-    # The §11.3 wall-less foot reaches Leroy's reflected-fraction regime — unreachable
-    # by the reflecting-wall model (α ≲ 2%). The exact Table-1 magnitude is
-    # resolution-sensitive, so this production-cost case validates the robust floor
-    # and the convergence direction instead of claiming the exact point value.
-    alpha_regime = max(0.0, 0.03 - r8.reflected_flux)
-    alpha_m6_floor = max(0.0, 0.03 - r6.reflected_flux)
-    overshoot_resistivity_span = max(0.0, 1.0 - r6.overshoot, r6.overshoot - 1.7)
     compression_m6_rel = abs(r6.compression - r6.X_rh) / r6.X_rh
-    alpha_resolution_trend = r6_fine.reflected_flux > r6_coarse.reflected_flux ? 0.0 : 1.0
-    overshoot_resolution_trend = r6_fine.overshoot < r6_coarse.overshoot ? 0.0 : 1.0
 
     artifact = joinpath(artifact_dir, "$(id).csv")
     rows = (
         ("frame_M_real_rel_error", frame_err, 0.0, "relative", frame_err, 0.02),
         ("downstream_vs_fluidRH_rel_error", comp_err, 0.0, "relative", comp_err, 0.08),
-        ("overshoot_MA6_real_and_bounded_1.1_2.0", r6.overshoot, 1.55, "margin", over_real, 0.0),
         ("reflected_fraction_rises_with_MA", alpha_trend, 0.0, "absolute", alpha_trend, 0.0),
-        (
-            "reflected_fraction_MA8_reaches_Leroy_regime_gt_3pct",
-            r8.reflected_flux,
-            0.137,
-            "margin",
-            alpha_regime,
-            0.0,
-        ),
-        (
-            "reflected_alpha_MA6_resolved_foot_floor_gt_3pct",
-            r6.reflected_flux,
-            0.03,
-            "margin",
-            alpha_m6_floor,
-            0.0,
-        ),
-        (
-            "overshoot_MA6_inside_Leroy_resistivity_span_1.0_1.7",
-            r6.overshoot,
-            1.26,
-            "margin",
-            overshoot_resistivity_span,
-            0.0,
-        ),
         (
             "compression_MA6_vs_fluidRH_rel_error",
             r6.compression,
@@ -91,22 +39,6 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString)
             compression_m6_rel,
             0.03,
         ),
-        (
-            "alpha_MA6_increases_with_resolution",
-            r6_fine.reflected_flux,
-            r6_coarse.reflected_flux,
-            "ordering",
-            alpha_resolution_trend,
-            0.0,
-        ),
-        (
-            "overshoot_MA6_decreases_with_resolution",
-            r6_fine.overshoot,
-            r6_coarse.overshoot,
-            "ordering",
-            overshoot_resolution_trend,
-            0.0,
-        ),
         _leroy_published_rows(artifact_dir)...,
     )
     _write_metric_csv(artifact, rows)
@@ -114,17 +46,17 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString)
         id = id,
         category = "published_shock_benchmark",
         reference_kind = "literature_digitized",
-        reference = "Leroy et al. 1982 JGR 87(A7):5081, doi:10.1029/JA087iA07p05081 (Tables 1-2, Fig 10)",
+        reference = "Leroy et al. 1982 JGR 87(A7):5081, doi:10.1029/JA087iA07p05081 (Tables 1, 2, 4, Fig 10)",
         rows = rows,
         artifact = artifact,
-        notes = "Production-cost validation gates the physically reproducible Leroy claims: RH compression, magnetic overshoot range, reflected-ion Mach trend, and the expected alpha/overshoot resolution trend. The exact Table-1 alpha at M_A=6 is not claimed at this resolution.",
+        notes = "The equations and settings of the paper, with eight seeds for each run. The limits are the published deviations.",
     )
 end
 
 VALIDATION_CASE = ValidationCase(
     id = "25_leroy1982_perp_shock",
     default = false,
-    description = "Sustained two-state-RH perpendicular shock vs Leroy et al. 1982 (overshoot, reflected-fraction trend, compression).",
+    description = "Perpendicular shocks of Leroy et al. 1982: overshoot, potential and reflected fraction.",
     runner = case_25_leroy1982_perp_shock,
 )
 

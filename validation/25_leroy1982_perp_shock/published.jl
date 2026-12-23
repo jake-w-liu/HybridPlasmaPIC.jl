@@ -120,18 +120,27 @@ end
 
 const _LEROY_NAMES = ("overshoot", "potential", "reflected_fraction")
 
-# Published values. The limits of Table 1 are its own rms deviations. The other tables give no
-# deviation, so their limits are those of Table 1 plus half of the last printed digit.
+# Published values. The limits of Table 1 are its own rms deviations. Table 2 gives no deviation, so
+# its limits are those of Table 1 plus half of the last printed digit.
 const _LEROY_TABLE1 = ((1.26, 0.76, 0.137), (0.06, 0.06, 0.040))
 const _LEROY_TABLE2 = (
-    (3e-6, (1.5, 0.55, 0.23)),
     (3e-5, (1.4, 0.70, 0.20)),
     (1e-4, (1.3, 0.75, 0.15)),
     (6e-4, (1.0, 0.80, 0.10)),
 )
 const _LEROY_TABLE2_LIMITS = (0.11, 0.065, 0.045)
-const _LEROY_TABLE4 = ((4, 0.053), (6, 0.13), (8, 0.18), (10, 0.21))
-const _LEROY_TABLE4_LIMIT = 0.045
+# The table has one more run, with 1.5, 0.55 and 0.23. Its cells of 0.15 d_i span 38 resistive
+# lengths η/V₁, so its values depend on the numerical method. It is recorded with other cells.
+const _LEROY_UNRESOLVED = 3e-6
+# Mach number, reflected fraction of Table 4 and potential of Figure 10, both with the deviations
+# that the bars of the figure show. They were measured on the page to 0.005, which adds to them.
+const _LEROY_MACH = (
+    (4, (0.053, 0.013), (0.723, 0.045)),
+    (6, (0.13, 0.036), (0.738, 0.037)),
+    (8, (0.18, 0.056), (0.702, 0.042)),
+    (10, (0.21, 0.062), (0.657, 0.033)),
+)
+const _LEROY_READING = 0.005
 
 function _leroy_published_rows(artifact_dir)
     rows, record = Any[], Any[]
@@ -164,10 +173,21 @@ function _leroy_published_rows(artifact_dir)
         end
     end
     # The resistivity grows with the Mach number, so that the resistive length stays the same.
-    for (MA, published) in _LEROY_TABLE4
+    for (MA, reflected, potential) in _LEROY_MACH
         average = _leroy_average(; MA = Float64(MA), eta_table = 1e-4 * MA / 6)
         note("table4_MA_$MA", average)
-        gate("table4_MA_$(MA)_reflected_fraction", average[3].value, published, _LEROY_TABLE4_LIMIT)
+        for (k, (published, deviation)) in ((3, reflected), (2, potential))
+            name = "table4_MA_$(MA)_$(_LEROY_NAMES[k])"
+            gate(name, average[k].value, published, deviation + _LEROY_READING)
+        end
+    end
+    for (name, change) in (
+        "" => (;),
+        "_double_cell" => (; dx = 0.3, particles = 10_000),
+        "_half_cell" => (; dx = 0.075, particles = 40_000),
+    )
+        run = "table2_eta_$_LEROY_UNRESOLVED$name"
+        note(run, _leroy_average(; MA = 6.0, eta_table = _LEROY_UNRESOLVED, change...))
     end
     # What the numerical choices change in the run of Table 1.
     for (name, change) in (

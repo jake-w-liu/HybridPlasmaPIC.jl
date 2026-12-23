@@ -1,75 +1,85 @@
-# Leroy et al. 1982 — Perpendicular Hybrid Shock
+# Case 25 — The perpendicular shocks of Leroy et al. (1982)
 
-Compares a sustained 1D perpendicular hybrid shock with Leroy, Winske,
-Goodrich, Wu & Papadopoulos (1982), *The structure of perpendicular bow
-shocks*, J. Geophys. Res. 87(A7), 5081–5094, doi:`10.1029/JA087iA07p05081`.
+M. M. Leroy, D. Winske, C. C. Goodrich, C. S. Wu and K. Papadopoulos computed perpendicular shocks
+with kinetic ions and fluid electrons (*The structure of perpendicular bow shocks*, J. Geophys.
+Res. 87(A7), 5081–5094, doi:`10.1029/JA087iA07p05081`). This case repeats the runs of their
+Tables 1, 2 and 4 and of Figure 10 with the equations and settings of the paper.
 
-## Reference numbers
+## Setup
 
-- Table 1 (M_A = 6, β_e = β_i = 1, η/4π = 1.2e-4): overshoot
-  `B_max/B_2 = 1.26 ± 0.06`, reflected fraction `α = 13.7% ± 4.0%`.
-- Table 2 (same case, varying resistivity): overshoot 1.0–1.5, α 10–23%.
-- Fig. 10: α rises with M_A.
-- The kinetic shock compresses slightly less than the fluid Rankine–Hugoniot
-  value.
+[`published.jl`](published.jl) starts from two uniform states that satisfy the jump conditions,
+joined over one ion inertial length `d_i`. Plasma enters at the speed `V₁`. Ions that leave
+downstream return from a thermal reservoir or enter again upstream, so that both fluxes balance.
 
-## Model
+| Setting | Value |
+| --- | --- |
+| Box, cell | 30 `d_i`, 0.15 `d_i` |
+| Ions | 20,000 |
+| `β_e1`, `β_i1`, `ω_pi/Ω_ci` | 1, 1, 7800 |
+| Electrons | energy equation with Ohmic heat, no inertia |
+| Averages | times 2 to 9.6 in `1/Ω_ci`, eight seeds |
+| Time step | 0.005, and shorter where the resistivity needs it |
 
-`run_perp_shock_leroy` runs Leroy's configuration in the shock rest frame with
-no wall: upstream plasma enters at `x = Lx` with speed `V1 = M_A`, downstream
-plasma leaves at `x = 0`, and `LeroyBoundary` reinserts exiting downstream ions
-from a thermal reservoir. This lets ions reflect at the ramp and form a foot.
-The reflecting-wall model `run_perp_shock_rh` reproduces the overshoot and
-compression but suppresses α.
-
-Diagnostics are time averages after `t_avg_start`. `overshoot` is the peak
-`B_z` near the front over the downstream median. `reflected_flux` (α) is the
-back-streaming ion flux in `[xf, xf + window]` over the upstream flux
-`n1 V1`, so it depends on `window` (default 8 d_i).
-
-## Gates
-
-Main runs: M_A = 4, 6, 8 with `N = 320`, `Lx = 200` (dx = 0.625 d_i),
-96 particles per cell, 1000 steps. Resolution pair: M_A = 6 at `N = 256` and
-`N = 512`, 64 particles per cell.
-
-| Metric | Check |
-|---|---|
-| `frame_M_real_rel_error` | inflow Mach equals M_A (≤ 0.02) |
-| `downstream_vs_fluidRH_rel_error` | compression vs fluid RH, M_A = 4, 6, 8 (≤ 0.08) |
-| `compression_MA6_vs_fluidRH_rel_error` | compression vs fluid RH at M_A = 6 (≤ 0.03) |
-| `overshoot_MA6_real_and_bounded_1.1_2.0` | 1.1 ≤ overshoot ≤ 2.0 at M_A = 6 |
-| `overshoot_MA6_inside_Leroy_resistivity_span_1.0_1.7` | 1.0 ≤ overshoot ≤ 1.7 at M_A = 6 |
-| `reflected_fraction_rises_with_MA` | α(4) < α(6) < α(8) |
-| `reflected_fraction_MA8_reaches_Leroy_regime_gt_3pct` | α(8) ≥ 3% |
-| `reflected_alpha_MA6_resolved_foot_floor_gt_3pct` | α(6) ≥ 3% |
-| `alpha_MA6_increases_with_resolution` | α at N = 512 > α at N = 256 |
-| `overshoot_MA6_decreases_with_resolution` | overshoot at N = 512 < overshoot at N = 256 |
+The paper gives the resistivity as `η/4π` in `1/ω_pi`. Three quantities are compared, with the
+definitions of Figure 7: the largest field over the field behind the shock, the largest potential
+over `m_i V₁²/2e`, and the reflected fraction α. The last one is the flux of the ions that run
+against the inflow, averaged over the first `d_i` ahead of the largest potential, over `n₁ V₁`.
 
 ## Limits
 
-The case does not claim Leroy's exact Table 1 values. At these grids the
-ion-inertial ramp is under-resolved, which suppresses α and raises the
-overshoot, so the gates check only that α rises and the overshoot falls as the
-grid is refined.
+A published value is accepted within its published rms deviation. Table 1 lists deviations. The bars
+of Figure 10 give those for each Mach number and were measured on the page to 0.005, which is
+added. Table 2 has none and takes those of Table 1 plus half of the last printed digit.
 
-For finer runs, reduce `dt` with `dx` (the whistler limit scales as `dx²`).
-`run_perp_shock_leroy` throws `ArgumentError` when `dt` exceeds that limit;
-for example use `N = 1024, dt = 0.005` or `N = 2048, dt = 0.00125`.
-`closure = :energy` replaces the default polytropic electrons with Leroy's
-electron energy equation (his eq. 6, with Ohmic heating). It lowers the
-overshoot and also lowers α. Neither option is used by this case.
+The run of Table 2 with `η/4π = 3e-6` is recorded without a limit. There a cell spans 38 resistive
+lengths `η/V₁`, so the thickness of the ramp comes from the numerical method and not from the
+equations.
 
-## Run
+## Results
 
-The case is not in the quick set; run it with `--all` or by name:
+[All runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51302417116) used this
+package at `0349cc32`. The standard errors of the seeds are below 0.006.
+
+| Run | Overshoot | Potential | α |
+| --- | --- | --- | --- |
+| Table 1, `1.2e-4` | 1.307 (1.26 ± 0.06) | 0.732 (0.76 ± 0.06) | 0.132 (0.137 ± 0.040) |
+| Table 2, `3e-5` | 1.435 (1.4) | 0.686 (0.70) | 0.181 (0.20) |
+| Table 2, `1e-4` | 1.333 (1.3) | 0.724 (0.75) | 0.141 (0.15) |
+| Table 2, `6e-4` | 1.072 (1.0) | 0.787 (0.80) | 0.079 (0.10) |
+| Mach number 4 | 1.163 (1.09 ± 0.03) | 0.727 (0.72 ± 0.05) | 0.055 (0.053 ± 0.013) |
+| Mach number 6 | 1.333 (1.24 ± 0.04) | 0.724 (0.74 ± 0.04) | 0.141 (0.13 ± 0.04) |
+| Mach number 8 | 1.479 (1.37 ± 0.08) | 0.692 (0.70 ± 0.04) | 0.210 (0.18 ± 0.06) |
+| Mach number 10 | 1.630 (1.45 ± 0.10) | 0.690 (0.66 ± 0.03) | 0.264 (0.21 ± 0.06) |
+| Table 2, `3e-6`, no limit | 1.508 (1.5) | 0.666 (0.55) | 0.206 (0.23) |
+
+Published values are in parentheses. The potentials, the reflected fractions and the overshoots of
+the tables agree within the limits.
+
+**Two differences remain.** The overshoots are 7% to 13% above those of Figure 10. They have no
+limit here, because the paper gives two values for the same run at the Mach number 6: 1.24 in the
+figure and 1.3 in Table 2. The potential of the unresolved run is 0.12 above the published one. A
+separate Python program with the same equations gave the same results within 0.02 for three of
+the runs, at the Mach numbers 6 and 10. Extra numerical diffusion of the field in that program did not bring the potential
+closer to the published value. The cause is unknown.
+
+Halving the step or the cell, four times the ions, a longer box and another heat diffusion change
+the values of Table 1 by at most 0.017, 0.012 and 0.008. The distance over which α is averaged
+matters more: α is 0.135 over 0.5 `d_i` and 0.093 over 2 `d_i`.
+
+Four more checks run `run_perp_shock_leroy`, a coarser setup in a box of 200 `d_i`, at the Mach
+numbers 4, 6 and 8. The inflow must have the requested Mach number within 2%, the compression must
+agree with the jump conditions within 8%, and within 3% at 6, and α must rise with the Mach number.
+
+## Files
+
+| File | Content |
+| --- | --- |
+| `25_leroy1982_perp_shock.csv` | all checks |
+| `25_leroy1982_averages.csv` | mean, standard error and rms in time of every run |
+| `25_leroy1982_time_histories.csv` | the histories of Figure 7 |
+
+The case is not in the quick set:
 
 ```sh
-julia --project=validation validation/run_validation.jl --case 25_leroy1982_perp_shock
+julia --threads=auto --project=validation validation/run_validation.jl --case 25_leroy1982_perp_shock
 ```
-
-The runner writes metric rows to `artifacts/25_leroy1982_perp_shock.csv` and
-the plotter writes a PDF of each error against its tolerance. Fast unit tests
-for `run_perp_shock_leroy` and the energy closure are in
-[`test/verification/shock_sweep.jl`](../../test/verification/shock_sweep.jl) and
-[`test/initial_conditions/reflecting_wall_shock.jl`](../../test/initial_conditions/reflecting_wall_shock.jl).

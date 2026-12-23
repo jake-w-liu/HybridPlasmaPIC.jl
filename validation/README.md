@@ -69,7 +69,7 @@ are not touched.
 | `22_shock_spacecraft_diagnostics` | shock-front, crossing, boundary-flux, frame-transform, and synthetic-spacecraft diagnostics | constructed shock/particle/spacecraft references | quick |
 | `23_shock_multidim_ramp_validation` | 2D/3D constructed shock surfaces, 3D `div B`, initial tanh ramp | constructed front positions/spectrum, uniform `div B`, analytic tanh field | quick |
 | `24_shock_driver_sweep_validation` | 1D shock sweep/convergence drivers and 3D campaign/dimension-comparison wrappers | flux-freezing, mass conservation, convergence threshold, and low-cost driver contract checks | all |
-| `25_leroy1982_perp_shock` | sustained two-state perpendicular shock | published overshoot, compression and reflected-fraction comparisons; pointwise limitations in case README | all |
+| `25_leroy1982_perp_shock` | perpendicular shocks of Leroy et al. (1982) | published overshoot, potential and reflected fraction at four resistivities and four Mach numbers; two open differences in the case README | all |
 | `26_hellinger2002_resolution` | perpendicular-shock resolution sweep | published maximum-gradient resolution trends | all |
 | `27_nhds_dispersion_comparison` | independent Hall-MHD eigenvalue oracle | pinned NHDS kinetic dispersion; does not evolve the production solver | all |
 | `28_hybridvpic_perp_shock` | perpendicular shock of the hybrid model | the same equations in the pinned Hybrid-VPIC: speed, compression, overshoot, resistivity and mean profiles in the frame of the front, on two grids | all |
