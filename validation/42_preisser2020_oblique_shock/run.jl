@@ -29,7 +29,7 @@ const _OBLIQUE_RUNS = (
 # oscillates, and its difference is relative to its largest value.
 function _oblique_difference(name, values, reference)
     mean(v) = sum(v) / length(v)
-    behind, ahead = reference[_OBLIQUE_WINDOW .<= -10], reference[_OBLIQUE_WINDOW .>= 3]
+    behind, ahead = reference[_OBLIQUE_WINDOW.<=-10], reference[_OBLIQUE_WINDOW.>=3]
     scale = name === :helium ? maximum(reference) : mean(behind) - mean(ahead)
     return sqrt(mean(abs2.(values .- reference))) / scale
 end
