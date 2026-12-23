@@ -76,6 +76,7 @@ These scripts need more than their name:
 |--------|-------------|--------------|
 | `particle_kicks.jl baseline` | `14309937` | |
 | `open_hall_pic_step.jl baseline` | `438544a3` | |
+| `annulus_step.jl baseline` | `982ed8d5` | |
 | `shock_cn_steps.jl baseline` | `ce52836b` | |
 | `exact_moment_costs.jl baseline` | `4750c104` | |
 | `collision_comparison.jl baseline` | `143f2892` | |
