@@ -112,8 +112,6 @@ end
         isfinite(draw) ||
             throw(ArgumentError("collide_coulomb!: sampled scattering angle must be finite"))
         δ = sqrt(var) * draw
-        isnan(δ) &&
-            throw(ArgumentError("collide_coulomb!: sampled scattering angle must be finite"))
         identity = iszero(draw)
         tangent = δ
         if !iszero(draw) && (!use_fast || var < floatmin(T) || !isfinite(δ) || abs(δ) < floatmin(T))

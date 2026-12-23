@@ -108,12 +108,17 @@ end
     rng, ps = Draws(; seed = 2), particles(T, [1, 0, 0], [0, 0, 0])
     collide_neutral_mcc!(ps, 1; nσ = 1, T_n = 0, rng)
     @test count(==(:uniform), first.(rng.record)) in (1, 3)
+    # A single particle collides too.
+    rng = Draws()
+    collide_neutral_mcc!(particles(T, [1, 0, 0]), 1; nσ = 1, T_n = 0, rng)
+    @test !isempty(rng.record)
     # A drift brings an overflowing product back into the range.
     M = floatmax(T)
     @test H._neutral_sample(-M, M / 2, T(3)) == M / 2
 end
 
-function electrons(::Type{T}, v; weight = 1:length(v), q = -2, m = 0.5) where {T}
+# The first particle has no weight, but it takes part.
+function electrons(::Type{T}, v; weight = 0:length(v)-1, q = -2, m = 0.5) where {T}
     ps = particles(T, v; weight, q, m)
     ps.x[1] .= eachindex(ps.weight) ./ 8
     ps.id .= 10 .+ eachindex(ps.weight)
@@ -139,7 +144,7 @@ ions(T; count = 0, q = 2) = electrons(T, fill([0.0, 0, 0], count); q, m = 100)
             for (ps, at) in ((e, 5 + k), (i, 1 + k))
                 neutral = collect(gas.u_n) + thermal * [draw(:normal) for _ = 1:3]
                 @test [v[at] for v in ps.v] ≈ neutral rtol = 8eps(T)
-                @test (ps.x[1][at], ps.weight[at]) == (p / 8, p)
+                @test (ps.x[1][at], ps.weight[at]) == (p / 8, p - 1)
             end
         end
         @test isempty(draw.left)
@@ -160,8 +165,10 @@ end
     limit = Rational{BigInt}(speed)^2
     below, above = T(limit, RoundDown), T(limit, RoundUp)
     @test after([speed, 0, 0], above) === nothing
-    cooled = wide(() -> sqrt(BigFloat(limit - Rational{BigInt}(below))))
-    @test after([speed, 0, 0], below)[1] ≈ cooled rtol = 2eps(T)
+    for loss in (below, below * (1 - T(2)^-8), below * (1 - T(2)^-10))
+        cooled = wide(() -> sqrt(BigFloat(limit - Rational{BigInt}(loss))))
+        @test after([speed, 0, 0], loss)[1] ≈ cooled rtol = 2eps(T)
+    end
     @test after([T(1.5), 0, 0], T(2.25)) === nothing
     # The square of the speed or even the speed is too large to be stored. The energies are the
     # square of M/2, then 2M and 6M.
@@ -256,7 +263,7 @@ end
         return ParticleSet{1,Float64}(x, v, weight, id, tag, q, m)
     end
     usual, top, fixed = ions(Float64), typemax(UInt64), view(zeros(UInt32, 1), :)
-    both, heavy = fast(), ions(Float64; count = 1)
+    both, heavy, last_id = fast(), ions(Float64; count = 1), Ref(top - 1)
     alike = ParticleSet{1,Float64}(both.x, both.v, both.weight, both.id, both.tag, 2.0, 100.0)
     check_unchanged(
         "nσ_iz must be finite and non-negative" => (ionize(; nσ_iz = -1), fast(), usual),
@@ -284,6 +291,8 @@ end
         "electron particle id space is exhausted" => (ionize(), changed(e -> e.id[1] = top), usual),
         "electron particle id counter is exhausted" =>
             (ionize(; e_nextid = Ref(top)), fast(), usual),
+        "global pair id space is exhausted" =>
+            (ionize(; e_nextid = last_id, i_nextid = last_id), fast(), usual),
         "ion particle id space is exhausted" =>
             (ionize(), fast(), changed(i -> i.id[1] = top, ions(Float64; count = 1))),
         "newborn velocities must be finite" =>

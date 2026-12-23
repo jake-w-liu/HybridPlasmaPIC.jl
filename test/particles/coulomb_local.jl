@@ -107,13 +107,27 @@ end
 @testset "The law changes exactly where the variance exceeds one" begin
     @test H._coulomb_above_pi(H._exact_rational(wide(() -> big(pi))) + 1 // big(10)^300)
     @test !H._coulomb_above_pi(H._exact_rational(wide(() -> big(pi))) - 1 // big(10)^300)
-    grid = FourierGrid((1,), (0.7,))
-    limit = wide(() -> 8 * big(pi) * big(0.3)^2 * (big(1.7) / 2)^2 * 0.7 / 3)
-    for dt in (Float64(limit) .+ (-12:12) .* eps(Float64(limit)))
-        rng, ps = Draws(), particles(Float64, [0, 0, 0.5], [0, 0, -0.5]; m = 1.7, weight = 3)
-        settings = (; epsilon0 = 0.3, weight_to_number = 1, coulomb_log = 1, rng)
-        collide_coulomb!((ps,), grid, dt; settings...)
-        @test first(rng.record[1]) == (dt > limit ? :uniform : :normal)
+    grid, up, down = FourierGrid((1,), (0.7,)), [0, 0, 0.5], [0, 0, -0.5]
+    heavy(v...) = particles(Float64, v...; m = 1.7, weight = 3)
+    light(v...) = particles(Float64, v...; m = 0.6, weight = 2, q = 2)
+    # The rate of the first pair is the product of the density and the squared charges. Three
+    # particles share the rate of two partners in pairs of half the strength. The first of two
+    # light particles meets two of the three heavy ones.
+    for (plasma, partner, rate) in (
+        (() -> (heavy(up, down),), 1.7, 3),
+        (() -> (heavy(up, up, down),), 1.7, 3),
+        (() -> (heavy(up, up, up), light(down, down)), 0.6, 3 // 2 * 3 * 4),
+    )
+        limit = wide() do
+            mass = big(1.7) * big(partner) / (big(1.7) + big(partner))
+            8 * big(pi) * big(0.3)^2 * mass^2 * 0.7 / rate
+        end
+        for dt in (Float64(limit) .+ (-12:12) .* eps(Float64(limit)))
+            rng = Draws()
+            settings = (; epsilon0 = 0.3, weight_to_number = 1, coulomb_log = 1, rng)
+            collide_coulomb!(plasma(), grid, dt; settings...)
+            @test first(rng.record[1]) == (dt > limit ? :uniform : :normal)
+        end
     end
 end
 
@@ -203,6 +217,8 @@ end
     doubled.populations[2] = doubled.populations[1]
     short = work()
     pop!(short.populations[1].cursor)
+    shared = work()
+    table = reshape(view(fill!(shared.populations[1].velocity[1], 1), 1:9), 3, 3)
     check_unchanged(
         "dt must be finite and non-negative" => (collide(-1), plasma()),
         "epsilon0 must be finite and positive" => (collide(; epsilon0 = 0), plasma()),
@@ -237,6 +253,8 @@ end
             (collide(; workspace = work(plasma(), FourierGrid((3, 3), LENGTHS))), plasma()),
         "workspace cell buffers have wrong lengths" => (collide(; workspace = short), plasma()),
         "workspace arrays must not overlap" => (collide(; workspace = doubled), plasma()),
+        "must not alias Coulomb logarithms" =>
+            (collide(; workspace = shared, coulomb_log = table), plasma()),
     )
     (; x, v, weight, id, tag, q, m) = plasma()[1]
     stored(v) = [ParticleSet{2,Float64}(x, v, weight, id, tag, q, m)]
