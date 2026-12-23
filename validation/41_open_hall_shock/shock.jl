@@ -11,16 +11,17 @@ if !isdefined(@__MODULE__, :_ShockProfileSnapshot)
 end
 using HybridPlasmaPIC, Random
 
-# Shared by both kinds. The front stays far from the reservoir until the last profile.
-const _OPEN_SHOCK = (drift = 4.0, Te = 0.5, Ti = 0.5, η = 0.5, length = 50.0)
+# Shared by both kinds. The front moves at about two Alfvén speeds and stays far from the
+# reservoir until the last profile.
+const _OPEN_SHOCK = (drift = 4.0, Te = 0.5, Ti = 0.5, η = 0.5, length = 64.0)
 # The row has the width of one, and the plane that of eight ion inertial lengths.
 _open_shock_width(kind) = kind === :hall ? 8.0 : 1.0
 
 # A setting has the number of cells along x and y, the steps in one inverse gyrofrequency, and the
 # markers of the inflow per cell for the plasma at the start and for the plasma that enters.
 const _OPEN_SHOCK_SETTINGS = (
-    resistive = (cells = (400, 1), markers = 100, births = 100, steps = 200),
-    hall = (cells = (200, 16), markers = 32, births = 32, steps = 100),
+    resistive = (cells = (512, 1), markers = 100, births = 100, steps = 200),
+    hall = (cells = (256, 16), markers = 32, births = 32, steps = 100),
 )
 # Each refinement doubles one part of the setting.
 function _open_shock_refinements(setting)

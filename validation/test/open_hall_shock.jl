@@ -1,6 +1,6 @@
 module OpenHallShockTests
 using Test
-include(joinpath(@__DIR__, "..", "41_open_hall_shock", "shock.jl"))
+include(joinpath(@__DIR__, "..", "41_open_hall_shock", "run.jl"))
 
 # A uniform shocked state behind a front with the speed v. Mass and magnetic flux give the
 # compression (4 + v)/v, and the momentum gives the pressure P behind the front.
@@ -44,5 +44,23 @@ end
     @test refined.markers == (; setting..., markers = 6, births = 6)
     @test refined.births == (; setting..., births = 6)
     @test _open_shock_refinements((; setting..., cells = (6, 4))).mesh.cells == (12, 8)
+end
+
+@testset "A coarse run completes every check" begin
+    # Far too coarse and noisy for the limits, so only the form of the result is tested.
+    settings = (
+        resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25),
+        hall = (cells = (64, 4), markers = 6, births = 6, steps = 25),
+    )
+    mktempdir() do dir
+        checks = case_41_open_hall_shock(dir; settings, seeds = (resistive = 1:2, hall = 1:1))
+        # Each kind has five runs with four laws, and four refinements with eleven differences.
+        # The separate model adds eleven differences and the resistivity.
+        @test length(checks) == 2 * (5 * 4 + 4 * 11) + 12
+        @test allunique(check.metric for check in checks)
+        @test all(check -> isfinite(check.error), checks)
+        files = map(part -> "41_open_hall_shock$(part).csv", ("", "_profiles", "_scalars"))
+        @test all(isfile(joinpath(dir, name)) for name in files)
+    end
 end
 end

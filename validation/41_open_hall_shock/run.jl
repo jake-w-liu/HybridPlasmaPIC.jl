@@ -21,15 +21,15 @@ const _OPEN_SHOCK_SEEDS = (resistive = 1:4, hall = 1:1)
 const _OPEN_SHOCK_LAWS = (:mass_flux, :magnetic_flux, :momentum_flux)
 
 # All runs of the case, with the longest first. `PerpShock` uses the cells of the finer mesh.
-function _open_shock_plan(kinds)
+function _open_shock_plan(settings, seeds)
     plan = Any[]
-    for kind in kinds, seed in _OPEN_SHOCK_SEEDS[kind]
-        for (name, setting) in pairs(_open_shock_refinements(_OPEN_SHOCK_SETTINGS[kind]))
+    for kind in keys(settings), seed in seeds[kind]
+        refined = _open_shock_refinements(settings[kind])
+        for (name, setting) in pairs(refined)
             push!(plan, (; kind, name, setting, seed))
         end
         kind === :resistive || continue
-        fine = _open_shock_refinements(_OPEN_SHOCK_SETTINGS[kind]).mesh
-        push!(plan, (; kind, name = :separate_model, setting = fine, seed))
+        push!(plan, (; kind, name = :separate_model, setting = refined.mesh, seed))
     end
     work((; name, setting)) =
         name === :separate_model ? 0 :
@@ -40,7 +40,8 @@ end
 function _open_shock_result((; kind, name, setting, seed))
     if name === :separate_model
         (; Te, Ti, drift, η, length) = _OPEN_SHOCK
-        changes = (; Te, Ti, drift, η, length, γe = 1.0, setting.markers)
+        # The model needs an exponent above one. This one changes the pressure like rounding.
+        changes = (; Te, Ti, drift, η, length, γe = nextfloat(1.0), setting.markers)
         return (; _shock_run(_local_shock_history(setting.cells[1], seed; changes...))...)
     end
     run = _open_shock_history(kind, setting; seed)
@@ -64,9 +65,13 @@ function _open_shock_differences(label, ensemble, reference)
     return rows
 end
 
-function case_41_open_hall_shock(artifact_dir::AbstractString; kinds = keys(_OPEN_SHOCK_SETTINGS))
+function case_41_open_hall_shock(
+    artifact_dir::AbstractString;
+    settings = _OPEN_SHOCK_SETTINGS,
+    seeds = _OPEN_SHOCK_SEEDS,
+)
     id = "41_open_hall_shock"
-    plan = _open_shock_plan(kinds)
+    plan = _open_shock_plan(settings, seeds)
     results = Vector{Any}(undef, length(plan))
     Threads.@threads :greedy for k in eachindex(plan)
         results[k] = _open_shock_result(plan[k])
@@ -76,13 +81,13 @@ function case_41_open_hall_shock(artifact_dir::AbstractString; kinds = keys(_OPE
     end
     runs(kind, name) = [r for (p, r) in zip(plan, results) if p.kind === kind && p.name === name]
     limits, rows, ensembles = _OPEN_SHOCK_LIMITS, Any[], Any[]
-    for kind in kinds
-        settings = _open_shock_refinements(_OPEN_SHOCK_SETTINGS[kind])
-        names = keys(settings)
+    for kind in keys(settings)
+        refined = _open_shock_refinements(settings[kind])
+        names = keys(refined)
         # A single run has no standard error.
         means = Dict(name => _shock_ensemble(runs(kind, name)) for name in names)
         for name in names
-            push!(ensembles, ("$(kind)_$name", settings[name].cells[1]) => means[name])
+            push!(ensembles, ("$(kind)_$name", refined[name].cells[1]) => means[name])
             group = runs(kind, name)
             for (i, law) in enumerate(_OPEN_SHOCK_LAWS)
                 jump = _shock_mean([r.jumps[i] for r in group])
@@ -96,7 +101,7 @@ function case_41_open_hall_shock(artifact_dir::AbstractString; kinds = keys(_OPE
         end
         kind === :resistive || continue
         separate = _shock_ensemble(runs(kind, :separate_model))
-        push!(ensembles, ("separate_model", settings.mesh.cells[1]) => separate)
+        push!(ensembles, ("separate_model", refined.mesh.cells[1]) => separate)
         append!(rows, _open_shock_differences("between_models", means[:mesh], separate))
         η, measured = _OPEN_SHOCK.η, means[:mesh].resistivity.mean
         error = abs(measured - η)

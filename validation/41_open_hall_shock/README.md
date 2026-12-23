@@ -10,14 +10,14 @@ asks whether this model gives the right shock, and whether its boundaries create
 | Units | density, field, Alfvén speed, ion mass and ion charge of the inflow are one |
 | Inflow | speed 4 against the wall, `β_i = β_e = 1` |
 | Electrons | isothermal, no inertia |
-| Box | 50 ion inertial lengths, and 8 across the flow in the plane |
+| Box | 64 ion inertial lengths, and 8 across the flow in the plane |
 
 It has two kinds of runs, because the model allows resistivity only in one row of cells.
 
 | Kind | Cells | Markers per cell of the inflow | Steps in one inverse gyrofrequency | Seeds |
 | --- | --- | ---: | ---: | ---: |
-| `resistive`: field along z, `η = 0.5` | 400 | 100 | 200 | 4 |
-| `hall`: field along y in the plane, whole Hall term, `η = 0` | 200 × 16 | 32 | 100 | 1 |
+| `resistive`: field along z, `η = 0.5` | 512 | 100 | 200 | 4 |
+| `hall`: field along y in the plane, whole Hall term, `η = 0` | 256 × 16 | 32 | 100 | 1 |
 
 Each kind is repeated with twice the cells, twice the steps, twice the markers, and twice the
 markers in the entering plasma alone.
@@ -28,7 +28,7 @@ The front and the mean profiles are found as in [case 28](../28_hybridvpic_perp_
 at every whole time from 12 to 20.
 
 - The resistive shock is compared with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
-  on the same 800 cells. Both models use the same derivative and linear particle weights.
+  on the same 1024 cells. Both models use the same derivative and linear particle weights.
   `PerpShock` has its own code for the field equation, the time step, the wall and the inflow, and
   it agrees with Hybrid-VPIC in case 28.
 - Both kinds must obey the jump conditions. In the frame of a steady front the fluxes of mass,
