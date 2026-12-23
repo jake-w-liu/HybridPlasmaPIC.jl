@@ -87,7 +87,7 @@ function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_fo
     inertia !== nothing &&
         underflows &&
         throw(ArgumentError("open Hall axial completion: the Ohm field underflows as a whole"))
-    _open_hall_complete_inertia!(st, w.E, inertia, ion_force)
+    _open_hall_complete_inertia!(st, w.E, f.B, inertia, ion_force)
     copyto!(f.pe, w.pe)
     copyto!(f.ninv, w.ninv)
     for (out, input) in ((f.E, w.E), (f.J, w.J), (f.gradp, w.gradp), (f.lapJ, w.lapJ))

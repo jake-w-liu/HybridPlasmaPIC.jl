@@ -147,9 +147,9 @@ the run must end before they return.
 
 Set `HybridModel(IsothermalElectrons(Te); de2=...)` with a positive resolved
 coefficient in grid precision. Use a D2 or D3 mixed grid with singleton
-transverse axes and stored `Bx = 0` at every node. This policy has no magnetic
-penalty, so `sat_speeds` must stay unset or zero.
-Magnetic targets still seed the default field.
+transverse axes and stored `Bx = 0` at every node.
+Magnetic targets seed the default field, and the [penalty](#the-magnetic-penalty-at-an-inflow)
+pulls the field at an inflow towards them.
 The ion face laws and particle reservoirs retain their own settings.
 
 This policy uses a constant reference electron inertial length squared.
@@ -165,6 +165,20 @@ electric solve is
 Eₜ = E₀,ₜ               at both x faces
 Ex = E₀,x               at every node
 ```
+
+The penalty `S` of a face adds its own current, and the electrons resist that
+current too. The source `de2 curl(S)` therefore joins `E₀` in the interior row
+beside the face. With this term, the penalty takes exactly the power `s b²` out of
+the field energy below. For a uniform flow that enters with the speed `V` at the right
+face, a disturbance `b` of the field obeys
+
+```text
+d/dt (bᵀHb + de2 JᵀHJ)/2 = V (b_right² - b_left²)/2 - η JᵀHJ - s b_right²
+```
+
+where the products of `J` leave out both faces. The energy of small waves is thus
+bounded for `s ≥ V/2`, as without inertia and resistivity. Without a penalty, nothing
+pulls the field at the inflow back to its target.
 
 The face condition supplies the ideal tangential electric trace and leaves
 a current-energy reaction at the two boundary rows. Multiplying the
@@ -191,8 +205,9 @@ defects.
 energy and the latest signed change, per-face outward inertia work,
 electromagnetic Poynting work and worst accepted represented equation
 residual. With inertia active, the existing field ledger's
-`delta_magnetic` carries the extended field energy change, and
-`outward_poynting` carries both boundary terms. The top-level
+`delta_magnetic` carries the extended field energy change,
+`outward_poynting` carries both boundary terms, and `sat_work` is the work
+of the penalty. The top-level
 `magnetic` diagnostic remains the ordinary magnetic energy.
 
 Checkpoint and archive records bind the coefficient and trace policy.
@@ -203,8 +218,8 @@ and verifies the completed electric field and total endpoint energy before
 publishing. The inertia policy adds 8192 to the corresponding
 isothermal payload schema. It covers axial reference current inertia.
 A density-dependent inertia coefficient, the convective electron momentum
-terms, transverse magnetic structure, and magnetic SAT forcing require
-additional boundary and work equations.
+terms and transverse magnetic structure require additional boundary and
+work equations.
 
 ## Axial Ohmic induction
 
@@ -504,7 +519,7 @@ compares fields, ions and receipts with independent equations, and repeats
 the first step in three dimensions and single precision. It also checks the
 diagnostics, both restart formats, damaged checkpoints and rejected steps.
 `test/models/open_hall_current_inertia.jl` does the same in one row for
-axial current inertia and resistivity with PCS ions.
+axial current inertia and resistivity with PCS ions, with and without the penalty.
 `test/boundaries/open_hall_ion_wall.jl` compares specular, partly absorbing
 and sheathed ion faces with exact flights in both precisions, including
 repeated reflections and the contact limit. The tests of the electron

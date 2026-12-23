@@ -109,20 +109,12 @@ function _open_hall_diffusion_bound(dx, de2, eta)
     return Q(eta) / (Q(dx)^2 + Q(de2))
 end
 
-function _open_hall_make_inertia(
-    op::MixedShockOperators{D,T},
-    model,
-    speeds,
-    species = (),
-) where {D,T}
+function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, species = ()) where {D,T}
     coefficient = _open_hall_inertia_coefficient(model, T)
     resistivity = _open_hall_resistivity(model, T)
     iszero(coefficient) && iszero(resistivity) && return nothing
-    all(isone, Base.tail(op.n)) && all(iszero, speeds) || throw(
-        ArgumentError(
-            "open Hall axial induction needs singleton transverse axes and zero magnetic SAT",
-        ),
-    )
+    all(isone, Base.tail(op.n)) ||
+        throw(ArgumentError("open Hall axial induction needs singleton transverse axes"))
     Q = _exact_rational
     count = op.n[1]
     pivots = map(Q, op.sbp.H)
@@ -307,7 +299,8 @@ _open_hall_ion_friction(work) = get(work, :ion, zero(_OpenHallQ))
 _open_hall_total_ion_friction(::Nothing) = zero(_OpenHallQ)
 _open_hall_total_ion_friction(witness) = get(witness, :cumulative_ion, zero(_OpenHallQ))
 
-# Turn the ideal field into the whole field. `drag` is the field ηG of the friction between species.
+# Turn the ideal field into the whole field. `sat` is the magnetic penalty of both faces, whose
+# current also moves the electrons. `drag` is the field ηG of the friction between species.
 # Each entry of `pushes` has the extra friction of its ions beyond ηJ, and this function replaces
 # it inside the domain by the field that pushes them.
 function _open_hall_inertia_filter!(
@@ -315,6 +308,7 @@ function _open_hall_inertia_filter!(
     inertia::_OpenHallCurrentInertia,
     op,
     current,
+    sat,
     pushes = (),
     drag = nothing,
 )
@@ -334,6 +328,11 @@ function _open_hall_inertia_filter!(
             drag === nothing || (rhs[i] += Q(drag[c][i]))
         end
         if inertial
+            # The part de2*curl(sat) of de2*∂J/∂t. It reaches only the rows beside the faces.
+            source, sign = c == 2 ? (sat[3], -1) : (sat[2], 1)
+            weight = sign * Q(inertia.coefficient) / (2 * Q(op.dx[1]))
+            rhs[2] -= weight * Q(source[1])
+            rhs[count-1] += weight * Q(source[count])
             left, right = Q(values[1]), Q(values[count])
             for i = 2:(count-1)
                 rhs[i] =
@@ -408,13 +407,16 @@ function _open_hall_require_inertial_projection(st, output, input)
     return nothing
 end
 
-function _open_hall_inertia_response!(st, inertia, electric, rate, drag = nothing)
+# Set `rate` to -curl(E) and `total` to its sum with the penalty of the faces, and check that the
+# electric field follows from the current of the whole rate. Both rates may share their storage.
+function _open_hall_inertia_response!(st, inertia, electric, rate, total, drag = nothing)
     op = st.op
     _mixed_curl!(rate, electric, op)
     _faraday_negate!(rate)
+    _open_hall_add_sat!(total, rate, st.work.sat)
     Q = _exact_rational
     de2, eta = Q(inertia.coefficient), Q(inertia.resistivity)
-    iszero(de2) || _mixed_curl!(inertia.rate_current, rate, op)
+    iszero(de2) || _mixed_curl!(inertia.rate_current, total, op)
     c = st.controls.projection
     residual = zero(_OpenHallQ)
     for d = 2:3
@@ -437,9 +439,10 @@ function _open_hall_inertia_response!(st, inertia, electric, rate, drag = nothin
     return residual
 end
 
-_open_hall_complete_inertia!(st, electric, ::Nothing, ion_force) = nothing
-function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentInertia, ion_force)
-    hall, friction = st.work.hall, inertia.friction
+_open_hall_complete_inertia!(st, electric, B, ::Nothing, ion_force) = nothing
+function _open_hall_complete_inertia!(st, electric, B, inertia::_OpenHallCurrentInertia, ion_force)
+    hall, friction, sat = st.work.hall, inertia.friction, st.work.sat
+    _open_hall_sat!(st, B)
     # The ions are pushed with the moments of the accepted state. Other fields belong to its end.
     moments = friction === nothing ? nothing : ion_force ? friction.accepted : friction.trial
     drag = moments === nothing ? nothing : moments.field
@@ -455,9 +458,10 @@ function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentIne
         _carry_friction!(moments, common, hall.J, st.fields.n, inertia.resistivity)
         moments.recoil
     end
-    _open_hall_inertia_filter!(electric, inertia, st.op, hall.J, pushes, drag)
+    _open_hall_inertia_filter!(electric, inertia, st.op, hall.J, sat, pushes, drag)
     try
-        _open_hall_inertia_response!(st, inertia, electric, inertia.current, drag)
+        rate = inertia.current
+        _open_hall_inertia_response!(st, inertia, electric, rate, rate, drag)
     catch err
         err isa _OpenHallRetry || rethrow()
         throw(
@@ -481,6 +485,7 @@ function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentIne
     return nothing
 end
 
+# The rates without the penalty in `combined` and with it in `raw`, and their power without it.
 function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     w, op = st.work, st.op
     hall = w.hall
@@ -492,8 +497,9 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     sums = w.projection.exact_sums
     current_work = _open_hall_power(hall.J, hall.E, op, sums[1], sums[2])
     drag = inertia.friction === nothing ? nothing : inertia.friction.stage
-    _open_hall_inertia_filter!(hall.E, inertia, op, hall.J, (), drag)
-    residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined, drag)
+    _open_hall_sat!(st, B)
+    _open_hall_inertia_filter!(hall.E, inertia, op, hall.J, w.sat, (), drag)
+    residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined, w.raw, drag)
     Q = _exact_rational
     de2 = Q(inertia.coefficient)
     budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op, hall.exact_sums)
@@ -533,6 +539,7 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     poynting = budget.outward_poynting + sum(outward)
     return (
         magnetic_power = power,
+        current_power = current_power,
         current_work = current_work,
         outward_poynting = poynting,
         identity_residual = power + current_work + poynting,

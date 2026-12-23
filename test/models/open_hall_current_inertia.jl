@@ -2,10 +2,12 @@
 include("support/open_hall.jl")
 
 const TE, STEP, RTOL = 1 / 2, 1 / 8, 4.5e-9
+# A penalty pulls the magnetic field at both faces to these values.
+const PENALTY = (targets = ((1 / 2, 1.0), (1 / 4, 3 / 4)), sat_speeds = (1 / 8, 1 / 4))
 const CASES = (
-    both = (de2 = 1 / 16, η = 1 / 4),
-    inertia = (de2 = 1 / 16, η = 0.0),
-    friction = (de2 = 0.0, η = 1 / 4),
+    both = (; de2 = 1 / 16, η = 1 / 4, PENALTY...),
+    inertia = (; de2 = 1 / 16, η = 0.0, PENALTY...),
+    friction = (; de2 = 0.0, η = 1 / 4, PENALTY...),
     two_species = (de2 = 1 / 16, η = 1 / 4, partner = true),
 )
 
@@ -84,14 +86,23 @@ function friction(η, (; n, u, parts), J)
     return pulls, [sum(s.n .* pull[c] for (s, pull) in zip(parts, pulls)) ./ n for c = 1:3]
 end
 
+# The penalty adds these rates to By and Bz at both faces, in half a cell of the size 1/2.
+function penalty(case, B)
+    (; targets, sat_speeds) = (; targets = ((0, 0), (0, 0)), sat_speeds = (0, 0), case...)
+    pull(side, c, b) = -sat_speeds[side] * (b - targets[side][c]) / (1 / 4)
+    return map(c -> [pull(1, c, B[c][1]); zeros(5); pull(2, c, B[c][7])], (1, 2))
+end
+
 # The electric field, the current and the field that pushes each species. The friction on the
-# electrons acts on the ions with the opposite sign.
-function ohm((; de2, η), ions, (By, Bz))
+# electrons acts on the ions with the opposite sign. The current of the penalty needs a field too.
+function ohm(case, ions, (By, Bz))
+    (; de2, η), (Py, Pz) = case, penalty(case, (By, Bz))
     (; n, u), J = ions, [zeros(7), -DX * Bz, DX * By]
     pulls, resistive = friction(η, ions, J)
+    inside = de2 * interior(7) * DX
     Ex = (u[3] .- J[3] ./ n) .* By .- (u[2] .- J[2] ./ n) .* Bz .- TE .* (DX * n) ./ n
-    Ey = respond(DX, de2, u[1] .* Bz .+ resistive[2])
-    Ez = respond(DX, de2, resistive[3] .- u[1] .* By)
+    Ey = respond(DX, de2, u[1] .* Bz .+ resistive[2] .- inside * Pz)
+    Ez = respond(DX, de2, resistive[3] .- u[1] .* By .+ inside * Py)
     E = [Ex .+ resistive[1], Ey, Ez]
     return E, J, [E .- pull for pull in pulls]
 end
@@ -103,14 +114,16 @@ function check_fields(st, species, case)
     return ions
 end
 
-# The rate of By and Bz and of seven integrals: the energy (B^2 + de2*J^2)/2 of the field, the
-# work J*E on the plasma with the ideal field and friction, the energy that leaves through the
-# faces, the parts of it at both ends that belong to the inertia, the heat of the electrons, which
-# is friction times relative velocity, and the rest of the lost field energy, which the ions get.
+# The rate of By and Bz and of eight integrals: the energy (B^2 + de2*J^2)/2 of the field without
+# the penalty, the work J*E on the plasma with the ideal field and friction, the energy that leaves
+# through the faces, the parts of it at both ends that belong to the inertia, the heat of the
+# electrons, which is friction times relative velocity, the rest of the lost field energy, which
+# the ions get, and the energy that the penalty adds.
 function field_rate(case, ions, (By, Bz, _))
     (; de2, η), (; n, u, parts) = case, ions
     (_, Ey, Ez), (_, J...), _ = ohm(case, ions, (By, Bz))
-    B, rate = (By, Bz), (DX * Ez, -DX * Ey)
+    B, free, pull = (By, Bz), (DX * Ez, -DX * Ey), penalty(case, (By, Bz))
+    rate = map(+, free, pull)
     change = (-DX * rate[2], DX * rate[1])
     ends = [-de2 * VOLUME[i] * sum(k -> J[k][i] * change[k][i], 1:2) for i in (1, 7)]
     pulls, resistive = friction(η, ions, [zeros(7), J...])
@@ -118,10 +131,10 @@ function field_rate(case, ions, (By, Bz, _))
     heat = sum(zip(parts, pulls)) do (s, pull)
         sum(c -> inner(s.n .* pull[c], s.u[c] .- u[c] .+ slip[c]), 1:3)
     end
-    energy = sum(map(inner, B, rate)) + de2 * sum(map(inner, J, change))
+    energy = sum(map(inner, B, free)) + de2 * sum(map(inner, J, change))
     work = inner(J[1], u[1] .* Bz) - inner(J[2], u[1] .* By) + lost
     flow = outward(Ey .* Bz .- Ez .* By) + sum(ends)
-    return [rate..., [energy, work, flow, ends..., heat, lost - heat]]
+    return [rate..., [energy, work, flow, ends..., heat, lost - heat, sum(map(inner, B, pull))]]
 end
 
 # The energy of the current, of the field with its current, and of the whole plasma.
@@ -135,24 +148,26 @@ end
 @testset "The field, the push and the energy follow Ohm's law: $name" for name in keys(CASES)
     (; de2, η) = case = CASES[name]
     st, species = ready(; case...)
-    totals = zeros(7)
-    for (h, level) in ((STEP, 1), (STEP / 2, 0))
+    totals = zeros(8)
+    # The penalty is the fastest process, so its steps need twice as many segments.
+    more = Int(haskey(case, :targets))
+    for (h, level) in ((STEP, 1 + more), (STEP / 2, more))
         old, f0 = deepcopy(species), deepcopy(st.fields)
         ions = check_fields(st, species, case)
         advance(y, h) = rk4(y -> field_rate(case, ions, y), y, h)
         field(y) = y[1:2]
         runs = map(0:level) do k
-            segments(advance, field, [vec.(f0.B[2:3])..., zeros(7)], h, k, RTOL)
+            segments(advance, field, [vec.(f0.B[2:3])..., zeros(8)], h, k, RTOL)
         end
-        @test [run.failed for run in runs] == (level == 1 ? [1, 0] : [0])
+        @test [run.failed for run in runs] == [ones(level); 0]
         step!(st, species, h)
         r, f = st.last_report, st.fields
         (By, Bz, works), (gap, limit) = last(runs).fine, last(runs).worst
         @test (r.level, r.exits) == (level, 0) && near(f.B, (zeros(7), By, Bz))
         @test isapprox(r.error, gap; rtol = 1e-5) && isapprox(r.tolerance, limit; rtol = 1e-12)
-        # A segment takes 11 rates and 12 projections, and only 8 after a rejected level.
-        @test r.rhs_evaluations == r.rate_projections == (level == 1 ? 30 : 11)
-        @test r.field_projections == (level == 1 ? 32 : 12)
+        # A segment takes 11 rates and 12 projections. Each rejected level adds 8 of both.
+        @test r.rhs_evaluations == r.rate_projections == 11 * 2^level + 8 * level
+        @test r.field_projections == 12 * 2^level + 8 * level
 
         # The kick uses the new magnetic field with the old density and velocity.
         pushes = last(ohm(case, ions, (By, Bz)))
@@ -168,7 +183,9 @@ end
         # The field energy includes the current, and friction takes heat out of the plasma.
         ledger, before, after = r.field, energy(de2, old, f0), energy(de2, species, f)
         @test near([ledger.raw_power, ledger.current_work, ledger.outward_poynting], works[1:3])
-        @test near(ledger.delta_magnetic, field_energy(de2, f.B) - field_energy(de2, f0.B))
+        gain = field_energy(de2, f.B) - field_energy(de2, f0.B)
+        @test near((ledger.delta_magnetic, ledger.sat_work), (gain, works[8]))
+        @test near((ledger.rk_defect, ledger.assembly_work), (gain - works[1] - works[8], 0))
         @test near(r.energy_before, (before, before)) && near(r.energy_after, (after, after))
         enthalpy(f) = outward(f.ui[1] .* TE .* f.n .* (1 .+ log.(f.n)))
         losses = works[3] + works[6] + h / 2 * (enthalpy(f0) + enthalpy(f))
@@ -208,15 +225,18 @@ end
     for T in (Float32, Float64), nodes in (3, 4, 5, 8), (de2, η) in laws
         op = MixedShockOperators((nodes, 1), (T(nodes - 1) / 2, T(1)))
         physics = HybridModel(IsothermalElectrons(T(0)); de2, η)
-        inertia = H._open_hall_make_inertia(op, physics, (T(0), T(0)))
+        inertia = H._open_hall_make_inertia(op, physics)
         ideal, J, push = triple(_ -> triple(_ -> randn(rng, T, nodes, 1)))
+        # The penalty changes By and Bz at both faces, and the electrons resist its current.
+        ends = reshape([i in (1, nodes) for i = 1:nodes], nodes, 1)
+        sat = triple(c -> (c > 1) .* ends .* randn(rng, T, nodes, 1) ./ 2)
         # The last argument is the friction field of several species. Each entry of the list before
         # has the friction of its ions beyond η*J, and gets the field that pushes them.
         E, extra, drag = map(copy, ideal), map(copy, push), triple(_ -> randn(rng, T, nodes, 1))
-        H._open_hall_inertia_filter!(E, inertia, op, J, (push,), drag)
+        H._open_hall_inertia_filter!(E, inertia, op, J, sat, (push,), drag)
         D, P = derivative(nodes, 1 / 2), interior(nodes)
-        for c = 2:3
-            field = respond(D, de2, ideal[c] + P * (η * J[c] + drag[c]))
+        for (c, change) in ((2, -D * sat[3]), (3, D * sat[2]))
+            field = respond(D, de2, ideal[c] + P * (η * J[c] + drag[c] + de2 * change))
             @test maximum(abs, E[c] - field) <= 16 * eps(T)
             @test maximum(abs, P * (push[c] - field + η * J[c] + extra[c])) <= 16 * eps(T)
         end
@@ -235,7 +255,7 @@ end
     warmer =
         in_order(damage(up, :last_report, :energy_before), damage(up, :last_report, :energy_after))
     check_restart(
-        ready,
+        () -> ready(; CASES.both...),
         advance!;
         refused = [
             "inconsistent reservoir heat" => opening(-, :work, :joule),
@@ -325,7 +345,10 @@ end
     copies(a) = triple(_ -> copy(a))
     bump, spike, large = zero(unit), zero(unit), floatmax() .* unit
     bump[4], spike[4] = 1, -floatmax()
-    filter!(args...) = () -> H._open_hall_inertia_filter!(copies(large), inertia, st.op, args...)
+    function filter!(J, options...)
+        sat = copies(zero(unit))
+        return () -> H._open_hall_inertia_filter!(copies(large), inertia, st.op, J, sat, options...)
+    end
     function rate(B, u; st = st, n = f.n)
         return () -> H._open_hall_inertial_raw_rate!(st, st.work.inertia, B, n, u)
     end
@@ -359,9 +382,7 @@ end
             () -> H._open_hall_inertia_quadrature(stages, (1, 1, 1, 1)),
         "current inertia requires grid-precision isothermal" => evolving(0.0, 1.0),
         "Ohmic induction requires grid-precision isothermal" => evolving(1.0, 0.0),
-        "singleton transverse axes and zero magnetic SAT" => () -> model(; sat_speeds = (1.0, 0.0)),
-        "singleton transverse axes and zero magnetic SAT" =>
-            () -> H._open_hall_make_inertia(wide, st.model, (0.0, 0.0)),
+        "needs singleton transverse axes" => () -> H._open_hall_make_inertia(wide, st.model),
         "identically zero longitudinal B" => () -> ready(; B = copies(bump)),
         "differ from the axial geometry" => () -> (pop!(inertia.rhs); step!(st, species, STEP)),
     )

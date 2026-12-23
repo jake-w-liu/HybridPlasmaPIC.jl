@@ -358,7 +358,6 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
             sat_speeds,
             [ps.q for ps in particles],
             reservoir === nothing ? nothing : reservoir.sources,
-            false,
         )
     end
     work = HybridPlasmaPIC.distributed_mixed_hall_step_workspace(

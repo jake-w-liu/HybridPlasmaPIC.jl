@@ -1389,9 +1389,8 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
             isequal(inertia.resistivity, resistivity) &&
             inertia.diffusion_bound ==
             _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity) &&
-            all(isone, Base.tail(st.op.n)) &&
-            all(iszero, st.sat_speeds) ||
-            throw(ArgumentError("open Hall current-inertia workspace or boundary policy changed"))
+            all(isone, Base.tail(st.op.n)) ||
+            throw(ArgumentError("open Hall current-inertia workspace changed"))
     end
     (st.thermal === nothing) == (st.model.closure isa IsothermalElectrons{T}) ||
         throw(ArgumentError("open Hall thermal storage must match its electron closure"))
@@ -2368,9 +2367,10 @@ V/2, or waves grow there. The default strength is the mean inward drift of the s
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. On singleton transverse axes,
 positive `HybridModel.de2` or `HybridModel.η` enables axial current inertia
-or Ohmic induction with zero magnetic SAT and identically zero `Bx`.
+or Ohmic induction with identically zero `Bx`.
 Both terms may be active together. The axial SBP solve retains the ideal
-tangential electric trace at each x face. Interior resistive work goes to
+tangential electric trace at each x face, and the inertia of the electrons
+also resists the current of the magnetic penalty. Interior resistive work goes to
 the isothermal reservoir. The friction on the electrons acts on the ions with
 the opposite sign, which removes the resistive field from the ion force. Several
 species share it by the squares of their charges, and a step may not exceed two
@@ -2514,12 +2514,9 @@ function OpenHallHybrid(
     fluxes = NTuple{2,T}[map(_open_hall_source, pair) for pair in records]
     # Without a supplied field, the targets also give the field.
     aims = targets === nothing && B === nothing ? ntuple(_ -> (zero(T), zero(T)), 2) : targets
-    axial =
-        !iszero(_open_hall_inertia_coefficient(physics, T)) ||
-        !iszero(_open_hall_resistivity(physics, T))
     face_targets, face_speeds =
-        _open_hall_face_penalty(T, aims, sat_speeds, first.(scalars), records, axial)
-    inertia = _open_hall_make_inertia(op, physics, face_speeds, owners)
+        _open_hall_face_penalty(T, aims, sat_speeds, first.(scalars), records)
+    inertia = _open_hall_make_inertia(op, physics, owners)
     walls = _open_hall_ion_boundary(
         ion_boundary,
         T,
@@ -3471,11 +3468,11 @@ end
 # Targets and speeds of the magnetic penalty -s*(b - target)/H at both x faces. An inflow of the
 # speed V feeds the energy V*b^2/2 of a disturbance b into the domain, and the penalty removes
 # s*b^2. The energy stays bounded for s >= V/2. Without given speeds, s = V, the mean speed at which
-# the sources move charge into the domain. Axial induction has no penalty.
-function _open_hall_face_penalty(::Type{T}, targets, speeds, charges, sources, axial) where {T}
+# the sources move charge into the domain.
+function _open_hall_face_penalty(::Type{T}, targets, speeds, charges, sources) where {T}
     none = (zero(T), zero(T))
     if speeds === nothing
-        speeds = axial || sources === nothing ? none : _open_hall_inflow(T, charges, sources)
+        speeds = sources === nothing ? none : _open_hall_inflow(T, charges, sources)
         targets === nothing &&
             any(!iszero, speeds) &&
             throw(ArgumentError("open Hall inflow into a supplied field needs magnetic targets"))
@@ -3525,6 +3522,32 @@ end
     return _from_exact(T, _exact_rational(raw) + _exact_rational(sat))
 end
 
+# The penalty of both faces for the field `B`.
+function _open_hall_sat!(st::OpenHallHybrid{D,T}, B) where {D,T}
+    op, sat = st.op, st.work.sat
+    foreach(a -> fill!(a, zero(T)), sat)
+    for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
+        ix = side == 1 ? 1 : op.n[1]
+        index = CartesianIndex((ix, Tuple(I)...))
+        sat[c][index] = _open_hall_sat_row(
+            B[c][index],
+            st.targets[side][c-1],
+            st.sat_speeds[side],
+            op.sbp.H[ix],
+        )
+    end
+    foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), sat)
+    return nothing
+end
+
+function _open_hall_add_sat!(total, rate, sat)
+    for c = 1:3, I in CartesianIndices(total[c])
+        total[c][I] = _open_hall_sat_assemble(rate[c][I], sat[c][I])
+    end
+    foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), total)
+    return nothing
+end
+
 function _open_hall_rate!(
     st::OpenHallHybrid{D,T},
     out,
@@ -3560,35 +3583,18 @@ function _open_hall_rate!(
     end
     thermal =
         _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B, source_time, bath_energy)
-    sums = w.projection.exact_sums
-    sat, assembled = if inertia === nothing
-        for a in w.sat
-            fill!(a, zero(T))
-        end
-        for side = 1:2, I in CartesianIndices(Base.tail(op.n)), c = 2:3
-            ix = side == 1 ? 1 : op.n[1]
-            index = CartesianIndex((ix, Tuple(I)...))
-            w.sat[c][index] = _open_hall_sat_row(
-                B[c][index],
-                st.targets[side][c-1],
-                st.sat_speeds[side],
-                op.sbp.H[ix],
-            )
-        end
-        foreach(a -> _mixed_finite(a, "open Hall materialized SAT"), w.sat)
-        for c = 1:3, I in CartesianIndices(w.raw[c])
-            w.raw[c][I] = _open_hall_sat_assemble(w.combined[c][I], w.sat[c][I])
-        end
-        foreach(a -> _mixed_finite(a, "open Hall materialized combined rate"), w.raw)
-        _open_hall_power(B, w.sat, op, sums[1], sums[2]),
-        _open_hall_power(B, w.raw, op, sums[1], sums[2])
-    else
-        # The axial induction branch admits zero SAT and checks that projection
-        # preserves the Faraday rows, so all three stage powers agree.
-        foreach(copyto!, w.raw, w.combined)
-        zero(_OpenHallQ), raw.magnetic_power
+    # The electric field of the axial branch depends on the penalty, so that branch has added it.
+    if inertia === nothing
+        _open_hall_sat!(st, B)
+        _open_hall_add_sat!(w.raw, w.combined, w.sat)
     end
+    sums = w.projection.exact_sums
+    sat = _open_hall_power(B, w.sat, op, sums[1], sums[2])
+    assembled = _open_hall_power(B, w.raw, op, sums[1], sums[2])
+    # The energy of the axial branch includes the current, with the power of the whole rate.
+    assembled += get(raw, :current_power, zero(_OpenHallQ))
     _open_hall_project_rate!(st, out, w.raw, B)
+    # The axial projection keeps the transverse rows, so it does no work.
     projected = inertia === nothing ? _open_hall_power(B, out, op, sums[1], sums[2]) : assembled
     return (
         raw = raw.magnetic_power,
