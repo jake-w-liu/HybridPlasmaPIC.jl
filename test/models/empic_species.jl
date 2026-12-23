@@ -51,7 +51,8 @@ function reference(count, start, c, side)
                 interval, rate, v = longest[i], CHARGE[i] / MASS[i], velocity()[i]
                 if limits !== nothing && i == 2
                     # The ions halve their interval until all three bounds hold.
-                    next[i] > last[i] && (interval = min(interval, 2 * (next[i] - last[i])))
+                    previous = next[i] - last[i]
+                    previous > 0 && (interval = min(interval, limits.growth * previous))
                     bound = min(
                         limits.rotation / sum(abs, rate .* start.B),
                         limits.electric * LIGHT / sum(abs, rate .* E),
@@ -106,12 +107,12 @@ const PROGRAMS = (
         (1 / 16, 4, [3 / 32, 3 / 16, 0]),
         (1 / 32, 1, [3 / 32, 3 / 16, 0]),
     ],
-    # First each of the three bounds is the shortest one, then the growth by a factor of two.
+    # First each of the three bounds is the shortest one, then the growth by a factor of 3/2.
     adaptive = [
         (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; rotation = 0.02))),
         (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; electric = 0.004))),
         (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; travel = 0.07))),
-        (1 / 4, 1, [1 / 4, 1 / 4, 0], LIMITS),
+        (1 / 4, 1, [1 / 4, 1 / 4, 0], merge(LIMITS, (; growth = 3 / 2))),
     ],
 )
 
@@ -289,6 +290,15 @@ end
     end
 end
 
+@testset "The first charges and magnetic fields agree: $Model" for Model in (EMPIC1D, EMPIC)
+    es, species = build(Model, :strides)
+    species[1].x[1][1] += es.g.L[1] / 16
+    init_empic!(es, species)
+    @test es.rho_np1 == es.rho_n && maximum(abs, es.rho_n) > 1e-2
+    centered = Model === EMPIC1D ? (es.Bzc,) : es.Bc
+    @test all(map(==, centered, magnetic(es)))
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     add(; values...) = state -> (; state..., values...)
     later(time) = time + 1 // 64
@@ -324,6 +334,7 @@ end
             "checkpoint schedule policy" => put(2, :schedule_policy),
             "positive divisors of n_sub" => put([4, 1, 0], :species_stride),
             "between previous fast and full" => put(1.0, :last_species_dt, 1),
+            "must match population count" => put([1 / 16], :last_species_dt),
             "cannot contain schedule fields" => put(1, :schema_version),
             "particles must not alias fields" =>
                 state -> put((state.fields.Ey,), :species, 1, :x)(state),
@@ -337,6 +348,9 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
+            "report layout differs" => put(add(; remark = 1), :event_phase, :report),
+            "charge snapshots differ" => put(NaN, :event_phase, :report, :rho_start, 1),
+            "growth cap differs" => put(later, :event_phase, :report, :kicks, 1, :cap),
             "impulse/work differs" => put(p -> later.(p), :event_phase, :report, :impulse, 1),
         ],
     )
@@ -464,6 +478,13 @@ end
         x = map(Base.Experimental.Const, ps.x)
         return ParticleSet{1,Float64}(x, ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
     end
+    # The fields are far too strong for the step, but finite.
+    function strong(Model, act!, value)
+        model, sets = build(Model, :strides; relativistic = true)
+        fill!(electric(model)[1], value)
+        return () -> act!(model, sets)
+    end
+    quarter!(model, sets) = step_empic!(model, sets, 1 / 4)
     scalar, idle = EMPIC1D(es.g, 1), EMPIC1D(es.g, species; closed...)
     calm, (plain, parts) = first(build(EMPIC1D, :calendar)), build(EMPIC, :common; n_sub = 2)
     rows = [1, 1, 0]
@@ -481,6 +502,8 @@ end
         "public and staged fields must not alias" => after((es, _) -> es.Ex = es.Ey),
         "must not alias Fourier storage" => after((es, _) -> es.Ex = es.g.kfull[1]),
         "gather storage must be independent" => after((es, _) -> es.Exp = es.Ey),
+        "gather storage must be independent" => after((es, _) -> es.Eyp = es.Exp),
+        "n_sub must be ≥ 1" => after((es, _) -> es.n_sub = 0),
         "clock storage must be independent" => after((es, _) -> es.last_dt = es.time),
         "schedule storage must be independent" => after() do es, _
             schedule = es.collection.schedule
@@ -499,6 +522,9 @@ end
         "physical fields must be finite" => after((es, _) -> es.Ey[1] = NaN),
         "electromagnetic fields must be finite" =>
             after((es, _) -> es.Ey[1] = NaN; act! = init_empic!),
+        "initialized field exceeds" => strong(EMPIC, init_empic!, floatmax()),
+        "supported subluminal range" => strong(EMPIC1D, quarter!, 2.0^60),
+        "supported subluminal range" => strong(EMPIC, quarter!, 2.0^60),
         "source/field/clock changed" => after((es, _) -> es.Ey[1] = 1, :calendar),
         "source/phase/provenance changed" => after((_, sets) -> sets[1].x[1][1] = 1, :calendar),
         "event/counter budget exhausted" =>
