@@ -1145,41 +1145,6 @@ function _ye_admit_step(st::YeeElectromagneticPIC, species, dt, energy)
     return _ye_exclude_exit(st, species, dt, energy)
 end
 
-function _ye_gather(fields, x, g, shape)
-    h = _exact_rational(g.L[1]) / g.n[1]
-    a = _exact_rational(shape.half_width)
-    twoa2 = 2a^2
-    position = _exact_rational(x)
-    # E1, B2 and B3 share the stationary cumulative-derivative weights.
-    e1 = b2 = b3 = zero(h)
-    edges = _yee_cloud_edge_span(position, position, h, a, g.n[1])
-    first_edge = first(edges)
-    left = _yee_cloud_P(position - first_edge * h, a, twoa2)
-    for e in edges
-        right = _yee_cloud_P(position - (e + 1) * h, a, twoa2)
-        coefficient = (left - right) / h
-        e1 += _exact_rational(fields.E[1][e+1]) * coefficient
-        b2 += _exact_rational(fields.B[2][e+1]) * coefficient
-        b3 += _exact_rational(fields.B[3][e+1]) * coefficient
-        left = right
-    end
-    # E2 and E3 share the nodal second-difference weights.
-    e2 = e3 = zero(h)
-    nodes = _yee_cloud_node_span(position, position, h, a, g.n[1])
-    first_node = first(nodes)
-    previous = _yee_cloud_R(position - (first_node - 1) * h, a, twoa2)
-    current = _yee_cloud_R(position - first_node * h, a, twoa2)
-    for node in nodes
-        following = _yee_cloud_R(position - (node + 1) * h, a, twoa2)
-        coefficient = (previous - 2 * current + following) / h
-        e2 += _exact_rational(fields.E[2][node+1]) * coefficient
-        e3 += _exact_rational(fields.E[3][node+1]) * coefficient
-        previous, current = current, following
-    end
-    dx = _exact_rational(g.dx[1])
-    return (dx * e1, e2, e3), (zero(e1), dx * b2, dx * b3)
-end
-
 function _ye_validate_layer_ledger(st, ledger, field_energy, time, step, dt::T, work) where {T}
     layer = st._layer
     step == 0 || _yee_layer_config(st.g, dt, layer.cells, layer.peak_rate, layer.profile)
@@ -2138,27 +2103,49 @@ function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledge
     return nothing
 end
 
-function _ye_first_live_kick(st, fields, ps, p, factor, half)
-    if st.relativistic
-        velocity = ntuple(d -> ps.v[d][p], Val(3))
-        return _ye_relativistic_kick(st, fields, ps.x[1][p], velocity, factor, half)
+# Half a kick of the markers of one species.
+struct _YeeHalfKick
+    path::_YeeCloudPath
+    factor::_PreparedRational
+    half::_PreparedRational
+end
+function _ye_half_kicks(st, factors, half)
+    path, prepared = _YeeCloudPath(st.g, st.shape), _PreparedRational(half)
+    return [_YeeHalfKick(path, _PreparedRational(factor), prepared) for factor in factors]
+end
+
+function _ye_half_kick(st, kick::_YeeHalfKick, fields, stored, velocity::NTuple{3})
+    iszero(kick.factor.exact) && return velocity
+    path, x = kick.path, _YeePathPoint(stored)
+    knots = _yee_last_knots(path, x)
+    if path.nearest && !st.relativistic
+        E, B = _yee_cloud_fields(_BoundedNumber(), path, fields, x, knots)
+        kicked = _boris_certified_kick(velocity, E, B, kick.factor.bounded, kick.half.bounded)
+        kicked === nothing || return kicked
     end
-    E, B = _ye_gather(fields, ps.x[1][p], st.g, st.shape)
-    u = _yee_particle_half_kick(ntuple(c -> ps.v[c][p], 3), E, B, factor, half)
+    E, B = _yee_cloud_fields(_ExactNumber(), path, fields, x, knots)
+    st.relativistic && return _ye_relativistic_kick_fields(
+        velocity,
+        E,
+        B,
+        kick.factor.exact,
+        kick.half.exact,
+        st.c,
+    )
+    return _yee_particle_half_kick(velocity, E, B, kick.factor.exact, kick.half.exact)
+end
+
+function _ye_first_live_kick(st, kick, fields, ps, p)
+    u = _ye_half_kick(st, kick, fields, ps.x[1][p], ntuple(c -> ps.v[c][p], Val(3)))
     all(isfinite, u) || throw(ArgumentError("electromagnetic first kick does not round finite"))
     return u
 end
 
 function _ye_finish_live_kick!(st, candidates, fields, factors, half)
-    for (candidate, factor) in zip(candidates, factors), p in eachindex(candidate.weight)
-        x = candidate.x[1][p]
-        velocity = ntuple(d -> candidate.v[d][p], Val(3))
-        v = if st.relativistic
-            _ye_relativistic_kick(st, fields, x, velocity, factor, half)
-        else
-            E, B = _ye_gather(fields, x, st.g, st.shape)
-            _yee_particle_half_kick(velocity, E, B, factor, half)
-        end
+    kicks = _ye_half_kicks(st, factors, half)
+    for (candidate, kick) in zip(candidates, kicks), p in eachindex(candidate.weight)
+        velocity = ntuple(c -> candidate.v[c][p], Val(3))
+        v = _ye_half_kick(st, kick, fields, candidate.x[1][p], velocity)
         all(isfinite, v) || throw(ArgumentError("electromagnetic final kick does not round finite"))
         for c = 1:3
             candidate.v[c][p] = v[c]
@@ -2576,12 +2563,6 @@ end
 
 # The wide Boris owner receives the gathered fields and q/m without first
 # narrowing them to grid precision. Only the output velocity is stored as T.
-function _ye_relativistic_kick(st, fields, x, v::NTuple{3,T}, factor, half) where {T}
-    iszero(factor) && return v
-    E, B = _ye_gather(fields, x, st.g, st.shape)
-    return _ye_relativistic_kick_fields(v, E, B, factor, half, st.c)
-end
-
 function _ye_relativistic_kick_fields(v::NTuple{3,T}, E, B, factor, half, c) where {T}
     all(iszero, E) && all(iszero, B) && return v
     gap = _exact_lorentz_gap(v..., c)
@@ -2620,10 +2601,10 @@ function _ye_relativistic_free_drift!(
 ) where {T}
     g = st.g
     Q = _exact_rational
-    limit, half = Q(g.L[1]), duration / 2
-    for (ps, candidate, factor) in zip(species, candidates, factors), p in eachindex(ps.weight)
+    limit, kicks = Q(g.L[1]), _ye_half_kicks(st, factors, duration / 2)
+    for (ps, candidate, kick) in zip(species, candidates, kicks), p in eachindex(ps.weight)
         x = ps.x[1][p]
-        v = _ye_first_live_kick(st, before, ps, p, factor, half)
+        v = _ye_first_live_kick(st, kick, before, ps, p)
         # Constant physical vx makes strict interior endpoints sufficient to
         # exclude contact. The represented segment is the one deposited below.
         exact = Q(x) + duration * Q(v[1])
@@ -2863,11 +2844,12 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
     elapsed, tied = duration, false
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
     specular_contacts = if st._specular === nothing
-        for (s, (ps, candidate, factor)) in enumerate(zip(species, stage.candidates, factors)),
+        kicks = _ye_half_kicks(st, factors, half)
+        for (s, (ps, candidate, kick)) in enumerate(zip(species, stage.candidates, kicks)),
             p in eachindex(ps.weight)
 
             x = ps.x[1][p]
-            u = _ye_first_live_kick(st, before, ps, p, factor, half)
+            u = _ye_first_live_kick(st, kick, before, ps, p)
             ideal = capture_enabled ? Q(x) + duration * Q(u[1]) : nothing
             if drift_capture
                 if ideal <= 0 || ideal >= length_exact

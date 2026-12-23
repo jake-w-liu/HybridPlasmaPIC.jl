@@ -448,7 +448,8 @@ function _ye_specular_drift!(
     step::Int,
 ) where {T}
     Q = _exact_rational
-    limit, delta, half = Q(st.g.L[1]), Q(st.g.dx[1]), duration / 2
+    limit, delta = Q(st.g.L[1]), Q(st.g.dx[1])
+    kicks = _ye_half_kicks(st, factors, duration / 2)
     path, transverse = _YeeCloudPath(st.g, st.shape), _YeeTransverseSums(st.g.n[1])
     restitution = _ye_restitution_coefficients(st)
     coefficients = restitution === nothing ? nothing : map(Q, restitution)
@@ -474,10 +475,10 @@ function _ye_specular_drift!(
     else
         _YeeEMRestitutionContact[], nothing
     end
-    for (s, (ps, candidate, factor)) in enumerate(zip(species, candidates, factors)),
+    for (s, (ps, candidate, kick)) in enumerate(zip(species, candidates, kicks)),
         p in eachindex(ps.weight)
 
-        u = _ye_first_live_kick(st, fields, ps, p, factor, half)
+        u = _ye_first_live_kick(st, kick, fields, ps, p)
         x, normal = Q(ps.x[1][p]), Q(u[1])
         0 < x < limit ||
             throw(ArgumentError("electromagnetic reflected drift must open in the strict interior"))

@@ -39,11 +39,12 @@ function _ye_plan_relativistic_capture!(
     limit = Q(st.g.L[1])
     drift = st._drift_contact !== nothing
     capture, elapsed = nothing, h
-    for (s, (old, candidate, factor)) in enumerate(zip(species, candidates, factors)),
+    kicks = _ye_half_kicks(st, factors, h / 2)
+    for (s, (old, candidate, kick)) in enumerate(zip(species, candidates, kicks)),
         i in eachindex(old.weight)
 
         x = old.x[1][i]
-        velocity = _ye_first_live_kick(st, fields, old, i, factor, h / 2)
+        velocity = _ye_first_live_kick(st, kick, fields, old, i)
         endpoint = Q(x) + h * Q(velocity[1])
         if 0 < endpoint < limit
             candidate.x[1][i] = _ye_drift_endpoint(T, endpoint, limit)

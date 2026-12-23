@@ -27,16 +27,15 @@ struct _YeeCloudPath
     h::_PreparedRational
     a::_PreparedRational
     inverse::_PreparedRational # 1/h
+    square::_PreparedRational # 1/(2a^2)
     cubic::_PreparedRational # 1/(24a^2)
+    metric::_PreparedRational # stored cell length over h
     nearest::Bool
 end
 function _YeeCloudPath(g::YeeGrid{1}, shape)
     h, a = _exact_rational(g.L[1]) / g.n[1], _exact_rational(shape.half_width)
-    return _YeeCloudPath(
-        g.n[1],
-        map(_PreparedRational, (h, a, inv(h), inv(24a^2)))...,
-        _boris_accuracy_mode(),
-    )
+    numbers = (h, a, inv(h), inv(2a^2), inv(24a^2), _exact_rational(g.dx[1]) / h)
+    return _YeeCloudPath(g.n[1], map(_PreparedRational, numbers)..., _boris_accuracy_mode())
 end
 
 # A place on the path as it is stored, with its certified value.
@@ -92,6 +91,37 @@ end
     return total * number(path.inverse)
 end
 
+# The electric and magnetic field that a cloud at rest feels. The weight of an edge is the part of
+# the cloud in its cell, and nodes have the same weights as for the current. Above node i lies
+# 1 - u^2/(2a^2) where the middle has passed the node, and u^2/(2a^2) where it has not.
+@inline function _yee_cloud_fields(number::N, path, fields, x, knots) where {N}
+    near, cell, far = knots
+    from = number(x)
+    function tail(i)
+        far < i <= near || return number(0.0)
+        place = number(Float64(i)) * number(path.h)
+        u = number(path.a) + (i <= cell ? place - from : from - place)
+        part = u * u * number(path.square)
+        return i <= cell ? -part : part
+    end
+    zero_field = number(0.0)
+    e1 = e2 = e3 = b2 = b3 = zero_field
+    for edge = max(0, far):min(path.cells - 1, near)
+        weight = tail(edge) - tail(edge + 1)
+        edge == cell && (weight += number(1.0))
+        e1 += number(fields.E[1][edge+1]) * weight
+        b2 += number(fields.B[2][edge+1]) * weight
+        b3 += number(fields.B[3][edge+1]) * weight
+    end
+    for node = max(1, far):min(path.cells - 1, near + 1)
+        weight = _yee_mean_node_weight(number, path, x, x, knots, node)
+        e2 += number(fields.E[2][node+1]) * weight
+        e3 += number(fields.E[3][node+1]) * weight
+    end
+    metric = number(path.metric)
+    return (metric * e1, e2, e3), (zero_field, metric * b2, metric * b3)
+end
+
 # Exact sums of the two transverse currents on every node. `rest` takes the rare terms that have
 # no accurate pair of Float64 numbers.
 struct _YeeTransverseSums
@@ -105,9 +135,9 @@ _YeeTransverseSums(cells::Int) = _YeeTransverseSums(
 
 # `factors(number)` gives the charge times the displacement along y and z, over the cell length.
 function _yee_add_transverse_piece!(factors::F, sums, path, x, y, knots) where {F}
-    near, cell, far = knots
+    near, _, far = knots
     certified = path.nearest ? factors(_BoundedNumber()) : ntuple(_ -> _BOUNDED_UNDECIDED, 2)
-    for node = max(1, min(far, cell)):min(path.cells - 1, max(near, cell) + 1)
+    for node = max(1, far):min(path.cells - 1, near + 1)
         weight = if path.nearest
             _yee_mean_node_weight(_BoundedNumber(), path, x, y, knots, node)
         else
