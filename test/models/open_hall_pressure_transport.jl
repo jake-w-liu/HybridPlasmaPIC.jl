@@ -189,7 +189,7 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
         conduction = H._open_hall_make_conduction(op, law; planar = true)
         reservoirs = H._open_hall_make_bath(baths, Float64; donor = true)
         thermal = (; faces = (1.0, 1.0), conduction, bath = reservoirs)
-        st = (; op, model = (; closure = (; γ = 2.0)), thermal)
+        st = (; op, model = (; closure = (; γ = 2.0)), thermal, ion_boundary = nothing)
         geometry = H._open_hall_planar_geometry(st, triple(_ -> zero(n)), n)
         return (p, energies, h) -> H._open_hall_planar_pressure_step(st, p, h, geometry, energies)
     end

@@ -165,14 +165,16 @@ function main()
         push!(passed, report("V = $V, k = ($kx, $ky), s = $s", packet, setting))
     end
     println("Uniform normal field")
+    # The field along x makes short waves faster, so the steps are shorter.
+    fast = (; flow..., dt = flow.dt / 2, steps = 2 * flow.steps)
     for normal in (0.42, 0.9), ky in (0.5, 1.0)
         for V in (0.0, 1.5), part in (0.5, 1)
+            V == 0 && part == 1 && continue
             speeds = (max(part * V, 0.1), max(part * V, 0.1))
             name = "Bx = $normal, V = $V, ky = $ky, s = $(speeds[1])"
-            push!(passed, report(name, random, (; flow..., ky, V, speeds, normal)))
-            V == 0 && break
+            push!(passed, report(name, random, (; fast..., ky, V, speeds, normal)))
         end
-        setting = (; flow..., ky, V = 0.0, speeds = (0.0, 0.1), normal, walls = (true, false))
+        setting = (; fast..., ky, V = 0.0, speeds = (0.0, 0.1), normal, walls = (true, false))
         push!(passed, report("Bx = $normal, ky = $ky, wall at the left", random, setting))
     end
     all(passed) || error("the model differs from the linear solution by more than $LIMIT")
