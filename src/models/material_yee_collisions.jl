@@ -111,7 +111,7 @@ function _my_collide!(cfg, species, step, workspace)
     streams = _MYCellStreams(key, step % UInt32)
     opening = map(ps -> _my_collision_moments(cfg, ps), species)
     function cell_index(ps, i)
-        return workspace.cells[_my_cell(cfg.g, map(a -> a[i], ps.x))...]
+        return workspace.cells[_my_stored_cell(cfg.g, map(a -> a[i], ps.x))...]
     end
     # q*w is the deposited charge in epsilon0=1 units. Each stored weight
     # already counts physical particles, with unit depth for a 2D box.

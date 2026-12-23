@@ -1,9 +1,9 @@
 # Tensor Whitney 0, 1 and 2 forms on an all-PEC Yee grid. Coordinates
 # passed to these stencils are in cell units, with the upper wall included.
-_my_cell(g::YeeGrid{D}, x) where {D} = ntuple(d -> min(floor(Int, x[d]) + 1, g.n[d]), D)
+_my_cell(g::YeeGrid{D}, x) where {D} = ntuple(d -> min(floor(Int, x[d]) + 1, g.n[d]), Val(D))
 # The cell of a stored place. A rounded quotient never passes a whole number, so only a whole
 # quotient has to be compared with the exact place.
-function _my_cell(g::YeeGrid{D,T}, x::NTuple{D,T}) where {D,T<:AbstractFloat}
+function _my_stored_cell(g::YeeGrid{D}, x) where {D}
     return ntuple(Val(D)) do d
         quotient = x[d] / g.dx[d]
         k = floor(Int, quotient)
@@ -24,10 +24,10 @@ function _my_tensor_nodes(cell::NTuple{D,Int}, nodal) where {D}
 end
 
 # The shares of the lower and the upper node of a cell along each axis.
-_my_shares(x::NTuple{D,_CompositeQ}, cell) where {D} =
-    map((u, k) -> (k - u, u - (k - 1)), x, cell)
-_my_shares(x::NTuple{D,_BoundedDouble}, cell) where {D} =
-    map((u, k) -> (_bounded(Float64(k)) - u, u - _bounded(Float64(k - 1))), x, cell)
+_my_shares(number, x, cell) =
+    map((u, k) -> (_my_whole(number, k) - u, u - _my_whole(number, k - 1)), x, cell)
+_my_whole(::_ExactNumber, k::Int) = k
+_my_whole(::_BoundedNumber, k::Int) = _bounded(Float64(k))
 
 @inline function _my_weight(shares::NTuple{D,NTuple{2,N}}, cell, node, nodal) where {D,N}
     value = one(N)
@@ -42,7 +42,7 @@ function _my_deposit!(charge, cfg, point, amount)
     iszero(amount) && return nothing
     x = map(/, point, cfg.dx)
     cell = _my_cell(cfg.g, x)
-    shares, nodal = _my_shares(x, cell), map(_ -> true, cell)
+    shares, nodal = _my_shares(_ExactNumber(), x, cell), map(_ -> true, cell)
     for I in _my_tensor_nodes(cell, nodal)
         charge[I] += amount * _my_weight(shares, cell, I, nodal)
     end
@@ -62,8 +62,8 @@ end
 
 # Both fields at a stored place.
 function _my_point_fields(number, g, fields, x)
-    cell = _my_cell(g, x)
-    shares = _my_shares(map((a, h) -> number(a) / number(h), x, g.dx), cell)
+    cell = _my_stored_cell(g, x)
+    shares = _my_shares(number, map((a, h) -> number(a) / number(h), x, g.dx), cell)
     gather(components, electric) = _my_gather(number, components, cell, shares, electric)
     return gather(fields.E, true), gather(fields.B, false)
 end
@@ -75,7 +75,7 @@ function _my_piece!(current, cfg, start, finish, ztravel, charge)
     D = length(start)
     mid = map((a, b) -> (a + b) / 2, start, finish)
     cell = _my_cell(cfg.g, mid)
-    shares = map(point -> _my_shares(point, cell), (start, mid, finish))
+    shares = map(point -> _my_shares(_ExactNumber(), point, cell), (start, mid, finish))
     for c = 1:3
         travel = c <= D ? (finish[c] - start[c]) * cfg.dx[c] : ztravel
         iszero(travel) && continue
