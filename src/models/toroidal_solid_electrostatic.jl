@@ -214,7 +214,7 @@ mutable struct ToroidalSolidElectrostaticPIC{T<:Union{Float32,Float64}} <: Abstr
     const _columns::Vector{Tuple}
     const _factors::Vector{NTuple{2,T}}
     const _weights::Vector{Vector{T}}
-    const _walls::Vector{NTuple{3,_CompositeQ}}
+    const _walls::_TSEWalls
     const _configuration::NamedTuple
     _ell::Vector{Vector{_CompositeQ}}
     _current::Union{Nothing,_TSEPhase{T}}
@@ -1008,16 +1008,22 @@ function _tsm_cartesian_velocity(mesh::ToroidalSolidGrid{T}, row, ell, i) where 
     )
 end
 
+# Each marker enters with about a hundred bits. The major radii are different divisors, and an
+# exact sum would grow with every marker.
 function _tse_kinetic(st, motion, angular, slots = nothing)
-    Q = _exact_rational
-    energy = zero(_CompositeQ)
-    axis = Q(st.mesh.R0)
+    total, nearest = _ExactProductSum(), _boris_accuracy_mode()
     for (k, row) in enumerate(motion), i in eachindex(row.radial)
-        R = axis + Q(row.x[1][i])
-        speed2 = Q(row.radial[i])^2 + Q(row.axial[i])^2 + (angular[k][i] / R)^2
-        energy += Q(st._weights[k][_tse_slot(slots, k, i)]) * Q(st._factors[k][2]) * speed2 / 2
+        weight, mass = st._weights[k][_tse_slot(slots, k, i)], st._factors[k][2]
+        ell = _PreparedRational(angular[k][i])
+        function energy(number::N) where {N}
+            radial, axial = number(row.radial[i]), number(row.axial[i])
+            toroidal = number(ell) / (number(st.mesh.R0) + number(row.x[1][i]))
+            speed2 = radial * radial + axial * axial + toroidal * toroidal
+            return number(weight) * number(mass) * speed2 / number(2.0)
+        end
+        _add_short!(total, energy, nearest)
     end
-    return energy
+    return _exact_rational(total)
 end
 
 function _tse_angular_momentum(st, angular, slots = nothing)
@@ -1089,27 +1095,34 @@ function _tse_check_angular_history(st, step, angular, history, report, transfer
     return nothing
 end
 
+# The kick by the field and its work before the velocities are rounded. The work of a marker
+# enters with about a hundred bits, like its energy.
 function _tse_kick!(st, motion, field, half, slots = nothing)
     Q = _exact_rational
-    ideal = zero(_CompositeQ)
+    total, nearest = _ExactProductSum(), _boris_accuracy_mode()
     for (k, row) in enumerate(motion)
-        charge, mass = map(Q, st._factors[k])
-        ratio = -half * charge / mass
+        charge, mass = st._factors[k]
+        ratio = _PreparedRational(-half * Q(charge) / Q(mass))
         for i in eachindex(row.radial)
             meridian = (Q(row.x[1][i]), Q(row.x[2][i]))
-            d_r, d_z = _tse_gather_gradient(st.mesh, field, meridian)
-            vr, vz = Q(row.radial[i]), Q(row.axial[i])
-            next_r, next_z = vr + ratio * d_r, vz + ratio * d_z
-            T = eltype(row.radial)
-            row.radial[i] = _tah_round(T, next_r, "solid toroidal radial kick")
-            row.axial[i] = _tah_round(T, next_z, "solid toroidal axial kick")
-            ideal +=
-                mass *
-                Q(st._weights[k][_tse_slot(slots, k, i)]) *
-                (next_r^2 + next_z^2 - vr^2 - vz^2) / 2
+            gradient = _tse_gather_gradient(st.mesh, field, meridian)
+            velocity = (row.radial[i], row.axial[i])
+            weight = st._weights[k][_tse_slot(slots, k, i)]
+            kick(number::N) where {N} = map(d -> number(ratio) * number(d), gradient)
+            function work(number::N) where {N}
+                gain = map(velocity, kick(number)) do v, dv
+                    dv * (number(2.0) * number(v) + dv)
+                end
+                return number(mass) * number(weight) * (gain[1] + gain[2]) / number(2.0)
+            end
+            _add_short!(total, work, nearest)
+            row.radial[i], row.axial[i] =
+                _tah_settle(eltype(row.radial), "solid toroidal velocity after a kick") do number
+                    map((v, dv) -> number(v) + dv, velocity, kick(number))
+                end
         end
     end
-    return ideal
+    return _exact_rational(total)
 end
 
 function _tse_advance(

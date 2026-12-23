@@ -1,5 +1,5 @@
 # Electrostatic particle motion in a solid torus with reflecting, emitting and collecting walls.
-using HybridPlasmaPIC, Test, Main.TestSupport
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -86,6 +86,34 @@ restitution((en, ep, et)) =
         heat = sum(row -> sum(row.heat_components), d.restitution.cumulative)
         @test heat ≈ LIGHT * sum(f -> f.heat, expected) rtol = 8eps()
     end
+end
+
+@testset "Certified flights agree with exact ones in $T" for T in (Float32, Float64)
+    rng, decided, outside = Xoshiro(3), 0, 0
+    for mesh in (disk((2, 8), T), disk((1, 3), T)), _ = 1:40
+        walls = H._tse_polygon_walls(mesh)
+        point = (T(rand(rng) - 0.5) / 2, T(rand(rng) - 0.5) / 2, rand(rng, T))
+        vr, vz, spin = randn(rng, T, 3)
+        flight = (mesh, walls, point, vr, vz, Q(spin) / 3, Q(rand(rng, (1 / 8, 1 / 2, 2))))
+        certified = H._tse_certified_drift(flight...)
+        # Only an exact flight can tell that a particle reaches the wall.
+        exact = try
+            H._tse_exact_drift(flight...)
+        catch err
+            err isa ArgumentError || rethrow()
+        end
+        outside += exact === nothing
+        certified === nothing && continue
+        decided += 1
+        @test certified === exact
+    end
+    @test decided + outside >= 76
+    @test min(decided, outside) >= 20
+    # A flight that ends on the wall Z = 1 is left to the exact numbers.
+    walls = H._tse_polygon_walls(BOX)
+    up(h) = H._tse_certified_drift(BOX, walls, (0.0, 0.5, 0.0), 0.0, 1.0, Q(1), Q(h))
+    @test up(1 / 4) !== nothing
+    @test up(1 / 2) === nothing
 end
 
 @testset "A contact at the end of a step stays on the wall" begin

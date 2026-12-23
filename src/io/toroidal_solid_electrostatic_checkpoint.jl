@@ -159,7 +159,7 @@ function _tse_checkpoint_admission(saved, st::ToroidalSolidElectrostaticPIC{T}) 
         keys(saved) == expected_keys &&
         saved.integrator === :toroidal_solid_electrostatic &&
         saved.schema === schema &&
-        saved.phase === :synchronous_axial_momentum &&
+        saved.phase === :synchronous_axial_momentum_v2 &&
         typeof(saved.configuration) === typeof(st._configuration) &&
         isequal(saved.configuration, st._configuration) ||
         throw(ArgumentError("unsupported solid toroidal checkpoint family or fixed configuration"))
@@ -360,7 +360,7 @@ function _tse_checkpoint_snapshot(st, species)
     result = (
         integrator = :toroidal_solid_electrostatic,
         schema = schema,
-        phase = :synchronous_axial_momentum,
+        phase = :synchronous_axial_momentum_v2,
         configuration = st._configuration,
         motion = current,
         opening = st._opening,

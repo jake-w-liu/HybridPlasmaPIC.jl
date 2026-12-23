@@ -112,6 +112,10 @@ function _tse_imported_contact_face(mesh, imported, representative, root, leg, w
 end
 
 function _tse_first_specular(::Type{T}, mesh, walls, leg, h) where {T}
+    if _boris_accuracy_mode()
+        certified = map(_bounded, (leg.z, leg.w, h))
+        _tse_certainly_inside(walls, map(_bounded, leg.D), certified...) && return nothing
+    end
     first_contact, face = nothing, 0
     tied = false
     imported = mesh._imported

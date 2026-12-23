@@ -141,6 +141,9 @@ end
 @inline _bounded_nonpositive(x::_BoundedDouble) =
     _bounded_exact_zero(x) || x.error < -x.value[1] * (1 - 0x1p-50)
 
+# Whether the exact value is certainly positive.
+@inline _bounded_positive(x::_BoundedDouble) = x.error < x.value[1] * (1 - 0x1p-50)
+
 # Add the value of a formula to an exact sum, as two Float64 numbers with a relative error near
 # 2^-100. Values with different divisors would otherwise lengthen the sum with every term.
 @inline function _add_short!(total, formula::F, nearest::Bool) where {F}
@@ -176,15 +179,20 @@ end
     return low == high ? unit * Float64(low) : NaN
 end
 
+# The square root of a certainly positive value.
+@inline function _bounded_sqrt(x::_BoundedDouble)
+    head = x.value[1]
+    _bounded_decided(x) && x.error < 0x1p-60 * head || return _BOUNDED_UNDECIDED
+    root = _dd_sqrt(x.value)
+    return _bounded_result(root, root[1] * (x.error / head + 0x1p-98))
+end
+
 # The square root of a positive value, rounded to nearest at the digits of T, or NaN as above.
 @inline function _bounded_root(::Type{T}, x::_BoundedDouble) where {T<:Union{Float32,Float64}}
-    head = x.value[1]
-    _bounded_decided(x) && x.error < 0x1p-60 * head || return NaN
-    root = _dd_sqrt(x.value)
-    unit = ldexp(1.0, exponent(root[1]))
-    value, rest = root ./ unit
-    bound = value * (x.error / head + 0x1p-98)
-    rounded, certain = _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    root = _bounded_sqrt(x)
+    _bounded_decided(root) || return NaN
+    unit = ldexp(1.0, exponent(root.value[1]))
+    rounded, certain = _bounded_round(T, _BoundedDouble(root.value ./ unit, root.error / unit))
     return certain ? unit * Float64(rounded) : NaN
 end
 @inline _formula_root(::_BoundedNumber, ::Type{T}, x) where {T} = _bounded(_bounded_root(T, x))

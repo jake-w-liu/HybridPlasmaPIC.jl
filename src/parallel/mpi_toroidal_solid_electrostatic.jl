@@ -45,7 +45,7 @@ mutable struct DistributedToroidalSolidElectrostaticPIC{T} <: AbstractIntegrator
     const mesh::ToroidalSolidGrid{T}
     const _factors::Vector{NTuple{2,T}}
     const _weights::Vector{Vector{T}}
-    const _walls::Vector{NTuple{3,_CompositeQ}}
+    const _walls::_TSEWalls
     const configuration::NamedTuple
     provenance::Vector{_TSEMProvenance}
     const particle_boundary::Symbol
@@ -60,7 +60,7 @@ mutable struct DistributedToroidalSolidElectrostaticPIC{T} <: AbstractIntegrator
         mesh::ToroidalSolidGrid{T},
         _factors::Vector{NTuple{2,T}},
         _weights::Vector{Vector{T}},
-        _walls::Vector{NTuple{3,_CompositeQ}},
+        _walls::_TSEWalls,
         configuration::NamedTuple,
         provenance::Vector{_TSEMProvenance},
         particle_boundary::Symbol,
@@ -575,7 +575,7 @@ function _tsem_global_checkpoint(st)
         payload = (
             integrator = :toroidal_solid_electrostatic,
             schema = schema,
-            phase = :synchronous_axial_momentum,
+            phase = :synchronous_axial_momentum_v2,
             configuration = st.configuration,
             motion = motion,
             opening = opening,

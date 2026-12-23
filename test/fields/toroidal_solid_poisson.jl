@@ -1,5 +1,5 @@
 # The electrostatic potential of charges in a solid torus with a conducting wall.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -33,6 +33,15 @@ include("../models/support/toroidal_solid.jl")
     # Without charge the wall sets the potential.
     toroidal_solid_poisson!(potential, mesh, zero(charge); wall_potential = wall, atol = 1)
     @test all(==(wall), potential)
+end
+
+@testset "The product with the stiffness matrix is rounded once, $T" for T in (Float32, Float64)
+    mesh = disk((2, 5), T)
+    A = H._TSMPoissonOperator(mesh)
+    n = size(A, 1)
+    x = randn(Xoshiro(2), T, n)
+    exact = H._tsm_stiffness!(zeros(Rational{BigInt}, n), mesh, H._exact_rational.(x))
+    @test mul!(similar(x), A, x) == T.(exact ./ mesh._operator_scale)
 end
 
 # phi = 1 - x^2 - z^2 solves -div(grad(phi)) = 4 + 2x/R and vanishes at the wall vertices. The

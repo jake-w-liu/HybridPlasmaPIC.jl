@@ -16,24 +16,48 @@ function _tsm_stiffness!(out, mesh, values)
     return out
 end
 
+# The free rows of the stiffness matrix over its scale. Entry k of row i has
+# starts[i] <= k < starts[i+1].
 struct _TSMPoissonOperator{T}
-    mesh::ToroidalSolidGrid{T}
-    values::Vector{_CompositeQ}
-    action::Vector{_CompositeQ}
+    starts::Vector{Int}
+    columns::Vector{Int}
+    entries::Vector{_PreparedRational}
+end
+
+function _TSMPoissonOperator(mesh::ToroidalSolidGrid{T}) where {T}
+    rows = [Dict{Int,_CompositeQ}() for _ = 1:mesh.free]
+    for element in mesh._elements, i = 1:3, j = 1:3
+        row, column = element.nodes[i], element.nodes[j]
+        max(row, column) <= mesh.free || continue
+        entry = element.volume * _tsm_dot(element.gradient[i], element.gradient[j])
+        rows[row][column] = get(rows[row], column, zero(_CompositeQ)) + entry
+    end
+    starts, columns, entries = [1], Int[], _PreparedRational[]
+    for row in rows
+        for column in sort!(collect(keys(row)))
+            push!(columns, column)
+            push!(entries, _PreparedRational(row[column] / mesh._operator_scale))
+        end
+        push!(starts, length(columns) + 1)
+    end
+    return _TSMPoissonOperator{T}(starts, columns, entries)
 end
 
 Base.eltype(::_TSMPoissonOperator{T}) where {T} = T
-Base.size(A::_TSMPoissonOperator) = (A.mesh.free, A.mesh.free)
-Base.size(A::_TSMPoissonOperator, dim::Integer) = dim <= 2 ? A.mesh.free : 1
+Base.size(A::_TSMPoissonOperator) = (length(A.starts) - 1, length(A.starts) - 1)
+Base.size(A::_TSMPoissonOperator, dim::Integer) = dim <= 2 ? length(A.starts) - 1 : 1
 
 function LinearAlgebra.mul!(out::Vector{T}, A::_TSMPoissonOperator{T}, x::Vector{T}) where {T}
-    for i in eachindex(x)
-        A.values[i] = _exact_rational(x[i])
-    end
-    _tsm_stiffness!(A.action, A.mesh, A.values)
-    scale = A.mesh._operator_scale
+    nearest = _boris_accuracy_mode()
     for i in eachindex(out)
-        out[i] = _tah_round(T, A.action[i] / scale, "solid toroidal scaled stiffness action")
+        out[i] = _round_once(T, nearest) do number
+            action = number(0.0)
+            for k = A.starts[i]:(A.starts[i+1]-1)
+                action += number(A.entries[k]) * number(x[A.columns[k]])
+            end
+            action
+        end
+        isfinite(out[i]) || throw(ArgumentError("solid toroidal stiffness action is not finite"))
     end
     return out
 end
@@ -61,7 +85,7 @@ function _tsm_poisson_trial(
     goal = min(tolerance, 8Q(eps(T)) * charge_norm) / (4rhs_scale)
     atol = _tah_round(T, goal, "solid toroidal scaled residual target")
     Q(atol) > goal && (atol = prevfloat(atol))
-    operator = _TSMPoissonOperator(mesh, zeros(_CompositeQ, n), zeros(_CompositeQ, n))
+    operator = _TSMPoissonOperator(mesh)
     solver = Krylov.CgWorkspace(n, n, Vector{T})
     Krylov.cg!(solver, operator, rhs; rtol = zero(T), atol, itmax = maxiter, history = false)
     !solver.stats.inconsistent && !solver.stats.indefinite ||
