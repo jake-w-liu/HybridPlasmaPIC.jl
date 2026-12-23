@@ -296,6 +296,7 @@ struct _AdaptiveYeeHybridPhase{T}
     electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater}
     electron_adiabatic_conduction::Union{Nothing,_AYHYMAdiabaticConductionReceipt}
     ion_substeps::Union{Nothing,_AYHYLocalIonSteps{T}}
+    ion_exchange::Union{Nothing,_AYHYIonExchangeWork}
 
     function _AdaptiveYeeHybridPhase{T}(
         time::T,
@@ -316,6 +317,7 @@ struct _AdaptiveYeeHybridPhase{T}
         electron_adiabatic_heat::Union{Nothing,_AYHYMAdiabaticHeater},
         electron_adiabatic_conduction::Union{Nothing,_AYHYMAdiabaticConductionReceipt},
         ion_substeps::Union{Nothing,_AYHYLocalIonSteps{T}},
+        ion_exchange::Union{Nothing,_AYHYIonExchangeWork},
     ) where {T}
         return new{T}(
             time,
@@ -336,6 +338,7 @@ struct _AdaptiveYeeHybridPhase{T}
             electron_adiabatic_heat,
             electron_adiabatic_conduction,
             ion_substeps,
+            ion_exchange,
         )
     end
 end
@@ -397,7 +400,8 @@ end
 Own a synchronized adaptive Yee Hall and mobile-ion phase on a fully
 periodic domain. Supply a fixed charge density or an
 [`AdaptiveYeePathIonDensity`](@ref) policy. An optional nonnegative
-resistivity adds electron-ion friction and magnetic Joule loss. Advance
+resistivity adds electron-ion friction and magnetic Joule loss. The path
+density can name several ion species with their own friction. Advance
 via `step!(model)` at the represented interval `dt`. Read a detached
 accepted state with `adaptive_yee_hybrid_state(model)`.
 Supply `electron_heat` as a nonnegative initial energy density to
@@ -474,7 +478,10 @@ end
 _ayhym_density(profile, count) = _amv_leaf_values(profile, count, "ion charge density")
 
 function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
-    return AdaptiveYeePathIonDensity(_ayhy_path_background(policy.background, count))
+    return AdaptiveYeePathIonDensity(
+        _ayhy_path_background(policy.background, count),
+        policy.species,
+    )
 end
 
 function _ayhym_stationary_heat(energy::Vector{_CompositeQ})
@@ -1621,6 +1628,7 @@ function _ayhym_phase(
         electron_adiabatic_heat,
         electron_adiabatic_conduction,
         get(solved, :ion_substeps, nothing),
+        get(solved, :ion_exchange, nothing),
     )
 end
 
@@ -1913,6 +1921,7 @@ function _ayhym_phase_data(s)
     density = s.density
     density === nothing || (state = (; state..., density...))
     s.ohmic === nothing || (state = (; state..., s.ohmic))
+    s.ion_exchange === nothing || (state = (; state..., s.ion_exchange))
     s.electron_heat === nothing || (state = (; state..., s.electron_heat))
     s.electron_diffusion === nothing || (state = (; state..., s.electron_diffusion))
     s.electron_pressure === nothing || (state = (; state..., s.electron_pressure))
@@ -2016,6 +2025,8 @@ function adaptive_yee_hybrid_state(
         end
         ohmic = get(remesh.origin.phase, :ohmic, nothing)
         ohmic === nothing || (pending = (; pending..., last_physical_ohmic = ohmic))
+        exchange = get(remesh.origin.phase, :ion_exchange, nothing)
+        exchange === nothing || (pending = (; pending..., last_physical_ion_exchange = exchange))
         heat = get(remesh.origin.phase, :electron_heat, nothing)
         heat === nothing || (pending = (; pending..., last_physical_electron_heat = heat))
         pressure_work = remesh.pressure_mesh_work

@@ -322,8 +322,10 @@ species grow. The `recommended_dt` of the steppers includes this limit. The heat
 belongs to the same collisions is available as
 [`ElectronIonThermalExchange(coulomb_log = :resistivity)`](ELECTRON_ION_THERMAL_EXCHANGE.md#heat-exchange-that-belongs-to-the-resistivity).
 
-The adaptive Yee hybrid stores charges of markers without a charge state. It pushes all ions
-with `E − ηJ`, which is this law for ions of one charge that move together.
+The markers of the adaptive Yee hybrid have no charge state of their own. Its path density
+[names the species](ADAPTIVE_YEE_HYBRID_PIC.md#friction-of-several-ion-species) and exchanges their
+momentum in each leaf. Without names it pushes all ions with `E − ηJ`, which is this law for ions of
+one charge that move together.
 
 ## Coulomb resistivity
 

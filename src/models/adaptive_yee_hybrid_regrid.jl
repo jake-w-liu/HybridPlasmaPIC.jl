@@ -33,7 +33,8 @@ function _ayhym_transfer_density(values::Vector{_CompositeQ}, before, after)
 end
 
 function _ayhym_transfer_density(policy::AdaptiveYeePathIonDensity, before, after)
-    return AdaptiveYeePathIonDensity(_ayhym_transfer_density(policy.background, before, after))
+    background = _ayhym_transfer_density(policy.background, before, after)
+    return AdaptiveYeePathIonDensity(background, policy.species)
 end
 
 _ayhym_transfer_heat(::Nothing, before, after) = nothing

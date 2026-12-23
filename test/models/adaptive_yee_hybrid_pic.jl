@@ -37,6 +37,48 @@ end
     @test maximum(p -> maximum(abs, p.velocity .- v), state.ions) <= 1e-9
 end
 
+# Two species and a background at rest have the charge densities 4, 4 and 2 and the charge numbers
+# 1, 2 and 3. The electrons pull on a unit of charge with the force -k*z*(u_s - u_e). All densities
+# and velocities are uniform, so the field is E = -u_e x B + sum(k*z*rho*(u_s - u_e))/n, and the
+# mean velocities u of the step solve a linear system.
+@testset "Species that pass each other rub on the same electrons" begin
+    B, eta, box = collect(UNIFORM(0)), 1 / 16, prod(BOX)
+    opening = [0.25, 0.125, -0.125, -0.125, 0.25, 0.0]
+    z, rho, light = [1, 2, 3], [4, 4, 2], [1 / 2, 1 / 4] # The last one is q/m.
+    n = sum(rho)
+    k = eta * n^2 / sum(z .* rho)
+    streams(u) = (u[1:3], u[4:6], zeros(3))
+    electrons(u) = sum(rho .* streams(u)) / n
+    slips(u) = [v - electrons(u) for v in streams(u)]
+    field(u) = cross(B, electrons(u)) + k / n * sum(z .* rho .* slips(u))
+    push(u, s) = light[s] * (field(u) + cross(streams(u)[s], B) - k * z[s] * slips(u)[s])
+    defect(u) = 2 / STEP * (u - opening) - [push(u, 1); push(u, 2)]
+    matrix = stack(column -> defect(column) - defect(zeros(6)), eachcol(Matrix(1.0I, 6, 6)))
+    u = -matrix \ defect(zeros(6))
+    # The ions pass the centroids at half time with these mean velocities.
+    ions = mapreduce(vcat, 1:2) do s
+        velocity, mean = Tuple(opening[3s-2:3s]), Tuple(streams(u)[s])
+        map(p -> (; p..., velocity, mass = p.charge / light[s]), uniform_flow(mean))
+    end
+    count = length(ions) ÷ 2
+    density = named([fill(1, count); fill(2, count)]; background = 2, background_charge_number = 3)
+    state = diagnose(advanced(yee(UNIFORM, ions, density; resistivity = eta, electron_heat = 0)))
+    final = 2u - opening
+    errors = [collect(p.velocity) - final[3s-2:3s] for (s, part) in
+              enumerate(Iterators.partition(state.ions, count)) for p in part]
+    @test maximum(e -> maximum(abs, e), errors) <= 4e-9
+    @test maximum(abs, final - opening) > 1e-3
+    topology = AdaptiveYeeTopology(yee_mesh())
+    @test maximum(abs, state.electric - along(topology, field(u))) <= 4e-8
+    heat = STEP * box * k * sum(z .* rho .* sum.(abs2, slips(u)))
+    @test sum(state.electron_heat.energy) ≈ heat rtol = 1e-6
+    # The exact heat has the divisor 9. A stored energy must not collect such divisors.
+    @test all(ispow2 ∘ denominator, state.electron_heat.energy)
+    change = state.receipt.kinetic_change + state.receipt.magnetic_energy_change
+    @test abs(change + sum(state.electron_heat.energy)) <= BUDGET
+    @test state.ion_exchange.ion_work < 0
+end
+
 @testset "Friction in one layer heats its electrons" begin
     topology = AdaptiveYeeTopology(yee_mesh())
     lower = [first(cell) == 1 for (_, cell) in topology.addresses]
@@ -210,6 +252,12 @@ end
         "requires positive fixed dt" => () -> build(; dt = 0),
         "strictly positive ion charge density" => () -> build(0),
         "requires a positive background" => () -> AdaptiveYeePathIonDensity(0),
+        "require both ion_species" => () -> AdaptiveYeePathIonDensity(1; ion_species = [1]),
+        "numbers must be positive" => () -> named([1]; background_charge_number = 0),
+        "must be indices of charge_numbers" => () -> named([3]),
+        "one index for each ion" => () -> build(named([1])),
+        "require nonnegative charges" =>
+            () -> build(named([1]); ions = changed(; charge = -1.0)),
         "positive total leaf density" => () -> build(; ions = changed(; charge = -100.0)),
         "finite nonnegative tolerances" => () -> build(; atol = -1),
         "iteration limits must be in" => () -> build(; max_iterations = 0),

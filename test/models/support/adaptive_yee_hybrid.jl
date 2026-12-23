@@ -5,6 +5,9 @@ include("../../support/adaptive_yee.jl")
 const SIDES = BOX ./ 2
 const DENSITY, STEP = 4, 1 / 64
 const PATH = AdaptiveYeePathIonDensity(DENSITY)
+# The same density with ions of two species, whose charge numbers are 1 and 2.
+named(ion_species; background = DENSITY, options...) =
+    AdaptiveYeePathIonDensity(background; ion_species, charge_numbers = [1, 2], options...)
 diagnose = adaptive_yee_hybrid_state
 
 ion(x, v; q = 4.0) = (position = x, velocity = v, charge = q, mass = 4.0)

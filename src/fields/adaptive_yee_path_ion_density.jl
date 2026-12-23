@@ -6,28 +6,48 @@ function _ayhy_path_background(background, count)
 end
 
 """
-    AdaptiveYeePathIonDensity(background)
+    AdaptiveYeePathIonDensity(background; ion_species=nothing, charge_numbers=nothing,
+                              background_charge_number=1)
 
 Use exact ion residence on the accepted trajectories to determine the leaf
 charge density in `adaptive_yee_hybrid_step`. Supply a finite, strictly
 positive stationary background as an intensive scalar or canonical leaf
 vector. Signed live charge is added after dividing by exact leaf volume.
 Every total leaf density must stay positive.
+
+Name the species of the ions to give each one its own friction with the
+electrons in a resistive operator. `ion_species[i]` is the index of the ion
+`i` in `charge_numbers`, which holds the positive charge number of each
+species. The background is a further species at rest with its own charge
+number. The ions of a species must have nonnegative charges. Without
+species, all ions feel the friction of ions that move together.
 """
 struct AdaptiveYeePathIonDensity{B<:Union{_CompositeQ,Vector{_CompositeQ}}}
     background::B
+    species::Union{Nothing,_AdaptiveYeeIonSpecies}
 
-    function AdaptiveYeePathIonDensity(background)
+    function AdaptiveYeePathIonDensity(background, species::Union{Nothing,_AdaptiveYeeIonSpecies})
         count = background isa AbstractVector ? length(background) : 1
         values = _ayhy_path_background(background, count)
         owned = background isa AbstractVector ? values : only(values)
-        return new{typeof(owned)}(owned)
+        return new{typeof(owned)}(owned, species)
     end
 end
+AdaptiveYeePathIonDensity(
+    background;
+    ion_species = nothing,
+    charge_numbers = nothing,
+    background_charge_number = nothing,
+) = AdaptiveYeePathIonDensity(
+    background,
+    _ayhy_ion_species(ion_species, charge_numbers, background_charge_number),
+)
 
 struct _AdaptiveYeePathBackground
     values::Vector{_CompositeQ}
+    species::Union{Nothing,_AdaptiveYeeIonSpecies}
 end
+_AdaptiveYeePathBackground(values) = _AdaptiveYeePathBackground(values, nothing)
 
 _ayhy_prepare_density(operator, density) = _ayhi_inverse_density(operator, density)
 
@@ -38,17 +58,18 @@ function _ayhy_prepare_density(operator, policy::AdaptiveYeePathIonDensity)
         throw(ArgumentError("adaptive Yee path density requires positive finite leaf volumes"))
     return _AdaptiveYeePathBackground(
         _ayhy_path_background(policy.background, length(topology.addresses)),
+        policy.species,
     )
 end
 
-function _ayhy_deposit_density(coupling, paths, inverse_density::Vector{_CompositeQ})
+function _ayhy_deposit_density(coupling, paths, inverse_density::Vector{_CompositeQ}, species)
     current = adaptive_yee_deposit_current(coupling, paths)
     return (; current, inverse_density, density_result = nothing)
 end
 
-function _ayhy_deposit_density(coupling, paths, background::_AdaptiveYeePathBackground)
+function _ayhy_deposit_density(coupling, paths, background::_AdaptiveYeePathBackground, species)
     zero_charge = zero(_CompositeQ)
-    leaf_totals = _AycTotals(length(coupling.topology.cell_volumes))
+    leaf_totals = species === nothing ? _AycTotals(length(coupling.topology.cell_volumes)) : species
     current = _ayc_deposit_current(coupling, paths, nothing, leaf_totals)
     total = sum(path -> path.charge, paths; init = zero_charge)
     return _ayhy_path_density_result(coupling, background, current, _ayc_totals(leaf_totals), total)

@@ -6,6 +6,8 @@ const _AYHYM_PATH_CHECKPOINT_POLICY = :periodic_path_density_latest_transition_v
 # Shift the existing material/thermal schema without changing either branch's
 # legacy layout. Schemas 59 and 60 remain the original ideal local-ion cases.
 const _AYHYM_LOCAL_ION_MATERIAL_SCHEMA_OFFSET = 128
+# Named ion species change the friction and add their record to any path-density layout.
+const _AYHYM_ION_SPECIES_SCHEMA_OFFSET = 256
 const _AYHYM_REGRID_CHECKPOINT_FIELDS =
     (_AYHYM_CHECKPOINT_FIELDS..., :origin, :meshes, :mesh_work, :last_regrid)
 const _AYHYM_REGRID_REPORT_FIELDS = (
@@ -18,6 +20,13 @@ const _AYHYM_REGRID_REPORT_FIELDS = (
     :mesh_work,
 )
 const _AYHYM_REGRID_CHECKPOINT_POLICY = :periodic_completed_remesh_v1
+
+_ayhym_named_species(density) = nothing
+_ayhym_named_species(density::AdaptiveYeePathIonDensity) = density.species
+function _ayhym_species_format((schema, policy), density)
+    _ayhym_named_species(density) === nothing && return schema, policy
+    return schema + _AYHYM_ION_SPECIES_SCHEMA_OFFSET, :periodic_path_density_ion_species_v1
+end
 
 function _ayhym_checkpoint_format(
     operator,
@@ -240,6 +249,10 @@ function _ayhym_configuration(
     else
         (; geometry..., ion_charge_density = density, controls)
     end
+    species = _ayhym_named_species(density)
+    if species !== nothing
+        configuration = (; configuration..., ion_species = _ayhy_species_record(species))
+    end
     ion_substeps = get(controls, :ion_substeps, nothing)
     if ion_substeps !== nothing
         schedule = _ayhy_local_ion_schedule(coupling, dt, ion_substeps)
@@ -351,7 +364,7 @@ _ayhym_adiabatic(context) = context.phase.electron_adiabatic !== nothing
 _ayhym_checkpoint_phase(state) = (; _ayhym_phase_data(state)..., state.previous)
 
 function _ayhym_fixed_checkpoint(context, dt, controls)
-    schema_version, policy = _ayhym_checkpoint_format(
+    layout = _ayhym_checkpoint_format(
         context.operator,
         context.density,
         context.phase.electron_heat !== nothing,
@@ -362,6 +375,7 @@ function _ayhym_fixed_checkpoint(context, dt, controls)
         conduction = context.adiabatic_conduction,
         ion_substeps = get(controls, :ion_substeps, nothing),
     )
+    schema_version, policy = _ayhym_species_format(layout, context.density)
     return (
         integrator = :adaptive_yee_hybrid_pic,
         schema_version = schema_version,
@@ -377,7 +391,7 @@ function _ayhym_checkpoint_snapshot(model)
     if remesh === nothing
         return deepcopy(_ayhym_fixed_checkpoint(context, model.dt, model._controls))
     end
-    schema_version, policy = _ayhym_regrid_format(
+    layout = _ayhym_regrid_format(
         context.operator,
         context.phase.electron_heat !== nothing,
         context.diffusion,
@@ -387,6 +401,7 @@ function _ayhym_checkpoint_snapshot(model)
         conduction = context.adiabatic_conduction,
         ion_substeps = get(model._controls, :ion_substeps, nothing),
     )
+    schema_version, policy = _ayhym_species_format(layout, context.density)
     snapshot = (
         integrator = :adaptive_yee_hybrid_pic,
         schema_version = schema_version,
@@ -548,6 +563,8 @@ function _ayhym_checkpoint_validate_storage(
             ),
         )
     resistive && (fields = (fields..., :ohmic))
+    exchanging = resistive && _ayhym_named_species(density) !== nothing
+    exchanging && (fields = (fields..., :ion_exchange))
     heating && (fields = (fields..., :electron_heat))
     if diffusion !== nothing
         heating || throw(ArgumentError("adaptive Yee checkpoint diffusion requires electron heat"))
@@ -615,6 +632,13 @@ function _ayhym_checkpoint_validate_storage(
                 throw(ArgumentError("adaptive Yee hybrid stationary phase has resistive work"))
         end
         joule_work = ohmic.joule_work
+    end
+    if exchanging
+        exchange = phase.ion_exchange
+        exchange isa _AYHYIonExchangeWork &&
+            all(isfinite, exchange) &&
+            (phase.receipt !== nothing || all(iszero, exchange)) ||
+            throw(ArgumentError("adaptive Yee hybrid checkpoint ion exchange is invalid"))
     end
     if heated_adiabatic
         _ayhym_validate_adiabatic_heat_storage(phase, topology, resistive, joule_work)
@@ -824,7 +848,7 @@ function _ayhym_fixed_checkpoint_candidate(
     _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
     electron_pressure = _ayhy_pressure_setting(pressure)
     ion_substeps = get(controls, :ion_substeps, nothing)
-    schema_version, policy = _ayhym_checkpoint_format(
+    layout = _ayhym_checkpoint_format(
         operator,
         density,
         heating,
@@ -835,6 +859,7 @@ function _ayhym_fixed_checkpoint_candidate(
         conduction,
         ion_substeps,
     )
+    schema_version, policy = _ayhym_species_format(layout, density)
     keys(saved) == _AYHYM_CHECKPOINT_FIELDS &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
@@ -955,7 +980,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     heating = target.phase.electron_heat !== nothing
     coefficient = _ayhy_pressure_setting(target.pressure)
     adiabatic = _ayhym_adiabatic(target)
-    version, policy = _ayhym_checkpoint_format(
+    layout = _ayhym_checkpoint_format(
         target.operator,
         target.density,
         heating,
@@ -966,6 +991,7 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
         conduction = target.adiabatic_conduction,
         ion_substeps = get(controls, :ion_substeps, nothing),
     )
+    version, policy = _ayhym_species_format(layout, target.density)
     keys(origin) == _AYHYM_CHECKPOINT_FIELDS &&
         origin.integrator === :adaptive_yee_hybrid_pic &&
         origin.schema_version === version &&
@@ -997,7 +1023,8 @@ function _ayhym_regrid_origin(origin, target::_AdaptiveYeeHybridContext{T}, dt, 
     mesh = _camr_rebuild(target_mesh, configuration.refinements)
     coupling = AdaptiveYeeCoupling(mesh)
     operator = AdaptiveYeeHallInduction{T}(coupling; resistivity)
-    input = path_density ? AdaptiveYeePathIonDensity(profile) : profile
+    species = _ayhym_named_species(target.density)
+    input = path_density ? AdaptiveYeePathIonDensity(profile, species) : profile
     density = _ayhym_density(input, length(mesh.addresses))
     diffusion = _ayhym_rebuild_heat_diffusion(coupling.mesh, dt, target.diffusion)
     external_heat = _ayhym_rebuild_heat_power(coupling.mesh, dt, target.external_heat)
@@ -1034,7 +1061,7 @@ function _ayhym_regrid_checkpoint_candidate(
         _AYHYM_REGRID_CHECKPOINT_FIELDS
     _validate_checkpoint_container(saved, fields)
     heating = target.phase.electron_heat !== nothing
-    schema_version, policy = _ayhym_regrid_format(
+    layout = _ayhym_regrid_format(
         target.operator,
         heating,
         target.diffusion,
@@ -1044,6 +1071,7 @@ function _ayhym_regrid_checkpoint_candidate(
         conduction = target.adiabatic_conduction,
         ion_substeps,
     )
+    schema_version, policy = _ayhym_species_format(layout, target.density)
     keys(saved) == fields &&
         saved.integrator === :adaptive_yee_hybrid_pic &&
         saved.schema_version === schema_version &&
@@ -1136,7 +1164,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     _validate_checkpoint_container(saved, (:schema_version,))
     context = model._state[]
     heating = context.phase.electron_heat !== nothing
-    regrid_schema, _ = _ayhym_regrid_format(
+    layout = _ayhym_regrid_format(
         context.operator,
         heating,
         context.diffusion,
@@ -1146,6 +1174,7 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
         conduction = context.adiabatic_conduction,
         ion_substeps = get(model._controls, :ion_substeps, nothing),
     )
+    regrid_schema, _ = _ayhym_species_format(layout, context.density)
     if saved.schema_version === regrid_schema
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end

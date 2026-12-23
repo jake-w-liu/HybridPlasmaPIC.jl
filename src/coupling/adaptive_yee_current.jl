@@ -390,6 +390,11 @@ end
 
 _ayc_path_fraction(seam, piece) = (last(seam) - first(seam)) * (last(piece) - first(piece))
 
+# A field can add a uniform force on a unit of charge in each cell.
+_ayc_leaf_force(electric, cell) = nothing
+_ayc_add_force(field, ::Nothing) = field
+_ayc_add_force(field, force) = map(+, field, force)
+
 function _ayc_orbit_fields(
     coupling,
     electric,
@@ -399,9 +404,16 @@ function _ayc_orbit_fields(
 )
     a, b = path.start, path.finish
     if a == b
-        tet, weights = _ayc_point_tetrahedron(coupling, a)
+        leaf, place = _ayc_point_place(coupling, a, false)
+        tet = coupling.tetrahedra[leaf][place]
+        at_rest = if electric === nothing
+            nothing
+        else
+            edges = _ayc_electric(tet, _ayc_barycentric(tet, a), electric)
+            _ayc_add_force(edges, _ayc_leaf_force(electric, leaf))
+        end
         return (;
-            electric = electric === nothing ? nothing : _ayc_electric(tet, weights, electric),
+            electric = at_rest,
             magnetic = magnetic === nothing ? nothing : _ayc_magnetic(tet, a, magnetic),
             electric_integral = zero(_CompositeQ),
         )
@@ -429,8 +441,11 @@ function _ayc_orbit_fields(
         if electric !== nothing
             local_edges = map(row -> _ayt_incidence_sum(row, electric), tet.edges)
             field = _ayc_electric_from_local_edges(tet, midpoint_weights, local_edges)
+            force = _ayc_leaf_force(electric, cell)
+            field = _ayc_add_force(field, force)
             electric_average[] = map((x, y) -> x + fraction * y, electric_average[], field)
             line_integral[] += _ayc_piece_edge_integral(left, right, local_edges)
+            force === nothing || (line_integral[] += fraction * _ayc_dot(map(-, b, a), force))
         end
         if magnetic !== nothing
             midpoint = ntuple(Val(3)) do d
@@ -557,6 +572,12 @@ end
 
 _ayc_whitney_path_weight(a, b, i, j) = a[i] * b[j] - a[j] * b[i]
 
+# The charge that a path adds to a cell. `charge` is its share of the charge on the path from a to
+# b. Totals of several species keep more than the residence, and they count the ions.
+_ayc_add_residence!(totals::_AycTotals, cell, residence, charge, a, b) =
+    _ayc_add_term!(totals, cell, residence)
+_ayc_next_ion!(totals) = nothing
+
 function _ayc_deposit_piece!(out::_AycTotals, tet, a, b, charge)
     for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges)
         value = charge * _ayc_whitney_path_weight(a, b, i, j)
@@ -642,7 +663,8 @@ function _ayc_lifted_residence_current!(
     residence_charge = q,
 )
     if a == b
-        _ayc_add_term!(leaf_charge, _camr_locate(coupling.mesh, a), residence_charge)
+        cell = _camr_locate(coupling.mesh, a)
+        _ayc_add_residence!(leaf_charge, cell, residence_charge, q, a, b)
         return nothing
     end
     covered = Ref(zero(_CompositeQ))
@@ -653,7 +675,7 @@ function _ayc_lifted_residence_current!(
         covered[] += fraction
         if !iszero(q)
             _ayc_deposit_piece!(impulse, tet, x, y, q)
-            _ayc_add_term!(leaf_charge, cell, residence_charge * fraction)
+            _ayc_add_residence!(leaf_charge, cell, residence_charge * fraction, q * fraction, a, b)
         end
     end
     covered[] == 1 ||
@@ -689,6 +711,7 @@ function _ayc_deposit_current(coupling, paths, stationary_charge, leaf_charge)
     impulse = _AycTotals(length(topology.edges))
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     for path in paths
+        _ayc_next_ion!(leaf_charge)
         a, b, q = path.start, path.finish, path.charge
         endpoint = _ayc_canonical_endpoint(b, lengths, periodic)
         if iszero(q)

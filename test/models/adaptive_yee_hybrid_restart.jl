@@ -71,8 +71,19 @@ function check_record(model, fresh)
 end
 
 @testset "A moving plasma" begin
-    build() = yee(shear, STREAMS; atol = 1e-3, resistivity = 1 / 16, electron_heat = 1)
-    check_record(step!(build()), build())
+    build(density; options...) =
+        yee(shear, STREAMS, density; atol = 1e-3, resistivity = 1 / 16, electron_heat = 1, options...)
+    check_record(step!(build(DENSITY)), build(DENSITY))
+    # Two species with several intervals in the refined cell.
+    species(numbers = [1, 2, 1, 2, 1, 2, 1, 2]) =
+        build(named(numbers); mesh = yee_mesh(CORNER), ion_substeps = 2)
+    model = step!(species())
+    @test diagnose(model).ion_exchange.ion_work < 0
+    @test_throws "configuration differs" H._restore_checkpoint_state!(
+        species(fill(1, 8)),
+        H._checkpoint_state(model),
+    )
+    check_record(model, species())
 end
 
 @testset "Friction, a pulsed source and conduction in a given density" begin
@@ -141,11 +152,15 @@ end
 @testset "Local ion intervals" begin
     # The first ion takes two intervals in the refined cell, and the second one takes one.
     ions = [ion((0.25, 0.5, 0.125), (0.25, 0.5, 0.25); q = 0.0); NEUTRAL]
-    build() = yee(UNIFORM, ions, PATH; mesh = yee_mesh(CORNER), ion_substeps = 2)
+    options = (mesh = yee_mesh(CORNER), ion_substeps = 2, resistivity = 1)
+    build() = yee(UNIFORM, ions, named([1, 2]); options...)
     duration(k) = (:phase, :ion_substeps, :durations, k)
     check_restart(build, step!)
+    # Resistive friction with path density has the number 5, and the names of species add 256.
+    @test H._checkpoint_state(build()).schema_version == 5 + 128 + 256
     check_damage(
         step!(build()),
+        "ion exchange is invalid" => put(1 // big(0), :phase, :ion_exchange, :ion_work),
         "local ion segment inventory differs" => put(raise, :phase, :ion_substeps, :counts, 1),
         "local ion duration is invalid" => put(0.0, duration(1)...),
         "interval is off its dyadic clock" => put(STEP / 3, duration(1)...),
@@ -164,7 +179,7 @@ moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
     builders = (
         () -> yee(UNIFORM, NEUTRAL, PATH; options..., power...),
         () -> yee(UNIFORM, NEUTRAL, PATH; electron_pressure = 1),
-        () -> yee(UNIFORM, NEUTRAL, PATH; heated..., power..., ion_substeps = 2),
+        () -> yee(UNIFORM, NEUTRAL, named([1]); heated..., power..., ion_substeps = 2),
     )
     for build in builders
         model = step!(build())
@@ -174,7 +189,7 @@ moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
         after = diagnose(model; electron_flow = true)
         @test after.physical_refinements == ()
         for name in keys(before)
-            occursin(r"^(receipt|ohmic|ion_sub|electron_(?!external))", String(name)) || continue
+            occursin(r"^(receipt|ohmic|ion_sub|ion_ex|electron_(?!external))", String(name)) || continue
             part = after[Symbol(:last_physical_, name)]
             @test isempty(differences(contents(part), contents(before[name])))
         end

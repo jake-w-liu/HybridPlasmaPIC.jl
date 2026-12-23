@@ -117,16 +117,17 @@ function _ayhy_advance_local_ion!(
     return nothing
 end
 
-function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, h)
+function _ayhy_local_ion_deposit(coupling, ions, segments, steps, background, species, h)
     topology = coupling.topology
     z = zero(_CompositeQ)
     before = fill(z, length(topology.vertices))
     after = copy(before)
     impulse = _AycTotals(length(topology.edges))
-    live = _AycTotals(length(topology.cell_volumes))
+    live = species === nothing ? _AycTotals(length(topology.cell_volumes)) : species
     lengths, periodic = map(_exact_rational, topology.L), topology.periodic_axes
     offset, total = 0, z
     for (ion, count) in zip(ions, steps.counts)
+        _ayc_next_ion!(live)
         charge = _exact_rational(ion.charge)
         total += charge
         first, last = offset + 1, offset + count
@@ -175,6 +176,7 @@ function _ayhy_move_local_ions(
     ions,
     density,
     controls,
+    species,
 ) where {T}
     segments = _AYHYLocalIonSegment{T}[]
     durations = T[]
@@ -185,7 +187,7 @@ function _ayhy_move_local_ions(
             segments,
             durations,
             coupling,
-            electric,
+            _ayhy_ion_field(electric, i),
             magnetic,
             ions[i],
             controls,
@@ -193,7 +195,8 @@ function _ayhy_move_local_ions(
         counts[i] = length(segments) - previous
     end
     steps = (; counts, durations)
-    deposited = _ayhy_local_ion_deposit(coupling, ions, segments, steps, density, controls.h)
+    (; h) = controls
+    deposited = _ayhy_local_ion_deposit(coupling, ions, segments, steps, density, species, h)
     return segments, (; deposited..., ion_substeps = steps)
 end
 

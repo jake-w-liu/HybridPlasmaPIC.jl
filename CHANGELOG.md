@@ -12,6 +12,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `AdaptiveYeePathIonDensity` can name the species of the ions and their charge numbers. Each one
+  then has its own friction with the electrons of the resistive adaptive Yee hybrid.
+  [Friction](docs/ADAPTIVE_YEE_HYBRID_PIC.md#friction-of-several-ion-species)
 - `CoulombHybridModel` gives the resistivity `η₁ Z/T_e^{3/2}` of Coulomb collisions to each cell in
   `HybridStepper` and `CAMCLStepper`, and optionally a viscosity to the electrons.
   [Coulomb resistivity](docs/EVOLVING_ELECTRONS.md#coulomb-resistivity)

@@ -48,21 +48,27 @@ function _ayhy_move_and_deposit(
     ions::Vector{_AdaptiveYeeHybridIon{T}},
     density,
     controls,
+    friction,
 ) where {T}
     # The trial midpoint, zero-step input copy and electric conversion are
     # detached exact vectors. Admit the shared fields before the per-ion loop.
     topology = coupling.topology
     e = _ayt_values(electric, length(topology.edges))
     b = _ayt_values(magnetic, length(topology.faces))
+    species = _ayhy_species_totals(friction)
+    fields = _ayhy_ion_fields(friction, e)
     if controls.local_schedule !== nothing && !iszero(controls.h)
-        return _ayhy_move_local_ions(coupling, e, b, ions, density, controls)
+        segments, local_deposit =
+            _ayhy_move_local_ions(coupling, fields, b, ions, density, controls, species)
+        return segments, (; local_deposit..., species)
     end
-    orbits = map(ions) do ion
-        start = map(_exact_rational, ion.position)
-        return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
+    orbits = map(eachindex(ions)) do i
+        start = map(_exact_rational, ions[i].position)
+        field = _ayhy_ion_field(fields, i)
+        return _ayc_ion_orbit_prepared(coupling, field, b, ions[i], start, controls)
     end
     paths = AdaptiveYeeTrajectory[orbit.trajectory for orbit in orbits]
-    deposited = _ayhy_deposit_density(coupling, paths, density)
+    deposited = (; _ayhy_deposit_density(coupling, paths, density, species)..., species)
     if controls.local_schedule !== nothing
         steps = (counts = fill(1, length(ions)), durations = fill(controls.stored_dt, length(ions)))
         deposited = (; deposited..., ion_substeps = steps)
@@ -79,6 +85,7 @@ function _ayhy_trial(
     density,
     pressure,
     controls,
+    friction,
 ) where {T}
     topology = operator.topology
     h = controls.h::_CompositeQ
@@ -87,12 +94,14 @@ function _ayhy_trial(
     magnetic = before + increment
     midpoint = (before + magnetic) / 2
     ampere = _ayhi_ampere(operator, midpoint)
-    ohmic = _ayhi_ohmic(operator, ampere, operator._resistivity)
+    ohmic = _ayhy_resistive_field(operator, ampere, friction)
     # Ion-electron friction uses the same gathered resistive electric
     # cochain with opposite sign. The full cochain still drives Faraday.
+    # Several species also feel the exchange of momentum in each leaf.
     ion_electric = ohmic === nothing ? exact_electric : exact_electric - ohmic.electric
     orbits, deposited =
-        _ayhy_move_and_deposit(coupling, ion_electric, midpoint, ions, density, controls)
+        _ayhy_move_and_deposit(coupling, ion_electric, midpoint, ions, density, controls, friction)
+    exchange = _ayhy_ion_exchange(operator, deposited.species, ampere, h)
     current = deposited.current
 
     # Use the original weak-current Hall row on the very same accepted paths.
@@ -126,6 +135,7 @@ function _ayhy_trial(
         pressure = pressure_exchange,
         ideal_electric = ideal.electric,
         ohmic,
+        exchange,
         exact_electric,
         ion_electric,
         edge_residual,
@@ -136,8 +146,10 @@ function _ayhy_trial(
 end
 
 function _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
+    exchange = trial.exchange
     return _ayhi_maxabs(trial.edge_residual) <= edge_tolerance &&
-           _ayhi_maxabs(trial.face_residual) <= face_tolerance
+           _ayhi_maxabs(trial.face_residual) <= face_tolerance &&
+           (exchange === nothing || exchange.largest <= edge_tolerance)
 end
 
 function _ayhy_accepted_ions(
@@ -196,7 +208,10 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     face_residual_work = edge_residual_work = ideal_ion_work = zero(_CompositeQ)
     magnetic_energy_after = magnetic_energy_before
     magnetic_applied_work = zero(_CompositeQ)
-    joule_work = zero(_CompositeQ)
+    joule_work = magnetic_loss = zero(_CompositeQ)
+    exchange = accepted.exchange
+    exchange_work = exchange === nothing ? zero(_CompositeQ) : exchange.ion_work
+    exchange_residual_work = exchange === nothing ? zero(_CompositeQ) : exchange.residual_work
     pressure = accepted.pressure
     pressure_work = pressure === nothing ? zero(_CompositeQ) : pressure.ion_work
     pressure_magnetic_work = _ayhy_pressure_magnetic_work(pressure)
@@ -217,12 +232,17 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         edge_residual_work = _ayh_dot(impulse, accepted.edge_residual)
         ideal_ion_work = _ayh_dot(impulse, accepted.ideal_electric)
         ohmic = accepted.ohmic
-        joule_work = ohmic === nothing ? zero(_CompositeQ) : h * ohmic.power
+        ohmic === nothing || (joule_work = magnetic_loss = h * ohmic.power)
+        if exchange !== nothing
+            joule_work = sum(exchange.heat)
+            joule_work == magnetic_loss - exchange_work + exchange_residual_work ||
+                throw(ArgumentError("adaptive Yee ion friction works and heat do not pair"))
+        end
         magnetic_applied_work = -h * _ayh_dot(hall.current_load, accepted.exact_electric)
         pressure === nothing ||
             pressure_magnetic_work == -h * _ayh_dot(hall.current_load, pressure.electric) ||
             throw(ArgumentError("adaptive Yee pressure work differs on the Ampère current"))
-        h * hall.magnetic_energy_rate == -ideal_ion_work - joule_work ||
+        h * hall.magnetic_energy_rate == -ideal_ion_work - magnetic_loss ||
             throw(ArgumentError("adaptive Yee hybrid ideal Hall and ion powers do not pair"))
     else
         accepted.magnetic == before && all(iszero, accepted.current.impulse) ||
@@ -234,14 +254,14 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
     orbit_residual_work = ion.velocity_residual_work + ion.drift_residual_work
     field_residual_work = face_residual_work + edge_residual_work
     ion.ion_electric_work ==
-    applied_ion_work ==
-    ideal_ion_work + pressure_work + edge_residual_work &&
-        ion.kinetic_change == applied_ion_work + orbit_residual_work &&
+    applied_ion_work + exchange_work ==
+    ideal_ion_work + pressure_work + edge_residual_work + exchange_work &&
+        ion.kinetic_change == ion.ion_electric_work + orbit_residual_work &&
         magnetic_energy_change ==
         magnetic_applied_work ==
-        face_residual_work - ideal_ion_work - joule_work + pressure_magnetic_work &&
+        face_residual_work - ideal_ion_work - magnetic_loss + pressure_magnetic_work &&
         total_energy_change + pressure_change + joule_work ==
-        field_residual_work + orbit_residual_work ||
+        field_residual_work + orbit_residual_work + exchange_residual_work ||
         throw(ArgumentError("adaptive Yee hybrid step violated its exact coupled work identity"))
     work = (;
         magnetic_energy_before,
@@ -312,9 +332,15 @@ function _ayhy_result(
     resistive_electric =
         ohmic === nothing ? fill(zero(_CompositeQ), length(electric)) : ohmic.electric
     result = (; result..., ohmic = (; electric = resistive_electric, joule_work))
+    exchange = accepted.exchange
+    if exchange !== nothing
+        ion_exchange = (; exchange.ion_work, exchange.residual_work)
+        result = (; result..., ion_exchange)
+    end
     leaf_joule_work || return result
     hall = accepted.hall
     deposited =
+        exchange !== nothing ? exchange.heat :
         hall === nothing ? fill(zero(_CompositeQ), length(topology.addresses)) :
         _ayhi_leaf_joule_work(operator, hall.current, h)
     sum(deposited; init = zero(_CompositeQ)) == joule_work ||
@@ -378,7 +404,9 @@ detached stored ions and electric edge values, exact magnetic fluxes, the
 accepted orbits and deposited current, and the signed exact work receipt.
 A resistive operator uses the full electric field in Faraday and the
 electron-ion friction correction in the ion kick. Its result adds the
-resistive electric cochain and Joule work in `ohmic`.
+resistive electric cochain and Joule work in `ohmic`. When the path ion
+density names several ion species, each one feels its own friction, and
+`ion_exchange` holds the work of its difference from the common friction.
 Set `leaf_joule_work=true` to retain the exact Joule work in each canonical leaf.
 With path ion density, `ion_substeps` caps the local dyadic intervals for
 ion trajectories. Each accepted pressure and Ohmic row uses their summed
@@ -526,11 +554,24 @@ function _ayhy_step(
         throw(ArgumentError("adaptive Yee barotropic pressure requires ideal Hall"))
     pressure = _ayhy_pressure_form(coupling, density, pressure_input)
     input = _ayhy_ions(coupling, ions, T)
+    friction = if density isa _AdaptiveYeePathBackground
+        _ayhy_require_species(density.species, input)
+        _ayhy_ion_friction(operator, density.species, density.values)
+    else
+        nothing
+    end
     electric = fill!(Vector{T}(undef, length(operator.topology.edges)), zero(T))
     if iszero(h)
         exact_electric = map(_exact_rational, electric)
-        orbits, deposited =
-            _ayhy_move_and_deposit(coupling, exact_electric, before, input, density, orbit_controls)
+        orbits, deposited = _ayhy_move_and_deposit(
+            coupling,
+            exact_electric,
+            before,
+            input,
+            density,
+            orbit_controls,
+            friction,
+        )
         accepted = (;
             magnetic = before,
             orbits,
@@ -545,6 +586,7 @@ function _ayhy_step(
             ),
             ideal_electric = exact_electric,
             ohmic = nothing,
+            exchange = _ayhy_stationary_exchange(friction),
             exact_electric,
             ion_electric = exact_electric,
             edge_residual = nothing,
@@ -578,6 +620,7 @@ function _ayhy_step(
             density,
             pressure,
             orbit_controls,
+            friction,
         )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
             return _ayhy_result(
@@ -601,9 +644,11 @@ function _ayhy_step(
                 throw(OverflowError("adaptive Yee hybrid electric edge $i overflows"))
             proposed[i] = value
         end
+        next_friction = _ayhy_next_friction(friction, trial.exchange)
         proposed == electric &&
+            _ayhy_same_friction(next_friction, friction) &&
             throw(ErrorException("adaptive Yee hybrid step stagnated above tolerance"))
-        electric, proposed = proposed, electric
+        electric, proposed, friction = proposed, electric, next_friction
     end
     throw(ErrorException("adaptive Yee hybrid step did not converge within its iteration limit"))
 end

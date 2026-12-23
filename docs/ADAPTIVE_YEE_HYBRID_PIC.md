@@ -117,6 +117,42 @@ the energy balance. `leaf_joule_work=true` adds the per-leaf vector
 `h η[k] J[k]ᵀ M₁[k] J[k]`, whose sum equals `ohmic.joule_work`. This option
 requires resistivity.
 
+### Friction of several ion species
+
+The common friction is exact for ions that move together. Name the species in
+the path density to give each one its own friction:
+
+```julia
+density = AdaptiveYeePathIonDensity(
+    background;
+    ion_species = [1, 1, 2],       # the species of each ion
+    charge_numbers = [1, 2],       # the charge number of each species
+    background_charge_number = 1,  # the background is a species at rest
+)
+```
+
+The electrons then pull on the species `s` with the force density
+`−κ z_s ρ_s (u_s − u_e)` and `κ = η n²/Σ z_s ρ_s`, as in the
+[periodic hybrid](EVOLVING_ELECTRONS.md#friction-with-several-ion-species). The
+density `ρ_s` and the flux `Φ_s = ρ_s u_s` of a leaf are averages over the time
+that the ion paths spend in it. With `Γ = Σ Φ_s`, `P = Σ z_s ρ_s` and
+`G = (n/P) Σ z_s Φ_s − Γ`, Ohm's law gains the field `ηG` in each leaf, and a
+unit of charge of the species `s` feels
+
+```text
+f_s = η (G − (z_s n/P − 1) J − (z_s n/P)(n u_s − Γ)),      Σ ρ_s f_s = 0
+```
+
+in addition to the common force. `J` is the mean current of the leaf. The friction
+conserves the momentum of each leaf, and a background at rest takes its share.
+The heat `h η (∫|J|² + V (2 J·G + S))` of a leaf is never negative and replaces the
+Joule work above in `ohmic.joule_work`, `leaf_joule_work` and all electron
+reservoirs. `ion_exchange.ion_work` is the work of `f_s`. The iteration also stops
+only when `ηG` and `f_s` times the longest edge of their leaf are within `edge_atol`.
+The heat is rounded to twice the mesh precision, so the stored energies do not get
+longer with each step. `ion_exchange.residual_work` books both differences. The ions
+need nonnegative charges. Without resistivity there is no friction.
+
 A zero duration keeps the input fields and ions. It returns the stationary
 nodal deposit with zero impulse, zero work, zero applied electric field and
 `nothing` for the residual norms. A positive duration must stay positive
@@ -681,7 +717,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 
 For any other admitted path-density row, add 128 to the listed
 path-density and pending-regrid schemas when local ion intervals are
-enabled.
+enabled. Add 256 to the number of any configuration with named ion species.
 
 ## Tests and open validation
 
