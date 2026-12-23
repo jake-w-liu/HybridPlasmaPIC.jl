@@ -36,8 +36,7 @@ function vertical_flux(mesh, field)
     return beta
 end
 
-# Without a field the model starts in its vacuum field, and without options it has no pressure
-# and cold reservoirs.
+# Without a field the model starts in its vacuum field, and without options it has no pressure.
 function plasma(h; field = nothing, tracers = false, runner = false, options...)
     mesh = ToroidalAnnulusGrid((3, 3, 3); R0 = 3.0, r_inner = 0.5, r_outer = 1.0, SHAPE...)
     ions = [ParticleSet{3,Float64}(18; q = k, m = 2k - 1) for k = 1:2]
@@ -51,6 +50,9 @@ function plasma(h; field = nothing, tracers = false, runner = false, options...)
     end
     if tracers
         ions[2].weight .= 0
+        # In a dense plasma the fastest waves are too slow to amplify the rounding errors of the
+        # current within a step of an orbit.
+        ions[1].weight .*= 64
         foreach(c -> ions[2].v[c] .= cos.((c + 2) .* (1:18)) ./ 8, 1:3)
     end
     for (; marker, face, step) in CONTACTS

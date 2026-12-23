@@ -4,9 +4,9 @@
 and scalar electron pressure on a bounded toroidal annulus with circular,
 elongated, displaced or triangular surfaces and a hollow inner boundary.
 Every classical RK4 stage
-deposits all populations and recomputes their common fields. Both radial faces
-are stationary equipotential electrical contacts with prescribed or finite
-incoming electron-pressure reservoirs. Ions can be rejected at the walls (default) or
+deposits all populations and recomputes their common fields. Both radial walls
+conduct and hold back the electrons, which can exchange heat with prescribed or
+finite pressure reservoirs there. Ions can be rejected at the walls (default) or
 reflected by specular, normal-restitution or diffuse thermal walls (optionally
 rotating), with an independent law on each face.
 
@@ -46,7 +46,7 @@ These parameters are not a validated equilibrium or timestep; measure source,
 force, boundary and refinement errors for the problem at hand.
 
 Constructor keywords and defaults: `closure = EvolvingElectrons{T}(5/3)`,
-`beta0`, `axisymmetric_equilibrium`, `pe0`, `pressure_reservoir = (0, 0)`,
+`beta0`, `axisymmetric_equilibrium`, `pe0`, `pressure_reservoir = (nothing, nothing)`,
 `div_rtol = sqrt(eps(T))`, `div_atol = 0`, `refresh_rtol = sqrt(eps(T))`,
 `rf_heating`, `ion_rf_heating`, `particle_boundary = :reject`, `max_wall_contacts = 4096`,
 `wall_temperature`, `wall_seed`, `wall_angular_velocity`, `wall_restitution`,
@@ -103,9 +103,8 @@ metric is `h = (1, tau*r, tau*R)`, `J = prod(h)`, `Gii = hi²`.
 The coordinate order `(r, theta, phi)` is left-handed, so the curl orientation
 is `sigma = -1`. The primary field is `beta^i = J*B^i` with covector
 `B_cov = G*beta/J`. Public `B`, current, electric and velocity fields are
-Cartesian. `simulation.fields.Eohm` is the raw Ohm field;
-`simulation.fields.E` (called `Eused` below) is the controlled Cartesian field
-and `simulation.fields.Ecov` (`eused`) its covector, which Faraday consumes.
+Cartesian. `simulation.fields.E` is the field of Ohm's law at every node and
+`simulation.fields.Ecov` its covector, whose curl changes `beta`.
 
 Nodal quadrature is `Hradial[i]*du*dv` times `J` for physical volume. The
 positive-radial face area vector is `J*grad(xi)*du*dv`, reversed at the inner
@@ -274,7 +273,7 @@ beta^v  =  J F(psi)/(h_v R)
 
 using the solver's own SBP and Fourier derivatives. `init!` checks the
 resulting divergence with the usual gate. The imported normal traces on both
-radial faces become the frozen contact flux (zero where the face is a flux
+walls become the fixed flux through their faces (zero where the face is a flux
 surface). Checkpoints store the evolved fields and both traces, so the table is
 only needed at construction; a destination must be built with matching data or
 a `beta0` with the same traces.
@@ -307,8 +306,8 @@ pe0 = load_toroidal_annulus_rotating!(ions, mesh;
 simulation = ToroidalAnnulusHybridPIC(mesh, [ions]; beta0, pe0)
 ```
 
-At nonzero rotation the analytic field has a tangential trace at the walls,
-which the equipotential contacts replace. Velocity tails are not resolved.
+At nonzero rotation this field has a tangential part on the walls, whose faces
+have none. Currents therefore start there. Velocity tails are not resolved.
 
 ### Canonical finite-temperature load in an imported field
 
@@ -366,12 +365,12 @@ simulation = ToroidalAnnulusHybridPIC(mesh, [ions];
 
 `magnetic_seed` must omit `pressure` when `pe0` is given. The potential
 profile defines the ion distribution used at loading. The hybrid model
-computes its evolving electric field from Ohm's law and its radial contacts.
+computes its evolving electric field from Ohm's law.
 Measure the force and Grad–Shafranov residuals and check the wall traces
 to assess coupled equilibrium. Checkpoints use the same particle and field
 phase for both canonical loads.
 
-## Coupling, pressure and radial contacts
+## Coupling, walls and pressure
 
 Units are Omega_ci hybrid normalization with unit elementary charge and `mu0`.
 Weights are physical particle numbers. Electron density is `n = sum(q*w*S)/V`,
@@ -391,16 +390,53 @@ outside the normal range are recomputed exactly and rounded once. A stage whose 
 field underflows rejects, and fresh `beta` must pass the divergence gate; no
 projection or filter repairs it.
 
-At each radial face, `eused` keeps its normal component and sets both
-tangential components to zero; `Eused` drives particle forces and Faraday. The
-initial normal `beta` traces are frozen and checked exactly (they may be
-nonzero; this is not a Meissner condition).
+### Conducting walls
 
-`pressure_reservoir = (p_inner, p_outer)` gives fixed nonnegative incoming
-pressure per face, each a scalar or a poloidal-by-toroidal matrix.
-`:initial_trace` uses the initial face pressures. With outward sign `s = -1`
-(inner) or `+1` (outer), electron contraflux `U^r = J*(a^r·ue)` from the
-reciprocal radial frame and radial norm entry `Hf`,
+A node on a wall stands for the half cell between the face of the wall and the
+middle of the first cell. The conditions hold on the face:
+
+- The tangential electric field vanishes, so the normal flux `beta^r` through
+  the face keeps its initial value, which may be nonzero.
+- No electrons pass the face.
+
+Ohm's law and the particles use the full fields of the node. Only the derivatives
+across the half cell start from the face. Let `s = -1` at the inner and `+1` at
+the outer wall, `Hf` the radial norm entry of the wall, which is half of the radial
+spacing, `U = J*(a·ue)` the electron contraflux, and `beta_f` the flux through
+the face. The nodes on a wall then use
+
+```text
+d(beta^u)/dt = curl^u(Ecov) + s*E_v/Hf
+d(beta^v)/dt = curl^v(Ecov) - s*E_u/Hf
+J*div(ue)    = D_i U^i - s*U^r/Hf
+J*div(B)     = D_i beta^i - s*(beta^r - beta_f)/Hf
+```
+
+The radial derivatives are then differences between the middle of the first cell
+and the face. Summation by parts gives three exact balances:
+
+- The magnetic power is minus the current work, and the thermal power of the
+  electrons is their pressure work. Nothing passes through the walls, so the total
+  energy of a plasma between them is constant apart from its sources and the
+  errors of time integration and rounding.
+- Small waves in a uniform plasma without a current therefore cannot grow. The
+  script [`annulus_waves.jl`](../benchmark/annulus_waves.jl) measures this.
+- `div(B)` does not change. `beta^r` at the nodes on a wall follows the field,
+  but its sum over the wall stays constant.
+
+Electrons that do not cross a wall without normal flux have the tangential field
+`-grad_t(pe)/n` there. Both conditions therefore agree only where `pe` is constant
+along the wall. In a linear model with a pressure that varies along the wall, the
+solution between the walls converged to that of another consistent wall law, but
+the field and the pressure on the walls did not converge.
+
+### Pressure reservoirs
+
+`pressure_reservoir = (p_inner, p_outer)` gives each wall a fixed nonnegative
+pressure, which is a scalar or a poloidal-by-toroidal matrix. A wall with `nothing`
+exchanges no heat. `:initial_trace` uses the initial pressures on both walls.
+The electrons that Ohm's law draws away from the wall take the place of equally
+many electrons, which leave with the pressure of the plasma:
 
 ```text
 a_in = max(-s*U^r, 0)
@@ -431,7 +467,7 @@ The bath's `number_density` is a prescribed normalized number density
 `n_b > 0`. Its `heat_capacity` is the energy per unit normalized temperature
 `C_b > 0` for the whole face, in the same energy units as the plasma
 reservoirs. The initial temperature is nonnegative. The bath evolves its
-thermal energy `E_b` with the pressure SAT work on that face.
+thermal energy `E_b` with the heat that it exchanges on that face.
 
 ```text
 E_b(0) = C_b * initial_temperature
@@ -440,13 +476,12 @@ P_f    = sum_face(V*S_p/(gamma-1))   # positive into the plasma
 dE_b/dt = -P_f
 ```
 
-The SAT acts on inflow. Advective electron enthalpy, electric controller
-work and ion-wall heat remain separate exchanges. The solver evaluates
+The heat that ions exchange with the wall is separate. The solver evaluates
 bath energy at the same four RK4 stages as the plasma and uses the same
-signed face work to debit the bath. A material step advances the bath
+signed heat to debit the bath. A material step advances the bath
 through the first source half and starts the second source half from that
 temperature. A negative provisional or completed energy rejects the step.
-The reported SAT work uses exact original factors. Pressure-rate and RK
+The reported heat uses exact original factors. Pressure-rate and RK
 rounding remain in the existing defect ledger.
 
 For a manufactured fixed inflow with uniform plasma pressure `p_*`, let
@@ -585,7 +620,7 @@ mechanical = u·(v_out − v_in) = omega*(X*Δv_y − Y*Δv_x)
 
 and their sum equals the represented laboratory kinetic change (each weighted by
 mass times weight). Omitting both speeds or passing two zeros selects the
-stationary law and checkpoint schema.
+stationary law.
 
 ### Independent inner and outer wall laws
 
@@ -615,17 +650,15 @@ the face's angular speed.
 
 Reservoirs are exact rationals: kinetic `K`, metric magnetic `UB` and thermal
 `Ue = sum(V*pe)/(gamma-1)`, with `H = K + UB + Ue`. Each RK stage records
-particle force work, grid current work, magnetic and thermal power, pressure
-work, and outward Poynting and enthalpy power; discretization defects stay
-visible as signed observations. Electrical controller power is the face sum of
-`V*(Ji − Jcurrent)·(Eused − Eohm)`, and thermal controller power the face sum
-of `V*S_p/(gamma-1)` (positive supplies energy). With outward work `Wout`,
-controller work `Wcontroller`, wall heat to ions `Qwall`, wall mechanical work
+particle force work, grid current work, magnetic and thermal power and pressure
+work; discretization defects stay visible as signed observations. The thermal
+controller power is the sum of `V*S_p/(gamma-1)` over each wall (positive
+supplies energy). With the controller work `Wcontroller`, wall heat to ions `Qwall`, wall mechanical work
 `Mwall`, contact rounding `Rwall`, ion RF work stored in the velocities
 `Qion`, stage residual `Dstage` and RK residual `DRK`, the ledger is
 
 ```text
-Hnew − Hold + Wout − Wcontroller − Qwall − Mwall − Rwall − Qion = Dstage + DRK
+Hnew − Hold − Wcontroller − Qwall − Mwall − Rwall − Qion = Dstage + DRK
 ```
 
 The same ledger holds cumulatively. In `:reject` mode the wall terms are zero.
@@ -640,44 +673,20 @@ validates the fixed configuration, source, divergence, boundary and ledger
 receipts, then restores fields verbatim; it never calls `init!`, projects
 `beta`, overwrites pressure or changes reservoirs. The archive `rng_seed` is
 metadata; thermal walls draw from their own `wall_seed` or per-face `seed`,
-which the checkpoint binds, and replay regenerates the latest draws. Material
-schemas also store exact Cartesian positions and replay the latest contacts
+which the checkpoint binds, and replay regenerates the latest draws. States with
+reflecting walls also store exact Cartesian positions and replay the latest contacts
 against their endpoints.
 
-The schema number is the sum of a base and offsets:
-
-| Component | Value |
-|---|---|
-| base: circular / circular + electron RF / elongated / elongated + electron RF | 1 / 2 / 3 / 4 |
-| `:specular` | +4 (5–8) |
-| `:thermal`, stationary | +8 (9–12) |
-| `:thermal`, rotating | +12 (13–16) |
-| `:restitution` | +16 (17–20) |
-| `:mixed`, all faces stationary | +20 (21–24) |
-| `:mixed`, a rotating thermal face | +24 (25–28) |
-| a matrix reservoir on either face, or `:initial_trace` | +28 (29–56) |
-| [scheduled RF launch power](RAYCON_ANNULUS_HEATING.md#time-dependent-launch-power) | +56 |
-| [finite RF launch energy](RAYCON_ANNULUS_HEATING.md#finite-launch-reservoir) | +112 |
-| Nonzero `Z0` or `vertical_shift`, with zero `radial_shift` | +224 |
-| Nonzero `radial_shift`, with either vertical setting | +448 |
-| [Raycon opening-profile feedback](RAYCON_ANNULUS_HEATING.md#feedback-from-the-accepted-electron-profiles) | +672 |
-| Finite electron-pressure bath on either face | +1344 |
-| [Prescribed Raycon ion receiver](RAYCON_ANNULUS_HEATING.md#prescribed-ion-heating) | +2688 |
-| Nonzero triangularity | +5376 |
-| [Raycon ion opening-state feedback](RAYCON_ANNULUS_HEATING.md#ion-heating-with-opening-state-feedback) | +10752 |
-| [Raycon multiple live ion species](RAYCON_ANNULUS_HEATING.md#multiple-live-ion-species) | +21504 |
-| [Several ion receivers from one launch](RAYCON_ANNULUS_HEATING.md#several-receivers-from-one-launch) | +43008 |
-
-Shaped raw checkpoints and archives bind the represented offsets, elongation,
-triangularity and mapped metric. Zero triangularity uses the corresponding
-elliptical or circular schema and configuration.
+All states have the schema 86017. The saved configuration names the geometry, the
+walls, the reservoirs and all sources, and a state fits only a model with an equal
+one. Earlier schemas described walls that clamped the field at their nodes, and
+they are refused.
 
 Finite-bath checkpoints bind each face's density, heat capacity and initial
 temperature. They store the latest interval's opening and closing bath
 energies. Restore recomputes the provisional and closing bath energies from
 the saved thermal stage work, including both material halves when present.
 It then checks the endpoint fields and work at the restored bath temperature.
-Fixed pressure reservoirs retain their previous schemas.
 
 `toroidal_annulus_diagnostics(...).pressure_bath` reports per-face energy,
 temperature, and recent and cumulative work to the plasma. Its combined
@@ -714,8 +723,8 @@ On 4, 8 and 16 radial cells with 13 by 5 periodic nodes, the Cartesian
 induction rate `−curl E = (x,0,−1−z)` must converge at order two at the
 radial midpoint and order one at the faces, each within 0.25. The campaign
 also checks a uniform Cartesian field for zero curl. These measurements
-precede electrical contact enforcement. The manufactured tangential electric
-field exercises power through both surfaces. Coupled steps clamp that trace.
+use the open operators without the conditions of the walls, so the manufactured
+tangential electric field exercises the power through both surfaces.
 
 [The Julia 1.13.5 run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49449093843/job/152217770744)
 passed 2,273 regression checks and all 30 manufactured cases. Across the
@@ -725,7 +734,7 @@ the midpoint and 1.002–1.012 at the faces.
 ## Tests and open scope
 
 The files `test/models/toroidal_annulus_hybrid*.jl` run the coupled model in `Float64`. They
-compare the fields, powers and diagnostics of a prescribed plasma with independent values,
+compare the fields, powers, rates and diagnostics of a prescribed plasma with independent values,
 follow tracers along their orbits, measure the fourth order of a step and close the account
 of every energy, with a finite pressure bath and a pressure profile. Ions that meet the
 highest point of each wall must return with the exact momentum, heat and work of the

@@ -69,9 +69,7 @@ and the stage defects with RF work removed (`last_stage_defect`,
 defect, which includes the source.
 
 Checkpoints and archives store the fixed power profile and the exact elapsed
-exposure `rf_elapsed`. RF heating adds one to the base annular schema; the
-full schema list is in [TOROIDAL_ANNULUS_HYBRID.md](TOROIDAL_ANNULUS_HYBRID.md).
-Restore requires the same mesh, profile and model. Only accepted steps add
+exposure `rf_elapsed`. Restore requires the same mesh, profile and model. Only accepted steps add
 work.
 
 ## Time-dependent launch power
@@ -105,8 +103,7 @@ the published time. Unit gain over an exactly represented clock reproduces
 the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 
 A scheduled source binds its knots in the configuration and stores
-`rf_opening`. Its schema is the unscheduled RF schema plus 56 (58 and above),
-so it never collides with schemas 1–56.
+`rf_opening`.
 
 ## Finite launch reservoir
 
@@ -143,9 +140,7 @@ equal the corresponding annulus work plus outside energy.
 
 The launch capacity is bound in raw and archive checkpoint configuration.
 Remaining energy is derived from the accepted source phase. A rejected
-step leaves that phase and the reported launch balance unchanged. The
-finite-reservoir policy adds 112 to the ordinary RF schema, with or without
-a power envelope.
+step leaves that phase and the reported launch balance unchanged.
 
 ## Feedback from the accepted electron profiles
 
@@ -201,8 +196,7 @@ Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 absorption and unabsorbed residual. A raw or archive checkpoint retains
 the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
-replay that trace before publication. The feedback schema adds 672 to the
-corresponding fixed-source formula. Numerical convergence of the sampled
+replay that trace before publication. Numerical convergence of the sampled
 profiles and split feedback remains to be qualified.
 
 ## Prescribed ion heating
@@ -274,8 +268,7 @@ Raw and archive checkpoints bind the selected species and population, shaped
 geometry, calibration, power map, envelope and capacity. The source phase
 stores the opening and closing pending fields, work, the exposure clock and
 the latest pre-kick velocities when a site released energy. Restore replays
-the latest kick before publishing. The ion source adds 2688 to the otherwise
-applicable schema. The test file below checks one endpoint kick at warm, cold,
+the latest kick before publishing. The test file below checks one endpoint kick at warm, cold,
 sparse, wall and unresolved sites against the formulas above. It also follows
 energy that waits at a sparse site until after the launch is spent, with raw and
 archive restart before and after the release. These checks
@@ -340,8 +333,7 @@ respectively, on a zero-exposure interval. Raw and archive checkpoints bind
 the fixed geometry, species, reference units, calibration and complete launch
 settings. Replay uses the retained exact opening surface moments to
 reproduce the trace, verify its power map against the launch budget, and
-replay the receiver's endpoint kick. Feedback adds 10752 to the corresponding
-prescribed-ion schema. [Julia 1.13.5 on `1e7ac3ef`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50460252151)
+replay the receiver's endpoint kick. [Julia 1.13.5 on `1e7ac3ef`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50460252151)
 checked shifted and triangular surface averages against separate quadrature,
 ion and electron shares against a port at two temperatures each, and depletion
 with restart across restitution and thermal walls in both mesh precisions.
@@ -398,7 +390,7 @@ record the remaining ledger balance. For this mode the legacy
 Raw and archive restore validate the species bijection, replay the latest
 full trace from the exact opening surface moments, verify the calibrated
 partition and replay the selected receiver's endpoint kick before publishing.
-This mode adds 21504 to the single-ion feedback schema. Splitting one
+Splitting one
 species into two equal halves reproduced the single-species shares in the
 same run. The tests also trace deuterium with helium-4 and compare the electron
 density, its first two logarithmic derivatives inside both blends and the share of
@@ -439,8 +431,7 @@ exposure skips tracing and can release previously mapped heat. Diagnostics
 list per-receiver power maps, pending energy, absorption and signed
 kinetic and momentum rounding residuals, alongside the common launch debit.
 Raw and archive restore replay one trace and every receiver's last endpoint
-kick before publication. This layout adds 43008 to the single-receiver
-multi-ion feedback schema. The same run depleted one launch shared by two
+kick before publication. The same run depleted one launch shared by two
 equal receivers and restarted it with material walls at both mesh precisions.
 The mixture test rebuilds every site's kick for two receivers of different charge,
 mass and temperature, with one of them missing from part of the annulus, and

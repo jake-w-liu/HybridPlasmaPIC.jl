@@ -56,6 +56,9 @@ function plasma(mesh = annulus(); field = curled, pressure = uneven, tracers = f
     end
     if tracers
         ions[2].weight .= 0
+        # The fastest waves need much shorter steps than an orbit. In a dense plasma they are slow,
+        # so they do not amplify the rounding errors of the current.
+        ions[1].weight .*= 64
         foreach(v -> v .= 0, ions[1].v)
     end
     beta0, pe0 = flux(mesh, field), zeros(3, 5, 3)
@@ -288,9 +291,11 @@ end
     # The face of a conducting wall keeps its flux. The node there is a mean over half a cell. It
     # follows the field, but neither its sum over the wall nor the divergence changes.
     normal, start = flux(annulus(), curled)[1], first_step.last_report.stages[1]
-    @test all(face -> [d.normal_flux_data[face]...] == normal[WALLS[face]], 1:2)
-    @test all(wall -> maximum(abs, st.beta[1][wall] - normal[wall]) > 1e-4, WALLS)
-    @test all(wall -> sum(st.beta[1][wall]) ≈ sum(normal[wall]) rtol = 1e-13, WALLS)
+    for (face, wall) in zip(d.normal_flux_data, WALLS)
+        @test [face...] == normal[wall]
+        @test maximum(abs, st.beta[1][wall] - normal[wall]) > 1e-4
+        @test sum(st.beta[1][wall]) ≈ sum(normal[wall]) rtol = 1e-13
+    end
     @test d.last_endpoint.divergence ≈ start.divergence rtol = 1e-12
 end
 
