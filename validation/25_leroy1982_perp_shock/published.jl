@@ -1,0 +1,183 @@
+# The runs behind Tables 1, 2 and 4 of Leroy et al. (1982) with the equations and settings of
+# the paper: sections 2 and 3, equations 1 to 7.
+#
+# Lengths are in d_i = c/ω_pi, times in 1/Ω_ci, speeds in v_A, and n₁ = B₁ = 1. The paper gives
+# the resistivity as η/4π in units of 1/ω_pi and ω_pi/Ω_ci = 7.8e3. The magnetic diffusivity in
+# d_i²Ω_ci is therefore their product, which is 0.94 for Table 1.
+#
+# The paper lets the initial density rise linearly between the two uniform states, puts the
+# front 8 d_i behind the inflow and fixes the downstream temperatures by β_i2 = β_i1.
+using HybridPlasmaPIC, Random
+
+const _LEROY_FREQUENCY_RATIO = 7.8e3
+const _LEROY_SAMPLES = 20:96 # every 0.1/Ω_ci from 2 to 9.6, the interval of Figure 7
+
+# One run. Returns the time histories of the three quantities in Figure 7.
+function _leroy_history(;
+    MA,
+    eta_table,
+    seed,
+    β = 1.0,
+    dx = 0.15,
+    length_di = 30.0,
+    inflow_di = 8.0,
+    particles = 20_000,
+    κe = 0.02,
+    foot = 1.0,
+)
+    γ, η = 5 / 3, eta_table * _LEROY_FREQUENCY_RATIO
+    Ti, Te = β / 2, β / 2
+    jump = rankine_hugoniot(MHDState(1.0, MA, 0.0, Ti + Te, 0.0, 1.0), γ)
+    n2 = jump.X
+    Ti2 = β * n2 / 2 # β_i2 = 2 n₂ T_i2/B₂² with B₂ = n₂
+    pe2 = jump.down.p - n2 * Ti2
+    pe2 > 0 || error("the downstream electrons need a positive pressure")
+    V2, heat2 = MA / n2, sqrt(Ti2)
+
+    nodes = round(Int, length_di / dx) + 1
+    sh = PerpShock(nodes, length_di; Te, γe = γ, η, τ = MA, B0 = 1.0, closure = :energy, κe)
+    front = length_di - inflow_di
+    share(x) = clamp(front + 0.5 - x, 0.0, 1.0) # 1 downstream, 0 upstream
+    density(x) = 1 + (n2 - 1) * share(x)
+
+    rng, ps = MersenneTwister(seed), ParticleSet{1,Float64}(particles)
+    for p = 1:particles
+        x = length_di * rand(rng)
+        while n2 * rand(rng) > density(x)
+            x = length_di * rand(rng)
+        end
+        heat = sqrt(Ti + (Ti2 - Ti) * share(x))
+        ps.x[1][p] = x
+        ps.v[1][p] = -MA / density(x) + heat * randn(rng)
+        ps.v[2][p], ps.v[3][p] = heat * randn(rng), heat * randn(rng)
+        ps.id[p] = p
+    end
+    ps.weight .= (front * n2 + inflow_di) / particles
+    sh.Bz .= density.(sh.x)
+    init_shock!(sh, ps)
+    sh.pe .= Te .+ (pe2 - Te) .* share.(sh.x)
+    compute_E!(sh)
+    bc = LeroyBoundary(
+        MersenneTwister(seed + 1000);
+        V1 = MA,
+        vthi = sqrt(Ti),
+        V2,
+        vth2 = heat2,
+        B_down = n2,
+        p_up = V2 / flux_per_density(V2, heat2),
+        pe_down = pe2,
+    )
+
+    # Two field steps per particle step. The diffusion number of a field step stays below one.
+    steps = ceil(Int, 0.1 / min(0.01, dx^2 / 2η))
+    history = NTuple{3,Float64}[]
+    for sample = 1:last(_LEROY_SAMPLES)
+        for _ = 1:steps
+            step_leroy_shock!(sh, ps, 0.1 / steps; NB = 2, bc)
+        end
+        sample in _LEROY_SAMPLES && push!(history, _leroy_quantities(sh, ps, MA, n2, foot))
+    end
+    return history
+end
+
+# B_max/B₂, 2eφ_max/(m_i V₁²) and the flux of the ions that move against the inflow, over n₁V₁.
+# The paper places the front at the maximum of the potential. The flux is the mean over the
+# first `foot` d_i ahead of it.
+function _leroy_quantities(sh, ps, V1, B2, foot)
+    x, Bz = sh.x, sh.Bz
+    ramp = findlast(>((1 + B2) / 2), Bz)
+    ramp === nothing && error("the magnetic ramp has left the box")
+    potential = zeros(length(x))
+    for i = length(x)-1:-1:1
+        potential[i] = potential[i+1] + (sh.Ex[i] + sh.Ex[i+1]) / 2 * sh.s.dx
+    end
+    near = findall(<=(4), abs.(x .- x[ramp]))
+    peak = near[argmax(potential[near])]
+    back = sum(eachindex(ps.weight)) do p
+        ahead = x[peak] < ps.x[1][p] <= x[peak] + foot
+        ahead ? ps.weight[p] * max(ps.v[1][p], 0.0) : 0.0
+    end
+    return (maximum(Bz[near]) / B2, 2 * potential[peak] / V1^2, back / foot / V1)
+end
+
+_leroy_mean(v) = sum(v) / length(v)
+_leroy_deviation(v) = sqrt(sum(abs2, v .- _leroy_mean(v)) / (length(v) - 1))
+
+# Mean over time and seeds, its standard error from the seeds, and the mean rms in time.
+function _leroy_average(; seeds = 1:8, options...)
+    histories = [_leroy_history(; seed, options...) for seed in seeds]
+    return ntuple(3) do k
+        means = [_leroy_mean(getindex.(h, k)) for h in histories]
+        spread = [_leroy_deviation(getindex.(h, k)) for h in histories]
+        (value = _leroy_mean(means), error = _leroy_deviation(means) / sqrt(length(means)), rms = _leroy_mean(spread))
+    end
+end
+
+const _LEROY_NAMES = ("overshoot", "potential", "reflected_fraction")
+
+# Published values. The limits of Table 1 are its own rms deviations. The other tables give no
+# deviation, so their limits are those of Table 1 plus half of the last printed digit.
+const _LEROY_TABLE1 = ((1.26, 0.76, 0.137), (0.06, 0.06, 0.040))
+const _LEROY_TABLE2 = (
+    (3e-6, (1.5, 0.55, 0.23)),
+    (3e-5, (1.4, 0.70, 0.20)),
+    (1e-4, (1.3, 0.75, 0.15)),
+    (6e-4, (1.0, 0.80, 0.10)),
+)
+const _LEROY_TABLE2_LIMITS = (0.11, 0.065, 0.045)
+const _LEROY_TABLE4 = ((4, 0.053), (6, 0.13), (8, 0.18), (10, 0.21))
+const _LEROY_TABLE4_LIMIT = 0.045
+
+function _leroy_published_rows(artifact_dir)
+    rows, record = Any[], Any[]
+    function note(run, average)
+        for (name, q) in zip(_LEROY_NAMES, average)
+            push!(record, (run, name, q.value, q.error, q.rms))
+            println(rpad(run, 24), rpad(name, 20), q)
+        end
+        return average
+    end
+    gate(name, value, published, limit) =
+        push!(rows, (name, value, published, "absolute", abs(value - published), limit))
+
+    main = note("table1", _leroy_average(; MA = 6.0, eta_table = 1.2e-4))
+    for (name, q, published, limit) in zip(_LEROY_NAMES, main, _LEROY_TABLE1...)
+        gate("table1_$name", q.value, published, limit)
+    end
+    for (eta_table, published) in _LEROY_TABLE2
+        average = note("table2_eta_$eta_table", _leroy_average(; MA = 6.0, eta_table))
+        for (name, q, value, limit) in zip(_LEROY_NAMES, average, published, _LEROY_TABLE2_LIMITS)
+            gate("table2_eta_$(eta_table)_$name", q.value, value, limit)
+        end
+    end
+    # The resistivity grows with the Mach number, so that the resistive length stays the same.
+    for (MA, published) in _LEROY_TABLE4
+        average = _leroy_average(; MA = Float64(MA), eta_table = 1e-4 * MA / 6)
+        note("table4_MA_$MA", average)
+        gate("table4_MA_$(MA)_reflected_fraction", average[3].value, published, _LEROY_TABLE4_LIMIT)
+    end
+    # What the numerical choices change in the run of Table 1.
+    for (name, change) in (
+        "half_cell" => (; dx = 0.075, particles = 40_000),
+        "four_times_the_ions" => (; particles = 80_000),
+        "longer_box" => (; length_di = 45.0, inflow_di = 12.0, particles = 30_000),
+        "no_heat_diffusion" => (; κe = 0.0),
+        "more_heat_diffusion" => (; κe = 0.1),
+        "foot_0.5" => (; foot = 0.5),
+        "foot_2" => (; foot = 2.0),
+    )
+        note(name, _leroy_average(; MA = 6.0, eta_table = 1.2e-4, change...))
+    end
+    history = _leroy_history(; MA = 6.0, eta_table = 1.2e-4, seed = 1)
+    _write_csv(
+        joinpath(artifact_dir, "25_leroy1982_time_histories.csv"),
+        ("time_Omega_ci", _LEROY_NAMES...),
+        ((t / 10, values...) for (t, values) in zip(_LEROY_SAMPLES, history)),
+    )
+    _write_csv(
+        joinpath(artifact_dir, "25_leroy1982_averages.csv"),
+        ("run", "quantity", "mean", "standard_error", "rms_in_time"),
+        record,
+    )
+    return rows
+end

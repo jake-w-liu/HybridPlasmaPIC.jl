@@ -23,6 +23,9 @@ if !isdefined(@__MODULE__, :ValidationCase)
     include(joinpath(@__DIR__, "..", "common.jl"))
 end
 using HybridPlasmaPIC
+if !isdefined(@__MODULE__, :_leroy_published_rows)
+    include(joinpath(@__DIR__, "published.jl"))
+end
 
 function case_25_leroy1982_perp_shock(artifact_dir::AbstractString)
     id = "25_leroy1982_perp_shock"
@@ -104,6 +107,7 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString)
             overshoot_resolution_trend,
             0.0,
         ),
+        _leroy_published_rows(artifact_dir)...,
     )
     _write_metric_csv(artifact, rows)
     return _metric_rows_to_results(
