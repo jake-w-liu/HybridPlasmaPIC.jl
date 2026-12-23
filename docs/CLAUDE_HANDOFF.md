@@ -42,15 +42,15 @@ allocation, timing and value checks.
 ## Where to start
 
 1. **P02, M013.** [Collision timings and seeded comparisons](LOCAL_COULOMB.md#serial-resource-campaign)
-   and the [process memory](../benchmark/collision_peak_memory.jl) passed. Repeat
-   the timings on the present code, then record gates G1 to G10 and close both.
+   and the [process memory](../benchmark/collision_peak_memory.jl) passed, also
+   on the present code. Record gates G1 to G10 and close both.
 2. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
    The oblique strips and corners passed too, also on the fine grids. Next
    comes the [long open plasma](../benchmark/open_yee_plasma.jl) with and
    without a layer: plasma exits and inflow, Gauss and charge balance, and
    restart with live memories.
-3. **P25–P28.** Execute [validation cases](../validation/README.md) 36–38
-   with pinned normalization and held-out observables. Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
+3. **P25–P28.** [Validation cases](../validation/README.md) 36–38 passed.
+   Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
 4. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
    to remaining closures and boundaries. Check warm and cold ion heat,

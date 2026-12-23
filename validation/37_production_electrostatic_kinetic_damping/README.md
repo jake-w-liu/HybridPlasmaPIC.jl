@@ -183,4 +183,19 @@ file. The `artifact` column of the summary gives `<run>/<file>`.
   failures. Artifact hashes are rewritten after every profile. The status
   goes from `running` to `pass`, `fail` or `error`.
 
-The first hosted run failed: the quiet load mixes into random-level noise before the fit windows open, so every ion-acoustic fit and most `m = 5` fits were unavailable. [VALID-037](../../docs/DEEP_DEBUG_TRACKER.md#open-defects) records the diagnosis and the redesign it needs. No tabulated or external kinetic root is frozen for these parameters.
+## Results
+
+[All 964 checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51239939802/job/158282255332) at `012ae13b` on Julia 1.13.5. The largest
+errors over both signs, all seeds and all refinements are:
+
+| Family | Frequency | Damping | Limits |
+| --- | ---: | ---: | --- |
+| Langmuir | 2.2% | 9.4% | 5% and 35% |
+| Langmuir, doubled grid | 0.6% | 2.3% | 5% and 35% |
+| Ion acoustic | 0.06% | 0.17% | 8% and 50% |
+
+The error of the Langmuir waves comes from the grid: halving `dt`, doubling the
+beams or halving the amplitude changes a root by less than 0.06% of the
+frequency. An earlier load lost its order before the fit windows opened.
+[VALID-037](../../docs/DEEP_DEBUG_TRACKER.md#open-defects) records that failure.
+No tabulated or external kinetic root is frozen for these parameters.

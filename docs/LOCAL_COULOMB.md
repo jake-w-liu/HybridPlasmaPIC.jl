@@ -263,3 +263,9 @@ include both time ratios and both precisions.
 After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.
 Candidate time ratios spanned 0.940–1.022 against `143f2892`.
+
+The present code passed them again at `bdba382c`: [30 reusable profiles without
+allocations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255512865/job/158324860583)
+and [all 124 comparisons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255512865/job/158324860979)
+with `143f2892`. Identical work gave ratios from 0.985 to 1.100, doubled work
+from 1.998 to 2.018, and the candidate from 0.936 to 1.078.

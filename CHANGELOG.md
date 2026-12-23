@@ -724,7 +724,8 @@ records which capabilities have test and CI evidence, and the
 #### Validation and benchmarks
 
 - Validation case 37 measures Langmuir and ion-acoustic Landau damping from
-  production electrostatic PIC. [Case 37](validation/37_production_electrostatic_kinetic_damping/README.md)
+  production electrostatic PIC. All 964 checks pass.
+  [Case 37](validation/37_production_electrostatic_kinetic_damping/README.md)
 - TPS benchmark sources and generation scripts. [Paper benchmarks](benchmark/tps_papers/README.md)
 
 ### Fixed
