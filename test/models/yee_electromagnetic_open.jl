@@ -253,6 +253,33 @@ end
     refuse("exhausted particle IDs", nothing)
 end
 
+# Damaged records of the captures and births of the first step.
+captured(change, name) = put(change, :capture_history, name, 1)
+flown(change, place...) = put(change, :drift_contact, place...)
+issued(change, place...) = put(change, :inflow_history, place...)
+const RECORDS = Dict(
+    "last" => [
+        "terminal event source" => put(-, :capture_history, :last_event, :velocity, 1),
+        "first terminal capture differs" => captured(raise, :total_kinetic),
+    ],
+    "within" => ["drift capture time" => flown(raise, :elapsed)],
+    "many" => [
+        "typed flight receipt" => flown(empty, :clusters),
+        "grouped arrival differs" => flown(-, :clusters, 1, :arrivals, 1, :velocity, 1),
+        "work after an exact endpoint contact" => flown(raise, :final_live_work),
+        "first electromagnetic capture group differs" => captured(raise, :total_kinetic),
+        "cumulative wall work or impulse" => captured(x -> -1 - x, :total_kinetic),
+    ],
+    "births" => [
+        "invalid particle or ID phase" => issued(-, :last, :particles, 1, :velocity, 1),
+        "first electromagnetic inflow differs" => issued(raise, :total, :kinetic, 1),
+        # The sum over all particles and the signs still agree.
+        "exceeds species receipts" =>
+            issued(x -> x - 1 // 64, :population_charges, 1) ∘
+            issued(x -> x + 1 // 64, :population_charges, 2),
+    ],
+)
+
 @testset "A run with open walls continues from a file, $name" for (name, species, options) in (
     ("last", arriving(1 / 2, -4)...),
     ("last, fast", arriving(15 / 8, 1)[1], (; arriving(15 / 8, 1)[2]..., LIGHTLIKE...)),
@@ -265,6 +292,7 @@ end
 )
     inflow = name == "births" ? BIRTHS : nothing
     refused = Pair["schema"=>put(raise, :schema_version)]
+    append!(refused, get(RECORDS, name, Pair[]))
     fresh() = start(deepcopy(species); options...)
     check_restart(fresh, (st, ps) -> step!(st, ps, DT; inflow); refused)
     # A new start forgets the captures of the last step.
