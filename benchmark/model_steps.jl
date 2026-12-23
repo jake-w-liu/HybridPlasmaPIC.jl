@@ -4,7 +4,8 @@
 #   julia --threads=1 --project=. benchmark/model_steps.jl [NAME...]
 #
 # Without names every case runs. Times are observations without a gate, and a case that refuses
-# its step prints the reason. `us` is the time per particle or, without particles, per cell.
+# its step prints the reason. `us` is the time per particle or, without particles, per cell. The
+# digest of the state after the timed steps shows whether two revisions agree in every bit.
 using HybridPlasmaPIC, Profile
 using Random: Xoshiro
 
@@ -44,7 +45,7 @@ flux(mesh) =
 function solid_hall()
     mesh = torus()
     st = ToroidalSolidHall(mesh; poloidal_flux = flux(mesh), resistivity = 1 / 64)
-    return () -> step!(st, 1e-4), length(toroidal_solid_topology(mesh).triangles)
+    return () -> step!(st, 1e-4), length(toroidal_solid_topology(mesh).triangles), st
 end
 
 function solid_hybrid()
@@ -56,14 +57,14 @@ function solid_hybrid()
         poloidal_flux = flux(mesh),
         background_charge_density = 1.0,
     )
-    return () -> step!(st, 1e-4), count
+    return () -> step!(st, 1e-4), count, st
 end
 
 function solid_electrostatic()
     count = 2000
     ions = [torus_plasma(count; speed = 0.05)]
     st = init!(ToroidalSolidElectrostaticPIC(torus(), ions), ions)
-    return () -> step!(st, ions, 1e-3), count
+    return () -> step!(st, ions, 1e-3), count, ions
 end
 
 function guiding_centre()
@@ -75,7 +76,7 @@ function guiding_centre()
         p.X[3][i], p.vpar[i], p.mu[i] = rand(rng), randn(rng) / 4, 1 / 64
     end
     st = ToroidalGuidingCentre(p; R0 = 3.0, a = 1, toroidal_field = 3.0, poloidal_strength = 3.0)
-    return () -> step!(st, 1e-3), count
+    return () -> step!(st, 1e-3), count, st
 end
 
 function implicit_hybrid()
@@ -87,7 +88,7 @@ function implicit_hybrid()
     st.fields.B[1] .= [sinpi(2j / 16) / 8 for _ = 1:16, j = 1:16]
     fill!(st.fields.pe, 0.5)
     init!(st, ions)
-    return () -> step!(st, ions, 1 / 64), count
+    return () -> step!(st, ions, 1 / 64), count, ions
 end
 
 function quasineutral_inertial()
@@ -103,7 +104,7 @@ function quasineutral_inertial()
         magnetic = (wave, zero(wave)),
         internal_energy = fill(0.75, cells),
     )
-    return () -> step!(st, 1 / 64), count
+    return () -> step!(st, 1 / 64), count, st
 end
 
 function slab_gyrokinetic()
@@ -116,13 +117,15 @@ function slab_gyrokinetic()
     ions.weight .= prod(lengths) / count
     st = SlabGyrokineticPIC(FourierGrid((8, 8, 8), lengths), [ions]; B0 = 1.0, Te = 1.0)
     init!(st, [ions])
-    return () -> step!(st, [ions], 1 / 64), count
+    return () -> step!(st, [ions], 1 / 64), count, ions
 end
 
 function static_composite()
     mesh, count = StaticAMRHierarchy1D(64, 64.0, ((1, 17, 48),)), 2000
     ions = [plasma(Val(1), count, (64.0,))]
-    fill!.(only(ions).v[2:3], 0.0) # The model moves particles along its line only.
+    ps = only(ions)
+    fill!.(ps.v[2:3], 0.0) # The model moves particles along its line only.
+    ps.x[1] .= 2 .+ ps.x[1] .* (60 / 64) # No particle starts next to a wall.
     st = StaticCompositeElectrostaticPIC(
         mesh,
         ions;
@@ -130,7 +133,7 @@ function static_composite()
         background_charge = -1.0,
     )
     init!(st, ions)
-    return () -> step!(st, ions, 1 / 64), count
+    return () -> step!(st, ions, 1 / 64), count, ions
 end
 
 function implicit_yee()
@@ -145,7 +148,7 @@ function implicit_yee()
         shape = YeeTriangularCloud(0.25),
     )
     init!(st, [electrons, ions])
-    return () -> step!(st, [electrons, ions], 1 / 32), 2count
+    return () -> step!(st, [electrons, ions], 1 / 32), 2count, [electrons, ions]
 end
 
 function adaptive_yee_empic()
@@ -154,7 +157,7 @@ function adaptive_yee_empic()
     ions = plasma(Val(3), count, lengths; speed = 1.0)
     electrons = plasma(Val(3), count, lengths; q = -1.0, speed = 1.0, seed = 2)
     st = AdaptiveYeeEMPIC(AdaptiveYeeCoupling(mesh), [ions, electrons])
-    return () -> step!(st, 1 / 64), 2count
+    return () -> step!(st, 1 / 64), 2count, st
 end
 
 const CASES = (;
@@ -188,14 +191,31 @@ function show_profile(name, operation)
     return nothing
 end
 
+# The state as this version of the package can report it, without its scratch arrays.
+state(ps::Union{ParticleSet,GyrocentreSet}) = [getfield(ps, i) for i = 1:nfields(ps)]
+state(species::AbstractVector) = map(state, species)
+state(st::ToroidalSolidHall) = toroidal_solid_hall_fields(st)[(:poloidal_flux, :toroidal_flux)]
+state(st::ToroidalSolidHybridPIC) =
+    toroidal_solid_hybrid_snapshot(st)[(:poloidal_flux, :toroidal_flux, :ions)]
+state(st::ToroidalGuidingCentre) = state(toroidal_guiding_centre_snapshot(st).populations)
+state(st::QuasineutralInertialHybrid) =
+    quasineutral_inertial_state(st)[(:particles, :electric, :magnetic, :internal_energy)]
+state(st::AdaptiveYeeEMPIC) = state(adaptive_yee_particles(st))
+# Particle sets inside of a snapshot.
+fingerprint(x::Union{ParticleSet,GyrocentreSet}, seed) = fingerprint(state(x), seed)
+fingerprint(x::Union{Tuple,NamedTuple}, seed) = foldl((h, y) -> fingerprint(y, h), x; init = seed)
+fingerprint(x::AbstractArray, seed) = foldl((h, y) -> fingerprint(y, h), x; init = seed)
+fingerprint(x, seed) = hash(x, seed)
+
 function measure(name, build)
     try
-        operation, count = build()
+        operation, count, model = build()
         operation()
         samples = [@timed(operation()) for _ = 1:SAMPLES]
         seconds = sort!(map(sample -> sample.time, samples))[(end+1)÷2]
         megabytes = minimum(sample -> sample.bytes, samples) / 1e6
-        println((; name, count, ms = 1e3 * seconds, us = 1e6 * seconds / count, megabytes))
+        digest = string(fingerprint(state(model), UInt(0)); base = 16)
+        println((; name, count, ms = 1e3 * seconds, us = 1e6 * seconds / count, megabytes, digest))
         show_profile(name, operation)
     catch err
         println((; name), " refused: ", first(split(sprint(showerror, err), '\n')))
