@@ -26,6 +26,32 @@ _yp_current_arrays(witness::_YeePMLCurrentWitness) = (witness.opening..., witnes
 _yp_current_work(::Nothing) = (zero(_YeeLayerQ), zero(_YeeLayerQ))
 _yp_current_work(current::_YeePMLCurrent) = (current.last_work, current.total_work)
 
+# One staggered sample of an axis for one stage. `exact` multiplies the stored
+# difference and memory in the field row, then in the memory row, and `words` holds
+# the double-word images. With decay = delta*(lambda/kappa+alpha)/2 and
+# drive = delta*lambda/kappa^2, the trapezoid of
+# psi_dot = -(lambda/kappa+alpha)*psi - (lambda/kappa^2)*X with X frozen gives
+# psi1 = ((1-decay)*psi0 - drive*X)/(1+decay) and the mean X/kappa + (psi0+psi1)/2.
+struct _YeePMLEntry
+    exact::NTuple{4,_YeeLayerQ}
+    words::NTuple{4,_DoubleFloat64}
+    stretch::_YeeLayerQ
+    stretched::Bool
+    # Products of the field sum with the differences, later scaled by `stretch`.
+    exchange::_ExactProductSum
+end
+
+# The multipliers of one kind of stage. The configuration of a model fixes them, so they are built
+# once. Samples outside every layer share one entry, whose difference multiplier also serves the
+# vacuum rows. `idle` stands for a suppressed axis.
+struct _YeePMLStage{D}
+    delta::_YeeLayerQ
+    vacuum::NTuple{D,NTuple{2,Vector{Bool}}}
+    entries::NTuple{D,NTuple{2,Vector{_YeePMLEntry}}}
+    idle::_YeePMLEntry
+    words::NTuple{3,_DoubleFloat64}
+end
+
 """
     YeePML(vacuum::MaxwellVacuum; dt, cells, peak_rate, profile=:quadratic,
            kappa_peak=nothing, alpha_peak=nothing, prescribed_current=false)
@@ -73,6 +99,7 @@ mutable struct YeePML{D,T}
     _axis_rate::NTuple{D,Tuple{Vector{_YeeLayerQ},Vector{_YeeLayerQ}}}
     _axis_kappa::NTuple{D,Tuple{Vector{_YeeLayerQ},Vector{_YeeLayerQ}}}
     _axis_alpha::NTuple{D,Tuple{Vector{_YeeLayerQ},Vector{_YeeLayerQ}}}
+    const _stages::NTuple{2,_YeePMLStage{D}} # magnetic, then electric
     const busy::Threads.Atomic{Bool}
     phase::Symbol
     initialized::Bool
@@ -314,8 +341,13 @@ function YeePML(
     _yp_mode()
     h, widths, peaks, kappas, alphas =
         _yp_config(vacuum.g, dt, cells, peak_rate, profile, kappa_peak, alpha_peak)
-    kappa_tables, alpha_tables = _yp_axis_tables(vacuum.g, widths, kappas, alphas, profile)
-    z = zero(_YeeLayerQ)
+    rate_tables = _yee_profile_axis_cache(vacuum.g, widths, peaks, profile, one(_YeeLayerQ))
+    tables = (rate_tables, _yp_axis_tables(vacuum.g, widths, kappas, alphas, profile)...)
+    z, duration, c2 = zero(_YeeLayerQ), _exact_rational(h), _exact_rational(vacuum.c)^2
+    stages = (
+        _yp_stage(vacuum.g, -one(_YeeLayerQ), duration / 2, tables),
+        _yp_stage(vacuum.g, c2, duration, tables),
+    )
     model = YeePML(
         vacuum,
         h,
@@ -327,9 +359,8 @@ function YeePML(
         prescribed_current,
         _yp_make_memory(vacuum.g, widths),
         _yp_make_memory(vacuum.g, widths),
-        _yee_profile_axis_cache(vacuum.g, widths, peaks, profile, one(_YeeLayerQ)),
-        kappa_tables,
-        alpha_tables,
+        tables...,
+        stages,
         Threads.Atomic{Bool}(false),
         :uninitialized,
         false,
@@ -525,21 +556,6 @@ function _yp_double_word(exact::_YeeLayerQ)
     return (high, iszero(low) && !iszero(rest) ? nextfloat(0.0) : low)
 end
 
-# One staggered sample of an axis for one stage. `exact` multiplies the stored
-# difference and memory in the field row, then in the memory row, and `words` holds
-# the double-word images. With decay = delta*(lambda/kappa+alpha)/2 and
-# drive = delta*lambda/kappa^2, the trapezoid of
-# psi_dot = -(lambda/kappa+alpha)*psi - (lambda/kappa^2)*X with X frozen gives
-# psi1 = ((1-decay)*psi0 - drive*X)/(1+decay) and the mean X/kappa + (psi0+psi1)/2.
-struct _YeePMLEntry
-    exact::NTuple{4,_YeeLayerQ}
-    words::NTuple{4,_DoubleFloat64}
-    stretch::_YeeLayerQ
-    stretched::Bool
-    # Products of the field sum with the differences, later scaled by `stretch`.
-    exchange::_ExactProductSum
-end
-
 function _yp_entry(beta, delta, dx, lambda, kappa, alpha)
     decay = delta * (lambda / kappa + alpha) / 2
     drive = delta * lambda / kappa^2
@@ -560,26 +576,23 @@ function _yp_entry(beta, delta, dx, lambda, kappa, alpha)
     )
 end
 
-# Samples outside every layer share one entry, whose difference multiplier also
-# serves the vacuum rows. `idle` stands for a suppressed axis.
-function _yp_stage_entries(model::YeePML{D}, beta, delta, vacuum) where {D}
+function _yp_stage(g::YeeGrid{D}, beta, delta, tables) where {D}
     z, o = zero(_YeeLayerQ), one(_YeeLayerQ)
+    vacuum = _yp_vacuum_axes(tables...)
     entries = ntuple(Val(D)) do d
-        dx = _exact_rational(model.inner.g.dx[d])
+        dx = _exact_rational(g.dx[d])
         outside = _yp_entry(beta, delta, dx, z, o, z)
         ntuple(Val(2)) do slot
-            rate, kappa, alpha = model._axis_rate[d][slot],
-            model._axis_kappa[d][slot],
-            model._axis_alpha[d][slot]
+            rate, kappa, alpha = map(table -> table[d][slot], tables)
             map(eachindex(rate)) do i
                 vacuum[d][slot][i] ? outside : _yp_entry(beta, delta, dx, rate[i], kappa[i], alpha[i])
             end
         end
     end
     words = ntuple(Val(3)) do d
-        d > D ? (0.0, 0.0) : _yp_double_word(beta * delta / _exact_rational(model.inner.g.dx[d]))
+        d > D ? (0.0, 0.0) : _yp_double_word(beta * delta / _exact_rational(g.dx[d]))
     end
-    return entries, _yp_entry(z, delta, o, z, o, z), words
+    return _YeePMLStage{D}(delta, vacuum, entries, _yp_entry(z, delta, o, z, o, z), words)
 end
 
 @inline _yp_round_interval(::Type{Float64}, value, low, high) =
@@ -674,11 +687,10 @@ end
     return (a[indices[1]], a[indices[2]])
 end
 
-function _yp_vacuum_axes(model::YeePML{D}) where {D}
+function _yp_vacuum_axes(rates::NTuple{D,Any}, kappas, alphas) where {D}
     return ntuple(Val(D)) do d
         ntuple(Val(2)) do slot
-            rate, kappa, alpha =
-                model._axis_rate[d][slot], model._axis_kappa[d][slot], model._axis_alpha[d][slot]
+            rate, kappa, alpha = rates[d][slot], kappas[d][slot], alphas[d][slot]
             Bool[iszero(rate[i]) && isone(kappa[i]) && iszero(alpha[i]) for i in eachindex(rate)]
         end
     end
@@ -722,18 +734,18 @@ function _yp_stage!(
     out_memory,
     old_memory,
     model::YeePML{D,T},
-    delta,
     c2,
     volume,
     electric,
     impulse = nothing,
 ) where {D,T}
     g = model.inner.g
-    beta = electric ? c2 : -one(_YeeLayerQ)
     # A prescribed impulse enters the same rounding, so driven rows stay rational.
     certified = impulse === nothing
-    vacuum = _yp_vacuum_axes(model)
-    entries, idle, words = _yp_stage_entries(model, beta, delta, vacuum)
+    (; delta, vacuum, entries, idle, words) = model._stages[electric ? 2 : 1]
+    for axis in entries, samples in axis, entry in samples
+        entry.stretched && _reset_product_sum!(entry.exchange)
+    end
     memories = _ExactProductSum()
     for c = 1:3
         ja, jb = mod1(c + 1, 3), mod1(c + 2, 3)
@@ -836,8 +848,6 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
             ))
             _yp_has_transverse_impulse(impulse) || (impulse = nothing)
         end
-        duration = _exact_rational(h)
-        half = duration / 2
         c2 = _exact_rational(inner.c)^2
         volume = prod(_exact_rational, inner.g.dx)
         previous_phase = model.phase
@@ -854,7 +864,6 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
                     staged.B,
                     memory.B,
                     model,
-                    half,
                     c2,
                     volume,
                     false,
@@ -866,7 +875,6 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
                     staged.E,
                     memory.E,
                     model,
-                    duration,
                     c2,
                     volume,
                     true,
@@ -879,7 +887,6 @@ function _yp_step!(model::YeePML{D,T}, dt::Real, impulse) where {D,T}
                     staged.B,
                     staged.B,
                     model,
-                    half,
                     c2,
                     volume,
                     false,
