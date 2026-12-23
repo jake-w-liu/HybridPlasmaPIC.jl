@@ -28,7 +28,17 @@ const CASES = [
     LayerCase("oblique-pml-te", :pml; geometry = :slab, transverse_mode = 2),
     LayerCase("oblique-cpml-te", :cpml; geometry = :slab, transverse_mode = 2),
     LayerCase("oblique-cpml-tm", :cpml; geometry = :slab, transverse_mode = 2, polarization = :tm),
+    LayerCase("oblique-pml-tm", :pml; geometry = :slab, transverse_mode = 2, polarization = :tm),
     LayerCase("oblique-cpml-low-angle", :cpml; geometry = :slab, transverse_mode = 1),
+    LayerCase("oblique-cpml-steep", :cpml; geometry = :slab, transverse_mode = 3),
+    LayerCase(
+        "oblique-cpml-te-coarse",
+        :cpml;
+        geometry = :slab,
+        transverse_mode = 2,
+        resolution = 8,
+    ),
+    LayerCase("oblique-cpml-te-fine", :cpml; geometry = :slab, transverse_mode = 2, resolution = 32),
     LayerCase(
         "corner-conductive",
         :conductive;
@@ -39,6 +49,7 @@ const CASES = [
     ),
     LayerCase("corner-pml", :pml; geometry = :corner, resolution = 8, depth = 1.5),
     LayerCase("corner-cpml", :cpml; geometry = :corner, resolution = 8, depth = 1.5),
+    LayerCase("corner-cpml-fine", :cpml; geometry = :corner, resolution = 16, depth = 1.5),
 ]
 
 # Resident memory from Linux, or missing on other systems.
