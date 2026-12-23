@@ -183,7 +183,42 @@ joint_conduction() = face_heat(
     ),
 )
 
+# Warm electrons and ions between two plates with transverse fields. The cost per particle should
+# not depend on their number.
+function bounded_yee(count; options...)
+    cells, L = 16, 8.0
+    electrons, ions = map(((-1.0, 1.0, 1.0, 1), (1.0, 25.0, 0.2, 2))) do (q, m, speed, seed)
+        plasma(Val(1), count, (L,); q, m, speed, seed)
+    end
+    shape = YeeTriangularCloud(L / cells)
+    st = YeeElectromagneticPIC(YeeGrid((cells,), (L,)); shape, c = 4, options...)
+    st.fields.B[2] .= 1 / 8
+    species = [electrons, ions]
+    init!(st, species)
+    return () -> step!(st, species, 1 / 64), 2count, (st.fields.E, st.fields.B, species)
+end
+specular_yee() = bounded_yee(256; particle_boundary = :specular, max_wall_contacts = 4)
+specular_yee_many() = bounded_yee(2048; particle_boundary = :specular, max_wall_contacts = 4)
+function open_yee()
+    source(population, side, m) = (;
+        population,
+        side,
+        flux = sqrt(1 / (2pi * m)),
+        weight = 1 / 32,
+        temperature = (1.0, 1.0, 1.0),
+    )
+    masses = (1.0, 25.0)
+    sources = Tuple(source(s, side, masses[s]) for s = 1:2 for side in (:left, :right))
+    thermal_inflow = (; seed = 1, max_births = 64, sources)
+    particle_boundary, capture_newborns, max_drift_captures = :open, true, 64
+    options = (; particle_boundary, capture_newborns, max_drift_captures, thermal_inflow)
+    return bounded_yee(256; options...)
+end
+
 const CASES = (;
+    specular_yee,
+    specular_yee_many,
+    open_yee,
     solid_hall,
     solid_hybrid,
     solid_electrostatic,
@@ -219,6 +254,7 @@ end
 # The state as this version of the package can report it, without its scratch arrays.
 state(ps::Union{ParticleSet,GyrocentreSet}) = [getfield(ps, i) for i = 1:nfields(ps)]
 state(species::AbstractVector) = map(state, species)
+state(parts::Tuple) = parts
 state(st::ToroidalSolidHall) = toroidal_solid_hall_fields(st)[(:poloidal_flux, :toroidal_flux)]
 state(st::ToroidalSolidHybridPIC) =
     toroidal_solid_hybrid_snapshot(st)[(:poloidal_flux, :toroidal_flux, :ions)]
