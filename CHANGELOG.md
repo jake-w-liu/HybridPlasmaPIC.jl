@@ -729,6 +729,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- The strain work of evolving gyrotropic electrons no longer gets longer with every step, in
+  memory and in checkpoints. Each cell enters it with about 100 bits.
+  [Gyrotropic electrons](docs/EVOLVING_GYROTROPIC_ELECTRONS.md)
+
 - An ion of the adaptive Yee hybrid that turns back at a jump of the electric field no longer
   stops the run with "did not converge within its iteration limit". Its orbit equation is solved
   by a quasi-Newton iteration. Checkpoints name this solver, and older files are refused.
@@ -840,6 +844,14 @@ records which capabilities have test and CI evidence, and the
   arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 ### Changed
+
+- Models that round each formula once are faster, because they use exact fractions only where a
+  rounding is uncertain. A step of the implicit hybrid is 25 times faster. A step of the
+  distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the electrons.
+  The hybrid model of the solid torus is 4 times faster, and slab gyrokinetics is 6 times faster
+  because its gather no longer allocates memory for each marker. The implicit, distributed and
+  slab models gave the same bits before and after.
+  [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
   corner and 18 times faster on 64 cells, and it allocates about a tenth of the memory. The exact

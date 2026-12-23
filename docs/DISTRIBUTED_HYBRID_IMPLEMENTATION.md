@@ -277,7 +277,8 @@ toward the cap if the tensor gives it a nonzero transverse flux.
 The native divergence is `-Σ_i D_i q_odd,i + Σ_i N_i q_nyquist,i`. Its exact
 global mean is removed before the pressure-rate rounding, so the conductive
 heat adds zero global electron internal energy. The code evaluates
-`Σ (heat/Θ)` from this projected heat and the original stored quotients.
+`Σ (heat/Θ)` from this projected heat and the original stored quotients,
+with about 100 bits for the term of each cell.
 Each stage requires this global bracket to be nonnegative. The pressure
 must be positive everywhere or zero everywhere. Uniform temperature produces
 zero heat, and the wholly cold state uses no reciprocal temperature.
