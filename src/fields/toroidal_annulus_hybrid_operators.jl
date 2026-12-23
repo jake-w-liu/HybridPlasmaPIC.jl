@@ -294,18 +294,16 @@ end
             _tah_components(section.primal, turn, map(number, electric))
         end
     end
-    normal = only(
-        _tah_settle(T, context) do number
-            section, turn = _tah_node(metric, number, I)
-            field = map(number, electric)
-            _tah_orthogonal(mesh) && return (_tah_components(section.primal, turn, field)[1],)
-            # For a shaped contact the reciprocal radial direction is normal to the wall.
-            # Preserve the actual normal E component.
-            radial, vertical = section.dual[1]
-            along = _tah_components(section.dual, turn, field)[1]
-            (along / (radial * radial + vertical * vertical),)
-        end,
-    )
+    normal = only(_tah_settle(T, context) do number
+        section, turn = _tah_node(metric, number, I)
+        field = map(number, electric)
+        _tah_orthogonal(mesh) && return (_tah_components(section.primal, turn, field)[1],)
+        # For a shaped contact the reciprocal radial direction is normal to the wall.
+        # Preserve the actual normal E component.
+        radial, vertical = section.dual[1]
+        along = _tah_components(section.dual, turn, field)[1]
+        (along / (radial * radial + vertical * vertical),)
+    end)
     return (normal, zero(T), zero(T))
 end
 
@@ -453,11 +451,9 @@ function _tah_pressure_rate!(rate, st, f, targets, heating, metric)
     choose(::_ExactNumber, exact, bounded) = exact
     choose(::_BoundedNumber, exact, bounded) = bounded
     for I in CartesianIndices(rate)
-        divergence = only(
-            _tah_settle(T, "annular electron divergence") do number
-                (number(w.divue[I]) / _tah_node(metric, number, I)[1].J,)
-            end,
-        )
+        divergence = only(_tah_settle(T, "annular electron divergence") do number
+            (number(w.divue[I]) / _tah_node(metric, number, I)[1].J,)
+        end)
         w.divue[I] = divergence
         electron, gradient = _tah_stored(f.ue, I), _tah_stored(f.gradp, I)
         inflow = _tah_inflow(mesh, I, w.U[1][I])

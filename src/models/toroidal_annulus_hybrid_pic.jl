@@ -1401,8 +1401,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             metric,
             bath_end,
         )
-        after =
-            _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe, metric)
+        after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe, metric)
         report = _tah_step_report(
             time,
             count,

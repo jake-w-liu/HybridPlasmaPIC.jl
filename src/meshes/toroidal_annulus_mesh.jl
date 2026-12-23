@@ -199,11 +199,8 @@ end
     area = along[1] * around[2] - along[2] * around[1]
     step = hu * area
     primal = (along, (hu * around[1], hu * around[2]), hv)
-    dual = (
-        (around[2] / area, -(around[1] / area)),
-        (-(along[2] / step), along[1] / step),
-        unit / hv,
-    )
+    dual =
+        ((around[2] / area, -(around[1] / area)), (-(along[2] / step), along[1] / step), unit / hv)
     product(a, b) = a[1] * b[1] + a[2] * b[2]
     mixed, square = hu * product(along, around), hu * hu * product(around, around)
     tensor = (product(along, along), mixed, square, hv * hv)
@@ -592,17 +589,13 @@ end
     0 <= xi <= mesh.L[1] || throw(ArgumentError("annular logical radius is outside [0,ell]"))
     su, cu = _tah_trig(u)
     sv, cv = _tah_trig(v)
-    r = only(
-        _tah_settle(T, "annular particle radius") do number
-            (number(mesh.r_inner) + number(xi),)
-        end,
-    )
-    R = only(
-        _tah_settle(T, "annular particle major coordinate"; preserve_nonzero = true) do number
-            _, cosine = _tah_direction(number, mesh, su, cu)
-            (_tah_major_coordinate(mesh, r, cosine, number),)
-        end,
-    )
+    r = only(_tah_settle(T, "annular particle radius") do number
+        (number(mesh.r_inner) + number(xi),)
+    end)
+    R = only(_tah_settle(T, "annular particle major coordinate"; preserve_nonzero = true) do number
+        _, cosine = _tah_direction(number, mesh, su, cu)
+        (_tah_major_coordinate(mesh, r, cosine, number),)
+    end)
     r > 0 && R > 0 || throw(ArgumentError("annular point is singular"))
     return r, R, (su, cu), (sv, cv)
 end
