@@ -44,6 +44,9 @@ function _flux_refine(spectrum)
     return real.(ifft!(fine)) .* _FLUX_REFINEMENT^2
 end
 
+_flux_laplacian(mesh, field) =
+    real.(ifft!(fft(field) .* (-1 .* (mesh.kx .^ 2 .+ transpose(mesh.ky) .^ 2))))
+
 # The vertex of the parabola through three points, as an offset in cells, and its value.
 function _flux_vertex(left, middle, right)
     slope, curvature = (right - left) / 2, right - 2middle + left
@@ -119,15 +122,16 @@ function _flux_history(p)
     steps * p.dt ≈ p.duration || error("the duration must be a whole number of steps")
     mesh, cell = _FluxMesh(p.cells, grid.L), prod(grid.dx)
     fields, rows = state.fields, NamedTuple[]
-    # Ohmic heat of the electrons. The ions feel the whole field here, so the resistive force
-    # also works on them, and the electrons get only the part of their own current.
+    # Heat of the electrons from resistivity and hyperresistivity. The ions feel the whole field
+    # here, so its dissipative part also works on them, and the electrons get only the part of
+    # their own current.
     heat() =
-        p.eta *
-        cell *
-        sum(
-            sum(fields.J[c][I] * (fields.J[c][I] - fields.n[I] * fields.ui[c][I]) for c = 1:3) for
-            I in eachindex(fields.n)
-        )
+        cell * sum(1:3) do c
+            J = fields.J[c]
+            force = p.eta .* J
+            iszero(p.eta_h) || (force .-= p.eta_h .* _flux_laplacian(mesh, J))
+            sum(force .* (J .- fields.n .* fields.ui[c]))
+        end
     function mode_power()
         amplitude = fft(fields.B[2], 1)
         return sum(abs2, @view amplitude[2, :])

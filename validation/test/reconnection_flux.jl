@@ -11,7 +11,10 @@ include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "flux_law.jl"))
     Bx = grid((x, y) -> q * cos(q * (y - s)) * (δ * cos(k * (x - r)) - 1))
     By = grid((x, y) -> k * δ * sin(q * (y - s)) * sin(k * (x - r)))
     A = grid((x, y) -> sin(q * (y - s)) * (δ * cos(k * (x - r)) - 1))
-    points = _flux_points(_FluxMesh(n, (Lx, Ly)), Bx, By, 3A)
+    mesh = _FluxMesh(n, (Lx, Ly))
+    wave = grid((x, y) -> cos(k * x) * sin(2q * y))
+    @test _flux_laplacian(mesh, wave) ≈ -(k^2 + 4q^2) * wave
+    points = _flux_points(mesh, Bx, By, 3A)
     @test points.flux ≈ 2δ rtol = 1e-4
     # The current is -∇²A. Slopes over one fine cell leave errors below 0.3 percent.
     @test points.current ≈ 2δ * (k^2 + q^2) rtol = 3e-3
