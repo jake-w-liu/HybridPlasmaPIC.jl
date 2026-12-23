@@ -877,7 +877,8 @@ records which capabilities have test and CI evidence, and the
   conductivity and 600 times with separate ones along and across the field, on 256 cells.
   Particles between Yee plates are 11 to 20 times faster, and 7 times in the longitudinal model.
   That model is another 3.5 times faster with plates that absorb or reflect, and twice as fast in
-  steps with a contact.
+  steps with a contact. A step between conducting layers is 30 times faster. Its losses per face
+  now split overlapping layers by rounded shares, and checkpoints with the earlier split are refused.
   With 4096 markers between open plates a step is another 3 times faster. A step with absorbing
   layers takes about a third of its earlier time and a quarter of its allocations.
   All of them except the solid torus gave the same bits before and after. Checkpoints of the

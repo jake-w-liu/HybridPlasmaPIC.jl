@@ -393,10 +393,10 @@ function _yee_layer_damp!(
     destination,
     original,
     model::YeeConductiveLayer{D},
-    face_loss = nothing,
+    rates,
+    face_loss,
 ) where {D}
     nearest = _boris_accuracy_mode()
-    rates = map(pair -> map(table -> map(_PreparedRational, table), pair), model._axis_r)
     half_volume = prod(_exact_rational, model.inner.g.dx) / 2
     for (electric, outputs, inputs) in
         ((true, destination.E, original.E), (false, destination.B, original.B))
@@ -500,8 +500,9 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
             active = any(pair -> any(rate -> !_particle_stored_zero(rate), pair), model.peak_rate)
             face_loss = model.face_accounting ? fill(zero(_YeeLayerQ), 2, D) : nothing
             before = active ? model._predamped : inner.fields
+            rates = map(pair -> map(table -> map(_PreparedRational, table), pair), model._axis_r)
             if active
-                _yee_layer_damp!(before, inner.fields, model, face_loss)
+                _yee_layer_damp!(before, inner.fields, model, rates, face_loss)
             end
             before_energy = active ? _yee_layer_energy(before, inner) : original_energy
             candidate = inner._candidate
@@ -511,7 +512,7 @@ function _yee_layer_step!(model::YeeConductiveLayer{D,T}, dt::Real, impulse) whe
                 impulse === nothing ? zero(_YeeLayerQ) :
                 _yee_source_work_rational(before.E, candidate.E, impulse, inner.g.dx[1])
             if active
-                _yee_layer_damp!(candidate, candidate, model, face_loss)
+                _yee_layer_damp!(candidate, candidate, model, rates, face_loss)
             end
             final_energy = active ? _yee_layer_energy(candidate, inner) : middle_energy
             loss = (original_energy - before_energy) + (middle_energy - final_energy)
