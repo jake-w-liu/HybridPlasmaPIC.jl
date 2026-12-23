@@ -338,5 +338,7 @@ end
             mixed(:specular; wall_temperature = (hot, REST, REST)),
         "requires rough, thermal or sheath material" =>
             mixed(:specular; wall_velocity = (moving, REST, REST)),
+        "requires rough, thermal or sheath material" =>
+            mixed(:specular; wall_velocity = (reverse(moving), REST, REST)),
     )
 end
