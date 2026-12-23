@@ -54,6 +54,27 @@ struct _AycTetrahedron
     end
 end
 
+# The numbers of a tetrahedron that a gather uses, with bounds of their errors.
+struct _AycCertified
+    points::NTuple{4,NTuple{3,_BoundedDouble}}
+    volume::_BoundedDouble
+    gradients::NTuple{3,NTuple{3,_BoundedDouble}}
+    edges::NTuple{6,Vector{Pair{Int,_BoundedDouble}}}
+    magnetic::NTuple{4,Vector{Pair{Int,_BoundedDouble}}}
+
+    function _AycCertified(tet::_AycTetrahedron)
+        vectors(rows) = map(row -> map(_bounded, row), rows)
+        sparse(rows) = map(row -> [id => _bounded(weight) for (id, weight) in row], rows)
+        return new(
+            vectors(tet.points),
+            _bounded(tet.volume),
+            vectors(tet.gradients),
+            sparse(tet.edges),
+            sparse(tet.magnetic),
+        )
+    end
+end
+
 # A point as integers over one positive denominator, which is the fourth entry.
 function _ayc_homogeneous(point::_AdaptiveYeePoint)
     integers, unit = _common_integers(point)
@@ -82,12 +103,15 @@ struct AdaptiveYeeCoupling{T<:Union{Float32,Float64}}
     mesh::CartesianAMRHierarchy{3,T}
     topology::AdaptiveYeeTopology{T}
     tetrahedra::Vector{Vector{_AycTetrahedron}}
+    certified::Vector{Vector{_AycCertified}}
 
     function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T}) where {T}
         _camr_validate(mesh)
         owned = _camr_rebuild(mesh)
         topology = AdaptiveYeeTopology(owned)
-        return new{T}(owned, topology, _ayc_tetrahedra(owned, topology))
+        tetrahedra = _ayc_tetrahedra(owned, topology)
+        certified = [map(_AycCertified, fan) for fan in tetrahedra]
+        return new{T}(owned, topology, tetrahedra, certified)
     end
 end
 
@@ -289,7 +313,7 @@ end
 function _ayc_barycentric(tet, point)
     offset = map(-, point, tet.points[1])
     b, c, d = map(gradient -> _ayc_dot(gradient, offset), tet.gradients)
-    return (1 - b - c - d, b, c, d)
+    return (one(eltype(offset)) - b - c - d, b, c, d)
 end
 
 function _ayc_locate(coupling, point, wall_trace)
@@ -301,16 +325,29 @@ function _ayc_locate(coupling, point, wall_trace)
     return _camr_locate(mesh, point; trace = wall_trace)
 end
 
-function _ayc_point_tetrahedron(coupling, point; wall_trace = false)
+# The leaf of a point and the place of its tetrahedron in the fan of that leaf.
+function _ayc_point_place(coupling, point, wall_trace)
     leaf = _ayc_locate(coupling, point, wall_trace)
     integers = _ayc_homogeneous(point)
     value, product = BigInt(0), BigInt(0)
-    for tet in coupling.tetrahedra[leaf]
+    for (place, tet) in enumerate(coupling.tetrahedra[leaf])
         all(plane -> _ayc_plane_value!(value, product, plane, integers) >= 0, tet.planes) &&
-            return tet, _ayc_barycentric(tet, point)
+            return leaf, place
     end
     throw(ArgumentError("adaptive Yee endpoint has no containing fan tetrahedron"))
 end
+
+function _ayc_point_tetrahedron(coupling, point; wall_trace = false)
+    leaf, place = _ayc_point_place(coupling, point, wall_trace)
+    tet = coupling.tetrahedra[leaf][place]
+    return tet, _ayc_barycentric(tet, point)
+end
+
+# Both fields at a point of a tetrahedron, all in exact or all in certified numbers.
+_ayc_point_fields(tet, point, electric, magnetic) = (
+    _ayc_electric(tet, _ayc_barycentric(tet, point), electric),
+    _ayc_magnetic(tet, point, magnetic),
+)
 
 function _ayc_nodal_charge!(out, coupling, point, charge; wall_trace = false)
     tet, barycentric = _ayc_point_tetrahedron(coupling, point; wall_trace)
@@ -428,7 +465,7 @@ end
 function _ayc_electric_from_local_edges(tet, weights, local_edges)
     gradients = _ayc_gradients(tet)
     return ntuple(Val(3)) do d
-        component = zero(_CompositeQ)
+        component = zero(eltype(local_edges))
         for ((i, j), edge) in zip(_AYC_TETRA_EDGES, local_edges)
             component += edge * (weights[i] * gradients[j][d] - weights[j] * gradients[i][d])
         end

@@ -1,6 +1,6 @@
 # Charges, currents and fields of point particles on a refined box. This file also covers
 # `src/coupling/adaptive_yee_magnetic.jl`.
-using HybridPlasmaPIC, Test, Main.TestSupport
+using HybridPlasmaPIC, Random, Test, Main.TestSupport
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("../support/adaptive_maxwell.jl")
@@ -112,4 +112,27 @@ end
         "does not close exact nodal continuity" =>
             () -> AdaptiveYeeCurrent(topology, charge, charge, impulse),
     )
+end
+
+@testset "Certified fields and kicks agree with exact ones in $T" for T in (Float32, Float64)
+    coupling = AdaptiveYeeCoupling(box(; periodic = PERIODIC))
+    (; topology) = coupling
+    e = [Q(mod(5i, 13) - 6, 8) for i in eachindex(topology.edges)]
+    b = [Q(mod(7i, 11) - 5, 8) for i in eachindex(topology.faces)]
+    (; certified) = H._aep_kick_fields(e, b)
+    rng, factor, half = Xoshiro(7), Q(-3, 2), Q(1, 128)
+    for _ = 1:20
+        point = Q.(T.(topology.L) .* Tuple(rand(rng, T, 3)))
+        velocity = Tuple(randn(rng, T, 3))
+        leaf, place = H._ayc_point_place(coupling, point, false)
+        exact = H._ayc_point_fields(coupling.tetrahedra[leaf][place], point, e, b)
+        tet = coupling.certified[leaf][place]
+        bounded = H._ayc_point_fields(tet, map(H._bounded, point), certified...)
+        for (x, value) in zip((bounded[1]..., bounded[2]...), (exact[1]..., exact[2]...))
+            @test abs(sum(Q, x.value) - value) <= Q(x.error) <= 1 // big(2)^80
+        end
+        expected, _ = H._boris_kick_parts(Q.(velocity)..., exact[1]..., exact[2]..., factor, half)
+        kicked = H._boris_certified_kick(velocity, bounded..., H._bounded(factor), H._bounded(half))
+        @test kicked === T.(expected)
+    end
 end

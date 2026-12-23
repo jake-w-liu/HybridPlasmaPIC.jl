@@ -204,6 +204,24 @@ struct _BorisDDOps <: _ScalarOps end
 @inline _scalar_mul(::_BorisDDOps, a, b) = _boris_dd_lift(a) * _boris_dd_lift(b)
 @inline _scalar_div(::_BorisDDOps, a, b) = _boris_dd_lift(a) / _boris_dd_lift(b)
 
+# The same kick in numbers that know a bound of their error.
+struct _BorisBoundedOps <: _ScalarOps end
+@inline _boris_bounded_lift(a::_BoundedDouble) = a
+@inline _boris_bounded_lift(a::Integer) = _bounded(Float64(a))
+@inline _scalar_add(::_BorisBoundedOps, a, b) = _boris_bounded_lift(a) + _boris_bounded_lift(b)
+@inline _scalar_sub(::_BorisBoundedOps, a, b) = _boris_bounded_lift(a) - _boris_bounded_lift(b)
+@inline _scalar_mul(::_BorisBoundedOps, a, b) = _boris_bounded_lift(a) * _boris_bounded_lift(b)
+@inline _scalar_div(::_BorisBoundedOps, a, b) = _boris_bounded_lift(a) / _boris_bounded_lift(b)
+
+# The kicked velocity rounded once, or nothing where the exact numbers must decide.
+function _boris_certified_kick(v::NTuple{3,T}, E, B, factor, dt) where {T}
+    kicked, _ =
+        _boris_kick_parts(map(_bounded, v)..., E..., B..., factor, dt, _BorisBoundedOps())
+    rounded = map(x -> _bounded_round(T, x), kicked)
+    all(((value, certain),) -> certain && isfinite(value), rounded) || return nothing
+    return map(first, rounded)
+end
+
 @noinline function _boris_kick_dd(
     out::NTuple{3,T},
     vx::T,

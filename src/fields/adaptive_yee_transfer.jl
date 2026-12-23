@@ -19,7 +19,7 @@ function _ayt_values(values::AbstractVector, count)
 end
 
 _ayt_incidence_sum(row, values) =
-    sum(entry -> entry.second * values[entry.first], row; init = zero(_CompositeQ))
+    sum(entry -> entry.second * values[entry.first], row; init = zero(eltype(values)))
 
 # The same sum for every row of `rows`, whose signs are integers. It runs over integers, so each
 # row needs one greatest common divisor.

@@ -399,6 +399,11 @@ function _yee_particle_half_kick(
     factor::Rational{BigInt},
     half::Rational{BigInt},
 ) where {T}
+    if _boris_accuracy_mode()
+        fields = map(_bounded, E), map(_bounded, B)
+        kicked = _boris_certified_kick(v, fields..., _bounded(factor), _bounded(half))
+        kicked === nothing || return kicked
+    end
     exact, _ = _boris_kick_parts(map(_exact_rational, v)..., E..., B..., factor, half)
     return map(value -> _from_exact(T, value), exact)
 end

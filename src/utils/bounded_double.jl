@@ -113,6 +113,7 @@ end
 @inline Base.:/(a::_BoundedDouble, b::_BoundedDouble) = _bounded_div(a, b)
 @inline Base.abs(a::_BoundedDouble) = a.value[1] < 0 ? _bounded_neg(a) : a
 @inline Base.zero(::Type{_BoundedDouble}) = _BOUNDED_ZERO
+@inline Base.one(::Type{_BoundedDouble}) = _bounded(1.0)
 
 struct _BoundedNumber end
 @inline (::_BoundedNumber)(x) = _bounded(x)

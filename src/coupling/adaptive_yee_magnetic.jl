@@ -223,9 +223,8 @@ function _ayc_magnetic(tet, point, face_fluxes)
 end
 
 function _ayc_magnetic_from_local_flux(tet, point, flux)
-    return ntuple(3) do d
-        _ayc_magnetic_numerator(tet, point, flux, d) / (3 * tet.volume)
-    end
+    scale = tet.volume + tet.volume + tet.volume
+    return ntuple(d -> _ayc_magnetic_numerator(tet, point, flux, d) / scale, Val(3))
 end
 
 @inline _ayc_magnetic_numerator(tet, point, flux, d) =

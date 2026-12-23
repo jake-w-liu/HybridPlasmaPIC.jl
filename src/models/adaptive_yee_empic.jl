@@ -881,15 +881,22 @@ function _aep_kinetic_phase(step, delta)
     return nothing
 end
 
-function _aep_gather(coupling, e, b, point, wall_trace)
-    tet, weights = _ayc_point_tetrahedron(coupling, point; wall_trace)
-    return _ayc_electric(tet, weights, e), _ayc_magnetic(tet, point, b)
-end
+# The fields of a kick, also with bounds of their errors where those numbers may be used.
+_aep_kick_fields(e, b) =
+    (; exact = (e, b), certified = _boris_accuracy_mode() ? map.(_bounded, (e, b)) : nothing)
 
-function _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
+function _aep_kick(coupling, fields, point, velocity, factor, half, wall_trace)
     iszero(factor) && return velocity
-    electric, magnetic = _aep_gather(coupling, e, b, point, wall_trace)
-    result = _yee_particle_half_kick(velocity, electric, magnetic, factor, half)
+    leaf, place = _ayc_point_place(coupling, point, wall_trace)
+    if fields.certified !== nothing
+        tet = coupling.certified[leaf][place]
+        electric, magnetic = _ayc_point_fields(tet, map(_bounded, point), fields.certified...)
+        kicked =
+            _boris_certified_kick(velocity, electric, magnetic, _bounded(factor), _bounded(half))
+        kicked === nothing || return kicked
+    end
+    gathered = _ayc_point_fields(coupling.tetrahedra[leaf][place], point, fields.exact...)
+    result = _yee_particle_half_kick(velocity, gathered..., factor, half)
     all(isfinite, result) ||
         throw(ArgumentError("adaptive EMPIC Boris kick exceeds represented range"))
     return result
@@ -2103,6 +2110,7 @@ function _aep_begin_particles!(
         _pic_prepare_species_stages!(destination, source)
         [Int[] for _ in source]
     end
+    fields = _aep_kick_fields(e, b)
     impulse = _AycTotals(length(coupling.topology.edges))
     surface = _AycTotals(capture === nothing ? 0 : length(coupling.topology.vertices))
     half = h / 2
@@ -2111,7 +2119,7 @@ function _aep_begin_particles!(
             x = ntuple(d -> old.x[d][p], 3)
             point = map(_exact_rational, x)
             velocity = ntuple(d -> old.v[d][p], 3)
-            kicked = _aep_kick(coupling, e, b, point, velocity, factor, half, wall_trace)
+            kicked = _aep_kick(coupling, fields, point, velocity, factor, half, wall_trace)
             charge = _yee_macrocharge(old, p, Val(true))
             if removed !== nothing
                 capture === nothing &&
@@ -2265,6 +2273,7 @@ end
 function _aep_finish_particles!(model, source, destination, e, b, half, factors, removed)
     Q = _exact_rational
     change = zero(_CompositeQ)
+    fields = _aep_kick_fields(e, b)
     wall_trace = _aep_wall_trace(model)
     for (s, (old, next, factor)) in enumerate(zip(source, destination, factors))
         half_mass = Q(old.m) / 2
@@ -2280,7 +2289,7 @@ function _aep_finish_particles!(model, source, destination, e, b, half, factors,
             end
             point = ntuple(d -> Q(next.x[d][p]), 3)
             velocity = ntuple(d -> next.v[d][p], 3)
-            kicked = _aep_kick(model.coupling, e, b, point, velocity, factor, half, wall_trace)
+            kicked = _aep_kick(model.coupling, fields, point, velocity, factor, half, wall_trace)
             delta_speed_squared = zero(_CompositeQ)
             for d = 1:3
                 before, after = old.v[d][p], kicked[d]
@@ -2296,7 +2305,7 @@ function _aep_finish_particles!(model, source, destination, e, b, half, factors,
         for p = (length(old.weight)+1):length(next.weight)
             point = ntuple(d -> Q(next.x[d][p]), 3)
             velocity = ntuple(d -> next.v[d][p], 3)
-            kicked = _aep_kick(model.coupling, e, b, point, velocity, factor, half, wall_trace)
+            kicked = _aep_kick(model.coupling, fields, point, velocity, factor, half, wall_trace)
             for d = 1:3
                 next.v[d][p] = kicked[d]
             end
