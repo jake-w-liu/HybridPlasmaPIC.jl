@@ -13,7 +13,8 @@ records which capabilities have test and CI evidence, and the
 ### Added
 
 - `CoulombHybridModel` gives the resistivity `η₁ Z/T_e^{3/2}` of Coulomb collisions to each cell in
-  `HybridStepper` and `CAMCLStepper`. [Coulomb resistivity](docs/EVOLVING_ELECTRONS.md#coulomb-resistivity)
+  `HybridStepper` and `CAMCLStepper`, and optionally a viscosity to the electrons.
+  [Coulomb resistivity](docs/EVOLVING_ELECTRONS.md#coulomb-resistivity)
 - `ElectronIonThermalExchange(coulomb_log = :resistivity)` exchanges heat between ions and electrons
   at the rate that belongs to the resistivity of the model.
 - `PerpShock` takes the heat diffusivity of its electron energy equation as `κe`, and `LeroyBoundary`

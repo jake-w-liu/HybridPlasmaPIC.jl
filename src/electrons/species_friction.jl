@@ -33,6 +33,7 @@ mutable struct _SpeciesFriction{D,T}
     ratio::Vector{T}                          # q_s in units of the largest charge
     top::T                                    # the largest charge
     drag::T                                   # max(q_s²/m_s) / min(q_s)
+    lightness::T                              # max(q_s/m_s)
     density::Vector{Array{T,D}}               # q_s n_s of the last deposited moments
     flux::Vector{NTuple{3,Array{T,D}}}        # q_s n_s u_s
     current::NTuple{3,Array{T,D}}             # Γ
@@ -43,6 +44,7 @@ mutable struct _SpeciesFriction{D,T}
     recoil::Vector{NTuple{3,Array{T,D}}}      # R_s that belongs to the carried E
     saved::Vector{NTuple{3,Array{T,D}}}
     saved_resistivity::Array{T,D}
+    viscosity::Union{Nothing,_ElectronViscosity{D,T}}
 end
 
 function _SpeciesFriction{D,T}(
@@ -50,12 +52,14 @@ function _SpeciesFriction{D,T}(
     field = ntuple(_ -> zeros(T, n), 3),
     recoil = NTuple{3,Array{T,D}}[],
     coulomb = false,
+    viscous = false,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, n), 3)
     count = length(recoil)
     return _SpeciesFriction{D,T}(
         T[],
         one(T),
+        zero(T),
         zero(T),
         [zeros(T, n) for _ = 1:count],
         [vector() for _ = 1:count],
@@ -67,6 +71,7 @@ function _SpeciesFriction{D,T}(
         recoil,
         NTuple{3,Array{T,D}}[],
         zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
+        viscous ? _ElectronViscosity{D,T}(n) : nothing,
     )
 end
 
@@ -75,6 +80,7 @@ function _set_friction_species!(w::_SpeciesFriction{D,T}, species) where {D,T}
     w.top = top
     w.ratio = T[ps.q / top for ps in species]
     w.drag = maximum(ps -> ps.q / ps.m * ps.q, species) / minimum(ps -> ps.q, species)
+    w.lightness = maximum(ps -> ps.q / ps.m, species)
     return nothing
 end
 
@@ -99,7 +105,8 @@ function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{
     count = length(species)
     _rubs(st.model, T, count) || return nothing
     coulomb = st.model isa CoulombHybridModel
-    w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n; coulomb) : friction
+    viscous = !iszero(_viscosity(st.model))
+    w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n; coulomb, viscous) : friction
     _set_friction_species!(w, species)
     if count > length(w.recoil)
         if coulomb && !isempty(w.recoil)
@@ -218,6 +225,7 @@ function _find_resistivity!(
     p,
 ) where {D,T}
     c, unit, floor = model.closure, T(model.resistivity) * w.top, T(model.nfloor)
+    iszero(unit) && return nothing # Only the viscosity acts.
     lowest = typemax(T)
     @inbounds for I in eachindex(w.resistivity)
         Te = _transports_electrons(c) ? p[I] / n[I] : _closure_temperature(c, max(n[I], floor))
@@ -262,6 +270,7 @@ function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
                 w.heat
             )
     end
+    _add_viscous_heating!(rate, γ, w.viscosity)
     return nothing
 end
 

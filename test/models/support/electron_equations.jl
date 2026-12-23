@@ -61,13 +61,20 @@ function electrons(model, n, M, B, p; parts = [(1, n, M)])
     if model isa CoulombHybridModel
         Te = closure isa IsothermalElectrons ? fill(closure.Te, length(n)) : p[:, 1] ./ n
         k = model.resistivity * n ./ sqrt.(Te .^ 3)
+        # Viscous stress m*(S - 2/3*div(w)*I) with S = grad(w) + grad(w)', its force and its heat.
+        slope, m = stack(c -> gradient(w[:, c]), 1:3), model.viscosity
+        S(i, j) = slope[:, i, j] + slope[:, j, i] - (i == j) * 2 / 3 * divergence(w)
+        viscous = m * stack(c -> divergence(hcat(S(1, c), S(2, c))), 1:3) ./ n
+        viscous_heat = m * sum(slope[:, i, j] .* S(i, j) for i = 1:3, j = 1:3)
     else
         k = model.η * n .^ 2 ./ sum(q * r for (q, r, _) in parts)
+        viscous, viscous_heat = zero(w), zeros(length(n))
     end
     slips = [ifelse.(r .> 0, F ./ r - w, 0.0) for (_, r, F) in parts]
     drags = [k * q .* slip for ((q, _, _), slip) in zip(parts, slips)]
     friction = sum(r .* drag for ((_, r, _), drag) in zip(parts, drags)) ./ n
     friction_heat = sum(q * r .* k .* dots(s, s) for ((q, r, _), s) in zip(parts, slips))
+    friction_heat += viscous_heat
     if closure isa IsothermalElectrons
         force, rate = closure.Te * gradient(n), p
     elseif closure isa EvolvingCGLElectrons
@@ -87,7 +94,7 @@ function electrons(model, n, M, B, p; parts = [(1, n, M)])
         heating -= divergence(heat_flux(closure, p, T, B))
         rate = hcat(-dots(w, force) - g * p .* divergence(w) + (g - 1) * heating)
     end
-    E = crossed(B, w) - force ./ n
+    E = crossed(B, w) - force ./ n + viscous
     field = E + friction - model.ηH * (DX^2 + DY^2) * J
     pushes = [E + friction - drag for drag in drags]
     return (; J, w, E, field, pushes, force, rate, friction_heat)

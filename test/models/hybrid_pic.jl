@@ -98,7 +98,8 @@ peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
 # each species with the force -kappa*q^2*n_s*(u_s - u_e), where kappa = eta*n^2/sum(q^2*n_s), and
 # the species pull on the electrons with the opposite forces. The field -etaH*lap(J) pulls on each
 # charge alike. Only transport electrons are heated. The parameter `resistivity` belongs to Coulomb
-# collisions, for which eta = resistivity*Z/T^(3/2) with Z = sum(q^2*n_s)/n.
+# collisions, for which eta = resistivity*Z/T^(3/2) with Z = sum(q^2*n_s)/n. The viscosity m of the
+# electrons adds the field m*lap(u_e)/n, which also pushes the ions, and the heat m*|grad(u_e)|^2.
 function follow(
     ions,
     steps;
@@ -111,6 +112,7 @@ function follow(
     guide = 1.5,
     η = 0,
     resistivity = nothing,
+    viscosity = 0,
     ηH = 0,
     de2 = 0,
     nfloor = 0,
@@ -140,6 +142,7 @@ function follow(
         hall = im * guide * tension(hypot(guide, abs(b))) / density
         ideal = [-imag(conj(across) * b), im * (guide * across - along * b) + K * hall * b]
         drag = sum(ion.q * ion.n * R for (ion, R) in zip(ions, friction(us, b, p))) / charge
+        ideal += [0, -viscosity * K^2 * (across + K * b / density) / density]
         return (ideal + drag) ./ [1, 1 + de2 * K^2]
     end
     function both(us, b, p)
@@ -149,7 +152,8 @@ function follow(
     # The work of the friction on the electrons.
     function heat(us, b, p)
         rubbed = sum(ion.n * ion.q^2 * sum(abs2, s) for (ion, s) in zip(ions, slips(us, b)))
-        return ohmic(p) * rubbed / square + ηH * K^4 * abs2(b)
+        shear = K * (current(us)[2] + K * b) / density
+        return ohmic(p) * rubbed / square + ηH * K^4 * abs2(b) + viscosity * abs2(shear)
     end
     force, E = both(flow(x, v), b, p)
     last = substep = 0.0
@@ -201,6 +205,7 @@ tension(B) = 1 - (0.3 * 1.2^3 / B^2 - 0.1 * 1.2 * B) / B^2
 const LOSSES = (; η = 0.02, ηH = 0.003)
 const HEAVY = (; LOSSES..., de2 = 0.1)
 const COULOMB = (; resistivity = 0.005, ηH = 0.003)
+const VISCOUS = (; COULOMB..., viscosity = 0.004)
 const TENSOR, HEATED = CGLElectrons(0.1, 0.3, 1, 1), TransportElectrons(5 / 3)
 const CASES = (
     isothermal = (HybridStepper, THERMAL, BOTH, HEAVY, (;)),
@@ -208,10 +213,10 @@ const CASES = (
     floor = (HybridStepper, THERMAL, [PROTONS], (; nfloor = 2), (;)),
     CGL = (HybridStepper, TENSOR, BOTH, HEAVY, (; tension)),
     antenna = (driven, HEATED, BOTH, LOSSES, (; transport = true, drive = DRIVE)),
-    coulomb = (HybridStepper, THERMAL, BOTH, (; COULOMB..., de2 = 0.1), (;)),
-    coulomb_protons = (HybridStepper, HEATED, [PROTONS], COULOMB, (; transport = true)),
+    coulomb = (HybridStepper, THERMAL, BOTH, (; VISCOUS..., de2 = 0.1), (;)),
+    coulomb_protons = (HybridStepper, HEATED, [PROTONS], VISCOUS, (; transport = true)),
     coulomb_antenna = (driven, HEATED, BOTH, COULOMB, (; transport = true, drive = DRIVE)),
-    CAMCL_coulomb = (CAMCLStepper, THERMAL, [PROTONS], COULOMB, (; cyclic = true)),
+    CAMCL_coulomb = (CAMCLStepper, THERMAL, [PROTONS], VISCOUS, (; cyclic = true)),
     CAMCL = (CAMCLStepper, THERMAL, BOTH, HEAVY, (; cyclic = true)),
     CAMCL_2D = (CAMCLStepper, THERMAL, BOTH, (; HEAVY..., D = 2), (; cyclic = true)),
     CAMCL_floor = (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
@@ -264,8 +269,8 @@ end
         (HybridStepper, THERMAL, (; ηH = 0.1)),
         (HybridStepper, HEATED, LOSSES),
         (CAMCLStepper, THERMAL, LOSSES),
-        (HybridStepper, HEATED, COULOMB),
-        (CAMCLStepper, THERMAL, COULOMB),
+        (HybridStepper, HEATED, VISCOUS),
+        (CAMCLStepper, THERMAL, VISCOUS),
     )
         g = FourierGrid((n,), (LENGTH,))
         st = build(g, physics(closure; options...), TSC(), 0)
@@ -321,6 +326,13 @@ end
     load_checkpoint!(fresh, deepcopy(species), path)
     @test recommended_dt(fresh; NB = 100, Ω_ci = 1 / 100) == limit
 
+    # The smallest density is 0.6. The largest k is that of the last mode with a derivative, 3 K.
+    viscous, _ = plasma(HybridStepper, closure, [PROTONS]; resistivity = 0, viscosity = 9)
+    constant, _ = plasma(HybridStepper, closure, [PROTONS]; ηH = 4 / 3 * 9 / 0.6^2)
+    @test recommended_dt(viscous) ≈ recommended_dt(constant) rtol = 8eps()
+    drag = 4 / 3 * 9 * (3K)^2 / 0.6
+    @test recommended_dt(viscous; NB = 10^6, Ω_ci = 1e-6) ≈ 0.8 * 2 / drag rtol = 8eps()
+
     unstarted = HybridStepper(both.g, model(closure; resistivity = 9), CIC(), 0)
     charged = ParticleSet{1,Float64}(1; q = 2)
     cold, protons = plasma(HybridStepper, HEATED, [PROTONS]; resistivity = 9)
@@ -329,7 +341,8 @@ end
     check_inputs(
         "known after the start" => () -> recommended_dt(unstarted),
         "needs a collection for ions" => () -> init!(unstarted, charged),
-        "resistivity must be finite and positive" => () -> model(closure; resistivity = 0),
+        "resistivity must be finite and nonnegative" => () -> model(closure; resistivity = -1),
+        "needs a positive resistivity or viscosity" => () -> model(closure; resistivity = 0),
         "electron temperature must be finite" => () -> model(IsothermalElectrons(0); resistivity = 1),
         "needs isothermal, polytropic or scalar" =>
             () -> model(EvolvingElectrons(5 / 3); resistivity = 1),

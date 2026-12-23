@@ -265,7 +265,8 @@ For several ion species with resistivity, the step also stays below the limit `2
 friction, where `ν = η max(n) max(q²/m)/min(q)` contains the present charge density `n` and the
 extreme values of all species. More substeps do not raise this limit.
 With a [`CoulombHybridModel`](@ref) `η` is the largest value of the present state, so call this
-after [`init!`](@ref) and again when the electrons cool.
+after [`init!`](@ref) and again when the electrons cool. A viscosity `μ` counts as the
+hyperresistivity `4μ/(3 min(n)²)` and adds the rate `(4/3) μ k² max(q/m)/min(n)` to `ν`.
 """
 function recommended_dt(
     st::HybridStepper{D,T};
@@ -284,9 +285,9 @@ function recommended_dt(
         d_i,
         Ω_ci,
         η,
-        ηH = st.model.ηH,
+        ηH = st.model.ηH + _viscous_hyperresistivity(st),
     )
-    friction = _friction_rate(st.friction, st.fields.n, η)
+    friction = _friction_rate(st.friction, st.fields.n, η) + _viscous_rate(st)
     iszero(friction) || (magnetic = min(magnetic, safety * 2 / friction))
     result = _conduction_dt_down(T, magnetic)
     (result >= 2 * floatmin(T) && !iszero(result / NB)) || return zero(T)
@@ -848,6 +849,7 @@ end
         )
     end
     _add_friction_field!(st.Escr, f.J, st.friction)
+    _add_viscosity!(st.Escr, st.friction, st.model, st.fui, f.J, f.ninv, st.g)
     _apply_electron_inertia!(st.Escr, T(st.model.de2), st.g)   # E ← E/(1+d_e²k²) if de2>0
     # This bounded route repairs finite product-range events, not general
     # normal source rounding or FFT conditioning. CGL/inertia/hyper stay separate.
@@ -1109,6 +1111,7 @@ function _bpressure_rhs!(
     end
     _find_resistivity!(st, st.fn, ptrial)
     _add_friction_field!(st.Escr, f.J, st.friction)
+    _add_viscosity!(st.Escr, st.friction, st.model, st.fui, f.J, f.ninv, st.g)
     electron_velocity!(w.ue, st.fui, f.J, st.fn; nfloor = T(st.model.nfloor))
     heat = if iszero(_rk_conductivity(st.model.closure, T))
         nothing
@@ -1306,6 +1309,7 @@ end
     gradient!(f.gradp, ptrial, g)
     _ohm_Efield!(ideal, st.fui, Btrial, f.J, f.lapJ, f.gradp, f.ninv, zero(T), zero(T), g)
     _add_friction_field!(ideal, f.J, st.friction)
+    _add_viscosity!(ideal, st.friction, st.model, st.fui, f.J, f.ninv, g)
     for component in ideal
         _validate_pressure_finite(component, "transport ideal electric field")
     end
@@ -1589,8 +1593,11 @@ function _carried_ohms_law!(st)
         _carry_friction!(st.friction, common, st.fields.J, st.fields.n, st.model.η)
     end
     # The friction needs the field of the common law, to which transport adds this part last.
-    _transports_electrons(st.model.closure) &&
-        _add_friction_field!(st.fields.E, st.fields.J, st.friction)
+    if _transports_electrons(st.model.closure)
+        f = st.fields
+        _add_friction_field!(f.E, f.J, st.friction)
+        _add_viscosity!(f.E, st.friction, st.model, f.ui, f.J, f.ninv, st.g)
+    end
     return nothing
 end
 _carried_ohms_law!(st, ::ElectronClosure) =

@@ -50,7 +50,7 @@ function HybridModel(closure::ElectronClosure; η = 0.0, ηH = 0.0, nfloor = 1e-
 end
 
 """
-    CoulombHybridModel(closure; resistivity, ηH=0.0, nfloor=1e-6, de2=0.0)
+    CoulombHybridModel(closure; resistivity, viscosity=0.0, ηH=0.0, nfloor=1e-6, de2=0.0)
 
 [`HybridModel`](@ref) with the resistivity of Coulomb collisions,
 
@@ -63,7 +63,12 @@ one. The Coulomb logarithm in it is constant. The temperature is `p_e/n` of a cl
 the pressure, which must stay positive, and that of the law `p_e(n)` otherwise.
 
 The electrons pull on the ion species `s` with the force density `−κ q_s² n_s (u_s − u_e)`, where
-`κ = η₁ n/T_e^{3/2}`. All equations are those of `HybridModel` with this friction. The closure is
+`κ = η₁ n/T_e^{3/2}`. All other equations are those of `HybridModel`.
+
+`viscosity` is the constant viscosity `μ` of the electrons. It adds the field `∇·τ/n` with the
+stress `τ = μ(∇u_e + (∇u_e)ᵀ − ⅔(∇·u_e)I)`, which also pushes the ions, and heats electrons that
+evolve their pressure. For a uniform density this is the hyperresistivity `ηH = μ/n²`, but `ηH`
+itself does not push the ions. One of `resistivity` and `viscosity` can be zero. The closure is
 [`IsothermalElectrons`](@ref) or [`PolytropicElectrons`](@ref) with a positive temperature, or one
 that heats the electrons, such as [`TransportElectrons`](@ref). [`HybridStepper`](@ref) and
 [`CAMCLStepper`](@ref) accept this model, also in their collisional, antenna and MPI forms.
@@ -76,10 +81,12 @@ struct CoulombHybridModel{C<:ElectronClosure}
     nfloor::Float64
     de2::Float64
     resistivity::Float64
+    viscosity::Float64
 end
 function CoulombHybridModel(
     closure::ElectronClosure;
     resistivity,
+    viscosity = 0.0,
     ηH = 0.0,
     nfloor = 1e-6,
     de2 = 0.0,
@@ -90,7 +97,8 @@ function CoulombHybridModel(
         _require_finite_nonnegative_real("ηH", ηH, Float64),
         _require_finite_positive_real("nfloor", nfloor, Float64),
         _require_finite_nonnegative_real("de2", de2, Float64),
-        _require_finite_positive_real("resistivity", resistivity, Float64),
+        _require_finite_nonnegative_real("resistivity", resistivity, Float64),
+        _require_finite_nonnegative_real("viscosity", viscosity, Float64),
     )
     _validate_evolving_model(model, Float64)
     return model
@@ -106,7 +114,14 @@ _closure_temperature(c::PolytropicElectrons, n::T) where {T} =
 function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T}
     c = model.closure
     iszero(model.η) || throw(ArgumentError("a Coulomb model has no constant resistivity"))
-    _require_finite_positive_real("resistivity", model.resistivity, T)
+    for name in (:resistivity, :viscosity)
+        value = getfield(model, name)
+        iszero(_require_finite_nonnegative_real(String(name), value, T)) == iszero(value) ||
+            throw(ArgumentError("$name vanishes at grid precision"))
+    end
+    iszero(model.resistivity) &&
+        iszero(model.viscosity) &&
+        throw(ArgumentError("a Coulomb model needs a positive resistivity or viscosity"))
     if _transports_electrons(c)
         _validate_hybrid_model(model, T)
     elseif c isa Union{IsothermalElectrons,PolytropicElectrons}

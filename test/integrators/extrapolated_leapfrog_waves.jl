@@ -26,7 +26,7 @@ function moments(ions, h)
 end
 
 const LOSSES = (; η = 1 / 16, ηH = 1 / 1024)
-const COULOMB = (; resistivity = 1 / 16, ηH = 1 / 1024)
+const COULOMB = (; resistivity = 1 / 16, viscosity = 1 / 512, ηH = 1 / 1024)
 const CLOSURES = (
     evolving = (EVOLVING, (;)),
     transport = (TransportElectrons(5 / 3), LOSSES),

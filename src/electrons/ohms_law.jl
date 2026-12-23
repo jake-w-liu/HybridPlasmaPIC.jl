@@ -82,6 +82,7 @@ function _friction_ohms_law!(
     end
     _find_resistivity!(friction, model, f.n, f.pe)
     _add_friction_field!(f.E, f.J, friction)
+    _add_viscosity!(f.E, friction, model, f.ui, f.J, f.ninv, g)
     _apply_electron_inertia!(f.E, T(model.de2), g)      # E_⊥ ← E_⊥/(1+d_e²k²) if de2>0
     return f.E
 end

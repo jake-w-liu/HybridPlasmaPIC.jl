@@ -350,11 +350,19 @@ distorts the electron distribution (Braginskii 1965). `T_e` is an energy there.
 - `HybridStepper` and `CAMCLStepper` accept the model, also inside of `CollisionalHybridStepper` and
   `AntennaHybridStepper` and with `mpi_step!`. The implicit, distributed, open Hall and GPU models
   need a constant `η`.
-- `recommended_dt` uses the largest `η` of the present state. Call it after `init!`, and again when
-  the electrons cool.
+- `recommended_dt` uses the largest `η` of the present state and the limits of the viscosity. Call
+  it after `init!`, and again when the electrons cool.
+
+`viscosity = μ` adds the viscosity of the electrons with a constant coefficient. The stress
+`τ = μ(∇u_e + (∇u_e)ᵀ − ⅔(∇·u_e)I)` gives the field `∇·τ/n`, and electrons that evolve their
+pressure gain the heat `τ:∇u_e ≥ 0`. At uniform density and ion velocity the field is that of the
+hyperresistivity `ηH = μ/n²`. The two differ in the force on the ions. The electrons pass a viscous
+force on to the ions, as they do with their pressure, while `ηH` is a friction whose recoil cancels
+it. The total momentum changes by a divergence with `μ` and not at all with `ηH`. With `μ > 0`
+the `resistivity` can be zero.
 
 The friction contains no thermal force, which is the part of the electron–ion friction that is
-proportional to `∇T_e`, and `η` is the same along and across the magnetic field.
+proportional to `∇T_e`. Both `η` and `μ` are the same along and across the magnetic field.
 
 ## Constant Ohmic transport
 

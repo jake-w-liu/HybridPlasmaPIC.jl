@@ -115,6 +115,7 @@ include("fields/field_state.jl")              # HybridFields
 include("fields/antenna.jl")                  # external antenna/RF field source
 include("models/hybrid_pic.jl")               # HybridModel + compute_moments!
 include("electrons/ohms_law.jl")
+include("electrons/viscosity.jl")
 include("electrons/species_friction.jl")     # friction of several ion species
 include("fields/sheared_hybrid_operators.jl")
 include("electrons/energy_equation.jl")
