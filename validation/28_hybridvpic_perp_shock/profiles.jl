@@ -22,6 +22,7 @@ const _SHOCK_PROFILE_TIMES = 12:20
 # Both codes: drift, length of the box, resistivity, end time and markers per cell.
 const _SHOCK = (drift = 4.0, length = 100.0, η = 0.5, Te = 0.5, Ti = 0.5, γe = 5 / 3, markers = 400)
 const _SHOCK_WINDOW = -12.0:0.5:12.0 # distances from the front in d_i
+const _SHOCK_RAMP, _SHOCK_UPSTREAM = -1.0:0.25:4.0, 5.0:0.25:8.0
 
 struct _ShockProfileSnapshot
     time::Float64
@@ -183,8 +184,37 @@ function _local_shock_history(cells, seed)
     return history
 end
 
+# Magnetic flux `ux*Bz` in the frame of the front and the slope of `Bz` at a distance from it.
+function _shock_flux(profile, front, speed, distances)
+    x, bz = profile.x, @view profile.raw[4, :]
+    flux = @. (profile.raw[5, :] / profile.raw[1, :] - speed) * bz
+    slope = zero(bz)
+    for i = 2:(length(x)-1)
+        slope[i] = (bz[i+1] - bz[i-1]) / (x[i+1] - x[i-1])
+    end
+    return map(distances) do distance
+        i = searchsortedlast(x, front + distance)
+        fraction = (front + distance - x[i]) / (x[i+1] - x[i])
+        at(field) = muladd(fraction, field[i+1] - field[i], field[i])
+        (at(flux), at(slope))
+    end
+end
+
+# The mean of `ux*Bz - η*∂x(Bz)` is constant through a front that is steady on average. The fit of
+# its two parts gives the resistivity that acted on the field, whatever a code was asked for.
+function _shock_resistivity(history, frame)
+    mean_flux(distances) =
+        sum(zip(history, frame.x)) do (snapshot, front)
+            stack(_shock_flux(snapshot, front, frame.speed, distances))
+        end ./ length(history)
+    ramp, ahead = mean_flux(_SHOCK_RAMP), mean_flux(_SHOCK_UPSTREAM)
+    slope = @view ramp[2, :]
+    change = @view(ramp[1, :]) .- sum(@view ahead[1, :]) / size(ahead, 2)
+    return sum(slope .* change) / sum(abs2, slope)
+end
+
 # Time means of one run: the profiles in the frame of the front, its speed, the compression of
-# the field behind it and the overshoot of the mean profile.
+# the field behind it, the overshoot of the mean profile and the resistivity at the front.
 function _shock_run(history)
     frame = _shock_profile_frame(history)
     length(frame.t) == length(_SHOCK_PROFILE_TIMES) &&
@@ -203,16 +233,18 @@ function _shock_run(history)
     profile ./= length(history)
     behind /= length(history)
     overshoot = maximum(@view profile[4, :]) / behind
-    return (; profile, speed = frame.speed, compression = behind, overshoot, frame.front_rms)
+    resistivity = _shock_resistivity(history, frame)
+    return (; profile, frame.speed, compression = behind, overshoot, resistivity, frame.front_rms)
 end
 
+const _SHOCK_SCALARS = (:speed, :compression, :overshoot, :resistivity)
 _shock_mean(v) = sum(v) / length(v)
 _shock_error(v) = sqrt(sum(abs2, v .- _shock_mean(v)) / (length(v) * (length(v) - 1)))
 
 # Means over the seeds and their standard errors.
 function _shock_ensemble(runs)
     quantity(name) = [getfield(run, name) for run in runs]
-    scalars = map((:speed, :compression, :overshoot)) do name
+    scalars = map(_SHOCK_SCALARS) do name
         v = quantity(name)
         name => (mean = _shock_mean(v), error = _shock_error(v))
     end
@@ -247,7 +279,7 @@ function _write_shock_ensembles(artifact_dir, id, ensembles)
     )
     scalar_rows = (
         (code, cells, name, getfield(e, name).mean, getfield(e, name).error) for
-        ((code, cells), e) in ensembles for name in (:speed, :compression, :overshoot)
+        ((code, cells), e) in ensembles for name in _SHOCK_SCALARS
     )
     return _write_csv(
         joinpath(artifact_dir, "$(id)_scalars.csv"),

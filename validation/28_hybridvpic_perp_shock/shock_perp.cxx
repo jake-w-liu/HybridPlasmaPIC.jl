@@ -349,8 +349,10 @@ begin_initialization {
 sim_log( "Loading fields" );
 // Note: everywhere is a region that encompasses the entire simulation                                                                                                                   
 // In general, regions are specied as logical equations (i.e. x>0 && x+y<2) 
-  set_region_field( everywhere, 0, -Vd*b0*sn, 0,
-		    b0*cs, 0, b0*sn ); // Magnetic field
+  // The magnetic field lies along y. With a field along z the pinned hyb_advance_e.cc would lose
+  // its resistivity: UPDATE_EY differentiates cbz between neighbors along z instead of x.
+  set_region_field( everywhere, 0, 0, Vd*b0*sn,
+		    b0*cs, b0*sn, 0 ); // Magnetic field
 
 
  // LOAD PARTICLES
@@ -592,6 +594,7 @@ begin_diagnostics {
 
   // Sample the normalized, cell-centered fields and ion moments every 1/Ω_ci.
   // Average raw moments across the periodic plane before forming central moments.
+  // The output uses the axes of the case, with the field along z: y = -z and z = y of this deck.
   if (step() % 200 == 0) {
     species_t *sp = find_species_name("ion", species_list);
     if (!sp || nproc() != 1) ERROR(("Shock profile requires one rank and the ion species."));
@@ -611,17 +614,17 @@ begin_diagnostics {
           const hydro_t &h = hydro_array->h[voxel(i, j, k)];
           sum[0] += h.rho;
           sum[1] += f.cbx;
-          sum[2] += f.cby;
-          sum[3] += f.cbz;
+          sum[2] -= f.cbz;
+          sum[3] += f.cby;
           sum[4] += h.px;
-          sum[5] += h.py;
-          sum[6] += h.pz;
+          sum[5] -= h.pz;
+          sum[6] += h.py;
           sum[7] += h.txx;
-          sum[8] += h.tyy;
-          sum[9] += h.tzz;
-          sum[10] += h.txy;
-          sum[11] += h.tyz;
-          sum[12] += h.tzx;
+          sum[8] += h.tzz;
+          sum[9] += h.tyy;
+          sum[10] -= h.tzx;
+          sum[11] -= h.tyz;
+          sum[12] += h.txy;
           sum[13] += f.pexx;
         }
       }
@@ -971,8 +974,8 @@ begin_field_injection {
     //XYZ_LOOP(nx-5,nx,0,ny+1,0,nz+1) field(x,y,z).ey  = -Vflow*b0*sn;
     //XYZ_LOOP(nx-5,nx,0,ny+1,0,nz+1) field(x,y,z).ez  = 0;
     XYZ_LOOP(nx-1,nx,0,ny+1,0,nz+1)field(x,y,z).cbx = (1.0-r)*field(x,y,z).cbx + r*b0*sqrt(1-sn*sn);
-    XYZ_LOOP(nx-1,nx,0,ny+1,0,nz+1) field(x,y,z).cby = (1.0-r)*field(x,y,z).cby;
-    XYZ_LOOP(nx-1,nx,0,ny+1,0,nz+1)field(x,y,z).cbz = (1.0-r)*field(x,y,z).cbz + r*b0*sn;
+    XYZ_LOOP(nx-1,nx,0,ny+1,0,nz+1) field(x,y,z).cby = (1.0-r)*field(x,y,z).cby + r*b0*sn;
+    XYZ_LOOP(nx-1,nx,0,ny+1,0,nz+1)field(x,y,z).cbz = (1.0-r)*field(x,y,z).cbz;
   }
 }  // end field injection
 

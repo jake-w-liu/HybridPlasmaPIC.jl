@@ -88,6 +88,11 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
         a, b = getfield(ours, name).mean, getfield(theirs, name).mean
         push!(rows, ("$(name)_between_codes", a, b, "relative", abs(a - b) / abs(b), 0.05))
     end
+    # Both codes must apply the resistivity of the case.
+    for (code, e) in (("local", ours), ("hybridvpic", theirs))
+        measured, η = e.resistivity.mean, _SHOCK.η
+        push!(rows, ("$(code)_resistivity", measured, η, "absolute", abs(measured - η), 0.15))
+    end
     for (name, limit) in pairs(_SHOCK_LIMITS)
         observable = String(name)
         for (label, a, b) in (
@@ -121,8 +126,8 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
     )
 end
 
-_shock_scalars((; speed, compression, overshoot, front_rms)) =
-    (; speed, compression, overshoot, front_rms)
+_shock_scalars((; speed, compression, overshoot, resistivity, front_rms)) =
+    (; speed, compression, overshoot, resistivity, front_rms)
 
 VALIDATION_CASE = ValidationCase(
     id = "28_hybridvpic_perp_shock",
