@@ -42,13 +42,13 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
     Q = _exact_rational
     epsilon = _from_exact(T, Q(sqrt(eps(T))) * Q(zscale) / Q(pnorm))
     isfinite(epsilon) && epsilon > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
+    nearest = _boris_accuracy_mode()
     cause = nothing
     for _ = 0:st.controls.max_jv_shrink
         changed = false
-        qepsilon = Q(epsilon)
         try
             for i in eachindex(w.z)
-                value = _from_exact(T, A.z_exact[i] + qepsilon * A.qscale[i] * Q(p[i]))
+                value = _implicit_pic_shifted(w.z[i], epsilon, A.scale[i], p[i], nearest)
                 isfinite(value) || throw(_implicit_pic_trial(st, :probe_range))
                 changed |= value != w.z[i]
                 w.probe[i] = value
@@ -56,7 +56,7 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
             changed || throw(_implicit_pic_failure(st, :unresolved_jv))
             _implicit_pic_residual!(w.probe_residual, st, w.probe)
             for i in eachindex(out)
-                value = _from_exact(T, (Q(w.probe_residual[i]) - Q(w.residual[i])) / Q(epsilon))
+                value = _implicit_pic_quotient(w.probe_residual[i], w.residual[i], epsilon, nearest)
                 isfinite(value) || throw(_implicit_pic_failure(st, :jv_action_range))
                 out[i] = value
             end
@@ -68,6 +68,29 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
         epsilon /= 2
     end
     throw(_implicit_pic_failure(st, :jv_domain, cause))
+end
+
+# Each of these values is rounded once from its exact formula.
+@inline function _implicit_pic_shifted(z::T, step::T, scale::T, direction::T, nearest) where {T}
+    return _round_once(T, nearest) do number
+        number(z) + number(step) * number(scale) * number(direction)
+    end
+end
+@inline function _implicit_pic_quotient(a::T, b::T, scale::T, nearest) where {T}
+    return _round_once(number -> (number(a) - number(b)) / number(scale), T, nearest)
+end
+# The defect of `after = before + step * rate`.
+@inline function _implicit_pic_defect(
+    after::T,
+    before::T,
+    step::T,
+    rate::T,
+    scale::T,
+    nearest,
+) where {T}
+    return _round_once(T, nearest) do number
+        (number(after) - number(before) - number(step) * number(rate)) / number(scale)
+    end
 end
 
 _implicit_pic_right_preconditioner(st) = I
@@ -95,15 +118,13 @@ function _implicit_pic_solve!(
     A = _ImplicitHybridJacobian(st)
     nv = 3length(w.Ep[1])
     for i in eachindex(w.z)
-        A.qscale[i] = Q(_implicit_pic_scale(st, i, nv))
+        A.scale[i] = _implicit_pic_scale(st, i, nv)
     end
+    nearest = _boris_accuracy_mode()
     N = I
     for iteration = 0:controls.max_newton
         rho <= w.tolerance && break
         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
-        for i in eachindex(w.z)
-            A.z_exact[i] = Q(w.z[i])
-        end
         for i in eachindex(w.rhs)
             w.rhs[i] = -w.residual[i]
         end
@@ -131,7 +152,7 @@ function _implicit_pic_solve!(
         all(isfinite, delta) || throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
         mul!(w.action, A, delta)
         for i in eachindex(w.action)
-            w.action[i] = _from_exact(T, Q(w.action[i]) + Q(w.residual[i]))
+            w.action[i] += w.residual[i]
         end
         linear_residual = BLAS.nrm2(w.action)
         isfinite(linear_residual) && linear_residual <= target ||
@@ -141,10 +162,9 @@ function _implicit_pic_solve!(
         alpha = one(T)
         for _ = 0:controls.max_backtrack
             changed = false
-            qalpha = Q(alpha)
             try
                 for i in eachindex(w.z)
-                    value = _from_exact(T, A.z_exact[i] + qalpha * A.qscale[i] * Q(delta[i]))
+                    value = _implicit_pic_shifted(w.z[i], alpha, A.scale[i], delta[i], nearest)
                     isfinite(value) || throw(_implicit_pic_trial(st, :line_range))
                     changed |= value != w.z[i]
                     w.trial[i] = value
@@ -152,7 +172,7 @@ function _implicit_pic_solve!(
                 changed || throw(_implicit_pic_failure(st, :unresolved_line_search))
                 metrics = _implicit_pic_residual!(w.trial_residual, st, w.trial)
                 trial_rho = max(metrics...)
-                armijo = _from_exact(T, (1 - qalpha / 4) * Q(rho))
+                armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
                 if trial_rho <= w.tolerance || trial_rho <= armijo
                     copyto!(w.z, w.trial)
                     copyto!(w.residual, w.trial_residual)
@@ -212,5 +232,9 @@ function _implicit_pic_controls(
     )
 end
 
-_implicit_pic_mean_value(a::T, b::T) where {T} =
-    _from_exact(T, (_exact_rational(a) + _exact_rational(b)) / 2)
+function _implicit_pic_mean_value(a::T, b::T) where {T}
+    total = a + b
+    # Halving such a sum is exact, so the mean is rounded once.
+    4 * floatmin(T) <= abs(total) <= floatmax(T) && _boris_accuracy_mode() && return total / 2
+    return _from_exact(T, (_exact_rational(a) + _exact_rational(b)) / 2)
+end

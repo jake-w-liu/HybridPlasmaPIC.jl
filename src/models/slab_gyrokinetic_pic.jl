@@ -1780,6 +1780,8 @@ function _sg_deposit!(
     return out
 end
 
+_sg_other_axes(d) = d == 1 ? (2, 3) : d == 2 ? (1, 3) : (1, 2)
+
 # Range-checked local TSC potential and derivative. Centered differences exactly
 # annihilate constant represented potentials; cold arithmetic retains delta.
 function _sg_sample(field, point, g::FourierGrid{3,T}) where {T}
@@ -1812,7 +1814,7 @@ function _sg_sample(field, point, g::FourierGrid{3,T}) where {T}
     end
     for d = 1:3
         total = zero(T)
-        others = filter(!=(d), (1, 2, 3))
+        others = _sg_other_axes(d)
         for a = 1:3, b = 1:3
             index = ntuple(
                 j ->
@@ -1854,7 +1856,7 @@ function _sg_sample(field, point, g::FourierGrid{3,T}) where {T}
         value = _from_exact(T, exact_value)
         gradient = ntuple(3) do d
             total = zero(Rational{BigInt})
-            others = filter(!=(d), (1, 2, 3))
+            others = _sg_other_axes(d)
             delta = Q(pairs[d].delta)
             for a = 1:3, b = 1:3
                 index = ntuple(

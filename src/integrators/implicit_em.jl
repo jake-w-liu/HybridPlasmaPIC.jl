@@ -541,6 +541,21 @@ function _implicit_em_charge!(rho, st::ImplicitEMPICStepper{D,T}, species) where
         zero(Rational{BigInt}),
     )
 end
+@inline function _implicit_em_ampere_defect(
+    after::T,
+    before::T,
+    curl::T,
+    current::T,
+    h::T,
+    c::T,
+    scale::T,
+    nearest,
+) where {T}
+    return _round_once(T, nearest) do number
+        rate = number(c) * number(c) * number(curl) - number(current)
+        (number(after) - number(before) - number(h) * rate) / number(scale)
+    end
+end
 function _implicit_em_residual!(
     out::Vector{T},
     st::ImplicitEMPICStepper{D,T},
@@ -602,7 +617,7 @@ function _implicit_em_residual!(
     curl!(w.curlB, w.midpoint.B, g)
     all(a -> all(isfinite, a), (w.curlE..., w.curlB...)) ||
         throw(_ImplicitEMTrialError(:curl_range))
-    Q = _exact_rational
+    nearest = _boris_accuracy_mode()
     i, offset = 0, 0
     vmax = zero(T)
     for (s, (old, mid)) in enumerate(zip(w.old_species, w.midpoint_species))
@@ -633,7 +648,7 @@ function _implicit_em_residual!(
             all(isfinite, kicked) || throw(_ImplicitEMTrialError(:boris_range))
             for c = 1:3
                 index = i + (c - 1) * n + p
-                value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Q(w.velocity_scale))
+                value = _implicit_pic_quotient(z[index], kicked[c], w.velocity_scale, nearest)
                 isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
                 out[index] = value
                 vmax = max(vmax, abs(value))
@@ -645,23 +660,16 @@ function _implicit_em_residual!(
     emax, bmax = zero(T), zero(T)
     for c = 1:3, I in eachindex(w.old.E[c])
         i += 1
-        value = _from_exact(
-            T,
-            (
-                Q(z[i]) - Q(w.old.E[c][I]) -
-                Q(w.h) * (Q(st.c)^2 * Q(w.curlB[c][I]) - Q(w.endpoint.J[c][I]))
-            ) / Q(w.electric_scale),
-        )
+        fields = (z[i], w.old.E[c][I], w.curlB[c][I], w.endpoint.J[c][I])
+        value = _implicit_em_ampere_defect(fields..., w.h, st.c, w.electric_scale, nearest)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         emax = max(emax, abs(value))
     end
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        value = _from_exact(
-            T,
-            (Q(z[i]) - Q(w.old.B[c][I]) + Q(w.h) * Q(w.curlE[c][I])) / Q(w.magnetic_scale),
-        )
+        old, rate = w.old.B[c][I], -w.curlE[c][I]
+        value = _implicit_pic_defect(z[i], old, w.h, rate, w.magnetic_scale, nearest)
         isfinite(value) || throw(_ImplicitEMTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))

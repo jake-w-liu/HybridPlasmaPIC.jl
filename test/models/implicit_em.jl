@@ -190,8 +190,7 @@ end
         step!(st, species, STEP)
         change!(st.work.z)
         jacobian = H._ImplicitHybridJacobian(st)
-        jacobian.qscale .= 1
-        jacobian.z_exact .= H._exact_rational.(st.work.z)
+        jacobian.scale .= 1
         return jacobian
     end
     A = derivative_of_vacuum()

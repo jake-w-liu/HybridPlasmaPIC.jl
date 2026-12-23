@@ -149,8 +149,6 @@ function _implicit_hybrid_heat_volume(st)
     return prod(_exact_rational, st.g.dx) * prod(BigInt, st.g.n)
 end
 
-_implicit_hybrid_pressure_increment(value::Rational{BigInt}, i) = value
-_implicit_hybrid_pressure_increment(profile::Array{Rational{BigInt}}, i) = profile[i]
 
 function _implicit_hybrid_stage_heat!(st::ImplicitHybridStepper{D,T}, h::T) where {D,T}
     source = st.external_heat

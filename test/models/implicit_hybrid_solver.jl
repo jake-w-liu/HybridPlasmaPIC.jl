@@ -17,8 +17,7 @@ function linearized(st, species, h)
     H._implicit_hybrid_stage!(st, species, h)
     H._implicit_hybrid_residual!(st.work.residual, st, st.work.z)
     A = H._ImplicitHybridJacobian(st)
-    A.qscale .= 1
-    A.z_exact .= H._exact_rational.(st.work.z)
+    A.scale .= 1
     return A, H._implicit_pic_right_preconditioner(st)
 end
 apply(A, s) = mul!(similar(s), A, s)

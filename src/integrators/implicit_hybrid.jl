@@ -1408,19 +1408,33 @@ function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f, ion_electric = noth
     return nothing
 end
 
-function _implicit_hybrid_cgl_pressure_residual!(out, z, i, old, rate, Qh, scale)
-    T, Q = eltype(out), _exact_rational
-    exactmax = zero(Rational{BigInt})
+# The pressure residuals after entry `i` of the unknowns. `increment` is the external heat, one
+# number for all cells or one for each. Also return the exact largest magnitude.
+function _implicit_hybrid_pressure_residual!(out, z, i, old, rate, h, scale, increment)
+    T, nearest = eltype(out), _boris_accuracy_mode()
+    largest, exactmax = zero(T), zero(Rational{BigInt})
     for I in eachindex(old)
         i += 1
-        exact = (Q(z[i]) - Q(old[I]) - Qh * Q(rate[I])) / scale
-        value = _from_exact(T, exact)
+        values = (z[i], old[I], h, rate[I], scale, _implicit_hybrid_cell_increment(increment, I))
+        value = _round_once(T, nearest) do number
+            return _implicit_hybrid_pressure_defect(number, values...)
+        end
         isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
         out[i] = value
+        # Rounding keeps the order, so no smaller value can be the exact maximum.
+        abs(value) >= largest || continue
+        largest = abs(value)
+        exact = _implicit_hybrid_pressure_defect(_ExactNumber(), values...)
         exactmax = max(exactmax, abs(exact))
     end
     return i, exactmax
 end
+@inline function _implicit_hybrid_pressure_defect(number, after, before, h, rate, scale, increment)
+    change = number(after) - number(before) - number(h) * number(rate)
+    return (increment === nothing ? change : change - number(increment)) / number(scale)
+end
+_implicit_hybrid_cell_increment(increment, i) = increment
+_implicit_hybrid_cell_increment(profile::Array, i) = _PreparedRational(profile[i])
 
 # Velocity unknowns are population-major. Population s with n particles and
 # earlier particle count off owns z[3N*off+1 : 3N*(off+n)], ordered by
@@ -1582,11 +1596,7 @@ function _implicit_hybrid_residual!(
     end
     i = base
     vmax = zero(T)
-    Q = _exact_rational
-    Qh = Q(w.h)
-    Qvscale = Q(w.velocity_scale)
-    Qbscale = Q(w.magnetic_scale)
-    Qpscale = Q(w.pressure_scale)
+    nearest = _boris_accuracy_mode()
     # Pass 2 gathers the orbit-averaged fields at each substep midpoint. With
     # N = 1, pass 1 already left the only substep in midpoint_species.
     base, slot = 0, 0
@@ -1628,7 +1638,7 @@ function _implicit_hybrid_residual!(
                 all(isfinite, kicked) || throw(_ImplicitHybridTrialError(:boris_range))
                 for c = 1:3
                     index = block + (c - 1) * n + p
-                    value = _from_exact(T, (Q(z[index]) - Q(kicked[c])) / Qvscale)
+                    value = _implicit_pic_quotient(z[index], kicked[c], w.velocity_scale, nearest)
                     isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
                     out[index] = value
                     vmax = max(vmax, abs(value))
@@ -1656,30 +1666,33 @@ function _implicit_hybrid_residual!(
     bmax = zero(T)
     for c = 1:3, I in eachindex(w.old.B[c])
         i += 1
-        value = _from_exact(T, (Q(z[i]) - Q(w.old.B[c][I]) - Qh * Q(w.rate[c][I])) / Qbscale)
+        old, rate = w.old.B[c][I], w.rate[c][I]
+        value = _implicit_pic_defect(z[i], old, w.h, rate, w.magnetic_scale, nearest)
         isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
         out[i] = value
         bmax = max(bmax, abs(value))
     end
     w.magnetic_residual = bmax
     if gyro !== nothing
-        i, perpendicular_exact = _implicit_hybrid_cgl_pressure_residual!(
+        i, perpendicular_exact = _implicit_hybrid_pressure_residual!(
             out,
             z,
             i,
             w.old.pe,
             w.pressure_rate,
-            Qh,
-            Qpscale,
+            w.h,
+            w.pressure_scale,
+            nothing,
         )
-        _, parallel_exact = _implicit_hybrid_cgl_pressure_residual!(
+        _, parallel_exact = _implicit_hybrid_pressure_residual!(
             out,
             z,
             i,
             w.old.cgl_dp,
             gyro.parallel_rate,
-            Qh,
-            Qpscale,
+            w.h,
+            w.pressure_scale,
+            nothing,
         )
         gyro.exact_residuals = perpendicular_exact, parallel_exact
         exactmax = max(perpendicular_exact, parallel_exact)
@@ -1688,23 +1701,21 @@ function _implicit_hybrid_residual!(
         w.exact_pressure_residual = exactmax
         return vmax, bmax, pmax
     elseif pressure
-        pmax = zero(T)
-        exactmax = zero(Rational{BigInt})
         profile = w.external_pressure_profile
-        increment = profile === nothing ? w.external_pressure_increment : profile
-        heated = !iszero(w.external_heat_work)
-        for I in eachindex(w.old.pe)
-            i += 1
-            change = Q(z[i]) - Q(w.old.pe[I]) - Qh * Q(w.pressure_rate[I])
-            exact =
-                (heated ? change - _implicit_hybrid_pressure_increment(increment, I) : change) /
-                Qpscale
-            value = _from_exact(T, exact)
-            isfinite(value) || throw(_ImplicitHybridTrialError(:residual_range))
-            out[i] = value
-            pmax = max(pmax, abs(value))
-            exactmax = max(exactmax, abs(exact))
-        end
+        increment =
+            iszero(w.external_heat_work) ? nothing :
+            profile === nothing ? _PreparedRational(w.external_pressure_increment) : profile
+        _, exactmax = _implicit_hybrid_pressure_residual!(
+            out,
+            z,
+            i,
+            w.old.pe,
+            w.pressure_rate,
+            w.h,
+            w.pressure_scale,
+            increment,
+        )
+        pmax = _from_exact(T, exactmax)
         w.pressure_residual = pmax
         w.exact_pressure_residual = exactmax
         return vmax, bmax, pmax
@@ -1712,15 +1723,11 @@ function _implicit_hybrid_residual!(
     return vmax, bmax
 end
 
-mutable struct _ImplicitHybridJacobian{S}
+struct _ImplicitHybridJacobian{S,T}
     state::S
-    z_exact::Vector{Rational{BigInt}}
-    qscale::Vector{Rational{BigInt}}
+    scale::Vector{T} # The unit of each unknown.
 end
-function _ImplicitHybridJacobian(st)
-    n = length(st.work.z)
-    return _ImplicitHybridJacobian(st, zeros(Rational{BigInt}, n), zeros(Rational{BigInt}, n))
-end
+_ImplicitHybridJacobian(st) = _ImplicitHybridJacobian(st, similar(st.work.z))
 Base.size(A::_ImplicitHybridJacobian) = (length(A.state.work.z), length(A.state.work.z))
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitHybridStepper{D,T}}) where {D,T} = T
 

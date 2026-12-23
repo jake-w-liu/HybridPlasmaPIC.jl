@@ -98,6 +98,27 @@ struct _BoundedNumber end
 @inline (::_BoundedNumber)(x) = _bounded(x)
 @inline (::_BoundedNumber)(x::_BoundedDouble) = x
 
+# A rational that many evaluations of a formula use, with its certified value.
+struct _PreparedRational
+    exact::Rational{BigInt}
+    bounded::_BoundedDouble
+end
+_PreparedRational(x::Rational{BigInt}) = _PreparedRational(x, _bounded(x))
+@inline (::_ExactNumber)(x::_PreparedRational) = x.exact
+@inline (::_BoundedNumber)(x::_PreparedRational) = x.bounded
+
+# The exact value of a formula rounded once to T, or an infinite value outside the range of T.
+# `nearest` tells that the processor rounds to nearest and keeps subnormal numbers, as
+# `_boris_accuracy_mode()` does.
+@inline function _round_once(formula::F, ::Type{T}, nearest::Bool) where {F,T}
+    if nearest
+        x = formula(_BoundedNumber())
+        value, certain = _bounded_round(T, x)
+        certain && isfinite(value) && (!iszero(value) || iszero(x.value[1])) && return value
+    end
+    return _from_exact(T, formula(_ExactNumber()))
+end
+
 # Whether the exact value is certainly zero or negative.
 @inline _bounded_nonpositive(x::_BoundedDouble) =
     _bounded_exact_zero(x) || x.error < -x.value[1] * (1 - 0x1p-50)

@@ -61,3 +61,21 @@ end
     end
     @test (half - half) / third === H._bounded(0.0)
 end
+
+@testset "A formula is rounded once, $T" for T in (Float32, Float64)
+    third = H._PreparedRational(Q(1, 3))
+    rounded(formula, nearest = true) = H._round_once(formula, T, nearest)
+    # Julia converts a fraction to the nearest number. In turn the values are ordinary, zero,
+    # halfway between two numbers, subnormal and beyond the largest number.
+    tiny, tie = nextfloat(zero(T)), 1 + eps(T)
+    for (a, b, c) in ((3, 1, 7), (5, 5, 3), (tie, -tie * eps(T) / 2, 1), (tiny, -tiny, 4)),
+        nearest in (true, false)
+
+        a, b, c = T.((a, b, c))
+        @test rounded(n -> (n(a) - n(b)) / n(c), nearest) === T((Q(a) - Q(b)) / Q(c))
+        @test rounded(n -> n(a) * n(third), nearest) === T(Q(a) / 3)
+        @test H._implicit_pic_mean_value(a, b) === T((Q(a) + Q(b)) / 2)
+    end
+    @test rounded(n -> n(floatmax(T)) * n(floatmax(T))) == Inf
+    @test H._implicit_pic_mean_value(floatmax(T), floatmax(T)) === floatmax(T)
+end
