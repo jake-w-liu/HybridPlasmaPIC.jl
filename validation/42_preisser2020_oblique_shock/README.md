@@ -54,7 +54,8 @@ wider plane.
 
 ## Results
 
-The case has not finished a run yet.
+The case cannot run yet. The open Hall model requires a normal field of zero at both faces, and
+these shocks have a normal field of cos 65° ≈ 0.42. The model needs a uniform normal field first.
 
 ## Running
 

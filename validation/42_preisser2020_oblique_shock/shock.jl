@@ -34,7 +34,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
         (q = 1.0, m = 1.0, density = 1 - fraction, spread = proton_spread, markers = protons),
         (q = 2.0, m = 4.0, density = fraction, spread = helium_spread, markers = helium),
     )
-    species = map(collect(ions)) do (; q, m, density, spread, markers)
+    species = map(enumerate(ions)) do (s, (; q, m, density, spread, markers))
         ps = ParticleSet{2,Float64}(markers * prod(cells); q, m)
         for p in eachindex(ps.weight)
             ps.x[1][p], ps.x[2][p] = length * rand(rng), width * rand(rng)
@@ -42,6 +42,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
             ps.v[2][p], ps.v[3][p] = spread * randn(rng), spread * randn(rng)
         end
         ps.weight .= density * cell^2 / markers
+        ps.id .= global_particle_id.(eachindex(ps.id); species = s - 1)
         ps
     end
     sources = map(collect(ions)) do (; density, spread, markers)
