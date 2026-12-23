@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, external-shock, tools]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,7 @@ jobs:
             inputs.group == 'instability' && '["29_firehose_instability","30_ion_cyclotron_instability","31_weibel_instability","32_magnetic_reconnection","33_raycon_paper_validation"]' ||
             inputs.group == 'shock' && '["24_shock_driver_sweep_validation","25_leroy1982_perp_shock","26_hellinger2002_resolution"]' ||
             inputs.group == 'reconnection' && '["32_magnetic_reconnection"]' ||
+            inputs.group == 'external-shock' && '["28_hybridvpic_perp_shock"]' ||
             inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
             inputs.group == 'oblique-damping' && '["36_production_oblique_kinetic_empic"]' ||
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
@@ -62,7 +63,7 @@ jobs:
           save-always: 'false'
           delete-old-caches: 'false'
       - name: Install the external-code toolchain
-        if: ${{ inputs.group == 'external' }}
+        if: ${{ startsWith(inputs.group, 'external') }}
         run: |
           sudo apt-get update
           sudo apt-get install -y gfortran make cmake openmpi-bin libopenmpi-dev
@@ -97,5 +98,5 @@ jobs:
             validation/*/reference_cache/attempt-*/*.toml
             validation/*/reference_cache/attempt-*/build.log
             validation/*/reference_cache/attempt-*/run/*.dat
-            validation/*/reference_cache/attempt-*/run/*.txt
+            validation/*/reference_cache/attempt-*/run/**/*.txt
           if-no-files-found: error
