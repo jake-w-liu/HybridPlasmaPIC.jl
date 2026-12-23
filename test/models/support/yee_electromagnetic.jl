@@ -399,6 +399,15 @@ function check_places(s, contacts, live, dt)
     end
 end
 
+"The energy that a particle gains when its last velocity of a step is rounded."
+function rounding_work(p, contact)
+    normal = haskey(contact, :stored_outgoing_normal)
+    stored = normal ? contact.stored_outgoing_normal : contact.stored_outgoing
+    stored === nothing && return Q(0)
+    ideal = normal ? contact.ideal_outgoing_normal : contact.ideal_outgoing
+    return p.m * p.w * (sum(abs2, stored) - sum(abs2, ideal)) / 2
+end
+
 function check_contacts(s, wall, r, near, close)
     place(e) = (e.population, e.slot, e.side === :left ? 1 : 2)
     events = map(event, wall.contacts)
@@ -421,6 +430,12 @@ function check_contacts(s, wall, r, near, close)
         end
         @test close(wall.wall_heat[side], heat)
         @test close(wall.velocity_rounding_work[side], 0)
+        if !s.relativistic
+            # The slow models keep this work exactly.
+            both = filter(pair -> first(pair).side == side, collect(zip(r.contacts, wall.contacts)))
+            work = total(pair -> rounding_work(pair...), both)
+            @test wall.velocity_rounding_work[side] == work
+        end
         @test close(wall.wall_energy_transfer[side], heat)
     end
     haskey(wall, :legs) || return

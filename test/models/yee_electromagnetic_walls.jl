@@ -128,7 +128,10 @@ end
     name === :sheath && check_sheath(st, species)
     name === :fast_hot && @test [c.law for c in wall.contacts] == [:thermal, :specular]
     # The fields of the first step now act on the particles, too.
-    law === nothing || check_step(st, species, DT; turn)
+    law === nothing && continue
+    _, d = check_step(st, species, DT; turn)
+    # Three quarters of a velocity with many digits is not a number of the grid precision.
+    name === :passive && @test any(!iszero, d.specular_wall.velocity_rounding_work)
 end
 
 "The largest distance between the values and a uniform distribution, in units of its scatter."
