@@ -303,7 +303,9 @@ function _open_hall_tensor_strengths!(
             negative = value < 0
             above, above_shift = _leading_bits!(term, negative ? mpz.neg!(term, value) : value)
             shift = above_shift - below_shift + exponent
-            size = nextfloat(ldexp(nextfloat((above + 1) / below), shift))
+            # Dropped bits add less than one unit to the first ones.
+            above += above_shift > 0
+            size = nextfloat(ldexp(nextfloat(above / below), shift))
             bound[k, i] = negative ? -size : size
         end
     end
