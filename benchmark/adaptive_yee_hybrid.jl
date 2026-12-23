@@ -5,14 +5,15 @@
 #
 # Times are observations without a gate. `digest` depends on every bit of the final fields,
 # ions and electrons, so equal digests of two revisions show equal results.
-# The last lines are sampled profiles of the source lines on the largest mesh.
+# A case whose step is refused prints the reason. Sampled profiles of the source lines follow
+# the case with barotropic electrons on eight cells, one of them refined.
 using HybridPlasmaPIC, Profile
 using Random: Xoshiro
 using SHA: sha256
 
 const Q = Rational{BigInt}
 const PER_CELL = 4
-const STEPS = 3
+const STEPS = 2
 # A profile of this many seconds shows every source line above one percent.
 const PROFILE_SECONDS, PROFILE_INTERVAL = 10.0, 2e-3
 const CORNER = ((0, (1, 1, 1)),)
@@ -91,7 +92,13 @@ function measure(n, refinements, name, electrons; profiled = false)
     model = load(n, refinements, electrons)
     # The other mesh gains or loses the refined corner.
     meshes = (box(n, isempty(refinements) ? CORNER : ()), box(n, refinements))
-    step!(model)
+    try
+        step!(model)
+    catch err
+        println((; cells = n^3, refined = !isempty(refinements), electrons = name))
+        println("    refused: ", sprint(showerror, err))
+        return nothing
+    end
     steps = [@timed(step!(model)) for _ = 1:STEPS]
     stepped = digest(model)
     foreach(mesh -> regrid!(model, mesh), meshes)
@@ -115,7 +122,8 @@ function measure(n, refinements, name, electrons; profiled = false)
     return nothing
 end
 
-for n in (2, 4), refinements in ((), CORNER), (name, electrons) in pairs(ELECTRONS)
-    largest = n == 4 && !isempty(refinements) && name === :conducting
-    measure(n, refinements, name, electrons; profiled = largest)
+for refinements in ((), CORNER), (name, electrons) in pairs(ELECTRONS)
+    profiled = !isempty(refinements) && name === :barotropic
+    measure(2, refinements, name, electrons; profiled)
 end
+measure(4, (), :barotropic, ELECTRONS.barotropic)
