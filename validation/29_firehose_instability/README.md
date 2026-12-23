@@ -64,6 +64,20 @@ window. For `wave_k0.5`, twice as many cells, half the time step, twice as many 
 positions and a ten times smaller seed may each change the growth rate by at most 1%.
 `29_firehose_instability_growth.csv` holds the checks and `29_firehose_instability_growth_fits.csv` the fits.
 
+### Results
+
+[All checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51281548527) at `c15df4b2`.
+
+| Wave | Measured `ω` | Measured `γ` | Error of `γ` | Error of ion response |
+|---|---:|---:|---:|---:|
+| `wave_k0.3` | -0.2574 | 0.2571 | 0.07% | 0.92% |
+| `wave_k0.5` | -0.5752 | 0.2745 | 0.17% | 0.75% |
+| `wave_k0.9` | -1.3402 | 0.2097 | 0.24% | 0.73% |
+| `weaker_k0.5` | -0.5742 | 0.2300 | 0.10% | 0.88% |
+
+The five changes of cells, step, beams, positions and seed moved the rate by at most 0.13%.
+The density stayed uniform within 4.7e-08.
+
 ## Running
 
 The case is `default=false`.

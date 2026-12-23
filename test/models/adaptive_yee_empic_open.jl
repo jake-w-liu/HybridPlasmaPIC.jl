@@ -187,9 +187,10 @@ inflow(changes...; options...) =
 end
 
 @testset "A finite stock ends the supply" begin
-    # The flux supplies two markers in each step.
+    # The flux supplies two markers in each step. The last source has none to give.
     flux = 2 * Q(MARKER) / (Q(STEP) * 27 // 8)
-    sources = ((; flux, capacity = 3), (; flux, side = :upper, population = 1))
+    upper = (; flux, side = :upper, population = 1)
+    sources = ((; flux, capacity = 3), upper, (; flux, capacity = 0))
     model = opened(; thermal_inflow = inflow(sources...))
     for (k, used) in enumerate((2, 3, 3))
         stock = check_step(model; wraps = true).thermal_inflow.stock
@@ -198,6 +199,7 @@ end
         @test stock[1].emitted_weight == used * Q(MARKER)
         @test stock[1].face == (1, :lower) && stock[2].face == (1, :upper)
         @test stock[2].used == 2k && stock[2].remaining === nothing
+        @test stock[3].used == stock[3].last_births == stock[3].remaining == 0
     end
     row = (population = 1, position = (0, 1 / 2, 1), velocity = (1, 0, 0), weight = 1)
     check_rejected("finite thermal stock cannot be bypassed", model) do

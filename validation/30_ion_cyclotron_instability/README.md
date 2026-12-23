@@ -62,5 +62,19 @@ window. For `wave_k0.8`, twice as many cells, half the time step, twice as many 
 positions and a ten times smaller seed may each change the growth rate by at most 1%.
 `30_ion_cyclotron_instability_growth.csv` holds the checks and `30_ion_cyclotron_instability_growth_fits.csv` the fits.
 
+### Results
+
+[All checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51281548527) at `c15df4b2`.
+
+| Wave | Measured `ω` | Measured `γ` | Error of `γ` | Error of ion response |
+|---|---:|---:|---:|---:|
+| `wave_k0.5` | 0.7114 | 0.3419 | 0.23% | 0.28% |
+| `wave_k0.8` | 0.8070 | 0.4797 | 0.41% | 0.32% |
+| `wave_k1.4` | 0.8931 | 0.5288 | 0.54% | 0.24% |
+| `weaker_k0.8` | 0.6904 | 0.2195 | 0.56% | 0.11% |
+
+The five changes of cells, step, beams, positions and seed moved the rate by at most 0.27%.
+The density stayed uniform within 1.8e-07.
+
 The case is not in the quick set; run it with `--case 30_ion_cyclotron_instability`.
 Unit tests: `test/verification/instability_sweep.jl`.
