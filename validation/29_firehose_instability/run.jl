@@ -9,6 +9,9 @@
 if !isdefined(@__MODULE__, :ValidationCase)
     include(joinpath(@__DIR__, "..", "common.jl"))
 end
+if !isdefined(@__MODULE__, :_anisotropic_growth_rows)
+    include(joinpath(@__DIR__, "..", "anisotropic_growth.jl"))
+end
 using HybridPlasmaPIC
 
 function case_29_firehose_instability(artifact_dir::AbstractString)
@@ -38,7 +41,7 @@ function case_29_firehose_instability(artifact_dir::AbstractString)
         ),
     )
     _write_metric_csv(artifact, rows)
-    return _metric_rows_to_results(
+    saturation = _metric_rows_to_results(
         id = id,
         category = "kinetic_instability",
         reference_kind = "analytic",
@@ -47,6 +50,28 @@ function case_29_firehose_instability(artifact_dir::AbstractString)
         artifact = artifact,
         notes = "The unstable case must grow well above noise, the sub-threshold control must stay quiet, and the measured energy separation must exceed 100x.",
     )
+
+    # Growth of single waves, each run for about ten growth times: name, thermal speeds along and
+    # across the field, wavenumber, duration.
+    waves = (
+        ("wave_k0.3", 1.5, 0.3, 0.3, 40.0),
+        ("wave_k0.5", 1.5, 0.3, 0.5, 36.0),
+        ("wave_k0.9", 1.5, 0.3, 0.9, 48.0),
+        ("weaker_k0.5", 1.5, 0.6, 0.5, 44.0),
+    )
+    growth_rows = _anisotropic_growth_rows(artifact_dir, id, waves; refined = "wave_k0.5")
+    growth_artifact = joinpath(artifact_dir, "$(id)_growth.csv")
+    _write_metric_csv(growth_artifact, growth_rows)
+    growth = _metric_rows_to_results(
+        id = id,
+        category = "kinetic_instability",
+        reference_kind = "independent_linear_equations",
+        reference = "Roots of the linear Vlasov equation for bi-Maxwellian ions and massless electrons",
+        rows = growth_rows,
+        artifact = growth_artifact,
+        notes = "The rates come from fits to the complex history of one seeded wave.",
+    )
+    return vcat(saturation, growth)
 end
 
 VALIDATION_CASE = ValidationCase(

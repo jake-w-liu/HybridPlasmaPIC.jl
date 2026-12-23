@@ -28,6 +28,35 @@ Gates (`29_firehose_instability.csv`):
 
 Unit tests for `firehose_growth` are in `test/verification/instability_sweep.jl`.
 
+## Growth rates
+
+Peak energies do not test the dispersion of the wave. The case therefore also runs single waves
+for about ten growth times and compares growth rate, frequency and ion response with the linear
+Vlasov equation ([`anisotropic_growth.jl`](../anisotropic_growth.jl)). For bi-Maxwellian ions with
+the distribution `F(v)` along the field, `R = T_⊥/T_∥` and massless electrons, a wave
+`B_y + iB_z ∝ exp(i(kx − ωt))` satisfies
+
+    ω + k² + ∫ F(v) (ω − kv + R kv) / (ω − kv − 1) dv = 0.
+
+The ions start on a lattice with evenly spaced velocities along the field, Gaussian weights and
+four opposite directions across it. This start has no particle noise, and its beams come back into
+phase only after the run. One wave of amplitude `1e-8` is seeded in the magnetic field.
+
+| Wave | `vth_∥`, `vth_⊥` | `k` | Kinetic `ω` | Kinetic `γ` | Fluid `γ` |
+|---|---|---:|---:|---:|---:|
+| `wave_k0.3` | 1.5, 0.3 | 0.3 | -0.2603 | 0.2573 | 0.3200 |
+| `wave_k0.5` | 1.5, 0.3 | 0.5 | -0.5783 | 0.2750 | 0.5238 |
+| `wave_k0.9` | 1.5, 0.3 | 0.9 | -1.3441 | 0.2102 | 0.8807 |
+| `weaker_k0.5` | 1.5, 0.6 | 0.5 | -0.5774 | 0.2303 | 0.4548 |
+
+The last column assumes a double-adiabatic pressure. The runs must miss it by at least 20%, so they
+show that the solver follows the kinetic rate. The other limits were also set before the first run:
+2% for the growth rate and for the ratio of ion velocity to magnetic field, 0.01 for the frequency,
+0.02 for the residuals of the fit and 0.01 for the difference between the two halves of the fitted
+window. For `wave_k0.5`, twice as many cells, half the time step, twice as many beams, twice as many
+positions and a ten times smaller seed may each change the growth rate by at most 1%.
+`29_firehose_instability_growth.csv` holds the checks and `29_firehose_instability_growth_fits.csv` the fits.
+
 ## Running
 
 The case is `default=false`.

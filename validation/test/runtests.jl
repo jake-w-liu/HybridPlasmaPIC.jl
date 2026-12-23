@@ -1,9 +1,10 @@
-# Tests of the tools that the validation cases share, and of the runners of cases 35 and 37.
+# Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 35 and 37.
 # The test of the plots, plots.jl, needs PlotlySupply and is run by hand.
 using Test
 
 @testset "Tools of the validation cases" begin
     for name in (
+        "anisotropic_growth",
         "electrostatic_kinetic_damping",
         "mode_history",
         "oblique_hall_history",
