@@ -173,8 +173,8 @@ kept its state over 80 ion transits with a layer.
 ## Package gates
 
 Record of P06 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
-It covers the absorbing layers and the open Yee plasmas on one CPU process. All gates passed. The
-package closes together with [P05](OPENCODE_IMPLEMENTATION_HANDOFF.md#p05), on which it depends.
+It covers the absorbing layers and the open Yee plasmas on one CPU process. All gates passed,
+and so did those of [P05](MATERIAL_YEE_PIC.md#package-gates), on which it depends.
 
 | Gate | Result | Evidence |
 | --- | --- | --- |

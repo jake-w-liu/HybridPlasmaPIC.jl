@@ -188,6 +188,25 @@ One step takes 57 to 63 µs per particle in 2D, 111 µs in 3D and 122 µs in 2D
 with relativistic motion on a [hosted runner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51297250602).
 The exact current of each path takes most of this time.
 
+## Package gates
+
+Record of P05 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the walls of this model, of the bounded Yee line and of the adaptive Yee box. The walls
+of the torus belong to P19 and P20.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, units, wall laws, order of events and excluded combinations are in this guide, [Yee plates](YEE_TERMINAL_CAPTURE.md), [longitudinal contacts](YEE_IMPACT_LONGITUDINAL.md) and [adaptive walls](ADAPTIVE_YEE_EMPIC.md). |
+| G2 architecture | pass | Serial and distributed runs use the same drift, contacts and current. Every family has one path for its wall laws. |
+| G3 discriminators | pass | Seeded faults change one operation at a time: [this model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51293366317) 47 of 60 noticed, [adaptive walls](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51293372322) 34 of 40, [plates of the line](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51312422427) 48 of 60. The gaps that matter have tests since `1218df10`, `55702524`, `9ff19a27`, `adad1438`, `cb05d55d` and `455cf5bd`. The others changed a repeated check, a tolerance or an equivalent choice. |
+| G4 independent result | pass | The tests replay contacts at faces, edges and corners in exact arithmetic with separately written equations. The [campaign](#measurements) follows repeated impacts, tied captures, both sides of a sheath and relativistic returns in 2D and 3D over three steps. |
+| G5 failure | pass | The tests check that a refused step leaves particles, fields, stocks and events unchanged, also on every rank. |
+| G6 persistence | pass | Raw and archive files continue with the same bits, before and after contacts and births, and damaged ones are refused. A serial run continues the file of several ranks. |
+| G7 compiler and CI | pass | All tests, JET and Aqua in the [full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51299499703) at `4841c23f`. Its format check found two files outside of `src`, and the [next check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51309518043) passed. |
+| G8 backends | pass for CPU and MPI | Runs on [2](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51299442597), [4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51299449449) and [8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51299455433) agree with the serial run in every bit after each of 16 steps, in 2D and 3D. The hosted machines do not show how the time scales. There is no device version. |
+| G9 resources and review | pass | MATERIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The review of the current found and removed records that grew with the number of particles. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
+
 ## MPI particle ownership
 
 ```julia

@@ -2,12 +2,12 @@
 
 **Assignment for Claude Code** — Finish every outstanding implementation,
 qualification, repair and optimization on GitHub `main`. Work through P03–P43
-and all 52 open milestones. Recheck earlier acceptances against the final tree.
+and all 51 open milestones. Recheck earlier acceptances against the final tree.
 Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
-the next step. Only P00 to P02, P04 and P25 have passed all applicable gates. A zero
+the next step. Only P00 to P02, P04 to P06 and P25 have passed all applicable gates. A zero
 implementation queue means the tracked scopes have source or campaign tools.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
@@ -41,14 +41,11 @@ allocation, timing and value checks.
 
 ## Where to start
 
-1. **P05, M019.** Measure repeated impacts, tied captures, mixed sheaths and
-   relativistic returns of the material boundaries in 2D and 3D. P06 closes with
-   this package, because all of its [own gates](YEE_PML.md#package-gates) passed.
-2. **P26–P28.** Finish the matched shocks, instabilities and reconnection in the
+1. **P26–P28.** Finish the matched shocks, instabilities and reconnection in the
    [validation cases](../validation/README.md).
    Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
-3. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
+2. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
    to remaining closures and boundaries. Check warm and cold ion heat,
    signed impulse, entropy, dispersion and tensor work independently.
 
