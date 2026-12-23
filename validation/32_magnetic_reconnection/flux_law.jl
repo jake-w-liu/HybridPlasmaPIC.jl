@@ -91,18 +91,22 @@ end
 function _flux_history(p)
     grid = FourierGrid(p.cells, (12.8, 12.8))
     model = HybridModel(IsothermalElectrons(0.25); η = p.eta, de2 = p.de^2)
-    state, particles = HybridPlasmaPIC._harris_sheet(
-        grid,
-        model;
+    count = p.particles_per_cell * prod(p.cells)
+    state, particles = HybridStepper(grid, model, CIC(), count), ParticleSet{2,Float64}(count)
+    HybridPlasmaPIC._harris_sheet!(
+        particles,
+        state.fields.B,
+        grid.L;
         sheet = true,
         λ = 0.5,
         B0 = 1.0,
         Ti = 0.25,
+        Te = 0.25,
         n_b = 0.2,
         δ = 0.1,
-        nppc = p.particles_per_cell,
         seed = p.seed,
     )
+    init!(state, particles)
     # The Runge-Kutta steps of the field are stable up to 2.8 over the fastest whistler, whose
     # frequency is k kx B/n. The background density is 0.2, and noise may lower it to 0.1.
     kx, ky = pi / grid.dx[1], pi / grid.dx[2]

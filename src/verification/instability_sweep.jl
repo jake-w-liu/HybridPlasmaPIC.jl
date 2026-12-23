@@ -227,14 +227,23 @@ function weibel_growth(;
     return (; wBz_max = wmax, anisotropy = A, unstable_theory = A > A_c, nsamples = ok)
 end
 
-# Load the double Harris sheet of `reconnection_growth` and initialize its stepper. The parameters
-# have been checked. Validation case 32 also uses it, with electron inertia in the model.
-function _harris_sheet(g::FourierGrid{2,T}, model; sheet, λ, B0, Ti, n_b, δ, nppc, seed) where {T}
-    LxT, LyT = g.L
-    Nx, Ny = g.n
-    Np = Int(nppc) * Nx * Ny
-    st = HybridStepper(g, model, CIC(), Np)
-    ps = ParticleSet{2,T}(Np)
+# Load the particles and the field of the double Harris sheet of `reconnection_growth`. The
+# parameters have been checked. Validation case 32 also uses it, with electron inertia.
+function _harris_sheet!(
+    ps::ParticleSet{2,T},
+    B::NTuple{3,Matrix{T}},
+    (LxT, LyT)::NTuple{2,T};
+    sheet::Bool,
+    λ::T,
+    B0::T,
+    Ti::T,
+    Te::T,
+    n_b::T,
+    δ::T,
+    seed::Integer,
+) where {T}
+    Nx, Ny = size(B[1])
+    Np = length(ps.weight)
     rng = MersenneTwister(Int(seed))
     load_uniform!(ps, rng, (zero(T), zero(T)), (LxT, LyT))
     vth = sqrt(Ti)
@@ -242,7 +251,7 @@ function _harris_sheet(g::FourierGrid{2,T}, model; sheet, λ, B0, Ti, n_b, δ, n
 
     y1 = LyT / 4
     y2 = 3 * LyT / 4
-    n0 = B0^2 / (2 * (Ti + T(model.closure.Te)))      # Harris peak from pressure balance
+    n0 = B0^2 / (2 * (Ti + Te))                       # Harris peak from pressure balance
     nprof(y) = sheet ? n_b + n0 * (sech((y - y1) / λ)^2 + sech((y - y2) / λ)^2) : one(T)
     V = LxT * LyT
     Yp = ps.x[2]
@@ -251,9 +260,8 @@ function _harris_sheet(g::FourierGrid{2,T}, model; sheet, λ, B0, Ti, n_b, δ, n
         ps.weight[p] = nprof(Yp[p]) * invNp           # deposits the absolute density n(y)
     end
 
-    Bx = st.fields.B[1]
-    By = st.fields.B[2]
-    fill!(st.fields.B[3], zero(T))
+    Bx, By, Bz = B
+    fill!(Bz, zero(T))
     xs = range(zero(T), LxT, length = Nx + 1)[1:Nx]
     ys = range(zero(T), LyT, length = Ny + 1)[1:Ny]
     kx = 2 * T(π) / LxT
@@ -267,8 +275,7 @@ function _harris_sheet(g::FourierGrid{2,T}, model; sheet, λ, B0, Ti, n_b, δ, n
         Bx[i, j] += δ * cos(kx * x) * (dsh2(y, y1) - dsh2(y, y2))           # δB_x = ∂_yδψ
         By[i, j] = δ * kx * sin(kx * x) * (sh2(y, y1) - sh2(y, y2))         # δB_y = −∂_xδψ
     end
-    init!(st, ps)
-    return st, ps
+    return nothing
 end
 
 """
@@ -277,7 +284,8 @@ end
                           dt=0.015, nsteps=400, NB=4, seed=1)
 
 Drive the **tearing mode** of a Harris current sheet in the 2-D hybrid model with massless
-electrons, whose field lines only the resistivity `η` can break. A periodic double-Harris equilibrium is laid down,
+electrons, whose field lines only the resistivity `η` can break. A periodic double-Harris
+equilibrium is laid down,
 `B_x(y) = B₀[tanh((y−y₁)/λ) − tanh((y−y₂)/λ) − 1]` with sheets at `y₁=L_y/4, y₂=3L_y/4`,
 in pressure balance `n(y)(Tᵢ+Tₑ) + B_x²/2 = const` via the Harris density
 `n(y) = n_b + n₀[sech²((y−y₁)/λ)+sech²((y−y₂)/λ)]`, `n₀ = B₀²/(2(Tᵢ+Tₑ))` (deposited
@@ -347,18 +355,23 @@ function reconnection_growth(;
         ),
     )
 
-    st, ps = _harris_sheet(
-        g,
-        HybridModel(IsothermalElectrons(TeT); η = ηT);
+    Np = Int(nppc) * Int(Nx) * Int(Ny)
+    st = HybridStepper(g, HybridModel(IsothermalElectrons(TeT); η = ηT), CIC(), Np)
+    ps = ParticleSet{2,T}(Np)
+    _harris_sheet!(
+        ps,
+        st.fields.B,
+        (LxT, LyT);
         sheet,
         λ = λT,
         B0 = B0T,
         Ti = TiT,
+        Te = TeT,
         n_b = nbT,
         δ = δT,
-        nppc,
         seed,
     )
+    init!(st, ps)
     By = st.fields.B[2]
 
     # coherent m=1 tearing amplitude: Σ_y |rfft_x(B_y)[2, y]|² (preallocated plan)

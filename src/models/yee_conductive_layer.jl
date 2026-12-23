@@ -407,8 +407,8 @@ function _yee_layer_damp!(
         end
         sums === nothing && continue
         metric = electric ? half_volume : _exact_rational(model.inner.c)^2 * half_volume
-        for k in eachindex(face_loss, sums)
-            face_loss[k] += metric * _exact_rational(sums[k])
+        for d = 1:D, side = 1:2
+            face_loss[side, d] += metric * _exact_rational(sums[side, d])
         end
     end
     return nothing
@@ -439,7 +439,7 @@ end
 # Split the measured decrease `old^2 - value^2` by the rates of the axes. This is not the ideal
 # unrounded midpoint power. Each share is a stored number below its exact fraction and the last
 # axis takes the rest. The sums stay short, and no axis loses energy.
-function _yee_layer_add_loss!(sums, old, value, parts, cells, I, nearest)
+function _yee_layer_add_loss!(sums, old, value, parts::Tuple, cells, I, nearest)
     # Both node x=(i-1) and centre x=(i-1/2) lie within the strict lower layer exactly when i <=
     # its integer width.
     side(d) = I[d] <= cells[d][1] ? 1 : 2
