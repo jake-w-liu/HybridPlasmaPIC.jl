@@ -858,8 +858,10 @@ records which capabilities have test and CI evidence, and the
   each marker. The quasineutral inertial hybrid is 6 times faster, the toroidal guiding centre
   9 times, the implicit Yee model 30 times, adaptive Yee particles 2.7 times and the static
   composite model 1.9 times. Heat conduction limited on faces is 6 times faster with one
-  conductivity and 600 times with separate ones along and across the field, on 256 cells. All of
-  them except the solid torus gave the same bits before and after. Checkpoints of the solid-torus models from earlier versions are refused.
+  conductivity and 600 times with separate ones along and across the field, on 256 cells.
+  Particles between Yee plates are 11 to 20 times faster, and 7 times in the longitudinal model.
+  All of them except the solid torus gave the same bits before and after. Checkpoints of the
+  solid-torus models from earlier versions are refused.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
