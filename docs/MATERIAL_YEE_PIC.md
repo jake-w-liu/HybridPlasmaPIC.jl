@@ -44,6 +44,13 @@ intersected cell plane and physical contact. Tied crossings advance together.
 The final represented position enters the last piece before deposition.
 An unresolved interior point rounding onto a wall rejects the proposal.
 
+Contacts and their times are exact, and so are the events that report them.
+The charge follows the same path, but its grid crossings and its contacts
+inside of a step are rounded to 128 bits. Their exact values have a different
+divisor for every particle, so sums over many particles would grow without
+limit. The rounded path stays connected and each of its pieces stays in one
+cell. The identity below is therefore still exact.
+
 For each current edge the deposit is the signed charge times the displacement
 along the edge times the average of the transverse linear weights. Simpson
 integration is exact for these products along each affine piece. The 2D
@@ -145,7 +152,41 @@ currents, particles, charges, contacts, wall totals and work terms for all
 wall laws, births, and relativistic motion. Further cases cover the drawn
 distributions, collisions, grouped steps, restart and refused input.
 `test/mpi/material_yee.jl` compares four ranks with the serial model.
-Performance has not been measured.
+
+## Measurements
+
+[`material_yee_walls.jl`](../benchmark/material_yee_walls.jl) follows a plasma
+of 256 electrons and 256 ions with 16 neutral particles on the diagonals for a
+time of 2 in a box of 8 cells per axis. One electron leaves a wall every 1/16.
+The walls either return every particle or collect at three or more faces that
+meet at edges. All [eight settings](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51297991839)
+passed at `13976816`. In each step the charge of particles and walls stays the
+same number, every identifier is present once, and the walls hold the charge
+of their surface. The law of Gauss is off by less than 0.2 roundings per step.
+A run that continues from a file repeats every bit.
+
+The table gives the largest error of the energy of field, particles and walls
+during the run, in units of the thermal energy of the plasma. The limit is 1%
+at the finest step.
+
+| Walls | Motion | `dt = 1/16` | `1/32` | `1/64` |
+|---|---|---:|---:|---:|
+| 2D returning | nonrelativistic | 4.0e-4 | 1.3e-4 | 4.5e-5 |
+| 2D collecting | nonrelativistic | 3.9e-4 | 1.3e-4 | 4.3e-5 |
+| 3D returning | nonrelativistic | 9.8e-3 | 2.9e-3 | 7.2e-4 |
+| 3D collecting | nonrelativistic | 9.9e-3 | 2.9e-3 | 7.2e-4 |
+| 2D returning | relativistic | 3.3e-4 | 2.1e-4 | 6.5e-5 |
+| 2D collecting | relativistic | 3.3e-4 | 1.9e-4 | 4.4e-5 |
+| 3D returning | relativistic | 9.8e-3 | 2.9e-3 | 7.2e-4 |
+| 3D collecting | relativistic | 9.8e-3 | 2.9e-3 | 7.2e-4 |
+
+Every run meets edges. The returning runs have particles that meet several
+walls in one step, the collecting runs captures at edges, and the
+nonrelativistic runs electrons on both sides of the sheath barrier.
+
+One step takes 57 to 63 µs per particle in 2D, 111 µs in 3D and 122 µs in 2D
+with relativistic motion on a [hosted runner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51297250602).
+The exact current of each path takes most of this time.
 
 ## MPI particle ownership
 

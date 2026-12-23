@@ -732,6 +732,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- The stored current and wall balances of `MaterialYeePIC` no longer get longer with every particle.
+  Grid crossings and contacts enter them with 128 bits, and older checkpoints of this model are
+  refused. A step takes about half as long. [Material Yee PIC](docs/MATERIAL_YEE_PIC.md#measurements)
 - The shock models no longer push ions with the resistive field. Friction with the electrons cancels
   that force, and all Ohmic heat goes to the electrons. Shocks with resistivity change their results.
 - Ring collisions of the electromagnetic gyrokinetic slab exchange every pair they draw. Before,
