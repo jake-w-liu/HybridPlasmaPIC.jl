@@ -25,9 +25,8 @@ struct _AdaptiveYeeHodgeBlock
     )
         diagonal, unit = _common_integers(weights)
         pair = lumped ? Vector{_AdaptiveYeeVector}[] : [consistency, corrections]
-        rows, row_unit = _common_integers([
-            side[i][d] for d = 1:3, i in eachindex(entities), side in pair
-        ])
+        rows, row_unit =
+            _common_integers([side[i][d] for d = 1:3, i in eachindex(entities), side in pair])
         factors = (1 // unit, lumped ? zero(volume) : inv(row_unit^2 * volume))
         return new(entities, weights, consistency, volume, lumped, diagonal, rows, factors)
     end
@@ -221,8 +220,8 @@ end
 
 # The two factors of every leaf in one column each, as integers over one unit.
 _ayh_factors(blocks, scales) = _common_integers([
-    _ayh_scale(block.factors[k], scales === nothing ? nothing : scales[leaf]) for
-    k = 1:2, (leaf, block) in enumerate(blocks)
+    _ayh_scale(block.factors[k], scales === nothing ? nothing : scales[leaf]) for k = 1:2,
+    (leaf, block) in enumerate(blocks)
 ])
 
 function _ayh_reference_diagonal(blocks, count, scales = nothing)
