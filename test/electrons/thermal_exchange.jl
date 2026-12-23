@@ -19,10 +19,22 @@ const CASES = (
     nearest = (PLANE, HEATED, NGP(), (;), (; rng = Xoshiro(3)), 2),
     short = (SHORT, RESISTIVE, TSC(), (; η = 0.02), (; rng = MersenneTwister(4)), 3),
     linear = (LINE, HEATED, CIC(), (;), (; rng = Xoshiro(5), VARIABLE...), 5),
-    friction_nearest =
-        (PLANE, RESISTIVE, NGP(), (; η = 0.3), (; rng = Xoshiro(6), electron_ion = FRICTION), 2),
-    friction_linear =
-        (LINE, RESISTIVE, CIC(), (; η = 0.3), (; rng = Xoshiro(7), electron_ion = FRICTION), 3),
+    friction_nearest = (
+        PLANE,
+        RESISTIVE,
+        NGP(),
+        (; η = 0.3),
+        (; rng = Xoshiro(6), electron_ion = FRICTION),
+        2,
+    ),
+    friction_linear = (
+        LINE,
+        RESISTIVE,
+        CIC(),
+        (; η = 0.3),
+        (; rng = Xoshiro(7), electron_ion = FRICTION),
+        3,
+    ),
 )
 
 """
