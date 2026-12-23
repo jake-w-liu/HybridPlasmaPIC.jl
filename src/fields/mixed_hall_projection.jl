@@ -221,7 +221,10 @@ function _mixed_observe!(vector, op, w)
 end
 
 # Smallest correction in the SBP norm that removes the constraint defects in `full_rhs`.
-function _mixed_correction!(w::MixedHallProjectionWorkspace{D,T}, op) where {D,T}
+function _mixed_correction!(
+    w::MixedHallProjectionWorkspace{D,T},
+    op::MixedShockOperators{D,T},
+) where {D,T}
     layout = _mixed_constraint_layout(op)
     magnitude = _mixed_maxabs(w.full_rhs)
     if iszero(magnitude)

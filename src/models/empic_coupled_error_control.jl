@@ -2359,11 +2359,13 @@ function _empic_coupled_step!(
             _mightalias_particle_storage(array, ps) &&
                 throw(ArgumentError("coupled candidate/report aliases public particles"))
         end
-        accepted =
-            radiation_owner === nothing ? nothing :
-            _radiating_coupled_trial(radiation_owner, phase, stage)
-        _ec_publish!(es, work, phase, shadow; particles = true)
-        radiation_owner === nothing || _radiating_publish!(radiation_owner, accepted)
+        if radiation_owner === nothing
+            _ec_publish!(es, work, phase, shadow; particles = true)
+        else
+            accepted = _radiating_coupled_trial(radiation_owner, phase, stage)
+            _ec_publish!(es, work, phase, shadow; particles = true)
+            _radiating_publish!(radiation_owner, accepted)
+        end
         return es
     finally
         _ec_release(schedule)

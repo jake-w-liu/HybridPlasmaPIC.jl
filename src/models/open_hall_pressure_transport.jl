@@ -170,7 +170,7 @@ _open_hall_donor_bath_inward(::Nothing) = zero(_OpenHallQ)
 _open_hall_donor_bath_inward(heat::Tuple) = sum(heat)
 
 _open_hall_donor_bath_blend(::Nothing, ::Nothing) = nothing
-function _open_hall_donor_bath_blend(opening::Tuple, endpoint::Tuple)
+function _open_hall_donor_bath_blend(opening::NTuple{2,Any}, endpoint::NTuple{2,Any})
     return map((a, b) -> a === nothing ? nothing : (2 * a + b) / 3, opening, endpoint)
 end
 

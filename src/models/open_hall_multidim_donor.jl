@@ -461,7 +461,7 @@ end
 function _open_hall_multidim_bath_heat!(
     candidate,
     energy,
-    bath_energy,
+    bath_energy::NTuple{2,Any},
     step::_OpenHallMultidimBathStep,
     entropy,
     divisor,
