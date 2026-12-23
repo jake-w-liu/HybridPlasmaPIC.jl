@@ -127,6 +127,9 @@ end
     @test s.canonical_momentum == start.canonical_momentum
     @test sum(s.toroidal_flux) == sum(start.toroidal_flux) == d.toroidal_flux
     @test sum(s.ion_charge) == sum(Q, p.weight) == d.total_ion_charge
+    # The exact sums do not grow with the radii of the ions and of the mesh.
+    digits(x) = ndigits(denominator(x); base = 2)
+    @test maximum(digits, (energy(d), values(d.cumulative_work)...)) <= 1200
     for i in eachindex(p.weight)
         sine, cosine = sincospi(2 * p.x[3][i])
         psi = toroidal_solid_gather(BOX, s.poloidal_flux, ntuple(d -> p.x[d][i], 3))

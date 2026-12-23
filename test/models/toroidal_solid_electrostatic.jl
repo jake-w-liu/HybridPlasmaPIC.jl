@@ -89,26 +89,29 @@ restitution((en, ep, et)) =
 end
 
 @testset "Certified flights agree with exact ones in $T" for T in (Float32, Float64)
-    rng, decided, outside = Xoshiro(3), 0, 0
+    rng, decided, doubtful = Xoshiro(3), 0, 0
     for mesh in (disk((2, 8), T), disk((1, 3), T)), _ = 1:40
         walls = H._tse_polygon_walls(mesh)
         point = (T(rand(rng) - 0.5) / 2, T(rand(rng) - 0.5) / 2, rand(rng, T))
         vr, vz, spin = randn(rng, T, 3)
         flight = (mesh, walls, point, vr, vz, Q(spin) / 3, Q(rand(rng, (1 / 8, 1 / 2, 2))))
         certified = H._tse_certified_drift(flight...)
-        # Only an exact flight can tell that a particle reaches the wall.
-        exact = try
-            H._tse_exact_drift(flight...)
-        catch err
-            err isa ArgumentError || rethrow()
+        if certified === nothing
+            # The particle reaches the wall, or the certified numbers cannot tell.
+            leaves = try
+                H._tse_exact_drift(flight...)
+                false
+            catch err
+                occursin("exits the grounded polygon", sprint(showerror, err)) || rethrow()
+            end
+            doubtful += !leaves
+        else
+            decided += 1
+            @test certified === H._tse_exact_drift(flight...)
         end
-        outside += exact === nothing
-        certified === nothing && continue
-        decided += 1
-        @test certified === exact
     end
-    @test decided + outside >= 76
-    @test min(decided, outside) >= 20
+    @test decided >= 25
+    @test doubtful <= 4
     # A flight that ends on the wall Z = 1 is left to the exact numbers.
     walls = H._tse_polygon_walls(BOX)
     up(h) = H._tse_certified_drift(BOX, walls, (0.0, 0.5, 0.0), 0.0, 1.0, Q(1), Q(h))

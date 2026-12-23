@@ -8,7 +8,7 @@ end
 
 struct _TSLMarker
     element::Int
-    radius::_CompositeQ
+    inverse_radius::_CompositeQ
     velocity::_TSHVector
     electric_basis::NTuple{6,_TSHVector}
 end
@@ -86,6 +86,14 @@ _tsl_add_work(a, b) = _TSLWork(map(+, Tuple(a), Tuple(b)))
 _tsl_energy(state) = state.magnetic_energy + state.kinetic_energy
 _tsl_work_defect(w) = w.solve_defect + w.magnetic_time_defect + w.kinetic_time_defect
 
+# The triangle of a point and its barycentric coordinates in 128 bits. Rounding two of them down
+# keeps the third nonnegative and their sum equal to one.
+function _tsl_locate(mesh, point)
+    index, (_, second, third) = _tsm_locate_index(mesh, point)
+    b, c = map(x -> _round_significant(x, 128; down = true), (second, third))
+    return index, (1 - b - c, b, c)
+end
+
 function _tsl_flux_value(mesh, magnetic, nodes, shape)
     free = mesh.free
     return sum(i -> (nodes[i] <= free ? magnetic[nodes[i]] * shape[i] : zero(_CompositeQ)), 1:3)
@@ -100,13 +108,13 @@ function _tsl_initial_motion(mesh::ToroidalSolidGrid{T}, ions, magnetic) where {
         q, m = Q(p.q), Q(p.m)
         for i in eachindex(radial)
             point, turn = _tsm_chart_point(mesh, ntuple(d -> p.x[d][i], Val(3)))
-            element, shape = _tsm_locate(mesh, point)
-            ψ = _tsl_flux_value(mesh, magnetic, element.nodes, shape)
+            index, shape = _tsl_locate(mesh, point)
+            ψ = _tsl_flux_value(mesh, magnetic, mesh._elements[index].nodes, shape)
             vx, vy = Q(p.v[1][i]), Q(p.v[2][i])
             sine, cosine = _exact_unit_circle(_tah_trig(turn)...)
             radial[i] = _tah_round(T, cosine * vx + sine * vy, "solid hybrid seed radial velocity")
             vφ = cosine * vy - sine * vx
-            canonical[i] = m * (Q(mesh.R0) + point[1]) * vφ + q * ψ
+            canonical[i] = _tsh_short(m * (Q(mesh.R0) + point[1]) * vφ + q * ψ)
         end
         push!(phase, _TSEMotion(map(copy, p.x), radial, axial))
         push!(invariant, canonical)
@@ -129,26 +137,28 @@ function _tsl_moments(st, magnetic, motion, canonical)
         geometry = Vector{_TSLMarker}(undef, length(p.weight))
         for i in eachindex(p.weight)
             point = (Q(row.x[1][i]), Q(row.x[2][i]))
-            index, shape = _tsm_locate_index(mesh, point)
+            index, shape = _tsl_locate(mesh, point)
             element, cell = mesh._elements[index], op.elements[index]
             R = major + point[1]
             R > 0 || throw(ArgumentError("solid hybrid marker reaches nonpositive major radius"))
             ψ = _tsl_flux_value(mesh, magnetic, element.nodes, shape)
-            v = (Q(row.radial[i]), (canonical[k][i] - q * ψ) / (m * R), Q(row.axial[i]))
+            toroidal = _tsh_short((canonical[k][i] - q * ψ) / (m * R))
+            v = (Q(row.radial[i]), toroidal, Q(row.axial[i]))
             _tah_round(
                 eltype(st.mass),
                 v[2],
                 "solid hybrid toroidal velocity";
                 preserve_nonzero = true,
             )
-            basis = _tsh_electric_basis(element.gradient, cell.orientation, shape, inv(R))
-            geometry[i] = _TSLMarker(index, R, v, basis)
+            inv_r = _tsh_short(inv(R))
+            basis = _tsh_electric_basis(cell.gradient, cell.orientation, shape, inv_r)
+            geometry[i] = _TSLMarker(index, inv_r, v, basis)
             weight = Q(p.weight[i])
             particle_charge = q * weight
             total_charge += particle_charge
             kinetic += m * weight * sum(abs2, v) / 2
             for d = 1:3
-                node, gradient = element.nodes[d], element.gradient[d]
+                node, gradient = element.nodes[d], cell.gradient[d]
                 charge[node] += particle_charge * shape[d]
                 rate[node] += particle_charge * (gradient[1] * v[1] + gradient[2] * v[3])
             end
@@ -178,9 +188,8 @@ function _tsl_rates(st, magnetic, electric, markers, ::Type{T}) where {T}
         factor = charge / Q(ion.m)
         for (i, p) in enumerate(population)
             cell = st.op.elements[p.element]
-            element = st.mesh._elements[p.element]
-            inv_r = inv(p.radius)
-            poloidal = _tsh_poloidal_basis(element.gradient, inv_r)
+            inv_r = p.inverse_radius
+            poloidal = _tsh_poloidal_basis(cell.gradient, inv_r)
             br, _, bz = _tsh_evaluate(poloidal, magnetic, cell.nodes)
             B = (br, magnetic[st.mesh.free+p.element] * cell.toroidal_normalization * inv_r, bz)
             E = _tsh_evaluate(p.electric_basis, electric, (cell.nodes..., cell.edges...))
@@ -223,7 +232,9 @@ function _tsl_stage(st, magnetic, motion, canonical)
     moments = _tsl_moments(st, magnetic, motion, canonical)
     load = map(-, ampere, moments.load)
     relative = _tsh_mass_solve(st, load, cfg.ampere_atol, "relative current")
-    density = map((q, v) -> cfg.background_charge_density + q / v, moments.charge, st.mesh._volume)
+    density = map(moments.charge, st.mesh._volume) do charge, volume
+        _tsh_short(cfg.background_charge_density + charge / volume)
+    end
     function inverse_charge_density(k, p)
         local_charge = sum(i -> p.barycentric[i] * density[st.mesh._elements[k].nodes[i]], 1:3)
         local_charge > 0 || throw(
@@ -231,7 +242,7 @@ function _tsl_stage(st, magnetic, motion, canonical)
                 "solid hybrid requires positive charge density at every Hall quadrature point",
             ),
         )
-        return inv(local_charge)
+        return _tsh_short(inv(local_charge))
     end
     hall = _tsh_hall_load(st, magnetic, relative.exact, inverse_charge_density)
     iszero(_tsh_pairing(relative.exact, hall)) ||
@@ -345,7 +356,7 @@ function ToroidalSolidHybridPIC(
         ohm_atol = ohm_absolute,
         maxiter = limit,
         boundary = :stationary_pec_contained_ion_paths_v1,
-        operator = :axisymmetric_whitney_cold_electron_live_ion_rk4_v1,
+        operator = :axisymmetric_whitney_cold_electron_live_ion_rk4_v2,
     )
     mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)
     solver = Krylov.CgWorkspace(n, n, Vector{T})
@@ -540,8 +551,9 @@ function _tsl_cartesian(st::ToroidalSolidHybridPIC{T}) where {T}
         velocity = ntuple(_ -> Vector{T}(undef, length(p.weight)), 3)
         for i in eachindex(p.weight)
             point = (Q(row.x[1][i]), Q(row.x[2][i]))
-            el, shape = _tsm_locate(st.mesh, point)
-            ψ = _tsl_flux_value(st.mesh, st.state.magnetic, el.nodes, shape)
+            index, shape = _tsl_locate(st.mesh, point)
+            nodes = st.mesh._elements[index].nodes
+            ψ = _tsl_flux_value(st.mesh, st.state.magnetic, nodes, shape)
             ell = (st.canonical[k][i] - Q(p.q) * ψ) / Q(p.m)
             v = _tsm_cartesian_velocity(st.mesh, row, ell, i)
             for d = 1:3

@@ -1,6 +1,11 @@
 const _TSHVector = NTuple{3,_CompositeQ}
 const _TSHRows = Vector{Vector{Tuple{Int,_CompositeQ}}}
 
+# Each geometric factor and each quotient is rounded once to a binary number of 128 bits. The
+# sums over the mesh and the ions then stay exact without a common divisor of all the radii.
+# Their balances hold for any factors, as long as every term uses the same ones.
+_tsh_short(x::_CompositeQ) = _round_significant(x, 128)
+
 struct _TSHPoint
     chart::_SolidMeridianPoint
     volume::_CompositeQ
@@ -14,6 +19,7 @@ struct _TSHElement
     nodes::NTuple{3,Int}
     edges::NTuple{3,Int}
     orientation::NTuple{3,Int}
+    gradient::NTuple{3,_SolidMeridianPoint}
     toroidal_normalization::_CompositeQ
     flux_mass::_CompositeQ
     points::NTuple{3,_TSHPoint}
@@ -194,6 +200,9 @@ function _tsh_element(mesh, e, edge_slots, tau)
     orientation = map(e -> e[1] < e[2] ? 1 : -1, pairs)
     edges = map(e -> get(edge_slots, _tsh_edge(e...), 0), pairs)
     major = _exact_rational(mesh.R0)
+    # The gradients of the three barycentric coordinates have no sum.
+    second, third = map(g -> map(_tsh_short, g), Base.tail(e.gradient))
+    gradient = (map((a, b) -> -(a + b), second, third), second, third)
     points = ntuple(3) do q
         # Positive degree-two triangle quadrature. All paired operations
         # use the same represented toroidal volume weight at each sample.
@@ -202,17 +211,18 @@ function _tsh_element(mesh, e, edge_slots, tau)
         radius = major + chart[1]
         radius > 0 ||
             throw(ArgumentError("solid Hall quadrature reaches a nonpositive major radius"))
-        inv_r = inv(radius)
-        electric = _tsh_electric_basis(e.gradient, orientation, coordinates, inv_r)
-        poloidal = _tsh_poloidal_basis(e.gradient, inv_r)
-        return _TSHPoint(chart, tau * area * radius / 3, inv_r, coordinates, electric, poloidal)
+        inv_r = _tsh_short(inv(radius))
+        round_all(basis) = map(v -> map(_tsh_short, v), basis)
+        electric = round_all(_tsh_electric_basis(gradient, orientation, coordinates, inv_r))
+        poloidal = round_all(_tsh_poloidal_basis(gradient, inv_r))
+        volume = _tsh_short(tau * area * radius / 3)
+        return _TSHPoint(chart, volume, inv_r, coordinates, electric, poloidal)
     end
-    sum(p -> p.volume, points) == e.volume ||
-        throw(ArgumentError("solid Hall toroidal quadrature volume differs from its mesh"))
     # Normalize the toroidal B_phi = I/R basis to one meridional flux
     # with the same quadrature. Constant I is then a discrete vacuum mode.
-    normalization = inv(area * sum(p -> p.inverse_radius, points) / 3)
-    return _TSHElement(nodes, edges, orientation, normalization, tau * normalization, points)
+    normalization = _tsh_short(inv(area * sum(p -> p.inverse_radius, points) / 3))
+    flux_mass = tau * normalization
+    return _TSHElement(nodes, edges, orientation, gradient, normalization, flux_mass, points)
 end
 
 function _tsh_assemble!(rows, slots, basis, volume)
@@ -235,7 +245,7 @@ function _tsh_finalize_mass(rows)
         get(row, i, zero(_CompositeQ)) > 0 ||
             throw(ArgumentError("solid Hall mass has an unsupported degree of freedom"))
         columns = sort!(collect(keys(row)))
-        result[i] = [(j, row[j]) for j in columns if !iszero(row[j])]
+        result[i] = [(j, _tsh_short(row[j])) for j in columns if !iszero(row[j])]
     end
     return result
 end
@@ -379,7 +389,7 @@ end
 
 function _tsh_hall_load(st, magnetic, current)
     cfg = st.configuration
-    inverse = map(n -> inv(cfg.elementary_charge * n), cfg.electron_density)
+    inverse = map(n -> _tsh_short(inv(cfg.elementary_charge * n)), cfg.electron_density)
     return _tsh_hall_load(st, magnetic, current, (k, _) -> inverse[k])
 end
 
@@ -470,7 +480,7 @@ function _tsh_drives(mesh, op, cfg, angular_velocity, electron_pressure)
         end
     end
     rows = map(rotation) do row
-        [(i, row[i]) for i in sort!(collect(keys(row))) if !iszero(row[i])]
+        [(i, _tsh_short(row[i])) for i in sort!(collect(keys(row))) if !iszero(row[i])]
     end
     driven = merge(
         cfg,
@@ -480,7 +490,7 @@ function _tsh_drives(mesh, op, cfg, angular_velocity, electron_pressure)
             drive = :prescribed_toroidal_rotation_and_pressure_v1,
         ),
     )
-    return driven, _TSHDrive(rows, load)
+    return driven, _TSHDrive(rows, map(_tsh_short, load))
 end
 
 _tsh_drive_load!(rhs, ::Nothing, b, current, free) = (zero(_CompositeQ), zero(_CompositeQ))
@@ -623,7 +633,7 @@ function ToroidalSolidHall(
         ohm_atol = ohm_absolute,
         maxiter = limit,
         boundary = :stationary_pec_zero_tangential_e_v1,
-        operator = :axisymmetric_p1_flux_whitney_meridian_hall_rk4_v1,
+        operator = :axisymmetric_p1_flux_whitney_meridian_hall_rk4_v2,
     )
     configuration, drive = _tsh_drives(owned, op, cfg, angular_velocity, electron_pressure)
     mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)

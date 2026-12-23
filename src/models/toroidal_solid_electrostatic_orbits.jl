@@ -110,7 +110,8 @@ function _tse_turn_by(turn::T, sine, cosine) where {T}
 end
 
 # A flight without contact from certified numbers, or nothing where the exact ones must decide.
-function _tse_certified_drift(mesh, walls, point::NTuple{3,T}, vr, vz, ell, h) where {T}
+# After a contact it starts at a rational point.
+function _tse_certified_drift(mesh::ToroidalSolidGrid{T}, walls, point, vr, vz, ell, h) where {T}
     number = _BoundedNumber()
     axis, z, radial, axial = map(number, (mesh.R0, point[2], vr, vz))
     time, major = number(h), axis + number(point[1])
