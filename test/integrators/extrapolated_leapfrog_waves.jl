@@ -8,7 +8,8 @@ const EVOLVING = EvolvingElectrons(5 / 3)
 function heavy(closure; options...)
     source, ions = plasma(closure === GYROTROPIC ? GYROTROPIC : EVOLVING; ready = false)
     foreach(p -> p.m = 2.0^60, ions)
-    st = HybridStepper(source.g, HybridModel(closure; options...), CIC(), 0)
+    model = haskey(options, :resistivity) ? CoulombHybridModel : HybridModel
+    st = HybridStepper(source.g, model(closure; options...), CIC(), 0)
     foreach(copyto!, (st.fields.B..., st.fields.pe), (source.fields.B..., source.fields.pe))
     closure === GYROTROPIC && copyto!(st.fields.cgl_dp, source.fields.cgl_dp)
     return init!(st, ions), ions
@@ -25,9 +26,12 @@ function moments(ions, h)
 end
 
 const LOSSES = (; η = 1 / 16, ηH = 1 / 1024)
+const COULOMB = (; resistivity = 1 / 16, ηH = 1 / 1024)
 const CLOSURES = (
     evolving = (EVOLVING, (;)),
     transport = (TransportElectrons(5 / 3), LOSSES),
+    coulomb = (TransportElectrons(5 / 3), COULOMB),
+    coulomb_aligned = (aligned(1 / 8, 1 / 32), (; COULOMB..., ηH = 0)),
     aligned = (aligned(1 / 8, 1 / 32), LOSSES),
     limited = (CONDUCTING, LOSSES),
     gyrotropic = (GYROTROPIC, (;)),

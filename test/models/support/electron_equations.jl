@@ -53,11 +53,17 @@ end
 # E = -w x B - force/n, the whole field with friction and -etaH*laplacian(J), and the rates of the
 # evolving pressures. Each row (q, r, F) of `parts` contains the charge of an ion species and the
 # density and flux of its charge. The electrons pull on a unit of this charge with the force
-# -k*q*(F/r - w), where k = eta*n^2/sum(q*r), and `pushes` are the fields without this force.
+# -k*q*(F/r - w), where k = eta*n^2/sum(q*r), or eta*n/T^(3/2) for Coulomb collisions, and
+# `pushes` are the fields without this force.
 function electrons(model, n, M, B, p; parts = [(1, n, M)])
     closure, J = model.closure, curl(B)
     w = (M - J) ./ n
-    k = model.η * n .^ 2 ./ sum(q * r for (q, r, _) in parts)
+    if model isa CoulombHybridModel
+        Te = closure isa IsothermalElectrons ? fill(closure.Te, length(n)) : p[:, 1] ./ n
+        k = model.resistivity * n ./ sqrt.(Te .^ 3)
+    else
+        k = model.η * n .^ 2 ./ sum(q * r for (q, r, _) in parts)
+    end
     slips = [ifelse.(r .> 0, F ./ r - w, 0.0) for (_, r, F) in parts]
     drags = [k * q .* slip for ((q, _, _), slip) in zip(parts, slips)]
     friction = sum(r .* drag for ((_, r, _), drag) in zip(parts, drags)) ./ n

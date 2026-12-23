@@ -325,6 +325,37 @@ belongs to the same collisions is available as
 The adaptive Yee hybrid stores charges of markers without a charge state. It pushes all ions
 with `E − ηJ`, which is this law for ions of one charge that move together.
 
+## Coulomb resistivity
+
+Collisions make a hot plasma a better conductor. `CoulombHybridModel` follows this law with
+`κ = η₁ n/T_e^{3/2}` in the friction above, so the resistivity of a cell is
+
+```
+η = η₁ Z/T_e^{3/2},     Z = Σ q_s² n_s / Σ q_s n_s,     T_e = p_e/n.
+```
+
+```julia
+model = CoulombHybridModel(TransportElectrons(5 / 3); resistivity = η₁, ηH)
+```
+
+`resistivity` is `η₁`, the value for ions of charge one at `T_e = 1` in the units of the run.
+Its Coulomb logarithm is constant. In SI units `η₁` belongs to
+`√(2 m_e) e² ln Λ / (12 π^{3/2} ε₀² T_e^{3/2})`, times about 0.51 for `Z = 1` when the current
+distorts the electron distribution (Braginskii 1965). `T_e` is an energy there.
+
+- Transport and conducting closures use the pressure of each stage. Their electrons gain the heat
+  of the friction with this `η`, and a step that finds `T_e ≤ 0` is refused and changes nothing.
+- `IsothermalElectrons` and `PolytropicElectrons` use the temperature of their law at the density,
+  or at `nfloor` below it.
+- `HybridStepper` and `CAMCLStepper` accept the model, also inside of `CollisionalHybridStepper` and
+  `AntennaHybridStepper` and with `mpi_step!`. The implicit, distributed, open Hall and GPU models
+  need a constant `η`.
+- `recommended_dt` uses the largest `η` of the present state. Call it after `init!`, and again when
+  the electrons cool.
+
+The friction contains no thermal force, which is the part of the electron–ion friction that is
+proportional to `∇T_e`, and `η` is the same along and across the magnetic field.
+
 ## Constant Ohmic transport
 
 `TransportElectrons(γ = 5/3)` keeps the stored pressure and adds constant Ohmic
@@ -342,7 +373,8 @@ Faraday's law and `fields.E` use the full field. Ions are pushed by `E_force`
 in the first-step priming, every Boris kick and the endpoint predictor, while the
 electrons gain the heat `η|J|²`. Several species have the
 [friction of each species](#friction-with-several-ion-species) in the force and in the heat.
-The coefficient `η` is prescribed and does not follow the electron temperature. `E_force` comes from the ideal
+The coefficient `η` is prescribed. For one that follows the electron temperature, see
+[Coulomb resistivity](#coulomb-resistivity). `E_force` comes from the ideal
 Ohm kernel before `ηJ` is added. With `η = 0`, on states whose density stays at
 or above `nfloor`, every field, particle and clock value equals
 `EvolvingElectrons` bitwise. Each RK4 stage heats with its own current.

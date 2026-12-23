@@ -173,10 +173,12 @@ end
 
 # Composite identity compares BigFloat backing storage, which changes on
 # checkpoint copy. Bind the original scalar values instead of their addresses.
-function _collisional_model_matches(a::HybridModel, b::HybridModel)
+_collisional_coulomb(::HybridModel) = 0.0
+_collisional_coulomb(model::CoulombHybridModel) = model.resistivity
+function _collisional_model_matches(a::_HybridModels, b::_HybridModels)
     return typeof(a) === typeof(b) && isequal(
-        (a.η, a.ηH, a.nfloor, a.de2, _collisional_closure_values(a.closure)),
-        (b.η, b.ηH, b.nfloor, b.de2, _collisional_closure_values(b.closure)),
+        (a.η, a.ηH, a.nfloor, a.de2, _collisional_coulomb(a), _collisional_closure_values(a.closure)),
+        (b.η, b.ηH, b.nfloor, b.de2, _collisional_coulomb(b), _collisional_closure_values(b.closure)),
     )
 end
 

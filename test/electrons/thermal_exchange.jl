@@ -35,6 +35,22 @@ const CASES = (
         (; rng = Xoshiro(7), electron_ion = FRICTION),
         3,
     ),
+    coulomb_nearest = (
+        PLANE,
+        RESISTIVE,
+        NGP(),
+        (; resistivity = 0.1),
+        (; rng = Xoshiro(8), electron_ion = FRICTION),
+        2,
+    ),
+    coulomb_linear = (
+        LINE,
+        RESISTIVE,
+        CIC(),
+        (; resistivity = 0.1),
+        (; rng = Xoshiro(9), electron_ion = FRICTION),
+        3,
+    ),
 )
 
 """
@@ -144,7 +160,10 @@ function exchange!(inner, species, h, rng; friction = false)
         Te, Ti = pe[j] / density[j], temperature(link)
         (; charge, C) = groups[s, f]
         a = if friction
-            pulled(species[s], T(inner.model.η), h, charge[j], density[j], squares[j], C)
+            coulomb = inner.model isa CoulombHybridModel
+            Z = squares[j] / density[j]
+            η = coulomb ? T(inner.model.resistivity) * Z / sqrt(Te^3) : T(inner.model.η)
+            pulled(species[s], η, h, charge[j], density[j], squares[j], C)
         else
             depth(species[s], LOGS[s], h, charge[j] / volume, Te, Ti, Ce[j], C)
         end

@@ -50,7 +50,9 @@ dT_s/dt = 2 ν_s (T_e - T_s),     dU_s/dt = 3 κ q_s² (n_s/m_s) (T_e - T_s)
 ```
 
 The electrons lose this heat. This law needs a positive `η`, and it takes neither an
-electron mass nor a logarithm. Its coefficients are exact rational numbers. All ion
+electron mass nor a logarithm. Its coefficients are exact rational numbers. With a
+[Coulomb resistivity](EVOLVING_ELECTRONS.md#coulomb-resistivity) `κ = η₁ n_e/T_e^{3/2}` uses the
+temperature before the exchange, and its root is rounded once. All ion
 species take part. The sections below describe the split, the overlap network and the
 receipts, which are the same for both laws.
 

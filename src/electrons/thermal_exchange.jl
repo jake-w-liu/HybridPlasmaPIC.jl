@@ -10,7 +10,8 @@ Opt in to two-way stored-electron-pressure/ion-thermal-energy exchange through
 `CollisionalHybridStepper(...; electron_ion=request)`. `electron_mass` is in
 the same normalized mass units as the ions; `coulomb_log` is a nonnegative
 scalar or one value per ion species. Grid binding owns Float32/64 coefficients.
-With `:resistivity` the rate follows from the resistivity `η` of the model instead: the
+With `:resistivity` the rate follows from the resistivity of the model instead, which is `η` or
+that of a [`CoulombHybridModel`](@ref): the
 collisions that slow an ion species down at the rate `ν_s` also give `dT_s/dt = 2ν_s (T_e - T_s)`.
 This Maxwellian moment approximation omits electron inertia. The friction between moving
 species and electrons belongs to the resistivity.
@@ -55,10 +56,12 @@ function ElectronIonThermalExchange(; electron_mass = nothing, coulomb_log, log_
     return ElectronIonThermalExchange(deepcopy(electron_mass), deepcopy(coulomb_log), log_bits)
 end
 
-# Either the electron mass or the resistivity is positive. It selects the law of the rate.
+# Either the electron mass or the resistivity is positive. It selects the law of the rate. With
+# `coulomb` the resistivity is that of singly charged ions at the electron temperature one.
 struct _ElectronIonThermalConfig{T,N,S}
     electron_mass::T
     resistivity::T
+    coulomb::Bool
     logarithm::Vector{T}
     binding::NTuple{N,T}
     log_bits::Int
@@ -72,6 +75,9 @@ mutable struct _ElectronIonThermalWork{D,T}
     pressure::Array{T,D}
     pending::Union{Nothing,NamedTuple}
 end
+
+_exchange_resistivity(model::HybridModel) = model.η
+_exchange_resistivity(model::CoulombHybridModel) = model.resistivity
 
 _bind_electron_ion(::Nothing, inner, species) = nothing
 function _bind_electron_ion(
@@ -91,7 +97,7 @@ function _bind_electron_ion(
     T(inner.model.closure.γ) == T(5 / 3) ||
         throw(ArgumentError("electron-ion thermal exchange requires grid gamma = T(5/3)"))
     if request.coulomb_log === :resistivity
-        mass, resistivity, input = zero(T), T(inner.model.η), one(T)
+        mass, resistivity, input = zero(T), T(_exchange_resistivity(inner.model)), one(T)
         resistivity > 0 ||
             throw(ArgumentError("electron-ion exchange by resistivity requires a positive η"))
     else
@@ -111,6 +117,7 @@ function _bind_electron_ion(
     return _ElectronIonThermalConfig{T,length(logs),typeof(inner.shape)}(
         mass,
         resistivity,
+        resistivity > 0 && inner.model isa CoulombHybridModel,
         logs,
         Tuple(logs),
         bits,
@@ -152,6 +159,8 @@ _electron_ion_configuration(::Nothing) = nothing
 _electron_ion_law(config) =
     iszero(config.resistivity) ?
     (electron_mass = config.electron_mass, logarithm = config.binding) :
+    config.coulomb ?
+    (coulomb_resistivity = config.resistivity, species = length(config.binding)) :
     (; config.resistivity, species = length(config.binding))
 _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} =
     (policy = config.policy, _electron_ion_law(config)..., log_bits = config.log_bits)
@@ -185,7 +194,8 @@ function _validate_electron_ion_config(
         iszero(config.electron_mass) != iszero(config.resistivity) ||
         throw(ArgumentError("invalid electron-ion thermal policy or electron mass"))
     iszero(config.resistivity) ||
-        isequal(config.resistivity, T(inner.model.η)) ||
+        isequal(config.resistivity, T(_exchange_resistivity(inner.model))) &&
+        config.coulomb == (inner.model isa CoulombHybridModel) ||
         throw(ArgumentError("electron-ion exchange must keep the resistivity of its model"))
     length(config.logarithm) == length(species) == length(config.binding) && all(
         a ->
@@ -428,9 +438,16 @@ function _electron_ion_endpoint_bounds(ps, bins, cell)
 end
 
 # The friction coefficient κ = η n²/Σ q_s² n_s of src/electrons/species_friction.jl, or `nothing`.
-# `crowd` is the sum of q_s² times the ion weight at the node.
-function _electron_ion_pull(config, density, crowd, volume)
+# `crowd` is the sum of q_s² times the ion weight at the node. Coulomb collisions have
+# κ = η₁ n/Te^(3/2), with the root rounded once.
+function _electron_ion_pull(config, density::T, crowd, volume, Te) where {T}
     iszero(config.resistivity) && return nothing
+    if config.coulomb
+        Te > 0 ||
+            throw(ArgumentError("exchange by Coulomb resistivity needs a positive temperature"))
+        root = _electron_ion_root_scale(T, 1 / Te^3, RoundNearest)
+        return _exact_rational(config.resistivity) * _exact_rational(density) * root
+    end
     return _exact_rational(config.resistivity) * _exact_rational(density)^2 * volume / crowd
 end
 _electron_ion_crowd(species, weights) =
@@ -703,7 +720,7 @@ function _electron_ion_overlap_plans(
                 number_scale,
                 pi_bounds,
                 T,
-                _electron_ion_pull(config, density[j], crowds[j], volume),
+                _electron_ion_pull(config, density[j], crowds[j], volume, Te),
                 (edge.weight,),
             )
             beta = coefficients[1]
@@ -910,6 +927,7 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
                 work.density[cell],
                 _electron_ion_crowd(species, [s.weight for s in statistics]),
                 volume,
+                Te,
             ),
         )
         electron_target, targets = _electron_ion_targets(Ce, Te, statistics, beta)
@@ -1567,6 +1585,7 @@ function _validate_electron_ion_report(
                 receipt.density,
                 _electron_ion_crowd(species, [s.weight for s in old]),
                 volume,
+                Te,
             ),
         )
         any(active) &&

@@ -21,7 +21,7 @@ ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}) where {
 # The same law with the friction of several ion species, or `nothing`.
 function _friction_ohms_law!(
     f::HybridFields{D,T},
-    model::HybridModel,
+    model::_HybridModels,
     g::FourierGrid{D,T},
     friction,
 ) where {D,T}
@@ -30,7 +30,7 @@ function _friction_ohms_law!(
     # Direct calls keep only the full field, so the ion force is formed in place.
     if _transports_electrons(model.closure)
         _transport_ohms_law!(f, f.E, model, g)
-        _add_friction_field!(f.E, friction)
+        _add_friction_field!(f.E, f.J, friction)
         return f.E
     end
     if is_anisotropic(model.closure)
@@ -80,7 +80,8 @@ function _friction_ohms_law!(
         foreach(a -> _validate_pressure_finite(a, "gyrotropic current"), f.J)
         _validate_pressure_finite(f.ninv, "gyrotropic reciprocal density")
     end
-    _add_friction_field!(f.E, friction)
+    _find_resistivity!(friction, model, f.n, f.pe)
+    _add_friction_field!(f.E, f.J, friction)
     _apply_electron_inertia!(f.E, T(model.de2), g)      # E_⊥ ← E_⊥/(1+d_e²k²) if de2>0
     return f.E
 end
@@ -565,7 +566,7 @@ end
 function _transport_ohms_law!(
     f::HybridFields{D,T},
     Eforce::NTuple{3,<:Array{T,D}},
-    model::HybridModel,
+    model::_HybridModels,
     g::FourierGrid{D,T},
 ) where {D,T}
     nfloor = T(model.nfloor)

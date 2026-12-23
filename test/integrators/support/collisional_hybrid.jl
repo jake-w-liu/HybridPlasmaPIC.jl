@@ -19,7 +19,8 @@ function gas(g::FourierGrid{D,T}) where {D,T}
 end
 
 function hybrid(g::FourierGrid{D,T}, closure, shape; physics...) where {D,T}
-    inner = HybridStepper(g, HybridModel(closure; nfloor = 0.05, physics...), shape, 0)
+    model = haskey(physics, :resistivity) ? CoulombHybridModel : HybridModel
+    inner = HybridStepper(g, model(closure; nfloor = 0.05, physics...), shape, 0)
     B = inner.fields.B
     foreach(fill!, B, (0.4, -0.3, 0))
     B[3] .= 0.2 .* cospi.(2 .* (0:g.n[1]-1) ./ g.n[1])

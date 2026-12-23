@@ -1360,7 +1360,7 @@ function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f, ion_electric = noth
         _friction_ohms_law!(f, st.model, st.g, st.work.friction)
     else
         _transport_ohms_law!(f, ion_electric, st.model, st.g)
-        _add_friction_field!(f.E, st.work.friction)
+        _add_friction_field!(f.E, f.J, st.work.friction)
         all(a -> all(isfinite, a), ion_electric) ||
             throw(_ImplicitHybridTrialError(:ion_force_range))
     end

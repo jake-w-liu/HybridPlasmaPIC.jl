@@ -1002,7 +1002,7 @@ function _mpi_mix_friction!(st, ctx)
     w === nothing && return nothing
     foreach(a -> MPI.Allreduce!(a, +, ctx.comm), w.density)
     foreach(flux -> foreach(a -> MPI.Allreduce!(a, +, ctx.comm), flux), w.flux)
-    return _mix_friction!(w, st.model.η)
+    return _mix_friction!(w, _mixed_resistivity(st.model))
 end
 
 function _mpi_moments!(

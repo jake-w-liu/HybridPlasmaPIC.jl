@@ -32,9 +32,12 @@ fields(st) = st isa AntennaHybridStepper ? st.inner.fields : st.fields
 # become y, z and x. This returns the components along the axes of the wave.
 turned(F, D) = D == 1 ? F : (F[2], F[3], F[1])
 
+physics(closure; options...) =
+    (haskey(options, :resistivity) ? CoulombHybridModel : HybridModel)(closure; options...)
+
 function plasma(build, closure, ions; D = 1, b = 0.5 + 0.2im, guide = 1.5, options...)
     g = D == 1 ? FourierGrid((CELLS,), (LENGTH,)) : FourierGrid((1, CELLS), (DX, LENGTH))
-    st = build(g, HybridModel(closure; options...), CIC(), 0)
+    st = build(g, physics(closure; options...), CIC(), 0)
     foreach(copyto!, turned(fields(st).B, D), spread(guide, b))
     fill!(fields(st).pe, 0.3)
     species = map(ions) do ion
@@ -94,7 +97,8 @@ peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
 # factor before the step, and the antenna acts on it after the substeps. The electrons pull on
 # each species with the force -kappa*q^2*n_s*(u_s - u_e), where kappa = eta*n^2/sum(q^2*n_s), and
 # the species pull on the electrons with the opposite forces. The field -etaH*lap(J) pulls on each
-# charge alike. Only transport electrons are heated.
+# charge alike. Only transport electrons are heated. The parameter `resistivity` belongs to Coulomb
+# collisions, for which eta = resistivity*Z/T^(3/2) with Z = sum(q^2*n_s)/n.
 function follow(
     ions,
     steps;
@@ -106,6 +110,7 @@ function follow(
     b = 0.5 + 0.2im,
     guide = 1.5,
     η = 0,
+    resistivity = nothing,
     ηH = 0,
     de2 = 0,
     nfloor = 0,
@@ -115,34 +120,38 @@ function follow(
     square = sum(ion.q^2 * ion.n for ion in ions)
     density = max(charge, nfloor)
     at((along, across), x) = [real(along); reim(shape(x) * across * cis(K * x))...]
+    temperature(p) = transport ? real(p) / charge : THERMAL.Te
+    ohmic(p) =
+        resistivity === nothing ? η : resistivity * square / charge / sqrt(temperature(p)^3)
     # The mean velocity of each species.
     flow(x, v) = map((x, v) -> [v[1], conj(shape(x)) * complex(v[2], v[3]) * cis(-K * x)], x, v)
     current(us) = sum(ion.q * ion.n * u for (ion, u) in zip(ions, us))
     # The velocity of each species relative to the electrons, times the charge density.
     slips(us, b) = [charge * u - current(us) + [0, -K * b] for u in us]
     # The forces on a unit of charge that the friction exerts on each species.
-    function friction(us, b)
+    function friction(us, b, p)
         hyper = [0, -ηH * K^3 * b]
-        return [ion.q * charge / square * η * s + hyper for (ion, s) in zip(ions, slips(us, b))]
+        return [ion.q * charge / square * ohmic(p) * s + hyper for (ion, s) in zip(ions, slips(us, b))]
     end
     # E = -u x B + (J x B - F)/n and the friction. The tension 1 - (p_par - p_perp)/B^2 contains
     # the electron force F, which is zero for a scalar pressure.
-    function electric(us, b)
+    function electric(us, b, p)
         along, across = current(us) / density
         hall = im * guide * tension(hypot(guide, abs(b))) / density
         ideal = [-imag(conj(across) * b), im * (guide * across - along * b) + K * hall * b]
-        drag = sum(ion.q * ion.n * R for (ion, R) in zip(ions, friction(us, b))) / charge
+        drag = sum(ion.q * ion.n * R for (ion, R) in zip(ions, friction(us, b, p))) / charge
         return (ideal + drag) ./ [1, 1 + de2 * K^2]
     end
-    function both(us, b)
-        total = electric(us, b)
-        return [total - R for R in friction(us, b)], total
+    function both(us, b, p)
+        total = electric(us, b, p)
+        return [total - R for R in friction(us, b, p)], total
     end
     # The work of the friction on the electrons.
-    heat(us, b) =
-        sum(ion.n * ion.q^2 * η * sum(abs2, s) for (ion, s) in zip(ions, slips(us, b))) / square +
-        ηH * K^4 * abs2(b)
-    force, E = both(flow(x, v), b)
+    function heat(us, b, p)
+        rubbed = sum(ion.n * ion.q^2 * sum(abs2, s) for (ion, s) in zip(ions, slips(us, b)))
+        return ohmic(p) * rubbed / square + ηH * K^4 * abs2(b)
+    end
+    force, E = both(flow(x, v), b, p)
     last = substep = 0.0
     copies = (b, b)
     return map(steps) do (h, NB, factor)
@@ -158,27 +167,27 @@ function follow(
             (I - C) \ ((I + C) * v + a * e)
         end
         u = flow(x .+ h / 2 .* first.(v), v)
-        rate(b) = K * electric(u, b)[2]
+        rate(b, p) = K * electric(u, b, p)[2]
         if cyclic
             # A new substep or copies that differ by more than a tenth start from their mean.
             h / NB == substep || (copies = (b, b))
-            copies = cyclic_leapfrog(copies, rate, h / NB, NB)
+            copies = cyclic_leapfrog(copies, b -> rate(b, p), h / NB, NB)
             b = sum(copies) / 2
             near = peak(copies[1] - copies[2]) <= max(guide, peak(copies[1])) / 10
             substep = near ? h / NB : 0.0
         else
-            heating(b) = transport ? 2 / 3 * heat(u, b) : 0
+            heating(b, p) = transport ? 2 / 3 * heat(u, b, p) : 0
             for _ = 1:NB
-                b, p = runge_kutta(y -> [rate(y[1]), heating(y[1])], [b, p], h / NB)
+                b, p = runge_kutta(y -> [rate(y...), heating(y...)], [b, p], h / NB)
             end
         end
         b += h * K * drive
         x = x .+ h .* first.(v)
-        force, _ = both(flow(x, v), b)
+        force, _ = both(flow(x, v), b, p)
         predicted = map(ions, x, v, force) do ion, x, v, force
             v + h / 2 * ion.q / ion.m * (at(force, x) + v × at((guide, b), x))
         end
-        force, E = both(flow(x, predicted), b)
+        force, E = both(flow(x, predicted), b, p)
         last = h
         return (; x, v, b, E, p = real(p))
     end
@@ -191,6 +200,7 @@ tension(B) = 1 - (0.3 * 1.2^3 / B^2 - 0.1 * 1.2 * B) / B^2
 
 const LOSSES = (; η = 0.02, ηH = 0.003)
 const HEAVY = (; LOSSES..., de2 = 0.1)
+const COULOMB = (; resistivity = 0.005, ηH = 0.003)
 const TENSOR, HEATED = CGLElectrons(0.1, 0.3, 1, 1), TransportElectrons(5 / 3)
 const CASES = (
     isothermal = (HybridStepper, THERMAL, BOTH, HEAVY, (;)),
@@ -198,6 +208,10 @@ const CASES = (
     floor = (HybridStepper, THERMAL, [PROTONS], (; nfloor = 2), (;)),
     CGL = (HybridStepper, TENSOR, BOTH, HEAVY, (; tension)),
     antenna = (driven, HEATED, BOTH, LOSSES, (; transport = true, drive = DRIVE)),
+    coulomb = (HybridStepper, THERMAL, BOTH, (; COULOMB..., de2 = 0.1), (;)),
+    coulomb_protons = (HybridStepper, HEATED, [PROTONS], COULOMB, (; transport = true)),
+    coulomb_antenna = (driven, HEATED, BOTH, COULOMB, (; transport = true, drive = DRIVE)),
+    CAMCL_coulomb = (CAMCLStepper, THERMAL, [PROTONS], COULOMB, (; cyclic = true)),
     CAMCL = (CAMCLStepper, THERMAL, BOTH, HEAVY, (; cyclic = true)),
     CAMCL_2D = (CAMCLStepper, THERMAL, BOTH, (; HEAVY..., D = 2), (; cyclic = true)),
     CAMCL_floor = (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
@@ -250,9 +264,11 @@ end
         (HybridStepper, THERMAL, (; ηH = 0.1)),
         (HybridStepper, HEATED, LOSSES),
         (CAMCLStepper, THERMAL, LOSSES),
+        (HybridStepper, HEATED, COULOMB),
+        (CAMCLStepper, THERMAL, COULOMB),
     )
         g = FourierGrid((n,), (LENGTH,))
-        st = build(g, HybridModel(closure; options...), TSC(), 0)
+        st = build(g, physics(closure; options...), TSC(), 0)
         nodes = g.dx[1] .* (0:n-1)
         st.fields.B[1] .= 0.4
         st.fields.B[2] .= cos.(K .* nodes) .+ 0.3 .* sin.(3K .* nodes)
@@ -286,6 +302,39 @@ end
     @test recommend(BOTH) ≈ 0.8 * 2 / (72 * 1.2) rtol = 8eps()
     @test recommend(BOTH; safety = 1 / 2) ≈ 1 / (72 * 1.2) rtol = 8eps()
     @test recommend([PROTONS]) > 2recommend(BOTH)
+end
+
+# At the temperature 1/4 a unit resistivity becomes 8 Z, and Z = 1 for protons.
+@testset "The recommended step resolves the diffusion by Coulomb collisions" begin
+    model, closure = CoulombHybridModel, IsothermalElectrons(1 / 4)
+    constant, _ = plasma(HybridStepper, closure, [PROTONS]; η = 8 * 9)
+    coulomb, ions = plasma(HybridStepper, closure, [PROTONS]; resistivity = 9)
+    @test recommended_dt(coulomb) ≈ recommended_dt(constant) rtol = 8eps()
+    # A restored state and a plasma of two species have their own limits.
+    both, species = plasma(HybridStepper, closure, BOTH; resistivity = 9)
+    Z = (0.6 + 4 * 0.3) / 1.2
+    limit = recommended_dt(both; NB = 100, Ω_ci = 1 / 100)
+    @test limit ≈ 0.8 * 2 / (8 * 9 * Z * 1.2) rtol = 8eps()
+    path = joinpath(mktempdir(), "state")
+    save_checkpoint(path, both, species)
+    fresh = HybridStepper(both.g, model(closure; resistivity = 9), CIC(), 0)
+    load_checkpoint!(fresh, deepcopy(species), path)
+    @test recommended_dt(fresh; NB = 100, Ω_ci = 1 / 100) == limit
+
+    unstarted = HybridStepper(both.g, model(closure; resistivity = 9), CIC(), 0)
+    charged = ParticleSet{1,Float64}(1; q = 2)
+    cold, protons = plasma(HybridStepper, HEATED, [PROTONS]; resistivity = 9)
+    fill!(cold.fields.pe, 0)
+    check_rejected(() -> step!(cold, protons, 1 / 1024), "positive electron temperature", cold, protons)
+    check_inputs(
+        "known after the start" => () -> recommended_dt(unstarted),
+        "needs a collection for ions" => () -> init!(unstarted, charged),
+        "resistivity must be finite and positive" => () -> model(closure; resistivity = 0),
+        "electron temperature must be finite" => () -> model(IsothermalElectrons(0); resistivity = 1),
+        "needs isothermal, polytropic or scalar" =>
+            () -> model(EvolvingElectrons(5 / 3); resistivity = 1),
+        "requires de2 = 0" => () -> model(HEATED; resistivity = 1, de2 = 1),
+    )
 end
 
 # Ions at the cell centers with a small displacement a*cos(K*x) deposit the density
@@ -384,6 +433,14 @@ end
         )
         fresh() = plasma(build, THERMAL, BOTH; η = 0.02)
         check_restart(fresh, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
+        coulomb() = plasma(build, THERMAL, [PROTONS]; resistivity = 0.005)
+        refused = [
+            "resistivity must be finite and nonnegative" =>
+                state -> merge(state, (; resistivity = -state.resistivity)),
+            "missing required fields: friction_density" =>
+                state -> Base.structdiff(state, (; friction_density = 0)),
+        ]
+        check_restart(coulomb, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
     end
 end
 

@@ -7,8 +7,9 @@ const RANK = mpi_comm_rank()
 const CTX = create_cartesian_communicator(LogicalRankLayout((4,)))
 const NODES = (0:7) ./ 4 # One period of cospi and sinpi over the 8 cells.
 
-function hybrid(closure)
-    st = HybridStepper(FourierGrid((8,), (8.0,)), HybridModel(closure), CIC(), 0)
+hybrid(closure::ElectronClosure) = hybrid(HybridModel(closure))
+function hybrid(model)
+    st = HybridStepper(FourierGrid((8,), (8.0,)), model, CIC(), 0)
     st.fields.B[1] .= 1
     st.fields.B[2] .= 0.1 .* cospi.(NODES)
     st.fields.B[3] .= 0.1 .* sinpi.(NODES)
@@ -47,6 +48,9 @@ in_views(ps) = ParticleSet{1,Float64}(
     for (closure, select, migrate_particles) in (
         (IsothermalElectrons(0.1), first, true),
         (EvolvingElectrons(5 / 3), species -> in_views.(species), false),
+        # The friction with the electrons needs the ions of all ranks.
+        (HybridModel(IsothermalElectrons(0.1); η = 0.05), identity, true),
+        (CoulombHybridModel(IsothermalElectrons(0.1); resistivity = 0.002), first, true),
     )
         serial, whole = hybrid(closure), select(ions(true))
         st, held = hybrid(closure), select(ions())

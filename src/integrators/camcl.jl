@@ -43,7 +43,7 @@ ion populations. Set the initial field in `stepper.fields.B`, then call [`init_c
 before stepping with [`step_camcl!`](@ref). Advances the same hybrid model as
 [`HybridStepper`](@ref) using Matthews' Current-Advance-Method + Cyclic-LeapFrog.
 """
-mutable struct CAMCLStepper{D,T,SH<:ShapeFunction,M<:HybridModel}
+mutable struct CAMCLStepper{D,T,SH<:ShapeFunction,M<:_HybridModels}
     g::FourierGrid{D,T}
     model::M
     shape::SH
@@ -65,7 +65,7 @@ mutable struct CAMCLStepper{D,T,SH<:ShapeFunction,M<:HybridModel}
     last_dt::Base.RefValue{T}          # previous drift interval fixes the velocity half level
     cl_h::Base.RefValue{T}             # substep size h the persistent CL pair was advanced with
     cl_live::Base.RefValue{Bool}       # persistent CL pair valid to continue from?
-    friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
+    friction::Union{Nothing,_SpeciesFriction{D,T}} # several resistive ion species or Coulomb
 end
 
 function CAMCLStepper(
@@ -73,7 +73,7 @@ function CAMCLStepper(
     model::M,
     shape::SH,
     N::Integer,
-) where {D,T,M<:HybridModel,SH<:ShapeFunction}
+) where {D,T,M<:_HybridModels,SH<:ShapeFunction}
     # the CL subcycle freezes the scalar ∇p_e (f.gradp), which is incompatible with the
     # B-dependent gyrotropic force — use HybridStepper for anisotropic (CGL) closures.
     _evolves_pressure(model.closure) && throw(
@@ -155,7 +155,7 @@ end
         T(st.model.ηH),
         st.g,
     )
-    _add_friction_field!(st.Escr, st.friction)
+    _add_friction_field!(st.Escr, f.J, st.friction)
     _apply_electron_inertia!(st.Escr, T(st.model.de2), st.g)   # E ← E/(1+d_e²k²) if de2>0
     faraday_rhs!(out, st.Escr, st.g)
     return out
@@ -306,6 +306,7 @@ function step_camcl!(
     # frozen-moment Ohm terms (pe, ∇pe, 1/n) computed ONCE; reused every subcycle.
     f = st.fields
     _ohm_prep!(f.pe, f.gradp, f.ninv, st.fn, st.model.closure, T(st.model.nfloor), f.floor_count, g)
+    _find_resistivity!(st, st.fn, f.pe)
 
     # 3. CL: cyclic-leapfrog subcycle of B from n → n+1.
     _cl_subcycle_B!(st, dtT, NB)

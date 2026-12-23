@@ -91,7 +91,7 @@ one grid for the pressure rate before its rounding. Face flux limiting reuses ex
 nodal and face work arrays and retains the work and entropy history of accepted
 steps. The arrays are derived scratch.
 """
-mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
+mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:_HybridModels,W}
     g::FourierGrid{D,T}
     model::M
     shape::SH
@@ -113,7 +113,7 @@ mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
     step::Base.RefValue{Int}
     last_dt::Base.RefValue{T}          # previous drift interval fixes the velocity half level
     pressure_work::W
-    friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
+    friction::Union{Nothing,_SpeciesFriction{D,T}} # several resistive ion species or Coulomb
 end
 
 const _HybridPopulations{D,T} = Union{ParticleSet{D,T},AbstractVector{<:ParticleSet{D,T}}}
@@ -123,7 +123,7 @@ function HybridStepper(
     model::M,
     shape::SH,
     N::Integer,
-) where {D,T,M<:HybridModel,SH<:ShapeFunction}
+) where {D,T,M<:_HybridModels,SH<:ShapeFunction}
     nc = g.n
     Np = _particle_length(N)
     _validate_evolving_model(model, T)
@@ -264,6 +264,8 @@ The recommendation respects the strict bound after grid-precision substep divisi
 For several ion species with resistivity, the step also stays below the limit `2/ν` of their
 friction, where `ν = η max(n) max(q²/m)/min(q)` contains the present charge density `n` and the
 extreme values of all species. More substeps do not raise this limit.
+With a [`CoulombHybridModel`](@ref) `η` is the largest value of the present state, so call this
+after [`init!`](@ref) and again when the electrons cool.
 """
 function recommended_dt(
     st::HybridStepper{D,T};
@@ -273,6 +275,7 @@ function recommended_dt(
     Ω_ci::Real = 1.0,
 ) where {D,T}
     _validate_evolving_model(st.model, T)
+    η = _largest_resistivity(st)
     magnetic = recommended_dt(
         st.g;
         NB,
@@ -280,10 +283,10 @@ function recommended_dt(
         safety,
         d_i,
         Ω_ci,
-        η = st.model.η,
+        η,
         ηH = st.model.ηH,
     )
-    friction = _friction_rate(st.friction, st.fields.n, st.model.η)
+    friction = _friction_rate(st.friction, st.fields.n, η)
     iszero(friction) || (magnetic = min(magnetic, safety * 2 / friction))
     result = _conduction_dt_down(T, magnetic)
     (result >= 2 * floatmin(T) && !iszero(result / NB)) || return zero(T)
@@ -731,6 +734,7 @@ end
 # either caller converts the momentum density to bulk velocity.
 function _hybrid_integer_raw_moments!(st, ps::ParticleSet{D,T}) where {D,T}
     _deposit_density_momentum_moments!(st.fields.n, st.fields.ui, ps, st.g, st.shape, st.work)
+    _keep_species_moments!(st.friction, 1, st.fields.n, st.fields.ui, ps.q)
     return st
 end
 
@@ -751,7 +755,7 @@ end
 function _hybrid_integer_moments!(st, ps)
     _hybrid_integer_raw_moments!(st, ps)
     _normalize_ion_moments!(st.fields.n, st.fields.ui, eltype(st.fields.n)(st.model.nfloor))
-    _mix_friction!(st.friction, st.model.η)
+    _mix_friction!(st.friction, _mixed_resistivity(st.model))
     return st
 end
 
@@ -843,7 +847,7 @@ end
             st.g,
         )
     end
-    _add_friction_field!(st.Escr, st.friction)
+    _add_friction_field!(st.Escr, f.J, st.friction)
     _apply_electron_inertia!(st.Escr, T(st.model.de2), st.g)   # E ← E/(1+d_e²k²) if de2>0
     # This bounded route repairs finite product-range events, not general
     # normal source rounding or FFT conditioning. CGL/inertia/hyper stay separate.
@@ -1103,7 +1107,8 @@ function _bpressure_rhs!(
         end
         source = _ohm_original_source(st.fui, Btrial, f.J, f.gradp, f.ninv, T(st.model.η), g)
     end
-    _add_friction_field!(st.Escr, st.friction)
+    _find_resistivity!(st, st.fn, ptrial)
+    _add_friction_field!(st.Escr, f.J, st.friction)
     electron_velocity!(w.ue, st.fui, f.J, st.fn; nfloor = T(st.model.nfloor))
     heat = if iszero(_rk_conductivity(st.model.closure, T))
         nothing
@@ -1300,7 +1305,7 @@ end
     ideal = ntuple(_ -> similar(ptrial), 3)
     gradient!(f.gradp, ptrial, g)
     _ohm_Efield!(ideal, st.fui, Btrial, f.J, f.lapJ, f.gradp, f.ninv, zero(T), zero(T), g)
-    _add_friction_field!(ideal, st.friction)
+    _add_friction_field!(ideal, f.J, st.friction)
     for component in ideal
         _validate_pressure_finite(component, "transport ideal electric field")
     end
@@ -1380,6 +1385,7 @@ function _advance_hybrid_fields!(st::HybridStepper{D,T}, dtT::T, NB::Integer) wh
             f.floor_count,
             g,
         )
+        _find_resistivity!(st, st.fn, f.pe)
     end
     hb = dtT / NB
     _validate_conduction_substep(st, hb)
@@ -1576,11 +1582,15 @@ _particle_electric_field(st::HybridStepper, ::_ScalarTransportClosure) = st.pres
 function _carried_ohms_law!(st)
     _carried_ohms_law!(st, st.model.closure)
     if st.friction !== nothing
+        # The other closures have just done this.
+        _transports_electrons(st.model.closure) &&
+            _find_resistivity!(st, st.fields.n, st.fields.pe)
         common = _resistive_field!(st.Escr, st, st.model.closure)
         _carry_friction!(st.friction, common, st.fields.J, st.fields.n, st.model.η)
     end
     # The friction needs the field of the common law, to which transport adds this part last.
-    _transports_electrons(st.model.closure) && _add_friction_field!(st.fields.E, st.friction)
+    _transports_electrons(st.model.closure) &&
+        _add_friction_field!(st.fields.E, st.fields.J, st.friction)
     return nothing
 end
 _carried_ohms_law!(st, ::ElectronClosure) =
@@ -1633,11 +1643,13 @@ end
 function _hybrid_predictor_raw_moments!(st, ps::ParticleSet{D,T}, dtT::T) where {D,T}
     factor = _validated_boris_factor(ps)
     g = st.g
-    gather_vector!(st.Ep, _particle_electric_field(st), ps, g, st.shape)   # E^{n+1} − R^{n+1}
+    field = _population_field(st, _particle_electric_field(st), 1)
+    gather_vector!(st.Ep, field, ps, g, st.shape)   # E^{n+1} − R^{n+1}
     gather_vector!(st.Bp, st.fields.B, ps, g, st.shape)   # B^{n+1}
     _predict_half_kick!(st.vpred, ps.v, st.Ep, st.Bp, factor, dtT / 2, length(ps.weight))
     pspred = ParticleSet{D,T}(ps.x, st.vpred, ps.weight, ps.id, ps.tag, ps.q, ps.m)
     _deposit_density_momentum_moments!(st.fields.n, st.fields.ui, pspred, g, st.shape, st.work)
+    _keep_species_moments!(st.friction, 1, st.fields.n, st.fields.ui, ps.q)
     return st
 end
 
@@ -1667,7 +1679,7 @@ end
 function _recenter_carried_E!(st, ps, dtT)
     _hybrid_predictor_raw_moments!(st, ps, dtT)
     _normalize_ion_moments!(st.fields.n, st.fields.ui, eltype(st.fields.n)(st.model.nfloor))
-    _mix_friction!(st.friction, st.model.η)
+    _mix_friction!(st.friction, _mixed_resistivity(st.model))
     _carried_ohms_law!(st)
     return st
 end
@@ -1757,8 +1769,10 @@ function _push_hybrid_midpoint_raw_moments!(
     # The particle kernels compile slowly. They get only the arrays instead of the stepper, so
     # that all electron closures share one compiled version.
     ws = (Ep = st.Ep, Bp = st.Bp, xmid = st.xmid)
-    midpoint = _push_hybrid_population!(st, ws, _particle_electric_field(st), ps, dtT, kick_dt)
+    field = _population_field(st, _particle_electric_field(st), 1)
+    midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt)
     _deposit_density_momentum_moments!(st.fn, st.fui, midpoint, st.g, st.shape, st.work)
+    _keep_species_moments!(st.friction, 1, st.fn, st.fui, ps.q)
     return st
 end
 
@@ -1795,7 +1809,7 @@ end
 function _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
     _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt)
     _normalize_ion_moments!(st.fn, st.fui, eltype(st.fn)(st.model.nfloor))
-    _mix_friction!(st.friction, st.model.η)
+    _mix_friction!(st.friction, _mixed_resistivity(st.model))
     return st
 end
 

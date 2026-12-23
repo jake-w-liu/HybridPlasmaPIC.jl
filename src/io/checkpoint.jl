@@ -317,18 +317,26 @@ function _validate_checkpoint_friction(
     @nospecialize(s),
     st::_HybridCheckpointStepper{D,T},
 ) where {D,T}
-    several =
-        haskey(s, :particle_layout) && length(s.species) > 1 && _has_resistive_field(s.model, T)
-    if !several
-        haskey(s, :friction) &&
-            throw(ArgumentError("checkpoint friction requires several resistive ion species"))
+    count = haskey(s, :particle_layout) ? length(s.species) : 1
+    if !_rubs(s.model, T, count)
+        haskey(s, :friction) && throw(
+            ArgumentError("checkpoint friction requires several resistive species or a Coulomb model"),
+        )
         return nothing
     end
     _validate_checkpoint_container(s, (:friction,))
-    s.friction isa Vector{NTuple{3,Array{T,D}}} && length(s.friction) == length(s.species) ||
+    s.friction isa Vector{NTuple{3,Array{T,D}}} && length(s.friction) == count ||
         throw(ArgumentError("checkpoint friction must be one stored vector field per ion species"))
     for field in s.friction
         _validate_checkpoint_field_components(:friction, field, st.fields.E)
+    end
+    names = s.model isa CoulombHybridModel ? (:friction_density, :resistivity) : (:friction_density,)
+    _validate_checkpoint_container(s, names)
+    for name in names
+        field = getproperty(s, name)
+        _validate_checkpoint_array(name, field, st.fields.n)
+        all(x -> isfinite(x) && x >= 0, field) ||
+            throw(ArgumentError("checkpoint $name must be finite and nonnegative"))
     end
     return nothing
 end
@@ -996,7 +1004,7 @@ end
 
 function _checkpoint_state(st::_HybridCheckpointStepper{D,T}, ps::ParticleSet{D,T}) where {D,T}
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, ps)
-    return _hybrid_checkpoint_state(st, _checkpoint_particle_state(ps))
+    return _friction_checkpoint_state(st, ps, _checkpoint_particle_state(ps))
 end
 
 function _checkpoint_state(
@@ -1010,10 +1018,18 @@ function _checkpoint_state(
         particle_layout = :collection,
         species = [_checkpoint_particle_state(ps) for ps in species],
     )
-    # The friction belongs to the velocities at the time of E, which are not stored.
-    _prepare_friction!(st, species)
+    return _friction_checkpoint_state(st, species, particles)
+end
+
+# The friction belongs to the velocities at the time of E, which are not stored. The density and
+# the resistivity of that time set the next recommended step.
+function _friction_checkpoint_state(st, ps, particles)
+    _prepare_friction!(st, ps)
     st.friction === nothing && return _hybrid_checkpoint_state(st, particles)
-    return _hybrid_checkpoint_state(st, (; particles..., friction = st.friction.recoil))
+    (; recoil, resistivity) = st.friction
+    friction = (; friction = recoil, friction_density = st.fields.n)
+    isempty(resistivity) || (friction = (; friction..., resistivity))
+    return _hybrid_checkpoint_state(st, (; particles..., friction...))
 end
 
 # The next push removes the resistive part of E from the ion force. It needs the current of the
@@ -1407,7 +1423,8 @@ function _restore_validated_hybrid_checkpoint!(st, ps::ParticleSet, @nospecializ
     s = _evolving_pressure_checkpoint_copy(s, st.model.closure)
     _resize_hybrid_particle_workspaces!(st, count)
     _restore_checkpoint_particles!(ps, s)
-    return _restore_hybrid_checkpoint_fields!(st, s)
+    _restore_hybrid_checkpoint_fields!(st, s)
+    return _restore_checkpoint_friction!(st, ps, s)
 end
 
 _require_thermal_checkpoint_particle_stores(ps, ::ElectronClosure) = nothing
@@ -1428,9 +1445,16 @@ function _restore_validated_hybrid_checkpoint!(
         _restore_checkpoint_particles!(ps, record)
     end
     _restore_hybrid_checkpoint_fields!(st, s)
-    _prepare_friction!(st, species)
-    st.friction === nothing ||
-        foreach((a, b) -> foreach(copyto!, a, b), st.friction.recoil, s.friction)
+    return _restore_checkpoint_friction!(st, species, s)
+end
+
+function _restore_checkpoint_friction!(st, ps, @nospecialize(s))
+    _prepare_friction!(st, ps)
+    w = st.friction
+    w === nothing && return st
+    foreach((a, b) -> foreach(copyto!, a, b), w.recoil, s.friction)
+    copyto!(st.fields.n, s.friction_density)
+    isempty(w.resistivity) || copyto!(w.resistivity, s.resistivity)
     return st
 end
 

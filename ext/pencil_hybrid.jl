@@ -512,7 +512,7 @@ function _pencil_hybrid_ohm!(
         if _pencil_hybrid_has_force(f)
             electric, w = map(parent, f.E), model._friction
             HybridPlasmaPIC._add_ohmic_field!(electric, map(parent, force), current, model.η)
-            HybridPlasmaPIC._add_friction_field!(electric, w)
+            HybridPlasmaPIC._add_friction_field!(electric, current, w)
             if w !== nothing && !differentiated
                 # Only this field pushes ions.
                 common = map(parent, model._Btmp)

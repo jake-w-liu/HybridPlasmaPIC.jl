@@ -347,7 +347,7 @@ end
 
 function AntennaHybridStepper(
     g::FourierGrid{D,T},
-    model::HybridModel,
+    model::_HybridModels,
     E_ant::NTuple{3,Array{T,D}};
     shape::ShapeFunction = CIC(),
     envelope = nothing,

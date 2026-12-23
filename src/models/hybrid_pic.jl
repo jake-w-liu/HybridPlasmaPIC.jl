@@ -49,10 +49,83 @@ function HybridModel(closure::ElectronClosure; η = 0.0, ηH = 0.0, nfloor = 1e-
     return model
 end
 
+"""
+    CoulombHybridModel(closure; resistivity, ηH=0.0, nfloor=1e-6, de2=0.0)
+
+[`HybridModel`](@ref) with the resistivity of Coulomb collisions,
+
+```math
+η = η_1 Z / T_e^{3/2},  Z = Σ_s q_s^2 n_s / Σ_s q_s n_s,
+```
+
+in each cell. `resistivity` is `η₁`, the value for ions of charge one at the electron temperature
+one. The Coulomb logarithm in it is constant. The temperature is `p_e/n` of a closure that evolves
+the pressure, which must stay positive, and that of the law `p_e(n)` otherwise.
+
+The electrons pull on the ion species `s` with the force density `−κ q_s² n_s (u_s − u_e)`, where
+`κ = η₁ n/T_e^{3/2}`. All equations are those of `HybridModel` with this friction. The closure is
+[`IsothermalElectrons`](@ref) or [`PolytropicElectrons`](@ref) with a positive temperature, or one
+that heats the electrons, such as [`TransportElectrons`](@ref). [`HybridStepper`](@ref) and
+[`CAMCLStepper`](@ref) accept this model, also in their collisional, antenna and MPI forms.
+See `docs/EVOLVING_ELECTRONS.md`.
+"""
+struct CoulombHybridModel{C<:ElectronClosure}
+    closure::C
+    η::Float64          # the constant part of the resistivity, always zero
+    ηH::Float64
+    nfloor::Float64
+    de2::Float64
+    resistivity::Float64
+end
+function CoulombHybridModel(
+    closure::ElectronClosure;
+    resistivity,
+    ηH = 0.0,
+    nfloor = 1e-6,
+    de2 = 0.0,
+)
+    model = CoulombHybridModel(
+        closure,
+        0.0,
+        _require_finite_nonnegative_real("ηH", ηH, Float64),
+        _require_finite_positive_real("nfloor", nfloor, Float64),
+        _require_finite_nonnegative_real("de2", de2, Float64),
+        _require_finite_positive_real("resistivity", resistivity, Float64),
+    )
+    _validate_evolving_model(model, Float64)
+    return model
+end
+
+const _HybridModels = Union{HybridModel,CoulombHybridModel}
+
+# The electron temperature of a law p_e(n).
+_closure_temperature(c::IsothermalElectrons, n::T) where {T} = T(c.Te)
+_closure_temperature(c::PolytropicElectrons, n::T) where {T} =
+    T(c.pe0) / T(c.n0) * (n / T(c.n0))^(T(c.γ) - one(T))
+
+function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T}
+    c = model.closure
+    iszero(model.η) || throw(ArgumentError("a Coulomb model has no constant resistivity"))
+    _require_finite_positive_real("resistivity", model.resistivity, T)
+    if _transports_electrons(c)
+        _validate_hybrid_model(model, T)
+    elseif c isa Union{IsothermalElectrons,PolytropicElectrons}
+        floor = _require_finite_positive_real("nfloor", model.nfloor, T)
+        _require_finite_positive_real("electron temperature", _closure_temperature(c, floor), T)
+    else
+        throw(
+            ArgumentError(
+                "Coulomb resistivity needs isothermal, polytropic or scalar transport electrons",
+            ),
+        )
+    end
+    return nothing
+end
 
 # Also used at stepping and restore boundaries: positional model construction
 # and deserialization must not bypass the evolving closure's physical contract.
-function _validate_evolving_model(model::HybridModel, ::Type{T}) where {T}
+_validate_evolving_model(model::HybridModel, ::Type{T}) where {T} = _validate_hybrid_model(model, T)
+function _validate_hybrid_model(model::_HybridModels, ::Type{T}) where {T}
     if model.closure isa EvolvingCGLElectrons
         _validate_gyrotropic_model(model, T)
     elseif _evolves_pressure(model.closure)
@@ -88,7 +161,7 @@ end
 
 # Constant dissipative transport. A nonzero coefficient must survive conversion:
 # overflow or disappearance to zero would silently change the model.
-function _validate_transport_resistivity(model::HybridModel, ::Type{T}) where {T}
+function _validate_transport_resistivity(model::_HybridModels, ::Type{T}) where {T}
     iszero(model.de2) || throw(ArgumentError("scalar electron transport requires de2 = 0"))
     η = _require_finite_nonnegative_real("η", model.η, T)
     (iszero(model.η) || !iszero(η)) ||

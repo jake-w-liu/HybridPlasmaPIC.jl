@@ -23,9 +23,15 @@
 #
 # The hyperresistive field -ηH ∇²J is no Coulomb friction. It is a part of R_s that is the same for
 # all species. Then its work on the electrons is -ηH J·∇²J, whose integral is never negative.
-# A single species has G = S = 0 and R = ηJ - ηH ∇²J, and it needs none of the arrays below.
+# A single species has G = S = 0 and R = ηJ - ηH ∇²J. With a constant η it needs none of the arrays
+# below.
+#
+# Coulomb collisions have κ = η₁ n/T_e^{3/2}, so η = η₁ Z/T_e^{3/2} with Z = P/n differs from cell to
+# cell. The constant η of such a model is zero, and all friction is found here, also for a single
+# species. Then `field` and `heat` contain G and S, and `resistivity` contains η.
 mutable struct _SpeciesFriction{D,T}
     ratio::Vector{T}                          # q_s in units of the largest charge
+    top::T                                    # the largest charge
     drag::T                                   # max(q_s²/m_s) / min(q_s)
     density::Vector{Array{T,D}}               # q_s n_s of the last deposited moments
     flux::Vector{NTuple{3,Array{T,D}}}        # q_s n_s u_s
@@ -33,19 +39,23 @@ mutable struct _SpeciesFriction{D,T}
     share::Array{T,D}                         # n q/P for the largest charge q
     field::NTuple{3,Array{T,D}}               # η G
     heat::Array{T,D}                          # η S
+    resistivity::Array{T,D}                   # η of Coulomb collisions, empty for a constant η
     recoil::Vector{NTuple{3,Array{T,D}}}      # R_s that belongs to the carried E
     saved::Vector{NTuple{3,Array{T,D}}}
+    saved_resistivity::Array{T,D}
 end
 
 function _SpeciesFriction{D,T}(
     n::NTuple{D,Int};
     field = ntuple(_ -> zeros(T, n), 3),
     recoil = NTuple{3,Array{T,D}}[],
+    coulomb = false,
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, n), 3)
     count = length(recoil)
     return _SpeciesFriction{D,T}(
         T[],
+        one(T),
         zero(T),
         [zeros(T, n) for _ = 1:count],
         [vector() for _ = 1:count],
@@ -53,13 +63,16 @@ function _SpeciesFriction{D,T}(
         zeros(T, n),
         field,
         zeros(T, n),
+        zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
         recoil,
         NTuple{3,Array{T,D}}[],
+        zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
     )
 end
 
 function _set_friction_species!(w::_SpeciesFriction{D,T}, species) where {D,T}
     top = maximum(ps -> ps.q, species)
+    w.top = top
     w.ratio = T[ps.q / top for ps in species]
     w.drag = maximum(ps -> ps.q / ps.m * ps.q, species) / minimum(ps -> ps.q, species)
     return nothing
@@ -71,16 +84,31 @@ function _prepare_friction!(st, ps)
     st.friction = _prepared_friction(st, st.friction, ps)
     return nothing
 end
-_prepared_friction(st, friction, ::ParticleSet) = nothing
+# Whether this many species need friction of their own.
+_rubs(model::HybridModel, ::Type{T}, count) where {T} = count > 1 && _has_resistive_field(model, T)
+_rubs(model::CoulombHybridModel, ::Type{T}, count) where {T} = count > 0
+function _prepared_friction(st, friction, ps::ParticleSet{D,T}) where {D,T}
+    _rubs(st.model, T, 1) || return nothing
+    # The moments of a single population count particles, and those of a collection count charges.
+    isone(ps.q) || throw(
+        ArgumentError("Coulomb resistivity needs a collection for ions with a charge other than 1"),
+    )
+    return _prepared_friction(st, friction, [ps])
+end
 function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{D,T}}) where {D,T}
-    length(species) > 1 && _has_resistive_field(st.model, T) || return nothing
-    w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n) : friction
-    _set_friction_species!(w, species)
     count = length(species)
+    _rubs(st.model, T, count) || return nothing
+    coulomb = st.model isa CoulombHybridModel
+    w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n; coulomb) : friction
+    _set_friction_species!(w, species)
     if count > length(w.recoil)
-        _resistive_field!(st.Escr, st, st.model.closure)
-        if friction !== nothing && _transports_electrons(st.model.closure)
-            foreach((a, b) -> a .-= b, st.Escr, friction.field)
+        if coulomb && !isempty(w.recoil)
+            foreach(copyto!, st.Escr, first(w.recoil))
+        else
+            _resistive_field!(st.Escr, st, st.model.closure)
+            if friction !== nothing && _transports_electrons(st.model.closure)
+                foreach((a, b) -> a .-= b, st.Escr, friction.field)
+            end
         end
         for _ = (length(w.recoil)+1):count
             push!(w.density, zeros(T, st.g.n))
@@ -145,6 +173,10 @@ end
     return map((f, g) -> n * (f / density) - g, flux, Γ)
 end
 
+# The η by which `field` and `heat` are multiplied when the moments are mixed.
+_mixed_resistivity(model::HybridModel) = model.η
+_mixed_resistivity(model::CoulombHybridModel) = 1.0
+
 # η G and η S of the moments that were deposited last.
 _mix_friction!(::Nothing, η) = nothing
 function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
@@ -175,33 +207,78 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
     return nothing
 end
 
-_add_friction_field!(E, ::Nothing) = nothing
-function _add_friction_field!(E, w::_SpeciesFriction)
+# η of Coulomb collisions for the mixed moments, the charge density n and the electron pressure p.
+# Call this before the functions below whenever one of them has changed.
+_find_resistivity!(st, n, p) = _find_resistivity!(st.friction, st.model, n, p)
+_find_resistivity!(friction, model, n, p) = nothing
+function _find_resistivity!(
+    w::_SpeciesFriction{D,T},
+    model::CoulombHybridModel,
+    n,
+    p,
+) where {D,T}
+    c, unit, floor = model.closure, T(model.resistivity) * w.top, T(model.nfloor)
+    lowest = typemax(T)
+    @inbounds for I in eachindex(w.resistivity)
+        Te = _transports_electrons(c) ? p[I] / n[I] : _closure_temperature(c, max(n[I], floor))
+        lowest = min(lowest, Te)
+        # A cell without ions counts as one with the largest charge.
+        share = w.share[I]
+        Z = share > 0 ? unit / share : unit
+        w.resistivity[I] = Te > 0 ? Z / (Te * sqrt(Te)) : zero(T)
+    end
+    lowest > 0 && all(isfinite, w.resistivity) || throw(
+        ArgumentError("Coulomb resistivity requires a positive electron temperature in each cell"),
+    )
+    return nothing
+end
+
+# The field that the friction adds to a law whose resistivity is the constant one of the model.
+_add_friction_field!(E, J, ::Nothing) = nothing
+function _add_friction_field!(E, J, w::_SpeciesFriction)
     for c = 1:3
-        E[c] .+= w.field[c]
+        if isempty(w.resistivity)
+            E[c] .+= w.field[c]
+        else
+            E[c] .+= w.resistivity .* (J[c] .+ w.field[c])
+        end
     end
     return nothing
 end
 
-# The rate of the electron pressure that belongs to η (2 J·G + S). The heat η|J|² has its own term.
+# The rate of the electron pressure that belongs to η (2 J·G + S). The heat η|J|² of a constant η has
+# its own term.
 _add_friction_heating!(rate, J, γ, ::Nothing) = nothing
 function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
-    G = w.field
-    @. rate += (γ - 1) * (2 * (J[1] * G[1] + J[2] * G[2] + J[3] * G[3]) + w.heat)
+    G, η = w.field, w.resistivity
+    if isempty(η)
+        @. rate += (γ - 1) * (2 * (J[1] * G[1] + J[2] * G[2] + J[3] * G[3]) + w.heat)
+    else
+        @. rate +=
+            (γ - 1) *
+            η *
+            (
+                J[1] * (J[1] + 2 * G[1]) + J[2] * (J[2] + 2 * G[2]) + J[3] * (J[3] + 2 * G[3]) +
+                w.heat
+            )
+    end
     return nothing
 end
 
 # R_s of the field that follows from the current J and the last deposited moments with the charge
-# density n. `common` is ηJ - ηH ∇²J.
+# density n. `common` is ηJ - ηH ∇²J with the constant η.
 _carry_friction!(::Nothing, common, J, n, η) = nothing
 function _carry_friction!(w::_SpeciesFriction{D,T}, common, J, n, resistivity) where {D,T}
+    constant = isempty(w.resistivity)
     η = T(resistivity)
     for (ratio, density, flux, recoil) in zip(w.ratio, w.density, w.flux, w.recoil)
         @inbounds for I in eachindex(w.share)
             part = ratio * w.share[I]
             slip = _species_slip(n[I], _vector_at(flux, I), density[I], _vector_at(w.current, I))
+            constant || (η = w.resistivity[I])
+            weight = constant ? part - 1 : part
             for c = 1:3
-                recoil[c][I] = common[c][I] + η * ((part - 1) * J[c][I] + part * slip[c])
+                recoil[c][I] = common[c][I] + η * (weight * J[c][I] + part * slip[c])
             end
         end
     end
@@ -213,7 +290,16 @@ end
 # 1 - x + x²/2 with x = rate dt, so it must stay below 2/rate. Return a bound for all rates.
 _friction_rate(::Nothing, n, η) = false
 _friction_rate(w::_SpeciesFriction{D,T}, n, η) where {D,T} =
-    T(η) * maximum(n; init = zero(T)) * w.drag
+    length(w.ratio) > 1 ? T(η) * maximum(n; init = zero(T)) * w.drag : zero(T)
+
+# The largest resistivity of the carried fields.
+_largest_resistivity(st) = _largest_resistivity(st, st.model)
+_largest_resistivity(st, model::HybridModel) = model.η
+function _largest_resistivity(st, ::CoulombHybridModel)
+    st.friction === nothing &&
+        throw(ArgumentError("the Coulomb resistivity is known after the start of the stepper"))
+    return maximum(st.friction.resistivity)
+end
 
 # The field that pushes the species s. `common` pushes all species when there is no such friction.
 _population_field(st, common, s) = _population_field(st, st.friction, common, s)
@@ -234,10 +320,12 @@ _friction_arrays(w::_SpeciesFriction) =
 _save_friction!(::Nothing) = nothing
 function _save_friction!(w::_SpeciesFriction)
     foreach((a, b) -> foreach(copyto!, a, b), w.saved, w.recoil)
+    copyto!(w.saved_resistivity, w.resistivity)
     return nothing
 end
 _restore_friction!(::Nothing) = nothing
 function _restore_friction!(w::_SpeciesFriction)
     foreach((a, b) -> foreach(copyto!, a, b), w.recoil, w.saved)
+    copyto!(w.resistivity, w.saved_resistivity)
     return nothing
 end
