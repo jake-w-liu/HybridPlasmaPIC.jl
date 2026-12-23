@@ -98,12 +98,17 @@ jobs:
           set -euo pipefail
           script=run.jl
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
+          # Many steps with exact numbers need these options, as the README explains.
+          options=()
+          if [[ "$CASE" == 40_* ]]; then
+            options=(--heap-target-increment=1G --gc-sweep-always-full)
+          fi
           # A runner without free memory loses its connection and its log. This limit stops only
           # the case instead. The sudo of the runner drops the environment, so pass it on.
           mapfile -d '' -t environment < <(env -0)
           sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
             -p MemoryMax=14G -p MemorySwapMax=0 -- env -i "${environment[@]}" \
-            julia --project=validation "validation/$CASE/$script" \
+            julia --project=validation "${options[@]}" "validation/$CASE/$script" \
             --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
       - name: Retain histories, receipts and build logs
         if: always()

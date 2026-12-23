@@ -40,7 +40,9 @@ function _warpx_slab_histories(prefix, directory)
             log = joinpath(run_directory, "warpx.txt")
             run(pipeline(Cmd(`$warpx $inputs $arguments`; dir = run_directory); stdout = log))
             path = joinpath(run_directory, "history.csv")
-            run(`$python -I $reader $(joinpath(run_directory, "slab")) $path`)
+            raw = joinpath(run_directory, "slab")
+            run(`$python -I $reader $raw $path`)
+            rm(raw; recursive = true) # the fields and particles of all samples, some 70 MB
             _read_slab_history(path)
         end
     end
@@ -74,8 +76,7 @@ function case_40_warpx_plasma_slab(artifact_dir::AbstractString)
     histories = Vector{Matrix{Float64}}(undef, length(jobs))
     Threads.@threads :greedy for k in reverse(eachindex(jobs))
         grid, seed, ion_mass = jobs[k]
-        seconds = @elapsed histories[k] = _slab_history(grid.cells, grid.markers, seed; ion_mass)
-        println("cells $(grid.cells) seed $seed ion mass $ion_mass: $(round(Int, seconds)) s")
+        histories[k] = _slab_history(grid.cells, grid.markers, seed; ion_mass)
         name = "local_nx$(grid.cells)_seed$(seed)_mass$(round(Int, ion_mass)).csv"
         _write_csv(joinpath(artifact_dir, name), _SLAB_COLUMNS, eachrow(histories[k]))
     end

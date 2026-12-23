@@ -89,9 +89,18 @@ function _slab_history(cells, markers_per_cell, seed; ion_mass = _SLAB.ion_mass)
     per_time = _slab_steps_per_time(cells)
     stride = round(Int, per_time * _SLAB_SAMPLE)
     rows = [_slab_row(st, species)]
+    start = time()
     for _ = 1:round(Int, _SLAB.duration / _SLAB_SAMPLE)
         foreach(_ -> step!(st, species, 1 / per_time), 1:stride)
         push!(rows, _slab_row(st, species))
+        if iszero(mod(length(rows) - 1, 40))
+            memory = round(Sys.maxrss() / 2^30; digits = 1)
+            println(
+                "cells $cells seed $seed ion mass $ion_mass: time $(st.time[]), ",
+                "$(round(Int, time() - start)) s, at most $memory GiB in this process",
+            )
+            flush(stdout)
+        end
     end
     return permutedims(reduce(hcat, rows))
 end
