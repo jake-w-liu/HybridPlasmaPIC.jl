@@ -347,12 +347,7 @@ function ToroidalSolidHybridPIC(
         boundary = :stationary_pec_contained_ion_paths_v1,
         operator = :axisymmetric_whitney_cold_electron_live_ion_rk4_v1,
     )
-    mass = _TSHMassOperator{T}(
-        op.electric_mass,
-        op.mass_scale,
-        zeros(_CompositeQ, n),
-        zeros(_CompositeQ, n),
-    )
+    mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)
     solver = Krylov.CgWorkspace(n, n, Vector{T})
     motion, canonical = _tsl_initial_motion(owned, ions, b)
     context = (; mesh = owned, op, configuration = cfg, mass, solver, ions = populations)

@@ -1,5 +1,5 @@
 # Magnetic induction with the Hall term in a solid torus.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
+using HybridPlasmaPIC, LinearAlgebra, Random, Test, Main.TestSupport
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -219,4 +219,15 @@ end
         refused("angular velocity must be a finite real"; angular_velocity = Inf),
         refused("electron pressure must be nonnegative"; electron_pressure = -1),
     )
+end
+
+@testset "The scaled mass matrix rounds its product once" begin
+    rng, st, Q = Xoshiro(2), ToroidalSolidHall(BOX), Rational{BigInt}
+    A = st.mass
+    exact(input) = [Float64(sum(v * Q(input[j]) for (j, v) in row) / A.scale) for row in A.rows]
+    n = size(A, 1)
+    # The last input leaves the range of the certified sums.
+    for input in (randn(rng, n), [1.0; zeros(n - 1)], 1e-300 .* randn(rng, n))
+        @test mul!(zeros(n), A, input) == exact(input)
+    end
 end

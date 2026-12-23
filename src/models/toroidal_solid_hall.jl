@@ -37,19 +37,16 @@ struct _TSHOperators
     end
 end
 
+# The mass matrix divided by `scale`, whose product with a stored vector is rounded once.
+# `scaled` holds the certified values of the scaled entries.
 struct _TSHMassOperator{T}
     rows::_TSHRows
     scale::_CompositeQ
-    input::Vector{_CompositeQ}
-    action::Vector{_CompositeQ}
+    scaled::Vector{Vector{Tuple{Int,_BoundedDouble}}}
 
-    function _TSHMassOperator{T}(
-        rows::_TSHRows,
-        scale::_CompositeQ,
-        input::Vector{_CompositeQ},
-        action::Vector{_CompositeQ},
-    ) where {T}
-        return new{T}(rows, scale, input, action)
+    function _TSHMassOperator{T}(rows::_TSHRows, scale::_CompositeQ) where {T}
+        scaled = [[(j, _bounded(value / scale)) for (j, value) in row] for row in rows]
+        return new{T}(rows, scale, scaled)
     end
 end
 
@@ -273,13 +270,19 @@ Base.size(A::_TSHMassOperator) = (length(A.rows), length(A.rows))
 Base.size(A::_TSHMassOperator, d::Integer) = d <= 2 ? length(A.rows) : 1
 
 function LinearAlgebra.mul!(out::Vector{T}, A::_TSHMassOperator{T}, input::Vector{T}) where {T}
-    Q = _exact_rational
-    for i in eachindex(input)
-        A.input[i] = Q(input[i])
-    end
-    _tsh_apply!(A.action, A.rows, A.input)
-    for i in eachindex(out)
-        out[i] = _tah_round(T, A.action[i] / A.scale, "solid Hall mass action")
+    nearest = _boris_accuracy_mode()
+    for (i, row) in enumerate(A.scaled)
+        total = _BOUNDED_ZERO
+        for (j, value) in row
+            total += value * _bounded(input[j])
+        end
+        value, certain = _bounded_round(T, total)
+        if nearest && certain && isfinite(value) && (!iszero(value) || iszero(total.value[1]))
+            out[i] = value
+        else
+            exact = sum(entry -> entry[2] * _exact_rational(input[entry[1]]), A.rows[i])
+            out[i] = _tah_round(T, exact / A.scale, "solid Hall mass action")
+        end
     end
     return out
 end
@@ -623,12 +626,7 @@ function ToroidalSolidHall(
         operator = :axisymmetric_p1_flux_whitney_meridian_hall_rk4_v1,
     )
     configuration, drive = _tsh_drives(owned, op, cfg, angular_velocity, electron_pressure)
-    mass = _TSHMassOperator{T}(
-        op.electric_mass,
-        op.mass_scale,
-        zeros(_CompositeQ, n),
-        zeros(_CompositeQ, n),
-    )
+    mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)
     solver = Krylov.CgWorkspace(n, n, Vector{T})
     z, work = zero(_CompositeQ), _tsh_zero_work(drive)
     state = _TSHState(
