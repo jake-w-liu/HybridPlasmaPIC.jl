@@ -27,7 +27,7 @@ const _SG_POPULATION_KEYS = (:X, :vpar, :mu, :weight, :id, :tag, :q, :m)
 
 function _sg_checkpoint_schema(st)
     if st.electromagnetic !== nothing && st.electromagnetic.free !== nothing
-        return _sg_parallel_em_pairs(st.pair) ? 29 : 28
+        return _sg_parallel_em_pairs(st.pair) ? 34 : 28
     end
     st.weight_bath === nothing || return 27
     st.mirror isa _SlabGyroSpatialMirror && return 26
@@ -37,11 +37,11 @@ function _sg_checkpoint_schema(st)
     em = st.electromagnetic
     pair = st.pair
     if _sg_coupled_em_pairs(pair)
-        !isempty(pair.channels) && return 25
-        return pair.populations === nothing ? 23 : 24
+        !isempty(pair.channels) && return 33
+        return pair.populations === nothing ? 31 : 32
     end
     if pair !== nothing && _sg_parallel_em_pairs(pair)
-        return pair.weighted ? 18 : 17
+        return pair.weighted ? 30 : 17
     end
     if em !== nothing && em.zero_larmor
         return st.pair === nothing ? 15 : 16
@@ -497,7 +497,13 @@ function _sg_checkpoint_collision_receipt(
         throw(ArgumentError("gyrokinetic checkpoint pair collision counts are invalid"))
     if receipt isa _SlabCoupledRingParallelPairReport
         kinetic, magnetic = receipt.kinetic_energy_change, receipt.field_energy_change
-        ledger = (kinetic, magnetic, receipt.mechanical_parallel_impulse, receipt.energy_work_bound)
+        ledger = (
+            kinetic,
+            magnetic,
+            receipt.mechanical_parallel_impulse,
+            receipt.energy_work_bound,
+            receipt.canonical_momentum_rounding,
+        )
         accepted = last(receipt.relaxed_pairs)
         iszero(first(receipt.relaxed_pairs)) &&
             accepted <= receipt.sampled_pairs <= bound &&
@@ -513,7 +519,7 @@ function _sg_checkpoint_collision_receipt(
     if _sg_parallel_em_pairs(collision)
         iszero(first(receipt.relaxed_pairs)) &&
             iszero(receipt.field_energy_change) &&
-            iszero(receipt.parallel_rounding) || throw(
+            (collision.weighted || iszero(receipt.parallel_rounding)) || throw(
             ArgumentError("fixed-ring parallel pair checkpoint has nonzero field work or impulse"),
         )
         if receipt isa _SlabWeightedParallelPairReport
@@ -544,7 +550,13 @@ end
 
 function _sg_checkpoint_ring_channel_work(work, bound, step)
     kinetic, magnetic = work.kinetic_energy_change, work.field_energy_change
-    ledger = (kinetic, magnetic, work.mechanical_parallel_impulse, work.energy_work_bound)
+    ledger = (
+        kinetic,
+        magnetic,
+        work.mechanical_parallel_impulse,
+        work.energy_work_bound,
+        work.canonical_momentum_rounding,
+    )
     0 <= work.accepted <= work.sampled <= bound &&
         work.rejected == work.sampled - work.accepted &&
         (step != 0 || iszero(work.sampled)) &&

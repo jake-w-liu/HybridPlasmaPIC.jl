@@ -641,10 +641,14 @@ Interspecies selection is rejected. After the RK4 mover, eligible markers
   `U' = 2Ū - U` with `Ū = (w₁U₁ + w₂U₂)/(w₁+w₂)`.
 
 Both keep current, weighted momentum, parallel energy, charge and fields
-unchanged in exact arithmetic. Represented results must store exactly, reverse
-to the original bits and preserve rounded weighted momentum; otherwise the pair
-is left unchanged (`representation_rejected_pairs`). `sampled_pairs` counts
-successful draws. Distinct gyrocentres can share a row: e.g. in a unit
+unchanged in exact arithmetic. A swap is exact. A weighted reflection rounds
+each velocity once, and the receipt holds the resulting changes of the stored
+kinetic energy (`kinetic_rounding`) and momentum (`parallel_rounding`). The
+potential stays, and the Ampère check of the endpoint includes the rounded
+current. If the currents of a plasma cancel down to rounding errors, no
+potential passes a relative check, so set `ampere_atol`. A pair is refused
+(`representation_rejected_pairs`) only if a result overflows or both velocities
+round to their old values. `sampled_pairs` counts successful draws. Distinct gyrocentres can share a row: e.g. in a unit
 transverse box with `nring=4`, `B0=q=m=1`, `mu=1/8` (radius 1/2), centres
 `(1/8,1/8)` and `(5/8,5/8)` at the same z sample the same points.
 
@@ -685,22 +689,24 @@ linearized kinetic Ampère residual and plane-mean gauge. A spectral lower
 bound for `M` converts the measured solve residuals into exact bounds for
 positive curvature and for separation from a double root.
 
-The exchange rounds one canonical component and derives the other from the
-exact momentum. Candidates must lie within one floating-point neighbor of
-independent rounding and pass a bitwise reverse calculation at the newly
-solved endpoint. Original kinetic Ampère and gauge gates apply at that
-endpoint. The stored change in kinetic plus magnetic energy must lie within
-the tighter of the forward and reverse error bounds. Those bounds include
-the solver residuals, mechanical velocity rounding, and the quadratic
-remainder from rounding the exchange. Near-double roots, unavailable
-momentum-preserving stores, and field admission failures can reject a draw.
-The draw still advances the RNG while leaving the previous accepted phase
-intact. Acceptance rates depend on the loading and precision.
+The exchange rounds each of the two canonical velocities once. The rounded
+changes are a step along `d` and a small common velocity change, which carries
+the rounded momentum. Two real weights rarely allow a pair of stored velocities
+with exactly the old momentum, so the receipt records its change instead.
+The kinetic Ampère and gauge gates apply at the newly solved endpoint, where
+the slope along the exchange must have changed its sign. The stored change in
+kinetic plus magnetic energy must lie within an error bound that includes the
+solver residuals, the rounding of the mechanical velocities and both parts of
+the rounded exchange. A reverse exchange returns to the old velocities up to
+rounding. A draw is refused if the exchange is too close to a double root, if
+its result overflows or rounds to the old velocities, or if the field gates
+fail. It still advances the RNG and leaves the previous accepted phase intact.
 
 `last_pair_collision` reports accepted, sampled and rejected counts, signed
 mechanical kinetic and magnetic changes, the measured mechanical parallel
-impulse and the work bound. The mover energy diagnostic removes the net
-stored exchange work. Schema 23 replays the coupled sweep from its opening
+impulse, the work bound and the rounding of the canonical momentum
+(`canonical_momentum_rounding`). The mover energy diagnostic removes the net
+stored exchange work. Schema 31 replays the coupled sweep from its opening
 canonical rows and Xoshiro state and checks its final potential and receipt.
 The equal-ring law remains available under its existing checkpoint schemas.
 
@@ -730,13 +736,10 @@ S = P[(qₐ*wₐ*dₐ)*Gₐ + (q_b*w_b*d_b)*G_b]/V
 
 `P` removes the plane mean, `Gᵢ` is a ring row and `V` is the cell volume.
 These independently signed row coefficients enter the directional Ampère
-solve and the reduced energy derivative. The represented forward and reverse
-calculations use the same two effective masses and must recover both original
-velocity bits while keeping canonical momentum exact. Diagnostics retain
-the actual mechanical impulse and the kinetic and magnetic work of the
-exchange.
+solve and the reduced energy derivative. Rounding, gates and receipts are
+those of the exchange within one population.
 
-Schema 24 binds the selected populations and rate and replays the sweep
+Schema 32 binds the selected populations and rate and replays the sweep
 from its opening canonical phase and Xoshiro state. A declared zero cross
 rate disables the source and uses the ordinary electromagnetic schema.
 
@@ -764,18 +767,16 @@ one sweep. An eligible pair is drawn with its channel's
 `(1 - exp(-2νh))/2` probability, and each accepted pair updates the Ampère
 field before the next proposal. Matching uses positions and magnetic
 moments, which stay fixed throughout the sweep. Consequently a permutation
-and its reverse have the same scheduling probability, and each admitted
-pair passes the same represented forward and reverse gates at the two
-complete field states.
+and its reverse have the same scheduling probability.
 
 `last_pair_collision.total` and `.same_population` report accepted, sampled
-and rejected counts, signed kinetic and magnetic work, mechanical impulse
-and the represented energy bound. `last_pair_collision.cross_population`
+and rejected counts, signed kinetic and magnetic work, mechanical impulse,
+the represented energy bound and the rounding of the canonical momentum. `last_pair_collision.cross_population`
 provides the same receipt under each cross channel's indices. A channel
 with no sampled pairs has a zero receipt. The per-channel changes reconcile
 exactly to the measured change over the combined sweep.
 
-Schema 25 binds the ordered active channel table, scalar rate and its
+Schema 33 binds the ordered active channel table, scalar rate and its
 weighting. Raw and archive replay reconstruct the sweep from its opening
 canonical rows and Xoshiro state and verify its complete endpoint field,
 canonical velocity and per-channel work. An all-zero table uses the
@@ -806,18 +807,18 @@ configuration:
 | 11 / 13 | Weighted pairs, constant / mirror guide |
 | 12 / 14 | Interspecies pairs, constant / mirror guide |
 | 15 / 16 | Electromagnetic zero Larmor, without / with pairs |
-| 17 / 18 | Fixed-ring parallel exchange, equal / weighted |
+| 17 / 30 | Fixed-ring parallel exchange, equal / weighted |
 | 19 | Mirror thermal pairs (planar or full-vector) |
 | 20 | Planar or full-vector mirror with nondefault modes or phases |
 | 21 | Uniform electrostatic Maxwellian FLR polarization, with either electron model and optional collisions |
 | 22 | Adiabatic electrons with signed gyrocentres and positive net charge |
-| 23 | Electromagnetic coupled finite-Larmor parallel pair exchange |
-| 24 | Electromagnetic coupled finite-Larmor exchange between two populations |
-| 25 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
 | 26 | Collisionless kinetic electrostatics with transverse shear and local perpendicular polarization |
 | 27 | Number-preserving Maxwellian full-f weight bath with uniform kinetic electrostatics |
 | 28 | Kinetic electromagnetic full-f relative entropy and source-resolved work, with optional zero-Larmor perpendicular pairs |
-| 29 | Kinetic electromagnetic full-f budgets with fixed- or coupled-finite-ring parallel endpoint exchange |
+| 31 | Electromagnetic coupled finite-Larmor parallel pair exchange |
+| 32 | Electromagnetic coupled finite-Larmor exchange between two populations |
+| 33 | Electromagnetic coupled finite-Larmor exchange with an ordered disjoint cross-channel table |
+| 34 | Kinetic electromagnetic full-f budgets with fixed- or coupled-finite-ring parallel endpoint exchange |
 
 A checkpoint stores every population, `phi`, `rho_gc`, the clock, last report
 and the fixed configuration (plus `A∥`, canonical velocities and receipts for
@@ -827,7 +828,7 @@ fixed charges and masses. Ordinary models require matching fixed weights.
 Schema 27 matches the active species number, declared quantum and marker
 quadrature while restoring the individual evolved weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores
-them verbatim. Electromagnetic pair schemas (16–18 and 23–25) replay the saved
+them verbatim. Electromagnetic pair schemas (16, 17 and 30–33) replay the saved
 source from its opening state and verify the result. Schema 26 binds both
 longitudinal harmonics and the transverse shear, rebuilds finite rings and
 charge, and checks the saved exact nodal residual, gauge and charge-defect
@@ -848,7 +849,7 @@ It verifies the two source-work entries and all reconstructed entropy
 and energy values. The mover contribution is the difference of its
 admitted boundary phases.
 
-Schema 29 also replays all four RK4 stages from the saved synchronized
+Schema 34 also replays all four RK4 stages from the saved synchronized
 opening. It compares the resulting positions, pre-exchange canonical
 velocities, charge, potential and field receipt. It reconstructs the
 Ampère solution and entropy at that point, replays the endpoint pair

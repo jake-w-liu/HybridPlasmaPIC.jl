@@ -193,7 +193,9 @@ least 1e-5. The return fluence is still compared within 2%. Its prediction comes
 from the bins if the second echo starts after the return window. Otherwise it
 comes from the complete response.
 
-Eighteen cases passed this check, ten at normal incidence and eight strips, in
+The [fine CPML layer](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250093231/job/158307103637)
+at normal incidence and the [fine strip](#oblique-results) passed it as well. Eighteen other
+cases passed, ten at normal incidence and eight strips, in
 [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51245589994) at `55fa3e8b`
 and [another](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51246613564) at
 `cdb34ccc`. The error of the layer was at most 6.3e-11, in the deep case, and at
@@ -264,10 +266,21 @@ the saved vacuum trace contains both echoes. It agrees with the measured trace t
 the return. The PML stretch would give 1.071e-3. The miss came from the windows and
 not from the layer, and it led to the comparison of complete traces above.
 
+The [fine CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250552455/job/158308634861)
+ran at `57417fba` with 32 cells per unit length and the 30 degree carrier. Its return was
+9.627e-5, equal to the prediction at every digit given, while the PML stretch would return
+1.0113e-4. The complete trace agreed to 2.9e-12 for the layer and 1.3e-10 for the bare wall. The
+three CPML TE strips return 2.857e-5, 7.735e-5 and 9.627e-5 with 8, 16 and 32 cells per unit
+length. Refinement raises the return as at normal incidence, because coarse layers absorb more
+than the continuum layer.
+
 An earlier run of the TM case was killed at its 12 GB limit after step 1250 of
 2177, with 8.6 GB resident, while layer rows used rational arithmetic. With
 double-word rows it had 2.8 GB resident at that step and peaked at 4.4 GB.
-Resident memory still rises slowly through the run.
+Rows whose exact value lies halfway between two numbers still used rationals then. Without
+them [the same case](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250093231/job/158307103978)
+at `35ba07f1` returned the same fluence and ended with 0.8 GB resident. The fine TE strip has
+twice as many steps on a grid four times as large, and it ended with 1.0 GB.
 
 ## Corner results
 
@@ -281,9 +294,11 @@ passed at `4bdf031c`. Energies are divided by the initial reference energy.
 | Conductive | 5.46e-7 | 6.2e-11 | 0.521 | 0.0130 |
 | PML | 5.73e-6 | 1.4e-9 | 0.435 | 0.0098 |
 | CPML | 2.42e-6 | 3.5e-9 | 0.563 | 0.0145 |
+| CPML, fine | 4.95e-6 | 2.3e-10 | 0.540 | 0.0217 |
 
-Scattered energy before the return stayed below 7e-17 in all three.
-The bare PEC corner returns a peak of 0.552. The remainder is large because
+The [fine corner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250552455/job/158308635366)
+passed at `57417fba`. Scattered energy before the return stayed below 7e-17 in all four.
+The bare PEC corner returns a peak of 0.552, and 0.518 on the fine grid. The remainder is large because
 the single-face controls each keep one bare wall. It measures how much of the
 bare corner return needs both faces, not a defect of the overlap.
 

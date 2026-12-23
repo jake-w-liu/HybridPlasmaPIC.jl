@@ -137,7 +137,7 @@ records which capabilities have test and CI evidence, and the
   costs on regrid. Schemas 9–12 restore the layout and replay the active step.
 
 - Separate finite-ring parallel collision work from mover and field energy
-  in the full-f gyrokinetic budget. Schema 29 replays the latest RK4 orbit
+  in the full-f gyrokinetic budget. Schema 34 replays the latest RK4 orbit
   and the fixed or coupled endpoint exchange.
 
 - Solid-torus P1 Poisson and electrostatic PIC accept imported conforming
@@ -522,10 +522,10 @@ records which capabilities have test and CI evidence, and the
   polarization (schema 21). Adiabatic electrons admit signed gyrocentre
   charges with a positive total (schema 22). Reduced EM parallel pair
   exchange supports unequal finite rings with reciprocal root admission and
-  signed work replay (schema 23). A selected cross-population channel also
-  admits unequal charges, masses and weights (24). Ordered disjoint cross
+  signed work replay (schema 31). A selected cross-population channel also
+  admits unequal charges, masses and weights (32). Ordered disjoint cross
   channels add independent rates, per-channel work and the same shared
-  Ampère replay (25). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+  Ampère replay (33). [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 
 - Native pencil hybrid accepts fixed anisotropic conductivity tensors with
   full pure and odd mixed Fourier symbols (checkpoint offset +22), or
@@ -729,6 +729,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Ring collisions of the electromagnetic gyrokinetic slab exchange every pair they draw. Before,
+  weights with many digits had nearly all pairs refused, because their momentum cannot be stored
+  exactly. The receipt now holds its rounding. Checkpoints of these laws use schemas 30 to 34,
+  and older ones are refused. [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
 - An open bounded Yee plasma no longer stops when the field at a plate holds back a slow particle that
   still arrives. The reservoir behind the open face supplies the missing energy and records it.
   [Open faces](docs/YEE_TERMINAL_CAPTURE.md)
@@ -863,6 +867,8 @@ records which capabilities have test and CI evidence, and the
   composite model 1.9 times. Heat conduction limited on faces is 6 times faster with one
   conductivity and 600 times with separate ones along and across the field, on 256 cells.
   Particles between Yee plates are 11 to 20 times faster, and 7 times in the longitudinal model.
+  With 4096 markers between open plates a step is another 3 times faster. A step with absorbing
+  layers takes about a third of its earlier time and a quarter of its allocations.
   All of them except the solid torus gave the same bits before and after. Checkpoints of the
   solid-torus models from earlier versions are refused.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)

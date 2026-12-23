@@ -312,12 +312,12 @@ pair relaxation with an explicit Xoshiro. Electromagnetic pairs require
 With finite Larmor averaging, `pair_collision_law=:fixed_ring_parallel`
 exchanges canonical parallel velocities between equal-weight markers of one
 population whose exact nonzero ring rows agree. Add
-`pair_collision_weighting=:weighted` for a reversible weighted reflection
-of the parallel velocities that preserves the represented current.
+`pair_collision_weighting=:weighted` for a weighted reflection of the
+parallel velocities, which keeps their current up to rounding.
 Use `pair_collision_law=:coupled_ring_parallel` to include distinct
-finite-Larmor rows in the same spatial cell. That law preserves weighted
-canonical momentum and checks the energy and reverse root of each proposed
-exchange using the self-consistent parallel vector potential.
+finite-Larmor rows in the same spatial cell. That law keeps the weighted
+canonical momentum up to rounding and checks the energy of each exchange
+with the self-consistent parallel vector potential.
 With `pair_collision_populations=(i, j)` it exchanges between those two
 populations using each marker's charge, mass and weight.
 Use `pair_collision_channels=((populations=(i,j), rate=nu), ...)` for ordered

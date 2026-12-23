@@ -40,28 +40,28 @@ const CASES = [
     ("weighted perpendicular energies", 16, HEATING, (; HEAT..., WEIGHTED...)),
     ("perpendicular energies across populations", 16, HEATING, (; HEAT..., CROSS...)),
     ("equal rings", 17, nothing, FIXED),
-    ("weighted rings", 18, :last_parallel_collision_rounding, (; FIXED..., WEIGHTED...)),
-    ("coupled rings", 23, WORK, COUPLED),
-    ("weighted coupled rings", 23, WORK, (; COUPLED..., WEIGHTED...)),
-    ("coupled rings across populations", 24, WORK, (; COUPLED..., CROSS...)),
-    ("channels of coupled rings", 25, WORK, (; COUPLED..., CHANNEL...)),
+    ("weighted rings", 30, :last_parallel_collision_rounding, (; FIXED..., WEIGHTED...)),
+    ("coupled rings", 31, WORK, COUPLED),
+    ("weighted coupled rings", 31, WORK, (; COUPLED..., WEIGHTED...)),
+    ("coupled rings across populations", 32, WORK, (; COUPLED..., CROSS...)),
+    ("channels of coupled rings", 33, WORK, (; COUPLED..., CHANNEL...)),
 ]
 
 @testset "The exchange of $(first(case)) keeps momentum and energy" for case in CASES
     _, format, name, options = case
     cross = haskey(options, :pair_collision_populations)
-    joint = cross || format == 25
+    joint = cross || format == 33
     # Markers with one label may form pairs.
     labels = [(joint && k < 3 ? 1 : k, COLUMNS[k][i]) for k = 1:3 for i = 1:4]
-    accepted = refused = magnetic = 0
+    accepted = magnetic = 0
     for (fields, dt, tolerance) in (AT_REST, IN_FLIGHT)
         st, species = model((; options..., fields..., collision_rng = Xoshiro(4)))
         @test H._sg_checkpoint_schema(st) == format
         @test H._sg_configuration(st).pair_collision_rate == 2.0^90
-        # The first step also settles the last bits of the vector potential. The laws of format 18
-        # and above draw half of the pairs and refuse some, so one step does not show both.
+        # The first step also settles the last bits of the vector potential. The laws with rings
+        # draw half of the pairs, so one step may not show an exchange.
         step!(st, species, dt)
-        for _ = 1:(format < 18 ? 1 : 3)
+        for _ = 1:(format == 16 ? 1 : 3)
             before, velocity = ledger(st, species), canonical(st)
             height, speed = each((p, i) -> p.X[3][i], species), each((p, i) -> p.vpar[i], species)
             heat() = each((p, i) -> Q(p.weight[i]) * Q(p.mu[i]) * Q(B0), species)
@@ -91,19 +91,24 @@ const CASES = [
             load = each((p, i) -> Q(p.m) * Q(p.weight[i]), species)
             sums(power, v) = totals(labels, load .* v .^ power)
             @test heat() == warmth
-            @test sums(1, canonical(st)) == sums(1, velocity)
+            # Equal weights swap their velocities. All others are rounded, below a load of six
+            # and a speed of eight.
+            slip = sums(1, canonical(st)) - sums(1, velocity)
+            @test maximum(abs, slip) <= (format == 17 ? 0 : 6eps(8.0))
             gain = maximum(abs, sums(2, canonical(st)) - sums(2, velocity))
             @test dt < 1 || gain <= 1e-12
             taken, drawn, spared = format == 17 ? (counts[2], counts[2], 0) : counts[(end-2):end]
-            @test count(moved) == 2taken && drawn == taken + spared
-            accepted, refused = accepted + taken, refused + spared
-            if format >= 23
+            @test count(moved) == 2taken
+            @test (drawn, spared) == (taken, 0)
+            accepted += taken
+            if format >= 31
                 magnetic += dt < 1 ? abs(parts[2]) : 0
                 @test abs(parts[1] + parts[2]) <= parts[4] <= 4096eps()
                 @test energy.last_parallel_collision_magnetic_work == parts[2]
                 @test energy.last_parallel_collision_residual == parts[1] + parts[2]
+                @test sum(slip) == parts[5]
             end
-            if format == 25
+            if format == 33
                 r = st.pair.report[]
                 channel = only(r.cross_population)
                 changed = (count(moved[1:8]), count(moved[9:12]))
@@ -112,11 +117,9 @@ const CASES = [
             end
         end
     end
-    # A pair is refused if rounding would change its momentum or the way back. With a field this
-    # happens to all weighted pairs here. The others change the current and the magnetic energy.
+    # Coupled rings change the current and the magnetic energy.
     @test format == 16 || accepted > 0
-    @test format < 18 || refused > 0
-    @test format < 23 || haskey(options, :pair_collision_weighting) || magnetic > 0
+    @test format < 31 || magnetic > 0
 end
 
 # Shares of a Maxwellian in the bins between the cuts. The normal distribution function is
@@ -154,7 +157,7 @@ const FREE_CASES = [
     _, options, dt = case
     parallel = haskey(options, :pair_collision_law)
     st, species = model((; options..., FREE...))
-    @test H._sg_checkpoint_schema(st) == (parallel ? 29 : 28)
+    @test H._sg_checkpoint_schema(st) == (parallel ? 34 : 28)
     point = haskey(options, :electromagnetic_gyroaverage) ? POINT : (;)
     calm, twins = model((; point..., FREE...); moments = rings(options))
     before = free_energy(st, species)
@@ -195,10 +198,15 @@ end
     exchange(a, b, shift) = H._sg_weighted_ring_exchange(a, b, 1.0, 3.0, 2.0, shift)
     energy(a, b) = Q(Float64(Q(a) - 3 // 5))^2 + 3Q(Float64(Q(b) - 3 // 5))^2
     r = exchange(0.25, 0.75, big(3) // 5)
+    momentum(a, b) = 2Q(Float64(Q(a) - 3 // 5)) + 6Q(Float64(Q(b) - 3 // 5))
     @test (r.a, r.b, r.rounding) == (1, 0.5, energy(1, 0.5) - energy(0.25, 0.75))
+    @test r.momentum == momentum(1, 0.5) - momentum(0.25, 0.75)
     @test !iszero(r.rounding)
-    # Here the rounded speeds would change the current, and there the result overflows.
-    @test exchange(1.5, -2.5, big(1) // 3) === nothing
+    # Without a potential the speeds 1/10 and 7/10 reflect at 11/20. Both results are rounded, and
+    # the momentum with them. The last pair overflows.
+    r = exchange(0.1, 0.7, big(0) // 1)
+    @test [r.a, r.b] ≈ [1, 0.4] rtol = 4eps()
+    @test r.momentum == 2(Q(r.a) - Q(0.1)) + 6(Q(r.b) - Q(0.7)) != 0
     @test exchange(floatmax(), -floatmax(), big(0) // 1) === nothing
     # A whole call in a uniform potential, which shifts the first population by 3/5 again. The
     # receipt adds the changes of the rounded energies.
@@ -210,11 +218,36 @@ end
         sum(1:3) do k
             shift = Q(CHARGES[k]) / Q(MASSES[k]) * 9 // 10
             speeds = [Q(Float64(Q(v) - shift)) for v in stage[k].vpar]
-            return sum(Q.(MASSES[k] .* species[k].weight) .* speeds .^ 2) / 2
+            load = Q.(MASSES[k] .* species[k].weight)
+            return [sum(load .* speeds .^ 2) / 2, sum(load .* speeds)]
         end
     before = mechanical()
     r = H._sg_parallel_ring_pairs!(em, species, st._mu, stage, st.pair, 1.0)
-    @test r.kinetic_rounding == mechanical() - before != 0
+    @test [r.kinetic_rounding, r.parallel_rounding] == mechanical() - before
+    @test !iszero(r.kinetic_rounding)
+
+    # The currents of two electrons with the weights 1 and 2 cancel those of two ions with the
+    # same speeds. An exchange of the electrons leaves a rounding error, which no potential can
+    # balance to a relative tolerance. An absolute one accepts it.
+    function balanced(ampere_atol)
+        rows = map(((1, 2), 1, 2)) do weights
+            p = GyrocentreSet{Float64}(length(weights); q = length(weights) == 2 ? -1 : 1, m = 1)
+            foreach(x -> x .= 0.5, p.X)
+            p.weight .= weights
+            p.mu .= (0.75, 6.75)[1:length(weights)]
+            p.vpar .= getindex.(((0.1, 0.7),), weights)
+            return p
+        end
+        settings = (; B0, nring = 4, FIELDS..., FIXED..., WEIGHTED..., ampere_atol)
+        grid, collision_rng = FourierGrid(CELLS, L), Xoshiro(1)
+        slab = init!(SlabGyrokineticPIC(grid, collect(rows); settings..., collision_rng))
+        return sum(1:6) do _
+            step!(slab, slab.owners, 2.0^-70)
+            return last(slab.pair.report[].relaxed_pairs)
+        end
+    end
+    @test_throws "failed its original kinetic Ampère row" balanced(0)
+    @test balanced(1e-14) > 0
 
     # Markers of one weight at one place with one moment would only exchange their names.
     for options in (FIXED, COUPLED)

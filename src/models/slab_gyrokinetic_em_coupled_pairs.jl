@@ -84,51 +84,20 @@ function _sg_em_coupled_slope(em, row_a, row_b, va, vb, reduced_mass, charges)
            (charges[1] * shift_a + charges[2] * shift_b)
 end
 
-_sg_em_near_round(x, nearest) =
-    isequal(x, nearest) || isequal(x, prevfloat(nearest)) || isequal(x, nextfloat(nearest))
-
-function _sg_em_coupled_target(::Type{T}, va, vb, masses, d, shift) where {T}
-    Q = _exact_rational
-    ma, mb = masses
-    ua, ub = Q(va), Q(vb)
-    momentum = ma * ua + mb * ub
-    ta, tb = ua + shift * d[1], ub + shift * d[2]
-    a, b = _from_exact(T, ta), _from_exact(T, tb)
-    isfinite(a) && isfinite(b) || return nothing
-    # Round one component and solve exactly for the other. Permit one
-    # neighboring float from independent rounding, with a fixed index-order
-    # tie break. The reverse call must make the same discrete decision.
-    targets = ((Q(a), (momentum - ma * Q(a)) / mb), ((momentum - mb * Q(b)) / ma, Q(b)))
-    best, best_error = nothing, nothing
-    for (qa, qb) in targets
-        ra, rb = _from_exact(T, qa), _from_exact(T, qb)
-        all(isfinite, (ra, rb)) &&
-            Q(ra) == qa &&
-            Q(rb) == qb &&
-            _sg_em_near_round(ra, a) &&
-            _sg_em_near_round(rb, b) || continue
-        error = ma * (qa - ta)^2 + mb * (qb - tb)^2
-        if best_error === nothing || error < best_error
-            best, best_error = (ra, rb), error
-        end
-    end
-    return best
-end
-
-function _sg_em_coupled_work_bound(opening, ending, direction, slope_a, slope_b, shift)
-    c = direction.curvature
-    function line(slope, residual, displacement)
-        solve =
-            abs(displacement) * direction.residual_scale * residual +
-            displacement^2 * direction.curvature_error / 2
-        return solve + abs(displacement * (slope + c * displacement / 2))
-    end
+# The change of the reduced energy along the exchange direction, with s the difference of the two
+# velocity changes, and along the common velocity change g that the rounding of both velocities
+# leaves. H is quadratic with a Hessian between zero and the masses, so the first part starts at the
+# opening slope and the second one ends at the momentum of the new mechanical velocities.
+function _sg_em_coupled_work_bound(em, opening, ending, direction, slope, s, g, masses, charges, v)
+    along = abs(s * (slope + direction.curvature * s / 2))
+    along += abs(s) * direction.residual_scale * opening.residual_l1
+    along += s^2 * direction.curvature_error / 2
+    # The projected current of unit velocities has at most twice the L1 norm of both ring rows.
+    source = 2 * sum(abs, charges) * ending.residual_l1 / em.minimum_eigenvalue
+    drift = abs(g) * (abs(sum(masses .* v)) + source) + g^2 * sum(masses) / 2
     endpoint =
         opening.storage_error + ending.storage_error + opening.solve_error + ending.solve_error
-    # A represented root may land beside its exact target. The quadratic
-    # remainder accounts for that rounding; both time directions must pass.
-    return endpoint +
-           min(line(slope_a, opening.residual_l1, shift), line(slope_b, ending.residual_l1, -shift))
+    return endpoint + along + drift
 end
 
 function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
@@ -156,26 +125,33 @@ function _sg_em_coupled_proposal!(st, stage, opening, ka, a, kb, b)
         direction === nothing && return nothing
         abs(slope_a) > direction.residual_scale * opening.residual_l1 || return nothing
         shift = -2slope_a / direction.curvature
-        target = _sg_em_coupled_target(T, va, vb, (ma, mb), d, shift)
-        target === nothing && return nothing
-        isequal(target, (va, vb)) && return nothing
-        qa, qb = map(Q, target)
-        iszero(ma * (qa - Q(va)) + mb * (qb - Q(vb))) || return nothing
+        target = map((v, unit) -> _from_exact(T, Q(v) + shift * unit), (va, vb), d)
+        all(isfinite, target) && !isequal(target, (va, vb)) || return nothing
         velocity_a[a], velocity_b[b] = target
 
         ending = _sg_em_coupled_state!(st, stage)
         slope_b = _sg_em_coupled_slope(em, row_a, row_b, target..., reduced_mass, charges)
         abs(slope_b) > direction.residual_scale * ending.residual_l1 || return nothing
-        reverse = _sg_em_coupled_target(T, target..., (ma, mb), d, -2slope_b / direction.curvature)
-        isequal(reverse, (va, vb)) || return nothing
-        actual_shift = (qa - Q(va)) / d[1]
-        slope_a * actual_shift < 0 < slope_b * actual_shift || return nothing
-        bound =
-            _sg_em_coupled_work_bound(opening, ending, direction, slope_a, slope_b, actual_shift)
+        # The rounded changes are s*d and a common part g, which carries the rounded momentum.
+        changes = map((new, old) -> Q(new) - Q(old), target, (va, vb))
+        s, momentum = changes[1] - changes[2], ma * changes[1] + mb * changes[2]
+        slope_a * s < 0 < slope_b * s || return nothing
+        bound = _sg_em_coupled_work_bound(
+            em,
+            opening,
+            ending,
+            direction,
+            slope_a,
+            s,
+            momentum / (ma + mb),
+            (ma, mb),
+            (Q(pa.q) * wa, Q(pb.q) * wb),
+            (em.mechanical_exact[ka][a], em.mechanical_exact[kb][b]),
+        )
         work = (ending.kinetic - opening.kinetic) + (ending.magnetic - opening.magnetic)
         abs(work) <= bound || return nothing
         accepted = true
-        return ending, bound
+        return ending, (; bound, momentum)
     catch error
         # The native solver and original residual/range gates reject through
         # ArgumentError. The outer owner restores the accepted field scratch.
@@ -287,17 +263,18 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
     # sweep order samples each order and its reverse with the same probability.
     Random.shuffle!(rng, pairs)
     accepted = sampled = rejected = 0
-    bound = zero(_SlabEMQ)
+    bound = momentum = zero(_SlabEMQ)
     for pair in pairs
         rand(rng, typeof(probability)) < probability || continue
         sampled = Base.checked_add(sampled, 1)
-        current, work_bound =
+        current, exchange =
             _sg_em_coupled_draw!(st, stage, current, accepted_apar, _sg_em_coupled_indices(pair))
-        if work_bound === nothing
+        if exchange === nothing
             rejected = Base.checked_add(rejected, 1)
         else
             accepted = Base.checked_add(accepted, 1)
-            bound += work_bound
+            bound += exchange.bound
+            momentum += exchange.momentum
         end
     end
     return _SlabCoupledRingParallelPairReport(
@@ -306,14 +283,15 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
         current.magnetic - opening.magnetic,
         current.momentum - opening.momentum,
         bound,
+        momentum,
         sampled,
         rejected,
     )
 end
 
-function _sg_ring_record_draw(ledger, opening, ending, bound)
+function _sg_ring_record_draw(ledger, opening, ending, exchange)
     sampled = Base.checked_add(ledger.sampled, 1)
-    if bound === nothing
+    if exchange === nothing
         return merge(ledger, (; sampled, rejected = Base.checked_add(ledger.rejected, 1)))
     end
     return merge(
@@ -325,7 +303,8 @@ function _sg_ring_record_draw(ledger, opening, ending, bound)
             field_energy_change = ledger.field_energy_change + ending.magnetic - opening.magnetic,
             mechanical_parallel_impulse = ledger.mechanical_parallel_impulse + ending.momentum -
                                           opening.momentum,
-            energy_work_bound = ledger.energy_work_bound + bound,
+            energy_work_bound = ledger.energy_work_bound + exchange.bound,
+            canonical_momentum_rounding = ledger.canonical_momentum_rounding + exchange.momentum,
         ),
     )
 end
@@ -363,8 +342,8 @@ function _sg_em_coupled_channel_pairs!(
     for (ka, a, kb, b, scope) in schedule
         rand(rng, T) < probabilities[scope] || continue
         before = current
-        current, bound = _sg_em_coupled_draw!(st, stage, before, accepted_apar, (ka, a, kb, b))
-        scopes[scope] = _sg_ring_record_draw(scopes[scope], before, current, bound)
+        current, exchange = _sg_em_coupled_draw!(st, stage, before, accepted_apar, (ka, a, kb, b))
+        scopes[scope] = _sg_ring_record_draw(scopes[scope], before, current, exchange)
     end
     report = _sg_ring_channel_report(work.channels, Tuple(scopes))
     total = report.total

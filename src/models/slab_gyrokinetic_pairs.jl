@@ -71,6 +71,7 @@ struct _SlabCoupledRingParallelPairReport
     field_energy_change::_SlabPitchQ
     mechanical_parallel_impulse::_SlabPitchQ
     energy_work_bound::_SlabPitchQ
+    canonical_momentum_rounding::_SlabPitchQ
     sampled_pairs::Int
     rejected_pairs::Int
 end
@@ -84,6 +85,7 @@ const _SlabRingChannelLedger = @NamedTuple{
     field_energy_change::_SlabPitchQ,
     mechanical_parallel_impulse::_SlabPitchQ,
     energy_work_bound::_SlabPitchQ,
+    canonical_momentum_rounding::_SlabPitchQ,
 }
 const _SlabRingCrossReceipt = @NamedTuple{populations::NTuple{2,Int}, work::_SlabRingChannelLedger}
 
@@ -95,7 +97,7 @@ end
 
 function _sg_ring_zero_ledger()
     z = zero(_SlabPitchQ)
-    return _SlabRingChannelLedger((0, 0, 0, z, z, z, z))
+    return _SlabRingChannelLedger((0, 0, 0, z, z, z, z, z))
 end
 
 function _sg_ring_channel_report(channels, scopes)
@@ -109,6 +111,7 @@ function _sg_ring_channel_report(channels, scopes)
             a.field_energy_change + b.field_energy_change,
             a.mechanical_parallel_impulse + b.mechanical_parallel_impulse,
             a.energy_work_bound + b.energy_work_bound,
+            a.canonical_momentum_rounding + b.canonical_momentum_rounding,
         ))
     end
     cross_receipts = map((channel, work) -> (; channel.populations, work), channels, cross)
@@ -203,7 +206,7 @@ function _sg_zero_pair_report(::Type{_SlabWeightedParallelPairReport})
 end
 function _sg_zero_pair_report(::Type{_SlabCoupledRingParallelPairReport})
     z = zero(_SlabPitchQ)
-    return _SlabCoupledRingParallelPairReport((0, 0), z, z, z, z, 0, 0)
+    return _SlabCoupledRingParallelPairReport((0, 0), z, z, z, z, z, 0, 0)
 end
 _sg_zero_pair_report(::Type{_SlabMirrorPairReport}) = _SlabMirrorPairReport(
     (0, 0),
@@ -397,23 +400,17 @@ function _sg_weighted_ring_exchange(
     Q = _exact_rational
     ua, ub, wa, wb = Q(va), Q(vb), Q(weight_a), Q(weight_b)
     twice_mean = 2 * (wa * ua + wb * ub) / (wa + wb)
-    target_a, target_b = twice_mean - ua, twice_mean - ub
-    a, b = _from_exact(T, target_a), _from_exact(T, target_b)
-    isfinite(a) && isfinite(b) && Q(a) == target_a && Q(b) == target_b || return nothing
-    # Exact targets make the reverse rational map return the original values.
-    # Check the store too, since rational zero carries no sign bit.
-    isequal(_from_exact(T, twice_mean - Q(a)), va) &&
-        isequal(_from_exact(T, twice_mean - Q(b)), vb) || return nothing
-
+    a, b = _from_exact(T, twice_mean - ua), _from_exact(T, twice_mean - ub)
+    isfinite(a) && isfinite(b) && !isequal((a, b), (va, vb)) || return nothing
+    # Equal ring rows keep the current up to this rounding, so the potential stays, and the Ampère
+    # check of the endpoint includes the rounding. The receipt holds the stored mechanical changes.
     before_a, before_b = _from_exact(T, ua - shift), _from_exact(T, ub - shift)
-    after_a, after_b = _from_exact(T, target_a - shift), _from_exact(T, target_b - shift)
+    after_a, after_b = _from_exact(T, Q(a) - shift), _from_exact(T, Q(b) - shift)
     all(isfinite, (before_a, before_b, after_a, after_b)) || return nothing
     ma, mb, na, nb = Q(before_a), Q(before_b), Q(after_a), Q(after_b)
-    # Equal ring rows and exact canonical momentum fix the solved potential.
-    # Its rounded mechanical row must also preserve the complete current.
-    iszero(wa * (na - ma) + wb * (nb - mb)) || return nothing
     rounding = Q(mass) * (wa * (na^2 - ma^2) + wb * (nb^2 - mb^2)) / 2
-    return (; a, b, rounding)
+    momentum = Q(mass) * (wa * (na - ma) + wb * (nb - mb))
+    return (; a, b, rounding, momentum)
 end
 
 function _sg_parallel_ring_pairs!(
@@ -427,7 +424,7 @@ function _sg_parallel_ring_pairs!(
     rng = work.trial_rng
     weighted = R === _SlabWeightedParallelPairReport
     count = sampled = rejected = 0
-    kinetic_rounding = zero(_SlabPitchQ)
+    kinetic_rounding = parallel_rounding = zero(_SlabPitchQ)
     for (k, population) in enumerate(owners)
         state, moments = stage[k], magnetic_moments[k]
         charge_to_mass =
@@ -474,6 +471,7 @@ function _sg_parallel_ring_pairs!(
                     end
                     state.vpar[a], state.vpar[b] = exchange.a, exchange.b
                     kinetic_rounding += exchange.rounding
+                    parallel_rounding += exchange.momentum
                 else
                     state.vpar[a], state.vpar[b] = vb, va
                 end
@@ -487,7 +485,7 @@ function _sg_parallel_ring_pairs!(
             (0, count),
             kinetic_rounding,
             z,
-            z,
+            parallel_rounding,
             sampled,
             rejected,
         )

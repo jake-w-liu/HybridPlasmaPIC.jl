@@ -89,6 +89,7 @@ exchanged(phase) = edit(x -> x - 1, edit(up, phase, :parallel), :perpendicular)
             "ring pair checkpoint counts differ" => damage(_ -> 9, receipt, :sampled_pairs),
             "pre-exchange potential differs" => damage(up, opening, :canonical, 1, 1),
         ),
+        (; FIXED..., WEIGHTED..., FREE...) => (),
         # The third population has only three markers with a weight.
         (; COUPLED..., pair_collision_populations = (1, 3)) => (
             "pair collision counts are invalid" => damage(_ -> (0, 4), receipt, :relaxed_pairs),

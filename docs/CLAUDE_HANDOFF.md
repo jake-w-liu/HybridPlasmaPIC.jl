@@ -47,12 +47,10 @@ allocation, timing and value checks.
    pairs per precision. Its process-memory gate still fails, mostly on package
    loading. Reduce that increase and keep the existing gates.
 2. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
-   The fine CPML grid had more return than the baseline. Check resolution,
-   taper and reference padding independently. Run oblique and corner cases
-   individually with the workflow below. Inspect spectra, late return,
-   reference leakage, bare PEC controls, overlap and field and material budgets.
-   Then check prescribed current, plasma exits and inflow, newborn crossings,
-   Gauss and charge balance, rollback and restart with live memories.
+   The oblique strips and corners passed too, also on the fine grids. Next
+   comes the [long open plasma](../benchmark/open_yee_plasma.jl) with and
+   without a layer: plasma exits and inflow, Gauss and charge balance, and
+   restart with live memories.
 3. **P25–P28.** Execute [validation cases](../validation/README.md) 36–38
    with pinned normalization and held-out observables. Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
