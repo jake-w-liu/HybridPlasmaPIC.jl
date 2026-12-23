@@ -43,10 +43,17 @@ function electric_response(stretch, z, dt)
     return -dt * (f - r * q / (z - g)) / (z - 1)
 end
 
-function discrete_reflection(case, plan, mode, peaks)
+# A wave multiplies by z in a step, and by `shift` from one cell to the next along x.
+harmonic(plan, mode) =
+    (; z = cis(-mode.omega * plan.dt), ky = mode.k[2], shift = cis(mode.k[1] * plan.dx))
+
+# Rescale the march before it overflows. No propagating wave grows this far.
+const MARCH_LIMIT = 1e100
+
+# The reflected wave at the probe, divided by the incident one.
+function discrete_reflection(case, plan, wave, peaks)
     (; dx, dt) = plan
-    kx, ky = mode.k
-    z = cis(-mode.omega * dt)
+    (; z, ky, shift) = wave
     transverse = (2 * sin(ky * dx / 2) / dx)^2
     vacuum = electric_response(VACUUM_STRETCH, z, dt) * magnetic_response(VACUUM_STRETCH, z, dt)
     electric(x) = electric_response(layer_stretch(case, plan, x, peaks), z, dt)
@@ -65,11 +72,13 @@ function discrete_reflection(case, plan, mode, peaks)
         balance = value * (1 + vacuum * transverse) * dx^2 / own(x)
         inner = value - (right - balance) / flux(x - dx / 2)
         if i == probe
-            shift = cis(kx * dx)
             incident = (value * shift - inner) / (shift - inv(shift))
             return (value - incident) / incident
         end
         outer, value = value, inner
+        if abs(value) > MARCH_LIMIT
+            outer, value = outer / MARCH_LIMIT, value / MARCH_LIMIT
+        end
     end
     error("The probe is outside the layer recurrence")
 end
@@ -87,11 +96,10 @@ end
 # The scalar layer multiplies E and B by q = (1-r)/(1+r), r = h lambda / 4,
 # before and after the vacuum map. Eliminate both TE magnetic components to get
 # one recurrence for E on whole nodes. Its limit has kx² = (omega + i lambda)² - ky².
-function conductive_reflection(case, plan, mode)
+function conductive_reflection(case, plan, wave)
     case.polarization === :te || throw(ArgumentError("the scalar recurrence covers TE only"))
     (; dx, dt) = plan
-    kx, ky = mode.k
-    z = cis(-mode.omega * dt)
+    (; z, ky, shift) = wave
     transverse = (2 * sin(ky * dx / 2) / dx)^2
     function damping(x)
         r = dt * first(layer_stretch(case, plan, x, CLASSICAL_PEAKS)) / 4
@@ -112,11 +120,13 @@ function conductive_reflection(case, plan, mode)
         b = damping((i - 1 / 2) * dx)
         inner = (weight(i, b) * value - magnetic * dx / response(b)) / weight(i - 1, b)
         if i == probe
-            shift = cis(kx * dx)
             incident = (value * shift - inner) / (shift - inv(shift))
             return (value - incident) / incident
         end
         value = inner
+        if abs(value) > MARCH_LIMIT
+            value, magnetic = value / MARCH_LIMIT, magnetic / MARCH_LIMIT
+        end
     end
     error("The probe is outside the layer recurrence")
 end
@@ -128,4 +138,49 @@ function conductive_continuum_power(case, mode; samples = 4096)
         return imag(sqrt(complex(mode.omega, rate)^2 - mode.k[2]^2))
     end
     return exp(-4 * case.depth * total / samples)
+end
+
+# The factor from one cell to the next of the vacuum wave that decays along x, for abs(z) > 1.
+function decaying_shift(plan, z, ky)
+    (; dx, dt) = plan
+    transverse = (2 * sin(ky * dx / 2) / dx)^2
+    vacuum = electric_response(VACUUM_STRETCH, z, dt) * magnetic_response(VACUUM_STRETCH, z, dt)
+    half_sum = 1 + dx^2 * (1 + vacuum * transverse) / (2 * vacuum)
+    root = sqrt(half_sum^2 - 1)
+    return inv(argmax(abs, (half_sum + root, half_sum - root)))
+end
+
+# TE is odd and TM is even about a bare wall.
+wall_sign(case) = case.polarization === :te ? -1 : 1
+
+function bare_reflection(case, plan, wave)
+    return wall_sign(case) * wave.shift^round(Int, 2 * (first(plan.n) - plan.plane / plan.dx))
+end
+
+# The complete signal that a reflecting layer adds at the probe to the vacuum wave `incident`.
+# The packet starts between the lower wall and the probe, so each echo of the layer returns
+# from that wall and meets the layer again. The sum over all echoes is
+#
+#   r (1 + e) / (1 - r e),   e = the round trip from the probe to the lower wall.
+#
+# A signal depends only on earlier ones. Discrete transforms on the circle abs(z) = growth
+# therefore give every sample, whatever part of the packet has passed at the end of the record.
+# Four times the length of the record keeps periodic images below 1e-10 and amplifies rounding
+# by at most 10^2.5.
+function causal_response(reflection, case, plan, incident)
+    count = length(incident)
+    total = 4 * count
+    growth = exp10(10 / total)
+    damping = [growth^(1 - j) for j = 1:count]
+    spectrum = fft([incident .* damping; zeros(ComplexF64, total - count)])
+    ky = plan.carrier.k[2]
+    cells = round(Int, 2 * plan.plane / plan.dx)
+    for j in eachindex(spectrum)
+        z = growth * cispi(2 * (j - 1) / total)
+        shift = decaying_shift(plan, z, ky)
+        r = reflection((; z, ky, shift))
+        echo = wall_sign(case) * shift^cells
+        spectrum[j] *= r * (1 + echo) / (1 - r * echo)
+    end
+    return ifft(spectrum)[1:count] ./ damping
 end

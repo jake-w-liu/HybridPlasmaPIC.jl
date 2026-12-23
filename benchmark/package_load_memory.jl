@@ -57,17 +57,17 @@ cache = Base.pkgorigins[Base.PkgId(PACKAGE)].cachepath
 println(read(`size -A -d $(Base.ocachefile_from_cachefile(cache))`, String))
 lowered, compiled = Dict{Symbol,Vector{Int}}(), Dict{Symbol,Vector{Int}}()
 add!(table, key, size) = (row = get!(() -> [0, 0], table, key); row[1] += 1; row[2] += size)
+# A generated method has no source, and some entries have no other part either.
+held(x, parts) = sum(bytes(getfield(x, part)) for part in parts if isdefined(x, part); init = 0)
 # All global methods are in one table.
 Base.visit(Base.get_methodtable(first(methods(sin)))) do method
     Base.moduleroot(method.module) === PACKAGE || return
-    parts = (method.source, method.debuginfo, method.roots)
-    add!(lowered, method.file, sum(bytes, parts))
+    add!(lowered, method.file, held(method, (:source, :debuginfo, :roots)))
     for instance in Base.specializations(method)
         instance === nothing && continue
         code = isdefined(instance, :cache) ? instance.cache : nothing
         while code !== nothing
-            size = isdefined(code, :inferred) ? bytes(code.inferred) : 0
-            add!(compiled, method.file, size + bytes(code.debuginfo))
+            add!(compiled, method.file, held(code, (:inferred, :debuginfo)))
             code = isdefined(code, :next) ? code.next : nothing
         end
     end

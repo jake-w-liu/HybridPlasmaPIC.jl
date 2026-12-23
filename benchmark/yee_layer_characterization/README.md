@@ -73,8 +73,9 @@ normalization control.
 
 - `metadata.csv` records the run parameters, digital frequency and
   group velocity, probe coordinates and time windows.
-- `trace.csv` contains the raw probe signals and the vacuum-subtracted
-  signal. Complex strip signals have separate real and imaginary columns.
+- `trace.csv` contains the raw probe signals, the vacuum-subtracted
+  signal and its [causal response](#complete-trace). Complex strip signals have
+  separate real and imaginary columns.
 - `summary.csv` reports return and late fluence normalized by reference
   incident fluence. The PEC return, reference leakage and early
   scattered signal help assess attribution. A slab fluence ratio is a
@@ -172,6 +173,26 @@ every control missed by at least 6.5%. Padding the reference by 512 cells
 changed no reported digit of the return. The wider taper changed the CPML
 return by 0.0003% and its prediction by 0.001%.
 
+## Complete trace
+
+The bins assume that the return window holds the first echo and nothing else.
+Slow waves can break this assumption. Their echo is cut off by the end of the
+window, or it overlaps a later echo of the fast waves, which went back to the
+lower wall and met the layer again. Every strip and normal case therefore also
+compares its complete scattered signal, sample by sample.
+
+The signal of the vacuum run enters the harmonic solution as a discrete
+transform on a circle slightly outside the unit circle. A sample then depends
+only on earlier ones, so neither the end of the record nor the windows matter.
+With the reflection `r` and the round trip `e` between the probe and the lower
+wall, all echoes add up to `r (1 + e) / (1 - r e)`.
+
+The relative error over the whole signal must stay below 1e-8, for the layer
+and for the bare wall, and the layer with the other stretch must miss by at
+least 1e-5. The return fluence is still compared within 2%. Its prediction comes
+from the bins if the second echo starts after the return window. Otherwise it
+comes from the complete response.
+
 ## Oblique results
 
 The [conductive TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50440705772)
@@ -216,6 +237,23 @@ ran at `4bdf031c` with a 14.8 degree carrier, against a prediction computed befo
 the run. Its return fluence was 2.1182e-5 against 2.1192e-5 predicted, 0.05% lower,
 and the largest complex error in a bin was 2.1%. The bare PEC return ratio was
 0.999999, the reference leakage 2.1e-8 and the late ratio 3.3e-10.
+
+The [PML TM strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51239935298/job/158273639816)
+and the [coarse CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51239935298/job/158273640157)
+ran at `012ae13b` with the 30 degree carrier. The PML return was 9.609e-5 against
+9.667e-5 predicted, 0.6% lower. With 8 cells per unit length the CPML return was
+2.857e-5 against 2.886e-5 predicted, 1.0% lower. The coarse layer returns less than
+the baseline, as at normal incidence.
+
+The [steep CPML TE strip](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51239935298/job/158273639747)
+with its 48.5 degree carrier missed the prediction of the bins in the same run.
+Its return was 9.733e-4 against 1.0096e-3, 3.6% lower, and even the bare wall
+returned 1.065 instead of 1. The slow waves of this packet need until time 100 to
+return, but the second echo of the fast ones starts at 81. The complete response to
+the saved vacuum trace contains both echoes. It agrees with the measured trace to
+2.6e-12 for the layer and 1.2e-10 for the bare wall, and it gives 9.733e-4 for
+the return. The PML stretch would give 1.071e-3. The miss came from the windows and
+not from the layer, and it led to the comparison of complete traces above.
 
 An earlier run of the TM case was killed at its 12 GB limit after step 1250 of
 2177, with 8.6 GB resident, while layer rows used rational arithmetic. With

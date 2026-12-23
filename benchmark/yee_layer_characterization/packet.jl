@@ -168,6 +168,9 @@ function case_plan(case)
     incident === nothing ||
         incident.last < reflection.first ||
         throw(ArgumentError("incident and reflected window estimates overlap"))
+    # The fastest echo comes back to the probe from the lower wall at this time.
+    second_echo = (2 * interface - support_high + observation_end) / vxhi - guard
+    single_echo = reflection.last * dt < second_echo
     early = (first = 0, last = reflection.first - 1)
     late = (
         first = reflection.last + 1,
@@ -201,6 +204,7 @@ function case_plan(case)
         late,
         last_step,
         sample_stride,
+        single_echo,
         source_group_bounds = (vxlo, vxhi),
     )
 end

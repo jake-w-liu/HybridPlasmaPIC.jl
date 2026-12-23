@@ -1,4 +1,6 @@
 using HybridPlasmaPIC
+using FFTW: fft, ifft
+using LinearAlgebra: norm
 
 include("packet.jl")
 include("reflection.jl")
@@ -8,6 +10,11 @@ include("reflection.jl")
 # miss by more than this. PML and CPML use each other's stretch. The scalar
 # layer nearly equals PML at normal incidence, so it uses its continuum limit.
 const PREDICTION_TOLERANCE = 0.02
+
+# The complete scattered trace must follow from the vacuum trace. Both runs and the transforms
+# round in Float64, and the return of a layer is up to a thousand times smaller than its source.
+# A layer with another stretch must miss by a thousand times this error.
+const TRACE_TOLERANCE = 1e-8
 
 # Grid, launch and reference controls that run in their own hosted job.
 const NORMAL_CHECKS = ("normal-pml-fine", "normal-cpml-wide-taper", "normal-cpml-padded")
@@ -223,11 +230,12 @@ function predictions(case, plan, spectral)
     rows = map(vec(plan.modes), vec(spectral)) do mode, row
         predicted, limit, control = if scalar
             power = conductive_continuum_power(case, mode)
-            conductive_reflection(case, plan, mode), power, power
+            conductive_reflection(case, plan, harmonic(plan, mode)), power, power
         else
-            discrete_reflection(case, plan, mode, peaks),
+            wave = harmonic(plan, mode)
+            discrete_reflection(case, plan, wave, peaks),
             continuum_power(case, mode, peaks),
-            abs2(discrete_reflection(case, plan, mode, other))
+            abs2(discrete_reflection(case, plan, wave, other))
         end
         measured = row.resolved ? complex(row.response_real, row.response_imag) : missing
         return (;
@@ -254,6 +262,34 @@ function predictions(case, plan, spectral)
         largest_bin_error = maximum(row -> row.relative_error, used),
     )
     return (; rows, summary)
+end
+
+# Compare the complete traces with the response of the same layer to the vacuum trace.
+function causal_predictions(case, plan, samples)
+    incident = [ComplexF64(sample.reference) for sample in samples]
+    scalar, cpml = case.method === :conductive, case.method === :cpml
+    peaks, other = cpml ? (CPML_PEAKS, CLASSICAL_PEAKS) : (CLASSICAL_PEAKS, CPML_PEAKS)
+    respond(reflection) = causal_response(reflection, case, plan, incident)
+    expected = respond() do wave
+        return scalar ? conductive_reflection(case, plan, wave) :
+               discrete_reflection(case, plan, wave, peaks)
+    end
+    control = respond(wave -> discrete_reflection(case, plan, wave, scalar ? peaks : other))
+    bare = respond(wave -> bare_reflection(case, plan, wave))
+    miss(prediction, field) =
+        norm(getproperty.(samples, field) - prediction) / norm(getproperty.(samples, field))
+    window = (plan.reflection.first+1):(plan.reflection.last+1)
+    source = fluence(samples, :reference, plan.incident, plan.dt)
+    returned(prediction) = plan.dt * sum(abs2, view(prediction, window)) / source
+    summary = (;
+        plan.single_echo,
+        trace_error = miss(expected, :scattered),
+        bare_trace_error = miss(bare, :pec_scattered),
+        control_trace_error = miss(control, :scattered),
+        discrete = returned(expected),
+        control = returned(control),
+    )
+    return (; expected, summary)
 end
 
 function slab_measurements(case, plan)
@@ -327,7 +363,8 @@ function slab_measurements(case, plan)
             resolved,
         )
     end
-    trace = map(samples) do row
+    causal = causal_predictions(case, plan, samples)
+    trace = map(samples, causal.expected) do row, expected
         return (;
             row.step,
             row.time,
@@ -339,9 +376,12 @@ function slab_measurements(case, plan)
             pec_imag = imag(row.pec),
             scattered_real = real(row.scattered),
             scattered_imag = imag(row.scattered),
+            expected_real = real(expected),
+            expected_imag = imag(expected),
         )
     end
-    return (; trace, budgets, spectral, summary, prediction = predictions(case, plan, spectral))
+    prediction = predictions(case, plan, spectral)
+    return (; trace, budgets, spectral, summary, prediction, causal = causal.summary)
 end
 
 function corner_ranges(vacuum, reference, roi)
@@ -482,8 +522,22 @@ function check_measurement(case, result)
         stats.return_fluence_ratio + stats.late_fluence_ratio < stats.pec_return_fluence_ratio ||
             error("Layer did not reduce the bare PEC return for $(case.name)")
         result.prediction === nothing && error("Missing reflection oracle for $(case.name)")
-        check_prediction(case, stats.return_fluence_ratio, result.prediction.summary)
+        check_causality(case, result.causal)
+        # The bins describe one echo. Later echoes in the window need the complete response.
+        oracle = result.causal.single_echo ? result.prediction.summary : result.causal
+        check_prediction(case, stats.return_fluence_ratio, oracle)
     end
+    return nothing
+end
+
+function check_causality(case, causal)
+    println((; case = case.name, causal...))
+    causal.trace_error <= TRACE_TOLERANCE ||
+        error("The scattered trace differs from the causal response for $(case.name)")
+    causal.bare_trace_error <= TRACE_TOLERANCE ||
+        error("The bare wall differs from its causal response for $(case.name)")
+    causal.control_trace_error > 1000 * TRACE_TOLERANCE ||
+        error("The trace does not exclude the control for $(case.name)")
     return nothing
 end
 
