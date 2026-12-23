@@ -761,9 +761,7 @@ end
         aligned.usable &&
         (iszero(cosine) || abs(cosine) >= aligned.floor) &&
         (iszero(sine) || abs(sine) >= aligned.floor)
-    c = _gyro_ratio_parts((cosine,), ())
-    s = _gyro_ratio_parts((sine,), ())
-    return ntuple(3) do i
+    return ntuple(Val(3)) do i
         if aligned !== nothing && reuse
             cached = aligned.coordinates[i]
             scaled, safe, exact_zero = _gyro_ring_ordinary_component(cached.terms..., cosine, sine)
@@ -772,51 +770,39 @@ end
                 return result
             end
         end
-        terms = (
-            geometry.center[i],
-            _gyro_multiply_parts(geometry.cosine[i], c),
-            _gyro_multiply_parts(geometry.sine[i], s),
-        )
-        result, needs_exact = _gyro_sum_scaled_parts(terms, 9)
-        needs_exact ? _gyro_exact_ring_point(X, ρ, B, geometry, cosine, sine, i) : result
+        _gyro_expanded_ring_point(X, ρ, B, geometry, cosine, sine, i)
     end
 end
 
-@noinline function _gyro_exact_parts(parts)
-    hi, lo, power, _ = parts
-    value = _exact_rational(hi) + _exact_rational(lo)
-    iszero(value) && return value
-    return value * (big(2) // big(1))^power
+@noinline function _gyro_expanded_ring_point(X, ρ, B, geometry, cosine, sine, i)
+    terms = (
+        geometry.center[i],
+        _gyro_multiply_parts(geometry.cosine[i], _gyro_ratio_parts((cosine,), ())),
+        _gyro_multiply_parts(geometry.sine[i], _gyro_ratio_parts((sine,), ())),
+    )
+    result, needs_exact = _gyro_sum_scaled_parts(terms, 9)
+    return needs_exact ? _gyro_exact_ring_point(X, ρ, B, geometry, cosine, sine, i) : result
 end
 
-# The sum remains an exact expansion until its certificate fails. Renormalizing
-# after every addition prevents a narrow accumulator and its correction from
-# both stalling on large sample counts.
+# A sum of samples is two numbers and a flag. As long as the flag is set, the two numbers add up
+# to the exact sum: a TwoSum keeps the error of each addition, and the errors themselves are added
+# without an error. The caller changes to exact fractions as soon as the flag falls.
 @inline function _gyro_ring_add(parts, sample::T) where {T<:Union{Float16,Float32,Float64}}
-    previous = (T(parts[1]), T(parts[2]), parts[3], parts[4])
-    result, _ = _gyro_sum_parts((previous, _gyro_ratio_parts((sample,), ())))
-    hi, lo, power, exact = result
-    if exact && !iszero(hi)
-        mantissa, shift = frexp(hi)
-        tail = ldexp(lo, -shift)
-        exact &= ldexp(tail, shift) == lo
-        return mantissa, tail, power + shift, exact
-    end
-    return result
+    hi, carry = _gyro_two_sum(T(parts[1]), sample)
+    lo, lost = _gyro_two_sum(T(parts[2]), carry)
+    return hi, lo, parts[3] && iszero(lost) && isfinite(hi)
 end
+@noinline _gyro_exact_parts(parts) = _exact_rational(parts[1]) + _exact_rational(parts[2])
 
 @inline function _gyro_ring_mean(parts, exact_total, count, ::Type{T}) where {T}
-    exact_total !== nothing && return _from_exact(T, exact_total / count)
-    denominator = T(count)
-    if !isfinite(denominator) || denominator != count
-        return _from_exact(T, _gyro_exact_parts(parts) / count)
+    if exact_total === nothing && ispow2(count)
+        # The exact sum is rounded once, and a power of two then divides it without an error.
+        total = T(parts[1] + parts[2])
+        mean = total / T(count)
+        (iszero(total) || floatmin(T) <= abs(mean) <= floatmax(T)) && return mean
     end
-    coefficient = _gyro_ratio_parts((one(T),), (denominator,))
-    quotient = _gyro_multiply_parts(parts, coefficient)
-    result, needs_exact = _gyro_sum_scaled_parts((quotient,))
-    # An exact expansion followed by a normal-range rounding is sufficient;
-    # an uncertified division must use the shared exact materializer.
-    return needs_exact || !quotient[4] ? _from_exact(T, _gyro_exact_parts(parts) / count) : result
+    total = exact_total === nothing ? _gyro_exact_parts(parts) : exact_total
+    return _from_exact(T, total / count)
 end
 
 """
@@ -843,7 +829,7 @@ function gyroaverage(f, X::NTuple{3,T}, ρ, B; n::Integer = 16) where {T<:Abstra
     geometry = _gyro_ring_geometry(X, ρT, BT)
     phase_type = promote_type(T, Float64)
     phase_count = phase_type(nring)
-    parts = (zero(T), zero(T), 0, true)
+    parts = (zero(T), zero(T), true)
     exact_total = nothing
     result_type = T
     for k = 0:(nring-1)
@@ -860,7 +846,7 @@ function gyroaverage(f, X::NTuple{3,T}, ρ, B; n::Integer = 16) where {T<:Abstra
         if exact_total === nothing
             if result_type <: Union{Float16,Float32,Float64}
                 updated = _gyro_ring_add(parts, convert(result_type, sample))
-                if updated[4]
+                if updated[3]
                     parts = updated
                 else
                     exact_total = _gyro_exact_parts(parts) + _exact_rational(sample)

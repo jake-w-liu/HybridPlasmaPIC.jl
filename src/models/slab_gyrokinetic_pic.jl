@@ -1657,15 +1657,15 @@ function _sg_ring_point(
     return point
 end
 
-_sg_stencil(point, g) =
-    ntuple(d -> _stencil1d(TSC(), _periodic_cell_position(point[d], g.L[d], g.dx[d])), 3)
+_sg_cells(point, g) = ntuple(d -> _periodic_cell_position(point[d], g.L[d], g.dx[d]), Val(3))
+_sg_stencil(point, g) = map(cell -> _stencil1d(TSC(), cell), _sg_cells(point, g))
 
 # The nodes under a point along each axis.
 _sg_nodes(stencils, g) =
     ntuple(d -> ntuple(i -> _wrapped_cell(stencils[d][1] + i - 1, g.n[d]), Val(3)), Val(3))
 
 # The smallest number other than zero in a tuple of numbers between -1 and 1.
-_sg_least(row) = minimum(x -> iszero(x) ? one(x) : abs(x), row)
+@inline _sg_least(row) = min(map(x -> ifelse(iszero(x), one(x), abs(x)), row)...)
 
 _sg_deposited_ring(st, stage, k, p, radii) =
     st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
@@ -1793,17 +1793,15 @@ end
 # The value and the gradient of a potential at a point with TSC weights. A constant potential has
 # exactly no gradient. `magnitudes` are those of the field.
 function _sg_sample(field, point, g::FourierGrid{3,T}, magnitudes = _sg_magnitudes(field)) where {T}
-    stencils = _sg_stencil(point, g)
-    pairs = ntuple(Val(3)) do d
-        position = _periodic_cell_position(point[d], g.L[d], g.dx[d])
-        _tsc_derivative_pair(position, stencils[d][1])
-    end
+    cells = _sg_cells(point, g)
+    stencils = map(cell -> _stencil1d(TSC(), cell), cells)
+    pairs = map((cell, stencil) -> _tsc_derivative_pair(cell, stencil[1]), cells, stencils)
     nodes, weights = _sg_nodes(stencils, g), map(last, stencils)
     (nx, ny, nz), (wx, wy, wz), (low, high) = nodes, weights, magnitudes
     # A sum of numbers with the magnitude m or more is zero or at least m*eps/2. A gradient takes
     # three such sums in a row. With these bounds no number on the way to the sample leaves the
     # normal range.
-    edges = minimum(pair -> _sg_least((pair.left, pair.right)), pairs)
+    edges = min(map(pair -> _sg_least((pair.left, pair.right)), pairs)...)
     smallest = low * _sg_least(wx) * _sg_least(wy) * _sg_least(wz) * edges
     if smallest * (eps(T)^3 / (16 * max(one(T), maximum(g.dx)))) >= floatmin(T) &&
        high <= floatmax(T) / 64 * min(one(T), minimum(g.dx))
@@ -1851,7 +1849,7 @@ function _sg_stream_add(state, sample)
     parts, exact = state
     if exact === nothing
         updated = _gyro_ring_add(parts, sample)
-        return updated[4] ? (updated, nothing) :
+        return updated[3] ? (updated, nothing) :
                (parts, _gyro_exact_parts(parts) + _exact_rational(sample))
     end
     return parts, exact + _exact_rational(sample)
@@ -1913,7 +1911,7 @@ function _sg_gather(
     ring,
     magnitudes = _sg_magnitudes(st.work.phi),
 ) where {T}
-    sums = ntuple(_ -> ((zero(T), zero(T), 0, true), nothing), 4)
+    sums = ntuple(_ -> ((zero(T), zero(T), true), nothing), Val(4))
     for phase in st._phases
         sample = _sg_sample(st.work.phi, _sg_ring_point(ring, phase), st.g, magnitudes)
         gx, gy, gz = _sg_ring_gradient(ring, phase, sample)

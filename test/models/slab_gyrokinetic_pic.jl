@@ -326,7 +326,7 @@ end
 
 @testset "The samples of a ring are added without any rounding" begin
     Q = H._exact_rational
-    empty_sum = ((0.0, 0.0, 0, true), nothing)
+    empty_sum = ((0.0, 0.0, true), nothing)
     # The sum of the first three numbers needs more digits than two numbers can hold.
     for samples in ((1.0, 2.0^-60, 2.0^-120, -1.0), (0.5, 1 // big(3), 2.0^-60, -0.5), (0.1, 0.2))
         total = foldl(H._sg_stream_add, samples; init = empty_sum)
