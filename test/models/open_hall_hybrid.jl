@@ -1,4 +1,5 @@
-# The open Hall model with isothermal electrons: field, ions, walls, sources and receipts.
+# The open Hall model with isothermal or adiabatic electrons: field, ions, walls, sources and
+# receipts.
 include("support/open_hall.jl")
 
 # The cells have the sizes 1/2 and 4 and the volume 2, and both x faces cut theirs in half.
@@ -78,18 +79,19 @@ function moments(species)
 end
 
 # The current J = curl(B) and Ohm's law E = -(u - J/n) x B - grad(pe)/n.
-function ohm(n, u, B)
+isothermal(n) = TE .* n
+function ohm(n, u, B, law = isothermal)
     J = [zeros(CELLS), -DX * B[3], DX * B[2]]
     electrons = map((u, J) -> u .- J ./ n, u, J)
-    Ex = electrons[3] .* B[2] .- electrons[2] .* B[3] .- TE .* (DX * n) ./ n
+    Ex = electrons[3] .* B[2] .- electrons[2] .* B[3] .- (DX * law(n)) ./ n
     return [Ex, u[1] .* B[3], -u[1] .* B[2]], J
 end
 
-function check_fields(st, species)
+function check_fields(st, species, law = isothermal)
     n, u = moments(species)
-    E, J = ohm(n, u, st.fields.B)
+    E, J = ohm(n, u, st.fields.B, law)
     @test near(st.fields.n, n) && near(st.fields.ui, u) && near(st.fields.ninv, 1 ./ n)
-    @test near(st.fields.pe, TE .* n) && near(st.fields.gradp, [TE .* (DX * n), zeros(CELLS)])
+    @test near(st.fields.pe, law(n)) && near(st.fields.gradp, [DX * law(n), zeros(CELLS)])
     @test near(st.fields.E, E) && near(st.fields.J, J)
     return n, u
 end
@@ -350,6 +352,39 @@ end
     @test Float64(power.raw) ≈ entering - leaving rtol = 1e-12
     @test Float64(power.sat) ≈ -entering rtol = 1e-12
     @test Float64(power.total) ≈ -leaving rtol = 1e-12
+end
+
+@testset "The pressure of adiabatic electrons follows from the density" begin
+    p0, n0, γ = 3 / 4, 5 / 4, 5 / 3
+    law(n) = p0 .* (n ./ n0) .^ γ
+    physics = HybridModel(PolytropicElectrons(p0, n0, γ))
+    st, species = ready(; physics)
+    old, f0 = deepcopy(species), deepcopy(st.fields)
+    n, u = check_fields(st, species, law)
+    step!(st, species, STEP)
+    r, f = st.last_report, st.fields
+    # The gradient of this pressure drives the ions.
+    rows, _ = move(old, first(ohm(n, u, f.B, law)), f.B, MersenneTwister(4))
+    @test all(map((ps, row) -> near(table(ps), row), species, rows))
+    check_fields(st, species, law)
+    # The electrons hold the energy pe/(γ - 1), and carry the enthalpy γ*pe/(γ - 1) through the
+    # open left face.
+    internal(f) = sum(Q.(VOLUME) .* Q.(f.pe)) / (Q(γ) - 1)
+    energy(species, f) = sum(kinetic, species) + magnetic(f.B) + internal(f)
+    before, after = energy(old, f0), energy(species, f)
+    @test r.energy_before == (before, before) && r.energy_after == (after, after)
+    @test r.energy_change == (after - before, after - before)
+    enthalpy(f) = -AREA * γ / (γ - 1) * sum(f.ui[1][1, :] .* f.pe[1, :])
+    flow = STEP / 2 * (enthalpy(f0) + enthalpy(f))
+    @test near(r.electron_enthalpy, (flow, flow))
+    @test open_hall_diagnostics(st).total_energy_interval == (after, after)
+    # A restart continues exactly, and only in a model with the same electrons.
+    saved, twin = H._checkpoint_state(st, species), ready(; physics)
+    H._restore_checkpoint_state!(twin..., saved)
+    step!(st, species, STEP)
+    step!(twin..., STEP)
+    @test isempty(differences(saved_state(twin...), saved_state(st, species)))
+    @test_throws "fixed configuration must match" H._restore_checkpoint_state!(ready()..., saved)
 end
 
 @testset "With a normal field the Hall term moves no energy through either face" begin
@@ -719,7 +754,9 @@ end
         "seed B requires matching" => () -> model(; B = (zeros(CELLS), zeros(CELLS))),
         "magnetic seed crosses a finite" =>
             () -> model(; B = (zeros(CELLS), WAVE, fill(NaN, CELLS))),
-        "isothermal or evolving" => () -> model(; physics = electrons(1.0f0)),
+        "isothermal, polytropic or evolving" => () -> model(; physics = electrons(1.0f0)),
+        "gamma must exceed one" =>
+            () -> model(; physics = HybridModel(PolytropicElectrons(1.0, 1.0, 1.0))),
         "zero hyperresistivity" => () -> model(; physics = electrons(TE; ηH = 1)),
         "define a positive gate" => () -> model(; field_rtol = 0),
         "define a positive gate" => () -> model(; field_rtol = 1),

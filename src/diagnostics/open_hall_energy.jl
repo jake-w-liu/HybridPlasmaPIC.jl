@@ -55,13 +55,13 @@ function _open_hall_electron_terms(st::OpenHallHybrid{D,T}, f) where {D,T}
     return terms
 end
 
-# The exact energy of one state apart from isothermal logarithms: their density
-# terms, or nothing when the electron pressure evolves and its energy is in `offset`.
+# The exact energy of one state apart from isothermal logarithms: their density terms, or nothing
+# with other electrons, whose energy pe/(γ - 1) is in `offset`.
 # A step forms these once for each state, for both energies and their change. `terms`,
 # if given, are those of `f.n`.
 function _open_hall_energy_parts(st, f, species, terms = nothing)
     offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
-    if st.thermal !== nothing
+    if !(st.model.closure isa IsothermalElectrons)
         return (; terms = nothing, offset = offset + _open_hall_electron_internal(st, f.pe))
     end
     return (; terms = terms === nothing ? _open_hall_electron_terms(st, f) : terms, offset)
@@ -111,8 +111,9 @@ end
 
 # Merge signed density coefficients before enclosure, so identical endpoint
 # logarithms cancel exactly rather than leaving two independent interval widths.
-# Both parts hold isothermal terms.
 function _open_hall_parts_energy_change(st, old, endpoint, logs)
+    offset = endpoint.offset - old.offset
+    endpoint.terms === nothing && return offset, offset
     none = zero(_OpenHallQ)
     items = Tuple{UInt64,_OpenHallQ,_OpenHallQ}[]
     for (base, coefficient) in endpoint.terms
@@ -122,19 +123,21 @@ function _open_hall_parts_energy_change(st, old, endpoint, logs)
         haskey(endpoint.terms, base) || push!(items, (base, none, coefficient))
     end
     lower, upper = _isothermal_signed_log_bounds(items, st.controls.log_bits, logs)
-    offset = endpoint.offset - old.offset
     return lower + offset, upper + offset
 end
 
 # Endpoint electron enthalpy estimate, using the declared represented reciprocal
 # velocity expression ui_x-J_x*ninv as a complete rational diagnostic source.
-# This does not introduce a second Ohm or particle-force kernel.
+# This does not introduce a second Ohm or particle-force kernel. The enthalpy density is
+# Te*n*log(n) + pe with isothermal electrons and γ*pe/(γ - 1) with polytropic ones.
 function _open_hall_enthalpy_terms(st, f)
     terms = Dict{UInt64,_OpenHallQ}()
     offset = zero(_OpenHallQ)
     Q = _exact_rational
     area = prod(Q, Base.tail(st.op.dx))
-    temperature = Q(st.model.closure.Te)
+    closure = st.model.closure
+    isothermal = closure isa IsothermalElectrons
+    pressure_part = isothermal ? one(_OpenHallQ) : Q(closure.γ) / (Q(closure.γ) - 1)
     walls = _open_hall_specular_faces(st.ion_boundary)
     for side = 1:2, I in CartesianIndices(Base.tail(st.op.n))
         ix = side == 1 ? 1 : st.op.n[1]
@@ -143,9 +146,11 @@ function _open_hall_enthalpy_terms(st, f)
         ion_velocity = walls[side] ? zero(_OpenHallQ) : Q(f.ui[1][K])
         electron_velocity = ion_velocity - Q(f.J[1][K]) * Q(f.ninv[K])
         flow = normal * area * electron_velocity
-        density = Q(f.n[K])
-        _isothermal_add_density_terms!(terms, density, flow * temperature * density)
-        offset += flow * Q(f.pe[K])
+        if isothermal
+            density = Q(f.n[K])
+            _isothermal_add_density_terms!(terms, density, flow * Q(closure.Te) * density)
+        end
+        offset += flow * pressure_part * Q(f.pe[K])
     end
     return terms, offset
 end
@@ -235,8 +240,8 @@ end
 """
     open_hall_diagnostics(model, species=model.owners; donor_entropy=false)
 
-Detached exact particle/source/work scalars and energy intervals. The isothermal
-electron enthalpy uses an endpoint trapezoid estimate. Evolving electrons report
+Detached exact particle/source/work scalars and energy intervals. The enthalpy of
+isothermal and polytropic electrons is an endpoint trapezoid estimate. Evolving electrons report
 the accepted stage quadrature by face and exact represented internal energy.
 Axial Ohmic induction reports the integrated Joule sink separately from
 ideal current work and electromagnetic and inertia fluxes.

@@ -98,6 +98,7 @@ end
     out, rate = triple(() -> zeros(n)), triple(() -> zeros(n))
     cases = (
         (HybridModel(IsothermalElectrons(0.2)), 0.2 .* density, (;)),
+        (HybridModel(PolytropicElectrons(0.5, 2.0, 2.0)), 0.5 .* (density ./ 2) .^ 2, (;)),
         (HybridModel(EvolvingElectrons()), pressure, (; pressure)),
     )
     for (physics, pe, options) in cases
@@ -114,7 +115,7 @@ end
             @test out[c] ≈ -rate[c] rtol = 1e-12
         end
         @test report.J == J
-        @test report.pe == pe
+        @test report.pe ≈ pe rtol = 1e-15
         @test abs(report.budget.identity_residual) < 1e-11
     end
     # A pressure that is constant on cells pulls with the mean of its two jumps, and the walls
@@ -191,8 +192,9 @@ end
         "storage roles must be independent" => curl(v, v),
         "storage roles must be independent" => curl((out[1], out[2], out[2]), v),
         "storage roles must be independent" => curl(out, (v[1], reshape(vec(out[1]), 3, 4), v[3])),
-        "requires isothermal electrons" => rate(warm),
-        "requires isothermal electrons" => rate(HybridModel(PolytropicElectrons(1.0, 1.0, 2.0))),
+        "requires isothermal or polytropic electrons" => rate(warm),
+        "requires isothermal or polytropic electrons" =>
+            rate(HybridModel(PolytropicElectrons(1.0f0, 1.0f0, 2.0f0))),
         "requires grid-precision EvolvingElectrons" => rate(; pressure = field()),
         "requires original" => rate(HybridModel(IsothermalElectrons(0.0); η = 0.1)),
         "density must be at least nfloor" => rate(; n = field(1e-7)),

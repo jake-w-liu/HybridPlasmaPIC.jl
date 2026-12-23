@@ -14,7 +14,7 @@ In both the inflow field has 65 degrees to the shock normal. He++ makes up 1% an
 | Densities of protons and He++ | 0.99 and 0.01, or 0.90 and 0.10 | same |
 | β of the protons and the electrons | 0.5 each | same |
 | Thermal speed of He++ | that of the protons | same |
-| Electrons | massless, adiabatic | massless, `γ = 5/3` |
+| Electrons | massless, adiabatic | massless, `pe = 0.25 n^(5/3)` |
 | Resistivity | small, value not given in these sources | none |
 | Cells | 0.5 ion inertial lengths | same, and half of it |
 | Box | 500 × 400 ion inertial lengths | 80 × 16, and 80 × 32 |
@@ -24,7 +24,10 @@ The setup comes from the authors' [slides](https://presentations.copernicus.org/
 The slides do not give the β of the electrons and the wall. These are stated for
 [later runs](https://arxiv.org/abs/2201.10558) of the same code with the same box, step and inflow.
 The [description of the code](https://arxiv.org/abs/1808.00812) gives the adiabatic electrons and a
-small resistivity. The text of the article was not available for this comparison.
+small resistivity. The text of the article was not available for this comparison. Adiabatic electrons
+of a uniform inflow keep `pe/n^γ` constant without resistivity, so the pressure here follows from the
+density. A first trial with a separate pressure equation ended when the noise of a coarse test made
+that pressure negative.
 
 Two inputs were measured in the published results before the first run here. The mean densities of
 the inflow come from the density maps. The thermal speed of He++ comes from the velocity

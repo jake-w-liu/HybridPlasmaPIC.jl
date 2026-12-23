@@ -36,8 +36,8 @@ J = curl B,   E = −ui×B + (J×B)/n − ∇pe/n,   out = −curl E
 ```
 
 `n` and `ui` are the ion density and velocity. With grid-precision
-`IsothermalElectrons` the method forms `pe = Te n`; with `EvolvingElectrons`
-pass the stage `pressure` (strictly positive). `physics` must have
+`IsothermalElectrons` or `PolytropicElectrons` the method forms `pe` from `n`.
+With `EvolvingElectrons` pass the stage `pressure` (strictly positive). `physics` must have
 `η = ηH = de2 = 0`, and `n ≥ nfloor` everywhere; density is never clipped.
 Ohm products outside the normal range are recomputed exactly and rounded once.
 Any nonfinite intermediate, or an Ohm field that underflows as a whole, rejects

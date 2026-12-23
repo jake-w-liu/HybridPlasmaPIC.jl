@@ -54,7 +54,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
     field = (cosd(angle), sind(angle), 0.0)
     st = OpenHallHybrid(
         op,
-        HybridModel(EvolvingElectrons(5 / 3)),
+        HybridModel(PolytropicElectrons(electron_pressure, 1.0, 5 / 3)),
         species,
         sources;
         rng = Xoshiro(seed + 1000),
@@ -62,11 +62,8 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
         targets = (field[2:3], field[2:3]),
         B = map(b -> fill(b, op.n), field),
         normal_field = field[1],
-        pe = fill(electron_pressure, op.n),
-        electron_inflow_pressure = (electron_pressure, electron_pressure),
-        # The noise of the ions is far larger than these errors of a step.
+        # The noise of the ions is far larger than this error of a step.
         field_rtol = 1e-6,
-        pressure_rtol = 1e-6,
         max_levels = 12,
         max_births = most,
         max_particles = (protons + helium) * prod(cells) + most,

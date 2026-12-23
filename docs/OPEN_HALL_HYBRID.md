@@ -11,7 +11,8 @@ Jx and divergence pass configured residual gates; they are not exact operator
 identities. The model supplies full nonlinear Hall and pressure induction and
 is separate from the reduced `PerpShock`.
 
-Electrons are isothermal by default. The [axial current-inertia policy](#axial-electron-current-inertia)
+Electrons are isothermal by default. With `PolytropicElectrons(pe0, n0, γ)` they are adiabatic,
+and their pressure `pe0 (n/n0)^γ` also follows from the density. The [axial current-inertia policy](#axial-electron-current-inertia)
 adds the leading constant-coefficient inertia term on singleton transverse
 grids. [Ohmic induction](#axial-ohmic-induction) can use the same grid
 with or without current inertia. With `EvolvingElectrons`, the model
@@ -34,8 +35,8 @@ model = OpenHallHybrid(op, physics, species, sources;
 ```
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
-- `physics`: `HybridModel` with `IsothermalElectrons` or `EvolvingElectrons`
-  (γ > 1), `ηH = 0` and a positive `nfloor`. Positive `η` or `de2`
+- `physics`: `HybridModel` with `IsothermalElectrons`, `PolytropicElectrons` or `EvolvingElectrons`
+  (γ > 1 in the last two), `ηH = 0` and a positive `nfloor`. Positive `η` or `de2`
   requires the axial isothermal policy. Both default to zero.
 - `species`: 1 to 65536 ordinary `Vector`-backed `ParticleSet`s of precision `T`.
   Charges, masses and population order stay fixed.
@@ -417,9 +418,11 @@ never truncated and the stream is never reseeded.
 `open_hall_diagnostics(model)` returns detached exact particle and source
 totals, represented-grid versus particle charge, stored-norm versus declared
 geometry, kick energy minus work, per-species and per-face birth and exit
-exchanges, and fixed-`log_bits` energy intervals. The isothermal boundary
-enthalpy is an endpoint trapezoid estimate; the evolving closure reports its
-stage quadrature. The total energy residual includes reservoir, coupling,
+exchanges, and fixed-`log_bits` energy intervals. The boundary enthalpy of
+isothermal and polytropic electrons is an endpoint trapezoid estimate; the
+evolving closure reports its stage quadrature. The logarithms of isothermal
+electrons are enclosed by intervals. The energy `pe/(γ − 1)` of the others is
+the exact sum of the stored pressures. The total energy residual includes reservoir, coupling,
 spatial and time terms and is not identified with numerical error alone.
 
 ## Restart
@@ -445,7 +448,7 @@ The payload schema depends on the shape and thermal policy
 
 | Thermal policy | CIC | TSC |
 | --- | --- | --- |
-| Isothermal | 1 | 8 |
+| Isothermal or polytropic | 1 | 8 |
 | Evolving pressure, no conduction | 2 | 9 |
 | Scalar conduction, insulated faces | 3 | 10 |
 | Robin bath | 4 | 11 |

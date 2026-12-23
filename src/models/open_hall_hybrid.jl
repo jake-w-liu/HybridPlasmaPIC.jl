@@ -1199,13 +1199,17 @@ function _open_hall_controls(
 end
 
 function _open_hall_physics(model::HybridModel, ::Type{T}) where {T}
-    if model.closure isa IsothermalElectrons{T}
-        _require_finite_nonnegative_real("open Hall Te", model.closure.Te, T)
-    elseif model.closure isa EvolvingElectrons{T}
-        gamma = _require_finite_real("open Hall gamma", model.closure.γ, T)
+    closure = model.closure
+    _mixed_density_law(closure, T) ||
+        closure isa EvolvingElectrons{T} ||
+        throw(
+            ArgumentError(
+                "open Hall requires grid-precision isothermal, polytropic or evolving electrons",
+            ),
+        )
+    if !(closure isa IsothermalElectrons)
+        gamma = _require_finite_real("open Hall gamma", closure.γ, T)
         gamma > one(T) || throw(ArgumentError("open Hall pressure gamma must exceed one"))
-    else
-        throw(ArgumentError("open Hall requires grid-precision isothermal or evolving electrons"))
     end
     _particle_stored_zero(model.ηH) ||
         throw(ArgumentError("open Hall requires zero hyperresistivity"))
@@ -1407,7 +1411,7 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
             all(isone, Base.tail(st.op.n)) ||
             throw(ArgumentError("open Hall current-inertia workspace changed"))
     end
-    (st.thermal === nothing) == (st.model.closure isa IsothermalElectrons{T}) ||
+    (st.thermal === nothing) != (st.model.closure isa EvolvingElectrons{T}) ||
         throw(ArgumentError("open Hall thermal storage must match its electron closure"))
     c = st.controls
     _open_hall_controls(
@@ -2404,9 +2408,10 @@ work separate from the plasma-side loss receipts.
 pulls the field to them. A face where plasma enters at the speed V needs a strength of at least
 V/2, or waves grow there. The default strength is the mean inward drift of the sources.
 Magnetic and electron thermal conditions have independent settings.
-Isothermal electrons are the default closure. On singleton transverse axes,
-positive `HybridModel.de2` or `HybridModel.η` enables axial current inertia
-or Ohmic induction with identically zero `Bx`.
+Isothermal electrons are the default closure. The pressure of `PolytropicElectrons`
+with γ > 1 also follows from the density. On singleton transverse axes and with
+isothermal electrons, a positive `HybridModel.de2` or `HybridModel.η` enables axial
+current inertia or Ohmic induction with identically zero `Bx`.
 Both terms may be active together. The axial SBP solve retains the ideal
 tangential electric trace at each x face, and the inertia of the electrons
 also resists the current of the magnetic penalty. Interior resistive work goes to
@@ -4595,13 +4600,8 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         parts_before, energy_before = _open_hall_opening_energy(st, st.fields, species, cache)
         parts_after = _open_hall_energy_parts(st, endpoint, transport.particles)
         energy_after, logs_after = _open_hall_parts_energy_logs(st, parts_after, logs)
+        energy_change = _open_hall_parts_energy_change(st, parts_before, parts_after, logs)
         # The field flow leaves `thermal` empty exactly when the model has no pressure state.
-        energy_change = if field.thermal === nothing
-            _open_hall_parts_energy_change(st, parts_before, parts_after, logs)
-        else
-            delta = energy_after[1] - energy_before[1]
-            (delta, delta)
-        end
         enthalpy = if field.thermal === nothing
             _open_hall_enthalpy_interval(st, st.fields, endpoint, h, logs)
         else

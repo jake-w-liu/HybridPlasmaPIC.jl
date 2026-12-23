@@ -501,7 +501,7 @@ The first matching schema in the table applies.
 | Fixed Robin face | 4 | 11 |
 | Scalar conduction, insulated faces | 3 | 10 |
 | Evolving pressure, no conduction or face heat | 2 | 9 |
-| Isothermal | 1 | 8 |
+| Isothermal or polytropic | 1 | 8 |
 
 An active donor heat cap adds 256 to the selected payload schema and binds
 its represented mass and `α`. Restore recomputes the

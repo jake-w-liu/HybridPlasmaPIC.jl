@@ -427,6 +427,21 @@ end
     return _from_exact(T, (Q(above) - Q(below)) / (2 * Q(width)))
 end
 
+# Check the coefficients of an electron law whose pressure follows from the density alone. Return
+# false for every other law, also for one of another precision.
+function _mixed_density_law(closure, ::Type{T}) where {T}
+    if closure isa IsothermalElectrons{T}
+        _require_finite_nonnegative_real("Te", closure.Te, T)
+    elseif closure isa PolytropicElectrons{T}
+        _require_finite_nonnegative_real("pe0", closure.pe0, T)
+        _require_finite_positive_real("n0", closure.n0, T)
+        _require_finite_positive_real("γ", closure.γ, T)
+    else
+        return false
+    end
+    return true
+end
+
 function _mixed_hall_electric!(
     B,
     n,
@@ -450,10 +465,11 @@ function _mixed_hall_electric!(
             ),
         )
     if pressure === nothing
-        physics.closure isa IsothermalElectrons{T} || throw(
-            ArgumentError("mixed Hall requires isothermal electrons or explicit evolving pressure"),
+        _mixed_density_law(physics.closure, T) || throw(
+            ArgumentError(
+                "mixed Hall requires isothermal or polytropic electrons, or explicit pressure",
+            ),
         )
-        _require_finite_nonnegative_real("Te", physics.closure.Te, T)
     else
         physics.closure isa EvolvingElectrons{T} || throw(
             ArgumentError("mixed Hall stored pressure requires grid-precision EvolvingElectrons"),
@@ -528,7 +544,8 @@ Raw full Hall induction with strict density and η=ηH=de2=0. Explicit positive
 `pressure` supplies the stage value for `EvolvingElectrons`. Set
 `planar_pressure=true` to admit nonnegative pressure on singleton transverse
 axes, where the pressure electric field is longitudinal and its curl vanishes.
-The default materializes isothermal pressure. The method reuses
+By default the pressure follows from the density by `IsothermalElectrons` or
+`PolytropicElectrons` of the grid precision. The method reuses
 canonical pressure, reciprocal, completed Ohm rows and Faraday sign. Ohm
 products outside the normal range are recomputed exactly and rounded once. A
 field that underflows as a whole rejects before publication.
