@@ -61,17 +61,18 @@ advance!(st, species) = foreach(_ -> step!(st, species, STEP), 1:2)
 
 # The quadratic B-spline. Nodes beyond an x face count for the last node, and y is periodic.
 spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 / 2 : 0.0
-function shape(ps, p, I)
-    x, y = 2 * ps.x[1][p], ps.x[2][p] / 4
+function shape(ps, p, I, across = CELLS[2])
+    x, y = 2 * ps.x[1][p], ps.x[2][p] / 8 * across
     nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
-    return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - 2k), -1:1)
+    return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - across * k), -1:1)
 end
 
-# Charge density and mean velocity of all ions.
-function moments(species)
-    n, flow = zeros(CELLS), [zeros(CELLS) for _ = 1:3]
-    for ps in species, p in eachindex(ps.weight), I in CartesianIndices(CELLS)
-        density = ps.q * ps.weight[p] * shape(ps, p, I) / VOLUME[I[1]]
+# Charge density and mean velocity of all ions on a grid with so many cells across.
+function moments(species, across = CELLS[2])
+    n, flow = zeros(5, across), [zeros(5, across) for _ = 1:3]
+    for ps in species, p in eachindex(ps.weight), I in CartesianIndices(n)
+        charge = ps.q * ps.weight[p] * shape(ps, p, I, across)
+        density = charge / VOLUME[I[1]] * across / 2
         n[I] += density
         foreach((a, v) -> a[I] += density * v[p], flow, ps.v)
     end
@@ -129,7 +130,7 @@ function move(old, E, B, rng)
     rows = [Vector{Float64}[] for _ = 1:2]
     for (s, ps) in enumerate(old), p in eachindex(ps.weight)
         v, w = getindex.(ps.v, p), ps.weight[p]
-        weights = [shape(ps, p, I) for I in CartesianIndices(CELLS)]
+        weights = [shape(ps, p, I, size(E[1], 2)) for I in CartesianIndices(E[1])]
         e, b = map(field -> Tuple(sum(weights .* a) for a in field), (E, B))
         new = boris(v, e, b, STEP * ps.q / ps.m)
         work, gain = ps.q * STEP * sum(e .* (v .+ new)) / 2, ps.m .* (new .- v)
@@ -260,6 +261,58 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test contents(d.last_report) == contents(s)
     @test contents(d.source.cumulative, d.source.ion_wall) == contents(total, st.ion_wall_history)
     @test d.scope == :qualified_perpendicular_numerical_reservoir
+end
+
+@testset "A step with waves across the domain follows the equations in the plane" begin
+    cells, op = (5, 3), MixedShockOperators((5, 3), LENGTHS)
+    DY = [j == k ? 0.0 : pi / 8 * cospi(j - k) / sinpi((j - k) / 3) for j = 1:3, k = 1:3]
+    ddx(f), ddy(f) = DX * f, f * DY'
+    curl(F) = [ddy(F[3]), -ddx(F[3]), ddx(F[2]) - ddy(F[1])]
+    flat(F) = reduce(vcat, map(vec, F))
+    split(y) = [reshape(y[(15c-14):15c], cells) for c = 1:3]
+    # The field has no divergence, and neither the field nor its current crosses an x face. The
+    # projection finds the nearest such field in the norm of the cells.
+    function constraints(y)
+        local B = split(y)
+        return [vec(ddx(B[1]) + ddy(B[2])); vec(B[1][[1, 5], :]); vec(curl(B)[1][[1, 5], :])]
+    end
+    C, weight = stack(constraints, eachcol(Matrix(1.0I, 45, 45))), repeat(VOLUME, 9)
+    projection = I - (C' ./ weight) * pinv(C * (C' ./ weight)) * C
+    waves = ntuple(c -> [cos(i * c + 2j^2) / 2 for i = 1:5, j = 1:3], 3)
+    B = map(similar, waves)
+    project_mixed_field!(B, waves, op, MixedHallProjectionWorkspace(op))
+    @test near(B, split(projection * flat(waves)))
+
+    function electric(n, u, B)
+        electrons, slope = map((u, J) -> u .- J ./ n, u, curl(B)), [ddx(n), ddy(n), zeros(cells)]
+        return map(((1, 2, 3), (2, 3, 1), (3, 1, 2))) do (c, i, j)
+            @. electrons[j] * B[i] - electrons[i] * B[j] - TE * slope[c] / n
+        end
+    end
+    st, species = ready(; op, B)
+    function check(st, species)
+        local n, u = moments(species, 3)
+        @test near(st.fields.n, n) && near(st.fields.ui, u)
+        @test near(st.fields.E, electric(n, u, st.fields.B)) && near(st.fields.J, curl(st.fields.B))
+        return n, u
+    end
+    n, u = check(st, species)
+    function rate(y)
+        local B = split(y)
+        change = map(a -> -a, curl(electric(n, u, B)))
+        for c = 2:3, (side, i) in ((1, 1), (2, 5))
+            change[c][i, :] .-= 4 * SPEEDS[side] .* (B[c][i, :] .- TARGETS[side][c-1])
+        end
+        return projection * flat(change)
+    end
+    expected = foldl((y, _) -> rk4(rate, y, STEP / 64), 1:64; init = flat(B))
+    old = deepcopy(species)
+    step!(st, species, STEP)
+    @test isapprox(flat(st.fields.B), expected; rtol = 20RTOL)
+    @test maximum(abs, st.fields.B[1] - B[1]) > 1e-3
+    rows, _ = move(old, electric(n, u, st.fields.B), st.fields.B, MersenneTwister(4))
+    @test all(map((ps, row) -> near(table(ps), row), species, rows))
+    check(st, species)
 end
 
 @testset "A step in three dimensions and single precision repeats the planar one" begin

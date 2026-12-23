@@ -302,6 +302,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         "storage roles must be independent" => s -> edit(s, :fields; n = s.fields.pe),
     ]
     check_restart(heated, advance!; refused)
+    # A file from after the second step also continues the clock of the source.
+    check_restart(heated, (st, species) -> foreach(_ -> advance!(st, species), 1:2))
 
     # The old particles of the model that receives a file do not matter, nor does their number.
     st, species = heated()
