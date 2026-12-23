@@ -70,7 +70,8 @@ end
 struct _YeeEMDriftContact{T}
     start::T
     elapsed::_YeeLayerQ
-    live_work::NTuple{2,_YeeLayerQ}
+    live_work::NTuple{2,_YeeLayerQ} # of the current along the line, before and after the contact
+    transverse_work::_YeeLayerQ # of the whole drift
 end
 
 struct _YeeEMClusterArrival{T}
@@ -97,8 +98,9 @@ struct _YeeEMDriftCluster{T}
 end
 
 struct _YeeEMClusterFlight{T}
-    clusters::Vector{_YeeEMDriftCluster{T}}
+    clusters::Vector{_YeeEMDriftCluster{T}} # Their live work is that of the current along the line.
     final_live_work::_YeeLayerQ
+    transverse_work::_YeeLayerQ # of the whole drift
 end
 
 struct _YeeEMCaptureLedger{T}
@@ -1629,7 +1631,8 @@ function _ye_cluster_capture_totals(
     if flight !== nothing
         flight isa _YeeEMClusterFlight{T} &&
             !isempty(flight.clusters) &&
-            isfinite(flight.final_live_work) ||
+            isfinite(flight.final_live_work) &&
+            isfinite(flight.transverse_work) ||
             throw(ArgumentError("electromagnetic grouped capture requires a typed flight receipt"))
         Q = _exact_rational
         limit, duration = Q(st.g.L[1]), Q(dt)
@@ -1741,7 +1744,7 @@ function _ye_cluster_capture_totals(
         end
         (elapsed < duration || iszero(flight.final_live_work)) ||
             throw(ArgumentError("electromagnetic drift has work after an exact endpoint contact"))
-        transport += flight.final_live_work
+        transport += flight.final_live_work + flight.transverse_work
     end
     (newborn_contacts === nothing || isempty(newborn_contacts)) ||
         throw(ArgumentError("electromagnetic opening row is missing its first-drift capture"))
@@ -1959,7 +1962,7 @@ function _ye_death_row!(
     charge,
     side,
     net = nothing;
-    fields = st._candidate,
+    electric = st._candidate.E[1],
     impulse = st._impulse,
     workspace = st._charge_workspace,
 ) where {T}
@@ -1967,7 +1970,7 @@ function _ye_death_row!(
     g = st.g
     exact = _yee_cloud_death_sums(charge, side, g, st.shape)
     _yee_charge_store_exact_candidate!(workspace, exact, g.n[1])
-    electric, total = fields.E[1], impulse[1]
+    total = impulse[1]
     work = field_change = residual = zero(_YeeLayerQ)
     for i in eachindex(electric)
         represented = workspace.candidate[i]
@@ -2003,7 +2006,7 @@ function _ye_stage_capture!(
     stage,
     capture,
     net = nothing;
-    fields = st._candidate,
+    electric = st._candidate.E[1],
     impulse = st._impulse,
     workspace = st._charge_workspace,
 ) where {T}
@@ -2013,7 +2016,7 @@ function _ye_stage_capture!(
     (side == 1 ? velocity[1] < 0 : velocity[1] > 0) ||
         throw(ArgumentError("electromagnetic capture requires an incoming normal velocity"))
     charge = _exact_rational(live.q) * _exact_rational(live.weight[slot])
-    death = _ye_death_row!(st, charge, side, net; fields, impulse, workspace)
+    death = _ye_death_row!(st, charge, side, net; electric, impulse, workspace)
     event = _YeeEMCaptureEvent(
         population,
         live.id[slot],
@@ -2087,6 +2090,8 @@ function _ye_next_capture_ledger(
     )
 end
 
+_ye_contact_work(contact) = sum(contact.live_work) + contact.transverse_work
+
 function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledger, dt) where {T}
     event = ledger.last_event
     if event === nothing
@@ -2106,7 +2111,8 @@ function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledge
         0 < contact.elapsed <= duration &&
         Q(contact.start) + contact.elapsed * Q(event.velocity[1]) == wall &&
         all(isfinite, contact.live_work) &&
-        sum(contact.live_work) == ledger.last_transport_work &&
+        isfinite(contact.transverse_work) &&
+        _ye_contact_work(contact) == ledger.last_transport_work &&
         (contact.elapsed < duration || iszero(contact.live_work[2])) ||
         throw(ArgumentError("electromagnetic drift capture time or staged source work differs"))
     return nothing
@@ -2139,38 +2145,43 @@ function _ye_finish_live_kick!(st, candidates, fields, factors, half)
     return nothing
 end
 
-# Event times are exact rational quotients. Each Yee row retains the original
-# time coefficient through its stored field boundary, including for a small
-# positive remainder that would round to zero as a standalone float.
-function _ye_drift_field_stage!(
-    out,
-    old,
-    source,
-    g::YeeGrid{1,T},
-    forward,
-    scale,
-    impulse,
+# Drive the field along the line with an exact current, whose rounded value also enters `net`, and
+# return the work of the current. This field has no curl, so captures may divide its step.
+function _ye_drive_line!(
+    st::YeeElectromagneticPIC{T},
+    electric,
+    net,
+    raw,
+    workspace = st._charge_workspace,
 ) where {T}
     Q = _exact_rational
-    for c = 1:3
-        current = impulse === nothing ? nothing : impulse[c]
-        for i in CartesianIndices(out[c])
-            exact = Q(old[c][i]) + scale * _yee_curl_exact(source, i, c, g, forward)
-            out[c][i] = _yee_source_row_exact(exact, current, i, T)
-        end
+    impulse, work = workspace.candidate, zero(_YeeLayerQ)
+    _yee_charge_store_exact_candidate!(workspace, raw, st.g.n[1])
+    for i in eachindex(electric)
+        iszero(impulse[i]) && continue
+        before, moved = Q(electric[i]), Q(impulse[i])
+        electric[i] = _yee_source_row_exact(before, impulse, i, T)
+        net[i] += moved
+        work += moved * (before + Q(electric[i]))
     end
-    return nothing
+    return Q(st.g.dx[1]) * work / 2
 end
 
-function _ye_drift_field!(st, output, before, duration, impulse = st._impulse)
-    half = -duration / 2
-    scale = duration * _exact_rational(st.c)^2
-    g = st.g
-    _ye_drift_field_stage!(output.B, before.B, before.E, g, true, half, nothing)
-    _ye_drift_field_stage!(output.E, before.E, output.B, g, false, scale, impulse)
-    _ye_drift_field_stage!(output.B, output.B, output.E, g, true, half, nothing)
+# The waves take the whole step at once, with the currents of the complete flights. Leapfrog
+# amplifies them if captures divide the step, because its length then changes all the time.
+# `electric` is the field along the line at the end of the drift. Return the transverse work.
+function _ye_drift_waves!(
+    st::YeeElectromagneticPIC{T},
+    output,
+    before,
+    electric,
+    duration,
+    impulse = st._impulse,
+) where {T}
+    _yee_candidate_step!(output, before, st.g, _from_exact(T, duration), st.c, impulse)
+    copyto!(output.E[1], electric)
     _ye_validate_fields(st, output)
-    return _yee_source_work_rational(before.E, output.E, impulse, g.dx[1])
+    return _yee_source_work_rational(before.E, output.E, impulse, st.g.dx[1], 2:3)
 end
 
 function _ye_drift_impulse!(
@@ -2217,71 +2228,49 @@ function _ye_drift_capture!(
     capture,
     elapsed,
     duration;
-    initial_fields = st._candidate,
+    output = st._candidate,
     impulse = st._impulse,
     workspace = st._charge_workspace,
 ) where {T}
     Q = _exact_rational
-    limit = Q(st.g.L[1])
+    g, limit = st.g, Q(st.g.L[1])
     0 < elapsed <= duration ||
         throw(ArgumentError("electromagnetic drift capture lies outside the external step"))
-    rest = duration - elapsed
-    has_remainder = !iszero(rest)
     population, slot, side = capture
-    wall = side == 1 ? zero(limit) : limit
+    wall = side == 1 ? zero(T) : g.L[1]
     start = [ps.x[1] for ps in species]
-    middle = map(stage.candidates, start) do candidate, x
-        return [Q(x[p]) + elapsed * Q(candidate.v[1][p]) for p in eachindex(x)]
-    end
-    middle[population][slot] == wall ||
+    motion = stage.candidates
+    place(s, p, time) = Q(start[s][p]) + time * Q(motion[s].v[1][p])
+    place(population, slot, elapsed) == Q(wall) ||
         throw(ArgumentError("electromagnetic drift does not reach its selected plate"))
-    for (s, points) in enumerate(middle), p in eachindex(points)
-        (s, p) == (population, slot) && continue
-        0 < points[p] < limit ||
-            throw(ArgumentError("an electromagnetic drift contact is earlier or tied"))
-        if !has_remainder
-            points[p] = Q(_ye_drift_endpoint(T, points[p], limit))
+    finish = map(eachindex(start)) do s
+        return map(eachindex(start[s])) do p
+            (s, p) == (population, slot) ? wall :
+            _ye_drift_endpoint(T, place(s, p, duration), limit)
         end
     end
-    _ye_drift_impulse!(st, species, stage.candidates, start, middle, elapsed, impulse, workspace)
-    first_work = _ye_drift_field!(st, initial_fields, before, elapsed, impulse)
-    net = map(a -> map(Q, a), impulse)
-    next, event, physics = _ye_stage_capture!(
-        st,
-        species,
-        stage,
-        capture,
-        net[1];
-        fields = initial_fields,
-        impulse,
-        workspace,
-    )
-
-    deleteat!(middle[population], slot)
-    for (ps, points) in zip(next.candidates, middle), p in eachindex(points)
-        end_exact = points[p] + rest * Q(ps.v[1][p])
-        ps.x[1][p] = _ye_drift_endpoint(T, end_exact, limit)
+    # The current along the line depends only on the ends of a flight.
+    currents(ends) = _yee_charge_exact_sums(species, start, ends, g, Val(:impulse), st.shape)
+    whole = currents(finish)
+    before_contact = if elapsed < duration
+        currents([[place(s, p, elapsed) for p in eachindex(start[s])] for s in eachindex(start)])
+    else
+        whole
     end
-    fields, second_work = initial_fields, zero(first_work)
-    if has_remainder
-        finish = [ps.x[1] for ps in next.candidates]
-        _ye_drift_impulse!(
-            st,
-            next.candidates,
-            next.candidates,
-            middle,
-            finish,
-            rest,
-            impulse,
-            workspace,
-        )
-        fields = YeeFields(st.g)
-        second_work = _ye_drift_field!(st, fields, initial_fields, rest, impulse)
-        _ye_add_live_impulse!(net, impulse)
-    end
-    _ye_store_drift_impulse!(st, net, impulse)
-    contact = _YeeEMDriftContact(start[population][slot], elapsed, (first_work, second_work))
-    return (; stage = next, event, physics, fields, contact)
+    electric, net = copy(before.E[1]), zeros(_YeeLayerQ, g.n[1])
+    first_work = _ye_drive_line!(st, electric, net, before_contact, workspace)
+    next, event, physics =
+        _ye_stage_capture!(st, species, stage, capture, net; electric, impulse, workspace)
+    second_work = _ye_drive_line!(st, electric, net, whole - before_contact, workspace)
+    _ye_store_drift_impulse!(impulse[1], net)
+    early = ((elapsed, population, slot),)
+    _yee_transverse_impulse!(impulse, species, motion, g, st.shape, duration, start, finish; early)
+    transverse_work = _ye_drift_waves!(st, output, before, electric, duration, impulse)
+    works = ((first_work, second_work), transverse_work)
+    contact = _YeeEMDriftContact(start[population][slot], elapsed, works...)
+    deleteat!(finish[population], slot)
+    foreach((ps, x) -> copyto!(ps.x[1], x), next.candidates, finish)
+    return (; stage = next, event, physics, fields = output, contact)
 end
 
 _ye_plate_rows(st) = ntuple(side -> _yee_cloud_death_sums(one(_YeeLayerQ), side, st.g, st.shape), 2)
@@ -2309,7 +2298,7 @@ function _ye_plate_transfer!(
         before = Q(electric[i])
         if !iszero(impulse)
             electric[i] = _yee_source_row_exact(before, work.candidate, i, T)
-            net === nothing || (net[i] += Q(impulse))
+            net[i] += Q(impulse)
         end
         after = Q(electric[i])
         midpoint_sum = before + after
@@ -2325,7 +2314,7 @@ function _ye_plate_transfer!(
     return _YeeEMPlateTransfer(work_per_charge, energy_change, defect, residual)
 end
 
-function _ye_cluster_death!(st, fields, arrivals, face_rows, net)
+function _ye_cluster_death!(st, electric, arrivals, face_rows, net)
     Q = _exact_rational
     z = zero(_YeeLayerQ)
     charges = (z, z)
@@ -2333,25 +2322,14 @@ function _ye_cluster_death!(st, fields, arrivals, face_rows, net)
         side = arrival.side
         charges = Base.setindex(charges, charges[side] + Q(arrival.q) * Q(arrival.weight), side)
     end
-    return _ye_plate_transfer!(st, fields.E[1], charges, face_rows, net)
+    return _ye_plate_transfer!(st, electric, charges, face_rows, net)
 end
 
-function _ye_add_live_impulse!(net, impulse)
-    for c = 1:3, i in eachindex(net[c])
-        net[c][i] += _exact_rational(impulse[c][i])
-    end
-    return nothing
-end
-
-function _ye_store_drift_impulse!(
-    st::YeeElectromagneticPIC{T},
-    net,
-    destination = st._impulse,
-) where {T}
-    for c = 1:3, i in eachindex(net[c])
-        impulse = _from_exact(T, net[c][i])
-        isfinite(impulse) || throw(ArgumentError("electromagnetic drift impulse must round finite"))
-        destination[c][i] = impulse
+function _ye_store_drift_impulse!(impulse::Vector{T}, net) where {T}
+    for i in eachindex(impulse, net)
+        impulse[i] = _from_exact(T, net[i])
+        isfinite(impulse[i]) ||
+            throw(ArgumentError("electromagnetic drift impulse must round finite"))
     end
     return nothing
 end
@@ -2368,35 +2346,27 @@ function _ye_capture_groups(plan)
     return groups
 end
 
-# The markers of a group. `slot(s, p)` is their present place in the staged populations.
-function _ye_cluster_arrivals(slot::F, contacts, candidates, places, limit) where {F}
+function _ye_cluster_arrivals(contacts, live, limit)
     return map(contacts) do (time, s, p, side)
-        ps, j = candidates[s], slot(s, p)
-        velocity = ntuple(c -> ps.v[c][j], 3)
-        origin = places[s][p]
+        ps = live[s]
+        velocity = ntuple(c -> ps.v[c][p], 3)
+        origin = ps.x[1][p]
         wall = side == 1 ? zero(limit) : limit
         _exact_rational(origin) + time * _exact_rational(velocity[1]) == wall ||
             throw(ArgumentError("electromagnetic capture group does not reach its selected plate"))
         _YeeEMClusterArrival(
             s,
             p,
-            ps.id[j],
-            ps.tag[j],
+            ps.id[p],
+            ps.tag[p],
             ps.q,
             ps.m,
-            ps.weight[j],
+            ps.weight[p],
             velocity,
             side,
             origin,
         )
     end
-end
-
-function _ye_remove_markers!(live, removed)
-    for (ps, slots) in zip(live, removed), array in _yl_particle_arrays(ps)
-        deleteat!(array, slots)
-    end
-    return nothing
 end
 
 function _ye_plan_newborn_captures!(plan, st, species, opening, duration)
@@ -2413,8 +2383,8 @@ function _ye_plan_newborn_captures!(plan, st, species, opening, duration)
     return nothing
 end
 
-# Captures divide the drift into intervals. The fields advance through each of them, while every
-# marker keeps its velocity until it reaches a plate.
+# Captures divide the drift into intervals. The field along the line advances through each of them,
+# while every marker keeps its velocity until it reaches a plate. The waves take one step.
 function _ye_cluster_drift!(
     st::YeeElectromagneticPIC{T},
     species,
@@ -2427,87 +2397,98 @@ function _ye_cluster_drift!(
 ) where {T}
     Q = _exact_rational
     z = zero(_YeeLayerQ)
-    limit = Q(st.g.L[1])
+    g, limit = st.g, Q(st.g.L[1])
     next = _yl_make_stage(species, stage.candidates, T)
     live = next.candidates
     foreach((ps, opening) -> copyto!(ps.x[1], opening.x[1]), live, species)
     face_rows = _ye_plate_rows(st)
-    net = map(a -> fill(z, length(a)), st._impulse)
-    clusters = _YeeEMDriftCluster{T}[]
-    fields, transfer = before, nothing
+    electric, net = copy(before.E[1]), fill(z, g.n[1])
+    clusters, transfer = _YeeEMDriftCluster{T}[], nothing
     if inflow !== nothing
         _ye_append_opening!(live, inflow, limit)
         _ye_admit_rest(st, live, _from_exact(T, duration))
         source = _ye_opening_amounts(inflow, live, (z, z))
-        electric = copy(before.E[1])
         charges = map(-, source.amounts.charge)
-        receipt = _ye_plate_transfer!(st, electric, charges, face_rows, net[1])
+        receipt = _ye_plate_transfer!(st, electric, charges, face_rows, net)
         transfer = _YeeEMOpeningTransfer(step, inflow, copy(before.E[1]), receipt)
-        fields = YeeFields{1,T}((electric, before.E[2], before.E[3]), before.B)
     end
 
-    # The markers captured before the end of the drift, group by group.
-    places = map(ps -> copy(ps.x[1]), live)
+    # The place at which every marker ends. A plate is a stored number.
+    captured = map(ps -> falses(length(ps.weight)), live)
+    for (_, s, p, _) in plan
+        captured[s][p] = true
+    end
+    finish = map(live, captured) do ps, gone
+        return map(ps.x[1], ps.v[1], gone) do x, v, ends
+            ends ? x : _ye_drift_endpoint(T, Q(x) + duration * Q(v), limit)
+        end
+    end
+    for (_, s, p, side) in plan
+        finish[s][p] = side == 1 ? zero(T) : g.L[1]
+    end
+    start = map(ps -> ps.x[1], live)
+    # The current along the line depends only on the ends of a flight. The last interval takes
+    # what the others leave.
+    rest = _yee_charge_exact_sums(live, start, finish, g, Val(:impulse), st.shape)
+
     groups = _ye_capture_groups(plan)
     inner = count(group -> plan[first(group)][1] < duration, groups)
-    times = pushfirst!([plan[first(groups[k])][1] for k = 1:inner], z)
-    outputs = (st._candidate, inner > 0 ? YeeFields(st.g) : st._candidate)
-    removed, transport = [Int[] for _ in live], z
     if inner > 0
+        times = pushfirst!([plan[first(groups[k])][1] for k = 1:inner], z)
         counts = map(ps -> fill(inner, length(ps.weight)), live)
         for k = 1:inner, (_, s, p, _) in view(plan, groups[k])
             counts[s][p] = k
-            push!(removed[s], p)
         end
-        flights = _YeeStraightFlights(live, counts, times, st.g, st.shape)
+        flights = _YeeStraightFlights(live, counts, times, g, st.shape)
         for k = 1:inner
-            contacts = view(plan, groups[k])
-            arrivals = _ye_cluster_arrivals((_, p) -> p, contacts, live, places, limit)
-            _yee_flight_impulse!(st._impulse, st._charge_workspace, flights, k)
-            output = outputs[mod1(k, 2)]
-            work = _ye_drift_field!(st, output, fields, times[k+1] - times[k])
-            _ye_add_live_impulse!(net, st._impulse)
-            _ye_push_cluster!(clusters, st, output, times[k+1], arrivals, work, face_rows, net)
-            transport += work
-            fields = output
+            arrivals = _ye_cluster_arrivals(view(plan, groups[k]), live, limit)
+            raw = _yee_flight_charge!(flights, k)
+            rest .-= raw
+            work = _ye_drive_line!(st, electric, net, raw)
+            _ye_push_cluster!(clusters, st, electric, times[k+1], arrivals, work, face_rows, net)
         end
-        foreach(sort!, removed)
-        _ye_remove_markers!(live, removed)
     end
-
-    # The other markers fly to the end, where some may just reach a plate.
-    contacts = inner < length(groups) ? view(plan, groups[end]) : view(plan, 1:0)
-    slot(s, p) = p - searchsortedlast(removed[s], p)
-    arrivals = _ye_cluster_arrivals(slot, contacts, live, places, limit)
-    arriving = [Int[] for _ in live]
-    foreach(((_, s, p, _),) -> push!(arriving[s], slot(s, p)), contacts)
-    foreach(sort!, arriving)
-    elapsed = last(times)
-    start = map(ps -> [Q(x) + elapsed * Q(v) for (x, v) in zip(ps.x[1], ps.v[1])], live)
-    for (ps, points, slots) in zip(live, start, arriving), j in eachindex(points)
-        target = points[j] + (duration - elapsed) * Q(ps.v[1][j])
-        # A plate is a stored number, so a marker that reaches it ends there exactly.
-        ps.x[1][j] =
-            insorted(j, slots) ? _from_exact(T, target) : _ye_drift_endpoint(T, target, limit)
+    final_live_work = _ye_drive_line!(st, electric, net, rest)
+    if inner < length(groups)
+        # Some markers just reach a plate at the end of the drift.
+        arrivals = _ye_cluster_arrivals(view(plan, groups[end]), live, limit)
+        _ye_push_cluster!(
+            clusters,
+            st,
+            electric,
+            duration,
+            arrivals,
+            final_live_work,
+            face_rows,
+            net,
+        )
+        final_live_work = z
     end
-    finish = map(ps -> ps.x[1], live)
-    _ye_drift_impulse!(st, live, live, start, finish, duration - elapsed)
-    output = outputs[mod1(inner + 1, 2)]
-    work = _ye_drift_field!(st, output, fields, duration - elapsed)
-    _ye_add_live_impulse!(net, st._impulse)
-    transport += work
-    final_live_work = isempty(contacts) ? work : z
-    if !isempty(contacts)
-        _ye_push_cluster!(clusters, st, output, duration, arrivals, work, face_rows, net)
-        _ye_remove_markers!(live, arriving)
-    end
-    _ye_store_drift_impulse!(st, net)
-    contact = isempty(clusters) ? nothing : _YeeEMClusterFlight(clusters, final_live_work)
-    return (; stage = next, fields = output, contact, transfer, transport)
+    _ye_store_drift_impulse!(st._impulse[1], net)
+    _yee_transverse_impulse!(
+        st._impulse,
+        live,
+        live,
+        g,
+        st.shape,
+        duration,
+        start,
+        finish;
+        early = plan,
+    )
+    transverse_work = _ye_drift_waves!(st, st._candidate, before, electric, duration)
+    foreach((ps, x) -> copyto!(ps.x[1], x), live, finish)
+    _ye_remove_markers!(live, map(findall, captured))
+    transport = sum(cluster -> cluster.live_work, clusters; init = z)
+    transport += final_live_work + transverse_work
+    contact =
+        isempty(clusters) ? nothing :
+        _YeeEMClusterFlight(clusters, final_live_work, transverse_work)
+    return (; stage = next, fields = st._candidate, contact, transfer, transport)
 end
 
-function _ye_push_cluster!(clusters, st, fields, time, arrivals, work, face_rows, net)
-    death = _ye_cluster_death!(st, fields, arrivals, face_rows, net[1])
+function _ye_push_cluster!(clusters, st, electric, time, arrivals, work, face_rows, net)
+    death = _ye_cluster_death!(st, electric, arrivals, face_rows, net)
     receipt = (death.work_per_charge, death.energy_change, death.defect, death.residual)
     push!(clusters, _YeeEMDriftCluster(time, arrivals, work, receipt...))
     return nothing
@@ -2932,7 +2913,7 @@ function step!(st::YeeElectromagneticPIC{T}, particles, dt::Real; inflow = nothi
         elseif contact === nothing
             _yee_source_work_rational(before.E, fields.E, st._impulse, g.dx[1])
         elseif contact isa _YeeEMDriftContact
-            sum(contact.live_work)
+            _ye_contact_work(contact)
         elseif contact isa _YeeEMClusterFlight && grouped !== nothing
             grouped.transport
         else

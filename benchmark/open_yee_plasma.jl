@@ -9,7 +9,8 @@
 #
 # Every 800 steps the run reports what it keeps in memory, in MB: the model with all its records,
 # the live Julia objects after a full collection, and the memory of the process before that
-# collection, after it, and after the C library has returned its free blocks.
+# collection, after it, and after the C library has returned its free blocks. `blocks` is what the
+# C library counts as handed out at that moment.
 #
 # The gates below were fixed before the first run. With 512 ions and without any force, the mean
 # temperature of the last three quarters scatters by 3.8% in a run of time 200 and by 1.6% in
@@ -116,6 +117,13 @@ function resident_bytes()
     return pages * Int(ccall(:getpagesize, Cint, ()))
 end
 
+# Bytes that the C library of Linux has handed out: small blocks of the main arena and mapped ones.
+function c_blocks()
+    Sys.islinux() || return missing
+    info = ccall(:mallinfo2, NTuple{10,Csize_t}, ())
+    return Int(info[8] + info[5])
+end
+
 function report_memory(st, species)
     before = resident_bytes()
     foreach(_ -> GC.gc(), 1:2)
@@ -127,6 +135,7 @@ function report_memory(st, species)
         before,
         collected,
         trimmed = resident_bytes(),
+        blocks = c_blocks(),
     )
     println((; step = st.step[], map(x -> round(x / 1e6; digits = 1), bytes)...))
     flush(stdout)
@@ -147,7 +156,7 @@ function main(kind, duration)
         count = min(stride, steps - st.step[])
         seconds = @elapsed foreach(_ -> step!(st, species, DT), 1:count)
         push!(rows, observe(st, species, seconds, count))
-        iszero(st.step[] % 800) && report_memory(st, species)
+        length(rows) % 50 == 1 && report_memory(st, species)
         # Save a state after seven eighths and let a copy of it finish the run.
         if restarted === nothing && 8 * st.step[] >= 7 * steps
             path = joinpath(mktempdir(), "open.jld2")

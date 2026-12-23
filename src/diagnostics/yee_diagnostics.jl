@@ -321,9 +321,9 @@ end
 
 # ------------------------------------------------ prescribed-current diagnostics
 
-function _yee_source_work_rational(old, new, impulse, dx)
+function _yee_source_work_rational(old, new, impulse, dx, components = 1:3)
     total = zero(Rational{BigInt})
-    for c = 1:3, i in eachindex(old[c])
+    for c in components, i in eachindex(old[c])
         total +=
             _exact_rational(impulse[c][i]) *
             (_exact_rational(old[c][i]) + _exact_rational(new[c][i]))

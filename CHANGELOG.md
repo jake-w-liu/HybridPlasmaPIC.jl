@@ -733,6 +733,11 @@ records which capabilities have test and CI evidence, and the
   weights with many digits had nearly all pairs refused, because their momentum cannot be stored
   exactly. The receipt now holds its rounding. Checkpoints of these laws use schemas 30 to 34,
   and older ones are refused. [Slab gyrokinetics](docs/SLAB_GYROKINETIC.md)
+- Particles that reach a plate within a step no longer amplify the transverse waves of the bounded Yee
+  model. Each arrival divided the Maxwell step, and steps of changing length make leapfrog unstable:
+  a long open plasma without absorbing layers was destroyed. The waves now take one step, whatever
+  arrives. Checkpoints of the drift-capture and open policies from before are refused.
+  [Drift capture](docs/YEE_TERMINAL_CAPTURE.md)
 - An open bounded Yee plasma no longer stops when the field at a plate holds back a slow particle that
   still arrives. The reservoir behind the open face supplies the missing energy and records it.
   [Open faces](docs/YEE_TERMINAL_CAPTURE.md)

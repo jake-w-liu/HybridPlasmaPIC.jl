@@ -145,10 +145,10 @@ end
 
 _ye_checkpoint_integrator_policy(st) =
     st._capture_opening !== nothing && st._drift_contact !== nothing ?
-    :synchronized_relativistic_boris_segmented_drift_yee :
+    :synchronized_relativistic_boris_segmented_drift_whole_wave_yee :
     st.relativistic ? :synchronized_relativistic_boris_kdk_yee :
     st._drift_contact === nothing ? :synchronized_boris_kdk_yee :
-    :synchronized_boris_segmented_drift_yee
+    :synchronized_boris_segmented_drift_whole_wave_yee
 
 _ye_checkpoint_force_policy(st) =
     st.relativistic ? :original_geometry_wide_relativistic_boris :

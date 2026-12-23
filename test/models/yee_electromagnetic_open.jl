@@ -93,6 +93,21 @@ end
     @test isempty(r.arrived)
 end
 
+@testset "Neutral arrivals leave the waves alone, $options" for options in (DRIFTING, OPEN)
+    # Neutral particles arrive in every step, at a new time in each of them.
+    row(k) = (3 / 16 * k, (-8 / 5, 1 / 2, 1 / 4))
+    st, species = start([particles(Float64, row.(1:8)...; q = 0)]; options...)
+    empty, none = start([particles(Float64, (1, (0, 0, 0)); q = 0)]; options...)
+    energy = yee_modified_energy(st, DT)
+    for k = 1:7
+        step!(st, species, DT)
+        step!(empty, none, DT)
+        @test nparticles(species[1]) == 8 - k
+        @test (st.fields.E, st.fields.B) == (empty.fields.E, empty.fields.B)
+    end
+    @test yee_modified_energy(st, DT) ≈ energy rtol = 64eps()
+end
+
 @testset "Particles start at the walls and cross, $options" for options in ((;), LAYERED)
     st, species = start(some(); OPEN..., capture_newborns = true, options...)
     r, d = check_step(st, species, DT; births = births(st, species, BIRTHS), inflow = BIRTHS)

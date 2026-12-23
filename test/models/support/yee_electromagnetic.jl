@@ -166,7 +166,8 @@ end
 
 """
 Replay a step: damping, half a kick, births at the walls, the flight between the arrivals with the
-fields that it drives, half a kick and damping. `births` are rows at the walls.
+field along the line that it drives, a step of the waves, half a kick and damping. `births` are
+rows at the walls.
 """
 function replay(st, species, dt; births = (), turn = nothing)
     s, d = setup(st), diagnose(st, species)
@@ -208,10 +209,14 @@ function replay(st, species, dt; births = (), turn = nothing)
         K[2][[1, end]] .= K[3][[1, end]] .= 0
         E1 = gauss(s, Q(st.background_charge), left, after)
         K[1] .= F[1] .- E1
-        new, G = maxwell(s, F, G, K, E1, time - now)
-        moved += s.dx / 2 * sum(c -> dot(K[c], F[c] .+ new[c]), 1:3)
+        moved += s.dx / 2 * dot(K[1], F[1] .+ E1)
         foreach((a, b) -> a .+= b, J, K)
-        F, now = new, time
+        F, now, waves = [E1, F[2], F[3]], time, F
+        if time == dt
+            # The arrivals do not divide the step of the waves.
+            F, G = maxwell(s, F, G, J, E1, dt)
+            moved += s.dx / 2 * sum(c -> dot(J[c], waves[c] .+ F[c]), 2:3)
+        end
         came = [p for p in after if p.hit == time]
         live = Any[p for p in after if p.hit != time]
         time == dt && (live = Any[merge(p, (; x = Q(s.T(p.x)))) for p in live])

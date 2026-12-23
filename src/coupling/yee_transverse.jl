@@ -200,7 +200,8 @@ end
     end
 end
 
-# The transverse entries of the current of all markers. Final PEC endpoints remain zero.
+# The transverse entries of the current of all markers. Final PEC endpoints remain zero. A flight
+# that ends before the time `dt` has a row in `early` with its own time, its population and place.
 function _yee_transverse_impulse!(
     out,
     species,
@@ -209,14 +210,19 @@ function _yee_transverse_impulse!(
     shape,
     dt,
     start,
-    finish,
+    finish;
+    early = (),
 ) where {T}
     path, sums = _YeeCloudPath(g, shape), _YeeTransverseSums(g.n[1])
-    time = _exact_rational(dt) / _exact_rational(g.dx[1])
-    for (ps, motion, before, after) in zip(species, velocities, start, finish)
-        rate = _PreparedRational(_exact_rational(ps.q) * time)
-        iszero(rate.exact) && continue
+    for (s, (ps, motion, before, after)) in enumerate(zip(species, velocities, start, finish))
+        charge = _exact_rational(ps.q) / _exact_rational(g.dx[1])
+        iszero(charge) && continue
+        whole = _PreparedRational(charge * _exact_rational(dt))
+        ended = Dict{Int,_PreparedRational}(
+            p => _PreparedRational(charge * time) for (time, k, p) in early if k == s
+        )
         for p in eachindex(ps.weight)
+            rate = get(ended, p, whole)
             _yee_add_transverse_flight!(sums, path, rate, ps, motion, p, before[p], after[p])
         end
     end

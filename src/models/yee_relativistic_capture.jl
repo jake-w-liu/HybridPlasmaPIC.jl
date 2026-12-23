@@ -109,13 +109,13 @@ function _ye_relativistic_capture_candidate(
             capture,
             elapsed,
             h;
-            initial_fields = fields,
+            output = fields,
             impulse,
             workspace,
         )
         next_stage, fields, event, outgoing, contact =
             flight.stage, flight.fields, flight.event, flight.physics, flight.contact
-        transport = sum(contact.live_work)
+        transport = _ye_contact_work(contact)
     else
         start = [ps.x[1] for ps in species]
         finish = [ps.x[1] for ps in stage.candidates]
@@ -131,8 +131,9 @@ function _ye_relativistic_capture_candidate(
         map(+, first_loss, _ye_layer_damp!(fields, fields, st, damping))
     end
     if !drifting && capture !== nothing
+        electric = fields.E[1]
         next_stage, event, outgoing =
-            _ye_stage_capture!(st, species, stage, capture; fields, impulse, workspace)
+            _ye_stage_capture!(st, species, stage, capture; electric, impulse, workspace)
     end
     death_work = event === nothing ? z : event.death_work
     received = outgoing === nothing ? z : outgoing.kinetic + death_work

@@ -103,8 +103,8 @@ capture = yee_electromagnetic_diagnostics(state, particles).drift_capture
 The opening Boris half-kick sets a represented drift velocity `u`.
 The solver finds the earliest exact positive `(wall-x)/uₓ` over the entire
 live population through the represented external `dt`. Exact ties reject.
-At the selected time, the solver advances the field with the live deposited
-current over the first segment. The arriving particle's entire cloud then
+At the selected time, the solver advances the longitudinal electric field with
+the live deposited current of the first segment. The arriving particle's entire cloud then
 transfers into the plate through the longitudinal death row. Its wall
 momentum and kinetic receipts use the incoming drift velocity. All surviving
 particles continue over any exact positive remainder and receive the final
@@ -112,16 +112,23 @@ Boris half-kick. This order also applies to a hit at the end of the drift.
 The terminal policy above retains its own final kick before capture.
 
 The interior split uses exact elapsed time and exact intermediate centers.
-Each live segment deposits the longitudinal current and both transverse
-currents against its own start, endpoint, duration, and transverse
-velocities. Captured charge contributes no second live segment. Exact
+Each live segment deposits its longitudinal current. Captured charge
+contributes no second live segment. Exact
 longitudinal continuity telescopes through the two live segments and the
 death impulse with the plate-charge increment. The final stored endpoint
-is used for the last live charge deposition. The solver applies the
-canonical Yee curl and source rows to each duration without first rounding
-it, then rounds the field stage outcomes to grid precision.
+is used for the last live charge deposition.
 
-Every live segment contributes its own energy-work bracket. The wall still
+The transverse fields take one Maxwell step over the whole `dt`, however many
+captures divide the drift. Its current sums the complete flights, each with its
+own duration. The longitudinal field has no curl in one dimension, so only this
+field may change in between. Dividing the step of the waves would amplify them:
+leapfrog bounds the wave energy only while its steps have one length, and
+captures cut it at random times. With the four captures per step of the
+[open plasma run](../benchmark/open_yee_plasma.jl), the energy of the shortest
+waves grew at the rate 0.01 in units of the plasma frequency.
+
+Every live segment contributes its own longitudinal work bracket, and the
+transverse work has one bracket for the drift. The wall still
 uses the same signed passive receipt `K+Wdeath`. The optional conductive
 layer keeps its two outer damping stages and per-face loss measurement.
 The external clock retains its fixed represented `dt` and advances once.
@@ -132,8 +139,9 @@ identities and survivors keep their order.
 
 Checkpoints and archives use schema 5 for this policy. In addition to the
 common capture ledger, it stores the incoming start, exact local elapsed
-time and both live work terms. Restore checks the represented drift reaches
-its plate at that time and that the live work terms sum to the macro receipt.
+time, both longitudinal work terms and the transverse work. Restore checks the
+represented drift reaches its plate at that time and that these terms sum to
+the macro receipt.
 The elapsed time is relative to the last step.
 
 ### Relativistic capture
@@ -182,9 +190,9 @@ capture = yee_electromagnetic_diagnostics(state, particles).drift_capture
 
 The first Boris half-kick still determines the drift velocity of each
 particle. The solver orders all exact wall times in `(0,dt]` and groups
-equal times across both plates. Every positive interval deposits live
-longitudinal and transverse current using only particles present for that
-interval. A group's arriving clouds transfer to their plates together, and
+equal times across both plates. Every positive interval deposits the
+longitudinal current of the particles present for that interval, and the waves
+take one step with the transverse current of all flights. A group's arriving clouds transfer to their plates together, and
 the survivors advance over the remaining time, even if only the field
 remains. There is one final Boris half-kick for survivors and one external
 clock advance. The last live segment uses each survivor's represented

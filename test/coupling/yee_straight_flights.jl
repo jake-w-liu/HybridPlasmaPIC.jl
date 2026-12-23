@@ -1,4 +1,5 @@
-# Currents of clouds that fly straight through several intervals, as captures divide a drift.
+# Currents along a line of clouds that fly straight through several intervals, as captures divide a
+# drift, and the transverse currents of such flights.
 using HybridPlasmaPIC, Test, Main.TestSupport
 include("support/yee_cloud.jl")
 # The code of this file runs too rarely to be worth optimizing.
@@ -32,22 +33,28 @@ end
 
     g, shape = YeeGrid((5,), (T(3.3),)), YeeTriangularCloud(T(width))
     species, counts = flights(T)
-    work, out = YeeChargeWorkspace(g), (zeros(T, 5), zeros(T, 6), zeros(T, 6))
     all_flights = H._YeeStraightFlights(species, counts, TIMES, g, shape)
     for k = 1:4
-        H._yee_flight_impulse!(out, work, all_flights, k)
+        edges = H._yee_flight_charge!(all_flights, k)
         # A particle that has ended its flight stays where it is and carries nothing.
         place(ps, number, t) = Q.(ps.x[1]) .+ min.(t, TIMES[number.+1]) .* Q.(ps.v[1])
         old, new = map(t -> map((ps, m) -> place(ps, m, t), species, counts), TIMES[k:(k+1)])
+        @test edges == [current(g, species, old, new, shape); 0]
+    end
+    # Each transverse current takes the whole flight of a particle and the time that it lasts.
+    ends = map((ps, m) -> Q.(ps.x[1]) .+ TIMES[m.+1] .* Q.(ps.v[1]), species, counts)
+    early = [(TIMES[counts[s][p]+1], s, p) for s = 1:2 for p = 1:7 if counts[s][p] < 4]
+    out, starts = ntuple(c -> zeros(T, c == 1 ? 5 : 6), 3), map(ps -> ps.x[1], species)
+    H._yee_transverse_impulse!(out, species, species, g, shape, T(1), starts, ends; early)
+    parts = map(1:4) do k
         flying = map(species, counts) do ps, number
             moving = deepcopy(ps)
-            moving.weight[number.<k] .= 0
+            moving.weight[number.!=k] .= 0
             moving
         end
-        @test out[1] == T.(current(g, flying, old, new, shape))
-        expected = across(flying, old, new, g, shape, TIMES[k+1] - TIMES[k])
-        @test [out[2], out[3]] == map(j -> T.(j), expected)
+        across(flying, starts, ends, g, shape, TIMES[k+1])
     end
+    @test [out[2], out[3]] == map(j -> T.(j), sum(parts))
 end
 
 @testset "A flight without a knot enters the sums once" begin

@@ -102,8 +102,9 @@ receipts. Source work uses the actual integrated particle current and the
 electric fields immediately before and after the central sourced map. A
 positive value transfers energy out of the field. The final damping operation
 is outside the live work interval. Both capture policies add a separate
-longitudinal death-work bracket. Drift capture uses the electric endpoints of
-each live segment for its own work bracket. Grouped captures use a single
+longitudinal death-work bracket. Drift capture uses the longitudinal electric
+endpoints of each live segment for its own work bracket, and one bracket of the
+whole drift for the transverse work. Grouped captures use a single
 combined longitudinal transfer per tied time and work against its shared
 electric midpoint.
 
@@ -126,8 +127,7 @@ meanings.
 
 Fields, particles, time and ledger publish together after complete validation.
 A rejected step leaves the completed public state intact. Scratch uses the
-existing Yee field candidate and one private pre-damped field buffer. Drift
-capture can use one alternate field buffer for successive live segments.
+existing Yee field candidate and one private pre-damped field buffer.
 The rate factors are shared by both half-steps and reused for the same timestep.
 
 The model's checkpoint tag stays `:yee_electromagnetic_pic`. Active layers
