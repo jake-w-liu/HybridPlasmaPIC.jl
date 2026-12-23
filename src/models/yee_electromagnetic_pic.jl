@@ -2245,8 +2245,7 @@ function _ye_drift_capture!(
         throw(ArgumentError("electromagnetic drift does not reach its selected plate"))
     finish = map(eachindex(start)) do s
         return map(eachindex(start[s])) do p
-            (s, p) == (population, slot) ? wall :
-            _ye_drift_endpoint(T, place(s, p, duration), limit)
+            (s, p) == (population, slot) ? wall : _ye_drift_endpoint(T, place(s, p, duration), limit)
         end
     end
     # The current along the line depends only on the ends of a flight.
