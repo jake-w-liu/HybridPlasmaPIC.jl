@@ -135,11 +135,13 @@ function _open_hall_enthalpy_terms(st, f)
     Q = _exact_rational
     area = prod(Q, Base.tail(st.op.dx))
     temperature = Q(st.model.closure.Te)
+    walls = _open_hall_specular_faces(st.ion_boundary)
     for side = 1:2, I in CartesianIndices(Base.tail(st.op.n))
         ix = side == 1 ? 1 : st.op.n[1]
         K = CartesianIndex((ix, Tuple(I)...))
         normal = side == 1 ? -1 : 1
-        electron_velocity = Q(f.ui[1][K]) - Q(f.J[1][K]) * Q(f.ninv[K])
+        ion_velocity = walls[side] ? zero(_OpenHallQ) : Q(f.ui[1][K])
+        electron_velocity = ion_velocity - Q(f.J[1][K]) * Q(f.ninv[K])
         flow = normal * area * electron_velocity
         density = Q(f.n[K])
         _isothermal_add_density_terms!(terms, density, flow * temperature * density)

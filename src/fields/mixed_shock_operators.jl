@@ -320,6 +320,16 @@ function mixed_derivative_transpose!(
     return out
 end
 
+# Rules at both x faces for a uniform normal field. At a `:target` face the tangential field enters
+# the current through its target, so that the Hall term moves no energy of a disturbance through the
+# face. At a `:wall` the electrons do not cross field lines, and their pressure alone leaves an
+# electric field. docs/OPEN_HALL_HYBRID.md derives both.
+struct _MixedFaces{T}
+    normal::T
+    kinds::NTuple{2,Symbol}
+    targets::NTuple{2,NTuple{2,T}}
+end
+
 "Private derived fields for mixed_hall_rhs!; not physical state or checkpoint data."
 struct MixedHallWorkspace{D,T}
     n::NTuple{D,Int}
@@ -332,9 +342,10 @@ struct MixedHallWorkspace{D,T}
     rate::NTuple{3,Array{T,D}}
     floor_count::Base.RefValue{Int}
     exact_sums::NTuple{5,_ExactProductSum}
+    faces::Union{Nothing,_MixedFaces{T}}
 end
 
-function MixedHallWorkspace(op::MixedShockOperators{D,T}) where {D,T}
+function MixedHallWorkspace(op::MixedShockOperators{D,T}; faces = nothing) where {D,T}
     _mixed_storage(op)
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
@@ -349,7 +360,40 @@ function MixedHallWorkspace(op::MixedShockOperators{D,T}) where {D,T}
         V(),
         Ref(0),
         ntuple(_ -> _ExactProductSum(), Val(5)),
+        faces,
     )
+end
+
+_mixed_face_node(op, side, I) = CartesianIndex((side == 1 ? 1 : op.n[1], Tuple(I)...))
+
+# Add (B - target) × x̂ / H with the outward normal at every `:target` face. The current is then the
+# adjoint of the curl in the SBP norm, applied to the difference from the target.
+_mixed_target_current!(J, B, op, ::Nothing) = nothing
+function _mixed_target_current!(J, B, op, faces::_MixedFaces{T}) where {T}
+    for side = 1:2
+        faces.kinds[side] === :target || continue
+        normal = side == 1 ? -one(T) : one(T)
+        H, (y, z) = op.sbp.H[side == 1 ? 1 : op.n[1]], faces.targets[side]
+        for I in CartesianIndices(Base.tail(op.n))
+            K = _mixed_face_node(op, side, I)
+            J[2][K] += normal * (B[3][K] - z) / H
+            J[3][K] -= normal * (B[2][K] - y) / H
+        end
+    end
+    foreach(a -> _mixed_finite(a, "mixed Hall face current"), J)
+    return nothing
+end
+
+_mixed_wall_electric!(E, gradp, ninv, op, ::Nothing) = nothing
+function _mixed_wall_electric!(E, gradp, ninv, op, faces::_MixedFaces{T}) where {T}
+    for side = 1:2
+        faces.kinds[side] === :wall || continue
+        for I in CartesianIndices(Base.tail(op.n)), c = 1:3
+            K = _mixed_face_node(op, side, I)
+            E[c][K] = c <= length(gradp) ? -(gradp[c][K] * ninv[K]) : zero(T)
+        end
+    end
+    return nothing
 end
 
 _mixed_hall_arrays(w) = (w.pe, w.gradp..., w.ninv, w.E..., w.J..., w.lapJ..., w.rate...)
@@ -460,6 +504,7 @@ function _mixed_hall_electric!(
     iszero(work.floor_count[]) || throw(ArgumentError("mixed Hall density clipping is unsupported"))
     _mixed_finite(work.ninv, "mixed Hall reciprocal density")
     _mixed_curl!(work.J, B, op)
+    _mixed_target_current!(work.J, B, op, work.faces)
     planar_pressure &&
         !all(iszero, work.J[1]) &&
         throw(
@@ -470,6 +515,7 @@ function _mixed_hall_electric!(
     end
     risk =
         _ohm_field_rows!(work.E, ui, B, work.J, work.lapJ, work.gradp, work.ninv, zero(T), zero(T))
+    _mixed_wall_electric!(work.E, work.gradp, work.ninv, op, work.faces)
     foreach(a -> _mixed_finite(a, "mixed Hall electric field"), work.E)
     # Report whether the field is too small to differentiate.
     return risk && !_ohm_field_resolved(work.E)
@@ -518,7 +564,7 @@ function mixed_hall_rhs!(
     _mixed_curl!(work.rate, work.E, op)
     _faraday_negate!(work.rate)
     foreach(a -> _mixed_finite(a, "mixed Hall magnetic rate"), work.rate)
-    budget = _mixed_magnetic_budget(B, work.E, work.J, work.rate, op, work.exact_sums)
+    budget = _mixed_magnetic_budget(B, work.E, work.J, work.rate, op, work.exact_sums, work.faces)
     report = (
         E = work.E,
         J = work.J,
@@ -548,11 +594,18 @@ function _mixed_qdot(a, b, op, face::_ExactProductSum, interior::_ExactProductSu
     return _exact_rational(interior) + _exact_rational(face) / 2
 end
 
-# Add the outward energy flux density E×B at one node of an x face with the given normal.
-@inline function _add_poynting!(total, E, B, K, normal)
-    _add_product!(total, normal * E[2][K], B[3][K])
-    _add_product!(total, -normal * E[3][K], B[2][K])
+# Add the outward energy flux density E×B at one node of an x face with the given normal, for the
+# tangential field (By, Bz) of the face.
+@inline function _add_poynting!(total, E, (By, Bz), K, normal)
+    _add_product!(total, normal * E[2][K], Bz)
+    _add_product!(total, -normal * E[3][K], By)
     return nothing
+end
+
+# The tangential field that carries the energy through a face: the target where the current uses it.
+@inline function _mixed_face_field(B, K, side, faces)
+    faces !== nothing && faces.kinds[side] === :target && return faces.targets[side]
+    return (B[2][K], B[3][K])
 end
 
 function _mixed_magnetic_budget(B, E, J, rate, op::MixedShockOperators{D}) where {D}
@@ -565,13 +618,15 @@ function _mixed_magnetic_budget(
     rate,
     op::MixedShockOperators{D},
     sums::NTuple{5,_ExactProductSum},
+    faces = nothing,
 ) where {D}
     volume = prod(map(_exact_rational, op.dx))
     area = prod(map(_exact_rational, Base.tail(op.dx)))
     outward = sums[1]
     _reset_product_sum!(outward)
-    for side in (1, op.n[1]), I in CartesianIndices(Base.tail(op.n))
-        _add_poynting!(outward, E, B, CartesianIndex((side, Tuple(I)...)), side == 1 ? -1 : 1)
+    for side = 1:2, I in CartesianIndices(Base.tail(op.n))
+        K = _mixed_face_node(op, side, I)
+        _add_poynting!(outward, E, _mixed_face_field(B, K, side, faces), K, side == 1 ? -1 : 1)
     end
     poynting = area * _exact_rational(outward)
     power = volume * _mixed_qdot(B, rate, op, sums[2], sums[3])

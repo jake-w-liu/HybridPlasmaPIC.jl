@@ -20,6 +20,7 @@ end
 
 mutable struct _MixedPencilThermalWork{D,T,R,H,C,S}
     const faces::NTuple{2,T}
+    const walls::NTuple{2,Bool}
     const bath_faces::H
     const conduction::C
     const thermostat::S
@@ -203,10 +204,11 @@ _mixed_pencil_thermostat_config(thermostat) = thermostat.configuration
 _mixed_pencil_has_thermostat(::Nothing) = false
 _mixed_pencil_has_thermostat(work::_MixedPencilThermalWork) = work.thermostat !== nothing
 
-_mixed_pencil_thermal_workspace(op, ::Nothing, ::Nothing, ::Nothing, ::Nothing) = nothing
+_mixed_pencil_thermal_workspace(op, ::Nothing, walls, ::Nothing, ::Nothing, ::Nothing) = nothing
 function _mixed_pencil_thermal_workspace(
     op::DistributedMixedShockOperators{D},
     faces::Tuple,
+    walls,
     bath_faces,
     conductivity,
     thermostat,
@@ -215,6 +217,7 @@ function _mixed_pencil_thermal_workspace(
     conduction = _mixed_pencil_conduction_workspace(op, conductivity)
     return _MixedPencilThermalWork(
         faces,
+        walls,
         bath_faces,
         conduction,
         _mixed_pencil_thermostat(op, thermostat),
@@ -518,7 +521,12 @@ function _mixed_pencil_thermal_rate!(
         heated === nothing || throw(heated)
         samples_received || _mixed_pencil_truncated_heat()
         created = aligned ? sampled : edges()
-        constants = HybridPlasmaPIC._open_hall_rate_constants(op, physics.closure.γ, work.faces)
+        constants = HybridPlasmaPIC._open_hall_rate_constants(
+            op,
+            physics.closure.γ,
+            work.faces,
+            work.walls,
+        )
         owned = HybridPlasmaPIC._open_hall_pressure_cells!(
             parent(out),
             stage,

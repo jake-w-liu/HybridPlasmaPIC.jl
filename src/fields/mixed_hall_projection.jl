@@ -36,6 +36,7 @@ struct MixedHallProjectionWorkspace{D,T,M,F,B}
     scratch::_MixedModeScratch{T}
     forward::F
     backward::B
+    free_current::NTuple{2,Bool}
 end
 
 # A transverse odd-derivative joint null consists of the constants on each
@@ -78,7 +79,11 @@ function _mixed_projection_wavenumbers(op::MixedShockOperators{D,T}) where {D,T}
     end
 end
 
-function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
+# `free_current` marks the x faces that a normal current may cross.
+function MixedHallProjectionWorkspace(
+    op::MixedShockOperators{D,T};
+    free_current::NTuple{2,Bool} = (false, false),
+) where {D,T}
     _mixed_storage(op)
     layout = _mixed_constraint_layout(op)
     A() = zeros(T, op.n)
@@ -108,6 +113,7 @@ function MixedHallProjectionWorkspace(op::MixedShockOperators{D,T}) where {D,T}
         _MixedModeScratch{T}(op.n[1]),
         forward,
         backward,
+        free_current,
     )
 end
 
@@ -204,6 +210,13 @@ end
 function _mixed_observe!(vector, op, w)
     _mixed_divergence!(w.divergence, vector, op)
     _mixed_normal_current!(w.current, vector, op)
+    # Without a defect there, the smallest correction leaves the current of a free face alone.
+    for side = 1:2
+        w.free_current[side] || continue
+        for I in CartesianIndices(Base.tail(op.n))
+            w.current[_mixed_face_node(op, side, I)] = zero(eltype(w.current))
+        end
+    end
     return nothing
 end
 
@@ -510,10 +523,13 @@ end
 
 """
     project_mixed_rate!(out, rate, B, op, work; rtol=100eps(T), atol=0,
-        state_rtol=100eps(T), state_atol=0, work_rtol=100eps(T), work_atol=0)
+        state_rtol=100eps(T), state_atol=0, work_rtol=100eps(T), work_atol=0,
+        normal_field=0)
 
 Project a magnetic rate into the same perpendicular constraint space. B must
 already have stored-zero normal faces and pass its separate direct constraints.
+If a uniform normal field was subtracted from B, give it as `normal_field`. It
+belongs to the magnitudes that the relative tolerances of B refer to.
 Gate the actual represented change in dot_Q(B,rate); exact power preservation
 only follows for B truly in the algebraic space and an exact projection. All
 reported finite-rounding/state/solve defects remain explicit.
@@ -530,11 +546,13 @@ function project_mixed_rate!(
     state_atol = zero(T),
     work_rtol = 100eps(T),
     work_atol = zero(T),
+    normal_field = zero(T),
 ) where {D,T}
     _mixed_projection_preflight(out, (rate..., B...), op, work)
     controls =
         _mixed_projection_controls(T, rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
-    source = _exact_rational(_mixed_vector_maxabs(B))
+    uniform = _exact_rational(_require_finite_real("normal_field", normal_field, T))
+    source = max(_exact_rational(_mixed_vector_maxabs(B)), abs(uniform))
     state = _mixed_direct_constraints(B, op, work, controls.state_rtol, controls.state_atol, source)
     state.passed || throw(MixedHallProjectionError("input B state constraint gate", state))
     solve = _mixed_project_candidate!(rate, op, work, controls)
@@ -548,6 +566,8 @@ function project_mixed_rate!(
         (sums[3], sums[4]),
     )
     state_norm = _mixed_qdot(B, B, op, sums[1], sums[2])
+    # The SBP weights of a line add up to n[1] - 1 cells.
+    state_norm += uniform^2 * (op.n[1] - 1) * prod(Base.tail(op.n))
     power_ok = _mixed_work_gate(
         power,
         state_norm,

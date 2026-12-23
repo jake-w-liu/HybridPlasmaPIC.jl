@@ -11,8 +11,16 @@ const PLANE = MixedShockOperators((3, 2), (2.0, 2.0))
 heat(conduction, bath, thermostat, donor) =
     Thermal((conduction, bath, thermostat, donor, (1, 1), 0, 0))
 
-function number(thermal; shape = CIC(), de2 = 0.0, η = 0.0, walls = nothing, friction = nothing)
-    work = (; inertia = (; friction))
+function number(
+    thermal;
+    shape = CIC(),
+    de2 = 0.0,
+    η = 0.0,
+    walls = nothing,
+    friction = nothing,
+    faces = nothing,
+)
+    work = (; inertia = (; friction), hall = (; faces))
     return H._open_hall_checkpoint_schema(Model((thermal, shape, (; de2, η), walls, work)))
 end
 
@@ -92,6 +100,7 @@ end
     @test number(nothing; walls = wall((:absorbing, :absorbing))) == 1
     @test number(nothing; walls = wall((:specular, :absorbing))) == 1 + 128
     @test number(nothing; walls = wall((1 / 2, :absorbing))) == 1 + 128 + 4096
+    @test number(nothing; faces = 1) == 1 + 131072
     sheath = wall((:absorbing, :absorbing); sheath_potential = (1.0, 0.0))
     @test number(nothing; walls = sheath) == 1 + 128 + 16384
     # The shape gives its name to the deposit and to the interpolation.

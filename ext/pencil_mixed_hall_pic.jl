@@ -369,6 +369,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         electron_thermal_bath,
         electron_outward_heat_flux,
         electron_temperature_relaxation,
+        specular_faces = HybridPlasmaPIC._open_hall_specular_faces(walls),
     )
     moments = _mixed_pencil_pic_moments(op, particles, layout, floor; shape)
     B_owned, pe_owned = HybridPlasmaPIC._mpi_collective_stage(

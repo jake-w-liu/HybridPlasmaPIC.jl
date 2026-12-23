@@ -60,7 +60,8 @@ ledger is not a full coupled energy or stability theorem.
 V = {v : div v = 0,  vx = 0 and (curl v)x = 0 at both x faces}
 ```
 
-which includes all transverse modes, including DC and Nyquist. Normal face
+which includes all transverse modes, including DC and Nyquist. With
+`MixedHallProjectionWorkspace(op; free_current)`, a current may cross the marked faces. Normal face
 values are removed structurally. With `G = (dx·div, dx·face normal curl)` and
 `Q = I₃ ⊗ Qx`, the removed part `c` is the smallest field in the Q norm with
 
@@ -96,8 +97,9 @@ A projection succeeds only if every gate passes; otherwise it throws
 
 Keywords and defaults: `rtol = 100eps(T)`, `atol = 0`, `work_rtol = 100eps(T)`,
 `work_atol = 0`; the rate projection adds
-`state_rtol = 100eps(T)` and `state_atol = 0`. Reports give residuals and
-thresholds in normalized Q units.
+`state_rtol = 100eps(T)`, `state_atol = 0` and `normal_field = 0`, a uniform normal field that
+was subtracted from `B` and still counts in the magnitude of the state. Reports give residuals
+and thresholds in normalized Q units.
 
 `solve.equation` is relative to the constraint defects of the input. An input that is
 already feasible has only rounding defects, and on grids of several thousand x

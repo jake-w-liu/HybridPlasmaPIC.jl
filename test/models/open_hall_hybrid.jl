@@ -351,6 +351,100 @@ end
     @test Float64(power.total) ≈ -leaving rtol = 1e-12
 end
 
+@testset "With a normal field the Hall term moves no energy through either face" begin
+    op, Bx, V = MixedShockOperators((5, 4), LENGTHS), 5 / 4, 3 / 4
+    waves = (zeros(5, 4), [cos(i * j) for i = 1:5, j = 1:4], [sin(i + 2j^2) for i = 1:5, j = 1:4])
+    none, zero_field = (nothing, nothing, nothing, nothing), ((0.0, 0.0), (0.0, 0.0))
+    function rate(walls, density, speed)
+        b, rate = map(similar, waves), map(similar, waves)
+        free_current = map(==(:specular), walls)
+        project_mixed_field!(b, waves, op, MixedHallProjectionWorkspace(op; free_current))
+        st, _ = model(;
+            op,
+            physics = HybridModel(IsothermalElectrons(0.0)),
+            sources = [(CLOSED, CLOSED), (CLOSED, CLOSED)],
+            ion_boundary = walls,
+            targets = zero_field,
+            sat_speeds = (V, V),
+            normal_field = Bx,
+            B = (b[1] .+ Bx, b[2], b[3]),
+        )
+        flow = (fill(speed, 5, 4), zeros(5, 4), zeros(5, 4))
+        return H._open_hall_rate!(st, rate, st.fields.B, density, flow, none...), b, st.work.hall
+    end
+    # At rest only the Hall term acts, and its force does no work for any density.
+    density = [1 + cos(i + j) / 4 for i = 1:5, j = 1:4]
+    for walls in ((:absorbing, :absorbing), (:absorbing, :specular), (:specular, :absorbing))
+        power, b, hall = rate(walls, density, 0.0)
+        @test abs(power.raw) < 1e-12
+        @test abs(power.current) < 1e-12
+        @test abs(power.poynting) < 1e-12
+        for (i, wall) in zip((1, 5), walls)
+            still = all(E -> all(iszero, E[i, :]), hall.E)
+            @test still == (wall === :specular)
+            # Only a wall admits a current along the normal.
+            @test (maximum(abs, hall.J[1][i, :]) > 1e-3) == (wall === :specular)
+        end
+        # The plain curl instead of the current of the face would move energy.
+        @test sum(abs2, b[2][1, :]) > 1e-3
+    end
+    # A uniform flow carries the energy of the disturbance as without a normal field.
+    power, b, _ = rate((:absorbing, :absorbing), ones(5, 4), V)
+    entering, leaving = [V * sum(c -> sum(abs2, b[c][i, :]), 2:3) for i in (1, 5)]
+    @test Float64(power.raw) ≈ entering - leaving rtol = 1e-12
+end
+
+@testset "With a normal field a step follows the equations along x" begin
+    Bx, options = 3 / 4, (; normal_field = 3 / 4, B = (fill(3 / 4, CELLS), WAVE ./ 2, WAVE))
+    st, species = ready(; options...)
+    # The current at the inflow uses the target instead of the field of the face, whose cell has
+    # the width 1/4. At the wall only the pressure leaves an electric field.
+    function electric(n, u, By, Bz)
+        Jy, Jz, slope = -DX * Bz, DX * By, TE .* (DX * n) ./ n
+        Jy[1, :] .-= 4 .* (Bz[1, :] .- TARGETS[1][2])
+        Jz[1, :] .+= 4 .* (By[1, :] .- TARGETS[1][1])
+        uy, uz = u[2] .- Jy ./ n, u[3] .- Jz ./ n
+        E = [uz .* By .- uy .* Bz .- slope, u[1] .* Bz .- uz .* Bx, uy .* Bx .- u[1] .* By]
+        foreach((a, value) -> a[5, :] .= value, E, (-slope[5, :], 0, 0))
+        return E, [zeros(CELLS), Jy, Jz]
+    end
+    function check(st, species)
+        n, u = moments(species)
+        E, J = electric(n, u, st.fields.B[2], st.fields.B[3])
+        @test near(st.fields.E, E)
+        @test near(st.fields.J, J)
+        @test near(st.fields.B[1], fill(Bx, CELLS))
+        return n, u
+    end
+    n, u = check(st, species)
+    function rate((By, Bz))
+        E, _ = electric(n, u, By, Bz)
+        pull = map((By, Bz), 1:2) do b, c
+            a = zeros(CELLS)
+            a[1, :] .= -4 * SPEEDS[1] .* (b[1, :] .- TARGETS[1][c])
+            a[5, :] .= -4 * SPEEDS[2] .* (b[5, :] .- TARGETS[2][c])
+            a
+        end
+        return [DX * E[3] .+ pull[1], -DX * E[2] .+ pull[2]]
+    end
+    expected = foldl((y, _) -> rk4(rate, y, STEP / 64), 1:64; init = [WAVE ./ 2, WAVE])
+    step!(st, species, STEP)
+    @test isapprox(st.fields.B[2], expected[1]; rtol = 20RTOL)
+    @test isapprox(st.fields.B[3], expected[2]; rtol = 20RTOL)
+    check(st, species)
+    # Without a seed, the normal field fills the domain.
+    unseeded, _ = model(; normal_field = Bx, B = nothing)
+    @test unseeded.fields.B[1] == fill(Bx, CELLS)
+    # A restart continues exactly, and only in a model with the same normal field.
+    saved, twin = saved_state(st, species), ready(; options...)
+    H._restore_checkpoint_state!(twin..., saved)
+    step!(st, species, STEP)
+    step!(twin..., STEP)
+    @test isempty(differences(saved_state(twin...), saved_state(st, species)))
+    other = ready(; normal_field = 1 / 2, B = (fill(1 / 2, CELLS), WAVE ./ 2, WAVE))
+    @test_throws "fixed configuration must match" H._restore_checkpoint_state!(other..., saved)
+end
+
 @testset "Without a seed the magnetic field joins both targets linearly" begin
     # The spacings 2/3 and 8/3 are rounded, so the cells do not fill the domain exactly.
     st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
@@ -604,6 +698,13 @@ end
         "one fixed same-precision source pair" => () -> model(; sources = closed),
         "tangent targets/speeds" => () -> model(; sat_speeds = (-1.0, 0.0)),
         "needs magnetic targets" => () -> model(; targets = nothing, sat_speeds = nothing),
+        "normal field must be finite" => () -> model(; normal_field = Inf),
+        "normal field is not representable" => () -> model(; normal_field = big"1e-400"),
+        "needs a specular wall or an inflow" =>
+            () -> model(; normal_field = 1, sat_speeds = (0.0, 0.0)),
+        "partial or sheathed ion faces" =>
+            () -> model(; normal_field = 1, ion_boundary = (1 / 2, :specular)),
+        "constraint gate" => () -> ready(; normal_field = 1),
         "namespace count differs" => () -> model(; namespaces = [3]),
         "distinct species namespaces" => () -> model(; namespaces = [3, 3]),
         "positive original ion charge" => () -> model(; species = negative),

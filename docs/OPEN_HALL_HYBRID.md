@@ -5,7 +5,8 @@ Float64 state. It carries mobile positive ions with CIC, TSC or PCS shapes and
 fluid electrons. Each x face can absorb or reflect ions, and the
 transverse axes are periodic. Fields use the mixed SBP/Fourier operators of
 [`MixedShockOperators`](MIXED_HALL_OPERATORS.md) with the restrictive
-perpendicular face space `Bx = Jx = 0`. Bx is stored as zero. The differentiated
+perpendicular face space `Bx = Jx = 0`, or with a
+[uniform normal field](#a-uniform-normal-field) through both faces. The differentiated
 Jx and divergence pass configured residual gates; they are not exact operator
 identities. The model supplies full nonlinear Hall and pressure induction and
 is separate from the reduced `PerpShock`.
@@ -49,8 +50,9 @@ model = OpenHallHybrid(op, physics, species, sources;
   sources at its face, or zero for an outflow; see
   [the magnetic penalty](#the-magnetic-penalty-at-an-inflow). An inflow into a
   supplied `B` needs `targets`. The default B seed is the exact convex interpolation
-  between the targets with Bx = 0. A supplied `B` is copied and must pass the
+  between the targets with Bx = `normal_field`. A supplied `B` is copied and must pass the
   direct constraints at `init!`; it is never silently projected.
+- `normal_field`: a [uniform Bx](#a-uniform-normal-field) through both faces, by default zero.
 - `shape`: `CIC()` (default), `TSC()` or `PCS()`. Moments
   and the Boris gather use the same tensor-product stencil. Normal weights that
   fall beyond the first or last node fold onto that endpoint. At the lower wall,
@@ -142,6 +144,37 @@ the wave numbers `(kx, ky)` returns with this part of its energy:
 
 No coefficient makes the face transparent, so waves must be damped before they reach it, or
 the run must end before they return.
+
+## A uniform normal field
+
+`normal_field = Bn` adds a uniform field along x, `B = Bn x̂ + b`, for oblique shocks. Bx equals
+`Bn` at both faces at all times. Each face must be a specular wall or an inflow with magnetic
+targets and a positive penalty. Outflows, partial or sheathed ion faces, donor pressure and the
+axial inertia and Ohmic policies are refused.
+
+The Hall term now carries the energy `Bn (Jy by + Jz bz)/n` through a face, with the difference
+`b` from the target. The penalty cannot bound it, because the current contains the slope of `b`.
+Two rules replace it:
+
+- **Inflow:** the current of the face row is `J = curl B + (b × n)/H`, with the outward normal `n`
+  and the SBP weight `H`. This is the adjoint of the curl in the SBP norm. The power of the
+  field is then exactly `−J·E`, without a face term, and the Hall force does no work. The face
+  reflects whistlers, so they must be damped before they reach it, or the run must end before
+  they return.
+- **Wall:** electrons do not cross field lines there, so `−u_e × B = 0` and only the pressure
+  leaves an electric field, `E = −∇pe/n`. The sheath takes up its part along the wall. Such a
+  wall conducts, so a current may cross it, and the projection leaves `Jx` free there.
+
+At every specular wall, with or without a normal field, evolving electron pressure flows through
+the face only with the current, at the local pressure. No ion crosses the wall, so the mean ion
+velocity of its row does not count.
+
+These rules were chosen from the growth rates of small waves on a uniform plasma of cold ions
+between two faces: 1404 settings with `Bn` from 0.1 to 0.9, inflow speeds up to 3.3, penalties
+from half the speed, three meshes and wave numbers up to 4. With them no wave grows faster than
+the rounding, 1e-13. With the plain current at the inflow, or
+with the electric field of the interior at the wall, waves grow at rates up to 0.3. This is a
+linear result for a uniform plasma. The tests check the energy balance of the discrete model.
 
 ## Axial electron current inertia
 
@@ -442,6 +475,7 @@ When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
 directional conduction, and a constant bath. A reflecting ion face adds
 128 to the selected payload schema and binds the pair of ion face laws.
+A normal field adds 131072 and binds its value and the rule of each face.
 A partial face adds a further 4096 and binds the represented fractions,
 contact limit and exact absorption and reflection receipts. An active
 ion sheath adds 16384 to the specular-face layout and binds the potential,

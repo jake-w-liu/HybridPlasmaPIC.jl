@@ -61,6 +61,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
         ion_boundary = (:specular, :absorbing),
         targets = (field[2:3], field[2:3]),
         B = map(b -> fill(b, op.n), field),
+        normal_field = field[1],
         pe = fill(electron_pressure, op.n),
         electron_inflow_pressure = (electron_pressure, electron_pressure),
         # The noise of the ions is far larger than these errors of a step.

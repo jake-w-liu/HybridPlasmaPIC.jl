@@ -105,7 +105,8 @@ function boundary_heat(name, side, Θ, lost, time)
 end
 
 # The rates of By, Bz, the pressure, the heat lost by the finite bath, the time, and all
-# receipts. Electrons that enter through an x face carry the inflow pressure.
+# receipts. Electrons that enter through an x face carry the inflow pressure. The specular wall on
+# the right of the first model stops the ions, and without a current also the electrons.
 function rates(name, n, ux, (By, Bz, p, lost, time, _))
     slope, stream, Θ = DX * p, p .* ux, p ./ n
     gained = conducted(name, p, n, (zero(p), By, Bz))
@@ -114,9 +115,10 @@ function rates(name, n, ux, (By, Bz, p, lost, time, _))
     rate = (γ - 1) .* ux .* slope .- γ .* (DX * stream)
     enthalpy, inward, outward, joint = zeros(2), zeros(2), zeros(2), 0.0
     for (side, i, normal) in ((1, 1, -1), (2, 5, 1)), j = 1:2
-        leaving = AREA * normal * ux[i, j]
+        inside = AREA * normal * ux[i, j]
+        leaving = name == :baths && side == 2 ? 0.0 : inside
         trace = leaving * (leaving < 0 ? INFLOW[side] : p[i, j])
-        rate[i, j] += γ * (leaving * p[i, j] - trace) / VOLUME[i]
+        rate[i, j] += γ * (inside * p[i, j] - trace) / VOLUME[i]
         flux, cold = boundary_heat(name, side, Θ[i, j], lost, time)
         heat = AREA * flux
         gained[i, j] += heat

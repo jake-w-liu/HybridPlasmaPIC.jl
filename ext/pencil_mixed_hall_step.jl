@@ -15,7 +15,8 @@ end
                                           electron_outward_heat_flux=nothing,
                                           electron_thermal_bath=nothing,
                                           electron_conductivity=nothing,
-                                          electron_temperature_relaxation=nothing)
+                                          electron_temperature_relaxation=nothing,
+                                          specular_faces=(false, false))
 
 Collectively allocate private scratch for a projected RK4 magnetic advance with
 fixed tangential SAT controls. The default speeds and targets are zero. Each
@@ -37,6 +38,8 @@ A finite Robin bath also takes a positive `heat_capacity` for the full face.
 Supply `electron_temperature_relaxation=(rate=ν, temperature=Θref)` for the
 volumetric source. Scalars or globally sized grid-precision arrays must
 agree across ranks. The stage reads the profile on its owned logical ranges.
+`specular_faces` marks the x faces that reflect every ion. Electrons then carry
+their enthalpy through the face only with the current.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     op::DistributedMixedShockOperators{D,T};
@@ -47,6 +50,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     electron_thermal_bath = nothing,
     electron_conductivity = nothing,
     electron_temperature_relaxation = nothing,
+    specular_faces::NTuple{2,Bool} = (false, false),
 ) where {D,T}
     inflow, bath, conductivity, thermostat = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
         faces = _mixed_pencil_inflow_pressure(electron_inflow_pressure, T)
@@ -68,7 +72,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
         faces !== nothing ||
             thermostat === nothing ||
             throw(ArgumentError("mixed Hall thermostat requires electron inflow pressures"))
-        faces, bath, conductivity, thermostat
+        faces, bath, conductivity, thermostat, specular_faces
     end
     sat = HybridPlasmaPIC.distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
     projection = HybridPlasmaPIC.distributed_mixed_hall_projection_workspace(op)
@@ -84,7 +88,14 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
             V(),
             V(),
             ntuple(_ -> V(), 4),
-            _mixed_pencil_thermal_workspace(op, inflow, bath, conductivity, thermostat),
+            _mixed_pencil_thermal_workspace(
+                op,
+                inflow,
+                specular_faces,
+                bath,
+                conductivity,
+                thermostat,
+            ),
         )
     end
 end

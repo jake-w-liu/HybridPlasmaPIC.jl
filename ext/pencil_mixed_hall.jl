@@ -513,8 +513,8 @@ function _mixed_pencil_owned_budget(B, E, J, rate, op)
     lower, upper = HybridPlasmaPIC._ExactProductSum(), HybridPlasmaPIC._ExactProductSum()
     for I in CartesianIndices(Base.tail(axes(Bₗ[1])))
         low, high = CartesianIndex((1, Tuple(I)...)), CartesianIndex((op.n[1], Tuple(I)...))
-        HybridPlasmaPIC._add_poynting!(lower, Eₗ, Bₗ, low, -1)
-        HybridPlasmaPIC._add_poynting!(upper, Eₗ, Bₗ, high, 1)
+        HybridPlasmaPIC._add_poynting!(lower, Eₗ, (Bₗ[2][low], Bₗ[3][low]), low, -1)
+        HybridPlasmaPIC._add_poynting!(upper, Eₗ, (Bₗ[2][high], Bₗ[3][high]), high, 1)
     end
     return (
         volume * HybridPlasmaPIC._mixed_qdot(Bₗ, rateₗ, op),

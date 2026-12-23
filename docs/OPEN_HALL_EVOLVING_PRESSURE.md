@@ -52,7 +52,8 @@ U_e = p/(γ−1),   U_t + div((U_e + p) u_e) = u_e·∇p
 Derivatives are SBP in x and Fourier across the periodic axes. At each x face
 the normal flux is replaced by an upwind enthalpy flux using the outward
 electron velocity: the configured inlet pressure on inflow, the interior
-pressure on outflow, divided by the SBP endpoint weight.
+pressure on outflow, divided by the SBP endpoint weight. No ion crosses a specular
+wall, so only the current carries electrons through it, at the local pressure.
 
 The magnetic field and pressure share the RK4 trials of the step-doubling
 controller. The pressure error uses `pressure_atol + pressure_rtol × max(‖p₀‖∞, ‖p_fine‖∞)`.

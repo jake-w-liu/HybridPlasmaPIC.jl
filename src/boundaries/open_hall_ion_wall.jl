@@ -66,6 +66,14 @@ _open_hall_ion_face_is_absorbing(walls::NTuple{2,Symbol}, side) = walls[side] ==
 _open_hall_ion_face_is_absorbing(walls::_OpenHallPartialIonBoundary, side) =
     _open_hall_ion_face_is_absorbing(walls.geometry, side)
 
+# Electrons carry their enthalpy through a specular wall only with the current, not with the ions.
+const _OPEN_HALL_WALL_ENTHALPY = :current_only_v1
+
+# The faces that no ion crosses.
+_open_hall_specular_faces(policy::NTuple{2,Symbol}) = map(==(:specular), policy)
+_open_hall_specular_faces(policy::_OpenHallPartialIonBoundary) = map(iszero, policy.fraction)
+_open_hall_specular_faces(policy) = (false, false)
+
 function _open_hall_ion_boundary(policy)
     policy isa NTuple{2,Symbol} && all(p -> p in (:absorbing, :specular), policy) || throw(
         ArgumentError(

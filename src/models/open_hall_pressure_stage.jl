@@ -677,9 +677,22 @@ struct _OpenHallRateConstants{T}
     source::NTuple{2,_DoubleFloat64}
     energy::NTuple{2,_DoubleFloat64}
     face::_DoubleFloat64
+    walls::NTuple{2,Bool}
 end
 
-function _open_hall_rate_constants(op, closure, inflow::NTuple{2,T}) where {T}
+# Normal ion velocity and pressure of entering electrons at a face. No ion crosses a specular wall,
+# and the electrons that a current carries through it have the local pressure.
+@inline function _open_hall_face_inflow(constants, cell)
+    constants.walls[cell.side] && return zero(cell.pressure), cell.pressure
+    return cell.row[1][1], constants.inflow[cell.side]
+end
+
+function _open_hall_rate_constants(
+    op,
+    closure,
+    inflow::NTuple{2,T},
+    walls::NTuple{2,Bool} = (false, false),
+) where {T}
     Q = _exact_rational
     fast = _boris_accuracy_mode()
     function scale(x)
@@ -700,6 +713,7 @@ function _open_hall_rate_constants(op, closure, inflow::NTuple{2,T}) where {T}
         map(H -> scale(gamma_minus_one / (area * H)), weights),
         map(H -> scale(area * H / gamma_minus_one), weights),
         scale(gamma / weights[1]),
+        walls,
     )
 end
 
@@ -716,13 +730,14 @@ end
     sum = _open_hall_advective_rate(constants.closure, cell.divergence, cell.row...)
     entering = false
     if cell.side != 0
+        ion, inflow = _open_hall_face_inflow(constants, cell)
         sum, entering = _open_hall_upwind_rate(
             sum,
             constants.face,
             cell.side == 1 ? -1 : 1,
-            (cell.row[1][1], cell.row[2][1], cell.row[3]),
+            (ion, cell.row[2][1], cell.row[3]),
             cell.pressure,
-            constants.inflow[cell.side],
+            inflow,
             cell.flux,
         )
     end
@@ -770,11 +785,13 @@ function _open_hall_exact_cell(::Type{T}, constants, cell, transfers, face, ther
     rate = _open_hall_advective_pressure_rate(gamma, gamma_minus_one, cell.divergence, work)
     entering = false
     if cell.side != 0
-        normal, inflow = cell.side == 1 ? -1 : 1, constants.inflow[cell.side]
-        entering = normal * velocity[1] < 0
+        ion, inflow = _open_hall_face_inflow(constants, cell)
+        normal = cell.side == 1 ? -1 : 1
+        crossing = _open_hall_electron_velocity(ion, currents[1], reciprocal)
+        entering = normal * crossing < 0
         rate += _open_hall_upwind_pressure(
             gamma,
-            velocity[1],
+            crossing,
             cell.pressure,
             inflow,
             cell.flux,
@@ -1030,8 +1047,9 @@ function _open_hall_pressure_cells!(
         _open_hall_add_pressure!(sums.pressure, side != 0, cell.row..., rates.relaxed)
         if side != 0
             normal = side == 1 ? -one(T) : one(T)
-            trace = rates.entering ? constants.inflow[side] : cell.pressure
-            ion, current, reciprocal = cell.row[1][1], cell.row[2][1], cell.row[3]
+            ion, inflow = _open_hall_face_inflow(constants, cell)
+            trace = rates.entering ? inflow : cell.pressure
+            current, reciprocal = cell.row[2][1], cell.row[3]
             _add_product!(sums.trace[side].products, normal * ion, trace)
             _add_product!(sums.trace[side], -normal * current, reciprocal, trace)
         end

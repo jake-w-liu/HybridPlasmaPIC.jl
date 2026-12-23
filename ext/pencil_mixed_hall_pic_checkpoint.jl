@@ -158,6 +158,8 @@ function _mixed_pic_checkpoint_config(sim::_DistributedMixedHallPIC)
                 ion_wall_policy = HybridPlasmaPIC._open_hall_ion_wall_policy(policy),
             ),
         )
+        any(HybridPlasmaPIC._open_hall_specular_faces(policy)) &&
+            (base = merge(base, (wall_enthalpy = HybridPlasmaPIC._OPEN_HALL_WALL_ENTHALPY,)))
     end
     if sim.shape isa HybridPlasmaPIC.PCS
         # Apply after compressing profiled reservoir layouts. All legacy

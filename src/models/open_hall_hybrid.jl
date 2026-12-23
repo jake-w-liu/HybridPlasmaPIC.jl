@@ -202,6 +202,7 @@ mutable struct _OpenHallWorkspace{D,T,H,P,I}
     worst_work::_OpenHallQ
     electron_energy::_OpenHallElectronEnergy{D,T}
     seen_ids::Set{UInt64}
+    disturbance::Array{T,D} # Bx without its uniform part, or empty
 end
 
 struct _OpenHallThermalLedger
@@ -1249,6 +1250,7 @@ function _open_hall_work_arrays(w::_OpenHallWorkspace)
         w.Ep...,
         w.Bp...,
         w.electron_energy.density,
+        w.disturbance,
     )
 end
 function _open_hall_owned_arrays(st::OpenHallHybrid)
@@ -1297,6 +1299,7 @@ function _open_hall_configuration(
     shape,
     thermal = nothing,
     ion_boundary = nothing,
+    faces = nothing,
 )
     config = (
         family = :open_hall_hybrid,
@@ -1335,6 +1338,18 @@ function _open_hall_configuration(
                 drift = _open_hall_ion_wall_policy(ion_boundary),
                 event_equality = :ion_face_law_at_endpoint,
                 ion_boundary = ion_boundary,
+            ),
+        )
+        any(_open_hall_specular_faces(ion_boundary)) &&
+            (config = merge(config, (wall_enthalpy = _OPEN_HALL_WALL_ENTHALPY,)))
+    end
+    if faces !== nothing
+        config = merge(
+            config,
+            (
+                normal_field = faces.normal,
+                face_kinds = faces.kinds,
+                face_policy = :adjoint_target_current_resting_wall_v1,
             ),
         )
     end
@@ -1423,6 +1438,7 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
         st.shape,
         st.thermal,
         st.ion_boundary,
+        _open_hall_faces(st),
     )
     isequal(current, st._configuration) ||
         throw(ArgumentError("open Hall immutable configuration/cache binding changed"))
@@ -1605,9 +1621,11 @@ function _open_hall_fields(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}) where 
             "open Hall requires strict density, admissible pressure, positive reciprocal and inactive zero auxiliary fields",
         ),
     )
-    for side in (1, st.op.n[1]), I in CartesianIndices(Base.tail(st.op.n))
-        _particle_stored_zero(f.B[1][CartesianIndex((side, Tuple(I)...))]) ||
-            throw(ArgumentError("open Hall normal magnetic faces must be stored zero"))
+    faces = _open_hall_faces(st)
+    for side = 1:2, I in CartesianIndices(Base.tail(st.op.n))
+        normal = f.B[1][_mixed_face_node(st.op, side, I)]
+        (faces === nothing ? _particle_stored_zero(normal) : normal == faces.normal) ||
+            throw(ArgumentError("open Hall normal magnetic faces must store the normal field"))
     end
     return nothing
 end
@@ -1642,13 +1660,28 @@ function _open_hall_phase_values(
     return nothing
 end
 
+_open_hall_faces(st) = st.work.hall.faces
+_open_hall_normal_field(st) =
+    _open_hall_faces(st) === nothing ? zero(eltype(st.op.temp)) : _open_hall_faces(st).normal
+
+# B without its uniform normal part. The projections act on this difference, because the rounding of
+# the uniform part would hide how small and how orthogonal their corrections are.
+function _open_hall_disturbance(st, B)
+    faces = _open_hall_faces(st)
+    faces === nothing && return B
+    normal = st.work.disturbance
+    normal .= B[1] .- faces.normal
+    return (normal, B[2], B[3])
+end
+
 function _open_hall_direct_state(st, B)
     (_open_hall_inertia(st) === nothing || all(iszero, B[1])) ||
         throw(ArgumentError("open Hall axial induction requires identically zero longitudinal B"))
     c = st.controls.projection
     source = _exact_rational(_mixed_vector_maxabs(B))
+    b = _open_hall_disturbance(st, B)
     result =
-        _mixed_direct_constraints(B, st.op, st.work.projection, c.state_rtol, c.state_atol, source)
+        _mixed_direct_constraints(b, st.op, st.work.projection, c.state_rtol, c.state_atol, source)
     result.passed ||
         throw(MixedHallProjectionError("open Hall physical B state constraint gate", result))
     return result
@@ -2305,10 +2338,13 @@ function _open_hall_commit!(
     return st
 end
 
-function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
+function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia, faces) where {D,T}
     A() = zeros(T, op.n)
     V() = (A(), A(), A())
-    hall, projection = MixedHallWorkspace(op), MixedHallProjectionWorkspace(op)
+    hall = MixedHallWorkspace(op; faces)
+    # The electrons may carry a current into a wall that a normal field crosses.
+    free_current = faces === nothing ? (false, false) : map(==(:wall), faces.kinds)
+    projection = MixedHallProjectionWorkspace(op; free_current)
     axial = Union{Nothing,_OpenHallCurrentInertia{D,T}}
     return _OpenHallWorkspace{D,T,typeof(hall),typeof(projection),axial}(
         HybridFields{D,T}(op.n),
@@ -2342,6 +2378,7 @@ function _open_hall_workspace(op::MixedShockOperators{D,T}, inertia) where {D,T}
             Dict{UInt64,NTuple{2,BigInt}}(),
         ),
         Set{UInt64}(),
+        faces === nothing ? zeros(T, ntuple(_ -> 0, Val(D))) : A(),
     )
 end
 
@@ -2361,6 +2398,8 @@ A signed `ion_sheath_potential` can turn ions before collection at each x face.
 It prescribes the material-minus-plasma potential. Active sheath faces need
 zero represented injection and keep their material impact energy and sheath
 work separate from the plasma-side loss receipts.
+`normal_field` is a uniform Bx through both faces, each of which then needs an inflow with
+`targets` or a specular wall.
 `targets` are the `(By, Bz)` of each face and `sat_speeds` the strengths of the penalty that
 pulls the field to them. A face where plasma enters at the speed V needs a strength of at least
 V/2, or waves grow there. The default strength is the mean inward drift of the sources.
@@ -2445,6 +2484,7 @@ function OpenHallHybrid(
     max_ion_wall_contacts = _OPEN_HALL_DEFAULT_PARTIAL_CONTACT_LIMIT,
     ion_sheath_potential = nothing,
     B = nothing,
+    normal_field::Real = false,
     pe = nothing,
     electron_inflow_pressure = nothing,
     electron_conductivity = nothing,
@@ -2535,6 +2575,16 @@ function OpenHallHybrid(
                 )
         end
     end
+    faces = _open_hall_make_faces(
+        T,
+        normal_field,
+        aims !== nothing,
+        face_targets,
+        face_speeds,
+        walls,
+        inertia,
+        thermal,
+    )
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
         throw(ArgumentError("open Hall requires Xoshiro or MersenneTwister"))
     _validate_collisional_rng(rng)
@@ -2557,7 +2607,7 @@ function OpenHallHybrid(
         for c = 1:3, I in CartesianIndices(fields.n)
             fraction = Q(op.coordinates[1][I[1]]) / Q(op.L[1])
             fields.B[c][I] =
-                c == 1 ? zero(T) :
+                c == 1 ? (faces === nothing ? zero(T) : faces.normal) :
                 _from_exact(
                     T,
                     (1 - fraction) * Q(face_targets[1][c-1]) + fraction * Q(face_targets[2][c-1]),
@@ -2586,6 +2636,7 @@ function OpenHallHybrid(
             shape,
             thermal,
             walls,
+            faces,
         ),
     )
     ns = length(owners)
@@ -2623,7 +2674,7 @@ function OpenHallHybrid(
             Ref(0),
             Ref(zero(T)),
             nothing,
-            _open_hall_workspace(op, inertia),
+            _open_hall_workspace(op, inertia, faces),
             thermal,
             walls,
             nothing,
@@ -2681,7 +2732,7 @@ function _open_hall_project_field!(st, out, B)
     result = try
         project_mixed_field!(
             out,
-            B,
+            _open_hall_disturbance(st, B),
             st.op,
             w.projection;
             rtol = c.rtol,
@@ -2693,6 +2744,8 @@ function _open_hall_project_field!(st, out, B)
         err isa MixedHallProjectionError || rethrow()
         throw(_OpenHallRetry(:projection, err))
     end
+    faces = _open_hall_faces(st)
+    faces === nothing || (out[1] .+= faces.normal)
     _open_hall_require_inertial_projection(st, out, B)
     _open_hall_projection_metrics!(w, result; field = true)
     return nothing
@@ -2716,7 +2769,7 @@ function _open_hall_project_rate!(st, out, rate, B)
         project_mixed_rate!(
             out,
             rate,
-            B,
+            _open_hall_disturbance(st, B),
             st.op,
             w.projection;
             rtol = c.rtol,
@@ -2725,6 +2778,7 @@ function _open_hall_project_rate!(st, out, rate, B)
             state_atol = c.state_atol,
             work_rtol = c.work_rtol,
             work_atol = c.work_atol,
+            normal_field = _open_hall_normal_field(st),
         )
     catch err
         err isa MixedHallProjectionError || rethrow()
@@ -3397,7 +3451,8 @@ function _open_hall_pressure_rate!(
             _open_hall_heat_edges!(transfer, below, conduction.law, pressure, density, B, below)
         ideal_entropy = _exact_rational(entropy)
     end
-    constants = _open_hall_rate_constants(op, st.model.closure.γ, thermal.faces)
+    walls = _open_hall_specular_faces(st.ion_boundary)
+    constants = _open_hall_rate_constants(op, st.model.closure.γ, thermal.faces, walls)
     bath = thermal.bath === nothing ? nothing : thermal.bath.faces
     stage = (;
         pressure,
@@ -3478,6 +3533,41 @@ function _open_hall_face_penalty(::Type{T}, targets, speeds, charges, sources) w
             throw(ArgumentError("open Hall inflow into a supplied field needs magnetic targets"))
     end
     return _open_hall_sat_parameters(T, targets === nothing ? (none, none) : targets, speeds)
+end
+
+# The rules of both faces for a uniform normal field, or nothing without one.
+function _open_hall_make_faces(
+    ::Type{T},
+    normal,
+    given,
+    targets,
+    speeds,
+    walls,
+    inertia,
+    thermal,
+) where {T}
+    iszero(normal) && return nothing
+    value = _require_finite_real("open Hall normal field", normal, T)
+    iszero(value) && throw(ArgumentError("open Hall normal field is not representable"))
+    inertia === nothing ||
+        throw(ArgumentError("open Hall axial induction does not support a normal field"))
+    thermal === nothing ||
+        thermal.planar_donor === nothing ||
+        throw(ArgumentError("open Hall donor pressure does not support a normal field"))
+    walls isa Union{Nothing,NTuple{2,Symbol}} || throw(
+        ArgumentError("open Hall normal field does not support partial or sheathed ion faces"),
+    )
+    specular = _open_hall_specular_faces(walls)
+    kinds = ntuple(Val(2)) do side
+        specular[side] && return :wall
+        given && speeds[side] > 0 || throw(
+            ArgumentError(
+                "open Hall normal field needs a specular wall or an inflow with magnetic targets at each face",
+            ),
+        )
+        return :target
+    end
+    return _MixedFaces{T}(value, kinds, targets)
 end
 
 # Mean normal drift of the sources at each face, weighted by charge, or zero for an outflow.
