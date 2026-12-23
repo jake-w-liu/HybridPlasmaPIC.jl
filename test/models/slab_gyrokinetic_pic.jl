@@ -316,11 +316,16 @@ end
 @testset "Extreme units of charge and number do not change the motion" begin
     st, species = model(1.0; ADIABATIC...)
     step!(st, species, 0.25)
-    # Tiny marker numbers need the exact charge sum, and tiny potentials the exact gradient.
-    for charge_unit in (1.0, 2.0^1015)
-        scaled, twins = model(1.0; charge_unit, number_unit = 2.0^-1015, ADIABATIC...)
+    # Tiny marker numbers need the exact charge sum, tiny potentials the exact gradient, and
+    # huge densities a scaled transform.
+    units = ((1.0, 2.0^-1015), (2.0^1015, 2.0^-1015), (1.0, 2.0^1018))
+    for (charge_unit, number_unit) in units
+        scaled, twins = model(1.0; charge_unit, number_unit, ADIABATIC...)
         step!(scaled, twins, 0.25)
         @test state(twins) ≈ state(species) atol = 1e-10
+        density, report = 14 * charge_unit * number_unit / prod(L), scaled.last_report
+        @test report.ion_dc_mean ≈ density rtol = 64eps()
+        @test abs(report.ion_dc_inventory_defect) <= 64eps() * density
     end
 end
 

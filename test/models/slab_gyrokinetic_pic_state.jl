@@ -277,6 +277,7 @@ end
                 s -> (; s..., configuration = (; s.configuration..., nring = 4)),
             "clock/receipt types differ" => s -> (; s..., time = 0.25f0),
             "clock/completed interval disagree" => s -> (; s..., last_dt = 0.5),
+            "clock/completed interval disagree" => s -> (; s..., last_dt = 0.0),
             "receipt contains NaN" => s -> receipt(s; residual = NaN),
             "receipt norm is negative" => s -> receipt(s; gauge = -1.0),
             "range flag disagrees" => s -> receipt(s; range_resolved = false),
@@ -288,6 +289,10 @@ end
             "published periodic representatives" => s -> (s.populations[1].X[1][1] = 3; s),
             "fields must be finite" => s -> (s.phi[1] = NaN; s),
             "incoming physical/configuration roles" => s -> (; s..., phi = s.rho_gc),
+            "incoming physical/configuration roles" => s -> begin
+                vpar = s.populations[1].vpar
+                (; s..., populations = [(; p..., vpar) for p in s.populations])
+            end,
             "saved density differs" => s -> (s.rho_gc[1] += 1; s),
             "fresh modal field residual" => s -> (s.phi[1] += 1; s),
             "zero-mean gauge gate" => s -> (s.phi .+= 1; s),
