@@ -187,7 +187,7 @@ const RUNS = (;
     collecting_box_relativistic = (3, true, true),
 )
 
-for name in (isempty(ARGS) ? keys(RUNS) : Symbol.(ARGS))
+function check(name)
     D, collecting, relativistic = RUNS[name]
     results = [measure(name, D, collecting, relativistic, dt) for dt in STEPS]
     largest, errors = first.(results), getindex.(results, 2)
@@ -199,4 +199,10 @@ for name in (isempty(ARGS) ? keys(RUNS) : Symbol.(ARGS))
     require(all(kind -> tally[kind] > 0, met), "$name: a kind of contact is missing: $tally")
     println(name, " passed")
     flush(stdout)
+    return nothing
+end
+
+# material_yee_ranks.jl uses the same plasmas.
+if abspath(PROGRAM_FILE) == @__FILE__
+    foreach(check, isempty(ARGS) ? keys(RUNS) : Symbol.(ARGS))
 end
