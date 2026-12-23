@@ -8,10 +8,7 @@ mutable struct _PencilCappedHeat{T,A}
     const odd::NTuple{3,Vector{Complex{T}}}
     const nyquist::NTuple{3,T}
     const channels::NTuple{6,Bool}
-    const quotient::A
     const flux::NTuple{6,A}
-    const remaining::A
-    const source::A
 end
 
 function _pencil_heat_dyadic_scale(value::_PencilPressureQ)
@@ -38,17 +35,13 @@ function _pencil_capped_heat(g::DistributedFourierGrid{T}, closure) where {T}
     channels = (map(axis -> any(!iszero, axis), odd)..., map(!iszero, nyquist)...)
     gain = sum(d -> max(Q(maximum(abs ∘ imag, odd[d]))^2, Q(nyquist[d])^2), 1:3)
     bound = Q(κ) * wave_scale^2 * gain
-    owned() = similar(parent(g.staging), _PencilPressureQ)
     return _PencilCappedHeat(
         wave_scale,
         bound,
         odd,
         nyquist,
         channels,
-        owned(),
-        ntuple(_ -> owned(), Val(6)),
-        owned(),
-        owned(),
+        ntuple(_ -> similar(parent(g.staging)), Val(6)),
     )
 end
 
@@ -78,31 +71,23 @@ function _pencil_capped_channel!(
     return _inverse_field!(scratch, g.spectral, g, one(T), context)
 end
 
-function _pencil_capped_temperature!(heat, scratch, pressure, density, B, closure, g, context)
-    Q = HybridPlasmaPIC._exact_rational
+# Store the temperature in `scratch` relative to its middle in units of a power of two. The
+# result is `nothing` for a uniform temperature.
+function _pencil_capped_temperature!(scratch, pressure, density, B, closure, g, context)
     T = eltype(pressure)
     comm = g.fft.comm
-    identity = (Q(floatmax(T)) / Q(nextfloat(zero(T))), zero(_PencilPressureQ))
-    quotient = heat.quotient
-    extrema = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat state") do
+    HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat state") do
         HybridPlasmaPIC._validate_field_aligned_direction(closure, map(parent, B), T)
-        local_low, local_high = identity
-        for I in eachindex(pressure, density)
-            θ = Q(pressure[I]) / Q(density[I])
-            quotient[I] = θ
-            local_low, local_high = min(local_low, θ), max(local_high, θ)
-        end
-        local_low, local_high
     end
     lo, hi = _pencil_exact_sum(
         comm,
         context,
         "capped temperature extrema",
         "capped temperature domain",
-        identity,
+        _pencil_temperature_identity(T),
         (a, b) -> (min(a[1], b[1]), max(a[2], b[2])),
     ) do
-        extrema
+        _pencil_temperature_extrema(pressure, density)
     end
     lo == hi && return nothing
     return HybridPlasmaPIC._mpi_collective_stage(
@@ -112,195 +97,225 @@ function _pencil_capped_temperature!(heat, scratch, pressure, density, B, closur
     ) do
         lo > 0 ||
             throw(ArgumentError("active capped conduction requires all warm or all cold pressure"))
-        scale = _pencil_heat_dyadic_scale(hi - lo)
-        center = (hi + lo) / 2
-        values = parent(scratch)
-        magnitude = zero(T)
-        for I in eachindex(values, quotient)
-            sample = _pencil_aligned_store(T, (quotient[I] - center) / scale)
-            values[I] = sample
-            magnitude = max(magnitude, abs(sample))
-        end
-        scale, magnitude
+        unit, middle = _pencil_heat_dyadic_scale(hi - lo), (hi + lo) / 2
+        _pencil_normalize_temperature!(parent(scratch), pressure, density, middle, unit)
+        (; unit, middle, magnitude = _finite_magnitude(scratch))
     end
 end
 
-function _pencil_capped_gradient!(channels, scratch, heat, temperature_scale, magnitude, g, context)
+# Store the derivatives of the temperature in `flux` and return their unit.
+function _pencil_capped_gradient!(flux, scratch, heat, temperature, g, context)
     T = eltype(scratch)
-    Q = HybridPlasmaPIC._exact_rational
-    scale = _agreed_scale(g, magnitude, one(T))
+    scale = _agreed_scale(g, temperature.magnitude, one(T))
     modes = g.spectral_work[2]
     _forward_field!(modes, scratch, g, scale, context)
-    channel_factor = temperature_scale * Q(scale) * heat.wave_scale
-    values = parent(scratch)
-    for c in eachindex(heat.channels)
-        if !heat.channels[c]
-            fill!(channels[c], zero(_PencilPressureQ))
-            continue
-        end
-        _pencil_capped_channel!(scratch, modes, heat, c, g, context)
-        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "capped heat gradient") do
-            for I in eachindex(values, channels[c])
-                channels[c][I] = Q(values[I]) * channel_factor
-            end
+    for (c, active) in enumerate(heat.channels)
+        if active
+            _pencil_capped_channel!(scratch, modes, heat, c, g, context)
+            copyto!(flux[c], parent(scratch))
+        else
+            fill!(flux[c], zero(T))
         end
     end
-    return nothing
+    return temperature.unit * HybridPlasmaPIC._exact_rational(scale) * heat.wave_scale
 end
 
-function _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, closure, g, context)
-    return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "harmonic heat flux") do
-        Q = HybridPlasmaPIC._exact_rational
-        T = eltype(pressure)
-        oneQ, zeroQ = one(_PencilPressureQ), zero(_PencilPressureQ)
-        unit_roundoff = oneQ / (BigInt(1) << precision(T))
-        perpendicular = Q(closure.κ_perpendicular)
-        difference = Q(closure.κ_parallel) - perpendicular
-        cap_coefficient = Q(closure.α)^2 / Q(closure.electron_mass)
-        magnetic = map(parent, B)
-        largest = fill(zeroQ, length(channels))
-        for I in eachindex(quotient, pressure)
-            gradients = ntuple(c -> channels[c][I], Val(6))
-            classical = if iszero(difference)
-                map(gradient -> perpendicular * gradient, gradients)
-            else
-                direction = ntuple(d -> Q(magnetic[d][I]), Val(3))
-                norm2 = sum(abs2, direction)
-                projection = difference * sum(d -> direction[d] * gradients[d], 1:3) / norm2
-                odd = ntuple(Val(3)) do d
-                    perpendicular * gradients[d] + direction[d] * projection
-                end
-                nyquist = ntuple(Val(3)) do d
-                    coefficient = HybridPlasmaPIC._field_aligned_diagonal(
-                        direction[d],
-                        norm2,
-                        perpendicular,
-                        difference,
-                    )
-                    coefficient * gradients[d+3]
-                end
-                (odd..., nyquist...)
-            end
-            cap2 = HybridPlasmaPIC._flux_cap_square(cap_coefficient, pressure[I], quotient[I])
-            classical2 = sum(abs2, classical)
-            factor = if iszero(classical2)
-                zeroQ
-            else
-                HybridPlasmaPIC._flux_mobility(T, oneQ, oneQ, classical2, cap2, false, unit_roundoff)
-            end
-            remaining[I] = cap2
-            for c in eachindex(channels)
-                flux = -factor * classical[c]
-                channels[c][I] = flux
-                largest[c] = max(largest[c], abs(flux))
-            end
-        end
-        ntuple(c -> largest[c], Val(6))
+# A power of two near the largest flux. The harmonic mean of the classical and of the largest
+# possible flux lies below both and above half of the smaller one. Logarithms keep the
+# products inside the range.
+function _pencil_capped_flux_exponent(flux, pressure, density, unit, closure)
+    logarithm(x) = Float64(log2(BigFloat(x)))
+    conductivity = max(closure.κ_parallel, closure.κ_perpendicular)
+    classical = logarithm(HybridPlasmaPIC._exact_rational(conductivity) * unit)
+    cap = logarithm(closure.α) - logarithm(closure.electron_mass) / 2
+    largest = -Inf
+    for I in eachindex(pressure, density)
+        gradient = Float64(maximum(row -> abs(row[I]), flux))
+        p, n = Float64(pressure[I]), Float64(density[I])
+        bound = min(classical + log2(gradient), cap + (3 * log2(p) - log2(n)) / 2)
+        largest = max(largest, bound)
     end
+    return largest
 end
 
-function _pencil_capped_flux_channel!(
-    out,
-    remaining,
-    scratch,
-    flux,
-    flux_scale,
-    heat,
-    c,
-    g,
-    context,
-)
-    values = parent(scratch)
-    T = eltype(values)
-    Q = HybridPlasmaPIC._exact_rational
-    comm = g.fft.comm
-    peak = HybridPlasmaPIC._mpi_collective_stage(comm, context, "normalized capped flux") do
-        magnitude = zero(T)
-        for I in eachindex(flux, values)
-            sample = _pencil_aligned_store(T, flux[I] / flux_scale)
-            values[I] = sample
-            magnitude = max(magnitude, abs(sample))
+# The six components of the classical flux, three of the odd derivatives and three of the
+# Nyquist modes, for conductivities that include the units of the gradient and of the flux.
+@inline function _pencil_classical_flux(number::N, gradient, direction, law) where {N}
+    across = number(law.across)
+    law.difference === nothing && return map(g -> across * number(g), gradient)
+    b, difference = map(number, direction), number(law.difference)
+    square = HybridPlasmaPIC._formula_dot(number, direction, direction)
+    odd = (gradient[1], gradient[2], gradient[3])
+    along = difference * HybridPlasmaPIC._formula_dot(number, direction, odd) / square
+    return (
+        ntuple(d -> across * number(gradient[d]) + b[d] * along, Val(3))...,
+        ntuple(Val(3)) do d
+            coefficient =
+                HybridPlasmaPIC._field_aligned_diagonal(b[d], square, across, difference)
+            coefficient * number(gradient[d+3])
+        end...,
+    )
+end
+
+@inline _pencil_flux_square(flux) = +(map(q -> q * q, flux)...)
+@inline _pencil_cap_square(number::N, pressure, density, law) where {N} =
+    number(law.cap) * number(pressure) * number(pressure) * number(pressure) / number(density)
+
+# The limited flux -q / (1 + |q|/cap) of one cell, each component rounded once. The ratio is
+# rounded up first, so the flux before its own rounding is not longer than the cap.
+@inline function _pencil_limited_flux(
+    ::Type{T},
+    gradient,
+    direction,
+    pressure,
+    density,
+    law,
+    nearest,
+) where {T}
+    if nearest
+        number = HybridPlasmaPIC._BoundedNumber()
+        flux = _pencil_classical_flux(number, gradient, direction, law)
+        square = _pencil_cap_square(number, pressure, density, law)
+        ratio = HybridPlasmaPIC._bounded_root_up(T, _pencil_flux_square(flux) / square)
+        if !isnan(ratio)
+            divisor = number(1.0) + number(ratio)
+            limited = map(q -> -(q / divisor), flux)
+            rounded = map(x -> HybridPlasmaPIC._bounded_round(T, x), limited)
+            settled = map(limited, rounded) do x, (value, certain)
+                certain && isfinite(value) && (!iszero(value) || iszero(x.value[1]))
+            end
+            all(settled) && return map(first, rounded)
         end
-        magnitude
     end
-    safety_scale = _agreed_scale(g, peak, one(T))
-    input_scale = flux_scale * Q(safety_scale)
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "prepared capped flux certification") do
-        prepared = parent(g.physical)
-        SpectralOperators._copy_fft_input!(prepared, values, safety_scale)
-        for I in eachindex(prepared, remaining)
-            left = remaining[I] - (Q(real(prepared[I])) * input_scale)^2
-            left >= 0 ||
-                throw(ArgumentError("prepared distributed heat flux exceeds its vector cap"))
-            remaining[I] = left
-        end
+    return _pencil_limited_flux_exact(T, gradient, direction, pressure, density, law)
+end
+
+@noinline function _pencil_limited_flux_exact(
+    ::Type{T},
+    gradient,
+    direction,
+    pressure,
+    density,
+    law,
+) where {T}
+    number = HybridPlasmaPIC._ExactNumber()
+    flux = _pencil_classical_flux(number, gradient, direction, law)
+    square = _pencil_flux_square(flux)
+    iszero(square) && return map(_ -> zero(T), flux)
+    ratio = HybridPlasmaPIC._scaled_positive_rational_root(
+        T,
+        square / _pencil_cap_square(number, pressure, density, law),
+        RoundUp,
+    )
+    return map(q -> _pencil_aligned_store(T, -q / (1 + ratio)), flux)
+end
+
+# Replace the gradients by the limited flux and return the largest value of each component.
+function _pencil_limited_fluxes!(flux::NTuple{6,<:AbstractArray{T}}, p, n, magnetic, law) where {T}
+    nearest = HybridPlasmaPIC._boris_accuracy_mode()
+    largest = ntuple(_ -> zero(T), Val(6))
+    for I in eachindex(p, n)
+        gradient = HybridPlasmaPIC._cell_values(flux, I)
+        direction = HybridPlasmaPIC._cell_values(magnetic, I)
+        values = _pencil_limited_flux(T, gradient, direction, p[I], n[I], law, nearest)
+        _pencil_flux_within_cap(values, p[I], n[I], law, nearest) ||
+            throw(ArgumentError("prepared distributed heat flux exceeds its vector cap"))
+        foreach((row, value) -> row[I] = value, flux, values)
+        largest = map((a, value) -> max(a, abs(value)), largest, values)
+    end
+    return largest
+end
+
+@inline function _pencil_flux_within_cap(flux, pressure, density, law, nearest)
+    room(number) =
+        _pencil_cap_square(number, pressure, density, law) -
+        HybridPlasmaPIC._formula_dot(number, flux, flux)
+    if nearest
+        certified = room(HybridPlasmaPIC._BoundedNumber())
+        certified.value[1] * (1 - 0x1p-50) > certified.error && return true
+    end
+    return room(HybridPlasmaPIC._ExactNumber()) >= 0
+end
+
+# Replace the flux component c by its contribution to the divergence and return the unit of
+# that contribution.
+function _pencil_capped_divergence!(flux, scratch, heat, c, largest, g, context)
+    T = eltype(scratch)
+    safe = SpectralOperators._fft_safe_magnitude(T, g.count, one(T))
+    scale = SpectralOperators._fft_input_scale(largest, safe)
+    HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "capped flux scaling") do
+        SpectralOperators._copy_fft_input!(parent(g.physical), flux, scale)
     end
     modes = g.spectral_work[1]
     HybridPlasmaPIC.distributed_fft_forward!(modes, g.fft, g.physical)
     _pencil_capped_channel!(scratch, modes, heat, c, g, context)
-    factor = (c <= 3 ? -input_scale : input_scale) * heat.wave_scale
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat divergence") do
-        for I in eachindex(values, out)
-            out[I] += factor * Q(values[I])
+    copyto!(flux, parent(scratch))
+    unit = HybridPlasmaPIC._exact_rational(scale) * heat.wave_scale
+    return c <= 3 ? -unit : unit
+end
+
+# The entropy source Σ (s - mean)/θ. The deviations of s add up to zero over all ranks, so
+# 1/θ may be measured from the middle temperature. Each term is then of second order in the
+# temperature contrast, and the terms do not cancel.
+function _pencil_capped_entropy(sources, factors, mean, pressure, density, middle)
+    prepared = map(HybridPlasmaPIC._PreparedRational, factors)
+    offset, reference = map(HybridPlasmaPIC._PreparedRational, (mean, inv(middle)))
+    nearest, total = HybridPlasmaPIC._boris_accuracy_mode(), HybridPlasmaPIC._ExactProductSum()
+    for I in eachindex(pressure, density)
+        values = HybridPlasmaPIC._cell_values(sources, I)
+        p, n = pressure[I], density[I]
+        function term(number)
+            heat = HybridPlasmaPIC._formula_dot(number, prepared, values) - number(offset)
+            return heat * (number(n) / number(p) - number(reference))
         end
+        HybridPlasmaPIC._add_short!(total, term, nearest)
     end
+    return HybridPlasmaPIC._exact_rational(total)
 end
 
 function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCappedHeat, context)
     f, g = model._candidate, model.g
     comm = g.fft.comm
     closure = model.physics.closure
-    pressure, density = parent(p), parent(f.n)
-    thermal = _pencil_capped_temperature!(heat, scratch, pressure, density, B, closure, g, context)
-    thermal === nothing && return nothing
-    temperature_scale, magnitude = thermal
-    quotient, channels, remaining, source = heat.quotient, heat.flux, heat.remaining, heat.source
-    zeroQ = zero(_PencilPressureQ)
-    _pencil_capped_gradient!(channels, scratch, heat, temperature_scale, magnitude, g, context)
-    local_largest =
-        _pencil_harmonic_flux!(channels, remaining, quotient, pressure, B, closure, g, context)
-    largest = _pencil_exact_sum(
-        comm,
-        context,
-        "capped flux scales",
-        "capped flux maxima",
-        ntuple(_ -> zeroQ, Val(6)),
-        (a, b) -> map(max, a, b),
-    ) do
-        local_largest
+    pressure, density, magnetic = parent(p), parent(f.n), map(parent, B)
+    T, Q, flux = eltype(pressure), HybridPlasmaPIC._exact_rational, heat.flux
+    temperature = _pencil_capped_temperature!(scratch, pressure, density, B, closure, g, context)
+    temperature === nothing && return nothing
+    gradient_unit = _pencil_capped_gradient!(flux, scratch, heat, temperature, g, context)
+    exponent = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped flux scale") do
+        _pencil_capped_flux_exponent(flux, pressure, density, gradient_unit, closure)
     end
+    exponent = MPI.Allreduce(exponent, max, comm)
+    # Without any derivative there is no flux.
+    exponent == -Inf && return nothing
+    flux_unit = HybridPlasmaPIC._exact_binary_scale(one(_PencilPressureQ), ceil(Int, exponent))
+    local_largest = HybridPlasmaPIC._mpi_collective_stage(comm, context, "harmonic heat flux") do
+        Prepared = HybridPlasmaPIC._PreparedRational
+        across = Q(closure.κ_perpendicular)
+        difference = Q(closure.κ_parallel) - across
+        unit = gradient_unit / flux_unit
+        law = (
+            across = Prepared(across * unit),
+            difference = iszero(difference) ? nothing : Prepared(difference * unit),
+            cap = Prepared(Q(closure.α)^2 / Q(closure.electron_mass) / flux_unit^2),
+        )
+        _pencil_limited_fluxes!(flux, pressure, density, magnetic, law)
+    end
+    largest = MPI.Allreduce(collect(local_largest), max, comm)
     all(iszero, largest) && return nothing
-    fill!(source, zeroQ)
-    for c in eachindex(heat.channels)
-        iszero(largest[c]) && continue
-        # An absent odd derivative can still carry a physical tensor flux
-        # component. It participates in the cap even though it has no divergence.
-        if heat.channels[c]
-            flux_scale = _pencil_heat_dyadic_scale(largest[c])
-            _pencil_capped_flux_channel!(
-                source,
-                remaining,
-                scratch,
-                channels[c],
-                flux_scale,
-                heat,
-                c,
-                g,
-                context,
-            )
+    # An odd derivative can be absent although the magnetic field turns a flux into its
+    # direction. That flux counts for the cap and has no divergence.
+    units = ntuple(Val(6)) do c
+        if heat.channels[c] && !iszero(largest[c])
+            flux_unit *
+            _pencil_capped_divergence!(flux[c], scratch, heat, c, largest[c], g, context)
         else
-            HybridPlasmaPIC._mpi_collective_stage(comm, context, "zero-symbol capped flux") do
-                for I in eachindex(remaining, channels[c])
-                    left = remaining[I] - channels[c][I]^2
-                    left >= 0 ||
-                        throw(ArgumentError("distributed heat flux exceeds its vector cap"))
-                    remaining[I] = left
-                end
-            end
+            fill!(flux[c], zero(T))
+            zero(_PencilPressureQ)
         end
     end
     local_sum = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat sum") do
-        sum(source; init = zeroQ)
+        sum(map((unit, row) -> unit * HybridPlasmaPIC._exact_float_sum(row), units, flux))
     end
     global_sum =
         _pencil_exact_scalar_sum(comm, context, "capped heat mean", "capped heat reduction") do
@@ -308,11 +323,7 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
         end
     mean = global_sum / g.count
     entropy = HybridPlasmaPIC._mpi_collective_stage(comm, context, "capped heat entropy") do
-        # Unrounded quotients would make the sum grow with the grid and every step. The terms
-        # cancel to second order in the temperature contrast, so keep 256 bits of each.
-        sum(eachindex(quotient); init = zeroQ) do I
-            HybridPlasmaPIC._round_significant((source[I] - mean) / quotient[I], 256)
-        end
+        _pencil_capped_entropy(flux, units, mean, pressure, density, temperature.middle)
     end
     total_entropy = _pencil_exact_scalar_sum(
         comm,
@@ -329,11 +340,12 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
     ) do
         total_entropy >= 0 ||
             throw(ArgumentError("projected distributed heat source decreases entropy"))
+        internal = Q(closure.γ) - 1
         (
-            laplacian = source,
-            mean = mean,
-            pressure_scale = HybridPlasmaPIC._exact_rational(closure.γ) - 1,
-            projected = local_sum - length(source) * mean,
+            sources = flux,
+            factors = map(unit -> internal * unit, units),
+            mean = internal * mean,
+            projected = local_sum - length(pressure) * mean,
             removed = local_sum,
             entropy = entropy,
         )

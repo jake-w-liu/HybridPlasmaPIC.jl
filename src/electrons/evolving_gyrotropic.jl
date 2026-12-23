@@ -234,24 +234,14 @@ end
     return rate
 end
 
-# The work of the exact tensor on the strain, `-P : ∇u`. Its denominator |B|² differs from
-# cell to cell, so an exact sum would need more digits with every cell and step. Each cell
-# therefore enters as a sum of two Float64 numbers, whose relative error is near 2^-100.
+# The work of the exact tensor on the strain, `-P : ∇u`. Its divisor |B|² differs from cell to
+# cell, so the sum takes a short value of each cell.
 @inline function _add_gyrotropic_strain_work!(total, perp, parallel, B, gradient, nearest)
     function work(number)
         aligned, compression = _gyrotropic_strains(number, B, gradient)
         return -(number(perp) * compression + (number(parallel) - number(perp)) * aligned)
     end
-    certified = nearest ? work(_BoundedNumber()) : _BOUNDED_UNDECIDED
-    parts = _bounded_decided(certified) ? certified.value : _rational_pair(work(_ExactNumber()))
-    foreach(part -> _add_product!(total, part, 1.0), parts)
-    return nothing
-end
-
-function _rational_pair(value::Rational{BigInt})
-    head = _from_exact(Float64, value)
-    isfinite(head) || throw(ArgumentError("gyrotropic strain work must be finite"))
-    return head, _from_exact(Float64, value - _exact_rational(head))
+    return _add_short!(total, work, nearest)
 end
 
 function _gyrotropic_force!(f::HybridFields{D,T}, B, perp, parallel, g) where {D,T}

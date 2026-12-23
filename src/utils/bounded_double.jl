@@ -140,3 +140,38 @@ end
 # Whether the exact value is certainly zero or negative.
 @inline _bounded_nonpositive(x::_BoundedDouble) =
     _bounded_exact_zero(x) || x.error < -x.value[1] * (1 - 0x1p-50)
+
+# Add the value of a formula to an exact sum, as two Float64 numbers with a relative error near
+# 2^-100. Values with different divisors would otherwise lengthen the sum with every term.
+@inline function _add_short!(total, formula::F, nearest::Bool) where {F}
+    certified = nearest ? formula(_BoundedNumber()) : _BOUNDED_UNDECIDED
+    parts = _bounded_decided(certified) ? certified.value : _rational_pair(formula(_ExactNumber()))
+    foreach(part -> _add_product!(total, part, 1.0), parts)
+    return nothing
+end
+
+function _rational_pair(value::Rational{BigInt})
+    head = _from_exact(Float64, value)
+    isfinite(head) || throw(ArgumentError("a term of a work or entropy sum must be finite"))
+    return head, _from_exact(Float64, value - _exact_rational(head))
+end
+
+# The square root of a nonnegative value, rounded up to the digits of T. It is a Float64 number,
+# or NaN where a bound of the value cannot decide it.
+@inline function _bounded_root_up(::Type{T}, x::_BoundedDouble) where {T<:Union{Float32,Float64}}
+    _bounded_exact_zero(x) && return 0.0
+    head = x.value[1]
+    _bounded_decided(x) && x.error < 0x1p-60 * head || return NaN
+    root = _dd_sqrt(x.value)
+    # The root of a relative change is smaller than the change itself.
+    bound = root[1] * (x.error / head + 0x1p-98)
+    unit = ldexp(1.0, exponent(root[1]))
+    function upward(value, rest)
+        sum, left = _eft_two_sum(value / unit, rest / unit)
+        rounded = T(sum)
+        enough = Float64(rounded) > sum || (Float64(rounded) == sum && left <= 0)
+        return enough ? rounded : nextfloat(rounded)
+    end
+    low, high = upward(root[1], root[2] - bound), upward(root[1], root[2] + bound)
+    return low == high ? unit * Float64(low) : NaN
+end

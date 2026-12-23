@@ -481,7 +481,7 @@ end
         (; closure = GYROTROPIC) => (
             "gyrotropic storage differs" => (st, _) -> edit(st, :work; gyrotropic = nothing),
             "gyrotropic work must match" =>
-                (st, _) -> edit(st, :work, :gyrotropic; aligned = exact),
+                (st, _) -> edit(st, :work, :gyrotropic; parallel_rate = small),
         ),
     )
         for (message, change!) in rows

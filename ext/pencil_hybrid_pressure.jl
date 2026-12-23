@@ -511,10 +511,11 @@ function _pencil_prepare_conduction(w, model, p, B, context)
         heat_scale = conductivity * scale
         laplacian = parent(scratch)
         mean = sum_laplacian / g.count
+        pressure_scale = (Q(closure.γ) - 1) * heat_scale
         (
-            laplacian = laplacian,
-            mean = mean,
-            pressure_scale = (Q(closure.γ) - 1) * heat_scale,
+            sources = (laplacian,),
+            factors = (pressure_scale,),
+            mean = pressure_scale * mean,
             projected = heat_scale * (local_sum - length(laplacian) * mean),
             removed = heat_scale * local_sum,
         )
@@ -588,7 +589,8 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
     Prepared, Sum = HybridPlasmaPIC._PreparedRational, HybridPlasmaPIC._ExactProductSum
     add!, nearest = HybridPlasmaPIC._add_product!, HybridPlasmaPIC._boris_accuracy_mode()
     ratio = Prepared(gamma)
-    diffusion = heat === nothing ? nothing : (Prepared(heat.pressure_scale), Prepared(heat.mean))
+    # The rate by conduction is the sum of each source times its factor, less the mean.
+    diffusion = heat === nothing ? nothing : (map(Prepared, heat.factors), Prepared(heat.mean))
     heating = sources === nothing ? nothing :
         Prepared((gamma - 1) * HybridPlasmaPIC._exact_rational(sources.η))
     compressed, advected, stored, squares, induced = Sum(), Sum(), Sum(), Sum(), Sum()
@@ -596,14 +598,14 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
     for I in eachindex(out)
         pressure, expansion = cells.pressure[I], cells.expansion[I]
         flow, gradient = at(cells.flow, I), at(cells.gradient, I)
-        laplacian = heat === nothing ? nothing : heat.laplacian[I]
+        conducted = heat === nothing ? nothing : map(source -> source[I], heat.sources)
         current = sources === nothing ? nothing : at(sources.current, I)
         value = HybridPlasmaPIC._round_once(T, nearest) do number
             rate = -(number(ratio) * number(pressure) * number(expansion))
             rate -= HybridPlasmaPIC._formula_dot(number, flow, gradient)
             if diffusion !== nothing
-                scale, mean = map(number, diffusion)
-                rate += scale * (number(laplacian) - mean)
+                factors, mean = diffusion
+                rate += HybridPlasmaPIC._formula_dot(number, factors, conducted) - number(mean)
             end
             current === nothing ? rate :
             rate + number(heating) * HybridPlasmaPIC._formula_dot(number, current, current)

@@ -93,3 +93,28 @@ end
     @test H._quotient_less(zero(T), one(T), nextfloat(zero(T)), floatmax(T))
     @test !H._quotient_less(floatmax(T), T(1 / 4), floatmax(T), T(1 / 2))
 end
+
+@testset "Roots are rounded up to the digits of $T" for T in (Float32, Float64)
+    rng, number = Xoshiro(8), H._BoundedNumber()
+    @test H._bounded_root_up(T, number(0.0)) === 0.0
+    for _ = 1:50
+        a, b = 1 + rand(rng), exp(randn(rng))
+        root = H._bounded_root_up(T, number(a) / number(b))
+        # It is the smallest number of T whose square is not smaller.
+        @test root == T(root)
+        @test Q(prevfloat(T(root)))^2 < Q(a) / Q(b) <= Q(root)^2
+    end
+    # No bound can tell whether an exact root has to be rounded up.
+    @test isnan(H._bounded_root_up(T, number(9.0) / number(4.0)))
+end
+
+@testset "Quotients enter a sum with a hundred bits" begin
+    values = [(1.0, 3.0), (-2.0, 7.0), (1e-320, 3.0), (5.0, 11.0)]
+    for nearest in (true, false)
+        total = H._ExactProductSum()
+        foreach(((a, b),) -> H._add_short!(total, n -> n(a) / n(b), nearest), values)
+        @test abs(H._exact_rational(total) - sum(((a, b),) -> Q(a) / Q(b), values)) <= 2.0^-100
+        @test ispow2(denominator(H._exact_rational(total)))
+    end
+    @test_throws "must be finite" H._add_short!(H._ExactProductSum(), n -> n(1e300) * n(1e300), true)
+end
