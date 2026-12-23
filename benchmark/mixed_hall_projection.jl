@@ -1,7 +1,8 @@
 # Time and allocation of the mixed Hall projection, of one RK4 advance of the field alone
 # and with electron pressure and conduction for prescribed moments, and of one PIC step
-# on the smaller grids. One rank also measures the serial projection and prints sampled
-# profiles of the current revision.
+# on the smaller grids: with isothermal electrons, and with conducting electrons whose field
+# step the error controller accepts. One rank also measures the serial projection and prints
+# sampled profiles of the current revision.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT \
 #       benchmark/mixed_hall_projection.jl REVISION
@@ -180,6 +181,25 @@ function measure(n, T, revision, comm)
                 advance_ions() = step!(sim, dt)
                 report(:pic_step, observe(advance_ions, comm))
                 profiled && smallest && show_profile(:pic_step, advance_ions)
+                heated = distributed_mixed_hall_pic(
+                    op,
+                    warm,
+                    thermal_ions(n, op.dx, T, comm),
+                    B;
+                    pressure,
+                    electron_inflow_pressure = (T(0.5), T(0.5)),
+                    electron_conductivity = conductivity,
+                    max_levels = 6,
+                    field_rtol = T(1e-3),
+                    pressure_rtol = T(1e-3),
+                )
+                controlled() = step!(heated, dt)
+                sample = observe(controlled, comm)
+                # The controller has divided the last field step into 2^level parts.
+                last_report = mixed_hall_pic_state(heated).report
+                level = last_report === nothing ? nothing : last_report.field.controller.level
+                report(:controlled_pic_step, (; sample..., level))
+                profiled && smallest && show_profile(:controlled_pic_step, controlled)
             end
         end
     end
