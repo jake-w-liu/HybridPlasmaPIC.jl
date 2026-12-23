@@ -1,5 +1,3 @@
-# Periodic Q1 moments integrate the same original free-space cloud. Image bands
-# are exact integer polynomials; no count-proportional image loop or fit exists.
 struct _GaugedCompositeSource
     total::Vector{_CompositeQ}
     particle::Vector{_CompositeQ}
@@ -15,90 +13,6 @@ struct _PeriodicCompositeTransport{D,T<:Union{Float32,Float64}}
     defect::Vector{NTuple{D,Vector{_CompositeQ}}}
     tiles_before::Vector{NTuple{D,BigInt}}
     tiles_after::Vector{NTuple{D,BigInt}}
-end
-function _pacc_choose(N::BigInt, k::Int)
-    result = one(BigInt)
-    for j = 1:k
-        result = div(result * (N - j + 1), j)
-    end
-    return result
-end
-function _pacc_axis_moments(
-    x::_CompositeQ,
-    lo::_CompositeQ,
-    hi::_CompositeQ,
-    a::_CompositeQ,
-    L::_CompositeQ,
-)
-    first = floor(BigInt, (lo - x - a) / L) + 1
-    last = ceil(BigInt, (hi - x + a) / L) - 1
-    result = fill(zero(_CompositeQ), 3)
-    if first <= last
-        cuts = BigInt[first, last+1]
-        for endpoint in (lo, hi), knot in (-a, zero(a), a)
-            cut = floor(BigInt, (knot - x + endpoint) / L) + 1
-            first < cut <= last && push!(cuts, cut)
-        end
-        sort!(unique!(cuts))
-        for band = 1:length(cuts)-1
-            origin, N = cuts[band], cuts[band+1] - cuts[band]
-            degree = Int(min(BigInt(3), N - 1))
-            values = NTuple{3,_CompositeQ}[]
-            for j = 0:degree
-                moment = _acc_moments(x + (origin + j) * L, lo, hi, a, L)
-                push!(values, (moment.interior..., moment.mass))
-            end
-            for order = 0:degree
-                coefficient = _pacc_choose(N, order + 1)
-                for c = 1:3
-                    result[c] += coefficient * values[1][c]
-                end
-                if order < degree
-                    differences = NTuple{3,_CompositeQ}[]
-                    for j = 1:(length(values)-1)
-                        left, right = values[j], values[j+1]
-                        push!(
-                            differences,
-                            (right[1] - left[1], right[2] - left[2], right[3] - left[3]),
-                        )
-                    end
-                    values = differences
-                end
-            end
-        end
-    end
-    all(>=(zero(_CompositeQ)), result) && result[1] + result[2] == result[3] && result[3] <= 1 ||
-        throw(ArgumentError("periodic composite axis moments lost positive mass"))
-    pair = (result[1], result[2])
-    return (interior = pair, full = pair, mass = result[3])
-end
-function _pacc_span(
-    mesh::CartesianAMRHierarchy{D},
-    x::NTuple{D,_CompositeQ},
-    widths::NTuple{D,_CompositeQ},
-) where {D}
-    intervals = ntuple(D) do d
-        L, a = _exact_rational(mesh.L[d]), widths[d]
-        if !mesh.periodic_axes[d]
-            # Grounded clamping and Neumann folding both stay in this support.
-            [(max(zero(_CompositeQ), x[d] - a), min(L, x[d] + a))]
-        elseif 2a >= L
-            [(zero(_CompositeQ), L)]
-        elseif x[d] - a < 0
-            [(zero(_CompositeQ), x[d] + a), (x[d] - a + L, L)]
-        elseif x[d] + a > L
-            [(x[d] - a, L), (zero(_CompositeQ), x[d] + a - L)]
-        else
-            [(x[d] - a, x[d] + a)]
-        end
-    end
-    leaves = Int[]
-    for I in CartesianIndices(ntuple(d -> length(intervals[d]), D))
-        lo = ntuple(d -> intervals[d][I[d]][1], D)
-        hi = ntuple(d -> intervals[d][I[d]][2], D)
-        append!(leaves, _camr_query(mesh, lo, hi))
-    end
-    return sort!(unique!(leaves))
 end
 function _acc_gauged_source(mesh, species, particle, background, neutrality, outward_flux)
     neutrality in (:require, :neutralize) ||
@@ -121,7 +35,32 @@ function _acc_gauged_source(mesh, species, particle, background, neutrality, out
     )
     return _GaugedCompositeSource(total, particle, bkg, density, charges.background, neutralizing)
 end
+# Whether a drift surely ends inside the box. The sum that is rounded once lies strictly between two
+# stored numbers only if the exact one does.
+@inline _pacc_stays_inside(old::T, half::T, dt::T, L::T) where {T<:Union{Float32,Float64}} =
+    _boris_accuracy_mode() && 0 < fma(dt, half, old) < L
+
+# The stored end of a drift minus the exact one.
+function _pacc_drift_defect(position::T, old::T, half::T, dt::T) where {T<:Union{Float32,Float64}}
+    total = _DyadicSum()
+    for (term, power) in (
+        _dyadic_product(_dyadic_parts(position)),
+        _dyadic_product(_dyadic_parts(-old)),
+        _dyadic_product(_dyadic_parts(-half), _dyadic_parts(dt)),
+    )
+        _dyadic_add!(total, term, power)
+    end
+    return _exact_rational(total)
+end
+
 function _pacc_transport_axis(old, half, dt, L, periodic)
+    if _pacc_stays_inside(old, half, dt, L)
+        position = periodic ? fma(dt, half, old) : _particle_coordinate(old, half, dt)
+        if 0 < position < L
+            lifted, defect = _exact_rational(position), _pacc_drift_defect(position, old, half, dt)
+            return (; wrapped = position, lifted, winding = zero(BigInt), defect)
+        end
+    end
     ideal = _particle_coordinate(_exact_rational(old), _exact_rational(half), _exact_rational(dt))
     periodic && return _periodic_represented_lift(ideal, L)
     0 < ideal < _exact_rational(L) ||
@@ -181,6 +120,9 @@ function _pacc_crossings(mesh::CartesianAMRHierarchy{D}, old_positions, new, win
     periodic_axes = mesh.periodic_axes
     tile_at(d, x) = periodic_axes[d] ? floor(BigInt, x / periods[d]) : zero(BigInt)
     for (s, ps) in enumerate(new), p in eachindex(ps.weight)
+        all(d -> iszero(winding[s][d][p]), 1:D) &&
+            _acc_stays(mesh, old_positions[s], ps.x, p) &&
+            continue
         x = ntuple(d -> _exact_rational(old_positions[s][d][p]), D)
         y = ntuple(d -> _exact_rational(ps.x[d][p]) + winding[s][d][p] * periods[d], D)
         x == y && continue

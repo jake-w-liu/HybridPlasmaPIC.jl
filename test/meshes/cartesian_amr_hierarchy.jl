@@ -103,6 +103,11 @@ end
         x = point()
         y = trial == 1 ? x : point()
         @test H._camr_locate(mesh, x) == only(filter(k -> inside(x, k), leaves))
+        # Stored numbers next to a side of a cell and on it.
+        for shift in (-1, 0, 1)
+            near = map(v -> nextfloat(Float64(v), shift), x)
+            @test H._camr_locate(mesh, near) == only(filter(k -> inside(Q.(near), k), leaves))
+        end
         @test H._camr_segment(mesh, x, y) == filter(k -> meets(x, y, k), leaves)
         lo, hi = min.(x, y), max.(x, y) .+ 1 // 8
         touching = filter(k -> all(lo .<= mesh.upper[k]) && all(hi .>= mesh.lower[k]), leaves)
@@ -111,7 +116,9 @@ end
         @test H._camr_query(mesh, lo, hi) == overlapping
     end
     corner = (Q(3), Q(3))
-    @test H._camr_locate(mesh, corner; trace = true) == last(leaves)
+    for x in (corner, Float64.(corner))
+        @test H._camr_locate(mesh, x; trace = true) == last(leaves)
+    end
     @test isempty(H._camr_query(mesh, corner .+ 1, corner .+ 2; closed = true))
     # On a torus, the neighbors of a cell also touch one of its images.
     torus = square(((0, (1, 1)),); periodic = true)

@@ -33,6 +33,44 @@ struct _AdaptiveQ1Electrode
     reaction::Vector{_CompositeQ}
     field_energy::_CompositeQ
 end
+
+# The Q1 operator in integers. The entries of its stencils have one common denominator, and so have
+# the shares by which a hanging vertex follows its masters. A product with integers thus needs no
+# common divisor until it is complete, and is then a multiple of 1/unit.
+struct _AcqIntegers
+    stencils::Vector{Matrix{BigInt}}
+    rows::Vector{Vector{Pair{Int,BigInt}}}
+    unit::BigInt
+end
+_acq_common_denominator(values) =
+    foldl((unit, x) -> lcm(unit, denominator(x)), values; init = BigInt(1))
+_acq_integer(x::_CompositeQ, unit::BigInt) = numerator(x) * div(unit, denominator(x))
+function _AcqIntegers(mesh, stencils)
+    entry = _acq_common_denominator(Iterators.flatten(stencils))
+    share = _acq_common_denominator(pair.second for row in mesh.rows for pair in row)
+    entries = [map(x -> _acq_integer(x, entry), stencil) for stencil in stencils]
+    rows = [[i => _acq_integer(x, share) for (i, x) in row] for row in mesh.rows]
+    return _AcqIntegers(entries, rows, entry * share^2)
+end
+
+# The integers of one product: the potential at the masters and at all vertices, and its product
+# with the operator at both.
+struct _AcqWork
+    potential::Vector{BigInt}
+    raw::Vector{BigInt}
+    image::Vector{BigInt}
+    product::Vector{BigInt}
+    term::BigInt
+end
+_acq_integer_vector(n) = [BigInt() for _ = 1:n]
+_AcqWork(mesh, potential = _acq_integer_vector(length(mesh.masters))) = _AcqWork(
+    potential,
+    _acq_integer_vector(length(mesh.vertices)),
+    _acq_integer_vector(length(mesh.vertices)),
+    _acq_integer_vector(length(mesh.masters)),
+    BigInt(),
+)
+
 struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
     mesh::M
     stencils::Vector{Matrix{_CompositeQ}}
@@ -42,6 +80,7 @@ struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
     electrode::Union{Nothing,_AdaptiveQ1Electrode}
     permittivity::C
     neumann_load::Union{Nothing,Vector{_CompositeQ}}
+    integers::_AcqIntegers
 
     function _AdaptiveQ1Data{M,C}(
         mesh::M,
@@ -52,6 +91,7 @@ struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
         electrode::Union{Nothing,_AdaptiveQ1Electrode},
         permittivity::C,
         neumann_load::Union{Nothing,Vector{_CompositeQ}},
+        integers::_AcqIntegers,
     ) where {M,C<:_AcqMaterialCoefficients}
         return new{M,C}(
             mesh,
@@ -62,6 +102,7 @@ struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
             electrode,
             permittivity,
             neumann_load,
+            integers,
         )
     end
 end
@@ -74,6 +115,7 @@ function _AdaptiveQ1Data(
     electrode::Union{Nothing,_AdaptiveQ1Electrode},
     permittivity::C,
     neumann_load::Union{Nothing,Vector{_CompositeQ}},
+    integers::_AcqIntegers,
 ) where {M,C<:_AcqMaterialCoefficients}
     return _AdaptiveQ1Data{M,C}(
         mesh,
@@ -84,6 +126,7 @@ function _AdaptiveQ1Data(
         electrode,
         permittivity,
         neumann_load,
+        integers,
     )
 end
 _acq_max(a) = maximum(abs, a; init = zero(_CompositeQ))
@@ -439,8 +482,9 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
     end
     all(>(zero(_CompositeQ)), diagonal) ||
         throw(ArgumentError("composite free Q1 diagonal is not positive"))
+    integers = _AcqIntegers(mesh, stencils)
     electrode =
-        _acq_electrode(mesh, stencils, stencil_index, gradient, corners, material !== nothing)
+        _acq_electrode(mesh, integers, stencil_index, gradient, corners, material !== nothing)
     return _AdaptiveQ1Data(
         mesh,
         stencils,
@@ -450,6 +494,7 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
         electrode,
         coefficients,
         _acq_neumann_load(mesh, flux),
+        integers,
     )
 end
 function _acq_validate(data, mesh, gradient, corners = nothing, material = nothing, flux = nothing)
@@ -461,6 +506,10 @@ function _acq_validate(data, mesh, gradient, corners = nothing, material = nothi
         isequal(data.permittivity, expected.permittivity) &&
         isequal(data.neumann_load, expected.neumann_load) &&
         data.scale == expected.scale &&
+        all(
+            name -> isequal(getfield(data.integers, name), getfield(expected.integers, name)),
+            fieldnames(_AcqIntegers),
+        ) &&
         _acq_same_electrode(data.electrode, expected.electrode) ||
         throw(ArgumentError("composite original Q1 operator cache changed"))
     return nothing
@@ -487,32 +536,38 @@ function _acq_raw_potential(data::_AdaptiveQ1Data, phi)
     data.electrode === nothing || map!(+, raw, raw, data.electrode.raw)
     return raw
 end
-function _acq_apply(mesh, stencils, stencil_index, u)
-    length(u) == length(mesh.masters) ||
-        throw(DimensionMismatch("composite master operand length differs"))
-    raw = _acq_expand(mesh, u)
-    out = fill(zero(_CompositeQ), length(mesh.masters))
-    for k in eachindex(stencil_index)
-        stencil = stencils[stencil_index[k]]
-        vertices = mesh.corners[k]
-        for (a, v) in enumerate(vertices)
-            value = sum(
-                b -> stencil[a, b] * raw[vertices[b]],
-                eachindex(vertices);
-                init = zero(_CompositeQ),
-            )
-            for (master, coefficient) in mesh.rows[v]
-                out[master] += coefficient * value
-            end
+# Multiply `work.potential` by the operator.
+function _acq_multiply!(work::_AcqWork, mesh, integers::_AcqIntegers, stencil_index)
+    mpz = Base.GMP.MPZ
+    (; potential, raw, image, product, term) = work
+    foreach(values -> foreach(x -> mpz.set_si!(x, 0), values), (raw, image, product))
+    for (value, row) in zip(raw, integers.rows), (master, share) in row
+        mpz.add!(value, mpz.mul!(term, potential[master], share))
+    end
+    for (stencil, vertices) in zip(stencil_index, mesh.corners)
+        entries = integers.stencils[stencil]
+        for (b, w) in enumerate(vertices), (a, v) in enumerate(vertices)
+            mpz.add!(image[v], mpz.mul!(term, raw[w], entries[a, b]))
         end
     end
-    return out
+    for (value, row) in zip(image, integers.rows), (master, share) in row
+        mpz.add!(product[master], mpz.mul!(term, value, share))
+    end
+    return product
 end
-_acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.stencils, data.stencil_index, u)
+function _acq_apply(mesh, integers::_AcqIntegers, stencil_index, u)
+    length(u) == length(mesh.masters) ||
+        throw(DimensionMismatch("composite master operand length differs"))
+    potential, common = _common_integers(u)
+    product = _acq_multiply!(_AcqWork(mesh, potential), mesh, integers, stencil_index)
+    unit = integers.unit * common
+    return [iszero(x) ? zero(_CompositeQ) : x // unit for x in product]
+end
+_acq_apply(data::_AdaptiveQ1Data, u) = _acq_apply(data.mesh, data.integers, data.stencil_index, u)
 
 function _acq_electrode(
     mesh::CartesianAMRHierarchy{D},
-    stencils,
+    integers,
     stencil_index,
     gradient,
     ::Nothing,
@@ -522,7 +577,7 @@ function _acq_electrode(
     slope = map(_exact_rational, gradient)
     voltage(point) = sum(d -> slope[d] * point[d], 1:D)
     energy = dielectric ? nothing : prod(_exact_rational, mesh.L) * sum(abs2, slope) / 2
-    return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
+    return _acq_electrode_lift(mesh, integers, stencil_index, voltage, energy)
 end
 
 @inline _acq_corner_value(value::Tuple{_CompositeQ}, ::Tuple{}) = only(value)
@@ -538,7 +593,7 @@ end
 
 function _acq_electrode(
     mesh::CartesianAMRHierarchy{D},
-    stencils,
+    integers,
     stencil_index,
     _,
     corners::Tuple,
@@ -555,10 +610,10 @@ function _acq_electrode(
         box = _acq_element(ntuple(_ -> zero(_CompositeQ), D), lengths)
         sum(values[a] * box[a, b] * values[b] for a in eachindex(values), b in eachindex(values)) / 2
     end
-    return _acq_electrode_lift(mesh, stencils, stencil_index, voltage, energy)
+    return _acq_electrode_lift(mesh, integers, stencil_index, voltage, energy)
 end
 
-function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_energy)
+function _acq_electrode_lift(mesh, integers, stencil_index, voltage, vacuum_energy)
     dielectric = vacuum_energy === nothing
     trace = map(voltage, mesh.vertices)
     master = trace[mesh.masters]
@@ -587,7 +642,7 @@ function _acq_electrode_lift(mesh, stencils, stencil_index, voltage, vacuum_ener
         raw == trace
     end
     valid_trace || throw(ArgumentError("electrode voltage violates a composite constraint"))
-    reaction = _acq_apply(mesh, stencils, stencil_index, master)
+    reaction = _acq_apply(mesh, integers, stencil_index, master)
     dielectric ||
         all(i -> iszero(reaction[i]), mesh.free) ||
         throw(ArgumentError("electrode voltage is not discrete harmonic"))
@@ -613,26 +668,51 @@ function _acq_electrode_energy(data, phi, source)
     # Only conductor entries of the dielectric lift are nonzero.
     return -_acq_electrode_pairing(data.electrode, reaction)
 end
-_acq_free_apply(data, phi) = _acq_apply(data, _acq_master_potential(data.mesh, phi))[data.mesh.free]
+
+# The scaled free block of the operator for vectors of stored numbers. It rounds each exact entry
+# of a product once.
 struct _AdaptiveQ1Operator{T,O}
     data::O
+    work::_AcqWork
+    factor::_PreparedFactor
+    nearest::Bool
 end
-struct _AdaptiveQ1Jacobi{T,O}
-    data::O
+function _AdaptiveQ1Operator(::Type{T}, data::O) where {T,O<:_AdaptiveQ1Data}
+    factor = _PreparedFactor(inv(data.integers.unit * data.scale))
+    return _AdaptiveQ1Operator{T,O}(data, _AcqWork(data.mesh), factor, _boris_accuracy_mode())
 end
+# The inverse of the scaled diagonal.
+struct _AdaptiveQ1Jacobi{T}
+    quotients::Vector{_PreparedRational}
+    nearest::Bool
+end
+_AdaptiveQ1Jacobi(::Type{T}, data::_AdaptiveQ1Data) where {T} = _AdaptiveQ1Jacobi{T}(
+    map(x -> _PreparedRational(data.scale / x), data.diagonal),
+    _boris_accuracy_mode(),
+)
 Base.size(A::_AdaptiveQ1Operator) = (length(A.data.diagonal), length(A.data.diagonal))
 Base.eltype(::_AdaptiveQ1Operator{T}) where {T} = T
 function LinearAlgebra.mul!(out::Vector{T}, A::_AdaptiveQ1Operator{T}, input::Vector{T}) where {T}
-    value = _acq_free_apply(A.data, input)
-    for i in eachindex(out)
-        out[i] = _from_exact(T, value[i] / A.data.scale)
+    (; data, work, factor, nearest) = A
+    mesh, parts = data.mesh, map(_dyadic_parts, input)
+    # The input in integers times its least power of two.
+    power = minimum(part -> iszero(part[1]) ? typemax(Int) : part[2], parts; init = typemax(Int))
+    for (master, (integer, exponent)) in zip(mesh.free, parts)
+        _set_int64!(work.potential[master], integer)
+        iszero(integer) || Base.GMP.MPZ.mul_2exp!(work.potential[master], exponent - power)
+    end
+    power == typemax(Int) && (power = 0)
+    product = _acq_multiply!(work, mesh, data.integers, data.stencil_index)
+    for (i, master) in enumerate(mesh.free)
+        out[i] = _round_product(T, product[master], factor, power, nearest, work.term)
         isfinite(out[i]) || throw(ArgumentError("composite Q1 matvec exceeds represented range"))
     end
     return out
 end
 function LinearAlgebra.mul!(out::Vector{T}, A::_AdaptiveQ1Jacobi{T}, input::Vector{T}) where {T}
     for i in eachindex(out)
-        out[i] = _from_exact(T, _exact_rational(input[i]) * A.data.scale / A.data.diagonal[i])
+        x, quotient = input[i], A.quotients[i]
+        out[i] = _round_once(number -> number(x) * number(quotient), T, A.nearest)
         isfinite(out[i]) ||
             throw(ArgumentError("composite Q1 preconditioner exceeds represented range"))
     end
@@ -679,8 +759,7 @@ function _acq_solve(
     all(isfinite, rhs) ||
         throw(ArgumentError("composite Q1 scaled source exceeds represented range"))
     solver = _ConjugateGradients(T, n; preconditioned = true)
-    operator = _AdaptiveQ1Operator{T,typeof(data)}(data)
-    jacobi = _AdaptiveQ1Jacobi{T,typeof(data)}(data)
+    operator, jacobi = _AdaptiveQ1Operator(T, data), _AdaptiveQ1Jacobi(T, data)
     phi =
         _conjugate_gradients!(solver, operator, rhs; M = jacobi, atol = scaled, itmax = iterations)
     all(isfinite, phi) || throw(ArgumentError("composite Q1 potential is nonfinite"))
@@ -796,12 +875,24 @@ function _acq_box_field(
     return ntuple(c -> total[c] / volume, 3)
 end
 function _acq_means(data::_AdaptiveQ1Data, mesh::CartesianAMRHierarchy{D,T}, phi) where {D,T}
-    raw = _acq_raw_potential(data, phi)
-    out = ntuple(_ -> Vector{T}(undef, length(mesh.addresses)), 3)
-    for k in eachindex(mesh.addresses)
-        mean = _acq_field(mesh, raw, k, ntuple(d -> (mesh.lower[k][d] + mesh.upper[k][d]) / 2, D))
-        for c = 1:3
-            out[c][k] = _from_exact(T, mean[c])
+    mpz = Base.GMP.MPZ
+    raw, common = _common_integers(_acq_raw_potential(data, phi))
+    out = ntuple(_ -> zeros(T, length(mesh.addresses)), 3)
+    bits, nearest = _camr_bits(Val(D)), _boris_accuracy_mode()
+    total, lead = BigInt(), BigInt()
+    # The mean field is the one at the center of a leaf, where all edges along an axis count alike.
+    factors = Dict{Int,NTuple{D,_PreparedFactor}}()
+    for (k, (level, _)) in enumerate(mesh.addresses)
+        factor = get!(factors, level) do
+            widths = map(-, mesh.upper[k], mesh.lower[k])
+            map(h -> _PreparedFactor(-1 / (h * (common << (D - 1)))), widths)
+        end
+        for c = 1:D
+            mpz.set_si!(total, 0)
+            for (bit, vertex) in zip(bits, mesh.corners[k])
+                iszero(bit[c]) ? mpz.sub!(total, raw[vertex]) : mpz.add!(total, raw[vertex])
+            end
+            out[c][k] = _round_product(T, total, factor[c], 0, nearest, lead)
             isfinite(out[c][k]) ||
                 throw(ArgumentError("composite mean electric field exceeds represented range"))
         end

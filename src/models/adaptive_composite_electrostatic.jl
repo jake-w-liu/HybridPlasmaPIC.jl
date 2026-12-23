@@ -608,7 +608,7 @@ function _ace_values(mesh::CartesianAMRHierarchy{D,T}, species, factors) where {
         for p in eachindex(ps.weight)
             all(d -> isfinite(ps.x[d][p]), 1:D) ||
                 throw(ArgumentError("adaptive composite position is nonfinite"))
-            _camr_locate(mesh, ntuple(d -> _exact_rational(ps.x[d][p]), D))
+            _camr_locate(mesh, ntuple(d -> ps.x[d][p], Val(D)))
         end
     end
     return nothing
@@ -656,6 +656,8 @@ end
 function _ace_operator_arrays!(arrays, operator)
     push!(arrays, operator.stencils, operator.stencil_index, operator.diagonal)
     append!(arrays, operator.stencils)
+    push!(arrays, operator.integers.stencils, operator.integers.rows)
+    append!(arrays, operator.integers.stencils, operator.integers.rows)
     operator.permittivity === nothing || push!(arrays, operator.permittivity)
     operator.neumann_load === nothing || push!(arrays, operator.neumann_load)
     electrode = operator.electrode
@@ -1721,6 +1723,127 @@ function init!(st::AdaptiveCompositeElectrostaticPIC{D,T}, species::AbstractVect
         _ace_release(st)
     end
 end
+# Exact sums over half a kick of all particles. For each axis, `momentum` adds up the charge times
+# the sum of the velocities before and after it, and `work` the same times the field of the cloud in
+# integers.
+struct _AceKickSums
+    work::NTuple{3,_DyadicSum}
+    momentum::NTuple{3,_DyadicSum}
+    velocity::BigInt
+    term::BigInt
+end
+_AceKickSums() = _AceKickSums(
+    ntuple(_ -> _DyadicSum(), Val(3)),
+    ntuple(_ -> _DyadicSum(), Val(3)),
+    BigInt(),
+    BigInt(),
+)
+
+function _ace_add_kick!(sums::_AceKickSums, ps, p, before, after, field::NTuple{D,BigInt}) where {D}
+    mpz = Base.GMP.MPZ
+    (; work, momentum, velocity, term) = sums
+    charge, weight, power = _yee_charge_power(ps, p)
+    (iszero(charge) || iszero(weight)) && return nothing
+    for c = 1:3
+        (a, m), (b, n) = _odd_power(before[c]), _odd_power(after[c])
+        shift = iszero(a) ? n : iszero(b) ? m : min(m, n)
+        mpz.mul_2exp!(_set_int64!(velocity, a), iszero(a) ? 0 : m - shift)
+        mpz.mul_2exp!(_set_int64!(term, b), iszero(b) ? 0 : n - shift)
+        mpz.add!(velocity, term)
+        _mul_int64!(velocity, velocity, charge)
+        _mul_int64!(velocity, velocity, weight)
+        c <= D && _dyadic_add!(work[c], mpz.mul!(term, field[c], velocity), power + shift)
+        _dyadic_add!(momentum[c], velocity, power + shift)
+    end
+    return nothing
+end
+
+# Half a kick in the mean field of the cloud in `gather` plus a uniform one, rounded once.
+@inline function _ace_half_kick(gather, v, factor, half, uniform, nearest)
+    if nearest
+        field = map((mean, added) -> mean + added.bounded, _acc_bounded_field(gather), uniform)
+        magnetic = ntuple(_ -> _BOUNDED_ZERO, Val(3))
+        kicked = _boris_certified_kick(v, field, magnetic, factor.bounded, half.bounded)
+        kicked === nothing || return kicked
+    end
+    exact = map((mean, added) -> mean + added.exact, _acc_exact_field(gather), uniform)
+    zeros = ntuple(_ -> zero(_CompositeQ), Val(3))
+    return _yee_particle_half_kick(v, exact, zeros, factor.exact, half.exact)
+end
+
+@noinline function _ace_kick_population!(
+    ps,
+    name::String,
+    gather::_CompositeGather{D},
+    sums::_AceKickSums,
+    factor::_PreparedRational,
+    half::_PreparedRational,
+    uniform::NTuple{3,_PreparedRational},
+) where {D}
+    nearest = _boris_accuracy_mode()
+    for p in eachindex(ps.weight)
+        _acc_gather!(gather, ntuple(d -> ps.x[d][p], Val(D)))
+        before = ntuple(c -> ps.v[c][p], Val(3))
+        after = _ace_half_kick(gather, before, factor, half, uniform, nearest)
+        all(isfinite, after) || throw(ArgumentError("adaptive composite $name kick is nonfinite"))
+        _ace_add_kick!(sums, ps, p, before, after, gather.field)
+        foreach(ps.v, after) do v, value
+            v[p] = value
+        end
+    end
+    return nothing
+end
+
+# Kick all particles for the time `half` in the mean field of their clouds plus a uniform one.
+# Return the exact work: half the charge times the field times the sum of both velocities, times
+# `half`.
+function _ace_half_kicks!(
+    species,
+    name,
+    mesh::CartesianAMRHierarchy{D},
+    potential,
+    clouds,
+    factors,
+    half,
+    uniform,
+) where {D}
+    positions = ntuple(d -> [ps.x[d] for ps in species], Val(D))
+    gather = _CompositeGather(mesh, potential, clouds, positions)
+    sums, added = _AceKickSums(), map(_PreparedRational, uniform)
+    for (ps, factor) in zip(species, factors)
+        prepared = _PreparedRational(factor), _PreparedRational(half)
+        _ace_kick_population!(ps, name, gather, sums, prepared..., added)
+    end
+    cloud_work = sum(d -> _exact_rational(sums.work[d]) * gather.scale[d].exact, 1:D)
+    return half / 2 * (cloud_work + sum(map(*, map(_exact_rational, sums.momentum), uniform)))
+end
+
+# Drift the particles of population `s` for the time `tau`, and note periods and rounding in
+# `transport`.
+function _ace_drift!(ps, transport, s, mesh::CartesianAMRHierarchy{D}, tau) where {D}
+    ideal(x, v) = _exact_rational(x) + _exact_rational(tau) * _exact_rational(v)
+    for p in eachindex(ps.weight)
+        old, half = ntuple(d -> ps.x[d][p], Val(D)), ntuple(d -> ps.v[d][p], Val(D))
+        if transport === nothing
+            all(d -> _pacc_stays_inside(old[d], half[d], tau, mesh.L[d]), 1:D) ||
+                _camr_locate(mesh, map(ideal, old, half))
+            foreach(ps.x, old, half) do x, start, v
+                x[p] = _particle_coordinate(start, v, tau)
+            end
+        else
+            for d = 1:D
+                represented =
+                    _pacc_transport_axis(old[d], half[d], tau, mesh.L[d], mesh.periodic_axes[d])
+                ps.x[d][p] = represented.wrapped
+                transport.half_velocity[s][d][p] = half[d]
+                transport.winding[s][d][p] = represented.winding
+                transport.defect[s][d][p] = represented.defect
+            end
+        end
+    end
+    return nothing
+end
+
 function step!(
     st::AdaptiveCompositeElectrostaticPIC{D,T},
     species::AbstractVector,
@@ -1742,88 +1865,24 @@ function step!(
         old === nothing && throw(ArgumentError("call init! before adaptive composite stepping"))
         private = _ace_copy(old.species, Val(D), T)
         raw = _acq_raw_potential(old.operator, old.phi)
-        half, work = _exact_rational(tau) / 2, zero(_CompositeQ)
+        half = _exact_rational(tau) / 2
         factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in old.species]
         transport = _ace_carries_transport(st) ? _pacc_transport(old.species, Val(D), T) : nothing
-        # The cloud has unit mass, so the uniform harmonic field adds exactly
-        # q w E_h to each kick; W_F then contains its actual kick power.
         harmonic = _ace_harmonic_active(st)
         interval = _ace_harmonic_window(st.harmonic_field, st.step, tau)
         first_harmonic = _ace_harmonic_pad(interval.first)
         second_harmonic = _ace_harmonic_pad(interval.second)
-        for (s, (before, after, factor)) in enumerate(zip(old.species, private, factors)),
-            p in eachindex(before.weight)
-
-            x = ntuple(d -> _exact_rational(before.x[d][p]), D)
-            gathered = _acc_gather(old.mesh, raw, x, st.clouds)
-            field = harmonic ? map(+, gathered, first_harmonic) : gathered
-            v0 = ntuple(c -> before.v[c][p], 3)
-            vhalf =
-                _yee_particle_half_kick(v0, field, ntuple(_ -> zero(_CompositeQ), 3), factor, half)
-            all(isfinite, vhalf) ||
-                throw(ArgumentError("adaptive composite first kick is nonfinite"))
-            if transport !== nothing
-                for d = 1:D
-                    represented = _pacc_transport_axis(
-                        before.x[d][p],
-                        vhalf[d],
-                        tau,
-                        old.mesh.L[d],
-                        old.mesh.periodic_axes[d],
-                    )
-                    after.x[d][p] = represented.wrapped
-                    transport.half_velocity[s][d][p] = vhalf[d]
-                    transport.winding[s][d][p] = represented.winding
-                    transport.defect[s][d][p] = represented.defect
-                end
-            else
-                exact = ntuple(d -> x[d] + _exact_rational(tau) * _exact_rational(vhalf[d]), D)
-                _camr_locate(old.mesh, exact)
-                for d = 1:D
-                    after.x[d][p] = _particle_coordinate(before.x[d][p], vhalf[d], tau)
-                end
-            end
-            charge = _yee_macrocharge(before, p, Val(true))
-            for c = 1:3
-                after.v[c][p] = vhalf[c]
-                work +=
-                    charge *
-                    half *
-                    field[c] *
-                    (_exact_rational(v0[c]) + _exact_rational(vhalf[c])) / 2
-            end
+        kick!(name, potential, uniform) =
+            _ace_half_kicks!(private, name, old.mesh, potential, st.clouds, factors, half, uniform)
+        work = kick!("first", raw, first_harmonic)
+        for (s, ps) in enumerate(private)
+            _ace_drift!(ps, transport, s, old.mesh, tau)
         end
         # The final kick changes only velocity, so the exact endpoint source
         # remains valid for work and the fresh original-operator receipt check.
         endpoint, newsource = _ace_physical(st, old.mesh, private; operator = old.operator)
         rawnew = _acq_raw_potential(endpoint.operator, endpoint.phi)
-        for (after, factor) in zip(private, factors), p in eachindex(after.weight)
-            gathered = _acc_gather(
-                old.mesh,
-                rawnew,
-                ntuple(d -> _exact_rational(after.x[d][p]), D),
-                st.clouds,
-            )
-            field = harmonic ? map(+, gathered, second_harmonic) : gathered
-            halfv = ntuple(c -> after.v[c][p], 3)
-            v1 = _yee_particle_half_kick(
-                halfv,
-                field,
-                ntuple(_ -> zero(_CompositeQ), 3),
-                factor,
-                half,
-            )
-            all(isfinite, v1) || throw(ArgumentError("adaptive composite final kick is nonfinite"))
-            charge = _yee_macrocharge(after, p, Val(true))
-            for c = 1:3
-                work +=
-                    charge *
-                    half *
-                    field[c] *
-                    (_exact_rational(halfv[c]) + _exact_rational(v1[c])) / 2
-                after.v[c][p] = v1[c]
-            end
-        end
+        work += kick!("final", rawnew, second_harmonic)
         _ace_values(old.mesh, private, st._factors)
         u0, u1 =
             _acq_master_potential(old.mesh, old.phi), _acq_master_potential(old.mesh, endpoint.phi)

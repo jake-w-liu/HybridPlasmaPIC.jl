@@ -128,6 +128,56 @@ _PreparedRational(x::Rational{BigInt}) = _PreparedRational(x, _bounded(x))
 @inline (::_ExactNumber)(x::_PreparedRational) = x.exact
 @inline (::_BoundedNumber)(x::_PreparedRational) = x.bounded
 
+# A rational factor of long integers, which can lie outside the range of Float64. `bounded` holds
+# its certified value over 2^power, which is near one.
+struct _PreparedFactor
+    exact::Rational{BigInt}
+    bounded::_BoundedDouble
+    power::Int
+end
+function _PreparedFactor(x::Rational{BigInt})
+    power = ndigits(numerator(x); base = 2) - ndigits(denominator(x); base = 2)
+    return _PreparedFactor(x, _bounded(_exact_binary_scale(x, -power)), power)
+end
+
+@inline function _bounded_shift(x::_BoundedDouble, power::Int)
+    _bounded_exact_zero(x) && return x
+    head = ldexp(x.value[1], power)
+    _bounded_decided(x) && !iszero(head) && _bounded_range(head) || return _BOUNDED_UNDECIDED
+    # A bound can lose digits below the normal range.
+    return _BoundedDouble((head, ldexp(x.value[2], power)), ldexp(x.error, power) + 0x1p-1000)
+end
+
+# The certified product of an integer, a factor and 2^power. It takes the leading 120 bits of the
+# integer, and the bound covers the rest. `lead` is overwritten.
+function _bounded_product(x::BigInt, factor::_PreparedFactor, power::Int, lead::BigInt)
+    iszero(x) && return _BOUNDED_ZERO
+    dropped = max(Base.GMP.MPZ.sizeinbase(x, 2) - 120, 0)
+    integer = Base.GMP.MPZ.fdiv_q_2exp!(lead, x, dropped) % Int128
+    head = Float64(integer)
+    rest = integer - Int128(head)
+    low = Float64(rest)
+    error = Float64(abs(rest - Int128(low)) + (dropped > 0))
+    product = _bounded_mul(_BoundedDouble((head, low), error), factor.bounded)
+    return _bounded_shift(product, dropped + factor.power + power)
+end
+
+# The same product, rounded once to T or infinite outside the range of T.
+function _round_product(
+    ::Type{T},
+    x::BigInt,
+    factor::_PreparedFactor,
+    power::Int,
+    nearest::Bool,
+    lead::BigInt,
+) where {T<:Union{Float32,Float64}}
+    if nearest
+        value, certain = _bounded_round(T, _bounded_product(x, factor, power, lead))
+        certain && isfinite(value) && (!iszero(value) || iszero(x)) && return value
+    end
+    return _from_exact(T, _exact_binary_scale(x * factor.exact, power))
+end
+
 # The exact values of a formula, each rounded once to T or infinite outside the range of T.
 # `nearest` tells that the processor rounds to nearest and keeps subnormal numbers, as
 # `_boris_accuracy_mode()` does.

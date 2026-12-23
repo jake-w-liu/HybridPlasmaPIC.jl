@@ -204,8 +204,10 @@ end
 
 @testset "A failed solve, a lost range and a changed operator are refused" begin
     mesh, insulated = square(), square(; neumann = true)
-    data, thin, changed = operator(mesh), operator(mesh, 1 // 1000), operator(mesh)
+    data, thin = operator(mesh), operator(mesh, 1 // 1000)
+    changed, altered = operator(mesh), operator(mesh)
     changed.diagonal[1] += 1
+    altered.integers.stencils[1][1] += 1
     source = load(_ -> 1, mesh)
     solve(charge, on = data; rtol = 0.0, atol = 1.0, maxiter = 0) =
         () -> H._acq_solve(on, charge, rtol, atol, maxiter)
@@ -230,6 +232,7 @@ end
         "free potential length differs" => () -> H._acq_raw_potential(mesh, [1.0]),
         "mesh binding changed" => () -> H._acq_validate(data, square(), (0, 0)),
         "operator cache changed" => () -> H._acq_validate(changed, mesh, (0, 0)),
+        "operator cache changed" => () -> H._acq_validate(altered, mesh, (0, 0)),
     )
     @test H._acq_validate(data, mesh, (0, 0)) === nothing
 end

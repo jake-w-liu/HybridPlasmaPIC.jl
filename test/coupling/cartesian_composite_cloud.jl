@@ -106,7 +106,11 @@ end
             full, inside = full .+ charge * means[1], inside .+ charge * means[2]
             strata = strata .+ charge * prod.(Iterators.product(shares.(sides, x, widths)...))
             force = ntuple(d -> d <= D ? -sum(raw .* means[3][d]) : 0, 3)
-            @test H._acc_gather(mesh, raw, x, clouds) == force
+            gather = H._CompositeGather(mesh, raw, clouds, map(v -> [[v]], x))
+            H._acc_gather!(gather, x)
+            @test H._acc_exact_field(gather) == force
+            rounded = map(E -> H._bounded_round(Float64, E), H._acc_bounded_field(gather))
+            @test rounded == map(E -> (Float64(E), true), force)
         end
         result = H._acc_particle_vectors(mesh, species, clouds)
         @test result.particle == condense(full)

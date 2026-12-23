@@ -85,6 +85,28 @@ end
     @test H._implicit_pic_mean_value(floatmax(T), floatmax(T)) === floatmax(T)
 end
 
+@testset "Long integers times a factor are rounded once, $T" for T in (Float32, Float64)
+    rng, lead, sure = Xoshiro(10), BigInt(), 0
+    # The integers have up to 300 digits of base two. Powers of two bring their products with
+    # factors far below the range of T close to one, or below or above that range.
+    for _ = 1:60, shift in (0, -140, 140, -1060, 1060)
+        x = rand(rng, (-1, 1)) * rand(rng, big(0):(big(2)^rand(rng, (3, 60, 119, 121, 300))))
+        exact = big(rand(rng, 1:1000)) // (3 * big(2)^1500)
+        factor = H._PreparedFactor(exact)
+        power = 1500 + shift - ndigits(x; base = 2)
+        product = H._bounded_product(x, factor, power, lead)
+        value = x * exact * Q(2)^power
+        H._bounded_decided(product) &&
+            @test abs(exactly(product) - value) <= Q(product.error)
+        sure += H._bounded_decided(product)
+        for nearest in (true, false)
+            @test H._round_product(T, x, factor, power, nearest, lead) === T(value)
+        end
+    end
+    # Only the products beyond 2^±900 are left to the exact numbers.
+    @test sure >= 180
+end
+
 @testset "Quotients are ordered by their exact values, $T" for T in (Float32, Float64)
     rng, equal = Xoshiro(7), 0
     for _ = 1:200

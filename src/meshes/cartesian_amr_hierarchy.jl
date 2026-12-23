@@ -307,38 +307,45 @@ function _camr_query_data(
 end
 _camr_query(mesh, lo, hi; closed = false) =
     _camr_query_data(mesh.nbase, mesh.L, mesh.refined, mesh.leaf_index, lo, hi; closed)
-function _camr_locate(mesh::CartesianAMRHierarchy{D}, x; trace = false) where {D}
-    all(
-        d ->
-            trace ? 0 <= x[d] <= _exact_rational(mesh.L[d]) :
-            (
-                mesh.periodic_axes[d] ? 0 <= x[d] < _exact_rational(mesh.L[d]) :
-                0 < x[d] < _exact_rational(mesh.L[d])
-            ),
-        1:D,
-    ) || throw(ArgumentError("Cartesian point is outside its admitted physical box"))
-    index = ntuple(
-        d -> min(mesh.nbase[d], floor(Int, x[d] * mesh.nbase[d] / _exact_rational(mesh.L[d])) + 1),
-        D,
-    )
-    a = (0, index)
-    while haskey(mesh.refined, a)
-        level = Base.checked_add(a[1], 1)
-        parent_index = a[2]
-        a = (
-            level,
-            ntuple(
-                d -> begin
-                    base = Base.checked_mul(2, parent_index[d])
-                    midpoint =
-                        _exact_rational(mesh.L[d]) * (base - 1) / (BigInt(mesh.nbase[d]) << level)
-                    x[d] < midpoint ? base - 1 : base
-                end,
-                D,
-            ),
-        )
+# The finest level of the cells.
+_camr_depth(mesh::CartesianAMRHierarchy) =
+    isempty(mesh.refinements) ? 0 : mesh.refinements[end][1] + 1
+
+# The cell of the finest level, counted from zero, that holds a place on one axis. A place on an
+# edge belongs to the cell above it, and the upper side of the box to the last cell.
+function _camr_fine_cell(mesh, d, depth, x)
+    cells = mesh.nbase[d] << depth
+    return min(cells - 1, floor(Int, x * cells / _exact_rational(mesh.L[d])))
+end
+function _camr_fine_cell(mesh, d, depth, x::Union{Float32,Float64})
+    # Two rounded operations change the quotient by less than the margin.
+    quotient = Float64(x) * (mesh.nbase[d] << depth) / Float64(mesh.L[d])
+    if _boris_accuracy_mode() && quotient < 0x1p50
+        cell, margin = floor(quotient), 0x1p-48 * quotient
+        quotient + margin < cell + 1 &&
+            (iszero(cell) || cell + margin < quotient) &&
+            return Int(cell)
     end
-    return mesh.leaf_index[a]
+    return _camr_fine_cell(mesh, d, depth, _exact_rational(x))
+end
+
+_camr_extent(L, _) = _exact_rational(L)
+_camr_extent(L, ::Union{Float32,Float64}) = L
+
+function _camr_locate(mesh::CartesianAMRHierarchy{D}, x; trace = false) where {D}
+    all(1:D) do d
+        upper = _camr_extent(mesh.L[d], x[d])
+        trace && return 0 <= x[d] <= upper
+        return mesh.periodic_axes[d] ? 0 <= x[d] < upper : 0 < x[d] < upper
+    end || throw(ArgumentError("Cartesian point is outside its admitted physical box"))
+    depth = _camr_depth(mesh)
+    cell = ntuple(d -> _camr_fine_cell(mesh, d, depth, x[d]), Val(D))
+    for level = 0:depth
+        address = (level, map(i -> (i >> (depth - level)) + 1, cell))
+        leaf = get(mesh.leaf_index, address, 0)
+        iszero(leaf) || return leaf
+    end
+    throw(ArgumentError("Cartesian hierarchy has no cell at a point of its box"))
 end
 function _camr_row(corners, rows, lower, upper, x)
     D = length(lower)
