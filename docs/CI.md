@@ -90,6 +90,7 @@ These scripts need more than their name:
 | `package_load_memory.jl results` | | |
 | `open_yee_plasma.jl bare`, `open_yee_plasma.jl layer` | | `options`: `--heap-target-increment=1G --gc-sweep-always-full` |
 | `yee_layer_characterization/run.jl normal-base results` | | `options`: `--heap-size-hint=6G`; other [cases](../benchmark/yee_layer_characterization/README.md) |
+| `yee_layer_characterization/corner3d.jl 8 results` | | also with resolution 16 |
 
 All workflows with MPI set `MPIR_CVAR_CH4_PROGRESS_THROTTLE=1` and a count of 0. A
 waiting MPICH rank then yields its core after every failed poll. On a 4-core runner
