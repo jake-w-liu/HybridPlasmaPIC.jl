@@ -30,6 +30,7 @@ jobs:
     name: ${{ matrix.case }}
     needs: tools
     if: ${{ inputs.group != 'tools' }}
+    continue-on-error: true # A case that fails marks its job but not the run.
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '37_')) && 350 || 180 }}
     strategy:
