@@ -1660,6 +1660,13 @@ end
 _sg_stencil(point, g) =
     ntuple(d -> _stencil1d(TSC(), _periodic_cell_position(point[d], g.L[d], g.dx[d])), 3)
 
+# The nodes under a point along each axis.
+_sg_nodes(stencils, g) =
+    ntuple(d -> ntuple(i -> _wrapped_cell(stencils[d][1] + i - 1, g.n[d]), Val(3)), Val(3))
+
+# The smallest number other than zero in a tuple of numbers between -1 and 1.
+_sg_least(row) = minimum(x -> iszero(x) ? one(x) : abs(x), row)
+
 _sg_deposited_ring(st, stage, k, p, radii) =
     st.mirror === nothing ? _sg_ring(st, stage, k, p, radii) : st.mirror.rings[k][p]
 
@@ -1731,17 +1738,14 @@ function _sg_deposit!(
         lost |= _deposition_product_lost(pset.q, pset.weight[p], charge)
         for phase in st._phases
             stencils = _sg_stencil(_sg_ring_point(ring, phase), g)
-            for O in CartesianIndices((3, 3, 3))
-                index = ntuple(d -> _wrapped_cell(stencils[d][1] + O[d] - 1, g.n[d]), 3)
-                term = charge
-                for d = 1:3
-                    factor = stencils[d][2][O[d]]
-                    next = term * factor
-                    lost |= _deposition_product_lost(term, factor, next)
-                    term = next
-                end
-                out[index...] += term
-                lost |= !isfinite(out[index...])
+            nx, ny, nz = _sg_nodes(stencils, g)
+            wx, wy, wz = map(last, stencils)
+            # All weights are at most one, so this is the smallest of all products below.
+            smallest = abs(charge) * _sg_least(wx) * _sg_least(wy) * _sg_least(wz)
+            lost |= !iszero(charge) && !(smallest >= 2floatmin(T))
+            # A sum that is not finite stays so and is found below.
+            @inbounds for c = 1:3, b = 1:3, a = 1:3
+                out[nx[a], ny[b], nz[c]] += charge * wx[a] * wy[b] * wz[c]
             end
         end
     end
@@ -1760,105 +1764,90 @@ function _sg_deposit!(
     return out
 end
 
-_sg_other_axes(d) = d == 1 ? (2, 3) : d == 2 ? (1, 3) : (1, 2)
-
-# Range-checked local TSC potential and derivative. Centered differences exactly
-# annihilate constant represented potentials; cold arithmetic retains delta.
-function _sg_sample(field, point, g::FourierGrid{3,T}) where {T}
-    stencils = _sg_stencil(point, g)
-    pairs = ntuple(
-        d -> _tsc_derivative_pair(
-            _periodic_cell_position(point[d], g.L[d], g.dx[d]),
-            stencils[d][1],
-        ),
-        3,
-    )
-    value = zero(T)
-    gradient = ntuple(_ -> zero(T), 3)
-    lost = false
-    for O in CartesianIndices((3, 3, 3))
-        index = ntuple(d -> _wrapped_cell(stencils[d][1] + O[d] - 1, g.n[d]), 3)
-        term = field[index...]
-        for d = 1:3
-            factor = stencils[d][2][O[d]]
-            next = term * factor
-            lost |= _deposition_product_lost(term, factor, next)
-            term = next
-        end
-        next = value + term
-        lost |=
-            !isfinite(next) ||
-            issubnormal(next) ||
-            (iszero(next) && !iszero(value) && !iszero(term))
-        value = next
+# The smallest magnitude of a field other than zero, and the largest one.
+function _sg_magnitudes(field::Array{T}) where {T}
+    low, high = T(Inf), zero(T)
+    @inbounds @simd for i in eachindex(field)
+        x = abs(field[i])
+        low, high = min(low, ifelse(iszero(x), T(Inf), x)), max(high, x)
     end
-    for d = 1:3
-        total = zero(T)
-        others = _sg_other_axes(d)
-        for a = 1:3, b = 1:3
-            index = ntuple(
-                j ->
-                    j == d ? _wrapped_cell(stencils[j][1] + 1, g.n[j]) :
-                    _wrapped_cell(stencils[j][1] + (j == others[1] ? a : b) - 1, g.n[j]),
-                3,
-            )
-            left = Base.setindex(index, _wrapped_cell(stencils[d][1], g.n[d]), d)
-            right = Base.setindex(index, _wrapped_cell(stencils[d][1] + 2, g.n[d]), d)
-            dl, dr = field[left...] - field[index...], field[right...] - field[index...]
-            u, v = pairs[d].left * dl, pairs[d].right * dr
-            line = u + v
-            lost |= _deposition_range_lost(line) || (iszero(line) && !iszero(u) && !iszero(v))
-            term = line
-            for factor in (stencils[others[1]][2][a], stencils[others[2]][2][b])
-                next = term * factor
-                lost |= _deposition_product_lost(term, factor, next)
-                term = next
-            end
-            next = total + term
-            lost |=
-                any(x -> !isfinite(x) || issubnormal(x), (dl, dr, u, v, term, next)) ||
-                (iszero(u) && !iszero(pairs[d].left) && !iszero(dl)) ||
-                (iszero(v) && !iszero(pairs[d].right) && !iszero(dr)) ||
-                (iszero(next) && !iszero(total) && !iszero(term))
-            total = next
-        end
-        result = total / g.dx[d]
-        lost |= !isfinite(result) || issubnormal(result) || (!iszero(total) && iszero(result))
-        gradient = Base.setindex(gradient, result, d)
-    end
-    if lost
-        Q = _exact_rational
-        exact_value = zero(Rational{BigInt})
-        for O in CartesianIndices((3, 3, 3))
-            index = ntuple(d -> _wrapped_cell(stencils[d][1] + O[d] - 1, g.n[d]), 3)
-            exact_value += Q(field[index...]) * prod(d -> Q(stencils[d][2][O[d]]), 1:3)
-        end
-        value = _from_exact(T, exact_value)
-        gradient = ntuple(3) do d
-            total = zero(Rational{BigInt})
-            others = _sg_other_axes(d)
-            delta = Q(pairs[d].delta)
-            for a = 1:3, b = 1:3
-                index = ntuple(
-                    j ->
-                        j == d ? _wrapped_cell(stencils[j][1] + 1, g.n[j]) :
-                        _wrapped_cell(stencils[j][1] + (j == others[1] ? a : b) - 1, g.n[j]),
-                    3,
-                )
-                left = Base.setindex(index, _wrapped_cell(stencils[d][1], g.n[d]), d)
-                right = Base.setindex(index, _wrapped_cell(stencils[d][1] + 2, g.n[d]), d)
-                line =
-                    (delta - 1 // 2) * (Q(field[left...]) - Q(field[index...])) +
-                    (delta + 1 // 2) * (Q(field[right...]) - Q(field[index...]))
-                total += line * Q(stencils[others[1]][2][a]) * Q(stencils[others[2]][2][b])
-            end
-            _from_exact(T, total / Q(g.dx[d]))
-        end
-    end
-    all(isfinite, (value, gradient...)) ||
-        throw(ArgumentError("gyroaveraged potential sample/gradient is not representable"))
-    return (value, gradient...)
+    return low, high
 end
+
+# A number `at(q, a, b)` of the field lies on the node q along one axis and on the nodes a and b
+# along the two others. Return the derivative along the first axis, and whether two parts of a sum
+# cancelled each other exactly.
+@inline function _sg_slope(at, pair, wa, wb, dx)
+    total, cancelled = zero(dx), false
+    for a = 1:3, b = 1:3
+        center = at(2, a, b)
+        left, right = pair.left * (at(1, a, b) - center), pair.right * (at(3, a, b) - center)
+        line = left + right
+        next = total + line * wa[a] * wb[b]
+        cancelled |= (iszero(line) & !iszero(left)) | (iszero(next) & !iszero(total))
+        total = next
+    end
+    return total / dx, cancelled
+end
+
+# The value and the gradient of a potential at a point with TSC weights. A constant potential has
+# exactly no gradient. `magnitudes` are those of the field.
+function _sg_sample(field, point, g::FourierGrid{3,T}, magnitudes = _sg_magnitudes(field)) where {T}
+    stencils = _sg_stencil(point, g)
+    pairs = ntuple(Val(3)) do d
+        position = _periodic_cell_position(point[d], g.L[d], g.dx[d])
+        _tsc_derivative_pair(position, stencils[d][1])
+    end
+    nodes, weights = _sg_nodes(stencils, g), map(last, stencils)
+    (nx, ny, nz), (wx, wy, wz), (low, high) = nodes, weights, magnitudes
+    # A sum of numbers with the magnitude m or more is zero or at least m*eps/2. A gradient takes
+    # three such sums in a row. With these bounds no number on the way to the sample leaves the
+    # normal range.
+    edges = minimum(pair -> _sg_least((pair.left, pair.right)), pairs)
+    smallest = low * _sg_least(wx) * _sg_least(wy) * _sg_least(wz) * edges
+    if smallest * (eps(T)^3 / (16 * max(one(T), maximum(g.dx)))) >= floatmin(T) &&
+       high <= floatmax(T) / 64 * min(one(T), minimum(g.dx))
+        value, cancelled = zero(T), false
+        @inbounds for c = 1:3, b = 1:3, a = 1:3
+            next = value + field[nx[a], ny[b], nz[c]] * wx[a] * wy[b] * wz[c]
+            cancelled |= iszero(next) & !iszero(value)
+            value = next
+        end
+        at_x(q, a, b) = @inbounds field[nx[q], ny[a], nz[b]]
+        at_y(q, a, b) = @inbounds field[nx[a], ny[q], nz[b]]
+        at_z(q, a, b) = @inbounds field[nx[a], ny[b], nz[q]]
+        gx, cancelled_x = _sg_slope(at_x, pairs[1], wy, wz, g.dx[1])
+        gy, cancelled_y = _sg_slope(at_y, pairs[2], wx, wz, g.dx[2])
+        gz, cancelled_z = _sg_slope(at_z, pairs[3], wx, wy, g.dx[3])
+        cancelled | cancelled_x | cancelled_y | cancelled_z || return (value, gx, gy, gz)
+    end
+    return _sg_exact_sample(field, nodes, weights, pairs, g)
+end
+
+@noinline function _sg_exact_sample(field, nodes, weights, pairs, g::FourierGrid{3,T}) where {T}
+    Q = _exact_rational
+    total = zero(Rational{BigInt})
+    slopes = [zero(Rational{BigInt}) for _ = 1:3]
+    # The derivatives of the three weights in cells.
+    changes = map(pairs) do pair
+        delta = Q(pair.delta)
+        (delta - 1 // 2, -2 * delta, delta + 1 // 2)
+    end
+    for O in CartesianIndices((3, 3, 3))
+        value = Q(field[ntuple(d -> nodes[d][O[d]], Val(3))...])
+        row = ntuple(d -> Q(weights[d][O[d]]), Val(3))
+        total += value * prod(row)
+        for d = 1:3
+            slopes[d] += value * prod(Base.setindex(row, changes[d][O[d]], d))
+        end
+    end
+    sample =
+        (_from_exact(T, total), ntuple(d -> _from_exact(T, slopes[d] / Q(g.dx[d])), Val(3))...)
+    all(isfinite, sample) ||
+        throw(ArgumentError("gyroaveraged potential sample/gradient is not representable"))
+    return sample
+end
+
 function _sg_stream_add(state, sample)
     parts, exact = state
     if exact === nothing
@@ -1920,10 +1909,14 @@ function _sg_ring_gradient(ring::_SlabGyroSpatialMirrorRing, phase, sample)
     return (gradient[1] + radius * correction_x, sample[3], gradient[3] + radius * correction_z)
 end
 
-function _sg_gather(st::SlabGyrokineticPIC{T}, ring) where {T}
+function _sg_gather(
+    st::SlabGyrokineticPIC{T},
+    ring,
+    magnitudes = _sg_magnitudes(st.work.phi),
+) where {T}
     sums = ntuple(_ -> ((zero(T), zero(T), 0, true), nothing), 4)
     for phase in st._phases
-        sample = _sg_sample(st.work.phi, _sg_ring_point(ring, phase), st.g)
+        sample = _sg_sample(st.work.phi, _sg_ring_point(ring, phase), st.g, magnitudes)
         gx, gy, gz = _sg_ring_gradient(ring, phase, sample)
         sums = (
             _sg_stream_add(sums[1], sample[1]),
@@ -2306,10 +2299,11 @@ function _sg_rhs!(out, st::SlabGyrokineticPIC{T}, stage, radii, moments) where {
         _sg_em_solve!(em, st, map(pop -> pop.vpar, stage); skin = true)
         _sg_em_receipt!(st, stage; report = false)
     end
+    magnitudes = _sg_magnitudes(st.work.phi)
     for (k, pset) in enumerate(st.owners), p in eachindex(pset.weight)
         rate = if em === nothing
             ring = _sg_deposited_ring(st, stage, k, p, radii)
-            _, gx, gy, gz = _sg_gather(st, ring)
+            _, gx, gy, gz = _sg_gather(st, ring, magnitudes)
             _sg_characteristic(st, ring, k, stage[k].vpar[p], gx, gy, gz)
         else
             _sg_em_characteristic(st, k, p)
