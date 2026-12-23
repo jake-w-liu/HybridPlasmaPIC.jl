@@ -588,17 +588,17 @@ end
     return accepted ? result : nothing
 end
 
-# Correctly rounded `old + sum(k*(a-b))` over terms `(k, (a, b))` with double-word k,
-# or `nothing` if the error bound cannot decide the rounding. For at most four terms
-# the discarded parts and roundings stay below 2^-100 of `magnitude`. The lower
-# magnitude limit makes underflow smaller still.
-@inline function _yp_linear_value(::Type{T}, old::T, terms::NTuple{N,Any}) where {T,N}
-    total = magnitude = Float64(old)
-    magnitude = abs(magnitude)
+# `old + sum(k*(a-b))` times the power of two `scale`, over terms `(k, (a, b))` with
+# double-word k: the rounded value, its tail and the size of the terms. For at most four
+# terms the discarded parts and roundings stay below 2^-100 of `magnitude`, if that is
+# large enough for underflow to be smaller still.
+@inline function _yp_linear_sum(old, terms::NTuple{N,Any}, scale::Float64) where {N}
+    total = scale * Float64(old)
+    magnitude = abs(total)
     tail = 0.0
     empty = iszero(old)
     for (k, (a, b)) in terms
-        difference, rest = _eft_two_sum(Float64(a), -Float64(b))
+        difference, rest = _eft_two_sum(scale * Float64(a), -(scale * Float64(b)))
         empty &= iszero(difference)
         p, e = _eft_two_product(k[1], difference)
         e = fma(k[2], difference, fma(k[1], rest, e))
@@ -606,11 +606,31 @@ end
         total, carry = _eft_two_sum(total, p)
         tail += carry + e
     end
-    empty && return zero(T)
-    0x1p-900 <= magnitude <= 0x1p1000 || return nothing
     value, tail = _eft_two_sum(total, tail)
+    return value, tail, magnitude, empty
+end
+
+# Correctly rounded `old + sum(k*(a-b))`, or `nothing` if the error bound cannot decide
+# the rounding.
+@inline function _yp_linear_value(::Type{T}, old::T, terms::NTuple{N,Any}) where {T,N}
+    value, tail, magnitude, empty = _yp_linear_sum(old, terms, 1.0)
+    empty && return zero(T)
+    T === Float64 && magnitude < 0x1p-900 && return _yp_small_value(old, terms)
+    0x1p-900 <= magnitude <= 0x1p1000 || return nothing
     bound = 0x1p-98 * magnitude
     return _yp_round_interval(T, value, value + (tail - bound), value + (tail + bound))
+end
+
+# The same for the faint front of a wave, where products lose bits to underflow. The power
+# of two scales every value exactly, and scaling back rounds the outward neighbors of the
+# sum once, also to a subnormal number.
+@noinline function _yp_small_value(old::Float64, terms::NTuple{N,Any}) where {N}
+    value, tail, magnitude, _ = _yp_linear_sum(old, terms, 0x1p700)
+    0x1p-900 <= magnitude <= 0x1p1000 || return nothing
+    bound = 0x1p-98 * magnitude
+    low = 0x1p-700 * prevfloat(value + (tail - bound))
+    high = 0x1p-700 * nextfloat(value + (tail + bound))
+    return isequal(low, high) ? low : nothing
 end
 
 @inline function _yp_vacuum_pair(a::AbstractArray{T}, I, axis, g, forward) where {T}

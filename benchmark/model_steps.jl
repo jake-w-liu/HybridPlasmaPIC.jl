@@ -228,7 +228,24 @@ function longitudinal_yee()
     return () -> step!(st, species, 1 / 64), 1024, (st.fields.E[1], species)
 end
 
+# A wave in a strip whose faint front runs through the smallest numbers into a layer.
+function layer_yee()
+    n, L = (512, 32), (32.0, 2.0)
+    vacuum = MaxwellVacuum(YeeGrid(n, L; boundaries = (:pec, :periodic)); c = 1.0)
+    (; E, B) = vacuum.fields
+    for (family, field, sign) in ((:electric, E[3], 1), (:magnetic, B[2], -1))
+        x, y = yee_coordinates(vacuum.g, family, family === :electric ? 3 : 2)
+        field .= [sign * exp(-4 * (a - 16)^2) * (2 + sinpi(b)) for a in x, b in y]
+    end
+    apply_yee_pec!(vacuum.fields, vacuum.g)
+    options = (; peak_rate = ((0, 4), (0, 0)), kappa_peak = ((1, 2), (1, 1)))
+    dt, cells, alpha_peak = 1 / 32, ((0, 256), (0, 0)), ((0, 0.4), (0, 0))
+    pml = init!(YeePML(vacuum; dt, cells, alpha_peak, options...))
+    return () -> step_maxwell!(pml, dt), prod(n), (E, B)
+end
+
 const CASES = (;
+    layer_yee,
     specular_yee,
     specular_yee_many,
     open_yee,

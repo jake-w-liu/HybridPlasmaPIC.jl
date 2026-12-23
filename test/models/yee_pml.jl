@@ -135,7 +135,7 @@ norms(memory) = sum(a -> isnothing(a) ? Q(0) : sum(abs2, Q.(a)), Iterators.flatt
 end
 
 @testset "Fields near the limits of the numbers are rounded correctly" begin
-    for size in (2.0^-1060, 2.0^900)
+    for size in (2.0^-1060, 2.0^-1000, 2.0^-900, 2.0^900)
         pml = start(stretched(PLANE); electric = size, magnetic = size)
         (; E, B) = deepcopy(pml.inner.fields)
         memory, h = deepcopy(pml._memory), Q(pml.dt)
