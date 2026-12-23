@@ -28,6 +28,8 @@ const STUDY = (;
     long_hyper = (; LONG..., eta = 0.0, eta_h = 1e-3),
     long_hyper_twice = (; LONG..., eta = 0.0, eta_h = 2e-3),
     long_hyper_resistive = (; LONG..., eta = 0.05, eta_h = 1e-3),
+    long_hyper_resistive_twice = (; LONG..., eta = 0.1, eta_h = 1e-3),
+    long_hyper_resistive_strong = (; LONG..., eta = 0.2, eta_h = 1e-3),
     long_hyper_inertial = (; LONG..., eta = 0.0, eta_h = 1e-3, de = 0.3),
     long_hyper_seed = (; LONG..., eta = 0.0, eta_h = 1e-3, seed = 2),
     long_hyper_particles = (; LONG..., eta = 0.0, eta_h = 1e-3, particles_per_cell = 128),
