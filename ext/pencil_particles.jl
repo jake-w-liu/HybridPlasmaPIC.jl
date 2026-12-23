@@ -397,7 +397,9 @@ function _pencil_stencil_block(
         # The two wider shapes start at the lower cell node or one node below it.
         below, above = shape isa HybridPlasmaPIC.CIC ? (0, 1) : (1, 2)
         for d = 1:D, i = (first(owned[d])-below):(last(owned[d])+above)
-            marks[d][mod1(i, g.n[d])] = true
+            st = ntuple(_ -> (i - 1,), Val(D))
+            node = _pencil_stencil_node(st, ntuple(_ -> 1, Val(D)), g.n, boundary)
+            marks[d][node[d]] = true
         end
     end
     coordinates = map(findall, marks)
