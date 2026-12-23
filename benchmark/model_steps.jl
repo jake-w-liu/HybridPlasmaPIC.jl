@@ -265,8 +265,22 @@ function layer_yee()
     return () -> step_maxwell!(pml, dt), prod(n), (E, B), (pml,)
 end
 
+# A wave between conducting layers, which overlap in a corner.
+function conductive_yee()
+    n, L = (128, 64), (8.0, 4.0)
+    vacuum = MaxwellVacuum(YeeGrid(n, L; boundaries = (:pec, :pec)); c = 1.0)
+    (; E, B) = vacuum.fields
+    x, y = yee_coordinates(vacuum.g, :electric, 3)
+    E[3] .= [exp(-(a - 4)^2 - (b - 2)^2) for a in x, b in y]
+    apply_yee_pec!(vacuum.fields, vacuum.g)
+    options = (; cells = ((0, 32), (0, 16)), peak_rate = ((0, 4), (0, 4)), face_accounting = true)
+    layer = init!(YeeConductiveLayer(vacuum; dt = 1 / 32, options...))
+    return () -> step_maxwell!(layer, 1 / 32), prod(n), (E, B), (layer,)
+end
+
 const CASES = (;
     layer_yee,
+    conductive_yee,
     specular_yee,
     specular_yee_many,
     open_yee,
