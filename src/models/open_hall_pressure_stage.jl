@@ -605,6 +605,30 @@ end
     return _open_hall_append(sum, rate, rest, 4 * (2 * D + 8)^2 * 0x1p-106 * magnitude)
 end
 
+# Add the heating (γ - 1)/V * W of a cell at an x face. A bath with the temperature Θ
+# supplies W = G*(Θ - p/n), and a prescribed flux supplies a given W.
+@inline function _open_hall_bath_rate(sum, scale, face, pressure, density)
+    if haskey(face, :inward)
+        iszero(face.inward) && return sum
+        power = face.power
+        size = abs(power[1])
+    else
+        (conductance, temperature), p, n = face.pairs, Float64(pressure), Float64(density)
+        all(_dd_operand, (conductance[1], temperature[1], p, n)) || return _UNRESOLVED_RATE
+        ratio = _dd_div((p, 0.0), (n, 0.0))
+        jump = _dd_sub(temperature, ratio)
+        if iszero(jump[1])
+            product, low = _eft_two_product(temperature[1], n)
+            return face.stored && product == p && iszero(low) ? sum : _UNRESOLVED_RATE
+        end
+        power = _dd_mul(conductance, jump)
+        size = conductance[1] * (temperature[1] + ratio[1])
+    end
+    magnitude = scale[1] * size
+    0x1p-400 <= magnitude <= 0x1p500 && size <= 0x1p500 || return _UNRESOLVED_RATE
+    return _open_hall_append(sum, _dd_mul(scale, power)..., 4 * 64 * 0x1p-106 * magnitude)
+end
+
 # Add the relaxation ν*(Θ*n - p) towards the temperature Θ, and return its sign.
 @inline function _open_hall_relaxation_rate(sum, frequency, temperature, density, pressure)
     ν, n, p = Float64(frequency), Float64(density), Float64(pressure)
@@ -679,13 +703,14 @@ function _open_hall_rate_constants(op, closure, inflow::NTuple{2,T}) where {T}
     )
 end
 
-# Rates of one cell after advection, conduction and relaxation, with whether they all
-# are certainly the rounded exact values.
+# Rates of one cell after advection, conduction, boundary heat and relaxation, with whether
+# they all are certainly the rounded exact values.
 @inline function _open_hall_certified_cell(
     ::Type{T},
     constants,
     cell,
     transfers,
+    face,
     thermostat,
 ) where {T}
     sum = _open_hall_advective_rate(constants.closure, cell.divergence, cell.row...)
@@ -708,7 +733,14 @@ end
         conducted, certified = _open_hall_round_rate(T, sum)
         settled &= certified
     end
-    relaxed, direction = conducted, 0
+    heated = conducted
+    if face !== nothing
+        scale = constants.source[cell.region]
+        sum = _open_hall_bath_rate(sum, scale, face, cell.pressure, cell.density)
+        heated, certified = _open_hall_round_rate(T, sum)
+        settled &= certified
+    end
+    relaxed, direction = heated, 0
     if thermostat !== nothing
         frequency = _open_hall_thermostat_value(thermostat.rate, cell.index)
         temperature = _open_hall_thermostat_value(thermostat.temperature, cell.index)
@@ -717,7 +749,7 @@ end
         relaxed, certified = _open_hall_round_rate(T, sum)
         settled &= certified
     end
-    return (; advective, conducted, heated = conducted, relaxed, entering, direction), settled
+    return (; advective, conducted, heated, relaxed, entering, direction), settled
 end
 
 function _open_hall_exact_rate(::Type{T}, rate, reason, index) where {T}
@@ -726,7 +758,7 @@ function _open_hall_exact_rate(::Type{T}, rate, reason, index) where {T}
     return value
 end
 
-# The same cell in rational arithmetic, with the heat exchange of a bath at an x face.
+# The same cell in rational arithmetic.
 function _open_hall_exact_cell(::Type{T}, constants, cell, transfers, face, thermostat) where {T}
     Q = _exact_rational
     gamma, gamma_minus_one = constants.gamma, constants.gamma_minus_one
@@ -757,9 +789,14 @@ function _open_hall_exact_cell(::Type{T}, constants, cell, transfers, face, ther
         rate += gamma_minus_one * power / volume
         conducted = _open_hall_exact_rate(T, rate, :conductive_rate_range, cell.index)
     end
-    heated, inward, affinity = conducted, zero(_OpenHallQ), zero(_OpenHallQ)
+    heated = conducted
     if face !== nothing
-        inward, affinity = _open_hall_bath_stage_power(face, cell.pressure, cell.density)
+        inward = if haskey(face, :inward)
+            face.inward
+        else
+            jump = face.temperature - Q(cell.pressure) / Q(cell.density)
+            _open_hall_heat_term(face.conductance * jump)
+        end
         rate += gamma_minus_one * inward / volume
         heated = _open_hall_exact_rate(T, rate, :bath_rate_range, cell.index)
     end
@@ -769,7 +806,7 @@ function _open_hall_exact_cell(::Type{T}, constants, cell, transfers, face, ther
         relaxed = _open_hall_exact_rate(T, rate + source, :thermostat_rate_range, cell.index)
         direction = Int(sign(source))
     end
-    return (; advective, conducted, heated, relaxed, entering, direction), inward, affinity
+    return (; advective, conducted, heated, relaxed, entering, direction)
 end
 
 # Exact sums of ue .* grad(pe) and of the stored pressure rate, over both x faces
@@ -880,33 +917,71 @@ end
     return nothing
 end
 
-mutable struct _OpenHallBathSums
-    inward::NTuple{2,_OpenHallQ}
-    outward::NTuple{2,_OpenHallQ}
-    represented::NTuple{2,_OpenHallQ}
-    ideal_entropy::_OpenHallQ
-    represented_entropy::_OpenHallQ
+# Exact receipts of the baths. Pairs are per x face. Every heat or entropy term has 128 bits
+# and a power of two as its denominator. `stored` adds the changes of the rounded rates.
+struct _OpenHallBathSums
+    inward::NTuple{2,_DyadicSum}
+    outward::NTuple{2,_DyadicSum}
+    stored::NTuple{2,_ExactProductSum}
+    ideal_entropy::_DyadicSum
+    represented_entropy::_DyadicSum
 end
-function _OpenHallBathSums()
-    z = zero(_OpenHallQ)
-    return _OpenHallBathSums((z, z), (z, z), (z, z), z, z)
-end
+_OpenHallBathSums() = _OpenHallBathSums(
+    (_DyadicSum(), _DyadicSum()),
+    (_DyadicSum(), _DyadicSum()),
+    (_ExactProductSum(), _ExactProductSum()),
+    _DyadicSum(),
+    _DyadicSum(),
+)
 
-function _open_hall_add_bath!(sums, side, face, finite, inward, affinity, transfer)
-    iszero(inward) && return nothing
-    add(total, value) = Base.setindex(total, total[side] + value, side)
-    sums.inward = add(sums.inward, max(inward, 0))
-    sums.outward = add(sums.outward, max(-inward, 0))
-    sums.represented = add(sums.represented, transfer)
-    iszero(affinity) && return nothing
-    sums.ideal_entropy += _open_hall_heat_term(inward * affinity)
-    sums.represented_entropy += _open_hall_heat_term(transfer * affinity)
+# The sum overwrites the integer that it adds, so it gets a new one.
+_open_hall_add_term!(total::_DyadicSum, x::_OpenHallQ) =
+    _dyadic_add!(total, 1 * numerator(x), -trailing_zeros(denominator(x)))
+
+# Add the heat of one cell and the entropy that it creates. Integers with one common divisor
+# per term replace a chain of fractions. A prescribed flux is the same in all cells of a face
+# and creates no entropy here.
+function _open_hall_add_bath!(sums, side, face, finite, capacity, cell, rates)
+    _open_hall_add_change!(sums.stored[side], rates.heated, rates.conducted)
+    haskey(face, :inward) && return nothing
+    (p, p_power), (n, n_power) = _dyadic_parts(cell.pressure), _dyadic_parts(cell.density)
+    common = min(p_power, n_power)
+    warm, cold = numerator(face.temperature), denominator(face.temperature)
+    # The bath temperature Θ = warm/cold gives Θ - p/n = excess/(cold*n) and
+    # n/p - 1/Θ = excess/(warm*p), with p and n in units of 2^common.
+    density, pressure = BigInt(n) << (n_power - common), BigInt(p) << (p_power - common)
+    excess = warm * density - cold * pressure
+    iszero(excess) && return nothing
+    conductance = face.conductance
+    inward = _open_hall_heat_term(
+        (numerator(conductance) * excess) // (denominator(conductance) * cold * density),
+    )
+    affinity(heat) = _open_hall_heat_term(
+        (numerator(heat) * excess) // (denominator(heat) * warm * pressure),
+    )
+    _open_hall_add_term!(inward > 0 ? sums.inward[side] : sums.outward[side], abs(inward))
+    _open_hall_add_term!(sums.ideal_entropy, affinity(inward))
+    gained = capacity * (_exact_rational(rates.heated) - _exact_rational(rates.conducted))
+    _open_hall_add_term!(sums.represented_entropy, affinity(gained))
     finite || return nothing
-    haskey(face, :reciprocal) || throw(ArgumentError("finite bath lacks a stage temperature"))
     # The gas receives the rounded work. The bath loses the ideal power that its
     # evolution uses.
-    sums.represented_entropy += _open_hall_heat_term((transfer - inward) * face.reciprocal)
+    lost = _open_hall_heat_term((gained - inward) / face.temperature)
+    _open_hall_add_term!(sums.represented_entropy, lost)
     return nothing
+end
+
+function _open_hall_bath_ledger(sums, faces, cells, capacity)
+    prescribed = map(faces) do face
+        face !== nothing && haskey(face, :inward) ? cells * face.inward : zero(_OpenHallQ)
+    end
+    return _OpenHallBathLedger(
+        map((total, heat) -> _exact_rational(total) + max(heat, 0), sums.inward, prescribed),
+        map((total, heat) -> _exact_rational(total) + max(-heat, 0), sums.outward, prescribed),
+        map(total -> capacity * _exact_rational(total), sums.stored),
+        _exact_rational(sums.ideal_entropy),
+        _exact_rational(sums.represented_entropy),
+    )
 end
 
 # Fill `out` with the pressure rate of every owned cell and return the exact totals.
@@ -923,7 +998,9 @@ function _open_hall_pressure_cells!(
 ) where {T,D}
     Q = _exact_rational
     nx = size(out, 1)
-    sums, bath_sums = _OpenHallStageSums(), _OpenHallBathSums()
+    sums = _OpenHallStageSums()
+    bath_sums = bath_faces === nothing ? nothing : _OpenHallBathSums()
+    capacity = constants.area * constants.weights[1] / constants.gamma_minus_one
     for I in CartesianIndices(out)
         side = I[1] == 1 ? 1 : I[1] == nx ? 2 : 0
         region = side == 0 ? 2 : 1
@@ -944,16 +1021,13 @@ function _open_hall_pressure_cells!(
         )
         transfers = transfer === nothing ? nothing : _open_hall_cell_heat(transfer, below, I)
         face = side == 0 || bath_faces === nothing ? nothing : bath_faces[side]
-        rates, settled = _open_hall_certified_cell(T, constants, cell, transfers, thermostat)
-        if !settled || face !== nothing
-            rates, inward, affinity =
-                _open_hall_exact_cell(T, constants, cell, transfers, face, thermostat)
-            if face !== nothing
-                capacity = constants.area * constants.weights[1] / constants.gamma_minus_one
-                gained = capacity * (Q(rates.heated) - Q(rates.conducted))
-                finite = _open_hall_finite_bath(bath[side])
-                _open_hall_add_bath!(bath_sums, side, face, finite, inward, affinity, gained)
-            end
+        rates, settled =
+            _open_hall_certified_cell(T, constants, cell, transfers, face, thermostat)
+        settled ||
+            (rates = _open_hall_exact_cell(T, constants, cell, transfers, face, thermostat))
+        if face !== nothing
+            finite = _open_hall_finite_bath(bath[side])
+            _open_hall_add_bath!(bath_sums, side, face, finite, capacity, cell, rates)
         end
         out[I] = rates.relaxed
         _open_hall_add_pressure!(sums.pressure, side != 0, cell.row..., rates.relaxed)
@@ -1003,13 +1077,7 @@ function _open_hall_pressure_cells!(
             entropy = Q(sums.conductive_entropy),
         ),
         bath = bath_faces === nothing ? nothing :
-               _OpenHallBathLedger(
-            bath_sums.inward,
-            bath_sums.outward,
-            bath_sums.represented,
-            bath_sums.ideal_entropy,
-            bath_sums.represented_entropy,
-        ),
+               _open_hall_bath_ledger(bath_sums, bath_faces, length(out) ÷ nx, capacity),
         thermostat = thermostat === nothing ? nothing :
                      _OpenHallThermostatLedger(
             weighted(sums.heating) / γm1,

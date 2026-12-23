@@ -117,6 +117,8 @@ const BATHS = (
         transfer = map(a -> map(x -> (Float64(x), Float64(x) * eps() / 4), a), vector())
         transfer[1][end, :, :] .= Ref((0.0, 0.0))
         constants = H._open_hall_rate_constants(op, γ, inflow)
+        faces = H._open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
+        hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
         cells, relaxed, advective = [], similar(pressure), similar(pressure)
         for (k, I) in enumerate(CartesianIndices(pressure))
             side = I[1] == 1 ? 1 : I[1] == op.n[1] ? 2 : 0
@@ -129,21 +131,17 @@ const BATHS = (
             stream = H._open_hall_pressure_flux(cell.pressure, row[1][1], row[2][1], row[3])
             @test stream === H._from_exact(T, Q(cell.pressure) * electrons)
             edges, heat = H._open_hall_cell_heat(transfer, SERIAL, I), gained_heat(op, transfer, I)
-            rates, certain = H._open_hall_certified_cell(T, constants, cell, edges, relaxation)
-            law(bath) = exact_cell(op, Q(γ), inflow, cell, heat, bath, relaxation)
+            sources = (edges, get(hot, side, nothing), relaxation)
+            rates, certain = H._open_hall_certified_cell(T, constants, cell, sources...)
+            wall = get(bath, side, nothing)
+            push!(cells, exact_cell(op, Q(γ), inflow, cell, heat, wall, relaxation))
             # Only nearly resting electrons at an x face need rationals.
             wide || (side != 0 && k % 6 == 0) || @test certain
-            if certain
-                # These rates leave out the bath.
-                exact = law((; flux = 0)).rates
-                @test rates[keys(exact)] == exact
-            end
-            push!(cells, law(get(bath, side, nothing)))
+            exact = last(cells).rates
+            certain && @test rates[keys(exact)] == exact
             relaxed[I], advective[I] = last(cells).rates.relaxed, last(cells).rates.advective
         end
         stage = (; pressure, density, ions, currents, reciprocal, gradients, flux, divergence)
-        faces = H._open_hall_bath_faces(spec, T; allow_affine = true, allow_finite = true)
-        hot = H._open_hall_bath_stage_faces(faces, constants.area, Q(3 // 4), (Q(5), nothing))
         out, sources = similar(pressure), (transfer, SERIAL, faces, hot, relaxation)
         totals = H._open_hall_pressure_cells!(out, stage, constants, sources...)
         @test out == relaxed
@@ -314,7 +312,7 @@ end
         values = (; divergence, flux = 0.0, pressure = 1.0, density = 1.0)
         cell = (; index, side = 1, region = 1, row, values...)
         edges = triple(_ -> ((heat, 0.0), (0.0, 0.0)))
-        return first(H._open_hall_exact_cell(Float64, constants, cell, edges, bath, relaxation))
+        return H._open_hall_exact_cell(Float64, constants, cell, edges, bath, relaxation)
     end
     @test rate().relaxed == 0
     # Both temperatures of the first edge are close to the end of the range.

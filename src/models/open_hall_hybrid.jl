@@ -3333,28 +3333,22 @@ function _open_hall_bath_stage_faces(faces::Tuple, area, source_time = nothing, 
     return ntuple(Val(2)) do side
         face = faces[side]
         face === nothing && return nothing
-        _open_hall_prescribed_heat(face) &&
-            return (inward = -area * _open_hall_flux_at(face.outward_flux, source_time),)
+        if _open_hall_prescribed_heat(face)
+            inward = -area * _open_hall_flux_at(face.outward_flux, source_time)
+            return (; inward, power = _dd_pair(inward))
+        end
         temperature = if _open_hall_finite_bath(face)
             energies === nothing && throw(ArgumentError("finite open Hall bath needs stage energy"))
             energies[side] / Q(face.heat_capacity)
         else
             _open_hall_temperature_at(face.temperature, source_time)
         end
-        return (
-            conductance = area * Q(face.coefficient),
-            temperature = temperature,
-            reciprocal = inv(temperature),
-        )
+        conductance = area * Q(face.coefficient)
+        pairs = (_dd_pair(conductance), _dd_pair(temperature))
+        # Only a stored temperature can be compared with that of a cell in double-double form.
+        stored = isfinite(pairs[2][1]) && Q(pairs[2][1]) == temperature
+        return (; conductance, temperature, pairs, stored)
     end
-end
-
-function _open_hall_bath_stage_power(face, pe, density)
-    haskey(face, :inward) && return face.inward, zero(_OpenHallQ)
-    temperature = _exact_rational(pe) / _exact_rational(density)
-    power = _open_hall_heat_term(face.conductance * (face.temperature - temperature))
-    affinity = iszero(power) ? zero(_OpenHallQ) : inv(temperature) - face.reciprocal
-    return power, affinity
 end
 
 _open_hall_pressure_rate!(st, ::Nothing, pressure, density, ui, B, source_time, bath_energy) =
