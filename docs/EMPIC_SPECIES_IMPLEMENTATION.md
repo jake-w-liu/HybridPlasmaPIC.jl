@@ -457,7 +457,7 @@ belongs to P30. Collisions, sources, boundaries, several ranks and devices belon
 | G4 independent result | pass | The tests compare uniform beams with their exact motion for every schedule, and electrostatic steps with a second leapfrog. Collections reproduce the damping of electrostatic waves in case [37](../validation/37_production_electrostatic_kinetic_damping/README.md), the thermal Weibel instability in case [38](../validation/38_production_thermal_weibel/README.md) and whistlers with mobile ions in case [39](../validation/39_production_mobile_whistler/README.md). |
 | G5 failure | pass | The tests named "rejected" or "refused" check that such a step leaves particles, fields, clocks and schedules unchanged. |
 | G6 persistence | pass | Raw and archive files of every schedule continue with the same bits, also into other objects, and damaged files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last tests of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51376549071) passed at `ca9a25ae`. A later test of a background that cancels the charge up to rounding [passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382311388) at `5eedae97`. |
 | G8 backends | not applicable | These collections are serial. Several ranks and devices belong to P31. |
 | G9 resources and review | pass | SPECIES-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times and allocations with equal bits, for electromagnetic and electrostatic steps. |
 | G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

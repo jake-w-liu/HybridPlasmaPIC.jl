@@ -57,9 +57,16 @@ The case has not finished a run yet.
 The case is `default=false`. It uses all threads of Julia, one for each run.
 
 ```bash
-julia --threads=4 --project=validation validation/41_open_hall_shock/run.jl
+julia --threads=4 --heap-target-increment=1G --gc-sweep-always-full --project=validation \
+    validation/41_open_hall_shock/run.jl
 julia --project=@v#.# validation/41_open_hall_shock/plot.jl
 ```
+
+The two options of the garbage collector bound the memory. Julia 1.13 keeps a few bytes of every
+small `BigInt` in its count of live memory after it has freed the number. The count then exceeds
+the real memory more and more, and the collector waits longer and longer. In
+[one run of the Hall case](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51381156651)
+it reached 7.0 GB in 20 units of time, while the model held 47 MB.
 
 The runner writes the checks to `41_open_hall_shock.csv`, the means of all profiles and their
 standard errors to `41_open_hall_shock_profiles.csv` and the scalars to

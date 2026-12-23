@@ -101,9 +101,9 @@ jobs:
           set -euo pipefail
           script=run.jl
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
-          # Many steps with exact numbers need these options, as the README explains.
+          # Many steps with exact numbers need these options, as the READMEs explain.
           options=()
-          if [[ "$CASE" == 40_* ]]; then
+          if [[ "$CASE" == 40_* || "$CASE" == 41_* ]]; then
             options=(--heap-target-increment=1G --gc-sweep-always-full)
           fi
           # A runner without free memory loses its connection and its log. This limit stops only

@@ -77,6 +77,7 @@ function case_41_open_hall_shock(
         results[k] = _open_shock_result(plan[k])
         (; kind, name, seed) = plan[k]
         println("$kind $name seed=$seed ", Base.structdiff(results[k], (; profile = 0)))
+        println("  largest memory so far ", Sys.maxrss() ÷ 10^6, " MB")
         flush(stdout)
     end
     runs(kind, name) = [r for (p, r) in zip(plan, results) if p.kind === kind && p.name === name]

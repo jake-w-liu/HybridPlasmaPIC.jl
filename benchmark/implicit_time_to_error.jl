@@ -4,14 +4,15 @@
 #
 # Both partners use the same grid, particles, shapes and derivatives, so they approach the same
 # solution when the step shrinks. The reference is an explicit run with much shorter steps. Each
-# implicit method must approach it with second order, or the script fails. An error is the
+# implicit method must approach it with second order, or the script fails at its end. An error is the
 # root mean square of the difference, relative to the change of the field during the run. In the
 # periodic boxes it counts waves of at least a third of the length. The noise of the particles
 # also excites the shortest waves, whose phase no long step follows. Times are observations
 # without a gate. They are the shortest of three runs without the setup.
 #
 # hybrid: waves of the length of the box, which needs steps far beyond the period of the
-#   shortest whistlers. The explicit model divides the step of the magnetic field.
+#   shortest whistlers. The explicit model divides the step of the magnetic field into parts of
+#   a fixed length near the limit of stability. Shorter parts show the order of its whole step.
 # electromagnetic: a plasma oscillation across a magnetic field, with light that crosses many
 #   cells in one implicit step.
 # shock: one step of the resistive field in the 3-D shock, whose diffusion is stiff.
@@ -138,8 +139,9 @@ function observe(start, count; options...)
     return (; opening, field, seconds, work)
 end
 
-# `part` selects what the errors count.
+# `part` selects what the errors count. Return the methods that miss their order.
 function campaign(name, start, part, reference, methods)
+    missed = String[]
     count, options = reference
     exact = observe(start, count; options...)
     all(f -> all(isfinite, f), exact.field) || error("the reference of $name is not finite")
@@ -167,24 +169,28 @@ function campaign(name, start, part, reference, methods)
             println(method, ", error below ", target, ": ", least)
         end
         order === nothing && continue
-        length(runs) >= 2 || error("$name with $method has fewer than two runs")
+        if length(runs) < 2
+            push!(missed, "$name with $method has fewer than two runs")
+            continue
+        end
         coarse, fine = runs[end-1], runs[end]
         measured = log(coarse.error / fine.error) / log(fine.count / coarse.count)
         @printf("%s: order %.2f\n", method, measured)
-        abs(measured - order) <= 0.5 || error("$name with $method has the order $measured")
+        abs(measured - order) <= 0.5 || push!(missed, "$name with $method has the order $measured")
     end
-    return nothing
+    return missed
 end
 
 function main()
     steps, loose = (4, 8, 16, 32, 64), (; nonlinear_rtol = 1e-5)
-    campaign(
+    missed = campaign(
         "hybrid",
         hybrid,
         long_waves,
         (1024, (; phase = 0.1)),
         [
-            ("explicit", 2, steps, (;)),
+            ("explicit", nothing, steps, (;)),
+            ("explicit, short field steps", 2, steps, (; phase = 0.3)),
             ("implicit", 2, steps, (; preconditioner = :identity)),
             ("implicit, Hall and advection", 2, steps, (; preconditioner = :hall_advection)),
             (
@@ -197,28 +203,31 @@ function main()
     )
     # The explicit step must stay below 2/(c*k), which is 390 steps.
     steps, solver = (8, 16, 32, 64, 128), (; max_linear = 1000)
-    campaign(
-        "electromagnetic",
-        electromagnetic,
-        long_waves,
-        (8192, (;)),
-        [
-            ("explicit", nothing, (400, 800, 1600), (;)),
-            ("implicit", 2, steps, solver),
-            ("implicit, tolerance 1e-5", nothing, steps, (; solver..., loose...)),
-        ],
+    electromagnetic_methods = [
+        ("explicit", nothing, (400, 800, 1600), (;)),
+        ("implicit", 2, steps, solver),
+        ("implicit, tolerance 1e-5", nothing, steps, (; solver..., loose...)),
+    ]
+    append!(
+        missed,
+        campaign(
+            "electromagnetic",
+            electromagnetic,
+            long_waves,
+            (8192, (;)),
+            electromagnetic_methods,
+        ),
     )
     parts = (1, 2, 4, 8, 16, 32, 64)
-    campaign(
-        "shock",
-        shock,
-        identity,
-        (1024, (; field_method = :rk4)),
-        [
-            ("Runge-Kutta", nothing, parts, (; field_method = :rk4)),
-            ("Crank-Nicolson", 2, parts, (; field_method = :cn)),
-        ],
+    shock_methods = [
+        ("Runge-Kutta", nothing, parts, (; field_method = :rk4)),
+        ("Crank-Nicolson", 2, parts, (; field_method = :cn)),
+    ]
+    append!(
+        missed,
+        campaign("shock", shock, identity, (1024, (; field_method = :rk4)), shock_methods),
     )
+    isempty(missed) || error(join(missed, "; "))
     return nothing
 end
 

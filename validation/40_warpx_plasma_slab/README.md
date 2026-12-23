@@ -75,9 +75,13 @@ SHA-256 of each. It needs Linux on x86-64.
 
 ```bash
 validation/40_warpx_plasma_slab/install_warpx.sh install /path/to/new/directory
-WARPX_PREFIX=/path/to/new/directory julia --threads=auto --project=validation \
+WARPX_PREFIX=/path/to/new/directory julia --threads=auto --heap-target-increment=1G \
+    --gc-sweep-always-full --project=validation \
     validation/run_validation.jl --case 40_warpx_plasma_slab
 ```
+
+The two options of the garbage collector bound the memory, as
+[case 41](../41_open_hall_shock/README.md#running) explains.
 
 On GitHub the group `external-pic` of the workflow "Physics validation cases" does the same.
 [`slab.jl`](slab.jl) holds the runs of this package and what is compared,
