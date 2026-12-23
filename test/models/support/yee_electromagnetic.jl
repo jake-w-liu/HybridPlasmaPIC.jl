@@ -336,12 +336,19 @@ function check_captures(s, start, d, r, close, wall, supplied)
     @test close(sum(last.death_work), r.death)
     @test close(sum(last.wall_energy), sum(wall) + r.death)
     @test sum(last.charge) == sum(charges(s, r.arrived))
+    # What the rounding of the plate transfer leaves in the field and in its energy.
+    if haskey(last, :event)
+        @test close(last.death_row_residual, 0)
+        @test close(last.death_field_defect, 0)
+    end
     haskey(c, :flight) || return
     flight = c.flight
     groups(flight) = [group.elapsed for group in flight.clusters for _ in group.arrivals]
     times = haskey(last, :event) ? [flight.elapsed] : groups(flight)
     @test length(times) == length(r.hits)
     @test all(close.(times, r.hits))
+    haskey(last, :event) && return
+    @test all(group -> close(group.death_row_residual, 0), flight.clusters)
 end
 
 function check_births(s, start, d, r, close, births, supply)
@@ -363,6 +370,8 @@ function check_births(s, start, d, r, close, births, supply)
     isempty(births) && return @test o.last === nothing
     born = [(b.population, Q(b.weight), Q.(collect(b.velocity))) for b in o.last.births]
     @test born == [(p.population, p.w, p.v) for p in births]
+    @test close(o.last.birth_row_residual, 0)
+    @test close(o.last.birth_field_defect, 0)
     @test o.last.energy_from_reservoirs == o.last.kinetic_to_particles .- o.last.birth_work
 end
 
