@@ -155,6 +155,21 @@ function implicit_yee()
     return () -> step!(st, species, 1 / 32), 2count, species, (st, species)
 end
 
+# Electrons and ions with one spectral Maxwell field, on each of the three kick schedules. Half of
+# a step resolves the light waves.
+function empic(; options...)
+    g, count = FourierGrid((32, 32), (8.0, 8.0)), 16384
+    electrons = plasma(Val(2), count, g.L; q = -1.0, speed = 0.3)
+    ions = plasma(Val(2), count, g.L; m = 25.0, speed = 0.02, seed = 2)
+    species = [electrons, ions]
+    st = EMPIC(g, species; c = 4.0, n_sub = 2, options...)
+    init_empic!(st, species)
+    return () -> step_empic!(st, species, 1 / 32), 2count, species, (st, species)
+end
+empic_common() = empic()
+empic_strides() = empic(; species_stride = [1, 2])
+empic_calendar() = empic(; species_dt = [1 / 64, 1 / 32], event_budget = 16)
+
 function adaptive_yee_empic()
     lengths, count = (3.0, 1.5, 2.25), 100
     mesh = CartesianAMRHierarchy((3, 3, 3), lengths, ((0, (2, 2, 2)),); periodic = true)
@@ -319,6 +334,9 @@ const CASES = (;
     slab_gyrokinetic,
     static_composite,
     implicit_yee,
+    empic_common,
+    empic_strides,
+    empic_calendar,
     adaptive_yee_empic,
     face_conduction,
     joint_conduction,

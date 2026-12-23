@@ -225,25 +225,29 @@ end
     @testset "$Model $options" for Model in (EMPIC1D, EMPIC), (n_sub, options) in schedules
         g, rng = cells(Model), Xoshiro(0x5c)
         pair = scattered(rng, g, 4)
-        species = collect(deepcopy(pair))
+        start = collect(deepcopy(pair))
         scalar = Model(g, 1; mobile = true, mi = 4, n_sub)
-        es = Model(g, species; neutrality = :neutralize, n_sub, options...)
         fields(model) = (electric(model)..., magnetic(model)...)
-        foreach((a, b) -> copyto!(b, randn!(rng, a)), fields(es), fields(scalar))
+        waves = map(field -> randn(rng, size(field)), fields(scalar))
+        foreach(copyto!, fields(scalar), waves)
         init_empic!(scalar, pair...)
-        init_empic!(es, species)
-        for _ = 1:2
-            step_empic!(scalar, pair..., 1 / 4)
-            step_empic!(es, species, 1 / 4)
-        end
+        foreach(_ -> step_empic!(scalar, pair..., 1 / 4), 1:2)
         particles(sets) = (array for ps in sets for array in (ps.x..., ps.v...))
         state(model, sets) = (fields(model)..., current(model)..., particles(sets)...)
-        defects = map((a, b) -> maximum(abs, a .- b), state(es, species), state(scalar, pair))
-        @test maximum(defects) <= 1e-12
-        @test charge_conservation_residual(es, 1 / 4 / n_sub) <= 1e-12
-        report = electromagnetic_diagnostics(es, species)
-        @test report.neutralizing_charge == -report.particle_charge != 0
-        @test report.net_charge == 0
+        for order in ([1, 2], [2, 1])
+            species = deepcopy(start[order])
+            rows = map(value -> value isa Vector ? value[order] : value, options)
+            es = Model(g, species; neutrality = :neutralize, n_sub, rows...)
+            foreach(copyto!, fields(es), waves)
+            init_empic!(es, species)
+            foreach(_ -> step_empic!(es, species, 1 / 4), 1:2)
+            states = (state(es, species[order]), state(scalar, pair))
+            @test maximum(map((a, b) -> maximum(abs, a .- b), states...)) <= 1e-12
+            @test charge_conservation_residual(es, 1 / 4 / n_sub) <= 1e-12
+            report = electromagnetic_diagnostics(es, species)
+            @test report.neutralizing_charge == -report.particle_charge != 0
+            @test report.net_charge == 0
+        end
     end
 end
 
