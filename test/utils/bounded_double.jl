@@ -42,8 +42,12 @@ end
     @test H._bounded_nonpositive(half - half)
     @test H._bounded_nonpositive(-third)
     @test !H._bounded_nonpositive(doubt)
-    # The sum lies too close to the middle of two numbers.
-    @test !last(H._bounded_round(Float64, H._bounded(1.0) + H._bounded(2.0^-53)))
+    # A value in the middle of two numbers is certain only if it is exact.
+    middle = H._bounded(2.0^-53)
+    @test H._bounded_round(Float64, H._bounded(1.0) + middle) == (1.0, true)
+    @test H._bounded_round(Float64, H._bounded(1 + 2.0^-52) + middle) == (1 + 2.0^-51, true)
+    @test H._bounded_round(Float32, H._bounded(1 + 2.0^-24)) == (1.0f0, true)
+    @test !last(H._bounded_round(Float64, third * H._bounded(3.0) + middle))
     # Numbers beyond 2^±900 and quotients by a doubtful zero are left to other arithmetic.
     big_one = H._bounded(2.0^500)
     for x in (
@@ -60,6 +64,7 @@ end
         @test !last(H._bounded_round(Float64, x))
     end
     @test (half - half) / third === H._bounded(0.0)
+    @test H._bounded(-0.0) + H._bounded(-0.0) === H._bounded(0.0)
 end
 
 @testset "A formula is rounded once, $T" for T in (Float32, Float64)

@@ -42,9 +42,20 @@ end
     return isfinite(error) ? _BoundedDouble(value, error) : _BOUNDED_UNDECIDED
 end
 
+# An exact value that fits in one Float64. Two of them have an exact sum and an exact product,
+# which often lie halfway between two numbers when a step is a power of two.
+@inline _bounded_single(a::_BoundedDouble) = iszero(a.error) && iszero(a.value[2])
+@inline function _bounded_exact(value::_DoubleFloat64)
+    iszero(value[1]) && return _BOUNDED_ZERO
+    return _bounded_range(value[1]) ? _BoundedDouble(value, 0.0) : _BOUNDED_UNDECIDED
+end
+
 @inline _bounded_neg(a::_BoundedDouble) = _BoundedDouble((-a.value[1], -a.value[2]), a.error)
 
 @inline function _bounded_add(a::_BoundedDouble, b::_BoundedDouble)
+    _bounded_single(a) &&
+        _bounded_single(b) &&
+        return _bounded_exact(_eft_two_sum(a.value[1], b.value[1]))
     value = _dd_add(a.value, b.value)
     # Exact operands sum to an exact zero only if their sum is zero.
     iszero(value[1]) && iszero(a.error) && iszero(b.error) && return _BOUNDED_ZERO
@@ -57,6 +68,9 @@ end
     (_bounded_exact_zero(a) || _bounded_exact_zero(b)) && return _BOUNDED_ZERO
     x, y = abs(a.value[1]), abs(b.value[1])
     iszero(x) || iszero(y) || 0x1p-900 <= x * y <= 0x1p900 || return _BOUNDED_UNDECIDED
+    _bounded_single(a) &&
+        _bounded_single(b) &&
+        return _bounded_exact(_eft_two_product(a.value[1], b.value[1]))
     propagated = x * b.error + y * a.error + a.error * b.error
     return _bounded_result(_dd_mul(a.value, b.value), propagated)
 end
@@ -80,6 +94,11 @@ end
     head, rest = x.value
     iszero(head) && return zero(T), iszero(x.error)
     _bounded_decided(x) || return zero(T), false
+    if iszero(x.error) && (T === Float64 || iszero(rest))
+        # The first part of an exact value is the value rounded to nearest.
+        value = T(head)
+        return value, isfinite(value) && !iszero(value)
+    end
     bound = x.error + 0x1p-104 * abs(head)
     return _certain_rounding(T, head, head + (rest - bound), head + (rest + bound))
 end
