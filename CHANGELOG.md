@@ -857,8 +857,9 @@ records which capabilities have test and CI evidence, and the
   14 times. Slab gyrokinetics is 6 times faster because its gather no longer allocates memory for
   each marker. The quasineutral inertial hybrid is 6 times faster, the toroidal guiding centre
   9 times, the implicit Yee model 30 times, adaptive Yee particles 2.7 times and the static
-  composite model 1.9 times. All of them except the solid torus gave the same bits before and
-  after. Checkpoints of the solid-torus models from earlier versions are refused.
+  composite model 1.9 times. Heat conduction limited on faces is 6 times faster with one
+  conductivity and 600 times with separate ones along and across the field, on 256 cells. All of
+  them except the solid torus gave the same bits before and after. Checkpoints of the solid-torus models from earlier versions are refused.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
