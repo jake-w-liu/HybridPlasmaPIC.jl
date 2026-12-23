@@ -2,6 +2,8 @@
 # `_BoundedDouble` carries a bound of its error as well and is slower.
 struct _DoubleDouble <: Real
     value::_DoubleFloat64
+    # Without the untyped default constructor, which is ambiguous with those of `Real` in Base.
+    _DoubleDouble(value::_DoubleFloat64) = new(value)
 end
 @inline _DoubleDouble(x::_DoubleDouble) = x
 @inline _DoubleDouble(x::Union{Float16,Float32,Float64}) = _DoubleDouble((Float64(x), 0.0))
