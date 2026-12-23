@@ -600,13 +600,13 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
         current = sources === nothing ? nothing : at(sources.current, I)
         value = HybridPlasmaPIC._round_once(T, nearest) do number
             rate = -(number(ratio) * number(pressure) * number(expansion))
-            rate -= _pencil_dot(number, flow, gradient)
+            rate -= HybridPlasmaPIC._formula_dot(number, flow, gradient)
             if diffusion !== nothing
                 scale, mean = map(number, diffusion)
                 rate += scale * (number(laplacian) - mean)
             end
             current === nothing ? rate :
-            rate + number(heating) * _pencil_dot(number, current, current)
+            rate + number(heating) * HybridPlasmaPIC._formula_dot(number, current, current)
         end
         isfinite(value) ||
             throw(ArgumentError("distributed pressure rate exceeds its represented range"))
@@ -635,9 +635,6 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
         induction_defect = joule_work + Q(induced),
     )
 end
-
-@inline _pencil_dot(number, a::NTuple{3,Any}, b::NTuple{3,Any}) =
-    number(a[1]) * number(b[1]) + number(a[2]) * number(b[2]) + number(a[3]) * number(b[3])
 
 _pencil_pressure_local_work(::Nothing) = nothing
 function _pencil_pressure_local_work(w::_PencilHybridPressure)
@@ -864,7 +861,8 @@ function _pencil_conduction_decay(model, density)
     closure = model.physics.closure
     directional = model._pressure.directional
     gain = if directional === nothing
-        Q(_pencil_scalar_conductivity(closure)) * HybridPlasmaPIC._conduction_laplacian_gain(model.g)
+        Q(_pencil_scalar_conductivity(closure)) *
+        HybridPlasmaPIC._conduction_laplacian_gain(model.g)
     elseif directional isa Union{_PencilAlignedHeat,_PencilCappedHeat}
         directional.bound
     else

@@ -185,9 +185,7 @@ end
 
 mutable struct _ImplicitHybridGyrotropicWorkspace{D,T}
     const parallel_rate::Array{T,D}
-    const inverse_B2::Array{_GyrotropicQ,D}
-    const compression::Array{_GyrotropicQ,D}
-    const aligned::Array{_GyrotropicQ,D}
+    const velocity_gradient::NTuple{3,NTuple{D,Array{T,D}}}
     exact_residuals::NTuple{2,_GyrotropicQ}
 end
 

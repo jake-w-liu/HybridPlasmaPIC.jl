@@ -77,7 +77,7 @@ receipts:
 | Receipt field | Meaning |
 | --- | --- |
 | `pressure_energy_change` | actual internal-energy change |
-| `strain_work` | exact strain contraction `−P:∇u_e` |
+| `strain_work` | strain contraction `−P:∇u_e`, each cell to about 100 bits |
 | `represented_stress_work` | strain with the rounded stored tensor |
 | `force_work` | work of the represented `u_e · div(P)` |
 | `pressure_rate_work` | quadrature of the represented pressure rate |

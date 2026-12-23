@@ -73,6 +73,8 @@ const CLOSURES = (
         @test near(report.last_stress_rounding_defect, 0, 64eps())
         @test near(report.last_force_duality_defect, 0, 64eps())
         @test near(report.last_pressure_spatial_defect, 0, 64eps())
+        # An exact sum of the strain work would need the squares of B in all cells as divisors.
+        @test ndigits(denominator(history.cumulative.strain_work); base = 2) < 1000
         for (ledger, before) in ((history.last, heat(old)), (history.cumulative, initial))
             works = [getfield(ledger, name) for name in fieldnames(typeof(ledger))]
             @test near(works, (heat(y) - before) .* [1, 1, 1, 1, 1, 0], 64eps())

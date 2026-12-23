@@ -182,6 +182,7 @@ const RUNS = (
         balance, known = gyrotropic_electron_diagnostics.((moved, hybrid))
         @test isequal(balance.history, d.electron_thermal)
         @test balance.internal_energy ≈ known.internal_energy rtol = 256eps()
+        @test ndigits(denominator(balance.history.cumulative.strain_work); base = 2) < 1000
         for part in (:last, :cumulative), name in keys(balance.history.last)
             entry(source) = getproperty(getproperty(source.history, part), name)
             @test entry(balance) ≈ entry(known) atol = rounding

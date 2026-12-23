@@ -87,6 +87,7 @@ end
 # These operators let one formula run on rationals and on certified values. With
 # `_BoundedNumber` it makes the second kind from its operands.
 @inline Base.:+(a::_BoundedDouble, b::_BoundedDouble) = _bounded_add(a, b)
+@inline Base.:+(a::_BoundedDouble) = a
 @inline Base.:-(a::_BoundedDouble) = _bounded_neg(a)
 @inline Base.:-(a::_BoundedDouble, b::_BoundedDouble) = _bounded_add(a, _bounded_neg(b))
 @inline Base.:*(a::_BoundedDouble, b::_BoundedDouble) = _bounded_mul(a, b)
@@ -122,6 +123,10 @@ _PreparedRational(x::Rational{BigInt}) = _PreparedRational(x, _bounded(x))
 end
 @inline _round_once(formula::F, ::Type{T}, nearest::Bool) where {F,T} =
     only(_round_each_once(number -> (formula(number),), T, nearest))
+
+# The dot product of two short tuples of stored values.
+@inline _formula_dot(number::N, a::NTuple{D,Any}, b::NTuple{D,Any}) where {N,D} =
+    +(map((x, y) -> number(x) * number(y), a, b)...)
 
 # Whether a/b < c/d for finite a and c and positive b and d. Rounded quotients and products
 # keep the order of the exact ones, so only equal ones need more digits.

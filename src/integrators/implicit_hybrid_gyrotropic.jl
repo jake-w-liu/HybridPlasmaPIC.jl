@@ -3,19 +3,16 @@ function _implicit_hybrid_gyrotropic_workspace(
     g::FourierGrid{D,T},
     ::EvolvingCGLElectrons,
 ) where {D,T}
-    exact() = zeros(_GyrotropicQ, g.n)
     return _ImplicitHybridGyrotropicWorkspace(
         zeros(T, g.n),
-        exact(),
-        exact(),
-        exact(),
+        ntuple(_ -> ntuple(_ -> zeros(T, g.n), D), 3),
         (zero(_GyrotropicQ), zero(_GyrotropicQ)),
     )
 end
 
 _implicit_hybrid_gyrotropic_arrays(::Nothing) = ()
 _implicit_hybrid_gyrotropic_arrays(work::_ImplicitHybridGyrotropicWorkspace) =
-    (work.parallel_rate, work.inverse_B2, work.compression, work.aligned)
+    (work.parallel_rate, Iterators.flatten(work.velocity_gradient)...)
 
 function _implicit_hybrid_gyrotropic_storage(st)
     work = st.work.gyrotropic
@@ -54,19 +51,13 @@ end
 
 function _implicit_hybrid_gyrotropic_ohm!(st::ImplicitHybridStepper{D,T}, f) where {D,T}
     work, g = st.work, st.g
-    gyro = work.gyrotropic::_ImplicitHybridGyrotropicWorkspace{D,T}
     perp, parallel = f.pe, f.cgl_dp
     try
-        _validate_gyrotropic_state(perp, parallel, f.B, st.model.closure, g, gyro.inverse_B2)
+        _validate_gyrotropic_state(perp, parallel, f.B, st.model.closure, g)
         _ohm_ninv!(f.ninv, f.n, T(st.model.nfloor), f.floor_count)
-        _gyrotropic_force!(f, f.B, perp, parallel, g, gyro.inverse_B2)
-        if f === work.midpoint
-            # This scratch is fully replaced by electron strain derivatives.
-            # Reset it so a failed previous Newton probe cannot poison a trial.
-            foreach(a -> fill!(a, zero(T)), f.gradp)
-        else
-            gradient!(f.gradp, perp, g)
-        end
+        _gyrotropic_force!(f, f.B, perp, parallel, g)
+        # Only the endpoint publishes the gradient; the force above holds all of the pressure.
+        f === work.midpoint || gradient!(f.gradp, perp, g)
         _ohm_Efield_aniso!(f.E, f.ui, f.B, f.J, f.lapJ, f.pforce, f.ninv, zero(T), zero(T), g)
     catch err
         err isa ArgumentError || rethrow()
@@ -81,45 +72,14 @@ function _implicit_hybrid_gyrotropic_rates!(st, gyro::_ImplicitHybridGyrotropicW
     w, g = st.work, st.g
     f = w.midpoint
     ue, divue, perp, parallel = w.electron_velocity, w.divergence, f.pe, f.cgl_dp
-    aligned, compression = gyro.aligned, gyro.compression
+    gradient = gyro.velocity_gradient
     try
         _gyrotropic_electron_velocity!(ue, f.ui, f.J, f.ninv)
-        _gyrotropic_strain!(
-            compression,
-            aligned,
-            gyro.inverse_B2,
-            f.gradp,
-            ue,
-            f.B,
-            perp,
-            parallel,
-            g,
-            Val(false),
-        )
-        _gyrotropic_pressure_rate!(
-            w.pressure_rate,
-            perp,
-            ue,
-            divue,
-            f,
-            g,
-            aligned,
-            compression,
-            false,
-            nothing,
-        )
-        _gyrotropic_pressure_rate!(
-            gyro.parallel_rate,
-            parallel,
-            ue,
-            divue,
-            f,
-            g,
-            aligned,
-            compression,
-            true,
-            nothing,
-        )
+        _gyrotropic_velocity_gradient!(gradient, ue, g)
+        pairs = ((w.pressure_rate, perp, false), (gyro.parallel_rate, parallel, true))
+        for (rate, pressure, along) in pairs
+            _gyrotropic_pressure_rate!(rate, pressure, ue, divue, f, g, f.B, gradient, along)
+        end
     catch err
         err isa ArgumentError || rethrow()
         throw(
@@ -140,12 +100,7 @@ function _implicit_hybrid_gyrotropic_report(
 ) where {D,T}
     w, g, Q = st.work, st.g, _exact_rational
     gyro = w.gyrotropic::_ImplicitHybridGyrotropicWorkspace{D,T}
-    rate_work =
-        Q(w.h) *
-        prod(Q, g.dx) *
-        sum(
-            Q(w.pressure_rate[I]) + Q(gyro.parallel_rate[I]) / 2 for I in eachindex(w.pressure_rate)
-        )
+    rate_work = Q(w.h) * _gyrotropic_energy(w.pressure_rate, gyro.parallel_rate, g)
     z = zero(_GyrotropicQ)
     terms = _implicit_hybrid_pressure_work(st, after - before, rate_work, pressure_work, z, z)
     return _ImplicitHybridGyrotropicPressureReport(

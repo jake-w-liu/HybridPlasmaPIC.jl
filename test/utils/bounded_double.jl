@@ -82,7 +82,7 @@ end
 
 @testset "Quotients are ordered by their exact values, $T" for T in (Float32, Float64)
     rng, equal = Xoshiro(7), 0
-    for _ = 1:60
+    for _ = 1:200
         a, b = 1 .+ rand(rng, T, 2)
         # Neighbors of both numbers, whose quotients often round alike.
         c, d = a + rand(rng, -2:2) * eps(T), b + rand(rng, -2:2) * eps(T)

@@ -24,9 +24,7 @@ end
 struct _GyrotropicPressureWorkspace{D,T}
     parallel_rates::NTuple{4,Array{T,D}}
     parallel_stage::Array{T,D}
-    inverse_B2::Array{_GyrotropicQ,D}
-    compression::Array{_GyrotropicQ,D}
-    aligned::Array{_GyrotropicQ,D}
+    velocity_gradient::NTuple{3,NTuple{D,Array{T,D}}}
     history::Base.RefValue{Union{Nothing,_GyrotropicHistory}}
 end
 
@@ -35,9 +33,7 @@ function _gyrotropic_workspace(g::FourierGrid{D,T}, ::EvolvingCGLElectrons) wher
     return _GyrotropicPressureWorkspace{D,T}(
         ntuple(_ -> zeros(T, g.n), 4),
         zeros(T, g.n),
-        zeros(_GyrotropicQ, g.n),
-        zeros(_GyrotropicQ, g.n),
-        zeros(_GyrotropicQ, g.n),
+        ntuple(_ -> ntuple(_ -> zeros(T, g.n), D), 3),
         Ref{Union{Nothing,_GyrotropicHistory}}(nothing),
     )
 end
@@ -124,9 +120,7 @@ function _validate_gyrotropic_step_storage(st, ps, work::_GyrotropicPressureWork
         w.ptmp,
         work.parallel_rates...,
         work.parallel_stage,
-        work.inverse_B2,
-        work.compression,
-        work.aligned,
+        Iterators.flatten(work.velocity_gradient)...,
     )
     for a in grids
         size(a) == g.n || throw(DimensionMismatch("gyrotropic pressure work must match its grid"))
@@ -144,23 +138,19 @@ function _validate_gyrotropic_step_storage(st, ps, work::_GyrotropicPressureWork
     return nothing
 end
 
-function _validate_gyrotropic_state(perp, parallel, B, closure, g, inverse_B2 = nothing)
+function _validate_gyrotropic_state(perp, parallel, B, closure, g)
     for p in (perp, parallel)
         _require_grid_array(:gyrotropic_pressure, p, g)
         all(x -> isfinite(x) && x > 0, p) || throw(
             ArgumentError("evolving gyrotropic pressures must be finite and strictly positive"),
         )
     end
-    Q = _exact_rational
-    limit = Q(closure.minimum_B)^2
     for a in B
         _validate_pressure_finite(a, "gyrotropic magnetic state")
     end
-    for I in eachindex(perp)
-        b2 = _gyrotropic_B2(B, I)
-        b2 >= limit || throw(ArgumentError("gyrotropic magnetic magnitude is below minimum_B"))
-        inverse_B2 === nothing || (inverse_B2[I] = inv(b2))
-    end
+    reached(I) = _gyrotropic_magnitude_reached(_cell_values(B, I), closure.minimum_B)
+    all(reached, eachindex(perp)) ||
+        throw(ArgumentError("gyrotropic magnetic magnitude is below minimum_B"))
     return nothing
 end
 
@@ -181,35 +171,103 @@ function _validate_gyrotropic_step_inputs(st, ps, ::_GyrotropicPressureWorkspace
     return nothing
 end
 
-@inline function _gyrotropic_B2(B, I)
+@inline _cell_values(fields::NTuple{N,Any}, I) where {N} = map(field -> field[I], fields)
+
+# Whether |B| >= minimum_B for the exact squares of finite stored values.
+@inline function _gyrotropic_magnitude_reached(B::NTuple{3}, minimum_B)
+    b1, b2, b3 = map(Float64, B)
+    limit = Float64(minimum_B)^2
+    # The roundings of both sides stay below eight units in the last place together.
+    limit >= floatmin(Float64) &&
+        b1^2 + b2^2 + b3^2 > limit * (1 + 8 * eps(Float64)) &&
+        return true
     Q = _exact_rational
-    return Q(B[1][I])^2 + Q(B[2][I])^2 + Q(B[3][I])^2
+    return sum(b -> Q(b)^2, B) >= Q(minimum_B)^2
 end
 
-@inline function _gyrotropic_stress(perp, parallel, projector, diagonal, ::Type{T}) where {T}
-    value = _from_exact(T, (diagonal ? perp : zero(perp)) + (parallel - perp) * projector)
-    isfinite(value) || throw(ArgumentError("represented gyrotropic stress must be finite"))
-    return value
+# Row c of the pressure tensor p⊥ δ + (p∥ - p⊥) b b in the D resolved directions, each entry
+# rounded once.
+@inline function _gyrotropic_stress_row(
+    perp::T,
+    parallel::T,
+    B::NTuple{3,T},
+    c::Int,
+    ::Val{D},
+    nearest::Bool,
+) where {T,D}
+    row = _round_each_once(T, nearest) do number
+        scale = (number(parallel) - number(perp)) * number(B[c]) / _formula_dot(number, B, B)
+        ntuple(Val(D)) do d
+            c == d ? number(perp) + scale * number(B[d]) : scale * number(B[d])
+        end
+    end
+    all(isfinite, row) || throw(ArgumentError("represented gyrotropic stress must be finite"))
+    return row
 end
 
-function _gyrotropic_force!(
-    f::HybridFields{D,T},
+# The electron strain along B, `b b : ∇u`, and the compression `∇·u` of one cell.
+@inline function _gyrotropic_strains(
+    number::N,
+    B::NTuple{3},
+    gradient::NTuple{3,NTuple{D,T}},
+) where {N,D,T}
+    resolved = ntuple(d -> B[d], Val(D))
+    rows = map((b, row) -> number(b) * _formula_dot(number, resolved, row), B, gradient)
+    aligned = +(rows...) / _formula_dot(number, B, B)
+    return aligned, +(ntuple(d -> number(gradient[d][d]), Val(D))...)
+end
+
+@inline function _gyrotropic_cell_rate(
+    divergence::T,
+    pressure::T,
     B,
-    perp,
-    parallel,
-    g,
-    inverse_B2 = nothing,
-) where {D,T}
-    Q = _exact_rational
+    gradient,
+    parallel::Bool,
+    nearest::Bool,
+) where {T}
+    rate = _round_once(T, nearest) do number
+        aligned, compression = _gyrotropic_strains(number, B, gradient)
+        strain = parallel ? aligned + aligned : compression - aligned
+        -number(divergence) - number(pressure) * strain
+    end
+    isfinite(rate) || throw(ArgumentError("represented gyrotropic pressure rate must be finite"))
+    return rate
+end
+
+# The work of the exact tensor on the strain, `-P : ∇u`. Its denominator |B|² differs from
+# cell to cell, so an exact sum would need more digits with every cell and step. Each cell
+# therefore enters as a sum of two Float64 numbers, whose relative error is near 2^-100.
+@inline function _add_gyrotropic_strain_work!(total, perp, parallel, B, gradient, nearest)
+    function work(number)
+        aligned, compression = _gyrotropic_strains(number, B, gradient)
+        return -(number(perp) * compression + (number(parallel) - number(perp)) * aligned)
+    end
+    certified = nearest ? work(_BoundedNumber()) : _BOUNDED_UNDECIDED
+    parts = _bounded_decided(certified) ? certified.value : _rational_pair(work(_ExactNumber()))
+    foreach(part -> _add_product!(total, part, 1.0), parts)
+    return nothing
+end
+
+function _rational_pair(value::Rational{BigInt})
+    head = _from_exact(Float64, value)
+    isfinite(head) || throw(ArgumentError("gyrotropic strain work must be finite"))
+    return head, _from_exact(Float64, value - _exact_rational(head))
+end
+
+function _gyrotropic_force!(f::HybridFields{D,T}, B, perp, parallel, g) where {D,T}
     row = ntuple(d -> f.lapJ[d], Val(D))
+    nearest = _boris_accuracy_mode()
     for c = 1:3
         for I in eachindex(perp)
-            invB2 = inverse_B2 === nothing ? inv(_gyrotropic_B2(B, I)) : inverse_B2[I]
-            pc, pp = Q(perp[I]), Q(parallel[I])
-            for d = 1:D
-                projector = Q(B[c][I]) * Q(B[d][I]) * invB2
-                row[d][I] = _gyrotropic_stress(pc, pp, projector, c == d, T)
-            end
+            stress = _gyrotropic_stress_row(
+                perp[I],
+                parallel[I],
+                _cell_values(B, I),
+                c,
+                Val(D),
+                nearest,
+            )
+            foreach((a, value) -> a[I] = value, row, stress)
         end
         divergence!(f.pforce[c], row, g)
         _validate_pressure_finite(f.pforce[c], "represented gyrotropic pressure divergence")
@@ -225,81 +283,75 @@ function _anisotropic_pressure_force!(f, n, B, c::EvolvingCGLElectrons, g)
     return nothing
 end
 
+# One product, or one product and one sum, rounded once. Adding zero makes a zero positive.
+@inline _gyrotropic_flux(pressure, u) = pressure * u + zero(pressure)
+@inline _gyrotropic_electron_speed(ui, J, ninv) = fma(-J, ninv, ui) + zero(ui)
+
 function _gyrotropic_pressure_rate!(
     out,
-    pressure,
+    pressure::Array{T,D},
     ue,
     divue,
     f,
     g,
-    aligned,
-    compression,
+    B,
+    velocity_gradient,
     parallel,
-    volume,
-)
-    Q, T, D = _exact_rational, eltype(pressure), ndims(pressure)
+) where {T,D}
     flux = ntuple(d -> f.lapJ[d], Val(D))
-    for d = 1:D, I in eachindex(pressure)
-        flux[d][I] = _from_exact(T, Q(pressure[I]) * Q(ue[d][I]))
+    for d = 1:D
+        flux[d] .= _gyrotropic_flux.(pressure, ue[d])
     end
     foreach(a -> _validate_pressure_finite(a, "gyrotropic advective pressure flux"), flux)
     divergence!(divue, flux, g)
     _validate_pressure_finite(divue, "gyrotropic pressure flux divergence")
-    total = zero(_GyrotropicQ)
+    nearest = _boris_accuracy_mode()
     for I in eachindex(pressure)
-        strain = parallel ? 2 * aligned[I] : compression[I] - aligned[I]
-        out[I] = _from_exact(T, -Q(divue[I]) - Q(pressure[I]) * strain)
-        isfinite(out[I]) ||
-            throw(ArgumentError("represented gyrotropic pressure rate must be finite"))
-        volume === nothing || (total += Q(out[I]))
+        gradient = map(row -> _cell_values(row, I), velocity_gradient)
+        out[I] = _gyrotropic_cell_rate(
+            divue[I],
+            pressure[I],
+            _cell_values(B, I),
+            gradient,
+            parallel,
+            nearest,
+        )
     end
-    return volume === nothing ? nothing : volume * total
+    return nothing
 end
 
 function _gyrotropic_electron_velocity!(ue, ui, J, ninv)
-    Q, T = _exact_rational, eltype(ninv)
-    for c = 1:3, I in eachindex(ninv)
-        ue[c][I] = _from_exact(T, Q(ui[c][I]) - Q(J[c][I]) * Q(ninv[I]))
+    for c = 1:3
+        ue[c] .= _gyrotropic_electron_speed.(ui[c], J[c], ninv)
     end
     foreach(a -> _validate_pressure_finite(a, "gyrotropic electron velocity"), ue)
     return nothing
 end
 
-function _gyrotropic_strain!(
-    compression,
-    aligned,
-    inverse_B2,
-    gradient,
-    ue,
-    B,
-    perp,
-    parallel,
-    g,
-    ledger::Val{L},
-) where {L}
-    Q, T, D = _exact_rational, eltype(perp), ndims(perp)
-    z = zero(_GyrotropicQ)
-    fill!(compression, z)
-    fill!(aligned, z)
-    represented = z
-    for c = 1:3
-        gradient!(gradient, ue[c], g)
-        foreach(a -> _validate_pressure_finite(a, "gyrotropic electron strain"), gradient)
-        for I in eachindex(perp)
-            invB2 = inverse_B2[I]
-            pc, pp = L ? (Q(perp[I]), Q(parallel[I])) : (z, z)
-            for d = 1:D
-                projector = Q(B[c][I]) * Q(B[d][I]) * invB2
-                derivative = Q(gradient[d][I])
-                c == d && (compression[I] += derivative)
-                aligned[I] += projector * derivative
-                if L
-                    represented -= Q(_gyrotropic_stress(pc, pp, projector, c == d, T)) * derivative
-                end
-            end
+function _gyrotropic_velocity_gradient!(gradient, ue, g)
+    for (row, u) in zip(gradient, ue)
+        gradient!(row, u, g)
+        foreach(a -> _validate_pressure_finite(a, "gyrotropic electron strain"), row)
+    end
+    return nothing
+end
+
+# Exact sums over the cells of the work on the strain, by the exact and by the rounded tensor,
+# and of the work of the pressure force.
+function _gyrotropic_work_sums(perp, parallel, B, gradient, ue, force, dimensions::Val)
+    strain, represented, pushed = _ExactProductSum(), _ExactProductSum(), _ExactProductSum()
+    nearest = _boris_accuracy_mode()
+    for I in eachindex(perp, parallel)
+        pressures, magnetic = (perp[I], parallel[I]), _cell_values(B, I)
+        slopes = map(row -> _cell_values(row, I), gradient)
+        _add_gyrotropic_strain_work!(strain, pressures..., magnetic, slopes, nearest)
+        for c = 1:3
+            stress = _gyrotropic_stress_row(pressures..., magnetic, c, dimensions, nearest)
+            foreach((s, slope) -> _add_product!(represented, -s, slope), stress, slopes[c])
+            _add_product!(pushed, ue[c][I], force[c][I])
         end
     end
-    return represented
+    return map(_exact_rational, (strain, represented, pushed))
 end
 
 function _gyrotropic_stage!(
@@ -312,68 +364,22 @@ function _gyrotropic_stage!(
     parallel,
 ) where {D,T}
     f, g, w = st.fields, st.g, st.pressure_work
-    work = w.gyrotropic
-    inverse_B2 = work.inverse_B2
-    _validate_gyrotropic_state(perp, parallel, B, st.model.closure, g, inverse_B2)
-    _gyrotropic_force!(f, B, perp, parallel, g, inverse_B2)
+    gradient = w.gyrotropic.velocity_gradient
+    _validate_gyrotropic_state(perp, parallel, B, st.model.closure, g)
+    _gyrotropic_force!(f, B, perp, parallel, g)
     _ohm_Efield_aniso!(st.Escr, st.fui, B, f.J, f.lapJ, f.pforce, f.ninv, zero(T), zero(T), g)
     foreach(a -> _validate_pressure_finite(a, "gyrotropic stage electric field"), st.Escr)
     foreach(a -> _validate_pressure_finite(a, "gyrotropic stage current"), f.J)
     faraday_rhs!(outB, st.Escr, g)
     foreach(a -> _validate_pressure_finite(a, "gyrotropic magnetic rate"), outB)
 
-    Q = _exact_rational
     _gyrotropic_electron_velocity!(w.ue, st.fui, f.J, f.ninv)
-    volume = prod(Q, g.dx)
-    compression, aligned = work.compression, work.aligned
-    represented = _gyrotropic_strain!(
-        compression,
-        aligned,
-        inverse_B2,
-        f.gradp,
-        w.ue,
-        B,
-        perp,
-        parallel,
-        g,
-        Val(true),
-    )
-    force = sum(Q(w.ue[c][I]) * Q(f.pforce[c][I]) for c = 1:3, I in eachindex(perp))
-    strain =
-        -volume * sum(
-            Q(perp[I]) * compression[I] + (Q(parallel[I]) - Q(perp[I])) * aligned[I] for
-            I in eachindex(perp)
-        )
-    a = _gyrotropic_pressure_rate!(
-        rperp,
-        perp,
-        w.ue,
-        w.divue,
-        f,
-        g,
-        aligned,
-        compression,
-        false,
-        volume,
-    )
-    b = _gyrotropic_pressure_rate!(
-        rparallel,
-        parallel,
-        w.ue,
-        w.divue,
-        f,
-        g,
-        aligned,
-        compression,
-        true,
-        volume,
-    )
-    return (
-        strain = strain,
-        represented = volume * represented,
-        force = volume * force,
-        rate = a + b / 2,
-    )
+    _gyrotropic_velocity_gradient!(gradient, w.ue, g)
+    sums = _gyrotropic_work_sums(perp, parallel, B, gradient, w.ue, f.pforce, Val(D))
+    _gyrotropic_pressure_rate!(rperp, perp, w.ue, w.divue, f, g, B, gradient, false)
+    _gyrotropic_pressure_rate!(rparallel, parallel, w.ue, w.divue, f, g, B, gradient, true)
+    strain, represented, force = prod(_exact_rational, g.dx) .* sums
+    return (; strain, represented, force, rate = _gyrotropic_energy(rperp, rparallel, g))
 end
 
 function _gyrotropic_affine!(out, base, affine, rates, coefficients)
@@ -384,8 +390,7 @@ function _gyrotropic_affine!(out, base, affine, rates, coefficients)
 end
 
 function _gyrotropic_energy(perp, parallel, g)
-    Q = _exact_rational
-    return prod(Q, g.dx) * sum(Q(perp[I]) + Q(parallel[I]) / 2 for I in eachindex(perp))
+    return prod(_exact_rational, g.dx) * (_exact_float_sum(perp) + _exact_float_sum(parallel) / 2)
 end
 
 function _gyrotropic_trial_stage!(st, magnetic, h, i)
