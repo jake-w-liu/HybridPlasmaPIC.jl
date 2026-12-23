@@ -962,9 +962,9 @@ mean of the squared excess above 1/2 is `(π-3)/(4π)`. The angular mesh
 meets every knot at odd multiples of π/4. The first derivative matches
 there, so the first nonzero trapezoidal error is fourth order.
 
-The [Julia 1.13.5 campaign on `e0cdbd2a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49445363181/job/152205009762)
-passed all four studies and both rejection cases. Charge and field
-orders agree to the precision shown.
+The [Julia 1.13.5 campaign on `cf1c1068`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371998034/job/158719046899)
+passed all four studies. Charge and field orders agree to the precision
+shown.
 
 | Refinement | First order estimate | Second order estimate | Larger final error |
 | --- | ---: | ---: | ---: |
