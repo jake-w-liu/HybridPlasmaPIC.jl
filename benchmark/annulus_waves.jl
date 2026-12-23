@@ -37,8 +37,9 @@ end
 
 kinetic_energy(ions) = sum(v -> sum(ions.weight .* v .^ 2), ions.v) / 2
 
-function growth((; steps, duration, setting...))
-    st = plasma(setting)
+function growth(run)
+    (; steps, duration) = run
+    st = plasma(run)
     ions = only(st.owners)
     energies = [kinetic_energy(ions)]
     for _ = 1:steps
