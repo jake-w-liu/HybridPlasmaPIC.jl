@@ -117,7 +117,9 @@ function _joint_limit_samples!(
         cap = _scaled_positive_rational_root(T, cap_squared, RoundDown)
         demand = _scaled_positive_rational_root(T, demand_squared, RoundUp)
         drain = scale * sum(d -> outgoing[d][I] * inverse_spacing[d], eachindex(outgoing))
-        limiter[I] = _face_short(min(cap / (cap + demand), p / (2 * drain)))
+        # The caps have few digits. A drain sums many fluxes, so its quotient is shortened.
+        share, room = cap / (cap + demand), p / (2 * drain)
+        limiter[I] = share <= room ? share : _face_short(room)
     end
     return nothing
 end
@@ -137,8 +139,9 @@ function _joint_apply_samples!(out, samples, limiter, outgoing, inverse_spacing,
             iszero(flux) && continue
             J = _joint_face_neighbor(I, d, orientation, count)
             donor = flux > 0 ? J : I
+            # The diagnosed ratio stays exact. The transferred flux is this one rounded down.
             outgoing[d][donor] += abs(flux)
-            transfer = scale * inverse_spacing[d] * flux
+            transfer = scale * inverse_spacing[d] * _face_short(flux)
             out[I] += transfer
             out[J] -= transfer
         end
@@ -228,8 +231,8 @@ function _face_conduction_euler!(
         iszero(outgoing_squared) && continue
         fraction = outgoing_squared / (cap_coefficient * p^2 * temperature[I])
         fraction < 1 || error("joint conductive flux exceeded its donor cap")
-        peak = max(peak, _face_short(fraction))
+        peak = max(peak, fraction)
     end
     entropy_factor = _joint_entropy_balance!(out, input, density)
-    return _face_short(peak * entropy_factor^2)
+    return peak * entropy_factor^2
 end

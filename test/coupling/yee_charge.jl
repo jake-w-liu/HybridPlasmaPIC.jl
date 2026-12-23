@@ -55,6 +55,11 @@ end
         @test yee_longitudinal_field(Ex, x, g; shape) == T(push)
     end
     shape isa CIC && continue
+    # Contacts with a wall end the paths at a fraction of a step, which no float represents.
+    third = Q.(old) .+ (Q.(new) .- Q.(old)) ./ 3
+    paths = ((first_kind,), (old,), (third,))
+    raw = H._yee_charge_exact_sums(paths..., g, Val(:impulse), shape)
+    @test raw == [current(g, paths..., shape); 0]
     # A cloud that disappears at a wall leaves its charge on the wall.
     for (side, wall) in ((1, Q(0)), (2, Q(g.L[1])))
         left = [3 * ((side == 2) - above(wall, e, h, a)) for e = 0:4]

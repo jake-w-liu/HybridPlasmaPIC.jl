@@ -52,3 +52,40 @@ const CLOSURES = (
         pressure = out
     end
 end
+
+# Hot and cold cells alternate. A hot cell loses 2 through each face with one conductivity. With
+# separate ones and the field along x, its outflow is (4, 3). The caps are 1, and an outflow q
+# takes the part q / (1 + q) of its cap.
+@testset "The largest part of a cap is reported exactly, $name" for (name, closure, part) in (
+    (
+        "single",
+        FaceFluxLimitedConductingElectrons(2.0; kappa = 1.0, electron_mass = 1.0, alpha = 1.0),
+        2 // 3,
+    ),
+    (
+        "joint",
+        JointFaceFluxLimitedConductingElectrons(
+            2.0;
+            kappa_parallel = 1.0,
+            kappa_perpendicular = 0.5,
+            electron_mass = 1.0,
+            alpha = 1.0,
+        ),
+        5 // 6,
+    ),
+)
+    g = FourierGrid((2, 2), (1.0, 1.0))
+    fraction = H._face_conduction_euler!(
+        zeros(Q, 2, 2),
+        [1.0 0.0; 0.0 1.0],
+        ones(2, 2),
+        H._conduction_storage(g, closure),
+        map(Q, g.dx),
+        closure,
+        (ones(2, 2), zeros(2, 2), zeros(2, 2)),
+        Q(closure.α)^2 / Q(closure.electron_mass),
+        Q(1 // 512),
+        Float64,
+    )
+    @test fraction == part^2
+end

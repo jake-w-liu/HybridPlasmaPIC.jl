@@ -333,6 +333,120 @@ _yee_validate_charge_shape(shape) =
 _yee_charge_kernel!(sums, species, old, new, g, exact, mode, ::CIC) =
     _yee_charge_kernel!(sums, species, old, new, g, exact, mode)
 
+# A finite value as an odd integer times a power of two.
+@inline function _odd_power(x::_IEEEFloat)
+    significand, power, sign = Base.decompose(x)
+    iszero(significand) && return Int64(0), 0
+    shift = trailing_zeros(significand)
+    return Int64(sign) * Int64(significand >> shift), power + shift
+end
+
+# Extend a common denominator to a vector of finite places.
+function _yee_common_denominator(common::BigInt, places::AbstractVector{<:_IEEEFloat})
+    power = mapreduce(x -> -last(_odd_power(x)), max, places; init = 0)
+    return lcm(common, BigInt(1) << power)
+end
+function _yee_common_denominator(common::BigInt, places::AbstractVector{Rational{BigInt}})
+    for x in places
+        iszero(rem(common, denominator(x))) || (common = lcm(common, denominator(x)))
+    end
+    return common
+end
+
+# The cloud formulas in integers. Every length is a multiple of 1/(odd * 2^power), and every
+# cumulative charge is a multiple of 1/unit with unit = 6 half_width² cell. A deposit thus needs
+# no greatest common divisor until the sums of all particles are complete. The scratch integers
+# change in place, so each one is an object of its own.
+struct _YeeCloudIntegers
+    cells::Int
+    odd::BigInt
+    power::Int
+    cell::BigInt
+    half_width::BigInt
+    slope::BigInt
+    unit::BigInt
+    scratch::NTuple{2,BigInt}
+end
+
+function _YeeCloudIntegers(g::YeeGrid{1}, shape::YeeTriangularCloud, places)
+    h, a = _exact_rational(g.L[1]) / g.n[1], _exact_rational(shape.half_width)
+    common = lcm(denominator(h), denominator(a))
+    for values in places
+        common = _yee_common_denominator(common, values)
+    end
+    power = trailing_zeros(common)
+    cell, half_width = numerator(h * common), numerator(a * common)
+    slope = 6 * half_width^2
+    scratch = (BigInt(), BigInt())
+    return _YeeCloudIntegers(
+        g.n[1],
+        common >> power,
+        power,
+        cell,
+        half_width,
+        slope,
+        slope * cell,
+        scratch,
+    )
+end
+
+@inline function _yee_cloud_integer!(out::BigInt, x::_IEEEFloat, cloud::_YeeCloudIntegers)
+    significand, power = _odd_power(x)
+    _mul_int64!(out, cloud.odd, significand)
+    return Base.GMP.MPZ.mul_2exp!(out, cloud.power + power)
+end
+@inline function _yee_cloud_integer!(out::BigInt, x::Rational{BigInt}, cloud::_YeeCloudIntegers)
+    Base.GMP.MPZ.mul_2exp!(out, cloud.odd, cloud.power)
+    Base.GMP.MPZ.tdiv_q!(out, denominator(x))
+    return Base.GMP.MPZ.mul!(out, numerator(x))
+end
+
+# `_yee_cloud_R` in these units: zero, a cube, a line minus the mirrored cube, or a line.
+@inline function _yee_cloud_R!(out::BigInt, t::BigInt, cloud::_YeeCloudIntegers)
+    mpz = Base.GMP.MPZ
+    a, edge = cloud.half_width, cloud.scratch[1]
+    mpz.add!(edge, t, a)
+    if signbit(edge) || iszero(edge)
+        return mpz.set_si!(out, 0)
+    elseif signbit(t) || iszero(t)
+        mpz.mul!(out, edge, edge)
+        return mpz.mul!(out, edge)
+    end
+    mpz.mul!(out, cloud.slope, t)
+    if t < a
+        cube = cloud.scratch[2]
+        mpz.sub!(edge, a, t)
+        mpz.mul!(cube, edge, edge)
+        mpz.mul!(cube, edge)
+        mpz.add!(out, cube)
+    end
+    return out
+end
+
+# `_yee_cloud_edge_span` for lower <= upper.
+@inline function _yee_cloud_edge_span(lower::BigInt, upper::BigInt, cloud::_YeeCloudIntegers)
+    mpz, edge = Base.GMP.MPZ, cloud.scratch[1]
+    mpz.sub!(edge, lower, cloud.half_width)
+    first_edge = signbit(edge) ? 0 : Int(mpz.tdiv_q!(edge, cloud.cell))
+    mpz.add!(edge, upper, cloud.half_width)
+    return first_edge:Int(min(cloud.cells - 1, mpz.tdiv_q!(edge, cloud.cell)))
+end
+
+# Particle charges as integers times 2^power, with the least power of all charges.
+@inline function _yee_charge_power(ps, p)
+    charge, power = _odd_power(ps.q)
+    weight, weight_power = _odd_power(ps.weight[p])
+    return charge, weight, power + weight_power
+end
+function _yee_least_charge_power(species)
+    least = typemax(Int)
+    for ps in species, p in eachindex(ps.weight)
+        charge, weight, power = _yee_charge_power(ps, p)
+        iszero(charge) || iszero(weight) || (least = min(least, power))
+    end
+    return least
+end
+
 function _yee_charge_kernel!(
     sums,
     species,
@@ -343,60 +457,81 @@ function _yee_charge_kernel!(
     mode,
     shape::YeeTriangularCloud,
 )
+    least = _yee_least_charge_power(species)
+    least == typemax(Int) && return true
+    places = mode isa Val{:charge} ? [ps.x[1] for ps in species] : Iterators.flatten((old, new))
+    cloud = _YeeCloudIntegers(g, shape, places)
+    totals = [BigInt() for _ in sums]
     for k in eachindex(species)
         before = mode isa Val{:charge} ? nothing : old[k]
         after = mode isa Val{:charge} ? nothing : new[k]
-        _yee_charge_population!(sums, species[k], before, after, g, Val(true), mode, shape)
+        _yee_charge_population!(totals, species[k], before, after, cloud, least, mode)
+    end
+    for i in eachindex(sums, totals)
+        iszero(totals[i]) || (sums[i] += _exact_binary_scale(totals[i] // cloud.unit, least))
     end
     return true
 end
 
 @noinline function _yee_charge_population!(
-    sums,
-    ps::ParticleSet{1,T},
+    totals::Vector{BigInt},
+    ps,
     old,
     new,
-    g,
-    ::Val{true},
+    cloud::_YeeCloudIntegers,
+    least::Int,
     mode,
-    shape::YeeTriangularCloud,
-) where {T}
-    h = _exact_rational(g.L[1]) / g.n[1]
-    a = _exact_rational(shape.half_width)
-    twoa2 = 2a^2
+)
+    mpz = Base.GMP.MPZ
+    charge, before, after, offset, shift = ntuple(_ -> BigInt(), Val(5))
+    previous, following, term = ntuple(_ -> BigInt(), Val(3))
     for p in eachindex(ps.weight)
-        charge = _yee_macrocharge(ps, p, Val(true))
-        iszero(charge) && continue
+        q, weight, power = _yee_charge_power(ps, p)
+        (iszero(q) || iszero(weight)) && continue
+        _set_int64!(charge, q)
+        _mul_int64!(charge, charge, weight)
+        mpz.mul_2exp!(charge, power - least)
         if mode isa Val{:charge}
-            x = _exact_rational(ps.x[1][p])
-            previous = one(h)
-            edges = _yee_cloud_edge_span(x, x, h, a, g.n[1])
-            left = _yee_cloud_R(x - first(edges) * h, a, twoa2)
+            _yee_cloud_integer!(before, ps.x[1][p], cloud)
+            edges = _yee_cloud_edge_span(before, before, cloud)
+            mpz.mul_si!(shift, cloud.cell, first(edges))
+            mpz.sub!(before, shift)
+            # Each node takes the difference of the charge above its two neighboring edges.
+            _yee_cloud_R!(previous, before, cloud)
+            mpz.set!(after, cloud.unit)
             for e in edges
-                right = _yee_cloud_R(x - (e + 1) * h, a, twoa2)
-                cumulative = (left - right) / h
-                sums[e+1] += charge * (previous - cumulative)
-                previous = cumulative
-                left = right
+                mpz.sub!(before, cloud.cell)
+                _yee_cloud_R!(following, before, cloud)
+                mpz.sub!(offset, previous, following)
+                mpz.sub!(term, after, offset)
+                mpz.add!(totals[e+1], mpz.mul!(term, charge))
+                after, offset = offset, after
+                previous, following = following, previous
             end
-            sums[last(edges)+2] += charge * previous
+            mpz.add!(totals[last(edges)+2], mpz.mul!(term, after, charge))
         else
-            before = _exact_rational(old[p])
-            after = _exact_rational(new[p])
-            edges = _yee_cloud_edge_span(before, after, h, a, g.n[1])
-            left_before = _yee_cloud_R(before - first(edges) * h, a, twoa2)
-            left_after = _yee_cloud_R(after - first(edges) * h, a, twoa2)
+            _yee_cloud_integer!(before, old[p], cloud)
+            _yee_cloud_integer!(after, new[p], cloud)
+            before == after && continue
+            edges = _yee_cloud_edge_span(minmax(before, after)..., cloud)
+            mpz.mul_si!(shift, cloud.cell, first(edges))
+            mpz.sub!(before, shift)
+            mpz.sub!(after, shift)
+            # The change of `_yee_cloud_R` between both places, at one edge and at the next.
+            _yee_cloud_R!(previous, after, cloud)
+            mpz.sub!(previous, _yee_cloud_R!(offset, before, cloud))
             for e in edges
-                right_before = _yee_cloud_R(before - (e + 1) * h, a, twoa2)
-                right_after = _yee_cloud_R(after - (e + 1) * h, a, twoa2)
-                left = (left_before - right_before) / h
-                right = (left_after - right_after) / h
-                sums[e+1] += charge * (right - left)
-                left_before, left_after = right_before, right_after
+                mpz.sub!(before, cloud.cell)
+                mpz.sub!(after, cloud.cell)
+                _yee_cloud_R!(following, after, cloud)
+                mpz.sub!(following, _yee_cloud_R!(offset, before, cloud))
+                mpz.sub!(term, previous, following)
+                mpz.add!(totals[e+1], mpz.mul!(term, charge))
+                previous, following = following, previous
             end
         end
     end
-    return true
+    return nothing
 end
 
 # Retain the canonical unrounded deposition for coupled invariant certificates.
