@@ -243,6 +243,24 @@ end
     end
 end
 
+@testset "A ray that leaves the plasma ends at its edge" begin
+    # The temperature of this plasma ends at s = 0.45. It does not act on the ray.
+    label(y) = solovev_flux(CMOD.eq, polar(CMOD.eq, y[1], y[2])...).sflx
+    small, span, plane = changed(; ta = fill(1 / 0.45^2, 3)), 3e-2, zeros(2, 2)
+    start = launch_ray(CMOD; LAUNCH..., kr = 31.5)
+    ray(plasma, span; options...) =
+        integrate_ray(plasma, start, 0, span; detect_conversion = false, options...)
+    wave(plasma, span; options...) =
+        integrate_ray_amplitude(plasma, start, plane, 0, span; damping = false, options...)
+    for trace in (ray, wave), options in ((;), (; initial_step = span))
+        short = trace(small, span; options...)
+        @test short.status === :left_domain
+        @test label(short.y[:, end]) ≈ 0.45 atol = 1e-5
+        whole = trace(CMOD, short.sigma[end])
+        @test short.y[:, end] ≈ whole.y[:, end] rtol = 1e-5
+    end
+end
+
 @testset "A wave converts into another one" begin
     # The determinant, its slopes and the crossing point from MATLAB. Its signs are opposite.
     velocity, bend = reference("dispertok_zdot"), reference("dispertok_zddot")
