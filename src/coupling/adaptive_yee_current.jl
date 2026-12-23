@@ -33,6 +33,8 @@ struct _AycTetrahedron
     points::NTuple{4,_AdaptiveYeePoint}
     volume::_CompositeQ
     gradients::NTuple{3,_AdaptiveYeePoint}
+    # Barycentric coordinate i has the sign of planes[i] . (x, y, z, 1).
+    planes::NTuple{4,NTuple{4,BigInt}}
     nodal::NTuple{4,_AycRow}
     edges::NTuple{6,_AycRow}
     magnetic::NTuple{4,_AycRow}
@@ -45,8 +47,28 @@ struct _AycTetrahedron
         edges::NTuple{6,_AycRow},
         magnetic::NTuple{4,_AycRow},
     )
-        return new(points, volume, gradients, nodal, edges, magnetic)
+        rows = map(row -> (row..., -_ayc_dot(row, points[1])), gradients)
+        first_row = ntuple(d -> (d == 4) - sum(row -> row[d], rows), Val(4))
+        planes = map(row -> first(_common_integers(row)), (first_row, rows...))
+        return new(points, volume, gradients, planes, nodal, edges, magnetic)
     end
+end
+
+# A point as integers over one positive denominator, which is the fourth entry.
+function _ayc_homogeneous(point::_AdaptiveYeePoint)
+    integers, unit = _common_integers(point)
+    return (integers..., unit)
+end
+
+# Set `value` to the product of a plane with a point from `_ayc_homogeneous`.
+function _ayc_plane_value!(value, product, plane, point)
+    mpz = Base.GMP.MPZ
+    mpz.mul!(value, plane[1], point[1])
+    for d = 2:4
+        mpz.mul!(product, plane[d], point[d])
+        mpz.add!(value, product)
+    end
+    return value
 end
 
 """
@@ -281,9 +303,11 @@ end
 
 function _ayc_point_tetrahedron(coupling, point; wall_trace = false)
     leaf = _ayc_locate(coupling, point, wall_trace)
+    integers = _ayc_homogeneous(point)
+    value, product = BigInt(0), BigInt(0)
     for tet in coupling.tetrahedra[leaf]
-        barycentric = _ayc_barycentric(tet, point)
-        all(>=(zero(_CompositeQ)), barycentric) && return tet, barycentric
+        all(plane -> _ayc_plane_value!(value, product, plane, integers) >= 0, tet.planes) &&
+            return tet, _ayc_barycentric(tet, point)
     end
     throw(ArgumentError("adaptive Yee endpoint has no containing fan tetrahedron"))
 end
@@ -414,18 +438,21 @@ end
 
 _ayc_lerp(a, b, t) = ntuple(d -> a[d] + t * (b[d] - a[d]), 3)
 
-function _ayc_clip(tet, x, y)
-    a, b = _ayc_barycentric(tet, x), _ayc_barycentric(tet, y)
+# The part of the segment from x to y inside a tetrahedron, as fractions of the segment, or
+# `nothing` if it has no length. Both ends share one denominator. `scratch` holds three
+# integers that are overwritten.
+function _ayc_clip(tet, x, y, scratch)
+    left, right, product = scratch
     lo, hi = zero(_CompositeQ), one(_CompositeQ)
-    for (left, right) in zip(a, b)
-        delta = right - left
-        if iszero(delta)
-            left >= 0 || return nothing
-        elseif delta > 0
-            lo = max(lo, -left / delta)
-        else
-            hi = min(hi, -left / delta)
-        end
+    for plane in tet.planes
+        _ayc_plane_value!(left, product, plane, x)
+        _ayc_plane_value!(right, product, plane, y)
+        a, b = sign(left), sign(right)
+        # A plane with the whole segment on its inner side does not cut it.
+        a >= 0 && b >= 0 && continue
+        a <= 0 && b <= 0 && return nothing
+        cut = left // (left - right)
+        a < 0 ? (lo = max(lo, cut)) : (hi = min(hi, cut))
         lo < hi || return nothing
     end
     return lo, hi
@@ -434,8 +461,11 @@ end
 function _ayc_each_segment(f, coupling, x, y)
     x == y && return nothing
     pieces = Tuple{_CompositeQ,_CompositeQ,_AycTetrahedron,Int}[]
+    integers, unit = _common_integers((x..., y...))
+    start, finish = (integers[1:3]..., unit), (integers[4:6]..., unit)
+    scratch = (BigInt(0), BigInt(0), BigInt(0))
     for cell in _camr_segment(coupling.mesh, x, y), tet in coupling.tetrahedra[cell]
-        interval = _ayc_clip(tet, x, y)
+        interval = _ayc_clip(tet, start, finish, scratch)
         interval === nothing || push!(pieces, (interval..., tet, cell))
     end
     sort!(pieces; by = first, alg = Base.Sort.MergeSort)
