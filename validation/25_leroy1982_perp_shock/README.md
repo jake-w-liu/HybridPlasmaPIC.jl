@@ -38,7 +38,7 @@ equations.
 ## Results
 
 [All runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51302417116) used this
-package at `0349cc32`. The standard errors of the seeds are below 0.006.
+package at `0349cc32`, and [all 24 checks pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311197109) at `90016c0d`. The standard errors of the seeds are below 0.006.
 
 | Run | Overshoot | Potential | α |
 | --- | --- | --- | --- |

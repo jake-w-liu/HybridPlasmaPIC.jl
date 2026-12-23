@@ -45,35 +45,32 @@ the fine grid of each code. The compression must also stay below that of the flu
 
 ## Results
 
-The runs with [200 and 400 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51285460510) and with [400 and 800 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51291687346)
-agree between the codes and are not yet converged. On the finer grid of each pair the codes differ
-as follows.
+[All 30 checks pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51310439751) with 800 and 1600 cells and the time step 0.005. On the fine
+grid the two codes differ as follows.
 
-| Quantity | 400 cells | 800 cells |
-| --- | ---: | ---: |
-| Speed of the front | 0.96% | 0.20% |
-| Compression | 0.93% | 0.10% |
-| Overshoot | 1.09% | 0.24% |
-| `n`, `B_z` | 3.0%, 3.1% | 1.6%, 1.6% |
-| `u_x`, `u_y` | 1.3%, 2.0% | 0.8%, 1.3% |
-| `p_e` | 4.1% | 2.4% |
-| `P_xx`, `P_yy`, `P_zz` | 1.9%, 2.3%, 3.0% | 1.2%, 1.5%, 1.8% |
+| Quantity | Difference |
+| --- | ---: |
+| Speed of the front, compression, overshoot | 0.10%, 0.02%, 0.03% |
+| `n`, `B_z` | 1.0%, 0.8% |
+| `u_x`, `u_y` | 0.4%, 1.0% |
+| `p_e` | 1.5% |
+| `P_xx`, `P_yy`, `P_zz` | 0.9%, 1.3%, 1.5% |
 
-At 800 cells the front moves at 2.022 here and at 2.018 in Hybrid-VPIC, the compressions are 2.886
-and 2.883 and the overshoots 1.532 and 1.528. The measured resistivities are 0.458 and 0.446.
+The profiles of each code change alike from grid to grid. The table gives this package first.
 
-Both codes change alike from grid to grid. The table gives this package first.
+| Profile | 200 to 400 cells | 400 to 800 cells | 800 to 1600 cells | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| `n` | 14.1%, 13.4% | 6.5%, 7.4% | 2.4%, 3.0% | 5% |
+| `B_z` | 13.3%, 13.7% | 6.2%, 7.2% | 2.2%, 3.0% | 5% |
+| `p_e` | 19.5%, 17.9% | 9.2%, 10.2% | 3.3%, 4.2% | 5% |
+| `u_x` | 5.7%, 6.1% | 2.6%, 2.9% | 0.9%, 1.2% | 5% |
+| `u_y` | 7.6%, 7.2% | 3.7%, 4.0% | 1.8%, 1.9% | 5% |
 
-| Profile | 200 to 400 cells | 400 to 800 cells | Limit |
-| --- | ---: | ---: | ---: |
-| `n` | 14.1%, 13.4% | 6.5%, 7.4% | 5% |
-| `B_z` | 13.3%, 13.7% | 6.2%, 7.2% | 5% |
-| `p_e` | 19.5%, 17.9% | 9.2%, 10.2% | 5% |
-| `u_x` | 5.7%, 6.1% | 2.6%, 2.9% | 5% |
-| `u_y` | 7.6%, 7.2% | 3.7%, 4.0% | 5% |
-
-The resistive length `η/V` is about a quarter of an ion inertial length, which 400 cells resolve
-with one cell and 800 cells with two. The case now runs with 800 and 1600 cells.
+The first two pairs come from the runs with [200 and 400 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51285460510) and with
+[400 and 800 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51291687346), in which this package used a time step of 0.01. With that step its
+electron pressure [changed by 6.8% from 800 to 1600 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51297686748), so the case now
+uses half of it. The resistive length `η/V` is about a quarter of an ion inertial length, which
+1600 cells resolve with four cells.
 
 The runner writes the checks to `28_hybridvpic_perp_shock.csv`, the means of all profiles and
 their standard errors to `28_hybridvpic_perp_shock_profiles.csv`, the scalars to
