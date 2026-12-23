@@ -174,10 +174,12 @@ mesh. Position, velocity, charge and positive mass use the mesh precision
 fluxes. Tolerances are absolute infinity-norm limits in length and speed
 units; `max_iterations` is a positive integer.
 
-Each Picard trial drifts by `h v̄` (`v̄` the mean of the endpoint velocities),
+Each trial drifts by `h v̄` (`v̄` the mean of the endpoint velocities),
 rounds to the canonical periodic position while tracking integer winding,
 averages E and B along the resulting lifted path, and applies the Boris
-rotation. Acceptance recomputes, with `Δv` the velocity change:
+rotation. The second trial starts from the rotated velocity. Later trials
+follow Broyden's method, because an ion that slowly crosses a jump of the
+normal electric field makes repeated rotations alternate. Acceptance recomputes, with `Δv` the velocity change:
 
 ```text
 r_v = Δv - h (q/m) (E_avg + v̄ × B_avg)

@@ -158,8 +158,19 @@ function adaptive_yee_ion_orbit(
     return _ayc_ion_orbit_prepared(coupling, e, b, ion, start, controls)
 end
 
-@inline _ayc_store_ion_velocity(value, ::Float32) = _from_exact(Float32, value)
-@inline _ayc_store_ion_velocity(value, ::Float64) = _from_exact(Float64, value)
+const _AYC_IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+# Broyden's update of the approximate inverse of the derivative of v - kick(v), after `step`
+# in v changed that difference by `change`. If the two are not aligned, start again from half
+# of the identity.
+function _ayc_broyden(inverse, step, change)
+    image = map(row -> _ayc_dot(row, change), inverse)
+    scale = _ayc_dot(step, image)
+    scale > 0 || return map(row -> map(x -> x / 2, row), _AYC_IDENTITY)
+    missed = map(-, step, image)
+    left = ntuple(j -> sum(i -> step[i] * inverse[i][j], 1:3), Val(3))
+    return map((row, m) -> map((x, l) -> x + m * l / scale, row, left), inverse, missed)
+end
 
 # The caller admits the periodic complex, original ion state, finite exact
 # field cochains and represented integration controls before entering here.
@@ -206,6 +217,11 @@ function _ayc_ion_orbit_prepared(
 
     factor = q / m
     proposed = velocity
+    # The normal electric field jumps at the faces of the tetrahedra. For an ion that crosses
+    # such a face slowly, repeated kicks alone alternate between two velocities, so the
+    # velocity follows a quasi-Newton iteration. Its first step is the plain kick.
+    inverse = _AYC_IDENTITY
+    previous = nothing
     starting_level = path_level === nothing ? nothing : path_level[]
     for iteration = 1:limit
         path_level === nothing || (path_level[] = starting_level)
@@ -226,10 +242,15 @@ function _ayc_ion_orbit_prepared(
 
         iteration == limit && break
         # With trial fields fixed, the canonical Boris rotation solves the
-        # midpoint velocity equation. Use the full step and round once.
+        # midpoint velocity equation.
         kick, _ = _boris_kick_parts(before..., trial.electric..., trial.magnetic..., factor, h)
-        # The represented step uses the mesh precision on both call paths.
-        updated = map(value -> _ayc_store_ion_velocity(value, stored_dt), kick)
+        defect = map((a, b) -> _from_exact(Float64, a - _exact_rational(b)), kick, proposed)
+        if previous !== nothing
+            step = map((a, b) -> Float64(a) - Float64(b), proposed, previous.velocity)
+            inverse = _ayc_broyden(inverse, step, map(-, previous.defect, defect))
+        end
+        previous = (; velocity = proposed, defect)
+        updated = map((v, row) -> T(v + _ayc_dot(row, defect)), proposed, inverse)
         all(isfinite, updated) ||
             throw(OverflowError("adaptive Yee ion orbit velocity exceeds represented range"))
         updated == proposed &&
