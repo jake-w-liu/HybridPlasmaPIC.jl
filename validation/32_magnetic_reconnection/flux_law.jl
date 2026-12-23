@@ -188,9 +188,10 @@ end
 # one term.
 function _flux_errors(rows)
     opening = first(rows).flux
-    error(terms) = maximum(rows) do row
-        return abs(row.flux - opening - sum(term -> row[term], terms))
-    end
+    error(terms) =
+        maximum(rows) do row
+            return abs(row.flux - opening - sum(term -> row[term], terms))
+        end
     missing_one = map(term -> error(filter(!=(term), _FLUX_TERMS)), _FLUX_TERMS)
     return (; law = error(_FLUX_TERMS), without = NamedTuple{_FLUX_TERMS}(missing_one))
 end
@@ -254,8 +255,9 @@ function _flux_law_rows(artifact_dir, id)
     _write_csv(joinpath(artifact_dir, "$(id)_flux_totals.csv"), keys(first(totals)), totals)
     # Change of the flux every 0.01
     changes = Dict(
-        p.name => [row.flux - first(h.rows).flux for row in h.rows[1:round(Int, 0.01 / p.dt):end]]
-        for (p, h) in zip(profiles, histories)
+        p.name =>
+            [row.flux - first(h.rows).flux for row in h.rows[1:round(Int, 0.01 / p.dt):end]] for
+        (p, h) in zip(profiles, histories)
     )
     reference, rows = first(totals), Tuple[]
     for (p, row) in zip(profiles, totals)
