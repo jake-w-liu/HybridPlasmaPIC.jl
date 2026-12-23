@@ -1483,16 +1483,23 @@ function _em_magnetic_update!(
     return out
 end
 
+# Particles rest between two substeps, so a later substep opens with the charge that the one
+# before it left. A caller may have edited the particles before the first substep.
+function _opening_charge_density!(es::Union{EMPIC,EMPIC1D}, e, ions, first_substep::Bool)
+    first_substep || return copyto!(es.rho_n, es.rho_np1)
+    return _charge_density!(es.rho_n, es.ne, es, e, ions)
+end
+
 # One field+electron substep of size dt. Pushes the electrons `e` always; pushes
-# the ions `ions` only when `push_ions` is true (heavy ions are pushed once per
-# full ion step, on its first substep). When mobile, the ions
+# the ions `ions` only on the first substep of the full step (heavy ions are pushed
+# once per full ion step). When mobile, the ions
 # always contribute their charge (rho snapshots) and current to the field solve.
 function _substep_em!(
     es::EMPIC1D{T},
     e::ParticleSet{1,T},
     ions::Union{Nothing,ParticleSet{1,T}},
     dt::T,
-    push_ions::Bool,
+    first_substep::Bool,
     dt_previous::T,
     dt_ion_push::T,
 ) where {T}
@@ -1504,7 +1511,7 @@ function _substep_em!(
     kick_dt = dt_previous / 2 + dt / 2
 
     # snapshot ρ^n (from x^n) for the charge-conserving current
-    _charge_density!(es.rho_n, es.ne, es, e, ions)
+    _opening_charge_density!(es, e, ions, first_substep)
 
     # (1) center B using the preceding substep's half interval, which is where
     # the stored field lies relative to the current integer time.
@@ -1520,7 +1527,7 @@ function _substep_em!(
 
     # The ion kick spans its preceding and next half levels, once on the first
     # substep; each electron substep below drifts with that new ion velocity.
-    if es.mobile && ions !== nothing && push_ions
+    if es.mobile && ions !== nothing && first_substep
         gather_scalar!(es.Exi, es.Ex, ions, g, es.shape)
         gather_scalar!(es.Eyi, es.Ey, ions, g, es.shape)
         gather_scalar!(es.Bzi, es.Bzc, ions, g, es.shape)
@@ -1935,9 +1942,8 @@ function _advance_empic_step!(
     # 2nd-order for any n_sub. (Kicking on the middle substep instead left the pre-kick substeps
     # drifting with the stale v^{n−1/2}, an O(dt) current error → 1st-order for n_sub≥3.) The ion
     # drift now fills es.worki on every substep before the Jy deposit reads it, so no seed is needed.
-    push_sub = 1
     @inbounds for s = 1:ns
-        _substep_em!(es, e, ions, dt_e, s == push_sub, dt_previous, dt_ion_push)
+        _substep_em!(es, e, ions, dt_e, s == 1, dt_previous, dt_ion_push)
         dt_previous = dt_e
     end
     es.time[] = next_time
@@ -3742,13 +3748,13 @@ function _substep_empic!(
     ions::Union{Nothing,ParticleSet{D,T}},
     dt::T,
     dt_previous::T,
-    push_ions::Bool,
+    first_substep::Bool,
     dt_ion_push::T,
 ) where {D,T}
     g = es.g
     c2 = es.c * es.c
     kick_dt = dt_previous / 2 + dt / 2
-    _charge_density!(es.rho_n, es.ne, es, e, ions)
+    _opening_charge_density!(es, e, ions, first_substep)
 
     electric_parts = _empic_center_magnetic!(es, g, dt_previous)
 
@@ -3759,7 +3765,7 @@ function _substep_empic!(
     apply_periodic!(e, ntuple(_ -> zero(T), D), g.L)
 
     if es.mobile && ions !== nothing
-        if push_ions
+        if first_substep
             gather_vector!(es.Epi, es.E, ions, g, es.shape)
             gather_vector!(es.Bpi, es.Bc, ions, g, es.shape)
             _push_velocities!(es, ions, es.Epi, es.Bpi, dt_ion_push)

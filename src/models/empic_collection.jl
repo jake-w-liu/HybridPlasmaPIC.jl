@@ -483,6 +483,13 @@ function _empic_collection_charge!(rho, stage, work, target)
     return _empic_charge_sum!(rho, stage.ne, work.staged, stage.g, stage.shape, stage.n0, target)
 end
 
+# Particles rest between two field intervals, so a later interval opens with the charge that
+# the one before it left. A caller may have edited the particles before the first interval.
+function _empic_collection_opening_charge!(stage, work, target, first_interval::Bool)
+    first_interval || return copyto!(stage.rho_n, stage.rho_np1)
+    return _empic_collection_charge!(stage.rho_n, stage, work, target)
+end
+
 function _empic_charge_sum!(rho, density, species, g, shape, background, target)
     _charge_density_sum!(rho, density, species, g, shape; background = background)
     all(isfinite, rho) ||
@@ -684,7 +691,7 @@ function _empic_collection_substep!(
     index;
     post_kick = nothing,
 ) where {D,T}
-    parts = _empic_collection_begin_interval!(stage, work, target, previous)
+    parts = _empic_collection_begin_interval!(stage, work, target, previous, index == 1)
     for (i, ps) in enumerate(work.staged)
         work.mobile[i] || continue
         if _empic_collection_kick_due(work.schedule, i, index)
@@ -699,8 +706,8 @@ function _empic_collection_substep!(
     return _empic_collection_finish_interval!(stage, work, parts, previous, dt, target)
 end
 
-function _empic_collection_begin_interval!(stage::EMPIC, work, target, previous)
-    _empic_collection_charge!(stage.rho_n, stage, work, target)
+function _empic_collection_begin_interval!(stage::EMPIC, work, target, previous, first_interval)
+    _empic_collection_opening_charge!(stage, work, target, first_interval)
     return _empic_center_magnetic!(stage, stage.g, previous)
 end
 function _empic_collection_gather!(
@@ -1112,7 +1119,7 @@ function _empic_collection_substep!(
     index,
 ) where {T}
     g = stage.g
-    parts = _empic_collection_begin_interval!(stage, work, target, previous)
+    parts = _empic_collection_begin_interval!(stage, work, target, previous, index == 1)
     for (i, ps) in enumerate(work.staged)
         work.mobile[i] || continue
         if _empic_collection_kick_due(work.schedule, i, index)
@@ -1126,8 +1133,14 @@ function _empic_collection_substep!(
     return _empic_collection_finish_interval!(stage, work, parts, previous, dt, target)
 end
 
-function _empic_collection_begin_interval!(stage::EMPIC1D{T}, work, target, previous) where {T}
-    _empic_collection_charge!(stage.rho_n, stage, work, target)
+function _empic_collection_begin_interval!(
+    stage::EMPIC1D{T},
+    work,
+    target,
+    previous,
+    first_interval,
+) where {T}
+    _empic_collection_opening_charge!(stage, work, target, first_interval)
     return _empic1d_center_magnetic!(stage, stage.g, previous, zero(T))
 end
 function _empic_collection_gather!(
@@ -1525,29 +1538,35 @@ function _empic_event_interval(::Type{T}, exact) where {T}
         throw(ArgumentError("distinct persistent events require a representable positive interval"))
     return _require_resolved_dt("persistent field interval", value)
 end
+# The largest exact value of |a[p]| + |b[p]| + ... over the markers p. A rounded sum of at most
+# three numbers is exact to eps, so a marker further below the largest rounded sum than 4eps
+# cannot hold the largest exact one. Markers with the numbers of the best one are skipped.
+function _empic_event_largest(markers, columns::Tuple)
+    rounded(p) = sum(map(a -> abs(Float64(a[p])), columns))
+    top = maximum(rounded, markers; init = 0.0)
+    lowest = min(top, floatmax(Float64)) * (1 - 4eps(Float64))
+    largest, best = zero(_EMPICEventQ), map(a -> zero(eltype(a)), columns)
+    for p in markers
+        rounded(p) >= lowest || continue
+        terms = map(a -> abs(a[p]), columns)
+        terms == best && continue
+        value = sum(_exact_rational, terms)
+        value > largest && ((largest, best) = (value, terms))
+    end
+    return largest
+end
 function _empic_event_bounds(stage::EMPIC, ps)
-    Q = _exact_rational
     all(a -> all(isfinite, a), (stage.Ep..., stage.Bp...)) ||
         throw(ArgumentError("persistent sampled fields must be finite"))
-    E = B = V = zero(_EMPICEventQ)
-    for p in eachindex(ps.weight)
-        E = max(E, sum(Q(abs(stage.Ep[c][p])) for c = 1:3))
-        B = max(B, sum(Q(abs(stage.Bp[c][p])) for c = 1:3))
-        V = max(V, sum(Q(abs(ps.v[c][p])) for c = 1:3))
-    end
-    return E, B, V
+    markers = eachindex(ps.weight)
+    return map(columns -> _empic_event_largest(markers, columns), (stage.Ep, stage.Bp, ps.v))
 end
 function _empic_event_bounds(stage::EMPIC1D, ps)
-    Q = _exact_rational
     all(a -> all(isfinite, a), (stage.Exp, stage.Eyp, stage.Bzp)) ||
         throw(ArgumentError("persistent sampled fields must be finite"))
-    E = B = V = zero(_EMPICEventQ)
-    for p in eachindex(ps.weight)
-        E = max(E, Q(abs(stage.Exp[p])) + Q(abs(stage.Eyp[p])))
-        B = max(B, Q(abs(stage.Bzp[p])))
-        V = max(V, sum(Q(abs(ps.v[c][p])) for c = 1:3))
-    end
-    return E, B, V
+    markers = eachindex(ps.weight)
+    fields = ((stage.Exp, stage.Eyp), (stage.Bzp,), ps.v)
+    return map(columns -> _empic_event_largest(markers, columns), fields)
 end
 const _EMPIC_EVENT_KICK_KEYS = (
     :species,
@@ -2346,13 +2365,15 @@ function _empic_event_work!(
     h::T,
     volume::_EMPICEventQ,
 ) where {T<:AbstractFloat}
-    Q, work = _exact_rational, zero(_EMPICEventQ)
+    Q, products = _exact_rational, _ExactProductSum()
     for c in eachindex(impulse), I in eachindex(impulse[c])
-        amount = Q(h) * Q(current[c][I])
-        impulse[c][I] += amount
-        work += volume * amount * (Q(oldE[c][I]) + Q(newE[c][I])) / 2
+        value = current[c][I]
+        iszero(value) && continue
+        impulse[c][I] += Q(h) * Q(value)
+        _add_product!(products, value, oldE[c][I])
+        _add_product!(products, value, newE[c][I])
     end
-    return work
+    return volume * Q(h) * Q(products) / 2
 end
 function _empic_event_advance!(
     es::Union{EMPIC,EMPIC1D},
@@ -2414,7 +2435,7 @@ function _empic_event_advance!(
     public_before = stage.time[]
     first_interval = true
     while time < finish
-        parts = _empic_collection_begin_interval!(stage, work, target, previous)
+        parts = _empic_collection_begin_interval!(stage, work, target, previous, first_interval)
         first_interval && copyto!(rho_start, stage.rho_n)
         for (i, ps) in enumerate(work.staged)
             work.mobile[i] || continue
