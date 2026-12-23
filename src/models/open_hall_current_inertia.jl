@@ -467,7 +467,8 @@ function _open_hall_ohm_defect(row, inside, inertia)
     largest = zero(_OpenHallQ)
     for i in inside
         defect, error = bracket(i)
-        defect + error < least && continue
+        # A component that is zero everywhere has no defect at any node.
+        (defect + error < least || all(iszero, row(i))) && continue
         field, ideal, current, drag, rate = map(Q, row(i))
         exact = field - ideal - drag - Q(resistivity) * current - Q(coefficient) * rate
         largest = max(largest, abs(exact))
