@@ -109,8 +109,8 @@ per case. `fluid-wave` runs cases 18 to 20, 34 and 35, `instability` cases 29 to
 and `shock` cases 24 to 26. `wave` runs cases 38, 39 and 36. `reconnection` runs only case 32,
 `weibel` case 38, `oblique-damping` case 36 and `kinetic-damping` case 37. `external` builds the pinned NHDS and
 Hybrid-VPIC sources for cases 27, 39 and 28, and `external-shock` runs only case 28.
-`external-pic` installs the pinned WarpX packages for case 40, and `published-shock` runs only case 25. Each job saves its histories,
-receipts and build logs.
+`external-pic` installs the pinned WarpX packages for case 40, `published-shock` runs only
+case 25 and `open-shock` only case 41. Each job saves its histories, receipts and build logs.
 
 ## Devices
 

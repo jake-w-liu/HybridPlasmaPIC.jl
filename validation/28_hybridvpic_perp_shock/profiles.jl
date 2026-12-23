@@ -23,6 +23,17 @@ const _SHOCK_PROFILE_TIMES = 12:20
 const _SHOCK = (drift = 4.0, length = 100.0, η = 0.5, Te = 0.5, Ti = 0.5, γe = 5 / 3, markers = 400)
 const _SHOCK_WINDOW = -12.0:0.5:12.0 # distances from the front in d_i
 const _SHOCK_RAMP, _SHOCK_UPSTREAM = -1.0:0.25:4.0, 5.0:0.25:8.0
+# The largest accepted differences. They were fixed before the first run.
+const _SHOCK_LIMITS = (
+    n_i = 0.05,
+    Bz = 0.05,
+    ux_shock = 0.05,
+    uy = 0.05,
+    pe = 0.05,
+    Pxx = 0.10,
+    Pyy = 0.10,
+    Pzz = 0.10,
+)
 
 struct _ShockProfileSnapshot
     time::Float64

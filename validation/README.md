@@ -85,6 +85,7 @@ are not touched.
 | `38_production_thermal_weibel` | stationary unmagnetized bi-Maxwellian electrons in Fourier EMPIC | independent Vlasov–Maxwell growth pole, held-out electric/current polarization, refinement and isotropic control | all |
 | [`39_production_mobile_whistler`](39_production_mobile_whistler/README.md) | parallel electromagnetic whistlers with live ions at mass ratios 16 and 64 | kinetic damping, signed frequency, held-out polarization, seed and refinement checks | all |
 | [`40_warpx_plasma_slab`](40_warpx_plasma_slab/README.md) | electromagnetic PIC between two collecting plates | the pinned code WarpX: remaining charge, potential, temperature, density and a cavity wave while the plasma drains, on two grids | all |
+| [`41_open_hall_shock`](41_open_hall_shock/README.md) | perpendicular shock of the open Hall model between a reflecting wall and a reservoir | with resistivity the separate model `PerpShock`; with the whole Hall term in a plane the jump conditions; refinement of mesh, step, markers and births, and the energy that the scheme creates | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases

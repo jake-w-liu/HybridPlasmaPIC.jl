@@ -21,18 +21,6 @@ if !isdefined(@__MODULE__, :_ShockProfileSnapshot)
     include(joinpath(@__DIR__, "profiles.jl"))
 end
 
-# The largest accepted differences. They were fixed before the first run.
-const _SHOCK_LIMITS = (
-    n_i = 0.05,
-    Bz = 0.05,
-    ux_shock = 0.05,
-    uy = 0.05,
-    pe = 0.05,
-    Pxx = 0.10,
-    Pyy = 0.10,
-    Pzz = 0.10,
-)
-
 function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
     id = "28_hybridvpic_perp_shock"
     artifact = joinpath(artifact_dir, "$(id).csv")

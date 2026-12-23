@@ -1,5 +1,5 @@
-# Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 32, 35
-# and 37.
+# Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 32, 35,
+# 37 and 41.
 # The test of the plots, plots.jl, needs PlotlySupply and is run by hand.
 using Test
 
@@ -9,6 +9,7 @@ using Test
         "electrostatic_kinetic_damping",
         "mode_history",
         "oblique_hall_history",
+        "open_hall_shock",
         "parallel_wave_history",
         "peak_frequency",
         "reconnection_flux",
