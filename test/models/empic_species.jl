@@ -215,18 +215,23 @@ const RUNS = filter(
     end
 end
 
-# test/models/empic.jl checks the scalar model against the discrete equations.
+# test/models/empic.jl checks the scalar model against the discrete equations. Tracers have no
+# charge, so they fly straight and change nothing.
 @testset "Scattered species move like the electrons and ions of the scalar model" begin
     schedules = (
-        (1, (;)),
-        (2, (; species_stride = [1, 2])),
-        (2, (; species_dt = [1 / 8, 1 / 4], event_budget = 16)),
+        (NGP(), 1, (;)),
+        (TSC(), 2, (; species_stride = [1, 2, 1])),
+        (PCS(), 2, (; species_dt = [1 / 8, 1 / 4, 1 / 8], event_budget = 16)),
     )
-    @testset "$Model $options" for Model in (EMPIC1D, EMPIC), (n_sub, options) in schedules
-        g, rng = cells(Model), Xoshiro(0x5c)
-        pair = scattered(rng, g, 4)
-        start = collect(deepcopy(pair))
-        scalar = Model(g, 1; mobile = true, mi = 4, n_sub)
+    @testset "$Model, $T, $shape" for Model in (EMPIC1D, EMPIC),
+        T in (Float32, Float64),
+        (shape, n_sub, options) in schedules
+
+        g, rng, tolerance = cells(Model, T), Xoshiro(0x5c), 1e-12 * eps(T) / eps()
+        pair, (tracers, _) = scattered(rng, g, 4), scattered(rng, g, 4)
+        tracers.q = 0
+        start = deepcopy([pair..., tracers])
+        scalar = Model(g, 1; mobile = true, mi = 4, n_sub, shape)
         fields(model) = (electric(model)..., magnetic(model)...)
         waves = map(field -> randn(rng, size(field)), fields(scalar))
         foreach(copyto!, fields(scalar), waves)
@@ -234,16 +239,21 @@ end
         foreach(_ -> step_empic!(scalar, pair..., 1 / 4), 1:2)
         particles(sets) = (array for ps in sets for array in (ps.x..., ps.v...))
         state(model, sets) = (fields(model)..., current(model)..., particles(sets)...)
-        for order in ([1, 2], [2, 1])
+        for order in ([1, 2, 3], [3, 1, 2])
             species = deepcopy(start[order])
             rows = map(value -> value isa Vector ? value[order] : value, options)
-            es = Model(g, species; neutrality = :neutralize, n_sub, rows...)
+            es = Model(g, species; neutrality = :neutralize, n_sub, shape, rows...)
             foreach(copyto!, fields(es), waves)
             init_empic!(es, species)
             foreach(_ -> step_empic!(es, species, 1 / 4), 1:2)
-            states = (state(es, species[order]), state(scalar, pair))
-            @test maximum(map((a, b) -> maximum(abs, a .- b), states...)) <= 1e-12
-            @test charge_conservation_residual(es, 1 / 4 / n_sub) <= 1e-12
+            electrons, ions, passive = species[invperm(order)]
+            states = (state(es, (electrons, ions)), state(scalar, pair))
+            @test maximum(map((a, b) -> maximum(abs, a .- b), states...)) <= tolerance
+            @test passive.v == tracers.v
+            for (x, origin, v, L) in zip(passive.x, tracers.x, tracers.v, g.L)
+                @test maximum(abs, rem.(x .- origin .- v ./ 2, L, RoundNearest)) <= tolerance
+            end
+            @test charge_conservation_residual(es, 1 / 4 / n_sub) <= tolerance
             report = electromagnetic_diagnostics(es, species)
             @test report.neutralizing_charge == -report.particle_charge != 0
             @test report.net_charge == 0
