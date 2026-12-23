@@ -128,6 +128,17 @@ function slab_gyrokinetic()
     return () -> step!(st, species, 1 / 64), count, ions, (st, species)
 end
 
+# Warm ions with isothermal electrons on a sheared mesh.
+function sheared_hybrid()
+    cells, count = 15, 8 * 15^3
+    lengths = ntuple(_ -> float(cells), 3)
+    mesh = PeriodicShearGrid(FourierGrid((cells, cells, cells), lengths); amplitude = 0.5)
+    ions = [plasma(Val(3), count, lengths)]
+    st = ShearedPeriodicHybridPIC(mesh, ions; Te = 0.5)
+    init!(st, ions)
+    return () -> step!(st, ions, 1 / 64), count, ions, (st, ions)
+end
+
 function static_composite()
     mesh, count = StaticAMRHierarchy1D(64, 64.0, ((1, 17, 48),)), 2000
     ions = [plasma(Val(1), count, (64.0,))]
@@ -370,6 +381,7 @@ const CASES = (;
     implicit_hybrid,
     quasineutral_inertial,
     slab_gyrokinetic,
+    sheared_hybrid,
     static_composite,
     adaptive_composite,
     adaptive_composite_regrid,
