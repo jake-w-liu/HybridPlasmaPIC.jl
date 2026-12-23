@@ -77,11 +77,12 @@ function case_41_open_hall_shock(artifact_dir::AbstractString; kinds = keys(_OPE
     runs(kind, name) = [r for (p, r) in zip(plan, results) if p.kind === kind && p.name === name]
     limits, rows, ensembles = _OPEN_SHOCK_LIMITS, Any[], Any[]
     for kind in kinds
-        names = keys(_open_shock_refinements(_OPEN_SHOCK_SETTINGS[kind]))
+        settings = _open_shock_refinements(_OPEN_SHOCK_SETTINGS[kind])
+        names = keys(settings)
         # A single run has no standard error.
         means = Dict(name => _shock_ensemble(runs(kind, name)) for name in names)
         for name in names
-            push!(ensembles, ("$(kind)_$name", _OPEN_SHOCK_SETTINGS[kind].cells[1]) => means[name])
+            push!(ensembles, ("$(kind)_$name", settings[name].cells[1]) => means[name])
             group = runs(kind, name)
             for (i, law) in enumerate(_OPEN_SHOCK_LAWS)
                 jump = _shock_mean([r.jumps[i] for r in group])
@@ -95,7 +96,7 @@ function case_41_open_hall_shock(artifact_dir::AbstractString; kinds = keys(_OPE
         end
         kind === :resistive || continue
         separate = _shock_ensemble(runs(kind, :separate_model))
-        push!(ensembles, ("separate_model", 2 * _OPEN_SHOCK_SETTINGS[kind].cells[1]) => separate)
+        push!(ensembles, ("separate_model", settings.mesh.cells[1]) => separate)
         append!(rows, _open_shock_differences("between_models", means[:mesh], separate))
         η, measured = _OPEN_SHOCK.η, means[:mesh].resistivity.mean
         error = abs(measured - η)
