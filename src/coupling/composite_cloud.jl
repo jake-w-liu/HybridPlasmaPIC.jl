@@ -15,9 +15,16 @@ function _sce_cloud_span(mesh::StaticAMRHierarchy1D, x::_CompositeQ, y::_Composi
     return first:last
 end
 
+# The cumulative cloud of `_yee_cloud_edge` alone, for one leaf.
+function _sce_cumulative(x, mesh, cell, a, twoa2)
+    offset, width = x - mesh.vertices[cell], mesh.widths[cell]
+    return (_yee_cloud_R(offset, a, twoa2) - _yee_cloud_R(offset - width, a, twoa2)) / width
+end
+
 function _sce_cloud_charge!(out::Vector{_CompositeQ}, species, mesh, shape)
     fill!(out, zero(_CompositeQ))
     a = _exact_rational(shape.half_width)
+    twoa2 = 2a^2
     for ps in species, p in eachindex(ps.weight)
         charge = _yee_macrocharge(ps, p, Val(true))
         iszero(charge) && continue
@@ -25,7 +32,7 @@ function _sce_cloud_charge!(out::Vector{_CompositeQ}, species, mesh, shape)
         span = _sce_cloud_span(mesh, x, x, a)
         previous = one(_CompositeQ)
         for cell in span
-            cumulative, _ = _yee_cloud_edge(x, mesh.vertices[cell], mesh.widths[cell], a)
+            cumulative = _sce_cumulative(x, mesh, cell, a, twoa2)
             out[cell] += charge * (previous - cumulative)
             previous = cumulative
         end
@@ -49,10 +56,14 @@ end
 
 function _sce_cloud_gather(E, x::_CompositeQ, mesh, shape)
     a = _exact_rational(shape.half_width)
+    span, twoa2 = _sce_cloud_span(mesh, x, x, a), 2a^2
     total = zero(_CompositeQ)
-    for cell in _sce_cloud_span(mesh, x, x, a)
-        _, derivative = _yee_cloud_edge(x, mesh.vertices[cell], mesh.widths[cell], a)
-        total += mesh.widths[cell] * _exact_rational(E[cell]) * derivative
+    lower = _yee_cloud_P(x - mesh.vertices[first(span)], a, twoa2)
+    for cell in span
+        upper = _yee_cloud_P(x - mesh.vertices[cell+1], a, twoa2)
+        # The share of the cloud in this leaf.
+        total += _exact_rational(E[cell]) * (lower - upper)
+        lower = upper
     end
     return total
 end
@@ -60,13 +71,14 @@ end
 function _sce_cloud_impulse!(out, old, new, mesh, shape)
     fill!(out, zero(_CompositeQ))
     a = _exact_rational(shape.half_width)
+    twoa2 = 2a^2
     for (before, after) in zip(old, new), p in eachindex(before.weight)
         charge = _yee_macrocharge(before, p, Val(true))
         iszero(charge) && continue
         x, y = _exact_rational(before.x[1][p]), _exact_rational(after.x[1][p])
         for cell in _sce_cloud_span(mesh, x, y, a)
-            left, _ = _yee_cloud_edge(x, mesh.vertices[cell], mesh.widths[cell], a)
-            right, _ = _yee_cloud_edge(y, mesh.vertices[cell], mesh.widths[cell], a)
+            left = _sce_cumulative(x, mesh, cell, a, twoa2)
+            right = _sce_cumulative(y, mesh, cell, a, twoa2)
             out[cell] += charge * (right - left)
         end
     end

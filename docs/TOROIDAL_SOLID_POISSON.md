@@ -243,7 +243,10 @@ count. The regular free-flight rounding term includes final chart storage.
 
 Diagnostics distinguish ideal kick work, kick rounding, free-flight rounding
 and field energy change. Their signed sum together with wall rounding equals
-the exact change in stored canonical kinetic and electrostatic energy. Charge
+the exact change in stored canonical kinetic and electrostatic energy. The
+energy and the kick work of each particle enter these sums as two Float64
+numbers with a relative error near 2⁻¹⁰⁰. The sums themselves are exact and
+stay short, although every particle has its own major radius. Charge
 summed over the full nodal support is invariant. Carried axial angular
 momentum is invariant for the specular and normal-only responses. The P1
 force can jump across element faces, so the work receipt remains part of the
@@ -552,6 +555,9 @@ triangle. It scales that triangle's `1/R` toroidal basis. The normalization
 uses the same three positive meridian quadrature points as the field
 pairings. A spatially constant `R*Bphi` is a discrete curl-free mode.
 Both cochains default to zero and remain rational through all time stages.
+Each geometric factor is rounded once to a binary number of 128 bits. The
+discrete identities below hold for these stored factors, because every
+operator uses the same ones.
 
 The electric field uses oriented meridian Whitney edge voltages and nodal
 values of `R*Ephi`. The wall has zero tangential electric trace in both
@@ -704,7 +710,8 @@ Pφ = m R vφ + q ψ
 vφ = (Pφ − q ψ)/(m R).
 ```
 
-The model keeps `Pφ` exactly, reconstructs `vφ` at each stage, and
+The model rounds `Pφ` once to 128 bits at initialization and then keeps it
+unchanged. It reconstructs `vφ` at each stage in 128 bits, and
 measures kinetic energy in the authoritative cylindrical phase after
 initial Cartesian projection. The snapshot gives detached Cartesian
 velocity views and the carried canonical momenta. These velocity views
