@@ -226,7 +226,8 @@ steps without collisions, failed steps and restarts with the advanced random
 stream. Resource, weak-order and broader qualification is tracked under
 P02 and P35–P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
 
-Not supported: electron–ion drag, electron inertia, higher-order splitting,
+The resistivity of the inner model includes the friction between electrons and each ion
+species. Not supported: a separate electron–ion drag, electron inertia, higher-order splitting,
 evolving or dissipative anisotropic composition, CAM-CL, neutral/BGK sources,
 ionization, radiation and GPU execution. Related families:
 [collisional ES](COLLISIONAL_ELECTROSTATIC.md),

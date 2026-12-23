@@ -12,6 +12,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- `ElectronIonThermalExchange(coulomb_log = :resistivity)` exchanges heat between ions and electrons
+  at the rate that belongs to the resistivity of the model.
 - `PerpShock` takes the heat diffusivity of its electron energy equation as `κe`, and `LeroyBoundary`
   takes the downstream electron pressure as `pe_down`.
 - Implicit Yee PEC cavities accept particle subcycles with rejecting or
@@ -740,6 +742,12 @@ records which capabilities have test and CI evidence, and the
   total momentum is conserved and the energy falls by the resistive loss alone.
   Resistive runs change; ideal runs keep every bit. Checkpoints of these resistive
   models also store the current, and older ones are refused.
+- Ion species with different charges or velocities now have their own friction with the electrons,
+  `−κ q_s² n_s (u_s − u_e)`, in the hybrid steppers on CPUs, MPI ranks, CUDA and Metal, in the
+  implicit hybrid and in the axial open Hall model. Before, resistivity pushed all of them with the
+  same field, so species that drift against each other felt no friction. Runs with one species keep
+  every bit. Checkpoints of resistive runs with several species store the new fields, and older ones
+  are refused. [Friction with several ion species](docs/EVOLVING_ELECTRONS.md#friction-with-several-ion-species)
 - `PerpShock` with `closure = :energy` advects the electron pressure with a limited upwind flux.
   Central differences made it oscillate at the ramp, which distorted shocks with little heat
   diffusion and destroyed them at high Mach numbers.

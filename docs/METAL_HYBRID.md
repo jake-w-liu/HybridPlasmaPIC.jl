@@ -112,6 +112,8 @@ transform of `J_y + i J_z`, and runs only when ηH ≠ 0.
 As in the serial model, the ions are pushed without the resistive field
 `ηJ − ηH∇²J`, because the friction on the electrons acts on them with the
 opposite sign. Files of resistive models record this as `resistive_policy`.
+Several species with `η > 0` have the [friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species),
+and their files also store its field and its part for each species.
 
 For a transverse mode of wavenumber `k`, the resistive decay rate is
 `λ = ηk² + ηHk⁴`. Explicit RK4 is stable on the negative real axis only for

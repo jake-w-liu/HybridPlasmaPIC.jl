@@ -179,7 +179,10 @@ energy/momentum theorem is claimed.
 midpoint solve. The ion Boris map gathers the ideal electric force; the
 magnetic row curls the ideal field plus `η*Jmid`; the pressure row adds
 `(γ-1)*η*|Jmid|²`. This follows the [transport closure](EVOLVING_ELECTRONS.md)
-convention. The report adds `joule_work = h*V*η*sum(abs2, Jmid)`; the fourth
+convention. Several ion species have the
+[friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species), taken from the
+midpoint moments: each is pushed by its own field, and the electrons get the heat of all.
+The report adds this heat as `joule_work`, which is `h*V*η*sum(abs2, Jmid)` for one species; the fourth
 defect becomes `Wi-WJ-P+joule_work` and the sixth `H+P-joule_work`, keeping
 the exact total.
 
@@ -381,6 +384,7 @@ electron flow    sum_d K_d * (max|ui[d]| + max|J[d]| / nmin)
 coupled waves    H/2 + hypot(H/2, F),  H = K^2*Bmax/nmin,
                  F = K*sqrt(a*(Bmax^2/nmin + c_p))
 Ohmic            η * K^2
+ion friction     η * max(n) * max(q^2/m) / min(q)     (several resistive species)
 conduction       RN_T(gamma_grid-1)*κ*sum_d max(k_full[d]^2)/nmin
 ```
 

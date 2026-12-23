@@ -6,7 +6,8 @@
 #   magnetic field   B         : integer n          (→ n+1)
 #   evolving electron pe        : integer n          (→ n+1, optional closure)
 #   electric field   E (carried): integer n         (recomputed → n+1)
-#   ion force field  E − R      : integer n         (R = ηJ − ηH∇²J, from the same Ohm's law)
+#   ion force field  E − R      : integer n         (R = ηJ − ηH∇²J, from the same Ohm's law;
+#                                                   with several species see species_friction.jl)
 #   moments for the B-subcycle : n+1/2 (midpoint positions x^{n+1/2}, v^{n+1/2})
 #
 # The loaded velocity is the physical v^0, so the FIRST step primes the leapfrog once

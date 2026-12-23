@@ -150,7 +150,8 @@ also rejects.
 
 `recommended_dt(model; NB, safety, d_i, Ω_ci)` returns the RK4 magnetic
 advisory on the grid spacings, capped by the resistive and conductive
-diffusion bounds when active (conduction uses `nfloor`). It does not cover
+diffusion bounds when active (conduction uses `nfloor`) and by the friction between several
+resistive ion species. It does not cover
 particle, ion-acoustic or pressure-positivity limits.
 
 ## Evolving adiabatic pressure
@@ -318,8 +319,13 @@ Particle kicks and the endpoint predictor use `E_force`; Faraday uses the full
 Nyquist combinations do not), and the substep must satisfy
 `(dt/NB) η max(Σ k_resolved²) < C_RK4`.
 
+Several ion species have the
+[friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species). Its field joins
+`E`, its heat joins the pressure equation, and each species is pushed by its own field.
+
 `hybrid_diagnostics(...).electron_thermal` reports RK-integrated
-`joule_heating = ∫ η|J|²`, the opposite-signed `magnetic_joule_work`, and
+`joule_heating`, which is the heat of the whole friction, the work `ion_friction_work` of the
+friction on the ions with several species, the opposite-signed `magnetic_joule_work`, and
 `induction_defect = ∫ (B·dB/dt + J·E_force + η|J|²)`. With `η = 0`, `E_force`
 equals `E` and the Joule terms are zero.
 

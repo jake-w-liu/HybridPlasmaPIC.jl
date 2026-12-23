@@ -374,7 +374,7 @@ symmetry and future extension (e.g. an explicit-E momentum reservoir).
 
 Resistivity does not change the total ion momentum. The friction on the massless
 electrons acts on the ions with the opposite sign, so the ions are pushed without
-the resistive field `ηJ − ηH∇²J`. Runs with and without it conserve `particle` to
+the resistive field `ηJ − ηH∇²J`, and several species share it by the squares of their charges. Runs with and without it conserve `particle` to
 particle noise.
 """
 function momentum_budget(

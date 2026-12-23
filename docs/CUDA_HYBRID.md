@@ -103,7 +103,9 @@ Set `η` or `ηH` on `HybridModel` to activate dissipation. Both coefficients
 default to zero. Ohm's law uses the dissipative field at initialization,
 every magnetic RK4 stage and each carried endpoint refresh. The algebraic
 pressure law stays independent of dissipation. As in the serial model, the
-ions are pushed without the resistive field `ηJ − ηH∇²J`.
+ions are pushed without the resistive field `ηJ − ηH∇²J`. Several species with
+`η > 0` have the [friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species),
+and their files also store its field and its part for each species.
 
 When `ηH>0`, the resident Laplacian transforms the two transverse current
 components separately with the full even wavenumber and the ordered

@@ -14,6 +14,8 @@ frequency at `ω_pe` scales and enables collisionless reconnection at the `d_e` 
 
 The resistive field is the friction of the electrons on the ions. Its recoil cancels it
 in the ion force, so the ions are pushed by `E − ηJ + ηH ∇²J` while `E` drives Faraday's law.
+With several ion species the electrons pull on each species with the force density
+`−κ q_s² n_s (u_s − u_e)`, where `κ = η n²/Σ q_s² n_s`. See `docs/EVOLVING_ELECTRONS.md`.
 
 [`EvolvingElectrons`](@ref) requires `η = ηH = de2 = 0`; its independent
 pressure is initialized in `HybridStepper.fields.pe` or

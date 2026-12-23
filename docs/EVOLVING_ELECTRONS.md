@@ -128,7 +128,8 @@ Ohm kernel forms `E₀ = −u_e×B − ∇p/n + R`. The electron-inertia filter 
 `(I + a ∇×∇×)E = E₀`, so Faraday's law gives `E = E₀ + a ∂tJ`.
 
 `R` is the friction of the electrons on the ions, per charge. It acts on both with
-opposite signs, so the ions are pushed by `E − R` in every hybrid model. The force
+opposite signs, so ions that move together are pushed by `E − R`. Several species
+[share the friction](#friction-with-several-ion-species), and each has its own `R_s`. The force
 density on the plasma is then `J×B − ∇·P_e` plus the inertial term, without a
 friction term `n R` whose integral would change the total momentum. With an
 electron internal-energy source `Q`, the continuum balance is
@@ -282,6 +283,48 @@ ion force and its rollback copy. The closures with spectral heat conduction add
 the pressure rate. Successful steps copy public state into the
 rollback buffers; rejected steps also copy it back.
 
+## Friction with several ion species
+
+The cross section of Coulomb collisions grows with the square of the ion charge, so
+electrons pull harder on ions of higher charge. In every hybrid model with resistivity they
+act on species `s` with the force density
+
+```
+F_s = −κ q_s² n_s (u_s − u_e),     κ = η n²/P,     n = Σ q_s n_s,     P = Σ q_s² n_s.
+```
+
+This `κ` makes `η` the resistivity of ions that move together. With `Γ = Σ q_s n_s u_s` and
+`u_e = (Γ − J)/n` the reaction on the electrons adds to Ohm's law the field
+
+```
+E_R = η (J + G),     G = (1/P) (n Σ q_s² n_s u_s) − Γ,
+```
+
+and species `s` is pushed by `E − R_s` with
+
+```
+R_s = (n q_s/P) η (J + n u_s − Γ),     Σ q_s n_s R_s = n E_R.
+```
+
+The friction therefore changes the total momentum in no cell, also where the density varies.
+It brings the species to a common velocity, and the electrons gain the heat
+
+```
+Σ κ q_s² n_s |u_s − u_e|² = η (|J|² + 2 J·G + S),     S = Σ q_s² n_s |n u_s − Γ|²/P ≥ |G|².
+```
+
+Species with one charge have `G = 0`, and a single species has `R = ηJ`. The hyperresistive
+field `−ηH∇²J` is no Coulomb friction. It is the same for all species, so its work on the
+electrons keeps the form `ηH|∇J|²`.
+
+A step that is longer than `2/ν_s`, with `ν_s = κ q_s²/m_s`, lets the difference between two
+species grow. The `recommended_dt` of the steppers includes this limit. The heat exchange that
+belongs to the same collisions is available as
+[`ElectronIonThermalExchange(coulomb_log = :resistivity)`](ELECTRON_ION_THERMAL_EXCHANGE.md#heat-exchange-that-belongs-to-the-resistivity).
+
+The adaptive Yee hybrid stores charges of markers without a charge state. It pushes all ions
+with `E − ηJ`, which is this law for ions of one charge that move together.
+
 ## Constant Ohmic transport
 
 `TransportElectrons(γ = 5/3)` keeps the stored pressure and adds constant Ohmic
@@ -296,10 +339,10 @@ E_force = −u_i×B + (J×B)/n − ∇p_e/n,       E = E_force + ηJ,
 ```
 
 Faraday's law and `fields.E` use the full field. Ions are pushed by `E_force`
-in the first-step priming, every Boris kick and the endpoint predictor. Each
-species therefore receives the recoil `−q_s n_s ηJ` while the electrons gain
-the heat `η|J|²`. This is a prescribed reduced friction model, not a Coulomb
-collision or electron–ion equilibration model. `E_force` comes from the ideal
+in the first-step priming, every Boris kick and the endpoint predictor, while the
+electrons gain the heat `η|J|²`. Several species have the
+[friction of each species](#friction-with-several-ion-species) in the force and in the heat.
+The coefficient `η` is prescribed and does not follow the electron temperature. `E_force` comes from the ideal
 Ohm kernel before `ηJ` is added. With `η = 0`, on states whose density stays at
 or above `nfloor`, every field, particle and clock value equals
 `EvolvingElectrons` bitwise. Each RK4 stage heats with its own current.
