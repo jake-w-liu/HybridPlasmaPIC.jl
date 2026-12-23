@@ -19,9 +19,10 @@ end
     end
     JET.print_reports(stdout, own)
     @test isempty(own)
-    # Measured 2026-12-23 with JET 0.13.7 on Julia 1.13.5: 75 reports, all in Base and in other
-    # packages.
-    JET_TOTAL_BASELINE = 75
+    # All of these are in Base and in other packages. Their number depends on the test files that
+    # ran before in this process. JET 0.13.7 on Julia 1.13.5 gives 75 reports without any and 84
+    # within the full suite. The cap was measured with Julia 1.12.7.
+    JET_TOTAL_BASELINE = 86
     println(length(reports), " reports in Base and other packages")
     length(reports) > JET_TOTAL_BASELINE && show(stdout, MIME"text/plain"(), result)
     @test length(reports) <= JET_TOTAL_BASELINE
