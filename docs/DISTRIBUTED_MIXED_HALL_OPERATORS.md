@@ -159,6 +159,21 @@ with identical results, the medians in Float64 were:
 On grids of about 1,000 cells or more, conduction was 18 to 62 times faster in both
 precisions, and 2 times faster on 9×8 cells. The complete PIC step gained 1.2 to 1.6 times.
 
+Small grids gain nothing from more ranks. The table gives the fastest of five samples in
+Float64 on hosted runners at `ccc9e097`, with [one rank](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51212614452) and with
+[4 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51212619601). The controlled step has conducting electrons and
+passes its error test without a refinement.
+
+| Operation | Cells | 1 rank | 4 ranks |
+|---|---|---|---|
+| RK4 | 9×8 | 1.05 ms | 4.30 ms |
+| RK4 | 65×16×16 | 46.4 ms | 31.4 ms |
+| Conduction | 65×16×16 | 85.8 ms | 53.2 ms |
+| Complete PIC step | 65×16 | 8.75 ms | 9.83 ms |
+| Controlled PIC step | 9×8 | 5.19 ms | 17.3 ms |
+| Controlled PIC step | 65×16 | 20.5 ms | 27.3 ms |
+| Controlled PIC step | 17×8×8 | 27.9 ms | 34.9 ms |
+
 ## Magnetic RK4 advance with prescribed moments
 
 ```julia
