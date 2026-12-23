@@ -1,68 +1,84 @@
-# Case 28 — Perpendicular-shock comparison with Hybrid-VPIC
+# Case 28 — A perpendicular shock in this package and in Hybrid-VPIC
 
-The committed [Hybrid-VPIC deck](shock_perp.cxx) writes a final magnetic profile
-and, every 1/Ω_ci, transverse-plane means of the magnetic field, electron
-pressure, ion density, ion momentum and ion momentum flux. The runner compares
-scalar shock metrics and aligned shock profiles against the local
-[RH-initialized shock](../../src/verification/shock_sweep.jl)
-(`run_perp_shock_rh`).
+Plasma streams against a wall at four Alfvén speeds, across the magnetic field. The shock that
+runs back from the wall is computed with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
+and with [Hybrid-VPIC](https://github.com/lanl/vpic-kokkos), an independent hybrid code with
+kinetic ions and fluid electrons. Both codes solve the same equations with the same data.
 
-Both setups are perpendicular with ion and electron beta of one, but they are
-not matched configurations:
+| Quantity | Value in both codes |
+| --- | --- |
+| Units | density, field, Alfvén speed, ion mass and ion charge of the inflow are one |
+| Inflow | speed 4 against the wall, `β_i = β_e = 1` |
+| Electrons | `p_e ∝ n^(5/3)`, no inertia |
+| Resistivity | 0.5, no hyperresistivity and no smoothing |
+| Force on the ions | without the resistive field |
+| Box | 100 ion inertial lengths, one dimension |
+| Markers | 400 per cell of the inflow |
+| Time step | 0.01 with two field steps here, 0.005 in Hybrid-VPIC |
 
-| | Hybrid-VPIC | Local (`run_perp_shock_rh`) |
-|---|---|---|
-| Driving | reflecting wall, upstream drift 4 v_A | downstream RH state loaded at start |
-| Geometry | 200 × 1 × 8 cells, 200 × 1 × 8 d_i | 1-D, 320 cells over 200 d_i |
-| Particles per cell | 50 | 96 |
-| Δt Ω_ci, end time | 0.005, 30 | 0.02, 20 |
-| Dissipation | η = 0.001, hyper-resistivity, resistive boundary layers, smoothing | η = 0.02 |
+The [deck](shock_perp.cxx) of Hybrid-VPIC points the shock along x and the field along its y axis,
+and rotates its output into the frame used here. This direction matters. In the
+[pinned source](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/field_advance/standard/hyb_advance_e.cc#L94)
+the macro `UPDATE_EY` takes the neighbours along z for a difference along x. With the field along z
+the resistivity then has no effect in one dimension. The case therefore measures the resistivity
+that acted on the field.
 
-The local run uses the shock-frame Mach number inferred from Hybrid-VPIC.
+## What is compared
 
-## Gates
+[`profiles.jl`](profiles.jl) finds the front at every whole time from 12 to 20, where `B_z` crosses
+the middle between its peak and the inflow, and fits a constant speed. It then averages the
+profiles in the frame of the front from -12 to 12 over these times and over four seeds. In a
+steady front `u_x B_z - η ∂_x B_z` is constant, and the fit of its two parts gives the resistivity.
 
-[`case_28_hybridvpic_perp_shock`](run.jl) passes when:
+The limits were fixed before the first run. The differences of profiles are root mean squares over
+the window, relative to the change across the front, or to the largest value for `u_y`.
 
-- the external profile has at least 20 points;
-- the external overshoot lies in `[1.1, 1.5]`;
-- the external compression does not exceed the fluid Rankine–Hugoniot compression;
-- the local and external overshoots differ by at most 25% (relative);
-- the local and external compressions differ by at most 15% (relative);
-- the inferred external shock-frame Mach number is within 5% of 6.
+| Quantity | Limit |
+| --- | ---: |
+| Speed of the front, compression, overshoot between the codes | 5% |
+| Resistivity in each code | 0.5 ± 0.15 |
+| Profiles of `n`, `B_z`, `u_x`, `u_y`, `p_e` | 5% |
+| Profiles of `P_xx`, `P_yy`, `P_zz` | 10% |
 
-The [hosted build and run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443741656)
-passed all six gates at `4c40de80`.
+The limits of the profiles apply between the codes on the fine grid, and between the coarse and
+the fine grid of each code. The compression must also stay below that of the fluid shock.
 
-| | Hybrid-VPIC | Local | Relative difference |
-|---|---:|---:|---:|
-| Overshoot | 1.208 | 1.425 | 17.9% |
-| Compression | 3.013 | 3.176 | 5.4% |
-| Shock-frame Mach number | 5.967 | | |
+## Results
 
-The overshoot difference uses most of its 25% limit. The setups differ in
-driving, resolution and dissipation, so it does not isolate a solver error.
+The runs with [200 and 400 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51285460510) and with [400 and 800 cells](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51291687346)
+agree between the codes and are not yet converged. On the finer grid of each pair the codes differ
+as follows.
 
-## Profile comparison (descriptive, not gated)
+| Quantity | 400 cells | 800 cells |
+| --- | ---: | ---: |
+| Speed of the front | 0.96% | 0.20% |
+| Compression | 0.93% | 0.10% |
+| Overshoot | 1.09% | 0.24% |
+| `n`, `B_z` | 3.0%, 3.1% | 1.6%, 1.6% |
+| `u_x`, `u_y` | 1.3%, 2.0% | 0.8%, 1.3% |
+| `p_e` | 4.1% | 2.4% |
+| `P_xx`, `P_yy`, `P_zz` | 1.9%, 2.3%, 3.0% | 1.2%, 1.5%, 1.8% |
 
-[`profiles.jl`](profiles.jl) samples both runs at each integer gyrotime from 12
-through 20. In each snapshot it finds the rightmost interior half-height
-crossing of `B_z`, fits a constant front speed per code, and interpolates the
-moments onto a shared window from −12 to +12 d_i in steps of 0.5. Bulk flow is
-subtracted to form the six ion pressure-tensor components, and the longitudinal
-velocity is reported in the fitted shock frame. Ion velocities are half-step
-centred in both codes. Hybrid-VPIC supplies its own transverse averages and
-electron pressure
-([ion moments](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/species_advance/standard/hyb_hydro_p.c),
-[electron pressure](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/src/field_advance/standard/hyb_epress.cc)).
-The local 1-D field evolves only `B_z`; its `B_x` and `B_y` are zero.
+At 800 cells the front moves at 2.022 here and at 2.018 in Hybrid-VPIC, the compressions are 2.886
+and 2.883 and the overshoots 1.532 and 1.528. The measured resistivities are 0.458 and 0.446.
 
-Besides the metric CSV, the external `B_z` profile and the provenance record
-`28_hybridvpic_perp_shock_provenance.toml`, the runner writes raw local
-snapshots, aligned snapshots from both codes, the front history with its fit
-residual, and per-position means, temporal sample deviations and paired RMS
-differences. These outputs do not establish sampling uncertainty, alignment
-sensitivity, convergence or physical equivalence.
+Both codes change alike from grid to grid. The table gives this package first.
+
+| Profile | 200 to 400 cells | 400 to 800 cells | Limit |
+| --- | ---: | ---: | ---: |
+| `n` | 14.1%, 13.4% | 6.5%, 7.4% | 5% |
+| `B_z` | 13.3%, 13.7% | 6.2%, 7.2% | 5% |
+| `p_e` | 19.5%, 17.9% | 9.2%, 10.2% | 5% |
+| `u_x` | 5.7%, 6.1% | 2.6%, 2.9% | 5% |
+| `u_y` | 7.6%, 7.2% | 3.7%, 4.0% | 5% |
+
+The resistive length `η/V` is about a quarter of an ion inertial length, which 400 cells resolve
+with one cell and 800 cells with two. The case now runs with 800 and 1600 cells.
+
+The runner writes the checks to `28_hybridvpic_perp_shock.csv`, the means of all profiles and
+their standard errors to `28_hybridvpic_perp_shock_profiles.csv`, the scalars to
+`28_hybridvpic_perp_shock_scalars.csv` and the record of the external build to
+`28_hybridvpic_perp_shock_provenance.toml`.
 
 ## Running
 
@@ -89,7 +105,7 @@ cache-directory argument.
 [source lock](../reference_sources.toml) pins the full Hybrid-VPIC commit and the
 checksum of its README, which carries the BSD-3-Clause license. Each attempt
 under `reference_cache/` keeps the source checkout, deck, `injection.cxx`, build
-log, compiled program, both raw outputs and a TOML checksum manifest; the runner
+log, compiled program, all raw outputs and a TOML checksum manifest; the runner
 verifies the manifest before reading the outputs. Cache, lock and failure
 handling are the same as in
 [case 27](../27_nhds_dispersion_comparison/README.md#reference-provenance):

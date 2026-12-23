@@ -311,7 +311,7 @@ CAP-007 · depends on: [P01](#p01) · owners: `validation/mode_history.jl`, `val
 
 CAP-007 · depends on: [P25](#p25), [P32](#p32) · owners: `validation/28_hybridvpic_perp_shock/run.jl`, `validation/21_published_preisser2020_summary/run.jl`
 
-- **Now:** Case 28 compares front-aligned field and ion-moment profiles from both codes. [Case 28](../validation/28_hybridvpic_perp_shock/README.md)
+- **Now:** Case 28 solves the same equations in this package and in Hybrid-VPIC and compares mean profiles in the frame of the front. [Case 28](../validation/28_hybridvpic_perp_shock/README.md)
 - **Deliver:** Licensed, checksummed data and pinned code builds; full density, field, velocity and pressure comparisons in the shock frame.
 - **Close when:** Matched equations, geometry, units and boundaries; hashes, alignment, uncertainty and convergence. Missing data stays open and is never replaced by fabricated traces.
 

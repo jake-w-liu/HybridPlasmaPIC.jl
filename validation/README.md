@@ -72,7 +72,7 @@ are not touched.
 | `25_leroy1982_perp_shock` | sustained two-state perpendicular shock | published overshoot, compression and reflected-fraction comparisons; pointwise limitations in case README | all |
 | `26_hellinger2002_resolution` | perpendicular-shock resolution sweep | published maximum-gradient resolution trends | all |
 | `27_nhds_dispersion_comparison` | independent Hall-MHD eigenvalue oracle | pinned NHDS kinetic dispersion; does not evolve the production solver | all |
-| `28_hybridvpic_perp_shock` | production hybrid shock | pinned Hybrid-VPIC scalar checks and time-resolved shock-aligned profiles | all |
+| `28_hybridvpic_perp_shock` | perpendicular shock of the hybrid model | the same equations in the pinned Hybrid-VPIC: speed, compression, overshoot, resistivity and mean profiles in the frame of the front, on two grids | all |
 | `29_firehose_instability` | anisotropic hybrid ions | unstable/stable threshold; growth rate, frequency and ion response of single waves against the kinetic dispersion relation | all |
 | `30_ion_cyclotron_instability` | anisotropic hybrid ions | ion-cyclotron threshold; the same comparison of single waves with the kinetic dispersion relation | all |
 | `31_weibel_instability` | counterstreaming electromagnetic PIC | field-energy growth versus a nonstreaming control | all |
@@ -84,6 +84,7 @@ are not touched.
 | `37_production_electrostatic_kinetic_damping` | evolved 1D electrostatic Langmuir and mobile-ion ion-acoustic waves | independent Maxwellian susceptibility roots, signed damping fits, refinement, recurrence and mass-ratio trend gates | all |
 | `38_production_thermal_weibel` | stationary unmagnetized bi-Maxwellian electrons in Fourier EMPIC | independent Vlasov–Maxwell growth pole, held-out electric/current polarization, refinement and isotropic control | all |
 | [`39_production_mobile_whistler`](39_production_mobile_whistler/README.md) | parallel electromagnetic whistlers with live ions at mass ratios 16 and 64 | kinetic damping, signed frequency, held-out polarization, seed and refinement checks | all |
+| [`40_warpx_plasma_slab`](40_warpx_plasma_slab/README.md) | electromagnetic PIC between two collecting plates | the pinned code WarpX: remaining charge, potential, temperature, density and a cavity wave while the plasma drains, on two grids | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases
