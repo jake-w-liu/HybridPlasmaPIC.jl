@@ -26,6 +26,9 @@ const STUDY = (;
     long_ideal = (; LONG..., eta = 0.0),
     long_inertial = (; LONG..., eta = 0.0, de = 0.3),
     long_hyper = (; LONG..., eta = 0.0, eta_h = 1e-3),
+    long_hyper_twice = (; LONG..., eta = 0.0, eta_h = 2e-3),
+    long_hyper_resistive = (; LONG..., eta = 0.05, eta_h = 1e-3),
+    long_hyper_inertial = (; LONG..., eta = 0.0, eta_h = 1e-3, de = 0.3),
     long_hyper_seed = (; LONG..., eta = 0.0, eta_h = 1e-3, seed = 2),
     long_hyper_particles = (; LONG..., eta = 0.0, eta_h = 1e-3, particles_per_cell = 128),
     long_hyper_cells = (; LONG..., eta = 0.0, eta_h = 1e-3, cells = (96, 192), dt = 0.005),
@@ -49,5 +52,6 @@ for name in ARGS
     largest = maximum(row -> abs(row.flux - opening), rows)
     gain = history.last_energy.total - history.first_energy.total + last(rows).ohmic
     @printf("%s law error %.4f  field error %.4f  largest change %.4f", name, law, field, largest)
-    @printf("  energy created %+.3f  in %.0f s\n", gain, seconds)
+    magnetic = history.last_energy.magnetic - history.first_energy.magnetic
+    @printf("  energy created %+.3f of %+.3f exchanged  in %.0f s\n", gain, magnetic, seconds)
 end
