@@ -497,3 +497,22 @@ end
             () -> H._open_hall_entropy_transfer!(H._OpenHallEntropySum(), 1, 2, Q(1), 1),
     )
 end
+
+@testset "A specular wall keeps the electrons in the domain" begin
+    closed = (; electron_conductivity = nothing, electron_thermal_bath = nothing)
+    for name in keys(CASES)
+        st, species = ready(name; closed..., ion_boundary = (:specular, :specular))
+        # The ions in front of both walls move, which does not carry electrons through them.
+        @test all(i -> maximum(abs, st.fields.ui[1][i, :]) > 1e-2, (1, 5))
+        internal(p) = sum(VOLUME .* p) / (γ - 1)
+        before = internal(st.fields.pe)
+        step!(st, species, 1 / 16)
+        @test st.last_report.electron_enthalpy == (0, 0)
+        # Without other sources, only the work of the pressure changes the energy.
+        ledger = st.thermal.history[].last
+        @test internal(st.fields.pe) - before ≈ Float64(ledger.pressure_work) atol = 1e-12
+        open, ions = ready(name; closed...)
+        step!(open, ions, 1 / 16)
+        @test abs(first(open.last_report.electron_enthalpy)) > 1e-3
+    end
+end

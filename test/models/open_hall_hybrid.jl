@@ -210,9 +210,10 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     @test near((projection..., rest...), zeros(5))
     @test all(x -> 0 <= x <= 1e-13, (r.worst_constraint, r.worst_equation, r.worst_work))
 
-    # The electrons carry the enthalpy Te*n*(log(n) + 1) through the faces.
+    # The electrons carry the enthalpy Te*n*(log(n) + 1) through the open left face. No ion crosses
+    # the wall on the right, and without a current also no electron.
     before, after = energy(old, f0), energy(species, f)
-    enthalpy(f) = outward(f.ui[1] .* TE .* f.n .* (1 .+ log.(f.n)))
+    enthalpy(f) = -AREA * sum((f.ui[1].*TE.*f.n.*(1 .+ log.(f.n)))[1, :])
     flow, sources = STEP / 2 * (enthalpy(f0) + enthalpy(f)), sum(sums.born[7, :] - sums.left[7, :])
     @test encloses(r.energy_before, before) && encloses(r.energy_after, after)
     @test encloses(r.energy_change, after - before)
@@ -355,8 +356,8 @@ end
     op, Bx, V = MixedShockOperators((5, 4), LENGTHS), 5 / 4, 3 / 4
     waves = (zeros(5, 4), [cos(i * j) for i = 1:5, j = 1:4], [sin(i + 2j^2) for i = 1:5, j = 1:4])
     none, zero_field = (nothing, nothing, nothing, nothing), ((0.0, 0.0), (0.0, 0.0))
-    function rate(walls, density, speed)
-        b, rate = map(similar, waves), map(similar, waves)
+    function evaluate(walls, density, speed)
+        local b, rate = map(similar, waves), map(similar, waves)
         free_current = map(==(:specular), walls)
         project_mixed_field!(b, waves, op, MixedHallProjectionWorkspace(op; free_current))
         st, _ = model(;
@@ -375,7 +376,7 @@ end
     # At rest only the Hall term acts, and its force does no work for any density.
     density = [1 + cos(i + j) / 4 for i = 1:5, j = 1:4]
     for walls in ((:absorbing, :absorbing), (:absorbing, :specular), (:specular, :absorbing))
-        power, b, hall = rate(walls, density, 0.0)
+        power, b, hall = evaluate(walls, density, 0.0)
         @test abs(power.raw) < 1e-12
         @test abs(power.current) < 1e-12
         @test abs(power.poynting) < 1e-12
@@ -389,7 +390,7 @@ end
         @test sum(abs2, b[2][1, :]) > 1e-3
     end
     # A uniform flow carries the energy of the disturbance as without a normal field.
-    power, b, _ = rate((:absorbing, :absorbing), ones(5, 4), V)
+    power, b, _ = evaluate((:absorbing, :absorbing), ones(5, 4), V)
     entering, leaving = [V * sum(c -> sum(abs2, b[c][i, :]), 2:3) for i in (1, 5)]
     @test Float64(power.raw) ≈ entering - leaving rtol = 1e-12
 end
@@ -409,7 +410,7 @@ end
         return E, [zeros(CELLS), Jy, Jz]
     end
     function check(st, species)
-        n, u = moments(species)
+        local n, u = moments(species)
         E, J = electric(n, u, st.fields.B[2], st.fields.B[3])
         @test near(st.fields.E, E)
         @test near(st.fields.J, J)
@@ -436,7 +437,7 @@ end
     unseeded, _ = model(; normal_field = Bx, B = nothing)
     @test unseeded.fields.B[1] == fill(Bx, CELLS)
     # A restart continues exactly, and only in a model with the same normal field.
-    saved, twin = saved_state(st, species), ready(; options...)
+    saved, twin = H._checkpoint_state(st, species), ready(; options...)
     H._restore_checkpoint_state!(twin..., saved)
     step!(st, species, STEP)
     step!(twin..., STEP)
@@ -703,7 +704,11 @@ end
         "needs a specular wall or an inflow" =>
             () -> model(; normal_field = 1, sat_speeds = (0.0, 0.0)),
         "partial or sheathed ion faces" =>
-            () -> model(; normal_field = 1, ion_boundary = (1 / 2, :specular)),
+            () -> model(;
+                normal_field = 1,
+                ion_boundary = (1 / 2, :specular),
+                sources = [(CLOSED, CLOSED), (CLOSED, CLOSED)],
+            ),
         "constraint gate" => () -> ready(; normal_field = 1),
         "namespace count differs" => () -> model(; namespaces = [3]),
         "distinct species namespaces" => () -> model(; namespaces = [3, 3]),

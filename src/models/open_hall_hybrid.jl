@@ -3897,7 +3897,8 @@ _open_hall_planar_needs_density(st) =
     _open_hall_conduction(st) !== nothing || _open_hall_electron_bath(st) !== nothing
 
 function _open_hall_planar_geometry(st, velocity, density)
-    transport = _open_hall_pressure_transport_geometry(st.op, velocity)
+    walls = _open_hall_specular_faces(st.ion_boundary)
+    transport = _open_hall_pressure_transport_geometry(st.op, velocity, walls)
     if !_open_hall_planar_needs_density(st)
         return (transport = transport, diffusion = nothing, bath = nothing, saturation = nothing)
     end

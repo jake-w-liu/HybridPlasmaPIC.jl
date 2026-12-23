@@ -9,6 +9,9 @@
 # An inflow carries field energy V b²/2 into the domain. The boundary penalty of the speed s
 # removes s b², so every wave stays bounded for s >= V/2. A packet that meets a face at rest shows
 # how much of its energy the face returns.
+#
+# With a uniform normal field, the current of an open face is the adjoint of the curl, and the
+# electric field vanishes at a wall. No wave may grow then either.
 using HybridPlasmaPIC, LinearAlgebra
 using Random: Xoshiro
 const H = HybridPlasmaPIC
@@ -20,9 +23,9 @@ const LIMIT = 1e-3 # Largest relative difference between both fields
 """
 The matrix of the linear equation for b(x) exp(i ky y), and the maps between b at all nodes and
 the coordinates in which it acts. These span the waves without divergence whose normal field and
-normal current vanish at the faces.
+normal current vanish at the faces. With a `normal` field, a current may cross the `walls`.
 """
-function linear_problem(nodes, dx, ky, V, speeds)
+function linear_problem(nodes, dx, ky, V, speeds, normal, walls)
     D = zeros(nodes, nodes)
     for i = 1:nodes
         a, b = max(i - 1, 1), min(i + 1, nodes)
@@ -33,23 +36,31 @@ function linear_problem(nodes, dx, ky, V, speeds)
     K = im * ky * one
     curl = [Z Z K; Z Z -D; -K D Z]
     times(x, y, z) = [Z -z*one y*one; z*one Z -x*one; -y*one x*one Z] # The cross product
-    electric = -times(V, 0, 0) - times(0, 1, 0) * curl
-    rate = -curl * electric
     weight = fill(dx, nodes)
     weight[[1, end]] ./= 2
+    current, norm = copy(curl), Diagonal(repeat(weight, 3))
+    for (i, wall) in zip((1, nodes), walls), row in (nodes + i, 2nodes + i)
+        iszero(normal) || wall || (current[row, :] = (inv(norm)*curl'*norm)[row, :])
+    end
+    electric = -times(V, 0, 0) - times(normal, 1, 0) * current
+    for (i, wall) in zip((1, nodes), walls)
+        wall && (electric[i:nodes:end, :] .= 0)
+    end
+    rate = -curl * electric
     for c = 2:3, (i, speed) in ((1, speeds[1]), (nodes, speeds[2]))
         rate[(c-1)*nodes+i, (c-1)*nodes+i] -= speed / weight[i]
     end
     face(c, i) = transpose([k == (c - 1) * nodes + i for k = 1:3nodes])
     # The normal current at a face is i ky bz.
-    conditions = [D K Z; face(1, 1); face(1, nodes); face(3, 1); face(3, nodes)]
+    closed = [face(3, i) for (i, wall) in zip((1, nodes), walls) if !wall]
+    conditions = reduce(vcat, closed; init = [D K Z; face(1, 1); face(1, nodes)])
     root = sqrt.(repeat(weight, 3))
     basis = nullspace(conditions ./ transpose(root); rtol = 1e-10)
     inside, outside = basis' .* transpose(root), basis ./ root
     return inside * rate * outside, inside, outside
 end
 
-function model(op::MixedShockOperators{2}, V, speeds)
+function model(op::MixedShockOperators{2}, V, speeds, normal, walls)
     nx, ny = op.n
     particles = ParticleSet{2,Float64}((nx - 1) * ny)
     for (p, (i, j)) in enumerate(Iterators.product(1:(nx-1), 1:ny))
@@ -57,12 +68,14 @@ function model(op::MixedShockOperators{2}, V, speeds)
         particles.v[1][p] = V
     end
     particles.weight .= prod(op.dx)
-    source(drift) = OpenHallReservoir(1.0, drift, 0.1; weight = prod(op.dx))
+    source(drift, wall) =
+        wall ? OpenHallReservoir(1.0, -1.0, 0.0) :
+        OpenHallReservoir(1.0, drift, 0.1; weight = prod(op.dx))
     st = OpenHallHybrid(
         op,
         HybridModel(IsothermalElectrons(0.1)),
         [particles],
-        [(source(V), source(-V))];
+        [(source(V, walls[1]), source(-V, walls[2]))];
         rng = Xoshiro(1),
         max_levels = 8,
         max_births = 10_000,
@@ -73,14 +86,18 @@ function model(op::MixedShockOperators{2}, V, speeds)
         work_atol = 1e-13,
         targets = ((1.0, 0.0), (1.0, 0.0)),
         sat_speeds = speeds,
+        normal_field = normal,
+        ion_boundary = map(wall -> wall ? :specular : :absorbing, walls),
     )
     return init!(st, [particles])
 end
 
 "Run the field of `wave(x)` and return the wave in both solutions at the start and at the end."
-function compare(wave, (; nodes, length, ky, V, speeds, dt, steps))
+function compare(wave, setting)
+    (; nodes, length, ky, V, speeds, dt, steps, normal, walls) =
+        (; normal = 0.0, walls = (false, false), setting...)
     op = MixedShockOperators((nodes, TRANSVERSE), (length, 2pi / ky))
-    st = model(op, V, speeds)
+    st = model(op, V, speeds, normal, walls)
     phases = [cispi(2(j - 1) / TRANSVERSE) for j = 1:TRANSVERSE]
     waves = stack(i -> wave((i - 1) * op.dx[1]), 1:nodes)
     old = ntuple(3) do c
@@ -92,14 +109,16 @@ function compare(wave, (; nodes, length, ky, V, speeds, dt, steps))
         return [2 / TRANSVERSE * first_wave(c, i) for c = 1:3 for i = 1:nodes]
     end
     exact = (; atol = 1e-13, work_atol = 1e-13)
-    project_mixed_field!(old, map(copy, old), op, MixedHallProjectionWorkspace(op); exact...)
+    projection = MixedHallProjectionWorkspace(op; free_current = walls)
+    project_mixed_field!(old, map(copy, old), op, projection; exact...)
+    old[1] .+= normal
     start, new = amplitude(old), map(similar, old)
     density, flow = ones(op.n), ntuple(c -> fill(c == 1 ? V : 0.0, op.n), 3)
     seconds = @elapsed for _ = 1:steps
         H._open_hall_rk4!(st, new, old, dt, density, flow, nothing, nothing, nothing, nothing)
         old, new = new, old
     end
-    matrix, inside, outside = linear_problem(nodes, op.dx[1], ky, V, speeds)
+    matrix, inside, outside = linear_problem(nodes, op.dx[1], ky, V, speeds, normal, walls)
     expected = outside * (exp(steps * dt * matrix) * (inside * start))
     energy(b) = sum(abs2, inside * b)
     finish = amplitude(old)
@@ -144,6 +163,17 @@ function main()
         steps = round(Int, 30 / (ky * kx / k - V) / 0.05)
         setting = (; nodes = 161, length = 40.0, ky, V, speeds = (s, s), dt = 0.05, steps)
         push!(passed, report("V = $V, k = ($kx, $ky), s = $s", packet, setting))
+    end
+    println("Uniform normal field")
+    for normal in (0.42, 0.9), ky in (0.5, 1.0)
+        for V in (0.0, 1.5), part in (0.5, 1)
+            speeds = (max(part * V, 0.1), max(part * V, 0.1))
+            name = "Bx = $normal, V = $V, ky = $ky, s = $(speeds[1])"
+            push!(passed, report(name, random, (; flow..., ky, V, speeds, normal)))
+            V == 0 && break
+        end
+        setting = (; flow..., ky, V = 0.0, speeds = (0.0, 0.1), normal, walls = (true, false))
+        push!(passed, report("Bx = $normal, ky = $ky, wall at the left", random, setting))
     end
     all(passed) || error("the model differs from the linear solution by more than $LIMIT")
     return nothing

@@ -74,6 +74,9 @@ function _open_hall_donor_factors(op::MixedShockOperators{D}, duration) where {D
     return _OpenHallDonorFactors(duration, exact, pairs)
 end
 
+# Without a normal field no current crosses a face, so a specular wall stops all electrons.
+@inline _open_hall_stopped(boundary, walls, side) = boundary && walls[side < 0 ? 1 : 2]
+
 # The cell beside I on one side of axis d, or I itself at an x face.
 @inline function _open_hall_donor_neighbor(shape, I, d, side)
     index = I[d] + side
@@ -102,6 +105,7 @@ end
     gamma::Float64,
     factors,
     I::CartesianIndex{D},
+    walls,
 ) where {D}
     shape = size(pressure)
     layer = _open_hall_end_node(I[1], shape[1]) ? 1 : 2
@@ -115,6 +119,7 @@ end
         here, here_size = _open_hall_donor_velocity(ui, hall, d, I)
         for side in (-1, 1)
             K, boundary = _open_hall_donor_neighbor(shape, I, d, side)
+            _open_hall_stopped(boundary, walls, side) && continue
             there, there_size =
                 boundary ? (here, here_size) : _open_hall_donor_velocity(ui, hall, d, K)
             other = Float64(boundary ? inflow[side < 0 ? 1 : 2] : pressure[K])
@@ -146,6 +151,7 @@ function _open_hall_donor_cell_exact(
     gamma::Real,
     factors,
     I::CartesianIndex{D},
+    walls,
 ) where {D}
     Q = _exact_rational
     shape = size(pressure)
@@ -157,6 +163,7 @@ function _open_hall_donor_cell_exact(
         here = _open_hall_electron_velocity(ui, hall, d, I)
         for side in (-1, 1)
             K, boundary = _open_hall_donor_neighbor(shape, I, d, side)
+            _open_hall_stopped(boundary, walls, side) && continue
             there = boundary ? here : _open_hall_electron_velocity(ui, hall, d, K)
             flow = side * factors.exact[d][layer] * (here + there)
             donor = flow < 0 ? Q(boundary ? inflow[side < 0 ? 1 : 2] : pressure[K]) : own
@@ -206,6 +213,7 @@ function _open_hall_donor_cells!(
     factors,
     heat,
     opening,
+    walls = (false, false),
 ) where {T,D}
     native, Q = _boris_accuracy_mode(), _exact_rational
     sites = LinearIndices(pressure)
@@ -213,7 +221,7 @@ function _open_hall_donor_cells!(
         initial = opening === nothing ? nothing : opening[I]
         inputs = (pressure, ui, hall, inflow)
         value, magnitude, drain =
-            native ? _open_hall_donor_cell(inputs..., Float64(gamma), factors, I) :
+            native ? _open_hall_donor_cell(inputs..., Float64(gamma), factors, I, walls) :
             (_ZERO_PAIR, Inf, Inf)
         gain, loss = _open_hall_donor_heat(heat, sites[I])
         represented, certified =
@@ -222,7 +230,7 @@ function _open_hall_donor_cells!(
             out[I] = represented
             continue
         end
-        exact, drained = _open_hall_donor_cell_exact(inputs..., gamma, factors, I)
+        exact, drained = _open_hall_donor_cell_exact(inputs..., gamma, factors, I, walls)
         warmed, lost = _open_hall_donor_heat_exact(heat, sites[I])
         drained + lost <= 1 || throw(_OpenHallRetry(:donor_transport_bound, sites[I]))
         exact += warmed
@@ -266,7 +274,13 @@ end
     return nothing
 end
 
-function _open_hall_donor_sums(pressure::Array{T,D}, ui, hall, inflow) where {T,D}
+function _open_hall_donor_sums(
+    pressure::Array{T,D},
+    ui,
+    hall,
+    inflow,
+    walls = (false, false),
+) where {T,D}
     shape, sums = size(pressure), _OpenHallDonorSums{D}()
     for I in CartesianIndices(pressure)
         layer = _open_hall_end_node(I[1], shape[1]) ? 1 : 2
@@ -291,6 +305,7 @@ function _open_hall_donor_sums(pressure::Array{T,D}, ui, hall, inflow) where {T,
         end
         layer == 1 || continue
         side = I[1] == 1 ? 1 : 2
+        walls[side] && continue
         normal = side == 1 ? -1 : 1
         # Both choices agree for a vanishing velocity.
         if normal * _open_hall_donor_direction(ui, hall, I) > 0
@@ -595,8 +610,9 @@ function _open_hall_multidim_pressure_leg!(
         entropy,
         divisor,
     )
-    _open_hall_donor_cells!(out, pressure, ui, hall, inflow, gamma, factors, heat, opening)
-    sums = _open_hall_donor_sums(pressure, ui, hall, inflow)
+    walls = _open_hall_specular_faces(st.ion_boundary)
+    _open_hall_donor_cells!(out, pressure, ui, hall, inflow, gamma, factors, heat, opening, walls)
+    sums = _open_hall_donor_sums(pressure, ui, hall, inflow, walls)
     work, enthalpy = _open_hall_donor_leg_work(sums, graph, factors, gamma)
     return (; work, enthalpy, transfers, bath, bath_energy = closing)
 end

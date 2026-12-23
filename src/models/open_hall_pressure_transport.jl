@@ -27,7 +27,8 @@ function _open_hall_pressure_graph(op::MixedShockOperators{D}) where {D}
     return (; volume, faces, boundary_faces)
 end
 
-function _open_hall_pressure_transport_geometry(graph, velocity_at)
+# No electron crosses a face in `walls`.
+function _open_hall_pressure_transport_geometry(graph, velocity_at, walls = (false, false))
     z = zero(_OpenHallQ)
     net_flow = fill(z, size(graph.volume))
     outgoing = fill(z, size(graph.volume))
@@ -46,6 +47,7 @@ function _open_hall_pressure_transport_geometry(graph, velocity_at)
         end
     end
     for (i, side, signed_area) in graph.boundary_faces
+        walls[side] && continue
         flow = signed_area * velocity_at(1, i)
         iszero(flow) && continue
         push!(boundary, (i, side, flow))
@@ -55,9 +57,13 @@ function _open_hall_pressure_transport_geometry(graph, velocity_at)
     return (volume = graph.volume, net_flow, outgoing, interior, boundary)
 end
 
-function _open_hall_pressure_transport_geometry(op::MixedShockOperators, velocity)
-    graph = _open_hall_pressure_graph(op)
-    return _open_hall_pressure_transport_geometry(graph, (d, i) -> _exact_rational(velocity[d][i]))
+function _open_hall_pressure_transport_geometry(
+    op::MixedShockOperators,
+    velocity,
+    walls = (false, false),
+)
+    velocity_at(d, i) = _exact_rational(velocity[d][i])
+    return _open_hall_pressure_transport_geometry(_open_hall_pressure_graph(op), velocity_at, walls)
 end
 
 _open_hall_planar_diffuse!(candidate, energy, ::Nothing, saturation, ::Type{T}) where {T} = nothing
