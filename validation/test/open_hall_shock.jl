@@ -1,6 +1,7 @@
 module OpenHallShockTests
 using Test
 include(joinpath(@__DIR__, "..", "41_open_hall_shock", "run.jl"))
+include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "run.jl"))
 
 # A uniform shocked state behind a front with the speed v. Mass and magnetic flux give the
 # compression (4 + v)/v, and the momentum gives the pressure P behind the front.
@@ -39,7 +40,7 @@ end
     setting = (cells = (6, 1), markers = 3, births = 3, steps = 5)
     refined = _open_shock_refinements(setting)
     @test refined.base == setting
-    @test refined.mesh == (; setting..., cells = (12, 1))
+    @test refined.mesh == (; setting..., cells = (12, 1), steps = 10)
     @test refined.steps == (; setting..., steps = 10)
     @test refined.markers == (; setting..., markers = 6, births = 6)
     @test refined.births == (; setting..., births = 6)
@@ -48,19 +49,23 @@ end
 
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
-    settings = (
-        resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25),
-        hall = (cells = (64, 4), markers = 6, births = 6, steps = 25),
+    resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25)
+    hall = (cells = (64, 4), markers = 6, births = 6, steps = 25)
+    # Five runs have four laws, and four refinements eleven differences. The separate model adds
+    # eleven differences and the resistivity.
+    for (id, runner, settings, seeds, count) in (
+        ("41_open_hall_shock", case_41_open_hall_shock, (; resistive), (; resistive = 1:2), 76),
+        ("45_open_hall_shock_plane", case_45_open_hall_shock_plane, (; hall), (; hall = 1:1), 64),
     )
-    mktempdir() do dir
-        checks = case_41_open_hall_shock(dir; settings, seeds = (resistive = 1:2, hall = 1:1))
-        # Each kind has five runs with four laws, and four refinements with eleven differences.
-        # The separate model adds eleven differences and the resistivity.
-        @test length(checks) == 2 * (5 * 4 + 4 * 11) + 12
-        @test allunique(check.metric for check in checks)
-        @test all(check -> isfinite(check.error), checks)
-        files = map(part -> "41_open_hall_shock$(part).csv", ("", "_profiles", "_scalars"))
-        @test all(isfile(joinpath(dir, name)) for name in files)
+        mktempdir() do dir
+            checks = runner(dir; settings, seeds)
+            @test length(checks) == count
+            @test allunique(check.metric for check in checks)
+            @test all(check -> isfinite(check.error), checks)
+            files = map(part -> "$id$part.csv", ("", "_profiles", "_scalars"))
+            @test all(isfile(joinpath(dir, name)) for name in files)
+        end
     end
+end
 end
 end

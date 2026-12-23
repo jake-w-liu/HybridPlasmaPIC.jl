@@ -1,7 +1,7 @@
 #!/usr/bin/env julia
 #
 # Magnetic field of the shock in the frame of the front, from the means that run.jl writes: the
-# open Hall model and the separate model with resistivity, and the plane with the whole Hall term.
+# open Hall model and the separate model.
 
 if !isdefined(@__MODULE__, :_save_pdf)
     include(joinpath(@__DIR__, "..", "plot_common.jl"))
@@ -10,11 +10,7 @@ end
 function plot_41_open_hall_shock(artifact_dir::AbstractString)
     rows = _read_csv(joinpath(artifact_dir, "41_open_hall_shock_profiles.csv"))
     filter!(r -> r["observable"] == "Bz", rows)
-    labels = [
-        "separate_model" => "PerpShock",
-        "resistive_mesh" => "open Hall, resistive",
-        "hall_mesh" => "open Hall, plane",
-    ]
+    labels = ["separate_model" => "PerpShock", "resistive_mesh" => "open Hall"]
     curves = [filter(r -> r["code"] == code, rows) for (code, _) in labels]
     found = findall(!isempty, curves)
     isempty(found) && return nothing

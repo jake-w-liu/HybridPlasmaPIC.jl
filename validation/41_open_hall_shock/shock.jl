@@ -20,15 +20,16 @@ _open_shock_width(kind) = kind === :hall ? 8.0 : 1.0
 # A setting has the number of cells along x and y, the steps in one inverse gyrofrequency, and the
 # markers of the inflow per cell for the plasma at the start and for the plasma that enters.
 const _OPEN_SHOCK_SETTINGS = (
-    resistive = (cells = (512, 1), markers = 100, births = 100, steps = 200),
-    hall = (cells = (256, 16), markers = 32, births = 32, steps = 100),
+    resistive = (cells = (768, 1), markers = 100, births = 100, steps = 200),
+    hall = (cells = (256, 16), markers = 64, births = 64, steps = 100),
 )
-# Each refinement doubles one part of the setting.
+# Each refinement doubles one part of the setting. The waves of a finer mesh are faster, so that it
+# also doubles the number of steps.
 function _open_shock_refinements(setting)
     (; cells, markers, births, steps) = setting
     return (
         base = setting,
-        mesh = (; setting..., cells = map(n -> n == 1 ? 1 : 2n, cells)),
+        mesh = (; setting..., cells = map(n -> n == 1 ? 1 : 2n, cells), steps = 2steps),
         steps = (; setting..., steps = 2steps),
         markers = (; setting..., markers = 2markers, births = 2births),
         births = (; setting..., births = 2births),
@@ -63,7 +64,7 @@ function _open_shock_model(kind, (; cells, markers, births, steps), seed)
         ion_boundary = (:specular, :absorbing),
         targets = kind === :resistive ? ((0.0, 1.0), (0.0, 1.0)) : ((1.0, 0.0), (1.0, 0.0)),
         # The noise of the ions is far larger than this error of the field in a step.
-        field_rtol = 1e-6,
+        field_rtol = 1e-5,
         max_levels = 12,
         max_births = most,
         max_particles = count + most,

@@ -382,7 +382,13 @@ power profile through `rf_heating` and an endpoint ion receiver through
 capacity and opening-state Raycon feedback.
 
 CIC deposition and gather use the same tensor coefficients (folded radial
-endpoints, periodic angles) with no renormalization or charge repair. Each
+endpoints, periodic angles) with no renormalization or charge repair. Vectors
+are interpolated by their Cartesian components, so a uniform field stays
+uniform. Components in the plane of the torus turn with `ϕ`, and markers spread
+over the cells find them weakened by about `Δϕ²/12`. A plasma that does not
+depend on `ϕ` therefore needs a fine mesh along the torus as well: with three
+nodes the wave of case [44](../validation/44_toroidal_annulus_walls/README.md)
+is wrong by 98%. Each
 stage refreshes density, current, `B`, curl current, pressure gradient, Ohm
 field, electron velocity and pressure divergence. Ohm products
 outside the normal range are recomputed exactly and rounded once. A stage whose whole Ohm

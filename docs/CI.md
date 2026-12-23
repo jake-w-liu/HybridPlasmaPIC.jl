@@ -111,7 +111,7 @@ cases 18 to 20, 34 and 35, `instability` cases 29 to 33 and `shock` cases 24 to 
 `oblique-damping` case 36 and `kinetic-damping` case 37. `external` builds the pinned
 NHDS and Hybrid-VPIC sources for cases 27, 39 and 28, and `external-shock` runs only
 case 28. `external-pic` installs the pinned WarpX packages for case 40,
-`published-shock` runs only case 25, `open-shock` only case 41, `oblique-shock` only
+`published-shock` runs only case 25, `open-shock` cases 41 and 45, `oblique-shock` only
 case 42, `gyrokinetic` only case 43 and `annulus` only case 44. Each job saves its
 histories, receipts and build logs.
 

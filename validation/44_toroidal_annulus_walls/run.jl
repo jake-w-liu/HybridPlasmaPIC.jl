@@ -16,10 +16,8 @@ if !isdefined(@__MODULE__, :_ANNULUS_WAVE)
     include(joinpath(@__DIR__, "annulus.jl"))
 end
 
-# Fixed before the first run of this package. A separate linear program with the same differences
-# and markers gives the errors 0.051 and 0.048 for the velocity and the field in the circle on
-# 25 x 37 nodes, 0.082 and 0.041 in the shaped section, and orders of about 1.75. The relative
-# error of the means of the gas from the number of its ions is about 0.3%.
+# Fixed before the first run of this package. The relative error of the means of the gas from the
+# number of its ions is about 0.3%.
 const _ANNULUS_LIMITS = (
     order = 0.5,
     energy = 0.01,
@@ -30,22 +28,25 @@ const _ANNULUS_LIMITS = (
 )
 
 _annulus_wave(mode, section) = (; _ANNULUS_WAVE..., mode, section)
+# The model interpolates the Cartesian components of vectors, which turn along the torus. A wave
+# without any change along the torus therefore needs a fine mesh in ϕ, too.
+const _ANNULUS_MESHES = ((13, 19, 13), (17, 25, 17), (25, 37, 25), (33, 49, 33))
 const _ANNULUS_WAVES = (
     ring = (
         wave = _annulus_wave(0, _ANNULUS_CIRCLE),
-        meshes = ((13, 19, 3), (17, 25, 3), (25, 37, 3), (33, 49, 3)),
+        meshes = _ANNULUS_MESHES,
         per_cell = (2, 2, 1),
         limits = (velocity = 0.04, field = 0.04),
     ),
     circle = (
         wave = _annulus_wave(1, _ANNULUS_CIRCLE),
-        meshes = ((13, 19, 13), (17, 25, 17), (25, 37, 25)),
+        meshes = _ANNULUS_MESHES,
         per_cell = (2, 2, 2),
         limits = (velocity = 0.065, field = 0.065),
     ),
     shaped = (
         wave = _annulus_wave(1, _ANNULUS_SHAPE),
-        meshes = ((13, 19, 13), (17, 25, 17), (25, 37, 25)),
+        meshes = _ANNULUS_MESHES,
         per_cell = (2, 2, 2),
         limits = (velocity = 0.1, field = 0.065),
     ),
@@ -155,7 +156,7 @@ function case_44_toroidal_annulus_walls(artifact_dir::AbstractString)
         reference = "Linear cold Hall equations between conducting walls; a rigidly rotating gas",
         rows,
         artifact,
-        notes = "Three waves on up to four meshes and one gas between diffuse walls.",
+        notes = "Three waves on four meshes and one gas between diffuse walls.",
     )
 end
 

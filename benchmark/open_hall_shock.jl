@@ -1,4 +1,4 @@
-# Time and memory of the open Hall shocks of case 41 until the time 1 or a given one.
+# Time and memory of the open Hall shocks of cases 41 and 45 until the time 1 or a given one.
 #
 #   julia --threads=1 --project=. benchmark/open_hall_shock.jl [END [KIND NAME]]
 #

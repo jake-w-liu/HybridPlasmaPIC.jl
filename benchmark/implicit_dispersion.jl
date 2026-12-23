@@ -278,9 +278,11 @@ function sound_root(ratio)
 end
 
 # Every velocity of a regular grid fills the box with equal distances. The mesh reduces the
-# electric force by the square of the cloud's Fourier transform.
+# electric force by the square of the cloud's Fourier transform. A separate explicit program finds
+# the damping of the theory within 0.5% with these markers. With two markers per cell and velocity
+# their lattice changes it by 8%.
 function ion_sound()
-    ratio, cells, per_cell, speeds = 6.0, 32, 2, 240
+    ratio, cells, per_cell, speeds = 6.0, 32, 8, 240
     count, k = cells * per_cell, 1.0
     L, reach = 2pi / k, 5.0
     p = ParticleSet{1,Float64}(count * speeds; q = 1.0, m = 1.0)

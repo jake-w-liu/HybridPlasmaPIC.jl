@@ -1,38 +1,36 @@
-# Case 41 — A perpendicular shock between a wall and a reservoir
+# Case 41 — A resistive shock between a wall and a reservoir
 
 Plasma streams against a reflecting wall at four Alfvén speeds, across the magnetic field, and a
 shock runs back from the wall. The [open Hall model](../../docs/OPEN_HALL_HYBRID.md) feeds the
 other end from a reservoir and holds the inflow field there with its magnetic penalty. The case
 asks whether this model gives the right shock, and whether its boundaries create energy.
+[Case 45](../45_open_hall_shock_plane/README.md) asks the same in a plane with the whole Hall term.
 
 | Quantity | Value |
 | --- | --- |
 | Units | density, field, Alfvén speed, ion mass and ion charge of the inflow are one |
 | Inflow | speed 4 against the wall, `β_i = β_e = 1` |
+| Field and resistivity | along z, `η = 0.5` |
 | Electrons | isothermal, no inertia |
-| Box | 64 ion inertial lengths, and 8 across the flow in the plane |
+| Box | 64 ion inertial lengths with 768 cells in one row |
+| Markers | 100 per cell of the inflow |
+| Steps | 200 in one inverse gyrofrequency |
+| Seeds | 4 |
 
-It has two kinds of runs, because the model allows resistivity only in one row of cells.
-
-| Kind | Cells | Markers per cell of the inflow | Steps in one inverse gyrofrequency | Seeds |
-| --- | --- | ---: | ---: | ---: |
-| `resistive`: field along z, `η = 0.5` | 512 | 100 | 200 | 4 |
-| `hall`: field along y in the plane, whole Hall term, `η = 0` | 256 × 16 | 32 | 100 | 1 |
-
-Each kind is repeated with twice the cells, twice the steps, twice the markers, and twice the
-markers in the entering plasma alone.
+The run is repeated with twice the cells and twice the steps, twice the steps, twice the markers,
+and twice the markers in the entering plasma alone.
 
 ## What is compared
 
 The front and the mean profiles are found as in [case 28](../28_hybridvpic_perp_shock/README.md),
 at every whole time from 12 to 20.
 
-- The resistive shock is compared with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
-  on the same 1024 cells. Both models use the same derivative and linear particle weights.
+- The shock is compared with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
+  on the same 1536 cells. Both models use the same derivative and linear particle weights.
   `PerpShock` has its own code for the field equation, the time step, the wall and the inflow, and
   it agrees with Hybrid-VPIC in case 28.
-- Both kinds must obey the jump conditions. In the frame of a steady front the fluxes of mass,
-  magnetic field and momentum are the same on both sides.
+- It must obey the jump conditions. In the frame of a steady front the fluxes of mass, magnetic
+  field and momentum are the same on both sides.
 - Every refinement is compared with the run that it refines.
 - The energy ledger of the model gives the energy that the scheme creates. It leaves out the work
   of the magnetic penalty, which is a known exchange with the reservoir.
@@ -50,7 +48,10 @@ The limits were fixed before the first run.
 
 ## Results
 
-The case has not finished a run yet.
+The case has not passed yet. In the [first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) the base had 512 cells.
+The speed, the compression, the overshoot, the fluxes, the energy and the comparison with
+`PerpShock` met their limits. Doubling the cells changed the profiles of the density, the field and
+the electron pressure by 5.3%, so the base now has 768 cells.
 
 ## Running
 
@@ -65,7 +66,7 @@ julia --project=@v#.# validation/41_open_hall_shock/plot.jl
 The two options of the garbage collector bound the memory. Julia 1.13 keeps a few bytes of every
 small `BigInt` in its count of live memory after it has freed the number. The count then exceeds
 the real memory more and more, and the collector waits longer and longer. In
-[one run of the Hall case](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51381156651)
+[one run of the shock of case 45](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51381156651)
 it reached 7.0 GB in 20 units of time, while the model held 47 MB.
 
 The runner writes the checks to `41_open_hall_shock.csv`, the means of all profiles and their
