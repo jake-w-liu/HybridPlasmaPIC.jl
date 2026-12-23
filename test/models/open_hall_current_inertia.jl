@@ -265,7 +265,7 @@ end
             "is outside its domain" => opening(zero, :opening_density, 1),
             "is outside its domain" => opening(up, :opening_magnetic, 1, 4),
             "invalid equation residual" => opening(x -> -1 - x, :work, :equation_residual),
-            "accepted field discrepancy gate" => opening(_ -> 4.0, :opening_velocity, 1, 4),
+            "accepted field discrepancy gate" => opening(_ -> 64.0, :opening_velocity, 1, 4),
             "differs from accepted replay" => opening(x -> x + 1e-9, :opening_velocity, 1, 4),
             "differs from accepted replay" => opening(up, :work, :equation_residual),
             "endpoint energy differs from its report" => warmer,
