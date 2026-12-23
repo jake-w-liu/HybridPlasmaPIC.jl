@@ -46,6 +46,13 @@ gyrofrequency, Alfvén speed). Use `to_SI` and `to_normalized` to convert.
 The full version measures the wave frequency:
 [`examples/ion_acoustic.jl`](examples/ion_acoustic.jl).
 
+### Long runs
+
+Start long simulations with a heap limit, for example `julia --heap-size-hint=6G`. Many models use
+exact integers, and Julia 1.13 does not subtract all of their memory from its heap size when it
+frees them. Its garbage collector then waits longer and longer, and the process can run out of
+memory after some ten thousand steps.
+
 ## Learn more
 
 - [Documentation map](docs/DOCUMENTATION_MAP.md): a guide for every model

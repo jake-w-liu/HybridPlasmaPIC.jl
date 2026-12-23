@@ -88,6 +88,7 @@ These scripts need more than their name:
 | `mixed_hall_projection.jl current` | | `ranks`: 1, 2 or 4 |
 | `mpi_oversubscription.jl LABEL` | | `ranks`: 8; `variables`: `MPIR_CVAR_CH4_PROGRESS_THROTTLE=0` switches the throttle off |
 | `package_load_memory.jl results` | | |
+| `open_yee_plasma.jl bare`, `open_yee_plasma.jl layer` | | `options`: `--heap-size-hint=6G` |
 | `yee_layer_characterization/run.jl normal-base results` | | `options`: `--heap-size-hint=6G`; other [cases](../benchmark/yee_layer_characterization/README.md) |
 
 All workflows with MPI set `MPIR_CVAR_CH4_PROGRESS_THROTTLE=1` and a count of 0. A
