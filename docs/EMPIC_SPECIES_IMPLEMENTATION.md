@@ -459,5 +459,5 @@ belongs to P30. Collisions, sources, boundaries, several ranks and devices belon
 | G6 persistence | pass | Raw and archive files of every schedule continue with the same bits, also into other objects, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last tests of this record. |
 | G8 backends | not applicable | These collections are serial. Several ranks and devices belong to P31. |
-| G9 resources and review | pass | SPECIES-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times and allocations with equal bits, and [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371859382) the cost of electrostatic steps. |
+| G9 resources and review | pass | SPECIES-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times and allocations with equal bits, for electromagnetic and electrostatic steps. |
 | G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

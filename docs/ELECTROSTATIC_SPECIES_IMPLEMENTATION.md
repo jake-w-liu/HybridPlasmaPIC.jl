@@ -82,8 +82,8 @@ Charge summation and time levels follow the
 The integrator is explicit leapfrog: energy converges with `dt`, but exact
 discrete energy conservation is not claimed.
 
-[One step](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371859382)
-of 32768 particles of two species on 32 × 32 cells took 5.9 ms, 0.18 µs per
+[One step](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51374506378)
+of 32768 particles of two species on 32 × 32 cells took 5.6 ms, 0.17 µs per
 particle, and allocated 9 kB (`benchmark/model_steps.jl electrostatic_species`).
 
 Tests: `test/models/electrostatic.jl` compares the field with sums of exact waves
