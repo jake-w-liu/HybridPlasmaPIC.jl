@@ -140,6 +140,11 @@ end
     # Twice the current removes the change of the charge once too often.
     foreach(j -> j .*= 2, current(es))
     @test charge_conservation_residual(es, h) ≈ 1 rtol = tolerance
+
+    # Then B moves from the middle of this step to the middle of a step with half the length.
+    E, B = map(copy, electric(es)), map(copy, magnetic(es))
+    step_empic!(es, species..., h / 2)
+    @test largest(magnetic(es) .- (B .- 3h / 4 .* curl(E, g))) <= tolerance
 end
 
 # In units of the length 2^-a and the time 2^-b every number only changes its exponent. The

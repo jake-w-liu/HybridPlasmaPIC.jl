@@ -80,10 +80,15 @@ The cold collective mode satisfies `ω² = Σ_s n_s q_s²/(ε0 m_s)` with `ε0 =
 Charge summation and time levels follow the
 [Smilei PIC conventions](https://smileipic.github.io/Smilei/Understand/algorithms.html).
 The integrator is explicit leapfrog: energy converges with `dt`, but exact
-discrete energy conservation is not claimed. No timing or performance claim is
-made.
+discrete energy conservation is not claimed.
+
+[One step](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371859382)
+of 32768 particles of two species on 32 × 32 cells took 5.9 ms, 0.18 µs per
+particle, and allocated 9 kB (`benchmark/model_steps.jl electrostatic_species`).
 
 Tests: `test/models/electrostatic.jl` compares the field with sums of exact waves
 and the scalar and collection models with a second leapfrog, for steps of
 different length. It also checks charge, momentum and energy, pushes with numbers
-of every size, restarts, and that a refused step changes nothing.
+of every size, restarts, and that a refused step changes nothing. Case
+[37](../validation/37_production_electrostatic_kinetic_damping/README.md) measures the
+damping of Langmuir and ion-acoustic waves with this model.

@@ -413,9 +413,14 @@ allocated 14,452,816–95,610,504 bytes.
 ## Tests
 
 - `test/models/empic_species.jl`: exact motion, energy and momentum of uniform
-  beams with common, dividing, persistent and adaptive intervals, agreement with
-  the scalar model, summed current, restarts of schemas 1–3, rejected steps and
-  rejected collections.
+  beams with common, dividing, persistent and adaptive intervals. It compares
+  collections in any order, with tracers, with the scalar model for NGP, TSC and
+  PCS in both precisions. It checks that charge and current are added over the
+  species before rounding, restarts of schemas 1–3 also into species of another
+  size, and rejected steps and collections.
+- `test/models/empic.jl`: the scalar model against the dispersion relation of light
+  waves and the discrete equations of scattered particles, also after a change of
+  the step.
 - `test/models/empic_schedule_planning.jl`: cost, feasibility and limits of a
   planned dividing schedule.
 
@@ -436,3 +441,23 @@ allocated 14,452,816–95,610,504 bytes.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+
+## Package gates
+
+Record of P29 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers periodic electrostatic and electromagnetic species collections on one CPU
+process, with common, dividing and persistent intervals. The coupled error control
+belongs to P30. Collisions, sources, boundaries, several ranks and devices belong to P31.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, normalization, time levels, shapes, precision and limits are in this guide and in [Electrostatic species](ELECTROSTATIC_SPECIES_IMPLEMENTATION.md). |
+| G2 architecture | pass | Every population uses the push, the deposition and the field solve of the scalar models. |
+| G3 discriminators | pass | Seeded faults change one operation at a time: [collections and their checkpoints](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51365711268) 47 of 60 noticed, [collections with coupled control](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51358978505/job/158673944550) 42 of 60, [electrostatic models](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371758715) 50 of 60, [scalar electromagnetic model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371766519) 43 of 60. The gaps found this way have tests. The other faults changed a repeated check, the choice between two equal calculations, the margin of an error bound, or a part that other files test. |
+| G4 independent result | pass | The tests compare uniform beams with their exact motion for every schedule, and electrostatic steps with a second leapfrog. Collections reproduce the damping of electrostatic waves in case [37](../validation/37_production_electrostatic_kinetic_damping/README.md), the thermal Weibel instability in case [38](../validation/38_production_thermal_weibel/README.md) and whistlers with mobile ions in case [39](../validation/39_production_mobile_whistler/README.md). |
+| G5 failure | pass | The tests named "rejected" or "refused" check that such a step leaves particles, fields, clocks and schedules unchanged. |
+| G6 persistence | pass | Raw and archive files of every schedule continue with the same bits, also into other objects, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last tests of this record. |
+| G8 backends | not applicable | These collections are serial. Several ranks and devices belong to P31. |
+| G9 resources and review | pass | SPECIES-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times and allocations with equal bits, and [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371859382) the cost of electrostatic steps. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
