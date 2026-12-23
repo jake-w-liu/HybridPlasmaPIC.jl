@@ -70,6 +70,27 @@ physical term. A hyperresistivity of 0.001 stops the thinning. In a study with
 [`benchmark/reconnection_flux.jl`](../../benchmark/reconnection_flux.jl) the law then missed the flux by
 at most 0.009, while the flux changed by 0.13 to 0.42.
 
+**Results.** All 30 checks passed on Julia 1.13.5 at `6490b938` in
+[one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51336051499) of 2 hours and 3 minutes. The columns
+give the largest error of the law, the same error without the term that the run is about, and
+the drift of the energy, each relative to its reference above.
+
+| Run | Largest change of `Φ` | Law | Law without the term | Energy |
+|---|---:|---:|---:|---:|
+| `hyperresistive` | 0.222 | 1.8% | 100% | 1.8% |
+| `twice_hyperresistive` | 0.211 | 1.5% | 100% | 1.6% |
+| `resistive` | 0.135 | 3.6% | 90% | 1.8% |
+| `twice_resistive` | 0.181 | 2.5% | 97% | 1.8% |
+| `inertial` | 0.453 | 1.1% | 43% | not checked |
+| `other_seed` | 0.242 | 2.5% | 100% | 1.7% |
+| `more_particles` | 0.230 | 2.0% | 100% | 0.8% |
+| `finer_cells` | 0.231 | 2.2% | 100% | 2.5% |
+
+With a resistivity of 0.1 or 0.2 the flux falls, and the resistive term accounts for more than 90%
+of the change. The flux of `hyperresistive` differs by at most 9.0% from that with other random numbers, by 4.8% from that
+with more particles and by 5.0% from that with finer cells. These differences are the
+uncertainty of the flux. The law itself holds closer than that, because it uses the fields of the same run.
+
 ## Threshold (analytic)
 
     tearing-unstable ⇔ sheet && kₓλ < 1   (Furth-Killeen-Rosenbluth 1963)

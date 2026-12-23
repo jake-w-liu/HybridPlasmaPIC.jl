@@ -467,7 +467,7 @@ CAP-GLOBAL · depends on: [P42](#p42) · owners: `README.md`, `docs/OPENCODE_ACC
 
 ## Scientific and performance completion
 
-P25–P28 cover wave dispersion and damping, nonlinear shock, reconnection and instability profiles, published datasets and independent solver comparisons over the implemented domains. Case 32 is labelled collisionless, but `reconnection_growth` defaults to `η = 0.005` (`src/verification/instability_sweep.jl`); its mechanism stays unmeasured until resistivity, resolution and particle scans and independent references settle it.
+P25–P28 cover wave dispersion and damping, nonlinear shock, reconnection and instability profiles, published datasets and independent solver comparisons over the implemented domains. [Case 32](../validation/32_magnetic_reconnection/README.md) measures which term of Ohm's law reconnects the flux, with scans of resistivity, hyperresistivity, electron inertia, mesh and particles. A comparison of its evolution with an independent code is still missing.
 
 Fair comparisons match equations, units, geometry, resolution or measured error, particle noise, tolerances, output and hardware. Record setup versus steady evolution, communication, IO, peak memory and uncertainty, and keep input decks, resolved dependencies, scripts, data provenance and raw results. Report supported regimes and measured tradeoffs only.
 
