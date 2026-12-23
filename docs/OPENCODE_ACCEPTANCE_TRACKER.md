@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 3 complete and 53 open**. The 26
-checked or complete rows represent 32.9% of the unweighted checklist.
+The checklist has **23 legacy checked, 4 complete and 52 open**. The 27
+checked or complete rows represent 34.2% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -73,7 +73,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M017](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L356) | legacy checked | 002 | 002A: Maxwell vacuum/cavity, conducting walls, CFL contract, energy and Poynting diagnostics. | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) |
 | [M018](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L361) | legacy checked | 002 | 002B prerequisite: closed longitudinal nodal CIC charge and path current impulse. | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) |
 | [M019](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L370) | open | 002 | 002B: bounded particle coupling with full-trajectory deposition, face crossings and wall charge. | [P05](OPENCODE_IMPLEMENTATION_HANDOFF.md#p05) |
-| [M020](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L411) | open | 002 | 002C: measured absorbing layers and accounted external field/particle injection. | [P06](OPENCODE_IMPLEMENTATION_HANDOFF.md#p06) |
+| [M020](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L411) | complete | 002 | 002C: measured absorbing layers and accounted external field/particle injection. | [P06](OPENCODE_IMPLEMENTATION_HANDOFF.md#p06) |
 | [M021](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L433) | open | 002 | 002D: relativistic/subcycled species, full restart, halos, device kernels, external comparisons. | [P07](OPENCODE_IMPLEMENTATION_HANDOFF.md#p07) |
 | [M022](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L505) | open | 003 | 003A: distributed layout with owned/ghost regions, communicator lifecycle and boundary ownership. | [P08](OPENCODE_IMPLEMENTATION_HANDOFF.md#p08) |
 | [M023](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L509) | legacy checked | 003 | 003B: distributed FFT derivative, curl, Laplacian and projection in pencil layouts. | [P08](OPENCODE_IMPLEMENTATION_HANDOFF.md#p08) |

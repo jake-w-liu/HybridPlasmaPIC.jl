@@ -314,16 +314,19 @@ Before the first run the limit up to time 9 was set to 1.196e-3, the energy that
 peak rate 4 returns to a ray that comes back after one face. The later peak may not exceed the
 earlier one. As a control, a run without the layer of one face must exceed ten times the limit.
 [With 8 cells per unit length](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51273045434/job/158382228597)
-at `b8a9d06d` every check passed and all six ledgers closed exactly.
+at `b8a9d06d` and [with 16](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51280898750/job/158408040511)
+at `c78ee247` every check passed and all six ledgers closed exactly.
 
-| Layers | Peak until time 9 | Later peak, until time 12 |
-| --- | ---: | ---: |
-| None | 0.185 | |
-| Conductive | 2.16e-4 | 3.77e-5 |
-| PML | 5.41e-5 | 1.51e-5 |
-| CPML | 1.52e-5 | 8.21e-6 |
-| CPML, one x or y face bare | 0.0260 | |
-| CPML, z face bare | 0.0513 | |
+| Layers | Peak until time 9, 8 cells | 16 cells | Later peak until time 12, 8 cells | 16 cells |
+| --- | ---: | ---: | ---: | ---: |
+| None | 0.185 | 0.189 | | |
+| Conductive | 2.16e-4 | 2.05e-4 | 3.77e-5 | 3.90e-5 |
+| PML | 5.41e-5 | 6.33e-5 | 1.51e-5 | 1.75e-5 |
+| CPML | 1.52e-5 | 2.82e-5 | 8.21e-6 | 1.40e-5 |
+| CPML, one x or y face bare | 0.0260 | 0.0279 | | |
+| CPML, z face bare | 0.0513 | 0.0542 | | |
+
+The CPML returns more on the finer grid but stays 42 times below the limit.
 
 ## Qualification
 

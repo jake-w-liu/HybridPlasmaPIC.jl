@@ -2,7 +2,7 @@
 
 **Assignment for Claude Code** — Finish every outstanding implementation,
 qualification, repair and optimization on GitHub `main`. Work through P03–P43
-and all 53 open milestones. Recheck earlier acceptances against the final tree.
+and all 52 open milestones. Recheck earlier acceptances against the final tree.
 Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
@@ -41,10 +41,9 @@ allocation, timing and value checks.
 
 ## Where to start
 
-1. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
-   The oblique strips and corners passed too, also on the fine grids, and so
-   did the [long open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma) with
-   and without a layer. Next comes the record of the package gates.
+1. **P05, M019.** Measure repeated impacts, tied captures, mixed sheaths and
+   relativistic returns of the material boundaries in 2D and 3D. P06 closes with
+   this package, because all of its [own gates](YEE_PML.md#package-gates) passed.
 2. **P26–P28.** Finish the matched shocks, instabilities and reconnection in the
    [validation cases](../validation/README.md).
    Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)

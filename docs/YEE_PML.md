@@ -169,3 +169,22 @@ agree with the solution of the discrete equations to 1.5e-11. A pulse at the
 [corner of three layers](../benchmark/yee_layer_characterization/README.md#three-dimensional-corner)
 stayed below its limit, and an [open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma)
 kept its state over 80 ion transits with a layer.
+
+## Package gates
+
+Record of P06 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the absorbing layers and the open Yee plasmas on one CPU process. All gates passed. The
+package closes together with [P05](OPENCODE_IMPLEMENTATION_HANDOFF.md#p05), on which it depends.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, units, staggering, limits of the step and signs of every exchange are in this guide, [Conductive layer](YEE_CONDUCTIVE_LAYER.md), [particle boundaries](YEE_TERMINAL_CAPTURE.md) and [adaptive inflow](ADAPTIVE_YEE_EMPIC.md). |
+| G2 architecture | pass | Uniform models share one capture and birth path, adaptive models another. Both layers use the vacuum update of `src/models/maxwell_vacuum.jl`. |
+| G3 discriminators | pass | Seeded faults change one operation at a time: [layers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51272177175) 40 of 60 noticed, [adaptive emission](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51279807116) 34 of 40. The gaps found this way have tests since `c88c4745`, `c78ee247` and `5d2523e2`. |
+| G4 independent result | pass | The [packet campaign](../benchmark/yee_layer_characterization/README.md) compares reflection with the discrete equations over angle, frequency, polarization, thickness and resolution, and measures corners of two and three layers. The [long open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma) keeps its Maxwellian state over 80 ion transits. |
+| G5 failure | pass | The tests check that refused steps, captures and births leave particles, fields, memories and ledgers unchanged. |
+| G6 persistence | pass | Layer memories, wall charge, work and the random streams of births continue from raw and archive files with the same bits. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51282570926) at `f5f4c400`. |
+| G8 backends | not applicable | These models are serial. Layers on devices belong to P13 and P14. |
+| G9 resources and review | pass | PML-COST-001 and LAYER-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times with equal bits. The review of the open plasma found and fixed YEE-OPEN-001, YEE-OPEN-002 and YEE-WAVE-001. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
