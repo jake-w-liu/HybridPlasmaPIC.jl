@@ -17,11 +17,13 @@ const STEPS = 2
 # A profile of this many seconds shows every source line above one percent.
 const PROFILE_SECONDS, PROFILE_INTERVAL = 10.0, 2e-3
 const CORNER = ((0, (1, 1, 1)),)
+# The tracer of the adiabatic electrons belongs to the volume of a node. Its density varies.
+tracer(volumes) = [16v * (1 + Q(mod(i, 8), 64)) for (i, v) in enumerate(volumes)]
 const ELECTRONS = (
     barotropic = _ -> (electron_pressure = 1 // 4,),
-    adiabatic = nodes -> (electron_entropy = [Q(8 + mod(i, 8), 4) for i = 1:nodes],),
-    conducting = nodes -> (
-        electron_entropy = [Q(8 + mod(i, 8), 4) for i = 1:nodes],
+    adiabatic = volumes -> (electron_entropy = tracer(volumes),),
+    conducting = volumes -> (
+        electron_entropy = tracer(volumes),
         electron_heat_power_density = 1 // 1024,
         electron_diffusivity = 1 // 16,
     ),
@@ -38,6 +40,10 @@ function load(n, refinements, electrons)
         area = prod(face.upper[d] - face.lower[d] for d = 1:3 if d != face.axis)
         Q((1.0, face.lower[1] < n / 4 ? 0.25 : -0.25, 0.0)[face.axis]) * area
     end
+    volumes = zeros(Q, length(topology.vertices))
+    HybridPlasmaPIC._ayhy_each_nodal_volume(AdaptiveYeeCoupling(mesh)) do _, node, volume
+        volumes[node] += volume
+    end
     rng = Xoshiro(1)
     ions = map(Iterators.product(1:PER_CELL, CartesianIndices((n, n, n)))) do (_, cell)
         position = ntuple(d -> (cell[d] - 1 + rand(rng)) / 2, 3)
@@ -50,14 +56,15 @@ function load(n, refinements, electrons)
         magnetic,
         vec(ions),
         AdaptiveYeePathIonDensity(4);
-        dt = 1 / 64,
+        # The pressure of the electrons limits the step on small cells.
+        dt = isempty(refinements) ? 1 / 64 : 1 / 256,
         edge_atol = 1e-8,
         face_atol = 1e-8,
         position_atol = 1e-12,
         velocity_atol = 1e-12,
         max_iterations = 60,
         max_orbit_iterations = 60,
-        electrons(length(topology.vertices))...,
+        electrons(volumes)...,
     )
 end
 
