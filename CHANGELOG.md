@@ -761,6 +761,9 @@ records which capabilities have test and CI evidence, and the
   model compile on Apple GPUs. Their kernels contained an LLVM intrinsic that the Metal
   compiler refuses. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
 
+- `YeeImpactLongitudinalPIC` accepts steps in which the field returns a particle to the left wall it
+  has just left. A rounding check refused every such step.
+  [Impact longitudinal Yee](docs/YEE_IMPACT_LONGITUDINAL.md)
 - `YeeImpactLongitudinalPIC` and `YeeAbsorbingLongitudinalPIC` no longer refuse a step because
   a particle reaches a wall early in it. The default `max_root_refinements` is now
   `2precision(T)`; to load a checkpoint written with the former default, pass `precision(T)`.
