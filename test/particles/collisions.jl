@@ -5,7 +5,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/collisions.jl")
 
 const CLOUD = [[3, -2, 9], [-11, 4, 2], [8, 8, -5], [0, -6, 1], [2, 1, 13], [-7, 5, 3]] ./ 10
-const WEIGHTS = [1, 0.5, 2, 0, 0.7, 3]
+const WEIGHTS = [0, 1, 0.5, 2, 0.7, 3]
 
 mean(v, w) = sum(w .* v) / sum(w)
 spread(v, w) = sum(w .* map(u -> sum(abs2, u - mean(v, w)), v)) / sum(w)
@@ -210,6 +210,8 @@ end
     # The third uniform number is the angle around the axis, and the second one its cosine.
     sideways = Draws(fill(:normal => 0, 3)..., :uniform => 0, :uniform => 0.5, :uniform => 0)
     shared = pair()
+    (; x, v, weight, id, tag, q, m) = pair()
+    overlapping = ParticleSet{1,Float64}(x, (v[1], v[1], v[2]), weight, id, tag, q, m)
     light = particles(Float64, [1e170, 0, 0], [-1e170, 0, 0], [0, 0, 0]; weight = [1e-40, 1e-40, 1])
     check_unchanged(
         "collision frequency ν must be finite and non-negative" => (relax(-1), pair()),
@@ -246,6 +248,8 @@ end
             pair([0.9M, 0.9M, 0]),
         ),
         "work must not alias particle storage" => (neutral(; work = shared.v), shared),
+        "collide_bgk!: particle velocities must not overlap" => (relax(), overlapping),
+        "collide_neutral_mcc!: particle velocities must not overlap" => (neutral(), overlapping),
     )
 end
 

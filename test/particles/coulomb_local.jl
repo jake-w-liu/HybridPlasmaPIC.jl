@@ -217,6 +217,10 @@ end
     doubled.populations[2] = doubled.populations[1]
     short = work()
     pop!(short.populations[1].cursor)
+    joint = work()
+    (; velocity, index, offset, cursor) = joint.populations[2]
+    cells = joint.populations[1].index
+    joint.populations[2] = H._CoulombCellWork(velocity, cells, index, offset, cursor)
     shared = work()
     table = reshape(view(fill!(shared.populations[1].velocity[1], 1), 1:9), 3, 3)
     check_unchanged(
@@ -253,6 +257,7 @@ end
             (collide(; workspace = work(plasma(), FourierGrid((3, 3), LENGTHS))), plasma()),
         "workspace cell buffers have wrong lengths" => (collide(; workspace = short), plasma()),
         "workspace arrays must not overlap" => (collide(; workspace = doubled), plasma()),
+        "workspace arrays must not overlap" => (collide(; workspace = joint), plasma()),
         "must not alias Coulomb logarithms" =>
             (collide(; workspace = shared, coulomb_log = table), plasma()),
     )
@@ -262,6 +267,8 @@ end
     check_inputs(
         "requires CPU strided vectors" => () -> collide()(stored(indexed)),
         "particle components must not overlap" => () -> collide()(stored(v[[1, 1, 2]])),
+        "requires Float32 or Float64" =>
+            () -> H._validate_local_coulomb_species([ParticleSet{1,Float16}(1)], Val(1), Float16),
     )
 end
 
