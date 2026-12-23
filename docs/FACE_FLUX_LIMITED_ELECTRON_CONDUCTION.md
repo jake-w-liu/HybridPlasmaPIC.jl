@@ -185,3 +185,23 @@ largest absolute pressure error was `1.12e-16`.
 
 These Float64 cases cover periodic serial transport. Collisional composition,
 MPI, GPU and nonperiodic boundaries remain outside the face closures.
+
+## Package gates
+
+Record of P40 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the closures of this guide and the [spectral ones](FLUX_LIMITED_ELECTRON_CONDUCTION.md)
+in the periodic hybrid model. The other models that use limited heat are named in the
+[package status](OPENCODE_PACKAGE_STATUS.md).
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Laws, caps, steps, entropy and limits are in the two guides. |
+| G2 architecture | pass | One set of cell formulas serves the serial and the distributed spectral fluxes, and both face closures share their half steps, storage and reports. Each has its own law for a cell. |
+| G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51395587411): 39 of 60 noticed. The real gaps have [tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51397418697) since `f8613bd8`. The others change a repeated check, the margin of an error bound, or a part that other files test. |
+| G4 independent result | pass | The [joint reference](#joint-tensor-reference) gives the orders 1.93 to 2.00 for source and entropy. The [field-aligned reference](FLUX_LIMITED_ELECTRON_CONDUCTION.md#tests-and-limits) agrees with exact integrals. Tests compare each closure with matrices, and one step of each face law with plain formulas for random densities and fields. |
+| G5 failure | pass | `test/integrators/extrapolated_leapfrog.jl` checks that a rejected stage or start brings back the whole plasma. |
+| G6 persistence | pass | The same file continues every closure from a checkpoint and refuses damaged electron records. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | pending | The distributed model has one harmonic cap. No limited closure runs on a GPU, and the face closures are serial. |
+| G9 resources and review | pending | FACE-COST-001 and SERIAL-HEAT-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give times before and after with equal states, but from different machines. A comparison in one job is missing. A step of the open Hall model with limited heat takes 297 ms and 208 MB on 33×16 nodes and is the next target. |
+| G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

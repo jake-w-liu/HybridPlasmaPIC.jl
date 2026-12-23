@@ -561,5 +561,5 @@ hybrid models belong to P24.
 | G6 persistence | pass | Restarts across regrids, voltage programs and material changes are exact, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | not applicable | This model is serial. Several ranks belong to P24. |
-| G9 resources and review | pending | COMPOSITE-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) covers the static model. Steps and regrids of the adaptive model are being measured. |
+| G9 resources and review | pass | COMPOSITE-COST-001 and COMPOSITE-COST-002 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times and allocations with equal bits for the static and the adaptive model. In the [last run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51397425032) a start took 0.97 s, a step 0.11 s, a regrid 1.47 s, saving 0.68 s and loading 0.65 s, with a peak of 5.0 GB in the process. |
 | G10 documentation | pass | This guide, the periodic guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
