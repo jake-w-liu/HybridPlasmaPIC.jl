@@ -193,8 +193,8 @@ function implicit_yee()
     return () -> step!(st, species, 1 / 32), 2count, species, (st, species)
 end
 
-# Between two conducting plates that reflect both populations. The electrons cross about a third of
-# a cell in a step.
+# Between two conducting plates that reflect both populations. The electrons cross about a quarter
+# of a cell in a step.
 function implicit_yee_plates()
     cells, L, count = 32, 8.0, 1024
     electrons = plasma(Val(1), count, (L,); q = -1.0, speed = 1.0)

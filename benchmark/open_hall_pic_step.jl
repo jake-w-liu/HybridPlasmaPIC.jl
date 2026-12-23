@@ -168,6 +168,10 @@ function measure_pressure(T)
     planar = (electron_pressure_transport = :planar_donor,)
     donor = (electron_pressure_transport = :multidimensional_donor,)
     heat = (electron_conductivity = T(0.01),)
+    limit = (electron_mass = T(0.01), alpha = T(0.1))
+    limited = (electron_conductivity = (; scalar = T(0.01), limit...),)
+    tensor = (electron_conductivity = aligned,)
+    limited_tensor = (electron_conductivity = (; aligned..., limit...),)
     for (name, n, options) in (
         (:centered, (33, 16), (;)),
         (:conduction, (33, 16), heat),
@@ -182,6 +186,9 @@ function measure_pressure(T)
         (:planar_donor_heat, (129, 1), merge(planar, heat)),
         (:multidimensional_donor, (33, 16), donor),
         (:multidimensional_donor_heat, (33, 16), merge(donor, heat)),
+        (:multidimensional_donor_limited, (33, 16), merge(donor, limited)),
+        (:multidimensional_donor_tensor, (33, 16), merge(donor, tensor)),
+        (:multidimensional_donor_limited_tensor, (33, 16), merge(donor, limited_tensor)),
     )
         # Unequal temperatures, so that heat flows through every face.
         pressure = [T(0.5) + T(0.1) * cospi(T(sum(Tuple(I))) / 8) for I in CartesianIndices(n)]
@@ -208,7 +215,7 @@ function measure_pressure(T)
             us_per_node_stage = 1e6 * seconds / (prod(n) * stages),
         ))
         flush(stdout)
-        name in (:planar_donor_heat, :multidimensional_donor_heat) &&
+        endswith(String(name), r"donor_(heat|limited|limited_tensor)") &&
             show_profile("$name on $n", advance)
     end
     return nothing
