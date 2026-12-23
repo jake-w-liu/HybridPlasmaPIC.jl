@@ -161,6 +161,11 @@ end
 @inline _bounded_nonpositive(x::_BoundedDouble) =
     _bounded_exact_zero(x) || x.error < -x.value[1] * (1 - 0x1p-50)
 
+# Whether the magnitude of the exact value is certainly at most `limit`. The factor covers the
+# second part of the value and the rounding here.
+@inline _bounded_at_most(x::_BoundedDouble, limit::Float64) =
+    (abs(x.value[1]) + x.error) * (1 + 0x1p-50) <= limit
+
 # Whether the exact value is certainly positive.
 @inline _bounded_positive(x::_BoundedDouble) = x.error < x.value[1] * (1 - 0x1p-50)
 

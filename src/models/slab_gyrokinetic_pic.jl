@@ -1065,11 +1065,11 @@ function SlabGyrokineticPIC(
     lambda = zeros(T, g.n)
     gain = one(T)
     if tensor === nothing
-        χ, α, ε = Q(chi), Q(alpha), Q(epsilon)
         flr_symbol = flr === nothing ? nothing : flr.symbol
         for I in CartesianIndices(lambda)
             all(==(1), Tuple(I)) && continue
-            value = _from_exact(T, sum(_sg_mode_operators(g, I, χ, α, ε, flr_symbol)))
+            operators = _sg_mode_operators(_ExactNumber(), g, I, chi, alpha, epsilon, flr_symbol)
+            value = _from_exact(T, sum(operators))
             isfinite(value) && value >= floatmin(T) || throw(
                 ArgumentError(
                     "gyrokinetic non-DC field symbols must be positive finite normal values",
@@ -2036,19 +2036,75 @@ function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
     return _SlabMaxwellianFLR{T}(temperatures, symbol)
 end
 
-function _sg_mode_operators(g, I, chi, alpha, epsilon, flr_symbol)
-    Q = _exact_rational
-    kperp_squared = if flr_symbol === nothing || !iszero(epsilon)
-        Q(g.kfull[1][I[1]])^2 + Q(g.kfull[2][I[2]])^2
-    else
-        zero(chi)
-    end
-    polarization = flr_symbol === nothing ? chi * kperp_squared : flr_symbol[I[1], I[2]]
-    if !iszero(epsilon)
-        return polarization, epsilon * (kperp_squared + Q(g.kfull[3][I[3]])^2)
-    end
+# The polarization and the electron or vacuum response of one mode, in the numbers of `number`.
+function _sg_mode_operators(number::N, g, I, chi, alpha, epsilon, flr_symbol) where {N}
+    kx, ky, kz = map((k, i) -> number(k[i]), g.kfull, Tuple(I))
+    kperp_squared = kx * kx + ky * ky
+    polarization =
+        flr_symbol === nothing ? number(chi) * kperp_squared : number(flr_symbol[I[1], I[2]])
+    iszero(epsilon) || return polarization, number(epsilon) * (kperp_squared + kz * kz)
     screened = g.midx[2][I[2]] != 0 || g.midx[3][I[3]] != 0
-    return polarization, screened ? alpha : zero(alpha)
+    return polarization, number(screened ? alpha : zero(alpha))
+end
+function _sg_mode_operators(number::N, st::SlabGyrokineticPIC, I) where {N}
+    flr_symbol = st.flr === nothing ? nothing : st.flr.symbol
+    return _sg_mode_operators(number, st.g, I, st.chi, st.alpha, st.permittivity, flr_symbol)
+end
+
+# The components of symbol * phi - rho in one mode.
+function _sg_mode_defects(number::N, st, I, source_scale, phi_scale) where {N}
+    symbol = +(_sg_mode_operators(number, st, I)...)
+    return map(reim(st.work.phihat[I]), reim(st.work.source[I])) do phi, rho
+        symbol * (number(phi) * number(phi_scale)) - number(rho) * number(source_scale)
+    end
+end
+
+# The largest of these components in exact arithmetic. Certified numbers exclude the modes that
+# cannot hold it. The mean has no equation.
+function _sg_modal_defect(st, source_scale, phi_scale)
+    nearest = _boris_accuracy_mode()
+    largest, bound = zero(Rational{BigInt}), 0.0
+    for I in Iterators.drop(CartesianIndices(st.work.source), 1)
+        if nearest
+            a, b = _sg_mode_defects(_BoundedNumber(), st, I, source_scale, phi_scale)
+            _bounded_at_most(a, bound) && _bounded_at_most(b, bound) && continue
+        end
+        defects = _sg_mode_defects(_ExactNumber(), st, I, source_scale, phi_scale)
+        largest = max(largest, map(abs, defects)...)
+        bound = max(0.0, prevfloat(_from_exact(Float64, largest)))
+    end
+    return largest
+end
+
+# A lower bound of the symbols of all modes but the mean.
+function _sg_minimum_symbol(st)
+    st.polarization === nothing || return st.polarization.minimum_eigenvalue
+    modes = Iterators.drop(CartesianIndices(st.work.source), 1)
+    return minimum(I -> sum(_sg_mode_operators(_ExactNumber(), st, I)), modes)
+end
+
+# The largest response e * |phi - mean(phi)| / Te of adiabatic electrons. Their density is linear
+# in phi, so the smallest and the largest potential of each plane decide about it.
+function _sg_response_amplitude(st::SlabGyrokineticPIC{T}) where {T}
+    Q = _exact_rational
+    ne0, density_factor = st._inventory.ne0, Q(st.alpha) / Q(st.e)
+    response_factor = Q(st.e) / Q(st.Te)
+    amplitude = zero(Rational{BigInt})
+    for plane in eachslice(st.work.phi; dims = 1)
+        mean_phi = _exact_float_sum(plane) / length(plane)
+        for phi in extrema(plane)
+            response = Q(phi) - mean_phi
+            density = ne0 + density_factor * response
+            materialized = _from_exact(T, density)
+            density > 0 && isfinite(materialized) && materialized > 0 || throw(
+                ArgumentError(
+                    "linear adiabatic electron density must remain finite and strictly positive",
+                ),
+            )
+            amplitude = max(amplitude, abs(response_factor * response))
+        end
+    end
+    return amplitude
 end
 
 function _sg_source_norm(st, source_scale)
@@ -2112,65 +2168,29 @@ function _sg_field_receipt(st::SlabGyrokineticPIC{T}, source_scale, phi_scale) w
     Q = _exact_rational
     g, w = st.g, st.work
     N = length(w.rho)
-    residual = potential_norm = zero(Rational{BigInt})
     source_norm = _sg_source_norm(st, source_scale)
-    data = st.polarization
-    χ, α, ε = Q(st.chi), Q(st.alpha), Q(st.permittivity)
-    flr_symbol = st.flr === nothing ? nothing : st.flr.symbol
-    rho_factor, phi_factor = Q(source_scale), Q(phi_scale)
-    minimum_symbol = nothing
-    for I in CartesianIndices(w.source)
-        phihat = w.phihat[I]
-        pr, pi = Q(real(phihat)) * phi_factor, Q(imag(phihat)) * phi_factor
-        potential_norm = max(potential_norm, abs(pr) / N, abs(pi) / N)
-        (data !== nothing || I == CartesianIndex(1, 1, 1)) && continue
-        rhohat = w.source[I]
-        rr, ri = Q(real(rhohat)) * rho_factor, Q(imag(rhohat)) * rho_factor
-        symbol = sum(_sg_mode_operators(g, I, χ, α, ε, flr_symbol))
-        minimum_symbol = minimum_symbol === nothing ? symbol : min(minimum_symbol, symbol)
-        residual = max(residual, abs(symbol * pr - rr) / N, abs(symbol * pi - ri) / N)
-    end
-    if data !== nothing
-        residual = _sg_local_residual!(st)
-        minimum_symbol = data.minimum_eigenvalue
-    end
+    local_tensor = st.polarization !== nothing
+    residual =
+        local_tensor ? _sg_local_residual!(st) : _sg_modal_defect(st, source_scale, phi_scale) / N
     tolerance = Q(st.field_atol) + Q(st.field_rtol) * source_norm
     if residual > tolerance
         message =
-            data === nothing ? "gyrokinetic potential failed its fresh modal field residual" :
-            "gyrokinetic potential failed its fresh original tensor residual"
+            local_tensor ? "gyrokinetic potential failed its fresh original tensor residual" :
+            "gyrokinetic potential failed its fresh modal field residual"
         throw(ArgumentError(message))
     end
+    largest = maximum(z -> max(abs(real(z)), abs(imag(z))), w.phihat)
+    gauge_tolerance = Q(st.field_rtol) * Q(largest) * Q(phi_scale) / N
+    if !iszero(st.field_atol)
+        gauge_tolerance += Q(st.field_atol) / _sg_minimum_symbol(st)
+    end
     gauge =
-        data === nothing ?
-        max(abs(Q(real(w.phihat[1]))), abs(Q(imag(w.phihat[1])))) * Q(phi_scale) / N :
-        abs(_exact_float_sum(w.phi)) / N
-    gauge_tolerance = Q(st.field_atol) / minimum_symbol + Q(st.field_rtol) * potential_norm
+        local_tensor ? abs(_exact_float_sum(w.phi)) / N :
+        max(abs(Q(real(w.phihat[1]))), abs(Q(imag(w.phihat[1])))) * Q(phi_scale) / N
     gauge <= gauge_tolerance ||
         throw(ArgumentError("gyrokinetic potential failed its zero-mean gauge gate"))
     inventory = st._inventory
-    amplitude = zero(Rational{BigInt})
-    if !_sg_kinetic_electrons(st)
-        density_factor, response_factor = α / Q(st.e), Q(st.e) / Q(st.Te)
-        for i = 1:g.n[1]
-            mean_phi =
-                sum(
-                    (Q(w.phi[i, j, k]) for j = 1:g.n[2], k = 1:g.n[3]);
-                    init = zero(Rational{BigInt}),
-                ) / (g.n[2] * g.n[3])
-            for j = 1:g.n[2], k = 1:g.n[3]
-                response = Q(w.phi[i, j, k]) - mean_phi
-                density = inventory.ne0 + density_factor * response
-                materialized = _from_exact(T, density)
-                density > 0 && isfinite(materialized) && materialized > 0 || throw(
-                    ArgumentError(
-                        "linear adiabatic electron density must remain finite and strictly positive",
-                    ),
-                )
-                amplitude = max(amplitude, abs(response_factor * response))
-            end
-        end
-    end
+    amplitude = _sg_kinetic_electrons(st) ? zero(Rational{BigInt}) : _sg_response_amplitude(st)
     mean_real = Q(real(w.source[1])) * Q(source_scale) / N
     mean_imag = Q(imag(w.source[1])) * Q(source_scale) / N
     dc_defect = mean_real - inventory.charge / _sg_volume(g)
@@ -2574,13 +2594,11 @@ function _sg_field_energy(st, scale, potential = st.work.phi)
         return Upol, total - Upol
     end
     Upol = Uresponse = zero(_SlabPitchQ)
-    χ, α, ε = Q(st.chi), Q(st.alpha), Q(st.permittivity)
-    flr_symbol = st.flr === nothing ? nothing : st.flr.symbol
     factor = _sg_cell_volume(st.g) * Q(scale)^2 / (2length(st.phi))
     for I in CartesianIndices(st.work.phihat)
         z = st.work.phihat[I]
         square = Q(real(z))^2 + Q(imag(z))^2
-        pol, response = _sg_mode_operators(st.g, I, χ, α, ε, flr_symbol)
+        pol, response = _sg_mode_operators(_ExactNumber(), st, I)
         Upol += pol * square
         Uresponse += response * square
     end
