@@ -191,16 +191,6 @@ end
     return _certain_rounding(T, head, head + (rest - bound), head + (rest + bound))
 end
 
-# Exact heat gain of cell I in pressure units and the fraction that conduction and the bath
-# can drain, each with a Float64 form. Transport alone has neither.
-@inline _open_hall_donor_heat(::Nothing, i) = _ZERO_PAIR, 0.0
-@inline function _open_hall_donor_heat(heat, i)
-    gain, loss = _dd_pair(heat.gain[i]), nextfloat(_from_exact(Float64, heat.loss[i]))
-    return (_dd_factor(gain[1]) ? gain : (Inf, 0.0)), loss
-end
-_open_hall_donor_heat_exact(::Nothing, i) = zero(_OpenHallQ), zero(_OpenHallQ)
-_open_hall_donor_heat_exact(heat, i) = heat.gain[i], heat.loss[i]
-
 # Advance every cell by one leg, and average it with two parts of `opening` when that is
 # given. Infinite values are left for the caller to reject.
 function _open_hall_donor_cells!(
@@ -223,9 +213,9 @@ function _open_hall_donor_cells!(
         value, magnitude, drain =
             native ? _open_hall_donor_cell(inputs..., Float64(gamma), factors, I, walls) :
             (_ZERO_PAIR, Inf, Inf)
-        gain, loss = _open_hall_donor_heat(heat, sites[I])
+        gain, size, loss = _open_hall_donor_heat(heat, sites[I])
         represented, certified =
-            _open_hall_donor_round(T, _dd_add(value, gain), magnitude + abs(gain[1]), initial)
+            _open_hall_donor_round(T, _dd_add(value, gain), magnitude + size, initial)
         if certified && (drain + loss) * (1 + 0x1p-44) <= 1
             out[I] = represented
             continue
@@ -370,219 +360,6 @@ function _open_hall_validate_conduction_topology(st, work::_OpenHallMultidimTens
     return nothing
 end
 
-function _open_hall_multidim_diffusion(st, graph, density)
-    work = _open_hall_conduction(st)
-    work === nothing && return nothing
-    if work isa _OpenHallMultidimTensorConduction
-        return _open_hall_multidim_tensor_geometry(st, work, graph, density)
-    end
-    Q = _exact_rational
-    coefficient = Q(work.coefficient)
-    dx = map(Q, st.op.dx)
-    gamma = Q(st.model.closure.γ) - 1
-    inverse_capacity = map((v, n) -> gamma / (v * Q(n)), graph.volume, density)
-    total_conductance = zeros(_OpenHallQ, size(graph.volume))
-    conductance = map(work.faces) do face
-        i, j, d, area = face
-        value = coefficient * area / dx[d]
-        total_conductance[i] += value
-        total_conductance[j] += value
-        return value
-    end
-    row_loss = map(*, total_conductance, inverse_capacity, graph.volume)
-    cap = _open_hall_donor_saturation(work)
-    saturation = if cap === nothing
-        nothing
-    else
-        limit = _open_hall_heat_limit(cap)
-        limit === nothing && throw(ArgumentError("open Hall donor heat limit lacks saturation"))
-        (; limit..., pressure_per_energy = map(v -> gamma / v, graph.volume))
-    end
-    return (
-        faces = work.faces,
-        conductance = conductance,
-        inverse_capacity = inverse_capacity,
-        row_loss = row_loss,
-        saturation = saturation,
-        tensor_cap = nothing,
-    )
-end
-
-struct _OpenHallMultidimBathStep{G}
-    geometry::G
-    duration::_OpenHallQ
-end
-
-function _open_hall_multidim_bath_geometry(st, graph, density)
-    bath = _open_hall_electron_bath(st)
-    bath === nothing && return nothing
-    Q = _exact_rational
-    gamma = Q(st.model.closure.γ) - 1
-    z = zero(_OpenHallQ)
-    row_loss = fill(z, size(graph.volume))
-    faces = ntuple(Val(2)) do side
-        face = bath.faces[side]
-        face === nothing && return nothing
-        coefficient, capacity = Q(face.coefficient), Q(face.heat_capacity)
-        links = Tuple{Int,_OpenHallQ,_OpenHallQ}[]
-        reservoir_loss = z
-        for (i, face_side, signed_area) in graph.boundary_faces
-            face_side == side || continue
-            conductance = coefficient * abs(signed_area)
-            weighted_plasma_loss = conductance * gamma / Q(density[i])
-            row_loss[i] += weighted_plasma_loss
-            link_loss = conductance / capacity
-            reservoir_loss += link_loss
-            push!(links, (i, weighted_plasma_loss / graph.volume[i], link_loss))
-        end
-        (; links, reservoir_loss)
-    end
-    return (; faces, row_loss)
-end
-
-function _open_hall_multidim_thermal_geometry(st, graph, density)
-    return (
-        diffusion = _open_hall_multidim_diffusion(st, graph, density),
-        bath = _open_hall_multidim_bath_geometry(st, graph, density),
-    )
-end
-
-function _open_hall_multidim_bath_step(bath, duration)
-    bath === nothing && return nothing
-    for side = 1:2
-        face = bath.faces[side]
-        face === nothing && continue
-        drain = duration * face.reservoir_loss
-        drain < 1 || throw(_OpenHallRetry(:donor_bath_bound, (side = side, drain = drain)))
-    end
-    return _OpenHallMultidimBathStep(bath, duration)
-end
-
-function _open_hall_multidim_bath_heat!(
-    candidate,
-    energy,
-    bath_energy::NTuple{2,Any},
-    step::_OpenHallMultidimBathStep,
-    entropy,
-    divisor,
-)
-    z = zero(_OpenHallQ)
-    exchanges = ntuple(Val(2)) do side
-        face = step.geometry.faces[side]
-        face === nothing && return (inward = z, outward = z, energy = nothing)
-        opening = bath_energy[side]
-        inward = outward = z
-        for (i, plasma_loss, reservoir_loss) in face.links
-            heat = step.duration * (reservoir_loss * opening - plasma_loss * energy[i])
-            heat = _open_hall_donor_heat_term(heat)
-            entropy === nothing ||
-                _open_hall_bath_entropy!(entropy, side, i, opening, energy[i], heat, divisor)
-            candidate[i] += heat
-            inward += max(heat, z)
-            outward += max(-heat, z)
-        end
-        # Keep gross directions before summing. A single face can cool a
-        # hot node and supply heat to a cold node in the same leg.
-        closing = opening + outward - inward
-        closing > 0 || throw(_OpenHallRetry(:bath_energy, (side = side, energy = closing)))
-        return (inward = inward, outward = outward, energy = closing)
-    end
-    receipt = _OpenHallPlanarBathLedger(
-        map(face -> face.inward, exchanges),
-        map(face -> face.outward, exchanges),
-    )
-    return receipt, map(face -> face.energy, exchanges)
-end
-
-function _open_hall_multidim_bath_integral(opening, a, b, c, d)
-    opening === nothing && return nothing
-    integrate(w, x, y, z) = (w + x + y) / 3 + z
-    receipt = _OpenHallPlanarBathLedger(
-        map(integrate, a.bath.inward, b.bath.inward, c.bath.inward, d.bath.inward),
-        map(integrate, a.bath.outward, b.bath.outward, c.bath.outward, d.bath.outward),
-    )
-    _open_hall_advance_bath(opening, receipt, 1) == d.bath_energy ||
-        throw(ArgumentError("open Hall mixed donor bath work does not close"))
-    return receipt
-end
-
-function _open_hall_multidim_diffuse!(candidate, energy, diffusion, duration, ::Type{T}) where {T}
-    temperature = map(*, energy, diffusion.inverse_capacity)
-    if diffusion.tensor_cap !== nothing
-        return _open_hall_multidim_capped_tensor_diffuse!(
-            candidate,
-            energy,
-            temperature,
-            diffusion,
-            duration,
-            T,
-        )
-    end
-    transfers = Vector{_OpenHallQ}(undef, length(diffusion.faces))
-    saturation = diffusion.saturation
-    flux_caps = saturation === nothing ? nothing : zeros(_OpenHallQ, length(energy))
-    for e in eachindex(diffusion.faces)
-        face = diffusion.faces[e]
-        i, j = face[1], face[2]
-        heat = duration * diffusion.conductance[e] * (temperature[i] - temperature[j])
-        if !iszero(heat)
-            if saturation !== nothing
-                hot = heat > 0 ? i : j
-                # A nonzero transfer has a hot donor. Reuse its positive
-                # flux cap for other faces drawing from it in this leg.
-                if iszero(flux_caps[hot])
-                    pressure = energy[hot] * saturation.pressure_per_energy[hot]
-                    flux_caps[hot] = _open_hall_heat_cap(T, saturation, pressure, temperature[hot])
-                end
-                cap = duration * face[4] * flux_caps[hot]
-                heat *= cap / (cap + abs(heat))
-            end
-            heat = _open_hall_donor_heat_term(heat)
-            candidate[i] -= heat
-            candidate[j] += heat
-        end
-        transfers[e] = heat
-    end
-    return transfers
-end
-
-# Heat of one leg by conduction and bath exchange, with the receipt of each.
-function _open_hall_multidim_heat(
-    st,
-    pressure::Array{T},
-    graph,
-    half,
-    diffusion,
-    bath_energy,
-    bath_step,
-    entropy,
-    divisor,
-) where {T}
-    diffusion === nothing && bath_step === nothing && return nothing, nothing, (nothing, nothing)
-    Q = _exact_rational
-    excess = Q(st.model.closure.γ) - 1
-    energy = map((p, volume) -> Q(p) * volume / excess, pressure, graph.volume)
-    gained = zeros(_OpenHallQ, size(pressure))
-    transfers = nothing
-    if diffusion !== nothing
-        transfers = _open_hall_multidim_diffuse!(gained, energy, diffusion, half, T)
-        entropy === nothing ||
-            _open_hall_interior_entropy!(entropy, energy, transfers, diffusion, divisor)
-    end
-    exchange =
-        bath_step === nothing ? (nothing, nothing) :
-        _open_hall_multidim_bath_heat!(gained, energy, bath_energy, bath_step, entropy, divisor)
-    rows = (
-        diffusion === nothing ? nothing : diffusion.row_loss,
-        bath_step === nothing ? nothing : bath_step.geometry.row_loss,
-    )
-    loss = map(eachindex(graph.volume)) do i
-        half * sum(row -> row === nothing ? zero(_OpenHallQ) : row[i], rows) / graph.volume[i]
-    end
-    gain = map((heat, volume) -> excess * heat / volume, gained, graph.volume)
-    return (; gain, loss), transfers, exchange
-end
-
 function _open_hall_multidim_pressure_leg!(
     out,
     st,
@@ -593,20 +370,20 @@ function _open_hall_multidim_pressure_leg!(
     factors,
     diffusion,
     bath_energy,
-    bath_step,
+    bath,
     entropy,
     divisor,
     opening,
 )
     hall, inflow, gamma = st.work.hall, st.thermal.faces, st.model.closure.γ
-    heat, transfers, (bath, closing) = _open_hall_multidim_heat(
+    heat, transfers, (receipt, closing) = _open_hall_multidim_heat(
         st,
         pressure,
         graph,
         half,
         diffusion,
         bath_energy,
-        bath_step,
+        bath,
         entropy,
         divisor,
     )
@@ -614,7 +391,7 @@ function _open_hall_multidim_pressure_leg!(
     _open_hall_donor_cells!(out, pressure, ui, hall, inflow, gamma, factors, heat, opening, walls)
     sums = _open_hall_donor_sums(pressure, ui, hall, inflow, walls)
     work, enthalpy = _open_hall_donor_leg_work(sums, graph, factors, gamma)
-    return (; work, enthalpy, transfers, bath, bath_energy = closing)
+    return (; work, enthalpy, transfers, bath = receipt, bath_energy = closing)
 end
 
 function _open_hall_multidim_pressure_store!(out, advanced)
@@ -673,7 +450,7 @@ function _open_hall_multidim_ssp!(
     factors = _open_hall_donor_factors(op, half)
     advanced = thermal.rates[1]
     diffusion = donor_geometry.diffusion
-    bath_step = _open_hall_multidim_bath_step(donor_geometry.bath, half)
+    _open_hall_check_bath_leg(donor_geometry.bath, half)
     # All legs use the field, pressure and bath energy of the same SSP stage.
     function leg(k, bath_energy)
         B = k == 1 ? input : w.stage
@@ -700,7 +477,7 @@ function _open_hall_multidim_ssp!(
             factors,
             stage_diffusion,
             bath_energy,
-            bath_step,
+            donor_geometry.bath,
             entropy,
             k == 4 ? 1 : 3,
             k == 3 ? pressure_in : nothing,
@@ -760,17 +537,9 @@ function _open_hall_multidim_ssp!(
         change - ideal_work + sum(enthalpy) + _open_hall_bath_outward(bath),
     )
     _open_hall_thermal_ledger_valid(thermal_ledger, bath)
-    conduction = if diffusion === nothing
-        nothing
-    else
-        forward, backward = _open_hall_planar_directional_heat(
-            a.transfers,
-            b.transfers,
-            c.transfers,
-            d.transfers,
-        )
-        _OpenHallPlanarHeatLedger(forward, backward)
-    end
+    conduction =
+        diffusion === nothing ? nothing :
+        _OpenHallStepHeat((a.transfers, b.transfers, c.transfers, d.transfers))
     return (
         field = field,
         thermal = thermal_ledger,

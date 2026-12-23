@@ -735,11 +735,11 @@ end
 
 _open_hall_conductive_policy(work::_OpenHallMultidimTensorConduction) =
     _open_hall_donor_saturation(work) === nothing ?
-    :insulated_mixed_graph_monotone_tensor_ssp43_v1 :
-    :insulated_mixed_graph_monotone_tensor_hot_donor_cap_ssp43_v1
+    :insulated_mixed_graph_monotone_tensor_ssp43_v2 :
+    :insulated_mixed_graph_monotone_tensor_hot_donor_cap_ssp43_v2
 _open_hall_conductive_policy(work::_OpenHallMultidimConduction) =
-    work.saturation === nothing ? :insulated_mixed_graph_scalar_ssp43_v1 :
-    :insulated_mixed_graph_scalar_hot_donor_cap_ssp43_v1
+    work.saturation === nothing ? :insulated_mixed_graph_scalar_ssp43_v2 :
+    :insulated_mixed_graph_scalar_hot_donor_cap_ssp43_v2
 _open_hall_conductive_policy(work::_OpenHallPlanarConduction) =
     work.saturation === nothing ? :insulated_planar_scalar_ssp43_v1 :
     :insulated_planar_scalar_hot_donor_cap_ssp43_v1
@@ -857,7 +857,7 @@ function _open_hall_thermal_arrays(thermal::_OpenHallThermal)
     )
 end
 
-_open_hall_donor_bath_policy(::_OpenHallMultidimDonor) = :finite_capacity_robin_mixed_donor_ssp43_v1
+_open_hall_donor_bath_policy(::_OpenHallMultidimDonor) = :finite_capacity_robin_mixed_donor_ssp43_v2
 _open_hall_donor_bath_policy(::Base.RefValue) = :finite_capacity_robin_planar_ssp43_v1
 
 function _open_hall_thermal_config(thermal)

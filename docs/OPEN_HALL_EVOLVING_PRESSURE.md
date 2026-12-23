@@ -397,7 +397,7 @@ diagonal length so the represented inverse area safely bounds `1/A`.
 
 For a leg of duration `δ`, sum `S=Σ_out |Q_cl|/A` at the donor, using
 the represented inverse areas. Here `Q_cl` is the signed classical energy
-through a link. All outgoing links share the factor `C/(C+S)`, where
+through a link, already truncated to 128 significant bits. All outgoing links share the factor `C/(C+S)`, where
 `C=δ α p sqrt(T/mₑ)` uses the donor's stage pressure and temperature
 and the existing downward-rounded root. The sum of limited outgoing
 flux magnitudes is less than the free-streaming cap whenever it is
@@ -406,10 +406,11 @@ relying on cancellation. Incoming heat keeps its donor's own factor.
 
 Zero transfers require no square root. A nonzero transfer selects a
 strictly warmer donor, so a cold node can receive heat and contributes
-no outgoing budget. Each limited energy keeps the classical sign,
-reduces its magnitude, and is debited and credited exactly. The joint
-classical row bound still applies. Restart binds the cap parameters and
-rechecks each stage's signed budget and directional heat receipts.
+no outgoing budget. Each limited energy keeps the classical sign and
+reduces its magnitude. It is truncated to 128 significant bits, and both
+nodes take the same amount. The joint classical row bound still applies.
+Restart binds the cap parameters, repeats the stages of the last step and
+compares their directional heat receipts.
 
 ### Finite-capacity Robin baths on resolved faces
 

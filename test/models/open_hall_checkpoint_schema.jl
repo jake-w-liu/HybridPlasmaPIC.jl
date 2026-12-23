@@ -38,7 +38,7 @@ end
     relaxing = (coefficient = 1, temperature = (initial = 1, asymptote = 2, timescale = 1))
     finite = merge(fixed, (; heat_capacity = 1))
     scalar, tensor = :insulated_mixed_graph_scalar, :insulated_mixed_graph_monotone_tensor
-    row, capping = :insulated_planar_scalar, :_hot_donor_cap_ssp43_v1
+    row, capping = :insulated_planar_scalar, :_hot_donor_cap_ssp43
     # Most rows combine an option with weaker ones, which must not change the number. Each row
     # names the law that it adds, and the entry of a limited heat flow.
     centered = [
@@ -56,18 +56,18 @@ end
     in_a_row = [
         (nothing, nothing, :planar_sbp_donor_ssp43_v1) => (66, 73),
         (1, nothing, :insulated_planar_scalar_ssp43_v1) => (67, 74),
-        (capped, nothing, (Symbol(row, capping), :planar_heat_flux_limit)) => (323, 330),
+        (capped, nothing, (Symbol(row, capping, :_v1), :planar_heat_flux_limit)) => (323, 330),
         (1, (finite, nothing), :finite_capacity_robin_planar_ssp43_v1) => (85, 86),
     ]
     in_a_plane = [
         (nothing, nothing, :mixed_graph_donor_ssp43_v1) => (514, 521),
-        (1, nothing, :insulated_mixed_graph_scalar_ssp43_v1) => (515, 522),
-        (capped, nothing, (Symbol(scalar, capping), :mixed_heat_flux_limit)) => (771, 778),
-        (1, (finite, nothing), :finite_capacity_robin_mixed_donor_ssp43_v1) => (533, 534),
-        (aligned, nothing, Symbol(tensor, :_ssp43_v1)) => (1539, 1546),
-        (limited, nothing, (Symbol(tensor, capping), :mixed_tensor_heat_flux_limit)) =>
+        (1, nothing, :insulated_mixed_graph_scalar_ssp43_v2) => (515, 522),
+        (capped, nothing, (Symbol(scalar, capping, :_v2), :mixed_heat_flux_limit)) => (771, 778),
+        (1, (finite, nothing), :finite_capacity_robin_mixed_donor_ssp43_v2) => (533, 534),
+        (aligned, nothing, Symbol(tensor, :_ssp43_v2)) => (1539, 1546),
+        (limited, nothing, (Symbol(tensor, capping, :_v2), :mixed_tensor_heat_flux_limit)) =>
             (1795, 1802),
-        (aligned, (nothing, finite), :finite_capacity_robin_mixed_donor_ssp43_v1) =>
+        (aligned, (nothing, finite), :finite_capacity_robin_mixed_donor_ssp43_v2) =>
             (1557, 1558),
     ]
     schemes = (

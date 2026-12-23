@@ -69,6 +69,42 @@ end
     end
 end
 
+# The heat of one leg of length h in units of the pressure, the heat of each link, and the baths.
+function heat_leg(
+    op,
+    p,
+    n,
+    h;
+    γ = 2.0,
+    B = nothing,
+    law = nothing,
+    faces = nothing,
+    energies = nothing,
+)
+    graph = H._open_hall_pressure_graph(op)
+    conduction = H._open_hall_make_conduction(op, law; donor_graph = graph)
+    bath = H._open_hall_make_bath(faces, eltype(p); donor = true)
+    st = (; op, model = (; closure = (; γ)), thermal = (; conduction, bath))
+    geometry = H._open_hall_multidim_thermal_geometry(st, graph, n)
+    H._open_hall_check_bath_leg(geometry.bath, h)
+    diffusion = H._open_hall_multidim_stage_diffusion(geometry.diffusion, p, B)
+    leg = (h, diffusion, energies, geometry.bath, nothing, 1)
+    heat, transfers, (receipt, closing) = H._open_hall_multidim_heat(st, p, graph, leg...)
+    exact = [H._open_hall_donor_heat_exact(heat, i) for i in LinearIndices(p)]
+    gain, loss = first.(exact), vec(last.(exact))
+    transfers === nothing || (transfers = Q.(transfers))
+    return (; heat, gain, loss, transfers, conduction, receipt, closing)
+end
+
+# Every cell first uses an approximate gain with an error bound, and an upper bound of its loss.
+function check_bounds(leg)
+    for (i, (gain, loss)) in enumerate(zip(leg.gain, leg.loss))
+        pair, size, bound = H._open_hall_donor_heat(leg.heat, i)
+        @test abs(sum(Q, pair) - gain) <= Q(size) / big(2)^95
+        @test loss <= bound <= loss * (1 + 1e-9) + floatmin()
+    end
+end
+
 @testset "A leg of the coupled model rounds each cell once and balances its work" begin
     for T in (Float32, Float64), scale in (1.0, 4.0 * floatmin(T))
         op, rng, γ, inflow = grid(T), Xoshiro(9), T(5 / 3), (T(2 / 5), T(0))
@@ -81,11 +117,11 @@ end
         h = Q(1 // 96)
         law(u) = donor_leg(op, Q.(pressure), u, inflow, Q(γ), h)
         (moved, receipts), factors = law(electrons), H._open_hall_donor_factors(op, h)
-        heat = (gain = Q.(pressure) ./ 7, loss = fill(Q(1 // 8), op.n))
+        warm = heat_leg(op, pressure, 1 .+ rand(rng, T, op.n), h; γ, law = 1 / 7)
         out, stage = similar(pressure), (pressure, ui, hall, inflow)
-        for (warmth, start) in ((nothing, nothing), (heat, nothing), (nothing, opening))
-            H._open_hall_donor_cells!(out, stage..., γ, factors, warmth, start)
-            new = warmth === nothing ? moved : moved .+ heat.gain
+        for (heat, start) in ((nothing, nothing), (warm.heat, nothing), (nothing, opening))
+            H._open_hall_donor_cells!(out, stage..., γ, factors, heat, start)
+            new = heat === nothing ? moved : moved .+ warm.gain
             # The third leg of a step is averaged with two parts of its opening pressure.
             start === nothing || (new = (2 .* Q.(start) .+ new) ./ 3)
             @test out == H._from_exact.(T, new)
@@ -166,6 +202,12 @@ end
         @test getfield(integral, name) == (a .+ b .+ c) ./ 3 .+ d
         @test getfield(two, name) == a .+ b
     end
+    # The heat of a link counts in its own direction.
+    heats = [H._short_heat(Q(rand(rng, -3:3)) / 7) for _ = 1:5, _ = 1:8]
+    halves = map(k -> H._OpenHallStepHeat(ntuple(j -> heats[:, k+j], 4)), (0, 4))
+    receipt, parts = H._open_hall_conduction_add(halves...), Q.(heats) .* [1 1 1 3 1 1 1 3] ./ 3
+    @test receipt.forward == vec(sum(max.(parts, 0); dims = 2))
+    @test receipt.backward == vec(sum(max.(-parts, 0); dims = 2))
     large = triple(_ -> fill(floatmax(), 1, 1))
     check_inputs(
         "affine_range" =>
@@ -174,8 +216,13 @@ end
     )
 end
 
-# Every heat is rounded to 128 bits. The free flow α*p*sqrt(Θ/m) uses a root rounded downward.
+# Every heat keeps its first 128 bits. The free flow α*p*sqrt(Θ/m) uses a root rounded downward.
 near(a, b, scale) = abs(a - b) <= scale / big(2)^120
+function truncated(x)
+    iszero(x) && return x
+    unit = Q(2)^(exponent(BigFloat(abs(x))) - 127)
+    return trunc(BigInt, x / unit) * unit
+end
 free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
 
 @testset "Heat in one row takes the same four legs, and its baths keep short numbers" begin
@@ -239,20 +286,6 @@ free_flow(α, m, p, Θ) = Q(α) * Q(p) * Q(Float64(sqrt(Θ / Q(m)), RoundDown))
     end
 end
 
-# The heat of one leg of length h at γ = 2 in units of the pressure, and the state of the baths.
-function heat_leg(op, p, n, h; B = nothing, law = nothing, faces = nothing, energies = nothing)
-    graph = H._open_hall_pressure_graph(op)
-    conduction = H._open_hall_make_conduction(op, law; donor_graph = graph)
-    bath = H._open_hall_make_bath(faces, Float64; donor = true)
-    st = (; op, model = (; closure = (; γ = 2.0)), thermal = (; conduction, bath))
-    geometry = H._open_hall_multidim_thermal_geometry(st, graph, n)
-    diffusion = H._open_hall_multidim_stage_diffusion(geometry.diffusion, p, B)
-    exchange = H._open_hall_multidim_bath_step(geometry.bath, h)
-    leg = (h, diffusion, energies, exchange, nothing, 1)
-    heat, transfers, (receipt, closing) = H._open_hall_multidim_heat(st, p, graph, leg...)
-    return (; heat..., transfers, conduction, receipt, closing)
-end
-
 @testset "A cell may give away all of its energy in one leg, but not more" begin
     # The middle cell has the energy 2 and the heat capacity 10. With κ*h = 2 each link along x
     # carries the heat 2*2/1 * 1/5 = 4/5, and each link along y 2*1/2 * 1/5 = 1/5. Both numbers
@@ -260,7 +293,7 @@ end
     op, p, still = MixedShockOperators((3, 3), (2.0, 6.0)), zeros(3, 3), triple(_ -> zeros(3, 3))
     p[2, 2] = 1
     function middle(p, h; u = still, law = nothing)
-        heat = law === nothing ? nothing : heat_leg(op, p, fill(5.0, 3, 3), Q(h); law)
+        heat = law === nothing ? nothing : heat_leg(op, p, fill(5.0, 3, 3), Q(h); law).heat
         stage = (p, u, (J = still, ninv = ones(3, 3), gradp = still), (0.0, 0.0))
         out, factors = similar(p), H._open_hall_donor_factors(op, Q(h))
         H._open_hall_donor_cells!(out, stage..., 2.0, factors, heat, nothing)
@@ -285,6 +318,7 @@ end
     p[1:7:end] .= 0
     Θ, gain, loss = Q.(p) ./ Q.(n), zeros(Rational{BigInt}, op.n), zeros(Rational{BigInt}, op.n)
     κ, m, α, g = 3 / 4, 1 / 4, 1 / 8, 1 / 2
+    links = Dict()
     for I in CartesianIndices(p), d = 1:3
         J = neighbor(op, I, d, 1)
         J === nothing && continue
@@ -292,6 +326,7 @@ end
         q, hot = Q(κ) * (Θ[I] - Θ[J]) / dx, Θ[I] > Θ[J] ? I : J
         free = free_flow(α, m, p[hot], Θ[hot])
         heat = iszero(q) ? q : h * area * q * free / (free + abs(q))
+        links[LinearIndices(p)[I], d] = truncated(heat)
         gain[I] -= heat / volume(op, I)
         gain[J] += heat / volume(op, J)
         # Without the limit, a cell loses at most this part of its heat to colder neighbors.
@@ -305,7 +340,9 @@ end
     faces = ((coefficient = g, temperature = 1, heat_capacity = 4), nothing)
     bath = (; faces, energies = (Q(1), nothing))
     leg = heat_leg(op, p, n, h; law = (scalar = κ, electron_mass = m, alpha = α), bath...)
+    @test leg.transfers == [links[i, d] for (i, _, d, _) in leg.conduction.faces]
     @test all(near.(leg.gain, gain, maximum(abs, gain))) && leg.loss == vec(loss)
+    check_bounds(leg)
     @test minimum(received) < 0 < maximum(received)
     scale, (inward, outward) = sum(abs, received), (leg.receipt.inward, leg.receipt.outward)
     @test near(inward[1], total(x -> max(x, 0), received), scale) && inward[2] == 0
@@ -351,11 +388,32 @@ end
         foreach(k -> loss[k] += conductance / Q(n[k]) / volume(op, cells[k]), (i, j))
     end
     @test leg.loss == loss
-    # All links share the free flow of the cell that they leave. Each of them carries the flux
-    # density |heat|*length/measure, and lengths of diagonals are rounded upward.
+    check_bounds(leg)
+    # In other fields, temperatures and densities every heat holds the first 128 bits of the
+    # law. A diagonal takes the part of the conductivity with its own sign.
+    law, b0, Θ0 = merge(law, (reference_temperature = 3 / 2, magnetic_scale = 3 / 4)), 3 / 4, 3 / 2
+    B, n = map(b -> b .* (0.8 .+ 0.4 .* rand(rng, op.n...)), fields), 1 .+ rand(rng, op.n...)
     p = 4 .* rand(rng, op.n...)
     p[1:5:end] .= 0
-    classical = heat_leg(op, p, n, h; B, law).transfers
+    Θ = Q.(p) ./ Q.(n)
+    function strength(i, d, e, direction)
+        b, t = [Q(B[c][i]) for c = 1:3], Θ[i] / Q(Θ0)
+        cold = t < 1 ? t^2 * Q(Float64(sqrt(t), RoundDown)) : Q(1)
+        part(d, e) =
+            cold * ((d == e) + ((d == e) * Q(b0)^2 + b[d] * b[e]) / (Q(b0)^2 + sum(abs2, b))) / 2 /
+            dx[d] / dx[e]
+        e == 0 || return max(0, direction * part(d, e))
+        return part(d, d) - sum(abs(part(d, c)) for c = 1:3 if c != d)
+    end
+    full = heat_leg(op, p, n, h; B, law)
+    classical = map(full.conduction.faces) do (i, j, d, e, direction, measure)
+        mean = (strength(i, d, e, direction) + strength(j, d, e, direction)) / 2
+        return truncated(h * measure * mean * (Θ[i] - Θ[j]))
+    end
+    @test full.transfers == classical
+    check_bounds(full)
+    # All links share the free flow of the cell that they leave. Each of them carries the flux
+    # density |heat|*length/measure, and lengths of diagonals are rounded upward.
     limited = heat_leg(op, p, n, h; B, law = merge(law, (electron_mass = 1 / 4, alpha = 1 / 8)))
     links = map(limited.conduction.faces, classical) do (i, j, d, e, _, measure), heat
         diagonal = e == 0 ? dx[d] : Q(Float64(sqrt(dx[d]^2 + dx[e]^2), RoundUp))
@@ -363,10 +421,10 @@ end
     end
     sums = zeros(Rational{BigInt}, length(p))
     foreach(((hot, flux),) -> sums[hot] += flux, links)
-    for ((hot, _), heat, unlimited) in zip(links, limited.transfers, classical)
-        iszero(unlimited) && continue
-        free = free_flow(1 / 8, 1 / 4, p[hot], Q(p[hot]) / Q(n[hot]))
-        @test near(heat, unlimited * free / (free + sums[hot]), 1)
+    @test limited.transfers == map(links, classical) do (hot, _), heat
+        iszero(heat) && return heat
+        free = free_flow(1 / 8, 1 / 4, p[hot], Θ[hot])
+        return truncated(heat * free / (free + sums[hot]))
     end
     # A field between two axes needs links with negative weights if the cells are too long.
     oblique, law = map(b -> fill(b, op.n), (8.0, 8.0, 0.0)), merge(law, (; perpendicular = 0))
