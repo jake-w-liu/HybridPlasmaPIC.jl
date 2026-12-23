@@ -88,7 +88,8 @@ const DAMAGES = [
     "restored hybrid field" =>
         saved -> (; saved..., fields = (; saved.fields..., E = map(-, saved.fields.E))),
     "restored hybrid field" =>
-        saved -> (; saved..., friction = (; saved.friction..., field = saved.fields.J)),
+        saved ->
+            (; saved..., friction = (; saved.friction..., field = map(-, saved.friction.field))),
     "friction inventory differs" =>
         saved ->
             (; saved..., friction = (; saved.friction..., parts = saved.friction.parts[1:1])),
