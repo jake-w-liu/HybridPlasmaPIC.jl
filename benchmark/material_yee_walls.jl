@@ -8,12 +8,14 @@
 # and corners take particles out of it. Each run ends with an error if
 #  - a charge or an identifier gets lost or appears twice,
 #  - the law of Gauss inside of the box is off by more than the rounding of its steps,
-#  - the energy of field, particles and walls drifts by more than 1% of the thermal energy of the
-#    plasma at the finest step, or by more there than at the coarsest one,
+#  - the energy of field, particles and walls is ever off by more than 1% of the thermal energy of
+#    the plasma at the finest step, or the errors of all steps, added without their signs, are not
+#    smaller there than at the coarsest one,
 #  - a run that continues from a file differs from the first one,
 #  - a kind of contact never happened: several walls in one step, an edge, a capture there, and
 #    electrons that pass the sheath or turn before it.
-# These limits were set before the first run.
+# These limits were set before the first run. That run compared the energy at the end only, which
+# can agree by chance because its error changes sign.
 using HybridPlasmaPIC, Printf
 using Random: Xoshiro
 
@@ -103,11 +105,15 @@ function measure(name, D, collecting, relativistic, dt)
     # The first axis has the sheath on its upper wall if the walls collect, and else below.
     sheath = collecting ? 1 : -1
     gauss, saved, seconds = 0.0, nothing, 0.0
+    drift, largest, errors = exact(0), exact(0), exact(0)
     directory = mktempdir()
     for step = 1:steps
         seconds += @elapsed step!(model)
         report, state = material_yee_diagnostics(model), material_yee_snapshot(model)
         require(total(state) == charge, "the charge changed in step $step")
+        defect = report.work.field_defect + report.work.particle_defect
+        drift += defect
+        largest, errors = max(largest, abs(drift)), errors + abs(defect)
         kept = sum(sum(face -> face.charge, axis) for axis in report.material)
         require(kept == sum(state.surface), "the walls and their surface differ in step $step")
         contacts = Dict{Tuple{Int,UInt64},Int}()
@@ -159,14 +165,15 @@ function measure(name, D, collecting, relativistic, dt)
     last_report = material_yee_diagnostics(model)
     energy(r) = r.field_energy + r.kinetic_energy
     gained = sum(sum(face -> face.energy, axis) for axis in last_report.material)
+    change = energy(last_report) + gained - energy(first_report)
+    require(change == drift, "the steps do not add up to the change of the energy")
     # Electrons and ions have the temperature and the density one.
-    thermal = 3 * LENGTH^D
-    drift = Float64(energy(last_report) + gained - energy(first_report)) / thermal
-    exchanged = Float64(gained) / thermal
-    @printf("%s dt 1/%d  energy drift %+.2e  given to walls %+.3f", name, 1 / dt, drift, exchanged)
+    share(x) = Float64(x) / (3 * LENGTH^D)
+    @printf("%s dt 1/%d  energy error %.2e", name, 1 / dt, share(largest))
+    @printf("  sum of steps %.2e  given to walls %+.3f", share(errors), share(gained))
     @printf("  Gauss %.2f roundings per step  %.1f ms per step\n", gauss, 1e3seconds / steps)
     println("    ", join(("$key $(tally[key])" for key in sort!(collect(keys(tally)))), "  "))
-    return abs(drift), tally
+    return share(largest), share(errors), tally
 end
 
 const RUNS = (;
@@ -183,9 +190,9 @@ const RUNS = (;
 for name in (isempty(ARGS) ? keys(RUNS) : Symbol.(ARGS))
     D, collecting, relativistic = RUNS[name]
     results = [measure(name, D, collecting, relativistic, dt) for dt in STEPS]
-    drifts = first.(results)
-    require(last(drifts) <= ENERGY_LIMIT, "$name: the energy drifts by $(last(drifts))")
-    require(last(drifts) < first(drifts), "$name: a finer step does not reduce the drift")
+    largest, errors = first.(results), getindex.(results, 2)
+    require(last(largest) <= ENERGY_LIMIT, "$name: the energy is off by $(last(largest))")
+    require(last(errors) < first(errors), "$name: a finer step does not reduce the errors")
     tally = mergewith(+, last.(results)...)
     met = collecting ? [:captures, :edge_captures] : [:several, :edges]
     relativistic || append!(met, (:turned, :passed))
