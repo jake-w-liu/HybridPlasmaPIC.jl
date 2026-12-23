@@ -42,10 +42,8 @@ allocation, timing and value checks.
 ## Where to start
 
 1. **P02, M013.** [Collision timings and seeded comparisons](LOCAL_COULOMB.md#serial-resource-campaign)
-   passed. The [peak driver](../benchmark/collision_peak_memory.jl) compares
-   `143f2892` and the candidate on one runner for all 18 workload and storage
-   pairs per precision. Its process-memory gate still fails, mostly on package
-   loading. Reduce that increase and keep the existing gates.
+   and the [process memory](../benchmark/collision_peak_memory.jl) passed. Repeat
+   the timings on the present code, then record gates G1 to G10 and close both.
 2. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
    The oblique strips and corners passed too, also on the fine grids. Next
    comes the [long open plasma](../benchmark/open_yee_plasma.jl) with and

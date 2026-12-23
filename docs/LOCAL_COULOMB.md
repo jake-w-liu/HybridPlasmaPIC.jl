@@ -204,32 +204,19 @@ A second live production workload must fail the same comparison, and both
 revisions must reach identical velocities and RNG draws. A flat peak can
 hide transient allocations.
 
-The [Float32 comparison at `389ec07f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50456204795/job/155685218375)
-failed 4 of 18 pairs, all on `process`: BGK reuse, both MCC pairs and
-`local-single` reuse. No pair failed on `growth`, whose median fell by 1.7 MB
-over the 126 paired rounds. The package-load peak rose in 125 of them, by a
-median of 1.2 MB. It set `process` in every BGK and MCC observation of both
-revisions, but in none of `local-single`. The [Float64 job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50456204795/job/155685218602)
-failed 5 of 18: `Coulomb` default, both BGK pairs, MCC default and
-`local-production` reuse, the only pair that failed on `growth`. Its growth
-regression disappeared when setup garbage was freed before the first call.
-The gate is unchanged and open.
+At `74657157` all 18 pairs of [Float32](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250597190/job/158308779790) and all 18 of
+[Float64](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51250597190/job/158308779333) passed, with equal states and with every
+control detected. Medians against `143f2892`:
 
-The [load probe](../benchmark/package_load_memory.jl) measured only loading, in
-seven processes for each of eight revisions from `143f2892` to `8014968e`
-([run at `719c37d6`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50459931941)).
-The median peak went from 367.8 to 368.9 MB, with overlapping ranges. Five of
-the six revisions between them lay below the baseline, down to 364.6 MB. The
-package image grew from 45.7 to 46.5 MB, with the largest step, 0.48 MB, between
-`7ae30df1` and `dbc2bca1`. That interval contains `308b9f30`, which precompiles
-the shared particle storage checks. [A comparison of named revisions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50472747156)
-puts 0.45 MB of that step in `308b9f30` itself, 45.94 to 46.39 MB. Its median load peak
-moved from 366.5 to 366.7 MB with overlapping ranges, so these statements do not
-explain the gate. In that run all seven peaks of `a845b79a` lay above all seven of
-`143f2892`, with medians of 368.0 and 364.7 MB. [A second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50473631029)
-at `06ed667f` gave 366.4 and 365.3 MB, again without overlap. Loading the package after its
-dependencies adds 57.5 MB, against 56.5 MB at `143f2892`. The dependencies add the same
-89 MB at both revisions, so the difference is in the package itself.
+| Type | Process peak | Growth over the loaded package |
+| --- | ---: | ---: |
+| Float32 | 12.0 to 23.2 MB lower | from 11.3 MB lower to 2.2 MB higher |
+| Float64 | 10.5 to 25.8 MB lower | from 12.9 MB lower to 0.004 MB higher |
+
+Earlier revisions failed this gate, mostly on the memory of loading the package. That fell
+when the [package solvers](../src/utils/krylov_solvers.jl) replaced Krylov.jl. The image of the
+package itself still grew, from 45.7 to 48.0 MB. The [load probe](../benchmark/package_load_memory.jl)
+measures only this part, in seven processes per revision.
 
 These measurements establish a baseline for optimization. Require unchanged
 seeded results, no allocation or peak memory regression and both time ratios
@@ -273,67 +260,6 @@ include both time ratios and both precisions.
 | Candidate, extreme occupancy | 4 | 0.9675–0.9863 |
 | Candidate, production size | 4 | 0.9384–0.9829 |
 
-Process peaks varied in both directions between hosted runs. In the
-million-marker case, scratch peaks rose by 241,664 and 921,600 bytes
-for Float32 and Float64, respectively. Default peaks fell by 12,869,632
-and 27,598,848 bytes. The same-run comparison establishes timing,
-allocation and seeded equivalence. Peak-memory acceptance remains open.
-
-[Seven paired processes per case](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50441106188)
-then compared `c2c54cf0` with `143f2892`. All trajectories agreed and both
-doubled-workload controls were detected in each precision. The gate failed
-for these cases. Growth is the median increase over the loaded package.
-
-| Type | Failing cases | Growth, `143f2892` → `c2c54cf0` |
-| --- | --- | --- |
-| Float32 | Coulomb, both policies | 27.8–30.6 → 36.8–38.5 MB |
-| Float32 | BGK, default | 14.6 → 16.3 MB |
-| Float64 | Coulomb, both policies | 28.1–29.2 → 35.4–35.5 MB |
-| Float64 | BGK, both policies | 15.3–16.6 → 17.7–18.1 MB |
-| Float64 | MCC, both policies | 1.2 → 1.4 MB |
-| Float64 | Balanced local, default | 63.1 → 64.6 MB |
-
-The homogeneous cases reach their peak in the first call, and the next six
-calls add nothing. The driver now also records first-call compilation, repeats
-the calls on a second workload and lists the methods that only one revision
-compiles.
-
-[A second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50444539709)
-at `4efba508` repeated the Float64 Coulomb failure, 26.8–27.6 → 32.0–34.7 MB.
-Both BGK policies passed. The second workload, with its code already compiled,
-raised the peak by zero bytes on both revisions. Memory kept from the first
-workload can hide a small increase there. For Coulomb, first-call compilation
-took 0.07 to 0.09 s longer on the newer revision, while both compiled the same
-59 methods. This points to compilation, not particle storage. The job then
-stopped because the Linux peak counter read 104 KiB below an earlier reading,
-so the driver now keeps the running maximum.
-
-[The first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50453568952)
-compared `61a17464` with `143f2892`. Every trajectory agreed and all four
-doubled-workload controls were detected. Float32 passed all 18 comparisons.
-Float64 failed five:
-
-| Float64 cases | Failing metric | `143f2892` → `61a17464` |
-| --- | --- | --- |
-| BGK and MCC, both policies | Process peak | 480.4–481.1 → 484.1–484.2 MB |
-| Million-marker local, reuse | Process peak | 590.6 → 599.1 MB |
-| Million-marker local, reuse | Growth | 131.2 → 136.5 MB |
-
-Loading the package sets the BGK and MCC process peaks, and it rose by 3 to 4 MB
-between the revisions. Growth over the loaded package passed for both models.
-In the million-marker case the first call added 58.4 MB instead of 50.3 MB. A
-second workload, with its code already compiled, added 112.2 MB on the new
-revision and 115.0 MB on the old one, so the reused path needs no extra storage.
-
-Hypothesis (untested): garbage left by setup decides which pages the first call
-can reuse. For a growth failure the driver now repeats the comparison with a
-collection before that call. This explains a failure and does not clear it.
-Peak-memory acceptance stays open.
-
 After collision storage validation changed, [the run at `11844a67`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49456338467/job/152242196653)
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.
-Candidate time ratios spanned 0.940–1.022 against `143f2892`. In the
-1,048,576-marker case the scratch and default process peaks were
-583,946,240 and 633,151,488 bytes for Float32, and 626,692,096 and
-688,189,440 bytes for Float64. These are workspace comparisons within
-one revision. They do not resolve peak variation between revisions.
+Candidate time ratios spanned 0.940–1.022 against `143f2892`.
