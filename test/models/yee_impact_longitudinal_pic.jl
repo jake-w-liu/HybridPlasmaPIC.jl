@@ -64,6 +64,18 @@ end
     @test all(iszero, d.gauss_residual)
 end
 
+@testset "Every particle feels the exact field of its cloud" begin
+    # Places on the walls, beside a wall, near a node, where a cloud reaches a wall, and between.
+    places = ([0, nextfloat(0.0), 0.7 / 3, 0.1], [0.3, 0.6, 0.65, 0.7])
+    species = [population(Float64, x) for x in places]
+    line = (; g = YeeGrid((3,), (0.7,)), shape = YeeTriangularCloud(0.1))
+    for Ex in ([0.1, -3, 7e5], [floatmin(), 0, 2], zeros(3))
+        gathered = zeros(Q, 8)
+        H._yee_cloud_gather!(gathered, Ex, species, line.g, line.shape)
+        @test gathered == pull.(Ref(line), Ref(Ex), reduce(vcat, places))
+    end
+end
+
 @testset "A contact early in a step is resolved" begin
     st, ps = start(population(Float64, [3 / 64], [-3.875]))
     step!(st, ps, 0.25)

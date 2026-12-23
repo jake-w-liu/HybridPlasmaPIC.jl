@@ -704,6 +704,7 @@ function _yi_global_bounds!(st, species, tau)
     A, V, J = stage.bounds
     a0 = stage.acceleration[1]
     sumQV = zero(tau)
+    _yee_cloud_gather!(stage.gather[1], st.fields.E[1], species, st.g, st.shape)
     for (k, ps) in enumerate(species)
         alpha = _boris_exact_factor(_validated_boris_factor(ps))
         stage.factors[k] = alpha
@@ -711,8 +712,6 @@ function _yi_global_bounds!(st, species, tau)
             i = stage.offsets[k] + p
             A[i] = abs(alpha) * delta * field / h
             V[i] = abs(Q(ps.v[1][p])) + A[i] * tau
-            stage.gather[1][i] =
-                _yee_cloud_field_rational(st.fields.E[1], ps.x[1][p], nothing, st.g, st.shape)
             a0[i] = alpha * stage.gather[1][i]
             sumQV += abs(Q(ps.q) * Q(ps.weight[p])) * V[i]
         end
@@ -935,9 +934,10 @@ function _yee_longitudinal_local_chunk!(
     stage, Q = st._stage[], _exact_rational
     half = duration / 2
     dx, kappa = stage.residual
+    kicks = _ye_half_kicks(st, stage.factors, half)
     for (k, (ps, candidate)) in enumerate(zip(source, destination)), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
-        u = _yl_kick(ps.v[1][p], stage.gather[first_acceleration][i], stage.factors[k], half)
+        u = _yl_kick(ps.v[1][p], kicks[k], oldfields, ps.x[1][p])
         free = _particle_coordinate_native(Q(ps.x[1][p]), Q(u), duration)
         side = constrained ? stage.selected_side[i] : 0
         y = side == 1 ? zero(T) : side == 2 ? st.g.L[1] : _from_exact(T, free)
@@ -979,13 +979,12 @@ function _yee_longitudinal_local_chunk!(
     _yl_validate_longitudinal_fields(st, newfields)
     work = _yee_source_work_rational(oldfields.E, newfields.E, st._impulse, st.g.dx[1])
     electric = zero(duration)
+    gathered = stage.gather[next_acceleration]
+    _yee_cloud_gather!(gathered, newfields.E[1], destination, st.g, st.shape)
     for (k, (ps, candidate)) in enumerate(zip(source, destination)), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
-        field =
-            _yee_cloud_field_rational(newfields.E[1], candidate.x[1][p], nothing, st.g, st.shape)
-        stage.gather[next_acceleration][i] = field
-        stage.acceleration[next_acceleration][i] = stage.factors[k] * field
-        candidate.v[1][p] = _yl_kick(candidate.v[1][p], field, stage.factors[k], half)
+        stage.acceleration[next_acceleration][i] = stage.factors[k] * gathered[i]
+        candidate.v[1][p] = _yl_kick(candidate.v[1][p], kicks[k], newfields, candidate.x[1][p])
         kappa[i] =
             Q(candidate.v[1][p]) - Q(ps.v[1][p]) -
             half *

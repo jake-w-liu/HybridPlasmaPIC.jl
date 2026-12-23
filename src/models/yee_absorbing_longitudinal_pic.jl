@@ -712,17 +712,11 @@ function _ya_compact!(st, species_index, slot, captured, geom)
     _pic_prepare_species_stages!(stage.candidates, stage.event_candidates)
     weighted = _yi_weighted_error(stage, stage.event_candidates, stage.carried[1])
     rho = maximum(abs, stage.rho)
+    fields = st._death_fields.E[1]
+    _yee_cloud_gather!(stage.gather[2], fields, stage.event_candidates, st.g, st.shape)
     for (k, population) in enumerate(stage.event_candidates), p in eachindex(population.weight)
         i = stage.offsets[k] + p
-        field = _yee_cloud_field_rational(
-            st._death_fields.E[1],
-            population.x[1][p],
-            nothing,
-            st.g,
-            st.shape,
-        )
-        stage.gather[2][i] = field
-        stage.acceleration[2][i] = stage.factors[k] * field
+        stage.acceleration[2][i] = stage.factors[k] * stage.gather[2][i]
         stage.carried[3][i] = _yi_force_error(stage, i, k, weighted, stage.carried[1], rho, geom)
     end
     return stage.event_candidates

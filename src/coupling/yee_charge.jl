@@ -773,6 +773,58 @@ function _yee_cloud_field_rational(Ex, old, new, g::YeeGrid{1}, shape::YeeTriang
     return _exact_rational(g.dx[1]) * total
 end
 
+# `_yee_cloud_P` in units of 1/(2 half_width²): zero, a square, the rest of a square, or one.
+@inline function _yee_cloud_P!(out::BigInt, t::BigInt, cloud::_YeeCloudIntegers, whole::BigInt)
+    mpz, a, edge = Base.GMP.MPZ, cloud.half_width, cloud.scratch[1]
+    mpz.add!(edge, t, a)
+    if signbit(edge) || iszero(edge)
+        return mpz.set_si!(out, 0)
+    elseif signbit(t) || iszero(t)
+        return mpz.mul!(out, edge, edge)
+    elseif t < a
+        mpz.sub!(edge, a, t)
+        mpz.mul!(out, edge, edge)
+        return mpz.sub!(out, whole, out)
+    end
+    return mpz.set!(out, whole)
+end
+
+# The exact field at every marker, in one row over all species. It equals
+# `_yee_cloud_field_rational` at each place, with one reduction for each marker.
+function _yee_cloud_gather!(gathered, Ex, species, g::YeeGrid{1}, shape::YeeTriangularCloud)
+    mpz = Base.GMP.MPZ
+    cloud = _YeeCloudIntegers(g, shape, (ps.x[1] for ps in species))
+    whole = 2 * cloud.half_width^2
+    least = minimum(x -> iszero(x) ? typemax(Int) : last(_odd_power(x)), Ex)
+    least == typemax(Int) && return fill!(gathered, zero(Rational{BigInt}))
+    fields = map(Ex) do x
+        significand, power = _odd_power(x)
+        iszero(x) ? BigInt(0) : BigInt(significand) << (power - least)
+    end
+    # A cumulative charge changes by an integer over `whole`, and a cell is `cell/common` long.
+    common = cloud.odd << cloud.power
+    unit = _exact_binary_scale(_exact_rational(g.dx[1]) * common / (whole * cloud.cell), least)
+    x, shift, left, right, term, total = ntuple(_ -> BigInt(), Val(6))
+    i = 0
+    for ps in species, place in ps.x[1]
+        i += 1
+        _yee_cloud_integer!(x, place, cloud)
+        edges = _yee_cloud_edge_span(x, x, cloud)
+        mpz.sub!(x, mpz.mul_si!(shift, cloud.cell, first(edges)))
+        _yee_cloud_P!(left, x, cloud, whole)
+        mpz.set_si!(total, 0)
+        for e in edges
+            mpz.sub!(x, cloud.cell)
+            _yee_cloud_P!(right, x, cloud, whole)
+            mpz.sub!(term, left, right)
+            mpz.add!(total, mpz.mul!(term, fields[e+1]))
+            left, right = right, left
+        end
+        gathered[i] = (total * numerator(unit)) // denominator(unit)
+    end
+    return gathered
+end
+
 function _yee_cloud_field_contraction(
     Ex,
     old,

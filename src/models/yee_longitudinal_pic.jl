@@ -437,13 +437,6 @@ function _yl_longitudinal_velocity(out)
         throw(ArgumentError("longitudinal kick does not produce finite longitudinal velocity"))
     return out[1]
 end
-function _yl_kick(v::T, field::Rational{BigInt}, factor, half) where {T}
-    z = zero(T)
-    qz = zero(field)
-    return _yl_longitudinal_velocity(
-        _yee_particle_half_kick((v, z, z), (field, qz, qz), (qz, qz, qz), factor, half),
-    )
-end
 # The kick by the stored fields at x. All of them but Ex are zero.
 _yl_kick(v::T, kick::_YeeHalfKick, fields, x) where {T} =
     _yl_longitudinal_velocity(_yee_half_kick(kick, fields, x, (v, zero(T), zero(T))))
