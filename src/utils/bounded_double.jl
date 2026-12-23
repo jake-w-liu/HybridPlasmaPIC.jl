@@ -107,16 +107,29 @@ _PreparedRational(x::Rational{BigInt}) = _PreparedRational(x, _bounded(x))
 @inline (::_ExactNumber)(x::_PreparedRational) = x.exact
 @inline (::_BoundedNumber)(x::_PreparedRational) = x.bounded
 
-# The exact value of a formula rounded once to T, or an infinite value outside the range of T.
+# The exact values of a formula, each rounded once to T or infinite outside the range of T.
 # `nearest` tells that the processor rounds to nearest and keeps subnormal numbers, as
 # `_boris_accuracy_mode()` does.
-@inline function _round_once(formula::F, ::Type{T}, nearest::Bool) where {F,T}
+@inline function _round_each_once(formula::F, ::Type{T}, nearest::Bool) where {F,T}
     if nearest
-        x = formula(_BoundedNumber())
-        value, certain = _bounded_round(T, x)
-        certain && isfinite(value) && (!iszero(value) || iszero(x.value[1])) && return value
+        rounded = map(formula(_BoundedNumber())) do x
+            value, certain = _bounded_round(T, x)
+            value, certain && isfinite(value) && (!iszero(value) || iszero(x.value[1]))
+        end
+        all(last, rounded) && return map(first, rounded)
     end
-    return _from_exact(T, formula(_ExactNumber()))
+    return map(x -> _from_exact(T, x), formula(_ExactNumber()))
+end
+@inline _round_once(formula::F, ::Type{T}, nearest::Bool) where {F,T} =
+    only(_round_each_once(number -> (formula(number),), T, nearest))
+
+# Whether a/b < c/d for finite a and c and positive b and d. Rounded quotients and products
+# keep the order of the exact ones, so only equal ones need more digits.
+@inline function _quotient_less(a::T, b::T, c::T, d::T) where {T<:Union{Float32,Float64}}
+    left, right = a / b, c / d
+    left == right || return left < right
+    (a == c && b == d) && return false
+    return _exact_rational(a) * _exact_rational(d) < _exact_rational(c) * _exact_rational(b)
 end
 
 # Whether the exact value is certainly zero or negative.

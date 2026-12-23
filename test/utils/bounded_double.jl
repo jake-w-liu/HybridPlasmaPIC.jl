@@ -79,3 +79,17 @@ end
     @test rounded(n -> n(floatmax(T)) * n(floatmax(T))) == Inf
     @test H._implicit_pic_mean_value(floatmax(T), floatmax(T)) === floatmax(T)
 end
+
+@testset "Quotients are ordered by their exact values, $T" for T in (Float32, Float64)
+    rng, equal = Xoshiro(7), 0
+    for _ = 1:60
+        a, b = 1 .+ rand(rng, T, 2)
+        # Neighbors of both numbers, whose quotients often round alike.
+        c, d = a + rand(rng, -2:2) * eps(T), b + rand(rng, -2:2) * eps(T)
+        @test H._quotient_less(a, b, c, d) == (Q(a) / Q(b) < Q(c) / Q(d))
+        equal += a / b == c / d
+    end
+    @test equal >= 10
+    @test H._quotient_less(zero(T), one(T), nextfloat(zero(T)), floatmax(T))
+    @test !H._quotient_less(floatmax(T), T(1 / 4), floatmax(T), T(1 / 2))
+end

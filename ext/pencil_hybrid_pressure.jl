@@ -409,6 +409,51 @@ function _pencil_hybrid_pressure_state(::_PencilHybridPressure, pressure)
     return nothing
 end
 
+# Physical pressure is nonnegative and every stored density is at least the smallest positive
+# T. These extrema are identities on empty pencils.
+function _pencil_temperature_identity(::Type{T}) where {T}
+    Q = HybridPlasmaPIC._exact_rational
+    return Q(floatmax(T)) / Q(nextfloat(zero(T))), zero(_PencilPressureQ)
+end
+
+function _pencil_temperature_extrema(pressure, density)
+    isempty(pressure) && return _pencil_temperature_identity(eltype(pressure))
+    low = high = firstindex(pressure)
+    for I in eachindex(pressure, density)
+        p, n = pressure[I], density[I]
+        HybridPlasmaPIC._quotient_less(p, n, pressure[low], density[low]) && (low = I)
+        HybridPlasmaPIC._quotient_less(pressure[high], density[high], p, n) && (high = I)
+    end
+    Q = HybridPlasmaPIC._exact_rational
+    return Q(pressure[low]) / Q(density[low]), Q(pressure[high]) / Q(density[high])
+end
+
+function _pencil_normalize_temperature!(normalized, pressure, density, center, factor)
+    T, nearest = eltype(normalized), HybridPlasmaPIC._boris_accuracy_mode()
+    middle = HybridPlasmaPIC._PreparedRational(center)
+    unit = HybridPlasmaPIC._PreparedRational(factor)
+    for I in eachindex(normalized, pressure, density)
+        p, n = pressure[I], density[I]
+        normalized[I] = _pencil_represented(
+            T,
+            nearest,
+            "distributed normalized temperature lost an original deviation",
+        ) do number
+            (number(p) / number(n) - number(middle)) / number(unit)
+        end
+    end
+    return nothing
+end
+
+# The value of a formula rounded once, which must be finite and may only vanish exactly.
+@inline function _pencil_represented(formula::F, ::Type{T}, nearest, message) where {F,T}
+    value = HybridPlasmaPIC._round_once(formula, T, nearest)
+    isfinite(value) &&
+        (!iszero(value) || iszero(formula(HybridPlasmaPIC._ExactNumber()))) ||
+        throw(ArgumentError(message))
+    return value
+end
+
 function _pencil_prepare_conduction(w, model, p, B, context)
     scratch = w.conduction
     scratch === nothing && return nothing
@@ -421,23 +466,15 @@ function _pencil_prepare_conduction(w, model, p, B, context)
     pressure, density = parent(p), parent(f.n)
     T = eltype(pressure)
     Q = HybridPlasmaPIC._exact_rational
-    # Physical pressure is nonnegative and every stored density is at least
-    # the smallest positive T. These extrema are identities on empty pencils.
-    identity = (Q(floatmax(T)) / Q(nextfloat(zero(T))), zero(_PencilPressureQ))
     lo, hi = _pencil_exact_sum(
         comm,
         context,
         "temperature extrema preparation",
         "temperature extrema accumulation",
-        identity,
+        _pencil_temperature_identity(T),
         (a, b) -> (min(a[1], b[1]), max(a[2], b[2])),
     ) do
-        low, high = identity
-        for I in eachindex(pressure, density)
-            temperature = Q(pressure[I]) / Q(density[I])
-            low, high = min(low, temperature), max(high, temperature)
-        end
-        low, high
+        _pencil_temperature_extrema(pressure, density)
     end
     lo == hi && return nothing
     scale = HybridPlasmaPIC._mpi_collective_stage(comm, context, "normalized temperature") do
@@ -445,15 +482,7 @@ function _pencil_prepare_conduction(w, model, p, B, context)
         center = (lo + hi) / 2
         exponent = ndigits(numerator(span); base = 2) - ndigits(denominator(span); base = 2)
         factor = HybridPlasmaPIC._exact_binary_scale(one(_PencilPressureQ), exponent)
-        normalized = parent(scratch)
-        for I in eachindex(normalized, pressure, density)
-            centered = Q(pressure[I]) / Q(density[I]) - center
-            value = HybridPlasmaPIC._from_exact(T, centered / factor)
-            isfinite(value) && (iszero(centered) || !iszero(value)) || throw(
-                ArgumentError("distributed normalized temperature lost an original deviation"),
-            )
-            normalized[I] = value
-        end
+        _pencil_normalize_temperature!(parent(scratch), pressure, density, center, factor)
         factor
     end
     if directional === nothing
@@ -518,69 +547,97 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
     # The type of the closure is not known here, but the loop needs the type of its exponent.
     gamma = HybridPlasmaPIC._exact_rational(model.physics.closure.γ)::_PencilPressureQ
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "pressure rate and work") do
+        cells = (
+            pressure = parent(p),
+            expansion = parent(w.divergence),
+            flow = ue,
+            gradient = map(parent, f.gradp),
+        )
+        sources = !w.resistive ? nothing :
+            (
+            η = model.η,
+            current = map(parent, f.J),
+            force = map(parent, _pencil_hybrid_force(f)),
+            magnetic = map(parent, B),
+            magnetic_rate = map(parent, outB),
+        )
+        sums = _pencil_pressure_rates!(parent(outp), cells, gamma, heat, sources)
         Q = HybridPlasmaPIC._exact_rational
-        base, out, divue = map(parent, (p, outp, w.divergence))
-        gradient = map(parent, f.gradp)
-        T = eltype(base)
-        internal = gamma - 1
-        pressure_work = rate_work = rate_rounding = zero(_PencilPressureQ)
-        joule_work = induction_defect = pressure_work
-        if w.resistive
-            η = Q(model.η)
-            current = map(parent, f.J)
-            force = map(parent, _pencil_hybrid_force(f))
-            magnetic = map(parent, B)
-            magnetic_rate = map(parent, outB)
-        end
-        for I in eachindex(base, out, divue)
-            pc, expansion = Q(base[I]), Q(divue[I])
-            rate = HybridPlasmaPIC._electron_pressure_rate(
-                (pc,),
-                ntuple(c -> (Q(ue[c][I]),), 3),
-                ntuple(c -> (Q(gradient[c][I]),), 3),
-                (expansion,),
-                gamma,
-                1,
-                Val(3),
-            )
-            if heat !== nothing
-                rate += heat.pressure_scale * (Q(heat.laplacian[I]) - heat.mean)
-            end
-            if w.resistive
-                J = ntuple(c -> Q(current[c][I]), 3)
-                deposited_heat = η * sum(abs2, J)
-                rate += internal * deposited_heat
-                joule_work += deposited_heat
-                # The signed actual B rate includes the rounded full E and
-                # its FFT curl. Compare it with the force and Joule pairing.
-                induction_work = sum(1:3) do c
-                    Q(magnetic[c][I]) * Q(magnetic_rate[c][I]) + J[c] * Q(force[c][I])
-                end
-                induction_defect += deposited_heat + induction_work
-            end
-            value = HybridPlasmaPIC._from_exact(T, rate)
-            isfinite(value) ||
-                throw(ArgumentError("distributed pressure rate exceeds its represented range"))
-            out[I] = value
-            pressure_work -= pc * expansion
-            stored = Q(value)
-            rate_work += stored
-            (w.conduction !== nothing || w.resistive) && (rate_rounding += stored - rate)
-        end
-        volume = prod(Q, g.dx)
-        work = (volume * pressure_work, volume * rate_work / internal)
+        volume, internal = prod(Q, g.dx), gamma - 1
+        work = (volume * sums.pressure_work, volume * sums.rate_work / internal)
         w.history_type === _PencilPressureHistory && return work
         projected = heat === nothing ? zero(_PencilPressureQ) : heat.projected
         removed = heat === nothing ? zero(_PencilPressureQ) : heat.removed
-        thermal = (work..., volume * projected, volume * removed, volume * rate_rounding / internal)
+        # The sum of the rates before each was rounded.
+        exact_rate =
+            gamma * sums.pressure_work - sums.advection +
+            internal * (projected + sums.joule_work)
+        rounding = sums.rate_work - exact_rate
+        thermal = (work..., volume * projected, volume * removed, volume * rounding / internal)
         w.history_type === _PencilConductingHistory && return thermal
-        transport = (thermal..., volume * joule_work, volume * induction_defect)
+        transport = (thermal..., volume * sums.joule_work, volume * sums.induction_defect)
         w.history_type === _PencilCappedHistory || return transport
         entropy =
             heat === nothing ? zero(_PencilPressureQ) : get(heat, :entropy, zero(_PencilPressureQ))
         return (transport..., volume * entropy)
     end
 end
+
+# Round the pressure rate of each cell once and return the exact sums of its parts.
+function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sources) where {T}
+    Prepared, Sum = HybridPlasmaPIC._PreparedRational, HybridPlasmaPIC._ExactProductSum
+    add!, nearest = HybridPlasmaPIC._add_product!, HybridPlasmaPIC._boris_accuracy_mode()
+    ratio = Prepared(gamma)
+    diffusion = heat === nothing ? nothing : (Prepared(heat.pressure_scale), Prepared(heat.mean))
+    heating = sources === nothing ? nothing :
+        Prepared((gamma - 1) * HybridPlasmaPIC._exact_rational(sources.η))
+    compressed, advected, stored, squares, induced = Sum(), Sum(), Sum(), Sum(), Sum()
+    at(field, I) = ntuple(c -> field[c][I], Val(3))
+    for I in eachindex(out)
+        pressure, expansion = cells.pressure[I], cells.expansion[I]
+        flow, gradient = at(cells.flow, I), at(cells.gradient, I)
+        laplacian = heat === nothing ? nothing : heat.laplacian[I]
+        current = sources === nothing ? nothing : at(sources.current, I)
+        value = HybridPlasmaPIC._round_once(T, nearest) do number
+            rate = -(number(ratio) * number(pressure) * number(expansion))
+            rate -= _pencil_dot(number, flow, gradient)
+            if diffusion !== nothing
+                scale, mean = map(number, diffusion)
+                rate += scale * (number(laplacian) - mean)
+            end
+            current === nothing ? rate :
+            rate + number(heating) * _pencil_dot(number, current, current)
+        end
+        isfinite(value) ||
+            throw(ArgumentError("distributed pressure rate exceeds its represented range"))
+        out[I] = value
+        add!(compressed, pressure, expansion)
+        add!(stored, value, one(T))
+        foreach((u, slope) -> add!(advected, u, slope), flow, gradient)
+        current === nothing && continue
+        # The signed actual B rate includes the rounded full E and its FFT curl. Compare it
+        # with the force and Joule pairing.
+        foreach(j -> add!(squares, j, j), current)
+        foreach((j, force) -> add!(induced, j, force), current, at(sources.force, I))
+        foreach(
+            (b, rate) -> add!(induced, b, rate),
+            at(sources.magnetic, I),
+            at(sources.magnetic_rate, I),
+        )
+    end
+    Q = HybridPlasmaPIC._exact_rational
+    joule_work = sources === nothing ? zero(_PencilPressureQ) : Q(sources.η) * Q(squares)
+    return (;
+        pressure_work = -Q(compressed),
+        advection = Q(advected),
+        rate_work = Q(stored),
+        joule_work,
+        induction_defect = joule_work + Q(induced),
+    )
+end
+
+@inline _pencil_dot(number, a::NTuple{3,Any}, b::NTuple{3,Any}) =
+    number(a[1]) * number(b[1]) + number(a[2]) * number(b[2]) + number(a[3]) * number(b[3])
 
 _pencil_pressure_local_work(::Nothing) = nothing
 function _pencil_pressure_local_work(w::_PencilHybridPressure)

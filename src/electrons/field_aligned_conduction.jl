@@ -134,7 +134,7 @@ function _field_aligned_diagonal(B, norm2, I, d, perpendicular, difference)
 end
 
 _field_aligned_diagonal(component, norm2, perpendicular, difference) =
-    perpendicular + difference * component^2 / norm2
+    perpendicular + difference * (component * component) / norm2
 
 function _field_aligned_conduction!(
     exact,

@@ -48,10 +48,11 @@ function _pencil_aligned_heat(g::DistributedFourierGrid{T}, closure) where {T}
     )
 end
 
+const _PENCIL_ALIGNED_RANGE = "distributed field-aligned heat flux or rate exceeds grid range"
 function _pencil_aligned_store(::Type{T}, value) where {T}
     rounded = HybridPlasmaPIC._from_exact(T, value)
     isfinite(rounded) && (iszero(value) || !iszero(rounded)) ||
-        throw(ArgumentError("distributed field-aligned heat flux or rate exceeds grid range"))
+        throw(ArgumentError(_PENCIL_ALIGNED_RANGE))
     return rounded
 end
 
@@ -95,21 +96,29 @@ end
 
 function _pencil_aligned_flux!(heat::_PencilAlignedHeat, B, g, context)
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "heat tensor flux") do
-        Q = HybridPlasmaPIC._exact_rational
-        flux, magnetic = map(parent, heat.flux), map(parent, B)
-        T = eltype(first(flux))
-        for I in eachindex(first(flux))
-            direction = ntuple(d -> Q(magnetic[d][I]), Val(3))
-            norm2 = sum(abs2, direction)
-            norm2 > 0 || throw(ArgumentError("field-aligned conduction requires nonzero B"))
-            gradient = ntuple(d -> Q(flux[d][I]), Val(3))
-            projection = heat.difference * sum(map(*, direction, gradient)) / norm2
-            for d = 1:3
-                value = heat.perpendicular * gradient[d] + direction[d] * projection
-                flux[d][I] = _pencil_aligned_store(T, value)
+        _pencil_aligned_flux_cells!(map(parent, heat.flux), map(parent, B), heat)
+    end
+end
+
+function _pencil_aligned_flux_cells!(flux, magnetic, heat)
+    T, nearest = eltype(first(flux)), HybridPlasmaPIC._boris_accuracy_mode()
+    across = HybridPlasmaPIC._PreparedRational(heat.perpendicular)
+    difference = HybridPlasmaPIC._PreparedRational(heat.difference)
+    for I in eachindex(first(flux))
+        direction = ntuple(d -> magnetic[d][I], Val(3))
+        all(iszero, direction) &&
+            throw(ArgumentError("field-aligned conduction requires nonzero B"))
+        gradient = ntuple(d -> flux[d][I], Val(3))
+        for d = 1:3
+            flux[d][I] = _pencil_represented(T, nearest, _PENCIL_ALIGNED_RANGE) do number
+                along = _pencil_dot(number, direction, gradient) /
+                    _pencil_dot(number, direction, direction)
+                number(across) * number(gradient[d]) +
+                number(direction[d]) * number(difference) * along
             end
         end
     end
+    return nothing
 end
 
 function _pencil_aligned_divergence!(out, heat, g::DistributedFourierGrid{T}, context) where {T}
@@ -137,19 +146,7 @@ function _pencil_aligned_nyquist!(out, heat, B, d, temperature_scale, g, context
     _pencil_aligned_nyquist_modes!(g.spectral, heat.temperature_modes, d, k, factor, g, context)
     _inverse_field!(heat.channel, g.spectral, g, temperature_scale, context)
     magnitude = HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "Nyquist heat flux") do
-        Q = HybridPlasmaPIC._exact_rational
-        channel, magnetic = parent(heat.channel), map(parent, B)
-        T = eltype(channel)
-        for I in eachindex(channel)
-            direction = ntuple(j -> Q(magnetic[j][I]), Val(3))
-            coefficient = HybridPlasmaPIC._field_aligned_diagonal(
-                direction[d],
-                sum(abs2, direction),
-                heat.perpendicular,
-                heat.difference,
-            )
-            channel[I] = _pencil_aligned_store(T, coefficient * Q(channel[I]))
-        end
+        _pencil_aligned_nyquist_cells!(parent(heat.channel), map(parent, B), heat, d)
         _finite_magnitude(heat.channel)
     end
     scale = _agreed_scale(g, magnitude, one(factor))
@@ -157,13 +154,32 @@ function _pencil_aligned_nyquist!(out, heat, B, d, temperature_scale, g, context
     _pencil_aligned_nyquist_modes!(g.spectral, g.spectral_work[1], d, k, factor, g, context)
     _inverse_field!(g.staging, g.spectral, g, scale, context)
     return HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "Nyquist heat reduction") do
-        Q = HybridPlasmaPIC._exact_rational
         result, contribution = parent(out), parent(g.staging)
-        T = eltype(result)
         for I in eachindex(result, contribution)
-            result[I] = _pencil_aligned_store(T, Q(result[I]) - Q(contribution[I]))
+            # One rounding, which can only give zero for equal numbers. Adding zero makes it +0.
+            result[I] = (result[I] - contribution[I]) + zero(eltype(result))
+            isfinite(result[I]) || throw(ArgumentError(_PENCIL_ALIGNED_RANGE))
         end
     end
+end
+
+function _pencil_aligned_nyquist_cells!(channel, magnetic, heat, d)
+    T, nearest = eltype(channel), HybridPlasmaPIC._boris_accuracy_mode()
+    across = HybridPlasmaPIC._PreparedRational(heat.perpendicular)
+    difference = HybridPlasmaPIC._PreparedRational(heat.difference)
+    for I in eachindex(channel)
+        direction, sample = ntuple(j -> magnetic[j][I], Val(3)), channel[I]
+        channel[I] = _pencil_represented(T, nearest, _PENCIL_ALIGNED_RANGE) do number
+            coefficient = HybridPlasmaPIC._field_aligned_diagonal(
+                number(direction[d]),
+                _pencil_dot(number, direction, direction),
+                number(across),
+                number(difference),
+            )
+            coefficient * number(sample)
+        end
+    end
+    return nothing
 end
 
 function _pencil_aligned_heat!(
