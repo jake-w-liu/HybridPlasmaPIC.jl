@@ -647,7 +647,9 @@ target unchanged, and continuation needs no startup kick.
 
 Models with diffusion, adiabatic pressure or an external heat source use `_v2`
 policies, since bounded storage changes their replayed state. Files with the
-earlier `_v1` policies are rejected.
+earlier `_v1` policies are rejected. The configuration also names the solver of
+the ion orbits, so files written before orbits followed Broyden's method are
+rejected as well.
 
 The payload schema is chosen by the first row below that matches the
 configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):

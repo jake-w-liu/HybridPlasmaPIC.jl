@@ -232,6 +232,8 @@ function _ayhym_configuration(
         topology.addresses,
         refinements = coupling.mesh.refinements,
         dt,
+        # Restore replays the last step, whose bits depend on the solver of the orbits.
+        ion_orbit_policy = :midpoint_broyden_v1,
     )
     configuration = if density isa AdaptiveYeePathIonDensity
         (; geometry..., background_charge_density = density.background, controls)
