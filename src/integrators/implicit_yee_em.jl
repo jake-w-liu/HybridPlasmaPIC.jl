@@ -630,7 +630,7 @@ function _pyee_configuration(
         path = :straight_periodic_full_cycles_v2,
         phase = :synchronous_integer,
         norm = :fixed_three_block_infinity_v1,
-        solver = :newton_forward_jv_gmres_identity_armijo_v1,
+        solver = :newton_forward_jv_gmres_identity_armijo_v2,
         nonlinear_rtol = controls.rtol,
         nonlinear_atol = controls.atol,
         max_newton = controls.max_newton,
@@ -688,7 +688,7 @@ function _pyee_configuration(
         configuration = merge(
             configuration,
             (
-                solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1,
+                solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
                 preconditioner = :prefix_conditioned_staggered_vacuum_midpoint_v1,
                 preconditioner_fft = :fftw_estimate_single_thread_v1,
             ),

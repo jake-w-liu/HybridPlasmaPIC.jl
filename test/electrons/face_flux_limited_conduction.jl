@@ -53,6 +53,77 @@ const CLOSURES = (
     end
 end
 
+# The documented laws in ordinary numbers. `ahead(a, d, s)` is the array `a` in the next cell along
+# the axis d for s = 1, and in the one before it for s = -1.
+ahead(a, d, s) = circshift(a, ntuple(k -> k == d ? -s : 0, 2))
+saturated(c, p, T) = @. c.α * p * sqrt(T / c.electron_mass)
+
+function expected_step(c::FaceFluxLimitedConductingElectrons, p, n, B, dx, h)
+    T, out = p ./ n, copy(p)
+    cap = saturated(c, p, T)
+    for d = 1:2
+        other = ahead(T, d, 1)
+        flux, limit = c.κ .* (T .- other) ./ dx[d], ifelse.(T .> other, cap, ahead(cap, d, 1))
+        flux = @. flux * limit / (limit + abs(flux))
+        out .+= h / dx[d] .* (ahead(flux, d, -1) .- flux)
+    end
+    return out
+end
+
+function expected_step(c::JointFaceFluxLimitedConductingElectrons, p, n, B, dx, h)
+    T, square = p ./ n, sum(b -> b .^ 2, B)
+    difference, cap = c.κ_parallel - c.κ_perpendicular, saturated(c, p, T)
+    growth = @. min((T / c.reference_temperature)^(5 / 2), 1)
+    function tensor(i, j)
+        across = @. ((i == j) * square - B[i] * B[j]) / (square + c.magnetic_scale^2)
+        return growth .* (c.κ_parallel * (i == j) .- difference .* across)
+    end
+    # The heat that both axes bring to each cell from its neighbors on one side.
+    entering = map((-1, 1)) do s
+        other = map(d -> ahead(T, d, s), (1, 2))
+        mean = map(T2 -> (@. 2 * T * T2 / (T + T2)), other)
+        slope = map((m, T2, width) -> (@. m * s * (1 / T - 1 / T2) / width), mean, other, dx)
+        return map(d -> s / 2 .* mean[d] .* sum(e -> tensor(d, e) .* slope[e], 1:2), (1, 2))
+    end
+    # A cell gives heat to its neighbor or takes it from there.
+    demand = map((1, 2)) do d
+        return sum(zip((-1, 1), entering)) do (s, q)
+            max.(-q[d], 0) .+ ahead(max.(q[d], 0), d, -s)
+        end
+    end
+    outflow = sqrt.(demand[1] .^ 2 .+ demand[2] .^ 2)
+    room = @. p / (2h * (demand[1] / dx[1] + demand[2] / dx[2]))
+    limiter, out = min.(cap ./ (cap .+ outflow), room), copy(p)
+    for (s, q) in zip((-1, 1), entering)
+        donors = map(d -> ifelse.(q[d] .> 0, ahead(limiter, d, s), limiter), (1, 2))
+        for d = 1:2
+            heat = h / dx[d] .* min.(donors...) .* q[d]
+            out .+= heat .- ahead(heat, d, -s)
+        end
+    end
+    change = out ./ p .- 1
+    gain, loss = sum(n .* change), sum(n .* change .^ 2)
+    return gain < loss ? p .+ gain / loss .* (out .- p) : out
+end
+
+@testset "A step follows the documented law for any density and field, $name" for name in
+                                                                                  keys(CLOSURES)
+    closure, rng, g = CLOSURES[name], Xoshiro(29), FourierGrid((5, 4), (1.0, 0.7))
+    draw(least) = least .+ rand(rng, g.n...)
+    work, cap = H._conduction_storage(g, closure), Q(closure.α)^2 / Q(closure.electron_mass)
+    # In the long step the pressure limits the outflow of some cells of the joint law, and its
+    # entropy limits the whole step.
+    for h in (1e-3, 1.0)
+        pressure, density, B = draw(0.1), draw(0.5), ntuple(_ -> draw(-0.5), 3)
+        out, spacing = zeros(Q, g.n), map(Q, g.dx)
+        state = (pressure, density, work, spacing, closure, B)
+        H._face_conduction_euler!(out, state..., cap, Q(h), Float64)
+        expected = expected_step(closure, pressure, density, B, g.dx, h)
+        @test maximum(abs, out - expected) <= 1e-13
+        @test maximum(abs, expected - pressure) >= 1e-3
+    end
+end
+
 # Hot and cold cells alternate. A hot cell loses 2 through each face with one conductivity. With
 # separate ones and the field along x, its outflow is (4, 3). The caps are 1, and an outflow q
 # takes the part q / (1 + q) of its cap.

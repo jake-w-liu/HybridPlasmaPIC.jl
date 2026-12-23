@@ -135,8 +135,8 @@ function check_step(st, species, h)
     references = (5 / 2 / VOLUME, max(1, largest(old.B) / SPACING[1]))
     @test near(report.constraint_scales, references, rounded)
     @test report.tolerance ≈ 64eps() + 1e-12 * report.initial_residual
-    # Each linear solution leaves a quarter of the residual, and 4^20 is about 1e12. The
-    # residual is evaluated at both ends, for each Krylov vector, and twice for each
+    # Each linear solution leaves at most a quarter of the residual, and 4^20 is about 1e12.
+    # The residual is evaluated at both ends, for each Krylov vector, and twice for each
     # Newton iteration, to verify the linear solution and to try it.
     @test report.newton_iterations <= 20
     fixed = 2 + report.linear_iterations + 2 * report.newton_iterations
@@ -213,6 +213,35 @@ end
         full = derivative_of_vacuum(z -> z[1] = floatmax(); max_jv_shrink)
         @test_throws message mul!(zero(change), full, first_only)
     end
+end
+
+@testset "The inverse of the vacuum equations is exact for every wave" begin
+    st, species = plasma(; numbers = [0, 0, 0])
+    step!(st, species, STEP)
+    st.work.electric_scale, st.work.magnetic_scale = 3.0, 1 / 2
+    noise(s) = ntuple(c -> [cos(i^2 + s * j + c) for i = 1:5, j = 1:3], 3)
+    # Changes or residuals of E and B in the units of the unknowns.
+    flat(E, B) = [reduce(vcat, map(vec, E)) ./ 3; reduce(vcat, map(vec, B)) .* 2]
+    function solve(h, E, B)
+        st.work.h = h
+        N, residual = H._implicit_pic_right_preconditioner(st), flat(E, B)
+        return mul!(similar(residual), N, residual)
+    end
+    # The changes contain gradients and constants, too. Light crosses up to 200 cells.
+    e, b = noise(1), noise(4)
+    for h in (STEP, 100STEP)
+        @test solve(h, e .- h / 2 * C^2 .* curl(b), b .+ h / 2 .* curl(e)) ≈ flat(e, b)
+    end
+    # In an endless step gradients and constants stay, and all other waves vanish.
+    slope, constant = (ddx(e[1]), ddy(e[1]), zeros(5, 3)), map(x -> fill(x, 5, 3), (1.0, 2.0, 3.0))
+    @test solve(1e200, slope, constant) ≈ flat(slope, constant)
+    @test maximum(abs, solve(1e200, curl(e), curl(b))) <= 64eps()
+end
+
+@testset "Light that crosses many cells costs one Krylov vector for each iteration" begin
+    st, species = plasma(; numbers = [0, 0, 0])
+    step!(st, species, 100)
+    @test st.last_report.linear_iterations == st.last_report.newton_iterations <= 3
 end
 
 # Copy a structure with some fields replaced.

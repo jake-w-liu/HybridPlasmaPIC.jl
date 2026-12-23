@@ -180,7 +180,7 @@ function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile
         current = :raw_midpoint_spectral_continuity_v1,
         derivative = :represented_fourier_odd_v1,
         norm = :fixed_reference_block_infinity_v1,
-        solver = :newton_forward_jv_gmres_identity_armijo_v1,
+        solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
         nonlinear_rtol = controls.rtol,
         nonlinear_atol = controls.atol,
         max_newton = controls.max_newton,
@@ -231,7 +231,7 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) 
         vector(),
         vector(),
         vector(),
-        _RestartedGMRES(T, n, controls.memory),
+        _RestartedGMRES(T, n, controls.memory; right_preconditioned = true),
         zero(T),
         one(T),
         one(T),
@@ -263,7 +263,8 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, n)
     end
-    length(w.solver.x) == n || (w.solver = _RestartedGMRES(T, n, st.controls.memory))
+    length(w.solver.x) == n ||
+        (w.solver = _RestartedGMRES(T, n, st.controls.memory; right_preconditioned = true))
     return nothing
 end
 _implicit_em_fixed_arrays(::Nothing) = ()
@@ -348,7 +349,7 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
             a -> length(a) == n,
             (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
         ) || throw(DimensionMismatch("implicit EM nonlinear/gather dimensions differ"))
-    _validate_gmres_layout(w.solver, n)
+    _validate_gmres_layout(w.solver, n; right_preconditioned = true)
     all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit EM GMRES dimensions differ"))
     arrays = _implicit_em_owned_arrays(st)
@@ -525,6 +526,63 @@ function _implicit_pic_scale(st::ImplicitEMPICStepper, i, nv)
            i <= nv + 3length(st.fields.rho_n) ? st.work.electric_scale : st.work.magnetic_scale
 end
 Base.eltype(::_ImplicitHybridJacobian{<:ImplicitEMPICStepper{D,T}}) where {D,T} = T
+
+# The equations of the fields without particles, solved for every wave. With g = h*c/2, changes e
+# of E and b of B leave the residuals e - g*curl(c*b) and c*b + g*curl(e). For the sum
+# f = e + im*c*b of a wave with the wave vector k this is f - t x f with t = g*k, and the inverse
+# is (1 + [t x] + t*t')/(1 + t^2). The factor `ratio` is c in the units of the unknowns.
+struct _ImplicitEMVacuumInverse{S,D,T}
+    state::S
+    t::NTuple{D,Vector{T}}
+    ratio::T
+end
+
+function _implicit_pic_right_preconditioner(st::ImplicitEMPICStepper{D,T}) where {D,T}
+    Q, w = _exact_rational, st.work
+    g = Q(w.h) * Q(st.c) / 2
+    t = map(axis -> T[_from_exact(T, g * Q(k)) for k in axis], st.g.kvec)
+    ratio = _from_exact(T, Q(st.c) * Q(w.magnetic_scale) / Q(w.electric_scale))
+    return _ImplicitEMVacuumInverse(st, t, ratio)
+end
+
+function LinearAlgebra.mul!(
+    out::Vector{T},
+    N::_ImplicitEMVacuumInverse{<:ImplicitEMPICStepper{D,T}},
+    src::Vector{T},
+) where {D,T}
+    g, ratio = N.state.g, N.ratio
+    waves, cells = (g.cbuf, g.tbuf, g.abuf), length(g.cbuf)
+    electric(c) = length(src) - (7 - c) * cells
+    copyto!(out, src)
+    for (c, wave) in enumerate(waves)
+        e = electric(c)
+        for i in eachindex(wave)
+            wave[i] = complex(src[e+i], ratio * src[e+3cells+i])
+        end
+        g.plan * wave
+    end
+    for I in CartesianIndices(g.cbuf)
+        t = ntuple(d -> d <= D ? N.t[d][I[d]] : zero(T), Val(3))
+        # The square of t may be too large, but s = 1/sqrt(1 + t^2) and u = s*t are at most one.
+        s = inv(hypot(one(T), t...))
+        u, f = map(x -> s * x, t), map(wave -> wave[I], waves)
+        along = u[1] * f[1] + u[2] * f[2] + u[3] * f[3]
+        turned =
+            (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
+        for c = 1:3
+            waves[c][I] = s * (s * f[c] + turned[c]) + u[c] * along
+        end
+    end
+    for (c, wave) in enumerate(waves)
+        e = electric(c)
+        g.iplan * wave
+        for i in eachindex(wave)
+            out[e+i], out[e+3cells+i] = real(wave[i]), imag(wave[i]) / ratio
+        end
+    end
+    return out
+end
+
 function _implicit_em_mean(a::T, b::T) where {T}
     value = _implicit_pic_mean_value(a, b)
     isfinite(value) || throw(_ImplicitEMTrialError(:affine_range))

@@ -99,6 +99,17 @@ _implicit_pic_refresh_preconditioner(st) = false
 _implicit_pic_refresh_preconditioner(st::ImplicitHybridStepper) =
     st.work.advection !== nothing || st.work.chain !== nothing
 
+# Every linear solution leaves a part of the residual. The first one may leave a quarter. A later
+# one leaves the part by which the last linearization missed the residual, because a better
+# solution of a worse model gains nothing (Eisenstat and Walker, SIAM J. Sci. Comput. 17, 16
+# (1996), choice 1). The quotients carry half of the digits, and half of those are left for the
+# condition of the matrix. No solution has to be better than the tolerance of the step.
+const _IMPLICIT_PIC_LARGEST_REST = 1 // 4
+_implicit_pic_rest(missed::T) where {T} =
+    clamp(missed, sqrt(sqrt(eps(T))), T(_IMPLICIT_PIC_LARGEST_REST))
+_implicit_pic_linear_target(rest::T, size::T, tolerance::T) where {T} =
+    min(max(rest * size, tolerance / 2), T(_IMPLICIT_PIC_LARGEST_REST) * size)
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
     ::Type{T},
@@ -122,7 +133,7 @@ function _implicit_pic_solve!(
         A.scale[i] = _implicit_pic_scale(st, i, nv)
     end
     nearest = _boris_accuracy_mode()
-    N = I
+    N, rest = I, T(_IMPLICIT_PIC_LARGEST_REST)
     for iteration = 0:controls.max_newton
         rho <= w.tolerance && break
         iteration == controls.max_newton && throw(_implicit_pic_failure(st, :nonlinear_limit))
@@ -130,9 +141,8 @@ function _implicit_pic_solve!(
             w.rhs[i] = -w.residual[i]
         end
         rhsnorm = BLAS.nrm2(w.rhs)
-        target = rhsnorm / 2
-        estimated_target = target / 2
-        isfinite(rhsnorm) && estimated_target > zero(T) ||
+        target = _implicit_pic_linear_target(rest, rhsnorm, w.tolerance)
+        isfinite(rhsnorm) && target > zero(T) ||
             throw(_implicit_pic_failure(st, :linear_tolerance_range))
         if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
             N = _implicit_pic_right_preconditioner(st)
@@ -143,7 +153,7 @@ function _implicit_pic_solve!(
             A,
             w.rhs;
             N,
-            atol = estimated_target,
+            atol = target,
             itmax = controls.max_linear,
             tick,
         )
@@ -153,7 +163,7 @@ function _implicit_pic_solve!(
             w.action[i] += w.residual[i]
         end
         linear_residual = BLAS.nrm2(w.action)
-        isfinite(linear_residual) && linear_residual <= target ||
+        isfinite(linear_residual) && linear_residual <= rhsnorm / 2 ||
             throw(_implicit_pic_failure(st, :linear_residual))
         accepted = false
         cause = nothing
@@ -187,6 +197,14 @@ function _implicit_pic_solve!(
             alpha /= 2
         end
         accepted || throw(_implicit_pic_failure(st, :backtrack_limit, cause))
+        rest = if alpha < one(T)
+            T(_IMPLICIT_PIC_LARGEST_REST)
+        else
+            for i in eachindex(w.action)
+                w.action[i] = w.residual[i] - w.action[i]
+            end
+            _implicit_pic_rest(BLAS.nrm2(w.action) / rhsnorm)
+        end
     end
     # Reconstruct every coupled quantity from immutable old snapshots and z.
     # GMRES's action/probe and the accepted trial cache are not acceptance data.

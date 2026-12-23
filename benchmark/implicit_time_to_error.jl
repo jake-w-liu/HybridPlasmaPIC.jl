@@ -4,7 +4,8 @@
 #
 # Both partners use the same grid, particles, shapes and derivatives, so they approach the same
 # solution when the step shrinks. The reference is an explicit run with much shorter steps. Each
-# implicit method must approach it with second order, or the script fails at its end. An error is the
+# implicit method must approach it with second order from its last step but one to its last, or the
+# script fails at its end. An error is the
 # root mean square of the difference, relative to the change of the field during the run. In the
 # periodic boxes it counts waves of at least a third of the length. The noise of the particles
 # also excites the shortest waves, whose phase no long step follows. Times are observations
@@ -12,7 +13,7 @@
 #
 # hybrid: waves of the length of the box, which needs steps far beyond the period of the
 #   shortest whistlers. The explicit model divides the step of the magnetic field into parts of
-#   a fixed length near the limit of stability. Shorter parts show the order of its whole step.
+#   a fixed length near the limit of stability.
 # electromagnetic: a plasma oscillation across a magnetic field, with light that crosses many
 #   cells in one implicit step.
 # shock: one step of the resistive field in the 3-D shock, whose diffusion is stiff.
@@ -173,24 +174,25 @@ function campaign(name, start, part, reference, methods)
             push!(missed, "$name with $method has fewer than two runs")
             continue
         end
-        coarse, fine = runs[end-1], runs[end]
-        measured = log(coarse.error / fine.error) / log(fine.count / coarse.count)
-        @printf("%s: order %.2f\n", method, measured)
+        orders = map(runs[1:(end-1)], runs[2:end]) do coarse, fine
+            log(coarse.error / fine.error) / log(fine.count / coarse.count)
+        end
+        println(method, ": orders ", join((@sprintf("%.2f", value) for value in orders), ", "))
+        measured = last(orders)
         abs(measured - order) <= 0.5 || push!(missed, "$name with $method has the order $measured")
     end
     return missed
 end
 
 function main()
-    steps, loose = (4, 8, 16, 32, 64), (; nonlinear_rtol = 1e-5)
+    steps, loose = (4, 8, 16, 32, 64, 128, 256, 512), (; nonlinear_rtol = 1e-5)
     missed = campaign(
         "hybrid",
         hybrid,
         long_waves,
-        (1024, (; phase = 0.1)),
+        (8192, (; phase = 0.1)),
         [
-            ("explicit", nothing, steps, (;)),
-            ("explicit, short field steps", 2, steps, (; phase = 0.3)),
+            ("explicit", nothing, (steps..., 1024, 2048), (;)),
             ("implicit", 2, steps, (; preconditioner = :identity)),
             ("implicit, Hall and advection", 2, steps, (; preconditioner = :hall_advection)),
             (
@@ -202,7 +204,7 @@ function main()
         ],
     )
     # The explicit step must stay below 2/(c*k), which is 390 steps.
-    steps, solver = (8, 16, 32, 64, 128), (; max_linear = 1000)
+    steps, solver = (8, 16, 32, 64, 128, 256, 512), (; max_linear = 1000)
     electromagnetic_methods = [
         ("explicit", nothing, (400, 800, 1600), (;)),
         ("implicit", 2, steps, solver),

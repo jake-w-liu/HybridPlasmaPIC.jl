@@ -393,7 +393,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         density_policy = :strict_reject,
         field_policy = :complete_public_hybrid_fields_v1,
         norm_policy = :fixed_reference_block_infinity_v1,
-        solver_policy = :newton_forward_jv_gmres_identity_armijo_v1,
+        solver_policy = :newton_forward_jv_gmres_identity_armijo_v2,
         nonlinear_rtol = c.rtol,
         nonlinear_atol = c.atol,
         max_newton = c.max_newton,
@@ -406,7 +406,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         configuration = merge(
             configuration,
             (
-                solver_policy = :newton_forward_jv_gmres_hall_right_armijo_v1,
+                solver_policy = :newton_forward_jv_gmres_hall_right_armijo_v2,
                 preconditioner = :frozen_old_cell_mean_hall_v1,
             ),
         )
@@ -414,15 +414,15 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         configuration = merge(
             configuration,
             (
-                solver_policy = :newton_forward_jv_gmres_hall_advection_right_armijo_v1,
+                solver_policy = :newton_forward_jv_gmres_hall_advection_right_armijo_v2,
                 preconditioner = :accepted_midpoint_cell_mean_hall_advection_v1,
             ),
         )
     end
     if st.work.chain !== nothing
         solver =
-            st.work.advection === nothing ? :newton_forward_jv_gmres_boris_chain_right_armijo_v1 :
-            :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v1
+            st.work.advection === nothing ? :newton_forward_jv_gmres_boris_chain_right_armijo_v2 :
+            :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v2
         configuration = merge(
             configuration,
             (
