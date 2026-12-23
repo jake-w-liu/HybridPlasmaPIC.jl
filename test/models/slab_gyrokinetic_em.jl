@@ -54,7 +54,11 @@ const CASES = [
     # Markers with one label may form pairs.
     labels = [(joint && k < 3 ? 1 : k, COLUMNS[k][i]) for k = 1:3 for i = 1:4]
     accepted = magnetic = 0
-    for (fields, dt, tolerance) in (AT_REST, IN_FLIGHT)
+    for (fields, dt, drift) in (AT_REST, IN_FLIGHT)
+        # Weighted rings keep their potential, so the next step solves it for a current that the
+        # exchange has rounded. This moves each speed by at most one unit in its last place. All
+        # speeds are below eight and all loads together below 24.
+        tolerance = format == 30 && dt < 1 ? 24 * 8 * eps(4.0) : drift
         st, species = model((; options..., fields..., collision_rng = Xoshiro(4)))
         @test H._sg_checkpoint_schema(st) == format
         @test H._sg_configuration(st).pair_collision_rate == 2.0^90
