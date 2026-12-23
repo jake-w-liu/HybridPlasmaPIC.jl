@@ -1,0 +1,57 @@
+# Published runs of Preisser et al. (2020), "Influence of He++ and shock geometry on interplanetary
+# shocks in the solar wind: 2D hybrid simulations", for the inflow field at 65 degrees to the shock
+# normal. The data (doi:10.5281/zenodo.3697360) are licensed under CC-BY-4.0.
+using Downloads, HDF5, SHA
+
+const _PREISSER_URL = "https://zenodo.org/api/records/3697360/files"
+# SHA-256 of files whose MD5 sums agree with the record.
+const _PREISSER_FILES = (
+    Fig1_65deg_1perc_Bavg_y = "e23bf5829302cf6bc89971e61cf4789b71e1cd7d86e408f285177100ee0daca9",
+    Fig1_65deg_10perc_Bavg_y = "c10dc6fa057caf6d8aebb5edd83ffd3ac504351d66fc909101308649c4f6e944",
+    Fig7_65deg_1perc_na_np = "34ec1bcaaa270873a97b0a221a04f42f2f33447a1b372ca29109ed353e9cb976",
+    Fig7_65deg_10perc_na_np = "1a77fee8178f6e0494f098c2ec5a374b90e3efd5f93f577e112dc6c044fd41b0",
+)
+const _PREISSER_CELL = 0.5 # ion inertial lengths
+const _PREISSER_OUTPUT = 2.5 # inverse gyrofrequencies between two rows, from zero
+
+# The path of a verified file, which is loaded once.
+function _preisser_file(name::Symbol, directory)
+    path, expected = joinpath(directory, "$name.h5"), _PREISSER_FILES[name]
+    check(file) =
+        bytes2hex(open(sha256, file)) == expected ||
+        error("$file does not have the SHA-256 $expected of the published file")
+    if !isfile(path)
+        mkpath(directory)
+        partial = Downloads.download("$_PREISSER_URL/$name.h5/content"; timeout = 600)
+        check(partial)
+        mv(partial, path)
+    end
+    check(path)
+    return path
+end
+
+function _preisser_row(time)
+    row = round(Int, time / _PREISSER_OUTPUT) + 1
+    (row - 1) * _PREISSER_OUTPUT == time || error("no published profile at the time $time")
+    return row
+end
+
+# The mean of |B| over y at the given times, and that of both ion densities at one later time. The
+# published wall is at the largest x. Here it is at zero.
+function _preisser_shock(percent, times, directory)
+    name = "65deg_$(percent)perc"
+    series = "Fig1_$(name)_Bavg_y"
+    B = h5read(_preisser_file(Symbol(series), directory), series)
+    densities = _preisser_file(Symbol("Fig7_$(name)_na_np"), directory)
+    size(B) == (1000, 100) || error("$series has the size $(size(B))")
+    x = ((1:1000) .- 0.5) .* _PREISSER_CELL
+    field(time) = reverse(B[:, _preisser_row(time)])
+    history = [(; time, x, B = field(time)) for time in times]
+    protons, helium = map(("np", "na")) do ion
+        map2d = h5read(densities, "$(name)_$(ion)_box")
+        reverse(vec(sum(map2d; dims = 2)) ./ size(map2d, 2))
+    end
+    # The figure shows the field and the densities at the time 157.5 for 1% and 160 for 10%.
+    late = percent == 1 ? 157.5 : 160.0
+    return (; history, late = (; time = late, x, B = field(late), protons, helium))
+end

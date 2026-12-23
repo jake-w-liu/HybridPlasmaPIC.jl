@@ -1,0 +1,57 @@
+module PreisserShockTests
+using Test
+include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "run.jl"))
+
+# A front with the speed 3/2 that starts at x = 1. The field rises from 1 to 3 within one cell and
+# has a peak of 4 behind it. Both densities follow the field.
+const NODES = collect(0:0.5:80)
+function snapshot(time; speed = 3 / 2)
+    front = 1 + speed * time
+    B = map(x -> x > front + 0.25 ? 1.0 : x > front - 1.75 ? 4.0 : 3.0, NODES)
+    return (; time, x = NODES, B, protons = 2 .* B, helium = B ./ 100)
+end
+synthetic(; changes...) = _oblique_means([snapshot(t; changes...) for t in _OBLIQUE_TIMES])
+
+@testset "The mean profiles of a moving front" begin
+    means = synthetic()
+    # The front is the middle between 1 and 4 on a line between two nodes, which adds up to half of
+    # a cell to its place and nothing to its mean speed.
+    @test means.speed ≈ 3 / 2 atol = 0.05
+    @test means.scatter <= 0.25
+    @test (means.behind, means.peak) == (3, 4)
+    @test means.profiles.B[[1, end]] == [3, 1]
+    @test means.profiles.protons ≈ 2 .* means.profiles.B rtol = 1e-14
+    # A tenth of the rise in every place, and a tenth of the largest value.
+    (; B, helium) = means.profiles
+    @test _oblique_difference(:B, B .+ 0.2, B) ≈ 0.1 rtol = 1e-12
+    @test _oblique_difference(:helium, helium .+ maximum(helium) / 10, helium) ≈ 0.1 rtol = 1e-12
+    @test_throws "leaves the box" synthetic(; speed = 1.9)
+end
+
+@testset "Only the published files are read" begin
+    @test _preisser_row.((0.0, 157.5)) == (1, 64)
+    @test_throws "no published profile" _preisser_row(1.0)
+    mktempdir() do dir
+        write(joinpath(dir, "Fig1_65deg_1perc_Bavg_y.h5"), "another file")
+        @test_throws "does not have the SHA-256" _preisser_shock(1, _OBLIQUE_TIMES, dir)
+    end
+end
+
+@testset "A coarse run completes every check" begin
+    # Far too coarse and noisy for the limits, so only the form of the result is tested.
+    coarse = (; _OBLIQUE_BASE..., cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 25)
+    runs = map(_ -> coarse, _OBLIQUE_RUNS)
+    mktempdir() do dir
+        checks = case_42_preisser2020_oblique_shock(dir; runs, reference = _ -> synthetic())
+        # Three scalars and three profiles against two published runs and in three refinements.
+        @test length(checks) == 5 * 6
+        @test allunique(check.metric for check in checks)
+        @test all(check -> isfinite(check.error), checks)
+        # Equal settings with the same seed give equal results.
+        own = filter(check -> !startswith(check.metric, "published"), checks)
+        @test all(check -> iszero(check.error), own)
+        names = ("42_preisser2020_oblique_shock.csv", "42_preisser2020_oblique_shock_profiles.csv")
+        @test all(isfile(joinpath(dir, name)) for name in names)
+    end
+end
+end

@@ -1,5 +1,5 @@
 # Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 32, 35,
-# 37 and 41.
+# 37, 41 and 42.
 # The test of the plots, plots.jl, needs PlotlySupply and is run by hand.
 using Test
 
@@ -12,6 +12,7 @@ using Test
         "open_hall_shock",
         "parallel_wave_history",
         "peak_frequency",
+        "preisser_shock",
         "reconnection_flux",
         "reference_provenance",
     )
