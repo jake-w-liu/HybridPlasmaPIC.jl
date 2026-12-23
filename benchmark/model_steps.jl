@@ -138,7 +138,12 @@ function implicit_yee()
     electrons = plasma(Val(2), count, lengths; q = -1.0)
     ions = plasma(Val(2), count, lengths; m = 25.0, speed = 0.02, seed = 2)
     grid = YeeGrid(cells, lengths; boundaries = (:periodic, :periodic))
-    st = ImplicitYeeEMPICStepper(grid, [electrons, ions]; c = 4.0)
+    st = ImplicitYeeEMPICStepper(
+        grid,
+        [electrons, ions];
+        c = 4.0,
+        shape = YeeTriangularCloud(0.25),
+    )
     init!(st, [electrons, ions])
     return () -> step!(st, [electrons, ions], 1 / 32), 2count
 end
