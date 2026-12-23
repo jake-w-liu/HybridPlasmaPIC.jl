@@ -88,6 +88,7 @@ These scripts need more than their name:
 | `migration_allocations.jl baseline` | `89657ff2` | `ranks`: 2 |
 | `mixed_hall_projection.jl current` | | `ranks`: 1, 2 or 4 |
 | `mpi_oversubscription.jl LABEL` | | `ranks`: 8; `variables`: `MPIR_CVAR_CH4_PROGRESS_THROTTLE=0` switches the throttle off |
+| `oblique_shock_resistivity.jl 0.02` | | any resistivity |
 | `package_load_memory.jl results` | | |
 | `open_yee_plasma.jl bare`, `open_yee_plasma.jl layer` | | `options`: `--heap-target-increment=1G --gc-sweep-always-full` |
 | `yee_layer_characterization/run.jl normal-base results` | | `options`: `--heap-size-hint=6G`; other [cases](../benchmark/yee_layer_characterization/README.md) |

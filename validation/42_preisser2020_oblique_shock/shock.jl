@@ -22,10 +22,18 @@ const _OBLIQUE_WINDOW = -15.0:0.5:5.0
 
 # The share of He++ in the number density, the markers of both species in a cell of the inflow, and
 # the steps in one inverse gyrofrequency.
-const _OBLIQUE_BASE =
-    (fraction = 0.01, cell = 0.5, width = 16.0, protons = 64, helium = 16, steps = 100)
+const _OBLIQUE_BASE = (
+    fraction = 0.01,
+    cell = 0.5,
+    width = 16.0,
+    protons = 64,
+    helium = 16,
+    steps = 100,
+    resistivity = 0.0,
+)
 
-function _oblique_shock_model((; fraction, cell, width, protons, helium, steps), seed)
+function _oblique_shock_model(setting, seed)
+    (; fraction, cell, width, protons, helium, resistivity) = setting
     (; angle, drift, proton_spread, helium_spread, electron_pressure, length) = _OBLIQUE_SHOCK
     cells = (round(Int, length / cell), round(Int, width / cell))
     op = MixedShockOperators((cells[1] + 1, cells[2]), (length, width))
@@ -54,7 +62,7 @@ function _oblique_shock_model((; fraction, cell, width, protons, helium, steps),
     field = (cosd(angle), sind(angle), 0.0)
     st = OpenHallHybrid(
         op,
-        HybridModel(PolytropicElectrons(electron_pressure, 1.0, 5 / 3)),
+        HybridModel(PolytropicElectrons(electron_pressure, 1.0, 5 / 3); η = resistivity),
         species,
         sources;
         rng = Xoshiro(seed + 1000),
