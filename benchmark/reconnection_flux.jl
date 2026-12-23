@@ -1,5 +1,5 @@
-# What limits the flux law of validation case 32: the reconnected flux of a current sheet for other
-# particle shapes, particle numbers, grids and dissipation.
+# Why validation case 32 has hyperresistivity in every run: the reconnected flux of a current sheet
+# without it, for other particle shapes, particle numbers and terms of Ohm's law.
 #
 #   julia --project=. benchmark/reconnection_flux.jl NAME...
 #
@@ -8,32 +8,17 @@
 using FFTW, HybridPlasmaPIC, Printf, Random
 include(joinpath(@__DIR__, "..", "validation", "32_magnetic_reconnection", "flux_law.jl"))
 
-const LONG = (; shape = PCS(), duration = 16.0)
+const FREE = (; eta_h = 0.0)
+const SHORT = (; FREE..., duration = 8.0)
 const STUDY = (;
-    ideal = (; eta = 0.0),
-    ideal_tsc = (; eta = 0.0, shape = TSC()),
-    ideal_pcs = (; eta = 0.0, shape = PCS()),
-    ideal_pcs_particles = (; eta = 0.0, shape = PCS(), particles_per_cell = 256),
-    ideal_particles = (; eta = 0.0, particles_per_cell = 256),
-    hyper_weak = (; eta = 0.0, eta_h = 1e-4, shape = PCS()),
-    hyper = (; eta = 0.0, eta_h = 1e-3, shape = PCS()),
-    resistive_tsc = (; eta = 0.01, shape = TSC()),
-    resistive_pcs = (; eta = 0.01, shape = PCS()),
-    strong = (; eta = 0.05),
-    strong_pcs = (; eta = 0.05, shape = PCS()),
-    inertial_pcs = (; eta = 0.0, de = 0.3, shape = PCS()),
-    long_resistive = (; LONG..., eta = 0.01),
-    long_ideal = (; LONG..., eta = 0.0),
-    long_inertial = (; LONG..., eta = 0.0, de = 0.3),
-    long_hyper = (; LONG..., eta = 0.0, eta_h = 1e-3),
-    long_hyper_twice = (; LONG..., eta = 0.0, eta_h = 2e-3),
-    long_hyper_resistive = (; LONG..., eta = 0.05, eta_h = 1e-3),
-    long_hyper_resistive_twice = (; LONG..., eta = 0.1, eta_h = 1e-3),
-    long_hyper_resistive_strong = (; LONG..., eta = 0.2, eta_h = 1e-3),
-    long_hyper_inertial = (; LONG..., eta = 0.0, eta_h = 1e-3, de = 0.3),
-    long_hyper_seed = (; LONG..., eta = 0.0, eta_h = 1e-3, seed = 2),
-    long_hyper_particles = (; LONG..., eta = 0.0, eta_h = 1e-3, particles_per_cell = 128),
-    long_hyper_cells = (; LONG..., eta = 0.0, eta_h = 1e-3, cells = (96, 192), dt = 0.005),
+    ideal = FREE,
+    ideal_cic = (; SHORT..., shape = CIC()),
+    ideal_tsc = (; SHORT..., shape = TSC()),
+    ideal_particles = (; SHORT..., particles_per_cell = 256),
+    resistive = (; FREE..., eta = 0.01),
+    inertial = (; FREE..., de = 0.3),
+    weak = (; eta_h = 1e-4),
+    hyperresistive = (;),
 )
 
 for name in ARGS

@@ -23,6 +23,14 @@ include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "flux_law.jl"))
     @test points.j_laplacian ≈ -2δ * (k^2 + q^2)^2 rtol = 3e-3
 end
 
+@testset "The law and the laws that miss a term" begin
+    row(flux, terms...) = (; flux, NamedTuple{_FLUX_TERMS}(terms)...)
+    # The change is -3 at last, and the terms add up to -2.75.
+    errors = _flux_errors([row(1.0, 0.0, 0.0, 0.0), row(-2.0, -4.0, 0.5, 0.75)])
+    @test errors.law == 0.25
+    @test errors.without == (; resistive = 4.25, hyperresistive = 0.25, inertial = 0.5)
+end
+
 @testset "A few steps of a resistive sheet" begin
     p = merge(
         first(_flux_profiles()),

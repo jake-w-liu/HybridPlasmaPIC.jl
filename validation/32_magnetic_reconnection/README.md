@@ -3,7 +3,7 @@
 The `m=1` tearing mode of a periodic double-Harris current sheet, run on the
 2-D hybrid engine. The case checks that the tearing mode grows and that a
 uniform-field control does not. It then compares the reconnected flux with the
-resistivity and electron inertia that alone can change it.
+resistivity, hyperresistivity and electron inertia that alone can change it.
 
 ## Equilibrium
 
@@ -30,30 +30,45 @@ contains the ideal deformation of the sheet, so it does not measure reconnection
 
 With `B_x = ∂_yA` and `B_y = −∂_xA` the flux between the X and the O point is
 `Φ = A(X) − A(O)`. The field in the plane vanishes at both points. The electrons have an
-isotropic pressure, so Ohm's law leaves `E_z = ηJ_z + d_e²∇²E_z` there, and
+isotropic pressure, so Ohm's law leaves `E_z = ηJ_z − η_H∇²J_z + d_e²∇²E_z` there. With
+`Δf = f(X) − f(O)` the flux obeys
 
-    dΦ/dt = −η[J_z(X) − J_z(O)] − d_e²[∇²E_z(X) − ∇²E_z(O)].
+    dΦ/dt = −ηΔJ_z + η_HΔ(∇²J_z) − d_e²Δ(∇²E_z).
 
 [`flux_law.jl`](flux_law.jl) takes `Φ` from the magnetic field alone and integrates the right
-side over the run. The runs use a box of 12.8 by 12.8, `δ = 0.1` and a duration of 8.
+side over the run. The runs use a box of 12.8 by 12.8, `δ = 0.1` and a duration of 16.
 
-| Run | `η` | `d_e` | Changed setting |
-|---|---:|---:|---|
-| `resistive` | 0.01 | 0 | 64×128 cells, 64 particles per cell, `dt = 0.01` |
-| `twice_resistive` | 0.02 | 0 | |
-| `ideal` | 0 | 0 | |
-| `inertial` | 0 | 0.3 | |
-| `resistive_seed` | 0.01 | 0 | other random numbers |
-| `resistive_particles` | 0.01 | 0 | 128 particles per cell |
-| `resistive_cells` | 0.01 | 0 | 96×192 cells, `dt = 0.005` |
+| Run | `η` | `η_H` | `d_e` | Changed setting |
+|---|---:|---:|---:|---|
+| `hyperresistive` | 0 | 0.001 | 0 | 64×128 cells, 64 PCS particles per cell, `dt = 0.01` |
+| `twice_hyperresistive` | 0 | 0.002 | 0 | |
+| `resistive` | 0.1 | 0.001 | 0 | |
+| `twice_resistive` | 0.2 | 0.001 | 0 | |
+| `inertial` | 0 | 0.001 | 0.3 | |
+| `other_seed` | 0 | 0.001 | 0 | other random numbers |
+| `more_particles` | 0 | 0.001 | 0 | 128 particles per cell |
+| `finer_cells` | 0 | 0.001 | 0 | 96×192 cells, `dt = 0.005` |
 
-The limits were set before the first run. They apply to the largest deviation at any time,
-divided by the largest change of `Φ`: 10% for the law in every run except `ideal`, and 20% for
-the three repetitions. The flux of `ideal` may change by at most 10% of the change in
-`resistive`. The energy of particles, field and electron pressure plus the Ohmic heat may drift by
-at most 10% of the magnetic energy that `resistive` exchanges. The inertial run has no energy
-check, because [the model](../../src/diagnostics/conservation.jl) keeps only the leading term of the
-electron inertia.
+**Limits.** They apply to the largest deviation at any time, divided by the largest change of `Φ`:
+
+- The law must hold to 10% in every run.
+- The law without the term that a run is about must miss by at least 20%. The runs therefore
+  tell the three mechanisms apart.
+- The three repetitions must agree with `hyperresistive` to 20%.
+- The energy of particles, field and electron pressure plus the Ohmic and hyperresistive heat may
+  drift by at most 10% of the magnetic energy that `hyperresistive` exchanges. The inertial run
+  has no energy check, because [the model](../../src/diagnostics/conservation.jl) keeps only the
+  leading term of the electron inertia.
+
+The limits of 10% and 20% were set before the first run of this case.
+
+**Why every run has hyperresistivity.** The first design had `η_H = 0` and demanded that the flux
+of a run without resistivity stays frozen. That cannot be tested on a grid. The sheet
+thins until it is as thin as the cells, and there the grid itself reconnects the flux. With PCS
+particles the flux then changed by 0.05 until `t = 8` and by 0.64 until `t = 16` without any
+physical term. A hyperresistivity of 0.001 stops the thinning. In a study with
+[`benchmark/reconnection_flux.jl`](../../benchmark/reconnection_flux.jl) the law then missed the flux by
+at most 0.009, while the flux changed by 0.13 to 0.42.
 
 ## Threshold (analytic)
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env julia
 #
 # Magnetic reconnection: the tearing mode of a Harris current sheet, driven in the 2-D
-# hybrid model. Its field lines break only through resistivity or electron inertia, and
-# flux_law.jl compares the reconnected flux with both. A periodic double-Harris
+# hybrid model. Its field lines break only through resistivity, hyperresistivity or electron
+# inertia, and flux_law.jl compares the reconnected flux with all three. A periodic double-Harris
 # equilibrium (B_x(y)=B0[tanh((y-y1)/λ)-tanh((y-y2)/λ)-1], pressure-balanced Harris
 # density carried by per-particle weights, sheet current carried by the electron fluid)
 # is perturbed with a divergence-free flux-function seed. The mode is followed by the
@@ -90,7 +90,7 @@ end
 VALIDATION_CASE = ValidationCase(
     id = "32_magnetic_reconnection",
     default = false,
-    description = "Harris-sheet reconnection on the 2-D hybrid engine: tearing mode, and reconnected flux from resistivity and electron inertia.",
+    description = "Harris-sheet reconnection on the 2-D hybrid engine: tearing mode, and reconnected flux from resistivity, hyperresistivity and electron inertia.",
     runner = case_32_magnetic_reconnection,
 )
 

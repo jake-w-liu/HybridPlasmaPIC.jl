@@ -76,7 +76,7 @@ are not touched.
 | `29_firehose_instability` | anisotropic hybrid ions | unstable/stable threshold; growth rate, frequency and ion response of single waves against the kinetic dispersion relation | all |
 | `30_ion_cyclotron_instability` | anisotropic hybrid ions | ion-cyclotron threshold; the same comparison of single waves with the kinetic dispersion relation | all |
 | `31_weibel_instability` | counterstreaming electromagnetic PIC | field-energy growth versus a nonstreaming control | all |
-| `32_magnetic_reconnection` | hybrid Harris sheet | mode growth versus a uniform-field control; reconnected flux against the resistive and inertial terms of Ohm's law at the X and O points | all |
+| `32_magnetic_reconnection` | hybrid Harris sheet | mode growth versus a uniform-field control; reconnected flux against the resistive, hyperresistive and inertial terms of Ohm's law at the X and O points | all |
 | `33_raycon_paper_validation` | ray propagation and mode conversion | exact Tracy identities and figure-derived Jaun targets | all |
 | `34_production_parallel_dispersion` | evolved cold parallel hybrid/Hall waves | independent continuum/discrete equations, signed frequency/rate fits and refinement | all |
 | `35_production_oblique_hall` | evolved oblique periodic Hall-MHD waves | independent fluid branches, signed complex-history frequency/rate fits and fourth-order time refinement | all |

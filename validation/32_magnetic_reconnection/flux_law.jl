@@ -12,11 +12,13 @@
 #
 # Φ comes from the magnetic field alone, and the right side from the current and Ez. The integral
 # of -[Ez(X) - Ez(O)] is kept as well. What it has beyond the right side comes from the grid.
+# Without the hyperresistivity ηH the sheet thins to the grid scale, and there the grid changes Φ.
 
 const _FLUX_REFINEMENT = 4 # Points of the fine mesh per cell
 
 # These limits were set before the first run.
-const _FLUX_LIMITS = (law = 0.1, ideal = 0.1, repeat = 0.2, energy = 0.1)
+const _FLUX_LIMITS = (law = 0.1, repeat = 0.2, energy = 0.1)
+const _FLUX_TERMS = (:resistive, :hyperresistive, :inertial)
 
 struct _FluxMesh
     kx::Vector{Float64}
@@ -158,106 +160,124 @@ end
 
 function _flux_profiles()
     base = (;
-        name = "resistive",
-        eta = 0.01,
-        eta_h = 0.0,
+        name = "hyperresistive",
+        term = :hyperresistive, # The law must fail without this term.
+        eta = 0.0,
+        eta_h = 1e-3,
         de = 0.0,
-        shape = CIC(),
+        shape = PCS(),
         cells = (64, 128),
         particles_per_cell = 64,
         dt = 0.01,
-        duration = 8.0,
+        duration = 16.0,
         seed = 1,
     )
-    return (
+    return [
         base,
-        merge(base, (; name = "twice_resistive", eta = 0.02)),
-        merge(base, (; name = "ideal", eta = 0.0)),
-        merge(base, (; name = "inertial", eta = 0.0, de = 0.3)),
-        merge(base, (; name = "resistive_seed", seed = 2)),
-        merge(base, (; name = "resistive_particles", particles_per_cell = 128)),
-        merge(
-            base,
-            (; name = "resistive_cells", cells = (96, 192), particles_per_cell = 28, dt = 0.005),
-        ),
+        merge(base, (; name = "twice_hyperresistive", eta_h = 2e-3)),
+        merge(base, (; name = "resistive", term = :resistive, eta = 0.1)),
+        merge(base, (; name = "twice_resistive", term = :resistive, eta = 0.2)),
+        merge(base, (; name = "inertial", term = :inertial, de = 0.3)),
+        merge(base, (; name = "other_seed", seed = 2)),
+        merge(base, (; name = "more_particles", particles_per_cell = 128)),
+        merge(base, (; name = "finer_cells", cells = (96, 192), dt = 0.005)),
+    ]
+end
+
+# The largest deviation of the flux from the law at any time, and the same for the laws that miss
+# one term.
+function _flux_errors(rows)
+    opening = first(rows).flux
+    error(terms) = maximum(rows) do row
+        return abs(row.flux - opening - sum(term -> row[term], terms))
+    end
+    missing_one = map(term -> error(filter(!=(term), _FLUX_TERMS)), _FLUX_TERMS)
+    return (; law = error(_FLUX_TERMS), without = NamedTuple{_FLUX_TERMS}(missing_one))
+end
+
+function _flux_totals(p, history)
+    opening, closing = first(history.rows), last(history.rows)
+    errors = _flux_errors(history.rows)
+    gain(key) = getproperty(history.last_energy, key) - getproperty(history.first_energy, key)
+    return (;
+        p.name,
+        p.eta,
+        p.eta_h,
+        p.de,
+        cells_x = p.cells[1],
+        cells_y = p.cells[2],
+        p.particles_per_cell,
+        p.dt,
+        p.seed,
+        history.subcycles,
+        opening_flux = opening.flux,
+        closing_flux = closing.flux,
+        largest_change = maximum(row -> abs(row.flux - opening.flux), history.rows),
+        law_error = errors.law,
+        error_without_resistive = errors.without.resistive,
+        error_without_hyperresistive = errors.without.hyperresistive,
+        error_without_inertial = errors.without.inertial,
+        closing.resistive,
+        closing.hyperresistive,
+        closing.inertial,
+        closing.electric_part,
+        closing.power_ratio,
+        magnetic = gain(:magnetic),
+        kinetic = gain(:kinetic),
+        electron_internal = gain(:electron_internal),
+        electron_inertia = gain(:electron_inertia),
+        closing.ohmic,
+        total = gain(:total),
     )
 end
 
 """
     _flux_law_rows(artifact_dir, id)
 
-Run the sheet with and without resistivity and electron inertia and return the rows of the checks.
-Histories are written as `<id>_flux_<name>.csv` and the totals as `<id>_flux_totals.csv`.
+Run the sheet with resistivity, hyperresistivity and electron inertia and return the rows of the
+checks. Histories are written as `<id>_flux_<name>.csv` and the totals as `<id>_flux_totals.csv`.
 """
 function _flux_law_rows(artifact_dir, id)
-    limits, totals = _FLUX_LIMITS, NamedTuple[]
-    changes = Dict{String,Vector{Float64}}() # Change of the flux every 0.01
-    for p in _flux_profiles()
-        history = _flux_history(p)
+    limits, profiles = _FLUX_LIMITS, _flux_profiles()
+    # The runs go side by side, and the longest one starts first.
+    FFTW.set_num_threads(1)
+    work(p) = prod(p.cells) * p.particles_per_cell / p.dt
+    histories = Vector{Any}(undef, length(profiles))
+    Threads.@threads :greedy for k in sortperm(profiles; by = work, rev = true)
+        p, history = profiles[k], _flux_history(profiles[k])
         path = joinpath(artifact_dir, "$(id)_flux_$(p.name).csv")
         _write_csv(path, keys(first(history.rows)), history.rows)
-        opening, closing = first(history.rows), last(history.rows)
-        change = [row.flux - opening.flux for row in history.rows]
-        law_error = maximum(
-            abs(value - row.resistive - row.hyperresistive - row.inertial) for
-            (value, row) in zip(change, history.rows)
-        )
-        changes[p.name] = change[1:round(Int, 0.01 / p.dt):end]
-        gain(key) = getproperty(history.last_energy, key) - getproperty(history.first_energy, key)
-        push!(
-            totals,
-            (;
-                p.name,
-                p.eta,
-                p.de,
-                cells_x = p.cells[1],
-                cells_y = p.cells[2],
-                p.particles_per_cell,
-                p.dt,
-                p.seed,
-                history.subcycles,
-                opening_flux = opening.flux,
-                closing_flux = closing.flux,
-                largest_change = maximum(abs, change),
-                law_error,
-                closing.resistive,
-                closing.hyperresistive,
-                closing.inertial,
-                closing.electric_part,
-                closing.power_ratio,
-                magnetic = gain(:magnetic),
-                kinetic = gain(:kinetic),
-                electron_internal = gain(:electron_internal),
-                electron_inertia = gain(:electron_inertia),
-                closing.ohmic,
-                total = gain(:total),
-            ),
-        )
-        _write_csv(joinpath(artifact_dir, "$(id)_flux_totals.csv"), keys(first(totals)), totals)
+        histories[k] = history
+        println("finished the run ", p.name)
     end
-    total_of(name) = totals[findfirst(row -> row.name == name, totals)]
-    resistive = total_of("resistive")
-    rows = Tuple[]
-    # The errors are the largest ones of the whole history.
-    for row in totals
-        row.name == "ideal" && continue
+    totals = map(_flux_totals, profiles, histories)
+    _write_csv(joinpath(artifact_dir, "$(id)_flux_totals.csv"), keys(first(totals)), totals)
+    # Change of the flux every 0.01
+    changes = Dict(
+        p.name => [row.flux - first(h.rows).flux for row in h.rows[1:round(Int, 0.01 / p.dt):end]]
+        for (p, h) in zip(profiles, histories)
+    )
+    reference, rows = first(totals), Tuple[]
+    for (p, row) in zip(profiles, totals)
         error = row.law_error / row.largest_change
         push!(rows, ("$(row.name)_flux_law", row.law_error, 0.0, "relative", error, limits.law))
+        # A law without the term that the run is about must miss twice the limit.
+        wrong = row[Symbol(:error_without_, p.term)] / row.largest_change
+        least = 2 * limits.law
+        name = "$(row.name)_law_without_$(p.term)_term_fails"
+        push!(rows, (name, wrong, least, "margin", max(0.0, least - wrong), 0.0))
     end
-    for name in ("resistive_seed", "resistive_particles", "resistive_cells")
-        difference = maximum(abs, changes[name] - changes["resistive"])
-        error = difference / resistive.largest_change
+    for name in ("other_seed", "more_particles", "finer_cells")
+        difference = maximum(abs, changes[name] - changes[reference.name])
+        error = difference / reference.largest_change
         push!(rows, ("$(name)_change", difference, 0.0, "relative", error, limits.repeat))
     end
-    # Without resistivity and inertia the flux is frozen, whatever the waves do.
-    ideal = total_of("ideal").largest_change / resistive.largest_change
-    push!(rows, ("ideal_flux_is_frozen", ideal, 0.0, "absolute", ideal, limits.ideal))
     # The energy that leaves the magnetic field must appear in the ions, in the pressure of the
     # electrons and in their Ohmic heat. This balance does not hold with electron inertia, because
     # the model keeps only the leading inertial term.
     for row in totals
         row.de > 0 && continue
-        error = abs(row.total + row.ohmic) / abs(resistive.magnetic)
+        error = abs(row.total + row.ohmic) / abs(reference.magnetic)
         push!(rows, ("$(row.name)_energy", row.total, -row.ohmic, "relative", error, limits.energy))
     end
     return rows
