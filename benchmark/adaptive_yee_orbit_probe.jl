@@ -38,7 +38,7 @@ function probe(name, scaled, dt)
     H._ayhy_each_nodal_volume((leaf, node, weight) -> volumes[node] += weight, coupling)
     println((; name, dt, volumes = extrema(Float64, volumes)))
     entropy = [Q(8 + mod(i, 8), 4) * (scaled ? 8v : 1) for (i, v) in enumerate(volumes)]
-    operator = AdaptiveYeeHallInduction(coupling)
+    operator = AdaptiveYeeHallInduction{Float64}(coupling)
     for outer in (1, 2, 3, 4, 60)
         empty!(LOG)
         try
