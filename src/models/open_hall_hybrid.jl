@@ -2359,6 +2359,9 @@ A signed `ion_sheath_potential` can turn ions before collection at each x face.
 It prescribes the material-minus-plasma potential. Active sheath faces need
 zero represented injection and keep their material impact energy and sheath
 work separate from the plasma-side loss receipts.
+`targets` are the `(By, Bz)` of each face and `sat_speeds` the strengths of the penalty that
+pulls the field to them. A face where plasma enters at the speed V needs a strength of at least
+V/2, or waves grow there. The default strength is the mean inward drift of the sources.
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. On singleton transverse axes,
 positive `HybridModel.de2` or `HybridModel.η` enables axial current inertia
@@ -2429,8 +2432,8 @@ function OpenHallHybrid(
     max_particles,
     max_draws,
     namespaces = collect(0:(length(species)-1)),
-    targets = ((zero(T), zero(T)), (zero(T), zero(T))),
-    sat_speeds = (zero(T), zero(T)),
+    targets = nothing,
+    sat_speeds = nothing,
     shape::ShapeFunction = CIC(),
     ion_boundary = (:absorbing, :absorbing),
     max_ion_wall_contacts = _OPEN_HALL_DEFAULT_PARTIAL_CONTACT_LIMIT,
@@ -2485,8 +2488,6 @@ function OpenHallHybrid(
         )
     length(sources) == length(species) && all(s -> s isa NTuple{2,OpenHallReservoir{T}}, sources) ||
         throw(ArgumentError("open Hall requires one fixed same-precision source pair per species"))
-    _open_hall_sat_parameters(T, targets, sat_speeds)
-    inertia = _open_hall_make_inertia(op, physics, sat_speeds)
     length(namespaces) == length(species) ||
         throw(DimensionMismatch("open Hall namespace count differs"))
     ids = UInt64[_particle_species(s) for s in namespaces]
@@ -2505,6 +2506,14 @@ function OpenHallHybrid(
         throw(ArgumentError("open Hall initial population exceeds max_particles"))
     records = NTuple{2,OpenHallReservoir{T}}[pair for pair in sources]
     fluxes = NTuple{2,T}[map(_open_hall_source, pair) for pair in records]
+    # Without a supplied field, the targets also give the field.
+    aims = targets === nothing && B === nothing ? ntuple(_ -> (zero(T), zero(T)), 2) : targets
+    axial =
+        !iszero(_open_hall_inertia_coefficient(physics, T)) ||
+        !iszero(_open_hall_resistivity(physics, T))
+    face_targets, face_speeds =
+        _open_hall_face_penalty(T, aims, sat_speeds, first.(scalars), records, axial)
+    inertia = _open_hall_make_inertia(op, physics, face_speeds)
     walls = _open_hall_ion_boundary(
         ion_boundary,
         T,
@@ -2546,7 +2555,10 @@ function OpenHallHybrid(
             fraction = Q(op.coordinates[1][I[1]]) / Q(op.L[1])
             fields.B[c][I] =
                 c == 1 ? zero(T) :
-                _from_exact(T, (1 - fraction) * Q(targets[1][c-1]) + fraction * Q(targets[2][c-1]))
+                _from_exact(
+                    T,
+                    (1 - fraction) * Q(face_targets[1][c-1]) + fraction * Q(face_targets[2][c-1]),
+                )
         end
     else
         B isa NTuple{3,Array{T,D}} ||
@@ -2565,8 +2577,8 @@ function OpenHallHybrid(
             scalars,
             ids,
             records,
-            targets,
-            sat_speeds,
+            face_targets,
+            face_speeds,
             controls,
             shape,
             thermal,
@@ -2586,8 +2598,8 @@ function OpenHallHybrid(
             ids::Vector{UInt64},
             records::Vector{NTuple{2,OpenHallReservoir{T}}},
             fluxes::Vector{NTuple{2,T}},
-            targets::NTuple{2,NTuple{2,T}},
-            sat_speeds::NTuple{2,T},
+            face_targets,
+            face_speeds,
             controls,
             configuration,
         ),
@@ -3448,6 +3460,35 @@ function _open_hall_sat_parameters(::Type{T}, targets, speeds) where {T}
         ),
     )
     return targets, speeds
+end
+
+# Targets and speeds of the magnetic penalty -s*(b - target)/H at both x faces. An inflow of the
+# speed V feeds the energy V*b^2/2 of a disturbance b into the domain, and the penalty removes
+# s*b^2. The energy stays bounded for s >= V/2. Without given speeds, s = V, the mean speed at which
+# the sources move charge into the domain. Axial induction has no penalty.
+function _open_hall_face_penalty(::Type{T}, targets, speeds, charges, sources, axial) where {T}
+    none = (zero(T), zero(T))
+    if speeds === nothing
+        speeds = axial || sources === nothing ? none : _open_hall_inflow(T, charges, sources)
+        targets === nothing &&
+            any(!iszero, speeds) &&
+            throw(ArgumentError("open Hall inflow into a supplied field needs magnetic targets"))
+    end
+    return _open_hall_sat_parameters(T, targets === nothing ? (none, none) : targets, speeds)
+end
+
+# Mean normal drift of the sources at each face, weighted by charge, or zero for an outflow.
+function _open_hall_inflow(::Type{T}, charges, sources) where {T}
+    Q = _exact_rational
+    return ntuple(Val(2)) do side
+        density = flow = zero(_OpenHallQ)
+        for (q, pair) in zip(charges, sources)
+            source = pair[side]
+            density += Q(q) * Q(source.density)
+            flow += Q(q) * Q(source.density) * Q(source.drift)
+        end
+        return flow > 0 ? _from_exact(T, flow / density) : zero(T)
+    end
 end
 
 # -speed*(B - target)/H, rounded once from its exact value.

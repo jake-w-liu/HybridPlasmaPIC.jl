@@ -45,7 +45,10 @@ model = OpenHallHybrid(op, physics, species, sources;
   fraction independently for the two ion faces. Reflecting faces require
   zero represented source flux.
 - `targets`: two constant tangential B targets; `sat_speeds`: nonnegative SAT
-  face coefficients. The default B seed is the exact convex interpolation
+  face coefficients. By default each coefficient is the mean inward drift of the
+  sources at its face, or zero for an outflow; see
+  [the magnetic penalty](#the-magnetic-penalty-at-an-inflow). An inflow into a
+  supplied `B` needs `targets`. The default B seed is the exact convex interpolation
   between the targets with Bx = 0. A supplied `B` is copied and must pass the
   direct constraints at `init!`; it is never silently projected.
 - `shape`: `CIC()` (default), `TSC()` or `PCS()`. Moments
@@ -108,12 +111,44 @@ Moments divide the exact shape-weighted charge and momentum by
 `H[ix] * prod(dx_transverse)`. Every node needs finite n, momentum and ui and
 `n >= nfloor`; there is no clipping.
 
+## The magnetic penalty at an inflow
+
+At a face where plasma enters with the speed `V`, a disturbance `b` of the tangential
+field gains the energy `V b²/2` per area and time. The penalty with the coefficient `s`
+removes `s b²`. The energy of small waves on a uniform plasma therefore stays bounded for
+`s ≥ V/2`. With a smaller coefficient, waves can grow at the face without limit.
+
+`benchmark/open_hall_waves.jl` compares the model with a separate solution of the linear
+equations for a uniform field `By = 1` between two open faces. All 28 settings agree within
+2e-4 in [this run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653).
+Time is in inverse ion gyrofrequencies, and `ky` is the wave number along the face.
+
+| `V` | `ky` | growth rate at `s = 0` | at `0.45 V` | at `V/2` | at `V` |
+|---:|---:|---:|---:|---:|---:|
+| 1.5 | 0.5 | 0.351 | 0.0074 | none | none |
+| 1.5 | 1 | 0.122 | 0.0047 | none | none |
+
+The default `s = V` is twice the limit. A smaller coefficient can be set explicitly, for
+example where the field at the face is zero.
+
+A face also reflects waves that arrive from inside. Without a flow, a whistler packet with
+the wave numbers `(kx, ky)` returns with this part of its energy:
+
+| `(kx, ky)` | `s = 0` | `s = 0.5` | `s = 2` |
+|---|---:|---:|---:|
+| (1, 1) | 1.00 | 0.59 | 0.75 |
+| (1, 0.5) | 1.00 | 0.59 | 0.82 |
+| (2, 1) | 1.00 | 0.52 | 0.72 |
+
+No coefficient makes the face transparent, so waves must be damped before they reach it, or
+the run must end before they return.
+
 ## Axial electron current inertia
 
 Set `HybridModel(IsothermalElectrons(Te); de2=...)` with a positive resolved
 coefficient in grid precision. Use a D2 or D3 mixed grid with singleton
-transverse axes, stored `Bx = 0` at every node, and
-`sat_speeds = (zero(T), zero(T))` in the grid precision `T`.
+transverse axes and stored `Bx = 0` at every node. This policy has no magnetic
+penalty, so `sat_speeds` must stay unset or zero.
 Magnetic targets still seed the default field.
 The ion face laws and particle reservoirs retain their own settings.
 

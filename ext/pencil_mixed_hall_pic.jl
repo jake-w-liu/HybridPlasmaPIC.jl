@@ -246,8 +246,8 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
     shape = HybridPlasmaPIC.CIC(),
     pressure = nothing,
     electron_inflow_pressure = nothing,
-    targets = ((zero(T), zero(T)), (zero(T), zero(T))),
-    sat_speeds = (zero(T), zero(T)),
+    targets = nothing,
+    sat_speeds = nothing,
     electron_conductivity = nothing,
     electron_thermal_bath = nothing,
     electron_outward_heat_flux = nothing,
@@ -336,16 +336,6 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         HybridPlasmaPIC._from_exact(T, controls.state_rtol),
         HybridPlasmaPIC._from_exact(T, controls.state_atol),
     )
-    work = HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
-        op;
-        targets,
-        sat_speeds,
-        electron_inflow_pressure,
-        electron_conductivity,
-        electron_thermal_bath,
-        electron_outward_heat_flux,
-        electron_temperature_relaxation,
-    )
     layout = _mixed_pencil_particle_layout(op)
     particles = _mixed_pencil_migrate_particles(op, species, layout)
     reservoir = _mixed_pencil_reservoir_configuration(
@@ -361,6 +351,26 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         ion_boundary = walls,
     )
     reservoir_phase = _mixed_pencil_reservoir_initial(reservoir, particles, op)
+    face_targets, face_speeds = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+        HybridPlasmaPIC._open_hall_face_penalty(
+            T,
+            targets,
+            sat_speeds,
+            [ps.q for ps in particles],
+            reservoir === nothing ? nothing : reservoir.sources,
+            false,
+        )
+    end
+    work = HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
+        op;
+        targets = face_targets,
+        sat_speeds = face_speeds,
+        electron_inflow_pressure,
+        electron_conductivity,
+        electron_thermal_bath,
+        electron_outward_heat_flux,
+        electron_temperature_relaxation,
+    )
     moments = _mixed_pencil_pic_moments(op, particles, layout, floor; shape)
     B_owned, pe_owned = HybridPlasmaPIC._mpi_collective_stage(
         op.comm,

@@ -66,6 +66,7 @@ function free((; sources, options); ions = bounded_plasma(BOX), others...)
         sources,
         reservoir_seed = SEED,
         namespaces = (0, 7),
+        sat_speeds = (0.0, 0.0), # There is no field, and the sources are very fast.
         options...,
         others...,
     )

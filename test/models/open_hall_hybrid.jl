@@ -328,6 +328,29 @@ end
     @test_throws "require positive represented density" terms(0 * n)
 end
 
+@testset "The penalty at a face bounds the energy that an inflow brings" begin
+    # The charges 2 and 1 enter with the densities 5/4 and 1/2 and the drifts 1/2 and 0.
+    st, _ = model(; sat_speeds = nothing)
+    @test st.sat_speeds == (5 / 12, 0.0)
+    unseeded, _ = model(; targets = nothing, sat_speeds = nothing, B = nothing)
+    @test unseeded.sat_speeds == st.sat_speeds
+    # Uniform plasma moves the field energy at its own speed. The Hall force does no work.
+    op, V = MixedShockOperators((5, 4), LENGTHS), 3 / 4
+    waves = (zeros(5, 4), [cos(i * j) for i = 1:5, j = 1:4], [sin(i + 2j^2) for i = 1:5, j = 1:4])
+    B, rate = map(similar, waves), map(similar, waves)
+    project_mixed_field!(B, waves, op, MixedHallProjectionWorkspace(op))
+    zero_field = ((0.0, 0.0), (0.0, 0.0))
+    st, _ = model(; op, B, targets = zero_field, sat_speeds = (V / 2, 0.0))
+    flow = (fill(V, 5, 4), zeros(5, 4), zeros(5, 4))
+    none = (nothing, nothing, nothing, nothing)
+    power = H._open_hall_rate!(st, rate, B, ones(5, 4), flow, none...)
+    # The cells across have the size 2.
+    entering, leaving = [V * sum(c -> sum(abs2, B[c][i, :]), 2:3) for i in (1, 5)]
+    @test Float64(power.raw) ≈ entering - leaving rtol = 1e-12
+    @test Float64(power.sat) ≈ -entering rtol = 1e-12
+    @test Float64(power.total) ≈ -leaving rtol = 1e-12
+end
+
 @testset "Without a seed the magnetic field joins both targets linearly" begin
     # The spacings 2/3 and 8/3 are rounded, so the cells do not fill the domain exactly.
     st, _ = ready(; op = MixedShockOperators((4, 3), LENGTHS), B = nothing)
@@ -580,6 +603,7 @@ end
         "same-grid-precision Vector-backed" => () -> model(; species = light),
         "one fixed same-precision source pair" => () -> model(; sources = closed),
         "tangent targets/speeds" => () -> model(; sat_speeds = (-1.0, 0.0)),
+        "needs magnetic targets" => () -> model(; targets = nothing, sat_speeds = nothing),
         "namespace count differs" => () -> model(; namespaces = [3]),
         "distinct species namespaces" => () -> model(; namespaces = [3, 3]),
         "positive original ion charge" => () -> model(; species = negative),

@@ -46,7 +46,11 @@ Keywords:
 
 - `pressure` and `electron_inflow_pressure`: positive pressure pencil and
   face pair for `EvolvingElectrons`.
-- `targets`, `sat_speeds`, `electron_conductivity`, `electron_thermal_bath`,
+- `targets`, `sat_speeds`: magnetic targets and penalty coefficients of both faces. By default
+  a coefficient is the mean inward drift of the `sources` at its face, and an inflow needs
+  `targets`; see
+  [the magnetic penalty](OPEN_HALL_HYBRID.md#the-magnetic-penalty-at-an-inflow).
+- `electron_conductivity`, `electron_thermal_bath`,
   `electron_outward_heat_flux`: as in the
   [fixed-moment API](DISTRIBUTED_MIXED_HALL_OPERATORS.md#coupled-scalar-electron-pressure).
 - `electron_temperature_relaxation` sets a volumetric thermostat for

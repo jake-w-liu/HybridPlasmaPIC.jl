@@ -55,7 +55,8 @@ const SHEATH = (law = :sheath, temperature = (8, 1 / 4, 1 / 2), wall_potential =
 const RELATIVISTIC = (law = :thermal, temperature = 1 / 2)
 const WARM = mixed(RELATIVISTIC, :specular; wall_seed = 5)
 const MIRROR = (particle_boundary = :specular,)
-const PASSIVE = (; MIRROR..., normal_restitution = (3 / 4, 1 / 2))
+const LOSS = (2 / 3, 1 / 2)
+const PASSIVE = (; MIRROR..., normal_restitution = LOSS)
 const THRICE = (; max_wall_contacts = 3)
 const LAYERED = (; conductive_layer = LAYER)
 const LIGHTLIKE = (; relativistic = true)
@@ -64,20 +65,15 @@ const ROUGH = mixed(restitution(3 / 4; tangential = 1 / 3), restitution(1 / 2))
 # Particles, options, number of contacts and law. Drawn velocities have no law here.
 const WALLS = (
     mirror = (slow, MIRROR, 3, reflect((1, 1))),
-    passive = (slow, PASSIVE, 3, reflect((3 / 4, 1 / 2))),
+    passive = (slow, PASSIVE, 3, reflect(LOSS)),
     mirror_often = (quick, (; MIRROR..., THRICE..., LAYERED...), 5, reflect((1, 1))),
-    passive_often = (quick, (; PASSIVE..., THRICE...), 3, reflect((3 / 4, 1 / 2))),
+    passive_often = (quick, (; PASSIVE..., THRICE...), 3, reflect(LOSS)),
     rough = (quick, (; ROUGH..., THRICE..., LAYERED...), 3, reflect((3 / 4, 1 / 2), (1 / 3, 1))),
     hot = (slow, drawing(HOT, :specular), 3, nothing),
     moving = (slow, drawing(MOVING, HOT), 3, nothing),
     sheath = (slow, drawing(SHEATH, SHEATH), 3, nothing),
     fast_mirror = (near_light, (; MIRROR..., LIGHTLIKE...), 2, reflect((1, 1))),
-    fast_passive = (
-        near_light,
-        (; PASSIVE..., LIGHTLIKE..., LAYERED...),
-        2,
-        shrink((3 / 4, 1 / 2)),
-    ),
+    fast_passive = (near_light, (; PASSIVE..., LIGHTLIKE..., LAYERED...), 2, shrink(LOSS)),
     fast_hot = (near_light, (; WARM..., LIGHTLIKE...), 2, nothing),
 )
 
@@ -126,13 +122,12 @@ end
         @test wall.wall_work == (0, 0)
     end
     name === :sheath && check_sheath(st, species)
+    # The number 2 / 3 uses all its digits, so its product with a velocity has to be rounded.
+    name === :passive && @test !iszero(wall.velocity_rounding_work[1])
     name === :fast_hot && @test [c.law for c in wall.contacts] == [:thermal, :specular]
     # The fields of the first step now act on the particles, too.
     law === nothing && continue
     _, d = check_step(st, species, DT; turn)
-    # Both particles meet the left wall again. Three quarters of their velocities, which now have
-    # many digits, are not numbers of the grid precision.
-    name === :passive_often && @test !iszero(d.specular_wall.velocity_rounding_work[1])
 end
 
 "The largest distance between the values and a uniform distribution, in units of its scatter."

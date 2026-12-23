@@ -881,6 +881,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The open Hall models, serial and distributed, choose the magnetic penalty at an inflow
+  themselves. `sat_speeds` was zero by default, and waves then grew at a face where plasma enters.
+  The default is now the mean inward drift of the sources, and an inflow into a supplied field needs
+  `targets`. An explicit `sat_speeds` works as before.
 - A step of the serial hybrid model with spectral heat conduction is 70 to 210 times faster. Its
   conduction now starts from temperature differences that are rounded once, so results differ in
   the last digits, and checkpoints with the earlier `conduction_preparation` are refused.
