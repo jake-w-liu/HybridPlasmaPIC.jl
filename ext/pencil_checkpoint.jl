@@ -351,7 +351,7 @@ Base.@nospecializeinfer function _pencil_checkpoint_rank_fields(
     _pencil_checkpoint_keys(state.fields, keys(live), label)
     for (name, field) in pairs(live)
         saved = getproperty(state.fields, name)
-        saved isa (field isa Tuple ? NTuple{3,Array{T,3}} : Array{T,3}) ||
+        saved isa (field isa Tuple ? NTuple{length(field),Array{T,3}} : Array{T,3}) ||
             throw(ArgumentError("$label checkpoint requires ordinary Array fields"))
         for array in (saved isa Tuple ? saved : (saved,))
             size(array) == layout.parent_size ||

@@ -39,10 +39,29 @@ const STEPS = ((2.0^-24, 1), (1 / 16, 3), (1 / 32, 2), (1 / 16, 3)) # (dt, NB)
 function initial_rates(hybrid, species)
     (; n, ui, J, pe) = hybrid.fields
     flow = ntuple(c -> ui[c] .- J[c] ./ n, 3)
+    # The electrons pull on a species with the density r and the flux F of its charge q. The force
+    # is -k*q*(F - r*flow), where k = eta*n^2/sum(q*r). E gives back the sum of these forces.
+    deposit(ps, values) = deposit_scalar!(zeros(N), ps, values, CELLS, hybrid.shape)
+    charges = [ps.q / prod(CELLS.dx) .* ps.weight for ps in species]
+    r = map(deposit, species, charges)
+    F = [map(v -> deposit(ps, charge .* v), ps.v) for (ps, charge) in zip(species, charges)]
+    k = hybrid.model.η .* n .^ 2 ./ sum(ps.q .* r for (ps, r) in zip(species, r))
+    slips = [map((F, u) -> F .- r .* u, F, flow) for (r, F) in zip(r, F)]
+    drags = [map(slip -> k .* ps.q .* slip, slips) for (ps, slips) in zip(species, slips)]
+    field = [sum(drag -> drag[c], drags) ./ n for c = 1:3]
+    heat = drawn = 0.0
+    for I in CartesianIndices(N)
+        drawn += sum(c -> J[c][I] * field[c][I], 1:3)
+        for (r, drag, slip) in zip(r, drags, slips)
+            r[I] > 0 && (heat += sum(c -> drag[c][I] * slip[c][I], 1:3) / r[I])
+        end
+    end
     limited = hybrid.model.closure isa FieldAlignedFluxLimitedConductingElectrons
     return (
         compression_work = -prod(CELLS.dx) * sum(pe .* divergence!(zeros(N), flow, CELLS)),
-        joule_heating = prod(CELLS.dx) * hybrid.model.η * sum(j -> sum(abs2, j), J),
+        joule_heating = prod(CELLS.dx) * heat,
+        magnetic_joule_work = -prod(CELLS.dx) * drawn,
+        ion_friction_work = prod(CELLS.dx) * (drawn - heat),
         conductive_entropy = limited ?
                              electron_conduction_diagnostics(hybrid, species).entropy_rate : 0,
     )

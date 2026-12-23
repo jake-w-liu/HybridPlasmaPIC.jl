@@ -23,7 +23,13 @@ mutable struct _PencilCGLPressure{R} <: _PencilElectronPressure
     const history::Base.RefValue{Union{Nothing,_PencilCGLHistory}}
 end
 
-function _pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.EvolvingCGLElectrons, η, ::Nothing)
+function _pencil_hybrid_pressure_workspace(
+    g,
+    ::HybridPlasmaPIC.EvolvingCGLElectrons,
+    η,
+    ::Nothing,
+    several,
+)
     field() = HybridPlasmaPIC.distributed_field(g)
     pair() = (field(), field())
     return _PencilCGLPressure(

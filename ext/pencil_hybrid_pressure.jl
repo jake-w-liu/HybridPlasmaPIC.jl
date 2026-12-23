@@ -53,6 +53,7 @@ const _PencilTransportLedger = @NamedTuple{
     pressure_rate_rounding::_PencilPressureQ,
     joule_heating::_PencilPressureQ,
     magnetic_joule_work::_PencilPressureQ,
+    ion_friction_work::_PencilPressureQ,
     induction_defect::_PencilPressureQ,
 }
 const _PencilTransportHistory = @NamedTuple{
@@ -72,6 +73,7 @@ const _PencilCappedLedger = @NamedTuple{
     pressure_rate_rounding::_PencilPressureQ,
     joule_heating::_PencilPressureQ,
     magnetic_joule_work::_PencilPressureQ,
+    ion_friction_work::_PencilPressureQ,
     induction_defect::_PencilPressureQ,
     conductive_entropy::_PencilPressureQ,
 }
@@ -95,11 +97,18 @@ mutable struct _PencilHybridPressure{R} <: _PencilElectronPressure
     const conduction::Union{Nothing,R}
     const directional::Union{Nothing,_PencilSpectralHeat,_PencilAlignedHeat,_PencilCappedHeat}
     const resistive::Bool
+    const several::Bool # several ion species
     const history_type::DataType
     const history::Base.RefValue{Union{Nothing,NamedTuple}}
 end
 
-_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing) = nothing
+_pencil_hybrid_pressure_workspace(
+    g,
+    ::HybridPlasmaPIC.IsothermalElectrons,
+    η,
+    ::Nothing,
+    several,
+) = nothing
 
 _pencil_diagonal_conductivity(::Nothing, closure, ::Type{T}) where {T} = nothing
 function _pencil_require_anisotropic_conductor(closure)
@@ -271,6 +280,7 @@ function _pencil_hybrid_pressure_workspace(
     },
     η,
     heat_coefficients,
+    several,
 )
     field() = HybridPlasmaPIC.distributed_field(g)
     conducting = closure isa _PencilConductingElectrons
@@ -302,6 +312,7 @@ function _pencil_hybrid_pressure_workspace(
         active ? field() : nothing,
         directional,
         !iszero(η),
+        several,
         history_type,
         Ref{Union{Nothing,NamedTuple}}(nothing),
     )
@@ -553,6 +564,7 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
                 force = map(parent, _pencil_hybrid_force(f)),
                 magnetic = map(parent, B),
                 magnetic_rate = map(parent, outB),
+                friction = model._friction,
             )
         sums = _pencil_pressure_rates!(parent(outp), cells, gamma, heat, sources)
         Q = HybridPlasmaPIC._exact_rational
@@ -567,7 +579,12 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         rounding = sums.rate_work - exact_rate
         thermal = (work..., volume * projected, volume * removed, volume * rounding / internal)
         w.history_type === _PencilConductingHistory && return thermal
-        transport = (thermal..., volume * sums.joule_work, volume * sums.induction_defect)
+        transport = (
+            thermal...,
+            volume * sums.joule_work,
+            volume * sums.ion_work,
+            volume * sums.induction_defect,
+        )
         w.history_type === _PencilCappedHistory || return transport
         entropy =
             heat === nothing ? zero(_PencilPressureQ) : get(heat, :entropy, zero(_PencilPressureQ))
@@ -585,13 +602,18 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
     heating =
         sources === nothing ? nothing :
         Prepared((gamma - 1) * HybridPlasmaPIC._exact_rational(sources.η))
+    internal = Prepared(gamma - 1)
+    w = sources === nothing ? nothing : sources.friction
     compressed, advected, stored, squares, induced = Sum(), Sum(), Sum(), Sum(), Sum()
+    # The friction of several species adds 2J·F + H to the heat, where F is its field.
+    crossed, slipped = Sum(), Sum()
     at(field, I) = ntuple(c -> field[c][I], Val(3))
     for I in eachindex(out)
         pressure, expansion = cells.pressure[I], cells.expansion[I]
         flow, gradient = at(cells.flow, I), at(cells.gradient, I)
         conducted = heat === nothing ? nothing : map(source -> source[I], heat.sources)
         current = sources === nothing ? nothing : at(sources.current, I)
+        extra = w === nothing ? nothing : (at(w.field, I), w.heat[I])
         value = HybridPlasmaPIC._round_once(T, nearest) do number
             rate = -(number(ratio) * number(pressure) * number(expansion))
             rate -= HybridPlasmaPIC._formula_dot(number, flow, gradient)
@@ -599,8 +621,11 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
                 factors, mean = diffusion
                 rate += HybridPlasmaPIC._formula_dot(number, factors, conducted) - number(mean)
             end
-            current === nothing ? rate :
-            rate + number(heating) * HybridPlasmaPIC._formula_dot(number, current, current)
+            current === nothing && return rate
+            rate += number(heating) * HybridPlasmaPIC._formula_dot(number, current, current)
+            extra === nothing && return rate
+            cross = HybridPlasmaPIC._formula_dot(number, current, extra[1])
+            rate + number(internal) * (cross + cross + number(extra[2]))
         end
         isfinite(value) ||
             throw(ArgumentError("distributed pressure rate exceeds its represented range"))
@@ -612,6 +637,10 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
         # The signed actual B rate includes the rounded full E and its FFT curl. Compare it
         # with the force and Joule pairing.
         foreach(j -> add!(squares, j, j), current)
+        if extra !== nothing
+            foreach((j, field) -> add!(crossed, j, field), current, extra[1])
+            add!(slipped, extra[2], one(T))
+        end
         foreach((j, force) -> add!(induced, j, force), current, at(sources.force, I))
         foreach(
             (b, rate) -> add!(induced, b, rate),
@@ -620,13 +649,15 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
         )
     end
     Q = HybridPlasmaPIC._exact_rational
-    joule_work = sources === nothing ? zero(_PencilPressureQ) : Q(sources.η) * Q(squares)
+    magnetic = sources === nothing ? zero(_PencilPressureQ) : Q(sources.η) * Q(squares) + Q(crossed)
+    ion_work = -Q(crossed) - Q(slipped)
     return (;
         pressure_work = -Q(compressed),
         advection = Q(advected),
         rate_work = Q(stored),
-        joule_work,
-        induction_defect = joule_work + Q(induced),
+        joule_work = magnetic - ion_work,
+        ion_work,
+        induction_defect = magnetic + Q(induced),
     )
 end
 
@@ -635,7 +666,7 @@ function _pencil_pressure_local_work(w::_PencilHybridPressure)
     H = w.history_type
     n =
         H === _PencilPressureHistory ? 2 :
-        H === _PencilConductingHistory ? 5 : H === _PencilCappedHistory ? 8 : 7
+        H === _PencilConductingHistory ? 5 : H === _PencilCappedHistory ? 9 : 8
     return ntuple(_ -> zero(_PencilPressureQ), n)
 end
 _pencil_pressure_add_work(::Nothing, ::Nothing) = nothing
@@ -688,9 +719,14 @@ function _pencil_pressure_ledger(change, work, rate, heat...)
     transport || return ledger
     ledger = merge(
         ledger,
-        (joule_heating = joule, magnetic_joule_work = -joule, induction_defect = heat[5]),
+        (
+            joule_heating = joule,
+            magnetic_joule_work = -joule - heat[5],
+            ion_friction_work = heat[5],
+            induction_defect = heat[6],
+        ),
     )
-    return length(heat) == 6 ? merge(ledger, (conductive_entropy = heat[6],)) : ledger
+    return length(heat) == 7 ? merge(ledger, (conductive_entropy = heat[7],)) : ledger
 end
 
 function _pencil_check_pressure_history(
@@ -700,6 +736,7 @@ function _pencil_check_pressure_history(
     history_type = _PencilPressureHistory,
     active = false,
     resistive = false,
+    several = false,
 )
     history isa history_type && isfinite(history.initial_energy) && history.initial_energy >= 0 ||
         throw(ArgumentError("distributed evolving pressure requires its exact thermal history"))
@@ -710,7 +747,8 @@ function _pencil_check_pressure_history(
         if transport
             heating += ledger.joule_heating
             ledger.joule_heating >= 0 &&
-                ledger.magnetic_joule_work == -ledger.joule_heating &&
+                ledger.magnetic_joule_work + ledger.ion_friction_work == -ledger.joule_heating &&
+                (several || iszero(ledger.ion_friction_work)) &&
                 (resistive || (iszero(ledger.joule_heating) && iszero(ledger.induction_defect))) ||
                 throw(ArgumentError("distributed hybrid Joule work identity differs"))
         end
@@ -759,6 +797,7 @@ function _pencil_check_pressure_history(w::_PencilHybridPressure, history, step,
         w.history_type,
         active = w.conduction !== nothing,
         resistive = w.resistive,
+        several = w.several,
     )
 end
 

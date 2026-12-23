@@ -272,6 +272,7 @@ const RECORDS = Dict(
     ],
     "births" => [
         "invalid particle or ID phase" => issued(-, :last, :particles, 1, :velocity, 1),
+        "invalid particle or ID phase" => issued(zero, :last, :particles, 1, :velocity, 1),
         "first electromagnetic inflow differs" => issued(raise, :total, :kinetic, 1),
         # The sum over all particles and the signs still agree.
         "exceeds species receipts" =>

@@ -4,7 +4,8 @@
 abstract type _PencilElectronPressure end
 abstract type _PencilAntenna end
 
-# Only some closures use the last three fields.
+# Only some models use the last four fields. `friction` holds the part of E that several ion species
+# with different velocities add to ηJ, and then the recoil of the friction for each species.
 const _PencilHybridFields{R} = @NamedTuple{
     B::NTuple{3,R},
     E::NTuple{3,R},
@@ -17,6 +18,7 @@ const _PencilHybridFields{R} = @NamedTuple{
     E_force::Union{Nothing,NTuple{3,R}},
     cgl_dp::Union{Nothing,R},
     pforce::Union{Nothing,NTuple{3,R}},
+    friction::Union{Nothing,Tuple{Vararg{R}}},
 }
 
 mutable struct DistributedHybrid{T,G,R,P}
@@ -45,6 +47,8 @@ mutable struct DistributedHybrid{T,G,R,P}
     const _midpoints::Vector{NTuple{3,Vector{T}}}
     const _vpred::Vector{NTuple{3,Vector{T}}}
     const _layout::_PencilParticleLayout
+    # Its field and its recoil are those of the candidate.
+    const _friction::Union{Nothing,HybridPlasmaPIC._SpeciesFriction{3,T}}
     const _pressure::Union{Nothing,_PencilElectronPressure}
     const _antenna::Union{Nothing,_PencilAntenna}
 end
@@ -56,7 +60,7 @@ _pencil_hybrid_force(f) = something(get(f, :E_force, nothing), f.E)
 _pencil_hybrid_pressure_force(f) = something(f.pforce, f.gradp)
 Base.@nospecializeinfer function _pencil_hybrid_field_arrays(@nospecialize(f))
     arrays = [f.B..., f.E..., f.n, f.ui..., f.pe, f.J..., f.gradp..., f.ninv]
-    for name in (:E_force, :cgl_dp, :pforce, :antenna_curl, :antenna_before)
+    for name in (:E_force, :cgl_dp, :pforce, :friction, :antenna_curl, :antenna_before)
         field = get(f, name, nothing)
         field === nothing || append!(arrays, field isa Tuple ? field : (field,))
     end
@@ -147,9 +151,12 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
             config,
             (
                 grid_resistivity = model.η,
-                resistive_policy = :separate_ion_force_stage_current_joule_v1,
+                resistive_policy = :separate_ion_force_stage_current_joule_v2,
             ),
         )
+    end
+    if model._friction !== nothing
+        config = merge(config, (friction_policy = :charge_square_species_drag_v1,))
     end
     config = merge(config, _pencil_pressure_configuration(model._pressure))
     source = model._antenna
@@ -173,17 +180,21 @@ Base.@nospecializeinfer function _pencil_hybrid_finite_fields(@nospecialize(fiel
         forces = _pencil_hybrid_force(fields)
         for c = 1:3
             components = map(parent, (fields.E[c], forces[c], fields.J[c]))
-            _pencil_hybrid_match_force(components..., model.η)
+            friction = get(fields, :friction, nothing)
+            added = friction === nothing ? nothing : parent(friction[c])
+            _pencil_hybrid_match_force(components..., model.η, added)
         end
     end
     return nothing
 end
 
-# The electric field is the force on the ions with the friction of the current added.
-function _pencil_hybrid_match_force(full, force, current, η)
+# The electric field is the force on the ions with the friction of the current and, for several
+# species, of their different velocities added.
+function _pencil_hybrid_match_force(full, force, current, η, added)
     for I in eachindex(full, force, current)
         expected =
             iszero(η) ? force[I] : HybridPlasmaPIC._ohmic_field_value(force[I], η, current[I])
+        added === nothing || (expected += added[I])
         isequal(full[I], expected) || throw(
             ArgumentError("distributed hybrid carried electric and ion force fields disagree"),
         )
@@ -314,6 +325,7 @@ Base.@nospecializeinfer function _pencil_hybrid_allocate(
     vector() = ntuple(_ -> field(), 3)
     separate = _pencil_hybrid_separates_force(closure, η)
     gyrotropic = closure isa HybridPlasmaPIC.EvolvingCGLElectrons
+    rubbing = length(species) > 1 && !iszero(η)
     fields() = (
         B = vector(),
         E = vector(),
@@ -326,8 +338,10 @@ Base.@nospecializeinfer function _pencil_hybrid_allocate(
         E_force = separate ? vector() : nothing,
         cgl_dp = gyrotropic ? field() : nothing,
         pforce = gyrotropic ? vector() : nothing,
+        friction = rubbing ? Tuple(field() for _ = 1:(3+3*length(species))) : nothing,
     )
     P, R = _PencilParticle{T}, typeof(field())
+    candidate = fields()
     return DistributedHybrid{T,typeof(g),R,P}(
         g,
         physics,
@@ -343,7 +357,7 @@ Base.@nospecializeinfer function _pencil_hybrid_allocate(
         Ref(zero(T)),
         Ref(zero(T)),
         Ref(0),
-        fields(),
+        candidate,
         vector(),
         vector(),
         vector(),
@@ -354,9 +368,15 @@ Base.@nospecializeinfer function _pencil_hybrid_allocate(
         NTuple{3,Vector{T}}[],
         NTuple{3,Vector{T}}[],
         layout,
-        _pencil_hybrid_pressure_workspace(g, closure, η, heat),
+        rubbing ? _pencil_friction(candidate.friction, T) : nothing,
+        _pencil_hybrid_pressure_workspace(g, closure, η, heat, rubbing),
         _pencil_hybrid_antenna(antenna, g),
     )
+end
+
+function _pencil_friction(arrays, ::Type{T}) where {T}
+    field, recoil... = [map(parent, arrays[i:(i+2)]) for i = 1:3:length(arrays)]
+    return HybridPlasmaPIC._SpeciesFriction{3,T}(size(first(field)); field, recoil)
 end
 
 function _pencil_hybrid_stages!(model::DistributedHybrid{T}, species, context) where {T}
@@ -393,8 +413,8 @@ function _pencil_hybrid_moments!(
     context;
     midpoints = nothing,
 ) where {T}
-    f = model._candidate
-    _pencil_deposit_moments!(
+    f, w = model._candidate, model._friction
+    deposit!(species, midpoints) = _pencil_deposit_moments!(
         (f.n, f.ui...),
         species,
         model.g,
@@ -405,6 +425,21 @@ function _pencil_hybrid_moments!(
         context;
         midpoints,
     )
+    if w === nothing
+        deposit!(species, midpoints)
+    else
+        for s in eachindex(species)
+            deposit!(species[s:s], midpoints === nothing ? nothing : midpoints[s:s])
+            HybridPlasmaPIC._keep_species_moments!(w, s, parent(f.n), map(parent, f.ui), one(T))
+        end
+        HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "species friction") do
+            HybridPlasmaPIC._set_friction_species!(w, species)
+            HybridPlasmaPIC._mix_friction!(w, model.η)
+            parent(f.n) .= .+(w.density...)
+            foreach((u, Γ) -> copyto!(parent(u), Γ), f.ui, w.current)
+            nothing
+        end
+    end
     return HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -475,7 +510,15 @@ function _pencil_hybrid_ohm!(
             zero(T),
         )
         if _pencil_hybrid_has_force(f)
-            HybridPlasmaPIC._add_ohmic_field!(map(parent, f.E), map(parent, force), current, model.η)
+            electric, w = map(parent, f.E), model._friction
+            HybridPlasmaPIC._add_ohmic_field!(electric, map(parent, force), current, model.η)
+            HybridPlasmaPIC._add_friction_field!(electric, w)
+            if w !== nothing && !differentiated
+                # Only this field pushes ions.
+                common = map(parent, model._Btmp)
+                foreach((a, J) -> a .= model.η .* J, common, current)
+                HybridPlasmaPIC._carry_friction!(w, common, current, parent(f.n), model.η)
+            end
             if differentiated
                 inexact |= HybridPlasmaPIC._ohm_ohmic_source_risk(current, model.η)
             end
@@ -598,9 +641,24 @@ function _pencil_hybrid_rk4!(model, h, context)
     return receipt
 end
 
+# The fields at the ions. The recoil of the friction differs between several species, so each one
+# then feels its own electric field.
+function _pencil_hybrid_gather(model, species, context)
+    f, w = model._candidate, model._friction
+    w === nothing && return _pencil_gather((_pencil_hybrid_force(f), f.B), model, species, context)
+    scratch = model._Btmp
+    rows = map(eachindex(species)) do s
+        for (a, E, R) in zip(scratch, f.E, w.recoil[s])
+            parent(a) .= parent(E) .- R
+        end
+        _pencil_gather((scratch, f.B), model, species[s:s], context)
+    end
+    return [only(row[1]) for row in rows], [only(row[2]) for row in rows]
+end
+
 function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, context) where {T}
     f = model._candidate
-    electric, magnetic = _pencil_gather((_pencil_hybrid_force(f), f.B), model, species, context)
+    electric, magnetic = _pencil_hybrid_gather(model, species, context)
     predicted = HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -789,7 +847,7 @@ function _pencil_hybrid_step!(
     staged = _pencil_hybrid_stages!(model, species, context)
     opening_work = _pencil_hybrid_opening_particles!(source, staged, h, clock[2], context)
     f = model._candidate
-    electric, magnetic = _pencil_gather((_pencil_hybrid_force(f), f.B), model, staged, context)
+    electric, magnetic = _pencil_hybrid_gather(model, staged, context)
     HybridPlasmaPIC._mpi_collective_stage(
         model.g.fft.comm,
         context,
@@ -1078,7 +1136,8 @@ end
 
 Collective RK4 magnetic advisory on actual grid spacings. Active resistivity
 and conduction also cap the recommendation by their individual diffusion
-bounds. The conduction advisory uses nfloor.
+bounds. The conduction advisory uses nfloor. The friction of several ion species adds the
+limit that the method for [`HybridStepper`](@ref) describes.
 """
 function HybridPlasmaPIC.recommended_dt(
     model::DistributedHybrid{T};
@@ -1089,6 +1148,10 @@ function HybridPlasmaPIC.recommended_dt(
 ) where {T}
     context = "Distributed hybrid timestep advisory"
     _pencil_hybrid_agreement(model, model.owners, context)
+    w = model._friction
+    w === nothing || HybridPlasmaPIC._set_friction_species!(w, model.owners)
+    fastest = T(HybridPlasmaPIC._friction_rate(w, parent(model.fields.n), model.η))
+    rate = MPI.Allreduce(fastest, MPI.MAX, model.g.fft.comm)
     return first(
         _agree_configuration(model.g.fft.comm, context) do
             NB isa Integer || throw(ArgumentError("distributed hybrid NB must be an integer"))
@@ -1104,6 +1167,7 @@ function HybridPlasmaPIC.recommended_dt(
                 η = iszero(model.η) ? 0.0 : model.η,
                 ηH = 0.0,
             )
+            iszero(rate) || (value = min(value, safety * 2 / rate))
             (_pencil_diffusion_advisory(model, value, nB, safety),)
         end,
     )

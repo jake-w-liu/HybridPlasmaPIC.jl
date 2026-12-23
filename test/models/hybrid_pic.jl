@@ -201,8 +201,9 @@ const CASES = (
     CAMCL = (CAMCLStepper, THERMAL, BOTH, HEAVY, (; cyclic = true)),
     CAMCL_2D = (CAMCLStepper, THERMAL, BOTH, (; HEAVY..., D = 2), (; cyclic = true)),
     CAMCL_floor = (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
-    # The fast decay of this field drives the copies of CAM-CL apart by 19 percent.
-    CAMCL_decay = (CAMCLStepper, THERMAL, BOTH, (; guide = 0, η = 72, de2 = 4), (; cyclic = true)),
+    # The fast decay of this field drives the copies of CAM-CL apart by 19 percent. The friction
+    # between two species would need much shorter steps.
+    CAMCL_decay = (CAMCLStepper, THERMAL, [PROTONS], (; guide = 0, η = 72, de2 = 4), (; cyclic = true)),
 )
 
 @testset "A wave of any amplitude obeys its reduced equations, $name" for name in keys(CASES)
@@ -266,6 +267,19 @@ end
         force = (collect(total_momentum(ions)) - before) / (h / 2)
         @test maximum(abs, force) < 1e-2
     end
+end
+
+# Charges of one and two with q^2/m = 1 and 4/5 at the charge density 1.2.
+@testset "The recommended step resolves the friction between species" begin
+    recommend(ions; options...) = recommended_dt(
+        first(plasma(HybridStepper, THERMAL, ions; η = 72));
+        NB = 100,
+        Ω_ci = 1 / 100,
+        options...,
+    )
+    @test recommend(BOTH) ≈ 0.8 * 2 / (72 * 1.2) rtol = 8eps()
+    @test recommend(BOTH; safety = 1 / 2) ≈ 1 / (72 * 1.2) rtol = 8eps()
+    @test recommend([PROTONS]) > 2recommend(BOTH)
 end
 
 # Ions at the cell centers with a small displacement a*cos(K*x) deposit the density

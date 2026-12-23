@@ -25,9 +25,10 @@
 # all species. Then its work on the electrons is -ηH J·∇²J, whose integral is never negative.
 # A single species has G = S = 0 and R = ηJ - ηH ∇²J, and it needs none of the arrays below.
 mutable struct _SpeciesFriction{D,T}
-    charge::Vector{T}
-    density::Vector{Array{T,D}}               # n_s of the last deposited moments
-    flux::Vector{NTuple{3,Array{T,D}}}        # n_s u_s
+    ratio::Vector{T}                          # q_s in units of the largest charge
+    drag::T                                   # max(q_s²/m_s) / min(q_s)
+    density::Vector{Array{T,D}}               # q_s n_s of the last deposited moments
+    flux::Vector{NTuple{3,Array{T,D}}}        # q_s n_s u_s
     current::NTuple{3,Array{T,D}}             # Γ
     share::Array{T,D}                         # n q/P for the largest charge q
     field::NTuple{3,Array{T,D}}               # η G
@@ -36,20 +37,32 @@ mutable struct _SpeciesFriction{D,T}
     saved::Vector{NTuple{3,Array{T,D}}}
 end
 
-function _SpeciesFriction{D,T}(n::NTuple{D,Int}) where {D,T}
+function _SpeciesFriction{D,T}(
+    n::NTuple{D,Int};
+    field = ntuple(_ -> zeros(T, n), 3),
+    recoil = NTuple{3,Array{T,D}}[],
+) where {D,T}
     vector() = ntuple(_ -> zeros(T, n), 3)
-    none() = NTuple{3,Array{T,D}}[]
+    count = length(recoil)
     return _SpeciesFriction{D,T}(
         T[],
-        Array{T,D}[],
-        none(),
+        zero(T),
+        [zeros(T, n) for _ = 1:count],
+        [vector() for _ = 1:count],
         vector(),
         zeros(T, n),
-        vector(),
+        field,
         zeros(T, n),
-        none(),
-        none(),
+        recoil,
+        NTuple{3,Array{T,D}}[],
     )
+end
+
+function _set_friction_species!(w::_SpeciesFriction{D,T}, species) where {D,T}
+    top = maximum(ps -> ps.q, species)
+    w.ratio = T[ps.q / top for ps in species]
+    w.drag = maximum(ps -> ps.q / ps.m * ps.q, species) / minimum(ps -> ps.q, species)
+    return nothing
 end
 
 # Storage for the friction of these populations. A species that joins starts with the friction of
@@ -62,7 +75,7 @@ _prepared_friction(st, friction, ::ParticleSet) = nothing
 function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{D,T}}) where {D,T}
     length(species) > 1 && _has_resistive_field(st.model, T) || return nothing
     w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n) : friction
-    w.charge = T[ps.q for ps in species]
+    _set_friction_species!(w, species)
     count = length(species)
     if count > length(w.recoil)
         _resistive_field!(st.Escr, st, st.model.closure)
@@ -102,49 +115,48 @@ function _resistive_field!(out, st, ::_ScalarTransportClosure)
     return out
 end
 
-_keep_species_moments!(::Nothing, s, density, flux) = nothing
-function _keep_species_moments!(w::_SpeciesFriction, s, density, flux)
-    copyto!(w.density[s], density)
-    foreach(copyto!, w.flux[s], flux)
+# `charge` turns the density into the density of charge.
+_keep_species_moments!(::Nothing, s, density, flux, charge) = nothing
+function _keep_species_moments!(w::_SpeciesFriction, s, density, flux, charge)
+    w.density[s] .= charge .* density
+    foreach((a, b) -> a .= charge .* b, w.flux[s], flux)
     return nothing
 end
 
 @inline _vector_at(field::NTuple{3}, I) = (field[1][I], field[2][I], field[3][I])
 
-# n u_s - Γ
-@inline _species_slip(n, flux, density, Γ) = map((f, g) -> n * (f / density) - g, flux, Γ)
+# n u_s - Γ, and zero without ions of the species.
+@inline function _species_slip(n, flux, density::T, Γ) where {T}
+    density > 0 || return (zero(T), zero(T), zero(T))
+    return map((f, g) -> n * (f / density) - g, flux, Γ)
+end
 
 # η G and η S of the moments that were deposited last.
 _mix_friction!(::Nothing, η) = nothing
 function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
-    η, top = T(resistivity), maximum(w.charge)
-    count = length(w.charge)
+    η = T(resistivity)
     @inbounds for I in eachindex(w.share)
-        # Charges in units of the largest one keep their squares in the number range.
         n = P = zero(T)
         Γ = Π = (zero(T), zero(T), zero(T))
-        for s = 1:count
-            q, density = w.charge[s] / top, w.density[s][I]
-            flux = _vector_at(w.flux[s], I)
-            n += q * density
-            P += q^2 * density
-            Γ = Γ .+ q .* flux
-            Π = Π .+ q^2 .* flux
+        for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
+            moved = _vector_at(flux, I)
+            n += density[I]
+            P += ratio * density[I]
+            Γ = Γ .+ moved
+            Π = Π .+ ratio .* moved
         end
         share = P > 0 ? n / P : zero(T)
         spread = zero(T)
-        for s = 1:count
-            density = w.density[s][I]
-            density > 0 || continue
-            slip = _species_slip(n, _vector_at(w.flux[s], I), density, Γ)
-            spread += (w.charge[s] / top)^2 * density * sum(abs2, slip)
+        for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
+            slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
+            spread += ratio * density[I] * sum(abs2, slip)
         end
         w.share[I] = share
         for c = 1:3
-            w.current[c][I] = top * Γ[c]
-            w.field[c][I] = η * top * (share * Π[c] - Γ[c])
+            w.current[c][I] = Γ[c]
+            w.field[c][I] = η * (share * Π[c] - Γ[c])
         end
-        w.heat[I] = P > 0 ? η * top^2 * (spread / P) : zero(T)
+        w.heat[I] = P > 0 ? η * (spread / P) : zero(T)
     end
     return nothing
 end
@@ -165,27 +177,29 @@ function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
     return nothing
 end
 
-# R_s of the carried field. `n` is the charge density of its moments, and `scratch` receives
-# ηJ - ηH ∇²J.
-_carry_friction!(st, ::Nothing) = nothing
-function _carry_friction!(st, w::_SpeciesFriction{D,T}) where {D,T}
-    common, η, n = _resistive_field!(st.Escr, st, st.model.closure), T(st.model.η), st.fields.n
-    top = maximum(w.charge)
-    for s in eachindex(w.charge)
-        q = w.charge[s] / top
-        for c = 1:3
-            R, flux, Γ, field = w.recoil[s][c], w.flux[s][c], w.current[c], common[c]
-            density, J = w.density[s], st.fields.J[c]
-            @inbounds for I in eachindex(R)
-                # Without ions of this species nothing feels the field.
-                slip = density[I] > 0 ? n[I] * (flux[I] / density[I]) - Γ[I] : zero(T)
-                part = q * w.share[I]
-                R[I] = field[I] + η * ((part - 1) * J[I] + part * slip)
+# R_s of the field that follows from the current J and the last deposited moments with the charge
+# density n. `common` is ηJ - ηH ∇²J.
+_carry_friction!(::Nothing, common, J, n, η) = nothing
+function _carry_friction!(w::_SpeciesFriction{D,T}, common, J, n, resistivity) where {D,T}
+    η = T(resistivity)
+    for (ratio, density, flux, recoil) in zip(w.ratio, w.density, w.flux, w.recoil)
+        @inbounds for I in eachindex(w.share)
+            part = ratio * w.share[I]
+            slip = _species_slip(n[I], _vector_at(flux, I), density[I], _vector_at(w.current, I))
+            for c = 1:3
+                recoil[c][I] = common[c][I] + η * ((part - 1) * J[c][I] + part * slip[c])
             end
         end
     end
     return nothing
 end
+
+# The friction slows the species s down at the rate η n² q_s²/(P m_s), and P is at least the
+# smallest charge times n. A step with a predictor of the velocity multiplies a slip by
+# 1 - x + x²/2 with x = rate dt, so it must stay below 2/rate. Return a bound for all rates.
+_friction_rate(::Nothing, n, η) = false
+_friction_rate(w::_SpeciesFriction{D,T}, n, η) where {D,T} =
+    T(η) * maximum(n; init = zero(T)) * w.drag
 
 # The field that pushes the species s. `common` pushes all species when there is no such friction.
 _population_field(st, common, s) = _population_field(st, st.friction, common, s)

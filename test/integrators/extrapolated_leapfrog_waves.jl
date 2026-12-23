@@ -14,16 +14,14 @@ function heavy(closure; options...)
     return init!(st, ions), ions
 end
 
-# The density and the flux of the ions after they have flown for the time h.
+# The density and the flux of all ions and of each species after they have flown for the time h.
 function moments(ions, h)
-    n, M = zeros(15), zeros(15, 3)
-    for p in ions
+    parts = map(ions) do p
         v = stack(p.v)
         G, charge = clouds(CIC(), stack(p.x) + h * v[:, 1:2]), p.q / VOLUME * p.weight
-        n += G * charge
-        M += G * (charge .* v)
+        (p.q, G * charge, G * (charge .* v))
     end
-    return n, M
+    return sum(r for (_, r, _) in parts), sum(F for (_, _, F) in parts), parts
 end
 
 const LOSSES = (; η = 1 / 16, ηH = 1 / 1024)
@@ -46,9 +44,9 @@ const CLOSURES = (
     initial = gyrotropic ? heat(y) : 0
     for (h, NB) in ((1 / 1024, 2), (1 / 2048, 1))
         old, tau = y, h / NB
-        n, M = moments(ions, h / 2)
+        n, M, parts = moments(ions, h / 2)
         function rate(y)
-            e = electrons(st.model, n, M, y[:, 1:3], y[:, 4:end])
+            e = electrons(st.model, n, M, y[:, 1:3], y[:, 4:end]; parts)
             return hcat(-curl(e.field), e.rate)
         end
         for _ = 1:NB
@@ -57,11 +55,11 @@ const CLOSURES = (
             third = rate(y + tau / 2 * second)
             y += tau / 6 * (first + 2second + 2third + rate(y + tau * third))
         end
-        last = moments(ions, h)
+        n, M, parts = moments(ions, h)
         step!(st, ions, h; NB)
         @test near(state(), y, 256eps())
         @test maximum(abs, y - old) > 1e-3
-        field = electrons(st.model, last..., y[:, 1:3], y[:, 4:end]).field
+        field = electrons(st.model, n, M, y[:, 1:3], y[:, 4:end]; parts).field
         @test near(stack(vec, f.E), field, 4096eps())
 
         # The electrons gain the same work by strain, by stress and by the force of the pressure.

@@ -259,6 +259,10 @@ nonlinear stability or preserve positivity. A bound below the public
 `2*floatmin(T)` full-step resolution or an unresolved zero substep returns zero.
 The recommendation respects the strict bound after grid-precision substep division, including at
 `safety=1`. The existing grid-based overload is unchanged.
+
+For several ion species with resistivity, the step also stays below the limit `2/ν` of their
+friction, where `ν = η max(n) max(q²/m)/min(q)` contains the present charge density `n` and the
+extreme values of all species. More substeps do not raise this limit.
 """
 function recommended_dt(
     st::HybridStepper{D,T};
@@ -278,6 +282,8 @@ function recommended_dt(
         η = st.model.η,
         ηH = st.model.ηH,
     )
+    friction = _friction_rate(st.friction, st.fields.n, st.model.η)
+    iszero(friction) || (magnetic = min(magnetic, safety * 2 / friction))
     result = _conduction_dt_down(T, magnetic)
     (result >= 2 * floatmin(T) && !iszero(result / NB)) || return zero(T)
     κ = _electron_conductivity(st.model.closure, T)
@@ -735,7 +741,7 @@ function _hybrid_integer_raw_moments!(st, species::AbstractVector{<:ParticleSet{
         n = nparticles(ps)
         work = view(st.work, (offset+1):(offset+n))
         _accumulate_charge_moments!(f.n, f.ui, ps, st.g, st.shape, st.fn, st.fui, work)
-        _keep_species_moments!(st.friction, s, st.fn, st.fui)
+        _keep_species_moments!(st.friction, s, st.fn, st.fui, ps.q)
         offset += n
     end
     return st
@@ -1568,7 +1574,10 @@ _particle_electric_field(st::HybridStepper, ::_ScalarTransportClosure) = st.pres
 
 function _carried_ohms_law!(st)
     _carried_ohms_law!(st, st.model.closure)
-    _carry_friction!(st, st.friction)
+    if st.friction !== nothing
+        common = _resistive_field!(st.Escr, st, st.model.closure)
+        _carry_friction!(st.friction, common, st.fields.J, st.fields.n, st.model.η)
+    end
     # The friction needs the field of the common law, to which transport adds this part last.
     _transports_electrons(st.model.closure) && _add_friction_field!(st.fields.E, st.friction)
     return nothing
@@ -1648,7 +1657,7 @@ function _hybrid_predictor_raw_moments!(
         _predict_half_kick!(ws.vpred, ps.v, ws.Ep, ws.Bp, _validated_boris_factor(ps), dtT / 2, n)
         predicted = ParticleSet{D,T}(ps.x, ws.vpred, ps.weight, ps.id, ps.tag, ps.q, ps.m)
         _accumulate_charge_moments!(f.n, f.ui, predicted, st.g, st.shape, st.fn, st.fui, ws.work)
-        _keep_species_moments!(st.friction, s, st.fn, st.fui)
+        _keep_species_moments!(st.friction, s, st.fn, st.fui, ps.q)
         offset += n
     end
     return st
@@ -1776,7 +1785,7 @@ function _push_hybrid_midpoint_raw_moments!(
             st.fields.ui,
             ws.work,
         )
-        _keep_species_moments!(st.friction, s, st.fields.n, st.fields.ui)
+        _keep_species_moments!(st.friction, s, st.fields.n, st.fields.ui, ps.q)
         offset += n
     end
     return st

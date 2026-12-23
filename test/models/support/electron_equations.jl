@@ -49,12 +49,19 @@ function heat_flux(c::FieldAlignedSpitzerConductingElectrons, p, T, B)
     return -q ./ (1 .+ sqrt.(dots(q, q)) ./ cap)
 end
 
-# Current J, electron velocity w = (M - J)/n, force of the pressure, electric field that moves the
-# ions E = -w x B - force/n, the whole field E + eta*J - etaH*laplacian(J), and the rates of the
-# evolving pressures.
-function electrons(model, n, M, B, p)
+# Current J, electron velocity w = (M - J)/n, force of the pressure, ideal electric field
+# E = -w x B - force/n, the whole field with friction and -etaH*laplacian(J), and the rates of the
+# evolving pressures. Each row (q, r, F) of `parts` contains the charge of an ion species and the
+# density and flux of its charge. The electrons pull on a unit of this charge with the force
+# -k*q*(F/r - w), where k = eta*n^2/sum(q*r), and `pushes` are the fields without this force.
+function electrons(model, n, M, B, p; parts = [(1, n, M)])
     closure, J = model.closure, curl(B)
     w = (M - J) ./ n
+    k = model.η * n .^ 2 ./ sum(q * r for (q, r, _) in parts)
+    slips = [ifelse.(r .> 0, F ./ r - w, 0.0) for (_, r, F) in parts]
+    drags = [k * q .* slip for ((q, _, _), slip) in zip(parts, slips)]
+    friction = sum(r .* drag for ((_, r, _), drag) in zip(parts, drags)) ./ n
+    friction_heat = sum(q * r .* k .* dots(s, s) for ((q, r, _), s) in zip(parts, slips))
     if closure isa IsothermalElectrons
         force, rate = closure.Te * gradient(n), p
     elseif closure isa EvolvingCGLElectrons
@@ -67,14 +74,15 @@ function electrons(model, n, M, B, p)
         across = -divergence(p1 .* w) - p1 .* (divergence(w) - a)
         rate = hcat(across, -divergence(p2 .* w) - 2 * p2 .* a)
     else
-        # dp/dt = -w*grad(p) - g*p*div(w) + (g - 1)*(eta*J^2 - div(heat flux))
+        # dp/dt = -w*grad(p) - g*p*div(w) + (g - 1)*(friction heat - div(heat flux))
         p, T, g = p[:, 1], p[:, 1] ./ n, closure.γ
         force = gradient(p)
-        heating = model.η * dots(J, J) + model.ηH * (dots(DX * J, DX * J) + dots(DY * J, DY * J))
+        heating = friction_heat + model.ηH * (dots(DX * J, DX * J) + dots(DY * J, DY * J))
         heating -= divergence(heat_flux(closure, p, T, B))
         rate = hcat(-dots(w, force) - g * p .* divergence(w) + (g - 1) * heating)
     end
     E = crossed(B, w) - force ./ n
-    field = E + model.η * J - model.ηH * (DX^2 + DY^2) * J
-    return (; J, w, E, field, force, rate)
+    field = E + friction - model.ηH * (DX^2 + DY^2) * J
+    pushes = [E + friction - drag for drag in drags]
+    return (; J, w, E, field, pushes, force, rate)
 end
