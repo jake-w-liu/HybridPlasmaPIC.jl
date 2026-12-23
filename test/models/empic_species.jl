@@ -348,7 +348,10 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
+            "finite ordinary grid arrays" => put(E -> NaN * E, :fields, :E, 1),
             "report layout differs" => put(add(; remark = 1), :event_phase, :report),
+            "report initial phase differs" =>
+                put(NaN, :event_phase, :report, :initial, :interval, 1),
             "charge snapshots differ" => put(ρ -> NaN .* ρ, :event_phase, :report, :rho_start),
             "growth cap differs" => put(later, :event_phase, :report, :kicks, 1, :cap),
             "impulse/work differs" => put(p -> later.(p), :event_phase, :report, :impulse, 1),
@@ -508,6 +511,10 @@ end
             schedule = es.collection.schedule
             schedule.last_species_dt = schedule.new_species_dt
         end,
+        "schedule storage must be independent" => after(:calendar) do es, sets
+            step_empic!(es, sets, 1 / 4)
+            es.Ey = es.collection.schedule.phase.report.rho_start
+        end,
         "components must not alias" => after((_, sets) -> sets[1].x = (sets[1].v[1],)),
         "must have independent storage" => after((_, sets) -> sets[1].weight = sets[2].weight),
         "must not alias solver storage" => after((es, sets) -> sets[1].x = (es.Ex,)),
@@ -524,6 +531,8 @@ end
         "outside the supported subluminal" => strong(EMPIC1D),
         "outside the supported subluminal" => strong(EMPIC),
         "source/field/clock changed" => after((es, _) -> es.Ey[1] = 1, :calendar),
+        "carries an advanced phase" =>
+            after((es, _) -> es.collection.schedule.phase.next[1] = 1, :calendar),
         "source/phase/provenance changed" => after((_, sets) -> sets[1].x[1][1] = 1, :calendar),
         "event/counter budget exhausted" =>
             after((es, _) -> set_empic1d_schedule!(es; event_budget = 2), :calendar),
@@ -538,4 +547,13 @@ end
         "exceeds persistent event budget" => () -> set_empic1d_schedule!(calm; n_sub = 65),
         "n_sub must be positive and fit Int" => () -> set_empic1d_schedule!(es; n_sub = 0),
     )
+
+    # The budget and the shortest interval are themselves allowed.
+    @test with(calendar; n_sub = 8)().n_sub == 8
+    level = with(adaptive; species_dt = [2.0^-10, 2.0^-10, 0], event_budget = 64)()
+    init_empic!(level, species)
+    step_empic!(level, species, 2.0^-10)
+    @test level.time[] == 2.0^-10
+    hyper = FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0))
+    check_inputs("supports D = 1, 2, or 3" => () -> EMPIC(hyper, [ParticleSet{4,Float64}(1)]))
 end
