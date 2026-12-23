@@ -48,7 +48,12 @@ function damped(layer, E, B)
                 decay = Q(dt) * total / 4
                 b = T(Q(a[I]) * (1 - decay) / (1 + decay))
                 weight = prod(Q, g.dx) / 2 * (electric ? 1 : Q(c)^2)
-                taken .+= weight .* (Q(a[I])^2 - Q(b)^2) .* rates ./ total
+                # Each axis takes a stored share below its fraction, and the last one the rest.
+                shares, final = zero(rates), findlast(!iszero, rates)
+                for k in findall(!iszero, rates)
+                    shares[k] = k == final ? 1 - sum(shares) : prevfloat(Float64(rates[k] / total))
+                end
+                taken .+= weight .* (Q(a[I])^2 - Q(b)^2) .* shares
                 return b
             end
         end

@@ -91,8 +91,9 @@ vacuum meanings.
 
 With `face_accounting=true` the diagnostics also return `last_face_loss` and
 `total_face_loss`, one `(lower, upper)` pair per axis. For each damped sample the
-measured energy decrease is split between faces in proportion λ_f/λ. A zero-rate
-face receives nothing, and the face ledgers sum exactly to the global loss.
+measured energy decrease is split between faces in proportion λ_f/λ. Where layers
+overlap, each share is a Float64 just below λ_f/λ and the last axis takes the rest. A
+zero-rate face receives nothing, and the face ledgers sum exactly to the global loss.
 
 ## Checkpoint
 

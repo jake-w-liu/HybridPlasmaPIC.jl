@@ -24,11 +24,12 @@ finite-grid reflection theorem. Nearest rounding and gradual underflow are requi
 Actual removed field energy and prescribed-source work are retained separately
 from the signed physical Yee balance defect. `face_accounting=true` also records
 exact lower/upper losses per axis. Overlap losses are divided in proportion to
-the active local damping rates. All fields, clock and exact budget
-ledgers stage before publication. An expected input/arithmetic error changes only
-private scratch. All-zero profiles retain the canonical vacuum field map.
-Prescribed currents retain D1-only support; no particle/source-charge model is
-supplied. `init!` resets the budget baseline from current finite PEC fields.
+the active local damping rates, with rounded shares that add up to one. All
+fields, clock and exact budget ledgers stage before publication. An expected
+input/arithmetic error changes only private scratch. All-zero profiles retain the
+canonical vacuum field map. Prescribed currents retain D1-only support; no
+particle/source-charge model is supplied. `init!` resets the budget baseline from
+current finite PEC fields.
 
 One instance requires exclusive access. Ordinary publication excludes resource
 exhaustion, protected memory, custom setters and concurrent external mutation.
@@ -391,45 +392,70 @@ end
 function _yee_layer_damp!(
     destination,
     original,
-    model::YeeConductiveLayer{D,T},
+    model::YeeConductiveLayer{D},
     face_loss = nothing,
-) where {D,T}
-    metric = if face_loss === nothing
-        nothing
-    else
-        half_volume = prod(_exact_rational, model.inner.g.dx) / 2
-        (half_volume, _exact_rational(model.inner.c)^2 * half_volume)
-    end
-    for (electric, output, input) in
+) where {D}
+    nearest = _boris_accuracy_mode()
+    rates = map(pair -> map(table -> map(_PreparedRational, table), pair), model._axis_r)
+    half_volume = prod(_exact_rational, model.inner.g.dx) / 2
+    for (electric, outputs, inputs) in
         ((true, destination.E, original.E), (false, destination.B, original.B))
-        for c = 1:3, I in CartesianIndices(input[c])
-            r = zero(_YeeLayerQ)
-            for d = 1:D
-                slot = _yee_node(electric, c, d) ? 1 : 2
-                r += model._axis_r[d][slot][I[d]]
-            end
-            old = input[c][I]
-            # Preserve original signed zeros and exact zero-profile identity.
-            value =
-                iszero(r) || _particle_stored_zero(old) ? old :
-                _from_exact(T, (1 - r) * _exact_rational(old) / (1 + r))
-            isfinite(value) || throw(ArgumentError("conductive layer produces a nonfinite field"))
-            if metric !== nothing && old != value
-                a, b = _exact_rational(old), _exact_rational(value)
-                # This is the measured decrease, not the ideal unrounded midpoint
-                # power. Use the ideal rate fractions to split that measured loss.
-                scale = (electric ? metric[1] : metric[2]) * (a - b) * (a + b) / r
-                for d = 1:D
-                    slot = _yee_node(electric, c, d) ? 1 : 2
-                    contribution = model._axis_r[d][slot][I[d]]
-                    iszero(contribution) && continue
-                    # Both node x=(i-1) and centre x=(i-1/2) lie within the
-                    # strict lower layer exactly when i <= its integer width.
-                    side = I[d] <= model.cells[d][1] ? 1 : 2
-                    face_loss[side, d] += scale * contribution
-                end
-            end
-            output[c][I] = value
+        sums = face_loss === nothing ? nothing : [_ExactTripleSum() for side = 1:2, d = 1:D]
+        for c = 1:3
+            tables = ntuple(d -> rates[d][_yee_node(electric, c, d) ? 1 : 2], Val(D))
+            _yee_layer_damp_component!(outputs[c], inputs[c], tables, model.cells, sums, nearest)
+        end
+        sums === nothing && continue
+        metric = electric ? half_volume : _exact_rational(model.inner.c)^2 * half_volume
+        for k in eachindex(face_loss, sums)
+            face_loss[k] += metric * _exact_rational(sums[k])
+        end
+    end
+    return nothing
+end
+
+function _yee_layer_damp_component!(output::Array{T}, input, tables, cells, sums, nearest) where {T}
+    for I in CartesianIndices(input)
+        old = input[I]
+        parts = map(getindex, tables, Tuple(I))
+        # Preserve original signed zeros and exact zero-profile identity.
+        if _particle_stored_zero(old) || all(part -> iszero(part.exact), parts)
+            output[I] = old
+            continue
+        end
+        value = _round_once(T, nearest) do number
+            rate = +(map(number, parts)...)
+            (number(1.0) - rate) * number(old) / (number(1.0) + rate)
+        end
+        isfinite(value) || throw(ArgumentError("conductive layer produces a nonfinite field"))
+        sums === nothing ||
+            old == value ||
+            _yee_layer_add_loss!(sums, Float64(old), Float64(value), parts, cells, I, nearest)
+        output[I] = value
+    end
+    return nothing
+end
+
+# Split the measured decrease `old^2 - value^2` by the rates of the axes. This is not the ideal
+# unrounded midpoint power. Each share is a stored number below its exact fraction and the last
+# axis takes the rest. The sums stay short, and no axis loses energy.
+function _yee_layer_add_loss!(sums, old, value, parts, cells, I, nearest)
+    # Both node x=(i-1) and centre x=(i-1/2) lie within the strict lower layer exactly when i <=
+    # its integer width.
+    side(d) = I[d] <= cells[d][1] ? 1 : 2
+    final = findlast(part -> !iszero(part.exact), parts)::Int
+    rest = sums[side(final), final]
+    _add_product!(rest.products, old, old)
+    _add_product!(rest.products, value, -value)
+    for d = 1:(final-1)
+        iszero(parts[d].exact) && continue
+        fraction = _round_once(Float64, nearest) do number
+            number(parts[d]) / +(map(number, parts)...)
+        end
+        share = max(0.0, prevfloat(fraction))
+        for (total, part) in ((sums[side(d), d], share), (rest, -share))
+            _add_product!(total, old, old, part)
+            _add_product!(total, value, -value, part)
         end
     end
     return nothing

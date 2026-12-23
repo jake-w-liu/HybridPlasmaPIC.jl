@@ -46,7 +46,7 @@ function _checkpoint_state(model::YeeConductiveLayer)
     return merge(
         saved,
         (
-            face_loss_policy = :stored_sample_loss_by_staggered_rate_fraction,
+            face_loss_policy = :stored_sample_loss_by_rounded_rate_share,
             last_face_loss = model.last_face_loss,
             total_face_loss = model.total_face_loss,
         ),
@@ -78,7 +78,7 @@ function _validate_checkpoint_state(s, model::YeeConductiveLayer{D,T}) where {D,
     energy = _yee_layer_energy(fields, model.inner)
     _yee_layer_validate_budget(s, energy, s.inner.time, s.inner.step, s.dt, T)
     if model.face_accounting
-        get(s, :face_loss_policy, nothing) === :stored_sample_loss_by_staggered_rate_fraction ||
+        get(s, :face_loss_policy, nothing) === :stored_sample_loss_by_rounded_rate_share ||
             throw(ArgumentError("unsupported conductive layer face loss policy"))
         _yee_layer_validate_face_loss(
             model,
