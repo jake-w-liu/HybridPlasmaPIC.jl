@@ -296,8 +296,16 @@ finite, nonnegative and not both zero.
 
 The Jacobian action is a forward difference,
 `A(p) = [G(z + epsilon*S*p) - G(z)]/epsilon` with
-`epsilon = sqrt(eps(T))*max(1, maxabs(z/S))/norm2(p)`. After GMRES, a fresh
-application must satisfy `norm2(A(delta)+Gbase) <= norm2(Gbase)/2`; Krylov
+`epsilon = sqrt(eps(T))*max(1, maxabs(z/S))/norm2(p)`.
+
+Each GMRES solution leaves a part of the residual. The first one may leave a quarter.
+A later one may leave the part by which the last linearization missed the new residual,
+between `eps(T)^(1/4)` and a quarter. This is choice 1 of
+[Eisenstat and Walker (1996)](https://doi.org/10.1137/0917003): a better solution of a
+worse linear model gains nothing. No solution has to be better than half of the outer
+tolerance.
+
+After GMRES, a fresh application must satisfy `norm2(A(delta)+Gbase) <= norm2(Gbase)/2`; Krylov
 status alone is not acceptance. Backtracking tries `alpha = 1, 1/2, ...` and
 requires `rho_trial <= (1-alpha/4)*rho_base` or `rho_trial <= tau`. After
 apparent convergence the residual is rebuilt from the old state and final
@@ -364,6 +372,25 @@ Failure throws `ImplicitHybridConvergenceError` with the reason, the last
 completed block norms (`Inf` for an incomplete block), tolerance, iteration
 counts and the captured cause; evolving runs add `pressure_residual`. Other
 exceptions propagate.
+
+### Time to a given error
+
+[`implicit_time_to_error.jl`](../benchmark/implicit_time_to_error.jl) runs waves of the length
+of the box with the implicit model and with its explicit partner, and compares both with a
+much finer explicit run. Without particle noise the implicit steps have
+[the orders 1.95 to 2.00](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51398092866). With warm ions the errors stop near 6e-5, where the
+noise of the ions excites the shortest waves, whose phase no long step follows. These are the
+times in seconds of [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51395581843) on one thread:
+
+| Relative error below | 0.1 | 0.01 | 0.001 |
+|---|---:|---:|---:|
+| explicit | 0.017 | 0.019 | 0.023 |
+| implicit, `:hall_advection` | 0.23 | 0.82 | 1.49 |
+| the same with `nonlinear_rtol = 1e-5` | 0.18 | 0.60 | 0.87 |
+| implicit, `:identity` | 5.96 | 5.96 | 6.01 |
+
+For these waves the explicit model is therefore faster at every error, because it divides
+only the step of the magnetic field. The preconditioner is needed at every step size.
 
 ## Timestep advice
 

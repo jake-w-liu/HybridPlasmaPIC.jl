@@ -69,8 +69,11 @@ rounding. There is no projection after the solve, so the raw unknown matches
 the published fields only to the nonlinear tolerance.
 
 The solver is the bounded Newton / forward-difference Jv / restarted GMRES /
-Armijo algorithm shared with the synchronous implicit hybrid stepper. Keyword
-defaults:
+Armijo algorithm shared with the synchronous implicit hybrid stepper, with the same
+[rule for the linear tolerance](IMPLICIT_HYBRID.md#bounded-newton-and-gmres-policy). GMRES
+always starts from the exact inverse of the midpoint equations without particles, one block
+for each Fourier mode. Light that crosses many cells in a step then needs no iterations of
+its own. Keyword defaults:
 
 | Keyword | Default |
 | --- | --- |
@@ -129,5 +132,14 @@ explicit or hybrid steppers are rejected.
 `test/models/implicit_em.jl` compares single steps in 2D with an independent dense
 form of the midpoint equations, with two mobile species and a fixed charge. It also
 covers the constraint tolerances, restarts, damaged checkpoints, failed solves and
-refused arguments. Not established: convergence order, dispersion, matched-error cost
-and nonlinear stability at large steps.
+refused arguments.
+
+[`implicit_time_to_error.jl`](../benchmark/implicit_time_to_error.jl) follows a plasma
+oscillation across a magnetic field while light crosses many cells in each step. The order
+rises to 1.96 at the shortest steps. In [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51395581843) the errors 0.1, 0.01 and
+0.001 took 0.087, 0.31 and 0.63 s, or 0.085, 0.23 and 0.41 s with `nonlinear_rtol = 1e-5`. The
+explicit model has to resolve the light and took 0.17 s for an error of 7e-5. The implicit model
+is thus faster only if errors of a few percent suffice. Before the vacuum inverse it took
+more than 11 s for each error.
+
+Not established: dispersion of light waves and nonlinear stability at large steps.

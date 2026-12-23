@@ -311,7 +311,8 @@ the first term. The report's `exact_residuals` gate the solver rows;
 The shared bounded Newton / forward-difference Jv / restarted GMRES /
 backtracking solver uses `nonlinear_rtol = sqrt(eps(T))`,
 `nonlinear_atol = 64eps(T)`, `max_newton = 20`, `max_linear = 200`,
-`memory = 20`, `max_backtrack = 12` and `max_jv_shrink = 8`. Three block
+`memory = 20`, `max_backtrack = 12` and `max_jv_shrink = 8`. Its linear tolerance
+[adapts to the last linearization](IMPLICIT_HYBRID.md#bounded-newton-and-gmres-policy). Three block
 scales stay fixed per solve, and the exact solver-row norms are also gated so
 a residual that rounds to zero cannot pass. Exhaustion rejects the step
 without a smaller-step retry.

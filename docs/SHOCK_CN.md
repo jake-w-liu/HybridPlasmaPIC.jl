@@ -70,3 +70,9 @@ precedes it ([CPU Boris accuracy](BORIS_ACCURACY_IMPLEMENTATION.md)). At `438544
 [states still agreed bit for bit](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50479262393)
 and steps took 5.37, 17.9 and 54.3 ms, against 6.26, 17.4 and 49.9 ms for the baseline on
 the same runner. The largest grid is therefore still 9% slower than the baseline.
+
+[`implicit_time_to_error.jl`](../benchmark/implicit_time_to_error.jl) compares the implicit
+step with explicit Runge–Kutta parts for one stiff diffusion step. In
+[one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51395581843) Crank–Nicolson had the order 2.00 and reached the errors 0.1, 0.01
+and 0.001 in 0.077, 0.095 and 0.15 s. Runge–Kutta is unstable below 16 parts. With 16 parts it
+took 0.048 s and had an error of 1e-6, so it is the better choice for this stiffness.

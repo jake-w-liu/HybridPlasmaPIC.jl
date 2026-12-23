@@ -798,7 +798,8 @@ Distinct nonrelativistic synchronous CPU Float32/64 Vlasov–Maxwell collection 
 odd periodic grids. Populations marked `mobile=false` supply fixed charge
 with zero velocities. Total physical charge across all populations must be
 exactly zero. Weights, counts and provenance remain fixed between init/restore.
-Seed `fields.E/B`, then initialize full-time particles. No exact conservation,
+Seed `fields.E/B`, then initialize full-time particles. The linear solver starts from
+the exact inverse of the equations without particles. No exact conservation,
 nonlinear stability, native-bit compatibility or speed guarantee is implied.
 See docs/IMPLICIT_EM.md. One instance/population/grid permits one caller.
 """
