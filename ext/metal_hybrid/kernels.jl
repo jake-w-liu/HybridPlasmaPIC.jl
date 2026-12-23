@@ -154,6 +154,50 @@ function _mhy_accumulate!(flag, count, out, raw, q, dx)
     return nothing
 end
 
+# The densities of charge q n_s and of its flux for one species, and the sum of ratio q n_s.
+function _mhy_species_moments!(flag, count, density, flux, total, raw, q, ratio, dx)
+    i = _mes_index()
+    if i <= count && !_mes_failed(flag)
+        ops = _MetalYeeBorisOps(flag)
+        @inbounds begin
+            charge = _MES._scalar_mul(ops, q, _MES._scalar_div(ops, raw[1][i], dx))
+            density[i] = charge
+            for c = 1:3
+                flux[c][i] = _MES._scalar_mul(ops, q, _MES._scalar_div(ops, raw[c+1][i], dx))
+            end
+            total[i] = _MES._scalar_add(ops, total[i], _MES._scalar_mul(ops, ratio, charge))
+        end
+    end
+    return nothing
+end
+
+# Replace these densities by the part a = ratio n/total and the vector w = a n (u_s - u_i), and
+# add q n_s w/n to the field of the friction. A cell without ions of the species has w = 0.
+function _mhy_mix_friction!(flag, count, part, slip, field, n, ui, total, ratio)
+    i = _mes_index()
+    if i <= count && !_mes_failed(flag)
+        ops = _MetalYeeBorisOps(flag)
+        @inbounds begin
+            charge = part[i]
+            share = _MES._scalar_div(ops, _MES._scalar_mul(ops, ratio, n[i]), total[i])
+            part[i] = share
+            for c = 1:3
+                value = 0.0f0
+                if charge > 0.0f0
+                    velocity = _MES._scalar_div(ops, slip[c][i], charge)
+                    value = _MES._scalar_sub(ops, velocity, ui[c][i])
+                    value = _MES._scalar_mul(ops, share, value)
+                    added = _MES._scalar_mul(ops, charge, value)
+                    field[c][i] = _MES._scalar_add(ops, field[c][i], added)
+                    value = _MES._scalar_mul(ops, n[i], value)
+                end
+                slip[c][i] = value
+            end
+        end
+    end
+    return nothing
+end
+
 function _mhy_normalize!(flag, count, n, ui, nfloor)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
@@ -244,8 +288,9 @@ end
 
 # `lap` is `nothing` when ηH is zero. The zero hyper operand then reproduces the
 # ideal kernel's constant-zero arithmetic exactly; with η = 0 the Ohmic product
-# is likewise the former zero operand times the current.
-function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
+# is likewise the former zero operand times the current. `friction` is `nothing` or the field of
+# the friction between species.
+function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap, friction)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         @inbounds begin
@@ -256,6 +301,9 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
             z = 0.0f0
             hyper = lap === nothing ? (z, z, z) : (lap[1][i], lap[2][i], lap[3][i])
             ops = _MetalYeeBorisOps(flag)
+            drag =
+                friction === nothing ? j :
+                ntuple(c -> _MES._scalar_add(ops, j[c], friction[c][i]), Val(3))
             ex = _MES._ohm_scalar_native(
                 u[2],
                 u[3],
@@ -265,7 +313,7 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
                 j[3],
                 inverse,
                 eta,
-                j[1],
+                drag[1],
                 etaH,
                 hyper[1],
                 pressure,
@@ -280,7 +328,7 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
                 j[1],
                 inverse,
                 eta,
-                j[2],
+                drag[2],
                 etaH,
                 hyper[2],
                 nothing,
@@ -295,7 +343,7 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
                 j[2],
                 inverse,
                 eta,
-                j[3],
+                drag[3],
                 etaH,
                 hyper[3],
                 nothing,
@@ -310,13 +358,18 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
     return nothing
 end
 
-# E - (eta*J - etaH*lap(J)); `lap` is `nothing` when ηH is zero.
-function _mhy_remove_resistance!(flag, count, out, E, J, eta, etaH, lap)
+# E - (eta*(part*J + slip) - etaH*lap(J)). `lap` is `nothing` when ηH is zero, and `part` and `slip`
+# are `nothing` for ions that move together, which have part = 1 and slip = 0.
+function _mhy_remove_resistance!(flag, count, out, E, J, eta, etaH, lap, part, slip)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         ops = _MetalYeeBorisOps(flag)
         @inbounds for c = 1:3
-            resistive = _MES._scalar_mul(ops, eta, J[c][i])
+            drag = J[c][i]
+            if part !== nothing
+                drag = _MES._scalar_add(ops, _MES._scalar_mul(ops, part[i], drag), slip[c][i])
+            end
+            resistive = _MES._scalar_mul(ops, eta, drag)
             if lap !== nothing
                 hyper = _MES._scalar_mul(ops, etaH, lap[c][i])
                 resistive = _MES._scalar_sub(ops, resistive, hyper)

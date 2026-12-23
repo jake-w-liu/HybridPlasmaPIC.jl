@@ -14,6 +14,7 @@ const _MHY_VARIABLE_CHECKPOINT_KEYS =
     (_MHY_CHECKPOINT_KEYS..., :interval_policy, :last_dt, :time_before)
 const _MHY_INTERVAL_POLICY = :adjacent_half_intervals_v1
 const _MHY_FIELD_KEYS = (:n, :ui, :B, :E, :J, :pe, :gradp, :ninv)
+const _MHY_FRICTION_KEYS = (:field, :parts, :slips) # only for several resistive species
 
 # Schemas 3 (CIC) and 4 (TSC) bind the Ohmic and hyper-resistive coefficients.
 _mhy_schema(::_MES.CIC) = 3
@@ -60,6 +61,19 @@ function _mhy_validate_host_fields(f, cfg)
     return arrays
 end
 
+function _mhy_validate_host_friction(f, cfg)
+    _mvm_checkpoint_record(f, _MHY_FRICTION_KEYS; owner = _MHY_CONTEXT)
+    f.field isa NTuple{3,Vector{Float32}} &&
+        f.parts isa Vector{Vector{Float32}} &&
+        f.slips isa Vector{NTuple{3,Vector{Float32}}} &&
+        length(f.parts) == length(f.slips) == length(cfg.species) &&
+        all(part -> all(>(0), part), f.parts) ||
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint friction inventory differs"))
+    arrays = _mhy_friction_arrays(f)
+    _mes_host_physical(arrays, only(cfg.n); owner = _MHY_CONTEXT)
+    return arrays
+end
+
 function _mhy_checkpoint_history(s, st, variable)
     cfg = st.configuration
     if variable
@@ -86,10 +100,12 @@ function _mhy_checkpoint_history(s, st, variable)
 end
 
 function _mhy_validate_checkpoint(s, st)
-    variable = s isa NamedTuple && keys(s) == _MHY_VARIABLE_CHECKPOINT_KEYS
-    expected = variable ? _MHY_VARIABLE_CHECKPOINT_KEYS : _MHY_CHECKPOINT_KEYS
-    _mvm_checkpoint_record(s, expected; owner = _MHY_CONTEXT)
     cfg = st.configuration
+    rubbing = !iszero(_mhy_friction_count(cfg))
+    variable = s isa NamedTuple && haskey(s, :interval_policy)
+    expected = variable ? _MHY_VARIABLE_CHECKPOINT_KEYS : _MHY_CHECKPOINT_KEYS
+    rubbing && (expected = (expected..., :friction))
+    _mvm_checkpoint_record(s, expected; owner = _MHY_CONTEXT)
     s.integrator === :metal_hybrid_d1 ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint family differs"))
     last, before = _mhy_checkpoint_history(s, st, variable)
@@ -106,6 +122,7 @@ function _mhy_validate_checkpoint(s, st)
         throw(ArgumentError("$_MHY_CONTEXT checkpoint requires runtime provenance"))
 
     arrays = AbstractArray[_mhy_validate_host_fields(s.fields, cfg)...]
+    rubbing && append!(arrays, _mhy_validate_host_friction(s.friction, cfg))
     s.species isa Vector && length(s.species) == length(cfg.species) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint population inventory differs"))
     for (i, p) in enumerate(s.species)
@@ -187,6 +204,15 @@ function _mhy_snapshot_locked(st)
             (interval_policy = _MHY_INTERVAL_POLICY, last_dt = last, time_before = st.time_before),
         )
     end
+    if f.friction !== nothing
+        (; field, parts, slips) = f.friction
+        friction = (
+            field = map(Array, field),
+            parts = map(Array, parts),
+            slips = [map(Array, slip) for slip in slips],
+        )
+        saved = merge(saved, (; friction))
+    end
     _MES._validate_checkpoint_state(saved, st)
     return saved
 end
@@ -254,6 +280,16 @@ function _mhy_restore!(st, s)
     ]
     motion = _MHYMotion[_mhy_motion(length(p.weight)) for p in prepared]
     f = s.fields
+    friction = if haskey(s, :friction)
+        _MHYFriction((
+            map(_mes_upload, s.friction.field),
+            _mes_float(only(st.configuration.n)), # filled by every deposit
+            _MESF[_mes_upload(part) for part in s.friction.parts],
+            _MHYVector[map(_mes_upload, slip) for slip in s.friction.slips],
+        ))
+    else
+        nothing
+    end
     fields = (
         n = _mes_upload(f.n),
         ui = map(_mes_upload, f.ui),
@@ -263,6 +299,7 @@ function _mhy_restore!(st, s)
         pe = _mes_upload(f.pe),
         gradp = _mes_upload(f.gradp),
         ninv = _mes_upload(f.ninv),
+        friction = friction,
     )
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, prepared)
@@ -271,7 +308,7 @@ function _mhy_restore!(st, s)
     # atomic particle scatter. The saved half-velocity and fields are retained.
     replay, n = st.candidate, only(st.configuration.n)
     _mhy_prepare_pressure!(st, replay, fields.n)
-    _mhy_ohm_fields!(st, replay, fields.B, fields.ui)
+    _mhy_ohm_fields!(st, merge(replay, (; friction)), fields.B, fields.ui)
     for (a, b) in zip(
         (fields.E..., fields.J..., fields.pe, fields.gradp, fields.ninv),
         (replay.E..., replay.J..., replay.pe, replay.gradp, replay.ninv),

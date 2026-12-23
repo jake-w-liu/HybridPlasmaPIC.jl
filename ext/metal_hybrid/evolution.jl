@@ -4,9 +4,19 @@ const _MHYModel = Union{
     _MES.HybridModel{_MES.PolytropicElectrons{Float32}},
 }
 const _MHY_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_native_v1
-# The friction of the electrons acts on the ions with the opposite sign.
+# The friction of the electrons acts on the ions with the opposite sign. Several species share it
+# by the squares of their charges, as in the serial model.
 const _MHY_RESISTIVE_POLICY = :ion_recoil_v1
+const _MHY_FRICTION_POLICY = :species_friction_v1
 const _MHYVector = NTuple{3,_MESF}
+# With the notation of src/electrons/species_friction.jl, the friction of species s is
+# η (parts[s] J + slips[s]) for each unit of charge, and Ohm's law has the field η (J + field).
+const _MHYFriction = @NamedTuple{
+    field::_MHYVector,
+    total::_MESF, # P, the sum of the charge densities times the charges
+    parts::Vector{_MESF},
+    slips::Vector{_MHYVector},
+}
 const _MHYFields = @NamedTuple{
     n::_MESF,
     ui::_MHYVector,
@@ -16,6 +26,7 @@ const _MHYFields = @NamedTuple{
     pe::_MESF,
     gradp::_MESF,
     ninv::_MESF,
+    friction::Union{Nothing,_MHYFriction},
 }
 const _MHYMotion = @NamedTuple{x::_MESF, v::_MHYVector, midpoint::_MESF, predictor::_MHYVector}
 
@@ -42,7 +53,20 @@ mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
 end
 
 _mhy_vector(n) = ntuple(_ -> _mes_float(n), 3)
-_mhy_fields(n, B = _mhy_vector(n)) = (
+# Storage for the friction of `count` species. Zero species need none.
+_mhy_friction(n, count) =
+    iszero(count) ? nothing :
+    _MHYFriction((
+        _mhy_vector(n),
+        _mes_float(n),
+        _MESF[_mes_float(n) for _ = 1:count],
+        _MHYVector[_mhy_vector(n) for _ = 1:count],
+    ))
+_mhy_friction_arrays(::Nothing) = ()
+_mhy_friction_arrays(w) = (w.field..., w.parts..., Iterators.flatten(w.slips)...)
+_mhy_friction_count(cfg) = length(cfg.species) > 1 && !iszero(cfg.eta) ? length(cfg.species) : 0
+
+_mhy_fields(n, rubbing, B = _mhy_vector(n)) = (
     n = _mes_float(n),
     ui = _mhy_vector(n),
     B = B,
@@ -51,9 +75,10 @@ _mhy_fields(n, B = _mhy_vector(n)) = (
     pe = _mes_float(n),
     gradp = _mes_float(n),
     ninv = _mes_float(n),
+    friction = _mhy_friction(n, rubbing),
 )
 _mhy_fields_arrays(f) = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp, f.ninv)
-_mhy_frozen_moments(n) = (
+_mhy_frozen_moments(n, rubbing) = (
     n = _mes_float(n),
     ui = _mhy_vector(n),
     E = _mhy_vector(n),
@@ -61,6 +86,7 @@ _mhy_frozen_moments(n) = (
     pe = _mes_float(n),
     gradp = _mes_float(n),
     ninv = _mes_float(n),
+    friction = _mhy_friction(n, rubbing),
 )
 _mhy_motion(n) =
     (x = _mes_float(n), v = _mhy_vector(n), midpoint = _mes_float(n), predictor = _mhy_vector(n))
@@ -69,6 +95,7 @@ _mhy_motion_arrays(w) = (w.x, w.v..., w.midpoint, w.predictor...)
 function _mhy_owned_grid(st)
     w, fft = st.work, st.fft
     f = w.frozen
+    frictions = filter(!isnothing, (st.fields.friction, st.candidate.friction, f.friction))
     return (
         _mhy_fields_arrays(st.fields)...,
         _mhy_fields_arrays(st.candidate)...,
@@ -79,6 +106,8 @@ function _mhy_owned_grid(st)
         f.pe,
         f.gradp,
         f.ninv,
+        Iterators.flatten(map(_mhy_friction_arrays, frictions))...,
+        map(friction -> friction.total, frictions)...,
         w.raw...,
         w.trial...,
         Iterators.flatten(w.rates)...,
@@ -294,10 +323,19 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         coupling = _mhy_shape_tag(shape),
         motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
     )
-    if !(iszero(eta) && iszero(etaH))
+    if !iszero(_mhy_friction_count(cfg))
+        all(_mes_supported, _mhy_charge_ratios(cfg)) ||
+            throw(ArgumentError("$_MHY_CONTEXT ratio of ion charges is not a normal Float32"))
+        cfg = merge(cfg, (; resistive_policy = _MHY_FRICTION_POLICY))
+    elseif !(iszero(eta) && iszero(etaH))
         cfg = merge(cfg, (; resistive_policy = _MHY_RESISTIVE_POLICY))
     end
     return cfg, tableau, modes, full
+end
+
+function _mhy_charge_ratios(cfg)
+    largest = maximum(first, cfg.species)
+    return map(((q, _),) -> q / largest, cfg.species)
 end
 
 function _mhy_seed(B, n, dev)
@@ -366,10 +404,11 @@ function _MES.metal_hybrid_stepper(
     end
     cfg, tableau, modes, full = _mhy_configuration(count, length_x, model, owners, dt, NB, shape)
     return _mes_batch() do
-        fields = _mhy_fields(count, _mhy_seed(B, count, dev))
+        rubbing = _mhy_friction_count(cfg)
+        fields = _mhy_fields(count, rubbing, _mhy_seed(B, count, dev))
         fft = _mhy_fft(count, modes, full)
         work = (
-            frozen = _mhy_frozen_moments(count),
+            frozen = _mhy_frozen_moments(count, rubbing),
             raw = ntuple(_ -> _mes_float(count), 4),
             trial = _mhy_vector(count),
             rates = ntuple(_ -> _mhy_vector(count), 4),
@@ -388,7 +427,7 @@ function _MES.metal_hybrid_stepper(
             _MESFlag(UInt32[0]),
             Threads.Atomic{Bool}(false),
             fields,
-            _mhy_fields(count),
+            _mhy_fields(count, rubbing),
             motion,
             map(_mes_binding, owners),
             0.0f0,
@@ -409,13 +448,49 @@ function _mhy_deposit_moments!(st, fields, positions, velocities, species)
     n, dx = only(cfg.n), only(cfg.dx)
     raw, accumulated = st.work.raw, (fields.n, fields.ui...)
     foreach(a -> fill!(a, 0.0f0), accumulated)
-    for (ps, x, v) in zip(species, positions, velocities)
+    friction = fields.friction
+    if friction !== nothing
+        fill!(friction.total, 0.0f0)
+        foreach(a -> fill!(a, 0.0f0), _mhy_friction_arrays(friction))
+    end
+    ratios = _mhy_charge_ratios(cfg)
+    for (s, (ps, x, v)) in enumerate(zip(species, positions, velocities))
         isempty(ps.weight) && continue
         foreach(a -> fill!(a, 0.0f0), raw)
         _mes_launch!(st, _mhy_deposit!, length(x), raw, x, v, ps.weight, dx, n, st.shape)
         _mes_launch!(st, _mhy_accumulate!, n, accumulated, raw, ps.q, dx)
+        friction === nothing && continue
+        (; total, parts, slips) = friction
+        _mes_launch!(
+            st,
+            _mhy_species_moments!,
+            n,
+            parts[s],
+            slips[s],
+            total,
+            raw,
+            ps.q,
+            ratios[s],
+            dx,
+        )
     end
     _mes_launch!(st, _mhy_normalize!, n, fields.n, fields.ui, cfg.nfloor)
+    friction === nothing && return nothing
+    (; field, total, parts, slips) = friction
+    for (part, slip, ratio) in zip(parts, slips, ratios)
+        _mes_launch!(
+            st,
+            _mhy_mix_friction!,
+            n,
+            part,
+            slip,
+            field,
+            fields.n,
+            fields.ui,
+            total,
+            ratio,
+        )
+    end
     return nothing
 end
 
@@ -437,7 +512,8 @@ end
 
 # E = -u_i × B + (J × B)/n + η J - ηH ∇²J - ∇p_e/n with J = ∇×B. In D1,
 # J_x = 0 and the even real symbol -k² maps one packed transform of
-# J_y + i J_z to ∇²J_y + i ∇²J_z. A zero ηH passes no Laplacian operand.
+# J_y + i J_z to ∇²J_y + i ∇²J_z. A zero ηH passes no Laplacian operand. The friction of several
+# species adds its field to the J of the Ohmic term.
 function _mhy_ohm_fields!(st, workspace, B, ui)
     cfg = st.configuration
     _mhy_curl!(st, workspace.J, B, 1.0f0)
@@ -455,6 +531,7 @@ function _mhy_ohm_fields!(st, workspace, B, ui)
         cfg.eta,
         cfg.etaH,
         lap,
+        workspace.friction === nothing ? nothing : workspace.friction.field,
     )
     return nothing
 end
@@ -467,15 +544,27 @@ function _mhy_current_laplacian!(st, J)
     return lap
 end
 
-# The electric field that pushes the ions. The recoil of the friction on the electrons removes
-# the resistive field from it, as in the serial model. The trial field of the magnetic steps
-# holds it, and the Laplacian is taken again, because a refused step can have overwritten it.
-function _mhy_ion_electric!(st, fields)
-    cfg = st.configuration
+# The electric field that pushes the species s. The recoil of the friction on the electrons is
+# removed from it, as in the serial model. The trial field of the magnetic steps holds it. `lap`
+# is the Laplacian of the current, taken again because a refused step can have overwritten it.
+function _mhy_ion_electric!(st, fields, lap, s)
+    cfg, friction, out = st.configuration, fields.friction, st.work.trial
     iszero(cfg.eta) && iszero(cfg.etaH) && return fields.E
-    lap = _mhy_current_laplacian!(st, fields.J)
-    out, n = st.work.trial, only(cfg.n)
-    _mes_launch!(st, _mhy_remove_resistance!, n, out, fields.E, fields.J, cfg.eta, cfg.etaH, lap)
+    # Without friction between species the first field serves all of them.
+    s > 1 && friction === nothing && return out
+    _mes_launch!(
+        st,
+        _mhy_remove_resistance!,
+        only(cfg.n),
+        out,
+        fields.E,
+        fields.J,
+        cfg.eta,
+        cfg.etaH,
+        lap,
+        friction === nothing ? nothing : friction.parts[s],
+        friction === nothing ? nothing : friction.slips[s],
+    )
     return out
 end
 
@@ -508,6 +597,12 @@ function _mhy_validate_fields!(st, fields)
     cfg = st.configuration
     _mes_launch!(st, _mes_validate_fields!, only(cfg.n), _mhy_fields_arrays(fields))
     _mes_launch!(st, _mhy_axial_and_density!, only(cfg.n), fields.B[1], fields.n, cfg.nfloor)
+    friction = fields.friction
+    friction === nothing && return nothing
+    _mes_launch!(st, _mes_validate_fields!, only(cfg.n), friction.field)
+    for (part, slip) in zip(friction.parts, friction.slips)
+        _mes_launch!(st, _mes_validate_fields!, only(cfg.n), (part, slip...))
+    end
     return nothing
 end
 
@@ -595,8 +690,9 @@ function _MES.step!(
             _mes_ready!(st, "completed boundary"; owner = _MHY_CONTEXT)
             return st
         end
-        electric = _mhy_ion_electric!(st, current)
+        lap = _mhy_current_laplacian!(st, current.J)
         for (s, (ps, w)) in enumerate(zip(species, st.motion))
+            electric = _mhy_ion_electric!(st, current, lap, s)
             _mes_launch!(
                 st,
                 _mhy_push!,
@@ -631,8 +727,9 @@ function _MES.step!(
         _mhy_deposit_moments!(st, next, (w.x for w in st.motion), (w.v for w in st.motion), species)
         _mhy_prepare_pressure!(st, next, next.n)
         _mhy_ohm_fields!(st, next, next.B, next.ui)
-        electric = _mhy_ion_electric!(st, next)
+        lap = _mhy_current_laplacian!(st, next.J)
         for (s, w) in enumerate(st.motion)
+            electric = _mhy_ion_electric!(st, next, lap, s)
             _mes_launch!(
                 st,
                 _mhy_predict!,

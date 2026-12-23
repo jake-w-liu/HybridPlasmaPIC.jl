@@ -87,13 +87,18 @@ const DAMAGES = [
     "population inventory differs" => saved -> (; saved..., species = []),
     "restored hybrid field" =>
         saved -> (; saved..., fields = (; saved.fields..., E = map(-, saved.fields.E))),
+    "restored hybrid field" =>
+        saved -> (; saved..., friction = (; saved.friction..., field = saved.fields.J)),
+    "friction inventory differs" =>
+        saved -> (; saved..., friction = (; saved.friction..., parts = saved.friction.parts[1:1])),
 ]
 const DAMAGED_INTERVALS = [
     "interval policy differs" => saved -> (; saved..., interval_policy = :other),
     "does not replay its last interval" => saved -> (; saved..., last_dt = 2saved.last_dt),
 ]
-# At most two ions reach each node, so the sums do not depend on their order.
-sparse(shape) = [row(shape == CIC() ? N : N ÷ 2)]
+# At most two ions of a species reach each node, so the sums do not depend on their order.
+sparse(shape) =
+    [row(shape == CIC() ? N : N ÷ 2), row(3; q = 2, m = 5, weight = 1 / 8, first_id = N + 1)]
 const KINDS = Iterators.product((isothermal, quadratic), (CIC(), TSC()), (false, true))
 @testset "Restart, $kind" for kind in KINDS
     closure, shape, variable_dt = kind
@@ -107,7 +112,7 @@ const KINDS = Iterators.product((isothermal, quadratic), (CIC(), TSC()), (false,
 end
 
 @testset "Older and simpler files, $shape" for (schema, shape) in ((1, CIC()), (2, TSC()))
-    fresh(; options...) = model_of(isothermal, sparse(shape); shape, options...)
+    fresh(; options...) = model_of(isothermal, sparse(shape)[1:1]; shape, options...)
     st = step!(fresh())
     saved = metal_hybrid_host_snapshot(st)
     # The first files had no resistivity.
@@ -156,6 +161,11 @@ end
         "require represented gamma = 2" => build(T -> PolytropicElectrons(T(1), T(1), T(5 / 3))),
         "pe0 must be zero or positive normal" =>
             build(T -> PolytropicElectrons(T(1e-40), T(1), T(2))),
+        "ratio of ion charges is not a normal" => () -> model_of(
+            isothermal,
+            [row(N), row(N; q = 1e-37, m = 1e-37), row(N; q = 1e3)];
+            coefficients = RESISTIVE,
+        ),
         "requires positive ion charges" => () -> model_of(isothermal, [row(N; q = -1)]),
         "B requires three ordinary" => build(B = field(Float32)[1:2]),
         "initial phase exceeds" => build(B = field(Float32)[[2, 1, 3]]),
