@@ -1006,3 +1006,23 @@ references, refinement of evolving transport observables,
 independent-code comparison (e.g. GX), nonlinear polarization, toroidal
 geometry and MPI/device execution for this model. Status is tracked in
 [OPENCODE_PACKAGE_STATUS.md](OPENCODE_PACKAGE_STATUS.md) (P21, P22).
+
+## Package gates
+
+Record of P21 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the electrostatic full-f slab in a uniform guide field with adiabatic
+electrons on one CPU process. Kinetic electrons, other guide fields, collisions
+and the electromagnetic slab belong to P22, and the CUDA slab to P14.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, units, time levels, ring rule, precision and limits are in this guide. |
+| G2 architecture | pass | One deposit, one field solve and one Runge–Kutta stage serve all slab models. |
+| G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371986407/job/158719013222) change one operation at a time, and the tests noticed 50 of 60. The three gaps found this way have tests. The other faults changed an error bound, a scale that cancels or the constant of the gauge. |
+| G4 independent result | pending | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The nonlinear wave must be repeated at a current revision, and the growing temperature-gradient mode of case [43](../validation/43_slab_temperature_gradient/README.md) must finish. |
+| G5 failure | pass | The tests named "refuse" or "refused" check invalid input, lost stages and failed field solves. The state stays unchanged. |
+| G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | This model is serial. The CUDA slab belongs to P14. |
+| G9 resources and review | pending | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The last change of the field report and the cost of case 43 are not measured yet. |
+| G10 documentation | pending | The results of case 43 must enter this guide, the package status and the case itself. |
