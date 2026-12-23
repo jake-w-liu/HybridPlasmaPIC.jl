@@ -47,7 +47,7 @@ foreach(values -> println("DEPENDENCY ", join(values, ' ')), rows)
 """
 
 # What the image of the package holds: the sections of the file, then the size of the lowered
-# code, of compiled specializations and of constants, by source file or name.
+# code and of compiled specializations, by source file.
 const CONTENTS = raw"""
 using HybridPlasmaPIC
 const PACKAGE = HybridPlasmaPIC
@@ -81,14 +81,92 @@ function report(name, table)
 end
 report("lowered code", lowered)
 report("compiled specializations", compiled)
-constants = Dict{Symbol,Vector{Int}}()
-for name in names(PACKAGE; all = true)
-    isconst(PACKAGE, name) && isdefined(PACKAGE, name) || continue
-    value = getfield(PACKAGE, name)
-    value isa Union{Type,Function,Module} || add!(constants, name, bytes(value))
+"""
+
+# Resident memory that loading the package adds to each mapping of the process, after its
+# dependencies. Then the objects in the image by type, found by walking from the module and its
+# methods. Objects of the image refer to each other and to older images only.
+const OBJECTS = raw"""
+function mappings()
+    table, name = Dict{String,Int}(), ""
+    for line in eachline("/proc/self/smaps")
+        parts = split(line)
+        if occursin(r"^[0-9a-f]+-[0-9a-f]+ ", line)
+            name = length(parts) >= 6 ? basename(parts[6]) : "anonymous"
+        elseif parts[1] == "Rss:"
+            table[name] = get(table, name, 0) + 1024 * parse(Int, parts[2])
+        end
+    end
+    return table
 end
-report("constants", constants)
-report("documentation", Dict(:all => [1, bytes(Base.Docs.meta(PACKAGE))]))
+import Dates, FFTW, Krylov, LinearAlgebra, MPI, Random, SHA, Serialization, SpectralOperators
+mappings()
+before = mappings()
+using HybridPlasmaPIC
+after = mappings()
+for (name, size) in sort!(collect(after); by = row -> get(before, row[1], 0) - row[2])
+    added = size - get(before, name, 0)
+    abs(added) >= 100_000 && println((; mapping = name, added_mb = added / 1e6))
+end
+
+const PACKAGE = HybridPlasmaPIC
+const IMAGE = let
+    cache = Base.pkgorigins[Base.PkgId(PACKAGE)].cachepath
+    file = realpath(Base.ocachefile_from_cachefile(cache))
+    rows = [split(line) for line in eachline("/proc/self/maps") if endswith(line, file)]
+    ends = [parse.(UInt, split(row[1], '-'); base = 16) for row in rows]
+    minimum(first, ends):(maximum(last, ends)-1)
+end
+address(@nospecialize(x)) = UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), x))
+size_of(@nospecialize(x)) = 8 + (x isa Type ? Core.sizeof(typeof(x)) : Core.sizeof(x))
+kind(@nospecialize(x)) = x isa Memory ? "Memory" : string(nameof(typeof(x)))
+function children!(stack, @nospecialize(x))
+    if x isa Module
+        for name in names(x; all = true, imported = true)
+            isdefined(x, name) && push!(stack, getglobal(x, name))
+        end
+        push!(stack, Base.Docs.meta(x; autoinit = false))
+    elseif x isa Core.SimpleVector || x isa Memory
+        x isa Memory && isbitstype(eltype(x)) && return
+        for i in eachindex(x)
+            isassigned(x, i) && push!(stack, x[i])
+        end
+    elseif !(x isa Union{String,Symbol})
+        T = typeof(x)
+        for i = 1:fieldcount(T)
+            isdefined(x, i) || continue
+            field = Base.isfieldatomic(T, i) ? getfield(x, i, :monotonic) : getfield(x, i)
+            isbits(field) && Base.allocatedinline(fieldtype(T, i)) || push!(stack, field)
+        end
+    end
+    return
+end
+function walk(roots)
+    seen, table, stack = Set{UInt}(), Dict{String,Vector{Int}}(), roots
+    while !isempty(stack)
+        x = pop!(stack)
+        place = address(x)
+        if place in IMAGE
+            place in seen && continue
+            push!(seen, place)
+            row = get!(() -> [0, 0], table, kind(x))
+            row .+= (1, size_of(x))
+        elseif ismutable(x) || x isa Union{Type,Module,Core.SimpleVector,String,Symbol}
+            continue
+        end
+        children!(stack, x)
+    end
+    return table
+end
+roots = Any[PACKAGE]
+Base.visit(Base.get_methodtable(first(methods(sin)))) do method
+    Base.moduleroot(method.module) === PACKAGE && push!(roots, method)
+end
+table = walk(roots)
+println((; image_mb = length(IMAGE) / 1e6, found_mb = sum(last, values(table)) / 1e6))
+for (name, (count, size)) in Iterators.take(sort!(collect(table); by = row -> -row[2][2]), 30)
+    println("  ", name, " ", count, " ", size / 1e6)
+end
 """
 
 git(args...) = readchomp(`git -C $ROOT $(collect(String, args))`)
@@ -176,6 +254,7 @@ function campaign(directory, names)
         dependency_costs(path)
         # The full text, because the table of sections has lines of its own.
         println(join(child_lines(path, CONTENTS), '\n'))
+        println(join(child_lines(path, OBJECTS), '\n'))
     end
     return nothing
 end
