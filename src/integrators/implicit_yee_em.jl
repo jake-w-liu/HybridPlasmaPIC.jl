@@ -919,11 +919,7 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
     ) || throw(DimensionMismatch("compatible Yee nonlinear work differs"))
     _pyee_maxwell_storage(w.maxwell, st.g)
-    _validate_gmres_layout(
-        w.solver,
-        dimension;
-        right_preconditioned = w.maxwell !== nothing,
-    )
+    _validate_gmres_layout(w.solver, dimension; right_preconditioned = w.maxwell !== nothing)
     all(a -> length(a) == dimension, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("compatible Yee GMRES work differs"))
     arrays = _pyee_owned_arrays(st)

@@ -500,8 +500,7 @@ function step!(st::YeeLongitudinalPIC{T}, particles, dt::Real) where {T}
     _yl_validate_longitudinal_fields(st, st._candidate)
     for (candidate, kick) in zip(stage.candidates, kicks)
         for p in eachindex(candidate.weight)
-            candidate.v[1][p] =
-                _yl_kick(candidate.v[1][p], kick, st._candidate, candidate.x[1][p])
+            candidate.v[1][p] = _yl_kick(candidate.v[1][p], kick, st._candidate, candidate.x[1][p])
         end
     end
     newkinetic = kinetic_energy(stage.candidates)

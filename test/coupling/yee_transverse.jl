@@ -21,10 +21,11 @@ end
 
 function across(species, new, velocity, g, shape, dt)
     n, h, a = g.n[1], cell(g), half_width(shape)
-    total(c, j) = sum(zip(species, new)) do (ps, finish)
-        carried = Q(ps.q) * Q(dt) / Q(g.dx[1]) .* Q.(ps.weight) .* Q.(velocity[c])
-        sum(carried .* mean_weight.(Q.(ps.x[1]), Q.(finish), j, n, h, a))
-    end
+    total(c, j) =
+        sum(zip(species, new)) do (ps, finish)
+            carried = Q(ps.q) * Q(dt) / Q(g.dx[1]) .* Q.(ps.weight) .* Q.(velocity[c])
+            sum(carried .* mean_weight.(Q.(ps.x[1]), Q.(finish), j, n, h, a))
+        end
     # The conducting walls carry no current of the grid.
     return [[Q(0); [total(c, j) for j = 1:(n-1)]; Q(0)] for c = 2:3]
 end

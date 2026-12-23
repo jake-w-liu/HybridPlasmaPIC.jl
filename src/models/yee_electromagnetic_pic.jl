@@ -2108,14 +2108,7 @@ function _ye_half_kick(st, kick::_YeeHalfKick, fields, stored, velocity::NTuple{
     iszero(kick.factor.exact) && return velocity
     path, x = kick.path, _YeePathPoint(stored)
     E, B = _yee_cloud_fields(_ExactNumber(), path, fields, x, _yee_last_knots(path, x))
-    return _ye_relativistic_kick_fields(
-        velocity,
-        E,
-        B,
-        kick.factor.exact,
-        kick.half.exact,
-        st.c,
-    )
+    return _ye_relativistic_kick_fields(velocity, E, B, kick.factor.exact, kick.half.exact, st.c)
 end
 
 function _ye_first_live_kick(st, kick, fields, ps, p)

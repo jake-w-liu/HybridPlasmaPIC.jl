@@ -48,15 +48,13 @@ function _joint_sample!(
         field = iszero(contrast) ? (z, z, z) : map(a -> Q(a[I]), magnetic)
         norm_squared = sum(abs2, field)
         anisotropy =
-            iszero(norm_squared) ? z :
-            _face_short(contrast / (norm_squared + field_scale_squared))
+            iszero(norm_squared) ? z : _face_short(contrast / (norm_squared + field_scale_squared))
         base = parallel - anisotropy * norm_squared
         for (sample, orientation) in zip(samples, (-1, 1))
             nodes = ntuple(d -> _joint_face_neighbor(I, d, orientation, count), dimensions)
             neighbors = map(J -> temperature[J], nodes)
             weights = map(neighbors) do other
-                iszero(center) || iszero(other) ? z :
-                _face_short(2 * center * other / (center + other))
+                iszero(center) || iszero(other) ? z : _face_short(2 * center * other / (center + other))
             end
             gradient = ntuple(dimensions) do d
                 other = neighbors[d]

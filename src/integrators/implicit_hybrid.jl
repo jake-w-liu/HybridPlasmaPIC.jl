@@ -893,11 +893,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         size(advection.pressure_inverse) == size(w.pressure_rate) ||
             throw(DimensionMismatch("implicit hybrid pressure inverse dimensions differ"))
     end
-    _validate_gmres_layout(
-        w.solver,
-        n;
-        right_preconditioned = _implicit_hybrid_preconditioned(w),
-    )
+    _validate_gmres_layout(w.solver, n; right_preconditioned = _implicit_hybrid_preconditioned(w))
     all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit hybrid GMRES vector lengths differ"))
     all(
@@ -1100,12 +1096,7 @@ function _implicit_hybrid_workspace(
         zeros(T, n),
         zeros(T, n),
         zeros(T, n),
-        _RestartedGMRES(
-            T,
-            n,
-            controls.memory;
-            right_preconditioned = preconditioner !== :identity,
-        ),
+        _RestartedGMRES(T, n, controls.memory; right_preconditioned = preconditioner !== :identity),
         zero(T),
         zero(Rational{BigInt}),
         zero(Rational{BigInt}),

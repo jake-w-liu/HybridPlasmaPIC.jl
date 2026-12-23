@@ -1,12 +1,12 @@
 # P02/M013 process memory of complete collision calls on two revisions.
 # Each observation is a fresh single-threaded Julia process on one Linux runner.
-# Both checkouts need the same instantiated Project.toml and Manifest.toml, which
-# shared_environment.jl copies to the baseline.
+# Both checkouts need the same version of every package, which shared_environment.jl arranges.
+# Only the baseline may have further dependencies, which the package has dropped since.
 #
 #   julia --threads=1 --project=. benchmark/collision_peak_memory.jl Float64 BASELINE
 #
 # The gates below were fixed before the first paired run.
-using Random, SHA
+using Random, SHA, TOML
 
 const BASELINE_SHA = "143f28926f9b5af657e14da39eff2a1489f6a4c5"
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
@@ -223,10 +223,14 @@ function check_sources(baseline)
         isempty(readchomp(`git -C $root status --porcelain -- src ext`)) ||
             error("Dirty source in $root")
     end
-    for file in ("Project.toml", "Manifest.toml")
-        read(joinpath(baseline, file)) == read(joinpath(CURRENT, file)) ||
-            error("$file differs between checkouts")
+    packages(root) = TOML.parsefile(joinpath(root, "Manifest.toml"))["deps"]
+    older, newer = packages(baseline), packages(CURRENT)
+    for (name, entries) in newer
+        # The entry of this package itself lists its dependencies.
+        name == "HybridPlasmaPIC" && continue
+        get(older, name, nothing) == entries || error("$name differs between checkouts")
     end
+    println((; dropped = sort!(collect(setdiff(keys(older), keys(newer))))))
     return nothing
 end
 

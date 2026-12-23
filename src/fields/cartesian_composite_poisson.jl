@@ -681,14 +681,8 @@ function _acq_solve(
     solver = _ConjugateGradients(T, n; preconditioned = true)
     operator = _AdaptiveQ1Operator{T,typeof(data)}(data)
     jacobi = _AdaptiveQ1Jacobi{T,typeof(data)}(data)
-    phi = _conjugate_gradients!(
-        solver,
-        operator,
-        rhs;
-        M = jacobi,
-        atol = scaled,
-        itmax = iterations,
-    )
+    phi =
+        _conjugate_gradients!(solver, operator, rhs; M = jacobi, atol = scaled, itmax = iterations)
     all(isfinite, phi) || throw(ArgumentError("composite Q1 potential is nonfinite"))
     residual, free = _acq_residual(data, phi, source)
     admitted = has_gauge ? residual : free

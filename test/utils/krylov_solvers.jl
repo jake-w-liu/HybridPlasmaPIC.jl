@@ -90,9 +90,7 @@ end
     y = H._gmres!(solver, A, b; N, atol = 1e-10, itmax = 1000)
     @test norm(b - A * y) <= 2e-10
     @test H._validate_gmres_layout(solver, n; right_preconditioned = true) === nothing
-    check_inputs(
-        "GMRES workspace dimensions differ" => () -> H._validate_gmres_layout(solver, n),
-    )
+    check_inputs("GMRES workspace dimensions differ" => () -> H._validate_gmres_layout(solver, n))
 end
 
 @testset "GMRES stops at an invariant space" begin
