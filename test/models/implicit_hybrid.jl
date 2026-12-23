@@ -21,14 +21,16 @@ end
 # v and moves its ion by tau*v:
 #
 #     v1 = v0 + tau*q/m*(E + v x B) at x0 + tau/2*v,
-#     B1 = B0 - h*curl(E + eta*J),    p1 = p0 + h*rate + heat.
+#     B1 = B0 - h*curl(field),    p1 = p0 + h*rate + heat.
 #
-# The density n and the flux M are means of the clouds in the middle of all substeps. Return the
-# right-hand sides in the order of z.
+# Here E is the field without the friction of this species. The densities and the fluxes are
+# means of the clouds in the middle of all substeps. Return the right-hand sides in the order
+# of z.
 function midpoint(st, old, z, h; heat = 0)
     N, tau, done = st.subcycles, h / st.subcycles, 0
-    n, M, legs, ends = zeros(15), zeros(15, 3), [], []
-    for p in old.particles
+    parts, legs, ends = [], [], []
+    for (s, p) in enumerate(old.particles)
+        r, F = zeros(15), zeros(15, 3)
         x, v, count = p.x, p.v, length(p.weight)
         for _ = 1:N
             next = reshape(z[done.+(1:3count)], count, 3)
@@ -36,24 +38,27 @@ function midpoint(st, old, z, h; heat = 0)
             mean = (v + next) / 2
             G = clouds(st.shape, x + tau / 2 * mean[:, 1:2])
             charge = p.q / N / VOLUME * p.weight
-            n += G * charge
-            M += G * (charge .* mean)
-            push!(legs, (; p, v, mean, G))
+            r += G * charge
+            F += G * (charge .* mean)
+            push!(legs, (; s, p, v, mean, G))
             x, v = x + tau * mean[:, 1:2], next
         end
+        push!(parts, (p.q, r, F))
         push!(ends, (; x, v))
     end
     new = reshape(z[(done+1):end], 15, :)
     B, pressures = (old.B + new[:, 1:3]) / 2, (old.p + new[:, 4:end]) / 2
-    e = electrons(st.model, n, M, B, pressures)
+    n, M = sum(part -> part[2], parts), sum(part -> part[3], parts)
+    e = electrons(st.model, n, M, B, pressures; parts)
     rhs, work = Float64[], 0.0
-    for (; p, v, mean, G) in legs
-        E = G' * e.E
+    for (; s, p, v, mean, G) in legs
+        E = G' * e.pushes[s]
         append!(rhs, v + tau * p.q / p.m * (E + crossed(mean, G' * B)))
         work += tau * p.q * dot(p.weight, dots(mean, E))
     end
-    append!(rhs, old.B - h * curl(e.E + st.model.η * e.J), old.p + h * e.rate .+ heat)
-    return (; e..., n, M, rhs, work, ends, new)
+    append!(rhs, old.B - h * curl(e.field), old.p + h * e.rate .+ heat)
+    pushed = sum(dot(F, E) for ((_, _, F), E) in zip(parts, e.pushes))
+    return (; e..., n, pushed, M, rhs, work, ends, new)
 end
 
 kinetic(s) = sum(p -> p.m / 2 * dot(p.weight, dots(p.v, p.v)), s.particles)
@@ -78,24 +83,23 @@ function check_step(st, species, h; heat = 0)
 
     # The published state is that solution with fresh moments and fields.
     @test hcat(new.B, new.p) == mid.new
-    n, M = zeros(15), zeros(15, 3)
-    for (p, goal) in zip(new.particles, mid.ends)
+    parts = map(new.particles, mid.ends) do p, goal
         @test p.v == goal.v
         @test near(rem.(p.x - goal.x, [LENGTHS...]', RoundNearest), 0, 8eps())
         G, charge = clouds(st.shape, p.x), p.q / VOLUME * p.weight
-        n += G * charge
-        M += G * (charge .* p.v)
+        (p.q, G * charge, G * (charge .* p.v))
     end
-    e = electrons(st.model, n, M, new.B, new.p)
+    n, M = sum(part -> part[2], parts), sum(part -> part[3], parts)
+    e = electrons(st.model, n, M, new.B, new.p; parts)
     @test near(hcat(new.n, new.u, new.J), hcat(n, M ./ n, e.J), rounded)
-    @test near(new.E, e.E + eta * e.J, rounded)
+    @test near(new.E, e.field, rounded)
 
     # Works of the electric field on the ions, on their flux and on the current, and of the
-    # electron flow against the pressure force. Resistivity turns field energy into heat.
+    # electron flow against the pressure force. Friction turns these works into heat.
     volume = h * VOLUME
-    joule = volume * eta * dot(mid.J, mid.J)
+    joule = volume * sum(mid.friction_heat)
     work = -volume * dot(mid.w, mid.force)
-    works = [mid.work, volume * dot(mid.M, mid.E), volume * dot(mid.J, mid.E) + joule, work]
+    works = [mid.work, volume * mid.pushed, volume * dot(mid.J, mid.field), work]
     energies = map(s -> [kinetic(s), magnetic(s), thermal(closure, s)], (old, new))
     supplied = closure === ISOTHERMAL ? 0 : thermal(closure, (; p = heat))
     continuity = maximum(abs, new.n - old.n + h * divergence(mid.M))

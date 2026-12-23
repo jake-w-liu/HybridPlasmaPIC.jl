@@ -194,6 +194,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
     const chain::Union{Nothing,Vector{NTuple{9,T}}}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
+    const friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
     const conductivity::T
     const external_pressure_profile::Union{Nothing,Array{Rational{BigInt},D}}
     const conduction::Union{Nothing,_SpectralConductionWorkspace{D,T}}
@@ -225,6 +226,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     h::T
     external_pressure_increment::Rational{BigInt}
     external_heat_work::Rational{BigInt}
+    friction_work::NTuple{3,Rational{BigInt}} # of the midpoint, see `_implicit_hybrid_friction_work`
     velocity_scale::T
     magnetic_scale::T
     pressure_scale::T
@@ -782,6 +784,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         (w.chain === nothing ? () : (w.chain,))...,
         (_implicit_hybrid_preconditioned(w) ? (w.solver.p,) : ())...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
+        _friction_arrays(w.friction)...,
         (w.external_pressure_profile === nothing ? () : (w.external_pressure_profile,))...,
         _conduction_arrays(w.conduction)...,
         _implicit_hybrid_gyrotropic_arrays(w.gyrotropic)...,
@@ -869,6 +872,7 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         w.divergence,
         w.rate...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
+        _friction_arrays(w.friction)...,
     )
         size(a) == g.n || throw(DimensionMismatch("implicit hybrid grid work dimensions differ"))
     end
@@ -1037,6 +1041,7 @@ function _implicit_hybrid_workspace(
     preconditioner::Symbol,
     subcycles::Int = 1,
     profiled_heat::Bool = false,
+    species = (),
 ) where {D,T}
     vector() = ntuple(_ -> zeros(T, g.n), 3)
     particle_vector() = ntuple(_ -> zeros(T, particles), 3)
@@ -1063,12 +1068,20 @@ function _implicit_hybrid_workspace(
     else
         nothing
     end
+    friction = if ohmic && length(species) > 1
+        rows = _SpeciesFriction{D,T}(g.n; recoil = [vector() for _ in species])
+        _set_friction_species!(rows, species)
+        rows
+    else
+        nothing
+    end
     conductivity = _electron_conductivity(closure, T)
     return _ImplicitHybridWorkspace(
         hall,
         advection,
         chain,
         ohmic ? vector() : nothing,
+        friction,
         conductivity,
         profiled_heat ? zeros(Rational{BigInt}, g.n) : nothing,
         iszero(conductivity) ? nothing : _conduction_storage(g, closure),
@@ -1100,6 +1113,7 @@ function _implicit_hybrid_workspace(
         zero(T),
         zero(Rational{BigInt}),
         zero(Rational{BigInt}),
+        ntuple(_ -> zero(Rational{BigInt}), 3),
         one(T),
         one(T),
         one(T),
@@ -1256,6 +1270,7 @@ function ImplicitHybridStepper(
             preconditioner,
             N,
             _implicit_hybrid_profiled_heat(heat),
+            owners,
         ),
         Ref(false),
         Ref(zero(T)),
@@ -1283,13 +1298,14 @@ function _implicit_hybrid_moments!(
     keep_momentum::Bool = false,
 )
     _zero_ion_moments!(f.n, f.ui)
-    for ps in species
-        _implicit_hybrid_accumulate_moments!(st, f, ps)
+    _zero_species_moments!(st.work.friction)
+    for (s, ps) in enumerate(species)
+        _implicit_hybrid_accumulate_moments!(st, f, ps, s)
     end
     return _implicit_hybrid_complete_moments!(st, f; keep_momentum)
 end
 
-function _implicit_hybrid_accumulate_moments!(st::ImplicitHybridStepper, f, ps)
+function _implicit_hybrid_accumulate_moments!(st::ImplicitHybridStepper, f, ps, s)
     w = st.work
     _accumulate_charge_moments!(
         f.n,
@@ -1301,6 +1317,7 @@ function _implicit_hybrid_accumulate_moments!(st::ImplicitHybridStepper, f, ps)
         w.moment_scratch,
         nothing,
     )
+    _add_species_moments!(w.friction, s, w.density_scratch, w.moment_scratch, ps.q)
     return nothing
 end
 
@@ -1330,6 +1347,7 @@ function _implicit_hybrid_complete_moments!(
     keep_momentum && foreach(copyto!, w.moment, f.ui)
     _normalize_ion_moments!(f.n, f.ui, nf)
     all(a -> all(isfinite, a), f.ui) || throw(_ImplicitHybridTrialError(:velocity_range))
+    _mix_friction!(w.friction, st.model.η)
     return nothing
 end
 
@@ -1339,15 +1357,41 @@ function _implicit_hybrid_ohm!(st::ImplicitHybridStepper, f, ion_electric = noth
     if st.model.closure isa EvolvingCGLElectrons
         _implicit_hybrid_gyrotropic_ohm!(st, f)
     elseif ion_electric === nothing
-        ohms_law!(f, st.model, st.g)
+        _friction_ohms_law!(f, st.model, st.g, st.work.friction)
     else
         _transport_ohms_law!(f, ion_electric, st.model, st.g)
+        _add_friction_field!(f.E, st.work.friction)
         all(a -> all(isfinite, a), ion_electric) ||
             throw(_ImplicitHybridTrialError(:ion_force_range))
     end
     all(a -> all(isfinite, a), _implicit_hybrid_field_arrays(f)) && f.floor_count[] == 0 ||
         throw(_ImplicitHybridTrialError(:field_range))
     return nothing
+end
+
+# The field that moves the species s: the midpoint field without the recoil of its friction. The
+# scratch of the deposits is free after the moments are complete.
+function _implicit_hybrid_push_field!(w, ion_electric, s)
+    w.friction === nothing && return ion_electric
+    for (out, E, R) in zip(w.moment_scratch, w.midpoint.E, w.friction.recoil[s])
+        @. out = E - R
+    end
+    return w.moment_scratch
+end
+
+# Three works of the friction between species for the time h, before the endpoint replaces the
+# moments: the loss of the magnetic field and the heat of the electrons, each without the part
+# η|J|², and the work of the push fields on the ions.
+function _implicit_hybrid_friction_work(st::ImplicitHybridStepper)
+    w, Q = st.work, _exact_rational
+    friction = w.friction
+    friction === nothing && return ntuple(_ -> zero(Rational{BigInt}), 3)
+    volume = Q(w.h) * prod(Q, st.g.dx)
+    crossed = _exact_array_dot(w.midpoint.J, friction.field)
+    slipped = _exact_float_sum(friction.heat)
+    recoiled = sum(map(_exact_array_dot, friction.flux, friction.recoil))
+    pushed = _exact_array_dot(w.moment, w.midpoint.E) - recoiled
+    return volume * crossed, volume * (2 * crossed + slipped), volume * pushed
 end
 
 # The pressure residuals after entry `i` of the unknowns. `increment` is the external heat, one
@@ -1436,12 +1480,13 @@ function _implicit_hybrid_residual!(
     dtau = w.h / N
     # Pass 1 deposits every substep midpoint into one raw moment sum.
     _zero_ion_moments!(w.midpoint.n, w.midpoint.ui)
+    _zero_species_moments!(w.friction)
     base = 0
     for s in eachindex(w.old_species)
         n = length(w.old_species[s].weight)
         for k = 1:N
             _implicit_hybrid_substep!(st, s, k, z, base, dtau)
-            _implicit_hybrid_accumulate_moments!(st, w.midpoint, w.midpoint_species[s])
+            _implicit_hybrid_accumulate_moments!(st, w.midpoint, w.midpoint_species[s], s)
         end
         base += 3N * n
     end
@@ -1461,11 +1506,20 @@ function _implicit_hybrid_residual!(
             midpoint[I] = _implicit_hybrid_mean(old[I], z[i])
         end
     end
-    N == 1 || _implicit_hybrid_orbit_average!(w.midpoint, T(N))
+    if N != 1
+        _implicit_hybrid_orbit_average!(w.midpoint, T(N))
+        w.friction === nothing ||
+            foreach(a -> a ./= T(N), (w.friction.density..., Iterators.flatten(w.friction.flux)...))
+    end
     _implicit_hybrid_complete_moments!(st, w.midpoint; keep_momentum = true)
     _implicit_hybrid_ohm!(st, w.midpoint, w.ion_electric)
     ion_electric = w.ion_electric === nothing ? w.midpoint.E : w.ion_electric
     eta = T(st.model.η)
+    if w.friction !== nothing
+        common = w.moment_scratch
+        foreach((a, J) -> a .= eta .* J, common, w.midpoint.J)
+        _carry_friction!(w.friction, common, w.midpoint.J, w.midpoint.n, eta)
+    end
     if gyro !== nothing
         _implicit_hybrid_gyrotropic_rates!(st, gyro)
     elseif pressure
@@ -1537,6 +1591,7 @@ function _implicit_hybrid_residual!(
             err isa ArgumentError || rethrow()
             throw(_ImplicitHybridTrialError(reason, CapturedException(err, catch_backtrace())))
         end
+        _add_friction_heating!(w.pressure_rate, w.midpoint.J, gamma, w.friction)
         all(isfinite, w.pressure_rate) || throw(_ImplicitHybridTrialError(:pressure_rate_range))
     end
     i = base
@@ -1549,12 +1604,13 @@ function _implicit_hybrid_residual!(
         mid, old = w.midpoint_species[s], w.old_species[s]
         n = length(old.weight)
         factor = _validated_boris_factor(old)
+        push_electric = _implicit_hybrid_push_field!(w, ion_electric, s)
         for k = 1:N
             N == 1 || _implicit_hybrid_substep!(st, s, k, z, base, dtau)
             indices = (slot+1):(slot+n)
             Ep = ntuple(c -> view(w.Ep[c], indices), 3)
             Bp = ntuple(c -> view(w.Bp[c], indices), 3)
-            gather_vector!(Ep, ion_electric, mid, g, st.shape)
+            gather_vector!(Ep, push_electric, mid, g, st.shape)
             gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
             all(a -> all(isfinite, a), (Ep..., Bp...)) ||
                 throw(_ImplicitHybridTrialError(:gather_range))
@@ -1600,8 +1656,13 @@ function _implicit_hybrid_residual!(
         # The shared Ohmic helper reports a nonfinite or wholly underflowed
         # rate as ArgumentError; inside a Newton trial that is the same owned
         # Faraday range failure as the ideal path, so the solver can backtrack.
+        ideal = ion_electric
+        if w.friction !== nothing
+            ideal = w.moment_scratch
+            foreach((a, E, F) -> a .= E .+ F, ideal, ion_electric, w.friction.field)
+        end
         try
-            _complete_transport_faraday_rhs!(w.rate, ion_electric, w.midpoint.J, eta, zero(T), g)
+            _complete_transport_faraday_rhs!(w.rate, ideal, w.midpoint.J, eta, zero(T), g)
         catch err
             err isa ArgumentError || rethrow()
             throw(_ImplicitHybridTrialError(:faraday_range))
@@ -1862,6 +1923,7 @@ end
 
 function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
     w = st.work
+    w.friction_work = _implicit_hybrid_friction_work(st)
     N = st.subcycles
     dtau = w.h / N
     base = 0
@@ -1961,11 +2023,13 @@ function _implicit_hybrid_pressure_work(
         particle_work += tau * Q(old.q) * _exact_rational(work) / 2
         base += 3N * n
     end
-    ion_work = h * volume * _exact_array_dot(w.moment, ion_electric)
+    magnetic, heat, pushed = w.friction_work
+    ion_work =
+        w.friction === nothing ? h * volume * _exact_array_dot(w.moment, ion_electric) : pushed
     current_work = h * volume * _exact_array_dot(w.midpoint.J, ion_electric)
     residual_energy = delta_electron - rate_work - heat_work
     # Faraday uses the complete field before Ohmic field publication rounding.
-    current_work += joule_work
+    current_work += joule_work - heat + magnetic
     defects = (
         delta_kinetic - particle_work,
         particle_work - ion_work,
@@ -2070,7 +2134,8 @@ function _implicit_hybrid_report(st::ImplicitHybridStepper{D,T}, time::T, step::
     transport = st.model.closure isa _ImplicitHybridTransportClosure
     joule_work =
         w.ion_electric === nothing ? zero(Rational{BigInt}) :
-        Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J)
+        Q(w.h) * volume * Q(T(st.model.η)) * _field_square_sum_exact(w.midpoint.J) +
+        w.friction_work[2]
     heat_work = w.external_heat_work
     defect =
         finite_energy ?
@@ -2340,6 +2405,7 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         _implicit_hybrid_log_sum(2log_half_hall, 2log_fast) / 2,
     )
     log_ohmic = log(Float64(T(st.model.η))) + 2log_k
+    log_friction = log(Float64(_friction_rate(st.work.friction, f.n, st.model.η)))
     κ = st.work.conductivity
     log_conduction = if iszero(κ)
         -Inf
@@ -2366,6 +2432,7 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         log_transport,
         log_wave,
         log_ohmic,
+        log_friction,
         log_conduction,
     )
 end

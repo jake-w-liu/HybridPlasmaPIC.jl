@@ -123,6 +123,20 @@ function _keep_species_moments!(w::_SpeciesFriction, s, density, flux, charge)
     return nothing
 end
 
+# The same sums over several deposits, such as the substeps of an implicit step.
+_zero_species_moments!(::Nothing) = nothing
+function _zero_species_moments!(w::_SpeciesFriction{D,T}) where {D,T}
+    foreach(a -> fill!(a, zero(T)), w.density)
+    foreach(flux -> foreach(a -> fill!(a, zero(T)), flux), w.flux)
+    return nothing
+end
+_add_species_moments!(::Nothing, s, density, flux, charge) = nothing
+function _add_species_moments!(w::_SpeciesFriction, s, density, flux, charge)
+    w.density[s] .+= charge .* density
+    foreach((a, b) -> a .+= charge .* b, w.flux[s], flux)
+    return nothing
+end
+
 @inline _vector_at(field::NTuple{3}, I) = (field[1][I], field[2][I], field[3][I])
 
 # n u_s - Γ, and zero without ions of the species.
@@ -210,6 +224,17 @@ function _population_field(st, w::_SpeciesFriction, common, s)
     end
     return st.Escr
 end
+
+_friction_arrays(::Nothing) = ()
+_friction_arrays(w::_SpeciesFriction) = (
+    w.density...,
+    Iterators.flatten(w.flux)...,
+    w.current...,
+    w.share,
+    w.field...,
+    w.heat,
+    Iterators.flatten(w.recoil)...,
+)
 
 _save_friction!(::Nothing) = nothing
 function _save_friction!(w::_SpeciesFriction)

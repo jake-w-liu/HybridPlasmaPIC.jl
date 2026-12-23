@@ -84,5 +84,5 @@ function electrons(model, n, M, B, p; parts = [(1, n, M)])
     E = crossed(B, w) - force ./ n
     field = E + friction - model.ηH * (DX^2 + DY^2) * J
     pushes = [E + friction - drag for drag in drags]
-    return (; J, w, E, field, pushes, force, rate)
+    return (; J, w, E, field, pushes, force, rate, friction_heat)
 end
