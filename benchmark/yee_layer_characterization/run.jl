@@ -38,7 +38,13 @@ const CASES = [
         transverse_mode = 2,
         resolution = 8,
     ),
-    LayerCase("oblique-cpml-te-fine", :cpml; geometry = :slab, transverse_mode = 2, resolution = 32),
+    LayerCase(
+        "oblique-cpml-te-fine",
+        :cpml;
+        geometry = :slab,
+        transverse_mode = 2,
+        resolution = 32,
+    ),
     LayerCase(
         "corner-conductive",
         :conductive;
