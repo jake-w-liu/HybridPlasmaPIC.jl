@@ -92,11 +92,21 @@ function field_rate(g, u, B, m; down = nothing)
     return rate
 end
 
-# Advection, compression, Ohmic heat and conduction of the electron pressure.
+# Advection, compression, Ohmic heat and conduction of the electron pressure. Each cell between
+# two nodes passes on the pressure of its upwind node, extrapolated with the harmonic mean of the
+# neighbouring slopes if they agree in sign. Both ends are prescribed.
 function pressure_rate(g, u, B, pe, m)
-    slope(a) = along(g.D[1], a, 1)
-    heat = (m.γe - 1) * m.η .* slope(B[3]) .^ 2 .+ get(m, :κe, m.η) .* along(g.second, pe, 1)
-    return heat .- u[1] .* slope(pe) .- m.γe .* pe .* slope(u[1])
+    heat = (m.γe - 1) * m.η .* along(g.D[1], B[3], 1) .^ 2
+    heat .+= get(m, :κe, m.η) .* along(g.second, pe, 1)
+    p, v = vec(pe), vec(u[1])
+    step = diff(p)
+    harmonic(a, b) = a * b > 0 ? 2 / (1 / a + 1 / b) : 0.0
+    half = [0.0; harmonic.(step[1:end-1], step[2:end]) ./ 2; 0.0]
+    wind = (v[1:end-1] .+ v[2:end]) ./ 2
+    passed = ifelse.(wind .> 0, (p.+half)[1:end-1], (p.-half)[2:end])
+    work = (m.γe - 1) .* p[2:end-1] .* diff(wind)
+    rate = [0.0; vec(heat)[2:end-1] .- (diff(wind .* passed) .+ work) ./ g.h[1]; 0.0]
+    return reshape(rate, g.n)
 end
 
 function runge_kutta(rate, y, h)

@@ -24,6 +24,7 @@ function _leroy_history(;
     particles = 20_000,
     κe = 0.02,
     foot = 1.0,
+    dt = 0.005,
 )
     γ, η = 5 / 3, eta_table * _LEROY_FREQUENCY_RATIO
     Ti, Te = β / 2, β / 2
@@ -69,12 +70,14 @@ function _leroy_history(;
     )
 
     # Two field steps per particle step. The diffusion number of a field step stays below one.
-    steps = ceil(Int, 0.1 / min(0.01, dx^2 / 2η))
+    # At the Mach number 10 a few runs with steps of 0.01 become unstable.
+    steps = ceil(Int, 0.1 / min(dt, dx^2 / 2η))
     history = NTuple{3,Float64}[]
     for sample = 1:last(_LEROY_SAMPLES)
         for _ = 1:steps
             step_leroy_shock!(sh, ps, 0.1 / steps; NB = 2, bc)
         end
+        maximum(sh.Bz) < 10n2 || error("the run with MA = $MA and seed = $seed is unstable")
         sample in _LEROY_SAMPLES && push!(history, _leroy_quantities(sh, ps, MA, n2, foot))
     end
     return history
@@ -168,6 +171,7 @@ function _leroy_published_rows(artifact_dir)
     end
     # What the numerical choices change in the run of Table 1.
     for (name, change) in (
+        "half_step" => (; dt = 0.0025),
         "half_cell" => (; dx = 0.075, particles = 40_000),
         "four_times_the_ions" => (; particles = 80_000),
         "longer_box" => (; length_di = 45.0, inflow_di = 12.0, particles = 30_000),

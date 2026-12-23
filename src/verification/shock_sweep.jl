@@ -302,17 +302,13 @@ that produces Leroy's reflected fraction α: returns the same fields, with
 over the upstream flux n₁·V1) and `M_real = MA` (the inflow Mach, exact by
 construction).
 
-Resolution matters: the default `dx ≈ 0.4 d_i` (N≈512, Lx=200) under-resolves the
-ion-inertial ramp, which then oscillates (spurious reformation) and suppresses α.
-Converging `dx → 0.1 d_i` steadies the shock and lifts α toward Leroy's 13.7% (and
-the overshoot toward 1.26). That REQUIRES a smaller `dt`: the whistler CFL scales as
-`dt ∝ dx²`, so `dt` is a keyword and an over-large `dt` is rejected (it would go
-silently unstable). Use e.g. `N=1024, dt=0.005` or `N=2048, dt=0.00125`.
+The default cells of about 0.4 d_i are coarse for the ramp. Finer cells need a smaller `dt`,
+because its limit scales as `dx²`, and a larger `dt` is rejected. Examples are `N=1024, dt=0.005`
+and `N=2048, dt=0.00125`. The defaults are not the settings of the paper, whose resistivity is
+`η = 0.94` in these units. Validation case 25 repeats its runs.
 
 `closure` selects the electron model: `:polytropic` (default, `pe = Te·n^γe`) or
 `:energy` (Leroy 1982 eq 6 — the full electron energy equation with Ohmic heating).
-The energy closure brings the magnetic overshoot onto Leroy's 1.26 (the Ohmic
-electron heating softens the field overshoot) but lowers the reflected fraction α.
 """
 function run_perp_shock_leroy(;
     MA::Real,

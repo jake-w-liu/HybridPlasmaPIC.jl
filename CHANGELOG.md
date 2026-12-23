@@ -732,6 +732,9 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- `PerpShock` with `closure = :energy` advects the electron pressure with a limited upwind flux.
+  Central differences made it oscillate at the ramp, which distorted shocks with little heat
+  diffusion and destroyed them at high Mach numbers.
 - The stored current and wall balances of `MaterialYeePIC` no longer get longer with every particle.
   Grid crossings and contacts enter them with 128 bits, and older checkpoints of this model are
   refused. A step takes about half as long. [Material Yee PIC](docs/MATERIAL_YEE_PIC.md#measurements)

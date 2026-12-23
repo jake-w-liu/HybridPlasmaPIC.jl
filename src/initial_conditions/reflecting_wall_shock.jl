@@ -452,32 +452,44 @@ function _rk4_bz_leroy!(sh::PerpShock{T}, h::T, B_down::T, τ_down::T) where {T}
     return sh
 end
 
-# Leroy 1982 eq 6 — electron energy equation (advective form, our normalisation):
-#   ∂t pe = −ux ∂x pe − γe pe ∂x ux + (γe−1) η (∂x Bz)²        [Jy = −∂x Bz]
-# Advanced once per step (after the Bz subcycle), matching Leroy's scheme order
-# (move ions → moments → field → pe → E). ux, ∂x ux and the Ohmic source are
-# frozen across the RK4 stages (only ∂x pe varies); ∂x ux is held in sh.d2 and the
-# Ohmic source in sh.Fb. The two boundary nodes carry fresh injected/reservoir
-# plasma (not yet Ohmically heated) so are clamped to the polytropic value, and pe
-# is floored positive. SBP central advection (no extra dissipation) — the resistive
-# ramp it rides on is itself η-smoothed, which keeps the pe profile well-behaved.
+# Electron energy equation, equation 6 of Leroy et al. (1982), with Jy = −∂x Bz:
+#   ∂t pe = −∂x(ux pe) − (γe−1) pe ∂x ux + (γe−1) η (∂x Bz)² + κe ∂²x pe
+# Ions, then moments, field, pressure and electric field advance in the order of the paper. The
+# flow and the Ohmic heat in sh.Fb stay fixed within a substep.
+#
+# The ramp is only a few cells wide, and little heat diffuses while the plasma crosses a cell.
+# Central differences then leave oscillations that reach negative pressures and can destroy the
+# run. The flux between two nodes therefore takes the pressure from the upwind side, with the
+# slope of van Leer (1974), which vanishes at an extremum. The pressures of both end nodes are
+# prescribed.
 function _pe_energy_rhs!(dpe::Vector{T}, pe::Vector{T}, sh::PerpShock{T}, γe::T) where {T}
-    sbp_deriv!(sh.DF, pe, sh.s)                                   # ∂x pe (per stage)
-    _d2narrow!(sh.Dpe, pe, sh.s.dx)                              # ∂² pe (electron heat conduction)
-    # advection − compression + Ohmic heating + resistive-scale heat conduction.
-    # The κe∂²pe term is electron heat diffusion, by default at the resistive scale;
-    # it also damps the 2Δx advection mode that bare SBP central differencing leaves
-    # undamped (without it pe develops grid-scale spikes/undershoots). Leroy's eq 6
-    # omits conduction, so a run of his case sets a κe well below its large η.
-    @. dpe = -sh.ux * sh.DF - γe * pe * sh.d2 + sh.Fb + sh.κe * sh.Dpe
+    N, dx = sh.s.n, sh.s.dx
+    _d2narrow!(sh.Dpe, pe, dx)
+    @. dpe = sh.Fb + sh.κe * sh.Dpe
+    @inbounds for i = 1:N-1
+        flow = (sh.ux[i] + sh.ux[i+1]) / 2
+        donor =
+            flow > 0 ? pe[i] + _van_leer_slope(pe, i, N) / 2 :
+            pe[i+1] - _van_leer_slope(pe, i + 1, N) / 2
+        dpe[i] -= flow * (donor + (γe - one(T)) * pe[i]) / dx
+        dpe[i+1] += flow * (donor + (γe - one(T)) * pe[i+1]) / dx
+    end
+    dpe[1] = dpe[N] = zero(T)
     return dpe
+end
+
+# Harmonic mean of the differences to both neighbours, or zero if they differ in sign.
+@inline function _van_leer_slope(f::Vector{T}, i::Int, N::Int) where {T}
+    1 < i < N || return zero(T)
+    @inbounds before, after = f[i] - f[i-1], f[i+1] - f[i]
+    (before > 0 && after > 0) || (before < 0 && after < 0) || return zero(T)
+    return 2 * before * (after / (before + after))
 end
 
 function _rk4_pe_energy!(sh::PerpShock{T}, h::T, pe_down = nothing) where {T}
     N = sh.s.n
     γe = sh.γe
     sbp_deriv!(sh.DBz, sh.Bz, sh.s)                               # ∂x Bz  (= −Jy)
-    sbp_deriv!(sh.d2, sh.ux, sh.s)                                # ∂x ux  (frozen this step)
     @. sh.Fb = (γe - one(T)) * sh.η * sh.DBz^2                    # Ohmic source (frozen, ≥ 0)
     pe = sh.pe
     _pe_energy_rhs!(sh.k1, pe, sh, γe)

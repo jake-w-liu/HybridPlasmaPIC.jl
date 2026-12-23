@@ -4,6 +4,7 @@ using HybridPlasmaPIC, Random, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 include("support/shocks.jl")
+const H = HybridPlasmaPIC
 
 const SIZES, LENGTHS = (5, 4, 3), (2.0, 3.0, 1.7)
 # The large floor of the density also acts on some of the nodes.
@@ -49,6 +50,18 @@ end
     check_state(g, sh, expected)
     @test any(==(0.9 * 0.3), sh.pe) # the floor
     @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
+end
+
+@testset "A steep ramp of the electron pressure moves without oscillations" begin
+    sh = PerpShock(41, 4.0; Te = 1, γe = 5 / 3, η = 0, closure = :energy)
+    fill!(sh.n, 1) # This gives the pressure 1 at the inflow.
+    fill!(sh.ux, -1)
+    sh.pe .= ifelse.(1:41 .<= 25, 10, 1)
+    before = sum(sh.pe)
+    foreach(_ -> H._rk4_pe_energy!(sh, 0.02, 10.0), 1:50)
+    @test all(p -> 1 - 1e-12 <= p <= 10 + 1e-12, sh.pe)
+    # In the time 1 the ramp crosses ten cells.
+    @test before - sum(sh.pe) ≈ 90 rtol = 1e-12
 end
 
 const CLOSURES = (:polytropic, :energy)
