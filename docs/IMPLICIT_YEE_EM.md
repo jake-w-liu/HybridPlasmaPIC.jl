@@ -628,3 +628,22 @@ Unequal PEC cells passed 138 checks on
 and the two cavity modes passed 26.
 Absorbing, passive and thermal implicit contacts, nonuniform periodic and tensor
 meshes, and mixed-dimensional cavities remain open.
+
+## Package gates
+
+Record of P18 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers this model and the [spectral one](IMPLICIT_EM.md) on one CPU process. The shared
+solver has its [own record](IMPLICIT_HYBRID.md#package-gates).
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, clouds, plates, conservation, precision and limits are in the two guides. |
+| G2 architecture | pass | Both models use the shared solver. Periodic, bounded and nonuniform Yee meshes share one residual. |
+| G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51380604304): 55 of 60 noticed. The others repeat a check, change the margin of an error bound, or belong to other tests. |
+| G4 independent result | pending | Tests compare single steps with separate midpoint equations, across seams, over several cells and at plates. The [charged mode](#charged-transverse-mode) has the orders 1.95 and 1.99. The oblique waves of cold electrons must be compared with theory on both meshes. |
+| G5 failure | pass | The tests named "A failed solve leaves the model unchanged" cover each budget and each invalid trial. |
+| G6 persistence | pass | Restarts continue every combination of options with the same bits, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | Both models are serial. |
+| G9 resources and review | pending | IMPLICIT-COST-002 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md). The time of a step between plates is missing. |
+| G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

@@ -601,5 +601,25 @@ The maximum oblique Nyquist pressure error over eight steps was
   It also covers failed solves, shortened probes, restarts, damaged checkpoints and
   refused arguments.
 
-Warm-ion dispersion, dispersion in more than one dimension and resource budgets have
-no independent check yet.
+[`implicit_dispersion.jl`](../benchmark/implicit_dispersion.jl) follows single oblique waves
+in a plane and the Landau damping of ion sound, and compares them with linear theory.
+
+## Package gates
+
+Record of P16 and P17 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+P16 is the solver that all implicit models share, with the
+[Crank–Nicolson step of the 3-D shock](SHOCK_CN.md). P17 is the model of this guide on one
+CPU process.
+
+| Gate | P16 | P17 | Evidence |
+| --- | --- | --- | --- |
+| G1 model | pass | pass | Equations, scales, tolerances, budgets, precision and limits are in this guide and in the one of the shock step. |
+| G2 architecture | pass | pass | One Newton and GMRES solver serves the hybrid model and both electromagnetic ones. |
+| G3 discriminators | pass | pass | Seeded faults: [solver](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51374350704) 45 of 60 noticed, [hybrid model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51380597873) 57 of 60. The two real gaps have tests. The others repeat a check, change the margin of an error bound, or belong to other tests. |
+| G4 independent result | pass | pending | Tests compare single steps with equations that they assemble as matrices, and the shock step with a dense trapezoid. The [damping of heat modes](#coupled-thermal-damping) and the [order without particle noise](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51398092866) are of second order. The waves and the damping of ion sound must be compared with theory. |
+| G5 failure | pass | pass | The tests named "A failed solve leaves the model unchanged" and "A failed step leaves the shock and its ions as they were" cover each budget and each invalid trial. |
+| G6 persistence | not applicable | pass | Restarts continue every closure with the same bits, and damaged files are refused. The solver keeps no state between steps. |
+| G7 compiler and CI | pending | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | not applicable | These models are serial. |
+| G9 resources and review | pass | pass | The [times to a given error](#time-to-a-given-error) and IMPLICIT-COST-001 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md). One requirement of the tests is unmet: the Hall preconditioner saves a factor of 6 instead of 8 in linear iterations on a mesh of 15 nodes. |
+| G10 documentation | pass | pass | This guide, the guide of the shock step, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

@@ -142,4 +142,8 @@ explicit model has to resolve the light and took 0.17 s for an error of 7e-5. Th
 is thus faster only if errors of a few percent suffice. Before the vacuum inverse it took
 more than 11 s for each error.
 
-Not established: dispersion of light waves and nonlinear stability at large steps.
+[`implicit_dispersion.jl`](../benchmark/implicit_dispersion.jl) follows the four oblique waves
+of cold electrons in a plane and compares them with the linear equations.
+
+Not established: nonlinear stability at large steps. The [gate record](IMPLICIT_YEE_EM.md#package-gates)
+covers this model too.
