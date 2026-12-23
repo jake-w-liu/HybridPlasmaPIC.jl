@@ -611,6 +611,16 @@ function _mixed_qdot(a, b, op, face::_ExactProductSum, interior::_ExactProductSu
     return _exact_rational(interior) + _exact_rational(face) / 2
 end
 
+# The part of both x faces.
+function _mixed_face_qdot(a, b, op, face::_ExactProductSum)
+    _reset_product_sum!(face)
+    for c = 1:3, I in CartesianIndices(Base.tail(op.n)), side = 1:2
+        K = _mixed_face_node(op, side, I)
+        _add_product!(face, a[c][K], b[c][K])
+    end
+    return _exact_rational(face) / 2
+end
+
 # Add the outward energy flux density E×B at one node of an x face with the given normal, for the
 # tangential field (By, Bz) of the face.
 @inline function _add_poynting!(total, E, (By, Bz), K, normal)

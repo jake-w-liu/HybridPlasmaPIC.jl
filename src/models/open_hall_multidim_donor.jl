@@ -710,16 +710,8 @@ function _open_hall_multidim_ssp!(
         else
             _open_hall_affine!(w.raw, B, h, 2, (rate,), (1,))
         end
-        raw = _open_hall_magnetic(w.raw, op, w.projection.exact_sums[1], w.projection.exact_sums[2])
-        destination = k == 4 ? out : w.stage
-        _open_hall_project_field!(st, destination, w.raw)
-        projection =
-            _open_hall_magnetic(
-                destination,
-                op,
-                w.projection.exact_sums[1],
-                w.projection.exact_sums[2],
-            ) - raw
+        before, after = _open_hall_project_field!(st, k == 4 ? out : w.stage, w.raw)
+        projection = after - before
         p_out = k == 4 ? pressure_out : thermal.stage
         _open_hall_multidim_pressure_store!(p_out, advanced)
         return (; power, projection, leg_receipt...)

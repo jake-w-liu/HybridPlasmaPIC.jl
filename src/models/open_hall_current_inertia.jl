@@ -584,7 +584,6 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     poynting = budget.outward_poynting + sum(outward)
     return (
         magnetic_power = power,
-        current_power = current_power,
         current_work = current_work,
         outward_poynting = poynting,
         identity_residual = power + current_work + poynting,

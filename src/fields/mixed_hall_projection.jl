@@ -391,10 +391,18 @@ function _mixed_actual_difference(
 )
     foreach(_reset_product_sum!, dot)
     foreach(_reset_product_sum!, norm)
+    native = _boris_accuracy_mode()
     for c = 1:3, I in CartesianIndices(input[c])
         region = I[1] == 1 || I[1] == op.n[1] ? 1 : 2
         new, old, field = candidate[c][I], input[c][I], B[c][I]
         new == old && continue
+        # The difference of two close numbers is exact.
+        change, rest = _eft_two_sum(Float64(new), -Float64(old))
+        if native && iszero(rest)
+            _add_product!(dot[region], field, change)
+            _add_product!(norm[region], change, change)
+            continue
+        end
         _add_product!(dot[region], field, new)
         _add_product!(dot[region], -field, old)
         _add_product!(norm[region], new, new)

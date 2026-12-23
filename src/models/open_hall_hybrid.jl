@@ -2731,6 +2731,7 @@ function _open_hall_projection_metrics!(w, report; field)
     w.worst_work = max(w.worst_work, abs(work))
     return nothing
 end
+# Project `B`, and return its magnetic energy before and after.
 function _open_hall_project_field!(st, out, B)
     c, w = st.controls.projection, st.work
     w.field_projections += 1
@@ -2753,20 +2754,21 @@ function _open_hall_project_field!(st, out, B)
     faces === nothing || (out[1] .+= faces.normal)
     _open_hall_require_inertial_projection(st, out, B)
     _open_hall_projection_metrics!(w, result; field = true)
-    return nothing
+    if faces === nothing
+        volume = prod(_exact_rational, st.op.dx)
+        return volume * result.energy_before, volume * result.energy_after
+    end
+    # That projection left out the uniform normal part.
+    sums = w.projection.exact_sums
+    return map(b -> _open_hall_magnetic(b, st.op, sums[1], sums[2]), (B, out))
 end
 
 function _open_hall_stage_projection!(st, out, raw)
-    sums = st.work.projection.exact_sums
-    if _open_hall_inertia(st) !== nothing
-        _open_hall_project_field!(st, out, raw)
-        return zero(_OpenHallQ)
-    end
-    before = _open_hall_magnetic(raw, st.op, sums[1], sums[2])
-    _open_hall_project_field!(st, out, raw)
-    return _open_hall_magnetic(out, st.op, sums[1], sums[2]) - before
+    before, after = _open_hall_project_field!(st, out, raw)
+    return _open_hall_inertia(st) === nothing ? after - before : zero(_OpenHallQ)
 end
 
+# Project `rate`, and return the change of its product with `B` without a uniform normal part.
 function _open_hall_project_rate!(st, out, rate, B)
     c, w = st.controls.projection, st.work
     w.rate_projections += 1
@@ -2791,7 +2793,7 @@ function _open_hall_project_rate!(st, out, rate, B)
     end
     _open_hall_require_inertial_projection(st, out, rate)
     _open_hall_projection_metrics!(w, result; field = false)
-    return nothing
+    return result.power_change
 end
 
 _open_hall_electron_internal(st, pressure) = _open_hall_electron_internal(
@@ -3683,14 +3685,20 @@ function _open_hall_rate!(
         _open_hall_sat!(st, B)
         _open_hall_add_sat!(w.raw, w.combined, w.sat)
     end
-    sums = w.projection.exact_sums
-    sat = _open_hall_power(B, w.sat, op, sums[1], sums[2])
-    assembled = _open_hall_power(B, w.raw, op, sums[1], sums[2])
-    # The energy of the axial branch includes the current, with the power of the whole rate.
-    assembled += get(raw, :current_power, zero(_OpenHallQ))
-    _open_hall_project_rate!(st, out, w.raw, B)
-    # The axial projection keeps the transverse rows, so it does no work.
-    projected = inertia === nothing ? _open_hall_power(B, out, op, sums[1], sums[2]) : assembled
+    sums, volume = w.projection.exact_sums, prod(_exact_rational, op.dx)
+    # The penalty changes the rate at the two faces alone. The power of the axial branch includes
+    # that of the current, which follows from the whole rate.
+    face_power(rate) = volume * _mixed_face_qdot(B, rate, op, sums[1])
+    sat = face_power(w.sat)
+    assembled = raw.magnetic_power + face_power(w.raw) - face_power(w.combined)
+    change = _open_hall_project_rate!(st, out, w.raw, B)
+    projected = if inertia !== nothing
+        assembled # The axial projection keeps the transverse rows, so it does no work.
+    elseif _open_hall_faces(st) === nothing
+        assembled + volume * change
+    else
+        _open_hall_power(B, out, op, sums[1], sums[2])
+    end
     return (
         raw = raw.magnetic_power,
         current = raw.current_work,
@@ -3742,7 +3750,7 @@ function _open_hall_rk4!(
     donor_geometry = nothing;
     opening = nothing,
 )
-    w, op, thermal = st.work, st.op, st.thermal
+    w, thermal = st.work, st.thermal
     planar = donor_geometry !== nothing
     donor =
         planar ? _open_hall_planar_pressure_step(st, pressure_in, h, donor_geometry, bath_opening) :
@@ -3797,13 +3805,12 @@ function _open_hall_rk4!(
     else
         _open_hall_pressure_affine!(pressure_out, pressure_in, h, 6, rates, (1, 2, 2, 1))
     end
-    raw_final = _open_hall_weighted_field_energy(st, w.raw)
     initial = _open_hall_weighted_field_energy(st, input)
-    _open_hall_project_field!(st, out, w.raw)
-    sums = w.projection.exact_sums
-    final =
-        _open_hall_inertia(st) === nothing ? _open_hall_magnetic(out, op, sums[1], sums[2]) :
-        raw_final
+    raw_final, final = _open_hall_project_field!(st, out, w.raw)
+    if _open_hall_inertia(st) !== nothing
+        # This projection does no work, and the energy includes the current.
+        raw_final = final = _open_hall_weighted_field_energy(st, w.raw)
+    end
     coefficients = (duration / 6, duration / 3, duration / 3, duration / 6)
     powers = (p1, p2, p3, p4)
     integral(name) = sum(coefficients[i] * getproperty(powers[i], name) for i = 1:4)
