@@ -88,6 +88,18 @@ end
     end
 end
 
+@testset "A launch crosses the periodic axis and ends at the neighboring wall" begin
+    # Half a step leads from the lower x wall to the upper y wall and over the end of the z axis.
+    row = (population = 2, position = (0, 1, 35 / 16), velocity = (32, 64, 16), weight = 1 / 32)
+    model = opened(; periodic = EDGES, max_wall_contacts = 2)
+    r = check_step(model; emissions = [row], wraps = true)
+    event = only(r.wall_events)
+    @test (event.id, event.sides, event.parameter) == (3, (0, 1, 0), 1 // 2)
+    @test event.point[1:2] == (1 / 4, 3 / 2) && mod(event.point[3], 9 // 4) == 1 // 16
+    @test r.emitted.last_faces[1, 1].charge == r.collected.last_faces[2, 2].charge == -1 // 64
+    @test r.emitted.launch_energy == r.collected.last_faces[2, 2].energy
+end
+
 @testset "Invalid launches" begin
     good = (population = 1, position = (0, 1 / 2, 5 / 4), velocity = (2, 0, 0), weight = 1 / 16)
     lower_only = ((true, false), (false, false), (false, false))
