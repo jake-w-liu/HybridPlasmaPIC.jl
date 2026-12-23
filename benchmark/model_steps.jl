@@ -6,6 +6,9 @@
 # Without names every case runs. Times are observations without a gate, and a case that refuses
 # its step prints the reason. `us` is the time per particle or, without particles, per cell. The
 # digest of the state after the timed steps shows whether two revisions agree in every bit.
+# Compare times and digests of one machine only. The script therefore also measures the older
+# checkouts `baseline`, `baseline2` and so on in the root of the package, if there are any.
+# shared_environment.jl prepares them.
 using HybridPlasmaPIC, Profile
 using Random: Xoshiro
 
@@ -39,8 +42,10 @@ function torus_plasma(count; speed)
 end
 
 torus() = ToroidalSolidGrid((6, 24); R0 = 3, a = 1, T = Float64)
-flux(mesh) =
-    [(1 - x^2 - z^2)^2 / 8 * (hypot(x, z) < 0.99) for (x, z) in toroidal_solid_topology(mesh).meridian]
+function flux(mesh)
+    height(x, z) = hypot(x, z) < 0.99 ? (1 - x^2 - z^2)^2 / 8 : 0.0
+    return [height(x, z) for (x, z) in toroidal_solid_topology(mesh).meridian]
+end
 
 function solid_hall()
     mesh = torus()
@@ -141,12 +146,7 @@ function implicit_yee()
     electrons = plasma(Val(2), count, lengths; q = -1.0)
     ions = plasma(Val(2), count, lengths; m = 25.0, speed = 0.02, seed = 2)
     grid = YeeGrid(cells, lengths; boundaries = (:periodic, :periodic))
-    st = ImplicitYeeEMPICStepper(
-        grid,
-        [electrons, ions];
-        c = 4.0,
-        shape = YeeTriangularCloud(0.25),
-    )
+    st = ImplicitYeeEMPICStepper(grid, [electrons, ions]; c = 4.0, shape = YeeTriangularCloud(0.25))
     init!(st, [electrons, ions])
     return () -> step!(st, [electrons, ions], 1 / 32), 2count, [electrons, ions]
 end
@@ -227,4 +227,15 @@ end
 
 for name in (isempty(ARGS) ? keys(CASES) : Symbol.(ARGS))
     measure(name, CASES[name])
+end
+
+# A checkout runs this script with its own source, and then has no baselines of its own.
+const ROOT = realpath(joinpath(@__DIR__, ".."))
+if realpath(dirname(Base.active_project())) == ROOT
+    for directory in filter(startswith("baseline"), readdir(ROOT))
+        println("revision in ", directory)
+        flush(stdout)
+        project = joinpath(ROOT, directory)
+        run(`$(Base.julia_cmd()) --startup-file=no --project=$project $(@__FILE__) $ARGS`)
+    end
 end

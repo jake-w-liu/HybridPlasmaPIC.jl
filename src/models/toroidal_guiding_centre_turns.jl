@@ -32,17 +32,17 @@ end
 
 # Products of two cubic Bézier coordinates give degree-six Bernstein
 # coefficients for P_phi - q*psi along the admitted numerical flight.
-function _tgc_turn_polynomial(controls, momentum, q_kappa)
-    return ntuple(7) do k
+function _tgc_turn_polynomial(number::N, controls, momentum, q_kappa) where {N}
+    return ntuple(Val(7)) do k
         exponent = k - 1
-        radius_squared = zero(_TGCQ)
+        total = number(0.0)
         for i = max(0, exponent - 3):min(3, exponent)
             j = exponent - i
-            multiplier = binomial(3, i) * binomial(3, j) // binomial(6, exponent)
+            multiplier = number(Float64(binomial(3, i) * binomial(3, j)))
             a, b = controls[i+1], controls[j+1]
-            radius_squared += multiplier * (a[1] * b[1] + a[2] * b[2])
+            total += multiplier * (a[1] * b[1] + a[2] * b[2])
         end
-        momentum - q_kappa * radius_squared / 2
+        number(momentum) - number(q_kappa) * total / number(2.0 * binomial(6, exponent))
     end
 end
 

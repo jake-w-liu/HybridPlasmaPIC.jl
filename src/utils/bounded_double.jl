@@ -176,7 +176,43 @@ end
     return low == high ? unit * Float64(low) : NaN
 end
 
-# The same root within a formula, for each kind of numbers.
+# The square root of a positive value, rounded to nearest at the digits of T, or NaN as above.
+@inline function _bounded_root(::Type{T}, x::_BoundedDouble) where {T<:Union{Float32,Float64}}
+    head = x.value[1]
+    _bounded_decided(x) && x.error < 0x1p-60 * head || return NaN
+    root = _dd_sqrt(x.value)
+    unit = ldexp(1.0, exponent(root[1]))
+    value, rest = root ./ unit
+    bound = value * (x.error / head + 0x1p-98)
+    rounded, certain = _certain_rounding(T, value, value + (rest - bound), value + (rest + bound))
+    return certain ? unit * Float64(rounded) : NaN
+end
+@inline _formula_root(::_BoundedNumber, ::Type{T}, x) where {T} = _bounded(_bounded_root(T, x))
+_formula_root(::_ExactNumber, ::Type{T}, x) where {T} =
+    _scaled_positive_rational_root(T, x, RoundNearest)
+
+# Whether a < b. A comparison of certified values that may fail counts as false, and the formula
+# must then return doubtful values, so that the exact numbers decide.
+_formula_less(::_ExactNumber, a, b) = a < b
+@inline function _formula_less(::_BoundedNumber, a, b)
+    difference = a - b
+    return _bounded_nonpositive(difference) && !iszero(difference.value[1])
+end
+_formula_doubt(x::Rational{BigInt}) = x
+@inline _formula_doubt(::_BoundedDouble) = _BOUNDED_UNDECIDED
+
+# The remainder of x in [0, L). It is doubtful next to both ends.
+_formula_mod(::_ExactNumber, x, L) = mod(x, L)
+@inline function _formula_mod(::_BoundedNumber, x, L)
+    turns = floor(x.value[1] / L.value[1])
+    inside = iszero(turns) ? x : x - _bounded(turns) * L
+    head = inside.value[1]
+    # The room holds the second parts and the rounding of the comparisons as well.
+    room = inside.error + L.error + 0x1p-50 * L.value[1]
+    return room < head && head + room < L.value[1] ? inside : _BOUNDED_UNDECIDED
+end
+
+# The same upward root within a formula, for each kind of numbers.
 @inline _formula_root_up(::_BoundedNumber, ::Type{T}, x) where {T} =
     _bounded(_bounded_root_up(T, x))
 _formula_root_up(::_ExactNumber, ::Type{T}, x) where {T} =

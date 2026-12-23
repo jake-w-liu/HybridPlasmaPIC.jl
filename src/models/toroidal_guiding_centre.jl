@@ -89,36 +89,40 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
 end
 
 function _tgc_inside(cfg, x, z)
-    x^2 + z^2 < cfg.a^2 ||
+    x^2 + z^2 < _ExactNumber()(cfg.a)^2 ||
         throw(ArgumentError("tokamak guiding-centre coordinate is on or outside the circular wall"))
     return nothing
 end
 
-function _tgc_geometry(cfg, ::Type{T}, x, z) where {T}
-    _tgc_inside(cfg, x, z)
-    R = cfg.R0 + x
-    κ, I = cfg.poloidal_strength, cfg.toroidal_current
-    minor_squared = x^2 + z^2
-    norm_squared = I^2 + κ^2 * minor_squared
-    norm = _scaled_positive_rational_root(T, norm_squared, RoundNearest)
-    field = (-κ * z / R, I / R, κ * x / R)
-    B = norm / R
-    direction = map(v -> v / B, field)
-    ψ = κ * minor_squared / 2
-    return (; R, κ, I, norm, norm_squared, field, B, direction, ψ)
+# The magnitude of the field and its flux function, in the numbers of a formula.
+function _tgc_magnitude(cfg, ::Type{T}, x, z, number::N = _ExactNumber()) where {T,N}
+    κ, I = number(cfg.poloidal_strength), number(cfg.toroidal_current)
+    R, minor_squared = number(cfg.R0) + x, x * x + z * z
+    norm_squared = I * I + κ * κ * minor_squared
+    norm = _formula_root(number, T, norm_squared)
+    return (; R, κ, I, norm, norm_squared, B = norm / R, ψ = κ * minor_squared / number(2.0))
 end
 
-function _tgc_curl_gradient(data, x, z)
+function _tgc_geometry(cfg, ::Type{T}, x, z, number::N = _ExactNumber()) where {T,N}
+    N === _ExactNumber && _tgc_inside(cfg, x, z)
+    data = _tgc_magnitude(cfg, T, x, z, number)
+    (; R, κ, I, B) = data
+    field = (-κ * z / R, I / R, κ * x / R)
+    return merge(data, (; field, direction = map(v -> v / B, field)))
+end
+
+function _tgc_curl_gradient(data, x, z, number::N = _ExactNumber()) where {N}
     R, κ, s, B = data.R, data.κ, data.norm, data.B
-    ratio_R, ratio_Z = κ^2 * x / data.norm_squared, κ^2 * z / data.norm_squared
+    ratio_R, ratio_Z = κ * κ * x / data.norm_squared, κ * κ * z / data.norm_squared
+    zero, one = number(0.0), number(1.0)
     b = data.direction
     # The (R,phi,Z) orthonormal frame rotates with phi.
-    dR = (0, 0, κ / s)
-    dZ = (-κ / s, 0, 0)
+    dR = (zero, zero, κ / s)
+    dZ = (-κ / s, zero, zero)
     br = map((v, w) -> v - w * ratio_R, dR, b)
     bz = map((v, w) -> v - w * ratio_Z, dZ, b)
     curl = (-bz[2], bz[1] - br[3], br[2] + b[2] / R)
-    gradient = (B * (ratio_R - inv(R)), zero(B), B * ratio_Z)
+    gradient = (B * (ratio_R - one / R), zero, B * ratio_Z)
     return curl, gradient
 end
 
@@ -136,27 +140,42 @@ function _tgc_parallel(data, momentum, q, m)
     return (momentum - q * data.ψ) * data.norm / (m * data.R * data.I)
 end
 
-function _tgc_rate(cfg, ::Type{T}, x, z, momentum, q, m, mu) where {T}
-    field = _tgc_geometry(cfg, T, _exact_rational(x), _exact_rational(z))
-    curl, gradient = _tgc_curl_gradient(field, _exact_rational(x), _exact_rational(z))
+# The operands of the orbit equations with their certified values.
+_tgc_prepare(cfg) = map(
+    _PreparedRational,
+    (; cfg.R0, cfg.a, cfg.toroidal_current, cfg.poloidal_strength, cfg.turn),
+)
+
+function _tgc_rate_formula(number::N, cfg, ::Type{T}, stored_x, stored_z, marker) where {N,T}
+    x, z, one = number(stored_x), number(stored_z), number(1.0)
+    momentum, q, m, mu = map(number, marker)
+    field = _tgc_geometry(cfg, T, x, z, number)
+    curl, gradient = _tgc_curl_gradient(field, x, z, number)
     v = _tgc_parallel(field, momentum, q, m)
-    correction = -(momentum / q - field.ψ) * field.κ * (1 + cfg.R0 / field.R) / field.norm_squared
-    parallel = field.B * (1 + correction)
-    parallel > field.B / 2 ||
+    major = one + number(cfg.R0) / field.R
+    correction = -(momentum / q - field.ψ) * field.κ * major / field.norm_squared
+    parallel = field.B * (one + correction)
+    a = number(cfg.a)
+    inside = _formula_less(number, x * x + z * z, a * a)
+    regular = _formula_less(number, field.B / number(2.0), parallel)
+    N === _ExactNumber &&
+        !regular &&
         throw(ArgumentError("tokamak guiding-centre encountered a singular B* parallel"))
     star = map((b, c) -> b + m * v * c / q, field.field, curl)
-    drift = _sg_vector_cross(field.direction, gradient)
+    drift = _qni_cross(field.direction, gradient)
     spatial = map((b, c) -> (v * b + mu * c / q) / parallel, star, drift)
-    rate = (spatial[1], spatial[3], spatial[2] / (cfg.turn * field.R))
-    return map(
-        value -> _tah_round(T, value, "tokamak guiding-centre rate"; preserve_nonzero = true),
-        rate,
-    )
+    rate = (spatial[1], spatial[3], spatial[2] / (number(cfg.turn) * field.R))
+    return inside && regular ? rate : map(_formula_doubt, rate)
 end
+_tgc_rate(cfg, ::Type{T}, x, z, marker) where {T} =
+    _tah_settle(T, "tokamak guiding-centre rate"; preserve_nonzero = true) do number
+        _tgc_rate_formula(number, cfg, T, x, z, marker)
+    end
 
 function _tgc_endpoint(cfg, ::Type{T}, point, momentum, q, m, mu) where {T}
     x, z = _exact_rational(point[1]), _exact_rational(point[2])
-    data = _tgc_geometry(cfg, T, x, z)
+    _tgc_inside(cfg, x, z)
+    data = _tgc_magnitude(cfg, T, x, z)
     v = _tah_round(
         T,
         _tgc_parallel(data, momentum, q, m),
@@ -169,37 +188,78 @@ function _tgc_endpoint(cfg, ::Type{T}, point, momentum, q, m, mu) where {T}
     return (; v, energy, residual)
 end
 
-function _tgc_flight(cfg, point::NTuple{3,T}, h, momentum, q, m, mu) where {T}
-    Q = _exact_rational
-    x, z, turn = point
-    kick(y, k, fraction) =
-        _tah_round(T, Q(y) + h * Q(k) / fraction, "tokamak guiding-centre coordinate")
-    rate(a, b) = _tgc_rate(cfg, T, a, b, momentum, q, m, mu)
-    first = rate(x, z)
-    second = rate(kick(x, first[1], 2), kick(z, first[2], 2))
-    third = rate(kick(x, second[1], 2), kick(z, second[2], 2))
-    fourth = rate(kick(x, third[1], 1), kick(z, third[2], 1))
-    increment(a, b, c, d) = h * (Q(a) + 2Q(b) + 2Q(c) + Q(d)) / 6
-    changes = map(increment, first, second, third, fourth)
-    close_x = _tah_round(T, Q(x) + changes[1], "tokamak guiding-centre radius")
-    close_z = _tah_round(T, Q(z) + changes[2], "tokamak guiding-centre height")
-    close_turn = _periodic_represented_lift(Q(turn) + changes[3], one(T)).wrapped
-    final = rate(close_x, close_z)
-    # The convex hull of the Hermite controls encloses the entire dense
-    # numerical path and also defines the path used in the turn audit.
-    controls = (
-        (Q(x), Q(z)),
-        (Q(x) + h * Q(first[1]) / 3, Q(z) + h * Q(first[2]) / 3),
-        (Q(close_x) - h * Q(final[1]) / 3, Q(close_z) - h * Q(final[2]) / 3),
-        (Q(close_x), Q(close_z)),
+# The convex hull of the Hermite controls encloses the entire dense numerical path and also
+# defines the path used in the turn audit.
+function _tgc_controls(number::N, h, start, first, stop, final) where {N}
+    third = number(h) / number(3.0)
+    from, to = map(number, start), map(number, stop)
+    return (
+        from,
+        map((y, k) -> y + third * number(k), from, first),
+        map((y, k) -> y - third * number(k), to, final),
+        to,
     )
-    for control in controls
-        _tgc_inside(cfg, control...)
+end
+
+# Whether a path certainly stays inside the wall and keeps the sign of its parallel velocity.
+function _tgc_steady(cfg, h, ends, momentum, q_kappa)
+    number = _BoundedNumber()
+    controls = _tgc_controls(number, h, ends...)
+    a, zero = number(cfg.a), number(0.0)
+    speeds = _tgc_turn_polynomial(number, controls, momentum, q_kappa)
+    return all(((x, z),) -> _formula_less(number, x * x + z * z, a * a), controls) && (
+        all(c -> _formula_less(number, zero, c), speeds) ||
+        all(c -> _formula_less(number, c, zero), speeds)
+    )
+end
+
+# The turn polynomial of a path, or nothing if the marker certainly does not turn.
+function _tgc_path(cfg, h, start, first, stop, final, momentum, q_kappa)
+    ends = (start, first, stop, final)
+    _boris_accuracy_mode() && _tgc_steady(cfg, h, ends, momentum, q_kappa) && return nothing
+    exact = _ExactNumber()
+    controls = _tgc_controls(exact, h, ends...)
+    foreach(((x, z),) -> _tgc_inside(cfg, x, z), controls)
+    return _tgc_turn_polynomial(exact, controls, momentum, q_kappa)
+end
+
+function _tgc_flight(cfg, point::NTuple{3,T}, h, marker, q_kappa) where {T}
+    x, z, turn = point
+    kick(y, k, fraction) = only(
+        _tah_settle(T, "tokamak guiding-centre coordinate") do number
+            (number(y) + number(h) * number(k) / number(fraction),)
+        end,
+    )
+    rate(a, b) = _tgc_rate(cfg, T, a, b, marker)
+    first = rate(x, z)
+    second = rate(kick(x, first[1], 2.0), kick(z, first[2], 2.0))
+    third = rate(kick(x, second[1], 2.0), kick(z, second[2], 2.0))
+    fourth = rate(kick(x, third[1], 1.0), kick(z, third[2], 1.0))
+    function close(number::N, d) where {N}
+        two = number(2.0)
+        slopes = number(first[d]) + two * number(second[d]) + two * number(third[d])
+        return number(point[d]) + number(h) * (slopes + number(fourth[d])) / number(6.0)
     end
-    point = (close_x, close_z, close_turn)
-    endpoint = _tgc_endpoint(cfg, T, point, momentum, q, m, mu)
-    turns = _tgc_turn_polynomial(controls, momentum, q * cfg.poloidal_strength)
-    return (; point, endpoint, turns)
+    close_x = only(_tah_settle(number -> (close(number, 1),), T, "tokamak guiding-centre radius"))
+    close_z = only(_tah_settle(number -> (close(number, 2),), T, "tokamak guiding-centre height"))
+    # A remainder just below one turn can round up to it.
+    nearest = _boris_accuracy_mode()
+    wrapped = _round_once(T, nearest) do number
+        _formula_mod(number, close(number, 3), number(1.0))
+    end
+    close_turn = isone(wrapped) ? zero(T) : wrapped
+    final = rate(close_x, close_z)
+    turns = _tgc_path(
+        cfg,
+        h,
+        (x, z),
+        (first[1], first[2]),
+        (close_x, close_z),
+        (final[1], final[2]),
+        marker[1],
+        q_kappa,
+    )
+    return (; point = (close_x, close_z, close_turn), turns)
 end
 
 function _tgc_check_particles(populations)
@@ -369,21 +429,28 @@ function _tgc_advance(
     state, next_histories, events = GyrocentreSet{T}[], Vector{_TGCBounces}[], _TGCEvent[]
     side = cfg.toroidal_current > 0 ? 1 : -1
     stop = start + h
+    prepared, step = _tgc_prepare(cfg), _PreparedRational(h)
     energy = energy_change = drift = defect = zero(_TGCQ)
     for (k, ps) in enumerate(populations)
         q, m = Q(ps.q), Q(ps.m)
+        charge, mass = _PreparedRational(q), _PreparedRational(m)
+        q_kappa = _PreparedRational(q * cfg.poloidal_strength)
         count = length(ps.weight)
         X, V = ntuple(_ -> Vector{T}(undef, count), 3), Vector{T}(undef, count)
         updated = copy(histories[k])
         for i = 1:count
             point = ntuple(d -> ps.X[d][i], 3)
-            flight = _tgc_flight(cfg, point, h, momentum[k][i], q, m, Q(ps.mu[i]))
-            endpoint = flight.endpoint
+            carried = _PreparedRational(momentum[k][i])
+            marker = (carried, charge, mass, ps.mu[i])
+            flight = _tgc_flight(prepared, point, step, marker, q_kappa)
+            endpoint = _tgc_endpoint(cfg, T, flight.point, momentum[k][i], q, m, Q(ps.mu[i]))
             for d = 1:3
                 X[d][i] = flight.point[d]
             end
             V[i] = endpoint.v
-            turns = _tgc_turns(flight.turns, start, stop, precision(T), side)
+            turns =
+                flight.turns === nothing ? _TGCTurn[] :
+                _tgc_turns(flight.turns, start, stop, precision(T), side)
             (!iszero(ps.mu[i]) || isempty(turns)) || throw(
                 ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"),
             )

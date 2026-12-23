@@ -108,6 +108,46 @@ end
     @test isnan(H._bounded_root_up(T, number(9.0) / number(4.0)))
 end
 
+@testset "Roots are rounded to the nearest number of $T" for T in (Float32, Float64)
+    rng, exact, fast = Xoshiro(9), H._ExactNumber(), H._BoundedNumber()
+    for _ = 1:50
+        a, b = 1 + rand(rng), exp(8randn(rng))
+        root = H._formula_root(fast, T, fast(a) / fast(b))
+        square = Q(a) / Q(b)
+        @test exactly(root) == H._formula_root(exact, T, square)
+        # The middles between the root and its neighbors enclose the exact root.
+        near = T(first(root.value))
+        low, high = (Q(prevfloat(near)) + Q(near)) / 2, (Q(nextfloat(near)) + Q(near)) / 2
+        @test low^2 <= square <= high^2
+    end
+    @test exactly(H._formula_root(fast, T, fast(9.0) / fast(4.0))) == 3 // 2
+    # A root in the middle of two numbers, and values without a certain sign.
+    middle = fast(1.0) + fast(Float64(eps(T))) / fast(2.0)
+    third = fast(1.0) / fast(3.0)
+    for x in (middle * middle, third - third, -third, fast(0.0))
+        @test !H._bounded_decided(H._formula_root(fast, T, x))
+    end
+end
+
+@testset "Certified values are compared and wrapped like exact ones" begin
+    exact, fast = H._ExactNumber(), H._BoundedNumber()
+    third = fast(1.0) / fast(3.0)
+    @test H._formula_less(fast, third, fast(0.5))
+    @test !H._formula_less(fast, fast(0.5), third)
+    for (a, b) in ((third, third), (fast(1.0), fast(1.0)), (H._BOUNDED_UNDECIDED, third))
+        @test !H._formula_less(fast, a, b)
+    end
+    for x in (0.25, 7.75, 8.25, -0.25, -17.5, 2.0^40 + 0.5)
+        wrapped = H._formula_mod(fast, fast(x), fast(8.0))
+        @test H._bounded_decided(wrapped)
+        @test exactly(wrapped) == H._formula_mod(exact, exact(x), exact(8.0)) == mod(x, 8)
+    end
+    # Places next to the ends of the period are left to the exact numbers.
+    for x in (-(2.0^-60), 0.0, 8 - 2.0^-50, 8.0, 16.0)
+        @test !H._bounded_decided(H._formula_mod(fast, fast(x), fast(8.0)))
+    end
+end
+
 @testset "Quotients enter a sum with a hundred bits" begin
     values = [(1.0, 3.0), (-2.0, 7.0), (1e-320, 3.0), (5.0, 11.0)]
     for nearest in (true, false)
@@ -116,5 +156,6 @@ end
         @test abs(H._exact_rational(total) - sum(((a, b),) -> Q(a) / Q(b), values)) <= 2.0^-100
         @test ispow2(denominator(H._exact_rational(total)))
     end
-    @test_throws "must be finite" H._add_short!(H._ExactProductSum(), n -> n(1e300) * n(1e300), true)
+    huge(number) = number(1e300) * number(1e300)
+    @test_throws "must be finite" H._add_short!(H._ExactProductSum(), huge, true)
 end

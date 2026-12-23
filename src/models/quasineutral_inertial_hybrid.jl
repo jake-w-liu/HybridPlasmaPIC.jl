@@ -409,17 +409,6 @@ end
     return map(x -> number(h) * x, reduce((a, b) -> map(+, a, b), terms))
 end
 
-# The remainder of a periodic coordinate.
-_qni_wrap(::_ExactNumber, x, L) = mod(x, L)
-@inline function _qni_wrap(::_BoundedNumber, x, L)
-    turns = floor(x.value[1] / L.value[1])
-    inside = iszero(turns) ? x : x - _bounded(turns) * L
-    head = inside.value[1]
-    # The bounds leave room for the second parts and for the rounding of the comparisons.
-    room = inside.error + L.error + 0x1p-50 * L.value[1]
-    return room < head && head + room < L.value[1] ? inside : _BOUNDED_UNDECIDED
-end
-
 function _qni_advance_markers!(ps::ParticleSet{1,T}, rates, step, coefficients, period::T) where {T}
     nearest = _boris_accuracy_mode()
     for p in eachindex(ps.weight)
@@ -427,7 +416,7 @@ function _qni_advance_markers!(ps::ParticleSet{1,T}, rates, step, coefficients, 
         wrapped, velocity... = _round_each_once(T, nearest) do number
             rate(ion) = _qni_marker_rates(number, ion, p)
             travel, kick... = _qni_increment(rate, number, step, rates, coefficients)
-            endpoint = _qni_wrap(number, number(x) + travel, number(period))
+            endpoint = _formula_mod(number, number(x) + travel, number(period))
             return endpoint, map((a, b) -> number(a) + b, v, kick)...
         end
         # A remainder just below the period can round up to it.

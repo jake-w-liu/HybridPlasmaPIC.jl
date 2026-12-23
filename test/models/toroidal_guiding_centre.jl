@@ -59,6 +59,25 @@ end
     end
 end
 
+@testset "Certified rates agree with exact numbers, $T" for T in (Float32, Float64)
+    exact, fast = H._ExactNumber(), H._BoundedNumber()
+    value(x) = big(x.value[1]) + big(x.value[2])
+    cfg = H._tgc_prepare(tokamak(particle(8, 0.5, 0.0, 1 / 8)).configuration)
+    prepare = H._PreparedRational ∘ big ∘ Rational
+    rates(number, x, z, q, p) =
+        H._tgc_rate_formula(number, cfg, T, T(x), T(z), (prepare(p), prepare(q), prepare(1), T(MU)))
+    for (x, z, q, p) in ((0.5, 0.25, 8, 4 // 3), (-0.7, 0.1, -8, 1 // 7), (0.0, -0.9, 8, 5 // 1))
+        for (a, b) in zip(rates(fast, x, z, q, p), rates(exact, x, z, q, p))
+            @test abs(value(a) - b) <= a.error <= 1e-26
+        end
+    end
+    # Outside of the wall and next to it the exact numbers decide.
+    for (x, z) in ((0.8, 0.8), (1.0, 0.0))
+        @test !any(H._bounded_decided, rates(fast, x, z, 8, 1))
+        @test_throws "on or outside the circular wall" rates(exact, x, z, 8, 1)
+    end
+end
+
 @testset "Trapped and passing orbits close after one period" begin
     # The periods come from the independent quadrature in benchmark/toroidal_bounce.jl. With 256
     # steps, a port of the method closes z to 1.5e-5 and keeps the energy to 2.7e-6.
