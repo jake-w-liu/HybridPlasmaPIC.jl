@@ -115,7 +115,7 @@ function _eskd_tail(species, k::Real, omega::Number, rule)
     return exp(-u^2 / 2 + beta * u) * (1 + abs(omega) / a) / (u - beta)
 end
 
-function _eskd_root(plasma, k::Real, rule, seed::Number, inside)
+function _eskd_root(plasma, k::Real, rule, seed::Number, inside; step = _ESKD_NEWTON_STEP)
     omega = ComplexF64(seed)
     inside(omega) || error("kinetic reference seed lies outside its branch box")
     for _ = 1:40
@@ -123,7 +123,7 @@ function _eskd_root(plasma, k::Real, rule, seed::Number, inside)
         isfinite(data.D) && isfinite(data.dD) && !iszero(data.dD) ||
             error("kinetic reference dispersion derivative is unresolved")
         correction = data.D / data.dD
-        abs(correction) <= _ESKD_NEWTON_STEP * abs(omega) &&
+        abs(correction) <= step * abs(omega) &&
             return (; omega, residual = abs(data.D) / data.scale)
         accepted = false
         for shrink = 0:8
@@ -154,6 +154,17 @@ function _eskd_track(parameters, setup, seed::Number, rule)
     return rows
 end
 
+_eskd_langmuir_box(omega) = 0.8 < real(omega) < 2 && -0.5 < imag(omega) < 0
+
+# The Langmuir root with mobile ions, from the root with a fixed background. The small response of
+# cold ions at this frequency is a difference of terms 1e4 times larger, hence the wider step.
+function _eskd_langmuir_root(plasma, k::Real, seed::Number)
+    slowest = minimum(species -> k * species.speed, plasma)
+    cutoff = first(last(_ESKD_RULES))
+    rule = _eskd_rule(cutoff, ceil(Int, cutoff * 2 * abs(seed) / slowest / 8), 16)
+    return _eskd_root(plasma, k, rule, seed, _eskd_langmuir_box; step = 1e-9).omega
+end
+
 # Continue the warm Langmuir pole in k from the weakly damped Bohm-Gross seed.
 function _eskd_langmuir_path(k_target::Real, rule)
     start = _ESKD_LANGMUIR_START
@@ -164,8 +175,7 @@ function _eskd_langmuir_path(k_target::Real, rule)
         j = 0:_ESKD_STEPS
     ]
     plasma = _eskd_plasma(:langmuir, 0, 0)
-    inside = omega -> 0.8 < real(omega) < 2 && -0.5 < imag(omega) < 0
-    setup = k -> (; plasma, k, inside)
+    setup = k -> (; plasma, k, inside = _eskd_langmuir_box)
     return _eskd_track(parameters, setup, complex(sqrt(1 + 3 * start^2), -1e-4), rule)
 end
 
@@ -188,10 +198,45 @@ function _eskd_acoustic_path(k::Real, ion_mass::Real, temperature_target::Real, 
     return _eskd_track(parameters, setup, seed, rule)
 end
 
-# Linear initialization moments per unit density amplitude of the reference
-# species. They satisfy Gauss at the root; they are not an exact particle
-# eigenfunction of the damped continuum mode.
-function _eskd_pole(plasma, k::Real, omega::ComplexF64, rules, reference_species::Integer)
+# A charge perturbation sum_s q_s*(a0_s + a1_s*v/v_s)*f_s*exp(i*k*x) of the Maxwellians f_s puts
+# the numerator sum_s q_s*(a0_s*I0_s + a1_s*I1_s) into the residue of every root omega, with
+# I0 = integral f/(omega - k*v) dv = -i*G and I1 the same integral with the weight v/v_s.
+function _eskd_numerator_row(plasma, k::Real, omega::Number)
+    # Panels short enough for the phase omega*t of the slowest species.
+    slowest = minimum(species -> k * species.speed, plasma)
+    cutoff = first(last(_ESKD_RULES))
+    rule = _eskd_rule(cutoff, max(24, ceil(Int, cutoff * abs(omega) / slowest / 8)), 16)
+    return map(plasma) do species
+        G = _eskd_response(species, k, omega, rule).G
+        return -species.charge * im * G,
+        -species.charge * (1 + im * omega * G) / (k * species.speed)
+    end
+end
+
+# Density and drift amplitudes that excite the pole `omega` but none of the roots `others`. The
+# reference species has the density amplitude 1. With no freedom left, the drift of every species
+# and the density of the other species follow from the linear system.
+function _eskd_projected_load(plasma, k::Real, others, reference_species::Integer)
+    rows = map(root -> _eskd_numerator_row(plasma, k, root), others)
+    given = (reference_species, 1)
+    unknowns = [(s, part) for s in eachindex(plasma) for part = 1:2 if (s, part) != given]
+    length(unknowns) == length(others) ||
+        error("kinetic reference load needs one root for every free amplitude")
+    A = [row[s][part] for row in rows, (s, part) in unknowns]
+    b = [-row[reference_species][1] for row in rows]
+    solution = A \ b
+    amplitudes = ones(ComplexF64, length(plasma), 2)
+    foreach((index, value) -> amplitudes[index...] = value, unknowns, solution)
+    defect = maximum(rows) do row
+        terms = [amplitudes[s, part] * row[s][part] for s in eachindex(plasma) for part = 1:2]
+        return abs(sum(terms)) / sum(abs, terms)
+    end
+    return amplitudes, defect
+end
+
+# The pole `omega` and the load that starts it alone among the weakly damped roots. The load is no
+# particle eigenfunction: heavily damped roots and the ballistic response decay before the window.
+function _eskd_pole(plasma, k::Real, omega::ComplexF64, others, rules, reference_species::Integer)
     high = last(rules)
     responses = [_eskd_response(species, k, omega, high) for species in plasma]
     D = 1 + sum(response -> response.chi, responses)
@@ -200,19 +245,18 @@ function _eskd_pole(plasma, k::Real, omega::ComplexF64, rules, reference_species
     residual <= _ESKD_RESIDUAL || error("kinetic reference pole residual is unresolved")
     tail = maximum(_eskd_tail(species, k, omega, rule) for species in plasma for rule in rules)
     tail <= _ESKD_TAIL_BOUND || error("kinetic reference Gaussian tail bound is too large")
-    reference = plasma[reference_species]
-    # dn_s = -i*k*chi_s*E/q_s; choose E so the reference species has dn = 1.
-    E = im * reference.charge / (k * responses[reference_species].chi)
-    moments = map(zip(plasma, responses)) do (species, response)
-        dn = -im * k * response.chi * E / species.charge
+    amplitudes, projection = _eskd_projected_load(plasma, k, others, reference_species)
+    projection <= _ESKD_RESIDUAL || error("kinetic reference load excites another root")
+    moments = map(enumerate(zip(plasma, responses))) do (s, (species, response))
+        dn, drift = amplitudes[s, 1], amplitudes[s, 2]
         xi = im * dn / (k * species.density)
-        return (; dn, xi, u = -im * omega * xi, chi = response.chi)
+        return (; dn, xi, u = drift * species.speed, chi = response.chi)
     end
-    charge = sum(species.charge * moment.dn for (species, moment) in zip(plasma, moments))
-    gauss = abs(charge - im * k * E) / (k * abs(E))
-    all(m -> all(isfinite, (m.dn, m.xi, m.u)), moments) && isfinite(E) ||
+    # Gauss: i*k*E = sum_s q_s*dn_s.
+    E = sum(species.charge * moment.dn for (species, moment) in zip(plasma, moments)) / (im * k)
+    all(m -> all(isfinite, (m.dn, m.xi, m.u)), moments) && isfinite(E) && !iszero(E) ||
         error("kinetic reference initialization moments are not finite")
-    return (; omega, D, scale, residual, tail, E, moments, gauss)
+    return (; omega, D, scale, residual, tail, E, moments, projection)
 end
 
 """
@@ -256,9 +300,18 @@ function _eskd_reference(
     path_shift = maximum(abs(a.omega - b.omega) / abs(b.omega) for (a, b) in zip(low, high))
     imag(omega) < 0 || error("kinetic reference does not resolve physical damping")
     plasma = _eskd_plasma(family, M, tau)
-    forward = _eskd_pole(plasma, k, omega, rules, reference_species)
     # D(-conj(omega)) = conj(D(omega)) without drift or magnetic field.
-    backward = _eskd_pole(plasma, k, -conj(omega), rules, reference_species)
+    mirrored = -conj(omega)
+    # An ion-acoustic load must also leave both Langmuir waves of the same plasma at rest.
+    fast = if family === :langmuir
+        ComplexF64[]
+    else
+        seed = last(_eskd_langmuir_path(k, last(rules))).omega
+        root = _eskd_langmuir_root(plasma, k, seed)
+        [root, -conj(root)]
+    end
+    forward = _eskd_pole(plasma, k, omega, [mirrored; fast], rules, reference_species)
+    backward = _eskd_pole(plasma, k, mirrored, [omega; fast], rules, reference_species)
     return (;
         family,
         mode = Int(mode),

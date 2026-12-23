@@ -9,9 +9,9 @@ families:
   fixed uniform ion charge density of 1 at `k*lambda_De = 0.4` and `0.5`.
 - **Ion-acoustic damping with mobile ions.** Maxwellian electrons and
   Maxwellian ions use `Ti/Te = 0.1` at `k*lambda_De = 0.3`. The ion mass is
-  `M = 25` or `100`, which scans the electron Landau contribution. Both
-  species have equal marker counts and weights, so the exact-rational
-  `neutrality = :require` check passes without a background.
+  `M = 25` or `100`, which scans the electron Landau contribution. The weights
+  of both species add up to the same charge, so `neutrality = :require`
+  passes without a background.
 
 The case is not run by default. Run it in a fresh Julia process with the
 validation environment:
@@ -77,41 +77,60 @@ backward pole is `-conj(omega)`, and its residual is checked separately.
 checks the quadrature against an independent 256-bit series for `Z`. It
 also checks the identity `Z' = -2(1 + zeta*Z)`, the cold limit, the
 weak-damping Langmuir asymptote at `k = 0.2`, mirror symmetry, the quiet
-load and the extraction path.
+load, its projection on one pole and the extraction path.
 
 ## Initialization and quiet load
 
-For field amplitude `E`, each species gets `dn_s = -i*k*chi_s*E/q_s`, so
-`sum(q_s*dn_s) = i*k*E` at the root. The displacement is
-`xi_s = i*dn_s/(k*n_s)` and the drift is `u_s = -i*omega*xi_s`. `E` is set
-so the electrons (Langmuir) or the ions (ion acoustic) have
-`|dn| = amplitude`. These moments do not form an exact particle
-eigenfunction of a damped continuum mode. `init_espic!` computes the
-initial field from the charge actually deposited.
+A damped wave is no eigenfunction of the particles, so any load also excites
+other roots and a ballistic response. The load displaces species `s` by
+`xi_s = i*dn_s/(k*n_s)` and adds the drift `u_s = a_s*v_s`. Such a load puts
 
-Each species has `N/2` mirrored marker pairs at the lattice points
-`(j - 1/2)*L/(N/2)`, displaced by `Re(xi_s*exp(i*k*x))`. The base speed of
-pair `j` is `sqrt(-2*log(u1))*cos(2*pi*u2)`. Here `u1` is the stratum
-midpoint of the shifted base-2 radical inverse of `j - 1`, and `u2` is
-the shifted base-3 radical inverse. The shifts come from
-`MersenneTwister(seed)`. The speeds are rescaled to unit second moment.
-The two markers of a pair have velocities `+-v_s*speed + Re(u_s*exp(i*k*x))`,
-so the thermal part has an exactly zero mean.
+```text
+N(omega) = sum_s q_s * integral (dn_s + a_s*v/v_s) f_s/(omega - k*v) dv
+```
+
+into the residue of each root. The amplitudes are chosen so that `N` vanishes
+at the root of the opposite direction. For ion-acoustic waves it also
+vanishes at both Langmuir roots of the same plasma. The electrons (Langmuir)
+or the ions (ion acoustic) have `|dn| = amplitude`, and Gauss' law gives the
+field amplitude `E`. The remaining roots and the ballistic response decay
+before the fit window opens. `init_espic!` computes the initial field from
+the charge actually deposited.
+
+Each species consists of beams whose velocities form one uniform lattice from
+`-7*v_s` to `7*v_s`, with Gaussian weights. A beam has one marker in every
+cell. This choice removes three disturbances that grow over a long run:
+
+- **Marker noise.** Free streaming turns a load of scattered velocities into
+  random noise. Beams on a uniform lattice return to order after the
+  recurrence time and stay quiet until then. A gap in the lattice, such as
+  the one between two mirrored halves, disturbs ion-acoustic waves because
+  their phase speed is close to zero.
+- **Grid noise.** Each beam has its own random position within a cell. With
+  one common position all beams would cross the edges of the cells together.
+  Cubic (`PCS`) markers make each crossing smooth.
+- **Beam instability.** Beams at the distance `dv` amplify roundoff at a rate
+  near `k*dv`, so the number of beams follows from the length of the run.
+
+The seed shifts the lattice and draws the positions of the beams.
 
 ## Frozen profiles
 
-| Family | n | dt | markers/cell/species | amplitude | duration | fit window | cadences |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Langmuir, m = 4, 5 | 64 | 1/16 | 1024 | 0.01 | 32 | [6, 22] | 1/8, 1/2 |
-| Ion acoustic, M = 25 | 64 | 1/8 | 1024 | 0.01 | 520 | [160, 480] | 1, 8 |
-| Ion acoustic, M = 100 | 64 | 1/8 | 1024 | 0.01 | 1040 | [320, 960] | 1, 8 |
+| Family | n | dt | beams (electrons, ions) | amplitude | fit window | cadences |
+| --- | --- | --- | --- | --- | --- | --- |
+| Langmuir, m = 4, 5 | 64 | 1/16 | 1024 | 1e-3 | [6, 22] | 1/8, 1/2 |
+| Ion acoustic, M = 25 | 192 | 1/2 | 3072, 512 | 1e-4 | [160, 360] | 1, 8 |
+| Ion acoustic, M = 100 | 192 | 1/2 | 6144, 1024 | 2.5e-5 | [320, 720] | 1, 8 |
 
 Both signs of each branch run baseline seeds 37101, 37103 and 37107. Each
 also runs one paired profile on seed 37101 for each refinement: `n`
-doubled, `dt` halved, markers doubled, or amplitude halved. The window
+doubled, `dt` halved, beams doubled, or amplitude halved. The window
 starts after `2.4/k` for Langmuir and after `3/(k*v_i)` for ion acoustic,
-which skips the ballistic transient. The timestep must divide the duration,
-both cadences and the window exactly. Time is counted as `step*dt`.
+which skips the ballistic transient, and the run ends with the window. The
+amplitude of ion-acoustic waves scales with `1/M`. The bounce frequency of
+trapped electrons then stays in proportion to the frequency of the wave. The
+timestep must divide the duration, both cadences and the window exactly. Time
+is counted as `step*dt`.
 
 ## Fit and gates
 
@@ -135,10 +154,9 @@ the fit or picks its window. The limits are fixed in [`run.jl`](run.jl):
 | Seed span and paired refinement change | omega `0.06*|omega_r|`, gamma `0.04*|omega_r|` |
 | Mass-ratio trend (ion acoustic) | sign of the `gamma/|omega|` difference between M = 25 and 100 matches the reference |
 
-The recurrence time is `2*pi/(k*dv)`. Here `dv` is the mean gap of the
-loaded speeds of each species near the measured phase speed
-`|omega_fit|/k`. The largest gap over species is used. This gate guards
-against free-streaming recurrence and is not a fit input. The Gauss row is
+The recurrence time is `2*pi/(k*dv)`. Here `dv` is the distance of the beams
+of the species with the widest lattice. This gate guards against
+free-streaming recurrence and is not a fit input. The Gauss row is
 a solver-consistency check, not held-out physics evidence: `E` is the
 spectral Poisson solve of the same published `ne`, so `i*k*c_m = rho_m` up
 to roundoff for any particle state. The second harmonic and the signal floor

@@ -8,21 +8,41 @@ const _ESKD_TEMPERATURE_RATIO = 0.1
 const _ESKD_LANGMUIR_BASE = (;
     n = 64,
     dt = 1 / 16,
-    ppc = 1024,
-    amplitude = 0.01,
-    duration = 32.0,
+    beams = 1024,
+    ion_beams = 0,
+    amplitude = 1e-3,
     window = (6.0, 22.0),
     dense = 1 / 8,
     coarse = 1 / 2,
 )
-# (ion mass, duration, fit window); the window starts after >= 3/(k*v_i).
-const _ESKD_ACOUSTIC_CLOCKS = ((25.0, 520.0, (160.0, 480.0)), (100.0, 1040.0, (320.0, 960.0)))
-const _ESKD_ION_MASSES = map(first, _ESKD_ACOUSTIC_CLOCKS)
-const _ESKD_ACOUSTIC_BASE =
-    (; n = 64, dt = 1 / 8, ppc = 1024, amplitude = 0.01, dense = 1.0, coarse = 8.0)
+# The window starts after 3/(k*v_i) and holds just over two periods, so it scales with sqrt(M). An
+# amplitude proportional to 1/M keeps the bounce frequency of trapped electrons in proportion to
+# the frequency of the wave. Beams at the distance dv amplify roundoff at a rate near k*dv, so the
+# longer run has twice as many.
+const _ESKD_ACOUSTIC_SHARED = (; n = 192, dt = 1 / 2, dense = 1.0, coarse = 8.0)
+const _ESKD_ACOUSTIC_BASES = (
+    (;
+        ion_mass = 25.0,
+        beams = 3072,
+        ion_beams = 512,
+        amplitude = 1e-4,
+        window = (160.0, 360.0),
+        _ESKD_ACOUSTIC_SHARED...,
+    ),
+    (;
+        ion_mass = 100.0,
+        beams = 6144,
+        ion_beams = 1024,
+        amplitude = 2.5e-5,
+        window = (320.0, 720.0),
+        _ESKD_ACOUSTIC_SHARED...,
+    ),
+)
+const _ESKD_ION_MASSES = map(base -> base.ion_mass, _ESKD_ACOUSTIC_BASES)
 const _ESKD_Snapshot = @NamedTuple{t::Float64, c::ComplexF64, rho::ComplexF64, harmonic::ComplexF64}
 
-function _eskd_family_profiles(family, mode, ion_mass, temperature_ratio, base, duration, window)
+function _eskd_family_profiles(family, mode, ion_mass, temperature_ratio, base)
+    more = refinement -> refinement == :particles ? 2 : 1
     return [
         (;
             family,
@@ -34,11 +54,12 @@ function _eskd_family_profiles(family, mode, ion_mass, temperature_ratio, base, 
             seed,
             n = refinement == :grid ? 2 * base.n : base.n,
             dt = refinement == :time ? base.dt / 2 : base.dt,
-            ppc = refinement == :particles ? 2 * base.ppc : base.ppc,
+            beams = more(refinement) * base.beams,
+            ion_beams = more(refinement) * base.ion_beams,
             amplitude = refinement == :amplitude ? base.amplitude / 2 : base.amplitude,
-            duration,
-            window_start = window[1],
-            window_stop = window[2],
+            duration = base.window[2],
+            window_start = base.window[1],
+            window_stop = base.window[2],
             dense_cadence = base.dense,
             coarse_cadence = base.coarse,
         ) for direction in (-1, 1) for refinement in _ESKD_REFINEMENTS for
@@ -48,26 +69,16 @@ end
 
 function _eskd_profiles()
     langmuir = [
-        profile for mode in _ESKD_LANGMUIR_MODES for profile in _eskd_family_profiles(
-            :langmuir,
-            mode,
-            0.0,
-            0.0,
-            _ESKD_LANGMUIR_BASE,
-            _ESKD_LANGMUIR_BASE.duration,
-            _ESKD_LANGMUIR_BASE.window,
-        )
+        profile for mode in _ESKD_LANGMUIR_MODES for
+        profile in _eskd_family_profiles(:langmuir, mode, 0.0, 0.0, _ESKD_LANGMUIR_BASE)
     ]
     acoustic = [
-        profile for (mass, duration, window) in _ESKD_ACOUSTIC_CLOCKS for
-        profile in _eskd_family_profiles(
+        profile for base in _ESKD_ACOUSTIC_BASES for profile in _eskd_family_profiles(
             :ion_acoustic,
             _ESKD_ACOUSTIC_MODE,
-            mass,
+            base.ion_mass,
             _ESKD_TEMPERATURE_RATIO,
-            _ESKD_ACOUSTIC_BASE,
-            duration,
-            window,
+            base,
         )
     ]
     return vcat(langmuir, acoustic)
@@ -115,61 +126,39 @@ function _eskd_clock(profile)
     return (; steps, dense, coarse, first_step, last_step)
 end
 
-_eskd_frac(x) = x - floor(x)
-
-function _eskd_radical_inverse(index::Integer, base::Integer)
-    index >= 0 && base >= 2 || throw(ArgumentError("radical inverse needs index >= 0, base >= 2"))
-    value, scale, rest = 0.0, 1.0 / base, index
-    while rest > 0
-        rest, digit = divrem(rest, base)
-        value += digit * scale
-        scale /= base
-    end
-    return value
+# A Maxwellian as `count` beams with velocities on one uniform lattice and Gaussian weights that
+# sum to one. A uniform lattice integrates the Gaussian with spectral accuracy. A gap in it, such
+# as the one between mirrored halves, disturbs waves whose phase speed lies there. The seed shifts
+# the lattice and draws the position of every beam within a cell. With one common position all
+# beams would meet the edges of the cells together whenever t*dv is a simple fraction of dx.
+const _ESKD_LEAST_BEAMS = 16
+# The density at the last beam is 2e-11 of that at rest.
+const _ESKD_FASTEST_BEAM = 7.0
+function _eskd_beams(rng::AbstractRNG, count::Integer)
+    count >= _ESKD_LEAST_BEAMS ||
+        throw(ArgumentError("a Maxwellian needs at least $_ESKD_LEAST_BEAMS beams"))
+    spacing, shift = 2 * _ESKD_FASTEST_BEAM / count, rand(rng)
+    speeds = [(j - 1 + shift - count / 2) * spacing for j = 1:count]
+    weights = @. exp(-speeds^2 / 2)
+    weights ./= sum(weights)
+    return (; speeds, weights, offsets = rand(rng, count), spacing)
 end
 
-# Randomized Hammersley speeds for `count` mirrored pairs: pair j sits at lattice
-# point j, u1 uses the base-2 and u2 the base-3 radical inverse of j-1 with
-# seeded shifts. u1 is moved to its stratum midpoint (s+1/2)/count so it never
-# reaches 0 or 1. The returned one-axis speeds have exact unit second moment up
-# to rounding; mirroring makes the marker mean exactly zero.
-function _eskd_thermal_pairs(rng::AbstractRNG, count::Integer)
-    count >= 16 || throw(ArgumentError("a quiet thermal load needs at least 16 mirrored pairs"))
-    shift1, shift2 = rand(rng), rand(rng)
-    base = Vector{Float64}(undef, count)
-    for j = 1:count
-        f1 = _eskd_frac(_eskd_radical_inverse(j - 1, 2) + shift1)
-        stratum = min(floor(Int, count * f1), count - 1)
-        u1 = (stratum + 0.5) / count
-        u2 = _eskd_frac(_eskd_radical_inverse(j - 1, 3) + shift2)
-        base[j] = sqrt(-2log(u1)) * cospi(2u2)
-    end
-    variance = sum(abs2, base) / count
-    isfinite(variance) && variance > 0 || error("quiet thermal load has no finite variance")
-    base ./= sqrt(variance)
-    return base
-end
-
-# Markers 2j-1 and 2j share the displaced lattice position and the drift; their
-# thermal velocities are +-speed*base[j].
-function _eskd_load_species(g, species, base, moment, amplitude, k)
-    count = length(base)
-    L = g.L[1]
-    particles = ParticleSet{1,Float64}(2count; q = species.charge, m = species.mass)
-    set_density_weight!(particles, species.density, g)
-    xi = amplitude * moment.xi
-    u = amplitude * moment.u
-    for j = 1:count
-        x0 = (j - 0.5) * L / count
+# Every beam has one marker per cell, displaced by xi and given the drift u of its position.
+function _eskd_load_species(g, species, beams, moment, amplitude, k)
+    n, L = g.n[1], g.L[1]
+    particles =
+        ParticleSet{1,Float64}(n * length(beams.speeds); q = species.charge, m = species.mass)
+    xi, u = amplitude * moment.xi, amplitude * moment.u
+    p = 0
+    for (speed, weight, offset) in zip(beams.speeds, beams.weights, beams.offsets), i = 1:n
+        p += 1
+        x0 = (i - 1 + offset) * L / n
         phase = cis(k * x0)
         x = mod(x0 + real(xi * phase), L)
-        x < L || (x = 0.0)
-        drift = real(u * phase)
-        thermal = species.speed * base[j]
-        particles.x[1][2j-1] = x
-        particles.x[1][2j] = x
-        particles.v[1][2j-1] = thermal + drift
-        particles.v[1][2j] = -thermal + drift
+        particles.x[1][p] = x < L ? x : 0.0
+        particles.v[1][p] = species.speed * speed + real(u * phase)
+        particles.weight[p] = species.density * weight * L / n
     end
     return particles
 end
@@ -180,34 +169,40 @@ function _eskd_initialize(profile, reference)
         reference.ion_mass == profile.ion_mass &&
         reference.temperature_ratio == profile.temperature_ratio ||
         throw(ArgumentError("profile and kinetic reference describe different plasmas"))
-    profile.n > 0 && profile.ppc >= 2 && iseven(profile.ppc) ||
-        throw(ArgumentError("profile needs positive cells and an even marker count per cell"))
+    beams = length(reference.plasma) == 1 ? (profile.beams,) : (profile.beams, profile.ion_beams)
+    profile.n > 0 && all(>=(_ESKD_LEAST_BEAMS), beams) ||
+        throw(ArgumentError("profile needs positive cells and enough beams of every species"))
     isfinite(profile.amplitude) && profile.amplitude >= 0 ||
         throw(ArgumentError("profile amplitude must be finite and nonnegative"))
     pole =
         profile.direction == 1 ? reference.forward :
         profile.direction == -1 ? reference.backward :
         throw(ArgumentError("profile direction must be -1 or 1"))
-    count = Base.checked_mul(profile.n, profile.ppc) ÷ 2
     g = FourierGrid((profile.n,), (_ESKD_BOX_LENGTH,))
     rng = MersenneTwister(profile.seed)
     species = ParticleSet{1,Float64}[]
-    thermal = Vector{Float64}[]
-    for (kind, moment) in zip(reference.plasma, pole.moments)
-        base = _eskd_thermal_pairs(rng, count)
-        push!(species, _eskd_load_species(g, kind, base, moment, profile.amplitude, reference.k))
-        push!(thermal, base)
+    spacings = Float64[]
+    for (kind, moment, count) in zip(reference.plasma, pole.moments, beams)
+        load = _eskd_beams(rng, count)
+        push!(species, _eskd_load_species(g, kind, load, moment, profile.amplitude, reference.k))
+        push!(spacings, load.spacing * kind.speed)
     end
-    # Langmuir electrons see a fixed neutralizing ion charge density 1. Mobile
-    # ions use identical weights, so exact neutrality holds without background.
+    # Langmuir electrons see a fixed neutralizing ion charge density 1. The weights of mobile
+    # ions and electrons have the same sum up to rounding.
     background = profile.family === :langmuir ? 1.0 : 0.0
-    es = ElectrostaticPIC(g, species; background_charge = background, neutrality = :require)
+    es = ElectrostaticPIC(
+        g,
+        species;
+        background_charge = background,
+        neutrality = :require,
+        shape = PCS(),
+    )
     init_espic!(es, species)
     return (;
         grid = g,
         es,
         species,
-        thermal,
+        spacings,
         pole,
         field_amplitude = profile.amplitude * abs(pole.E),
     )
@@ -247,8 +242,7 @@ function _eskd_history(path, profile, reference)
     end
     return (;
         snapshots,
-        thermal = setup.thermal,
-        speeds = [kind.speed for kind in reference.plasma],
+        setup.spacings,
         field_amplitude = setup.field_amplitude,
         particles = sum(nparticles, species),
     )
@@ -295,28 +289,6 @@ function _eskd_heldout(fit, history, k)
     )
 end
 
-# Mean gap of the loaded speed magnitudes around `resonant_speed`, from the eight
-# gaps nearest to it. Inf when no marker reaches the resonant speed.
-function _eskd_resonant_spacing(base, speed, resonant_speed)
-    magnitudes = sort!(abs.(base) .* speed)
-    count = length(magnitudes)
-    count >= 9 || throw(ArgumentError("resonant spacing needs at least nine speeds"))
-    isfinite(resonant_speed) && resonant_speed >= 0 ||
-        throw(ArgumentError("resonant speed must be finite and nonnegative"))
-    resonant_speed <= last(magnitudes) || return Inf
-    center = searchsortedfirst(magnitudes, resonant_speed)
-    high = min(count, max(1, center - 4) + 8)
-    low = high - 8
-    return (magnitudes[high] - magnitudes[low]) / 8
-end
-
-# Free-streaming recurrence 2*pi/(k*dv) at the measured phase speed, using the
-# coarsest loaded species. A frozen gate, never a fit input.
-function _eskd_recurrence(history, k, omega)
-    resonant_speed = abs(omega) / k
-    spacing = maximum(
-        _eskd_resonant_spacing(base, speed, resonant_speed) for
-        (base, speed) in zip(history.thermal, history.speeds)
-    )
-    return (; resonant_speed, spacing, time = 2pi / (k * spacing))
-end
+# Free streaming brings the beams of a lattice with the spacing dv back into phase after
+# 2*pi/(k*dv). The species with the widest lattice returns first. A frozen gate, never a fit input.
+_eskd_recurrence_time(history, k) = 2pi / (k * maximum(history.spacings))

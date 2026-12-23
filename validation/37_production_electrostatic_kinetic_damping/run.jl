@@ -91,7 +91,8 @@ function _eskd_receipt(profiles)
             "box_length" => _ESKD_BOX_LENGTH,
             "signal" => "c_m=(2/n)*mode_amplitude(E_x,m), rho_m=-(2/n)*mode_amplitude(ne,m), harmonic=c_2m",
             "langmuir_ions" => "immobile uniform background_charge=1",
-            "ion_acoustic_ions" => "Maxwellian q=+1, mass M, Ti/Te=$(_ESKD_TEMPERATURE_RATIO), equal marker counts and weights",
+            "ion_acoustic_ions" => "Maxwellian q=+1, mass M, Ti/Te=$(_ESKD_TEMPERATURE_RATIO), weights that neutralize the electrons",
+            "load" => "one PCS marker per cell and beam; Gaussian beam weights on a uniform velocity lattice; drifts projected on one pole",
             "reference" => _ESKD_REFERENCE_NAME,
             "quadrature_rules" => [Float64[rule...] for rule in _ESKD_RULES],
             "external_reference_status" => "no tabulated or external kinetic root is frozen for these parameters",
@@ -157,7 +158,7 @@ function _eskd_write_references(dir, references)
             "omega_imag",
             "relative_residual",
             "tail_bound",
-            "gauss_defect",
+            "projection_defect",
             "quadrature_shift",
             "path_shift",
             "field_real",
@@ -183,7 +184,7 @@ function _eskd_write_references(dir, references)
                 imag(pole.omega),
                 pole.residual,
                 pole.tail,
-                pole.gauss,
+                pole.projection,
                 ref.quadrature_shift,
                 ref.path_shift,
                 real(pole.E),
@@ -243,8 +244,8 @@ function _eskd_measure!(metrics, label, profile, history, fit, reference, path)
     pole = profile.direction == 1 ? reference.forward : reference.backward
     wref, gref = real(pole.omega), imag(pole.omega)
     heldout = _eskd_heldout(fit, history, reference.k)
-    recurrence = _eskd_recurrence(history, reference.k, f.omega)
-    recurrence_ratio = profile.window_stop / recurrence.time
+    recurrence_time = _eskd_recurrence_time(history, reference.k)
+    recurrence_ratio = profile.window_stop / recurrence_time
     relative(name, measured, expected, tolerance) = _eskd_metric!(
         metrics,
         label,
@@ -320,7 +321,8 @@ function _eskd_measure!(metrics, label, profile, history, fit, reference, path)
         profile.seed,
         profile.n,
         profile.dt,
-        profile.ppc,
+        profile.beams,
+        profile.ion_beams,
         profile.amplitude,
         profile.duration,
         profile.window_start,
@@ -341,9 +343,8 @@ function _eskd_measure!(metrics, label, profile, history, fit, reference, path)
         f.samples,
         fit.max_phase_step,
         heldout...,
-        recurrence.resonant_speed,
-        resonant_spacing = recurrence.spacing,
-        recurrence_time = recurrence.time,
+        velocity_spacing = maximum(history.spacings),
+        recurrence_time,
         recurrence_ratio,
         history.particles,
     )

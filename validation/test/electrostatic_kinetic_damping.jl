@@ -39,7 +39,7 @@ function check_reference(ref)
     for pole in (forward, backward)
         @test pole.residual <= 1e-9
         @test pole.tail <= 1e-13
-        @test pole.gauss <= 1e-9 * pole.scale
+        @test pole.projection <= 1e-9
         @test isapprox(pole.moments[ref.reference_species].dn, 1; atol = 1e-12)
     end
     setprecision(BigFloat, 256) do
@@ -50,7 +50,25 @@ function check_reference(ref)
         end
         @test abs(ComplexF64(D)) <= 1e-9 * forward.scale
     end
+    # The load of each direction excites its own root and not that of the other one.
+    for (pole, other) in ((forward, backward), (backward, forward))
+        own, silent = (numerator_series(ref, pole, root.omega) for root in (pole, other))
+        @test silent <= 1e-9 * own
+    end
     return nothing
+end
+
+# |sum_s q_s*integral (dn_s + u_s*v/v_s^2)*f_s/(omega - k*v) dv| from the series of Z.
+function numerator_series(ref, pole, omega)
+    return setprecision(BigFloat, 256) do
+        total = sum(zip(ref.plasma, pole.moments)) do (species, moment)
+            response = series_response(omega, ref.k, species.speed)
+            a = ref.k * species.speed
+            density = -moment.dn * response.Z / (sqrt(big(2)) * a)
+            species.charge * (density - moment.u / species.speed * response.W / a)
+        end
+        return Float64(abs(total))
+    end
 end
 
 @testset "Quadrature susceptibility matches an independent plasma dispersion series" begin
@@ -161,7 +179,6 @@ end
         clock = _eskd_clock(p)
         @test clock.steps * p.dt == p.duration
         @test 0 < 2 * p.mode < p.n / 2
-        @test iseven(p.ppc)
         k = _eskd_k(p.mode)
         transit =
             p.family === :langmuir ? 2.4 / k : 3 / (k * sqrt(p.temperature_ratio / p.ion_mass))
@@ -169,17 +186,17 @@ end
     end
 end
 
-@testset "Quiet load, mirrored pairs and initial Gauss" begin
-    @test _eskd_radical_inverse(0, 2) == 0
-    @test _eskd_radical_inverse(6, 2) == 0.375
-    @test isapprox(_eskd_radical_inverse(5, 3), 7 / 9; atol = 4eps())
-    pairs = 128
-    base = _eskd_thermal_pairs(MersenneTwister(37101), pairs)
-    @test length(unique(base)) == pairs
-    @test isapprox(sum(abs2, base) / pairs, 1; atol = 1e-13)
-    @test base == _eskd_thermal_pairs(MersenneTwister(37101), pairs)
-    @test base != _eskd_thermal_pairs(MersenneTwister(37103), pairs)
-    @test_throws ArgumentError _eskd_thermal_pairs(MersenneTwister(1), 8)
+@testset "Beams of a quiet Maxwellian and initial Gauss" begin
+    beams = _eskd_beams(MersenneTwister(37101), 64)
+    # The moments of a Maxwellian on a uniform lattice, up to the density beyond the last beam.
+    for (power, moment) in ((0, 1), (1, 0), (2, 1), (3, 0), (4, 3))
+        @test isapprox(sum(beams.weights .* beams.speeds .^ power), moment; atol = 1e-7)
+    end
+    @test all(x -> isapprox(x, beams.spacing; rtol = 1e-12), diff(beams.speeds))
+    @test all(x -> 0 <= x < 1, beams.offsets)
+    @test beams == _eskd_beams(MersenneTwister(37101), 64)
+    @test beams != _eskd_beams(MersenneTwister(37103), 64)
+    @test_throws ArgumentError _eskd_beams(MersenneTwister(1), 8)
 
     reference = _eskd_reference(
         :ion_acoustic,
@@ -197,7 +214,8 @@ end
         seed = 37101,
         n = 16,
         dt = 1 / 8,
-        ppc = 16,
+        beams = 32,
+        ion_beams = 24,
         amplitude = 0.01,
         duration = 8.0,
         window_start = 0.0,
@@ -210,35 +228,30 @@ end
     for (amplitude, direction) in ((0.0, 1), (0.01, 1), (0.01, -1))
         profile = merge(template, (; amplitude, direction))
         setup = _eskd_initialize(profile, reference)
-        count = profile.n * profile.ppc ÷ 2
-        L = setup.grid.L[1]
+        n, L, rng = profile.n, setup.grid.L[1], MersenneTwister(profile.seed)
         @test length(setup.species) == 2
-        lattice = [(j - 0.5) * L / count for j = 1:count]
-        for (particles, kind, thermal, moment) in
-            zip(setup.species, reference.plasma, setup.thermal, setup.pole.moments)
-            x, v = particles.x[1], particles.v[1]
-            @test nparticles(particles) == 2count
+        for (particles, kind, moment, count) in
+            zip(setup.species, reference.plasma, setup.pole.moments, (32, 24))
+            beams = _eskd_beams(rng, count)
+            @test nparticles(particles) == n * count
             @test particles.q == kind.charge && particles.m == kind.mass
-            @test all(j -> x[2j-1] == x[2j], 1:count)
+            @test sum(particles.weight) ≈ kind.density * L
             @test all(c -> all(iszero, particles.v[c]), 2:3)
-            drift = [2real(amplitude * moment.u * cis(k * lattice[j])) for j = 1:count]
-            @test maximum(j -> abs(v[2j-1] + v[2j] - drift[j]), 1:count) <= 1e-14
-            @test maximum(j -> abs(v[2j-1] - v[2j] - 2kind.speed * thermal[j]), 1:count) <= 1e-14
-            if iszero(amplitude)
-                @test all(j -> v[2j-1] == -v[2j], 1:count)
-                @test sum(Rational{BigInt}, v) == 0
-                @test isapprox(sum(abs2, v) / (2count), kind.speed^2; rtol = 1e-12)
-                @test x == repeat(lattice; inner = 2)
-            end
+            home = vec([(i - 1 + offset) * L / n for i = 1:n, offset in beams.offsets])
+            speeds = repeat(kind.speed .* beams.speeds; inner = n)
+            wave(z) = real.(amplitude * z .* cis.(k .* home))
+            @test maximum(abs, particles.v[1] .- speeds .- wave(moment.u)) <= 1e-14
+            shift = particles.x[1] .- home .- wave(moment.xi)
+            @test maximum(x -> abs(rem(x, L, RoundNearest)), shift) <= 1e-13
         end
         snapshot = _eskd_snapshot(setup.es, profile.mode, 0.0)
         @test abs(im * k * snapshot.c - snapshot.rho) <= 1e-12
         @test iszero(amplitude) ? abs(snapshot.rho) <= 1e-14 : abs(snapshot.rho) > 1e-6
-        @test electrostatic_diagnostics(setup.es, setup.species).net_charge == 0
+        @test abs(electrostatic_diagnostics(setup.es, setup.species).net_charge) <= 128eps() * L
         @test all(component -> all(isfinite, component), setup.es.E)
     end
     @test_throws ArgumentError _eskd_initialize(merge(template, (; direction = 0)), reference)
-    @test_throws ArgumentError _eskd_initialize(merge(template, (; ppc = 15)), reference)
+    @test_throws ArgumentError _eskd_initialize(merge(template, (; ion_beams = 15)), reference)
     @test_throws ArgumentError _eskd_initialize(merge(template, (; ion_mass = 100.0)), reference)
     @test_throws ArgumentError _eskd_initialize(merge(template, (; amplitude = NaN)), reference)
     @test_throws ArgumentError _eskd_clock(merge(template, (; dt = 0.3)))
@@ -289,13 +302,8 @@ end
     @test heldout.harmonic ≈ 1e-4 * maximum(s -> abs2(s.c), fit.fine) / rms
     @test_throws ErrorException _eskd_fit((; snapshots = snapshots[1:100]), profile)
 
-    speeds = [0.01j for j = 1:200]
-    @test _eskd_resonant_spacing(speeds, 2.0, 1.0) ≈ 0.02
-    @test _eskd_resonant_spacing(speeds, 2.0, 0.0) ≈ 0.02
-    @test _eskd_resonant_spacing(speeds, 2.0, 5.0) == Inf
-    recurrence = _eskd_recurrence((; thermal = [speeds], speeds = [2.0]), 0.5, -0.5)
-    @test recurrence.resonant_speed == 1.0
-    @test recurrence.time ≈ 2pi / (0.5 * 0.02)
+    # The lattice of the second species is the widest.
+    @test _eskd_recurrence_time((; spacings = [0.01, 0.02]), 0.5) ≈ 2pi / (0.5 * 0.02)
 end
 
 end
@@ -339,7 +347,7 @@ file_hash(path) = bytes2hex(sha256(read(path)))
     mktempdir() do root
         tiny = merge(
             template,
-            (; n = 32, ppc = 8, duration = 8.0, window_start = 2.0, window_stop = 6.0),
+            (; n = 32, beams = 64, duration = 8.0, window_start = 2.0, window_stop = 6.0),
         )
         label = _eskd_label(tiny)
         metrics = _eskd_case(root, [tiny])
