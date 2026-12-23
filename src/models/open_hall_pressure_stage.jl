@@ -956,9 +956,8 @@ function _open_hall_add_bath!(sums, side, face, finite, capacity, cell, rates)
     inward = _open_hall_heat_term(
         (numerator(conductance) * excess) // (denominator(conductance) * cold * density),
     )
-    affinity(heat) = _open_hall_heat_term(
-        (numerator(heat) * excess) // (denominator(heat) * warm * pressure),
-    )
+    affinity(heat) =
+        _open_hall_heat_term((numerator(heat) * excess) // (denominator(heat) * warm * pressure))
     _open_hall_add_term!(inward > 0 ? sums.inward[side] : sums.outward[side], abs(inward))
     _open_hall_add_term!(sums.ideal_entropy, affinity(inward))
     gained = capacity * (_exact_rational(rates.heated) - _exact_rational(rates.conducted))
@@ -1021,10 +1020,8 @@ function _open_hall_pressure_cells!(
         )
         transfers = transfer === nothing ? nothing : _open_hall_cell_heat(transfer, below, I)
         face = side == 0 || bath_faces === nothing ? nothing : bath_faces[side]
-        rates, settled =
-            _open_hall_certified_cell(T, constants, cell, transfers, face, thermostat)
-        settled ||
-            (rates = _open_hall_exact_cell(T, constants, cell, transfers, face, thermostat))
+        rates, settled = _open_hall_certified_cell(T, constants, cell, transfers, face, thermostat)
+        settled || (rates = _open_hall_exact_cell(T, constants, cell, transfers, face, thermostat))
         if face !== nothing
             finite = _open_hall_finite_bath(bath[side])
             _open_hall_add_bath!(bath_sums, side, face, finite, capacity, cell, rates)
