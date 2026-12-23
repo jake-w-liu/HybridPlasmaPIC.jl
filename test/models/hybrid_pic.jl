@@ -203,7 +203,13 @@ const CASES = (
     CAMCL_floor = (CAMCLStepper, THERMAL, [PROTONS], (; nfloor = 2), (; cyclic = true)),
     # The fast decay of this field drives the copies of CAM-CL apart by 19 percent. The friction
     # between two species would need much shorter steps.
-    CAMCL_decay = (CAMCLStepper, THERMAL, [PROTONS], (; guide = 0, η = 72, de2 = 4), (; cyclic = true)),
+    CAMCL_decay = (
+        CAMCLStepper,
+        THERMAL,
+        [PROTONS],
+        (; guide = 0, η = 72, de2 = 4),
+        (; cyclic = true),
+    ),
 )
 
 @testset "A wave of any amplitude obeys its reduced equations, $name" for name in keys(CASES)

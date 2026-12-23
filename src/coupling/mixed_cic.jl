@@ -60,13 +60,15 @@ function _open_hall_moments!(st::OpenHallHybrid{D,T}, f::HybridFields{D,T}, spec
     _normalize_ion_moments!(f.n, f.ui, floor)
     all(a -> all(isfinite, a), f.ui) ||
         throw(ArgumentError("open Hall normalized ion velocity crosses its materialized range"))
+    _open_hall_friction_moments!(st, species)
     return nothing
 end
 
 function _open_hall_complete_fields!(st::OpenHallHybrid, f::HybridFields; ion_force = false)
     w = st.work.hall
     # The axial branch checks the represented electric equation before
-    # selecting the friction-free kick or the full induction field.
+    # selecting the friction-free kick or the full induction field. The kicks of several species
+    # differ, so `_open_hall_push_fields` returns them.
     pressure = st.thermal === nothing ? nothing : f.pe
     planar_pressure = _open_hall_planar_donor(st) !== nothing
     donor_pressure = _open_hall_multidim_donor(st) !== nothing

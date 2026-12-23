@@ -2,6 +2,7 @@
 # the interior electric equation. The two tangential ideal traces are data.
 const _OPEN_HALL_INERTIA_POLICY = :axial_sbp_ideal_electric_trace_current_inertia_v1
 const _OPEN_HALL_OHMIC_POLICY = :axial_interior_ohmic_ideal_trace_isothermal_sink_v1
+const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v1
 const _OpenHallInertiaWork =
     @NamedTuple{outward::NTuple{2,_OpenHallQ}, equation_residual::_OpenHallQ}
 const _OpenHallInertiaWitness{D,T} = @NamedTuple{
@@ -22,8 +23,40 @@ const _OpenHallOhmicWitness{D,T} = @NamedTuple{
     work::_OpenHallOhmicWork,
     cumulative_joule::_OpenHallQ,
 }
-const _OpenHallAxialRecord{D,T} =
-    Union{Nothing,_OpenHallInertiaWitness{D,T},_OpenHallOhmicWitness{D,T}}
+# With several ion species, `joule` is the heat of the whole friction and `ion` the work of the
+# friction and of its field on the ions. The magnetic field loses the sum of both. The witness
+# keeps the fields ηG and ηS of the opening moments, see src/electrons/species_friction.jl.
+const _OpenHallFrictionWork = @NamedTuple{
+    outward::NTuple{2,_OpenHallQ},
+    equation_residual::_OpenHallQ,
+    joule::_OpenHallQ,
+    ion::_OpenHallQ,
+}
+const _OpenHallFrictionWitness{D,T} = @NamedTuple{
+    opening_magnetic::NTuple{3,Array{T,D}},
+    opening_density::Array{T,D},
+    opening_velocity::NTuple{3,Array{T,D}},
+    opening_friction::NTuple{4,Array{T,D}},
+    work::_OpenHallFrictionWork,
+    cumulative_joule::_OpenHallQ,
+    cumulative_ion::_OpenHallQ,
+}
+const _OpenHallAxialWork = Union{_OpenHallInertiaWork,_OpenHallOhmicWork,_OpenHallFrictionWork}
+const _OpenHallAxialRecord{D,T} = Union{
+    Nothing,
+    _OpenHallInertiaWitness{D,T},
+    _OpenHallOhmicWitness{D,T},
+    _OpenHallFrictionWitness{D,T},
+}
+
+# The friction of several ion species in the accepted state and at the end of a step. Both share
+# the arrays `recoil` for the fields that push each species. `stage` has ηG and ηS for the flow
+# of the magnetic field.
+mutable struct _OpenHallFriction{D,T}
+    accepted::_SpeciesFriction{D,T}
+    trial::_SpeciesFriction{D,T}
+    stage::NTuple{4,Array{T,D}}
+end
 
 struct _OpenHallCurrentInertia{D,T,M}
     coefficient::T
@@ -39,6 +72,15 @@ struct _OpenHallCurrentInertia{D,T,M}
     current::NTuple{3,Array{T,D}}
     rate_current::NTuple{3,Array{T,D}}
     witness::Base.RefValue{_OpenHallAxialRecord{D,T}}
+    friction::Union{Nothing,_OpenHallFriction{D,T}}
+end
+
+_open_hall_rubs(model, count) = count > 1 && !_particle_stored_zero(model.η)
+function _open_hall_make_friction(op::MixedShockOperators{D,T}, species) where {D,T}
+    push = [ntuple(_ -> zeros(T, op.n), 3) for _ in species]
+    accepted, trial = ntuple(_ -> _SpeciesFriction{D,T}(op.n; recoil = push), 2)
+    foreach(w -> _set_friction_species!(w, species), (accepted, trial))
+    return _OpenHallFriction{D,T}(accepted, trial, (accepted.field..., accepted.heat))
 end
 
 function _open_hall_inertia_coefficient(model, ::Type{T}) where {T}
@@ -67,7 +109,12 @@ function _open_hall_diffusion_bound(dx, de2, eta)
     return Q(eta) / (Q(dx)^2 + Q(de2))
 end
 
-function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, speeds) where {D,T}
+function _open_hall_make_inertia(
+    op::MixedShockOperators{D,T},
+    model,
+    speeds,
+    species = (),
+) where {D,T}
     coefficient = _open_hall_inertia_coefficient(model, T)
     resistivity = _open_hall_resistivity(model, T)
     iszero(coefficient) && iszero(resistivity) && return nothing
@@ -128,12 +175,93 @@ function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, speeds) wh
         (A(), A(), A()),
         (A(), A(), A()),
         witness,
+        _open_hall_rubs(model, length(species)) ? _open_hall_make_friction(op, species) : nothing,
     )
 end
 
 _open_hall_inertia(st) = st.work.inertia
 _open_hall_ideal_model(st) =
     _open_hall_inertia(st) === nothing ? st.model : _open_hall_inertia(st).ideal_model
+_open_hall_friction(st) =
+    _open_hall_inertia(st) === nothing ? nothing : _open_hall_inertia(st).friction
+_open_hall_friction_arrays(::Nothing) = ()
+_open_hall_friction_arrays(friction::_OpenHallFriction) =
+    (_friction_arrays(friction.accepted)..., _friction_moment_arrays(friction.trial)...)
+
+# The friction of the state that `species` completes. Both faces keep the ideal electric field, so
+# they have no friction.
+function _open_hall_friction_moments!(st::OpenHallHybrid{D,T}, species) where {D,T}
+    friction = _open_hall_friction(st)
+    friction === nothing && return nothing
+    w, nx, Q = friction.trial, st.op.n[1], _exact_rational
+    for (s, ps) in enumerate(species)
+        _charged_moments!(
+            (k, value) -> _from_exact(T, value),
+            I -> _open_hall_end_node(I[1], nx) ? 1 : 2,
+            (w.density[s], w.flux[s]...),
+            st.work.moment,
+            (ps,),
+            st.op,
+            st.shape,
+            Val(:fold_x),
+            _open_hall_cell_volumes(st.op),
+        )
+    end
+    eta = _open_hall_inertia(st).resistivity
+    _mix_friction!(w, eta)
+    all(a -> all(isfinite, a), (w.field..., w.heat)) ||
+        throw(ArgumentError("open Hall friction of the ion species exceeds the grid range"))
+    for I in CartesianIndices(w.heat)
+        if _open_hall_end_node(I[1], nx)
+            foreach(a -> a[I] = zero(T), (w.field..., w.heat))
+            continue
+        end
+        # The heat η|J|² + 2J·ηG + ηS is positive for ηS >= |ηG|²/η. Rounding must not change this.
+        least = sum(a -> Q(a[I])^2, w.field) / Q(eta)
+        Q(w.heat[I]) >= least || (w.heat[I] = nextfloat(_from_exact(T, least)))
+    end
+    return nothing
+end
+
+function _open_hall_stage_friction!(st)
+    friction = _open_hall_friction(st)
+    friction === nothing && return nothing
+    friction.stage = (friction.accepted.field..., friction.accepted.heat)
+    return nothing
+end
+
+# The end of a step becomes the accepted state.
+function _open_hall_accept_friction!(st)
+    friction = _open_hall_friction(st)
+    friction === nothing && return nothing
+    friction.accepted, friction.trial = friction.trial, friction.accepted
+    return _open_hall_stage_friction!(st)
+end
+
+# The friction slows the species s down at the rate η n² q_s²/(P m_s). The velocity of a species
+# relative to the others is multiplied by 1 - rate*h in a step, so rate*h may not exceed two.
+function _open_hall_require_friction_step(st, h)
+    friction = _open_hall_friction(st)
+    friction === nothing && return nothing
+    w, Q = friction.accepted, _exact_rational
+    drag = maximum(k -> Q(w.ratio[k]) * Q(st.owners[k].q) / Q(st.owners[k].m), eachindex(w.ratio))
+    crowd = maximum(I -> Q(st.fields.n[I]) * Q(w.share[I]), eachindex(w.share))
+    rate = Q(_open_hall_inertia(st).resistivity) * crowd * drag
+    Q(h) * rate <= 2 || throw(
+        ArgumentError(
+            "open Hall dt $h exceeds the friction limit $(Float64(2 / rate)) of its ion species",
+        ),
+    )
+    return nothing
+end
+
+# The fields that push the species s.
+function _open_hall_push_fields(st, s)
+    friction = _open_hall_friction(st)
+    friction === nothing && return st.work.force
+    return (; E = friction.accepted.recoil[s], st.work.force.B)
+end
+
 _open_hall_inertia_arrays(::Nothing) = ()
 _open_hall_inertia_arrays(inertia::_OpenHallCurrentInertia) = (
     inertia.pivots,
@@ -144,6 +272,7 @@ _open_hall_inertia_arrays(inertia::_OpenHallCurrentInertia) = (
     inertia.ideal_tangent...,
     inertia.current...,
     inertia.rate_current...,
+    _open_hall_friction_arrays(inertia.friction)...,
 )
 _open_hall_inertia_storage(::Nothing, op) = nothing
 function _open_hall_inertia_storage(inertia::_OpenHallCurrentInertia, op)
@@ -152,7 +281,8 @@ function _open_hall_inertia_storage(inertia::_OpenHallCurrentInertia, op)
             DimensionMismatch("open Hall inertia factors or work differ from the axial geometry"),
         )
     end
-    for a in (inertia.ideal_tangent..., inertia.current..., inertia.rate_current...)
+    friction = _open_hall_friction_arrays(inertia.friction)
+    for a in (inertia.ideal_tangent..., inertia.current..., inertia.rate_current..., friction...)
         _mixed_array(a, op, "open Hall inertia work")
     end
     return nothing
@@ -161,20 +291,31 @@ end
 _open_hall_inertia_witness(st) =
     _open_hall_inertia(st) === nothing ? nothing : _open_hall_inertia(st).witness[]
 _open_hall_inertia_witness_arrays(::Nothing) = ()
-_open_hall_inertia_witness_arrays(witness::Union{_OpenHallInertiaWitness,_OpenHallOhmicWitness}) =
-    (witness.opening_magnetic..., witness.opening_density, witness.opening_velocity...)
+_open_hall_inertia_witness_arrays(witness) = (
+    witness.opening_magnetic...,
+    witness.opening_density,
+    witness.opening_velocity...,
+    get(witness, :opening_friction, ())...,
+)
 
 _open_hall_joule(::Nothing) = zero(_OpenHallQ)
 _open_hall_joule(witness) = get(witness.work, :joule, zero(_OpenHallQ))
 _open_hall_total_joule(::Nothing) = zero(_OpenHallQ)
 _open_hall_total_joule(witness) = get(witness, :cumulative_joule, zero(_OpenHallQ))
+_open_hall_ion_friction(work) = get(work, :ion, zero(_OpenHallQ))
+_open_hall_total_ion_friction(::Nothing) = zero(_OpenHallQ)
+_open_hall_total_ion_friction(witness) = get(witness, :cumulative_ion, zero(_OpenHallQ))
 
+# Turn the ideal field into the whole field. `drag` is the field ηG of the friction between species.
+# Each entry of `pushes` has the extra friction of its ions beyond ηJ, and this function replaces
+# it inside the domain by the field that pushes them.
 function _open_hall_inertia_filter!(
     electric,
     inertia::_OpenHallCurrentInertia,
     op,
     current,
-    force = nothing,
+    pushes = (),
+    drag = nothing,
 )
     Q = _exact_rational
     count = op.n[1]
@@ -189,6 +330,7 @@ function _open_hall_inertia_filter!(
         for i = 2:(count-1)
             ideal = Q(values[i])
             rhs[i] = iszero(eta) ? ideal : ideal + eta * Q(current[c][i])
+            drag === nothing || (rhs[i] += Q(drag[c][i]))
         end
         if inertial
             left, right = Q(values[1]), Q(values[count])
@@ -213,15 +355,31 @@ function _open_hall_inertia_filter!(
             isfinite(value) ||
                 throw(ArgumentError("open Hall axial electric field exceeds grid range"))
             values[i] = value
-            if force !== nothing
-                # Subtract friction before rounding, so a large ηJ cannot
-                # erase a small ion force by cancellation in storage precision.
-                kick = _from_exact(eltype(values), rhs[i] - eta * Q(current[c][i]))
-                isfinite(kick) ||
-                    throw(ArgumentError("open Hall axial ion force exceeds grid range"))
-                force[c][i] = kick
-            end
+            isempty(pushes) && continue
+            # Subtract friction before rounding, so a large ηJ cannot
+            # erase a small ion force by cancellation in storage precision.
+            _open_hall_push!(pushes, c, i, rhs[i] - eta * Q(current[c][i]))
         end
+    end
+    drag === nothing && return nothing
+    # The axial grid has no current along x, but species with different velocities rub there.
+    for i = 2:(count-1)
+        field = Q(electric[1][i]) + Q(drag[1][i])
+        electric[1][i] = _from_exact(eltype(electric[1]), field)
+        isfinite(electric[1][i]) ||
+            throw(ArgumentError("open Hall axial electric field exceeds grid range"))
+        _open_hall_push!(pushes, 1, i, field)
+    end
+    return nothing
+end
+
+function _open_hall_push!(pushes, c, i, field)
+    for push in pushes
+        extra = push[c][i]
+        kick =
+            isfinite(extra) ? _from_exact(typeof(extra), field - _exact_rational(extra)) : extra
+        isfinite(kick) || throw(ArgumentError("open Hall axial ion force exceeds grid range"))
+        push[c][i] = kick
     end
     return nothing
 end
@@ -250,7 +408,7 @@ function _open_hall_require_inertial_projection(st, output, input)
     return nothing
 end
 
-function _open_hall_inertia_response!(st, inertia, electric, rate)
+function _open_hall_inertia_response!(st, inertia, electric, rate, drag = nothing)
     op = st.op
     _mixed_curl!(rate, electric, op)
     _faraday_negate!(rate)
@@ -266,6 +424,7 @@ function _open_hall_inertia_response!(st, inertia, electric, rate)
             ideal = Q(inertia.ideal_tangent[d-1][i])
             response = iszero(de2) ? zero(de2) : de2 * Q(inertia.rate_current[d][i])
             resistive = iszero(eta) ? zero(eta) : eta * Q(st.work.hall.J[d][i])
+            drag === nothing || (resistive += Q(drag[d][i]))
             defect = max(defect, abs(field - ideal - resistive - response))
             scale = max(scale, abs(field), abs(ideal), abs(resistive), abs(response))
         end
@@ -280,11 +439,25 @@ end
 
 _open_hall_complete_inertia!(st, electric, ::Nothing, ion_force) = nothing
 function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentInertia, ion_force)
-    hall = st.work.hall
-    force = ion_force && !iszero(inertia.resistivity) ? hall.rate : nothing
-    _open_hall_inertia_filter!(electric, inertia, st.op, hall.J, force)
+    hall, friction = st.work.hall, inertia.friction
+    # The ions are pushed with the moments of the accepted state. Other fields belong to its end.
+    moments = friction === nothing ? nothing : ion_force ? friction.accepted : friction.trial
+    drag = moments === nothing ? nothing : moments.field
+    pushes = if !ion_force || iszero(inertia.resistivity)
+        ()
+    elseif moments === nothing
+        foreach(a -> fill!(a, zero(eltype(a))), hall.rate)
+        (hall.rate,)
+    else
+        # The filter subtracts ηJ itself, so the common part is zero here.
+        common = inertia.current
+        foreach(a -> fill!(a, zero(eltype(a))), common)
+        _carry_friction!(moments, common, hall.J, st.fields.n, inertia.resistivity)
+        moments.recoil
+    end
+    _open_hall_inertia_filter!(electric, inertia, st.op, hall.J, pushes, drag)
     try
-        _open_hall_inertia_response!(st, inertia, electric, inertia.current)
+        _open_hall_inertia_response!(st, inertia, electric, inertia.current, drag)
     catch err
         err isa _OpenHallRetry || rethrow()
         throw(
@@ -293,10 +466,16 @@ function _open_hall_complete_inertia!(st, electric, inertia::_OpenHallCurrentIne
             ),
         )
     end
-    if force !== nothing
-        interior = 2:(st.op.n[1]-1)
+    isempty(pushes) && return nothing
+    last_node = st.op.n[1]
+    if moments === nothing
         for d = 2:3
-            copyto!(electric[d], 2, force[d], 2, length(interior))
+            copyto!(electric[d], 2, hall.rate[d], 2, last_node - 2)
+        end
+    else
+        # The ideal field of the faces pushes all species.
+        for push in pushes, c = 1:3, i in (1, last_node)
+            push[c][i] = electric[c][i]
         end
     end
     return nothing
@@ -312,8 +491,9 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
         throw(ArgumentError("open Hall axial induction: the Ohm field underflows as a whole"))
     sums = w.projection.exact_sums
     current_work = _open_hall_power(hall.J, hall.E, op, sums[1], sums[2])
-    _open_hall_inertia_filter!(hall.E, inertia, op, hall.J)
-    residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined)
+    drag = inertia.friction === nothing ? nothing : inertia.friction.stage
+    _open_hall_inertia_filter!(hall.E, inertia, op, hall.J, (), drag)
+    residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined, drag)
     Q = _exact_rational
     de2 = Q(inertia.coefficient)
     budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op, hall.exact_sums)
@@ -338,8 +518,16 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
             area *
             Q(op.dx[1]) *
             sum(Q(hall.J[d][i])^2 for d = 2:3 for i = 2:(op.n[1]-1))
-        work = merge(work, (; joule))
         current_work += joule
+        if drag === nothing
+            work = merge(work, (; joule))
+        else
+            volume = area * Q(op.dx[1])
+            crossed = volume * sum(d -> _exact_array_dot(hall.J[d], drag[d]), 2:3)
+            ion = -crossed - volume * _exact_float_sum(drag[4])
+            current_work += crossed
+            work = merge(work, (; joule = joule + crossed - ion, ion))
+        end
     end
     power = budget.magnetic_power + current_power
     poynting = budget.outward_poynting + sum(outward)
@@ -355,13 +543,15 @@ end
 function _open_hall_inertia_zero_work(st)
     z = zero(_OpenHallQ)
     work = (outward = (z, z), equation_residual = z)
-    return iszero(_open_hall_inertia(st).resistivity) ? work : merge(work, (joule = z,))
+    iszero(_open_hall_inertia(st).resistivity) && return work
+    work = merge(work, (joule = z,))
+    return _open_hall_friction(st) === nothing ? work : merge(work, (ion = z,))
 end
 
 _open_hall_inertia_add(::Nothing, ::Nothing) = nothing
 function _open_hall_inertia_add(
-    ::Union{Nothing,_OpenHallInertiaWork,_OpenHallOhmicWork},
-    ::Union{Nothing,_OpenHallInertiaWork,_OpenHallOhmicWork},
+    ::Union{Nothing,_OpenHallAxialWork},
+    ::Union{Nothing,_OpenHallAxialWork},
 )
     throw(ArgumentError("open Hall inertia stages must share the same work policy"))
 end
@@ -376,6 +566,13 @@ _open_hall_inertia_add(a::_OpenHallOhmicWork, b::_OpenHallOhmicWork) = (
     joule = a.joule + b.joule,
 )
 
+_open_hall_inertia_add(a::_OpenHallFrictionWork, b::_OpenHallFrictionWork) = (
+    outward = map(+, a.outward, b.outward),
+    equation_residual = max(a.equation_residual, b.equation_residual),
+    joule = a.joule + b.joule,
+    ion = a.ion + b.ion,
+)
+
 function _open_hall_inertia_quadrature(powers, coefficients)
     stages = map(power -> power.inertia, powers)
     all(stage -> typeof(stage) === typeof(first(stages)), stages) ||
@@ -388,11 +585,14 @@ function _open_hall_inertia_quadrature(powers, coefficients)
     haskey(first(stages), :joule) || return work
     joule = sum(1:4) do i
         stage = stages[i]
-        stage isa _OpenHallOhmicWork ||
+        stage isa Union{_OpenHallOhmicWork,_OpenHallFrictionWork} ||
             throw(ArgumentError("missing open Hall Ohmic stage work"))
         coefficients[i] * stage.joule
     end
-    return merge(work, (; joule))
+    work = merge(work, (; joule))
+    first(stages) isa _OpenHallFrictionWork || return work
+    ion = sum(i -> coefficients[i] * _open_hall_ion_friction(stages[i]), 1:4)
+    return merge(work, (; ion))
 end
 
 function _open_hall_validate_inertia_witness(st::OpenHallHybrid{D,T}, witness, step) where {D,T}
@@ -407,13 +607,22 @@ function _open_hall_validate_inertia_witness(st::OpenHallHybrid{D,T}, witness, s
             ArgumentError("advanced open Hall current inertia requires its latest opening witness"),
         )
     else
-        witness isa _OpenHallOhmicWitness{D,T} || throw(
+        expected =
+            _open_hall_friction(st) === nothing ? _OpenHallOhmicWitness{D,T} :
+            _OpenHallFrictionWitness{D,T}
+        witness isa expected || throw(
             ArgumentError("advanced open Hall resistivity requires its latest opening witness"),
         )
         _open_hall_finite_scalars((witness.work.joule, witness.cumulative_joule))
         0 <= witness.work.joule <= witness.cumulative_joule &&
             (step > 1 || witness.cumulative_joule == witness.work.joule) ||
             throw(ArgumentError("open Hall Ohmic history has inconsistent reservoir heat"))
+        if witness isa _OpenHallFrictionWitness
+            _open_hall_finite_scalars((witness.work.ion, witness.cumulative_ion))
+            step > 1 ||
+                witness.cumulative_ion == witness.work.ion ||
+                throw(ArgumentError("open Hall friction history has inconsistent ion work"))
+        end
     end
     arrays = _open_hall_inertia_witness_arrays(witness)
     for a in arrays
@@ -461,6 +670,8 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
     )
     w.rhs_evaluations = w.field_projections = w.rate_projections = 0
     w.worst_constraint = w.worst_equation = w.worst_work = zero(_OpenHallQ)
+    witness isa _OpenHallFrictionWitness &&
+        (_open_hall_friction(st).stage = witness.opening_friction)
     try
         for _ = 1:report.segments
             coarse = advance!(w.coarse, w.base, delta)
@@ -484,6 +695,7 @@ function _open_hall_replay_inertia(st, witness, closing, h, report)
         err isa _OpenHallRetry || rethrow()
         throw(ArgumentError("open Hall inertia replay rejected a saved stage"))
     finally
+        _open_hall_stage_friction!(st)
         w.rhs_evaluations,
         w.field_projections,
         w.rate_projections,

@@ -6,13 +6,14 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 # Because these fields have no fixed types, all models share the same compiled code.
 const Thermal = @NamedTuple{conduction, bath, thermostat, planar_donor, faces, rtol, atol}
-const Model = @NamedTuple{thermal, shape, model, ion_boundary}
+const Model = @NamedTuple{thermal, shape, model, ion_boundary, work}
 const PLANE = MixedShockOperators((3, 2), (2.0, 2.0))
 heat(conduction, bath, thermostat, donor) =
     Thermal((conduction, bath, thermostat, donor, (1, 1), 0, 0))
 
-function number(thermal; shape = CIC(), de2 = 0.0, η = 0.0, walls = nothing)
-    return H._open_hall_checkpoint_schema(Model((thermal, shape, (; de2, η), walls)))
+function number(thermal; shape = CIC(), de2 = 0.0, η = 0.0, walls = nothing, friction = nothing)
+    work = (; inertia = (; friction))
+    return H._open_hall_checkpoint_schema(Model((thermal, shape, (; de2, η), walls, work)))
 end
 
 # Files stay readable only as long as each model keeps its laws' names and the number that is
@@ -87,6 +88,7 @@ end
     @test number(nothing; shape = PCS()) == 1 + 2048
     @test number(nothing; de2 = 1.0) == 1 + 8192
     @test number(nothing; η = 1.0) == 1 + 32768
+    @test number(nothing; η = 1.0, friction = 1) == 1 + 32768 + 65536
     @test number(nothing; walls = wall((:absorbing, :absorbing))) == 1
     @test number(nothing; walls = wall((:specular, :absorbing))) == 1 + 128
     @test number(nothing; walls = wall((1 / 2, :absorbing))) == 1 + 128 + 4096

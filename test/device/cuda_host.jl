@@ -158,7 +158,8 @@ end
     friction = (field = vector(), parts = [ones(4), fill(2.0, 4)], slips = [vector(), vector()])
     saved = (; start..., species, last_dissipation = nothing, friction)
     @test E._ch_host_state(saved, st) === nothing
-    reads(changes) = () -> E._ch_host_state((; saved..., friction = (; friction..., changes...)), st)
+    reads(changes) =
+        () -> E._ch_host_state((; saved..., friction = (; friction..., changes...)), st)
     check_inputs(
         "has unsupported keys" =>
             () -> E._ch_host_state(Base.structdiff(saved, (; friction = 0)), st),

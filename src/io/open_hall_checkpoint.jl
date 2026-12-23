@@ -41,6 +41,7 @@ function _open_hall_checkpoint_schema(st)
     st.shape isa PCS && (shape_schema += 2048)
     _particle_stored_zero(st.model.de2) || (shape_schema += 8192)
     _particle_stored_zero(st.model.η) || (shape_schema += 32768)
+    _open_hall_friction(st) === nothing || (shape_schema += 65536)
     st.ion_boundary === nothing || (shape_schema += 128)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
@@ -311,6 +312,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         end
     end
     if st.thermal !== nothing || inertial
+        _open_hall_friction_moments!(st, populations)
         _open_hall_complete_fields!(st, fields)
         completed = inertial ? (:E, :J, :gradp, :ninv, :pe, :lapJ) : (:E, :J, :gradp, :ninv)
         for name in completed
@@ -432,6 +434,8 @@ PCS adds 2048 to the matching CIC layout and binds its folded stencil.
 Axial current inertia adds 8192 to its isothermal layout and binds the
 electric trace policy and latest accepted field-step witness.
 Axial Ohmic induction adds 32768 and binds the interior heat and reservoir total.
+The friction of several ion species adds 65536 and binds its opening field and
+its work on the ions.
 An active ion sheath adds 16384 to the corresponding specular-face layout
 and binds the potential, material law and exact collection/turning work.
 Save initialized, completed boundaries. `archive_run` uses the checksummed

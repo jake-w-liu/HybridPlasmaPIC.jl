@@ -123,11 +123,8 @@ const _LEROY_NAMES = ("overshoot", "potential", "reflected_fraction")
 # Published values. The limits of Table 1 are its own rms deviations. Table 2 gives no deviation, so
 # its limits are those of Table 1 plus half of the last printed digit.
 const _LEROY_TABLE1 = ((1.26, 0.76, 0.137), (0.06, 0.06, 0.040))
-const _LEROY_TABLE2 = (
-    (3e-5, (1.4, 0.70, 0.20)),
-    (1e-4, (1.3, 0.75, 0.15)),
-    (6e-4, (1.0, 0.80, 0.10)),
-)
+const _LEROY_TABLE2 =
+    ((3e-5, (1.4, 0.70, 0.20)), (1e-4, (1.3, 0.75, 0.15)), (6e-4, (1.0, 0.80, 0.10)))
 const _LEROY_TABLE2_LIMITS = (0.11, 0.065, 0.045)
 # The table has one more run, with 1.5, 0.55 and 0.23. Its cells of 0.15 d_i span 38 resistive
 # lengths η/V₁, so its values depend on the numerical method. It is recorded with other cells.

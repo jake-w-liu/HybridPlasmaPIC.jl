@@ -224,6 +224,22 @@ direct interior `η J` term before rounding the force. This cancels the
 opposite collision force on the ions and retains the inertial response.
 The completed public electric field keeps the resistive contribution.
 
+Several ion species share the friction by the squares of their charges.
+Species `s` feels the force density `-κ q_s² n_s (u_s - u_e)` with
+`κ = η n²/P`, `n = Σ q_s n_s` and `P = Σ q_s² n_s`. The opposite force acts
+on the electrons, so the resistive field becomes
+
+```text
+E_R = η (J + G),     G = (n/P) Σ q_s² n_s u_s - Σ q_s n_s u_s
+```
+
+at the interior nodes, also along `x`. Species `s` is pushed by `E - R_s`
+with `R_s = (n q_s/P) η (J + n u_s - Σ q_s n_s u_s)`. The total momentum of the
+ions then receives no friction, because `Σ q_s n_s R_s = n E_R`. The magnetic
+flow uses the opening moments of each species. A step must satisfy
+`dt η n² q_s²/(P m_s) ≤ 2`, since a longer one would overshoot the common
+velocity by more than the initial difference.
+
 For the purely diffusive linear part with fixed electric traces, the
 largest eigenvalue of the interior negative second derivative is bounded
 by `1/Δx²` from the SBP absolute row sums. Current inertia maps its
@@ -233,7 +249,9 @@ negative-real stability interval. The coupled field error check still
 compares the coarse proposal against two half segments.
 
 The isothermal reservoir receives `η |Jₜ|²` integrated over the interior
-SBP volumes and the accepted RK stages. The field ledger's `current_work`
+SBP volumes and the accepted RK stages. With several species it receives the
+heat `κ Σ q_s² n_s |u_s - u_e|²` of the whole friction instead, and
+`ohmic.last.ion_friction_work` reports the work on the ions. The field ledger's `current_work`
 includes this loss and the ideal current work. The total plasma energy
 residual includes the outward heat once. Rounding and time integration
 defects remain visible in the field ledger.
@@ -401,7 +419,8 @@ The payload schema depends on the shape and thermal policy
 
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and
 thermal policy offsets. Axial current inertia adds 8192 and Ohmic induction
-adds 32768. `test/models/open_hall_checkpoint_schema.jl` checks these
+adds 32768. Ohmic induction with several ion species adds a further 65536.
+`test/models/open_hall_checkpoint_schema.jl` checks these
 numbers.
 
 When policies combine, a finite-capacity bath takes precedence, followed by

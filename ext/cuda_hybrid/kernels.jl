@@ -290,8 +290,7 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
                     field[c][i] = _CH._scalar_add(ops, field[c][i], added)
                     value = _CH._scalar_mul(ops, n[i], value)
                 end
-                _ch_supported(value) && _ch_supported(field[c][i]) ||
-                    _ch_flag!(status, 5, i, c + 1)
+                _ch_supported(value) && _ch_supported(field[c][i]) || _ch_flag!(status, 5, i, c + 1)
                 slip[c][i] = value
             end
         end

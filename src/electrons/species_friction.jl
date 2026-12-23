@@ -225,16 +225,17 @@ function _population_field(st, w::_SpeciesFriction, common, s)
     return st.Escr
 end
 
-_friction_arrays(::Nothing) = ()
-_friction_arrays(w::_SpeciesFriction) = (
+_friction_moment_arrays(w::_SpeciesFriction) = (
     w.density...,
     Iterators.flatten(w.flux)...,
     w.current...,
     w.share,
     w.field...,
     w.heat,
-    Iterators.flatten(w.recoil)...,
 )
+_friction_arrays(::Nothing) = ()
+_friction_arrays(w::_SpeciesFriction) =
+    (_friction_moment_arrays(w)..., Iterators.flatten(w.recoil)...)
 
 _save_friction!(::Nothing) = nothing
 function _save_friction!(w::_SpeciesFriction)

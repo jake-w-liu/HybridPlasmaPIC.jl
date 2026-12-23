@@ -330,16 +330,21 @@ function open_hall_diagnostics(
         if inertia !== nothing && !iszero(inertia.resistivity)
             witness = _open_hall_inertia_witness(st)
             total = _open_hall_total_joule(witness)
+            ion_total = _open_hall_total_ion_friction(witness)
+            current_work = st.cumulative.field.current_work
+            several = inertia.friction !== nothing
             last = if witness === nothing
                 nothing
             else
                 work = witness.work
-                (
+                loss = work.joule + _open_hall_ion_friction(work)
+                parts = (
                     joule_heat_outward = work.joule,
-                    magnetic_joule_work = -work.joule,
-                    ideal_current_work = st.last_report.field.current_work - work.joule,
+                    magnetic_joule_work = -loss,
+                    ideal_current_work = st.last_report.field.current_work - loss,
                     equation_residual = work.equation_residual,
                 )
+                several ? merge(parts, (ion_friction_work = work.ion,)) : parts
             end
             ohmic = (
                 policy = _OPEN_HALL_OHMIC_POLICY,
@@ -347,8 +352,9 @@ function open_hall_diagnostics(
                 diffusion_rate_bound = inertia.diffusion_bound,
                 last = last,
                 cumulative_joule_heat_outward = total,
-                cumulative_ideal_current_work = st.cumulative.field.current_work - total,
+                cumulative_ideal_current_work = current_work - total - ion_total,
             )
+            several && (ohmic = merge(ohmic, (cumulative_ion_friction_work = ion_total,)))
             result = merge(result, (; ohmic, scope = :axial_isothermal_ohmic_reservoir))
         end
         st.thermal === nothing && return result

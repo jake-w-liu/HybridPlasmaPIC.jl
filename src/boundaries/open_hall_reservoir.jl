@@ -165,7 +165,7 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
         kicks = _OpenHallKickSums()
         capacity = Base.checked_add(n, Base.checked_add(plan.counts[2s-1], plan.counts[2s]))
         candidate = ParticleSet{D,T}(capacity; q = ps.q, m = ps.m)
-        _open_hall_gather!(st, ps, st.work.force)
+        _open_hall_gather!(st, ps, _open_hall_push_fields(st, s))
         factor = _validated_boris_factor(ps)
         hk = _boris_native_factor(factor) * h / T(2)
         scales = _boris_batch_scales(ps.v, st.work.Ep, st.work.Bp, hk, 1:n)

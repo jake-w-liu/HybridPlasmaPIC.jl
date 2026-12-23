@@ -6,30 +6,34 @@ const CASES = (
     both = (de2 = 1 / 16, η = 1 / 4),
     inertia = (de2 = 1 / 16, η = 0.0),
     friction = (de2 = 0.0, η = 1 / 4),
+    two_species = (de2 = 1 / 16, η = 1 / 4, partner = true),
 )
 
 # The equation of the electrons holds inside, and both faces keep the ideal field.
 interior(nodes) = Diagonal([1 < i < nodes for i = 1:nodes])
 
-# Both faces keep the ideal field E = -u x B. Inside, resistivity adds η*J, and the inertia of
-# the electrons adds de2*dJ/dt. With J = (0, -Bz', By') and dB/dt = -curl(E) this gives
-# Ey = R*Bz and Ez = -R*By with R = (1 - de2*P*D^2) \ (u - η*P*D), where P drops the faces.
-function response(D, de2, η, u)
-    P = interior(length(u))
-    return (I - de2 * P * D^2) \ (Diagonal(u) - η * P * D)
-end
+# Both faces keep the ideal field E = -u x B. Inside, the friction of the electrons adds its own
+# field, and their inertia adds de2*dJ/dt. With J = (0, -Bz', By') and dB/dt = -curl(E) this
+# gives (1 - de2*P*D^2) E = E0 + P*friction, where P drops the faces.
+respond(D, de2, source) = (I - de2 * interior(size(D, 1)) * D^2) \ source
 
 # The cells have the sizes 1/2 and 4 and the volume 2, and both x faces cut theirs in half.
 const DX, VOLUME = derivative(7, 1 / 2), [1, 2, 2, 2, 2, 2, 1]
 inner(a, b) = sum(VOLUME .* a .* b)
 outward(a) = 4 * (a[7] - a[1])
 
-function model(; de2 = 1 / 16, η = 1 / 4, speed = 1, options...)
-    ps, k = ParticleSet{2,Float64}(13; q = 2, m = 4), 1:13
+function ions(q, m, phase, speed)
+    ps, k = ParticleSet{2,Float64}(13; q, m), 1:13
     ps.x[1] .= [mod.(0:11, 6) .+ 1 / 2; 3.1] ./ 2
     ps.x[2] .= 4 .* mod.(0.3 .* k, 1)
-    foreach((v, c) -> v .= speed .* sin.(c .* k .+ 1) ./ 2, ps.v, 1:3)
+    foreach((v, c) -> v .= speed .* sin.(c .* k .+ phase) ./ 2, ps.v, 1:3)
     ps.weight .= (3 .+ cos.(k)) ./ 4
+    return ps
+end
+
+function model(; de2 = 1 / 16, η = 1 / 4, speed = 1, partner = false, phase = 4, options...)
+    species = [ions(2, 4, 1, speed)]
+    partner && push!(species, ions(3, 5, phase, speed))
     wave(k) = reshape(cos.(k), 7, 1)
     defaults = (
         rng = Xoshiro(4),
@@ -38,13 +42,13 @@ function model(; de2 = 1 / 16, η = 1 / 4, speed = 1, options...)
         field_rtol = RTOL,
         max_levels = 3,
         max_births = 0,
-        max_particles = 13,
+        max_particles = 26,
         max_draws = 0,
     )
     op = MixedShockOperators((7, 1), (3.0, 4.0))
     physics = HybridModel(IsothermalElectrons(TE); de2, η)
-    sources, options = [(CLOSED, CLOSED)], (; defaults..., options...)
-    return OpenHallHybrid(op, physics, [ps], sources; options...), [ps]
+    sources, options = [(CLOSED, CLOSED) for _ in species], (; defaults..., options...)
+    return OpenHallHybrid(op, physics, species, sources; options...), species
 end
 ready(; options...) = ((st, species) = model(; options...); init!(st, species); (st, species))
 advance!(st, species) = foreach(h -> step!(st, species, h), (STEP, STEP / 2))
@@ -56,66 +60,89 @@ function shape(x)
     return [nodes[1] + nodes[2]; nodes[3:7]; nodes[8] + nodes[9]]
 end
 
-function moments(ps)
-    n, flow = zeros(7), [zeros(7) for _ = 1:3]
-    for p in eachindex(ps.weight)
-        density = ps.q * ps.weight[p] .* shape(ps.x[1][p]) ./ VOLUME
-        n .+= density
-        foreach((a, v) -> a .+= density .* v[p], flow, ps.v)
+# The charge density n and the mean velocity u of all ions, and of each species.
+function moments(species)
+    parts = map(species) do ps
+        density, flow = zeros(7), [zeros(7) for _ = 1:3]
+        for p in eachindex(ps.weight)
+            cloud = ps.q * ps.weight[p] .* shape(ps.x[1][p]) ./ VOLUME
+            density .+= cloud
+            foreach((a, v) -> a .+= cloud .* v[p], flow, ps.v)
+        end
+        return (; ps.q, n = density, u = map(a -> a ./ density, flow))
     end
-    return n, map(a -> a ./ n, flow)
+    n = sum(s -> s.n, parts)
+    return (; n, u = [sum(s -> s.n .* s.u[c], parts) ./ n for c = 1:3], parts)
 end
 
-# The electric field, the current and the field that pushes the ions. Friction between ions
-# and electrons is no force on the plasma, so the push leaves out η*J.
-function ohm((; de2, η), n, u, (By, Bz))
-    Jy, Jz, R, inside = -DX * Bz, DX * By, response(DX, de2, η, u[1]), η .* (1 .< (1:7) .< 7)
-    Ex = (u[3] .- Jz ./ n) .* By .- (u[2] .- Jy ./ n) .* Bz .- TE .* (DX * n) ./ n
-    E = [Ex, R * Bz, -R * By]
-    return E, [zeros(7), Jy, Jz], [Ex, E[2] .- inside .* Jy, E[3] .- inside .* Jz]
+# The electrons move with u - J/n. They pull on each species with the force κ*q^2 per ion and
+# relative velocity, and κ gives ions that move together the resistivity η. Return this force per
+# charge for each species, and the electric field that balances its reaction on the electrons.
+function friction(η, (; n, u, parts), J)
+    κ = η .* (1 .< (1:7) .< 7) .* n .^ 2 ./ sum(s -> s.q .* s.n, parts)
+    pulls = [[κ .* s.q .* (s.u[c] .- u[c] .+ J[c] ./ n) for c = 1:3] for s in parts]
+    return pulls, [sum(s.n .* pull[c] for (s, pull) in zip(parts, pulls)) ./ n for c = 1:3]
 end
 
-function check_fields(st, ps, case)
-    f, (n, u) = st.fields, moments(ps)
-    E, J, _ = ohm(case, n, u, vec.(f.B[2:3]))
-    @test near(f.n, n) && near(f.ui, u) && near(f.E, E) && near(f.J, J)
-    return n, u
+# The electric field, the current and the field that pushes each species. The friction on the
+# electrons acts on the ions with the opposite sign.
+function ohm((; de2, η), ions, (By, Bz))
+    (; n, u), J = ions, [zeros(7), -DX * Bz, DX * By]
+    pulls, resistive = friction(η, ions, J)
+    Ex = (u[3] .- J[3] ./ n) .* By .- (u[2] .- J[2] ./ n) .* Bz .- TE .* (DX * n) ./ n
+    Ey = respond(DX, de2, u[1] .* Bz .+ resistive[2])
+    Ez = respond(DX, de2, resistive[3] .- u[1] .* By)
+    E = [Ex .+ resistive[1], Ey, Ez]
+    return E, J, [E .- pull for pull in pulls]
 end
 
-# The rate of By and Bz and of six integrals: the energy (B^2 + de2*J^2)/2 of the field, the
+function check_fields(st, species, case)
+    f, ions = st.fields, moments(species)
+    E, J, _ = ohm(case, ions, vec.(f.B[2:3]))
+    @test near(f.n, ions.n) && near(f.ui, ions.u) && near(f.E, E) && near(f.J, J)
+    return ions
+end
+
+# The rate of By and Bz and of seven integrals: the energy (B^2 + de2*J^2)/2 of the field, the
 # work J*E on the plasma with the ideal field and friction, the energy that leaves through the
-# faces, the parts of it at both ends that belong to the inertia, and the heat η*J^2.
-function field_rate((; de2, η), u, (By, Bz, _))
-    R = response(DX, de2, η, u)
-    Ey, Ez = R * Bz, -R * By
-    B, rate, J = (By, Bz), (DX * Ez, -DX * Ey), (-DX * Bz, DX * By)
+# faces, the parts of it at both ends that belong to the inertia, the heat of the electrons, which
+# is friction times relative velocity, and the rest of the lost field energy, which the ions get.
+function field_rate(case, ions, (By, Bz, _))
+    (; de2, η), (; n, u, parts) = case, ions
+    (_, Ey, Ez), (_, J...), _ = ohm(case, ions, (By, Bz))
+    B, rate = (By, Bz), (DX * Ez, -DX * Ey)
     change = (-DX * rate[2], DX * rate[1])
     ends = [-de2 * VOLUME[i] * sum(k -> J[k][i] * change[k][i], 1:2) for i in (1, 7)]
-    heat = 2η * sum(j -> sum(abs2, j[2:6]), J)
+    pulls, resistive = friction(η, ions, [zeros(7), J...])
+    lost, slip = sum(map(inner, J, resistive[2:3])), [zeros(7), J[1] ./ n, J[2] ./ n]
+    heat = sum(zip(parts, pulls)) do (s, pull)
+        sum(c -> inner(s.n .* pull[c], s.u[c] .- u[c] .+ slip[c]), 1:3)
+    end
     energy = sum(map(inner, B, rate)) + de2 * sum(map(inner, J, change))
-    work = inner(J[1], u .* Bz) - inner(J[2], u .* By) + heat
-    return [rate..., [energy, work, outward(Ey .* Bz .- Ez .* By) + sum(ends), ends..., heat]]
+    work = inner(J[1], u[1] .* Bz) - inner(J[2], u[1] .* By) + lost
+    flow = outward(Ey .* Bz .- Ez .* By) + sum(ends)
+    return [rate..., [energy, work, flow, ends..., heat, lost - heat]]
 end
 
 # The energy of the current, of the field with its current, and of the whole plasma.
 current_energy(de2, B) = de2 / 2 * sum(b -> inner(DX * vec(b), DX * vec(b)), B[2:3])
 field_energy(de2, B) = sum(b -> inner(vec(b), vec(b)), B) / 2 + current_energy(de2, B)
-function energy(de2, ps, f)
-    ions = ps.m / 2 * sum(v -> sum(ps.weight .* v .^ 2), ps.v)
+function energy(de2, species, f)
+    ions = sum(ps -> ps.m / 2 * sum(v -> sum(ps.weight .* v .^ 2), ps.v), species)
     return ions + field_energy(de2, f.B) + TE * inner(vec(f.n), log.(vec(f.n)))
 end
 
 @testset "The field, the push and the energy follow Ohm's law: $name" for name in keys(CASES)
     (; de2, η) = case = CASES[name]
     st, species = ready(; case...)
-    ps, totals = species[1], zeros(6)
+    totals = zeros(7)
     for (h, level) in ((STEP, 1), (STEP / 2, 0))
-        old, f0 = deepcopy(ps), deepcopy(st.fields)
-        n, u = check_fields(st, ps, case)
-        advance(y, h) = rk4(y -> field_rate(case, u[1], y), y, h)
+        old, f0 = deepcopy(species), deepcopy(st.fields)
+        ions = check_fields(st, species, case)
+        advance(y, h) = rk4(y -> field_rate(case, ions, y), y, h)
         field(y) = y[1:2]
         runs = map(0:level) do k
-            segments(advance, field, [vec.(f0.B[2:3])..., zeros(6)], h, k, RTOL)
+            segments(advance, field, [vec.(f0.B[2:3])..., zeros(7)], h, k, RTOL)
         end
         @test [run.failed for run in runs] == (level == 1 ? [1, 0] : [0])
         step!(st, species, h)
@@ -128,18 +155,18 @@ end
         @test r.field_projections == (level == 1 ? 32 : 12)
 
         # The kick uses the new magnetic field with the old density and velocity.
-        push = last(ohm(case, n, u, (By, Bz)))
-        for p in eachindex(ps.weight)
-            s = shape(old.x[1][p])
+        pushes = last(ohm(case, ions, (By, Bz)))
+        for (ps, was, push) in zip(species, old, pushes), p in eachindex(ps.weight)
+            s = shape(was.x[1][p])
             e, b = Tuple(sum(s .* a) for a in push), (0.0, sum(s .* By), sum(s .* Bz))
-            v = boris(getindex.(old.v, p), e, b, h * ps.q / ps.m)
-            place = (old.x[1][p] + h * v[1], mod(old.x[2][p] + h * v[2], 4))
+            v = boris(getindex.(was.v, p), e, b, h * ps.q / ps.m)
+            place = (was.x[1][p] + h * v[1], mod(was.x[2][p] + h * v[2], 4))
             @test near(getindex.(ps.v, p), v) && near(getindex.(ps.x, p), place)
         end
-        check_fields(st, ps, case)
+        check_fields(st, species, case)
 
         # The field energy includes the current, and friction takes heat out of the plasma.
-        ledger, before, after = r.field, energy(de2, old, f0), energy(de2, ps, f)
+        ledger, before, after = r.field, energy(de2, old, f0), energy(de2, species, f)
         @test near([ledger.raw_power, ledger.current_work, ledger.outward_poynting], works[1:3])
         @test near(ledger.delta_magnetic, field_energy(de2, f.B) - field_energy(de2, f0.B))
         @test near(r.energy_before, (before, before)) && near(r.energy_after, (after, after))
@@ -161,11 +188,15 @@ end
         if η > 0
             part = d.ohmic
             @test part.resistivity == η && near(part.last.joule_heat_outward, works[6])
-            @test part.last.magnetic_joule_work == -part.last.joule_heat_outward
-            @test near(part.last.ideal_current_work, works[2] - works[6])
+            @test near(part.last.magnetic_joule_work, -works[6] - works[7])
+            @test near(part.last.ideal_current_work, works[2] - works[6] - works[7])
             @test 0 <= part.last.equation_residual <= 1e-14
             @test near(part.cumulative_joule_heat_outward, totals[6])
-            @test near(part.cumulative_ideal_current_work, totals[2] - totals[6])
+            @test near(part.cumulative_ideal_current_work, totals[2] - totals[6] - totals[7])
+            if length(species) > 1
+                @test near(part.last.ion_friction_work, works[7])
+                @test near(part.cumulative_ion_friction_work, totals[7])
+            end
         end
         inertial = :axial_current_inertia_numerical_reservoir
         @test d.scope == (η > 0 ? :axial_isothermal_ohmic_reservoir : inertial)
@@ -179,16 +210,21 @@ end
         physics = HybridModel(IsothermalElectrons(T(0)); de2, η)
         inertia = H._open_hall_make_inertia(op, physics, (T(0), T(0)))
         ideal, J, push = triple(_ -> triple(_ -> randn(rng, T, nodes, 1)))
-        E = map(copy, ideal)
-        H._open_hall_inertia_filter!(E, inertia, op, J, push)
+        # The last argument is the friction field of several species. Each entry of the list before
+        # has the friction of its ions beyond η*J, and gets the field that pushes them.
+        E, extra, drag = map(copy, ideal), map(copy, push), triple(_ -> randn(rng, T, nodes, 1))
+        H._open_hall_inertia_filter!(E, inertia, op, J, (push,), drag)
         D, P = derivative(nodes, 1 / 2), interior(nodes)
         for c = 2:3
-            field = (I - de2 * P * D^2) \ (ideal[c] + η * P * J[c])
+            field = respond(D, de2, ideal[c] + P * (η * J[c] + drag[c]))
             @test maximum(abs, E[c] - field) <= 16 * eps(T)
-            @test maximum(abs, P * (push[c] - field + η * J[c])) <= 16 * eps(T)
+            @test maximum(abs, P * (push[c] - field + η * J[c] + extra[c])) <= 16 * eps(T)
         end
+        # Without a current along x this part of the field gets no inertia.
+        @test maximum(abs, E[1] - ideal[1] - P * drag[1]) <= 16 * eps(T)
+        @test maximum(abs, P * (push[1] - E[1] + extra[1])) <= 16 * eps(T)
         # The bound of the decay rates is sharp on grids with an odd number of nodes.
-        fastest = maximum(real, eigvals(D * response(D, de2, η, zeros(nodes))))
+        fastest = maximum(real, eigvals(-D * respond(D, de2, η * P * D)))
         bound = Float64(inertia.diffusion_bound)
         @test (isodd(nodes) ? 1 : 3 / 4) * bound - 1e-6 <= fastest <= bound + 1e-6
     end
@@ -217,6 +253,18 @@ end
         ],
     )
 
+    check_restart(
+        () -> ready(; CASES.two_species...),
+        advance!;
+        refused = [
+            "resistivity requires its latest opening" =>
+                state -> (; state..., inertia_witness = nothing),
+            "inertia data crosses a finite" => opening(_ -> NaN, :opening_friction, 4, 4),
+            "differs from accepted replay" => opening(x -> x + 1e-9, :opening_friction, 2, 4),
+            "differs from accepted replay" => opening(up, :work, :ion),
+        ],
+    )
+
     # Without any motion and current the field keeps its value without an error.
     for field in (0, 1)
         B = map(b -> fill(field * b, 7, 1), (0.0, 1 / 2, 1.0))
@@ -231,6 +279,9 @@ end
     state, witness = H._checkpoint_state(st, species), H._open_hall_inertia_witness(st)
     (seed, _), (plain, _) = ready(), ready(; CASES.inertia...)
     later = edit(up, witness, :cumulative_joule)
+    pair, both = ready(; CASES.two_species...)
+    step!(pair, both, STEP)
+    ahead = edit(up, H._open_hall_inertia_witness(pair), :cumulative_ion)
     shared = edit(_ -> st.fields.n, witness, :opening_density)
     check, whole = H._open_hall_validate_inertia_witness, edit(_ -> 0, st.last_report, :level)
     replay(h) = H._open_hall_replay_inertia(st, witness, st.fields, h, whole)
@@ -243,6 +294,7 @@ end
         "resistivity requires its latest opening" => () -> check(seed, nothing, 1),
         "current inertia requires its latest opening" => () -> check(plain, nothing, 1),
         "inconsistent reservoir heat" => () -> check(st, later, 1),
+        "inconsistent ion work" => () -> check(pair, ahead, 1),
         "storage roles must be independent" => () -> check(st, shared, 1),
         # The decay rate 4/5 allows steps up to 5/2. That step fails its error check instead.
         "violates the axial resistive bound" => () -> replay(nextfloat(5 / 2)),
@@ -255,6 +307,18 @@ end
     # The decay rate 1 allows steps up to 2. That step fails its error check instead.
     check_rejected(() -> step!(st, species, nextfloat(2.0)), "ohmic_rate_bound", st, species)
     check_rejected(() -> step!(st, species, 2.0), "segment = 1, error", st, species)
+
+    # A species keeps up to twice its velocity relative to the others, and no longer step is taken.
+    st, species = ready(; CASES.two_species..., max_levels = 0)
+    (; n, parts) = moments(species)
+    crowd = n .^ 2 ./ sum(s -> s.q .* s.n, parts)
+    limit = 2 / (1 / 4 * maximum(crowd) * maximum(ps -> ps.q^2 / ps.m, species))
+    check_rejected(() -> step!(st, species, limit * (1 + 1e-9)), "friction limit", st, species)
+    check_rejected(() -> step!(st, species, limit * (1 - 1e-9)), "segment = 1", st, species)
+    # Species that move together have only rounding errors as friction, and no negative heat.
+    G = H._open_hall_friction(first(ready(; partner = true, phase = 1))).accepted
+    @test any(!iszero, G.field[1])
+    @test all(I -> Q(G.heat[I]) / 4 >= sum(a -> Q(a[I])^2, G.field), eachindex(G.heat))
 
     st, species = ready()
     inertia, f, unit = st.work.inertia, st.fields, ones(7, 1)
@@ -279,7 +343,11 @@ end
     wide = MixedShockOperators((7, 2), (6.0, 1.0))
     check_inputs(
         "electric field exceeds grid range" => filter!(copies(large)),
-        "ion force exceeds grid range" => filter!(copies(spike), copies(bump)),
+        "electric field exceeds grid range" =>
+            filter!(copies(zero(unit)), (), (large, zero(unit), zero(unit))),
+        "ion force exceeds grid range" => filter!(copies(spike), (copies(bump),)),
+        "ion force exceeds grid range" => filter!(copies(zero(unit)), (copies(Inf .* unit),)),
+        "friction of the ion species exceeds" => () -> ready(; partner = true, speed = 1e160),
         "inertial_longitudinal_field" => rate(copies(unit), f.ui),
         "Ohm field underflows as a whole" => rate((zero(unit), tiny()[2:3]...), tiny(); n = unit),
         "inertial_ohm_equation" => rate(f.B, f.ui; st = strict),

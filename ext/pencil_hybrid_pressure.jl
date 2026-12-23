@@ -102,13 +102,8 @@ mutable struct _PencilHybridPressure{R} <: _PencilElectronPressure
     const history::Base.RefValue{Union{Nothing,NamedTuple}}
 end
 
-_pencil_hybrid_pressure_workspace(
-    g,
-    ::HybridPlasmaPIC.IsothermalElectrons,
-    η,
-    ::Nothing,
-    several,
-) = nothing
+_pencil_hybrid_pressure_workspace(g, ::HybridPlasmaPIC.IsothermalElectrons, η, ::Nothing, several) =
+    nothing
 
 _pencil_diagonal_conductivity(::Nothing, closure, ::Type{T}) where {T} = nothing
 function _pencil_require_anisotropic_conductor(closure)

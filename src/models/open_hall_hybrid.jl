@@ -1357,6 +1357,8 @@ function _open_hall_configuration(
                 report_policy = :axial_ohmic_signed_reservoir_work_v1,
             ),
         )
+        _open_hall_rubs(model, length(scalars)) &&
+            (config = merge(config, (friction_policy = _OPEN_HALL_FRICTION_POLICY,)))
     end
     thermal === nothing && return config
     return merge(
@@ -2296,6 +2298,7 @@ function _open_hall_commit!(
     donor_ref === nothing || (donor_ref[] = planar_witness)
     inertia = _open_hall_inertia(st)
     inertia === nothing || (inertia.witness[] = inertia_witness)
+    _open_hall_accept_friction!(st)
     st.last_dt[] = last_dt
     st.time[] = time
     st.step[] = step
@@ -2368,7 +2371,10 @@ positive `HybridModel.de2` or `HybridModel.η` enables axial current inertia
 or Ohmic induction with zero magnetic SAT and identically zero `Bx`.
 Both terms may be active together. The axial SBP solve retains the ideal
 tangential electric trace at each x face. Interior resistive work goes to
-the isothermal reservoir, and the ion force excludes direct resistive drag.
+the isothermal reservoir. The friction on the electrons acts on the ions with
+the opposite sign, which removes the resistive field from the ion force. Several
+species share it by the squares of their charges, and a step may not exceed two
+times their shortest friction time.
 With `EvolvingElectrons`, seed
 positive stored pressure and supply both electron inlet pressures for the
 default RK pressure policy. With `electron_pressure_transport=:planar_donor`,
@@ -2513,7 +2519,7 @@ function OpenHallHybrid(
         !iszero(_open_hall_resistivity(physics, T))
     face_targets, face_speeds =
         _open_hall_face_penalty(T, aims, sat_speeds, first.(scalars), records, axial)
-    inertia = _open_hall_make_inertia(op, physics, face_speeds)
+    inertia = _open_hall_make_inertia(op, physics, face_speeds, owners)
     walls = _open_hall_ion_boundary(
         ion_boundary,
         T,
@@ -4409,6 +4415,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         _particle_stored_zero(h) && return st
         next_time, next_step = _validated_step_clock(st.time[], st.step[], h)
         _open_hall_pair_duration(h, 0)
+        _open_hall_require_friction_step(st, h)
         plan = _open_hall_birth_plan(st, h)
         _open_hall_reserve!(st, species)
         _open_hall_direct_state(st, st.fields.B)
@@ -4443,7 +4450,23 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             )
             if haskey(field.inertia, :joule)
                 previous_joule = _open_hall_total_joule(_open_hall_inertia_witness(st))
-                merge(axial_witness, (cumulative_joule = previous_joule + field.inertia.joule,))
+                axial_witness =
+                    merge(axial_witness, (cumulative_joule = previous_joule + field.inertia.joule,))
+                friction = _open_hall_friction(st)
+                if friction === nothing
+                    axial_witness
+                else
+                    previous_ion = _open_hall_total_ion_friction(_open_hall_inertia_witness(st))
+                    (;
+                        axial_witness.opening_magnetic,
+                        axial_witness.opening_density,
+                        axial_witness.opening_velocity,
+                        opening_friction = map(copy, friction.stage),
+                        axial_witness.work,
+                        axial_witness.cumulative_joule,
+                        cumulative_ion = previous_ion + field.inertia.ion,
+                    )
+                end
             else
                 axial_witness
             end
