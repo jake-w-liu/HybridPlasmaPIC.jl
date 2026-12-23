@@ -1035,5 +1035,5 @@ and the electromagnetic slab belong to P22, and the CUDA slab to P14.
 | G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | not applicable | This model is serial. The CUDA slab belongs to P14. |
-| G9 resources and review | pending | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The last change of the field report is not measured yet. |
+| G9 resources and review | pass | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The runs of case 43 took 48 µs for a marker in each step on four threads, at 5.3 GB for all seven. |
 | G10 documentation | pass | This guide, case 43, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
