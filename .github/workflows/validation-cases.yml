@@ -77,13 +77,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          script=validation/40_warpx_plasma_slab/install_warpx.sh
-          mode=install
-          if [[ ! -s validation/40_warpx_plasma_slab/environment.lock ]]; then mode=solve; fi
-          "$script" "$mode" "$RUNNER_TEMP/warpx"
+          validation/40_warpx_plasma_slab/install_warpx.sh install "$RUNNER_TEMP/warpx"
           echo "WARPX_PREFIX=$RUNNER_TEMP/warpx" >> "$GITHUB_ENV"
-          mkdir -p validation-output
-          cp validation/40_warpx_plasma_slab/environment.lock validation-output/
       - name: Instantiate and load every case
         shell: bash
         run: |
