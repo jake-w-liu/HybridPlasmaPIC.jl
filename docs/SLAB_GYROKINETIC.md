@@ -919,7 +919,8 @@ velocity distribution and four-point ring fixed.
 
 The [Julia 1.13.5 run on `6ba7783d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49444115299/job/152200702480)
 passed 788 assertions, raw and archive replay and the stage-four rejection
-and retry. The phase orders were 3.993 and 3.997, and the potential orders
+and retry. A [repetition on `bb105b2a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51377566954)
+gave the same orders. The phase orders were 3.993 and 3.997, and the potential orders
 were 3.939 and 3.972. At 32 steps the maximum relative wave energy drift
 was 3.89 × 10⁻¹⁰. A further check starts at exact uniformity and imposes
 a subnormal absolute field tolerance with zero relative tolerance. The
@@ -1019,7 +1020,7 @@ and the electromagnetic slab belong to P22, and the CUDA slab to P14.
 | G1 model | pass | Equations, units, time levels, ring rule, precision and limits are in this guide. |
 | G2 architecture | pass | One deposit, one field solve and one Runge–Kutta stage serve all slab models. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51371986407/job/158719013222) change one operation at a time, and the tests noticed 50 of 60. The three gaps found this way have tests. The other faults changed an error bound, a scale that cancels or the constant of the gauge. |
-| G4 independent result | pending | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The nonlinear wave must be repeated at a current revision, and the growing temperature-gradient mode of case [43](../validation/43_slab_temperature_gradient/README.md) must finish. |
+| G4 independent result | pending | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The [nonlinear wave](#nonlinear-slab-wave) reaches fourth order in time. The growing temperature-gradient mode of case [43](../validation/43_slab_temperature_gradient/README.md) must finish. |
 | G5 failure | pass | The tests named "refuse" or "refused" check invalid input, lost stages and failed field solves. The state stays unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
