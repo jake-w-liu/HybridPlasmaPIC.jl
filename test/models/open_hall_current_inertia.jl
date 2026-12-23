@@ -33,7 +33,7 @@ end
 
 function model(; de2 = 1 / 16, η = 1 / 4, speed = 1, partner = false, phase = 4, options...)
     species = [ions(2, 4, 1, speed)]
-    partner && push!(species, ions(3, 5, phase, speed))
+    partner && push!(species, assign_global_particle_ids!(ions(3, 5, phase, speed); species = 1))
     wave(k) = reshape(cos.(k), 7, 1)
     defaults = (
         rng = Xoshiro(4),

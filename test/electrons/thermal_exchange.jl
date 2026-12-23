@@ -10,6 +10,7 @@ const PLANE, SHORT = FourierGrid((4, 3), (2.0, 1.8)), FourierGrid((2,), (1.0f0,)
 const LINE = FourierGrid((4,), (2.0,))
 const HEATED, RESISTIVE = EvolvingElectrons(5 / 3), TransportElectrons(5 / 3)
 const REQUEST = ElectronIonThermalExchange(; electron_mass = ELECTRON_MASS, coulomb_log = [LOGS...])
+const FRICTION = ElectronIonThermalExchange(; coulomb_log = :resistivity)
 const PROTONS_ONLY = [2.0 0 0; 0 0 0; 0 0 0] # The ions of the other species never collide.
 const CAP = 0.02
 const VARIABLE = (; variable_intervals = true)
@@ -18,16 +19,25 @@ const CASES = (
     nearest = (PLANE, HEATED, NGP(), (;), (; rng = Xoshiro(3)), 2),
     short = (SHORT, RESISTIVE, TSC(), (; η = 0.02), (; rng = MersenneTwister(4)), 3),
     linear = (LINE, HEATED, CIC(), (;), (; rng = Xoshiro(5), VARIABLE...), 5),
+    friction_nearest =
+        (PLANE, RESISTIVE, NGP(), (; η = 0.3), (; rng = Xoshiro(6), electron_ion = FRICTION), 2),
+    friction_linear =
+        (LINE, RESISTIVE, CIC(), (; η = 0.3), (; rng = Xoshiro(7), electron_ion = FRICTION), 3),
 )
 
 """
-Return protons, alpha particles and ions that exchange no heat. The nearest node and the cell of a
+Return protons, alpha particles and ions without a Coulomb logarithm. The nearest node and the cell of a
 particle have the same number and stay the same. The alpha particles in the first cell have one
 place and one velocity.
 """
-function arranged(g::FourierGrid{D,T}) where {D,T}
+function arranged(name)
+    grid, _, _, _, options, _ = CASES[name]
+    # Friction heats all ions, and a single one in a cell cannot take heat and keep its velocity.
+    return arranged(grid, haskey(options, :electron_ion) ? 2 : 1)
+end
+function arranged(g::FourierGrid{D,T}, others) where {D,T}
     rng, corners = Xoshiro(2), vec(collect(CartesianIndices(g.n)))
-    return map([(1, 1, 4, 0.6), (2, 4, 3, 0.3), (3, 7, 1, 0.1)]) do (q, m, per_cell, density)
+    return map([(1, 1, 4, 0.6), (2, 4, 3, 0.3), (3, 7, others, 0.1)]) do (q, m, per_cell, density)
         ps = ParticleSet{D,T}(per_cell * length(corners); q, m)
         cells = repeat(corners; inner = per_cell)
         for d = 1:D
@@ -40,7 +50,7 @@ function arranged(g::FourierGrid{D,T}) where {D,T}
     end
 end
 
-function build(name; closure = CASES[name][2], species = arranged(CASES[name][1]), options...)
+function build(name; closure = CASES[name][2], species = arranged(name), options...)
     grid, _, shape, physics, usual, _ = CASES[name]
     inner = hybrid(grid, closure, shape; physics...)
     usual = (; dt = CAP, COULOMB..., coulomb_log = PROTONS_ONLY, electron_ion = REQUEST, usual...)
@@ -71,15 +81,21 @@ function warm(mass, v, target, rng, T)
     return mean' .+ sqrt(target / energy) .* (seeds .- centre')
 end
 
-# The part of the way to their common temperature that ions and electrons go in the time `h`.
-function part(ps, logarithm, h, density, Te, Ti, Ce, Ci)
+# Ions and electrons go the part a/(1 + a) of the way to their common temperature in the time `h`.
+# Return `a` for ions with this Coulomb logarithm.
+function depth(ps, logarithm, h, density, Te, Ti, Ce, Ci)
     (; epsilon0, weight_to_number) = COULOMB
     speed = Te / ELECTRON_MASS + Ti / ps.m
     rate =
         8sqrt(2big(pi)) * weight_to_number * density * ps.q^2 * logarithm /
         (3 * (4big(pi) * epsilon0)^2 * ELECTRON_MASS * ps.m * speed^(3 // 2))
-    depth = h * Ce * rate / Ci
-    return depth / (1 + depth)
+    return h * Ce * rate / Ci
+end
+
+# Collisions that pull with the force κ q² (u - u_e) on an ion change its thermal energy by
+# 3 κ q²/m (Te - Ti) in a unit of time. The resistivity of the plasma determines κ.
+function pulled(ps, η, h, number, density, squares, Ci)
+    return h * 3 * η * density^2 / squares * ps.q^2 / ps.m * number / Ci
 end
 
 """
@@ -87,18 +103,19 @@ Let ions and electrons exchange heat for the time `h`, and return the parts of t
 linked pairs. A group holds the ions of a species in a cell, or next to a node for `NGP`. It is
 linked to the nodes that receive its charge.
 """
-function exchange!(inner, species, h, rng)
+function exchange!(inner, species, h, rng; friction = false)
     (; g, shape) = inner
     T, volume, nodes = eltype(inner.fields.n), prod(big, g.dx), 1:prod(g.n)
     deposit(ps) = big.(vec(density!(zeros(T, g.n), ps, g, shape)))
     density, pe = sum(ps -> ps.q * deposit(ps), species), big.(vec(inner.fields.pe))
+    squares = sum(ps -> big(ps.q)^2 * deposit(ps), species)
     Ce, nearest = 3 / 2 * volume .* density, shape isa NGP
     groups = Dict{NTuple{2,Int},Any}()
     for (s, ps) in enumerate(species), f in nodes
         place(d, p) = mod(floor(Int, ps.x[d][p] / g.dx[d] + nearest / 2), g.n[d]) + 1
         number(p) = LinearIndices(g.n)[ntuple(d -> place(d, p), length(g.n))...]
         inside = [number(p) == f && ps.weight[p] > 0 for p in eachindex(ps.weight)]
-        LOGS[s] > 0 && any(inside) || continue
+        (friction || LOGS[s] > 0) && any(inside) || continue
         members, ions = deepcopy(ps), findall(inside)
         members.weight .*= inside
         mass, v = big(ps.m) .* ps.weight[ions], big.(stack(ps.v)[ions, :])
@@ -113,8 +130,13 @@ function exchange!(inner, species, h, rng)
     computed = map(links) do link
         s, f, j = link
         Te, Ti = pe[j] / density[j], temperature(link)
-        n = groups[s, f].charge[j] / volume
-        return part(species[s], LOGS[s], h, n, Te, Ti, Ce[j], groups[s, f].C)
+        (; charge, C) = groups[s, f]
+        a = if friction
+            pulled(species[s], T(inner.model.η), h, charge[j], density[j], squares[j], C)
+        else
+            depth(species[s], LOGS[s], h, charge[j] / volume, Te, Ti, Ce[j], C)
+        end
+        return a / (1 + a)
     end
     parts = Dict(zip(links, computed))
     # All groups at a node act at once for `NGP`. Otherwise one link follows the other.
@@ -200,12 +222,13 @@ end
 @testset "Heat follows collisions in every step, $name" for name in keys(CASES)
     grid, closure, shape, physics, options, schema = CASES[name]
     st, species = start(name)
-    known, ions = hybrid(grid, closure, shape; physics...), arranged(grid)
+    known, ions = hybrid(grid, closure, shape; physics...), arranged(name)
+    friction = haskey(options, :electron_ion)
     init!(known, ions)
     @test electron_ion_exchange_diagnostics(st, species) === nothing
     rng, parts = copy(options.rng), nothing
     for dt in (name === :linear ? (0.02, 0.01) : (CAP, CAP))
-        exchange(h) = parts = exchange!(known, ions, h, rng)
+        exchange(h) = parts = exchange!(known, ions, h, rng; friction)
         follow!(known, ions, dt, rng, PROTONS_ONLY; exchange! = exchange)
         step!(st, species, dt)
         @test all(<=(1), errors(st.inner, species, known, ions))
@@ -234,7 +257,7 @@ idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges
     without() = start(name; electron_ion = none, coulomb_log = zeros(3, 3))
     st, species = without()
     grid, closure, shape, _ = CASES[name]
-    known, ions = hybrid(grid, closure, shape), arranged(grid)
+    known, ions = hybrid(grid, closure, shape), arranged(name)
     step!(init!(known, ions), ions, CAP)
     step!(st, species, CAP)
     @test isempty(differences(contents(st.inner.fields, species), contents(known.fields, ions)))
@@ -248,7 +271,7 @@ end
         foreach(B -> fill!(B, 0), fields.B)
     end
     st, species = start(:linear; prepare! = rest!)
-    known, ions = hybrid(CASES.linear[1:3]...), arranged(LINE)
+    known, ions = hybrid(CASES.linear[1:3]...), arranged(:linear)
     rest!(known.fields, ions)
     init!(known, ions)
     rng, parts = copy(CASES.linear[5].rng), nothing
@@ -318,6 +341,13 @@ end
     )
     check_damage(start(:linear), unadvanced => put(receipt, :thermal_report))
     check_damage(started(:short), "requires collisional schema 3" => put(2, :schema))
+
+    check_restart(() -> start(:friction_linear), (st, species) -> step!(st, species, CAP))
+    check_damage(
+        started(:friction_linear),
+        "configuration must match" => put(raise, :electron_ion, :resistivity),
+        "edge order, coefficients or numeric leaves" => edge(b -> b .+ 1, :beta),
+    )
 end
 
 @testset "Refused requests" begin
@@ -333,6 +363,11 @@ end
     @test report == electron_conduction_diagnostics(st.inner, species)
     check_inputs(
         "electron_mass must be finite and positive" => () -> request(; electron_mass = 0),
+        "electron_mass must be finite and positive" =>
+            () -> ElectronIonThermalExchange(; coulomb_log = 1),
+        "electron_mass has no effect" => () -> request(; coulomb_log = :resistivity),
+        "must be a real scalar or vector" => () -> request(; coulomb_log = :other),
+        "requires a positive η" => () -> build(:linear; electron_ion = FRICTION),
         "must be finite and nonnegative" => () -> request(; coulomb_log = -1),
         "must be finite and nonnegative" => () -> request(; coulomb_log = [1, NaN]),
         "must be a real scalar or vector" => () -> request(; coulomb_log = [1 2]),

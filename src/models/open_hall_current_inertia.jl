@@ -376,8 +376,7 @@ end
 function _open_hall_push!(pushes, c, i, field)
     for push in pushes
         extra = push[c][i]
-        kick =
-            isfinite(extra) ? _from_exact(typeof(extra), field - _exact_rational(extra)) : extra
+        kick = isfinite(extra) ? _from_exact(typeof(extra), field - _exact_rational(extra)) : extra
         isfinite(kick) || throw(ArgumentError("open Hall axial ion force exceeds grid range"))
         push[c][i] = kick
     end

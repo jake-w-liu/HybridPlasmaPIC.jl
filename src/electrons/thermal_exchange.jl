@@ -4,12 +4,16 @@ const _ElectronIonQ = Rational{BigInt}
 
 """
     ElectronIonThermalExchange(; electron_mass, coulomb_log, log_bits=nothing)
+    ElectronIonThermalExchange(; coulomb_log = :resistivity, log_bits=nothing)
 
 Opt in to two-way stored-electron-pressure/ion-thermal-energy exchange through
 `CollisionalHybridStepper(...; electron_ion=request)`. `electron_mass` is in
 the same normalized mass units as the ions; `coulomb_log` is a nonnegative
 scalar or one value per ion species. Grid binding owns Float32/64 coefficients.
-This Maxwellian moment approximation omits drift friction and electron inertia.
+With `:resistivity` the rate follows from the resistivity `η` of the model instead: the
+collisions that slow an ion species down at the rate `ν_s` also give `dT_s/dt = 2ν_s (T_e - T_s)`.
+This Maxwellian moment approximation omits electron inertia. The friction between moving
+species and electrons belongs to the resistivity.
 See `docs/ELECTRON_ION_THERMAL_EXCHANGE.md` for geometry, split and rejection rules.
 """
 struct ElectronIonThermalExchange{M,L}
@@ -18,10 +22,17 @@ struct ElectronIonThermalExchange{M,L}
     log_bits::Union{Nothing,Int}
 end
 
-function ElectronIonThermalExchange(; electron_mass::Real, coulomb_log, log_bits = nothing)
-    isfinite(electron_mass) && electron_mass > 0 ||
-        throw(ArgumentError("electron_mass must be finite and positive"))
-    if coulomb_log isa Real
+function ElectronIonThermalExchange(; electron_mass = nothing, coulomb_log, log_bits = nothing)
+    if coulomb_log === :resistivity
+        electron_mass === nothing ||
+            throw(ArgumentError("electron_mass has no effect on a rate that follows resistivity"))
+    else
+        electron_mass isa Real && isfinite(electron_mass) && electron_mass > 0 ||
+            throw(ArgumentError("electron_mass must be finite and positive"))
+    end
+    if coulomb_log === :resistivity
+        nothing
+    elseif coulomb_log isa Real
         isfinite(coulomb_log) && coulomb_log >= 0 ||
             throw(ArgumentError("electron-ion Coulomb logarithms must be finite and nonnegative"))
     elseif coulomb_log isa AbstractVector{<:Real}
@@ -30,7 +41,11 @@ function ElectronIonThermalExchange(; electron_mass::Real, coulomb_log, log_bits
         all(x -> isfinite(x) && x >= 0, coulomb_log) ||
             throw(ArgumentError("electron-ion Coulomb logarithms must be finite and nonnegative"))
     else
-        throw(ArgumentError("electron-ion Coulomb logarithms must be a real scalar or vector"))
+        throw(
+            ArgumentError(
+                "electron-ion Coulomb logarithms must be a real scalar or vector, or :resistivity",
+            ),
+        )
     end
     if log_bits !== nothing
         log_bits isa Integer && !(log_bits isa Bool) && 0 < log_bits <= typemax(Int) ||
@@ -40,8 +55,10 @@ function ElectronIonThermalExchange(; electron_mass::Real, coulomb_log, log_bits
     return ElectronIonThermalExchange(deepcopy(electron_mass), deepcopy(coulomb_log), log_bits)
 end
 
+# Either the electron mass or the resistivity is positive. It selects the law of the rate.
 struct _ElectronIonThermalConfig{T,N,S}
     electron_mass::T
+    resistivity::T
     logarithm::Vector{T}
     binding::NTuple{N,T}
     log_bits::Int
@@ -73,9 +90,15 @@ function _bind_electron_ion(
         throw(ArgumentError("electron-ion thermal exchange requires Float32 or Float64"))
     T(inner.model.closure.γ) == T(5 / 3) ||
         throw(ArgumentError("electron-ion thermal exchange requires grid gamma = T(5/3)"))
-    mass = _require_finite_positive_real("electron_mass", request.electron_mass, T)
-    _validate_conduction_exchange_mass(inner.model.closure, mass)
-    input = request.coulomb_log
+    if request.coulomb_log === :resistivity
+        mass, resistivity, input = zero(T), T(inner.model.η), one(T)
+        resistivity > 0 ||
+            throw(ArgumentError("electron-ion exchange by resistivity requires a positive η"))
+    else
+        mass = _require_finite_positive_real("electron_mass", request.electron_mass, T)
+        _validate_conduction_exchange_mass(inner.model.closure, mass)
+        resistivity, input = zero(T), request.coulomb_log
+    end
     input isa Real ||
         length(input) == length(species) ||
         throw(
@@ -87,6 +110,7 @@ function _bind_electron_ion(
         throw(ArgumentError("log_bits must be between precision(T)+16 and 4096"))
     return _ElectronIonThermalConfig{T,length(logs),typeof(inner.shape)}(
         mass,
+        resistivity,
         logs,
         Tuple(logs),
         bits,
@@ -124,12 +148,13 @@ end
 _electron_ion_active(::Nothing) = false
 _electron_ion_active(config::_ElectronIonThermalConfig) = any(!iszero, config.logarithm)
 _electron_ion_configuration(::Nothing) = nothing
-_electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} = (
-    policy = config.policy,
-    electron_mass = config.electron_mass,
-    logarithm = config.binding,
-    log_bits = config.log_bits,
-)
+# The settings of the Coulomb rate keep the form of earlier files.
+_electron_ion_law(config) =
+    iszero(config.resistivity) ?
+    (electron_mass = config.electron_mass, logarithm = config.binding) :
+    (; config.resistivity, species = length(config.binding))
+_electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} =
+    (policy = config.policy, _electron_ion_law(config)..., log_bits = config.log_bits)
 
 _electron_ion_policy(::NGP) = 1
 _electron_ion_policy(::Union{CIC,TSC,PCS}) = 2
@@ -139,8 +164,7 @@ _electron_ion_shape(::Type{PCS}) = :pcs
 function _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,S}) where {T,N,S}
     return (
         policy = config.policy,
-        electron_mass = config.electron_mass,
-        logarithm = config.binding,
+        _electron_ion_law(config)...,
         log_bits = config.log_bits,
         shape = _electron_ion_shape(S),
         frame = :periodic_floor_cell,
@@ -157,9 +181,12 @@ function _validate_electron_ion_config(
 ) where {T,N,S}
     inner.shape isa S &&
         config.policy == _electron_ion_policy(inner.shape) &&
-        isfinite(config.electron_mass) &&
-        config.electron_mass > 0 ||
+        all(x -> isfinite(x) && x >= 0, (config.electron_mass, config.resistivity)) &&
+        iszero(config.electron_mass) != iszero(config.resistivity) ||
         throw(ArgumentError("invalid electron-ion thermal policy or electron mass"))
+    iszero(config.resistivity) ||
+        isequal(config.resistivity, T(inner.model.η)) ||
+        throw(ArgumentError("electron-ion exchange must keep the resistivity of its model"))
     length(config.logarithm) == length(species) == length(config.binding) && all(
         a ->
             isequal(config.logarithm[a], config.binding[a]) &&
@@ -174,7 +201,8 @@ function _validate_electron_ion_config(
         T(inner.model.closure.γ) == T(5 / 3) &&
         iszero(inner.model.de2) ||
         throw(ArgumentError("electron-ion thermal model and shape are fixed"))
-    _validate_conduction_exchange_mass(inner.model.closure, config.electron_mass)
+    iszero(config.resistivity) &&
+        _validate_conduction_exchange_mass(inner.model.closure, config.electron_mass)
     return nothing
 end
 
@@ -399,6 +427,15 @@ function _electron_ion_endpoint_bounds(ps, bins, cell)
     return momentum, kinetic
 end
 
+# The friction coefficient κ = η n²/Σ q_s² n_s of src/electrons/species_friction.jl, or `nothing`.
+# `crowd` is the sum of q_s² times the ion weight at the node.
+function _electron_ion_pull(config, density, crowd, volume)
+    iszero(config.resistivity) && return nothing
+    return _exact_rational(config.resistivity) * _exact_rational(density)^2 * volume / crowd
+end
+_electron_ion_crowd(species, weights) =
+    sum(a -> _exact_rational(species[a].q)^2 * weights[a], eachindex(species))
+
 function _electron_ion_coefficients(
     config,
     statistics,
@@ -411,6 +448,7 @@ function _electron_ion_coefficients(
     number_scale,
     pi_bounds,
     ::Type{T},
+    pull = nothing,
     incidence_weights = nothing,
 ) where {T}
     Q = _ElectronIonQ
@@ -427,6 +465,17 @@ function _electron_ion_coefficients(
             continue
         end
         mass, charge = _exact_rational(ps.m), _exact_rational(ps.q)
+        if pull !== nothing
+            iszero(Te) &&
+                iszero(s.thermal) &&
+                throw(ArgumentError("singular mixed cold electron-ion rate"))
+            weight = incidence_weights === nothing ? s.weight : incidence_weights[a]
+            # Heat flows at the rate 3κ q_s² w/m_s (T_e - T_s), so no root is needed.
+            depth = _exact_rational(h) * 3 * pull * charge^2 * weight / (mass * s.capacity)
+            exact = depth / (1 + depth)
+            push!(beta, (exact, exact, exact))
+            continue
+        end
         S = Te / me + s.thermal / (s.capacity * mass)
         K =
             _exact_rational(h) *
@@ -615,6 +664,10 @@ function _electron_ion_overlap_plans(
     volume = prod(_exact_rational, inner.g.dx)
     gamma = _exact_rational(T(inner.model.closure.γ)) - 1
     pi_bounds = _electron_ion_pi_bounds(T)
+    crowds = fill(zero(Q), ncells)
+    for edge in incidence
+        crowds[edge.node] += _exact_rational(species[edge.species].q)^2 * edge.weight
+    end
     plans = NamedTuple[]
     for edge in incidence
         a, j = edge.species, edge.node
@@ -650,6 +703,7 @@ function _electron_ion_overlap_plans(
                 number_scale,
                 pi_bounds,
                 T,
+                _electron_ion_pull(config, density[j], crowds[j], volume),
                 (edge.weight,),
             )
             beta = coefficients[1]
@@ -851,6 +905,12 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
             number_scale,
             pi_bounds,
             T,
+            _electron_ion_pull(
+                config,
+                work.density[cell],
+                _electron_ion_crowd(species, [s.weight for s in statistics]),
+                volume,
+            ),
         )
         electron_target, targets = _electron_ion_targets(Ce, Te, statistics, beta)
         # Every cell's rate and sparse checks precede every thermal draw.
@@ -1502,6 +1562,12 @@ function _validate_electron_ion_report(
             number_scale,
             pi_bounds,
             T,
+            _electron_ion_pull(
+                config,
+                receipt.density,
+                _electron_ion_crowd(species, [s.weight for s in old]),
+                volume,
+            ),
         )
         any(active) &&
             !all_cold &&

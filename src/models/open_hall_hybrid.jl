@@ -4450,8 +4450,10 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             )
             if haskey(field.inertia, :joule)
                 previous_joule = _open_hall_total_joule(_open_hall_inertia_witness(st))
-                axial_witness =
-                    merge(axial_witness, (cumulative_joule = previous_joule + field.inertia.joule,))
+                axial_witness = merge(
+                    axial_witness,
+                    (cumulative_joule = previous_joule + field.inertia.joule,),
+                )
                 friction = _open_hall_friction(st)
                 if friction === nothing
                     axial_witness

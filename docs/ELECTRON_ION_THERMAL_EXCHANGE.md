@@ -31,6 +31,29 @@ friction, electron recoil or electron momentum reservoir (see
 [electron–ion drag](ELECTRON_ION_CELL_DRAG.md) for drift exchange). Resistivity,
 hyperresistivity and conduction keep their own coefficients and heating.
 
+## Heat exchange that belongs to the resistivity
+
+The same collisions cause the resistive friction and the heat exchange, so a
+resistive model already fixes the rate of this exchange. Use it with
+
+```julia
+exchange = ElectronIonThermalExchange(coulomb_log = :resistivity)
+```
+
+The electrons pull on an ion of species `s` with the force `-κ q_s² (u_s - u_e)`,
+where `κ = η n_e²/Σ q_s² n_s` ([Ohmic transport](EVOLVING_ELECTRONS.md)). Light
+electrons that slow a species down at the rate `ν_s = κ q_s²/m_s` give it heat at
+twice this rate:
+
+```text
+dT_s/dt = 2 ν_s (T_e - T_s),     dU_s/dt = 3 κ q_s² (n_s/m_s) (T_e - T_s)
+```
+
+The electrons lose this heat. This law needs a positive `η`, and it takes neither an
+electron mass nor a logarithm. Its coefficients are exact rational numbers. All ion
+species take part. The sections below describe the split, the overlap network and the
+receipts, which are the same for both laws.
+
 ## Supported configurations
 
 - Periodic Cartesian CPU grids, Float32/Float64, 1–3D, three velocity
@@ -145,7 +168,8 @@ upper)`, `cold`, `target`, `electron_target`), `density`, `initial_pressure`,
 
 ## Restart
 
-NGP exchange uses collisional checkpoint schema 2; CIC/TSC/PCS use schema 3. Both
+NGP exchange uses collisional checkpoint schema 2; CIC/TSC/PCS use schema 3. A rate
+that follows the resistivity saves `resistivity` in place of the mass and logarithms. Both
 store the fixed configuration, the source receipt and clock, the full fields,
 pressure, force, particles, timestep and the advanced RNG state; restore does
 not replay the exchange. With `variable_intervals=true` the variable schema 5
