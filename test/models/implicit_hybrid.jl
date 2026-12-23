@@ -148,7 +148,9 @@ end
         slow = check_step(st, species, STEP)
         check_step(st, species, STEP / 2)
         fast = check_step(plasma(ISOTHERMAL; preconditioner = :hall)..., STEP)
-        @test 8 * fast.linear_iterations <= slow.linear_iterations
+        # Without restarts even the slow solution takes the fewest possible iterations.
+        @test 6 * fast.linear_iterations <= slow.linear_iterations
+        @test fast.linear_iterations <= 24
     end
     @testset "heated electrons" begin
         heating = (; electron_heat_power_density = POWER, electron_heat_envelope = PULSE)

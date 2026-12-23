@@ -3,17 +3,19 @@
 #   julia --startup-file=no --threads=1 --project=. benchmark/implicit_time_to_error.jl
 #
 # Both partners use the same grid, particles, shapes and derivatives, so they approach the same
-# solution when the step shrinks. The reference is an explicit run with much shorter steps. Each
-# implicit method must approach it with second order from its last step but one to its last, or the
-# script fails at its end. An error is the
-# root mean square of the difference, relative to the change of the field during the run. In the
-# periodic boxes it counts waves of at least a third of the length. The noise of the particles
-# also excites the shortest waves, whose phase no long step follows. Times are observations
-# without a gate. They are the shortest of three runs without the setup.
+# solution when the step shrinks. The reference is an explicit run with much shorter steps. A
+# method with a stated order must have it from its last step but one to its last, or the script
+# fails at its end. An error is the root mean square of the difference, relative to the change of
+# the field during the run. In the periodic boxes it counts waves of at least a third of the
+# length. Times are observations without a gate. They are the shortest of three runs without the
+# setup.
 #
 # hybrid: waves of the length of the box, which needs steps far beyond the period of the
 #   shortest whistlers. The explicit model divides the step of the magnetic field into parts of
-#   a fixed length near the limit of stability.
+#   a fixed length near the limit of stability. The noise of the particles also excites the
+#   shortest waves, whose phase no long step follows, so no order is expected at small errors.
+# quiet hybrid: the same waves in cold ions at equal distances, which make no noise. This
+#   measures the order.
 # electromagnetic: a plasma oscillation across a magnetic field, with light that crosses many
 #   cells in one implicit step.
 # shock: one step of the resistive field in the 3-D shock, whose diffusion is stiff.
@@ -42,10 +44,10 @@ end
 
 # Every start returns the operation, the field to compare and the reports of the solver. `phase`
 # is the largest phase of a wave in one part of an explicit step.
-function hybrid(steps; phase = 1.5, options...)
+function hybrid(steps; phase = 1.5, thermal_speed = 0.1, options...)
     g, ions, dt = FourierGrid((CELLS,), (LENGTH,)), markers(1.0), 2.0 / steps
     rng = Xoshiro(1)
-    foreach(v -> (randn!(rng, v); v ./= 10), ions.v)
+    foreach(v -> (randn!(rng, v); v .*= thermal_speed), ions.v)
     model = HybridModel(IsothermalElectrons(0.5); nfloor = 0.01)
     species, explicit = [ions], isempty(options)
     st = if explicit
@@ -193,8 +195,8 @@ function main()
         (8192, (; phase = 0.1)),
         [
             ("explicit", nothing, (steps..., 1024, 2048), (;)),
-            ("implicit", 2, steps, (; preconditioner = :identity)),
-            ("implicit, Hall and advection", 2, steps, (; preconditioner = :hall_advection)),
+            ("implicit", nothing, steps, (; preconditioner = :identity)),
+            ("implicit, Hall and advection", nothing, steps, (; preconditioner = :hall_advection)),
             (
                 "implicit, Hall and advection, tolerance 1e-5",
                 nothing,
@@ -203,6 +205,13 @@ function main()
             ),
         ],
     )
+    quiet = (; thermal_speed = 0)
+    quiet_methods = [
+        ("explicit", nothing, (steps..., 1024, 2048), quiet),
+        ("implicit, Hall", 2, steps, (; preconditioner = :hall, quiet...)),
+    ]
+    reference = (8192, (; phase = 0.1, quiet...))
+    append!(missed, campaign("quiet hybrid", hybrid, long_waves, reference, quiet_methods))
     # The explicit step must stay below 2/(c*k), which is 390 steps.
     steps, solver = (8, 16, 32, 64, 128, 256, 512), (; max_linear = 1000)
     electromagnetic_methods = [
