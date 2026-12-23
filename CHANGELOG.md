@@ -729,6 +729,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- An ion of the adaptive Yee hybrid that turns back at a jump of the electric field no longer
+  stops the run with "did not converge within its iteration limit". Its orbit equation is solved
+  by a quasi-Newton iteration. Checkpoints name this solver, and older files are refused.
+  [Orbit equation](docs/ADAPTIVE_MAXWELL_SOURCED.md)
+
 - `integrate_ray` and `integrate_ray_amplitude` no longer end a ray because one trial step
   leaves the plasma. They shorten the step and end the ray with `:left_domain` only at the
   edge. [Ray tracing](docs/RAY_TRACING.md)
@@ -835,6 +840,10 @@ records which capabilities have test and CI evidence, and the
   arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 ### Changed
+
+- A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
+  corner and 18 times faster on 64 cells, and it allocates about a tenth of the memory. The exact
+  sums and solutions use integers over one common denominator.
 
 - A step of the toroidal annulus hybrid is 8 times faster with a circular section and 31 times
   faster with a shaped one in Float64, with the same results bit for bit. It makes the metric
