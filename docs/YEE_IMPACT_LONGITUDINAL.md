@@ -10,7 +10,7 @@ few particles and few contacts. A step is refused when these bounds cannot separ
 its contacts: a warm plasma of 1,024 markers, about one of which reached a plate in
 each step, was [refused within four steps](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51267010214/job/158362460114).
 For such a plasma use `YeeElectromagneticPIC` with
-[reflecting plates](YEE_TERMINAL_CAPTURE.md).
+[reflecting plates](YEE_TERMINAL_CAPTURE.md#stationary-specular-particle-walls).
 
 ```julia
 state = YeeImpactLongitudinalPIC(grid;
