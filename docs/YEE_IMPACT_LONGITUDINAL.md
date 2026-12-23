@@ -5,6 +5,13 @@ cloud PIC model in which particle centers reflect off the two PEC plates inside
 a step. Each accepted contact cluster ends a synchronized kick-drift-kick
 interval, and the step continues for the remaining time.
 
+The model certifies the order of all contacts with rigorous error bounds. It suits
+few particles and few contacts. A step is refused when these bounds cannot separate
+its contacts: a warm plasma of 1,024 markers, about one of which reached a plate in
+each step, was [refused within four steps](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51267010214/job/158362460114).
+For such a plasma use `YeeElectromagneticPIC` with
+[reflecting plates](YEE_TERMINAL_CAPTURE.md).
+
 ```julia
 state = YeeImpactLongitudinalPIC(grid;
     shape = YeeTriangularCloud(0.125),

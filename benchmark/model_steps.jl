@@ -221,26 +221,22 @@ function open_yee(count = 256)
 end
 # Several markers reach a plate in each step.
 open_yee_many() = open_yee(2048)
-# A plasma that moves along the box only. The cool one stays in the middle of it.
-function longitudinal_yee(model; warm = false, options...)
+# A cool plasma in the middle of the box, which moves along it only.
+function longitudinal_yee(model)
     cells, L = 16, 8.0
     species = map([(-1.0, 1.0, 1), (1.0, 25.0, 2)]) do (q, m, seed)
-        speed = warm ? 1 / sqrt(m) : 0.01
-        ps = plasma(Val(1), 512, (warm ? L : L / 2,); q, m, speed, seed)
-        warm || (ps.x[1] .+= L / 4)
+        ps = plasma(Val(1), 512, (L / 2,); q, m, speed = 0.01, seed)
+        ps.x[1] .+= L / 4
         foreach(c -> fill!(ps.v[c], 0.0), 2:3)
         return ps
     end
-    st = model(YeeGrid((cells,), (L,)); shape = YeeTriangularCloud(L / cells), options...)
+    st = model(YeeGrid((cells,), (L,)); shape = YeeTriangularCloud(L / cells))
     init!(st, species)
     return () -> step!(st, species, 1 / 64), 1024, (st.fields.E[1], species), (st, species)
 end
 longitudinal_yee() = longitudinal_yee(YeeLongitudinalPIC)
 absorbing_yee() = longitudinal_yee(YeeAbsorbingLongitudinalPIC)
 impact_yee() = longitudinal_yee(YeeImpactLongitudinalPIC)
-# About one marker reaches a plate in each step.
-impact_yee_warm() =
-    longitudinal_yee(YeeImpactLongitudinalPIC; warm = true, max_contact_clusters = 16)
 
 # A wave in a strip whose faint front runs through the smallest numbers into a layer.
 function layer_yee()
@@ -267,7 +263,6 @@ const CASES = (;
     longitudinal_yee,
     absorbing_yee,
     impact_yee,
-    impact_yee_warm,
     solid_hall,
     solid_hybrid,
     solid_electrostatic,
