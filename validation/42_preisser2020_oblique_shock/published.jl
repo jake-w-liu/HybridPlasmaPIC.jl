@@ -22,7 +22,10 @@ function _preisser_file(name::Symbol, directory)
         error("$file does not have the SHA-256 $expected of the published file")
     if !isfile(path)
         mkpath(directory)
-        partial = Downloads.download("$_PREISSER_URL/$name.h5/content"; timeout = 600)
+        # Transfers from Zenodo can stall, so a broken one starts again after a pause.
+        broken(_, problem) = problem isa Downloads.RequestError
+        load() = Downloads.download("$_PREISSER_URL/$name.h5/content"; timeout = 600)
+        partial = retry(load; delays = (10, 30, 60, 120), check = broken)()
         check(partial)
         mv(partial, path)
     end
