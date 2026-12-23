@@ -14,7 +14,7 @@ kinetic ions and fluid electrons. Both codes solve the same equations with the s
 | Force on the ions | without the resistive field |
 | Box | 100 ion inertial lengths, one dimension |
 | Markers | 400 per cell of the inflow |
-| Time step | 0.01 with two field steps here, 0.005 in Hybrid-VPIC |
+| Time step | 0.005, here with two field steps |
 
 The [deck](shock_perp.cxx) of Hybrid-VPIC points the shock along x and the field along its y axis,
 and rotates its output into the frame used here. This direction matters. In the

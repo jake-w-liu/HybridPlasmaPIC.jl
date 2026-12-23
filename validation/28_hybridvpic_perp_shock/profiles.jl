@@ -173,7 +173,9 @@ function _local_shock_history(cells, seed)
         weight,
         first_id = count + 1,
     )
-    history, steps = _ShockProfileSnapshot[], 100 # steps in one gyrotime
+    # The same 200 steps in one gyrotime as in the deck. With 100 steps the reflected ions would
+    # cross more than one of the 1600 cells in a step.
+    history, steps = _ShockProfileSnapshot[], 200
     for t = 1:last(_SHOCK_PROFILE_TIMES)
         for _ = 1:steps
             step_shock!(sh, ps, 1 / steps; NB = 2, injector)
