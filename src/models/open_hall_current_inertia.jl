@@ -63,11 +63,11 @@ struct _OpenHallCurrentInertia{D,T,M}
     resistivity::T
     diffusion_bound::_OpenHallQ
     ideal_model::M
-    pivots::Vector{_OpenHallQ}
-    lower::Vector{_OpenHallQ}
-    left_trace::Vector{_OpenHallQ}
-    right_trace::Vector{_OpenHallQ}
-    rhs::Vector{_OpenHallQ}
+    pivots::Vector{_DoubleFloat64}
+    lower::Vector{_DoubleFloat64}
+    left_trace::Vector{_DoubleFloat64}
+    right_trace::Vector{_DoubleFloat64}
+    rhs::Vector{_DoubleFloat64}
     ideal_tangent::NTuple{2,Array{T,D}}
     current::NTuple{3,Array{T,D}}
     rate_current::NTuple{3,Array{T,D}}
@@ -115,39 +115,37 @@ function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, species = 
     iszero(coefficient) && iszero(resistivity) && return nothing
     all(isone, Base.tail(op.n)) ||
         throw(ArgumentError("open Hall axial induction needs singleton transverse axes"))
-    Q = _exact_rational
     count = op.n[1]
-    pivots = map(Q, op.sbp.H)
-    lower, left_trace, right_trace, rhs = ntuple(_ -> zeros(_OpenHallQ, count), Val(4))
-    scale = Q(coefficient) / Q(op.dx[1])^2
+    pivots, lower, left_trace, right_trace, rhs = ntuple(_ -> fill((0.0, 0.0), count), Val(5))
+    fill!(pivots, (1.0, 0.0))
+    dx = (Float64(op.dx[1]), 0.0)
+    scale = _dd_div(_dd_div((Float64(coefficient), 0.0), dx), dx)
 
     # Each SBP derivative row has two nonzero coefficients with opposite
-    # signs. Its weighted outer product contributes to H + de2 Dᵀ H D.
+    # signs. Its weighted outer product contributes to H + de2 Dᵀ H D. All rows are divided by
+    # the interior weight dx. A face has half of it and a difference over one cell instead of two.
     for i = 1:count
         lo, hi = max(1, i - 1), min(count, i + 1)
-        width = hi - lo
-        weight = Q(op.sbp.H[i]) * scale / width^2
-        pivots[lo] += weight
-        pivots[hi] += weight
+        weight = scale .* (hi - lo == 1 ? 1 / 2 : 1 / 4)
+        pivots[lo] = _dd_add(pivots[lo], weight)
+        pivots[hi] = _dd_add(pivots[hi], weight)
         if lo == 1
-            hi < count && (left_trace[hi] += weight)
+            hi < count && (left_trace[hi] = _dd_add(left_trace[hi], weight))
         elseif hi == count
-            right_trace[lo] += weight
+            right_trace[lo] = _dd_add(right_trace[lo], weight)
         else
-            lower[lo] -= weight
+            lower[lo] = _dd_sub(lower[lo], weight)
         end
     end
     # All unknown-to-unknown links span two nodes. Eliminate the two
     # tridiagonal parity chains in one ordered LDLᵀ factorization.
     for i = 2:(count-3)
-        pivots[i] > 0 ||
-            throw(ArgumentError("open Hall current inertia requires positive interior pivots"))
         entry = lower[i]
-        lower[i] = entry / pivots[i]
-        pivots[i+2] -= lower[i] * entry
+        lower[i] = _dd_div(entry, pivots[i])
+        pivots[i+2] = _dd_sub(pivots[i+2], _dd_mul(lower[i], entry))
     end
-    all(i -> pivots[i] > 0, 2:(count-1)) ||
-        throw(ArgumentError("open Hall current inertia requires positive interior pivots"))
+    all(i -> 0 < pivots[i][1] < Inf, 2:(count-1)) ||
+        throw(ArgumentError("open Hall current inertia requires positive finite interior pivots"))
 
     A() = zeros(T, op.n)
     ideal = HybridModel(model.closure; nfloor = model.nfloor)
@@ -302,7 +300,8 @@ _open_hall_total_ion_friction(witness) = get(witness, :cumulative_ion, zero(_Ope
 # Turn the ideal field into the whole field. `sat` is the magnetic penalty of both faces, whose
 # current also moves the electrons. `drag` is the field ηG of the friction between species.
 # Each entry of `pushes` has the extra friction of its ions beyond ηJ, and this function replaces
-# it inside the domain by the field that pushes them.
+# it inside the domain by the field that pushes them. Pairs of numbers hold the fields until each
+# result is rounded to the grid, so a large ηJ cannot erase a small ion force by cancellation.
 function _open_hall_inertia_filter!(
     electric,
     inertia::_OpenHallCurrentInertia,
@@ -312,73 +311,74 @@ function _open_hall_inertia_filter!(
     pushes = (),
     drag = nothing,
 )
-    Q = _exact_rational
     count = op.n[1]
     rhs = inertia.rhs
-    eta = Q(inertia.resistivity)
-    inertial = !iszero(inertia.coefficient)
+    eta = Float64(inertia.resistivity)
+    ohmic(c, i) = _eft_two_product(eta, Float64(current[c][i]))
     for c = 2:3
         values = electric[c]
         copyto!(inertia.ideal_tangent[c-1], values)
         # Faces are fixed to their ideal values. Only the free electric rows
         # have a resistive source. No normal current exists on the axial grid.
         for i = 2:(count-1)
-            ideal = Q(values[i])
-            rhs[i] = iszero(eta) ? ideal : ideal + eta * Q(current[c][i])
-            drag === nothing || (rhs[i] += Q(drag[c][i]))
+            rhs[i] = _dd_add(ohmic(c, i), Float64(values[i]))
+            drag === nothing || (rhs[i] = _dd_add(rhs[i], Float64(drag[c][i])))
         end
-        if inertial
-            # The part de2*curl(sat) of de2*∂J/∂t. It reaches only the rows beside the faces.
-            source, sign = c == 2 ? (sat[3], -1) : (sat[2], 1)
-            weight = sign * Q(inertia.coefficient) / (2 * Q(op.dx[1]))
-            rhs[2] -= weight * Q(source[1])
-            rhs[count-1] += weight * Q(source[count])
-            left, right = Q(values[1]), Q(values[count])
-            for i = 2:(count-1)
-                rhs[i] =
-                    Q(op.sbp.H[i]) * rhs[i] +
-                    inertia.left_trace[i] * left +
-                    inertia.right_trace[i] * right
-            end
-            for i = 2:(count-3)
-                rhs[i+2] -= inertia.lower[i] * rhs[i]
-            end
-            for i = 2:(count-1)
-                rhs[i] /= inertia.pivots[i]
-            end
-            for i = (count-3):-1:2
-                rhs[i] -= inertia.lower[i] * rhs[i+2]
-            end
-        end
+        iszero(inertia.coefficient) ||
+            _open_hall_inertia_solve!(rhs, inertia, op, values, c == 2 ? (sat[3], -1) : (sat[2], 1))
         for i = 2:(count-1)
-            value = _from_exact(eltype(values), rhs[i])
-            isfinite(value) ||
-                throw(ArgumentError("open Hall axial electric field exceeds grid range"))
-            values[i] = value
-            isempty(pushes) && continue
-            # Subtract friction before rounding, so a large ηJ cannot
-            # erase a small ion force by cancellation in storage precision.
-            _open_hall_push!(pushes, c, i, rhs[i] - eta * Q(current[c][i]))
+            values[i] = _open_hall_round(eltype(values), rhs[i], "electric field")
+            isempty(pushes) || _open_hall_push!(pushes, c, i, _dd_sub(rhs[i], ohmic(c, i)))
         end
     end
     drag === nothing && return nothing
     # The axial grid has no current along x, but species with different velocities rub there.
     for i = 2:(count-1)
-        field = Q(electric[1][i]) + Q(drag[1][i])
-        electric[1][i] = _from_exact(eltype(electric[1]), field)
-        isfinite(electric[1][i]) ||
-            throw(ArgumentError("open Hall axial electric field exceeds grid range"))
+        field = _eft_two_sum(Float64(electric[1][i]), Float64(drag[1][i]))
+        electric[1][i] = _open_hall_round(eltype(electric[1]), field, "electric field")
         _open_hall_push!(pushes, 1, i, field)
     end
     return nothing
 end
 
+# Solve (I - de2 D²)E = rhs inside, with E given by `values` at both faces. The current of the
+# penalty adds de2*curl(sat), which reaches only the rows beside the faces. `source` holds the
+# component of the penalty in this curl, and `sign` the sign of its derivative. Fields so large
+# that their product with de2/dx² exceeds the Float64 range end as an error of the caller.
+function _open_hall_inertia_solve!(rhs, inertia, op, values, (source, sign))
+    (; pivots, lower, left_trace, right_trace) = inertia
+    count = op.n[1]
+    coefficient = (sign * Float64(inertia.coefficient), 0.0)
+    weight = _dd_div(coefficient, (2 * Float64(op.dx[1]), 0.0))
+    rhs[2] = _dd_sub(rhs[2], _dd_mul(weight, Float64(source[1])))
+    rhs[count-1] = _dd_add(rhs[count-1], _dd_mul(weight, Float64(source[count])))
+    left, right = Float64(values[1]), Float64(values[count])
+    for i = 2:(count-1)
+        traces = _dd_add(_dd_mul(left_trace[i], left), _dd_mul(right_trace[i], right))
+        rhs[i] = _dd_add(rhs[i], traces)
+    end
+    for i = 2:(count-3)
+        rhs[i+2] = _dd_sub(rhs[i+2], _dd_mul(lower[i], rhs[i]))
+    end
+    for i = 2:(count-1)
+        rhs[i] = _dd_div(rhs[i], pivots[i])
+    end
+    for i = (count-3):-1:2
+        rhs[i] = _dd_sub(rhs[i], _dd_mul(lower[i], rhs[i+2]))
+    end
+    return nothing
+end
+
+@inline function _open_hall_round(::Type{T}, pair::_DoubleFloat64, name) where {T}
+    value = T(first(pair)) + zero(T) # A zero gets the positive sign.
+    isfinite(value) || throw(ArgumentError("open Hall axial $name exceeds grid range"))
+    return value
+end
+
 function _open_hall_push!(pushes, c, i, field)
     for push in pushes
-        extra = push[c][i]
-        kick = isfinite(extra) ? _from_exact(typeof(extra), field - _exact_rational(extra)) : extra
-        isfinite(kick) || throw(ArgumentError("open Hall axial ion force exceeds grid range"))
-        push[c][i] = kick
+        kick = _dd_add(field, -Float64(push[c][i]))
+        push[c][i] = _open_hall_round(eltype(push[c]), kick, "ion force")
     end
     return nothing
 end
@@ -414,29 +414,73 @@ function _open_hall_inertia_response!(st, inertia, electric, rate, total, drag =
     _mixed_curl!(rate, electric, op)
     _faraday_negate!(rate)
     _open_hall_add_sat!(total, rate, st.work.sat)
-    Q = _exact_rational
-    de2, eta = Q(inertia.coefficient), Q(inertia.resistivity)
-    iszero(de2) || _mixed_curl!(inertia.rate_current, total, op)
+    iszero(inertia.coefficient) || _mixed_curl!(inertia.rate_current, total, op)
     c = st.controls.projection
     residual = zero(_OpenHallQ)
     for d = 2:3
-        defect = scale = zero(_OpenHallQ)
-        for i = 2:(op.n[1]-1)
-            field = Q(electric[d][i])
-            ideal = Q(inertia.ideal_tangent[d-1][i])
-            response = iszero(de2) ? zero(de2) : de2 * Q(inertia.rate_current[d][i])
-            resistive = iszero(eta) ? zero(eta) : eta * Q(st.work.hall.J[d][i])
-            drag === nothing || (resistive += Q(drag[d][i]))
-            defect = max(defect, abs(field - ideal - resistive - response))
-            scale = max(scale, abs(field), abs(ideal), abs(resistive), abs(response))
+        # The five numbers of each equation: E = ideal + ηJ + drag + de2*∂J/∂t.
+        inertial = !iszero(inertia.coefficient)
+        row(i) = (
+            electric[d][i],
+            inertia.ideal_tangent[d-1][i],
+            st.work.hall.J[d][i],
+            drag === nothing ? zero(eltype(electric[d])) : drag[d][i],
+            inertial ? inertia.rate_current[d][i] : zero(eltype(electric[d])),
+        )
+        inside = 2:(op.n[1]-1)
+        defect = _open_hall_ohm_defect(row, inside, inertia)
+        # The fields alone nearly always give a sufficient scale.
+        scale = _exact_rational(maximum(i -> max(abs(row(i)[1]), abs(row(i)[2])), inside))
+        if defect > c.atol + c.rtol * scale
+            scale = max(scale, _open_hall_ohm_scale(row, inside, inertia))
+            allowance = c.atol + c.rtol * scale
+            defect <= allowance ||
+                throw(_OpenHallRetry(:inertial_ohm_equation, (; axis = d, defect, allowance)))
         end
-        allowance = c.atol + c.rtol * scale
-        defect <= allowance ||
-            throw(_OpenHallRetry(:inertial_ohm_equation, (; axis = d, defect, allowance)))
         residual = max(residual, defect)
     end
 
     return residual
+end
+
+# The largest defect of the electric equation, exactly. Pairs of numbers bracket each defect, and
+# only the nodes that can have the largest one are evaluated with rational numbers.
+function _open_hall_ohm_defect(row, inside, inertia)
+    Q = _exact_rational
+    coefficient, resistivity = inertia.coefficient, inertia.resistivity
+    # The defect and a bound of its error. The operations lose less than 2^-96 of the sizes, the
+    # result drops its low part, and a product below the normal range loses less than floatmin.
+    function bracket(i)
+        field, ideal, current, drag, rate = map(Float64, row(i))
+        ohmic = _eft_two_product(Float64(resistivity), current)
+        inertial = _eft_two_product(Float64(coefficient), rate)
+        rest = _dd_add(_eft_two_sum(field, -ideal), -drag)
+        defect = abs(first(_dd_sub(_dd_sub(rest, ohmic), inertial)))
+        size = abs(field) + abs(ideal) + abs(drag) + abs(ohmic[1]) + abs(inertial[1])
+        return defect, 0x1p-96 * size + 0x1p-52 * defect + floatmin(Float64)
+    end
+    least = -Inf
+    for i in inside
+        defect, error = bracket(i)
+        isfinite(defect + error) && (least = max(least, defect - error))
+    end
+    largest = zero(_OpenHallQ)
+    for i in inside
+        defect, error = bracket(i)
+        defect + error < least && continue
+        field, ideal, current, drag, rate = map(Q, row(i))
+        exact = field - ideal - drag - Q(resistivity) * current - Q(coefficient) * rate
+        largest = max(largest, abs(exact))
+    end
+    return largest
+end
+
+function _open_hall_ohm_scale(row, inside, inertia)
+    Q = _exact_rational
+    return maximum(inside) do i
+        _, _, current, drag, rate = map(Q, row(i))
+        max(abs(Q(inertia.resistivity) * current + drag), abs(Q(inertia.coefficient) * rate))
+    end
 end
 
 _open_hall_complete_inertia!(st, electric, B, ::Nothing, ion_force) = nothing
@@ -519,11 +563,11 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     end
     work = (outward = outward, equation_residual = residual)
     if !iszero(inertia.resistivity)
-        joule =
-            Q(inertia.resistivity) *
-            area *
-            Q(op.dx[1]) *
-            sum(Q(hall.J[d][i])^2 for d = 2:3 for i = 2:(op.n[1]-1))
+        square = _reset_product_sum!(sums[1])
+        for d = 2:3, i = 2:(op.n[1]-1)
+            _add_product!(square, hall.J[d][i], hall.J[d][i])
+        end
+        joule = Q(inertia.resistivity) * area * Q(op.dx[1]) * Q(square)
         current_work += joule
         if drag === nothing
             work = merge(work, (; joule))

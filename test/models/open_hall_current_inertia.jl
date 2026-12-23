@@ -343,11 +343,11 @@ end
     st, species = ready()
     inertia, f, unit = st.work.inertia, st.fields, ones(7, 1)
     copies(a) = triple(_ -> copy(a))
-    bump, spike, large = zero(unit), zero(unit), floatmax() .* unit
-    bump[4], spike[4] = 1, -floatmax()
-    function filter!(J, options...)
-        sat = copies(zero(unit))
-        return () -> H._open_hall_inertia_filter!(copies(large), inertia, st.op, J, sat, options...)
+    bump, none, high, large = zero(unit), zero(unit), 1e300 .* unit, floatmax() .* unit
+    bump[4] = 1
+    function filter!(E, J, options...)
+        sat = copies(none)
+        return () -> H._open_hall_inertia_filter!(E, inertia, st.op, J, sat, options...)
     end
     function rate(B, u; st = st, n = f.n)
         return () -> H._open_hall_inertial_raw_rate!(st, st.work.inertia, B, n, u)
@@ -365,11 +365,13 @@ end
     end
     wide = MixedShockOperators((7, 2), (6.0, 1.0))
     check_inputs(
-        "electric field exceeds grid range" => filter!(copies(large)),
+        "electric field exceeds grid range" => filter!(copies(large), copies(large)),
+        # The friction between species along x, where the other components stay zero.
         "electric field exceeds grid range" =>
-            filter!(copies(zero(unit)), (), (large, zero(unit), zero(unit))),
-        "ion force exceeds grid range" => filter!(copies(spike), (copies(bump),)),
-        "ion force exceeds grid range" => filter!(copies(zero(unit)), (copies(Inf .* unit),)),
+            filter!((copy(large), copies(none)[2:3]...), copies(none), (), (large, none, none)),
+        "ion force exceeds grid range" => filter!(copies(high), copies(none), (copies(-large),)),
+        "ion force exceeds grid range" =>
+            filter!(copies(high), copies(none), (copies(Inf .* unit),)),
         "friction of the ion species exceeds" => () -> ready(; partner = true, speed = 1e160),
         "inertial_longitudinal_field" => rate(copies(unit), f.ui),
         "Ohm field underflows as a whole" => rate((zero(unit), tiny()[2:3]...), tiny(); n = unit),
