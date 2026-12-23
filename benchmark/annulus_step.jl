@@ -15,7 +15,7 @@ const CURRENT = realpath(joinpath(@__DIR__, ".."))
 const SHAPE = (elongation = 1.5, vertical_shift = 0.25, radial_shift = 0.125, triangularity = 0.25)
 const SECTIONS = Dict("circular" => (;), "shaped" => SHAPE)
 const CASES = [(s, T) for s in ("circular", "shaped") for T in ("Float64", "Float32")]
-const CELLS = (9, 12, 8)
+const CELLS = (9, 13, 9)
 const ROUNDS = 2
 const STEPS = 3
 const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--profile")

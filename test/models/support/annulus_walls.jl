@@ -26,11 +26,12 @@ const CONTACTS = (
 
 # The flux of a uniform vertical magnetic field.
 function vertical_flux(mesh, field)
-    rings = H._tah_ring_geometry(mesh)
-    frames = H._tah_node_frames(mesh, rings)
+    metric = H._tah_metric(mesh)
     beta = (zeros(3, 3, 3), zeros(3, 3, 3), zeros(3, 3, 3))
-    for node in CartesianIndices(mesh.n), c = 1:3
-        beta[c][node] = rings[node[1], node[2]].J * frames[node].dual[c][3] * Q(field)
+    for node in CartesianIndices(mesh.n)
+        section, turn = H._tah_node(metric, H._ExactNumber(), node)
+        along = H._tah_components(section.dual, turn, (0, 0, Q(field)))
+        foreach(c -> beta[c][node] = section.J * along[c], 1:3)
     end
     return beta
 end

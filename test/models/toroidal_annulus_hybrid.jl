@@ -25,12 +25,12 @@ end
 
 # The flux density J*dual*B of a magnetic field that is given in space.
 function flux(mesh, field)
-    rings = H._tah_ring_geometry(mesh)
-    frames = H._tah_node_frames(mesh, rings)
+    metric = H._tah_metric(mesh)
     beta = (zeros(3, 5, 3), zeros(3, 5, 3), zeros(3, 5, 3))
-    for (k, node) in enumerate(NODES), c = 1:3
-        along = dot(frames[node].dual[c], field(place(mesh, k)...))
-        beta[c][node] = rings[node[1], node[2]].J * along
+    for (k, node) in enumerate(NODES)
+        section, turn = H._tah_node(metric, H._ExactNumber(), node)
+        along = H._tah_components(section.dual, turn, Q.(field(place(mesh, k)...)))
+        foreach(c -> beta[c][node] = section.J * along[c], 1:3)
     end
     return beta
 end
@@ -323,17 +323,18 @@ end
     @test distance(1 / 32) / distance(1 / 64) ≈ 2^3 rtol = 0.1
 end
 
-# On a circular section most markers take a short sum of rounded products instead of the exact
-# frame, which test/meshes compares with the documented map.
-@testset "Position rates of a circular section are rounded once in $T" for T in (Float32, Float64)
-    mesh = ToroidalAnnulusGrid((3, 5, 3); R0 = 3, r_inner = 0.5, r_outer = 1, T)
-    random, short = Xoshiro(1), 0
-    for _ = 1:200
+# Most rates need no rational numbers. The exact frame, which test/meshes compares with the
+# documented map, gives the expected values.
+@testset "Position rates are rounded once in $T with $shape" for T in (Float32, Float64),
+    shape in ((;), (; SHAPE..., triangularity = 0.25))
+
+    mesh = ToroidalAnnulusGrid((3, 5, 3); R0 = 3, r_inner = 0.5, r_outer = 1, T, shape...)
+    random = Xoshiro(1)
+    for _ = 1:100
         point, v = Tuple(rand(random, T, 3) .* mesh.L), Tuple(randn(random, T, 3))
-        rates = map(dual -> T(dot(dual, Q.(v))), H._tah_point_geometry(mesh, point).dual)
-        @test H._tah_position_rate(mesh, point, v) == rates
-        short += H._tah_orthogonal_position_rate(mesh, point, v) !== nothing
+        geometry = H._tah_point_geometry(mesh, point)
+        rates = H._tah_components(geometry.section.dual, Q.(geometry.trig[3:4]), Q.(v))
+        @test H._tah_position_rate(mesh, point, v) == T.(rates)
     end
-    @test short > 150
-    @test H._tah_orthogonal_position_rate(mesh, T.((0.6, 0, 0)), T.((1, 0, 0))) === nothing
+    @test_throws ArgumentError H._tah_position_rate(mesh, T.((0.6, 0, 0)), T.((1, 0, 0)))
 end

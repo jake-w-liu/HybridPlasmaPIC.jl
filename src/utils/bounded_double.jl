@@ -83,3 +83,21 @@ end
     bound = x.error + 0x1p-104 * abs(head)
     return _certain_rounding(T, head, head + (rest - bound), head + (rest + bound))
 end
+
+# These operators let one formula run on rationals and on certified values. With
+# `_BoundedNumber` it makes the second kind from its operands.
+@inline Base.:+(a::_BoundedDouble, b::_BoundedDouble) = _bounded_add(a, b)
+@inline Base.:-(a::_BoundedDouble) = _bounded_neg(a)
+@inline Base.:-(a::_BoundedDouble, b::_BoundedDouble) = _bounded_add(a, _bounded_neg(b))
+@inline Base.:*(a::_BoundedDouble, b::_BoundedDouble) = _bounded_mul(a, b)
+@inline Base.:/(a::_BoundedDouble, b::_BoundedDouble) = _bounded_div(a, b)
+@inline Base.abs(a::_BoundedDouble) = a.value[1] < 0 ? _bounded_neg(a) : a
+@inline Base.zero(::Type{_BoundedDouble}) = _BOUNDED_ZERO
+
+struct _BoundedNumber end
+@inline (::_BoundedNumber)(x) = _bounded(x)
+@inline (::_BoundedNumber)(x::_BoundedDouble) = x
+
+# Whether the exact value is certainly zero or negative.
+@inline _bounded_nonpositive(x::_BoundedDouble) =
+    _bounded_exact_zero(x) || x.error < -x.value[1] * (1 - 0x1p-50)

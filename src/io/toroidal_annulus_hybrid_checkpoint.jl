@@ -291,8 +291,9 @@ function _tah_validate_checkpoint_locked(
 ) where {T}
     populations = _tah_checkpoint_layout(saved, st)
     _tah_normal_flux(st, saved.beta)
-    _tah_contact_fields(st, saved.fields)
-    reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe)
+    metric = _tah_metric(st.mesh)
+    _tah_contact_fields(st, saved.fields, metric)
+    reservoirs = _tah_reservoirs(st, populations, saved.beta, saved.fields.pe, metric)
     rf_elapsed = _tah_checkpoint_entry(saved, :rf_elapsed, zero(_CompositeQ))
     pressure_bath = _tah_checkpoint_entry(saved, :pressure_bath, nothing)
     ion_rf_phase = _tah_checkpoint_entry(saved, :ion_rf_phase, nothing)
@@ -336,6 +337,7 @@ function _tah_validate_checkpoint_locked(
         stage,
         saved.last_dt,
         _tah_rf_instant_gain(st, saved.time, rf_elapsed),
+        metric,
         _tah_bath_energy(pressure_bath),
     )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
@@ -344,6 +346,7 @@ function _tah_validate_checkpoint_locked(
         refreshed,
         saved.fields,
         st,
+        metric,
         _tah_bath_energy(pressure_bath),
     )
     return stage

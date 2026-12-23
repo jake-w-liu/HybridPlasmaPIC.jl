@@ -117,54 +117,12 @@ end
 
 # The logical position rate `dual[c]·v` of one marker, each component rounded once.
 function _tah_position_rate(mesh::ToroidalAnnulusGrid{T}, point, velocity) where {T}
-    rates = _tah_orthogonal_position_rate(mesh, point, velocity)
-    rates === nothing || return rates
-    geo = _tah_point_geometry(mesh, point)
-    exact = map(_exact_rational, velocity)
-    return ntuple(Val(3)) do c
-        _tah_round(
-            T,
-            _tah_dot(geo.dual[c], exact),
-            "annular logical position rate";
-            preserve_nonzero = true,
-        )
+    r, R, poloidal, toroidal = _tah_point_radii(mesh, point)
+    return _tah_settle(T, "annular logical position rate"; preserve_nonzero = true) do number
+        section = _tah_section(number, mesh, _tah_direction(number, mesh, poloidal...)..., r, R)
+        turn = _tah_direction(number, mesh, toroidal...)
+        _tah_components(section.dual, turn, map(number, velocity))
     end
-end
-
-# On an orthogonal section the reciprocal frame is the toroidal basis divided by
-# (1, tau*r, tau*R), so each rate is a short sum of stored products. Returns nothing,
-# for the exact path, when a rounding is undecided or the marker raises a range error.
-function _tah_orthogonal_position_rate(mesh::ToroidalAnnulusGrid{T}, point, velocity) where {T}
-    point isa NTuple{3,T} && velocity isa NTuple{3,T} || return nothing
-    _tah_orthogonal(mesh) && mesh._directions === nothing && _boris_accuracy_mode() ||
-        return nothing
-    xi, u, v = point
-    all(isfinite, point) && 0 <= xi <= mesh.L[1] || return nothing
-    poloidal_sine, poloidal_cosine = _tah_trig(u)
-    toroidal_sine, toroidal_cosine = _tah_trig(v)
-    # Native addition and fma round the exact radius and major coordinate once.
-    r = mesh.r_inner + xi
-    R = fma(r, poloidal_cosine, mesh.R0)
-    isfinite(r) && isfinite(R) && r > 0 && R > 0 || return nothing
-    ps, pc, ts, tc = map(_bounded, (poloidal_sine, poloidal_cosine, toroidal_sine, toroidal_cosine))
-    vx, vy, vz = map(_bounded, velocity)
-    product(a, b, c) = _bounded_mul(_bounded_mul(a, b), c)
-    radial =
-        _bounded_add(_bounded_add(product(pc, tc, vx), product(pc, ts, vy)), _bounded_mul(ps, vz))
-    poloidal = _bounded_add(
-        _bounded_add(_bounded_neg(product(ps, tc, vx)), _bounded_neg(product(ps, ts, vy))),
-        _bounded_mul(pc, vz),
-    )
-    toroidal = _bounded_add(_bounded_neg(_bounded_mul(ts, vx)), _bounded_mul(tc, vy))
-    tau = _bounded(mesh.tau)
-    rates = (
-        radial,
-        _bounded_div(poloidal, _bounded_mul(tau, _bounded(r))),
-        _bounded_div(toroidal, _bounded_mul(tau, _bounded(R))),
-    )
-    rounded = map(x -> _bounded_round(T, x), rates)
-    all(last, rounded) || return nothing
-    return map(first, rounded)
 end
 
 function _tah_gather(st, p::ParticleSet{3,T}, marker) where {T}

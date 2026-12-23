@@ -812,9 +812,10 @@ function _tah_rhs!(
     stage,
     h::T,
     rf_gain,
+    metric,
     bath_energy = _tah_bath_energy(st.pressure_bath),
 ) where {T}
-    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy)
+    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy, metric)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
     for (p, output) in zip(stage.species, rate.particles)
@@ -887,24 +888,24 @@ end
 # `opening`, when given, is the readiness evaluation of this state with the same
 # interval, gain and bath; it then stands for the first stage, whose rates are in
 # `endpoint_rate`.
-function _tah_rk4_stages!(st, h, rf_gain, bath_opening, opening = nothing)
+function _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening = nothing)
     w = st.work
     components = st.material === nothing ? (:x, :v) : (:v,)
     p1 = if opening === nothing
-        _tah_rhs!(w.rates[1], st, w.old, h, rf_gain, bath_opening)
+        _tah_rhs!(w.rates[1], st, w.old, h, rf_gain, metric, bath_opening)
     else
         _tah_copy_rate!(w.rates[1], w.endpoint_rate)
         opening
     end
     _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
     bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
-    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, bath2)
+    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, metric, bath2)
     _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
     bath3 = _tah_bath_stage_energy(st, bath_opening, p2, h, 2)
-    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, bath3)
+    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, metric, bath3)
     _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), components)
     bath4 = _tah_bath_stage_energy(st, bath_opening, p3, h, 1)
-    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain, bath4)
+    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain, metric, bath4)
     _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), components)
     stages = (p1, p2, p3, p4)
     return stages, _tah_bath_rk_energy(st, bath_opening, h, stages)
@@ -922,17 +923,26 @@ function _tah_wrap!(stage)
     return nothing
 end
 
-function _tah_reservoirs(st, species, beta, pe)
-    Q = _exact_rational
+function _tah_reservoirs(st, species, beta, pe, metric)
     magnetic = thermal = zero(_CompositeQ)
-    gamma = Q(st.closure.γ)
-    rings = _tah_ring_geometry(st.mesh)
-    for I in CartesianIndices(pe)
-        (; J, volume, tensor) = rings[I[1], I[2]]
-        flux = _tah_row(beta, I)
-        covariant = _tah_tensor_apply(tensor, flux)
-        magnetic += volume * _tah_dot(flux, covariant) / (2 * J^2)
-        thermal += volume * Q(pe[I]) / (gamma - 1)
+    gamma = _exact_rational(st.closure.γ)
+    squares, pressures = ntuple(_ -> _ExactProductSum(), 4), _ExactProductSum()
+    for ring in CartesianIndices(metric.volumes)
+        foreach(_reset_product_sum!, (squares..., pressures))
+        for k in axes(pe, 3)
+            I = CartesianIndex(ring, k)
+            flux = _tah_stored(beta, I)
+            # The order of the metric tensor (g11, g12, g22, g33).
+            _add_product!(squares[1], flux[1], flux[1])
+            _add_product!(squares[2], flux[1], flux[2])
+            _add_product!(squares[2], flux[1], flux[2])
+            _add_product!(squares[3], flux[2], flux[2])
+            _add_product!(squares[4], flux[3], flux[3])
+            _add_product!(pressures, pe[I], one(eltype(pe)))
+        end
+        (; J, tensor), volume = metric.exact[ring], metric.volumes[ring]
+        magnetic += volume * _tah_dot(tensor, map(_exact_rational, squares)) / (2 * J^2)
+        thermal += volume * _exact_rational(pressures) / (gamma - 1)
     end
     return (_kinetic_energy_rational(species), magnetic, thermal)
 end
@@ -1180,6 +1190,8 @@ function _tah_refresh(saved, prepared, tolerance)
     return nothing
 end
 
+# Check the completed state. Returns the evaluation of its fields and the metric of its mesh,
+# which the storage check has just compared with the configuration.
 function _tah_ready(st, species)
     _tah_storage(st, species)
     st.initialized || throw(ArgumentError("initialize the annular hybrid before evolution or save"))
@@ -1187,7 +1199,8 @@ function _tah_ready(st, species)
     material_history = st.material === nothing ? nothing : st.material.history
     _tah_material_positions(st, material_history, species)
     _tah_normal_flux(st, st.beta)
-    reservoirs = _tah_reservoirs(st, species, st.beta, st.fields.pe)
+    metric = _tah_metric(st.mesh)
+    reservoirs = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
     _tah_phase(
         st,
         reservoirs,
@@ -1212,11 +1225,12 @@ function _tah_ready(st, species)
         st._committed,
         st.last_dt,
         _tah_rf_instant_gain(st, st.time, st.rf_elapsed),
+        metric,
     )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
-    _tah_contact_fields(st, st.fields)
-    _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st)
-    return observed
+    _tah_contact_fields(st, st.fields, metric)
+    _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st, metric)
+    return observed, metric
 end
 
 function _tah_publish!(
@@ -1281,12 +1295,14 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
         rf_feedback = _tah_rf_initial_feedback(st.rf_heating)
         pressure_bath = _tah_initial_pressure_bath(st.pressure_reservoir)
         ion_rf_phase = _tah_ion_rf_initial(st.mesh, st.ion_rf_heating)
+        metric = _tah_metric(st.mesh)
         endpoint = _tah_rhs!(
             st.work.endpoint_rate,
             st,
             st.work.endpoint,
             zero(T),
             _tah_rf_instant_gain(st, zero(T), z),
+            metric,
             _tah_bath_energy(pressure_bath),
         )
         reservoirs = _tah_reservoirs(
@@ -1294,6 +1310,7 @@ function init!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector = st.own
             st.work.endpoint.species,
             st.work.endpoint.beta,
             st.work.endpoint.pe,
+            metric,
         )
         initial = sum(reservoirs)
         _tah_phase(
@@ -1347,7 +1364,7 @@ end
 function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Real) where {T}
     _tah_acquire(st)
     try
-        observed = _tah_ready(st, species)
+        observed, metric = _tah_ready(st, species)
         h = _require_finite_real("annular dt", dt, T)
         h >= 0 && (iszero(dt) || !iszero(h)) || throw(
             ArgumentError(
@@ -1356,12 +1373,13 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         )
         iszero(h) && return st
         time, count = _validated_step_clock(st.time, st.step, h)
-        st.material === nothing || return _tah_material_advance!(st, species, h, time, count)
+        st.material === nothing ||
+            return _tah_material_advance!(st, species, h, time, count, metric)
         w = st.work
         rf_opening = _tah_rf_next_opening(st, st.time)
         rf_elapsed = _tah_rf_next_elapsed(st, h)
         rf_gain, rf_feedback = _tah_rf_step_control(st, time, h, rf_elapsed, rf_opening)
-        before = _tah_reservoirs(st, species, st.beta, st.fields.pe)
+        before = _tah_reservoirs(st, species, st.beta, st.fields.pe, metric)
         _tah_copy!(w.old, species, st.beta, st.fields.pe)
         bath_opening = _tah_bath_energy(st.pressure_bath)
         # The readiness check evaluated this very state with `last_dt`, the gain at
@@ -1370,7 +1388,7 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
         opening =
             isequal(h, st.last_dt) &&
             isequal(rf_gain, _tah_rf_instant_gain(st, st.time, st.rf_elapsed)) ? observed : nothing
-        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, bath_opening, opening)
+        stages, bath_end = _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening)
         pressure_bath = _tah_pressure_bath_close(bath_opening, bath_end)
         _tah_wrap!(w.endpoint)
         ion_rf_phase = _tah_ion_rf_step!(st, w.endpoint, time, h)
@@ -1380,9 +1398,11 @@ function step!(st::ToroidalAnnulusHybridPIC{T}, species::AbstractVector, dt::Rea
             w.endpoint,
             h,
             _tah_rf_instant_gain(st, time, rf_elapsed),
+            metric,
             bath_end,
         )
-        after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe)
+        after =
+            _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe, metric)
         report = _tah_step_report(
             time,
             count,

@@ -30,7 +30,7 @@ function enclosed(shape, r)
     return 2π^2 * k * r^2 * (R0 + r * (a + d / 4))
 end
 
-function geometry(mesh, shape, I)
+function geometry(mesh, metric, shape, I)
     i, j, l = Tuple(I)
     nr, nu, nv = mesh.n
     q = (INNER + (OUTER - INNER) * (i - 1) / (nr - 1), (j - 1) / nu, (l - 1) / nv)
@@ -43,12 +43,12 @@ function geometry(mesh, shape, I)
         shifted = Base.setindex(q, q[c] + step * im, c)
         A[:, c] = imag.(embedding(shape, shifted...)) ./ step
     end
-    scale, J = H._tah_metric(mesh, I)
-    basis = H._tah_basis(mesh, I)
-    primal = H._tah_primal(mesh, basis, scale)
-    dual = H._tah_reciprocal(mesh, basis, scale)
-    P = [Float64(primal[c][r]) for r = 1:3, c = 1:3]
-    D = [Float64(dual[c][r]) for r = 1:3, c = 1:3]
+    section, turn = H._tah_node(metric, H._ExactNumber(), I)
+    J = section.J
+    # Column c of a frame is the vector with the single component c.
+    column(frame, c) = collect(Float64, H._tah_cartesian(frame, turn, ntuple(==(c), 3)))
+    P = stack(c -> column(section.primal, c), 1:3)
+    D = stack(c -> column(section.dual, c), 1:3)
     tol = 128eps(eltype(mesh.r))
     @assert J > 0 && isapprox(Float64(J), -det(A); rtol = tol)
     @assert isapprox(P, A; rtol = tol)
@@ -62,7 +62,7 @@ function geometry(mesh, shape, I)
         area = Float64.(collect(H._tah_area_vector(mesh, I)))
         @assert isapprox(area, cross(A[:, 3], A[:, 2]) / (nu * nv); rtol = tol)
     end
-    return (; x, P, D, J, dual, scale, volume = Float64(H._tah_volume(mesh, I, J)))
+    return (; x, P, D, J, section, turn, volume = Float64(H._tah_volume(mesh, I, J)))
 end
 
 row(field, I) = [Float64(a[I]) for a in field]
@@ -86,7 +86,8 @@ function measure(::Type{T}, shape, cells) where {T}
     vector() = ntuple(_ -> zeros(T, mesh.n), 3)
     U, Ecov, Bcov, constant = vector(), vector(), vector(), vector()
     pressure = zeros(T, mesh.n)
-    geometry_rows = map(I -> geometry(mesh, shape, I), CartesianIndices(mesh.n))
+    metric = H._tah_metric(mesh)
+    geometry_rows = map(I -> geometry(mesh, metric, shape, I), CartesianIndices(mesh.n))
     face_pressure, face_power = zeros(2), zeros(2)
     for I in CartesianIndices(pressure)
         g = geometry_rows[I]
@@ -94,10 +95,11 @@ function measure(::Type{T}, shape, cells) where {T}
         B, E = [-y, x, 1], [0, x * (1 + z), 1]
         pressure[I] = 1 + z
         velocity = map(H._exact_rational, Tuple(g.x))
-        flux = H._tah_volume_flux(T, g.dual, g.J, velocity)
+        along = H._tah_components(g.section.dual, g.turn, velocity)
+        flux = map(component -> H._from_exact(T, g.J * component), along)
         physical = map(H._exact_rational, Tuple(B))
-        components = map(direction -> H._tah_dot(direction, physical), g.dual)
-        magnetic = H._tah_metric_apply(mesh, I, g.scale, components)
+        components = H._tah_components(g.section.dual, g.turn, physical)
+        magnetic = H._tah_tensor_apply(g.section.tensor, components)
         @assert isapprox(Float64.(collect(magnetic)), g.P' * B; rtol = 128eps(T))
         for c = 1:3
             U[c][I] = flux[c]

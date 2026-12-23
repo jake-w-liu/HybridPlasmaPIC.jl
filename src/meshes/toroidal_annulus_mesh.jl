@@ -79,27 +79,33 @@ function _tah_round(::Type{T}, value, context; preserve_nonzero = false) where {
     return result
 end
 
+# The values of a formula, each rounded once from its exact value. They are first formed in
+# certified double-doubles, and from rationals only where a rounding stays undecided.
+@inline function _tah_settle(formula::F, ::Type{T}, context; preserve_nonzero = false) where {F,T}
+    if _boris_accuracy_mode()
+        values = formula(_BoundedNumber())
+        rounded = map(x -> _bounded_round(T, x), values)
+        settled = map(values, rounded) do x, (value, certain)
+            certain && isfinite(value) && (!iszero(value) || iszero(x.value[1]))
+        end
+        all(settled) && return map(first, rounded)
+    end
+    return map(x -> _tah_round(T, x, context; preserve_nonzero), formula(_ExactNumber()))
+end
+
 function _tah_trig(turn::T) where {T}
     isfinite(turn) || throw(ArgumentError("toroidal turn must be finite"))
     wrapped = _periodic_coordinate(turn, zero(T), one(T), one(T))
     return sincospi(T(2) * wrapped)
 end
 
-function _tah_basis(su, cu, sv, cv)
-    Q = _exact_rational
-    s, c, v, w = Q(su), Q(cu), Q(sv), Q(cv)
-    return ((c * w, c * v, s), (-s * w, -s * v, c), (-v, w, zero(_CompositeQ)))
-end
 function _tah_poloidal(mesh, j)
     directions = mesh._directions
     return directions === nothing ? (mesh.su[j], mesh.cu[j]) : directions[1][j]
 end
-
-function _tah_basis(mesh::ToroidalAnnulusGrid, I::CartesianIndex{3})
+function _tah_toroidal(mesh, k)
     directions = mesh._directions
-    su, cu = _tah_poloidal(mesh, I[2])
-    sv, cv = directions === nothing ? (mesh.sv[I[3]], mesh.cv[I[3]]) : directions[2][I[3]]
-    return _tah_basis(su, cu, sv, cv)
+    return directions === nothing ? (mesh.sv[k], mesh.cv[k]) : directions[2][k]
 end
 
 _tah_vertically_shifted(mesh) = !iszero(mesh.Z0) || !iszero(mesh.vertical_shift)
@@ -135,17 +141,23 @@ function _tah_nested_section(kappa, radial_shift, vertical_shift, triangularity 
     return Q(radial_shift)^2 + (Q(vertical_shift) / Q(kappa))^2 < 1
 end
 
-function _tah_major_coordinate(R0, radial_shift, r, cosine, triangularity = 0)
-    Q = _exact_rational
-    c = Q(cosine)
-    direction = iszero(radial_shift) ? c : Q(radial_shift) + c
+@inline function _tah_major_coordinate(
+    R0,
+    radial_shift,
+    r,
+    cosine,
+    triangularity = 0,
+    number = _ExactNumber(),
+)
+    c = number(cosine)
+    direction = iszero(radial_shift) ? c : number(radial_shift) + c
     # Shaped angles use exact unit directions, so sin(theta)^2 = 1-c^2.
-    iszero(triangularity) || (direction += Q(triangularity) * (1 - c^2))
-    return Q(R0) + Q(r) * direction
+    iszero(triangularity) || (direction += number(triangularity) * (number(1.0) - c * c))
+    return number(R0) + number(r) * direction
 end
 
-_tah_major_coordinate(mesh, r, cosine) =
-    _tah_major_coordinate(mesh.R0, mesh.radial_shift, r, cosine, mesh.triangularity)
+_tah_major_coordinate(mesh, r, cosine, number = _ExactNumber()) =
+    _tah_major_coordinate(mesh.R0, mesh.radial_shift, r, cosine, mesh.triangularity, number)
 
 function _tah_radial_center(mesh, r)
     center = _exact_rational(mesh.R0)
@@ -159,178 +171,110 @@ function _tah_radial_clearance(R0, radial_shift, outer)
     return _tah_major_coordinate(R0, radial_shift, outer, -1) > 0
 end
 
-function _tah_factors(tau, r, R, section_jacobian)
-    Q = _exact_rational
-    h = (one(_CompositeQ), Q(tau) * Q(r), Q(tau) * Q(R))
-    return h, Q(section_jacobian) * prod(h)
+# A frame holds the (R, Z) components of its radial and of its poloidal direction, and the
+# length of its toroidal direction.
+const _TAHFrame{S} = Tuple{NTuple{2,S},NTuple{2,S},S}
+
+# The metric of one ring: the derivatives of a point along the logical coordinates, their
+# reciprocal frame, the metric tensor (g11, g12, g22, g33) and the Jacobian.
+struct _TAHSection{S}
+    primal::_TAHFrame{S}
+    dual::_TAHFrame{S}
+    tensor::NTuple{4,S}
+    J::S
 end
 
-function _tah_triangular_derivatives(mesh, sine, cosine)
-    Q = _exact_rational
-    s, c = Q(sine), Q(cosine)
-    kappa, delta = Q(mesh.elongation), Q(mesh.triangularity)
+@inline function _tah_section(number, mesh, sine, cosine, r, R)
+    s, c, unit, tau = number(sine), number(cosine), number(1.0), number(mesh.tau)
+    hu, hv = tau * number(r), tau * number(R)
+    if _tah_orthogonal(mesh)
+        # The rounded directions of a circular section count as unit vectors.
+        primal = ((c, s), (-(hu * s), hu * c), hv)
+        dual = ((c, s), (-(s / hu), c / hu), unit / hv)
+        return _TAHSection(primal, dual, (unit, number(0.0), hu * hu, hv * hv), hu * hv)
+    end
+    kappa, bend = number(mesh.elongation), number(mesh.triangularity) * s
+    along = (number(mesh.radial_shift) + c + bend * s, number(mesh.vertical_shift) + kappa * s)
+    around = ((bend + bend) * c - s, kappa * c)
+    area = along[1] * around[2] - along[2] * around[1]
+    step = hu * area
+    primal = (along, (hu * around[1], hu * around[2]), hv)
+    dual = (
+        (around[2] / area, -(around[1] / area)),
+        (-(along[2] / step), along[1] / step),
+        unit / hv,
+    )
+    product(a, b) = a[1] * b[1] + a[2] * b[2]
+    mixed, square = hu * product(along, around), hu * hu * product(around, around)
+    tensor = (product(along, along), mixed, square, hv * hv)
+    return _TAHSection(primal, dual, tensor, step * hv)
+end
+
+function _tah_nodal_section(number, mesh, i, j)
+    sine, cosine = _tah_poloidal(mesh, j)
+    return _tah_section(number, mesh, sine, cosine, mesh.r[i], mesh.R[i, j])
+end
+
+# A vector with the given components along the directions of a frame. `turn` holds the
+# toroidal sine and cosine.
+@inline function _tah_cartesian(frame, (s, c), a)
+    radial = frame[1][1] * a[1] + frame[2][1] * a[2]
+    vertical = frame[1][2] * a[1] + frame[2][2] * a[2]
+    around = frame[3] * a[3]
+    return (c * radial - s * around, s * radial + c * around, vertical)
+end
+
+# The scalar products of a Cartesian vector with the directions of a frame.
+@inline function _tah_components(frame, (s, c), v)
+    radial, around = c * v[1] + s * v[2], c * v[2] - s * v[1]
     return (
-        radial_R = Q(mesh.radial_shift) + c + delta * s^2,
-        radial_Z = Q(mesh.vertical_shift) + kappa * s,
-        angle_R = -s + 2delta * s * c,
-        angle_Z = kappa * c,
+        frame[1][1] * radial + frame[1][2] * v[3],
+        frame[2][1] * radial + frame[2][2] * v[3],
+        frame[3] * around,
     )
 end
 
-function _tah_section_jacobian(mesh, sine, cosine)
-    Q = _exact_rational
-    if _tah_triangular(mesh)
-        d = _tah_triangular_derivatives(mesh, sine, cosine)
-        return d.radial_R * d.angle_Z - d.radial_Z * d.angle_R
-    end
-    gain = Q(mesh.elongation)
-    _tah_radially_shifted(mesh) && (gain *= 1 + Q(mesh.radial_shift) * Q(cosine))
-    iszero(mesh.vertical_shift) && return gain
-    return gain + Q(mesh.vertical_shift) * Q(sine)
+@inline _tah_tensor_apply((rr, ru, uu, tt), a) =
+    (rr * a[1] + ru * a[2], ru * a[1] + uu * a[2], tt * a[3])
+
+# The metric of every node, exact and certified. All nodes of a ring share one section and one
+# cell volume.
+struct _TAHMetric
+    exact::Matrix{_TAHSection{_CompositeQ}}
+    certified::Matrix{_TAHSection{_BoundedDouble}}
+    exact_turns::Vector{NTuple{2,_CompositeQ}}
+    certified_turns::Vector{NTuple{2,_BoundedDouble}}
+    volumes::Matrix{_CompositeQ}
 end
 
-function _tah_metric(mesh::ToroidalAnnulusGrid, I::CartesianIndex{3})
-    sine, cosine = _tah_poloidal(mesh, I[2])
-    section = _tah_section_jacobian(mesh, sine, cosine)
-    return _tah_factors(mesh.tau, mesh.r[I[1]], mesh.R[I[1], I[2]], section)
-end
-
-function _tah_scale_direction(direction, scale, vertical)
-    x, y, z = direction
-    return (scale * x, scale * y, scale * z * vertical)
-end
-
-_tah_scale_frame(basis, scales, vertical) =
-    map((direction, scale) -> _tah_scale_direction(direction, scale, vertical), basis, scales)
-
-function _tah_primal(mesh, basis, h)
-    Q = _exact_rational
-    if _tah_triangular(mesh)
-        d = _tah_triangular_derivatives(mesh, basis[1][3], basis[2][3])
-        ep = basis[3]
-        ex, ey = ep[2], -ep[1]
-        return (
-            (ex * d.radial_R, ey * d.radial_R, d.radial_Z),
-            (h[2] * ex * d.angle_R, h[2] * ey * d.angle_R, h[2] * d.angle_Z),
-            map(x -> x * h[3], ep),
-        )
-    end
-    frame = _tah_scale_frame(basis, h, Q(mesh.elongation))
-    a, b, c = frame
-    if !_tah_radially_shifted(mesh)
-        iszero(mesh.vertical_shift) && return frame
-        return ((a[1], a[2], a[3] + Q(mesh.vertical_shift)), b, c)
-    end
-    shift = Q(mesh.radial_shift)
-    radial = (a[1] + shift * basis[3][2], a[2] - shift * basis[3][1], a[3] + Q(mesh.vertical_shift))
-    return (radial, b, c)
-end
-
-function _tah_reciprocal(mesh, basis, h)
-    Q = _exact_rational
-    kappa = Q(mesh.elongation)
-    iszero(mesh.vertical_shift) &&
-        !_tah_radially_shifted(mesh) &&
-        !_tah_triangular(mesh) &&
-        return _tah_scale_frame(basis, map(inv, h), inv(kappa))
-    sine, cosine = basis[1][3], basis[2][3]
-    ep = basis[3]
-    ex, ey = ep[2], -ep[1]
-    if _tah_triangular(mesh)
-        d = _tah_triangular_derivatives(mesh, sine, cosine)
-        inv_section = inv(d.radial_R * d.angle_Z - d.radial_Z * d.angle_R)
-        poloidal = inv_section / h[2]
-        return (
-            (ex * d.angle_Z * inv_section, ey * d.angle_Z * inv_section, -d.angle_R * inv_section),
-            (-ex * d.radial_Z * poloidal, -ey * d.radial_Z * poloidal, d.radial_R * poloidal),
-            map(x -> x / h[3], ep),
-        )
-    end
-    section = _tah_section_jacobian(mesh, sine, cosine)
-    radial_scale = kappa * cosine / section
-    poloidal_denominator = h[2] * section
-    poloidal_scale = -(kappa * sine + Q(mesh.vertical_shift)) / poloidal_denominator
-    dr_R = _tah_radially_shifted(mesh) ? cosine + Q(mesh.radial_shift) : cosine
-    return (
-        (ex * radial_scale, ey * radial_scale, sine / section),
-        (ex * poloidal_scale, ey * poloidal_scale, dr_R / poloidal_denominator),
-        map(x -> x / h[3], ep),
+function _tah_metric(mesh::ToroidalAnnulusGrid)
+    rings, turns = CartesianIndices((mesh.n[1], mesh.n[2])), 1:mesh.n[3]
+    exact, certified = _ExactNumber(), _BoundedNumber()
+    sections = [_tah_nodal_section(exact, mesh, I[1], I[2]) for I in rings]
+    return _TAHMetric(
+        sections,
+        [_tah_nodal_section(certified, mesh, I[1], I[2]) for I in rings],
+        [map(exact, _tah_toroidal(mesh, k)) for k in turns],
+        [map(certified, _tah_toroidal(mesh, k)) for k in turns],
+        [_tah_volume(mesh, I, sections[I].J) for I in rings],
     )
 end
 
-_tah_transform(frame, coordinates) = ntuple(c -> sum(frame[d][c] * coordinates[d] for d = 1:3), 3)
+# The section of a node and its toroidal direction.
+@inline _tah_node(metric::_TAHMetric, ::_ExactNumber, I) =
+    metric.exact[I[1], I[2]], metric.exact_turns[I[3]]
+@inline _tah_node(metric::_TAHMetric, ::_BoundedNumber, I) =
+    metric.certified[I[1], I[2]], metric.certified_turns[I[3]]
 
-# The logical metric (g11, g12, g22, g33); g12 = g21 and the toroidal direction is
-# orthogonal to the section.
-function _tah_metric_tensor(mesh, I, h)
-    _tah_orthogonal(mesh) && return (h[1]^2, zero(_CompositeQ), h[2]^2, h[3]^2)
-    sine, cosine = _tah_poloidal(mesh, I[2])
-    if _tah_triangular(mesh)
-        d = _tah_triangular_derivatives(mesh, sine, cosine)
-        rr = d.radial_R^2 + d.radial_Z^2
-        ru = h[2] * (d.radial_R * d.angle_R + d.radial_Z * d.angle_Z)
-        uu = h[2]^2 * (d.angle_R^2 + d.angle_Z^2)
-        return (rr, ru, uu, h[3]^2)
-    end
-    kappa = _exact_rational(mesh.elongation)
-    dr_R = _tah_radially_shifted(mesh) ? cosine + _exact_rational(mesh.radial_shift) : cosine
-    dr_z = kappa * sine + _exact_rational(mesh.vertical_shift)
-    du_z = kappa * cosine
-    rr = dr_R^2 + dr_z^2
-    ru = h[2] * (dr_z * du_z - sine * dr_R)
-    uu = h[2]^2 * (sine^2 + du_z^2)
-    return (rr, ru, uu, h[3]^2)
-end
-
-# Exact products; a zero cross term contributes nothing.
-function _tah_tensor_apply((rr, ru, uu, tt), values)
-    iszero(ru) && return (rr * values[1], uu * values[2], tt * values[3])
-    return (rr * values[1] + ru * values[2], ru * values[1] + uu * values[2], tt * values[3])
-end
-
-_tah_metric_apply(mesh, I, h, values) = _tah_tensor_apply(_tah_metric_tensor(mesh, I, h), values)
-
-# The exact metric factors, Jacobian, cell volume and metric tensor of each radial and
-# poloidal ring; every toroidal index shares them.
-function _tah_ring_geometry(mesh::ToroidalAnnulusGrid)
-    return map(CartesianIndices((mesh.n[1], mesh.n[2]))) do ring
-        I = CartesianIndex(ring[1], ring[2], 1)
-        scales, J = _tah_metric(mesh, I)
-        volume = _tah_volume(mesh, I, J)
-        return (; scales, J, volume, tensor = _tah_metric_tensor(mesh, I, scales))
-    end
-end
-
-# The exact primal and reciprocal frames of every node.
-function _tah_node_frames(mesh::ToroidalAnnulusGrid, rings)
-    return map(CartesianIndices(mesh.n)) do I
-        scales = rings[I[1], I[2]].scales
-        basis = _tah_basis(mesh, I)
-        primal = _tah_primal(mesh, basis, scales)
-        return (; primal, dual = _tah_reciprocal(mesh, basis, scales))
-    end
-end
+# The logical area of a wall node.
+_tah_face_measure(mesh) = _exact_rational(mesh.dx[2]) * _exact_rational(mesh.dx[3])
 
 function _tah_area_vector(mesh, I)
-    Q = _exact_rational
-    kappa = Q(mesh.elongation)
-    # The fixed-r tangents contain no radial center derivative. The shift
-    # factor in J cancels its reciprocal in J*grad(xi).
-    measure =
-        kappa *
-        Q(mesh.tau)^2 *
-        Q(mesh.r[I[1]]) *
-        Q(mesh.R[I[1], I[2]]) *
-        Q(mesh.dx[2]) *
-        Q(mesh.dx[3])
-    if _tah_triangular(mesh)
-        basis = _tah_basis(mesh, I)
-        s, c = basis[1][3], basis[2][3]
-        ex, ey = basis[3][2], -basis[3][1]
-        vertical = s * (1 - 2Q(mesh.triangularity) * c)
-        return (measure * c * ex, measure * c * ey, measure * vertical / kappa)
-    end
-    return _tah_scale_direction(_tah_basis(mesh, I)[1], measure, inv(kappa))
+    section = _tah_nodal_section(_ExactNumber(), mesh, I[1], I[2])
+    sine, cosine = map(_exact_rational, _tah_toroidal(mesh, I[3]))
+    measure = section.J * _tah_face_measure(mesh)
+    radial, vertical = section.dual[1]
+    return (measure * radial * cosine, measure * radial * sine, measure * vertical)
 end
 
 function _tah_vertical_center(mesh, r)
@@ -392,13 +336,10 @@ end
 
 function _tah_volume(
     mesh::ToroidalAnnulusGrid,
-    I::CartesianIndex{3},
-    J = last(_tah_metric(mesh, I)),
+    I,
+    J = _tah_nodal_section(_ExactNumber(), mesh, I[1], I[2]).J,
 )
-    return J *
-           _exact_rational(mesh.op.sbp.H[I[1]]) *
-           _exact_rational(mesh.dx[2]) *
-           _exact_rational(mesh.dx[3])
+    return J * _exact_rational(mesh.op.sbp.H[I[1]]) * _tah_face_measure(mesh)
 end
 
 """
@@ -639,33 +580,48 @@ function _tah_mesh_arrays(mesh::ToroidalAnnulusGrid)
     return arrays
 end
 
-function _tah_point_geometry(mesh::ToroidalAnnulusGrid{T}, point) where {T}
+# Shaped sections use directions of exactly unit length.
+@inline _tah_direction(number, mesh, sine, cosine) =
+    _tah_orthogonal(mesh) ? (number(sine), number(cosine)) : _unit_circle(number, sine, cosine)
+
+# The represented radii and the rounded directions of a logical point.
+@inline function _tah_point_radii(mesh::ToroidalAnnulusGrid{T}, point) where {T}
     length(point) == 3 ||
         throw(DimensionMismatch("annular logical point requires three coordinates"))
     xi, u, v = ntuple(d -> _require_finite_real("annular logical coordinate", point[d], T), 3)
     0 <= xi <= mesh.L[1] || throw(ArgumentError("annular logical radius is outside [0,ell]"))
     su, cu = _tah_trig(u)
     sv, cv = _tah_trig(v)
-    if mesh._directions !== nothing
-        su, cu = _exact_unit_circle(su, cu)
-        sv, cv = _exact_unit_circle(sv, cv)
-    end
-    r = _tah_round(
-        T,
-        _exact_rational(mesh.r_inner) + _exact_rational(xi),
-        "annular particle radius",
+    r = only(
+        _tah_settle(T, "annular particle radius") do number
+            (number(mesh.r_inner) + number(xi),)
+        end,
     )
-    R = _tah_round(
-        T,
-        _tah_major_coordinate(mesh, r, cu),
-        "annular particle major coordinate";
-        preserve_nonzero = true,
+    R = only(
+        _tah_settle(T, "annular particle major coordinate"; preserve_nonzero = true) do number
+            _, cosine = _tah_direction(number, mesh, su, cu)
+            (_tah_major_coordinate(mesh, r, cosine, number),)
+        end,
     )
     r > 0 && R > 0 || throw(ArgumentError("annular point is singular"))
-    h, J = _tah_factors(mesh.tau, r, R, _tah_section_jacobian(mesh, su, cu))
-    basis = _tah_basis(su, cu, sv, cv)
-    dual = _tah_reciprocal(mesh, basis, h)
-    return (; r, R, J, dual, toroidal = basis[3], trig = (su, cu, sv, cv))
+    return r, R, (su, cu), (sv, cv)
+end
+
+function _tah_point_geometry(mesh::ToroidalAnnulusGrid, point)
+    r, R, poloidal, toroidal = _tah_point_radii(mesh, point)
+    exact = _ExactNumber()
+    if !_tah_orthogonal(mesh)
+        poloidal, toroidal = _exact_unit_circle(poloidal...), _exact_unit_circle(toroidal...)
+    end
+    section = _tah_section(exact, mesh, poloidal..., r, R)
+    sv, cv = map(exact, toroidal)
+    return (;
+        r,
+        R,
+        section,
+        toroidal = (-sv, cv, zero(_CompositeQ)),
+        trig = (poloidal..., toroidal...),
+    )
 end
 
 function _tah_cartesian_point(mesh, geometry)

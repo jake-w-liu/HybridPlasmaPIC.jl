@@ -188,12 +188,12 @@ end
 
 @testset "Vacuum and imported fluxes give the documented field" begin
     mesh = annulus(; n = (3, 7, 3), SHAPE...)
-    rings = H._tah_ring_geometry(mesh)
-    frames = H._tah_node_frames(mesh, rings)
+    metric = H._tah_metric(mesh)
     # The physical field at a node, from the metric that test/meshes compares with the map.
     function field(beta, I)
-        B = sum(d -> beta[d][I] * collect(Float64.(frames[I].primal[d])), 1:3)
-        return B / Float64(rings[I[1], I[2]].J)
+        section, turn = H._tah_node(metric, H._ExactNumber(), I)
+        flux = ntuple(d -> Q(beta[d][I]) / section.J, 3)
+        return collect(Float64, H._tah_cartesian(section.primal, turn, flux))
     end
     # B = grad(psi) x grad(phi) + F*grad(phi) for psi = R/4 + Z/8 and F = 2 + psi/4. This psi is
     # linear in r and has two harmonics, so its discrete derivatives are exact.

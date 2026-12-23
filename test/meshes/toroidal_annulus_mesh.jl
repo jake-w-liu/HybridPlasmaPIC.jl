@@ -34,29 +34,42 @@ function derivative(m, point)
     return stack(column, 1:3)
 end
 
+# The Cartesian directions of a frame as columns.
+directions(frame, turn) =
+    stack(d -> collect(Float64, H._tah_cartesian(frame, turn, ntuple(==(d), 3))), 1:3)
+# All numbers of a section and its toroidal direction in order.
+numbers(x) = Any[x]
+numbers(x::Tuple) = reduce(vcat, map(numbers, x))
+numbers(x::H._TAHSection) = numbers((x.primal, x.dual, x.tensor, x.J))
+
 @testset "The exact metric is the derivative of the documented map" begin
     tolerance = 128eps()
     for section in SECTIONS
         m = annulus(section)
-        rings = H._tah_ring_geometry(m)
-        frames = H._tah_node_frames(m, rings)
+        metric = H._tah_metric(m)
         for node in CartesianIndices(m.n)
             A = derivative(m, ntuple(d -> m.op.coordinates[d][node[d]], 3))
-            ring, frame = rings[node[1], node[2]], frames[node]
+            ring, turn = H._tah_node(metric, H._ExactNumber(), node)
             rr, ru, uu, tt = Float64.(ring.tensor)
-            @test Float64.(stack(frame.primal)) ≈ A rtol = tolerance
-            @test Float64.(stack(frame.dual))' * A ≈ I rtol = tolerance
+            @test directions(ring.primal, turn) ≈ A rtol = tolerance
+            @test directions(ring.dual, turn)' * A ≈ I rtol = tolerance
             @test [rr ru 0; ru uu 0; 0 0 tt] ≈ A' * A rtol = tolerance
             # The coordinates (r, u, v) are left-handed.
             @test Float64(ring.J) ≈ -det(A) rtol = tolerance
             area = cross(A[:, 3], A[:, 2]) * m.dx[2] * m.dx[3]
             @test collect(Float64.(H._tah_area_vector(m, node))) ≈ area rtol = tolerance
         end
+        # The certified values enclose the exact ones.
+        close, near = H._tah_node(metric, H._BoundedNumber(), CartesianIndex(2, 3, 2))
+        ring, turn = H._tah_node(metric, H._ExactNumber(), CartesianIndex(2, 3, 2))
+        for (x, exact) in zip(numbers((close, near)), numbers((ring, turn)))
+            @test abs(sum(Rational{BigInt}.(x.value)) - exact) <= x.error <= 1e-28 * abs(exact)
+        end
         # Particles use the same metric between the nodes.
         point = (0.1, 0.3, 0.9)
         A, geometry = derivative(m, point), H._tah_point_geometry(m, point)
-        @test Float64(geometry.J) ≈ -det(A) rtol = tolerance
-        @test Float64.(stack(geometry.dual))' * A ≈ I rtol = tolerance
+        @test Float64(geometry.section.J) ≈ -det(A) rtol = tolerance
+        @test directions(geometry.section.dual, geometry.trig[3:4])' * A ≈ I rtol = tolerance
         # Shaped sections use directions of exactly unit length.
         @test m._directions === nothing || sum(abs2, geometry.toroidal) == 1
         # The cross section r encloses the volume V(r). The trapezoidal rule in r has an error
@@ -64,7 +77,7 @@ end
         slope = m.radial_shift + m.triangularity / 4
         V(r) = 2pi^2 * m.elongation * r^2 * (m.R0 + slope * r)
         excess = pi^2 * m.elongation * slope * m.L[1] * m.dx[1]^2
-        volume = m.n[3] * Float64(sum(ring -> ring.volume, rings))
+        volume = m.n[3] * Float64(sum(metric.volumes))
         @test volume ≈ V(m.r_outer) - V(m.r_inner) + excess rtol = tolerance
     end
 end
@@ -229,4 +242,16 @@ end
         "annular toroidal cache changed" => changed(; sv = -m.sv),
         "shaped toroidal cache changed" => changed(; _directions = (poloidal, reverse(toroidal))),
     )
+end
+
+@testset "Values are rounded once from their exact value" begin
+    # Both sums lie halfway between two numbers, which no error bound can decide.
+    halves = H._tah_settle(Float64, "sum") do number
+        (number(1.0) + number(2.0^-53), number(1.0) + number(3 * 2.0^-53))
+    end
+    @test halves === (1.0, 1 + 2.0^-51)
+    tiny(number) = (-number(2.0f0^-100) * number(2.0f0^-100),)
+    @test H._tah_settle(tiny, Float32, "tiny") === (-0.0f0,)
+    @test_throws ArgumentError H._tah_settle(tiny, Float32, "tiny"; preserve_nonzero = true)
+    @test H._tah_settle(number -> (number(3.0f0) - number(3.0f0),), Float32, "zero") === (0.0f0,)
 end

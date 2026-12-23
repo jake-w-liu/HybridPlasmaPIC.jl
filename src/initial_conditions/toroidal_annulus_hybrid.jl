@@ -72,7 +72,7 @@ function _tah_visit_load_points(visit, mesh::ToroidalAnnulusGrid{T}, layout) whe
                 coordinate
             end
             geo = _tah_point_geometry(mesh, point)
-            visit(point, geo, geo.J * logical_weight)
+            visit(point, geo, geo.section.J * logical_weight)
         end
     end
     return nothing
@@ -257,10 +257,10 @@ function toroidal_annulus_vacuum_flux(mesh::ToroidalAnnulusGrid{T}; strength = o
     Q = _exact_rational
     beta = ntuple(_ -> zeros(T, mesh.n), 3)
     for I in CartesianIndices(mesh.n)
-        h, J = _tah_metric(mesh, I)
+        section = _tah_nodal_section(_ExactNumber(), mesh, I[1], I[2])
         beta[3][I] = _tah_round(
             T,
-            J * Q(C) / (h[3] * Q(mesh.R[I[1], I[2]])),
+            section.J * Q(C) / (section.primal[3] * Q(mesh.R[I[1], I[2]])),
             "annular vacuum primary flux";
             preserve_nonzero = true,
         )
@@ -421,9 +421,9 @@ function _tah_axisymmetric_equilibrium_seed(mesh::ToroidalAnnulusGrid{T}, equili
     beta = ntuple(_ -> Array{T,3}(undef, mesh.n), 3)
     for J in CartesianIndices(psi)
         i, j = Tuple(J)
-        metric, volume = _tah_metric(mesh, CartesianIndex(i, j, 1))
+        section = _tah_nodal_section(_ExactNumber(), mesh, i, j)
         poloidal = (-gain * Q(dpsi[2][J]), gain * Q(dpsi[1][J]))
-        ring = volume * toroidal[J] / (metric[3] * Q(mesh.R[J]))
+        ring = section.J * toroidal[J] / (section.primal[3] * Q(mesh.R[J]))
         flux = map(
             x -> _tah_round(T, x, "annular imported primary flux"; preserve_nonzero = true),
             (poloidal..., ring),

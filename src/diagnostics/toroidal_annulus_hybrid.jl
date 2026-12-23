@@ -11,9 +11,9 @@ function toroidal_annulus_diagnostics(
 ) where {T}
     _tah_acquire(st)
     try
-        observed = _tah_ready(st, species)
+        observed, metric = _tah_ready(st, species)
         Q, mesh, f = _exact_rational, st.mesh, st.fields
-        reservoirs = _tah_reservoirs(st, species, st.beta, f.pe)
+        reservoirs = _tah_reservoirs(st, species, st.beta, f.pe, metric)
         number = [_exact_float_sum(p.weight) for p in species]
         charge = [Q(p.q) * n for (p, n) in zip(species, number)]
         momentum = ntuple(
@@ -43,7 +43,7 @@ function toroidal_annulus_diagnostics(
         volume = grid_charge = snapshot_magnetic = zero(_CompositeQ)
         volumes = Array{_CompositeQ}(undef, mesh.n)
         for I in CartesianIndices(f.n)
-            V = _tah_volume(mesh, I)
+            V = metric.volumes[I[1], I[2]]
             volumes[I] = V
             volume += V
             grid_charge += V * Q(f.n[I])
