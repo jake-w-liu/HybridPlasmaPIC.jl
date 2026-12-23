@@ -349,6 +349,9 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
+            "differs from its actual decisions" => state ->
+                put(later, :event_phase, :last, 1)(put(later, :event_phase, :next, 1)(state)),
+            "checkpoint E1 axes" => put(E -> E[1:2, :], :fields, :E, 1),
             "ordinary grid arrays" => put(E -> view(E, axes(E)...), :fields, :E, 1),
             "report layout differs" => put(add(; remark = 1), :event_phase, :report),
             "report initial phase differs" =>
@@ -403,7 +406,7 @@ end
         single = map(ps -> ParticleSet{2,Float64}(1; ps.q, ps.m), species)
         foreach((ps, density) -> fill!(ps.weight, density * prod(es.g.L)), single, DENSITY)
         fixed = map(single) do ps
-            arrays = map(a -> view(a, :), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+            arrays = map(a -> view(copy(a), :), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
             return ParticleSet{2,Float64}(arrays[1:2], arrays[3:5], arrays[6:8]..., ps.q, ps.m)
         end
         options = (; mobile = [true, true, false], background_charge = 1 / 8, OPTIONS[kind]...)
@@ -576,10 +579,12 @@ end
 
     # The budget and the shortest interval are themselves allowed.
     @test with(calendar; n_sub = 8)().n_sub == 8
-    level = with(adaptive; species_dt = [2.0^-10, 2.0^-10, 0], event_budget = 64)()
+    schedule_limits = merge(LIMITS, (; growth = 1))
+    options = (; species_dt = [2.0^-10, 2.0^-10, 0], event_budget = 64, schedule_limits)
+    level = with(adaptive; options...)()
     init_empic!(level, species)
-    step_empic!(level, species, 2.0^-10)
-    @test level.time[] == 2.0^-10
+    foreach(_ -> step_empic!(level, species, 2.0^-10), 1:2)
+    @test level.time[] == 2.0^-9
     hyper = FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0))
     check_inputs("supports D = 1, 2, or 3" => () -> EMPIC(hyper, ParticleSet{4,Float64}[]))
 end
