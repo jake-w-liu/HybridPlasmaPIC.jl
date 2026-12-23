@@ -261,6 +261,7 @@ end
 material_yee() = material_yee(256, (8, 8))
 material_yee_many() = material_yee(1024, (8, 8))
 material_yee_box() = material_yee(256, (8, 8, 8))
+material_yee_relativistic() = material_yee(256, (8, 8); relativistic = true, c = 8, dt = 1 / 64)
 material_yee_collecting() =
     material_yee(256, (8, 8); wall_laws = ((:capture, :capture), (:capture, :capture)))
 
@@ -307,6 +308,7 @@ const CASES = (;
     material_yee,
     material_yee_many,
     material_yee_box,
+    material_yee_relativistic,
     material_yee_collecting,
     solid_hall,
     solid_hybrid,

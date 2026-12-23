@@ -289,7 +289,7 @@ function MaterialYeePIC(
         max_segments = Int(max_segments),
         max_contacts = Int(max_contacts),
         walls...,
-        policy = :pec_whitney_boris_contacts_v1,
+        policy = :pec_whitney_boris_contacts_v2,
     )
     cfg = _my_collision_config(base, collisions)
     charge = _my_charge(cfg, ps)
@@ -317,18 +317,27 @@ end
 
 MaterialYeePIC(g::YeeGrid, ps::ParticleSet; kwargs...) = MaterialYeePIC(g, [ps]; kwargs...)
 
-function _my_kick(cfg, fields, point, v, ps, half)
-    iszero(ps.q) && return v
+# The charge per mass of a species and half of a step.
+function _my_kick_factors(cfg, ps)
     Q = _exact_rational
-    x = map(/, point, cfg.dx)
-    cell = _my_cell(cfg.g, x)
-    e = _my_gather(fields.E, cell, x, true)
-    b = _my_gather(fields.B, cell, x, false)
-    factor = Q(ps.q) / Q(ps.m)
-    if cfg.relativistic
-        return _ye_relativistic_kick_fields(v, e, b, factor, half, cfg.c)
+    factor = _PreparedRational(Q(ps.q) / Q(ps.m))
+    return (; factor, half = _PreparedRational(Q(cfg.dt) / 2))
+end
+
+# Half of a kick by the fields at the stored place `x`.
+function _my_kick(cfg, factors, fields, x, v)
+    (; factor, half) = factors
+    iszero(factor.exact) && return v
+    if !cfg.relativistic && _boris_accuracy_mode()
+        e, b = _my_point_fields(_BoundedNumber(), cfg.g, fields, x)
+        kicked = _boris_certified_kick(v, e, b, factor.bounded, half.bounded)
+        kicked === nothing || return kicked
     end
-    return _my_velocity(_yee_particle_half_kick(v, e, b, factor, half), cfg.c, false)
+    e, b = _my_point_fields(_ExactNumber(), cfg.g, fields, x)
+    if cfg.relativistic
+        return _ye_relativistic_kick_fields(v, e, b, factor.exact, half.exact, cfg.c)
+    end
+    return _my_velocity(_yee_particle_half_kick(v, e, b, factor.exact, half.exact), cfg.c, false)
 end
 
 function _my_kinetics(cfg, ps, weight, v)
@@ -343,7 +352,8 @@ function _my_kinetics(cfg, ps, weight, v)
     # Use gamma^2/(gamma+1) to avoid cancellation of cold kinetic energy.
     gamma2 = c2 / (c2 - speed2)
     gamma = _scaled_positive_rational_root(Float64, gamma2, RoundNearest)
-    return map(u -> mass * gamma * u, v), mass * speed2 * gamma2 / (gamma + 1)
+    # Every speed has its own divisor, so the energy keeps 128 bits like the contacts.
+    return map(u -> mass * gamma * u, v), _my_short(mass * speed2 * gamma2 / (gamma + 1))
 end
 
 function _my_kinetic(cfg, species)
@@ -359,9 +369,10 @@ include("material_yee_contacts.jl")
 
 function _my_drift!(cfg, step, species, fields, current, surface, events)
     for (s, ps) in enumerate(species)
-        removed = Int[]
+        removed, factors = Int[], _my_kick_factors(cfg, ps)
         for i in eachindex(ps.weight)
-            _my_flight!(cfg, step, s, ps, i, fields, current, surface, events) || push!(removed, i)
+            _my_flight!(cfg, step, s, ps, i, factors, fields, current, surface, events) ||
+                push!(removed, i)
         end
         if !isempty(removed)
             for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
@@ -373,12 +384,11 @@ function _my_drift!(cfg, step, species, fields, current, surface, events)
 end
 
 function _my_finish!(cfg, species, fields)
-    half = _exact_rational(cfg.dt) / 2
-    for ps in species, i in eachindex(ps.weight)
-        x = map(a -> _exact_rational(a[i]), ps.x)
-        v = _my_kick(cfg, fields, x, map(a -> a[i], ps.v), ps, half)
-        for d = 1:3
-            ps.v[d][i] = v[d]
+    for ps in species
+        factors = _my_kick_factors(cfg, ps)
+        for i in eachindex(ps.weight)
+            v = _my_kick(cfg, factors, fields, map(a -> a[i], ps.x), map(a -> a[i], ps.v))
+            foreach((a, u) -> a[i] = u, ps.v, v)
         end
     end
     return nothing

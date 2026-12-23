@@ -179,7 +179,8 @@ end
 
 const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
 @testset "Collisions act within cells" begin
-    ring = [((1 + k / 32, 1.5), (cospi(k / 4) / 2, sinpi(k / 4) / 2, k / 10)) for k = 0:7]
+    # The ring stays in the first cell.
+    ring = [((1 / 8 + k / 32, 1 / 2), (cospi(k / 4) / 2, sinpi(k / 4) / 2, k / 10)) for k = 0:7]
     alone = ((2.5, 0.5), (1 / 2, 1 / 4, 0))
     species = particles(Float64, 2, [ring; alone]; q = 1)
     (free, _), (scattered, d) = map((nothing, SCATTERING)) do collisions
@@ -196,6 +197,29 @@ const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
     @test collect(only(d.collisions).momentum) == gained
     @test only(d.collisions).energy == energy
     @test all(p -> abs(p) < 64eps(), [gained; energy])
+
+    # The order of the particles makes no difference.
+    turned = particles(Float64, 2, reverse([ring; alone]); q = 1)
+    reverse!(turned.id)
+    again = step!(MaterialYeePIC(box(FLAT), turned; dt = DT, collisions = SCATTERING))
+    @test reverse.(only(material_yee_snapshot(again).species).v) == scattered.v
+end
+
+@testset "Exact records stay short" begin
+    # Many particles cross a grid plane, reach a wall inside of the step, or both. The divisors of
+    # their times differ and have about 50 bits each.
+    rows = [((1 / 16, 15 / 16), (-1.2abs(cos(k)), 1.2sin(k), 0.3)) for k = 1:200]
+    wall_laws = ((:capture, :specular), (:specular, :specular))
+    species = particles(Float64, 2, rows; q = -1 / 256)
+    model = MaterialYeePIC(box(FLAT), species; dt = DT, c = 3 / 2, wall_laws, relativistic = true)
+    (; events, material) = material_yee_diagnostics(step!(model))
+    @test length(events) > 100
+    (; surface, current) = material_yee_snapshot(model)
+    bits(x) = ndigits(denominator(x); base = 2)
+    # A term of the current is a charge of 53 bits times two places of 128 bits.
+    @test maximum(bits, surface) < 600
+    @test maximum(a -> maximum(bits, a), current) < 600
+    @test bits(material[1][1].energy) < 600
 end
 
 "A model with births, random walls and, unless they are `nothing`, collisions."
@@ -246,13 +270,16 @@ end
     ]
     check_restart(() -> busy(; collisions = nothing), advance!; refused)
 
-    initial, model = busy(), step!(busy())
-    in_directory() do directory
-        path = joinpath(directory, "initial")
-        save_checkpoint(path, initial)
-        load_checkpoint!(model, path)
+    # Files without a step and after a single one.
+    for saved in (busy(), step!(busy()))
+        model = step!(busy(); substeps = 2)
+        in_directory() do directory
+            path = joinpath(directory, "state")
+            save_checkpoint(path, saved)
+            load_checkpoint!(model, path)
+        end
+        @test isempty(differences(saved_state(model), saved_state(saved)))
     end
-    @test isempty(differences(saved_state(model), saved_state(initial)))
 end
 
 @testset "Invalid models" begin
@@ -294,6 +321,7 @@ end
         "invalid material Yee birth row" => build(births = BIRTHS[[2, 1]]),
         "point inward on a single face" => birth(side = 1),
         "point inward on a single face" => birth(position = (0.0, 0.0)),
+        "point inward on a single face" => birth(axis = 2, position = (0.0, 0.0)),
         "birth ID already issued" => birth(id = UInt64(1)),
         "birth ID already issued" => build(births = BIRTHS[[1, 1]]),
         "one lower/upper material pair" => build(wall_laws = (:specular, :specular)),
@@ -323,12 +351,22 @@ end
     end
     single(x, v; options...) =
         start(FLAT, [particles(Float64, 2, [(x, v)]; q = 0)]; waves = 0, options...)
+    # The first step has no contact, and the second has two.
+    bounces(max_contacts) = single((1, 1), (10, 9, 0); max_contacts)
+    # Each step crosses one plane.
+    crosses(max_segments) = single((1, 1), (8, 0, 0); max_segments)
     for (message, box) in (
-        # The first step has no contact, and the second has two.
-        "contact budget exhausted" => single((1, 1), (10, 9, 0); max_contacts = 1),
-        "crossing budget exhausted" => single((1, 1), (8, 0, 0); max_segments = 1),
+        "contact budget exhausted" => bounces(1),
+        "crossing budget exhausted" => crosses(1),
         "rounds onto a plate" => single((1, prevfloat(3.0)), (0, 6 * 2.0^-51, 0)),
     )
         check_rejected(() -> step!(box; substeps = 2), message, box)
     end
+    @testset for box in (bounces(2), crosses(2))
+        @test material_yee_snapshot(step!(box; substeps = 2)).step == 2
+    end
+
+    model.busy[] = true
+    @test_throws "already in progress" step!(model)
+    @test model.busy[]
 end

@@ -1,16 +1,39 @@
 # Tensor Whitney 0, 1 and 2 forms on an all-PEC Yee grid. Coordinates
 # passed to these stencils are in cell units, with the upper wall included.
 _my_cell(g::YeeGrid{D}, x) where {D} = ntuple(d -> min(floor(Int, x[d]) + 1, g.n[d]), D)
+# The cell of a stored place. A rounded quotient never passes a whole number, so only a whole
+# quotient has to be compared with the exact place.
+function _my_cell(g::YeeGrid{D,T}, x::NTuple{D,T}) where {D,T<:AbstractFloat}
+    return ntuple(Val(D)) do d
+        quotient = x[d] / g.dx[d]
+        k = floor(Int, quotient)
+        k == quotient && _exact_rational(x[d]) < k * _exact_rational(g.dx[d]) && (k -= 1)
+        min(k + 1, g.n[d])
+    end
+end
+
+# Grid crossings and contacts inside of a step divide by the velocity of their particle. Sums
+# over many particles would grow with every new divisor, so such numbers keep 128 bits. This
+# rounding keeps the order of all places and moves none that is stored or on a grid plane. The
+# rounded path is therefore still connected and has every piece in one cell, which is all that
+# the exact balance of charge needs.
+_my_short(x::_CompositeQ) = _round_significant(x, 128)
 
 function _my_tensor_nodes(cell::NTuple{D,Int}, nodal) where {D}
     return CartesianIndices(ntuple(d -> cell[d]:(cell[d]+Int(nodal[d])), D))
 end
 
-@inline function _my_weight(x, cell, node, nodal)
-    value = one(_CompositeQ)
-    for d in eachindex(cell)
+# The shares of the lower and the upper node of a cell along each axis.
+_my_shares(x::NTuple{D,_CompositeQ}, cell) where {D} =
+    map((u, k) -> (k - u, u - (k - 1)), x, cell)
+_my_shares(x::NTuple{D,_BoundedDouble}, cell) where {D} =
+    map((u, k) -> (_bounded(Float64(k)) - u, u - _bounded(Float64(k - 1))), x, cell)
+
+@inline function _my_weight(shares::NTuple{D,NTuple{2,N}}, cell, node, nodal) where {D,N}
+    value = one(N)
+    for d = 1:D
         nodal[d] || continue
-        value *= node[d] == cell[d] ? cell[d] - x[d] : x[d] - cell[d] + 1
+        value *= shares[d][node[d]-cell[d]+1]
     end
     return value
 end
@@ -19,22 +42,30 @@ function _my_deposit!(charge, cfg, point, amount)
     iszero(amount) && return nothing
     x = map(/, point, cfg.dx)
     cell = _my_cell(cfg.g, x)
-    nodal = map(_ -> true, cell)
+    shares, nodal = _my_shares(x, cell), map(_ -> true, cell)
     for I in _my_tensor_nodes(cell, nodal)
-        charge[I] += amount * _my_weight(x, cell, I, nodal)
+        charge[I] += amount * _my_weight(shares, cell, I, nodal)
     end
     return nothing
 end
 
-function _my_gather(fields, cell, x, electric)
+function _my_gather(number, fields, cell, shares::NTuple{D,NTuple{2,N}}, electric) where {D,N}
     return ntuple(Val(3)) do c
-        nodal = ntuple(d -> _yee_node(electric, c, d), length(cell))
-        value = zero(_CompositeQ)
+        nodal = ntuple(d -> _yee_node(electric, c, d), Val(D))
+        value = zero(N)
         for I in _my_tensor_nodes(cell, nodal)
-            value += _exact_rational(fields[c][I]) * _my_weight(x, cell, I, nodal)
+            value += number(fields[c][I]) * _my_weight(shares, cell, I, nodal)
         end
         value
     end
+end
+
+# Both fields at a stored place.
+function _my_point_fields(number, g, fields, x)
+    cell = _my_cell(g, x)
+    shares = _my_shares(map((a, h) -> number(a) / number(h), x, g.dx), cell)
+    gather(components, electric) = _my_gather(number, components, cell, shares, electric)
+    return gather(fields.E, true), gather(fields.B, false)
 end
 
 # Each transverse basis is at most quadratic along a D2/3 straight piece.
@@ -44,44 +75,53 @@ function _my_piece!(current, cfg, start, finish, ztravel, charge)
     D = length(start)
     mid = map((a, b) -> (a + b) / 2, start, finish)
     cell = _my_cell(cfg.g, mid)
+    shares = map(point -> _my_shares(point, cell), (start, mid, finish))
     for c = 1:3
         travel = c <= D ? (finish[c] - start[c]) * cfg.dx[c] : ztravel
         iszero(travel) && continue
         scale = charge * travel / 6
         nodal = ntuple(d -> d != c, D)
         for I in _my_tensor_nodes(cell, nodal)
-            mean6 =
-                _my_weight(start, cell, I, nodal) +
-                4 * _my_weight(mid, cell, I, nodal) +
-                _my_weight(finish, cell, I, nodal)
-            current[c][I] += scale * mean6
+            opening, middle, closing = map(s -> _my_weight(s, cell, I, nodal), shares)
+            current[c][I] += scale * (opening + 4 * middle + closing)
         end
     end
     return nothing
 end
 
-# Advance all tied axes at once. Strictly future planes exclude a zero
-# length piece at an opening grid knot in either direction.
+# The share of a path from `x` by `delta` at the next grid plane after `first`, or one. Strictly
+# future planes exclude a piece without length at an opening grid knot in either direction.
+function _my_next_crossing(first, x, delta)
+    stop = one(_CompositeQ)
+    for d in eachindex(first)
+        iszero(delta[d]) && continue
+        plane = delta[d] > 0 ? floor(Int, first[d]) + 1 : ceil(Int, first[d]) - 1
+        stop = min(stop, (plane - x[d]) / delta[d])
+    end
+    return stop
+end
+
+# Advance all tied axes at once.
 function _my_leg!(current, cfg, a, b, duration, velocity, charge, budget)
     iszero(duration) && return budget
     x, y = map(/, a, cfg.dx), map(/, b, cfg.dx)
     delta = map(-, y, x)
+    zway = _my_short(duration * _exact_rational(velocity[3]))
     first = x
-    elapsed = zero(_CompositeQ)
+    elapsed = passed = zero(_CompositeQ)
     while elapsed < 1
         budget > 0 || throw(ArgumentError("material Yee cell-crossing budget exhausted"))
         budget -= 1
-        stop = one(_CompositeQ)
-        for d in eachindex(first)
-            iszero(delta[d]) && continue
-            plane = delta[d] > 0 ? floor(Int, first[d]) + 1 : ceil(Int, first[d]) - 1
-            stop = min(stop, (plane - x[d]) / delta[d])
-        end
+        stop = _my_next_crossing(first, x, delta)
         stop > elapsed || throw(ArgumentError("material Yee grid crossing did not advance"))
-        last = stop == 1 ? y : map((u, du) -> u + stop * du, x, delta)
-        ztravel = duration * (stop - elapsed) * _exact_rational(velocity[3])
-        _my_piece!(current, cfg, first, last, ztravel, charge)
-        first, elapsed = last, stop
+        last = if stop == 1
+            y
+        else
+            map((u, du) -> iszero(du) ? u : _my_short(u + stop * du), x, delta)
+        end
+        share = _my_short(stop)
+        _my_piece!(current, cfg, first, last, zway * (share - passed), charge)
+        first, elapsed, passed = last, stop, share
     end
     return budget
 end

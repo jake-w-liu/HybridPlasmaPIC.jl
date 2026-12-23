@@ -124,16 +124,17 @@ function _my_return(cfg, ps, i, step, pop, ordinal, sides, touching, incoming)
     return _my_velocity(v, cfg.c, cfg.relativistic)
 end
 
-function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
+function _my_flight!(cfg, step, pop, ps, i, factors, fields, current, surface, events)
     Q = _exact_rational
     T = typeof(cfg.c)
     D = length(cfg.dx)
     z = zero(_CompositeQ)
     point = map(a -> Q(a[i]), ps.x)
-    v = _my_kick(cfg, fields, point, map(a -> a[i], ps.v), ps, Q(cfg.dt) / 2)
+    v = _my_kick(cfg, factors, fields, map(a -> a[i], ps.x), map(a -> a[i], ps.v))
     charge = Q(ps.q) * Q(ps.weight[i])
     lengths = ntuple(d -> d <= D ? cfg.lengths[d] : one(z), 3)
-    elapsed = z
+    # The motion is exact. Its charge follows places of 128 bits.
+    elapsed, place = z, point
     contacts, budget = 0, cfg.max_segments
     while elapsed < Q(cfg.dt)
         incoming = map(Q, v)
@@ -144,7 +145,8 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
         sides = ntuple(d -> tied[d], D)
         contact = ntuple(d -> start[d] + duration * incoming[d], D)
         hit = any(!iszero, sides)
-        endpoint = if !hit || duration == Q(cfg.dt) - elapsed
+        ends = !hit || duration == Q(cfg.dt) - elapsed
+        endpoint = if ends
             # Materialize once, only at the end of the entire flight. A
             # rounded interior position must never manufacture a new impact.
             ntuple(D) do d
@@ -158,15 +160,16 @@ function _my_flight!(cfg, step, pop, ps, i, fields, current, surface, events)
         else
             contact
         end
-        budget = _my_leg!(current, cfg, start, endpoint, duration, v, charge, budget)
+        next = ends ? endpoint : map(_my_short, endpoint)
+        budget = _my_leg!(current, cfg, place, next, duration, v, charge, budget)
         elapsed += duration
-        point = endpoint
+        point, place = endpoint, next
         hit || break
         contacts < cfg.max_contacts || throw(ArgumentError("material Yee contact budget exhausted"))
         contacts += 1
         receivers = _my_collectors(cfg, ps, incoming, sides)
         if any(!iszero, receivers)
-            _my_deposit!(surface, cfg, point, charge)
+            _my_deposit!(surface, cfg, place, charge)
             _my_event!(
                 events,
                 cfg,
