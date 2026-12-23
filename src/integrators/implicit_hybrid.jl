@@ -221,7 +221,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     trial_residual::Vector{T}
     rhs::Vector{T}
     action::Vector{T}
-    solver::Krylov.GmresWorkspace{T,T,Vector{T}}
+    solver::_RestartedGMRES{T}
     h::T
     external_pressure_increment::Rational{BigInt}
     external_heat_work::Rational{BigInt}
@@ -811,7 +811,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         w.trial_residual,
         w.rhs,
         w.action,
-        _gmres_workspace_arrays(w.solver)...,
+        _gmres_arrays(w.solver)...,
     )
 end
 
@@ -893,12 +893,12 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         size(advection.pressure_inverse) == size(w.pressure_rate) ||
             throw(DimensionMismatch("implicit hybrid pressure inverse dimensions differ"))
     end
-    _validate_gmres_workspace_layout(
+    _validate_gmres_layout(
         w.solver,
         n;
         right_preconditioned = _implicit_hybrid_preconditioned(w),
     )
-    all(a -> length(a) == n, _gmres_workspace_vectors(w.solver)) ||
+    all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit hybrid GMRES vector lengths differ"))
     all(
         a -> length(a) == n,
@@ -1032,13 +1032,6 @@ function _implicit_hybrid_dimension(g, particles::Int, pressure_rows::Int)
     return Base.checked_add(base, Base.checked_mul(pressure_rows, cells))
 end
 
-function _implicit_hybrid_solver(::Type{T}, n, memory; right_preconditioned::Bool = false) where {T}
-    s = Krylov.GmresWorkspace(n, n, Vector{T}; memory = min(memory, n))
-    resize!(s.Δx, n)
-    right_preconditioned && resize!(s.p, n)
-    return s
-end
-
 function _implicit_hybrid_workspace(
     g::FourierGrid{D,T},
     particles,
@@ -1107,7 +1100,7 @@ function _implicit_hybrid_workspace(
         zeros(T, n),
         zeros(T, n),
         zeros(T, n),
-        _implicit_hybrid_solver(
+        _RestartedGMRES(
             T,
             n,
             controls.memory;
@@ -1152,7 +1145,7 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
         resize!(a, n)
     end
     if length(w.solver.x) != n
-        w.solver = _implicit_hybrid_solver(
+        w.solver = _RestartedGMRES(
             T,
             n,
             st.controls.memory;
@@ -1697,10 +1690,9 @@ function LinearAlgebra.mul!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vecto
 end
 
 function _implicit_hybrid_linear_tick!(st)
-    # Installed GMRES invokes its internal callback once per completed Arnoldi
-    # iteration, including the final one. This is not a user callback surface.
+    # GMRES calls this after every iteration, including the final one.
     st.work.linear_iterations = Base.checked_add(st.work.linear_iterations, 1)
-    return false
+    return nothing
 end
 
 function _implicit_hybrid_set_metrics!(st, metrics::Tuple{T,T}) where {T}

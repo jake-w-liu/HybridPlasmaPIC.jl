@@ -8,6 +8,9 @@ using HybridPlasmaPIC
 import MPI
 
 const BASE = realpath(only(ARGS))
+# Packages that only older revisions load come from the environment that shared_environment.jl
+# prepares in the baseline.
+push!(LOAD_PATH, BASE)
 const BEFORE = "89657ff2f604ac49aa7a466cff69df1c862a4a21"
 readchomp(`git -C $BASE rev-parse HEAD`) == BEFORE || error("Wrong migration baseline")
 run(`git -C $BASE diff --exit-code --quiet HEAD -- src`)

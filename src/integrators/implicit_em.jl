@@ -101,7 +101,7 @@ mutable struct _ImplicitEMWorkspace{D,T}
     trial_residual::Vector{T}
     rhs::Vector{T}
     action::Vector{T}
-    solver::Krylov.GmresWorkspace{T,T,Vector{T}}
+    solver::_RestartedGMRES{T}
     h::T
     velocity_scale::T
     electric_scale::T
@@ -231,7 +231,7 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) 
         vector(),
         vector(),
         vector(),
-        _implicit_hybrid_solver(T, n, controls.memory),
+        _RestartedGMRES(T, n, controls.memory),
         zero(T),
         one(T),
         one(T),
@@ -263,7 +263,7 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, n)
     end
-    length(w.solver.x) == n || (w.solver = _implicit_hybrid_solver(T, n, st.controls.memory))
+    length(w.solver.x) == n || (w.solver = _RestartedGMRES(T, n, st.controls.memory))
     return nothing
 end
 _implicit_em_fixed_arrays(::Nothing) = ()
@@ -299,7 +299,7 @@ function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
         w.trial_residual,
         w.rhs,
         w.action,
-        _gmres_workspace_arrays(w.solver)...,
+        _gmres_arrays(w.solver)...,
     )
 end
 function _implicit_em_owned_arrays(st::ImplicitEMPICStepper)
@@ -348,8 +348,8 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
             a -> length(a) == n,
             (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
         ) || throw(DimensionMismatch("implicit EM nonlinear/gather dimensions differ"))
-    _validate_gmres_workspace_layout(w.solver, n)
-    all(a -> length(a) == n, _gmres_workspace_vectors(w.solver)) ||
+    _validate_gmres_layout(w.solver, n)
+    all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit EM GMRES dimensions differ"))
     arrays = _implicit_em_owned_arrays(st)
     metadata = (g.midx..., g.kfull..., g.ik..., g.kvec...)

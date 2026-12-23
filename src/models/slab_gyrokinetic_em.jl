@@ -46,7 +46,7 @@ struct _SlabGyroEM{T}
     action::Array{_SlabEMQ,3}
     current::Array{_SlabEMQ,3}
     rhs::Vector{T}
-    solver::Krylov.CgWorkspace{T,T,Vector{T}}
+    solver::_ConjugateGradients{T}
     report::Base.RefValue{Union{Nothing,_SlabEMReport}}
     energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}}
     free::Union{Nothing,_SlabFreeEnergy{T}}
@@ -71,7 +71,7 @@ struct _SlabGyroEM{T}
         action::Array{_SlabEMQ,3},
         current::Array{_SlabEMQ,3},
         rhs::Vector{T},
-        solver::Krylov.CgWorkspace{T,T,Vector{T}},
+        solver::_ConjugateGradients{T},
         report::Base.RefValue{Union{Nothing,_SlabEMReport}},
         energy::Base.RefValue{Union{Nothing,_SlabEMEnergy}},
         free::Union{Nothing,_SlabFreeEnergy{T}},
@@ -144,7 +144,7 @@ function _sg_em_setup(
     # direction has 4 sin(π/n)^2 ≥ 16/n².
     lower = 16 * minimum(d -> stiffness[d] / g.n[d]^2, 1:2)
     count = length(g.cbuf)
-    solver = Krylov.CgWorkspace(count, count, Vector{T})::Krylov.CgWorkspace{T,T,Vector{T}}
+    solver = _ConjugateGradients(T, count)
     return _SlabGyroEM(
         mu,
         tolerance,
@@ -177,7 +177,6 @@ end
 
 _sg_em_arrays(::Nothing) = ()
 function _sg_em_arrays(em::_SlabGyroEM)
-    solver = em.solver
     arrays = Any[
         em.apar,
         em.trial_apar,
@@ -193,17 +192,7 @@ function _sg_em_arrays(em::_SlabGyroEM)
         em.mechanical...,
         em.mechanical_exact...,
         em.rows...,
-        solver.Δx,
-        solver.x,
-        solver.r,
-        solver.npc_dir,
-        solver.p,
-        solver.Ap,
-        solver.z,
-        solver.stats.residuals,
-        solver.stats.Aresiduals,
-        solver.stats.qvals,
-        solver.stats.Acond,
+        _solver_arrays(em.solver)...,
     ]
     if em.free !== nothing
         free = em.free
@@ -237,10 +226,8 @@ function _sg_em_geometry(em, st)
     n = length(st.phi)
     solver = em.solver
     all(a -> size(a) == st.g.n, (em.apar, em.trial_apar, em.projected, em.action, em.current)) &&
-        solver.m == solver.n == n &&
         all(a -> length(a) == n, (em.rhs, solver.x, solver.r, solver.p, solver.Ap)) &&
-        all(isempty, (solver.Δx, solver.npc_dir, solver.z)) &&
-        !solver.warm_start ||
+        isempty(solver.z) ||
         throw(DimensionMismatch("gyrokinetic electromagnetic field/work geometry changed"))
     all(
         c -> length(c) == length(st._counts),
@@ -477,18 +464,10 @@ function _sg_em_solve_current!(em::_SlabGyroEM{T}, st, skin) where {T<:Union{Flo
     !isfinite(atol) && (atol = floatmax(T))
     Q(atol) > target && (atol = prevfloat(atol))
     solver = em.solver
-    Krylov.cg!(
-        solver,
-        _SlabEMAmpereOperator(st, skin),
-        em.rhs;
-        rtol = zero(T),
-        atol,
-        itmax = Base.checked_mul(2, length(em.rhs)),
-        history = false,
-    )
-    solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
-        throw(ArgumentError("gyrokinetic Ampère solve failed: $(solver.stats.status)"))
-    _sg_em_project!(em.projected, reshape(Krylov.solution(solver), st.g.n))
+    solution = _conjugate_gradients!(solver, _SlabEMAmpereOperator(st, skin), em.rhs; atol)
+    solver.solved ||
+        throw(ArgumentError("gyrokinetic Ampère solve failed: $(_solver_status(solver))"))
+    _sg_em_project!(em.projected, reshape(solution, st.g.n))
     for i in eachindex(em.trial_apar)
         em.trial_apar[i] = _from_exact(T, em.projected[i] * potential_scale)
         isfinite(em.trial_apar[i]) ||

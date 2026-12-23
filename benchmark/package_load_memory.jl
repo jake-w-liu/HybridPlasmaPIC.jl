@@ -99,7 +99,7 @@ function mappings()
     end
     return table
 end
-import Dates, FFTW, Krylov, LinearAlgebra, MPI, Random, SHA, Serialization, SpectralOperators
+import Dates, FFTW, LinearAlgebra, MPI, Random, SHA, Serialization, SpectralOperators
 mappings()
 before = mappings()
 using HybridPlasmaPIC

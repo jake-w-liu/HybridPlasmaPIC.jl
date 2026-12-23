@@ -148,19 +148,12 @@ function _tsr_direction(mesh::ToroidalSolidGrid{T}, sites, state, epsilon) where
         zeros(_CompositeQ, length(mesh._meridian)),
         row,
     )
-    solver = Krylov.CgWorkspace(n, n, Vector{T})
-    Krylov.cg!(
-        solver,
-        A,
-        rhs;
-        rtol = sqrt(eps(T)),
-        atol = zero(T),
-        itmax = Base.checked_mul(2, n),
-        history = false,
+    solver = _ConjugateGradients(T, n)
+    correction = _conjugate_gradients!(solver, A, rhs; atol = zero(T), rtol = sqrt(eps(T)))
+    solver.solved || throw(
+        ArgumentError("solid equilibrium Newton correction failed: $(_solver_status(solver))"),
     )
-    solver.stats.solved && !solver.stats.indefinite && !solver.stats.inconsistent ||
-        throw(ArgumentError("solid equilibrium Newton correction failed: $(solver.stats.status)"))
-    return [_exact_rational(v) * norm / scale for v in Krylov.solution(solver)]
+    return [_exact_rational(v) * norm / scale for v in correction]
 end
 
 function _tsr_newton(

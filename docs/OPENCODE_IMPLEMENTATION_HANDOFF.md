@@ -219,7 +219,7 @@ CAP-004 · depends on: [P11](#p11), [P14](#p14) · owners: `src/parallel/pencil_
 <a id="p16"></a>
 ### P16 — Close implicit solver audit and common numerical owner
 
-CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonlinear.jl`, `src/integrators/gmres_storage.jl`, `src/initial_conditions/shock_cn.jl`, `src/integrators/timestep_bounds.jl`
+CAP-005 · depends on: [P01](#p01) · owners: `src/integrators/implicit_pic_nonlinear.jl`, `src/utils/krylov_solvers.jl`, `src/initial_conditions/shock_cn.jl`, `src/integrators/timestep_bounds.jl`
 
 - **Now:** A common bounded residual, finite-difference Jacobian and GMRES owner for implicit hybrid, spectral EMPIC and Yee EMPIC, with family-specific timestep advice; the 3D shock Crank–Nicolson solve reuses cached transverse FFT plans. [Shock CN](SHOCK_CN.md)
 - **Deliver:** Qualify residual scaling, Jacobian-vector products, GMRES and budgets; optimize measured repeated FFT and Krylov work.

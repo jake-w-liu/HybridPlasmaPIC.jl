@@ -314,18 +314,9 @@ function _tsh_mass_solve(st, rhs, atol, name)
         target = _tah_round(T, goal, "solid Hall scaled solve tolerance")
         Q(target) > goal && (target = prevfloat(target))
         solver = st.solver
-        Krylov.cg!(
-            solver,
-            A,
-            source;
-            atol = target,
-            rtol = zero(T),
-            itmax = cfg.maxiter,
-            history = false,
-        )
-        !solver.stats.indefinite && !solver.stats.inconsistent ||
-            throw(ArgumentError("solid Hall $name solve failed: $(solver.stats.status)"))
-        solution = Krylov.solution(solver)
+        solution = _conjugate_gradients!(solver, A, source; atol = target, itmax = cfg.maxiter)
+        solver.curvature_lost &&
+            throw(ArgumentError("solid Hall $name solve failed: $(_solver_status(solver))"))
         all(isfinite, solution) || throw(ArgumentError("solid Hall $name solution is not finite"))
         for i in eachindex(values)
             values[i] = _tah_round(T, value_scale * Q(solution[i]), "solid Hall $name coefficients")
@@ -637,7 +628,7 @@ function ToroidalSolidHall(
     )
     configuration, drive = _tsh_drives(owned, op, cfg, angular_velocity, electron_pressure)
     mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)
-    solver = Krylov.CgWorkspace(n, n, Vector{T})
+    solver = _ConjugateGradients(T, n)
     z, work = zero(_CompositeQ), _tsh_zero_work(drive)
     state = _TSHState(
         b,

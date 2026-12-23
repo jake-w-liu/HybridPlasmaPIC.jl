@@ -86,11 +86,10 @@ function _tsm_poisson_trial(
     atol = _tah_round(T, goal, "solid toroidal scaled residual target")
     Q(atol) > goal && (atol = prevfloat(atol))
     operator = _TSMPoissonOperator(mesh)
-    solver = Krylov.CgWorkspace(n, n, Vector{T})
-    Krylov.cg!(solver, operator, rhs; rtol = zero(T), atol, itmax = maxiter, history = false)
-    !solver.stats.inconsistent && !solver.stats.indefinite ||
-        throw(ArgumentError("solid toroidal Poisson solve failed: $(solver.stats.status)"))
-    relative = Krylov.solution(solver)
+    solver = _ConjugateGradients(T, n)
+    relative = _conjugate_gradients!(solver, operator, rhs; atol, itmax = maxiter)
+    solver.curvature_lost &&
+        throw(ArgumentError("solid toroidal Poisson solve failed: $(_solver_status(solver))"))
     all(isfinite, relative) || throw(ArgumentError("solid toroidal Poisson candidate is nonfinite"))
     offset = Q(wall)
     for i = 1:n

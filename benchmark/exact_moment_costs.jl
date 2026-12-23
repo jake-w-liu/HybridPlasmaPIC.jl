@@ -12,6 +12,9 @@ const BASELINE_SHA = "4750c1043e062dda997bf7a4486f73058cf20228"
 length(ARGS) == 1 || error("Expected the baseline checkout")
 const BASELINE = realpath(only(ARGS))
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
+# Packages that only older revisions load come from the environment that shared_environment.jl
+# prepares in the baseline.
+push!(LOAD_PATH, BASELINE)
 BASELINE != CURRENT || error("Expected a separate baseline checkout")
 readchomp(`git -C $BASELINE rev-parse HEAD`) == BASELINE_SHA || error("Wrong baseline commit")
 for root in (BASELINE, CURRENT)

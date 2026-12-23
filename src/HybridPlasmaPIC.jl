@@ -11,7 +11,6 @@ module HybridPlasmaPIC
 
 using FFTW
 using LinearAlgebra
-import Krylov
 using Random
 import SpectralOperators
 using SpectralOperators:
@@ -45,6 +44,7 @@ include("utils/error_free_arithmetic.jl")
 include("utils/bounded_double.jl")
 include("utils/double_double.jl")
 include("utils/exact_linear_solve.jl")
+include("utils/krylov_solvers.jl")
 include("utils/scalar_ops.jl")
 
 # §5.3 source tree. Grouped by subsystem directory; include order is the original
@@ -122,7 +122,6 @@ include("electrons/joint_face_flux_conduction.jl")
 
 # --- Integrators ---
 include("integrators/abstract_integrator.jl")
-include("integrators/gmres_storage.jl")
 include("integrators/extrapolated_leapfrog.jl")
 include("electrons/evolving_gyrotropic.jl")
 include("integrators/antenna_hybrid.jl")

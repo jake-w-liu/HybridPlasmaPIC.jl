@@ -278,7 +278,7 @@ mutable struct _CompatibleYeeWork{T,D}
     trial_residual::Vector{T}
     rhs::Vector{T}
     action::Vector{T}
-    solver::Krylov.GmresWorkspace{T,T,Vector{T}}
+    solver::_RestartedGMRES{T}
     h::T
     tau::Rational{BigInt}
     velocity_scale::T
@@ -373,7 +373,7 @@ mutable struct _CompatibleYeeWork{T,D}
             vector(),
             vector(),
             vector(),
-            _implicit_hybrid_solver(T, dimension, controls.memory; right_preconditioned = maxwell),
+            _RestartedGMRES(T, dimension, controls.memory; right_preconditioned = maxwell),
             zero(T),
             zero(Rational{BigInt}),
             one(T),
@@ -776,7 +776,7 @@ function _pyee_reserve!(st::ImplicitYeeEMPICStepper{T}, species) where {T}
         resize!(a, dimension)
     end
     if length(w.solver.x) != dimension
-        w.solver = _implicit_hybrid_solver(
+        w.solver = _RestartedGMRES(
             T,
             dimension,
             st.controls.memory;
@@ -837,7 +837,7 @@ function _pyee_owned_arrays(st::ImplicitYeeEMPICStepper)
         w.trial_residual,
         w.rhs,
         w.action,
-        _gmres_workspace_arrays(w.solver)...,
+        _gmres_arrays(w.solver)...,
     )
 end
 function _pyee_storage(st::ImplicitYeeEMPICStepper)
@@ -919,12 +919,12 @@ function _pyee_storage(st::ImplicitYeeEMPICStepper)
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
     ) || throw(DimensionMismatch("compatible Yee nonlinear work differs"))
     _pyee_maxwell_storage(w.maxwell, st.g)
-    _validate_gmres_workspace_layout(
+    _validate_gmres_layout(
         w.solver,
         dimension;
         right_preconditioned = w.maxwell !== nothing,
     )
-    all(a -> length(a) == dimension, _gmres_workspace_vectors(w.solver)) ||
+    all(a -> length(a) == dimension, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("compatible Yee GMRES work differs"))
     arrays = _pyee_owned_arrays(st)
     for i in eachindex(arrays), j = 1:(i-1)

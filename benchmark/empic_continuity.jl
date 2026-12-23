@@ -18,6 +18,9 @@ length(ARGS) == 2 || error("Expected the original and fixed-point baseline check
 const BASELINE = realpath(ARGS[1])
 const WIDE = realpath(ARGS[2])
 const CURRENT = realpath(joinpath(@__DIR__, ".."))
+# Packages that only older revisions load come from the environment that shared_environment.jl
+# prepares in the baseline.
+push!(LOAD_PATH, BASELINE)
 const Q = Rational{BigInt}
 allunique((BASELINE, WIDE, CURRENT)) || error("Expected separate checkouts")
 readchomp(`git -C $BASELINE rev-parse HEAD`) == BASELINE_SHA || error("Wrong EMPIC baseline")

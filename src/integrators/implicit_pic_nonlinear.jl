@@ -137,19 +137,16 @@ function _implicit_pic_solve!(
         if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
             N = _implicit_pic_right_preconditioner(st)
         end
-        Krylov.gmres!(
+        tick = () -> _implicit_hybrid_linear_tick!(st)
+        delta = _gmres!(
             w.solver,
             A,
             w.rhs;
             N,
-            restart = true,
-            reorthogonalization = true,
             atol = estimated_target,
-            rtol = zero(T),
             itmax = controls.max_linear,
-            callback = _ -> _implicit_hybrid_linear_tick!(st),
+            tick,
         )
-        delta = Krylov.solution(w.solver)
         all(isfinite, delta) || throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
         mul!(w.action, A, delta)
         for i in eachindex(w.action)

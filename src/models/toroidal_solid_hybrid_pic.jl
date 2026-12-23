@@ -359,7 +359,7 @@ function ToroidalSolidHybridPIC(
         operator = :axisymmetric_whitney_cold_electron_live_ion_rk4_v2,
     )
     mass = _TSHMassOperator{T}(op.electric_mass, op.mass_scale)
-    solver = Krylov.CgWorkspace(n, n, Vector{T})
+    solver = _ConjugateGradients(T, n)
     motion, canonical = _tsl_initial_motion(owned, ions, b)
     context = (; mesh = owned, op, configuration = cfg, mass, solver, ions = populations)
     state = _tsl_stage(context, b, motion, canonical)

@@ -90,7 +90,7 @@ task.
 struct ShockCNWorkspace{T<:Union{Float32,Float64},F<:_ShockCNFourier{T}}
     trial::PerpShock3D{T}
     particles::_ShockCNParticles{T}
-    solver::Krylov.GmresWorkspace{T,T,Vector{T}}
+    solver::_RestartedGMRES{T}
     rhs::Vector{T}
     guess::Vector{T}
     residual::Vector{T}
@@ -144,9 +144,7 @@ function ShockCNWorkspace(
     _validate_shock_cn_particles(ps)
     m = _require_positive_intlike("CN memory", memory)
     n = 3length(sh.n)
-    solver = Krylov.GmresWorkspace(n, n, Vector{T}; memory = min(m, n))
-    # Restart and the explicit initial guess use Δx; size it at construction.
-    resize!(solver.Δx, n)
+    solver = _RestartedGMRES(T, n, m)
     fourier = _refresh_shock_cn_fourier!(_ShockCNFourier(T, size(sh.n)), sh)
     return ShockCNWorkspace{T,typeof(fourier)}(
         deepcopy(sh),
@@ -241,9 +239,8 @@ function _cn_b3d!(
     isfinite(rhsnorm) && isfinite(tolerance) && all(isfinite, ws.guess) ||
         throw(ShockCNConvergenceError(T(Inf), tolerance, 0))
     A = _ShockCNOperator(sh, half, ws.fourier)
-    # Test the initial state against the same true-residual contract. Besides
-    # avoiding unnecessary iteration for stationary/tiny steps, this prevents
-    # Krylov 0.10.11's zero-residual restarted warm start from adding x₀ twice.
+    # Test the initial state against the same true-residual contract, which avoids
+    # unnecessary iteration for stationary/tiny steps.
     mul!(ws.residual, A, ws.guess)
     ws.residual .-= ws.rhs
     initial_residual = BLAS.nrm2(ws.residual)
@@ -251,23 +248,12 @@ function _cn_b3d!(
     initial_residual <= tolerance && return sh
     # Solve to a tighter estimated residual, then independently check the true
     # residual. Explicit B_old as the guess removes hidden restart history.
-    Krylov.gmres!(
-        ws.solver,
-        A,
-        ws.rhs,
-        ws.guess;
-        restart = true,
-        reorthogonalization = true,
-        atol = tolerance / 2,
-        rtol = zero(T),
-        itmax = maxiter,
-    )
-    solution = Krylov.solution(ws.solver)
+    solution = _gmres!(ws.solver, A, ws.rhs, ws.guess; atol = tolerance / 2, itmax = maxiter)
     mul!(ws.residual, A, solution)
     ws.residual .-= ws.rhs
     residual = BLAS.nrm2(ws.residual)
     isfinite(residual) && all(isfinite, solution) && residual <= tolerance ||
-        throw(ShockCNConvergenceError(residual, tolerance, ws.solver.stats.niter))
+        throw(ShockCNConvergenceError(residual, tolerance, ws.solver.iterations))
     for c = 1:3
         copyto!(sh.B[c], 1, solution, (c - 1) * n + 1, n)
     end

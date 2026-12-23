@@ -251,7 +251,7 @@ struct _SlabGyroPolarization{T,R}
     potential::Array{_SlabPolarizationQ,3}
     action::Array{_SlabPolarizationQ,3}
     rhs::Vector{T}
-    solver::Krylov.CgWorkspace{T,T,Vector{T}}
+    solver::_ConjugateGradients{T}
 end
 
 const _SlabGyroInventory = NamedTuple{(:charge, :mass, :ne0),NTuple{3,Rational{BigInt}}}
@@ -1434,7 +1434,7 @@ function _sg_make_polarization(
     minimum_eigenvalue::_SlabPolarizationQ,
 ) where {T<:Union{Float32,Float64},R}
     n = length(g.cbuf)
-    solver = Krylov.CgWorkspace(n, n, Vector{T})::Krylov.CgWorkspace{T,T,Vector{T}}
+    solver = _ConjugateGradients(T, n)
     return _SlabGyroPolarization{T,R}(
         rows,
         x_gradient,
@@ -1448,26 +1448,8 @@ function _sg_make_polarization(
     )
 end
 
-function _sg_polarization_arrays(w::_SlabGyroPolarization)
-    s = w.solver
-    return (
-        w.rows,
-        w.potential,
-        w.action,
-        w.rhs,
-        s.Δx,
-        s.x,
-        s.r,
-        s.npc_dir,
-        s.p,
-        s.Ap,
-        s.z,
-        s.stats.residuals,
-        s.stats.Aresiduals,
-        s.stats.qvals,
-        s.stats.Acond,
-    )
-end
+_sg_polarization_arrays(w::_SlabGyroPolarization) =
+    (w.rows, w.potential, w.action, w.rhs, _solver_arrays(w.solver)...)
 
 function _validate_sg_polarization(st)
     w, g = st.polarization, st.g
@@ -1476,10 +1458,8 @@ function _validate_sg_polarization(st)
         throw(ArgumentError("gyrokinetic local polarization coefficients changed"))
     s, n = w.solver, length(g.cbuf)
     size(w.potential) == size(w.action) == g.n &&
-        s.m == s.n == n &&
         all(a -> length(a) == n, (w.rhs, s.x, s.r, s.p, s.Ap)) &&
-        all(isempty, (s.Δx, s.npc_dir, s.z)) &&
-        !s.warm_start ||
+        isempty(s.z) ||
         throw(DimensionMismatch("gyrokinetic local polarization workspace layout changed"))
     return nothing
 end
@@ -2126,18 +2106,10 @@ function _sg_solve_local_polarization!(st::SlabGyrokineticPIC{T}, source_scale) 
     end
     operator = _SlabPolarizationOperator(data, st.g, Q(st.alpha))
     solver = data.solver
-    Krylov.cg!(
-        solver,
-        operator,
-        data.rhs;
-        rtol = zero(T),
-        atol,
-        itmax = Base.checked_mul(2, n),
-        history = false,
+    solution = _conjugate_gradients!(solver, operator, data.rhs; atol)
+    solver.solved || throw(
+        ArgumentError("gyrokinetic local polarization solve failed: $(_solver_status(solver))"),
     )
-    solver.stats.solved && !solver.stats.inconsistent && !solver.stats.indefinite ||
-        throw(ArgumentError("gyrokinetic local polarization solve failed: $(solver.stats.status)"))
-    solution = Krylov.solution(solver)
     all(isfinite, solution) || throw(ArgumentError("gyrokinetic local potential is nonfinite"))
     center = _exact_float_sum(solution) / n
     for i in eachindex(w.phi)

@@ -678,39 +678,29 @@ function _acq_solve(
     rhs = [_from_exact(T, charge_rhs[master] / data.scale) for master in data.mesh.free]
     all(isfinite, rhs) ||
         throw(ArgumentError("composite Q1 scaled source exceeds represented range"))
-    solver = Krylov.CgWorkspace(n, n, Vector{T})
+    solver = _ConjugateGradients(T, n; preconditioned = true)
     operator = _AdaptiveQ1Operator{T,typeof(data)}(data)
     jacobi = _AdaptiveQ1Jacobi{T,typeof(data)}(data)
-    Krylov.cg!(
+    phi = _conjugate_gradients!(
         solver,
         operator,
         rhs;
         M = jacobi,
-        ldiv = false,
-        radius = zero(T),
-        linesearch = false,
-        history = false,
-        rtol = zero(T),
         atol = scaled,
         itmax = iterations,
     )
-    phi = copy(Krylov.solution(solver))
     all(isfinite, phi) || throw(ArgumentError("composite Q1 potential is nonfinite"))
     residual, free = _acq_residual(data, phi, source)
     admitted = has_gauge ? residual : free
-    valid =
-        solver.stats.solved &&
-        !solver.stats.inconsistent &&
-        !solver.stats.indefinite &&
-        _acq_max(admitted) <= target
-    valid || throw(
+    status = _solver_status(solver)
+    solver.solved && _acq_max(admitted) <= target || throw(
         ArgumentError(
-            "composite Q1 solve failed original residual/status admission: $(solver.stats.status), residual=$(_acq_max(admitted)), target=$target",
+            "composite Q1 solve failed original residual/status admission: $status, residual=$(_acq_max(admitted)), target=$target",
         ),
     )
     report = AdaptiveCompositeESSolveReport{T}(
-        solver.stats.niter,
-        solver.stats.status,
+        solver.iterations,
+        status,
         true,
         _acq_max(admitted),
         norm,
