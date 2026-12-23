@@ -729,6 +729,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- `integrate_ray` and `integrate_ray_amplitude` no longer end a ray because one trial step
+  leaves the plasma. They shorten the step and end the ray with `:left_domain` only at the
+  edge. [Ray tracing](docs/RAY_TRACING.md)
+
 - The velocity bath, collisions, pair supply and photoionization of the Metal electrostatic
   model compile on Apple GPUs. Their kernels contained an LLVM intrinsic that the Metal
   compiler refuses. [Metal electrostatics](docs/METAL_ELECTROSTATIC.md)
