@@ -279,7 +279,10 @@ function _build_attempt(root, identity, validation_dir)
             )
             execute(`$cmake --build $build --target shock_perp --parallel 4`)
             mpi = tools["mpi"]["path"]
-            execute(`$mpi -n 1 $(joinpath(build, "shock_perp"))`, rundir)
+            for (cells, seed) in source["runs"]
+                dir = mkdir(joinpath(rundir, "nx$(cells)_seed$seed"))
+                execute(`$mpi -n 1 $(joinpath(build, "shock_perp")) $cells $seed`, dir)
+            end
         end
     end
     open(logpath, "a") do io

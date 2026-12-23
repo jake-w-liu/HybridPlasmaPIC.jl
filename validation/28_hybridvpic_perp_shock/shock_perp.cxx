@@ -56,6 +56,12 @@ begin_globals {
 };
 
 begin_initialization {
+
+  // Arguments: number of cells along the shock normal, seed of the random numbers.
+  if (num_cmdline_arguments != 3) ERROR(("Usage: shock_perp cells seed"));
+  const int cells = atoi(cmdline_argument[1]);
+  const int seed = atoi(cmdline_argument[2]);
+  if (cells < 1 || seed < 0 || nproc() != 1) ERROR(("Invalid cells, seed or number of ranks."));
   
   // Use natural hybrid-PIC units:
   double ec   = 1.0;  // Charge normalization
@@ -78,8 +84,8 @@ begin_initialization {
   double beta_i   = 1.0;              // Background ion beta
   double gamma    = 5.0/3.0;              // Ratio of specific heats
   
-  double eta = 0.001;      // Plasma resistivity.
-  double hypereta = 0.005; // Plasma hyper-resistivity.
+  double eta = 0.5;        // Plasma resistivity.
+  double hypereta = 0.0;   // Plasma hyper-resistivity.
 
   
   // Derived quantities for model:
@@ -95,15 +101,15 @@ begin_initialization {
   double quota   = 23.5;   // run quota in hours
   double quota_sec = quota*3600;  // Run quota in seconds
   
-  double Lx    = 200.0*di;    // size of box in x dimension
+  double Lx    = 100.0*di;    // size of box in x dimension
   double Ly    = 1.0*di;    // size of box in y dimension
-  double Lz    = 8.0*di;     // size of box in z dimension
+  double Lz    = 1.0*di;     // size of box in z dimension
 
-  double nx = 200;
+  double nx = cells;
   double ny = 1;
-  double nz = 8;
+  double nz = 1;
 
-  double nppc  = 50;         // Average number of macro particle per cell per species 
+  double nppc  = 400;        // Average number of macro particle per cell per species 
   
   double topology_x = 1;     // Number of domains in x, y, and z
   double topology_y = 1;
@@ -222,12 +228,12 @@ begin_initialization {
   grid->den = 1.0;
   grid->eta = eta;
   grid->hypereta = hypereta;
-  if (right) grid->hypereta=0.02;
   grid->gamma = gamma;
 
   grid->nsub = 1;
-  grid->nsm= 2;
-  grid->nsmb=200;
+  // No smoothing of the moments, the fields of the ions or the magnetic field.
+  grid->nsm= 0;
+  grid->nsmb=0;
 
 
   // ***** Set Field Boundary Conditions *****
@@ -257,7 +263,7 @@ begin_initialization {
 
   // Define resistive layer surrounding boundary --> set thickness=0                                                                                                                
   // to eliminate this feature. Second number multiplies hypereta                                                                                                                   
-  double thickness = 10;
+  double thickness = 0;
 #define INSIDE_LAYER ( (x < hx*thickness) || (x > Lx-hx*thickness))
 
   if (thickness > 0)  set_region_material(INSIDE_LAYER, layer, layer);
@@ -352,7 +358,7 @@ sim_log( "Loading fields" );
 
   // Do a fast load of the particles
   int rng_seed     = 1;     // Random number seed increment 
-  seed_entropy( rank() );  //Generators desynchronized
+  seed_entropy( seed );
   double xmin = grid->x0 , xmax = grid->x0+(grid->dx)*(grid->nx);
   double ymin = grid->y0 , ymax = grid->y0+(grid->dy)*(grid->ny);
   double zmin = grid->z0 , zmax = grid->z0+(grid->dz)*(grid->nz);
@@ -627,20 +633,6 @@ begin_diagnostics {
     if (profile.close() != 0) ERROR(("Cannot close shock_profiles.txt."));
   }
 
-  // --- code-to-code comparison: dump the Bz(x) profile at the final step ---
-  // (1D perpendicular shock, 1 rank; Bz/n frozen-in => compression and overshoot
-  //  both follow from Bz(x). x is in cells; multiply by hx for d_i.)
-  if ( step() == num_step ) {
-    FileIO fpbz;
-    fpbz.open("bz_profile.txt", io_write);
-    for (int i = 1; i <= grid->nx; i++) {
-      double bzsum = 0;
-      for (int k = 1; k <= grid->nz; k++) bzsum += field(i, 1, k).cbz;
-      fpbz.print("%d %.10e\n", i, bzsum / grid->nz);
-    }
-    fpbz.close();
-  }
-
   /*--------------------------------------------------------------------------
    * NOTE: YOU CANNOT DIRECTLY USE C FILE DESCRIPTORS OR SYSTEM CALLS ANYMORE
    *
@@ -689,7 +681,7 @@ begin_diagnostics {
   //global->ehydro_interval = 1358;
   //global->Hhydro_interval = 1358;
 
-  global->restart_interval = 3000;
+  global->restart_interval = num_step + 1; // no restart files
   global->quota_sec = 23.5*3600.0;
 
   //  const int nsp=global->nsp;
@@ -736,7 +728,7 @@ begin_diagnostics {
     dump_materials("rundata/materials");
     dump_species("rundata/species");
     // global_header disabled for the code-to-code run (binary-output machinery
-    // aborts in this minimal 1-rank config; we only need the ASCII Bz dump above).
+    // aborts in this minimal 1-rank config; we only need the ASCII profiles above).
     // global_header("global", global->outputParams);
   } // if
 
@@ -751,7 +743,7 @@ begin_diagnostics {
    * Field data output
    *------------------------------------------------------------------------*/
 
-  // field_dump (binary .gda output) disabled — replaced by the ASCII Bz dump above.
+  // field_dump (binary .gda output) disabled — replaced by the ASCII profiles above.
   // if(step() == 1 || should_dump(fields)) field_dump(global->fdParams);
 
   /*--------------------------------------------------------------------------

@@ -17,6 +17,15 @@ license = "BSD-3-Clause"
 license_path = "README.md"
 license_sha256 = "d7f399cd31146c590fd51b3097b21357284a8460f41d8a3785d8debbf0926964"
 case_directory = "28_hybridvpic_perp_shock"
-output = "run/bz_profile.txt"
-companion_outputs = ["run/shock_profiles.txt"]
-units = "x/d_i; B_z/B_0; normalized n,B,u,p history every 1/Omega_ci to t*Omega_ci=30; drift/v_A=4; beta_i=beta_e=1"
+runs = [[200, 1], [200, 2], [200, 3], [200, 4], [400, 1], [400, 2], [400, 3], [400, 4]] # cells along the normal, seed
+output = "run/nx200_seed1/shock_profiles.txt"
+companion_outputs = [
+    "run/nx200_seed2/shock_profiles.txt",
+    "run/nx200_seed3/shock_profiles.txt",
+    "run/nx200_seed4/shock_profiles.txt",
+    "run/nx400_seed1/shock_profiles.txt",
+    "run/nx400_seed2/shock_profiles.txt",
+    "run/nx400_seed3/shock_profiles.txt",
+    "run/nx400_seed4/shock_profiles.txt",
+]
+units = "x/d_i; normalized n,B,n*u,n*<vv>,p_e history every 1/Omega_ci to t*Omega_ci=30; drift/v_A=4; beta_i=beta_e=1; eta=0.5"

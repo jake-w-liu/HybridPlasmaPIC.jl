@@ -1,24 +1,26 @@
 #!/usr/bin/env julia
 #
-# Plot the Hybrid-VPIC perpendicular-shock Bz(x) profile (the external code's shock
-# structure). Reads the profile CSV written by run.jl; PDF is gitignored.
+# Magnetic field of the shock in both codes, in the frame of the front, from the means that
+# run.jl writes.
 
 if !isdefined(@__MODULE__, :_save_pdf)
     include(joinpath(@__DIR__, "..", "plot_common.jl"))
 end
 
 function plot_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
-    rows = _read_csv(joinpath(artifact_dir, "28_hybridvpic_perp_shock_vpic_profile.csv"))
+    rows = _read_csv(joinpath(artifact_dir, "28_hybridvpic_perp_shock_profiles.csv"))
+    rows = filter(r -> r["observable"] == "Bz", rows)
     isempty(rows) && return nothing
-    x = [_num(r["x_di"]) for r in rows]
-    bz = [_num(r["Bz_vpic"]) for r in rows]
+    finest = maximum(r -> _num(r["cells"]), rows)
+    curve(code) = filter(r -> r["code"] == code && _num(r["cells"]) == finest, rows)
+    ours, theirs = curve("local"), curve("hybridvpic")
     fig = PlotlySupply.plot_scatter(
-        x,
-        [bz];
-        title = "Hybrid-VPIC perpendicular shock Bz(x)  (β=1, M_A≈6) — compression+overshoot vs ours",
-        xlabel = "x / d_i  (wall/downstream at left, upstream at right)",
+        [_num(r["x_from_front_di"]) for r in ours],
+        [[_num(r["mean"]) for r in ours], [_num(r["mean"]) for r in theirs]];
+        title = "Perpendicular shock with the same equations in two codes",
+        xlabel = "distance from the front / d_i",
         ylabel = "Bz / B0",
-        legend = ["Hybrid-VPIC"],
+        legend = ["HybridPlasmaPIC", "Hybrid-VPIC"],
         show = false,
     )
     return _save_pdf(joinpath(artifact_dir, "28_hybridvpic_perp_shock.pdf"), fig)

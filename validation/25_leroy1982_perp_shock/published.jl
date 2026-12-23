@@ -109,7 +109,8 @@ function _leroy_average(; seeds = 1:8, options...)
     return ntuple(3) do k
         means = [_leroy_mean(getindex.(h, k)) for h in histories]
         spread = [_leroy_deviation(getindex.(h, k)) for h in histories]
-        (value = _leroy_mean(means), error = _leroy_deviation(means) / sqrt(length(means)), rms = _leroy_mean(spread))
+        error = _leroy_deviation(means) / sqrt(length(means))
+        (; value = _leroy_mean(means), error, rms = _leroy_mean(spread))
     end
 end
 

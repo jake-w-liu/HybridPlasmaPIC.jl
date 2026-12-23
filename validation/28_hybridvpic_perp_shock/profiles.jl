@@ -19,6 +19,9 @@ const _SHOCK_PROFILE_COLUMNS = (
 )
 const _SHOCK_PROFILE_LENGTH = length(_SHOCK_RAW_COLUMNS)
 const _SHOCK_PROFILE_TIMES = 12:20
+# Both codes: drift, length of the box, resistivity, end time and markers per cell.
+const _SHOCK = (drift = 4.0, length = 100.0, η = 0.5, Te = 0.5, Ti = 0.5, γe = 5 / 3, markers = 400)
+const _SHOCK_WINDOW = -12.0:0.5:12.0 # distances from the front in d_i
 
 struct _ShockProfileSnapshot
     time::Float64
@@ -26,10 +29,11 @@ struct _ShockProfileSnapshot
     raw::Matrix{Float64}
 end
 
-function _read_vpic_shock_history(path)
-    nx, nsteps, stride = 200, 6000, 200  # fixed case-28 deck
+function _read_vpic_shock_history(path, nx)
+    nsteps, stride = 6000, 200  # fixed case-28 deck
     history = _ShockProfileSnapshot[]
-    xnodes = collect(range(0.5; step = 1.0, length = nx))
+    dx = _SHOCK.length / nx
+    xnodes = collect(range(dx / 2; step = dx, length = nx))
     rows = 0
     for line in eachline(path)
         sample, offset = divrem(rows, nx)
@@ -144,83 +148,110 @@ function _shock_frame_values(profile::_ShockProfileSnapshot, x, speed)
     return result
 end
 
-function _write_shock_profile_comparison(artifact_dir, id, local_history, external_history)
-    snapshots = (first(_SHOCK_PROFILE_TIMES)+1):(last(_SHOCK_PROFILE_TIMES)+1)
-    external = @view external_history[snapshots]
-    length(local_history) == length(external) ||
-        error("Local run must provide one snapshot at every comparison time")
-    local_frame = _shock_profile_frame(local_history)
-    external_frame = _shock_profile_frame(external)
-    for (j, t) in enumerate(_SHOCK_PROFILE_TIMES)
-        isapprox(local_frame.t[j], t; rtol = eps(Float32), atol = 0.0) &&
-            isapprox(external_frame.t[j], t; rtol = eps(Float32), atol = 0.0) ||
-            error("Unexpected comparison cadence at t=$t")
+# The same shock in this package: a wall at x = 0 and plasma that enters at the other end.
+function _local_shock_history(cells, seed)
+    (; drift, η, Te, Ti, γe, markers) = _SHOCK
+    heat, box = sqrt(Ti), _SHOCK.length
+    sh = PerpShock(cells + 1, box; Te, γe, η, τ = drift, B0 = 1.0)
+    count = markers * cells
+    rng, ps = MersenneTwister(seed), ParticleSet{1,Float64}(count)
+    for p = 1:count
+        ps.x[1][p] = box * rand(rng)
+        ps.v[1][p] = -drift + heat * randn(rng)
+        ps.v[2][p], ps.v[3][p] = heat * randn(rng), heat * randn(rng)
+        ps.id[p] = p
     end
+    weight = shock_density_weight(1.0, box, count)
+    ps.weight .= weight
+    init_shock!(sh, ps)
+    injector = ShockInjector(
+        MersenneTwister(seed + 1000);
+        n0 = 1.0,
+        drift,
+        vthi = heat,
+        weight,
+        first_id = count + 1,
+    )
+    history, steps = _ShockProfileSnapshot[], 100 # steps in one gyrotime
+    for t = 1:last(_SHOCK_PROFILE_TIMES)
+        for _ = 1:steps
+            step_shock!(sh, ps, 1 / steps; NB = 2, injector)
+        end
+        t in _SHOCK_PROFILE_TIMES &&
+            push!(history, _local_shock_profile(Float64(t), sh, ps, 1 / 2steps))
+    end
+    return history
+end
 
-    samples = -12.0:0.5:12.0  # shared analysis grid in d_i
-    nt = length(external)
-    local_aligned = Array{Float64,3}(undef, _SHOCK_PROFILE_LENGTH, length(samples), nt)
-    external_aligned = similar(local_aligned)
-    for j = 1:nt, (i, distance) in enumerate(samples)
-        local_aligned[:, i, j] .=
-            _shock_frame_values(local_history[j], local_frame.x[j] + distance, local_frame.speed)
-        external_aligned[:, i, j] .=
-            _shock_frame_values(external[j], external_frame.x[j] + distance, external_frame.speed)
+# Time means of one run: the profiles in the frame of the front, its speed, the compression of
+# the field behind it and the overshoot of the mean profile.
+function _shock_run(history)
+    frame = _shock_profile_frame(history)
+    length(frame.t) == length(_SHOCK_PROFILE_TIMES) &&
+        all(isapprox.(frame.t, _SHOCK_PROFILE_TIMES; rtol = eps(Float32))) ||
+        error("Unexpected sample times $(frame.t)")
+    profile = zeros(_SHOCK_PROFILE_LENGTH, length(_SHOCK_WINDOW))
+    behind = 0.0
+    for (snapshot, front) in zip(history, frame.x)
+        for (i, distance) in enumerate(_SHOCK_WINDOW)
+            profile[:, i] .+= _shock_frame_values(snapshot, front + distance, frame.speed)
+        end
+        # Away from the wall and from the overshoot.
+        plateau = findall(x -> 5 < x < front - 8, snapshot.x)
+        behind += sum(@view snapshot.raw[4, plateau]) / length(plateau)
     end
-    raw_rows = (
-        (s.time, s.x[i], Tuple(@view s.raw[:, i])...) for s in local_history for
-        i in eachindex(s.x)
+    profile ./= length(history)
+    behind /= length(history)
+    overshoot = maximum(@view profile[4, :]) / behind
+    return (; profile, speed = frame.speed, compression = behind, overshoot, frame.front_rms)
+end
+
+_shock_mean(v) = sum(v) / length(v)
+_shock_error(v) = sqrt(sum(abs2, v .- _shock_mean(v)) / (length(v) * (length(v) - 1)))
+
+# Means over the seeds and their standard errors.
+function _shock_ensemble(runs)
+    quantity(name) = [getfield(run, name) for run in runs]
+    scalars = map((:speed, :compression, :overshoot)) do name
+        v = quantity(name)
+        name => (mean = _shock_mean(v), error = _shock_error(v))
+    end
+    profiles = quantity(:profile)
+    mean = _shock_mean(profiles)
+    error = sqrt.(sum(x -> abs2.(x .- mean), profiles) ./ (length(runs) * (length(runs) - 1)))
+    return (; scalars..., profile = (; mean, error))
+end
+
+# Root mean square difference of two profiles over the window, relative to the change of the
+# reference across the front, or to its largest value if the quantity vanishes on both sides.
+function _shock_difference(name, a, b)
+    k = findfirst(==(name), _SHOCK_PROFILE_COLUMNS)
+    reference = @view b.profile.mean[k, :]
+    ends = count(<=(-10), _SHOCK_WINDOW)
+    change = abs(_shock_mean(reference[1:ends]) - _shock_mean(reference[end-ends+1:end]))
+    scale = name in ("uy", "uz", "Pxy", "Pyz", "Pzx") ? maximum(abs, reference) : change
+    difference = @view(a.profile.mean[k, :]) .- reference
+    return sqrt(sum(abs2, difference) / length(difference)) / scale
+end
+
+function _write_shock_ensembles(artifact_dir, id, ensembles)
+    profile_rows = (
+        (code, cells, name, x, e.profile.mean[k, i], e.profile.error[k, i]) for
+        ((code, cells), e) in ensembles for (k, name) in enumerate(_SHOCK_PROFILE_COLUMNS) for
+        (i, x) in enumerate(_SHOCK_WINDOW)
     )
     _write_csv(
-        joinpath(artifact_dir, "$(id)_local_raw_profiles.csv"),
-        ("time_Omega_ci", "x_di", _SHOCK_RAW_COLUMNS...),
-        raw_rows,
+        joinpath(artifact_dir, "$(id)_profiles.csv"),
+        ("code", "cells", "observable", "x_from_front_di", "mean", "standard_error"),
+        profile_rows,
     )
-
-    aligned_rows = (
-        (name, frame.t[j], x, Tuple(@view aligned[:, i, j])...) for (name, frame, aligned) in (
-            ("local", local_frame, local_aligned),
-            ("hybridvpic", external_frame, external_aligned),
-        ) for j = 1:nt for (i, x) in enumerate(samples)
+    scalar_rows = (
+        (code, cells, name, getfield(e, name).mean, getfield(e, name).error) for
+        ((code, cells), e) in ensembles for name in (:speed, :compression, :overshoot)
     )
-    _write_csv(
-        joinpath(artifact_dir, "$(id)_aligned_profiles.csv"),
-        ("code", "time_Omega_ci", "x_from_front_di", _SHOCK_PROFILE_COLUMNS...),
-        aligned_rows,
-    )
-
-    front_rows = (
-        (name, frame.t[j], frame.x[j], frame.speed, frame.front_rms) for
-        (name, frame) in (("local", local_frame), ("hybridvpic", external_frame)) for j = 1:nt
-    )
-    _write_csv(
-        joinpath(artifact_dir, "$(id)_front_history.csv"),
-        ("code", "time_Omega_ci", "x_front_di", "fitted_speed_vA", "position_fit_rms_di"),
-        front_rows,
-    )
-
-    # Frame-paired temporal RMS discrepancy and each run's temporal sample deviation.
-    summaries = Iterators.product(eachindex(samples), eachindex(_SHOCK_PROFILE_COLUMNS))
-    summary_rows = map(summaries) do (i, k)
-        la = @view local_aligned[k, i, :]
-        ea = @view external_aligned[k, i, :]
-        lm, em = sum(la) / nt, sum(ea) / nt
-        ls, es =
-            sqrt(sum(y -> (y - lm)^2, la) / (nt - 1)), sqrt(sum(y -> (y - em)^2, ea) / (nt - 1))
-        rms = sqrt(sum(abs2, la .- ea) / nt)
-        (samples[i], _SHOCK_PROFILE_COLUMNS[k], lm, ls, em, es, rms)
-    end
     return _write_csv(
-        joinpath(artifact_dir, "$(id)_profile_summary.csv"),
-        (
-            "x_from_front_di",
-            "observable",
-            "local_mean",
-            "local_std",
-            "hybridvpic_mean",
-            "hybridvpic_std",
-            "paired_rms",
-        ),
-        summary_rows,
+        joinpath(artifact_dir, "$(id)_scalars.csv"),
+        ("code", "cells", "quantity", "mean", "standard_error"),
+        scalar_rows,
     )
 end
