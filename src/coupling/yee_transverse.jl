@@ -17,13 +17,149 @@ end
     return max(1, first(edges)):min(n - 1, last(edges) + 1)
 end
 
-# Complete original signed current entries. No per-particle grid matrices or
-# physical partial currents are published; final PEC endpoints remain zero.
-function _yee_transverse_impulse!(out, species, candidates, g::YeeGrid{1,T}, shape, dt::T) where {T}
-    start, finish = map(ps -> ps.x[1], species), map(ps -> ps.x[1], candidates)
-    return _yee_transverse_impulse!(out, species, candidates, g, shape, dt, start, finish)
+# The transverse current of a marker is the mean of the nodal weights of its cloud over the flight.
+# A weight is a cubic between two neighboring knots, where the middle or an end of the cloud meets
+# a node. With u = a - |x - i*h|, which is linear there, the mean of u^3 from u1 to u2 is
+# (u1 + u2)*(u1^2 + u2^2)/4. Only a flight across a knot needs a quotient of its own. The exact sum
+# of such quotients would grow with every marker, so each term enters it as two Float64 numbers.
+struct _YeeCloudPath
+    cells::Int
+    h::_PreparedRational
+    a::_PreparedRational
+    inverse::_PreparedRational # 1/h
+    cubic::_PreparedRational # 1/(24a^2)
+    nearest::Bool
+end
+function _YeeCloudPath(g::YeeGrid{1}, shape)
+    h, a = _exact_rational(g.L[1]) / g.n[1], _exact_rational(shape.half_width)
+    return _YeeCloudPath(
+        g.n[1],
+        map(_PreparedRational, (h, a, inv(h), inv(24a^2)))...,
+        _boris_accuracy_mode(),
+    )
 end
 
+# A place on the path as it is stored, with its certified value.
+struct _YeePathPoint{S}
+    stored::S
+    bounded::_BoundedDouble
+end
+_YeePathPoint(x) = _YeePathPoint(x, _bounded(x))
+(::_ExactNumber)(x::_YeePathPoint) = _exact_rational(x.stored)
+@inline (::_BoundedNumber)(x::_YeePathPoint) = x.bounded
+_yee_point_order(x::_YeePathPoint{S}, y::_YeePathPoint{S}) where {S} = cmp(x.stored, y.stored)
+_yee_point_order(x::_YeePathPoint, y::_YeePathPoint) =
+    cmp(_exact_rational(x.stored), _exact_rational(y.stored))
+
+# The last of the places i*h + side*a that x has reached, between -1 and n + 1.
+@inline function _yee_last_knot(path::_YeeCloudPath, x::_YeePathPoint, side::Int)
+    place, a, h = x.bounded, path.a.bounded, path.h.bounded
+    if path.nearest && all(_bounded_decided, (place, a, h))
+        reach = (abs(place.value[1]) + a.value[1]) / h.value[1]
+        position = (place.value[1] - side * a.value[1]) / h.value[1]
+        # The room exceeds the rounding of the position. Next to a knot the exact numbers decide.
+        room = 0x1p-49 * reach
+        if reach < 0x1p40
+            knot = floor(position)
+            room < position - knot < 1 - room && return Int(clamp(knot, -1.0, path.cells + 1.0))
+        end
+    end
+    exact = (_exact_rational(x.stored) - side * path.a.exact) / path.h.exact
+    return floor(Int, clamp(exact, -1, path.cells + 1))
+end
+@inline _yee_last_knots(path, x) = map(side -> _yee_last_knot(path, x, side), (-1, 0, 1))
+
+# The mean weight of one node between the places x and y with the same last knots.
+@inline function _yee_mean_node_weight(number::N, path, x, y, (near, cell, far), node) where {N}
+    from, to = number(x), number(y)
+    place(i) = number(Float64(i)) * number(path.h)
+    function tail(i)
+        far < i <= near || return number(0.0)
+        u1, u2 = if i <= cell
+            place(i) - from, place(i) - to
+        else
+            from - place(i), to - place(i)
+        end
+        u1, u2 = number(path.a) + u1, number(path.a) + u2
+        return (u1 + u2) * (u1 * u1 + u2 * u2) * number(path.cubic)
+    end
+    middle = tail(node)
+    total = tail(node - 1) + tail(node + 1) - (middle + middle)
+    if node == cell || node == cell + 1
+        mean = (from + to) * number(0.5)
+        total += node == cell ? place(node + 1) - mean : mean - place(node - 1)
+    end
+    return total * number(path.inverse)
+end
+
+# Exact sums of the two transverse currents on every node. `rest` takes the rare terms that have
+# no accurate pair of Float64 numbers.
+struct _YeeTransverseSums
+    short::NTuple{2,Vector{_ExactProductSum}}
+    rest::NTuple{2,Vector{Rational{BigInt}}}
+end
+_YeeTransverseSums(cells::Int) = _YeeTransverseSums(
+    ntuple(_ -> [_ExactProductSum() for _ = 0:cells], 2),
+    ntuple(_ -> zeros(Rational{BigInt}, cells + 1), 2),
+)
+
+# `factors(number)` gives the charge times the displacement along y and z, over the cell length.
+function _yee_add_transverse_piece!(factors::F, sums, path, x, y, knots) where {F}
+    near, cell, far = knots
+    certified = path.nearest ? factors(_BoundedNumber()) : ntuple(_ -> _BOUNDED_UNDECIDED, 2)
+    for node = max(1, min(far, cell)):min(path.cells - 1, max(near, cell) + 1)
+        weight = if path.nearest
+            _yee_mean_node_weight(_BoundedNumber(), path, x, y, knots, node)
+        else
+            _BOUNDED_UNDECIDED
+        end
+        for c = 1:2
+            term = certified[c] * weight
+            if term.error <= 0x1p-80 * abs(term.value[1])
+                for part in term.value
+                    iszero(part) || _add_product!(sums.short[c][node+1], part, 1.0)
+                end
+            else
+                exact = _yee_mean_node_weight(_ExactNumber(), path, x, y, knots, node)
+                sums.rest[c][node+1] += factors(_ExactNumber())[c] * exact
+            end
+        end
+    end
+    return nothing
+end
+
+function _yee_add_transverse_segment!(factors::F, sums, path, start, finish) where {F}
+    x, y = _YeePathPoint(start), _YeePathPoint(finish)
+    order = _yee_point_order(x, y)
+    order > 0 && return _yee_add_transverse_segment!(factors, sums, path, finish, start)
+    first_knots = _yee_last_knots(path, x)
+    last_knots = iszero(order) ? first_knots : _yee_last_knots(path, y)
+    first_knots == last_knots &&
+        return _yee_add_transverse_piece!(factors, sums, path, x, y, first_knots)
+    # Divide the flight at the knots strictly between its ends.
+    stop = _exact_rational(finish)
+    knots = Rational{BigInt}[]
+    for (side, before, after) in zip((-1, 0, 1), first_knots, last_knots), i = (before+1):after
+        knot = i * path.h.exact + side * path.a.exact
+        knot < stop && push!(knots, knot)
+    end
+    unique!(sort!(knots))
+    function piece!(from, to)
+        knots_before = _yee_last_knots(path, from)
+        _yee_add_transverse_piece!(sums, path, from, to, knots_before) do number
+            share = (number(to) - number(from)) / (number(y) - number(x))
+            return map(factor -> factor * share, factors(number))
+        end
+    end
+    isempty(knots) && return piece!(x, y)
+    piece!(x, _YeePathPoint(first(knots)))
+    for i = 2:length(knots)
+        piece!(_YeePathPoint(knots[i-1]), _YeePathPoint(knots[i]))
+    end
+    return piece!(_YeePathPoint(last(knots)), y)
+end
+
+# The transverse entries of the current of all markers. Final PEC endpoints remain zero.
 function _yee_transverse_impulse!(
     out,
     species,
@@ -34,62 +170,26 @@ function _yee_transverse_impulse!(
     start,
     finish,
 ) where {T}
-    h, delta = _exact_rational(g.L[1]) / g.n[1], _exact_rational(g.dx[1])
-    a, tau = _exact_rational(shape.half_width), _exact_rational(dt)
-    twoa2, path_denom = 2a^2, 24a^2
-    sums = ntuple(_ -> zeros(Rational{BigInt}, g.n[1] + 1), 2)
-    for (ps, motion, before, after) in zip(species, velocities, start, finish),
-        p in eachindex(ps.weight)
-
-        charge = _exact_rational(ps.q) * _exact_rational(ps.weight[p])
-        iszero(charge) && continue
-        x, y = _exact_rational(before[p]), _exact_rational(after[p])
-        factors = ntuple(c -> charge * tau * _exact_rational(motion.v[c+1][p]) / delta, 2)
-        _yee_add_transverse_segment!(sums, x, y, factors, h, a, twoa2, path_denom, g.n[1])
+    path, sums = _YeeCloudPath(g, shape), _YeeTransverseSums(g.n[1])
+    time = _exact_rational(dt) / _exact_rational(g.dx[1])
+    for (ps, motion, before, after) in zip(species, velocities, start, finish)
+        rate = _PreparedRational(_exact_rational(ps.q) * time)
+        iszero(rate.exact) && continue
+        for p in eachindex(ps.weight)
+            weight, vy, vz = ps.weight[p], motion.v[2][p], motion.v[3][p]
+            (iszero(weight) || (iszero(vy) && iszero(vz))) && continue
+            _yee_add_transverse_segment!(sums, path, before[p], after[p]) do number
+                charge = number(rate) * number(weight)
+                return charge * number(vy), charge * number(vz)
+            end
+        end
     end
     return _yee_store_transverse_impulse!(out, sums, T)
 end
 
-function _yee_add_transverse_segment!(sums, x, y, factors, h, a, twoa2, path_denom, n)
-    all(iszero, factors) && return nothing
-    nodes = _yee_cloud_node_span(x, y, h, a, n)
-    first_node = first(nodes)
-    if x == y
-        previous = _yee_cloud_R(x - (first_node - 1) * h, a, twoa2)
-        current = _yee_cloud_R(x - first_node * h, a, twoa2)
-        for node in nodes
-            following = _yee_cloud_R(x - (node + 1) * h, a, twoa2)
-            coefficient = (previous - 2 * current + following) / h
-            for c = 1:2
-                sums[c][node+1] += factors[c] * coefficient
-            end
-            previous, current = current, following
-        end
-    else
-        previous_x = _yee_cloud_path_primitive(x - (first_node - 1) * h, a, path_denom)
-        current_x = _yee_cloud_path_primitive(x - first_node * h, a, path_denom)
-        previous_y = _yee_cloud_path_primitive(y - (first_node - 1) * h, a, path_denom)
-        current_y = _yee_cloud_path_primitive(y - first_node * h, a, path_denom)
-        scale = inv(y - x)
-        for node in nodes
-            following_x = _yee_cloud_path_primitive(x - (node + 1) * h, a, path_denom)
-            following_y = _yee_cloud_path_primitive(y - (node + 1) * h, a, path_denom)
-            primitive_x = (previous_x - 2 * current_x + following_x) / h
-            primitive_y = (previous_y - 2 * current_y + following_y) / h
-            coefficient = (primitive_y - primitive_x) * scale
-            for c = 1:2
-                sums[c][node+1] += factors[c] * coefficient
-            end
-            previous_x, current_x = current_x, following_x
-            previous_y, current_y = current_y, following_y
-        end
-    end
-    return nothing
-end
-
 function _yee_store_transverse_impulse!(out, sums, ::Type{T}) where {T}
     for c = 1:2, i in eachindex(out[c+1])
-        value = _from_exact(T, sums[c][i])
+        value = _from_exact(T, _exact_rational(sums.short[c][i]) + sums.rest[c][i])
         isfinite(value) || throw(ArgumentError("Yee transverse impulse does not round finite"))
         out[c+1][i] = value
     end

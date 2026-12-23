@@ -326,6 +326,7 @@ update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 | File | Coverage |
 | --- | --- |
 | `test/coupling/yee_charge.jl` | charge, impulse, continuity and path voltage of points and clouds, extreme numbers, invalid input |
+| `test/coupling/yee_transverse.jl` | transverse current of clouds over whole flights, short sums, extreme numbers |
 | `test/models/yee_longitudinal_pic.jl` | initial field, exact steps, energy, oscillation of a cloud, restart, refused steps |
 | `test/models/yee_electromagnetic_pic.jl` | complete steps against an exact replay, second order in time, extreme forces, restart, refused steps |
 | `test/models/yee_electromagnetic_walls.jl` | every wall law against an exact replay, drawn distributions, restart |

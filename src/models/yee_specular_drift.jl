@@ -448,11 +448,8 @@ function _ye_specular_drift!(
     step::Int,
 ) where {T}
     Q = _exact_rational
-    n = st.g.n[1]
-    limit, delta = Q(st.g.L[1]), Q(st.g.dx[1])
-    width, half = Q(st.shape.half_width), duration / 2
-    h, twoa2, denom = limit / n, 2 * width^2, 24 * width^2
-    transverse = ntuple(_ -> zeros(_YeeLayerQ, n + 1), 2)
+    limit, delta, half = Q(st.g.L[1]), Q(st.g.dx[1]), duration / 2
+    path, transverse = _YeeCloudPath(st.g, st.shape), _YeeTransverseSums(st.g.n[1])
     restitution = _ye_restitution_coefficients(st)
     coefficients = restitution === nothing ? nothing : map(Q, restitution)
     relativistic_restitution = st.relativistic && coefficients !== nothing
@@ -524,7 +521,13 @@ function _ye_specular_drift!(
                 plate, elapsed + travel
             end
             segment = map(f -> (closed - elapsed) * f, transverse_per_time)
-            _yee_add_transverse_segment!(transverse, x, finish, segment, h, width, twoa2, denom, n)
+            all(iszero, segment) || _yee_add_transverse_segment!(
+                number -> map(number, segment),
+                transverse,
+                path,
+                x,
+                finish,
+            )
             if legs !== nothing && (endpoint === nothing || previous !== nothing)
                 _ye_record_reflection_leg!(
                     legs,
