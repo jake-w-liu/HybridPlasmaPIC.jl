@@ -451,13 +451,14 @@ function _pyee_trial_numbers(g, ::Val{D}, slots, populations, parts) where {D}
 end
 
 # The workspace as an evaluation at a trial point sees it. Its numbers hide the exact ones.
+# A constant tuple of names lets the compiler decide which part a field comes from.
+const _PYEE_TRIAL_NAMES = fieldnames(_PyeeTrialNumbers)
 struct _PyeeTrialWork{W,D}
     shared::W
     numbers::_PyeeTrialNumbers{D}
 end
 @inline function Base.getproperty(w::_PyeeTrialWork, name::Symbol)
-    numbers = getfield(w, :numbers)
-    return hasfield(typeof(numbers), name) ? getfield(numbers, name) :
+    return name in _PYEE_TRIAL_NAMES ? getfield(getfield(w, :numbers), name) :
            getproperty(getfield(w, :shared), name)
 end
 

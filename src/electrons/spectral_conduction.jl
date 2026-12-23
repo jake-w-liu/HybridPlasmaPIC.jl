@@ -13,11 +13,11 @@ struct _SpectralConductionWorkspace{D,T}
     rate::Array{_BoundedDouble,D}
 end
 
+const _SpectralConductionClosure =
+    Union{ConductingElectrons,FieldAlignedConductingElectrons,_FluxLimitedTransportClosure}
+
 _conduction_storage(::FourierGrid, ::ElectronClosure) = nothing
-function _conduction_storage(
-    g::FourierGrid{D,T},
-    ::Union{ConductingElectrons,FieldAlignedConductingElectrons,_FluxLimitedTransportClosure},
-) where {D,T}
+function _conduction_storage(g::FourierGrid{D,T}, ::_SpectralConductionClosure) where {D,T}
     channels() = ntuple(_ -> zeros(T, g.n), Val(D))
     return _SpectralConductionWorkspace{D,T}(channels(), channels(), zeros(_BoundedDouble, g.n))
 end
@@ -526,7 +526,13 @@ end
 # Sums over all cells that show how well the heat of a stage obeys its laws: the heat itself, its
 # products with the temperature and the inverse temperature, the dissipation that both should
 # give, and the largest squared part of the cap. Terms with a divisor enter with about 100 bits.
-function _conduction_budget(closure, pressure::Array{T,D}, density, B, g) where {T,D}
+function _conduction_budget(
+    closure::_SpectralConductionClosure,
+    pressure::Array{T,D},
+    density,
+    B,
+    g::FourierGrid{D,T},
+) where {T,D}
     work, zeroQ = _conduction_storage(g, closure), zero(_HeatFluxQ)
     heat = _conduction_heat!(work, closure, pressure, density, B, g)
     limited = closure isa _FluxLimitedTransportClosure

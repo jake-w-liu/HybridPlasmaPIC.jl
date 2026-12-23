@@ -441,15 +441,15 @@ function _qni_advance(model::QuasineutralInertialHybrid{T}, old, h, stages, coef
     end
     function advance_field(values, derivative, name)
         rates = map(derivative, stages)
-        result = map(eachindex(values)) do i
+        advanced = map(eachindex(values)) do i
             _round_once(T, nearest) do number
                 rate(field) = (number(field[i]),)
                 number(values[i]) + only(_qni_increment(rate, number, step, rates, coefficients))
             end
         end
-        all(isfinite, result) ||
+        all(isfinite, advanced) ||
             throw(ArgumentError("quasineutral $name exceeds the storage range"))
-        return result
+        return advanced
     end
     magnetic = ntuple(Val(2)) do c
         advance_field(old.magnetic[c], stage -> stage.magnetic[c], "magnetic field")
