@@ -650,9 +650,10 @@ function _ya_incoming_seed!(st, species, cluster, geom, captured)
     end
     weighted = _yi_weighted_error(stage, species, xerr)
     rho = maximum(abs, stage.rho)
+    forces = [_yi_force_error(stage, k, weighted, rho, geom) for k in eachindex(species)]
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
-        aerr[i] = _yi_force_error(stage, i, k, weighted, xerr, rho, geom)
+        aerr[i] = forces[k][1] + forces[k][2] * xerr[i]
         verr[i] =
             abs(kappa[i]) +
             cluster.delta * abs(stage.acceleration[1][i] + stage.acceleration[2][i]) / 2 +
@@ -714,10 +715,12 @@ function _ya_compact!(st, species_index, slot, captured, geom)
     rho = maximum(abs, stage.rho)
     fields = st._death_fields.E[1]
     _yee_cloud_gather!(stage.gather[2], fields, stage.event_candidates, st.g, st.shape)
+    populations = eachindex(stage.event_candidates)
+    forces = [_yi_force_error(stage, k, weighted, rho, geom) for k in populations]
     for (k, population) in enumerate(stage.event_candidates), p in eachindex(population.weight)
         i = stage.offsets[k] + p
         stage.acceleration[2][i] = stage.factors[k] * stage.gather[2][i]
-        stage.carried[3][i] = _yi_force_error(stage, i, k, weighted, stage.carried[1], rho, geom)
+        stage.carried[3][i] = forces[k][1] + forces[k][2] * stage.carried[1][i]
     end
     return stage.event_candidates
 end
@@ -750,6 +753,7 @@ function step!(st::YeeAbsorbingLongitudinalPIC{T}, particles, dt::Real) where {T
     left, right = st.free_left_plate_charge[], st.right_plate_charge[]
     if isempty(stage.roots)
         for i in eachindex(stage.selected_side), side = 1:2
+            geom.near[i] || continue
             c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
             _yi_minimum(c, qz, geom.tau) > stage.bounds[3][i] * geom.tau^3 / 6 ||
                 throw(ArgumentError("absorbing physical no-contact certificate is inconclusive"))

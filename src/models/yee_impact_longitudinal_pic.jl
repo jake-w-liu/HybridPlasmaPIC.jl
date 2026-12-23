@@ -716,11 +716,19 @@ function _yi_global_bounds!(st, species, tau)
             sumQV += abs(Q(ps.q) * Q(ps.weight[p])) * V[i]
         end
     end
-    for (k, ps) in enumerate(species), p in eachindex(ps.weight)
-        i = stage.offsets[k] + p
-        J[i] = abs(stage.factors[k]) * delta * (M / h * sumQV + 2field / (a * h) * V[i])
+    # Most markers cannot reach a plate within the step, whatever the others do.
+    near = fill(true, length(V))
+    drive, gradient, cube = M / h * sumQV, 2field / (a * h), tau^3 / 6
+    for (k, ps) in enumerate(species)
+        scale = abs(stage.factors[k]) * delta
+        for p in eachindex(ps.weight)
+            i = stage.offsets[k] + p
+            J[i] = scale * (drive + gradient * V[i])
+            x = Q(ps.x[1][p])
+            near[i] = V[i] * tau + J[i] * cube >= min(x, L - x)
+        end
     end
-    return (L = L, delta = delta, h = h, a = a, M = M, field = field, tau = tau)
+    return (; L, delta, h, a, M, field, tau, near)
 end
 function _yi_particle(stage, species, i)
     k = searchsortedlast(stage.offsets, i - 1)
@@ -776,6 +784,7 @@ function _yi_first_brackets!(st, species, geom, path = nothing)
     first = path === nothing ? 1 : path.first
     horizon = path === nothing ? geom.tau : path.duration
     for i in eachindex(stage.selected_side), side = 1:2
+        path === nothing && !geom.near[i] && continue
         c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
         departing = path !== nothing && path.departed[i] == side
         root = _yi_first_root(c, horizon, i, side, departing)
@@ -934,6 +943,7 @@ function _yee_longitudinal_local_chunk!(
     stage, Q = st._stage[], _exact_rational
     half = duration / 2
     dx, kappa = stage.residual
+    square = duration^2 / 2
     kicks = _ye_half_kicks(st, stage.factors, half)
     for (k, (ps, candidate)) in enumerate(zip(source, destination)), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
@@ -949,7 +959,7 @@ function _yee_longitudinal_local_chunk!(
             Q(y) - (
                 Q(ps.x[1][p]) +
                 duration * Q(ps.v[1][p]) +
-                duration^2 * stage.acceleration[first_acceleration][i] / 2
+                square * stage.acceleration[first_acceleration][i]
             )
     end
     old, new = [ps.x[1] for ps in source], [ps.x[1] for ps in destination]
@@ -1018,26 +1028,26 @@ _yi_local_chunk!(
 
 function _yi_weighted_error(stage, species, errors)
     total = zero(_YeeImpactQ)
-    for (k, ps) in enumerate(species), p in eachindex(ps.weight)
-        total +=
-            abs(_exact_rational(ps.q) * _exact_rational(ps.weight[p])) * errors[stage.offsets[k]+p]
+    for (k, ps) in enumerate(species)
+        part = zero(_YeeImpactQ)
+        for p in eachindex(ps.weight)
+            part += _exact_rational(ps.weight[p]) * errors[stage.offsets[k]+p]
+        end
+        total += abs(_exact_rational(ps.q)) * part
     end
     return total
 end
-function _yi_force_error(stage, i, k, weighted, errors, rho, geom)
-    return abs(stage.factors[k]) *
-           geom.delta *
-           (
-               rho / geom.h +
-               geom.M / geom.h * weighted +
-               2 * geom.field / (geom.a * geom.h) * errors[i]
-           )
+# The error of the force on a marker of population k is constant + slope * its position error.
+function _yi_force_error(stage, k, weighted, rho, geom)
+    scale = abs(stage.factors[k]) * geom.delta / geom.h
+    return scale * (rho + geom.M * weighted), scale * 2 * geom.field / geom.a
 end
 function _yi_carry!(st, species, cluster, geom, first = 1, next = 2, continued = false)
     stage = st._stage[]
     A, V, J = stage.bounds
     xerr, verr, aerr = stage.carried
     dx, kappa = stage.residual
+    cube, square = cluster.duration^3 / 6, cluster.upper^2 / 4
     for i in eachindex(xerr)
         selected = stage.selected_side[i] != 0
         if selected
@@ -1052,23 +1062,23 @@ function _yi_carry!(st, species, cluster, geom, first = 1, next = 2, continued =
         if selected
             xerr[i] = V[i] * cluster.width
         else
-            s = cluster.duration
-            tube = continued ? _yi_position_tube(stage, i, s) : J[i] * s^3 / 6
+            tube = continued ? _yi_position_tube(stage, i, cluster.duration) : J[i] * cube
             xerr[i] = abs(dx[i]) + tube + V[i] * cluster.delta
         end
     end
     weighted = _yi_weighted_error(stage, species, xerr)
     rho = maximum(abs, stage.rho)
+    forces = [_yi_force_error(stage, k, weighted, rho, geom) for k in eachindex(species)]
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         initial = continued ? verr[i] + cluster.upper * aerr[i] / 2 : zero(rho)
-        aerr[i] = _yi_force_error(stage, i, k, weighted, xerr, rho, geom)
+        aerr[i] = forces[k][1] + forces[k][2] * xerr[i]
         verr[i] =
             initial +
             abs(kappa[i]) +
             cluster.delta * abs(stage.acceleration[first][i] + stage.acceleration[next][i]) / 2 +
             cluster.upper * aerr[i] / 2 +
-            J[i] * cluster.upper^2 / 4
+            J[i] * square
         side = stage.selected_side[i]
         if side != 0
             e = st.normal_restitution[side]
@@ -1141,6 +1151,7 @@ function _yi_terminal_bounds!(st, species, geom, source, lower, horizon, delta, 
     J = stage.bounds[3]
     dx, kappa = stage.residual
     event = source !== nothing
+    half, square, cube = horizon / 2, horizon^2 / 4, horizon^3 / 6
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         if event
@@ -1151,24 +1162,25 @@ function _yi_terminal_bounds!(st, species, geom, source, lower, horizon, delta, 
             X[i] =
                 xerr[i] +
                 horizon * verr[i] +
-                horizon^2 * aerr[i] / 2 +
-                J[i] * horizon^3 / 6 +
+                2 * square * aerr[i] +
+                J[i] * cube +
                 delta * Z +
                 abs(dx[i])
         else
-            X[i] = abs(dx[i]) + J[i] * horizon^3 / 6
+            X[i] = abs(dx[i]) + J[i] * cube
         end
     end
     weighted = _yi_weighted_error(stage, species, X)
     rho = maximum(abs, stage.rho)
+    forces = [_yi_force_error(stage, k, weighted, rho, geom) for k in eachindex(species)]
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
-        force = _yi_force_error(stage, i, k, weighted, X, rho, geom)
-        V[i] = abs(kappa[i]) + horizon * force / 2 + J[i] * horizon^2 / 4
+        force = forces[k][1] + forces[k][2] * X[i]
+        V[i] = abs(kappa[i]) + half * force + J[i] * square
         if event
             V[i] +=
                 stage.carried[2][i] +
-                horizon * stage.carried[3][i] / 2 +
+                half * stage.carried[3][i] +
                 delta * abs(stage.acceleration[first][i] + stage.acceleration[next][i]) / 2
         end
     end
@@ -1362,6 +1374,7 @@ function step!(st::YeeImpactLongitudinalPIC{T}, particles, dt::Real) where {T}
     candidates, fields = stage.candidates, st._candidate
     if isempty(stage.roots)
         for i in eachindex(stage.selected_side), side = 1:2
+            geom.near[i] || continue
             c = _yi_coefficients(st, species, i, side, stage.acceleration[1])
             _yi_minimum(c, zero(geom.tau), geom.tau) > stage.bounds[3][i] * geom.tau^3 / 6 ||
                 throw(ArgumentError("physical no-contact certificate is inconclusive"))
@@ -1526,6 +1539,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
     # Every omitted particle has physical first-hit clearance through the hull.
     for i in eachindex(stage.selected_side)
         stage.selected_side[i] != 0 && continue
+        path === nothing && !geom.near[i] && continue
         for side = 1:2
             c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
             if path === nothing
@@ -1571,6 +1585,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
         Rcharge += abs(_exact_rational(ps.q) * _exact_rational(ps.weight[p])) * abs(snap)
     end
     A, V, _ = stage.bounds
+    drive, gradient = geom.M / geom.h * Rcharge, 2 * geom.field / (geom.a * geom.h)
     for (k, ps) in enumerate(species), p in eachindex(ps.weight)
         i = stage.offsets[k] + p
         x, v = _exact_rational(ps.x[1][p]), _exact_rational(ps.v[1][p])
@@ -1580,10 +1595,7 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
         V[i] * eta + A[i] * eta^2 / 2 <= 4 * _yi_ulp(T, abs(x) + horizon * V[i]) &&
             2A[i] * eta <= 4 * _yi_ulp(T, abs(v) + horizon * A[i]) || return nothing
         snap = abs(stage.residual[1][i])
-        force =
-            abs(stage.factors[k]) *
-            geom.delta *
-            (geom.M / geom.h * Rcharge + 2 * geom.field / (geom.a * geom.h) * snap)
+        force = abs(stage.factors[k]) * geom.delta * (drive + gradient * snap)
         s / 2 * force <= 4 * _yi_ulp(T, abs(v) + horizon * A[i]) || return nothing
     end
     return (

@@ -53,6 +53,8 @@ plate(side) = side == 1 ? -2 : 1.25
     @test ps.id == [2, 3] && ps.tag == [8, 9]
     @test st.fields.E[1] == E3
     @test st.last_impulse[1] == Float64.(Q.(I1) .+ Q.(I2) .+ Q.(I3))
+    # The field follows the exact current up to the rounding of three currents and three fields.
+    @test 0 < st.last_source_invariant_error[] <= 6 * Q(eps(maximum(abs, E0)))
 
     moved, taken = work(st, E0, E1, I1) + work(st, E2, E3, I3), work(st, E1, E2, I2)
     brought = speed^2 / 2

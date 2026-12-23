@@ -237,6 +237,17 @@ end
 longitudinal_yee() = longitudinal_yee(YeeLongitudinalPIC)
 absorbing_yee() = longitudinal_yee(YeeAbsorbingLongitudinalPIC)
 impact_yee() = longitudinal_yee(YeeImpactLongitudinalPIC)
+# The first marker starts each step beside a plate and reaches it.
+function with_arrival(build)
+    advance, count, fields, run = build()
+    ps = first(last(run))
+    function arrive()
+        ps.x[1][1], ps.v[1][1] = 1 / 128, -1.0
+        return advance()
+    end
+    return arrive, count, fields, run
+end
+impact_yee_contact() = with_arrival(impact_yee)
 
 # A wave in a strip whose faint front runs through the smallest numbers into a layer.
 function layer_yee()
@@ -263,6 +274,7 @@ const CASES = (;
     longitudinal_yee,
     absorbing_yee,
     impact_yee,
+    impact_yee_contact,
     solid_hall,
     solid_hybrid,
     solid_electrostatic,
