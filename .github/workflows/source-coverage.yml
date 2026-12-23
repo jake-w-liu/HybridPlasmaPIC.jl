@@ -65,12 +65,15 @@ jobs:
           # The process number in the file name passes the tracing on to the MPI ranks. Most of
           # the time is compilation, and the lines that run do not depend on its level.
           # A fault can allocate without end, and a runner without free memory loses its
-          # connection and its log. The limit stops only this Julia instead.
+          # connection and its log. The limit stops only this Julia instead. The sudo of the
+          # runner drops the environment, so pass it on.
           shares=1
           run_tests() {
-            sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+            local environment
+            mapfile -d '' -t environment < <(env -0)
+            sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
               -p MemoryMax="$((14336 / shares))M" -p MemorySwapMax=0 -- \
-              env HOME="$HOME" PATH="$PATH" julia --project=. -e '
+              env -i "${environment[@]}" julia --project=. -e '
               using Pkg
               Pkg.instantiate()
               Pkg.test(;

@@ -108,10 +108,11 @@ jobs:
             julia=(julia --project=. -e 'import MPI; run(`$(MPI.mpiexec()) $ARGS`)' -- -n "$RANKS" "${julia[@]}")
           fi
           # A runner without free memory loses its connection and its log. This limit stops only
-          # Julia instead.
-          sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+          # Julia instead. The sudo of the runner drops the environment, so pass it on.
+          mapfile -d '' -t environment < <(env -0)
+          sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
             -p MemoryMax=14G -p MemorySwapMax=0 -- \
-            env HOME="$HOME" PATH="$PATH" $VARIABLES "${julia[@]}"
+            env -i "${environment[@]}" $VARIABLES "${julia[@]}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
