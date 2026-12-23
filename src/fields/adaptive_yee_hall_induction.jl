@@ -62,14 +62,15 @@ function _ayhi_resistivity(profile, count)
     return iszero(value) ? nothing : value
 end
 
-# Normalized degree-three tetrahedral weights. The outer product of an affine
-# test field, the affine Whitney current and the affine RT field is cubic.
+# The degree-three rule of a tetrahedron as barycentric coordinates times 12 and weights
+# times 20. The product of an affine test field, the affine Whitney current and the affine
+# RT field is cubic.
 const _AYHI_CUBATURE = (
-    ((1 // 4, 1 // 4, 1 // 4, 1 // 4), -4 // 5),
-    ((1 // 2, 1 // 6, 1 // 6, 1 // 6), 9 // 20),
-    ((1 // 6, 1 // 2, 1 // 6, 1 // 6), 9 // 20),
-    ((1 // 6, 1 // 6, 1 // 2, 1 // 6), 9 // 20),
-    ((1 // 6, 1 // 6, 1 // 6, 1 // 2), 9 // 20),
+    ((3, 3, 3, 3), -16),
+    ((6, 2, 2, 2), 9),
+    ((2, 6, 2, 2), 9),
+    ((2, 2, 6, 2), 9),
+    ((2, 2, 2, 6), 9),
 )
 
 function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_CompositeQ}, quantity)
@@ -84,67 +85,99 @@ function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_Comp
     return values
 end
 
-# The Hall form of one tetrahedron for its own six edges and four faces, as
-# values[face, i, j] with i < j. The shape of face k is (x-p_k)/(3V), so the volume cancels.
-function _ayhi_tetra_tensor!(values, tet::_AycTetrahedron)
-    gradients = _ayc_gradients(tet)
-    fill!(values, zero(_CompositeQ))
+# The Hall form of one tetrahedron for its own six edges and four faces, as integers
+# values[face, i, j] with i < j over the returned unit. The shape of face k is
+# (x-p_k)/(3V), so the volume cancels.
+function _ayhi_tetra_tensor(tet::_AycTetrahedron)
+    shapes = _ayc_gradients(tet)
+    gradients, gradient_unit = _common_integers([shapes[i][d] for d = 1:3, i = 1:4])
+    corners, length_unit = _common_integers([tet.points[i][d] for d = 1:3, i = 1:4])
+    values = [BigInt(0) for _ = 1:4, _ = 1:6, _ = 1:6]
     for (barycentric, weight) in _AYHI_CUBATURE
         basis = map(_AYC_TETRA_EDGES) do (i, j)
             ntuple(Val(3)) do d
-                barycentric[i] * gradients[j][d] - barycentric[j] * gradients[i][d]
+                barycentric[i] * gradients[d, j] - barycentric[j] * gradients[d, i]
             end
         end
-        point = ntuple(d -> sum(a -> barycentric[a] * tet.points[a][d], 1:4), Val(3))
-        arms = map(corner -> map(-, point, corner), tet.points)
+        point = ntuple(d -> sum(a -> barycentric[a] * corners[d, a], 1:4), Val(3))
+        arms = ntuple(k -> ntuple(d -> weight * (point[d] - 12corners[d, k]), Val(3)), Val(4))
         for j = 2:6, i = 1:(j-1)
-            normal = map(x -> x * weight / 3, _ayc_cross(basis[i], basis[j]))
+            normal = _ayc_cross(basis[i], basis[j])
             for k = 1:4
                 values[k, i, j] += _ayc_dot(normal, arms[k])
             end
         end
     end
-    return values
+    # Two basis vectors and one arm carry a factor 12 each, the weights 20 and the shape 3.
+    return values, 12^3 * 20 * 3 * gradient_unit^2 * length_unit
 end
 
-# Sum the forms of a leaf's tetrahedra over the edges and faces of the leaf.
+# The lifts of a tetrahedron with the places of their edges or faces in the leaf's list and
+# with integer weights over the returned unit.
+function _ayhi_integer_lifts(rows, places)
+    unit = mapreduce(row -> mapreduce(denominator ∘ last, lcm, row; init = BigInt(1)), lcm, rows)
+    lifts = map(rows) do row
+        [(places[id], numerator(weight) * div(unit, denominator(weight))) for (id, weight) in row]
+    end
+    return lifts, unit
+end
+
+# Sum the forms of a leaf's tetrahedra over the edges and faces of the leaf, in integers.
 function _ayhi_cell_tensor(fan, edges, faces)
-    edge_place = Dict(edge => i for (i, edge) in enumerate(edges))
-    face_place = Dict(face => i for (i, face) in enumerate(faces))
-    z = zero(_CompositeQ)
-    values = fill(z, 4, 6, 6)
-    by_face = fill(z, length(faces), 6, 6)
-    by_edge = fill(z, length(faces), length(edges), 6)
-    total = fill(z, length(faces), length(edges), length(edges))
-    for tet in fan
-        _ayhi_tetra_tensor!(values, tet)
-        fill!(by_face, z)
-        for (k, row) in enumerate(tet.magnetic), (face, weight) in row, j = 2:6, i = 1:(j-1)
-            by_face[face_place[face], i, j] += weight * values[k, i, j]
-        end
-        fill!(by_edge, z)
-        for (i, row) in enumerate(tet.edges), (edge, weight) in row, j = 1:6
-            i == j && continue
-            place = edge_place[edge]
-            for f in eachindex(faces)
-                value = i < j ? by_face[f, i, j] : -by_face[f, j, i]
-                iszero(value) || (by_edge[f, place, j] += weight * value)
+    mpz = Base.GMP.MPZ
+    edge_places = Dict(edge => i for (i, edge) in enumerate(edges))
+    face_places = Dict(face => i for (i, face) in enumerate(faces))
+    parts = map(fan) do tet
+        values, value_unit = _ayhi_tetra_tensor(tet)
+        edge_lifts, edge_unit = _ayhi_integer_lifts(tet.edges, edge_places)
+        face_lifts, face_unit = _ayhi_integer_lifts(tet.magnetic, face_places)
+        (; values, edge_lifts, face_lifts, unit = value_unit * edge_unit^2 * face_unit)
+    end
+    unit = mapreduce(part -> part.unit, lcm, parts)
+    zeros_of(sizes...) = [BigInt(0) for _ in CartesianIndices(sizes)]
+    by_face = zeros_of(length(faces), 6, 6)
+    by_edge = zeros_of(length(faces), length(edges), 6)
+    total = zeros_of(length(faces), length(edges), length(edges))
+    scaled, product = BigInt(0), BigInt(0)
+    for part in parts
+        (; edge_lifts, face_lifts) = part
+        factor = div(unit, part.unit)
+        touched = sort!(unique!([place for lift in edge_lifts for (place, _) in lift]))
+        foreach(x -> mpz.set_si!(x, 0), by_face)
+        for (k, lift) in enumerate(face_lifts), (face, weight) in lift
+            mpz.mul!(scaled, factor, weight)
+            for j = 2:6, i = 1:(j-1)
+                mpz.mul!(product, scaled, part.values[k, i, j])
+                mpz.add!(by_face[face, i, j], product)
             end
         end
-        for (j, row) in enumerate(tet.edges), (edge, weight) in row
-            column = edge_place[edge]
-            for i = 1:(column-1), f in eachindex(faces)
-                value = by_edge[f, i, j]
-                iszero(value) || (total[f, i, column] += weight * value)
+        foreach(x -> mpz.set_si!(x, 0), by_edge)
+        for (i, lift) in enumerate(edge_lifts), (edge, weight) in lift, j = 1:6
+            i == j && continue
+            low, high = minmax(i, j)
+            # The form of the edges j and i is the negative of that of i and j.
+            for f in eachindex(faces)
+                iszero(by_face[f, low, high]) && continue
+                mpz.mul!(product, weight, by_face[f, low, high])
+                entry = by_edge[f, edge, j]
+                i < j ? mpz.add!(entry, product) : mpz.sub!(entry, product)
+            end
+        end
+        for (j, lift) in enumerate(edge_lifts), (column, weight) in lift, i in touched
+            i < column || continue
+            for f in eachindex(faces)
+                iszero(by_edge[f, i, j]) && continue
+                mpz.mul!(product, weight, by_edge[f, i, j])
+                mpz.add!(total[f, i, column], product)
             end
         end
     end
-    integers, unit = _common_integers(total)
+    common = reduce(gcd, total; init = unit)
     terms = [
-        (i, j, f, integers[f, i, j]) for j in eachindex(edges) for i = 1:(j-1) for
-        f in eachindex(faces) if !iszero(integers[f, i, j])
+        (i, j, f, div(total[f, i, j], common)) for j in eachindex(edges) for i = 1:(j-1) for
+        f in eachindex(faces) if !iszero(total[f, i, j])
     ]
-    return _AyhiTensor(terms, unit)
+    return _AyhiTensor(terms, div(unit, common))
 end
 
 # Set the outputs to the integer Hall loads of two edge cochains of one leaf in the same
