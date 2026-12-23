@@ -15,7 +15,16 @@ nonfinite published values raise `ArgumentError`. A later error can leave partia
 work in raw `ohms_law!` outputs. The coupled `init!` and `step!` owners restore
 their public state on rejection.
 """
-function ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}) where {D,T}
+ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}) where {D,T} =
+    _friction_ohms_law!(f, model, g, nothing)
+
+# The same law with the friction of several ion species, or `nothing`.
+function _friction_ohms_law!(
+    f::HybridFields{D,T},
+    model::HybridModel,
+    g::FourierGrid{D,T},
+    friction,
+) where {D,T}
     _validate_evolving_model(model, T)
     _evolves_pressure(model.closure) && _validate_hybrid_electron_storage(f, g, model.closure)
     # Direct calls keep only the full field, so the ion force is formed in place.
@@ -67,6 +76,7 @@ function ohms_law!(f::HybridFields{D,T}, model::HybridModel, g::FourierGrid{D,T}
         foreach(a -> _validate_pressure_finite(a, "gyrotropic current"), f.J)
         _validate_pressure_finite(f.ninv, "gyrotropic reciprocal density")
     end
+    _add_friction_field!(f.E, friction)
     _apply_electron_inertia!(f.E, T(model.de2), g)      # E_⊥ ← E_⊥/(1+d_e²k²) if de2>0
     return f.E
 end

@@ -307,8 +307,29 @@ function _validate_checkpoint_field_state(
         _validate_evolving_pressure(s.pe, st.g; context = "checkpoint electron pressure")
     end
     _validate_checkpoint_fields(s, _checkpoint_current(s.model, st.fields))
+    _validate_checkpoint_friction(s, st)
     _transports_electrons(s.model.closure) && _validate_checkpoint_transport_state(s, st)
     _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
+    return nothing
+end
+
+function _validate_checkpoint_friction(
+    @nospecialize(s),
+    st::_HybridCheckpointStepper{D,T},
+) where {D,T}
+    several =
+        haskey(s, :particle_layout) && length(s.species) > 1 && _has_resistive_field(s.model, T)
+    if !several
+        haskey(s, :friction) &&
+            throw(ArgumentError("checkpoint friction requires several resistive ion species"))
+        return nothing
+    end
+    _validate_checkpoint_container(s, (:friction,))
+    s.friction isa Vector{NTuple{3,Array{T,D}}} && length(s.friction) == length(s.species) ||
+        throw(ArgumentError("checkpoint friction must be one stored vector field per ion species"))
+    for field in s.friction
+        _validate_checkpoint_field_components(:friction, field, st.fields.E)
+    end
     return nothing
 end
 
@@ -989,7 +1010,10 @@ function _checkpoint_state(
         particle_layout = :collection,
         species = [_checkpoint_particle_state(ps) for ps in species],
     )
-    return _hybrid_checkpoint_state(st, particles)
+    # The friction belongs to the velocities at the time of E, which are not stored.
+    _prepare_friction!(st, species)
+    st.friction === nothing && return _hybrid_checkpoint_state(st, particles)
+    return _hybrid_checkpoint_state(st, (; particles..., friction = st.friction.recoil))
 end
 
 # The next push removes the resistive part of E from the ion force. It needs the current of the
@@ -1403,7 +1427,11 @@ function _restore_validated_hybrid_checkpoint!(
     for (ps, record) in zip(species, s.species)
         _restore_checkpoint_particles!(ps, record)
     end
-    return _restore_hybrid_checkpoint_fields!(st, s)
+    _restore_hybrid_checkpoint_fields!(st, s)
+    _prepare_friction!(st, species)
+    st.friction === nothing ||
+        foreach((a, b) -> foreach(copyto!, a, b), st.friction.recoil, s.friction)
+    return st
 end
 
 function _restore_checkpoint_state!(

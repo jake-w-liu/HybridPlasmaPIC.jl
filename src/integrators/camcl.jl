@@ -65,6 +65,7 @@ mutable struct CAMCLStepper{D,T,SH<:ShapeFunction,M<:HybridModel}
     last_dt::Base.RefValue{T}          # previous drift interval fixes the velocity half level
     cl_h::Base.RefValue{T}             # substep size h the persistent CL pair was advanced with
     cl_live::Base.RefValue{Bool}       # persistent CL pair valid to continue from?
+    friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
 end
 
 function CAMCLStepper(
@@ -109,6 +110,7 @@ function CAMCLStepper(
         Ref(zero(T)),                        # last_dt
         Ref(zero(T)),                        # cl_h
         Ref(false),                          # cl_live
+        nothing,
     )
 end
 
@@ -122,9 +124,10 @@ Compute the carried electric field E⁰ from the initial particle moments and
 """
 function init_camcl!(st::CAMCLStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
+    _prepare_friction!(st, ps)
     _resize_hybrid_particle_workspaces!(st, count)
     _hybrid_integer_moments!(st, ps)
-    ohms_law!(st.fields, st.model, st.g)
+    _carried_ohms_law!(st)
     st.time[] = zero(T)                 # (re)start at t=0; step==0 triggers leapfrog priming
     st.step[] = 0
     st.last_dt[] = zero(T)
@@ -152,6 +155,7 @@ end
         T(st.model.ηH),
         st.g,
     )
+    _add_friction_field!(st.Escr, st.friction)
     _apply_electron_inertia!(st.Escr, T(st.model.de2), st.g)   # E ← E/(1+d_e²k²) if de2>0
     faraday_rhs!(out, st.Escr, st.g)
     return out
@@ -293,6 +297,7 @@ function step_camcl!(
     _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
     _resize_hybrid_particle_workspaces!(st, _validate_hybrid_species(ps))
+    _prepare_friction!(st, ps)
     g = st.g
     h = dtT / 2
     kick_dt = st.step[] == 0 ? dtT : st.last_dt[] / 2 + h
@@ -308,7 +313,7 @@ function step_camcl!(
     # 4. recompute carried E = E^{n+1}, then re-center u_i to integer level n+1 via a predictor
     #    half-kick so the carried E is 2nd-order accurate (consistent with HybridStepper).
     _hybrid_integer_moments!(st, ps)
-    ohms_law!(st.fields, st.model, st.g)
+    _carried_ohms_law!(st)
     _recenter_carried_E!(st, ps, dtT)
 
     st.time[] = next_time

@@ -112,6 +112,7 @@ mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
     step::Base.RefValue{Int}
     last_dt::Base.RefValue{T}          # previous drift interval fixes the velocity half level
     pressure_work::W
+    friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
 end
 
 const _HybridPopulations{D,T} = Union{ParticleSet{D,T},AbstractVector{<:ParticleSet{D,T}}}
@@ -148,6 +149,7 @@ function HybridStepper(
         Ref(0),
         Ref(zero(T)),                        # last_dt
         pressure_work,
+        nothing,
     )
 end
 
@@ -590,6 +592,7 @@ function _save_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
     end
     _copy_hybrid_fields!(w.saved, st.fields)
     _copy_transport_force!(w.saved_Eforce, w.Eforce)
+    _save_friction!(st.friction)
     _save_face_conduction_history!(w.conduction)
     offset = 0
     for population in _pressure_populations(ps)
@@ -611,6 +614,7 @@ function _restore_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
     w === nothing && return nothing
     _copy_hybrid_fields!(st.fields, w.saved)
     _copy_transport_force!(w.Eforce, w.saved_Eforce)
+    _restore_friction!(st.friction)
     _restore_face_conduction_history!(w.conduction)
     offset = 0
     for population in _pressure_populations(ps)
@@ -727,10 +731,11 @@ function _hybrid_integer_raw_moments!(st, species::AbstractVector{<:ParticleSet{
     f = st.fields
     _zero_ion_moments!(f.n, f.ui)
     offset = 0
-    for ps in species
+    for (s, ps) in enumerate(species)
         n = nparticles(ps)
         work = view(st.work, (offset+1):(offset+n))
         _accumulate_charge_moments!(f.n, f.ui, ps, st.g, st.shape, st.fn, st.fui, work)
+        _keep_species_moments!(st.friction, s, st.fn, st.fui)
         offset += n
     end
     return st
@@ -739,6 +744,7 @@ end
 function _hybrid_integer_moments!(st, ps)
     _hybrid_integer_raw_moments!(st, ps)
     _normalize_ion_moments!(st.fields.n, st.fields.ui, eltype(st.fields.n)(st.model.nfloor))
+    _mix_friction!(st.friction, st.model.η)
     return st
 end
 
@@ -766,6 +772,7 @@ Active spectral flux limiting requires positive pressure or a wholly cold state.
 function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
+    _prepare_friction!(st, ps)
     _save_pressure_transaction!(st, ps)
     completed = false
     try
@@ -829,10 +836,16 @@ end
             st.g,
         )
     end
+    _add_friction_field!(st.Escr, st.friction)
     _apply_electron_inertia!(st.Escr, T(st.model.de2), st.g)   # E ← E/(1+d_e²k²) if de2>0
     # This bounded route repairs finite product-range events, not general
     # normal source rounding or FFT conditioning. CGL/inertia/hyper stay separate.
-    if source_risk && iszero(st.model.de2) && iszero(st.model.ηH) && _boris_accuracy_mode()
+    # The friction of several species is not among its sources either.
+    if source_risk &&
+       st.friction === nothing &&
+       iszero(st.model.de2) &&
+       iszero(st.model.ηH) &&
+       _boris_accuracy_mode()
         source = _ohm_original_source(st.fui, Btrial, f.J, f.gradp, f.ninv, T(st.model.η), st.g)
         _ohm_original_faraday_rhs!(out, source, st.Escr, st.g)
     else
@@ -1073,7 +1086,8 @@ function _bpressure_rhs!(
     # Capture original gradp before any pressure/heating owner reuses scratch.
     # The physical ideal force must fit independently of its Ohmic completion.
     source = nothing
-    if iszero(st.model.de2) &&
+    if st.friction === nothing &&
+       iszero(st.model.de2) &&
        iszero(st.model.ηH) &&
        _boris_accuracy_mode() &&
        (source_risk || _ohm_ohmic_source_risk(f.J, T(st.model.η)))
@@ -1082,6 +1096,7 @@ function _bpressure_rhs!(
         end
         source = _ohm_original_source(st.fui, Btrial, f.J, f.gradp, f.ninv, T(st.model.η), g)
     end
+    _add_friction_field!(st.Escr, st.friction)
     electron_velocity!(w.ue, st.fui, f.J, st.fn; nfloor = T(st.model.nfloor))
     heat = if iszero(_rk_conductivity(st.model.closure, T))
         nothing
@@ -1130,6 +1145,7 @@ function _bpressure_rhs!(
     else
         _ohm_original_faraday_rhs!(outB, source, st.Escr, g)
     end
+    _add_friction_heating!(outp, f.J, γ, st.friction)
     _validate_pressure_finite(outp, "evolving-pressure rate")
     for a in outB
         _validate_pressure_finite(a, "evolving-pressure magnetic rate")
@@ -1256,6 +1272,7 @@ function _transport_hyperpressure_rhs!(
     if cold
         _complete_transport_stage_rhs!(outB, outp, Btrial, ptrial, st, g, heat)
     end
+    _add_friction_heating!(outp, f.J, γ, st.friction)
     _validate_pressure_finite(outp, "evolving-pressure rate")
     for component in outB
         _validate_pressure_finite(component, "evolving-pressure magnetic rate")
@@ -1276,6 +1293,7 @@ end
     ideal = ntuple(_ -> similar(ptrial), 3)
     gradient!(f.gradp, ptrial, g)
     _ohm_Efield!(ideal, st.fui, Btrial, f.J, f.lapJ, f.gradp, f.ninv, zero(T), zero(T), g)
+    _add_friction_field!(ideal, st.friction)
     for component in ideal
         _validate_pressure_finite(component, "transport ideal electric field")
     end
@@ -1537,8 +1555,10 @@ end
 # Transport closures carry this field in arrays of their own, which only HybridStepper owns;
 # CAM-CL rejects them on construction. For the other closures it follows from E and from the
 # current of the same Ohm's law, and Escr, the scratch of the magnetic substeps, holds it. Call
-# this once for all populations.
-_particle_electric_field(st) = _particle_electric_field(st, st.model.closure)
+# this once for all populations, and then `_population_field` for each one, because several
+# species have different friction.
+_particle_electric_field(st) =
+    st.friction === nothing ? _particle_electric_field(st, st.model.closure) : st.fields.E
 function _particle_electric_field(st, ::ElectronClosure)
     f = st.fields
     _has_resistive_field(st.model, eltype(f.n)) || return f.E
@@ -1546,8 +1566,15 @@ function _particle_electric_field(st, ::ElectronClosure)
 end
 _particle_electric_field(st::HybridStepper, ::_ScalarTransportClosure) = st.pressure_work.Eforce
 
-_carried_ohms_law!(st) = _carried_ohms_law!(st, st.model.closure)
-_carried_ohms_law!(st, ::ElectronClosure) = ohms_law!(st.fields, st.model, st.g)
+function _carried_ohms_law!(st)
+    _carried_ohms_law!(st, st.model.closure)
+    _carry_friction!(st, st.friction)
+    # The friction needs the field of the common law, to which transport adds this part last.
+    _transports_electrons(st.model.closure) && _add_friction_field!(st.fields.E, st.friction)
+    return nothing
+end
+_carried_ohms_law!(st, ::ElectronClosure) =
+    _friction_ohms_law!(st.fields, st.model, st.g, st.friction)
 _carried_ohms_law!(st::HybridStepper, ::_ScalarTransportClosure) =
     _carried_transport_ohms_law!(st.fields, st.pressure_work, st.model, st.g)
 # The grid field is abstractly typed; passing the mutable workspace instead of
@@ -1613,14 +1640,15 @@ function _hybrid_predictor_raw_moments!(
     electric = _particle_electric_field(st)
     _zero_ion_moments!(f.n, f.ui)
     offset = 0
-    for ps in species
+    for (s, ps) in enumerate(species)
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(st, (offset+1):(offset+n))
-        gather_vector!(ws.Ep, electric, ps, st.g, st.shape)
+        gather_vector!(ws.Ep, _population_field(st, electric, s), ps, st.g, st.shape)
         gather_vector!(ws.Bp, f.B, ps, st.g, st.shape)
         _predict_half_kick!(ws.vpred, ps.v, ws.Ep, ws.Bp, _validated_boris_factor(ps), dtT / 2, n)
         predicted = ParticleSet{D,T}(ps.x, ws.vpred, ps.weight, ps.id, ps.tag, ps.q, ps.m)
         _accumulate_charge_moments!(f.n, f.ui, predicted, st.g, st.shape, st.fn, st.fui, ws.work)
+        _keep_species_moments!(st.friction, s, st.fn, st.fui)
         offset += n
     end
     return st
@@ -1629,6 +1657,7 @@ end
 function _recenter_carried_E!(st, ps, dtT)
     _hybrid_predictor_raw_moments!(st, ps, dtT)
     _normalize_ion_moments!(st.fields.n, st.fields.ui, eltype(st.fields.n)(st.model.nfloor))
+    _mix_friction!(st.friction, st.model.η)
     _carried_ohms_law!(st)
     return st
 end
@@ -1732,10 +1761,11 @@ function _push_hybrid_midpoint_raw_moments!(
     electric = _particle_electric_field(st)
     _zero_ion_moments!(st.fn, st.fui)
     offset = 0
-    for ps in species
+    for (s, ps) in enumerate(species)
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(st, (offset+1):(offset+n))
-        midpoint = _push_hybrid_population!(st, ws, electric, ps, dtT, kick_dt)
+        field = _population_field(st, electric, s)
+        midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt)
         _accumulate_charge_moments!(
             st.fn,
             st.fui,
@@ -1746,6 +1776,7 @@ function _push_hybrid_midpoint_raw_moments!(
             st.fields.ui,
             ws.work,
         )
+        _keep_species_moments!(st.friction, s, st.fields.n, st.fields.ui)
         offset += n
     end
     return st
@@ -1754,6 +1785,7 @@ end
 function _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
     _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt)
     _normalize_ion_moments!(st.fn, st.fui, eltype(st.fn)(st.model.nfloor))
+    _mix_friction!(st.friction, st.model.η)
     return st
 end
 
@@ -1875,6 +1907,7 @@ function _step_hybrid!(
     count = _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
     _validate_hybrid_thermal_boundary(st, st.model.closure)
+    _prepare_friction!(st, ps)
     _save_pressure_transaction!(st, ps)
     completed = false
     try

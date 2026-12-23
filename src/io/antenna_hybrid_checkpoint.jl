@@ -212,8 +212,8 @@ function _validate_antenna_transport_checkpoint(
     end
 
     # With hyperresistivity, the field inventory also preserves the electric field and the
-    # materialized current Laplacian.
-    if iszero(model.ηH)
+    # materialized current Laplacian. The friction of several species needs their moments.
+    if iszero(model.ηH) && !haskey(s.inner, :friction)
         for c = 1:3
             _validate_antenna_ohmic_field(s.fields.E[c], s.fields.J[c], force[c], T(model.η))
         end

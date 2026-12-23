@@ -996,6 +996,15 @@ function _mpi_reduce_moments!(nout::Array{T}, uout, nf::T, ctx) where {T}
     return _normalize_ion_moments!(nout, uout, nf)
 end
 
+# The friction of several species needs the moments of each one from all ranks.
+function _mpi_mix_friction!(st, ctx)
+    w = st.friction
+    w === nothing && return nothing
+    foreach(a -> MPI.Allreduce!(a, +, ctx.comm), w.density)
+    foreach(flux -> foreach(a -> MPI.Allreduce!(a, +, ctx.comm), flux), w.flux)
+    return _mix_friction!(w, st.model.η)
+end
+
 function _mpi_moments!(
     nout::Array{T,D},
     uout::NTuple{3,<:Array{T,D}},
@@ -1109,14 +1118,16 @@ function mpi_init!(
 ) where {D,T}
     count = _mpi_hybrid_init_count(st, ps, ctx)
     _resize_hybrid_particle_workspaces!(st, count)
+    _prepare_friction!(st, ps)
     _evolves_pressure(st.model.closure) && _save_pressure_transaction!(st, ps)
     try
         _mpi_hybrid_pressure_phase(st, ctx) do
             _hybrid_integer_raw_moments!(st, ps)
         end
         _mpi_reduce_moments!(st.fields.n, st.fields.ui, T(st.model.nfloor), ctx)
+        _mpi_mix_friction!(st, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
-            ohms_law!(st.fields, st.model, st.g)
+            _carried_ohms_law!(st)
             _validate_pressure_electric!(st)
         end
     catch err
@@ -1167,6 +1178,7 @@ function mpi_step!(
         _mpi_hybrid_step_inputs(st, ps, ctx, dt, NB, migrate_particles)
     iszero(dtT) && return st
     _resize_hybrid_particle_workspaces!(st, count)
+    _prepare_friction!(st, ps)
     _evolves_pressure(st.model.closure) && _save_pressure_transaction!(st, ps)
 
     g = st.g
@@ -1178,19 +1190,22 @@ function mpi_step!(
             _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt)
         end
         _mpi_reduce_moments!(st.fn, st.fui, nf, ctx)
+        _mpi_mix_friction!(st, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
             _advance_hybrid_fields!(st, dtT, NB)
             _hybrid_integer_raw_moments!(st, ps)
         end
         _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx)
+        _mpi_mix_friction!(st, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
-            ohms_law!(st.fields, st.model, g)
+            _carried_ohms_law!(st)
             _validate_pressure_electric!(st)
             _hybrid_predictor_raw_moments!(st, ps, dtT)
         end
         _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx)
+        _mpi_mix_friction!(st, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
-            ohms_law!(st.fields, st.model, g)
+            _carried_ohms_law!(st)
             _validate_pressure_electric!(st)
         end
     catch err

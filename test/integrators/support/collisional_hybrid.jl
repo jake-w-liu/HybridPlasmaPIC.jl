@@ -53,8 +53,15 @@ function follow!(
     work = zeros(BigFloat, 4)
     if split === :coulomb_field_coulomb
         function half!(lag)
-            fields = H._particle_electric_field(inner), inner.fields.B, inner.g, inner.shape
-            shift!(sign) = foreach(ps -> kick!(ps, fields..., sign * lag / 2), species)
+            electric = H._particle_electric_field(inner)
+            others = inner.fields.B, inner.g, inner.shape
+            function shift!(sign)
+                for (s, ps) in enumerate(species)
+                    # The friction with the electrons differs between the species.
+                    field = H._population_field(inner, electric, s)
+                    kick!(ps, field, others..., sign * lag / 2)
+                end
+            end
             return collide_in_phase!(() -> collide!(h / 2), shift!, species)
         end
         opening = half!(previous)

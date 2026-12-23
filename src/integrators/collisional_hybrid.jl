@@ -610,6 +610,7 @@ function _save_collisional_transaction!(st::CollisionalHybridStepper{D}) where {
     w, inner = st.transaction, st.inner
     _copy_hybrid_fields!(w.fields, inner.fields)
     _copy_transport_force!(w.Eforce, _collisional_force(st))
+    _save_friction!(inner.friction)
     offset = 0
     for ps in st.species
         count = nparticles(ps)
@@ -630,6 +631,7 @@ function _restore_collisional_transaction!(st::CollisionalHybridStepper{D}) wher
     w, inner = st.transaction, st.inner
     _copy_hybrid_fields!(inner.fields, w.fields)
     _copy_transport_force!(_collisional_force(st), w.Eforce)
+    _restore_friction!(inner.friction)
     offset = 0
     for ps in st.species
         count = nparticles(ps)
@@ -817,14 +819,16 @@ function _collisional_hybrid_half!(
     _resize_hybrid_particle_workspaces!(inner, length(work[1]))
     mapped = !iszero(lag)
     offset = 0
-    for ps in species
+    electric = mapped ? _particle_electric_field(inner) : nothing
+    for (s, ps) in enumerate(species)
         n = nparticles(ps)
         for c = 1:3
             copyto!(work[c], offset + 1, ps.v[c], 1, n)
         end
         if mapped
             ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
-            gather_vector!(ws.Ep, _particle_electric_field(inner), ps, inner.g, inner.shape)
+            field = _population_field(inner, electric, s)
+            gather_vector!(ws.Ep, field, ps, inner.g, inner.shape)
             gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
             _collisional_hybrid_map!(ps, ws.Ep, ws.Bp, lag)
         end

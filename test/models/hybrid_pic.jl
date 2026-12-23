@@ -91,9 +91,10 @@ end
 peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
 
 # Follow the reduced plasma through steps (h, NB, factor). The field is multiplied by the
-# factor before the step, and the antenna acts on it after the substeps. The resistive field
-# eta*J - etaH*lap(J) is friction of the electrons on the ions, whose recoil removes it from the
-# force on the ions. Only transport electrons are heated by it.
+# factor before the step, and the antenna acts on it after the substeps. The electrons pull on
+# each species with the force -kappa*q^2*n_s*(u_s - u_e), where kappa = eta*n^2/sum(q^2*n_s), and
+# the species pull on the electrons with the opposite forces. The field -etaH*lap(J) pulls on each
+# charge alike. Only transport electrons are heated.
 function follow(
     ions,
     steps;
@@ -110,34 +111,44 @@ function follow(
     nfloor = 0,
 )
     x, v, p = [ion.x for ion in ions], [ion.v for ion in ions], 0.3
-    density = max(sum(ion.q * ion.n for ion in ions), nfloor)
-    resistance = η + ηH * K^2
-    at((along, across), x) = [along; reim(shape(x) * across * cis(K * x))...]
-    function flow(x, v)
-        parts = map(ions, x, v) do ion, x, v
-            across = conj(shape(x)) * complex(v[2], v[3]) * cis(-K * x)
-            ion.q * ion.n / density .* (v[1], across)
-        end
-        return reduce(.+, parts)
+    charge = sum(ion.q * ion.n for ion in ions)
+    square = sum(ion.q^2 * ion.n for ion in ions)
+    density = max(charge, nfloor)
+    at((along, across), x) = [real(along); reim(shape(x) * across * cis(K * x))...]
+    # The mean velocity of each species.
+    flow(x, v) = map((x, v) -> [v[1], conj(shape(x)) * complex(v[2], v[3]) * cis(-K * x)], x, v)
+    current(us) = sum(ion.q * ion.n * u for (ion, u) in zip(ions, us))
+    # The velocity of each species relative to the electrons, times the charge density.
+    slips(us, b) = [charge * u - current(us) + [0, -K * b] for u in us]
+    # The forces on a unit of charge that the friction exerts on each species.
+    function friction(us, b)
+        hyper = [0, -ηH * K^3 * b]
+        return [ion.q * charge / square * η * s + hyper for (ion, s) in zip(ions, slips(us, b))]
     end
-    # E = -u x B + (J x B - F)/n + eta*J - etaH*lap(J). The tension 1 - (p_par - p_perp)/B^2
-    # contains the electron force F, which is zero for a scalar pressure.
-    function electric((along, across), b)
+    # E = -u x B + (J x B - F)/n and the friction. The tension 1 - (p_par - p_perp)/B^2 contains
+    # the electron force F, which is zero for a scalar pressure.
+    function electric(us, b)
+        along, across = current(us) / density
         hall = im * guide * tension(hypot(guide, abs(b))) / density
-        total = im * (guide * across - along * b) + K * (hall - resistance) * b
-        return -imag(conj(across) * b), total / (1 + de2 * K^2)
+        ideal = [-imag(conj(across) * b), im * (guide * across - along * b) + K * hall * b]
+        drag = sum(ion.q * ion.n * R for (ion, R) in zip(ions, friction(us, b))) / charge
+        return (ideal + drag) ./ [1, 1 + de2 * K^2]
     end
-    function both(u, b)
-        along, across = electric(u, b)
-        return (along, across + K * resistance * b), (along, across)
+    function both(us, b)
+        total = electric(us, b)
+        return [total - R for R in friction(us, b)], total
     end
+    # The work of the friction on the electrons.
+    heat(us, b) =
+        sum(ion.n * ion.q^2 * η * sum(abs2, s) for (ion, s) in zip(ions, slips(us, b))) / square +
+        ηH * K^4 * abs2(b)
     force, E = both(flow(x, v), b)
     last = substep = 0.0
     copies = (b, b)
     return map(steps) do (h, NB, factor)
         factor == 1 || (substep = 0.0)
         b *= factor
-        v = map(ions, x, v) do ion, x, v
+        v = map(ions, x, v, force) do ion, x, v, force
             e, B, ratio = at(force, x), at((guide, b), x), ion.q / ion.m
             # The first step moves the velocity back by half a step.
             last == 0 && (v -= h / 2 * ratio * (e + v × B))
@@ -156,15 +167,15 @@ function follow(
             near = peak(copies[1] - copies[2]) <= max(guide, peak(copies[1])) / 10
             substep = near ? h / NB : 0.0
         else
-            heating = transport ? 2 / 3 * resistance * K^2 : 0
+            heating(b) = transport ? 2 / 3 * heat(u, b) : 0
             for _ = 1:NB
-                b, p = runge_kutta(y -> [rate(y[1]), heating * abs2(y[1])], [b, p], h / NB)
+                b, p = runge_kutta(y -> [rate(y[1]), heating(y[1])], [b, p], h / NB)
             end
         end
         b += h * K * drive
         x = x .+ h .* first.(v)
         force, _ = both(flow(x, v), b)
-        predicted = map(ions, x, v) do ion, x, v
+        predicted = map(ions, x, v, force) do ion, x, v, force
             v + h / 2 * ion.q / ion.m * (at(force, x) + v × at((guide, b), x))
         end
         force, E = both(flow(x, predicted), b)
@@ -221,6 +232,40 @@ const CASES = (
     end
     clock = st isa AntennaHybridStepper ? st.inner : st
     @test (clock.time[], clock.step[], clock.last_dt[]) == (1 / 4, 5, 1 / 32)
+end
+
+# The friction between electrons and ions is an inner force. In a plasma of any density, the
+# sum of all forces on the ions is that of J x B and of the pressure, which are divergences.
+@testset "Friction leaves the momentum of ions with three charges unchanged" begin
+    n, h = 32, 2.0^-12
+    for (build, closure, options) in (
+        (HybridStepper, THERMAL, (; η = 0.3)),
+        (HybridStepper, THERMAL, (; ηH = 0.1)),
+        (HybridStepper, HEATED, LOSSES),
+        (CAMCLStepper, THERMAL, LOSSES),
+    )
+        g = FourierGrid((n,), (LENGTH,))
+        st = build(g, HybridModel(closure; options...), TSC(), 0)
+        nodes = g.dx[1] .* (0:n-1)
+        st.fields.B[1] .= 0.4
+        st.fields.B[2] .= cos.(K .* nodes) .+ 0.3 .* sin.(3K .* nodes)
+        st.fields.B[3] .= sin.(2K .* nodes)
+        fill!(st.fields.pe, 0.3)
+        ions = map(1:3) do q
+            ps = ParticleSet{1,Float64}(4n; q, m = 2q - 1)
+            k = 1:4n
+            ps.x[1] .= LENGTH .* mod.(0.618 .* k .+ q / 7, 1)
+            ps.weight .= LENGTH / 4n .* (1 .+ 0.8 .* cos.(q * K .* ps.x[1])) ./ q
+            foreach((v, c) -> v .= 0.3c / q .+ 0.2 .* sin.(c .* k), ps.v, 1:3)
+            return ps
+        end
+        initialize!(st, ions)
+        before = collect(total_momentum(ions))
+        # The velocities move on by half a step, up to an error of the order h^2.
+        take_step!(st, ions, h, 2)
+        force = (collect(total_momentum(ions)) - before) / (h / 2)
+        @test maximum(abs, force) < 1e-2
+    end
 end
 
 # Ions at the cell centers with a small displacement a*cos(K*x) deposit the density
@@ -310,6 +355,13 @@ end
             "requires positive cl_h" => with(; cl_h = 0.0),
         ],
     )
+        push!(
+            refused,
+            "missing required fields: friction" =>
+                state -> Base.structdiff(state, (; friction = 0)),
+            "one stored vector field per ion species" =>
+                state -> merge(state, (; friction = state.friction[1:1])),
+        )
         fresh() = plasma(build, THERMAL, BOTH; η = 0.02)
         check_restart(fresh, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
     end
