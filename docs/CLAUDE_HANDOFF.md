@@ -42,10 +42,9 @@ allocation, timing and value checks.
 ## Where to start
 
 1. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
-   The oblique strips and corners passed too, also on the fine grids. Next
-   comes the [long open plasma](../benchmark/open_yee_plasma.jl) with and
-   without a layer: plasma exits and inflow, Gauss and charge balance, and
-   restart with live memories.
+   The oblique strips and corners passed too, also on the fine grids, and so
+   did the [long open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma) with
+   and without a layer. Next comes the record of the package gates.
 2. **P25–P28.** [Validation cases](../validation/README.md) 36–38 passed.
    Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.

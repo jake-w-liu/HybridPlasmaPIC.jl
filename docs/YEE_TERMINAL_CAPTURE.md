@@ -857,6 +857,28 @@ the energy histories. The classical schemas 10–13 and 16 and relativistic
 schemas 20–22 keep their unlayered meaning. Each
 schema restores only into a destination that has the same wall laws and layer.
 
+## Long open plasma
+
+[`open_yee_plasma.jl`](../benchmark/open_yee_plasma.jl) follows a plasma of 512 electrons
+and 512 ions between two open plates. Both plates emit a Maxwellian with the density and
+temperature of the plasma, so the plasma should stay as it is. The run lasts 80 ion transits,
+or 51,200 steps, and its limits were fixed beforehand. It [passed all of them](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51266927237)
+at `04a19a04` without and with an absorbing layer.
+
+| Quantity | Limit | Without a layer | With a layer |
+| --- | ---: | ---: | ---: |
+| Mean density of electrons and ions | 1 ± 0.05 | 0.979, 0.981 | 0.977, 0.978 |
+| Largest change of a mean temperature | 0.05 | 0.029 | 0.031 |
+| Charge of plates and plasma | 0 | 0 | 0 |
+| Markers without a record | 0 | 0 | 0 |
+| Energy created, relative to the plasma | 0.05 | -0.0008 | -0.0013 |
+| Late over early field energy | 2 | 0.991 | 0.941 |
+
+The largest Gauss residual was 1.4e-14. A copy loaded from a file at step 44,800 reached the
+same final state bit for bit. Without a layer the energy of the waves rose until about time 1000
+and then stayed near 0.3. With a layer it stayed below 0.01. The live Julia objects took at most
+38 MB throughout.
+
 ## Tests
 
 Each file takes complete steps and compares fields, particles, wall receipts
