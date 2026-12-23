@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 1 complete and 55 open**. The 24
-checked or complete rows represent 30.4% of the unweighted checklist.
+The checklist has **23 legacy checked, 2 complete and 54 open**. The 25
+checked or complete rows represent 31.6% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -66,7 +66,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M010](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L162) | open | SHARED | Update examples, support table, diagnostics and restart schema; green exact-revision GitHub matrix. | [all](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages) |
 | [M011](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L317) | legacy checked | 001 | Cell-local self/cross collision pairing for any species count, weights and occupancy. | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) |
 | [M012](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L320) | legacy checked | 001 | Independent collision physics, conservation, isolation and fixed-RNG replay tests; allocation-free calls. | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) |
-| [M013](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L323) | open | 001 | Collision cost campaign at extreme occupancy, species imbalance and production workloads. | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) |
+| [M013](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L323) | complete | 001 | Collision cost campaign at extreme occupancy, species imbalance and production workloads. | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) |
 | [M014](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L325) | legacy checked | 001 | Fixed-step isothermal CPU collision composition with RNG and phase restart (via CAP-010). | [P35](OPENCODE_IMPLEMENTATION_HANDOFF.md#p35) |
 | [M015](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L327) | legacy checked | 001 | Collisions composed with evolving-scalar, S1/S2 transport and S3b conduction electrons. | [P35](OPENCODE_IMPLEMENTATION_HANDOFF.md#p35) |
 | [M016](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L333) | open | 001 | Rank-distributed collisional ES and EM sources with canonical collision-cell ownership. | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) |

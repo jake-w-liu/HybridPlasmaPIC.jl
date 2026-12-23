@@ -152,8 +152,8 @@ Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
 - `test/particles/coulomb_local.jl` compares every pair of a cell with the
   physical variance, for equal and unequal species, odd counts and unequal
   weights. It also covers factors far outside the range, the exact place where
-  the law changes, the approach to one temperature, refused input and
-  allocations.
+  the law changes, the approach to one temperature, the drift and diffusion of
+  the Landau operator, refused input and allocations.
 - `test/particles/coulomb_scattering.jl` does the same for one homogeneous
   population.
 - `test/particles/collisions.jl` covers relaxation, neutral scattering and
@@ -269,3 +269,34 @@ allocations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255
 and [all 124 comparisons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255512865/job/158324860979)
 with `143f2892`. Identical work gave ratios from 0.985 to 1.100, doubled work
 from 1.998 to 2.018, and the candidate from 0.936 to 1.078.
+
+## Isotropization against theory
+
+[`coulomb_isotropization.jl`](../benchmark/coulomb_isotropization.jl) starts one species with the
+temperatures 4 and 1 or 1 and 4 across and along an axis. The mean change of the temperature in
+one step of any length is an integral over the relative velocity of a pair. For short steps the
+integral approaches the rate of the NRL Plasma Formulary: it differs by 2.7% and 3.5% at the
+scaled step C = 0.1 and by less than 0.006% at 0.0001, almost in proportion to the step.
+
+[All gates passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51263362860/job/158350489127)
+at `3fcb5c1b`. In 20 cases with C from 0.03 to 3 and with weights 1 and 1 or 1 and 1/8, the
+measured mean lay within 2.2 standard errors of the integral. These errors were at most 1.6% of
+the mean. The same rule refused a rate that is 20% too high in all 12 cases with C up to 0.3,
+by at least 14 standard errors.
+
+## Package gates
+
+Record of P02 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | The sections above for Coulomb collisions; the docstrings of `collide_bgk!`, `collide_neutral_mcc!` and `ionize_mcc!` for the others. |
+| G2 architecture | pass | One angle law in `coulomb_scattering.jl` serves both Coulomb methods. The collisional electrostatic, EMPIC and hybrid models call the public method, and the ionizing model calls the shared neutral and ionization kernels. |
+| G3 discriminators | pass | Baseline `143f2892`. [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51264598046/job/158354553513) change one operation at a time in the three source files. The tests noticed 48 of 60. The others change only rounding, exact ties, shortcuts to the same result or unreachable values. |
+| G4 independent result | pass | Replay of the published laws from recorded random numbers, the drift and diffusion of the Landau operator for unequal masses and weights, and the isotropization above. |
+| G5 failure | pass | The tests named "Refused" check that every refusal leaves the particles unchanged. |
+| G6 persistence | not applicable | The operators keep no state. Particles and random numbers belong to the caller, and the workspace is scratch. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51263021976) at `d1ca1689`. |
+| G8 backends | not applicable | This package is serial. Ranks and devices belong to [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03). |
+| G9 resources and review | pass | The campaign above, with its limits fixed beforehand. The final review traced the formulas, callers and refused inputs of all three files and removed one check that no input could reach. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

@@ -1,13 +1,13 @@
 # HybridPlasmaPIC.jl handoff for Claude Code
 
 **Assignment for Claude Code** — Finish every outstanding implementation,
-qualification, repair and optimization on GitHub `main`. Work through P02–P43
-and all 55 open milestones. Recheck earlier acceptances against the final tree.
+qualification, repair and optimization on GitHub `main`. Work through P03–P43
+and all 54 open milestones. Recheck earlier acceptances against the final tree.
 Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
-the next step. Only P00 and P01 have passed all applicable gates. A zero
+the next step. Only P00 to P02 have passed all applicable gates. A zero
 implementation queue means the tracked scopes have source or campaign tools.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
@@ -41,18 +41,15 @@ allocation, timing and value checks.
 
 ## Where to start
 
-1. **P02, M013.** [Collision timings and seeded comparisons](LOCAL_COULOMB.md#serial-resource-campaign)
-   and the [process memory](../benchmark/collision_peak_memory.jl) passed, also
-   on the present code. Record gates G1 to G10 and close both.
-2. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
+1. **P06, M020.** [Eight normal cases passed](../benchmark/yee_layer_characterization/README.md#normal-incidence-results).
    The oblique strips and corners passed too, also on the fine grids. Next
    comes the [long open plasma](../benchmark/open_yee_plasma.jl) with and
    without a layer: plasma exits and inflow, Gauss and charge balance, and
    restart with live memories.
-3. **P25–P28.** [Validation cases](../validation/README.md) 36–38 passed.
+2. **P25–P28.** [Validation cases](../validation/README.md) 36–38 passed.
    Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
-4. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
+3. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
    to remaining closures and boundaries. Check warm and cold ion heat,
    signed impulse, entropy, dispersion and tensor work independently.
 
@@ -70,7 +67,7 @@ Fix any confirmed CI regression as soon as it appears.
 
 | Packages | Work to cover before closing the rows |
 | --- | --- |
-| P02–P03, P35–P39 | Collision statistics and resources, reaction growth and IDs, thermal and stochastic source accuracy, RF, ray and radiation feedback, RNG replay and rollback across ranks and devices |
+| P03, P35–P39 | Collision ownership on ranks and devices, reaction growth and IDs, thermal and stochastic source accuracy, RF, ray and radiation feedback, RNG replay and rollback across ranks and devices |
 | P04–P07, P32–P34 | Deposition cost, material impacts and sheaths, absorbers, inflow, subcycling, open Hall shock convergence, pressure, inertia, energy and boundary work through migration and restart |
 | P08–P15 | Active and inactive ranks, alternative layouts, halos and repartition, physical 2/4/8-rank runs, CUDA, Metal, multi-device and multi-node execution, failure recovery and scaling |
 | P16–P18 | Nonlinear residuals, preconditioner benefit at fixed error, dispersion, transport, walls, nonuniform metrics and threaded replay |
