@@ -88,6 +88,7 @@ are not touched.
 | [`41_open_hall_shock`](41_open_hall_shock/README.md) | perpendicular shock of the open Hall model between a reflecting wall and a reservoir | with resistivity the separate model `PerpShock`; with the whole Hall term in a plane the jump conditions; refinement of mesh, step, markers and births, and the energy that the scheme creates | all |
 | [`42_preisser2020_oblique_shock`](42_preisser2020_oblique_shock/README.md) | oblique shocks with protons and He++ in the open Hall model | published data of Preisser et al. (2020), Zenodo DOI `10.5281/zenodo.3697360`: speed of the front and mean profiles of the field and both densities | all |
 | [`43_slab_temperature_gradient`](43_slab_temperature_gradient/README.md) | temperature-gradient instability of the gyrokinetic slab | the linear full-f equations, solved separately: frequency, growth rate, shape and heat flux of the mode, on two meshes and with refined step, markers, velocities and rings | all |
+| [`44_toroidal_annulus_walls`](44_toroidal_annulus_walls/README.md) | hybrid plasma between the walls of a toroidal annulus | the linear cold Hall equations between conducting walls, solved separately: velocity, field and order of three waves in circular and shaped sections; a rigidly rotating gas between diffuse walls: density, velocity and temperature | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases

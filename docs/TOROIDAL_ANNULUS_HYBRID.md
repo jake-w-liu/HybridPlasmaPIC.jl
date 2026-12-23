@@ -146,8 +146,7 @@ cylindrical coordinates at the four extrema of each surface.
 
 The full Gram matrix is used for magnetic covectors and energy, the reciprocal
 frame for pressure gradients and logical ion drift, and `J*a^i·u_e` for
-electron volume flux. Contacts project the Ohm field onto the normal of
-their own surface. Loaders use the mapped volume and Raycon locates
+electron volume flux. Loaders use the mapped volume and Raycon locates
 absorption midpoints in the same geometry. The torus volume between the walls
 is `kappa*tau^2*(r_outer^2*R_center_outer−r_inner^2*R_center_inner)/2`.
 
