@@ -234,21 +234,8 @@ function spectral(N, alpha, spitzer)
             options...,
             reference_temperature = REFERENCE,
         ) : FieldAlignedFluxLimitedConductingElectrons(GAMMA; options...)
-    quotient = H._conduction_quotient!(zeros(Q, g.n), pe, n, g)
-    source = zeros(Q, g.n)
-    work = H._conduction_storage(g, closure)
-    report = H._flux_limited_conduction!(
-        source,
-        quotient,
-        one(Q),
-        closure,
-        pe,
-        B,
-        work,
-        g;
-        budget = true,
-    )
-    @assert iszero(sum(source))
+    report = H._conduction_budget(closure, pe, n, B, g)
+    @assert iszero(report.total)
     @assert 0 < report.max_prepared_cap_fraction_squared < 1
     points = map(x -> spectral_point(x, alpha, spitzer), nodes)
     fraction = maximum(p -> p.ratio / (1 + p.ratio), points)
@@ -260,7 +247,7 @@ function spectral(N, alpha, spitzer)
         end
     end
     exact = rate(true)
-    entropy = Float64(report.entropy_bracket) / N
+    entropy = Float64(report.entropy) / N
     error = (entropy = abs(entropy / exact - 1),)
     control = abs(entropy / rate(false) - 1)
     println((; spectral = N, alpha, spitzer, entropy, exact, error, control, fraction, cap_error))

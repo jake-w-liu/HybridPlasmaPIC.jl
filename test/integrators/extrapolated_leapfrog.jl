@@ -540,7 +540,7 @@ end
         "violates the strict pure-diffusion RK4 bound" => advance(CONDUCTING, 0.5),
         "violates the strict pure-diffusion RK4 bound" => advance(LIMITED, 0.5),
         "conduction requires the actual RK substep" =>
-            () -> H._validate_conduction_stage(st, nothing, [Q(1)], LIMITED),
+            () -> H._validate_conduction_stage(st, nothing, st.fields.pe, LIMITED),
         "gyrotropic RK4 requires a positive resolved substep" => gyrotropic(0.0),
         "require a face flux-limited closure" => () -> face_flux_conduction_diagnostics(st),
     )
@@ -550,9 +550,8 @@ end
     weighted(ions, weight) =
         ParticleSet{1,Float64}(ions.x, ions.v, weight, ions.id, ions.tag, 1.0, 1.0)
     function share_scratch!(work)
-        (; odd, channel, heat, cap_remaining) = work.conduction
-        work.conduction =
-            H._FluxLimitedConductionWorkspace{1}(odd, odd, channel, heat, cap_remaining)
+        (; odd, rate) = work.conduction
+        work.conduction = H._SpectralConductionWorkspace{1,Float64}(odd, odd, rate)
     end
     # Each function changes the stepper, its workspace or the ions and returns the ions.
     cases = (
@@ -570,8 +569,10 @@ end
             (st, work, ions) -> (st.work = work.Eforce[1]; ions),
         "transport force must not alias particle storage" =>
             (_, work, ions) -> weighted(ions, work.Eforce[1]),
-        "conduction scratch must not alias electron quotient" =>
-            (_, work, ions) -> (work.quotient = work.conduction.heat; ions),
+        "conduction scratch must have independent storage" =>
+            (st, work, ions) -> (st.fn = work.conduction.odd[1]; ions),
+        "conduction scratch must not alias particles" =>
+            (_, work, ions) -> weighted(ions, work.conduction.nyquist[1]),
         "conduction scratch roles must be independent" =>
             (_, work, ions) -> (share_scratch!(work); ions),
     )

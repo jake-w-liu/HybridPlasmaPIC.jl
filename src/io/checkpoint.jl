@@ -371,7 +371,9 @@ end
 # Version of the TransportElectrons payload meaning (carried ion force E_force
 # with constant dissipative transport). It is required; old payloads carry no force.
 const _TRANSPORT_POLICY_VERSION = 1
-# Original pressure/density quotient preparation and projected conduction.
+# Conduction starts from the deviation of the temperature along each axis, rounded once, and
+# removes the mean heat of all cells.
+const _CONDUCTION_PREPARATION = :rounded_axis_deviation_global_mean
 const _CONDUCTION_POLICY_VERSION = 2
 const _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION = 3
 const _FLUX_LIMITED_CONDUCTION_POLICY_VERSION = 4
@@ -1005,26 +1007,28 @@ function _pressure_checkpoint_state(st::HybridStepper, closure::EvolvingCGLElect
     )
 end
 _conduction_checkpoint_state(::ElectronClosure) = NamedTuple()
-_conduction_checkpoint_state(::ConductingElectrons) =
-    (conduction_policy_version = _CONDUCTION_POLICY_VERSION,)
+_conduction_checkpoint_state(::ConductingElectrons) = (
+    conduction_policy_version = _CONDUCTION_POLICY_VERSION,
+    conduction_preparation = _CONDUCTION_PREPARATION,
+)
 _conduction_checkpoint_state(::FieldAlignedConductingElectrons) = (
     conduction_policy_version = _FIELD_ALIGNED_CONDUCTION_POLICY_VERSION,
     conduction_operator = :odd_tensor_diagonal_nyquist,
     conduction_direction = :original_Q_nonzero_projector,
-    conduction_preparation = :two_term_axis_null_gradient_flux,
+    conduction_preparation = _CONDUCTION_PREPARATION,
 )
 _conduction_checkpoint_state(::FluxLimitedConductingElectrons) = (
     conduction_policy_version = _FLUX_LIMITED_CONDUCTION_POLICY_VERSION,
     conduction_operator = :odd_joint_diagonal_nyquist,
     conduction_saturation = :harmonic_cm77_original_factors,
-    conduction_preparation = :two_term_axis_null_gradient_flux,
+    conduction_preparation = _CONDUCTION_PREPARATION,
     conduction_admission = :prepared_vector_cap_projected_entropy,
 )
 const _FIELD_ALIGNED_FLUX_TAGS = (
     conduction_operator = :odd_tensor_diagonal_nyquist,
     conduction_direction = :original_Q_nonzero_B3_projector,
     conduction_saturation = :harmonic_cm77_full_spatial_tensor,
-    conduction_preparation = :two_term_axis_null_gradient_flux,
+    conduction_preparation = _CONDUCTION_PREPARATION,
     conduction_admission = :prepared_vector_cap_projected_entropy,
 )
 _conduction_checkpoint_state(::FieldAlignedFluxLimitedConductingElectrons) = merge(

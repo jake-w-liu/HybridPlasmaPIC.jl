@@ -170,13 +170,10 @@ function _pencil_aligned_nyquist_cells!(channel, magnetic, heat, d)
     for I in eachindex(channel)
         direction, sample = ntuple(j -> magnetic[j][I], Val(3)), channel[I]
         channel[I] = _pencil_represented(T, nearest, _PENCIL_ALIGNED_RANGE) do number
-            coefficient = HybridPlasmaPIC._field_aligned_diagonal(
-                number(direction[d]),
-                HybridPlasmaPIC._formula_dot(number, direction, direction),
-                number(across),
-                number(difference),
-            )
-            coefficient * number(sample)
+            component = number(direction[d])
+            square = HybridPlasmaPIC._formula_dot(number, direction, direction)
+            along = number(difference) * (component * component) / square
+            (number(across) + along) * number(sample)
         end
     end
     return nothing

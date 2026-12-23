@@ -196,13 +196,7 @@ mutable struct _ImplicitHybridWorkspace{D,T}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
     const conductivity::T
     const external_pressure_profile::Union{Nothing,Array{Rational{BigInt},D}}
-    const conduction_quotient::Union{Nothing,Array{Rational{BigInt},D}}
-    const exact_pressure_rate::Union{Nothing,Array{Rational{BigInt},D}}
-    const conduction_work::Union{
-        Nothing,
-        _FieldAlignedConductionWorkspace{D},
-        _FluxLimitedConductionWorkspace{D},
-    }
+    const conduction::Union{Nothing,_SpectralConductionWorkspace{D,T}}
     const gyrotropic::Union{Nothing,_ImplicitHybridGyrotropicWorkspace{D,T}}
     old::HybridFields{D,T}
     midpoint::HybridFields{D,T}
@@ -479,10 +473,10 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             (
                 model = merge(model_signature, (heat_closure = closure,)),
                 pressure_policy = :represented_ohmic_flux_limited_midpoint_v1,
-                conduction_policy = :original_quotient_stage_flux_cap_odd_and_nyquist_v1,
+                conduction_policy = :stage_flux_cap_odd_and_nyquist_global_mean_v2,
             ),
         )
-        if st.work.advection !== nothing && st.work.conduction_quotient !== nothing
+        if st.work.advection !== nothing && st.work.conduction !== nothing
             result = merge(
                 result,
                 (preconditioner = :accepted_midpoint_classical_conductivity_upper_v1,),
@@ -506,10 +500,10 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             (
                 model = conducting_model,
                 pressure_policy = :represented_ohmic_field_aligned_conduction_midpoint_v1,
-                conduction_policy = :original_quotient_stage_direction_odd_and_nyquist_v1,
+                conduction_policy = :stage_direction_odd_and_nyquist_global_mean_v2,
             ),
         )
-        if st.work.advection !== nothing && st.work.conduction_quotient !== nothing
+        if st.work.advection !== nothing && st.work.conduction !== nothing
             result = merge(
                 result,
                 (preconditioner = :accepted_midpoint_cell_mean_hall_advection_max_conduction_v1,),
@@ -533,10 +527,10 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         (
             model = conducting_model,
             pressure_policy = :represented_ohmic_isotropic_conduction_midpoint_v1,
-            conduction_policy = :original_quotient_full_laplacian_line_mean_v2,
+            conduction_policy = :full_laplacian_global_mean_v3,
         ),
     )
-    if st.work.advection !== nothing && st.work.conduction_quotient !== nothing
+    if st.work.advection !== nothing && st.work.conduction !== nothing
         result = merge(
             result,
             (preconditioner = :accepted_midpoint_cell_mean_hall_advection_conduction_v1,),
@@ -788,10 +782,8 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         (w.chain === nothing ? () : (w.chain,))...,
         (_implicit_hybrid_preconditioned(w) ? (w.solver.p,) : ())...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
-        (w.conduction_quotient === nothing ? () : (w.conduction_quotient,))...,
-        (w.exact_pressure_rate === nothing ? () : (w.exact_pressure_rate,))...,
         (w.external_pressure_profile === nothing ? () : (w.external_pressure_profile,))...,
-        _conduction_arrays(w.conduction_work)...,
+        _conduction_arrays(w.conduction)...,
         _implicit_hybrid_gyrotropic_arrays(w.gyrotropic)...,
         _implicit_hybrid_field_arrays(w.old)...,
         _implicit_hybrid_field_arrays(w.midpoint)...,
@@ -883,23 +875,11 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     closure = st.model.closure
     _implicit_hybrid_heat_storage(st.external_heat, w.external_pressure_profile, g)
     κ = _electron_conductivity(closure, T)
-    active_conduction = !iszero(κ)
-    isequal(w.conductivity, κ) &&
-        active_conduction == (w.conduction_quotient !== nothing) &&
-        active_conduction == (w.exact_pressure_rate !== nothing) ||
+    isequal(w.conductivity, κ) && iszero(κ) == (w.conduction === nothing) ||
         throw(ArgumentError("implicit hybrid conduction scratch disagrees with its closure"))
-    if w.conduction_quotient !== nothing
-        _require_conduction_quotient(w.conduction_quotient, g)
-        _require_conduction_quotient(w.exact_pressure_rate, g)
-        SpectralOperators._laplacian_gain(g.kfull)
-    end
-    active_flux = active_conduction && closure isa _FluxLimitedTransportClosure
-    active_aligned = _implicit_hybrid_unequal_conductivities(closure, T)
-    active_flux == (w.conduction_work isa _FluxLimitedConductionWorkspace) &&
-        active_aligned == (w.conduction_work isa _FieldAlignedConductionWorkspace) ||
-        throw(ArgumentError("implicit hybrid flux scratch disagrees with its closure"))
-    all(a -> size(a) == g.n, _conduction_arrays(w.conduction_work)) ||
-        throw(DimensionMismatch("implicit hybrid flux work dimensions differ"))
+    iszero(κ) || SpectralOperators._laplacian_gain(g.kfull)
+    all(a -> size(a) == g.n, _conduction_arrays(w.conduction)) ||
+        throw(DimensionMismatch("implicit hybrid conduction work dimensions differ"))
     n = length(w.z)
     hall = w.hall
     if hall !== nothing
@@ -1059,16 +1039,6 @@ function _implicit_hybrid_solver(::Type{T}, n, memory; right_preconditioned::Boo
     return s
 end
 
-_implicit_hybrid_unequal_conductivities(::ElectronClosure, ::Type) = false
-
-function _implicit_hybrid_unequal_conductivities(
-    closure::FieldAlignedConductingElectrons,
-    ::Type{T},
-) where {T}
-    parallel, perpendicular = _field_aligned_conductivities(closure, T)
-    return parallel != perpendicular
-end
-
 function _implicit_hybrid_workspace(
     g::FourierGrid{D,T},
     particles,
@@ -1105,14 +1075,6 @@ function _implicit_hybrid_workspace(
         nothing
     end
     conductivity = _electron_conductivity(closure, T)
-    conduction_work = if closure isa _FluxLimitedTransportClosure && !iszero(conductivity)
-        _conduction_storage(g, closure)
-    elseif _implicit_hybrid_unequal_conductivities(closure, T)
-        _field_aligned_storage(g, closure)
-    else
-        nothing
-    end
-    exact_work() = iszero(conductivity) ? nothing : zeros(Rational{BigInt}, g.n)
     return _ImplicitHybridWorkspace(
         hall,
         advection,
@@ -1120,9 +1082,7 @@ function _implicit_hybrid_workspace(
         ohmic ? vector() : nothing,
         conductivity,
         profiled_heat ? zeros(Rational{BigInt}, g.n) : nothing,
-        exact_work(),
-        exact_work(),
-        conduction_work,
+        iszero(conductivity) ? nothing : _conduction_storage(g, closure),
         _implicit_hybrid_gyrotropic_workspace(g, closure),
         HybridFields{D,T}(g.n; anisotropic),
         HybridFields{D,T}(g.n; anisotropic),
@@ -1535,11 +1495,11 @@ function _implicit_hybrid_residual!(
         all(a -> all(isfinite, a), w.electron_velocity) ||
             throw(_ImplicitHybridTrialError(:electron_velocity_range))
         gamma = T(st.model.closure.γ)
-        quotient = w.conduction_quotient
+        conduction = w.conduction
         # A rate that overflows is an invalid argument there, but here it ends only this trial.
-        reason = quotient === nothing ? :pressure_rate_range : :conductive_pressure_rate
+        reason = conduction === nothing ? :pressure_rate_range : :conductive_pressure_rate
         try
-            if quotient === nothing
+            if conduction === nothing
                 active, derivative_risk = _prepare_scalar_pressure_rhs!(
                     w.pressure_rate,
                     w.midpoint.pe,
@@ -1567,7 +1527,14 @@ function _implicit_hybrid_residual!(
                     derivative_risk,
                 )
             else
-                _conduction_quotient!(quotient, w.midpoint.pe, w.midpoint.n, g)
+                heat = _conduction_heat!(
+                    conduction,
+                    st.model.closure,
+                    w.midpoint.pe,
+                    w.midpoint.n,
+                    w.midpoint.B,
+                    g,
+                )
                 _complete_transport_pressure_rhs!(
                     w.pressure_rate,
                     w.midpoint.pe,
@@ -1578,12 +1545,8 @@ function _implicit_hybrid_residual!(
                     zero(T),
                     g;
                     context = "implicit hybrid conductive pressure rate",
-                    κ = w.conductivity,
-                    quotient,
-                    closure = w.conduction_work === nothing ? nothing : st.model.closure,
-                    B = w.midpoint.B,
-                    conduction_work = w.conduction_work,
-                    exact_work = w.exact_pressure_rate,
+                    heat,
+                    rate = conduction.rate,
                 )
             end
         catch err
@@ -1950,7 +1913,7 @@ function _implicit_hybrid_endpoint!(st::ImplicitHybridStepper{D,T}) where {D,T}
             end
         end
     end
-    if w.conduction_work !== nothing
+    if w.conduction !== nothing
         try
             _validate_flux_pressure(w.endpoint.pe, st.model.closure)
         catch err
@@ -2402,9 +2365,10 @@ function _implicit_hybrid_resolution_log_rate(st::ImplicitHybridStepper{D,T}) wh
         all(isfinite, full_k) ||
             throw(ArgumentError("implicit hybrid full Fourier symbols must be finite"))
         log_κ = log(Float64(κ))
-        if closure isa _FluxLimitedTransportClosure && _flux_spitzer(closure)
+        reference = _spitzer_reference(closure)
+        if reference !== nothing
             log_theta = log(Float64(maximum(f.pe))) - log_n
-            log_reference = log(Float64(closure.reference_temperature))
+            log_reference = log(Float64(reference))
             log_κ += 2.5 * (log_theta - log_reference)
         end
         log(Float64(_pressure_heat_gamma(T(closure.γ)))) +

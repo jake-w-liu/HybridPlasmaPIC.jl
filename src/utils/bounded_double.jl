@@ -175,3 +175,9 @@ end
     low, high = upward(root[1], root[2] - bound), upward(root[1], root[2] + bound)
     return low == high ? unit * Float64(low) : NaN
 end
+
+# The same root within a formula, for each kind of numbers.
+@inline _formula_root_up(::_BoundedNumber, ::Type{T}, x) where {T} =
+    _bounded(_bounded_root_up(T, x))
+_formula_root_up(::_ExactNumber, ::Type{T}, x) where {T} =
+    iszero(x) ? x : _scaled_positive_rational_root(T, x, RoundUp)

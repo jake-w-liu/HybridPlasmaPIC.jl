@@ -30,7 +30,7 @@
 # closures use `nothing`, so their hot path carries no extra array storage.
 # `Eforce` is the transport-owned carried ion force and `saved_Eforce` its
 # rollback copy; both are `nothing` (zero storage) for EvolvingElectrons.
-mutable struct _PressureEvolutionWorkspace{D,T,F,C,A,G}
+mutable struct _PressureEvolutionWorkspace{D,T,F,A,G}
     ue::NTuple{3,Array{T,D}}
     divue::Array{T,D}
     kp::NTuple{4,Array{T,D}}
@@ -41,7 +41,6 @@ mutable struct _PressureEvolutionWorkspace{D,T,F,C,A,G}
     clock::Tuple{T,Int,T}
     Eforce::F
     saved_Eforce::F
-    quotient::C
     conduction::A
     gyrotropic::G
 end
@@ -50,27 +49,12 @@ _transport_force_storage(::FourierGrid, ::ElectronClosure) = nothing
 _transport_force_storage(g::FourierGrid{D,T}, ::_ScalarTransportClosure) where {D,T} =
     ntuple(_ -> zeros(T, g.n), 3)
 
-_conduction_quotient_storage(::FourierGrid, ::ElectronClosure) = nothing
-_conduction_quotient_storage(g::FourierGrid, ::ConductingElectrons) = zeros(Rational{BigInt}, g.n)
-_conduction_quotient_storage(
-    g::FourierGrid,
-    ::Union{FieldAlignedConductingElectrons,_FluxLimitedTransportClosure},
-) = zeros(Rational{BigInt}, g.n)
-
 function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
     _evolves_pressure(closure) || return nothing
     force = _transport_force_storage(g, closure)
-    quotient = _conduction_quotient_storage(g, closure)
     conduction = _conduction_storage(g, closure)
     gyrotropic = _gyrotropic_workspace(g, closure)
-    return _PressureEvolutionWorkspace{
-        D,
-        T,
-        typeof(force),
-        typeof(quotient),
-        typeof(conduction),
-        typeof(gyrotropic),
-    }(
+    return _PressureEvolutionWorkspace{D,T,typeof(force),typeof(conduction),typeof(gyrotropic)}(
         ntuple(_ -> zeros(T, g.n), 3),
         zeros(T, g.n),
         ntuple(_ -> zeros(T, g.n), 4),
@@ -81,7 +65,6 @@ function _pressure_workspace(g::FourierGrid{D,T}, closure, count) where {D,T}
         (zero(T), 0, zero(T)),
         force,
         _transport_force_storage(g, closure),
-        quotient,
         conduction,
         gyrotropic,
     )
@@ -102,11 +85,10 @@ or [`FaceFluxLimitedConductingElectrons`](@ref), also set finite nonnegative pre
 in `stepper.fields.pe`; initialization preserves it. Algebraic closures compute
 pressure from their constitutive law. Scalar transport closures additionally
 allocate the carried ion force and its rollback copy (six grid arrays).
-Conducting closures also own a derived exact pressure/density quotient grid.
-Field-aligned conduction adds a norm grid and D gradient grids. Flux limiting
-uses 2D channel grids, a transformed row, a heat-source grid and a cap grid.
-Face flux limiting reuses exact nodal and face work arrays and retains the
-work and entropy history of accepted steps. The arrays are derived scratch.
+The conducting closures with Fourier derivatives add 2D grids for the heat flux and
+one grid for the pressure rate before its rounding. Face flux limiting reuses exact
+nodal and face work arrays and retains the work and entropy history of accepted
+steps. The arrays are derived scratch.
 """
 mutable struct HybridStepper{D,T,SH<:ShapeFunction,M<:HybridModel,W}
     g::FourierGrid{D,T}
@@ -218,18 +200,18 @@ function _validate_frozen_conduction_substep(h::T, γ::T, κ, nmin, g) where {T}
     return nothing
 end
 
-_validate_conduction_stage(st, h, quotient, ::ElectronClosure) = nothing
+_validate_conduction_stage(st, h, pressure, ::ElectronClosure) = nothing
 _rk_conductivity(closure::ElectronClosure, ::Type{T}) where {T} = _electron_conductivity(closure, T)
 _rk_conductivity(::_FaceFluxTransportClosure, ::Type{T}) where {T} = zero(T)
 
 function _validate_conduction_stage(
     st::HybridStepper{D,T},
     h,
-    quotient,
+    pressure,
     c::_FluxLimitedTransportClosure,
 ) where {D,T}
     h isa T || throw(ArgumentError("active flux-limited conduction requires the actual RK substep"))
-    κ = _flux_conductivity_upper(c, maximum(quotient), T)
+    κ = _flux_conductivity_upper(c, last(_temperature_extrema(pressure, st.fn)), T)
     return _validate_frozen_conduction_substep(h, T(c.γ), κ, minimum(st.fn), st.g)
 end
 
@@ -378,20 +360,14 @@ function _validate_pressure_storage(st::HybridStepper, ps)
             throw(ArgumentError("evolving pressure must not alias particle storage"))
     end
     _validate_transport_force_storage(st, ps, w.Eforce)
-    _validate_conduction_quotient_storage(st, ps, w.quotient)
     _validate_conduction_storage(st, ps, w.conduction)
     return nothing
 end
 
-_validate_conduction_storage(st, ps, ::Nothing) = nothing
 function _validate_conduction_storage(st, ps, work)
     arrays = _conduction_arrays(work)
     for (i, a) in enumerate(arrays)
-        # The same exact-grid role has the complete field/particle/FFT scan.
-        _validate_conduction_quotient_storage(st, ps, a)
-        st.pressure_work.quotient !== nothing &&
-            _particle_arrays_mightalias(a, st.pressure_work.quotient) &&
-            throw(ArgumentError("conduction scratch must not alias electron quotient"))
+        _validate_conduction_array(st, ps, a)
         for j = 1:(i-1)
             _particle_arrays_mightalias(a, arrays[j]) &&
                 throw(ArgumentError("conduction scratch roles must be independent"))
@@ -400,10 +376,13 @@ function _validate_conduction_storage(st, ps, work)
     return nothing
 end
 
-_validate_conduction_quotient_storage(st::HybridStepper, ps, ::Nothing) = nothing
-function _validate_conduction_quotient_storage(st::HybridStepper, ps, quotient)
+function _validate_conduction_array(st::HybridStepper, ps, scratch_grid)
     f, w, g = st.fields, st.pressure_work, st.g
-    _require_conduction_quotient(quotient, g)
+    size(scratch_grid) == g.n || throw(
+        DimensionMismatch(
+            "conduction scratch size $(size(scratch_grid)) does not match grid size $(g.n)",
+        ),
+    )
     grids = (
         f.n,
         f.ui...,
@@ -460,14 +439,14 @@ function _validate_conduction_quotient_storage(st::HybridStepper, ps, quotient)
         g.midx...,
     )
     for a in (grids..., scratch...)
-        _particle_arrays_mightalias(quotient, a) &&
-            throw(ArgumentError("electron quotient scratch must have independent storage"))
+        _particle_arrays_mightalias(scratch_grid, a) &&
+            throw(ArgumentError("conduction scratch must have independent storage"))
     end
     for population in _pressure_populations(ps),
         a in (population.x..., population.v..., population.weight, population.id, population.tag)
 
-        _particle_arrays_mightalias(quotient, a) &&
-            throw(ArgumentError("electron quotient scratch must not alias particles"))
+        _particle_arrays_mightalias(scratch_grid, a) &&
+            throw(ArgumentError("conduction scratch must not alias particles"))
     end
     return nothing
 end
@@ -497,14 +476,6 @@ function _validate_transport_force_storage(
     for (i, a) in enumerate(carried), j = 1:(i-1)
         _particle_arrays_mightalias(a, carried[j]) &&
             throw(ArgumentError("transport force arrays must have independent storage"))
-    end
-    # A wrapper can supply its outer rollback force here. Active stages reuse
-    # quotient scratch, so that snapshot must be independent of it too.
-    if w.quotient !== nothing
-        for a in carried
-            _particle_arrays_mightalias(a, w.quotient) &&
-                throw(ArgumentError("transport force must not alias electron quotient scratch"))
-        end
     end
     for b in _conduction_arrays(w.conduction), a in carried
         _particle_arrays_mightalias(a, b) &&
@@ -1112,16 +1083,17 @@ function _bpressure_rhs!(
         source = _ohm_original_source(st.fui, Btrial, f.J, f.gradp, f.ninv, T(st.model.η), g)
     end
     electron_velocity!(w.ue, st.fui, f.J, st.fn; nfloor = T(st.model.nfloor))
-    κ = _rk_conductivity(st.model.closure, T)
-    if !iszero(κ)
-        _conduction_quotient!(w.quotient, ptrial, st.fn, g)
-        _validate_conduction_stage(st, h, w.quotient, st.model.closure)
+    heat = if iszero(_rk_conductivity(st.model.closure, T))
+        nothing
+    else
+        _validate_conduction_stage(st, h, ptrial, st.model.closure)
+        _conduction_heat!(w.conduction, st.model.closure, ptrial, st.fn, Btrial, g)
     end
     if _transports_electrons(st.model.closure) && !iszero(T(st.model.ηH))
-        return _transport_hyperpressure_rhs!(outB, outp, Btrial, ptrial, st, g; κ)
+        return _transport_hyperpressure_rhs!(outB, outp, Btrial, ptrial, st, g, heat)
     end
     γ, η = T(st.model.closure.γ), T(st.model.η)
-    if !iszero(κ)
+    if heat !== nothing
         iszero(η) || _add_ohmic_field!(st.Escr, st.Escr, f.J, η)
         _complete_transport_pressure_rhs!(
             outp,
@@ -1132,11 +1104,8 @@ function _bpressure_rhs!(
             η,
             zero(T),
             g;
-            κ,
-            quotient = w.quotient,
-            closure = st.model.closure,
-            B = Btrial,
-            conduction_work = w.conduction,
+            heat,
+            rate = w.conduction.rate,
         )
     else
         active, derivative_risk =
@@ -1222,41 +1191,55 @@ function _transport_hyperpressure_rhs!(
     Btrial,
     ptrial,
     st,
-    g::FourierGrid{D,T};
-    κ::T = zero(T),
+    g::FourierGrid{D,T},
+    heat,
 ) where {D,T}
     f, w, model = st.fields, st.pressure_work, st.model
     η, ηH, γ = T(model.η), T(model.ηH), T(model.closure.γ)
-    if !iszero(κ)
-        _add_complete_transport_field!(st.Escr, st.Escr, f.J, f.lapJ, η, ηH, g)
-        _complete_transport_stage_rhs!(outB, outp, Btrial, ptrial, st, g; κ)
-        return nothing
-    end
     current_active = any(_transport_input_stats(a).varies for a in f.J)
     gains = _transport_derivative_gains(g)
     cold = _transport_stage_range_risk(st, ptrial, g, gains)
     pressure_active, magnetic_active = current_active, false
     if !cold
         magnetic_active = _transport_faraday_sources_active(st.Escr, f.J, η, ηH, g)
-        divergence!(w.divue, w.ue, g)
-        pressure_active = _transport_pressure_rhs_with_activity!(
-            outp,
-            ptrial,
-            w.ue,
-            f.gradp,
-            w.divue,
-            γ,
-            f.J,
-            η,
-            current_active,
-            Val(D),
-        )
+        if heat === nothing
+            divergence!(w.divue, w.ue, g)
+            pressure_active = _transport_pressure_rhs_with_activity!(
+                outp,
+                ptrial,
+                w.ue,
+                f.gradp,
+                w.divue,
+                γ,
+                f.J,
+                η,
+                current_active,
+                Val(D),
+            )
+        end
     end
     receipt = _add_complete_transport_field!(st.Escr, st.Escr, f.J, f.lapJ, η, ηH, g)
     cold |= receipt.cold
     if !cold
-        iszero(η) || _add_ohmic_pressure_heating!(outp, f.J, γ, η)
-        cold = !_add_represented_hyperresistive_heating!(outp, f.J, f.gradp, w.divue, γ, ηH, g)
+        if heat === nothing
+            iszero(η) || _add_ohmic_pressure_heating!(outp, f.J, γ, η)
+            cold = !_add_represented_hyperresistive_heating!(outp, f.J, f.gradp, w.divue, γ, ηH, g)
+        else
+            # The complete rate contains every source and needs no check of its range.
+            pressure_active = false
+            _complete_transport_pressure_rhs!(
+                outp,
+                ptrial,
+                w.ue,
+                f.J,
+                γ,
+                η,
+                ηH,
+                g;
+                heat,
+                rate = w.conduction.rate,
+            )
+        end
         if !cold
             faraday_rhs!(outB, st.Escr, g)
             cold = _transport_rate_range_risk(
@@ -1271,7 +1254,7 @@ function _transport_hyperpressure_rhs!(
         end
     end
     if cold
-        _complete_transport_stage_rhs!(outB, outp, Btrial, ptrial, st, g)
+        _complete_transport_stage_rhs!(outB, outp, Btrial, ptrial, st, g, heat)
     end
     _validate_pressure_finite(outp, "evolving-pressure rate")
     for component in outB
@@ -1286,8 +1269,8 @@ end
     Btrial,
     ptrial,
     st,
-    g::FourierGrid{D,T};
-    κ::T = zero(T),
+    g::FourierGrid{D,T},
+    heat,
 ) where {D,T}
     f, w, model = st.fields, st.pressure_work, st.model
     ideal = ntuple(_ -> similar(ptrial), 3)
@@ -1305,11 +1288,7 @@ end
         T(model.η),
         T(model.ηH),
         g;
-        κ,
-        quotient = w.quotient,
-        closure = model.closure,
-        B = Btrial,
-        conduction_work = w.conduction,
+        heat,
     )
     _complete_transport_faraday_rhs!(outB, ideal, f.J, T(model.η), T(model.ηH), g)
     return nothing

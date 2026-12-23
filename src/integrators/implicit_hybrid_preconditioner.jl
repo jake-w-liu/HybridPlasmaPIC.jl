@@ -121,12 +121,12 @@ function _implicit_hybrid_advection_inverse(
     guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
     ohmic = half * Q(T(st.model.η))
     closure = st.model.closure
-    quotient = w.conduction_quotient
-    conduction = if quotient === nothing
+    conduction = if w.conduction === nothing
         zero(Rational{BigInt})
     else
         conductivity = if closure isa _FluxLimitedTransportClosure
-            _flux_conductivity_upper(closure, maximum(quotient), T)
+            hottest = last(_temperature_extrema(midpoint.pe, midpoint.n))
+            _flux_conductivity_upper(closure, hottest, T)
         else
             Q(w.conductivity)
         end

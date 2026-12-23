@@ -400,10 +400,11 @@ end
 
 Instantaneous field-aligned or flux-limited conduction budget at the current integer-time
 pressure and B, using a private fresh deposition of the supplied ions. Returns
-exact rational integrals of the computed, unrounded conduction source, prepared
-channel dissipation and measured adjoint defect. This is neither the last RK
-stage's history nor the rounded complete pressure source. FFTW and the two
-preparations can produce a nonzero defect. Public state and RNG are unchanged;
+rational integrals of the conduction source of a stage, the dissipation by its
+heat flux and the measured adjoint defect. A term with a divisor enters its sum
+with about 100 bits. This is neither the last RK stage's history nor the rounded
+complete pressure source. The rounding of the flux and of the Fourier transforms
+can produce a nonzero defect. Public state and RNG are unchanged;
 the grid's usual nonconcurrent FFT scratch contract still applies. Flux-limited
 diagnostics also return the positive-temperature entropy rate and its defects,
 the constitutive and prepared squared cap fractions, and the entropy domain.
@@ -436,96 +437,38 @@ function electron_conduction_diagnostics(
     return _electron_conduction_budget(st, density, closure, g)
 end
 
-function _electron_conduction_budget(
-    st,
-    density,
-    closure::FieldAlignedConductingElectrons,
-    g::FourierGrid{D,T},
-) where {D,T}
-    Q = Rational{BigInt}
-    source = zeros(Q, g.n)
-    quotient = zeros(Q, g.n)
-    coefficient = _exact_rational(_pressure_heat_gamma(T(closure.γ)))
-    dissipation = zero(Q)
-    if !iszero(_electron_conductivity(closure, T))
-        _conduction_quotient!(quotient, st.fields.pe, density, g)
-        dissipation = _field_aligned_conduction!(
-            source,
-            quotient,
-            coefficient,
-            closure,
-            st.fields.B,
-            _field_aligned_storage(g, closure),
-            g;
-            budget = true,
-        )
-    end
+function _electron_conduction_budget(st, density, closure, g::FourierGrid{D,T}) where {D,T}
+    budget = _conduction_budget(closure, st.fields.pe, density, st.fields.B, g)
+    # The heat enters the pressure with the factor gamma - 1.
+    internal = _exact_rational(_pressure_heat_gamma(T(closure.γ)))
     volume = prod(_exact_rational, g.dx)
-    variance_rate = volume * sum(I -> quotient[I] * source[I], eachindex(source))
-    channel_dissipation = volume * dissipation
-    return (
+    variance_rate = volume * internal * budget.variance
+    channel_dissipation = volume * budget.dissipation
+    report = (
         scope = :instantaneous,
         time = st.time[],
         step = st.step[],
         pressure_time_offset = zero(T),
         magnetic_time_offset = zero(T),
-        internal_energy_rate = volume * sum(source) / (_exact_rational(T(closure.γ)) - 1),
+        internal_energy_rate = volume * budget.total,
         variance_rate = variance_rate,
         channel_dissipation = channel_dissipation,
-        adjoint_defect = variance_rate + coefficient * channel_dissipation,
+        adjoint_defect = variance_rate + internal * channel_dissipation,
     )
-end
-
-function _electron_conduction_budget(
-    st,
-    density,
-    closure::_FluxLimitedTransportClosure,
-    g::FourierGrid{D,T},
-) where {D,T}
-    pe = st.fields.pe
-    coefficient = _exact_rational(_pressure_heat_gamma(T(closure.γ)))
-    volume = prod(_exact_rational, g.dx)
-    gminus = _exact_rational(T(closure.γ)) - 1
-    Q = Rational{BigInt}
-    source = zeros(Q, g.n)
-    quotient = zeros(Q, g.n)
-    # Both stages and diagnostics preserve the transport reduction at kappa=0.
-    if _flux_limited_active(closure)
-        _conduction_quotient!(quotient, pe, density, g)
-    end
-    report = _flux_limited_conduction!(
-        source,
-        quotient,
-        coefficient,
-        closure,
-        pe,
-        st.fields.B,
-        _conduction_storage(g, closure),
-        g;
-        budget = true,
-    )
-    variance_rate = volume * sum(I -> quotient[I] * source[I], eachindex(source))
-    channel_dissipation = volume * report.dissipation
-    entropy_scale = volume * coefficient / gminus
-    return (
-        scope = :instantaneous,
-        time = st.time[],
-        step = st.step[],
-        pressure_time_offset = zero(T),
-        magnetic_time_offset = zero(T),
-        internal_energy_rate = volume * sum(source) / gminus,
-        variance_rate = variance_rate,
-        channel_dissipation = channel_dissipation,
-        adjoint_defect = variance_rate + coefficient * channel_dissipation,
-        entropy_domain = report.entropy_domain,
-        entropy_rate = entropy_scale * report.entropy_bracket,
-        entropy_target = entropy_scale * report.entropy_target,
-        entropy_chain_defect = entropy_scale *
-                               (report.entropy_adjoint_target - report.entropy_target),
-        entropy_adjoint_defect = entropy_scale *
-                                 (report.entropy_bracket - report.entropy_adjoint_target),
-        max_constitutive_cap_fraction_squared = report.max_constitutive_cap_fraction_squared,
-        max_prepared_cap_fraction_squared = report.max_prepared_cap_fraction_squared,
+    closure isa _FluxLimitedTransportClosure || return report
+    return merge(
+        report,
+        (
+            entropy_domain = !_flux_limited_active(closure) ? :inactive :
+                             all(iszero, st.fields.pe) ? :cold : :positive,
+            entropy_rate = volume * budget.entropy,
+            entropy_target = volume * budget.entropy_target,
+            entropy_chain_defect = volume *
+                                   (budget.entropy_adjoint_target - budget.entropy_target),
+            entropy_adjoint_defect = volume * (budget.entropy - budget.entropy_adjoint_target),
+            max_constitutive_cap_fraction_squared = budget.max_constitutive_cap_fraction_squared,
+            max_prepared_cap_fraction_squared = budget.max_prepared_cap_fraction_squared,
+        ),
     )
 end
 

@@ -115,8 +115,7 @@ include("models/hybrid_pic.jl")               # HybridModel + compute_moments!
 include("electrons/ohms_law.jl")
 include("fields/sheared_hybrid_operators.jl")
 include("electrons/energy_equation.jl")
-include("electrons/field_aligned_conduction.jl")
-include("electrons/flux_limited_conduction.jl")
+include("electrons/spectral_conduction.jl")
 include("electrons/face_flux_limited_conduction.jl")
 include("electrons/joint_face_flux_conduction.jl")
 

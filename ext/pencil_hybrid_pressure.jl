@@ -380,7 +380,7 @@ function _pencil_hybrid_pressure_magnetic(
     ::HybridPlasmaPIC.FieldAlignedConductingElectrons,
 )
     work.directional isa _PencilAlignedHeat || return nothing
-    return HybridPlasmaPIC._field_aligned_direction!(map(parent, B))
+    return HybridPlasmaPIC._validate_magnetic_direction(map(parent, B))
 end
 
 function _pencil_hybrid_pressure_magnetic(
@@ -416,17 +416,9 @@ function _pencil_temperature_identity(::Type{T}) where {T}
     return Q(floatmax(T)) / Q(nextfloat(zero(T))), zero(_PencilPressureQ)
 end
 
-function _pencil_temperature_extrema(pressure, density)
-    isempty(pressure) && return _pencil_temperature_identity(eltype(pressure))
-    low = high = firstindex(pressure)
-    for I in eachindex(pressure, density)
-        p, n = pressure[I], density[I]
-        HybridPlasmaPIC._quotient_less(p, n, pressure[low], density[low]) && (low = I)
-        HybridPlasmaPIC._quotient_less(pressure[high], density[high], p, n) && (high = I)
-    end
-    Q = HybridPlasmaPIC._exact_rational
-    return Q(pressure[low]) / Q(density[low]), Q(pressure[high]) / Q(density[high])
-end
+_pencil_temperature_extrema(pressure, density) =
+    isempty(pressure) ? _pencil_temperature_identity(eltype(pressure)) :
+    HybridPlasmaPIC._temperature_extrema(pressure, density)
 
 function _pencil_normalize_temperature!(normalized, pressure, density, center, factor)
     T, nearest = eltype(normalized), HybridPlasmaPIC._boris_accuracy_mode()

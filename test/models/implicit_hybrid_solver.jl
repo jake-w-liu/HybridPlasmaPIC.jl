@@ -398,7 +398,7 @@ end
     end
     stepped, ions = setup()
     advance!(stepped, ions)
-    small, exact = zeros(3, 3), zeros(Rational{BigInt}, 3, 3)
+    small = zeros(3, 3)
     scratch(st, _) = edit(st, :work; external_pressure_profile = zeros(Rational{BigInt}, CELLS))
     source(st) = st.external_heat
     # Before a step the state must be complete and consistent, and each private array must have
@@ -433,9 +433,9 @@ end
             "Fourier metadata dimensions" => (st, _) -> pop!(st.g.kvec[1]),
             "grid work dimensions" => (st, _) -> st.work.density_scratch = small,
             "conduction scratch" => (st, _) -> edit(st, :work; conductivity = 1.0),
-            "flux scratch" => (st, _) -> edit(st, :work; conduction_work = nothing),
-            "flux work dimensions" =>
-                (st, _) -> edit(st, :work, :conduction_work; channel = exact),
+            "conduction scratch" => (st, _) -> edit(st, :work; conduction = nothing),
+            "conduction work dimensions" =>
+                (st, _) -> edit(st, :work, :conduction; odd = (small, small)),
             "GMRES workspace dimensions" => (st, _) -> pop!(st.work.solver.c),
             "GMRES vector lengths" => (st, _) -> pop!(st.work.solver.x),
             "nonlinear vector dimensions" => (st, _) -> pop!(st.work.rhs),

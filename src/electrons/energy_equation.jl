@@ -258,11 +258,11 @@ function _add_pressure_heating_channel!(out::Array{T}, channel, factors) where {
     return out
 end
 
-# Classification follows the complete signed sum, never an individual channel.
-# Magnetic components use the returned flags jointly before norm rejection.
-function _publish_complete_rate!(out::Array{T}, exact, context) where {T}
+# Round the exact rates of the given cells once. The result tells whether any of them is nonzero
+# and whether any stays nonzero.
+function _publish_complete_rate!(out::Array{T}, exact, context, cells = eachindex(out)) where {T}
     nonzero, represented = false, false
-    for I in eachindex(out, exact)
+    for I in cells
         value = _from_exact(T, exact[I])
         _validate_pressure_finite((value,), context)
         nonzero |= !iszero(exact[I])
@@ -272,110 +272,9 @@ function _publish_complete_rate!(out::Array{T}, exact, context) where {T}
     return nonzero, represented
 end
 
-# Quotients are derived scratch, not a carried reservoir. Keep the original
-# stored p/n before removing an axis-null background or preparing FFT inputs.
-function _require_conduction_quotient(quotient, g::FourierGrid{D}) where {D}
-    quotient isa Array{Rational{BigInt},D} ||
-        throw(ArgumentError("active conduction requires exact quotient storage"))
-    size(quotient) == g.n || throw(
-        DimensionMismatch(
-            "electron quotient size $(size(quotient)) does not match grid size $(g.n)",
-        ),
-    )
-    return nothing
-end
-
-function _conduction_quotient!(quotient, pe, n, g::FourierGrid{D,T}) where {D,T}
-    _boris_accuracy_mode() || throw(
-        ArgumentError("active electron conduction requires nearest rounding and gradual underflow"),
-    )
-    _require_conduction_quotient(quotient, g)
-    _require_grid_array(:pe, pe, g)
-    _require_grid_array(:n, n, g)
-    (_particle_arrays_mightalias(quotient, pe) || _particle_arrays_mightalias(quotient, n)) &&
-        throw(
-            ArgumentError("electron quotient scratch must be independent of pressure and density"),
-        )
-    for I in eachindex(quotient, pe, n)
-        pressure, density = pe[I], n[I]
-        isfinite(pressure) && pressure >= zero(T) && isfinite(density) && density > zero(T) ||
-            throw(
-                ArgumentError(
-                    "electron quotient requires finite nonnegative pressure and positive density",
-                ),
-            )
-        quotient[I] = _exact_rational(pressure) / _exact_rational(density)
-    end
-    return quotient
-end
-
-# Two normalized nearest-even mantissas leave an exact residual <= u^2*abs(r),
-# u=2^-precision(T), without requiring r or its quotient background to fit T.
-# Only these dyadic approximations enter the unchanged banded FFT owner.
-function _conduction_dyadic(::Type{T}, value::Rational{BigInt}) where {T}
-    approximation = zero(value)
-    residual = value
-    for _ = 1:2
-        iszero(residual) && break
-        n, d = abs(numerator(residual)), denominator(residual)
-        e = ndigits(n; base = 2) - ndigits(d; base = 2)
-        (e >= 0 ? n < d << e : n << -e < d) && (e -= 1)
-        scale = _em_power_of_two(e)
-        term = _exact_rational(_from_exact(T, residual / scale)) * scale
-        approximation += term
-        residual -= term
-    end
-    return approximation
-end
-
-# Full stored-k Laplacian of original p/n, with qualified FFTW accuracy rather
-# than an exact-DFT claim. Remove each axis's exact null field independently;
-# after its last FFT, exact line-mean projection cannot increase l2 error.
-function _add_conduction_pressure!(exact, quotient, coefficient, g::FourierGrid{D,T}) where {D,T}
-    _require_conduction_quotient(quotient, g)
-    # Preserve SO's squared-gain admission, including for a null input. Its
-    # floating return may underflow, so only exact squares decide inactivity.
-    SpectralOperators._laplacian_gain(g.kfull)
-    Q = Rational{BigInt}
-    for d = 1:D
-        k2 = map(k -> _exact_rational(k)^2, g.kfull[d])
-        all(iszero, k2) && continue
-        input = Array{Complex{Q},D}(undef, g.n)
-        active = false
-        for I in CartesianIndices(quotient)
-            reference = CartesianIndex(ntuple(c -> c == d ? 1 : I[c], D))
-            residual = quotient[I] - quotient[reference]
-            active |= !iszero(residual)
-            input[I] = complex(_conduction_dyadic(T, residual))
-        end
-        active || continue
-        spectrum = _em_dyadic_transform(input, g)
-        for I in CartesianIndices(spectrum)
-            spectrum[I] *= -k2[I[d]]
-        end
-        values = _em_dyadic_transform(spectrum, g, true)
-        lines = CartesianIndices(ntuple(c -> c == d ? 1 : g.n[c], D))
-        for origin in lines
-            total = zero(Q)
-            for j = 1:g.n[d]
-                I = CartesianIndex(ntuple(c -> c == d ? j : origin[c], D))
-                total += real(values[I])
-            end
-            mean = total / g.n[d]
-            for j = 1:g.n[d]
-                I = CartesianIndex(ntuple(c -> c == d ? j : origin[c], D))
-                exact[I] += coefficient * (real(values[I]) - mean)
-            end
-        end
-    end
-    return nothing
-end
-
-function _add_transport_conduction!(exact, quotient, coefficient, κ, pe, g, closure, B, work)
-    _add_conduction_pressure!(exact, quotient, coefficient * _exact_rational(κ), g)
-    return nothing
-end
-
+# The complete pressure rate with every source, rounded once in each cell. `heat` describes the
+# conduction as `_conserving_heat` does. The sums run in certified double-doubles in `rate`, and
+# again in exact fractions for the cells whose rounding stays undecided.
 @noinline function _complete_transport_pressure_rhs!(
     out::Array{T,D},
     pe,
@@ -386,75 +285,93 @@ end
     ηH::T,
     g::FourierGrid{D,T};
     context = "complete transport pressure rate",
-    κ::T = zero(T),
-    quotient = nothing,
-    closure = nothing,
-    B = nothing,
-    conduction_work = nothing,
-    exact_work::Union{Nothing,Array{Rational{BigInt},D}} = nothing,
+    heat = nothing,
+    rate::Array{_BoundedDouble,D} = Array{_BoundedDouble,D}(undef, size(out)),
 ) where {D,T}
-    exact = if exact_work === nothing
-        zeros(Rational{BigInt}, size(out))
-    else
-        _require_conduction_quotient(exact_work, g)
-        fill!(exact_work, zero(Rational{BigInt}))
-    end
-    gamma = _exact_rational(γ)
-    for d = 1:D
-        data = SpectralOperators.deriv_scaled_data!(g, pe, d)
-        factor = _exact_binary_scale(data.input_scale, data.exponent)
-        for I in eachindex(exact, pe, ue[d], data.values)
-            exact[I] -= _exact_rational(ue[d][I]) * _exact_rational(real(data.values[I])) * factor
-        end
-        data = SpectralOperators.deriv_scaled_data!(g, ue[d], d)
-        factor = gamma * _exact_binary_scale(data.input_scale, data.exponent)
-        for I in eachindex(exact, pe, data.values)
-            exact[I] -= _exact_rational(pe[I]) * _exact_rational(real(data.values[I])) * factor
-        end
-    end
-    gamma_minus_one = _exact_rational(_pressure_heat_gamma(γ))
-    if !iszero(η)
-        coefficient = gamma_minus_one * _exact_rational(η)
-        for c = 1:3, I in eachindex(exact, J[c])
-            current = _exact_rational(J[c][I])
-            exact[I] += coefficient * current * current
-        end
-    end
-    if !iszero(ηH)
-        coefficient = gamma_minus_one * _exact_rational(ηH)
-        for c = 1:3, d = 1:D
-            data = SpectralOperators.deriv_scaled_data!(g, J[c], d)
-            _add_exact_pressure_channel!(exact, data, coefficient)
-            if iseven(g.n[d])
-                data = SpectralOperators.nyquist_scaled_data!(g, J[c], d)
-                _add_exact_pressure_channel!(exact, data, coefficient)
+    terms = (pe, ue, J, γ, η, ηH, heat)
+    undecided, represented = Int[], false
+    if _boris_accuracy_mode()
+        _sum_pressure_rate!(rate, eachindex(out), _BoundedNumber(), terms..., g)
+        for I in eachindex(out, rate)
+            value, certain = _bounded_round(T, rate[I])
+            if certain && isfinite(value) && (!iszero(value) || iszero(rate[I].value[1]))
+                out[I] = value
+                represented |= !iszero(value)
+            else
+                push!(undecided, I)
             end
         end
+    else
+        append!(undecided, eachindex(out))
     end
-    if !iszero(κ)
-        _add_transport_conduction!(
-            exact,
-            quotient,
-            gamma_minus_one,
-            κ,
-            pe,
-            g,
-            closure,
-            B,
-            conduction_work,
-        )
-    end
-    nonzero, represented = _publish_complete_rate!(out, exact, context)
-    nonzero && !represented && throw(ArgumentError("$context rounds entirely to zero in $T"))
+    isempty(undecided) && return nothing
+    exact = zeros(Rational{BigInt}, size(out))
+    _sum_pressure_rate!(exact, undecided, _ExactNumber(), terms..., g)
+    nonzero, kept = _publish_complete_rate!(out, exact, context, undecided)
+    nonzero &&
+        !(represented || kept) &&
+        throw(ArgumentError("$context rounds entirely to zero in $T"))
     return nothing
 end
 
-function _add_exact_pressure_channel!(exact, data, coefficient)
-    factor = _exact_binary_scale(data.input_scale, data.exponent)
-    scaled_coefficient = coefficient * factor * factor
-    for I in eachindex(exact, data.values)
-        value = _exact_rational(real(data.values[I]))
-        exact[I] += scaled_coefficient * value * value
+function _sum_pressure_rate!(
+    rate,
+    cells,
+    number,
+    pe,
+    ue,
+    J,
+    γ,
+    η,
+    ηH,
+    heat,
+    g::FourierGrid{D},
+) where {D}
+    for I in cells
+        rate[I] = zero(eltype(rate))
+    end
+    gamma, internal = _exact_rational(γ), _exact_rational(_pressure_heat_gamma(γ))
+    derivative(f, d) = SpectralOperators.deriv_scaled_data!(g, f, d)
+    scale(data) = _exact_binary_scale(data.input_scale, data.exponent)
+    for d = 1:D
+        data = derivative(pe, d)
+        _add_rate_products!(rate, cells, number, -scale(data), ue[d], data.values)
+        data = derivative(ue[d], d)
+        _add_rate_products!(rate, cells, number, -gamma * scale(data), pe, data.values)
+    end
+    if !iszero(η)
+        coefficient = internal * _exact_rational(η)
+        foreach(j -> _add_rate_products!(rate, cells, number, coefficient, j, j), J)
+    end
+    if !iszero(ηH)
+        viscous = internal * _exact_rational(ηH)
+        function add_square!(data)
+            factor = viscous * scale(data)^2
+            return _add_rate_products!(rate, cells, number, factor, data.values, data.values)
+        end
+        for current in J, d = 1:D
+            add_square!(derivative(current, d))
+            iseven(g.n[d]) && add_square!(SpectralOperators.nyquist_scaled_data!(g, current, d))
+        end
+    end
+    heat === nothing || _add_rate_heat!(rate, cells, number, internal, heat)
+    return nothing
+end
+
+# Add the product of two stored real parts and a factor to every given cell.
+function _add_rate_products!(rate, cells, number::N, factor, a, b) where {N}
+    prepared = _PreparedRational(factor)
+    for I in cells
+        rate[I] += number(prepared) * (number(real(a[I])) * number(real(b[I])))
+    end
+    return nothing
+end
+
+function _add_rate_heat!(rate, cells, number::N, internal, heat) where {N}
+    factors = map(factor -> _PreparedRational(internal * factor), heat.factors)
+    mean, sources = _PreparedRational(internal * heat.mean), heat.sources
+    for I in cells
+        rate[I] += _formula_dot(number, factors, _cell_values(sources, I)) - number(mean)
     end
     return nothing
 end
