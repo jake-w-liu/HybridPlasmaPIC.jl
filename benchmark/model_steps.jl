@@ -122,6 +122,7 @@ end
 function static_composite()
     mesh, count = StaticAMRHierarchy1D(64, 64.0, ((1, 17, 48),)), 2000
     ions = [plasma(Val(1), count, (64.0,))]
+    fill!.(only(ions).v[2:3], 0.0) # The model moves particles along its line only.
     st = StaticCompositeElectrostaticPIC(
         mesh,
         ions;
