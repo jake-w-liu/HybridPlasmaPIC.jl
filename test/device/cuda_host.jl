@@ -147,6 +147,27 @@ const SCHEMAS = ((CIC(), 1, 3), (TSC(), 2, 4))
     )
 end
 
+@testset "The friction of two species belongs to their checkpoint" begin
+    base = destination(CIC())
+    scalars, model = [(1.0, 1.0), (2.0, 4.0)], HybridModel(MODEL.closure; η = 1 / 16)
+    configuration = E._ch_configuration(base.g, model, DT, 2, scalars, CIC())
+    st = (; base..., scalars, model, configuration, species = [nothing, nothing])
+    start = record(st, 7; last = 0.0, time = 0.0, step = 0)
+    species = [only(start.species), (; deepcopy(only(start.species))..., q = 2.0, m = 4.0)]
+    vector() = (zeros(4), zeros(4), zeros(4))
+    friction = (field = vector(), parts = [ones(4), fill(2.0, 4)], slips = [vector(), vector()])
+    saved = (; start..., species, last_dissipation = nothing, friction)
+    @test E._ch_host_state(saved, st) === nothing
+    reads(changes) = () -> E._ch_host_state((; saved..., friction = (; friction..., changes...)), st)
+    check_inputs(
+        "has unsupported keys" =>
+            () -> E._ch_host_state(Base.structdiff(saved, (; friction = 0)), st),
+        "friction differs from its species" => reads((; parts = [ones(4)])),
+        "friction differs from its species" => reads((; parts = [ones(4), zeros(4)])),
+        "nonfinite or nonzero subnormal" => reads((; field = (fill(NaN, 4), zeros(4), zeros(4)))),
+    )
+end
+
 # The cuts and loads of a division, from a new sum over the cells for each of them.
 load(counts, lower, upper) = sum(Int128, counts[lower+1:upper]; init = Int128(0))
 loads(counts, layout) = [load(counts, a, b) for (a, b) in zip([0; layout[1:end-1]], layout)]

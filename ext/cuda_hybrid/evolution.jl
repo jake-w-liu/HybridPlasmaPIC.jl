@@ -87,8 +87,12 @@ function _CH.cuda_hybrid_stepper(
                 dissipative_grid.laplace_gain,
                 dissipative_grid.decay,
             )
-            fields, candidate = _ch_fields(count), _ch_fields(count)
-            for f in (fields, candidate), a in _ch_field_arrays(f)
+            rubbing = _ch_friction_count(model, length(owners))
+            iszero(rubbing) || _ch_charge_ratios(scalars)
+            fields, candidate = _ch_fields(count, rubbing), _ch_fields(count, rubbing)
+            for f in (fields, candidate),
+                a in (_ch_field_arrays(f)..., _ch_friction_storage(f.friction)...)
+
                 fill!(a, 0.0)
             end
             motion = _CUDAHybridMotion[_ch_motion(k) for k in counts]
@@ -108,7 +112,7 @@ function _CH.cuda_hybrid_stepper(
                 fields,
                 candidate,
                 motion,
-                _ch_work(count, dissipative_grid.hyper),
+                _ch_work(count, dissipative_grid.hyper, rubbing),
                 thermal ? _cht_storage(count) : nothing,
                 _chg_active(model.closure) ? _chg_storage(count) : nothing,
                 _ch_fourier(count),
@@ -186,9 +190,11 @@ function _ch_euler_stage!(st, w, out, v, factor, mode, h)
     return nothing
 end
 
-function _ch_moments!(st, n, u, positions, velocities, species)
+function _ch_moments!(st, n, u, friction, positions, velocities, species)
     out = (n, u...)
     foreach(a -> fill!(a, 0.0), out)
+    foreach(a -> fill!(a, 0.0), _ch_friction_storage(friction))
+    ratios = friction === nothing ? nothing : _ch_charge_ratios(st.scalars)
     for (s, ps) in enumerate(species)
         foreach(a -> fill!(a, 0.0), st.work.raw)
         _ch_launch!(
@@ -215,8 +221,38 @@ function _ch_moments!(st, n, u, positions, velocities, species)
             ps.q,
             st.g.dx[1],
         )
+        friction === nothing && continue
+        _ch_launch!(
+            st,
+            "population $s friction moments",
+            _ch_species_moments!,
+            st.g.n[1],
+            friction.parts[s],
+            friction.slips[s],
+            friction.total,
+            st.work.raw,
+            ps.q,
+            ratios[s],
+            st.g.dx[1],
+        )
     end
     _ch_launch!(st, "density/ion velocity", _ch_normalize!, st.g.n[1], n, u, st.model.nfloor)
+    friction === nothing && return nothing
+    for (s, ratio) in enumerate(ratios)
+        _ch_launch!(
+            st,
+            "population $s friction",
+            _ch_mix_friction!,
+            st.g.n[1],
+            friction.parts[s],
+            friction.slips[s],
+            friction.field,
+            n,
+            u,
+            friction.total,
+            ratio,
+        )
+    end
     return nothing
 end
 
@@ -249,13 +285,14 @@ function _ch_current_laplacian!(st, J)
     return lap
 end
 
-# The electric field that pushes the ions. The recoil of the friction on the electrons removes
-# the resistive field from it, as in the serial model. The trial field of the magnetic steps
-# holds it, and the Laplacian is taken again, because a refused step can have overwritten it.
-function _ch_ion_electric!(st, f)
+# The electric field that pushes the species s. The recoil of the friction on the electrons is
+# removed from it, as in the serial model. The trial field of the magnetic steps holds it. `lap`
+# is the Laplacian of the current, taken again because a refused step can have overwritten it.
+function _ch_ion_electric!(st, f, lap, s)
     _ch_dissipative(st.model) || return f.E
-    lap = _ch_current_laplacian!(st, f.J)
-    out = st.work.trial
+    out, friction = st.work.trial, f.friction
+    # Without friction between species the first field serves all of them.
+    s > 1 && friction === nothing && return out
     _ch_launch!(
         st,
         "ion electric field",
@@ -267,11 +304,13 @@ function _ch_ion_electric!(st, f)
         st.model.η,
         st.model.ηH,
         lap,
+        friction === nothing ? nothing : friction.parts[s],
+        friction === nothing ? nothing : friction.slips[s],
     )
     return out
 end
 
-function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
+function _ch_constitutive!(st, E, J, B, u, gradp, ninv, friction = nothing)
     _ch_curl!(st, J, B)
     lap = _ch_current_laplacian!(st, J)
     _ch_launch!(
@@ -288,6 +327,7 @@ function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
         st.model.η,
         st.model.ηH,
         lap,
+        friction === nothing ? nothing : friction.field,
     )
     return nothing
 end
@@ -297,7 +337,7 @@ function _ch_prepare_fields!(st, f)
         return _chg_prepare_fields!(st, f, st.cgl.candidate)
     end
     _ch_pressure_prepare!(st, f.pe, f.gradp, f.ninv, f.n)
-    _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv)
+    _ch_constitutive!(st, f.E, f.J, f.B, f.ui, f.gradp, f.ninv, f.friction)
     st.thermal === nothing || _cht_check_direction!(st, f.B)
     return nothing
 end
@@ -305,7 +345,7 @@ end
 function _ch_rhs!(st, out, B)
     w = st.work
     if st.cgl === nothing
-        _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv)
+        _ch_constitutive!(st, w.E, w.J, B, w.frozen_ui, w.gradp, w.ninv, w.friction)
     else
         _chg_stage!(
             st,
@@ -446,6 +486,7 @@ function _CH.init!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 st,
                 st.candidate.n,
                 st.candidate.ui,
+                st.candidate.friction,
                 [w.x for w in motion],
                 [w.v for w in motion],
                 species,
@@ -495,8 +536,9 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             time, count = _CH._validated_step_clock(st.time, st.step, h)
             kick = _ch_kick_interval(st.primed, st.last_dt, h)
             _ch_copy_fields!(st.candidate, st.fields)
-            electric = _ch_ion_electric!(st, st.fields)
+            lap = _ch_current_laplacian!(st, st.fields.J)
             for (s, ps) in enumerate(species)
+                electric = _ch_ion_electric!(st, st.fields, lap, s)
                 w = st.motion[s]
                 foreach(copyto!, w.x, ps.x)
                 foreach(copyto!, w.v, ps.v)
@@ -533,6 +575,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 st,
                 w.frozen_n,
                 w.frozen_ui,
+                w.friction,
                 [m.xmid for m in st.motion],
                 [m.v for m in st.motion],
                 species,
@@ -552,13 +595,15 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 st,
                 st.candidate.n,
                 st.candidate.ui,
+                st.candidate.friction,
                 positions,
                 [m.v for m in st.motion],
                 species,
             )
             _ch_prepare_fields!(st, st.candidate)
-            electric = _ch_ion_electric!(st, st.candidate)
+            lap = _ch_current_laplacian!(st, st.candidate.J)
             for (s, m) in enumerate(st.motion)
+                electric = _ch_ion_electric!(st, st.candidate, lap, s)
                 _ch_gather_fields!(st, m, m.x[1], electric, st.candidate.B)
                 _ch_euler_stage!(st, m, m.vpred, m.v, st.factors[s], Val(:predict), h)
             end
@@ -566,6 +611,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 st,
                 st.candidate.n,
                 st.candidate.ui,
+                st.candidate.friction,
                 positions,
                 [m.vpred for m in st.motion],
                 species,

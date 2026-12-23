@@ -80,6 +80,20 @@ function _ch_snapshot_locked(st, species)
         )
         if _ch_dissipative(st.model)
             saved = merge(saved, (last_dissipation = st.last_dissipation,))
+            friction = st.fields.friction
+            if friction !== nothing
+                (; field, parts, slips) = friction
+                saved = merge(
+                    saved,
+                    (
+                        friction = (
+                            field = map(Array, field),
+                            parts = map(Array, parts),
+                            slips = [map(Array, slip) for slip in slips],
+                        ),
+                    ),
+                )
+            end
         elseif st.thermal !== nothing
             saved = merge(saved, (latest_thermal = _cht_host_history(st),))
         elseif st.cgl !== nothing

@@ -28,7 +28,11 @@ function _friction_ohms_law!(
     _validate_evolving_model(model, T)
     _evolves_pressure(model.closure) && _validate_hybrid_electron_storage(f, g, model.closure)
     # Direct calls keep only the full field, so the ion force is formed in place.
-    _transports_electrons(model.closure) && return _transport_ohms_law!(f, f.E, model, g)
+    if _transports_electrons(model.closure)
+        _transport_ohms_law!(f, f.E, model, g)
+        _add_friction_field!(f.E, friction)
+        return f.E
+    end
     if is_anisotropic(model.closure)
         # gyrotropic (CGL) path: pressure force is the tensor divergence ∇·P_e(n,B),
         # applied on all three E components. The `is_anisotropic` test is resolved at

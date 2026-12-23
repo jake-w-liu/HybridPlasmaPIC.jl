@@ -256,6 +256,8 @@ function _ch_owned(st::_ResidentCUDAHybrid)
     arrays = Any[
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
+        _ch_friction_storage(st.fields.friction)...,
+        _ch_friction_storage(st.candidate.friction)...,
         _ch_work_arrays(st.work)...,
         _cht_arrays(st.thermal)...,
         _chg_arrays(st.cgl)...,
@@ -321,7 +323,16 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
             throw(ArgumentError("CUDA hybrid original-factor cache changed"))
     end
     n = st.g.n[1]
-    for f in (st.fields, st.candidate), a in _ch_field_arrays(f)
+    rubbing = _ch_friction_count(st.model, length(st.species))
+    for f in (st.fields, st.candidate, st.work)
+        friction = f.friction
+        (friction === nothing ? 0 : length(friction.parts)) == rubbing &&
+            (friction === nothing || length(friction.slips) == rubbing) ||
+            throw(ArgumentError("CUDA hybrid friction storage differs from its species"))
+    end
+    for f in (st.fields, st.candidate),
+        a in (_ch_field_arrays(f)..., _ch_friction_storage(f.friction)...)
+
         _ch_leaf(a, n, st.context, st.device)
     end
     for a in (_ch_work_arrays(st.work)..., _cht_arrays(st.thermal)..., _chg_arrays(st.cgl)...)
@@ -398,6 +409,19 @@ function _ch_fields_values(st, f; density = true)
         st.model.nfloor,
         density,
     )
+    friction = f.friction
+    if friction !== nothing
+        _ch_launch!(st, "friction field", _ch_vector_values!, st.g.n[1], friction.field)
+        for (s, (part, slip)) in enumerate(zip(friction.parts, friction.slips))
+            _ch_launch!(
+                st,
+                "population $s friction values",
+                _ch_vector_values!,
+                st.g.n[1],
+                (part, slip...),
+            )
+        end
+    end
     minimum(f.B[1]) == maximum(f.B[1]) ||
         throw(ArgumentError("CUDA hybrid Bx must be spatially constant"))
     return nothing

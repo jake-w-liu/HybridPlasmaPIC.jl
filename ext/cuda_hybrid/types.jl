@@ -18,9 +18,26 @@ const _CH_POLICY = 1
 const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
 const _CH_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_rne
 const _CH_DISSIPATION_POLICY = :full_even_current_laplacian_mixed_rk4_ion_recoil
+# Several resistive species share the friction by the squares of their charges.
+const _CH_FRICTION_POLICY = :full_even_current_laplacian_mixed_rk4_species_friction
 const _CHDissipationRates =
     @NamedTuple{axial_speed::Float64, axial_field::Float64, inverse_density::Float64}
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2
+
+# With the notation of src/electrons/species_friction.jl, the friction of species s is
+# η (parts[s] J + slips[s]) for each unit of charge, and Ohm's law has the field η (J + field).
+struct _CUDAHybridFriction
+    field::NTuple{3,_CHF}
+    total::_CHF # P, the sum of the charge densities times the charges
+    parts::Vector{_CHF}
+    slips::Vector{NTuple{3,_CHF}}
+end
+
+_ch_friction_arrays(::Nothing) = ()
+_ch_friction_arrays(w::_CUDAHybridFriction) =
+    (w.field..., w.parts..., Iterators.flatten(w.slips)...)
+_ch_friction_storage(::Nothing) = ()
+_ch_friction_storage(w::_CUDAHybridFriction) = (w.total, _ch_friction_arrays(w)...)
 
 struct _CUDAHybridFields
     n::_CHF
@@ -31,6 +48,7 @@ struct _CUDAHybridFields
     pe::_CHF
     gradp::Tuple{_CHF}
     ninv::_CHF
+    friction::Union{Nothing,_CUDAHybridFriction} # only for several resistive species
 end
 
 _ch_field_arrays(f::_CUDAHybridFields) =
@@ -82,6 +100,7 @@ struct _CUDAHybridWork
     J::NTuple{3,_CHF}
     rates::NTuple{4,NTuple{3,_CHF}}
     lapJ::Union{Nothing,NTuple{2,_CHF}}
+    friction::Union{Nothing,_CUDAHybridFriction}
 end
 
 _ch_work_arrays(w::_CUDAHybridWork) = (
@@ -99,6 +118,7 @@ _ch_work_arrays(w::_CUDAHybridWork) = (
     w.rates[3]...,
     w.rates[4]...,
     something(w.lapJ, ())...,
+    _ch_friction_storage(w.friction)...,
 )
 
 # Kept out of isothermal and barotropic allocation paths.
@@ -291,8 +311,18 @@ function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
         arithmetic = :separate_rne_native_reject,
         boundary = :periodic_constant_Bx,
     )
-    return _ch_dissipative(model) ? merge(baseline, (dissipation = _CH_DISSIPATION_POLICY,)) :
-           baseline
+    _ch_dissipative(model) || return baseline
+    several = !iszero(_ch_friction_count(model, length(scalars)))
+    dissipation = several ? _CH_FRICTION_POLICY : _CH_DISSIPATION_POLICY
+    return merge(baseline, (; dissipation))
+end
+
+# The number of species that need arrays for their friction.
+_ch_friction_count(model, count) = count > 1 && !_ch_zero(model.η) ? count : 0
+
+function _ch_charge_ratios(scalars)
+    largest = maximum(first, scalars)
+    return map(((q, _),) -> _ch_positive("ratio of ion charges", q / largest), scalars)
 end
 
 _ch_particle_leaves(ps::_CHParticle) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
@@ -301,7 +331,18 @@ _ch_binding(ps::_CHParticle) = (ps.x[1], ps.v..., ps.weight, ps.id, ps.tag)
 _ch_float(n) = CUDA.CuArray{Float64,1,CUDA.DeviceMemory}(undef, n)
 _ch_vector3(n) = ntuple(_ -> _ch_float(n), 3)
 
-function _ch_fields(n)
+function _ch_friction(n, count)
+    iszero(count) && return nothing
+    return _CUDAHybridFriction(
+        _ch_vector3(n),
+        _ch_float(n),
+        _CHF[_ch_float(n) for _ = 1:count],
+        NTuple{3,_CHF}[_ch_vector3(n) for _ = 1:count],
+    )
+end
+
+# `rubbing` is the number of species with friction between them.
+function _ch_fields(n, rubbing = 0)
     return _CUDAHybridFields(
         _ch_float(n),
         _ch_vector3(n),
@@ -311,6 +352,7 @@ function _ch_fields(n)
         _ch_float(n),
         (_ch_float(n),),
         _ch_float(n),
+        _ch_friction(n, rubbing),
     )
 end
 
@@ -326,7 +368,7 @@ function _ch_motion(n)
     )
 end
 
-function _ch_work(n, laplace::Bool)
+function _ch_work(n, laplace::Bool, rubbing)
     return _CUDAHybridWork(
         ntuple(_ -> _ch_float(n), 4),
         _ch_float(n),
@@ -339,5 +381,6 @@ function _ch_work(n, laplace::Bool)
         _ch_vector3(n),
         ntuple(_ -> _ch_vector3(n), 4),
         laplace ? (_ch_float(n), _ch_float(n)) : nothing,
+        _ch_friction(n, rubbing),
     )
 end

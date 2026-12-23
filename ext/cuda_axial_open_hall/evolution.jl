@@ -193,6 +193,7 @@ function _aoh_complete_fields!(st, out, moments)
             0.0,
             0.0,
             nothing,
+            nothing,
         )
     else
         g = st.work.guide::_AOHGuideWork
@@ -272,6 +273,7 @@ function _aoh_rate!(st, rate, B, opening)
             opening.ninv,
             0.0,
             0.0,
+            nothing,
             nothing,
         )
         _ch_launch!(

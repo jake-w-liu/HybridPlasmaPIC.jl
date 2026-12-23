@@ -24,6 +24,7 @@ const _CH_SNAPSHOT_KEYS = (
 )
 const _CH_LEGACY_SNAPSHOT_KEYS = Tuple(key for key in _CH_SNAPSHOT_KEYS if key !== :interval_policy)
 const _CH_DISSIPATIVE_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :last_dissipation)
+const _CH_FRICTION_SNAPSHOT_KEYS = (_CH_DISSIPATIVE_SNAPSHOT_KEYS..., :friction)
 const _CH_THERMAL_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :latest_thermal)
 const _CH_CGL_SNAPSHOT_KEYS = (_CH_SNAPSHOT_KEYS..., :gyrotropic)
 const _CH_PARTICLE_KEYS = (:x, :v, :weight, :id, :tag, :q, :m)
@@ -62,8 +63,23 @@ function _ch_validate_snapshot_pressure(f, closure::_CH.PolytropicElectrons{Floa
     return nothing
 end
 
+function _ch_host_friction(f, st)
+    _ch_keys(f, (:field, :parts, :slips))
+    f.field isa NTuple{3,Vector{Float64}} &&
+        f.parts isa Vector{Vector{Float64}} &&
+        f.slips isa Vector{NTuple{3,Vector{Float64}}} &&
+        length(f.parts) == length(f.slips) == length(st.scalars) &&
+        all(part -> all(>(0), part), f.parts) ||
+        throw(ArgumentError("CUDA hybrid checkpoint friction differs from its species"))
+    arrays = (f.field..., f.parts..., Iterators.flatten(f.slips)...)
+    foreach(a -> _ch_host_vector(a, Float64, st.g.n[1]), arrays)
+    _ch_host_supported(arrays)
+    return arrays
+end
+
 function _ch_host_state(s, st)
     dissipative = _ch_dissipative(st.model)
+    rubbing = !iszero(_ch_friction_count(st.model, length(st.scalars)))
     legacy = s isa NamedTuple && keys(s) == _CH_LEGACY_SNAPSHOT_KEYS
     thermal = _cht_live(st.model.closure)
     cgl = _chg_active(st.model.closure)
@@ -71,6 +87,8 @@ function _ch_host_state(s, st)
         _CH_CGL_SNAPSHOT_KEYS
     elseif thermal
         _CH_THERMAL_SNAPSHOT_KEYS
+    elseif rubbing
+        _CH_FRICTION_SNAPSHOT_KEYS
     elseif dissipative
         _CH_DISSIPATIVE_SNAPSHOT_KEYS
     else
@@ -178,6 +196,7 @@ function _ch_host_state(s, st)
             throw(ArgumentError("CUDA hybrid checkpoint axial field differs from its frozen rates"))
     end
     append!(arrays, physical)
+    rubbing && append!(arrays, _ch_host_friction(s.friction, st))
     thermal && _cht_admit_history(s, st, arrays)
     cgl && _chg_admit_checkpoint(s, st, arrays)
     append!(arrays, (s.metadata.midx..., s.metadata.kfull..., s.metadata.ik..., s.metadata.kvec...))
@@ -218,7 +237,17 @@ function _ch_restore_particles(records)
     ]
 end
 
-function _ch_restore_fields(f)
+function _ch_restore_fields(f, saved = nothing)
+    friction = if saved === nothing
+        nothing
+    else
+        _CUDAHybridFriction(
+            map(_ch_device_vector, saved.field),
+            fill!(_ch_float(length(f.n)), 0.0), # every deposit sums it again
+            _CHF[_ch_device_vector(part) for part in saved.parts],
+            NTuple{3,_CHF}[map(_ch_device_vector, slip) for slip in saved.slips],
+        )
+    end
     return _CUDAHybridFields(
         _ch_device_vector(f.n),
         map(_ch_device_vector, f.ui),
@@ -228,6 +257,7 @@ function _ch_restore_fields(f)
         _ch_device_vector(f.pe),
         map(_ch_device_vector, f.gradp),
         _ch_device_vector(f.ninv),
+        friction,
     )
 end
 
@@ -239,10 +269,14 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
         _ch_host_state(saved, st)
         _ch_device_metadata(st)
         particles = _ch_restore_particles(saved.species)
-        fields = _ch_restore_fields(saved.fields)
+        fields = _ch_restore_fields(saved.fields, get(saved, :friction, nothing))
         counts = Int[length(ps.weight) for ps in particles]
         motion = _CUDAHybridMotion[_ch_motion(n) for n in counts]
-        arrays = Any[_ch_owned(st)..., _ch_field_arrays(fields)...]
+        arrays = Any[
+            _ch_owned(st)...,
+            _ch_field_arrays(fields)...,
+            _ch_friction_storage(fields.friction)...,
+        ]
         for ps in particles
             append!(arrays, _ch_particle_leaves(ps))
         end
@@ -254,7 +288,16 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
         _ch_fields_values(st, fields)
         if _ch_dissipative(st.model)
             work = st.work
-            _ch_constitutive!(st, work.E, work.J, fields.B, fields.ui, fields.gradp, fields.ninv)
+            _ch_constitutive!(
+                st,
+                work.E,
+                work.J,
+                fields.B,
+                fields.ui,
+                fields.gradp,
+                fields.ninv,
+                fields.friction,
+            )
             _ch_launch!(
                 st,
                 "checkpoint dissipative Ohm and current replay",

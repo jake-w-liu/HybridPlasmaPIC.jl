@@ -299,13 +299,13 @@ end
 function _cc_endpoint!(c, species, h)
     f = c.candidate
     positions = [w.x for w in c.motion]
-    _ch_moments!(c, f.n, f.ui, positions, [w.v for w in c.motion], species)
+    _ch_moments!(c, f.n, f.ui, f.friction, positions, [w.v for w in c.motion], species)
     _ch_prepare_fields!(c, f)
     for (s, w) in enumerate(c.motion)
         _ch_gather_fields!(c, w, w.x[1], f.E, f.B)
         _ch_euler_stage!(c, w, w.vpred, w.v, c.factors[s], Val(:predict), h)
     end
-    _ch_moments!(c, f.n, f.ui, positions, [w.vpred for w in c.motion], species)
+    _ch_moments!(c, f.n, f.ui, f.friction, positions, [w.vpred for w in c.motion], species)
     _ch_prepare_fields!(c, f)
     _ch_fields_values(c, f)
     for (ps, w) in zip(species, c.motion)
@@ -335,6 +335,7 @@ function _cc_prepare_step!(st, species, h, sub, nb)
         c,
         p.opening.density,
         p.opening.velocity,
+        nothing,
         [w.xmid for w in c.motion],
         [w.v for w in c.motion],
         species,

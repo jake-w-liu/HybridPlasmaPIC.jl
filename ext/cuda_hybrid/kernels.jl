@@ -250,6 +250,55 @@ function _ch_accumulate!(status, out, raw, q, dx, count)
     return nothing
 end
 
+# The densities of charge q n_s and of its flux for one species, and the sum of ratio q n_s.
+function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, count)
+    i = _ch_index()
+    if i <= count
+        ops = _CUDARNOps()
+        @inbounds begin
+            charge = _CH._scalar_mul(ops, q, _CH._scalar_div(ops, raw[1][i], dx))
+            density[i] = charge
+            for c = 1:3
+                moved = _CH._scalar_mul(ops, q, _CH._scalar_div(ops, raw[c+1][i], dx))
+                _ch_supported(moved) || _ch_flag!(status, 5, i, c + 1)
+                flux[c][i] = moved
+            end
+            total[i] = _CH._scalar_add(ops, total[i], _CH._scalar_mul(ops, ratio, charge))
+            _ch_supported(charge) && _ch_supported(total[i]) || _ch_flag!(status, 5, i, 1)
+        end
+    end
+    return nothing
+end
+
+# Replace these densities by the part a = ratio n/total and the vector w = a n (u_s - u_i), and
+# add q n_s w/n to the field of the friction. A cell without ions of the species has w = 0.
+function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count)
+    i = _ch_index()
+    if i <= count
+        ops = _CUDARNOps()
+        @inbounds begin
+            charge = part[i]
+            share = _CH._scalar_div(ops, _CH._scalar_mul(ops, ratio, n[i]), total[i])
+            _ch_supported(share) || _ch_flag!(status, 5, i, 1)
+            part[i] = share
+            for c = 1:3
+                value = 0.0
+                if charge > 0
+                    velocity = _CH._scalar_div(ops, slip[c][i], charge)
+                    value = _CH._scalar_mul(ops, share, _CH._scalar_sub(ops, velocity, ui[c][i]))
+                    added = _CH._scalar_mul(ops, charge, value)
+                    field[c][i] = _CH._scalar_add(ops, field[c][i], added)
+                    value = _CH._scalar_mul(ops, n[i], value)
+                end
+                _ch_supported(value) && _ch_supported(field[c][i]) ||
+                    _ch_flag!(status, 5, i, c + 1)
+                slip[c][i] = value
+            end
+        end
+    end
+    return nothing
+end
+
 function _ch_normalize!(status, n, u, nfloor, count)
     i = _ch_index()
     if i <= count
@@ -340,13 +389,17 @@ function _ch_pressure!(status, pe, ninv, n, law, nfloor, count)
     return nothing
 end
 
-function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
+# `friction` is `nothing` or the field of the friction between species.
+function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
             b = (B[1][i], B[2][i], B[3][i])
             v = (u[1][i], u[2][i], u[3][i])
             j = (J[1][i], J[2][i], J[3][i])
+            drag =
+                friction === nothing ? j :
+                ntuple(c -> _CH._scalar_add(_CUDARNOps(), j[c], friction[c][i]), Val(3))
             inv = ninv[i]
             lap_y, lap_z = lap === nothing ? (0.0, 0.0) : (lap[1][i], lap[2][i])
             r1 = _CH._ohm_scalar_native(
@@ -358,7 +411,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
                 j[3],
                 inv,
                 eta,
-                j[1],
+                drag[1],
                 etaH,
                 0.0,
                 gp[1][i],
@@ -373,7 +426,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
                 j[1],
                 inv,
                 eta,
-                j[2],
+                drag[2],
                 etaH,
                 lap_y,
                 length(gp) == 3 ? gp[2][i] : nothing,
@@ -388,7 +441,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
                 j[2],
                 inv,
                 eta,
-                j[3],
+                drag[3],
                 etaH,
                 lap_z,
                 length(gp) == 3 ? gp[3][i] : nothing,
@@ -404,15 +457,20 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
     return nothing
 end
 
-# E - (eta*J - etaH*lap(J)); an ideal model has no such kernel and Jx is zero in D1.
-function _ch_remove_resistance!(status, out, E, J, eta, etaH, lap, count)
+# E - (eta*(part*J + slip) - etaH*lap(J)); an ideal model has no such kernel and Jx is zero in D1.
+# `part` and `slip` are `nothing` for ions that move together, which have part = 1 and slip = 0.
+function _ch_remove_resistance!(status, out, E, J, eta, etaH, lap, part, slip, count)
     i = _ch_index()
     if i <= count
         ops = _CUDARNOps()
         @inbounds begin
             hyper = lap === nothing ? (0.0, 0.0, 0.0) : (0.0, lap[1][i], lap[2][i])
             for c = 1:3
-                ohmic = _CH._scalar_mul(ops, eta, J[c][i])
+                drag = J[c][i]
+                if part !== nothing
+                    drag = _CH._scalar_add(ops, _CH._scalar_mul(ops, part[i], drag), slip[c][i])
+                end
+                ohmic = _CH._scalar_mul(ops, eta, drag)
                 resistive = _CH._scalar_sub(ops, ohmic, _CH._scalar_mul(ops, etaH, hyper[c]))
                 value = _CH._scalar_sub(ops, E[c][i], resistive)
                 _ch_supported(value) || _ch_flag!(status, 6, i, c)
