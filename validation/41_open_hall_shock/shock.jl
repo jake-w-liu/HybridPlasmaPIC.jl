@@ -47,13 +47,8 @@ function _open_shock_model(kind, (; cells, markers, births, steps), seed)
         ps.v[2][p], ps.v[3][p] = heat * randn(rng), heat * randn(rng)
     end
     ps.weight .= cell / markers
-    inflow = OpenHallReservoir(
-        1.0,
-        drift,
-        heat;
-        tangent_spread = (heat, heat),
-        weight = cell / births,
-    )
+    inflow =
+        OpenHallReservoir(1.0, drift, heat; tangent_spread = (heat, heat), weight = cell / births)
     closed = OpenHallReservoir(1.0, -1.0, 0.0)
     # More than all ions that enter until the last profile, and in one step.
     entering = drift * last(_SHOCK_PROFILE_TIMES) * births * prod(cells) / length
