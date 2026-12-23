@@ -139,18 +139,12 @@ function _ayhi_cell_tensor(fan, edges, faces)
             end
         end
     end
-    integers, unit = _ayhi_integers(total)
+    integers, unit = _common_integers(total)
     terms = [
         (i, j, f, integers[f, i, j]) for j in eachindex(edges) for i = 1:(j-1) for
         f in eachindex(faces) if !iszero(integers[f, i, j])
     ]
     return _AyhiTensor(terms, unit)
-end
-
-# Rational numbers as integers over their least common denominator.
-function _ayhi_integers(values)
-    common = mapreduce(denominator, lcm, values; init = BigInt(1))
-    return map(x -> numerator(x) * div(common, denominator(x)), values), common
 end
 
 # Set the outputs to the integer Hall loads of two edge cochains of one leaf in the same
@@ -259,10 +253,10 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity, 
         return (; hall_load, motional_load, ion_mechanical_power)
     end
     # Integers over common denominators need no greatest common divisor in the sums below.
-    fluxes, flux_unit = _ayhi_integers(magnetic)
-    currents, current_unit = _ayhi_integers(current)
+    fluxes, flux_unit = _common_integers(magnetic)
+    currents, current_unit = _common_integers(current)
     ion_currents, ion_unit =
-        ion_cochain === nothing ? (nothing, BigInt(1)) : _ayhi_integers(ion_cochain)
+        ion_cochain === nothing ? (nothing, BigInt(1)) : _common_integers(ion_cochain)
     largest = maximum(block -> length(block.entities), hodge.electric.blocks)
     hall, motional = ntuple(_ -> [BigInt(0) for _ = 1:largest], 2)
     for (cell, tensor) in enumerate(operator._hall)
@@ -271,7 +265,7 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity, 
         # The ions move at `gain/unit` times the reconstruction of these integers.
         ions, unit, gain = if velocity !== nothing
             circulation = _ayhi_circulation(hodge.electric.geometry, edges, velocity)
-            _ayhi_integers(circulation)..., one(_CompositeQ)
+            _common_integers(circulation)..., one(_CompositeQ)
         elseif ion_currents !== nothing
             view(ion_currents, edges), ion_unit, inverse_density[cell]
         else

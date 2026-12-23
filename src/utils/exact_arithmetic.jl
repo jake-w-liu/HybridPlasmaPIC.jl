@@ -263,6 +263,12 @@ end
 
 _from_exact(::Type{T}, value::Rational{BigInt}) where {T<:AbstractFloat} = T(value)
 
+# Rational numbers as integers over their least common denominator.
+function _common_integers(values)
+    common = mapreduce(denominator, lcm, values; init = BigInt(1))
+    return map(x -> numerator(x) * div(common, denominator(x)), values), common
+end
+
 # Follow the exact largest |a - b| as (rounded, exact). With `filtered`, rounding is
 # monotone and reads every operand, so only pairs whose rounded difference reaches the
 # largest one so far can hold the maximum. A flushing mode may read subnormal operands

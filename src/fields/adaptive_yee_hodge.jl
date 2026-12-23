@@ -432,12 +432,15 @@ _ayh_leaf_axes(::Nothing, cell) = (one(_CompositeQ), one(_CompositeQ), one(_Comp
 _ayh_leaf_axes(scales::Vector{_CompositeQ}, cell) = (scales[cell], scales[cell], scales[cell])
 _ayh_leaf_axes(scales::Vector{_AdaptiveYeeVector}, cell) = scales[cell]
 
+_ayh_fan_rows(tet, ::Val{:electric}) = tet.edges
+_ayh_fan_rows(tet, ::Val{:magnetic}) = tet.magnetic
+
 # At a tetrahedron vertex a, the lifted Whitney edge shape for (i,j)
 # is grad(lambda_j) at i, -grad(lambda_i) at j and zero elsewhere.
-function _ayh_fan_samples!(samples, tet, local_index, ::Val{:electric})
+function _ayh_fan_samples!(samples, tet, entities, ::Val{:electric})
     gradients = _ayc_gradients(tet)
     for ((i, j), row) in zip(_AYC_TETRA_EDGES, tet.edges), (edge, weight) in row
-        column = local_index[edge]
+        column = searchsortedfirst(entities, edge)
         for direction = 1:3
             samples[direction, i, column] += weight * gradients[j][direction]
             samples[direction, j, column] -= weight * gradients[i][direction]
@@ -448,10 +451,10 @@ end
 
 # A unit outward RT flux in the triangle opposite i contributes
 # (x-p_i)/(3V). The fan provides its signed lift from physical tile fluxes.
-function _ayh_fan_samples!(samples, tet, local_index, ::Val{:magnetic})
+function _ayh_fan_samples!(samples, tet, entities, ::Val{:magnetic})
     denominator = 3 * tet.volume
     for (i, row) in enumerate(tet.magnetic), (face, weight) in row
-        column = local_index[face]
+        column = searchsortedfirst(entities, face)
         coefficient = weight / denominator
         for vertex = 1:4, direction = 1:3
             samples[direction, vertex, column] +=
@@ -461,24 +464,45 @@ function _ayh_fan_samples!(samples, tet, local_index, ::Val{:magnetic})
     return nothing
 end
 
-function _ayh_fan_gram!(matrix, samples, sums, volume, coefficients)
-    columns = axes(matrix, 1)
-    for j in columns, d = 1:3
-        sums[d, j] = sum(v -> samples[d, v, j], 1:4)
-    end
-    factors = map(value -> (volume * value) / 20, coefficients)
-    for j in columns, i = j:last(columns)
-        total = zero(_CompositeQ)
-        for d = 1:3
-            paired = sums[d, i] * sums[d, j]
-            for vertex = 1:4
-                paired += samples[d, vertex, i] * samples[d, vertex, j]
+# The vertex samples of the shapes that do not vanish in one tetrahedron, as integers over
+# `unit`. `entities` holds their edges or faces in ascending order.
+function _ayh_fan_part(tet, degree)
+    entities = sort!(unique!([id for row in _ayh_fan_rows(tet, degree) for (id, _) in row]))
+    samples = fill(zero(_CompositeQ), 3, 4, length(entities))
+    _ayh_fan_samples!(samples, tet, entities, degree)
+    integers, unit = _common_integers(samples)
+    return (; entities, samples = integers, unit)
+end
+
+# The lower triangle of the exact mass matrix of one leaf over its sorted `entities`. The
+# sums run over integers, which need no greatest common divisors.
+function _ayh_fan_gram(fan, entities, coefficients, degree)
+    mpz = Base.GMP.MPZ
+    parts = map(tet -> _ayh_fan_part(tet, degree), fan)
+    factors, unit = _common_integers([
+        (fan[p].volume * value) / (20 * parts[p].unit^2) for value in coefficients,
+        p in eachindex(parts)
+    ])
+    totals = [BigInt(0) for _ in entities, _ in entities]
+    paired, product = BigInt(0), BigInt(0)
+    for (p, part) in enumerate(parts)
+        samples = part.samples
+        sums = [sum(v -> samples[d, v, j], 1:4) for d = 1:3, j in axes(samples, 3)]
+        places = map(id -> searchsortedfirst(entities, id), part.entities)
+        for j in eachindex(places), i = j:length(places)
+            total = totals[places[i], places[j]]
+            for d = 1:3
+                mpz.mul!(paired, sums[d, i], sums[d, j])
+                for vertex = 1:4
+                    mpz.mul!(product, samples[d, vertex, i], samples[d, vertex, j])
+                    mpz.add!(paired, product)
+                end
+                mpz.mul!(paired, factors[d, p])
+                mpz.add!(total, paired)
             end
-            total += factors[d] * paired
         end
-        matrix[i, j] += total
     end
-    return nothing
+    return map(total -> total // unit, totals)
 end
 
 function _ayh_fan_trace_bound!(comparison, geometry, tet, coefficients, ::Val{:electric})
@@ -530,16 +554,10 @@ function _ayh_fan_form(
     blocks = _AdaptiveYeeFanBlock[]
     for (cell, fan) in enumerate(tetrahedra)
         entities = sort!(unique(geometry.blocks[cell].entities))
-        local_index = Dict(entity => i for (i, entity) in enumerate(entities))
         count = length(entities)
-        matrix = fill(zero(_CompositeQ), count, count)
-        samples = fill(zero(_CompositeQ), 3, 4, count)
-        sums = fill(zero(_CompositeQ), 3, count)
         coefficients = _ayh_leaf_axes(scales, cell)
+        matrix = _ayh_fan_gram(fan, entities, coefficients, degree)
         for tet in fan
-            fill!(samples, zero(_CompositeQ))
-            _ayh_fan_samples!(samples, tet, local_index, degree)
-            _ayh_fan_gram!(matrix, samples, sums, tet.volume, coefficients)
             _ayh_fan_trace_bound!(comparison, geometry, tet, coefficients, degree)
         end
         for j = 1:count
