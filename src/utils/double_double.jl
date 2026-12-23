@@ -7,8 +7,8 @@ end
 @inline _DoubleDouble(x::Union{Float16,Float32,Float64}) = _DoubleDouble((Float64(x), 0.0))
 @inline function _DoubleDouble(x::Union{Bool,Int32,Int64})
     head = Float64(x)
-    # Such a number is exact in one part.
-    abs(head) <= 2.0^53 && return _DoubleDouble((head, 0.0))
+    # Below this bound the first part is exact.
+    abs(head) < 2.0^53 && return _DoubleDouble((head, 0.0))
     return _DoubleDouble((head, Float64(Int128(x) - Int128(head))))
 end
 _DoubleDouble(x::Integer) = _DoubleDouble(_exact_rational(x))

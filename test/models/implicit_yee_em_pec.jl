@@ -94,12 +94,9 @@ end
 end
 
 @testset "Trial points between the plates agree with exact numbers" begin
-    for (build, dt) in ((single, 1 / 16), (legs, 1 / 16), (shared, 1 / 16))
-        check_trial(build()..., dt)
-    end
-    for (build, dt) in ((bounced, 1 / 4), (folded, 1 / 4), (mirrored, 2))
-        check_trial(build()..., dt)
-    end
+    foreach(build -> check_trial(build()..., 1 / 16), (single, legs, shared))
+    foreach(build -> check_trial(build()..., 1 / 4), (bounced, folded))
+    check_trial(mirrored()..., 2.0)
     # Only exact numbers may find that an orbit leaves the cavity.
     st, species = single()
     H._pyee_stage!(st, species, 1 / 16)

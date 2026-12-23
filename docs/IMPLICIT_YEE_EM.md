@@ -281,8 +281,17 @@ The longitudinal electric basis is the path average of `dx*g_e`; transverse
 components use the nodal cloud average. The same coefficients deposit current
 with each particle's charge, weight and endpoint-average velocity. Charges are
 exact `Rational{BigInt}` nodal values. The Lorentz midpoint residual and Yee
-curls stay rational until the residual completes; there is no rounded
-predictor or post-solve projection.
+curls stay rational until the residual completes; there is no post-solve
+projection.
+
+The iterations of the solver do not need exact numbers. They evaluate the same
+formulas in double-doubles, which carry about 32 digits. The accepted solution
+is then evaluated once more in exact numbers, and only that evaluation fills
+the published state, the residuals of the report and its bounds. Exact numbers
+also decide in the two cases where double-doubles may not suffice. If a trial
+point seems to leave the domain of the model, for example by crossing a plate,
+it is evaluated again exactly. If the solve fails, which happens for orbits too
+short to be resolved with 32 digits, it is repeated in exact numbers only.
 
 In 1D the published endpoint `Ex` is rebuilt inside every residual from the
 exact endpoint charge and the solved mean by a cyclic prefix, enforcing
