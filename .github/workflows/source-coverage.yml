@@ -64,8 +64,13 @@ jobs:
         run: |
           # The process number in the file name passes the tracing on to the MPI ranks. Most of
           # the time is compilation, and the lines that run do not depend on its level.
+          # A fault can allocate without end, and a runner without free memory loses its
+          # connection and its log. The limit stops only this Julia instead.
+          shares=1
           run_tests() {
-            julia --project=. -e '
+            sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+              -p MemoryMax="$((14336 / shares))M" -p MemorySwapMax=0 -- \
+              env HOME="$HOME" PATH="$PATH" julia --project=. -e '
               using Pkg
               Pkg.instantiate()
               Pkg.test(;
@@ -93,8 +98,7 @@ jobs:
           }
           # The ranks of an MPI test need all 4 cores. Any other test needs one, so several
           # processes share the faults and the memory of the runner.
-          shares=$SHARES
-          [[ "$TESTS" != mpi/* ]] || shares=1
+          [[ "$TESTS" == mpi/* ]] || shares=$SHARES
           for (( share = 1; share <= shares; share++ )); do
             # Print each result at once, because a runner can fail before the end.
             try_faults $share $shares 2>&1 | tee "fault-log-$share.txt" |

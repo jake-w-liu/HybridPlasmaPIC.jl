@@ -243,7 +243,10 @@ function main(run_file, files, request)
     number, state = isfile(record) ? split(read(record, String)) : ("0", "finished")
     last_fault = parse(Int, number)
     state == "started" &&
-        println("[fault] noticed by a crash or an endless loop: $(describe(chosen[last_fault]))")
+        println(
+            "[fault] noticed by a crash, its memory or an endless loop: ",
+            describe(chosen[last_fault]),
+        )
     started = time()
     run_tests(run_file, files) # A failure without a fault ends the run here.
     limit = ceil(Int, 60 + 2 * (time() - started))
