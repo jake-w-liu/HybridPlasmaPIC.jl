@@ -68,6 +68,9 @@ function model(op::MixedShockOperators{2}, V, speeds)
         max_births = 10_000,
         max_particles = 100_000,
         max_draws = 1_000_000,
+        # The rounding of the unit field exceeds a fixed part of the small wave.
+        projection_atol = 1e-13,
+        work_atol = 1e-13,
         targets = ((1.0, 0.0), (1.0, 0.0)),
         sat_speeds = speeds,
     )
@@ -88,7 +91,8 @@ function compare(wave, (; nodes, length, ky, V, speeds, dt, steps))
         first_wave(c, i) = sum(j -> B[c][i, j] * conj(phases[j]), eachindex(phases))
         return [2 / TRANSVERSE * first_wave(c, i) for c = 1:3 for i = 1:nodes]
     end
-    project_mixed_field!(old, map(copy, old), op, MixedHallProjectionWorkspace(op))
+    exact = (; atol = 1e-13, work_atol = 1e-13)
+    project_mixed_field!(old, map(copy, old), op, MixedHallProjectionWorkspace(op); exact...)
     start, new = amplitude(old), map(similar, old)
     density, flow = ones(op.n), ntuple(c -> fill(c == 1 ? V : 0.0, op.n), 3)
     seconds = @elapsed for _ = 1:steps
@@ -124,7 +128,8 @@ function main()
     rng = Xoshiro(2)
     noise = Dict{Float64,Vector{ComplexF64}}()
     random(x) = get!(() -> randn(rng, ComplexF64, 3), noise, x)
-    flow = (; nodes = 41, length = 10.0, dt = 0.05, steps = 400)
+    # The noise has waves of all lengths, and the short ones need short steps.
+    flow = (; nodes = 41, length = 10.0, dt = 0.0125, steps = 1600)
     for V in (0.25, 1.5), ky in (0.5, 1.0), part in (0, 0.45, 0.5, 1)
         name = "V = $V, ky = $ky, s = $part V"
         push!(passed, report(name, random, (; flow..., ky, V, speeds = (part * V, 0.0))))
