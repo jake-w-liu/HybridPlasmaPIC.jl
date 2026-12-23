@@ -10,7 +10,7 @@ include(joinpath(@__DIR__, "..", "43_slab_temperature_gradient", "run.jl"))
     nodes, weights = _laguerre_rule(6)
     # Exact up to the power 11.
     @test [sum(weights .* nodes .^ k) for k = 0:11] ≈ factorial.(0:11) rtol = 1e-12
-    speeds, weights = _speed_rule(320, 8.0)
+    speeds, weights = _speed_rule(320, 10.0)
     @test [sum(weights .* speeds .^ k) for k = 0:4] ≈ [1, 0, 1, 0, 3] atol = 1e-12
 end
 

@@ -349,8 +349,10 @@ end
             "roles must be independent" =>
                 state -> put(state.event_phase.last, :event_phase, :next)(state),
             "deadline/half phase differs" => put(later, :event_phase, :next, 1),
-            "differs from its actual decisions" => state ->
-                put(later, :event_phase, :last, 1)(put(later, :event_phase, :next, 1)(state)),
+            "differs from its actual decisions" =>
+                state -> put(later, :event_phase, :last, 1)(
+                    put(later, :event_phase, :next, 1)(state),
+                ),
             "checkpoint E1 axes" => put(E -> E[1:2, :], :fields, :E, 1),
             "ordinary grid arrays" => put(E -> view(E, axes(E)...), :fields, :E, 1),
             "report layout differs" => put(add(; remark = 1), :event_phase, :report),

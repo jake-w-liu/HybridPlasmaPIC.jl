@@ -1841,8 +1841,7 @@ end
             slopes[d] += value * prod(Base.setindex(row, changes[d][O[d]], d))
         end
     end
-    sample =
-        (_from_exact(T, total), ntuple(d -> _from_exact(T, slopes[d] / Q(g.dx[d])), Val(3))...)
+    sample = (_from_exact(T, total), ntuple(d -> _from_exact(T, slopes[d] / Q(g.dx[d])), Val(3))...)
     all(isfinite, sample) ||
         throw(ArgumentError("gyroaveraged potential sample/gradient is not representable"))
     return sample

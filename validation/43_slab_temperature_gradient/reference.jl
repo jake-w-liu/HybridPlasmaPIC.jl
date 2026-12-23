@@ -102,9 +102,8 @@ _gradient_determinant(equations, ω) = det(_gradient_matrix(equations, ω) ./ eq
 # The number of roots in a rectangle of the upper half plane, from the turns of the determinant.
 function _gradient_count(equations, low, high; points = 160)
     corners = [low, complex(real(high), imag(low)), high, complex(real(low), imag(high)), low]
-    path = [
-        a + (b - a) * j / points for (a, b) in zip(corners, corners[2:end]) for j = 0:(points-1)
-    ]
+    path =
+        [a + (b - a) * j / points for (a, b) in zip(corners, corners[2:end]) for j = 0:(points-1)]
     values = [_gradient_determinant(equations, ω) for ω in path]
     turns = angle.(circshift(values, -1) ./ values)
     maximum(abs, turns) < π / 2 || error("the path resolves the determinant too coarsely")
