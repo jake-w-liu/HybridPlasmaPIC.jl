@@ -51,6 +51,21 @@ end
     @test !allequal(sampled)
 end
 
+@testset "An ion that turns back at a jump of the field" begin
+    coupling = AdaptiveYeeCoupling(yee_mesh(CORNER))
+    (; topology) = coupling
+    # The field along x is 16 below x = 1 and -16 above. The ion starts 1/64 below the jump and
+    # moves by d = 1/16, a quarter of it below. Its mean field is 16*(1/4 - 3/4) = -8, so its
+    # velocity falls from 5/4 to -3/4 in the time 1/4, and the mean of the two is d/(1/4).
+    # Repeated kicks alone multiply an error of the velocity by -4.
+    potential = [16 * min(x[1], 2 - x[1]) for x in topology.vertices]
+    e, still = adaptive_yee_gradient(topology, potential), zeros(Q, length(topology.faces))
+    ion = ((63 / 64, 0.7, 0.3), (1.25, 0.0, 0.0), 1.0, 1.0)
+    turned = orbit(coupling, e, still, ion, 1 / 4; position_atol = 2.0^-40, max_iterations = 20)
+    @test maximum(abs, turned.velocity .- (-3 / 4, 0, 0)) <= 2.0^-39
+    @test maximum(abs, turned.position .- (67 / 64, 0.7, 0.3)) <= 2.0^-39
+end
+
 @testset "Refused input" begin
     coupling = AdaptiveYeeCoupling(yee_mesh(; T = Float32))
     walls = AdaptiveYeeCoupling(yee_mesh(; T = Float32, periodic = false))
