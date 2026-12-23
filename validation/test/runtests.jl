@@ -1,5 +1,5 @@
 # Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 32, 35,
-# 37, 41 and 42.
+# 37 and 41 to 43.
 # The test of the plots, plots.jl, needs PlotlySupply and is run by hand.
 using Test
 
@@ -15,6 +15,7 @@ using Test
         "preisser_shock",
         "reconnection_flux",
         "reference_provenance",
+        "temperature_gradient",
     )
         include("$name.jl")
     end
