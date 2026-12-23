@@ -46,6 +46,51 @@ end
 foreach(values -> println("DEPENDENCY ", join(values, ' ')), rows)
 """
 
+# What the image of the package holds: the sections of the file, then the size of the lowered
+# code, of compiled specializations and of constants, by source file or name.
+const CONTENTS = raw"""
+using HybridPlasmaPIC
+const PACKAGE = HybridPlasmaPIC
+const SHARED = Union{DataType,Core.TypeName,Core.MethodInstance,Core.CodeInstance,Module,Method}
+bytes(x) = Base.summarysize(x; exclude = SHARED)
+cache = Base.pkgorigins[Base.PkgId(PACKAGE)].cachepath
+println(read(`size -A -d $(Base.ocachefile_from_cachefile(cache))`, String))
+lowered, compiled = Dict{Symbol,Vector{Int}}(), Dict{Symbol,Vector{Int}}()
+add!(table, key, size) = (row = get!(() -> [0, 0], table, key); row[1] += 1; row[2] += size)
+# All global methods are in one table.
+Base.visit(Base.get_methodtable(first(methods(sin)))) do method
+    Base.moduleroot(method.module) === PACKAGE || return
+    parts = (method.source, method.debuginfo, method.roots)
+    add!(lowered, method.file, sum(bytes, parts))
+    for instance in Base.specializations(method)
+        instance === nothing && continue
+        code = isdefined(instance, :cache) ? instance.cache : nothing
+        while code !== nothing
+            size = isdefined(code, :inferred) ? bytes(code.inferred) : 0
+            add!(compiled, method.file, size + bytes(code.debuginfo))
+            code = isdefined(code, :next) ? code.next : nothing
+        end
+    end
+end
+function report(name, table)
+    total = sum(values(table); init = [0, 0])
+    println((; name, entries = total[1], megabytes = total[2] / 1e6))
+    for (key, (count, size)) in Iterators.take(sort!(collect(table); by = row -> -row[2][2]), 25)
+        println("  ", basename(String(key)), " ", count, " ", size / 1e6)
+    end
+end
+report("lowered code", lowered)
+report("compiled specializations", compiled)
+constants = Dict{Symbol,Vector{Int}}()
+for name in names(PACKAGE; all = true)
+    isconst(PACKAGE, name) && isdefined(PACKAGE, name) || continue
+    value = getfield(PACKAGE, name)
+    value isa Union{Type,Function,Module} || add!(constants, name, bytes(value))
+end
+report("constants", constants)
+report("documentation", Dict(:all => [1, bytes(Base.Docs.meta(PACKAGE))]))
+"""
+
 git(args...) = readchomp(`git -C $ROOT $(collect(String, args))`)
 
 function selected_revisions()
@@ -129,6 +174,8 @@ function campaign(directory, names)
     for (revision, path) in unique(first, zip(revisions[[1, end]], paths[[1, end]]))
         println((; dependencies_of = first(revision, 8)))
         dependency_costs(path)
+        # The full text, because the table of sections has lines of its own.
+        println(join(child_lines(path, CONTENTS), '\n'))
     end
     return nothing
 end
