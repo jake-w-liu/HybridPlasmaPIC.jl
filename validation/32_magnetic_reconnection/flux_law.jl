@@ -3,14 +3,15 @@
 # With Bx = ∂yA and By = -∂xA, Faraday's law reads ∂tA = -Ez up to a constant. The hybrid electrons
 # have an isotropic pressure, so Ohm's law with the electron inertial length de is
 #
-#     Ez - de² ∇²Ez = -(ue × B)z + η Jz .
+#     Ez - de² ∇²Ez = -(ue × B)z + η Jz - ηH ∇²Jz .
 #
-# The field in the plane vanishes at the X and O points, which leaves Ez = η Jz + de² ∇²Ez there.
+# The field in the plane vanishes at the X and O points and with it the first term on the right.
 # The flux Φ = A(X) - A(O) can therefore change only by
 #
-#     dΦ/dt = -η [Jz(X) - Jz(O)] - de² [∇²Ez(X) - ∇²Ez(O)] .
+#     dΦ/dt = -η [Jz(X) - Jz(O)] + ηH [∇²Jz(X) - ∇²Jz(O)] - de² [∇²Ez(X) - ∇²Ez(O)] .
 #
-# Φ comes from the magnetic field alone, and the right side from the current and Ez.
+# Φ comes from the magnetic field alone, and the right side from the current and Ez. The integral
+# of -[Ez(X) - Ez(O)] is kept as well. What it has beyond the right side comes from the grid.
 
 const _FLUX_REFINEMENT = 4 # Points of the fine mesh per cell
 
@@ -54,20 +55,23 @@ end
 """
     _flux_points(mesh, Bx, By, Ez)
 
-Flux `Φ` of the lower sheet and the differences of `Jz` and `∇²Ez` between its X and O point. The
+Flux `Φ` of the lower sheet and the differences of `Jz`, `∇²Jz`, `Ez` and `∇²Ez` between its X and
+O point. The
 sheet is a valley of `A` along x. Its highest point is the X point and its lowest the O point.
 """
 function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
     bx, by, ez = fft(Bx), fft(By), fft(Ez)
-    a, j, laplacian = similar(bx), similar(bx), similar(bx)
+    a, j, j_laplacian, laplacian = ntuple(_ -> similar(bx), 4)
     for q in eachindex(mesh.ky), p in eachindex(mesh.kx)
         kx, ky = mesh.kx[p], mesh.ky[q]
         square = kx^2 + ky^2
         j[p, q] = im * (kx * by[p, q] - ky * bx[p, q])
         a[p, q] = iszero(square) ? 0.0 : j[p, q] / square
+        j_laplacian[p, q] = -square * j[p, q]
         laplacian[p, q] = -square * ez[p, q]
     end
-    A, J, L = _flux_refine(a), _flux_refine(j), _flux_refine(laplacian)
+    A = _flux_refine(a)
+    others = map(_flux_refine, (; current = j, j_laplacian, electric = ez, laplacian))
     nx, ny = size(A)
     rows = 2:(ny÷2-1)
     lowest = [rows[argmin(@view A[i, rows])] for i = 1:nx]
@@ -82,17 +86,17 @@ function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
             field[i, l] +
             dx * (field[east, l] - field[west, l]) / 2 +
             dy * (field[i, l+1] - field[i, l-1]) / 2
-        return height, at(J), at(L)
+        return (; flux = height, map(at, others)...)
     end
     x, o = values(argmax(valley)), values(argmin(valley))
-    return (; flux = x[1] - o[1], current = x[2] - o[2], laplacian = x[3] - o[3])
+    return map(-, x, o)
 end
 
 function _flux_history(p)
     grid = FourierGrid(p.cells, (12.8, 12.8))
-    model = HybridModel(IsothermalElectrons(0.25); η = p.eta, de2 = p.de^2)
+    model = HybridModel(IsothermalElectrons(0.25); η = p.eta, ηH = p.eta_h, de2 = p.de^2)
     count = p.particles_per_cell * prod(p.cells)
-    state, particles = HybridStepper(grid, model, CIC(), count), ParticleSet{2,Float64}(count)
+    state, particles = HybridStepper(grid, model, p.shape, count), ParticleSet{2,Float64}(count)
     HybridPlasmaPIC._harris_sheet!(
         particles,
         state.fields.B,
@@ -128,22 +132,25 @@ function _flux_history(p)
         amplitude = fft(fields.B[2], 1)
         return sum(abs2, @view amplitude[2, :])
     end
-    resistive = inertial = ohmic = 0.0
+    resistive = hyperresistive = inertial = electric_part = ohmic = 0.0
     old = _flux_points(mesh, fields.B[1], fields.B[2], fields.E[3])
     old_heat = heat()
     energies() = energy_budget(particles, fields.B, fields.n, model.closure, grid; de2 = model.de2)
     first_energy, first_power = energies(), mode_power()
-    push!(rows, (; time = 0.0, old..., resistive, inertial, ohmic, power_ratio = 1.0))
+    parts() = (; resistive, hyperresistive, inertial, electric_part, ohmic)
+    push!(rows, (; time = 0.0, old..., parts()..., power_ratio = 1.0))
     for step = 1:steps
         step!(state, particles, p.dt; NB = subcycles)
         new = _flux_points(mesh, fields.B[1], fields.B[2], fields.E[3])
         new_heat = heat()
         resistive -= p.eta * p.dt * (old.current + new.current) / 2
+        hyperresistive += p.eta_h * p.dt * (old.j_laplacian + new.j_laplacian) / 2
         inertial -= p.de^2 * p.dt * (old.laplacian + new.laplacian) / 2
+        electric_part -= p.dt * (old.electric + new.electric) / 2
         ohmic += p.dt * (old_heat + new_heat) / 2
         old, old_heat = new, new_heat
         power_ratio = mode_power() / first_power
-        push!(rows, (; time = step * p.dt, new..., resistive, inertial, ohmic, power_ratio))
+        push!(rows, (; time = step * p.dt, new..., parts()..., power_ratio))
     end
     return (; rows, first_energy, last_energy = energies(), subcycles)
 end
@@ -152,7 +159,9 @@ function _flux_profiles()
     base = (;
         name = "resistive",
         eta = 0.01,
+        eta_h = 0.0,
         de = 0.0,
+        shape = CIC(),
         cells = (64, 128),
         particles_per_cell = 64,
         dt = 0.01,
@@ -189,7 +198,8 @@ function _flux_law_rows(artifact_dir, id)
         opening, closing = first(history.rows), last(history.rows)
         change = [row.flux - opening.flux for row in history.rows]
         law_error = maximum(
-            abs(value - row.resistive - row.inertial) for (value, row) in zip(change, history.rows)
+            abs(value - row.resistive - row.hyperresistive - row.inertial) for
+            (value, row) in zip(change, history.rows)
         )
         changes[p.name] = change[1:round(Int, 0.01 / p.dt):end]
         gain(key) = getproperty(history.last_energy, key) - getproperty(history.first_energy, key)
@@ -210,7 +220,9 @@ function _flux_law_rows(artifact_dir, id)
                 largest_change = maximum(abs, change),
                 law_error,
                 closing.resistive,
+                closing.hyperresistive,
                 closing.inertial,
+                closing.electric_part,
                 closing.power_ratio,
                 magnetic = gain(:magnetic),
                 kinetic = gain(:kinetic),

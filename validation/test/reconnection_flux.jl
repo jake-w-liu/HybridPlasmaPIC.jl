@@ -15,13 +15,22 @@ include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "flux_law.jl"))
     @test points.flux ≈ 2δ rtol = 1e-4
     # The current is -∇²A. Slopes over one fine cell leave errors below 0.3 percent.
     @test points.current ≈ 2δ * (k^2 + q^2) rtol = 3e-3
+    @test points.electric ≈ 6δ rtol = 3e-3
     @test points.laplacian ≈ -6δ * (k^2 + q^2) rtol = 3e-3
+    @test points.j_laplacian ≈ -2δ * (k^2 + q^2)^2 rtol = 3e-3
 end
 
 @testset "A few steps of a resistive sheet" begin
     p = merge(
         first(_flux_profiles()),
-        (; cells = (16, 32), particles_per_cell = 16, eta = 0.05, duration = 0.1, dt = 0.05),
+        (;
+            cells = (16, 32),
+            particles_per_cell = 16,
+            eta = 0.05,
+            eta_h = 1e-4,
+            duration = 0.1,
+            dt = 0.05,
+        ),
     )
     history = _flux_history(p)
     opening = first(history.rows)
@@ -32,6 +41,8 @@ end
     @test last(history.rows).inertial == 0
     currents = [row.current for row in history.rows]
     @test last(history.rows).resistive ≈ -0.05^2 * (currents[1] / 2 + currents[2] + currents[3] / 2)
+    bends = [row.j_laplacian for row in history.rows]
+    @test last(history.rows).hyperresistive ≈ 5e-6 * (bends[1] / 2 + bends[2] + bends[3] / 2)
     @test last(history.rows).ohmic > 0
     @test last(history.rows).power_ratio != 1
 end
