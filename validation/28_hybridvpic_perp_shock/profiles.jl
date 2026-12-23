@@ -150,9 +150,10 @@ function _shock_frame_values(profile::_ShockProfileSnapshot, x, speed)
 end
 
 # The same shock in this package: a wall at x = 0 and plasma that enters at the other end.
-function _local_shock_history(cells, seed)
-    (; drift, η, Te, Ti, γe, markers) = _SHOCK
-    heat, box = sqrt(Ti), _SHOCK.length
+# `changes` replace constants of the case.
+function _local_shock_history(cells, seed; changes...)
+    (; drift, η, Te, Ti, γe, markers, length) = (; _SHOCK..., changes...)
+    heat, box = sqrt(Ti), length
     sh = PerpShock(cells + 1, box; Te, γe, η, τ = drift, B0 = 1.0)
     count = markers * cells
     rng, ps = MersenneTwister(seed), ParticleSet{1,Float64}(count)
