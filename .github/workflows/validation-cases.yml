@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, external-shock, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
 permissions:
   contents: read
 jobs:
@@ -44,13 +44,14 @@ jobs:
             inputs.group == 'shock' && '["24_shock_driver_sweep_validation","25_leroy1982_perp_shock","26_hellinger2002_resolution"]' ||
             inputs.group == 'reconnection' && '["32_magnetic_reconnection"]' ||
             inputs.group == 'external-shock' && '["28_hybridvpic_perp_shock"]' ||
+            inputs.group == 'external-pic' && '["40_warpx_plasma_slab"]' ||
             inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
             inputs.group == 'oblique-damping' && '["36_production_oblique_kinetic_empic"]' ||
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
             '["27_nhds_dispersion_comparison","39_production_mobile_whistler","28_hybridvpic_perp_shock"]') }}
     env:
-      # Case 36 runs its independent single-threaded profiles side by side.
-      JULIA_NUM_THREADS: ${{ startsWith(matrix.case, '36_') && 'auto' || '1' }}
+      # Cases 36 and 40 run their independent single-threaded profiles side by side.
+      JULIA_NUM_THREADS: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '40_')) && 'auto' || '1' }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -63,11 +64,23 @@ jobs:
           save-always: 'false'
           delete-old-caches: 'false'
       - name: Install the external-code toolchain
-        if: ${{ startsWith(inputs.group, 'external') }}
+        if: ${{ startsWith(inputs.group, 'external') && inputs.group != 'external-pic' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y gfortran make cmake openmpi-bin libopenmpi-dev
           gfortran --version; cmake --version; mpicxx --version; mpirun --version
+      - name: Install the pinned WarpX
+        if: ${{ inputs.group == 'external-pic' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=validation/40_warpx_plasma_slab/install_warpx.sh
+          mode=install
+          if [[ ! -s validation/40_warpx_plasma_slab/environment.lock ]]; then mode=solve; fi
+          "$script" "$mode" "$RUNNER_TEMP/warpx"
+          echo "WARPX_PREFIX=$RUNNER_TEMP/warpx" >> "$GITHUB_ENV"
+          mkdir -p validation-output
+          cp validation/40_warpx_plasma_slab/environment.lock validation-output/
       - name: Instantiate and load every case
         shell: bash
         run: |

@@ -1,0 +1,61 @@
+# WarpX input of case 40: a plasma between two conducting plates that collect every particle.
+# Lengths are given in Debye lengths, times in inverse electron plasma frequencies.
+# The run adds amr.n_cell, max_step, warpx.random_seed, slab.intervals, my_constants.steps_per_time
+# and the number of markers per cell of both species on the command line.
+my_constants.n0 = 1.e18
+my_constants.wp = sqrt(n0*q_e**2/(epsilon0*m_e))
+my_constants.vth = clight/16
+my_constants.debye = vth/wp
+my_constants.width = 24*debye
+my_constants.wave = 0.5*m_e*vth*wp/q_e
+
+geometry.dims = 1
+geometry.prob_lo = 0.
+geometry.prob_hi = width
+amr.max_level = 0
+amr.max_grid_size = 1024
+amr.blocking_factor = 8
+
+boundary.field_lo = pec
+boundary.field_hi = pec
+boundary.particle_lo = absorbing
+boundary.particle_hi = absorbing
+
+warpx.const_dt = 1./(wp*steps_per_time)
+warpx.use_filter = 0
+algo.maxwell_solver = yee
+algo.current_deposition = esirkepov
+algo.particle_shape = 2
+
+# One wave of the empty cavity, with its magnetic field at zero.
+warpx.E_ext_grid_init_style = parse_E_ext_grid_function
+warpx.Ex_external_grid_function(x,y,z) = "wave*sin(pi*z/width)"
+warpx.Ey_external_grid_function(x,y,z) = "0."
+warpx.Ez_external_grid_function(x,y,z) = "0."
+
+# Electrons and ions start at the same places, so the plasma has no charge anywhere.
+particles.species_names = electrons ions
+electrons.charge = -q_e
+electrons.mass = m_e
+electrons.injection_style = nuniformpercell
+electrons.profile = constant
+electrons.density = n0
+electrons.momentum_distribution_type = gaussian
+electrons.ux_th = 1./16
+electrons.uy_th = 1./16
+electrons.uz_th = 1./16
+ions.charge = q_e
+ions.mass = 25*m_e
+ions.injection_style = nuniformpercell
+ions.profile = constant
+ions.density = n0
+ions.momentum_distribution_type = gaussian
+ions.ux_th = 1./80
+ions.uy_th = 1./80
+ions.uz_th = 1./80
+
+diagnostics.diags_names = slab
+slab.diag_type = Full
+slab.format = openpmd
+slab.openpmd_backend = h5
+slab.fields_to_plot = Ex Ez
