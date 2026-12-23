@@ -265,6 +265,11 @@ function magnetic(s, part, entry)
     fields = merge(s.electromagnetic, NamedTuple{(part,)}((changed,)))
     return (; s..., electromagnetic = fields)
 end
+# Both saved populations hold the same array of velocities.
+function shared(s)
+    vpar = s.populations[1].vpar
+    return (; s..., populations = [(; p..., vpar) for p in s.populations])
+end
 
 @testset "A restart repeats the run, and a damaged checkpoint changes nothing" begin
     check_restart(
@@ -289,10 +294,7 @@ end
             "published periodic representatives" => s -> (s.populations[1].X[1][1] = 3; s),
             "fields must be finite" => s -> (s.phi[1] = NaN; s),
             "incoming physical/configuration roles" => s -> (; s..., phi = s.rho_gc),
-            "incoming physical/configuration roles" => s -> begin
-                vpar = s.populations[1].vpar
-                (; s..., populations = [(; p..., vpar) for p in s.populations])
-            end,
+            "incoming physical/configuration roles" => shared,
             "saved density differs" => s -> (s.rho_gc[1] += 1; s),
             "fresh modal field residual" => s -> (s.phi[1] += 1; s),
             "zero-mean gauge gate" => s -> (s.phi .+= 1; s),
