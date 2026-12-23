@@ -249,6 +249,21 @@ function with_arrival(build)
 end
 impact_yee_contact() = with_arrival(impact_yee)
 
+# Warm electrons and ions in a box whose walls reflect or collect them. The cost per particle
+# should not depend on their number, and the record of the walls not on the number of arrivals.
+function material_yee(count, cells::NTuple{D,Int}; options...) where {D}
+    lengths = cells ./ 2
+    electrons = plasma(Val(D), count, lengths; q = -1.0, speed = 1.0)
+    ions = plasma(Val(D), count, lengths; m = 25.0, speed = 0.2, seed = 2)
+    st = MaterialYeePIC(YeeGrid(cells, lengths), [electrons, ions]; dt = 1 / 32, c = 4, options...)
+    return () -> step!(st), 2count, st, (st,)
+end
+material_yee() = material_yee(256, (8, 8))
+material_yee_many() = material_yee(1024, (8, 8))
+material_yee_box() = material_yee(256, (8, 8, 8))
+material_yee_collecting() =
+    material_yee(256, (8, 8); wall_laws = ((:capture, :capture), (:capture, :capture)))
+
 # A wave in a strip whose faint front runs through the smallest numbers into a layer.
 function layer_yee()
     n, L = (512, 32), (32.0, 2.0)
@@ -289,6 +304,10 @@ const CASES = (;
     absorbing_yee,
     impact_yee,
     impact_yee_contact,
+    material_yee,
+    material_yee_many,
+    material_yee_box,
+    material_yee_collecting,
     solid_hall,
     solid_hybrid,
     solid_electrostatic,
@@ -333,6 +352,10 @@ state(st::QuasineutralInertialHybrid) =
     quasineutral_inertial_state(st)[(:particles, :electric, :magnetic, :internal_energy)]
 state(st::HybridStepper) = (st.fields.pe, st.fields.B, st.fields.E)
 state(st::AdaptiveYeeEMPIC) = state(adaptive_yee_particles(st))
+function state(st::MaterialYeePIC)
+    (; fields, species) = material_yee_snapshot(st)
+    return fields.E, fields.B, state(species)
+end
 # Particle sets inside of a snapshot.
 fingerprint(x::Union{ParticleSet,GyrocentreSet}, seed) = fingerprint(state(x), seed)
 fingerprint(x::Union{Tuple,NamedTuple}, seed) = foldl((h, y) -> fingerprint(y, h), x; init = seed)
