@@ -299,7 +299,7 @@ end
     return s
 end
 
-# ---- electric field (full Ohm, for the particle push) ---------------------
+# ---- electric field for the particle push ----------------------------------
 
 "Electric force on the ions from the 3-D hybrid Ohm's law, without the resistive field."
 function compute_E3d!(sh::PerpShock3D{T}) where {T}

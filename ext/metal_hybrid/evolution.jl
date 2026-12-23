@@ -4,6 +4,8 @@ const _MHYModel = Union{
     _MES.HybridModel{_MES.PolytropicElectrons{Float32}},
 }
 const _MHY_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_native_v1
+# The friction of the electrons acts on the ions with the opposite sign.
+const _MHY_RESISTIVE_POLICY = :ion_recoil_v1
 const _MHYVector = NTuple{3,_MESF}
 const _MHYFields = @NamedTuple{
     n::_MESF,
@@ -292,6 +294,9 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         coupling = _mhy_shape_tag(shape),
         motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
     )
+    if !(iszero(eta) && iszero(etaH))
+        cfg = merge(cfg, (; resistive_policy = _MHY_RESISTIVE_POLICY))
+    end
     return cfg, tableau, modes, full
 end
 
@@ -436,12 +441,7 @@ end
 function _mhy_ohm_fields!(st, workspace, B, ui)
     cfg = st.configuration
     _mhy_curl!(st, workspace.J, B, 1.0f0)
-    lap = nothing
-    if !iszero(cfg.etaH)
-        lap = st.work.lapJ
-        fill!(lap[1], 0.0f0)
-        _mhy_laplacian!(st, lap[2], lap[3], workspace.J[2], workspace.J[3])
-    end
+    lap = _mhy_current_laplacian!(st, workspace.J)
     _mes_launch!(
         st,
         _mhy_ohm!,
@@ -457,6 +457,26 @@ function _mhy_ohm_fields!(st, workspace, B, ui)
         lap,
     )
     return nothing
+end
+
+function _mhy_current_laplacian!(st, J)
+    iszero(st.configuration.etaH) && return nothing
+    lap = st.work.lapJ
+    fill!(lap[1], 0.0f0)
+    _mhy_laplacian!(st, lap[2], lap[3], J[2], J[3])
+    return lap
+end
+
+# The electric field that pushes the ions. The recoil of the friction on the electrons removes
+# the resistive field from it, as in the serial model. The trial field of the magnetic steps
+# holds it, and the Laplacian is taken again, because a refused step can have overwritten it.
+function _mhy_ion_electric!(st, fields)
+    cfg = st.configuration
+    iszero(cfg.eta) && iszero(cfg.etaH) && return fields.E
+    lap = _mhy_current_laplacian!(st, fields.J)
+    out, n = st.work.trial, only(cfg.n)
+    _mes_launch!(st, _mhy_remove_resistance!, n, out, fields.E, fields.J, cfg.eta, cfg.etaH, lap)
+    return out
 end
 
 function _mhy_field_rhs!(st, out, B)
@@ -575,6 +595,7 @@ function _MES.step!(
             _mes_ready!(st, "completed boundary"; owner = _MHY_CONTEXT)
             return st
         end
+        electric = _mhy_ion_electric!(st, current)
         for (s, (ps, w)) in enumerate(zip(species, st.motion))
             _mes_launch!(
                 st,
@@ -585,7 +606,7 @@ function _MES.step!(
                 w.midpoint,
                 only(ps.x),
                 ps.v,
-                current.E,
+                electric,
                 current.B,
                 trial.boris[s],
                 h,
@@ -610,6 +631,7 @@ function _MES.step!(
         _mhy_deposit_moments!(st, next, (w.x for w in st.motion), (w.v for w in st.motion), species)
         _mhy_prepare_pressure!(st, next, next.n)
         _mhy_ohm_fields!(st, next, next.B, next.ui)
+        electric = _mhy_ion_electric!(st, next)
         for (s, w) in enumerate(st.motion)
             _mes_launch!(
                 st,
@@ -618,7 +640,7 @@ function _MES.step!(
                 w.predictor,
                 w.v,
                 w.x,
-                next.E,
+                electric,
                 next.B,
                 trial.predictor[s],
                 dx,

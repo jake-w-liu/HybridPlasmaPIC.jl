@@ -404,6 +404,25 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, count)
     return nothing
 end
 
+# E - (eta*J - etaH*lap(J)); an ideal model has no such kernel and Jx is zero in D1.
+function _ch_remove_resistance!(status, out, E, J, eta, etaH, lap, count)
+    i = _ch_index()
+    if i <= count
+        ops = _CUDARNOps()
+        @inbounds begin
+            hyper = lap === nothing ? (0.0, 0.0, 0.0) : (0.0, lap[1][i], lap[2][i])
+            for c = 1:3
+                ohmic = _CH._scalar_mul(ops, eta, J[c][i])
+                resistive = _CH._scalar_sub(ops, ohmic, _CH._scalar_mul(ops, etaH, hyper[c]))
+                value = _CH._scalar_sub(ops, E[c][i], resistive)
+                _ch_supported(value) || _ch_flag!(status, 6, i, c)
+                out[c][i] = value
+            end
+        end
+    end
+    return nothing
+end
+
 function _ch_negate!(status, vector, count)
     i = _ch_index()
     if i <= count

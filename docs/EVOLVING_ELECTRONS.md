@@ -125,21 +125,24 @@ convergence.
 For smooth periodic scalar-pressure states with inactive density floors, write
 `J_i = n u_i`, `u_e = u_i − J/n`, `R = ηJ − ηH∇²J` and `a = de2`. The ideal
 Ohm kernel forms `E₀ = −u_e×B − ∇p/n + R`. The electron-inertia filter solves
-`(I + a ∇×∇×)E = E₀`, so Faraday's law gives `E = E₀ + a ∂tJ`. With an electron
-internal-energy source `Q`, the continuum balance is
+`(I + a ∇×∇×)E = E₀`, so Faraday's law gives `E = E₀ + a ∂tJ`.
+
+`R` is the friction of the electrons on the ions, per charge. It acts on both with
+opposite signs, so the ions are pushed by `E − R` in every hybrid model. The force
+density on the plasma is then `J×B − ∇·P_e` plus the inertial term, without a
+friction term `n R` whose integral would change the total momentum. With an
+electron internal-energy source `Q`, the continuum balance is
 
 ```
-d(K_i + W_B + U_e + a∫|J|²/2)/dt = ∫(J_i − J)·R + Q + a ∫J_i·∂tJ.
+d(K_i + W_B + U_e + a∫|J|²/2)/dt = −∫J·R + Q + a ∫J_i·∂tJ.
 ```
 
 Consequences:
 
-- **Algebraic closures with `R ≠ 0`.** The ion force uses the full E, including
-  `R`. Conventional heating cancels only `−J·R` and leaves `∫J_i·R`. Choosing
-  `Q = −n u_e·R` would close the balance algebraically but is sign-indefinite,
-  so it is not a valid heating law. `TransportElectrons` instead removes `R`
-  from the ion force and adds positive Ohmic and hyperresistive heat. This
-  closes the continuum balance.
+- **Closures with `R ≠ 0`.** The field loses `∫J·R = ∫(η|J|² + ηH|∇J|²)`, which is
+  never negative. `TransportElectrons` adds it to the electron pressure as heat
+  and closes the continuum balance. An algebraic closure has no reservoir for it,
+  so the total energy falls by this amount.
 - **Reduced electron inertia does not conserve energy with moving ions.** With
   `n = 1`, constant pressure, `B = (0, 0, −sin x)`, `R = 0` and
   `u_i = (1, sin x, 0)`, the total rate is `πa/(1+a)`, even with the

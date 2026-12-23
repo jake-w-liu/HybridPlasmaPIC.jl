@@ -293,13 +293,12 @@ This does not change the spectral differentiation. With `de2 > 0`, concurrent bu
 require separate grids because the curl uses each grid's spectral workspace.
 
 For scalar closures with `de2 = 0` and inactive floors, dissipative Ohm terms
-`R = ηJ − ηH∇²J` contribute `∫ (J_i − J)·R dV` to the continuum total rate.
-The ion pusher receives the full electric field, including R, while the
-algebraic electron pressure has no independently evolving heat reservoir.
-Consequently [`resistive_dissipation`](@ref) alone is not the net tracked-energy
-loss. See `docs/EVOLVING_ELECTRONS.md` for the energy balance.
-[`TransportElectrons`](@ref) removes R from the ion force and adds positive
-Ohmic/hyperresistive heat, pairing the periodic magnetic loss; pass stored
+`R = ηJ − ηH∇²J` contribute `−∫ J·R dV ≤ 0` to the continuum total rate. The ions
+are pushed without R, and an algebraic electron pressure has no reservoir for the
+heat. With `ηH = 0` the tracked energy therefore falls at the rate
+[`resistive_dissipation`](@ref). See `docs/EVOLVING_ELECTRONS.md` for the energy balance.
+[`TransportElectrons`](@ref) adds the positive Ohmic/hyperresistive heat to its
+pressure, pairing the periodic magnetic loss; pass stored
 `pe = stepper.fields.pe`. The explicit integrator closes the total to its order.
 
 `B` is the 3-tuple of magnetic-field arrays (e.g. `stepper.fields.B`), `n` the
@@ -373,14 +372,10 @@ momentum is not a dynamical reservoir; it is taken to be zero here and
 `total ≡ particle`. The `B` and `g` arguments are accepted for interface
 symmetry and future extension (e.g. an explicit-E momentum reservoir).
 
-With resistivity `η > 0` the total ion momentum is **not** conserved:
-`dP/dt = η ∫ n J dV` (the ions are pushed with the full Ohm `E` including
-`ηJ`, and the massless electron fluid cannot hold the recoil), which is
-nonzero — second order but secular — whenever density and current
-fluctuations correlate. A steady drift of `particle` in a resistive run is
-un-budgeted model physics, not a pusher bug; only `η = 0` runs conserve
-`particle` to particle noise. [`TransportElectrons`](@ref) pushes ions with
-the force field without `ηJ − ηH∇²J`, so dissipative drift terms are absent there.
+Resistivity does not change the total ion momentum. The friction on the massless
+electrons acts on the ions with the opposite sign, so the ions are pushed without
+the resistive field `ηJ − ηH∇²J`. Runs with and without it conserve `particle` to
+particle noise.
 """
 function momentum_budget(
     ps::_HybridPopulations{D,T},
@@ -553,15 +548,10 @@ end
 Volume-integrated Ohmic quadratic form
 `∫ η |J|² dV = η Σ_g |J_g|² · prod(g.dx)`.
 
-This is not generally the net loss of [`energy_budget`](@ref)`.total`. With
-scalar algebraic pressure, `ηH = de2 = 0` and inactive density floors, the
-continuum Ohmic contribution to that total is
-`η ∫ J_i·J dV − ∫ η|J|² dV`, because the ion pusher also receives `ηJ`.
-The algebraic closures have no separate heat reservoir. Adding this quadratic
-form as electron heating alone would leave the ion-work term; a conservative
-heating extension also needs a consistent ion recoil model.
-[`TransportElectrons`](@ref) provides that pairing: its ions omit `ηJ` and its
-stored pressure gains this heat, so the quadratic form is its Ohmic exchange.
+This is the Ohmic loss of the magnetic field. The ions are pushed without `ηJ`,
+so with scalar algebraic pressure, `ηH = de2 = 0` and inactive density floors it is
+also the rate at which [`energy_budget`](@ref)`.total` falls in the continuum. The
+stored pressure of [`TransportElectrons`](@ref) gains this heat instead.
 
 `J` is the 3-tuple of current-density arrays, `η` the scalar resistivity, and
 `g` the `FourierGrid`. The returned numerical quantity is unchanged by these

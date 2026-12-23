@@ -6,7 +6,7 @@
 #   magnetic field   B         : integer n          (→ n+1)
 #   evolving electron pe        : integer n          (→ n+1, optional closure)
 #   electric field   E (carried): integer n         (recomputed → n+1)
-#   transport ion force E_force : integer n         (recomputed with E, transport closures)
+#   ion force field  E − R      : integer n         (R = ηJ − ηH∇²J, from the same Ohm's law)
 #   moments for the B-subcycle : n+1/2 (midpoint positions x^{n+1/2}, v^{n+1/2})
 #
 # The loaded velocity is the physical v^0, so the FIRST step primes the leapfrog once
@@ -16,7 +16,7 @@
 #
 # One step (CAM/CL-style; the B subcycle is RK4 for stability of the stiff
 # whistler branch, with the n+1/2 ion moments held frozen across the subcycle):
-#   1. Gather E^n, B^n to particles; Boris push  v^{n−1/2}→v^{n+1/2}, x^n→x^{n+1}.
+#   1. Gather E^n − R^n, B^n to particles; Boris push  v^{n−1/2}→v^{n+1/2}, x^n→x^{n+1}.
 #      Record midpoint positions x^{n+1/2}; wrap positions (periodic box).
 #   2. Deposit frozen moments n^{n+1/2}, u_i^{n+1/2} from (x^{n+1/2}, v^{n+1/2}).
 #   3. Subcycle B: integrate ∂B/∂t = −∇×E(B; frozen moments) over dt with N_B RK4
@@ -1529,12 +1529,21 @@ function _prime_leapfrog_loop!(
     return v
 end
 
-# Carried fields. The full E drives Faraday's law and diagnostics. With
-# transport closures the ions are pushed by the carried force E_force instead:
-# the first-step priming, every Boris kick and the endpoint predictor gather it.
-# Only HybridStepper owns that force; CAM-CL rejects the closure on construction.
+# The electric field that pushes the ions: the first-step priming, every Boris kick and the
+# endpoint predictor gather it. The full E drives Faraday's law and diagnostics. It contains
+# R = ηJ − ηH∇²J, the friction force on the electrons per charge. The ions feel the opposite
+# friction, which cancels R in their force and leaves E − R. Then the total force density
+# J×B − ∇·P_e is a divergence, and the total momentum does not change.
+# Transport closures carry this field in arrays of their own, which only HybridStepper owns;
+# CAM-CL rejects them on construction. For the other closures it follows from E and from the
+# current of the same Ohm's law, and Escr, the scratch of the magnetic substeps, holds it. Call
+# this once for all populations.
 _particle_electric_field(st) = _particle_electric_field(st, st.model.closure)
-_particle_electric_field(st, ::ElectronClosure) = st.fields.E
+function _particle_electric_field(st, ::ElectronClosure)
+    f = st.fields
+    _has_resistive_field(st.model, eltype(f.n)) || return f.E
+    return _remove_resistive_field!(st.Escr, f.E, f.J, f.lapJ, st.model)
+end
 _particle_electric_field(st::HybridStepper, ::_ScalarTransportClosure) = st.pressure_work.Eforce
 
 _carried_ohms_law!(st) = _carried_ohms_law!(st, st.model.closure)
@@ -1587,7 +1596,7 @@ end
 function _hybrid_predictor_raw_moments!(st, ps::ParticleSet{D,T}, dtT::T) where {D,T}
     factor = _validated_boris_factor(ps)
     g = st.g
-    gather_vector!(st.Ep, _particle_electric_field(st), ps, g, st.shape)   # E^{n+1}
+    gather_vector!(st.Ep, _particle_electric_field(st), ps, g, st.shape)   # E^{n+1} − R^{n+1}
     gather_vector!(st.Bp, st.fields.B, ps, g, st.shape)   # B^{n+1}
     _predict_half_kick!(st.vpred, ps.v, st.Ep, st.Bp, factor, dtT / 2, length(ps.weight))
     pspred = ParticleSet{D,T}(ps.x, st.vpred, ps.weight, ps.id, ps.tag, ps.q, ps.m)
@@ -1601,12 +1610,13 @@ function _hybrid_predictor_raw_moments!(
     dtT::T,
 ) where {D,T}
     f = st.fields
+    electric = _particle_electric_field(st)
     _zero_ion_moments!(f.n, f.ui)
     offset = 0
     for ps in species
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(st, (offset+1):(offset+n))
-        gather_vector!(ws.Ep, _particle_electric_field(st), ps, st.g, st.shape)
+        gather_vector!(ws.Ep, electric, ps, st.g, st.shape)
         gather_vector!(ws.Bp, f.B, ps, st.g, st.shape)
         _predict_half_kick!(ws.vpred, ps.v, ws.Ep, ws.Bp, _validated_boris_factor(ps), dtT / 2, n)
         predicted = ParticleSet{D,T}(ps.x, ws.vpred, ps.weight, ps.id, ps.tag, ps.q, ps.m)
@@ -1655,11 +1665,18 @@ function _hybrid_kick_drift!(ps::ParticleSet{D,T}, ws, factor, dtT, kick_dt, gua
 end
 
 # Shared gather/prime/kick/drift kernel. Fields stay fixed across populations.
-function _push_hybrid_population!(st, ws, ps::ParticleSet{D,T}, dtT::T, kick_dt::T) where {D,T}
+function _push_hybrid_population!(
+    st,
+    ws,
+    electric,
+    ps::ParticleSet{D,T},
+    dtT::T,
+    kick_dt::T,
+) where {D,T}
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
     h = dtT / 2
-    gather_vector!(ws.Ep, _particle_electric_field(st), ps, st.g, st.shape)
+    gather_vector!(ws.Ep, electric, ps, st.g, st.shape)
     gather_vector!(ws.Bp, st.fields.B, ps, st.g, st.shape)
     return _push_hybrid_gathered!(ps, ws, factor, qm, h, dtT, kick_dt, st.step[] == 0, st.g.L)
 end
@@ -1701,7 +1718,7 @@ function _push_hybrid_midpoint_raw_moments!(
     # The particle kernels compile slowly. They get only the arrays instead of the stepper, so
     # that all electron closures share one compiled version.
     ws = (Ep = st.Ep, Bp = st.Bp, xmid = st.xmid)
-    midpoint = _push_hybrid_population!(st, ws, ps, dtT, kick_dt)
+    midpoint = _push_hybrid_population!(st, ws, _particle_electric_field(st), ps, dtT, kick_dt)
     _deposit_density_momentum_moments!(st.fn, st.fui, midpoint, st.g, st.shape, st.work)
     return st
 end
@@ -1712,12 +1729,13 @@ function _push_hybrid_midpoint_raw_moments!(
     dtT::T,
     kick_dt::T,
 ) where {D,T}
+    electric = _particle_electric_field(st)
     _zero_ion_moments!(st.fn, st.fui)
     offset = 0
     for ps in species
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(st, (offset+1):(offset+n))
-        midpoint = _push_hybrid_population!(st, ws, ps, dtT, kick_dt)
+        midpoint = _push_hybrid_population!(st, ws, electric, ps, dtT, kick_dt)
         _accumulate_charge_moments!(
             st.fn,
             st.fui,

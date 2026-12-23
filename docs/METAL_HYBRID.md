@@ -109,6 +109,10 @@ polarizations and leaves the axial field unchanged. The hyper-resistive
 Laplacian uses the full wavenumber table, Nyquist included, on one packed
 transform of `J_y + i J_z`, and runs only when ηH ≠ 0.
 
+As in the serial model, the ions are pushed without the resistive field
+`ηJ − ηH∇²J`, because the friction on the electrons acts on them with the
+opposite sign. Files of resistive models record this as `resistive_policy`.
+
 For a transverse mode of wavenumber `k`, the resistive decay rate is
 `λ = ηk² + ηHk⁴`. Explicit RK4 is stable on the negative real axis only for
 `(h/NB)·λ ≲ 2.78` at the largest represented mode. The bound applies to

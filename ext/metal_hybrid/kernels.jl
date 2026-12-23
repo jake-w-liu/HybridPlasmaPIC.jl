@@ -310,6 +310,25 @@ function _mhy_ohm!(flag, count, E, ui, B, J, gradp, ninv, eta, etaH, lap)
     return nothing
 end
 
+# E - (eta*J - etaH*lap(J)); `lap` is `nothing` when ηH is zero.
+function _mhy_remove_resistance!(flag, count, out, E, J, eta, etaH, lap)
+    i = _mes_index()
+    if i <= count && !_mes_failed(flag)
+        ops = _MetalYeeBorisOps(flag)
+        @inbounds for c = 1:3
+            resistive = _MES._scalar_mul(ops, eta, J[c][i])
+            if lap !== nothing
+                hyper = _MES._scalar_mul(ops, etaH, lap[c][i])
+                resistive = _MES._scalar_sub(ops, resistive, hyper)
+            end
+            value = _MES._scalar_sub(ops, E[c][i], resistive)
+            _mes_supported(value) || _mes_mark!(flag)
+            out[c][i] = value
+        end
+    end
+    return nothing
+end
+
 @inline _mhy_affine(ops, op, initial, rates::Tuple{Float32}) =
     _MES._rk4_affine_native(op, initial, only(rates), ops)
 @inline _mhy_affine(ops, op, initial, rates::NTuple{4,Float32}) =

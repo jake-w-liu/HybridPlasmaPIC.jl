@@ -2,9 +2,9 @@
 #
 # The deterministic steppers use no RNG, so their restart state contains model
 # and shape, particle phase space + provenance, canonical B,
-# carried E, evolving electron pressure when present, the scalar transport
-# carried ion force with its policy version, time/step counters, and
-# the previous particle timestep. The frozen n+1/2 moments are scratch
+# carried E with its current in resistive models, evolving electron pressure
+# when present, the scalar transport carried ion force with its policy version,
+# time/step counters, and the previous particle timestep. The frozen n+1/2 moments are scratch
 # recomputed every step, so they are not stored.
 # CAM-CL also retains its two magnetic copies, prior output, and subcycle phase.
 # Electrostatic PIC retains E, density, background density, and priming/timestep
@@ -306,6 +306,7 @@ function _validate_checkpoint_field_state(
         s.pe isa Array{T,D} || throw(ArgumentError("checkpoint pe must be stored as Array{$T,$D}"))
         _validate_evolving_pressure(s.pe, st.g; context = "checkpoint electron pressure")
     end
+    _validate_checkpoint_fields(s, _checkpoint_current(s.model, st.fields))
     _transports_electrons(s.model.closure) && _validate_checkpoint_transport_state(s, st)
     _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
     return nothing
@@ -991,6 +992,14 @@ function _checkpoint_state(
     return _hybrid_checkpoint_state(st, particles)
 end
 
+# The next push removes the resistive part of E from the ion force. It needs the current of the
+# Ohm's law that gave E, because B can have been set since. Transport closures store their force.
+function _checkpoint_current(model, f)
+    (_evolves_pressure(model.closure) || !_has_resistive_field(model, eltype(f.n))) && return (;)
+    iszero(eltype(f.n)(model.ηH)) && return (; J = f.J)
+    return (; J = f.J, lapJ = f.lapJ)
+end
+
 # Stored scalar pressure; transport also stores its policy
 # version and the carried ion force, which cannot be rebuilt from half-time
 # particle moments.
@@ -1116,6 +1125,7 @@ function _hybrid_checkpoint_state(
         time = st.time[],
         step = st.step[],
         last_dt = st.last_dt[],
+        _checkpoint_current(st.model, st.fields)...,
     )
     if _evolves_pressure(st.model.closure)
         return merge(common, _pressure_checkpoint_state(st, st.model.closure))
@@ -1420,6 +1430,9 @@ function _restore_hybrid_checkpoint_fields!(st::_HybridCheckpointStepper, @nospe
     for c = 1:3
         copyto!(st.fields.B[c], s.B[c])
         copyto!(st.fields.E[c], s.E[c])
+    end
+    for (name, current) in pairs(_checkpoint_current(st.model, st.fields))
+        foreach(copyto!, current, getproperty(s, name))
     end
     _evolves_pressure(st.model.closure) && copyto!(st.fields.pe, s.pe)
     _restore_transport_checkpoint_force!(st, s, st.model.closure)

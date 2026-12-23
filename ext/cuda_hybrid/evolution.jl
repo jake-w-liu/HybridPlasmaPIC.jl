@@ -239,14 +239,41 @@ function _ch_pressure_prepare!(st, pe, gradp, ninv, n)
     return nothing
 end
 
-function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
-    _ch_curl!(st, J, B)
+function _ch_current_laplacian!(st, J)
     lap = st.work.lapJ
     if lap !== nothing
         full = st.g.full::_CHF
         _ch_laplacian!(st, lap[1], J[2], full)
         _ch_laplacian!(st, lap[2], J[3], full)
     end
+    return lap
+end
+
+# The electric field that pushes the ions. The recoil of the friction on the electrons removes
+# the resistive field from it, as in the serial model. The trial field of the magnetic steps
+# holds it, and the Laplacian is taken again, because a refused step can have overwritten it.
+function _ch_ion_electric!(st, f)
+    _ch_dissipative(st.model) || return f.E
+    lap = _ch_current_laplacian!(st, f.J)
+    out = st.work.trial
+    _ch_launch!(
+        st,
+        "ion electric field",
+        _ch_remove_resistance!,
+        st.g.n[1],
+        out,
+        f.E,
+        f.J,
+        st.model.η,
+        st.model.ηH,
+        lap,
+    )
+    return out
+end
+
+function _ch_constitutive!(st, E, J, B, u, gradp, ninv)
+    _ch_curl!(st, J, B)
+    lap = _ch_current_laplacian!(st, J)
     _ch_launch!(
         st,
         "Ohm/source-risk",
@@ -468,11 +495,12 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             time, count = _CH._validated_step_clock(st.time, st.step, h)
             kick = _ch_kick_interval(st.primed, st.last_dt, h)
             _ch_copy_fields!(st.candidate, st.fields)
+            electric = _ch_ion_electric!(st, st.fields)
             for (s, ps) in enumerate(species)
                 w = st.motion[s]
                 foreach(copyto!, w.x, ps.x)
                 foreach(copyto!, w.v, ps.v)
-                _ch_gather_fields!(st, w, ps.x[1], st.fields.E, st.fields.B)
+                _ch_gather_fields!(st, w, ps.x[1], electric, st.fields.B)
                 st.primed || _ch_euler_stage!(st, w, w.v, w.v, st.factors[s], Val(:prime), h)
                 hk = st.factors[s].qm * kick / 2
                 scales = _ch_scales(st, w, w.v, hk, Val(:boris))
@@ -529,8 +557,9 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                 species,
             )
             _ch_prepare_fields!(st, st.candidate)
+            electric = _ch_ion_electric!(st, st.candidate)
             for (s, m) in enumerate(st.motion)
-                _ch_gather_fields!(st, m, m.x[1], st.candidate.E, st.candidate.B)
+                _ch_gather_fields!(st, m, m.x[1], electric, st.candidate.B)
                 _ch_euler_stage!(st, m, m.vpred, m.v, st.factors[s], Val(:predict), h)
             end
             _ch_moments!(

@@ -732,6 +732,14 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Hybrid models with an algebraic electron closure and `η` or `ηH` pushed the ions
+  with the whole electric field. The resistive part is friction between electrons
+  and ions, whose recoil cancels it in the ion force. `HybridStepper`, its
+  replicated MPI form, `CAMCLStepper` and the CUDA and Metal hybrid steppers now
+  push the ions with `E − ηJ + ηH∇²J`, as the transport closures already did. The
+  total momentum is conserved and the energy falls by the resistive loss alone.
+  Resistive runs change; ideal runs keep every bit. Checkpoints of these resistive
+  models also store the current, and older ones are refused.
 - `PerpShock` with `closure = :energy` advects the electron pressure with a limited upwind flux.
   Central differences made it oscillate at the ramp, which distorted shocks with little heat
   diffusion and destroyed them at high Mach numbers.

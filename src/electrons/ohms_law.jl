@@ -415,6 +415,25 @@ function _add_ohmic_field!(E, Eforce, J, η::T) where {T}
     return E
 end
 
+# Whether E of this model contains a resistive part in the precision T.
+_has_resistive_field(model, ::Type{T}) where {T} = !(iszero(T(model.η)) && iszero(T(model.ηH)))
+
+# F = E − (ηJ − ηH∇²J). The current and its Laplacian must belong to the Ohm's law of E. With
+# electron inertia, E is the filtered field and its response to the current stays in F.
+function _remove_resistive_field!(F, E, J, lapJ, model)
+    T = eltype(E[1])
+    η, ηH = T(model.η), T(model.ηH)
+    for c = 1:3
+        Fc, Ec, Jc, Lc = F[c], E[c], J[c], lapJ[c]
+        if iszero(ηH)
+            @. Fc = Ec - η * Jc
+        else
+            @. Fc = Ec - (η * Jc - ηH * Lc)
+        end
+    end
+    return F
+end
+
 @inline function _ohmic_field_value(initial, η, current)
     product = η * current
     value = initial + product

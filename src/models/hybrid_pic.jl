@@ -12,6 +12,9 @@ background — is the spectral multiplier `E ← E/(1 + d_e² k²)`: it caps the
 frequency at `ω_pe` scales and enables collisionless reconnection at the `d_e` scale.
 `de2 = 0` recovers the massless (ideal) hybrid exactly.
 
+The resistive field is the friction of the electrons on the ions. Its recoil cancels it
+in the ion force, so the ions are pushed by `E − ηJ + ηH ∇²J` while `E` drives Faraday's law.
+
 [`EvolvingElectrons`](@ref) requires `η = ηH = de2 = 0`; its independent
 pressure is initialized in `HybridStepper.fields.pe` or
 `ImplicitHybridStepper.fields.pe` before calling `init!`; the former uses coupled

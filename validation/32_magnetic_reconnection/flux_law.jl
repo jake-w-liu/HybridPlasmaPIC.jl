@@ -122,14 +122,12 @@ function _flux_history(p)
     steps * p.dt ≈ p.duration || error("the duration must be a whole number of steps")
     mesh, cell = _FluxMesh(p.cells, grid.L), prod(grid.dx)
     fields, rows = state.fields, NamedTuple[]
-    # Heat of the electrons from resistivity and hyperresistivity. The ions feel the whole field
-    # here, so its dissipative part also works on them, and the electrons get only the part of
-    # their own current.
+    # Heat of the electrons from resistivity and hyperresistivity. The model does not store it.
     heat() = cell * sum(1:3) do c
         J = fields.J[c]
         force = p.eta .* J
         iszero(p.eta_h) || (force .-= p.eta_h .* _flux_laplacian(mesh, J))
-        sum(force .* (J .- fields.n .* fields.ui[c]))
+        sum(force .* J)
     end
     function mode_power()
         amplitude = fft(fields.B[2], 1)

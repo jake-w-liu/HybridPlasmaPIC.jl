@@ -17,7 +17,7 @@ const _CH_POLICY = 1
 # primed step spans last_dt/2 + dt/2.
 const _CH_INTERVAL_POLICY = :variable_leapfrog_average_kick
 const _CH_QUADRATIC_PRESSURE_POLICY = :quadratic_scaled_ratio_residual_rne
-const _CH_DISSIPATION_POLICY = :full_even_current_laplacian_mixed_rk4
+const _CH_DISSIPATION_POLICY = :full_even_current_laplacian_mixed_rk4_ion_recoil
 const _CHDissipationRates =
     @NamedTuple{axial_speed::Float64, axial_field::Float64, inverse_density::Float64}
 const _CH_INDEX_LIMIT = Int(typemax(Int32)) - 2

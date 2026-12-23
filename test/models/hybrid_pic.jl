@@ -91,8 +91,9 @@ end
 peak(b) = maximum(x -> maximum(abs, reim(b * cis(K * x))), NODES)
 
 # Follow the reduced plasma through steps (h, NB, factor). The field is multiplied by the
-# factor before the step, and the antenna acts on it after the substeps. Transport electrons
-# push the ions without the resistive field and are heated by it.
+# factor before the step, and the antenna acts on it after the substeps. The resistive field
+# eta*J - etaH*lap(J) is friction of the electrons on the ions, whose recoil removes it from the
+# force on the ions. Only transport electrons are heated by it.
 function follow(
     ions,
     steps;
@@ -121,12 +122,15 @@ function follow(
     end
     # E = -u x B + (J x B - F)/n + eta*J - etaH*lap(J). The tension 1 - (p_par - p_perp)/B^2
     # contains the electron force F, which is zero for a scalar pressure.
-    function electric((along, across), b, resistance)
+    function electric((along, across), b)
         hall = im * guide * tension(hypot(guide, abs(b))) / density
         total = im * (guide * across - along * b) + K * (hall - resistance) * b
         return -imag(conj(across) * b), total / (1 + de2 * K^2)
     end
-    both(u, b) = (electric(u, b, transport ? 0 : resistance), electric(u, b, resistance))
+    function both(u, b)
+        along, across = electric(u, b)
+        return (along, across + K * resistance * b), (along, across)
+    end
     force, E = both(flow(x, v), b)
     last = substep = 0.0
     copies = (b, b)
@@ -143,7 +147,7 @@ function follow(
             (I - C) \ ((I + C) * v + a * e)
         end
         u = flow(x .+ h / 2 .* first.(v), v)
-        rate(b) = K * electric(u, b, resistance)[2]
+        rate(b) = K * electric(u, b)[2]
         if cyclic
             # A new substep or copies that differ by more than a tenth start from their mean.
             h / NB == substep || (copies = (b, b))
@@ -295,6 +299,7 @@ end
         HybridStepper => [
             "integrator camcl" => with(; integrator = :camcl),
             "last_dt must be zero" => with(; last_dt = 0.0),
+            "missing required fields: J" => state -> Base.structdiff(state, (; J = 0)),
         ],
         CAMCLStepper => [
             "integrator rk4" => with(; integrator = :rk4),
