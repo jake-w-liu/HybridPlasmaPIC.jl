@@ -1483,13 +1483,6 @@ function _em_magnetic_update!(
     return out
 end
 
-# Particles rest between two substeps, so a later substep opens with the charge that the one
-# before it left. A caller may have edited the particles before the first substep.
-function _opening_charge_density!(es::Union{EMPIC,EMPIC1D}, e, ions, first_substep::Bool)
-    first_substep || return copyto!(es.rho_n, es.rho_np1)
-    return _charge_density!(es.rho_n, es.ne, es, e, ions)
-end
-
 # One field+electron substep of size dt. Pushes the electrons `e` always; pushes
 # the ions `ions` only on the first substep of the full step (heavy ions are pushed
 # once per full ion step). When mobile, the ions
@@ -3684,6 +3677,13 @@ function _empic_prime_magnetic!(es::EMPIC{D,T}, g0, dt_e) where {D,T}
         _em_magnetic_update!(es.B[c], es.B[c], es.curlE[c], parts, dt_e, zero(T), true)
     end
     return es
+end
+
+# Particles rest between two substeps, so a later substep opens with the charge that the one
+# before it left. A caller may have edited the particles before the first substep.
+function _opening_charge_density!(es::Union{EMPIC,EMPIC1D}, e, ions, first_substep::Bool)
+    first_substep || return copyto!(es.rho_n, es.rho_np1)
+    return _charge_density!(es.rho_n, es.ne, es, e, ions)
 end
 
 # Shared Maxwell owners; particle population scheduling does not alter these
