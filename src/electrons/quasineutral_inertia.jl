@@ -47,13 +47,62 @@ end
     return result
 end
 
+@inline function _qni_marker_stencil(ps, p, dx, count, shape)
+    base, weights, faces = _qni_stencil(shape, _exact_rational(ps.x[1][p]) / dx, ps.v[1][p])
+    return ntuple(k -> mod1(base + k, count), Val(width(shape))), weights, faces
+end
+
 @inline function _qni_marker_sample(ps, p, magnetic, Bx, dx, count, shape)
-    Q = _exact_rational
-    velocity = ntuple(c -> Q(ps.v[c][p]), Val(3))
-    base, weights, faces = _qni_stencil(shape, Q(ps.x[1][p]) / dx, velocity[1])
-    indices = ntuple(k -> mod1(base + k, count), Val(width(shape)))
+    velocity = ntuple(c -> _exact_rational(ps.v[c][p]), Val(3))
+    indices, weights, faces = _qni_marker_stencil(ps, p, dx, count, shape)
     By, Bz = map(a -> _qni_gather(a, indices, weights), magnetic)
     return indices, weights, faces, velocity, _qni_cross(velocity, (Bx, By, Bz))
+end
+
+const _QuasineutralStencil{W} = Tuple{NTuple{W,Int},NTuple{W,_PreparedRational}}
+
+function _qni_marker_stencils(ps, dx, count, shape)
+    stencils = Vector{_QuasineutralStencil{width(shape)}}(undef, length(ps.weight))
+    for p in eachindex(stencils)
+        indices, weights, _ = _qni_marker_stencil(ps, p, dx, count, shape)
+        stencils[p] = (indices, map(_PreparedRational, weights))
+    end
+    return stencils
+end
+
+# The nodal fields of one stage and the stencils of one population. Exact fractions of the
+# fields are long, so a rate is evaluated only where it is needed, in the numbers of its maker.
+struct _QuasineutralIonRates{P<:ParticleSet{1},W,D}
+    particles::P
+    ratio::_PreparedRational
+    stencils::Vector{_QuasineutralStencil{W}}
+    force::NTuple{3,Vector{_PreparedRational}}
+    magnetic::NTuple{2,Vector{_PreparedRational}}
+    guide::_PreparedRational
+    drag::D
+end
+
+@inline function _qni_marker_gather(number::N, values, stencil) where {N}
+    indices, weights = stencil
+    return +(map((i, a) -> number(a) * number(values[i]), indices, weights)...)
+end
+
+# The velocity along the line and the three accelerations of a marker.
+@inline function _qni_marker_rates(number::N, rates::_QuasineutralIonRates, p) where {N}
+    stencil = rates.stencils[p]
+    velocity = map(v -> number(v[p]), rates.particles.v)
+    By, Bz = map(values -> _qni_marker_gather(number, values, stencil), rates.magnetic)
+    rotation = _qni_cross(velocity, (number(rates.guide), By, Bz))
+    force = map(values -> _qni_marker_gather(number, values, stencil), rates.force)
+    return velocity[1], map((a, b) -> number(rates.ratio) * (a + b), force, rotation)...
+end
+
+# The exact part of the accelerations that comes from friction. It gathers the nodal drag with
+# the deposit stencil, so its marker sum is the exact adjoint of the nodal electron force.
+function _qni_marker_drag(rates::_QuasineutralIonRates, p)
+    indices, weights = rates.stencils[p]
+    exact = map(a -> a.exact, weights)
+    return map(values -> rates.ratio.exact * _qni_gather(values, indices, exact), rates.drag)
 end
 
 # Each forward band holds one oriented copy of each marker product.
@@ -311,31 +360,16 @@ function _qni_friction(rates, moments, electron, mass, Bx, magnetic)
 end
 
 function _qni_ion_rates(species, E, magnetic, Bx, dx, friction, shape)
-    Q = _exact_rational
+    Q, prepared = _exact_rational, values -> map(_PreparedRational, values)
     count = length(E[1])
+    electric, centered, guide = map(prepared, E), map(prepared, magnetic), _PreparedRational(Bx)
     return map(eachindex(species)) do s
         ps = species[s]
-        ratio = Q(ps.q) / Q(ps.m)
-        nodal_drag = friction === nothing ? nothing : friction.drag[s]
-        position = Vector{_QuasineutralQ}(undef, length(ps.weight))
-        acceleration = ntuple(_ -> similar(position), Val(3))
-        # The recoil gathers the nodal drag with the deposit stencil,
-        # so its marker sum is the exact adjoint of the nodal electron force.
-        drag = nodal_drag === nothing ? nothing : ntuple(_ -> similar(position), Val(3))
-        for p in eachindex(ps.weight)
-            indices, weights, _, v, rotation =
-                _qni_marker_sample(ps, p, magnetic, Bx, dx, count, shape)
-            position[p] = v[1]
-            for c = 1:3
-                acceleration[c][p] = ratio * (_qni_gather(E[c], indices, weights) + rotation[c])
-                if drag !== nothing
-                    nodal = nodal_drag[c]
-                    drag[c][p] = ratio * _qni_gather(nodal, indices, weights)
-                    acceleration[c][p] += drag[c][p]
-                end
-            end
-        end
-        (; position, acceleration, drag)
+        stencils = _qni_marker_stencils(ps, dx, count, shape)
+        drag = friction === nothing ? nothing : friction.drag[s]
+        force = drag === nothing ? electric : map((a, b) -> prepared(a + b), E, drag)
+        ratio = _PreparedRational(Q(ps.q) / Q(ps.m))
+        _QuasineutralIonRates(ps, ratio, stencils, force, centered, guide, drag)
     end
 end
 
@@ -613,7 +647,8 @@ function _qni_energy_rate(species, magnetic, flow, current_rate, diagonal, edge,
     for (ps, rate) in zip(species, fields.ion)
         ion_mass = Q(ps.m)
         for p in eachindex(ps.weight)
-            product = sum(c -> Q(ps.v[c][p]) * rate.acceleration[c][p], 1:3)
+            _, acceleration... = _qni_marker_rates(_ExactNumber(), rate, p)
+            product = sum(c -> Q(ps.v[c][p]) * acceleration[c], 1:3)
             ion_rate += ion_mass * Q(ps.weight[p]) * product
         end
     end
@@ -658,11 +693,12 @@ function _qni_friction_work(species, fields; momentum)
             ion.drag === nothing && continue
             ion_mass = Q(ps.m)
             for p in eachindex(ps.weight)
-                product = sum(c -> Q(ps.v[c][p]) * ion.drag[c][p], 1:3)
+                drag = _qni_marker_drag(ion, p)
+                product = sum(c -> Q(ps.v[c][p]) * drag[c], 1:3)
                 marker_mass = ion_mass * Q(ps.weight[p])
                 ion_work += marker_mass * product
                 if momentum
-                    impulse_rate = map(component -> marker_mass * component[p], ion.drag)
+                    impulse_rate = map(component -> marker_mass * component, drag)
                     ion_force = map(+, ion_force, impulse_rate)
                 end
             end

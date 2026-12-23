@@ -401,52 +401,74 @@ function init!(
     end
 end
 
+# A weighted sum of the rates of each stage times the step.
+@inline function _qni_increment(rate::F, number::N, h, stages, coefficients) where {F,N}
+    terms = map(stages, coefficients) do stage, a
+        map(x -> number(a) * x, rate(stage))
+    end
+    return map(x -> number(h) * x, reduce((a, b) -> map(+, a, b), terms))
+end
+
+# The remainder of a periodic coordinate.
+_qni_wrap(::_ExactNumber, x, L) = mod(x, L)
+@inline function _qni_wrap(::_BoundedNumber, x, L)
+    turns = floor(x.value[1] / L.value[1])
+    inside = iszero(turns) ? x : x - _bounded(turns) * L
+    head = inside.value[1]
+    # The bounds leave room for the second parts and for the rounding of the comparisons.
+    room = inside.error + L.error + 0x1p-50 * L.value[1]
+    return room < head && head + room < L.value[1] ? inside : _BOUNDED_UNDECIDED
+end
+
+function _qni_advance_markers!(ps::ParticleSet{1,T}, rates, step, coefficients, period::T) where {T}
+    nearest = _boris_accuracy_mode()
+    for p in eachindex(ps.weight)
+        x, v = ps.x[1][p], map(a -> a[p], ps.v)
+        wrapped, velocity... = _round_each_once(T, nearest) do number
+            rate(ion) = _qni_marker_rates(number, ion, p)
+            travel, kick... = _qni_increment(rate, number, step, rates, coefficients)
+            endpoint = _qni_wrap(number, number(x) + travel, number(period))
+            return endpoint, map((a, b) -> number(a) + b, v, kick)...
+        end
+        # A remainder just below the period can round up to it.
+        ps.x[1][p] = wrapped == period ? zero(T) : wrapped
+        all(isfinite, velocity) ||
+            throw(ArgumentError("quasineutral ion velocity exceeds the storage range"))
+        foreach((a, value) -> a[p] = value, ps.v, velocity)
+    end
+    return nothing
+end
+
 function _qni_advance(model::QuasineutralInertialHybrid{T}, old, h, stages, coefficients) where {T}
-    Q = _exact_rational
+    step, nearest = _PreparedRational(h), _boris_accuracy_mode()
     # The stage only writes phase-space leaves. The owned fixed weights and
     # provenance can be read by every stage without copying them.
     species = map(old.particles) do ps
         ParticleSet{1,T}(map(copy, ps.x), map(copy, ps.v), ps.weight, ps.id, ps.tag, ps.q, ps.m)
     end
     for (s, ps) in enumerate(species)
-        for p in eachindex(ps.weight)
-            drift = sum(k -> coefficients[k] * stages[k].ion[s].position[p], eachindex(stages))
-            endpoint = Q(ps.x[1][p]) + h * drift
-            ps.x[1][p] = _periodic_represented_lift(endpoint, only(model.g.L)).wrapped
-            for c = 1:3
-                acceleration = sum(
-                    k -> coefficients[k] * stages[k].ion[s].acceleration[c][p],
-                    eachindex(stages),
-                )
-                ps.v[c][p] = _cold_represent(
-                    T,
-                    Q(ps.v[c][p]) + h * acceleration,
-                    "quasineutral ion velocity",
-                )
-            end
-        end
+        rates = map(stage -> stage.ion[s], stages)
+        _qni_advance_markers!(ps, rates, step, coefficients, only(model.g.L))
     end
     function advance_field(values, derivative, name)
         rates = map(derivative, stages)
-        return [
-            _cold_represent(
-                T,
-                Q(values[i]) + h * sum(k -> coefficients[k] * rates[k][i], eachindex(rates)),
-                name,
-            ) for i in eachindex(values)
-        ]
+        result = map(eachindex(values)) do i
+            _round_once(T, nearest) do number
+                rate(field) = (number(field[i]),)
+                number(values[i]) + only(_qni_increment(rate, number, step, rates, coefficients))
+            end
+        end
+        all(isfinite, result) ||
+            throw(ArgumentError("quasineutral $name exceeds the storage range"))
+        return result
     end
     magnetic = ntuple(Val(2)) do c
-        advance_field(old.magnetic[c], stage -> stage.magnetic[c], "quasineutral magnetic field")
+        advance_field(old.magnetic[c], stage -> stage.magnetic[c], "magnetic field")
     end
     internal = if old.internal_energy === nothing
         nothing
     else
-        result = advance_field(
-            old.internal_energy,
-            stage -> stage.internal,
-            "quasineutral internal energy",
-        )
+        result = advance_field(old.internal_energy, stage -> stage.internal, "internal energy")
         all(_stored_positive, result) ||
             throw(ArgumentError("quasineutral internal energy left its positive domain"))
         result
@@ -482,11 +504,11 @@ function _qni_step_candidate(model, old, h; opening_stage = nothing)
     a =
         opening_stage === nothing ? stage(old.particles, old.magnetic, old.internal_energy) :
         opening_stage
-    b = stage(_qni_advance(model, old, h / 2, (a,), (1,))...)
-    c = stage(_qni_advance(model, old, h / 2, (b,), (1,))...)
-    d = stage(_qni_advance(model, old, h, (c,), (1,))...)
+    b = stage(_qni_advance(model, old, h / 2, (a,), (1.0,))...)
+    c = stage(_qni_advance(model, old, h / 2, (b,), (1.0,))...)
+    d = stage(_qni_advance(model, old, h, (c,), (1.0,))...)
     stages, weights, interval = (a, b, c, d), (1, 2, 2, 1), h / 6
-    updated = _qni_advance(model, old, interval, stages, weights)
+    updated = _qni_advance(model, old, interval, stages, map(Float64, weights))
     joule = interval * (a.joule + 2 * b.joule + 2 * c.joule + d.joule)
     heat = _qni_conducting(model) ? _qni_conductive_quadrature(stages, weights, interval) : nothing
     drag_receipt = if _qni_tensor_drag(model)

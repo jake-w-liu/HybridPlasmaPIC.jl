@@ -299,6 +299,29 @@ function momentum(s)
     return total.(1:3)
 end
 
+@testset "Rounded positions and rates agree with exact numbers" begin
+    exact, fast = H._ExactNumber(), H._BoundedNumber()
+    value(x) = big(x.value[1]) + big(x.value[2])
+    # A place next to the end of the period is left to the exact numbers.
+    for x in (0.25, 7.75, 8.25, -0.25, -17.5, 2.0^40 + 0.5)
+        wrapped = H._qni_wrap(fast, fast(x), fast(8.0))
+        @test H._bounded_decided(wrapped)
+        @test value(wrapped) == H._qni_wrap(exact, exact(x), exact(8.0)) == mod(x, 8)
+    end
+    for x in (-(2.0^-60), 0.0, 8 - 2.0^-50, 8.0, 16.0)
+        @test !H._bounded_decided(H._qni_wrap(fast, fast(x), fast(8.0)))
+    end
+    st = plasma(; FULL...)
+    s = quasineutral_inertial_state(st)
+    stage = H._qni_stage(st, s.particles, s.magnetic, s.internal_energy; rates = true)
+    for rates in stage.ion, p in eachindex(rates.stencils)
+        pairs = zip(H._qni_marker_rates(fast, rates, p), H._qni_marker_rates(exact, rates, p))
+        for (a, b) in pairs
+            @test abs(big(a.value[1]) + big(a.value[2]) - b) <= a.error <= 1e-28
+        end
+    end
+end
+
 @testset "A step keeps the energy and the momentum" begin
     for (T, shape, cells) in
         ((Float64, CIC(), 5), (Float64, CIC(), 2), (Float32, TSC(), 5), (Float64, PCS(), 3))
