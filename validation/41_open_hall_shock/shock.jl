@@ -99,15 +99,23 @@ function _open_shock_profile(kind, time, st, ps)
     return _ShockProfileSnapshot(time, copy(op.coordinates[1]), raw), stress
 end
 
-# Follow one shock. `work` compares the energy that the scheme creates, without the work of the
-# magnetic penalty, with the kinetic energy that enters.
-function _open_shock_history(kind, setting; seed, times = _SHOCK_PROFILE_TIMES)
+# Follow one shock, and call `watch(time, model)` at every whole time. `created_energy` compares
+# the energy that the scheme creates, without the work of the magnetic penalty, with the kinetic
+# energy that enters.
+function _open_shock_history(
+    kind,
+    setting;
+    seed,
+    times = _SHOCK_PROFILE_TIMES,
+    watch = Returns(nothing),
+)
     st, ps = _open_shock_model(kind, setting, seed)
     history, stresses = _ShockProfileSnapshot[], Vector{Float64}[]
     seconds = @elapsed for time = 1:last(times)
         for _ = 1:setting.steps
             step!(st, [ps], 1 / setting.steps)
         end
+        watch(time, st)
         time in times || continue
         snapshot, stress = _open_shock_profile(kind, Float64(time), st, ps)
         push!(history, snapshot)

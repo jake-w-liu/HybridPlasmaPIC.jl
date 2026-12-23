@@ -113,6 +113,10 @@ jobs:
             -p MemoryMax=14G -p MemorySwapMax=0 -- env -i "${environment[@]}" \
             julia --project=validation "${options[@]}" "validation/$CASE/$script" \
             --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
+      - name: Show whether the kernel stopped the case for its memory
+        if: failure()
+        shell: bash
+        run: sudo dmesg | grep -i 'oom\|killed process' || echo "The kernel stopped no process."
       - name: Retain histories, receipts and build logs
         if: always()
         uses: actions/upload-artifact@v7
