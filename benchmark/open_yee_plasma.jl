@@ -7,10 +7,9 @@
 #
 #   julia --project=. --heap-size-hint=6G benchmark/open_yee_plasma.jl bare|layer [TIME]
 #
-# The hint matters. Julia adds the usable size of each block of a BigInt to its heap size and
-# subtracts only the requested one, so the heap size grows with every number and collections get
-# rarer. Without the hint a run used 14 GB at the time 750. "heap" is this count of live bytes and
-# "peak" the largest memory of the process, both in GB.
+# Every 800 steps the run reports what it keeps in memory, in MB: the model with all its records,
+# the live Julia objects after a full collection, and the memory of the process before that
+# collection, after it, and after the C library has returned its free blocks.
 #
 # The gates below were fixed before the first run. With 512 ions and without any force, the mean
 # temperature of the last three quarters scatters by 3.8% in a run of time 200 and by 1.6% in
@@ -105,10 +104,33 @@ function observe(st, species, seconds, steps)
     @printf("t %7.2f  markers %4d %4d", row.time, row.counts...)
     @printf("  T %.3f %.3f  plates %+.3f %+.3f", mean_temperatures..., row.plates...)
     @printf("  field %.4f wave %.5f  gauss %.1e", row.field, row.wave, row.gauss)
-    @printf("  bits %6d  %7.2f ms", row.longest, row.milliseconds)
-    @printf("  heap %6.2f peak %5.2f\n", Base.gc_live_bytes() / 1e9, Sys.maxrss() / 1e9)
+    @printf("  bits %6d  %7.2f ms\n", row.longest, row.milliseconds)
     flush(stdout)
     return row
+end
+
+# Resident memory from Linux, or missing on other systems.
+function resident_bytes()
+    isfile("/proc/self/statm") || return missing
+    pages = parse(Int, split(read("/proc/self/statm", String))[2])
+    return pages * Int(ccall(:getpagesize, Cint, ()))
+end
+
+function report_memory(st, species)
+    before = resident_bytes()
+    foreach(_ -> GC.gc(), 1:2)
+    collected = resident_bytes()
+    Sys.islinux() && ccall(:malloc_trim, Cint, (Csize_t,), 0)
+    bytes = (;
+        model = Base.summarysize((st, species)),
+        objects = ccall(:jl_gc_pool_live_bytes, Int64, ()),
+        before,
+        collected,
+        trimmed = resident_bytes(),
+    )
+    println((; step = st.step[], map(x -> round(x / 1e6; digits = 1), bytes)...))
+    flush(stdout)
+    return nothing
 end
 
 mean(f, rows) = sum(f, rows) / length(rows)
@@ -125,6 +147,7 @@ function main(kind, duration)
         count = min(stride, steps - st.step[])
         seconds = @elapsed foreach(_ -> step!(st, species, DT), 1:count)
         push!(rows, observe(st, species, seconds, count))
+        iszero(st.step[] % 800) && report_memory(st, species)
         # Save a state after seven eighths and let a copy of it finish the run.
         if restarted === nothing && 8 * st.step[] >= 7 * steps
             path = joinpath(mktempdir(), "open.jld2")
