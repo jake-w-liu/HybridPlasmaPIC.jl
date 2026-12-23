@@ -165,5 +165,7 @@ the same relative controls. Eight oblique
 [strips](../benchmark/yee_layer_characterization/README.md#oblique-results) matched
 their predicted reflection within 2%, and their
 [complete signals](../benchmark/yee_layer_characterization/README.md#complete-trace)
-agree with the solution of the discrete equations to 1.5e-11. Plasma coupling
-remains open.
+agree with the solution of the discrete equations to 1.5e-11. A pulse at the
+[corner of three layers](../benchmark/yee_layer_characterization/README.md#three-dimensional-corner)
+stayed below its limit, and an [open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma)
+kept its state over 80 ion transits with a layer.

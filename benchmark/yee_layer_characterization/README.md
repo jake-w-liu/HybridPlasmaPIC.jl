@@ -302,6 +302,29 @@ The bare PEC corner returns a peak of 0.552, and 0.518 on the fine grid. The rem
 the single-face controls each keep one bare wall. It measures how much of the
 bare corner return needs both faces, not a defect of the overlap.
 
+## Three-dimensional corner
+
+[`corner3d.jl`](corner3d.jl) releases a compact pulse at one corner of a cube with side 4. The three
+planes through this corner conduct and act as mirrors. Each of the three opposite faces has a layer
+of depth 1.5 in front of its conducting wall, so waves meet the layers, their edges and their common
+corner. A larger vacuum, from which nothing returns, gives the undisturbed field. The scattered
+energy is that of the difference in the inner cube with side 2.5, divided by the energy of the pulse.
+
+Before the first run the limit up to time 9 was set to 1.196e-3, the energy that a quadratic layer of
+peak rate 4 returns to a ray that comes back after one face. The later peak may not exceed the
+earlier one. As a control, a run without the layer of one face must exceed ten times the limit.
+[With 8 cells per unit length](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51273045434/job/158382228597)
+at `b8a9d06d` every check passed and all six ledgers closed exactly.
+
+| Layers | Peak until time 9 | Later peak, until time 12 |
+| --- | ---: | ---: |
+| None | 0.185 | |
+| Conductive | 2.16e-4 | 3.77e-5 |
+| PML | 5.41e-5 | 1.51e-5 |
+| CPML | 1.52e-5 | 8.21e-6 |
+| CPML, one x or y face bare | 0.0260 | |
+| CPML, z face bare | 0.0513 | |
+
 ## Qualification
 
 Each run requires finite summaries and closed field and material ledgers.
@@ -314,6 +337,7 @@ checking the controls. Wider qualification includes verifying time-window
 coverage and the bare PEC returns, repeating with different tapers and
 reference padding, and examining late-time and overlap behavior as
 resolution varies. The campaign covers normal incidence, selected 2D
-oblique directions and two-face PEC overlap. Three-dimensional
-corners, grazing limits, source-driven layers and particle coupling
+oblique directions, two-face PEC overlap and a pulse at a corner of three
+layers. The [long open plasma](../../docs/YEE_TERMINAL_CAPTURE.md#long-open-plasma)
+covers particles that cross a layer. Grazing limits and source-driven layers
 require separate measurements.
