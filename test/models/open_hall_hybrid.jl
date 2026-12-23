@@ -64,7 +64,8 @@ spline(t) = abs(t) < 1 / 2 ? 3 / 4 - t^2 : abs(t) < 3 / 2 ? (3 / 2 - abs(t))^2 /
 function shape(ps, p, I, across = CELLS[2])
     x, y = 2 * ps.x[1][p], ps.x[2][p] / 8 * across
     nodes = I[1] == 1 ? (-1:1) : I[1] == 5 ? (5:7) : (I[1]:I[1])
-    return sum(i -> spline(x - (i - 1)), nodes) * sum(k -> spline(y - (I[2] - 1) - across * k), -1:1)
+    images = I[2] .+ across .* (-1:1)
+    return sum(i -> spline(x - (i - 1)), nodes) * sum(j -> spline(y - (j - 1)), images)
 end
 
 # Charge density and mean velocity of all ions on a grid with so many cells across.
@@ -266,7 +267,8 @@ end
 @testset "A step with waves across the domain follows the equations in the plane" begin
     cells, op = (5, 3), MixedShockOperators((5, 3), LENGTHS)
     DY = [j == k ? 0.0 : pi / 8 * cospi(j - k) / sinpi((j - k) / 3) for j = 1:3, k = 1:3]
-    ddx(f), ddy(f) = DX * f, f * DY'
+    ddx(f) = DX * f
+    ddy(f) = f * DY'
     curl(F) = [ddy(F[3]), -ddx(F[3]), ddx(F[2]) - ddy(F[1])]
     flat(F) = reduce(vcat, map(vec, F))
     split(y) = [reshape(y[(15c-14):15c], cells) for c = 1:3]

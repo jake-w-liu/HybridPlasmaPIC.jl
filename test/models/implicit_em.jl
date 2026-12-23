@@ -307,8 +307,8 @@ end
         ["initial_domain", "outside admitted boris_range domain"] => (floatmax(), (;)),
         # The fastest particle moves farther than the largest number.
         ["initial_domain", "lift_range"] => (floatmax(), (; speed = 3 / 2)),
-        # One Krylov vector cannot halve the residual.
-        "linear_residual" => (STEP, (; max_linear = 1)),
+        # One Krylov vector cannot halve the residual when the plasma oscillates during the step.
+        "linear_residual" => (40STEP, (; max_linear = 1)),
         # The long step above needs a shorter correction.
         "backtrack_limit" => (4STEP, (; max_backtrack = 0)),
         # No number is near enough to the solution for this tolerance.

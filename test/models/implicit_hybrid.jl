@@ -132,7 +132,7 @@ function check_step(st, species, h; heat = 0)
 
     # Residuals are relative to the largest old value, but at least to one. The residual is
     # evaluated at both ends, for each Krylov vector, and twice for each Newton iteration, to
-    # verify the linear solution and to try it.
+    # verify the linear solution and to try it. No linear solution fills the memory and restarts.
     speeds = [abs(v) for p in old.particles for v in p.v]
     scales = (solver.velocity_scale, solver.magnetic_scale)
     @test scales == (max(1, maximum(speeds)), max(1, maximum(abs, old.B)))
@@ -160,7 +160,8 @@ end
     @testset "resistive electrons with limited heat conduction" begin
         options = (; subcycles = 4, preconditioner = :hall_advection_chain)
         fast = check_step(plasma(CONDUCTING; resistivity = 1 / 16, options...)..., STEP)
-        @test fast.linear_iterations <= 3 * fast.newton_iterations
+        # Together the solutions reduce the residual by about 1e12 = 4^20.
+        @test fast.linear_iterations <= 30
         # Without resistivity nothing warms cold electrons.
         st, species = plasma(CONDUCTING; options...)
         st.fields.pe .= 0

@@ -50,7 +50,7 @@ function plasma(
         end
     end
     grid, model = FourierGrid(CELLS, LENGTHS), HybridModel(closure; η = resistivity)
-    controls = (; nonlinear_rtol = 1e-12, max_newton = 60)
+    controls = (; nonlinear_rtol = 1e-12, max_newton = 60, memory = 120)
     st = ImplicitHybridStepper(grid, model, shape, species; controls..., options...)
     for j = 1:3, i = 1:5
         st.fields.B[1][i, j] = GUIDE[1] + wave * cospi(2j / 3) / 4

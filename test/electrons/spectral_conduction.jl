@@ -89,7 +89,10 @@ end
 function plasma(T)
     rng = Xoshiro(7)
     draw() = T.(1 .+ rand(rng, CELLS...))
-    return draw(), draw(), (draw(), -draw(), draw())
+    p, n, B = draw(), draw(), (draw(), -draw(), draw())
+    # In three cells the field is parallel to an axis.
+    foreach(d -> foreach(c -> c == d || (B[c][d] = 0), 1:3), 1:3)
+    return p, n, B
 end
 
 @testset "The heat agrees with matrices, $name" for name in keys(CLOSURES)
@@ -130,6 +133,20 @@ end
     for closure in CLOSURES
         work = H._conduction_storage(g, closure)
         @test H._conduction_heat!(work, closure, 3 .* density, density, B, g) === nothing
+    end
+end
+
+@testset "The heat keeps its digits far below the reference temperature" begin
+    for T in (Float32, Float64)
+        g, (p, n, B) = FourierGrid(CELLS, T.((2.0, 3.0))), plasma(T)
+        # A factor of 2^80 in the reference temperature divides the heat by 2^200. The limit of
+        # the flux is too high to matter.
+        near, far = map((0, 80)) do power
+            options = (; reference_temperature = 2.0^power, electron_mass = 1, alpha = 2.0^60)
+            c = FieldAlignedSpitzerConductingElectrons{T}(5 / 3; ALONG..., options...)
+            return found_heat(c, p, n, B, g) * Q(2)^(5power ÷ 2)
+        end
+        @test maximum(abs, far - near) <= 256eps(T) * maximum(abs, near)
     end
 end
 

@@ -241,6 +241,9 @@ end
             end
         end
     end
+    # A temperature wave of the size 1/8 with the conductivity 3 loses 12/8^2.
+    report = electron_conduction_diagnostics(plasma(CASES.isotropic[1]; c = 1 / 8, drift = 0)...)
+    @test report.channel_dissipation ≈ 12CELL / 64 rtol = 64eps()
     # However well the electrons conduct, they carry no more than the saturated flux.
     best = FluxLimitedConductingElectrons(5 / 3; kappa = floatmax(), LIMIT...)
     report = electron_conduction_diagnostics(plasma(best; c, drift = 0)...)

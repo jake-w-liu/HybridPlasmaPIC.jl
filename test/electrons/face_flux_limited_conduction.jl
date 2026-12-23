@@ -12,6 +12,7 @@ const CLOSURES = (
         5 / 3;
         kappa_parallel = 0.1,
         kappa_perpendicular = 0.01,
+        magnetic_scale = 0.6,
         reference_temperature = 0.8,
         LIMIT...,
     ),
@@ -159,4 +160,35 @@ end
         Float64,
     )
     @test fraction == part^2
+end
+
+# The temperature is 1 in one cell and 0 elsewhere, and the reference temperature is 4. The
+# conductivity along the field is therefore 1/32. Both faces of the hot cell together would lose
+# 1/16. The cap is 1, so that 16/17 of this is left.
+@testset "A hot cell warms the cold cells beside it and no others" begin
+    g, scale, out = FourierGrid((5,), (5.0,)), Q(1 // 512), zeros(Q, 5)
+    closure = JointFaceFluxLimitedConductingElectrons(
+        2.0;
+        kappa_parallel = 1.0,
+        kappa_perpendicular = 0.5,
+        reference_temperature = 4.0,
+        electron_mass = 1.0,
+        alpha = 1.0,
+    )
+    fraction = H._face_conduction_euler!(
+        out,
+        [1.0, 0.0, 0.0, 0.0, 0.0],
+        ones(5),
+        H._conduction_storage(g, closure),
+        map(Q, g.dx),
+        closure,
+        (ones(5), zeros(5), zeros(5)),
+        Q(1),
+        scale,
+        Float64,
+    )
+    @test fraction == 1 // 17^2
+    # Each flux is rounded down to 128 bits.
+    @test maximum(abs, out - scale * [1 / scale - 1 // 17, 1 // 34, 0, 0, 1 // 34]) <= Q(2)^-120
+    @test iszero(out[3:4]) && sum(out) == 1
 end
