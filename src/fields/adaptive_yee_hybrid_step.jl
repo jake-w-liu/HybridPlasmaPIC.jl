@@ -580,24 +580,12 @@ function _ayhy_step(
             orbit_controls,
         )
         if _ayhy_within_tolerances(trial, edge_tolerance, face_tolerance)
-            accepted = _ayhy_trial(
-                operator,
-                coupling,
-                before,
-                input,
-                electric,
-                density,
-                pressure,
-                orbit_controls,
-            )
-            _ayhy_within_tolerances(accepted, edge_tolerance, face_tolerance) ||
-                throw(ErrorException("adaptive Yee hybrid step failed fresh residual checks"))
             return _ayhy_result(
                 operator,
                 before,
                 input,
                 electric,
-                accepted,
+                trial,
                 stored_dt,
                 h,
                 iteration,

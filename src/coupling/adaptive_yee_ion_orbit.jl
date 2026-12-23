@@ -66,7 +66,6 @@ function _ayc_ion_orbit_result(
     receipt = (;
         dt,
         iterations,
-        spatial_evaluations = iszero(iterations) ? 0 : Base.checked_add(iterations, 1),
         position_tolerance,
         velocity_tolerance,
         orbit.velocity_residual,
@@ -164,6 +163,8 @@ end
 
 # The caller admits the periodic complex, original ion state, finite exact
 # field cochains and represented integration controls before entering here.
+# A `path_level` holds the level of the starting cell and becomes the deepest
+# level on the accepted path.
 function _ayc_ion_orbit_prepared(
     coupling::AdaptiveYeeCoupling{T},
     e::AbstractVector{_CompositeQ},
@@ -205,15 +206,13 @@ function _ayc_ion_orbit_prepared(
 
     factor = q / m
     proposed = velocity
+    starting_level = path_level === nothing ? nothing : path_level[]
     for iteration = 1:limit
-        trial = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h)
+        path_level === nothing || (path_level[] = starting_level)
+        trial = _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h, path_level)
         if _ayc_ion_within_tolerances(trial, position_tolerance, velocity_tolerance)
-            accepted =
-                _ayc_ion_trial(coupling, e, b, start, before, proposed, q, factor, h, path_level)
-            _ayc_ion_within_tolerances(accepted, position_tolerance, velocity_tolerance) ||
-                throw(ErrorException("adaptive Yee ion orbit failed fresh residual checks"))
             return _ayc_ion_orbit_result(
-                accepted,
+                trial,
                 proposed,
                 before,
                 q,
