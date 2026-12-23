@@ -100,6 +100,8 @@ trajectory. The solver uses a cubic meridian path from the RK4 endpoints
 and their velocities, with exact Bernstein subdivision to bracket the
 crossings. A simple crossing exactly at the closing endpoint counts
 once, and an initial turning point is excluded from the first interval.
+Numbers with an error bound first show whether the parallel velocity keeps
+its sign on the whole path. Only the other paths need the subdivision.
 The bracket describes the numerical trajectory. Orbit refinement is
 needed to infer the physical turning time. An unresolved multiple
 crossing or a zero-moment marker reversal rejects the candidate.

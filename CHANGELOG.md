@@ -854,8 +854,9 @@ records which capabilities have test and CI evidence, and the
   rounding is uncertain. A step of the implicit hybrid is 25 times faster. A step of the
   distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the electrons.
   The hybrid model of the solid torus is 4 times faster, and slab gyrokinetics is 6 times faster
-  because its gather no longer allocates memory for each marker. The implicit, distributed and
-  slab models gave the same bits before and after.
+  because its gather no longer allocates memory for each marker. The quasineutral inertial hybrid
+  is 6 times faster and the toroidal guiding centre 9 times. The implicit, distributed, slab,
+  quasineutral and guiding-centre models gave the same bits before and after.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined

@@ -285,7 +285,10 @@ data or receipts in every drag mode. For tensor
 drag, compare parallel and perpendicular drifts and an oblique field
 against the projector, including rank-one rates, zero-field admission
 and rollback, and raw and archive replay. The cyclic solve uses a linear
-number of exact arithmetic operations. Rational
-operand sizes and complete-step costs need measurement. Higher-dimensional
+number of exact arithmetic operations. A step rounds each position,
+velocity and field value once. It first uses double-double numbers with an
+error bound, and exact fractions only where a rounding is uncertain.
+`benchmark/model_steps.jl quasineutral_inertial` measures a complete step.
+The growth of the exact histories needs measurement. Higher-dimensional
 and nonperiodic geometries, additional closures, and
 rank and device implementations remain open.
