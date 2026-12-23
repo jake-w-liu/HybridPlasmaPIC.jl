@@ -66,7 +66,7 @@ _mhy_friction_arrays(::Nothing) = ()
 _mhy_friction_arrays(w) = (w.field..., w.parts..., Iterators.flatten(w.slips)...)
 _mhy_friction_count(cfg) = length(cfg.species) > 1 && !iszero(cfg.eta) ? length(cfg.species) : 0
 
-_mhy_fields(n, rubbing, B = _mhy_vector(n)) = (
+_mhy_fields(n, rubbing, B = _mhy_vector(n)) = _MHYFields((
     n = _mes_float(n),
     ui = _mhy_vector(n),
     B = B,
@@ -76,7 +76,7 @@ _mhy_fields(n, rubbing, B = _mhy_vector(n)) = (
     gradp = _mes_float(n),
     ninv = _mes_float(n),
     friction = _mhy_friction(n, rubbing),
-)
+))
 _mhy_fields_arrays(f) = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp, f.ninv)
 _mhy_frozen_moments(n, rubbing) = (
     n = _mes_float(n),
