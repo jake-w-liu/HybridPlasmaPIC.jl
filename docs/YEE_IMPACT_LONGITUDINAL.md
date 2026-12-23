@@ -49,7 +49,9 @@ round.
 For a free drift `x_free = x + s·u`, the snap residual is `r_snap = wall - x_free`
 and the predictor residual is `r_pred = r_snap + s·(u - u*)`. Snap and source
 gates use `r_snap`; event-time conditioning uses `r_pred`. The snap must satisfy
-`|r_snap| ≤ 4 ulp(|x| + |s·u|)`. The bracket of each contact time must also be so
+`|r_snap| ≤ 4 ulp(|x| + s·(|v| + |u - v|))`. The start `v` and the kick `u - v`
+count separately, because they cancel when a marker returns to the wall it left.
+The bracket of each contact time must also be so
 narrow that no particle moves more than 4 ulp of its reach within it.
 
 The step carries physical bounds on hit time, position, velocity, force and the

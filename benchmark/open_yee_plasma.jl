@@ -5,7 +5,8 @@
 # without a mean field, whatever the plates do in between. Units: electron mass and charge,
 # epsilon_0 = 1, so that the electron plasma frequency and the Debye length are 1.
 #
-#   julia --project=. --heap-size-hint=6G benchmark/open_yee_plasma.jl bare|layer [TIME]
+#   julia --project=. --heap-target-increment=1G --gc-sweep-always-full \
+#       benchmark/open_yee_plasma.jl bare|layer [TIME]
 #
 # Every 800 steps the run reports what it keeps in memory, in MB: the model with all its records,
 # the live Julia objects after a full collection, and the memory of the process before that

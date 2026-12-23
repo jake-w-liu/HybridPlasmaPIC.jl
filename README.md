@@ -48,10 +48,11 @@ The full version measures the wave frequency:
 
 ### Long runs
 
-Start long simulations with a heap limit, for example `julia --heap-size-hint=6G`. Many models use
-exact integers, and Julia 1.13 does not subtract all of their memory from its heap size when it
+Start long simulations with `julia --heap-target-increment=1G --gc-sweep-always-full`. Many models
+use exact integers, and Julia 1.13 does not subtract all of their memory from its heap size when it
 frees them. Its garbage collector then waits longer and longer, and the process can run out of
-memory after some ten thousand steps.
+memory after some ten thousand steps. With these options it collects after each new GB instead. A
+limit from `--heap-size-hint` alone does not help, because Julia compares it with the same number.
 
 ## Learn more
 

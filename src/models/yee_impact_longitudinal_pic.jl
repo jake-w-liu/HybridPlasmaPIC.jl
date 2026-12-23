@@ -1557,7 +1557,10 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
         free = _particle_coordinate_native(x, u, s)
         wall = r.side == 1 ? zero(s) : geom.L
         snap = wall - free
-        abs(snap) <= 4 * _yi_ulp(T, abs(x) + abs(s * u)) || return nothing
+        # A marker that returns to the wall it left has a mean speed near zero, so the scale
+        # counts the start and the kick separately.
+        reach = abs(x) + s * (abs(v) + abs(u - v))
+        abs(snap) <= 4 * _yi_ulp(T, reach) || return nothing
         c = _yi_coefficients(st, species, r.particle, r.side, stage.acceleration[first])
         nu = -max(_yi_slope(c, min(s, r.lo)), _yi_slope(c, max(s, r.hi)))
         nu > 0 || return nothing

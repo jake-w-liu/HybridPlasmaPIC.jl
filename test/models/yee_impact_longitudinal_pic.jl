@@ -107,6 +107,20 @@ end
     @test (d.wall_work_transfer, d.cumulative_wall_heat) == ((0, 0), (heat, 0))
 end
 
+@testset "The field returns a particle to the wall it left, side $side" for side = 1:2
+    # A weightless particle beside a wall feels half the field of the plates, which is 2 here. It
+    # falls for the time t, returns after another t with half the speed and leaves again.
+    t = 2.0^-12
+    x, q = side == 1 ? (t^2, 1) : (1 - t^2, -1)
+    ps = population(Float64, [x], [0]; q, weight = 0)
+    st, ps = start(ps; left = -4, walls = (0.5, 0.5), contacts = 2)
+    step!(st, ps, 9t / 4)
+    # The force grows by less than 16 t^2 of itself over the distance t^2 from the wall.
+    @test abs(ps.x[1][1] - (side - 1)) ≈ t^2 / 16 rtol = 2.0^-18
+    @test abs(ps.v[1][1]) < 2.0^-18 * t
+    @test diagnose(st, ps).last_wall_count == (side == 1 ? (2, 0) : (0, 2))
+end
+
 @testset "Contacts keep the second order, and the error stays below its bound" begin
     # Both particles reach the left wall, at different times.
     charged() = population(Float64, [1, 3] ./ 128, [-1, -1]; q = 1, weight = (1, 0.25))
