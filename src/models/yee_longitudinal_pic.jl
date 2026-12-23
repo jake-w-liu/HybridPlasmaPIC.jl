@@ -407,14 +407,46 @@ function _yee_particle_half_kick(
     exact, _ = _boris_kick_parts(map(_exact_rational, v)..., E..., B..., factor, half)
     return map(value -> _from_exact(T, value), exact)
 end
-function _yl_kick(v::T, field::Rational{BigInt}, factor, half) where {T}
-    z = zero(T)
-    qz = zero(field)
-    out = _yee_particle_half_kick((v, z, z), (field, qz, qz), (qz, qz, qz), factor, half)
+
+# Half a kick of the markers of one species.
+struct _YeeHalfKick
+    path::_YeeCloudPath
+    factor::_PreparedRational
+    half::_PreparedRational
+end
+function _ye_half_kicks(st, factors, half)
+    path, prepared = _YeeCloudPath(st.g, st.shape), _PreparedRational(half)
+    return [_YeeHalfKick(path, _PreparedRational(factor), prepared) for factor in factors]
+end
+
+function _yee_half_kick(kick::_YeeHalfKick, fields, stored, velocity::NTuple{3})
+    iszero(kick.factor.exact) && return velocity
+    path, x = kick.path, _YeePathPoint(stored)
+    knots = _yee_last_knots(path, x)
+    if path.nearest
+        E, B = _yee_cloud_fields(_BoundedNumber(), path, fields, x, knots)
+        kicked = _boris_certified_kick(velocity, E, B, kick.factor.bounded, kick.half.bounded)
+        kicked === nothing || return kicked
+    end
+    E, B = _yee_cloud_fields(_ExactNumber(), path, fields, x, knots)
+    return _yee_particle_half_kick(velocity, E, B, kick.factor.exact, kick.half.exact)
+end
+
+function _yl_longitudinal_velocity(out)
     all(isfinite, out) && iszero(out[2]) && iszero(out[3]) ||
         throw(ArgumentError("longitudinal kick does not produce finite longitudinal velocity"))
     return out[1]
 end
+function _yl_kick(v::T, field::Rational{BigInt}, factor, half) where {T}
+    z = zero(T)
+    qz = zero(field)
+    return _yl_longitudinal_velocity(
+        _yee_particle_half_kick((v, z, z), (field, qz, qz), (qz, qz, qz), factor, half),
+    )
+end
+# The kick by the stored fields at x. All of them but Ex are zero.
+_yl_kick(v::T, kick::_YeeHalfKick, fields, x) where {T} =
+    _yl_longitudinal_velocity(_yee_half_kick(kick, fields, x, (v, zero(T), zero(T))))
 
 function step!(st::YeeLongitudinalPIC{T}, particles, dt::Real) where {T}
     _yl_require_mode()
@@ -434,11 +466,11 @@ function step!(st::YeeLongitudinalPIC{T}, particles, dt::Real) where {T}
     oldkinetic = _kinetic_energy_checked(species, T, Val(false))
     half = _exact_rational(tau) / 2
     factors = [_boris_exact_factor(_validated_boris_factor(ps)) for ps in species]
-    for (ps, candidate, factor) in zip(species, stage.candidates, factors)
+    kicks = _ye_half_kicks(st, factors, half)
+    for (ps, candidate, kick) in zip(species, stage.candidates, kicks)
         for p in eachindex(ps.weight)
             x = ps.x[1][p]
-            field = _yee_cloud_field_rational(st.fields.E[1], x, nothing, g, st.shape)
-            u = _yl_kick(ps.v[1][p], field, factor, half)
+            u = _yl_kick(ps.v[1][p], kick, st.fields, x)
             y = _particle_coordinate(x, u, tau)
             isfinite(y) && 0 < _exact_rational(y) < _exact_rational(g.L[1]) ||
                 throw(ArgumentError("longitudinal drift leaves the strict interior"))
@@ -466,16 +498,10 @@ function step!(st::YeeLongitudinalPIC{T}, particles, dt::Real) where {T}
     end
     _yee_advance!(st._candidate.E, st.fields.E, st._candidate.B, g, false, tau, one(T), st._impulse)
     _yl_validate_longitudinal_fields(st, st._candidate)
-    for (ps, candidate, factor) in zip(species, stage.candidates, factors)
-        for p in eachindex(ps.weight)
-            field = _yee_cloud_field_rational(
-                st._candidate.E[1],
-                candidate.x[1][p],
-                nothing,
-                g,
-                st.shape,
-            )
-            candidate.v[1][p] = _yl_kick(candidate.v[1][p], field, factor, half)
+    for (candidate, kick) in zip(stage.candidates, kicks)
+        for p in eachindex(candidate.weight)
+            candidate.v[1][p] =
+                _yl_kick(candidate.v[1][p], kick, st._candidate, candidate.x[1][p])
         end
     end
     newkinetic = kinetic_energy(stage.candidates)

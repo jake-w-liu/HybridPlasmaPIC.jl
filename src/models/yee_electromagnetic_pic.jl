@@ -2103,28 +2103,12 @@ function _ye_validate_drift_contact(st::YeeElectromagneticPIC{T}, contact, ledge
     return nothing
 end
 
-# Half a kick of the markers of one species.
-struct _YeeHalfKick
-    path::_YeeCloudPath
-    factor::_PreparedRational
-    half::_PreparedRational
-end
-function _ye_half_kicks(st, factors, half)
-    path, prepared = _YeeCloudPath(st.g, st.shape), _PreparedRational(half)
-    return [_YeeHalfKick(path, _PreparedRational(factor), prepared) for factor in factors]
-end
-
 function _ye_half_kick(st, kick::_YeeHalfKick, fields, stored, velocity::NTuple{3})
+    st.relativistic || return _yee_half_kick(kick, fields, stored, velocity)
     iszero(kick.factor.exact) && return velocity
     path, x = kick.path, _YeePathPoint(stored)
-    knots = _yee_last_knots(path, x)
-    if path.nearest && !st.relativistic
-        E, B = _yee_cloud_fields(_BoundedNumber(), path, fields, x, knots)
-        kicked = _boris_certified_kick(velocity, E, B, kick.factor.bounded, kick.half.bounded)
-        kicked === nothing || return kicked
-    end
-    E, B = _yee_cloud_fields(_ExactNumber(), path, fields, x, knots)
-    st.relativistic && return _ye_relativistic_kick_fields(
+    E, B = _yee_cloud_fields(_ExactNumber(), path, fields, x, _yee_last_knots(path, x))
+    return _ye_relativistic_kick_fields(
         velocity,
         E,
         B,
@@ -2132,7 +2116,6 @@ function _ye_half_kick(st, kick::_YeeHalfKick, fields, stored, velocity::NTuple{
         kick.half.exact,
         st.c,
     )
-    return _yee_particle_half_kick(velocity, E, B, kick.factor.exact, kick.half.exact)
 end
 
 function _ye_first_live_kick(st, kick, fields, ps, p)

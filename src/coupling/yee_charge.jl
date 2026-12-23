@@ -465,7 +465,7 @@ function _yee_charge_kernel!(
     for k in eachindex(species)
         before = mode isa Val{:charge} ? nothing : old[k]
         after = mode isa Val{:charge} ? nothing : new[k]
-        _yee_charge_population!(totals, species[k], before, after, cloud, least, mode)
+        _yee_cloud_population!(totals, species[k], before, after, cloud, least, mode)
     end
     for i in eachindex(sums, totals)
         iszero(totals[i]) || (sums[i] += _exact_binary_scale(totals[i] // cloud.unit, least))
@@ -473,7 +473,7 @@ function _yee_charge_kernel!(
     return true
 end
 
-@noinline function _yee_charge_population!(
+@noinline function _yee_cloud_population!(
     totals::Vector{BigInt},
     ps,
     old,

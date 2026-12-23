@@ -214,11 +214,25 @@ function open_yee()
     options = (; particle_boundary, capture_newborns, max_drift_captures, thermal_inflow)
     return bounded_yee(256; options...)
 end
+# A cool plasma in the middle of the box, which moves along it only.
+function longitudinal_yee()
+    cells, L = 16, 8.0
+    species = map([(-1.0, 1.0, 1), (1.0, 25.0, 2)]) do (q, m, seed)
+        ps = plasma(Val(1), 512, (L / 2,); q, m, speed = 0.01, seed)
+        ps.x[1] .+= L / 4
+        foreach(c -> fill!(ps.v[c], 0.0), 2:3)
+        return ps
+    end
+    st = YeeLongitudinalPIC(YeeGrid((cells,), (L,)); shape = YeeTriangularCloud(L / cells))
+    init!(st, species)
+    return () -> step!(st, species, 1 / 64), 1024, (st.fields.E[1], species)
+end
 
 const CASES = (;
     specular_yee,
     specular_yee_many,
     open_yee,
+    longitudinal_yee,
     solid_hall,
     solid_hybrid,
     solid_electrostatic,
