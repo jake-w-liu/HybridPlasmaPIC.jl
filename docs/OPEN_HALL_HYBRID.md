@@ -565,3 +565,23 @@ and sheathed ion faces with exact flights in both precisions, including
 repeated reflections and the contact limit. The tests of the electron
 pressure are listed in
 [Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md#tests-and-scope).
+
+## Package gates
+
+Record of P32 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the serial model with isothermal electrons, live reservoirs and
+reflecting walls in two and three dimensions. Evolving pressure, electron inertia
+and the wall laws belong to P33, pencils to P34 and the CUDA model to P14.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, phases, boundary conditions, exchanges, precision and limits are in this guide. |
+| G2 architecture | pass | One Hall rate, one projection and one ion push serve all closures and walls. |
+| G3 discriminators | pending | The seeded faults of the model, its operators and its energy receipts must be read. |
+| G4 independent result | pending | [Manufactured induction](#manufactured-hall-induction) reaches its orders, waves at the faces agree with [a separate linear solution](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653) in 28 settings, and a uniform inflow stays uniform. The shock of case [41](../validation/41_open_hall_shock/README.md) must finish. |
+| G5 failure | pass | `test/models/open_hall_hybrid.jl` checks that a rejected step leaves fields, ions, clock, receipts and random numbers unchanged. |
+| G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | This model is serial. |
+| G9 resources and review | pending | HALL-COST-001 and HALL-AXIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times with equal results. The field stage has changed since, and the memory of a long run is being measured. |
+| G10 documentation | pending | The results of case 41 must enter this guide, the package status and the case itself. |
