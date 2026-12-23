@@ -31,3 +31,37 @@ function returned(layer)
     foreach(_ -> step_maxwell!(absorber, absorber.dt), 1:128)
     return em_field_energy(model) / start
 end
+
+"Refused use of a layer that `build(vacuum)` makes, and of one that another call holds."
+function check_layer_use(build, report)
+    vacuum() = MaxwellVacuum(grid(Float64, (4,), (1,), (:pec,)))
+    layer = init!(build(vacuum()))
+    layer.busy[] = true
+    calls = (
+        () -> init!(layer),
+        () -> step_maxwell!(layer, layer.dt),
+        () -> report(layer),
+        () -> em_field_energy(layer),
+        () -> yee_poynting(layer),
+        () -> yee_poynting_flux(layer),
+        () -> save_checkpoint("no/file", layer),
+        () -> load_checkpoint!(layer, "no/file"),
+        () -> archive_run("no/file", layer; rng_seed = 1),
+        () -> load_archive!(layer, "no/file"),
+    )
+    check_inputs(map(call -> "concurrent or reentrant" => call, calls)...)
+    layer.busy[] = false
+    # Fields that are not finite, or that a conducting wall does not allow.
+    for (name, change!) in (
+        "must be finite" => fields -> fields.B[2][1] = NaN,
+        "conducting walls" => fields -> fields.E[2][1] = 1,
+    )
+        other, held = vacuum(), init!(build(vacuum()))
+        foreach(change!, (other.fields, held.inner.fields))
+        check_inputs(
+            name => () -> build(other),
+            name => () -> init!(held),
+            name => () -> step_maxwell!(held, held.dt),
+        )
+    end
+end

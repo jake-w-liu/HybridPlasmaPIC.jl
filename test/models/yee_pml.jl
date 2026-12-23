@@ -258,6 +258,7 @@ end
         "must be transverse" => () -> step_maxwell!(driven, 0.5, along),
         "must not alias" => () -> step_maxwell!(driven, 0.5, impulse[[1, 2, 2]]),
     )
+    check_layer_use(model -> build(; model), pml_diagnostics)
     # The electric stage fails after the magnetic one has changed private fields.
     free.inner.fields.E[2][3] = floatmax()
     free.inner.fields.B[3][2:3] .= (1, -1) .* floatmax()

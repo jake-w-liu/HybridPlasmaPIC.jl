@@ -190,6 +190,7 @@ end
         "must not alias" => () -> step_maxwell!(layer, 0.5, (other[1], other[2], other[2])),
         "support one spatial dimension" => () -> step_maxwell!(plane, plane.dt, other),
     )
+    check_layer_use(model -> build(; model), absorber_diagnostics)
     # The damped fields are only used when the whole step succeeds.
     layer.inner.fields.E[1][1] = floatmax() / 2
     init!(layer)
