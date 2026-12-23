@@ -133,3 +133,22 @@ Case 27 compares eigenvalues. Case 34 measures production solver histories.
 The [case 39 NHDS campaign](39_production_mobile_whistler/README.md#matched-nhds-comparison)
 compares production whistler fits with an independent kinetic angular scan. To compare solver cost at matched physical error, use the
 [error-matched campaign scorer](ERROR_MATCHED_CAMPAIGN.md).
+
+## Gates of the wave cases
+
+Record of P25 for the [gates of every package](../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+All cases ran at `6f4afb79`. Later changes of the source concern shocks, bounded Yee models and
+absorbing layers, which no wave case uses.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | The README of each case states equations, units, branch, sign and limits. |
+| G2 architecture | pass | One fit in `mode_history.jl` serves the production cases 34 to 39 and never receives theory. |
+| G3 discriminators | pass | Tests of the fit detect a drifting frequency, a changing rate and a second mode, and refuse phases that are sampled too rarely. |
+| G4 independent result | pass | Cases [18, 19, 20, 34 and 35](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51270655004), [36, 38 and 39](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51270660084), [37](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51270664413) and the [NHDS comparisons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51270669469). The kinetic roots of cases 36, 38 and 39 were found again with separately written dispersion functions and agree to at least 7 digits. |
+| G5 failure | pass | The tests of the tools refuse undersampled, vanishing and nonfinite histories. A failed fit counts as a failed check. |
+| G6 persistence | pass | Case 36 continues a run from a file. Every attempt of cases 36 to 39 keeps its own directory. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51282570926) at `f5f4c400`. |
+| G8 backends | not applicable | The cases run the serial solvers. |
+| G9 resources and review | pass | The review compared fits, windows, seeds and references with the text of each case and repeated the reference roots. |
+| G10 documentation | pass | This guide and the README of each case. |

@@ -335,3 +335,22 @@ update with reflected paths and have dedicated checkpoint schemas 20 and 21.
 
 [`benchmark/yee_coupled_steps.jl`](../benchmark/yee_coupled_steps.jl) records the
 time and the allocations of complete steps.
+
+## Package gates
+
+Record of P04 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the closed Yee fields and the bounded longitudinal and electromagnetic particle models on
+one CPU process. Open plasmas and absorbing layers belong to P06, further materials to P05.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, units, plates, cloud shape and step limits are in this guide, [Bounded Yee Maxwell fields](BOUNDED_MAXWELL_IMPLEMENTATION.md), [impact](YEE_IMPACT_LONGITUDINAL.md) and [capture](YEE_ABSORBING_LONGITUDINAL.md). |
+| G2 architecture | pass | All models share the charge and current sums of `src/coupling/yee_charge.jl` and `yee_transverse.jl`. |
+| G3 discriminators | pass | Seeded faults change one operation at a time: [vacuum](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51153973481) 32 of 40 noticed, [longitudinal models](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51268683636) 40 of 60, [electromagnetic model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51271817411) 49 of 60. The others changed a repeated check, a shortcut or the margin of an error bound. The tests compare results and not the size of these bounds. |
+| G4 independent result | pass | The tests replay complete steps in exact arithmetic with separately written equations, for both polarizations and every wall. They also measure a cavity mode, the swing of a cloud in a uniform background and the second order in time with contacts and captures. |
+| G5 failure | pass | The tests named "refused", "invalid" or "fails late" check that particles, fields and histories stay unchanged. |
+| G6 persistence | pass | Every model continues from raw and archive files with the same bits and refuses damaged ones. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51282570926) at `f5f4c400`. |
+| G8 backends | not applicable | These models are serial. Resident Yee models on devices belong to P13 and P14. |
+| G9 resources and review | pass | YEE-COST-001 and YEE-COST-002 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times and allocations with equal bits. The review of the contact model found and fixed YEE-IMPACT-002. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

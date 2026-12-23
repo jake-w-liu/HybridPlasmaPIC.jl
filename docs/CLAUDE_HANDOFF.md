@@ -2,12 +2,12 @@
 
 **Assignment for Claude Code** — Finish every outstanding implementation,
 qualification, repair and optimization on GitHub `main`. Work through P03–P43
-and all 54 open milestones. Recheck earlier acceptances against the final tree.
+and all 53 open milestones. Recheck earlier acceptances against the final tree.
 Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
-the next step. Only P00 to P02 have passed all applicable gates. A zero
+the next step. Only P00 to P02, P04 and P25 have passed all applicable gates. A zero
 implementation queue means the tracked scopes have source or campaign tools.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
@@ -45,7 +45,8 @@ allocation, timing and value checks.
    The oblique strips and corners passed too, also on the fine grids, and so
    did the [long open plasma](YEE_TERMINAL_CAPTURE.md#long-open-plasma) with
    and without a layer. Next comes the record of the package gates.
-2. **P25–P28.** [Validation cases](../validation/README.md) 36–38 passed.
+2. **P26–P28.** Finish the matched shocks, instabilities and reconnection in the
+   [validation cases](../validation/README.md).
    Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
    with uncertainties and failed trials.
 3. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)

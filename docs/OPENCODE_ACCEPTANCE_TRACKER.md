@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 2 complete and 54 open**. The 25
-checked or complete rows represent 31.6% of the unweighted checklist.
+The checklist has **23 legacy checked, 3 complete and 53 open**. The 26
+checked or complete rows represent 32.9% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -98,7 +98,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M042](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L788) | open | 006C | 006C: static hierarchy with electrostatic PIC, then moving refinement and conservative remap. | [P23](OPENCODE_IMPLEMENTATION_HANDOFF.md#p23) |
 | [M043](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L792) | open | 006C | 006C: adaptive hybrid/EM synchronization and subcycling, then distributed and device storage. | [P24](OPENCODE_IMPLEMENTATION_HANDOFF.md#p24) |
 | [M044](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L814) | legacy checked | 007 | 007A: pinned NHDS/Hybrid-VPIC references with builds, inputs, checksums and raw outputs. | [P25](OPENCODE_IMPLEMENTATION_HANDOFF.md#p25) |
-| [M045](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L824) | open | 007 | 007B: production dispersion measured from initialized hybrid/Hall/EM time series. | [P25](OPENCODE_IMPLEMENTATION_HANDOFF.md#p25) |
+| [M045](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L824) | complete | 007 | 007B: production dispersion measured from initialized hybrid/Hall/EM time series. | [P25](OPENCODE_IMPLEMENTATION_HANDOFF.md#p25) |
 | [M046](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L842) | open | 007 | 007C: matched nonlinear shock profiles and time statistics against references. | [P26](OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) |
 | [M047](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L847) | open | 007 | 007D: independent benchmarks for bounded EM, collisions, toroidal/gyrokinetic and AMR. | [P27](OPENCODE_IMPLEMENTATION_HANDOFF.md#p27) |
 | [M048](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L853) | open | 007 | 007E: fair cost/accuracy campaigns on pinned hardware with raw measurements. | [P28](OPENCODE_IMPLEMENTATION_HANDOFF.md#p28) |
