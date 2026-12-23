@@ -2369,6 +2369,13 @@ function _ye_cluster_arrivals(contacts, live, limit)
     end
 end
 
+function _ye_remove_markers!(live, removed)
+    for (ps, slots) in zip(live, removed), array in _yl_particle_arrays(ps)
+        deleteat!(array, slots)
+    end
+    return nothing
+end
+
 function _ye_plan_newborn_captures!(plan, st, species, opening, duration)
     slots = [length(ps.weight) for ps in species]
     for row in opening
