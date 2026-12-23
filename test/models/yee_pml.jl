@@ -147,6 +147,28 @@ end
     end
 end
 
+@testset "Sums halfway between two numbers go to the even one, $T" for T in (Float32, Float64)
+    # A step of half a cell multiplies the slopes of the vacuum by 1/2 and 1/4.
+    g = grid(T, (12, 8), (1, 1), (:pec, :periodic))
+    model = MaxwellVacuum(g; c = 1)
+    fill_fields!(model.fields, 1, 1, g)
+    pml = init!(YeePML(model; dt = 1 / 2, cells = ((0, 3), (0, 0)), peak_rate = ((0, 1), (0, 0))))
+    (; E, B) = deepcopy(model.fields)
+    memory, none = deepcopy(pml._memory), map(zero, E)
+    half, half_memory, _ = stage(pml, B, E, memory.B, false, Q(1 // 4), map(zero, B))
+    E1, _, _ = stage(pml, E, half, memory.E, true, Q(1 // 2), none)
+    B1, _, _ = stage(pml, half, E1, half_memory, false, Q(1 // 4), map(zero, B))
+    # E1 changes by the slope of B3 along the second axis.
+    ties = count(CartesianIndices(E[1])) do I
+        change = slope(half, g, false, 3, place(true, 1, I), 2) / 2
+        exact = Q(E[1][I]) + change
+        abs(exact - Q(T(exact))) == Q(eps(T(exact))) / 2
+    end
+    @test ties > 0
+    step_maxwell!(pml, pml.dt)
+    @test (model.fields.E, model.fields.B) == (E1, B1)
+end
+
 @testset "A layer returns almost nothing of a wave, and without layers nothing is lost" begin
     layer(rate) =
         model ->

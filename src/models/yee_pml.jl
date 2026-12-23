@@ -514,12 +514,15 @@ end
 @inline _yp_slot_psi(::Type{T}, a::Array, I) where {T} = a[I]
 
 # Double-word image of an exact multiplier. NaN marks a magnitude outside the range
-# of the rounding bound and sends every row that uses it to the rational path.
+# of the rounding bound and sends every row that uses it to the rational path. The low
+# word is zero only if the high word is exact.
 function _yp_double_word(exact::_YeeLayerQ)
     iszero(exact) && return (0.0, 0.0)
     high = _from_exact(Float64, exact)
     0x1p-900 <= abs(high) <= 0x1p900 || return (NaN, 0.0)
-    return (high, _from_exact(Float64, exact - _exact_rational(high)))
+    rest = exact - _exact_rational(high)
+    low = _from_exact(Float64, rest)
+    return (high, iszero(low) && !iszero(rest) ? nextfloat(0.0) : low)
 end
 
 # One staggered sample of an axis for one stage. `exact` multiplies the stored
@@ -618,7 +621,8 @@ end
     T === Float64 && magnitude < 0x1p-900 && return _yp_small_value(old, terms)
     0x1p-900 <= magnitude <= 0x1p1000 || return nothing
     bound = 0x1p-98 * magnitude
-    return _yp_round_interval(T, value, value + (tail - bound), value + (tail + bound))
+    rounded = _yp_round_interval(T, value, value + (tail - bound), value + (tail + bound))
+    return rounded === nothing ? _yp_short_value(T, old, terms, 1.0) : rounded
 end
 
 # The same for the faint front of a wave, where products lose bits to underflow. The power
@@ -630,7 +634,38 @@ end
     bound = 0x1p-98 * magnitude
     low = 0x1p-700 * prevfloat(value + (tail - bound))
     high = 0x1p-700 * nextfloat(value + (tail + bound))
-    return isequal(low, high) ? low : nothing
+    return isequal(low, high) ? low : _yp_short_value(Float64, old, terms, 0x1p700)
+end
+
+# The same if no operation has a rounding error, or `nothing`. With a multiplier of few
+# bits, such as 1/2, a sum often lies halfway between two numbers, and no error bound can
+# decide that. The sum of an exact pair is then rounded once by the last operation.
+@noinline function _yp_short_value(
+    ::Type{T},
+    old::T,
+    terms::NTuple{N,Any},
+    scale::Float64,
+) where {T,N}
+    total, tail = scale * Float64(old), 0.0
+    for ((high, low), (a, b)) in terms
+        difference, rest = _eft_two_sum(scale * Float64(a), -(scale * Float64(b)))
+        (iszero(high) || iszero(difference)) && continue
+        product, error = _eft_two_product(high, difference)
+        small, lost = _eft_two_product(high, rest)
+        # Larger products have errors above the smallest numbers.
+        iszero(low) && iszero(lost) && abs(product) >= 0x1p-900 || return nothing
+        iszero(rest) || abs(small) >= 0x1p-900 || return nothing
+        total, carry = _eft_two_sum(total, product)
+        for part in (carry, error, small)
+            tail, lost = _eft_two_sum(tail, part)
+            iszero(lost) || return nothing
+        end
+    end
+    value, tail = _eft_two_sum(total, tail)
+    rounded = T(inv(scale) * value)
+    # Without a tail the conversion is the only rounding. Otherwise it must not be another one.
+    iszero(tail) || scale * Float64(rounded) == value || return nothing
+    return isfinite(rounded) && (iszero(value) || !iszero(rounded)) ? rounded : nothing
 end
 
 @inline function _yp_vacuum_pair(a::AbstractArray{T}, I, axis, g, forward) where {T}

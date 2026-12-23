@@ -1,5 +1,7 @@
 # Time and allocation of one complete step of the serial models that have no benchmark of their
-# own, with sampled profiles of their source lines.
+# own, with sampled profiles of their source lines. A second line for each case has the time to
+# start the model and to save and load it, the size of its file and the largest memory of the
+# process so far.
 #
 #   julia --threads=1 --project=. benchmark/model_steps.jl [NAME...]
 #
@@ -50,7 +52,7 @@ end
 function solid_hall()
     mesh = torus()
     st = ToroidalSolidHall(mesh; poloidal_flux = flux(mesh), resistivity = 1 / 64)
-    return () -> step!(st, 1e-4), length(toroidal_solid_topology(mesh).triangles), st
+    return () -> step!(st, 1e-4), length(toroidal_solid_topology(mesh).triangles), st, (st,)
 end
 
 function solid_hybrid()
@@ -62,14 +64,14 @@ function solid_hybrid()
         poloidal_flux = flux(mesh),
         background_charge_density = 1.0,
     )
-    return () -> step!(st, 1e-4), count, st
+    return () -> step!(st, 1e-4), count, st, (st,)
 end
 
 function solid_electrostatic()
     count = 2000
     ions = [torus_plasma(count; speed = 0.05)]
     st = init!(ToroidalSolidElectrostaticPIC(torus(), ions), ions)
-    return () -> step!(st, ions, 1e-3), count, ions
+    return () -> step!(st, ions, 1e-3), count, ions, (st, ions)
 end
 
 function guiding_centre()
@@ -81,7 +83,7 @@ function guiding_centre()
         p.X[3][i], p.vpar[i], p.mu[i] = rand(rng), randn(rng) / 4, 1 / 64
     end
     st = ToroidalGuidingCentre(p; R0 = 3.0, a = 1, toroidal_field = 3.0, poloidal_strength = 3.0)
-    return () -> step!(st, 1e-3), count, st
+    return () -> step!(st, 1e-3), count, st, (st,)
 end
 
 function implicit_hybrid()
@@ -93,7 +95,7 @@ function implicit_hybrid()
     st.fields.B[1] .= [sinpi(2j / 16) / 8 for _ = 1:16, j = 1:16]
     fill!(st.fields.pe, 0.5)
     init!(st, ions)
-    return () -> step!(st, ions, 1 / 64), count, ions
+    return () -> step!(st, ions, 1 / 64), count, ions, (st, ions)
 end
 
 function quasineutral_inertial()
@@ -109,7 +111,7 @@ function quasineutral_inertial()
         magnetic = (wave, zero(wave)),
         internal_energy = fill(0.75, cells),
     )
-    return () -> step!(st, 1 / 64), count, st
+    return () -> step!(st, 1 / 64), count, st, (st,)
 end
 
 function slab_gyrokinetic()
@@ -120,9 +122,10 @@ function slab_gyrokinetic()
         ions.vpar[i], ions.mu[i] = randn(rng), randn(rng)^2 / 2
     end
     ions.weight .= prod(lengths) / count
-    st = SlabGyrokineticPIC(FourierGrid((8, 8, 8), lengths), [ions]; B0 = 1.0, Te = 1.0)
-    init!(st, [ions])
-    return () -> step!(st, [ions], 1 / 64), count, ions
+    species = [ions]
+    st = SlabGyrokineticPIC(FourierGrid((8, 8, 8), lengths), species; B0 = 1.0, Te = 1.0)
+    init!(st, species)
+    return () -> step!(st, species, 1 / 64), count, ions, (st, species)
 end
 
 function static_composite()
@@ -138,7 +141,7 @@ function static_composite()
         background_charge = -1.0,
     )
     init!(st, ions)
-    return () -> step!(st, ions, 1 / 64), count, ions
+    return () -> step!(st, ions, 1 / 64), count, ions, (st, ions)
 end
 
 function implicit_yee()
@@ -146,9 +149,10 @@ function implicit_yee()
     electrons = plasma(Val(2), count, lengths; q = -1.0)
     ions = plasma(Val(2), count, lengths; m = 25.0, speed = 0.02, seed = 2)
     grid = YeeGrid(cells, lengths; boundaries = (:periodic, :periodic))
-    st = ImplicitYeeEMPICStepper(grid, [electrons, ions]; c = 4.0, shape = YeeTriangularCloud(0.25))
-    init!(st, [electrons, ions])
-    return () -> step!(st, [electrons, ions], 1 / 32), 2count, [electrons, ions]
+    species = [electrons, ions]
+    st = ImplicitYeeEMPICStepper(grid, species; c = 4.0, shape = YeeTriangularCloud(0.25))
+    init!(st, species)
+    return () -> step!(st, species, 1 / 32), 2count, species, (st, species)
 end
 
 function adaptive_yee_empic()
@@ -157,7 +161,7 @@ function adaptive_yee_empic()
     ions = plasma(Val(3), count, lengths; speed = 1.0)
     electrons = plasma(Val(3), count, lengths; q = -1.0, speed = 1.0, seed = 2)
     st = AdaptiveYeeEMPIC(AdaptiveYeeCoupling(mesh), [ions, electrons])
-    return () -> step!(st, 1 / 64), 2count, st
+    return () -> step!(st, 1 / 64), 2count, st, (st,)
 end
 
 # Electron heat through the faces of a periodic plane with a hot stripe.
@@ -170,7 +174,7 @@ function face_heat(closure)
     st.fields.B[3] .= 1 / 2
     st.fields.pe .= [1 + sinpi(2(i - 1) / n) / 2 for i = 1:n, j = 1:n]
     init!(st, ions)
-    return () -> step!(st, ions, 1 / 256; NB = 2), n^2, st
+    return () -> step!(st, ions, 1 / 256; NB = 2), n^2, st, (st, ions)
 end
 const HEAT = (; electron_mass = 1 / 100, alpha = 0.4)
 face_conduction() = face_heat(FaceFluxLimitedConductingElectrons(5 / 3; kappa = 0.1, HEAT...))
@@ -195,7 +199,8 @@ function bounded_yee(count; options...)
     st.fields.B[2] .= 1 / 8
     species = [electrons, ions]
     init!(st, species)
-    return () -> step!(st, species, 1 / 64), 2count, (st.fields.E, st.fields.B, species)
+    fields = (st.fields.E, st.fields.B, species)
+    return () -> step!(st, species, 1 / 64), 2count, fields, (st, species)
 end
 specular_yee() = bounded_yee(256; particle_boundary = :specular, max_wall_contacts = 4)
 specular_yee_many() = bounded_yee(2048; particle_boundary = :specular, max_wall_contacts = 4)
@@ -225,7 +230,7 @@ function longitudinal_yee()
     end
     st = YeeLongitudinalPIC(YeeGrid((cells,), (L,)); shape = YeeTriangularCloud(L / cells))
     init!(st, species)
-    return () -> step!(st, species, 1 / 64), 1024, (st.fields.E[1], species)
+    return () -> step!(st, species, 1 / 64), 1024, (st.fields.E[1], species), (st, species)
 end
 
 # A wave in a strip whose faint front runs through the smallest numbers into a layer.
@@ -241,7 +246,7 @@ function layer_yee()
     options = (; peak_rate = ((0, 4), (0, 0)), kappa_peak = ((1, 2), (1, 1)))
     dt, cells, alpha_peak = 1 / 32, ((0, 256), (0, 0)), ((0, 0.4), (0, 0))
     pml = init!(YeePML(vacuum; dt, cells, alpha_peak, options...))
-    return () -> step_maxwell!(pml, dt), prod(n), (E, B)
+    return () -> step_maxwell!(pml, dt), prod(n), (E, B), (pml,)
 end
 
 const CASES = (;
@@ -300,6 +305,30 @@ fingerprint(x::Union{Tuple,NamedTuple}, seed) = foldl((h, y) -> fingerprint(y, h
 fingerprint(x::AbstractArray, seed) = foldl((h, y) -> fingerprint(y, h), x; init = seed)
 fingerprint(x, seed) = hash(x, seed)
 
+digest(model) = string(fingerprint(state(model), UInt(0)); base = 16)
+
+# Start, save and load a model that `build` has made before. The first save and load compile.
+function show_life(name, build)
+    start = @timed build()
+    operation, _, model, run = start.value
+    saved, loaded, size = mktempdir() do directory
+        path = joinpath(directory, "run")
+        save_checkpoint(path, run...)
+        saved = @timed save_checkpoint(path, run...)
+        opening = digest(model)
+        operation()
+        load_checkpoint!(run..., path)
+        loaded = @timed load_checkpoint!(run..., path)
+        digest(model) == opening || error("a loaded run differs from the saved one")
+        return saved, loaded, filesize(path)
+    end
+    start_ms, save_ms, load_ms = 1e3 .* (start.time, saved.time, loaded.time)
+    start_mb, save_mb, load_mb = (start.bytes, saved.bytes, loaded.bytes) ./ 1e6
+    file_mb, peak_mb = size / 1e6, Sys.maxrss() / 1e6
+    println((; name, start_ms, start_mb, save_ms, save_mb, load_ms, load_mb, file_mb, peak_mb))
+    return nothing
+end
+
 function measure(name, build)
     try
         operation, count, model = build()
@@ -307,8 +336,9 @@ function measure(name, build)
         samples = [@timed(operation()) for _ = 1:SAMPLES]
         seconds = sort!(map(sample -> sample.time, samples))[(end+1)÷2]
         megabytes = minimum(sample -> sample.bytes, samples) / 1e6
-        digest = string(fingerprint(state(model), UInt(0)); base = 16)
-        println((; name, count, ms = 1e3 * seconds, us = 1e6 * seconds / count, megabytes, digest))
+        ms, us, bits = 1e3 * seconds, 1e6 * seconds / count, digest(model)
+        println((; name, count, ms, us, megabytes, digest = bits))
+        show_life(name, build)
         show_profile(name, operation)
     catch err
         println((; name), " refused: ", first(split(sprint(showerror, err), '\n')))

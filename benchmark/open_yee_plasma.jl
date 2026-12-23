@@ -7,7 +7,9 @@
 #
 #   julia --project=. benchmark/open_yee_plasma.jl bare|layer [TIME]
 #
-# The gates below were fixed before the first run.
+# The gates below were fixed before the first run. With 512 ions and without any force, the mean
+# temperature of the last three quarters scatters by 3.8% in a run of time 200 and by 1.6% in
+# one of time 3200, or 80 ion transits. Only the longer run can tell heating from this scatter.
 using HybridPlasmaPIC, Random, Printf
 const H = HybridPlasmaPIC
 
@@ -17,7 +19,6 @@ const MARKERS = 512 # of each species at the density 1
 const WEIGHT = LENGTH / MARKERS
 const MASSES = (1.0, 25.0)
 const CHARGES = (-1.0, 1.0)
-# The scatter of a count of 512 independent markers is 22. Five ion transits average it to 2%.
 const DENSITY_GATE = 0.05
 const TEMPERATURE_GATE = 0.05
 # Energy that the split step and the stored numbers create, relative to the plasma energy.
@@ -118,8 +119,8 @@ function main(kind, duration)
         count = min(stride, steps - st.step[])
         seconds = @elapsed foreach(_ -> step!(st, species, DT), 1:count)
         push!(rows, observe(st, species, seconds, count))
-        # Save the first state of the second half and let a copy of it finish the run.
-        if restarted === nothing && 2 * st.step[] >= steps
+        # Save a state after seven eighths and let a copy of it finish the run.
+        if restarted === nothing && 8 * st.step[] >= 7 * steps
             path = joinpath(mktempdir(), "open.jld2")
             save_checkpoint(path, st, species)
             println("checkpoint of ", filesize(path), " bytes")
@@ -161,4 +162,4 @@ function main(kind, duration)
     return nothing
 end
 
-main(ARGS[1], length(ARGS) > 1 ? parse(Float64, ARGS[2]) : 200.0)
+main(ARGS[1], length(ARGS) > 1 ? parse(Float64, ARGS[2]) : 3200.0)
