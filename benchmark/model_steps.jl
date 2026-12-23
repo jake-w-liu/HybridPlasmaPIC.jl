@@ -204,12 +204,12 @@ function bounded_yee(count; options...)
 end
 specular_yee() = bounded_yee(256; particle_boundary = :specular, max_wall_contacts = 4)
 specular_yee_many() = bounded_yee(2048; particle_boundary = :specular, max_wall_contacts = 4)
-function open_yee()
+function open_yee(count = 256)
     source(population, side, m) = (;
         population,
         side,
         flux = sqrt(1 / (2pi * m)),
-        weight = 1 / 32,
+        weight = 8 / count,
         temperature = (1.0, 1.0, 1.0),
     )
     masses = (1.0, 25.0)
@@ -217,8 +217,10 @@ function open_yee()
     thermal_inflow = (; seed = 1, max_births = 64, sources)
     particle_boundary, capture_newborns, max_drift_captures = :open, true, 64
     options = (; particle_boundary, capture_newborns, max_drift_captures, thermal_inflow)
-    return bounded_yee(256; options...)
+    return bounded_yee(count; options...)
 end
+# Several markers reach a plate in each step.
+open_yee_many() = open_yee(2048)
 # A cool plasma in the middle of the box, which moves along it only.
 function longitudinal_yee()
     cells, L = 16, 8.0
@@ -254,6 +256,7 @@ const CASES = (;
     specular_yee,
     specular_yee_many,
     open_yee,
+    open_yee_many,
     longitudinal_yee,
     solid_hall,
     solid_hybrid,

@@ -1364,11 +1364,10 @@ function _ye_admit_inflow(st::YeeElectromagneticPIC{T}, species, inflow, duratio
     return rows
 end
 
-function _ye_append_opening!(live, start, rows, limit)
+function _ye_append_opening!(live, rows, limit)
     for row in rows
         ps = live[row.population]
         wall = row.side == 1 ? zero(limit) : limit
-        push!(start[row.population], wall)
         push!(ps.x[1], _from_exact(eltype(ps.weight), wall))
         foreach(push!, ps.v, row.velocity)
         push!(ps.weight, row.weight)
@@ -2347,38 +2346,47 @@ function _ye_store_drift_impulse!(
     return nothing
 end
 
-function _ye_stage_cluster(::Type{T}, contacts, candidates, species, slots, points, limit) where {T}
-    arrivals = _YeeEMClusterArrival{T}[]
-    removed = [Int[] for _ in candidates]
-    for (_, s, p, side) in contacts
-        j = searchsortedfirst(slots[s], p)
-        j <= length(slots[s]) && slots[s][j] == p ||
-            throw(ArgumentError("electromagnetic capture cannot remove an inactive particle"))
-        wall = side == 1 ? zero(limit) : limit
-        points[s][j] == wall ||
-            throw(ArgumentError("electromagnetic capture group does not reach its selected plate"))
-        ps = candidates[s]
-        velocity = ntuple(c -> ps.v[c][j], 3)
-        source = species[s].x[1]
-        origin = p <= length(source) ? source[p] : (side == 1 ? _from_exact(T, limit) : zero(T))
-        push!(
-            arrivals,
-            _YeeEMClusterArrival(
-                s,
-                p,
-                ps.id[j],
-                ps.tag[j],
-                ps.q,
-                ps.m,
-                ps.weight[j],
-                velocity,
-                side,
-                origin,
-            ),
-        )
-        push!(removed[s], j)
+# The contacts of a sorted plan that happen at the same time.
+function _ye_capture_groups(plan)
+    groups, first_hit = UnitRange{Int}[], 1
+    for hit in eachindex(plan)
+        if hit == lastindex(plan) || plan[hit+1][1] != plan[hit][1]
+            push!(groups, first_hit:hit)
+            first_hit = hit + 1
+        end
     end
-    return arrivals, removed
+    return groups
+end
+
+# The markers of a group. `slot(s, p)` is their present place in the staged populations.
+function _ye_cluster_arrivals(slot::F, contacts, candidates, places, limit) where {F}
+    return map(contacts) do (time, s, p, side)
+        ps, j = candidates[s], slot(s, p)
+        velocity = ntuple(c -> ps.v[c][j], 3)
+        origin = places[s][p]
+        wall = side == 1 ? zero(limit) : limit
+        _exact_rational(origin) + time * _exact_rational(velocity[1]) == wall ||
+            throw(ArgumentError("electromagnetic capture group does not reach its selected plate"))
+        _YeeEMClusterArrival(
+            s,
+            p,
+            ps.id[j],
+            ps.tag[j],
+            ps.q,
+            ps.m,
+            ps.weight[j],
+            velocity,
+            side,
+            origin,
+        )
+    end
+end
+
+function _ye_remove_markers!(live, removed)
+    for (ps, slots) in zip(live, removed), array in _yl_particle_arrays(ps)
+        deleteat!(array, slots)
+    end
+    return nothing
 end
 
 function _ye_plan_newborn_captures!(plan, st, species, opening, duration)
@@ -2395,26 +2403,8 @@ function _ye_plan_newborn_captures!(plan, st, species, opening, duration)
     return nothing
 end
 
-function _ye_prepare_cluster_endpoints!(::Type{T}, finish, removed, limit, terminal) where {T}
-    for (points, arriving_slots) in zip(finish, removed)
-        next = 1
-        for j in eachindex(points)
-            if next <= length(arriving_slots) && arriving_slots[next] == j
-                next += 1
-                continue
-            end
-            if terminal
-                points[j] = _exact_rational(_ye_drift_endpoint(T, points[j], limit))
-            else
-                0 < points[j] < limit || throw(
-                    ArgumentError("electromagnetic capture group leaves an unresolved contact"),
-                )
-            end
-        end
-    end
-    return nothing
-end
-
+# Captures divide the drift into intervals. The fields advance through each of them, while every
+# marker keeps its velocity until it reaches a plate.
 function _ye_cluster_drift!(
     st::YeeElectromagneticPIC{T},
     species,
@@ -2430,15 +2420,13 @@ function _ye_cluster_drift!(
     limit = Q(st.g.L[1])
     next = _yl_make_stage(species, stage.candidates, T)
     live = next.candidates
-    start = Vector{_YeeLayerQ}[map(Q, ps.x[1]) for ps in species]
+    foreach((ps, opening) -> copyto!(ps.x[1], opening.x[1]), live, species)
     face_rows = _ye_plate_rows(st)
     net = map(a -> fill(z, length(a)), st._impulse)
     clusters = _YeeEMDriftCluster{T}[]
-    elapsed, transport = z, z
-    fields, output = before, st._candidate
-    transfer = nothing
+    fields, transfer = before, nothing
     if inflow !== nothing
-        _ye_append_opening!(live, start, inflow, limit)
+        _ye_append_opening!(live, inflow, limit)
         _ye_admit_rest(st, live, _from_exact(T, duration))
         source = _ye_opening_amounts(inflow, live, (z, z))
         electric = copy(before.E[1])
@@ -2447,94 +2435,72 @@ function _ye_cluster_drift!(
         transfer = _YeeEMOpeningTransfer(step, inflow, copy(before.E[1]), receipt)
         fields = YeeFields{1,T}((electric, before.E[2], before.E[3]), before.B)
     end
-    slots = [collect(eachindex(ps.weight)) for ps in live]
-    spare = isempty(plan) || first(plan)[1] == duration ? nothing : YeeFields(st.g)
-    # Earlier positions become the next interval's scratch after each capture.
-    finish = isempty(plan) ? start : [_YeeLayerQ[] for _ in live]
-    first_hit = firstindex(plan)
-    while first_hit <= lastindex(plan)
-        contact_time = plan[first_hit][1]
-        next_hit = first_hit + 1
-        while next_hit <= lastindex(plan) && plan[next_hit][1] == contact_time
-            next_hit += 1
+
+    # The markers captured before the end of the drift, group by group.
+    places = map(ps -> copy(ps.x[1]), live)
+    groups = _ye_capture_groups(plan)
+    inner = count(group -> plan[first(group)][1] < duration, groups)
+    times = pushfirst!([plan[first(groups[k])][1] for k = 1:inner], z)
+    outputs = (st._candidate, inner > 0 ? YeeFields(st.g) : st._candidate)
+    removed, transport = [Int[] for _ in live], z
+    if inner > 0
+        counts = map(ps -> fill(inner, length(ps.weight)), live)
+        for k = 1:inner, (_, s, p, _) in view(plan, groups[k])
+            counts[s][p] = k
+            push!(removed[s], p)
         end
-        interval = contact_time - elapsed
-        interval > 0 && contact_time <= duration ||
-            throw(ArgumentError("electromagnetic capture groups must advance within the drift"))
-        for s in eachindex(live)
-            points, destinations = start[s], finish[s]
-            velocity = live[s].v[1]
-            resize!(destinations, length(points))
-            for j in eachindex(velocity)
-                destinations[j] = points[j] + interval * Q(velocity[j])
-            end
+        flights = _YeeStraightFlights(live, counts, times, st.g, st.shape)
+        for k = 1:inner
+            contacts = view(plan, groups[k])
+            arrivals = _ye_cluster_arrivals((_, p) -> p, contacts, live, places, limit)
+            _yee_flight_impulse!(st._impulse, st._charge_workspace, flights, k)
+            output = outputs[mod1(k, 2)]
+            work = _ye_drift_field!(st, output, fields, times[k+1] - times[k])
+            _ye_add_live_impulse!(net, st._impulse)
+            _ye_push_cluster!(clusters, st, output, times[k+1], arrivals, work, face_rows, net)
+            transport += work
+            fields = output
         end
-        arrivals, removed = _ye_stage_cluster(
-            T,
-            view(plan, first_hit:(next_hit-1)),
-            live,
-            species,
-            slots,
-            finish,
-            limit,
-        )
-        _ye_prepare_cluster_endpoints!(T, finish, removed, limit, contact_time == duration)
-        _ye_drift_impulse!(st, live, live, start, finish, interval)
-        work = _ye_drift_field!(st, output, fields, interval)
-        transport += work
-        _ye_add_live_impulse!(net, st._impulse)
-        death = _ye_cluster_death!(st, output, arrivals, face_rows, net[1])
-        push!(
-            clusters,
-            _YeeEMDriftCluster(
-                contact_time,
-                arrivals,
-                work,
-                death.work_per_charge,
-                death.energy_change,
-                death.defect,
-                death.residual,
-            ),
-        )
-        for (ps, points, original, arriving_slots) in zip(live, finish, slots, removed)
-            isempty(arriving_slots) && continue
-            for array in _yl_particle_arrays(ps)
-                deleteat!(array, arriving_slots)
-            end
-            deleteat!(points, arriving_slots)
-            deleteat!(original, arriving_slots)
-        end
-        start, finish = finish, start
-        elapsed, first_hit = contact_time, next_hit
-        fields = output
-        if contact_time < duration
-            if fields === st._candidate
-                spare === nothing && throw(
-                    ArgumentError(
-                        "electromagnetic capture remainder requires detached field storage",
-                    ),
-                )
-                output = spare
-            else
-                output = st._candidate
-            end
-        end
+        foreach(sort!, removed)
+        _ye_remove_markers!(live, removed)
     end
-    interval = duration - elapsed
-    for (ps, points) in zip(live, start), j in eachindex(ps.x[1])
-        ps.x[1][j] = _ye_drift_endpoint(T, points[j] + interval * Q(ps.v[1][j]), limit)
+
+    # The other markers fly to the end, where some may just reach a plate.
+    contacts = inner < length(groups) ? view(plan, groups[end]) : view(plan, 1:0)
+    slot(s, p) = p - searchsortedlast(removed[s], p)
+    arrivals = _ye_cluster_arrivals(slot, contacts, live, places, limit)
+    arriving = [Int[] for _ in live]
+    foreach(((_, s, p, _),) -> push!(arriving[s], slot(s, p)), contacts)
+    foreach(sort!, arriving)
+    elapsed = last(times)
+    start = map(ps -> [Q(x) + elapsed * Q(v) for (x, v) in zip(ps.x[1], ps.v[1])], live)
+    for (ps, points, slots) in zip(live, start, arriving), j in eachindex(points)
+        target = points[j] + (duration - elapsed) * Q(ps.v[1][j])
+        # A plate is a stored number, so a marker that reaches it ends there exactly.
+        ps.x[1][j] =
+            insorted(j, slots) ? _from_exact(T, target) : _ye_drift_endpoint(T, target, limit)
     end
-    final_live_work = z
-    if interval > 0
-        endpoint = [ps.x[1] for ps in live]
-        _ye_drift_impulse!(st, live, live, start, endpoint, interval)
-        final_live_work = _ye_drift_field!(st, output, fields, interval)
-        _ye_add_live_impulse!(net, st._impulse)
-        fields = output
+    finish = map(ps -> ps.x[1], live)
+    _ye_drift_impulse!(st, live, live, start, finish, duration - elapsed)
+    output = outputs[mod1(inner + 1, 2)]
+    work = _ye_drift_field!(st, output, fields, duration - elapsed)
+    _ye_add_live_impulse!(net, st._impulse)
+    transport += work
+    final_live_work = isempty(contacts) ? work : z
+    if !isempty(contacts)
+        _ye_push_cluster!(clusters, st, output, duration, arrivals, work, face_rows, net)
+        _ye_remove_markers!(live, arriving)
     end
     _ye_store_drift_impulse!(st, net)
     contact = isempty(clusters) ? nothing : _YeeEMClusterFlight(clusters, final_live_work)
-    return (; stage = next, fields, contact, transfer, transport = transport + final_live_work)
+    return (; stage = next, fields = output, contact, transfer, transport)
+end
+
+function _ye_push_cluster!(clusters, st, fields, time, arrivals, work, face_rows, net)
+    death = _ye_cluster_death!(st, fields, arrivals, face_rows, net[1])
+    receipt = (death.work_per_charge, death.energy_change, death.defect, death.residual)
+    push!(clusters, _YeeEMDriftCluster(time, arrivals, work, receipt...))
+    return nothing
 end
 
 # The wide Boris owner receives the gathered fields and q/m without first

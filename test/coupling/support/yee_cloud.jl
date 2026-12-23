@@ -42,3 +42,29 @@ function current(g, species, old, new, shape)
     total(e) = sum((flux(ps, x, y, e) for (ps, x, y) in zip(species, old, new)); init = Q(0))
     return total.(0:(g.n[1]-1))
 end
+
+"""
+The mean weight of node `j` over a uniform flight. It is a cubic between the knots, where the
+middle or an end of the cloud meets a node, and Simpson's rule integrates it exactly.
+"""
+function mean_weight(x, y, j, n, h, a)
+    weight(z) = above(z, j - 1, h, a) - above(z, j, h, a)
+    x == y && return weight(x)
+    low, high = minmax(x, y)
+    knots = [i * h + shift for i = 0:n for shift in (-a, 0, a)]
+    cuts = sort(unique([low; high; filter(z -> low < z < high, knots)]))
+    simpson(l, r) = (r - l) / 6 * (weight(l) + 4weight((l + r) / 2) + weight(r))
+    return sum(simpson.(cuts[1:(end-1)], cuts[2:end])) / (high - low)
+end
+
+"The transverse currents on the nodes for flights from the places `old` to `new`."
+function across(species, old, new, g, shape, dt)
+    n, h, a = g.n[1], cell(g), half_width(shape)
+    total(c, j) =
+        sum(zip(species, old, new)) do (ps, start, finish)
+            carried = Q(ps.q) * Q(dt) / Q(g.dx[1]) .* Q.(ps.weight) .* Q.(ps.v[c])
+            sum(carried .* mean_weight.(Q.(start), Q.(finish), j, n, h, a))
+        end
+    # The conducting walls carry no current of the grid.
+    return [[Q(0); [total(c, j) for j = 1:(n-1)]; Q(0)] for c = 2:3]
+end

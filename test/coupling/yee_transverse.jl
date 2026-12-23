@@ -5,31 +5,6 @@ include("support/yee_cloud.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
-"""
-The mean weight of node `j` over a uniform flight. It is a cubic between the knots, where the
-middle or an end of the cloud meets a node, and Simpson's rule integrates it exactly.
-"""
-function mean_weight(x, y, j, n, h, a)
-    weight(z) = above(z, j - 1, h, a) - above(z, j, h, a)
-    x == y && return weight(x)
-    low, high = minmax(x, y)
-    knots = [i * h + shift for i = 0:n for shift in (-a, 0, a)]
-    cuts = sort(unique([low; high; filter(z -> low < z < high, knots)]))
-    simpson(l, r) = (r - l) / 6 * (weight(l) + 4weight((l + r) / 2) + weight(r))
-    return sum(simpson.(cuts[1:(end-1)], cuts[2:end])) / (high - low)
-end
-
-function across(species, new, velocity, g, shape, dt)
-    n, h, a = g.n[1], cell(g), half_width(shape)
-    total(c, j) =
-        sum(zip(species, new)) do (ps, finish)
-            carried = Q(ps.q) * Q(dt) / Q(g.dx[1]) .* Q.(ps.weight) .* Q.(velocity[c])
-            sum(carried .* mean_weight.(Q.(ps.x[1]), Q.(finish), j, n, h, a))
-        end
-    # The conducting walls carry no current of the grid.
-    return [[Q(0); [total(c, j) for j = 1:(n-1)]; Q(0)] for c = 2:3]
-end
-
 @testset "Current of $T clouds of half width $width" for T in (Float32, Float64),
     width in (0.05, 0.3, 0.66, 1.5, 40)
 
@@ -49,7 +24,7 @@ end
     starts = map(ps -> ps.x[1], species)
     H._yee_transverse_impulse!(out, species, species, g, shape, dt, starts, ends)
     @test all(==(7), out[1])
-    @test [out[2], out[3]] == map(j -> T.(j), across(species, ends, species[1].v, g, shape, dt))
+    @test [out[2], out[3]] == map(j -> T.(j), across(species, starts, ends, g, shape, dt))
 
     # Exact places, such as the times of contacts give, lead to the same current.
     exact(places) = map(x -> Q.(x), places)
@@ -79,7 +54,7 @@ end
     out, finish = (zeros(4), zeros(5), zeros(5)), [0.6]
     deposit() = H._yee_transverse_impulse!(out, (ps,), (ps,), g, shape, 1.0, (ps.x[1],), (finish,))
     deposit()
-    known = across((ps,), (finish,), ps.v, g, shape, 1.0)
+    known = across((ps,), (ps.x[1],), (finish,), g, shape, 1.0)
     @test [out[2], out[3]] == map(j -> Float64.(j), known)
     ps.q = 1e200
     check_inputs("impulse does not round finite" => deposit)

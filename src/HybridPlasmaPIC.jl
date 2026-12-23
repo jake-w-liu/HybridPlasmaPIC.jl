@@ -103,6 +103,7 @@ include("coupling/composite_cloud.jl")
 include("coupling/cartesian_composite_cloud.jl")
 include("coupling/periodic_composite_cloud.jl")
 include("coupling/yee_transverse.jl")
+include("coupling/yee_straight_flights.jl")
 include("coupling/periodic_yee_cloud.jl")
 
 # --- Electrons + hybrid model + field state ---

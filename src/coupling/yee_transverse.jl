@@ -51,19 +51,20 @@ _yee_point_order(x::_YeePathPoint, y::_YeePathPoint) =
     cmp(_exact_rational(x.stored), _exact_rational(y.stored))
 
 # The last of the places i*h + side*a that x has reached, between -1 and n + 1.
-@inline function _yee_last_knot(path::_YeeCloudPath, x::_YeePathPoint, side::Int)
+@inline function _yee_last_knot(path::_YeeCloudPath, x, side::Int)
     place, a, h = x.bounded, path.a.bounded, path.h.bounded
     if path.nearest && all(_bounded_decided, (place, a, h))
         reach = (abs(place.value[1]) + a.value[1]) / h.value[1]
         position = (place.value[1] - side * a.value[1]) / h.value[1]
-        # The room exceeds the rounding of the position. Next to a knot the exact numbers decide.
+        # The room exceeds the rounding of the position and the error of the place. Next to a knot
+        # the exact numbers decide.
         room = 0x1p-49 * reach
-        if reach < 0x1p40
+        if reach < 0x1p40 && place.error <= 0x1p-60 * (abs(place.value[1]) + a.value[1])
             knot = floor(position)
             room < position - knot < 1 - room && return Int(clamp(knot, -1.0, path.cells + 1.0))
         end
     end
-    exact = (_exact_rational(x.stored) - side * path.a.exact) / path.h.exact
+    exact = (_ExactNumber()(x) - side * path.a.exact) / path.h.exact
     return floor(Int, clamp(exact, -1, path.cells + 1))
 end
 @inline _yee_last_knots(path, x) = map(side -> _yee_last_knot(path, x, side), (-1, 0, 1))
@@ -189,6 +190,16 @@ function _yee_add_transverse_segment!(factors::F, sums, path, start, finish) whe
     return piece!(_YeePathPoint(last(knots)), y)
 end
 
+# Marker p of a population, whose charge times the time over the cell length is `rate`.
+@inline function _yee_add_transverse_flight!(sums, path, rate, ps, motion, p, start, finish)
+    weight, vy, vz = ps.weight[p], motion.v[2][p], motion.v[3][p]
+    (iszero(weight) || (iszero(vy) && iszero(vz))) && return nothing
+    return _yee_add_transverse_segment!(sums, path, start, finish) do number
+        charge = number(rate) * number(weight)
+        return charge * number(vy), charge * number(vz)
+    end
+end
+
 # The transverse entries of the current of all markers. Final PEC endpoints remain zero.
 function _yee_transverse_impulse!(
     out,
@@ -206,12 +217,7 @@ function _yee_transverse_impulse!(
         rate = _PreparedRational(_exact_rational(ps.q) * time)
         iszero(rate.exact) && continue
         for p in eachindex(ps.weight)
-            weight, vy, vz = ps.weight[p], motion.v[2][p], motion.v[3][p]
-            (iszero(weight) || (iszero(vy) && iszero(vz))) && continue
-            _yee_add_transverse_segment!(sums, path, before[p], after[p]) do number
-                charge = number(rate) * number(weight)
-                return charge * number(vy), charge * number(vz)
-            end
+            _yee_add_transverse_flight!(sums, path, rate, ps, motion, p, before[p], after[p])
         end
     end
     return _yee_store_transverse_impulse!(out, sums, T)
