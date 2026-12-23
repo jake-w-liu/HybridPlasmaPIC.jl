@@ -751,6 +751,13 @@ function _yi_minimum(c, lo, hi)
     return value
 end
 
+# Whether a marker stays farther than `room` from both plates, by the length of its path alone.
+function _yi_stays_away(st, species, i, acceleration, horizon, room)
+    x, v, a = _yi_coefficients(st, species, i, 1, acceleration)
+    distance = min(x, _exact_rational(st.g.L[1]) - x)
+    return horizon * (abs(v) + horizon * abs(a) / 2) + room < distance
+end
+
 function _yi_first_root(c, horizon, i, side, departing::Bool = false)
     z = zero(horizon)
     if departing
@@ -783,12 +790,16 @@ function _yi_first_brackets!(st, species, geom, path = nothing)
     empty!(stage.roots)
     first = path === nothing ? 1 : path.first
     horizon = path === nothing ? geom.tau : path.duration
-    for i in eachindex(stage.selected_side), side = 1:2
+    acceleration = stage.acceleration[first]
+    for i in eachindex(stage.selected_side)
         path === nothing && !geom.near[i] && continue
-        c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
-        departing = path !== nothing && path.departed[i] == side
-        root = _yi_first_root(c, horizon, i, side, departing)
-        root === nothing || push!(stage.roots, root)
+        _yi_stays_away(st, species, i, acceleration, horizon, zero(horizon)) && continue
+        for side = 1:2
+            c = _yi_coefficients(st, species, i, side, acceleration)
+            departing = path !== nothing && path.departed[i] == side
+            root = _yi_first_root(c, horizon, i, side, departing)
+            root === nothing || push!(stage.roots, root)
+        end
     end
     return nothing
 end
@@ -1093,11 +1104,13 @@ function _yi_clear_remainder!(st, cluster, geom)
     stage = st._stage[]
     particles = stage.event_candidates
     duration, horizon = geom.tau - cluster.duration, geom.tau - cluster.lower
+    square, cube = horizon^2 / 2, horizon^3 / 6
     A, _, J = stage.bounds
     xerr, verr, aerr = stage.carried
     for i in eachindex(stage.selected_side)
         selected = stage.selected_side[i]
-        H = xerr[i] + horizon * verr[i] + horizon^2 * aerr[i] / 2 + J[i] * horizon^3 / 6
+        H = xerr[i] + horizon * verr[i] + square * aerr[i] + J[i] * cube
+        _yi_stays_away(st, particles, i, stage.acceleration[2], horizon, H) && continue
         for side = 1:2
             c = _yi_coefficients(st, particles, i, side, stage.acceleration[2])
             if selected == side
@@ -1278,11 +1291,15 @@ function _yi_repeated_chunks!(
         end
         _yi_first_brackets!(st, source, geom, path)
         if isempty(stage.roots)
-            for i in eachindex(departed), side = 1:2
-                c = _yi_coefficients(st, source, i, side, stage.acceleration[first])
-                H = _yi_position_tube(stage, i, path.terminal_hi)
-                _yi_continued_clear(stage, path, i, side, c, path.terminal_hi, H) ||
-                    throw(ArgumentError("carried physical remainder clearance is inconclusive"))
+            horizon, acceleration = path.terminal_hi, stage.acceleration[first]
+            for i in eachindex(departed)
+                H = _yi_position_tube(stage, i, horizon)
+                _yi_stays_away(st, source, i, acceleration, horizon, H) && continue
+                for side = 1:2
+                    c = _yi_coefficients(st, source, i, side, acceleration)
+                    _yi_continued_clear(stage, path, i, side, c, horizon, H) ||
+                        throw(ArgumentError("carried physical remainder clearance is inconclusive"))
+                end
             end
             local_step = _yi_local_chunk!(
                 st,
@@ -1537,16 +1554,17 @@ function _yee_longitudinal_cluster_candidate(st, ::Type{T}, species, geom, path 
         stage.terminal[2][r.particle] = contact.incoming
     end
     # Every omitted particle has physical first-hit clearance through the hull.
+    cube = geom.tau^3 / 6
     for i in eachindex(stage.selected_side)
         stage.selected_side[i] != 0 && continue
         path === nothing && !geom.near[i] && continue
+        H = path === nothing ? stage.bounds[3][i] * cube : _yi_position_tube(stage, i, upper)
+        _yi_stays_away(st, species, i, stage.acceleration[first], upper, H) && continue
         for side = 1:2
             c = _yi_coefficients(st, species, i, side, stage.acceleration[first])
             if path === nothing
-                _yi_minimum(c, zero(s), upper) > stage.bounds[3][i] * geom.tau^3 / 6 ||
-                    return nothing
+                _yi_minimum(c, zero(s), upper) > H || return nothing
             else
-                H = _yi_position_tube(stage, i, upper)
                 _yi_continued_clear(stage, path, i, side, c, upper, H) || return nothing
             end
         end
