@@ -836,6 +836,10 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- A step of the toroidal annulus hybrid is 8 times faster with a circular section and 31 times
+  faster with a shaped one in Float64, with the same results bit for bit. It makes the metric
+  once per step and uses exact fractions only where a rounding is uncertain.
+
 - The test suite is new. Its files follow the directories of `src`, compare with independent
   expected values and run on eight hosted jobs, which takes 7 to 11 minutes instead of 95.
   Tests on Metal and CUDA devices and seeded faults have workflows of their own.
