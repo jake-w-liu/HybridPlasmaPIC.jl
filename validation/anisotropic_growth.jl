@@ -113,7 +113,8 @@ function _anisotropic_history(p)
     steps = round(Int, p.duration / p.dt)
     steps * p.dt ≈ p.duration || error("the duration must be a whole number of steps")
     history = _sample_parallel_wave!(state, particles, 1, p.dt, steps, subcycles)
-    velocity = mode_amplitude(state.fields.ui[2], grid, (1,)) +
+    velocity =
+        mode_amplitude(state.fields.ui[2], grid, (1,)) +
         im * mode_amplitude(state.fields.ui[3], grid, (1,))
     response = velocity / p.cells / last(history.samples)
     return merge(history, (; response, subcycles, particles = length(particles.weight)))
@@ -168,7 +169,8 @@ function _anisotropic_growth_rows(artifact_dir, id, waves; refined)
         history = _anisotropic_history(p)
         _write_parallel_wave_csv(joinpath(artifact_dir, "$(id)_$(label).csv"), history)
         window = findall(
-            t -> _ANISOTROPIC_WINDOW[1] * p.duration <= t <= _ANISOTROPIC_WINDOW[2] * p.duration,
+            t ->
+                _ANISOTROPIC_WINDOW[1] * p.duration <= t <= _ANISOTROPIC_WINDOW[2] * p.duration,
             history.times,
         )
         fit = _fit_mode_history(history.samples[window], p.dt)

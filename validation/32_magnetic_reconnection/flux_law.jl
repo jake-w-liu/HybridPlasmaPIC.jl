@@ -113,10 +113,13 @@ function _flux_history(p)
     fields, rows = state.fields, NamedTuple[]
     # Ohmic heat of the electrons. The ions feel the whole field here, so the resistive force
     # also works on them, and the electrons get only the part of their own current.
-    heat() = p.eta * cell * sum(
-        sum(fields.J[c][I] * (fields.J[c][I] - fields.n[I] * fields.ui[c][I]) for c = 1:3) for
-        I in eachindex(fields.n)
-    )
+    heat() =
+        p.eta *
+        cell *
+        sum(
+            sum(fields.J[c][I] * (fields.J[c][I] - fields.n[I] * fields.ui[c][I]) for c = 1:3) for
+            I in eachindex(fields.n)
+        )
     function mode_power()
         amplitude = fft(fields.B[2], 1)
         return sum(abs2, @view amplitude[2, :])
@@ -124,8 +127,7 @@ function _flux_history(p)
     resistive = inertial = ohmic = 0.0
     old = _flux_points(mesh, fields.B[1], fields.B[2], fields.E[3])
     old_heat = heat()
-    energies() =
-        energy_budget(particles, fields.B, fields.n, model.closure, grid; de2 = model.de2)
+    energies() = energy_budget(particles, fields.B, fields.n, model.closure, grid; de2 = model.de2)
     first_energy, first_power = energies(), mode_power()
     push!(rows, (; time = 0.0, old..., resistive, inertial, ohmic, power_ratio = 1.0))
     for step = 1:steps

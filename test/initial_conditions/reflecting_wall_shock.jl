@@ -55,6 +55,7 @@ const CLOSURES = (:polytropic, :energy)
 
 @testset "Lost ions return from one of two baths ($closure, $pressure)" for closure in CLOSURES,
     pressure in ((;), (; pe_down = 2.5))
+
     g, sh, ps = ready(Float64, 1; closure)
     before = state(g, sh)
     rows = moved(g, ps, before, 0.25)
