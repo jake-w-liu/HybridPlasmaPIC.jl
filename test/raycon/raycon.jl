@@ -210,8 +210,6 @@ end
     for (y, span, options, status) in (
         (START, 1e-8, (;), :end_of_span),
         (START, 5e-2, coarse, :max_steps),
-        # The first step crosses the wall of the plasma.
-        (START, 1.0, (; initial_step = 1.0), :left_domain),
         (outside, 1e-3, (;), :left_domain),
     )
         ray = integrate_ray(CMOD, y, 0, span; detect_conversion = false, options...)
@@ -220,6 +218,27 @@ end
         @test size(ray.y, 2) == length(ray.sigma) && size(wave.y, 2) == length(wave.sigma)
         @test (length(ray.sigma) > 1) == (status === :end_of_span)
         status === :end_of_span && @test ray.sigma[end] ≈ span rtol = 1e-6
+    end
+end
+
+@testset "A trial step that leaves the plasma does not end the ray" begin
+    # The first trial step is as long as the whole way, which is wider than the plasma. The ray
+    # must still take the same way as with a short first step.
+    label(y) = solovev_flux(CMOD.eq, polar(CMOD.eq, y[1], y[2])...).sflx
+    span, plane = 3e-2, zeros(2, 2)
+    for (s, kr) in ((0.4, -31.5), (0.9, -31.5), (0.9, 31.5))
+        start = launch_ray(CMOD; LAUNCH..., s, kr)
+        ray(; options...) =
+            integrate_ray(CMOD, start, 0, span; detect_conversion = false, options...)
+        wave(; options...) =
+            integrate_ray_amplitude(CMOD, start, plane, 0, span; damping = false, options...)
+        for trace in (ray, wave)
+            short, long = trace(), trace(; initial_step = span)
+            @test long.status === short.status === :end_of_span
+            @test long.sigma[end] ≈ short.sigma[end] rtol = 1e-4
+            @test long.y[:, end] ≈ short.y[:, end] rtol = 1e-4
+            @test 0 < maximum(label, eachcol(long.y)) < 1
+        end
     end
 end
 

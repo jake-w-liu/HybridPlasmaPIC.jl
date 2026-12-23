@@ -371,6 +371,7 @@ function integrate_ray_amplitude(
     )
 
     ks = Vector{Vector{Float64}}(undef, 7)
+    growth = 5.0
     for _ = 1:max_steps
         h = min(h, σe - σ)
         if h <= hmin
@@ -378,31 +379,20 @@ function integrate_ray_amplitude(
             break
         end
         ks[1] = k1
-        unew = u
-        try
-            for i = 1:6
-                acc = copy(u)
-                a = _DP_A[i]
-                for j = 1:i
-                    acc .+= (h * a[j]) .* ks[j]
-                end
-                ks[i+1] = _amp_rhs(prob, acc, inkspace, damping)
-                i == 6 && (unew = acc)
-            end
-        catch e
-            if e isa DomainError
+        # `inkspace` changes in this loop, so the closure gets its present value.
+        unew = let inkspace = inkspace
+            _dp_step!(ks, v -> _amp_rhs(prob, v, inkspace, damping), u, h)
+        end
+        if unew === nothing
+            if h <= 5hmin || _dp_at_edge(k1, u, h, rtol, atol)
                 status = :left_domain
                 break
             end
-            rethrow()
+            h /= 5
+            growth = 1.0
+            continue
         end
-        errv = zeros(nu)
-        for j = 1:7
-            _DP_E[j] == 0 && continue
-            errv .+= (h * _DP_E[j]) .* ks[j]
-        end
-        sc = atol .+ rtol .* max.(abs.(u), abs.(unew))
-        err = sqrt(sum((errv ./ sc) .^ 2) / nu)
+        err = _dp_error(ks, u, unew, h, rtol, atol)
         if !isfinite(err) || !_finite_amplitude_state(unew) || !all(isfinite, ks[7])
             h /= 5
             continue
@@ -414,7 +404,8 @@ function integrate_ray_amplitude(
         σ += h
         u = _book_deposition!(unew, u, species, lnP0)
         k1 = ks[7]
-        h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
+        h *= min(growth, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
+        growth = 5.0
 
         # caustic handling: switch representation when the focusing tensor
         # leaves its healthy range (ray.m 'caustic_which'/'caustic_list';

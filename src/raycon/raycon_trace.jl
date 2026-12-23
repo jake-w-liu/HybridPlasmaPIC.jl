@@ -20,6 +20,42 @@ const _DP_A = (
 )
 const _DP_E = (71 / 57600, 0.0, -71 / 16695, 71 / 1920, -17253 / 339200, 22 / 525, -1 / 40)
 
+# The stages of one step from `y`, whose rate is `ks[1]`. Return the end of the step, whose rate
+# is `ks[7]`, or `nothing` if a stage leaves the plasma.
+function _dp_step!(ks, f::F, y, h) where {F}
+    ynew = y
+    for i = 1:6
+        ynew = copy(y)
+        a = _DP_A[i]
+        for j = 1:i
+            ynew .+= (h * a[j]) .* ks[j]
+        end
+        ks[i+1] = try
+            f(ynew)
+        catch e
+            e isa DomainError || rethrow()
+            return nothing
+        end
+    end
+    return ynew
+end
+
+# The error of a step in units of its tolerance.
+function _dp_error(ks, y, ynew, h, rtol, atol)
+    errv = zeros(length(y))
+    for j = 1:7
+        _DP_E[j] == 0 && continue
+        errv .+= (h * _DP_E[j]) .* ks[j]
+    end
+    sc = atol .+ rtol .* max.(abs.(y), abs.(ynew))
+    return sqrt(sum((errv ./ sc) .^ 2) / length(y))
+end
+
+# A trial stage can leave the plasma although the ray does not. The ray itself is at the edge
+# when a step that leaves would move its place and wave number by less than their tolerance.
+_dp_at_edge(rate, y, h, rtol, atol) =
+    sum(i -> (h * rate[i] / (atol + rtol * abs(y[i])))^2, 1:4) <= 4
+
 """
     RayconTrace
 
@@ -62,8 +98,8 @@ end
 
 Integrate one ray with adaptive DP4(5) from `sigma0` to `sigma_end`, recording
 the conversion monitor and stopping at a conversion event (see file header).
-Leaving the plasma (`s ≥ 1` profile domain) terminates cleanly with
-`:left_domain`.
+A ray that reaches the edge of the plasma (`s = 1`) within the tolerance ends
+with `:left_domain`.
 """
 function integrate_ray(
     prob::RayconProblem,
@@ -119,40 +155,25 @@ function integrate_ray(
     # below eps(1.0); an absolute threshold would abort tiny spans immediately)
     hmin = 16 * eps(max(abs(σ0), abs(σe)))
     status = :max_steps             # overwritten on every regular exit path
+    growth = 5.0
     for step = 1:max_steps
         h = min(h, σe - σ)
         if h <= hmin
             status = σe - σ <= hmin ? :end_of_span : :step_underflow
             break
         end
-        # DP stages
         ks[1] = k1
-        ynew = y                 # overwritten by stage 6; definite assignment
-        try
-            for i = 1:6
-                acc = copy(y)
-                a = _DP_A[i]
-                for j = 1:i
-                    acc .+= (h * a[j]) .* ks[j]
-                end
-                ks[i+1] = f(acc)
-                i == 6 && (ynew = acc)   # stage 7 point IS the 5th-order solution (FSAL)
-            end
-        catch e
-            if e isa DomainError
+        ynew = _dp_step!(ks, f, y, h)
+        if ynew === nothing
+            if h <= 5hmin || _dp_at_edge(k1, y, h, rtol, atol)
                 status = :left_domain
                 break
             end
-            rethrow()
+            h /= 5
+            growth = 1.0
+            continue
         end
-        # error estimate
-        errv = zeros(4)
-        for j = 1:7
-            _DP_E[j] == 0 && continue
-            errv .+= (h * _DP_E[j]) .* ks[j]
-        end
-        sc = atol .+ rtol .* max.(abs.(y), abs.(ynew))
-        err = sqrt(sum((errv ./ sc) .^ 2) / 4)
+        err = _dp_error(ks, y, ynew, h, rtol, atol)
         if !isfinite(err) || !all(isfinite, ynew) || !all(isfinite, ks[7])
             h /= 5
             continue
@@ -162,16 +183,7 @@ function integrate_ray(
             continue
         end
         # A represented point and its monitor form one accepted sample.
-        # On domain exit retain the last state with a valid monitor.
-        monitor = try
-            conversion_monitors(prob, ynew).mon2
-        catch e
-            if e isa DomainError
-                status = :left_domain
-                break
-            end
-            rethrow()
-        end
+        monitor = conversion_monitors(prob, ynew).mon2
         if !isfinite(monitor)
             status = :nonfinite_monitor
             break
@@ -179,7 +191,8 @@ function integrate_ray(
         σ += h
         y = ynew
         k1 = ks[7]
-        h *= min(5.0, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
+        h *= min(growth, max(0.2, err > 0 ? 0.9 * err^(-0.2) : 5.0))
+        growth = 5.0
         nacc += 1
         push!(sigmas, σ)
         append!(ys, y)
