@@ -144,6 +144,33 @@ function static_composite()
     return () -> step!(st, ions, 1 / 64), count, ions, (st, ions)
 end
 
+# Electrons in a uniform background on a periodic plane. The middle has half the cell size.
+function adaptive_composite_state()
+    cells, lengths, count = (16, 16), (8.0, 8.0), 2048
+    splits = Tuple((0, (i, j)) for i = 5:12 for j = 5:12)
+    fine = CartesianAMRHierarchy(cells, lengths, splits; periodic = true)
+    electrons = [plasma(Val(2), count, lengths; q = -1.0, speed = 0.3)]
+    st = AdaptiveCompositeElectrostaticPIC(
+        fine,
+        electrons;
+        clouds = (YeeTriangularCloud(0.25), YeeTriangularCloud(0.25)),
+        periodic_neutrality = :neutralize,
+    )
+    coarse = CartesianAMRHierarchy(cells, lengths; periodic = true)
+    return init!(st, electrons), electrons, (fine, coarse)
+end
+function adaptive_composite()
+    st, electrons = adaptive_composite_state()
+    count = length(only(electrons).weight)
+    return () -> step!(st, electrons, 1 / 32), count, electrons, (st, electrons)
+end
+# Join the cells of the middle and split them again.
+function adaptive_composite_regrid()
+    st, electrons, (fine, coarse) = adaptive_composite_state()
+    operation() = foreach(mesh -> regrid!(st, electrons, mesh), (coarse, fine))
+    return operation, length(only(electrons).weight), st, (st, electrons)
+end
+
 function implicit_yee()
     cells, lengths, count = (16, 16), (4.0, 4.0), 1024
     electrons = plasma(Val(2), count, lengths; q = -1.0)
@@ -344,6 +371,8 @@ const CASES = (;
     quasineutral_inertial,
     slab_gyrokinetic,
     static_composite,
+    adaptive_composite,
+    adaptive_composite_regrid,
     implicit_yee,
     empic_common,
     empic_strides,
@@ -383,6 +412,7 @@ state(st::ToroidalGuidingCentre) = state(toroidal_guiding_centre_snapshot(st).po
 state(st::QuasineutralInertialHybrid) =
     quasineutral_inertial_state(st)[(:particles, :electric, :magnetic, :internal_energy)]
 state(st::HybridStepper) = (st.fields.pe, st.fields.B, st.fields.E)
+state(st::AdaptiveCompositeElectrostaticPIC) = (st.phi,)
 state(st::AdaptiveYeeEMPIC) = state(adaptive_yee_particles(st))
 function state(st::MaterialYeePIC)
     (; fields, species) = material_yee_snapshot(st)
