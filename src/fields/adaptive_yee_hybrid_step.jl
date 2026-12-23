@@ -187,7 +187,7 @@ end
 
 function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_CompositeQ)
     topology, magnetic_mass = operator.topology, operator._hodge.magnetic
-    magnetic_energy_before = _amv_square_sum(magnetic_mass, before) / 2
+    magnetic_energy_before = _ayh_square(magnetic_mass, before) / 2
     steps = accepted.ion_substeps
     ion =
         steps === nothing ? _ayhy_ion_work(accepted.orbits) :
@@ -209,7 +209,7 @@ function _ayhy_work(operator, before::Vector{_CompositeQ}, accepted, h::_Composi
         curl = adaptive_yee_curl(topology, accepted.exact_electric)
         all(i -> magnetic[i] - before[i] == -h * curl[i], eachindex(before, magnetic, curl)) ||
             throw(ArgumentError("adaptive Yee hybrid magnetic increment differs from applied curl"))
-        magnetic_energy_after = _amv_square_sum(magnetic_mass, accepted.magnetic) / 2
+        magnetic_energy_after = _ayh_square(magnetic_mass, accepted.magnetic) / 2
         face_residual_work =
             _ayh_dot(_ayh_apply(magnetic_mass, accepted.midpoint), accepted.face_residual)
         # The accepted impulse is h times the weak ion edge current rate.

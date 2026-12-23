@@ -1102,7 +1102,7 @@ function _ams_regrid_locked!(model::AdaptiveMaxwellSourced{T}, mesh) where {T}
     transferred = _amv_energies(destination, e, b, curl, h)
     corrected_energy =
         transferred.modified - transferred.electric +
-        _amv_square_sum(destination._hodge.electric, corrected) / 2
+        _ayh_square(destination._hodge.electric, corrected) / 2
     report = _AdaptiveMaxwellRegridReport(
         field.time,
         field.step,

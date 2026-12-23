@@ -2984,7 +2984,7 @@ function _aep_transfer_state(
     transferred = _amv_energies(next_field, e, b, transferred_curl, h)
     corrected_energy =
         transferred.modified - transferred.electric +
-        _amv_square_sum(next_field._hodge.electric, corrected) / 2
+        _ayh_square(next_field._hodge.electric, corrected) / 2
     report = _AdaptiveYeeRegridReport(
         retime === nothing ? field.time : retime.time,
         retime === nothing ? field.step : retime.step,

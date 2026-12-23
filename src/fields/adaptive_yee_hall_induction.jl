@@ -550,7 +550,7 @@ function _ayhi_midpoint_result(
     iterations,
 )
     topology, hodge = operator.topology, operator._hodge
-    magnetic_energy_before = _amv_square_sum(hodge.magnetic, before) / 2
+    magnetic_energy_before = _ayh_square(hodge.magnetic, before) / 2
     joule_work = zero(_CompositeQ)
     if iszero(dt)
         magnetic_energy_after = magnetic_energy_before
@@ -578,7 +578,7 @@ function _ayhi_midpoint_result(
         max_residual <= tolerance ||
             throw(ErrorException("adaptive Hall midpoint failed the fresh residual check"))
 
-        magnetic_energy_after = _amv_square_sum(hodge.magnetic, after) / 2
+        magnetic_energy_after = _ayh_square(hodge.magnetic, after) / 2
         energy_change = magnetic_energy_after - magnetic_energy_before
         midpoint_dual = _ayh_apply(hodge.magnetic, midpoint)
         residual_work = _ayh_dot(midpoint_dual, residual)

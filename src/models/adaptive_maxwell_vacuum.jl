@@ -274,12 +274,10 @@ function _amv_adjoint_curl(model, b)
     return _ayh_inverse(hodge, _amv_adjoint_curl_load(model, b))
 end
 
-_amv_square_sum(hodge, x) = _ayh_dot(x, _ayh_apply(hodge, x))
-
 function _amv_energies(model, e, b, curl, h)
-    electric = _amv_square_sum(model._hodge.electric, e) / 2
-    magnetic = model._speed_squared * _amv_square_sum(model._hodge.magnetic, b) / 2
-    correction = (h^2 * model._speed_squared / 8) * _amv_square_sum(model._hodge.magnetic, curl)
+    electric = _ayh_square(model._hodge.electric, e) / 2
+    magnetic = model._speed_squared * _ayh_square(model._hodge.magnetic, b) / 2
+    correction = (h^2 * model._speed_squared / 8) * _ayh_square(model._hodge.magnetic, curl)
     return (electric = electric, magnetic = magnetic, modified = electric + magnetic - correction)
 end
 

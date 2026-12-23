@@ -21,6 +21,22 @@ end
 _ayt_incidence_sum(row, values) =
     sum(entry -> entry.second * values[entry.first], row; init = zero(_CompositeQ))
 
+# The same sum for every row of `rows`, whose signs are integers. It runs over integers, so each
+# row needs one greatest common divisor.
+function _ayt_incidence_sums(rows, values)
+    mpz = Base.GMP.MPZ
+    integers, unit = _common_integers(values)
+    total, product = BigInt(0), BigInt(0)
+    return map(rows) do row
+        mpz.set_si!(total, 0)
+        for (id, sign) in row
+            mpz.mul_si!(product, integers[id], sign)
+            mpz.add!(total, product)
+        end
+        total // unit
+    end
+end
+
 """
     adaptive_yee_gradient(topology, node_values)
 
@@ -40,7 +56,7 @@ coarse/fine interface contributes one circulation per physical face tile.
 """
 function adaptive_yee_curl(topology::AdaptiveYeeTopology, edge_integrals::AbstractVector)
     values = _ayt_values(edge_integrals, length(topology.edges))
-    return [_ayt_incidence_sum(face.edges, values) for face in topology.faces]
+    return _ayt_incidence_sums([face.edges for face in topology.faces], values)
 end
 
 """
@@ -51,7 +67,7 @@ volume in `topology.cell_volumes` to obtain a volume-averaged divergence.
 """
 function adaptive_yee_divergence(topology::AdaptiveYeeTopology, face_fluxes::AbstractVector)
     values = _ayt_values(face_fluxes, length(topology.faces))
-    return [_ayt_incidence_sum(cell, values) for cell in topology.cell_faces]
+    return _ayt_incidence_sums(topology.cell_faces, values)
 end
 
 function _ayt_lattice_coordinate(x, n, length)

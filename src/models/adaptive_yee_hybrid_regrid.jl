@@ -191,8 +191,8 @@ function _ayhym_prepare_regrid(
         adiabatic_heat,
         conductive,
     )
-    energy_before = _amv_square_sum(context.operator._hodge.magnetic, old.magnetic) / 2
-    energy_after = _amv_square_sum(operator._hodge.magnetic, phase.magnetic) / 2
+    energy_before = _ayh_square(context.operator._hodge.magnetic, old.magnetic) / 2
+    energy_after = _ayh_square(operator._hodge.magnetic, phase.magnetic) / 2
     pressure_report = _ayhym_pressure_remesh(old, phase)
     report = _AYHYMRegridReport(
         old.time,

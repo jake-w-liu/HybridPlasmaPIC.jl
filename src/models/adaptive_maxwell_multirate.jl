@@ -313,10 +313,10 @@ function _amr_maxwell_split!(
 end
 
 _amr_maxwell_magnetic_energy(field, b) =
-    field._speed_squared * _amv_square_sum(field._hodge.magnetic, b) / 2
+    field._speed_squared * _ayh_square(field._hodge.magnetic, b) / 2
 
 function _amr_maxwell_energy(field, e, b)
-    electric = _amv_square_sum(field._hodge.electric, e) / 2
+    electric = _ayh_square(field._hodge.electric, e) / 2
     return electric + _amr_maxwell_magnetic_energy(field, b)
 end
 

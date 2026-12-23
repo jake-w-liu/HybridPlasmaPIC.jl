@@ -2,12 +2,18 @@ const _AdaptiveYeeVector = NTuple{3,_CompositeQ}
 const _AdaptiveYeeConstitutiveProfile =
     Union{Nothing,Vector{_CompositeQ},Vector{_AdaptiveYeeVector}}
 
+# The mass matrix of one leaf is D + (Q P' + P Q')/V with the diagonal D of the weights, the
+# consistency rows Q and P = Q - D R, where R holds the constant fields. A lumped leaf has P = 0.
+# The integers are D over one unit, and Q and P over another one. `factors` turns them back.
 struct _AdaptiveYeeHodgeBlock
     entities::Vector{Int}
     weights::Vector{_CompositeQ}
     consistency::Vector{_AdaptiveYeeVector}
     volume::_CompositeQ
     lumped::Bool
+    diagonal::Vector{BigInt}
+    rows::Array{BigInt,3}
+    factors::NTuple{2,_CompositeQ}
 
     function _AdaptiveYeeHodgeBlock(
         entities::Vector{Int},
@@ -15,8 +21,15 @@ struct _AdaptiveYeeHodgeBlock
         consistency::Vector{_AdaptiveYeeVector},
         volume::_CompositeQ,
         lumped::Bool,
+        corrections::Vector{_AdaptiveYeeVector},
     )
-        return new(entities, weights, consistency, volume, lumped)
+        diagonal, unit = _common_integers(weights)
+        pair = lumped ? Vector{_AdaptiveYeeVector}[] : [consistency, corrections]
+        rows, row_unit = _common_integers([
+            side[i][d] for d = 1:3, i in eachindex(entities), side in pair
+        ])
+        factors = (1 // unit, lumped ? zero(volume) : inv(row_unit^2 * volume))
+        return new(entities, weights, consistency, volume, lumped, diagonal, rows, factors)
     end
 end
 
@@ -27,6 +40,8 @@ struct _AdaptiveYeeFormHodge
     diagonal::Vector{_CompositeQ}
     scales::Union{Nothing,Vector{_CompositeQ}}
     lumped::Bool
+    diagonal_integers::Tuple{Vector{BigInt},BigInt}
+    factors::Tuple{Matrix{BigInt},BigInt}
 
     function _AdaptiveYeeFormHodge(
         blocks::Vector{_AdaptiveYeeHodgeBlock},
@@ -36,7 +51,8 @@ struct _AdaptiveYeeFormHodge
         scales::Union{Nothing,Vector{_CompositeQ}},
         lumped::Bool,
     )
-        return new(blocks, directions, measures, diagonal, scales, lumped)
+        integers, factors = _common_integers(diagonal), _ayh_factors(blocks, scales)
+        return new(blocks, directions, measures, diagonal, scales, lumped, integers, factors)
     end
 end
 
@@ -180,7 +196,7 @@ end
 function _ayh_block(entities, weights, consistency, volume, measures, directions)
     constant = fill(zero(_CompositeQ), 3, 3)
     reference = fill(zero(_CompositeQ), 3)
-    lumped = true
+    corrections = _AdaptiveYeeVector[]
     for (id, weight, row) in zip(entities, weights, consistency)
         axis, measure = directions[id], measures[id]
         weight > 0 || throw(ArgumentError("adaptive vacuum Hodge requires positive local weights"))
@@ -188,7 +204,7 @@ function _ayh_block(entities, weights, consistency, volume, measures, directions
             constant[axis, d] += measure * row[d]
         end
         reference[axis] += weight * measure^2
-        lumped &= row == _ayh_direction(axis, weight * measure)
+        push!(corrections, map(-, row, _ayh_direction(axis, weight * measure)))
     end
     for i = 1:3, j = 1:3
         constant[i, j] == (i == j ? volume : zero(_CompositeQ)) ||
@@ -196,11 +212,18 @@ function _ayh_block(entities, weights, consistency, volume, measures, directions
     end
     all(==(volume), reference) ||
         throw(ArgumentError("adaptive vacuum Hodge lost its directional volume partition"))
-    return _AdaptiveYeeHodgeBlock(entities, weights, consistency, volume, lumped)
+    lumped = all(row -> all(iszero, row), corrections)
+    return _AdaptiveYeeHodgeBlock(entities, weights, consistency, volume, lumped, corrections)
 end
 
 @inline _ayh_scale(weight, ::Nothing) = weight
 @inline _ayh_scale(weight, scale) = scale * weight
+
+# The two factors of every leaf in one column each, as integers over one unit.
+_ayh_factors(blocks, scales) = _common_integers([
+    _ayh_scale(block.factors[k], scales === nothing ? nothing : scales[leaf]) for
+    k = 1:2, (leaf, block) in enumerate(blocks)
+])
 
 function _ayh_reference_diagonal(blocks, count, scales = nothing)
     diagonal = fill(zero(_CompositeQ), count)
@@ -361,17 +384,68 @@ function _ayh_add_leaf!(
     return nothing
 end
 
-function _ayh_apply(hodge::_AdaptiveYeeFormHodge, input, scales = hodge.scales)
+# The product of the mass matrix with integers, as new integers over the returned unit.
+function _ayh_products(hodge::_AdaptiveYeeFormHodge, values, scales = hodge.scales)
     if hodge.lumped && scales === hodge.scales
-        return [hodge.diagonal[i] * input[i] for i in eachindex(hodge.diagonal)]
+        integers, unit = hodge.diagonal_integers
+        return map(*, integers, values), unit
     end
-    output = fill(zero(_CompositeQ), length(hodge.diagonal))
-    average = fill(zero(_CompositeQ), 3)
-    correction = similar(average)
-    for leaf in eachindex(hodge.blocks)
-        _ayh_add_leaf!(output, hodge, input, leaf, average, correction, scales)
+    mpz = Base.GMP.MPZ
+    factors, unit = scales === hodge.scales ? hodge.factors : _ayh_factors(hodge.blocks, scales)
+    totals = [BigInt(0) for _ in hodge.diagonal]
+    sums, product = [BigInt(0) for _ = 1:3, _ = 1:2], BigInt(0)
+    for (leaf, (; entities, diagonal, rows)) in enumerate(hodge.blocks)
+        iszero(factors[1, leaf]) && continue
+        for (id, weight) in zip(entities, diagonal)
+            mpz.mul!(product, weight, values[id])
+            mpz.mul!(product, factors[1, leaf])
+            mpz.add!(totals[id], product)
+        end
+        for side in axes(rows, 3), d = 1:3
+            total = mpz.set_si!(sums[d, side], 0)
+            for (j, id) in enumerate(entities)
+                iszero(rows[d, j, side]) && continue
+                mpz.mul!(product, rows[d, j, side], values[id])
+                mpz.add!(total, product)
+            end
+            mpz.mul!(total, factors[2, leaf])
+        end
+        for side in axes(rows, 3), (j, id) in enumerate(entities), d = 1:3
+            iszero(rows[d, j, side]) && continue
+            mpz.mul!(product, rows[d, j, side], sums[d, 3-side])
+            mpz.add!(totals[id], product)
+        end
     end
-    return output
+    return totals, unit
+end
+
+function _ayh_apply(hodge::_AdaptiveYeeForm, input, scales...)
+    values, input_unit = _common_integers(input)
+    totals, unit = _ayh_products(hodge, values, scales...)
+    output_unit = unit * input_unit
+    return map(total -> total // output_unit, totals)
+end
+
+# x' M x with one greatest common divisor.
+function _ayh_square(hodge::_AdaptiveYeeForm, input)
+    values, input_unit = _common_integers(input)
+    totals, unit = _ayh_products(hodge, values)
+    return _ayh_integer_dot(totals, values) // (unit * input_unit^2)
+end
+
+function _ayh_integer_dot(x, y)
+    mpz = Base.GMP.MPZ
+    total, product = BigInt(0), BigInt(0)
+    for i in eachindex(x)
+        mpz.mul!(product, x[i], y[i])
+        mpz.add!(total, product)
+    end
+    return total
+end
+
+function _ayh_dot(x, y)
+    (left, left_unit), (right, right_unit) = _common_integers(x), _common_integers(y)
+    return _ayh_integer_dot(left, right) // (left_unit * right_unit)
 end
 
 # Exact local contributions to x' M x. The consistency term and the
@@ -601,10 +675,8 @@ function _ayh_add_leaf!(output, hodge::_AdaptiveYeeFanForm, input, leaf, average
     return nothing
 end
 
-# The sums run over integers, so each output needs one greatest common divisor.
-function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
+function _ayh_products(hodge::_AdaptiveYeeFanForm, values)
     mpz = Base.GMP.MPZ
-    values, input_unit = _common_integers(input)
     matrix_unit = mapreduce(block -> block.unit, lcm, hodge.blocks)
     totals = [BigInt(0) for _ in hodge.diagonal]
     row, product = BigInt(0), BigInt(0)
@@ -622,8 +694,7 @@ function _ayh_apply(hodge::_AdaptiveYeeFanForm, input)
             mpz.add!(totals[target], row)
         end
     end
-    output_unit = matrix_unit * input_unit
-    return map(total -> total // output_unit, totals)
+    return totals, matrix_unit
 end
 
 # Symmetric local mass matrix of one leaf over `block.entities`.
@@ -667,8 +738,6 @@ end
 
 _ayh_is_lumped(form::_AdaptiveYeeFormHodge) = form.lumped
 _ayh_is_lumped(::_AdaptiveYeeFanForm) = false
-
-_ayh_dot(x, y) = sum(i -> x[i] * y[i], eachindex(x); init = zero(_CompositeQ))
 
 function _ayh_lumped_inverse(diagonal, free, rhs)
     return [free[i] ? rhs[i] / diagonal[i] : zero(_CompositeQ) for i in eachindex(rhs)]
