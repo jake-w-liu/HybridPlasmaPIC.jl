@@ -833,7 +833,7 @@ records which capabilities have test and CI evidence, and the
 ### Changed
 
 - The test suite is new. Its files follow the directories of `src`, compare with independent
-  expected values and run on eight hosted jobs, which takes about 7 minutes instead of 95.
+  expected values and run on eight hosted jobs, which takes 7 to 11 minutes instead of 95.
   Tests on Metal and CUDA devices and seeded faults have workflows of their own.
   [Test guide](test/README.md), [hosted verification](docs/CI.md)
 
