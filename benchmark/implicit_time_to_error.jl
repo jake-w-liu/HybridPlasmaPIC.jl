@@ -5,8 +5,10 @@
 # Both partners use the same grid, particles, shapes and derivatives, so they approach the same
 # solution when the step shrinks. The reference is an explicit run with much shorter steps. Each
 # implicit method must approach it with second order, or the script fails. An error is the
-# root mean square of the difference, relative to the change of the field during the run. Times
-# are observations without a gate. They are the shortest of three runs without the setup.
+# root mean square of the difference, relative to the change of the field during the run. In the
+# periodic boxes it counts waves of at least a third of the length. The noise of the particles
+# also excites the shortest waves, whose phase no long step follows. Times are observations
+# without a gate. They are the shortest of three runs without the setup.
 #
 # hybrid: waves of the length of the box, which needs steps far beyond the period of the
 #   shortest whistlers. The explicit model divides the step of the magnetic field.
@@ -36,8 +38,9 @@ function markers(q)
     return ps
 end
 
-# Every start returns the operation, the field to compare and the reports of the solver.
-function hybrid(steps; options...)
+# Every start returns the operation, the field to compare and the reports of the solver. `phase`
+# is the largest phase of a wave in one part of an explicit step.
+function hybrid(steps; phase = 1.5, options...)
     g, ions, dt = FourierGrid((CELLS,), (LENGTH,)), markers(1.0), 2.0 / steps
     rng = Xoshiro(1)
     foreach(v -> (randn!(rng, v); v ./= 10), ions.v)
@@ -55,7 +58,7 @@ function hybrid(steps; options...)
     init!(st, species)
     # Runge-Kutta steps are stable up to 2.8 over the frequency B*k^2/n of the shortest wave. Its
     # value here is k^2 before the noise and the wave change B/n.
-    NB = ceil(Int, dt * STEEPEST^2 / 1.5)
+    NB = ceil(Int, dt * STEEPEST^2 / phase)
     reports = []
     function advance()
         for _ = 1:steps
@@ -109,6 +112,12 @@ end
 
 distance(F, G) = sqrt(sum(sum(abs2, f .- g) for (f, g) in zip(F, G)))
 
+# The Fourier coefficients of the mean and of the three longest waves.
+function long_waves(F)
+    phase(i, m) = cispi(-2 * m * (i - 1) / CELLS)
+    return map(f -> [sum(f[i] * phase(i, m) for i = 1:CELLS) for m = 0:3], F)
+end
+
 # The fields before and after a run, the shortest time and the mean work of one implicit step.
 function observe(start, count; options...)
     seconds, opening, field, work = Inf, nothing, nothing, ""
@@ -129,11 +138,12 @@ function observe(start, count; options...)
     return (; opening, field, seconds, work)
 end
 
-function campaign(name, start, reference, methods)
+# `part` selects what the errors count.
+function campaign(name, start, part, reference, methods)
     count, options = reference
     exact = observe(start, count; options...)
     all(f -> all(isfinite, f), exact.field) || error("the reference of $name is not finite")
-    scale = distance(exact.field, exact.opening)
+    scale = distance(part(exact.field), part(exact.opening))
     println("== ", name, ", reference with ", count, " parts in ", exact.seconds, " s")
     for (method, order, counts, options) in methods
         runs = NamedTuple{(:count, :error, :seconds),Tuple{Int,Float64,Float64}}[]
@@ -145,7 +155,7 @@ function campaign(name, start, reference, methods)
                 println(method, ", ", count, " parts refused: ", first(sprint(showerror, err), 200))
                 continue
             end
-            deviation = distance(result.field, exact.field) / scale
+            deviation = distance(part(result.field), part(exact.field)) / scale
             push!(runs, (; count, error = deviation, result.seconds))
             @printf("%s, %d parts: error %.3e in %.4f s", method, count, deviation, result.seconds)
             println(isempty(result.work) ? "" : ", " * result.work)
@@ -171,7 +181,8 @@ function main()
     campaign(
         "hybrid",
         hybrid,
-        (1024, (;)),
+        long_waves,
+        (1024, (; phase = 0.1)),
         [
             ("explicit", 2, steps, (;)),
             ("implicit", 2, steps, (; preconditioner = :identity)),
@@ -189,6 +200,7 @@ function main()
     campaign(
         "electromagnetic",
         electromagnetic,
+        long_waves,
         (8192, (;)),
         [
             ("explicit", nothing, (400, 800, 1600), (;)),
@@ -200,6 +212,7 @@ function main()
     campaign(
         "shock",
         shock,
+        identity,
         (1024, (; field_method = :rk4)),
         [
             ("Runge-Kutta", nothing, parts, (; field_method = :rk4)),
