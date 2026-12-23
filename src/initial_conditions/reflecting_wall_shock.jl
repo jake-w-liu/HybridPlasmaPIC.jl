@@ -6,8 +6,11 @@
 #
 #   J = (0, −∂x Bz, 0)
 #   E_x = −u_y Bz − Bz(∂x Bz)/n − ∂x p_e/n         (cross-shock field)
-#   E_y =  u_x Bz − η ∂x Bz                          (motional + resistive)
+#   E_y =  u_x Bz                                   (motional)
 #   ∂t Bz = −∂x(u_x Bz) + η ∂²Bz   + inflow SAT toward B0
+#
+# E is the force on the ions. The resistive field ηJ acts on the magnetic field only,
+# because the friction between electrons and ions cancels its force on the ions.
 #
 # Flux-conservative ⇒ Bz/n is advected ⇒ across a steady shock Bz2/Bz1 = n2/n1
 # (cross-checked vs `rankine_hugoniot`). Formulation + BCs cross-checked by an
@@ -240,10 +243,9 @@ function deposit_moments!(sh::PerpShock{T}, ps::ParticleSet{1,T}) where {T}
     return sh
 end
 
-"Electric field from the 1D perpendicular Ohm's law."
+"Electric force on the ions from the 1D perpendicular Ohm's law, without the resistive field."
 function compute_E!(sh::PerpShock{T}) where {T}
     N = sh.s.n
-    η = sh.η
     nf = sh.nfloor
     # :polytropic — pe is an algebraic function of n; :energy — pe is a dynamical
     # field evolved by the energy equation (do not overwrite it here).
@@ -255,7 +257,7 @@ function compute_E!(sh::PerpShock{T}) where {T}
     @inbounds for i = 1:N
         ninv = one(T) / max(sh.n[i], nf)
         sh.Ex[i] = -sh.uy[i] * sh.Bz[i] - sh.Bz[i] * sh.DBz[i] * ninv - sh.Dpe[i] * ninv
-        sh.Ey[i] = sh.ux[i] * sh.Bz[i] - η * sh.DBz[i]
+        sh.Ey[i] = sh.ux[i] * sh.Bz[i]
     end
     return sh
 end

@@ -66,7 +66,8 @@ function case_22_shock_spacecraft_diagnostics(artifact_dir::AbstractString)
     gamma_factor = sh.γe / (sh.γe - 1)
     expected_total_inflow =
         -3.0 + 0.5 * 1.0 * ((-3.0)^2 + 0.2^2) * (-3.0) + gamma_factor * 2.0 * (-3.0)
-    expected_total_wall = 1.0
+    # The field falls from 2 to 1 over the first cell, so the default resistivity adds 0.01/dx.
+    expected_total_wall = (0.5 + 0.01 / dx) * 2.0
     flux_error =
         max(abs(flux.total[1] - expected_total_inflow), abs(flux.total[2] - expected_total_wall))
 

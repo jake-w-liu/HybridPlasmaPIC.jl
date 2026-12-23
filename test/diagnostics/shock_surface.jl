@@ -24,6 +24,9 @@ end
 function exact_flux(sh, node, kinetic = nothing)
     Ey, Bz, pe, n, ux, uy = map(a -> Q(a[node]), (sh.Ey, sh.Bz, sh.pe, sh.n, sh.ux, sh.uy))
     γ = Q(sh.γe)
+    # The resistive field is the one-sided slope of Bz times the resistivity.
+    slope = node == 1 ? Q(sh.Bz[2]) - Bz : Bz - Q(sh.Bz[node-1])
+    Ey -= Q(sh.η) * slope / Q(sh.s.dx)
     kinetic = something(kinetic, n * (ux^2 + uy^2) * ux / 2)
     fluxes = (magnetic = Ey * Bz, kinetic, enthalpy = γ / (γ - 1) * pe * ux)
     return map(typeof(sh.γe), (; fluxes..., total = sum(fluxes)))
@@ -71,6 +74,7 @@ end
         "particle velocities vz must" => damaged(ps.v[3]),
         "particle weights must" => damaged(ps.weight),
         "shock fields must be finite at both boundaries" => damaged(sh.pe),
+        "shock fields must be finite at both boundaries" => damaged(view(sh.Bz, 2:2)),
     )
 end
 

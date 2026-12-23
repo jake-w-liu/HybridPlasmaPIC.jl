@@ -198,7 +198,7 @@ end
     return wxa * (wya * F[ax, ay] + wyb * F[ax, by]) + wxb * (wya * F[bx, ay] + wyb * F[bx, by])
 end
 
-"Electric field from the 2D perpendicular Ohm's law (uses current Bz, n, u)."
+"Electric force on the ions from the 2D perpendicular Ohm's law, without the resistive field."
 function compute_E2d!(sh::PerpShock2D{T}) where {T}
     fourier_deriv_y!(sh.Jx, sh.Bz, sh.ywork)         # J_x = ∂y Bz
     sbp_deriv_x!(sh.Jy, sh.Bz, sh.sbp)
@@ -206,13 +206,12 @@ function compute_E2d!(sh::PerpShock2D{T}) where {T}
     _polytropic_unfloored_pressure!(sh.pe, sh.n, sh.Te, sh.γe)
     sbp_deriv_x!(sh.dpe_x, sh.pe, sh.sbp)
     fourier_deriv_y!(sh.dpe_y, sh.pe, sh.ywork)
-    η = sh.η
     nf = sh.nfloor
     @inbounds for k in eachindex(sh.Bz)
         bz = sh.Bz[k]
         inv = one(T) / max(sh.n[k], nf)
-        sh.Ex[k] = -sh.uy[k] * bz + sh.Jy[k] * bz * inv - sh.dpe_x[k] * inv + η * sh.Jx[k]
-        sh.Ey[k] = sh.ux[k] * bz - sh.Jx[k] * bz * inv - sh.dpe_y[k] * inv + η * sh.Jy[k]
+        sh.Ex[k] = -sh.uy[k] * bz + sh.Jy[k] * bz * inv - sh.dpe_x[k] * inv
+        sh.Ey[k] = sh.ux[k] * bz - sh.Jx[k] * bz * inv - sh.dpe_y[k] * inv
     end
     return sh
 end

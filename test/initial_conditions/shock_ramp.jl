@@ -18,7 +18,7 @@ using HybridPlasmaPIC, Random, Test, Main.TestSupport
     # The moments and the electric field belong to the new ions.
     @test sum(sh.n .* sh.s.H) ≈ sum(ps.weight)
     @test sum(sh.n .* sh.ux .* sh.s.H) ≈ sum(ps.weight) / 2
-    @test sh.Ey ≈ sh.ux .* sh.Bz .- 0.01 .* sh.DBz
+    @test sh.Ey ≈ sh.ux .* sh.Bz
     empty = ParticleSet{1,Float64}(0)
     check_inputs(
         "ramp width must be > 0" => () -> initial_ramp!(sh, ps, 1, 0, 1, 1, 1, 1),

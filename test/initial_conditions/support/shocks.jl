@@ -63,12 +63,13 @@ function moments(g, ps, m)
     return total ./ g.volume, map(a -> a ./ max.(total, m.nfloor .* g.volume), flow)
 end
 
+# The force on the ions. Friction with the electrons cancels the resistive field.
 function ohm(g, n, u, B, pe, m)
     J = curl_of(g, B)
     drift, force = cross_product(u, B), cross_product(J, B)
     return ntuple(3) do c
         pressure = along(g.D[c], pe, c)
-        -drift[c] .+ (force[c] .- pressure) ./ max.(n, m.nfloor) .+ m.η .* J[c]
+        -drift[c] .+ (force[c] .- pressure) ./ max.(n, m.nfloor)
     end
 end
 

@@ -6,7 +6,7 @@
 # B0 = B0 ẑ is PERPENDICULAR to the normal (along a simulated transverse axis),
 # so unlike the 2-D case all three magnetic components are dynamic:
 #   J  = ∇×B
-#   E_push = −u×B + (J×B)/n − ∇p_e/n + ηJ        (full Ohm, for the Boris push)
+#   E_push = −u×B + (J×B)/n − ∇p_e/n             (Boris push; friction cancels ηJ)
 #   E_ind  = −u×B + ηJ                            (motional + resistive, stable)
 #   ∂t B   = −∇×E_ind  (+ inflow SAT at x=Lx toward B0 ẑ)
 #
@@ -301,7 +301,7 @@ end
 
 # ---- electric field (full Ohm, for the particle push) ---------------------
 
-"Particle-push electric field from the full 3-D hybrid Ohm's law."
+"Electric force on the ions from the 3-D hybrid Ohm's law, without the resistive field."
 function compute_E3d!(sh::PerpShock3D{T}) where {T}
     _curl3d!(sh.J, sh.B, sh)                      # J = ∇×B
     _polytropic_unfloored_pressure!(sh.pe, sh.n, sh.Te, sh.γe)
@@ -313,7 +313,6 @@ function compute_E3d!(sh::PerpShock3D{T}) where {T}
     _fourier_d!(sh.Eind[2], sh.pe, sh.Ly, 2)
     _fourier_d!(sh.Eind[3], sh.pe, sh.Lz, 3)
     dpx, dpy, dpz = sh.Eind
-    η = sh.η
     nf = sh.nfloor
     @inbounds for q in eachindex(sh.n)
         inv = one(T) / max(sh.n[q], nf)
@@ -323,10 +322,10 @@ function compute_E3d!(sh::PerpShock3D{T}) where {T}
         jx = Jx[q]
         jy = Jy[q]
         jz = Jz[q]
-        # E = −u×B + (J×B)/n − ∇p_e/n + ηJ
-        sh.E[1][q] = -(uy[q] * bz - uz[q] * by) + (jy * bz - jz * by) * inv - dpx[q] * inv + η * jx
-        sh.E[2][q] = -(uz[q] * bx - ux[q] * bz) + (jz * bx - jx * bz) * inv - dpy[q] * inv + η * jy
-        sh.E[3][q] = -(ux[q] * by - uy[q] * bx) + (jx * by - jy * bx) * inv - dpz[q] * inv + η * jz
+        # E = −u×B + (J×B)/n − ∇p_e/n
+        sh.E[1][q] = -(uy[q] * bz - uz[q] * by) + (jy * bz - jz * by) * inv - dpx[q] * inv
+        sh.E[2][q] = -(uz[q] * bx - ux[q] * bz) + (jz * bx - jx * bz) * inv - dpy[q] * inv
+        sh.E[3][q] = -(ux[q] * by - uy[q] * bx) + (jx * by - jy * bx) * inv - dpz[q] * inv
     end
     return sh
 end

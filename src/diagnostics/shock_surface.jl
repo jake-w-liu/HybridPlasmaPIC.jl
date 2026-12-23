@@ -26,7 +26,8 @@ a steady shock. Each entry is a `(inflow, wall)` pair (flux at the inflow node
 x=Lx and the reflecting-wall node x=0):
 
 * `magnetic`  — electromagnetic (Poynting) flux `S_x = (E×B)_x = E_y B_z`
-  (μ0=1, B=B_zẑ, E_z=0).
+  (μ0=1, B=B_zẑ, E_z=0). Its `E_y` is `sh.Ey` plus the resistive field `−η ∂_x B_z`,
+  with the one-sided difference of the two nodes at the boundary.
 * `kinetic`   — the ION kinetic-energy flux. With `ps` (the kinetic ions) it is
   the FULL flux `Σ_p w·½|v|²·v_x` (bulk + thermal) deposited at the boundary
   with the same CIC/H-norm as the moments; without `ps` it falls back to the
@@ -60,11 +61,13 @@ end
 
 # The energy fluxes at one node. Only the final values are rounded.
 function _node_energy_flux(sh::PerpShock{T}, ps, node) where {T}
-    fields = (sh.Ey[node], sh.Bz[node], sh.pe[node], sh.n[node], sh.ux[node], sh.uy[node])
+    inside = node == 1 ? 2 : node - 1
+    stored = (sh.Ey[node], sh.Bz[node], sh.pe[node], sh.n[node], sh.ux[node], sh.uy[node])
+    fields = (stored..., sh.Bz[inside])
     all(isfinite, fields) || throw(ArgumentError("shock fields must be finite at both boundaries"))
-    Ey, Bz, pe, n, ux, uy = map(_exact_rational, fields)
-    γe = _exact_rational(sh.γe)
-    magnetic = Ey * Bz
+    Ey, Bz, pe, n, ux, uy, Bz_inside = map(_exact_rational, fields)
+    γe, η, dx = map(_exact_rational, (sh.γe, sh.η, sh.s.dx))
+    magnetic = (Ey - η * (Bz_inside - Bz) / ((inside - node) * dx)) * Bz
     kinetic = ps === nothing ? n * (ux^2 + uy^2) * ux / 2 : _ion_energy_flux(sh, ps, node)
     enthalpy = γe / (γe - 1) * pe * ux
     total = magnetic + kinetic + enthalpy
