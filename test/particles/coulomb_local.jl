@@ -161,8 +161,8 @@ end
         share, depth = masses[b] / 3, weights[b] * numbers[b] * dt
         v, count = species[a].v, numbers[a]
         slowed = abs(sum(v[3]) / count - (1.5 - a))
-        # The heavier particles accept only a part of the 60,000 pairs. The square of a normal number
-        # has the relative second moment 3, and that of its projection on one axis has 4.5.
+        # The heavier particles accept only a part of the 60,000 pairs. The square of a normal
+        # number has the relative second moment 3, and that of its projection on one axis has 4.5.
         accepted = numbers[1] * min(1, weights[b] / weights[a])
         @test slowed ≈ 2 * share * depth rtol = 5sqrt(3 / accepted)
         for c = 1:2
