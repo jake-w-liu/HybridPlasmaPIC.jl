@@ -343,6 +343,7 @@ end
             "without phase migration" => put(1, :schedule_policy),
             "closed schema3 layout" => add(; remark = 1),
             "field inventory differs" => put(add(; remark = 1), :fields),
+            "exceeds its saved event budget" => put(65, :n_sub),
             "phase layout differs" => put(1, :event_phase, :primed),
             "proposal layout differs" => put(64.0, :event_proposal, :budget),
             "roles must be independent" =>
@@ -394,6 +395,31 @@ end
     foreach(run -> step_empic!(run..., 1 / 8), (plain, strided))
     @test strided[1].E == plain[1].E && strided[1].time[] == plain[1].time[]
     @test all(a.v == b.v && a.x == b.x for (a, b) in zip(strided[2], plain[2]))
+
+    # Ordinary vectors take the particle count of the file, and views of fixed length refuse it.
+    for kind in (:strides, :calendar)
+        es, species = build(EMPIC, kind)
+        step_empic!(es, species, 1 / 4)
+        single = map(ps -> ParticleSet{2,Float64}(1; ps.q, ps.m), species)
+        foreach((ps, density) -> fill!(ps.weight, density * prod(es.g.L)), single, DENSITY)
+        fixed = map(single) do ps
+            arrays = map(a -> view(a, :), (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+            return ParticleSet{2,Float64}(arrays[1:2], arrays[3:5], arrays[6:8]..., ps.q, ps.m)
+        end
+        options = (; mobile = [true, true, false], background_charge = 1 / 8, OPTIONS[kind]...)
+        mktempdir() do directory
+            path = joinpath(directory, "file")
+            save_checkpoint(path, es, species)
+            other = EMPIC(es.g, single; options...)
+            init_empic!(other, single)
+            load_checkpoint!(other, single, path)
+            foreach(run -> step_empic!(run..., 1 / 4), ((es, species), (other, single)))
+            @test isempty(differences(saved_state(other, single), saved_state(es, species)))
+            run = (EMPIC(es.g, fixed; options...), fixed)
+            init_empic!(run...)
+            check_rejected(() -> load_checkpoint!(run..., path), "cannot resize", run...)
+        end
+    end
 
     # Without particles a uniform field does not change.
     for Model in (EMPIC1D, EMPIC)
