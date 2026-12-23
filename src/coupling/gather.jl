@@ -28,7 +28,7 @@ function gather_scalar!(
             for d = 1:D
                 w *= st[d][2][o[d]]
             end
-            idx = ntuple(d -> mod(st[d][1] + o[d] - 1, n[d]) + 1, D)
+            idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             acc += field[idx...] * w
         end
         out[oi] = acc

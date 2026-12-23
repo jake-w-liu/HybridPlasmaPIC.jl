@@ -138,9 +138,9 @@ end
 
 # Explicit geometry policy shared by exact deposition and vector gather.
 @inline _stencil_node_index(st, n, o, ::Val{:periodic}) =
-    ntuple(d -> mod(st[d][1] + o[d] - 1, n[d]) + 1, length(n))
+    ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), length(n))
 @inline _stencil_node_index(st, n, o, ::Val{:fold_x}) = ntuple(
-    d -> d == 1 ? clamp(st[d][1] + o[d], 1, n[d]) : mod(st[d][1] + o[d] - 1, n[d]) + 1,
+    d -> d == 1 ? clamp(st[d][1] + o[d], 1, n[d]) : _wrapped_cell(st[d][1] + o[d] - 1, n[d]),
     length(n),
 )
 

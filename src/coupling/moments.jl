@@ -30,7 +30,7 @@
             for d = 1:D
                 w *= st[d][2][o[d]]
             end
-            idx = ntuple(d -> mod(st[d][1] + o[d] - 1, n[d]) + 1, D)
+            idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             out[idx...] += w
         end
     end
@@ -70,7 +70,7 @@ end
                 cell_weight *= st[d][2][o[d]]
             end
             iszero(cell_weight) && continue
-            idx = ntuple(d -> mod(st[d][1] + o[d] - 1, n[d]) + 1, D)
+            idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
             old_weight = weight_sum[idx...]
             if iszero(old_weight)
                 mean_left[idx...] = left[p]
@@ -245,7 +245,7 @@ function _deposit_pressure_extended!(P, nbuf, mom, ps, g, shape, density_floor)
                     cell_weight *= st[d][2][o[d]]
                 end
                 iszero(cell_weight) && continue
-                idx = ntuple(d -> mod(st[d][1] + o[d] - 1, n[d]) + 1, D)
+                idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
                 weight = BigFloat(cell_weight)
                 weight_sum[idx...] += weight
                 for component = 1:3
