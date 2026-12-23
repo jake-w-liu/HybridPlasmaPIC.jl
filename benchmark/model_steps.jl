@@ -193,6 +193,24 @@ function implicit_yee()
     return () -> step!(st, species, 1 / 32), 2count, species, (st, species)
 end
 
+# Between two conducting plates that reflect both populations. The electrons cross about a third of
+# a cell in a step.
+function implicit_yee_plates()
+    cells, L, count = 32, 8.0, 1024
+    electrons = plasma(Val(1), count, (L,); q = -1.0, speed = 1.0)
+    ions = plasma(Val(1), count, (L,); m = 25.0, speed = 0.02, seed = 2)
+    species = [electrons, ions]
+    st = ImplicitYeeEMPICStepper(
+        YeeGrid((cells,), (L,); boundaries = (:pec,)),
+        species;
+        c = 4.0,
+        shape = YeeTriangularCloud(0.25),
+        particle_boundary = :specular,
+    )
+    init!(st, species)
+    return () -> step!(st, species, 1 / 16), 2count, species, (st, species)
+end
+
 # Electrons and ions with one spectral Maxwell field, on each of the three kick schedules. Half of
 # a step resolves the light waves.
 function empic(; options...)
@@ -386,6 +404,7 @@ const CASES = (;
     adaptive_composite,
     adaptive_composite_regrid,
     implicit_yee,
+    implicit_yee_plates,
     empic_common,
     empic_strides,
     empic_calendar,
