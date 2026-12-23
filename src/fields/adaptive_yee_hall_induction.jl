@@ -1,3 +1,12 @@
+# The exact Hall form of one leaf: the integral of w_i . (w_j x v_f) over the leaf for the
+# Whitney shapes w of its edges and the Raviart-Thomas shapes v of its faces. It changes sign
+# when i and j change places, so only the terms with i < j are kept. The indices are places in
+# the leaf's lists of edges and faces, and the values are integers over one denominator.
+struct _AyhiTensor
+    terms::Vector{Tuple{Int,Int,Int,BigInt}}
+    denominator::BigInt
+end
+
 """
     AdaptiveYeeHallInduction(mesh::CartesianAMRHierarchy{3}; resistivity=nothing)
 
@@ -11,7 +20,7 @@ canonical leaf. Resistive electric work uses the same Whitney mass as Ampère.
 struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
     topology::AdaptiveYeeTopology{T}
     _hodge::_AdaptiveYeeHodge{_AdaptiveYeeFanForm}
-    _tetrahedra::Vector{Vector{_AycTetrahedron}}
+    _hall::Vector{_AyhiTensor}
     _resistivity::Union{Nothing,_CompositeQ,Vector{_CompositeQ}}
 
     function AdaptiveYeeHallInduction{T}(
@@ -31,7 +40,10 @@ struct AdaptiveYeeHallInduction{T<:Union{Float32,Float64}}
             geometry.free_faces,
             geometry.free_vertices,
         )
-        return new{T}(topology, hodge, tetrahedra, resistance)
+        hall = map(tetrahedra, electric.blocks, magnetic.blocks) do fan, edges, faces
+            _ayhi_cell_tensor(fan, edges.entities, faces.entities)
+        end
+        return new{T}(topology, hodge, hall, resistance)
     end
 end
 
@@ -72,68 +84,97 @@ function _ayhi_edge_solve(operator::AdaptiveYeeHallInduction, load::Vector{_Comp
     return values
 end
 
-function _ayhi_sample_current(basis, edge_current)
-    return ntuple(Val(3)) do d
-        sum(i -> edge_current[i] * basis[i][d], 1:6)
-    end
-end
-
-function _ayhi_tetra_load!(
-    local_hall::Vector{_CompositeQ},
-    local_motional::Vector{_CompositeQ},
-    tet::_AycTetrahedron,
-    edge_current::NTuple{6,_CompositeQ},
-    magnetic::AbstractVector{_CompositeQ},
-    inverse_density::_CompositeQ,
-    ion_velocity::Union{Nothing,_AdaptiveYeeVector},
-    edge_ion_current::Union{Nothing,NTuple{6,_CompositeQ}},
-)
+# The Hall form of one tetrahedron for its own six edges and four faces, as
+# values[face, i, j] with i < j. The shape of face k is (x-p_k)/(3V), so the volume cancels.
+function _ayhi_tetra_tensor!(values, tet::_AycTetrahedron)
     gradients = _ayc_gradients(tet)
-    local_flux = map(row -> _ayt_incidence_sum(row, magnetic), tet.magnetic)
-    hall_active = any(!iszero, edge_current)
-    motion_active = ion_velocity !== nothing || edge_ion_current !== nothing
-    ion_power = zero(_CompositeQ)
-    fill!(local_hall, zero(_CompositeQ))
-    motion_active && fill!(local_motional, zero(_CompositeQ))
+    fill!(values, zero(_CompositeQ))
     for (barycentric, weight) in _AYHI_CUBATURE
-        basis = map(_AYC_TETRA_EDGES) do edge
-            i, j = edge
-            return ntuple(Val(3)) do d
+        basis = map(_AYC_TETRA_EDGES) do (i, j)
+            ntuple(Val(3)) do d
                 barycentric[i] * gradients[j][d] - barycentric[j] * gradients[i][d]
             end
         end
-        point = ntuple(Val(3)) do d
-            return sum(a -> barycentric[a] * tet.points[a][d], 1:4)
-        end
-        field = _ayc_magnetic_from_local_flux(tet, point, local_flux)
-        sample_velocity = if edge_ion_current === nothing
-            ion_velocity
-        else
-            ion_current = _ayhi_sample_current(basis, edge_ion_current)
-            map(value -> value * inverse_density, ion_current)
-        end
-        volume_weight = weight * tet.volume
-        if hall_active
-            # Use the same Whitney basis for the reconstructed current and
-            # both transpose loads. The cross product does no Hall work.
-            current = _ayhi_sample_current(basis, edge_current)
-            force = _ayc_cross(current, field)
-            hall_weight = volume_weight * inverse_density
-            for i in eachindex(local_hall)
-                local_hall[i] += hall_weight * _ayc_dot(basis[i], force)
-            end
-            if sample_velocity !== nothing
-                ion_power += volume_weight * _ayc_dot(sample_velocity, force)
-            end
-        end
-        if sample_velocity !== nothing
-            motional = _ayc_cross(field, sample_velocity) # -u_i × B
-            for i in eachindex(local_motional)
-                local_motional[i] += volume_weight * _ayc_dot(basis[i], motional)
+        point = ntuple(d -> sum(a -> barycentric[a] * tet.points[a][d], 1:4), Val(3))
+        arms = map(corner -> map(-, point, corner), tet.points)
+        for j = 2:6, i = 1:(j-1)
+            normal = map(x -> x * weight / 3, _ayc_cross(basis[i], basis[j]))
+            for k = 1:4
+                values[k, i, j] += _ayc_dot(normal, arms[k])
             end
         end
     end
-    return ion_power
+    return values
+end
+
+# Sum the forms of a leaf's tetrahedra over the edges and faces of the leaf.
+function _ayhi_cell_tensor(fan, edges, faces)
+    edge_place = Dict(edge => i for (i, edge) in enumerate(edges))
+    face_place = Dict(face => i for (i, face) in enumerate(faces))
+    z = zero(_CompositeQ)
+    values = fill(z, 4, 6, 6)
+    by_face = fill(z, length(faces), 6, 6)
+    by_edge = fill(z, length(faces), length(edges), 6)
+    total = fill(z, length(faces), length(edges), length(edges))
+    for tet in fan
+        _ayhi_tetra_tensor!(values, tet)
+        fill!(by_face, z)
+        for (k, row) in enumerate(tet.magnetic), (face, weight) in row, j = 2:6, i = 1:(j-1)
+            by_face[face_place[face], i, j] += weight * values[k, i, j]
+        end
+        fill!(by_edge, z)
+        for (i, row) in enumerate(tet.edges), (edge, weight) in row, j = 1:6
+            i == j && continue
+            place = edge_place[edge]
+            for f in eachindex(faces)
+                value = i < j ? by_face[f, i, j] : -by_face[f, j, i]
+                iszero(value) || (by_edge[f, place, j] += weight * value)
+            end
+        end
+        for (j, row) in enumerate(tet.edges), (edge, weight) in row
+            column = edge_place[edge]
+            for i = 1:(column-1), f in eachindex(faces)
+                value = by_edge[f, i, j]
+                iszero(value) || (total[f, i, column] += weight * value)
+            end
+        end
+    end
+    integers, unit = _ayhi_integers(total)
+    terms = [
+        (i, j, f, integers[f, i, j]) for j in eachindex(edges) for i = 1:(j-1) for
+        f in eachindex(faces) if !iszero(integers[f, i, j])
+    ]
+    return _AyhiTensor(terms, unit)
+end
+
+# Rational numbers as integers over their least common denominator.
+function _ayhi_integers(values)
+    common = mapreduce(denominator, lcm, values; init = BigInt(1))
+    return map(x -> numerator(x) * div(common, denominator(x)), values), common
+end
+
+# Set the outputs to the integer Hall loads of two edge cochains of one leaf in the same
+# flux. An absent cochain is `nothing` and gives zeros.
+function _ayhi_apply!(outputs, tensor::_AyhiTensor, flux, cochains)
+    mpz = Base.GMP.MPZ
+    pair, product = BigInt(0), BigInt(0)
+    foreach(output -> foreach(x -> mpz.set_si!(x, 0), output), outputs)
+    (; terms) = tensor
+    for (n, (i, j, f, value)) in enumerate(terms)
+        mpz.mul!(product, value, flux[f])
+        mpz.add!(pair, product)
+        # The terms of one pair of edges follow each other.
+        n < length(terms) && terms[n+1][1] == i && terms[n+1][2] == j && continue
+        for (output, cochain) in zip(outputs, cochains)
+            cochain === nothing && continue
+            mpz.mul!(product, pair, cochain[j])
+            mpz.add!(output[i], product)
+            mpz.mul!(product, pair, cochain[i])
+            mpz.sub!(output[j], product)
+        end
+        mpz.set_si!(pair, 0)
+    end
+    return nothing
 end
 
 function _ayhi_velocity_components(velocity)
@@ -191,18 +232,20 @@ function _ayhi_leaf_velocity(velocity::Vector{_AdaptiveYeeVector}, cell)
     return all(iszero, value) ? nothing : value
 end
 
-function _ayhi_scatter_load!(load, free, rows, samples)
-    for (row, sample) in zip(rows, samples)
-        iszero(sample) && continue
-        for (edge, weight) in row
-            free[edge] && (load[edge] += sample * weight)
-        end
+# The circulation of a uniform velocity along each edge of a leaf.
+_ayhi_circulation(geometry, edges, velocity) =
+    [velocity[geometry.directions[edge]] * geometry.measures[edge] for edge in edges]
+
+function _ayhi_scatter_load!(load, free, edges, integers, factor)
+    for (edge, value) in zip(edges, integers)
+        free[edge] && !iszero(value) && (load[edge] += value * factor)
     end
     return nothing
 end
 
 function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity, ion_current)
-    free = operator._hodge.free_edges
+    hodge = operator._hodge
+    free = hodge.free_edges
     hall_load = fill(zero(_CompositeQ), length(free))
     motional_load = copy(hall_load)
     ion_mechanical_power = zero(_CompositeQ)
@@ -215,38 +258,40 @@ function _ayhi_load(operator, current, magnetic, inverse_density, ion_velocity, 
     if ion_velocity === nothing && ion_cochain === nothing && !current_nonzero
         return (; hall_load, motional_load, ion_mechanical_power)
     end
-    zero_edge_current = ntuple(_ -> zero(_CompositeQ), Val(6))
-    local_hall = fill(zero(_CompositeQ), length(_AYC_TETRA_EDGES))
-    local_motional = copy(local_hall)
-    for (cell, fan) in enumerate(operator._tetrahedra)
+    # Integers over common denominators need no greatest common divisor in the sums below.
+    fluxes, flux_unit = _ayhi_integers(magnetic)
+    currents, current_unit = _ayhi_integers(current)
+    ion_currents, ion_unit =
+        ion_cochain === nothing ? (nothing, BigInt(1)) : _ayhi_integers(ion_cochain)
+    largest = maximum(block -> length(block.entities), hodge.electric.blocks)
+    hall, motional = ntuple(_ -> [BigInt(0) for _ = 1:largest], 2)
+    for (cell, tensor) in enumerate(operator._hall)
+        edges = hodge.electric.blocks[cell].entities
         velocity = _ayhi_leaf_velocity(ion_velocity, cell)
-        coefficient = inverse_density[cell]
-        for tet in fan
-            edge_current =
-                current_nonzero ? map(row -> _ayt_incidence_sum(row, current), tet.edges) :
-                zero_edge_current
-            edge_ion_current = if ion_cochain === nothing
-                nothing
-            else
-                values = map(row -> _ayt_incidence_sum(row, ion_cochain), tet.edges)
-                all(iszero, values) ? nothing : values
-            end
-            motion_active = velocity !== nothing || edge_ion_current !== nothing
-            !motion_active && all(iszero, edge_current) && continue
-            ion_mechanical_power += _ayhi_tetra_load!(
-                local_hall,
-                local_motional,
-                tet,
-                edge_current,
-                magnetic,
-                coefficient,
-                velocity,
-                edge_ion_current,
-            )
-            _ayhi_scatter_load!(hall_load, free, tet.edges, local_hall)
-            if motion_active
-                _ayhi_scatter_load!(motional_load, free, tet.edges, local_motional)
-            end
+        # The ions move at `gain/unit` times the reconstruction of these integers.
+        ions, unit, gain = if velocity !== nothing
+            circulation = _ayhi_circulation(hodge.electric.geometry, edges, velocity)
+            _ayhi_integers(circulation)..., one(_CompositeQ)
+        elseif ion_currents !== nothing
+            view(ion_currents, edges), ion_unit, inverse_density[cell]
+        else
+            nothing, ion_unit, zero(_CompositeQ)
+        end
+        local_current = current_nonzero ? view(currents, edges) : nothing
+        flux = view(fluxes, hodge.magnetic.blocks[cell].entities)
+        _ayhi_apply!((hall, motional), tensor, flux, (local_current, ions))
+        scale = tensor.denominator * flux_unit
+        if current_nonzero
+            factor = inverse_density[cell] / (scale * current_unit)
+            _ayhi_scatter_load!(hall_load, free, edges, hall, factor)
+        end
+        if ions !== nothing
+            # The motional load is -u_i x B, the Hall load of the opposite current.
+            factor = -gain / (scale * unit)
+            _ayhi_scatter_load!(motional_load, free, edges, motional, factor)
+            # The force J x B does work on the ions.
+            power = sum(i -> ions[i] * hall[i], eachindex(edges))
+            ion_mechanical_power += power * gain / (scale * current_unit * unit)
         end
     end
     return (; hall_load, motional_load, ion_mechanical_power)

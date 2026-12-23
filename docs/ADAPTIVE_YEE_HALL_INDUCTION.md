@@ -69,8 +69,9 @@ L_U[k] = Σ_leaf ∫ W_k · (−u_i × B)      (u_i = J_i/nq in weak-current mod
 so the pointwise electric field is `E = ((J − J_i) × B)/nq`. The integrals
 use a degree-3 tetrahedral rule: the centroid with weight `−4/5` and the
 four permutations of barycentric `(1/2, 1/6, 1/6, 1/6)` with weight `9/20`
-each, times the tetrahedron volume. This is exact for the cubic Hall and
-weak-current terms and the quadratic velocity term.
+each, times the tetrahedron volume. The rule is exact for the cubic Hall and
+weak-current terms and the quadratic velocity term. The operator evaluates it
+once per leaf, when it is built, and stores integers over one denominator.
 
 `D ḃ = 0` holds on every leaf, including coarse/fine interfaces and
 periodic seams, and `ḃ` is zero on PEC faces. A mesh with no free edges
