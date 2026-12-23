@@ -282,6 +282,9 @@ end
         "linear_residual" => (STEP, (; max_linear = 1)),
         # The long step above needs a shorter correction.
         "backtrack_limit" => (4STEP, (; max_backtrack = 0)),
+        # No number is near enough to the solution for this tolerance.
+        "unresolved_line_search" =>
+            (STEP, (; nonlinear_atol = 0, nonlinear_rtol = 1e-300, max_backtrack = 1200)),
         # The tolerance of 1e-300 times the residual underflows for weak fields.
         "tolerance_range" => (STEP, (; weak..., nonlinear_rtol = 1e-300)),
         # The largest curl of B is 1.9e306, so h*c^2*curl(B) is finite but its norm is not.

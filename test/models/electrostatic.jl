@@ -398,6 +398,9 @@ struct OtherShape <: H.ShapeFunction end
     foreach(ps -> fill!(ps.x[1], 0), rounded)
     fill!(rounded[1].weight, 3)
     @test ElectrostaticPIC(g, rounded) isa ElectrostaticPIC
+    # A background may cancel the charge just as closely.
+    against = (; background_charge = -1 / only(g.L))
+    @test ElectrostaticPIC(g, rounded[1:1]; against...) isa ElectrostaticPIC
     # One particle, whose charge or whose field can be too large.
     function heavy(g, q, weight)
         ps = ParticleSet{1,Float64}(1; q)
@@ -419,6 +422,7 @@ struct OtherShape <: H.ShapeFunction end
         "background_charge must be finite" => build(; background_charge = NaN),
         "charge_rtol must be finite and non-negative" => build(; charge_rtol = -1),
         "neutral total charge" => build(rounded; charge_rtol = 0),
+        "neutral total charge" => build(rounded[1:1]; against..., charge_rtol = 0),
         "typed vector matching the grid" => build(ParticleSet{1,Float32}[]),
         "one-based axes" => build(view(pair(), Base.IdentityUnitRange(2:2))),
         "supporting ordinary writes" => weighted(Base.Experimental.Const(ones(4))),
