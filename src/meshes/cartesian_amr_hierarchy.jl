@@ -70,6 +70,8 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64}}
     seams::Vector{_CartesianAMRSeam{D}}
     refined::Dict{Tuple{Int,NTuple{D,Int}},Int}
     leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int}
+    # A copy that shares no array or number with this mesh and shows whether it was changed.
+    original::Union{Nothing,CartesianAMRHierarchy{D,T}}
 
     function CartesianAMRHierarchy{D,T}(
         nbase::NTuple{D,Int},
@@ -94,6 +96,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64}}
         seams::Vector{_CartesianAMRSeam{D}},
         refined::Dict{Tuple{Int,NTuple{D,Int}},Int},
         leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int},
+        original::Union{Nothing,CartesianAMRHierarchy{D,T}},
     ) where {D,T<:Union{Float32,Float64}}
         return new{D,T}(
             nbase,
@@ -119,6 +122,7 @@ struct CartesianAMRHierarchy{D,T<:Union{Float32,Float64}}
             seams,
             refined,
             leaf_index,
+            original,
         )
     end
 end
@@ -159,7 +163,7 @@ function _camr_hierarchy(
     refined::Dict{Tuple{Int,NTuple{D,Int}},Int},
     leaf_index::Dict{Tuple{Int,NTuple{D,Int}},Int},
 ) where {D,T}
-    return CartesianAMRHierarchy{D,T}(
+    build(original) = CartesianAMRHierarchy{D,T}(
         n,
         L,
         Tuple(specs),
@@ -182,7 +186,9 @@ function _camr_hierarchy(
         seams,
         refined,
         leaf_index,
+        original,
     )
+    return build(deepcopy(build(nothing)))
 end
 _camr_parent(a) = (a[1] - 1, map(i -> i ÷ 2 + Int(isodd(i)), a[2]))
 function _camr_children(a::Tuple{Int,NTuple{D,Int}}) where {D}
@@ -808,7 +814,7 @@ function _camr_record(mesh)
     )
 end
 function _camr_validate(mesh::CartesianAMRHierarchy)
-    expected = _camr_rebuild(mesh)
+    expected = mesh.original === nothing ? _camr_rebuild(mesh) : mesh.original
     isequal(_camr_record(mesh), _camr_record(expected)) ||
         throw(ArgumentError("Cartesian AMR derived geometry/constraint cache changed"))
     return nothing

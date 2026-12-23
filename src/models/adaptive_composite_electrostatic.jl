@@ -1614,7 +1614,7 @@ function AdaptiveCompositeElectrostaticPIC(
     factors = Tuple(_validated_charge_mass(ps) for ps in species)
     _ace_values(mesh, species, factors)
     _ace_independent(_ace_particle_arrays(species))
-    owned = _camr_rebuild(mesh)
+    owned = deepcopy(mesh)
     material = _acq_material_regions(owned, permittivity)
     harmonic = _ace_harmonic_configuration(mesh, harmonic_field, T)
     program === nothing ||
@@ -2586,7 +2586,7 @@ function _ace_regrid!(
         throw(ArgumentError("adaptive composite regrid must preserve base/domain and boundaries"))
     isequal(mesh.refinements, st.mesh.refinements) && return st
     count = Base.checked_add(st.regrid_count, 1)
-    owned = _camr_rebuild(mesh)
+    owned = deepcopy(mesh)
     old = st._state
     old === nothing && throw(ArgumentError("call init! before adaptive composite regrid"))
     operator = _ace_operator(st, owned)

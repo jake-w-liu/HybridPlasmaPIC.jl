@@ -107,7 +107,7 @@ struct AdaptiveYeeCoupling{T<:Union{Float32,Float64}}
 
     function AdaptiveYeeCoupling(mesh::CartesianAMRHierarchy{3,T}) where {T}
         _camr_validate(mesh)
-        owned = _camr_rebuild(mesh)
+        owned = deepcopy(mesh)
         topology = AdaptiveYeeTopology(owned)
         tetrahedra = _ayc_tetrahedra(owned, topology)
         certified = [map(_AycCertified, fan) for fan in tetrahedra]

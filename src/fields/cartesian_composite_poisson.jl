@@ -81,6 +81,8 @@ struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
     permittivity::C
     neumann_load::Union{Nothing,Vector{_CompositeQ}}
     integers::_AcqIntegers
+    # Copies of the inputs and of everything above, which show whether either was changed.
+    original::Base.RefValue{Any}
 
     function _AdaptiveQ1Data{M,C}(
         mesh::M,
@@ -103,6 +105,7 @@ struct _AdaptiveQ1Data{M,C<:_AcqMaterialCoefficients}
             permittivity,
             neumann_load,
             integers,
+            Ref{Any}(nothing),
         )
     end
 end
@@ -485,7 +488,7 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
     integers = _AcqIntegers(mesh, stencils)
     electrode =
         _acq_electrode(mesh, integers, stencil_index, gradient, corners, material !== nothing)
-    return _AdaptiveQ1Data(
+    data = _AdaptiveQ1Data(
         mesh,
         stencils,
         stencil_index,
@@ -496,21 +499,32 @@ function _acq_data(mesh, gradient, corners = nothing, material = nothing, flux =
         _acq_neumann_load(mesh, flux),
         integers,
     )
+    data.original[] = deepcopy(((gradient, corners, material, flux), _acq_parts(data)))
+    return data
+end
+function _acq_parts(data)
+    (; electrode, integers) = data
+    return (
+        data.stencils,
+        data.stencil_index,
+        data.diagonal,
+        data.scale,
+        data.permittivity,
+        data.neumann_load,
+        (integers.stencils, integers.rows, integers.unit),
+        electrode === nothing ? nothing :
+        (electrode.master, electrode.raw, electrode.reaction, electrode.field_energy),
+    )
 end
 function _acq_validate(data, mesh, gradient, corners = nothing, material = nothing, flux = nothing)
     data.mesh === mesh || throw(ArgumentError("composite Q1 operator mesh binding changed"))
-    expected = _acq_data(mesh, gradient, corners, material, flux)
-    isequal(data.stencils, expected.stencils) &&
-        isequal(data.stencil_index, expected.stencil_index) &&
-        isequal(data.diagonal, expected.diagonal) &&
-        isequal(data.permittivity, expected.permittivity) &&
-        isequal(data.neumann_load, expected.neumann_load) &&
-        data.scale == expected.scale &&
-        all(
-            name -> isequal(getfield(data.integers, name), getfield(expected.integers, name)),
-            fieldnames(_AcqIntegers),
-        ) &&
-        _acq_same_electrode(data.electrode, expected.electrode) ||
+    inputs, parts = data.original[]
+    expected = if isequal(inputs, (gradient, corners, material, flux))::Bool
+        parts
+    else
+        _acq_parts(_acq_data(mesh, gradient, corners, material, flux))
+    end
+    isequal(_acq_parts(data), expected)::Bool ||
         throw(ArgumentError("composite original Q1 operator cache changed"))
     return nothing
 end
@@ -651,13 +665,6 @@ function _acq_electrode_lift(mesh, integers, stencil_index, voltage, vacuum_ener
         throw(ArgumentError("electrode voltage lost its exact lift energy"))
     return _AdaptiveQ1Electrode(master, raw, reaction, energy)
 end
-
-_acq_same_electrode(a, b) = a === nothing && b === nothing
-_acq_same_electrode(a::_AdaptiveQ1Electrode, b::_AdaptiveQ1Electrode) =
-    a.master == b.master &&
-    a.raw == b.raw &&
-    a.reaction == b.reaction &&
-    a.field_energy == b.field_energy
 
 _acq_electrode_pairing(e::_AdaptiveQ1Electrode, source) =
     sum(i -> e.master[i] * source[i], eachindex(source); init = zero(_CompositeQ))

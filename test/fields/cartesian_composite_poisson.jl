@@ -231,8 +231,12 @@ end
             () -> H._acq_means(data, mesh, [huge, -huge, -huge, -huge, huge]),
         "free potential length differs" => () -> H._acq_raw_potential(mesh, [1.0]),
         "mesh binding changed" => () -> H._acq_validate(data, square(), (0, 0)),
-        "operator cache changed" => () -> H._acq_validate(changed, mesh, (0, 0)),
-        "operator cache changed" => () -> H._acq_validate(altered, mesh, (0, 0)),
+        "operator cache changed" => () -> H._acq_validate(changed, mesh, (0, 0, 0)),
+        "operator cache changed" => () -> H._acq_validate(altered, mesh, (0, 0, 0)),
+        "operator cache changed" => () -> H._acq_validate(data, mesh, (1, 0)),
     )
-    @test H._acq_validate(data, mesh, (0, 0)) === nothing
+    # The third component of a gradient has no meaning in the plane.
+    for gradient in ((0, 0, 0), (0, 0))
+        @test H._acq_validate(data, mesh, gradient) === nothing
+    end
 end
