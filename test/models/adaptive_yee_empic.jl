@@ -177,6 +177,12 @@ end
     adapt!(model; refine_threshold = 0, coarsen_threshold = 0, max_level = 1)
     @test isempty(model.coupling.mesh.refinements)
     @test diagnose(model).electric == along(topology_of((); periodic = PLATES), (1000, 0, 0))
+
+    # Without a field both levels of a nested mesh go at once.
+    nested = ((0, (1, 1, 1)), (1, (1, 1, 1)))
+    model = empic(species; refinements = nested, periodic = PEC)
+    adapt!(model; refine_threshold = 0, coarsen_threshold = 0, max_level = 2)
+    @test isempty(model.coupling.mesh.refinements)
 end
 
 @testset "A refused call leaves the model as it is" begin
