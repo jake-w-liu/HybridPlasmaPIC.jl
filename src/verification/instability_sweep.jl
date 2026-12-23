@@ -227,13 +227,57 @@ function weibel_growth(;
     return (; wBz_max = wmax, anisotropy = A, unstable_theory = A > A_c, nsamples = ok)
 end
 
+# Load the double Harris sheet of `reconnection_growth` and initialize its stepper. The parameters
+# have been checked. Validation case 32 also uses it, with electron inertia in the model.
+function _harris_sheet(g::FourierGrid{2,T}, model; sheet, λ, B0, Ti, n_b, δ, nppc, seed) where {T}
+    LxT, LyT = g.L
+    Nx, Ny = g.n
+    Np = Int(nppc) * Nx * Ny
+    st = HybridStepper(g, model, CIC(), Np)
+    ps = ParticleSet{2,T}(Np)
+    rng = MersenneTwister(Int(seed))
+    load_uniform!(ps, rng, (zero(T), zero(T)), (LxT, LyT))
+    vth = sqrt(Ti)
+    load_maxwellian!(ps, rng, (zero(T), zero(T), zero(T)), (vth, vth, vth))
+
+    y1 = LyT / 4
+    y2 = 3 * LyT / 4
+    n0 = B0^2 / (2 * (Ti + T(model.closure.Te)))      # Harris peak from pressure balance
+    nprof(y) = sheet ? n_b + n0 * (sech((y - y1) / λ)^2 + sech((y - y2) / λ)^2) : one(T)
+    V = LxT * LyT
+    Yp = ps.x[2]
+    invNp = V / Np
+    @inbounds for p = 1:Np
+        ps.weight[p] = nprof(Yp[p]) * invNp           # deposits the absolute density n(y)
+    end
+
+    Bx = st.fields.B[1]
+    By = st.fields.B[2]
+    fill!(st.fields.B[3], zero(T))
+    xs = range(zero(T), LxT, length = Nx + 1)[1:Nx]
+    ys = range(zero(T), LyT, length = Ny + 1)[1:Ny]
+    kx = 2 * T(π) / LxT
+    sh2(y, y0) = sech((y - y0) / λ)^2
+    dsh2(y, y0) = (-2 / λ) * sech((y - y0) / λ)^2 * tanh((y - y0) / λ)      # ∂_y sech²
+    @inbounds for j = 1:Ny, i = 1:Nx
+        x = xs[i]
+        y = ys[j]
+        # divergence-free flux-function seed δψ=δ cos(kx x)[sech²₁−sech²₂]
+        Bx[i, j] = sheet ? B0 * (tanh((y - y1) / λ) - tanh((y - y2) / λ) - one(T)) : B0
+        Bx[i, j] += δ * cos(kx * x) * (dsh2(y, y1) - dsh2(y, y2))           # δB_x = ∂_yδψ
+        By[i, j] = δ * kx * sin(kx * x) * (sh2(y, y1) - sh2(y, y2))         # δB_y = −∂_xδψ
+    end
+    init!(st, ps)
+    return st, ps
+end
+
 """
     reconnection_growth(; sheet=true, λ=0.5, B0=1.0, Ti=0.25, Te=0.25, n_b=0.2, δ=0.05,
                           Nx=64, Ny=128, Lx=25.6, Ly=25.6, nppc=40, η=0.005,
                           dt=0.015, nsteps=400, NB=4, seed=1)
 
-Drive **collisionless magnetic reconnection** (the tearing mode of a Harris current
-sheet) in the 2-D hybrid model. A periodic double-Harris equilibrium is laid down,
+Drive the **tearing mode** of a Harris current sheet in the 2-D hybrid model with massless
+electrons, whose field lines only the resistivity `η` can break. A periodic double-Harris equilibrium is laid down,
 `B_x(y) = B₀[tanh((y−y₁)/λ) − tanh((y−y₂)/λ) − 1]` with sheets at `y₁=L_y/4, y₂=3L_y/4`,
 in pressure balance `n(y)(Tᵢ+Tₑ) + B_x²/2 = const` via the Harris density
 `n(y) = n_b + n₀[sech²((y−y₁)/λ)+sech²((y−y₂)/λ)]`, `n₀ = B₀²/(2(Tᵢ+Tₑ))` (deposited
@@ -241,9 +285,10 @@ through per-particle weights); the electron fluid carries the sheet current `J =
 A **divergence-free** flux-function seed `δψ = δ cos(kₓx)[sech²₁−sech²₂]` (`kₓ=2π/Lₓ`)
 perturbs both `δB_x=∂_yδψ` and `δB_y=−∂_xδψ`, launching the `m=1` tearing island.
 
-The reconnected flux is tracked as the **coherent `m=1` power** of `B_y`
-(`Σ_y |B̂_y(kₓ, y)|²` via `rfft` along x), which isolates the growing tearing mode from
-the broadband particle noise that dominates the total `B_y` energy. In the tearing-
+The mode is tracked as the **coherent `m=1` power** of `B_y`
+(`Σ_y |B̂_y(kₓ, y)|²` via `rfft` along x), which isolates it from the broadband particle
+noise that dominates the total `B_y` energy. This power also contains the ideal deformation of
+the sheet, so it does not measure the reconnected flux; validation case 32 does. In the tearing-
 unstable sheet this mode grows ~exponentially; with `sheet=false` (uniform `B_x=B₀`,
 no free energy) it stays flat — verified separation ~12×.
 
@@ -302,46 +347,19 @@ function reconnection_growth(;
         ),
     )
 
-    Te_model = TeT
-    model = HybridModel(IsothermalElectrons(Te_model); η = ηT)
-    Np = Int(nppc) * Int(Nx) * Int(Ny)
-    st = HybridStepper(g, model, CIC(), Np)
-    ps = ParticleSet{2,T}(Np)
-    rng = MersenneTwister(Int(seed))
-    load_uniform!(ps, rng, (zero(T), zero(T)), (LxT, LyT))
-    vth = sqrt(TiT)
-    load_maxwellian!(ps, rng, (zero(T), zero(T), zero(T)), (vth, vth, vth))
-
-    y1 = LyT / 4
-    y2 = 3 * LyT / 4
-    n0 = B0T^2 / (2 * (TiT + TeT))                    # Harris peak from pressure balance
-    nprof(y) = sheet ? nbT + n0 * (sech((y - y1) / λT)^2 + sech((y - y2) / λT)^2) : one(T)
-    V = LxT * LyT
-    Yp = ps.x[2]
-    invNp = V / Np
-    @inbounds for p = 1:Np
-        ps.weight[p] = nprof(Yp[p]) * invNp           # deposits the absolute density n(y)
-    end
-
-    Bx = st.fields.B[1]
+    st, ps = _harris_sheet(
+        g,
+        HybridModel(IsothermalElectrons(TeT); η = ηT);
+        sheet,
+        λ = λT,
+        B0 = B0T,
+        Ti = TiT,
+        n_b = nbT,
+        δ = δT,
+        nppc,
+        seed,
+    )
     By = st.fields.B[2]
-    fill!(st.fields.B[3], zero(T))
-    xs = range(zero(T), LxT, length = Int(Nx) + 1)[1:Int(Nx)]
-    ys = range(zero(T), LyT, length = Int(Ny) + 1)[1:Int(Ny)]
-    kx = 2 * T(π) / LxT
-    sh2(y, y0) = sech((y - y0) / λT)^2
-    dsh2(y, y0) = (-2 / λT) * sech((y - y0) / λT)^2 * tanh((y - y0) / λT)   # ∂_y sech²
-    @inbounds for j = 1:Int(Ny), i = 1:Int(Nx)
-        x = xs[i]
-        y = ys[j]
-        Bx[i, j] = sheet ? B0T * (tanh((y - y1) / λT) - tanh((y - y2) / λT) - one(T)) : B0T
-        if δT > 0
-            # divergence-free flux-function seed δψ=δ cos(kx x)[sech²₁−sech²₂]
-            Bx[i, j] += δT * cos(kx * x) * (dsh2(y, y1) - dsh2(y, y2))       # δB_x = ∂_yδψ
-            By[i, j] = δT * kx * sin(kx * x) * (sh2(y, y1) - sh2(y, y2))     # δB_y = −∂_xδψ
-        end
-    end
-    init!(st, ps)
 
     # coherent m=1 tearing amplitude: Σ_y |rfft_x(B_y)[2, y]|² (preallocated plan)
     plan = plan_rfft(By, 1)
@@ -367,7 +385,7 @@ function reconnection_growth(;
         m1_max = mmax,
         m1_0 = m0,
         growth = mmax / m0,
-        tearing_theory = sheet && (kx * λT < one(T)),
+        tearing_theory = sheet && (2 * T(π) / LxT * λT < one(T)),
         nsamples = ok,
     )
 end

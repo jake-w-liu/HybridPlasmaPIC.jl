@@ -1,4 +1,5 @@
-# Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 35 and 37.
+# Tests of the tools that the validation cases share, and of the runners of cases 29, 30, 32, 35
+# and 37.
 # The test of the plots, plots.jl, needs PlotlySupply and is run by hand.
 using Test
 
@@ -10,6 +11,7 @@ using Test
         "oblique_hall_history",
         "parallel_wave_history",
         "peak_frequency",
+        "reconnection_flux",
         "reference_provenance",
     )
         include("$name.jl")

@@ -1,0 +1,245 @@
+# The flux between the X and the O point of a current sheet, and what may change it.
+#
+# With Bx = ∂yA and By = -∂xA, Faraday's law reads ∂tA = -Ez up to a constant. The hybrid electrons
+# have an isotropic pressure, so Ohm's law with the electron inertial length de is
+#
+#     Ez - de² ∇²Ez = -(ue × B)z + η Jz .
+#
+# The field in the plane vanishes at the X and O points, which leaves Ez = η Jz + de² ∇²Ez there.
+# The flux Φ = A(X) - A(O) can therefore change only by
+#
+#     dΦ/dt = -η [Jz(X) - Jz(O)] - de² [∇²Ez(X) - ∇²Ez(O)] .
+#
+# Φ comes from the magnetic field alone, and the right side from the current and Ez.
+
+const _FLUX_REFINEMENT = 4 # Points of the fine mesh per cell
+
+# These limits were set before the first run.
+const _FLUX_LIMITS = (law = 0.1, ideal = 0.1, repeat = 0.2, energy = 0.1)
+
+struct _FluxMesh
+    kx::Vector{Float64}
+    ky::Vector{Float64}
+    lengths::NTuple{2,Float64}
+end
+
+function _FluxMesh(n, lengths)
+    # The highest wave of an even grid has no sign, so its derivative is dropped.
+    waves(count, length) =
+        [2pi * (2abs(m) == count ? 0 : m) / length for m in fftfreq(count, count)]
+    return _FluxMesh(waves(n[1], lengths[1]), waves(n[2], lengths[2]), Float64.(lengths))
+end
+
+# Values of a band-limited field on the fine mesh.
+function _flux_refine(spectrum)
+    n = size(spectrum)
+    fine = zeros(ComplexF64, _FLUX_REFINEMENT .* n)
+    place(m, count) = m <= count ÷ 2 ? m : m + (_FLUX_REFINEMENT - 1) * count
+    for j in axes(spectrum, 2), i in axes(spectrum, 1)
+        # The highest waves are left out. They carry no derivative either.
+        (2(i - 1) == n[1] || 2(j - 1) == n[2]) && continue
+        fine[place(i, n[1]), place(j, n[2])] = spectrum[i, j]
+    end
+    return real.(ifft!(fine)) .* _FLUX_REFINEMENT^2
+end
+
+# The vertex of the parabola through three points, as an offset in cells, and its value.
+function _flux_vertex(left, middle, right)
+    slope, curvature = (right - left) / 2, right - 2middle + left
+    iszero(curvature) && return 0.0, middle
+    offset = clamp(-slope / curvature, -1.0, 1.0)
+    return offset, middle + offset * (slope + offset * curvature / 2)
+end
+
+"""
+    _flux_points(mesh, Bx, By, Ez)
+
+Flux `Φ` of the lower sheet and the differences of `Jz` and `∇²Ez` between its X and O point. The
+sheet is a valley of `A` along x. Its highest point is the X point and its lowest the O point.
+"""
+function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
+    bx, by, ez = fft(Bx), fft(By), fft(Ez)
+    a, j, laplacian = similar(bx), similar(bx), similar(bx)
+    for q in eachindex(mesh.ky), p in eachindex(mesh.kx)
+        kx, ky = mesh.kx[p], mesh.ky[q]
+        square = kx^2 + ky^2
+        j[p, q] = im * (kx * by[p, q] - ky * bx[p, q])
+        a[p, q] = iszero(square) ? 0.0 : j[p, q] / square
+        laplacian[p, q] = -square * ez[p, q]
+    end
+    A, J, L = _flux_refine(a), _flux_refine(j), _flux_refine(laplacian)
+    nx, ny = size(A)
+    rows = 2:(ny÷2-1)
+    lowest = [rows[argmin(@view A[i, rows])] for i = 1:nx]
+    valley = [last(_flux_vertex(A[i, l-1], A[i, l], A[i, l+1])) for (i, l) in enumerate(lowest)]
+    function values(i)
+        l = lowest[i]
+        west, east = mod1(i - 1, nx), mod1(i + 1, nx)
+        dx, height = _flux_vertex(valley[west], valley[i], valley[east])
+        dy, _ = _flux_vertex(A[i, l-1], A[i, l], A[i, l+1])
+        # The slopes suffice, because the points lie within one cell of the fine mesh.
+        at(field) =
+            field[i, l] +
+            dx * (field[east, l] - field[west, l]) / 2 +
+            dy * (field[i, l+1] - field[i, l-1]) / 2
+        return height, at(J), at(L)
+    end
+    x, o = values(argmax(valley)), values(argmin(valley))
+    return (; flux = x[1] - o[1], current = x[2] - o[2], laplacian = x[3] - o[3])
+end
+
+function _flux_history(p)
+    grid = FourierGrid(p.cells, (12.8, 12.8))
+    model = HybridModel(IsothermalElectrons(0.25); η = p.eta, de2 = p.de^2)
+    state, particles = HybridPlasmaPIC._harris_sheet(
+        grid,
+        model;
+        sheet = true,
+        λ = 0.5,
+        B0 = 1.0,
+        Ti = 0.25,
+        n_b = 0.2,
+        δ = 0.1,
+        nppc = p.particles_per_cell,
+        seed = p.seed,
+    )
+    # The Runge-Kutta steps of the field are stable up to 2.8 over the fastest whistler, whose
+    # frequency is k kx B/n. The background density is 0.2, and noise may lower it to 0.1.
+    kx, ky = pi / grid.dx[1], pi / grid.dx[2]
+    subcycles = ceil(Int, p.dt * hypot(kx, ky) * kx / 0.1 / 2.8)
+    steps = round(Int, p.duration / p.dt)
+    steps * p.dt ≈ p.duration || error("the duration must be a whole number of steps")
+    mesh, cell = _FluxMesh(p.cells, grid.L), prod(grid.dx)
+    fields, rows = state.fields, NamedTuple[]
+    # Ohmic heat of the electrons. The ions feel the whole field here, so the resistive force
+    # also works on them, and the electrons get only the part of their own current.
+    heat() = p.eta * cell * sum(
+        sum(fields.J[c][I] * (fields.J[c][I] - fields.n[I] * fields.ui[c][I]) for c = 1:3) for
+        I in eachindex(fields.n)
+    )
+    function mode_power()
+        amplitude = fft(fields.B[2], 1)
+        return sum(abs2, @view amplitude[2, :])
+    end
+    resistive = inertial = ohmic = 0.0
+    old = _flux_points(mesh, fields.B[1], fields.B[2], fields.E[3])
+    old_heat = heat()
+    energies() =
+        energy_budget(particles, fields.B, fields.n, model.closure, grid; de2 = model.de2)
+    first_energy, first_power = energies(), mode_power()
+    push!(rows, (; time = 0.0, old..., resistive, inertial, ohmic, power_ratio = 1.0))
+    for step = 1:steps
+        step!(state, particles, p.dt; NB = subcycles)
+        new = _flux_points(mesh, fields.B[1], fields.B[2], fields.E[3])
+        new_heat = heat()
+        resistive -= p.eta * p.dt * (old.current + new.current) / 2
+        inertial -= p.de^2 * p.dt * (old.laplacian + new.laplacian) / 2
+        ohmic += p.dt * (old_heat + new_heat) / 2
+        old, old_heat = new, new_heat
+        power_ratio = mode_power() / first_power
+        push!(rows, (; time = step * p.dt, new..., resistive, inertial, ohmic, power_ratio))
+    end
+    return (; rows, first_energy, last_energy = energies(), subcycles)
+end
+
+function _flux_profiles()
+    base = (;
+        name = "resistive",
+        eta = 0.01,
+        de = 0.0,
+        cells = (64, 128),
+        particles_per_cell = 64,
+        dt = 0.01,
+        duration = 8.0,
+        seed = 1,
+    )
+    return (
+        base,
+        merge(base, (; name = "twice_resistive", eta = 0.02)),
+        merge(base, (; name = "ideal", eta = 0.0)),
+        merge(base, (; name = "inertial", eta = 0.0, de = 0.3)),
+        merge(base, (; name = "resistive_seed", seed = 2)),
+        merge(base, (; name = "resistive_particles", particles_per_cell = 128)),
+        merge(
+            base,
+            (; name = "resistive_cells", cells = (96, 192), particles_per_cell = 28, dt = 0.005),
+        ),
+    )
+end
+
+"""
+    _flux_law_rows(artifact_dir, id)
+
+Run the sheet with and without resistivity and electron inertia and return the rows of the checks.
+Histories are written as `<id>_flux_<name>.csv` and the totals as `<id>_flux_totals.csv`.
+"""
+function _flux_law_rows(artifact_dir, id)
+    limits, totals = _FLUX_LIMITS, NamedTuple[]
+    changes = Dict{String,Vector{Float64}}() # Change of the flux every 0.01
+    for p in _flux_profiles()
+        history = _flux_history(p)
+        path = joinpath(artifact_dir, "$(id)_flux_$(p.name).csv")
+        _write_csv(path, keys(first(history.rows)), history.rows)
+        opening, closing = first(history.rows), last(history.rows)
+        change = [row.flux - opening.flux for row in history.rows]
+        law_error = maximum(
+            abs(value - row.resistive - row.inertial) for (value, row) in zip(change, history.rows)
+        )
+        changes[p.name] = change[1:round(Int, 0.01 / p.dt):end]
+        gain(key) = getproperty(history.last_energy, key) - getproperty(history.first_energy, key)
+        push!(
+            totals,
+            (;
+                p.name,
+                p.eta,
+                p.de,
+                cells_x = p.cells[1],
+                cells_y = p.cells[2],
+                p.particles_per_cell,
+                p.dt,
+                p.seed,
+                history.subcycles,
+                opening_flux = opening.flux,
+                closing_flux = closing.flux,
+                largest_change = maximum(abs, change),
+                law_error,
+                closing.resistive,
+                closing.inertial,
+                closing.power_ratio,
+                magnetic = gain(:magnetic),
+                kinetic = gain(:kinetic),
+                electron_internal = gain(:electron_internal),
+                electron_inertia = gain(:electron_inertia),
+                closing.ohmic,
+                total = gain(:total),
+            ),
+        )
+        _write_csv(joinpath(artifact_dir, "$(id)_flux_totals.csv"), keys(first(totals)), totals)
+    end
+    total_of(name) = totals[findfirst(row -> row.name == name, totals)]
+    resistive = total_of("resistive")
+    rows = Tuple[]
+    # The errors are the largest ones of the whole history.
+    for row in totals
+        row.name == "ideal" && continue
+        error = row.law_error / row.largest_change
+        push!(rows, ("$(row.name)_flux_law", row.law_error, 0.0, "relative", error, limits.law))
+    end
+    for name in ("resistive_seed", "resistive_particles", "resistive_cells")
+        difference = maximum(abs, changes[name] - changes["resistive"])
+        error = difference / resistive.largest_change
+        push!(rows, ("$(name)_change", difference, 0.0, "relative", error, limits.repeat))
+    end
+    # Without resistivity and inertia the flux is frozen, whatever the waves do.
+    ideal = total_of("ideal").largest_change / resistive.largest_change
+    push!(rows, ("ideal_flux_is_frozen", ideal, 0.0, "absolute", ideal, limits.ideal))
+    # The energy that leaves the magnetic field must appear in the ions, in the pressure of the
+    # electrons and in their Ohmic heat. This balance does not hold with electron inertia, because
+    # the model keeps only the leading inertial term.
+    for row in totals
+        row.de > 0 && continue
+        error = abs(row.total + row.ohmic) / abs(resistive.magnetic)
+        push!(rows, ("$(row.name)_energy", row.total, -row.ohmic, "relative", error, limits.energy))
+    end
+    return rows
+end

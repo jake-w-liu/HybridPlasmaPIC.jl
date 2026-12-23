@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, weibel, oblique-damping, kinetic-damping, external, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, tools]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,7 @@ jobs:
             inputs.group == 'fluid-wave' && '["18_hybrid_ion_acoustic_dispersion","19_integrator_camcl_semiimplicit","20_empic_transverse_dispersion_2d","34_production_parallel_dispersion","35_production_oblique_hall"]' ||
             inputs.group == 'instability' && '["29_firehose_instability","30_ion_cyclotron_instability","31_weibel_instability","32_magnetic_reconnection","33_raycon_paper_validation"]' ||
             inputs.group == 'shock' && '["24_shock_driver_sweep_validation","25_leroy1982_perp_shock","26_hellinger2002_resolution"]' ||
+            inputs.group == 'reconnection' && '["32_magnetic_reconnection"]' ||
             inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
             inputs.group == 'oblique-damping' && '["36_production_oblique_kinetic_empic"]' ||
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||

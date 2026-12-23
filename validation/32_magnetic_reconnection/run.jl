@@ -1,16 +1,20 @@
 #!/usr/bin/env julia
 #
-# Phase-1 kinetic phenomenon: collisionless magnetic reconnection — the tearing mode
-# of a Harris current sheet, driven in the 2-D hybrid model. A periodic double-Harris
+# Magnetic reconnection: the tearing mode of a Harris current sheet, driven in the 2-D
+# hybrid model. Its field lines break only through resistivity or electron inertia, and
+# flux_law.jl compares the reconnected flux with both. A periodic double-Harris
 # equilibrium (B_x(y)=B0[tanh((y-y1)/λ)-tanh((y-y2)/λ)-1], pressure-balanced Harris
 # density carried by per-particle weights, sheet current carried by the electron fluid)
-# is perturbed with a divergence-free flux-function seed. The reconnected flux is the
-# coherent m=1 power of B_y (rfft along x), which isolates the growing tearing island
-# from broadband particle noise. Tearing-unstable when kx·λ<1 (Furth-Killeen-Rosenbluth
+# is perturbed with a divergence-free flux-function seed. The mode is followed by the
+# coherent m=1 power of B_y (rfft along x), which isolates it from broadband particle noise
+# but also contains the ideal deformation of the sheet. Tearing-unstable when kx·λ<1 (Furth-Killeen-Rosenbluth
 # 1963); with sheet=false (uniform B_x) there is no free energy and the mode stays flat.
 
 if !isdefined(@__MODULE__, :ValidationCase)
     include(joinpath(@__DIR__, "..", "common.jl"))
+end
+if !isdefined(@__MODULE__, :_flux_law_rows)
+    include("flux_law.jl")
 end
 using HybridPlasmaPIC
 
@@ -58,7 +62,7 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
         ),
     )
     _write_metric_csv(artifact, rows)
-    return _metric_rows_to_results(
+    modes = _metric_rows_to_results(
         id = id,
         category = "kinetic_instability",
         reference_kind = "analytic",
@@ -67,12 +71,26 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
         artifact = artifact,
         notes = "The Harris sheet must grow the coherent m=1 reconnecting field, the uniform-field control must stay flat, and the measured sheet/control separation must exceed 5x.",
     )
+
+    flux_rows = _flux_law_rows(artifact_dir, id)
+    flux_artifact = joinpath(artifact_dir, "$(id)_flux.csv")
+    _write_metric_csv(flux_artifact, flux_rows)
+    flux = _metric_rows_to_results(
+        id = id,
+        category = "reconnection",
+        reference_kind = "independent_analytic_law",
+        reference = "Ohm's law at the X and O points, where the field in the plane vanishes",
+        rows = flux_rows,
+        artifact = flux_artifact,
+        notes = "The flux comes from the magnetic field, its predicted change from the current and the electric field.",
+    )
+    return vcat(modes, flux)
 end
 
 VALIDATION_CASE = ValidationCase(
     id = "32_magnetic_reconnection",
     default = false,
-    description = "Collisionless magnetic reconnection (Harris-sheet tearing) on the 2-D hybrid engine (m=1 island grows; uniform control flat).",
+    description = "Harris-sheet reconnection on the 2-D hybrid engine: tearing mode, and reconnected flux from resistivity and electron inertia.",
     runner = case_32_magnetic_reconnection,
 )
 
