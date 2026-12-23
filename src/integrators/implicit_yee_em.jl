@@ -244,11 +244,7 @@ mutable struct _PyeeTrialNumbers{D}
     const factors::Vector{_DoubleDouble}
     const relativity::Union{Nothing,_CompatibleYeeRelativisticWork{_DoubleDouble}}
     const tensor::Union{Nothing,_CompatibleYeeTensorWork{D,_DoubleDouble}}
-    const orbits::Union{
-        Nothing,
-        _PyeeOrbitWork{_DoubleDouble},
-        _PyeeTensorOrbitWork{D,_DoubleDouble},
-    }
+    const orbits::Union{Nothing,_PyeeOrbitWork{_DoubleDouble},_PyeeTensorOrbitWork{D,_DoubleDouble}}
     const specular::Union{Nothing,_PyeePECSpecularWork{_DoubleDouble}}
     const nonuniform::Union{Nothing,_PyeeNonuniformWork{_DoubleDouble}}
 end

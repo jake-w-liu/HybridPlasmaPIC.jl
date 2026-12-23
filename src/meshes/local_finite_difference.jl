@@ -58,8 +58,7 @@ end
 
 _yee_difference_exact(a, I, axis, g, forward) =
     _yee_difference_of(_ExactNumber(), a, I, axis, g, forward)
-_yee_curl_exact(fields, I, c, g, electric) =
-    _yee_curl_of(_ExactNumber(), fields, I, c, g, electric)
+_yee_curl_exact(fields, I, c, g, electric) = _yee_curl_of(_ExactNumber(), fields, I, c, g, electric)
 
 # ---------------------------------------------------------------- row engine
 #

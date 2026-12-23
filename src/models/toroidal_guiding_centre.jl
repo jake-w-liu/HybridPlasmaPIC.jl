@@ -141,10 +141,8 @@ function _tgc_parallel(data, momentum, q, m)
 end
 
 # The operands of the orbit equations with their certified values.
-_tgc_prepare(cfg) = map(
-    _PreparedRational,
-    (; cfg.R0, cfg.a, cfg.toroidal_current, cfg.poloidal_strength, cfg.turn),
-)
+_tgc_prepare(cfg) =
+    map(_PreparedRational, (; cfg.R0, cfg.a, cfg.toroidal_current, cfg.poloidal_strength, cfg.turn))
 
 function _tgc_rate_formula(number::N, cfg, ::Type{T}, stored_x, stored_z, marker) where {N,T}
     x, z, one = number(stored_x), number(stored_z), number(1.0)
@@ -225,11 +223,9 @@ end
 
 function _tgc_flight(cfg, point::NTuple{3,T}, h, marker, q_kappa) where {T}
     x, z, turn = point
-    kick(y, k, fraction) = only(
-        _tah_settle(T, "tokamak guiding-centre coordinate") do number
-            (number(y) + number(h) * number(k) / number(fraction),)
-        end,
-    )
+    kick(y, k, fraction) = only(_tah_settle(T, "tokamak guiding-centre coordinate") do number
+        (number(y) + number(h) * number(k) / number(fraction),)
+    end)
     rate(a, b) = _tgc_rate(cfg, T, a, b, marker)
     first = rate(x, z)
     second = rate(kick(x, first[1], 2.0), kick(z, first[2], 2.0))

@@ -463,8 +463,7 @@ function _electron_conduction_budget(st, density, closure, g::FourierGrid{D,T}) 
                              all(iszero, st.fields.pe) ? :cold : :positive,
             entropy_rate = volume * budget.entropy,
             entropy_target = volume * budget.entropy_target,
-            entropy_chain_defect = volume *
-                                   (budget.entropy_adjoint_target - budget.entropy_target),
+            entropy_chain_defect = volume * (budget.entropy_adjoint_target - budget.entropy_target),
             entropy_adjoint_defect = volume * (budget.entropy - budget.entropy_adjoint_target),
             max_constitutive_cap_fraction_squared = budget.max_constitutive_cap_fraction_squared,
             max_prepared_cap_fraction_squared = budget.max_prepared_cap_fraction_squared,

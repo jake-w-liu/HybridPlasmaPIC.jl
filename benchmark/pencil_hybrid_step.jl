@@ -41,7 +41,8 @@ function ions(comm)
 end
 
 # Waves of the magnetic field without divergence, and of the pressure.
-wave(c, I) = c == 1 ? 0.5 + sinpi(2 * (I[2] - 1) / N[2]) / 8 :
+wave(c, I) =
+    c == 1 ? 0.5 + sinpi(2 * (I[2] - 1) / N[2]) / 8 :
     c == 2 ? cospi(2 * (I[3] - 1) / N[3]) / 8 : 0.5 + sinpi(2 * (I[1] - 1) / N[1]) / 8
 heat(I) = 0.3 + sinpi(2 * (I[1] - 1) / N[1]) / 16 + cospi(2 * (I[2] - 1) / N[2]) / 16
 

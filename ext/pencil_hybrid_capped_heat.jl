@@ -179,8 +179,7 @@ function _pencil_prepare_capped_conduction(model, p, B, scratch, heat::_PencilCa
     # direction. That flux counts for the cap and has no divergence.
     units = ntuple(Val(6)) do c
         if heat.channels[c] && !iszero(largest[c])
-            flux_unit *
-            _pencil_capped_divergence!(flux[c], scratch, heat, c, largest[c], g, context)
+            flux_unit * _pencil_capped_divergence!(flux[c], scratch, heat, c, largest[c], g, context)
         else
             fill!(flux[c], zero(T))
             zero(_PencilPressureQ)

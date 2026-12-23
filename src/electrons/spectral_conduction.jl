@@ -303,8 +303,7 @@ function _limited_flux_logarithm(closure, gradient, pressure, density, conductiv
         size = log2(Float64(pressure[I]))
         temperature = size - log2(Float64(density[I]))
         growth = reference === nothing ? 0.0 : 5 * (temperature - offset) / 2
-        largest =
-            max(largest, min(classical + log2(slope) + growth, cap + size + temperature / 2))
+        largest = max(largest, min(classical + log2(slope) + growth, cap + size + temperature / 2))
     end
     return largest
 end
@@ -590,7 +589,8 @@ function _conduction_budget(closure, pressure::Array{T,D}, density, B, g) where 
     end
     inverse = _conduction_storage(g, closure)
     inverse_unit = _quotient_gradient!(inverse, density, pressure, map(inv, reverse(extrema)), g)
-    adjoint = inverse_unit === nothing ? zeroQ :
+    adjoint =
+        inverse_unit === nothing ? zeroQ :
         inverse_unit * flux_unit * products(rows(inverse), rows(work))
     return (;
         total,

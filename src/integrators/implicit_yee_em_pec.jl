@@ -116,8 +116,7 @@ function _pyee_cavity_deposit!(out, geometry, x, charge)
 end
 
 _pyee_cavity_geometry(w, st) = _pyee_cavity_geometry(w, st.g, st.shape)
-_pyee_cavity_geometry(w, ::NonuniformYeeGrid, shape) =
-    (w.nonuniform::_PyeeNonuniformWork).geometry
+_pyee_cavity_geometry(w, ::NonuniformYeeGrid, shape) = (w.nonuniform::_PyeeNonuniformWork).geometry
 function _pyee_cavity_geometry(w, g::YeeGrid{1}, shape)
     Q = _pyee_number(w)
     return (dx = Q(g.dx[1]), width = Q(shape.half_width), cells = g.n[1], length = Q(g.L[1]))

@@ -178,9 +178,7 @@ end
     b1, b2, b3 = map(Float64, B)
     limit = Float64(minimum_B)^2
     # The roundings of both sides stay below eight units in the last place together.
-    limit >= floatmin(Float64) &&
-        b1^2 + b2^2 + b3^2 > limit * (1 + 8 * eps(Float64)) &&
-        return true
+    limit >= floatmin(Float64) && b1^2 + b2^2 + b3^2 > limit * (1 + 8 * eps(Float64)) && return true
     Q = _exact_rational
     return sum(b -> Q(b)^2, B) >= Q(minimum_B)^2
 end
@@ -249,14 +247,8 @@ function _gyrotropic_force!(f::HybridFields{D,T}, B, perp, parallel, g) where {D
     nearest = _boris_accuracy_mode()
     for c = 1:3
         for I in eachindex(perp)
-            stress = _gyrotropic_stress_row(
-                perp[I],
-                parallel[I],
-                _cell_values(B, I),
-                c,
-                Val(D),
-                nearest,
-            )
+            stress =
+                _gyrotropic_stress_row(perp[I], parallel[I], _cell_values(B, I), c, Val(D), nearest)
             foreach((a, value) -> a[I] = value, row, stress)
         end
         divergence!(f.pforce[c], row, g)

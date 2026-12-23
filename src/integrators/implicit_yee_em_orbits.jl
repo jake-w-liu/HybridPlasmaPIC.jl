@@ -585,10 +585,8 @@ function _pyee_replay_accepted_trial!(
         continuity = false,
     )
     # A solve that had to repeat its trials in exact numbers reports their first residual.
-    matches(exact) = isequal(
-        maximum(_pyee_residual!(w.residual, st, w.z; exact)),
-        report.initial_residual,
-    )
+    matches(exact) =
+        isequal(maximum(_pyee_residual!(w.residual, st, w.z; exact)), report.initial_residual)
     matches(false) ||
         matches(true) ||
         throw(ArgumentError("compatible Yee initial residual differs on replay"))

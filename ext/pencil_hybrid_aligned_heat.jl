@@ -111,7 +111,8 @@ function _pencil_aligned_flux_cells!(flux, magnetic, heat)
         gradient = ntuple(d -> flux[d][I], Val(3))
         for d = 1:3
             flux[d][I] = _pencil_represented(T, nearest, _PENCIL_ALIGNED_RANGE) do number
-                along = HybridPlasmaPIC._formula_dot(number, direction, gradient) /
+                along =
+                    HybridPlasmaPIC._formula_dot(number, direction, gradient) /
                     HybridPlasmaPIC._formula_dot(number, direction, direction)
                 number(across) * number(gradient[d]) +
                 number(direction[d]) * number(difference) * along

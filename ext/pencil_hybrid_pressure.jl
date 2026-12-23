@@ -440,8 +440,7 @@ end
 # The value of a formula rounded once, which must be finite and may only vanish exactly.
 @inline function _pencil_represented(formula::F, ::Type{T}, nearest, message) where {F,T}
     value = HybridPlasmaPIC._round_once(formula, T, nearest)
-    isfinite(value) &&
-        (!iszero(value) || iszero(formula(HybridPlasmaPIC._ExactNumber()))) ||
+    isfinite(value) && (!iszero(value) || iszero(formula(HybridPlasmaPIC._ExactNumber()))) ||
         throw(ArgumentError(message))
     return value
 end
@@ -546,14 +545,15 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
             flow = ue,
             gradient = map(parent, f.gradp),
         )
-        sources = !w.resistive ? nothing :
+        sources =
+            !w.resistive ? nothing :
             (
-            η = model.η,
-            current = map(parent, f.J),
-            force = map(parent, _pencil_hybrid_force(f)),
-            magnetic = map(parent, B),
-            magnetic_rate = map(parent, outB),
-        )
+                η = model.η,
+                current = map(parent, f.J),
+                force = map(parent, _pencil_hybrid_force(f)),
+                magnetic = map(parent, B),
+                magnetic_rate = map(parent, outB),
+            )
         sums = _pencil_pressure_rates!(parent(outp), cells, gamma, heat, sources)
         Q = HybridPlasmaPIC._exact_rational
         volume, internal = prod(Q, g.dx), gamma - 1
@@ -563,8 +563,7 @@ function _pencil_hybrid_coupled_rhs!(w::_PencilHybridPressure, model, outB, B, o
         removed = heat === nothing ? zero(_PencilPressureQ) : heat.removed
         # The sum of the rates before each was rounded.
         exact_rate =
-            gamma * sums.pressure_work - sums.advection +
-            internal * (projected + sums.joule_work)
+            gamma * sums.pressure_work - sums.advection + internal * (projected + sums.joule_work)
         rounding = sums.rate_work - exact_rate
         thermal = (work..., volume * projected, volume * removed, volume * rounding / internal)
         w.history_type === _PencilConductingHistory && return thermal
@@ -583,7 +582,8 @@ function _pencil_pressure_rates!(out::AbstractArray{T}, cells, gamma, heat, sour
     ratio = Prepared(gamma)
     # The rate by conduction is the sum of each source times its factor, less the mean.
     diffusion = heat === nothing ? nothing : (map(Prepared, heat.factors), Prepared(heat.mean))
-    heating = sources === nothing ? nothing :
+    heating =
+        sources === nothing ? nothing :
         Prepared((gamma - 1) * HybridPlasmaPIC._exact_rational(sources.η))
     compressed, advected, stored, squares, induced = Sum(), Sum(), Sum(), Sum(), Sum()
     at(field, I) = ntuple(c -> field[c][I], Val(3))
@@ -855,8 +855,7 @@ function _pencil_conduction_decay(model, density)
     closure = model.physics.closure
     directional = model._pressure.directional
     gain = if directional === nothing
-        Q(_pencil_scalar_conductivity(closure)) *
-        HybridPlasmaPIC._conduction_laplacian_gain(model.g)
+        Q(_pencil_scalar_conductivity(closure)) * HybridPlasmaPIC._conduction_laplacian_gain(model.g)
     elseif directional isa Union{_PencilAlignedHeat,_PencilCappedHeat}
         directional.bound
     else
