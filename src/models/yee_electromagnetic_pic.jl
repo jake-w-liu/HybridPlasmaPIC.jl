@@ -2298,7 +2298,7 @@ function _ye_plate_transfer!(
         before = Q(electric[i])
         if !iszero(impulse)
             electric[i] = _yee_source_row_exact(before, work.candidate, i, T)
-            net[i] += Q(impulse)
+            net === nothing || (net[i] += Q(impulse))
         end
         after = Q(electric[i])
         midpoint_sum = before + after
