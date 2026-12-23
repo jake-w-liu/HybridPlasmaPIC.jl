@@ -853,10 +853,12 @@ records which capabilities have test and CI evidence, and the
 - Models that round each formula once are faster, because they use exact fractions only where a
   rounding is uncertain. A step of the implicit hybrid is 25 times faster. A step of the
   distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the electrons.
-  The hybrid model of the solid torus is 4 times faster, and slab gyrokinetics is 6 times faster
-  because its gather no longer allocates memory for each marker. The quasineutral inertial hybrid
-  is 6 times faster and the toroidal guiding centre 9 times. The implicit, distributed, slab,
-  quasineutral and guiding-centre models gave the same bits before and after.
+  The hybrid model of the solid torus is about 100 times faster and its electrostatic model
+  14 times. Slab gyrokinetics is 6 times faster because its gather no longer allocates memory for
+  each marker. The quasineutral inertial hybrid is 6 times faster, the toroidal guiding centre
+  9 times, the implicit Yee model 30 times, adaptive Yee particles 2.7 times and the static
+  composite model 1.9 times. All of them except the solid torus gave the same bits before and
+  after. Checkpoints of the solid-torus models from earlier versions are refused.
   [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 - A step of `AdaptiveYeeHybridPIC` is 9 times faster on 8 cells, 30 times faster with a refined
