@@ -74,7 +74,8 @@ function ohm(g, n, u, B, pe, m)
 end
 
 # Rate of change of the field. The boundary terms pull it to B0 at the inflow and, if `down`
-# gives a strength and a value, to that value at x = 0.
+# gives a strength and a value, to that value at x = 0. A third value of `down` is the electron
+# pressure there.
 function field_rate(g, u, B, m; down = nothing)
     if g.dimensions == 3
         E = map((a, j) -> m.η .* j .- a, cross_product(u, B), curl_of(g, B))
@@ -94,7 +95,7 @@ end
 # Advection, compression, Ohmic heat and conduction of the electron pressure.
 function pressure_rate(g, u, B, pe, m)
     slope(a) = along(g.D[1], a, 1)
-    heat = (m.γe - 1) * m.η .* slope(B[3]) .^ 2 .+ m.η .* along(g.second, pe, 1)
+    heat = (m.γe - 1) * m.η .* slope(B[3]) .^ 2 .+ get(m, :κe, m.η) .* along(g.second, pe, 1)
     return heat .- u[1] .* slope(pe) .- m.γe .* pe .* slope(u[1])
 end
 
@@ -127,6 +128,7 @@ function advanced(g, ps, B, pe, m, dt, NB; solve = runge_kutta, energy = false, 
         pe = only(solve(pe -> (pressure_rate(g, u, B, only(pe), m),), (pe,), dt / NB))
         pe = max.(pe, m.nfloor * m.Te)
         pe[[1, end], :, :] = given[[1, end], :, :]
+        down === nothing || length(down) < 3 || (pe[1, :, :] .= down[3])
     end
     for _ = 1:(energy ? 0 : NB)
         B = solve(B -> field_rate(g, u, B, m; down), B, dt / NB)

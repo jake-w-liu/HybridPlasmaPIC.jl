@@ -37,12 +37,15 @@ end
     @test sh.n == n
 end
 
-@testset "The electron energy equation replaces the power law" begin
-    g, sh, ps = ready(Float64, 1; closure = :energy)
+# Without `κe` the heat diffuses like the magnetic field.
+@testset "The electron energy equation replaces the power law ($options)" for options in
+                                                                              ((;), (; κe = 0.03))
+    g, sh, ps = ready(Float64, 1; closure = :energy, options...)
     sh.pe[2:4] .= 0
     before = state(g, sh)
     take_step!(sh, ps, 0.25; NB = 1)
-    expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 1; energy = true)
+    parameters = (; PARAMETERS..., options...)
+    expected = advanced(g, ps, before.B, before.pe, parameters, 0.25, 1; energy = true)
     check_state(g, sh, expected)
     @test any(==(0.9 * 0.3), sh.pe) # the floor
     @test !(sh.pe ≈ 0.3 .* sh.n .^ 1.5)
@@ -50,11 +53,12 @@ end
 
 const CLOSURES = (:polytropic, :energy)
 
-@testset "Lost ions return from one of two baths ($closure)" for closure in CLOSURES
+@testset "Lost ions return from one of two baths ($closure, $pressure)" for closure in CLOSURES,
+    pressure in ((;), (; pe_down = 2.5))
     g, sh, ps = ready(Float64, 1; closure)
     before = state(g, sh)
     rows = moved(g, ps, before, 0.25)
-    bath = (V1 = 2.0, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3.0, p_up = 0.5)
+    bath = (; V1 = 2.0, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3.0, p_up = 0.5, pressure...)
     # The same random numbers give the bath and the velocity of every returned ion.
     rng, sides = Xoshiro(5), Bool[]
     rows = map(rows) do row
@@ -69,7 +73,7 @@ const CLOSURES = (:polytropic, :energy)
     @test any(sides) && !all(sides)
     @test step_leroy_shock!(sh, ps, 0.25; bc = LeroyBoundary(Xoshiro(5); bath...)) === sh
     check_particles(ps, rows)
-    energy, down = closure === :energy, (0.5, 3.0)
+    energy, down = closure === :energy, (0.5, 3.0, pressure...)
     expected = advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 2; energy, down)
     check_state(g, sh, expected)
 end
@@ -166,7 +170,8 @@ end
             count,
         )
     _, idle, pair = ready(Float64, 1; count = 2)
-    bath(p_up) = LeroyBoundary(Xoshiro(1); V1 = 1, vthi = 1, V2 = 1, vth2 = 1, B_down = 1, p_up)
+    bath(p_up; options...) =
+        LeroyBoundary(Xoshiro(1); V1 = 1, vthi = 1, V2 = 1, vth2 = 1, B_down = 1, p_up, options...)
     injector(; options...) =
         () -> ShockInjector(Xoshiro(1); drift = 1, vthi = 1, weight = 1, options...)
     check_inputs(
@@ -177,6 +182,7 @@ end
         "ny must be a positive integer" => () -> PerpShock3D(3, 0, 1, 1.0, 1.0, 1.0),
         "nz must be a positive integer" => () -> PerpShock3D(3, 1, 0, 1.0, 1.0, 1.0),
         "closure must be :polytropic or :energy" => build(1; closure = :isothermal),
+        "κe must be finite and non-negative" => build(1; κe = -1),
         "n0 must be finite and non-negative" => weight(1, -1, (1,), 1),
         "Lx must be finite and positive" => weight(1, 1, (0,), 1),
         "N must be a positive integer" => weight(1, 1, (1,), 0),
@@ -197,6 +203,7 @@ end
         "first_id must be ≥ 1" => injector(; first_id = 0),
         "p_up must be in [0,1]" => () -> bath(-0.1),
         "p_up must be in [0,1]" => () -> bath(1.1),
+        "pe_down must be finite and non-negative" => () -> bath(1; pe_down = -1),
         "step_leroy_shock! requires finite dt" =>
             () -> step_leroy_shock!(idle, pair, NaN; bc = bath(1)),
     )

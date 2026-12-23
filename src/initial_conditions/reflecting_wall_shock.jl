@@ -48,15 +48,17 @@ mutable struct PerpShock{T}
     k4::Vector{T}
     tmp::Vector{T}
     closure::Symbol              # electron closure: :polytropic (pe=Te·n^γe) or :energy (Leroy eq 6)
+    κe::T                        # electron heat diffusivity of the :energy closure
 end
 
 """
-    PerpShock(N, Lx; Te, γe, η, τ, B0, nfloor)
+    PerpShock(N, Lx; Te, γe, η, τ, B0, nfloor, closure=:polytropic, κe=η)
 
 Allocate a 1D perpendicular hybrid-shock field state on `N` SBP nodes over
 `[0, Lx]`. `Te`/`γe` set the electron closure `p_e = Te·n^{γe}` (n0=1); `η` is
 the resistive/numerical dissipation; `τ` the inflow SAT strength (≈ inflow
-speed); `B0` the upstream field.
+speed); `B0` the upstream field. With `closure=:energy` the electron pressure
+follows its energy equation with Ohmic heating and the heat diffusivity `κe`.
 """
 function PerpShock(
     N::Integer,
@@ -68,6 +70,7 @@ function PerpShock(
     B0 = 1.0,
     nfloor = 1e-6,
     closure::Symbol = :polytropic,
+    κe = η,
 ) where {T<:AbstractFloat}
     LxT = _require_finite_positive_real("Lx", Lx, T)
     TeT = _require_finite_nonnegative_real("Te", Te, T)
@@ -76,6 +79,7 @@ function PerpShock(
     τT = _require_finite_real("τ", τ, T)
     B0T = _require_finite_real("B0", B0, T)
     nfloorT = _require_finite_positive_real("nfloor", nfloor, T)
+    κeT = _require_finite_nonnegative_real("κe", κe, T)
     (closure === :polytropic || closure === :energy) ||
         throw(ArgumentError("closure must be :polytropic or :energy, got :$closure"))
     s = SBP1D(N, LxT)
@@ -111,6 +115,7 @@ function PerpShock(
         z(),
         z(),
         closure,
+        κeT,
     )
 end
 
@@ -460,16 +465,15 @@ function _pe_energy_rhs!(dpe::Vector{T}, pe::Vector{T}, sh::PerpShock{T}, γe::T
     sbp_deriv!(sh.DF, pe, sh.s)                                   # ∂x pe (per stage)
     _d2narrow!(sh.Dpe, pe, sh.s.dx)                              # ∂² pe (electron heat conduction)
     # advection − compression + Ohmic heating + resistive-scale heat conduction.
-    # The η∂²pe term is electron heat diffusion at the collisional (resistive) scale;
+    # The κe∂²pe term is electron heat diffusion, by default at the resistive scale;
     # it also damps the 2Δx advection mode that bare SBP central differencing leaves
     # undamped (without it pe develops grid-scale spikes/undershoots). Leroy's eq 6
-    # omits conduction, so this is the one numerically-required addition — kept at the
-    # same η as the field so it is the minimal resistive-scale regularisation.
-    @. dpe = -sh.ux * sh.DF - γe * pe * sh.d2 + sh.Fb + sh.η * sh.Dpe
+    # omits conduction, so a run of his case sets a κe well below its large η.
+    @. dpe = -sh.ux * sh.DF - γe * pe * sh.d2 + sh.Fb + sh.κe * sh.Dpe
     return dpe
 end
 
-function _rk4_pe_energy!(sh::PerpShock{T}, h::T) where {T}
+function _rk4_pe_energy!(sh::PerpShock{T}, h::T, pe_down = nothing) where {T}
     N = sh.s.n
     γe = sh.γe
     sbp_deriv!(sh.DBz, sh.Bz, sh.s)                               # ∂x Bz  (= −Jy)
@@ -488,13 +492,14 @@ function _rk4_pe_energy!(sh::PerpShock{T}, h::T) where {T}
     @inbounds for i = 1:N
         pe[i] < pf && (pe[i] = pf)
     end
-    pe[1] = _polytropic_unreferenced_pressure(T, sh.n[1], sh.Te, γe)                                    # downstream-reservoir BC
-    pe[N] = _polytropic_unreferenced_pressure(T, sh.n[N], sh.Te, γe)                                    # upstream-inflow BC
+    # Downstream reservoir and upstream inflow.
+    pe[1] = something(pe_down, _polytropic_unreferenced_pressure(T, sh.n[1], sh.Te, γe))
+    pe[N] = _polytropic_unreferenced_pressure(T, sh.n[N], sh.Te, γe)
     return sh
 end
 
 """
-    LeroyBoundary(rng; V1, vthi, V2, vth2, B_down, p_up, τ_down=V2)
+    LeroyBoundary(rng; V1, vthi, V2, vth2, B_down, p_up, τ_down=V2, pe_down=nothing)
 
 Two-ended flux boundary for [`step_leroy_shock!`]. Ions are conserved: each ion
 leaving the domain is reinserted — with probability `p_up` as fresh upstream
@@ -502,7 +507,8 @@ inflow at x=Lx (drift −V1, thermal `vthi`), otherwise as a downstream-reservoi
 ion at x=0 (into the box, thermal `vth2`). `p_up = V2/flux_per_density(V2, vth2)`
 makes the net upstream inflow equal the downstream outflow n₁V₁ = n₂V₂ in steady
 state. `B_down` is the downstream field BC; `τ_down` the downstream field-SAT
-strength.
+strength. `pe_down` is the electron pressure of the downstream reservoir with the
+`:energy` closure; without it the reservoir follows the power law `Te·n^γe`.
 """
 mutable struct LeroyBoundary{T,R}
     V1::T
@@ -513,6 +519,7 @@ mutable struct LeroyBoundary{T,R}
     τ_down::T
     p_up::T
     rng::R
+    pe_down::Union{Nothing,T}
 end
 function LeroyBoundary(
     rng::R;
@@ -523,10 +530,23 @@ function LeroyBoundary(
     B_down::Real,
     p_up::Real,
     τ_down::Real = V2,
+    pe_down::Union{Nothing,Real} = nothing,
 ) where {R}
     T = float(promote_type(typeof(V1), typeof(V2), typeof(B_down)))
     (0 <= p_up <= 1) || throw(ArgumentError("p_up must be in [0,1], got $p_up"))
-    return LeroyBoundary{T,R}(T(V1), T(vthi), T(V2), T(vth2), T(B_down), T(τ_down), T(p_up), rng)
+    pressure =
+        pe_down === nothing ? nothing : _require_finite_nonnegative_real("pe_down", pe_down, T)
+    return LeroyBoundary{T,R}(
+        T(V1),
+        T(vthi),
+        T(V2),
+        T(vth2),
+        T(B_down),
+        T(τ_down),
+        T(p_up),
+        rng,
+        pressure,
+    )
 end
 
 """
@@ -604,7 +624,7 @@ function step_leroy_shock!(
     energy = sh.closure === :energy
     for _ = 1:NB
         _rk4_bz_leroy!(sh, hb, bc.B_down, bc.τ_down)
-        energy && _rk4_pe_energy!(sh, hb)
+        energy && _rk4_pe_energy!(sh, hb, bc.pe_down)
     end
     # 5. recompute E
     compute_E!(sh)
