@@ -542,3 +542,24 @@ The interface campaign exercises fixed plate bias and a dielectric change.
 Continuous electrode and material profiles, particle wall events, EM coupling,
 subcycling and distributed or GPU execution remain outside this solver's scope.
 See [the support matrix](OPENCODE_SUPPORT_MATRIX.md) for status.
+
+## Package gates
+
+Record of P23 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers static and adaptive composite electrostatics on one CPU process, with
+grounded, insulated and [periodic](PERIODIC_ADAPTIVE_COMPOSITE_ELECTROSTATIC.md)
+walls, electrodes and dielectrics. Several ranks and adaptive electromagnetic or
+hybrid models belong to P24.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, clouds, boundary exchanges, work, precision and limits are in this guide and in the periodic one. |
+| G2 architecture | pass | One mesh, one cloud and one constrained field solve serve all walls and materials. |
+| G3 discriminators | pending | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51377756774/job/158739167564) in the mesh, the clouds and the field solve: 49 of 60 noticed. The others widen a search, remove a repeated check or add a duplicate that is removed later. The faults in the time step must be read. |
+| G4 independent result | pass | Tests compare the motion with the exact solution of the discrete equations for every wall. The [charged dielectric interface](#charged-dielectric-interface) reaches second order in space and time, with plate, material and mesh work. |
+| G5 failure | pass | `test/models/adaptive_composite_adaptation.jl` checks that a failed step or regrid changes nothing. |
+| G6 persistence | pass | Restarts across regrids, voltage programs and material changes are exact, and damaged files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | not applicable | This model is serial. Several ranks belong to P24. |
+| G9 resources and review | pending | COMPOSITE-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) covers the static model. Steps and regrids of the adaptive model are being measured. |
+| G10 documentation | pass | This guide, the periodic guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
