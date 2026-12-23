@@ -105,7 +105,8 @@ _leroy_deviation(v) = sqrt(sum(abs2, v .- _leroy_mean(v)) / (length(v) - 1))
 
 # Mean over time and seeds, its standard error from the seeds, and the mean rms in time.
 function _leroy_average(; seeds = 1:8, options...)
-    histories = [_leroy_history(; seed, options...) for seed in seeds]
+    # The seeds are independent runs and take one thread each.
+    histories = fetch.([Threads.@spawn _leroy_history(; seed, options...) for seed in seeds])
     return ntuple(3) do k
         means = [_leroy_mean(getindex.(h, k)) for h in histories]
         spread = [_leroy_deviation(getindex.(h, k)) for h in histories]
@@ -136,6 +137,14 @@ function _leroy_published_rows(artifact_dir)
             push!(record, (run, name, q.value, q.error, q.rms))
             println(rpad(run, 24), rpad(name, 20), q)
         end
+        println(rpad(run, 24), "largest memory so far ", Sys.maxrss() ÷ 10^6, " MB")
+        flush(stdout)
+        # Every finished run is kept, whatever happens to the next one.
+        _write_csv(
+            joinpath(artifact_dir, "25_leroy1982_averages.csv"),
+            ("run", "quantity", "mean", "standard_error", "rms_in_time"),
+            record,
+        )
         return average
     end
     gate(name, value, published, limit) =
@@ -174,11 +183,6 @@ function _leroy_published_rows(artifact_dir)
         joinpath(artifact_dir, "25_leroy1982_time_histories.csv"),
         ("time_Omega_ci", _LEROY_NAMES...),
         ((t / 10, values...) for (t, values) in zip(_LEROY_SAMPLES, history)),
-    )
-    _write_csv(
-        joinpath(artifact_dir, "25_leroy1982_averages.csv"),
-        ("run", "quantity", "mean", "standard_error", "rms_in_time"),
-        record,
     )
     return rows
 end

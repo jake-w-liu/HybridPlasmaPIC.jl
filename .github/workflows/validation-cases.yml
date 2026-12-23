@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,7 @@ jobs:
             inputs.group == 'instability' && '["29_firehose_instability","30_ion_cyclotron_instability","31_weibel_instability","32_magnetic_reconnection","33_raycon_paper_validation"]' ||
             inputs.group == 'shock' && '["24_shock_driver_sweep_validation","25_leroy1982_perp_shock","26_hellinger2002_resolution"]' ||
             inputs.group == 'reconnection' && '["32_magnetic_reconnection"]' ||
+            inputs.group == 'published-shock' && '["25_leroy1982_perp_shock"]' ||
             inputs.group == 'external-shock' && '["28_hybridvpic_perp_shock"]' ||
             inputs.group == 'external-pic' && '["40_warpx_plasma_slab"]' ||
             inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
@@ -50,8 +51,8 @@ jobs:
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
             '["27_nhds_dispersion_comparison","39_production_mobile_whistler","28_hybridvpic_perp_shock"]') }}
     env:
-      # Cases 36 and 40 run their independent single-threaded profiles side by side.
-      JULIA_NUM_THREADS: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '40_')) && 'auto' || '1' }}
+      # Cases 25, 36 and 40 run their independent single-threaded profiles side by side.
+      JULIA_NUM_THREADS: ${{ (startsWith(matrix.case, '25_') || startsWith(matrix.case, '36_') || startsWith(matrix.case, '40_')) && 'auto' || '1' }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
@@ -97,7 +98,12 @@ jobs:
           set -euo pipefail
           script=run.jl
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
-          julia --project=validation "validation/$CASE/$script" \
+          # A runner without free memory loses its connection and its log. This limit stops only
+          # the case instead. The sudo of the runner drops the environment, so pass it on.
+          mapfile -d '' -t environment < <(env -0)
+          sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+            -p MemoryMax=14G -p MemorySwapMax=0 -- env -i "${environment[@]}" \
+            julia --project=validation "validation/$CASE/$script" \
             --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
       - name: Retain histories, receipts and build logs
         if: always()
