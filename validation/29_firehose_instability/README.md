@@ -40,7 +40,14 @@ the distribution `F(v)` along the field, `R = T_⊥/T_∥` and massless electron
 
 The ions start on a lattice with evenly spaced velocities along the field, Gaussian weights and
 four opposite directions across it. This start has no particle noise, and its beams come back into
-phase only after the run. One wave of amplitude `1e-8` is seeded in the magnetic field.
+phase only after the run. One wave of amplitude `1e-9` is seeded in the magnetic field.
+
+The first run used 16 beams per thermal speed and a seed of `1e-8`. Its rates met every limit, but
+the density failed in two runs. The density must stay uniform within `1e-6`, because
+the linear equation assumes it. Waves near the mesh limit see the beams as separate streams and
+amplify rounding noise. The linear equation of these beams predicts a factor of 3e10 for
+`wave_k0.9`, where the density was off by 2.6e-4, and 1e6 with twice as many beams.
+The runs now use 32 beams per thermal speed and the weaker seed, with unchanged limits.
 
 | Wave | `vth_∥`, `vth_⊥` | `k` | Kinetic `ω` | Kinetic `γ` | Fluid `γ` |
 |---|---|---:|---:|---:|---:|

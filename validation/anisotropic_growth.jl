@@ -71,6 +71,8 @@ end
 # Equal steps in the velocity along the field with Gaussian weights, and four opposite directions
 # across it. The linear wave depends on the velocities across the field only through their mean
 # square. The beams come back into phase after the time 2pi/(k dv), which must exceed the run.
+# Waves near the mesh limit come back earlier, see the beams as separate streams and amplify the
+# rounding noise of the density. More beams weaken this growth.
 function _anisotropic_particles(grid, vpar, vperp, positions, beams_per_width)
     velocities = vpar .* ((-6*beams_per_width):(6*beams_per_width)) ./ beams_per_width
     shares = exp.(-(velocities ./ vpar) .^ 2 ./ 2)
@@ -132,9 +134,9 @@ function _anisotropic_profiles(waves; refined)
             duration,
             cells = 32,
             positions = 2,
-            beams_per_width = 16,
+            beams_per_width = 32,
             dt = 0.02,
-            amplitude = 1e-8,
+            amplitude = 1e-9,
         )
         push!(profiles, base)
         name == refined || continue
@@ -143,9 +145,9 @@ function _anisotropic_profiles(waves; refined)
             (
                 merge(base, (; change = :cells, cells = 64)),
                 merge(base, (; change = :step, dt = 0.01)),
-                merge(base, (; change = :beams, beams_per_width = 32)),
+                merge(base, (; change = :beams, beams_per_width = 64)),
                 merge(base, (; change = :positions, positions = 4)),
-                merge(base, (; change = :amplitude, amplitude = 1e-9)),
+                merge(base, (; change = :amplitude, amplitude = 1e-10)),
             ),
         )
     end
