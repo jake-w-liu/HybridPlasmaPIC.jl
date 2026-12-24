@@ -8,6 +8,8 @@
 # place. The names of the splits tell where the collisions act. Times are observations without a
 # gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the models without collisions.
 #
+# The argument `streams` compares instead a step with each of the two generators of random numbers.
+#
 # The arguments `profile NAME SPLIT` show instead where the steps of one of the models with
 # collisions spend their time on the first rank, while all ranks share the model.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, Profile
@@ -37,25 +39,32 @@ pencils(comm) = distributed_fourier_grid(N, LENGTHS; comm)
 electrons(comm) = plasma(comm, ((-1.0, 1.0, 4), (1.0, 16.0, 4)))
 ions(comm) = plasma(comm, ((1.0, 1.0, 4), (2.0, 4.0, 2)))
 
-function electrostatic(comm, split_policy)
+function electrostatic(comm, split_policy; options...)
     species = electrons(comm)
     inner = distributed_electrostatic_pic(pencils(comm), species; grid_dc = :project)
-    model = distributed_collisional_electrostatic_pic(inner, species; RATES..., split_policy)
+    model = distributed_collisional_electrostatic_pic(
+        inner,
+        species;
+        RATES...,
+        split_policy,
+        options...,
+    )
     return model, electrostatic_diagnostics
 end
-function electromagnetic(comm, split_policy)
+function electromagnetic(comm, split_policy; options...)
     species = electrons(comm)
     inner = distributed_empic(pencils(comm), species; grid_dc = :project, c = 4.0)
-    model = distributed_collisional_empic(inner, species; RATES..., split_policy)
+    model = distributed_collisional_empic(inner, species; RATES..., split_policy, options...)
     return model, electromagnetic_diagnostics
 end
-function hybrid(comm, split)
+function hybrid(comm, split; options...)
     species = ions(comm)
     physics = HybridModel(TransportElectrons(5 / 3); nfloor = 0.05, η = 0.01)
     inner = distributed_hybrid(pencils(comm), species, physics)
     foreach((B, value) -> fill!(parent(B), value), inner.fields.B, (0.5, 0.0, 0.5))
     fill!(parent(inner.fields.pe), 0.3)
-    return distributed_collisional_hybrid(inner, species; RATES..., split), hybrid_diagnostics
+    model = distributed_collisional_hybrid(inner, species; RATES..., split, options...)
+    return model, hybrid_diagnostics
 end
 const FAMILIES = (
     (:electrostatic, electrostatic, (:field_then_coulomb, :coulomb_verlet_coulomb)),
@@ -76,6 +85,24 @@ function measure(name, split, build, comm)
         samples = SAMPLES,
     )
     show_row(comm; name, split, ranks = MPI.Comm_size(comm), sample..., service...)
+    return nothing
+end
+
+# The models take their steps in turn, so changes of the machine's speed affect both of them.
+function compare_streams(name, split, build, comm)
+    streams = (
+        philox = :philox4x32_10_cell_channel_counter_v1,
+        sha = :sha256_cell_channel_counter_v1,
+    )
+    models = map(streams) do collision_stream
+        model, _ = build(comm, split; collision_stream)
+        init!(model, model.species)
+    end
+    rounds = map(1:5) do _
+        map(model -> observe(() -> step!(model, model.species, STEP), comm; samples = 1).ms, models)
+    end
+    times = map(name -> sort!(getproperty.(rounds, name))[3], (philox = :philox, sha = :sha))
+    show_row(comm; name, split, ranks = MPI.Comm_size(comm), times...)
     return nothing
 end
 
@@ -151,8 +178,14 @@ if isempty(ARGS)
         measure_walls(comm)
         measure_vacuum(comm)
     end
+elseif ARGS == ["streams"]
+    for_rank_counts() do comm
+        for (name, build, splits) in FAMILIES, split in splits
+            compare_streams(name, split, build, comm)
+        end
+    end
 elseif length(ARGS) == 3 && ARGS[1] == "profile"
     profile(Symbol(ARGS[2]), Symbol(ARGS[3]), MPI.COMM_WORLD)
 else
-    error("Usage: pencil_family_steps.jl [profile NAME SPLIT]")
+    error("Usage: pencil_family_steps.jl [streams | profile NAME SPLIT]")
 end
