@@ -209,6 +209,7 @@ end
             on_rank(1, "nonzero normal face values") => entry(raise, :B, 1),
             on_rank(1, "population order differs") => put(sets -> sets[1:1], :species),
             on_rank(1, "ordinary populations with exact q/m") => put(raise, :species, 1, :q),
+            on_rank(1, "weights must be finite and nonnegative") => entry(-, :species, 1, :weight),
             on_rank(1, "anchor owner") => entry(y -> y + 2.1, :species, 1, :x, 2),
             # These compare sums over all ranks, so every rank finds the error.
             "unique" => put(ids -> [ids[2]; ids[2:end]], :species, 1, :id),
@@ -289,6 +290,15 @@ end
     check_manifest(
         advance!(advance!(complete())),
         "boundary heat time differs from its clock" => phase(double, :time),
+    )
+    # This wall only takes heat, so none can have entered through it.
+    outward = (; outward_flux = (intercept = 0.01, slope = 0.5))
+    both(change) =
+        phase(change, :heat_phase, :cumulative, :inward, 1) ∘
+        phase(change, :heat_phase, :cumulative, :outward, 1)
+    check_manifest(
+        advance!(advance!(complete(; electron_thermal_bath = (outward, BATH)))),
+        "disagrees with its face law" => both(raise),
     )
 end
 

@@ -166,7 +166,6 @@ function _mixed_pencil_advance_preflight(
                     "distributed mixed Hall pressure advance requires grid-precision EvolvingElectrons and inflow pressures",
                 ),
             )
-            _mixed_pencil_inflow_pressure(thermal.faces, T)
             bath = HybridPlasmaPIC._open_hall_bath_faces(
                 thermal.bath_faces,
                 T;

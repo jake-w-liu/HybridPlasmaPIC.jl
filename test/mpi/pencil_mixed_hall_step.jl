@@ -146,12 +146,13 @@ end
 
 @testset "Ions whose momenta cancel" begin
     # Each second ion has the place of the one before it and moves in the opposite direction. Then
-    # rounded sums cannot tell the momentum, and the exact ones give zero.
+    # rounded sums cannot tell the momentum, and the exact ones give zero. The first pair rests.
     ions = bounded_plasma(PLANE)
     for ps in ions, a in (ps.x..., ps.weight)
         a[2:2:end] .= a[1:2:end]
     end
     for ps in ions, v in ps.v
+        v[1] = 0
         v[2:2:end] .= .-v[1:2:end]
     end
     st, _ = whole(PLANE, COLD; ions, max_levels = 0)
