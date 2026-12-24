@@ -737,6 +737,11 @@ struct _ExactTripleSum
     rest::_DyadicSum
 end
 _ExactTripleSum() = _ExactTripleSum(_ExactProductSum(), _DyadicSum())
+function _reset_product_sum!(total::_ExactTripleSum)
+    _reset_product_sum!(total.products)
+    _set_int64!(total.rest.integer, 0)
+    return total
+end
 
 @inline function _add_product!(total::_ExactTripleSum, x::T, y::T, z::T) where {T<:_IEEEFloat}
     a, b = Float64(x), Float64(y)

@@ -68,11 +68,26 @@ struct _ElectronIonThermalConfig{T,N,S}
     policy::Int
 end
 
+# Exact sums over the markers of one cell. Every cell uses the same storage.
+struct _ElectronIonSums
+    weight::_ExactProductSum
+    products::NTuple{3,_ExactProductSum}
+    signed::NTuple{3,_ExactProductSum}
+    paired::NTuple{3,_ExactTripleSum}
+    square::_ExactTripleSum
+    function _ElectronIonSums()
+        products() = ntuple(_ -> _ExactProductSum(), Val(3))
+        triples = ntuple(_ -> _ExactTripleSum(), Val(3))
+        return new(_ExactProductSum(), products(), products(), triples, _ExactTripleSum())
+    end
+end
+
 mutable struct _ElectronIonThermalWork{D,T}
     bins::CoulombCollisionWorkspace{T}
     density::Array{T,D}
     number_density::Array{T,D}
     pressure::Array{T,D}
+    sums::_ElectronIonSums
     pending::Union{Nothing,NamedTuple}
 end
 
@@ -148,6 +163,7 @@ function _electron_ion_work(
         zeros(T, inner.g.n),
         zeros(T, inner.g.n),
         zeros(T, inner.g.n),
+        _ElectronIonSums(),
         nothing,
     )
 end
@@ -242,34 +258,31 @@ function _electron_ion_density!(
     return nothing
 end
 
-function _electron_ion_stats(ps, bins, cell, velocity = ps.v)
+_electron_ion_markers(bins, cell) = view(bins.index, bins.offset[cell]:(bins.offset[cell+1]-1))
+
+function _electron_ion_stats(ps, bins, cell, sums, velocity = ps.v)
     Q = _ElectronIonQ
-    weight = kinetic = zero(Q)
-    momentum = (zero(Q), zero(Q), zero(Q))
-    count = bins.offset[cell+1] - bins.offset[cell]
-    mass = _exact_rational(ps.m)
-    for k = bins.offset[cell]:(bins.offset[cell+1]-1)
-        p = bins.index[k]
-        w = _exact_rational(ps.weight[p])
-        weight += w
-        v = ntuple(c -> _exact_rational(velocity[c][p]), 3)
-        momentum = (
-            momentum[1] + mass * w * v[1],
-            momentum[2] + mass * w * v[2],
-            momentum[3] + mass * w * v[3],
-        )
-        kinetic += mass * w * sum(x -> x * x, v) / 2
+    (; weight, products, square) = sums
+    foreach(_reset_product_sum!, (weight, products..., square))
+    markers = _electron_ion_markers(bins, cell)
+    for p in markers
+        w = ps.weight[p]
+        _add_product!(weight, w, one(w))
+        for c = 1:3
+            v = velocity[c][p]
+            _add_product!(products[c], w, v)
+            _add_product!(square, w, v, v)
+        end
     end
-    mean =
-        iszero(weight) ? (zero(Q), zero(Q), zero(Q)) :
-        (
-            momentum[1] / (mass * weight),
-            momentum[2] / (mass * weight),
-            momentum[3] / (mass * weight),
-        )
-    thermal = kinetic - mass * weight * sum(x -> x * x, mean) / 2
+    mass, total = _exact_rational(ps.m), _exact_rational(weight)
+    flow = map(_exact_rational, products)
+    momentum = map(x -> mass * x, flow)
+    mean = iszero(total) ? (zero(Q), zero(Q), zero(Q)) : map(x -> x / total, flow)
+    kinetic = mass * _exact_rational(square) / 2
+    thermal = kinetic - sum(map(*, momentum, mean)) / 2
     thermal >= 0 || throw(ArgumentError("electron-ion thermal energy must be nonnegative"))
-    return (; weight, mean, kinetic, momentum, thermal, capacity = 3weight / 2, count)
+    count = length(markers)
+    return (; weight = total, mean, kinetic, momentum, thermal, capacity = 3total / 2, count)
 end
 
 # Fixed work in the new coefficient owner; the old adaptive pi regime keeps its
@@ -321,19 +334,20 @@ function _electron_ion_targets(Ce, Te, statistics, beta)
     return electron_temperature, targets
 end
 
-# A conservative half-spacing at each finite endpoint; no tolerance fitted to
-# measured physical work. The zero quantum also covers signed-zero publication.
-function _electron_ion_radius(value::T) where {T}
+# The distance between the magnitude of an output and the next larger one. An output of zero gets
+# twice the smallest number, which also covers its sign. The power of two is formed from its bits.
+@inline function _electron_ion_spacing(value::T) where {T}
     isfinite(value) || throw(ArgumentError("electron-ion output must be finite"))
-    iszero(value) && return _exact_rational(nextfloat(zero(T)))
-    q = _exact_rational(value)
-    before, after = prevfloat(value), nextfloat(value)
-    left = isfinite(before) ? q - _exact_rational(before) : _exact_rational(after) - q
-    right = isfinite(after) ? _exact_rational(after) - q : left
-    return max(left, right) / 2
+    least = exponent(nextfloat(zero(T)))
+    power =
+        _particle_stored_zero(value) ? least + 1 : max(exponent(value) - precision(T) + 1, least)
+    return _pack_rounded_ieee(T, 1, power, false)
 end
 
-function _electron_ion_publish!(bins, ps, cell, old, target, rng, source_velocity = ps.v)
+# A bound on the error of an output that was rounded once.
+_electron_ion_radius(value) = _exact_rational(_electron_ion_spacing(value)) / 2
+
+function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_velocity = ps.v)
     T = eltype(ps.weight)
     Q = _ElectronIonQ
     if target == old.thermal
@@ -349,14 +363,13 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, source_velocit
     if iszero(seed_energy)
         old.count >= 2 ||
             throw(ArgumentError("a single positive marker cannot receive momentum-preserving heat"))
-        for k = bins.offset[cell]:(bins.offset[cell+1]-1), c = 1:3
-            p = bins.index[k]
+        for p in _electron_ion_markers(bins, cell), c = 1:3
             draw = randn(rng, T)
             isfinite(draw) || throw(ArgumentError("electron-ion cold seed must be finite"))
             bins.velocity[c][p] = draw
         end
-        seed = _electron_ion_stats(ps, bins, cell, bins.velocity)
-        seed_mean, seed_energy = seed.mean, seed.thermal
+        drawn = _electron_ion_stats(ps, bins, cell, sums, bins.velocity)
+        seed_mean, seed_energy = drawn.mean, drawn.thermal
         seed_energy > 0 ||
             throw(ArgumentError("electron-ion cold seed has zero weighted thermal energy"))
     end
@@ -364,29 +377,36 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, source_velocit
     u = BigInt(1) // (BigInt(1) << precision(T))
     abs(scale^2 * seed_energy - target) <= (2u + u^2) * target ||
         throw(ArgumentError("electron-ion scale accuracy is unresolved"))
-    momentum_bound = (zero(Q), zero(Q), zero(Q))
-    kinetic_bound = zero(Q)
-    mass = _exact_rational(ps.m)
-    for k = bins.offset[cell]:(bins.offset[cell+1]-1)
-        p = bins.index[k]
-        w = _exact_rational(ps.weight[p])
+    # The new velocity is shift + scale * seed. Its rounding error is at most half a spacing r, so
+    # that the momentum is off by at most Σ m w r/2 and the energy by Σ m w (|v| r/2 + r²/8).
+    # The signed sums give the exact |v|, because rounding keeps the sign of v.
+    shift = map((mean, centre) -> _PreparedRational(mean - scale * centre), old.mean, seed_mean)
+    factor, nearest = _PreparedRational(scale), _boris_accuracy_mode()
+    seeds = iszero(old.thermal) ? bins.velocity : source_velocity
+    (; products, signed, paired, square) = sums
+    foreach(_reset_product_sum!, (products..., signed..., paired..., square))
+    for p in _electron_ion_markers(bins, cell)
+        w = ps.weight[p]
         for c = 1:3
-            seed = iszero(old.thermal) ? bins.velocity[c][p] : source_velocity[c][p]
-            frame = old.mean[c] + scale * (_exact_rational(seed) - seed_mean[c])
-            value = _from_exact(T, frame)
-            radius = _electron_ion_radius(value)
-            abs(_exact_rational(value) - frame) <= radius || throw(
-                ArgumentError("electron-ion component publication exceeded its rounding bound"),
-            )
+            seed = seeds[c][p]
+            value = _round_once(T, nearest) do number
+                number(shift[c]) + number(factor) * number(seed)
+            end
             bins.velocity[c][p] = value
-            momentum_bound = (
-                momentum_bound[1] + (c == 1 ? mass * w * radius : zero(Q)),
-                momentum_bound[2] + (c == 2 ? mass * w * radius : zero(Q)),
-                momentum_bound[3] + (c == 3 ? mass * w * radius : zero(Q)),
-            )
-            kinetic_bound += mass * w * (abs(frame) * radius + radius^2 / 2)
+            spacing = _electron_ion_spacing(value)
+            directed = signbit(value) ? -spacing : spacing
+            _add_product!(products[c], w, spacing)
+            _add_product!(signed[c], w, directed)
+            _add_product!(paired[c], w, directed, seed)
+            _add_product!(square, w, spacing, spacing)
         end
     end
+    mass = _exact_rational(ps.m)
+    momentum_bound = map(x -> mass * _exact_rational(x) / 2, products)
+    speeds = map(shift, signed, paired) do constant, one_factor, two_factors
+        constant.exact * _exact_rational(one_factor) + scale * _exact_rational(two_factors)
+    end
+    kinetic_bound = mass * (sum(speeds) / 2 + _exact_rational(square) / 8)
     frame_energy = mass * old.weight * sum(x -> x * x, old.mean) / 2 + scale^2 * seed_energy
     return (; scale, seed_energy, frame_energy, momentum_bound, kinetic_bound)
 end
@@ -417,22 +437,19 @@ end
 
 # Bounds used when checking an incoming receipt without re-running the source.
 # |frame| <= |stored|+rho caps the saved, tighter frame-based energy bound.
-function _electron_ion_endpoint_bounds(ps, bins, cell)
-    Q = _ElectronIonQ
-    momentum = (zero(Q), zero(Q), zero(Q))
-    kinetic = zero(Q)
-    mass = _exact_rational(ps.m)
-    for k = bins.offset[cell]:(bins.offset[cell+1]-1), c = 1:3
-        p = bins.index[k]
-        w = _exact_rational(ps.weight[p])
-        radius = _electron_ion_radius(ps.v[c][p])
-        momentum = (
-            momentum[1] + (c == 1 ? mass * w * radius : zero(Q)),
-            momentum[2] + (c == 2 ? mass * w * radius : zero(Q)),
-            momentum[3] + (c == 3 ? mass * w * radius : zero(Q)),
-        )
-        kinetic += mass * w * (abs(_exact_rational(ps.v[c][p])) * radius + 3radius^2 / 2)
+function _electron_ion_endpoint_bounds(ps, bins, cell, sums)
+    (; products, paired, square) = sums
+    foreach(_reset_product_sum!, (products..., paired..., square))
+    for p in _electron_ion_markers(bins, cell), c = 1:3
+        w, v = ps.weight[p], ps.v[c][p]
+        spacing = _electron_ion_spacing(v)
+        _add_product!(products[c], w, spacing)
+        _add_product!(paired[c], w, abs(v), spacing)
+        _add_product!(square, w, spacing, spacing)
     end
+    mass = _exact_rational(ps.m)
+    momentum = map(x -> mass * _exact_rational(x) / 2, products)
+    kinetic = mass * (sum(_exact_rational, paired) / 2 + 3 * _exact_rational(square) / 8)
     return momentum, kinetic
 end
 
@@ -580,7 +597,7 @@ function _electron_ion_overlap_layout!(work, species, inner)
     _electron_ion_density!(work, species, inner)
     strides = _particle_cell_strides(inner.g)
     frames = NamedTuple[]
-    incidence = Dict{NTuple{3,Int},_ElectronIonQ}()
+    incidence = Dict{NTuple{3,Int},_DyadicSum}()
     ncells = work.bins.ncells
     for a in eachindex(species)
         ps, bins = species[a], work.bins.populations[a]
@@ -591,33 +608,29 @@ function _electron_ion_overlap_layout!(work, species, inner)
                 (
                     species = a,
                     frame = frame,
-                    statistics = _electron_ion_stats(ps, bins, frame, bins.velocity),
+                    statistics = _electron_ion_stats(ps, bins, frame, work.sums, bins.velocity),
                 ),
             )
         end
-        _foreach_exact_particle_contribution(
+        _foreach_dyadic_deposit(
+            p -> (_dyadic_product(_dyadic_parts(ps.weight[p])),),
             ps,
-            (ps.weight,),
             inner.g,
             inner.shape,
             Val(:periodic),
-        ) do index, weight, p
-            _electron_ion_finite(weight) && weight >= 0 || throw(
-                ArgumentError("thermal overlap requires finite nonnegative stored shape factors"),
-            )
-            iszero(weight) && return nothing
-            node, frame = LinearIndices(inner.g.n)[index...], bins.cell[p]
-            key = (a, frame, node)
-            incidence[key] = get(incidence, key, zero(_ElectronIonQ)) + weight
+        ) do index, (weight,), p
+            iszero(weight[1]) && return nothing
+            weight[1] > 0 ||
+                throw(ArgumentError("thermal overlap requires nonnegative stored shape factors"))
+            key = (a, bins.cell[p], LinearIndices(inner.g.n)[index...])
+            _dyadic_add!(get!(_DyadicSum, incidence, key), weight...)
             return nothing
         end
     end
     entries = NamedTuple[]
-    for (a, frame, node) in sort!(collect(keys(incidence)))
-        push!(
-            entries,
-            (species = a, frame = frame, node = node, weight = incidence[(a, frame, node)]),
-        )
+    for key in sort!(collect(keys(incidence)))
+        a, frame, node = key
+        push!(entries, (; species = a, frame, node, weight = _exact_rational(incidence[key])))
     end
     partition = _ElectronIonQ[-row.statistics.weight for row in frames]
     volume = prod(_exact_rational, inner.g.dx)
@@ -779,16 +792,19 @@ function _prepare_electron_ion_overlap!(config, work, inner, species, h, epsilon
     edges = NamedTuple[]
     energy_defect = energy_bound = zero(Q)
     momentum_defect = momentum_bound = (zero(Q), zero(Q), zero(Q))
+    latest = [frame.statistics for frame in frames]
     for plan in plans
         a, f, j = plan.species, plan.frame, plan.node
         ps, bins = species[a], work.bins.populations[a]
-        before = _electron_ion_stats(ps, bins, f, bins.velocity)
+        place = (a - 1) * work.bins.ncells + f
+        before = latest[place]
         pressure_before = work.pressure[j]
         Te = _exact_rational(pressure_before) / _exact_rational(work.density[j])
         electron_target, targets = _electron_ion_targets(plan.Ce, Te, (before,), (plan.beta,))
         target = targets[1]
-        materialized = _electron_ion_publish!(bins, ps, f, before, target, rng, bins.velocity)
-        after = _electron_ion_stats(ps, bins, f, bins.velocity)
+        materialized =
+            _electron_ion_publish!(bins, ps, f, before, target, rng, work.sums, bins.velocity)
+        after = latest[place] = _electron_ion_stats(ps, bins, f, work.sums, bins.velocity)
         all(
             c -> abs(after.momentum[c] - before.momentum[c]) <= materialized.momentum_bound[c],
             1:3,
@@ -900,8 +916,8 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
     plans = NamedTuple[]
     for cell in eachindex(work.pressure)
         statistics = [
-            _electron_ion_stats(species[a], work.bins.populations[a], cell) for
-            a in eachindex(species)
+            _electron_ion_stats(ps, bins, cell, work.sums) for
+            (ps, bins) in zip(species, work.bins.populations)
         ]
         Ne = _exact_rational(work.density[cell]) * volume
         Ce = Ne / gamma
@@ -978,8 +994,9 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
         capacities = Q[Ce]
         for a in eachindex(species)
             ps, bins, old = species[a], work.bins.populations[a], statistics[a]
-            materialized = _electron_ion_publish!(bins, ps, cell, old, targets[a], rng)
-            actual = _electron_ion_stats(ps, bins, cell, bins.velocity)
+            materialized =
+                _electron_ion_publish!(bins, ps, cell, old, targets[a], rng, work.sums)
+            actual = _electron_ion_stats(ps, bins, cell, work.sums, bins.velocity)
             all(
                 c -> abs(actual.momentum[c] - old.momentum[c]) <= materialized.momentum_bound[c],
                 1:3,
@@ -1120,6 +1137,7 @@ function _electron_ion_validate_materialized(
     ps,
     bins,
     cell,
+    sums,
     ::Type{T},
     caps = nothing,
 ) where {T}
@@ -1167,7 +1185,7 @@ function _electron_ion_validate_materialized(
     mass * old.weight * sum(x -> x * x, old.mean) / 2 + m.scale^2 * m.seed_energy ||
         throw(ArgumentError("electron-ion receipt frame energy is inconsistent"))
     momentum_cap, kinetic_cap =
-        caps === nothing ? _electron_ion_endpoint_bounds(ps, bins, cell) : caps
+        caps === nothing ? _electron_ion_endpoint_bounds(ps, bins, cell, sums) : caps
     all(
             c ->
                 (
@@ -1387,6 +1405,7 @@ function _validate_electron_ion_overlap_report(
             ps,
             bins,
             plan.frame,
+            work.sums,
             T,
             _electron_ion_overlap_caps(row.after, mass, T),
         )
@@ -1554,14 +1573,15 @@ function _validate_electron_ion_report(
         for a in eachindex(species)
             row, ps = receipt.ions[a], species[a]
             _electron_ion_record(row, _ELECTRON_ION_ION_KEYS)
-            current = _electron_ion_stats(ps, work.bins.populations[a], cell)
+            bins = work.bins.populations[a]
+            current = _electron_ion_stats(ps, bins, cell, work.sums)
             _electron_ion_validate_statistics(row.before, _exact_rational(ps.m), current)
             _electron_ion_validate_statistics(row.after, _exact_rational(ps.m), current)
             row.after == current &&
                 row.beta isa NTuple{3,Q} &&
                 all(_electron_ion_finite, row.beta) ||
                 throw(ArgumentError("electron-ion receipt differs from stored endpoint particles"))
-            _electron_ion_validate_materialized(row, ps, work.bins.populations[a], cell, T)
+            _electron_ion_validate_materialized(row, ps, bins, cell, work.sums, T)
             push!(old, row.before)
         end
         Ne = _exact_rational(receipt.density) * volume

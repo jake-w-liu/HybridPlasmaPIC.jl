@@ -176,7 +176,7 @@ function _mixed_pencil_particle_moments(
                     op,
                     shape,
                     Val(:fold_x),
-                ) do node, terms
+                ) do node, terms, _
                     iszero(terms[1][1]) && return nothing
                     owner = _pencil_node_owner(layout, node)
                     row = owner == layout.rank ? owned[node...] : get!(fresh, packets[owner], node)

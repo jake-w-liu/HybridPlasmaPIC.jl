@@ -81,6 +81,7 @@ These scripts need more than their name:
 | `shock_cn_steps.jl baseline` | `ce52836b` | |
 | `exact_moment_costs.jl baseline` | `4750c104` | |
 | `collision_comparison.jl baseline` | `143f2892` | |
+| `collisional_hybrid_steps.jl baseline` | `0a9d8b8e` | |
 | `collision_peak_memory.jl Float64 baseline` | `143f2892` | |
 | `energy_budget.jl baseline small` | `af1cff8b` | for `large-field`: `variables` with `MALLOC_MMAP_THRESHOLD_=1048576` and `ENERGY_SIDE` 32, 80 or 128 |
 | `empic_continuity.jl baseline baseline2` | `c4421325 72b341d6` | second commit `e61cb75a` with `EMPIC_COMPARISON=zero-modes`, or `16062804` with `EMPIC_COMPARISON=plans` |

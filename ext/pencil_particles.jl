@@ -716,7 +716,7 @@ function _pencil_deposit_moments!(
                         g,
                         shape,
                         Val(:periodic),
-                    ) do node, terms
+                    ) do node, terms, _
                         all(term -> iszero(term[1]), terms) && return nothing
                         add!(total, term) = HybridPlasmaPIC._dyadic_add!(total, term...)
                         rank = _pencil_node_owner(layout, node)

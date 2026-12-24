@@ -451,7 +451,7 @@ end
 # Visit every grid point of every marker with its exact terms `amplitudes(p) * S_g(x_p)`.
 # Built-in shapes return stored binary weights, so each term is an integer and a power
 # of two. The integers are scratch values: the next point overwrites them, and the
-# visitor may do so too.
+# visitor may do so too. It also receives the number of the marker.
 function _foreach_dyadic_deposit(
     visit,
     amplitudes,
@@ -481,7 +481,7 @@ function _foreach_dyadic_deposit(
                 end
                 return term, power + sum(last, factors)
             end
-            visit(node, terms)
+            visit(node, terms, p)
         end
     end
     return nothing
@@ -498,7 +498,7 @@ function _add_dyadic_deposit!(
     wanted = Returns(true),
 ) where {K,D}
     totals = ntuple(_ -> [_DyadicSum() for _ in first(sums)], Val(K))
-    _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary, wanted) do index, terms
+    _foreach_dyadic_deposit(amplitudes, ps, g, shape, boundary, wanted) do index, terms, _
         for k = 1:K
             _dyadic_add!(totals[k][index...], terms[k]...)
         end
