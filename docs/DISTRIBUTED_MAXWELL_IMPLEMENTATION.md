@@ -115,8 +115,9 @@ rank sum rounded once (`Inf` if unrepresentable). No field is gathered.
 maximum `|div E|` and `|div B|`; it does not modify the fields.
 
 The model owns six physical and nine private real arrays on owned cells. One
-step makes three curls: nine forward and nine inverse transforms. Timing,
-scaling and allocation have not been measured.
+step makes three curls: nine forward and nine inverse transforms. On 16³ cells
+the slowest rank took 32, 17 and 10 ms for a step on 1, 2 and 4 ranks of one
+machine ([run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51485946248), `benchmark/pencil_family_steps.jl`).
 
 ## Checkpoint and restart
 

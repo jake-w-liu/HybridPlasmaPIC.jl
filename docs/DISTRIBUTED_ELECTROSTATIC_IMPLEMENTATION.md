@@ -215,8 +215,58 @@ run from its files and from the live model. Further tests check that the density
 rounded once and that a refused call changes nothing on any rank.
 `test/mpi/pencil_checkpoint.jl` tests damaged files and interrupted saves.
 
-Subcycling, GPU and measured scaling are not supported.
+This model takes no substeps and does not run on GPUs.
 The [collisional composition](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md) adds
 Coulomb collisions on top of this model with all three shapes; the
 [distributed EM model](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) shares its
 ownership and transport.
+
+## Cost and agreement
+
+`benchmark/pencil_pic_steps.jl` measures this model and the
+[electromagnetic one](DISTRIBUTED_EMPIC_IMPLEMENTATION.md), and `benchmark/pencil_hybrid_step.jl`
+the [hybrid model](DISTRIBUTED_HYBRID_IMPLEMENTATION.md). All ranks share one machine. The first
+script used 32³ cells with 8 markers each ([run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51488024983)), the second one 16³ cells with 4
+ions each ([run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51484887693)). The slowest rank took these times in milliseconds:
+
+| Operation | Serial | 1 rank | 2 ranks | 4 ranks |
+|---|---:|---:|---:|---:|
+| Electrostatic step | 128 | 271 | 149 | 105 |
+| Electrostatic checkpoint, saved / loaded | 101 / 13 | 450 / 263 | 256 / 136 | 129 / 84 |
+| Electrostatic report | 4 | 33 | 17 | 18 |
+| Electromagnetic step | 540 | 620 | 384 | 206 |
+| Electromagnetic checkpoint, saved / loaded | 102 / 26 | 491 / 280 | 275 / 152 | 142 / 89 |
+| Electromagnetic report | 5 | 83 | 49 | 52 |
+| Hybrid step, isothermal electrons | 33 | 55 | 37 | 24 |
+| Hybrid step, evolving pressure | 39 | 73 | 46 | 25 |
+| Hybrid step, gyrotropic electrons | 149 | 153 | 111 | 84 |
+
+The distributed models also find the owner of each particle, work on a copy of the state and compare
+the outcome of every stage between the ranks. Their checkpoints also hash the files. The share of each
+of these in the times was not measured. The distributed electromagnetic report contains the residuals of Gauss's law and of
+the continuity equation, which the serial one leaves out.
+
+On 1, 2, 4 and 8 ranks the fields differed from the serial ones by at most 2.0e-15 of their largest
+value in the electrostatic model, 3.4e-15 in the electromagnetic one and 5.4e-15 in the hybrid model
+with seven electron closures ([run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475805083)). On 8 ranks the fullest rank held 1.3% more
+particles than the mean.
+
+## Package gates
+
+Record of P09 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the solvers on periodic pencils: vacuum waves, electrostatic and electromagnetic particles
+and the hybrid model with its electron closures. Collisions, walls and reservoirs belong to P10, and
+runs on several nodes to P11.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | The guides of the [vacuum](DISTRIBUTED_MAXWELL_IMPLEMENTATION.md), electrostatic, [electromagnetic](DISTRIBUTED_EMPIC_IMPLEMENTATION.md) and [hybrid](DISTRIBUTED_HYBRID_IMPLEMENTATION.md) models state their equations, time levels, ownership and limits. |
+| G2 architecture | pass | All models share one grid, one particle route and one way to publish checkpoints. |
+| G3 discriminators | pass | Seeded faults change one operation at a time. The tests noticed 43 of 60 in the [electrostatic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474122976), 41 of 60 in the [electromagnetic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474127247) and 49 of 60 in the [hybrid](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474131685) model, and 56 of 60 in the [checkpoints and the vacuum model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474136429). All others were read. Untested checks of saved files, the clock of a saved hybrid model and capped heat at one temperature now have tests. The rest keep the result, change roundings or labels, or remove a check that another one repeats. |
+| G4 independent result | pass | The tests repeat runs on 4 ranks with the serial models. The densities are nonuniform, the species have different charges, and particles cross the seams of ranks and of the box. Some ranks start without particles. Densities are compared with exact sums, and vacuum waves with their exact solution. |
+| G5 failure | pass | An argument, a particle or a file that one rank refuses is reported by all ranks and changes no rank. A substep that fails undoes the earlier ones. |
+| G6 persistence | pass | Restarts continue on the same and on other pencils, also from a live model, with steps of different lengths. Interrupted saves keep the old checkpoint, and damaged or inconsistent files are refused. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | pass | The tests run on 4 ranks with square and thin process grids. The comparison above ran on 1, 2, 4 and 8 ranks. |
+| G9 resources and review | pass | The table above gives the times of steps, reports and checkpoints. In the first record the electromagnetic report took [274 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51484887693) on one rank, because it formed five fractions per cell. |
+| G10 documentation | pass | The guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
