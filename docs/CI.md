@@ -65,6 +65,7 @@ noticed by its memory. For the largest models set `processes` to 1.
 `benchmark/` with their arguments, one job each. The header of each script states
 what it measures. Commits in `baselines` are checked out into the directories
 `baseline` and `baseline2`. Files that a script writes to `results` are kept.
+The input `runner=ubuntu-24.04-arm` selects a machine with ARM processors.
 
 ```sh
 gh workflow run benchmarks.yml --ref main -f baselines=14309937 \

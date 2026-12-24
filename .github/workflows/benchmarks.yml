@@ -26,6 +26,11 @@ on:
         description: Environment variables for the scripts, such as ENERGY_SIDE=32
         type: string
         default: ''
+      runner:
+        description: Machine for the scripts, with x86 or ARM processors
+        type: choice
+        default: ubuntu-latest
+        options: [ubuntu-latest, ubuntu-24.04-arm]
       tps_papers:
         description: Run the tests of the scripts in benchmark/tps_papers
         type: boolean
@@ -35,7 +40,8 @@ permissions:
   contents: read
 
 env:
-  JULIA_CPU_TARGET: haswell,-rdrnd # As in the main workflow, whose cache these jobs restore.
+  # On x86 as in the main workflow, whose cache these jobs restore.
+  JULIA_CPU_TARGET: ${{ inputs.runner == 'ubuntu-24.04-arm' && 'generic' || 'haswell,-rdrnd' }}
   JULIA_NUM_THREADS: '1'
   OPENBLAS_NUM_THREADS: '1'
   # Also as there: a rank that waits yields its core to the others.
@@ -46,7 +52,7 @@ jobs:
   script:
     name: Benchmark ${{ matrix.script }}
     if: ${{ inputs.scripts }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 180
     continue-on-error: true # A script that fails marks its job but not the run.
     strategy:
