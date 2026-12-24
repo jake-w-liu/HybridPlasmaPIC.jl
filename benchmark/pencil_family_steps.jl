@@ -3,8 +3,8 @@
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_family_steps.jl
 #
-# Each row gives the time of a step on the slowest rank, its allocated bytes and the times of a
-# checkpoint, its restart, the diagnostics and a new start. `error` is the largest difference of a
+# Each row gives the time of a step on the slowest rank, the part of the garbage collector `gc`,
+# the allocated bytes and the times of a checkpoint, its restart, the diagnostics and a new start. `error` is the largest difference of a
 # field from the run on one rank after all steps, relative to the largest value of that field. The
 # last two models have no new start in place. The names of the splits tell where the collisions act.
 # Times are observations without a gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the

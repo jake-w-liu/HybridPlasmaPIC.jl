@@ -1,17 +1,18 @@
 # Timing on 1, 2, 4, ... of the MPI ranks of a run. Other scripts include this file.
 import MPI, PencilArrays
 
-# The median wall time in milliseconds and the least allocation in kilobytes of the slowest rank,
-# after one warm-up call.
+# The median wall time in milliseconds on the slowest rank, the part of it that the garbage
+# collector took, and the least allocation in kilobytes, after one warm-up call.
 function observe(operation, comm; samples)
     operation()
     rows = map(1:samples) do _
         MPI.Barrier(comm)
         sample = @timed operation()
-        MPI.Allreduce([sample.time, Float64(sample.bytes)], max, comm)
+        MPI.Allreduce([sample.time, sample.gctime, Float64(sample.bytes)], max, comm)
     end
     sort!(rows; by = first)
-    return (ms = 1e3 * rows[(end+1)÷2][1], kb = minimum(last, rows) / 1e3)
+    time, collection, _ = rows[(end+1)÷2]
+    return (ms = 1e3 * time, gc = 1e3 * collection, kb = minimum(last, rows) / 1e3)
 end
 
 # The median times in milliseconds to save a model, to load it, to diagnose it and to start it
