@@ -117,7 +117,8 @@ theta_s* = (1-beta_s) theta_s + beta_s theta_e*
 ```
 
 which conserves reservoir energy and does not decrease Maxwellian moment
-entropy.
+entropy: the gain is at least
+`sum alpha_s (1-beta_s) (theta_s - theta_e*)² / (theta_e* theta_s*)`.
 
 ## Thermal overlap network
 
@@ -150,10 +151,18 @@ Warm ion deviations are scaled about their exact mean. Cold ions receiving
 heat need at least two positive-weight markers and use Gaussian seed
 components; warm, equilibrium and zero-transfer cases draw no random numbers.
 Each velocity component is rounded once. Electron pressure pays the actual ion
-kinetic change, and the remaining energy defect is bounded and recorded. A
-signed-logarithm enclosure must certify nonnegative moment entropy. Entirely
-cold components are left unchanged; a mixed component with a singular cold
-electron–ion pair rejects. On any failure the wrapper restores fields,
+kinetic change, and the remaining energy defect is bounded and recorded.
+
+The gain of entropy is of second order in the temperature differences, but the
+rounding of the stored numbers is not. Close to equilibrium, rounding can
+therefore lower the entropy of a pair by a relative amount near `eps(T)`. The
+receipt encloses the actual change `dS`, which may be negative. A step is
+refused unless the enclosure agrees with the proven bound
+`dS >= sum C (1 - theta*/theta')`, where `theta*` is the exact target and
+`theta'` the stored temperature. This bound is zero without rounding.
+
+Entirely cold components are left unchanged; a mixed component with a singular
+cold electron–ion pair rejects. On any failure the wrapper restores fields,
 pressure, force, particles, clock, report and RNG.
 
 ## Diagnostics

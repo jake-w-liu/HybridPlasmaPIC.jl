@@ -415,7 +415,12 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
     return (; scale, seed_energy, frame_energy, momentum_bound, kinetic_bound)
 end
 
-function _electron_ion_entropy(capacities, before, after, bits)
+# The change Σ C log(T'/T) of the entropy between the temperatures `before` and `after`. The exact
+# `target` never lowers it: with α = Cβ, common temperature Tc and 0 <= β <= 1, log(x) >= 1 - 1/x
+# gives at least Σ α(1-β)(T-Tc)²/(Tc T*). This gain is of second order in the differences of the
+# temperatures, so that rounding the outputs can exceed it near equilibrium. The same inequality
+# from the target to the output bounds what rounding takes: S >= S* + Σ C(1 - T*/T').
+function _electron_ion_entropy(capacities, before, target, after, bits)
     Q = _ElectronIonQ
     all(>(zero(Q)), after) ||
         throw(ArgumentError("electron-ion active reservoirs must publish positive energy"))
@@ -432,10 +437,10 @@ function _electron_ion_entropy(capacities, before, after, bits)
         add!(numerator(ratio), capacities[a])
         add!(denominator(ratio), -capacities[a])
     end
-    isempty(terms) && return :resolved, (zero(Q), zero(Q))
-    low, high = _isothermal_log_bounds(terms, bits)
-    low >= 0 ||
-        throw(ArgumentError("electron-ion actual entropy decrease or unresolved entropy sign"))
+    least = sum(a -> capacities[a] * (1 - target[a] / after[a]), eachindex(capacities))
+    low, high = isempty(terms) ? (zero(Q), zero(Q)) : _isothermal_log_bounds(terms, bits)
+    high >= least ||
+        throw(ArgumentError("electron-ion entropy falls by more than the rounding of its outputs"))
     return :resolved, (low, high)
 end
 
@@ -760,6 +765,8 @@ function _electron_ion_overlap_entropy(
     density,
     pressure_before,
     pressure_after,
+    electron_target,
+    target,
     bits,
 )
     Q = _ElectronIonQ
@@ -771,6 +778,7 @@ function _electron_ion_overlap_entropy(
             _exact_rational(pressure_before) / _exact_rational(density),
             before.thermal / before.capacity,
         ),
+        (electron_target, target / before.capacity),
         (
             _exact_rational(pressure_after) / _exact_rational(density),
             after.thermal / before.capacity,
@@ -845,6 +853,8 @@ function _prepare_electron_ion_overlap!(config, work, inner, species, h, epsilon
             work.density[j],
             pressure_before,
             pressure_after,
+            electron_target,
+            target,
             config.log_bits,
         )
         work.pressure[j] = pressure_after
@@ -1002,6 +1012,7 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
         ions = NamedTuple[]
         change = zero(Q)
         before_temperature, after_temperature = Q[Te], Q[]
+        target_temperature = Q[electron_target]
         capacities = Q[Ce]
         for a in eachindex(species)
             ps, bins, old = species[a], work.bins.populations[a], statistics[a]
@@ -1025,6 +1036,7 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
             if active[a]
                 push!(capacities, old.capacity)
                 push!(before_temperature, old.thermal / old.capacity)
+                push!(target_temperature, targets[a] / old.capacity)
             end
             push!(
                 ions,
@@ -1060,6 +1072,7 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
             _electron_ion_entropy(
                 capacities,
                 before_temperature,
+                target_temperature,
                 after_temperature,
                 config.log_bits,
             )
@@ -1443,6 +1456,8 @@ function _validate_electron_ion_overlap_report(
             work.density[plan.node],
             row.pressure_before,
             row.pressure_after,
+            row.electron_target,
+            row.target,
             config.log_bits,
         )
         row.entropy === entropy && row.entropy_bounds == entropy_bounds ||
@@ -1648,8 +1663,9 @@ function _validate_electron_ion_report(
             receipt.charge_defect ==
             Ne - sum(a -> _exact_rational(species[a].q) * old[a].weight, eachindex(species)) ||
             throw(ArgumentError("electron-ion receipt energy or charge identity is inconsistent"))
-        capacities, before, after = Q[Ce],
+        capacities, before, target, after = Q[Ce],
         Q[Te],
+        Q[electron_target],
         Q[_exact_rational(receipt.pressure_after)/_exact_rational(receipt.density)]
         for a in eachindex(species)
             active[a] || continue
@@ -1658,6 +1674,7 @@ function _validate_electron_ion_report(
                 throw(ArgumentError("electron-ion receipt lost positive ion thermal energy"))
             push!(capacities, old[a].capacity)
             push!(before, old[a].thermal / old[a].capacity)
+            push!(target, targets[a] / old[a].capacity)
             push!(after, receipt.ions[a].after.thermal / old[a].capacity)
         end
         unchanged =
@@ -1665,7 +1682,7 @@ function _validate_electron_ion_report(
             isequal(receipt.pressure_before, receipt.pressure_after)
         entropy, entropy_bounds =
             unchanged ? (:unchanged, (zero(Q), zero(Q))) :
-            _electron_ion_entropy(capacities, before, after, config.log_bits)
+            _electron_ion_entropy(capacities, before, target, after, config.log_bits)
         receipt.entropy === entropy && receipt.entropy_bounds == entropy_bounds ||
             throw(ArgumentError("electron-ion actual entropy receipt is inconsistent"))
     end

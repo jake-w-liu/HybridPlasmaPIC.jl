@@ -194,6 +194,19 @@ end
 entropy(C, before, after) = sum(C .* log.(big.(after) ./ big.(before)))
 within(value, (low, high)) = low <= value <= high
 
+# The heat capacities and temperatures of the electrons and ions that a row of a receipt links.
+# `share` is the energy of electrons of unit pressure at a node.
+function reservoirs(report, row, share)
+    nearest = haskey(row, :ions)
+    ions = nearest ? filter(ion -> !iszero(ion.beta[2]), row.ions) : [row]
+    n = Q(nearest ? row.density : report.density[row.node])
+    C = [ion.before.capacity for ion in ions]
+    old, new = [ion.before.thermal for ion in ions], [ion.after.thermal for ion in ions]
+    before, after = [Q(row.pressure_before) / n; old ./ C], [Q(row.pressure_after) / n; new ./ C]
+    return [n * share; C], before, after
+end
+rows(report) = haskey(report, :cells) ? report.cells : report.edges
+
 # The receipt of a step must agree with the ions and the pressure that the model stores.
 function check_receipt(st, species, parts)
     report, g = electron_ion_exchange_diagnostics(st, species), st.grid
@@ -202,25 +215,20 @@ function check_receipt(st, species, parts)
     charge = sum(ps -> Q(ps.q) * sum(Q, ps.weight), species)
     clock = (st.source_time, st.source_count, st.inner.last_dt[])
     @test (report.time, report.step, report.dt) == clock
+    for row in rows(report)
+        C, before, after = reservoirs(report, row, volume / gamma)
+        cold = any(iszero, before)
+        @test row.entropy == (cold ? :cold_positive : :resolved)
+        cold || @test within(entropy(C, before, after), row.entropy_bounds)
+    end
     if st.shape isa NGP
-        rows = report.cells
-        beta = [ion.beta for row in rows for ion in row.ions if !iszero(ion.beta[2])]
-        initial = [row.pressure_before for row in rows]
-        ions = [ion.before.kinetic for row in rows for ion in row.ions]
-        deposited = sum(row -> Q(row.density), rows) * volume
-        defect, bound = sum(row -> row.energy_defect, rows), sum(row -> row.energy_bound, rows)
-        @test sum(row -> row.charge_defect, rows) == deposited - charge
-        for row in rows
-            active = filter(ion -> !iszero(ion.beta[2]), row.ions)
-            n, capacities = Q(row.density), [ion.before.capacity for ion in active]
-            old, new = [ion.before.thermal for ion in active], [ion.after.thermal for ion in active]
-            before = [Q(row.pressure_before) / n; old ./ capacities]
-            after = [Q(row.pressure_after) / n; new ./ capacities]
-            C = [n * volume / gamma; capacities]
-            cold = any(iszero, before)
-            @test row.entropy == (cold ? :cold_positive : :resolved)
-            cold || @test within(entropy(C, before, after), row.entropy_bounds)
-        end
+        cells = report.cells
+        beta = [ion.beta for row in cells for ion in row.ions if !iszero(ion.beta[2])]
+        initial = [row.pressure_before for row in cells]
+        ions = [ion.before.kinetic for row in cells for ion in row.ions]
+        deposited = sum(row -> Q(row.density), cells) * volume
+        defect, bound = sum(row -> row.energy_defect, cells), sum(row -> row.energy_bound, cells)
+        @test sum(row -> row.charge_defect, cells) == deposited - charge
     else
         beta = [edge.beta for edge in report.edges]
         initial, frames = report.initial_pressure, report.initial_frames
@@ -229,15 +237,6 @@ function check_receipt(st, species, parts)
         lost = [species[frame.species].q for frame in frames] .* report.frame_partition
         defect, bound = report.energy_defect, report.energy_bound
         @test deposited - charge == sum(report.charge_defect) + sum(Q.(lost))
-        for edge in report.edges
-            n, capacity = Q(report.density[edge.node]), edge.before.capacity
-            before = [Q(edge.pressure_before) / n, edge.before.thermal / capacity]
-            after = [Q(edge.pressure_after) / n, edge.after.thermal / capacity]
-            C = [n * volume / gamma, capacity]
-            cold = any(iszero, before)
-            @test edge.entropy == (cold ? :cold_positive : :resolved)
-            cold || @test within(entropy(C, before, after), edge.entropy_bounds)
-        end
     end
     @test all(((low, middle, high),) -> low <= middle <= high, beta)
     @test BigFloat.(getindex.(beta, 2)) ≈ parts rtol = 256eps(T)
@@ -269,6 +268,40 @@ end
     @test H._checkpoint_state(st, species).schema == schema
 end
 
+@testset "Rounding may lower the entropy near equilibrium, $shape" for shape in (NGP(), CIC())
+    # The temperatures differ by 1e-4. The exchange gains entropy with the square of this, which is
+    # less than the rounding of a Float32 number.
+    g, rng, common = FourierGrid((4, 3), (2.0f0, 1.8f0)), Xoshiro(10), 0.3
+    species = arranged(g, 2)
+    options = (; dt = CAP, COULOMB..., coulomb_log = PROTONS_ONLY, electron_ion = REQUEST, rng)
+    st = CollisionalHybridStepper(hybrid(g, HEATED, shape), species; options...)
+    init!(st, species)
+    for ps in species, ions in Iterators.partition(eachindex(ps.weight), nparticles(ps) ÷ prod(g.n))
+        v, target = 0.1 .* randn(rng, length(ions), 3), common * (1 + 1e-4 * randn(rng))
+        weight = big.(ps.weight[ions])
+        v = warm(ps.m .* weight, big.(v), 3 / 2 * sum(weight) * target, rng, Float32)
+        foreach(c -> ps.v[c][ions] .= v[:, c], 1:3)
+    end
+    density = sum(ps -> ps.q .* density!(zeros(Float32, g.n), ps, g, shape), species)
+    st.inner.fields.pe .= common .* density
+    H._apply_electron_ion!(st.electron_ion, st, species, Float32(CAP))
+    report = st.thermal_work.pending
+    share = prod(Q, g.dx) / (Q(Float32(5 / 3)) - 1)
+    changes = map(rows(report)) do row
+        C, before, after = reservoirs(report, row, share)
+        change = entropy(C, before, after)
+        @test within(change, row.entropy_bounds)
+        # Every stored number has a relative error of half of eps, and energies have twice that.
+        @test change >= -2eps(Float32) * sum(C)
+        return change
+    end
+    @test any(<(0), changes)
+
+    # An exchange that takes heat from the colder side is refused.
+    wrong = Q[1//2, 5//2]
+    @test_throws "entropy falls by more" H._electron_ion_entropy(Q[1, 1], Q[1, 2], wrong, wrong, 40)
+end
+
 const SOME = (:nearest, :linear)
 still!(fields, species) =
     foreach(a -> fill!(a, 0), (fields.pe, fields.B..., (v for ps in species for v in ps.v)...))
@@ -281,8 +314,8 @@ idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges
     @test all(ps -> all(v -> all(iszero, v), ps.v), species)
     @test next(st.rng) == next(CASES[name][5].rng)
     report = electron_ion_exchange_diagnostics(st, species)
-    rows = name === :nearest ? report.cells : report.edges
-    @test !isempty(rows) && all(row -> row.entropy === :unchanged, rows)
+    @test !isempty(rows(report))
+    @test all(row -> row.entropy === :unchanged, rows(report))
 
     none = ElectronIonThermalExchange(; electron_mass = ELECTRON_MASS, coulomb_log = 0)
     without() = start(name; electron_ion = none, coulomb_log = zeros(3, 3))
