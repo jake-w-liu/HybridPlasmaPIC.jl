@@ -201,7 +201,7 @@ in the periodic hybrid model. The other models that use limited heat are named i
 | G4 independent result | pass | The [joint reference](#joint-tensor-reference) gives the orders 1.93 to 2.00 for source and entropy. The [field-aligned reference](FLUX_LIMITED_ELECTRON_CONDUCTION.md#tests-and-limits) agrees with exact integrals. Tests compare each closure with matrices, and one step of each face law with plain formulas for random densities and fields. |
 | G5 failure | pass | `test/integrators/extrapolated_leapfrog.jl` checks that a rejected stage or start brings back the whole plasma. |
 | G6 persistence | pass | The same file continues every closure from a checkpoint and refuses damaged electron records. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | pending | The distributed model has one harmonic cap. No limited closure runs on a GPU, and the face closures are serial. |
 | G9 resources and review | pending | FACE-COST-001 and SERIAL-HEAT-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give times before and after with equal states, but from different machines. A comparison in one job is missing. HALL-COST-002 covers the open Hall model. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

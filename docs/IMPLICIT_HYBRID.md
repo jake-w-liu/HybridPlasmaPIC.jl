@@ -644,7 +644,7 @@ CPU process.
 | G4 independent result | pass | pass | Tests compare single steps with equations that they assemble as matrices, and the shock step with a dense trapezoid. The [damping of heat modes](#coupled-thermal-damping) and the [order without particle noise](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51398092866) are of second order. [Waves in a plane and ion sound](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51466211807) agree with linear theory: the waves have orders of 1.996 to 1.998, and the damping of ion sound is 1.6% above the theory with a limit of 3%. |
 | G5 failure | pass | pass | The tests named "A failed solve leaves the model unchanged" and "A failed step leaves the shock and its ions as they were" cover each budget and each invalid trial. |
 | G6 persistence | not applicable | pass | Restarts continue every closure with the same bits, and damaged files are refused. The solver keeps no state between steps. |
-| G7 compiler and CI | pending | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | not applicable | not applicable | These models are serial. |
 | G9 resources and review | pass | pass | The [times to a given error](#time-to-a-given-error) and IMPLICIT-COST-001, -003 and -004 in the [cost record](DEEP_DEBUG_TRACKER.md). |
 | G10 documentation | pass | pass | This guide, the guide of the shock step, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

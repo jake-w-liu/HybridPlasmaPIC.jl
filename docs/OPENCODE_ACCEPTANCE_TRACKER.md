@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 12 complete and 44 open**. The 35
-checked or complete rows represent 44.3% of the unweighted checklist.
+The checklist has **23 legacy checked, 16 complete and 40 open**. The 39
+checked or complete rows represent 49.4% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -84,10 +84,10 @@ justification and cannot excuse a promised implementation that is missing.
 | [M028](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L560) | open | 004 | 004B: one complete GPU-resident periodic hybrid solver without per-step host copies. | [P13](OPENCODE_IMPLEMENTATION_HANDOFF.md#p13) |
 | [M029](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L565) | open | 004 | 004C: GPU-resident closures, collections, CAM-CL, ES/EM, collisions and boundaries. | [P14](OPENCODE_IMPLEMENTATION_HANDOFF.md#p14) |
 | [M030](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L568) | open | 004 | 004D: multi-GPU with CAP-003 ownership, device RNG, migration and restart. | [P15](OPENCODE_IMPLEMENTATION_HANDOFF.md#p15) |
-| [M031](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L601) | open | 005 | 005A: audit implicit-labelled paths, including the frozen-moment CN shock solve. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
-| [M032](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L609) | open | 005 | 005B: implicit residuals, tolerances, bounded Newton/GMRES budgets and private candidates. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
-| [M033](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L616) | open | 005 | 005C: coupled implicit hybrid for periodic isothermal CPU collections. | [P17](OPENCODE_IMPLEMENTATION_HANDOFF.md#p17) |
-| [M034](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L635) | open | 005 | 005D: implicit EM with its own Maxwell/charge-current equations; broader geometry. | [P18](OPENCODE_IMPLEMENTATION_HANDOFF.md#p18) |
+| [M031](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L601) | complete | 005 | 005A: audit implicit-labelled paths, including the frozen-moment CN shock solve. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
+| [M032](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L609) | complete | 005 | 005B: implicit residuals, tolerances, bounded Newton/GMRES budgets and private candidates. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
+| [M033](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L616) | complete | 005 | 005C: coupled implicit hybrid for periodic isothermal CPU collections. | [P17](OPENCODE_IMPLEMENTATION_HANDOFF.md#p17) |
+| [M034](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L635) | complete | 005 | 005D: implicit EM with its own Maxwell/charge-current equations; broader geometry. | [P18](OPENCODE_IMPLEMENTATION_HANDOFF.md#p18) |
 | [M035](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L682) | open | 006A | 006A: curvilinear coordinates, Jacobian-weighted densities, regularity and compatible field solve. | [P19](OPENCODE_IMPLEMENTATION_HANDOFF.md#p19) |
 | [M036](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L686) | open | 006A | 006A: geometry-aware deposit/gather with a discrete work identity on `ToroidalGrid`. | [P19](OPENCODE_IMPLEMENTATION_HANDOFF.md#p19) |
 | [M037](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L689) | open | 006A | 006A: equilibrium loading, boundaries, restart and volume-weighted diagnostics; then ranks/devices. | [P20](OPENCODE_IMPLEMENTATION_HANDOFF.md#p20) |

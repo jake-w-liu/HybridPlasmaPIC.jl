@@ -654,7 +654,7 @@ solver has its [own record](IMPLICIT_HYBRID.md#package-gates).
 | G4 independent result | pass | Tests compare single steps with separate midpoint equations, across seams, over several cells and at plates. The [charged mode](#charged-transverse-mode) has the orders 1.95 and 1.99. The [oblique waves of cold electrons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51466211807) approach the theory with orders of 1.997 to 1.998 on the spectral mesh and 1.958 to 1.988 on the Yee mesh. |
 | G5 failure | pass | The tests named "A failed solve leaves the model unchanged" cover each budget and each invalid trial. |
 | G6 persistence | pass | Restarts continue every combination of options with the same bits, and damaged files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | not applicable | Both models are serial. |
 | G9 resources and review | pass | IMPLICIT-COST-002 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md) give the time of a step on the periodic mesh and between plates. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

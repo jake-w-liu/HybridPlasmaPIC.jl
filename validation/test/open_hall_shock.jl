@@ -53,7 +53,8 @@ end
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
     resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25)
-    hall = (cells = (64, 4), markers = 6, births = 6, steps = 25)
+    # The finer mesh has half as many markers in each cell, and none of its cells may be empty.
+    hall = (cells = (64, 4), markers = 12, births = 12, steps = 25)
     # Five runs have four laws, and four refinements eleven differences. The separate model adds
     # eleven differences and the resistivity.
     for (id, runner, settings, seeds, count) in (

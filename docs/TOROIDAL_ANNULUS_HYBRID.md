@@ -796,7 +796,7 @@ process. Imported equilibria and further geometry belong to P20.
 | G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. Case [44](../validation/44_toroidal_annulus_walls/README.md) must finish. |
 | G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | not applicable | Both models are serial. |
 | G9 resources and review | pass | A step of the annulus with its walls takes [12 µs per ion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406510165) in a circular section and 21 µs in a shaped one, and allocates 6 to 7 kB per ion. A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) tells how the annulus reached this cost. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

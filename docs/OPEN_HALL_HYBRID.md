@@ -581,7 +581,7 @@ and the wall laws belong to P33, pencils to P34 and the CUDA model to P14.
 | G4 independent result | pending | [Manufactured induction](#manufactured-hall-induction) reaches its orders, waves at the faces agree with [a separate linear solution](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653) in 28 settings, and a uniform inflow stays uniform. The shocks of cases [41](../validation/41_open_hall_shock/README.md) and [45](../validation/45_open_hall_shock_plane/README.md) must pass. |
 | G5 failure | pass | `test/models/open_hall_hybrid.jl` checks that a rejected step leaves fields, ions, clock, receipts and random numbers unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | not applicable | This model is serial. |
 | G9 resources and review | pending | HALL-COST-001 and HALL-AXIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times with equal results. The [memory of long runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51381156651) stays bounded with the options of the garbage collector that case [41](../validation/41_open_hall_shock/README.md) names. The time of the complete campaigns is missing. |
 | G10 documentation | pending | The results of cases 41 and 45 must enter this guide, the package status and the cases themselves. |
