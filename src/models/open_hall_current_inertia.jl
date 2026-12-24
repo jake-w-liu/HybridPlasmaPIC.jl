@@ -564,7 +564,7 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     end
     work = (outward = outward, equation_residual = residual)
     if !iszero(inertia.resistivity)
-        square = _reset_product_sum!(sums[1])
+        square = _reset_product_sum!(sums[1]::_ExactProductSum)
         for d = 2:3, i = 2:(op.n[1]-1)
             _add_product!(square, hall.J[d][i], hall.J[d][i])
         end

@@ -302,6 +302,12 @@ end
     r4 = rate(1 / 4 + h * r3)
     expected = 1 / 4 + h / 6 * (r1 + 2r2 + 2r3 + r4)
     @test largest_error(wave(expected), model.fields.pe) <= 64eps()
+
+    # No heat flows at one temperature.
+    pressure, density = parent(model.fields.pe), parent(model.fields.n)
+    copyto!(pressure, density)
+    step!(init!(model, model.owners), model.owners, h)
+    @test maximum(abs, pressure .- density) <= 64eps()
 end
 
 # If all densities are almost one, their terms n log(n) almost vanish. Their sum must keep all

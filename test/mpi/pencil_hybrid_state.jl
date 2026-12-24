@@ -237,6 +237,7 @@ end
             "represented field update" => cell(raise, :antenna_before, 1),
         ],
         refused_manifests = [
+            "requires the typed clock" => record -> merge(record, (; step = float(record.step))),
             "requires its exact thermal history" => heat(-, :initial_energy),
             "Joule work identity differs" => heat(raise, :last, :magnetic_joule_work),
             "thermal work identity differs" => heat(raise, :last, :rate_work),
