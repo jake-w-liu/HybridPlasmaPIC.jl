@@ -65,19 +65,19 @@ function observe(name, preconditioner, h)
 end
 cases() = [(name, p, h) for name in keys(CASES) for h in CASES[name].steps for p in PRECONDITIONERS]
 
-show_row(case, values) = @printf(
-    "%-8s%-16s%6.2f%s\n",
-    case...,
-    join(map(x -> @sprintf("%11.1f", x), values)),
-)
+function show_row(case, values)
+    numbers = join(map(x -> @sprintf("%11.1f", x), values))
+    @printf("%-8s%-16s%6.2f%s\n", case..., numbers)
+end
 const COLUMNS = ("ms", "products", "evaluations", "MB")
 const LABELS = rpad("case", 8) * rpad("preconditioner", 16) * lpad("step", 6)
 
 function compare(checkout)
     script = `$(Base.julia_cmd()) --startup-file=no $(@__FILE__) observe`
-    read_rows(root) = map(readlines(addenv(script, "JULIA_PROJECT" => root))) do line
-        parse.(Float64, split(line))
-    end
+    read_rows(root) =
+        map(readlines(addenv(script, "JULIA_PROJECT" => root))) do line
+            parse.(Float64, split(line))
+        end
     before, after = read_rows(checkout), read_rows(joinpath(@__DIR__, ".."))
     for (label, rows) in (("before", before), ("after", after))
         println(LABELS, map(x -> lpad(x, 11), COLUMNS)..., "  ", label)

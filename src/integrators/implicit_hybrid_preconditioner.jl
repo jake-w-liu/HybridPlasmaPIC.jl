@@ -51,56 +51,77 @@ function _implicit_hybrid_preconditioner_mix!(hats, inverse)
     return nothing
 end
 
+# The flow u, limited to `cap` in the sum of all products with components of k, and u·k.
+@inline function _implicit_hybrid_flow(number::N, k, flow, cap) where {N}
+    width = +(map(x -> abs(number(x)), flow)...) * +(map(x -> number(abs(x)), k)...)
+    u = map(x -> _implicit_hybrid_limited(number(x), width, number(cap)), flow)
+    return u, _formula_dot(number, u, k)
+end
+
 # The magnetic Jacobian keeps the longitudinal row equal to identity. In the
 # transverse plane its diagonal is z and its skew part is -[t×]. Its shear
 # from the longitudinal input is -im*u_perp*k'. The exact inverse of the
-# transverse row is (z*S + [t×])/(z²+|t|²), S = I-k*k'/|k|².
-function _implicit_hybrid_advective_mode(::Type{T}, k, flow, guide, ohmic, cap, identity) where {T}
-    k2 = sum(abs2, k)
-    iszero(k2) && return identity, zero(k2)
-    flow_width = sum(abs, flow) * sum(abs, k)
-    u = flow_width > cap ? map(x -> x * cap / flow_width, flow) : flow
-    a = u[1] * k[1] + u[2] * k[2] + u[3] * k[3]
-    alpha = guide[1] * k[1] + guide[2] * k[2] + guide[3] * k[3]
-    t = map(x -> alpha * x, k)
-    hall_width = maximum(abs, t)
-    hall_width > cap && (t = map(x -> x * cap / hall_width, t))
-    damping = min(ohmic * k2, cap)
-    all(iszero, u) && iszero(alpha) && iszero(damping) && return identity, a
-
-    z = complex(one(a) + damping, a)
-    den = z * z + sum(abs2, t)
-    # When its imaginary part vanishes, the real part is at least one.
-    den2 = abs2(den)
-    zq = zero(a)
-    tx, ty, tz = t
-    cross = (zq, -tz, ty, tz, zq, -tx, -ty, tx, zq)
-    ux, uy, uz = u
-    tu = (ty * uz - tz * uy, tz * ux - tx * uz, tx * uy - ty * ux)
-    transverse_flow = ntuple(i -> u[i] - a * k[i] / k2, Val(3))
-    magnetic = ntuple(Val(9)) do j
-        row, column = (j - 1) ÷ 3 + 1, (j - 1) % 3 + 1
-        parallel = k[row] * k[column] / k2
-        transverse = (row == column) - parallel
-        shear = (z * transverse_flow[row] + tu[row]) * k[column]
-        numerator = (z * transverse + cross[j] + im * shear) * conj(den)
-        return Complex{T}(
-            _from_exact(T, parallel + real(numerator) / den2),
-            _from_exact(T, imag(numerator) / den2),
-        )
+# transverse row is (z*S + [t×])/(z²+|t|²), S = I-k*k'/|k|². The result holds
+# the nine real parts row by row, then the nine imaginary ones.
+function _implicit_hybrid_advective_mode(number::N, k, flow, guide, ohmic, cap) where {N}
+    u, a = _implicit_hybrid_flow(number, k, flow, cap)
+    t = _implicit_hybrid_hall_vector(number, k, guide, cap)
+    kx, ky, kz = waves = map(number, k)
+    xx, yy, zz = kx * kx, ky * ky, kz * kz
+    k2 = xx + yy + zz
+    xy, xz, yz = kx * ky / k2, kx * kz / k2, ky * kz / k2
+    parallel = (xx / k2, xy, xz, xy, yy / k2, yz, xz, yz, zz / k2)
+    # Unlike 1 - x²/k², these sums are exact zeros for a wave along an axis.
+    transverse = ((yy + zz) / k2, -xy, -xz, -xy, (xx + zz) / k2, -yz, -xz, -yz, (xx + yy) / k2)
+    damping = number(ohmic) * k2
+    # z = c + im*a, and `den_re + im*den_im` is z² + |t|².
+    c = number(1.0) + _implicit_hybrid_limited(damping, damping, number(cap))
+    den_re = c * c - a * a + _formula_dot(number, t, t)
+    den_im = c * a + c * a
+    # When the imaginary part vanishes, the real part is at least one.
+    den2 = den_re * den_re + den_im * den_im
+    (tx, ty, tz), (ux, uy, uz) = t, u
+    none = number(0.0)
+    skew = (none, -tz, ty, tz, none, -tx, -ty, tx, none)
+    turned = (ty * uz - tz * uy, tz * ux - tx * uz, tx * uy - ty * ux)
+    across = ntuple(Val(3)) do row
+        _formula_dot(number, ntuple(i -> transverse[3row-3+i], Val(3)), u)
     end
-    return magnetic, a
+    # The shear has the real part -a*across and the imaginary part c*across + t×u, times k'.
+    shear_re = map(x -> a * x, across)
+    shear_im = map((x, y) -> c * x + y, across, turned)
+    entries = ntuple(Val(9)) do j
+        row, column = fld1(j, 3), mod1(j, 3)
+        x = c * transverse[j] + skew[j] - shear_re[row] * waves[column]
+        y = a * transverse[j] + shear_im[row] * waves[column]
+        _implicit_hybrid_advective_entry(parallel[j], x, y, den_re, den_im, den2)
+    end
+    return (map(first, entries)..., map(last, entries)...)
+end
+
+# The parts of p + (x + im*y)/(den_re + im*den_im), where `den2` is the square of the divisor.
+function _implicit_hybrid_advective_entry(p, x, y, den_re, den_im, den2)
+    return p + (x * den_re + y * den_im) / den2, (y * den_re - x * den_im) / den2
+end
+
+# The inverse of the pressure row of one wave: its real and its imaginary part. Pressure advection
+# uses the odd symbols k. The conductive row uses the full Laplacian, including pure Nyquist modes.
+function _implicit_hybrid_pressure_mode(number::N, k, full, flow, conduction, cap) where {N}
+    _, a = _implicit_hybrid_flow(number, k, flow, cap)
+    damping = number(conduction) * _formula_dot(number, full, full)
+    diagonal = number(1.0) + _implicit_hybrid_limited(damping, damping, number(cap))
+    denominator = diagonal * diagonal + a * a
+    return diagonal / denominator, -a / denominator
 end
 
 function _implicit_hybrid_conduction_axes(st)
     return map(st.g.kfull) do axis
         all(isfinite, axis) && iszero(first(axis)) ||
             throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
-        squared = map(k -> _exact_rational(k)^2, axis)
-        n = length(squared)
-        all(i -> squared[i] == squared[n-i+2], 2:n) ||
+        n = length(axis)
+        all(i -> abs(axis[i]) == abs(axis[n-i+2]), 2:n) ||
             throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
-        return squared
+        return axis
     end
 end
 
@@ -115,13 +136,13 @@ function _implicit_hybrid_advection_inverse(
     Q = _exact_rational
     half = Q(w.h) / 2
     cells = length(midpoint.n)
-    flow = map(u -> half * sum(Q, u) / cells, midpoint.ui)
-    hall_factor = half / sum(Q, midpoint.n)
-    guide = map(B -> hall_factor * sum(Q, B), midpoint.B)
-    ohmic = half * Q(T(st.model.η))
+    density = _exact_float_sum(midpoint.n)
+    flow = map(u -> _PreparedRational(half * _exact_float_sum(u) / cells), midpoint.ui)
+    guide = map(B -> _PreparedRational(half * _exact_float_sum(B) / density), midpoint.B)
+    ohmic = _PreparedRational(half * Q(T(st.model.η)))
     closure = st.model.closure
     conduction = if w.conduction === nothing
-        zero(Rational{BigInt})
+        _PreparedRational(zero(Rational{BigInt}))
     else
         conductivity = if closure isa _FluxLimitedTransportClosure
             hottest = last(_temperature_extrema(midpoint.pe, midpoint.n))
@@ -129,17 +150,19 @@ function _implicit_hybrid_advection_inverse(
         else
             Q(w.conductivity)
         end
-        hall_factor * cells * Q(_pressure_heat_gamma(T(closure.γ))) * conductivity
+        internal = Q(_pressure_heat_gamma(T(closure.γ)))
+        _PreparedRational(half * cells * internal * conductivity / density)
     end
-    all(iszero, flow) && all(iszero, guide) && iszero(ohmic) && iszero(conduction) && return I
+    still = all(x -> iszero(x.exact), (flow..., ohmic))
+    conducts = !iszero(conduction.exact)
+    still && !conducts && all(B -> iszero(B.exact), guide) && return I
     axes_k = _implicit_hybrid_preconditioner_axes(st)
-    full_k2 = iszero(conduction) ? nothing : _implicit_hybrid_conduction_axes(st)
-    cap = Q(inv(sqrt(sqrt(eps(T)))))
+    # The cached conductivity is the larger eigenvalue for a field-aligned closure.
+    axes_full = conducts ? _implicit_hybrid_conduction_axes(st) : axes_k
+    cap, nearest = inv(sqrt(sqrt(eps(T)))), _boris_accuracy_mode()
     z = zero(Complex{T})
     o = one(Complex{T})
     identity = (o, z, z, z, o, z, z, z, o)
-    kzero = zero(Rational{BigInt})
-    padding = ntuple(_ -> kzero, Val(3 - D))
     order = LinearIndices(work.magnetic_inverse)
     has_pressure = !isempty(work.pressure_inverse)
     magnetic_active = pressure_active = false
@@ -147,9 +170,16 @@ function _implicit_hybrid_advection_inverse(
     for mode in CartesianIndices(work.magnetic_inverse)
         partner = CartesianIndex(ntuple(d -> mode[d] == 1 ? 1 : g.n[d] - mode[d] + 2, Val(D)))
         order[partner] < order[mode] && continue
-        physical = map(getindex, axes_k, Tuple(mode))
-        k = (physical..., padding...)
-        magnetic, a = _implicit_hybrid_advective_mode(T, k, flow, guide, ohmic, cap, identity)
+        wave(axes) = ntuple(c -> c <= D ? axes[c][mode[c]] : zero(T), Val(3))
+        k = wave(axes_k)
+        magnetic = if all(iszero, k) || (still && _implicit_hybrid_crosses(guide, k))
+            identity
+        else
+            parts = _round_each_once(T, nearest) do number
+                _implicit_hybrid_advective_mode(number, k, flow, guide, ohmic, cap)
+            end
+            ntuple(j -> Complex{T}(parts[j], parts[j+9]), Val(9))
+        end
         work.magnetic_inverse[mode] = magnetic
         work.magnetic_inverse[partner] = map(conj, magnetic)
         magnetic_active |= magnetic != identity
@@ -157,16 +187,11 @@ function _implicit_hybrid_advection_inverse(
             max_coefficient = max(max_coefficient, abs(real(c)), abs(imag(c)))
         end
         if has_pressure
-            # Pressure advection uses the odd symbols. The conductive row
-            # uses the full Laplacian, including pure Nyquist modes. The cached
-            # coefficient is the larger eigenvalue for a field-aligned closure.
-            damping =
-                full_k2 === nothing ? kzero :
-                min(conduction * sum(d -> full_k2[d][mode[d]], 1:D), cap)
-            diagonal = 1 + damping
-            denominator = diagonal^2 + a^2
-            pressure =
-                Complex{T}(_from_exact(T, diagonal / denominator), _from_exact(T, -a / denominator))
+            full = wave(axes_full)
+            real_part, imaginary_part = _round_each_once(T, nearest) do number
+                _implicit_hybrid_pressure_mode(number, k, full, flow, conduction, cap)
+            end
+            pressure = Complex{T}(real_part, imaginary_part)
             work.pressure_inverse[mode] = pressure
             work.pressure_inverse[partner] = conj(pressure)
             pressure_active |= pressure != o
@@ -182,7 +207,7 @@ function _implicit_hybrid_advection_inverse(
         gain,
         magnetic_active,
         pressure_active,
-        full_k2 !== nothing,
+        conducts,
     )
 end
 

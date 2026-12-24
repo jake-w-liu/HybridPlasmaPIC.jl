@@ -1832,25 +1832,62 @@ function _implicit_hybrid_preconditioner_axes(st)
             all(k -> iszero(real(k)) && isfinite(imag(k)), axis) &&
             all(i -> axis[i] == -axis[n-i+2], 2:n) ||
             throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
-        return map(k -> _exact_rational(imag(k)), axis)
+        return imag.(axis)
     end
 end
 
-# The frozen Hall Jacobian is I - [t×] with t = h*(B̄⋅k)*k/(2n̄).
-# Use exact stored operands during setup. Capping the largest component of t
-# retains the rotation axis and bounds the inverse condition number.
+# The formulas of the inverses run on certified double-double values, and on rationals where a
+# rounding stays open.
+
+# The part of `x` that remains when a quantity of the magnitude `width` is scaled down to `cap`.
+@inline _implicit_hybrid_limited(x::Rational{BigInt}, width, cap) =
+    width > cap ? x * cap / width : x
+@inline function _implicit_hybrid_limited(x::_BoundedDouble, width, cap)
+    _bounded_nonpositive(width - cap) && return x
+    return _bounded_nonpositive(cap - width) ? x * cap / width : _BOUNDED_UNDECIDED
+end
+
+# The vector t = (guide·k)k of the wave k, limited to `cap` in its largest component.
+@inline function _implicit_hybrid_hall_vector(number::N, k, guide, cap) where {N}
+    along = _formula_dot(number, guide, k)
+    width = abs(along) * number(maximum(abs, k))
+    return map(x -> _implicit_hybrid_limited(along * number(x), width, number(cap)), k)
+end
+
+# The inverse of I - [t×] for one wave, row by row.
+function _implicit_hybrid_hall_mode(number::N, k, guide, cap) where {N}
+    t = _implicit_hybrid_hall_vector(number, k, guide, cap)
+    tx, ty, tz = t
+    unit = number(1.0)
+    xy, xz, yz = tx * ty, tx * tz, ty * tz
+    numerators = (
+        unit + tx * tx,
+        xy - tz,
+        xz + ty,
+        xy + tz,
+        unit + ty * ty,
+        yz - tx,
+        xz - ty,
+        yz + tx,
+        unit + tz * tz,
+    )
+    denominator = unit + _formula_dot(number, t, t)
+    return map(c -> c / denominator, numerators)
+end
+
+# Whether t vanishes because no component of the wave k lies along the field.
+_implicit_hybrid_crosses(guide, k) = all(map((B, x) -> iszero(B.exact) || iszero(x), guide, k))
+
 function _implicit_hybrid_hall_inverse(
     st::ImplicitHybridStepper{D,T},
     hall::_ImplicitHybridHallWorkspace{D,T},
 ) where {D,T}
     w, g = st.work, st.g
-    Q = _exact_rational
-    factor = Q(w.h) / (2 * sum(Q, w.old.n))
-    guide = map(B -> factor * sum(Q, B), w.old.B)
-    all(iszero, guide) && return I
+    factor = _exact_rational(w.h) / (2 * _exact_float_sum(w.old.n))
+    guide = map(B -> _PreparedRational(factor * _exact_float_sum(B)), w.old.B)
+    all(B -> iszero(B.exact), guide) && return I
     axes_k = _implicit_hybrid_preconditioner_axes(st)
-    cap = Q(inv(sqrt(eps(T))))
-    zq = zero(Rational{BigInt})
+    cap, nearest = inv(sqrt(eps(T))), _boris_accuracy_mode()
     o, z = one(T), zero(T)
     identity = (o, z, z, z, o, z, z, z, o)
     active = false
@@ -1858,33 +1895,14 @@ function _implicit_hybrid_hall_inverse(
     for mode in CartesianIndices(hall.inverse)
         partner = CartesianIndex(ntuple(d -> mode[d] == 1 ? 1 : g.n[d] - mode[d] + 2, Val(D)))
         order[partner] < order[mode] && continue
-        k = ntuple(c -> c <= D ? axes_k[c][mode[c]] : zq, Val(3))
-        alpha = guide[1] * k[1] + guide[2] * k[2] + guide[3] * k[3]
-        if iszero(alpha)
-            hall.inverse[mode] = hall.inverse[partner] = identity
-            continue
+        k = ntuple(c -> c <= D ? axes_k[c][mode[c]] : z, Val(3))
+        coefficients = if _implicit_hybrid_crosses(guide, k)
+            identity
+        else
+            _round_each_once(T, nearest) do number
+                _implicit_hybrid_hall_mode(number, k, guide, cap)
+            end
         end
-        t = map(kc -> alpha * kc, k)
-        magnitude = maximum(abs, t)
-        if magnitude > cap
-            scale = cap / magnitude
-            t = map(tc -> scale * tc, t)
-        end
-        tx, ty, tz = t
-        denominator = 1 + sum(abs2, t)
-        xy, xz, yz = tx * ty, tx * tz, ty * tz
-        numerators = (
-            1 + tx * tx,
-            xy - tz,
-            xz + ty,
-            xy + tz,
-            1 + ty * ty,
-            yz - tx,
-            xz - ty,
-            yz + tx,
-            1 + tz * tz,
-        )
-        coefficients = map(c -> _from_exact(T, c / denominator), numerators)
         # The validated opposite wavevectors preserve t = (guide⋅k)k exactly.
         hall.inverse[mode] = hall.inverse[partner] = coefficients
         active |= coefficients != identity
