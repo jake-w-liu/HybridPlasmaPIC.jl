@@ -234,7 +234,7 @@ end
     check_inputs(
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(0.05, CAP)),
         "requires split=:coulomb_field_coulomb" => () -> work(model, model.species),
-        "particle sets and q/m are fixed" => () -> work(model, share(crowd())),
+        "owners or factors changed" => () -> work(model, share(crowd())),
         "particle sets and q/m are fixed" => () -> init!(model, share(crowd())),
     )
     @test advance!(model, 0) === model
