@@ -114,7 +114,8 @@ function _split_control(dt)
         h_min = dt / 1024,
         h_max = 2dt,
         max_trials = 16,
-        max_force_evals = 1000,
+        # These two count particles.
+        max_force_evals = 10^9,
         max_deposits = 10^9,
         max_fft_calls = 100_000,
         max_report_cells = 1_000_000,

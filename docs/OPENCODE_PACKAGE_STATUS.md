@@ -99,15 +99,15 @@ give 34 checked or complete (43.0%) and 45 open.
 | Shared gates | M001–M010 | M007 | 9 | all |
 | CAP-001 local collisions | M011–M016 | M011–M015 | 1 | P02, P03, P35 |
 | CAP-002 nonperiodic EM PIC | M017–M021 | M017–M020 | 1 | P04–P07 |
-| CAP-003 distributed stepping | M022–M026 | M023 | 4 | P08–P11 |
+| CAP-003 distributed stepping | M022–M026 | M022, M023, M024 | 2 | P08–P11 |
 | CAP-004 GPU-resident solvers | M027–M030 | — | 4 | P12–P15 |
 | CAP-005 coupled implicit | M031–M034 | — | 4 | P16–P18 |
 | CAP-006A toroidal/curvilinear | M035–M037 | — | 3 | P19, P20 |
-| CAP-006B gyrokinetics | M038–M040 | M038 | 2 | P21, P22 |
-| CAP-006C adaptive hierarchy | M041–M043 | — | 3 | P23, P24 |
+| CAP-006B gyrokinetics | M038–M040 | M038, M039 | 1 | P21, P22 |
+| CAP-006C adaptive hierarchy | M041–M043 | M041, M042 | 1 | P23, P24 |
 | CAP-007 validation | M044–M048 | M044, M045 | 3 | P25–P28 |
 | CAP-008 arbitrary species | M049–M053 | M049, M050, M051 | 2 | P29–P31 |
 | CAP-009 open-boundary shocks | M054–M056 | — | 3 | P32–P34 |
 | CAP-010 sources and restart | M057–M064 | M057–M060 | 4 | P35–P39 |
-| CAP-011 electron transport | M065–M072 | M068, M069, M070 | 5 | P01, P35, P39–P41, P43 |
+| CAP-011 electron transport | M065–M072 | M068–M071 | 4 | P01, P35, P39–P41, P43 |
 | Final audit and release | M073–M079 | M073–M076 | 3 | P00, P42, P43 |
