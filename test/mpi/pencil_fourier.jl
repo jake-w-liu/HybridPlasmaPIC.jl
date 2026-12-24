@@ -41,7 +41,7 @@ as_tuple(fields) = fields isa Tuple ? fields : (fields,)
             end
             # The filters and the projection work in place.
             for (operator!, options) in
-                ((exp_filter!, (; α = 2, p = 1)), (dealias_two_thirds!, (;)))
+                ((exp_filter!, (; α = 1 / 2, p = 1)), (dealias_two_thirds!, (;)))
                 field = fill_cells!(values[1], distributed_field(g))
                 expected = copy(values[1])
                 operator!(field, g; options...)
@@ -169,6 +169,8 @@ end
         "parameters differ" => () -> staggered_shift!(out, f, g, faulty((0, -1, 0), (0, 1, 0))),
         "axis must be an integer in 1:3" =>
             () -> staggered_deriv!(out, f, g, faulty(0, 1), (0, 1, 0)),
+        "axis must be an integer in 1:3" =>
+            () -> staggered_deriv!(out, f, g, faulty(4, 1), (0, 1, 0)),
     )
         @test_throws on_rank(1, message) operation()
     end
