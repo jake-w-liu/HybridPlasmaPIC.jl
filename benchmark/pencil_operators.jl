@@ -38,15 +38,16 @@ end
 function operations(grid, field)
     f, g = fill_cells!(field()), field()
     v, w = ntuple(_ -> fill_cells!(field()), 3), ntuple(_ -> field(), 3)
-    return (
+    common = (
         deriv = () -> deriv!(g, f, grid, 1),
         gradient = () -> gradient!(w, f, grid),
         divergence = () -> divergence!(g, v, grid),
         curl = () -> curl!(w, v, grid),
         laplacian = () -> laplacian!(g, f, grid),
         projection = () -> project_divfree!(v, grid),
-        half_cell_shift = () -> staggered_shift!(g, f, grid, (1, 0, -1)),
     )
+    grid isa FourierGrid && return common # It has no half-cell shifts.
+    return (; common..., half_cell_shift = () -> staggered_shift!(g, f, grid, (1, 0, -1)))
 end
 
 function measure(ranks, grid, field, comm)
