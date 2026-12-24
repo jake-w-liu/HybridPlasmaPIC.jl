@@ -245,3 +245,24 @@ ionization, radiation and GPU execution. Related families:
 [collisional ES](COLLISIONAL_ELECTROSTATIC.md),
 [collisional EM](COLLISIONAL_EMPIC.md) and
 [distributed collisional hybrid](DISTRIBUTED_COLLISIONAL_HYBRID.md).
+
+## Package gates
+
+Record of P35 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers this model on one CPU process, with isothermal, evolving, conducting and
+[gyrotropic](COLLISIONAL_CGL.md) electrons and the
+[exchange of heat](ELECTRON_ION_THERMAL_EXCHANGE.md) between electrons and ions. The order of the
+splits belongs to P37, several ranks to P10 and devices to P12–P15.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Equations, units, time levels, exchanged energy and momentum, precision and limits are in the three guides. |
+| G2 architecture | pass | The model calls the hybrid step and the cell-local collisions, and both splits share one half step. The distributed model uses the same velocity maps. |
+| G3 discriminators | pass | Seeded faults change one operation at a time. The tests noticed 38 of 60 in the [model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51493671256) and 49 of 60 in the [exchange of heat](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51493675673). All others were read. Reports for other species, a new start, an extra field in a file and filled receipts of an exchange that is switched off now have tests. The rest reach the same result on another path, repeat a check or change the margin of an error bound. |
+| G4 independent result | pass | Case [47](../validation/47_collisional_relaxation/README.md#results) follows protons, He++ and electrons to equilibrium. Temperatures, fourth moments and drifts agree with a separate solution of the kinetic equations within 1.8%, with a limit of 2%. The tests repeat every step from the hybrid model and the collisions, and check the exchanged heat, momentum and entropy of each cell with exact sums. They include cold plasma, empty logarithms and single precision. |
+| G5 failure | pass | A step that fails late leaves particles, fields, clocks, receipts and random numbers unchanged. |
+| G6 persistence | pass | Restarts of every option continue with the same bits, and damaged or older files are refused. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |
+| G8 backends | not applicable | This model is serial. |
+| G9 resources and review | pass | COLL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives times before and after with equal bits, and the memory that each kind of step allocates. |
+| G10 documentation | pass | The three guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

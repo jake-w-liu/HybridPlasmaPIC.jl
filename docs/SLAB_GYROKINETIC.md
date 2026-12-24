@@ -1033,7 +1033,7 @@ and the electromagnetic slab belong to P22, and the CUDA slab to P14.
 | G4 independent result | pass | One step agrees with an independent dense reference, and the [refinements](#independent-slab-refinements) reach the derived orders in mesh, markers, velocity and ring. The [nonlinear wave](#nonlinear-slab-wave) reaches fourth order in time. The [growing temperature-gradient mode](#growing-temperature-gradient-mode) has the frequency, growth rate, shape and heat flux of a separate linear theory. |
 | G5 failure | pass | The tests named "refuse" or "refused" check invalid input, lost stages and failed field solves. The state stays unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |
 | G8 backends | not applicable | This model is serial. The CUDA slab belongs to P14. |
 | G9 resources and review | pass | SLAB-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) gives paired times with equal bits. The runs of case 43 took 48 µs for a marker in each step on four threads, at 5.3 GB for all seven. |
 | G10 documentation | pass | This guide, case 43, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

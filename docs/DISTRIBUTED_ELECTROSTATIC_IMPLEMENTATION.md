@@ -266,7 +266,7 @@ runs on several nodes to P11.
 | G4 independent result | pass | The tests repeat runs on 4 ranks with the serial models. The densities are nonuniform, the species have different charges, and particles cross the seams of ranks and of the box. Some ranks start without particles. Densities are compared with exact sums, and vacuum waves with their exact solution. |
 | G5 failure | pass | An argument, a particle or a file that one rank refuses is reported by all ranks and changes no rank. A substep that fails undoes the earlier ones. |
 | G6 persistence | pass | Restarts continue on the same and on other pencils, also from a live model, with steps of different lengths. Interrupted saves keep the old checkpoint, and damaged or inconsistent files are refused. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |
 | G8 backends | pass | The tests run on 4 ranks with square and thin process grids. The comparison above ran on 1, 2, 4 and 8 ranks. |
 | G9 resources and review | pass | The table above gives the times of steps, reports and checkpoints. In the first record the electromagnetic report took [274 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51484887693) on one rank, because it formed five fractions per cell. |
 | G10 documentation | pass | The guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

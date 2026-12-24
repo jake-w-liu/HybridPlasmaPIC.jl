@@ -208,7 +208,7 @@ and runs on several nodes to P11.
 | G4 independent result | pass | `test/mpi/pencil_fourier.jl` compares every operator with the serial grid and with single waves, including the mean and the shortest waves. `test/mpi/pencil_electrostatic.jl` compares a deposited density with its exact sum, and densities and forces of all three shapes, with four-node cubic splines among them, with the serial model. |
 | G5 failure | pass | A fault on one rank is reported by all ranks and leaves every output unchanged. The scoped grid frees its communicators after an error too. |
 | G6 persistence | not applicable | The operators hold no state. The checkpoints of the models belong to P09. |
-| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |
 | G8 backends | pass | The tests run on 4 ranks with square and thin process grids. The comparison above ran on 1, 2, 4 and 8 ranks. |
 | G9 resources and review | pass | The table above gives time, allocation and memory for each number of ranks. |
 | G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
