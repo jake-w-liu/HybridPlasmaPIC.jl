@@ -521,10 +521,8 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
             ),
         )
         if st.work.advection !== nothing && st.work.conduction !== nothing
-            result = merge(
-                result,
-                (preconditioner = :midpoint_magnetic_rows_mean_max_conduction_v2,),
-            )
+            result =
+                merge(result, (preconditioner = :midpoint_magnetic_rows_mean_max_conduction_v2,))
         end
         return result
     end
