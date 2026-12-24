@@ -91,6 +91,20 @@ const RUNS = (
     end
 end
 
+@testset "Ranks without particles take part in every step" begin
+    species = crowd()
+    serial = init_espic!(ElectrostaticPIC(CELLS, species; neutrality = :neutralize), species)
+    mine, grid = share(species), pencils(; process_grid = (2, 2))
+    model = init_espic!(electrostatic(mine; grid, neutrality = :neutralize), mine)
+    @test nparticles(only(model.owners)) == CROWD[1][RANK+1]
+    for _ = 1:2
+        step_espic!(serial, species, 1 / 8)
+        step_espic!(model, mine, 1 / 8)
+        @test nparticles(only(model.owners)) == CROWD[2][RANK+1]
+        @test small(errors(model, serial, species))
+    end
+end
+
 @testset "Four ranks continue the run of two" begin
     species = plasma()
     serial = ElectrostaticPIC(CELLS, species; neutrality = :neutralize)

@@ -35,6 +35,19 @@ share(species, ranks = 4) =
     [HybridPlasmaPIC._subset_particles(ps, RANK+1:ranks:nparticles(ps)) for ps in species]
 without_particles(species) = [ParticleSet{3,Float64}(0; ps.q, ps.m) for ps in species]
 
+"""
+    crowd()
+
+Return three particles near one corner of the box. If each of the two divided axes has two parts,
+they all start on rank 0. The first one leaves to rank 3 at once, and the ranks 1 and 2 stay empty.
+"""
+function crowd()
+    ps = population(3; q = 1, m = 1)
+    foreach(x -> x[2:3] .= 1 / 2, ps.x)
+    return [ps]
+end
+const CROWD = ((3, 0, 0, 0), (2, 0, 0, 1)) # The particles of each rank before and after a step.
+
 columns(ps) = (ps.x..., ps.v..., ps.weight, ps.tag)
 
 """

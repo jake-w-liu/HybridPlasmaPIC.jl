@@ -122,6 +122,22 @@ const RUNS = (
     end
 end
 
+@testset "Ranks without particles take part in every step" begin
+    species = crowd()
+    serial = EMPIC(CELLS, species; c = C, neutrality = :neutralize)
+    foreach(copyto!, (serial.E..., serial.B...), SEED)
+    init_empic!(serial, species)
+    mine, grid = share(species), pencils(; process_grid = (2, 2))
+    model = init_empic!(electromagnetic(mine; grid, neutrality = :neutralize), mine)
+    @test nparticles(only(model.owners)) == CROWD[1][RANK+1]
+    for _ = 1:2
+        step_empic!(serial, species, 1 / 8)
+        step_empic!(model, mine, 1 / 8)
+        @test nparticles(only(model.owners)) == CROWD[2][RANK+1]
+        @test small(errors(model, serial, species))
+    end
+end
+
 @testset "The momenta of two ranks cancel exactly" begin
     # The Lorentz factor is 8/sqrt(43) for one pair and 2 for the other.
     ps = ParticleSet{3,Float64}(4; q = 1, m = 3)
