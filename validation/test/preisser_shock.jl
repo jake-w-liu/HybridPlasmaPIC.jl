@@ -1,6 +1,7 @@
 module PreisserShockTests
 using Test
 include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "run.jl"))
+include(joinpath(@__DIR__, "..", "46_oblique_shock_mesh", "run.jl"))
 
 # A front with the speed 3/2 that starts at x = 1. The field rises from 1 to 3 within one cell and
 # has a peak of 4 behind it. Both densities follow the field.
@@ -40,18 +41,30 @@ end
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
     coarse = (; _OBLIQUE_BASE..., cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 25)
-    runs = map(_ -> coarse, _OBLIQUE_RUNS)
-    mktempdir() do dir
-        checks = case_42_preisser2020_oblique_shock(dir; runs, reference = _ -> synthetic())
-        # Three scalars and three profiles against two published runs and in three refinements.
-        @test length(checks) == 5 * 6
-        @test allunique(check.metric for check in checks)
-        @test all(check -> isfinite(check.error), checks)
-        # Equal settings with the same seed give equal results.
-        own = filter(check -> !startswith(check.metric, "published"), checks)
-        @test all(check -> iszero(check.error), own)
-        names = ("42_preisser2020_oblique_shock.csv", "42_preisser2020_oblique_shock_profiles.csv")
-        @test all(isfile(joinpath(dir, name)) for name in names)
+    # The names of the runs, those with a published counterpart and the number of refinements.
+    for (id, run_case, names, published, refinements) in (
+        (
+            "42_preisser2020_oblique_shock",
+            case_42_preisser2020_oblique_shock,
+            (:base, :steps, :width, :ten_percent),
+            2,
+            2,
+        ),
+        ("46_oblique_shock_mesh", case_46_oblique_shock_mesh, (:base, :mesh), 1, 1),
+    )
+        runs = map(_ -> coarse, _OBLIQUE_RUNS[names])
+        mktempdir() do dir
+            checks = run_case(dir; runs, reference = _ -> synthetic(), progress = devnull)
+            # Each comparison has three scalars and three profiles.
+            @test length(checks) == 6 * (published + refinements)
+            @test allunique(check.metric for check in checks)
+            @test all(check -> isfinite(check.error), checks)
+            # Equal settings with the same seed give equal results.
+            own = filter(check -> !startswith(check.metric, "published"), checks)
+            @test length(own) == 6 * refinements
+            @test all(check -> iszero(check.error), own)
+            @test all(isfile(joinpath(dir, id * ending)) for ending in (".csv", "_profiles.csv"))
+        end
     end
 end
 end

@@ -16,7 +16,7 @@ In both the inflow field has 65 degrees to the shock normal. He++ makes up 1% an
 | Thermal speed of He++ | that of the protons | same |
 | Electrons | massless, adiabatic | massless, `pe = 0.25 n^(5/3)` |
 | Resistivity | small, value not given in these sources | none |
-| Cells | 0.5 ion inertial lengths | same, and half of it |
+| Cells | 0.5 ion inertial lengths | same; half of it in [case 46](../46_oblique_shock_mesh/README.md) |
 | Box | 500 × 400 ion inertial lengths | 80 × 16, and 80 × 32 |
 | Time step | 0.005 | 0.01 and 0.005 |
 
@@ -45,8 +45,8 @@ output times from 20 to 40. The densities are published at one time only, 157.5 
 10% of He++.
 
 The limits were fixed before the first run. They apply between each run and its published
-counterpart, and between the first run and its repetitions with a finer mesh, a shorter step and a
-wider plane.
+counterpart, and between the first run and its repetitions with a shorter step and a wider plane.
+Case 46 applies them to a finer mesh.
 
 | Quantity | Limit |
 | --- | ---: |
@@ -57,7 +57,19 @@ wider plane.
 
 ## Results
 
-The case has not finished a run yet.
+The first run reached the time limit of its job, because the finer mesh was still a part of this case.
+The other four shocks were complete, but their profiles were not written. Their scalars are:
+
+| Run | Speed of the front | Mean field behind | Peak of the mean field |
+| --- | ---: | ---: | ---: |
+| published, 1% He++ | 1.597 | 2.795 | 3.71 |
+| open Hall | 1.545 | 2.847 | 4.05 |
+| open Hall, half of the step | 1.549 | 2.842 | 4.04 |
+| open Hall, twice the width | 1.562 | 2.841 | 3.97 |
+| published, 10% He++ | 1.577 | 2.817 | 3.50 |
+| open Hall, 10% He++ | 1.493 | 2.879 | 3.88 |
+
+The peak is above its limit of 5% in both comparisons, and so is the speed with 10% of He++.
 
 ## Running
 

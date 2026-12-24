@@ -1,0 +1,110 @@
+# The runs, comparisons and limits that cases 42 and 46 share.
+if !isdefined(@__MODULE__, :ValidationCase)
+    include(joinpath(@__DIR__, "..", "common.jl"))
+end
+include(joinpath(@__DIR__, "published.jl"))
+include(joinpath(@__DIR__, "shock.jl"))
+
+# Fixed before the first run. The densities are published at one time only, which leaves the noise
+# and the motion of their oscillations in the reference.
+const _OBLIQUE_LIMITS =
+    (speed = 0.05, behind = 0.05, peak = 0.05, B = 0.05, protons = 0.10, helium = 0.10)
+
+const _OBLIQUE_RUNS = (
+    base = _OBLIQUE_BASE,
+    steps = (; _OBLIQUE_BASE..., steps = 200),
+    width = (; _OBLIQUE_BASE..., width = 32.0),
+    ten_percent = (; _OBLIQUE_BASE..., fraction = 0.10),
+    # Slightly more markers in the same area.
+    mesh = (; _OBLIQUE_BASE..., cell = 0.25, protons = 20, helium = 5),
+)
+
+# The root mean square of the difference over the window. The field and the protons rise to a new
+# mean value, and their difference is relative to that rise. The density of He++ mostly
+# oscillates, and its difference is relative to its largest value.
+function _oblique_difference(name, values, reference)
+    mean(v) = sum(v) / length(v)
+    behind, ahead = reference[_OBLIQUE_WINDOW.<=-10], reference[_OBLIQUE_WINDOW.>=3]
+    scale = name === :helium ? maximum(reference) : mean(behind) - mean(ahead)
+    return sqrt(mean(abs2.(values .- reference))) / scale
+end
+
+function _oblique_rows(label, run, reference)
+    rows = Any[]
+    for name in (:speed, :behind, :peak)
+        a, b = run[name], reference[name]
+        error = abs(a - b) / abs(b)
+        push!(rows, ("$(label)_$name", a, b, "relative", error, _OBLIQUE_LIMITS[name]))
+    end
+    for name in keys(reference.profiles)
+        error = _oblique_difference(name, run.profiles[name], reference.profiles[name])
+        limit = _OBLIQUE_LIMITS[name]
+        push!(rows, ("$(label)_$(name)_profile", error, 0.0, "relative", error, limit))
+    end
+    return rows
+end
+
+# The means of the published field in the same time window, with the densities of the later time.
+function _oblique_reference(percent, directory)
+    (; history, late) = _preisser_shock(percent, _OBLIQUE_TIMES, directory)
+    means, (; protons, helium) = _oblique_means(history), _oblique_means([late]).profiles
+    return (; means..., profiles = (; means.profiles..., protons, helium))
+end
+
+"""
+    _oblique_campaign(id, artifact_dir; runs, published, reference, progress)
+
+Compare the runs named in `published`, each with its percentage of He++, with the published data,
+and all runs that are not a base with `runs.base`.
+"""
+function _oblique_campaign(
+    id,
+    artifact_dir;
+    runs,
+    published,
+    reference = percent -> _oblique_reference(percent, joinpath(@__DIR__, "reference_cache")),
+    progress = stdout,
+)
+    # A missing or changed file ends the case before the long runs.
+    references = map(reference, published)
+    results = Vector{Any}(undef, length(runs))
+    Threads.@threads :greedy for k in eachindex(results)
+        name = keys(runs)[k]
+        history, cost = _oblique_shock_history(runs[k]) do time, seconds
+            println(progress, "$name at the time $time after $(round(Int, seconds)) s")
+            flush(progress)
+        end
+        results[k] = _oblique_means(history)
+        (; speed, scatter, behind, peak) = results[k]
+        println(progress, "$name ", (; speed, scatter, behind, peak, cost...))
+        flush(progress)
+    end
+    means = NamedTuple{keys(runs)}(results)
+    rows = Any[]
+    for name in keys(references)
+        append!(rows, _oblique_rows("published_$name", means[name], references[name]))
+    end
+    for name in filter(!in((:base, :ten_percent)), keys(runs))
+        append!(rows, _oblique_rows(String(name), means[name], means.base))
+    end
+    mkpath(artifact_dir)
+    labels = map(name -> Symbol("published_", name), keys(references))
+    profiles = merge(means, NamedTuple{labels}(values(references)))
+    profile_rows = Any[]
+    for (label, run) in pairs(profiles), (name, v) in pairs(run.profiles)
+        append!(profile_rows, ((label, name, x, value) for (x, value) in zip(_OBLIQUE_WINDOW, v)))
+    end
+    header = ("run", "quantity", "x_from_front_di", "mean")
+    _write_csv(joinpath(artifact_dir, "$(id)_profiles.csv"), header, profile_rows)
+    artifact = joinpath(artifact_dir, "$(id).csv")
+    _write_metric_csv(artifact, rows)
+    return _metric_rows_to_results(;
+        id,
+        category = "nonlinear_shock",
+        reference_kind = "published_simulation_data",
+        reference = "Preisser et al. (2020), doi:10.5281/zenodo.3697360",
+        rows,
+        artifact,
+        notes = "Means over the times 20 to 40. The published densities belong to one later time.",
+    )
+end

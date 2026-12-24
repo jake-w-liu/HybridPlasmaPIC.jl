@@ -88,19 +88,22 @@ function _oblique_shock_profile(time, st, species)
     return (; time, x = copy(op.coordinates[1]), B, protons, helium)
 end
 
-function _oblique_shock_history(setting; seed = 1)
+# Calls `report(time, seconds)` after each profile.
+function _oblique_shock_history(report, setting; seed = 1)
     st, species = _oblique_shock_model(setting, seed)
-    history, done = Any[], 0
-    seconds = @elapsed for time in _OBLIQUE_TIMES
+    history, done, start = Any[], 0, time_ns()
+    elapsed() = (time_ns() - start) / 1e9
+    for time in _OBLIQUE_TIMES
         while done < round(Int, time * setting.steps)
             step!(st, species, 1 / setting.steps)
             done += 1
         end
         push!(history, _oblique_shock_profile(time, st, species))
+        report(time, elapsed())
     end
     r = st.last_report
     ions = sum(ps -> length(ps.weight), species)
-    return identity.(history), (; seconds, ions, r.level, stages = r.rhs_evaluations)
+    return identity.(history), (; seconds = elapsed(), ions, r.level, stages = r.rhs_evaluations)
 end
 
 # Where |B|, seen from the inflow, first reaches the middle between the inflow and the peak.

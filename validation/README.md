@@ -90,6 +90,7 @@ are not touched.
 | [`43_slab_temperature_gradient`](43_slab_temperature_gradient/README.md) | temperature-gradient instability of the gyrokinetic slab | the linear full-f equations, solved separately: frequency, growth rate, shape and heat flux of the mode, on two meshes and with refined step, markers, velocities and rings | all |
 | [`44_toroidal_annulus_walls`](44_toroidal_annulus_walls/README.md) | hybrid plasma between the walls of a toroidal annulus | the linear cold Hall equations between conducting walls, solved separately: velocity, field and order of three waves in circular and shaped sections; a rigidly rotating gas between diffuse walls: density, velocity and temperature | all |
 | [`45_open_hall_shock_plane`](45_open_hall_shock_plane/README.md) | the shock of case 41 in a plane with the whole Hall term | the jump conditions; refinement of mesh, step, markers and births, and the energy that the scheme creates | all |
+| [`46_oblique_shock_mesh`](46_oblique_shock_mesh/README.md) | the shock of case 42 on cells of half the width | the published data and the run on the published cells | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases
