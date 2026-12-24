@@ -155,7 +155,7 @@ end
 
 # The electrons conduct heat only with their energy equation.
 @testset "Heat that diffuses faster than the field limits the substep ($closure)" for closure in
-                                                                                       CLOSURES
+                                                                                      CLOSURES
     _, sh, ps = ready(Float64, 1; η = 0.1, κe = 0.7, count = 2, closure)
     largest = 2.785 * 2 / ((closure === :energy ? 0.7 : 0.1) * 16)
     bath = (V1 = 1, vthi = 0, V2 = 1, vth2 = 0, B_down = 1, p_up = 1)
