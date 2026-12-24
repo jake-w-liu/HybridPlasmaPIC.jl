@@ -101,6 +101,7 @@ end
 @testset "Every step follows the documented stages, $name" for name in keys(CASES)
     g, _, options, schema = CASES[name]
     split = get(options, :split, :field_then_coulomb)
+    angle_law = get(options, :angle_law, :takizuka_abe)
     intervals = split === :field_then_coulomb ? (CAP, CAP) : (0.1, 0.05, 0.05)
     st, species = start(name)
     ions = plasma(g)
