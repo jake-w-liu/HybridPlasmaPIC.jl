@@ -1,7 +1,8 @@
 # Time and allocation of one step of the distributed hybrid model for every kind of electrons on
 # 1, 2, 4, ... ranks, with a digest of the final state. The serial model takes the same steps with
 # the same plasma. `error` is the largest difference of a field from it, relative to the largest
-# value of that field. A run on one rank also prints a profile of the source lines.
+# value of that field. The last times belong to a checkpoint, its restart, the diagnostics and a new
+# start. A run on one rank also prints a profile of the source lines.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT \
 #       benchmark/pencil_hybrid_step.jl
@@ -118,8 +119,16 @@ function measure(name, closure, physics, comm)
     init!(st, species)
     advance!() = step!(st, species, STEP; NB = SUBCYCLES)
     sample = observe(advance!, comm; samples = SAMPLES)
-    error = field_error(name, st, closure, comm)
-    show_row(comm; name, ranks, sample..., error, digest = digest(st, closure, comm))
+    error, bits = field_error(name, st, closure, comm), digest(st, closure, comm)
+    service = observe_service(
+        directory -> save_mpi_checkpoint(directory, st),
+        directory -> load_mpi_checkpoint!(st, directory),
+        () -> hybrid_diagnostics(st, species),
+        () -> init!(st, species),
+        comm;
+        samples = SAMPLES,
+    )
+    show_row(comm; name, ranks, sample..., error, digest = bits, service...)
     MPI.Comm_size(MPI.COMM_WORLD) == 1 && show_profile(name, advance!)
     return nothing
 end

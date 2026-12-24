@@ -6,7 +6,8 @@
 # CELLS is the number of cells along each axis. Each row gives the time of the slowest rank and its
 # allocated bytes. `most` is the largest number of particles on a rank, relative to the mean.
 # `error` is the largest difference of a field from the serial model after all steps, relative to
-# the largest value of that field. Times are observations without a gate.
+# the largest value of that field. The last times belong to a checkpoint, its restart, the
+# diagnostics and a new start. Times are observations without a gate.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs
 using Random: Xoshiro
 include("pencil_ranks.jl")
@@ -26,17 +27,22 @@ function electrons(comm)
     return [HybridPlasmaPIC._subset_particles(ps, keep)]
 end
 
-# The started models with their steps. A uniform charge makes up for the electrons.
+# The started models with the functions for a step, a report and a new start. A uniform charge
+# makes up for the electrons.
 function start(electrostatic, electromagnetic, grid, species; options...)
     options = (; neutrality = :neutralize, options...)
     return (
         electrostatic = (
             init_espic!(electrostatic(grid, species[1]; options...), species[1]),
             step_espic!,
+            electrostatic_diagnostics,
+            init_espic!,
         ),
         electromagnetic = (
             init_empic!(electromagnetic(grid, species[2]; c = 4.0, options...), species[2]),
             step_empic!,
+            electromagnetic_diagnostics,
+            init_empic!,
         ),
     )
 end
@@ -51,13 +57,24 @@ function field_error(name, model, comm)
 end
 
 function measure(ranks, models, species, comm)
-    for ((name, (model, advance!)), own) in zip(pairs(models), species)
+    for ((name, (model, advance!, diagnose, start!)), own) in zip(pairs(models), species)
         sample = observe(() -> advance!(model, own, STEP), comm; samples = SAMPLES)
         most = MPI.Allreduce(nparticles(only(own)), max, comm) * MPI.Comm_size(comm) / COUNT
         us = 1e3 * sample.ms / COUNT
         ranks === :serial && (EXPECTED[name] = fields(model))
         error = ranks === :serial ? 0.0 : field_error(name, model, comm)
-        show_row(comm; name, ranks, cells = CELLS, particles = COUNT, sample..., us, most, error)
+        path(directory) = joinpath(directory, "state")
+        save, load! = if ranks === :serial
+            directory -> save_checkpoint(path(directory), model, own),
+            directory -> load_checkpoint!(model, own, path(directory))
+        else
+            directory -> save_mpi_checkpoint(directory, model),
+            directory -> load_mpi_checkpoint!(model, directory)
+        end
+        report, restart = () -> diagnose(model, own), () -> start!(model, own)
+        service = observe_service(save, load!, report, restart, comm; samples = SAMPLES)
+        size = (cells = CELLS, particles = COUNT)
+        show_row(comm; name, ranks, size..., sample..., us, most, error, service...)
     end
     return nothing
 end

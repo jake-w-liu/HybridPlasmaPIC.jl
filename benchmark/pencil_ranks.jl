@@ -14,6 +14,15 @@ function observe(operation, comm; samples)
     return (ms = 1e3 * rows[(end+1)÷2][1], kb = minimum(last, rows) / 1e3)
 end
 
+# The median times in milliseconds to save a model, to load it, to diagnose it and to start it
+# again. `save` and `load!` take the name of a directory that all ranks share.
+function observe_service(save, load!, diagnose, start!, comm; samples)
+    directory = MPI.bcast(MPI.Comm_rank(comm) == 0 ? mktempdir() : nothing, comm)
+    time(operation) = observe(operation, comm; samples).ms
+    saved, loaded = time(() -> save(directory)), time(() -> load!(directory))
+    return (save = saved, load = loaded, report = time(diagnose), start = time(start!))
+end
+
 # Call `f(comm)` on the first 1, 2, 4, ... ranks, while the other ranks wait.
 function for_rank_counts(f)
     world = MPI.COMM_WORLD
