@@ -300,9 +300,17 @@ end
     @test_throws on_rank(1, "difference is not finite") transform(1.0)
 end
 
-@testset "The saved clock must be one that the model can reach" begin
-    model = started(; dt = 1 / 4, n_sub = 2)
+@testset "The files must fit the model and be states that it can reach" begin
     changed(; changes...) = record -> merge(record, changes)
+    # The files of the electrostatic model test these common checks in detail.
+    refused = [
+        on_rank(1, "checkpoint rank mismatch") => changed(; rank = 0),
+        on_rank(1, "n_sub does not match the model") => changed(; n_sub = 2),
+    ]
+    refused_manifests = ["clock is invalid" => changed(; time = -1.0)]
+    check_restart(started, advance!; refused, refused_manifests)
+
+    model = started(; dt = 1 / 4, n_sub = 2)
     check_manifest(
         model,
         "strictly sub-CFL" => changed(; time = 1.0, last_dt = 1.0),
