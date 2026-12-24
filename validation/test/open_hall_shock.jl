@@ -44,7 +44,10 @@ end
     @test refined.steps == (; setting..., steps = 10)
     @test refined.markers == (; setting..., markers = 6, births = 6)
     @test refined.births == (; setting..., births = 6)
-    @test _open_shock_refinements((; setting..., cells = (6, 4))).mesh.cells == (12, 8)
+    # In a plane four fine cells with half of the markers replace a coarse one.
+    plane = (cells = (6, 4), markers = 4, births = 2, steps = 5)
+    fine = (cells = (12, 8), markers = 2, births = 1, steps = 10)
+    @test _open_shock_refinements(plane).mesh == fine
 end
 
 @testset "A coarse run completes every check" begin

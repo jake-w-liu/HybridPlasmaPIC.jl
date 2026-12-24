@@ -21,15 +21,18 @@ _open_shock_width(kind) = kind === :hall ? 8.0 : 1.0
 # markers of the inflow per cell for the plasma at the start and for the plasma that enters.
 const _OPEN_SHOCK_SETTINGS = (
     resistive = (cells = (768, 1), markers = 100, births = 100, steps = 200),
-    hall = (cells = (256, 16), markers = 64, births = 64, steps = 100),
+    hall = (cells = (256, 16), markers = 128, births = 128, steps = 100),
 )
 # Each refinement doubles one part of the setting. The waves of a finer mesh are faster, so that it
-# also doubles the number of steps.
+# also doubles the number of steps. It has twice the markers in each area.
 function _open_shock_refinements(setting)
     (; cells, markers, births, steps) = setting
-    return (
+    fine = map(n -> n == 1 ? 1 : 2n, cells)
+    share(count) = 2count * prod(cells) ÷ prod(fine)
+    mesh = (cells = fine, markers = share(markers), births = share(births), steps = 2steps)
+    return (;
         base = setting,
-        mesh = (; setting..., cells = map(n -> n == 1 ? 1 : 2n, cells), steps = 2steps),
+        mesh,
         steps = (; setting..., steps = 2steps),
         markers = (; setting..., markers = 2markers, births = 2births),
         births = (; setting..., births = 2births),

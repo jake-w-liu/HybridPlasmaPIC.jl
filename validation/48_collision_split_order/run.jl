@@ -114,11 +114,11 @@ function _split_control(dt)
         h_min = dt / 1024,
         h_max = 2dt,
         max_trials = 16,
-        # These three grow with the number of particles.
+        # All but the transforms grow with the number of particles.
         max_force_evals = 10^9,
         max_deposits = 10^9,
-        max_report_cells = 10^9,
         max_fft_calls = 100_000,
+        max_report_cells = 10^9,
     )
     return (; species_dt = [1000.0, 1000.0], event_budget = 64, error_control)
 end
