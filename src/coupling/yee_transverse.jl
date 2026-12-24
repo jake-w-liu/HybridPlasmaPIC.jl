@@ -12,10 +12,6 @@ end
         _yee_cloud_integrated_edge(t, node * h, h, a)
     return (primitive(y) - primitive(x)) / (y - x)
 end
-@inline function _yee_cloud_node_span(x, y, h, a, n)
-    edges = _yee_cloud_edge_span(x, y, h, a, n)
-    return max(1, first(edges)):min(n - 1, last(edges) + 1)
-end
 
 # The transverse current of a marker is the mean of the nodal weights of its cloud over the flight.
 # A weight is a cubic between two neighboring knots, where the middle or an end of the cloud meets

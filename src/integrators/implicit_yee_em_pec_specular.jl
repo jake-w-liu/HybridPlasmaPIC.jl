@@ -68,18 +68,22 @@ function _pyee_specular_path(x, displacement, L, budget, previous = 0)
     return _PyeePECReflectionPath(finish, travel, first_distance, previous, count, first_side)
 end
 
-@inline function _pyee_specular_edge(x, y, lower, dx, width)
-    if x == y
-        return last(_yee_cloud_edge(x, lower, dx, width))
-    end
-    return (
-        first(_yee_cloud_edge(y, lower, dx, width)) - first(_yee_cloud_edge(x, lower, dx, width))
-    ) / (y - x)
-end
-
 # `fraction` is the share of the whole interval spent on this straight piece and
 # `legs` the number of equal subcycles. The return value is its chart velocity kick.
-function _pyee_specular_leg!(w, geometry, slot, x, y, fraction, legs, parity, velocity, charge, qm)
+function _pyee_specular_leg!(
+    w,
+    geometry,
+    slot,
+    x,
+    y,
+    fraction,
+    legs,
+    parity,
+    velocity,
+    charge,
+    qm,
+    exact,
+)
     z = zero(fraction)
     iszero(fraction) && return (z, z, z)
     electric, magnetic = _pyee_cavity_leg!(
@@ -92,6 +96,7 @@ function _pyee_specular_leg!(w, geometry, slot, x, y, fraction, legs, parity, ve
         fraction * legs,
         parity,
         velocity,
+        exact,
     )
     _, kick = _euler_kick_parts(
         velocity...,
@@ -103,13 +108,19 @@ function _pyee_specular_leg!(w, geometry, slot, x, y, fraction, legs, parity, ve
     return (kick[4], kick[5], kick[6])
 end
 
-function _pyee_specular_rounding!(w, geometry, x, y, defect)
-    iszero(defect) && return nothing
-    dx, width, n = geometry.dx, geometry.width, geometry.cells
-    for edge in _yee_cloud_edge_span(x, y, dx, width, n)
-        bound = defect * _pyee_specular_edge(x, y, edge * dx, dx, width)
-        w.kinematic_bound[edge+1] += bound
-        w.kinematic_bound[edge+2] += bound
+# The largest charge error of each node if a marker of this charge is stored at y instead of x.
+function _pyee_specular_rounding!(w, geometry, x, y, charge)
+    x == y && return nothing
+    lower, upper = minmax(x, y)
+    scale = abs(charge) / geometry.unit
+    edges = _pyee_cavity_edges(geometry, lower, upper)
+    before = first(_pyee_cavity_knot(geometry, first(edges), lower, upper, true))
+    for i in edges
+        after = first(_pyee_cavity_knot(geometry, i + 1, lower, upper, true))
+        bound = scale * (before - after) / _pyee_cavity_cell(geometry, i)
+        w.kinematic_bound[i] += bound
+        w.kinematic_bound[i+1] += bound
+        before = after
     end
     return nothing
 end
@@ -172,6 +183,7 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
             velocity,
             charge,
             qm,
+            true,
         )
         _pyee_specular_lorentz!(specular, kick, parity, mass)
         virtual = map(+, virtual, kick)
@@ -208,14 +220,14 @@ function _pyee_couple_specular_leg!(w, geometry, solution, population, p, block,
         velocity,
         charge,
         qm,
+        finish == path.finish,
     )
     _pyee_specular_lorentz!(specular, kick, parity, mass)
-    # The zero-contact reduction keeps the existing represented straight gather.
-    # Reflected legs keep exact event timing, so their rounding defect comes solely
-    # from the last deposit. Subcycles store the exact finish and have no defect.
-    _pyee_is_exact(w) || return nothing
-    first = iszero(path.count) ? x : path.finish
-    _pyee_specular_rounding!(w, geometry, first, stored, abs(charge * (stored - path.finish)))
+    # A path without a contact leads to the stored place, and `_pyee_cavity_path!` bounds its
+    # rounding defect. A reflected path keeps its exact finish, and the last deposit jumps from
+    # there to the stored place. Subcycles store the exact finish.
+    _pyee_is_exact(w) && !iszero(path.count) || return nothing
+    _pyee_specular_rounding!(w, geometry, path.finish, stored, charge)
     return nothing
 end
 

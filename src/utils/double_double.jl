@@ -32,6 +32,7 @@ Base.promote_rule(
 @inline Base.:/(a::_DoubleDouble, b::_DoubleDouble) = _DoubleDouble(_dd_div(a.value, b.value))
 @inline Base.:-(a::_DoubleDouble) = _DoubleDouble((-a.value[1], -a.value[2]))
 @inline Base.literal_pow(::typeof(^), x::_DoubleDouble, ::Val{2}) = x * x
+@inline Base.literal_pow(::typeof(^), x::_DoubleDouble, ::Val{3}) = (x * x) * x
 @inline Base.literal_pow(::typeof(^), x::_DoubleDouble, ::Val{4}) = (x * x) * (x * x)
 @inline Base.sqrt(x::_DoubleDouble) = iszero(x) ? x : _DoubleDouble(_dd_sqrt(x.value))
 @inline Base.abs(x::_DoubleDouble) = x.value[1] < 0 ? -x : x

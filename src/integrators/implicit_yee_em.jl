@@ -69,8 +69,9 @@ struct _PyeeUnequalCavity{N}
     nodes::Vector{N}
     widths::Vector{N}
     duals::Vector{N}
-    width::N
+    width::N # half width a of the cloud
     length::N
+    unit::N # 6a^2
 end
 
 struct _PyeeNonuniformWork{N}
@@ -653,7 +654,7 @@ function _pyee_configuration(
             configuration,
             (
                 geometry = :closed_pec_clamped_charge_dual_cells_v1,
-                path = :event_free_bounded_straight_cloud_midpoint_v1,
+                path = :event_free_bounded_straight_cloud_midpoint_v2,
                 boundary_current = :closed_extensive_incidence_v1,
                 field_constraint = :zero_tangential_e_normal_b_interior_gauss_v1,
             ),
@@ -662,7 +663,7 @@ function _pyee_configuration(
             configuration = merge(
                 configuration,
                 (
-                    path = :pec_unfolded_specular_midpoint_v1,
+                    path = :pec_unfolded_specular_midpoint_v2,
                     wall = :lossless_specular_two_plate_v1,
                     max_wall_contacts = max_wall_contacts,
                 ),
@@ -696,8 +697,8 @@ function _pyee_configuration(
     end
     if orbit_schedule !== nothing
         path = if _pyee_pec(g)
-            max_wall_contacts === nothing ? :chained_exact_bounded_legs_v1 :
-            :chained_exact_unfolded_specular_legs_v1
+            max_wall_contacts === nothing ? :chained_exact_bounded_legs_v2 :
+            :chained_exact_unfolded_specular_legs_v2
         elseif g isa YeeGrid{1}
             :chained_exact_wrapped_periodic_lifts_v1
         else

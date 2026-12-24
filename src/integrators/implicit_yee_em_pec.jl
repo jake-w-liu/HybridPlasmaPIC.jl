@@ -29,50 +29,155 @@ _pyee_pec_surfaces(fields, charge) = (
     -_exact_rational(last(fields.E[1])) - last(charge),
 )
 
-# Use the original closed-cloud charge, including the clamped nodal end tails.
-# The longitudinal derivative belongs to the real edges and both endpoint
-# divergence rows. PEC tangential shape rows contribute only at interior
-# nodes. The same rational orbit averages scatter current and gather fields.
-function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
+# A row of equal cells between the plates. `unit` is 6a^2 for a cloud of the half width a.
+struct _PyeeEqualCavity{N}
+    cells::Int
+    dx::N
+    width::N
+    length::N
+    unit::N
+end
+_pyee_cavity_geometry(w, st) = _pyee_cavity_geometry(w, st.g, st.shape)
+function _pyee_cavity_geometry(w, g::YeeGrid{1}, shape)
     Q = _pyee_number(w)
-    h, a = Q(g.dx[1]), Q(shape.half_width)
-    n = g.n[1]
-    _pyee_clear_coupling!(w)
-    offset = 0
-    for ps in w.old_species
-        for p in eachindex(ps.weight)
-            marker = offset + p
-            x, y = Q(ps.x[1][p]), w.lift[1][marker]
-            charge = Q(ps.q) * Q(ps.weight[p])
-            Vx, Vy, Vz = ntuple(c -> w.average_velocity[c][marker], 3)
-            defect = abs(charge * w.path_error[1][marker])
-            for edge in _yee_cloud_edge_span(x, y, h, a, n)
-                lower = edge * h
-                coefficient = if x == y
-                    last(_yee_cloud_edge(x, lower, h, a))
-                else
-                    (first(_yee_cloud_edge(y, lower, h, a)) - first(_yee_cloud_edge(x, lower, h, a))) / (y - x)
-                end
-                i = edge + 1
-                w.exact_current[1][i] += charge * Vx * coefficient
-                gather = h * coefficient
-                w.Ep[1][marker] += gather * w.mean_E[1][i]
-                w.Bp[2][marker] += gather * w.mean_B[2][i]
-                w.Bp[3][marker] += gather * w.mean_B[3][i]
-                bound = defect * coefficient
-                w.kinematic_bound[i] += bound
-                w.kinematic_bound[i+1] += bound
+    width = Q(shape.half_width)
+    return _PyeeEqualCavity(g.n[1], Q(g.dx[1]), width, Q(g.L[1]), 6 * width^2)
+end
+@inline _pyee_cavity_node(geometry::_PyeeEqualCavity, i) = (i - 1) * geometry.dx
+@inline _pyee_cavity_cell(geometry::_PyeeEqualCavity, i) = geometry.dx
+@inline _pyee_cavity_dual(geometry::_PyeeEqualCavity, i) = geometry.dx
+# The cells that a cloud touches on its way between two places.
+@inline function _pyee_cavity_edges(geometry::_PyeeEqualCavity, lower, upper)
+    (; dx, width, cells) = geometry
+    return _yee_cloud_edge_span(lower, upper, dx, width, cells) .+ 1
+end
+
+# The part of a cloud above a node at the distance t below its middle, times 6a^2, and the first
+# and second integral of this part over t, times 6a^2 and 24a^2.
+@inline function _pyee_cloud_part(t, a, unit)
+    t <= -a && return zero(t)
+    t <= zero(t) && return 3 * (t + a)^2
+    return t < a ? unit - 3 * (a - t)^2 : unit
+end
+@inline function _pyee_cloud_first(t, a, unit)
+    t <= -a && return zero(t)
+    t <= zero(t) && return (t + a)^3
+    line = unit * t
+    return t < a ? line + (a - t)^3 : line
+end
+@inline function _pyee_cloud_second(t, a, unit)
+    t <= -a && return zero(t)
+    t <= zero(t) && return (t + a)^4
+    return t < a ? (t + a)^4 - 2 * t^4 : 2 * (unit * t^2 + a^4)
+end
+# The first two of them for a cloud at rest, or the differences of the last two over a path.
+@inline function _pyee_cavity_knot(geometry, i, lower, upper, moving)
+    node, a, unit = _pyee_cavity_node(geometry, i), geometry.width, geometry.unit
+    from = lower - node
+    moving || return _pyee_cloud_part(from, a, unit), 4 * _pyee_cloud_first(from, a, unit)
+    to = upper - node
+    return (
+        _pyee_cloud_first(to, a, unit) - _pyee_cloud_first(from, a, unit),
+        _pyee_cloud_second(to, a, unit) - _pyee_cloud_second(from, a, unit),
+    )
+end
+
+# The reciprocal length of a path, for its edges and its nodes. The odd divisor differs from
+# marker to marker, so an exact sum of such quotients would grow with every marker. Exact numbers
+# therefore keep 128 bits of the reciprocal. The deposit and the gather share it, so the work of
+# the current still equals the work of the force. The velocity cancels the divisor of an edge if
+# the path has no rounding defect. Such a path keeps the exact reciprocal, and its charge is
+# conserved exactly.
+function _pyee_path_rates(travel, exact::Bool)
+    rate = one(travel) / travel
+    return rate, rate
+end
+function _pyee_path_rates(travel::_PyeeRational, exact::Bool)
+    rate = inv(travel)
+    short = _round_significant(rate, 128; down = true)
+    return exact ? rate : short, short
+end
+
+# Scatter the current of one straight path and return the fields averaged along it. A cell takes
+# the part of the cloud inside it, and an inner node the difference between the mean parts of the
+# cloud above its two cells. Between two plates, transverse fields and currents have only inner
+# nodes, and the charge of the clamped tails belongs to the plates. `exact` states that the path
+# ends where the velocity leads. Otherwise `rounding` takes the largest charge error of each node.
+function _pyee_cavity_path!(w, current, rounding, geometry, x, y, charge, velocity, exact::Bool)
+    z, unit, cells = zero(x), geometry.unit, geometry.cells
+    lower, upper = minmax(x, y)
+    moving = lower < upper
+    travel = moving ? upper - lower : one(z)
+    along, across = _pyee_path_rates(travel, exact)
+    edge_rate, magnetic_rate, node_rate = along / unit, across / unit, across / (4 * unit)
+    lost = z
+    if !exact && _pyee_is_exact(w)
+        flown = w.tau * velocity[1] * along
+        lost = abs(charge * (moving ? one(z) - (x < y ? flown : -flown) : flown)) / unit
+    end
+    flow = (
+        charge * velocity[1] * edge_rate,
+        charge * velocity[2] * node_rate,
+        charge * velocity[3] * node_rate,
+    )
+    ex = ey = ez = by = bz = z
+    edges = _pyee_cavity_edges(geometry, lower, upper)
+    left = 4 * unit * travel
+    edge_knot, node_knot = _pyee_cavity_knot(geometry, first(edges), lower, upper, moving)
+    for i = first(edges):(last(edges)+1)
+        right = z
+        if i <= last(edges)
+            next_edge, next_node = _pyee_cavity_knot(geometry, i + 1, lower, upper, moving)
+            cell = _pyee_cavity_cell(geometry, i)
+            part, right = edge_knot - next_edge, (node_knot - next_node) / cell
+            share = part / cell
+            current[1][i] += flow[1] * share
+            ex += part * w.mean_E[1][i]
+            by += part * w.mean_B[2][i]
+            bz += part * w.mean_B[3][i]
+            if !iszero(lost)
+                rounding[i] += lost * share
+                rounding[i+1] += lost * share
             end
-            for node in _yee_cloud_node_span(x, y, h, a, n)
-                coefficient = _yee_cloud_node_path(x, y, node, h, a)
-                i = node + 1
-                w.exact_current[2][i] += charge * Vy * coefficient / h
-                w.exact_current[3][i] += charge * Vz * coefficient / h
-                w.Ep[2][marker] += coefficient * w.mean_E[2][i]
-                w.Ep[3][marker] += coefficient * w.mean_E[3][i]
-            end
+            edge_knot, node_knot = next_edge, next_node
         end
-        offset += nparticles(ps)
+        if 1 < i <= cells
+            part = left - right
+            share = part / _pyee_cavity_dual(geometry, i)
+            current[2][i] += flow[2] * share
+            current[3][i] += flow[3] * share
+            ey += part * w.mean_E[2][i]
+            ez += part * w.mean_E[3][i]
+        end
+        left = right
+    end
+    electric = (edge_rate * ex, node_rate * ey, node_rate * ez)
+    return electric, (z, magnetic_rate * by, magnetic_rate * bz)
+end
+
+# Couple one marker whose path ends at its stored place without a contact.
+function _pyee_couple_cavity_marker!(w, current, rounding, geometry, ps, p, marker)
+    Q = _pyee_number(w)
+    x, y = Q(ps.x[1][p]), w.lift[1][marker]
+    charge = Q(ps.q) * Q(ps.weight[p])
+    velocity = ntuple(c -> w.average_velocity[c][marker], Val(3))
+    exact = iszero(w.path_error[1][marker])
+    electric, magnetic =
+        _pyee_cavity_path!(w, current, rounding, geometry, x, y, charge, velocity, exact)
+    for c = 1:3
+        w.Ep[c][marker] = electric[c]
+        w.Bp[c][marker] = magnetic[c]
+    end
+    return nothing
+end
+
+function _pyee_couple_pec!(w, g::YeeGrid{1}, shape)
+    geometry = _pyee_cavity_geometry(w, g, shape)
+    _pyee_clear_coupling!(w)
+    marker = 0
+    for ps in w.old_species, p in eachindex(ps.weight)
+        marker += 1
+        _pyee_couple_cavity_marker!(w, w.exact_current, w.kinematic_bound, geometry, ps, p, marker)
     end
     return nothing
 end
@@ -103,62 +208,43 @@ function _pyee_cavity_orbit_charge!(out, species, positions, geometry)
 end
 
 function _pyee_cavity_deposit!(out, geometry, x, charge)
-    h, a = geometry.dx, geometry.width
-    remaining = one(x)
-    edges = _yee_cloud_edge_span(x, x, h, a, geometry.cells)
-    for edge in edges
-        cumulative = first(_yee_cloud_edge(x, edge * h, h, a))
-        out[edge+1] += charge * (remaining - cumulative)
-        remaining = cumulative
+    a, unit = geometry.width, geometry.unit
+    knot(i) = _pyee_cloud_first(x - _pyee_cavity_node(geometry, i), a, unit)
+    edges = _pyee_cavity_edges(geometry, x, x)
+    scale = charge / unit
+    left, before = unit, knot(first(edges))
+    for i in edges
+        after = knot(i + 1)
+        right = (before - after) / _pyee_cavity_cell(geometry, i)
+        out[i] += scale * (left - right)
+        left, before = right, after
     end
-    out[last(edges)+2] += charge * remaining
+    out[last(edges)+1] += scale * left
     return nothing
-end
-
-_pyee_cavity_geometry(w, st) = _pyee_cavity_geometry(w, st.g, st.shape)
-_pyee_cavity_geometry(w, ::NonuniformYeeGrid, shape) = (w.nonuniform::_PyeeNonuniformWork).geometry
-function _pyee_cavity_geometry(w, g::YeeGrid{1}, shape)
-    Q = _pyee_number(w)
-    return (dx = Q(g.dx[1]), width = Q(shape.half_width), cells = g.n[1], length = Q(g.L[1]))
 end
 
 # Couple one straight physical leg. `charge` carries its share of the macro interval
 # and `share` its part of the particle's own force average. Polar E and axial B are
 # reflected into the unfolded coordinate, where homogeneous 1D PEC has zero normal B.
-function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, velocity)
-    ex, ey, ez, by, bz = _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
-    electric = (parity * ex, ey, ez)
-    magnetic = (zero(by), parity * by, parity * bz)
+function _pyee_cavity_leg!(w, geometry, slot, x, y, charge, share, parity, velocity, exact)
+    electric, magnetic = _pyee_cavity_path!(
+        w,
+        w.exact_current,
+        w.kinematic_bound,
+        geometry,
+        x,
+        y,
+        charge,
+        (parity * velocity[1], velocity[2], velocity[3]),
+        exact,
+    )
+    electric = (parity * electric[1], electric[2], electric[3])
+    magnetic = map(b -> parity * b, magnetic)
     for c = 1:3
         w.Ep[c][slot] += share * electric[c]
         w.Bp[c][slot] += share * magnetic[c]
     end
     return electric, magnetic
-end
-
-# Scatter the current of one straight leg and return the fields averaged along it.
-function _pyee_cavity_path!(w, geometry, x, y, charge, parity, velocity)
-    z = zero(x)
-    dx, width, n = geometry.dx, geometry.width, geometry.cells
-    ex = ey = ez = by = bz = z
-    vx, vy, vz = velocity
-    for edge in _yee_cloud_edge_span(x, y, dx, width, n)
-        weight = _pyee_specular_edge(x, y, edge * dx, dx, width)
-        i = edge + 1
-        w.exact_current[1][i] += charge * (parity * vx) * weight
-        ex += dx * weight * w.mean_E[1][i]
-        by += dx * weight * w.mean_B[2][i]
-        bz += dx * weight * w.mean_B[3][i]
-    end
-    for node in _yee_cloud_node_span(x, y, dx, width, n)
-        weight = _yee_cloud_node_path(x, y, node, dx, width)
-        i = node + 1
-        w.exact_current[2][i] += charge * vy * weight / dx
-        w.exact_current[3][i] += charge * vz * weight / dx
-        ey += weight * w.mean_E[2][i]
-        ez += weight * w.mean_E[3][i]
-    end
-    return ex, ey, ez, by, bz
 end
 
 # Event-free subcycles. Every leg ends at its exact coordinate, so no rounding
@@ -175,7 +261,8 @@ function _pyee_couple_cavity_legs!(w, st, orbit::_PyeeOrbitWork)
         charge = Q(ps.q) * Q(ps.weight[p]) / counts[s]
         row = slot
         velocity = ntuple(c -> w.average_velocity[c][row], 3)
-        _pyee_cavity_leg!(w, geometry, slot, origins[slot], w.lift[1][slot], charge, 1, 1, velocity)
+        x, y = origins[slot], w.lift[1][slot]
+        _pyee_cavity_leg!(w, geometry, slot, x, y, charge, 1, 1, velocity, true)
     end
     return nothing
 end

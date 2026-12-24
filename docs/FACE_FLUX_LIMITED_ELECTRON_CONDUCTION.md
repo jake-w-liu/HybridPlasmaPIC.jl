@@ -203,5 +203,5 @@ in the periodic hybrid model. The other models that use limited heat are named i
 | G6 persistence | pass | The same file continues every closure from a checkpoint and refuses damaged electron records. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | pending | The distributed model has one harmonic cap. No limited closure runs on a GPU, and the face closures are serial. |
-| G9 resources and review | pending | FACE-COST-001 and SERIAL-HEAT-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give times before and after with equal states, but from different machines. A comparison in one job is missing. A step of the open Hall model with limited heat takes 297 ms and 208 MB on 33×16 nodes and is the next target. |
+| G9 resources and review | pending | FACE-COST-001 and SERIAL-HEAT-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give times before and after with equal states, but from different machines. A comparison in one job is missing. HALL-COST-002 covers the open Hall model. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
