@@ -170,3 +170,45 @@ schema.
 the staggered ones with single waves. `test/mpi/distributed_fft.jl` tests the
 transforms, `test/mpi/pencil_active_fourier.jl` the grids that leave ranks idle,
 and `test/mpi/pencil_poisson.jl` the field of a density.
+
+## Cost and agreement
+
+`benchmark/pencil_operators.jl` times every operator on 64³ cells and compares it with the serial
+grid. Its ranks share one machine. In a [run on 1 to 4 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51473243879)
+the slowest rank took these times in milliseconds:
+
+| Operator | Serial | 1 rank | 2 ranks | 4 ranks |
+|---|---:|---:|---:|---:|
+| `deriv!` | 9.3 | 11.4 | 6.3 | 4.6 |
+| `gradient!` | 18.8 | 24.8 | 13.8 | 9.9 |
+| `divergence!` | 18.4 | 28.0 | 15.0 | 10.5 |
+| `curl!` | 28.9 | 38.4 | 20.2 | 14.9 |
+| `laplacian!` | 8.5 | 11.6 | 6.4 | 4.4 |
+| `project_divfree!` | 32.1 | 38.8 | 21.8 | 15.2 |
+| `staggered_shift!` | – | 13.2 | 6.9 | 4.7 |
+
+A call allocates 16 to 49 kB. The grid and its work arrays hold 13 numbers for each owned cell on
+any number of ranks, and 8 in the serial grid. No rank therefore keeps a global field. In a
+[run on 1 to 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475805083)
+the largest difference from the serial result was `1e-15` of the largest value for every operator
+and every number of ranks.
+
+## Package gates
+
+Record of P08 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the periodic pencils, their Fourier operators, the scoped grids with idle ranks and the
+routes of particles to the owners of their cells. The solvers built on them belong to P09 and P10,
+and runs on several nodes to P11.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | Layout, multipliers, treatment of the shortest wave, half-cell shifts, precision and limits are in this guide. |
+| G2 architecture | pass | All distributed models use this grid, its operand checks and one particle route. |
+| G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51472053743) change one operation at a time, and the tests noticed 51 of 60. Two of the others now have tests. The rest keep the result, or change the cell count of the heat models or a check of memory that cannot overlap. |
+| G4 independent result | pass | `test/mpi/pencil_fourier.jl` compares every operator with the serial grid and with single waves, including the mean and the shortest waves. `test/mpi/pencil_electrostatic.jl` compares a deposited density with its exact sum, and densities and forces of all three shapes, with four-node cubic splines among them, with the serial model. |
+| G5 failure | pass | A fault on one rank is reported by all ranks and leaves every output unchanged. The scoped grid frees its communicators after an error too. |
+| G6 persistence | not applicable | The operators hold no state. The checkpoints of the models belong to P09. |
+| G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
+| G8 backends | pass | The tests run on 4 ranks with square and thin process grids. The comparison above ran on 1, 2, 4 and 8 ranks. |
+| G9 resources and review | pass | The table above gives time, allocation and memory for each number of ranks. |
+| G10 documentation | pass | This guide, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

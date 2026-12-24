@@ -480,10 +480,8 @@ struct _OpenHallStepHeat
     legs::NTuple{4,Vector{_OpenHallShortHeat}}
     _OpenHallStepHeat(legs::NTuple{4,Vector{_OpenHallShortHeat}}) = new(legs)
 end
-_open_hall_conduction_add(
-    ::Union{Nothing,_OpenHallStepHeat},
-    ::Union{Nothing,_OpenHallStepHeat},
-) = throw(ArgumentError("open Hall half steps must share their conduction policy"))
+_open_hall_conduction_add(::Union{Nothing,_OpenHallStepHeat}, ::Union{Nothing,_OpenHallStepHeat}) =
+    throw(ArgumentError("open Hall half steps must share their conduction policy"))
 
 # Sum of the heat of two half steps for each face and direction. The first three legs of a step
 # count one third.
