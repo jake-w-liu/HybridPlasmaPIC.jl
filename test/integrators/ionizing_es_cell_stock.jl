@@ -2,6 +2,7 @@
 # their cell, and it moves, grows and drains between the reactions.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -147,6 +148,14 @@ end
     check_sources(
         27 => source(PLANE, 1 / 8),
         52 => source(PLANE, table((0, 1), (1 / 8, 1 / 8)); wind..., exhaust...),
+    )
+    run = source(UNIT, 1 / 32; feed..., drain...)()
+    foreach(_ -> step!(run..., 1 / 16), 1:2)
+    check_damage(
+        run,
+        "cell exhaust configuration differs" => put(nothing, :cell_exhaust_configuration),
+        "cell supply configuration differs" => put(nothing, :cell_supply_configuration),
+        "primary differs from RNG replay" => put(Xoshiro(1), :cell_batch_rng_before),
     )
 end
 

@@ -142,7 +142,8 @@ end
     before = moved(LINE, species, dt)
     entered = deepcopy(before[1])
     gas = (; nσ = 16, T_n = 4 * thermal^2, m_n = 4, u_n = drift)
-    collide_neutral_mcc!(before[1], dt; gas..., rng = Xoshiro(8))
+    rng = Xoshiro(8)
+    collide_neutral_mcc!(before[1], dt; gas..., rng)
     function rates(p)
         speed = sqrt(Float64(sum(abs2, velocity(before[1], p))))
         return [speed^2 / 4 > 1 / 16 ? 20 / 0.5 * 1.5 * speed : 0.0]
@@ -150,6 +151,8 @@ end
     events = [(p, (0, 0, 0)) for (p, _) in chosen(Xoshiro(3), 40, dt, rates)]
     step!(st, species, dt)
     @test check_batch(st, species, before, events, dt).events > 0
+    # The next step goes on with new random numbers.
+    @test H._checkpoint_state(st, species).elastic_rng == rng
     d = electrostatic_diagnostics(st, species).neutral_elastic
     gain = kinetic(entered) - kinetic(before[1])
     push = sum(1:40) do p
@@ -286,6 +289,15 @@ end
         "newborn" => put(last_ion, :inner, :species, 2, :v, 2),
         "co-location" => put(last_ion, :inner, :species, 2, :x, 1),
     )
+
+    run = source(1 / 8; elastic_neutral = gas)()
+    step!(run..., 1 / 16)
+    check_damage(
+        run,
+        "elastic exchange disagrees" => put(raise, :last_elastic, :bath_energy),
+        "source RNGs must be independent" =>
+            state -> (; state..., elastic_rng = state.ionization.rng),
+    )
 end
 
 @testset "Invalid particles, targets and laws are refused" begin
@@ -338,6 +350,7 @@ end
         "requires neutral_mass and electron_fraction" =>
             () -> start(; impact_recoil = (; neutral_mass = 5)),
         "strictly between zero and one" => () -> impact(5, 1),
+        "strictly between zero and one" => () -> impact(5, 1 - big"1e-30"),
         "must exactly equal represented electron plus ion mass" => () -> impact(4, 1 / 2),
         "requires its own reaction source" =>
             () -> start(;
@@ -352,6 +365,8 @@ end
         "requires neutral total charge" => () -> changed(ps -> ps[1].weight[1] = 2),
         "exact total charge neutrality" => () -> changed(ps -> ps[1].weight[1] = nextfloat(1.0)),
         "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 3),
+        "positive, unique and reservable" => () -> changed(ps -> ps[1].id[2] = 1),
+        "positive, unique and reservable" => () -> changed(ps -> ps[2].id[2] = 3),
         "positive, unique and reservable" => () -> changed(ps -> ps[1].id[1] = 0),
         "positive, unique and reservable" => () -> changed(ps -> ps[2].id[2] = typemax(UInt64)),
     )
@@ -368,6 +383,9 @@ end
         "requires nonnegative dt" => () -> step!(st, ps, -1),
         "dt must survive conversion" => () -> step!(st, ps, big"1e-400"),
     )
+    st.inner.E[1][1] = NaN
+    @test_throws "completed fields must be finite" step!(st, ps, 1)
+    st.inner.E[1][1] = 0
     ps[1].m = 2
     @test_throws "charges and masses are fixed" step!(st, ps, 1)
 end

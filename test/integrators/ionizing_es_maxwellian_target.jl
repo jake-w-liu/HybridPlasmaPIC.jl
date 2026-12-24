@@ -2,6 +2,7 @@
 # draws a velocity of the gas for each electron and keeps the moments of the gas exactly.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -148,6 +149,11 @@ end
     d = electrostatic_diagnostics(run...).neutral_bath
     @test 0 < d.remaining.thermal_energy < d.remaining.energy / big(2)^280
     @test all(q -> ispow2(denominator(q)), row(d.exhaust.total))
+    # A cold gas moves with one velocity, so the exhaust rounds nothing but the mass.
+    cold = gas(1, (1 // 3, -2 // 7, 0), 0; m = 5)
+    stock = H._ionizing_es_maxwell_realizable(cold[1], Tuple(cold[2:4]), cold[5])
+    (; removed) = H._ionizing_es_maxwell_split(Q(1), Q(0), Q(1 // 2), stock)
+    @test ispow2(denominator(removed.mass)) && removed.momentum[1] == removed.mass / 3
 end
 
 @testset "The split of a gas is exact, and both parts stay physical" begin
@@ -303,6 +309,20 @@ end
         35 => source(1 / 8; settings..., drain...),
         38 => source(law; settings..., feed(32)..., neutral_exhaust = 2),
         4 => source(1 / 8; settings..., scatter...),
+    )
+    run = source(law; settings..., feed(32)..., neutral_exhaust = 2)()
+    foreach(_ -> step!(run..., 1 / 16), 1:2)
+    electrons = first(run[2])
+    ionizer = findfirst(==(H._checkpoint_state(run...).bath_witnesses[1].primary_id), electrons.id)
+    changed(name) = put(nextfloat, :inner, :species, 1, name, 1, ionizer)
+    check_damage(
+        run,
+        "neutral feed configuration differs" => put(nothing, :neutral_feed),
+        "neutral exhaust configuration differs" => put(nothing, :neutral_exhaust),
+        "primary and birth pair differ in weight or position" => changed(:x),
+        "primary velocity differs from replay" => changed(:v),
+        "latest receipts differ from replay" => put(raise, :last_bath_work),
+        "invalid Maxwellian ionization target-frame work" => put(0, :bath_work),
     )
     neutral_cell_baths =
         [bath(16, wind, 6), bath(9, (0, 0, 0), 0), bath(8, wind, 2), bath(20, wind, 0)]

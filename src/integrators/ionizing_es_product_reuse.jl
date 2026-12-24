@@ -211,9 +211,8 @@ function _ionizing_es_product_debits(
     product_stock = st.product_stock
     available = copy(product_stock.available)
     uses = similar(product_stock.uses, length(weights))
-    zero_q = zero(_IonizingESQ)
-    mass = energy = zero_q
-    momentum = (zero_q, zero_q, zero_q)
+    energy = zero(_IonizingESQ)
+    momentum = (energy, energy, energy)
     for k in eachindex(uses)
         target = batch.targets[k]
         product = batch.products[target]
@@ -224,11 +223,10 @@ function _ionizing_es_product_debits(
         before, after = cooling.velocities[k]
         uses[k] = _ionizing_es_product_use(eltype(uses), product, before, after, newborn, batch, k)
         bulk = _ionizing_es_bulk(st, weight, batch.frames[target])
-        mass += bulk.mass
         energy += bulk.energy
         momentum = map(+, momentum, bulk.momentum)
     end
-    return (; available, uses), (; mass, energy, momentum)
+    return (; available, uses), (; energy, momentum)
 end
 
 function _ionizing_es_prepare_product_update(

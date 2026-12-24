@@ -1,6 +1,7 @@
 # Electrons and ions that recombine in their cell, and the free atoms that they leave behind.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
@@ -166,7 +167,45 @@ end
         lost = Q(1 // 2) - sum(abs2, velocity(electrons, 1)) / 2
         @test abs(reuse.last_primary_lab_loss - lost) <= eps()
         @test get(reuse, :policy, true) == policy
+        # One atom of the weight 1 and the mass 5 is left with the velocity of the pair.
+        (; weight, mass, momentum, energy, thermal_energy) = d.recombination.products
+        @test (weight, mass, momentum) == (1, 5, (5, 0, 0))
+        @test (energy, thermal_energy) == (5 // 2, 0)
     end
+    run = reusing(policy, 3; donor = 1.0)
+    foreach(_ -> step!(run..., 1 / 2), 1:2)
+    (; weight, mass, momentum, energy) = diagnostics(run).products
+    @test (weight, mass, momentum, energy) == (0, 0, (0, 0, 0), 0)
+end
+
+@testset "Atoms at the edges of cells" begin
+    rest, across = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    # An atom at rest between the cells 2 and 3 belongs to cell 3, where it meets an electron.
+    for policy in (:cell_local, :ballistic_residence), cell = 2:3
+        electrons = [(1 / 2, rest, 2.0), ((2cell - 1) / 8, across, 1.0)]
+        ions = [(1 / 2, rest, 2.0), (7 / 8, rest, 1.0)]
+        run = started(
+            UNIT,
+            rows(electrons, ions);
+            neutral_inventory = 0,
+            E_iz = 1 / 8,
+            cross_section = CERTAIN,
+            recombination = deepcopy(ALWAYS),
+            reuse_products = policy,
+            residence_budget = policy === :ballistic_residence ? 16 : nothing,
+        )
+        foreach(_ -> step!(run..., 1 / 2), 1:2)
+        @test electrostatic_diagnostics(run...).total_ionization.events == (cell == 3)
+    end
+    # The last number below the length lies in the first cell, because its quotient with the
+    # cell width rounds to 3. The atom then starts between its image near 0 and the ion.
+    g, edge = FourierGrid((3,), (1.0,)), prevfloat(1.0)
+    pair = rows([(edge, rest, 1.0)], [(1 / 8, rest, 1.0)])
+    options = (; cross_section = 0, E_iz = 1 / 8, neutral_inventory = 0, recombination = ALWAYS)
+    run = started(g, pair; deepcopy(options)...)
+    step!(run..., 1 / 2)
+    atom = only(diagnostics(run).products.transport.particles)
+    @test atom.position == ((Q(edge) - 1 + 4 * Q(1 // 8)) / 5,)
 end
 
 @testset "Two atoms compete by weight and speed" begin
@@ -230,6 +269,10 @@ end
         10 => source(law(1 / 2); neutral_streams = streams, elastic_neutral = still);
         dt = 1 / 8,
     )
+    run = source(law(1 / 2))()
+    foreach(_ -> step!(run..., 1 / 8), 1:2)
+    @test allunique(birth.step for birth in H._checkpoint_state(run...).births[[1, end]])
+    check_damage(run, "birth order or represented weight differs" => put(reverse, :births))
     check_sources(
         12 => () -> reusing(true, 3),
         13 => () -> reusing(:cell_local, 3),
