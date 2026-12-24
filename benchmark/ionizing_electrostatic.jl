@@ -1,52 +1,140 @@
-# Complete warmed step from identical initial states. Construction, init!,
-# diagnostic reduction, and the comparison between runs are outside the timer.
-module IonizingElectrostaticResources
-using HybridPlasmaPIC, Random
+# Time and memory of a step of IonizingElectrostaticPIC with each of its reactions.
+#
+#   julia --startup-file=no --threads=1 --project=. benchmark/ionizing_electrostatic.jl
+#
+# Each model starts with 65,536 warm electrons and as many ions in 1024 cells. About one electron in
+# a hundred reacts in a step. Each row gives the median time and the least allocation of five steps
+# after a first one, and the pairs that the last step created and removed.
+#
+# The arguments `profile NAME` show instead where the steps of one of the models spend their time.
+# Times are observations without a gate.
+using HybridPlasmaPIC, Printf, Profile, Random
 
-function fixture(::Type{T}, count, births) where {T}
-    g = FourierGrid((64,), (one(T),))
-    e = ParticleSet{1,T}(count; q = -1, m = 1)
-    i = ParticleSet{1,T}(count; q = 1, m = 4)
-    for p = 1:count
-        e.x[1][p] = i.x[1][p] = T(p - 1) / T(count)
-        e.id[p], i.id[p] = UInt64(p), UInt64(count + p)
+const CELLS, COUNT, STEP, SAMPLES = 1024, 65_536, 1 / 256, 5
+const MASSES = (1, 2)
+
+function particles(; unequal = false)
+    rng = Xoshiro(1)
+    places = rand(rng, COUNT)
+    return map([(-1, MASSES[1], 0), (1, MASSES[2], COUNT)]) do (q, m, offset)
+        ps = ParticleSet{1,Float64}(COUNT; q, m)
+        ps.x[1] .= places
+        foreach(v -> randn!(rng, v), ps.v)
+        ps.weight .= 1 / COUNT
+        ps.id .= offset .+ (1:COUNT)
+        if unequal && q < 0
+            # Every other electron has three times the weight.
+            ps.weight[1:2:end] ./= 2
+            ps.weight[2:2:end] .*= 3 / 2
+        end
+        ps
     end
-    e.weight .= i.weight .= one(T)
-    fill!(e.v[1], T(1 / 4))
-    for p = 1:births
-        e.v[1][1+(p-1)*(count÷births)] = one(T)
-    end
-    species = [e, i]
-    model = IonizingElectrostaticPIC(
-        g,
-        species;
-        neutral_inventory = 4count,
-        cross_section = 4096,
-        E_iz = T(1 / 8),
-        rng = Xoshiro(702),
-    )
-    init!(model, species)
-    return model, species
 end
 
-function measure(::Type{T}, count, births; samples = 3) where {T}
-    h = T(1 / 64)
-    warm, particles = fixture(T, count, births)
-    step!(warm, particles, h)
-    seconds, bytes = Vector{Float64}(undef, samples), Vector{Int}(undef, samples)
-    for sample = 1:samples
-        model, species = fixture(T, count, births)
-        observation = @timed step!(model, species, h)
-        receipt = electrostatic_diagnostics(model, species).last_ionization
-        receipt.events == births || error("unexpected number of births in the benchmark")
-        seconds[sample], bytes[sample] = observation.time, observation.bytes
+# The sources need fresh generators of random numbers for each model.
+function sources()
+    drift, warmth, stock = (0.2, 0.0, 0.0), 1 / 4, 4
+    ionization = (cross_section = 1, E_iz = 1 / 8)
+    gas = (; ionization..., neutral_inventory = stock, neutral_velocity = drift)
+    none = (neutral_inventory = 0, cross_section = 0, E_iz = 1 / 8)
+    table = (energy = (1 / 8, 1, 4), cross_section = (0, 2, 1), above_table = :hold)
+    streams = ((fraction = 3 / 4, velocity = drift), (fraction = 1 / 4, velocity = (0.0, 1.0, 0.0)))
+    heat(inventory) = 3 / 2 * sum(MASSES) * inventory * warmth^2
+    each(value) = fill(value, CELLS)
+    cold = each((inventory = stock / CELLS, velocity = drift))
+    warm = each((; first(cold)..., thermal_energy = heat(stock / CELLS)))
+    elastic = (mass = 4, velocity = drift, rng = Xoshiro(3))
+    # The model accepts these options only in this order.
+    equal = (rate = 5 / 2, weight = 1 / COUNT, rng = Xoshiro(4))
+    unequal = (rate = 5 / 2, policy = :unequal_weight, rng = Xoshiro(4))
+    atoms = (; unequal..., neutral_transport = :ballistic)
+    reusing = (; ionization..., neutral_inventory = 0, recombination = atoms)
+    return (;
+        none,
+        gas,
+        table = (; gas..., cross_section = table),
+        streams = (; ionization..., neutral_inventory = stock, neutral_streams = streams),
+        finite_mass = (;
+            gas...,
+            impact_recoil = (neutral_mass = sum(MASSES), electron_fraction = 1 / 4),
+        ),
+        warm_gas = (; gas..., neutral_thermal_energy = heat(stock)),
+        cells = (; ionization..., neutral_cells = cold),
+        moving_cells = (;
+            ionization...,
+            neutral_cells = cold,
+            neutral_cell_transport = :ballistic_periodic,
+            neutral_cell_supply = each(1 / CELLS),
+            neutral_cell_exhaust = each(1 / 4),
+        ),
+        warm_cells = (; ionization..., neutral_cell_baths = warm),
+        moving_warm_cells = (;
+            ionization...,
+            neutral_cell_baths = warm,
+            neutral_cell_bath_transport = :ballistic_moments,
+        ),
+        elastic = (; none..., elastic_neutral = (; elastic..., nσ = 1)),
+        elastic_gas = (;
+            none...,
+            elastic_neutral = (;
+                elastic...,
+                inventory = stock,
+                cross_section = 1 / 4,
+                thermal_energy = 3 / 2 * elastic.mass * stock * warmth^2,
+            ),
+        ),
+        equal_pairs = (; none..., recombination = equal),
+        unequal_pairs = (; none..., recombination = unequal),
+        atoms = (; none..., recombination = atoms),
+        mixed_atoms = (; reusing..., reuse_products = true),
+        atoms_in_cells = (; reusing..., reuse_products = :cell_local),
+        atoms_on_paths = (;
+            reusing...,
+            reuse_products = :ballistic_residence,
+            residence_budget = 10^8,
+        ),
+    )
+end
+
+function model(name)
+    options = getproperty(sources(), name)
+    # Only the pairs of equal weight need the same weight everywhere.
+    species = particles(; unequal = hasproperty(options, :recombination) && name !== :equal_pairs)
+    grid = FourierGrid((CELLS,), (1.0,))
+    st = IonizingElectrostaticPIC(grid, species; rng = Xoshiro(2), options...)
+    init!(st, species)
+    step!(st, species, STEP)
+    return st, species
+end
+
+function measure(name)
+    st, species = model(name)
+    before = 0
+    samples = map(1:SAMPLES) do _
+        before = nparticles(species[1])
+        @timed step!(st, species, STEP)
     end
-    println((; T, count, births, seconds, bytes))
+    seconds = sort!([sample.time for sample in samples])[(end+1)÷2]
+    megabytes = minimum(sample.bytes for sample in samples) / 1e6
+    created = electrostatic_diagnostics(st, species).last_ionization.events
+    removed = before + created - nparticles(species[1])
+    row = (string(name), 1e3 * seconds, megabytes, created, removed)
+    println(Printf.format(Printf.format"%-18s %9.1f ms %9.2f MB %6d created %6d removed", row...))
     return nothing
 end
 
-println((julia = VERSION, source = pathof(HybridPlasmaPIC), arch = Sys.ARCH, cpu = Sys.CPU_NAME))
-for T in (Float32, Float64), count in (512, 8192), births in (0, 4)
-    measure(T, count, births)
+function profile(name; steps = 40)
+    st, species = model(name)
+    Profile.init(; n = 10^7, delay = 0.001)
+    Profile.@profile foreach(_ -> step!(st, species, STEP), 1:steps)
+    Profile.print(; format = :flat, sortedby = :count, mincount = 50, noisefloor = 2)
+    return nothing
 end
+
+if isempty(ARGS)
+    foreach(measure, keys(sources()))
+elseif length(ARGS) == 2 && ARGS[1] == "profile"
+    profile(Symbol(ARGS[2]))
+else
+    error("Usage: ionizing_electrostatic.jl [profile NAME]")
 end
