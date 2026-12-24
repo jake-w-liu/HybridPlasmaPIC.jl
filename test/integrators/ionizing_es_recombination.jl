@@ -179,11 +179,13 @@ end
 end
 
 @testset "Atoms at the edges of cells" begin
-    rest, across = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)
-    # An atom at rest between the cells 2 and 3 belongs to cell 3, where it meets an electron.
+    rest, along = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+    # An atom at rest between the cells 2 and 3 belongs to cell 3. Another electron spends the
+    # first step two cells away and the second one in the middle of the `cell`. Its ion stays in
+    # a cell where no electron ever is.
     for policy in (:cell_local, :ballistic_residence), cell = 2:3
-        electrons = [(1 / 2, rest, 2.0), ((2cell - 1) / 8, across, 1.0)]
-        ions = [(1 / 2, rest, 2.0), (7 / 8, rest, 1.0)]
+        electrons = [(1 / 2, rest, 2.0), ((2cell - 1) / 8, along, 1.0)]
+        ions = [(1 / 2, rest, 2.0), (cell == 3 ? 7 / 8 : 1 / 8, rest, 1.0)]
         run = started(
             UNIT,
             rows(electrons, ions);

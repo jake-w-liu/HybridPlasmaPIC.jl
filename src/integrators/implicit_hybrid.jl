@@ -421,23 +421,23 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         configuration = merge(
             configuration,
             (
-                solver_policy = :newton_forward_jv_gmres_hall_right_armijo_v2,
-                preconditioner = :frozen_old_cell_mean_hall_v1,
+                solver_policy = :newton_forward_jv_flexible_gmres_hall_right_armijo_v3,
+                preconditioner = :midpoint_magnetic_rows_old_mean_hall_v2,
             ),
         )
     elseif st.work.advection !== nothing
         configuration = merge(
             configuration,
             (
-                solver_policy = :newton_forward_jv_gmres_hall_advection_right_armijo_v2,
-                preconditioner = :accepted_midpoint_cell_mean_hall_advection_v1,
+                solver_policy = :newton_forward_jv_flexible_gmres_hall_advection_right_armijo_v3,
+                preconditioner = :midpoint_magnetic_rows_mean_hall_advection_v2,
             ),
         )
     end
     if st.work.chain !== nothing
         solver =
             st.work.advection === nothing ? :newton_forward_jv_gmres_boris_chain_right_armijo_v2 :
-            :newton_forward_jv_gmres_hall_advection_boris_chain_right_armijo_v2
+            :newton_forward_jv_flexible_gmres_hall_advection_boris_chain_right_armijo_v3
         configuration = merge(
             configuration,
             (
@@ -496,7 +496,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         if st.work.advection !== nothing && st.work.conduction !== nothing
             result = merge(
                 result,
-                (preconditioner = :accepted_midpoint_classical_conductivity_upper_v1,),
+                (preconditioner = :midpoint_magnetic_rows_mean_classical_conductivity_v2,),
             )
         end
         return result
@@ -523,7 +523,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
         if st.work.advection !== nothing && st.work.conduction !== nothing
             result = merge(
                 result,
-                (preconditioner = :accepted_midpoint_cell_mean_hall_advection_max_conduction_v1,),
+                (preconditioner = :midpoint_magnetic_rows_mean_max_conduction_v2,),
             )
         end
         return result
@@ -550,7 +550,7 @@ function _implicit_hybrid_midpoint_configuration(st::ImplicitHybridStepper{D,T})
     if st.work.advection !== nothing && st.work.conduction !== nothing
         result = merge(
             result,
-            (preconditioner = :accepted_midpoint_cell_mean_hall_advection_conduction_v1,),
+            (preconditioner = :midpoint_magnetic_rows_mean_conduction_v2,),
         )
     end
     return result
@@ -1239,10 +1239,12 @@ The spectral flux-limited closures evaluate the cap and optional Spitzer
 mobility from the same trial midpoint as the other coupled pressure terms.
 Every ordinary Vector-backed positive-ion population is mobile. Seed `fields.B`
 and, for evolving electrons, nonnegative `fields.pe`, then call `init!` with
-full-time velocities. Use `preconditioner=:hall` to right-precondition the
-magnetic block with a frozen homogeneous Hall operator. Use
-`preconditioner=:hall_advection` to also include the homogeneous transport
-of magnetic field and evolving pressure at the current Newton base.
+full-time velocities. With `preconditioner=:hall` or `:hall_advection` a short
+inner iteration solves the magnetic rows for fixed ion orbits. It uses the
+fields of every cell at the current Newton base. Its own preconditioner is the
+exact inverse for uniform fields: the Hall term of the opening means, or with
+`:hall_advection` also resistivity and the transport of field and evolving
+pressure by the current means.
 With `subcycles > 1`, `preconditioner=:boris_chain` inverts the frozen-field
 particle chain. `preconditioner=:hall_advection_chain` applies both blocks.
 The dimensionless solver defaults set bounded iteration and convergence policies.
