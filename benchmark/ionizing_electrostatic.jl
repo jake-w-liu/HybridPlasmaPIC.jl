@@ -3,8 +3,8 @@
 #   julia --startup-file=no --threads=1 --project=. benchmark/ionizing_electrostatic.jl
 #
 # Each model starts with 65,536 warm electrons and as many ions in 1024 cells. About one electron in
-# a hundred reacts in a step. Each row gives the median time and the least allocation of five steps
-# after a first one, and the pairs that the last step created and removed.
+# a hundred reacts with the prescribed gases in a step. Each row gives the median time and the least
+# allocation of five steps after a first one, and the pairs that the last step created and removed.
 #
 # The arguments `profile NAME` show instead where the steps of one of the models spend their time.
 # Times are observations without a gate.
@@ -98,8 +98,9 @@ end
 
 function model(name)
     options = getproperty(sources(), name)
-    # Only the pairs of equal weight need the same weight everywhere.
-    species = particles(; unequal = hasproperty(options, :recombination) && name !== :equal_pairs)
+    # An atom cannot react with a heavier electron, so the models that use their atoms again have
+    # the same weight everywhere, as have the pairs of equal weight.
+    species = particles(; unequal = name in (:unequal_pairs, :atoms))
     grid = FourierGrid((CELLS,), (1.0,))
     st = IonizingElectrostaticPIC(grid, species; rng = Xoshiro(2), options...)
     init!(st, species)
@@ -123,7 +124,7 @@ function measure(name)
     return nothing
 end
 
-function profile(name; steps = 40)
+function profile(name; steps = name in (:mixed_atoms, :atoms_on_paths) ? 1 : 10)
     st, species = model(name)
     Profile.init(; n = 10^7, delay = 0.001)
     Profile.@profile foreach(_ -> step!(st, species, STEP), 1:steps)
