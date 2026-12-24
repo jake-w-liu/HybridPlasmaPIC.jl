@@ -55,8 +55,8 @@ const CASES = (
 
 """
 Return protons, alpha particles and ions without a Coulomb logarithm. The nearest node and the cell of a
-particle have the same number and stay the same. The alpha particles in the first cell have one
-place and one velocity.
+particle have the same number and stay the same. The two alpha particles in the first cell
+have one place and one velocity.
 """
 function arranged(name)
     grid, _, _, _, options, _ = CASES[name]
@@ -65,7 +65,7 @@ function arranged(name)
 end
 function arranged(g::FourierGrid{D,T}, others) where {D,T}
     rng, corners = Xoshiro(2), vec(collect(CartesianIndices(g.n)))
-    return map([(1, 1, 4, 0.6), (2, 4, 3, 0.3), (3, 7, others, 0.1)]) do (q, m, per_cell, density)
+    return map([(1, 1, 4, 0.6), (2, 4, 2, 0.3), (3, 7, others, 0.1)]) do (q, m, per_cell, density)
         ps = ParticleSet{D,T}(per_cell * length(corners); q, m)
         cells = repeat(corners; inner = per_cell)
         for d = 1:D
@@ -315,7 +315,7 @@ end
 end
 
 @testset "A step that cannot heat the ions changes nothing, $name" for name in SOME
-    lonely!(fields, species) = species[2].weight[2:3] .= 0
+    lonely!(fields, species) = species[2].weight[2] = 0
     frozen!(fields, species) = fill!(fields.pe, 0)
     for (message, prepare!) in
         ("single positive marker cannot receive" => lonely!, "singular mixed cold" => frozen!)
