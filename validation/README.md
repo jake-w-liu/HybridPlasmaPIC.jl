@@ -93,6 +93,7 @@ are not touched.
 | [`46_oblique_shock_mesh`](46_oblique_shock_mesh/README.md) | the shock of case 42 on cells of half the width | the published data and the run on the published cells | all |
 | [`47_collisional_relaxation`](47_collisional_relaxation/README.md) | protons, He++ and fluid electrons of the collisional hybrid | the Landau equation of the ions and the equations of the drifts, solved separately: temperatures, fourth moments and drifts, with refined step and markers | all |
 | [`48_collision_split_order`](48_collision_split_order/README.md) | waves with friction in the electrostatic, electromagnetic, coupled and hybrid models with Coulomb collisions | the exact mean of the waves on the same grid: order in the time step of the one-sided and two-sided splits, with equal and unequal steps and both angle laws; the Landau equation of case 47 for the angle laws at a real collision rate | all |
+| [`49_reaction_statistics`](49_reaction_statistics/README.md) | electrons that ionize, scatter and recombine in a uniform gas | rate equations, kinematics and conserved sums, solved separately: thresholds, rates, directions and energies after single batches; an avalanche with a finite gas, cooling, equilibrium and recombination | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases
