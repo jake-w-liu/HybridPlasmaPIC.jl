@@ -187,7 +187,8 @@ end
         @test (d.last_ionization.events, d.neutral_remaining) == (2, 0)
         # The atom has the weight of two electrons, so the third one keeps its velocity. The tiny
         # charges change it by less than 1e-15.
-        kept = [velocity(run[2][1], p) ≈ [0, 1, 0] for p = 1:3]
+        change(p) = maximum(abs, velocity(run[2][1], p) .- [0, 1, 0])
+        kept = [change(p) < 1e-15 for p = 1:3]
         @test kept == [false, false, true]
     end
 end
