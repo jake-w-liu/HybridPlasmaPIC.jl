@@ -92,6 +92,7 @@ are not touched.
 | [`45_open_hall_shock_plane`](45_open_hall_shock_plane/README.md) | the shock of case 41 in a plane with the whole Hall term | the jump conditions; refinement of mesh, step, markers and births, and the energy that the scheme creates | all |
 | [`46_oblique_shock_mesh`](46_oblique_shock_mesh/README.md) | the shock of case 42 on cells of half the width | the published data and the run on the published cells | all |
 | [`47_collisional_relaxation`](47_collisional_relaxation/README.md) | protons, He++ and fluid electrons of the collisional hybrid | the Landau equation of the ions and the equations of the drifts, solved separately: temperatures, fourth moments and drifts, with refined step and markers | all |
+| [`48_collision_split_order`](48_collision_split_order/README.md) | waves with friction in the electrostatic, electromagnetic, coupled and hybrid models with Coulomb collisions | the exact mean of the waves on the same grid: order in the time step of the one-sided and two-sided splits, with equal and unequal steps and both angle laws; the Landau equation of case 47 for the angle laws at a real collision rate | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases

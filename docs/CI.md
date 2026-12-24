@@ -115,7 +115,7 @@ NHDS and Hybrid-VPIC sources for cases 27, 39 and 28, and `external-shock` runs 
 case 28. `external-pic` installs the pinned WarpX packages for case 40,
 `published-shock` runs only case 25, `open-shock` cases 41 and 45, `resistive-shock` only
 case 41, `oblique-shock` cases 42 and 46, `gyrokinetic` only case 43, `annulus` only
-case 44 and `relaxation` only case 47. Each job saves its histories, receipts and build logs.
+case 44, `relaxation` only case 47 and `collision-order` only case 48. Each job saves its histories, receipts and build logs.
 
 ## Devices
 

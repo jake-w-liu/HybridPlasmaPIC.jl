@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, oblique-shock, gyrokinetic, annulus, relaxation, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, oblique-shock, gyrokinetic, annulus, relaxation, collision-order, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
       trial:
         description: Report failing tests of the tools in their job only, without failing the run and sending mail
         type: boolean
@@ -37,7 +37,7 @@ jobs:
     if: ${{ inputs.group != 'tools' }}
     continue-on-error: true # A case that fails marks its job but not the run.
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '37_') || startsWith(matrix.case, '41_') || startsWith(matrix.case, '42_') || startsWith(matrix.case, '44_') || startsWith(matrix.case, '45_') || startsWith(matrix.case, '46_')) && 350 || 180 }}
+    timeout-minutes: ${{ (startsWith(matrix.case, '36_') || startsWith(matrix.case, '37_') || startsWith(matrix.case, '41_') || startsWith(matrix.case, '42_') || startsWith(matrix.case, '44_') || startsWith(matrix.case, '45_') || startsWith(matrix.case, '46_') || startsWith(matrix.case, '48_')) && 350 || 180 }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +55,7 @@ jobs:
             inputs.group == 'gyrokinetic' && '["43_slab_temperature_gradient"]' ||
             inputs.group == 'annulus' && '["44_toroidal_annulus_walls"]' ||
             inputs.group == 'relaxation' && '["47_collisional_relaxation"]' ||
+            inputs.group == 'collision-order' && '["48_collision_split_order"]' ||
             inputs.group == 'external-shock' && '["28_hybridvpic_perp_shock"]' ||
             inputs.group == 'external-pic' && '["40_warpx_plasma_slab"]' ||
             inputs.group == 'weibel' && '["38_production_thermal_weibel"]' ||
@@ -62,8 +63,8 @@ jobs:
             inputs.group == 'kinetic-damping' && '["37_production_electrostatic_kinetic_damping"]' ||
             '["27_nhds_dispersion_comparison","39_production_mobile_whistler","28_hybridvpic_perp_shock"]') }}
     env:
-      # Cases 25, 32, 36 and 40 to 47 run their independent profiles side by side.
-      JULIA_NUM_THREADS: ${{ (startsWith(matrix.case, '25_') || startsWith(matrix.case, '32_') || startsWith(matrix.case, '36_') || startsWith(matrix.case, '40_') || startsWith(matrix.case, '41_') || startsWith(matrix.case, '42_') || startsWith(matrix.case, '43_') || startsWith(matrix.case, '44_') || startsWith(matrix.case, '45_') || startsWith(matrix.case, '46_') || startsWith(matrix.case, '47_')) && 'auto' || '1' }}
+      # Cases 25, 32, 36 and 40 to 48 run their independent profiles side by side.
+      JULIA_NUM_THREADS: ${{ (startsWith(matrix.case, '25_') || startsWith(matrix.case, '32_') || startsWith(matrix.case, '36_') || startsWith(matrix.case, '40_') || startsWith(matrix.case, '41_') || startsWith(matrix.case, '42_') || startsWith(matrix.case, '43_') || startsWith(matrix.case, '44_') || startsWith(matrix.case, '45_') || startsWith(matrix.case, '46_') || startsWith(matrix.case, '47_') || startsWith(matrix.case, '48_')) && 'auto' || '1' }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
     steps:
