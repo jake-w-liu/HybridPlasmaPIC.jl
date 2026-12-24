@@ -15,7 +15,7 @@ Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls, collectively:
 ```julia
 st = distributed_collisional_empic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
-    collision_stream = :sha256_cell_channel_counter_v1,
+    collision_stream = nothing,
     coulomb_log, epsilon0, weight_to_number,
     u_floor = 1e-3, step_policy = :fixed,
     split_policy = :field_then_coulomb)
@@ -28,8 +28,9 @@ load_mpi_checkpoint!(st, dir; repartition = false, rng_redistribution = nothing)
 
 `inner` is a `distributed_empic` that has not stepped yet, with `shape=CIC()`
 (default), `shape=TSC()` or `shape=PCS()`, and a fixed common `n_sub ≥ 1`.
-Pass exactly one of a stock `rng` per rank or a shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md). Seeded
-runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
+Pass exactly one of a stock `rng` per rank or a shared [`collision_seed`](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
+With a seed, `collision_stream` selects one of
+[two generators](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator).
 
 ## Requirements
 

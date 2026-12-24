@@ -71,11 +71,17 @@ end
 # start uses new random numbers.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const RUNS = (
-    (CIC(), WIDE, SLICES, (; coulomb_log = [1.0 0.6; 0.6 0.0]), 2),
-    (TSC(), ROWS, WIDE, (; collision_stream = PHILOX, step_policy = :variable), 6),
-    (PCS(), SLICES, ROWS, (; split_policy = SYMMETRIC, step_policy = :variable), 20),
-    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC, collision_stream = PHILOX), 21),
-    (CIC(), WIDE, SLICES, (; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2)), 18),
+    (CIC(), WIDE, SLICES, (; coulomb_log = [1.0 0.6; 0.6 0.0], collision_stream = SHA), 2),
+    (TSC(), ROWS, WIDE, (; step_policy = :variable), 6),
+    (
+        PCS(),
+        SLICES,
+        ROWS,
+        (; split_policy = SYMMETRIC, step_policy = :variable, collision_stream = SHA),
+        20,
+    ),
+    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC), 21),
+    (CIC(), WIDE, SLICES, (; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2)), 21),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
     shape, process_grid, other, options, schema = RUNS[run]
@@ -99,7 +105,7 @@ const RUNS = (
     known = electrostatic_diagnostics(serial, species)
     @test (d.time, d.step) == (d.source_time, d.source_count) == (sum(intervals[1:2]), 2)
     @test all(name -> ≈(d[name], known[name]; rtol = 1024eps()), (:kinetic, :field, :total))
-    policy = get(options, :collision_stream, SHA)
+    policy = get(options, :collision_stream, PHILOX)
     @test d.collision_stream == (; policy, seed = SEED, epoch)
     @test d.split_policy == get(options, :split_policy, CARRIED)
     if variable
@@ -254,7 +260,7 @@ merged(; changes...) = record -> merge(record, changes)
         "clock differs from its step count" => merged(; source_time = 0.15),
     )
     check_manifest(
-        started(; collision_stream = PHILOX),
+        started(),
         "time differs from its source count" => merged(; time = 0.15, source_time = 0.15),
         "source step must lie in" => merged(; step = 2^32, source_count = 2^32),
     )
@@ -294,8 +300,8 @@ end
             () -> build(; OWN..., split_policy = faulty(SYMMETRIC, CARRIED)),
         on_rank(1, "unknown global collision stream policy") =>
             () -> build(; collision_stream = faulty(:philox, SHA)),
-        on_rank(1, "Philox collision streams require collision_seed") =>
-            () -> build(; OWN..., collision_stream = faulty(PHILOX, SHA)),
+        on_rank(1, "collision_stream requires collision_seed") =>
+            () -> build(; OWN..., collision_stream = faulty(SHA, nothing)),
         on_rank(1, "configuration differs") => () -> build(; u_floor = faulty(1e-3, 1e-2)),
         on_rank(1, "configuration differs") =>
             () -> build(; OWN..., rng = faulty(MersenneTwister(1), Xoshiro(1))),
@@ -352,7 +358,6 @@ end
     advance_inner!(model) = step_espic!(model.inner, model.species, CAP)
     store(model) = in_directory(directory -> save_mpi_checkpoint(directory, model))
     symmetric(; options...) = started(; split_policy = SYMMETRIC, options...)
-    counted(; options...) = started(; collision_stream = PHILOX, options...)
     raw() = colliding(share(plasma()))
     push_one!(model) = RANK == 1 && (model.species[1].v[1][1] += 1)
     initialize_inner!(model) = init_espic!(model.inner, model.species)
@@ -382,11 +387,11 @@ end
             () -> started(; step_policy = :variable),
             m -> late!(m, 2.0^60, 1),
         ),
-        ("source step must lie in", advance!, counted, m -> late!(m, CAP, Int(typemax(UInt32)))),
+        ("source step must lie in", advance!, started, m -> late!(m, CAP, Int(typemax(UInt32)))),
         (
             "symmetric closing source step must lie in",
             advance!,
-            () -> counted(; split_policy = SYMMETRIC),
+            symmetric,
             m -> m.source_count = 2^31,
         ),
     )

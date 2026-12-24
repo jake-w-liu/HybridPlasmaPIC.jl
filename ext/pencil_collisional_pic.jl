@@ -3,16 +3,22 @@
 _pencil_collision_owned(inner) = inner._layout.by_rank[inner._layout.rank]
 _pencil_collision_cells(inner) = prod(length, _pencil_collision_owned(inner))
 
-const _PENCIL_GLOBAL_COLLISION_POLICY = :sha256_cell_channel_counter_v1
+const _PENCIL_SHA_COLLISION_POLICY = :sha256_cell_channel_counter_v1
 const _PENCIL_PHILOX_COLLISION_POLICY = :philox4x32_10_cell_channel_counter_v1
 _pencil_collision_seed_algorithm(st) = st.stream_policy
 
+# Only a shared seed keys the draws to global cells. The stock generators belong to ranks. Hashing
+# with SHA-256 takes most of the time of a collision, but it has no limit of cells and steps.
 function _pencil_collision_stream_policy(policy, seed, grid, populations)
+    if seed === nothing
+        policy === nothing || throw(ArgumentError("collision_stream requires collision_seed"))
+        return :rank_generators
+    end
+    policy === nothing && (policy = _PENCIL_PHILOX_COLLISION_POLICY)
     policy isa Symbol &&
-        policy in (_PENCIL_GLOBAL_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
+        policy in (_PENCIL_SHA_COLLISION_POLICY, _PENCIL_PHILOX_COLLISION_POLICY) ||
         throw(ArgumentError("unknown global collision stream policy"))
     if policy === _PENCIL_PHILOX_COLLISION_POLICY
-        seed === nothing && throw(ArgumentError("Philox collision streams require collision_seed"))
         cells = prod(BigInt, grid.n)
         HybridPlasmaPIC._counter_cell_word("global cell count", cells, 1)
         populations <= HybridPlasmaPIC._COUNTER_CELL_MAX_SPECIES ||

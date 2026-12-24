@@ -150,7 +150,7 @@ end
     distributed_collisional_electrostatic_pic(inner, species; dt, rng=nothing, collision_seed=nothing,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
         split_policy=:field_then_coulomb,
-        collision_stream=:sha256_cell_channel_counter_v1)
+        collision_stream=nothing)
 
 Collective 3D actual-pencil ES/Coulomb composition. Use `step_policy=:variable`
 to accept positive resolved intervals up to `dt`. Each accepted interval is
@@ -163,7 +163,9 @@ grid DC projection. Required positive resolved epsilon0 and weight_to_number
 must be equal. Each rank owns a deeply detached Xoshiro or MersenneTwister; provide the
 same algorithm and independently chosen states. Alternatively, supply one
 shared `collision_seed` in place of `rng` and stable rank-independent IDs.
-Seeded runs can select `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
+Seeded runs draw from `:philox4x32_10_cell_channel_counter_v1`. For more than
+`typemax(UInt32)` cells or steps select
+`collision_stream=:sha256_cell_channel_counter_v1`, which is slower.
 Set `split_policy=:coulomb_verlet_coulomb` with a global seed to use
 integer-time velocities and symmetric collision half steps around velocity
 Verlet. This wrapper owns the physical clock and uses the unprimed inner
@@ -178,7 +180,7 @@ function HybridPlasmaPIC.distributed_collisional_electrostatic_pic(
     dt,
     rng = nothing,
     collision_seed = nothing,
-    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
+    collision_stream = nothing,
     coulomb_log,
     epsilon0,
     weight_to_number,

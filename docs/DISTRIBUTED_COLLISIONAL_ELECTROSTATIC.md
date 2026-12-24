@@ -15,7 +15,7 @@ Load HybridPlasmaPIC, MPI and PencilFFTs. Every rank calls, collectively:
 ```julia
 st = distributed_collisional_electrostatic_pic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
-    collision_stream = :sha256_cell_channel_counter_v1,
+    collision_stream = nothing,
     coulomb_log, epsilon0, weight_to_number,
     u_floor = 1e-3, step_policy = :fixed, split_policy = :field_then_coulomb)
 init!(st, species)
@@ -108,9 +108,9 @@ allocated.
   rank seeding or independence guarantee.
 - **Global seed (`collision_seed`).** Draws are keyed by global cell, species
   channel, step and seed, independent of rank. Particle IDs must be distinct
-  within each species and cell. Seeded runs can select
-  `collision_stream=:philox4x32_10_cell_channel_counter_v1`. See the
-  [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md).
+  within each species and cell. `collision_stream` selects one of
+  [two generators](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator)
+  and is refused without a seed.
 
 ## Clock, transaction and diagnostics
 

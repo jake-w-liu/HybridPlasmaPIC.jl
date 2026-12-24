@@ -114,15 +114,9 @@ end
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const LONG = 3 / 16 # A third of it is a binary number, too.
 const RUNS = (
-    ((; n_sub = 3), WIDE, SLICES, (; dt = LONG), 66),
-    (
-        (; shape = TSC(), n_sub = 2),
-        ROWS,
-        WIDE,
-        (; step_policy = :variable, collision_stream = PHILOX),
-        70,
-    ),
-    ((; shape = PCS()), SLICES, ROWS, (; split_policy = SYNCHRONOUS), 18),
+    ((; n_sub = 3), WIDE, SLICES, (; dt = LONG, collision_stream = SHA), 66),
+    ((; shape = TSC(), n_sub = 2), ROWS, WIDE, (; step_policy = :variable), 70),
+    ((; shape = PCS()), SLICES, ROWS, (; split_policy = SYNCHRONOUS, collision_stream = SHA), 18),
     (
         (; n_sub = 3, mobile = [true, false]),
         WIDE,
@@ -133,7 +127,7 @@ const RUNS = (
             dt = LONG,
             coulomb_log = [1.0 0.0; 0.0 0.0],
         ),
-        116,
+        118,
     ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
@@ -173,7 +167,7 @@ const RUNS = (
     elapsed(steps) = variable ? sum(Q, intervals[1:steps]) : Q(0)
     @test (d.time, d.step) == (d.source_time, d.source_count) == (now(2), 2)
     @test all(name -> ≈(d[name], known[name]; rtol = 1024eps()), (:kinetic, :field, :total))
-    policy = get(options, :collision_stream, SHA)
+    policy = get(options, :collision_stream, PHILOX)
     @test d.collision_stream == (; policy, seed = SEED, epoch)
     split = get(options, :split_policy, CARRIED)
     @test d.split_policy == split
@@ -302,7 +296,7 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
             changed_work(put(raise, :closing, :synchronous, :energy)),
     )
     check_manifest(
-        started(; collision_stream = PHILOX),
+        started(),
         "carried interval differs from fixed dt" => merged(; last_dt = 0.05),
         "differs from its fixed fast intervals" => merged(; time = 0.15, source_time = 0.15),
         "source step must lie in" => merged(; step = 2^32, source_count = 2^32),
@@ -372,7 +366,7 @@ end
 
     raw() = colliding(share(plasma()))
     motionless() = advance!(start!(colliding(resting(); FIXED...)))
-    counted() = started(; field = (; n_sub = 3), dt = LONG, collision_stream = PHILOX)
+    subcycled() = started(; field = (; n_sub = 3), dt = LONG)
     store(model) = in_directory(directory -> save_mpi_checkpoint(directory, model))
     for (message, operation, build, damage!) in (
         (
@@ -391,7 +385,7 @@ end
         (
             "source step must lie in",
             advance!,
-            counted,
+            subcycled,
             m -> m.inner.step[] = m.source_count = typemax(UInt32),
         ),
         (

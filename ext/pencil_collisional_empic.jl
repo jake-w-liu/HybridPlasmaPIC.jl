@@ -101,7 +101,7 @@ end
 """
     distributed_collisional_empic(inner, species; dt, rng=nothing, collision_seed=nothing,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
-        collision_stream=:sha256_cell_channel_counter_v1, split_policy=:field_then_coulomb)
+        collision_stream=nothing, split_policy=:field_then_coulomb)
 
 Collective 3D actual-pencil nonrelativistic EMPIC/Coulomb composition.
 Use `step_policy=:variable` to accept positive resolved intervals up to
@@ -113,8 +113,9 @@ ordinary Vector species, zero background, physical neutrality and explicit grid 
 projection. Fixed rows require zero incident Coulomb logarithms in both splits.
 The positive resolved epsilon0 and weight_to_number must be equal. Each rank
 owns a detached stock RNG or uses the shared `collision_seed` with stable
-rank-independent particle IDs. Seeded runs can select
-`collision_stream=:philox4x32_10_cell_channel_counter_v1`.
+rank-independent particle IDs. Seeded runs draw from
+`:philox4x32_10_cell_channel_counter_v1`. For more than `typemax(UInt32)` cells
+or steps select `collision_stream=:sha256_cell_channel_counter_v1`, which is slower.
 The canonical EM candidate completes
 before local scattering at new positions/carried-half velocities; its eleven
 fields and preceding drift current remain unchanged. This is a first-order Lie
@@ -131,7 +132,7 @@ function HybridPlasmaPIC.distributed_collisional_empic(
     dt,
     rng = nothing,
     collision_seed = nothing,
-    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
+    collision_stream = nothing,
     coulomb_log,
     epsilon0,
     weight_to_number,

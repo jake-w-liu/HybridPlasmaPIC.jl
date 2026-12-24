@@ -22,8 +22,22 @@ stream = electromagnetic_diagnostics(state, local_species).collision_stream
 | [`distributed_collisional_hybrid`](DISTRIBUTED_COLLISIONAL_HYBRID.md) | `hybrid_diagnostics` | seed only |
 
 `collision_stream` reports the selected algorithm, seed and initialization
-epoch. The default is `:sha256_cell_channel_counter_v1`. Seeded ES, EM and
-hybrid can select `:philox4x32_10_cell_channel_counter_v1`.
+epoch.
+
+## Choice of the generator
+
+| `collision_stream` | Limits | Use |
+| --- | --- | --- |
+| `nothing` or `:philox4x32_10_cell_channel_counter_v1` | `2^32-1` cells and steps per epoch, 65535 species | default |
+| `:sha256_cell_channel_counter_v1` | none that a run can reach | larger grids, and files that were saved with it |
+
+Both generators give each cell its own numbers on every layout. Philox is the default because
+hashing with SHA-256 dominates the cost of a collision. In a profile of the two-sided electrostatic
+model on one rank, 4242 of 6762 samples (63%) fell into the hash.
+
+A model without `collision_seed` draws from the stock generator of each rank and refuses
+`collision_stream`. A file restores only into a model with the same generator. Files that a seeded
+model saved while SHA-256 was the default need `collision_stream=:sha256_cell_channel_counter_v1`.
 
 ## Cell ownership and particle order
 
@@ -44,7 +58,7 @@ serial operator. Public particle order is whatever the inner mover publishes.
 
 ## Counter encoding and draws
 
-The version-1 stream hashes nine big-endian UInt64 words with SHA-256:
+The SHA-256 stream hashes nine big-endian UInt64 words with SHA-256:
 
 | Word | Meaning |
 | --- | --- |
@@ -72,8 +86,8 @@ FFT, gather, current accumulation and field evolution can still differ
 across layouts, so full coupled trajectories are not bitwise identical
 across layouts.
 
-The [Philox policy](DEVICE_COUNTER_STREAM.md) retains the same cell ownership
-and species ordering. It admits at most `typemax(UInt32)` cells and positive
+The [Philox stream](DEVICE_COUNTER_STREAM.md) retains the same cell ownership,
+species ordering and conversions of the random words. It admits at most `typemax(UInt32)` cells and positive
 steps per epoch, and at most 65535 ordered species. The step limit is checked
 even when all channels are disabled. The checkpoint binds the stream and epoch
 across repartition. Symmetric ES interleaves opening and closing counters

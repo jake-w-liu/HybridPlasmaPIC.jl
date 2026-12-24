@@ -68,12 +68,12 @@ H._coulomb_cell_rng(::Nothing, stream::Counter, cell, a, b) =
     H._CounterCellRNG(H._counter_cell_stream(SEED, stream.stage..., cell, a, b))
 
 "Return the random numbers of a stage: the number of the solver, of the start and of the step."
-random_numbers(stage, name = SHA) =
+random_numbers(stage, name = PHILOX) =
     name === PHILOX ? Counter(stage) :
     Documented([0x48504943434f4c31, SEED, stage..., 0, 0, 0, 0], [])
 
 "Let all particles collide for `dt` as the ranks do in this stage."
-collide!(species, dt, stage; collision_stream = SHA, coulomb_log = LOGARITHMS, _...) =
+collide!(species, dt, stage; collision_stream = PHILOX, coulomb_log = LOGARITHMS, _...) =
     collide_coulomb!(
         species,
         CELLS,

@@ -70,31 +70,24 @@ end
 # Run `n` starts n times, and each start uses new random numbers.
 const WIDE, SLICES, ROWS = (2, 2), (1, 4), (4, 1)
 const RUNS = (
-    (ISOTHERMAL, WIDE, SLICES, (;), (; coulomb_log = [1.0 0.6; 0.6 0.0]), (10, 0, 0)),
     (
-        RESISTIVE,
-        ROWS,
+        ISOTHERMAL,
         WIDE,
-        (; η = 0.02, shape = TSC()),
-        (; collision_stream = PHILOX, step_policy = :variable),
-        (10, 5, 6),
+        SLICES,
+        (;),
+        (; coulomb_log = [1.0 0.6; 0.6 0.0], collision_stream = SHA),
+        (10, 0, 0),
     ),
+    (RESISTIVE, ROWS, WIDE, (; η = 0.02, shape = TSC()), (; step_policy = :variable), (10, 5, 6)),
     (
         ISOTHERMAL,
         SLICES,
         ROWS,
         (; shape = PCS()),
-        (; split = SYNCHRONOUS, step_policy = :variable),
+        (; split = SYNCHRONOUS, step_policy = :variable, collision_stream = SHA),
         (10, 7, 45),
     ),
-    (
-        RESISTIVE,
-        WIDE,
-        ROWS,
-        (; η = 0.02),
-        (; split = SYNCHRONOUS, collision_stream = PHILOX),
-        (10, 8, 4),
-    ),
+    (RESISTIVE, WIDE, ROWS, (; η = 0.02), (; split = SYNCHRONOUS), (10, 8, 4)),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
     closure, process_grid, other, physics, options, schemas = RUNS[run]
@@ -104,7 +97,7 @@ const RUNS = (
     model = colliding(share(species), closure; grid, physics, options...)
     foreach(_ -> @test(start!(model) === model), 0:epoch)
 
-    policy, split = get(options, :collision_stream, SHA), get(options, :split, CARRIED)
+    policy, split = get(options, :collision_stream, PHILOX), get(options, :split, CARRIED)
     solvers = split === SYNCHRONOUS ? (5, 6) : (3,)
     intervals = variable ? (CAP, 0.02, CAP) : (CAP, CAP, CAP)
     function follow!(step)
@@ -247,7 +240,7 @@ end
     for (message, damaged, damage!) in (
         ("initialize distributed collisional hybrid", colliding(share(crowd())), start_inner!),
         ("source phase differs from its clock", started(), step_inner!),
-        ("source step must lie in", started(; collision_stream = PHILOX), late!),
+        ("source step must lie in", started(), late!),
         (on_rank(1, "configuration differs"), started(; step_policy = :variable), differ!),
     )
         damage!(damaged)
@@ -255,7 +248,7 @@ end
         @test_throws message advance!(damaged)
         @test isempty(differences(state(damaged), held))
     end
-    last_step = started(; collision_stream = PHILOX)
+    last_step = started()
     late!(last_step; steps = 1)
     @test advance!(last_step) === last_step
 

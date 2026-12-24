@@ -2,10 +2,9 @@
 
 `src/particles/counter_rng.jl` provides a keyed Philox4x32-10 counter stream
 addressed by seed, solver family, epoch, source step, global cell and species
-channel. Native pencil hybrid PIC can select it for its host-side collision
-draws through `collision_stream=:philox4x32_10_cell_channel_counter_v1`.
-The default continues to use the SHA-256 version-1 stream.
-[Global collision streams](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
+channel. The distributed collisional models draw from it on the host unless
+they select the SHA-256 stream.
+[Global collision streams](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator)
 
 The stream state is two immutable isbits values. The core functions allocate
 nothing and never throw, so CUDA or Metal kernels can call them. Host code
@@ -75,8 +74,9 @@ forms used by the collision operators. The normal draw needs Float64
 arithmetic on the executing device, which Metal does not provide.
 
 Native ES, EM and hybrid bind the selected algorithm and seed in their
-checkpoints. A Philox restart uses the saved epoch and source count. Actual-rank
-statistics, checkpoint continuation and device execution remain to qualify.
+checkpoints. A Philox restart uses the saved epoch and source count. The tests
+`test/mpi/pencil_collisional_*.jl` compare runs on four ranks with the serial
+operator and continue them on another layout.
 [ES/EM checkpoint schemas](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md#checkpoint) ·
 [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBRID.md#restart)
 

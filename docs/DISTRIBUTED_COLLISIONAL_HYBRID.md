@@ -26,10 +26,10 @@ Requirements:
   has no stock-RNG option. Draws use the
   [global-cell stream](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md) with family
   word 3 for the default split. The synchronized halves use words 5 and 6.
-- Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` for the
-  host adapter of the Philox generator. Its address admits up to `2^32-1`
-  global cells and accepted steps per epoch and 65535 species. The default
-  stream is SHA-256. [Philox counter](DEVICE_COUNTER_STREAM.md)
+- The [Philox generator](DEVICE_COUNTER_STREAM.md) admits up to `2^32-1`
+  global cells and accepted steps per epoch and 65535 species. A larger run
+  needs `collision_stream=:sha256_cell_channel_counter_v1`, which is slower.
+  [Choice of the generator](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator)
 - With `step_policy=:fixed`, every positive step uses exactly `dt`. Set
   `step_policy=:variable` to accept resolved positive intervals up to `dt`.
   A zero step validates ownership and leaves the clock and stream unchanged.
@@ -117,12 +117,12 @@ separate ion force, gyrotropic pressures and antenna history.
 
 `base_schema` records the inner closure: 1 isothermal, 2 evolving,
 3 conducting without a separate ion force, 4 transport or resistive
-conducting, 7 gyrotropic. For the default split, the ideal isothermal model without an antenna
-keeps the original fixed-step schema-10 record. Other fixed compositions add
+conducting, 7 gyrotropic. For the default split, the ideal isothermal CIC or TSC model without an antenna
+keeps the original fixed-step schema-10 record with SHA-256. Other fixed SHA-256 compositions add
 `collision_schema = 2` and the native identity as `composed_model`,
 `composed_schema` and `composed_integrator_policy`.
 
-The variable policy uses `collision_schema = 3`, binds `dt` as the interval
+With variable intervals, SHA-256 uses `collision_schema = 3`. The variable policy binds `dt` as the interval
 cap, and saves the latest opening time alongside the carried interval.
 Philox uses `collision_schema = 4` with fixed intervals and `5` with variable
 intervals. For the two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)

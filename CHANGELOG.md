@@ -542,8 +542,8 @@ records which capabilities have test and CI evidence, and the
   field-aligned conductivity from each stage magnetic field (+33).
   [Pencil hybrid](docs/DISTRIBUTED_HYBRID_IMPLEMENTATION.md)
 - Native pencil collisional hybrid accepts variable intervals. Seeded ES, EM
-  and hybrid can also select Philox4x32-10 collision draws, with the selected
-  policy bound at restart. [Global streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
+  and hybrid draw collisions from Philox4x32-10 or SHA-256 and bind the choice
+  at restart. [Global streams](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
 
 #### Electromagnetic PIC and fields
 
@@ -908,6 +908,12 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- The distributed collisional models with a `collision_seed` draw their random numbers from the Philox
+  generator. They hashed with SHA-256 before, which took 63% of the time of a two-sided electrostatic
+  step in a profile. Seeded runs change. To continue a file saved with the old default, or to use more
+  than `2^32-1` cells or steps, pass `collision_stream = :sha256_cell_channel_counter_v1`. Without a
+  seed, `collision_stream` is now refused.
+  [Choice of the generator](docs/DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#choice-of-the-generator)
 - The open Hall models, serial and distributed, choose the magnetic penalty at an inflow
   themselves. `sat_speeds` was zero by default, and waves then grew at a face where plasma enters.
   The default is now the mean inward drift of the sources, and an inflow into a supplied field needs

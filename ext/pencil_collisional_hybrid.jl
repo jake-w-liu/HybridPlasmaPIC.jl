@@ -116,7 +116,7 @@ end
 """
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
         coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
-        split=:field_then_coulomb, collision_stream=:sha256_cell_channel_counter_v1)
+        split=:field_then_coulomb, collision_stream=nothing)
 
 Collective periodic 3D CIC, TSC or PCS pencil hybrid with ion–ion Coulomb scattering.
 Use `step_policy=:variable` for resolved positive intervals up to `dt`.
@@ -132,9 +132,10 @@ at each integer boundary with a frozen Boris phase map. Work in both the
 synchronous and carried phases is reported by `hybrid_diagnostics`.
 The global-cell stream is
 keyed by seed, epoch, accepted source count, cell and species channel.
-Set `collision_stream=:philox4x32_10_cell_channel_counter_v1` to use the
-device-portable generator on the host. It admits up to `typemax(UInt32)`
-global cells and accepted steps per epoch and 65535 species.
+The draws come from `:philox4x32_10_cell_channel_counter_v1`, which admits up
+to `typemax(UInt32)` global cells and accepted steps per epoch and 65535
+species. `collision_stream=:sha256_cell_channel_counter_v1` has no such limits
+but is slower.
 Positive-weight markers must have distinct IDs within each species and
 collision cell. Borrow the inner model, grid and communicator exclusively.
 Call `init!(model, species)` and `step!(model, species, dt; NB=1)`. See
@@ -151,7 +152,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     u_floor = 1e-3,
     step_policy = :fixed,
     split = :field_then_coulomb,
-    collision_stream = _PENCIL_GLOBAL_COLLISION_POLICY,
+    collision_stream = nothing,
 ) where {T}
     context = "Distributed collisional hybrid construction"
     comm = inner.g.fft.comm
