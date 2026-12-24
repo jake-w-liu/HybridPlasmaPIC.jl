@@ -4,8 +4,9 @@
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_pic_steps.jl [CELLS]
 #
 # CELLS is the number of cells along each axis. Each row gives the time of the slowest rank and its
-# allocated bytes. `most` is the largest number of particles on a rank, relative to the mean. Times
-# are observations without a gate.
+# allocated bytes. `most` is the largest number of particles on a rank, relative to the mean.
+# `error` is the largest difference of a field from the serial model after all steps, relative to
+# the largest value of that field. Times are observations without a gate.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs
 using Random: Xoshiro
 include("pencil_ranks.jl")
@@ -40,12 +41,23 @@ function start(electrostatic, electromagnetic, grid, species; options...)
     )
 end
 
+fields(model) = hasproperty(model, :B) ? (model.E, model.B) : (model.E,)
+
+# Rank 0 keeps the fields of the serial models after all steps.
+const EXPECTED = Dict{Symbol,Any}()
+function field_error(name, model, comm)
+    expected = MPI.bcast(get(EXPECTED, name, nothing), comm)
+    return maximum(map((whole, part) -> relative_error(whole, part, comm), expected, fields(model)))
+end
+
 function measure(ranks, models, species, comm)
     for ((name, (model, advance!)), own) in zip(pairs(models), species)
         sample = observe(() -> advance!(model, own, STEP), comm; samples = SAMPLES)
         most = MPI.Allreduce(nparticles(only(own)), max, comm) * MPI.Comm_size(comm) / COUNT
         us = 1e3 * sample.ms / COUNT
-        show_row(comm; name, ranks, cells = CELLS, particles = COUNT, sample..., us, most)
+        ranks === :serial && (EXPECTED[name] = fields(model))
+        error = ranks === :serial ? 0.0 : field_error(name, model, comm)
+        show_row(comm; name, ranks, cells = CELLS, particles = COUNT, sample..., us, most, error)
     end
     return nothing
 end

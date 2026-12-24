@@ -6,7 +6,8 @@
 # CELLS is the number of cells along each axis. Each row gives the time of the slowest rank and
 # its allocated bytes. `held` is all memory of the grid and its work arrays on one rank, in
 # numbers of the grid precision for each owned cell. It does not grow with the number of ranks as
-# long as no rank keeps a global field. Times are observations without a gate.
+# long as no rank keeps a global field. `error` is the largest difference from the serial result,
+# or from the shifted waves, relative to its largest value. Times are observations without a gate.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs
 include("pencil_ranks.jl")
 
@@ -23,27 +24,51 @@ function fill_cells!(field)
     return field
 end
 
+# Each operation with the fields that hold its result. The last one changes its input.
 function operations(grid, field)
     f, g = fill_cells!(field()), field()
     v, w = ntuple(_ -> fill_cells!(field()), 3), ntuple(_ -> field(), 3)
     common = (
-        deriv = () -> deriv!(g, f, grid, 1),
-        gradient = () -> gradient!(w, f, grid),
-        divergence = () -> divergence!(g, v, grid),
-        curl = () -> curl!(w, v, grid),
-        laplacian = () -> laplacian!(g, f, grid),
-        projection = () -> project_divfree!(v, grid),
+        deriv = (() -> deriv!(g, f, grid, 1), (g,)),
+        gradient = (() -> gradient!(w, f, grid), w),
+        divergence = (() -> divergence!(g, v, grid), (g,)),
+        curl = (() -> curl!(w, v, grid), w),
+        laplacian = (() -> laplacian!(g, f, grid), (g,)),
+        projection = (() -> project_divfree!(v, grid), v),
     )
     grid isa FourierGrid && return common # It has no half-cell shifts.
-    return (; common..., half_cell_shift = () -> staggered_shift!(g, f, grid, (1, 0, -1)))
+    shift = () -> staggered_shift!(g, f, grid, (1, 0, -1))
+    return (; common..., half_cell_shift = (shift, (g,)))
+end
+const SERIAL = FourierGrid(N, LENGTHS)
+serial_operations() = operations(SERIAL, () -> zeros(Float64, N))
+memory(grid, cells) = Base.summarysize(grid) / sizeof(Float64) / cells
+
+function expected_results()
+    serial = map(serial_operations()) do (operation, fields)
+        operation()
+        map(copy, fields)
+    end
+    shifted = [value(Tuple(I) .+ (1, 0, -1) ./ 2) for I in CartesianIndices(N)]
+    return (; serial..., half_cell_shift = (shifted,))
 end
 
 function measure(ranks, grid, field, comm)
-    held = Base.summarysize(grid) / sizeof(Float64) / length(field())
-    held = MPI.Allreduce(held, max, comm)
-    for (name, operation) in pairs(operations(grid, field))
+    expected = expected_results()
+    held = MPI.Allreduce(memory(grid, length(field())), max, comm)
+    for (name, (operation, fields)) in pairs(operations(grid, field))
         sample = observe(operation, comm; samples = SAMPLES)
-        show_row(comm; name, ranks, cells = CELLS, sample..., held)
+        error = relative_error(expected[name], fields, comm)
+        show_row(comm; name, ranks, cells = CELLS, sample..., held, error)
+    end
+    return nothing
+end
+
+function measure_serial(comm)
+    held = memory(SERIAL, prod(N))
+    for (name, (operation, _)) in pairs(serial_operations())
+        sample = observe(operation, comm; samples = SAMPLES)
+        show_row(comm; name, ranks = :serial, cells = CELLS, sample..., held)
     end
     return nothing
 end
@@ -51,7 +76,7 @@ end
 MPI.Init()
 for_rank_counts() do comm
     ranks = MPI.Comm_size(comm)
-    ranks == 1 && measure(:serial, FourierGrid(N, LENGTHS), () -> zeros(Float64, N), comm)
+    ranks == 1 && measure_serial(comm)
     grid = distributed_fourier_grid(N, LENGTHS; comm)
     measure(ranks, grid, () -> distributed_field(grid), comm)
 end

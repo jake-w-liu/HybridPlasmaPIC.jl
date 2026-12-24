@@ -1,14 +1,15 @@
-# Time and allocation of one step of the distributed hybrid model for every kind of electrons,
-# with a digest of the final state. One rank also measures the serial model with the same
-# plasma and prints a profile of the source lines of the distributed one.
+# Time and allocation of one step of the distributed hybrid model for every kind of electrons on
+# 1, 2, 4, ... ranks, with a digest of the final state. The serial model takes the same steps with
+# the same plasma. `error` is the largest difference of a field from it, relative to the largest
+# value of that field. A run on one rank also prints a profile of the source lines.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT \
 #       benchmark/pencil_hybrid_step.jl
 #
 # Times are observations without a gate.
-import MPI
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, Profile
 using Random: Xoshiro
+include("pencil_ranks.jl")
 
 const N, LENGTHS = (16, 16, 16), (8.0, 8.0, 8.0)
 const PER_CELL, SAMPLES, STEP, SUBCYCLES = 4, 3, 1 / 128, 2
@@ -61,17 +62,7 @@ stored_pressures(model, closure) =
     closure isa EvolvingCGLElectrons ? Tuple(gyrotropic_electron_pressures(model)) :
     (model.fields.pe,)
 
-# Wall time and allocated bytes of the slowest rank, after one warm-up call.
-function observe(operation, comm)
-    operation()
-    samples = map(1:SAMPLES) do _
-        MPI.Barrier(comm)
-        sample = @timed operation()
-        MPI.Allreduce([sample.time, Float64(sample.bytes)], max, comm)
-    end
-    sort!(samples; by = first)
-    return (ms = 1e3 * samples[(end+1)÷2][1], mb = minimum(last, samples) / 1e6)
-end
+fields(model, closure) = (model.fields.B, model.fields.E, stored_pressures(model, closure))
 
 function show_profile(name, operation)
     Profile.init(; n = 10^7, delay = PROFILE_INTERVAL)
@@ -93,37 +84,49 @@ end
 
 # The digest combines the bits of the particles and fields of all ranks.
 function digest(model, closure, comm)
-    fields = (model.fields.B..., model.fields.E..., stored_pressures(model, closure)...)
-    mine = hash([map(ps -> (ps.id, ps.x, ps.v), model.owners), map(f -> vec(parent(f)), fields)])
+    parts = map(f -> vec(parent(f)), collect(Iterators.flatten(fields(model, closure))))
+    mine = hash([map(ps -> (ps.id, ps.x, ps.v), model.owners), parts])
     all_ranks = MPI.Allgather(UInt64(mine), comm)
     return string(hash(all_ranks); base = 16, pad = 16)
 end
 
+# Rank 0 keeps the fields of the serial models after all steps.
+const EXPECTED = Dict{Symbol,Any}()
+function field_error(name, model, closure, comm)
+    expected = MPI.bcast(get(EXPECTED, name, nothing), comm)
+    parts = fields(model, closure)
+    return maximum(map((whole, part) -> relative_error(whole, part, comm), expected, parts))
+end
+
+function measure_serial(name, closure, physics, comm)
+    model, whole = HybridModel(closure; nfloor = 0.05, physics...), ions(comm)
+    serial = HybridStepper(FourierGrid(N, LENGTHS), model, CIC(), 0)
+    fill_fields!(serial.fields.B, stored_pressures(serial, closure))
+    init!(serial, whole)
+    advance!() = step!(serial, whole, STEP; NB = SUBCYCLES)
+    show_row(comm; name, ranks = :serial, observe(advance!, comm; samples = SAMPLES)...)
+    EXPECTED[name] = fields(serial, closure)
+    return nothing
+end
+
 function measure(name, closure, physics, comm)
-    root, ranks = MPI.Comm_rank(comm) == 0, MPI.Comm_size(comm)
+    ranks, species = MPI.Comm_size(comm), ions(comm)
+    ranks == 1 && measure_serial(name, closure, physics, comm)
     model = HybridModel(closure; nfloor = 0.05, physics...)
-    species = ions(comm)
     st = distributed_hybrid(distributed_fourier_grid(N, LENGTHS; comm), species, model)
     fill_fields!(st.fields.B, stored_pressures(st, closure))
     init!(st, species)
-    operation() = step!(st, species, STEP; NB = SUBCYCLES)
-    sample = observe(operation, comm)
-    result = digest(st, closure, comm)
-    root && println((; name, ranks, sample..., digest = result))
-    if ranks == 1
-        whole = ions(comm)
-        serial = HybridStepper(FourierGrid(N, LENGTHS), model, CIC(), 0)
-        fill_fields!(serial.fields.B, stored_pressures(serial, closure))
-        init!(serial, whole)
-        sample = observe(() -> step!(serial, whole, STEP; NB = SUBCYCLES), comm)
-        println((; name, ranks = :serial, sample...))
-        show_profile(name, operation)
-    end
-    root && flush(stdout)
+    advance!() = step!(st, species, STEP; NB = SUBCYCLES)
+    sample = observe(advance!, comm; samples = SAMPLES)
+    error = field_error(name, st, closure, comm)
+    show_row(comm; name, ranks, sample..., error, digest = digest(st, closure, comm))
+    MPI.Comm_size(MPI.COMM_WORLD) == 1 && show_profile(name, advance!)
     return nothing
 end
 
 MPI.Init()
-for (name, (closure, physics)) in pairs(CASES)
-    measure(name, closure, physics, MPI.COMM_WORLD)
+for_rank_counts() do comm
+    for (name, (closure, physics)) in pairs(CASES)
+        measure(name, closure, physics, comm)
+    end
 end

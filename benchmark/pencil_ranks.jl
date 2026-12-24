@@ -1,5 +1,5 @@
 # Timing on 1, 2, 4, ... of the MPI ranks of a run. Other scripts include this file.
-import MPI
+import MPI, PencilArrays
 
 # The median wall time in milliseconds and the least allocation in kilobytes of the slowest rank,
 # after one warm-up call.
@@ -25,6 +25,16 @@ function for_rank_counts(f)
         ranks *= 2
     end
     return nothing
+end
+
+# The largest difference between divided fields and the arrays `whole`, relative to the largest
+# value of these arrays.
+function relative_error(whole, fields, comm)
+    errors = map(whole, fields) do array, field
+        part = PencilArrays.global_view(field)
+        maximum(I -> abs(part[I] - array[I]), CartesianIndices(part))
+    end
+    return MPI.Allreduce(Float64(maximum(errors)), max, comm) / maximum(maximum.(abs, whole))
 end
 
 function show_row(comm; row...)
