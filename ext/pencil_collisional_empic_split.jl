@@ -24,7 +24,6 @@ _pencil_cem_finite_budget(budget) =
     all(q -> denominator(q) > 0, (budget.energy, budget.momentum...))
 
 function _pencil_cem_validate_work(st, work, count, last_dt)
-    _pencil_cem_records_work(st) || return nothing
     work isa _PencilCEMEndpointWork || throw(ArgumentError("collisional EMPIC work layout differs"))
     if iszero(count)
         isequal(work, _pencil_cem_zero_endpoint_work()) ||

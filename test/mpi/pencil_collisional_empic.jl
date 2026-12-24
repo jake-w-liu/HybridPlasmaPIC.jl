@@ -228,6 +228,9 @@ const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_polic
     end
     d = electromagnetic_diagnostics(model, model.species)
     @test (d.exact_source_time, d.collision_last_duration) == (Q(CAP) + Q(0.02), 0.02)
+    equal = started() # The report of equal steps does not repeat their length.
+    d = electromagnetic_diagnostics(equal, equal.species)
+    @test all(name -> !haskey(d, name), (:exact_source_time, :collision_last_duration))
     check_restart(() -> fresh(; OWN...), model -> advance!(model, 0.07))
 end
 
@@ -283,6 +286,8 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
     check_manifest(
         model,
         "latest fast clock does not replay" => merged(; source_previous_time = 1 / 32),
+        "invalid subcycled collisional EMPIC opening clock" =>
+            merged(; source_previous_time = 0.0),
         "cannot tile with this subcycle count" => after(1 / 16),
         "first EMPIC interval was not representable" => after(Q(LONG / 2) + 3 * Q(2.0^-60)),
         "first EMPIC fast clock does not replay" => after(LONG / 4),
@@ -361,6 +366,7 @@ end
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(LONG / 2, LONG)),
         "must tile exactly" => () -> advance!(free, 0.1),
         "particle sets and q/m are fixed" => () -> init!(model, share(plasma())),
+        "repartition must be Bool" => () -> load_mpi_checkpoint!(model, "none"; repartition = 1),
     )
     @test advance!(model, 0) === model
     @test isempty(differences(state(model), before))
