@@ -13,8 +13,9 @@ scalar or one value per ion species. Grid binding owns Float32/64 coefficients.
 With `:resistivity` the rate follows from the resistivity of the model instead, which is `η` or
 that of a [`CoulombHybridModel`](@ref): the
 collisions that slow an ion species down at the rate `ν_s` also give `dT_s/dt = 2ν_s (T_e - T_s)`.
-This Maxwellian moment approximation omits electron inertia. The friction between moving
-species and electrons belongs to the resistivity.
+The electrons are a Maxwellian fluid without inertia. They slow the thermal motion of each ion
+and give it random kicks, which also brings the ions towards a Maxwellian distribution. The
+friction between moving species and electrons belongs to the resistivity.
 See `docs/ELECTRON_ION_THERMAL_EXCHANGE.md` for geometry, split and rejection rules.
 """
 struct ElectronIonThermalExchange{M,L}
@@ -177,8 +178,12 @@ _electron_ion_law(config) =
     (electron_mass = config.electron_mass, logarithm = config.binding) :
     config.coulomb ? (coulomb_resistivity = config.resistivity, species = length(config.binding)) :
     (; config.resistivity, species = length(config.binding))
-_electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} =
-    (policy = config.policy, _electron_ion_law(config)..., log_bits = config.log_bits)
+_electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,NGP}) where {T,N} = (
+    policy = config.policy,
+    _electron_ion_law(config)...,
+    log_bits = config.log_bits,
+    velocities = :drag_and_diffusion,
+)
 
 _electron_ion_policy(::NGP) = 1
 _electron_ion_policy(::Union{CIC,TSC,PCS}) = 2
@@ -190,6 +195,7 @@ function _electron_ion_configuration(config::_ElectronIonThermalConfig{T,N,S}) w
         policy = config.policy,
         _electron_ion_law(config)...,
         log_bits = config.log_bits,
+        velocities = :drag_and_diffusion,
         shape = _electron_ion_shape(S),
         frame = :periodic_floor_cell,
         incidence = :exact_stored_shape_products,
@@ -350,10 +356,26 @@ end
 # A bound on the error of an output that was rounded once.
 _electron_ion_radius(value) = _exact_rational(_electron_ion_spacing(value)) / 2
 
-function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_velocity = ps.v)
+# Light electrons at the temperature Te act on ions of the mass m by drag and diffusion,
+# ∂f/∂t = ν ∂/∂v·((v - u) f + Te/m ∂f/∂v), where u is the mean velocity of the ions. After a time h
+# an ion has the velocity u + sqrt(1-β) (v - u) + sqrt(β Te/m) ξ, with normal numbers ξ and
+# 1-β = exp(-2νh). The exchange uses its own `beta` and the new temperature of the electrons, so
+# that the expected energy is the target. A scale and a shift then give the exact target and mean.
+function _electron_ion_publish!(
+    bins,
+    ps,
+    cell,
+    old,
+    beta,
+    electron_target,
+    target,
+    rng,
+    sums,
+    source_velocity = ps.v,
+)
     T = eltype(ps.weight)
     Q = _ElectronIonQ
-    if target == old.thermal
+    if iszero(beta)
         return (
             scale = one(Q),
             seed_energy = old.thermal,
@@ -362,21 +384,24 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
             kinetic_bound = zero(Q),
         )
     end
-    # The new velocity is shift + scale * seed.
-    seeds, seed_mean, seed_energy = source_velocity, old.mean, old.thermal
-    if iszero(seed_energy)
-        old.count >= 2 ||
-            throw(ArgumentError("a single positive marker cannot receive momentum-preserving heat"))
-        for p in _electron_ion_markers(bins, cell), c = 1:3
-            draw = randn(rng, T)
-            isfinite(draw) || throw(ArgumentError("electron-ion cold seed must be finite"))
-            bins.velocity[c][p] = draw
-        end
-        drawn = _electron_ion_stats(ps, bins, cell, sums, bins.velocity)
-        seeds, seed_mean, seed_energy = bins.velocity, drawn.mean, drawn.thermal
-        seed_energy > 0 ||
-            throw(ArgumentError("electron-ion cold seed has zero weighted thermal energy"))
+    old.count >= 2 ||
+        throw(ArgumentError("a single positive marker cannot receive momentum-preserving heat"))
+    # The new velocity is shift + scale * seed. A common factor of all seeds has no effect, so ions
+    # without thermal motion get kicks of the size one, also where the true size is tiny.
+    root(x) = T(_electron_ion_root_scale(T, x, RoundNearest))
+    drag, kick = zero(T), one(T)
+    if !iszero(old.thermal)
+        drag, kick = root(1 - beta), root(beta * electron_target / _exact_rational(ps.m))
     end
+    for p in _electron_ion_markers(bins, cell), c = 1:3
+        seed = fma(drag, source_velocity[c][p], kick * randn(rng, T))
+        isfinite(seed) || throw(ArgumentError("electron-ion seed velocities must be finite"))
+        bins.velocity[c][p] = seed
+    end
+    seeds = bins.velocity
+    seeded = _electron_ion_stats(ps, bins, cell, sums, seeds)
+    seed_mean, seed_energy = seeded.mean, seeded.thermal
+    seed_energy > 0 || throw(ArgumentError("electron-ion seeds have no thermal energy"))
     scale = _electron_ion_root_scale(T, target / seed_energy, RoundNearest)
     u = BigInt(1) // (BigInt(1) << precision(T))
     abs(scale^2 * seed_energy - target) <= (2u + u^2) * target ||
@@ -821,8 +846,18 @@ function _prepare_electron_ion_overlap!(config, work, inner, species, h, epsilon
         Te = _exact_rational(pressure_before) / _exact_rational(work.density[j])
         electron_target, targets = _electron_ion_targets(plan.Ce, Te, (before,), (plan.beta,))
         target = targets[1]
-        materialized =
-            _electron_ion_publish!(bins, ps, f, before, target, rng, work.sums, bins.velocity)
+        materialized = _electron_ion_publish!(
+            bins,
+            ps,
+            f,
+            before,
+            plan.beta[2],
+            electron_target,
+            target,
+            rng,
+            work.sums,
+            bins.velocity,
+        )
         after = latest[place] = _electron_ion_stats(ps, bins, f, work.sums, bins.velocity)
         all(
             c -> abs(after.momentum[c] - before.momentum[c]) <= materialized.momentum_bound[c],
@@ -1016,8 +1051,17 @@ function _prepare_electron_ion!(config, work, inner, species, h, epsilon, number
         capacities = Q[Ce]
         for a in eachindex(species)
             ps, bins, old = species[a], work.bins.populations[a], statistics[a]
-            materialized =
-                _electron_ion_publish!(bins, ps, cell, old, targets[a], rng, work.sums)
+            materialized = _electron_ion_publish!(
+                bins,
+                ps,
+                cell,
+                old,
+                beta[a][2],
+                electron_target,
+                targets[a],
+                rng,
+                work.sums,
+            )
             actual = _electron_ion_stats(ps, bins, cell, work.sums, bins.velocity)
             all(
                 c -> abs(actual.momentum[c] - old.momentum[c]) <= materialized.momentum_bound[c],
@@ -1178,7 +1222,7 @@ function _electron_ion_validate_materialized(
         row.target >= 0 || throw(
         ArgumentError("electron-ion receipt materialization has invalid scalar types or signs"),
     )
-    if row.target == old.thermal
+    if iszero(row.beta[2])
         m == (
             scale = one(Q),
             seed_energy = old.thermal,
@@ -1192,13 +1236,7 @@ function _electron_ion_validate_materialized(
     end
     row.target > 0 && m.seed_energy > 0 && m.scale > 0 ||
         throw(ArgumentError("nontrivial electron-ion receipt requires positive target and scale"))
-    if iszero(old.thermal)
-        old.count >= 2 ||
-            throw(ArgumentError("cold electron-ion receipt needs two positive markers"))
-    else
-        m.seed_energy == old.thermal ||
-            throw(ArgumentError("warm electron-ion receipt must scale its original energy"))
-    end
+    old.count >= 2 || throw(ArgumentError("electron-ion receipt needs two positive markers"))
     m.scale == _electron_ion_root_scale(T, row.target / m.seed_energy, RoundNearest) ||
         throw(ArgumentError("electron-ion receipt scale differs from canonical publication"))
     u = BigInt(1) // (BigInt(1) << precision(T))

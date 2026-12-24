@@ -30,7 +30,7 @@ const _RELAX_HEAT = (
     logarithm = 10.0,
     epsilon0 = sqrt(10),
     cells = 32,
-    protons_per_cell = 2048, # and one eighth of it for He++, so all markers have one weight
+    protons_per_cell = 8192, # and one eighth of it for He++, so all markers have one weight
     dt = 0.05,
     seed = 1,
 )
@@ -41,6 +41,7 @@ const _RELAX_DRIFT = (;
     temperatures = (0.3, 0.6),
     electron_temperature = 0.2,
     drifts = (-0.2, 0.6),
+    protons_per_cell = 2048,
     resistivity = 0.005,
     logarithm = 0.0,
 )
@@ -48,7 +49,7 @@ const _RELAX_RUNS = (
     heat = _RELAX_HEAT,
     heat_seed = (; _RELAX_HEAT..., seed = 2),
     heat_steps = (; _RELAX_HEAT..., dt = 0.025),
-    heat_markers = (; _RELAX_HEAT..., protons_per_cell = 4096),
+    heat_markers = (; _RELAX_HEAT..., protons_per_cell = 16384),
     drift = _RELAX_DRIFT,
     drift_steps = (; _RELAX_DRIFT..., dt = 0.025),
 )

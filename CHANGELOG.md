@@ -748,6 +748,10 @@ records which capabilities have test and CI evidence, and the
   total momentum is conserved and the energy falls by the resistive loss alone.
   Resistive runs change; ideal runs keep every bit. Checkpoints of these resistive
   models also store the current, and older ones are refused.
+- The exchange of heat between electrons and ions acts on each ion by drag and diffusion. Before, it
+  scaled all velocities, so the ions got the right temperature but kept the shape of their
+  distribution, and He++ in a plasma of protons cooled too slowly. Runs with this exchange change, and
+  their older checkpoints are refused.
 - The exchange of heat between electrons and ions no longer refuses steps close to equilibrium, where
   the rounding of the stored numbers can lower the entropy of a pair. A decrease beyond the proven
   effect of rounding is still refused. The entropy bounds in the report can therefore be negative.

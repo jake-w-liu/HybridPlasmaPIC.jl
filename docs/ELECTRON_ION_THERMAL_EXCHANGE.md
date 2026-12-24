@@ -147,9 +147,22 @@ backward-Euler solve or a symmetric integrator.
 
 ## Publication and rejection
 
-Warm ion deviations are scaled about their exact mean. Cold ions receiving
-heat need at least two positive-weight markers and use Gaussian seed
-components; warm, equilibrium and zero-transfer cases draw no random numbers.
+Collisions with light electrons act on the thermal motion of each ion by drag and
+diffusion. With the mean velocity `u` of the ions of a cell and normal random
+numbers `xi`, an ion gets the velocity
+
+```text
+v' = u + sqrt(1-beta_s) (v - u) + sqrt(beta_s theta_e*/ms) xi
+```
+
+This is the solution of `df/dt = nu d/dv·((v - u) f + (theta_e/ms) df/dv)` with
+`beta_s` in place of `1 - exp(-2 nu h)`. Besides the energy, it also brings the
+distribution of the ions towards a Maxwellian. A common scale and shift of the
+new velocities then give the exact target energy and keep the exact mean
+velocity, so the random numbers change neither energy nor momentum. Ions that
+receive heat need at least two positive-weight markers in the cell. Ions with
+`beta_s = 0` keep their velocities and draw no random numbers.
+
 Each velocity component is rounded once. Electron pressure pays the actual ion
 kinetic change, and the remaining energy defect is bounded and recorded.
 

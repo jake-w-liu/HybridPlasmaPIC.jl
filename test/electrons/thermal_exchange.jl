@@ -99,14 +99,20 @@ function thermal_energy(mass, v)
     return mean, sum(mass .* (v .- mean') .^ 2) / 2
 end
 
-# Give the ions with these masses another thermal energy and keep their mean velocity. Cold ions
-# first get random velocities.
-function warm(mass, v, target, rng, T)
+# Give the ions with these masses the thermal energy `target` and a mean velocity.
+function scaled(mass, v, target, mean)
+    centre, energy = thermal_energy(mass, v)
+    return mean' .+ sqrt(target / energy) .* (v .- centre')
+end
+
+# Electrons slow the thermal motion of ions and kick them. The `share` of the thermal energy is lost
+# and replaced by random velocities of the variance `share * variance`. Afterwards the ions have
+# the energy `target` and their old mean velocity.
+function stir(mass, v, target, share, variance, rng, T)
     mean, energy = thermal_energy(mass, v)
-    target == energy && return v
-    seeds = energy > 0 ? v : permutedims([big(randn(rng, T)) for _ = 1:3, _ in mass])
-    centre, energy = thermal_energy(mass, seeds)
-    return mean' .+ sqrt(target / energy) .* (seeds .- centre')
+    draws = permutedims([big(randn(rng, T)) for _ = 1:3, _ in mass])
+    seeds = energy > 0 ? sqrt(1 - share) .* v .+ sqrt(share * variance) .* draws : draws
+    return scaled(mass, seeds, target, mean)
 end
 
 # Ions and electrons go the part a/(1 + a) of the way to their common temperature in the time `h`.
@@ -148,7 +154,8 @@ function exchange!(inner, species, h, rng; friction = false)
         members.weight .*= inside
         mass, v = big(ps.m) .* ps.weight[ions], big.(stack(ps.v)[ions, :])
         C = 3 / 2 * sum(mass) / ps.m
-        groups[s, f] = (; ions, mass, C, v = Ref(v), charge = volume .* deposit(members))
+        charge = volume .* deposit(members)
+        groups[s, f] = (; ions, mass, C, v = Ref(v), charge, m = ps.m)
     end
     function temperature((s, f, _))
         (; mass, v, C) = groups[s, f]
@@ -178,8 +185,8 @@ function exchange!(inner, species, h, rng; friction = false)
         common = (Ce[j] * Te + sum(C .* shares .* Ti)) / (Ce[j] + sum(C .* shares))
         gains = C .* shares .* (common .- Ti)
         for (k, (s, f, _)) in enumerate(stage)
-            (; mass, v) = groups[s, f]
-            v[] = warm(mass, v[], C[k] * Ti[k] + gains[k], rng, T)
+            (; mass, v, m) = groups[s, f]
+            v[] = stir(mass, v[], C[k] * Ti[k] + gains[k], shares[k], common / m, rng, T)
         end
         pe[j] -= 2 / 3 * sum(gains) / volume
     end
@@ -277,9 +284,9 @@ end
     st = CollisionalHybridStepper(hybrid(g, HEATED, shape), species; options...)
     init!(st, species)
     for ps in species, ions in Iterators.partition(eachindex(ps.weight), nparticles(ps) ÷ prod(g.n))
-        v, target = 0.1 .* randn(rng, length(ions), 3), common * (1 + 1e-4 * randn(rng))
-        weight = big.(ps.weight[ions])
-        v = warm(ps.m .* weight, big.(v), 3 / 2 * sum(weight) * target, rng, Float32)
+        weight, temperature = big.(ps.weight[ions]), common * (1 + 1e-4 * randn(rng))
+        v = big.(randn(rng, length(ions), 3))
+        v = scaled(ps.m .* weight, v, 3 / 2 * sum(weight) * temperature, zeros(3))
         foreach(c -> ps.v[c][ions] .= v[:, c], 1:3)
     end
     density = sum(ps -> ps.q .* density!(zeros(Float32, g.n), ps, g, shape), species)
