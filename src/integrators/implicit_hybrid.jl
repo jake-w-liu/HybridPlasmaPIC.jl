@@ -1112,7 +1112,7 @@ function _implicit_hybrid_workspace(
             vector(),
             vector(),
             vector(),
-            zeros(T, rows),
+            fill!(Vector{T}(undef, rows), zero(T)),
             _RestartedGMRES(T, rows, _IMPLICIT_HYBRID_FIELD_STEPS; right_preconditioned = true),
         )
     end
