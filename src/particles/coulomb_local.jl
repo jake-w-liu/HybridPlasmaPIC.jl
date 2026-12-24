@@ -256,6 +256,7 @@ struct _CoulombLocalRate{D,T}
     widths::NTuple{D,T}
     fraction::T
     power::Int
+    exact_mean::Bool
 end
 
 struct _CoulombLocalPairRate{D,T}
@@ -299,9 +300,6 @@ function _coulomb_scaled_channel(dt, number_scale, logarithm, qa, qb, ma, mb, ep
     return fraction, power
 end
 
-_coulomb_channel_rate(pa, pb, g::FourierGrid, dt, epsilon, number_scale, logarithm) =
-    _coulomb_channel_rate(pa, pb, g.dx, dt, epsilon, number_scale, logarithm)
-
 function _coulomb_channel_rate(
     pa,
     pb,
@@ -310,6 +308,7 @@ function _coulomb_channel_rate(
     epsilon,
     number_scale,
     logarithm,
+    exact_mean::Bool,
 ) where {D,T}
     fraction, power = _coulomb_scaled_channel(
         dt,
@@ -336,6 +335,7 @@ function _coulomb_channel_rate(
         widths,
         native,
         power + extra,
+        exact_mean,
     )
 end
 
@@ -508,6 +508,7 @@ end
             2 * T(π),
             rng,
             rate,
+            rate.channel.exact_mean,
         )
         accept_a = wi == wj || rand(rng, T) < wj / maximum_weight
         accept_b = wi == wj || rand(rng, T) < wi / maximum_weight
@@ -648,7 +649,8 @@ end
 
 """
     collide_coulomb!(species, grid, dt; coulomb_log, epsilon0, weight_to_number,
-                     u_floor=1e-3, rng=Random.default_rng(), workspace=nothing)
+                     u_floor=1e-3, angle_law=:takizuka_abe, rng=Random.default_rng(),
+                     workspace=nothing)
 
 Nonrelativistic, cell-local self and interspecies Coulomb scattering on a
 periodic `FourierGrid`. All populations must use its dimension and Float32/64
@@ -677,10 +679,13 @@ The prefactor uses mathematical π. Binary scaling preserves physical rate
 factors across intermediate range limits; near variance one, original masses,
 integer counts and certified π bounds determine the scattering regime.
 The Higginson–Holod–Link weight rejection preserves momentum and energy in
-expectation; equal weights conserve them pairwise to roundoff. The existing
-Takizuka–Abe angle law and its isotropic strong-scattering branch are shared
-with the 0-D method. Resolve collision timesteps; finite-step accuracy is not
-implied by conservation.
+expectation; equal weights conserve them pairwise to roundoff. The default
+`angle_law=:takizuka_abe` draws `tan(θ/2)` from a Gaussian and scatters
+isotropically above variance one. `angle_law=:exact_mean` draws
+`cos²(θ/2) = U^tanh(variance)` with a uniform `U`, which gives the exact mean of
+`cosθ` for a collision of any length. The 0-D method shares both laws.
+[Angle laws](docs/LOCAL_COULOMB.md#angle-laws) Resolve collision timesteps;
+finite-step accuracy is not implied by conservation.
 
 All velocities stage until the complete operation succeeds. Parameter or
 sampling errors leave populations unchanged; RNG and workspace may advance.
@@ -696,6 +701,7 @@ function collide_coulomb!(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    angle_law::Symbol = :takizuka_abe,
     rng = Random.default_rng(),
     workspace = nothing,
 ) where {D,T}
@@ -703,6 +709,7 @@ function collide_coulomb!(
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    exact_mean = _coulomb_angle_law(angle_law) === :exact_mean
     _validate_local_coulomb_species(species, g)
     _validate_coulomb_logs(coulomb_log, length(species), T)
     for dx in g.dx
@@ -721,6 +728,7 @@ function collide_coulomb!(
         epsilon,
         number_scale,
         uf,
+        exact_mean,
         coulomb_log,
         rng,
         work,
@@ -752,6 +760,7 @@ function _collide_coulomb_prepared!(
     epsilon,
     number_scale,
     uf,
+    exact_mean::Bool,
     coulomb_log,
     rng,
     work,
@@ -766,7 +775,16 @@ function _collide_coulomb_prepared!(
         pa, pb = species[a], species[b]
         logarithm = _coulomb_log_value(coulomb_log, a, b, T)
         (iszero(pa.q) || iszero(pb.q) || iszero(logarithm)) && continue
-        channel = _coulomb_channel_rate(pa, pb, widths, dtT, epsilon, number_scale, logarithm)
+        channel = _coulomb_channel_rate(
+            pa,
+            pb,
+            widths,
+            dtT,
+            epsilon,
+            number_scale,
+            logarithm,
+            exact_mean,
+        )
         fa, fb = _coulomb_mass_fractions(pa.m, pb.m)
         wa, wb = work.populations[a], work.populations[b]
         for cell = 1:work.ncells

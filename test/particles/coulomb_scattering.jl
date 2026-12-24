@@ -6,7 +6,7 @@ include("support/collisions.jl")
 
 # Collisions as in the documentation of `collide_coulomb!`: neighbours collide, and three
 # particles of an odd number collide in turn, each time with half the variance.
-function expected(ps, coefficient, dt, floor, rng)
+function expected(ps, coefficient, dt, floor, rng, angle_law)
     v, w, draw = velocities(ps), big.(ps.weight), Replay(rng)
     n = length(w)
     odd = isodd(n) ? [(1, 2), (2, 3), (3, 1)] : []
@@ -14,7 +14,7 @@ function expected(ps, coefficient, dt, floor, rng)
         speed = max(norm(v[i] - v[j]), floor)
         variance = big(coefficient) * dt * max(w[i], w[j]) / (sum(w) / n) / speed^3
         (i, j) in odd && (variance /= 2)
-        scatter!((v[i], v[j]), (big(1), big(1)), (w[i], w[j]), variance, draw)
+        scatter!((v[i], v[j]), (big(1), big(1)), (w[i], w[j]), variance, draw; angle_law)
     end
     isempty(draw.left) || error("the source drew more numbers than the formula")
     return v
@@ -25,12 +25,13 @@ function compare(
     dt,
     rng = Draws();
     u_floor = 1e-3,
+    angle_law = :takizuka_abe,
     each = false,
     work...,
 ) where {D,T}
     start = deepcopy(ps)
-    @test collide_coulomb!(ps, coefficient, dt; rng, u_floor, work...) === ps
-    exact = wide(() -> expected(start, T(coefficient), T(dt), T(u_floor), rng))
+    @test collide_coulomb!(ps, coefficient, dt; rng, u_floor, angle_law, work...) === ps
+    exact = wide(() -> expected(start, T(coefficient), T(dt), T(u_floor), rng, angle_law))
     return worst(ps, exact; each)
 end
 
@@ -39,9 +40,9 @@ const CLOUD = [[3, -2, 9], [-11, 4, 2], [8, 8, -5], [0, -6, 1], [2, 1, 13]] ./ 1
 @testset "Every pair turns by the published law, $T" for T in (Float32, Float64)
     for weight in (ones(5), [1, 0.5, 2, 3, 0.7], [0, 1, 1, 0, 2]), count in (4, 5)
         cloud() = particles(T, CLOUD[1:count]; weight = weight[1:count])
-        # Small angles, both laws, and equally likely directions only.
-        for coefficient in (0.01, 1.5, 100), seed = 1:4
-            @test compare(cloud(), coefficient, 0.8, Draws(; seed)) <= 32
+        # Small angles, angles of any size, and equally likely directions only.
+        for coefficient in (0.01, 1.5, 100), seed = 1:4, angle_law in (:takizuka_abe, :exact_mean)
+            @test compare(cloud(), coefficient, 0.8, Draws(; seed); angle_law) <= 32
         end
         work, index_work = ntuple(_ -> zeros(T, count), 3), zeros(Int, count)
         @test compare(cloud(), 1, 1; u_floor = 2, work, index_work) <= 32
@@ -52,14 +53,23 @@ end
     # The sixth power of `e` lies outside the range of the numbers.
     e = T === Float32 ? 1e7 : 1e60
     turn(normal) = Draws(:normal => normal, :uniform => 0.3)
-    function along(speed, rate, dt, rng; u_floor = 1e-3)
+    function along(speed, rate, dt, rng; options...)
         pair = particles(T, [0, 0, speed / 2], [0, 0, -speed / 2])
-        return compare(pair, rate, dt, rng; u_floor, each = true)
+        return compare(pair, rate, dt, rng; each = true, options...)
     end
+    exact(number) = Draws(:uniform => number, :uniform => 0.3)
+    exact_mean = (; angle_law = :exact_mean)
     # The rate or the cube of the speed leaves the range of the numbers, but the angle does not.
     @test along(1, e^-4, e^-4, turn(0.7)) <= 32
+    @test along(1, e^-4, e^-4, exact(0.4); exact_mean...) <= 32
     @test along(e^2, e^3, e^3 / 8, turn(-0.4)) <= 32
+    @test along(e^2, e^3, e^3 / 8, exact(0.8); exact_mean...) <= 32
     @test along(e^-2, e^-3, e^-3 / 8, turn(2); u_floor = e^-3) <= 32
+    @test along(e^-2, e^-3, e^-3 / 8, exact(0.1); u_floor = e^-3, exact_mean...) <= 32
+    # The law with the exact mean has a shorter form for collisions weaker than `eps`.
+    for rate in (eps(T) / 4, prevfloat(eps(T)), eps(T), 4eps(T))
+        @test along(1, rate, 1, exact(0.6); exact_mean...) <= 32
+    end
     # The angle can come close to a half turn, where its tangent is large.
     for normal in (1.5, 40, -1e6)
         @test along(1, 0.9, 1, turn(normal)) <= 32
@@ -71,6 +81,29 @@ end
     start = map(copy, ps.v)
     collide_coulomb!(ps, e^3, e^3; rng = Draws(:normal => 0))
     @test ps.v == start && signbit(ps.v[3][1])
+    collide_coulomb!(ps, e^3, e^3; rng = Draws(:uniform => 0), exact_mean...)
+    @test ps.v == start && signbit(ps.v[3][1])
+end
+
+@testset "The mean angle is that of diffusion on a sphere" begin
+    # All pairs have unit speed along the third axis, which then holds half of cosθ.
+    pairs, angle_law = 40_000, :exact_mean
+    for strength in (0.05, 0.5, 5)
+        ps = particles(Float64, repeat([[0, 0, 0.5], [0, 0, -0.5]], pairs))
+        collide_coulomb!(ps, strength, 1; rng = Draws(; seed = 11), angle_law)
+        cosine = 2 .* ps.v[3][1:2:end]
+        second = (3 .* cosine .^ 2 .- 1) ./ 2
+        t = tanh(strength)
+        # The mean of the second polynomial is exp(-6 strength) up to the third order.
+        known = (exp(-2strength), (1 - t) / (1 + t) * (1 - 2t) / (1 + 2t))
+        for (values, mean) in zip((cosine, second), known)
+            found = sum(values) / pairs
+            deviation = sqrt(sum(abs2, values .- found) / pairs^2)
+            @test found ≈ mean rtol = 0 atol = 5deviation
+        end
+    end
+    t = tanh(0.01)
+    @test (1 - t) / (1 + t) * (1 - 2t) / (1 + 2t) ≈ exp(-0.06) rtol = 20 * 0.01^3
 end
 
 @testset "The law changes exactly where the variance exceeds one, $T" for T in (Float32, Float64)
@@ -132,6 +165,8 @@ end
         "gcoeff must be finite and non-negative" => (collide(-1), pair()),
         "dt must be finite and non-negative" => (collide(1, -1), pair()),
         "u_floor must be finite and positive" => (collide(; u_floor = 0), pair()),
+        "angle_law must be :takizuka_abe or :exact_mean" =>
+            (collide(; angle_law = :nanbu), pair()),
         "particle 2 velocity component 1 must be finite" =>
             (collide(), pair([1, 0, 0], [NaN, 0, 0])),
         "particle 1 weight must be finite" => (collide(), pair(; weight = [-1, 1])),
@@ -169,4 +204,6 @@ end
     ps = particles(T, CLOUD)
     options = (; rng = Xoshiro(1), work = ntuple(_ -> zeros(T, 5), 3), index_work = zeros(Int, 5))
     @test allocations(collide_coulomb!, ps, 0.1, 0.1; options...) == 0
+    angle_law = :exact_mean
+    @test allocations(collide_coulomb!, ps, 0.1, 0.1; options..., angle_law) == 0
 end

@@ -6,7 +6,8 @@ _zero_collisional_empic_work() = (big(0) // big(1), big(0) // big(1))
 """
     CollisionalEMPICStepper(inner::EMPIC, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        collision_velocity_policy=:carried_fast_half, split=:field_then_coulomb)
+        angle_law=:takizuka_abe, collision_velocity_policy=:carried_fast_half,
+        split=:field_then_coulomb)
 
 Field-first CPU composition of electromagnetic PIC and
 cell-local nonrelativistic [`collide_coulomb!`](@ref). Supports Float32/64 in
@@ -88,6 +89,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     const epsilon0::T
     const weight_to_number::T
     const u_floor::T
+    const angle_law::Symbol
     const rng::R
     const candidate_rng::R
     const workspace::CoulombCollisionWorkspace{T}
@@ -120,6 +122,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
         epsilon0::T,
         weight_to_number::T,
         u_floor::T,
+        angle_law::Symbol,
         rng::R,
         workspace::CoulombCollisionWorkspace{T},
     ) where {D,T,S,R,L,SH,G<:FourierGrid{D,T}}
@@ -142,6 +145,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
             epsilon0,
             weight_to_number,
             u_floor,
+            angle_law,
             rng,
             deepcopy(rng)::R,
             workspace,
@@ -241,6 +245,7 @@ function CollisionalEMPICStepper(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    angle_law::Symbol = :takizuka_abe,
     collision_velocity_policy::Symbol = :carried_fast_half,
     split::Symbol = :field_then_coulomb,
 ) where {D,T}
@@ -271,6 +276,7 @@ function CollisionalEMPICStepper(
         ArgumentError("collisional EMPIC requires equal resolved epsilon0 and weight_to_number"),
     )
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    _coulomb_angle_law(angle_law)
     _validate_coulomb_logs(coulomb_log, length(species), T)
     _validate_collisional_empic_fixed_logs(coulomb_log, work.mobile)
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
@@ -301,6 +307,7 @@ function CollisionalEMPICStepper(
         epsilon::T,
         number_scale::T,
         uf::T,
+        angle_law,
         deepcopy(rng),
         CoulombCollisionWorkspace(populations, inner.g),
     )
@@ -564,6 +571,7 @@ function _collisional_empic_scatter!(st, staged, h; rng = st.candidate_rng)
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng,
         workspace = st.workspace,
     )

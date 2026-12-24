@@ -68,13 +68,18 @@ function check_unchanged(cases::Pair...)
 end
 
 # The law of Takizuka and Abe. The tangent of half the angle is normal with this variance. When
-# that exceeds one, all directions are equally likely. The partner of a heavier marker accepts
-# always, and the heavier one with the ratio of the weights.
-function scatter!((va, vb), (ma, mb), (wa, wb), variance, draw)
+# that exceeds one, all directions are equally likely. In the law with the exact mean, the squared
+# cosine of half the angle is a uniform number to the power tanh(variance). The partner of a
+# heavier marker accepts always, and the heavier one with the ratio of the weights.
+function scatter!((va, vb), (ma, mb), (wa, wb), variance, draw; angle_law = :takizuka_abe)
     g = va - vb
     speed, radius = norm(g), hypot(g[1], g[2])
     iszero(speed) && return
-    if variance > 1
+    if angle_law === :exact_mean
+        # `expm1` keeps the digits of a tiny angle.
+        tangent = sqrt(expm1(-tanh(variance) * log1p(-draw(:uniform))))
+        cosine, sine = (1 - tangent^2) / (1 + tangent^2), 2tangent / (1 + tangent^2)
+    elseif variance > 1
         cosine = 2draw(:uniform) - 1
         sine = sqrt(1 - cosine^2)
     else

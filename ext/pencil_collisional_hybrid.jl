@@ -20,6 +20,7 @@ mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     const epsilon0::T
     const weight_to_number::T
     const u_floor::T
+    const angle_law::Symbol
     const rng::Nothing
     const candidate_rng::Nothing
     const collision_seed::UInt64
@@ -85,6 +86,7 @@ function _pencil_chy_config(st)
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )
     if _pencil_chy_synchronized(st)
@@ -115,8 +117,8 @@ end
 
 """
     distributed_collisional_hybrid(inner, species; dt, collision_seed,
-        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, step_policy=:fixed,
-        split=:field_then_coulomb, collision_stream=nothing)
+        coulomb_log, epsilon0, weight_to_number, u_floor=1e-3, angle_law=:takizuka_abe,
+        step_policy=:fixed, split=:field_then_coulomb, collision_stream=nothing)
 
 Collective periodic 3D CIC, TSC or PCS pencil hybrid with ion–ion Coulomb scattering.
 Use `step_policy=:variable` for resolved positive intervals up to `dt`.
@@ -150,6 +152,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
     epsilon0,
     weight_to_number,
     u_floor = 1e-3,
+    angle_law = :takizuka_abe,
     step_policy = :fixed,
     split = :field_then_coulomb,
     collision_stream = nothing,
@@ -176,6 +179,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         isequal(ep, ns) ||
             throw(ArgumentError("epsilon0 and weight_to_number must resolve equally"))
         uf = HybridPlasmaPIC._require_finite_positive_real("u_floor", u_floor, T)
+        law = HybridPlasmaPIC._coulomb_angle_law(angle_law)
         HybridPlasmaPIC._validate_coulomb_logs(coulomb_log, length(species), T)
         seed = _pencil_collision_resolve_seed(nothing, collision_seed)
         stream =
@@ -186,6 +190,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             ep,
             ns,
             uf,
+            law,
             logs,
             seed,
             stream,
@@ -195,7 +200,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         )
     end
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "composition allocation") do
-        (; h, ep, ns, uf, logs, seed, stream) = parameters
+        (; h, ep, ns, uf, law, logs, seed, stream) = parameters
         populations = copy(inner.owners)
         DistributedCollisionalHybrid(
             inner,
@@ -210,6 +215,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
             ep,
             ns,
             uf,
+            law,
             nothing,
             nothing,
             seed,

@@ -401,6 +401,7 @@ end
     twoπ::T,
     rng,
     rate_factors,
+    exact_mean::Bool,
 ) where {T}
     @inbounds begin
         wi = w[i] / weight_scale
@@ -430,6 +431,7 @@ end
             twoπ,
             rng,
             rate_factors,
+            exact_mean,
         )
         # Rejection step: the max-weight partner is probabilistically skipped (equal
         # weights short-circuit — no draw, both always accept).
@@ -561,7 +563,8 @@ end
 
 """
     collide_coulomb!(ps::ParticleSet{D,T}, gcoeff, dt; rng=Random.default_rng(),
-                     u_floor=1e-3, work=nothing, index_work=nothing) -> ps
+                     u_floor=1e-3, angle_law=:takizuka_abe, work=nothing,
+                     index_work=nothing) -> ps
 
 One **Takizuka-Abe (1977)** binary-Coulomb collision substep. The particles are
 randomly paired; each pair's relative velocity `g = v_i − v_j` is rotated by a polar
@@ -573,6 +576,10 @@ it sets the collisionality. When `⟨δ²⟩ > 1` the small-angle Gaussian model
 (`Θ → π` degenerates into a velocity swap), so the pair draws an **isotropic**
 scattering angle instead (`cosΘ` uniform on [−1,1] — the strong-collision limit, Nanbu
 1997 / Pérez et al. 2012): relaxation saturates with collisionality instead of stalling.
+
+`angle_law=:exact_mean` draws `cos²(Θ/2) = U^tanh⟨δ²⟩` with a uniform `U` instead. The mean of
+`cosΘ` is then `exp(-2⟨δ²⟩)`, as for diffusion on a sphere, and long collisions become isotropic
+without a switch. [Angle laws](docs/LOCAL_COULOMB.md#angle-laws)
 
 All particles of a set share the one physical mass `ps.m`, so each partner receives
 half of the relative-velocity change with opposite signs:
@@ -624,12 +631,14 @@ function collide_coulomb!(
     dt::Real;
     rng = Random.default_rng(),
     u_floor::Real = 1e-3,
+    angle_law::Symbol = :takizuka_abe,
     work = nothing,
     index_work = nothing,
 ) where {D,T}
     gc = _require_finite_nonnegative_real("collision coefficient gcoeff", gcoeff, T)
     dtT = _require_finite_nonnegative_real("dt", dt, T)
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    exact_mean = _coulomb_angle_law(angle_law) === :exact_mean
     N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_coulomb!")
     w = ps.weight
@@ -680,6 +689,7 @@ function collide_coulomb!(
             twoπ,
             rng,
             (gc, dtT, T(0.5)),
+            exact_mean,
         )
         _coulomb_pair_scatter!(
             vx,
@@ -695,6 +705,7 @@ function collide_coulomb!(
             twoπ,
             rng,
             (gc, dtT, T(0.5)),
+            exact_mean,
         )
         _coulomb_pair_scatter!(
             vx,
@@ -710,6 +721,7 @@ function collide_coulomb!(
             twoπ,
             rng,
             (gc, dtT, T(0.5)),
+            exact_mean,
         )
         base = 3
     end
@@ -729,6 +741,7 @@ function collide_coulomb!(
             twoπ,
             rng,
             (gc, dtT),
+            exact_mean,
         )
     end
     for c = 1:3

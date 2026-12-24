@@ -29,8 +29,8 @@ function _my_collision_config(cfg, policy)
     cfg.relativistic &&
         throw(ArgumentError("material Yee Coulomb scattering requires nonrelativistic velocities"))
     policy isa NamedTuple &&
-        length(policy) == 3 &&
         all(k -> haskey(policy, k), (:coulomb_log, :u_floor, :seed)) &&
+        length(policy) == 3 + haskey(policy, :angle_law) &&
         policy.u_floor isa Real &&
         policy.seed isa Integer &&
         !(policy.seed isa Bool) || throw(
@@ -47,10 +47,12 @@ function _my_collision_config(cfg, policy)
     floor =
         _require_finite_positive_real("material Yee collision velocity floor", policy.u_floor, T)
     seed = _nonnegative_uint64("material Yee collision seed", policy.seed)
+    angle_law = _coulomb_angle_law(get(policy, :angle_law, :takizuka_abe))
     collisions = (
         coulomb_log = logarithm,
         u_floor = floor,
         seed = seed,
+        angle_law = angle_law,
         split = :endpoint_global_cell_philox_v1,
     )
     return merge(cfg, (; collisions))
@@ -123,6 +125,7 @@ function _my_collide!(cfg, species, step, workspace)
         unit,
         unit,
         p.u_floor,
+        p.angle_law === :exact_mean,
         p.coulomb_log,
         nothing,
         workspace.work,

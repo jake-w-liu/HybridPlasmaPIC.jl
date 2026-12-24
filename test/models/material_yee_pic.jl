@@ -203,6 +203,16 @@ const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
     reverse!(turned.id)
     again = step!(MaterialYeePIC(box(FLAT), turned; dt = DT, collisions = SCATTERING))
     @test reverse.(only(material_yee_snapshot(again).species).v) == scattered.v
+
+    # The other law turns the same particles by other angles.
+    exact = map((:takizuka_abe, :exact_mean)) do angle_law
+        collisions = (; SCATTERING..., angle_law)
+        model = step!(MaterialYeePIC(box(FLAT), species; dt = DT, collisions))
+        only(material_yee_snapshot(model).species)
+    end
+    @test exact[1].v == scattered.v
+    @test all(i -> speed(exact[2], i) != speed(scattered, i), 1:8)
+    @test speed(exact[2], 9) == speed(free, 9)
 end
 
 @testset "Exact records stay short" begin
@@ -338,6 +348,8 @@ end
         "collisions require coulomb_log" => build(collisions = (; seed = 1)),
         "velocity floor must be finite and positive" => colliding(u_floor = 0),
         "coulomb_log" => colliding(coulomb_log = -1),
+        "angle_law must be" => colliding(angle_law = :nanbu),
+        "collisions require coulomb_log" => colliding(law = 1),
     )
 end
 

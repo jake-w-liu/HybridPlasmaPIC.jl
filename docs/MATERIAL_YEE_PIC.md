@@ -115,8 +115,9 @@ again. Stable compaction preserves survivor order.
 Pass `collisions=(coulomb_log=10.0, u_floor=0.001, seed=77)` to the
 constructor to enable nonrelativistic self and interspecies scattering.
 Use a nonnegative scalar logarithm or a symmetric matrix indexed by
-population, a positive speed floor and an unsigned 64-bit seed value.
-Zero entries disable individual channels. The calculation uses ε₀ = 1,
+population, a positive speed floor and an unsigned 64-bit seed value. A
+fourth entry `angle_law=:exact_mean` selects the other
+[angle law](LOCAL_COULOMB.md#angle-laws). Zero entries disable individual channels. The calculation uses ε₀ = 1,
 particle count equal to stored weight and unit depth in D2.
 
 The split is first order. After each closing kick, positive-weight

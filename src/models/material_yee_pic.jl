@@ -78,7 +78,7 @@ include("material_yee_collisions.jl")
 Synchronized D2/3 Cartesian PIC with three physical velocity components and
 conducting walls. Per-face material laws act on exact ballistic contacts.
 Finite, ordered birth rows enter at the opening of their numbered fine step.
-Optional `collisions=(coulomb_log=..., u_floor=..., seed=...)` scatters
+Optional `collisions=(coulomb_log=..., u_floor=..., seed=..., [angle_law=...])` scatters
 surviving nonrelativistic populations at each synchronized fine endpoint.
 Each call to `step!(model; substeps=1)` publishes all fine steps atomically.
 """

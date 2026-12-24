@@ -19,7 +19,12 @@ const CASES = (
         HEATED,
         PCS(),
         LOSSES,
-        (; TWO_SIDED..., rng = MersenneTwister(7), coulomb_log = LOGARITHMS),
+        (;
+            TWO_SIDED...,
+            rng = MersenneTwister(7),
+            coulomb_log = LOGARITHMS,
+            angle_law = :exact_mean,
+        ),
         6,
     ),
 )
@@ -54,11 +59,12 @@ end
     _, _, _, _, options, schema = CASES[name]
     two_sided, rng, total = name === :two_sided, copy(options.rng), zeros(BigFloat, 2)
     split = get(options, :split, :field_then_coulomb)
+    angle_law = get(options, :angle_law, :takizuka_abe)
     st, species = start(name)
     known, ions = model(name), gas(st.grid)
     init!(known, ions)
     for dt in (two_sided ? (0.1, 0.05, 0.05) : (CAP, CAP))
-        work = follow!(known, ions, dt, rng, options.coulomb_log; NB = 2, split)
+        work = follow!(known, ions, dt, rng, options.coulomb_log; NB = 2, split, angle_law)
         @test advance!(st, species, dt) === st
         @test all(<=(1), errors(st.inner, species, known, ions))
         @test next(st.rng) == next(rng)
@@ -153,6 +159,7 @@ end
         match("epsilon0") => put(raise, :epsilon0),
         match("weight_to_number") => put(raise, :weight_to_number),
         match("u_floor") => put(raise, :u_floor),
+        match("angle law") => put(:exact_mean, :angle_law),
         match("Coulomb logarithms") => put(raise, :coulomb_log),
         "source ledger must match" => put(raise, :source_count),
         "inconsistent timestep history" => put(x -> x / 2, :inner, :last_dt),
@@ -243,6 +250,7 @@ end
         "epsilon0 $positive" => with(; epsilon0 = 0),
         "weight_to_number $positive" => with(; weight_to_number = -1),
         "u_floor $positive" => with(; u_floor = 0),
+        "angle_law must be" => with(; angle_law = :nanbu),
         "coulomb_log must be symmetric" => with(; coulomb_log = [1 2; 3 1]),
         "requires Xoshiro or MersenneTwister" => with(; rng = Random.default_rng()),
         "nonzero recurrence state" => with(; rng = Xoshiro(0, 0, 0, 0)),

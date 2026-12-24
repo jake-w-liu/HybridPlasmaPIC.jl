@@ -17,7 +17,8 @@ st = distributed_collisional_electrostatic_pic(inner, species;
     dt, rng = nothing, collision_seed = nothing,
     collision_stream = nothing,
     coulomb_log, epsilon0, weight_to_number,
-    u_floor = 1e-3, step_policy = :fixed, split_policy = :field_then_coulomb)
+    u_floor = 1e-3, angle_law = :takizuka_abe,
+    step_policy = :fixed, split_policy = :field_then_coulomb)
 init!(st, species)
 step!(st, species, h)
 electrostatic_diagnostics(st, species)

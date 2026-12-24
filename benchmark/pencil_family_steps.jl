@@ -90,10 +90,8 @@ end
 
 # The models take their steps in turn, so changes of the machine's speed affect both of them.
 function compare_streams(name, split, build, comm)
-    streams = (
-        philox = :philox4x32_10_cell_channel_counter_v1,
-        sha = :sha256_cell_channel_counter_v1,
-    )
+    streams =
+        (philox = :philox4x32_10_cell_channel_counter_v1, sha = :sha256_cell_channel_counter_v1)
     models = map(streams) do collision_stream
         model, _ = build(comm, split; collision_stream)
         init!(model, model.species)

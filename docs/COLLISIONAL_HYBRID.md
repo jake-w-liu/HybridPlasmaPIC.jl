@@ -11,6 +11,7 @@ energy. The default split is first order (Lie); an opt-in
 ```julia
 st = CollisionalHybridStepper(inner, species;
     dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
+    angle_law=:takizuka_abe,         # or :exact_mean
     electron_ion=nothing,            # or ElectronIonThermalExchange(...)
     variable_intervals=false,
     split=:field_then_coulomb)       # or :coulomb_field_coulomb
@@ -108,7 +109,8 @@ channels. With thermal exchange disabled, all-zero logarithms run exactly the
 plain `HybridStepper` step and leave the RNG unchanged. `epsilon0` and
 `weight_to_number` are explicit because macro-weights are not automatically
 real-particle counts; use `coulomb_normalization` with your `PlasmaUnits` for
-a physical conversion. `u_floor` is a velocity in particle-velocity units.
+a physical conversion. `u_floor` is a velocity in particle-velocity units, and
+`angle_law` selects one of two [angle laws](LOCAL_COULOMB.md#angle-laws).
 
 ## Two-sided synchronized split
 

@@ -20,7 +20,8 @@ Required keywords:
 - `weight_to_number`: converts each stored macro-weight to a real-particle count.
 
 Optional keywords are `u_floor = 1e-3` (relative-speed floor, in particle
-velocity units; rescale it when changing unit systems), `rng` and `workspace`.
+velocity units; rescale it when changing unit systems), `angle_law`
+([angle laws](#angle-laws)), `rng` and `workspace`.
 
 For the package's normalized hybrid units, splat `coulomb_normalization(units)`,
 built from the same `PlasmaUnits` as the fields and particles. It supplies
@@ -48,8 +49,9 @@ separate workspace and RNG for each concurrent call.
 - Equal macro-weights conserve pair momentum and energy to roundoff. Unequal
   weights use Higginson–Holod–Link rejection, which conserves them only in
   expectation; assess that across seeds or ensembles.
-- The Takizuka–Abe small-angle law switches to isotropic scattering when the
-  sampled variance exceeds one.
+- The default Takizuka–Abe small-angle law switches to isotropic scattering when
+  the sampled variance exceeds one. The other [angle law](#angle-laws) needs no
+  switch.
 - Conservation does not imply finite-step accuracy. Check relaxation under
   timestep, cell and population refinement.
 - The operator does not choose the Coulomb logarithm, validate a weak-coupling
@@ -104,11 +106,56 @@ of one only outside the guard `(64 + 4D)*eps(Float64)`. Otherwise an exact
 rational comparison against Machin-formula bounds on π decides; it does not
 depend on the caller's BigFloat precision.
 
+### Angle laws
+
+A pair turns its relative velocity by an angle θ that depends on the variance `s`
+of the last section. In the limit of many small deflections, the direction
+diffuses on a sphere, and the mean of the Legendre polynomial `P_l(cos θ)` is
+`exp(-l(l+1)s)`. The keyword `angle_law` chooses how θ is drawn:
+
+| `angle_law` | Draw | Mean of `cos θ` |
+| --- | --- | --- |
+| `:takizuka_abe` (default) | `tan(θ/2)` is normal with variance `s`; for `s > 1` every direction is equally likely | `1 - 2s + 6s² - …`, while diffusion gives `1 - 2s + 2s² - …` |
+| `:exact_mean` | `cos²(θ/2) = U^t` with `t = tanh(s)` and `U` uniform between 0 and 1 | `exp(-2s)` for every `s` |
+
+The second law follows from the wish to have a density that is a power of
+`1 + cos θ`. Its means are products,
+
+```text
+E[P_l(cos θ)] = (1 - t)/(1 + t) * (1 - 2t)/(1 + 2t) * … * (1 - l*t)/(1 + l*t).
+```
+
+For `l = 1` this is `exp(-2s)`. For larger `l` it agrees with `exp(-l(l+1)s)`
+through the second order in `s`. When `s` grows, `t` approaches one, the draw
+becomes uniform in `cos θ`, and no switch is needed.
+
+What this gains depends on the question:
+
+- **Slowing down at a given relative speed.** The mean velocity after a collision
+  of any length is exact. Two half steps then equal one full step in the mean.
+- **Relaxation of temperatures.** In a separate test program, 131072 He²⁺ particles at
+  temperature 1.2 exchange heat with eight times as many protons at 0.3. At time 8,
+  steps of 1.6, 0.8, 0.4 and 0.2 gave errors of the helium temperature of 0.032,
+  0.022, 0.015 and 0.011 with `:exact_mean`, and of 0.051, 0.036, 0.025 and 0.017
+  with `:takizuka_abe`. The uncertainty is below 0.001.
+- **Order.** With both laws, these errors shrink only about like the square root of
+  the step. Two properties of binary collisions work against a higher order,
+  whatever the law. Each particle meets one random partner in a step instead of the
+  whole distribution. And the rate grows like the inverse cube of the relative
+  speed, so some pairs are too slow for any step. Refine the step to judge a result.
+
+Both laws use the same rate, the same pairs and one random number for θ, but the
+default draws a normal number and the other a uniform one. A run with another law
+therefore continues with other random numbers. The checkpoints of the collisional
+models record the law, and a model with another law refuses them. The CUDA and
+Metal kernels have the default law only.
+
 ### Numerical range
 
 The sampled-angle code in `src/particles/coulomb_scattering.jl` is shared by the
 cell-local and prescribed-rate methods. With `δ = tan(θ/2)`, it uses
-`cos(θ) - 1 = -2δ²/(1+δ²)` to keep tiny deflections. An exactly null rotation
+`cos(θ) - 1 = -2δ²/(1+δ²)` to keep tiny deflections. The law `:exact_mean`
+computes `δ² = expm1(-tanh(s) log(U))`. An exactly null rotation
 leaves the velocity bits unchanged and consumes the usual draws. Widened,
 compensated or exact arithmetic completes updates that ordinary precision would
 lose; the exact path can allocate.
@@ -155,7 +202,8 @@ Source: `src/particles/coulomb_local.jl`, `src/particles/coulomb_scattering.jl`,
   the law changes, the approach to one temperature, the drift and diffusion of
   the Landau operator, refused input and allocations.
 - `test/particles/coulomb_scattering.jl` does the same for one homogeneous
-  population.
+  population, and compares the mean of `P_1` and `P_2` over 40,000 pairs with the
+  products above. Both files repeat both angle laws.
 - `test/particles/collisions.jl` covers relaxation, neutral scattering and
   impact ionization.
 

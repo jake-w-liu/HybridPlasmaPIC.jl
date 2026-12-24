@@ -12,6 +12,11 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- Coulomb collisions accept `angle_law = :exact_mean`. The mean deflection of a pair is then exact
+  for a step of any length, and long steps need no switch to isotropic scattering. The default stays
+  the law of Takizuka and Abe. The serial and distributed collisional models and
+  `MaterialYeePIC` take the option too. Their checkpoints record the law, so files of earlier
+  versions are refused. [Angle laws](docs/LOCAL_COULOMB.md#angle-laws)
 - `AdaptiveYeePathIonDensity` can name the species of the ions and their charge numbers. Each one
   then has its own friction with the electrons of the resistive adaptive Yee hybrid.
   [Friction](docs/ADAPTIVE_YEE_HYBRID_PIC.md#friction-of-several-ion-species)

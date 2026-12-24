@@ -12,6 +12,7 @@ const _COLLISIONAL_ESPIC_CHECKPOINT_FIELDS = (
     :epsilon0,
     :weight_to_number,
     :u_floor,
+    :angle_law,
     :rng,
     :rng_algorithm,
     :runtime,
@@ -54,6 +55,7 @@ function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVec
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng = deepcopy(st.rng),
         rng_algorithm = typeof(st.rng),
         runtime = _collisional_runtime(),
@@ -121,6 +123,8 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
         value isa T && isequal(value, getfield(st, name)) ||
             throw(ArgumentError("collisional ES checkpoint $name must match the destination"))
     end
+    s.angle_law === st.angle_law ||
+        throw(ArgumentError("collisional ES checkpoint angle law must match the destination"))
     # Poisson and field energy use unit coefficients for stored weights.
     isfinite(s.epsilon0) && s.epsilon0 > zero(T) && isequal(s.epsilon0, s.weight_to_number) ||
         throw(

@@ -20,7 +20,12 @@ const CASES = (
     synchronous = (
         PLANE,
         PCS(),
-        (; SYNCHRONOUS..., rng = MersenneTwister(6), coulomb_log = LOGARITHMS),
+        (;
+            SYNCHRONOUS...,
+            rng = MersenneTwister(6),
+            coulomb_log = LOGARITHMS,
+            angle_law = :exact_mean,
+        ),
         2,
     ),
     accounted = (BOX, TSC(), (; ACCOUNTED..., rng = Xoshiro(7), coulomb_log = LOGARITHMS), 3),
@@ -65,10 +70,10 @@ function budget(species, E, g)
 end
 
 # Advance the reference and return the changes of its budget by the three stages, one in a column.
-function follow!(known, species, dt, rng, logarithm, split)
+function follow!(known, species, dt, rng, coulomb_log, split, angle_law)
     (; g, shape) = known
     h = eltype(known.ne)(dt)
-    collide!(dt) = collide_coulomb!(species, g, dt; COULOMB..., coulomb_log = logarithm, rng)
+    collide!(dt) = collide_coulomb!(species, g, dt; COULOMB..., coulomb_log, angle_law, rng)
     if split === :field_then_coulomb
         step_espic!(known, species, h)
         collide!(h)
@@ -103,7 +108,7 @@ end
     miss(a, b) = maximum(map((a, b) -> maximum(abs, a .- b), a, b)) / 256eps(T)
     before, total = budget(species, st.inner.E, g), zeros(BigFloat, 4, 3)
     for dt in intervals
-        work = follow!(known, ions, dt, rng, options.coulomb_log, split)
+        work = follow!(known, ions, dt, rng, options.coulomb_log, split, angle_law)
         @test step!(st, species, dt) === st
         @test miss(st.inner.E, known.E) <= 1
         @test miss((st.inner.ne,), (known.ne,)) <= 1
@@ -195,6 +200,7 @@ end
         match("epsilon0") => put(raise, :epsilon0),
         match("weight_to_number") => put(raise, :weight_to_number),
         match("u_floor") => put(raise, :u_floor),
+        match("angle law") => put(:exact_mean, :angle_law),
         match("Coulomb logarithms") => put(raise, :coulomb_log),
         "requires zero clock and timestep" => put(0, :source_count) ∘ put(zero, :source_time),
         "must include its previous positive interval" => put(x -> x / 2, :source_time),
@@ -251,6 +257,7 @@ end
         "weight_to_number $positive" => with(; weight_to_number = -1),
         "requires equal resolved epsilon0 and weight_to_number" => with(; epsilon0 = 1),
         "u_floor $positive" => with(; u_floor = 0),
+        "angle_law must be" => with(; angle_law = :nanbu),
         "coulomb_log must be symmetric" => with(; coulomb_log = [1 2; 3 1]),
         "requires Xoshiro or MersenneTwister" => with(; rng = Random.default_rng()),
         "nonzero recurrence state" => with(; rng = Xoshiro(0, 0, 0, 0)),

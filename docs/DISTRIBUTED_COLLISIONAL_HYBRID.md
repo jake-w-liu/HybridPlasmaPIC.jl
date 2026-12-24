@@ -14,7 +14,7 @@ H = distributed_hybrid(grid, species, HybridModel(EvolvingElectrons{Float64}(5 /
 # Seed H.fields.B and the stored H.fields.pe collectively before initialization.
 C = distributed_collisional_hybrid(H, species;
     dt = h, collision_seed = 0x71, coulomb_log = Λ,
-    epsilon0 = 1, weight_to_number = 1)   # u_floor = 1e-3 by default
+    epsilon0 = 1, weight_to_number = 1)   # defaults: u_floor = 1e-3, angle_law = :takizuka_abe
 init!(C, species)
 step!(C, species, h; NB = 2)
 report = hybrid_diagnostics(C, species)

@@ -80,7 +80,7 @@ const RUNS = (
         (; split_policy = SYMMETRIC, step_policy = :variable, collision_stream = SHA),
         20,
     ),
-    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC), 21),
+    (CIC(), WIDE, ROWS, (; split_policy = SYMMETRIC, angle_law = :exact_mean), 21),
     (CIC(), WIDE, SLICES, (; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2)), 21),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
@@ -282,6 +282,8 @@ end
             () -> build(; weight_to_number = faulty(0, 1 / 2)),
         on_rank(1, "must resolve equally") => () -> build(; epsilon0 = faulty(1, 1 / 2)),
         on_rank(1, "u_floor $positive") => () -> build(; u_floor = faulty(0, 1e-2)),
+        on_rank(1, "angle_law must be") =>
+            () -> build(; angle_law = faulty(:nanbu, :takizuka_abe)),
         on_rank(1, "must be symmetric") =>
             () -> build(; coulomb_log = faulty([1 2; 3 1], LOGARITHMS)),
         on_rank(1, "a stock rng or collision_seed") =>
@@ -303,6 +305,8 @@ end
         on_rank(1, "collision_stream requires collision_seed") =>
             () -> build(; OWN..., collision_stream = faulty(SHA, nothing)),
         on_rank(1, "configuration differs") => () -> build(; u_floor = faulty(1e-3, 1e-2)),
+        on_rank(1, "configuration differs") =>
+            () -> build(; angle_law = faulty(:exact_mean, :takizuka_abe)),
         on_rank(1, "configuration differs") =>
             () -> build(; OWN..., rng = faulty(MersenneTwister(1), Xoshiro(1))),
         "before inner stepping" => () -> wrap(advanced, mine),
@@ -413,6 +417,8 @@ end
             () -> repartition_espic!(target(; grid = pencils(; comm = reversed)), source),
         "u_floor does not match the model" =>
             () -> repartition_espic!(target(; grid, u_floor = 1e-3), source),
+        "angle_law does not match the model" =>
+            () -> repartition_espic!(target(; grid, angle_law = :exact_mean), source),
         "takes no rng_redistribution" =>
             () -> repartition_espic!(receiver, source; rng_redistribution = RESEED),
     )

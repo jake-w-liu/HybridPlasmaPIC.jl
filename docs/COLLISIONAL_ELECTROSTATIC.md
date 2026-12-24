@@ -9,6 +9,7 @@ It offers two split policies: a fixed-step field-then-collision Lie split
 composed = CollisionalElectrostaticPIC(inner, species;
     dt, rng, coulomb_log,
     epsilon0=N0, weight_to_number=N0, u_floor=1e-3,
+    angle_law=:takizuka_abe,        # or :exact_mean
     split=:field_then_coulomb)      # or :coulomb_verlet_coulomb
 init!(composed, species)            # physical full-time velocities
 step!(composed, species)            # configured dt

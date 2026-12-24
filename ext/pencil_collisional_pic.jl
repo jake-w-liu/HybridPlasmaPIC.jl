@@ -232,6 +232,7 @@ function _pencil_collision_apply!(st, species, dt, next_step, family, active::Bo
         st.epsilon0,
         st.weight_to_number,
         st.u_floor,
+        st.angle_law === :exact_mean,
         st.coulomb_log,
         st.candidate_rng,
         st.workspace,
@@ -360,6 +361,7 @@ function _pencil_collision_checkpoint_config(st, inner_config, model)
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng_algorithm = typeof(st.rng),
         runtime = HybridPlasmaPIC._collisional_runtime(),
     )

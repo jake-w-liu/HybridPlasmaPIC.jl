@@ -55,12 +55,13 @@ function undivided(
     η = 0,
     split = CARRIED,
     coulomb_log = LOGARITHMS,
+    angle_law = :takizuka_abe,
     _...,
 )
     hybrid = HybridStepper(CELLS, HybridModel(closure; nfloor = FLOOR, η), shape, 0)
     foreach(copyto!, hybrid.fields.B, FIELD)
     foreach(copyto!, pressures(hybrid, closure), PRESSURE)
-    options = (; RATES..., coulomb_log, split, dt = CAP, variable_intervals = true)
+    options = (; RATES..., coulomb_log, angle_law, split, dt = CAP, variable_intervals = true)
     serial = CollisionalHybridStepper(hybrid, species; options..., rng = Stages([], (0, 0, 0)))
     return init!(serial, species)
 end
@@ -87,7 +88,14 @@ const RUNS = (
         (; split = SYNCHRONOUS, step_policy = :variable, collision_stream = SHA),
         (10, 7, 45),
     ),
-    (RESISTIVE, WIDE, ROWS, (; η = 0.02), (; split = SYNCHRONOUS), (10, 8, 4)),
+    (
+        RESISTIVE,
+        WIDE,
+        ROWS,
+        (; η = 0.02),
+        (; split = SYNCHRONOUS, angle_law = :exact_mean),
+        (10, 8, 4),
+    ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
     closure, process_grid, other, physics, options, schemas = RUNS[run]
@@ -211,6 +219,8 @@ end
             () -> build(; weight_to_number = faulty(0, 1 / 2)),
         on_rank(1, "must resolve equally") => () -> build(; epsilon0 = faulty(1, 1 / 2)),
         on_rank(1, "u_floor $positive") => () -> build(; u_floor = faulty(0, 1e-2)),
+        on_rank(1, "angle_law must be") =>
+            () -> build(; angle_law = faulty(:nanbu, :takizuka_abe)),
         on_rank(1, "must be symmetric") =>
             () -> build(; coulomb_log = faulty([1 2; 3 1], LOGARITHMS)),
         on_rank(1, "a stock rng or collision_seed") =>

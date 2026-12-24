@@ -8,6 +8,7 @@ policies set where in the field cycle the collision acts.
 composed = CollisionalEMPICStepper(inner, species;
     dt, rng, coulomb_log,
     epsilon0=N0, weight_to_number=N0, u_floor=1e-3,
+    angle_law=:takizuka_abe,                      # or :exact_mean
     collision_velocity_policy=:integer_endpoint,  # or :carried_fast_half, :full_time_endpoint
     split=:field_then_coulomb)                    # or :coulomb_field_coulomb
 init!(composed, species)          # physical full-time velocities and seeded E/B

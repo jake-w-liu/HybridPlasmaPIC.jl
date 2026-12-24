@@ -10,6 +10,7 @@ const _COLLISIONAL_CHECKPOINT_FIELDS = (
     :epsilon0,
     :weight_to_number,
     :u_floor,
+    :angle_law,
     :rng,
     :rng_algorithm,
     :runtime,
@@ -36,6 +37,7 @@ function _collisional_checkpoint1_state(st::CollisionalHybridStepper, species::A
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng = deepcopy(st.rng),
         rng_algorithm = typeof(st.rng),
         runtime = _collisional_runtime(),
@@ -64,6 +66,8 @@ function _validate_collisional_checkpoint1(s, st::CollisionalHybridStepper{D,T})
         value isa T && isequal(value, getfield(st, name)) ||
             throw(ArgumentError("collisional checkpoint $name must match the destination"))
     end
+    s.angle_law === st.angle_law ||
+        throw(ArgumentError("collisional checkpoint angle law must match the destination"))
     typeof(s.coulomb_log) === typeof(st.coulomb_log) && isequal(s.coulomb_log, st.log_binding) ||
         throw(ArgumentError("collisional checkpoint Coulomb logarithms must match the destination"))
     s.source_time isa T &&

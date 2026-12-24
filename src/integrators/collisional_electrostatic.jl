@@ -4,7 +4,7 @@ include("collisional_es_accounting.jl")
 """
     CollisionalElectrostaticPIC(inner::ElectrostaticPIC, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        split=:field_then_coulomb, source_accounting=false)
+        angle_law=:takizuka_abe, split=:field_then_coulomb, source_accounting=false)
 
 CPU composition of periodic electrostatic PIC and cell-local
 nonrelativistic [`collide_coulomb!`](@ref), for Float32/64 in D=1:3. Uses the
@@ -56,6 +56,7 @@ mutable struct CollisionalElectrostaticPIC{D,T,S,R,L,G<:FourierGrid{D,T},P,A}
     const epsilon0::T
     const weight_to_number::T
     const u_floor::T
+    const angle_law::Symbol
     const rng::R
     const candidate_rng::R
     const workspace::CoulombCollisionWorkspace{T}
@@ -109,6 +110,7 @@ function CollisionalElectrostaticPIC(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    angle_law::Symbol = :takizuka_abe,
     split::Symbol = :field_then_coulomb,
     source_accounting::Bool = false,
 ) where {D,T}
@@ -134,6 +136,7 @@ function CollisionalElectrostaticPIC(
     isequal(epsilon, number_scale) ||
         throw(ArgumentError("collisional ES requires equal resolved epsilon0 and weight_to_number"))
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    _coulomb_angle_law(angle_law)
     _validate_coulomb_logs(coulomb_log, length(species), T)
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
     rng isa Union{Random.Xoshiro,Random.MersenneTwister} ||
@@ -155,6 +158,7 @@ function CollisionalElectrostaticPIC(
         epsilon::T,
         number_scale::T,
         uf::T,
+        angle_law,
         deepcopy(rng),
         CoulombCollisionWorkspace(populations, inner.g),
         accounting,
@@ -402,6 +406,7 @@ function _collisional_espic_scatter_candidate!(st, work, h)
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng = st.candidate_rng,
         workspace = st.workspace,
     )
@@ -589,6 +594,7 @@ end
     epsilon,
     number_scale,
     uf,
+    angle_law,
     owned_rng::R,
     workspace,
     accounting,
@@ -610,6 +616,7 @@ end
         epsilon,
         number_scale,
         uf,
+        angle_law,
         owned_rng,
         deepcopy(owned_rng)::R,
         workspace,

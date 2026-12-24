@@ -21,7 +21,8 @@ end
 """
     CollisionalHybridStepper(inner::HybridStepper, species::AbstractVector;
         dt, rng, coulomb_log, epsilon0, weight_to_number, u_floor=1e-3,
-        electron_ion=nothing, variable_intervals=false, split=:field_then_coulomb)
+        angle_law=:takizuka_abe, electron_ion=nothing, variable_intervals=false,
+        split=:field_then_coulomb)
 
 First-order CPU composition of [`HybridStepper`](@ref) with cell-local
 [`collide_coulomb!`](@ref). Each nonzero `step!(stepper, species, dt)` pushes the
@@ -100,6 +101,7 @@ mutable struct CollisionalHybridStepper{D,T,S,R,L,M,SH,G<:FourierGrid{D,T},F,X,W
     const epsilon0::T
     const weight_to_number::T
     const u_floor::T
+    const angle_law::Symbol
     const rng::R
     const workspace::CoulombCollisionWorkspace{T}
     const transaction::_CollisionalTransaction{D,T,R,F}
@@ -288,6 +290,7 @@ function CollisionalHybridStepper(
     epsilon0::Real,
     weight_to_number::Real,
     u_floor::Real = 1e-3,
+    angle_law::Symbol = :takizuka_abe,
     electron_ion = nothing,
     variable_intervals::Bool = false,
     split::Symbol = :field_then_coulomb,
@@ -319,6 +322,7 @@ function CollisionalHybridStepper(
     epsilon = _require_finite_positive_real("epsilon0", epsilon0, T)
     number_scale = _require_finite_positive_real("weight_to_number", weight_to_number, T)
     uf = _require_finite_positive_real("u_floor", u_floor, T)
+    _coulomb_angle_law(angle_law)
     _validate_coulomb_logs(coulomb_log, length(species), T)
     logs = coulomb_log isa Real ? T(coulomb_log) : Matrix{T}(coulomb_log)
     thermal = _bind_electron_ion(electron_ion, inner, species)
@@ -351,6 +355,7 @@ function CollisionalHybridStepper(
         epsilon,
         number_scale,
         uf,
+        angle_law,
         owned_rng,
         CoulombCollisionWorkspace(populations, inner.g),
         transaction,
@@ -756,6 +761,7 @@ function _apply_hybrid_source!(st::CollisionalHybridStepper, species, dtT)
             epsilon0 = st.epsilon0,
             weight_to_number = st.weight_to_number,
             u_floor = st.u_floor,
+            angle_law = st.angle_law,
             rng = st.rng,
             workspace = st.workspace,
         )
@@ -878,6 +884,7 @@ function _collisional_hybrid_half!(
         epsilon0 = st.epsilon0,
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
+        angle_law = st.angle_law,
         rng = st.rng,
         workspace = st.workspace,
     )

@@ -55,6 +55,19 @@ end
            numerator > denominator * (BigInt(1) << -p)
 end
 
+# Both laws turn the relative velocity by an angle θ with the variance ⟨δ²⟩ of tan(θ/2) for short
+# collisions. The mean of P_l(cosθ) should be exp(-l(l+1)⟨δ²⟩), as for diffusion on a sphere.
+#   :takizuka_abe  δ = tan(θ/2) is Gaussian, and above ⟨δ²⟩ = 1 every direction is equally likely.
+#                  The means are wrong from second order in ⟨δ²⟩.
+#   :exact_mean    cos²(θ/2) = U^tanh⟨δ²⟩ with a uniform U. The mean of P_l is the product of
+#                  (1 - k tanh⟨δ²⟩)/(1 + k tanh⟨δ²⟩) for k = 1..l. It is exact for l = 1 and correct
+#                  through second order for every l, and long collisions make all directions equal.
+function _coulomb_angle_law(angle_law)
+    angle_law === :takizuka_abe && return :takizuka_abe
+    angle_law === :exact_mean && return :exact_mean
+    throw(ArgumentError("angle_law must be :takizuka_abe or :exact_mean"))
+end
+
 @inline function _coulomb_sample_increment(
     gx::T,
     gy::T,
@@ -67,6 +80,7 @@ end
     twoπ::T,
     rng,
     rate_factors,
+    exact_mean::Bool,
 ) where {T}
     # Takizuka-Abe ⟨δ²⟩, weight-corrected: × max(wᵢ,wⱼ)/w̄ (Higginson 2020 eq. 31).
     # The ordinary-range path avoids transcendental work in this hot loop.
@@ -98,8 +112,10 @@ end
     # and ordinary BigFloat precision. Coarser BigFloat always takes the exact
     # comparison, where a relative forward-error bound would be too wide.
     large_angle =
-        (eps(T) >= one(T) / 16 || abs(var - one(T)) <= 16eps(T)) ?
-        _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed) : var > one(T)
+        !exact_mean && (
+            (eps(T) >= one(T) / 16 || abs(var - one(T)) <= 16eps(T)) ?
+            _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed) : var > one(T)
+        )
     # Isotropic sampling does not use the tangent; reuse a scalar for that field.
     tangent, tangent_power, complete = gx, 0, false
     if large_angle                           # large-angle regime → isotropic scatter
@@ -108,13 +124,23 @@ end
         sinθ = sqrt(max(zero(T), one(T) - cosθ * cosθ))
         identity = cosθ == one(T) && iszero(sinθ)
     else
-        draw = randn(rng, T)
+        # Below eps the exact-mean law is δ² = -⟨δ²⟩ log U, so it has the form of the other law.
+        curved = exact_mean && var >= eps(T)
+        if exact_mean
+            # 1 - rand lies in (0, 1], so the logarithm is finite.
+            exponential = -log1p(-rand(rng, T))
+            draw = sqrt(exponential)
+        else
+            draw = randn(rng, T)
+        end
         isfinite(draw) ||
             throw(ArgumentError("collide_coulomb!: sampled scattering angle must be finite"))
-        δ = sqrt(var) * draw
+        δ = curved ? sqrt(expm1(tanh(var) * draw^2)) : sqrt(var) * draw
         identity = iszero(draw)
         tangent = δ
-        if !iszero(draw) && (!use_fast || var < floatmin(T) || !isfinite(δ) || abs(δ) < floatmin(T))
+        if !iszero(draw) &&
+           !curved &&
+           (!use_fast || var < floatmin(T) || !isfinite(δ) || abs(δ) < floatmin(T))
             # A rounded variance or tangent can vanish while the final
             # physical kick remains representable. Near variance one, rounding
             # can also overflow a finite draw's tangent after the exact branch
@@ -128,7 +154,7 @@ end
             # Both tangent and reciprocal-tangent forms must retain their
             # squares; the lost term may survive after multiplication by g.
             small = abs(δ) <= one(T) ? abs(δ) : inv(abs(δ))
-            complete = abs(δ) > one(T) || small * small < floatmin(T)
+            complete = (!exact_mean && abs(δ) > one(T)) || small * small < floatmin(T)
         end
         if abs(δ) <= one(T)
             δ2 = δ * δ

@@ -73,12 +73,20 @@ random_numbers(stage, name = PHILOX) =
     Documented([0x48504943434f4c31, SEED, stage..., 0, 0, 0, 0], [])
 
 "Let all particles collide for `dt` as the ranks do in this stage."
-collide!(species, dt, stage; collision_stream = PHILOX, coulomb_log = LOGARITHMS, _...) =
-    collide_coulomb!(
+collide!(
+    species,
+    dt,
+    stage;
+    collision_stream = PHILOX,
+    coulomb_log = LOGARITHMS,
+    angle_law = :takizuka_abe,
+    _...,
+) = collide_coulomb!(
         species,
         CELLS,
         dt;
         coulomb_log,
+        angle_law,
         RATES...,
         rng = random_numbers(stage, collision_stream),
     )

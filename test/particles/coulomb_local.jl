@@ -30,9 +30,9 @@ function plasma(::Type{T} = Float64) where {T}
     return [electrons, ions, population(T, PLACES[3], 3; q = 0, m = 1)]
 end
 
-# All pairs of a cell with the variance of Takizuka and Abe. A particle of the larger list
+# All pairs of a cell with the variance of the physical rate. A particle of the larger list
 # collides once, and one of the smaller list `reuse` times, so that it meets the whole density.
-function expected(species, dt, rng)
+function expected(species, dt, rng, angle_law)
     T = eltype(species[1].weight)
     draw, v = Replay(rng), velocities.(species)
     (; epsilon0, weight_to_number, u_floor) = map(x -> big(T(x)), SETTINGS)
@@ -44,7 +44,8 @@ function expected(species, dt, rng)
         density = partners * max(pa.weight[i], pb.weight[j]) * weight_to_number / volume
         strength = (big(pa.q) * pb.q)^2 * T(LOGARITHMS[a, b]) * density * T(dt)
         variance = strength / (8 * big(pi) * epsilon0^2 * (ma * mb / (ma + mb))^2 * speed^3)
-        scatter!((v[a][i], v[b][j]), (ma, mb), (pa.weight[i], pb.weight[j]), variance, draw)
+        weights = pa.weight[i], pb.weight[j]
+        scatter!((v[a][i], v[b][j]), (ma, mb), weights, variance, draw; angle_law)
     end
     for a in eachindex(species), b = a:length(species), cell = 1:prod(CELLS)
         iszero(species[a].q * species[b].q) && continue
@@ -74,13 +75,13 @@ end
 @testset "Every pair of a cell turns by the physical law, $T" for T in (Float32, Float64)
     grid = FourierGrid(CELLS, T.(LENGTHS))
     # The strength ranges from small angles to equally likely directions.
-    for (dt, seed) in ((1e-3, 1), (0.02, 2), (3, 3))
+    for (dt, seed) in ((1e-3, 1), (0.02, 2), (3, 3)), angle_law in (:takizuka_abe, :exact_mean)
         species = plasma(T)
         start, rng = deepcopy(species), Draws(; seed)
         workspace = seed == 1 ? nothing : CoulombCollisionWorkspace(species, grid)
-        options = (; SETTINGS..., coulomb_log = LOGARITHMS, rng, workspace)
+        options = (; SETTINGS..., coulomb_log = LOGARITHMS, angle_law, rng, workspace)
         @test collide_coulomb!(species, grid, dt; options...) === species
-        exact = wide(() -> expected(start, dt, rng))
+        exact = wide(() -> expected(start, dt, rng, angle_law))
         @test maximum(map(worst, species, exact)) <= 64
         # Nothing but the velocities changes.
         for (ps, old) in zip(species, start)
@@ -229,6 +230,7 @@ end
         "weight_to_number must be finite and positive" =>
             (collide(; weight_to_number = 0), plasma()),
         "u_floor must be finite and positive" => (collide(; u_floor = 0), plasma()),
+        "angle_law must be" => (collide(; angle_law = :nanbu), plasma()),
         "coulomb_log must be finite and non-negative" => (collide(; coulomb_log = -1), plasma()),
         "coulomb_log must be symmetric" => (collide(; coulomb_log = logarithms), plasma()),
         "species-by-species matrix" => (collide(; coulomb_log = ones(2, 2)), plasma()),

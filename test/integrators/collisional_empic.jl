@@ -71,7 +71,16 @@ const CASES = (
         3,
     ),
     coupled = (LINE, CIC(), true, COUPLED, FULL, (CAP, CAP), SHORTER, 5),
-    two_sided = (LINE, TSC(), false, COUPLED, (; FULL..., HALVES...), (CAP, CAP), SHORTER, 9),
+    two_sided = (
+        LINE,
+        TSC(),
+        false,
+        COUPLED,
+        (; FULL..., HALVES..., angle_law = :exact_mean),
+        (CAP, CAP),
+        SHORTER,
+        9,
+    ),
 )
 
 """
@@ -151,9 +160,11 @@ end
 function follow!(name, known, species, dt, rng, change)
     options = usual(name, length(species) == 3)
     (; coulomb_log, collision_velocity_policy) = options
+    angle_law = get(options, :angle_law, :takizuka_abe)
     h, two = typeof(known.c)(dt), haskey(options, :split)
     duration = two ? h / 2 : h
-    collide!() = collide_coulomb!(species, known.g, duration; COULOMB..., coulomb_log, rng)
+    rates = (; COULOMB..., coulomb_log, angle_law, rng)
+    collide!() = collide_coulomb!(species, known.g, duration; rates...)
     if collision_velocity_policy === :full_time_endpoint
         before = totals(species)
         two && collide!()
@@ -297,6 +308,7 @@ end
         match("epsilon0") => put(raise, :epsilon0),
         match("weight_to_number") => put(raise, :weight_to_number),
         match("u_floor") => put(raise, :u_floor),
+        match("angle law") => put(:exact_mean, :angle_law),
         match("Coulomb logarithms") => put(raise, :coulomb_log),
         match("field configuration") => put(raise, :inner, :c),
         "source ledger must match its field clock" => put(raise, :source_count),
@@ -361,6 +373,7 @@ end
         "weight_to_number $positive" => with(; weight_to_number = -1),
         "requires equal resolved epsilon0 and weight_to_number" => with(; epsilon0 = 1),
         "u_floor $positive" => with(; u_floor = 0),
+        "angle_law must be" => with(; angle_law = :nanbu),
         "coulomb_log must be symmetric" => with(; coulomb_log = [1 2; 3 1]),
         "requires all-mobile EMPIC populations" => with(:subcycled; SCALAR...),
         "require zero incident Coulomb logarithms" => with(:subcycled; coulomb_log = ones(3, 3)),
