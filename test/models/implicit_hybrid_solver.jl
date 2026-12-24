@@ -12,12 +12,14 @@ scale!(arrays, factor) = foreach(a -> a .*= factor, arrays)
 drop!(p) = foreach(pop!, (p.x..., p.v..., p.weight, p.id, p.tag))
 
 # The matrix A of the linearized equations of one step from the present state, and the
-# approximate inverse N of it that the solver uses.
+# approximate inverse N of it that the solver uses. The model divides each equation by the unit of
+# its unknown, and A counts the unknowns in the same units.
 function linearized(st, species, h)
     H._implicit_hybrid_stage!(st, species, h)
     H._implicit_hybrid_residual!(st.work.residual, st, st.work.z)
     A = H._ImplicitHybridJacobian(st)
-    A.scale .= 1
+    ions = 3length(st.work.Ep[1])
+    A.scale .= [H._implicit_pic_scale(st, i, ions) for i in eachindex(st.work.z)]
     return A, H._implicit_pic_right_preconditioner(st)
 end
 apply(A, s) = mul!(similar(s), A, s)

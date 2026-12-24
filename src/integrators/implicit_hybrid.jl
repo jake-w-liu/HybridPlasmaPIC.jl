@@ -1107,7 +1107,11 @@ function _implicit_hybrid_workspace(
     else
         rows = 3prod(g.n)
         _ImplicitHybridMagneticWorkspace(
-            ntuple(_ -> vector(), 5)...,
+            vector(),
+            vector(),
+            vector(),
+            vector(),
+            vector(),
             zeros(T, rows),
             _RestartedGMRES(T, rows, _IMPLICIT_HYBRID_FIELD_STEPS; right_preconditioned = true),
         )
