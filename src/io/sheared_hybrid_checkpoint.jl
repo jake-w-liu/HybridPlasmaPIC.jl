@@ -78,15 +78,11 @@ function _sh_checkpoint_population(@nospecialize(s), st::ShearedPeriodicHybridPI
     return p
 end
 function _sh_relative_block(saved, prepared, rtol)
-    Q = _exact_rational
     left = saved isa Tuple ? saved : (saved,)
     right = prepared isa Tuple ? prepared : (prepared,)
-    defect = scale = zero(Rational{BigInt})
-    for (a, b) in zip(left, right), I in eachindex(a)
-        defect = max(defect, abs(Q(a[I]) - Q(b[I])))
-        scale = max(scale, abs(Q(a[I])), abs(Q(b[I])))
-    end
-    defect <= Q(rtol) * scale ||
+    defect = maximum(splat(_exact_max_difference), zip(left, right))
+    scale = maximum(field -> maximum(abs, field), (left..., right...))
+    defect <= _exact_rational(rtol) * _exact_rational(scale) ||
         throw(ArgumentError("saved sheared derived field failed its relative refresh gate"))
     return nothing
 end

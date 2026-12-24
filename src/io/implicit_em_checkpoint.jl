@@ -39,10 +39,7 @@ function _implicit_em_checkpoint_physical!(
     end
     _implicit_em_set_constraint_scales!(st, fields, species)
     _implicit_em_charge!(w.midpoint.rho_n, st, species)
-    mismatch = zero(Rational{BigInt})
-    for I in eachindex(fields.rho_np1)
-        mismatch = max(mismatch, abs(Q(w.midpoint.rho_n[I]) - Q(fields.rho_np1[I])))
-    end
+    mismatch = _exact_max_difference(w.midpoint.rho_n, fields.rho_np1)
     mismatch / w.charge_scale <= Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2]) ||
         throw(ArgumentError("implicit EM checkpoint endpoint charge differs from its particles"))
     _implicit_em_constraint_values(st, fields, fields.rho_n, zero(T); continuity = false)

@@ -247,3 +247,20 @@ end
     u = nextfloat(zero(T))
     @test without_subnormals(() -> H._exact_max_difference(T[u, 0], T[-u, 0])) == 2 * Q(u)
 end
+
+@testset "The largest sum of an array and a multiple of another is exact, $T" for T in
+                                                                                  (Float32, Float64)
+    # The first two sums round to the same number, and the third is a little smaller.
+    a, b, h = T[1, -1, 1, 0], T[eps(T)/8, -eps(T)/4, -eps(T), 0], T(1 / 2)
+    for order in (1:4, 4:-1:1)
+        @test H._exact_max_combination(a[order], h, b[order]) == 1 + Q(eps(T)) / 8
+        repeated() = H._exact_max_combination(a[order], h, b[order])
+        @test without_subnormals(repeated) == 1 + Q(eps(T)) / 8
+    end
+    @test H._exact_max_combination(zeros(T, 2), h, zeros(T, 2)) == 0
+    # The multiple is too large to be stored.
+    @test H._exact_max_combination(T[0, 1], T(4), T[floatmax(T), 0]) == 4 * Q(floatmax(T))
+    # The product is smaller than the smallest number.
+    u = nextfloat(zero(T))
+    @test H._exact_max_combination(T[0, 0], h, T[u, 0]) == Q(u) / 2
+end

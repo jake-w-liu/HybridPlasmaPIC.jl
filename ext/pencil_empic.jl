@@ -895,27 +895,20 @@ function _pencil_empic_residuals(model::DistributedEMPIC{T}, context) where {T}
         "diagnostic residual preparation",
     ) do
         _finite_vector_magnitude(model._curl)
-        Q = HybridPlasmaPIC._exact_rational
+        difference = HybridPlasmaPIC._exact_max_difference
         divE, divB, divJ = map(parent, model._curl)
         density, resolved = parent(rho), parent(model._candidate.rho_np1)
-        gauss, unresolved, continuity, source =
-            zero(_PencilCharge), zero(_PencilCharge), zero(_PencilCharge), zero(_PencilCharge)
-        for I in eachindex(density, resolved, divE)
-            gauss = max(gauss, abs(Q(divE[I]) - Q(resolved[I])))
-            unresolved = max(unresolved, abs(Q(density[I]) - Q(resolved[I])))
-        end
+        gauss, unresolved = difference(divE, resolved), difference(density, resolved)
+        continuity, source = zero(_PencilCharge), zero(T)
         if model.step[] > 0
-            delta, h = parent(model._candidate.rho_n), Q(_pencil_empic_last_sub_dt(model))
-            for I in eachindex(delta, divJ)
-                value = Q(delta[I])
-                continuity = max(continuity, abs(value + h * Q(divJ[I])))
-                source = max(source, abs(value))
-            end
+            delta, h = parent(model._candidate.rho_n), _pencil_empic_last_sub_dt(model)
+            continuity = HybridPlasmaPIC._exact_max_combination(delta, h, divJ)
+            source = maximum(abs, delta; init = source)
         end
         HybridPlasmaPIC._from_exact(T, gauss),
         HybridPlasmaPIC._from_exact(T, unresolved),
         HybridPlasmaPIC._from_exact(T, continuity),
-        HybridPlasmaPIC._from_exact(T, source),
+        source,
         maximum(abs, divB)
     end
     # Rounding is monotone for these nonnegative maxima; no field is gathered.

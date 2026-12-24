@@ -95,7 +95,13 @@ end
 function observe(mode, T)
     st, species = build(mode; cells = 4, T)
     init!(st, species)
-    foreach(_ -> step!(st, species, DT), 1:3)
+    try
+        foreach(_ -> step!(st, species, DT), 1:3)
+    catch err
+        err isa ArgumentError || rethrow()
+        println("$mode $T refused 0 0")
+        return nothing
+    end
     function diagnose()
         exchanges(mode) && return electron_ion_exchange_diagnostics(st, species)
         mode === :two_sided || return nothing
@@ -121,10 +127,12 @@ function compare(checkout)
     same = map(before, after) do old, new
         values = (old[4], new[4], old[5], new[5])
         println(rpad(new[1], 13), rpad(new[2], 8), join(map(x -> lpad(x, 10), values)))
-        old[1:3] == new[1:3]
+        # Revisions before 6e856f50 refuse steps close to equilibrium.
+        old[3] == "refused" && println("The older revision refuses a step of this row.")
+        old[3] == "refused" || old[1:3] == new[1:3]
     end
     all(same) || error("The revisions reach different bits in rows $(findall(!, same))")
-    println("Every state and receipt has the same bits.")
+    println("All other states and receipts have the same bits.")
 end
 
 if isempty(ARGS)

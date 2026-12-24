@@ -101,10 +101,7 @@ function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper{D,T}) where {D
     # Cached rho_np1 is the completed endpoint. Re-deposit only into private
     # old.rho_n, so the next interval uses actual particle positions as source.
     _implicit_em_charge!(w.old.rho_n, st, w.old_species)
-    mismatch = zero(Rational{BigInt})
-    for I in eachindex(w.old.rho_n)
-        mismatch = max(mismatch, abs(Q(w.old.rho_n[I]) - Q(w.old.rho_np1[I])))
-    end
+    mismatch = _exact_max_difference(w.old.rho_n, w.old.rho_np1)
     mismatch / w.charge_scale <= Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2]) ||
         throw(ArgumentError("implicit EM cached charge differs from current particles"))
     # Use the newly deposited boundary source when checking Gauss.

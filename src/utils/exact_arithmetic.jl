@@ -318,6 +318,25 @@ function _exact_max_difference(
     return _exact_rational(best) + _exact_rational(error)
 end
 
+# The exact largest |a + h*b|. The fused operation rounds once, and rounding is monotone, so only
+# elements whose rounded value reaches the largest one so far can hold the maximum.
+function _exact_max_combination(
+    a::AbstractArray{T},
+    h::T,
+    b::AbstractArray{T},
+) where {T<:Union{Float32,Float64}}
+    filtered, factor = _boris_accuracy_mode(), _exact_rational(h)
+    rounded, largest = zero(T), zero(Rational{BigInt})
+    for i in eachindex(a, b)
+        a[i] === b[i] === zero(T) && continue
+        value = abs(fma(h, b[i], a[i]))
+        filtered && value < rounded && continue
+        rounded = value
+        largest = max(largest, abs(_exact_rational(a[i]) + factor * _exact_rational(b[i])))
+    end
+    return largest
+end
+
 function _from_exact(::Type{BigFloat}, value::Rational{BigInt})
     n, d = numerator(value), denominator(value)
     iszero(n) && return zero(BigFloat)
