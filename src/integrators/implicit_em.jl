@@ -567,8 +567,7 @@ function LinearAlgebra.mul!(
         s = inv(hypot(one(T), t...))
         u, f = map(x -> s * x, t), map(wave -> wave[I], waves)
         along = u[1] * f[1] + u[2] * f[2] + u[3] * f[3]
-        turned =
-            (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
+        turned = (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
         for c = 1:3
             waves[c][I] = s * (s * f[c] + turned[c]) + u[c] * along
         end

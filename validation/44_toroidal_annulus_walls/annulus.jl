@@ -3,14 +3,8 @@ using HybridPlasmaPIC, LinearAlgebra, Random
 
 # A wave of small amplitude in a cold plasma with the density one, for one toroidal gyrofrequency
 # at the axis. The mode is the number of periods along the torus.
-const _ANNULUS_WAVE = (
-    R0 = 16.0,
-    r_inner = 4.0,
-    r_outer = 8.0,
-    strength = 16.0,
-    duration = 4.0,
-    amplitude = 1e-4,
-)
+const _ANNULUS_WAVE =
+    (R0 = 16.0, r_inner = 4.0, r_outer = 8.0, strength = 16.0, duration = 4.0, amplitude = 1e-4)
 # The fastest wave of the mesh turns by about 0.8 in one of these steps.
 _annulus_wave_steps(cells) = round(Int, 40 * ((cells[1] - 1) / 8)^2)
 

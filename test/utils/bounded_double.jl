@@ -96,8 +96,7 @@ end
         power = 1500 + shift - ndigits(x; base = 2)
         product = H._bounded_product(x, factor, power, lead)
         value = x * exact * Q(2)^power
-        H._bounded_decided(product) &&
-            @test abs(exactly(product) - value) <= Q(product.error)
+        H._bounded_decided(product) && @test abs(exactly(product) - value) <= Q(product.error)
         sure += H._bounded_decided(product)
         for nearest in (true, false)
             @test H._round_product(T, x, factor, power, nearest, lead) === T(value)

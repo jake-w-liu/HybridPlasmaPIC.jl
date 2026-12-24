@@ -62,7 +62,8 @@ end
     in_a_plane = [
         (nothing, nothing, :mixed_graph_donor_ssp43_v1) => (514, 521),
         (1, nothing, :insulated_mixed_graph_scalar_ssp43_v2) => (515, 522),
-        (capped, nothing, (Symbol(scalar, capping, :_v2), :mixed_heat_flux_limit)) => (771, 778),
+        (capped, nothing, (Symbol(scalar, capping, :_v2), :mixed_heat_flux_limit)) =>
+            (771, 778),
         (1, (finite, nothing), :finite_capacity_robin_mixed_donor_ssp43_v2) => (533, 534),
         (aligned, nothing, Symbol(tensor, :_ssp43_v2)) => (1539, 1546),
         (limited, nothing, (Symbol(tensor, capping, :_v2), :mixed_tensor_heat_flux_limit)) =>

@@ -67,8 +67,7 @@ let world = MPI.COMM_WORLD, rank = MPI.Comm_rank(world), ranks = 1
         # The other ranks wait at the barrier.
         comm = MPI.Comm_split(world, rank < ranks ? 0 : 1, rank)
         if rank < ranks
-            ranks == 1 &&
-                measure(:serial, FourierGrid(N, LENGTHS), () -> zeros(Float64, N), comm)
+            ranks == 1 && measure(:serial, FourierGrid(N, LENGTHS), () -> zeros(Float64, N), comm)
             grid = distributed_fourier_grid(N, LENGTHS; comm)
             measure(ranks, grid, () -> distributed_field(grid), comm)
         end

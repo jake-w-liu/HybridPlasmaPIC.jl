@@ -60,19 +60,8 @@ function _tah_fields(::Type{T}, n) where {T}
         ue = vector(),
     )
 end
-_tah_field_arrays(f) = (
-    f.n,
-    f.Ji...,
-    f.ui...,
-    f.B...,
-    f.E...,
-    f.Ecov...,
-    f.J...,
-    f.pe,
-    f.gradp...,
-    f.ninv,
-    f.ue...,
-)
+_tah_field_arrays(f) =
+    (f.n, f.Ji..., f.ui..., f.B..., f.E..., f.Ecov..., f.J..., f.pe, f.gradp..., f.ninv, f.ue...)
 
 # A node on a wall stands for the half cell between the face of the wall and the middle of the
 # first cell. The face has no tangential electric field, no electron flux and the initial magnetic
@@ -267,8 +256,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy, metri
         _tah_put!(f.J, I, density)
         _tah_put!(f.gradp, I, gradp)
     end
-    risk =
-        _ohm_field_rows!(f.E, f.ui, f.B, f.J, w.zero_current, f.gradp, f.ninv, zero(T), zero(T))
+    risk = _ohm_field_rows!(f.E, f.ui, f.B, f.J, w.zero_current, f.gradp, f.ninv, zero(T), zero(T))
     all(a -> all(isfinite, a), f.E) || throw(ArgumentError("annular Ohm field is not finite"))
     risk &&
         !_ohm_field_resolved(f.E) &&

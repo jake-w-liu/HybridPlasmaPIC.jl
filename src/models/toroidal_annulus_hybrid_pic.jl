@@ -962,8 +962,7 @@ function _tah_report_valid(report::ToroidalAnnulusStageReport{T}) where {T}
         all(f -> _exact_rational(report.dt) * f <= 1, report.nu) &&
         report.lorentz_defect == report.kinetic_power - report.particle_work &&
         report.shape_defect == report.particle_work - report.grid_work &&
-        report.ohm_defect ==
-        report.grid_work - report.current_work + report.pressure_work &&
+        report.ohm_defect == report.grid_work - report.current_work + report.pressure_work &&
         report.magnetic_defect == report.magnetic_power + report.current_work &&
         report.thermal_defect ==
         report.thermal_power - sum(report.thermal_controller) - report.pressure_work &&

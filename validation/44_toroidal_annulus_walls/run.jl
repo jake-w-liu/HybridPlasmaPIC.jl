@@ -18,14 +18,8 @@ end
 
 # Fixed before the first run of this package. The relative error of the means of the gas from the
 # number of its ions is about 0.3%.
-const _ANNULUS_LIMITS = (
-    order = 0.5,
-    energy = 0.01,
-    reference = 0.005,
-    steps = 0.002,
-    markers = 0.02,
-    gas = 0.02,
-)
+const _ANNULUS_LIMITS =
+    (order = 0.5, energy = 0.01, reference = 0.005, steps = 0.002, markers = 0.02, gas = 0.02)
 
 _annulus_wave(mode, section) = (; _ANNULUS_WAVE..., mode, section)
 # The model interpolates the Cartesian components of vectors, which turn along the torus. A wave

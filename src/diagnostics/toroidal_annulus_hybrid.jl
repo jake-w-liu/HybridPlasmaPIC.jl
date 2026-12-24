@@ -135,7 +135,8 @@ function toroidal_annulus_diagnostics(
             cumulative_controller_work = deepcopy(st.controller_work),
             cumulative_stage_defect = deepcopy(st.stage_defect),
             cumulative_rk_defect = deepcopy(st.rk_defect),
-            accounting_defect = energy - st.initial_energy - st.controller_work - _tah_material_energy(material) -
+            accounting_defect = energy - st.initial_energy - st.controller_work -
+                                _tah_material_energy(material) -
                                 _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
                                 st.rk_defect,
             physical_volume = volume,
@@ -270,9 +271,8 @@ function _tah_pressure_bath_diagnostics(st, plasma_energy, material)
     combined_initial = st.initial_energy + sum(initial)
     external_controller = st.controller_work - sum(cumulative)
     defect =
-        combined_energy - combined_initial - external_controller -
-        _tah_material_energy(material) - _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect -
-        st.rk_defect
+        combined_energy - combined_initial - external_controller - _tah_material_energy(material) -
+        _tah_ion_rf_stored(st.ion_rf_phase) - st.stage_defect - st.rk_defect
     return (
         initial_energy = initial,
         remaining_energy = phase.energy,

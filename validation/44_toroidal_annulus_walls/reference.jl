@@ -113,12 +113,12 @@ function _annulus_wave_reference(wave, nodes)
     face[1, :] .= -1 / (half * weights[1])
     face[end, :] .= 1 / (half * weights[end])
     rate = [
-        column(inverse[1][1])*force1+column(inverse[1][2])*force2
-        column(inverse[2][1])*force1+column(inverse[2][2])*force2
+        column(inverse[1][1]) * force1 + column(inverse[1][2]) * force2
+        column(inverse[2][1]) * force1 + column(inverse[2][2]) * force2
         zero(b1)
-        along_ϕ*E2
-        -along_ϕ*E1
-        along_θ*E1-along_r*E2+Diagonal(vec(face))*E2
+        along_ϕ * E2
+        -along_ϕ * E1
+        along_θ * E1 - along_r * E2 + Diagonal(vec(face)) * E2
     ]
     first_velocity = [_annulus_start(wave, a, b) for b in θ for a in r]
     vR, vϕ, vZ = (getindex.(first_velocity, k) for k = 1:3)

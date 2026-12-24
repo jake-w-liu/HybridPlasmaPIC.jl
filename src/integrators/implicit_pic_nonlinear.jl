@@ -148,15 +148,7 @@ function _implicit_pic_solve!(
             N = _implicit_pic_right_preconditioner(st)
         end
         tick = () -> _implicit_hybrid_linear_tick!(st)
-        delta = _gmres!(
-            w.solver,
-            A,
-            w.rhs;
-            N,
-            atol = target,
-            itmax = controls.max_linear,
-            tick,
-        )
+        delta = _gmres!(w.solver, A, w.rhs; N, atol = target, itmax = controls.max_linear, tick)
         all(isfinite, delta) || throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
         mul!(w.action, A, delta)
         for i in eachindex(w.action)

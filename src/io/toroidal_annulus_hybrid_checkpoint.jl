@@ -181,12 +181,7 @@ function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridP
         saved.last_endpoint isa ToroidalAnnulusStageReport{T} &&
         all(
             _sce_q_finite,
-            (
-                saved.initial_energy,
-                saved.controller_work,
-                saved.stage_defect,
-                saved.rk_defect,
-            ),
+            (saved.initial_energy, saved.controller_work, saved.stage_defect, saved.rk_defect),
         ) || throw(ArgumentError("annular checkpoint phase/receipt/exact-ledger types differ"))
     history_type = _tah_material_history_type(st, T)
     (!material || saved.material_history isa history_type) ||
@@ -211,7 +206,7 @@ function _tah_checkpoint_layout(@nospecialize(saved), st::ToroidalAnnulusHybridP
         all(>(zero(T)), saved.fields.ninv) &&
         all(>=(zero(T)), saved.fields.pe) || throw(
         ArgumentError(
-            "annular saved fields require finite matching arrays, positive density/reciprocal and nonnegative pressure",
+            "annular saved fields need finite matching arrays with n > 0, ninv > 0 and pe >= 0",
         ),
     )
     _tah_checkpoint_graph(saved, st, _tah_checkpoint_arrays(saved, populations))

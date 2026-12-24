@@ -62,11 +62,8 @@ function _CompositeCloudAxis(mesh, d, cloud, positions)
     cells, depth = mesh.nbase[d], _camr_depth(mesh)
     extent, width = _exact_rational(mesh.L[d]), _exact_rational(cloud.half_width)
     fine = extent / (cells << depth)
-    common = foldl(
-        _yee_common_denominator,
-        positions;
-        init = lcm(denominator(fine), denominator(width)),
-    )
+    common =
+        foldl(_yee_common_denominator, positions; init = lcm(denominator(fine), denominator(width)))
     power = trailing_zeros(common)
     cell, half_width = numerator(fine * common) << depth, numerator(width * common)
     slope = 6 * half_width^2
@@ -416,8 +413,7 @@ function _acc_particle_vectors(
     particle, none = _acc_condense(mesh, vertices, scale), _CompositeQ[]
     grounded || return (; particle, inside = none, tail = none, strata = none)
     total = sum(vertices; init = BigInt(0))
-    total == sum(strata) ||
-        throw(ArgumentError("composite physical strata lost total charge"))
+    total == sum(strata) || throw(ArgumentError("composite physical strata lost total charge"))
     total - sum(tails; init = BigInt(0)) == strata[(3^D+1)÷2] ||
         throw(ArgumentError("composite inside cloud charge differs from physical integral"))
     tail = _acc_condense(mesh, tails, scale)
@@ -514,8 +510,7 @@ function _acc_gather!(gather::_CompositeGather{D}, position::NTuple{D,Any}) wher
         end
         mpz.add!(mass, product)
     end
-    mass == clouds.unit ||
-        throw(ArgumentError("composite force cloud support lost unit mass"))
+    mass == clouds.unit || throw(ArgumentError("composite force cloud support lost unit mass"))
     return nothing
 end
 _acc_exact_field(gather::_CompositeGather{D}) where {D} =
