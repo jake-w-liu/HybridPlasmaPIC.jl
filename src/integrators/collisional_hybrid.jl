@@ -802,10 +802,9 @@ end
 function _collisional_hybrid_unmap!(ps::ParticleSet, work, offset, electric, magnetic, lag)
     n = nparticles(ps)
     mapped = !iszero(lag)
-    synchronous, carried = _zero_collisional_hybrid_work()
+    synchronous, carried = _ExactTripleSum(), _ExactTripleSum()
     changed = false
     factor = _validated_boris_factor(ps)
-    half_mass = _exact_rational(ps.m) / 2
     for p = 1:n
         old = (work[1][offset+p], work[2][offset+p], work[3][offset+p])
         after = _collisional_hybrid_velocity(ps, p)
@@ -828,16 +827,12 @@ function _collisional_hybrid_unmap!(ps::ParticleSet, work, offset, electric, mag
         isequal(before, after) && continue
         changed = true
         _particle_stored_zero(ps.weight[p]) && continue
-        coefficient = half_mass * _exact_rational(ps.weight[p])
-        change = coefficient * _collisional_empic_speed2_change(before, after)
-        synchronous += change
-        if mapped
-            carried += coefficient * _collisional_empic_speed2_change(old, next)
-        else
-            carried += change
-        end
+        _add_speed2_change!(synchronous, ps.weight[p], before, after)
+        mapped && _add_speed2_change!(carried, ps.weight[p], old, next)
     end
-    return (synchronous, carried), changed
+    half_mass = _exact_rational(ps.m) / 2
+    work = half_mass * _exact_rational(synchronous)
+    return (work, mapped ? half_mass * _exact_rational(carried) : work), changed
 end
 
 # One Coulomb half of duration `duration` in the frame of the integer-time
@@ -1093,9 +1088,12 @@ function _validate_electron_ion_binding(st::CollisionalHybridStepper)
         config.logarithm,
     )) do remember, backing, owned
         _register_checkpoint_configuration_owned!(remember, backing, owned, (;), st.inner)
+        # The exact numbers of the last receipt have types of their own.
+        receipt = something(st.thermal_report, (;))
+        plain = filter(x -> x isa AbstractArray && isbitstype(eltype(x)), collect(Any, receipt))
         _visit_checkpoint_objects(
             remember,
-            (st.transaction, st.workspace, st.rng, st.coulomb_log, st.thermal_report);
+            (st.transaction, st.workspace, st.rng, st.coulomb_log, plain);
             backing,
         )
     end

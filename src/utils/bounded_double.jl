@@ -23,16 +23,24 @@ const _BOUNDED_UNDECIDED = _BoundedDouble((1.0, 0.0), Inf)
 @inline _bounded(x::Union{Float16,Float32}) = _bounded(Float64(x))
 _bounded(x::Integer) = _bounded(_exact_rational(x))
 
-# The nearest double-double of a rational, with its exact error rounded up.
+# The leading 120 bits of a rational. The bound covers what two Float64 numbers do not hold.
 function _bounded(x::Rational{BigInt})
-    head = _from_exact(Float64, x)
-    _bounded_range(head) || return _BOUNDED_UNDECIDED
-    rest = x - _exact_rational(head)
-    low = _from_exact(Float64, rest)
-    isfinite(low) || return _BOUNDED_UNDECIDED
-    missing = abs(rest - _exact_rational(low))
-    error = iszero(missing) ? 0.0 : nextfloat(_from_exact(Float64, missing))
-    return _BoundedDouble((head, low), error)
+    iszero(x) && return _BOUNDED_ZERO
+    num, den = numerator(x), denominator(x)
+    iszero(den) && return _BOUNDED_UNDECIDED
+    bits(integer) = Int(Base.GMP.MPZ.sizeinbase(integer, 2))
+    power = bits(num) - bits(den) - 120
+    # The quotient lies between 2^119 and 2^121.
+    quotient, dropped = divrem(num << max(-power, 0), den << max(power, 0))
+    integer = quotient % Int128
+    head = Float64(integer)
+    rest = integer - Int128(head)
+    low = Float64(rest)
+    error = Float64(abs(rest - Int128(low)) + !iszero(dropped))
+    # In this range the three numbers keep all their digits.
+    scaled = ldexp(head, power)
+    _bounded_range(scaled) || return _BOUNDED_UNDECIDED
+    return _BoundedDouble((scaled, ldexp(low, power)), ldexp(error, power))
 end
 
 @inline function _bounded_result(value::_DoubleFloat64, propagated::Float64)

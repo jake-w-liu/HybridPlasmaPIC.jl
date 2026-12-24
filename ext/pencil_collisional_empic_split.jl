@@ -76,13 +76,24 @@ end
     return nothing
 end
 
-function _pencil_cem_velocity_budget(weighted_mass, before, after)
+# Exact sums over the markers of one population.
+_pencil_cem_velocity_sums() = (
+    energy = HybridPlasmaPIC._ExactTripleSum(),
+    momentum = ntuple(_ -> HybridPlasmaPIC._ExactProductSum(), Val(3)),
+)
+
+function _pencil_cem_add_velocity!(sums, weight, before, after)
+    HybridPlasmaPIC._add_speed2_change!(sums.energy, weight, before, after)
+    foreach(sums.momentum, before, after) do total, old, new
+        HybridPlasmaPIC._add_product!(total, weight, new)
+        HybridPlasmaPIC._add_product!(total, -weight, old)
+    end
+    return nothing
+end
+
+function _pencil_cem_velocity_budget(sums, mass)
     Q = HybridPlasmaPIC._exact_rational
-    return (
-        energy = weighted_mass * HybridPlasmaPIC._collisional_empic_speed2_change(before, after) /
-                 2,
-        momentum = map((a, b) -> weighted_mass * (Q(b) - Q(a)), before, after),
-    )
+    return (energy = mass * Q(sums.energy) / 2, momentum = map(x -> mass * Q(x), sums.momentum))
 end
 
 function _pencil_cem_prepare_half!(particles, participants, gathers, lag::T) where {T}
@@ -111,13 +122,12 @@ function _pencil_cem_prepare_half!(particles, participants, gathers, lag::T) whe
 end
 
 function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried, synchronous)
-    Q = HybridPlasmaPIC._exact_rational
     synced_work = stored_work = _pencil_cem_zero_budget()
     for (k, j) in enumerate(participants)
         ps = particles[j]
         fields = gathers === nothing ? nothing : (gathers[1][k], gathers[2][k])
         factor = HybridPlasmaPIC._validated_boris_factor(ps)
-        mass = Q(ps.m)
+        synced, stored = _pencil_cem_velocity_sums(), _pencil_cem_velocity_sums()
         for p in eachindex(ps.weight)
             old = carried[k][p]
             before = synchronous[k][p]
@@ -130,19 +140,15 @@ function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried
                     _pencil_cem_endpoint_kick(after, fields, p, factor, -lag)
                 _pencil_cem_store_velocity!(ps, p, next)
                 iszero(ps.weight[p]) && continue
-                weighted_mass = mass * Q(ps.weight[p])
-                synced_work = _pencil_cem_budget_add(
-                    synced_work,
-                    _pencil_cem_velocity_budget(weighted_mass, before, after),
-                )
-                if fields !== nothing
-                    stored_work = _pencil_cem_budget_add(
-                        stored_work,
-                        _pencil_cem_velocity_budget(weighted_mass, old, next),
-                    )
-                end
+                _pencil_cem_add_velocity!(synced, ps.weight[p], before, after)
+                fields === nothing || _pencil_cem_add_velocity!(stored, ps.weight[p], old, next)
             end
         end
+        mass = HybridPlasmaPIC._exact_rational(ps.m)
+        synced_work =
+            _pencil_cem_budget_add(synced_work, _pencil_cem_velocity_budget(synced, mass))
+        stored_work =
+            _pencil_cem_budget_add(stored_work, _pencil_cem_velocity_budget(stored, mass))
     end
     return (synchronous = synced_work, carried = gathers === nothing ? synced_work : stored_work)
 end

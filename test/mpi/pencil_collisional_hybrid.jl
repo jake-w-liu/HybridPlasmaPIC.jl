@@ -123,6 +123,7 @@ const RUNS = (
     @test d.kinetic ≈ kinetic_energy(species) rtol = 1024eps()
     @test d.collision_stream == (; policy, seed = SEED, epoch)
     @test d.split_policy == split
+    @test haskey(d, :collision_time_before) == variable
     variable && @test (d.collision_time_before, d.collision_last_duration) == intervals[1:2]
     split === SYNCHRONOUS && @test d.collision_work == work(model, model.species)
 
@@ -233,6 +234,7 @@ end
     check_inputs(
         on_rank(1, "requires its fixed dt") => () -> advance!(model, faulty(0.05, CAP)),
         "requires split=:coulomb_field_coulomb" => () -> work(model, model.species),
+        "particle sets and q/m are fixed" => () -> work(model, share(crowd())),
         "particle sets and q/m are fixed" => () -> init!(model, share(crowd())),
     )
     @test advance!(model, 0) === model
@@ -240,17 +242,26 @@ end
 
     start_inner!(m) = init!(m.inner, m.species)
     step_inner!(m) = step!(m.inner, m.species, CAP; NB = 3)
-    late!(m) = m.inner.step[] = m.source_count = typemax(UInt32)
+    late!(m; steps = 0) = m.inner.step[] = m.source_count = typemax(UInt32) - steps
+    differ!(m) = m.source_time_before = faulty(CAP / 2, m.source_time_before)
     for (message, damaged, damage!) in (
         ("initialize distributed collisional hybrid", colliding(share(crowd())), start_inner!),
         ("source phase differs from its clock", started(), step_inner!),
         ("source step must lie in", started(; collision_stream = PHILOX), late!),
+        (
+            on_rank(1, "configuration differs"),
+            started(; step_policy = :variable),
+            differ!,
+        ),
     )
         damage!(damaged)
         held = state(damaged)
         @test_throws message advance!(damaged)
         @test isempty(differences(state(damaged), held))
     end
+    last_step = started(; collision_stream = PHILOX)
+    late!(last_step; steps = 1)
+    @test advance!(last_step) === last_step
 
     grid = pencils(; process_grid = SLICES)
     target = colliding(without_particles(crowd()); grid, split = SYNCHRONOUS)

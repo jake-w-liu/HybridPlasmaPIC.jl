@@ -277,9 +277,13 @@ function _electron_ion_stats(ps, bins, cell, sums, velocity = ps.v)
     mass, total = _exact_rational(ps.m), _exact_rational(weight)
     flow = map(_exact_rational, products)
     momentum = map(x -> mass * x, flow)
-    mean = iszero(total) ? (zero(Q), zero(Q), zero(Q)) : map(x -> x / total, flow)
-    kinetic = mass * _exact_rational(square) / 2
-    thermal = kinetic - sum(map(*, momentum, mean)) / 2
+    squares = _exact_rational(square)
+    kinetic = mass * squares / 2
+    mean, thermal = if iszero(total)
+        (zero(Q), zero(Q), zero(Q)), zero(Q)
+    else
+        map(x -> x / total, flow), mass * (squares * total - sum(abs2, flow)) / 2total
+    end
     thermal >= 0 || throw(ArgumentError("electron-ion thermal energy must be nonnegative"))
     count = length(markers)
     return (; weight = total, mean, kinetic, momentum, thermal, capacity = 3total / 2, count)
@@ -321,9 +325,8 @@ function _electron_ion_targets(Ce, Te, statistics, beta)
     for a in eachindex(statistics)
         s = statistics[a]
         iszero(s.weight) && continue
-        alpha = s.capacity * beta[a][2]
-        numerator += alpha * s.thermal / s.capacity
-        denominator += alpha
+        numerator += beta[a][2] * s.thermal
+        denominator += beta[a][2] * s.capacity
     end
     electron_temperature = numerator / denominator
     targets = _ElectronIonQ[
@@ -359,7 +362,8 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
             kinetic_bound = zero(Q),
         )
     end
-    seed_mean, seed_energy = old.mean, old.thermal
+    # The new velocity is shift + scale * seed.
+    seeds, seed_mean, seed_energy = source_velocity, old.mean, old.thermal
     if iszero(seed_energy)
         old.count >= 2 ||
             throw(ArgumentError("a single positive marker cannot receive momentum-preserving heat"))
@@ -369,7 +373,7 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
             bins.velocity[c][p] = draw
         end
         drawn = _electron_ion_stats(ps, bins, cell, sums, bins.velocity)
-        seed_mean, seed_energy = drawn.mean, drawn.thermal
+        seeds, seed_mean, seed_energy = bins.velocity, drawn.mean, drawn.thermal
         seed_energy > 0 ||
             throw(ArgumentError("electron-ion cold seed has zero weighted thermal energy"))
     end
@@ -377,12 +381,11 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
     u = BigInt(1) // (BigInt(1) << precision(T))
     abs(scale^2 * seed_energy - target) <= (2u + u^2) * target ||
         throw(ArgumentError("electron-ion scale accuracy is unresolved"))
-    # The new velocity is shift + scale * seed. Its rounding error is at most half a spacing r, so
-    # that the momentum is off by at most Σ m w r/2 and the energy by Σ m w (|v| r/2 + r²/8).
-    # The signed sums give the exact |v|, because rounding keeps the sign of v.
-    shift = map((mean, centre) -> _PreparedRational(mean - scale * centre), old.mean, seed_mean)
+    # The rounding error of a velocity v is at most half a spacing r, so that the momentum is off by
+    # at most Σ m w r/2 and the energy by Σ m w (|v| r/2 + r²/8). The signed sums give the exact
+    # |v|, because rounding keeps the sign of v.
+    shift = map((mean, drift) -> _PreparedRational(mean - scale * drift), old.mean, seed_mean)
     factor, nearest = _PreparedRational(scale), _boris_accuracy_mode()
-    seeds = iszero(old.thermal) ? bins.velocity : source_velocity
     (; products, signed, paired, square) = sums
     foreach(_reset_product_sum!, (products..., signed..., paired..., square))
     for p in _electron_ion_markers(bins, cell)
@@ -403,11 +406,12 @@ function _electron_ion_publish!(bins, ps, cell, old, target, rng, sums, source_v
     end
     mass = _exact_rational(ps.m)
     momentum_bound = map(x -> mass * _exact_rational(x) / 2, products)
-    speeds = map(shift, signed, paired) do constant, one_factor, two_factors
-        constant.exact * _exact_rational(one_factor) + scale * _exact_rational(two_factors)
-    end
-    kinetic_bound = mass * (sum(speeds) / 2 + _exact_rational(square) / 8)
-    frame_energy = mass * old.weight * sum(x -> x * x, old.mean) / 2 + scale^2 * seed_energy
+    speeds =
+        sum(map((constant, total) -> constant.exact * _exact_rational(total), shift, signed)) +
+        scale * sum(_exact_rational, paired)
+    kinetic_bound = mass * (speeds / 2 + _exact_rational(square) / 8)
+    # The first difference is the energy of the mean motion.
+    frame_energy = old.kinetic - old.thermal + scale^2 * seed_energy
     return (; scale, seed_energy, frame_energy, momentum_bound, kinetic_bound)
 end
 

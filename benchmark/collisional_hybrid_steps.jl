@@ -90,13 +90,17 @@ function measure(mode)
     )
 end
 
-# A number that changes with any bit of the state and of the last receipt, after three steps on 4 by
-# 4 cells. The time of a step and the time to check its receipt, per marker, belong to the same case.
+# A number that changes with any bit of the state and of the last receipt or exact collision work,
+# after three steps on 4 by 4 cells. The times of a step and of this report belong to the same case.
 function observe(mode, T)
     st, species = build(mode; cells = 4, T)
     init!(st, species)
     foreach(_ -> step!(st, species, DT), 1:3)
-    diagnose() = exchanges(mode) ? electron_ion_exchange_diagnostics(st, species) : nothing
+    function diagnose()
+        exchanges(mode) && return electron_ion_exchange_diagnostics(st, species)
+        mode === :two_sided || return nothing
+        return HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)
+    end
     receipt = diagnose()
     (; pe, B, E) = (MODES[mode][2] === nothing ? st : st.inner).fields
     arrays = (pe, B..., E..., (v for ps in species for v in ps.v)...)
@@ -113,7 +117,7 @@ function compare(checkout)
         map(split, readlines(addenv(script, "JULIA_PROJECT" => root)))
     end
     println("Microseconds per marker, before and after")
-    println(rpad("mode", 13), rpad("type", 8), "        step             receipt")
+    println(rpad("mode", 13), rpad("type", 8), "        step              report")
     same = map(before, after) do old, new
         values = (old[4], new[4], old[5], new[5])
         println(rpad(new[1], 13), rpad(new[2], 8), join(map(x -> lpad(x, 10), values)))

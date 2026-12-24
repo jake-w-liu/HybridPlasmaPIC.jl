@@ -679,14 +679,14 @@ function _collisional_empic_phase_push!(
     return nothing
 end
 
-function _collisional_empic_speed2_change(before, after)
-    change = big(0) // big(1)
+# Add the change of weight * |v|^2 between two stored velocities to an exact sum.
+@inline function _add_speed2_change!(total::_ExactTripleSum, weight, before, after)
     for (old, new) in zip(before, after)
         old == new && continue
-        x, y = _exact_rational(old), _exact_rational(new)
-        change += (y - x) * (y + x)
+        _add_product!(total, weight, new, new)
+        _add_product!(total, -weight, old, old)
     end
-    return change
+    return nothing
 end
 
 function _collisional_empic_gather_endpoint!(
@@ -780,11 +780,12 @@ function _collisional_empic_at_integer!(
     _collisional_empic_scatter!(st, work.staged, h)
     _collisional_empic_require_fixed_rows(st, work)
     synchronous, stored = _zero_collisional_empic_work()
+    changes = (_ExactTripleSum(), _ExactTripleSum())
     for (i, ps) in enumerate(work.staged)
         iszero(counts[i]) && continue
         lag = lags[i]
         factor = _validated_boris_factor(ps)
-        half_mass = _exact_rational(ps.m) / 2
+        foreach(_reset_product_sum!, changes)
         use_fields = false
         for p in eachindex(ps.weight)
             old = carried[i][p]
@@ -804,18 +805,18 @@ function _collisional_empic_at_integer!(
                     next = _collisional_empic_gathered_kick(stage, b, p, factor, -lag)
                 end
                 if !_particle_stored_zero(ps.weight[p])
-                    coefficient = half_mass * _exact_rational(ps.weight[p])
-                    change = coefficient * _collisional_empic_speed2_change(a, b)
-                    synchronous += change
-                    stored +=
-                        iszero(lag) ? change :
-                        coefficient * _collisional_empic_speed2_change(old, next)
+                    _add_speed2_change!(changes[1], ps.weight[p], a, b)
+                    iszero(lag) || _add_speed2_change!(changes[2], ps.weight[p], old, next)
                 end
             end
             for d = 1:3
                 ps.v[d][p] = next[d]
             end
         end
+        half_mass = _exact_rational(ps.m) / 2
+        change = half_mass * _exact_rational(changes[1])
+        synchronous += change
+        stored += iszero(lag) ? change : half_mass * _exact_rational(changes[2])
     end
     return (synchronous, stored)
 end

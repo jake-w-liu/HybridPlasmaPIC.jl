@@ -635,8 +635,12 @@ end
     Clong === Int64 ? Base.GMP.MPZ.mul_si!(x, a, b) : Base.GMP.MPZ.mul!(x, a, BigInt(b))
 
 function _exact_rational(total::_DyadicSum)
-    total.power >= 0 && return Rational{BigInt}(total.integer << total.power)
-    return total.integer // (BigInt(1) << -total.power)
+    iszero(total.integer) && return zero(Rational{BigInt})
+    # Without its factors of two the integer has no common divisor with the denominator.
+    twos = trailing_zeros(total.integer)
+    integer, power = total.integer >> twos, total.power + twos
+    power >= 0 && return Rational{BigInt}(integer << power)
+    return Base.unsafe_rational(BigInt, integer, BigInt(1) << -power)
 end
 
 # Exact signed sum of products of two stored binary values in fixed storage. Limb k
@@ -758,8 +762,10 @@ end
     return nothing
 end
 
-_exact_rational(total::_ExactTripleSum) =
-    _exact_rational(total.products) + _exact_rational(total.rest)
+function _exact_rational(total::_ExactTripleSum)
+    products = _exact_rational(total.products)
+    return iszero(total.rest.integer) ? products : products + _exact_rational(total.rest)
+end
 
 function _exact_rational(total::_ExactProductSum)
     first_limb, last_limb = findfirst(!iszero, total.limbs), findlast(!iszero, total.limbs)
