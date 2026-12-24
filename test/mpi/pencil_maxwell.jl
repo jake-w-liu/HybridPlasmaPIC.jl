@@ -162,6 +162,16 @@ has_marks(model) = is_marked(components(model)) && (model.time[], model.step[]) 
         @test load!(sliced; repartition = true) === sliced
         @test has_marks(sliced)
     end
+    # A model that has not started can be saved too, but only if its clock agrees on all ranks.
+    in_directory() do directory
+        unmoved, uneven = wave(), wave()
+        RANK == 1 && (uneven.time[] = 1)
+        differs = on_rank(1, "configuration differs")
+        @test_throws differs save_mpi_checkpoint(directory, uneven)
+        save_mpi_checkpoint(directory, unmoved)
+        model = load_mpi_checkpoint!(marked_model(GRID), directory)
+        @test isempty(differences(state(model), state(unmoved)))
+    end
     in_directory() do directory
         on_two_ranks() do comm
             model = marked_model(distributed_fourier_grid(N, LENGTHS; comm))
