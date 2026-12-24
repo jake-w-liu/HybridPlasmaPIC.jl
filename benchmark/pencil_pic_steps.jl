@@ -1,0 +1,64 @@
+# Time and memory of a step of the distributed electrostatic and electromagnetic particle models on
+# 1, 2, 4, ... ranks of one machine, with the serial models for comparison.
+#
+#   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_pic_steps.jl [CELLS]
+#
+# CELLS is the number of cells along each axis. Each row gives the time of the slowest rank and its
+# allocated bytes. `most` is the largest number of particles on a rank, relative to the mean. Times
+# are observations without a gate.
+using HybridPlasmaPIC, PencilArrays, PencilFFTs
+using Random: Xoshiro
+include("pencil_ranks.jl")
+
+const CELLS = isempty(ARGS) ? 32 : parse(Int, only(ARGS))
+const N, LENGTHS = (CELLS, CELLS, CELLS), (8.0, 8.0, 8.0)
+const PER_CELL, SAMPLES, STEP = 8, 5, 1 / 64
+const COUNT = PER_CELL * prod(N)
+
+# The same thermal electrons on every rank, of which each rank keeps its part.
+function electrons(comm)
+    rng, ps = Xoshiro(1), ParticleSet{3,Float64}(COUNT; q = -1.0, m = 1.0)
+    foreach(x -> x .= 8 .* rand(rng, COUNT), ps.x)
+    foreach(v -> v .= randn(rng, COUNT) ./ 4, ps.v)
+    ps.weight .= prod(LENGTHS) / COUNT
+    keep = (MPI.Comm_rank(comm)+1):MPI.Comm_size(comm):COUNT
+    return [HybridPlasmaPIC._subset_particles(ps, keep)]
+end
+
+# The started models with their steps. A uniform charge makes up for the electrons.
+function start(electrostatic, electromagnetic, grid, species; options...)
+    options = (; neutrality = :neutralize, options...)
+    return (
+        electrostatic = (
+            init_espic!(electrostatic(grid, species[1]; options...), species[1]),
+            step_espic!,
+        ),
+        electromagnetic = (
+            init_empic!(electromagnetic(grid, species[2]; c = 4.0, options...), species[2]),
+            step_empic!,
+        ),
+    )
+end
+
+function measure(ranks, models, species, comm)
+    for ((name, (model, advance!)), own) in zip(pairs(models), species)
+        sample = observe(() -> advance!(model, own, STEP), comm; samples = SAMPLES)
+        most = MPI.Allreduce(nparticles(only(own)), max, comm) * MPI.Comm_size(comm) / COUNT
+        us = 1e3 * sample.ms / COUNT
+        show_row(comm; name, ranks, cells = CELLS, particles = COUNT, sample..., us, most)
+    end
+    return nothing
+end
+
+MPI.Init()
+for_rank_counts() do comm
+    ranks, species = MPI.Comm_size(comm), [electrons(comm) for _ = 1:2]
+    if ranks == 1
+        own = deepcopy(species)
+        models = start(ElectrostaticPIC, EMPIC, FourierGrid(N, LENGTHS), own)
+        measure(:serial, models, own, comm)
+    end
+    grid, divided = distributed_fourier_grid(N, LENGTHS; comm), (; grid_dc = :project)
+    models = start(distributed_electrostatic_pic, distributed_empic, grid, species; divided...)
+    measure(ranks, models, species, comm)
+end
