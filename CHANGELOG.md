@@ -936,8 +936,11 @@ records which capabilities have test and CI evidence, and the
   conduction now starts from temperature differences that are rounded once, so results differ in
   the last digits, and checkpoints with the earlier `conduction_preparation` are refused.
 - Models that round each formula once are faster, because they use exact fractions only where a
-  rounding is uncertain. A step of the implicit hybrid is 25 times faster. A step of the
-  distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the electrons.
+  rounding is uncertain. A step of the implicit hybrid is 25 times faster. Its preconditioners
+  `:hall` and `:hall_advection` now follow the fields of every cell, which saves a half to three
+  quarters of the linear iterations. Checkpoints with the earlier preconditioners are refused. A
+  step of the distributed hybrid is 4 to 50 times faster with evolving pressure, depending on the
+  electrons.
   The hybrid model of the solid torus is about 100 times faster and its electrostatic model
   14 times. Slab gyrokinetics is 6 times faster because its gather no longer allocates memory for
   each marker. The quasineutral inertial hybrid is 6 times faster, the toroidal guiding centre

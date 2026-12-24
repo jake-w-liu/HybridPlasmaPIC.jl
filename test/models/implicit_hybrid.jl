@@ -150,7 +150,6 @@ end
         fast = check_step(plasma(ISOTHERMAL; preconditioner = :hall)..., STEP)
         # The preconditioner has to save a factor of 8.
         @test 8 * fast.linear_iterations <= slow.linear_iterations
-        @test 6 * fast.linear_iterations <= slow.linear_iterations
         @test fast.linear_iterations <= 24
     end
     @testset "heated electrons" begin

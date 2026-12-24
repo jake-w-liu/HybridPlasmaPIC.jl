@@ -312,13 +312,32 @@ apparent convergence the residual is rebuilt from the old state and final
 unknowns before endpoint moments and the report are formed. There is no
 hidden timestep retry.
 
-**`:hall`** right-preconditions the magnetic block with a frozen homogeneous
-Hall operator built from the cell means of the old `B` and `n`. For odd
-Fourier wavevector `k`, the midpoint Jacobian is `I - [t×]` with
+**`:hall`** and **`:hall_advection`** solve the magnetic rows of the linear
+equations for fixed ion orbits. A change `b` of the new magnetic field then
+changes the current at the midpoint by `curl(b)/2`, and its rows are
+
+```text
+b + curl(b × w + curl(b) × g + r*curl(b))
+w = (h/2)*u_e,   g = (h/2)*B/n,   r = (h/2)*η
+```
+
+The electron velocity `u_e`, `B` and `n` belong to the midpoint of the last
+Newton iterate and differ from cell to cell. An inner GMRES of at most 8 steps
+solves these rows and stops at a tenth of their residual. Each of its steps needs
+only transforms, while a product with the whole Jacobian moves every particle.
+This inverse is an iteration and no fixed matrix, so the outer GMRES keeps the
+preconditioned field rows of every basis vector
+([Saad 1993](https://doi.org/10.1137/0914028)).
+
+The inner iteration is itself preconditioned with the exact inverse for uniform
+coefficients. The two choices differ only there and in the pressure row.
+
+`:hall` uses the Hall term with the cell means of the old `B` and `n`. For odd
+Fourier wavevector `k`, its matrix is `I - [t×]` with
 `t = (dt/(2*nbar))*(Bbar·k)*k`, inverted as `(I + [t×] + t*t')/(1 + t·t)`.
 `t` is capped at `inv(sqrt(eps(T)))`.
 
-**`:hall_advection`** rebuilds the cell means `Bbar`, `nbar`, `Ubar` at each
+`:hall_advection` rebuilds the cell means `Bbar`, `nbar`, `Ubar` at each
 Newton base. With `u = (h/2)*Ubar`, `a = u·k`,
 `t = (h/(2*nbar))*(Bbar·k)*k`:
 
@@ -342,8 +361,12 @@ classical envelope before saturation. For Spitzer transport the solver scales
 it using the maximum exact temperature at the accepted Newton base.
 The mean mode and particle directions pass through
 unchanged. Acceptance still uses the unpreconditioned physical residual.
-Neither preconditioner models particle orbit response or inhomogeneous
-coefficients.
+Neither preconditioner models the response of the particle orbits, and the
+pressure row keeps uniform coefficients.
+
+[`implicit_hybrid_steps.jl`](../benchmark/implicit_hybrid_steps.jl) compares single steps with those
+of an earlier revision. The solution of the rows with varying coefficients
+[saved a half to three quarters of the products](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51502015284) in waves and fronts of finite size.
 
 **`:boris_chain`** applies when `subcycles > 1`. At each accepted Newton
 base it freezes the magnetic field gathered on each particle's substep
@@ -378,16 +401,16 @@ exceptions propagate.
 [`implicit_time_to_error.jl`](../benchmark/implicit_time_to_error.jl) runs waves of the length
 of the box with the implicit model and with its explicit partner, and compares both with a
 much finer explicit run. Without particle noise the implicit steps have
-[the orders 1.95 to 2.00](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51398092866). With warm ions the errors stop near 6e-5, where the
+[the orders 1.95 to 2.00](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51504468637). With warm ions the errors stop near 6e-5, where the
 noise of the ions excites the shortest waves, whose phase no long step follows. These are the
-times in seconds of [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51395581843) on one thread:
+times in seconds of [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51504468637) on one thread:
 
 | Relative error below | 0.1 | 0.01 | 0.001 |
 |---|---:|---:|---:|
-| explicit | 0.017 | 0.019 | 0.023 |
-| implicit, `:hall_advection` | 0.23 | 0.82 | 1.49 |
-| the same with `nonlinear_rtol = 1e-5` | 0.18 | 0.60 | 0.87 |
-| implicit, `:identity` | 5.96 | 5.96 | 6.01 |
+| explicit | 0.020 | 0.023 | 0.028 |
+| implicit, `:hall_advection` | 0.15 | 0.35 | 0.65 |
+| the same with `nonlinear_rtol = 1e-5` | 0.12 | 0.30 | 0.46 |
+| implicit, `:identity` | 6.72 | 6.72 | 6.79 |
 
 For these waves the explicit model is therefore faster at every error, because it divides
 only the step of the magnetic field. The preconditioner is needed at every step size.
@@ -598,6 +621,8 @@ The maximum oblique Nyquist pressure error over eight steps was
   energy limit of the heating, the recommended step and the schema numbers.
 - `test/models/implicit_hybrid_solver.jl` applies each preconditioner and then the
   solver's own Jacobian to changes of a uniform plasma, which must return unchanged.
+  In a plasma whose density, flow and field vary, at most a tenth of a change of the
+  magnetic field may be left.
   It also covers failed solves, shortened probes, restarts, damaged checkpoints and
   refused arguments.
 
@@ -621,5 +646,5 @@ CPU process.
 | G6 persistence | not applicable | pass | Restarts continue every closure with the same bits, and damaged files are refused. The solver keeps no state between steps. |
 | G7 compiler and CI | pending | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | not applicable | not applicable | These models are serial. |
-| G9 resources and review | pass | pass | The [times to a given error](#time-to-a-given-error) and IMPLICIT-COST-001 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md). One requirement of the tests is unmet: the Hall preconditioner saves a factor of 6 instead of 8 in linear iterations on a mesh of 15 nodes. |
+| G9 resources and review | pass | pass | The [times to a given error](#time-to-a-given-error) and IMPLICIT-COST-001, -003 and -004 in the [cost record](DEEP_DEBUG_TRACKER.md). |
 | G10 documentation | pass | pass | This guide, the guide of the shock step, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
