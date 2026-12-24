@@ -144,9 +144,12 @@ velocities after the inverse map. With equal weights the synchronous values
 vanish to pair roundoff; the carried values differ by the frozen-field work of
 the maps.
 
-No order claim is made. The Takizuka–Abe kernel is weakly first order in
-`nu*h`, so any gain over the Lie split can appear only where field rotation
-dominates (`Omega*h >> nu*h`).
+No order is claimed. The variance of the scattering angle is proportional to
+`h/g^3`, so pairs with a small relative velocity `g` scatter by large angles in
+a step of any length `h`. [Bobylev and Potapenko (2013)](https://www.osti.gov/biblio/22230777)
+prove for this law and similar ones only that the error falls at least like
+`sqrt(h)`. A gain over the Lie split can therefore appear only where field
+rotation dominates (`Omega*h >> nu*h`).
 
 ## Example and restart
 

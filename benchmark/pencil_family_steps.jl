@@ -7,7 +7,10 @@
 # checkpoint, its restart, the diagnostics and a new start. The last two models have no new start in
 # place. The names of the splits tell where the collisions act. Times are observations without a
 # gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the models without collisions.
-using HybridPlasmaPIC, PencilArrays, PencilFFTs
+#
+# The arguments `profile NAME SPLIT` show instead where the steps of one of the models with
+# collisions spend their time on the first rank, while all ranks share the model.
+using HybridPlasmaPIC, PencilArrays, PencilFFTs, Profile
 using Random: Xoshiro
 include("pencil_ranks.jl")
 
@@ -125,11 +128,31 @@ function measure_other(name, model, advance!, diagnose, comm)
     return nothing
 end
 
+# Every rank takes the same number of steps, because each step needs all of them.
+function profile(name, split, comm; steps = 100)
+    build = only(build for (family, build, splits) in FAMILIES if family == name && split in splits)
+    model, _ = build(comm, split)
+    init!(model, model.species)
+    advance!() = foreach(_ -> step!(model, model.species, STEP), 1:steps)
+    step!(model, model.species, STEP)
+    MPI.Comm_rank(comm) == 0 || return advance!()
+    Profile.init(; n = 10^7, delay = 0.002)
+    Profile.@profile advance!()
+    Profile.print(; format = :flat, sortedby = :count, mincount = 100, noisefloor = 2)
+    return nothing
+end
+
 MPI.Init()
-for_rank_counts() do comm
-    for (name, build, splits) in FAMILIES, split in splits
-        measure(name, split, build, comm)
+if isempty(ARGS)
+    for_rank_counts() do comm
+        for (name, build, splits) in FAMILIES, split in splits
+            measure(name, split, build, comm)
+        end
+        measure_walls(comm)
+        measure_vacuum(comm)
     end
-    measure_walls(comm)
-    measure_vacuum(comm)
+elseif length(ARGS) == 3 && ARGS[1] == "profile"
+    profile(Symbol(ARGS[2]), Symbol(ARGS[3]), MPI.COMM_WORLD)
+else
+    error("Usage: pencil_family_steps.jl [profile NAME SPLIT]")
 end
