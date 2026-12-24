@@ -300,8 +300,7 @@ end
         "counts, charges and masses are fixed" => (st, species) -> species[1].q = 3,
         "collisional field" => (st, species) -> st.inner.fields.E[1][2] = NaN,
         "floor count must be nonnegative" => (st, species) -> st.inner.fields.floor_count[] = -1,
-        "must have independent storage" =>
-            (st, species) -> st.inner.fields.n = st.inner.fields.pe,
+        "must have independent storage" => (st, species) -> st.inner.fields.n = st.inner.fields.pe,
     )
         st, species = started(:fixed)
         change!(st, species)

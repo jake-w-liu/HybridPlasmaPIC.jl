@@ -144,10 +144,8 @@ function _pencil_cem_finish_half!(particles, participants, gathers, lag, carried
             end
         end
         mass = HybridPlasmaPIC._exact_rational(ps.m)
-        synced_work =
-            _pencil_cem_budget_add(synced_work, _pencil_cem_velocity_budget(synced, mass))
-        stored_work =
-            _pencil_cem_budget_add(stored_work, _pencil_cem_velocity_budget(stored, mass))
+        synced_work = _pencil_cem_budget_add(synced_work, _pencil_cem_velocity_budget(synced, mass))
+        stored_work = _pencil_cem_budget_add(stored_work, _pencil_cem_velocity_budget(stored, mass))
     end
     return (synchronous = synced_work, carried = gathers === nothing ? synced_work : stored_work)
 end

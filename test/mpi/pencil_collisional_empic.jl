@@ -286,8 +286,7 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
     check_manifest(
         model,
         "latest fast clock does not replay" => merged(; source_previous_time = 1 / 32),
-        "invalid subcycled collisional EMPIC opening clock" =>
-            merged(; source_previous_time = 0.0),
+        "invalid subcycled collisional EMPIC opening clock" => merged(; source_previous_time = 0.0),
         "cannot tile with this subcycle count" => after(1 / 16),
         "first EMPIC interval was not representable" => after(Q(LONG / 2) + 3 * Q(2.0^-60)),
         "first EMPIC fast clock does not replay" => after(LONG / 4),

@@ -248,11 +248,7 @@ end
         ("initialize distributed collisional hybrid", colliding(share(crowd())), start_inner!),
         ("source phase differs from its clock", started(), step_inner!),
         ("source step must lie in", started(; collision_stream = PHILOX), late!),
-        (
-            on_rank(1, "configuration differs"),
-            started(; step_policy = :variable),
-            differ!,
-        ),
+        (on_rank(1, "configuration differs"), started(; step_policy = :variable), differ!),
     )
         damage!(damaged)
         held = state(damaged)
