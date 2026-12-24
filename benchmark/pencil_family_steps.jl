@@ -4,9 +4,11 @@
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_family_steps.jl
 #
 # Each row gives the time of a step on the slowest rank, its allocated bytes and the times of a
-# checkpoint, its restart, the diagnostics and a new start. The last two models have no new start in
-# place. The names of the splits tell where the collisions act. Times are observations without a
-# gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the models without collisions.
+# checkpoint, its restart, the diagnostics and a new start. `error` is the largest difference of a
+# field from the run on one rank after all steps, relative to the largest value of that field. The
+# last two models have no new start in place. The names of the splits tell where the collisions act.
+# Times are observations without a gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the
+# models without collisions.
 #
 # The argument `streams` compares instead a step with each of the two generators of random numbers.
 #
@@ -71,11 +73,28 @@ const FAMILIES = (
     (:electromagnetic, electromagnetic, (:field_then_coulomb, :coulomb_field_coulomb)),
     (:hybrid, hybrid, (:field_then_coulomb, :coulomb_field_coulomb)),
 )
+# The fields that each model carries, as groups with one unit.
+fields(name, inner) =
+    name == :electrostatic ? (inner.E,) :
+    name == :electromagnetic ? (inner.E, inner.B) :
+    (inner.fields.B, inner.fields.E, (inner.fields.n,), (inner.fields.pe,))
+
+# The first rank keeps the fields of the runs on one rank after all steps.
+const EXPECTED = Dict{Tuple{Symbol,Symbol},Any}()
+function field_error(name, split, vectors, comm)
+    if MPI.Comm_size(comm) == 1
+        EXPECTED[name, split] =
+            map(vector -> map(a -> Array(PencilArrays.global_view(a)), vector), vectors)
+    end
+    expected = MPI.bcast(get(EXPECTED, (name, split), nothing), comm)
+    return maximum(map((whole, part) -> relative_error(whole, part, comm), expected, vectors))
+end
 
 function measure(name, split, build, comm)
     model, diagnose = build(comm, split)
     init!(model, model.species)
     sample = observe(() -> step!(model, model.species, STEP), comm; samples = SAMPLES)
+    error = field_error(name, split, fields(name, model.inner), comm)
     service = observe_service(
         directory -> save_mpi_checkpoint(directory, model),
         directory -> load_mpi_checkpoint!(model, directory),
@@ -84,7 +103,7 @@ function measure(name, split, build, comm)
         comm;
         samples = SAMPLES,
     )
-    show_row(comm; name, split, ranks = MPI.Comm_size(comm), sample..., service...)
+    show_row(comm; name, split, ranks = MPI.Comm_size(comm), sample..., error, service...)
     return nothing
 end
 
@@ -122,7 +141,9 @@ function measure_walls(comm)
         field_rtol = 1e-6,
         pressure_rtol = 1e-4,
     )
-    measure_other(:walls, sim, () -> step!(sim, STEP), () -> mixed_hall_pic_state(sim), comm)
+    state() = mixed_hall_pic_state(sim)
+    vectors() = (state().fields.B, (state().fields.n,), (state().fields.pe,))
+    measure_other(:walls, sim, () -> step!(sim, STEP), state, vectors, comm)
     return nothing
 end
 
@@ -134,12 +155,15 @@ function measure_vacuum(comm)
         electric[I] = cospi(2 * (I[2] - 1) / N[2])
     end
     advance!() = step_maxwell!(model, STEP)
-    measure_other(:vacuum, model, advance!, () -> distributed_maxwell_diagnostics(model), comm)
+    vectors() = (model.fields.E, model.fields.B)
+    diagnose() = distributed_maxwell_diagnostics(model)
+    measure_other(:vacuum, model, advance!, diagnose, vectors, comm)
     return nothing
 end
 
-function measure_other(name, model, advance!, diagnose, comm)
+function measure_other(name, model, advance!, diagnose, vectors, comm)
     sample = observe(advance!, comm; samples = SAMPLES)
+    error = field_error(name, :none, vectors(), comm)
     service = observe_service(
         directory -> save_mpi_checkpoint(directory, model),
         directory -> load_mpi_checkpoint!(model, directory),
@@ -149,7 +173,7 @@ function measure_other(name, model, advance!, diagnose, comm)
         samples = SAMPLES,
     )
     ranks = MPI.Comm_size(comm)
-    show_row(comm; name, split = :none, ranks, sample..., Base.front(service)...)
+    show_row(comm; name, split = :none, ranks, sample..., error, Base.front(service)...)
     return nothing
 end
 
