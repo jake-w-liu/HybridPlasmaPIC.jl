@@ -93,6 +93,33 @@ end
     check_inputs("GMRES workspace dimensions differ" => () -> H._validate_gmres_layout(solver, n))
 end
 
+# A preconditioner that is another matrix for each vector in the last rows.
+struct Changing
+    fixed::Diagonal{Float64,Vector{Float64}}
+    calls::Base.RefValue{Int}
+end
+function LinearAlgebra.mul!(out::Vector, N::Changing, x::Vector)
+    N.calls[] += 1
+    mul!(out, N.fixed, x)
+    out[13:20] .*= 1 + 1 / N.calls[]
+    return out
+end
+
+@testset "The last rows of a preconditioner may change" begin
+    n = 20
+    A, x = drifting(Float64, n), chosen(Float64, n)
+    b, N = A * x, Changing(Diagonal(1 .+ (1:n) ./ n), Ref(0))
+    solver = H._RestartedGMRES(Float64, n, 7; right_preconditioned = true, variable_rows = 8)
+    y = H._gmres!(solver, A, b; N, atol = 1e-10, itmax = 1000)
+    @test norm(b - A * y) <= 2e-10
+    @test solver.iterations > 7
+    layout(rows) =
+        H._validate_gmres_layout(solver, n; right_preconditioned = true, variable_rows = rows)
+    @test layout(8) === nothing
+    check_inputs("GMRES workspace dimensions differ" => () -> layout(0))
+    check_inputs("GMRES workspace dimensions differ" => () -> layout(9))
+end
+
 @testset "GMRES stops at an invariant space" begin
     # The second unknown has no equation. The first row is solved, and the rest cannot be.
     solver = H._RestartedGMRES(Float64, 2, 2)

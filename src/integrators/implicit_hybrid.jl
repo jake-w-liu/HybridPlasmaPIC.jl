@@ -183,6 +183,17 @@ struct _ImplicitHybridAdvectionWorkspace{D,T}
     spectra::NTuple{3,Array{Complex{T},D}}
 end
 
+# The magnetic rows of the linearized equations, see `_ImplicitHybridMagneticRows`.
+struct _ImplicitHybridMagneticWorkspace{D,T}
+    flow::NTuple{3,Array{T,D}} # h/2 times the velocity of the electrons
+    guide::NTuple{3,Array{T,D}} # h/2 times B/n
+    change::NTuple{3,Array{T,D}}
+    current::NTuple{3,Array{T,D}}
+    electric::NTuple{3,Array{T,D}}
+    input::Vector{T}
+    solver::_RestartedGMRES{T}
+end
+
 mutable struct _ImplicitHybridGyrotropicWorkspace{D,T}
     const parallel_rate::Array{T,D}
     const velocity_gradient::NTuple{3,NTuple{D,Array{T,D}}}
@@ -192,6 +203,7 @@ end
 mutable struct _ImplicitHybridWorkspace{D,T}
     const hall::Union{Nothing,_ImplicitHybridHallWorkspace{D,T}}
     const advection::Union{Nothing,_ImplicitHybridAdvectionWorkspace{D,T}}
+    const magnetic::Union{Nothing,_ImplicitHybridMagneticWorkspace{D,T}} # with one of the two above
     const chain::Union{Nothing,Vector{NTuple{9,T}}}
     const ion_electric::Union{Nothing,NTuple{3,Array{T,D}}}
     const friction::Union{Nothing,_SpeciesFriction{D,T}} # only for several resistive ion species
@@ -328,7 +340,10 @@ function _implicit_hybrid_controls(
 end
 
 _implicit_hybrid_preconditioned(w::_ImplicitHybridWorkspace) =
-    w.hall !== nothing || w.advection !== nothing || w.chain !== nothing
+    w.magnetic !== nothing || w.chain !== nothing
+# The inverse of the field rows is an iteration, and so it is no fixed matrix.
+_implicit_hybrid_variable_rows(magnetic, n, particle_rows) =
+    magnetic === nothing ? 0 : n - particle_rows
 
 # Each interval h is split into N = subcycles particle substeps of exact
 # duration h/N. A power of two keeps h/N exact while it remains normal, so the
@@ -781,6 +796,7 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
     end
     return (
         block_arrays...,
+        _implicit_hybrid_magnetic_arrays(w.magnetic)...,
         (w.chain === nothing ? () : (w.chain,))...,
         (_implicit_hybrid_preconditioned(w) ? (w.solver.p,) : ())...,
         (w.ion_electric === nothing ? () : w.ion_electric)...,
@@ -817,6 +833,12 @@ function _implicit_hybrid_work_arrays(w::_ImplicitHybridWorkspace)
         _gmres_arrays(w.solver)...,
     )
 end
+
+_implicit_hybrid_magnetic_grids(m::_ImplicitHybridMagneticWorkspace) =
+    (m.flow..., m.guide..., m.change..., m.current..., m.electric...)
+_implicit_hybrid_magnetic_arrays(::Nothing) = ()
+_implicit_hybrid_magnetic_arrays(m::_ImplicitHybridMagneticWorkspace) =
+    (_implicit_hybrid_magnetic_grids(m)..., m.input, m.solver.p, _gmres_arrays(m.solver)...)
 
 function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
     g, w = st.g, st.work
@@ -897,7 +919,24 @@ function _implicit_hybrid_storage(st::ImplicitHybridStepper{D,T}) where {D,T}
         size(advection.pressure_inverse) == size(w.pressure_rate) ||
             throw(DimensionMismatch("implicit hybrid pressure inverse dimensions differ"))
     end
-    _validate_gmres_layout(w.solver, n; right_preconditioned = _implicit_hybrid_preconditioned(w))
+    magnetic = w.magnetic
+    (magnetic === nothing) == (hall === nothing && advection === nothing) ||
+        throw(ArgumentError("implicit hybrid magnetic work disagrees with its preconditioner"))
+    if magnetic !== nothing
+        rows = length(magnetic.input)
+        rows == 3length(w.rate[1]) &&
+            all(a -> size(a) == g.n, _implicit_hybrid_magnetic_grids(magnetic)) ||
+            throw(DimensionMismatch("implicit hybrid magnetic work dimensions differ"))
+        _validate_gmres_layout(magnetic.solver, rows; right_preconditioned = true)
+        all(a -> length(a) == rows, _gmres_vectors(magnetic.solver)) ||
+            throw(DimensionMismatch("implicit hybrid magnetic GMRES vector lengths differ"))
+    end
+    _validate_gmres_layout(
+        w.solver,
+        n;
+        right_preconditioned = _implicit_hybrid_preconditioned(w),
+        variable_rows = _implicit_hybrid_variable_rows(magnetic, n, 3length(w.Ep[1])),
+    )
     all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit hybrid GMRES vector lengths differ"))
     all(
@@ -1063,6 +1102,16 @@ function _implicit_hybrid_workspace(
     else
         nothing
     end
+    magnetic = if hall === nothing && advection === nothing
+        nothing
+    else
+        rows = 3prod(g.n)
+        _ImplicitHybridMagneticWorkspace(
+            ntuple(_ -> vector(), 5)...,
+            zeros(T, rows),
+            _RestartedGMRES(T, rows, _IMPLICIT_HYBRID_FIELD_STEPS; right_preconditioned = true),
+        )
+    end
     chain = if preconditioner in (:boris_chain, :hall_advection_chain)
         Vector{NTuple{9,T}}(undef, particles - div(particles, subcycles))
     else
@@ -1079,6 +1128,7 @@ function _implicit_hybrid_workspace(
     return _ImplicitHybridWorkspace(
         hall,
         advection,
+        magnetic,
         chain,
         ohmic ? vector() : nothing,
         friction,
@@ -1109,7 +1159,13 @@ function _implicit_hybrid_workspace(
         zeros(T, n),
         zeros(T, n),
         zeros(T, n),
-        _RestartedGMRES(T, n, controls.memory; right_preconditioned = preconditioner !== :identity),
+        _RestartedGMRES(
+            T,
+            n,
+            controls.memory;
+            right_preconditioned = preconditioner !== :identity,
+            variable_rows = _implicit_hybrid_variable_rows(magnetic, n, 3particles),
+        ),
         zero(T),
         zero(Rational{BigInt}),
         zero(Rational{BigInt}),
@@ -1155,6 +1211,7 @@ function _implicit_hybrid_reserve!(st::ImplicitHybridStepper{D,T}, species) wher
             n,
             st.controls.memory;
             right_preconditioned = _implicit_hybrid_preconditioned(w),
+            variable_rows = _implicit_hybrid_variable_rows(w.magnetic, n, 3slots),
         )
     end
     return nothing
@@ -1758,10 +1815,10 @@ function _implicit_hybrid_set_metrics!(st, metrics::Tuple{T,T,T}) where {T}
     return max(metrics[1], metrics[2], metrics[3])
 end
 
+# This and the inverse with advection act on vectors of the magnetic rows alone.
 struct _ImplicitHybridHallInverse{S,W}
     state::S
     work::W
-    first_magnetic::Int
 end
 
 function _implicit_hybrid_preconditioner_axes(st)
@@ -1778,12 +1835,11 @@ end
 # The frozen Hall Jacobian is I - [t×] with t = h*(B̄⋅k)*k/(2n̄).
 # Use exact stored operands during setup. Capping the largest component of t
 # retains the rotation axis and bounds the inverse condition number.
-function _implicit_hybrid_field_inverse(st::ImplicitHybridStepper{D,T}) where {D,T}
+function _implicit_hybrid_hall_inverse(
+    st::ImplicitHybridStepper{D,T},
+    hall::_ImplicitHybridHallWorkspace{D,T},
+) where {D,T}
     w, g = st.work, st.g
-    advection = w.advection
-    advection !== nothing && return _implicit_hybrid_advection_inverse(st, advection)
-    hall = w.hall
-    hall === nothing && return I
     Q = _exact_rational
     factor = Q(w.h) / (2 * sum(Q, w.old.n))
     guide = map(B -> factor * sum(Q, B), w.old.B)
@@ -1830,7 +1886,7 @@ function _implicit_hybrid_field_inverse(st::ImplicitHybridStepper{D,T}) where {D
         active |= coefficients != identity
     end
     active || return I
-    return _ImplicitHybridHallInverse(st, hall, 3length(w.Ep[1]) + 1)
+    return _ImplicitHybridHallInverse(st, hall)
 end
 
 # Odd derivatives annihilate fields that depend only on the parity of indices
@@ -1851,10 +1907,10 @@ function LinearAlgebra.mul!(
 ) where {D,T}
     st, hall = N.state, N.work
     g = st.g
-    length(out) == length(src) == length(st.work.z) ||
-        throw(DimensionMismatch("implicit hybrid Hall inverse vector dimensions differ"))
     cells = length(hall.inverse)
-    component(c) = (N.first_magnetic+(c-1)*cells):(N.first_magnetic+c*cells-1)
+    length(out) == length(src) == 3cells ||
+        throw(DimensionMismatch("implicit hybrid Hall inverse vector dimensions differ"))
+    component(c) = ((c-1)*cells+1):(c*cells)
     input = ntuple(c -> reshape(view(src, component(c)), g.n), Val(3))
     magnitude = maximum(a -> maximum(abs, a), input)
     isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))

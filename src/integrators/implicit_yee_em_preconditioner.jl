@@ -131,7 +131,7 @@ function _pyee_maxwell_inverse(st::ImplicitYeeEMPICStepper{T,S,K,M,D}, work) whe
     return _PyeeMaxwellInverse(st, work, gain)
 end
 
-function _implicit_pic_right_preconditioner(st::ImplicitYeeEMPICStepper)
+function _implicit_pic_right_preconditioner(st::ImplicitYeeEMPICStepper, previous = I)
     work = st.work.maxwell
     return work === nothing ? I : _pyee_maxwell_inverse(st, work)
 end

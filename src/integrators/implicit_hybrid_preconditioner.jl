@@ -1,7 +1,6 @@
 struct _ImplicitHybridAdvectionInverse{S,W,T}
     state::S
     work::W
-    first_magnetic::Int
     magnetic_gain::T
     magnetic_active::Bool
     pressure_active::Bool
@@ -180,7 +179,6 @@ function _implicit_hybrid_advection_inverse(
     return _ImplicitHybridAdvectionInverse(
         st,
         work,
-        3length(w.Ep[1]) + 1,
         gain,
         magnetic_active,
         pressure_active,
@@ -195,11 +193,11 @@ function LinearAlgebra.mul!(
 ) where {D,T}
     st, work = N.state, N.work
     g = st.g
-    length(out) == length(src) == length(st.work.z) ||
-        throw(DimensionMismatch("implicit hybrid advection inverse vector dimensions differ"))
-    copyto!(out, src)
     cells = length(work.magnetic_inverse)
-    component(c) = (N.first_magnetic+(c-1)*cells):(N.first_magnetic+c*cells-1)
+    length(out) == length(src) == 3cells ||
+        throw(DimensionMismatch("implicit hybrid advection inverse vector dimensions differ"))
+    component(c) = ((c-1)*cells+1):(c*cells)
+    copyto!(out, src)
     if N.magnetic_active
         input = ntuple(c -> reshape(view(src, component(c)), g.n), Val(3))
         magnitude = maximum(a -> maximum(abs, a), input)
@@ -213,8 +211,21 @@ function LinearAlgebra.mul!(
             _implicit_hybrid_preconditioner_store!(st, target, hats, scale)
         end
     end
+    return out
+end
+
+# Replace the pressure rows of `out`, which are the last ones.
+_implicit_hybrid_pressure_inverse!(out, N, src) = out
+function _implicit_hybrid_pressure_inverse!(
+    out::Vector{T},
+    N::_ImplicitHybridAdvectionInverse{<:ImplicitHybridStepper{D,T}},
+    src::Vector{T},
+) where {D,T}
+    st, work = N.state, N.work
+    g = st.g
     if N.pressure_active
-        input = reshape(view(src, component(4)), g.n)
+        rows = (length(src)-length(work.pressure_inverse)+1):length(src)
+        input = reshape(view(src, rows), g.n)
         magnitude = maximum(abs, input)
         isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
         unchanged =
@@ -227,12 +238,128 @@ function LinearAlgebra.mul!(
             for j in eachindex(hat, work.pressure_inverse)
                 hat[j] *= work.pressure_inverse[j]
             end
-            target = reshape(view(out, component(4)), g.n)
+            target = reshape(view(out, rows), g.n)
             _implicit_hybrid_preconditioner_store!(st, (target,), (hat,), scale)
         end
     end
     return out
 end
+
+# The magnetic rows of the linearized equations while the ions keep their midpoint orbits. A change
+# b of the field after the step changes the current in the midpoint by curl(b)/2, and with the
+# electron velocity w the electric field by E = (b x w + curl(b) x B/n + eta*curl(b))/2. The rows
+# are b + h*curl(E). The density n and the fields w and B belong to the midpoint of the last Newton
+# iterate and differ from cell to cell. `resistance` is h*eta/2.
+struct _ImplicitHybridMagneticRows{S,W,T}
+    state::S
+    work::W
+    resistance::T
+end
+
+function _implicit_hybrid_magnetic_rows(st::ImplicitHybridStepper{D,T}, work) where {D,T}
+    f, half = st.work.midpoint, st.work.h / 2
+    electron_velocity!(work.flow, f.ui, f.J, f.n; nfloor = T(st.model.nfloor))
+    for c = 1:3
+        work.flow[c] .*= half
+        work.guide[c] .= half .* (f.B[c] ./ f.n)
+    end
+    resistance = half * T(st.model.η)
+    isfinite(resistance) && all(a -> all(isfinite, a), (work.flow..., work.guide...)) ||
+        throw(_implicit_hybrid_failure(st, :hall_preconditioner_symbol))
+    return _ImplicitHybridMagneticRows(st, work, resistance)
+end
+_implicit_hybrid_active(A::_ImplicitHybridMagneticRows) =
+    !iszero(A.resistance) || any(a -> any(!iszero, a), (A.work.flow..., A.work.guide...))
+
+function LinearAlgebra.mul!(
+    out::Vector{T},
+    A::_ImplicitHybridMagneticRows{<:ImplicitHybridStepper{D,T}},
+    b::Vector{T},
+) where {D,T}
+    (; flow, guide, change, current, electric) = A.work
+    g, cells = A.state.g, length(change[1])
+    foreach((a, c) -> copyto!(a, 1, b, (c - 1) * cells + 1, cells), change, 1:3)
+    curl!(current, change, g)
+    for c = 1:3
+        d, e = mod1(c + 1, 3), mod1(c + 2, 3)
+        @. electric[c] =
+            (change[d] * flow[e] - change[e] * flow[d]) +
+            (current[d] * guide[e] - current[e] * guide[d]) +
+            A.resistance * current[c]
+    end
+    curl!(change, electric, g)
+    foreach((a, c) -> copyto!(out, (c - 1) * cells + 1, a, 1, cells), change, 1:3)
+    out .+= b
+    return out
+end
+
+# The inverse of all field rows. A short iteration solves the magnetic rows with their varying
+# coefficients, and `uniform`, the exact inverse for the means of these coefficients, preconditions
+# it. One product with the whole matrix moves every particle, but a step of this iteration needs
+# only transforms of the mesh. It ends with a tenth of the residual, because a better solution did
+# not save products: the ions, which it leaves out, then limit the gain.
+const _IMPLICIT_HYBRID_FIELD_REST = 1 // 10
+const _IMPLICIT_HYBRID_FIELD_STEPS = 8
+struct _ImplicitHybridFieldInverse{S,A,U}
+    state::S
+    rows::A
+    uniform::U
+    first_magnetic::Int
+end
+
+# The Hall inverse belongs to the opening fields, so a step needs it only once.
+function _implicit_hybrid_field_inverse(st::ImplicitHybridStepper, previous = I)
+    (; hall, advection, magnetic) = st.work
+    magnetic === nothing && return I
+    rows = _implicit_hybrid_magnetic_rows(st, magnetic)
+    uniform = if advection !== nothing
+        _implicit_hybrid_advection_inverse(st, advection)
+    elseif previous isa _ImplicitHybridFieldInverse
+        previous.uniform
+    elseif hall !== nothing
+        _implicit_hybrid_hall_inverse(st, hall)
+    else
+        I
+    end
+    uniform === I && !_implicit_hybrid_active(rows) && return I
+    return _ImplicitHybridFieldInverse(st, rows, uniform, 3length(st.work.Ep[1]) + 1)
+end
+
+function LinearAlgebra.mul!(
+    out::Vector{T},
+    N::_ImplicitHybridFieldInverse{<:ImplicitHybridStepper{D,T}},
+    src::Vector{T},
+) where {D,T}
+    st = N.state
+    length(out) == length(src) == length(st.work.z) ||
+        throw(DimensionMismatch("implicit hybrid field inverse vector dimensions differ"))
+    copyto!(out, src)
+    _implicit_hybrid_pressure_inverse!(out, N.uniform, src)
+    (; input, solver) = N.rows.work
+    rows = N.first_magnetic:(N.first_magnetic+length(input)-1)
+    magnitude = maximum(abs, view(src, rows))
+    isfinite(magnitude) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_input))
+    iszero(magnitude) && return out
+    gain = N.uniform isa _ImplicitHybridAdvectionInverse ? N.uniform.magnetic_gain : one(T)
+    scale = _implicit_hybrid_preconditioner_scale(st, (view(src, rows),), magnitude, gain)
+    input .= view(src, rows) ./ scale
+    solution = try
+        atol = T(_IMPLICIT_HYBRID_FIELD_REST) * BLAS.nrm2(input)
+        _gmres!(solver, N.rows, input; N = N.uniform, atol, itmax = length(solver.V))
+    catch err
+        err isa ArgumentError || rethrow()
+        cause = CapturedException(err, catch_backtrace())
+        throw(_implicit_hybrid_failure(st, :hall_preconditioner_range, cause))
+    end
+    for (i, row) in enumerate(rows)
+        value = solution[i] * scale
+        isfinite(value) || throw(_implicit_hybrid_failure(st, :hall_preconditioner_output))
+        out[row] = value
+    end
+    return out
+end
+# The particle rows stay as they are.
+_gmres_fixed_rows!(out, ::_ImplicitHybridFieldInverse, x) = copyto!(out, x)
 
 struct _ImplicitHybridChainInverse{S,T,F}
     state::S
@@ -298,8 +425,11 @@ function _implicit_hybrid_chain_inverse(
     return _ImplicitHybridChainInverse(st, rotations, field)
 end
 
-function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper)
-    field = _implicit_hybrid_field_inverse(st)
+function _implicit_pic_right_preconditioner(st::ImplicitHybridStepper, previous = I)
+    field = _implicit_hybrid_field_inverse(
+        st,
+        previous isa _ImplicitHybridChainInverse ? previous.field : previous,
+    )
     rotations = st.work.chain
     rotations === nothing && return field
     # The previous accepted residual owns Bp at entry. The preconditioner
@@ -328,7 +458,13 @@ function LinearAlgebra.mul!(
     length(out) == length(src) == length(st.work.z) ||
         throw(DimensionMismatch("implicit hybrid Boris-chain inverse vector dimensions differ"))
     field === I ? copyto!(out, src) : mul!(out, field, src)
+    return _implicit_hybrid_chain_rows!(out, inverse)
+end
+_gmres_fixed_rows!(out, inverse::_ImplicitHybridChainInverse, x) =
+    _implicit_hybrid_chain_rows!(copyto!(out, x), inverse)
 
+function _implicit_hybrid_chain_rows!(out, inverse::_ImplicitHybridChainInverse)
+    st = inverse.state
     # The velocity scale in the normalized Jacobian cancels the residual
     # scale. Its frozen-field particle rows have unit diagonal and -R_k
     # on the previous substep. Field preconditioning leaves these rows intact.

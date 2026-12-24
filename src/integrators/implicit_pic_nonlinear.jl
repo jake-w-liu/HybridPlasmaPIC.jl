@@ -94,10 +94,11 @@ end
     end
 end
 
-_implicit_pic_right_preconditioner(st) = I
+# `previous` is the preconditioner of the last Newton iteration of this step, or `I`.
+_implicit_pic_right_preconditioner(st, previous = I) = I
 _implicit_pic_refresh_preconditioner(st) = false
 _implicit_pic_refresh_preconditioner(st::ImplicitHybridStepper) =
-    st.work.advection !== nothing || st.work.chain !== nothing
+    _implicit_hybrid_preconditioned(st.work)
 
 # Every linear solution leaves a part of the residual. The first one may leave a quarter. A later
 # one leaves the part by which the last linearization missed the residual, because a better
@@ -145,7 +146,7 @@ function _implicit_pic_solve!(
         isfinite(rhsnorm) && target > zero(T) ||
             throw(_implicit_pic_failure(st, :linear_tolerance_range))
         if iteration == 0 || _implicit_pic_refresh_preconditioner(st)
-            N = _implicit_pic_right_preconditioner(st)
+            N = _implicit_pic_right_preconditioner(st, N)
         end
         tick = () -> _implicit_hybrid_linear_tick!(st)
         delta = _gmres!(w.solver, A, w.rhs; N, atol = target, itmax = controls.max_linear, tick)

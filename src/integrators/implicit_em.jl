@@ -537,7 +537,10 @@ struct _ImplicitEMVacuumInverse{S,D,T}
     ratio::T
 end
 
-function _implicit_pic_right_preconditioner(st::ImplicitEMPICStepper{D,T}) where {D,T}
+function _implicit_pic_right_preconditioner(
+    st::ImplicitEMPICStepper{D,T},
+    previous = I,
+) where {D,T}
     Q, w = _exact_rational, st.work
     g = Q(w.h) * Q(st.c) / 2
     t = map(axis -> T[_from_exact(T, g * Q(k)) for k in axis], st.g.kvec)

@@ -85,6 +85,8 @@ mutable struct _RestartedGMRES{T}
     const p::Vector{T}
     # Orthonormal basis of one pass, whose size is the memory.
     const V::Vector{Vector{T}}
+    # The last rows of the preconditioned basis, empty for a preconditioner that is a fixed matrix.
+    const Z::Vector{Vector{T}}
     # Rotations, rotated right-hand side and packed triangular factor of the projected matrix.
     const c::Vector{T}
     const s::Vector{T}
@@ -98,6 +100,7 @@ function _RestartedGMRES(
     n::Int,
     memory::Integer;
     right_preconditioned::Bool = false,
+    variable_rows::Int = 0,
 ) where {T}
     k = Int(min(memory, n))
     return _RestartedGMRES{T}(
@@ -106,6 +109,7 @@ function _RestartedGMRES(
         zeros(T, n),
         zeros(T, right_preconditioned ? n : 0),
         [zeros(T, n) for _ = 1:k],
+        [zeros(T, variable_rows) for _ = 1:(iszero(variable_rows) ? 0 : k)],
         zeros(T, k),
         zeros(T, k),
         zeros(T, k),
@@ -115,13 +119,14 @@ function _RestartedGMRES(
 end
 
 _gmres_vectors(s::_RestartedGMRES) = (s.x, s.w, s.update, s.V...)
-_gmres_arrays(s::_RestartedGMRES) = (_gmres_vectors(s)..., s.c, s.s, s.z, s.R)
+_gmres_arrays(s::_RestartedGMRES) = (_gmres_vectors(s)..., s.Z..., s.c, s.s, s.z, s.R)
 
 function _validate_gmres_layout(
     s::_RestartedGMRES,
     n::Int;
     name = "GMRES",
     right_preconditioned::Bool = false,
+    variable_rows::Int = 0,
 )
     k = length(s.V)
     1 <= k <= n &&
@@ -129,7 +134,9 @@ function _validate_gmres_layout(
         length(s.s) == k &&
         length(s.z) == k &&
         length(s.R) == k * (k + 1) ÷ 2 &&
-        length(s.p) == (right_preconditioned ? n : 0) ||
+        length(s.p) == (right_preconditioned ? n : 0) &&
+        length(s.Z) == (iszero(variable_rows) ? 0 : k) &&
+        all(rows -> length(rows) == variable_rows, s.Z) ||
         throw(DimensionMismatch("$name workspace dimensions differ"))
     return nothing
 end
@@ -150,9 +157,14 @@ function _symmetric_rotation(a::T, b::T) where {T}
     return c, c * ratio, a / c
 end
 
+# The rows in which a preconditioner is a fixed matrix. The other rows of `out` may hold anything.
+_gmres_fixed_rows!(out, N, x) = mul!(out, N, x)
+
 # Solve A*x = b from `guess`, or from x = 0, until the estimated residual norm is at most `atol`.
-# `N` preconditions from the right, so that norm is the one of the original rows. `tick` runs
-# after every iteration.
+# `N` preconditions from the right, so that norm is the one of the original rows. In the last rows
+# `N` may be another matrix for each vector, for example an iteration of its own, if the solver was
+# made for so many `variable_rows` (Saad, SIAM J. Sci. Comput. 14, 461 (1993)). `tick` runs after
+# every iteration.
 function _gmres!(
     solver::_RestartedGMRES{T},
     A,
@@ -163,7 +175,7 @@ function _gmres!(
     itmax::Int,
     tick::F = Returns(nothing),
 ) where {T,F}
-    (; x, update, w, p, V, c, s, z, R) = solver
+    (; x, update, w, p, V, Z, c, s, z, R) = solver
     smallest = eps(T)^(3 // 4)
     solver.iterations = 0
     if guess === nothing
@@ -188,7 +200,10 @@ function _gmres!(
         count = offset = 0
         while true
             count += 1
-            N === I || mul!(p, N, V[count])
+            if N !== I
+                mul!(p, N, V[count])
+                isempty(Z) || copyto!(Z[count], 1, p, length(p) - length(Z[count]) + 1)
+            end
             mul!(w, A, N === I ? V[count] : p)
             # Orthogonalize twice, because rounding spoils the first pass.
             for i = 1:count
@@ -235,7 +250,14 @@ function _gmres!(
         end
         if N !== I
             copyto!(p, update)
-            mul!(update, N, p)
+            _gmres_fixed_rows!(update, N, p)
+            if !isempty(Z)
+                rows = view(update, (length(update)-length(Z[1])+1):length(update))
+                fill!(rows, zero(T))
+                for i = 1:count
+                    BLAS.axpy!(z[i], Z[i], rows)
+                end
+            end
         end
         BLAS.axpy!(one(T), update, x)
     end

@@ -56,8 +56,9 @@ apply(A, s) = mul!(similar(s), A, s)
 
     wide = [i == 55 ? floatmax() / 4 : i == 56 ? 5e-324 : 0.0 for i = 1:114]
     check_inputs(
-        "Hall inverse vector dimensions differ" => () -> apply(hall, waves[2:end]),
-        "advection inverse vector dimensions differ" => () -> apply(advection, waves[2:end]),
+        "field inverse vector dimensions differ" => () -> apply(hall, waves[2:end]),
+        "Hall inverse vector dimensions differ" => () -> apply(hall.uniform, zeros(44)),
+        "advection inverse vector dimensions differ" => () -> apply(advection.uniform, zeros(44)),
         "Boris-chain inverse vector dimensions differ" => () -> apply(chain, v[2:end]),
         "hall_preconditioner_input" => () -> apply(hall, NaN * waves),
         "hall_preconditioner_input" => () -> apply(hall, wide),
@@ -68,6 +69,24 @@ apply(A, s) = mul!(similar(s), A, s)
         "hall_preconditioner_output" => () -> apply(hall, floatmax() * sign.(waves)),
         "boris_chain_preconditioner_range" => () -> apply(chain, floatmax() * one.(v)),
     )
+end
+
+@testset "The inverse of the magnetic rows follows the density, the flow and the field" begin
+    # The wave changes all of them from cell to cell. The exact inverse for their means then leaves
+    # more than a change s of the magnetic field, and the iteration at most a tenth of it.
+    for (closure, preconditioner) in ((ADIABATIC, :hall), (CONDUCTING, :hall_advection))
+        st, species = setup(closure; preconditioner)
+        A, N = linearized(st, species, 1 / 4)
+        rows = 55:99
+        s = [i in rows ? sin(i) : 0.0 for i = 1:114]
+        left(solved) = norm((apply(A, solved)-s)[rows]) / norm(s)
+        @test left(apply(N, s)) <= 0.1 + 1e-5
+        means = zeros(114)
+        means[rows] = apply(N.uniform, s[rows])
+        @test left(means) > 1
+        # The rows of the particles stay as they are.
+        @test apply(N, sin.(1:114))[1:54] == sin.(1:54)
+    end
 end
 
 @testset "The inverses hold for each wave in three dimensions" begin
@@ -98,15 +117,19 @@ end
 
 @testset "Preconditioners stay bounded and are left out where they do nothing" begin
     uniform(closure, preconditioner; drift = REST) = setup(closure; wave = 0, drift, preconditioner)
-    # In a very long step the inverse of a wave along x levels off at a fixed strength.
+    # In a very long step the inverse for uniform fields of a wave along x levels off at a fixed
+    # strength.
     for (closure, preconditioner, drift, rows, strength) in (
         (ADIABATIC, :hall, REST, 70:84, eps()^(1 / 2)),
         (ADIABATIC, :hall_advection, (1, 0, 0), 100:114, eps()^(1 / 4)),
         (CONDUCTING, :hall_advection, REST, 100:114, eps()^(1 / 4)),
     )
         _, N = linearized(uniform(closure, preconditioner; drift)..., 1e12)
+        # The pressure has no other inverse.
+        magnetic = last(rows) < 100
         s = [i in rows ? cospi(2i / 5) : 0.0 for i = 1:114]
-        @test norm(apply(N, s)) / norm(s) ≈ strength rtol = 1e-3
+        inverted = magnetic ? apply(N.uniform, s[55:99]) : apply(N, s)
+        @test norm(inverted) / norm(s) ≈ strength rtol = 1e-3
     end
     for (preconditioner, field, h) in
         ((:hall, 0, 1 / 4), (:hall, 1e-30, 1e-300), (:hall_advection, 0, 1 / 4))
@@ -466,6 +489,13 @@ end
             "Hall work dimensions" =>
                 (st, _) ->
                     edit(st, :work, :hall; inverse = similar(st.work.hall.inverse, 3, 3)),
+            "magnetic work disagrees" => (st, _) -> edit(st, :work; magnetic = nothing),
+            "magnetic work dimensions" => (st, _) -> pop!(st.work.magnetic.input),
+            "magnetic work dimensions" =>
+                (st, _) -> edit(st, :work, :magnetic; flow = (small, small, small)),
+            "GMRES workspace dimensions" => (st, _) -> pop!(st.work.magnetic.solver.c),
+            "magnetic GMRES vector lengths" => (st, _) -> pop!(st.work.magnetic.solver.x),
+            "GMRES workspace dimensions" => (st, _) -> pop!(st.work.solver.Z[1]),
         ),
         (; preconditioner = :hall_advection) => (
             "advection work dimensions" =>
