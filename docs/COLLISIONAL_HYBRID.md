@@ -228,8 +228,10 @@ Tests: `test/integrators/collisional_hybrid.jl` and
 `test/electrons/thermal_exchange.jl`. They compare each step with the
 hybrid model and the collision operator applied one after the other, and cover
 steps without collisions, failed steps and restarts with the advanced random
-stream. Resource, weak-order and broader qualification is tracked under
-P02 and P35–P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
+stream. [Case 47](../validation/47_collisional_relaxation/README.md#results) follows protons, He++ and
+electrons to equilibrium. Temperatures, drifts and fourth moments agree with a separate solution of
+the kinetic equations within 1.8%. The order of the splits is tracked under P37 in
+[package status](OPENCODE_PACKAGE_STATUS.md).
 
 The resistivity of the inner model includes the friction between electrons and each ion
 species. Not supported: a separate electron–ion drag, electron inertia, higher-order splitting,

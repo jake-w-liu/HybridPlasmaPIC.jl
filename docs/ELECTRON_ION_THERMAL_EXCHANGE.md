@@ -204,3 +204,5 @@ and clock while keeping the RNG stream.
 
 Tests: `test/electrons/thermal_exchange.jl` compares the steps of all shapes,
 including unequal intervals, with an independent solution.
+[Case 47](../validation/47_collisional_relaxation/README.md#results) compares the relaxation of
+protons, He++ and electrons with the Landau equation.

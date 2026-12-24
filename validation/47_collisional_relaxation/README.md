@@ -55,7 +55,24 @@ wrong rate.
 
 ## Results
 
-The [first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51483568875) broke the
+The [run at `49dd41d7`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51488137821) meets all 44 limits. The table gives the largest errors of
+all output times.
+
+| Quantity | First run | Other seed | Half step | Twice the markers | Limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Temperature of the protons | 0.22% | 0.19% | 0.27% | 0.18% | 2% |
+| Temperature of He++ | 1.48% | 1.05% | 1.09% | 1.08% | 2% |
+| Temperature of the electrons | 0.03% | 0.03% | 0.02% | 0.03% | 2% |
+| Fourth moment of the protons | 0.25% | 0.15% | 0.43% | 0.18% | 2% |
+| Fourth moment of He++ | 0.83% | 1.78% | 1.07% | 0.67% | 2% |
+
+The energy changes by at most 0.012%, and by 0.003% with half of the step. In the plasma with drifts,
+the drifts are within 0.08%, the temperatures within 0.2% and the energy within 0.04%. A reference
+with 20% more collisions breaks the limits by factors of 3.1 and 4.0.
+
+### A corrected law
+
+An [earlier run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51483568875) broke the
 limits. He++ stayed up to 3.9% too hot, and the fourth moments were off by up to 2.6% for the protons
 and 7.8% for He++. Energy, momentum, the electron temperature and all drifts were within their limits.
 
@@ -66,8 +83,7 @@ steps down to 0.025. With drag and diffusion for each ion they vanished in the n
 uses [drag and diffusion](../../docs/ELECTRON_ION_THERMAL_EXCHANGE.md#publication-and-rejection).
 
 The plasma without drifts now has four times as many markers, because the sampling error of the
-fourth moment of He++ was 0.8%, close to the limit. The limits are unchanged. The case has not
-finished a run with the new law yet.
+fourth moment of He++ was 0.8%, close to the limit. The limits are unchanged.
 
 ## Running
 
