@@ -149,3 +149,54 @@ the antenna acts before the ions collide, that the saved clock and work fit
 together, and that a refused call changes nothing on any rank.
 `test/mpi/pencil_collisional_electrostatic.jl` tests what all collisional models
 share. Weak convergence order remains untested for this model.
+
+## Cost of a step
+
+[`pencil_family_steps.jl`](../benchmark/pencil_family_steps.jl) times all distributed models on
+16³ cells. These are the milliseconds per step of
+[one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498169529), first with the Philox and then with the SHA-256 generator:
+
+| Model and split | 1 rank | 2 ranks | 4 ranks |
+|---|---:|---:|---:|
+| electrostatic, one-sided | 27 / 68 | 14 / 35 | 9 / 23 |
+| electrostatic, two-sided | 44 / 135 | 30 / 72 | 31 / 43 |
+| electromagnetic, one-sided | 49 / 90 | 27 / 48 | 17 / 32 |
+| electromagnetic, two-sided | 89 / 173 | 57 / 144 | 32 / 87 |
+| hybrid, one-sided | 59 / 103 | 40 / 75 | 23 / 54 |
+| hybrid, two-sided | 141 / 216 | 104 / 156 | 74 / 93 |
+
+On a slower machine of the same run, a step of the [open Hall model](DISTRIBUTED_MIXED_HALL_PIC.md)
+took 159, 97 and 70 ms on 1, 2 and 4 ranks. There one rank saved a checkpoint of any particle model
+in 53 to 75 ms and loaded it in 37 to 43 ms.
+
+The script also compares the fields after all steps with those of one rank. In
+[a run on 1, 2, 4 and 8 ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51501032507)
+all collisional models gave exactly the same fields on every number of ranks. The open Hall model
+differed by at most 7e-16 of the largest value. That machine has 4 processors, so its times on
+8 ranks say nothing about scaling.
+
+This script takes only three steps of each model, and a garbage collection can fall into them. The
+two-sided electrostatic step then takes much longer on one rank: in
+[one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51503690091) the collection
+took 100 of its 161 ms. The table above comes from five alternating steps of both generators.
+
+## Package gates
+
+Record of P10 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
+It covers the models that go beyond the [periodic solvers](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md#package-gates):
+collisions in all three particle models, and the open Hall model with walls, reservoirs and heat
+baths. The order of the splits belongs to P37, runs on several nodes to P11, and sources and
+reactions on ranks to P39.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| G1 model | pass | The guides of the collisional [electrostatic](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md), [electromagnetic](DISTRIBUTED_COLLISIONAL_EMPIC.md) and hybrid models and of the [open Hall model](DISTRIBUTED_MIXED_HALL_PIC.md) state their equations, time levels, random streams, ownership and limits. |
+| G2 architecture | pass | The collisional models share one owner of cells and random streams. The open Hall model uses the heat and boundary kernels of the serial one. All of them use the particle route and the checkpoints of the periodic solvers. |
+| G3 discriminators | pass | Seeded faults change one operation at a time. The tests noticed 50 of 60 in the collisional [particle models](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475114153), 31 of 40 in the collisional [hybrid](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475119492) and 48 of 60 in the [open Hall model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475125569). All others were read, and the real gaps now have tests. |
+| G4 independent result | pass | The tests repeat runs on 4 ranks with the serial models. The random numbers come from a second implementation of the documented streams. Charge, current, energy, collision work, wall contacts, births and heat agree, also while particles move between ranks. |
+| G5 failure | pass | An argument, a particle or a file that one rank refuses is reported by all ranks and changes no rank. Unsupported combinations are refused when the model is built. |
+| G6 persistence | pass | Restarts continue every model on the same and on other pencils, with its random numbers, collision work, reservoirs and baths. Damaged or inconsistent files are refused. |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |
+| G8 backends | pass | The tests run on 4 ranks with square and thin process grids. The [comparison](#cost-of-a-step) on 1, 2, 4 and 8 ranks finds the same fields, up to 7e-16 in the open Hall model. |
+| G9 resources and review | pass | The table above, and COLL-COST-002 in the [cost record](DEEP_DEBUG_TRACKER.md). |
+| G10 documentation | pass | The guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 11 complete and 45 open**. The 34
-checked or complete rows represent 43.0% of the unweighted checklist.
+The checklist has **23 legacy checked, 12 complete and 44 open**. The 35
+checked or complete rows represent 44.3% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -78,7 +78,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M022](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L505) | complete | 003 | 003A: distributed layout with owned/ghost regions, communicator lifecycle and boundary ownership. | [P08](OPENCODE_IMPLEMENTATION_HANDOFF.md#p08) |
 | [M023](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L509) | legacy checked | 003 | 003B: distributed FFT derivative, curl, Laplacian and projection in pencil layouts. | [P08](OPENCODE_IMPLEMENTATION_HANDOFF.md#p08) |
 | [M024](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L519) | complete | 003 | 003C: distributed moments with one ghost summation and a full hybrid step. | [P09](OPENCODE_IMPLEMENTATION_HANDOFF.md#p09) |
-| [M025](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L524) | open | 003 | 003D: distributed ES/EM, full-Hall shock, collision and open-boundary families with restart. | [P10](OPENCODE_IMPLEMENTATION_HANDOFF.md#p10) |
+| [M025](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L524) | complete | 003 | 003D: distributed ES/EM, full-Hall shock, collision and open-boundary families with restart. | [P10](OPENCODE_IMPLEMENTATION_HANDOFF.md#p10) |
 | [M026](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L527) | open | 003 | 003E: multi-node strong/weak scaling, load imbalance and changed-layout restart. | [P11](OPENCODE_IMPLEMENTATION_HANDOFF.md#p11) |
 | [M027](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L554) | open | 004 | 004A: GPU kernel contracts audited on real hardware, including edge cases and rollback. | [P12](OPENCODE_IMPLEMENTATION_HANDOFF.md#p12) |
 | [M028](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L560) | open | 004 | 004B: one complete GPU-resident periodic hybrid solver without per-step host copies. | [P13](OPENCODE_IMPLEMENTATION_HANDOFF.md#p13) |
