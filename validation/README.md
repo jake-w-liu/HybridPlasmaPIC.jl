@@ -91,6 +91,7 @@ are not touched.
 | [`44_toroidal_annulus_walls`](44_toroidal_annulus_walls/README.md) | hybrid plasma between the walls of a toroidal annulus | the linear cold Hall equations between conducting walls, solved separately: velocity, field and order of three waves in circular and shaped sections; a rigidly rotating gas between diffuse walls: density, velocity and temperature | all |
 | [`45_open_hall_shock_plane`](45_open_hall_shock_plane/README.md) | the shock of case 41 in a plane with the whole Hall term | the jump conditions; refinement of mesh, step, markers and births, and the energy that the scheme creates | all |
 | [`46_oblique_shock_mesh`](46_oblique_shock_mesh/README.md) | the shock of case 42 on cells of half the width | the published data and the run on the published cells | all |
+| [`47_collisional_relaxation`](47_collisional_relaxation/README.md) | protons, He++ and fluid electrons of the collisional hybrid | the Landau equation of the ions and the equations of the drifts, solved separately: temperatures, fourth moments and drifts, with refined step and markers | all |
 
 Quick cases use deterministic inputs. Each `all` case README documents its
 initialization, reference assumptions and fixed acceptance limits. Cases
