@@ -66,12 +66,13 @@ the physical evolution reproduces plain `HybridStepper` stepping exactly.
 `electron_ion=nothing`) instead applies `h/2` of Coulomb scattering on each
 side of the field step, in integer-time velocities. Before the push, the
 carried velocities are mapped to `t` by a Boris map of duration `p/2` (`p` the
-previous accepted interval; none on the first step) in the stored E and B,
-scattered at the old positions, and mapped back by `-p/2`; the carried E is
-then re-formed. After the field advance, a predictor E at `t+h` maps the new
-half-level velocities forward by `h/2`, scatters them at the new positions and
-maps them back before the canonical carried-E formation. Markers the
-scattering leaves unchanged keep their carried bits. Exact receipts are read
+previous accepted interval; none on the first step) in the stored E and B, and
+scattered at the old positions. E is formed again from the scattered
+velocities, and all markers are mapped back by `-p/2` in this new field. After
+the field advance, a predictor E at `t+h` maps the new half-level velocities
+forward by `h/2`. They are scattered at the new positions and mapped back in
+the same way before the canonical carried-E formation. If no velocity changes
+in a half, all markers keep their carried bits. Exact receipts are read
 with `HybridPlasmaPIC.collisional_hybrid_collision_work`. The split is a
 method definition, not an order claim.
 
@@ -805,48 +806,61 @@ function _collisional_hybrid_map!(ps::ParticleSet, electric, magnetic, lag)
     return nothing
 end
 
-function _collisional_hybrid_unmap!(ps::ParticleSet, work, offset, electric, magnetic, lag)
-    n = nparticles(ps)
-    mapped = !iszero(lag)
-    synchronous, carried = _ExactTripleSum(), _ExactTripleSum()
-    changed = false
+# The exact kinetic energy that the collisions added to the integer-time velocities, and whether any
+# velocity changed. `work` holds the carried velocities, and the forward map gives the velocities
+# before the collisions again, which avoids a second scratch.
+function _collisional_hybrid_scattered(ps::ParticleSet, work, offset, electric, magnetic, lag)
+    energy, changed = _ExactTripleSum(), false
     factor = _validated_boris_factor(ps)
-    for p = 1:n
-        old = (work[1][offset+p], work[2][offset+p], work[3][offset+p])
+    for p = 1:nparticles(ps)
+        before = _collisional_hybrid_gathered(work, offset + p)
         after = _collisional_hybrid_velocity(ps, p)
-        before, next = old, old
-        if mapped
+        if !iszero(lag)
             E = _collisional_hybrid_gathered(electric, p)
             B = _collisional_hybrid_gathered(magnetic, p)
-            # Recomputing the deterministic forward map avoids a second scratch.
-            before = _collisional_hybrid_phase_kick(old, E, B, factor, lag)
-            if !isequal(before, after)
-                next = _collisional_hybrid_phase_kick(after, E, B, factor, -lag)
-            end
-        elseif !isequal(before, after)
-            next = after
-        end
-        # Unchanged markers get their exact carried bits back.
-        for c = 1:3
-            ps.v[c][p] = next[c]
+            before = _collisional_hybrid_phase_kick(before, E, B, factor, lag)
         end
         isequal(before, after) && continue
         changed = true
-        _particle_stored_zero(ps.weight[p]) && continue
-        _add_speed2_change!(synchronous, ps.weight[p], before, after)
-        mapped && _add_speed2_change!(carried, ps.weight[p], old, next)
+        _particle_stored_zero(ps.weight[p]) ||
+            _add_speed2_change!(energy, ps.weight[p], before, after)
     end
-    half_mass = _exact_rational(ps.m) / 2
-    work = half_mass * _exact_rational(synchronous)
-    return (work, mapped ? half_mass * _exact_rational(carried) : work), changed
+    return _exact_rational(ps.m) / 2 * _exact_rational(energy), changed
 end
 
-# One Coulomb half of duration `duration` in the frame of the integer-time
-# velocities. A nonzero `lag` maps the carried velocities forward with a frozen
-# Boris map in the current particle force and B at the current positions,
-# scatters, and maps the changed markers back with `-lag`. Unchanged markers
-# keep their exact carried bits. Returns the exact receipts and whether any
-# marker changed. The caller owns the transaction; every failure rolls back.
+# The exact kinetic energy that a half added to the carried velocities.
+function _collisional_hybrid_carried(ps::ParticleSet, work, offset)
+    energy = _ExactTripleSum()
+    for p = 1:nparticles(ps)
+        _particle_stored_zero(ps.weight[p]) && continue
+        old = _collisional_hybrid_gathered(work, offset + p)
+        _add_speed2_change!(energy, ps.weight[p], old, _collisional_hybrid_velocity(ps, p))
+    end
+    return _exact_rational(ps.m) / 2 * _exact_rational(energy)
+end
+
+# Gather the present fields for all populations and move their velocities by `lag`.
+function _collisional_hybrid_shift!(inner, species, lag)
+    electric, offset = _particle_electric_field(inner), 0
+    for (s, ps) in enumerate(species)
+        n = nparticles(ps)
+        ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
+        gather_vector!(ws.Ep, _population_field(inner, electric, s), ps, inner.g, inner.shape)
+        gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
+        _collisional_hybrid_map!(ps, ws.Ep, ws.Bp, lag)
+        offset += n
+    end
+    return nothing
+end
+
+# One Coulomb half of the length `duration` in the frame of the integer-time velocities. A nonzero
+# `lag` maps the carried velocities forward with a frozen Boris map in the current particle force
+# and B at the current positions. After the collisions, the electric field of the new velocities
+# replaces the old one, and all markers are mapped back with it. The next kick uses this field, too.
+# With the old field on the way back, their difference, which is of the order of the interval, would
+# act on the velocities for the time `lag`. This would reduce the order of the split to one.
+# Without any changed velocity, all markers keep their exact carried bits, and the fields stay.
+# Return the exact receipts. The caller owns the transaction; every failure rolls back.
 function _collisional_hybrid_half!(
     st::CollisionalHybridStepper{D,T},
     species,
@@ -857,25 +871,16 @@ function _collisional_hybrid_half!(
     work isa NTuple{3,Vector{T}} ||
         throw(ArgumentError("two-sided collisional hybrid split lacks its phase scratch"))
     _resize_hybrid_particle_workspaces!(inner, length(work[1]))
-    mapped = !iszero(lag)
     offset = 0
-    electric = mapped ? _particle_electric_field(inner) : nothing
-    for (s, ps) in enumerate(species)
+    for ps in species
         n = nparticles(ps)
         for c = 1:3
             copyto!(work[c], offset + 1, ps.v[c], 1, n)
         end
-        if mapped
-            ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
-            field = _population_field(inner, electric, s)
-            gather_vector!(ws.Ep, field, ps, inner.g, inner.shape)
-            gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
-            _collisional_hybrid_map!(ps, ws.Ep, ws.Bp, lag)
-        end
         offset += n
     end
-    # The local collision owner stages in its own workspace; the gathered inner
-    # fields above stay intact for the inverse map.
+    iszero(lag) || _collisional_hybrid_shift!(inner, species, lag)
+    # The local collision owner stages in its own workspace; the gathered inner fields stay intact.
     collide_coulomb!(
         species,
         st.grid,
@@ -892,38 +897,45 @@ function _collisional_hybrid_half!(
         _require_finite_particle_velocities(ps, "collisional hybrid Coulomb half")
     end
     synchronous = zero(_CollisionalHybridQ)
-    carried = zero(_CollisionalHybridQ)
     changed = false
     offset = 0
     for ps in species
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
-        receipt, updated = _collisional_hybrid_unmap!(ps, work, offset, ws.Ep, ws.Bp, lag)
-        synchronous += receipt[1]
-        carried += receipt[2]
+        energy, updated = _collisional_hybrid_scattered(ps, work, offset, ws.Ep, ws.Bp, lag)
+        synchronous += energy
         changed |= updated
         offset += n
     end
-    return (synchronous, carried), changed
+    if changed
+        _hybrid_integer_moments!(inner, species)
+        _carried_ohms_law!(inner)
+        _validate_pressure_electric!(inner)
+        iszero(lag) && return (synchronous, synchronous)
+        _collisional_hybrid_shift!(inner, species, -lag)
+    end
+    carried = zero(_CollisionalHybridQ)
+    offset = 0
+    for ps in species
+        n = nparticles(ps)
+        if changed
+            carried += _collisional_hybrid_carried(ps, work, offset)
+        else
+            for c = 1:3
+                copyto!(ps.v[c], 1, work[c], offset + 1, n)
+            end
+        end
+        offset += n
+    end
+    return synchronous, carried
 end
 
-# Opening half at t^n before the canonical push. The first step acts on the
-# physical synchronous velocities before priming. A changed velocity re-forms
-# the carried E^n with exactly the canonical owner's sequence (init! at step 0,
-# the _step_hybrid! tail with the previous interval otherwise).
+# Opening half at t^n before the canonical push. The first step acts on the physical synchronous
+# velocities before priming.
 function _collisional_hybrid_opening!(st::CollisionalHybridStepper{D,T}, h::T) where {D,T}
     inner = st.inner
-    priming = inner.step[] == 0
-    previous = inner.last_dt[]
-    lag = priming ? zero(T) : previous / 2
-    work, changed = _collisional_hybrid_half!(st, st.species, h / 2, lag)
-    if changed
-        _hybrid_integer_moments!(inner, st.species)
-        _carried_ohms_law!(inner)
-        priming || _recenter_carried_E!(inner, st.species, previous)
-        _validate_pressure_electric!(inner)
-    end
-    return work
+    lag = inner.step[] == 0 ? zero(T) : inner.last_dt[] / 2
+    return _collisional_hybrid_half!(st, st.species, h / 2, lag)
 end
 
 # Endpoint half at t^{n+1}, called from the canonical source hook after the
@@ -940,8 +952,7 @@ function _collisional_hybrid_endpoint!(
     _carried_ohms_law!(inner)
     _recenter_carried_E!(inner, species, dtT)
     _validate_pressure_electric!(inner)
-    work, _ = _collisional_hybrid_half!(st, species, dtT / 2, dtT / 2)
-    st.pending_endpoint_work = work
+    st.pending_endpoint_work = _collisional_hybrid_half!(st, species, dtT / 2, dtT / 2)
     return nothing
 end
 

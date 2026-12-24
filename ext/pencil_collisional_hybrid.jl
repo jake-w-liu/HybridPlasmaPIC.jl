@@ -93,7 +93,7 @@ function _pencil_chy_config(st)
         config = merge(
             config,
             (
-                policy = :global_cell_coulomb_field_coulomb_synchronized_v1,
+                policy = :global_cell_coulomb_field_coulomb_synchronized_v2,
                 collision_stage_keys = _PENCIL_CHY_STAGES,
             ),
         )
@@ -272,8 +272,7 @@ function _pencil_hybrid_endpoint_particles!(
     # The endpoint half needs a predictor from unscattered ions. The ordinary
     # field-step tail then refreshes the same fields from the scattered ions.
     _pencil_hybrid_integer_fields!(inner, prepared, h, context)
-    work, _ =
-        _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
+    work = _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
     return prepared, work
 end
 

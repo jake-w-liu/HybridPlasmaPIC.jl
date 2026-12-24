@@ -775,16 +775,8 @@ function _collide_coulomb_prepared!(
         pa, pb = species[a], species[b]
         logarithm = _coulomb_log_value(coulomb_log, a, b, T)
         (iszero(pa.q) || iszero(pb.q) || iszero(logarithm)) && continue
-        channel = _coulomb_channel_rate(
-            pa,
-            pb,
-            widths,
-            dtT,
-            epsilon,
-            number_scale,
-            logarithm,
-            exact_mean,
-        )
+        channel =
+            _coulomb_channel_rate(pa, pb, widths, dtT, epsilon, number_scale, logarithm, exact_mean)
         fa, fb = _coulomb_mass_fractions(pa.m, pb.m)
         wa, wb = work.populations[a], work.populations[b]
         for cell = 1:work.ncells

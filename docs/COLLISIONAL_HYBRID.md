@@ -122,31 +122,34 @@ EMPIC integer-endpoint split. For interval `h` after a previous interval `p`:
 1. **Opening half at `t^n`.** Gather the particle force (E, or `E_force` for
    transport) and B at `x^n` and map `v^n = K_{p/2}(v^{n-1/2})`, where `K_s` is
    the frozen-field Boris map of duration `s` (no map on the first step).
-   Scatter for `h/2` at `x^n`, and map changed markers back with `K_{-p/2}`;
-   unchanged markers keep their carried bits. If any marker changed, E^n is
-   re-formed (moments, Ohm's law and recentering).
+   Scatter for `h/2` at `x^n`. Form E^n again from the scattered velocities, and
+   map all markers back with `K_{-p/2}` in this new field.
 2. **Canonical field step** using that E^n.
 3. **Endpoint half at `t^{n+1}`.** Form a predictor E^{n+1} from the
    uncollided `v^{n+1/2}`, map with `K_{h/2}`, scatter for `h/2` at `x^{n+1}`,
-   and map changed markers back with `K_{-h/2}`. The canonical tail then
-   rebuilds moments and E from the scattered velocities.
+   form E^{n+1} from the scattered velocities, and map all markers back with
+   `K_{-h/2}` in this field. The canonical tail then rebuilds moments and E.
+
+The ions feel `-u_e×B`, which changes when they collide. The way back and the next
+kick must therefore use the same new field. With the old field on the way back,
+the split would be of first order only. If no velocity changes in a half, all
+markers keep their carried bits.
 
 Both halves draw from the live RNG in order, opening first. A failure
 restores everything, including interval history and receipts. Source clock
 and velocity phase match the Lie policy. Extra cost per step: one predictor
-E, one more E^n when a marker changed, and up to three Boris maps per marker
-in each half.
+E, one more E in each half, and three Boris maps per marker in each half.
 On 16×16 cells a step takes [41 ms, and 13 ms with one-sided
 collisions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51488865509).
 
 `HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)` returns exact
 `Rational{BigInt}` receipts for the last opening half, the last endpoint half
 and their cumulative sum since `init!`. Each receipt is the change of
-`sum(m*w*|v|^2/2)` over changed markers. The `synchronous` values use the
+`sum(m*w*|v|^2/2)`. The `synchronous` values use the
 scattered integer-time velocities; the `carried` values use the stored
 velocities after the inverse map. With equal weights the synchronous values
-vanish to pair roundoff; the carried values differ by the frozen-field work of
-the maps.
+vanish to pair roundoff; the carried values differ by the work of the maps and of
+the change of E.
 
 No order is claimed. The variance of the scattering angle is proportional to
 `h/g^3`, so pairs with a small relative velocity `g` scatter by large angles in
@@ -210,7 +213,7 @@ resized. Invalid or incompatible payloads are rejected before publication.
 | 3 | CIC/TSC/PCS thermal exchange |
 | 4 | CGL |
 | 5 | `variable_intervals=true`, Lie split: the applicable 1–4 payload plus runs of equal intervals, the exact elapsed source time and the last interval receipt |
-| 6 | two-sided split: the schema-5 payload with `source_interval_policy=:field_interval_two_sided_synchronized_v1`, `split_policy` and the work receipts |
+| 6 | two-sided split: the schema-5 payload with `source_interval_policy=:field_interval_two_sided_synchronized_v2`, `split_policy` and the work receipts |
 
 Schemas 5 and 6 cannot be loaded into a wrapper of the other split. Inner
 records carry the closure's policy tags: transport requires

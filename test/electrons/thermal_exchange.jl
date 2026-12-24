@@ -336,7 +336,7 @@ idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges
     check_restart(without, (st, species) -> step!(st, species, CAP))
     filled =
         name === :nearest ?
-        "must have an empty receipt" => put(NamedTuple[(;)], :thermal_report, :cells) :
+        "must have an empty receipt" => put(report.cells[1:1], :thermal_report, :cells) :
         "requires its empty numeric receipt" => put(raise, :thermal_report, :energy_bound)
     check_damage((st, species), filled)
 end

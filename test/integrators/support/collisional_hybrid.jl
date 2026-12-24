@@ -56,19 +56,22 @@ function follow!(
     work = zeros(BigFloat, 4)
     if split === :coulomb_field_coulomb
         function half!(lag)
-            electric = H._particle_electric_field(inner)
-            others = inner.fields.B, inner.g, inner.shape
             function shift!(sign)
+                electric = H._particle_electric_field(inner)
                 for (s, ps) in enumerate(species)
                     # The friction with the electrons differs between the species.
                     field = H._population_field(inner, electric, s)
-                    kick!(ps, field, others..., sign * lag / 2)
+                    kick!(ps, field, inner.fields.B, inner.g, inner.shape, sign * lag / 2)
                 end
             end
-            return collide_in_phase!(() -> collide!(h / 2), shift!, species)
+            # The way back and the next kick use the electric field of the new velocities.
+            function scatter!()
+                collide!(h / 2)
+                renew!(inner, species, 0)
+            end
+            return collide_in_phase!(scatter!, shift!, species)
         end
         opening = half!(previous)
-        renew!(inner, species, previous)
         step!(inner, species, h; NB)
         work = [opening; half!(h)]
     else

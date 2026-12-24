@@ -82,11 +82,11 @@ collide!(
     angle_law = :takizuka_abe,
     _...,
 ) = collide_coulomb!(
-        species,
-        CELLS,
-        dt;
-        coulomb_log,
-        angle_law,
-        RATES...,
-        rng = random_numbers(stage, collision_stream),
-    )
+    species,
+    CELLS,
+    dt;
+    coulomb_log,
+    angle_law,
+    RATES...,
+    rng = random_numbers(stage, collision_stream),
+)

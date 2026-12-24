@@ -769,6 +769,11 @@ records which capabilities have test and CI evidence, and the
   same field, so species that drift against each other felt no friction. Runs with one species keep
   every bit. Checkpoints of resistive runs with several species store the new fields, and older ones
   are refused. [Friction with several ion species](docs/EVOLVING_ELECTRONS.md#friction-with-several-ion-species)
+- The two-sided split `split = :coulomb_field_coulomb` of the serial and the distributed collisional
+  hybrid was only of first order in the time step. The scattered velocities were mapped back to the
+  half level with the electric field before the collisions, but the next kick used the field after
+  them. Both now use the field of the scattered velocities. Runs with this split change, and their
+  older checkpoints are refused. [Two-sided split](docs/COLLISIONAL_HYBRID.md#two-sided-synchronized-split)
 - `CollisionalHybridStepper` with `split = :coulomb_field_coulomb` and resistive electrons kept the
   friction of the opening collisions when it refused a step, so a retry started from a wrong force
   on the ions. A refused step now restores the friction too.

@@ -165,8 +165,7 @@ end
         "gcoeff must be finite and non-negative" => (collide(-1), pair()),
         "dt must be finite and non-negative" => (collide(1, -1), pair()),
         "u_floor must be finite and positive" => (collide(; u_floor = 0), pair()),
-        "angle_law must be :takizuka_abe or :exact_mean" =>
-            (collide(; angle_law = :nanbu), pair()),
+        "angle_law must be :takizuka_abe or :exact_mean" => (collide(; angle_law = :nanbu), pair()),
         "particle 2 velocity component 1 must be finite" =>
             (collide(), pair([1, 0, 0], [NaN, 0, 0])),
         "particle 1 weight must be finite" => (collide(), pair(; weight = [-1, 1])),

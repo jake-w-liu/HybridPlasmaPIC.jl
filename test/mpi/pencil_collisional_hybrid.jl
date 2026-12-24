@@ -219,8 +219,7 @@ end
             () -> build(; weight_to_number = faulty(0, 1 / 2)),
         on_rank(1, "must resolve equally") => () -> build(; epsilon0 = faulty(1, 1 / 2)),
         on_rank(1, "u_floor $positive") => () -> build(; u_floor = faulty(0, 1e-2)),
-        on_rank(1, "angle_law must be") =>
-            () -> build(; angle_law = faulty(:nanbu, :takizuka_abe)),
+        on_rank(1, "angle_law must be") => () -> build(; angle_law = faulty(:nanbu, :takizuka_abe)),
         on_rank(1, "must be symmetric") =>
             () -> build(; coulomb_log = faulty([1 2; 3 1], LOGARITHMS)),
         on_rank(1, "a stock rng or collision_seed") =>

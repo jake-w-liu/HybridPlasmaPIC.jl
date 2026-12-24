@@ -86,14 +86,15 @@ the opening (5) from the closing (6), even in the same cell.
 
 1. At the opening positions, map carried velocities forward by half the
    previous interval with the frozen ion force and B. The first step already
-   has integer-time velocities. Scatter and map only changed velocities back.
-   Unchanged ions retain their original bits. If any rank changed a marker,
-   every rank rebuilds the opening moments and Ohm fields, including the
-   forward predictor when primed.
+   has integer-time velocities. Scatter. If any rank changed a marker, every
+   rank rebuilds the moments and Ohm fields from the scattered velocities and
+   maps all of its ions back in the new field, which the next kick uses, too.
+   [Why](COLLISIONAL_HYBRID.md#two-sided-synchronized-split) Otherwise, all
+   ions retain their original bits.
 2. Advance the native hybrid and migrate the endpoint population. The
    opening collision can change ion orbits, fields and pressure in this step.
-3. Form the unscattered endpoint predictor and scatter in the integer-time
-   frame with the new half interval. Rebuild the endpoint moments, Ohm fields
+3. Form the unscattered endpoint predictor and scatter in the same way in the
+   integer-time frame with the new half interval. Rebuild the endpoint moments, Ohm fields
    and predictor from the scattered carried velocities.
 
 `hybrid_diagnostics(C, species).collision_work` and

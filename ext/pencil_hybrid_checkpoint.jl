@@ -123,7 +123,7 @@ function _pencil_hybrid_checkpoint_config(model::DistributedHybrid, nranks, coll
             schema = 10,
             model = :distributed_collisional_hybrid,
             integrator_policy = synchronized ?
-                                :synchronized_coulomb_halves_around_native_hybrid_v1 :
+                                :synchronized_coulomb_halves_around_native_hybrid_v2 :
                                 :after_field_subcycles_coulomb_before_carried_ohm_v1,
             base_schema = schema,
             collision = _pencil_chy_config(collision),

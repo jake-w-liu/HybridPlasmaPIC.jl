@@ -5,7 +5,7 @@ const _COLLISIONAL_VARIABLE_POLICY = :field_interval_post_field_midpoint_lie_v1
 # accepted exact receipts. The receipts are ledger values without operand replay.
 const _COLLISIONAL_TWO_SIDED_FIELDS =
     (:split_policy, :last_initial_work, :last_endpoint_work, :cumulative_work)
-const _COLLISIONAL_TWO_SIDED_POLICY = :field_interval_two_sided_synchronized_v1
+const _COLLISIONAL_TWO_SIDED_POLICY = :field_interval_two_sided_synchronized_v2
 
 _collisional_variable_checkpoint(base, ::Nothing) = base
 function _collisional_variable_checkpoint(base, history::_CollisionalHybridIntervals)

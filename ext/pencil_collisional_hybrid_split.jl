@@ -1,6 +1,7 @@
-# The native predictor is dead during a collision half. Reuse its per-species
-# rows for carried velocities, after resizing to the migrated particle counts.
-# The gathers stay unchanged until the inverse frozen-field map has finished.
+# The native predictor is dead during a collision half. Reuse its per-species rows for carried
+# velocities, after resizing to the migrated particle counts. The gathers stay unchanged until the
+# collisions have finished. As in the serial model, the electric field of the scattered velocities
+# serves the way back to the carried velocities as well as the next kick.
 function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     inner = st.inner
     comm = st.g.fft.comm
@@ -11,22 +12,41 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     else
         _pencil_hybrid_gather(inner, particles, context)
     end
-    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "synchronized Coulomb half") do
-        for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)
-            for d = 1:3
-                copyto!(vp[d], ps.v[d])
+    zero_energy = first(HybridPlasmaPIC._zero_collisional_hybrid_work())
+    synchronous, updated =
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "synchronized Coulomb half") do
+            for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)
+                foreach(copyto!, vp, ps.v)
+                iszero(lag) || HybridPlasmaPIC._collisional_hybrid_map!(ps, ep, bp, lag)
             end
-            iszero(lag) || HybridPlasmaPIC._collisional_hybrid_map!(ps, ep, bp, lag)
+            _pencil_collision_apply!(st, particles, duration, step, family, true)
+            energy, moved = zero_energy, false
+            for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)
+                gain, any_moved =
+                    HybridPlasmaPIC._collisional_hybrid_scattered(ps, vp, 0, ep, bp, lag)
+                energy += gain
+                moved |= any_moved
+            end
+            energy, moved
         end
-        _pencil_collision_apply!(st, particles, duration, step, family, true)
-        receipt = HybridPlasmaPIC._zero_collisional_hybrid_work()
-        changed = false
-        for (ps, vp, ep, bp) in zip(particles, scratch, electric, magnetic)
-            work, updated = HybridPlasmaPIC._collisional_hybrid_unmap!(ps, vp, 0, ep, bp, lag)
-            receipt = map(+, receipt, work)
-            changed |= updated
+    # All ranks must enter the moment and FFT collectives together, including owners with no changed
+    # ions or no markers at all.
+    if MPI.Allreduce(Int(updated), MPI.MAX, comm) == 0
+        HybridPlasmaPIC._mpi_collective_stage(comm, context, "unchanged Coulomb velocities") do
+            foreach((ps, vp) -> foreach(copyto!, ps.v, vp), particles, scratch)
         end
-        return receipt, changed
+        return zero_energy, zero_energy
+    end
+    _pencil_hybrid_integer_fields!(inner, particles, zero(duration), context)
+    iszero(lag) && return synchronous, synchronous
+    force, field = _pencil_hybrid_gather(inner, particles, context)
+    return HybridPlasmaPIC._mpi_collective_stage(comm, context, "carried Coulomb velocities") do
+        carried = zero_energy
+        for (ps, vp, ep, bp) in zip(particles, scratch, force, field)
+            HybridPlasmaPIC._collisional_hybrid_map!(ps, ep, bp, -lag)
+            carried += HybridPlasmaPIC._collisional_hybrid_carried(ps, vp, 0)
+        end
+        synchronous, carried
     end
 end
 
@@ -38,23 +58,8 @@ function _pencil_hybrid_opening_particles!(
     context,
 )
     _pencil_chy_synchronized(st) || return nothing
-    inner = st.inner
-    previous = inner.last_dt[]
-    work, changed = _pencil_chy_half!(
-        st,
-        staged,
-        h / 2,
-        previous / 2,
-        step,
-        _PENCIL_CHY_STAGES.opening,
-        context,
-    )
-    # All ranks must enter the moment, FFT and predictor collectives together,
-    # including owners with no changed ions or no markers at all.
-    if MPI.Allreduce(Int(changed), MPI.MAX, st.g.fft.comm) != 0
-        _pencil_hybrid_integer_fields!(inner, staged, previous, context)
-    end
-    return work
+    lag = st.inner.last_dt[] / 2
+    return _pencil_chy_half!(st, staged, h / 2, lag, step, _PENCIL_CHY_STAGES.opening, context)
 end
 
 # Combine the two small receipts in one reduction. No public source history
