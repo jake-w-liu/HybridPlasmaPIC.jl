@@ -607,7 +607,10 @@ weight, position, velocity).
 With ballistic recombination and `neutral_inventory = 0`, `reuse_products`
 makes the products the ionization targets. A product becomes available on
 the step after its birth and can supply several pairs until its weight is
-spent; overdraw rejects the step.
+spent. The electrons react in stored order, and each takes its weight from its
+product at once, so that later electrons of the same step find only the rest.
+An electron that is heavier than the rest of the product it draws rejects the
+step. Equal weights of all particles avoid this.
 
 - `reuse_products = true`: products are mixed uniformly over the box.
 - `reuse_products = :cell_local`: products are propagated to the source time
@@ -689,9 +692,9 @@ streams.
 | 9 | `:cell_recombination_before_ionization_post_drift` | common-weight recombination |
 | 10 | `:cell_partial_recombination_before_ionization_post_drift` | unequal-weight recombination |
 | 11 | `:cell_partial_recombination_with_ballistic_products` | ballistic products |
-| 12 | `:ballistic_neutral_product_reuse` | `reuse_products = true` |
-| 13 | `:cell_local_ballistic_neutral_product_reuse` | `:cell_local` |
-| 14 | `:ballistic_residence_neutral_product_reuse` | `:ballistic_residence` |
+| 12 | `:ballistic_neutral_product_reuse_v2` | `reuse_products = true` |
+| 13 | `:cell_local_ballistic_neutral_product_reuse_v2` | `:cell_local` |
+| 14 | `:ballistic_residence_neutral_product_reuse_v2` | `:ballistic_residence` |
 | 15 | `:finite_mass_jacobi_impact_post_drift` | impact recoil, scalar area |
 | 16 | `:finite_mass_jacobi_tabulated_impact_post_drift` | impact recoil, table |
 | 17 | `:finite_mass_jacobi_stream_impact_post_drift` | impact recoil, streams |
@@ -714,8 +717,11 @@ streams.
 | 53–56 | `:cell_maxwellian_bath_post_drift_backprime_v1` | independent cell Maxwellians, D1 scalar/table then D2/D3 scalar/table |
 | 57–60 | `:ballistic_moment_cell_maxwellian_transport_before_reaction_v2` | the same cell Maxwellians with periodic moment transport |
 
-The `_v2` policies use [rounded transfers](#bounded-exact-stock). A file
-saved with the matching `_v1` policy holds unrounded stock and is rejected
+The `_v2` policies of schemas 12–14 let the electrons of a step
+[use up a product one after another](#reuse-ballistic-products-for-ionization).
+Files of the earlier policies, where they all saw its opening weight, are
+rejected. The other `_v2` policies use [rounded transfers](#bounded-exact-stock).
+A file saved with the matching `_v1` policy holds unrounded stock and is rejected
 before the destination changes. Supply without exhaust or transport never
 rounds and keeps its `_v1` policy.
 

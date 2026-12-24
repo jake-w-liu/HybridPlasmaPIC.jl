@@ -100,18 +100,18 @@ function _ionizing_es_recombination_checkpoint_policy(
     if _ionizing_es_residence(stock)
         return (
             14,
-            :ballistic_residence_neutral_product_reuse,
+            :ballistic_residence_neutral_product_reuse_v2,
             _RESIDENCE_IONIZING_ES_CHECKPOINT_KEYS,
         )
     end
     if _ionizing_es_cell_local(stock)
         return (
             13,
-            :cell_local_ballistic_neutral_product_reuse,
+            :cell_local_ballistic_neutral_product_reuse_v2,
             _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS,
         )
     end
-    return (12, :ballistic_neutral_product_reuse, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
+    return (12, :ballistic_neutral_product_reuse_v2, _REUSED_PRODUCT_IONIZING_ES_CHECKPOINT_KEYS)
 end
 
 include("ionizing_es_product_reuse_checkpoint.jl")

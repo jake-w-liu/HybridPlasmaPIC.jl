@@ -87,6 +87,7 @@ function _ionizing_es_residence_batch(
     opening,
     h::T,
     primary::Vector{Int},
+    weights::Vector{T},
     geometry,
     budget,
 ) where {D,T}
@@ -156,6 +157,8 @@ function _ionizing_es_residence_batch(
         products,
         cells,
         bounds,
+        scale,
+        weights,
     )
 end
 
@@ -184,6 +187,7 @@ function _ionizing_es_residence_open(
         transport.elapsed,
         h,
         primary,
+        electrons.weight,
         geometry,
         stock.residence_budget,
     )
@@ -305,5 +309,6 @@ function _ionization_select_target!(
     hit === nothing && return false
     push!(batch.targets, hit.target)
     push!(batch.cells.samples, hit.sample)
+    _ionization_spend!(batch, hit.target, p)
     return true
 end

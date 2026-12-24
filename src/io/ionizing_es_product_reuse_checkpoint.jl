@@ -34,6 +34,7 @@ function _ionizing_es_replay_residence_sample(
     geometry,
     batch,
     row::_IonizingESResidenceProductUse{D,T},
+    weight,
 ) where {D,T}
     sample = row.sample
     denominator(sample.time) > 0 && sample.time >= 0 ||
@@ -52,6 +53,8 @@ function _ionizing_es_replay_residence_sample(
     hit = _ionizing_es_residence_event(batch, row.before, cell, draw)
     hit !== nothing && batch.products[hit.target] == row.product && isequal(hit.sample, sample) ||
         throw(ArgumentError("ballistic residence checkpoint hazard, time or donor differs"))
+    # The next electron of the same step finds the rest of the atom.
+    _ionization_withdraw!(batch, hit.target, weight)
     return nothing
 end
 
@@ -123,6 +126,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                         elapsed - Q(h),
                         h,
                         Int[],
+                        T[],
                         residence_geometry,
                         stock.residence_budget,
                     )
@@ -150,6 +154,7 @@ function _ionizing_es_replay_products(st::IonizingElectrostaticPIC{D,T}, phase, 
                     residence_geometry,
                     residence_batch,
                     row::_IonizingESResidenceProductUse{D,T},
+                    weight,
                 )
             end
             if k >= first_last

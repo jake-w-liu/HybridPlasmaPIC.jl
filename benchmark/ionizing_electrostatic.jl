@@ -6,7 +6,8 @@
 # a hundred reacts with the prescribed gases in a step. Each row gives the median time and the least
 # allocation of five steps after a first one, and the pairs that the last step created and removed.
 #
-# The arguments `profile NAME` show instead where the steps of one of the models spend their time.
+# Names of models as arguments measure only these. The arguments `profile NAME` show instead where
+# the steps of one of the models spend their time.
 # Times are observations without a gate.
 using HybridPlasmaPIC, Printf, Profile, Random
 
@@ -132,10 +133,12 @@ function profile(name; steps = name in (:mixed_atoms, :atoms_on_paths) ? 1 : 10)
     return nothing
 end
 
-if isempty(ARGS)
-    foreach(measure, keys(sources()))
-elseif length(ARGS) == 2 && ARGS[1] == "profile"
+const NAMES = keys(sources())
+known(name) = Symbol(name) in NAMES
+if length(ARGS) == 2 && ARGS[1] == "profile" && known(ARGS[2])
     profile(Symbol(ARGS[2]))
+elseif all(known, ARGS)
+    foreach(measure, isempty(ARGS) ? NAMES : Symbol.(ARGS))
 else
-    error("Usage: ionizing_electrostatic.jl [profile NAME]")
+    error("Usage: ionizing_electrostatic.jl [NAME...] or profile NAME, with the names $NAMES")
 end

@@ -1284,6 +1284,8 @@ struct _IonizationProductResidence{T}
     end
 end
 
+# The electrons react one after another, and each takes its weight from its atom at once. `scale`
+# turns the weight of an atom into its rate, and `weights` are those of the electrons.
 struct _IonizationProductBatch{T,C,S,B<:_IonizationTargetBounds}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
@@ -1295,6 +1297,8 @@ struct _IonizationProductBatch{T,C,S,B<:_IonizationTargetBounds}
     products::Vector{Int}
     cells::S
     bounds::B
+    scale::Rational{BigInt}
+    weights::Vector{T}
 
     function _IonizationProductBatch(
         frames::Vector{NTuple{3,Rational{BigInt}}},
@@ -1307,6 +1311,8 @@ struct _IonizationProductBatch{T,C,S,B<:_IonizationTargetBounds}
         products::Vector{Int},
         cells::S,
         bounds::B,
+        scale::Rational{BigInt},
+        weights::Vector{T},
     ) where {
         T,
         C,
@@ -1324,6 +1330,8 @@ struct _IonizationProductBatch{T,C,S,B<:_IonizationTargetBounds}
             products,
             cells,
             bounds,
+            scale,
+            weights,
         )
     end
 end
@@ -1522,7 +1530,21 @@ function _ionization_select_target!(
         iszero(target) && return false
     end
     push!(batch.targets, target)
+    _ionization_spend!(batch, target, p)
     return true
+end
+
+_ionization_spend!(batch, target, p) = nothing
+_ionization_spend!(batch::_IonizationProductBatch, target, p) =
+    _ionization_withdraw!(batch, target, _exact_rational(batch.weights[p]))
+
+function _ionization_withdraw!(batch::_IonizationProductBatch, target, weight)
+    rest = batch.rates[target] - batch.scale * weight
+    rest >= 0 ||
+        throw(ArgumentError("ionization batch exceeds the remaining neutral product weight"))
+    batch.rates[target] = rest
+    batch.bounds.rates[target] = _enclose(rest)
+    return nothing
 end
 
 _ionization_event_frame(frame, k) = frame

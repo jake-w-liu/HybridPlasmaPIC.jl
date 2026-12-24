@@ -115,12 +115,13 @@ const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
 end
 
 # A pair recombines at x = 1/8 in the first step. Its atom crosses the cells 1, 2 and 3 in the
-# second step and ends in cell 3. A lone electron waits in cell `cell`, and its ion in a cell that
+# second step and ends in cell 3. Lone electrons wait in cell `cell`, and their ions in a cell that
 # the first pair never enters.
-function reusing(policy, cell; donor = 2.0, budget = 16, cross_section = CERTAIN)
+function reusing(policy, cell; donor = 2.0, waiting = 1, budget = 16, cross_section = CERTAIN)
     moving, still, place = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), c -> (2c - 1) / 8
-    electrons = [(5 / 8, moving, donor), (place(cell), still, 1.0)]
-    ions = [(5 / 8, moving, donor), (place(cell == 4 ? 2 : 4), (0.0, 0.0, 0.0), 1.0)]
+    electrons, ions = map([(cell, still), (cell == 4 ? 2 : 4, (0.0, 0.0, 0.0))]) do (home, v)
+        return [(5 / 8, moving, donor); fill((place(home), v, 1.0), waiting)]
+    end
     return started(
         UNIT,
         rows(electrons, ions);
@@ -176,6 +177,17 @@ end
     foreach(_ -> step!(run..., 1 / 2), 1:2)
     (; weight, mass, momentum, energy) = diagnostics(run).products
     @test (weight, mass, momentum, energy) == (0, 0, (0, 0, 0), 0)
+end
+
+@testset "Electrons use up an atom one after another" begin
+    for policy in (true, :cell_local, :ballistic_residence)
+        run = reusing(policy, 3; waiting = 3)
+        foreach(_ -> step!(run..., 1 / 2), 1:2)
+        d = electrostatic_diagnostics(run...)
+        @test (d.last_ionization.events, d.neutral_remaining) == (2, 0)
+        # The atom has the weight of two electrons, so the third one keeps its velocity.
+        @test [velocity(run[2][1], p) == [0, 1, 0] for p = 1:3] == [false, false, true]
+    end
 end
 
 @testset "Atoms at the edges of cells" begin
@@ -278,7 +290,7 @@ end
     check_sources(
         12 => () -> reusing(true, 3),
         13 => () -> reusing(:cell_local, 3),
-        14 => () -> reusing(:ballistic_residence, 3);
+        14 => () -> reusing(:ballistic_residence, 3; waiting = 2);
         dt = 1 / 2,
     )
     # The birth places of the atoms follow from all earlier steps.

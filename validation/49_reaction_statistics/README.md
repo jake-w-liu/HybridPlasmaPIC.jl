@@ -50,7 +50,21 @@ The limits were fixed before the first run.
 
 ## Results
 
-The case has not run yet.
+[The first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51506549684) passed all
+64 checks. The table lists the largest error of each kind.
+
+| Quantity | Largest error | Limit |
+| --- | ---: | ---: |
+| Ionizations of a beam, both kinds of neutrals | 1.9 standard errors | 4.5 |
+| Ionizations by warm neutrals, and their mean velocity | 1.8 standard errors | 4.5 |
+| Directions, independence and energies of the three products | 1.6 standard errors | 4.5 |
+| Elastic collisions and their directions | 2.1 standard errors | 4.5 |
+| Shares on the ladder of the avalanche | 0.33% | 1% |
+| Remaining gas of the avalanche | 0.18% | 1% |
+| Mean of 1/v during the cooling | 0.29% | 1% |
+| Drift, temperature and fourth moment in equilibrium | 0.08%, 0.15%, 0.27% | 1% |
+| Density during recombination | 0.37% | 1% |
+| Ionizations below the threshold, neutrals, charge and identifiers | 0 | 0 |
 
 ## Running
 

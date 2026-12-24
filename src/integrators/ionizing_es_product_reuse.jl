@@ -142,6 +142,8 @@ function _ionizing_es_product_batch(
         products,
         local_phase === nothing ? nothing : local_phase.cells,
         bounds,
+        scale,
+        electrons.weight,
     )
 end
 
