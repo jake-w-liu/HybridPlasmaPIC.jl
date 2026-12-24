@@ -100,6 +100,14 @@ end
         backward_prime = 0,
         field_kick = (a + b) / 2,
     )
+
+    # A new start opens a new account.
+    init!(st, species)
+    @test H.collisional_hybrid_phase(st, species) === nothing
+    @test all(iszero, Base.tail(values(H.collisional_hybrid_collision_work(st, species))))
+    advance!(st, species, b)
+    phase = H.collisional_hybrid_phase(st, species)
+    @test (phase.step, phase.source_opening, phase.source_closing) == (1, 0, b)
 end
 
 @testset "Without collisions the plain hybrid model remains" begin
@@ -193,6 +201,7 @@ end
         "requires an accepted two-sided step" => put(raise, :cumulative_work, 1),
     )
     refused = [
+        "invalid field inventory" => also(; more = 1),
         "requires checkpoint schema 4" => put(1, :schema),
         "force policy must match" => put(2, :cgl_policy_version),
     ]
@@ -299,6 +308,9 @@ end
     st, species = started(:two_sided)
     tiny = () -> advance!(st, species, 1e-60)
     check_rejected(tiny, "must not underflow at grid precision", st, species)
+    for report in (H.collisional_hybrid_phase, H.collisional_hybrid_collision_work)
+        @test_throws "identities and order are fixed" report(st, reverse(species))
+    end
     st.coulomb_log[1] = 9
     @test_throws "Coulomb logarithms are fixed" advance!(st, species)
 

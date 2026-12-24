@@ -334,6 +334,11 @@ idle(report) = report.policy == 1 ? isempty(report.cells) : isempty(report.edges
     @test isempty(differences(contents(st.inner.fields, species), contents(known.fields, ions)))
     @test idle(electron_ion_exchange_diagnostics(st, species))
     check_restart(without, (st, species) -> step!(st, species, CAP))
+    filled =
+        name === :nearest ?
+        "must have an empty receipt" => put(NamedTuple[(;)], :thermal_report, :cells) :
+        "requires its empty numeric receipt" => put(raise, :thermal_report, :energy_bound)
+    check_damage((st, species), filled)
 end
 
 @testset "Warm electrons heat ions that are all at rest" begin
