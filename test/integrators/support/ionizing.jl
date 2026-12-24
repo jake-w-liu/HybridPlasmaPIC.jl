@@ -133,8 +133,7 @@ end
 
 """
 Restart each source of a table `schema => start` after a step with births, and refuse the file of
-the next source. Without subnormal numbers the exact rules decide every collision, and nothing
-may change.
+the next source.
 """
 function check_sources(cases...; dt = 1 / 16)
     runs = map(cases) do (schema, start)
@@ -143,9 +142,6 @@ function check_sources(cases...; dt = 1 / 16)
         @testset let schema = schema
             @test H._checkpoint_state(st, species).schema_version == schema
             @test electrostatic_diagnostics(st, species).total_ionization.events > 0
-            exact = start()
-            without_subnormals(() -> foreach(_ -> step!(exact..., dt), 1:2))
-            @test isempty(differences(saved_state(exact...), saved_state(st, species)))
             check_restart(start, (model, ps) -> step!(model, ps, dt))
         end
         return st, species

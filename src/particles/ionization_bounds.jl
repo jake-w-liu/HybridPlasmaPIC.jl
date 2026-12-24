@@ -1,7 +1,8 @@
 # Bounds for the decisions of electron-impact ionization. The exact rules compare stored numbers
 # without rounding, which takes long integers for every electron. The bounds settle nearly all
 # electrons in ordinary arithmetic. The exact rules decide the others with the same random
-# numbers, so the bounds never change a result.
+# numbers, so the bounds never change a result. They need subnormal numbers, without which the
+# models that use them refuse to run.
 
 # A table of cross sections: its knots, and the slope that follows each of them. The factor turns
 # a squared speed into the energy of the table.
@@ -74,12 +75,9 @@ struct _IonizationTargetBounds{C}
 end
 
 function _ionization_target_bounds(squared_threshold::Rational{BigInt}, law, velocities, rates)
-    # Without subnormal numbers the bounds could fail. No comparison with NaN holds, so the exact
-    # rules then decide everything.
-    threshold = _boris_accuracy_mode() ? _enclose(squared_threshold) : _Enclosure(NaN, NaN)
     rows = NTuple{3,_Enclosure}[map(_enclose, velocity) for velocity in velocities]
     return _IonizationTargetBounds(
-        threshold,
+        _enclose(squared_threshold),
         _ionization_law_bounds(law),
         rows,
         _Enclosure[_enclose(rate) for rate in rates],

@@ -1150,7 +1150,7 @@ function _ionization_primary_after(
     ::T,
 ) where {T}
     iszero(Eiz) && return velocity
-    if T <: Union{Float32,Float64} && _boris_accuracy_mode()
+    if T <: Union{Float32,Float64}
         # The components of the relative velocity keep their directions and lose the same factor.
         relative = map((v, u) -> _bounded(v) - _bounded(u), velocity, frame)
         energy = _bounded(me) * _formula_dot(identity, relative, relative) / _bounded(2.0)

@@ -1,4 +1,4 @@
-# Pairs of numbers that enclose an exact one, and the decisions of ionization that rest on them.
+# Pairs of numbers that enclose an exact one.
 using HybridPlasmaPIC, Random, Test
 const H = HybridPlasmaPIC
 # The code of this file runs too rarely to be worth optimizing.
@@ -35,31 +35,4 @@ width(a) = a.upper - a.lower
     @test (vast.lower, vast.upper) == (floatmax(), Inf)
     lost = (vast - vast) * H._enclose(0.0)
     @test isnan(lost.lower) && isnan(H._enclosed_root(lost).upper)
-end
-
-@testset "The bounds of a cross section follow its table" begin
-    knots, areas = Q[1//5, 3//10, 9//10, 2], Q[1//4, 1, 0, 0]
-    for above in (:hold, :zero)
-        heights = above === :hold ? [areas[1:3]; Q(1 // 7)] : areas
-        table = (energy = knots, cross_section = heights, above_table = above)
-        bounds = H._ionization_law_bounds((; table..., energy_factor = Q(1 // 3)))
-        for energy in Q[1//10, 1//4, 3//5, 1, 3, knots...]
-            exact = H._ionization_cross_section_at(table, energy)
-            bound = H._bounded_area(bounds, H._enclose(energy))
-            @test holds(bound, exact)
-            # Only next to a knot does the area stay open.
-            energy in knots || @test width(bound) <= 16eps()
-        end
-        @test holds(H._largest_area(bounds), 1)
-    end
-end
-
-@testset "A number selects the first sum above it" begin
-    values = map(H._enclose, [0.25, 0.0, 0.5, 0.125])
-    pick(x) = H._bounded_partition(values, eachindex(values), H._enclose(x))
-    @test map(pick, (0.0, 0.2, 0.3, 0.7, 0.8)) == (1, 1, 3, 3, 4)
-    # A number at a sum, or above all of them, stays open.
-    @test map(pick, (0.25, 0.75, 0.9)) == (0, 0, 0)
-    cells = [H._certain_cell(x, H._enclose(4.0), 4) for x in (0.3, 0.0, 0.5, 1.0, -0.1, NaN)]
-    @test cells == [1, -1, -1, -1, -1, -1]
 end

@@ -433,12 +433,7 @@ function _ionizing_es_recombination_candidate!(
     end
     Q = _exact_rational
     depth = Q(h) * Q(rec.rate) * length(g.cbuf) / prod(Q, g.L)
-    # Without subnormal numbers the bounds could fail. No comparison with NaN holds, so the exact
-    # sums then decide everything.
-    unknown = _Enclosure(NaN, NaN)
-    bounded_depth, bounded_none =
-        _boris_accuracy_mode() ? (_enclose(depth), _NO_HAZARD) : (unknown, unknown)
-    pair_weights = _Enclosure[]
+    bounded_depth, pair_weights = _enclose(depth), _Enclosure[]
     electron_mask, ion_mask = falses(length(e.id)), falses(length(i.id))
     for p in eachindex(e.id)
         cell = _particle_linear_cell(e, g, p, strides)
@@ -456,7 +451,7 @@ function _ionizing_es_recombination_candidate!(
             choice.certain && continue
         end
         resize!(pair_weights, length(bin))
-        bounded_total = bounded_none
+        bounded_total = _NO_HAZARD
         for (k, j) in enumerate(bin)
             pair_weights[k] = _enclose(max(weight, i.weight[j]))
             bounded_total += pair_weights[k]
