@@ -45,7 +45,11 @@ function _ionizing_es_replay_impact_rng(
         scale, law = _ionizing_es_target_law(st, st.cross_section)
         zero(T), _ionizing_es_target_batch(st, scale, law, remaining, opening_used)
     end
-    frame = batch === nothing ? impact.frame : batch
+    frame = if batch isa _IonizationStreamBatch
+        batch
+    else
+        _ionizing_es_single_target(st, batch === nothing ? impact.frame : batch, rate)
+    end
     me, dt = st.factors[1][2], saved.inner.last_dt
     rows = Int[]
     sizehint!(rows, length(witnesses))

@@ -389,16 +389,24 @@ function _ionizing_es_partial_weights(weights::NTuple{2,T}) where {T}
     return debit, after
 end
 
-function _ionizing_es_partial_partner(rng, bin, ions, weight, total)
+function _ionizing_es_partial_partner(rng, bin, ions, weight, bounded_total, pair_weights)
     length(bin) == 1 && return 1
     # A fixed 64-bit uniform quantile on the exact cumulative hazard.
-    ticket = BigInt(rand(rng, UInt64)) * total / (BigInt(1) << 64)
+    number = rand(rng, UInt64)
+    quantile = Float64(number)
+    place = _outward(quantile, quantile) * _enclose(0x1p-64) * bounded_total
+    selected = _bounded_partition(pair_weights, eachindex(bin), place)
+    iszero(selected) || return selected
+    ticket = BigInt(number) * _ionizing_es_pair_sum(weight, ions, bin) / (BigInt(1) << 64)
     for (k, j) in enumerate(bin)
         ticket -= _exact_rational(max(weight, ions.weight[j]))
         ticket < 0 && return k
     end
     error("partial recombination partner quantile left its hazard interval")
 end
+
+_ionizing_es_pair_sum(weight, ions, bin) =
+    sum(j -> _exact_rational(max(weight, ions.weight[j])), bin)
 
 function _ionizing_es_recombination_candidate!(
     st::IonizingElectrostaticPIC{D,T},
@@ -417,12 +425,20 @@ function _ionizing_es_recombination_candidate!(
     g = st.inner.g
     strides = _particle_cell_strides(g)
     occupied = Dict{Int,Vector{Int}}()
+    ion_weights = Dict{Int,_Enclosure}()
     for j in eachindex(i.id)
         cell = _particle_linear_cell(i, g, j, strides)
         push!(get!(() -> Int[], occupied, cell), j)
+        ion_weights[cell] = get(ion_weights, cell, _NO_HAZARD) + _enclose(i.weight[j])
     end
     Q = _exact_rational
     depth = Q(h) * Q(rec.rate) * length(g.cbuf) / prod(Q, g.L)
+    # Without subnormal numbers the bounds could fail. No comparison with NaN holds, so the exact
+    # sums then decide everything.
+    unknown = _Enclosure(NaN, NaN)
+    bounded_depth, bounded_none =
+        _boris_accuracy_mode() ? (_enclose(depth), _NO_HAZARD) : (unknown, unknown)
+    pair_weights = _Enclosure[]
     electron_mask, ion_mask = falses(length(e.id)), falses(length(i.id))
     for p in eachindex(e.id)
         cell = _particle_linear_cell(e, g, p, strides)
@@ -431,10 +447,31 @@ function _ionizing_es_recombination_candidate!(
         weight = e.weight[p]
         # Multiplying this pair hazard by its minimum-weight debit gives
         # the physical first-order mass-action product of the two weights.
-        total = sum(j -> Q(max(weight, i.weight[j])), bin)
-        probability = -expm1(-_from_exact(T, depth * total))
-        !iszero(probability) && rand(rng, T) < probability || continue
-        selected = _ionizing_es_partial_partner(rng, bin, i, weight, total)
+        # The sum lies between that of the electron alone and that with all ions of the cell.
+        alone = _enclose(weight) * _enclose(Float64(length(bin)))
+        choice = _ionization_open(T)
+        if _surely_draws(T, bounded_depth * alone)
+            limit = bounded_depth * (alone + ion_weights[cell])
+            choice = _compare_ionization_draw(rand(rng, T), _Enclosure(0.0, limit.upper))
+            choice.certain && continue
+        end
+        resize!(pair_weights, length(bin))
+        bounded_total = bounded_none
+        for (k, j) in enumerate(bin)
+            pair_weights[k] = _enclose(max(weight, i.weight[j]))
+            bounded_total += pair_weights[k]
+        end
+        if choice.drawn
+            choice = _compare_ionization_draw(choice.draw, bounded_depth * bounded_total)
+        end
+        if choice.certain
+            choice.reacts || continue
+        else
+            total = _ionizing_es_pair_sum(weight, i, bin)
+            probability = -expm1(-_from_exact(T, depth * total))
+            !iszero(probability) && _ionization_draw(choice, rng) < probability || continue
+        end
+        selected = _ionizing_es_partial_partner(rng, bin, i, weight, bounded_total, pair_weights)
         j = bin[selected]
         bin[selected] = last(bin)
         pop!(bin)

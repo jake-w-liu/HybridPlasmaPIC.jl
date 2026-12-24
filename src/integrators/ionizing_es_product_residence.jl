@@ -1,6 +1,8 @@
 function _ionizing_es_residence_geometry(g)
     periods = map(_exact_rational, g.L)
-    return (periods = periods, widths = map(/, periods, g.n), strides = _particle_cell_strides(g))
+    widths = map(/, periods, g.n)
+    cell_bounds = map(width -> _enclose(inv(width)), widths)
+    return (; periods, widths, cell_bounds, strides = _particle_cell_strides(g))
 end
 
 function _ionizing_es_residence_cell(g::FourierGrid{D}, geometry, position) where {D}
@@ -9,7 +11,8 @@ function _ionizing_es_residence_cell(g::FourierGrid{D}, geometry, position) wher
         x = position[d]
         isfinite(x) && 0 <= x < g.L[d] ||
             throw(ArgumentError("ballistic residence primary is outside the periodic box"))
-        cell = floor(Int, _exact_rational(x) / geometry.widths[d])
+        cell = _certain_cell(x, geometry.cell_bounds[d], g.n[d])
+        cell < 0 && (cell = floor(Int, _exact_rational(x) / geometry.widths[d]))
         index += cell * geometry.strides[d]
     end
     return index
@@ -17,6 +20,7 @@ end
 
 function _ionizing_es_residence_changes!(
     out,
+    stays,
     g::FourierGrid{D},
     geometry,
     position,
@@ -61,6 +65,7 @@ function _ionizing_es_residence_changes!(
         changes = get!(() -> _IonizationResidenceChange[], out, cell)
         push!(changes, (time = a, target = target, entering = true))
         push!(changes, (time = b, target = target, entering = false))
+        push!(get!(() -> _IonizationStay[], stays, cell), (; target, duration = _enclose(b - a)))
         b == duration && break
         for d = 1:D
             if crossing[d] == b
@@ -87,6 +92,7 @@ function _ionizing_es_residence_batch(
 ) where {D,T}
     scale, law = _ionizing_es_product_rate_law(st, true)
     changes = Dict{Int,Vector{_IonizationResidenceChange}}()
+    stays = Dict{Int,Vector{_IonizationStay}}()
     frames = NTuple{3,_IonizingESQ}[]
     velocities = NTuple{3,T}[]
     rates = _IonizingESQ[]
@@ -118,6 +124,7 @@ function _ionizing_es_residence_batch(
         push!(products, j)
         _ionizing_es_residence_changes!(
             changes,
+            stays,
             st.inner.g,
             geometry,
             position,
@@ -132,7 +139,12 @@ function _ionizing_es_residence_batch(
         sort!(rows; by = row -> (row.time, row.target, row.entering))
     end
     threshold = 2Q(st.E_iz) / Q(st.factors[1][2])
-    cells = _IonizationProductResidence{T}(primary, changes, _IonizationResidenceSample{T}[])
+    samples = _IonizationResidenceSample{T}[]
+    cells = _IonizationProductResidence{T}(primary, changes, samples, stays)
+    bounds = _ionization_target_bounds(threshold, law, frames, rates)
+    for (cell, visits) in stays, stay in visits
+        _add_ionization_limit!(T, bounds, cell, stay.target, stay.duration)
+    end
     return _IonizationProductBatch(
         frames,
         velocities,
@@ -143,6 +155,7 @@ function _ionizing_es_residence_batch(
         Int[],
         products,
         cells,
+        bounds,
     )
 end
 
@@ -243,6 +256,32 @@ function _ionizing_es_residence_event(
     return nothing
 end
 
+# An electron surely stays whole if its exposure to the atoms of its cell cannot reach its clock.
+function _ionizing_es_residence_choice(
+    batch::_IonizationProductBatch{T,C,_IonizationProductResidence{T}},
+    velocity,
+    cell,
+    rng,
+) where {T,C}
+    stays = get(batch.cells.stays, cell, nothing)
+    stays === nothing && return _ionization_unhurt(T)
+    bounds, v = batch.bounds, map(_enclose, velocity)
+    drawn, draw, clock, exposure = false, zero(T), 0.0, _NO_HAZARD
+    for (target, duration) in stays
+        hazard = _bounded_hazard(T, bounds, v, bounds.velocities[target], bounds.rates[target])
+        _surely_zero(hazard) && continue
+        exposure += hazard * duration
+        if !drawn && hazard.lower > 0
+            drawn, draw = true, rand(rng, T)
+            clock = _enclose(-log1p(-draw)).lower
+            clock >= _ionization_limit(bounds, v, cell).upper &&
+                return _IonizationChoice{T}(true, false, true, draw)
+        end
+    end
+    _surely_zero(exposure) && return _ionization_unhurt(T)
+    return _IonizationChoice{T}(drawn && clock >= exposure.upper, false, drawn, draw)
+end
+
 function _ionization_select_target!(
     batch::_IonizationProductBatch{T,C,_IonizationProductResidence{T}},
     velocity,
@@ -253,7 +292,16 @@ function _ionization_select_target!(
     rng,
     p,
 ) where {T,C}
-    hit = _ionizing_es_residence_event(batch, velocity, batch.cells.primary[p], () -> rand(rng, T))
+    cell = batch.cells.primary[p]
+    choice = _ionizing_es_residence_choice(batch, velocity, cell, rng)
+    choice.certain && return false
+    taken = Ref(!choice.drawn)
+    function draw()
+        taken[] && return rand(rng, T)
+        taken[] = true
+        return choice.draw
+    end
+    hit = _ionizing_es_residence_event(batch, velocity, cell, draw)
     hit === nothing && return false
     push!(batch.targets, hit.target)
     push!(batch.cells.samples, hit.sample)

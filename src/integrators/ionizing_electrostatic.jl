@@ -1150,6 +1150,22 @@ function _ionization_primary_after(
     ::T,
 ) where {T}
     iszero(Eiz) && return velocity
+    if T <: Union{Float32,Float64} && _boris_accuracy_mode()
+        # The components of the relative velocity keep their directions and lose the same factor.
+        relative = map((v, u) -> _bounded(v) - _bounded(u), velocity, frame)
+        energy = _bounded(me) * _formula_dot(identity, relative, relative) / _bounded(2.0)
+        scale = _bounded_sqrt((energy - _bounded(Eiz)) / energy)
+        rounded = map(velocity, frame, relative) do v, u, w
+            _bounded_exact_zero(w) && return v, true
+            value, certain = _bounded_round(T, _bounded(u) + w * scale)
+            return value, certain && isfinite(value) && !iszero(value)
+        end
+        all(last, rounded) && return map(first, rounded)
+    end
+    return _ionization_exact_primary_after(frame, velocity, me, Eiz)
+end
+
+function _ionization_exact_primary_after(frame, velocity::NTuple{3,T}, me, Eiz) where {T}
     Q = _exact_rational
     relative = map(-, map(Q, velocity), frame)
     energy = Q(me) * sum(abs2, relative) / 2
@@ -1225,7 +1241,13 @@ function _ionizing_es_stream_debits(st, targets, weights, used)
     return debit
 end
 
-function _ionizing_es_target_batch(st, rate_scale, section, remaining, used)
+function _ionizing_es_target_batch(
+    st::IonizingElectrostaticPIC{D,T},
+    rate_scale,
+    section,
+    remaining,
+    used,
+) where {D,T}
     streams = st.neutral_streams
     velocities = streams === nothing ? (st.neutral_velocity,) : map(row -> row.velocity, streams)
     frames = map(v -> map(_exact_rational, v), velocities)
@@ -1237,6 +1259,8 @@ function _ionizing_es_target_batch(st, rate_scale, section, remaining, used)
         end
     end
     threshold_speed_squared = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
+    bounds = _ionization_target_bounds(threshold_speed_squared, section, velocities, rates)
+    foreach(j -> _add_ionization_limit!(T, bounds, 1, j), eachindex(rates))
     return _IonizationStreamBatch(
         frames,
         velocities,
@@ -1245,7 +1269,25 @@ function _ionizing_es_target_batch(st, rate_scale, section, remaining, used)
         section,
         fill(zero(_IonizingESQ), length(velocities)),
         Int[],
+        bounds,
     )
+end
+
+# The target of a moving gas or of an impact with recoil, with bounds for the decisions.
+_ionizing_es_single_target(st, ::Nothing, rate) = nothing
+function _ionizing_es_single_target(st, frame::NTuple{3,_IonizingESQ}, rate)
+    return _ionizing_es_single_target(st, frame, frame, _exact_rational(rate), nothing)
+end
+function _ionizing_es_single_target(st, impact::_IonizationImpactFrame, rate)
+    return _ionizing_es_single_target(st, impact, impact.drift, _exact_rational(rate), nothing)
+end
+function _ionizing_es_single_target(st, impact::_IonizationTabulatedImpact, rate)
+    return _ionizing_es_single_target(st, impact, impact.frame.drift, impact.density, impact.law)
+end
+function _ionizing_es_single_target(st, source, velocity, rate, law)
+    threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
+    bounds = _ionization_target_bounds(threshold, law, (velocity,), (rate,))
+    return _IonizationSingleTarget(source, bounds)
 end
 
 function _ionizing_es_target_rates(
@@ -1292,17 +1334,19 @@ function _ionizing_es_cell_batch(
     frames = map(v -> map(_exact_rational, v), velocities)
     g = st.inner.g
     inverse_cell_length = map((cells, period) -> cells / _exact_rational(period), g.n, g.L)
+    threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
     return _IonizationCellBatch(
         frames,
         velocities,
         rates,
-        2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st),
+        threshold,
         law,
         Int[],
         position,
         g.n,
         inverse_cell_length,
         _IonizationCellWitness{T}[],
+        _ionization_target_bounds(threshold, law, velocities, rates),
     )
 end
 
@@ -1447,12 +1491,15 @@ function _ionizing_es_react!(
     ne, ni = nparticles(e), nparticles(i)
     z = zero(_IonizingESQ)
     impact = st.impact_recoil
-    frame = if impact !== nothing
-        batch === nothing ? impact.frame : batch
+    frame = if batch isa _IonizationTabulatedImpact
+        _ionizing_es_single_target(st, batch, rate)
     elseif batch !== nothing
         batch
+    elseif impact !== nothing
+        _ionizing_es_single_target(st, impact.frame, rate)
     else
-        _ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing
+        gas = _ionizing_es_moving(st) ? map(_exact_rational, st.neutral_velocity) : nothing
+        _ionizing_es_single_target(st, gas, rate)
     end
     history = st.stream_history
     products = batch isa _IonizationProductBatch

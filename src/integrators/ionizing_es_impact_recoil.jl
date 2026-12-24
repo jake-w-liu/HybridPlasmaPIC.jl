@@ -285,6 +285,9 @@ function _ionizing_es_impact_diagnostics(st, impact, remaining, stream_stock = n
     )
 end
 
+_ionization_prepare_events(target::_IonizationSingleTarget, work::_IonizingESImpactWork, rest...) =
+    _ionization_prepare_events(target.source, work, rest...)
+
 function _ionization_prepare_events(
     source::Union{
         _IonizationImpactFrame{T},

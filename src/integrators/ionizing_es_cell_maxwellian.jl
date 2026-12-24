@@ -129,7 +129,8 @@ function _ionizing_es_cell_maxwell_opening(bath::_IonizingESCellMaxwellBath, g, 
     return (; stock, before)
 end
 
-struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
+struct _IonizationCellMaxwellBatch{T,D,C,B<:_IonizationTargetBounds} <:
+       _IonizationSampledTargetBatch{T}
     opening::Vector{_IonizingESCellMaxwellState{T}}
     rate_per_mass::_IonizingESQ
     threshold_speed_squared::_IonizingESQ
@@ -142,6 +143,8 @@ struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
     frames::Vector{NTuple{3,_IonizingESQ}}
     primaries::Vector{Int}
     incoming::Vector{NTuple{3,T}}
+    bounds::B
+    cell_bounds::NTuple{D,_Enclosure}
 
     function _IonizationCellMaxwellBatch(
         opening::Vector{_IonizingESCellMaxwellState{T}},
@@ -156,8 +159,9 @@ struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
         frames::Vector{NTuple{3,_IonizingESQ}},
         primaries::Vector{Int},
         incoming::Vector{NTuple{3,T}},
-    ) where {T,D,C}
-        return new{T,D,C}(
+        bounds::B,
+    ) where {T,D,C,B<:_IonizationTargetBounds}
+        return new{T,D,C,B}(
             opening,
             rate_per_mass,
             threshold_speed_squared,
@@ -170,6 +174,8 @@ struct _IonizationCellMaxwellBatch{T,D,C} <: _IonizationSampledTargetBatch{T}
             frames,
             primaries,
             incoming,
+            bounds,
+            map(_enclose, inverse_cell_length),
         )
     end
 end
@@ -182,10 +188,14 @@ function _ionizing_es_cell_maxwell_batch(
 ) where {T}
     g = st.inner.g
     scale, law = _ionizing_es_target_law(st, st.cross_section)
+    rate_per_mass = length(opening) * scale / bath.unit_mass
+    threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
+    # Every electron draws its own target velocity, so only the rates are known before.
+    rates = Iterators.map(target -> rate_per_mass * target.moments.mass, opening)
     return _IonizationCellMaxwellBatch(
         opening,
-        length(opening) * scale / bath.unit_mass,
-        2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st),
+        rate_per_mass,
+        threshold,
         law,
         position,
         g.n,
@@ -195,12 +205,15 @@ function _ionizing_es_cell_maxwell_batch(
         NTuple{3,_IonizingESQ}[],
         Int[],
         NTuple{3,T}[],
+        _ionization_target_bounds(threshold, law, NTuple{3,T}[], rates),
     )
 end
 
 # The step constructs a batch only with positive total opening inventory and
 # an active cross section. Empty cells consume no target or Bernoulli draws.
 _ionization_has_targets(::_IonizationCellMaxwellBatch, rate) = true
+_ionization_sampled_rate(batch::_IonizationCellMaxwellBatch, j) =
+    batch.rate_per_mass * batch.opening[j].moments.mass
 
 function _ionization_select_target!(
     batch::_IonizationCellMaxwellBatch,
@@ -212,19 +225,12 @@ function _ionization_select_target!(
     rng,
     p,
 )
-    j = _ionization_target_cell(batch.position, batch.dimensions, batch.inverse_cell_length, p)
+    (; position, dimensions, inverse_cell_length, cell_bounds) = batch
+    j = _ionization_target_cell(position, dimensions, inverse_cell_length, cell_bounds, p)
     target = batch.opening[j]
     iszero(target.moments.mass) && return false
-    selected = _ionizing_es_sample_target(
-        target.drift,
-        target.thermal,
-        batch.threshold_speed_squared,
-        batch.cross_section,
-        batch.rate_per_mass * target.moments.mass,
-        velocity,
-        dt,
-        rng,
-    )
+    (; drift, thermal) = target
+    selected = _ionizing_es_sample_target(batch, j, drift, thermal, velocity, dt, rng)
     selected === nothing && return false
     push!(batch.cells, j)
     return _ionizing_es_record_sample!(batch, selected..., p, velocity)

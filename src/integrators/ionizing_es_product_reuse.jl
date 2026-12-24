@@ -123,6 +123,14 @@ function _ionizing_es_product_batch(
         end
     end
     threshold = 2 * _exact_rational(st.E_iz) / _exact_rational(st.factors[1][2])
+    bounds = _ionization_target_bounds(threshold, law, frames, rates)
+    if local_phase === nothing
+        foreach(j -> _add_ionization_limit!(T, bounds, 1, j), eachindex(rates))
+    else
+        for (cell, targets) in local_phase.cells.targets, j in targets
+            _add_ionization_limit!(T, bounds, cell, j)
+        end
+    end
     return _IonizationProductBatch(
         frames,
         velocities,
@@ -133,6 +141,7 @@ function _ionizing_es_product_batch(
         Int[],
         products,
         local_phase === nothing ? nothing : local_phase.cells,
+        bounds,
     )
 end
 

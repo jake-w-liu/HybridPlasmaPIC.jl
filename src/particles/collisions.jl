@@ -1193,7 +1193,7 @@ end
 
 # The constant law stores nσ in rates. Tabulated laws store n and apply
 # the exact cross section for the current primary and target before weighting.
-struct _IonizationStreamBatch{T,N,C}
+struct _IonizationStreamBatch{T,N,C,B<:_IonizationTargetBounds}
     frames::NTuple{N,NTuple{3,Rational{BigInt}}}
     velocities::NTuple{N,NTuple{3,T}}
     rates::NTuple{N,Rational{BigInt}}
@@ -1201,11 +1201,18 @@ struct _IonizationStreamBatch{T,N,C}
     cross_section::C
     hazards::Vector{Rational{BigInt}}
     targets::Vector{Int}
+    bounds::B
+end
+
+# One target for all electrons, as the exact rules know it, with its bounds.
+struct _IonizationSingleTarget{S,B<:_IonizationTargetBounds}
+    source::S
+    bounds::B
 end
 
 const _IonizationCellWitness{T} = @NamedTuple{primary_id::UInt64, incoming::NTuple{3,T}}
 
-struct _IonizationCellBatch{T,D,C}
+struct _IonizationCellBatch{T,D,C,B<:_IonizationTargetBounds}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
     rates::Vector{Rational{BigInt}}
@@ -1216,6 +1223,8 @@ struct _IonizationCellBatch{T,D,C}
     dimensions::NTuple{D,Int}
     inverse_cell_length::NTuple{D,Rational{BigInt}}
     witnesses::Vector{_IonizationCellWitness{T}}
+    bounds::B
+    cell_bounds::NTuple{D,_Enclosure}
 
     function _IonizationCellBatch(
         frames::Vector{NTuple{3,Rational{BigInt}}},
@@ -1228,8 +1237,9 @@ struct _IonizationCellBatch{T,D,C}
         dimensions::NTuple{D,Int},
         inverse_cell_length::NTuple{D,Rational{BigInt}},
         witnesses::Vector{_IonizationCellWitness{T}},
-    ) where {T,D,C}
-        return new{T,D,C}(
+        bounds::B,
+    ) where {T,D,C,B<:_IonizationTargetBounds}
+        return new{T,D,C,B}(
             frames,
             velocities,
             rates,
@@ -1240,6 +1250,8 @@ struct _IonizationCellBatch{T,D,C}
             dimensions,
             inverse_cell_length,
             witnesses,
+            bounds,
+            map(_enclose, inverse_cell_length),
         )
     end
 end
@@ -1253,21 +1265,26 @@ const _IonizationResidenceChange = @NamedTuple{time::Rational{BigInt}, target::I
 const _IonizationResidenceSample{T} =
     @NamedTuple{clock_draw::T, donor_draw::Union{Nothing,T}, time::Rational{BigInt}}
 
+# `stays` holds bounds of the times that the targets spend in each cell.
+const _IonizationStay = @NamedTuple{target::Int, duration::_Enclosure}
+
 struct _IonizationProductResidence{T}
     primary::Vector{Int}
     changes::Dict{Int,Vector{_IonizationResidenceChange}}
     samples::Vector{_IonizationResidenceSample{T}}
+    stays::Dict{Int,Vector{_IonizationStay}}
 
     function _IonizationProductResidence{T}(
         primary::Vector{Int},
         changes::Dict{Int,Vector{_IonizationResidenceChange}},
         samples::Vector{_IonizationResidenceSample{T}},
+        stays::Dict{Int,Vector{_IonizationStay}},
     ) where {T}
-        return new{T}(primary, changes, samples)
+        return new{T}(primary, changes, samples, stays)
     end
 end
 
-struct _IonizationProductBatch{T,C,S}
+struct _IonizationProductBatch{T,C,S,B<:_IonizationTargetBounds}
     frames::Vector{NTuple{3,Rational{BigInt}}}
     velocities::Vector{NTuple{3,T}}
     rates::Vector{Rational{BigInt}}
@@ -1277,6 +1294,7 @@ struct _IonizationProductBatch{T,C,S}
     targets::Vector{Int}
     products::Vector{Int}
     cells::S
+    bounds::B
 
     function _IonizationProductBatch(
         frames::Vector{NTuple{3,Rational{BigInt}}},
@@ -1288,8 +1306,14 @@ struct _IonizationProductBatch{T,C,S}
         targets::Vector{Int},
         products::Vector{Int},
         cells::S,
-    ) where {T,C,S<:Union{Nothing,_IonizationProductCells,_IonizationProductResidence{T}}}
-        return new{T,C,S}(
+        bounds::B,
+    ) where {
+        T,
+        C,
+        S<:Union{Nothing,_IonizationProductCells,_IonizationProductResidence{T}},
+        B<:_IonizationTargetBounds,
+    }
+        return new{T,C,S,B}(
             frames,
             velocities,
             rates,
@@ -1299,6 +1323,7 @@ struct _IonizationProductBatch{T,C,S}
             targets,
             products,
             cells,
+            bounds,
         )
     end
 end
@@ -1336,10 +1361,30 @@ end
 
 _ionization_has_targets(frame, rate) = !iszero(rate)
 _ionization_has_targets(batch::_IonizationVelocityBatch, rate) = any(!iszero, batch.rates)
+_ionization_has_targets(target::_IonizationSingleTarget, rate) =
+    _ionization_has_targets(target.source, rate)
 
 @inline function _ionization_select_target!(frame, velocity, me, Eiz, rate, dt, rng, p)
     probability = _ionization_candidate_probability(frame, velocity, me, Eiz, rate, dt)
     return probability !== nothing && rand(rng, typeof(dt)) < probability
+end
+
+function _ionization_select_target!(
+    target::_IonizationSingleTarget,
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt::T,
+    rng,
+    p,
+) where {T}
+    bounds = target.bounds
+    v, frame, density = map(_enclose, velocity), only(bounds.velocities), only(bounds.rates)
+    choice = _ionization_choice(T, _bounded_hazard(T, bounds, v, frame, density), dt, rng)
+    choice.certain && return choice.reacts
+    probability = _ionization_candidate_probability(target.source, velocity, me, Eiz, rate, dt)
+    return probability !== nothing && _ionization_draw(choice, rng) < probability
 end
 
 _ionization_target_rows(batch::Union{_IonizationStreamBatch,_IonizationProductBatch}, p) =
@@ -1350,6 +1395,11 @@ function _ionization_target_rows(
 ) where {T,C}
     return get(batch.cells.targets, batch.cells.primary[p], nothing)
 end
+_ionization_target_group(batch, p) = 1
+_ionization_target_group(
+    batch::_IonizationProductBatch{T,C,_IonizationProductCells},
+    p,
+) where {T,C} = batch.cells.primary[p]
 
 function _ionization_velocity_hazard(batch::_IonizationVelocityBatch{T}, velocity, target) where {T}
     rate = batch.rates[target]
@@ -1368,10 +1418,14 @@ _ionization_hazard_probability(::Type{T}, dt, hazard) where {T} =
     position,
     dimensions::NTuple{D,Int},
     inverse_cell_length,
+    cell_bounds,
     p,
 ) where {D}
     node = ntuple(Val(D)) do d
-        coordinate = _exact_rational(position[d][p]) * inverse_cell_length[d]
+        x = position[d][p]
+        cell = _certain_cell(x, cell_bounds[d], dimensions[d])
+        cell < 0 || return cell + 1
+        coordinate = _exact_rational(x) * inverse_cell_length[d]
         0 <= coordinate < dimensions[d] ||
             throw(ArgumentError("cell-stock primaries must be in the represented periodic box"))
         return floor(Int, coordinate) + 1
@@ -1389,28 +1443,34 @@ function _ionization_select_target!(
     rng,
     p,
 ) where {T,D}
-    j = _ionization_target_cell(batch.position, batch.dimensions, batch.inverse_cell_length, p)
+    (; position, dimensions, inverse_cell_length, cell_bounds, bounds) = batch
+    j = _ionization_target_cell(position, dimensions, inverse_cell_length, cell_bounds, p)
     iszero(batch.rates[j]) && return false
-    hazard = _ionization_velocity_hazard(batch, map(_exact_rational, velocity), j)
-    iszero(hazard) && return false
-    probability = _ionization_hazard_probability(T, dt, hazard)
-    !iszero(probability) && rand(rng, T) < probability || return false
+    v = map(_enclose, velocity)
+    bound = _bounded_hazard(T, bounds, v, bounds.velocities[j], bounds.rates[j])
+    choice = _ionization_choice(T, bound, dt, rng)
+    choice.certain && !choice.reacts && return false
+    if !choice.certain
+        hazard = _ionization_velocity_hazard(batch, map(_exact_rational, velocity), j)
+        iszero(hazard) && return false
+        probability = _ionization_hazard_probability(T, dt, hazard)
+        !iszero(probability) && _ionization_draw(choice, rng) < probability || return false
+    end
     push!(batch.targets, j)
     return true
 end
 
-function _ionization_select_target!(
+# The target of an electron after the exact rules, or 0 if it does not react. `choice` and `second`
+# hold the random numbers that the bounds took before they left the decision open.
+function _ionization_exact_target!(
     batch::_IonizationVelocityBatch{T},
+    rows,
     velocity,
-    me,
-    Eiz,
-    rate,
     dt,
     rng,
-    p,
+    choice::_IonizationChoice{T},
+    second,
 ) where {T}
-    rows = _ionization_target_rows(batch, p)
-    rows === nothing && return false
     Q = _exact_rational
     v = map(Q, velocity)
     total = zero(Rational{BigInt})
@@ -1425,20 +1485,41 @@ function _ionization_select_target!(
         batch.hazards[j] = hazard
         total += hazard
     end
-    iszero(total) && return false
+    iszero(total) && return 0
     probability = _ionization_hazard_probability(T, dt, total)
-    !iszero(probability) && rand(rng, T) < probability || return false
-    target = first_eligible
-    if multiple
-        draw = Q(rand(rng, T)) * total
-        cumulative = zero(total)
-        for j in rows
-            cumulative += batch.hazards[j]
-            if draw < cumulative
-                target = j
-                break
-            end
-        end
+    !iszero(probability) && _ionization_draw(choice, rng) < probability || return 0
+    multiple || return first_eligible
+    draw = Q(second === nothing ? rand(rng, T) : second) * total
+    cumulative = zero(total)
+    for j in rows
+        cumulative += batch.hazards[j]
+        draw < cumulative && return j
+    end
+    return first_eligible
+end
+
+function _ionization_select_target!(
+    batch::_IonizationVelocityBatch{T},
+    velocity,
+    me,
+    Eiz,
+    rate,
+    dt,
+    rng,
+    p,
+) where {T}
+    rows = _ionization_target_rows(batch, p)
+    rows === nothing && return false
+    bounds, group = batch.bounds, _ionization_target_group(batch, p)
+    choice = _ionization_choice!(T, bounds, rows, group, velocity, dt, rng)
+    choice.certain && !choice.reacts && return false
+    target, second = 0, nothing
+    if choice.certain
+        target, second = _ionization_certain_target(T, bounds.hazards, rows, rng)
+    end
+    if iszero(target)
+        target = _ionization_exact_target!(batch, rows, velocity, dt, rng, choice, second)
+        iszero(target) && return false
     end
     push!(batch.targets, target)
     return true
@@ -1446,6 +1527,8 @@ end
 
 _ionization_event_frame(frame, k) = frame
 _ionization_event_frame(batch::_IonizationVelocityBatch, k) = batch.frames[batch.targets[k]]
+_ionization_event_frame(target::_IonizationSingleTarget, k) =
+    _ionization_event_frame(target.source, k)
 
 @inline function _ionization_birth_velocities(frame, k, drift::NTuple{3,T}, vth, rng) where {T}
     # The legacy owner consumes six normal draws, including at zero thermal speed.

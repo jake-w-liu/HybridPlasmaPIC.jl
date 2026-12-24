@@ -29,7 +29,7 @@ function _ionizing_es_maxwell_witnesses(
     end
 end
 
-struct _IonizationMaxwellBatch{T,C} <: _IonizationSampledTargetBatch{T}
+struct _IonizationMaxwellBatch{T,C,B<:_IonizationTargetBounds} <: _IonizationSampledTargetBatch{T}
     drift::NTuple{3,T}
     thermal::T
     rate::_IonizingESQ
@@ -39,8 +39,9 @@ struct _IonizationMaxwellBatch{T,C} <: _IonizationSampledTargetBatch{T}
     frames::Vector{NTuple{3,_IonizingESQ}}
     primaries::Vector{Int}
     incoming::Vector{NTuple{3,T}}
+    bounds::B
     # Same signature as the default outer constructor, without the converting
-    # `{T,C}` constructor: every field is built with its exact type.
+    # constructor with type parameters: every field is built with its exact type.
     function _IonizationMaxwellBatch(
         drift::NTuple{3,T},
         thermal::T,
@@ -51,8 +52,9 @@ struct _IonizationMaxwellBatch{T,C} <: _IonizationSampledTargetBatch{T}
         frames::Vector{NTuple{3,_IonizingESQ}},
         primaries::Vector{Int},
         incoming::Vector{NTuple{3,T}},
-    ) where {T,C}
-        return new{T,C}(
+        bounds::B,
+    ) where {T,C,B<:_IonizationTargetBounds}
+        return new{T,C,B}(
             drift,
             thermal,
             rate,
@@ -62,6 +64,7 @@ struct _IonizationMaxwellBatch{T,C} <: _IonizationSampledTargetBatch{T}
             frames,
             primaries,
             incoming,
+            bounds,
         )
     end
 end
@@ -454,20 +457,23 @@ function _ionizing_es_maxwell_batch(
     parameters = _ionizing_es_maxwell_parameters(T, state)
     rate_scale, law = _ionizing_es_target_law(st, section)
     threshold = 2 * _exact_rational(st.E_iz) / _ionizing_es_relative_energy_mass(st)
+    rate = rate_scale * remaining
     return _IonizationMaxwellBatch(
         parameters.drift,
         parameters.thermal,
-        rate_scale * remaining,
+        rate,
         threshold,
         law,
         NTuple{3,T}[],
         NTuple{3,_IonizingESQ}[],
         Int[],
         NTuple{3,T}[],
+        _ionization_target_bounds(threshold, law, NTuple{3,T}[], (rate,)),
     )
 end
 
 _ionization_has_targets(batch::_IonizationMaxwellBatch, rate) = batch.rate > 0
+_ionization_sampled_rate(batch::_IonizationMaxwellBatch, j) = batch.rate
 _ionization_event_frame(batch::_IonizationSampledTargetBatch, k) = batch.frames[k]
 
 function _ionization_birth_velocities(
@@ -484,11 +490,10 @@ end
 # A populated bath draws three target components before checking eligibility.
 # A cold bath takes no target draws. A positive probability takes one draw.
 function _ionizing_es_sample_target(
+    batch::_IonizationSampledTargetBatch{T},
+    j::Int,
     drift::NTuple{3,T},
     thermal::T,
-    threshold_speed_squared,
-    cross_section,
-    rate,
     velocity,
     dt,
     rng,
@@ -499,15 +504,21 @@ function _ionizing_es_sample_target(
         ntuple(c -> drift[c] + thermal * randn(rng, T), Val(3))
     end
     all(isfinite, u) || throw(ArgumentError("sampled Maxwellian ionization targets must be finite"))
+    bounds = batch.bounds
+    v, target = map(_enclose, velocity), map(_enclose, u)
+    choice = _ionization_choice(T, _bounded_hazard(T, bounds, v, target, bounds.rates[j]), dt, rng)
+    choice.certain && !choice.reacts && return nothing
     Q = _exact_rational
     frame = map(Q, u)
+    choice.certain && return u, frame
     speed_squared = sum(abs2, map(-, map(Q, velocity), frame))
-    speed_squared > threshold_speed_squared || return nothing
-    coefficient = _ionization_target_coefficient(cross_section, rate, speed_squared)
+    speed_squared > batch.threshold_speed_squared || return nothing
+    rate = _ionization_sampled_rate(batch, j)
+    coefficient = _ionization_target_coefficient(batch.cross_section, rate, speed_squared)
     coefficient === nothing && return nothing
     hazard = coefficient * _scaled_positive_rational_root(T, speed_squared, RoundNearest)
     probability = -expm1(-_from_exact(T, Q(dt) * hazard))
-    !iszero(probability) && rand(rng, T) < probability || return nothing
+    !iszero(probability) && _ionization_draw(choice, rng) < probability || return nothing
     return u, frame
 end
 
@@ -529,16 +540,8 @@ function _ionization_select_target!(
     rng,
     p,
 ) where {T}
-    selected = _ionizing_es_sample_target(
-        batch.drift,
-        batch.thermal,
-        batch.threshold_speed_squared,
-        batch.cross_section,
-        batch.rate,
-        velocity,
-        dt,
-        rng,
-    )
+    (; drift, thermal) = batch
+    selected = _ionizing_es_sample_target(batch, 1, drift, thermal, velocity, dt, rng)
     selected === nothing && return false
     return _ionizing_es_record_sample!(batch, selected..., p, velocity)
 end
