@@ -249,18 +249,22 @@ end
 
 function _pyee_single_orbit_work(w)
     Q = _exact_rational
-    Wp = particle_residual = zero(Rational{BigInt})
+    work = particle_residual = zero(Rational{BigInt})
     offset = 0
     for old in w.old_species
-        for p in eachindex(old.weight), c = 1:3
+        moved = resisted = zero(Rational{BigInt})
+        for p in eachindex(old.weight)
             index = offset + p
-            U = w.average_velocity[c][index]
-            Wp += w.tau * Q(old.q) * Q(old.weight[p]) * U * w.Ep[c][index]
-            particle_residual += Q(old.m) * Q(old.weight[p]) * U * w.force_residual[c][index]
+            power(a) = sum(c -> w.average_velocity[c][index] * a[c][index], 1:3)
+            weight = Q(old.weight[p])
+            moved += weight * power(w.Ep)
+            resisted += weight * power(w.force_residual)
         end
+        work += Q(old.q) * moved
+        particle_residual += Q(old.m) * resisted
         offset += nparticles(old)
     end
-    return Wp, particle_residual
+    return w.tau * work, particle_residual
 end
 
 _pyee_metric_pair(g::YeeGrid, a, b, electric) = prod(_exact_rational, g.dx) * _exact_array_dot(a, b)

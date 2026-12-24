@@ -52,33 +52,43 @@ end
     return _yee_cloud_edge_span(lower, upper, dx, width, cells) .+ 1
 end
 
-# The part of a cloud above a node at the distance t below its middle, times 6a^2, and the first
-# and second integral of this part over t, times 6a^2 and 24a^2.
+# The part of a cloud above a node at the distance t below its middle, times 6a^2.
 @inline function _pyee_cloud_part(t, a, unit)
-    t <= -a && return zero(t)
-    t <= zero(t) && return 3 * (t + a)^2
-    return t < a ? unit - 3 * (a - t)^2 : unit
+    above = t + a
+    _is_positive(above) || return zero(t)
+    _is_positive(t) || return 3 * (above * above)
+    below = a - t
+    return _is_positive(below) ? unit - 3 * (below * below) : unit
 end
+# The first integral of this part over t, times 6a^2.
 @inline function _pyee_cloud_first(t, a, unit)
-    t <= -a && return zero(t)
-    t <= zero(t) && return (t + a)^3
-    line = unit * t
-    return t < a ? line + (a - t)^3 : line
+    above = t + a
+    _is_positive(above) || return zero(t)
+    _is_positive(t) || return above * above * above
+    below = a - t
+    return _is_positive(below) ? unit * t + below * below * below : unit * t
 end
-@inline function _pyee_cloud_second(t, a, unit)
-    t <= -a && return zero(t)
-    t <= zero(t) && return (t + a)^4
-    return t < a ? (t + a)^4 - 2 * t^4 : 2 * (unit * t^2 + a^4)
+# Both integrals, the second one times 24a^2.
+@inline function _pyee_cloud_integrals(t, a, unit)
+    above = t + a
+    _is_positive(above) || return zero(t), zero(t)
+    square = above * above
+    _is_positive(t) || return square * above, square * square
+    below, line = a - t, unit * t
+    _is_positive(below) || return line, 2 * (line * t + a^4)
+    middle = t * t
+    return line + below * below * below, square * square - 2 * (middle * middle)
 end
-# The first two of them for a cloud at rest, or the differences of the last two over a path.
+# The part and its first integral for a cloud at rest, or the differences of both integrals over
+# a path.
 @inline function _pyee_cavity_knot(geometry, i, lower, upper, moving)
     node, a, unit = _pyee_cavity_node(geometry, i), geometry.width, geometry.unit
     from = lower - node
     moving || return _pyee_cloud_part(from, a, unit), 4 * _pyee_cloud_first(from, a, unit)
-    to = upper - node
-    return (
-        _pyee_cloud_first(to, a, unit) - _pyee_cloud_first(from, a, unit),
-        _pyee_cloud_second(to, a, unit) - _pyee_cloud_second(from, a, unit),
+    return map(
+        -,
+        _pyee_cloud_integrals(upper - node, a, unit),
+        _pyee_cloud_integrals(from, a, unit),
     )
 end
 

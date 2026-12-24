@@ -63,36 +63,28 @@ end
     return t, one(t)
 end
 
+# A comparison of two fractions multiplies them crosswise. The sign of one needs no product.
+@inline _is_positive(x) = x > zero(x)
+@inline _is_positive(x::Rational) = !signbit(x) && !iszero(x)
+
 # Cumulative R only. Charge and current deposition discard the derivative P;
 # keeping it out avoids an entire rational branch and allocation per endpoint.
 @inline function _yee_cloud_R(t, a, twoa2)
-    if t <= -a
-        return zero(t)
-    elseif t <= 0
-        shifted = t + a
-        r = shifted * shifted / twoa2
-        return r * shifted / 3
-    elseif t < a
-        shifted = a - t
-        r = shifted * shifted / twoa2
-        return t + r * shifted / 3
-    end
-    return t
+    above = t + a
+    _is_positive(above) || return zero(t)
+    _is_positive(t) || return above * above / twoa2 * above / 3
+    below = a - t
+    _is_positive(below) || return t
+    return t + below * below / twoa2 * below / 3
 end
 
 # Cumulative derivative P only, used by the stationary work-adjoint gather.
 @inline function _yee_cloud_P(t, a, twoa2)
-    if t <= -a
-        return zero(t)
-    elseif t <= 0
-        shifted = t + a
-        return shifted * shifted / twoa2
-    elseif t < a
-        shifted = a - t
-        r = shifted * shifted / twoa2
-        return one(t) - r
-    end
-    return one(t)
+    above = t + a
+    _is_positive(above) || return zero(t)
+    _is_positive(t) || return above * above / twoa2
+    below = a - t
+    return _is_positive(below) ? one(t) - below * below / twoa2 : one(t)
 end
 
 @inline function _yee_cloud_edge(x, lower, h, a)
