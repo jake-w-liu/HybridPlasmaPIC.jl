@@ -136,6 +136,34 @@ end
     end
 end
 
+# RK4 multiplies a wave that is damped by z in a substep by 1 - z + z²/2 - z³/6 + z⁴/24, which is
+# larger than one above z = 2.7853.
+@testset "Substeps in which diffusion is unstable are refused in $D dimensions" for D = 1:3
+    # Damping rate of the shortest wave with η = 1. The mesh has the spacing 1/2 along x, where the
+    # 3D model takes two central differences, and one wave fits along y and z.
+    rate = (16, 16 + (2pi / 3)^2, 4 + (2pi / 3)^2 + (2pi / 1.7)^2)[D]
+    largest(η, NB) = 2.785 * NB / (η * rate)
+    name = ("step_shock!", "step_shock2d!", "step_shock3d!")[D]
+    for NB in (1, 3)
+        g, sh, ps = ready(Float64, D; η = 0.7, count = 2)
+        old, dt = contents(state(g, sh), ps), largest(0.7, NB)
+        check_inputs("$name damps the shortest wave" => () -> take_step!(sh, ps, 1.001dt; NB))
+        @test isempty(differences(contents(state(g, sh), ps), old))
+        @test take_step!(sh, ps, 0.999dt; NB) === sh
+    end
+end
+
+# The electrons conduct heat only with their energy equation.
+@testset "Heat that diffuses faster than the field limits the substep ($closure)" for closure in
+                                                                                       CLOSURES
+    _, sh, ps = ready(Float64, 1; η = 0.1, κe = 0.7, count = 2, closure)
+    largest = 2.785 * 2 / ((closure === :energy ? 0.7 : 0.1) * 16)
+    bath = (V1 = 1, vthi = 0, V2 = 1, vth2 = 0, B_down = 1, p_up = 1)
+    attempt(dt) = step_leroy_shock!(sh, ps, dt; bc = LeroyBoundary(Xoshiro(1); bath...))
+    check_inputs("step_leroy_shock! damps the shortest wave" => () -> attempt(1.001largest))
+    @test attempt(0.999largest) === sh
+end
+
 @testset "The electron pressure keeps its accuracy at extreme densities" begin
     for D = 1:3, density in (0x1p600, 0x1p-600)
         sh = shock(Float64, SIZES[1:D], LENGTHS[1:D]; Te = 1 / density, γe = 2)

@@ -14,7 +14,8 @@ end
 const _OPEN_SHOCK_LIMITS = (scalar = 0.05, jump = 0.05, energy = 0.02, resistivity = 0.15)
 const _OPEN_SHOCK_LAWS = (:mass_flux, :magnetic_flux, :momentum_flux)
 
-# All runs of the case, with the longest first. `PerpShock` uses the cells of the finer mesh.
+# All runs of the case. The short ones of `PerpShock`, with the cells and the steps of the finer
+# mesh, come first, so that an error in them shows at once. The others follow, the longest first.
 function _open_shock_plan(settings, seeds)
     plan = Any[]
     for kind in keys(settings), seed in seeds[kind]
@@ -26,7 +27,7 @@ function _open_shock_plan(settings, seeds)
         push!(plan, (; kind, name = :separate_model, setting = refined.mesh, seed))
     end
     work((; name, setting)) =
-        name === :separate_model ? 0 :
+        name === :separate_model ? typemax(Int) :
         prod(setting.cells) * (setting.markers + 2 * setting.births) * setting.steps
     return sort!(plan; by = work, rev = true)
 end
@@ -35,7 +36,8 @@ function _open_shock_result((; kind, name, setting, seed))
     if name === :separate_model
         (; Te, Ti, drift, η, length) = _OPEN_SHOCK
         # The model needs an exponent above one. This one changes the pressure like rounding.
-        changes = (; Te, Ti, drift, η, length, γe = nextfloat(1.0), setting.markers)
+        exponent = nextfloat(1.0)
+        changes = (; Te, Ti, drift, η, length, γe = exponent, setting.markers, setting.steps)
         return (; _shock_run(_local_shock_history(setting.cells[1], seed; changes...))...)
     end
     run = _open_shock_history(kind, setting; seed)

@@ -748,6 +748,9 @@ records which capabilities have test and CI evidence, and the
   total momentum is conserved and the energy falls by the resistive loss alone.
   Resistive runs change; ideal runs keep every bit. Checkpoints of these resistive
   models also store the current, and older ones are refused.
+- `step_shock!`, `step_leroy_shock!`, `step_shock2d!` and `step_shock3d!` refuse a magnetic substep in
+  which RK4 makes resistive diffusion or the heat diffusion `κe` unstable. Before, the shortest wave
+  grew until the fields were no longer finite.
 - The exchange of heat between electrons and ions acts on each ion by drag and diffusion. Before, it
   scaled all velocities, so the ions got the right temperature but kept the shape of their
   distribution, and He++ in a plasma of protons cooled too slowly. Runs with this exchange change, and

@@ -269,13 +269,17 @@ function init_shock2d!(sh::PerpShock2D{T}, ps::ParticleSet{2,T}) where {T}
     return sh
 end
 
+# Largest wavenumber that the periodic derivative of `n` nodes keeps.
+_largest_periodic_wavenumber(n, L::T) where {T} = 2T(π) * ((n - 1) ÷ 2) / L
+
 """
     step_shock2d!(sh, ps, dt; NB=2)
 
 Advance the 2D perpendicular shock one step: Boris push (gathered E,B) →
 reflect at x=0 / wrap y / absorb past x=Lx → deposit moments → subcycle Bz.
 Nonzero `dt` below `2*floatmin(T)` throws an `ArgumentError` before any state
-changes. Pushes and drifts follow the normwise range contract of
+changes, and so does a substep `dt/NB` in which diffusion would be unstable.
+Pushes and drifts follow the normwise range contract of
 [`boris_kick`](@ref): a drift whose rounded `x + dt*v` overflows although the
 exact coordinate is finite is evaluated wider instead of absorbing the particle.
 """
@@ -287,6 +291,9 @@ function step_shock2d!(
 ) where {T}
     dx = sh.sbp.dx
     dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock2d!")
+    # The second difference along x is narrow.
+    rate = 4 / dx^2 + _largest_periodic_wavenumber(sh.ny, sh.Ly)^2
+    _require_stable_shock_diffusion("step_shock2d!", sh.η, dtT / NB, rate)
     Lx = sh.Lx
     Ly = sh.Ly
     xp = ps.x[1]

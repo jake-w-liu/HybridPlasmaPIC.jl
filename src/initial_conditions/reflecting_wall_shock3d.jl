@@ -433,6 +433,11 @@ function step_shock3d!(
     if field_method === :rk4
         cn_workspace === nothing && cn_rtol == 100eps(T) && cn_atol == 0 && cn_maxiter == 200 ||
             throw(ArgumentError("CN options require field_method=:cn"))
+        # Two central differences along x reach a quarter of the narrow second difference.
+        ky = _largest_periodic_wavenumber(sh.ny, sh.Ly)
+        kz = _largest_periodic_wavenumber(sh.nz, sh.Lz)
+        rate = inv(sh.sbp.dx)^2 + ky^2 + kz^2
+        _require_stable_shock_diffusion("step_shock3d!", sh.η, dtT / NB, rate)
         return _step_shock3d!(sh, ps, dtT, NB, nothing, zero(T), zero(T), 0)
     end
     rtol, atol, maxiter = _shock_cn_controls(T, cn_rtol, cn_atol, cn_maxiter)

@@ -26,7 +26,8 @@ The front and the mean profiles are found as in [case 28](../28_hybridvpic_perp_
 at every whole time from 12 to 20.
 
 - The shock is compared with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
-  on the same 1536 cells. Both models use the same derivative and linear particle weights.
+  on the same 1536 cells and with the same steps. Both models use the same derivative and linear
+  particle weights.
   `PerpShock` has its own code for the field equation, the time step, the wall and the inflow, and
   it agrees with Hybrid-VPIC in case 28.
 - It must obey the jump conditions. In the frame of a steady front the fluxes of mass, magnetic
@@ -52,6 +53,11 @@ The case has not passed yet. In the [first complete run](https://github.com/jake
 The speed, the compression, the overshoot, the fluxes, the energy and the comparison with
 `PerpShock` met their limits. Doubling the cells changed the profiles of the density, the field and
 the electron pressure by 5.3%, so the base now has 768 cells.
+
+In the [second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51466198266) all
+runs of the open Hall model finished, but `PerpShock` failed. It still took 200 steps, and on 1536
+cells resistive diffusion is then unstable. The profiles were therefore not compared. `PerpShock` now
+refuses such a step and takes the 400 steps of the refined run.
 
 ## Running
 

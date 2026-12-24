@@ -314,6 +314,26 @@ function init_shock!(sh::PerpShock{T}, ps::ParticleSet{1,T}) where {T}
     return sh
 end
 
+# The explicit field step damps the shortest wave at `rate` times the diffusivity. Beyond the limit
+# of RK4 this wave would instead grow in every substep until the run is lost.
+function _require_stable_shock_diffusion(name, diffusivity::T, substep::T, rate::T) where {T}
+    iszero(diffusivity) && return nothing
+    damping, limit = diffusivity * substep * rate, _integrator_real_axis_limit(:rk4)
+    damping <= limit || throw(
+        ArgumentError(
+            "$name damps the shortest wave by $damping in a magnetic substep, but RK4 is stable " *
+            "only up to $limit; increase NB or reduce dt",
+        ),
+    )
+    return nothing
+end
+
+function _require_stable_shock_diffusion(name, sh::PerpShock{T}, substep::T) where {T}
+    # Both second differences are narrow.
+    diffusivity = sh.closure === :energy ? max(sh.η, sh.κe) : sh.η
+    return _require_stable_shock_diffusion(name, diffusivity, substep, 4 / sh.s.dx^2)
+end
+
 """
     step_shock!(sh, ps, dt; NB=2)
 
@@ -321,7 +341,8 @@ Advance the perpendicular shock one timestep: Boris push (E^n,B^n) → reflect a
 the wall (x=0, lo-only) / absorb past the inflow (x=Lx) → deposit n,u_x →
 subcycle Bz (SBP + SAT + η) → recompute E.
 Nonzero `dt` below `2*floatmin(T)` throws an `ArgumentError` before any state
-changes. Pushes and drifts follow the normwise range contract of
+changes, and so does a substep `dt/NB` in which diffusion would be unstable.
+Pushes and drifts follow the normwise range contract of
 [`boris_kick`](@ref): a drift whose rounded `x + dt*v` overflows although the
 exact coordinate is finite is evaluated wider instead of absorbing the particle.
 """
@@ -335,6 +356,7 @@ function step_shock!(
     N = sh.s.n
     dx = sh.s.dx
     dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock!")
+    _require_stable_shock_diffusion("step_shock!", sh, dtT / NB)
     Lx = sh.x[end]
     xp = ps.x[1]
     vx = ps.v[1]
@@ -568,7 +590,8 @@ One step of the §11.3 wall-less shock-rest-frame perpendicular shock: Boris pus
 two-ended particle recycle (no wall) → deposit → two-ended-BC Bz subcycle →
 recompute E. Particle count is exactly conserved (recycle is in place).
 Nonzero `dt` below `2*floatmin(T)` throws an `ArgumentError` before any state
-changes. Pushes and drifts follow the normwise range contract of
+changes, and so does a substep `dt/NB` in which diffusion would be unstable.
+Pushes and drifts follow the normwise range contract of
 [`boris_kick`](@ref): a drift whose rounded `x + dt*v` overflows although the
 exact coordinate is finite is evaluated wider instead of recycling the particle.
 """
@@ -582,6 +605,7 @@ function step_leroy_shock!(
     N = sh.s.n
     dx = sh.s.dx
     dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
+    _require_stable_shock_diffusion("step_leroy_shock!", sh, dtT / NB)
     Lx = sh.x[end]
     xp = ps.x[1]
     vx = ps.v[1]
