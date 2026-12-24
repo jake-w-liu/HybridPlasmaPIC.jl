@@ -16,17 +16,18 @@ end
 use(f; options...) = with_active_distributed_fourier_grid(f, (1, 3, 3), (1.0, 1.0, 3.0); options...)
 
 @testset "Three ranks share the grid and the fourth stays idle" begin
-    kept = Ref{Any}()
+    kept = MPI.Comm[]
     result = use() do grid, place
         shared = (place.parent_rank, place.parent_size, place.active_count, place.process_grid)
         @test shared == (RANK, 4, 3, (1, 3))
-        kept[] = place.active_comm
         if RANK == 3
             @test (grid, place.active_rank, place.active_comm) == (nothing, nothing, nothing)
             @test place.owned == (1:0, 1:0, 1:0)
         else
             @test place.active_rank == MPI.Comm_rank(place.active_comm) == RANK
             @test place.owned == (1:1, 1:3, (RANK+1):(RANK+1))
+            topology = PencilArrays.topology(PencilArrays.pencil(grid.physical))
+            append!(kept, (place.active_comm, topology.comm, topology.subcomms...))
             wave = fill_cells!(cell -> sinpi(2cell[3] / 3), distributed_field(grid))
             slope = deriv(wave, grid, 3)
             @test largest_error(cell -> 2pi / 3 * cospi(2cell[3] / 3), slope) <= 16eps()
@@ -34,7 +35,8 @@ use(f; options...) = with_active_distributed_fourier_grid(f, (1, 3, 3), (1.0, 1.
         return 10RANK
     end
     @test result == 10RANK
-    @test RANK == 3 || kept[] == MPI.COMM_NULL # The active communicator is freed.
+    # The scope frees the communicators of the active ranks, of their grid and of its two axes.
+    @test kept == fill(MPI.COMM_NULL, RANK == 3 ? 0 : 4)
     @test use((_, place) -> place.active_count; process_grid = (1, 2)) == 2
 end
 

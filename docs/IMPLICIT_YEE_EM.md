@@ -124,6 +124,17 @@ nodes and retains explicit bounds for endpoint-coordinate rounding
 and current rounding. The PEC Stokes pairing cancels the two midpoint
 curl work terms exactly, with zero Poynting flux on the plates.
 
+The averages along a path need its reciprocal length `1/|travel|`. An exact
+reciprocal has a different divisor for every marker, and an exact sum of such
+currents would grow with the number of markers. The exact residual therefore
+truncates the reciprocal to 128 bits. Deposit and gather of a marker share the
+truncated value, so the work of the current still equals the work of the force
+exactly. A path that ends exactly where its velocity leads keeps the exact
+reciprocal for its longitudinal current, whose divisor then cancels, and its
+charge is conserved exactly. On any other path the bound for the rounding of the
+endpoint also covers the truncation. Uniform and [nonuniform](#nonuniform-one-dimensional-pec-cavity)
+cavities use the same rule.
+
 Initialization uses the seeded mean of `Ex`. The exact interior
 Gauss prefix is rebuilt in every nonlinear residual using the trial
 mean. The solved normal Ampère equation determines how that mean
@@ -645,5 +656,5 @@ solver has its [own record](IMPLICIT_HYBRID.md#package-gates).
 | G6 persistence | pass | Restarts continue every combination of options with the same bits, and damaged files are refused. |
 | G7 compiler and CI | pending | Full CI at the revision with the last source change of this record. |
 | G8 backends | not applicable | Both models are serial. |
-| G9 resources and review | pending | IMPLICIT-COST-002 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md). The time of a step between plates is missing. |
+| G9 resources and review | pass | IMPLICIT-COST-002 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md) give the time of a step on the periodic mesh and between plates. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
