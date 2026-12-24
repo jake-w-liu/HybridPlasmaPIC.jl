@@ -1,0 +1,130 @@
+# The motion of markers and fields on a periodic grid with continuous time, without the simulated
+# model. The speed of light and the vacuum permittivity are one.
+
+"""
+    _periodic_plasma(species, n, L, spline; relativistic)
+
+Return the constants of the equations of motion. `spline(r)` is the share of a marker for a node at
+the distance `r` in units of the cells. Without a spline each marker belongs to one node.
+"""
+function _periodic_plasma(species, n, L, spline; relativistic)
+    D = length(n)
+    nodes = [I[d] - 1 for I in vec(CartesianIndices(n)), d = 1:D]
+    # The derivatives cannot see a wave that alternates from node to node, so it counts as zero.
+    wave(m, d) = 2m == n[d] ? 0.0 : 2π / L[d] * (2m < n[d] ? m : m - n[d])
+    k = [d <= D ? wave(nodes[m, d], d) : 0.0 for m in axes(nodes, 1), d = 1:3]
+    size2 = vec(sum(abs2, k; dims = 2))
+    each(f) = reduce(vcat, [fill(f(ps), length(ps.weight)) for ps in species])
+    return (;
+        nodes,
+        k,
+        n,
+        L,
+        spline,
+        relativistic,
+        spacing = L ./ n,
+        inverse = [s > 0 ? 1 / s : 0.0 for s in size2],
+        evolving = size2 .> 0 .|| (1:length(size2)) .== 1,
+        transform = [cispi(-2 * sum(a .* b ./ n)) for a in eachrow(nodes), b in eachrow(nodes)],
+        charge = reduce(vcat, [ps.q .* ps.weight for ps in species]),
+        ratio = each(ps -> ps.q / ps.m),
+    )
+end
+
+_inverse_transform(plasma, modes) = real.(plasma.transform' * modes) ./ prod(plasma.n)
+function _cross(a, b)
+    entry(i, j) = a[:, i] .* b[:, j] .- a[:, j] .* b[:, i]
+    return [entry(2, 3) entry(3, 1) entry(1, 2)]
+end
+
+# The share of each marker that belongs to each node.
+function _shares(plasma, x, owners)
+    (; nodes, n, spacing, spline) = plasma
+    owners === nothing || return Float64.(mod.(owners, n[1]) .== nodes[:, 1]')
+    shares = ones(size(x, 1), size(nodes, 1))
+    for d in eachindex(n), j in axes(shares, 2), i in axes(shares, 1)
+        r = x[i, d] / spacing[d] - nodes[j, d]
+        shares[i, j] *= spline(abs(r - n[d] * round(r / n[d])))
+    end
+    return shares
+end
+
+# The Fourier modes of the electric field after its part along k follows from the charge.
+function _gauss_modes(plasma, E, shares)
+    (; transform, k, inverse) = plasma
+    modes = transform * E
+    density = transform * (shares' * plasma.charge) ./ prod(plasma.spacing)
+    return modes .- k .* inverse .* (sum(k .* modes; dims = 2) .+ im .* density)
+end
+
+"The rates of change of the positions, the velocities and both fields."
+function _rates(plasma, (x, v, E, B), owners)
+    (; transform, k, inverse) = plasma
+    shares = _shares(plasma, x, owners)
+    modes = _gauss_modes(plasma, E, shares)
+    e, b = shares * _inverse_transform(plasma, modes), shares * B
+    force = e .+ _cross(v, b)
+    if plasma.relativistic
+        force .-= v .* sum(v .* e; dims = 2)
+        force .*= sqrt.(1 .- sum(abs2, v; dims = 2))
+    end
+    # Charge conservation decides the current along k, which the law of Gauss already contains.
+    current = transform * (shares' * (plasma.charge .* v)) ./ prod(plasma.spacing)
+    current .-= k .* inverse .* sum(k .* current; dims = 2)
+    current .*= plasma.evolving
+    return (
+        v[:, axes(x, 2)],
+        plasma.ratio .* force,
+        _inverse_transform(plasma, im .* _cross(k, transform * B) .- current),
+        _inverse_transform(plasma, -im .* _cross(k, modes)),
+    )
+end
+
+function _runge_kutta(plasma, y, h, owners)
+    a = _rates(plasma, y, owners)
+    b = _rates(plasma, y .+ h / 2 .* a, owners)
+    c = _rates(plasma, y .+ h / 2 .* b, owners)
+    d = _rates(plasma, y .+ h .* c, owners)
+    return y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
+end
+
+_outside(plasma, y, owners) = abs.(y[1][:, 1] ./ plasma.spacing[1] .- owners) .> 1 / 2
+
+# Advance markers that belong to one node each. A step ends where the first of them comes closer
+# to another node, which takes over its charge there.
+function _cross_nodes!(owners, plasma, y, h)
+    while true
+        next = _runge_kutta(plasma, y, h, owners)
+        any(_outside(plasma, next, owners)) || return next
+        low, high = 0.0, h
+        for _ = 1:52
+            middle = (low + high) / 2
+            crossed = any(_outside(plasma, _runge_kutta(plasma, y, middle, owners), owners))
+            low, high = crossed ? (low, middle) : (middle, high)
+        end
+        y = _runge_kutta(plasma, y, high, owners)
+        leaving = _outside(plasma, y, owners)
+        owners[leaving] .= round.(Int, y[1][leaving, 1] ./ plasma.spacing[1])
+        h -= high
+    end
+end
+
+"""
+    _continuous_motion(plasma, start, duration, steps)
+
+Advance the positions, the velocities, E and B from `start` with the method of Runge and Kutta of
+the fourth order. The positions of the result are not wrapped into the box.
+"""
+function _continuous_motion(plasma, start, duration, steps)
+    y, h = start, duration / steps
+    owners = plasma.spline === nothing ? round.(Int, start[1][:, 1] ./ plasma.spacing[1]) : nothing
+    for _ = 1:steps
+        y = if owners === nothing
+            _runge_kutta(plasma, y, h, nothing)
+        else
+            _cross_nodes!(owners, plasma, y, h)
+        end
+    end
+    x, v, E, B = y
+    return x, v, _inverse_transform(plasma, _gauss_modes(plasma, E, _shares(plasma, x, owners))), B
+end

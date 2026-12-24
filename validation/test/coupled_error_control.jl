@@ -1,0 +1,84 @@
+module CoupledErrorControlTests
+using HybridPlasmaPIC, Test
+include(joinpath(@__DIR__, "..", "50_coupled_error_control", "run.jl"))
+
+# Particles of one species as the reference reads them.
+particles(q, m, x, v, weight) = (; q, m, x, v, weight = fill(weight, size(x, 1)))
+function motion(species, E, B, duration, steps; spline = _spline(CIC()), options...)
+    n, L = (size(E, 1),), (1.0,)
+    plasma = _periodic_plasma(species, n, L, spline; relativistic = false, options...)
+    rows(f) = reduce(vcat, map(f, species))
+    return _continuous_motion(plasma, (rows(s -> s.x), rows(s -> s.v), E, B), duration, steps)
+end
+
+@testset "The reference has the exact motion of simple plasmas" begin
+    # Electrons on each node oscillate together across the box. The density and the squared
+    # charge are one, so u'' = -u with u' = -E.
+    nodes, uniform = reshape(0:1/4:3/4, :, 1), [zeros(4) ones(4) zeros(4)]
+    cold = [particles(-1.0, 1.0, nodes, zeros(4, 3), 1 / 4)]
+    push!(cold, particles(1.0, 1e30, nodes, zeros(4, 3), 1 / 4))
+    x, v, E, B = motion(cold, uniform, zeros(4, 3), 1.0, 64)
+    @test v[1:4, 2] ≈ fill(-sin(1), 4) rtol = 1e-8
+    @test E ≈ cos(1) .* uniform rtol = 1e-8
+    @test x[1:4, :] ≈ nodes rtol = 1e-14
+    @test B ≈ zeros(4, 3) atol = 1e-14
+
+    # A particle without weight circles in a uniform field, also with the factor of relativity.
+    B = [zeros(4, 2) fill(2.0, 4)]
+    light = [particles(1.0, 1.0, [0.5;;], [0.6 0.0 0.0], 0.0)]
+    for (relativistic, angle) in ((false, 2.0), (true, 1.6))
+        x, v, _, _ = motion(light, zeros(4, 3), B, 1.0, 256; relativistic)
+        @test v ≈ 0.6 .* [cos(angle) -sin(angle) 0] rtol = 1e-8
+        @test x ≈ [0.5 + 0.6 * sin(angle) / angle;;] rtol = 1e-8
+    end
+
+    # A wave in vacuum on eight nodes. It returns after one period.
+    phase = 2π .* (0:7) ./ 8
+    E, B = [zeros(8) sin.(phase) zeros(8)], [zeros(8, 2) sin.(phase)]
+    _, _, later, _ = motion(light, E, B, 1 / 4, 256)
+    @test later[:, 2] ≈ sin.(phase .- π / 2) atol = 1e-8
+    _, _, later, field = motion(light, E, B, 1.0, 256)
+    @test [later field] ≈ [E B] rtol = 1e-7
+end
+
+@testset "Markers change their node halfway" begin
+    # Two charges with huge masses leave the node 0 of a grid with the spacing 1/4. They reach
+    # x = ±1/8 at t = 1/8, and the field of the charge then follows from a central difference.
+    pair = [particles(1.0, 1e30, [0.0; 0.0;;], [1.0 0 0; -1.0 0 0], 1 / 4)]
+    push!(pair, particles(-2.0, 1e30, [0.0;;], zeros(1, 3), 1 / 4))
+    for (duration, density) in ((3 / 25, [0, 0, 0, 0]), (13 / 100, [-2, 1, 0, 1]))
+        x, _, E, _ = motion(pair, zeros(4, 3), zeros(4, 3), duration, 8; spline = nothing)
+        @test vec(x) ≈ [duration, -duration, 0]
+        slope = (circshift(density, 1) .- circshift(density, -1)) ./ 4π
+        @test E[:, 1] ≈ slope atol = 1e-12
+        @test iszero(E[:, 2:3])
+    end
+end
+
+@testset "The exponent and the cells" begin
+    @test _exponent([1, 1 / 2, 1 / 4], [3, 3 / 4, 3 / 16]) ≈ 2
+    @test _cells((; n = (8,), L = (1.0,), shape = CIC()), [0.0; 0.2; 1.0;;]) == [0; 1; 0;;]
+    @test _cells((; n = (8,), L = (1.0,), shape = TSC()), [0.05; 0.07; 0.95;;]) == [0; 1; 0;;]
+end
+
+@testset "A short run completes every check" begin
+    setting = (
+        duration = 1 / 16,
+        steps = [1 / 16, 1 / 32],
+        tolerances = [2.0^-10, 2.0^-12],
+        observed = 2.0^-10,
+        reference_steps = 64,
+    )
+    names = (:line_cic, :plane_pcs, :line_ngp)
+    mktempdir() do directory
+        results = case_50_coupled_error_control(directory; setting, names)
+        @test length(results) == 3 * 3 + 2 * 4 + 3
+        @test allunique(result.metric for result in results)
+        # Files continue with the same bits in a new process.
+        processes = filter(result -> endswith(result.metric, "new_process"), results)
+        @test length(processes) == 3 && all(result -> result.error == 0, processes)
+        files = map(part -> "50_coupled_error_control$part.csv", ("", "_intervals", "_sweeps"))
+        @test Set(readdir(directory)) == Set(files)
+    end
+end
+end
