@@ -40,6 +40,8 @@ mutable struct _CompositeCloudPlace
     count::Int
     const keys::Vector{NTuple{2,Int}}
     const cells::Vector{_CompositeCellMoments}
+    _CompositeCloudPlace(keys::Vector{NTuple{2,Int}}, cells::Vector{_CompositeCellMoments}) =
+        new(BigInt(), BigInt(), false, false, 0, 0, 0, keys, cells)
 end
 
 # The clouds of one axis in integers. Every length is a multiple of 1/(odd * 2^power), and every
@@ -78,7 +80,7 @@ function _CompositeCloudAxis(mesh, d, cloud, positions)
         (BigInt(), BigInt()),
     )
     keys, moments = NTuple{2,Int}[], _CompositeCellMoments[]
-    place = _CompositeCloudPlace(BigInt(), BigInt(), false, false, 0, 0, 0, keys, moments)
+    place = _CompositeCloudPlace(keys, moments)
     return _CompositeCloudAxis(
         integers,
         side,

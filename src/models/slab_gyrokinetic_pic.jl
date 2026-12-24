@@ -2037,7 +2037,15 @@ function _sg_maxwellian_flr(g::FourierGrid{3,T}, owners, B, input) where {T}
 end
 
 # The polarization and the electron or vacuum response of one mode, in the numbers of `number`.
-function _sg_mode_operators(number::N, g, I, chi, alpha, epsilon, flr_symbol) where {N}
+function _sg_mode_operators(
+    number::N,
+    g::FourierGrid{3},
+    I::CartesianIndex{3},
+    chi,
+    alpha,
+    epsilon,
+    flr_symbol,
+) where {N}
     kx, ky, kz = map((k, i) -> number(k[i]), g.kfull, Tuple(I))
     kperp_squared = kx * kx + ky * ky
     polarization =

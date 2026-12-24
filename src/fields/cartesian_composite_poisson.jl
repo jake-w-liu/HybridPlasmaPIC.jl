@@ -41,6 +41,11 @@ struct _AcqIntegers
     stencils::Vector{Matrix{BigInt}}
     rows::Vector{Vector{Pair{Int,BigInt}}}
     unit::BigInt
+    _AcqIntegers(
+        stencils::Vector{Matrix{BigInt}},
+        rows::Vector{Vector{Pair{Int,BigInt}}},
+        unit::BigInt,
+    ) = new(stencils, rows, unit)
 end
 _acq_common_denominator(values) =
     foldl((unit, x) -> lcm(unit, denominator(x)), values; init = BigInt(1))
@@ -48,8 +53,10 @@ _acq_integer(x::_CompositeQ, unit::BigInt) = numerator(x) * div(unit, denominato
 function _AcqIntegers(mesh, stencils)
     entry = _acq_common_denominator(Iterators.flatten(stencils))
     share = _acq_common_denominator(pair.second for row in mesh.rows for pair in row)
-    entries = [map(x -> _acq_integer(x, entry), stencil) for stencil in stencils]
-    rows = [[i => _acq_integer(x, share) for (i, x) in row] for row in mesh.rows]
+    entries = Matrix{BigInt}[map(x -> _acq_integer(x, entry), stencil) for stencil in stencils]
+    rows = Vector{Pair{Int,BigInt}}[
+        [i => _acq_integer(x, share) for (i, x) in row] for row in mesh.rows
+    ]
     return _AcqIntegers(entries, rows, entry * share^2)
 end
 

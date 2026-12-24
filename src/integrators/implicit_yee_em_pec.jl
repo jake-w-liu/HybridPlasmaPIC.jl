@@ -39,9 +39,9 @@ struct _PyeeEqualCavity{N}
 end
 _pyee_cavity_geometry(w, st) = _pyee_cavity_geometry(w, st.g, st.shape)
 function _pyee_cavity_geometry(w, g::YeeGrid{1}, shape)
-    Q = _pyee_number(w)
+    N, Q = eltype(w.charge1), _pyee_number(w)
     width = Q(shape.half_width)
-    return _PyeeEqualCavity(g.n[1], Q(g.dx[1]), width, Q(g.L[1]), 6 * width^2)
+    return _PyeeEqualCavity{N}(g.n[1], Q(g.dx[1]), width, Q(g.L[1]), 6 * width^2)
 end
 @inline _pyee_cavity_node(geometry::_PyeeEqualCavity, i) = (i - 1) * geometry.dx
 @inline _pyee_cavity_cell(geometry::_PyeeEqualCavity, i) = geometry.dx

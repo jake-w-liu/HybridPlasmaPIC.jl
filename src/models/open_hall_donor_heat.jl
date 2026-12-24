@@ -182,7 +182,7 @@ end
 function _open_hall_scalar_diffusion(st, work, graph, density::Array{T,D}) where {D,T}
     Q = _exact_rational
     op = st.op
-    conductance = _open_hall_heat_law(op, work.coefficient).exact
+    conductance = _open_hall_heat_law(op, work.coefficient::Real).exact
     dx, κ = map(Q, op.dx), Q(work.coefficient)
     limit = work.saturation
     # A face with the area A conducts κ*A/dx.
@@ -478,7 +478,12 @@ end
 # Heat of the four legs of one half step.
 struct _OpenHallStepHeat
     legs::NTuple{4,Vector{_OpenHallShortHeat}}
+    _OpenHallStepHeat(legs::NTuple{4,Vector{_OpenHallShortHeat}}) = new(legs)
 end
+_open_hall_conduction_add(
+    ::Union{Nothing,_OpenHallStepHeat},
+    ::Union{Nothing,_OpenHallStepHeat},
+) = throw(ArgumentError("open Hall half steps must share their conduction policy"))
 
 # Sum of the heat of two half steps for each face and direction. The first three legs of a step
 # count one third.

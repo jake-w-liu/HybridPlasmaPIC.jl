@@ -1759,7 +1759,14 @@ function _ace_add_kick!(sums::_AceKickSums, ps, p, before, after, field::NTuple{
 end
 
 # Half a kick in the mean field of the cloud in `gather` plus a uniform one, rounded once.
-@inline function _ace_half_kick(gather, v, factor, half, uniform, nearest)
+@inline function _ace_half_kick(
+    gather::_CompositeGather,
+    v::NTuple{3,Any},
+    factor::_PreparedRational,
+    half::_PreparedRational,
+    uniform::NTuple{3,_PreparedRational},
+    nearest::Bool,
+)
     if nearest
         field = map((mean, added) -> mean + added.bounded, _acc_bounded_field(gather), uniform)
         magnetic = ntuple(_ -> _BOUNDED_ZERO, Val(3))

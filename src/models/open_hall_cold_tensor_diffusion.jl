@@ -118,6 +118,13 @@ struct _OpenHallTensorLimit{T}
     lengths::Vector{Tuple{Int64,Int}}
     outgoing::Vector{_DyadicSum}
     free::Vector{BigInt}
+    _OpenHallTensorLimit{T}(
+        mass::T,
+        flow::_OpenHallQ,
+        lengths::Vector{Tuple{Int64,Int}},
+        outgoing::Vector{_DyadicSum},
+        free::Vector{BigInt},
+    ) where {T} = new{T}(mass, flow, lengths, outgoing, free)
 end
 
 function _open_hall_tensor_limit(
