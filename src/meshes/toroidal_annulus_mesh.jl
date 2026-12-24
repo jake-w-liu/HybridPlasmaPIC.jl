@@ -242,6 +242,13 @@ struct _TAHMetric
     exact_turns::Vector{NTuple{2,_CompositeQ}}
     certified_turns::Vector{NTuple{2,_BoundedDouble}}
     volumes::Matrix{_CompositeQ}
+    _TAHMetric(
+        exact::Matrix{_TAHSection{_CompositeQ}},
+        certified::Matrix{_TAHSection{_BoundedDouble}},
+        exact_turns::Vector{NTuple{2,_CompositeQ}},
+        certified_turns::Vector{NTuple{2,_BoundedDouble}},
+        volumes::Matrix{_CompositeQ},
+    ) = new(exact, certified, exact_turns, certified_turns, volumes)
 end
 
 function _tah_metric(mesh::ToroidalAnnulusGrid)

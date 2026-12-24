@@ -125,13 +125,40 @@ struct _YeeStraightFlights{S,T}
     charge_power::Int
     sums::_YeeRunSums
     scratch::NTuple{10,BigInt}
+
+    function _YeeStraightFlights(
+        species::S,
+        times::Vector{_PreparedRational},
+        starting::Vector{Vector{_YeeFlightRun}},
+        ending::Vector{Vector{_YeeFlightRun}},
+        pieces::Vector{Vector{_YeeFlightPiece}},
+        grid::YeeGrid{1,T},
+        shape::YeeTriangularCloud{T},
+        path::_YeeCloudPath,
+    ) where {S,T}
+        lengths = Iterators.flatten((ps.x[1], ps.v[1]) for ps in species)
+        return new{S,T}(
+            species,
+            times,
+            starting,
+            ending,
+            pieces,
+            grid,
+            shape,
+            path,
+            _YeeCloudIntegers(grid, shape, lengths),
+            _yee_least_charge_power(species),
+            _YeeRunSums(grid.n[1]),
+            ntuple(_ -> BigInt(), Val(10)),
+        )
+    end
 end
 
 # Marker p of population s starts at x and flies through its first counts[s][p] intervals between
 # the exact `times`.
 function _YeeStraightFlights(species, counts, times, g::YeeGrid{1}, shape)
     path, intervals = _YeeCloudPath(g, shape), length(times) - 1
-    prepared = map(_PreparedRational, times)
+    prepared = _PreparedRational[_PreparedRational(time) for time in times]
     starting, ending = ntuple(_ -> [_YeeFlightRun[] for _ = 1:intervals], 2)
     pieces, runs = [_YeeFlightPiece[] for _ = 1:intervals], _YeeFlightRun[]
     for (s, ps) in enumerate(species), p in eachindex(ps.weight)
@@ -143,21 +170,7 @@ function _YeeStraightFlights(species, counts, times, g::YeeGrid{1}, shape)
         push!(starting[run.first], run)
         push!(ending[run.last], run)
     end
-    lengths = Iterators.flatten((ps.x[1], ps.v[1]) for ps in species)
-    return _YeeStraightFlights(
-        species,
-        prepared,
-        starting,
-        ending,
-        pieces,
-        g,
-        shape,
-        path,
-        _YeeCloudIntegers(g, shape, lengths),
-        _yee_least_charge_power(species),
-        _YeeRunSums(g.n[1]),
-        ntuple(_ -> BigInt(), Val(10)),
-    )
+    return _YeeStraightFlights(species, prepared, starting, ending, pieces, g, shape, path)
 end
 
 function _yee_change_runs!(flights::_YeeStraightFlights, runs, remove::Bool)

@@ -135,7 +135,7 @@ function _open_hall_tensor_limit(
 ) where {D,T}
     haskey(config, :alpha) || return nothing
     parts(length) = (x = _BinaryFraction(length); (Int64(x.num), x.power))
-    lengths = map(parts, collect(spacing))
+    lengths = Tuple{Int64,Int}[parts(length) for length in spacing]
     for d = 1:D, e = (d+1):D
         diagonal = _scaled_positive_rational_root(T, spacing[d]^2 + spacing[e]^2, RoundUp)
         push!(lengths, parts(diagonal))
