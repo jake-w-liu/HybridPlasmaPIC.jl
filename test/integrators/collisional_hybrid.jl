@@ -129,6 +129,16 @@ end
     st, species = started(:two_sided)
     foreach(ps -> fill!(ps.weight, 0), species)
     check_rejected(() -> init!(st, species), "at least nfloor", st, species)
+
+    # All ions fly to one place, half a period from the lowest density. That density then drops
+    # below the floor in the middle of the step, after collisions have changed the friction.
+    lowest, cell = findmin(start(:two_sided)[1].inner.fields.n)
+    inner = model(:two_sided; physics = (; LOSSES..., nfloor = 0.8 * lowest))
+    st, species = started(:two_sided; inner)
+    period = PLANE.L[1]
+    target = (cell[1] - 1) * PLANE.dx[1] + period / 2
+    foreach(ps -> ps.v[1] .= rem.(target .- ps.x[1], period, RoundNearest) ./ CAP, species)
+    check_rejected(() -> advance!(st, species), "midpoint density", st, species)
 end
 
 @testset "Restart" begin
@@ -290,6 +300,8 @@ end
         "counts, charges and masses are fixed" => (st, species) -> species[1].q = 3,
         "collisional field" => (st, species) -> st.inner.fields.E[1][2] = NaN,
         "floor count must be nonnegative" => (st, species) -> st.inner.fields.floor_count[] = -1,
+        "must have independent storage" =>
+            (st, species) -> st.inner.fields.n = st.inner.fields.pe,
     )
         st, species = started(:fixed)
         change!(st, species)

@@ -98,7 +98,7 @@ the current RNG stream. The wrapper borrows the inner stepper and populations
 exclusively; independent wrappers need independent inner states and storage.
 
 A failed step restores particle x/v, every public field (including pressure
-and the transport force), clock, source ledger and RNG in place, so a retry
+and the transport force), the friction of each ion species, clock, source ledger and RNG in place, so a retry
 draws the same numbers. Private scratch may change. The standalone
 `collide_coulomb!` is weaker: it publishes no velocities on failure but may
 advance its RNG.

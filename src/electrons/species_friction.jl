@@ -324,14 +324,13 @@ _friction_arrays(w::_SpeciesFriction) =
     (_friction_moment_arrays(w)..., Iterators.flatten(w.recoil)...)
 
 _save_friction!(::Nothing) = nothing
-function _save_friction!(w::_SpeciesFriction)
-    foreach((a, b) -> foreach(copyto!, a, b), w.saved, w.recoil)
-    copyto!(w.saved_resistivity, w.resistivity)
-    return nothing
-end
+_save_friction!(w::_SpeciesFriction) =
+    _copy_friction!(w.saved, w.saved_resistivity, w.recoil, w.resistivity)
 _restore_friction!(::Nothing) = nothing
-function _restore_friction!(w::_SpeciesFriction)
-    foreach((a, b) -> foreach(copyto!, a, b), w.recoil, w.saved)
-    copyto!(w.resistivity, w.saved_resistivity)
+_restore_friction!(w::_SpeciesFriction) =
+    _copy_friction!(w.recoil, w.resistivity, w.saved, w.saved_resistivity)
+function _copy_friction!(recoil, resistivity, other_recoil, other_resistivity)
+    foreach((a, b) -> foreach(copyto!, a, b), recoil, other_recoil)
+    copyto!(resistivity, other_resistivity)
     return nothing
 end

@@ -12,6 +12,10 @@ mutable struct _CollisionalTransaction{D,T,R,F}
     v::NTuple{3,Vector{T}}
     rng::R
     clock::Tuple{T,Int,T}
+    # The hybrid step inside this one keeps the friction that the opening collisions have
+    # changed. These copies belong to the state before them.
+    recoil::Vector{NTuple{3,Array{T,D}}}
+    resistivity::Array{T,D}
 end
 
 """
@@ -329,6 +333,8 @@ function CollisionalHybridStepper(
         ntuple(_ -> zeros(T, count), 3),
         deepcopy(owned_rng),
         (zero(T), 0, zero(T)),
+        NTuple{3,Array{T,D}}[],
+        zeros(T, ntuple(_ -> 0, D)),
     )
     phase_work = two_sided ? ntuple(_ -> zeros(T, count), 3) : nothing
     st = CollisionalHybridStepper(
@@ -622,11 +628,28 @@ function collisional_hybrid_collision_work(st::CollisionalHybridStepper, species
     end
 end
 
+_save_collisional_friction!(w, ::Nothing) = nothing
+function _save_collisional_friction!(w, friction::_SpeciesFriction)
+    (; recoil, resistivity) = friction
+    if isempty(w.recoil)
+        # The model has made its friction since the last call. The ion species are fixed.
+        w.recoil, w.resistivity = map(field -> map(copy, field), recoil), copy(resistivity)
+        return nothing
+    end
+    return _copy_friction!(w.recoil, w.resistivity, recoil, resistivity)
+end
+_restore_collisional_friction!(w, ::Nothing) = nothing
+function _restore_collisional_friction!(w, friction::_SpeciesFriction)
+    # Without a copy the first start of the model has failed, and has undone its own changes.
+    isempty(w.recoil) && return nothing
+    return _copy_friction!(friction.recoil, friction.resistivity, w.recoil, w.resistivity)
+end
+
 function _save_collisional_transaction!(st::CollisionalHybridStepper{D}) where {D}
     w, inner = st.transaction, st.inner
     _copy_hybrid_fields!(w.fields, inner.fields)
     _copy_transport_force!(w.Eforce, _collisional_force(st))
-    _save_friction!(inner.friction)
+    _save_collisional_friction!(w, inner.friction)
     offset = 0
     for ps in st.species
         count = nparticles(ps)
@@ -647,7 +670,7 @@ function _restore_collisional_transaction!(st::CollisionalHybridStepper{D}) wher
     w, inner = st.transaction, st.inner
     _copy_hybrid_fields!(inner.fields, w.fields)
     _copy_transport_force!(_collisional_force(st), w.Eforce)
-    _restore_friction!(inner.friction)
+    _restore_collisional_friction!(w, inner.friction)
     offset = 0
     for ps in st.species
         count = nparticles(ps)

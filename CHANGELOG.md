@@ -754,6 +754,9 @@ records which capabilities have test and CI evidence, and the
   same field, so species that drift against each other felt no friction. Runs with one species keep
   every bit. Checkpoints of resistive runs with several species store the new fields, and older ones
   are refused. [Friction with several ion species](docs/EVOLVING_ELECTRONS.md#friction-with-several-ion-species)
+- `CollisionalHybridStepper` with `split = :coulomb_field_coulomb` and resistive electrons kept the
+  friction of the opening collisions when it refused a step, so a retry started from a wrong force
+  on the ions. A refused step now restores the friction too.
 - `PerpShock` with `closure = :energy` advects the electron pressure with a limited upwind flux.
   Central differences made it oscillate at the ramp, which distorted shocks with little heat
   diffusion and destroyed them at high Mach numbers.
