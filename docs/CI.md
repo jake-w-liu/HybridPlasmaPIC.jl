@@ -88,7 +88,7 @@ These scripts need more than their name:
 | `empic_mixed_modes.jl . Float64 residual large` | | also `Float32`, `correction` and `tiny` |
 | `migration_allocations.jl baseline` | `89657ff2` | `ranks`: 2 |
 | `mixed_hall_projection.jl current` | | `ranks`: 1, 2 or 4 |
-| `pencil_operators.jl`, `pencil_pic_steps.jl`, `pencil_hybrid_step.jl` | | `ranks`: 4, or 8 to compare more layouts |
+| `pencil_operators.jl`, `pencil_pic_steps.jl`, `pencil_hybrid_step.jl`, `pencil_family_steps.jl` | | `ranks`: 4, or 8 to compare more layouts |
 | `mpi_oversubscription.jl LABEL` | | `ranks`: 8; `variables`: `MPIR_CVAR_CH4_PROGRESS_THROTTLE=0` switches the throttle off |
 | `package_load_memory.jl results` | | |
 | `open_yee_plasma.jl bare`, `open_yee_plasma.jl layer` | | `options`: `--heap-target-increment=1G --gc-sweep-always-full` |

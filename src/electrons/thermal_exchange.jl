@@ -509,7 +509,9 @@ function _electron_ion_coefficients(
             weight = incidence_weights === nothing ? s.weight : incidence_weights[a]
             # Heat flows at the rate 3κ q_s² w/m_s (T_e - T_s), so no root is needed.
             depth = _exact_rational(h) * 3 * pull * charge^2 * weight / (mass * s.capacity)
-            exact = depth / (1 + depth)
+            # depth/(1 + depth), whose numerator and denominator have no common divisor either.
+            rest = numerator(depth) + denominator(depth)
+            exact = Base.unsafe_rational(BigInt, numerator(depth), rest)
             push!(beta, (exact, exact, exact))
             continue
         end
@@ -701,14 +703,16 @@ function _electron_ion_overlap_plans(
     for edge in incidence
         crowds[edge.node] += _exact_rational(species[edge.species].q)^2 * edge.weight
     end
+    capacities = map(n -> _exact_rational(n) * volume / gamma, vec(density))
+    temperatures =
+        map((p, n) -> _exact_rational(p) / _exact_rational(n), vec(pressure), vec(density))
+    pulls = Dict{Int,Union{Nothing,Q}}()
     plans = NamedTuple[]
     for edge in incidence
         a, j = edge.species, edge.node
         iszero(config.logarithm[a]) && continue
         f = (a - 1) * ncells + edge.frame
-        old = frames[f].statistics
-        Ce = _exact_rational(density[j]) * volume / gamma
-        Te = _exact_rational(pressure[j]) / _exact_rational(density[j])
+        old, Ce, Te = frames[f].statistics, capacities[j], temperatures[j]
         cold = !hot[root(j)]
         if cold
             beta = (zero(Q), zero(Q), zero(Q))
@@ -724,6 +728,9 @@ function _electron_ion_overlap_plans(
                 )
             local_config =
                 (electron_mass = config.electron_mass, logarithm = (config.logarithm[a],))
+            pull = get!(pulls, j) do
+                _electron_ion_pull(config, density[j], crowds[j], volume, Te)
+            end
             _, coefficients, _ = _electron_ion_coefficients(
                 local_config,
                 (old,),
@@ -736,7 +743,7 @@ function _electron_ion_overlap_plans(
                 number_scale,
                 pi_bounds,
                 T,
-                _electron_ion_pull(config, density[j], crowds[j], volume, Te),
+                pull,
                 (edge.weight,),
             )
             beta = coefficients[1]

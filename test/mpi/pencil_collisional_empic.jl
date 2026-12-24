@@ -220,6 +220,7 @@ const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_polic
         step_empic!(plain, others, dt)
         # A rank visits its cells in the same order as the serial operator.
         collide_coulomb!(others, CELLS, dt; coulomb_log = LOGARITHMS, RATES..., rng)
+        rand(model.candidate_rng) # This repeats what a refused step leaves behind.
         advance!(model, dt)
         present = contents(fields(model.inner), model.species)
         @test isempty(differences(present, contents(fields(plain), others)))

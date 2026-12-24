@@ -1,11 +1,11 @@
-# Time and memory of the distributed models with Coulomb collisions and of the model between two
-# walls on 1, 2, 4, ... ranks of one machine.
+# Time and memory of three kinds of distributed models on 1, 2, 4, ... ranks of one machine: those
+# with Coulomb collisions, the model between two walls and electromagnetic waves in vacuum.
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_family_steps.jl
 #
 # Each row gives the time of a step on the slowest rank, its allocated bytes and the times of a
-# checkpoint, its restart, the diagnostics and a new start. The model between walls has no new start
-# in place. The names of the splits tell where the collisions act. Times are observations without a
+# checkpoint, its restart, the diagnostics and a new start. The last two models have no new start in
+# place. The names of the splits tell where the collisions act. Times are observations without a
 # gate. pencil_pic_steps.jl and pencil_hybrid_step.jl measure the models without collisions.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs
 using Random: Xoshiro
@@ -40,10 +40,10 @@ function electrostatic(comm, split_policy)
     model = distributed_collisional_electrostatic_pic(inner, species; RATES..., split_policy)
     return model, electrostatic_diagnostics
 end
-function electromagnetic(comm, split)
+function electromagnetic(comm, split_policy)
     species = electrons(comm)
     inner = distributed_empic(pencils(comm), species; grid_dc = :project, c = 4.0)
-    model = distributed_collisional_empic(inner, species; RATES..., split)
+    model = distributed_collisional_empic(inner, species; RATES..., split_policy)
     return model, electromagnetic_diagnostics
 end
 function hybrid(comm, split)
@@ -94,17 +94,34 @@ function measure_walls(comm)
         field_rtol = 1e-6,
         pressure_rtol = 1e-4,
     )
-    sample = observe(() -> step!(sim, STEP), comm; samples = SAMPLES)
+    measure_other(:walls, sim, () -> step!(sim, STEP), () -> mixed_hall_pic_state(sim), comm)
+    return nothing
+end
+
+# A wave of the fields without particles.
+function measure_vacuum(comm)
+    model = distributed_maxwell_vacuum(pencils(comm))
+    electric = PencilArrays.global_view(model.fields.E[1])
+    for I in CartesianIndices(electric)
+        electric[I] = cospi(2 * (I[2] - 1) / N[2])
+    end
+    advance!() = step_maxwell!(model, STEP)
+    measure_other(:vacuum, model, advance!, () -> distributed_maxwell_diagnostics(model), comm)
+    return nothing
+end
+
+function measure_other(name, model, advance!, diagnose, comm)
+    sample = observe(advance!, comm; samples = SAMPLES)
     service = observe_service(
-        directory -> save_mpi_checkpoint(directory, sim),
-        directory -> load_mpi_checkpoint!(sim, directory),
-        () -> mixed_hall_pic_state(sim),
+        directory -> save_mpi_checkpoint(directory, model),
+        directory -> load_mpi_checkpoint!(model, directory),
+        diagnose,
         () -> nothing,
         comm;
         samples = SAMPLES,
     )
     ranks = MPI.Comm_size(comm)
-    show_row(comm; name = :walls, split = :none, ranks, sample..., Base.front(service)...)
+    show_row(comm; name, split = :none, ranks, sample..., Base.front(service)...)
     return nothing
 end
 
@@ -114,4 +131,5 @@ for_rank_counts() do comm
         measure(name, split, build, comm)
     end
     measure_walls(comm)
+    measure_vacuum(comm)
 end

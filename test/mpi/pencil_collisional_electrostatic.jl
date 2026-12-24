@@ -150,6 +150,7 @@ const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
         end
         # A rank visits its cells in the same order as the serial operator.
         collide_coulomb!(others, CELLS, CAP; coulomb_log = LOGARITHMS, RATES..., rng)
+        rand(model.candidate_rng) # This repeats what a refused step leaves behind.
         advance!(model)
         present = contents(model.inner.E, model.species, model.rng)
         @test isempty(differences(present, expected()))
