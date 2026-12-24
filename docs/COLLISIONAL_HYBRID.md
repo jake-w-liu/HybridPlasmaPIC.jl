@@ -134,6 +134,8 @@ restores everything, including interval history and receipts. Source clock
 and velocity phase match the Lie policy. Extra cost per step: one predictor
 E, one more E^n when a marker changed, and up to three Boris maps per marker
 in each half.
+On 16×16 cells a step takes [41 ms, and 13 ms with one-sided
+collisions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51488865509).
 
 `HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)` returns exact
 `Rational{BigInt}` receipts for the last opening half, the last endpoint half

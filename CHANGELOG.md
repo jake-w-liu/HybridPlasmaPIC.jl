@@ -908,6 +908,8 @@ records which capabilities have test and CI evidence, and the
 
 ### Changed
 
+- Steps with heat exchange between electrons and ions are 13 to 22 times as fast, and steps with the
+  two-sided collision split about 15 times.
 - The distributed collisional models with a `collision_seed` draw their random numbers from the Philox
   generator. They hashed with SHA-256 before, which took 63% of the time of a two-sided electrostatic
   step in a profile. Seeded runs change. To continue a file saved with the old default, or to use more
