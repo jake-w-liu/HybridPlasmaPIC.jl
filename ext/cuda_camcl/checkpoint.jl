@@ -152,18 +152,11 @@ function _cc_admit(s, st)
 end
 
 function _cc_replay(st, s)
-    c, saved = st.core, s.core
-    # The public magnetic seed can be edited at a ready boundary. The carried
-    # E, current, pressure and moments still refer to the last published output.
-    endpoint = _ch_restore_fields(merge(saved.fields, (B = s.pair.output,)))
-    _ch_prepare_fields!(c, endpoint)
-    expected = merge(saved.fields, (B = s.pair.output,))
-    isequal(_ch_host_fields(endpoint), expected) ||
-        throw(ArgumentError("resident CUDA CAM-CL carried endpoint Ohm state does not replay"))
+    c = st.core
     nx = c.g.n[1]
     bank = _cc_bank(nx)
     if s.receipt === nothing
-        _cc_seed_pair!(bank.pair, endpoint.B)
+        _cc_seed_pair!(bank.pair, s.pair.output)
     else
         opening = s.opening
         foreach(copyto!, bank.opening.lead, opening.lead)
@@ -211,7 +204,7 @@ function _cc_restore!(st, species, incoming)
                 _ch_device_metadata(c)
                 _cc_replay(st, s)
             end
-            _CH._restore_checkpoint_state!(c, species, s.core)
+            _ch_restore_core!(c, species, s.core, bank.pair.output)
             st.accepted, st.candidate = bank, st.accepted
             st.receipt = s.receipt
             st

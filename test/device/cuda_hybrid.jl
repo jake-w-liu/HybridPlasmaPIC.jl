@@ -1,6 +1,7 @@
 # The hybrid model on an NVIDIA GPU, against the serial model, which has its own tests in
 # test/integrators and test/models. Without the hardware the test fails.
 using HybridPlasmaPIC, Test, Main.TestSupport
+using Serialization: serialize
 import CUDA
 CUDA.allowscalar(false)
 const DT = 1 / 128
@@ -103,6 +104,73 @@ close_to(a, b) = isapprox(a, b; atol = 2e-10)
             compare()
         end
     end
+end
+
+@testset "A damaged force cannot be carried to the next kick" begin
+    for (closure, coefficients) in ((THERMAL, (;)), (SQUARE, (; η = 1 / 16)))
+        st = step!(model_of(8, closure, [row(8, 16)]; coefficients))
+        saved = cuda_hybrid_host_snapshot(st)
+        in_directory() do directory
+            path = joinpath(directory, "wrong")
+            for (name, component, message) in (
+                (:gradp, 1, "gradient or reciprocal does not replay"),
+                (:E, 1, "checkpoint Ohm and current replay"),
+                (:J, 2, "checkpoint Ohm and current replay"),
+            )
+                wrong = deepcopy(saved)
+                a = getproperty(wrong.fields, name)[component]
+                a[end] = iszero(a[end]) ? 1.0 : 0.0
+                serialize(path, wrong)
+                check_rejected(() -> load_checkpoint!(st, path), message, st)
+            end
+        end
+    end
+end
+
+@testset "CAM-CL retains a pending magnetic edit" for advanced in (false, true)
+    function fresh()
+        B = map(device, field(8))
+        ions = [resident(row(8, 16))]
+        st = cuda_camcl_stepper((8,), (8.0,), HybridModel(THERMAL), ions; dt = DT, B)
+        return init_camcl!(st)
+    end
+    original = fresh()
+    advanced && step_camcl!(original)
+    # The current still belongs to the last published pair average.
+    fill!(original.fields.B[2], 0.0)
+    CUDA.synchronize()
+    @test cuda_camcl_host_diagnostics(original).magnetic_edit_pending
+    in_directory() do directory
+        path = joinpath(directory, "cyclic")
+        save_checkpoint(path, original)
+        restored = load_checkpoint!(fresh(), path)
+        @test isempty(differences(saved_state(restored), saved_state(original)))
+        wrong = cuda_camcl_host_snapshot(original)
+        a = wrong.core.fields.E[1]
+        a[end] = iszero(a[end]) ? 1.0 : 0.0
+        serialize(path, wrong)
+        check_rejected(() -> load_checkpoint!(restored, path), "checkpoint Ohm", restored)
+    end
+end
+
+@testset "The friction share must stay positive" begin
+    # The charge ratio and density are normal, but their product rounds to zero.
+    tiny = floatmin(Float64)
+    ions = row(4, 4; density = 2.0^-60)
+    ions.x[1] .= 0:3
+    foreach(v -> fill!(v, 0.0), ions.v)
+    species = [ions, row(4, 0; q = tiny, m = tiny)]
+    coefficients = (; η = 1 / 16, nfloor = 2.0^-64)
+    build() = model_of(4, THERMAL, species; coefficients)
+    @test_throws "population 2 friction rejected category 5" build()
+
+    # The main population leaves a normal sum. It must not hide the
+    # second species' lost contribution proportional to q^2.
+    small = row(4, 4; q = 2.0^-600, m = 2.0^-600)
+    small.x[1] .= 0:3
+    foreach(v -> fill!(v, 0.0), small.v)
+    mixed() = model_of(4, THERMAL, [ions, small]; coefficients)
+    @test_throws "population 2 friction moments rejected category 5" mixed()
 end
 
 @testset "A refused step changes nothing" begin

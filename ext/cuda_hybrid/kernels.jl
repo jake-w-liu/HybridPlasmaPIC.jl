@@ -263,11 +263,22 @@ function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, c
                 _ch_supported(moved) || _ch_flag!(status, 5, i, c + 1)
                 flux[c][i] = moved
             end
-            total[i] = _CH._scalar_add(ops, total[i], _CH._scalar_mul(ops, ratio, charge))
-            _ch_supported(charge) && _ch_supported(total[i]) || _ch_flag!(status, 5, i, 1)
+            contribution = _CH._scalar_mul(ops, ratio, charge)
+            total[i] = _CH._scalar_add(ops, total[i], contribution)
+            _ch_supported(charge) &&
+                !_CH._deposition_product_lost(ratio, charge, contribution) &&
+                _ch_supported(total[i]) || _ch_flag!(status, 5, i, 1)
         end
     end
     return nothing
+end
+
+# The numerator is positive even in a cell without this species. A rounded
+# subnormal numerator can give a normal but inaccurate share after division.
+@inline function _ch_friction_share(ratio, n, total, ops)
+    numerator = _CH._scalar_mul(ops, ratio, n)
+    share = _CH._scalar_div(ops, numerator, total)
+    return share, _ch_supported(numerator) && _ch_supported(share) && share > 0
 end
 
 # Replace these densities by the part a = ratio n/total and the vector w = a n (u_s - u_i), and
@@ -278,8 +289,8 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
         ops = _CUDARNOps()
         @inbounds begin
             charge = part[i]
-            share = _CH._scalar_div(ops, _CH._scalar_mul(ops, ratio, n[i]), total[i])
-            _ch_supported(share) || _ch_flag!(status, 5, i, 1)
+            share, valid = _ch_friction_share(ratio, n[i], total[i], ops)
+            valid || _ch_flag!(status, 5, i, 1)
             part[i] = share
             for c = 1:3
                 value = 0.0

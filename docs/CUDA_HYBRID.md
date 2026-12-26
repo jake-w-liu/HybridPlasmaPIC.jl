@@ -141,10 +141,14 @@ resolved scales and chosen interval.
 - For each step: `h`, `h/2`, `h/NB`, `h/NB/2`, `h/NB/6` and the kick interval
   `last_dt/2 + h/2` must be positive normal. These are checked before any
   device work.
-- q, m and q/m must be positive normal Float64. Physical values must be zero
-  or normal; unsupported native-certificate, deposition, Ohm, RK4 or FFT
-  rescaling events reject. Density must stay at least `nfloor` at every
-  deposit; no floor or clipping is applied.
+- q, m and q/m must be positive normal Float64. With several species and
+  positive `η`, each charge ratio, its product with the total density and
+  the resulting share of friction must stay positive and normal, even in
+  cells where the species has no ions. A nonzero contribution to the sum
+  of charge densities weighted by charge ratio must also remain normal.
+  Physical values must be zero or normal. The solver rejects unsupported
+  arithmetic in deposition, Ohm's law, RK4 and FFT rescaling. Density must
+  stay at least `nfloor` at every deposit without clipping.
 - Particle leaves must be ordinary, independent, contiguous `DeviceMemory`
   CuVectors on one device (Float64 x/v/weight, UInt64 id, UInt32 tag). Empty
   populations are allowed, but initialization needs positive density
@@ -201,19 +205,23 @@ stores all sixteen field arrays, every ordered x/v/weight/id/tag/q/m record,
 grid metadata, model, default interval, `NB`, shape and phase verbatim; the
 saved `velocity_offset` is `-last_dt/2` after a step. Restore requires the
 same closure parameters, resistivities, shape, default interval and `NB`. The next step may
-use any admitted interval. Quadratic records check the saved pressure and
-reciprocal against the saved density and closure arithmetic. Ideal isothermal
-restore accepts fixed-interval schemas 1 (CIC) and 2 (TSC) with
-`last_dt == dt` after a completed step. These payloads lack `interval_policy`.
-The archive uses the standard checksum container; `rng_seed` is provenance
+use any admitted interval. The first step must reach `time == last_dt`.
+Ideal isothermal restore also accepts fixed-interval schemas 1 (CIC)
+and 2 (TSC). These payloads lack `interval_policy`. They require
+`last_dt == dt` after a completed step and a clock that replays as repeated
+Float64 additions of `dt` from zero.
+The archive uses the standard checksum container. `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
 
-Restore validates the payload, prepares same-device replacements, synchronizes
-and then publishes the saved values verbatim. For a dissipative record it
-also checks the stored interval and frozen-scale receipt, and privately
-replays the carried current and Ohm field against the saved arrays. The
-receipt is a record of midpoint reductions. The in-step midpoint particle
+For isothermal and quadratic closures, the host checks pressure and
+reciprocal density against the saved density and requires zero axial
+current. Before publication, the device recomputes pressure, its gradient,
+reciprocal density, current and the Ohm field from the stored moments and
+magnetic field. Each array must match the saved values bitwise. This
+replay uses the saved predictor moments because the atomic scatter order
+can change. Dissipative records also bind the accepted interval and a
+receipt of midpoint reductions. The in-step midpoint particle
 state is outside the payload. Saved particle counts may differ from the
 destination. Exact Ohm replay requires matching native FFT and arithmetic
 results. This family accepts its own CUDA payloads.
@@ -227,12 +235,15 @@ walls and multi-GPU.
 
 - `test/device/cuda_host.jl` needs no GPU. The `cuda-host` job of the main
   workflow runs it with CUDA 6.4.1 and the latest 6.x. It checks the admitted
-  intervals and models, and reads payloads of schemas 1–4.
+  intervals and models, legacy fixed clocks, pressure and reciprocal
+  density for schemas 1–6 and friction storage for schema 7.
 - `test/device/cuda_hybrid.jl` needs working CUDA and cuFFT and fails, rather
   than skips, without them. It compares six cases with the CPU method: every
   closure, both shapes, even and odd grids, resistive terms, and fixed and
   variable intervals. Each case has an empty species and continues from a raw
-  and an archived file. Refused steps must leave the state unchanged. Start it
+  and an archived file. It also checks refusal of damaged force records
+  and retention of pending CAM-CL magnetic edits. Refused steps and
+  restores must leave the state unchanged. Start it
   with the `cuda` input of `devices.yml` on a self-hosted Linux x64 runner
   labelled `cuda`. No NVIDIA GPU has run it yet.
 

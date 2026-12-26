@@ -69,12 +69,12 @@ const MODEL = HybridModel(IsothermalElectrons(1 / 16))
 end
 
 # What the reader of a checkpoint needs to know about the model that takes it.
-function destination(shape)
+function destination(shape; model = MODEL, dt = DT)
     metadata = H.SpectralOperators._fourier_metadata((4,), (4.0,))
     g = (n = (4,), L = (4.0,), dx = metadata.dx, gain = maximum(abs, metadata.kvec[1]), metadata)
     scalars = [(1.0, 1.0)]
-    configuration = E._ch_configuration(g, MODEL, DT, 2, scalars, shape)
-    return (; shape, configuration, g, dt = DT, species = [nothing], scalars, model = MODEL)
+    configuration = E._ch_configuration(g, model, dt, 2, scalars, shape)
+    return (; shape, configuration, g, dt, species = [nothing], scalars, model)
 end
 
 "The content of a checkpoint after two steps, of which the last one has the length `last`."
@@ -128,6 +128,7 @@ const SCHEMAS = ((CIC(), 1, 3), (TSC(), 2, 4))
     st = destination(shape)
     accepts(saved) = E._ch_host_state(saved, st) === nothing
     @test accepts(record(st, old))
+    @test accepts(record(st, new; last = DT / 2, time = DT / 2, step = 1))
     @test accepts(record(st, new; last = DT / 2, time = 1.5DT))
     @test accepts(record(st, new; last = 0.0, time = 0.0, step = 0))
     reads(saved) = () -> E._ch_host_state(saved, st)
@@ -144,7 +145,53 @@ const SCHEMAS = ((CIC(), 1, 3), (TSC(), 2, 4))
         "advanced phase requires" => reads(record(st, new; time = DT / 2)),
         "velocity phase is inconsistent" => reads((; current..., velocity_offset = -DT)),
         "must equal its fixed dt" => reads(record(st, old; last = DT / 2)),
+        "first step must start at time zero" => reads(record(st, new; step = 1, time = 2DT)),
     )
+
+    # Rounding after each of ten additions differs from rounding the product once.
+    dt = 0.1
+    fixed = destination(shape; dt)
+    time = foldl(+, fill(dt, 10); init = 0.0)
+    @test time != 10dt
+    saved = record(fixed, old; last = dt, time, step = 10)
+    @test E._ch_host_state(saved, fixed) === nothing
+    @test_throws "fixed step history" E._ch_host_state((; saved..., time = 10dt), fixed)
+end
+
+@testset "Carried pressure and axial current, $shape" for (shape, old, new) in SCHEMAS
+    density = [0.5, 1.0, 2.0, 4.0]
+    quadratic = HybridModel(PolytropicElectrons(0.5, 2.0, 2.0))
+    for (model, schema, pressure) in (
+        (MODEL, old, density ./ 16),
+        (MODEL, new, density ./ 16),
+        (quadratic, new + 2, 0.5 .* (density ./ 2) .^ 2),
+    )
+        st = destination(shape; model)
+        base = record(st, schema)
+        fields = (; base.fields..., n = density, pe = pressure, ninv = 1 ./ density)
+        saved = (; base..., fields)
+        @test E._ch_host_state(saved, st) === nothing
+        for name in (:pe, :ninv)
+            wrong = deepcopy(saved)
+            values = getproperty(wrong.fields, name)
+            values[end] = nextfloat(values[end])
+            @test_throws "pressure or reciprocal differs at cell 4" E._ch_host_state(wrong, st)
+        end
+        wrong = deepcopy(saved)
+        wrong.fields.J[1][end] = 1.0
+        @test_throws "Jx must vanish" E._ch_host_state(wrong, st)
+    end
+end
+
+@testset "Positive shares of the resistive force" begin
+    share(ratio, n, total) = E._ch_friction_share(ratio, n, total, H._DefaultScalarOps())
+    @test share(0.5, 3.0, 2.0) == (0.75, true)
+    tiny = floatmin(Float64)
+    @test share(tiny, 1.0, 1.0) == (tiny, true)
+    @test share(tiny, 2.0^-60, 2.0^-60) == (0.0, false)
+    # The exact numerator is 1.5 times the least subnormal. It rounds to
+    # twice that value and division would silently inflate the share by 1/3.
+    @test share(1.5tiny, 2.0^-52, 2.0^-52) == (2tiny, false)
 end
 
 @testset "The friction of two species belongs to their checkpoint" begin

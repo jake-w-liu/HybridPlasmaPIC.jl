@@ -51,7 +51,7 @@ function _ch_host_supported(arrays)
     return nothing
 end
 
-function _ch_validate_snapshot_pressure(f, closure::_CH.PolytropicElectrons{Float64})
+function _ch_validate_snapshot_pressure(f, closure)
     law = _ch_pressure_law(closure)
     ops = _CH._DefaultScalarOps()
     for i in eachindex(f.n)
@@ -119,6 +119,13 @@ function _ch_host_state(s, st)
         s.step > 0 &&
         !isequal(s.last_dt, st.dt) &&
         throw(ArgumentError("CUDA hybrid legacy checkpoint last_dt must equal its fixed dt"))
+    if legacy
+        isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) ||
+            throw(ArgumentError("CUDA hybrid legacy clock differs from its fixed step history"))
+    elseif s.step == 1
+        isequal(s.time, s.last_dt) ||
+            throw(ArgumentError("CUDA hybrid first step must start at time zero"))
+    end
     s.velocity_offset isa Float64 &&
         isequal(s.velocity_offset, s.step == 0 ? 0.0 : -s.last_dt / 2) &&
         s.velocity_phase === (s.step == 0 ? :loaded_integer : :integer_fields_half_velocity) ||
@@ -188,9 +195,11 @@ function _ch_host_state(s, st)
         all(x -> x > 0, s.fields.ninv) &&
         all(x -> x >= 0, s.fields.pe) ||
         throw(ArgumentError("CUDA hybrid checkpoint density/pressure/reciprocal is invalid"))
-    polytropic && _ch_validate_snapshot_pressure(s.fields, closure)
+    thermal || cgl || _ch_validate_snapshot_pressure(s.fields, closure)
     all(x -> x == s.fields.B[1][1], s.fields.B[1]) ||
         throw(ArgumentError("CUDA hybrid checkpoint Bx must be spatially constant"))
+    all(iszero, s.fields.J[1]) ||
+        throw(ArgumentError("CUDA hybrid checkpoint Jx must vanish in one dimension"))
     if rates !== nothing
         isequal(rates.axial_field, abs(s.fields.B[1][1])) ||
             throw(ArgumentError("CUDA hybrid checkpoint axial field differs from its frozen rates"))
@@ -261,12 +270,20 @@ function _ch_restore_fields(f, saved = nothing)
     )
 end
 
-function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::AbstractVector, s)
+_CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::AbstractVector, s) =
+    _ch_restore_core!(st, species, s, nothing)
+
+# CAM-CL can have a pending edit of the public B. Its carried force belongs
+# to the last published magnetic average, which the cyclic replay verifies.
+function _ch_restore_core!(st, species, s, cyclic_B)
     prepared = _ch_scope(st) do
         _ch_storage(st, species; counts = false, binding = false)
         _ch_host_state(s, st) # Original links must be rejected before detachment.
         saved = deepcopy(s)
         _ch_host_state(saved, st)
+        if cyclic_B === nothing && saved.step > 0
+            _ch_fixed_step(saved.last_dt, st.NB)
+        end
         _ch_device_metadata(st)
         particles = _ch_restore_particles(saved.species)
         fields = _ch_restore_fields(saved.fields, get(saved, :friction, nothing))
@@ -286,21 +303,33 @@ function _CH._restore_checkpoint_state!(st::_ResidentCUDAHybrid, species::Abstra
         _ch_independent(arrays)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
-        if _ch_dissipative(st.model)
+        if st.thermal === nothing && st.cgl === nothing
+            if cyclic_B !== nothing
+                # Preserve the cyclic reader's check of the uploaded predictor moments.
+                isequal(Array(fields.n), saved.fields.n) &&
+                    isequal(map(Array, fields.ui), saved.fields.ui) ||
+                    throw(ArgumentError("CUDA CAM-CL restored predictor moments differ"))
+            end
             work = st.work
+            _ch_pressure_prepare!(st, work.pe, work.gradp, work.ninv, fields.n)
+            isequal(Array(work.pe), saved.fields.pe) &&
+                isequal(Array(work.gradp[1]), saved.fields.gradp[1]) &&
+                isequal(Array(work.ninv), saved.fields.ninv) || throw(
+                ArgumentError("CUDA hybrid pressure, gradient or reciprocal does not replay"),
+            )
             _ch_constitutive!(
                 st,
                 work.E,
                 work.J,
-                fields.B,
+                something(cyclic_B, fields.B),
                 fields.ui,
-                fields.gradp,
-                fields.ninv,
+                work.gradp,
+                work.ninv,
                 fields.friction,
             )
             _ch_launch!(
                 st,
-                "checkpoint dissipative Ohm and current replay",
+                "checkpoint Ohm and current replay",
                 _ch_same_ohm_fields!,
                 st.g.n[1],
                 work.E,
