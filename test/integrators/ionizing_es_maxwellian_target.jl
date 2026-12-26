@@ -192,6 +192,16 @@ end
     feed = (rate = 2, velocity = (0, 0, 0), thermal_energy_per_neutral = 1 / 4)
     run = start(0, 0; neutral_feed = feed)
     check_rejected(() -> step!(run..., 1 / 8), "exceeds the remaining neutral inventory", run...)
+    # At unit thermal energy the sampled speed scales as 2^-450. Taking one atom out of
+    # 2^900 gives the bath a nonzero drift of order 2^-1350, below the range of Float64.
+    run = start(2.0^900, 1)
+    check_rejected(() -> step!(run..., 1 / 8), "bulk velocity must remain represented", run...)
+    @test electrostatic_diagnostics(run...).neutral_bath.remaining.weight == 2.0^900
+    # In a smaller bath only the damaged target gives a drift below the stored range.
+    run = start(2.0^300, 1)
+    step!(run..., 1 / 8)
+    tiny = put(nextfloat(0.0), :birth_target_velocities, 1, 2)
+    check_damage(run, "bulk velocity must remain represented" => tiny)
     run = start(4, 0)
     step!(run..., 1 / 16)
     @test electrostatic_diagnostics(run...).neutral_bath.remaining.weight == 3

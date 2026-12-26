@@ -1556,8 +1556,10 @@ function _ionizing_es_react!(
         # Check the depleted bath before field work or publication.
         cumulative = _ionizing_es_maxwell_combine(+, bath.total_debit, recent)
         state = _ionizing_es_maxwell_state(st, bath, cumulative, time)
-        if bath.feed !== nothing && !iszero(state.mass)
-            _ionizing_es_maxwell_parameters(T, state)
+        # Diagnostics and the next draw both require a representable distribution, including
+        # after a withdrawal from a bath without feed or exhaust.
+        if bath.feed !== nothing || bath.exhaust === nothing
+            iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
         end
         recent, recent
     elseif history === nothing

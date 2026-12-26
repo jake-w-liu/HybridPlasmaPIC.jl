@@ -289,10 +289,8 @@ function _ionizing_es_replay_maxwell_bath(
         )
     end
     state = _ionizing_es_maxwell_state(st, bath, total, s.time, total_exhaust)
-    if bath.feed !== nothing || bath.exhaust !== nothing
-        iszero(previous_state.mass) || _ionizing_es_maxwell_parameters(T, previous_state)
-        iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
-    end
+    iszero(previous_state.mass) || _ionizing_es_maxwell_parameters(T, previous_state)
+    iszero(state.mass) || _ionizing_es_maxwell_parameters(T, state)
     _ionizing_es_replay_maxwell_batch(s, st, bath, e, last_e, older, last_targets, older_exhaust)
     return _IonizingESMaxwellReplay{T}(
         copy(targets),
