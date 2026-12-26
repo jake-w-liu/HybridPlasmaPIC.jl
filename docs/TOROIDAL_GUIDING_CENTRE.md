@@ -192,3 +192,32 @@ at the finest level. The passing orbit completed a poloidal circuit in
 | --- | ---: | ---: | ---: | ---: |
 | Trapped | 4.001 | 4.007 | 2.37 × 10⁻⁷ | 9.20 × 10⁻⁹ |
 | Passing | 3.903 | 3.954 | 4.15 × 10⁻⁸ | 6.99 × 10⁻¹⁰ |
+
+## Launches close to the separatrix
+
+The extended campaign locates the critical outer-midplane launch speed
+for `q = 8` by solving for a double root of `F(v) = z²` on the inner
+midplane. The derivative follows from the two invariant equations above.
+The minimum occurs at a nonzero parallel speed. For a launch just below
+threshold the minimum is positive and the orbit reaches both signs of
+parallel velocity. Just above threshold, a root before the minimum
+returns the orbit to the midplane with positive parallel velocity.
+
+The two launch speeds differ from the critical speed by ±1/1024 of
+its value. The 192-bit reference uses 2048 and 4096 quadrature panels.
+The same tolerance of 10⁻¹² applies to their difference. The numerical
+orbit uses 4096, 8192 and 16384 steps per period and the same order,
+energy, timing and endpoint bounds as the first campaign.
+
+For all four orbits, the additional observables are the time average
+and root mean square of `(ψ − ψ₀)/ψ₀` over two periods. The reference
+integrates both moments against `dt` on the invariant curve. The measured
+moments use the trapezoidal rule on the computed trajectory. The larger
+absolute error must decrease by more than 64 between the first and last
+levels and finish below 10⁻⁶. These observables measure the radial
+extent of a collisionless orbit. Turbulent transport remains open.
+
+At the coarsest level a fresh Julia process resumes both checkpoint
+formats at the first mirror of a trapped orbit or halfway through the
+first passing orbit. All saved and final particle values, invariants,
+clocks and bounce records must agree exactly with the uninterrupted run.
