@@ -221,8 +221,12 @@ clock and the ledger. Pass `rng_seed` to `archive_run` for provenance.
 The optional receiver adds six to the schema number. It stores the
 configuration and the opening and closing cumulative absorption and
 release. Restore checks capacity, the available incident loss and the
-latest exact cooling and absorption update. Earlier transfers cannot
-be reconstructed individually from these totals.
+latest exact cooling and absorption update. On step two the opening
+totals describe a single transfer. Its absorbed energy fixes the share
+of momentum even when the receiver filled. At later steps each earlier
+release is bounded by one full receiver and the integrated cooling power.
+The first interval begins empty, so it contributes no release. These
+bounds cannot reconstruct the individual earlier transfers.
 
 Restore checks the following conditions.
 
@@ -234,7 +238,10 @@ Restore checks the following conditions.
   intervals; schema 3 also checks the nested event calendar and pending kicks;
 - schemas 4–5: the saved `source_phase` (prior public clock and both exact
   endpoints of the latest interval) replays against the field clock or the
-  nested event report;
+  nested event report. For schema 4 the first macro duration determines
+  every repeated fast interval. At later boundaries the exact prior sum
+  must lie on the fast-step lattice and agree with the public clock within
+  the accumulated half-ulp rounding bound;
 - schema 6: accepted field and particle stages and their work receipts are
   replayed, rejected trials are rechecked with the same radiation force, and
   the ledger, controller and sources must agree before publication.

@@ -67,7 +67,7 @@ function _empic_receiver_trial(st, ledger, full, fast)
     return (; before, after)
 end
 
-function _validate_empic_receiver(st, history, ledger, step, full, fast)
+function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
     config = st.receiver
     if config === nothing
         history === nothing || throw(ArgumentError("unexpected radiation receiver history"))
@@ -92,19 +92,32 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast)
         (!iszero(collected.energy) || all(iszero, collected.momentum)) &&
         (step > 1 || before == _empty_empic_receiver(config).before) ||
         throw(ArgumentError("radiation receiver opening inventory is inconsistent"))
+    elapsed = _empic_receiver_elapsed(st, full, fast)
     if step <= 2 || iszero(config.cooling_power)
         iszero(before.released) && collected.energy == min(config.capacity, demand) || throw(
             ArgumentError("uncooled radiation receiver energy differs from the integrated loss"),
         )
+    else
+        # The first interval starts empty. Each later interval can cool at most
+        # one full receiver. With variable steps the first duration is unknown
+        # but strictly positive, so the entire opening clock is a strict bound.
+        prior = step - 2
+        possible = if st.variable_dt
+            before.released <= prior * config.capacity &&
+                before.released < config.cooling_power * phase.exact_before
+        else
+            before.released <= prior * min(config.capacity, config.cooling_power * elapsed)
+        end
+        possible || throw(ArgumentError("radiation receiver exceeds prior cooling budget"))
     end
-    if collected.energy == demand
-        collected.momentum == map(p -> config.fraction * p, incident.momentum) || throw(
-            ArgumentError(
-                "unsaturated radiation receiver momentum differs from the incident share",
-            ),
+    # At step two the opening totals describe one transfer. Even when it
+    # saturated the receiver we know its exact share of the incident impulse.
+    if collected.energy == demand || step == 2
+        share = collected.energy == demand ? config.fraction : collected.energy / incident.energy
+        collected.momentum == map(p -> share * p, incident.momentum) || throw(
+            ArgumentError("radiation receiver momentum differs from the incident share"),
         )
     end
-    elapsed = _empic_receiver_elapsed(st, full, fast)
     history.after == _empic_receiver_advance(config, before, ledger.last, elapsed) ||
         throw(ArgumentError("radiation receiver latest cooling and absorption do not replay"))
     return nothing

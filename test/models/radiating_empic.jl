@@ -42,6 +42,46 @@ function replay(kicks, finish, drag)
     return v, E, energy, momentum
 end
 
+@testset "Only accepted intervals can charge or cool a receiver" begin
+    receiver = (capacity = 1 // 1024, cooling_power = 1 // 256)
+    st, species = beam(SCHEDULES.calendar; receiver)
+    step!(st, species, 1 / 4)
+    opening = radiation_ledger(st)
+    @test opening.receiver.stored_energy == receiver.capacity
+    # The next kick is due at the right endpoint, outside this interval.
+    step!(st, species, 1 / 8)
+    ledger = radiation_ledger(st)
+    @test iszero(ledger.last.energy)
+    @test ledger.receiver.last.released == 1 // 2048
+    @test ledger.receiver.stored_energy == 1 // 2048
+    step!(st, species, 0)
+    @test radiation_ledger(st) == ledger
+
+    # Force an error while the controller still owns its private trial.
+    # Replay of the first accepted step uses one trial from the new budget.
+    run = beam(FULL_TIME; receiver)
+    step!(run..., 1 / 8)
+    current = radiation_ledger(first(run))
+    @test current.receiver.stored_energy > 0
+    set_empic_schedule!(first(run); error_control = (; CONTROL..., max_trials = 2))
+    check_rejected(() -> step!(run..., 1 / 8), "trials work budget exhausted", run...)
+    @test radiation_ledger(first(run)) == current
+    set_empic_schedule!(first(run); error_control = CONTROL)
+    step!(run..., 1 / 8)
+    completed = radiation_ledger(first(run))
+    @test completed.receiver.last.released == min(current.receiver.stored_energy, 1 // 2048)
+    calls = Ref(0)
+    function reject(snapshot)
+        calls[] += 1
+        @test snapshot.source_clock == (1 / 4, 2)
+        @test snapshot.radiation == radiation_ledger(first(run)) == completed
+        error("observer failed")
+    end
+    check_rejected(() -> radiation_ledger(reject, first(run)), "observer failed", run...)
+    @test calls[] == 1
+    @test radiation_ledger(first(run)) == completed
+end
+
 # The time and the interval of every kick in SCHEDULES.
 const SHORT = [(1 / 4 + k / 16, 1 / 16) for k = 0:3]
 const KICKS = (

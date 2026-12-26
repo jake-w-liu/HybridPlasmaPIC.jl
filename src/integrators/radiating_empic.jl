@@ -351,6 +351,7 @@ function _validate_radiating_empic_boundary(st)
         inner.step[],
         inner.last_dt[],
         inner.last_sub_dt[],
+        st.source_phase,
     )
 end
 
@@ -379,6 +380,30 @@ function _validate_radiating_coupled_source(st, coupled, phase, ledger, count, f
     return nothing
 end
 
+# The latest interval binds the *difference* of the two exact endpoints.
+# Bind their origin as well. After one macro interval the saved duration
+# determines every fast step, including the rounded public clock. For older
+# histories, all fast durations are multiples of the minimum admitted quantum.
+# Only the first clock addition is exact by construction. Each later addition
+# contributes at most half the spacing at the final (largest) clock value.
+function _radiating_prior_clock(start, before::T, count, n_sub) where {T}
+    count == 1 && return true
+    sum_fast = start / n_sub
+    minimum_fast = 2 * floatmin(T)
+    if count == 2
+        first_fast = _from_exact(T, sum_fast)
+        return isfinite(first_fast) &&
+               first_fast >= minimum_fast &&
+               _exact_rational(first_fast) == sum_fast &&
+               isequal(before, _fixed_step_replayed_time(first_fast, n_sub))
+    end
+    additions = Base.checked_mul(count - 1, n_sub)
+    bound = (additions - 1) * _exact_rational(eps(before))
+    return sum_fast >= (count - 1) * _exact_rational(minimum_fast) &&
+           isinteger(sum_fast / _exact_rational(eps(minimum_fast))) &&
+           2 * abs(start - _exact_rational(before)) <= bound
+end
+
 function _validate_radiating_empic_variable_clock(
     st,
     phase,
@@ -405,6 +430,8 @@ function _validate_radiating_empic_variable_clock(
         ispow2(denominator(finish)) ||
         throw(ArgumentError("variable radiating EMPIC clock cannot match its accepted macro phase"))
     if event === nothing
+        _radiating_prior_clock(start, before, count, st.n_sub) ||
+            throw(ArgumentError("variable radiating EMPIC prior clock differs from its history"))
         isequal(fast, _radiating_empic_fast_interval(full, st.n_sub)) &&
             finish - start == st.n_sub * _exact_rational(fast) &&
             isequal(time, _fixed_step_replayed_time(fast, st.n_sub, before)) || throw(

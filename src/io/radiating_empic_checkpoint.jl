@@ -133,6 +133,7 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
             inner.step,
             inner.last_dt,
             inner.last_sub_dt,
+            phase,
         )
     end
     length(inner.species) == length(st.identities) ||

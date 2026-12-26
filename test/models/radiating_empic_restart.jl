@@ -169,6 +169,58 @@ end
     )
 end
 
+@testset "The exact radiation clock agrees with earlier rounded field steps" begin
+    # Keep both the latest exact duration and the complete public clock intact.
+    shift = put(raise, :source_phase, :exact_before) ∘ put(raise, :source_phase, :exact_after)
+    for durations in ((0.1, 0.2), (0.1, 0.2, 0.1))
+        check_restart(
+            () -> beam((; n_sub = 3)),
+            (run...) -> advance(run, durations...);
+            refused = ["prior clock differs from its history" => shift],
+        )
+    end
+end
+
+@testset "Changing both receiver totals cannot hide impossible transfers" begin
+    # A saturated first step still fixes the mount's momentum. Shift both
+    # endpoints equally so the most recent transfer replays unchanged.
+    capacity = Q(2)^-20
+    kick(p) = (p[1] + 1, p[2], p[3])
+    impulse = put(kick, :receiver_history, :before, :absorbed, :momentum) ∘
+              put(kick, :receiver_history, :after, :absorbed, :momentum)
+    check_restart(
+        () -> received(; capacity),
+        (run...) -> advance(run, 1 / 16, 1 / 16);
+        refused = ["momentum differs from the incident share" => impulse],
+    )
+
+    # Add fictitious cooling and equal absorption. Storage, the latest
+    # exchange and the energy balance are unchanged at both endpoints.
+    function excess(amount)
+        add(q) = q + amount
+        return function (state)
+            for endpoint in (:before, :after)
+                state = put(add, :receiver_history, endpoint, :released)(state)
+                state = put(add, :receiver_history, endpoint, :absorbed, :energy)(state)
+            end
+            return state
+        end
+    end
+    message = "exceeds prior cooling budget"
+    check_restart(
+        () -> received(; capacity),
+        (run...) -> advance(run, 1 / 16, 1 / 16, 1 / 16);
+        refused = [message => excess(capacity)],
+    )
+    # For a variable clock, the opening exposure bounds all prior cooling.
+    receiver = (; capacity, cooling_power = capacity / 4)
+    check_restart(
+        () -> beam(; receiver),
+        (run...) -> advance(run, 1 / 4, 1 / 8, 1 / 16);
+        refused = [message => excess(capacity / 4)],
+    )
+end
+
 @testset "Invalid input and altered models are rejected" begin
     electrons, ions = species = last(beam())
     neutral = particles((0, 0, 0); q = 0)
