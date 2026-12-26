@@ -96,6 +96,8 @@ function vacuum_wave(st, case, widths, h, duration)
     marker.weight[1] = 0
     species = [marker]
     model = D == 1 ? EMPIC1D : EMPIC
+    retime! = D == 1 ? set_empic1d_schedule! : set_empic_schedule!
+    control = merge(policy, (domain = _domain(CIC()),))
     vacuum = model(
         FourierGrid(n, L),
         species;
@@ -104,7 +106,7 @@ function vacuum_wave(st, case, widths, h, duration)
         shape = CIC(),
         species_dt = [0.0],
         event_budget = 1, # exactly one smooth interval per call
-        error_control = merge(policy, (domain = _domain(CIC()),)),
+        error_control = control,
     )
     phase(I) = 2 * sum(m[d] * (I[d] - 1) / n[d] for d = 1:D)
     wave = [cispi(phase(I)) for I in CartesianIndices(n)]
@@ -120,7 +122,16 @@ function vacuum_wave(st, case, widths, h, duration)
         vacuum.B[2] .= (-k[1] / omega) .* electric
     end
     init_empic!(vacuum, species)
+    # A recovered NGP horizon can exceed twice the previous flight. There
+    # is no crossing in the vacuum that would cause the same recovery.
+    # Prescribe each observed width through the public schedule and keep
+    # the one-interval budget and the original field tolerances.
+    previous = nothing
     for dt in widths
+        if previous != dt
+            retime!(vacuum; error_control = (; control..., h_min = dt, h_max = dt))
+            previous = dt
+        end
         step_empic!(vacuum, species, dt)
         vacuum.last_sub_dt[] == dt || error("vacuum interval differs from the measured grid")
     end
