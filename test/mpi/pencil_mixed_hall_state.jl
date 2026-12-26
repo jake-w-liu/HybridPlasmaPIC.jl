@@ -182,6 +182,26 @@ const CHANGES = (
     end
 end
 
+@testset "Every earlier Hall step must resolve its half steps" begin
+    for T in (Float32, Float64)
+        # The first addition disappears on adding 1/8. Its exact duration is
+        # allowed for a single advance, but is two ticks off the controller grid.
+        tiny, dt = nextfloat(2floatmin(T)), T(1 / 8)
+        elapsed = Rational{BigInt}(tiny) + Rational{BigInt}(2dt)
+        single = (; dt)
+        controlled = (; dt, controller = (level = 0,))
+        @test EXT._mixed_pic_checkpoint_elapsed_matches(elapsed, 2dt, 3, single)
+        @test !EXT._mixed_pic_checkpoint_elapsed_matches(elapsed, 2dt, 3, controlled)
+    end
+    # After 2^24 minimum Float32 steps the clock spacing doubles. Two further
+    # additions must advance the clock by at least two of the new spacings.
+    count, shortest = 1 << 24, 2floatmin(Float32)
+    turn = count * shortest
+    field = (dt = 2shortest,)
+    @test EXT._mixed_pic_checkpoint_clock_interval(nextfloat(turn, 2), count + 2, field)
+    @test !EXT._mixed_pic_checkpoint_clock_interval(nextfloat(turn), count + 2, field)
+end
+
 @testset "A restart repeats the run and refuses inconsistent files" begin
     phase(change, path...) = put(change, :phase, path...)
     report(change, path...) = phase(change, :report, path...)
@@ -334,6 +354,8 @@ end
     check_manifest(
         advance!(advance!(plain())),
         "last duration cannot reach its clock" => field(_ -> 2floatmin(), :dt),
+        "last duration cannot reach its clock" =>
+            field(_ -> 2floatmin(), :dt) ∘ phase(_ -> 2floatmin(), :time),
     )
     # Without a finite bath the controller compares two grids. The field gate
     # here is absolute and the pressure gate scales with a stored magnitude.

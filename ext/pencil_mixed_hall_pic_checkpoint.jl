@@ -379,14 +379,31 @@ function _mixed_pic_checkpoint_heat_phase(record, reservoir_phase)
     return phase
 end
 
-# Heat and injection add each represented macro step exactly. Every accepted duration
-# has a normal half step, so it is at least twice floatmin and a multiple of two grid ticks.
-function _mixed_pic_checkpoint_elapsed_matches(elapsed, time::T, step, h) where {T}
+# The pusher needs a normal half step. Even at level zero the controller also
+# needs one for each of its two fine steps. The same factors give the minimum
+# duration in units of floatmin and the spacing in units of nextfloat(0).
+_mixed_pic_checkpoint_ticks(field) = haskey(field, :controller) ? 4 : 2
+
+function _mixed_pic_checkpoint_clock_interval(time::T, step, field) where {T}
+    h = field.dt
+    HybridPlasmaPIC._step_clock_interval(time, step, h) || return false
+    step > 1 || return true
+    # Repeated additions of the minimum duration are exact up to 2^precision.
+    # Thereafter each accepted addition advances by at least one float.
+    n = min(step - 1, Int64(1) << precision(T))
+    shortest = _mixed_pic_checkpoint_ticks(field) * floatmin(T)
+    opening = nextfloat(T(n) * shortest, step - 1 - n)
+    return opening < time && opening + h <= time
+end
+
+# Heat and injection add each represented macro step exactly.
+function _mixed_pic_checkpoint_elapsed_matches(elapsed, time::T, step, field) where {T}
     exact = HybridPlasmaPIC._exact_rational
+    h, ticks = field.dt, _mixed_pic_checkpoint_ticks(field)
     prior = elapsed - exact(h)
-    limit = HybridPlasmaPIC._step_time_denominator(T) ÷ 2
+    limit = HybridPlasmaPIC._step_time_denominator(T) ÷ ticks
     HybridPlasmaPIC._step_time_on_grid(prior, limit) &&
-        prior >= (step - 1) * exact(2floatmin(T)) &&
+        prior >= (step - 1) * exact(ticks * floatmin(T)) &&
         HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step) || return false
     # On step two the opening clock equals the first represented duration exactly.
     step == 2 || return true
@@ -394,14 +411,14 @@ function _mixed_pic_checkpoint_elapsed_matches(elapsed, time::T, step, h) where 
     return isfinite(opening) && exact(opening) == prior && opening < time && opening + h == time
 end
 
-function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
+function _mixed_pic_checkpoint_heat_opening(heat, field, time, step)
     exact = HybridPlasmaPIC._exact_rational
-    elapsed, duration = heat.elapsed, exact(h)
+    elapsed, duration = heat.elapsed, exact(field.dt)
     if step == 1
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first heat duration differs from its clock"))
     else
-        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, h) ||
+        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, field) ||
             throw(ArgumentError("mixed Hall checkpoint boundary heat time differs from its clock"))
     end
     return elapsed - duration
@@ -485,7 +502,7 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
         h == time ||
             throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
     elseif step > 1
-        HybridPlasmaPIC._step_clock_interval(time, step, h) ||
+        _mixed_pic_checkpoint_clock_interval(time, step, data) ||
             throw(ArgumentError("mixed Hall checkpoint last duration cannot reach its clock"))
     end
     count =
@@ -493,7 +510,7 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
         _mixed_pic_checkpoint_controller(data.controller, sim.controller, h, thermal_work)
     source_time =
         heat_phase === nothing ? nothing :
-        _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
+        _mixed_pic_checkpoint_heat_opening(heat_phase, data, time, step)
     Q = Rational{BigInt}
     before, after = data.magnetic_energy_before, data.magnetic_energy_after
     before isa Q && after isa Q && before >= 0 && after >= 0 ||
@@ -679,7 +696,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     lost = foldl(add, exits; init = empty)
     births =
         config === nothing ? nothing :
-        _mixed_pic_checkpoint_births(data, config, reservoir_phase, field.dt, time, step, species)
+        _mixed_pic_checkpoint_births(data, config, reservoir_phase, time, step, species)
     added = births === nothing ? empty : foldl(add, births; init = empty)
     supply = add(before, added)
     wall = get(data, :ion_wall, nothing)
@@ -718,16 +735,16 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
     return (; time, step, totals, reservoir_phase, report, heat_phase, thermostat_cumulative)
 end
 
-function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, species)
+function _mixed_pic_checkpoint_births(data, config, phase, time, step, species)
     exact = HybridPlasmaPIC._exact_rational
-    elapsed, duration = phase.elapsed, exact(h)
+    elapsed, duration = phase.elapsed, exact(data.field.dt)
     elapsed >= duration ||
         throw(ArgumentError("mixed Hall checkpoint reservoir elapsed time precedes its last step"))
     if step == 1
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
     else
-        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, h) || throw(
+        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, data.field) || throw(
             ArgumentError(
                 "mixed Hall checkpoint reservoir duration differs from its represented clock",
             ),
