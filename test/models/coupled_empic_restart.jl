@@ -48,6 +48,30 @@ end
         domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1)
     ]
     @test numbers == [4 6; 5 7; 12 13;;; 8 10; 9 11; 14 15]
+    pair = :projected_euler_heun_icn_v1
+    corrected = [
+        H._ec_checkpoint_version(control(; pair, domain, atol = allowed(; x), extension...)) for
+        extension in ((;), extend(true), extend(:integer_fft_v1)), x in (1, (1, 1)),
+        domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1)
+    ]
+    @test corrected == numbers .+ 12
+end
+
+@testset "The iterated Maxwell pair replays its intermediate field rows" begin
+    settings = control(; pair = :projected_euler_heun_icn_v1, h_max = 1 / 8)
+    fresh() = line(; error_control = settings)
+    check_restart(fresh, (run...) -> step_empic!(run..., 1 / 16))
+    run = fresh()
+    step_empic!(run..., 1 / 16)
+    saved = H._checkpoint_state(run...)
+    @test saved.schema_version == 16
+    @test_throws ArgumentError H._restore_checkpoint_state!(line()..., saved)
+    row = (:coupled_phase, :report, :intervals, 1, :rows)
+    check_damage(
+        run,
+        "population tolerance policy differs" => put(4, :schema_version),
+        "source/force/field/rounding replay" => put(raise, row..., :predictor, :electric, 2, 1),
+    )
 end
 
 @testset "A restart repeats the run" begin

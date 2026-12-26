@@ -106,6 +106,26 @@ branches use the same `H=Q(h)`:
 Only an admitted Heun branch is published. Euler and Heun usually end with
 different charge but share the source endpoint, `h`, inventory and phase.
 
+### Optional second Maxwell correction
+
+For CIC, TSC or PCS, select `pair=:projected_euler_heun_icn_v1` to take
+one further trapezoidal iteration on the fields. The particles, endpoint
+charge and projected current keep their Heun values. The field update
+starts again from the origin and averages the opening curls with the
+curls of the first corrected fields. The low branch stays Euler. The
+embedded estimate, work and constraints use the final corrected fields.
+The extra FFT calls and report storage count against the same caps.
+The interval retains the first corrector's rounding errors in
+`rows.predictor`, its curls in `rows.curls` and the final rounding
+errors in `rows.high`.
+
+For a transverse wave in vacuum, write `z = -im*c*|k|*h`. Applying the
+trapezoidal iteration to the Heun transfer `1 + z + z²/2` adds `z³/4`.
+The squared gain becomes `1 - |z|⁴(4 - |z|²)/16`. The wave is damped
+for `0 < |z| < 2` and grows for `|z| > 2`. This bound applies only to
+the homogeneous Maxwell part. The stepper does not impose a spectral
+step limit. The default pair retains its original transfer.
+
 Nonrelativistic force uses the exact scaled `q/m` increments. Relativistic
 force uses physical velocity:
 
@@ -215,11 +235,12 @@ scalar tolerances or schema 5 with extended spectral range. Schemas 6 and 7
 are the corresponding population-tolerance modes. PCS adds four to each
 schema (8–11) and replays the cubic stencil receipt. Fixed-point recovery
 uses 12 and 13 for CIC/TSC with scalar and population tolerances respectively,
-or 14 and 15 for the corresponding PCS modes. All variants use
+or 14 and 15 for the corresponding PCS modes. The additional Maxwell
+correction adds 12 to each schema number (16–27). All variants use
 `schedule_policy=3` and `phase_policy=:full_time_coupled` and store full-time
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
-Restore requires matching spectral range and population tolerance policies. It replays the last
+Restore requires matching pair, spectral range and population tolerance policies. It replays the last
 report and publishes the saved phase without re-solving or re-priming.
 Schemas 1–3 and other operator signatures are not migrated. Uninitialized
 seeds restore as uninitialized. Native FFT plans and wisdom are not saved;

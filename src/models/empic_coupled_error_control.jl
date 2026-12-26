@@ -220,13 +220,16 @@ _ec_extended_range(control) =
     get(control, :extended_spectral_range, false) === true || _ec_integer_range(control)
 _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
+_ec_iterated_maxwell(control) = control.pair === :projected_euler_heun_icn_v1
 
 function _ec_checkpoint_version(control)
     cubic = control.domain === :pcs_continuous_v1
     layout = Int(_ec_population_tolerances(control)) + 2 * Int(cubic)
-    # Schemas 4–11 replay the original FFTW operations and work receipts.
-    _ec_integer_range(control) && return 12 + layout
-    return 4 + Int(_ec_extended_range(control)) + 2 * layout
+    # The extra Maxwell correction changes both the operator and its receipts.
+    # Keep the same twelve tolerance, shape and FFT choices within each pair.
+    offset = _ec_iterated_maxwell(control) ? 12 : 0
+    _ec_integer_range(control) && return offset + 12 + layout
+    return offset + 4 + Int(_ec_extended_range(control)) + 2 * layout
 end
 
 _ec_same_control_policy(a, b) = _ec_checkpoint_version(a) == _ec_checkpoint_version(b)
@@ -306,7 +309,8 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         _ec_extended_range(proposal)
     (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
-    proposal.pair === :projected_euler_heun_v1 &&
+    (proposal.pair === :projected_euler_heun_v1 ||
+     (_ec_continuous_domain(domain) && _ec_iterated_maxwell(proposal))) &&
         proposal.metric === :component_max_v1 &&
         proposal.domain === domain || throw(ArgumentError("unsupported coupled pair/metric/domain"))
     atols = _ec_tolerance_roles(proposal.atol, T, domain, false)
@@ -1116,6 +1120,23 @@ function _ec_pair!(
     stages = (derivatives0, derivatives1)
     high_rows = _empic_full_time_field_update!(stage, origin_fields, stages, weights, h)
     high_rows === nothing && _ec_reject(:nonfinite_field, :high)
+    rows = if _ec_iterated_maxwell(control)
+        # A second trapezoidal correction uses the curl of the first
+        # corrected fields. Keep the high branch's projected current fixed.
+        # On a vacuum mode z = -im*c*|k|*h this adds z^3/4 to Heun.
+        curls = _ec_derivatives!(stage, meter)
+        corrected = _empic_full_time_field_update!(
+            stage,
+            origin_fields,
+            (derivatives0, curls),
+            weights,
+            h,
+        )
+        corrected === nothing && _ec_reject(:nonfinite_field, :high)
+        (low = low_rows, high = corrected, predictor = high_rows, curls = curls)
+    else
+        (low = low_rows, high = high_rows)
+    end
     all(
         a -> all(isfinite, a),
         (_empic_event_E(stage)..., _empic_event_B(stage)..., _empic_event_J(stage)...),
@@ -1195,7 +1216,7 @@ function _ec_pair!(
         constraint_low = constraint_low,
         constraint_high = constraint_high,
         continuity = (low = continuity_low, high = continuity_high),
-        rows = (low = low_rows, high = high_rows),
+        rows = rows,
         work = work,
         costs = _ec_cost_sub(_ec_costs(meter), before_cost),
     )

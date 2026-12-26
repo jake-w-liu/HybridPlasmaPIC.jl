@@ -29,6 +29,35 @@ include("support/coupled_empic.jl")
     @test H._empic_full_time_field_update!(es, before, huge, (Q(1),), 1.0) === nothing
 end
 
+@testset "The extra Maxwell correction bounds a resolved vacuum wave" begin
+    # The third mode is the highest non-Nyquist mode on the eight-point
+    # grid of length four. E_y = B_z travels to the right at c = 1.
+    h = 1 / 4
+    z = -im * (3π / 2) * h
+    wave = cispi.(3 .* (0:7) ./ 4) ./ 64
+    function propagate(pair)
+        es, ps = marker(; start = false, v = (0, 0, 0), error_control = control(; pair))
+        es.Ey .= es.Bz .= real.(wave)
+        init_empic!(es, ps)
+        step_empic!(es, ps, h)
+        row = only(electromagnetic_diagnostics(es, ps).last_error_control_report.intervals)
+        @test row.dt == h
+        @test es.Ey ≈ es.Bz
+        @test iszero(row.work.work_used)
+        return es.Ey, row
+    end
+    original, a = propagate(:projected_euler_heun_v1)
+    corrected, b = propagate(:projected_euler_heun_icn_v1)
+    heun = 1 + z + z^2 / 2
+    @test original ≈ real.(wave .* heun)
+    @test corrected ≈ real.(wave .* (heun + z^3 / 4))
+    @test b.work.field_defect < 0 < a.work.field_defect
+    @test b.costs.fft_calls > a.costs.fft_calls
+    @test b.costs.deposits == a.costs.deposits
+    @test b.costs.force_evals == a.costs.force_evals
+    @test b.rows.predictor == a.rows.high
+end
+
 @testset "Empty and scaled component errors" begin
     norm = H._ec_component_norm
     @test iszero(norm(Q[], Q[], Q[], Q[], 1, 0))
