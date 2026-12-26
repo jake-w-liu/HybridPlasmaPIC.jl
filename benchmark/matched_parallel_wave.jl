@@ -82,7 +82,8 @@ function freeze_machine(root, revision)
             "julia" => string(VERSION),
             "target" => get(ENV, "JULIA_CPU_TARGET", "native"),
             "manifest" => pin(root, cp(manifest, joinpath(root, "Manifest.toml"))),
-            "project" => pin(root, cp(joinpath(ROOT, "Project.toml"), joinpath(root, "Project.toml"))),
+            "project" =>
+                pin(root, cp(joinpath(ROOT, "Project.toml"), joinpath(root, "Project.toml"))),
             "scorer_sha256" => digest(SCORER),
             "julia_threads" => 1,
             "blas_threads" => 1,
