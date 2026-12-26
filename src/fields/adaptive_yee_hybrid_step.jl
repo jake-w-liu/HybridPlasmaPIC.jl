@@ -303,7 +303,7 @@ function _ayhy_result(
     receipt = (;
         dt,
         iterations,
-        coupled_evaluations = iszero(iterations) ? 0 : Base.checked_add(iterations, 1),
+        coupled_evaluations = iterations,
         tolerances...,
         max_edge_residual = accepted.edge_residual === nothing ? nothing :
                             _ayhi_maxabs(accepted.edge_residual),

@@ -1,4 +1,5 @@
 const _AYHYM_CHECKPOINT_FIELDS = (:integrator, :schema_version, :policy, :configuration, :phase)
+const _AYHYM_TRIAL_POLICY = :one_coupled_evaluation_per_iteration_v1
 const _AYHYM_COMMON_PHASE_FIELDS =
     (:time, :step, :magnetic, :electric, :ions, :paths, :current, :receipt)
 const _AYHYM_CHECKPOINT_POLICY = :periodic_prescribed_density_latest_transition_v1
@@ -234,6 +235,7 @@ function _ayhym_configuration(
 ) where {T}
     topology = operator.topology
     geometry = (;
+        coupled_trial_policy = _AYHYM_TRIAL_POLICY,
         T,
         topology.nbase,
         lengths = topology.L,
@@ -1159,9 +1161,32 @@ function _ayhym_regrid_checkpoint_candidate(
     return replay
 end
 
+# Earlier Broyden checkpoints counted one extra trial on every physical step.
+# Check that old convention before converting the count. Full replay below
+# still checks the iteration count, all physical data and the entire receipt.
+function _ayhym_migrate_trial_count(saved, ::Type{T}) where {T}
+    _validate_checkpoint_container(saved, _AYHYM_CHECKPOINT_FIELDS)
+    config, phase = saved.configuration, saved.phase
+    config isa NamedTuple &&
+        !haskey(config, :coupled_trial_policy) &&
+        get(config, :ion_orbit_policy, nothing) === :midpoint_broyden_v1 || return saved
+    _validate_checkpoint_container(phase, (:receipt,))
+    receipt = phase.receipt
+    if receipt !== nothing
+        receipt isa _AYHYMReceipt{T} &&
+            receipt.coupled_evaluations > 1 &&
+            receipt.iterations == receipt.coupled_evaluations - 1 ||
+            throw(ArgumentError("adaptive Yee legacy coupled evaluation count differs"))
+        receipt = (; receipt..., coupled_evaluations = receipt.iterations)
+        phase = (; phase..., receipt)
+    end
+    configuration = (; coupled_trial_policy = _AYHYM_TRIAL_POLICY, config...)
+    return (; saved..., configuration, phase)
+end
+
 function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) where {T}
     _amv_mode(T)
-    _validate_checkpoint_container(saved, (:schema_version,))
+    saved = _ayhym_migrate_trial_count(saved, T)
     context = model._state[]
     heating = context.phase.electron_heat !== nothing
     layout = _ayhym_regrid_format(
@@ -1176,6 +1201,9 @@ function _ayhym_checkpoint_candidate(saved, model::AdaptiveYeeHybridPIC{T}) wher
     )
     regrid_schema, _ = _ayhym_species_format(layout, context.density)
     if saved.schema_version === regrid_schema
+        _validate_checkpoint_container(saved, (:origin,))
+        origin = _ayhym_migrate_trial_count(saved.origin, T)
+        saved = (; saved..., origin)
         return _ayhym_regrid_checkpoint_candidate(saved, context, model.dt, model._controls)
     end
     return _ayhym_fixed_checkpoint_candidate(

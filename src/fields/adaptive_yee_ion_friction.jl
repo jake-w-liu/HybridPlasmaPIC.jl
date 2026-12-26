@@ -32,11 +32,16 @@ function _ayhy_ion_species(members, charge_numbers, background)
     Base.require_one_based_indexing(members)
     numbers = collect(_ayt_values(charge_numbers, length(charge_numbers)))
     stationary = only(_ayt_values([something(background, 1)], 1))
-    stationary > 0 && all(>(0), numbers) ||
+    _ayhy_validate_species(members, numbers, stationary)
+    return _AdaptiveYeeIonSpecies(Vector{Int}(members), numbers, stationary)
+end
+
+function _ayhy_validate_species(members, numbers, stationary)
+    isfinite(stationary) && stationary > 0 && all(z -> isfinite(z) && z > 0, numbers) ||
         throw(ArgumentError("adaptive Yee charge numbers must be positive"))
     all(in(eachindex(numbers)), members) ||
         throw(ArgumentError("adaptive Yee ion_species must be indices of charge_numbers"))
-    return _AdaptiveYeeIonSpecies(Vector{Int}(members), numbers, stationary)
+    return nothing
 end
 
 _ayhy_species_record(species::_AdaptiveYeeIonSpecies) =
@@ -46,6 +51,8 @@ _ayhy_require_species(::Nothing, ions) = nothing
 function _ayhy_require_species(species::_AdaptiveYeeIonSpecies, ions)
     length(species.members) == length(ions) ||
         throw(DimensionMismatch("adaptive Yee ion_species requires one index for each ion"))
+    # A caller may have changed either vector since constructing its density policy.
+    _ayhy_validate_species(species.members, species.charge_numbers, species.background)
     all(ion -> ion.charge >= 0, ions) ||
         throw(ArgumentError("adaptive Yee ion species require nonnegative charges"))
     return nothing

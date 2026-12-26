@@ -480,7 +480,7 @@ _ayhym_density(profile, count) = _amv_leaf_values(profile, count, "ion charge de
 function _ayhym_density(policy::AdaptiveYeePathIonDensity, count)
     return AdaptiveYeePathIonDensity(
         _ayhy_path_background(policy.background, count),
-        policy.species,
+        deepcopy(policy.species),
     )
 end
 

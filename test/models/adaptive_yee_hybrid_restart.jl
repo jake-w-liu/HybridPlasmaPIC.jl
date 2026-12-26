@@ -179,6 +179,31 @@ end
 # Two changes of the mesh after a step. The file repeats them from the state before the first.
 moved!(model) = regrid!(regrid!(model, yee_mesh(CORNER)), yee_mesh())
 
+@testset "Earlier coupled evaluation counts" begin
+    # On the old wire layout only the physical phase had a count. A remesh
+    # carries that phase in its origin, along with the old configuration.
+    without_policy(config) = Base.structdiff(config, (; coupled_trial_policy = 0))
+    legacy = put(without_policy, :configuration)
+    extra = put(raise, :phase, :receipt, :coupled_evaluations)
+    model = step!(at_rest())
+    check_damage(
+        model,
+        "differs from its latest step replay" => extra,
+        "legacy coupled evaluation count differs" => legacy,
+        "legacy coupled evaluation count differs" => legacy ∘ extra ∘ extra,
+        "differs from its latest step replay" => legacy ∘ extra ∘ put(raise, :phase, :electric, 1),
+    )
+    for remesh in (false, true)
+        remesh && moved!(model)
+        saved = H._checkpoint_state(model)
+        change = remesh ? put(origin -> legacy(extra(origin)), :origin) : extra
+        old = legacy(change(saved))
+        restored = H._restore_checkpoint_state!(at_rest(), old)
+        @test isempty(differences(contents(saved), contents(H._checkpoint_state(restored))))
+        @test diagnose(step!(restored)).receipt.coupled_evaluations == 1
+    end
+end
+
 @testset "A new mesh before the next step" begin
     heated = (resistivity = 1, electron_heat = 1, electron_diffusivity = 1 / 4)
     options = (electron_entropy = TRACER, resistivity = 1, electron_diffusivity = 1 / 16)

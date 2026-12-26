@@ -26,6 +26,16 @@ function direct(field, ions, density = PATH; mesh = yee_mesh(), other = mesh, dt
     return adaptive_yee_hybrid_step(operator, coupling, b, ions, density, dt; limits..., options...)
 end
 
+@testset "One coupled evaluation per outer iteration" begin
+    stationary = direct(UNIFORM, RESTING; dt = 0).receipt
+    @test stationary.coupled_evaluations == stationary.iterations == 0
+    # The only charged ion rests in a uniform field, so the first zero trial succeeds.
+    first = direct(UNIFORM, RESTING; max_iterations = 1).receipt
+    @test first.coupled_evaluations == first.iterations == 1
+    moving = diagnose(advanced(yee(shear, STREAMS))).receipt
+    @test moving.coupled_evaluations == moving.iterations > 1
+end
+
 @testset "A uniform flow keeps its motional field" begin
     v, topology = (0.25, 0.125, -0.125), AdaptiveYeeTopology(yee_mesh())
     ions = uniform_flow(v)
@@ -35,6 +45,20 @@ end
     @test maximum(abs, state.electric - E) <= 2e-8
     @test maximum(abs, state.magnetic - flux(topology, UNIFORM)) <= 2e-9
     @test maximum(p -> maximum(abs, p.velocity .- v), state.ions) <= 1e-9
+end
+
+@testset "The model owns the species of its ions" begin
+    policy = named([1, 2])
+    model = at_rest(policy; resistivity = 1)
+    policy.species.members[1] = 3
+    @test_throws "indices of charge_numbers" at_rest(policy; resistivity = 1)
+    @test_throws "indices of charge_numbers" direct(UNIFORM, RESTING, policy)
+    policy.species.members[1] = 2
+    policy.species.charge_numbers[1] = 0
+    @test_throws "numbers must be positive" at_rest(policy; resistivity = 1)
+    @test_throws "numbers must be positive" direct(UNIFORM, RESTING, policy)
+    record = H._checkpoint_state(step!(model)).configuration.ion_species
+    @test record.members == [1, 2] && record.charge_numbers == [1, 2]
 end
 
 # Two species and a background at rest have the charge densities 4, 4 and 2 and the charge numbers

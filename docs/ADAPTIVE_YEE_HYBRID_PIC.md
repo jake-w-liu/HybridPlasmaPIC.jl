@@ -93,9 +93,12 @@ r_B = b₁ - b₀ - h f_B          (identity: r_B = -h C r_E)
 
 and `‖r_E‖∞`, `‖r_B‖∞` must meet `edge_atol` and `face_atol`. The edge test
 also constrains curl-free electric errors that would change the ion force
-without changing `b`. Once a candidate converges, the step recomputes the
-orbits, deposit, Hall row and residuals from the original state. It then
-checks nodal continuity, leaf magnetic divergence and the exact identity
+without changing `b`. Each outer iteration evaluates the coupled trial once
+from the opening state. Both `receipt.iterations` and
+`receipt.coupled_evaluations` count these trials, including the accepted
+one. They exclude inner orbit iterations and are zero for a zero duration.
+The step checks the accepted trial for nodal continuity, leaf magnetic
+divergence and the exact identity
 `r_B = -h C r_E`. The ion electric work must equal `h w_iᵀ e`, and the
 signed energy identity is
 
@@ -152,6 +155,9 @@ only when `ηG` and `f_s` times the longest edge of their leaf are within `edge_
 The heat is rounded to twice the mesh precision, so the stored energies do not get
 longer with each step. `ion_exchange.residual_work` books both differences. The ions
 need nonnegative charges. Without resistivity there is no friction.
+The persistent model copies the species indices and charge numbers at
+construction. Later changes to the input density policy leave the model
+and its checkpoint configuration unchanged.
 
 A zero duration keeps the input fields and ions. It returns the stationary
 nodal deposit with zero impulse, zero work, zero applied electric field and
@@ -686,6 +692,12 @@ policies, since bounded storage changes their replayed state. Files with the
 earlier `_v1` policies are rejected. The configuration also names the solver of
 the ion orbits, so files written before orbits followed Broyden's method are
 rejected as well.
+
+The configuration field `coupled_trial_policy` records that each outer
+iteration evaluates one coupled trial. Earlier Broyden checkpoints counted
+one extra evaluation on each physical step. Restore checks that old count,
+corrects it and replays the entire step. This includes the physical step
+stored as the origin of a pending remesh.
 
 The payload schema is chosen by the first row below that matches the
 configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
