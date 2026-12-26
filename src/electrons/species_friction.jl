@@ -219,21 +219,61 @@ end
 _find_resistivity!(st, n, p) = _find_resistivity!(st.friction, st.model, n, p)
 _find_resistivity!(friction, model, n, p) = nothing
 function _find_resistivity!(w::_SpeciesFriction{D,T}, model::CoulombHybridModel, n, p) where {D,T}
-    c, unit, floor = model.closure, T(model.resistivity) * w.top, T(model.nfloor)
-    iszero(unit) && return nothing # Only the viscosity acts.
-    lowest = typemax(T)
+    c, coefficient, floor = model.closure, T(model.resistivity), T(model.nfloor)
+    _particle_stored_zero(coefficient) && return nothing # Only the viscosity acts.
+    unit = coefficient * w.top
     @inbounds for I in eachindex(w.resistivity)
         Te = _transports_electrons(c) ? p[I] / n[I] : _closure_temperature(c, max(n[I], floor))
-        lowest = min(lowest, Te)
         # A cell without ions counts as one with the largest charge.
         share = w.share[I]
         Z = share > 0 ? unit / share : unit
-        w.resistivity[I] = Te > 0 ? Z / (Te * sqrt(Te)) : zero(T)
+        power = Te > 0 ? Te * sqrt(Te) : zero(T)
+        η = Z / power
+        ordinary =
+            (floatmin(T) < unit < floatmax(T)) &
+            (floatmin(T) < Z < floatmax(T)) &
+            (floatmin(T) < power < floatmax(T)) &
+            (floatmin(T) < η < floatmax(T) / 2)
+        # Keep the normal loop vectorizable. Revisit only flagged cells.
+        w.resistivity[I] = ifelse(ordinary, η, T(NaN))
     end
-    lowest > 0 && all(isfinite, w.resistivity) || throw(
+    all(isfinite, w.resistivity) && return nothing
+    for I in eachindex(w.resistivity)
+        isfinite(w.resistivity[I]) && continue
+        w.resistivity[I] =
+            _coulomb_resistivity_from_factors(coefficient, w.top, w.share[I], c, n[I], p[I], floor)
+    end
+    return nothing
+end
+
+# Neither η₁ times the largest charge nor T_e^(3/2) has to fit on the grid.
+# Form η² from the original factors and round only its square root.
+@noinline function _coulomb_resistivity_from_factors(
+    coefficient::T,
+    top,
+    share,
+    c,
+    n,
+    p,
+    floor,
+) where {T}
+    Q = _exact_rational
+    # Use the actual pressure and density of a transport stage, even if
+    # their quotient is itself outside the normal range.
+    energy = _transports_electrons(c) ? p : _closure_temperature(c, max(n, floor))
+    density = _transports_electrons(c) ? n : one(T)
+    isfinite(energy) &&
+        _stored_positive(energy) &&
+        isfinite(density) &&
+        _stored_positive(density) || throw(
         ArgumentError("Coulomb resistivity requires a positive electron temperature in each cell"),
     )
-    return nothing
+    temperature = Q(energy) / Q(density)
+    weighted = Q(coefficient) * Q(top)
+    share > 0 && (weighted /= Q(share))
+    η = _sqrt_from_exact(T, weighted^2 / temperature^3)
+    isfinite(η) || throw(ArgumentError("Coulomb resistivity exceeds the grid range"))
+    return η
 end
 
 # The field that the friction adds to a law whose resistivity is the constant one of the model.

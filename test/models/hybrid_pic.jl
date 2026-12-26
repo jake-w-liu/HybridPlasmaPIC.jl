@@ -357,6 +357,50 @@ end
     )
 end
 
+# At unit charge density, with the ions at rest and B along z, the y
+# component of E is just η J_y. For a single charge q, η = η₁ q / Te^(3/2).
+@testset "Coulomb diffusion survives extreme temperature and charge factors" begin
+    for (T, hot, cold, tiny) in ((Float32, 86, -100, -99), (Float64, 684, -718, -715))
+        g = FourierGrid((CELLS,), (T(LENGTH),))
+        large, small = exponent(floatmax(T)), exponent(nextfloat(zero(T)))
+        # Te^(3/2) overflows, vanishes or rounds to a few subnormal quanta.
+        # The final two rows instead overflow or erase the product η₁ q.
+        for (t, r, q) in (
+            (hot, large, 1),
+            (cold, small + 8, 1),
+            (tiny, small, 1),
+            (hot - 2, large, 2),
+            (-2, small, 1 / 2),
+        )
+            temperature, coefficient = ldexp(one(T), t), ldexp(one(T), r)
+            expected = T(BigFloat(q) * coefficient / sqrt(BigFloat(temperature)^3))
+            ions = ParticleSet{1,T}(CELLS; q)
+            ions.x[1] .= NODES
+            ions.weight .= DX / q
+            model = CoulombHybridModel(IsothermalElectrons(temperature); resistivity = coefficient)
+            st = HybridStepper(g, model, CIC(), 0)
+            st.fields.B[3] .= sinpi.(2 .* NODES ./ LENGTH)
+            init!(st, [ions])
+            @test all(==(expected), st.friction.resistivity)
+            @test st.fields.E[2] == expected .* st.fields.J[2]
+        end
+        # In transport the pressure and density can both fit even though
+        # their quotient overflows or rounds to zero.
+        for (tp, tn, r) in ((large - 6, -10, large), (small, 2, small))
+            p, n, coefficient = ldexp.(one(T), (tp, tn, r))
+            expected = T(BigFloat(coefficient) / sqrt((BigFloat(p) / n)^3))
+            ions = ParticleSet{1,T}(CELLS)
+            ions.x[1] .= NODES
+            ions.weight .= DX * n
+            model = CoulombHybridModel(HEATED; resistivity = coefficient)
+            st = HybridStepper(g, model, CIC(), 0)
+            st.fields.pe .= p
+            init!(st, ions)
+            @test all(==(expected), st.friction.resistivity)
+        end
+    end
+end
+
 # Ions at the cell centers with a small displacement a*cos(K*x) deposit the density
 # n = 1 + (2a/dx)*sin(K*dx/2)*sin(K*x) on the nodes. The mean of E = -Te*n' over two nodes
 # contains cos(K*dx/2), so each ion oscillates with w^2 = Te*K*sin(K*dx)/dx.

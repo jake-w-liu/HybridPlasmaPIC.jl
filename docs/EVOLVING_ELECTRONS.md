@@ -355,6 +355,14 @@ distorts the electron distribution (Braginskii 1965). `T_e` is an energy there.
 - `recommended_dt` uses the largest `η` of the present state and the limits of the viscosity. Call
   it after `init!`, and again when the electrons cool.
 
+The [cell calculation](../src/electrons/species_friction.jl) keeps the usual grid arithmetic
+when its products and quotients are in range. At the limits of that range it forms
+`(η₁ Z)² / T_e³` from exact ratios of the stored factors and rounds the square root once.
+For example, with one proton species, `η₁ = 2^1023` and `T_e = 2^684` give `η = 1/8`
+even though `T_e^(3/2)` overflows Float64. Transport uses the actual pressure and density
+in that calculation. A nonpositive temperature or an overflowing final resistivity
+raises an error.
+
 `viscosity = μ` adds the viscosity of the electrons with a constant coefficient. The stress
 `τ = μ(∇u_e + (∇u_e)ᵀ − ⅔(∇·u_e)I)` gives the field `∇·τ/n`, and electrons that evolve their
 pressure gain the heat `τ:∇u_e ≥ 0`. At uniform density and ion velocity the field is that of the
