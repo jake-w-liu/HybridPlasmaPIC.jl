@@ -22,6 +22,59 @@ function with_tracer(ions)
     return [ions; tracer]
 end
 
+@testset "Electron heating survives a lost or overflowing weighted slip square $T" for (
+    T,
+    scale,
+    speed,
+) in (
+    (Float32, 60, 12),
+    (Float64, 500, 100),
+)
+
+    # Each beam has density d, unit charge and mass. The uniform opposite
+    # velocities cancel Γ, G and J. With η₀ = 1/d the only acceleration
+    # at the first kick is −2v. The midpoint speed is therefore 7V/8.
+    for kind in (:tiny, :large, :coulomb)
+        d = T(2)^(kind == :large ? scale : -scale)
+        dx = kind == :large ? one(T) : T(2)^(scale ÷ 2 + 4)
+        V = T(2)^-(kind == :coulomb && T == Float32 ? 20 : speed)
+        h = T(1 / 8)
+        initial = 2d * V^2
+        closure = TransportElectrons(T(2))
+        model = if kind == :coulomb
+            # At p₀ = 2d V² the initial temperature is V².
+            CoulombHybridModel(closure; resistivity = V^3 / d, nfloor = d / 4)
+        else
+            HybridModel(closure; η = inv(d), nfloor = d / 4)
+        end
+        st = HybridStepper(FourierGrid((4,), (4dx,)), model, CIC(), 0)
+        kind == :coulomb && fill!(st.fields.pe, initial)
+        ions = [ParticleSet{1,T}(4) for _ = 1:2]
+        for (p, v) in zip(ions, (V, -V))
+            p.x[1] .= (0:3) .* dx
+            fill!(p.weight, d * dx)
+            fill!(p.v[2], v)
+        end
+        init!(st, ions)
+        step!(st, ions, h)
+        @test all(==(7V / 8), ions[1].v[2])
+        @test all(==(-7V / 8), ions[2].v[2])
+        # Heating is 4ηd²(7V/8)². For Coulomb resistivity, y = p/p₀
+        # satisfies y' = 2(7/8)² y^(-3/2) during the frozen RK interval.
+        if kind == :coulomb
+            increment(y) = 2 * (7 / 8)^2 * h / (y * sqrt(y))
+            k1 = increment(1)
+            k2 = increment(1 + k1 / 2)
+            k3 = increment(1 + k2 / 2)
+            k4 = increment(1 + k3)
+            expected = 1 + (k1 + 2k2 + 2k3 + k4) / 6
+            @test all(p -> isapprox(p / initial, expected; rtol = 4eps(T)), st.fields.pe)
+        else
+            @test all(==(initial * (2h * (7 / 8)^2)), st.fields.pe)
+        end
+    end
+end
+
 @testset "A new tracer sees the same two beams after a rejection or restart" begin
     h = 1 / 64
     # Equal charge densities, opposite drifts. Γ = 0 and Gz = -1/6, so

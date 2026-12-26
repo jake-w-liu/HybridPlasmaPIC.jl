@@ -40,6 +40,9 @@ mutable struct _SpeciesFriction{D,T}
     share::Array{T,D}                         # n q/P for the largest charge q
     field::NTuple{3,Array{T,D}}               # η G
     heat::Array{T,D}                          # η S
+    # For Coulomb collisions the RK stages supply η later. Keep the few
+    # cells whose unscaled S cannot be stored normally until then.
+    deferred_heat::Vector{Tuple{Int,Rational{BigInt}}}
     resistivity::Array{T,D}                   # η of Coulomb collisions, empty for a constant η
     recoil::Vector{NTuple{3,Array{T,D}}}      # R_s that belongs to the carried E
     saved::Vector{NTuple{3,Array{T,D}}}
@@ -71,6 +74,7 @@ function _SpeciesFriction{D,T}(
         zeros(T, n),
         field,
         zeros(T, n),
+        Tuple{Int,Rational{BigInt}}[],
         zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
         recoil,
         NTuple{3,Array{T,D}}[],
@@ -113,6 +117,7 @@ function _friction_layout(w::_SpeciesFriction{D,T}) where {D,T}
         w.share,
         w.field,
         w.heat,
+        w.deferred_heat,
         w.resistivity,
         copy(w.recoil),
         copy(w.saved),
@@ -259,6 +264,7 @@ _mixed_resistivity(model::CoulombHybridModel) = 1.0
 _mix_friction!(::Nothing, η) = nothing
 function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
     η = T(resistivity)
+    isempty(w.deferred_heat) || empty!(w.deferred_heat)
     @inbounds for I in eachindex(w.share)
         n = P = zero(T)
         Γ = Π = (zero(T), zero(T), zero(T))
@@ -271,18 +277,54 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
         end
         share = P > 0 ? n / P : zero(T)
         spread = zero(T)
+        replay = false
         for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
             slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
-            spread += ratio * density[I] * sum(abs2, slip)
+            weight = ratio * density[I]
+            square = sum(abs2, slip)
+            term = weight * square
+            spread += term
+            if weight < floatmin(T) || square < floatmin(T) || term < floatmin(T)
+                replay |= density[I] > 0 && !all(iszero, slip)
+            end
         end
         w.share[I] = share
         for c = 1:3
             w.current[c][I] = Γ[c]
             w.field[c][I] = η * (share * Π[c] - Γ[c])
         end
-        w.heat[I] = P > 0 ? η * (spread / P) : zero(T)
+        mean = P > 0 ? spread / P : zero(T)
+        heat = η * mean
+        if replay || !isfinite(heat) || (spread > 0 && mean < floatmin(T))
+            heat = _complete_friction_heat(w, I, n, Γ, η, heat)
+        end
+        w.heat[I] = heat
     end
     return nothing
+end
+
+# The square, its weighted sum and the mean may each lie outside the
+# grid's range even when η S is normal. Keep the same represented slips
+# as the ion recoil, and round the complete positive sum just once.
+@noinline function _complete_friction_heat(w, I, n, Γ, η::T, native) where {T}
+    Q = _exact_rational
+    isfinite(η) || return native
+    P = spread = zero(Rational{BigInt})
+    for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
+        slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
+        isfinite(ratio) && isfinite(density[I]) && all(isfinite, slip) || return native
+        weight = Q(ratio) * Q(density[I])
+        P += weight
+        spread += weight * sum(x -> Q(x)^2, slip)
+    end
+    P > 0 || return native
+    value = Q(η) * spread / P
+    heat = _from_exact(T, value)
+    if !isempty(w.resistivity) && !iszero(value) && !(floatmin(T) <= heat < T(Inf))
+        push!(w.deferred_heat, (I, value))
+        return zero(T)
+    end
+    return heat
 end
 
 # η of Coulomb collisions for the mixed moments, the charge density n and the electron pressure p.
@@ -384,6 +426,7 @@ function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
     if isempty(η)
         @. rate += (γ - 1) * (2 * (J[1] * G[1] + J[2] * G[2] + J[3] * G[3]) + w.heat)
     else
+        corrected = isempty(w.deferred_heat) ? nothing : _deferred_friction_rates(rate, J, γ, w)
         @. rate +=
             (γ - 1) *
             η *
@@ -393,9 +436,25 @@ function _add_friction_heating!(rate, J, γ, w::_SpeciesFriction)
                 J[3] * (J[3] + 2 * G[3]) +
                 w.heat
             )
+        if corrected !== nothing
+            for (I, value) in corrected
+                rate[I] = value
+            end
+        end
     end
     _add_viscous_heating!(rate, γ, w.viscosity)
     return nothing
+end
+
+@noinline function _deferred_friction_rates(rate, J, γ, w)
+    Q = _exact_rational
+    return map(w.deferred_heat) do (I, S)
+        j = map(Q, _vector_at(J, I))
+        g = map(Q, _vector_at(w.field, I))
+        heat = S + sum(c -> j[c] * (j[c] + 2g[c]), 1:3)
+        value = Q(rate[I]) + Q(γ - 1) * Q(w.resistivity[I]) * heat
+        return I, _from_exact(eltype(rate), value)
+    end
 end
 
 # R_s of the field that follows from the current J and the last deposited moments with the charge

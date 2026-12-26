@@ -319,6 +319,20 @@ Species with one charge have `G = 0`, and a single species has `R = ηJ`. The hy
 field `−ηH∇²J` is no Coulomb friction. It is the same for all species, so its work on the
 electrons keeps the form `ηH|∇J|²`.
 
+The CPU mixture uses the same stored velocity differences in the heating and the ion
+recoil. A squared difference or its density-weighted sum can underflow or overflow
+even when `ηS` is normal. In those cells the solver evaluates the weighted mean
+with exact rational arithmetic. For constant resistivity it rounds after applying
+`η`. For Coulomb collisions, if `S` itself is outside the normal range, it keeps
+that value in scratch until each pressure stage supplies its own `η`.
+
+For example, two uniform beams of unit charge and mass, each with density `d` and
+velocities `±V`, have `J = Γ = G = 0` in zero magnetic field. At `η = 1/d` each
+beam decelerates at twice its speed. For a first step of `1/8` the midpoint speed
+is `7V/8`, giving a pressure increase of `(1/8) 4d (7V/8)²` for `γ = 2`.
+The [beam tests](../test/models/hybrid_pic_friction.jl) check this result at both
+ends of the density range and the RK4 heating with temperature-dependent resistivity.
+
 A step that is longer than `2/ν_s`, with `ν_s = κ q_s²/m_s`, lets the difference between two
 species grow. The `recommended_dt` of the steppers includes this limit. The heat exchange that
 belongs to the same collisions is available as
