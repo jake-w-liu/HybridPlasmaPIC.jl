@@ -665,6 +665,6 @@ solver has its [own record](IMPLICIT_HYBRID.md#package-gates).
 | G5 failure | pass | The tests named "A failed solve leaves the model unchanged" cover each budget and each invalid trial. |
 | G6 persistence | pass | Restarts continue every combination of options with the same bits, and damaged files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
-| G8 backends | pending | The field solve runs on one CPU process. Nonuniform Yee orbit tiles share memory. [M034](../handoff/2026-11-09/ROADMAP_CROSSWALK.json#L717) also requires distributed ownership and device execution after the corresponding explicit operators qualify. |
+| G8 backends | pending | The [periodic D1 CUDA path](CUDA_IMPLICIT_YEE_EM.md) passed both device suites for its midpoint solver. Nonuniform Yee orbit tiles share CPU memory. [M034](../handoff/2026-11-09/ROADMAP_CROSSWALK.json#L717) also requires distributed ownership and device execution after the corresponding explicit operators qualify. |
 | G9 resources and review | pass | IMPLICIT-COST-002 and -003 in the [cost record](DEEP_DEBUG_TRACKER.md) give the time of a step on the periodic mesh and between plates. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

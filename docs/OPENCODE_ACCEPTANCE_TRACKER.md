@@ -33,7 +33,8 @@ justification and cannot excuse a promised implementation that is missing.
 The December 26 review reopened M034. The [CPU results](IMPLICIT_YEE_EM.md#package-gates)
 cover the coupled Maxwell equations. The [original milestone](../handoff/2026-11-09/ROADMAP_CROSSWALK.json#L717)
 also calls for domain ownership and device execution once the explicit
-operators qualify. M035 and M036 retain their original P19 mapping.
+operators qualify. The [D1 CUDA implementation](CUDA_IMPLICIT_YEE_EM.md)
+passed its periodic midpoint checks on one NVIDIA device. M035 and M036 retain their original P19 mapping.
 The [annulus](TOROIDAL_ANNULUS_HYBRID.md#package-gates) has a positive
 inner radius. The separate [solid-axis model](TOROIDAL_SOLID_POISSON.md#live-ion-hall-hybrid-pic)
 uses `ToroidalSolidGrid`. Neither result establishes all the requested

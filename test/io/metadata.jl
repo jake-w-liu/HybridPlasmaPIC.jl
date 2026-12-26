@@ -49,6 +49,7 @@ end
         CUDAElectrostaticStepper,
         CUDAToroidalSolidElectrostatic,
         CUDAImplicitElectrostaticStepper,
+        CUDAImplicitYeeEMPICStepper,
         CUDAYeeEMStepper,
         CUDAAdaptiveMaxwellStepper,
         CUDASlabGyrokineticPIC,

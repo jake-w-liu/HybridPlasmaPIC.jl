@@ -1,0 +1,185 @@
+# CUDA implicit Yee electromagnetic PIC
+
+Use `cuda_implicit_yee_em_stepper` for a periodic line with mobile
+nonrelativistic species and a uniform fixed background. The particles,
+fields, charge, current, iteration and Fourier workspaces live on one
+NVIDIA device. This example excites a transverse current.
+
+```julia
+using HybridPlasmaPIC
+import CUDA
+
+n, L = 32, 16.0
+p = ParticleSet{1,Float64}(64; q=-1, m=1)
+load_lattice!(p, (0.0,), (L,), (64,))
+fill!(p.weight, L / 64)
+p.v[2] .= 0.01 .* sinpi.(2 .* p.x[1] ./ L)
+dev(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+electrons = ParticleSet{1,Float64}(map(dev, p.x), map(dev, p.v),
+    dev(p.weight), dev(p.id), dev(p.tag), p.q, p.m)
+st = cuda_implicit_yee_em_stepper((n,), (L,), electrons;
+    c=3.0, dt=0.2, background_charge=1.0)
+init!(st)
+step!(st)
+latest = cuda_implicit_yee_em_host_diagnostics(st).latest
+```
+
+Pass one particle set or a nonempty vector in fixed species order.
+Populations may be empty. The grid requires at least six cells with
+`n * dx` equal to the represented `L` in exact arithmetic. The optional
+`E` and `B` seeds use three distinct device vectors each, in x, y, z order.
+Longitudinal B must be spatially constant. Initialization keeps the
+transverse seeds and B. It reconstructs longitudinal E from charge by the
+staggered Gauss inverse with prescribed `mean_electric_x`. The mean charge
+and full Gauss residual must pass before publication. Normal or zero
+Float64 is required for physical storage and checked products.
+
+## Equations and solve
+
+All positions, velocities and fields share integer time. For trial
+velocities `v1`, use `u = (v0 + v1)/2`, drift by `dt * u_x`, and split a
+crossing at the cell interface before wrapping its stencil. For each
+piece, Simpson integration of the cubic nodal basis S and quadratic
+face basis F gives the orbit means. A stationary path keeps its point
+weights. The same means enter the electric gather and current.
+
+For marker charge `Q = q * weight`, let `s` be the signed distance between
+represented, lifted endpoint coordinates in cells. The time-integrated
+current density contributed by that marker is
+
+```text
+Ix = Q s F        Iy = Q dt u_y S / dx        Iz = Q dt u_z S / dx
+```
+
+The derivative of S is the difference of neighboring faces. Thus
+`dx (ρ1 - ρ0) + D⁻ Ix = 0` in exact arithmetic for those endpoints, where
+D⁻ is the backward difference without division by dx. A device sort by
+cell and row gives each output index a fixed summation order. Charge
+uses endpoint bins, current uses opening bins. The longitudinal current
+uses the represented sweep, which can differ by rounding from the
+velocity-based displacement used by the CPU model.
+
+For each velocity trial, solve the entire sourced midpoint Maxwell
+system with this impulse. Bars denote endpoint means, D⁺ the forward
+difference, `a = dt c²/dx` and `b = dt/dx`.
+
+```text
+Ex1 = Ex0 - Ix                Bx1 = Bx0
+Ey1 = Ey0 - a D⁻ Bz̄ - Iy     By1 = By0 + b D⁺ Ēz
+Ez1 = Ez0 + a D⁻ Bȳ - Iz     Bz1 = Bz0 - b D⁺ Ēy
+```
+
+Eliminating transverse B gives the same positive operator on each
+transverse electric midpoint. Two cuFFT transform pairs apply its inverse
+`1/(1 + (dt c/dx)² sin²(π k/n))`, including DC and Nyquist. The device
+then recovers the endpoints with the explicit solver's staggered curls,
+forms fresh midpoint fields from those endpoints, and evaluates
+
+```text
+v1 - v0 = dt (q/m) (Ē_orbit + u × B̄_orbit).
+```
+
+Gather Ex, By and Bz on faces, Ey and Ez on nodes. Bx is constant.
+Iterate velocities by bounded Picard substitution starting at v0.
+Accept the current trial only if its actual Lorentz, Ampère and Faraday
+defects divided by `max(1, abs(opening component))` are each at most
+`atol + rtol` (defaults `1e-13` and `1e-11`). The final unprojected Gauss
+and continuity checks use `atol + rtol * scale`, with the larger of one
+and the magnitudes of the two terms in each local balance as scale.
+The step does not require the explicit vacuum CFL. Every trial must
+travel strictly less than half a cell. Strong magnetic fields or a
+large plasma frequency can prevent Picard convergence. A failed
+admission or exhausted `max_iterations` (default 48) leaves the prior
+boundary intact. A zero step validates without advancing. Positive
+intervals must equal the configured timestep.
+
+## Work and restart
+
+The diagnostic reports normalized residuals and signed work for the
+latest interval. Kinetic and field changes pair each increment with its
+midpoint, including the magnetic factor c². Particle work uses the
+velocity drift, path work uses the represented longitudinal sweep, and
+grid work is `dx * sum(I ⋅ Ē)`. Their differences separate particle,
+coordinate, assembly and field defects. The four defects telescope to
+the total energy change of the rounded device reductions. The reported
+rationals preserve these reduced values. They do not recover rounding
+inside products or device sums.
+
+The state owns the bound arrays and rotates their storage after a
+successful step. Do not mutate those leaves or retain them for later
+steps. Ordinary advances exchange scalar reductions and three-integer
+kernel status records with the host. `cuda_implicit_yee_em_host_snapshot`,
+`save_checkpoint` and `archive_run` explicitly download the state.
+Schema 1 records the configuration, phase, particles, fields, impulse,
+opening endpoint and last solve receipt. Saving and loading reconstruct
+the initial Gauss solve or solve the latest interval again on the device.
+Restore accepts different destination counts under the same configuration
+and publishes only after the closing bits and receipt match. This requires
+reproducible device arithmetic, cuFFT and reductions. The witness covers
+one interval, with no claim about earlier steps.
+
+## Scope and reference checks
+
+For P18 / M034, compare the single-device periodic F14 / F31 path with
+the [CPU midpoint model](IMPLICIT_YEE_EM.md) at cloud half-width `dx`.
+Use normalized units `ε₀=1`, `μ₀=1/c²`, Float64 and nonrelativistic
+velocities. Use the [periodic CUDA Yee](CUDA_YEE_ELECTROMAGNETIC.md)
+PCS orbit polynomials, signed seam crossings and half-cell trial limit.
+Solve both polarizations with the full midpoint curl pair. Admit a solution
+only after checking the actual endpoint Lorentz, Faraday and Ampère rows,
+unprojected charge, Gauss and continuity. Keep the old state until all
+device work and reductions succeed.
+
+The reference cases use a uniform plasma oscillator, a Nyquist vacuum wave
+above the explicit CFL, and signed particles crossing the periodic seam in
+nonuniform fields. Compare the first two with their exact discrete midpoint
+rotations within `1e-10` in unit-scaled rows. For the oscillator, halving the
+step at fixed final time must give an error ratio between 3.8 and 4.2,
+as the phase per step is `2atan(ω dt/2)`. Compare the spatially varying
+particle and field endpoints with an independently solved CPU trajectory
+within `1e-9` for unit-scale data and residual targets of order `1e-11`
+or smaller. Check bitwise same-device latest-interval replay in raw and
+archive schema 1, rollback after rejected trials and changed-count restore.
+The stepping path must use linear resident storage in particles and cells
+and transfer only reductions and bounded status records to the host.
+
+## NVIDIA measurements on December 26
+
+The [device suite](../test/device/cuda_implicit_yee_em.jl) passed 209
+assertions on Julia 1.13.5 with CUDA.jl 6.4.1 and 6.6.0. Hardware was an
+NVIDIA RTX PRO 4000 Blackwell with driver 596.36 on Windows. The signed
+case used nine cells of width 0.5, four negative and two positive markers,
+`c=3` and `dt=0.25`. All three steps matched the CPU reference. The
+vacuum Nyquist case ran at Courant number 2.625.
+
+A separate run on CUDA.jl 6.4.1 used 256 cells of width 0.5 and 4096
+electrons at uniform subcell centers with weight 1/32, unit mass, unit
+background charge and initial velocity (1/16, −1/8, 1/4). The initial
+fields were zero. With `dt=0.2`, `c=3`, `rtol=1e-12` and default absolute
+tolerance, the maximum discrepancies from the midpoint rotation after ten
+steps were 3.88e-13 in velocity and 2.60e-13 in electric field. The last
+step took seven trials. Its normalized Gauss and continuity residuals were
+2.05e-16 and 2.38e-16. A fresh Julia process restored each format into a
+256-marker destination and reproduced the complete step-11 snapshot
+bitwise. The data were deterministic with archive seed zero.
+
+These synchronized `CUDA.@timed` samples in milliseconds used a shared
+machine. All operations ran once before timing. The final two columns
+give median allocated bytes per call, excluding library and driver
+storage outside the tracked allocators.
+
+| Operation | Warm samples (ms) | Host bytes | CUDA bytes |
+| --- | --- | ---: | ---: |
+| Setup and initialize | 5.989, 6.013, 5.419 | 350047 | 1353832 |
+| Steps 2–10 | 21.672, 19.795, 18.664, 17.017, 17.448, 16.582, 17.759, 19.631, 19.724 | 369528 | 784 |
+| Diagnostics | 3.095, 3.198, 2.699 | 69432 | 48 |
+| Raw save | 44.764, 42.185, 40.201 | 973928 | 1520480 |
+| Raw load | 21.199, 20.543, 19.162 | 836769 | 1520432 |
+| Archive save | 101.270, 157.437, 92.977 | 2077176 | 1520480 |
+| Archive load | 20.980, 20.729, 22.503 | 1223560 | 1520432 |
+
+The latest run covers one GPU. Transfer profiling, isolated timing and
+peak device memory at matched error remain open. Wider clouds, endpoint
+displacements of half a cell or more, relativistic and subcycled orbits,
+PEC walls, higher dimensions, Metal and distributed ownership require
+separate work. P18 and M034 remain open.

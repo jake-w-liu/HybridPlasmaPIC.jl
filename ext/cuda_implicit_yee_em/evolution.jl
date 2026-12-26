@@ -1,0 +1,609 @@
+include("kernels.jl")
+
+const _CIYOrbit = Tuple{_CHF,NTuple{3,_CHF}}
+const _CIYData = @NamedTuple{
+    cell::Int,
+    nodes::NTuple{6,Float64},
+    faces::NTuple{5,Float64},
+    load::NTuple{3,Float64},
+    path::Float64,
+}
+const _CIYDataBuffer = CUDA.CuArray{_CIYData,1,CUDA.DeviceMemory}
+const _CIYReport = @NamedTuple{
+    iterations::Int,
+    velocity_residual::Float64,
+    ampere_residual::Float64,
+    faraday_residual::Float64,
+    gauss::Float64,
+    continuity::Float64,
+    work::NTuple{5,Rational{BigInt}},
+}
+
+mutable struct _CIYMotion
+    orbit::_CIYOrbit
+    const prediction::NTuple{3,_CHF}
+    const residual::_CHF
+    const work::NTuple{3,_CHF}
+    const data::_CIYDataBuffer
+    const keys::_CHI
+    const offsets::_CHStatus
+end
+
+mutable struct _ResidentCUDAImplicitYee{C,F} <: _CH.CUDAImplicitYeeEMPICStepper
+    const configuration::C
+    const g::_CUDAYeeEMGrid
+    const species::Vector{_CHParticle}
+    counts::Vector{Int}
+    binding::Vector{_CIEBinding}
+    motion::Vector{_CIYMotion}
+    opening_particles::Vector{_CIYOrbit}
+    fields::_CUDAYeeEMFields
+    candidate::_CUDAYeeEMFields
+    opening_fields::_CUDAYeeEMFields
+    impulse::NTuple{3,_CHF}
+    candidate_impulse::NTuple{3,_CHF}
+    const mid_E::NTuple{3,_CHF}
+    const mid_B::NTuple{3,_CHF}
+    const residual::NTuple{2,_CHF}
+    const field_work::NTuple{2,_CHF}
+    const inverse::_CHF
+    const fourier::F
+    const status::_CHStatus
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    const busy::Threads.Atomic{Bool}
+    initialized::Bool
+    time::Float64
+    step::Int
+    last::Union{Nothing,_CIYReport}
+end
+
+function _ciy_allocate(cfg, owners, ctx, dev, stream)
+    (; n, L, dx, dt, c) = cfg
+    multiplier = _cye_gauss_multiplier(n, dx)
+    gain = _ch_positive("implicit Yee Gauss inverse gain", maximum(abs, multiplier))
+    Q = _CH._exact_rational
+    courant =
+        _ch_positive("implicit Yee Courant number", _CH._from_exact(Float64, Q(dt) * Q(c) / Q(dx)))
+    inverse = map(0:(n-1)) do k
+        factor = inv(1 + abs2(courant * sinpi(min(k, n - k) / n)))
+        _ch_positive("implicit Yee transverse inverse", factor)
+    end
+    g = _CUDAYeeEMGrid((n,), (L,), (dx,), _ch_device_vector(multiplier), gain)
+    counts = Int[length(ps.weight) for ps in owners]
+    motion = map(counts) do count
+        _CIYMotion(
+            _cye_position_velocity(count),
+            _ch_vector3(count),
+            _ch_float(count),
+            _ch_vector3(count),
+            _CIYDataBuffer(undef, count),
+            _CHI(undef, count),
+            _CHStatus(undef, n + 1),
+        )
+    end
+    return _ResidentCUDAImplicitYee(
+        cfg,
+        g,
+        owners,
+        counts,
+        _ch_binding.(owners),
+        motion,
+        _cye_position_velocity.(counts),
+        _cye_fields(n),
+        _cye_fields(n),
+        _cye_fields(n),
+        _ch_vector3(n),
+        _ch_vector3(n),
+        _ch_vector3(n),
+        _ch_vector3(n),
+        (_ch_float(n), _ch_float(n)),
+        (_ch_float(n), _ch_float(n)),
+        _ch_device_vector(inverse),
+        _ch_fourier(n),
+        _CHStatus(undef, 3),
+        ctx,
+        dev,
+        stream,
+        Threads.Atomic{Bool}(false),
+        false,
+        0.0,
+        0,
+        nothing,
+    )
+end
+
+function _CH.cuda_implicit_yee_em_stepper(
+    cells::Tuple,
+    lengths::Tuple,
+    species;
+    dt::Real,
+    c::Real = 1,
+    background_charge::Real = 0,
+    mean_electric_x::Real = 0,
+    E = nothing,
+    B = nothing,
+    atol::Real = 1e-13,
+    rtol::Real = 1e-11,
+    max_iterations::Integer = 48,
+)
+    Sys.WORD_SIZE == 64 &&
+        length(cells) == 1 &&
+        cells[1] isa Integer &&
+        6 <= cells[1] <= _CH_INDEX_LIMIT &&
+        lengths isa Tuple{Float64} || throw(
+        ArgumentError("CUDA implicit Yee requires a periodic Float64 line of at least six cells"),
+    )
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA implicit Yee requires nearest rounding and gradual underflow"))
+    n = Int(only(cells))
+    L = _ch_positive("implicit Yee length", only(lengths))
+    dx = _ch_positive("implicit Yee spacing", L / n)
+    _ch_positive("implicit Yee half cell", dx / 2)
+    Q = _CH._exact_rational
+    n * Q(dx) == Q(L) || throw(ArgumentError("CUDA implicit Yee requires exact periodic tiling"))
+    h = _ch_positive("implicit Yee timestep", _ch_duration(dt))
+    speed = _ch_positive("implicit Yee wave speed", _cye_signed(c, "wave speed"))
+    magnetic = _ch_positive("implicit Yee magnetic factor", _CH._from_exact(Float64, Q(h) / Q(dx)))
+    c2 = _ch_positive("implicit Yee squared speed", _CH._from_exact(Float64, Q(speed)^2))
+    electric = _ch_positive(
+        "implicit Yee electric factor",
+        _CH._from_exact(Float64, Q(h) * Q(speed)^2 / Q(dx)),
+    )
+    _ch_positive("implicit Yee half electric factor", electric / 2)
+    absolute = _ch_positive("implicit Yee absolute tolerance", Float64(atol))
+    relative = _ch_positive("implicit Yee relative tolerance", Float64(rtol))
+    absolute + relative < 1 && 1 <= max_iterations <= typemax(Int) || throw(
+        ArgumentError(
+            "CUDA implicit Yee needs tolerances summing below one and a positive Int budget",
+        ),
+    )
+    owners = _ch_populations(species isa _CHParticle ? _CHParticle[species] : species)
+    original = Tuple((ps.q, ps.m) for ps in owners)
+    kicks = map(original) do (q, m)
+        _ch_supported(q) && _ch_supported(m) && m > 0 || throw(
+            ArgumentError(
+                "CUDA implicit Yee requires normal positive mass and normal or zero charge",
+            ),
+        )
+        value = _CH._from_exact(Float64, Q(h) * Q(q) / Q(m))
+        _ch_supported(value) && (_ch_zero(q) || !_ch_zero(value)) ||
+            throw(ArgumentError("CUDA implicit Yee kick exceeds native range"))
+        value
+    end
+    cfg = (;
+        n,
+        L,
+        dx,
+        dt = h,
+        c = speed,
+        c2,
+        electric,
+        magnetic,
+        background_charge = _cye_signed(background_charge, "background charge"),
+        mean_electric_x = _cye_signed(mean_electric_x, "initial mean Ex"),
+        species = original,
+        kicks,
+        atol = absolute,
+        rtol = relative,
+        max_iterations = Int(max_iterations),
+        shape = _cye_shape_tag(_CH.PCS()),
+        boundary = :periodic,
+        motion = :nonrelativistic_midpoint,
+        deposition = :ordered_cell_and_population_row,
+        fields = :implicit_yee_maxwell_midpoint,
+    )
+    CUDA.functional() && CUDA.cuFFT.functional() ||
+        throw(ArgumentError("CUDA implicit Yee requires a functional CUDA device and cuFFT"))
+    ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
+    supplied = Any[]
+    for ps in owners
+        count = length(ps.weight)
+        count <= _CH_INDEX_LIMIT ||
+            throw(ArgumentError("CUDA implicit Yee particle count exceeds its index domain"))
+        leaves = _ch_particle_leaves(ps)
+        foreach(a -> _ch_leaf(a, count, ctx, dev), leaves)
+        append!(supplied, leaves)
+    end
+    for seed in (E, B)
+        seed === nothing && continue
+        seed isa NTuple{3,_CHF} ||
+            throw(ArgumentError("CUDA implicit Yee seed needs three Float64 DeviceMemory vectors"))
+        foreach(a -> _ch_leaf(a, n, ctx, dev), seed)
+        append!(supplied, seed)
+    end
+    _ch_independent(supplied)
+    CUDA.context()
+    CUDA.stream()
+    stream = CUDA.context!(ctx) do
+        CUDA.CuStream()
+    end
+    return _ch_scope(ctx, stream) do
+        st = _ciy_allocate(cfg, owners, ctx, dev, stream)
+        for (seed, out) in ((E, st.fields.E), (B, st.fields.B))
+            if seed === nothing
+                foreach(a -> fill!(a, 0.0), out)
+            else
+                foreach(copyto!, out, seed)
+            end
+        end
+        fill!(st.fields.rho, 0.0)
+        _ciy_storage(st, owners)
+        _ces_particle_values(st, owners)
+        _cye_field_values(st, st.fields)
+        CUDA.synchronize(stream)
+        st
+    end
+end
+
+function _ciy_storage(st, species)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA implicit Yee requires nearest rounding and gradual underflow"))
+    (; n) = st.configuration
+    axes(species, 1) == Base.OneTo(length(st.configuration.species)) && all(
+        length(a) == length(species) for
+        a in (st.species, st.motion, st.opening_particles, st.counts, st.binding)
+    ) || throw(ArgumentError("CUDA implicit Yee population or workspace inventory changed"))
+    arrays = Any[
+        _cye_arrays(st.fields)...,
+        _cye_arrays(st.opening_fields)...,
+        _cye_arrays(st.candidate)...,
+        st.impulse...,
+        st.candidate_impulse...,
+        st.mid_E...,
+        st.mid_B...,
+        st.residual...,
+        st.field_work...,
+        st.g.ik,
+        st.fourier.input,
+        st.fourier.accumulator,
+        st.inverse,
+    ]
+    foreach(a -> _ch_leaf(a, n, st.context, st.device), arrays)
+    for plan in (st.fourier.forward, st.fourier.inverse)
+        plan.ctx == st.context &&
+            plan.input_size == st.g.n &&
+            plan.output_size == st.g.n &&
+            plan.region == (1,) &&
+            _cuda_fft_handle_active(plan.handle) ||
+            throw(ArgumentError("CUDA implicit Yee FFT plan binding changed"))
+    end
+    _ch_leaf(st.status, 3, st.context, st.device)
+    push!(arrays, st.status)
+    for (s, ps) in enumerate(species)
+        ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
+            throw(ArgumentError("CUDA implicit Yee population ownership or factors changed"))
+        count, w = st.counts[s], st.motion[s]
+        leaves = _ch_binding(ps)
+        0 <= count <= _CH_INDEX_LIMIT &&
+            all(i -> leaves[i] === st.binding[s][i], eachindex(leaves)) ||
+            throw(ArgumentError("CUDA implicit Yee bound particle storage changed"))
+        x, v = st.opening_particles[s]
+        trial, velocity = w.orbit
+        rows =
+            (leaves..., x, v..., trial, velocity..., w.prediction..., w.residual, w.work..., w.keys)
+        foreach(a -> _ch_leaf(a, count, st.context, st.device), rows)
+        _ch_vector_binding(w.data, count, st.context, st.device)
+        _ch_leaf(w.offsets, n + 1, st.context, st.device)
+        append!(arrays, rows)
+        push!(arrays, w.data, w.offsets)
+    end
+    _ch_independent(arrays)
+    return nothing
+end
+
+_ciy_public(species) = [(only(ps.x), ps.v) for ps in species]
+
+function _ciy_charge!(st, rho, orbits)
+    (; n, L, dx, background_charge) = st.configuration
+    fill!(rho, background_charge)
+    for (ps, w, (x, _)) in zip(st.species, st.motion, orbits)
+        isempty(x) && continue
+        _ch_launch!(st, "implicit Yee cells", _ciy_keys!, length(x), w.keys, x, L, dx, n)
+        sort!(w.keys)
+        _ch_launch!(st, "implicit Yee offsets", _cie_offsets!, n + 1, w.offsets, w.keys)
+        _ch_launch!(
+            st,
+            "implicit Yee charge",
+            _ciy_charge!,
+            n,
+            rho,
+            x,
+            ps.weight,
+            ps.q,
+            w.keys,
+            w.offsets,
+            L,
+            dx,
+        )
+    end
+    mean_charge = sum(rho) / n
+    scale = max(1.0, dx * _cie_max(rho))
+    isfinite(scale) &&
+        isfinite(mean_charge) &&
+        abs(dx * mean_charge) <= _cie_tolerance(st.configuration, scale) ||
+        throw(ArgumentError("CUDA implicit Yee requires neutral periodic charge"))
+    return nothing
+end
+
+function _ciy_constraints!(st, opening, closing, impulse)
+    (; n, dx, atol, rtol) = st.configuration
+    _ch_launch!(
+        st,
+        "implicit Yee Gauss and continuity",
+        _cie_constraints!,
+        n,
+        st.residual...,
+        opening.rho,
+        closing.rho,
+        closing.E[1],
+        impulse[1],
+        dx,
+        atol,
+        rtol,
+    )
+    return map(_cie_max, st.residual)
+end
+
+function _ciy_seed!(st)
+    f = st.candidate
+    foreach(copyto!, f.E, st.fields.E)
+    foreach(copyto!, f.B, st.fields.B)
+    _ciy_charge!(st, f.rho, _ciy_public(st.species))
+    _cye_bootstrap!(st, f)
+    foreach(a -> fill!(a, 0.0), st.candidate_impulse)
+    _ciy_constraints!(st, f, f, st.candidate_impulse)
+    return nothing
+end
+
+function _CH.init!(st::_ResidentCUDAImplicitYee, species::AbstractVector = st.species)
+    _ces_acquire(st)
+    try
+        _ces_scope(st) do
+            _ciy_storage(st, species)
+            _ces_particle_values(st, species)
+            _cye_field_values(st, st.fields)
+            _ciy_seed!(st)
+            CUDA.synchronize(st.stream)
+        end
+        st.fields, st.candidate = st.candidate, st.fields
+        st.impulse, st.candidate_impulse = st.candidate_impulse, st.impulse
+        st.time, st.step, st.last, st.initialized = 0.0, 0, nothing, true
+        return st
+    finally
+        _ces_release(st)
+    end
+end
+
+function _ciy_open!(st, orbits)
+    _cye_field_values(st, st.fields)
+    _ciy_charge!(st, st.candidate.rho, orbits)
+    _ch_launch!(
+        st,
+        "implicit Yee opening charge",
+        _cye_replay_fields!,
+        st.configuration.n,
+        (st.candidate.rho,),
+        (st.fields.rho,),
+    )
+    foreach(a -> fill!(a, 0.0), st.candidate_impulse)
+    _ciy_constraints!(st, st.fields, st.fields, st.candidate_impulse)
+    return nothing
+end
+
+function _ciy_ready(st, species)
+    _ciy_storage(st, species)
+    st.initialized &&
+        st.step >= 0 &&
+        (st.step == 0) == (st.last === nothing) &&
+        isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
+        throw(ArgumentError("CUDA implicit Yee requires an initialized integer-time boundary"))
+    _ces_particle_values(st, species)
+    openings = _ciy_public(st.species)
+    _ciy_open!(st, openings)
+    return openings
+end
+
+function _ciy_fields!(st)
+    (; n, electric, magnetic) = st.configuration
+    f, trial, I = st.fields, st.candidate, st.candidate_impulse
+    _ch_launch!(
+        st,
+        "implicit Yee transverse RHS",
+        _ciy_rhs!,
+        n,
+        st.mid_E,
+        f.E,
+        f.B,
+        I,
+        electric / 2,
+    )
+    for d = 2:3
+        a = st.mid_E[d]
+        scale = _ch_fft_scale(st, (a,), 1.0)
+        _ch_forward!(st, a, scale)
+        _ch_launch!(
+            st,
+            "implicit Yee Helmholtz inverse",
+            _ciy_filter!,
+            n,
+            st.fourier.accumulator,
+            st.fourier.input,
+            st.inverse,
+        )
+        _ch_inverse_store!(st, a, scale)
+    end
+    _ch_launch!(st, "implicit Yee Faraday", _cye_magnetic!, n, trial.B, f.B, st.mid_E, magnetic, n)
+    _ch_launch!(st, "implicit Yee magnetic midpoint", _ciy_midpoint!, n, st.mid_B, f.B, trial.B)
+    _ch_launch!(
+        st,
+        "implicit Yee Ampere",
+        _cye_electric!,
+        n,
+        trial.E,
+        f.E,
+        st.mid_B,
+        I,
+        electric,
+        n,
+    )
+    _ch_launch!(st, "implicit Yee electric midpoint", _ciy_midpoint!, n, st.mid_E, f.E, trial.E)
+    return nothing
+end
+
+function _ciy_trial!(st, openings)
+    (; n, L, dx, dt, kicks) = st.configuration
+    I = st.candidate_impulse
+    foreach(a -> fill!(a, 0.0), I)
+    for (ps, w, (x0, v0)) in zip(st.species, st.motion, openings)
+        isempty(x0) && continue
+        x1, v1 = w.orbit
+        _ch_launch!(
+            st,
+            "implicit Yee orbits",
+            _ciy_orbits!,
+            length(x0),
+            w.data,
+            x1,
+            x0,
+            v0,
+            v1,
+            ps.weight,
+            ps.q,
+            dt,
+            L,
+            dx,
+            n,
+        )
+        _ch_launch!(
+            st,
+            "implicit Yee ordered current",
+            _ciy_impulse!,
+            n,
+            I,
+            w.data,
+            w.keys,
+            w.offsets,
+        )
+    end
+    _ciy_fields!(st)
+    residual = 0.0
+    for (s, (ps, w, (_, v0))) in enumerate(zip(st.species, st.motion, openings))
+        isempty(ps.weight) && continue
+        _ch_launch!(
+            st,
+            "implicit Yee particle residual",
+            _ciy_force!,
+            length(ps.weight),
+            w.prediction,
+            w.residual,
+            w.work,
+            w.data,
+            v0,
+            w.orbit[2],
+            ps.weight,
+            st.mid_E,
+            st.mid_B,
+            ps.q,
+            ps.m,
+            kicks[s],
+            dt,
+            n,
+        )
+        residual = max(residual, _cie_max(w.residual))
+    end
+    return residual
+end
+
+function _ciy_report(st, iteration, velocity)
+    (; n, dx, c2, electric, magnetic, atol, rtol) = st.configuration
+    f, trial, I = st.fields, st.candidate, st.candidate_impulse
+    _ch_launch!(
+        st,
+        "implicit Yee endpoint Maxwell residual",
+        _ciy_maxwell!,
+        n,
+        st.residual,
+        st.field_work,
+        f.E,
+        f.B,
+        trial.E,
+        trial.B,
+        st.mid_E,
+        st.mid_B,
+        I,
+        electric,
+        magnetic,
+        c2,
+        dx,
+    )
+    ampere, faraday = map(_cie_max, st.residual)
+    max(ampere, faraday) <= atol + rtol ||
+        throw(ArgumentError("CUDA implicit Yee endpoint Maxwell rows failed tolerance"))
+    _ciy_charge!(st, trial.rho, [w.orbit for w in st.motion])
+    gauss, continuity = _ciy_constraints!(st, f, trial, I)
+    return (;
+        iterations = iteration,
+        velocity_residual = velocity,
+        ampere_residual = ampere,
+        faraday_residual = faraday,
+        gauss,
+        continuity,
+        work = _cie_work(st),
+    )
+end
+
+# For every candidate velocity, solve the complete sourced Maxwell block
+# before gathering the actual midpoint fields. Only velocities iterate.
+function _ciy_solve!(st, openings)
+    for (w, (_, v0)) in zip(st.motion, openings)
+        foreach(copyto!, w.orbit[2], v0)
+    end
+    (; atol, rtol, max_iterations) = st.configuration
+    for iteration = 1:max_iterations
+        velocity = _ciy_trial!(st, openings)
+        velocity <= atol + rtol && return _ciy_report(st, iteration, velocity)
+        for w in st.motion
+            foreach(copyto!, w.orbit[2], w.prediction)
+        end
+    end
+    throw(ArgumentError("CUDA implicit Yee exhausted its midpoint iteration budget"))
+end
+
+function _CH.step!(
+    st::_ResidentCUDAImplicitYee,
+    species::AbstractVector = st.species;
+    dt::Real = st.configuration.dt,
+)
+    _ces_acquire(st)
+    try
+        h = _ch_duration(dt, st.configuration.dt)
+        next = _ces_scope(st) do
+            openings = _ciy_ready(st, species)
+            _ch_zero(h) && return nothing
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            report = _ciy_solve!(st, openings)
+            binding = map(st.species, st.motion) do ps, w
+                (w.orbit[1], w.orbit[2]..., ps.weight, ps.id, ps.tag)
+            end
+            CUDA.synchronize(st.stream)
+            (time, step, report, binding, openings)
+        end
+        next === nothing && return st
+        time, step, report, binding, openings = next
+        for (ps, w, spare) in zip(st.species, st.motion, st.opening_particles)
+            ps.x, ps.v = (w.orbit[1],), w.orbit[2]
+            w.orbit = spare
+        end
+        st.binding, st.opening_particles = binding, openings
+        st.opening_fields, st.fields, st.candidate = st.fields, st.candidate, st.opening_fields
+        st.impulse, st.candidate_impulse = st.candidate_impulse, st.impulse
+        st.time, st.step, st.last = time, step, report
+        return st
+    finally
+        _ces_release(st)
+    end
+end
+
+include("checkpoint.jl")

@@ -1,0 +1,327 @@
+# Openings and endpoints are sorted separately, since charge must be a
+# deterministic function of the public coordinates, even after a crossing.
+function _ciy_keys!(status, keys, x, L, dx, n, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds cell, _, valid = _cye_location(_CH.PCS(), x[p], L, dx, n)
+        if valid
+            @inbounds keys[p] = (UInt64(_cie_cell(cell, n)) << 32) | UInt64(p)
+        else
+            _ch_flag!(status, 3, p, 1)
+        end
+    end
+    return nothing
+end
+
+function _ciy_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
+    i = _ch_index()
+    if i <= n
+        @inbounds begin
+            density = rho[i]
+            for k = 1:4
+                bin = _cie_cell(i - 1 + 2 - k, n)
+                for row = offsets[bin]:(offsets[bin+1]-1)
+                    p = _cie_row(keys[row])
+                    _, f, located = _cye_location(_CH.PCS(), x[p], L, dx, n)
+                    nodes, _, resolved = _dyee_pcs_weights(f, _cye_sum, _cye_product)
+                    _, load, loaded = _cye_charge_density(q, w[p], dx)
+                    part, multiplied = _cye_product(nodes[k], load)
+                    density, added = _cye_sum(density, part)
+                    if !(located && resolved && loaded && multiplied && added)
+                        _ch_flag!(status, 5, p, 1)
+                        return nothing
+                    end
+                end
+            end
+            rho[i] = density
+        end
+    end
+    return nothing
+end
+
+# The opening cell's node offsets are -1:2, face offsets -1:1. A trial
+# reaching either adjacent chart can therefore touch -2:3 and -2:2.
+@inline function _ciy_combine(a, b, forward, u, v)
+    opening = (0.0, a..., 0.0)
+    closing = forward ? (0.0, 0.0, b...) : (b..., 0.0, 0.0)
+    result = map(opening, closing) do x, y
+        l, lok = _cye_product(x, u)
+        r, rok = _cye_product(y, v)
+        total, added = _cye_sum(l, r)
+        (total, lok && rok && added)
+    end
+    return map(first, result), all(last, result)
+end
+
+@inline function _ciy_path(crossed, a, b)
+    if crossed == 0
+        nodes, faces, valid = _dyee_pcs_path_means(a, b, _cye_sum, _cye_product)
+        sweep, swept = _cye_sum(b, -a)
+        return (0.0, nodes..., 0.0), (0.0, faces..., 0.0), sweep, valid && swept
+    end
+    left, right = _cye_chart_boundary(_CH.PCS(), crossed)
+    s, f, ok1 = _dyee_pcs_path_means(a, left, _cye_sum, _cye_product)
+    t, g, ok2 = _dyee_pcs_path_means(right, b, _cye_sum, _cye_product)
+    l, r = abs(CUDA.sub_rn(left, a)), abs(CUDA.sub_rn(b, right))
+    travel = CUDA.add_rn(l, r)
+    u, v = CUDA.div_rn(l, travel), CUDA.div_rn(r, travel)
+    valid =
+        _ch_supported(travel) &&
+        travel > 0 &&
+        _ch_supported(u) &&
+        _ch_supported(v) &&
+        (_ch_zero(l) || !_ch_zero(u)) &&
+        (_ch_zero(r) || !_ch_zero(v))
+    forward = crossed > 0
+    nodes, nok = _ciy_combine(s, t, forward, u, v)
+    faces, fok = _ciy_combine(f, g, forward, u, v)
+    return nodes, faces, forward ? travel : -travel, valid && ok1 && ok2 && nok && fok
+end
+
+function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            v = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+            wrapped, winding, distance, failure = _cye_drift_endpoint(x0[p], v[1], h, L, dx)
+            if !(iszero(failure) && all(_ch_supported, v))
+                _ch_flag!(status, 4, p, 1)
+                return nothing
+            end
+            c0, a, first_ok = _cye_location(_CH.PCS(), x0[p], L, dx, n)
+            c1, b, last_ok = _cye_location(_CH.PCS(), wrapped, L, dx, n)
+            crossed = c1 + winding * n - c0
+            if !(first_ok && last_ok && _cye_crossing(_CH.PCS(), crossed, a, b, distance))
+                _ch_flag!(status, 4, p, 1)
+                return nothing
+            end
+            nodes, faces, sweep, valid = _ciy_path(crossed, a, b)
+            charge, density, loaded = _cye_charge_density(q, weights[p], dx)
+            sy, y_ok = _cye_product(h, v[2])
+            sz, z_ok = _cye_product(h, v[3])
+            ix, ix_ok = _cye_product(charge, sweep)
+            iy, iy_ok = _cye_product(density, sy)
+            iz, iz_ok = _cye_product(density, sz)
+            path, path_ok = _cye_product(dx, sweep)
+            if !(valid && loaded && y_ok && z_ok && ix_ok && iy_ok && iz_ok && path_ok)
+                _ch_flag!(status, 5, p, 2)
+                return nothing
+            end
+            x1[p] = wrapped
+            data[p] = (; cell = c0, nodes, faces, load = (ix, iy, iz), path)
+        end
+    end
+    return nothing
+end
+
+# Each cell owns one ordered sum. No atomics, concurrent updates or
+# host migration of particles enter a nonlinear residual.
+function _ciy_impulse!(status, I, data, keys, offsets, n)
+    i = _ch_index()
+    if i <= n
+        @inbounds begin
+            ix, iy, iz = I[1][i], I[2][i], I[3][i]
+            for k = 1:6
+                bin = _cie_cell(i - 1 + 3 - k, n)
+                for row = offsets[bin]:(offsets[bin+1]-1)
+                    a = data[_cie_row(keys[row])]
+                    x, ox = _cye_product(a.load[1], k <= 5 ? a.faces[k] : 0.0)
+                    y, oy = _cye_product(a.load[2], a.nodes[k])
+                    z, oz = _cye_product(a.load[3], a.nodes[k])
+                    ix, sx = _cye_sum(ix, x)
+                    iy, sy = _cye_sum(iy, y)
+                    iz, sz = _cye_sum(iz, z)
+                    if !(ox && oy && oz && sx && sy && sz)
+                        _ch_flag!(status, 5, i, 3)
+                        return nothing
+                    end
+                end
+            end
+            I[1][i], I[2][i], I[3][i] = ix, iy, iz
+        end
+    end
+    return nothing
+end
+
+@inline function _ciy_gather(E, B, a, n)
+    nodes = ntuple(k -> _cie_cell(a.cell + k - 3, n), Val(6))
+    faces = ntuple(k -> nodes[k], Val(5))
+    ex, xok = _cye_weighted_gather(E[1], faces, a.faces)
+    ey, yok = _cye_weighted_gather(E[2], nodes, a.nodes)
+    ez, zok = _cye_weighted_gather(E[3], nodes, a.nodes)
+    by, byok = _cye_weighted_gather(B[2], faces, a.faces)
+    bz, bzok = _cye_weighted_gather(B[3], faces, a.faces)
+    @inbounds bx = B[1][nodes[3]]
+    return (ex, ey, ez), (bx, by, bz), xok && yok && zok && byok && bzok
+end
+
+@inline function _ciy_add_product(a, b, c)
+    term, multiplied = _cye_product(b, c)
+    value, added = _cye_sum(a, term)
+    return value, multiplied && added
+end
+
+function _ciy_force!(
+    status,
+    prediction,
+    residual,
+    work,
+    data,
+    v0,
+    v1,
+    weights,
+    E,
+    B,
+    q,
+    m,
+    kick,
+    h,
+    n,
+    count,
+)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            a = data[p]
+            e, b, gathered = _ciy_gather(E, B, a, n)
+            v = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+            charge, loaded = _cye_product(q, weights[p])
+            mass, weighted = _cye_product(m, weights[p])
+            valid = gathered && loaded && weighted
+            norm, kinetic, particle, path = 0.0, 0.0, 0.0, 0.0
+            for d = 1:3
+                j, k = _cye_next(d, 3), _cye_previous(d, 3)
+                l, lok = _cye_product(v[j], b[k])
+                r, rok = _cye_product(v[k], b[j])
+                rotation, rotok = _cye_sum(l, -r)
+                force, fok = _cye_sum(e[d], rotation)
+                change, cok = _cye_product(kick, force)
+                predicted, pok = _cye_sum(v0[d][p], change)
+                dv, dok = _cye_sum(v1[d][p], -v0[d][p])
+                defect, ok = _cye_sum(dv, -change)
+                valid &= lok && rok && rotok && fok && cok && pok && dok && ok
+                norm = max(norm, CUDA.div_rn(abs(defect), max(1.0, abs(v0[d][p]))))
+                prediction[d][p] = predicted
+
+                momentum, mok = _cye_product(mass, dv)
+                kinetic, kok = _ciy_add_product(kinetic, momentum, v[d])
+                electric, eok = _cye_product(charge, e[d])
+                distance, distok = _cye_product(h, v[d])
+                particle, wok = _ciy_add_product(particle, electric, distance)
+                path, pathok = _ciy_add_product(path, electric, d == 1 ? a.path : distance)
+                valid &= mok && kok && eok && distok && wok && pathok
+            end
+            if !valid
+                _ch_flag!(status, 5, p, 4)
+                return nothing
+            end
+            residual[p] = norm
+            work[1][p], work[2][p], work[3][p] = kinetic, particle, path
+        end
+    end
+    return nothing
+end
+
+# Remove B from the two transverse midpoint equations. The positive
+# Helmholtz inverse is diagonal in the periodic Fourier basis.
+function _ciy_rhs!(status, out, E, B, I, half_electric, n)
+    i = _ch_index()
+    if i <= n
+        j = _cye_previous(i, n)
+        @inbounds for d = 2:3
+            other = 5 - d
+            factor = d == 2 ? -half_electric : half_electric
+            curl, cok = _cye_curl_increment(B[other][i], B[other][j], factor)
+            vacuum, vok = _cye_sum(E[d][i], curl)
+            value, ok = _ciy_add_product(vacuum, -0.5, I[d][i])
+            cok && vok && ok || _ch_flag!(status, 5, i, 5)
+            out[d][i] = value
+        end
+    end
+    return nothing
+end
+
+function _ciy_filter!(status, out, modes, inverse, n)
+    i = _ch_index()
+    if i <= n
+        @inbounds begin
+            a, b = modes[i], inverse[i]
+            re, rok = _cye_product(real(a), b)
+            im, iok = _cye_product(imag(a), b)
+            rok && iok || _ch_flag!(status, 8, i, 4)
+            out[i] = ComplexF64(re, im)
+        end
+    end
+    return nothing
+end
+
+function _ciy_midpoint!(status, out, opening, closing, n)
+    i = _ch_index()
+    if i <= n
+        @inbounds for d = 1:3
+            value = _cie_midpoint(opening[d][i], closing[d][i])
+            _ch_supported(value) || _ch_flag!(status, 5, i, 6)
+            out[d][i] = value
+        end
+    end
+    return nothing
+end
+
+# Re-evaluate each equation on the actual endpoints, including the full
+# longitudinal Ampere row. The intermediate Fourier solution is not a witness.
+function _ciy_maxwell!(
+    status,
+    residual,
+    work,
+    E0,
+    B0,
+    E1,
+    B1,
+    E,
+    B,
+    I,
+    electric,
+    magnetic,
+    c2,
+    dx,
+    n,
+)
+    i = _ch_index()
+    if i <= n
+        j, k = _cye_previous(i, n), _cye_next(i, n)
+        er, br, grid, field = 0.0, 0.0, 0.0, 0.0
+        @inbounds for d = 1:3
+            de, eok = _cye_sum(E1[d][i], -E0[d][i])
+            db, bok = _cye_sum(B1[d][i], -B0[d][i])
+            ce, cb = 0.0, 0.0
+            if d != 1
+                other = 5 - d
+                ce, ceok =
+                    _cye_curl_increment(B[other][i], B[other][j], d == 2 ? -electric : electric)
+                cb, cbok =
+                    _cye_curl_increment(E[other][k], E[other][i], d == 2 ? magnetic : -magnetic)
+                ceok && cbok || _ch_flag!(status, 5, i, 7)
+            end
+            vacuum, vok = _cye_sum(de, -ce)
+            ampere, aok = _cye_sum(vacuum, I[d][i])
+            faraday, fok = _cye_sum(db, -cb)
+            er = max(er, CUDA.div_rn(abs(ampere), max(1.0, abs(E0[d][i]))))
+            br = max(br, CUDA.div_rn(abs(faraday), max(1.0, abs(B0[d][i]))))
+            e, dxok = _cye_product(dx, E[d][i])
+            b, dbok = _cye_product(dx, B[d][i])
+            b, c2ok = _cye_product(c2, b)
+            grid, gok = _ciy_add_product(grid, e, I[d][i])
+            field, weok = _ciy_add_product(field, e, de)
+            field, wbok = _ciy_add_product(field, b, db)
+            if !(eok && bok && vok && aok && fok && dxok && dbok && c2ok && gok && weok && wbok)
+                _ch_flag!(status, 5, i, 8)
+                return nothing
+            end
+        end
+        @inbounds begin
+            residual[1][i], residual[2][i] = er, br
+            work[1][i], work[2][i] = grid, field
+        end
+    end
+    return nothing
+end
