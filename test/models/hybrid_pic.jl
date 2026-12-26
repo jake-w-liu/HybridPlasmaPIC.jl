@@ -474,6 +474,19 @@ end
     end
 end
 
+@testset "The field step uses grid precision for every integer count" begin
+    for build in (HybridStepper, CAMCLStepper)
+        native = plasma(build, THERMAL, BOTH)
+        wide = plasma(build, THERMAL, BOTH)
+        # Exercise the bootstrap and the persistent CAM-CL pair with h = 1/24.
+        for _ = 1:2
+            take_step!(native..., 1 / 8, 3)
+            take_step!(wide..., 1 / 8, big(3))
+            @test isempty(differences(saved_state(wide...), saved_state(native...)))
+        end
+    end
+end
+
 @testset "Invalid steps and ions leave the plasma unchanged" begin
     # A step of zero length does not use up the first half step either.
     for (build, least) in ((HybridStepper, 1), (CAMCLStepper, 2))
@@ -486,6 +499,9 @@ end
             ("does not advance the clock", 1e-300, least),
             ("requires NB >= $least magnetic subcycles", 1 / 8, least - 1),
             ("dt/NB must remain nonzero", 2floatmin(), typemax(Int)),
+            ("dt/NB must remain nonzero", 2floatmin(), big(typemax(Int))),
+            ("NB must fit in Int", 1 / 8, big(typemax(Int)) + 1),
+            ("nonzero dt must survive conversion", big"1e-400", least),
             ("requires nonnegative dt", -1 / 8, least),
         )
             check_rejected(() -> take_step!(st, ions, h, NB), message, st, ions)

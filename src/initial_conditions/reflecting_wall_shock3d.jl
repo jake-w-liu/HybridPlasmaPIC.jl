@@ -429,10 +429,7 @@ function step_shock3d!(
     cn_maxiter::Integer = 200,
 ) where {T}
     field_method in (:rk4, :cn) || throw(ArgumentError("field_method must be :rk4 or :cn"))
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock3d!")
-    _particle_stored_zero(dtT) &&
-        !_particle_stored_zero(dt) &&
-        throw(ArgumentError("step_shock3d! nonzero dt must survive conversion"))
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_shock3d!")
     if field_method === :rk4
         cn_workspace === nothing && cn_rtol == 100eps(T) && cn_atol == 0 && cn_maxiter == 200 ||
             throw(ArgumentError("CN options require field_method=:cn"))
@@ -440,8 +437,8 @@ function step_shock3d!(
         ky = _largest_periodic_wavenumber(sh.ny, sh.Ly)
         kz = _largest_periodic_wavenumber(sh.nz, sh.Lz)
         rate = inv(sh.sbp.dx)^2 + ky^2 + kz^2
-        _require_stable_shock_diffusion("step_shock3d!", sh.η, dtT / NB, rate)
-        return _step_shock3d!(sh, ps, dtT, NB, nothing, zero(T), zero(T), 0)
+        _require_stable_shock_diffusion("step_shock3d!", sh.η, dtT / cycles, rate)
+        return _step_shock3d!(sh, ps, dtT, cycles, nothing, zero(T), zero(T), 0)
     end
     rtol, atol, maxiter = _shock_cn_controls(T, cn_rtol, cn_atol, cn_maxiter)
     ws = cn_workspace === nothing ? ShockCNWorkspace(sh, ps) : cn_workspace
@@ -450,7 +447,7 @@ function step_shock3d!(
     _validate_shock_cn_workspace(sh, ps, ws)
     _copy_shock_cn_state!(ws.trial, sh)
     _copy_shock_cn_particles!(ws.particles, ps)
-    _step_shock3d!(ws.trial, ws.particles, dtT, NB, ws, rtol, atol, maxiter)
+    _step_shock3d!(ws.trial, ws.particles, dtT, cycles, ws, rtol, atol, maxiter)
     for a in (ws.trial.B..., ws.trial.E..., ws.trial.u..., ws.trial.n, ws.trial.pe)
         all(isfinite, a) || throw(DomainError(:cn, "nonfinite final shock state"))
     end

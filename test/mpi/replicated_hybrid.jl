@@ -58,7 +58,9 @@ in_views(ps) = ParticleSet{1,Float64}(
         mpi_init!(st, held, CTX)
         for (dt, NB) in ((0.1, 1), (0.2, 2))
             step!(serial, whole, dt; NB)
-            mpi_step!(st, held, CTX, dt; NB, migrate_particles)
+            # All ranks agree on the count even when one uses a wider type.
+            cycles = RANK == 1 ? big(NB) : NB
+            mpi_step!(st, held, CTX, dt; NB = cycles, migrate_particles)
         end
         @test (st.time[], st.step[], st.last_dt[]) == (serial.time[], 2, 0.2)
         for name in (:n, :pe)
@@ -149,6 +151,7 @@ end
     step(dt = 0.1; options...) = mpi_step!(st, species, CTX, dt; options...)
     check_inputs(
         on_rank(1, "requires NB >= 1") => () -> step(; NB = Int(RANK != 1)),
+        on_rank(1, "nonzero dt must survive") => () -> step(RANK == 1 ? big"1e-400" : 0),
         "model, shape and step settings" => () -> step(RANK == 1 ? 0 : 0.1),
         "model, shape and step settings" => () -> step(; migrate_particles = RANK == 1),
         "disable migration to use views" => () -> mpi_step!(st, in_views.(species), CTX, 0.1),

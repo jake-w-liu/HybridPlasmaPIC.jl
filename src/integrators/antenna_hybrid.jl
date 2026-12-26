@@ -590,7 +590,7 @@ function step!(
             before = buffers.prescribed_before
             next_scratch = before === nothing ? map(similar, buffers.scratch) : before
         end
-        _step_hybrid!(st.inner, particles, h, NB, source)
+        _step_hybrid!(st.inner, particles, h, Int(NB), source)
         if st._active
             st._work[] = st._pending[]
             if reservoir === nothing

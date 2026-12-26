@@ -1018,7 +1018,7 @@ function step!(
     iszero(h) && return st
     _acquire_collisional!(st)
     try
-        return _step_collisional!(st, species, h, NB)
+        return _step_collisional!(st, species, h, Int(NB))
     finally
         st.busy[] = false
     end

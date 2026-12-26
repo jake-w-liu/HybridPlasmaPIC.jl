@@ -355,8 +355,9 @@ function step_shock!(
 ) where {T}
     N = sh.s.n
     dx = sh.s.dx
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock!")
-    _require_stable_shock_diffusion("step_shock!", sh, dtT / NB)
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_shock!")
+    hb = dtT / cycles
+    _require_stable_shock_diffusion("step_shock!", sh, hb)
     Lx = sh.x[end]
     xp = ps.x[1]
     vx = ps.v[1]
@@ -421,9 +422,8 @@ function step_shock!(
     #    time-centering as step_leroy_shock!: pe rides each Bz substep so the
     #    Ohmic source tracks the evolving field; compute_E! only recomputes pe
     #    for :polytropic, so without this the :energy pe would stay frozen at t=0).
-    hb = dtT / NB
     energy = sh.closure === :energy
-    for _ = 1:NB
+    for _ = 1:cycles
         _rk4_bz!(sh, hb)
         energy && _rk4_pe_energy!(sh, hb)
     end
@@ -604,8 +604,9 @@ function step_leroy_shock!(
 ) where {T}
     N = sh.s.n
     dx = sh.s.dx
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
-    _require_stable_shock_diffusion("step_leroy_shock!", sh, dtT / NB)
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
+    hb = dtT / cycles
+    _require_stable_shock_diffusion("step_leroy_shock!", sh, hb)
     Lx = sh.x[end]
     xp = ps.x[1]
     vx = ps.v[1]
@@ -656,9 +657,8 @@ function step_leroy_shock!(
     deposit_moments!(sh, ps)
     # 4. subcycle Bz (whistler CFL) — and pe alongside it when the energy closure is
     #    on, so the Ohmic source rides the evolving Bz and both share the safe substep
-    hb = dtT / NB
     energy = sh.closure === :energy
-    for _ = 1:NB
+    for _ = 1:cycles
         _rk4_bz_leroy!(sh, hb, bc.B_down, bc.τ_down)
         energy && _rk4_pe_energy!(sh, hb, bc.pe_down)
     end

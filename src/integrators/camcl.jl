@@ -293,7 +293,7 @@ function step_camcl!(
     dt::Real;
     NB::Integer = 2,
 ) where {D,T}
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 2, name = "step_camcl!")
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 2, name = "step_camcl!")
     iszero(dtT) && return st        # dt=0 no-op: do not consume the one-time priming guard.
     _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
@@ -310,7 +310,7 @@ function step_camcl!(
     _find_resistivity!(st, st.fn, f.pe)
 
     # 3. CL: cyclic-leapfrog subcycle of B from n → n+1.
-    _cl_subcycle_B!(st, dtT, NB)
+    _cl_subcycle_B!(st, dtT, cycles)
 
     # 4. recompute carried E = E^{n+1}, then re-center u_i to integer level n+1 via a predictor
     #    half-kick so the carried E is 2nd-order accurate (consistent with HybridStepper).

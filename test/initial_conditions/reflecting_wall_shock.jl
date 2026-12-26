@@ -29,7 +29,8 @@ end
     # Some ions meet the wall and some leave through the inflow boundary.
     @test any(row -> row.x[1] < 0, rows)
     @test 0 < length(kept(g, rows)) < 60
-    @test take_step!(sh, ps, 0.25; NB = 3) === sh
+    # Division by an unconverted BigInt would promote the field step to BigFloat.
+    @test take_step!(sh, ps, 0.25; NB = big(3)) === sh
     check_particles(ps, kept(g, rows))
     check_state(g, sh, advanced(g, ps, before.B, pe, PARAMETERS, 0.25, 3))
     n = copy(sh.n)
@@ -200,6 +201,8 @@ end
         old = contents(state(g, sh), ps)
         check_inputs(
             "$name requires NB >= 1" => () -> take_step!(sh, ps, 0.1; NB = 0),
+            "NB must fit in Int" => () -> take_step!(sh, ps, 0.1; NB = big(typemax(Int)) + 1),
+            "nonzero dt must survive conversion" => () -> take_step!(sh, ps, big"1e-400"),
             "$name requires finite dt" => () -> take_step!(sh, ps, Inf),
             "$name requires nonnegative dt" => () -> take_step!(sh, ps, -0.1),
         )

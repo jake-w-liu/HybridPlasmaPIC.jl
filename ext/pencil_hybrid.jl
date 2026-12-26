@@ -813,13 +813,11 @@ function _pencil_hybrid_step!(
                     "distributed antenna duration must be originally finite and nonnegative",
                 ),
             )
-            !HybridPlasmaPIC._particle_stored_zero(dt) &&
-                HybridPlasmaPIC._particle_stored_zero(h) &&
-                throw(
-                    ArgumentError(
-                        "nonzero distributed antenna duration must survive grid conversion",
-                    ),
-                )
+        end
+        if HybridPlasmaPIC._particle_stored_zero(h) && !HybridPlasmaPIC._particle_stored_zero(dt)
+            model._antenna === nothing &&
+                throw(ArgumentError("$context nonzero dt must survive conversion to grid precision"))
+            throw(ArgumentError("nonzero distributed antenna duration must survive grid conversion"))
         end
         if HybridPlasmaPIC._particle_stored_zero(h)
             h, nB, (model.time[], model.step[])

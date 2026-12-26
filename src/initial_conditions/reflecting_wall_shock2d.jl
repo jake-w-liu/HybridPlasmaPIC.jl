@@ -290,10 +290,11 @@ function step_shock2d!(
     NB::Integer = 2,
 ) where {T}
     dx = sh.sbp.dx
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock2d!")
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_shock2d!")
+    hb = dtT / cycles
     # The second difference along x is narrow.
     rate = 4 / dx^2 + _largest_periodic_wavenumber(sh.ny, sh.Ly)^2
-    _require_stable_shock_diffusion("step_shock2d!", sh.η, dtT / NB, rate)
+    _require_stable_shock_diffusion("step_shock2d!", sh.η, hb, rate)
     Lx = sh.Lx
     Ly = sh.Ly
     xp = ps.x[1]
@@ -357,8 +358,7 @@ function step_shock2d!(
         resize!(ps.tag, write)
     end
     deposit_moments2d!(sh, ps)
-    hb = dtT / NB
-    for _ = 1:NB
+    for _ = 1:cycles
         _rk4_bz2d!(sh, hb)
     end
     compute_E2d!(sh)

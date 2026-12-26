@@ -946,10 +946,7 @@ function _mpi_hybrid_step_inputs(
 ) where {D,T}
     dtT, cycles = _mpi_collective_validate(ctx) do
         _mpi_reject_transport(st)
-        (
-            _validated_step_dt(T, dt, NB; min_NB = 1, name = "mpi_step!"),
-            _require_positive_intlike("NB", NB),
-        )
+        _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "mpi_step!")
     end
     pressure = _evolves_pressure(st.model.closure)
     interval = iszero(dtT) ? zero(T) : dtT
@@ -958,7 +955,7 @@ function _mpi_hybrid_step_inputs(
     physics = iszero(dtT) ? pressure : (st.model, st.shape)
     settings = (physics, ps isa ParticleSet, interval, cycles, migrate)
     _mpi_require_grid_settings(st.g, settings, ctx, "grid, model, shape and step settings")
-    iszero(dtT) && return (dtT, st.time[], st.step[], 0)
+    iszero(dtT) && return (dtT, st.time[], st.step[], 0, cycles)
     next_time, next_step, count, floor = _mpi_collective_validate(ctx) do
         following_time, following_step = _validated_step_clock(st.time[], st.step[], dtT)
         nf = _require_finite_positive_real("nfloor", st.model.nfloor, T)
@@ -978,7 +975,7 @@ function _mpi_hybrid_step_inputs(
     _mpi_require_same_species(ps, ctx)
     _mpi_require_equal([st.step[]], ctx, "step counts")
     _mpi_require_equal(T[st.time[], st.last_dt[], floor], ctx, "clock history and density floor")
-    return dtT, next_time, next_step, count
+    return dtT, next_time, next_step, count, cycles
 end
 
 # A local rejection must reach peers before the next moment reduction or
@@ -1174,7 +1171,7 @@ function mpi_step!(
     NB::Integer = 1,
     migrate_particles::Bool = true,
 ) where {D,T}
-    dtT, next_time, next_step, count =
+    dtT, next_time, next_step, count, cycles =
         _mpi_hybrid_step_inputs(st, ps, ctx, dt, NB, migrate_particles)
     iszero(dtT) && return st
     _resize_hybrid_particle_workspaces!(st, count)
@@ -1192,7 +1189,7 @@ function mpi_step!(
         _mpi_reduce_moments!(st.fn, st.fui, nf, ctx)
         _mpi_mix_friction!(st, ctx)
         _mpi_hybrid_pressure_phase(st, ctx) do
-            _advance_hybrid_fields!(st, dtT, NB)
+            _advance_hybrid_fields!(st, dtT, cycles)
             _hybrid_integer_raw_moments!(st, ps)
         end
         _mpi_reduce_moments!(st.fields.n, st.fields.ui, nf, ctx)

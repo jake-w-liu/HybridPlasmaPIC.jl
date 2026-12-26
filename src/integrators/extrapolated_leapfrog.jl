@@ -276,10 +276,13 @@ function recommended_dt(
     Ω_ci::Real = 1.0,
 ) where {D,T}
     _validate_evolving_model(st.model, T)
+    # Use the same divisor as a realizable step. Keep the grid-only
+    # stability calculation available for hypothetical larger counts.
+    cycles = 1 <= NB <= typemax(Int) ? Int(NB) : NB
     η = _largest_resistivity(st)
     magnetic = recommended_dt(
         st.g;
-        NB,
+        NB = cycles,
         integrator = :rk4,
         safety,
         d_i,
@@ -290,7 +293,7 @@ function recommended_dt(
     friction = _friction_rate(st.friction, st.fields.n, η) + _viscous_rate(st)
     iszero(friction) || (magnetic = min(magnetic, safety * 2 / friction))
     result = _conduction_dt_down(T, magnetic)
-    (result >= 2 * floatmin(T) && !iszero(result / NB)) || return zero(T)
+    (result >= 2 * floatmin(T) && !iszero(result / cycles)) || return zero(T)
     κ = _electron_conductivity(st.model.closure, T)
     iszero(κ) && return result
     floor = _require_finite_positive_real("nfloor", st.model.nfloor, T)
@@ -314,12 +317,12 @@ function recommended_dt(
     hmax = _conduction_dt_down(T, limit / decay)
     _exact_rational(hmax) * decay < limit || (hmax = prevfloat(hmax))
     iszero(hmax) && return zero(T)
-    divisor = last(promote(one(T), NB))
+    divisor = last(promote(one(T), cycles))
     isfinite(divisor) || return zero(T)
     resolved_bound = _exact_rational(hmax) * _exact_rational(divisor)
     candidate = min(result, _conduction_dt_down(T, bound), _conduction_dt_down(T, resolved_bound))
     candidate >= 2 * floatmin(T) || return zero(T)
-    h = candidate / NB
+    h = candidate / cycles
     (!iszero(h) && _exact_rational(h) * decay < limit) || return zero(T)
     return candidate
 end
@@ -1433,14 +1436,25 @@ function _validated_step_dt(
     NB >= min_NB ||
         throw(ArgumentError("$name requires NB >= $min_NB magnetic subcycles (got $NB)"))
     dtT = _require_resolved_dt(name, _validated_nonnegative_dt(T, dt; name))
+    # BigInt promotes dt/NB to BigFloat. Check the quotient used by the
+    # field kernels before a particle push can change the state.
+    cycles = _require_positive_intlike("NB", NB)
     iszero(dtT) ||
-        !iszero(dtT / NB) ||
+        !iszero(dtT / cycles) ||
         throw(
             ArgumentError(
                 "$name magnetic substep dt/NB must remain nonzero at grid precision; reduce NB or increase dt",
             ),
         )
     return dtT
+end
+
+function _magnetic_step_inputs(::Type{T}, dt, NB; min_NB, name) where {T}
+    h = _validated_step_dt(T, dt, NB; min_NB, name)
+    _particle_stored_zero(h) &&
+        !_particle_stored_zero(dt) &&
+        throw(ArgumentError("$name nonzero dt must survive conversion to grid precision"))
+    return h, Int(NB)
 end
 
 # One-time leapfrog priming. The loaded velocity is the physical v^0, but the leapfrog Boris push
@@ -1827,6 +1841,8 @@ end
     step!(stepper, species::AbstractVector, dt; NB=1)
 
 Advance the plasma one timestep `dt` with `NB` magnetic subcycles (periodic box).
+The count must fit in `Int`. A nonzero interval must remain nonzero at grid
+precision, including after division by the subcycle count.
 The particle kick spans the previous and next half-time levels when `dt` changes;
 positions, the magnetic field and evolving pressure advance by the requested
 `dt` to integer time; particle velocity remains at its half-time level.
@@ -1863,10 +1879,10 @@ function step!(
     dt::Real;
     NB::Integer = 1,
 ) where {D,T}
-    dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step!")
+    dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step!")
     iszero(dtT) && return st        # dt=0 is a true no-op: advance nothing, and (critically) do
     #                                 NOT consume the step==0 one-time leapfrog-priming guard.
-    return _step_hybrid!(st, ps, dtT, NB, nothing)
+    return _step_hybrid!(st, ps, dtT, cycles, nothing)
 end
 
 # Split sources act after the field advance and before the carried electric build.

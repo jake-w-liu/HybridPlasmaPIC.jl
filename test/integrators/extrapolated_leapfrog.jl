@@ -478,6 +478,7 @@ end
     spectral_limit = 2.785 / (2 / 3 * 3 * 4 / 0.5)
     @test recommend(CONDUCTING) ≈ 0.8 * spectral_limit rtol = 8eps()
     @test recommend(CONDUCTING; NB = 3, safety = 0.5) ≈ 3 * 0.5 * spectral_limit rtol = 8eps()
+    @test recommend(CONDUCTING; NB = big(3)) === recommend(CONDUCTING; NB = 3)
     @test recommend(LIMITED) ≈ 0.8 * spectral_limit rtol = 8eps()
     # The temperature is at most 1.5/0.5 = 3, and the conductivity grows like its power 5/2.
     spitzer(kappa) = FluxLimitedConductingElectrons(
@@ -517,6 +518,7 @@ end
     extreme = ConductingElectrons(5 / 3; κ = 1e300)
     @test recommend(extreme; nfloor = 1e-30) == 0
     @test recommend(extreme; nfloor = 1e-20, safety = 1e-5, NB = 2^62) == 0
+    @test recommend(extreme; nfloor = 1e-20, safety = 1e-5, NB = big(2)^62) == 0
     @test H._conduction_dt_down(Float64, Q(1 // 10)) === prevfloat(0.1)
     @test H._conduction_dt_down(Float64, Q(1 // 3)) === 1 / 3
     @test H._conduction_dt_down(Float64, 2 * Q(floatmax())) === floatmax()
