@@ -309,10 +309,40 @@ _tah_material_mechanical(::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals}) 
 _tah_material_mechanical(wall::_TAHRotatingWallTotals) = wall.mechanical
 _tah_wall_energy(wall::_TAHMaterialWallTotals) = sum(wall.rounding)
 _tah_wall_energy(wall::_TAHThermalWallTotals) = sum(wall.rounding) + sum(wall.heat)
-_tah_wall_energy(wall::_TAHRotatingWallTotals) =
-    sum(wall.rounding) + sum(wall.heat) + sum(wall.mechanical)
+# The exact anchor enters the heat, rounding and mechanical work with opposite signs.
+# Cancel it on each face before combining fractions from the two independent walls.
+_tah_wall_energy(wall::_TAHRotatingWallTotals) = sum(1:2) do face
+    wall.rounding[face] + wall.heat[face] + wall.mechanical[face]
+end
 _tah_material_energy(history) =
     history === nothing ? zero(_CompositeQ) : _tah_wall_energy(history.wall)
+
+# Each exact direction on a circle can bring its own odd denominator. Adding each term to
+# the entire running sum copies all earlier denominator bits at every contact or marker.
+# Level i holds a block of 2^(i-1) terms. Merge equal-sized blocks, so each term participates
+# in at most one addition per level and only logarithmically many partial sums stay live.
+const _TAHPartialSums = Vector{Union{Nothing,_CompositeQ}}
+function _tah_add_term!(levels::_TAHPartialSums, term::_CompositeQ)
+    for i in eachindex(levels)
+        value = levels[i]
+        if value === nothing
+            levels[i] = term
+            return nothing
+        end
+        term += value
+        levels[i] = nothing
+    end
+    push!(levels, term)
+    return nothing
+end
+
+function _tah_sum_terms(levels::_TAHPartialSums)
+    result = zero(_CompositeQ)
+    for term in levels
+        term === nothing || (result += term)
+    end
+    return result
+end
 
 function _tah_material_add_wall(a, b)
     wall = (
@@ -520,10 +550,13 @@ function _tah_material_wall_ledger(st, events, h)
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
     mixed = _tah_mixed_walls(st)
-    axial_impulse = _tah_mixed_rotating(mixed) ? (zero(_CompositeQ), zero(_CompositeQ)) : nothing
-    has_heat = _tah_material_has_heat(st)
     rotating = rotation !== nothing && any(!_particle_stored_zero, rotation)
-    totals = _tah_material_zero_wall(st)
+    by_face() = (_TAHPartialSums(), _TAHPartialSums())
+    axial = _tah_mixed_rotating(mixed) ? by_face() : nothing
+    heat_terms = _tah_material_has_heat(st) ? by_face() : nothing
+    work_terms = rotating ? by_face() : nothing
+    rounding_terms = by_face()
+    (; count, impulse) = _tah_material_zero_wall(st)
     budget = _tah_drift_anchor_budget(st.mesh)
     length(events) <= st.material.max_wall_contacts ||
         throw(ArgumentError("annular material event count exceeds its contact budget"))
@@ -573,7 +606,7 @@ function _tah_material_wall_ledger(st, events, h)
         end
         omega = rotation === nothing ? zero(eltype(st.beta[1])) : rotation[face]
         moving = !_particle_stored_zero(omega)
-        specific_axial_impulse = if moving || axial_impulse !== nothing
+        specific_axial_impulse = if moving || axial !== nothing
             x, y, _ = event.position
             x * wall[2] - y * wall[1]
         else
@@ -586,39 +619,23 @@ function _tah_material_wall_ledger(st, events, h)
             specific_rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
         mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
-        prior = totals
-        totals = (
-            count = Base.setindex(prior.count, prior.count[face] + 1, face),
-            impulse = Base.setindex(
-                prior.impulse,
-                map((a, b) -> a + mw * b, prior.impulse[face], wall),
-                face,
-            ),
-            rounding = Base.setindex(
-                prior.rounding,
-                prior.rounding[face] + mw * specific_rounding,
-                face,
-            ),
-        )
-        if has_heat
-            prior_heat = _tah_material_heat(prior)
-            face_heat = Base.setindex(prior_heat, prior_heat[face] + mw * heat, face)
-            totals = merge(totals, (; heat = face_heat))
-        end
-        if rotating
-            prior_work = _tah_material_mechanical(prior)
-            face_work = Base.setindex(prior_work, prior_work[face] + mw * specific_mechanical, face)
-            totals = merge(totals, (; mechanical = face_work))
-        end
-        if axial_impulse !== nothing
-            axial_impulse = Base.setindex(
-                axial_impulse,
-                axial_impulse[face] + mw * specific_axial_impulse,
-                face,
-            )
-        end
+        count = Base.setindex(count, count[face] + 1, face)
+        face_impulse = map((a, b) -> a + mw * b, impulse[face], wall)
+        impulse = Base.setindex(impulse, face_impulse, face)
+        _tah_add_term!(rounding_terms[face], mw * specific_rounding)
+        heat_terms === nothing || _tah_add_term!(heat_terms[face], mw * heat)
+        work_terms === nothing || _tah_add_term!(work_terms[face], mw * specific_mechanical)
+        axial === nothing || _tah_add_term!(axial[face], mw * specific_axial_impulse)
         previous = key
     end
+    totals = (; count, impulse, rounding = map(_tah_sum_terms, rounding_terms))
+    if heat_terms !== nothing
+        totals = merge(totals, (; heat = map(_tah_sum_terms, heat_terms)))
+    end
+    if work_terms !== nothing
+        totals = merge(totals, (; mechanical = map(_tah_sum_terms, work_terms)))
+    end
+    axial_impulse = axial === nothing ? nothing : map(_tah_sum_terms, axial)
     return (wall = totals, axial_impulse = axial_impulse)
 end
 

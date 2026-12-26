@@ -26,7 +26,7 @@ function toroidal_annulus_diagnostics(
             ),
             3,
         )
-        axial_momentum = zero(_CompositeQ)
+        axial_terms = _TAHPartialSums()
         material = st.material === nothing ? nothing : st.material.history
         for (k, p) in enumerate(species), marker in eachindex(p.weight)
             position = if material === nothing
@@ -35,11 +35,13 @@ function toroidal_annulus_diagnostics(
             else
                 material.phases[k][marker].position
             end
-            axial_momentum +=
+            moment =
                 Q(p.m) *
                 Q(p.weight[marker]) *
                 (position[1] * Q(p.v[2][marker]) - position[2] * Q(p.v[1][marker]))
+            _tah_add_term!(axial_terms, moment)
         end
+        axial_momentum = _tah_sum_terms(axial_terms)
         volume = grid_charge = snapshot_magnetic = zero(_CompositeQ)
         volumes = Array{_CompositeQ}(undef, mesh.n)
         for I in CartesianIndices(f.n)

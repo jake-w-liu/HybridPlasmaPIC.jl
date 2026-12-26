@@ -26,6 +26,24 @@ const LAWS = (
     ("Twin specular", TWIN, ((; e = 1), (; e = 1))),
 )
 
+@testset "Independent exact directions in the wall and momentum sums" begin
+    partial = H._TAHPartialSums()
+    total = zero(Q)
+    @test H._tah_sum_terms(partial) == total
+    # A dyadic parameter produces an odd denominator on the unit circle. Check every
+    # prefix, so both incomplete blocks and carries across several levels are exercised.
+    for i = 1:65
+        t = Q(i) / 128
+        term = (-1)^i * 2t / (1 + t^2)
+        H._tah_add_term!(partial, term)
+        total += term
+        @test H._tah_sum_terms(partial) == total
+        @test length(partial) == ndigits(i; base = 2)
+    end
+    H._tah_add_term!(partial, -total)
+    @test iszero(H._tah_sum_terms(partial))
+end
+
 # An ion meets a highest point head-on. Return its velocity after the contact, and the heat and
 # the work that it takes from the wall per mass.
 function reflect(wall, ions, (; marker, face, step))
@@ -52,6 +70,13 @@ end
     d = toroidal_annulus_diagnostics(st, ions)
     energy, material = getfield(d, :energy), getfield(d, :material)
     (; phases, last_wall, cumulative_wall, wall_heat, charge_before_density_rounding) = material
+    spin = zero(Q)
+    for (k, population) in enumerate(ions), i in eachindex(population.weight)
+        x, y, _ = phases[k][i].position
+        vx, vy = Q(population.v[1][i]), Q(population.v[2][i])
+        spin += Q(population.m) * Q(population.weight[i]) * (x * vy - y * vx)
+    end
+    @test getfield(d, :mechanical_axial_angular_momentum) == spin
     heats, works, spins = Q(0), Q(0), zeros(Q, 2, 2)
     for contact in CONTACTS
         (; marker, face, step) = contact
