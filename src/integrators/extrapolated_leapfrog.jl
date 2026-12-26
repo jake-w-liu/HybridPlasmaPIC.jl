@@ -553,8 +553,8 @@ function _validate_transport_force_storage(
 end
 
 function _validate_pressure_step_state(st::HybridStepper{D,T}, ps) where {D,T}
-    st.pressure_work === nothing && return nothing
     _validate_evolving_model(st.model, T)
+    st.pressure_work === nothing && return nothing
     _validate_pressure_storage(st, ps)
     # The transaction copies x/v before deposition; validate their canonical
     # layout here so MPI ranks reject malformed storage collectively.

@@ -86,6 +86,7 @@ function CAMCLStepper(
             "CAMCLStepper does not support anisotropic (CGL) closures; use HybridStepper",
         ),
     )
+    _validate_evolving_model(model, T)
     nc = g.n
     Np = _particle_length(N)
     CAMCLStepper{D,T,SH,M}(
@@ -123,6 +124,7 @@ Compute the carried electric field E⁰ from the initial particle moments and
 [`step_camcl!`](@ref). Analogous to [`init!`](@ref) for `HybridStepper`.
 """
 function init_camcl!(st::CAMCLStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
+    _validate_evolving_model(st.model, T)
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
     _prepare_friction!(st, ps)
     _resize_hybrid_particle_workspaces!(st, count)
@@ -295,6 +297,7 @@ function step_camcl!(
 ) where {D,T}
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 2, name = "step_camcl!")
     iszero(dtT) && return st        # dt=0 no-op: do not consume the one-time priming guard.
+    _validate_evolving_model(st.model, T)
     _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
     _resize_hybrid_particle_workspaces!(st, _validate_hybrid_species(ps))

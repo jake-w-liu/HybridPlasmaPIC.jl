@@ -111,6 +111,19 @@ _closure_temperature(c::IsothermalElectrons, n::T) where {T} = T(c.Te)
 _closure_temperature(c::PolytropicElectrons, n::T) where {T} =
     T(c.pe0) / T(c.n0) * (n / T(c.n0))^(T(c.γ) - one(T))
 
+# Positional construction and deserialization bypass the keyword guards.
+# Check the coefficients before using them in the grid arithmetic, including
+# on the first push after replacing a model or restoring a checkpoint.
+function _validate_algebraic_coefficients(model::_HybridModels, ::Type{T}) where {T}
+    for (name, value) in (("η", model.η), ("ηH", model.ηH), ("de2", model.de2))
+        stored = _require_finite_nonnegative_real(name, value, T)
+        _stored_nonnegative(value) || throw(ArgumentError("$name must be finite and non-negative"))
+        _particle_stored_zero(stored) == _particle_stored_zero(value) ||
+            throw(ArgumentError("$name underflows to zero at grid precision"))
+    end
+    return _require_finite_positive_real("nfloor", model.nfloor, T)
+end
+
 function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T}
     c = model.closure
     iszero(model.η) || throw(ArgumentError("a Coulomb model has no constant resistivity"))
@@ -124,7 +137,7 @@ function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T
     if _transports_electrons(c)
         _validate_hybrid_model(model, T)
     elseif c isa Union{IsothermalElectrons,PolytropicElectrons}
-        floor = _require_finite_positive_real("nfloor", model.nfloor, T)
+        floor = _validate_algebraic_coefficients(model, T)
         _require_finite_positive_real("electron temperature", _closure_temperature(c, floor), T)
     else
         throw(
@@ -136,8 +149,6 @@ function _validate_evolving_model(model::CoulombHybridModel, ::Type{T}) where {T
     return nothing
 end
 
-# Also used at stepping and restore boundaries: positional model construction
-# and deserialization must not bypass the evolving closure's physical contract.
 _validate_evolving_model(model::HybridModel, ::Type{T}) where {T} =
     model.closure isa EvolvingCGLElectrons ? _validate_gyrotropic_model(model, T) :
     _validate_hybrid_model(model, T)
@@ -154,6 +165,8 @@ function _validate_hybrid_model(model::_HybridModels, ::Type{T}) where {T}
                 throw(ArgumentError("EvolvingElectrons requires η = ηH = de2 = 0"))
         end
         _require_finite_positive_real("nfloor", model.nfloor, T)
+    else
+        _validate_algebraic_coefficients(model, T)
     end
     return nothing
 end

@@ -51,6 +51,12 @@ without(names...) = record -> Base.structdiff(record, NamedTuple{names}(names))
         "checkpoint box lengths (1.0,)" => with(; L = (1.0,)),
         "checkpoint model type" =>
             with(; model = HybridModel(PolytropicElectrons(0.5, 1.0, 5 / 3))),
+        "nfloor must be finite and positive" =>
+            with(; model = HybridModel(IsothermalElectrons(0.5), 0.0, 0.0, -1.0, 0.0)),
+        "nfloor must be finite" =>
+            with(; model = HybridModel(IsothermalElectrons(0.5), 0.0, 0.0, NaN, 0.0)),
+        "de2 must be finite and non-negative" =>
+            with(; model = HybridModel(IsothermalElectrons(0.5), 0.0, 0.0, 1e-6, -1.0)),
         "checkpoint shape type TSC" => with(; shape = TSC()),
         "tensor temperature law" => with(; conduction_temperature_law = 0),
         "face-conduction history" => with(; conduction_history = 0),
@@ -94,6 +100,41 @@ without(names...) = record -> Base.structdiff(record, NamedTuple{names}(names))
             change(e -> (e[1], fill(Inf, size(e[2])), e[3]), :E),
     ]
     check_restart(plasma, advance!; refused)
+end
+
+@testset "Algebraic coefficients before the first particle write" begin
+    c = IsothermalElectrons(0.5)
+    g = FourierGrid((CELLS,), (LENGTH,))
+    single = FourierGrid((CELLS,), (Float32(LENGTH),))
+    good = HybridModel(c; η = 0.125)
+    negative = HybridModel(c, -0.125, 0.0, 1e-6, 0.0)
+    invalid = CoulombHybridModel(c, 0.0, Inf, 1e-6, 0.0, 0.1, 0.0)
+    for (build, start!, advance!) in
+        ((HybridStepper, init!, step!), (CAMCLStepper, init_camcl!, step_camcl!))
+        @test_throws "η must be finite and non-negative" build(g, negative, CIC(), 0)
+        @test_throws "ηH must be finite" build(g, invalid, CIC(), 0)
+        @test_throws "de2 underflows" build(single, HybridModel(c; de2 = 1e-60), CIC(), 0)
+        @test build(single, good, CIC(), 0).model === good
+        st, ions = build(g, good, CIC(), 0), population(8)
+        st.fields.B[3] .= 2:5
+        start!(st, ions)
+        advance!(st, ions, STEP)
+        in_directory() do directory
+            path = joinpath(directory, "state")
+            save_checkpoint(path, st, ions)
+            before = saved_state(st, ions)
+            saved = deserialize(path)
+            st.model = negative
+            @test_throws "η must be finite and non-negative" start!(st, ions)
+            @test_throws "η must be finite and non-negative" advance!(st, ions, STEP)
+            @test_throws "η must be finite and non-negative" save_checkpoint(path, st, ions)
+            st.model = good
+            @test isempty(differences(saved_state(st, ions), before))
+            @test isequal(deserialize(path), saved)
+            serialize(path, (; saved..., model = negative))
+            check_rejected(() -> load_checkpoint!(st, ions, path), "η must be finite", st, ions)
+        end
+    end
 end
 
 @testset "A failed save preserves the preceding hybrid checkpoint" begin
