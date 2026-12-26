@@ -343,10 +343,16 @@ end
         schedule!(es; n_sub = 3, species_stride = [3, 1, 0])
         saved = H._checkpoint_state(es, species)
         bad = "prior kick interval has no admissible stride"
+        # The forged intervals divide perfectly, but even the largest possible
+        # opening of the final addition cannot advance to the saved time.
+        h = eps(saved.time) / 16
+        @test prevfloat(saved.time) + h < saved.time
+        stalled(s) = (; s..., last_dt = 2h, last_sub_dt = h, last_species_dt = [h, 2h, 0])
         check_damage(
             (es, species),
             bad => put(3 / 16, :last_species_dt, 2),
             bad => put(1 / 8, :time),
+            bad => stalled,
         )
         es, species = build(Model, :strides)
         H._restore_checkpoint_state!(es, species, saved)
@@ -363,6 +369,20 @@ end
     @test full / (2^24 + 1) == fast
     @test H._empic_dividing_history(Float32[odd], full, fast, 2.0f0)
     @test !H._empic_dividing_history(Float32[odd, full/2], full, fast, 2.0f0)
+    for T in (Float32, Float64)
+        # At half a spacing the odd predecessor rounds up to the even target.
+        # No predecessor can round to that odd value in a preceding addition.
+        target = T(1.5)
+        tie = eps(target) / 2
+        @test H._empic_dividing_history((), tie, tie, target)
+        @test !H._empic_dividing_history((), 2tie, tie, target)
+        # Nonzero origins are legal. The represented clock need not equal
+        # the sum of this origin and the requested macro duration.
+        h = T(0.1)
+        time = foldl((x, _) -> x + h, 1:10; init = T(2))
+        @test time != T(3)
+        @test H._empic_dividing_history((), one(T), h, time)
+    end
     plain = build(EMPIC, :common; n_sub = 2)
     step_empic!(plain..., 1 / 4)
     check_damage(plain, "no admissible previous field count" => put(3 / 16, :last_sub_dt))

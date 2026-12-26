@@ -214,7 +214,9 @@ end
             ask(; species_dt_max = (1, 1, 0), n_sub_candidates = (1, 2), search_budget = 2),
         "no feasible dividing EMPIC schedule" => ask(; cost_budget = 1),
         "no feasible dividing EMPIC schedule" => ask(; event_budget = 5),
-        "no feasible dividing EMPIC schedule" => follow(advanced(; time = 2.0^60)),
+        "a prior kick interval has no admissible stride" => follow(advanced(; time = 2.0^60)),
+        # A unit interval can reach 2^53 from below, but another cannot advance it.
+        "no feasible dividing EMPIC schedule" => follow(advanced(; time = 2.0^53)),
         "no feasible dividing EMPIC schedule" => follow(advanced(long); halfway...),
         "cannot advance the completed step counter" => follow(advanced(; step = typemax(Int))),
         "inconsistent with its completed clock" => follow(advanced(; time = 1 / 2)),

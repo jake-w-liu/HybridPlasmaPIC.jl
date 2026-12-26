@@ -102,11 +102,17 @@ The recorded `n_sub` and strides can already describe **the next step**.
 For a completed step the reader and live phase checks find an integer count
 `m` with `last_dt / m == last_sub_dt` in the stored precision. Every mobile
 history must equal `last_dt / k` for a divisor `k` of the **same** `m`.
-The check allows adjacent counts with the same rounded division. Starting at
-zero, `m` successive fast additions must fit within the saved clock. This
-lower bound allows earlier variable intervals and a nonnegative initial
-clock. Schema 1 uses the same field-count test without separate kicks.
-These checks cannot recover which of several admissible partitions was used.
+The check allows adjacent counts with the same rounded division. There must
+be a nonnegative opening clock from which `m` successive fast additions
+each advance and end at the saved time. The opening itself is absent from
+these schemas. The reader tries `time - last_dt` first, then searches the
+ordered floating-point values. Replaying a long sequence skips runs of
+equal increments. This accepts earlier variable intervals and nonzero
+clock origins. Schema 1 uses the same field-count test without separate
+kicks. These checks cannot recover the earlier clock history or identify
+which of several admissible partitions was used. The
+[clock controls](../benchmark/measurements/empic_planning_2026_12_27/README.md#reaching-a-saved-clock)
+include impossible checkpoints and nonzero opening clocks.
 
 ### Choosing a dividing schedule
 

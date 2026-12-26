@@ -1,0 +1,4 @@
+(M = EMPIC1D, T = Float32, t = 0.25f0, h = 1.8626451f-9, predecessor = 0.24999999f0, last_species_dt = Float32[1.8626451f-9, 3.7252903f-9], velocity_error = 0.02930832f0)
+(M = EMPIC1D, T = Float64, t = 0.25, h = 3.469446951953614e-18, predecessor = 0.24999999999999997, last_species_dt = [3.469446951953614e-18, 6.938893903907228e-18], velocity_error = 0.029308319091796875)
+(M = EMPIC, T = Float32, t = 0.25f0, h = 1.8626451f-9, predecessor = 0.24999999f0, last_species_dt = Float32[1.8626451f-9, 3.7252903f-9], velocity_error = 0.02930832f0)
+(M = EMPIC, T = Float64, t = 0.25, h = 3.469446951953614e-18, predecessor = 0.24999999999999997, last_species_dt = [3.469446951953614e-18, 6.938893903907228e-18], velocity_error = 0.029308319091796875)

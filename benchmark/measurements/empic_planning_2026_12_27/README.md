@@ -84,3 +84,54 @@ julia +1.13.5 --startup-file=no --threads=1 --project=ENV DRIVER replay OLD_DIR 
 julia +1.13.5 --startup-file=no --threads=1 --project=ENV -O0 --check-bounds=yes test/runtests.jl models/empic_schedule_planning
 julia +1.13.5 --startup-file=no --threads=1 --project=ENV -O0 --check-bounds=yes test/runtests.jl models/empic_species models/empic_restart models/full_pic
 ```
+
+## Reaching a saved clock
+
+A second experiment uses the corrected planner throughout. The earlier
+reader checked that repeated additions from zero fit under the saved
+clock. That still allowed a pair of equal intervals too small to reach
+the clock from any earlier opening. The [witness](history.jl) changes
+only the previous interval records after a step to 1/4. The fast interval
+is one sixteenth of the spacing above 1/4. Even its immediate predecessor
+rounds back to itself when advanced by this amount.
+
+Both owners in both precisions [accepted the file](clock-witness-before.txt).
+The next transverse ion velocity differed by about 0.02930832 from an
+unchanged trajectory. The [regression controls](clock-tests-before.txt)
+had four failures. After requiring a reachable opening, the reader
+[rejects all four files](clock-witness-after.txt). The same check runs
+on live phases. Neither the initial clock nor a previous schedule is
+inferred from the next schedule.
+
+For each precision direct enumeration near one agreed on 6,953 reachable
+and 2,455 impossible cases. The same driver also checked 8,275 valid
+Float32 and 9,178 valid Float64 histories with variable starting times.
+The cases with `2^24` and `2^53` fast intervals both took less than
+3 µs with no allocation in a single warmed sample. These cases check
+that the reader need not loop over every old interval. The expanded
+[model run](clock-tests-after.txt) passed 7,239 checks.
+
+For this comparison the collection source changed from
+`8e86485777e0dda3f22f6b1b6c7dcf7a8aa43d3f` to
+`bf923cc51e01af191f00384f52186f74cced7f8f`. Using the same machine,
+sample counts and units as above, the [before](clock-before.txt) and
+[after](clock-after.txt) measurements give the following medians.
+
+| Owner | Planning µs | Planning bytes | Macro µs | Macro bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Planar | 37.0 → 35.7 | 43,808 → 43,808 | 618.6 → 593.9 | 55,655 → 55,623 |
+| Generic D1 | 48.4 → 41.9 | 43,808 → 43,808 | 851.0 → 917.5 | 110,990 → 111,006 |
+
+Process peak was 592,531,456 then 622,542,848 bytes, including
+compilation. The timing samples are too short for a speed claim.
+[Fresh-process replay](clock-replay.txt) matched all compared values
+across the two revisions for both raw and archive restarts.
+
+Repeat the measure and replay commands above with these two collections.
+Use `HISTORY` for the path to `history.jl`. Pass `witness` to run
+only the four damaged files on the old implementation.
+
+```sh
+julia +1.13.5 --startup-file=no --threads=1 --project=ENV -O0 --check-bounds=yes HISTORY
+julia +1.13.5 --startup-file=no --threads=1 --project=ENV -O0 --check-bounds=yes test/runtests.jl models/empic_schedule_planning models/empic_species models/empic_restart models/full_pic
+```

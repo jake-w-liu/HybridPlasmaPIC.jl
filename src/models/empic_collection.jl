@@ -1297,6 +1297,40 @@ function _empic_has_dividing_stride(n_sub, full, h)
     return false
 end
 
+# The opening clock is absent from schemas 1 and 2 and need not be zero.
+# Seek any nonnegative opening whose count fast additions end exactly at time.
+function _empic_dividing_clock(time::T, full::T, fast::T, count) where {T}
+    time >= fast || return false
+    latest = prevfloat(time)
+    if fast <= (time - latest) / 2
+        # Only a half-spacing tie from the odd predecessor could reach time.
+        # That odd value itself cannot result from an earlier such addition.
+        return count == 1 && latest + fast == time
+    end
+    # Every addition below time advances. The rounded map is monotone, so
+    # overflow or a stall during replay means we already reached or passed
+    # time too soon. Probe the usual opening first, then bisect float encodings.
+    lo, hi = _fixed_clock_bits(zero(T)), _fixed_clock_bits(latest)
+    opening = max(zero(T), time - full)
+    while true
+        closing = try
+            _fixed_step_replayed_time(fast, count, opening)
+        catch err
+            err isa ArgumentError || rethrow()
+            T(Inf)
+        end
+        closing == time && return true
+        if closing < time
+            lo = _fixed_clock_bits(opening) + one(lo)
+        else
+            iszero(opening) && return false
+            hi = _fixed_clock_bits(opening) - one(hi)
+        end
+        lo <= hi || return false
+        opening = _ieee_from_bits(lo + ((hi - lo) >> 1))
+    end
+end
+
 # A setter can replace n_sub and the strides before another step. The old
 # fast interval still identifies the possible old counts under the writer's
 # rounded division. A single count must accommodate all the old species.
@@ -1323,9 +1357,9 @@ function _empic_dividing_history(history, full::T, fast::T, time::T) where {T}
     while full / lo == fast
         count = lo
         if all(h -> iszero(h) || _empic_has_dividing_stride(count, full, h), history)
-            # Adding the fast interval repeatedly from zero gives a lower
-            # bound even after a variable step or a nonzero clock origin.
-            return _fixed_step_replayed_time(fast, count) <= time
+            # If a longer sequence works, its final count additions also
+            # work from the corresponding later opening.
+            return _empic_dividing_clock(time, full, fast, count)
         end
         lo == limit && break
         lo += 1

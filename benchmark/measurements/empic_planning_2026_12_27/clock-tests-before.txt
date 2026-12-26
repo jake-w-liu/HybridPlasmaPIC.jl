@@ -1,0 +1,103 @@
+[testset] depth=2 seconds=5.1 compile=5.1 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=1.0 compile=1.0 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=6.2 compile=6.1 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=Uniform beams follow their exact motion (EMPIC1D, :calendar)
+[testset] depth=2 seconds=1.6 compile=1.6 name=Uniform beams follow their exact motion (EMPIC, :scalar)
+[testset] depth=2 seconds=1.2 compile=1.2 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=3.0 compile=3.0 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=1.6 compile=1.6 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=2.5 compile=2.5 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=1.4 compile=1.4 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=1.0 compile=1.0 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=15.0 compile=14.9 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=1.7 compile=1.7 name=Pending species keep their deadlines across field thirds
+
+A previous field partition must accommodate every retained kick: Test Failed at ROOT\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: "prior kick interval has no admissible stride"
+     Message: "ArgumentError: checkpoint source and destination particles must be independent"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ ROOT\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ ROOT\test\models\empic_species.jl:339
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ ROOT\test\models\empic_species.jl:351 [inlined]
+
+A previous field partition must accommodate every retained kick: Test Failed at ROOT\test\models\support\saved_states.jl:36
+  Expression: H._restore_checkpoint_state!(run..., change(saved))
+    Expected: "prior kick interval has no admissible stride"
+     Message: "ArgumentError: checkpoint source and destination particles must be independent"
+  Stacktrace:
+   [1] do_test_throws(result::Test.ExecutionResult, orig_expr::Any, extype::Any)
+     @ Test HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:915
+   [2] top-level scope
+     @ ROOT\test\models\support\saved_states.jl:36
+   [3] top-level scope
+     @ ROOT\test\models\empic_species.jl:339
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] macro expansion
+     @ ROOT\test\models\empic_species.jl:351 [inlined]
+
+A previous field partition must accommodate every retained kick: Test Failed at ROOT\test\models\empic_species.jl:378
+  Expression: !(H._empic_dividing_history((), 2tie, tie, target))
+   Evaluated: !(H._empic_dividing_history((), 1.1920929f-7, 5.9604645f-8, 1.5f0))
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_species.jl:339
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_species.jl:378 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A previous field partition must accommodate every retained kick: Test Failed at ROOT\test\models\empic_species.jl:378
+  Expression: !(H._empic_dividing_history((), 2tie, tie, target))
+   Evaluated: !(H._empic_dividing_history((), 2.220446049250313e-16, 1.1102230246251565e-16, 1.5))
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_species.jl:339
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_species.jl:378 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+[testset] depth=2 seconds=1.4 compile=1.2 name=A previous field partition must accommodate every retained kick
+[testset] depth=3 seconds=3.8 compile=2.3 name=EMPIC common
+[testset] depth=3 seconds=3.1 compile=1.0 name=EMPIC calendar
+[testset] depth=2 seconds=10.8 compile=6.2 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=1.2 compile=1.1 name=Invalid options and altered collections are rejected
+[testset] depth=1 seconds=38.7 compile=33.1 name=models/empic_species.jl
+[testset] depth=0 seconds=45.2 compile=39.4 name=HybridPlasmaPIC
+Test Summary:                                                              | Pass  Fail  Total   Time
+HybridPlasmaPIC                                                            | 1225     4   1229  45.2s
+  models/empic_schedule_planning.jl                                        |  102          102   6.2s
+  models/empic_species.jl                                                  | 1123     4   1127  38.7s
+    Uniform beams follow their exact motion (EMPIC1D, :scalar)             |    8            8   0.7s
+    Uniform beams follow their exact motion (EMPIC1D, :strides)            |   44           44   0.3s
+    Uniform beams follow their exact motion (EMPIC1D, :calendar)           |  108          108   1.4s
+    Uniform beams follow their exact motion (EMPIC1D, :adaptive)           |  144          144   0.2s
+    Uniform beams follow their exact motion (EMPIC, :scalar)               |    8            8   1.6s
+    Uniform beams follow their exact motion (EMPIC, :common)               |   40           40   0.6s
+    Uniform beams follow their exact motion (EMPIC, :strides)              |   44           44   0.1s
+    Uniform beams follow their exact motion (EMPIC, :calendar)             |  114          114   1.2s
+    Uniform beams follow their exact motion (EMPIC, :adaptive)             |  152          152   0.1s
+    Scattered species move like the electrons and ions of the scalar model |  156          156  15.0s
+    Charges and currents are added over the species before rounding        |    8            8   0.3s
+    The first charges and magnetic fields agree: EMPIC1D                   |    2            2   0.0s
+    The first charges and magnetic fields agree: EMPIC                     |    2            2   0.0s
+    Pending species keep their deadlines across field thirds               |    8            8   1.7s
+    A previous field partition must accommodate every retained kick        |   25     4     29   1.4s
+    Moving charge at every fast interval, including skipped ion kicks      |   24           24   0.5s
+    Saved continuity belongs to each actual segment                        |   10           10   0.9s
+    Restart, rejected steps and invalid input                              |  130          130  10.8s
+    Invalid options and altered collections are rejected                   |   96           96   1.2s
+ERROR: LoadError: Some tests did not pass: 1225 passed, 4 failed, 0 errored, 0 broken.
+in expression starting at ROOT\test\runtests.jl:120
