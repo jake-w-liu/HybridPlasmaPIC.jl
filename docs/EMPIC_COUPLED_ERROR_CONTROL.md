@@ -255,6 +255,16 @@ one precision on 64, 100, 1024, 32×32, 16³ and 10³.
 [The test](../benchmark/transform_bits.jl) probes one input per grid.
 A matching fingerprint alone cannot certify a restart.
 
+FFTW wisdom in the reader can affect replay even on the writer's CPU.
+In a [Windows replay study](../benchmark/measurements/coupled_2026_12_27/planner.md),
+each of two fresh readers reproduced the saved state and the next step
+for all 40 files with empty wisdom. After training FFTW on the destination
+sizes, each reader reproduced eight files and rejected 32 when the accepted
+trial changed. The failed loads preserved the destination state. For a
+reproducible run, construct the writer's and reader's grids in fresh
+processes with the same FFTW build and thread count before importing
+wisdom or timing other plans. Check the actual continuation on the target.
+
 Compositions:
 
 - Full-time Coulomb collisions at the accepted endpoint:
