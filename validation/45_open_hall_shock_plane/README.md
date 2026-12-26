@@ -1,9 +1,8 @@
 # Case 45 — A shock in a plane with the whole Hall term
 
 This is the shock of [case 41](../41_open_hall_shock/README.md) in a plane, with the field in the
-plane and without resistivity. Whistler waves then run along the front and through it. The
-[open Hall model](../../docs/OPEN_HALL_HYBRID.md) allows resistivity only in one row of cells. The case
-checks laws that every shock obeys, and that no result depends on the mesh, the step or the markers.
+plane and without resistivity. Whistler waves then run along the front and through it. The case
+tests the jump conditions and the sensitivity to the mesh, time step and number of markers.
 
 | Quantity | Value |
 | --- | --- |
@@ -13,7 +12,7 @@ checks laws that every shock obeys, and that no result depends on the mesh, the 
 | Cells | 256 × 16 |
 | Markers | 128 per cell of the inflow |
 | Steps | 100 in one inverse gyrofrequency |
-| Seeds | 1 |
+| Seeds | 3 |
 
 The run is repeated on a finer mesh, with twice the steps, with twice the markers, and with twice the
 markers in the entering plasma alone. The finer mesh has twice the cells in both directions, twice the
@@ -21,8 +20,11 @@ steps and 64 markers per cell, which is twice as many in each area.
 
 ## What is compared
 
-The profiles are means over y. The front, the times, the jump conditions, the differences between the
-runs and the created energy are those of case 41.
+The profiles are means over y, rotated about x so that the field points along z in the comparison
+frame. Its transverse electric field is then `−E_z` in the original coordinates. The front, the
+times, the jump conditions, the differences between runs and the created energy are those of
+[case 41](../41_open_hall_shock/README.md#what-is-compared), including the additional 5% check of
+the full Faraday flux.
 
 The limits were fixed before the first run.
 
@@ -36,7 +38,7 @@ The limits were fixed before the first run.
 
 ## Results
 
-The case has not passed yet. Two complete runs had too few markers, and the limits stayed as they were.
+The case has not passed yet. All three completed campaigns used a single seed.
 
 The [first one](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) had 32 markers per cell and kept the step on the finer mesh. The fluxes, the speed and the compression met their limits. Two
 settings were too coarse:
@@ -50,6 +52,16 @@ The [second one](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/5
 compression was 2.98 to 3.00, and the finer mesh created 1.2% of the energy that entered. The run with
 twice the markers differed from the base by 5.1% in the density and the electron pressure. Again the
 runs with more markers and on the finer mesh were closer to each other, 1.9%, than to the base.
+
+The [third run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505780202/job/159179339118)
+used 128 markers per base cell and 64 per fine cell. It passed 59 of 64 checks. Doubling the
+markers changed the overshoot by 8.04%, the density and electron pressure by 10.33%, the field by
+8.41% and the transverse velocity by 7.02%. Every jump, energy, step, mesh and birth check passed.
+The campaign took 9,200 s and reported a peak of 5,518 MB.
+
+The change with marker count was larger in the third run than in the second. A single seed
+gives no estimate of the spread across realizations. The next campaign keeps the resolutions and
+all limits of the third and uses seeds 1 through 3 for every setting.
 
 ## Running
 

@@ -10,7 +10,23 @@ quantities and their limits are those of case 42.
 
 ## Results
 
-The case has not finished a run yet.
+The [first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474067150/job/159074647135)
+at `0fed01c6` passed 8 of 12 checks in 19,161 s. The fine grid had 20 proton and 5 He++ markers
+per cell, compared with 64 and 16 on the original cells. Both used a step of 0.01 with adaptive
+field substeps and zero resistivity.
+
+| Relative difference on the fine mesh | From published data | From the base mesh | Limit |
+| --- | ---: | ---: | ---: |
+| Speed | 1.68% | 1.06% | 5% |
+| Mean field behind the front | 4.53% | 1.43% | 5% |
+| Peak of the mean field | 13.35% | 4.10% | 5% |
+| Field profile | 17.07% | 7.39% | 5% |
+| Proton density profile | 10.42% | 6.47% | 10% |
+| He++ density profile | 8.49% | 2.79% | 10% |
+
+The peak rose from 4.055 to 4.221 against a published 3.724. The field profile failed the mesh
+check, so this comparison does not establish mesh convergence. The two runs also differ from
+the published setup in the ways listed in [case 42](../42_preisser2020_oblique_shock/README.md#setup).
 
 ## Running
 

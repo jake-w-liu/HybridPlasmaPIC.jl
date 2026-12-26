@@ -11,28 +11,36 @@ In both the inflow field has 65 degrees to the shock normal. He++ makes up 1% an
 | Quantity | Published runs | Here |
 | --- | --- | --- |
 | Inflow | 3.3 Alfvén speeds against a reflecting wall, field in the plane | same |
-| Densities of protons and He++ | 0.99 and 0.01, or 0.90 and 0.10 | same |
-| β of the protons and the electrons | 0.5 each | same |
+| Densities of protons and He++ | maps give 0.99 and 0.01, or 0.90 and 0.10 | same |
+| Upstream β | 0.5 | thermal spread 0.5 at unit proton density and field |
 | Thermal speed of He++ | that of the protons | same |
 | Electrons | massless, adiabatic | massless, `pe = 0.25 n^(5/3)` |
-| Resistivity | small, value not given in these sources | none |
+| Resistivity | `0.06 ω_p⁻¹` | none in the runs below |
+| Markers per upstream cell | about 100 of each species | 64 protons and 16 He++ |
 | Cells | 0.5 ion inertial lengths | same; half of it in [case 46](../46_oblique_shock_mesh/README.md) |
 | Box | 500 × 400 ion inertial lengths | 80 × 16, and 80 × 32 |
 | Time step | 0.005 | 0.01 and 0.005 |
 
-The setup comes from the authors' [slides](https://presentations.copernicus.org/EGU2020/EGU2020-12100_presentation.pdf).
-The slides do not give the β of the electrons and the wall. These are stated for
-[later runs](https://arxiv.org/abs/2201.10558) of the same code with the same box, step and inflow.
-The [description of the code](https://arxiv.org/abs/1808.00812) gives the adiabatic electrons and a
-small resistivity. The text of the article was not available for this comparison. Adiabatic electrons
-of a uniform inflow keep `pe/n^γ` constant without resistivity, so the pressure here follows from the
-density. A first trial with a separate pressure equation ended when the noise of a coarse test made
-that pressure negative.
+The [article, section 2](https://tesiunamdocumentos.dgb.unam.mx/ptd2020/noviembre/0805125/0805125.pdf#page=44)
+identifies HYPSI's CAM-CL method, the reflecting wall, particle counts, step, field and inflow.
+It gives resistivity in units of inverse proton **plasma** frequency. Here the dimensionless
+induction coefficient multiplies `curl B` in a system with length `d_i` and time `1/Ω_p`,
+the inverse **gyro**frequency. A matched coefficient needs the convention used in the HYPSI
+input deck. Substituting 0.06 directly would assume a conversion.
 
-Two inputs were measured in the published results before the first run here. The mean densities of
-the inflow come from the density maps. The thermal speed of He++ comes from the velocity
-distributions on the slides, where the cores of both species have the same width. A separate β of
-0.5 for He++ would make its core 1.6 times as wide.
+The [description of HYPSI](https://arxiv.org/abs/1808.00812) gives adiabatic electrons.
+[Later runs](https://arxiv.org/abs/2201.10558) give an upstream electron β of 0.5.
+In this case the pressure law uses a reference electron density of one. The actual inflow
+electron density is `1 + f` for helium fraction `f`, so the implemented electron β is
+`0.5 (1 + f)^(5/3)`. The ion pressures are `m_s n_s σ_s²` for a velocity spread `σ_s`.
+That gives a proton β of `0.5 (1 − f)` and a helium β of `2 f`.
+
+The article labels its fractions `n_α/n_p`. In the first 100 x cells of the pinned Figure 7
+maps, averaged over all y, the proton and He++ densities are 0.98994 and 0.009999 for 1%,
+and 0.89996 and 0.10001 for 10%. The runs follow those maps, using `f = n_α/(n_p + n_α)`.
+The equal widths of the velocity distributions in the authors'
+[slides](https://presentations.copernicus.org/EGU2020/EGU2020-12100_presentation.pdf) motivate
+the same thermal speed for both species.
 
 The published front moves steadily from the time 20 on, and its ripples lose their correlation
 within 4 ion inertial lengths. The box here therefore ends at the time 40 and is narrower.
@@ -57,19 +65,25 @@ Case 46 applies them to a finer mesh.
 
 ## Results
 
-The first run reached the time limit of its job, because the finer mesh was still a part of this case.
-The other four shocks were complete, but their profiles were not written. Their scalars are:
+The first job reached its time limit before writing the profiles. The
+[second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474067150/job/159074647142)
+at `0fed01c6` completed all four shocks in 10,809 s. It passed 18 of 24 checks. All twelve
+step and width comparisons passed.
 
 | Run | Speed of the front | Mean field behind | Peak of the mean field |
 | --- | ---: | ---: | ---: |
-| published, 1% He++ | 1.597 | 2.795 | 3.71 |
+| published, 1% He++ | 1.588 | 2.762 | 3.72 |
 | open Hall | 1.545 | 2.847 | 4.05 |
 | open Hall, half of the step | 1.549 | 2.842 | 4.04 |
 | open Hall, twice the width | 1.562 | 2.841 | 3.97 |
-| published, 10% He++ | 1.577 | 2.817 | 3.50 |
+| published, 10% He++ | 1.554 | 2.792 | 3.55 |
 | open Hall, 10% He++ | 1.493 | 2.879 | 3.88 |
 
-The peak is above its limit of 5% in both comparisons, and so is the speed with 10% of He++.
+Both speeds and both mean fields behind the front passed. The peak was high by 8.88% and
+9.44% for 1% and 10% respectively. The field profiles differed by 13.12% and 7.22%, and the
+proton profiles by 11.15% and 11.38%. The He++ profiles passed at 6.33% and 5.35%.
+[Case 46](../46_oblique_shock_mesh/README.md#results) also failed the field profile on mesh
+refinement. These measurements leave the cause of the disagreement open.
 
 ## Running
 

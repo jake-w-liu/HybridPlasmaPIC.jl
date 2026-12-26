@@ -24,8 +24,11 @@ const _OBLIQUE_RUNS = (
 # oscillates, and its difference is relative to its largest value.
 function _oblique_difference(name, values, reference)
     mean(v) = sum(v) / length(v)
+    length(values) == length(reference) == length(_OBLIQUE_WINDOW) ||
+        throw(DimensionMismatch("the $name profiles must span the comparison window"))
     behind, ahead = reference[_OBLIQUE_WINDOW.<=-10], reference[_OBLIQUE_WINDOW.>=3]
     scale = name === :helium ? maximum(reference) : mean(behind) - mean(ahead)
+    isfinite(scale) && scale > 0 || error("the $name reference scale must be finite and positive")
     return sqrt(mean(abs2.(values .- reference))) / scale
 end
 
@@ -45,11 +48,14 @@ function _oblique_rows(label, run, reference)
 end
 
 # The means of the published field in the same time window, with the densities of the later time.
-function _oblique_reference(percent, directory)
-    (; history, late) = _preisser_shock(percent, _OBLIQUE_TIMES, directory)
-    means, (; protons, helium) = _oblique_means(history), _oblique_means([late]).profiles
+function _oblique_published_means((; history, late))
+    means, front = _oblique_means(history), _oblique_front(late)
+    protons = _oblique_window(late.x, late.protons, front)
+    helium = _oblique_window(late.x, late.helium, front)
     return (; means..., profiles = (; means.profiles..., protons, helium))
 end
+_oblique_reference(percent, directory) =
+    _oblique_published_means(_preisser_shock(percent, _OBLIQUE_TIMES, directory))
 
 """
     _oblique_campaign(id, artifact_dir; runs, published, reference, progress)

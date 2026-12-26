@@ -26,7 +26,22 @@ synthetic(; changes...) = _oblique_means([snapshot(t; changes...) for t in _OBLI
     (; B, helium) = means.profiles
     @test _oblique_difference(:B, B .+ 0.2, B) ≈ 0.1 rtol = 1e-12
     @test _oblique_difference(:helium, helium .+ maximum(helium) / 10, helium) ≈ 0.1 rtol = 1e-12
+    @test_throws "reference scale" _oblique_difference(:B, B, reverse(B))
+    @test_throws "reference scale" _oblique_difference(:helium, helium, zero(helium))
+    @test_throws DimensionMismatch _oblique_difference(:B, B[1:1], B)
     @test_throws "leaves the box" synthetic(; speed = 1.9)
+end
+
+@testset "One late density profile has its own front and no inferred speed" begin
+    history = [snapshot(t) for t in _OBLIQUE_TIMES]
+    late = snapshot(45.0)
+    @test_throws "distinct times" _oblique_means([late])
+    @test_throws "distinct times" _oblique_means([late, late])
+    @test_throws "field compression" _oblique_front((; late..., B = ones(length(NODES))))
+    result = _oblique_published_means((; history, late))
+    @test result.speed == synthetic().speed
+    @test result.profiles.protons[[1, end]] == [6, 2]
+    @test result.profiles.helium[[1, end]] == [0.03, 0.01]
 end
 
 @testset "Only the published files are read" begin

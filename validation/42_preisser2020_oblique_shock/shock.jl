@@ -8,7 +8,7 @@ using HybridPlasmaPIC, Random
 const _OBLIQUE_SHOCK = (
     angle = 65.0,
     drift = 3.3,
-    # Both species have β = 0.5 at the density one, and so have the electrons.
+    # At unit density β = 2mσ² gives 0.5 for protons and 2 for He++ at equal velocity spread.
     proton_spread = 0.5,
     # Measured in the published velocity distributions of the inflow.
     helium_spread = 0.5,
@@ -109,7 +109,9 @@ end
 # Where |B|, seen from the inflow, first reaches the middle between the inflow and the peak.
 function _oblique_front((; time, x, B))
     interior = findall(>(5), x)
-    middle = (1 + maximum(@view B[interior])) / 2
+    peak = maximum(@view B[interior])
+    isfinite(peak) && peak > 1 || error("no finite field compression at the time $time")
+    middle = (1 + peak) / 2
     i = findlast(>=(middle), B)
     i == length(x) && error("the field at the inflow boundary is compressed at the time $time")
     return x[i] + (B[i] - middle) / (B[i] - B[i+1]) * (x[i+1] - x[i])
@@ -125,11 +127,15 @@ function _oblique_window(x, values, front)
 end
 
 # The speed of the front, the mean field well behind it, and mean profiles in its frame.
-function _oblique_means(history, names = keys(first(history))[3:end])
+function _oblique_means(history)
+    length(history) >= 2 || error("front speed requires at least two distinct times")
+    names = keys(first(history))[3:end]
     times, fronts = [s.time for s in history], _oblique_front.(history)
     mean(v) = sum(v) / length(v)
     dt = times .- mean(times)
-    speed = sum(dt .* fronts) / sum(abs2, dt)
+    span = sum(abs2, dt)
+    isfinite(span) && span > 0 || error("front speed requires at least two distinct times")
+    speed = sum(dt .* fronts) / span
     scatter = sqrt(mean(abs2.(fronts .- mean(fronts) .- speed .* dt)))
     profiles = map(NamedTuple{Tuple(names)}(names)) do name
         mean([_oblique_window(s.x, s[name], front) for (s, front) in zip(history, fronts)])
