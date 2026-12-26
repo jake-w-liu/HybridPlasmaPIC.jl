@@ -236,6 +236,35 @@ species, including zero-weight markers, and check weights and tags by ID.
 The electrostatic test also computes the seed of a stock generator from the
 saved files.
 
+### All six channels of a three-species plasma
+
+The [channel test](../test/support/pencil_collision_channels.jl) isolates
+each self and cross channel of the carried electrostatic split on CPU ranks.
+Four cells each hold two positive-weight markers and a zero-weight spectator
+per species. The three pairs travel along different axes. Their opposite
+displacements leave the initial CIC charge cancellation intact for one drift,
+so the first two electric kicks vanish.
+
+The test uses each global cell's Philox draws to predict its partners and
+deflection cosines. It checks momentum and energy per pair and requires
+spectators and inactive species to retain their velocities. A second case
+enables all six channels and saves the first step on two ranks. The readers
+check that step and the next against a serial replay in ID order. Half the
+reader ranks own no markers.
+
+Run [the driver](../benchmark/pencil_collision_channels.jl) on one host.
+
+```sh
+gh workflow run benchmarks.yml --ref main -f ranks=8 \
+    -f scripts='["pencil_collision_channels.jl"]'
+```
+
+Check the script exit status and the rows for 2, 4 and 8 ranks. In channel
+order (11, 12, 13, 22, 23, 33), `counts` must be (4, 8, 8, 4, 8, 4).
+`worst` is the largest absolute defect in any momentum component, twice
+the kinetic energy or the deflection cosine, bounded by `64eps(Float64)`
+in these units. The restored run must reach `continued_step = 2`.
+
 ### Unequal-weight statistics on actual ranks
 
 The [two-beam test](../test/mpi/pencil_collision_statistics.jl) starts 4096
