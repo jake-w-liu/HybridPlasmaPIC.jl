@@ -19,15 +19,15 @@ function _ch_fft_scale(st, fields, gain = st.g.gain)
     return _CH.SpectralOperators._fft_input_scale(magnitude, safe)
 end
 
-function _ch_forward!(st, field, scale)
-    _ch_launch!(st, "Fourier input", _ch_fft_copy!, st.g.n[1], st.fourier.input, field, scale)
+function _ch_forward!(st, field, scale, launch! = _ch_launch!)
+    launch!(st, "Fourier input", _ch_fft_copy!, st.g.n[1], st.fourier.input, field, scale)
     LinearAlgebra.mul!(st.fourier.input, st.fourier.forward, st.fourier.input)
     return nothing
 end
 
-function _ch_inverse_store!(st, out, scale)
+function _ch_inverse_store!(st, out, scale, launch! = _ch_launch!)
     LinearAlgebra.mul!(st.fourier.accumulator, st.fourier.inverse, st.fourier.accumulator)
-    _ch_launch!(
+    launch!(
         st,
         "Fourier inverse/store",
         _ch_fft_store!,
@@ -40,10 +40,15 @@ function _ch_inverse_store!(st, out, scale)
     return nothing
 end
 
+# The Fourier pipeline reads and writes fixed-size scratch, even on a
+# nonfinite intermediate. The first error stays latched across the native
+# transforms until the complete derivative has been checked. All calls
+# consuming a derivative still see the error before using its result.
 function _ch_gradient!(st, out, field)
     scale = _ch_fft_scale(st, (field,))
-    _ch_forward!(st, field, scale)
-    _ch_launch!(
+    fill!(st.status, Int64(0))
+    _ch_forward!(st, field, scale, _ch_enqueue!)
+    _ch_enqueue!(
         st,
         "Fourier gradient mode",
         _ch_fft_mode!,
@@ -54,14 +59,16 @@ function _ch_gradient!(st, out, field)
         1.0,
         false,
     )
-    _ch_inverse_store!(st, out, scale)
+    _ch_inverse_store!(st, out, scale, _ch_enqueue!)
+    _ch_status!(st.status, st.stream, "Fourier gradient")
     return nothing
 end
 
 function _ch_laplacian!(st, out, field, full::_CHF)
     scale = _ch_fft_scale(st, (field,), st.g.laplace_gain)
-    _ch_forward!(st, field, scale)
-    _ch_launch!(
+    fill!(st.status, Int64(0))
+    _ch_forward!(st, field, scale, _ch_enqueue!)
+    _ch_enqueue!(
         st,
         "Fourier current Laplacian mode",
         _ch_fft_laplacian_modes!,
@@ -70,13 +77,15 @@ function _ch_laplacian!(st, out, field, full::_CHF)
         st.fourier.input,
         full,
     )
-    _ch_inverse_store!(st, out, scale)
+    _ch_inverse_store!(st, out, scale, _ch_enqueue!)
+    _ch_status!(st.status, st.stream, "Fourier laplacian")
     return nothing
 end
 
 function _ch_curl!(st, out, field)
     # Release0.1.8 intentionally includes inactive A1 in the common scale.
     scale = _ch_fft_scale(st, field)
+    fill!(st.status, Int64(0))
     terms = _CH.SpectralOperators._d1_curl_terms()
     for c = 1:3
         if isempty(terms[c])
@@ -86,8 +95,8 @@ function _ch_curl!(st, out, field)
             for term in terms[c]
                 term.axis == 1 ||
                     throw(ArgumentError("CUDA hybrid requires canonical D1 curl geometry"))
-                _ch_forward!(st, field[term.input], scale)
-                _ch_launch!(
+                _ch_forward!(st, field[term.input], scale, _ch_enqueue!)
+                _ch_enqueue!(
                     st,
                     "Fourier curl mode",
                     _ch_fft_mode!,
@@ -99,8 +108,9 @@ function _ch_curl!(st, out, field)
                     true,
                 )
             end
-            _ch_inverse_store!(st, out[c], scale)
+            _ch_inverse_store!(st, out[c], scale, _ch_enqueue!)
         end
     end
+    _ch_status!(st.status, st.stream, "Fourier curl")
     return nothing
 end

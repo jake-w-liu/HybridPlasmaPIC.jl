@@ -28,6 +28,9 @@ function _CH.cuda_hybrid_stepper(
     pe = nothing,
     heat_operator = nothing,
 )
+    if length(n) != 1 || shape isa Union{_CH.NGP,_CH.PCS} || (!isempty(L) && first(L) isa Float32)
+        return _cx_stepper(n, L, model, species; dt, NB, shape, B, pe, heat_operator)
+    end
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA hybrid requires one integer grid count and Float64 length"))
@@ -164,11 +167,6 @@ end
 _CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model::_CHModel, ps::_CHParticle; kwargs...) =
     _CH.cuda_hybrid_stepper(n, L, model, _CHParticle[ps]; kwargs...)
 
-function _ch_copy_fields!(destination, source)
-    foreach(copyto!, _ch_field_arrays(destination), _ch_field_arrays(source))
-    return nothing
-end
-
 function _ch_gather_fields!(st, w, x, E, B)
     n = length(x)
     geometry = (st.g.L[1], st.g.dx[1], st.g.n[1], st.shape)
@@ -179,7 +177,8 @@ end
 
 function _ch_scales(st, w, v, coefficient, mode)
     n = length(v[1])
-    n == 0 && return (0.0, 0.0, 0.0, Inf)
+    n == 0 &&
+        return (zero(coefficient), zero(coefficient), zero(coefficient), oftype(coefficient, Inf))
     _ch_launch!(st, "motion scales", _ch_scales!, n, w.scales, v, w.Ep, w.Bp, coefficient, mode)
     return (maximum(w.scales[1]), maximum(w.scales[2]), maximum(w.scales[3]), minimum(w.scales[4]))
 end
@@ -189,8 +188,18 @@ function _ch_euler_stage!(st, w, out, v, factor, mode, h)
     half = h / 2
     hq = half * factor.qm
     scales = _ch_scales(st, w, v, hq, Val(:euler))
-    _CH._euler_batch_certificate(half, factor, hq, scales...) ||
-        throw(ArgumentError("CUDA hybrid Euler stage needs unavailable native completion"))
+    _CH._euler_batch_certificate(half, factor, hq, scales...) || _ch_launch!(
+        st,
+        "per-particle Euler certificate",
+        _ch_verify_motion!,
+        length(v[1]),
+        v,
+        w.Ep,
+        w.Bp,
+        factor,
+        half,
+        mode,
+    )
     _ch_launch!(st, "Euler half-kick", _ch_euler!, length(v[1]), out, v, w.Ep, w.Bp, hq, mode)
     return nothing
 end
@@ -388,13 +397,13 @@ function _ch_advance_B!(st, B, h)
     half, whole, finish = _CH._RK4Affine(hb, 2), _CH._RK4Affine(hb, 1), _CH._RK4Affine(hb, 6)
     for _ = 1:st.NB
         _ch_rhs!(st, w.rates[1], B)
-        _ch_launch!(st, "RK4 stage2", _ch_affine!, st.g.n[1], w.trial, B, (w.rates[1],), half)
+        _ch_launch!(st, "RK4 stage2", _ch_affine!, length(B[1]), w.trial, B, (w.rates[1],), half)
         _ch_rhs!(st, w.rates[2], w.trial)
-        _ch_launch!(st, "RK4 stage3", _ch_affine!, st.g.n[1], w.trial, B, (w.rates[2],), half)
+        _ch_launch!(st, "RK4 stage3", _ch_affine!, length(B[1]), w.trial, B, (w.rates[2],), half)
         _ch_rhs!(st, w.rates[3], w.trial)
-        _ch_launch!(st, "RK4 stage4", _ch_affine!, st.g.n[1], w.trial, B, (w.rates[3],), whole)
+        _ch_launch!(st, "RK4 stage4", _ch_affine!, length(B[1]), w.trial, B, (w.rates[3],), whole)
         _ch_rhs!(st, w.rates[4], w.trial)
-        _ch_launch!(st, "RK4 finish", _ch_affine!, st.g.n[1], B, B, w.rates, finish)
+        _ch_launch!(st, "RK4 finish", _ch_affine!, length(B[1]), B, B, w.rates, finish)
     end
     return nothing
 end
@@ -540,19 +549,22 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
             _ch_zero(h) && return nothing
             time, count = _CH._validated_step_clock(st.time, st.step, h)
             kick = _ch_kick_interval(st.primed, st.last_dt, h)
-            _ch_copy_fields!(st.candidate, st.fields)
+            # The endpoint kernels overwrite all other fields. Only B and
+            # live pressure are initial data for the field solve.
+            foreach(copyto!, st.candidate.B, st.fields.B)
+            st.thermal === nothing || copyto!(st.candidate.pe, st.fields.pe)
             lap = _ch_current_laplacian!(st, st.fields.J)
             for (s, ps) in enumerate(species)
                 electric = _ch_ion_electric!(st, st.fields, lap, s)
                 w = st.motion[s]
-                foreach(copyto!, w.x, ps.x)
-                foreach(copyto!, w.v, ps.v)
+                isempty(ps.weight) && continue
                 _ch_gather_fields!(st, w, ps.x[1], electric, st.fields.B)
-                st.primed || _ch_euler_stage!(st, w, w.v, w.v, st.factors[s], Val(:prime), h)
+                st.primed || _ch_euler_stage!(st, w, w.v, ps.v, st.factors[s], Val(:prime), h)
+                opening = st.primed ? ps.v : w.v
                 hk = st.factors[s].qm * kick / 2
-                scales = _ch_scales(st, w, w.v, hk, Val(:boris))
+                scales = _ch_scales(st, w, opening, hk, Val(:boris))
                 admitted, vbound =
-                    _CH._boris_batch_admission(hk, st.factors[s], kick, scales...)
+                    _ch_boris_admission(st, w, opening, hk, st.factors[s], kick, scales)
                 xmax = isempty(ps.x[1]) ? 0.0 : maximum(abs, ps.x[1])
                 admitted && _CH._coordinate_batch_certified(xmax, h, vbound) || throw(
                     ArgumentError("CUDA hybrid Boris/drift needs unavailable native completion"),
@@ -566,7 +578,7 @@ function _CH.step!(st::_ResidentCUDAHybrid, species::AbstractVector = st.species
                     w.v,
                     w.xmid[1],
                     ps.x[1],
-                    w.v,
+                    opening,
                     w.Ep,
                     w.Bp,
                     st.factors[s].qm,

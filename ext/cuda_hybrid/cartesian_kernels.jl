@@ -1,0 +1,200 @@
+# Tensor-product particle coupling. Use the same chart for scatter and gather,
+# including ties at half nodes and multiple visits on a two-cell periodic axis.
+@inline _ch_bits(x::Float32) = reinterpret(UInt32, x) & 0x7fffffff
+@inline _ch_supported(x::Float32) = _ch_bits(x) == 0 || 0x00800000 <= _ch_bits(x) < 0x7f800000
+
+@inline _cx_weights(::_CH.NGP, s, a, r) = (a + Int(r >= oftype(r, 0.5)), (one(s),))
+@inline _cx_weights(::_CH.CIC, s, a, r) = (a, _CH._cic_weights(s, a, _CUDARNOps()))
+@inline function _cx_weights(::_CH.TSC, s, a, r)
+    half = oftype(r, 0.5)
+    center = a + Int(r > half || (r == half && isodd(a)))
+    return (center - 1, _CH._tsc_weights(s, center, _CUDARNOps()))
+end
+@inline function _cx_weights(::_CH.PCS, s::T, a, r) where {T}
+    l = CUDA.sub_rn(one(T), r)
+    return (a - 1, (l^3 / T(6), _CH._pcs_inner(r), _CH._pcs_inner(l), r^3 / T(6)))
+end
+
+@inline function _cx_stencil(status, shape, x::NTuple{D}, p, dx, n) where {D}
+    return ntuple(Val(D)) do d
+        # All public positions and new drift coordinates have passed [0,L).
+        s = CUDA.div_rn(@inbounds(x[d][p]), dx[d])
+        a = floor(s)
+        if !(isfinite(s) && 0 <= a <= n[d])
+            _ch_flag!(status, 3, p, d)
+            s = a = zero(s)
+        end
+        _cx_weights(shape, s, unsafe_trunc(Int, a), CUDA.sub_rn(s, a))
+    end
+end
+
+function _cx_particles!(status, x, v, weight, L, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            for d in eachindex(x)
+                _ch_supported(x[d][p]) && 0 <= x[d][p] < L[d] || _ch_flag!(status, 1, p, d)
+            end
+            for c = 1:3
+                _ch_supported(v[c][p]) || _ch_flag!(status, 1, p, 3 + c)
+            end
+            _ch_supported(weight[p]) && weight[p] >= 0 || _ch_flag!(status, 1, p, 7)
+        end
+    end
+    return nothing
+end
+
+function _cx_gather!(status, out, field, x::NTuple{D}, dx, n, shape, count) where {D}
+    p = _ch_index()
+    if p <= count
+        # Use the same represented weights and wide products as scatter. A
+        # tensor weight below Float32 range can still give a normal force.
+        st = map(_cx_stencil(status, shape, x, p, dx, n)) do (base, weights)
+            (base, map(Float64, weights))
+        end
+        stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
+        result = _CH._gather_vector_stencil(
+            st,
+            n,
+            stamp,
+            Float64,
+            Val(:periodic),
+            Val(false),
+            _CUDARNOps(),
+        ) do idx
+            @inbounds map(Float64, (field[1][idx...], field[2][idx...], field[3][idx...]))
+        end
+        @inbounds for c = 1:3
+            value = eltype(out[c])(result[c])
+            if !_ch_supported(value) || (!iszero(result[c]) && iszero(value))
+                _ch_flag!(status, 3, p, c)
+            end
+            out[c][p] = value
+        end
+    end
+    return nothing
+end
+
+# On Float32 grids even three perfectly ordinary seam coordinates can
+# produce a tensor-product PCS tail below the native atomic range. Every
+# product of up to five finite Float32 factors fits the exponent range of
+# Float64, including three smallest subnormals and weight times velocity.
+@inline function _cx_moments(status, st, p, weight, v, ::Type{Float32})
+    @inbounds begin
+        w = Float64(weight[p])
+        return (w, ntuple(c -> CUDA.mul_rn(w, Float64(v[c][p])), 3)...), true
+    end
+end
+@inline _cx_moments(status, st, p, weight, v, ::Type{Float64}) =
+    _ch_particle_moments(status, st, p, weight, v)
+
+function _cx_accumulate32!(status, out, raw, q, volume, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds for k = 1:4
+            value = CUDA.div_rn(raw[k][i], Float64(volume))
+            normalized = Float32(value)
+            part = _CH._charge_moment_parts(out[k][i], q, normalized, _CUDARNOps())
+            if !_ch_supported(normalized) ||
+               (!iszero(value) && iszero(normalized)) ||
+               _CH._deposition_product_lost(q, normalized, part.increment) ||
+               !_ch_supported(part.value)
+                _ch_flag!(status, 5, i, k)
+            end
+            out[k][i] = part.value
+        end
+    end
+    return nothing
+end
+
+function _cx_deposit!(status, raw, x::NTuple{D}, v, weight, dx, n, shape, count) where {D}
+    p = _ch_index()
+    if p <= count
+        st = _cx_stencil(status, shape, x, p, dx, n)
+        ops = _CUDARNOps()
+        moments, valid = _cx_moments(status, st, p, weight, v, eltype(weight))
+        valid || return nothing
+        stamp = CartesianIndices(ntuple(d -> length(st[d][2]), Val(D)))
+        @inbounds for cell in stamp
+            o = Tuple(cell)
+            sfactors = ntuple(d -> Float64(st[d][2][o[d]]), Val(D))
+            all(_CH._deposition_exact_operand, sfactors) || _ch_flag!(status, 5, p, 0)
+            idx = _CH._stencil_node_index(st, n, o, Val(:periodic))
+            node = LinearIndices(n)[idx...]
+            for k = 1:4
+                value = _CH._moment_stencil_value(moments[k], sfactors, ops)
+                CUDA.atomic_add!(pointer(raw[k], node), value)
+            end
+        end
+    end
+    return nothing
+end
+
+function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, count)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            value = first(
+                _CH._boris_kick_parts(
+                    v[1][p],
+                    v[2][p],
+                    v[3][p],
+                    E[1][p],
+                    E[2][p],
+                    E[3][p],
+                    B[1][p],
+                    B[2][p],
+                    B[3][p],
+                    qm,
+                    kick,
+                    _CUDARNOps(),
+                ),
+            )
+            for c = 1:3
+                _ch_supported(value[c]) || _ch_flag!(status, 4, p, c)
+                vnew[c][p] = value[c]
+            end
+            for d in eachindex(x)
+                for (out, interval) in ((xmid, h / 2), (xnew, h))
+                    position =
+                        _CH._particle_coordinate_native(x[d][p], value[d], interval, _CUDARNOps())
+                    if !isfinite(position)
+                        _ch_flag!(status, 4, p, 3 + d)
+                        return nothing
+                    end
+                    z = _CH._periodic_coordinate(position, zero(h), L[d], L[d])
+                    _ch_supported(z) && 0 <= z < L[d] || _ch_flag!(status, 4, p, 3 + d)
+                    out[d][p] = z
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+# Keep each transformed component until all the curls using it have been
+# formed. An inactive dimension contributes zero, as does an even Nyquist.
+@inline function _cx_derivative(ik, I, d, value)
+    d > length(ik) && return zero(value)
+    @inbounds return _CH.SpectralOperators._ik_store_value(value, ik[d][I[d]])
+end
+
+function _cx_mode!(status, out, inputs, ik, component, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            I = CartesianIndices(size(out))[i]
+            if length(inputs) == 1
+                value = _cx_derivative(ik, I, component, inputs[1][i])
+            else
+                a = component == 3 ? 1 : component + 1
+                b = a == 3 ? 1 : a + 1
+                value =
+                    _cx_derivative(ik, I, a, inputs[b][i]) - _cx_derivative(ik, I, b, inputs[a][i])
+            end
+            isfinite(value) || _ch_flag!(status, 8, i, component)
+            out[i] = value
+        end
+    end
+    return nothing
+end

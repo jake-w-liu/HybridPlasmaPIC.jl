@@ -1,0 +1,151 @@
+# Tensor coupling against a sum over periodic images of an infinite spline.
+using HybridPlasmaPIC, Test
+import CUDA
+CUDA.functional() || error("This test needs an NVIDIA GPU")
+CUDA.allowscalar(false)
+const K = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+dev(a::Array{T,D}) where {T,D} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(a)
+
+function image_weight(shape, x, j, n)
+    shape isa NGP && return Float64(mod(floor(Int, x) + (x - floor(x) >= 0.5), n) == j)
+    return sum(-1:1) do turn
+        r = abs(x - j - turn * n)
+        shape isa CIC && return max(0.0, 1 - r)
+        shape isa TSC && return r <= 0.5 ? 0.75 - r * r : max(0, 1.5 - r)^2 / 2
+        return r <= 1 ? 2 / 3 - r * r + r^3 / 2 : max(0, 2 - r)^3 / 6
+    end
+end
+
+function tensors(T, shape, k)
+    n = (5, 2, 3)
+    axes = ntuple(3) do d
+        values =
+            T[0, prevfloat(T(0.5)), 0.5, nextfloat(T(0.5)), n[d]-0.5, prevfloat(T(n[d])), 0.125]
+        T[values[mod1(i * d, 7)] for i = 1:k]
+    end
+    v = ntuple(c -> T[(mod(i + c, 11) - 5) / 8 for i = 1:k], 3)
+    weights = T[mod(i, 9) / 8 for i = 1:k]
+    field = ntuple(c -> [T((I[1] + c * I[2] - I[3]) / 8) for I in CartesianIndices(n)], 3)
+    ref = ntuple(_ -> zeros(Float64, n), 4)
+    expected = ntuple(_ -> zeros(Float64, k), 3)
+    for p = 1:k, I in CartesianIndices(n)
+        w = prod(d -> image_weight(shape, Float64(axes[d][p]), I[d] - 1, n[d]), 1:3)
+        ref[1][I] += w * weights[p]
+        for c = 1:3
+            expected[c][p] += w * field[c][I]
+            ref[c+1][I] += w * weights[p] * v[c][p]
+        end
+    end
+    dx = ntuple(_ -> one(T), 3)
+    x = map(dev, axes)
+    gathered = ntuple(_ -> dev(zeros(T, k)), 3)
+    raw = ntuple(_ -> dev(zeros(Float64, n)), 4)
+    status = dev(zeros(Int64, 3))
+    # Include an extra thread block when k is exactly a multiple of the block size.
+    blocks = div(k, 256) + 1
+    CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._cx_gather!(
+        status,
+        gathered,
+        map(dev, field),
+        x,
+        dx,
+        n,
+        shape,
+        k,
+    )
+    CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._cx_deposit!(
+        status,
+        raw,
+        x,
+        map(dev, v),
+        dev(weights),
+        dx,
+        n,
+        shape,
+        k,
+    )
+    @test all(iszero, Array(status))
+    samples = map(Array, gathered)
+    cells = map(Array, raw)
+    for c = 1:3
+        @test maximum(abs, samples[c] .- expected[c]; init = 0.0) <= 32eps(T)
+        work = sum(Float64.(weights) .* v[c] .* samples[c])
+        @test abs(work - sum(cells[c+1] .* field[c])) <= 64eps(T) * max(1, sum(weights))
+    end
+    for c = 1:4
+        @test maximum(abs, cells[c] .- ref[c]) <= 64eps(T) * max(1, maximum(abs, ref[c]))
+    end
+    @test abs(sum(cells[1]) - sum(Float64.(weights))) <= 32eps(T) * max(1, sum(weights))
+end
+
+@testset "Spline support and work $T $shape" for T in (Float32, Float64),
+    shape in (NGP(), CIC(), TSC(), PCS())
+
+    for k in (0, 1, 255, 256, 257, 511, 512, 513)
+        tensors(T, shape, k)
+    end
+end
+
+@testset "Float32 PCS corner work and final gather range" begin
+    # Only the uppermost corner of the tensor support has a field. Each
+    # weight is normal but their product rounds to zero in Float32.
+    n = (5, 5, 5)
+    dx = (1.0f0, 1.0f0, 1.0f0)
+    offset = Float32(2.0^-16)
+    tail = (Float64(offset)^3 / 6)^3
+    @test iszero(Float32(tail))
+    x = ntuple(_ -> dev([offset]), 3)
+    v = ntuple(_ -> dev(Float32[1]), 3)
+    weight = Float32(2.0^60)
+    raw = ntuple(_ -> dev(zeros(Float64, n)), 4)
+    status = dev(zeros(Int64, 3))
+    CUDA.@cuda fastmath = false threads = 256 K._cx_deposit!(
+        status,
+        raw,
+        x,
+        v,
+        dev([weight]),
+        dx,
+        n,
+        PCS(),
+        1,
+    )
+    @test all(iszero, Array(status))
+    momentum = Array(raw[2])[3, 3, 3]
+    @test momentum ≈ weight * tail rtol = 4eps(Float32)
+    out = ntuple(_ -> dev(zeros(Float32, 1)), 3)
+    field = ntuple(_ -> zeros(Float32, n), 3)
+    for strength in Float32[1, 2.0^12, 2.0^92, -2.0^92, 0]
+        field[1][3, 3, 3] = strength
+        fill!(status, 0)
+        CUDA.@cuda fastmath = false threads = 256 K._cx_gather!(
+            status,
+            out,
+            map(dev, field),
+            x,
+            dx,
+            n,
+            PCS(),
+            1,
+        )
+        expected = strength * tail
+        if 0 < abs(expected) < floatmin(Float32)
+            @test Array(status) == [3, 1, 1]
+        else
+            @test all(iszero, Array(status))
+            gathered = only(Array(out[1]))
+            @test gathered ≈ expected rtol = 4eps(Float32)
+            @test weight * gathered ≈ momentum * strength rtol = eps(Float32)
+        end
+    end
+end
+
+@testset "Independent CUDA storage roles" begin
+    distinct = Any[dev(zeros(Float64, 0)) for _ = 1:32]
+    @test isnothing(K._ch_independent(distinct))
+    @test_throws ArgumentError K._ch_independent([distinct; Any[distinct[1]]])
+    owner = dev(zeros(Float32, 64))
+    @test_throws ArgumentError K._ch_independent((owner, reinterpret(UInt32, owner)))
+    @test_throws ArgumentError K._ch_independent((owner, view(owner, 2:15)))
+    @test_throws ArgumentError K._ch_independent((view(owner, 1:20), view(owner, 21:40)))
+end

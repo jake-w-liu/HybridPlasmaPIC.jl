@@ -363,7 +363,7 @@ end
 "Save the complete detached CUDA physical state at an initialized ready boundary."
 function _CH.save_checkpoint(
     path::AbstractString,
-    st::_ResidentCUDAHybrid,
+    st::_CH.CUDAHybridStepper,
     species::AbstractVector = st.species,
 )
     _ch_acquire(st)
@@ -375,11 +375,11 @@ function _CH.save_checkpoint(
 end
 
 "Restore the CUDA phase after the constitutive and replay checks required by its policy."
-function _CH.load_checkpoint!(st::_ResidentCUDAHybrid, path::AbstractString)
+function _CH.load_checkpoint!(st::_CH.CUDAHybridStepper, path::AbstractString)
     return _CH.load_checkpoint!(st, st.species, path)
 end
 function _CH.load_checkpoint!(
-    st::_ResidentCUDAHybrid,
+    st::_CH.CUDAHybridStepper,
     species::AbstractVector,
     path::AbstractString,
 )
@@ -394,7 +394,7 @@ end
 "Archive the same complete CUDA payload through the canonical checksummed run container."
 function _CH.archive_run(
     path::AbstractString,
-    st::_ResidentCUDAHybrid,
+    st::_CH.CUDAHybridStepper,
     species::AbstractVector = st.species;
     kwargs...,
 )
@@ -407,10 +407,10 @@ function _CH.archive_run(
 end
 
 "Verify the run checksum and continue through the same complete CUDA restore owner."
-function _CH.load_archive!(st::_ResidentCUDAHybrid, path::AbstractString)
+function _CH.load_archive!(st::_CH.CUDAHybridStepper, path::AbstractString)
     return _CH.load_archive!(st, st.species, path)
 end
-function _CH.load_archive!(st::_ResidentCUDAHybrid, species::AbstractVector, path::AbstractString)
+function _CH.load_archive!(st::_CH.CUDAHybridStepper, species::AbstractVector, path::AbstractString)
     _ch_acquire(st)
     try
         loaded = _CH.load_run(path)

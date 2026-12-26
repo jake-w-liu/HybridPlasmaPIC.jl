@@ -1,9 +1,11 @@
 """
     CUDAHybridStepper <: AbstractIntegrator
 
-Backend-free dispatch boundary for the optional resident CUDA D1/3V hybrid.
+Backend-free dispatch boundary for the optional resident CUDA periodic hybrid.
 Construct it with `cuda_hybrid_stepper` after importing CUDA. The extension owns
-the concrete storage, kernels and plans; ordinary `HybridStepper` is unchanged.
+the concrete storage, kernels and plans. Ideal isothermal D1–3/3V accepts
+Float32 and Float64 device particles with NGP, CIC, TSC or PCS. Additional
+closure families use the specialized D1 Float64 CIC/TSC implementation.
 """
 abstract type CUDAHybridStepper <: AbstractIntegrator end
 

@@ -1,7 +1,9 @@
 # Resident CUDA hybrid
 
-`cuda_hybrid_stepper` builds a periodic, single-NVIDIA-device, D1/3V Float64
-hybrid solver whose particles and fields stay resident on the GPU. Ions keep
+`cuda_hybrid_stepper` keeps particles and fields resident on one NVIDIA GPU.
+The [Cartesian path](CUDA_CARTESIAN_HYBRID.md) supports periodic ideal
+isothermal D1–3, Float32 and Float64 and all four particle shapes.
+This page describes the specialized D1/3V Float64 CIC and TSC path. Ions keep
 all three velocity components. Massless electrons use an isothermal or
 quadratic polytropic pressure in the quasineutral Ohm closure. The ideal solver
 also supports [live field-aligned electron heat transport](CUDA_HYBRID_THERMAL_TRANSPORT.md)
@@ -229,9 +231,10 @@ destination. Exact Ohm replay requires matching native FFT and arithmetic
 results. This family accepts its own CUDA payloads.
 
 Init and step do no full host transfer; small scalar status transfers
-synchronize the device. Not supported: D2/3, Float32, other shapes or
-closures, per-step `NB`, sources or collisions, relativistic/ES/EM models,
-walls and multi-GPU.
+synchronize the device. The [CUPTI comparison](CUDA_HYBRID_COST.md)
+reports the actual copies. This solver requires fixed `NB`, periodic
+boundaries and nonrelativistic collisionless ions. Use the model-specific
+entry points for ES, EM, walls and distributed electrostatics.
 
 ## Tests
 

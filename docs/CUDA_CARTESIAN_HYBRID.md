@@ -1,0 +1,138 @@
+# Periodic CUDA hybrid on Cartesian grids
+
+## Model
+
+`cuda_hybrid_stepper` accepts one, two or three periodic axes. The
+isothermal, ideal path uses three velocity components and Float32 or
+Float64 positions, velocities, weights, fields and cuFFT data. Select
+`NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
+Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md),
+its additional closures and its existing restart formats.
+
+For species with positive charges and masses, divide the deposited
+number and velocity moments by the full Cartesian cell volume. Sum
+with the ion charges to obtain density n and flux n u. The model uses
+
+```text
+p = Te n                  J = curl B
+E = -u × B + (J × B - grad p) / n
+dB/dt = -curl E           dv/dt = (q/m) (E + v × B)
+```
+
+Every active derivative uses the spectral odd symbol, including zero
+on an even Nyquist plane. An inactive derivative vanishes. The curl
+keeps the transformed components until all three outputs have been
+formed. In D1, Bx must be constant. In higher dimensions supply a
+solenoidal initial field. The solver does not clean an inconsistent
+initial B. Check it with `cuda_hybrid_host_diagnostics`.
+
+## Example
+
+```julia
+using HybridPlasmaPIC
+import CUDA
+CUDA.allowscalar(false)
+dev(a::Array{T,D}) where {T,D} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(a)
+n = (16, 8)
+L = Float32.(n)
+p = ParticleSet{2,Float32}(prod(n))
+for (j,I) in enumerate(CartesianIndices(n)), d in 1:2
+    p.x[d][j] = I[d] - 0.75f0
+end
+p.v[1] .= 1f0 / 32
+ions = ParticleSet{2,Float32}(map(dev,p.x), map(dev,p.v), dev(p.weight),
+    dev(p.id), dev(p.tag), p.q, p.m)
+model = HybridModel(IsothermalElectrons(1f0 / 16))
+B = (dev(fill(0.5f0,n)), dev(zeros(Float32,n)), dev(zeros(Float32,n)))
+st = cuda_hybrid_stepper(n,L,model,ions; shape=PCS(), dt=1f0/128, B)
+init!(st)
+step!(st)
+step!(st; dt=1f0/256)
+report = cuda_hybrid_host_diagnostics(st)
+```
+
+The species objects stay bound. Reacquire particle and field arrays
+after a successful operation. Empty populations may accompany loaded
+ones. The grid needs at least two cells on every axis and a density
+at or above the positive floor at every node. Use ordinary, disjoint
+CUDA DeviceMemory arrays on the same device and context. A positive
+step primes a physical velocity if necessary, applies the Boris kick
+over half the previous plus half the new interval and drifts over
+the new interval. Frozen midpoint moments drive the RK4 magnetic
+substeps. A predicted endpoint velocity supplies the carried fields.
+The particles keep the half-step velocity.
+
+An exponent spread that defeats the batch accuracy test triggers a
+device check of each kick using the scalar first-order error estimate.
+The kick must reproduce the native values and pass the same error
+budget. Unresolved rows reject the candidate. The Float32 scatter
+uses Float64 products and atomics before cell-volume normalization.
+The gather also accumulates the Float32 stencil in Float64, then checks
+its final conversion. This preserves the small tensor-product tails near
+periodic corners even when their product alone would underflow.
+The moments return to Float32 before charge accumulation. Atomic
+addition order can vary between runs. Subnormal physical outputs
+and lost contributions detected by the range checks reject the
+candidate. There is no CPU particle or field solve during a step.
+
+## Restart and numerical checks
+
+Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1.
+They bind geometry, species parameters and order, shape, temperature,
+density floor, default interval, subcycle count, previous interval
+and velocity phase. On restore the device rebuilds the pressure,
+reciprocal density, derivatives, current and electric field from the
+saved predictor moments and B. Bitwise agreement is required before
+publication. An incompatible cuFFT result can therefore preclude
+migration. Different marker counts in the destination are supported.
+The saved moments are part of the state. Atomic history and the
+previous orbit are not reconstructed.
+
+The [trajectory suite](../test/device/cuda_cartesian.jl) compares
+two unequal steps and continuation with a serial Fourier solver.
+The absolute component limits are 2 × 10⁻¹⁰ for Float64 and 64
+machine epsilons for Float32. A separate single-mode test checks
+all curl signs and Hall terms. [Spline tests](../test/device/cuda_primitives.jl)
+sum periodic images independently and check the scatter and gather
+work identity on a two-cell axis, ties, seams and CUDA block edges.
+
+Two oppositely directed ion beams on every node keep zero net
+current in a constant unit axial field. For a positive beam starting
+at unit y velocity the exact transverse velocity is (cos t, −sin t).
+At output time 1 the comparison uses t = 1 − h/2. The measured
+maximum velocity errors on CUDA.jl 6.4.1 were
+
+| Precision | h = 1/4 | h = 1/8 | h = 1/16 | Orders |
+| --- | ---: | ---: | ---: | --- |
+| Float32 | 0.00900595 | 0.00230064 | 0.000581084 | 1.969, 1.985 |
+| Float64 | 0.00900595 | 0.00230072 | 0.000581101 | 1.969, 1.985 |
+
+This isolates temporal centering.
+
+## Coupled ion and whistler dispersion
+
+The [cold-wave driver](../benchmark/cuda_hybrid_wave.jl) loads one
+marker per node with unit charge, mass and number density, zero
+temperature and a unit axial field. A circular wave has transverse
+field b = By + i Bz and velocity u = uy + i uz. With phase kx + ωt,
+the axial forces cancel, u = kb/ω and ω² − k²ω − k² = 0. The two signed
+frequencies at k = π/4 are −0.53536177 and 1.15221204. Evaluating the
+field at time 1 and the ions at 1 − h/2 checks the Hall term, curl
+signs and leapfrog phase independently of the serial integrator.
+
+The [CUDA.jl 6.4.1 run](../benchmark/measurements/cuda_hybrid_2026_12_26/wave.txt)
+passed 42 checks across both branches on Float64 grids of size 8 and
+8 × 3 × 2 and a Float32 grid of size 8 × 3. Two RK4 substeps were used
+for h = 1/8, 1/16 and 1/32. The measured orders were 1.997–2.003 for
+the magnetic field and 2.018–2.092 for velocity. The gate for each
+order was 1.8–2.2. At h = 1/32 the maximum relative errors were below
+7.26 × 10⁻⁵ and 9.70 × 10⁻⁵ respectively. The largest absolute frequency
+error was below 5.75 × 10⁻⁵. All three limits were 10⁻³.
+
+The first Float32 run stopped on cancellation of intermediate RK4
+rates for an almost stationary axial field. The device now retries an
+inconclusive native combination with the shared error-free sums and
+checks the final rounding before publication. Unresolved combinations
+still reject the step. This is a temporal refinement of a smooth,
+node-aligned wave. Particle noise convergence, wider closures and a
+performance sweep for each shape and dimension remain open.

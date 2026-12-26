@@ -98,6 +98,16 @@ clock differs by one floating-point increment must fail without changing
 the state. These fixtures use the layouts at `93262d55` (CUDA) and
 `9ecbe91f` (Metal).
 
+The [CUDA continuation driver](../benchmark/cuda_hybrid_restart.jl)
+wrote raw files and archives after a step on CUDA.jl 6.4.1. A fresh process
+on 6.6.0 read them into empty populations on the same RTX PRO 4000. The
+initial arrays matched bitwise. After halving the interval, both readers
+had zero maximum differences in D1 Float64 CIC and D2 Float32 PCS. The D3
+Float64 TSC maximum was 2.23 × 10⁻¹⁶ or less. This checks those three
+transfers, with cuFFT 12.4 and 12.5. The reader still requires exact
+replay of the carried constitutive fields. The [Cartesian](CUDA_CARTESIAN_HYBRID.md)
+and [specialized D1](CUDA_HYBRID.md) checkpoint families are distinct.
+
 The [Metal hybrid run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899558323/job/160459584274)
 at `b9bbe2ac` passed 1,427 checks including the two legacy shapes. It used
 Julia 1.13.5 and Metal.jl 1.13.0 on an Apple Paravirtual device.

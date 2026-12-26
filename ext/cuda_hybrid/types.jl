@@ -51,8 +51,7 @@ struct _CUDAHybridFields
     friction::Union{Nothing,_CUDAHybridFriction} # only for several resistive species
 end
 
-_ch_field_arrays(f::_CUDAHybridFields) =
-    (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp..., f.ninv)
+_ch_field_arrays(f) = (f.n, f.ui..., f.B..., f.E..., f.J..., f.pe, f.gradp..., f.ninv)
 
 struct _CUDAHybridMotion
     x::Tuple{_CHF}
@@ -64,8 +63,7 @@ struct _CUDAHybridMotion
     scales::NTuple{4,_CHF}
 end
 
-_ch_motion_arrays(w::_CUDAHybridMotion) =
-    (w.x..., w.v..., w.xmid..., w.vpred..., w.Ep..., w.Bp..., w.scales...)
+_ch_motion_arrays(w) = (w.x..., w.v..., w.xmid..., w.vpred..., w.Ep..., w.Bp..., w.scales...)
 
 struct _CUDAHybridGrid{M}
     n::Tuple{Int}

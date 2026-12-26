@@ -1,0 +1,151 @@
+# Explicit transfer boundary. The carried predictor moments depend on atomic
+# scatter order. Replay the deterministic constitutive map from those moments.
+function _cx_replay!(st, f)
+    w = st.work
+    _cx_pressure!(st, w, f.n)
+    _cx_ohm!(st, w, f.B, f.ui)
+    checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J...)
+    _ch_launch!(
+        st,
+        "Cartesian constitutive replay",
+        _cye_replay_fields!,
+        length(f.n),
+        checks(w),
+        checks(f),
+    )
+end
+
+function _cx_metadata(st)
+    m = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
+    isequal(map(Array, st.g.ik), m.ik) ||
+        throw(ArgumentError("CUDA hybrid Fourier metadata changed"))
+    return m
+end
+
+function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
+    _ch_keys(s, _CH_SNAPSHOT_KEYS)
+    c = st.configuration
+    s.integrator === :cuda_hybrid_cartesian &&
+        s.schema === 1 &&
+        s.policy === _CH_POLICY &&
+        typeof(s.configuration) === typeof(c) &&
+        isequal(s.configuration, c) &&
+        s.interval_policy === _CH_INTERVAL_POLICY &&
+        s.floor_count === 0 ||
+        throw(ArgumentError("CUDA hybrid Cartesian checkpoint configuration or schema differs"))
+    m = _CH.SpectralOperators._fourier_metadata(c.n, c.L)
+    typeof(s.metadata) === typeof(m) && isequal(s.metadata, m) ||
+        throw(ArgumentError("CUDA hybrid Cartesian Fourier metadata differs"))
+    _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
+    all(v -> v isa String && !isempty(v), values(s.runtime)) ||
+        throw(ArgumentError("invalid Cartesian CUDA provenance"))
+    s.initialized === true && s.time isa T && s.primed isa Bool ||
+        throw(ArgumentError("invalid Cartesian hybrid clock"))
+    _cx_phase(s.time, s.step, s.last_dt, s.primed)
+    s.primed && _cx_interval(T, s.last_dt, c.NB)
+    s.velocity_phase === (s.primed ? :integer_fields_half_velocity : :loaded_integer) &&
+        s.velocity_offset === (s.primed ? -s.last_dt / 2 : zero(T)) ||
+        throw(ArgumentError("invalid Cartesian hybrid velocity phase"))
+    s.species isa Vector && length(s.species) == length(c.scalars) ||
+        throw(ArgumentError("CUDA hybrid population count differs"))
+    arrays = AbstractArray[]
+    for (r, pair) in zip(s.species, c.scalars)
+        _ch_keys(r, _CH_PARTICLE_KEYS)
+        (r.q, r.m) === pair &&
+            r.x isa NTuple{D,Vector{T}} &&
+            r.v isa NTuple{3,Vector{T}} &&
+            r.weight isa Vector{T} &&
+            length(r.weight) <= _CH_INDEX_LIMIT ||
+            throw(ArgumentError("invalid CUDA hybrid population record"))
+        count = length(r.weight)
+        _ch_host_vector(r.id, UInt64, count)
+        _ch_host_vector(r.tag, UInt32, count)
+        physical = (r.x..., r.v..., r.weight)
+        foreach(a -> _ch_host_vector(a, T, count), physical)
+        _ch_host_supported(physical)
+        all(>=(0), r.weight) && all(d -> all(x -> 0 <= x < c.L[d], r.x[d]), 1:D) ||
+            throw(ArgumentError("invalid CUDA hybrid position or weight"))
+        append!(arrays, (physical..., r.id, r.tag))
+    end
+    any(r -> any(>(0), r.weight), s.species) ||
+        throw(ArgumentError("CUDA hybrid requires positive weight"))
+    f = s.fields
+    _ch_keys(f, _CH_FIELD_KEYS)
+    all(a -> a isa NTuple{3,Array{T,D}}, (f.ui, f.B, f.E, f.J)) &&
+        f.gradp isa NTuple{D,Array{T,D}} ||
+        throw(ArgumentError("invalid CUDA hybrid vector fields"))
+    fields = _ch_field_arrays(f)
+    all(a -> a isa Array{T,D} && size(a) == c.n, fields) ||
+        throw(ArgumentError("invalid CUDA hybrid field storage"))
+    _ch_host_supported(fields)
+    minimum(f.n) >= c.nfloor && minimum(f.ninv) > 0 && minimum(f.pe) >= 0 ||
+        throw(ArgumentError("invalid CUDA hybrid density or pressure"))
+    append!(arrays, fields)
+    _CH._particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("CUDA hybrid checkpoint arrays overlap"))
+    return nothing
+end
+
+_CH._validate_checkpoint_state(s, st::_CartesianHybrid) = _cx_host_state(s, st)
+_CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector) =
+    _ch_snapshot_locked(st, species)
+
+function _ch_snapshot_locked(st::_CartesianHybrid, species)
+    return _ch_scope(st) do
+        _cx_boundary(st, species)
+        _cx_replay!(st, st.fields)
+        metadata = _cx_metadata(st)
+        saved = (
+            integrator = :cuda_hybrid_cartesian,
+            schema = 1,
+            policy = _CH_POLICY,
+            configuration = st.configuration,
+            metadata = metadata,
+            initialized = st.initialized,
+            primed = st.primed,
+            time = st.time,
+            step = st.step,
+            last_dt = st.last_dt,
+            interval_policy = _CH_INTERVAL_POLICY,
+            velocity_phase = st.primed ? :integer_fields_half_velocity : :loaded_integer,
+            velocity_offset = st.primed ? -st.last_dt / 2 : zero(st.dt),
+            species = map(_ch_host_particle, st.species),
+            fields = _ch_host_fields(st.fields),
+            floor_count = 0,
+            runtime = _ch_runtime(st),
+        )
+        _cx_host_state(saved, st)
+        return saved
+    end
+end
+
+function _CH._restore_checkpoint_state!(
+    st::_CartesianHybrid{D,T,P},
+    species::AbstractVector,
+    s,
+) where {D,T,P}
+    prepared = _ch_scope(st) do
+        _cx_storage(st, species)
+        _cx_metadata(st)
+        _cx_host_state(s, st)
+        rows = P[
+            _CH.ParticleSet{D,T}(
+                map(_ch_device_vector, r.x),
+                map(_ch_device_vector, r.v),
+                _ch_device_vector(r.weight),
+                _ch_device_vector(r.id),
+                _ch_device_vector(r.tag),
+                r.q,
+                r.m,
+            ) for r in s.species
+        ]
+        _cx_values(st, rows)
+        motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+        foreach(copyto!, _ch_field_arrays(st.candidate), _ch_field_arrays(s.fields))
+        _cx_field_values(st, st.candidate)
+        _cx_replay!(st, st.candidate)
+        CUDA.synchronize(st.stream)
+        (rows, Tuple[_cx_binding(ps) for ps in rows], motion, s.time, s.step, s.last_dt)
+    end
+    return _cx_commit!(st, prepared...)
+end

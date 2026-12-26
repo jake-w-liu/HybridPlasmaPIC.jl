@@ -10,6 +10,17 @@ for op in (:_scalar_add, :_scalar_sub, :_scalar_mul, :_scalar_div)
     end
 end
 
+@inline _CH._scalar_add(::_CUDARNOps, a::Float32, b::Float32) = CUDA.add_rn(a, b)
+@inline _CH._scalar_sub(::_CUDARNOps, a::Float32, b::Float32) = CUDA.sub_rn(a, b)
+@inline _CH._scalar_mul(::_CUDARNOps, a::Float32, b::Float32) = CUDA.mul_rn(a, b)
+@inline _CH._scalar_div(::_CUDARNOps, a::Float32, b::Float32) = CUDA.div_rn(a, b)
+for op in (:_scalar_add, :_scalar_sub, :_scalar_mul, :_scalar_div)
+    @eval begin
+        @inline _CH.$op(o::_CUDARNOps, a::Float32, b::Int) = _CH.$op(o, a, Float32(b))
+        @inline _CH.$op(o::_CUDARNOps, a::Int, b::Float32) = _CH.$op(o, Float32(a), b)
+    end
+end
+
 @inline _ch_index() =
     (Int(CUDA.blockIdx().x) - 1) * Int(CUDA.blockDim().x) + Int(CUDA.threadIdx().x)
 
@@ -128,7 +139,7 @@ function _ch_scales!(status, out, v, E, B, coefficient, mode, count)
                 _CH._euler_scale_record(u, e, b, coefficient, _CUDARNOps())
             all(isfinite, (r.vmax, r.emax, r.bmax, r.scale)) || _ch_flag!(status, 4, p, 0)
             out[1][p], out[2][p], out[3][p] = r.vmax, r.emax, r.bmax
-            out[4][p] = _CH._batch_nonzero_min(Inf, r.scale)
+            out[4][p] = _CH._batch_nonzero_min(oftype(coefficient, Inf), r.scale)
         end
     end
     return nothing
@@ -193,6 +204,30 @@ function _ch_boris_drift!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, 
     return nothing
 end
 
+@inline function _ch_particle_moments(status, st, p, weight, v)
+    factors = ((weight,), (weight, v[1]), (weight, v[2]), (weight, v[3]))
+    values = map(f -> _CH._moment_factor_product_ops(f, p, _CUDARNOps()), factors)
+    smin = _CH._moment_stencil_minimum(st, eltype(weight), _CUDARNOps())
+    # The density has one factor and the fluxes have two. Dynamic indexing
+    # of that heterogeneous tuple calls the Julia runtime on the device.
+    replay = map(values, factors) do value, f
+        _CH._moment_particle_replay(
+            value,
+            _CH._moment_factors_exact(f, p),
+            _CH._moment_factors_nonzero(f, p),
+            smin,
+            _CUDARNOps(),
+        )
+    end
+    for k = 1:4
+        if !replay[k].eligible || replay[k].lost
+            _ch_flag!(status, 5, p, k)
+            return values, false
+        end
+    end
+    return values, true
+end
+
 function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
@@ -201,26 +236,8 @@ function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
             _ch_flag!(status, 3, p, 0)
             return nothing
         end
-        factors = ((weight,), (weight, v[1]), (weight, v[2]), (weight, v[3]))
-        values = map(f -> _CH._moment_factor_product_ops(f, p, _CUDARNOps()), factors)
-        smin = _CH._moment_stencil_minimum(st, Float64, _CUDARNOps())
-        # The density has one factor and the fluxes have two. Dynamic indexing
-        # of that heterogeneous tuple calls the Julia runtime on the device.
-        replay = map(values, factors) do value, f
-            _CH._moment_particle_replay(
-                value,
-                _CH._moment_factors_exact(f, p),
-                _CH._moment_factors_nonzero(f, p),
-                smin,
-                _CUDARNOps(),
-            )
-        end
-        for k = 1:4
-            if !replay[k].eligible || replay[k].lost
-                _ch_flag!(status, 5, p, k)
-                return nothing
-            end
-        end
+        values, valid = _ch_particle_moments(status, st, p, weight, v)
+        valid || return nothing
         @inbounds for o in eachindex(st[1][2])
             sfactors = (st[1][2][o],)
             if !all(_CH._deposition_exact_operand, sfactors)
@@ -241,7 +258,8 @@ function _ch_accumulate!(status, out, raw, q, dx, count)
     i = _ch_index()
     if i <= count
         @inbounds for k = 1:4
-            value, lost = _CH._moment_candidate(raw[k][i], 1.0, dx, Val(:postscale), _CUDARNOps())
+            value, lost =
+                _CH._moment_candidate(raw[k][i], one(q), dx, Val(:postscale), _CUDARNOps())
             part = _CH._charge_moment_parts(out[k][i], q, value, _CUDARNOps())
             if lost ||
                _CH._deposition_product_lost(q, value, part.increment) ||
@@ -321,7 +339,7 @@ function _ch_normalize!(status, n, u, nfloor, count)
                 _ch_flag!(status, 5, i, 1)
                 return nothing
             end
-            inv = _CH._hybrid_density_inverse(n[i], Float64, _CUDARNOps())
+            inv = _CH._hybrid_density_inverse(n[i], eltype(n), _CUDARNOps())
             _ch_supported(inv) && inv > 0 || _ch_flag!(status, 5, i, 5)
             for c = 1:3
                 value = _CH._ion_moment_value(u[c][i], inv, _CUDARNOps())
@@ -361,7 +379,7 @@ end
 @inline _ch_pressure_fma(::_CH._DefaultScalarOps, a, b, c) = fma(a, b, c)
 @inline _ch_pressure_fma(::_CUDARNOps, a, b, c) = CUDA.fma_rn(a, b, c)
 
-@inline function _ch_pressure_result(Te::Float64, n, ops)
+@inline function _ch_pressure_result(Te::Union{Float32,Float64}, n, ops)
     value = _CH._isothermal_pressure_value(Te, n, ops)
     return value, _ch_supported(value) && !_CH._deposition_product_lost(Te, n, value)
 end
@@ -392,7 +410,7 @@ function _ch_pressure!(status, pe, ninv, n, law, nfloor, count)
             end
             ops = _CUDARNOps()
             pressure, valid = _ch_pressure_result(law, n[i], ops)
-            inv = _CH._hybrid_density_inverse(n[i], Float64, ops)
+            inv = _CH._hybrid_density_inverse(n[i], eltype(n), ops)
             if !valid || !_ch_supported(inv) || inv <= 0
                 _ch_flag!(status, 6, i, 1)
                 return nothing
@@ -415,7 +433,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 friction === nothing ? j :
                 ntuple(c -> _CH._scalar_add(_CUDARNOps(), j[c], friction[c][i]), Val(3))
             inv = ninv[i]
-            lap_y, lap_z = lap === nothing ? (0.0, 0.0) : (lap[1][i], lap[2][i])
+            lap_y, lap_z = lap === nothing ? (zero(eta), zero(eta)) : (lap[1][i], lap[2][i])
             r1 = _CH._ohm_scalar_native(
                 v[2],
                 v[3],
@@ -427,7 +445,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 eta,
                 drag[1],
                 etaH,
-                0.0,
+                zero(eta),
                 gp[1][i],
                 _CUDARNOps(),
             )
@@ -443,7 +461,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 drag[2],
                 etaH,
                 lap_y,
-                length(gp) == 3 ? gp[2][i] : nothing,
+                length(gp) >= 2 ? gp[2][i] : nothing,
                 _CUDARNOps(),
             )
             r3 = _CH._ohm_scalar_native(
@@ -505,24 +523,27 @@ function _ch_negate!(status, vector, count)
     return nothing
 end
 
+# A cancellation between nonzero RK rates can make the native sum
+# inconclusive, including for a nominally stationary field component.
+# Reuse the host error-free combination without its arbitrary-precision
+# fallback. A doubtful final rounding must still reject the whole step.
+@inline function _ch_affine_candidate(op, start, rates)
+    r = _CH._rk4_affine_native(op, start, rates..., _CUDARNOps())
+    r.resolved && return r
+    weights = length(rates) == 1 ? (1,) : (1, 2, 2, 1)
+    value, resolved = _CH._rk4_affine_certified(op, start, rates, weights)
+    return (; value, resolved)
+end
+
 function _ch_affine!(status, out, initial, rates, op, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            out[1][i] = initial[1][i] # D1 Bx rate is identically zero; retain its stored bits.
-            for c = 2:3
-                r =
-                    length(rates) == 1 ?
-                    _CH._rk4_affine_native(op, initial[c][i], rates[1][c][i], _CUDARNOps()) :
-                    _CH._rk4_affine_native(
-                        op,
-                        initial[c][i],
-                        rates[1][c][i],
-                        rates[2][c][i],
-                        rates[3][c][i],
-                        rates[4][c][i],
-                        _CUDARNOps(),
-                    )
+            axial = ndims(initial[1]) == 1
+            axial && (out[1][i] = initial[1][i]) # Preserve constant Bx bits in D1.
+            for c = (axial ? 2 : 1):3
+                values = map(a -> a[c][i], rates)
+                r = _ch_affine_candidate(op, initial[c][i], values)
                 r.resolved && _ch_supported(r.value) || _ch_flag!(status, 7, i, c)
                 out[c][i] = r.value
             end
@@ -540,7 +561,7 @@ function _ch_fft_copy!(status, out, field, scale, count)
             if !isfinite(value) || _CH.SpectralOperators._fft_input_loses_nonzero(value, scaled)
                 _ch_flag!(status, 8, i, 1)
             end
-            out[i] = ComplexF64(scaled, 0.0)
+            out[i] = complex(scaled)
         end
     end
     return nothing

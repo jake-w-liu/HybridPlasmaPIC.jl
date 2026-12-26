@@ -1,0 +1,233 @@
+using HybridPlasmaPIC, Test, Main.TestSupport
+using Serialization: serialize
+import CUDA
+CUDA.functional() && CUDA.cuFFT.functional() || error("NVIDIA GPU and cuFFT required")
+CUDA.allowscalar(false)
+
+resident(a::Array{T,D}) where {D,T} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(a)
+resident(ps::ParticleSet{D,T}) where {D,T} = ParticleSet{D,T}(
+    map(resident, ps.x),
+    map(resident, ps.v),
+    resident(ps.weight),
+    resident(ps.id),
+    resident(ps.tag),
+    ps.q,
+    ps.m,
+)
+
+function population(n::NTuple{D}, L::NTuple{D,T}, k, count) where {D,T}
+    ps = ParticleSet{D,T}(count; q = T(k), m = T(k^2 + 1))
+    for i = 1:count
+        j = mod1(i, prod(n))
+        I = CartesianIndices(n)[j]
+        for d = 1:D
+            x = (I[d] - 1 + mod((i + 7d) * k, 13) / 16) * (L[d] / n[d])
+            ps.x[d][i] = i == 1 && k == 2 ? prevfloat(L[d]) : T(x)
+        end
+        ps.v[1][i] = T(1.5 + cospi(i / 3) / 4) / 64
+        ps.v[2][i] = T(1.5 + sinpi(i / 4) / 4) / 64
+        ps.v[3][i] = -T(1.5 + i / (8count)) / 64
+        ps.weight[i] = T(prod(L) * (1 + mod(i, 4) / 32) / (k^3 * count))
+        ps.id[i] = 1000 * k + i
+        ps.tag[i] = k
+    end
+    return ps
+end
+
+function cartesian_case(n, T, shape; NB = 1)
+    D = length(n)
+    L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
+    hosts = [population(n, L, k, count) for (k, count) in enumerate((2prod(n), prod(n) + 1, 0))]
+    g = FourierGrid(n, L)
+    model = HybridModel(IsothermalElectrons(T(1 / 16)))
+    serial = HybridStepper(g, model, shape, 0)
+    B = ntuple(3) do c
+        axis = mod1(c + 1, D)
+        [
+            T(
+                (c == 1) / 2 +
+                (axis == c ? 0 : sinpi(2 * (I[axis] - 1) / n[axis]) / 32 + (-1)^I[axis] / 128),
+            ) for I in CartesianIndices(n)
+        ]
+    end
+    dt = T(1 / 128)
+    make(rows) =
+        cuda_hybrid_stepper(n, L, model, map(resident, rows); dt, shape, NB, B = map(resident, B))
+    st = init!(make(hosts))
+    foreach(copyto!, serial.fields.B, B)
+    init!(serial, hosts)
+    atol = T === Float32 ? T(64) * eps(T) : 2e-10
+    close(a, b) = maximum(abs, a .- b; init = zero(T)) <= atol
+    function compare(st)
+        s = cuda_hybrid_host_snapshot(st)
+        @test (s.step, s.time) == (serial.step[], serial.time[])
+        for (a, b) in zip(s.species, hosts)
+            @test all(map(close, (a.x..., a.v...), (b.x..., b.v...)))
+            @test (a.weight, a.id, a.tag) == (b.weight, b.id, b.tag)
+        end
+        for name in (:B, :E, :ui, :J)
+            @test all(map(close, getproperty(s.fields, name), getproperty(serial.fields, name)))
+        end
+        @test close(s.fields.n, serial.fields.n)
+        @test close(s.fields.pe, serial.fields.pe)
+        @test eltype(s.fields.n) === T
+        return s
+    end
+    compare(st)
+    for h in (dt, dt / 2)
+        @test step!(st; dt = h) === st
+        step!(serial, hosts, h; NB)
+        s = compare(st)
+        @test (s.last_dt, s.velocity_offset) == (h, -h / 2)
+    end
+    report = cuda_hybrid_host_diagnostics(st)
+    f = serial.fields
+    expected = energy_budget(hosts, f.B, f.n, model.closure, g)
+    @test collect(values(report.energy)) ≈ collect(values(expected)) atol = atol rtol = atol
+    @test report.divergence_max <= atol
+    saved = cuda_hybrid_host_snapshot(st)
+    @test step!(st; dt = 0) === st
+    @test_throws ArgumentError step!(st; dt = -dt)
+    @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    in_directory() do dir
+        raw = joinpath(dir, "raw")
+        archive = joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 0)
+        @test load_archive(archive).meta.backend == "CUDA"
+        step!(serial, hosts, dt; NB)
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+            fresh = make([population(n, L, k, k) for k = 1:3])
+            restore!(fresh, path)
+            @test isequal(saved, cuda_hybrid_host_snapshot(fresh))
+            compare(step!(fresh))
+        end
+        wrong = deepcopy(saved)
+        wrong.fields.E[3][end] += one(T)
+        serialize(raw, wrong)
+        @test_throws ArgumentError load_checkpoint!(st, raw)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    end
+end
+
+@testset "Cartesian CUDA hybrid $n $T $shape" for (n, T, shape) in (
+    ((5, 4), Float32, PCS()),
+    ((5, 4, 3), Float64, CIC()),
+    ((8,), Float32, TSC()),
+    ((5, 4), Float64, NGP()),
+    ((4, 3, 2), Float32, TSC()),
+    ((9,), Float64, PCS()),
+    ((4, 3, 5), Float64, PCS()),
+    ((8,), Float32, NGP()),
+    ((5, 4), Float32, CIC()),
+)
+    cartesian_case(n, T, shape; NB = shape isa PCS ? 2 : 1)
+end
+
+@testset "A single Fourier mode per curl component $T" for T in (Float32, Float64)
+    n = (5, 4, 3)
+    L = T.((5, 8, 3))
+    ps = ParticleSet{3,T}(prod(n))
+    ps.weight .= T(2)
+    for (j, I) in enumerate(CartesianIndices(n)), d = 1:3
+        ps.x[d][j] = (I[d] - 1) * L[d] / n[d]
+    end
+    B = ntuple(3) do c
+        d = mod1(c + 1, 3)
+        [T(sinpi(2 * (I[d] - 1) / n[d])) for I in CartesianIndices(n)]
+    end
+    # B = (sin ky y, sin kz z, sin kx x). Curl has three negative cosines.
+    expected = ntuple(3) do c
+        d = mod1(c + 2, 3)
+        [T(-2pi / L[d] * cospi(2 * (I[d] - 1) / n[d])) for I in CartesianIndices(n)]
+    end
+    model = HybridModel(IsothermalElectrons(T(1 / 16)))
+    make(p) = cuda_hybrid_stepper(n, L, model, p; dt = T(1 / 128), B = map(resident, B))
+    ions = resident(ps)
+    ctx, stream = CUDA.context(), CUDA.stream()
+    st = init!(make(ions))
+    s = cuda_hybrid_host_snapshot(st)
+    @test all(isone, s.fields.n)
+    @test all(a -> maximum(abs, a) <= 32eps(T), s.fields.gradp)
+    for c = 1:3
+        a, b = mod1(c + 1, 3), mod1(c + 2, 3)
+        @test maximum(abs, s.fields.J[c] - expected[c]) <= 32eps(T)
+        @test maximum(abs, s.fields.E[c] - (expected[a] .* B[b] .- expected[b] .* B[a])) <= 64eps(T)
+    end
+    @test cuda_hybrid_host_diagnostics(st).divergence_max <= 32eps(T)
+    # A valid first batch can be followed by a rejected stage with no publication.
+    @test_throws ArgumentError step!(st; dt = T(1e18))
+    @test isequal(cuda_hybrid_host_snapshot(st), s)
+    @test CUDA.context() == ctx && CUDA.stream() == stream
+    saved = ions.x
+    ions.x = (saved[1], saved[1], saved[3])
+    @test_throws ArgumentError init!(st)
+    ions.x = saved
+    @test isequal(cuda_hybrid_host_snapshot(st), s)
+    @test step!(st) === st
+end
+
+@testset "Uniform drift through a periodic seam $count" for count in (255, 256, 257)
+    T = Float32
+    n = (5, 3)
+    L = T.(n)
+    ps = ParticleSet{2,T}(count)
+    for i = 1:count
+        ps.x[1][i] = i == 1 ? prevfloat(L[1]) : mod(i - 1, n[1]) + T(1 / 4)
+        ps.x[2][i] = mod(div(i - 1, n[1]), n[2]) + T(1 / 4)
+    end
+    ps.v[1] .= T(1 / 4)
+    ps.v[2] .= T(-1 / 8)
+    ps.v[3] .= T(1 / 2)
+    model = HybridModel(IsothermalElectrons(zero(T)))
+    h = T(1 / 8)
+    st = cuda_hybrid_stepper(
+        n,
+        L,
+        model,
+        [resident(ps), resident(ParticleSet{2,T}(0))];
+        dt = h,
+        shape = NGP(),
+    )
+    s = cuda_hybrid_host_snapshot(step!(init!(st)))
+    @test sum(s.fields.n) == count
+    @test all(a -> all(iszero, a), s.fields.E)
+    @test s.species[1].v == ps.v
+    for d = 1:2
+        @test s.species[1].x[d] == mod.(ps.x[d] .+ h .* ps.v[d], L[d])
+    end
+end
+
+# Two cold beams at each node have zero total current. With Bx = 1 each
+# follows a unit-frequency gyro orbit. Compare to physical time t - h/2,
+# without using the serial integrator or a discrete dispersion formula.
+function gyro_error(T, h)
+    n = (8,)
+    p = ParticleSet{1,T}(16)
+    for i = 1:16
+        p.x[1][i] = mod(i - 1, 8)
+        p.v[2][i] = i > 8 ? -one(T) : one(T)
+        p.weight[i] = T(1 / 2)
+    end
+    B = map(resident, (ones(T, 8), zeros(T, 8), zeros(T, 8)))
+    model = HybridModel(IsothermalElectrons(zero(T)))
+    st = init!(cuda_hybrid_stepper(n, T.(n), model, resident(p); B, dt = h, shape = NGP()))
+    for _ = 1:Int(1 / h)
+        step!(st)
+    end
+    s = cuda_hybrid_host_snapshot(st)
+    @test s.time == one(T)
+    @test all(a -> all(iszero, a), s.fields.E)
+    @test s.species[1].x == p.x
+    t = 1.0 - h / 2
+    _, y, z = s.species[1].v
+    return maximum(hypot.(y .- p.v[2] .* cos(t), z .+ p.v[2] .* sin(t)))
+end
+
+@testset "Counterstream gyro phase $T" for T in (Float32, Float64)
+    errors = map(h -> gyro_error(T, h), T.((1 / 4, 1 / 8, 1 / 16)))
+    rates = log2.((errors[1] / errors[2], errors[2] / errors[3]))
+    @info "Counterstream gyro error at carried half time" T errors rates
+    @test all(r -> 1.85 < r < 2.15, rates)
+    @test last(errors) < 0.001
+end

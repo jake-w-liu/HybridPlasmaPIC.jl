@@ -1,0 +1,622 @@
+# Cartesian, collocated periodic Hall hybrid. The D1 specialized model keeps
+# its closure-specific workspaces, schemas and exact replay rules.
+const _CXReal = Union{Float32,Float64}
+const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
+const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
+const _CXModel32 = _CH.HybridModel{_CH.IsothermalElectrons{Float32}}
+
+mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
+    const g::G
+    const shape::S
+    const configuration::C
+    const dt::T
+    const NB::Int
+    const species::Vector{P}
+    const owners::Vector{P}
+    bindings::Vector{Tuple}
+    fields::F
+    candidate::F
+    motion::Vector{W}
+    const work::R
+    const fourier::H
+    const status::_CHStatus
+    const context::CUDA.CuContext
+    const device::CUDA.CuDevice
+    const stream::CUDA.CuStream
+    const busy::Threads.Atomic{Bool}
+    initialized::Bool
+    primed::Bool
+    time::T
+    step::Int
+    last_dt::T
+end
+
+_cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
+_cx_vectors(T, n) = ntuple(_ -> _cx_array(T, n), 3)
+_cx_motion(::Val{D}, T, k) where {D} = (
+    x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
+    v = _cx_vectors(T, (k,)),
+    xmid = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
+    vpred = _cx_vectors(T, (k,)),
+    Ep = _cx_vectors(T, (k,)),
+    Bp = _cx_vectors(T, (k,)),
+    scales = ntuple(_ -> _cx_array(T, (k,)), 4),
+)
+_cx_fields(T, n) = (
+    n = _cx_array(T, n),
+    ui = _cx_vectors(T, n),
+    B = _cx_vectors(T, n),
+    E = _cx_vectors(T, n),
+    J = _cx_vectors(T, n),
+    pe = _cx_array(T, n),
+    gradp = ntuple(_ -> _cx_array(T, n), length(n)),
+    ninv = _cx_array(T, n),
+)
+_cx_binding(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+_cx_grid_work(w) = (
+    w.raw...,
+    w.frozen_n,
+    w.frozen_ui...,
+    w.pe,
+    w.gradp...,
+    w.ninv,
+    w.trial...,
+    w.E...,
+    w.J...,
+    w.rates[1]...,
+    w.rates[2]...,
+    w.rates[3]...,
+    w.rates[4]...,
+)
+
+function _cx_normal(x, name)
+    _ch_supported(x) && x > 0 || throw(ArgumentError("CUDA hybrid $name must be positive normal"))
+    return x
+end
+
+function _cx_interval(T, dt, NB; allow_zero = false)
+    h = T(_ch_duration(dt))
+    allow_zero && _CH._particle_stored_zero(dt) && return zero(T)
+    _cx_normal(h, "dt")
+    _cx_normal(h / 2, "dt/2")
+    _cx_normal(h / NB / 6, "RK4 interval")
+    return h
+end
+
+function _cx_check_array(a, n, ctx, dev)
+    a isa CUDA.CuArray{<:Any,length(n),CUDA.DeviceMemory} && size(a) == n ||
+        throw(DimensionMismatch("CUDA hybrid requires contiguous DeviceMemory of size $n"))
+    CUDA.context(a) == ctx && CUDA.device(a) == dev ||
+        throw(ArgumentError("CUDA hybrid storage belongs to another device or context"))
+    a.data[]
+    return nothing
+end
+
+function _cx_check_particles(ps, pair, ctx, dev)
+    count = length(ps.weight)
+    count <= _CH_INDEX_LIMIT ||
+        throw(ArgumentError("CUDA hybrid particle count exceeds index limit"))
+    isequal((ps.q, ps.m), pair) || throw(ArgumentError("CUDA hybrid species parameters changed"))
+    for a in _cx_binding(ps)
+        _ch_vector_binding(a, count, ctx, dev)
+    end
+end
+
+function _cx_storage(st, species; rebind = false)
+    n = st.g.n
+    axes(species) == axes(st.species) == axes(st.owners) == axes(st.bindings) == axes(st.motion) ||
+        throw(ArgumentError("CUDA hybrid population layout changed"))
+    length(species) == length(st.configuration.scalars) ||
+        throw(ArgumentError("population count changed"))
+    arrays = Any[]
+    for (i, ps) in enumerate(species)
+        ps === st.species[i] === st.owners[i] ||
+            throw(ArgumentError("CUDA hybrid population order changed"))
+        _cx_check_particles(ps, st.configuration.scalars[i], st.context, st.device)
+        leaves = _cx_binding(ps)
+        rebind ||
+            leaves === st.bindings[i] ||
+            throw(ArgumentError("CUDA hybrid particle leaves changed"))
+        append!(arrays, leaves)
+        for a in _ch_motion_arrays(st.motion[i])
+            _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), st.context, st.device)
+            push!(arrays, a)
+        end
+    end
+    fft = st.fourier
+    for a in (
+        _ch_field_arrays(st.fields)...,
+        _ch_field_arrays(st.candidate)...,
+        _cx_grid_work(st.work)...,
+        fft.inputs...,
+        fft.accumulator,
+    )
+        _cx_check_array(a, n, st.context, st.device)
+        push!(arrays, a)
+    end
+    for (ik, nk) in zip(st.g.ik, n)
+        _cx_check_array(ik, (nk,), st.context, st.device)
+        push!(arrays, ik)
+    end
+    for plan in (fft.forward, fft.inverse)
+        plan.ctx == st.context &&
+            plan.input_size == n &&
+            plan.output_size == n &&
+            Tuple(plan.region) == ntuple(identity, length(n)) &&
+            _cuda_fft_handle_active(plan.handle) ||
+            throw(ArgumentError("CUDA hybrid FFT plan context/shape/handle changed"))
+    end
+    _ch_vector_binding(st.status, 3, st.context, st.device)
+    push!(arrays, st.status)
+    _ch_independent(arrays)
+    _CH._boris_accuracy_mode() ||
+        throw(ArgumentError("CUDA hybrid requires nearest rounding and gradual underflow"))
+    return arrays
+end
+
+_CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model::_CXModel32, species::AbstractVector; kwargs...) =
+    _cx_stepper(n, L, model, species; kwargs...)
+_CH.cuda_hybrid_stepper(
+    n::Tuple,
+    L::Tuple,
+    model::Union{_CXModel32,_CHModel},
+    ps::_CH.ParticleSet;
+    kwargs...,
+) = _CH.cuda_hybrid_stepper(n, L, model, [ps]; kwargs...)
+
+function _cx_stepper(
+    n::Tuple,
+    L::Tuple,
+    model,
+    species;
+    dt::Real,
+    NB::Integer = 1,
+    shape = _CH.CIC(),
+    B = nothing,
+    pe = nothing,
+    heat_operator = nothing,
+)
+    D = length(n)
+    Sys.WORD_SIZE == 64 &&
+        1 <= D <= 3 &&
+        length(L) == D &&
+        all(k -> k isa Integer && 2 <= k <= _CH_INDEX_LIMIT, n) || throw(
+        ArgumentError("CUDA hybrid requires one to three periodic axes with at least two cells"),
+    )
+    T = typeof(L[1])
+    T <: _CXReal && L isa NTuple{D,T} ||
+        throw(ArgumentError("CUDA hybrid lengths require matching Float32 or Float64"))
+    n = map(Int, n)
+    prod(big.(n)) <= _CH_INDEX_LIMIT && all(k -> k <= maxintfloat(T), n) ||
+        throw(ArgumentError("CUDA hybrid grid exceeds the particle chart index domain"))
+    shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
+        throw(ArgumentError("unsupported CUDA hybrid particle shape"))
+    model.closure isa _CH.IsothermalElectrons{<:_CXReal} &&
+        iszero(model.η) &&
+        iszero(model.ηH) &&
+        iszero(model.de2) &&
+        pe === nothing &&
+        heat_operator === nothing ||
+        throw(ArgumentError("Cartesian CUDA hybrid requires ideal isothermal electrons"))
+    Te = T(model.closure.Te)
+    iszero(model.closure.Te) || _cx_normal(Te, "temperature")
+    floor = _cx_normal(T(model.nfloor), "density floor")
+    1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
+    h = _cx_interval(T, dt, Int(NB))
+    P = _CXParticle{D,T}
+    axes(species, 1) == Base.OneTo(length(species)) &&
+        !isempty(species) &&
+        all(ps -> ps isa P, species) ||
+        throw(ArgumentError("CUDA hybrid requires matching DeviceMemory species"))
+    rows = P[ps for ps in species]
+    ctx, dev = CUDA.context(rows[1].weight), CUDA.device(rows[1].weight)
+    for ps in rows
+        _cx_normal(ps.q, "charge")
+        _cx_normal(ps.m, "mass")
+        _cx_normal(ps.q / ps.m, "charge to mass ratio")
+        _cx_check_particles(ps, (ps.q, ps.m), ctx, dev)
+    end
+    arrays = Any[a for ps in rows for a in _cx_binding(ps)]
+    if B !== nothing
+        B isa NTuple{3,CUDA.CuArray{T,D,CUDA.DeviceMemory}} ||
+            throw(ArgumentError("CUDA hybrid requires three matching device magnetic arrays"))
+        foreach(a -> _cx_check_array(a, n, ctx, dev), B)
+        append!(arrays, B)
+    end
+    _ch_independent(arrays)
+    foreach(x -> _cx_normal(x, "domain length"), L)
+    m = _CH.SpectralOperators._fourier_metadata(n, L)
+    foreach(x -> _cx_normal(x, "cell width"), m.dx)
+    volume = _cx_normal(prod(m.dx), "cell volume")
+    gain = sum(k -> maximum(abs, k), m.kvec)
+    _ch_supported(gain) || throw(ArgumentError("CUDA hybrid invalid Fourier gain"))
+    config = (;
+        n,
+        L,
+        dx = m.dx,
+        dt = h,
+        NB = Int(NB),
+        Te,
+        nfloor = floor,
+        shape = nameof(typeof(shape)),
+        scalars = Tuple((ps.q, ps.m) for ps in rows),
+        interval_policy = _CH_INTERVAL_POLICY,
+    )
+    CUDA.functional() && CUDA.cuFFT.functional() ||
+        throw(ArgumentError("CUDA hybrid needs working CUDA and cuFFT"))
+    CUDA.context()
+    CUDA.stream()
+    return CUDA.context!(ctx) do
+        stream = CUDA.CuStream()
+        _ch_scope(ctx, stream) do
+            ik = map(k -> _CXVector{Complex{T}}(k), m.ik)
+            g = (; n, L, dx = m.dx, ik, gain, volume)
+            fields, candidate = _cx_fields(T, n), _cx_fields(T, n)
+            foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
+            B === nothing || foreach(copyto!, fields.B, B)
+            motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            work = (
+                raw = ntuple(_ -> _cx_array(Float64, n), 4),
+                frozen_n = _cx_array(T, n),
+                frozen_ui = _cx_vectors(T, n),
+                pe = _cx_array(T, n),
+                gradp = ntuple(_ -> _cx_array(T, n), D),
+                ninv = _cx_array(T, n),
+                trial = _cx_vectors(T, n),
+                E = _cx_vectors(T, n),
+                J = _cx_vectors(T, n),
+                rates = ntuple(_ -> _cx_vectors(T, n), 4),
+            )
+            inputs = _cx_vectors(Complex{T}, n)
+            accumulator = _cx_array(Complex{T}, n)
+            dims = ntuple(identity, D)
+            fft = (;
+                inputs,
+                accumulator,
+                forward = CUDA.cuFFT.plan_fft!(inputs[1], dims),
+                inverse = CUDA.cuFFT.plan_bfft!(accumulator, dims),
+            )
+            st = _CartesianHybrid{
+                D,
+                T,
+                P,
+                typeof(g),
+                typeof(shape),
+                typeof(config),
+                typeof(fields),
+                eltype(motion),
+                typeof(work),
+                typeof(fft),
+            }(
+                g,
+                shape,
+                config,
+                h,
+                Int(NB),
+                rows,
+                copy(rows),
+                Tuple[_cx_binding(ps) for ps in rows],
+                fields,
+                candidate,
+                motion,
+                work,
+                fft,
+                _CHStatus(undef, 3),
+                ctx,
+                dev,
+                stream,
+                Threads.Atomic{Bool}(false),
+                false,
+                false,
+                zero(T),
+                0,
+                zero(T),
+            )
+            _cx_storage(st, rows)
+            _cx_values(st, rows)
+            _cx_magnetic(st, fields.B)
+            st
+        end
+    end
+end
+
+function _cx_values(st, species)
+    for ps in species
+        _ch_launch!(
+            st,
+            "particle values",
+            _cx_particles!,
+            length(ps.weight),
+            ps.x,
+            ps.v,
+            ps.weight,
+            st.g.L,
+        )
+    end
+end
+
+function _cx_magnetic(st, B)
+    _ch_launch!(st, "magnetic field", _ch_vector_values!, length(B[1]), B)
+    if length(st.g.n) == 1
+        minimum(B[1]) == maximum(B[1]) ||
+            throw(ArgumentError("CUDA hybrid requires constant axial field in D1"))
+    end
+end
+
+function _cx_field_values(st, f)
+    _ch_launch!(
+        st,
+        "physical fields",
+        _ch_field_values!,
+        length(f.n),
+        _ch_field_arrays(f),
+        f.n,
+        f.pe,
+        f.ninv,
+        st.configuration.nfloor,
+        true,
+    )
+    length(st.g.n) == 1 && _cx_magnetic(st, f.B)
+end
+
+function _cx_spectral!(st, out, field)
+    fft = st.fourier
+    T = eltype(field[1])
+    n = length(field[1])
+    magnitude = maximum(a -> maximum(abs, a), field)
+    safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, st.g.gain)
+    scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
+    inputs = length(field) == 1 ? (fft.inputs[1],) : fft.inputs
+    fill!(st.status, Int64(0))
+    for (buf, a) in zip(inputs, field)
+        _ch_enqueue!(st, "Fourier input", _ch_fft_copy!, n, buf, a, scale)
+        LinearAlgebra.mul!(buf, fft.forward, buf)
+    end
+    for c in eachindex(out)
+        _ch_enqueue!(st, "Cartesian derivative", _cx_mode!, n, fft.accumulator, inputs, st.g.ik, c)
+        LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
+        _ch_enqueue!(
+            st,
+            "Fourier inverse",
+            _ch_fft_store!,
+            n,
+            out[c],
+            fft.accumulator,
+            one(T) / n,
+            scale,
+        )
+    end
+    _ch_status!(st.status, st.stream, "Cartesian derivative")
+end
+
+function _cx_moments!(st, n, ui, species, positions, velocities)
+    raw = st.work.raw
+    out = (n, ui...)
+    foreach(a -> fill!(a, zero(eltype(a))), out)
+    for (ps, x, v) in zip(species, positions, velocities)
+        isempty(ps.weight) && continue
+        foreach(a -> fill!(a, zero(eltype(a))), raw)
+        _ch_launch!(
+            st,
+            "deposit",
+            _cx_deposit!,
+            length(ps.weight),
+            raw,
+            x,
+            v,
+            ps.weight,
+            st.g.dx,
+            st.g.n,
+            st.shape,
+        )
+        accumulate! = eltype(n) === Float32 ? _cx_accumulate32! : _ch_accumulate!
+        _ch_launch!(st, "moments", accumulate!, length(n), out, raw, ps.q, st.g.volume)
+    end
+    _ch_launch!(
+        st,
+        "density/ion velocity",
+        _ch_normalize!,
+        length(n),
+        n,
+        ui,
+        st.configuration.nfloor,
+    )
+end
+
+function _cx_pressure!(st, f, n)
+    _ch_launch!(
+        st,
+        "pressure",
+        _ch_pressure!,
+        length(n),
+        f.pe,
+        f.ninv,
+        n,
+        st.configuration.Te,
+        st.configuration.nfloor,
+    )
+    _cx_spectral!(st, f.gradp, (f.pe,))
+end
+
+function _cx_ohm!(st, f, B, u)
+    _cx_spectral!(st, f.J, B)
+    z = zero(st.dt)
+    _ch_launch!(
+        st,
+        "Ohm",
+        _ch_ohm!,
+        length(f.pe),
+        f.E,
+        u,
+        B,
+        f.J,
+        f.gradp,
+        f.ninv,
+        z,
+        z,
+        nothing,
+        nothing,
+    )
+end
+
+function _ch_rhs!(st::_CartesianHybrid, out, B)
+    w = st.work
+    _cx_ohm!(st, w, B, w.frozen_ui)
+    _cx_spectral!(st, out, w.E)
+    _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
+end
+
+function _cx_endpoint!(st, f, rows, positions, velocities)
+    _cx_moments!(st, f.n, f.ui, rows, positions, velocities)
+    _cx_pressure!(st, f, f.n)
+    _cx_ohm!(st, f, f.B, f.ui)
+    _cx_field_values(st, f)
+end
+
+function _cx_gather!(st, w, x, f)
+    for (a, b) in ((w.Ep, f.E), (w.Bp, f.B))
+        _ch_launch!(
+            st,
+            "Cartesian gather",
+            _cx_gather!,
+            length(x[1]),
+            a,
+            b,
+            x,
+            st.g.dx,
+            st.g.n,
+            st.shape,
+        )
+    end
+end
+
+function _cx_push!(st, ps, w, h, kick)
+    isempty(ps.weight) && return
+    factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
+    _cx_gather!(st, w, ps.x, st.fields)
+    if !st.primed
+        _ch_euler_stage!(st, w, w.v, ps.v, factor, Val(:prime), h)
+    end
+    v = st.primed ? ps.v : w.v
+    hk = factor.qm * kick / 2
+    scales = _ch_scales(st, w, v, hk, Val(:boris))
+    admitted, bound = _ch_boris_admission(st, w, v, hk, factor, kick, scales)
+    admitted && _CH._coordinate_batch_certified(maximum(st.g.L), h, bound) ||
+        throw(ArgumentError("CUDA hybrid Boris/drift needs unavailable native completion"))
+    _ch_launch!(
+        st,
+        "Boris drift",
+        _cx_boris!,
+        length(ps.weight),
+        w.x,
+        w.v,
+        w.xmid,
+        ps.x,
+        v,
+        w.Ep,
+        w.Bp,
+        factor.qm,
+        kick,
+        h,
+        st.g.L,
+    )
+end
+
+function _cx_phase(time::T, step, last, primed) where {T}
+    step isa Int && primed isa Bool && last isa T && isfinite(time) && step >= 0 ||
+        throw(ArgumentError("invalid Cartesian hybrid clock"))
+    if step == 0
+        !primed && iszero(time) && iszero(last) || throw(ArgumentError("invalid unprimed phase"))
+    else
+        primed && time >= last > 0 && (step != 1 || time == last) ||
+            throw(ArgumentError("invalid Cartesian hybrid half-step phase"))
+        _cx_normal(last / 2, "previous half step")
+    end
+end
+
+function _cx_boundary(st, species)
+    st.initialized || throw(ArgumentError("CUDA hybrid is not initialized"))
+    _cx_phase(st.time, st.step, st.last_dt, st.primed)
+    _cx_storage(st, species)
+    _cx_values(st, species)
+    _cx_field_values(st, st.fields)
+end
+
+function _cx_commit!(st, rows, bindings, motion, time, step, last)
+    for (ps, r) in zip(st.species, rows)
+        ps.x, ps.v, ps.weight, ps.id, ps.tag = r.x, r.v, r.weight, r.id, r.tag
+    end
+    st.bindings = bindings
+    st.motion = motion
+    st.fields, st.candidate = st.candidate, st.fields
+    st.time, st.step, st.last_dt = time, step, last
+    st.initialized = true
+    st.primed = step != 0
+    return st
+end
+
+function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.species) where {D,T}
+    _ch_acquire(st)
+    try
+        prepared = _ch_scope(st) do
+            _cx_storage(st, species; rebind = true)
+            _cx_values(st, species)
+            _cx_magnetic(st, st.fields.B)
+            foreach(copyto!, st.candidate.B, st.fields.B)
+            rows = st.species
+            motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            _cx_endpoint!(st, st.candidate, rows, map(ps -> ps.x, rows), map(ps -> ps.v, rows))
+            CUDA.synchronize(st.stream)
+            (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
+        end
+        return _cx_commit!(st, prepared...)
+    finally
+        _ch_release(st)
+    end
+end
+
+function _CH.step!(
+    st::_CartesianHybrid{D,T,P},
+    species::AbstractVector = st.species;
+    dt::Real = st.dt,
+) where {D,T,P}
+    _ch_acquire(st)
+    try
+        h = _cx_interval(T, dt, st.NB; allow_zero = true)
+        prepared = _ch_scope(st) do
+            _cx_boundary(st, species)
+            iszero(h) && return nothing
+            time, step = _CH._validated_step_clock(st.time, st.step, h)
+            kick = st.primed ? _cx_normal(st.last_dt / 2 + h / 2, "kick") : h
+            rows = st.species
+            for (ps, m) in zip(rows, st.motion)
+                _cx_push!(st, ps, m, h, kick)
+            end
+            w, f = st.work, st.candidate
+            positions = map(m -> m.x, st.motion)
+            velocities = map(m -> m.v, st.motion)
+            _cx_moments!(st, w.frozen_n, w.frozen_ui, rows, map(m -> m.xmid, st.motion), velocities)
+            _cx_pressure!(st, w, w.frozen_n)
+            foreach(copyto!, f.B, st.fields.B)
+            _ch_advance_B!(st, f.B, h)
+            _cx_endpoint!(st, f, rows, positions, velocities)
+            for (ps, m) in zip(rows, st.motion)
+                isempty(ps.weight) && continue
+                _cx_gather!(st, m, m.x, f)
+                factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
+                _ch_euler_stage!(st, m, m.vpred, m.v, factor, Val(:predict), h)
+            end
+            _cx_endpoint!(st, f, rows, positions, map(m -> m.vpred, st.motion))
+            replacements = P[
+                _CH.ParticleSet{D,T}(m.x, m.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
+                (m, ps) in zip(st.motion, rows)
+            ]
+            recycled = [merge(m, (x = ps.x, v = ps.v)) for (m, ps) in zip(st.motion, rows)]
+            CUDA.synchronize(st.stream)
+            (replacements, Tuple[_cx_binding(ps) for ps in replacements], recycled, time, step, h)
+        end
+        return prepared === nothing ? st : _cx_commit!(st, prepared...)
+    finally
+        _ch_release(st)
+    end
+end

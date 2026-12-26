@@ -12,6 +12,21 @@ julia --version
 nvidia-smi
 ```
 
+## December 26 workstation
+
+The checkout began at `6b75cade` on Windows 11 Pro 10.0.26300, with
+Julia 1.13.5, a 20-core Intel Core Ultra 7 265K, 63.37 GiB visible RAM
+and one NVIDIA RTX PRO 4000 Blackwell (SM 12.0, 24,467 MiB, WDDM
+driver 596.36). The system compiler is CUDA 12.8.93. The Julia packages
+selected artifact runtimes 13.4.0 and 13.5.0, cuFFT 12.4 and 12.5
+respectively. Both used MPI.jl 0.20.29. The local test environment uses
+two Julia threads, one OpenBLAS thread and three precompile workers.
+The [baseline CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51951783015)
+passed all 11 jobs. The two device runs each had 2,476 passes,
+two failures and 12 errors. See the [defect tracker](DEEP_DEBUG_TRACKER.md)
+for the CUDA lowering and thermal fixes and the [workstation comparison](CUDA_HYBRID_COST.md)
+for synchronized timings and transfers.
+
 ## First device run
 
 Use Julia 1.13 or later on the NVIDIA PC. Run from the checkout root
@@ -45,7 +60,7 @@ in its artifact name. A standalone run does not require a registered runner.
 | Check | What it establishes |
 | --- | --- |
 | [Host checks](../test/device/cuda_host.jl) and [three-rank restore](../test/device/cuda_host_repartition.jl) | Extension loading, admission of the six reference trajectories on the CPU, cuFFT handle checks, saved-state compatibility and redistribution up to resident allocation. At `a34fc618` each host job passed 2,474 assertions on [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500/job/160576789055) and [6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500/job/160576789354). |
-| [Hybrid device tests](../test/device/cuda_hybrid.jl) | Require working CUDA and cuFFT, print device information, disable scalar indexing and compare resident hybrid steps, restart, rejection and CAM-CL behavior with the stated controls. These need a physical run. |
+| [Hybrid device tests](../test/device/cuda_hybrid.jl) | Require working CUDA and cuFFT, print device information, disable scalar indexing and compare resident hybrid steps, restart, rejection and CAM-CL behavior with the stated controls. The six corrected trajectories ran on both CUDA versions. See the [Cartesian tests](../test/device/cuda_cartesian.jl) for the wider model. |
 | [Multi-GPU electrostatics](CUDA_MPI_ELECTROSTATIC.md) | Requires distinct physical GPU parents for ranks on the same host. The three-rank host test supplies no evidence about device transport. Check rebalance and changed-layout continuation on actual devices. |
 
 ## Qualification still needed
@@ -59,19 +74,15 @@ warm steps, diagnostics, saving, loading, peak memory and transfers at
 matched accuracy. Repeat on multiple GPUs and nodes where required.
 Physical Metal qualification still needs Apple hardware.
 
-## Implementation work after the first device runs
+## Continuing qualification
 
-The [periodic CUDA hybrid](CUDA_HYBRID.md) currently uses D1 Float64
-particles with CIC or TSC. After P13 qualifies those paths, P14 still
-needs two and three spatial dimensions, Float32 and additional particle
-shapes. Record separate trajectory, convergence, restart and transfer
-measurements for each extension.
-
-The [coupled implicit Maxwell solver](IMPLICIT_YEE_EM.md#package-gates)
-has CPU results. P18 and M034 require domain ownership and device
-execution once the corresponding explicit operators qualify. The
-[CUDA electrostatic solver](CUDA_IMPLICIT_ELECTROSTATIC.md) solves a
-different system and has its own acceptance checks.
+The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) admits D1–3 ideal isothermal
+ions with four shapes at both precisions. Additional closures remain
+specific to D1 Float64. The [distributed spectral](DISTRIBUTED_IMPLICIT_EM.md)
+and [device Yee](CUDA_IMPLICIT_YEE_EM.md) implicit electromagnetic solvers
+have different discretizations. Keep independent accuracy, restart and
+resource gates for each. One GPU cannot demonstrate multi-GPU migration
+or rebalance.
 
 Keep the [package status](OPENCODE_PACKAGE_STATUS.md) and
 [scientific limits](DECEMBER_26_AUDIT.md) with the checkout.

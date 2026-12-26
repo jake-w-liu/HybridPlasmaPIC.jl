@@ -7,6 +7,14 @@ are treated as a fluid. The package also includes fully kinetic electrostatic
 and electromagnetic PIC, gyrokinetics, collisions and ionization, adaptive
 grids, and MPI, CUDA and Metal versions of several solvers.
 
+The [periodic CUDA hybrid](docs/CUDA_CARTESIAN_HYBRID.md) supports
+Float32 and Float64 ions on Cartesian grids in one to three dimensions.
+For coupled implicit Maxwell and particle evolution see the
+[CPU pencil solver](docs/DISTRIBUTED_IMPLICIT_EM.md) and
+[CUDA Yee solver](docs/CUDA_IMPLICIT_YEE_EM.md). Their grids and
+checkpoint formats differ. The [support matrix](docs/OPENCODE_SUPPORT_MATRIX.md)
+lists tested combinations and open qualification work.
+
 ## Install
 
 Requires Julia 1.13 or a newer Julia 1.x release.

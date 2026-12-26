@@ -1,0 +1,42 @@
+(n = (8,), T = Float64, h = 0.125, branch = -1, omega = -0.535361767158711, frequency = -0.536281346308875, phase_error = 0.0009195791501640516, field_error = 0.001158640643102003, velocity_error = 0.00026530892653521017, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.0625, branch = -1, omega = -0.535361767158711, frequency = -0.5355914636374318, phase_error = 0.0002296964787208422, field_error = 0.0002892377075319118, velocity_error = 6.224287371749393e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.03125, branch = -1, omega = -0.535361767158711, frequency = -0.5354191788958688, phase_error = 5.741173715778647e-5, field_error = 7.228307625573554e-5, velocity_error = 1.5067325241527503e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, branch = -1, key = :field_error, orders = (2.002105626367237, 2.0005258352797357))
+(n = (8,), T = Float64, branch = -1, key = :velocity_error, orders = (2.091692641664114, 2.0464853384764066))
+Test Summary:                               | Pass  Total   Time
+Cold ion and whistler waves (8,) Float64 -1 |    7      7  35.1s
+(n = (8,), T = Float64, h = 0.125, branch = 1, omega = 1.1522120422267959, frequency = 1.1531316103147333, phase_error = 0.0009195680879374724, field_error = 0.0011586313572332382, velocity_error = 0.0016333755922843004, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.0625, branch = 1, omega = 1.1522120422267959, frequency = 1.1524417380047967, phase_error = 0.00022969577800080465, field_error = 0.0002892371353762567, velocity_error = 0.00039270173045216075, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.03125, branch = 1, omega = 1.1522120422267959, frequency = 1.1522694539198741, phase_error = 5.7411693078268655e-5, field_error = 7.228304075644337e-5, velocity_error = 9.62140085017957e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, branch = 1, key = :field_error, orders = (2.002096917782498, 2.000523689938432))
+(n = (8,), T = Float64, branch = 1, key = :velocity_error, orders = (2.0563507142125252, 2.0291150883653626))
+Test Summary:                              | Pass  Total  Time
+Cold ion and whistler waves (8,) Float64 1 |    7      7  0.8s
+(n = (8, 3), T = Float32, h = 0.125, branch = -1, omega = -0.535361767158711, frequency = -0.5362812797587299, phase_error = 0.0009195126000188791, field_error = 0.001158770835780757, velocity_error = 0.0002653371568721466, density_error = 3.5762786865234375e-7, divergence = 4.926928f-10)
+(n = (8, 3), T = Float32, h = 0.0625, branch = -1, omega = -0.535361767158711, frequency = -0.5355915535441312, phase_error = 0.00022978638542026086, field_error = 0.00028945614789431626, velocity_error = 6.252399512877165e-5, density_error = 5.960464477539062e-7, divergence = 3.6650055f-10)
+(n = (8, 3), T = Float32, h = 0.03125, branch = -1, omega = -0.535361767158711, frequency = -0.5354190521136222, phase_error = 5.728495491119645e-5, field_error = 7.246918785204495e-5, velocity_error = 1.5314779754253085e-5, density_error = 5.960464477539062e-7, divergence = 2.4030833f-10)
+(n = (8, 3), T = Float32, branch = -1, key = :field_error, orders = (2.001178576008264, 1.9979051674400803))
+(n = (8, 3), T = Float32, branch = -1, key = :velocity_error, orders = (2.0853448485550237, 2.0294853466092797))
+Test Summary:                                 | Pass  Total   Time
+Cold ion and whistler waves (8, 3) Float32 -1 |    7      7  22.0s
+(n = (8, 3), T = Float32, h = 0.125, branch = 1, omega = 1.1522120422267959, frequency = 1.1531316111954322, phase_error = 0.0009195689686363195, field_error = 0.0011587688777015743, velocity_error = 0.001633582188301781, density_error = 3.5762786865234375e-7, divergence = 3.6650058f-10)
+(n = (8, 3), T = Float32, h = 0.0625, branch = 1, omega = 1.1522120422267959, frequency = 1.1524417233525295, phase_error = 0.0002296811257336273, field_error = 0.00028953722789237937, velocity_error = 0.00039288684860333745, density_error = 5.960464477539062e-7, divergence = 5.2398186f-10)
+(n = (8, 3), T = Float32, h = 0.03125, branch = 1, omega = 1.1522120422267959, frequency = 1.1522694346317524, phase_error = 5.739240495650222e-5, field_error = 7.251399889074532e-5, velocity_error = 9.695978192353607e-5, density_error = 5.960464477539062e-7, divergence = 2.6092356f-10)
+(n = (8, 3), T = Float32, branch = 1, key = :field_error, orders = (2.000772079259546, 1.9974174171977068))
+(n = (8, 3), T = Float32, branch = 1, key = :velocity_error, orders = (2.055853259743816, 2.0186555170908655))
+Test Summary:                                | Pass  Total  Time
+Cold ion and whistler waves (8, 3) Float32 1 |    7      7  0.7s
+(n = (8, 3, 2), T = Float64, h = 0.125, branch = -1, omega = -0.535361767158711, frequency = -0.5362813463088749, phase_error = 0.0009195791501639405, field_error = 0.00115864064310244, velocity_error = 0.0002653089265354845, density_error = 8.881784197001252e-16, divergence = 5.651347936352799e-19)
+(n = (8, 3, 2), T = Float64, h = 0.0625, branch = -1, omega = -0.535361767158711, frequency = -0.5355914636374319, phase_error = 0.00022969647872095322, field_error = 0.000289237707531983, velocity_error = 6.224287371748288e-5, density_error = 1.3322676295501878e-15, divergence = 8.793129719410533e-19)
+(n = (8, 3, 2), T = Float64, h = 0.03125, branch = -1, omega = -0.535361767158711, frequency = -0.5354191788958688, phase_error = 5.741173715778647e-5, field_error = 7.228307625617657e-5, velocity_error = 1.506732524205352e-5, density_error = 1.9984014443252818e-15, divergence = 9.064650190480283e-19)
+(n = (8, 3, 2), T = Float64, branch = -1, key = :field_error, orders = (2.0021056263674266, 2.000525835271288))
+(n = (8, 3, 2), T = Float64, branch = -1, key = :velocity_error, orders = (2.091692641665862, 2.0464853384257844))
+Test Summary:                                    | Pass  Total   Time
+Cold ion and whistler waves (8, 3, 2) Float64 -1 |    7      7  18.0s
+(n = (8, 3, 2), T = Float64, h = 0.125, branch = 1, omega = 1.1522120422267959, frequency = 1.1531316103147333, phase_error = 0.0009195680879374724, field_error = 0.0011586313572335193, velocity_error = 0.0016333755922847788, density_error = 9.992007221626409e-16, divergence = 7.7536333830432375e-19)
+(n = (8, 3, 2), T = Float64, h = 0.0625, branch = 1, omega = 1.1522120422267959, frequency = 1.1524417380047964, phase_error = 0.0002296957780005826, field_error = 0.0002892371353764251, velocity_error = 0.00039270173045249235, density_error = 1.4432899320127035e-15, divergence = 9.663924863409294e-19)
+(n = (8, 3, 2), T = Float64, h = 0.03125, branch = 1, omega = 1.1522120422267959, frequency = 1.1522694539198741, phase_error = 5.7411693078268655e-5, field_error = 7.228304075701666e-5, velocity_error = 9.621400850215938e-5, density_error = 1.7763568394002505e-15, divergence = 1.3692972268882618e-18)
+(n = (8, 3, 2), T = Float64, branch = 1, key = :field_error, orders = (2.002096917782008, 2.0005236899278294))
+(n = (8, 3, 2), T = Float64, branch = 1, key = :velocity_error, orders = (2.0563507142117294, 2.0291150883611278))
+Test Summary:                                   | Pass  Total  Time
+Cold ion and whistler waves (8, 3, 2) Float64 1 |    7      7  1.2s

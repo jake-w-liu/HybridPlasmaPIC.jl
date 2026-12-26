@@ -8,8 +8,10 @@ unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
 the next step. Its first row lists the packages that passed every applicable
-gate for their stated domain. P14 still needs wider resident CUDA models.
-P18 still needs distributed and device implementations of coupled implicit EM.
+gate for their stated domain. P14 now has a [Cartesian CUDA hybrid](CUDA_CARTESIAN_HYBRID.md).
+P18 has [CPU pencils](DISTRIBUTED_IMPLICIT_EM.md) and a separate
+[CUDA Yee solver](CUDA_IMPLICIT_YEE_EM.md). Their combined scope and
+wider convergence and cost checks remain open.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
 actual production path. Reopen and implement anything missing, including

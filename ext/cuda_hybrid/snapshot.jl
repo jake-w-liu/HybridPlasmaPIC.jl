@@ -114,7 +114,7 @@ This explicit full transfer does not prime, recenter or recompute saved fields.
 Refetch live device leaves after mutating operations; snapshots remain detached.
 """
 function _CH.cuda_hybrid_host_snapshot(
-    st::_ResidentCUDAHybrid,
+    st::_CH.CUDAHybridStepper,
     species::AbstractVector = st.species,
 )
     _ch_acquire(st)
@@ -133,15 +133,16 @@ Fourier divergence owners. Energy uses carried half-time velocity after the
 first step, alongside integer fields/predictor density; phase is reported.
 """
 function _CH.cuda_hybrid_host_diagnostics(
-    st::_ResidentCUDAHybrid,
+    st::_CH.CUDAHybridStepper,
     species::AbstractVector = st.species,
 )
     s = _CH.cuda_hybrid_host_snapshot(st, species)
-    populations = _CH.ParticleSet{1,Float64}[
-        _CH.ParticleSet{1,Float64}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
+    D, T = length(s.configuration.n), typeof(s.time)
+    populations = _CH.ParticleSet{D,T}[
+        _CH.ParticleSet{D,T}(r.x, r.v, r.weight, r.id, r.tag, r.q, r.m) for r in s.species
     ]
     g = _CH.FourierGrid(s.configuration.n, s.configuration.L)
-    divergence = zeros(Float64, g.n)
+    divergence = zeros(T, g.n)
     _CH.divergence!(divergence, s.fields.B, g)
     pressure = get(s.configuration, :pressure, nothing)
     thermal = get(s.configuration, :thermal, nothing)

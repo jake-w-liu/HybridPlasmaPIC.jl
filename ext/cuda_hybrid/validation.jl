@@ -209,12 +209,12 @@ end
 _ch_kick_interval(primed::Bool, last::Float64, h::Float64) =
     primed ? _ch_positive("leapfrog kick interval", last / 2 + h / 2) : h
 
-function _ch_acquire(st::_ResidentCUDAHybrid)
+function _ch_acquire(st::_CH.CUDAHybridStepper)
     Threads.atomic_cas!(st.busy, false, true) == false ||
         throw(ArgumentError("CUDA hybrid already has an active operation"))
     return nothing
 end
-_ch_release(st::_ResidentCUDAHybrid) = (Threads.atomic_xchg!(st.busy, false); nothing)
+_ch_release(st::_CH.CUDAHybridStepper) = (Threads.atomic_xchg!(st.busy, false); nothing)
 
 function _ch_scope(f, ctx, stream)
     # Materialize an actual caller scope, including on a previously unused task.
@@ -226,7 +226,7 @@ function _ch_scope(f, ctx, stream)
         end
     end
 end
-_ch_scope(f, st::_ResidentCUDAHybrid) = _ch_scope(f, st.context, st.stream)
+_ch_scope(f, st::_CH.CUDAHybridStepper) = _ch_scope(f, st.context, st.stream)
 
 function _ch_leaf(a, n, ctx, dev)
     a isa Union{_CHF,_CHI,_CHT,_CHC,_CHStatus} ||
@@ -248,10 +248,32 @@ function _ch_alias(a, b)
     return a === b || a.data[] === b.data[] || Base.mightalias(a, b)
 end
 
+@noinline _ch_overlap() =
+    throw(ArgumentError("CUDA hybrid public/private/particle storage roles overlap"))
+
+# Validation admits only dense numeric DeviceMemory CuArrays. Check backing
+# identities as well as byte ranges, including different wrappers of one
+# allocation and empty leaves. Query each pointer once, outside the sort.
+function _ch_span(a::CUDA.CuArray)
+    return (UInt(pointer(a)), UInt(sizeof(a)))
+end
+
 function _ch_independent(arrays)
-    for i in eachindex(arrays), j = 1:(i-1)
-        _ch_alias(arrays[i], arrays[j]) &&
-            throw(ArgumentError("CUDA hybrid public/private/particle storage roles overlap"))
+    managers = Base.IdSet{Any}()
+    sizehint!(managers, length(arrays))
+    spans = Vector{Tuple{UInt,UInt}}(undef, length(arrays))
+    for (i, a) in enumerate(arrays)
+        owner = a.data[]
+        owner in managers && _ch_overlap()
+        push!(managers, owner)
+        spans[i] = _ch_span(a)
+    end
+    # At equal addresses consider the longest range first. Use differences
+    # so that the end address cannot wrap around at typemax(UInt).
+    sort!(spans; by = p -> (first(p), ~last(p)))
+    for i = 2:length(spans)
+        start, bytes = spans[i-1]
+        first(spans[i]) - start < bytes && _ch_overlap()
     end
     return nothing
 end
@@ -380,11 +402,17 @@ function _ch_status!(status, stream, label)
     return nothing
 end
 
-function _ch_launch!(st, label, kernel::F, n::Int, args...) where {F}
-    fill!(st.status, Int64(0))
+function _ch_enqueue!(st, label, kernel::F, n::Int, args...) where {F}
     if n > 0
         CUDA.@cuda fastmath = false threads = 256 blocks = cld(n, 256) kernel(st.status, args..., n)
     end
+    return nothing
+end
+
+function _ch_launch!(st, label, kernel::F, n::Int, args...) where {F}
+    n == 0 && return nothing
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(st, label, kernel, n, args...)
     _ch_status!(st.status, st.stream, label)
     return nothing
 end
