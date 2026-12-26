@@ -37,10 +37,11 @@ function query(io, profile, service, repetition)
     return answer
 end
 
-function compare_files(a, b, step)
+function compare_files(a, b, step; serial = false)
     old, new = deserialize(a), deserialize(b)
     @assert old.step == new.step == step
-    for k in (:time, :step, :primed, :last_dt, :velocity_offset, :schema, :floor_count)
+    serial || @assert old.schema == new.schema
+    for k in (:time, :step, :primed, :last_dt, :velocity_offset, :floor_count)
         @assert isequal(getproperty(old, k), getproperty(new, k))
     end
     @assert length(old.species) == length(new.species)
@@ -125,7 +126,15 @@ function experiment(baseline, candidate)
             a = query(baseline, profile, series, 0)
             b = query(candidate, profile, series, 0)
             steps = 1 + PAIRS * BATCH + (series == :long_run ? 8 * LONG_BATCH : 0)
-            compare_files(a.path, b.path, steps)
+            if haskey(a, :failed)
+                push!(failures, (profile, :before_range))
+            else
+                compare_files(a.path, b.path, steps)
+            end
+            if series == :long_run
+                cpu = query(candidate, profile, :serial, 0)
+                compare_files(cpu.path, b.path, steps; serial = true)
+            end
         end
         for io in (baseline, candidate)
             query(io, profile, :trace, 0)

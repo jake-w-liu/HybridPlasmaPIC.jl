@@ -144,3 +144,12 @@ status record. A sustained increase in live memory after collection
 or a failed timing control leaves resource qualification open.
 This protocol is specific to the first periodic solver. Broader
 closure, precision, geometry and failure costs have separate gates.
+
+The first paired attempt (`05fbd9ea` versus `aa867f5c`) reached
+129 steps with identical fields and particles on the small CIC problem.
+The older Boris range check rejected a later drift during the 512-step
+extension. The driver records that specific failure against the parent,
+finishes independent profiles when possible and still returns failure.
+It also evolves a separate serial `HybridStepper` from the initial
+condition for all 641 steps. This comparison has the same state and
+clock limits. It cannot replace a missing parent comparison.

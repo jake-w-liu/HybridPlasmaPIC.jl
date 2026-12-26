@@ -17,7 +17,7 @@ function resident(p)
     )
 end
 
-function solver(profile)
+function initial_data(profile)
     n, count, kind, mixed = PROFILES[profile]
     ions = [row(n, count)]
     if mixed
@@ -25,6 +25,11 @@ function solver(profile)
         push!(ions, row(n, 0; q = 3))
     end
     B = (fill(0.5, n), [sinpi(2i / n) / 32 for i = 1:n], [cospi(2i / n) / 16 for i = 1:n])
+    return (; n, ions, B, shape = kind == :cic ? CIC() : TSC())
+end
+
+function solver(profile)
+    (; n, ions, B, shape) = initial_data(profile)
     st = cuda_hybrid_stepper(
         (n,),
         (Float64(n),),
@@ -32,7 +37,7 @@ function solver(profile)
         map(resident, ions);
         dt = DT,
         B = map(device, B),
-        shape = kind == :cic ? CIC() : TSC(),
+        shape,
     )
     return init!(st)
 end
@@ -129,6 +134,36 @@ function capture(st, directory)
     return path
 end
 
+function serial_reference(profile, directory)
+    (; n, ions, B, shape) = initial_data(profile)
+    st = HybridStepper(FourierGrid((n,), (Float64(n),)), HybridModel(THERMAL), shape, 0)
+    foreach(copyto!, st.fields.B, B)
+    init!(st, ions)
+    for _ = 1:(1+PAIRS*BATCH+8*LONG_BATCH)
+        step!(st, ions, DT; NB = 1)
+    end
+    f = st.fields
+    # Export only the common physical fields. The CPU solver owns its
+    # Laplacian and closure scratch separately from the restart state.
+    fields = (; f.n, f.ninv, f.pe, f.B, f.E, f.J, f.ui, f.gradp)
+    species = [(; p.x, p.v, p.id, p.tag, p.weight, p.q, p.m) for p in ions]
+    path = joinpath(directory, "serial")
+    serialize(
+        path,
+        (;
+            fields,
+            species,
+            time = st.time[],
+            step = st.step[],
+            last_dt = st.last_dt[],
+            velocity_offset = -DT / 2,
+            primed = true,
+            floor_count = f.floor_count[],
+        ),
+    )
+    return (; path)
+end
+
 function record_series(states, directory)
     GC.gc(true)
     CUDA.synchronize()
@@ -189,8 +224,20 @@ function execute(profile, previous, op, directory)
     elseif op == :boundary
         answer = (; path = capture(only(states), directory))
     elseif op == :long_run
-        answer = record_series(states, directory)
+        answer = try
+            record_series(states, directory)
+        catch err
+            # Preserve the failed parent profile. Allow the remaining
+            # profiles and an independent serial comparison to run.
+            LABEL == "before" &&
+                err isa ArgumentError &&
+                occursin("needs unavailable native completion", err.msg) || rethrow()
+            (; failed = err.msg, last_step = only(states).step)
+        end
+    elseif op == :serial
+        answer = serial_reference(profile, directory)
     elseif op == :trace
+        load_checkpoint!(only(states), joinpath(directory, "raw"))
         answer = trace_step(only(states))
     else
         answer = timed(profile, states, op, directory)
