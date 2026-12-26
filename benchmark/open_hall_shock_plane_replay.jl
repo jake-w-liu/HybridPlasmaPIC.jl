@@ -1,6 +1,8 @@
-# julia --project=. benchmark/open_hall_shock_plane_replay.jl
+# julia --cpu-target=haswell --project=. benchmark/open_hall_shock_plane_replay.jl
 # Replay the reduction of the fifteen measured profiles, without advancing
 # particles. The three digests are those of job 160588819837 on Julia 1.13.5.
+# Use the tested x86 target for byte comparison, including the last digits
+# of the profile norms. Native targets can give different final digits.
 using SHA
 include(joinpath(@__DIR__, "..", "validation", "45_open_hall_shock_plane", "ensemble.jl"))
 
@@ -21,7 +23,10 @@ function replay_plane_shock()
     )
         file = "$id$suffix.csv"
         actual = bytes2hex(sha256(read(joinpath(output, file))))
-        actual == digest || error("$file differs from job 160588819837 (SHA-256 $actual)")
+        actual == digest || error(
+            "$file differs from job 160588819837 (SHA-256 $actual). " *
+            "For byte replay use Julia 1.13.5 with --cpu-target=haswell.",
+        )
         println("$file matches job 160588819837")
     end
     return nothing

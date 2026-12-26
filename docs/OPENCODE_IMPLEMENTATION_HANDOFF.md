@@ -364,7 +364,7 @@ CAP-008 · depends on: [P30](#p30), [P35](#p35), [P05](#p05), [P09](#p09), [P14]
 
 CAP-009 · depends on: [P01](#p01) · owners: `src/models/open_hall_hybrid.jl`, `src/fields/mixed_shock_operators.jl`, `src/diagnostics/open_hall_energy.jl`
 
-- **Now:** D2/3 mixed Hall coupling with SBP face operators, a projected Hall rate and live reservoir particles. [Axial](../validation/41_open_hall_shock/README.md#results) and [planar](../validation/45_open_hall_shock_plane/README.md#results) shock refinements still exceed some limits. [Open Hall](OPEN_HALL_HYBRID.md)
+- **Now:** D2/3 mixed Hall coupling with SBP face operators, a projected Hall rate and live reservoir particles. The [planar ensemble](../validation/45_open_hall_shock_plane/README.md#results) passed all 69 checks. The [axial comparison](../validation/41_open_hall_shock/README.md#results) still exceeds three profile limits. [Open Hall](OPEN_HALL_HYBRID.md)
 - **Deliver:** A physically qualified numerical-boundary regime for the mixed SBP/SAT particle-field-reservoir model.
 - **Close when:** Transpose and face-work checks; manufactured induction and divergence; whistler and upstream controls; SAT and reflection sweeps; mesh, time, particle and birth refinement; full restart. Finite projection is not boundary stability.
 

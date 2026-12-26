@@ -38,6 +38,58 @@ The limits were fixed before the first run.
 
 ## Results
 
+The [three-seed ensemble](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51913376500/job/160588819837)
+passed **69 of 69 checks** at `518422b8` on Julia 1.13.5. This includes
+four flux checks and an energy check at each of five settings, plus eleven
+comparisons against the base at each of the four refinements.
+
+Doubling the markers gave the largest normalized profile differences.
+Density and electron pressure changed by 4.494% and the magnetic field by
+4.099%, against a 5% limit. The overshoot changed by 4.466%. The largest
+mean energy residual was 1.192% on the fine mesh, against 2%. The front
+speed in Alfvén units was 1.9126 ± 0.0082 on the base mesh and
+1.9584 ± 0.0195 on the fine mesh. The uncertainties are standard errors
+over three seeds. These checks concern the ensemble means. The
+[axial comparison with a separate model](../41_open_hall_shock/README.md#results)
+still exceeds three limits.
+
+| Seed | Time for five runs (s) | Peak process memory (MB) |
+| --- | ---: | ---: |
+| [1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51913376500/job/160509164760) | 13,790 | 5,766 |
+| [2](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51913376500/job/160509164799) | 13,463 | 5,554 |
+| [3](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51913376500/job/160509164753) | 12,210 | 6,093 |
+
+Each job ran all five settings. Times cover the step named `Run the case`
+on separate hosts. The [15 observations](run_51913376500) preserve the
+profiles, scalar values, flux residuals, energy and input records.
+
+### Replaying the measured profiles
+
+On an x86-64 host that supports the Haswell instruction set, use Julia
+1.13.5 and run this command from the repository root.
+
+```sh
+julia --cpu-target=haswell --project=. benchmark/open_hall_shock_plane_replay.jl
+```
+
+The replay reads the 15 observations and recomputes all decisions, means
+and standard errors without rerunning the particle simulations. It writes
+the tables under `results/` and checks each against the SHA-256 of the
+original CSV. All three matched on
+[Intel Xeon 6975P-C](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51941956802/job/160594284278),
+[AMD EPYC 7763](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51942435520/job/160595817118)
+and [AMD EPYC 9V74](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51942440926/job/160595833167).
+
+On the [EPYC 9V45 with the default target](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51941671828/job/160593411027)
+all 69 decisions agreed, and the profile and scalar tables matched
+exactly. Four normalized differences in the checks table differed in
+the last digits. For example, the density difference with twice the
+markers was 0.04494257584749616 instead of 0.044942575847496176.
+The byte check failed. A [generic target trial](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51941961799/job/160594305434)
+reported an incompatible cached code image before running the comparison.
+
+### Earlier runs
+
 The first three completed campaigns used a single seed and fell outside the limits.
 
 The [first one](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) had 32 markers per cell and kept the step on the finer mesh. The fluxes, the speed and the compression met their limits. Two
@@ -60,8 +112,8 @@ markers changed the overshoot by 8.04%, the density and electron pressure by 10.
 The campaign took 9,200 s and reported a peak of 5,518 MB.
 
 The change with marker count was larger in the third run than in the second. A single seed
-gives no estimate of the spread across realizations. The next campaign keeps the resolutions and
-all limits of the third and uses seeds 1 through 3 for every setting. The
+gives no estimate of the spread across realizations. The three-seed campaign kept the resolutions
+and limits of the third run and added a check of the full Faraday flux at each setting. Its first
 [combined job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160382990223)
 reached the 350-minute limit. Its partial results do not qualify the ensemble.
 
