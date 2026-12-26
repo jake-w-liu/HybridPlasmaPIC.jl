@@ -1,0 +1,16 @@
+(julia = v"1.13.5", reader_or_writer = "fba120bce1cd096a9fd767202485251a751fa279", threads = 1)
+(fftw = v"1.10.0", spectral = v"0.1.10")
+Restored and advanced generic in both formats
+Test Summary: | Pass  Total   Time
+71c07163      |   28     28  13.3s
+Restored and advanced planar in both formats
+Test Summary: | Pass  Total  Time
+71c07163      |   28     28  0.9s
+(EMPIC, Float64, false, ArgumentError("a prior kick interval has no admissible stride. Each species requires a dividing stride of the previous field count"))
+(EMPIC, Float64, true, ArgumentError("persistent continuity differs from its saved segment operands"))
+(EMPIC, Float32, false, ArgumentError("a prior kick interval has no admissible stride. Each species requires a dividing stride of the previous field count"))
+(EMPIC, Float32, true, ArgumentError("persistent continuity differs from its saved segment operands"))
+(EMPIC1D, Float64, false, ArgumentError("a prior kick interval has no admissible stride. Each species requires a dividing stride of the previous field count"))
+(EMPIC1D, Float64, true, ArgumentError("persistent continuity differs from its saved segment operands"))
+(EMPIC1D, Float32, false, ArgumentError("a prior kick interval has no admissible stride. Each species requires a dividing stride of the previous field count"))
+(EMPIC1D, Float32, true, ArgumentError("persistent continuity differs from its saved segment operands"))

@@ -1,0 +1,8 @@
+(Model = EMPIC, T = Float64, persistent = false, changed = 0.007327079772949219, forged = 0.08253955841064453, ref = 0.08986663818359375)
+(Model = EMPIC, T = Float64, persistent = true, reported = [0.5, 0.0, 0.0], reference = [0.0, 0.0, 0.0])
+(Model = EMPIC, T = Float32, persistent = false, changed = 0.00732708f0, forged = 0.08253956f0, ref = 0.08986664f0)
+(Model = EMPIC, T = Float32, persistent = true, reported = Float32[0.5, 0.0, 0.0], reference = Float32[0.0, 0.0, 0.0])
+(Model = EMPIC1D, T = Float64, persistent = false, changed = 0.007327079772949219, forged = 0.08253955841064453, ref = 0.08986663818359375)
+(Model = EMPIC1D, T = Float64, persistent = true, reported = [0.5, 0.0, 0.0], reference = [0.0, 0.0, 0.0])
+(Model = EMPIC1D, T = Float32, persistent = false, changed = 0.00732708f0, forged = 0.08253956f0, ref = 0.08986664f0)
+(Model = EMPIC1D, T = Float32, persistent = true, reported = Float32[0.5, 0.0, 0.0], reference = Float32[0.0, 0.0, 0.0])

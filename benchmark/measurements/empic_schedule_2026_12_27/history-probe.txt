@@ -1,0 +1,2 @@
+(T = Float32, good = 1024, stale = 125720, short = 1024)
+(T = Float64, good = 1024, stale = 125720, short = 1024)

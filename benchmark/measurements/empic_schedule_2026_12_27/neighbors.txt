@@ -1,0 +1,25 @@
+[testset] depth=1 seconds=1.7 compile=1.5 name=models/empic_integer_fft.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=A transfer of charge changes only the field in Gauss's law
+[testset] depth=2 seconds=1.4 compile=1.4 name=The first change of a node is found to the last bit
+[testset] depth=1 seconds=4.3 compile=4.2 name=models/empic_ngp_localization.jl
+[testset] depth=2 seconds=8.2 compile=8.1 name=Particles follow Heun's method between the changes of their nodes
+[testset] depth=2 seconds=1.3 compile=1.2 name=An early crossing can preserve the next trial horizon
+[testset] depth=2 seconds=6.1 compile=5.9 name=Each species follows its own deadlines
+[testset] depth=2 seconds=1.1 compile=1.1 name=One attempt and an empty step do not change the input
+[testset] depth=2 seconds=1.1 compile=1.1 name=The sum over a step refuses rows that do not belong together
+[testset] depth=1 seconds=18.5 compile=18.0 name=models/empic_ngp_persistent.jl
+[testset] depth=2 seconds=2.4 compile=2.2 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=3 seconds=4.0 compile=2.2 name=schema 1
+[testset] depth=3 seconds=1.8 compile=0.9 name=schema 3
+[testset] depth=3 seconds=1.0 compile=0.7 name=schema 6
+[testset] depth=3 seconds=1.5 compile=0.8 name=schema 7
+[testset] depth=3 seconds=1.1 compile=0.6 name=schema 8
+[testset] depth=2 seconds=12.0 compile=6.5 name=Each checkpoint schema continues its run and refuses damaged files
+[testset] depth=2 seconds=1.9 compile=1.9 name=Altered models and invalid input are rejected
+[testset] depth=1 seconds=17.1 compile=10.8 name=models/empic_ngp_restart.jl
+[testset] depth=2 seconds=2.5 compile=2.4 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=2.0 compile=0.6 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=6.2 compile=4.3 name=models/paired_empic.jl
+[testset] depth=0 seconds=48.2 compile=39.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  982    982  48.2s

@@ -1,0 +1,6 @@
+A previous field partition must accommodate every retained kick: Error During Test at test\models\empic_species.jl:338
+  Got exception outside of a @test
+  ArgumentError: checkpoint source and destination particles must be independent
+ERROR: LoadError: Some tests did not pass: 8803 passed, 0 failed, 1 errored, 0 broken.
+ERROR: LoadError: SystemError: opening file "DIR\\checkpoint_writer.jl": No such file or directory
+ERROR: LoadError: SystemError: opening file "DIR\\shared_environment.jl": No such file or directory

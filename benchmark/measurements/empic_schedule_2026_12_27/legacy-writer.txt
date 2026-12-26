@@ -1,0 +1,5 @@
+(julia = v"1.13.5", reader_or_writer = "71c071637c963ff17811a0ebecd8e2d68903715d", threads = 1)
+(fftw = v"1.10.0", spectral = v"0.1.10")
+Writer 71c071637c963ff17811a0ebecd8e2d68903715d with Krylov 0.10.14
+(case = :generic, raw = "b0a144a6765815b70684654f104b506d8e0e3dea55ca6f22e7c6a01e8d546dae", archive = "d5a9b494415fc246b4a2a3ef0767bf44639bd7f0e4371f5648bb003e0c80d435")
+(case = :planar, raw = "2f0e54f322a89b065afff5b20d6a2336c68eb5b4a77133a162aa28bacc1a15c7", archive = "81ba36a8edbebefaae4becd8487d62c528dfbb49dbbe36b0e965f091caf83ce0")

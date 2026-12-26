@@ -1,0 +1,6 @@
+("src/models/empic_collection.jl", true)
+("src/models/full_pic.jl", true)
+("src/io/empic_collection_checkpoint.jl", true)
+("test/models/empic_species.jl", true)
+("benchmark/empic_schedule_audit.jl", true)
+("benchmark/empic_schedule_controls.jl", true)

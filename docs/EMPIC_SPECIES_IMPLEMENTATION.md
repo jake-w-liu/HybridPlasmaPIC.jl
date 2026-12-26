@@ -98,6 +98,16 @@ generic state (constructed without `species_stride`) cannot be switched to a
 dividing schedule; construct a new state. An explicit all-ones stride is
 bitwise identical to the unscheduled collection.
 
+The recorded `n_sub` and strides can already describe **the next step**.
+For a completed step the reader and live phase checks find an integer count
+`m` with `last_dt / m == last_sub_dt` in the stored precision. Every mobile
+history must equal `last_dt / k` for a divisor `k` of the **same** `m`.
+The check allows adjacent counts with the same rounded division. Starting at
+zero, `m` successive fast additions must fit within the saved clock. This
+lower bound allows earlier variable intervals and a nonnegative initial
+clock. Schema 1 uses the same field-count test without separate kicks.
+These checks cannot recover which of several admissible partitions was used.
+
 ### Choosing a dividing schedule
 
 `plan_empic_schedule` chooses the lowest weighted work among a finite list
@@ -200,6 +210,13 @@ control; use `error_control` for that.
 charge endpoints, current impulses, exact field work and
 `field_defect = field_after - field_before + work_used`, which is measured, not
 forced to zero. It stores O(K × mesh) operands.
+
+Diagnostics, checkpoint capture and restore recompute the continuity
+residual of each retained segment from its charge endpoints, corrected
+current and represented interval. The stored residual must agree exactly.
+Use matching Fourier arithmetic for replay. Different plans or backends
+that produce different rounded residuals can reject a file. This check
+adds one continuity evaluation per retained segment at these boundaries.
 
 ## Relativistic diagnostics
 
@@ -441,6 +458,16 @@ allocated 14,452,816–95,610,504 bytes.
 - These collections are periodic and CPU-resident. Nonperiodic boundaries and
   source growth under persistent schedules are not supported. Distributed
   EMPIC is covered in [DISTRIBUTED_EMPIC_IMPLEMENTATION.md](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+
+## Schedule checks on a single CPU
+
+The [wave and restart measurements](../benchmark/measurements/empic_schedule_2026_12_27/README.md)
+cover cold pair and unequal charge-to-mass waves, the response to changes
+in timestep, grid and marker count, complete step costs, historical readers
+and invalid histories. They supplement the P29 record below. The wave
+examples use periodic CIC particles moving in self-consistent fields with
+one resolved wave vector along x. Several ranks, devices and sources are
+outside the scope of these measurements.
 
 ## Package gates
 
