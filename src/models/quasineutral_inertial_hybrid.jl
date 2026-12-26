@@ -516,7 +516,7 @@ end
 
 Advance synchronized particles, transverse magnetic field, and optional
 electron internal energy using classical RK4. Each stage constructs its own
-instantaneous CIC current, electron flow, friction, heat flux, and original-row
+instantaneous ion current, electron flow, friction, heat flux, and original-row
 electric solve. The work receipts use the same RK4 quadrature as the update.
 A rejected stage leaves the physical state and clock intact.
 """

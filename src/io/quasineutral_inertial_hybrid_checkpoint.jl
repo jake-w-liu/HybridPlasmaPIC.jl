@@ -192,6 +192,16 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
         iszero(initial.internal) && iszero(change.internal) ||
             throw(ArgumentError("pressureless quasineutral checkpoint cannot carry thermal work"))
     end
+    # Every admitted state includes the same longitudinal field. The initial
+    # and preceding states need not have a saved particle or heat witness.
+    guide = _exact_rational(only(model.g.L)) * _exact_rational(model.guide_field)^2 / 2
+    for energy in (initial, _QuasineutralEnergy(preceding))
+        energy.magnetic >= guide ||
+            throw(ArgumentError("quasineutral magnetic energy falls below the guide field energy"))
+        if model.adiabatic_index !== nothing && iszero(energy.internal)
+            throw(ArgumentError("adiabatic quasineutral history requires positive thermal energy"))
+        end
+    end
     if iszero(saved.step)
         isequal(initial, phase.energy) && all(iszero, change) ||
             throw(ArgumentError("unstepped quasineutral checkpoint must have zero energy change"))
@@ -428,7 +438,7 @@ end
 function archive_run(
     path::AbstractString,
     model::QuasineutralInertialHybrid;
-    boundary_desc::AbstractString = "periodic 1D quasineutral CIC",
+    boundary_desc::AbstractString = "periodic 1D quasineutral $(nameof(typeof(model.shape)))",
     normalization::AbstractString = "electron charge -1 and magnetic permeability 1",
     kwargs...,
 )

@@ -346,7 +346,7 @@ end
     friction = (nothing, SCALAR, TENSOR)
     heat = ((0, nothing), (0.05, nothing), (ALIGNED, nothing), (0.05, 0.3), (SPITZER, 0.3))
     formats = [1 2 5; 3 4 6; 7 8 9; 10 11 12; 13 14 15]
-    for (shape, offset) in ((CIC(), 0), (TSC(), 15), (PCS(), 30))
+    for (shape, offset, name) in ((CIC(), 0, "CIC"), (TSC(), 15, "TSC"), (PCS(), 30, "PCS"))
         found = [
             H._checkpoint_state(
                 plasma(
@@ -360,6 +360,11 @@ end
             collision_rates in friction
         ]
         @test found == formats .+ offset
+        in_directory() do directory
+            path = joinpath(directory, "run")
+            archive_run(path, plasma(ring(2, 1.5); shape); rng_seed = 1)
+            @test load_run(path).meta.boundary_desc == "periodic 1D quasineutral $name"
+        end
     end
     cold = (; adiabatic_index = nothing, internal_energy = nothing, nfloor = 0.01)
     for options in (
@@ -428,6 +433,25 @@ end
     )
     cold = plasma(ring(3, 2.25); adiabatic_index = nothing, internal_energy = nothing)
     check_damage(cold, "cannot carry thermal work" => put(raise, :initial_energy, :internal))
+
+    # With no drag or conduction there is no opening to replay. Starting
+    # without a transverse field puts the initial magnetic energy at its bound.
+    warm = plasma(ring(3, 2.25); magnetic = nothing)
+    for _ = 1:2
+        step!(warm, 1 / 32)
+    end
+    saved = H._checkpoint_state(warm)
+    @test saved.initial_energy.magnetic == 2.25 * FIELD[1]^2 / 2
+    @test H._restore_checkpoint_state!(warm, saved) === warm
+    check_damage(
+        warm,
+        "below the guide field energy" => put(zero, :initial_energy, :magnetic),
+        "requires positive thermal energy" => put(zero, :initial_energy, :internal),
+        "below the guide field energy" =>
+            put(saved.energy.magnetic, :last_energy_change, :magnetic),
+        "requires positive thermal energy" =>
+            put(saved.energy.internal, :last_energy_change, :internal),
+    )
 end
 
 @testset "A refused step leaves the plasma as it was" begin
