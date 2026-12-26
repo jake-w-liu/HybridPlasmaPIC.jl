@@ -11,8 +11,7 @@
 #     dΦ/dt = -η [Jz(X) - Jz(O)] + ηH [∇²Jz(X) - ∇²Jz(O)] - de² [∇²Ez(X) - ∇²Ez(O)] .
 #
 # Φ comes from the magnetic field alone, and the right side from the current and Ez. The integral
-# of -[Ez(X) - Ez(O)] is kept as well. What it has beyond the right side comes from the grid.
-# Without the hyperresistivity ηH the sheet thins to the grid scale, and there the grid changes Φ.
+# of -[Ez(X) - Ez(O)] separates the Faraday and Ohm residuals.
 
 const _FLUX_REFINEMENT = 4 # Points of the fine mesh per cell
 
@@ -23,31 +22,34 @@ const _FLUX_TERMS = (:resistive, :hyperresistive, :inertial)
 struct _FluxMesh
     kx::Vector{Float64}
     ky::Vector{Float64}
-    lengths::NTuple{2,Float64}
+    k2::Matrix{Float64}
 end
 
 function _FluxMesh(n, lengths)
-    # The highest wave of an even grid has no sign, so its derivative is dropped.
-    waves(count, length) =
-        [2pi * (2abs(m) == count ? 0 : m) / length for m in fftfreq(count, count)]
-    return _FluxMesh(waves(n[1], lengths[1]), waves(n[2], lengths[2]), Float64.(lengths))
+    waves(count, width) = [2pi * m / width for m in fftfreq(count, count)]
+    kx, ky = waves.(n, lengths)
+    # The heat uses the full Laplacian. Only the first derivatives in curl drop Nyquist.
+    k2 = kx .^ 2 .+ transpose(ky) .^ 2
+    iseven(n[1]) && (kx[n[1]÷2+1] = 0.0)
+    iseven(n[2]) && (ky[n[2]÷2+1] = 0.0)
+    return _FluxMesh(kx, ky, k2)
 end
 
 # Values of a band-limited field on the fine mesh.
 function _flux_refine(spectrum)
     n = size(spectrum)
     fine = zeros(ComplexF64, _FLUX_REFINEMENT .* n)
-    place(m, count) = m <= count ÷ 2 ? m : m + (_FLUX_REFINEMENT - 1) * count
+    # The mode is at index m - 1. On odd grids the highest positive mode must stay positive.
+    place(m, count) = m - 1 <= count ÷ 2 ? m : m + (_FLUX_REFINEMENT - 1) * count
     for j in axes(spectrum, 2), i in axes(spectrum, 1)
-        # The highest waves are left out. They carry no derivative either.
+        # Exclude the even-grid Nyquist planes from the interpolated point diagnostics.
         (2(i - 1) == n[1] || 2(j - 1) == n[2]) && continue
         fine[place(i, n[1]), place(j, n[2])] = spectrum[i, j]
     end
     return real.(ifft!(fine)) .* _FLUX_REFINEMENT^2
 end
 
-_flux_laplacian(mesh, field) =
-    real.(ifft!(fft(field) .* (-1 .* (mesh.kx .^ 2 .+ transpose(mesh.ky) .^ 2))))
+_flux_laplacian(mesh, field) = real.(ifft!(fft(field) .* (-mesh.k2)))
 
 # The vertex of the parabola through three points, as an offset in cells, and its value.
 function _flux_vertex(left, middle, right)
@@ -72,7 +74,7 @@ function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
         square = kx^2 + ky^2
         j[p, q] = im * (kx * by[p, q] - ky * bx[p, q])
         a[p, q] = iszero(square) ? 0.0 : j[p, q] / square
-        j_laplacian[p, q] = -square * j[p, q]
+        j_laplacian[p, q] = -mesh.k2[p, q] * j[p, q]
         laplacian[p, q] = -square * ez[p, q]
     end
     A = _flux_refine(a)
@@ -180,6 +182,7 @@ function _flux_profiles()
         merge(base, (; name = "inertial", term = :inertial, de = 0.3)),
         merge(base, (; name = "other_seed", seed = 2)),
         merge(base, (; name = "more_particles", particles_per_cell = 128)),
+        merge(base, (; name = "half_step", dt = 0.005)),
         merge(base, (; name = "finer_cells", cells = (96, 192), dt = 0.005)),
     ]
 end
@@ -193,10 +196,18 @@ function _flux_errors(rows)
             return abs(row.flux - opening - sum(term -> row[term], terms))
         end
     missing_one = map(term -> error(filter(!=(term), _FLUX_TERMS)), _FLUX_TERMS)
-    return (; law = error(_FLUX_TERMS), without = NamedTuple{_FLUX_TERMS}(missing_one))
+    faraday = maximum(row -> abs(row.flux - opening - row.electric_part), rows)
+    ohm = maximum(rows) do row
+        abs(row.electric_part - sum(term -> row[term], _FLUX_TERMS))
+    end
+    without = NamedTuple{_FLUX_TERMS}(missing_one)
+    return (; law = error(_FLUX_TERMS), faraday, ohm, without)
 end
 
 function _flux_totals(p, history)
+    all(row -> all(isfinite, row), history.rows) || error("Nonfinite history for $(p.name)")
+    all(isfinite, history.first_energy) && all(isfinite, history.last_energy) ||
+        error("Nonfinite energy for $(p.name)")
     opening, closing = first(history.rows), last(history.rows)
     errors = _flux_errors(history.rows)
     gain(key) = getproperty(history.last_energy, key) - getproperty(history.first_energy, key)
@@ -215,6 +226,8 @@ function _flux_totals(p, history)
         closing_flux = closing.flux,
         largest_change = maximum(row -> abs(row.flux - opening.flux), history.rows),
         law_error = errors.law,
+        faraday_error = errors.faraday,
+        ohm_error = errors.ohm,
         error_without_resistive = errors.without.resistive,
         error_without_hyperresistive = errors.without.hyperresistive,
         error_without_inertial = errors.without.inertial,
@@ -232,6 +245,18 @@ function _flux_totals(p, history)
     )
 end
 
+# Both runs start at zero and end at the same time. Compare at every coarser sample.
+function _flux_change_difference(fine, coarse)
+    length(coarse) >= 2 || error("A comparison needs at least one step")
+    stride, rest = divrem(length(fine) - 1, length(coarse) - 1)
+    stride > 0 && iszero(rest) || error("Incompatible flux sampling cadences")
+    return maximum(eachindex(coarse)) do i
+        left, right = fine[1+(i-1)*stride], coarse[i]
+        left.time == right.time || error("Different flux sampling times")
+        abs((left.flux - first(fine).flux) - (right.flux - first(coarse).flux))
+    end
+end
+
 """
     _flux_law_rows(artifact_dir, id)
 
@@ -241,39 +266,49 @@ checks. Histories are written as `<id>_flux_<name>.csv` and the totals as `<id>_
 function _flux_law_rows(artifact_dir, id)
     limits, profiles = _FLUX_LIMITS, _flux_profiles()
     # The runs go side by side, and the longest one starts first.
-    FFTW.set_num_threads(1)
     work(p) = prod(p.cells) * p.particles_per_cell / p.dt
     histories = Vector{Any}(undef, length(profiles))
-    Threads.@threads :greedy for k in sortperm(profiles; by = work, rev = true)
-        p, history = profiles[k], _flux_history(profiles[k])
-        path = joinpath(artifact_dir, "$(id)_flux_$(p.name).csv")
-        _write_csv(path, keys(first(history.rows)), history.rows)
-        histories[k] = history
-        println("finished the run ", p.name)
+    threads = FFTW.get_num_threads()
+    try
+        FFTW.set_num_threads(1)
+        Threads.@threads :greedy for k in sortperm(profiles; by = work, rev = true)
+            p, history = profiles[k], _flux_history(profiles[k])
+            path = joinpath(artifact_dir, "$(id)_flux_$(p.name).csv")
+            _write_csv(path, keys(first(history.rows)), history.rows)
+            histories[k] = history
+            println("finished the run ", p.name)
+        end
+    finally
+        FFTW.set_num_threads(threads)
     end
     totals = map(_flux_totals, profiles, histories)
     _write_csv(joinpath(artifact_dir, "$(id)_flux_totals.csv"), keys(first(totals)), totals)
-    # Change of the flux every 0.01
-    changes = Dict(
-        p.name =>
-            [row.flux - first(h.rows).flux for row in h.rows[1:round(Int, 0.01 / p.dt):end]] for
-        (p, h) in zip(profiles, histories)
-    )
+    samples = Dict(p.name => h.rows for (p, h) in zip(profiles, histories))
     reference, rows = first(totals), Tuple[]
     for (p, row) in zip(profiles, totals)
-        error = row.law_error / row.largest_change
-        push!(rows, ("$(row.name)_flux_law", row.law_error, 0.0, "relative", error, limits.law))
+        for (label, defect) in (
+            ("flux_law", row.law_error),
+            ("faraday", row.faraday_error),
+            ("ohm", row.ohm_error),
+        )
+            error = defect / row.largest_change
+            push!(rows, ("$(row.name)_$label", defect, 0.0, "relative", error, limits.law))
+        end
         # A law without the term that the run is about must miss twice the limit.
         wrong = row[Symbol(:error_without_, p.term)] / row.largest_change
         least = 2 * limits.law
         name = "$(row.name)_law_without_$(p.term)_term_fails"
         push!(rows, (name, wrong, least, "margin", max(0.0, least - wrong), 0.0))
     end
-    for name in ("other_seed", "more_particles", "finer_cells")
-        difference = maximum(abs, changes[name] - changes[reference.name])
+    for name in ("other_seed", "more_particles", "half_step", "finer_cells")
+        difference = _flux_change_difference(samples[name], samples[reference.name])
         error = difference / reference.largest_change
         push!(rows, ("$(name)_change", difference, 0.0, "relative", error, limits.repeat))
     end
+    # Compare both meshes at the same step, using every sample at that cadence.
+    difference = _flux_change_difference(samples["finer_cells"], samples["half_step"])
+    mesh_error = difference / reference.largest_change
+    push!(rows, ("mesh_at_half_step", difference, 0.0, "relative", mesh_error, limits.repeat))
     # The energy that leaves the magnetic field must appear in the ions, in the pressure of the
     # electrons and in their Ohmic heat. This balance does not hold with electron inertia, because
     # the model keeps only the leading inertial term.

@@ -25,6 +25,46 @@ The mode is followed by the coherent `m=1` power of `B_y`,
 used because broadband particle noise dominates it in both the sheet and the
 control. `growth` is the peak `m=1` power divided by its initial value. This power also
 contains the ideal deformation of the sheet, so it does not measure reconnection.
+The comparison now uses the metric name `reconnection_sheet_vs_uniform_m1_power_separation`.
+Both runs must complete all 400 samples with finite, defined amplification.
+
+## Independent decay controls
+
+[`force_free.jl`](force_free.jl) tests the same coupled stepper on a field with a known
+time evolution. In a periodic square of side `2π/k`, set
+
+    A = a [cos(kx) − s sin(ky)],       B = (∂yA, −∂xA, kA).
+
+Then `J = kB`. Cold ions of unit mass and charge start at rest with unit density.
+When the ion velocity stays parallel to the field, the electric field is `E = γ B/k`,
+where `γ = (η k² + η_H k⁴)/(1 + d_e² k²)`. Faraday's law gives `B(t) = B(0) exp(−γt)`.
+The initial flux `2a` decays at rate `γ`, the magnetic energy at rate `2γ`, and the
+electric difference equals `γ` times the flux.
+
+For massless electrons the ions stay at rest. With `s = 1` there is an X point at
+`(0, π/(2k))` and an O point half a wavelength away along x. With electron inertia
+we set `s = 0`. This helical field has extrema along lines. The ions accelerate
+parallel to the field at fixed x and keep their density uniform. Integrating the force
+`E − ηJ + η_H∇²J` gives `u_i = d_e² k [exp(−γt) − 1] B(0)`.
+
+The controls use `a = 1/4`, `k = 2`, an 8×8 grid, one CIC ion per node and four field
+substeps. Each runs to time one in 32 and 64 steps.
+
+| Control | `η` | `η_H` | `d_e` | Decay rate |
+|---|---:|---:|---:|---:|
+| Resistive | 1/8 | 0 | 0 | 1/2 |
+| Hyperresistive | 0 | 1/64 | 0 | 1/4 |
+| Inertial | 1/8 | 1/64 | 1/2 | 3/8 |
+
+Flux, electric difference, magnetic energy and stationary ion velocity each have an
+absolute error limit of `1e-8` at every step. For the largest field step `h = 1/128`,
+the accumulated exponential remainder of RK4 is bounded by `γ⁵ h⁴/120 < 1e-11`.
+The limit allows for roundoff in the field operators. In the inertial run the ion
+velocity is compared at its carried half step. The initial half kick contributes
+at most `max|u″| dt²/8` and the later midpoint kicks at most `max|u‴| dt²/24`
+in the analytic field. Their sum is below `0.005 dt²` for this mode. The limit is
+`0.01 dt²`. These exact solutions test the nonideal terms separately from the
+nonlinear sheet. A second solver for the nonlinear sheet is still needed.
 
 ## Reconnected flux
 
@@ -47,22 +87,28 @@ side over the run. The runs use a box of 12.8 by 12.8, `δ = 0.1` and a duration
 | `inertial` | 0 | 0.001 | 0.3 | |
 | `other_seed` | 0 | 0.001 | 0 | other random numbers |
 | `more_particles` | 0 | 0.001 | 0 | 128 particles per cell |
+| `half_step` | 0 | 0.001 | 0 | `dt = 0.005` |
 | `finer_cells` | 0 | 0.001 | 0 | 96×192 cells, `dt = 0.005` |
 
 **Limits.** They apply to the largest deviation at any time, divided by the largest change of `Φ`:
 
-- The law must hold to 10% in every run.
+- The law must hold to 10% in every run. We also integrate `−ΔE_z` independently.
+  Its difference from the measured flux change and its difference from the integrated
+  right side each have the same 10% limit. Opposite residuals can cancel in the combined law.
 - The law without the term that a run is about must miss by at least 20%. The runs therefore
   tell the three mechanisms apart.
-- The three repetitions must agree with `hyperresistive` to 20%.
+- All four repetitions must agree with `hyperresistive` to 20%. The two runs at the
+  shorter step must also agree with each other to 20% of the base run's largest change.
+  Each comparison uses every shared sample time.
 - The energy of particles, field and electron pressure plus the Ohmic and hyperresistive heat may
   drift by at most 10% of the magnetic energy that `hyperresistive` exchanges. The inertial run
   has no energy check, because [the model](../../src/diagnostics/conservation.jl) keeps only the
   leading term of the electron inertia.
 
-The limits of 10% and 20% were set before the first run of this case.
+The limits of 10% and 20% were set before the first run of this case. The separate
+Faraday and Ohm checks and the shorter step use those same limits.
 
-**Why every run has hyperresistivity.** The first design had `η_H = 0` and demanded that the flux
+**Why every sheet run in the flux scan has hyperresistivity.** The first design had `η_H = 0` and demanded that the flux
 of a run without resistivity stays frozen. That cannot be tested on a grid. The sheet
 thins until it is as thin as the cells, and there the grid itself reconnects the flux. With PCS
 particles the flux then changed by 0.05 until `t = 8` and by 0.64 until `t = 16` without any
@@ -70,10 +116,13 @@ physical term. A hyperresistivity of 0.001 stops the thinning. In a study with
 [`benchmark/reconnection_flux.jl`](../../benchmark/reconnection_flux.jl) the law then missed the flux by
 at most 0.009, while the flux changed by 0.13 to 0.42.
 
-**Results.** All 30 checks passed on Julia 1.13.5 at `6490b938` in
+**Earlier results.** The original 30 checks passed on Julia 1.13.5 at `6490b938` in
 [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51336051499) of 2 hours and 3 minutes. The columns
 give the largest error of the law, the same error without the term that the run is about, and
-the drift of the energy, each relative to its reference above.
+the drift of the energy, each relative to its reference above. That version omitted
+Nyquist contributions from the Laplacian used to integrate heat. A first derivative
+along y can produce current alternating along x, whose second x derivative contributes
+to the heat. The corrected calculation and the additional checks need a fresh run.
 
 | Run | Largest change of `Φ` | Law | Law without the term | Energy |
 |---|---:|---:|---:|---:|
@@ -88,8 +137,9 @@ the drift of the energy, each relative to its reference above.
 
 With a resistivity of 0.1 or 0.2 the flux falls, and the resistive term accounts for more than 90%
 of the change. The flux of `hyperresistive` differs by at most 9.0% from that with other random numbers, by 4.8% from that
-with more particles and by 5.0% from that with finer cells. These differences are the
-uncertainty of the flux. The law itself holds closer than that, because it uses the fields of the same run.
+with more particles and by 5.0% from that with finer cells and a shorter step. These
+differences measure sensitivity to the choices tested. Two seeds give limited evidence
+about the distribution of the flux. The law uses the fields of the same run.
 
 ## Threshold (analytic)
 
@@ -107,11 +157,14 @@ With the defaults `λ = 0.5` and `L_x = 25.6`, `kₓλ ≈ 0.123`.
 | control | `sheet=false` (uniform `B_x = B₀`, no free energy) | `growth ≤ 2` |
 
 The case also checks that `tearing_theory` is true only for the sheet, and that
-the sheet/control growth ratio is at least 5. Configuration: `Nx=64`, `Ny=128`,
+the sheet/control growth ratio is at least 5. The growth runs use `η=0.005`,
+`η_H=0`, `d_e=0`, `Nx=64`, `Ny=128`,
 `Lx=Ly=25.6`, `nppc=40`, `dt=0.015`, 400 steps, `NB=4`, `seed=1`. The function
 rejects a `dt` above the 2-D whistler CFL limit, `Ly ≤ 4λ`, and `δ = 0`.
 
-`32_magnetic_reconnection_flux.csv` holds the checks of the flux and
+`32_magnetic_reconnection_force_free.csv` holds the independent decay checks. Each
+`_force_free_<control>_<steps>.csv` file contains the measured and predicted histories.
+`32_magnetic_reconnection_flux.csv` holds the checks of the nonlinear flux and
 `32_magnetic_reconnection_flux_totals.csv` the changes of flux and energy in every run.
 
 The case is not in the quick set; run it with `--case 32_magnetic_reconnection`.

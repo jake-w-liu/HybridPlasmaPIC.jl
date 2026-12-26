@@ -16,7 +16,17 @@ end
 if !isdefined(@__MODULE__, :_flux_law_rows)
     include("flux_law.jl")
 end
+if !isdefined(@__MODULE__, :_force_free_rows)
+    include("force_free.jl")
+end
 using HybridPlasmaPIC
+
+# reconnection_growth returns the valid prefix if the field becomes nonfinite.
+function _flux_growth_check(name, result, steps)
+    valid = all(isfinite, (result.m1_0, result.m1_max, result.growth)) && result.m1_0 > 0
+    defect = valid ? abs(result.nsamples - steps) : Inf
+    return ("$(name)_complete_history", result.nsamples, steps, "absolute", defect, 0.0)
+end
 
 function case_32_magnetic_reconnection(artifact_dir::AbstractString)
     id = "32_magnetic_reconnection"
@@ -30,6 +40,7 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
         nsteps = 400,
         NB = 4,
         seed = 1,
+        η = 0.005,
     )
     u = reconnection_growth(; sheet = true, cfg...)    # tearing-unstable Harris sheet
     s = reconnection_growth(; sheet = false, cfg...)   # uniform B_x (no free energy)
@@ -42,8 +53,10 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
 
     artifact = joinpath(artifact_dir, "$(id).csv")
     rows = (
+        _flux_growth_check("sheet", u, cfg.nsteps),
+        _flux_growth_check("uniform", s, cfg.nsteps),
         ("reconnection_tearing_mode_grows", u.growth, 3.0, "margin", unstable_grows, 0.0),
-        ("reconnection_no_sheet_stays_flat", s.growth, 0.0, "margin", stable_quiet, 0.0),
+        ("reconnection_no_sheet_stays_flat", s.growth, 2.0, "margin", stable_quiet, 0.0),
         (
             "reconnection_tearing_threshold_matches_theory",
             threshold_ok,
@@ -53,7 +66,7 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
             0.0,
         ),
         (
-            "reconnection_sheet_vs_uniform_m1_flux_separation",
+            "reconnection_sheet_vs_uniform_m1_power_separation",
             separation,
             5.0,
             "margin",
@@ -69,22 +82,34 @@ function case_32_magnetic_reconnection(artifact_dir::AbstractString)
         reference = "Harris-sheet tearing instability, unstable ⇔ kx·λ<1 (Furth-Killeen-Rosenbluth 1963)",
         rows = rows,
         artifact = artifact,
-        notes = "The Harris sheet must grow the coherent m=1 reconnecting field, the uniform-field control must stay flat, and the measured sheet/control separation must exceed 5x.",
+        notes = "The m=1 magnetic power must grow at least five times as much in the sheet as in the uniform control. Both runs use resistivity 0.005.",
     )
 
+    decay_rows = _force_free_rows(artifact_dir, id)
+    decay_artifact = joinpath(artifact_dir, "$(id)_force_free.csv")
+    _write_metric_csv(decay_artifact, decay_rows)
+    decay = _metric_rows_to_results(
+        id = id,
+        category = "reconnection",
+        reference_kind = "analytic",
+        reference = "Exponential decay of a force-free eigenmode of curl",
+        rows = decay_rows,
+        artifact = decay_artifact,
+        notes = "The analytic mode predicts flux, electric field, magnetic energy and ion velocity at two step sizes.",
+    )
     flux_rows = _flux_law_rows(artifact_dir, id)
     flux_artifact = joinpath(artifact_dir, "$(id)_flux.csv")
     _write_metric_csv(flux_artifact, flux_rows)
     flux = _metric_rows_to_results(
         id = id,
         category = "reconnection",
-        reference_kind = "independent_analytic_law",
+        reference_kind = "analytic_balance",
         reference = "Ohm's law at the X and O points, where the field in the plane vanishes",
         rows = flux_rows,
         artifact = flux_artifact,
-        notes = "The flux comes from the magnetic field, its predicted change from the current and the electric field.",
+        notes = "The same sheet supplies the magnetic flux, current and electric field. The checks separate the residuals of Faraday's law and Ohm's law.",
     )
-    return vcat(modes, flux)
+    return vcat(modes, decay, flux)
 end
 
 VALIDATION_CASE = ValidationCase(

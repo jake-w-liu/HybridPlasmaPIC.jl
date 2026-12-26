@@ -1,6 +1,26 @@
 module ReconnectionFluxTests
 using FFTW, HybridPlasmaPIC, Test
-include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "flux_law.jl"))
+include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "run.jl"))
+
+@testset "Reconnection needs a finite growth history of the full duration" begin
+    run = (; m1_0 = 0.5, m1_max = 2.0, growth = 4.0, nsamples = 10)
+    @test _flux_growth_check("sheet", run, 10)[5] == 0
+    @test _flux_growth_check("sheet", run, 11)[5] > 0
+    bad = (; run..., growth = Inf)
+    @test !isfinite(_flux_growth_check("sheet", bad, 10)[5])
+end
+
+@testset "The heat sees Nyquist and interpolation keeps positive odd-grid modes" begin
+    mesh = _FluxMesh((8, 12), (2pi, 2pi))
+    # A y derivative can create current on the x Nyquist plane, and conversely.
+    x = [(-1.0)^i * sinpi(j / 6) for i = 0:7, j = 0:11]
+    y = [cospi(i / 4) * (-1.0)^j for i = 0:7, j = 0:11]
+    @test mesh.kx[5] == 0 && mesh.ky[7] == 0
+    @test _flux_laplacian(mesh, x) ≈ -(4^2 + 1) * x
+    @test _flux_laplacian(mesh, y) ≈ -(6^2 + 1) * y
+    wave(n, m) = [sinpi(6i / n + 8j / m) for i = 0:(n-1), j = 0:(m-1)]
+    @test _flux_refine(fft(wave(7, 9))) ≈ wave(7 * _FLUX_REFINEMENT, 9 * _FLUX_REFINEMENT)
+end
 
 @testset "Flux, current and field at the X and O points" begin
     # A = sin(q(y - s)) (δ cos(k(x - r)) - 1) has its valley at y = s + Ly/4, the X point at x = r
@@ -24,11 +44,43 @@ include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "flux_law.jl"))
 end
 
 @testset "The law and the laws that miss a term" begin
-    row(flux, terms...) = (; flux, NamedTuple{_FLUX_TERMS}(terms)...)
+    row(flux, electric_part, terms...) = (; flux, electric_part, NamedTuple{_FLUX_TERMS}(terms)...)
     # The change is -3 at last, and the terms add up to -2.75.
-    errors = _flux_errors([row(1.0, 0.0, 0.0, 0.0), row(-2.0, -4.0, 0.5, 0.75)])
+    start = row(1.0, 0.0, 0.0, 0.0, 0.0)
+    errors = _flux_errors([start, row(-2.0, -3.0, -4.0, 0.5, 0.75)])
     @test errors.law == 0.25
     @test errors.without == (; resistive = 4.25, hyperresistive = 0.25, inertial = 0.5)
+    # An erroneous E integral can leave the combined law exact.
+    cancelled = _flux_errors([start, row(-2.0, 3.0, -4.0, 0.25, 0.75)])
+    @test cancelled.law == 0
+    @test cancelled.ohm == cancelled.faraday == 6
+end
+
+@testset "Compare flux increments on the common time grid" begin
+    coarse = [(; time = t, flux = t + 1) for t = 0:2]
+    fine = [(; time = t, flux = t - 4) for t = 0:0.5:2]
+    @test _flux_change_difference(fine, coarse) == 0
+    fine[2] = (; time = 0.5, flux = -2.5)
+    @test _flux_change_difference(fine, coarse) == 0
+    @test _flux_change_difference(fine, [(; time = t, flux = t) for t = 0:0.5:2]) == 1
+    @test_throws ErrorException _flux_change_difference(fine[1:end-1], coarse)
+    @test_throws ErrorException _flux_change_difference(fine, reverse(coarse))
+end
+
+@testset "Coupled force-free decay has three independently predicted rates" begin
+    mktempdir() do dir
+        rows = _force_free_rows(dir, "sheet")
+        @test length(rows) == 3 * 2 * 4
+        @test all(row -> isfinite(row[5]) && row[5] <= row[6], rows)
+        for (name, rate) in (("resistive", 0.5), ("hyperresistive", 0.25), ("inertial", 0.375))
+            lines = readlines(joinpath(dir, "sheet_force_free_$(name)_64.csv"))
+            @test length(lines) == 65
+            closing = parse.(Float64, split(last(lines), ','))
+            @test closing[2] ≈ 0.5 * exp(-rate) atol = 1e-8
+            @test closing[4] ≈ rate * 0.5 * exp(-rate) atol = 1e-8
+            @test closing[8] == 1 - 1 / 128
+        end
+    end
 end
 
 @testset "A few steps of a resistive sheet" begin
@@ -56,5 +108,9 @@ end
     @test last(history.rows).hyperresistive ≈ 5e-6 * (bends[1] / 2 + bends[2] + bends[3] / 2)
     @test last(history.rows).ohmic > 0
     @test last(history.rows).power_ratio != 1
+    totals = _flux_totals(p, history)
+    @test isfinite(totals.ohm_error) && isfinite(totals.faraday_error)
+    history.rows[end] = (; last(history.rows)..., power_ratio = NaN)
+    @test_throws ErrorException _flux_totals(p, history)
 end
 end # module
