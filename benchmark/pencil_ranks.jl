@@ -12,9 +12,11 @@ end
 
 # Take the lower median of the slowest wall times and its GC component in milliseconds.
 # In kilobytes, report the smallest of the per-trial peak allocations across ranks.
-function observe(operation, comm; samples, warmup = true)
+# An in-place operation can restore its input after warmup and before each timed trial.
+function observe(operation, comm; samples, warmup = true, reset! = nothing)
     warmup && operation()
     rows = map(1:samples) do _
+        reset! === nothing || reset!()
         MPI.Barrier(comm)
         sample = @timed operation()
         slowest_sample(sample, comm)
@@ -47,13 +49,15 @@ function for_rank_counts(f)
 end
 
 # The largest difference between divided fields and the arrays `whole`, relative to the largest
-# value of these arrays.
+# value of these arrays. Use absolute error when the reference is identically zero.
 function relative_error(whole, fields, comm)
     errors = map(whole, fields) do array, field
         part = PencilArrays.global_view(field)
         maximum(I -> abs(part[I] - array[I]), CartesianIndices(part))
     end
-    return MPI.Allreduce(Float64(maximum(errors)), max, comm) / maximum(maximum.(abs, whole))
+    delta = MPI.Allreduce(Float64(maximum(errors)), max, comm)
+    scale = maximum(maximum.(abs, whole))
+    return iszero(scale) ? delta : delta / scale
 end
 
 function show_row(comm; row...)

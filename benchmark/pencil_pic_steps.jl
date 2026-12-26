@@ -3,8 +3,9 @@
 #
 #   mpiexec -n RANKS julia --threads=1 --project=ENVIRONMENT benchmark/pencil_pic_steps.jl [CELLS]
 #
-# CELLS is the number of cells along each axis. Each row gives the time of the slowest rank and its
-# allocated bytes. `most` is the largest number of particles on a rank, relative to the mean.
+# CELLS is the number of cells along each axis. `ms` is the median slowest-rank step time in
+# milliseconds and `gc` is its collection time. `kb` is the smallest per-trial maximum allocation
+# across ranks in decimal kilobytes. `most` is the largest particle count relative to the mean.
 # `error` is the largest difference of a field from the serial model after all steps, relative to
 # the largest value of that field. The last times belong to a checkpoint, its restart, the
 # diagnostics and a new start. Times are observations without a gate.
@@ -61,7 +62,8 @@ function measure(ranks, models, species, comm)
         sample = observe(() -> advance!(model, own, STEP), comm; samples = SAMPLES)
         most = MPI.Allreduce(nparticles(only(own)), max, comm) * MPI.Comm_size(comm) / COUNT
         us = 1e3 * sample.ms / COUNT
-        ranks === :serial && (EXPECTED[name] = fields(model))
+        # The service timings below reload and reinitialize these arrays in place.
+        ranks === :serial && (EXPECTED[name] = deepcopy(fields(model)))
         error = ranks === :serial ? 0.0 : field_error(name, model, comm)
         path(directory) = joinpath(directory, "state")
         save, load! = if ranks === :serial

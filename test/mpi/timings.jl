@@ -20,3 +20,15 @@ ensure_mpi_initialized!()
     @test result.gc >= 0
     @test result.kb >= 0
 end
+
+@testset "Each timed projection can start from its original input" begin
+    value = Ref(5)
+    inputs = Int[]
+    reset!() = (value[] = 5)
+    observe(MPI.COMM_WORLD; samples = 3, reset!) do
+        push!(inputs, value[])
+        value[] = 0
+    end
+    @test inputs == fill(5, 4) # The warm-up and all three trials.
+    @test value[] == 0 # Preserve the final output for the comparison.
+end
