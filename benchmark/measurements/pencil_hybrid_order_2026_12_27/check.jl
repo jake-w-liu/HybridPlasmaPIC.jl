@@ -42,12 +42,20 @@ end
 number(row, key) = parse(Float64, field(row, key))
 same(a, b) = isapprox(a, b; rtol = 2e-11, atol = 1e-13)
 
-function check_run(ranks, population)
-    file = "direct-$ranks-$population.txt"
+function check_run(ranks, population; method = "direct", suffix = "")
+    file = "$method-$ranks-$population$suffix.txt"
+    mode = method == "direct" ? "boris" : "joined"
     rows = readlines(joinpath(@__DIR__, file))
     reference = target()
     @test number(first(rows), "ranks") == ranks
     @test number(first(rows), "per_slice") == population
+    if !isempty(suffix)
+        @test occursin("cells = (4, 4, 2)", first(rows))
+        @test occursin(
+            mode == "boris" ? ":coulomb_boris_coulomb" : ":coulomb_field_coulomb",
+            first(rows),
+        )
+    end
     samples = filter(startswith("(name = "), rows)
     fits = filter(startswith("(family = "), rows)
     metrics = filter(startswith("(metric = "), rows)
@@ -81,7 +89,7 @@ function check_run(ranks, population)
             [("order", slope, order, order == 1 ? 0.35 : 0.3), ("uncertainty", uncertainty, 0, 0.1)]
         order == 2 && push!(checks, ("error", error, 0, 0.015))
         for (kind, value, expected, limit) in checks
-            key = "pencil_boris_$(name)_$kind"
+            key = "pencil_$(mode)_$(name)_$kind"
             row = only(filter(contains(key), metrics))
             @test same(number(row, "value"), value)
             @test number(row, "expected") == expected
@@ -94,11 +102,38 @@ function check_run(ranks, population)
         println((; file, name, slope, uncertainty, error))
     end
     println((; file, passed, total = length(metrics)))
+    return passed
 end
 
 @testset "Reproduce each reported decision, including failures" begin
     check_run(2, 4096)
-    check_run(4, 8192)
+    @test check_run(2, 8192) == 10
+    @test check_run(4, 8192) == 10
+    @test check_run(4, 8192; suffix = "-ywide") == 10
+    @test check_run(4, 8192; method = "joined", suffix = "-ywide") == 9
+    @test check_run(8, 8192; suffix = "-ywide") == 10
+    @test check_run(8, 8192; method = "joined", suffix = "-ywide") == 9
+end
+
+@testset "Same load and mesh across rank counts" begin
+    function compare_ranks(method, lo, hi, suffix)
+        history(ranks) = filter(
+            startswith("(name = "),
+            readlines(joinpath(@__DIR__, "$method-$ranks-8192$suffix.txt")),
+        )
+        a, b = history(lo), history(hi)
+        @test length(a) == length(b) == 176
+        diff = maximum(zip(a, b)) do (x, y)
+            @test all(k -> field(x, k) == field(y, k), ("name", "step", "seed"))
+            maximum(abs, observations(x) .- observations(y))
+        end
+        println((; method, lo, hi, suffix, diff))
+        @test diff <= 256eps()
+    end
+    compare_ranks("direct", 2, 4, "")
+    for method in ("direct", "joined")
+        compare_ranks(method, 4, 8, "-ywide")
+    end
 end
 
 @testset "Fine trajectories after the clock and moment changes" begin

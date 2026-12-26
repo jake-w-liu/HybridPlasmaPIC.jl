@@ -190,9 +190,12 @@ limit was 1.5%. The first run passed **8 of 10** checks overall. Its
 one-sided slope exceeded 1.35 and its Takizuka–Abe standard error
 exceeded 0.10. The refinement passed **10 of 10** at the same intervals
 and limits. The [histories, independent checks, cost and restart](../benchmark/measurements/pencil_hybrid_order_2026_12_27/README.md)
-cover this cold, linearized wave on one CPU workstation. The
-[joined kick](COLLISIONAL_HYBRID.md#direct-boris-half-kick) remains a
-separate method with a failed serial unequal-step check.
+now include [equal-load comparisons](../benchmark/measurements/pencil_hybrid_order_2026_12_27/README.md#comparing-the-same-loading-on-different-pencils).
+At 8,192 markers both the original mesh on two and four ranks and a
+4 × 4 × 2 mesh on four and eight ranks passed 10/10 for the direct
+kick. The [joined kick](COLLISIONAL_HYBRID.md#direct-boris-half-kick)
+passed 9/10 on both wider layouts. Its alternating-step error was
+2.065% in each case, consistent with the failed serial check.
 
 ## Cost of a step
 

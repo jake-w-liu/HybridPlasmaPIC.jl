@@ -1,0 +1,56 @@
+(file = "direct-2-4096.txt", name = "one_sided", slope = 1.363962416355868, uncertainty = 0.04242518371648855, error = 0.012953878021570912)
+(file = "direct-2-4096.txt", name = "two_sided", slope = 1.9727973863859978, uncertainty = 0.09594939392241246, error = 0.006601354008362921)
+(file = "direct-2-4096.txt", name = "unequal", slope = 2.09550910423338, uncertainty = 0.06234438117860114, error = 0.009424672554160893)
+(file = "direct-2-4096.txt", name = "takizuka_abe", slope = 0.9665757627815621, uncertainty = 0.10407491174910834, error = 0.008209310624560998)
+(file = "direct-2-4096.txt", passed = 8, total = 10)
+(file = "direct-2-8192.txt", name = "one_sided", slope = 1.3129611851692387, uncertainty = 0.03666416424682257, error = 0.013312178243301828)
+(file = "direct-2-8192.txt", name = "two_sided", slope = 2.062689473484318, uncertainty = 0.06030269671145569, error = 0.006449680397480388)
+(file = "direct-2-8192.txt", name = "unequal", slope = 2.113426928085204, uncertainty = 0.03990251214831486, error = 0.009533988985809394)
+(file = "direct-2-8192.txt", name = "takizuka_abe", slope = 1.003755541701663, uncertainty = 0.06525464369781754, error = 0.0077475015807612615)
+(file = "direct-2-8192.txt", passed = 10, total = 10)
+(file = "direct-4-8192.txt", name = "one_sided", slope = 1.3129611851692387, uncertainty = 0.036664164246822964, error = 0.013312178243301828)
+(file = "direct-4-8192.txt", name = "two_sided", slope = 2.06268947348432, uncertainty = 0.06030269671145528, error = 0.00644968039748038)
+(file = "direct-4-8192.txt", name = "unequal", slope = 2.113426928085204, uncertainty = 0.03990251214831564, error = 0.0095339889858094)
+(file = "direct-4-8192.txt", name = "takizuka_abe", slope = 1.003755541701664, uncertainty = 0.0652546436978173, error = 0.0077475015807612615)
+(file = "direct-4-8192.txt", passed = 10, total = 10)
+(file = "direct-4-8192-ywide.txt", name = "one_sided", slope = 1.3129366425835158, uncertainty = 0.03666113545913568, error = 0.013312520575091625)
+(file = "direct-4-8192-ywide.txt", name = "two_sided", slope = 2.0625950226706733, uncertainty = 0.06030916185219691, error = 0.006450049777095086)
+(file = "direct-4-8192-ywide.txt", name = "unequal", slope = 2.113457009344132, uncertainty = 0.03984705586245849, error = 0.00953384084371439)
+(file = "direct-4-8192-ywide.txt", name = "takizuka_abe", slope = 1.003517571204207, uncertainty = 0.06513820135852225, error = 0.007749154918411901)
+(file = "direct-4-8192-ywide.txt", passed = 10, total = 10)
+(file = "joined-4-8192-ywide.txt", name = "one_sided", slope = 1.3129366425835158, uncertainty = 0.03666113545913568, error = 0.013312520575091625)
+(file = "joined-4-8192-ywide.txt", name = "two_sided", slope = 2.030880978454034, uncertainty = 0.02984379299755061, error = 0.013639268603877992)
+(file = "joined-4-8192-ywide.txt", name = "unequal", slope = 2.040655933540511, uncertainty = 0.01936991960980281, error = 0.0206464637815363)
+(file = "joined-4-8192-ywide.txt", name = "takizuka_abe", slope = 1.2101593687979353, uncertainty = 0.05826440301323407, error = 0.007962199618924014)
+(file = "joined-4-8192-ywide.txt", passed = 9, total = 10)
+(file = "direct-8-8192-ywide.txt", name = "one_sided", slope = 1.3129366425835167, uncertainty = 0.03666113545913562, error = 0.013312520575091608)
+(file = "direct-8-8192-ywide.txt", name = "two_sided", slope = 2.0625950226706777, uncertainty = 0.06030916185219641, error = 0.00645004977709507)
+(file = "direct-8-8192-ywide.txt", name = "unequal", slope = 2.113457009344131, uncertainty = 0.039847055862459055, error = 0.00953384084371439)
+(file = "direct-8-8192-ywide.txt", name = "takizuka_abe", slope = 1.0035175712042053, uncertainty = 0.065138201358522, error = 0.00774915491841191)
+(file = "direct-8-8192-ywide.txt", passed = 10, total = 10)
+(file = "joined-8-8192-ywide.txt", name = "one_sided", slope = 1.3129366425835167, uncertainty = 0.03666113545913562, error = 0.013312520575091608)
+(file = "joined-8-8192-ywide.txt", name = "two_sided", slope = 2.0308809784540367, uncertainty = 0.029843792997551386, error = 0.013639268603877968)
+(file = "joined-8-8192-ywide.txt", name = "unequal", slope = 2.04065593354051, uncertainty = 0.01936991960980213, error = 0.02064646378153631)
+(file = "joined-8-8192-ywide.txt", name = "takizuka_abe", slope = 1.2101593687979353, uncertainty = 0.05826440301323365, error = 0.007962199618924014)
+(file = "joined-8-8192-ywide.txt", passed = 9, total = 10)
+Test Summary:                                        | Pass  Total  Time
+Reproduce each reported decision, including failures | 1855   1855  2.7s
+(method = "direct", lo = 2, hi = 4, suffix = "", diff = 8.326672684688674e-17)
+(method = "direct", lo = 4, hi = 8, suffix = "-ywide", diff = 5.721958498152797e-17)
+(method = "joined", lo = 4, hi = 8, suffix = "-ywide", diff = 5.721958498152797e-17)
+Test Summary:                         | Pass  Total  Time
+Same load and mesh across rank counts | 1590   1590  0.2s
+Test Summary:                                        | Pass  Total  Time
+Fine trajectories after the clock and moment changes |   49     49  0.1s
+Test Summary:                                       | Pass  Total  Time
+Gaussian scattering against an independent integral |   17     17  0.1s
+Test Summary:                        | Pass  Total  Time
+Continuation after a refused opening |    6      6  0.1s
+(n = 2048, key = "time", original = 0.09049689999999999, candidate = 0.07372566666666668, ratio = 0.8146761564944952)
+(n = 2048, key = "bytes", original = 3.3143646666666668e7, candidate = 3.3219215666666668e7, ratio = 1.0022800448230702)
+(n = 8192, key = "time", original = 0.2750536666666667, candidate = 0.21016153333333332, ratio = 0.7640746472506577)
+(n = 8192, key = "bytes", original = 1.23027416e8, candidate = 1.23103081e8, ratio = 1.0006150255159387)
+(n = 65536, key = "time", original = 20.668445333333334, candidate = 1.3898831666666667, ratio = 0.0672466237421889)
+(n = 65536, key = "bytes", original = 5.781042473666667e9, candidate = 9.613563976666666e8, ratio = 0.16629464357782509)
+Test Summary:                              | Pass  Total  Time
+Exact agreement across the occupancy sweep |   43     43  0.1s

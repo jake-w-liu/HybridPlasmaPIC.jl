@@ -95,6 +95,40 @@ independently of the slowest wall time. Peak memory is the largest
 process high-water mark. These shared-machine costs cannot establish
 strong scaling.
 
+## Comparing the same loading on different pencils
+
+At 8,192 markers per species per x slice, the [two-rank run](direct-2-8192.txt)
+on `9161eeb8` passed all ten direct checks. The original
+[four-rank run](direct-4-8192.txt) and this run differ by at most
+8.33 × 10⁻¹⁷ over 1,408 complex amplitudes. Both used 4 × 2 × 4 cells.
+The new measurements used Julia 1.13.5, MSMPI, FFTW.jl 1.10.0 and one
+thread per process on Windows. Across the 176 histories the slowest
+rank took 780.95 s, including 109.56 s of garbage collection. The
+largest allocation counts summed to 569.68 GB. Peak memory was 1.61 GB.
+
+The hosted [four-rank](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51988184512)
+and [eight-rank](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51986610835)
+measurements used 4 × 4 × 2 cells and the same marker count. For each
+policy the two histories agree to 5.73 × 10⁻¹⁷ over all seeds, steps
+and projections. In each direct run the second-order fits gave
+2.06260 ± 0.06031 with uniform intervals and 2.11346 ± 0.03985 with
+alternating intervals.
+
+| Policy and ranks | Revision | Checks | Equal error | Alternating error | Slowest ranks summed | Peak memory |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Direct, 4](direct-4-8192-ywide.txt) | `784ad0be` | 10/10 | 0.6450% | 0.9534% | 3,619.75 s | 1.258 GB |
+| [Direct, 8](direct-8-8192-ywide.txt) | `d0167288` | 10/10 | 0.6450% | 0.9534% | 2,334.51 s | 1.254 GB |
+| [Joined, 4](joined-4-8192-ywide.txt) | `784ad0be` | 9/10 | 1.3639% | 2.0646% | 3,432.37 s | 1.259 GB |
+| [Joined, 8](joined-8-8192-ywide.txt) | `d0167288` | 9/10 | 1.3639% | 2.0646% | 2,267.23 s | 1.255 GB |
+
+The two joined runs exited unsuccessfully on the unchanged 1.5%
+alternating-step limit. The corresponding deterministic error of
+2.04156% also exceeds it. Changing the number of ranks cannot account
+for this discrepancy. The hosted jobs ran Julia 1.13.5 with
+MPICH_jll 5.0.4+0 on AMD EPYC 9V74 CPUs except for the four-rank
+direct run on an Intel Xeon Platinum 8573C. Runner and revision
+changes preclude a scaling claim.
+
 ## Conditional means
 
 The [serial calculation](../../hybrid_collision_order.jl) replaces
@@ -209,11 +243,19 @@ julia --startup-file=no -t1 benchmark/measurements/pencil_hybrid_order_2026_12_2
 
 The cost run writes one profile per rank into `profiles`. The optional
 `joined` argument in place of `direct` in the order driver selects the
-other synchronized method. Neither distributed ensemble sampled it.
+other synchronized method. On the wider y grid repeat these commands
+on four and eight ranks. Both joined commands report one failed check.
+
+```sh
+mpiexec -n 4 julia --startup-file=no -t1 benchmark/pencil_hybrid_collision_order.jl direct 8192 ywide
+mpiexec -n 4 julia --startup-file=no -t1 benchmark/pencil_hybrid_collision_order.jl joined 8192 ywide
+```
+
 The [independent checks](check.jl) use only Julia standard libraries.
 They rebuild the 3 × 3 generator, explicitly sum all 120 unordered pairs
 for each sample, recompute each uncertainty and check the reported
-decisions, including the failures. The [recalculated values](checks.txt)
-are the numerical output of that script. In all, 526 statistical checks,
-49 layout checks, 17 angular checks, 6 restart checks and 43 occupancy
-checks passed.
+decisions, including the failures. The [initial check](checks.txt)
+covered two ensembles. The [expanded check](layout-checks.txt) passed
+1,855 statistical checks, 1,590 rank comparisons, 49 trajectory checks,
+17 angular checks, 6 restart checks and 43 occupancy checks. A reproduced
+failed decision counts as agreement with the stored result.
