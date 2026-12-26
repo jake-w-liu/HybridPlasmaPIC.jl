@@ -122,7 +122,7 @@ _implicit_pic_linear_target(rest::T, size::T, tolerance::T) where {T} =
 # when particles are subcycled. Matching the report alone cannot establish
 # that any strictly earlier represented time could have produced this one.
 function _implicit_pic_check_clock(time, step, h)
-    _step_clock_interval(time, step, h) ||
+    _resolved_step_clock_interval(time, step, h) ||
         throw(ArgumentError("implicit PIC clock cannot follow from the last interval"))
     return nothing
 end
