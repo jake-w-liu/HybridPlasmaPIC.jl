@@ -420,6 +420,11 @@ function _amr_maxwell_prepare_hierarchy_checkpoint(
                 ),
             ) ||
                 throw(ArgumentError("adaptive Maxwell checkpoint first retimed macro work differs"))
+        elseif clock.step == 1
+            # All transfers preceded the first vacuum macro. They contribute mesh work only.
+            isequal(saved.splitting_work, replay.work.splitting) &&
+                isequal(saved.rounding_work, replay.work.rounding) ||
+                throw(ArgumentError("adaptive Maxwell checkpoint first retimed macro work differs"))
         end
     end
     return merge(candidate, (partition = plan,))

@@ -221,8 +221,10 @@ Schema 3 stores the originating hierarchy and medium, the accepted retiming
 calendar and the opening fields of the latest regrid. Restore starts from a
 model with matching origin and macro duration, reconstructs the schedule
 history and replays the latest transfer. If the active mesh has advanced,
-restore also replays its latest macro step. When the checkpoint is at the
-regrid boundary, the regenerated target fields must match the saved fields.
+restore also replays its latest macro step. If that step was the first of
+the run, replay checks splitting and rounding work separately. Earlier
+regrids contribute only mesh work. At a regrid boundary the regenerated
+target fields must match the saved fields.
 
 Prescribed-current runs preserve `last_current_work` and `total_current_work`
 at the regrid boundary. The old edge impulse belongs to its original
@@ -259,9 +261,9 @@ and charge node. The owner gathers partial contributions and is the
 sole writer of that row during the stage. The magnetic kick at each
 level visits that level's magnetic support and the incident electric
 edges. The electric constitutive operator, Faraday step, external
-current kick and nodal incidence use the same row ownership. The
-constitutive solve for non-lumped media retains whole-domain Krylov
-reductions. Inter-group reads use shared cochain storage, with stage
+current kick and nodal incidence use the same row ownership. For non-lumped
+media the constitutive solve uses the same exact mass matrix blocks as
+the serial solver. Inter-group reads use shared cochain storage, with stage
 barriers before those values are changed. Diagnostics report the
 number of owned leaves and cochains and the read halo sizes by group.
 

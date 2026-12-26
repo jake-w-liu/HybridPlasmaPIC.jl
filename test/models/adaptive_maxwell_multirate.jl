@@ -266,6 +266,15 @@ end
     check_damage(source, "first retimed macro work differs" => shift)
     push_step!(field)
     check_damage(field, "active-mesh macro differs from replay" => opened)
+
+    # Before the first vacuum step, regrids can change mesh work only. A balanced shift must
+    # fail even when replay must first rebuild a partition and resume a pending fine interval.
+    options = (; partitions = 2)
+    early = push_step!(turn!(turn!(started(options))))
+    check_damage(early, "first retimed macro work differs" => shift)
+    push_step!(early, 1)
+    check_damage(early, "first retimed macro work differs" => shift)
+    check_reload(() -> started(options), early, st -> push_step!(st, 1))
 end
 
 @testset "Invalid models, currents and steps" begin
