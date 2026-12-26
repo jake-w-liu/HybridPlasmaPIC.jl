@@ -1,0 +1,8 @@
+[testset] depth=2 seconds=29.8 compile=23.2 name=Midstage CGL singularity leaves the accepted state intact
+[testset] depth=2 seconds=20.8 compile=15.4 name=Principal stress range and device ownership Float32
+[testset] depth=2 seconds=14.2 compile=9.4 name=Principal stress range and device ownership Float64
+[testset] depth=2 seconds=17.7 compile=11.8 name=Sub-ulp CGL drift and the periodic seam -1
+[testset] depth=1 seconds=102.9 compile=61.3 name=device/cuda_cartesian_cgl.jl
+[testset] depth=0 seconds=103.5 compile=61.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |   57     57  1m43.5s

@@ -1,0 +1,238 @@
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(n = (8,), T = Float32, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04744116623457145, frequency = -0.4879206009241395, phase_error = 0.0006588104680796403, field_error = 0.0007744233800975227, velocity_error = 0.00028237122723965365, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047935522314283274, frequency = -0.4874262448444277, phase_error = 0.00016445438836781845, field_error = 0.00019341159621192135, velocity_error = 6.795231516215367e-5, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04805880305011456, frequency = -0.4873029641085964, phase_error = 4.117365253653027e-5, field_error = 4.8623615022700416e-5, velocity_error = 1.717594202542151e-5, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, branch = -1, key = :field_error, orders = (2.0014482128819355, 1.9919452332298258))
+(n = (8,), T = Float32, branch = -1, key = :velocity_error, orders = (2.0549984797757865, 1.9841334782817677))
+(n = (8,), T = Float32, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.2012408355701255, frequency = 0.9509712066566703, phase_error = 0.0006581982123426977, field_error = 0.0007737792913863183, velocity_error = 0.0012705273923877367, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20173474424409799, frequency = 0.9504772979826979, phase_error = 0.00016428953837022142, field_error = 0.00019318662098861606, velocity_error = 0.0003093305898703475, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185800535661813, frequency = 0.9503540368701777, phase_error = 4.1028425850075934e-5, field_error = 4.826640831366817e-5, velocity_error = 7.714741309835087e-5, density_error = 0.0, divergence = 0.0f0)
+(n = (8,), T = Float32, branch = 1, key = :field_error, orders = (2.001926933783322, 2.0009038052596955))
+(n = (8,), T = Float32, branch = 1, key = :velocity_error, orders = (2.03820606553185, 2.0034598230088423))
+(n = (8,), T = Float64, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047441124004051316, frequency = -0.48792064315465966, phase_error = 0.0006588526985997767, field_error = 0.0007743818556956853, velocity_error = 0.00028213113170947246, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04793538742173281, frequency = -0.48742637973697817, phase_error = 0.0001645892809182814, field_error = 0.00019338381404545866, velocity_error = 6.766275066006856e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.048058837118789555, frequency = -0.4873029300399214, phase_error = 4.113958386153804e-5, field_error = 4.83327450629454e-5, velocity_error = 1.655959375995655e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, branch = -1, key = :field_error, orders = (2.0015781013500837, 2.0003942081023407))
+(n = (8,), T = Float64, branch = -1, key = :velocity_error, orders = (2.059932136035629, 2.03069454641745))
+(n = (8,), T = Float64, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20124079727589694, frequency = 0.9509712449508989, phase_error = 0.0006582365065712636, field_error = 0.0007737210736226091, velocity_error = 0.001270440173571548, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20173459807295557, frequency = 0.9504774441538403, phase_error = 0.00016443570951263364, field_error = 0.00019321912152757897, velocity_error = 0.00030936976926910646, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185793256127516, frequency = 0.9503541096655207, phase_error = 4.110122119305171e-5, field_error = 4.829160307022765e-5, velocity_error = 7.630949572005012e-5, density_error = 0.0, divergence = 0.0)
+(n = (8,), T = Float64, branch = 1, key = :field_error, orders = (2.001575694115174, 2.0003936139559864))
+(n = (8,), T = Float64, branch = 1, key = :velocity_error, orders = (2.037924306145624, 2.01939772973488))
+(n = (8, 3), T = Float32, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04744112696887909, frequency = -0.4879206401898319, phase_error = 0.0006588497337720045, field_error = 0.0007815470588310232, velocity_error = 0.00028733665832904787, density_error = 4.76837158203125e-7, divergence = 4.4964142f-7)
+(n = (8, 3), T = Float32, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.0479354449085605, frequency = -0.4874263222501505, phase_error = 0.00016453179409059437, field_error = 0.00021000489842803823, velocity_error = 7.475702712976133e-5, density_error = 9.5367431640625e-7, divergence = 7.275323f-7)
+(n = (8, 3), T = Float32, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04805883628440627, frequency = -0.4873029308743047, phase_error = 4.114041824482273e-5, field_error = 6.787936103989308e-5, velocity_error = 2.556567942135345e-5, density_error = 4.76837158203125e-7, divergence = 6.4799417f-7)
+(n = (8, 3), T = Float32, branch = -1, key = :field_error, orders = (1.8959097644000587, 1.629378089863434))
+
+CGL waves (8, 3) Float32 -1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.8959097644000587, 1.629378089863434))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3), T = Float32, branch = -1, key = :velocity_error, orders = (1.942460959697788, 1.5480008315120817))
+
+CGL waves (8, 3) Float32 -1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.942460959697788, 1.5480008315120817))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3), T = Float32, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20124084333582581, frequency = 0.95097119889097, phase_error = 0.0006581904466423927, field_error = 0.0007802137070595255, velocity_error = 0.0012791177455168592, density_error = 3.5762786865234375e-7, divergence = 3.4911943f-7)
+(n = (8, 3), T = Float32, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20173464029887767, frequency = 0.9504774019279182, phase_error = 0.0001643934835905414, field_error = 0.0002062886924113873, velocity_error = 0.00032601432593947876, density_error = 4.76837158203125e-7, divergence = 8.0642815f-7)
+(n = (8, 3), T = Float32, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185793491922022, frequency = 0.9503541073075756, phase_error = 4.109886324799028e-5, field_error = 6.677048920447779e-5, velocity_error = 0.00010072652705894167, density_error = 5.960464477539062e-7, divergence = 5.206287f-7)
+(n = (8, 3), T = Float32, branch = 1, key = :field_error, orders = (1.9192046013971833, 1.6273822274305532))
+
+CGL waves (8, 3) Float32 1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.9192046013971833, 1.6273822274305532))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3), T = Float32, branch = 1, key = :velocity_error, orders = (1.9721418066561696, 1.6944916841686666))
+
+CGL waves (8, 3) Float32 1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.9721418066561696, 1.6944916841686666))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3), T = Float64, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047441124004051205, frequency = -0.48792064315465977, phase_error = 0.0006588526985998877, field_error = 0.000774381855706922, velocity_error = 0.00028213113172095405, density_error = 6.661338147750939e-16, divergence = 6.897993231137837e-16)
+(n = (8, 3), T = Float64, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04793538742173292, frequency = -0.48742637973697805, phase_error = 0.00016458928091817038, field_error = 0.0001933838140639305, velocity_error = 6.766275067086124e-5, density_error = 1.5543122344752192e-15, divergence = 6.50262784982803e-16)
+(n = (8, 3), T = Float64, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.0480588371187895, frequency = -0.4873029300399215, phase_error = 4.1139583861593554e-5, field_error = 4.833274507963095e-5, velocity_error = 1.6559593769746267e-5, density_error = 1.1102230246251565e-15, divergence = 7.612336794632423e-16)
+(n = (8, 3), T = Float64, branch = -1, key = :field_error, orders = (2.001578101233213, 2.000394207742095))
+(n = (8, 3), T = Float64, branch = -1, key = :velocity_error, orders = (2.0599321358642206, 2.030694545794676))
+(n = (8, 3), T = Float64, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20124079727589705, frequency = 0.9509712449508988, phase_error = 0.0006582365065711526, field_error = 0.0007737210736467309, velocity_error = 0.0012704401735848662, density_error = 6.661338147750939e-16, divergence = 6.311248223849636e-16)
+(n = (8, 3), T = Float64, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20173459807295568, frequency = 0.9504774441538402, phase_error = 0.00016443570951252262, field_error = 0.00019321912154749322, velocity_error = 0.0003093697693005526, density_error = 7.771561172376096e-16, divergence = 1.5546166471369368e-15)
+(n = (8, 3), T = Float64, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185793256127527, frequency = 0.9503541096655206, phase_error = 4.1101221192940685e-5, field_error = 4.829160309484041e-5, velocity_error = 7.63094957456673e-5, density_error = 1.1102230246251565e-15, divergence = 1.0825214469613991e-15)
+(n = (8, 3), T = Float64, branch = 1, key = :field_error, orders = (2.0015756940114597, 2.000393613369381))
+(n = (8, 3), T = Float64, branch = 1, key = :velocity_error, orders = (2.0379243060141037, 2.0193977293972094))
+(n = (8, 3, 2), T = Float32, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04744111933668904, frequency = -0.48792064782202194, phase_error = 0.0006588573659620511, field_error = 0.0007816474248719126, velocity_error = 0.0002872419319124027, density_error = 5.960464477539062e-7, divergence = 5.0408084f-7)
+(n = (8, 3, 2), T = Float32, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047935446869050935, frequency = -0.48742632028966004, phase_error = 0.00016452983360015772, field_error = 0.00021164308219118923, velocity_error = 7.530582146106791e-5, density_error = 9.5367431640625e-7, divergence = 8.296397f-7)
+(n = (8, 3, 2), T = Float32, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04805885648873748, frequency = -0.4873029106699735, phase_error = 4.1120213913614645e-5, field_error = 6.779790987579157e-5, velocity_error = 2.5494861451607924e-5, density_error = 7.748603820800781e-7, divergence = 6.618613f-7)
+(n = (8, 3, 2), T = Float32, branch = -1, key = :field_error, orders = (1.8848846693533055, 1.6423206305156284))
+
+CGL waves (8, 3, 2) Float32 -1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.8848846693533055, 1.6423206305156284))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3, 2), T = Float32, branch = -1, key = :velocity_error, orders = (1.9314330700418447, 1.5625548978299908))
+
+CGL waves (8, 3, 2) Float32 -1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.9314330700418447, 1.5625548978299908))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3, 2), T = Float32, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.2012408295076883, frequency = 0.9509712127191076, phase_error = 0.0006582042747799166, field_error = 0.0007806515875392808, velocity_error = 0.001278698366253189, density_error = 3.5762786865234375e-7, divergence = 3.5196067f-7)
+(n = (8, 3, 2), T = Float32, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20173461839962714, frequency = 0.9504774238271687, phase_error = 0.0001644153828410655, field_error = 0.00020632348652772458, velocity_error = 0.00032691540093402784, density_error = 6.556510925292969e-7, divergence = 7.904963f-7)
+(n = (8, 3, 2), T = Float32, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185792660345858, frequency = 0.9503541156233373, phase_error = 4.110717900962513e-5, field_error = 6.650029565361318e-5, velocity_error = 0.00010450962878967212, density_error = 9.5367431640625e-7, divergence = 5.64353f-7)
+(n = (8, 3, 2), T = Float32, branch = 1, key = :field_error, orders = (1.9197707454436006, 1.6334753978026448))
+
+CGL waves (8, 3, 2) Float32 1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.9197707454436006, 1.6334753978026448))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3, 2), T = Float32, branch = 1, key = :velocity_error, orders = (1.967686736266927, 1.6452814755389136))
+
+CGL waves (8, 3, 2) Float32 1: Test Failed at .\benchmark\cuda_cartesian_cgl.jl:88
+  Expression: all((p->begin
+            #= .\benchmark\cuda_cartesian_cgl.jl:88 =#
+            1.8 < p < 2.2
+        end), orders)
+   Evaluated: all(var"#11#12"(), (1.967686736266927, 1.6452814755389136))
+  Stacktrace:
+   [1] top-level scope
+     @ .\benchmark\cuda_cartesian_cgl.jl:73
+   [2] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:73 [inlined]
+   [4] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:2048 [inlined]
+   [5] macro expansion
+     @ .\benchmark\cuda_cartesian_cgl.jl:88 [inlined]
+   [6] macro expansion
+     @ ~\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+(n = (8, 3, 2), T = Float64, h = 0.125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047441124004051094, frequency = -0.4879206431546599, phase_error = 0.0006588526985999987, field_error = 0.0007743818557120378, velocity_error = 0.00028213113172030017, density_error = 8.881784197001252e-16, divergence = 8.715289923973274e-16)
+(n = (8, 3, 2), T = Float64, h = 0.0625, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.047935387421732756, frequency = -0.4874263797369782, phase_error = 0.0001645892809183369, field_error = 0.00019338381407024, velocity_error = 6.766275067115403e-5, density_error = 2.220446049250313e-15, divergence = 7.659996512478288e-16)
+(n = (8, 3, 2), T = Float64, h = 0.03125, branch = -1, A = 0.7506703598975595, omega = -0.4872617904560599, cold_error = 0.04805883711878939, frequency = -0.4873029300399216, phase_error = 4.1139583861704576e-5, field_error = 4.8332745082477464e-5, velocity_error = 1.6559593768613455e-5, density_error = 1.5543122344752192e-15, divergence = 8.22986430366678e-16)
+(n = (8, 3, 2), T = Float64, branch = -1, key = :field_error, orders = (2.0015781011956735, 2.000394207704199))
+(n = (8, 3, 2), T = Float64, branch = -1, key = :velocity_error, orders = (2.059932135854634, 2.0306945458996113))
+(n = (8, 3, 2), T = Float64, h = 0.125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20124079727589705, frequency = 0.9509712449508988, phase_error = 0.0006582365065711526, field_error = 0.0007737210736469577, velocity_error = 0.0012704401735857901, density_error = 8.881784197001252e-16, divergence = 7.19250057488752e-16)
+(n = (8, 3, 2), T = Float64, h = 0.0625, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.2017345980729558, frequency = 0.9504774441538401, phase_error = 0.0001644357095124116, field_error = 0.00019321912154793186, velocity_error = 0.0003093697693003164, density_error = 1.1102230246251565e-15, divergence = 1.4131158740884112e-15)
+(n = (8, 3, 2), T = Float64, h = 0.03125, branch = 1, A = 0.7506703598975595, omega = 0.9503130084443276, cold_error = 0.20185793256127527, frequency = 0.9503541096655206, phase_error = 4.1101221192940685e-5, field_error = 4.829160309577189e-5, velocity_error = 7.630949574402336e-5, density_error = 1.6653345369377348e-15, divergence = 1.0587895077668193e-15)
+(n = (8, 3, 2), T = Float64, branch = 1, key = :field_error, orders = (2.001575694008608, 2.000393613344828))
+(n = (8, 3, 2), T = Float64, branch = 1, key = :velocity_error, orders = (2.0379243060162544, 2.019397729427188))
+Test Summary:                    | Pass  Fail  Total     Time
+CGL circular branches            |   88     8     96  2m28.6s
+  CGL waves (8,) Float32 -1      |    8            8    34.5s
+  CGL waves (8,) Float32 1       |    8            8     1.3s
+  CGL waves (8,) Float64 -1      |    8            8    25.6s
+  CGL waves (8,) Float64 1       |    8            8     1.2s
+  CGL waves (8, 3) Float32 -1    |    6     2      8    19.0s
+  CGL waves (8, 3) Float32 1     |    6     2      8     1.3s
+  CGL waves (8, 3) Float64 -1    |    8            8    18.4s
+  CGL waves (8, 3) Float64 1     |    8            8     1.5s
+  CGL waves (8, 3, 2) Float32 -1 |    6     2      8    20.9s
+  CGL waves (8, 3, 2) Float32 1  |    6     2      8     1.5s
+  CGL waves (8, 3, 2) Float64 -1 |    8            8    21.6s
+  CGL waves (8, 3, 2) Float64 1  |    8            8     1.6s
+RNG of the outermost testset: Random.Xoshiro(0x7182e93d1f574d7d, 0xdda2c9a4fea9a937, 0xba8141ed58b35f03, 0x61bb6954a7d86492, 0x5b11711f6dbfe42f)
+ERROR: LoadError: Some tests did not pass: 88 passed, 8 failed, 0 errored, 0 broken.
+in expression starting at .\benchmark\cuda_cartesian_cgl.jl:72

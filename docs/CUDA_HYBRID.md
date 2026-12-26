@@ -2,7 +2,9 @@
 
 `cuda_hybrid_stepper` keeps particles and fields resident on one NVIDIA GPU.
 The [Cartesian path](CUDA_CARTESIAN_HYBRID.md) supports periodic ideal
-isothermal and quadratic D1–3, Float32 and Float64 and all four particle shapes.
+isothermal, quadratic, [algebraic CGL](CUDA_CARTESIAN_HYBRID.md#algebraic-cgl-pressure),
+adiabatic and conducting closures in D1–3, with Float32 or Float64
+and all four particle shapes.
 This page describes the specialized D1/3V Float64 CIC and TSC path. Ions keep
 all three velocity components. Massless electrons use an isothermal or
 quadratic polytropic pressure in the quasineutral Ohm closure. The ideal solver

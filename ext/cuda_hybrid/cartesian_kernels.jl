@@ -29,12 +29,16 @@ end
     end
 end
 
-function _cx_particles!(status, x, v, weight, L, count)
+function _cx_particles!(status, x, v, weight, L, offsets, primed, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
             for d in eachindex(x)
                 _ch_supported(x[d][p]) && 0 <= x[d][p] < L[d] || _ch_flag!(status, 1, p, d)
+                if offsets !== nothing
+                    _cx_offset_valid(x[d][p], offsets[d][p], L[d], primed) ||
+                        _ch_flag!(status, 1, p, d)
+                end
             end
             for c = 1:3
                 _ch_supported(v[c][p]) || _ch_flag!(status, 1, p, 3 + c)
@@ -131,7 +135,7 @@ function _cx_deposit!(status, raw, x::NTuple{D}, v, weight, dx, n, shape, count)
     return nothing
 end
 
-function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, count)
+function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, offsets, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -156,6 +160,22 @@ function _cx_boris!(status, xnew, vnew, xmid, x, v, E, B, qm, kick, h, L, count)
                 vnew[c][p] = value[c]
             end
             for d in eachindex(x)
+                if offsets !== nothing
+                    r = offsets.accepted[d][p]
+                    zmid, _ = _cx_compensated_drift(x[d][p], r, value[d], h / 2, L[d])
+                    z, tail = _cx_compensated_drift(x[d][p], r, value[d], h, L[d])
+                    if !(
+                        _ch_supported(zmid) &&
+                        0 <= zmid < L[d] &&
+                        _ch_supported(z) &&
+                        0 <= z < L[d] &&
+                        _cx_offset_valid(z, tail, L[d], true)
+                    )
+                        _ch_flag!(status, 4, p, 3 + d)
+                    end
+                    xmid[d][p], xnew[d][p], offsets.proposed[d][p] = zmid, z, tail
+                    continue
+                end
                 for (out, interval) in ((xmid, h / 2), (xnew, h))
                     position =
                         _CH._particle_coordinate_native(x[d][p], value[d], interval, _CUDARNOps())

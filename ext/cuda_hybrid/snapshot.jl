@@ -159,7 +159,7 @@ function _CH.cuda_hybrid_host_diagnostics(
     elseif live !== nothing
         _CH.EvolvingElectrons(live.gamma)
     elseif cgl !== nothing
-        _CH.CGLElectrons{Float64}(cgl.perpendicular, cgl.parallel)
+        _CH.CGLElectrons{T}(cgl.perpendicular, cgl.parallel)
     elseif thermal !== nothing
         _CH.FieldAlignedConductingElectrons(
             thermal.gamma;

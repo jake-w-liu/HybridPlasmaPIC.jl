@@ -1,5 +1,10 @@
 # Gyrotropic CGL electron pressure on CUDA
 
+The [Cartesian implementation](CUDA_CARTESIAN_HYBRID.md#algebraic-cgl-pressure)
+extends algebraic CGL to three spatial dimensions, both storage
+precisions and all four shapes. This page describes the specialized
+D1 path and its original checkpoint layouts.
+
 The [resident CUDA hybrid solver](CUDA_HYBRID.md) accepts `HybridModel(CGLElectrons(p_perp0, p_par0, n0, B0); nfloor)` with Float64, ideal massless Ohm coefficients, periodic D1/3V and CIC or TSC. Supply a magnetic seed with a constant axial component and `|B| ≥ 1e-12` at every point. This keeps the actual field magnitude above the cutoff used by the serial stress operator. The same bound applies to every stage. Both reference pressures may be zero.
 
 ```julia
@@ -24,4 +29,4 @@ The odd spectral derivative `Dx` uses the same centered Nyquist convention as th
 
 Raw and archived checkpoints use schemas 13 and 14 for CIC and TSC. Restore rederives the closing principal pressures, stress, divergence, reciprocal density, electric field and current. For an advanced state it also replays the latest magnetic RK4 cycle from the saved opening B, midpoint moments and accepted duration. Replay covers the field stages and endpoint constitutive law. It uses stored midpoint moments because floating-point atomic deposition can accumulate in different orders.
 
-The owner covers one CUDA device and the algebraic CGL closure. Kinetic stabilization, evolving gyrotropic pressure, heat transport, resistivity, and D2/D3 tensor divergence are outside this configuration. Magnetic and firehose or mirror dynamics can require a smaller interval than an isotropic run.
+The owner covers one CUDA device and the algebraic CGL closure. Kinetic stabilization, evolving gyrotropic pressure, heat transport, and resistivity are outside this configuration. Magnetic and firehose or mirror dynamics can require a smaller interval than an isotropic run.

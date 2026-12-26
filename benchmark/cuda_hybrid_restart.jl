@@ -7,6 +7,7 @@
 # and charge-weighted drag schemas, including their stored histories.
 # Use heat for the isotropic and tensor spectral conduction schemas only.
 # Use limited for the harmonic and Spitzer spectral conduction schemas.
+# Use cgl for Cartesian algebraic gyrotropic initial and advanced states.
 using HybridPlasmaPIC
 using Serialization: serialize, deserialize
 import CUDA
@@ -87,6 +88,9 @@ function solver(n, T, shape, family; empty = false)
         model = HybridModel(closure)
         pe = device([T(1 / 4 + sinpi(2 * (I[D] - 1) / n[D]) / 32) for I in CartesianIndices(n)])
         return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, pe, NB = 2)
+    elseif family == :cgl
+        model = HybridModel(CGLElectrons(T(1 / 16), T(1 / 32), one(T), T(1 / 2)))
+        return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, NB = 2)
     elseif family == :drag
         v = (p.v[1], p.v[2], -p.v[3])
         second = ParticleSet{D,T}(
@@ -121,6 +125,11 @@ function physical(snapshot)
     if haskey(snapshot, :opening)
         a = snapshot.opening
         return (fields..., a.B..., a.pe, a.n, a.ui...)
+    elseif haskey(snapshot, :gyrotropic)
+        g = snapshot.gyrotropic
+        a = g.opening
+        tails = Iterators.flatten(get(g, :offsets, ()))
+        return (fields..., g.fields.parallel, g.fields.magnitude, a.B..., a.n, a.ui..., tails...)
     elseif haskey(snapshot, :friction)
         a = snapshot.friction
         return (fields..., a.field..., a.parts..., Iterators.flatten(a.slips)...)
@@ -182,13 +191,24 @@ end
 
 (
     length(ARGS) == 2 ||
-    (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat", "limited"))
+    (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat", "limited", "cgl"))
 ) && first(ARGS) in ("write", "read") ||
-    error("expected write|read, directory and optional extended, heat, limited or historical")
+    error("expected write|read, directory and optional extended, heat, limited, cgl or historical")
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
     mkpath(directory)
+end
+if length(ARGS) == 3 && last(ARGS) == "cgl"
+    println((; cuda = Base.pkgversion(CUDA), julia = VERSION, gpu = CUDA.name(CUDA.device())))
+    for T in (Float32, Float64), first_step in (false, true)
+        subdir = joinpath(directory, string(T, first_step ? "-primed" : "-initial"))
+        mode == "write" && mkdir(subdir)
+        for (n, shape) in (((32,), PCS()), ((8, 7), CIC()), ((5, 4, 3), TSC()))
+            continuation(mode, subdir, n, T, shape, :cgl; first_step)
+        end
+    end
+    exit()
 end
 if length(ARGS) == 3 && last(ARGS) == "historical"
     println((; source = pathof(HybridPlasmaPIC), cuda = Base.pkgversion(CUDA), julia = VERSION))

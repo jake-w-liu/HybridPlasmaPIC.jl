@@ -4,6 +4,7 @@ const _CXReal = Union{Float32,Float64}
 const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
 const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
 const _CXModel = Union{
+    _CH.HybridModel{_CH.CGLElectrons{Float32}},
     _CH.HybridModel{<:_CH._FluxLimitedTransportClosure},
     _CH.HybridModel{_CH.ConductingElectrons{Float32}},
     _CH.HybridModel{_CH.ConductingElectrons{Float64}},
@@ -43,7 +44,8 @@ end
 
 _cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
 _cx_vectors(T, n) = ntuple(_ -> _cx_array(T, n), 3)
-_cx_motion(::Val{D}, T, k) where {D} = (
+_cx_motion(::Val{D}, T, k, config) where {D} = (
+    offsets = _cx_cgl_offsets(Val(D), T, k, config),
     x = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
     v = _cx_vectors(T, (k,)),
     xmid = ntuple(_ -> _cx_array(T, (k,)), Val(D)),
@@ -66,6 +68,7 @@ _cx_drag_storage(w) = w === nothing ? () : (w.total, _cx_drag_arrays(w)...)
 
 _cx_fields(T, n, config) = (
     opening = _cx_opening(T, n, config),
+    gyrotropic = _cx_cgl_fields(T, n, config),
     friction = _cx_friction(T, n, config),
     n = _cx_array(T, n),
     ui = _cx_vectors(T, n),
@@ -73,12 +76,13 @@ _cx_fields(T, n, config) = (
     E = _cx_vectors(T, n),
     J = _cx_vectors(T, n),
     pe = _cx_array(T, n),
-    gradp = ntuple(_ -> _cx_array(T, n), length(n)),
+    gradp = ntuple(_ -> _cx_array(T, n), _cx_cgl(config) ? 3 : length(n)),
     ninv = _cx_array(T, n),
 )
 _cx_binding(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 _cx_grid_work(w) = (
     _cx_pressure_arrays(w.adiabatic)...,
+    _cx_cgl_scratch(w.gyrotropic)...,
     _cx_drag_storage(w.friction)...,
     w.raw...,
     w.frozen_n,
@@ -136,7 +140,9 @@ function _cx_closure(T, closure::Union{_CH.ConductingElectrons,_CH.FieldAlignedC
 end
 
 _cx_closure(T, closure) = throw(
-    ArgumentError("Cartesian CUDA hybrid requires isothermal, quadratic or evolving electrons"),
+    ArgumentError(
+        "Cartesian CUDA hybrid requires isothermal, quadratic, CGL or evolving electrons",
+    ),
 )
 
 function _cx_law(c)
@@ -146,6 +152,7 @@ function _cx_law(c)
 end
 
 function _cx_schema(c)
+    _cx_cgl(c) && return 14
     if _cx_live(c)
         _cx_conducting(c) || return 7
         law = c.adiabatic
@@ -201,7 +208,10 @@ function _cx_storage(st, species; rebind = false)
             leaves === st.bindings[i] ||
             throw(ArgumentError("CUDA hybrid particle leaves changed"))
         append!(arrays, leaves)
-        for a in _ch_motion_arrays(st.motion[i])
+        w = st.motion[i]
+        offsets = w.offsets
+        tails = offsets === nothing ? () : (offsets.accepted..., offsets.proposed...)
+        for a in (_ch_motion_arrays(w)..., tails...)
             _ch_vector_binding(a, rebind ? length(a) : length(ps.weight), st.context, st.device)
             push!(arrays, a)
         end
@@ -212,6 +222,8 @@ function _cx_storage(st, species; rebind = false)
         _ch_field_arrays(st.candidate)...,
         _cx_opening_arrays(st.fields.opening)...,
         _cx_opening_arrays(st.candidate.opening)...,
+        _cx_cgl_arrays(st.fields.gyrotropic)...,
+        _cx_cgl_arrays(st.candidate.gyrotropic)...,
         _cx_drag_storage(st.fields.friction)...,
         _cx_drag_storage(st.candidate.friction)...,
         _cx_grid_work(st.work)...,
@@ -287,6 +299,11 @@ function _cx_stepper(
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
     iszero(model.de2) || throw(ArgumentError("Cartesian CUDA hybrid requires massless electrons"))
     closure = _cx_closure(T, model.closure)
+    if _cx_cgl(closure)
+        B === nothing && throw(ArgumentError("Cartesian CGL requires an initial magnetic field"))
+        iszero(model.η) && iszero(model.ηH) ||
+            throw(ArgumentError("Cartesian CGL requires ideal Ohm"))
+    end
     heat_operator === nothing ||
         (_cx_conducting(closure) && heat_operator === :spectral) ||
         throw(ArgumentError("Cartesian CUDA heat_operator requires spectral conduction"))
@@ -362,15 +379,16 @@ function _cx_stepper(
             foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
             B === nothing || foreach(copyto!, fields.B, B)
             pe === nothing || copyto!(fields.pe, pe)
-            motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            motion = [_cx_motion(Val(D), T, length(ps.weight), config) for ps in rows]
             work = (
                 adiabatic = _cx_pressure_work(T, n, config),
+                gyrotropic = _cx_cgl_work(T, n, config),
                 friction = _cx_friction(T, n, config),
                 raw = ntuple(_ -> _cx_array(Float64, n), 4),
                 frozen_n = _cx_array(T, n),
                 frozen_ui = _cx_vectors(T, n),
                 pe = _cx_array(T, n),
-                gradp = ntuple(_ -> _cx_array(T, n), D),
+                gradp = ntuple(_ -> _cx_array(T, n), _cx_cgl(config) ? 3 : D),
                 ninv = _cx_array(T, n),
                 trial = _cx_vectors(T, n),
                 E = _cx_vectors(T, n),
@@ -434,8 +452,9 @@ function _cx_stepper(
     end
 end
 
-function _cx_values(st, species)
-    for ps in species
+function _cx_values(st, species, motion = nothing)
+    for (s, ps) in enumerate(species)
+        offsets = motion === nothing ? nothing : motion[s].offsets
         _ch_launch!(
             st,
             "particle values",
@@ -445,6 +464,8 @@ function _cx_values(st, species)
             ps.v,
             ps.weight,
             st.g.L,
+            offsets === nothing ? nothing : offsets.accepted,
+            st.primed,
         )
     end
 end
@@ -646,6 +667,7 @@ end
 
 function _ch_rhs!(st::_CartesianHybrid, out, B)
     w = st.work
+    w.gyrotropic === nothing || _cx_cgl_force!(st, w, w.frozen_n, B)
     _cx_ohm!(st, w, B, w.frozen_ui)
     _cx_spectral!(st, out, w.E)
     _ch_launch!(st, "Faraday", _ch_negate!, length(w.pe), out)
@@ -653,7 +675,11 @@ end
 
 function _cx_endpoint!(st, f, rows, positions, velocities)
     _cx_moments!(st, f.n, f.ui, f.friction, rows, positions, velocities)
-    _cx_pressure!(st, f, f.n)
+    if f.gyrotropic === nothing
+        _cx_pressure!(st, f, f.n)
+    else
+        _cx_cgl_force!(st, f, f.n, f.B)
+    end
     _cx_ohm!(st, f, f.B, f.ui)
     _cx_field_values(st, f)
 end
@@ -704,6 +730,7 @@ function _cx_push!(st, ps, w, h, kick, ion_E)
         kick,
         h,
         st.g.L,
+        w.offsets,
     )
 end
 
@@ -724,7 +751,7 @@ function _cx_boundary(st, species)
     _cx_phase(st.time, st.step, st.last_dt, st.primed)
     _cx_check_rates(st, st.step, st.last_dt, st.last_dissipation)
     _cx_storage(st, species)
-    _cx_values(st, species)
+    _cx_values(st, species, st.motion)
     _cx_field_values(st, st.fields)
 end
 
@@ -751,12 +778,14 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             _cx_magnetic(st, st.fields.B)
             foreach(copyto!, st.candidate.B, st.fields.B)
             rows = st.species
-            motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+            motion = [_cx_motion(Val(D), T, length(ps.weight), st.configuration) for ps in rows]
             f = st.candidate
             f.opening === nothing || copyto!(f.pe, st.fields.pe)
             _cx_endpoint!(st, f, rows, map(ps -> ps.x, rows), map(ps -> ps.v, rows))
             if f.opening !== nothing
                 foreach(copyto!, _cx_opening_arrays(f.opening), _cx_opening_arrays(f))
+            elseif f.gyrotropic !== nothing
+                _cx_cgl_open!(f.gyrotropic.opening, f.B, f.n, f.ui)
             end
             CUDA.synchronize(st.stream)
             (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
@@ -799,7 +828,11 @@ function _CH.step!(
                 velocities,
             )
             rates = if phase === nothing
-                _cx_pressure!(st, w, w.frozen_n)
+                if f.gyrotropic === nothing
+                    _cx_pressure!(st, w, w.frozen_n)
+                else
+                    _cx_cgl_open!(f.gyrotropic.opening, st.fields.B, w.frozen_n, w.frozen_ui)
+                end
                 foreach(copyto!, f.B, st.fields.B)
                 frozen = _cx_frozen_rates(st, f.B, h)
                 _ch_advance_B!(st, f.B, h)
@@ -823,7 +856,10 @@ function _CH.step!(
                 _CH.ParticleSet{D,T}(m.x, m.v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
                 (m, ps) in zip(st.motion, rows)
             ]
-            recycled = [merge(m, (x = ps.x, v = ps.v)) for (m, ps) in zip(st.motion, rows)]
+            recycled = [
+                merge(m, (x = ps.x, v = ps.v, offsets = _cx_recycle_offsets(m.offsets))) for
+                (m, ps) in zip(st.motion, rows)
+            ]
             CUDA.synchronize(st.stream)
             (
                 replacements,

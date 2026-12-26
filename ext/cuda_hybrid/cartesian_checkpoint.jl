@@ -27,9 +27,14 @@ function _cx_replay!(st, f, h)
         _cx_replay_pressure!(st, f, h)
         copyto!(w.pe, f.pe)
     end
-    _cx_pressure!(st, w, f.n)
+    if f.gyrotropic === nothing
+        _cx_pressure!(st, w, f.n)
+    else
+        _cx_cgl_replay!(st, f, h)
+        _cx_cgl_force!(st, w, f.n, f.B)
+    end
     _cx_ohm!(st, w, f.B, f.ui, f.friction)
-    checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J...)
+    checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J..., _cx_cgl_pair(g.gyrotropic)...)
     _ch_launch!(
         st,
         "Cartesian constitutive replay",
@@ -54,6 +59,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     c = st.configuration
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
     _cx_live(c) && (keys = (_CH_SNAPSHOT_KEYS..., :opening))
+    _cx_cgl(c) && (keys = (_CH_SNAPSHOT_KEYS..., :gyrotropic))
     _ch_keys(s, _cx_mixture(c) ? _CH_FRICTION_SNAPSHOT_KEYS : keys)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
@@ -102,8 +108,9 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
         throw(ArgumentError("CUDA hybrid requires positive weight"))
     f = s.fields
     _ch_keys(f, _CH_FIELD_KEYS)
+    components = _cx_cgl(c) ? 3 : D
     all(a -> a isa NTuple{3,Array{T,D}}, (f.ui, f.B, f.E, f.J)) &&
-        f.gradp isa NTuple{D,Array{T,D}} ||
+        f.gradp isa NTuple{components,Array{T,D}} ||
         throw(ArgumentError("invalid CUDA hybrid vector fields"))
     fields = _ch_field_arrays(f)
     all(a -> a isa Array{T,D} && size(a) == c.n, fields) ||
@@ -112,6 +119,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     minimum(f.n) >= c.nfloor && minimum(f.ninv) > 0 && minimum(f.pe) >= 0 ||
         throw(ArgumentError("invalid CUDA hybrid density or pressure"))
     append!(arrays, fields)
+    _cx_cgl(c) && _cx_cgl_validate!(arrays, s, c, T, D)
     if _cx_live(c)
         r = s.opening
         _ch_keys(r, (:B, :pe, :n, :ui))
@@ -182,6 +190,8 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
             a = st.fields.opening
             opening = (B = map(Array, a.B), pe = Array(a.pe), n = Array(a.n), ui = map(Array, a.ui))
             saved = (; saved..., opening)
+        elseif _cx_cgl(st.configuration)
+            saved = (; saved..., gyrotropic = _cx_cgl_host(st))
         end
         if _cx_diffusive(st.configuration)
             saved = (; saved..., last_dissipation = st.last_dissipation)
@@ -221,10 +231,18 @@ function _CH._restore_checkpoint_state!(
             ) for r in s.species
         ]
         _cx_values(st, rows)
-        motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
+        motion = [_cx_motion(Val(D), T, length(ps.weight), st.configuration) for ps in rows]
+        if T === Float32 && _cx_cgl(st.configuration)
+            for (m, offsets) in zip(motion, s.gyrotropic.offsets)
+                foreach(copyto!, m.offsets.accepted, offsets)
+            end
+        end
         foreach(copyto!, _ch_field_arrays(st.candidate), _ch_field_arrays(s.fields))
         if _cx_mixture(st.configuration)
             foreach(copyto!, _cx_drag_arrays(st.candidate.friction), _cx_drag_arrays(s.friction))
+        end
+        if _cx_cgl(st.configuration)
+            foreach(copyto!, _cx_cgl_arrays(st.candidate.gyrotropic), _cx_cgl_arrays(s.gyrotropic))
         end
         _cx_field_values(st, st.candidate)
         _cx_replay_charges!(st, rows, st.candidate)

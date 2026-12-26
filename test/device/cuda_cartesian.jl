@@ -48,7 +48,7 @@ function cartesian_case(
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
     counts = iszero(η) || mixture ? (2prod(n), prod(n) + 1, 0) : (2prod(n),)
     hosts = [population(n, L, k, count) for (k, count) in enumerate(counts)]
-    if (mixture || closure isa EvolvingElectrons) && shape isa NGP
+    if (mixture || closure isa Union{EvolvingElectrons,CGLElectrons}) && shape isa NGP
         # Cover every grid node with the first row of markers. The second
         # row keeps the original fractional offsets.
         for (i, I) in enumerate(CartesianIndices(n)), d = 1:D
@@ -111,7 +111,15 @@ function cartesian_case(
             @test all(map(close, getproperty(s.fields, name), getproperty(serial.fields, name)))
         end
         @test close(s.fields.n, serial.fields.n)
-        @test close(s.fields.pe, serial.fields.pe)
+        if closure isa CGLElectrons
+            # On the CPU pe also serves as CGL differentiation scratch.
+            b = s.gyrotropic.fields.magnitude
+            @test close(s.fields.pe, closure.Cperp .* s.fields.n .* b)
+            @test close(s.gyrotropic.fields.parallel, closure.Cpar .* s.fields.n .^ 3 ./ b .^ 2)
+            @test all(map(close, s.fields.gradp, serial.fields.pforce))
+        else
+            @test close(s.fields.pe, serial.fields.pe)
+        end
         @test eltype(s.fields.n) === T
         return s
     end
@@ -138,6 +146,16 @@ function cartesian_case(
             expected = T(BigFloat(closure.pe0) * (BigFloat(density) / closure.n0)^2)
             @test abs(p - expected) <= 3eps(expected)
         end
+    elseif closure isa CGLElectrons
+        @test saved.schema === 14
+        Q = Rational{BigInt}
+        exact =
+            prod(Q, g.dx) * (sum(Q, saved.fields.pe) + sum(Q, saved.gyrotropic.fields.parallel) / 2)
+        @test report.represented_electron_internal_exact == exact
+        @test report.represented_electron_internal === T(exact)
+        @test report.cgl_divergence_max == map(x -> maximum(abs, x), saved.fields.gradp)
+        @test report.cgl_invariants.parallel_max_defect_exact <= 8eps(T) * closure.Cpar
+        @test report.cgl_invariants.perpendicular_max_defect_exact <= 8eps(T) * closure.Cperp
     elseif live
         expected_schema = if closure isa EvolvingElectrons
             7
@@ -196,6 +214,26 @@ function cartesian_case(
             serialize(raw, bad)
             @test_throws ArgumentError load_checkpoint!(st, raw)
             @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+        if closure isa CGLElectrons
+            for key in (:B, :n, :ui, :magnitude, :parallel, :force, :alias)
+                bad = deepcopy(saved)
+                g = bad.gyrotropic
+                r = g.opening
+                if key === :alias
+                    bad = (; bad..., gyrotropic = (; g..., opening = (; r..., n = bad.fields.n)))
+                else
+                    a =
+                        key === :B ? r.B[2] :
+                        key === :n ? r.n :
+                        key === :ui ? r.ui[2] :
+                        key === :force ? bad.fields.gradp[3] : getproperty(g.fields, key)
+                    a[1] += T(1 / 8)
+                end
+                serialize(raw, bad)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
         end
         if live && !(closure isa EvolvingElectrons)
             c = saved.configuration.adiabatic
@@ -272,6 +310,18 @@ function cartesian_case(
         load_archive!(st, archive)
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
     end
+end
+
+@testset "Cartesian CGL predictor, force and history $n $T $shape" for (n, T, shape) in (
+    ((9,), Float32, NGP()),
+    ((8,), Float64, PCS()),
+    ((6, 5), Float32, CIC()),
+    ((5, 6), Float64, TSC()),
+    ((4, 3, 5), Float32, TSC()),
+    ((5, 6, 3), Float64, PCS()),
+)
+    closure = CGLElectrons(T(1 / 16), T(1 / 32), one(T), T(0.5))
+    cartesian_case(n, T, shape; NB = 2, closure)
 end
 
 @testset "Atomic order before rounding the Cartesian density to Float32" begin

@@ -112,9 +112,9 @@ function _chg_host_diagnostics(s)
         parallel_error = max(parallel_error, abs(Q(par[i]) * b^2 / n^3 - par_coeff))
     end
     internal =
-        Q(s.configuration.dx[1]) * (_CH._exact_float_sum(perp) + _CH._exact_float_sum(par) / 2)
+        prod(Q, s.configuration.dx) * (_CH._exact_float_sum(perp) + _CH._exact_float_sum(par) / 2)
     return (
-        represented_electron_internal = _CH._from_exact(Float64, internal),
+        represented_electron_internal = _CH._from_exact(eltype(perp), internal),
         represented_electron_internal_exact = internal,
         cgl_invariants = (
             perpendicular = cfg.perpendicular,
@@ -122,6 +122,6 @@ function _chg_host_diagnostics(s)
             perpendicular_max_defect_exact = perpendicular_error,
             parallel_max_defect_exact = parallel_error,
         ),
-        cgl_divergence_max = map(a -> maximum(abs, a), saved.divergence),
+        cgl_divergence_max = map(a -> maximum(abs, a), get(saved, :divergence, s.fields.gradp)),
     )
 end

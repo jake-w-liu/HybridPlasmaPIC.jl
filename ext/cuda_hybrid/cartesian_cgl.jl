@@ -1,0 +1,268 @@
+# Algebraic double-adiabatic closure. Both invariants are uniform. The
+# density and velocity are frozen through RK4, but the field is not.
+_cx_cgl(c) = haskey(c, :cgl)
+
+function _cx_closure(T, closure::_CH.CGLElectrons{<:_CXReal})
+    perpendicular, parallel = T(closure.Cperp), T(closure.Cpar)
+    iszero(closure.Cperp) || _cx_normal(perpendicular, "perpendicular CGL invariant")
+    iszero(closure.Cpar) || _cx_normal(parallel, "parallel CGL invariant")
+    return (
+        cgl = (;
+            policy = :cartesian_ideal_cgl_v1,
+            perpendicular,
+            parallel,
+            minimum_B = _CH_CGL_MINIMUM_B,
+        ),
+    )
+end
+
+_cx_cgl_pressures(T, n) = (parallel = _cx_array(T, n), magnitude = _cx_array(T, n))
+
+function _cx_cgl_fields(T, n, config)
+    _cx_cgl(config) || return nothing
+    opening = (B = _cx_vectors(T, n), n = _cx_array(T, n), ui = _cx_vectors(T, n))
+    return (fields = _cx_cgl_pressures(T, n), opening = opening)
+end
+
+function _cx_cgl_work(T, n, config)
+    _cx_cgl(config) || return nothing
+    # xx, xy, xz, yy, yz, zz. Only the first D columns enter the divergence.
+    stress = ntuple(_ -> _cx_array(T, n), (3, 5, 6)[length(n)])
+    return (
+        fields = _cx_cgl_pressures(T, n),
+        stress = stress,
+        div = _cx_array(T, n),
+        B = _cx_vectors(T, n),
+    )
+end
+
+_cx_cgl_pair(a) = a === nothing ? () : (a.fields.parallel, a.fields.magnitude)
+_cx_cgl_history(r) = (r.B..., r.n, r.ui...)
+_cx_cgl_arrays(a) = a === nothing ? () : (_cx_cgl_pair(a)..., _cx_cgl_history(a.opening)...)
+_cx_cgl_scratch(w) = w === nothing ? () : (_cx_cgl_pair(w)..., w.stress..., w.div, w.B...)
+
+function _cx_cgl_open!(opening, B, n, ui)
+    foreach(copyto!, _cx_cgl_history(opening), (B..., n, ui...))
+    return nothing
+end
+
+const _CX_CGL_COMPONENTS = ((1, 2, 3), (2, 4, 5), (3, 5, 6))
+
+function _cx_cgl_tensor!(
+    status,
+    perp,
+    parallel,
+    magnitude,
+    ninv,
+    stress,
+    density,
+    B,
+    floor,
+    law,
+    count,
+)
+    i = _ch_index()
+    if i <= count
+        T = eltype(density)
+        n = @inbounds density[i]
+        if !(_ch_supported(n) && n >= floor)
+            _ch_flag!(status, 11, i, 4)
+            return nothing
+        end
+        inverse = _CH._hybrid_density_inverse(n, T, _CUDARNOps())
+        _ch_supported(inverse) && inverse > 0 || _ch_flag!(status, 11, i, 5)
+        b = ntuple(d -> @inbounds(Float64(B[d][i])), Val(3))
+        bm = T(hypot(hypot(b[1], b[2]), b[3]))
+        if !(_ch_supported(bm) && bm >= law.minimum_B && bm >= max(abs(b[1]), abs(b[2]), abs(b[3])))
+            _ch_flag!(status, 11, i, 1)
+            return nothing
+        end
+        # Split powers before multiplying. Use the represented magnitude
+        # and pressures for the force as well as the saved invariants.
+        nf, ne = _ch_pressure_fraction(Float64(n))
+        bf, be = _ch_pressure_fraction(Float64(bm))
+        pp = T(_chg_perp(Float64(law.perpendicular), nf, ne, bf, be))
+        pa = T(_chg_parallel(Float64(law.parallel), nf, ne, bf, be))
+        if !(
+            _ch_supported(pp) &&
+            _ch_supported(pa) &&
+            (iszero(law.perpendicular) || pp > 0) &&
+            (iszero(law.parallel) || pa > 0)
+        )
+            _ch_flag!(status, 11, i, 2)
+            return nothing
+        end
+        delta = CUDA.sub_rn(Float64(pa), Float64(pp))
+        unit = map(x -> CUDA.div_rn(x, Float64(bm)), b)
+        valid = _cht_add_ok(Float64(pa), -Float64(pp), delta)
+        for d = 1:3
+            valid &= iszero(delta) || iszero(b[d]) || (_ch_supported(unit[d]) && !iszero(unit[d]))
+        end
+        for col = 1:ndims(density), row = col:3
+            k = _CX_CGL_COMPONENTS[row][col]
+            value, ok = _chg_stress_component(delta, unit[col], unit[row])
+            represented = T(value)
+            valid &= ok && _ch_supported(represented) && (iszero(value) || !iszero(represented))
+            @inbounds stress[k][i] = represented
+        end
+        valid || _ch_flag!(status, 11, i, 3)
+        @inbounds begin
+            perp[i] = pp
+            parallel[i] = pa
+            magnitude[i] = bm
+            ninv[i] = inverse
+        end
+    end
+    return nothing
+end
+
+function _cx_cgl_force!(st, f, n, B)
+    w = st.work.gyrotropic
+    law = st.configuration.cgl
+    _ch_launch!(
+        st,
+        "Cartesian CGL stress",
+        _cx_cgl_tensor!,
+        length(n),
+        f.pe,
+        _cx_cgl_pair(f.gyrotropic)...,
+        f.ninv,
+        w.stress,
+        n,
+        B,
+        st.configuration.nfloor,
+        (; law.perpendicular, law.parallel, law.minimum_B),
+    )
+    # Differentiate p_perp separately so an isotropic pressure much larger
+    # than the anisotropic term cannot round away the latter before the FFT.
+    D = ndims(n)
+    _cx_spectral!(st, ntuple(d -> f.gradp[d], D), (f.pe,))
+    for row = 1:3
+        components = ntuple(col -> w.stress[_CX_CGL_COMPONENTS[row][col]], D)
+        dest = row <= D ? w.div : f.gradp[row]
+        _cx_spectral!(st, (dest,), components, Val(:divergence))
+        if row <= D
+            _ch_launch!(
+                st,
+                "Cartesian CGL divergence",
+                _chg_longitudinal!,
+                length(n),
+                f.gradp[row],
+                dest,
+            )
+        end
+    end
+    return nothing
+end
+
+function _cx_cgl_replay!(st, f, h)
+    r = f.gyrotropic.opening
+    w = st.work
+    _ch_launch!(st, "CGL opening", _ch_vector_values!, length(f.n), _cx_cgl_history(r))
+    _cx_magnetic(st, r.B)
+    if iszero(h)
+        _ch_launch!(
+            st,
+            "initial CGL moments",
+            _cye_replay_fields!,
+            length(f.n),
+            _cx_cgl_history(r),
+            (f.B..., f.n, f.ui...),
+        )
+    else
+        B = w.gyrotropic.B
+        foreach(copyto!, B, r.B)
+        copyto!(w.frozen_n, r.n)
+        foreach(copyto!, w.frozen_ui, r.ui)
+        _ch_advance_B!(st, B, h)
+        _ch_launch!(st, "CGL magnetic stages", _cye_replay_fields!, length(f.n), B, f.B)
+    end
+    return nothing
+end
+
+function _cx_cgl_host(st)
+    g = st.fields.gyrotropic
+    r = g.opening
+    fields = (parallel = Array(g.fields.parallel), magnitude = Array(g.fields.magnitude))
+    opening = (B = map(Array, r.B), n = Array(r.n), ui = map(Array, r.ui))
+    if st.dt isa Float32
+        offsets = map(m -> map(Array, m.offsets.accepted), st.motion)
+        return (; fields, opening, offsets)
+    end
+    return (; fields, opening)
+end
+
+function _cx_cgl_validate!(arrays, s, c, T, D)
+    g = s.gyrotropic
+    if T === Float32
+        _ch_keys(g, (:fields, :opening, :offsets))
+        _cx_cgl_host_offsets!(arrays, s, Val(D))
+    else
+        _ch_keys(g, (:fields, :opening))
+    end
+    _ch_keys(g.fields, (:parallel, :magnitude))
+    r = g.opening
+    _ch_keys(r, (:B, :n, :ui))
+    r.B isa NTuple{3,Array{T,D}} && r.ui isa NTuple{3,Array{T,D}} ||
+        throw(ArgumentError("invalid Cartesian CGL opening field or velocity"))
+    leaves = _cx_cgl_arrays(g)
+    all(a -> a isa Array{T,D} && size(a) == c.n, leaves) ||
+        throw(ArgumentError("invalid Cartesian CGL checkpoint arrays"))
+    _ch_host_supported(leaves)
+    minimum(r.n) >= c.nfloor &&
+        minimum(g.fields.magnitude) >= c.cgl.minimum_B &&
+        minimum(g.fields.parallel) >= 0 ||
+        throw(ArgumentError("invalid Cartesian CGL history, magnitude or pressure"))
+    append!(arrays, leaves)
+    return nothing
+end
+
+# For Float32, discarding the rounding error of each drift adds a
+# spurious compressive perturbation to an otherwise transverse wave.
+# Gather and scatter still see the represented marker, including at a
+# seam. Only the next drift needs the low part of the position.
+function _cx_cgl_offsets(::Val{D}, T, k, config) where {D}
+    T === Float32 && _cx_cgl(config) || return nothing
+    accepted = ntuple(_ -> fill!(_cx_array(Float64, (k,)), 0.0), Val(D))
+    return (; accepted, proposed = map(similar, accepted))
+end
+
+_cx_recycle_offsets(r) = r === nothing ? nothing : (accepted = r.proposed, proposed = r.accepted)
+
+@inline function _cx_offset_valid(x, tail, L, primed)
+    _ch_supported(tail) && (primed || iszero(tail)) || return false
+    origin = iszero(x) && tail < 0 ? L : x
+    return Float32(Float64(origin) + tail) == origin
+end
+
+@inline function _cx_compensated_drift(x, tail, v, h, L)
+    increment = CUDA.mul_rn(Float64(v), Float64(h))
+    position = CUDA.add_rn(Float64(x), CUDA.add_rn(tail, increment))
+    width = Float64(L)
+    if position < 0 && Float32(CUDA.add_rn(width, position)) == L
+        return 0.0f0, position
+    end
+    precise = mod(position, width)
+    rounded = Float32(precise)
+    return ifelse(rounded == L, 0.0f0, rounded), CUDA.sub_rn(precise, Float64(rounded))
+end
+
+function _cx_cgl_host_offsets!(arrays, s, ::Val{D}) where {D}
+    parts = s.gyrotropic.offsets
+    parts isa Vector && axes(parts) == axes(s.species) ||
+        throw(ArgumentError("invalid CGL displacement population count"))
+    for (offsets, row) in zip(parts, s.species)
+        offsets isa NTuple{D,Vector{Float64}} ||
+            throw(ArgumentError("invalid CGL displacement components"))
+        for d = 1:D
+            x, tail = row.x[d], offsets[d]
+            _ch_host_vector(tail, Float64, length(x))
+            all(
+                i -> _cx_offset_valid(x[i], tail[i], s.configuration.L[d], s.primed),
+                eachindex(x),
+            ) || throw(ArgumentError("CGL displacement is outside its rounding interval"))
+        end
+        append!(arrays, offsets)
+    end
+    return nothing
+end

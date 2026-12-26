@@ -3,7 +3,7 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal, quadratic, adiabatic and conducting paths use three velocities and Float32 or
+isothermal, quadratic, algebraic CGL, adiabatic and conducting paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md) for its original closures,
@@ -35,6 +35,55 @@ keeps the transformed components until all three outputs have been
 formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
+
+## Algebraic CGL pressure
+
+Use `CGLElectrons(p_perp0, p_parallel0, n0, B0)` with a magnetic seed
+and ideal, massless Ohm coefficients. The two coefficients are uniform.
+They represent the invariants C⊥ = p⊥/(n|B|) and C∥ = p∥ |B|²/n³.
+The closure derives both pressures from density and the trial field,
+including every RK4 stage. Do not supply a separate pressure seed.
+The represented magnitude must be at least 10⁻¹². Both pressures may
+be zero. A nonzero coefficient or pressure that falls outside the
+normal range of the grid precision rejects the operation.
+
+For a unit vector b along the magnetic field, replace grad p in Ohm's
+law by the three components of div P. For component i the force is
+
+```text
+D_i p⊥ + sum_j D_j [(p∥ − p⊥) b_i b_j]
+```
+
+Here j ranges over the active axes. For i beyond the mesh dimension
+the first derivative is zero, but the sum can still be nonzero.
+In particular, dropping the third component in D2 changes the electric
+field. The kernel evaluates the products with scaled Float64 arithmetic
+and rounds both pressures and the symmetric stress components to the
+grid precision. The derivative of p⊥ is taken separately to preserve
+small variations in the anisotropic part.
+
+Cartesian schema 14 stores p⊥ in `fields.pe` and the complete div P
+in `fields.gradp`. The magnitude and p∥ are in `gyrotropic.fields`.
+Diagnostics integrate the represented p⊥ + p∥/2 over the cell volume
+and report the largest defect of each invariant. Restore compares
+both pressures, magnitude, force, reciprocal density, current and
+electric field after recomputing them on the destination device.
+It also repeats the magnetic stages from the opening B and frozen
+midpoint density and velocity in `gyrotropic.opening`. Those moments
+are carried because parallel scatter order can differ. The specialized
+[D1 Float64 CIC and TSC solver](CUDA_HYBRID_CGL.md) retains its own
+integrator ID and schemas 13 and 14.
+
+Float32 drift keeps a Float64 position remainder for each marker
+coordinate. It adds the remainder to the next increment before
+rounding and wrapping. A position just below the upper boundary can
+round to zero with a negative remainder. Gather, deposition and the
+public positions all use the same rounded Float32 coordinates.
+The remainders in `gyrotropic.offsets` start at zero and must round
+back to the saved coordinates. Separate proposed and accepted vectors
+cost 16 bytes per marker per active axis. Only the accepted vectors
+are saved. This change addresses a [measured loss of temporal order](../benchmark/measurements/cuda_cartesian_cgl_2026_12_27/README.md)
+in transverse waves.
 
 ## Evolving adiabatic pressure
 
