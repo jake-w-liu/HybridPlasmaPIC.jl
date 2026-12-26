@@ -273,6 +273,7 @@ function _empic_event_checkpoint_state(st, common)
         ),
     )
     _validate_empic_event_checkpoint(state, st, st.g)
+    _empic_verify_segment_continuity(st, phase)
     saved = deepcopy(state)
     _validate_empic_event_checkpoint(saved, st, st.g)
     return saved
@@ -282,6 +283,7 @@ function _restore_empic_event_checkpoint!(st, species, s, g::FourierGrid{D,T}) w
     work = _empic_collection(st)
     _validate_empic_event_checkpoint(s, st, g; destination = species)
     _empic_collection_validate_storage(st, species)
+    _empic_verify_segment_continuity(st, s.event_phase)
     length(species) == length(s.species) ||
         throw(ArgumentError("checkpoint population count does not match destination"))
     all(ps -> ps isa eltype(work.owners), species) || throw(
@@ -397,6 +399,7 @@ function _validate_normalized_empic_collection_checkpoint(
         return _validate_empic_event_checkpoint(s, st, g)
     version = _empic_collection_checkpoint_schema(st)
     populations = _validate_empic_collection_checkpoint_envelope(s, st, g, version)
+    version == 1 && _empic_validate_synchronous_history(s.step, s.last_dt, s.last_sub_dt, s.time)
     if version == 2
         _validate_checkpoint_container(s, _EMPIC_SPECIES_SCHEDULE_CHECKPOINT_FIELDS)
         s.schedule_policy === 1 ||
@@ -408,6 +411,7 @@ function _validate_normalized_empic_collection_checkpoint(
             s.step,
             s.last_dt,
             s.last_sub_dt,
+            s.time,
             T,
         )
         metadata = (s.species_stride, s.last_species_dt)

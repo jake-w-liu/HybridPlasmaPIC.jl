@@ -2271,15 +2271,17 @@ apply, including loss of relative accuracy for ill-conditioned cancellations.
 """
 function charge_conservation_residual(es::EMPIC1D{T}, dt::Real, meter = nothing) where {T}
     _empic_fft_charge!(meter, 4)
-    g = es.g
+    return _empic1d_continuity(es.g, es.rho_n, es.rho_np1, es.Jx, T(dt), meter)
+end
+
+function _empic1d_continuity(g, before, after, Jx, dt::T, meter) where {T}
     n = g.n[1]
-    dtT = T(dt)
     # Δρ projected onto the representable spectrum: fft, zero Nyquist, ifft.
-    cb = similar(es.Jx, Complex{T})
+    cb = similar(Jx, Complex{T})
     bounds = _em_density_transform_bounds(T, n)
     lost = false
     @inbounds for i = 1:n
-        delta = es.rho_np1[i] - es.rho_n[i]
+        delta = after[i] - before[i]
         cb[i] = Complex{T}(delta)
         lost |= _em_density_transform_lost_range(delta, bounds)
     end
@@ -2288,9 +2290,9 @@ function charge_conservation_residual(es::EMPIC1D{T}, dt::Real, meter = nothing)
         cb[n÷2+1] = zero(Complex{T})        # drop the unrepresentable Nyquist mode
     end
     g.iplan * cb
-    dJx = similar(es.Jx)
-    deriv!(dJx, es.Jx, g, 1)                     # already Nyquist-free
-    return _em_continuity_finish(g, es.rho_n, es.rho_np1, (es.Jx,), dtT, cb, dJx, lost, meter)
+    dJx = similar(Jx)
+    deriv!(dJx, Jx, g, 1)                     # already Nyquist-free
+    return _em_continuity_finish(g, before, after, (Jx,), dt, cb, dJx, lost, meter)
 end
 
 # A charge transfer has no physical duration. The planar inverse takes its
@@ -3945,13 +3947,15 @@ current expression; spectral input validation and FFT accuracy limits still appl
 """
 function charge_conservation_residual(es::EMPIC{D,T}, dt::Real, meter = nothing) where {D,T}
     _empic_fft_charge!(meter, D + 3)
-    g = es.g
-    dtT = T(dt)
+    return _empic_continuity(es.g, es.rho_n, es.rho_np1, es.J, T(dt), meter)
+end
+
+function _empic_continuity(g, before, after, J, dt::T, meter) where {T}
     dρhat = g.cbuf
     bounds = _em_density_transform_bounds(T, length(dρhat))
     lost = false
     @inbounds for I in CartesianIndices(dρhat)
-        delta = es.rho_np1[I] - es.rho_n[I]
+        delta = after[I] - before[I]
         dρhat[I] = Complex{T}(delta)
         lost |= _em_density_transform_lost_range(delta, bounds)
     end
@@ -3963,14 +3967,14 @@ function charge_conservation_residual(es::EMPIC{D,T}, dt::Real, meter = nothing)
             (dρhat[I] = zero(Complex{T}))
     end
     g.iplan * dρhat
-    dρrepr = similar(es.rho_n)
+    dρrepr = similar(before)
     @inbounds for I in eachindex(dρrepr)
         dρrepr[I] = real(dρhat[I])
     end
 
-    dJ = similar(es.rho_n)
-    divergence!(dJ, es.J, g)
-    return _em_continuity_finish(g, es.rho_n, es.rho_np1, es.J, dtT, dρrepr, dJ, lost, meter)
+    dJ = similar(before)
+    divergence!(dJ, J, g)
+    return _em_continuity_finish(g, before, after, J, dt, dρrepr, dJ, lost, meter)
 end
 
 # Exact undo inventory for public relativistic steps; checkpoint payloads keep

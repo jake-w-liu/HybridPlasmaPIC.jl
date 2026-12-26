@@ -885,6 +885,8 @@ function electromagnetic_diagnostics(es::Union{EMPIC,EMPIC1D}, species::Abstract
     _empic_collection_bound(work, species)
     _empic_collection_validate_phase(es)
     _empic_collection_require_finite_fields(es)
+    work.schedule isa _EMPICEventSchedule &&
+        _empic_verify_segment_continuity(es, work.schedule.phase)
     return _empic_collection_moment_diagnostics(es, species, charges, work)
 end
 function _empic_collection_moment_diagnostics(es, species, charges, work)
@@ -1295,7 +1297,51 @@ function _empic_has_dividing_stride(n_sub, full, h)
     return false
 end
 
-function _empic_validate_species_history(mobile, history, step, full, fast, ::Type{T}) where {T}
+# A setter can replace n_sub and the strides before another step. The old
+# fast interval still identifies the possible old counts under the writer's
+# rounded division. A single count must accommodate all the old species.
+function _empic_dividing_history(history, full::T, fast::T, time::T) where {T}
+    fast >= 2floatmin(T) || return false
+    # Repeated, strictly advancing additions bound this search even for a
+    # damaged file. For 2^e <= fast < 2^(e+1), additions stall by 2^(e+p+1)
+    # (p significand bits), or overflow earlier. Each successful addition
+    # advances at least fast/2. Only a few counts can thus round to fast.
+    limit = Int(min(typemax(Int), Int64(1) << (precision(T) + 2)))
+    lo, hi = 1, 1
+    while hi < limit && full / hi > fast
+        lo = hi + 1
+        hi += min(hi, limit - hi)
+    end
+    while lo < hi
+        mid = lo + (hi - lo) ÷ 2
+        if full / mid > fast
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+    while full / lo == fast
+        count = lo
+        if all(h -> iszero(h) || _empic_has_dividing_stride(count, full, h), history)
+            # Adding the fast interval repeatedly from zero gives a lower
+            # bound even after a variable step or a nonzero clock origin.
+            return _fixed_step_replayed_time(fast, count) <= time
+        end
+        lo == limit && break
+        lo += 1
+    end
+    return false
+end
+
+function _empic_validate_species_history(
+    mobile,
+    history,
+    step,
+    full,
+    fast,
+    time,
+    ::Type{T},
+) where {T}
     history isa AbstractVector{T} && axes(history, 1) == Base.OneTo(length(mobile)) ||
         throw(ArgumentError("species timestep history must match population count and precision"))
     if step > 0
@@ -1314,13 +1360,28 @@ function _empic_validate_species_history(mobile, history, step, full, fast, ::Ty
             )
         end
     end
+    if step > 0 && !_empic_dividing_history(history, full, fast, time)
+        throw(
+            ArgumentError(
+                "a prior kick interval has no admissible stride. Each species requires a dividing stride of the previous field count",
+            ),
+        )
+    end
+    return nothing
+end
+
+function _empic_validate_synchronous_history(step, full, fast, time)
+    if step > 0 && !_empic_dividing_history((), full, fast, time)
+        throw(ArgumentError("synchronous fast history has no admissible previous field count"))
+    end
     return nothing
 end
 
 _empic_collection_validate_schedule(es, ::Nothing) = nothing
 _empic_collection_validate_schedule(es, schedule::_EMPICSpeciesSchedule) =
     _empic_validate_species_schedule(es.collection.mobile, es.n_sub, schedule.stride)
-_empic_collection_validate_species_history(es, ::Nothing) = nothing
+_empic_collection_validate_species_history(es, ::Nothing) =
+    _empic_validate_synchronous_history(es.step[], es.last_dt[], es.last_sub_dt[], es.time[])
 _empic_collection_validate_species_history(es, schedule::_EMPICSpeciesSchedule{T}) where {T} =
     _empic_validate_species_history(
         es.collection.mobile,
@@ -1328,6 +1389,7 @@ _empic_collection_validate_species_history(es, schedule::_EMPICSpeciesSchedule{T
         es.step[],
         es.last_dt[],
         es.last_sub_dt[],
+        es.time[],
         T,
     )
 
@@ -2061,6 +2123,25 @@ function _empic_event_report_layout(es, report)
             keys(kick.limits) == (:rotation, :electric, :travel, :growth) &&
             all(x -> x isa T && isfinite(x), values(kick.limits)) ||
             throw(ArgumentError("persistent kick decision source values differ"))
+    end
+    return nothing
+end
+
+# A finite normalized residual can still be unrelated to the saved current.
+# Replay the actual observation when exposing a report or admitting a restart.
+# These operands have already passed the layout, storage and alias checks.
+function _empic_verify_segment_continuity(es, phase)
+    report = phase.report
+    report === nothing && return nothing
+    for i in eachindex(report.segments)
+        segment = report.segments[i]
+        before, after = segment.rho_before, segment.rho_after
+        J, h = segment.current, report.intervals[i]
+        observed =
+            es isa EMPIC1D ? _empic1d_continuity(es.g, before, after, J[1], h, nothing) :
+            _empic_continuity(es.g, before, after, J, h, nothing)
+        isequal(observed, report.continuity[i]) ||
+            throw(ArgumentError("persistent continuity differs from its saved segment operands"))
     end
     return nothing
 end

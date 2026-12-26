@@ -335,6 +335,85 @@ end
     )
 end
 
+@testset "A previous field partition must accommodate every retained kick" begin
+    for Model in (EMPIC1D, EMPIC)
+        es, species = build(Model, :strides; n_sub = 2, species_stride = [1, 2, 0])
+        step_empic!(es, species, 1 / 4)
+        # The current proposal can have no relation to the preceding two fields.
+        schedule!(es; n_sub = 3, species_stride = [3, 1, 0])
+        saved = H._checkpoint_state(es, species)
+        bad = "prior kick interval has no admissible stride"
+        check_damage(
+            (es, species),
+            bad => put(3 / 16, :last_species_dt, 2),
+            bad => put(1 / 8, :time),
+        )
+        es, species = build(Model, :strides)
+        H._restore_checkpoint_state!(es, species, saved)
+        @test electromagnetic_diagnostics(es, species).last_species_dt == [1 / 8, 1 / 4, 0]
+        es.collection.schedule.last_species_dt[2] = 3 / 16
+        @test_throws bad step_empic!(es, species, 1 / 4)
+        @test_throws bad H._checkpoint_state(es, species)
+    end
+    # Adjacent large counts round to the same Float32 divisor. Only the
+    # second is divisible by 97, and only the first by 2.
+    full = 1.5f0
+    fast = full / (2^24)
+    odd = full / 97
+    @test full / (2^24 + 1) == fast
+    @test H._empic_dividing_history(Float32[odd], full, fast, 2.0f0)
+    @test !H._empic_dividing_history(Float32[odd, full/2], full, fast, 2.0f0)
+    plain = build(EMPIC, :common; n_sub = 2)
+    step_empic!(plain..., 1 / 4)
+    check_damage(plain, "no admissible previous field count" => put(3 / 16, :last_sub_dt))
+end
+
+@testset "Moving charge at every fast interval, including skipped ion kicks" begin
+    for Model in (EMPIC1D, EMPIC)
+        g = cells(Model)
+        initial = collect(scattered(Xoshiro(0x89), g, 4))
+        function advance(options)
+            sets = deepcopy(initial)
+            es = Model(g, sets; n_sub = 4, neutrality = :neutralize, options...)
+            init_empic!(es, sets)
+            step_empic!(es, sets, 1 / 4)
+            return es, sets
+        end
+        fast, a = advance((; species_stride = [1, 4]))
+        timed, b = advance((; species_dt = [1 / 16, 1 / 4], event_budget = 16))
+        @test electric(fast) == electric(timed) && magnetic(fast) == magnetic(timed)
+        @test all(p.x == q.x && p.v == q.v for (p, q) in zip(a, b))
+        report = electromagnetic_diagnostics(timed, b).last_schedule_report
+        @test report.intervals == fill(1 / 16, 4)
+        @test count(k -> k.species == 2, report.kicks) == 1
+        for segment in report.segments
+            delta = segment.rho_after .- segment.rho_before
+            # Remove only the unrepresented Nyquist corners. Keep the DC
+            # residual. Four cells make the scaled central difference exact.
+            represented = delta .- hidden(delta) .+ sum(delta) / length(delta)
+            div = sum(slope(segment.current[d], d, g) for d = 1:length(g.n))
+            @test maximum(abs, represented) > 1e-4
+            @test maximum(abs, represented .+ div ./ 16) <= 1e-12
+        end
+    end
+end
+
+@testset "Saved continuity belongs to each actual segment" begin
+    for Model in (EMPIC1D, EMPIC)
+        es, species = build(Model, :calendar; n_sub = 2, species_dt = [1 / 8, 3 / 16, 0])
+        step_empic!(es, species, 1 / 4)
+        bad = "persistent continuity differs"
+        check_damage(
+            (es, species),
+            bad => put(0.5, :event_phase, :report, :continuity, 1),
+            bad => put(0.5, :event_phase, :report, :continuity, 3),
+        )
+        es.collection.schedule.phase.report.continuity[1] = 0.5
+        @test_throws bad electromagnetic_diagnostics(es, species)
+        @test_throws bad H._checkpoint_state(es, species)
+    end
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     add(; values...) = state -> (; state..., values...)
     later(time) = time + 1 // 64
@@ -369,6 +448,7 @@ end
             "collection checkpoint polarization" => put(:ex_ey, :polarization),
             "checkpoint schedule policy" => put(2, :schedule_policy),
             "positive divisors of n_sub" => put([4, 1, 0], :species_stride),
+            "requires a dividing stride" => put(3 / 64, :last_species_dt, 1),
             "between previous fast and full" => put(1.0, :last_species_dt, 1),
             "must match population count" => put([1 / 16], :last_species_dt),
             "cannot contain schedule fields" => put(1, :schema_version),
@@ -397,6 +477,7 @@ end
             "charge snapshots differ" => put(ρ -> NaN .* ρ, :event_phase, :report, :rho_start),
             "growth cap differs" => put(later, :event_phase, :report, :kicks, 1, :cap),
             "impulse/work differs" => put(p -> later.(p), :event_phase, :report, :impulse, 1),
+            "persistent continuity differs" => put(0.5, :event_phase, :report, :continuity, 1),
         ],
     )
     cases = ((EMPIC, :common), (EMPIC1D, :strides), (EMPIC, :calendar))
