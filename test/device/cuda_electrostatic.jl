@@ -320,3 +320,142 @@ end
         @test diagnose(other).photoionization.last_born == 0
     end
 end
+
+@testset "Coulomb cell sorting, offsets and disjoint shuffles" begin
+    k = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    cells = 257
+    width = 0.5
+    for count in (0, 1, 2, 255, 256, 257, 513, 1025)
+        # Repeated positions, empty runs, singletons, an odd last cell and
+        # positions on either side of the leading and trailing cell faces.
+        pool = [
+            0.0,
+            prevfloat(width),
+            width,
+            2width,
+            2width,
+            255width,
+            256width,
+            nextfloat(256width),
+            prevfloat(cells * width),
+        ]
+        x = Float64[pool[mod1(7i, length(pool))] for i = 1:count]
+        owner = [1 + floor(Int, z / width) for z in x]
+        rows = sortperm(owner)
+        keys = device(zeros(UInt64, count))
+        status = device(zeros(Int64, 3))
+        offsets = device(zeros(Int64, cells + 1))
+        receipt = device(zeros(Int64, 2))
+        if count > 0
+            coordinates = device(x)
+            CUDA.@cuda fastmath = false threads = 256 blocks = cld(count, 256) k._ces_coulomb_keys!(
+                status,
+                keys,
+                coordinates,
+                width,
+                cells,
+                count,
+            )
+            sort!(keys)
+        end
+        CUDA.@cuda fastmath = false threads = 256 blocks = 2 k._ces_coulomb_offsets!(
+            status,
+            offsets,
+            keys,
+            count,
+            cells + 1,
+        )
+        CUDA.synchronize()
+        @test all(iszero, Array(status))
+        records = Array(keys)
+        @test Int.(records .>> 32) == owner[rows]
+        @test Int.(records .& 0xffffffff) == rows
+        histogram = [sum(==(j), owner; init = 0) for j = 1:cells]
+        @test Array(offsets) == cumsum([1; histogram])
+        key = (0x1b455571, 0x7910a314)
+        CUDA.@cuda fastmath = false threads = 256 blocks = 2 k._ces_coulomb_shuffle!(
+            status,
+            keys,
+            offsets,
+            receipt,
+            key,
+            0x00010001,
+            0x43211234,
+            cells,
+        )
+        CUDA.synchronize()
+        @test all(iszero, Array(status))
+        permuted = Array(keys)
+        @test sort(permuted) == records
+        @test permuted .>> 32 == records .>> 32
+        counts = filter(>=(2), histogram)
+        triples = sum(isodd, counts; init = 0)
+        @test Array(receipt) == [sum(div.(counts, 2)) + 2triples, triples]
+    end
+end
+
+# Independent integer evaluation of the ten published Philox rounds.
+# Split the two wide products by division, and form the uniform draw
+# as a fraction of 2^53. Include both halves of the marker identifier.
+function birth_reference(id, seed, L)
+    base = big(1) << 32
+    a, b, c, d = mod(id, base), div(id, base), big(1), big(0x50414952)
+    for r = 0:9
+        left, right = divrem(big(0xd2511f53) * a, base), divrem(big(0xcd9e8d57) * c, base)
+        k = mod(big(seed) + r * big(0x9e3779b9), base)
+        l = mod(div(seed, base) + r * big(0xbb67ae85), base)
+        a, b, c, d = xor(right[1], b, k), right[2], xor(left[1], d, l), left[2]
+    end
+    return L * Float64(div(a * base + b, 2048) // (big(1) << 53))
+end
+
+@testset "Population growth across a 32-bit ID boundary" begin
+    seed = 0xc9d6c527abc9ef79
+    maximum_id = UInt64(2)^32 - 3
+    function load_pairs(count, limit, shape)
+        rows =
+            [population([0.25], (0, 0, 0); q, m, weight = [0.125]) for (q, m) in ((-1, 1), (1, 3))]
+        for (s, p) in enumerate(rows)
+            copyto!(p.id, UInt64[maximum_id-2+s])
+        end
+        pair_supply = (;
+            seed,
+            rate = 16count,
+            capacity = max(count, 1),
+            birth_limit = limit,
+            weight = 0.125,
+            velocity = (0.125, -0.25, 0.5),
+            tag = 75,
+        )
+        return model(rows; shape, pair_supply)
+    end
+    for count in (0, 1, 255, 256, 257, 513), shape in (CIC(), TSC())
+        st = load_pairs(count, max(count, 1), shape)
+        ctx = (CUDA.context(), CUDA.stream())
+        before = snapshot(st)
+        @test step!(st; dt = 0) === st
+        @test isequal(snapshot(st), before)
+        a = snapshot(step!(st))
+        @test (CUDA.context(), CUDA.stream()) == ctx
+        @test (a.pair_source.born, a.pair_source.last_born) == (count, count)
+        @test all(iszero, a.fields.rho) && all(iszero, a.fields.Ex)
+        expected = [birth_reference(maximum_id + 2j - 1, seed, 4.0) for j = 1:count]
+        for (s, p) in enumerate(a.species)
+            @test p.x[1] == [0.25; expected]
+            @test p.id == [maximum_id - 2 + s; [maximum_id + 2j - 2 + s for j = 1:count]]
+            @test all(==(0.125), p.weight) && all(==(75), p.tag[2:end])
+            for (d, speed) in enumerate((0.125, -0.25, 0.5))
+                @test p.v[d] == [0.0; fill(speed, count)]
+            end
+        end
+        @test diagnose(st).pair_source.total_transfer.kinetic_energy ==
+              count * (1 / 8) * 2 * (1 / 64 + 1 / 16 + 1 / 4)
+        if count == 257
+            limited = load_pairs(count, count - 1, shape)
+            prior = snapshot(limited)
+            @test_throws "birth limit" step!(limited)
+            @test isequal(snapshot(limited), prior)
+            @test (CUDA.context(), CUDA.stream()) == ctx
+        end
+    end
+end

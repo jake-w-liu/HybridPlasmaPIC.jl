@@ -401,3 +401,30 @@ same order as the scatter. An unrepresentable final contribution still
 raises an error. In a shared-host run, the median CPU Float64 3D PCS
 vector gather for 2048 markers increased from about 514 to 546 μs.
 Normal-range results were bitwise unchanged with zero heap allocations.
+
+## Device motion and reductions
+
+The [primitive suite](../test/device/cuda_primitives.jl) checks the
+specialized D1 Float64 and Cartesian D3 Float32 and Float64 pushes
+directly with scalar indexing disabled. For each row it substitutes
+the result into the implicit midpoint Lorentz equation,
+
+```text
+v₁ − v₀ = (q/m) k [E + (v₀ + v₁) × B / 2].
+```
+
+Here k = 3/32 is the kick interval while h = 1/8 is the drift interval.
+The largest component residual must be at most 64 machine epsilons
+in the normalized sample. Reversing the magnetic sign and dropping the
+electric force must each produce a residual above 0.01 on the nonuniform
+rows. The wrapping reference takes the exact rational remainder of
+the represented drift at h/2 and h. It tests exact crossings,
+negative and positive winding, and velocities as large as the largest
+consecutive integer in the storage precision. It does not add precision
+to the position before wrapping.
+
+The row counts 0, 1, 2, 255, 256, 257 and 513 check inactive lanes,
+partial blocks and exact multiples. The tests compare every motion
+scale and the reduced extrema, then inject a nonfinite field into
+row 257 and check its index in the failure record. These 613 additional
+checks brought the suite to 2,137 passes on each CUDA.jl version.

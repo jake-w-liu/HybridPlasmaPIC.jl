@@ -538,3 +538,23 @@ particle shapes, proper velocities, the Fourier field, Philox bath,
 self and cross collisions including stochastic weights and repeat
 pairing, pair creation, recoil, refusal and restart. These small tests
 do not measure ensemble rates or scaling across devices.
+
+## Sorting and growth at block boundaries
+
+The [physical tests](../test/device/cuda_electrostatic.jl) compare the
+resident Coulomb sort and cell offsets with a host permutation and
+histogram on 257 cells. Eight populations from 0 through 1,025 rows
+include repeated positions, empty segments, singletons and coordinates
+adjacent to the periodic seam. Every shuffled row must stay in its
+cell, with the same multiset of keys. The expected pair and triplet
+counts follow from the histogram.
+
+A separate test starts the ID namespace three units below 2³² and
+adds 0, 1, 255, 256, 257 or 513 pairs for both CIC and TSC. An independent
+integer evaluation of all ten Philox rounds predicts every birth
+position from its full ID and seed. The checks also cover weight, tag,
+velocity, the exact neutral field, kinetic transfer, zero interval and
+rejection when the birth budget is short by one pair. The caller's CUDA
+context and stream must survive success and rejection. All 64 sorting
+and 222 growth checks passed on CUDA.jl 6.4.1 and 6.6.0 as part of 515
+checks on each version.

@@ -364,3 +364,142 @@ end
         line_work(n, shape, k)
     end
 end
+
+# Test the rotation as an implicit midpoint equation, independently of the
+# implementation's two cross products. Use distinct kick and drift intervals.
+function check_cuda_motion(T, count, D)
+    kick, h, qm = T(3 / 32), T(1 / 8), T(2)
+    hk = qm * kick / 2
+    L = T[3, 5, 7]
+    row(d, p) = T(mod(5p + 3d, 17) - 8) / 8
+    x = ntuple(d -> [T(mod(p + 3d, 8)) * L[d] / 8 for p = 1:count], D)
+    v = ntuple(d -> [row(d, p) for p = 1:count], 3)
+    E = ntuple(d -> [row(d, p + 1) / 4 for p = 1:count], 3)
+    B = ntuple(d -> [row(d, p + 2) / 2 for p = 1:count], 3)
+    # Exact seams, signed multi-turn paths, and very large represented
+    # coordinates. All other lanes exercise nonuniform electric and magnetic fields.
+    for p = 1:min(5, count), d = 1:3
+        E[d][p] = B[d][p] = zero(T)
+        d <= D && (x[d][p] = p == 1 ? L[d] / 2 : zero(T))
+        v[d][p] = (L[d] / (2h), -T(19), T(337), -maxintfloat(T), zero(T))[p]
+    end
+    xd, vd, ed, bd = map(a -> map(dev, a), (x, v, E, B))
+    status = dev(zeros(Int64, 3))
+    new_arrays(k) = ntuple(_ -> dev(fill(T(NaN), count + 3)), k)
+    endpoint, mid, velocity = new_arrays(D), new_arrays(D), new_arrays(3)
+    blocks = max(1, cld(count, 256))
+    if D == 1
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._ch_boris_drift!(
+            status,
+            endpoint[1],
+            velocity,
+            mid[1],
+            xd[1],
+            vd,
+            ed,
+            bd,
+            qm,
+            kick,
+            h,
+            L[1],
+            count,
+        )
+    else
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._cx_boris!(
+            status,
+            endpoint,
+            velocity,
+            mid,
+            xd,
+            vd,
+            ed,
+            bd,
+            qm,
+            kick,
+            h,
+            Tuple(L),
+            count,
+        )
+    end
+    CUDA.synchronize()
+    @test all(iszero, Array(status))
+    y, half, u = map(a -> map(Array, a), (endpoint, mid, velocity))
+    @test all(a -> all(isnan, a[count+1:end]), (y..., half..., u...))
+    function residual(p, sign, electric)
+        speed = map((a, b) -> (Float64(a[p]) + Float64(b[p])) / 2, v, u)
+        maximum(1:3) do d
+            j, k = mod1(d + 1, 3), mod1(d + 2, 3)
+            cross = speed[j] * B[k][p] - speed[k] * B[j][p]
+            abs(Float64(u[d][p]) - v[d][p] - qm * kick * (electric * E[d][p] + sign * cross))
+        end
+    end
+    @test all(p -> residual(p, 1, 1) <= 64eps(T), 1:count)
+    if count > 6
+        @test maximum(p -> residual(p, -1, 1), 1:count) > 0.01
+        @test maximum(p -> residual(p, 1, 0), 1:count) > 0.01
+    end
+    for (a, interval) in ((half, h / 2), (y, h)), d = 1:D
+        expected = map(1:count) do p
+            # Native drift rounds its product and sum before wrapping. Compute
+            # the periodic image of that represented number as an exact rational.
+            position = x[d][p] + T(interval * u[d][p])
+            z = T(mod(Rational{BigInt}(position), Rational{BigInt}(L[d])))
+            z == L[d] ? zero(T) : z
+        end
+        @test a[d][1:count] == expected
+        @test all(z -> 0 <= z < L[d], a[d][1:count])
+    end
+    count == 0 && return
+    for mode in (Val(:boris), Val(:euler))
+        scales = new_arrays(4)
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._ch_scales!(
+            status,
+            scales,
+            vd,
+            ed,
+            bd,
+            hk,
+            mode,
+            count,
+        )
+        CUDA.synchronize()
+        @test all(iszero, Array(status))
+        maxima = map((v, E, B)) do arrays
+            [maximum(a -> abs(a[p]), arrays) for p = 1:count]
+        end
+        s = map(maxima[1], maxima[2]) do speed, field
+            a = mode == Val(:boris) ? max(speed, hk * field) : iszero(speed) ? hk * field : speed
+            iszero(a) ? T(Inf) : a
+        end
+        for (i, values) in enumerate((maxima..., s))
+            stored = Array(scales[i])
+            @test stored[1:count] == values && all(isnan, stored[count+1:end])
+            reduceop = i == 4 ? minimum : maximum
+            @test reduceop(view(scales[i], 1:count)) == reduceop(values)
+        end
+    end
+    if count >= 257
+        B[3][257] = T(Inf)
+        copyto!(bd[3], B[3])
+        scales = new_arrays(4)
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._ch_scales!(
+            status,
+            scales,
+            vd,
+            ed,
+            bd,
+            hk,
+            Val(:boris),
+            count,
+        )
+        CUDA.synchronize()
+        @test Array(status) == [4, 257, 0]
+    end
+end
+
+@testset "Boris, winding and motion reductions $D $T" for (D, T) in
+                                                          ((1, Float64), (3, Float32), (3, Float64))
+    for count in (0, 1, 2, 255, 256, 257, 513)
+        check_cuda_motion(T, count, D)
+    end
+end
