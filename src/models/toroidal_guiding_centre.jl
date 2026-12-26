@@ -23,6 +23,85 @@ struct _TGCOpening{T}
     end
 end
 
+# Keep the accepted values separate from the mutable arrays reachable through
+# the model. Comparing them avoids a second five-rate orbit integration on
+# every step and observation. The checkpoint reader still replays the orbit.
+struct _TGCAccepted{T}
+    populations::Vector{GyrocentreSet{T}}
+    momentum::Vector{Vector{_TGCQ}}
+    initial_energy::Vector{Vector{_TGCQ}}
+    histories::Vector{Vector{_TGCBounces}}
+    events::Vector{_TGCEvent}
+    report::_TGCReport
+    opening::Union{Nothing,_TGCOpening{T}}
+    elapsed::_TGCQ
+    time::T
+    last_dt::T
+    step::Int
+end
+
+function _tgc_accepted(
+    populations::Vector{GyrocentreSet{T}},
+    momentum,
+    initial_energy,
+    histories,
+    events,
+    report,
+    opening,
+    elapsed,
+    time,
+    last_dt,
+    step,
+) where {T}
+    previous = if opening !== nothing
+        _TGCOpening(
+            map(x -> map(copy, x), opening.coordinates),
+            map(copy, opening.histories),
+            opening.elapsed,
+        )
+    end
+    return _TGCAccepted{T}(
+        deepcopy(populations),
+        map(copy, momentum),
+        map(copy, initial_energy),
+        map(copy, histories),
+        copy(events),
+        report,
+        previous,
+        elapsed,
+        time,
+        last_dt,
+        step,
+    )
+end
+
+function _tgc_require_accepted(st)
+    a = st._accepted
+    o, p = st.opening, a.opening
+    same_opening = if o === nothing || p === nothing
+        o === p
+    else
+        o.elapsed == p.elapsed &&
+            isequal(o.coordinates, p.coordinates) &&
+            isequal(o.histories, p.histories)
+    end
+    same_opening &&
+        isequal((st.step, st.elapsed, st.time, st.last_dt), (a.step, a.elapsed, a.time, a.last_dt)) &&
+        isequal(st.report, a.report) &&
+        isequal(st.histories, a.histories) &&
+        isequal(st.events, a.events) &&
+        isequal(st.momentum, a.momentum) &&
+        isequal(st.initial_energy, a.initial_energy) &&
+        length(st.populations) == length(a.populations) ||
+        throw(ArgumentError("tokamak clock, invariants or history changed since acceptance"))
+    for (x, y) in zip(st.populations, a.populations)
+        isequal((x.q, x.m, _sg_arrays(x)), (y.q, y.m, _sg_arrays(y))) ||
+            throw(ArgumentError("tokamak population changed since acceptance"))
+    end
+    _tgc_check_particles(st.populations)
+    return nothing
+end
+
 """
     ToroidalGuidingCentre(species; R0, a, Z0=0, toroidal_field, poloidal_strength,
                           energy_rtol=nothing)
@@ -53,6 +132,7 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
     time::T
     last_dt::T
     step::Int
+    _accepted::_TGCAccepted{T}
     const _busy::Threads.Atomic{Bool}
 
     function ToroidalGuidingCentre(
@@ -83,6 +163,10 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
             time,
             last_dt,
             step,
+            _tgc_accepted(
+                populations, momentum, initial_energy, histories, events, report, opening,
+                elapsed, time, last_dt, step,
+            ),
             _busy,
         )
     end
@@ -405,9 +489,14 @@ function init!(st::ToroidalGuidingCentre{T}) where {T}
         momentum, references, report = _tgc_initialize(st.configuration, populations)
         histories = [fill(_tgc_empty_bounces(), length(ps.weight)) for ps in populations]
         events = _TGCEvent[]
+        accepted = _tgc_accepted(
+            populations, momentum, references, histories, events, report, nothing,
+            zero(_TGCQ), zero(T), zero(T), 0,
+        )
         st.populations, st.momentum, st.initial_energy = populations, momentum, references
         st.histories, st.events, st.report, st.opening = histories, events, report, nothing
         st.elapsed, st.time, st.last_dt, st.step = zero(_TGCQ), zero(T), zero(T), 0
+        st._accepted = accepted
         st
     end
 end
@@ -474,6 +563,7 @@ function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}
     return _tgc_operation(st) do
         dt >= 0 || throw(ArgumentError("tokamak guiding-centre timestep must be nonnegative"))
         h = _tah_initial_scalar("tokamak guiding-centre timestep", dt, T)
+        _tgc_require_accepted(st)
         iszero(h) && return st
         Q = _exact_rational
         elapsed = st.elapsed + Q(h)
@@ -490,9 +580,14 @@ function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}
             Q(h),
         )
         opening = _TGCOpening(map(ps -> ps.X, st.populations), st.histories, st.elapsed)
+        accepted = _tgc_accepted(
+            state, st.momentum, st.initial_energy, histories, events, report, opening,
+            elapsed, time, h, step,
+        )
         st.populations, st.histories, st.events, st.report, st.opening =
             state, histories, events, report, opening
         st.elapsed, st.time, st.last_dt, st.step = elapsed, time, h, step
+        st._accepted = accepted
         st
     end
 end
@@ -500,6 +595,7 @@ end
 """Return detached gyrophase-averaged particle coordinates, velocities and invariants."""
 function toroidal_guiding_centre_snapshot(st::ToroidalGuidingCentre)
     return _tgc_operation(st) do
+        _tgc_require_accepted(st)
         deepcopy((
             populations = st.populations,
             canonical_momentum = st.momentum,
@@ -511,6 +607,7 @@ end
 """Return the accepted clock, energy and momentum defects, and bracketed mirror turns."""
 function toroidal_guiding_centre_diagnostics(st::ToroidalGuidingCentre)
     return _tgc_operation(st) do
+        _tgc_require_accepted(st)
         deepcopy((
             time = st.time,
             step = st.step,

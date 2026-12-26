@@ -106,6 +106,15 @@ end
         foreach(_ -> step!(model, period / steps), 1:(3*steps÷8))
         @test history().count == 3
         @test all(t -> isapprox(t, period; atol = 2e-3), history().period)
+
+        # The last interval has no turn. Altering both copies of a period
+        # survives replay of that interval alone.
+        damaged = H._tgc_checkpoint_snapshot(model)
+        @test isempty(damaged.events)
+        for rows in (damaged.histories, damaged.opening.histories)
+            rows[1][1] = merge(rows[1][1], (; period = (zero(damaged.elapsed), zero(damaged.elapsed))))
+        end
+        check_rejected(() -> H._tgc_restore!(model, damaged), "period cannot follow", model)
     end
 end
 
@@ -140,6 +149,52 @@ function pair()
     species = [particle(8, 0.5, 0.25, 1 / 512), particle(-8, 0.5, 0.25, -1 / 512)]
     species[2].weight .= 3
     return tokamak(species)
+end
+
+@testset "Live observations and advances use the accepted orbit" begin
+    for damage! in (
+        m -> m.time = nextfloat(m.time),
+        m -> m.step += 1,
+        m -> m.elapsed += 1,
+        m -> m.last_dt *= 2,
+        m -> m.populations[1].vpar[1] += 1,
+        m -> m.populations[1].weight[1] += 1,
+        m -> m.populations[1].X[3][1] = 0.5,
+        m -> m.momentum[1][1] += 1,
+        m -> m.initial_energy[1][1] += 1,
+        m -> m.histories[1][1] = H._tgc_empty_bounces(),
+        m -> empty!(m.events),
+        m -> m.report = merge(m.report, (; energy = m.report.energy + 1)),
+        m -> m.opening.coordinates[1][1][1] += 1,
+    )
+        model = step!(pair(), 4)
+        original = H._tgc_checkpoint_snapshot(model)
+        damage!(model)
+        damaged = contents(model)
+        for observe in (
+            toroidal_guiding_centre_snapshot,
+            toroidal_guiding_centre_diagnostics,
+            m -> step!(m, 0),
+            m -> step!(m, 1),
+        )
+            @test_throws "changed since acceptance" observe(model)
+            @test isempty(differences(contents(model), damaged))
+        end
+        H._tgc_restore!(model, original)
+        @test isempty(differences(contents(H._tgc_checkpoint_snapshot(model)), contents(original)))
+    end
+end
+
+@testset "Earlier turns agree with the sign of the parallel speed" begin
+    model = step!(step!(pair(), 4), 1 / 8)
+    damaged = H._tgc_checkpoint_snapshot(model)
+    @test isempty(damaged.events)
+    for rows in (damaged.histories, damaged.opening.histories)
+        h = rows[1][1]
+        @test h.count == 1 && h.negative !== nothing
+        rows[1][1] = merge(h, (; positive = h.negative, negative = nothing))
+    end
+    check_rejected(() -> H._tgc_restore!(model, damaged), "outgoing turn differs", model)
 end
 
 @testset "A new start keeps the particles and forgets their history" begin

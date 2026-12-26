@@ -112,12 +112,23 @@ interval between two turns of the same sign. A marker with no observed
 turns has no measured bounce period. A large enough run to observe the
 orbit is needed to distinguish trapped and passing trajectories.
 
+The model keeps a separate copy of the accepted positions, population
+data, quantities carried along the orbit, latest opening, events and
+clock. Steps, snapshots, diagnostics and saves reject changes to those
+values. This costs storage proportional to the marker count. Use
+`init!(model)` to start a new orbit from the current populations and
+discard the previous clock and history.
+
 Raw checkpoints and checksummed archives contain the equilibrium,
 particle inventory, exact elapsed clock, canonical momentum, initial
 energies, and bounce histories. Restore requires the same fixed
 population data and equilibrium. It reconstructs the saved latest
 opening, repeats the RK4 and turn calculations, and checks the accepted
-positions, velocities, invariant receipts and bracketed events. Rejected
+positions, velocities, invariant receipts and bracketed events. Earlier
+turns must agree with the sign of the parallel speed. For a recorded
+period, the implied previous turn of the same sign must precede the
+intervening turn and have a bracket of the permitted width. These tests
+constrain older history without reconstructing every step. Rejected
 steps and failed restores leave the published particle state and clock
 intact.
 
