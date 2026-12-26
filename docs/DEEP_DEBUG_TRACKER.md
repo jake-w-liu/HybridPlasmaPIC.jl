@@ -46,6 +46,17 @@ The [matched device repeat](CUDA_HYBRID_COST.md#repeat-after-the-unprimed-restar
 passed 36 timing screens and the D1 adjoint checks covered repeated grid
 nodes, charged mixtures and empty populations.
 
+Both later physical suites passed 11,774 checks at `f258814c`
+([CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/f258814c-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/f258814c-6.txt)).
+That [hosted run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51981352231)
+had ten successful jobs and a JET failure on the captured cyclotron
+index. The Raycon correction at `fba120bc` then
+[passed all eleven jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51983056622). An earlier hosted
+[Boris allocation test](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51980469260/job/160716153380)
+reported 5,080 bytes versus zero. It passed unchanged at `f258814c` and
+locally. That isolated result has no established cause.
+
 Further independent checks on this machine and the hosted runners include
 
 - [Reconnection](../validation/32_magnetic_reconnection/README.md) at
@@ -428,7 +439,7 @@ still need qualification.
 | --- | --- | --- | --- | --- |
 | EM-STRIDE-001 `b4f92edc` | EMPIC dividing schedules | A forged preceding species kick could advance the next ion with a velocity error of 0.00732708. | [History witnesses](../benchmark/measurements/empic_schedule_2026_12_27/README.md) | Check the possible preceding subcycle counts, kick divisors and elapsed time even after a schedule replacement. Both precisions reject the witnesses. |
 | EM-SEGMENT-001 `b4f92edc` | EMPIC persistent schedules | A wrong segment continuity report survived restore and appeared in diagnostics. | [Independent campaign](../benchmark/measurements/empic_schedule_2026_12_27/README.md) | Recompute the report from the segment operands before writing, adopting or reporting it. Exact replay requires matching Fourier arithmetic. Across the two repairs 9,824 assertions passed, 98 profiles continued in each format and a schema-1 migration passed 56 checks. Persistent diagnostics allocated about 6 KB more. |
-| REF-SPLINE-001 | Case 50 | Keeping only the nearest image gave a false error floor of 0.00170 on 4×3×3 periodic PCS. | [Independent reference and evidence](../benchmark/measurements/coupled_2026_12_27/README.md) | Both new runs passed all 16 checks. All 140 previous sweep errors were unchanged. All 32 restored states agreed. Four original orders still failed. Compiling the reference separately reduced a paired diagnostic run from 310.45 to 47.57 seconds and 32.65 to 11.47 GB allocated, with peak memory up from 1.33 to 1.52 GB. |
+| REF-SPLINE-001 | Case 50 | Keeping only the nearest image gave a false error floor of 0.00170 on 4×3×3 periodic PCS. | [Independent reference and evidence](../benchmark/measurements/coupled_2026_12_27/README.md) | Both new runs passed all 16 checks locally and on [hosted Linux](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51981260175) at `d738850e`. All 140 previous sweep errors were unchanged. All 32 restored states agreed. Four original orders still failed. Compiling the reference separately reduced a paired diagnostic run from 310.45 to 47.57 seconds and 32.65 to 11.47 GB allocated, with peak memory up from 1.33 to 1.52 GB. |
 | RAY-POLE-001 `55fac640` | Raycon amplitude | Subtraction of singular dispersion terms corrupted the finite eigenvalue derivatives near a cyclotron resonance. | [Circular basis and evidence](../benchmark/measurements/raycon_2026_12_27/README.md) | Both full and short feedback runs passed 174 checks each. The Raycon suite passed 717, the independent figure checks 29 and legacy and current continuation 27. Older receipts replay their original arithmetic. An exactly singular evaluation remains outside this qualification. [Hosted JET](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51980469260/job/160716153354) also flagged the mutable pole captured in the derivative closure. Binding the final index once passed all 16 local JET checks, with no package reports, and 4,790 Raycon and Boris assertions. |
 | IMPLICIT-EM-001 `08fab647` | Serial and distributed spectral Maxwell | The field scale could shrink enough for the next step and diagnostics to reject the published endpoint. | [Constraints](IMPLICIT_EM.md) | Pre-fix closing defects 9.69 × 10⁻¹⁶ and 8.51 × 10⁻¹⁶ exceeded the serial and pencil limits. Both now reject and accept a smaller retry. The regression runs passed 365 serial checks and 402 on MPI rank zero. All 546 common benchmark records agreed at two, four and eight ranks. |
 | HYB-HEAT-002 `a757fbd5` | CPU friction heat | Squaring the slip before density and resistivity scaling lost a finite pressure increment. | [Species friction](EVOLVING_ELECTRONS.md) | The two-beam pressure and the four Coulomb stages passed in both precisions, with 2,470 regression checks, 818 direct probes and 36 raw/archive restart checks. Ordinary mixing remained allocation-free and took 6–14% longer. Four 16-step runs retained identical bits across 30 arrays. |

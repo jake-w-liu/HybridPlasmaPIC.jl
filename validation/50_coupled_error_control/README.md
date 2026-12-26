@@ -232,6 +232,11 @@ passed all 16 checks. Each measured 128 accepted intervals, including
 18 with a change of cell, and continued in a fresh process from both
 formats. The 140 sweep errors on the earlier fourteen profiles were
 unchanged. These are temporal comparisons on the specified grids.
+The [hosted box checks at `d738850e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51981260175)
+passed all 16 checks again, including both fresh-process comparisons
+with zero error. The tools job passed. This workflow covered just the
+two new profiles. The four misses in the combined 120-check campaign
+remain open.
 
 ## Running
 
