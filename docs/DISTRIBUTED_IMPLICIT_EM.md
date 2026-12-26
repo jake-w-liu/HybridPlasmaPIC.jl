@@ -1,0 +1,151 @@
+# Coupled implicit electromagnetic PIC on physical pencils
+
+## Contract and tests
+
+This F13 slice of P18 and M034 starts from `6b75cade`. It uses the
+[serial midpoint equations](IMPLICIT_EM.md), the
+[distributed spectral operators](DISTRIBUTED_FOURIER_OPERATORS.md) and
+[physical-pencil charge, current and particle transport](DISTRIBUTED_EMPIC_IMPLEMENTATION.md).
+The admitted case is three periodic odd axes, CIC, CPU Float32 or Float64,
+nonrelativistic velocities, exact total neutrality and fixed populations at rest.
+All three velocity and field components evolve at integer times. The field
+energy is `(E² + c² B²)/2` per unit volume with `ε₀ = 1`.
+
+The tests use an independent transverse vacuum wave with the midpoint
+phase `2atan(c|k|h/2)` and a uniform cold plasma mode with
+`ω² = ∑ nₛ qₛ²/mₛ`. These distinguish the two curl signs, a missing current,
+wrong mass or cell volume and the half-step offset. The acceptance bound for
+each mode is 32 times the larger of the requested nonlinear tolerance
+and 64 times machine epsilon. For the nonuniform charged trajectory, compare
+all stored fields, currents, positions, velocities, marker IDs and source
+metadata with the serial solution after unequal steps. Allow 128 times
+the same tolerance for the two nonlinear solves and FFT roundoff. Retain
+the default 256-epsilon constraint gates independently. Check the exact
+signed work identity and unmodified published values after an asymmetric
+rejection, exhausted solve budget and damaged checkpoint. Require matching
+layout replay to preserve the saved bits. Compare changed layouts within
+the same physical error budget.
+
+The resource boundary is local field and Newton vectors, one-cell CIC halo,
+routed particles and small global reductions. No step gathers the global
+grid or solves a replicated system. The tests check ownership and local vector
+sizes. Throughput, peak memory and multi-node scaling need separate measurements.
+
+## Running a step
+
+Every rank calls the same operations with a grid from
+`distributed_fourier_grid`. Keep a typed population vector even on ranks
+with no markers. The following example assigns each rank a neutral pair.
+
+```julia
+using HybridPlasmaPIC, MPI, PencilArrays, PencilFFTs
+ensure_mpi_initialized!()
+grid = distributed_fourier_grid((9, 9, 9), (4.5, 4.5, 4.5))
+species = [ParticleSet{3,Float64}(1; q, m = 1) for q in (-1, 1)]
+for ps in species
+    ps.weight[1] = 1 / 8
+    ps.x[2][1] = 4.5 * (mpi_comm_rank() + 0.5) / MPI.Comm_size(MPI.COMM_WORLD)
+end
+model = distributed_implicit_empic(grid, species; mobile = [true, false], c = 2)
+fill!(parent(model.fields.E[3]), 0.1)
+init!(model, species)
+step!(model, species, 1 / 8)
+d = implicit_em_diagnostics(model)
+save_mpi_checkpoint("implicit-snapshot", model)
+load_mpi_checkpoint!(model, "implicit-snapshot")
+```
+
+The nonlinearity, constraints and budget keywords have the
+[serial defaults](IMPLICIT_EM.md#actual-coupled-map). Positions start inside
+the periodic box. Initialization moves particles to the pencils owning
+their lower cell nodes and projects E onto Gauss's law. The seed B must
+already have negligible divergence. The stepper binds population order,
+identity, charge, mass, weights, IDs, tags and fixed positions. Calls require
+exclusive use of the grid, stepper and populations. Use the wrapped grid's
+normal lifetime rules for FFT plans and communicators.
+
+## How a trial crosses a rank boundary
+
+Newton and GMRES keep all three velocity unknowns for a mobile marker on
+its opening rank. Each residual forms detached midpoint and endpoint
+populations using the mean of the trial and opening velocities. Each copy
+travels to the owner of its own cell. This keeps both density deposits
+and both field gathers within a local pencil and its CIC support. The
+midpoint copies carry a temporary return rank and row for the interpolated
+fields. Public marker IDs and tags are independent of these addresses.
+
+The raw current comes from the midpoint markers. A distributed spectral
+projection sets its divergence to match the actual endpoint charge change.
+Projected endpoint E and B and the opening fields form the means used for
+the Boris force and both curls. Every Arnoldi inner product, norm, block
+scale and accept or retry decision uses all ranks. The right preconditioner
+inverts the vacuum Maxwell equations on each rank's spectral modes. GMRES
+uses at most `min(memory, 6prod(grid.n))` vectors on every rank.
+
+A fresh residual, the continuity, Gauss and magnetic-divergence gates and
+the exact rational work and momentum reductions precede publication.
+The report separates particle, interpolation, current-correction and
+field work. A smaller solver tolerance need not remove correction work.
+The zero-duration call validates without advancing the clock. A recoverable
+rank-local failure leaves all ranks at the last published boundary.
+Process loss, fatal resource failures and MPI transport errors are outside
+that guarantee.
+
+## Restart and limits
+
+The pencil manifest `pencil_implicit_empic_manifest.ser` names checksummed
+schema 1 rank records. They store the full synchronous clock, the last
+solver and work report, E, B, raw and corrected midpoint J, the opening and
+closing densities and all local particles. Restore validates policy, report,
+ownership, redeposited charge and physical constraints in private storage.
+It publishes the saved arrays without recomputing the fields. Existing
+explicit and serial files have separate readers.
+
+The default restore requires identical ordered pencils. Pass
+`repartition = true` for a different valid process grid or rank count.
+Particle ownership and row order can change. Subsequent reductions and
+transforms can round differently. The method makes no bitwise continuation
+claim across layouts. The [pencil checkpoint limits](DISTRIBUTED_ELECTROSTATIC_IMPLEMENTATION.md)
+on trusted serialization, shared storage and generation publication apply.
+Relativistic motion, subcycling, collisions, device execution and the
+implicit Yee family remain outside this spectral entry point.
+
+## Local verification
+
+Julia 1.13.5 on Windows with Microsoft MPI, MPI.jl 0.20.29,
+PencilArrays 0.19.13, PencilFFTs 0.15.4 and FFTW 1.10.0 ran the
+[focused checks](../test/mpi/pencil_implicit_empic.jl) with one Julia
+thread per rank, one BLAS thread, `-O0` and bounds checks.
+In the working tree based on `76ca8a14`, two, four and eight ranks
+passed 546, 932 and 1,704 rank-local assertions respectively. The
+adjacent explicit pencil EMPIC file passed 1,117 on four ranks.
+Different local marker counts give different assertion
+counts. The serial Krylov, implicit EM, implicit hybrid, implicit Yee
+and shock CN checks passed 2,860 assertions on the staged implementation
+against `6b75cade`.
+
+A separate fresh-process check of the staged implementation used six
+markers on a 5³ mesh of spacing 1/2. Three mobile and three fixed
+markers had opposite unit charges, unit masses and weights 1/8,
+1/16 and 1/16 per species. Two ranks saved after 3/8 and again after
+another 1/8. Two fresh ranks on the original pencils reproduced the
+second step with zero maximum differences in the stored fields, positions
+and velocities. Four fresh ranks on the other pencil axis differed by
+at most 3.45 × 10⁻¹⁵ in the fields and 1.15 × 10⁻¹⁴ in the particles.
+
+The following two warm repetitions used the same first checkpoint on
+one Intel Core Ultra 7 265K. Each column reports the independent maximum
+over ranks in milliseconds, except allocated bytes for the step and
+the process peak in decimal GB. The peak includes compilation. These
+small local trials provide a resource check only.
+
+| Ranks | Load | Step | Diagnostics | Save | Bytes per step | Peak GB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 6.53 | 13.52 | 2.80 | 64.19 | 7,254,549 | 0.982 |
+| 2 | 5.22 | 13.12 | 2.46 | 40.74 | 7,254,405 | 0.983 |
+| 4 | 19.80 | 53.95 | 3.03 | 103.88 | 6,549,616 | 1.001 |
+| 4 | 9.40 | 21.57 | 2.00 | 55.64 | 6,549,664 | 1.001 |
+
+Further qualification includes multi-node costs, wider convergence and
+noise sweeps, the other backend combinations of M034 and hosted checks
+on the integrated revision.

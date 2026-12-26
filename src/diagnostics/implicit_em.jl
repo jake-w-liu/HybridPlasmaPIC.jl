@@ -15,7 +15,7 @@ function _implicit_em_finite_scalar(report::ImplicitEMSolveReport)
     end
     return nothing
 end
-function _implicit_em_validate_report(st::ImplicitEMPICStepper{D,T}, r, time, step, h) where {D,T}
+function _implicit_em_validate_report(st::_AbstractImplicitEM{D,T}, r, time, step, h) where {D,T}
     r isa ImplicitEMSolveReport{T} && r.step == step && isequal(r.time, time) && isequal(r.dt, h) ||
         throw(ArgumentError("implicit EM report must match actual completed clock/history"))
     _implicit_em_finite_scalar(r)
@@ -66,7 +66,7 @@ function _implicit_em_constraint_values(
     h;
     continuity::Bool = true,
 ) where {D,T}
-    w, Q = st.work, _exact_rational
+    w = st.work
     all(a -> all(isfinite, a), _implicit_em_field_arrays(fields)) ||
         throw(_ImplicitEMTrialError(:field_range))
     divergence!(w.divergence[1], fields.E, st.g)
@@ -74,6 +74,13 @@ function _implicit_em_constraint_values(
     continuity && divergence!(w.divergence[3], fields.J, st.g)
     all(a -> all(isfinite, a), continuity ? w.divergence : (w.divergence[1], w.divergence[2])) ||
         throw(_ImplicitEMTrialError(:constraint_range))
+    defects = _implicit_em_constraint_defects(w, fields, rho0, h, continuity)
+    scales = (w.charge_scale, w.divergence_scale)
+    return _implicit_em_gate(T, st.constraint_tolerances, defects, scales)
+end
+
+function _implicit_em_constraint_defects(w, fields, rho0, h, continuity)
+    Q = _exact_rational
     C = G = M = zero(Rational{BigInt})
     for I in eachindex(rho0)
         continuity &&
@@ -81,8 +88,14 @@ function _implicit_em_constraint_values(
         G = max(G, abs(Q(w.divergence[1][I]) - Q(fields.rho_np1[I])))
         M = max(M, abs(Q(w.divergence[2][I])))
     end
-    exact = (C / w.charge_scale, G / w.charge_scale, M / w.divergence_scale)
-    tolerance = Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2])
+    return C, G, M
+end
+
+function _implicit_em_gate(::Type{T}, tolerances, defects, scales) where {T}
+    C, G, M = defects
+    charge, magnetic = scales
+    exact = (C / charge, G / charge, M / magnetic)
+    tolerance = _exact_rational(tolerances[1]) + _exact_rational(tolerances[2])
     all(x -> x <= tolerance, exact) || throw(_ImplicitEMTrialError(:constraint_tolerance))
     values = map(x -> _from_exact(T, x), exact)
     all(isfinite, values) || throw(_ImplicitEMTrialError(:constraint_range))
@@ -108,8 +121,13 @@ function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper{D,T}) where {D
     return _implicit_em_constraint_values(st, w.midpoint, w.old.rho_n, zero(T); continuity = false)
 end
 function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) where {D,T}
-    w, Q = st.work, _exact_rational
+    w = st.work
     constraints = _implicit_em_constraint_values(st, w.endpoint, w.old.rho_n, w.h)
+    return _implicit_em_finish_report(st, time, step, constraints, _implicit_em_work(st))
+end
+
+function _implicit_em_work(st::_AbstractImplicitEM)
+    w, Q = st.work, _exact_rational
     DK = _kinetic_energy_rational(w.endpoint_species) - _kinetic_energy_rational(w.old_species)
     DU =
         _field_energy_rational(w.endpoint.E, w.endpoint.B, Q(st.c)^2, st.g.dx) -
@@ -131,6 +149,12 @@ function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) 
     Wraw = Q(w.h) * volume * _exact_array_dot(w.midpoint.E, w.endpoint.Jraw)
     W = Q(w.h) * volume * _exact_array_dot(w.midpoint.E, w.endpoint.J)
     p0, p1 = _momentum_rational(w.old_species), _momentum_rational(w.endpoint_species)
+    return DK, DU, Wp, Wraw, W, ntuple(c -> p1[c] - p0[c], 3)
+end
+
+function _implicit_em_finish_report(st::_AbstractImplicitEM, time, step, constraints, work)
+    w = st.work
+    DK, DU, Wp, Wraw, W, momentum = work
     r = ImplicitEMSolveReport(
         step,
         time,
@@ -154,7 +178,7 @@ function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) 
         W,
         (DK - Wp, Wp - Wraw, Wraw - W, DU + W),
         DK + DU,
-        ntuple(c -> p1[c] - p0[c], 3),
+        momentum,
     )
     _implicit_em_validate_report(st, r, time, step, w.h)
     return r

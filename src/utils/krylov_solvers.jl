@@ -101,8 +101,10 @@ function _RestartedGMRES(
     memory::Integer;
     right_preconditioned::Bool = false,
     variable_rows::Int = 0,
+    global_rows::Int = n,
 ) where {T}
-    k = Int(min(memory, n))
+    # Every participant must use the same restart width, even on unequal pencils.
+    k = Int(min(memory, global_rows))
     return _RestartedGMRES{T}(
         zeros(T, n),
         zeros(T, n),
@@ -127,9 +129,10 @@ function _validate_gmres_layout(
     name = "GMRES",
     right_preconditioned::Bool = false,
     variable_rows::Int = 0,
+    global_rows::Int = n,
 )
     k = length(s.V)
-    1 <= k <= n &&
+    1 <= k <= global_rows &&
         length(s.c) == k &&
         length(s.s) == k &&
         length(s.z) == k &&
@@ -160,6 +163,10 @@ end
 # The rows in which a preconditioner is a fixed matrix. The other rows of `out` may hold anything.
 _gmres_fixed_rows!(out, N, x) = mul!(out, N, x)
 
+# An operator whose rows are distributed must reduce every inner product and norm.
+_gmres_norm(A, x) = BLAS.nrm2(x)
+_gmres_dot(A, x, y) = BLAS.dot(x, y)
+
 # Solve A*x = b from `guess`, or from x = 0, until the estimated residual norm is at most `atol`.
 # `N` preconditions from the right, so that norm is the one of the original rows. In the last rows
 # `N` may be another matrix for each vector, for example an iteration of its own, if the solver was
@@ -186,13 +193,13 @@ function _gmres!(
         mul!(w, A, x)
         BLAS.axpby!(one(T), b, -one(T), w)
     end
-    residual = BLAS.nrm2(w)
+    residual = _gmres_norm(A, w)
     breakdown = false
     while !(residual <= atol || breakdown || solver.iterations >= itmax)
         if solver.iterations > 0
             mul!(w, A, x)
             BLAS.axpby!(one(T), b, -one(T), w)
-            residual = BLAS.nrm2(w)
+            residual = _gmres_norm(A, w)
             iszero(residual) && break
         end
         z[1] = residual
@@ -207,16 +214,16 @@ function _gmres!(
             mul!(w, A, N === I ? V[count] : p)
             # Orthogonalize twice, because rounding spoils the first pass.
             for i = 1:count
-                overlap = BLAS.dot(V[i], w)
+                overlap = _gmres_dot(A, V[i], w)
                 R[offset+i] = overlap
                 BLAS.axpy!(-overlap, V[i], w)
             end
             for i = 1:count
-                overlap = BLAS.dot(V[i], w)
+                overlap = _gmres_dot(A, V[i], w)
                 R[offset+i] += overlap
                 BLAS.axpy!(-overlap, V[i], w)
             end
-            height = BLAS.nrm2(w)
+            height = _gmres_norm(A, w)
             for i = 1:(count-1)
                 upper, lower = R[offset+i], R[offset+i+1]
                 R[offset+i] = c[i] * upper + s[i] * lower

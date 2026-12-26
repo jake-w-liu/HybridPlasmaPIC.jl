@@ -14,10 +14,7 @@ _implicit_pic_scale(st::ImplicitHybridStepper, i, nv) =
 _implicit_pic_set_metrics!(st::ImplicitHybridStepper, metrics) =
     _implicit_hybrid_set_metrics!(st, metrics)
 
-function _implicit_pic_set_metrics!(
-    st::Union{ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
-    metrics,
-)
+function _implicit_pic_set_metrics!(st::Union{_AbstractImplicitEM,ImplicitYeeEMPICStepper}, metrics)
     metrics isa Tuple{Any,Any,Any} || throw(
         DimensionMismatch("implicit EMPIC requires particle, electric and magnetic residuals"),
     )
@@ -28,11 +25,18 @@ function _implicit_pic_set_metrics!(
     return max(velocity, electric, magnetic)
 end
 
+# A partitioned solve needs one decision even when all local directions or
+# updates on a rank vanish. Serial methods reduce to the original predicates.
+_implicit_pic_all(st, ok) = ok
+_implicit_pic_any(st, changed) = changed
+_implicit_pic_max(st, value) = value
+
 function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector{T}) where {T}
     st, w = A.state, A.state.work
-    all(isfinite, p) || throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
-    all(iszero, p) && return fill!(out, zero(T))
-    pnorm = BLAS.nrm2(p)
+    _implicit_pic_all(st, all(isfinite, p)) ||
+        throw(_implicit_pic_failure(st, :nonfinite_jv_direction))
+    _implicit_pic_all(st, all(iszero, p)) && return fill!(out, zero(T))
+    pnorm = _gmres_norm(A, p)
     isfinite(pnorm) || throw(_implicit_pic_failure(st, :jv_scale))
     nv = 3length(w.Ep[1])
     zscale = one(T)
@@ -40,27 +44,30 @@ function _implicit_pic_jv!(out::Vector{T}, A::_ImplicitHybridJacobian, p::Vector
         scale = _implicit_pic_scale(st, i, nv)
         zscale = max(zscale, abs(w.z[i] / scale))
     end
+    zscale = _implicit_pic_max(st, zscale)
     Q = _exact_rational
     epsilon = _from_exact(T, Q(sqrt(eps(T))) * Q(zscale) / Q(pnorm))
     isfinite(epsilon) && epsilon > zero(T) || throw(_implicit_pic_failure(st, :jv_scale))
     nearest = _boris_accuracy_mode()
     cause = nothing
     for _ = 0:st.controls.max_jv_shrink
-        changed = false
+        changed, valid = false, true
         try
             for i in eachindex(w.z)
                 value = _implicit_pic_shifted(w.z[i], epsilon, A.scale[i], p[i], nearest)
-                isfinite(value) || throw(_implicit_pic_trial(st, :probe_range))
+                valid &= isfinite(value)
                 changed |= value != w.z[i]
                 w.probe[i] = value
             end
-            changed || throw(_implicit_pic_failure(st, :unresolved_jv))
+            _implicit_pic_all(st, valid) || throw(_implicit_pic_trial(st, :probe_range))
+            _implicit_pic_any(st, changed) || throw(_implicit_pic_failure(st, :unresolved_jv))
             _implicit_pic_residual!(w.probe_residual, st, w.probe)
             for i in eachindex(out)
                 value = _implicit_pic_quotient(w.probe_residual[i], w.residual[i], epsilon, nearest)
-                isfinite(value) || throw(_implicit_pic_failure(st, :jv_action_range))
+                valid &= isfinite(value)
                 out[i] = value
             end
+            _implicit_pic_all(st, valid) || throw(_implicit_pic_failure(st, :jv_action_range))
             return out
         catch err
             _implicit_pic_trial_error(st, err) || rethrow()
@@ -141,7 +148,7 @@ function _implicit_pic_counters_valid(report, controls, field_rows)
 end
 
 function _implicit_pic_solve!(
-    st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
+    st::Union{ImplicitHybridStepper,_AbstractImplicitEM,ImplicitYeeEMPICStepper},
     ::Type{T},
 ) where {T}
     w, controls = st.work, st.controls
@@ -170,7 +177,7 @@ function _implicit_pic_solve!(
         for i in eachindex(w.rhs)
             w.rhs[i] = -w.residual[i]
         end
-        rhsnorm = BLAS.nrm2(w.rhs)
+        rhsnorm = _gmres_norm(A, w.rhs)
         target = _implicit_pic_linear_target(rest, rhsnorm, w.tolerance)
         isfinite(rhsnorm) && target > zero(T) ||
             throw(_implicit_pic_failure(st, :linear_tolerance_range))
@@ -179,27 +186,30 @@ function _implicit_pic_solve!(
         end
         tick = () -> _implicit_hybrid_linear_tick!(st)
         delta = _gmres!(w.solver, A, w.rhs; N, atol = target, itmax = controls.max_linear, tick)
-        all(isfinite, delta) || throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
+        _implicit_pic_all(st, all(isfinite, delta)) ||
+            throw(_implicit_pic_failure(st, :nonfinite_linear_solution))
         mul!(w.action, A, delta)
         for i in eachindex(w.action)
             w.action[i] += w.residual[i]
         end
-        linear_residual = BLAS.nrm2(w.action)
+        linear_residual = _gmres_norm(A, w.action)
         isfinite(linear_residual) && linear_residual <= rhsnorm / 2 ||
             throw(_implicit_pic_failure(st, :linear_residual))
         accepted = false
         cause = nothing
         alpha = one(T)
         for _ = 0:controls.max_backtrack
-            changed = false
+            changed, valid = false, true
             try
                 for i in eachindex(w.z)
                     value = _implicit_pic_shifted(w.z[i], alpha, A.scale[i], delta[i], nearest)
-                    isfinite(value) || throw(_implicit_pic_trial(st, :line_range))
+                    valid &= isfinite(value)
                     changed |= value != w.z[i]
                     w.trial[i] = value
                 end
-                changed || throw(_implicit_pic_failure(st, :unresolved_line_search))
+                _implicit_pic_all(st, valid) || throw(_implicit_pic_trial(st, :line_range))
+                _implicit_pic_any(st, changed) ||
+                    throw(_implicit_pic_failure(st, :unresolved_line_search))
                 metrics = _implicit_pic_residual!(w.trial_residual, st, w.trial)
                 trial_rho = max(metrics...)
                 armijo = _from_exact(T, (1 - Q(alpha) / 4) * Q(rho))
@@ -225,7 +235,7 @@ function _implicit_pic_solve!(
             for i in eachindex(w.action)
                 w.action[i] = w.residual[i] - w.action[i]
             end
-            _implicit_pic_rest(BLAS.nrm2(w.action) / rhsnorm)
+            _implicit_pic_rest(_gmres_norm(A, w.action) / rhsnorm)
         end
     end
     # Reconstruct every coupled quantity from immutable old snapshots and z.

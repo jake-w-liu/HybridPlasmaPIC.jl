@@ -5,6 +5,10 @@ Each step solves the particle velocities and both Maxwell fields together with
 a Newton–Krylov iteration. It is separate from the explicit EMPIC steppers,
 whose behaviour (including even grids) is unchanged.
 
+See [distributed implicit EM](DISTRIBUTED_IMPLICIT_EM.md) for the 3D
+physical-pencil implementation of these equations. The [CUDA D1 solver](CUDA_IMPLICIT_YEE_EM.md)
+uses a staggered Yee grid. Their checkpoint formats are distinct.
+
 ## Supported boundary and API
 
 ```julia

@@ -368,24 +368,12 @@ function _pencil_empic_projection_gain(
     return gain
 end
 
-function _pencil_empic_source_forward!(
-    model::DistributedEMPIC{T},
-    rho_n,
-    rho_np1::Nothing,
-    scale,
-    context,
-) where {T}
+function _pencil_empic_source_forward!(model, rho_n, rho_np1::Nothing, scale::T, context) where {T}
     return _forward_field!(model._source_spectral, rho_n, model.g, scale, context)
 end
 
 # Retain both finite endpoints through normalization, not a materialized T delta.
-function _pencil_empic_source_forward!(
-    model::DistributedEMPIC{T},
-    rho_n,
-    rho_np1,
-    scale,
-    context,
-) where {T}
+function _pencil_empic_source_forward!(model, rho_n, rho_np1, scale::T, context) where {T}
     g = model.g
     HybridPlasmaPIC._mpi_collective_stage(
         g.fft.comm,
@@ -415,7 +403,7 @@ end
 
 # Gauss/current share transform orchestration, not a copied projection kernel.
 function _pencil_empic_constraint!(
-    model::DistributedEMPIC{T},
+    model,
     out,
     raw,
     rho_n,

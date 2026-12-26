@@ -8,8 +8,11 @@ struct _ImplicitEMFields{D,T}
     rho_np1::Array{T,D}
 end
 function _ImplicitEMFields(g::FourierGrid{D,T}) where {D,T}
-    vector() = ntuple(_ -> zeros(T, g.n), 3)
-    return _ImplicitEMFields(vector(), vector(), vector(), vector(), zeros(T, g.n), zeros(T, g.n))
+    return _ImplicitEMFields(g.n, T)
+end
+function _ImplicitEMFields(n::NTuple{D,Int}, ::Type{T}) where {D,T}
+    vector() = ntuple(_ -> zeros(T, n), 3)
+    return _ImplicitEMFields(vector(), vector(), vector(), vector(), zeros(T, n), zeros(T, n))
 end
 _implicit_em_field_state(f::_ImplicitEMFields) =
     (E = f.E, B = f.B, J = f.J, Jraw = f.Jraw, rho_n = f.rho_n, rho_np1 = f.rho_np1)
@@ -118,7 +121,11 @@ mutable struct _ImplicitEMWorkspace{D,T}
     residual_evaluations::Int
     backtracks::Int
 end
-mutable struct ImplicitEMPICStepper{D,T,G,K}
+# The serial and physical-pencil steppers share the same local rows, work
+# storage and solver policy. Only the latter must communicate between rows.
+abstract type _AbstractImplicitEM{D,T} end
+
+mutable struct ImplicitEMPICStepper{D,T,G,K} <: _AbstractImplicitEM{D,T}
     const g::G
     const shape::CIC
     const c::T
@@ -192,10 +199,15 @@ function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile
         constraint_atol = constraints[2],
     )
 end
-_implicit_em_dimension(g, particles) = Base.checked_add(
+_implicit_em_dimension(g, particles) = _implicit_em_rows(g.n, particles)
+_implicit_em_rows(cells, particles) = Base.checked_add(
     Base.checked_mul(3, particles),
-    Base.checked_mul(6, foldl(Base.checked_mul, g.n; init = 1)),
+    Base.checked_mul(6, foldl(Base.checked_mul, cells; init = 1)),
 )
+_implicit_em_cells(st::ImplicitEMPICStepper) = st.g.n
+_implicit_em_local_fields(st::ImplicitEMPICStepper) = st.fields
+_implicit_em_global_rows(st::ImplicitEMPICStepper, rows) = rows
+_implicit_em_fft_buffers(st::ImplicitEMPICStepper) = (st.g.cbuf, st.g.tbuf, st.g.abuf, st.g.sbuf)
 function _implicit_em_mobile_count(species, mobile)
     return foldl(zip(species, mobile); init = 0) do count, (ps, active)
         return active ? Base.checked_add(count, nparticles(ps)) : count
@@ -203,20 +215,30 @@ function _implicit_em_mobile_count(species, mobile)
 end
 
 function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) where {D,T}
+    return _implicit_em_workspace(g.n, T, species, controls, mobile)
+end
+function _implicit_em_workspace(
+    cells::NTuple{D,Int},
+    ::Type{T},
+    species,
+    controls,
+    mobile;
+    global_rows = nothing,
+) where {D,T}
     count = _implicit_em_mobile_count(species, mobile)
-    n = _implicit_em_dimension(g, count)
-    gridvector() = ntuple(_ -> zeros(T, g.n), 3)
+    n = _implicit_em_rows(cells, count)
+    gridvector() = ntuple(_ -> zeros(T, cells), 3)
     particlevector() = ntuple(_ -> zeros(T, count), 3)
     vector() = zeros(T, n)
     return _ImplicitEMWorkspace(
-        _ImplicitEMFields(g),
-        _ImplicitEMFields(g),
-        _ImplicitEMFields(g),
+        _ImplicitEMFields(cells, T),
+        _ImplicitEMFields(cells, T),
+        _ImplicitEMFields(cells, T),
         _ElectrostaticHostParticle{D,T}[],
         _ElectrostaticHostParticle{D,T}[],
         _ElectrostaticHostParticle{D,T}[],
         collect(Bool, mobile),
-        zeros(T, g.n),
+        zeros(T, cells),
         gridvector(),
         gridvector(),
         gridvector(),
@@ -231,7 +253,13 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) 
         vector(),
         vector(),
         vector(),
-        _RestartedGMRES(T, n, controls.memory; right_preconditioned = true),
+        _RestartedGMRES(
+            T,
+            n,
+            controls.memory;
+            right_preconditioned = true,
+            global_rows = something(global_rows, n),
+        ),
         zero(T),
         one(T),
         one(T),
@@ -249,10 +277,10 @@ function _implicit_em_workspace(g::FourierGrid{D,T}, species, controls, mobile) 
         0,
     )
 end
-function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,T}
+function _implicit_em_reserve!(st::_AbstractImplicitEM{D,T}, species) where {D,T}
     w = st.work
     total = _implicit_em_mobile_count(species, w.mobile)
-    n = _implicit_em_dimension(st.g, total)
+    n = _implicit_em_rows(_implicit_em_cells(st), total)
     for stages in (w.old_species, w.midpoint_species, w.endpoint_species)
         _pic_prepare_species_stages!(stages, species)
     end
@@ -263,8 +291,15 @@ function _implicit_em_reserve!(st::ImplicitEMPICStepper{D,T}, species) where {D,
         (w.z, w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action)
         resize!(a, n)
     end
-    length(w.solver.x) == n ||
-        (w.solver = _RestartedGMRES(T, n, st.controls.memory; right_preconditioned = true))
+    length(w.solver.x) == n || (
+        w.solver = _RestartedGMRES(
+            T,
+            n,
+            st.controls.memory;
+            right_preconditioned = true,
+            global_rows = _implicit_em_global_rows(st, n),
+        )
+    )
     return nothing
 end
 _implicit_em_fixed_arrays(::Nothing) = ()
@@ -304,9 +339,10 @@ function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
         _gmres_arrays(w.solver)...,
     )
 end
-function _implicit_em_owned_arrays(st::ImplicitEMPICStepper)
+_implicit_em_local_fft_buffers(st::ImplicitEMPICStepper) = _implicit_em_fft_buffers(st)
+function _implicit_em_owned_arrays(st::_AbstractImplicitEM)
     return (
-        _implicit_em_field_arrays(st.fields)...,
+        _implicit_em_field_arrays(_implicit_em_local_fields(st))...,
         st.owners,
         st._species_scalars,
         st._population_counts,
@@ -314,24 +350,24 @@ function _implicit_em_owned_arrays(st::ImplicitEMPICStepper)
         _implicit_em_binding_arrays(st.source_bindings)...,
         _implicit_hybrid_particle_arrays(st.owners)...,
         _implicit_em_work_arrays(st.work)...,
-        st.g.cbuf,
-        st.g.tbuf,
-        st.g.abuf,
-        st.g.sbuf,
+        _implicit_em_fft_buffers(st)...,
     )
 end
-function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
-    g, w = st.g, st.work
+function _implicit_em_storage(st::_AbstractImplicitEM{D,T}) where {D,T}
+    g, w, cells = st.g, st.work, _implicit_em_cells(st)
     ns = length(st.owners)
     for a in (st._species_scalars, st._population_counts, st.source_bindings, w.mobile)
         axes(a, 1) == Base.OneTo(ns) ||
             throw(DimensionMismatch("implicit EM binding/cache row count differs"))
     end
-    for f in (st.fields, w.old, w.midpoint, w.endpoint), a in _implicit_em_field_arrays(f)
-        size(a) == g.n || throw(DimensionMismatch("implicit EM field dimensions differ"))
+    for f in (_implicit_em_local_fields(st), w.old, w.midpoint, w.endpoint),
+        a in _implicit_em_field_arrays(f)
+
+        size(a) == cells || throw(DimensionMismatch("implicit EM field dimensions differ"))
     end
-    for a in (w.density, w.curlE..., w.curlB..., w.divergence..., g.cbuf, g.tbuf, g.abuf, g.sbuf)
-        size(a) == g.n || throw(DimensionMismatch("implicit EM grid work dimensions differ"))
+    for a in
+        (w.density, w.curlE..., w.curlB..., w.divergence..., _implicit_em_local_fft_buffers(st)...)
+        size(a) == cells || throw(DimensionMismatch("implicit EM grid work dimensions differ"))
     end
     for d = 1:D, a in (g.midx[d], g.kfull[d], g.ik[d], g.kvec[d])
         axes(a, 1) == Base.OneTo(g.n[d]) ||
@@ -343,14 +379,17 @@ function _implicit_em_storage(st::ImplicitEMPICStepper{D,T}) where {D,T}
         foreach(_check_particle_storage_axes, stages)
     end
     total = _implicit_em_mobile_count(w.old_species, w.mobile)
-    n = _implicit_em_dimension(g, total)
+    n = _implicit_em_rows(cells, total)
     length(w.z) == n &&
         all(a -> length(a) == total, (w.Ep..., w.Bp...)) &&
         all(
             a -> length(a) == n,
             (w.residual, w.probe, w.probe_residual, w.trial, w.trial_residual, w.rhs, w.action),
         ) || throw(DimensionMismatch("implicit EM nonlinear/gather dimensions differ"))
-    _validate_gmres_layout(w.solver, n; right_preconditioned = true)
+    global_rows = _implicit_em_global_rows(st, n)
+    _validate_gmres_layout(w.solver, n; right_preconditioned = true, global_rows)
+    length(w.solver.V) == min(global_rows, st.controls.memory) ||
+        throw(DimensionMismatch("implicit EM GMRES restart width differs"))
     all(a -> length(a) == n, _gmres_vectors(w.solver)) ||
         throw(DimensionMismatch("implicit EM GMRES dimensions differ"))
     arrays = _implicit_em_owned_arrays(st)
@@ -394,7 +433,7 @@ function _implicit_em_particles(st::ImplicitEMPICStepper{D,T}, species) where {D
     return charges
 end
 function _implicit_em_binding(
-    st::ImplicitEMPICStepper{D,T},
+    st::_AbstractImplicitEM{D,T},
     species;
     values = true,
     counts = values,
@@ -455,7 +494,7 @@ function _implicit_em_bindings(
     return bindings
 end
 function _implicit_em_phase(
-    st::ImplicitEMPICStepper{D,T},
+    st::_AbstractImplicitEM{D,T},
     initialized,
     time,
     step,
@@ -486,14 +525,15 @@ function _implicit_em_phase(
     end
     return nothing
 end
-function _implicit_em_boundary(st::ImplicitEMPICStepper)
+function _implicit_em_boundary(st::_AbstractImplicitEM)
+    fields = _implicit_em_local_fields(st)
     st.initialized[] || throw(ArgumentError("initialize implicit EM before ready use"))
     _implicit_em_phase(st, true, st.time[], st.step[], st.last_dt[], st.last_report)
-    all(a -> all(isfinite, a), _implicit_em_field_arrays(st.fields)) ||
+    all(a -> all(isfinite, a), _implicit_em_field_arrays(fields)) ||
         throw(ArgumentError("implicit EM fields must be finite"))
     if st.step[] == 0
-        all(a -> all(_particle_stored_zero, a), (st.fields.J..., st.fields.Jraw...)) &&
-            isequal(st.fields.rho_n, st.fields.rho_np1) || throw(
+        all(a -> all(_particle_stored_zero, a), (fields.J..., fields.Jraw...)) &&
+            isequal(fields.rho_n, fields.rho_np1) || throw(
             ArgumentError("unstepped implicit EM requires zero current and equal charge snapshots"),
         )
     end
@@ -518,15 +558,15 @@ function _implicit_em_failure(st, reason, cause = nothing)
     )
 end
 _implicit_pic_residual!(out, st::ImplicitEMPICStepper, z) = _implicit_em_residual!(out, st, z)
-_implicit_pic_failure(st::ImplicitEMPICStepper, reason, cause = nothing) =
+_implicit_pic_failure(st::_AbstractImplicitEM, reason, cause = nothing) =
     _implicit_em_failure(st, reason, cause)
-_implicit_pic_trial(::ImplicitEMPICStepper, reason) = _ImplicitEMTrialError(reason)
-_implicit_pic_trial_error(::ImplicitEMPICStepper, err) = err isa _ImplicitEMTrialError
-function _implicit_pic_scale(st::ImplicitEMPICStepper, i, nv)
+_implicit_pic_trial(::_AbstractImplicitEM, reason) = _ImplicitEMTrialError(reason)
+_implicit_pic_trial_error(::_AbstractImplicitEM, err) = err isa _ImplicitEMTrialError
+function _implicit_pic_scale(st::_AbstractImplicitEM, i, nv)
     return i <= nv ? st.work.velocity_scale :
            i <= nv + 3length(st.fields.rho_n) ? st.work.electric_scale : st.work.magnetic_scale
 end
-Base.eltype(::_ImplicitHybridJacobian{<:ImplicitEMPICStepper{D,T}}) where {D,T} = T
+Base.eltype(::_ImplicitHybridJacobian{<:_AbstractImplicitEM{D,T}}) where {D,T} = T
 
 # The equations of the fields without particles, solved for every wave. With g = h*c/2, changes e
 # of E and b of B leave the residuals e - g*curl(c*b) and c*b + g*curl(e). For the sum
@@ -538,7 +578,7 @@ struct _ImplicitEMVacuumInverse{S,D,T}
     ratio::T
 end
 
-function _implicit_pic_right_preconditioner(st::ImplicitEMPICStepper{D,T}, previous = I) where {D,T}
+function _implicit_pic_right_preconditioner(st::_AbstractImplicitEM{D,T}, previous = I) where {D,T}
     Q, w = _exact_rational, st.work
     g = Q(w.h) * Q(st.c) / 2
     t = map(axis -> T[_from_exact(T, g * Q(k)) for k in axis], st.g.kvec)
@@ -564,14 +604,7 @@ function LinearAlgebra.mul!(
     end
     for I in CartesianIndices(g.cbuf)
         t = ntuple(d -> d <= D ? N.t[d][I[d]] : zero(T), Val(3))
-        # The square of t may be too large, but s = 1/sqrt(1 + t^2) and u = s*t are at most one.
-        s = inv(hypot(one(T), t...))
-        u, f = map(x -> s * x, t), map(wave -> wave[I], waves)
-        along = u[1] * f[1] + u[2] * f[2] + u[3] * f[3]
-        turned = (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
-        for c = 1:3
-            waves[c][I] = s * (s * f[c] + turned[c]) + u[c] * along
-        end
+        _implicit_em_vacuum_mode!(waves, t, I)
     end
     for (c, wave) in enumerate(waves)
         e = electric(c)
@@ -581,6 +614,18 @@ function LinearAlgebra.mul!(
         end
     end
     return out
+end
+
+@inline function _implicit_em_vacuum_mode!(waves, t::NTuple{3,T}, I) where {T}
+    # The square of t may be too large, but s = 1/sqrt(1 + t^2) and u = s*t are at most one.
+    s = inv(hypot(one(T), t...))
+    u, f = map(x -> s * x, t), map(wave -> wave[I], waves)
+    along = u[1] * f[1] + u[2] * f[2] + u[3] * f[3]
+    turned = (u[2] * f[3] - u[3] * f[2], u[3] * f[1] - u[1] * f[3], u[1] * f[2] - u[2] * f[1])
+    for c = 1:3
+        waves[c][I] = s * (s * f[c] + turned[c]) + u[c] * along
+    end
+    return nothing
 end
 
 function _implicit_em_mean(a::T, b::T) where {T}
@@ -620,6 +665,33 @@ function _implicit_em_residual!(
     z::Vector{T},
 ) where {D,T}
     w, g = st.work, st.g
+    _implicit_em_unpack!(w, g, z)
+    _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
+    data = (work = w.current_work, density = w.density)
+    _empic_current_sum!(
+        w.endpoint.Jraw,
+        data,
+        w.midpoint_species,
+        w.midpoint_species,
+        w.mobile,
+        g,
+        st.shape,
+        Val(:stored_positions),
+    )
+    _empic_correct_current!(w.endpoint.J, w.endpoint.Jraw, w.old.rho_n, w.endpoint.rho_np1, g, w.h)
+    all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
+    _empic_gauss!(w.endpoint.E, w.endpoint.rho_np1, g)
+    _spectral_divergence_project!(w.endpoint.B, nothing, g)
+    _implicit_em_midpoint!(w)
+    curl!(w.curlE, w.midpoint.E, g)
+    curl!(w.curlB, w.midpoint.B, g)
+    return _implicit_em_defects!(out, st, z) do mid, Ep, Bp
+        gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
+        gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
+    end
+end
+
+function _implicit_em_unpack!(w::_ImplicitEMWorkspace{D,T}, g, z) where {D,T}
     w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_ImplicitEMTrialError(:iterate_range))
@@ -647,22 +719,10 @@ function _implicit_em_residual!(
             endpoint[c][I] = z[i]
         end
     end
-    _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
-    data = (work = w.current_work, density = w.density)
-    _empic_current_sum!(
-        w.endpoint.Jraw,
-        data,
-        w.midpoint_species,
-        w.midpoint_species,
-        w.mobile,
-        g,
-        st.shape,
-        Val(:stored_positions),
-    )
-    _empic_correct_current!(w.endpoint.J, w.endpoint.Jraw, w.old.rho_n, w.endpoint.rho_np1, g, w.h)
-    all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
-    _empic_gauss!(w.endpoint.E, w.endpoint.rho_np1, g)
-    _spectral_divergence_project!(w.endpoint.B, nothing, g)
+    return nothing
+end
+
+function _implicit_em_midpoint!(w)
     all(a -> all(isfinite, a), (w.endpoint.E..., w.endpoint.B...)) ||
         throw(_ImplicitEMTrialError(:field_range))
     for (old, mid, endpoint) in
@@ -671,8 +731,11 @@ function _implicit_em_residual!(
             mid[c][I] = _implicit_em_mean(old[c][I], endpoint[c][I])
         end
     end
-    curl!(w.curlE, w.midpoint.E, g)
-    curl!(w.curlB, w.midpoint.B, g)
+    return nothing
+end
+
+function _implicit_em_defects!(gather!, out, st::_AbstractImplicitEM{D,T}, z) where {D,T}
+    w = st.work
     all(a -> all(isfinite, a), (w.curlE..., w.curlB...)) ||
         throw(_ImplicitEMTrialError(:curl_range))
     nearest = _boris_accuracy_mode()
@@ -684,8 +747,7 @@ function _implicit_em_residual!(
         indices = (offset+1):(offset+n)
         Ep = ntuple(c -> view(w.Ep[c], indices), 3)
         Bp = ntuple(c -> view(w.Bp[c], indices), 3)
-        gather_vector!(Ep, w.midpoint.E, mid, g, st.shape)
-        gather_vector!(Bp, w.midpoint.B, mid, g, st.shape)
+        gather!(mid, Ep, Bp)
         all(a -> all(isfinite, a), (Ep..., Bp...)) || throw(_ImplicitEMTrialError(:gather_range))
         factor = _validated_boris_factor(old)
         for p in eachindex(old.weight)
@@ -734,11 +796,15 @@ function _implicit_em_residual!(
     end
     return vmax, emax, bmax
 end
-function _implicit_em_stage!(st::ImplicitEMPICStepper{D,T}, species, h::T) where {D,T}
+function _implicit_em_stage!(st::_AbstractImplicitEM{D,T}, species, h::T) where {D,T}
     _implicit_em_reserve!(st, species)
     w = st.work
     for fields in (w.old, w.midpoint, w.endpoint)
-        foreach(copyto!, _implicit_em_field_arrays(fields), _implicit_em_field_arrays(st.fields))
+        foreach(
+            copyto!,
+            _implicit_em_field_arrays(fields),
+            _implicit_em_field_arrays(_implicit_em_local_fields(st)),
+        )
     end
     w.h = h
     w.velocity_scale = max(
@@ -777,7 +843,11 @@ function _implicit_em_commit!(st, prepared, counts, bindings, fields, time, step
         _publish_particle_replacement!(st.owners[s], prepared[s])
         st.owners[s].q, st.owners[s].m = st._species_scalars[s]
     end
-    foreach(copyto!, _implicit_em_field_arrays(st.fields), _implicit_em_field_arrays(fields))
+    foreach(
+        copyto!,
+        _implicit_em_field_arrays(_implicit_em_local_fields(st)),
+        _implicit_em_field_arrays(fields),
+    )
     copyto!(st._population_counts, counts)
     bindings === st.source_bindings || copyto!(st.source_bindings, bindings)
     st.last_report = report

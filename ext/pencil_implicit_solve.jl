@@ -1,0 +1,199 @@
+# Each Krylov vector stores just the opening-owner velocity rows and six
+# physical pencils. Only scalar products, norms and decisions are global.
+HPIC._implicit_pic_all(st::DistributedImplicitEMPIC, ok) =
+    MPI.Allreduce(Int(ok), min, st.g.fft.comm) == 1
+HPIC._implicit_pic_any(st::DistributedImplicitEMPIC, changed) =
+    MPI.Allreduce(Int(changed), max, st.g.fft.comm) == 1
+HPIC._implicit_pic_max(st::DistributedImplicitEMPIC, value) =
+    MPI.Allreduce(value, max, st.g.fft.comm)
+function HPIC._gmres_norm(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x)
+    comm = A.state.g.fft.comm
+    n = HPIC.BLAS.nrm2(x)
+    # Avoid squaring an unscaled norm. An invalid rank must poison the same
+    # norm everywhere, even for MPI implementations that ignore NaNs in max.
+    largest = MPI.Allreduce(isfinite(n) ? n : oftype(n, Inf), max, comm)
+    (iszero(largest) || !isfinite(largest)) && return largest
+    return largest * sqrt(MPI.Allreduce((n / largest)^2, +, comm))
+end
+function HPIC._gmres_dot(A::HPIC._ImplicitHybridJacobian{<:DistributedImplicitEMPIC}, x, y)
+    return MPI.Allreduce(HPIC.BLAS.dot(x, y), +, A.state.g.fft.comm)
+end
+
+# The same vacuum Maxwell inverse as the serial solver. Each rank owns a
+# different set of spectral modes, with the output pencil's permutation.
+function mul!(
+    out::Vector{T},
+    N::HPIC._ImplicitEMVacuumInverse{<:DistributedImplicitEMPIC{T}},
+    src::Vector{T},
+) where {T}
+    g, ratio = N.state.g, N.ratio
+    comm, context = g.fft.comm, _PENCIL_IMPLICIT_CONTEXT
+    spectra = (g.spectral, g.spectral_work...)
+    input = parent(g.physical)
+    cells = length(input)
+    electric(c) = length(src) - (7 - c) * cells
+    copyto!(out, src)
+    for (c, wave) in enumerate(spectra)
+        e = electric(c)
+        for i in eachindex(input)
+            input[i] = complex(src[e+i], ratio * src[e+3cells+i])
+        end
+        HPIC.distributed_fft_forward!(wave, g.fft, g.physical)
+    end
+    HPIC._mpi_collective_stage(comm, context, "vacuum inverse") do
+        waves = map(PencilArrays.global_view, spectra)
+        for I in CartesianIndices(first(waves))
+            t = ntuple(d -> N.t[d][I[d]], 3)
+            HPIC._implicit_em_vacuum_mode!(waves, t, I)
+        end
+    end
+    for (c, wave) in enumerate(spectra)
+        e = electric(c)
+        HPIC.distributed_fft_inverse!(g.physical, g.fft, wave)
+        for i in eachindex(input)
+            out[e+i], out[e+3cells+i] = real(input[i]), imag(input[i]) / ratio
+        end
+    end
+    return out
+end
+
+# A local bad orbit or kick rejects this probe on every rank. All ranks must
+# take the same shrink/backtrack branch. Other errors abort the solve.
+function _implicit_trial(f, st, phase)
+    value = HPIC._mpi_collective_stage(st.g.fft.comm, _PENCIL_IMPLICIT_CONTEXT, phase) do
+        try
+            f()
+        catch err
+            err isa HPIC._ImplicitEMTrialError || rethrow()
+            err
+        end
+    end
+    failed = value isa HPIC._ImplicitEMTrialError
+    HPIC._implicit_pic_any(st, failed) &&
+        throw(failed ? value : HPIC._ImplicitEMTrialError(:remote_trial))
+    return value
+end
+
+# A midpoint can be arbitrarily far from its opening cell. Temporarily give
+# each *private midpoint copy* a return address in place of its provenance.
+# The opening and endpoint rows retain their actual IDs and tags, which need
+# not be unique. Thus the distributed stencil block is limited to an owned
+# pencil plus its CIC halo even for steps across many pencils.
+function _implicit_midpoint_routes!(st)
+    offset = 0
+    for (s, ps) in enumerate(st.work.midpoint_species)
+        st.work.mobile[s] || continue
+        fill!(ps.tag, UInt32(st._layout.rank))
+        for p in eachindex(ps.id)
+            ps.id[p] = UInt64(offset + p)
+        end
+        offset += length(ps.weight)
+    end
+    return nothing
+end
+
+function _implicit_return_forces!(
+    st::DistributedImplicitEMPIC{T},
+    mid,
+    electric,
+    magnetic,
+) where {T}
+    comm, context, w = st.g.fft.comm, _PENCIL_IMPLICIT_CONTEXT, st.work
+    Row = Tuple{Int,NTuple{3,T},NTuple{3,T}}
+    function place!(seen, index, e, b)
+        1 <= index <= length(seen) && !seen[index] ||
+            throw(ArgumentError("invalid implicit midpoint return address"))
+        seen[index] = true
+        for d = 1:3
+            w.Ep[d][index], w.Bp[d][index] = e[d], b[d]
+        end
+    end
+    seen, outgoing = HPIC._mpi_collective_stage(comm, context, "midpoint force routing") do
+        seen = falses(length(w.Ep[1]))
+        packets = [Row[] for _ in st._layout.by_rank]
+        for (s, ps) in enumerate(mid)
+            w.mobile[s] || continue
+            for p in eachindex(ps.weight)
+                rank = Int(ps.tag[p])
+                row = (Int(ps.id[p]), map(a -> a[p], electric[s]), map(a -> a[p], magnetic[s]))
+                if rank == st._layout.rank
+                    place!(seen, row...)
+                else
+                    push!(packets[rank], row)
+                end
+            end
+        end
+        bytes =
+            map(rows -> isempty(rows) ? UInt8[] : HPIC._serialize_mpi_payload(rows), packets)
+        seen, bytes
+    end
+    incoming = HPIC._mpi_alltoallv_bytes(outgoing, comm)
+    HPIC._mpi_collective_stage(comm, context, "midpoint force assembly") do
+        for packet in incoming
+            isempty(packet) && continue
+            for row in HPIC._deserialize_mpi_payload(Vector{Row}, packet)
+                place!(seen, row...)
+            end
+        end
+        all(seen) || throw(ArgumentError("implicit midpoint forces are incomplete"))
+    end
+    return nothing
+end
+
+function HPIC._implicit_pic_residual!(out, st::DistributedImplicitEMPIC{T}, z) where {T}
+    w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
+    endpoint, midpoint = _implicit_trial(st, "trial orbits") do
+        HPIC._implicit_em_unpack!(w, g, z)
+        _implicit_midpoint_routes!(st)
+        _implicit_pencils(g, w.endpoint), _implicit_pencils(g, w.midpoint)
+    end
+    # These migrations are private and never reorder an unknown of GMRES.
+    closing = _pencil_migrate(w.endpoint_species, g, st._layout, context)
+    _pencil_deposit_charge!(endpoint.rho_np1, st, closing, context)
+    mid = _pencil_migrate(w.midpoint_species, g, st._layout, context)
+    _pencil_deposit_moments!(
+        endpoint.Jraw,
+        mid,
+        g,
+        st._layout,
+        (zero(T), zero(T), zero(T)),
+        (1, 2, 3),
+        st.shape,
+        context,
+    )
+    opening = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), w.old.rho_n)
+    _pencil_empic_constraint!(
+        st,
+        endpoint.J,
+        endpoint.Jraw,
+        opening,
+        endpoint.rho_np1,
+        w.h,
+        Val(true),
+        context,
+    )
+    _pencil_empic_constraint!(
+        st,
+        endpoint.E,
+        endpoint.E,
+        endpoint.rho_np1,
+        nothing,
+        one(T),
+        Val(false),
+        context,
+    )
+    SpectralOperators.project_divfree!(endpoint.B, g)
+    curlE, curlB = _implicit_trial(st, "field midpoint") do
+        HPIC._implicit_em_midpoint!(w)
+        wrap(a) = PencilArrays.PencilArray(PencilArrays.pencil(g.physical), a)
+        map(wrap, w.curlE), map(wrap, w.curlB)
+    end
+    SpectralOperators.curl!(curlE, midpoint.E, g)
+    SpectralOperators.curl!(curlB, midpoint.B, g)
+    electric, magnetic = _pencil_gather((midpoint.E, midpoint.B), st, mid, context)
+    _implicit_return_forces!(st, mid, electric, magnetic)
+    metrics = _implicit_trial(st, "coupled defects") do
+        HPIC._implicit_em_defects!(Returns(nothing), out, st, z)
+    end
+    return map(value -> HPIC._implicit_pic_max(st, value), metrics)
+end

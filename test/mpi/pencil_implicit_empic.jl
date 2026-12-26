@@ -1,0 +1,274 @@
+# Synchronous Maxwell and particle rows are coupled across physical pencils.
+using HybridPlasmaPIC, Test, Main.TestSupport
+include("../support/pencil_fields.jl")
+
+const COMM = MPI.COMM_WORLD
+const RANKS = Int(MPI.Comm_size(COMM))
+const SIDE = max(5, RANKS | 1)
+const SIZE = (SIDE, SIDE, SIDE)
+const LENGTHS = SIZE ./ 2
+const TOL = 1e-10
+const C = 2
+const OPTIONS = (c = C, nonlinear_atol = TOL, nonlinear_rtol = 0, memory = 3)
+const MOBILITY = [true, true, false]
+pencils(T = Float64; layout = (RANKS, 1)) =
+    distributed_fourier_grid(SIZE, T.(LENGTHS); process_grid = layout)
+fields(f) = (f.E..., f.B..., f.J..., f.Jraw..., f.rho_n, f.rho_np1)
+state(m) = contents(
+    map(parent, fields(m.fields)),
+    m.owners,
+    m.initialized[],
+    m.step[],
+    m.time[],
+    m.last_dt[],
+    m.last_report,
+    m.source_bindings,
+    m._population_counts,
+)
+message(rank, text) = RANK == rank ? text : "another rank"
+function shared_directory(f)
+    directory = MPI.bcast(RANK == 0 ? mktempdir() : "", 0, COMM)
+    try
+        return f(directory)
+    finally
+        MPI.Barrier(COMM)
+    end
+end
+
+@testset "A transverse vacuum wave takes the implicit midpoint phase" begin
+    grid = pencils()
+    empty = ParticleSet{3,Float64}[]
+    model = distributed_implicit_empic(grid, empty; OPTIONS...)
+    wave(cell) = cospi(2cell[2] / SIDE)
+    fill_cells!(wave, model.fields.E[3])
+    fill_cells!(cell -> wave(cell) / C, model.fields.B[1])
+    @test init!(model, empty) === model
+    h = 1 / 2
+    @test step!(model, empty, h) === model
+    phase = 2atan(C * pi * h / LENGTHS[2])
+    expected(cell) = cos(2pi * cell[2] / SIDE - phase)
+    @test largest_error(expected, model.fields.E[3]) <= 32TOL
+    @test largest_error(cell -> expected(cell) / C, model.fields.B[1]) <= 32TOL
+    @test model.last_report.linear_iterations == model.last_report.newton_iterations > 0
+    @test length(model.work.z) == 6length(parent(model.fields.rho_n)) < 6prod(SIZE)
+    @test model.last_report.particle_work == model.last_report.current_work == 0
+    @test abs(model.last_report.delta_field) <= 32TOL * prod(LENGTHS)
+end
+
+# One pair per cell. Each species has density 2. The mobile species has
+# charge -1 and mass 2, so the squared plasma frequency equals one.
+@testset "The uniform plasma oscillation has the correct charge, mass and volume" begin
+    grid = pencils(Float32; layout = (1, RANKS))
+    cells = CartesianIndices(SIZE)
+    mine = RANK+1:RANKS:length(cells)
+    species = [ParticleSet{3,Float32}(length(mine); q, m) for (q, m) in ((-1, 2), (1, 7))]
+    for ps in species
+        for (p, i) in enumerate(mine), d = 1:3
+            ps.x[d][p] = (cells[i][d] - 1) / 2
+        end
+        ps.weight .= 1 / 4
+        ps.id .= mine
+    end
+    tol = 2.0f-5
+    model = distributed_implicit_empic(
+        grid,
+        species;
+        c = C,
+        mobile = [true, false],
+        nonlinear_atol = tol,
+        nonlinear_rtol = 0,
+    )
+    fill!(parent(model.fields.E[3]), 1)
+    init!(model, species)
+    h = 0.5f0
+    step!(model, species, h)
+    expected = (1 - (h / 2)^2) / (1 + (h / 2)^2)
+    velocity = -(h / 2) / (1 + (h / 2)^2)
+    @test maximum(abs, parent(model.fields.E[3]) .- expected) <= 32tol
+    @test maximum(abs, species[1].v[3] .- velocity) <= 32tol
+    @test maximum(abs, parent(model.fields.J[3]) .+ velocity) <= 32tol
+    @test all(iszero, species[2].v[3])
+    @test implicit_em_diagnostics(model).particle_charge == 0
+end
+
+function population(T = Float64; empty = false)
+    species = [
+        ParticleSet{3,T}(empty ? 0 : n; q, m) for
+        (q, m, n) in ((-1, 1, 2), (1, 2, 1), (1 / 2, 3, 1))
+    ]
+    empty && return species
+    for (s, ps) in enumerate(species)
+        ps.weight .= s == 3 ? 1 / 4 : 1 / 8
+        for p in eachindex(ps.weight)
+            ps.id[p] = 100s + p
+            ps.tag[p] = 10s + p
+            ps.x[1][p], ps.x[2][p], ps.x[3][p] = s / 4, p / 64, s / 32
+        end
+    end
+    species[1].v[2] .= [-3.25, 1.125]
+    species[1].v[3] .= [-0.625, 0.75]
+    species[2].v[1][1] = -1 / 2
+    return species
+end
+
+function seed!(model)
+    for (field, wave) in (
+        (model.fields.E[3], x -> cospi(2x[2] / SIDE) / 3),
+        (model.fields.E[1], x -> sinpi(2x[3] / SIDE) / 5),
+        (model.fields.B[1], x -> cospi(2x[2] / SIDE) / 6),
+    )
+        if field isa Array
+            for I in CartesianIndices(field)
+                field[I] = wave(Tuple(I) .- 1)
+            end
+        else
+            fill_cells!(wave, field)
+        end
+    end
+    return model
+end
+
+function charged(grid; empty = false, options...)
+    mine = population(; empty = empty || RANK != 0)
+    return seed!(distributed_implicit_empic(grid, mine; mobile = MOBILITY, OPTIONS..., options...))
+end
+function compare(model, serial)
+    for (pencil, reference) in zip(fields(model.fields), fields(serial.fields))
+        @test largest_error(reference, pencil) <= 128TOL
+    end
+    for (mine, reference) in zip(model.owners, serial.owners)
+        for i in eachindex(reference.id)
+            @test MPI.Allreduce(count(==(reference.id[i]), mine.id), +, COMM) == 1
+        end
+        for (i, id) in enumerate(mine.id)
+            j = only(findall(==(id), reference.id))
+            @test mine.weight[i] == reference.weight[j]
+            @test mine.tag[i] == reference.tag[j]
+            for (a, b) in zip((mine.x..., mine.v...), (reference.x..., reference.v...))
+                @test abs(a[i] - b[j]) <= 128TOL
+            end
+        end
+    end
+    d, expected = implicit_em_diagnostics(model), implicit_em_diagnostics(serial)
+    @test abs(d.total - expected.total) <= 128TOL
+    @test d.velocity_time_offset == d.magnetic_time_offset == 0
+    @test d.current_time_offset == -model.last_dt[] / 2
+    report = d.last_report
+    @test max(report.velocity_residual, report.electric_residual, report.magnetic_residual) <= TOL
+    @test max(report.gauss, report.continuity, report.magnetic_divergence) <= 256eps()
+    @test report.delta_kinetic + report.delta_field == report.energy_change == sum(report.defects)
+    @test report.defects[3] == report.raw_work - report.current_work != 0
+    for name in (:particle_work, :raw_work, :current_work, :delta_kinetic, :delta_field)
+        @test abs(getproperty(report, name) - getproperty(expected.last_report, name)) <= 128TOL
+    end
+end
+
+@testset "Charged seam crossings, changed pencils and synchronous continuation" begin
+    grid, alternate = pencils(), pencils(; layout = (1, RANKS))
+    model = charged(grid)
+    serial = seed!(
+        ImplicitEMPICStepper(
+            FourierGrid(SIZE, LENGTHS),
+            CIC(),
+            population();
+            mobile = MOBILITY,
+            OPTIONS...,
+        ),
+    )
+    init!(model, model.owners)
+    init!(serial, serial.owners)
+    @test length(model.owners[1].weight) == (RANK == 0 ? 2 : 0)
+    @test length(model.work.z) == 6length(parent(model.fields.rho_n)) + (RANK == 0 ? 9 : 0)
+    h = 3 / 8
+    step!(model, model.owners, h)
+    step!(serial, serial.owners, h)
+    @test MPI.Allreduce(Int(RANK != 0 && 101 in model.owners[1].id), +, COMM) == 1
+    compare(model, serial)
+    before = state(model)
+    @test step!(model, model.owners, 0) === model
+    @test_throws message(1, "configuration differs") step!(
+        model,
+        model.owners,
+        RANK == 1 ? h : h / 2,
+    )
+    @test_throws message(1, "population Vector") step!(model, RANK == 1 ? () : model.owners, h)
+    # The report was generated for the actual grid and cannot be reused
+    # after a local edit to the last current or the charge endpoints.
+    rho = parent(model.fields.rho_np1)
+    cached = rho[1]
+    RANK == 1 && (rho[1] += 1)
+    @test_throws "charge differs" implicit_em_diagnostics(model)
+    rho[1] = cached
+    @test state(model) == before
+    if RANK == 0
+        model.owners[3].x[2][1] += 1 / 32
+    end
+    @test_throws message(0, "positions changed") step!(model, model.owners, h)
+    if RANK == 0
+        model.owners[3].x[2][1] -= 1 / 32
+    end
+    @test state(model) == before
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, model)
+        same, changed = charged(grid; empty = true), charged(alternate; empty = true)
+        @test load_mpi_checkpoint!(same, dir) === same
+        @test state(same) == before
+        @test_throws "owned_ranges" load_mpi_checkpoint!(changed, dir)
+        @test load_mpi_checkpoint!(changed, dir; repartition = true) === changed
+        compare(changed, serial)
+        step!(serial, serial.owners, 1 / 8)
+        for next in (model, same, changed)
+            step!(next, next.owners, 1 / 8)
+            @test (next.time[], next.step[], next.last_dt[]) == (1 / 2, 2, 1 / 8)
+            compare(next, serial)
+        end
+        @test state(model) == state(same)
+        prior = state(model)
+        # Change a report in the checksummed manifest, keeping its bytes and
+        # checksum consistent. The independent work and counter gates still act.
+        intact = read(path)
+        if RANK == 0
+            change_manifest(path) do record
+                report = merge(record.last_report, (; linear_iterations = 0))
+                merge(record, (; last_report = report))
+            end
+        end
+        MPI.Barrier(COMM)
+        @test_throws "counters differ" load_mpi_checkpoint!(model, dir)
+        @test state(model) == prior
+        MPI.Barrier(COMM)
+        RANK == 0 && write(path, intact)
+        MPI.Barrier(COMM)
+        if RANK == 0
+            manifest = saved_manifest(path)
+            file = joinpath(dir, manifest.generation, manifest.rank_files[1])
+            open(io -> write(io, UInt8(1)), file, "a")
+        end
+        MPI.Barrier(COMM)
+        @test_throws message(0, "checksum") load_mpi_checkpoint!(model, dir)
+        @test state(model) == prior
+    end
+end
+
+@testset "Collective admission and failed nonlinear solve" begin
+    grid = pencils()
+    @test_throws message(1, "configuration differs") charged(grid; max_linear = RANK == 1 ? 8 : 16)
+    model = charged(grid; max_newton = 1)
+    init!(model, model.owners)
+    before = state(model)
+    @test_throws ImplicitEMConvergenceError step!(model, model.owners, 3 / 8)
+    @test state(model) == before
+    @test step!(model, model.owners, 0) === model
+    @test state(model) == before
+    # Only rank zero has markers. A non-finite lifted orbit there must
+    # reject the initial residual on all ranks and release the model.
+    fast = charged(grid)
+    if RANK == 0
+        fast.owners[1].v[1][1] = floatmax(Float64)
+    end
+    init!(fast, fast.owners)
+    start = state(fast)
+    @test_throws "initial_domain" step!(fast, fast.owners, 2)
+    @test state(fast) == start
+    @test step!(fast, fast.owners, 0) === fast
+end

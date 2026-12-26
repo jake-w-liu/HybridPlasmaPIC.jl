@@ -125,6 +125,8 @@ distributed_electrostatic_pic(args...; kwargs...) =
 repartition_espic!(args...; kwargs...) = _extension_missing(:pencilfft, :repartition_espic!)
 
 distributed_empic(args...; kwargs...) = _extension_missing(:pencilfft, :distributed_empic)
+distributed_implicit_empic(args...; kwargs...) =
+    _extension_missing(:pencilfft, :distributed_implicit_empic)
 repartition_empic!(args...; kwargs...) = _extension_missing(:pencilfft, :repartition_empic!)
 
 distributed_collisional_electrostatic_pic(args...; kwargs...) =
