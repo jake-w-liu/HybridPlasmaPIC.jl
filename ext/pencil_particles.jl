@@ -550,6 +550,23 @@ function _pencil_at_midpoints(f, ps, midpoints, s)
     end
 end
 
+# A long chain of double-double additions can lose the rounding certificate
+# even if its result is accurate. Split only the crowded nodes into blocks.
+# For a tree the count in the error bound can be the maximum number of
+# additions along a path. At any one depth the subtrees are disjoint, so
+# their absolute term sums add to at most the whole row's. TwoSum retains
+# each head error, and each of the two tail additions rounds a residual
+# of order (depth + 1) * u times that subtree's absolute sum. Summing over
+# levels gives the same quadratic bound as for a single chain. Ordinary
+# merges between ranks add the counts, which also bounds the path length.
+const _PENCIL_MOMENT_BLOCK = 512
+@inline function _pencil_merge_moment_blocks(a, b)
+    iszero(a.count) && return b
+    iszero(b.count) && return a
+    row = HybridPlasmaPIC._moment_row_add(a, b)
+    return typeof(row)(row.head, row.tail, row.size, max(a.count, b.count) + 1)
+end
+
 # Try to round `background + sum / volume` once for each component and owned node
 # from double-double rows. `volumes[volume_index(I)]` is the exact cell volume.
 # All ranks agree on whether exact replay is necessary. If a particle is
@@ -582,7 +599,7 @@ function _pencil_certified_moments!(
             totals = similar(first(outputs), Row)
             fill!(parent(totals), empty)
             owned = PencilArrays.global_view(totals)
-            # Rows of every reached node add up locally in visit order, as on one rank.
+            # Within each local block add contributions in visit order.
             reach = _pencil_stencil_block(
                 species,
                 g,
@@ -593,6 +610,7 @@ function _pencil_certified_moments!(
                 owned = anchored,
             )
             local_rows = fill(empty, reach.size)
+            blocks = Dict{CartesianIndex{D},Row}()
             in_range = all(enumerate(species)) do (s, ps)
                 _pencil_at_midpoints(ps, midpoints, s) do
                     HybridPlasmaPIC._foreach_certified_deposit(
@@ -604,10 +622,19 @@ function _pencil_certified_moments!(
                     ) do node, row
                         all(iszero, row.size) && return nothing
                         J = _pencil_block_index(reach, node)
-                        local_rows[J] = add(local_rows[J], row)
+                        next = add(local_rows[J], row)
+                        if next.count == _PENCIL_MOMENT_BLOCK
+                            blocks[J] = _pencil_merge_moment_blocks(get(blocks, J, empty), next)
+                            local_rows[J] = empty
+                        else
+                            local_rows[J] = next
+                        end
                         return nothing
                     end
                 end
+            end
+            for (J, row) in blocks
+                local_rows[J] = _pencil_merge_moment_blocks(row, local_rows[J])
             end
             packets = [Pair{Node,Row}[] for _ in layout.by_rank]
             for (J, row) in pairs(IndexCartesian(), local_rows)

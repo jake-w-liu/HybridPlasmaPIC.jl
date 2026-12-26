@@ -30,6 +30,75 @@ end
 
 small(errors) = all(<=(256eps()), errors)
 
+@testset "Crowded CIC nodes across four ranks" begin
+    grid = distributed_fourier_grid((4, 4, 4), (4.0, 4.0, 4.0); process_grid = (2, 2))
+    layout = EXT._pencil_particle_layout(grid)
+    out = ntuple(_ -> HybridPlasmaPIC.distributed_field(grid), 4)
+    components, background = (0, 1, 2, 3), (0.0, 0.0, 0.0, 0.0)
+    context = "crowded nodes"
+    # Opposite beams on ranks 0 and 3 cancel. Rank 2 has no ions. Rank 1
+    # supplies the remainder. Every ion contributes to the same eight nodes,
+    # with CIC weight 1/8 and unit volume, including the periodic corner.
+    for n in (511, 512, 513, 1024, 4096), tail in (0.0, 2.0^-110)
+        extra = iszero(tail) ? 1 : 3
+        count_here = (n, extra, 0, n)[RANK+1]
+        ps = ParticleSet{3,Float64}(count_here; q = 1, m = 1)
+        fill!(ps.weight, 1.0)
+        foreach(x -> fill!(x, 3.5), ps.x)
+        remnant = (2.0^-14, -2.0^-14, 2.0^-13)
+        if RANK == 1
+            if iszero(tail)
+                foreach((v, u) -> fill!(v, u), ps.v, remnant)
+            else
+                # The small term tips the two midpoints in opposite
+                # directions relative to zero. The third current vanishes.
+                ps.v[1] .= (1.0, 2.0^-53, tail)
+                ps.v[2] .= (-1.0, -2.0^-53, tail)
+                fill!(ps.v[3], 0.0)
+            end
+        else
+            foreach(v -> fill!(v, RANK == 0 ? 1.0 : -1.0), ps.v)
+        end
+        pending = similar(first(out), Bool)
+        fill!(parent(pending), false)
+        resolved = EXT._pencil_certified_moments!(
+            out,
+            Returns(1),
+            [ps],
+            grid,
+            layout,
+            components,
+            background,
+            (Q(1),),
+            CIC(),
+            Val(:periodic),
+            MPI.COMM_WORLD,
+            context;
+            pending,
+        )
+        @test resolved == iszero(tail)
+        @test MPI.Allreduce(count(parent(pending)), +, MPI.COMM_WORLD) == (resolved ? 0 : 8)
+        foreach(a -> fill!(parent(a), NaN), out)
+        EXT._pencil_deposit_moments!(
+            out,
+            [ps],
+            grid,
+            layout,
+            background,
+            components,
+            CIC(),
+            context,
+        )
+        currents = iszero(tail) ? remnant : (nextfloat(1.0), -1.0, 0.0)
+        for (a, total) in zip(out, (2n + extra, currents...))
+            error = largest_error(a) do cell
+                all(i -> i in (0, 3), cell) ? total / 8 : 0.0
+            end
+            @test iszero(error)
+        end
+    end
+end
+
 energy(c::IsothermalElectrons, f) = c.Te * sum(n -> n * log(n), f.n)
 energy(::EvolvingCGLElectrons, f) = sum(f.pe) + sum(f.cgl_dp) / 2
 energy(closure, f) = sum(f.pe) / (closure.γ - 1)
