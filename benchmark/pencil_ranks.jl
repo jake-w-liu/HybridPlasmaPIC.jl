@@ -1,14 +1,23 @@
 # Timing on 1, 2, 4, ... of the MPI ranks of a run. Other scripts include this file.
 import MPI, PencilArrays
 
-# The median wall time in milliseconds on the slowest rank, the part of it that the garbage
-# collector took, and the least allocation in kilobytes. Interleaved trials can share a warm-up.
+# Keep the elapsed and collection times on the same rank. A maximum selects an actual
+# observation, so an exact comparison also keeps all ties. Report the largest GC time
+# among the tied ranks. The peak allocation can occur on any rank.
+function slowest_sample(sample, comm)
+    time, bytes = MPI.Allreduce([sample.time, Float64(sample.bytes)], max, comm)
+    collection = MPI.Allreduce(sample.time == time ? sample.gctime : 0.0, max, comm)
+    return (time, collection, bytes)
+end
+
+# Take the lower median of the slowest wall times and its GC component in milliseconds.
+# In kilobytes, report the smallest of the per-trial peak allocations across ranks.
 function observe(operation, comm; samples, warmup = true)
     warmup && operation()
     rows = map(1:samples) do _
         MPI.Barrier(comm)
         sample = @timed operation()
-        MPI.Allreduce([sample.time, sample.gctime, Float64(sample.bytes)], max, comm)
+        slowest_sample(sample, comm)
     end
     sort!(rows; by = first)
     time, collection, _ = rows[(end+1)÷2]
