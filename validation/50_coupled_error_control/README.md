@@ -150,6 +150,19 @@ After the history test included the CSV header and all 65 samples, the
 [tools job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893414926/job/160439902453)
 passed 4,326 checks.
 
+### Full-state continuation
+
+The [first extended check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915292561/job/160509658872)
+compared the serialized files directly and failed. At `6d712901` the
+[six continuous line profiles](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917123785/job/160515526195),
+[six plane profiles](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917123785/job/160515526160)
+and [two nearest-node profiles](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917123785/job/160515526011)
+all repeated the full-duration step from both formats. All 28 comparisons
+matched the published arrays byte for byte and the complete decoded
+checkpoint, including the bits of the floating-point values. Only five
+serialized files were themselves byte-identical. Use the stored values
+to check continuation. File reproducibility is a separate result.
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.

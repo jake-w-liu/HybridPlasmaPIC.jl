@@ -8,7 +8,7 @@ The frozen `handoff/2026-11-09/WORK_PACKAGES.json` is the original packet and
 is not rewritten here.
 
 All 11 jobs passed on the December 26 baseline
-[`6a4f5170`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51904080942).
+[`db3b6131`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51916347669).
 These include eight groups of tests with four-rank MPI coverage,
 the formatter and two host-only CUDA extension jobs.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
