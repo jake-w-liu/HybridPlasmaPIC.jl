@@ -172,7 +172,12 @@ at most 0.009, while the flux changed by 0.13 to 0.42.
 
 ### Full runs with the discrete curl
 
-On Julia 1.13.5 at `9c095f90`, all 79 checks passed. A separate Python
+On Julia 1.13.5 at `9c095f90`, all 79 checks passed. All 79 also passed
+in the [repeat at `f0fb36bc`](../../benchmark/measurements/reconnection_2026_12_26/README.md#repeat-with-reusable-fourier-and-interpolation-storage).
+All nine nonlinear histories matched byte for byte while cumulative
+allocations fell from 430.58 to 13.96 GB across those histories.
+
+A separate Python
 calculation integrated the instantaneous rates from all 17,609 nonlinear
 samples and recovered the 49 check results. The largest difference from a
 recorded partial integral was `9.59e−16` or less. The [nine rows and history

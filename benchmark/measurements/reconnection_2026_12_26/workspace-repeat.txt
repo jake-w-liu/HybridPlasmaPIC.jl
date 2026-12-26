@@ -1,0 +1,194 @@
+Source f0fb36bc, Julia 1.13.5. One Julia, FFTW and BLAS thread per worker.
+2026-12-26 23:38:45.236368 started 7 pid 39552
+2026-12-26 23:38:45.238378 started 9 pid 20224
+2026-12-26 23:38:45.238378 started 8 pid 49960
+2026-12-26 23:40:45.249597 active 9 pid 20224 elapsed 120
+2026-12-26 23:40:45.249597 active 8 pid 49960 elapsed 120
+2026-12-26 23:40:45.249597 active 7 pid 39552 elapsed 120
+2026-12-26 23:42:45.259033 active 8 pid 49960 elapsed 240
+2026-12-26 23:42:45.259033 active 7 pid 39552 elapsed 240
+2026-12-26 23:42:45.259033 active 9 pid 20224 elapsed 240
+2026-12-26 23:44:45.267335 active 9 pid 20224 elapsed 360
+2026-12-26 23:44:45.267335 active 8 pid 49960 elapsed 360
+2026-12-26 23:44:45.269341 active 7 pid 39552 elapsed 360
+2026-12-26 23:46:45.269279 active 9 pid 20224 elapsed 480
+2026-12-26 23:46:45.284440 active 8 pid 49960 elapsed 480
+2026-12-26 23:46:45.284440 active 7 pid 39552 elapsed 480
+2026-12-26 23:48:45.270759 active 9 pid 20224 elapsed 600
+2026-12-26 23:48:45.286599 active 8 pid 49960 elapsed 600
+2026-12-26 23:48:45.286599 active 7 pid 39552 elapsed 600
+2026-12-26 23:50:45.281729 active 9 pid 20224 elapsed 720
+2026-12-26 23:50:45.301642 active 7 pid 39552 elapsed 720
+2026-12-26 23:50:45.301642 active 8 pid 49960 elapsed 720
+2026-12-26 23:52:45.287142 active 9 pid 20224 elapsed 840
+2026-12-26 23:52:45.303012 active 7 pid 39552 elapsed 840
+2026-12-26 23:52:45.303012 active 8 pid 49960 elapsed 840
+2026-12-26 23:54:45.300032 active 9 pid 20224 elapsed 960
+2026-12-26 23:54:45.315691 active 7 pid 39552 elapsed 960
+2026-12-26 23:54:45.315691 active 8 pid 49960 elapsed 960
+2026-12-26 23:56:45.312011 active 9 pid 20224 elapsed 1080
+2026-12-26 23:56:45.327141 active 8 pid 49960 elapsed 1080
+2026-12-26 23:56:45.327141 active 7 pid 39552 elapsed 1080
+2026-12-26 23:58:13.577283 finished 7 rc 0 seconds 1168.3
+2026-12-26 23:58:13.608192 started 1 pid 14792
+2026-12-26 23:58:41.917225 finished 8 rc 0 seconds 1196.7
+2026-12-26 23:58:41.944634 started 2 pid 48516
+2026-12-26 23:58:45.324904 active 9 pid 20224 elapsed 1200
+2026-12-27 00:00:13.620257 active 1 pid 14792 elapsed 120
+2026-12-27 00:00:41.947439 active 2 pid 48516 elapsed 120
+2026-12-27 00:00:45.325834 active 9 pid 20224 elapsed 1320
+2026-12-27 00:02:13.627877 active 1 pid 14792 elapsed 240
+2026-12-27 00:02:41.956210 active 2 pid 48516 elapsed 240
+2026-12-27 00:02:45.337268 active 9 pid 20224 elapsed 1440
+2026-12-27 00:04:13.628097 active 1 pid 14792 elapsed 360
+2026-12-27 00:04:41.971486 active 2 pid 48516 elapsed 360
+2026-12-27 00:04:45.340104 active 9 pid 20224 elapsed 1560
+2026-12-27 00:06:13.628513 active 1 pid 14792 elapsed 480
+2026-12-27 00:06:41.984884 active 2 pid 48516 elapsed 480
+2026-12-27 00:06:45.353201 active 9 pid 20224 elapsed 1680
+2026-12-27 00:08:13.634982 active 1 pid 14792 elapsed 600
+2026-12-27 00:08:41.989060 active 2 pid 48516 elapsed 600
+2026-12-27 00:08:45.358677 active 9 pid 20224 elapsed 1800
+2026-12-27 00:09:00.796487 finished 1 rc 0 seconds 647.2
+2026-12-27 00:09:00.836840 started 3 pid 44860
+2026-12-27 00:09:04.586825 finished 2 rc 0 seconds 622.6
+2026-12-27 00:09:04.619739 started 4 pid 49888
+2026-12-27 00:10:45.362499 active 9 pid 20224 elapsed 1920
+2026-12-27 00:11:00.848746 active 3 pid 44860 elapsed 120
+2026-12-27 00:11:04.624620 active 4 pid 49888 elapsed 120
+2026-12-27 00:12:45.374932 active 9 pid 20224 elapsed 2040
+2026-12-27 00:13:00.858623 active 3 pid 44860 elapsed 240
+2026-12-27 00:13:04.639028 active 4 pid 49888 elapsed 240
+2026-12-27 00:14:45.376449 active 9 pid 20224 elapsed 2160
+2026-12-27 00:15:00.874357 active 3 pid 44860 elapsed 360
+2026-12-27 00:15:04.649826 active 4 pid 49888 elapsed 360
+2026-12-27 00:16:45.391707 active 9 pid 20224 elapsed 2280
+2026-12-27 00:17:00.878139 active 3 pid 44860 elapsed 480
+2026-12-27 00:17:04.662099 active 4 pid 49888 elapsed 480
+2026-12-27 00:18:45.397902 active 9 pid 20224 elapsed 2400
+2026-12-27 00:19:00.890462 active 3 pid 44860 elapsed 600
+2026-12-27 00:19:04.675052 active 4 pid 49888 elapsed 600
+2026-12-27 00:20:02.175859 finished 4 rc 0 seconds 657.5
+2026-12-27 00:20:02.207332 started 5 pid 38068
+2026-12-27 00:20:10.453105 finished 3 rc 0 seconds 669.6
+2026-12-27 00:20:10.481021 started 6 pid 52596
+2026-12-27 00:20:45.408630 active 9 pid 20224 elapsed 2520
+2026-12-27 00:22:02.216138 active 5 pid 38068 elapsed 120
+2026-12-27 00:22:10.486395 active 6 pid 52596 elapsed 120
+2026-12-27 00:22:45.417510 active 9 pid 20224 elapsed 2640
+2026-12-27 00:24:02.221246 active 5 pid 38068 elapsed 240
+2026-12-27 00:24:10.512929 active 6 pid 52596 elapsed 240
+2026-12-27 00:24:45.424861 active 9 pid 20224 elapsed 2760
+2026-12-27 00:26:02.227911 active 5 pid 38068 elapsed 360
+2026-12-27 00:26:10.527958 active 6 pid 52596 elapsed 360
+2026-12-27 00:26:45.426589 active 9 pid 20224 elapsed 2880
+2026-12-27 00:28:02.238080 active 5 pid 38068 elapsed 480
+2026-12-27 00:28:10.536595 active 6 pid 52596 elapsed 480
+2026-12-27 00:28:45.435967 active 9 pid 20224 elapsed 3000
+2026-12-27 00:30:02.243369 active 5 pid 38068 elapsed 600
+2026-12-27 00:30:10.543749 active 6 pid 52596 elapsed 600
+2026-12-27 00:30:45.448806 active 9 pid 20224 elapsed 3120
+2026-12-27 00:31:19.781175 finished 6 rc 0 seconds 669.3
+2026-12-27 00:31:24.402533 finished 9 rc 0 seconds 3159.2
+2026-12-27 00:31:43.485613 finished 5 rc 0 seconds 701.3
+
+(done = DateTime("2026-12-27T00:09:00.482"), time = 620.8150472, bytes = 1518795823, gctime = 0.4083046, peak = 0x00000000481e5000, totals = (name = "hyperresistive", eta = 0.0, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.4221974236410069, largest_change = 0.2221974409019274, law_error = 0.004019872076231001, faraday_error = 9.237348674422368e-5, ohm_error = 0.004047195645322382, error_without_resistive = 0.004019872076231001, error_without_hyperresistive = 0.2221974409019274, error_without_inertial = 0.004019872076231001, resistive = 0.0, hyperresistive = 0.22121519500542777, inertial = 0.0, electric_part = 0.22225610961043382, power_ratio = 25.46900735181987, magnetic = -5.209814158256634, kinetic = 1.1402634225210235, electron_internal = 0.9027400457223145, electron_inertia = 0.0, ohmic = 3.2835542540636906, total = -3.1668106900132784))
+(done = DateTime("2026-12-27T00:09:04.304"), time = 619.0701822, bytes = 1518793286, gctime = 0.3029872, peak = 0x000000004c5f2000, totals = (name = "twice_hyperresistive", eta = 0.0, eta_h = 0.002, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.41113247992568436, largest_change = 0.21113249718660487, law_error = 0.003218830986888105, faraday_error = 0.00017668099340417687, ohm_error = 0.0033396975395003914, error_without_resistive = 0.003218830986888105, error_without_hyperresistive = 0.21113249718660487, error_without_inertial = 0.003218830986888105, resistive = 0.0, hyperresistive = 0.20876426314684704, inertial = 0.0, electric_part = 0.21125882155989587, power_ratio = 23.449401398790847, magnetic = -6.647792919326598, kinetic = 1.1367184996714137, electron_internal = 0.9353042883372016, electron_inertia = 0.0, ohmic = 4.67770498867726, total = -4.575770131317981))
+(done = DateTime("2026-12-27T00:20:10.130"), time = 643.0548623, bytes = 1518796191, gctime = 0.407289, peak = 0x0000000048230000, totals = (name = "resistive", eta = 0.1, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.06521562848754137, largest_change = 0.13478435425153812, law_error = 0.004819239883461016, faraday_error = 4.955407831394587e-5, ohm_error = 0.0048214831301393035, error_without_resistive = 0.12178268368743193, error_without_hyperresistive = 0.013153037055941195, error_without_inertial = 0.004819239883461016, resistive = -0.12471798035212422, hyperresistive = -0.013001670564106187, inertial = 0.0, electric_part = -0.1347567310540478, power_ratio = 0.45200195028057216, magnetic = -42.830146921066664, kinetic = -0.5649338501943149, electron_internal = -0.8133146212967031, electron_inertia = 0.0, ohmic = 44.31460746048668, total = -44.20839539255768))
+(done = DateTime("2026-12-27T00:20:01.885"), time = 635.1641364, bytes = 1518793526, gctime = 0.3101553, peak = 0x000000004c97e000, totals = (name = "twice_resistive", eta = 0.2, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.019449421390966837, largest_change = 0.18055056134811265, law_error = 0.004461444664401126, faraday_error = 4.944217315309973e-5, ohm_error = 0.004482433676058023, error_without_resistive = 0.17576316894734592, error_without_hyperresistive = 0.008130258620341835, error_without_inertial = 0.004461444664401126, resistive = -0.1739800416350949, hyperresistive = -0.004787392400766716, inertial = 0.0, electric_part = -0.18057062262841234, power_ratio = 0.04814163401017066, magnetic = -55.77151183291676, kinetic = -1.2748198375346966, electron_internal = -2.0253256377213287, electron_inertia = 0.0, ohmic = 59.17710286735877, total = -59.071657308172774))
+(done = DateTime("2026-12-27T00:31:43.175"), time = 672.9009308, bytes = 1519193904, gctime = 0.4496358, peak = 0x000000004825c000, totals = (name = "inertial", eta = 0.0, eta_h = 0.001, de = 0.3, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.6533331960817041, largest_change = 0.45333321334262466, law_error = 0.004872678948330211, faraday_error = 4.559955224470169e-5, ohm_error = 0.004879266143310135, error_without_resistive = 0.004872678948330211, error_without_hyperresistive = 0.26843629750588593, error_without_inertial = 0.19488234185639458, resistive = 0.0, hyperresistive = 0.27294752292794217, inertial = 0.18489691583673873, electric_part = 0.4533264304933249, power_ratio = 52.343829546433604, magnetic = -6.272286576651794, kinetic = 2.337850518234596, electron_internal = 1.2223868432208036, electron_inertia = -0.7823567053716571, ohmic = 3.6589969648001204, total = -3.494405920568056))
+(done = DateTime("2026-12-27T00:31:19.500"), time = 649.561923, bytes = 1518797558, gctime = 0.3189509, peak = 0x000000004d18e000, totals = (name = "other_seed", eta = 0.0, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.01, seed = 2, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.4422820499368516, largest_change = 0.24228206719777212, law_error = 0.006067785176828544, faraday_error = 5.422225134049663e-5, ohm_error = 0.006071632467685148, error_without_resistive = 0.006067785176828544, error_without_hyperresistive = 0.24228206719777212, error_without_inertial = 0.006067785176828544, resistive = 0.0, hyperresistive = 0.24124071985081524, inertial = 0.0, electric_part = 0.24230360931133338, power_ratio = 27.5967068747264, magnetic = -5.435479844416378, kinetic = 1.2670637425439502, electron_internal = 0.9681700838562275, electron_inertia = 0.0, ohmic = 3.314804066980689, total = -3.200246018016202))
+(done = DateTime("2026-12-26T23:58:13.305"), time = 1164.5114387, bytes = 1600581487, gctime = 0.3568424, peak = 0x000000004c5bc000, totals = (name = "more_particles", eta = 0.0, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 128, dt = 0.01, seed = 1, subcycles = 20, opening_flux = 0.19999998273907948, closing_flux = 0.43026935049925097, largest_change = 0.23026936776017148, law_error = 0.004654500630490749, faraday_error = 0.0001288459103935824, ohm_error = 0.004554172142648388, error_without_resistive = 0.004654500630490749, error_without_hyperresistive = 0.23026936776017148, error_without_inertial = 0.004654500630490749, resistive = 0.0, hyperresistive = 0.2330756055413993, inertial = 0.0, electric_part = 0.23037608549595726, power_ratio = 25.70492533279702, magnetic = -5.161465331478922, kinetic = 1.423972190252499, electron_internal = 0.9052175168616508, electron_inertia = 0.0, ohmic = 2.885829492123201, total = -2.832275624364769))
+(done = DateTime("2026-12-26T23:58:41.636"), time = 1192.7514549, bytes = 1524069245, gctime = 0.3642477, peak = 0x000000004c8a9000, totals = (name = "half_step", eta = 0.0, eta_h = 0.001, de = 0.0, cells_x = 64, cells_y = 128, particles_per_cell = 64, dt = 0.005, seed = 1, subcycles = 10, opening_flux = 0.19999998273907948, closing_flux = 0.42258342919777814, largest_change = 0.22258344645869865, law_error = 0.0036876772436577054, faraday_error = 5.1510047448202756e-5, ohm_error = 0.0037171129883207255, error_without_resistive = 0.0036876772436577054, error_without_hyperresistive = 0.22258344645869865, error_without_inertial = 0.0036876772436577054, resistive = 0.0, hyperresistive = 0.2225280660233124, inertial = 0.0, electric_part = 0.2226098711515682, power_ratio = 25.482756813800236, magnetic = -5.215557608801973, kinetic = 1.1409011403720335, electron_internal = 0.9048513123046451, electron_inertia = 0.0, ohmic = 3.2830655794111054, total = -3.1698051561252782))
+(done = DateTime("2026-12-27T00:31:24.080"), time = 3155.218434, bytes = 1720938221, gctime = 0.3566195, peak = 0x000000004c7ab000, totals = (name = "finer_cells", eta = 0.0, eta_h = 0.001, de = 0.0, cells_x = 96, cells_y = 192, particles_per_cell = 64, dt = 0.005, seed = 1, subcycles = 23, opening_flux = 0.1999999884906587, closing_flux = 0.431309862370965, largest_change = 0.23130987388030633, law_error = 0.005054602680160725, faraday_error = 7.460077374585317e-5, ohm_error = 0.0050213271980539265, error_without_resistive = 0.005054602680160725, error_without_hyperresistive = 0.23130987388030633, error_without_inertial = 0.005054602680160725, resistive = 0.0, hyperresistive = 0.23380463968461584, inertial = 0.0, electric_part = 0.2313688240636717, power_ratio = 27.826997969713467, magnetic = -5.564644309744253, kinetic = 1.2282132724359478, electron_internal = 0.985010385489403, electron_inertia = 0.0, ohmic = 3.501992453275438, total = -3.3514206518188985))
+
+0d5f827c537781bfeda3449be89895b65d6d21d6cdd1c90d26b20556aab6c5f6  32_magnetic_reconnection_flux_hyperresistive.csv
+b9e24bdd38c47f1dc5301e4322672312f53cd853c18770521706331361fb2b03  32_magnetic_reconnection_flux_twice_hyperresistive.csv
+801ccafdf02eb09e3aff8cf1e775c6771a11b32bafd8d460c241e10ac53f78bc  32_magnetic_reconnection_flux_resistive.csv
+f84944cca4b87ef8b62d5058c53dce7045130a602dd228efef3a377ffcd5e51f  32_magnetic_reconnection_flux_twice_resistive.csv
+d0a6fe0181040039d2ef2c1c8ac211eb09313952b4dc951f34cbce77a6cb8050  32_magnetic_reconnection_flux_inertial.csv
+88ca8dc236039107bfc0ab95bdaa61cf280ceb5aba82df91ff51d18097ae24b0  32_magnetic_reconnection_flux_other_seed.csv
+f90f22531a570340a9ce834aa3655284912dc0d5621321dc1a732ef95f405c06  32_magnetic_reconnection_flux_more_particles.csv
+dbc5b5b31b0e3850c45fd3b117731d5c2e1cfc9de7abbf1f4484c7646326a44f  32_magnetic_reconnection_flux_half_step.csv
+d787d98beba3f64e4acd73d8dacc9a1ca349c348961c5b11354f95757fe8a158  32_magnetic_reconnection_flux_finer_cells.csv
+[PASS] 32_magnetic_reconnection / sheet_complete_history error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / uniform_complete_history error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / reconnection_tearing_mode_grows error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / reconnection_no_sheet_stays_flat error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / reconnection_tearing_threshold_matches_theory error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / reconnection_sheet_vs_uniform_m1_power_separation error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / force_free_resistive_32_flux error=2.949862576429041e-13 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_32_electric error=1.4738210651898953e-13 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_32_magnetic error=1.7658097206663115e-12 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_32_velocity error=2.651256131428965e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_64_flux error=1.84297022087776e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_64_electric error=9.325873406851315e-15 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_64_magnetic error=1.1213252548714081e-13 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_resistive_64_velocity error=2.8174052120416365e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_32_flux error=1.1712852909795402e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_32_electric error=3.0253577421035516e-15 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_32_magnetic error=9.08162434143378e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_32_velocity error=2.318464350073457e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_64_flux error=5.551115123125783e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_64_electric error=7.077671781985373e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_64_magnetic error=5.773159728050814e-15 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_hyperresistive_64_velocity error=4.562317257675202e-16 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_32_flux error=7.91033905045424e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_32_electric error=2.964295475749168e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_32_magnetic error=2.687849942617504e-13 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_32_velocity error=4.283164784462659e-6 tolerance=9.765625e-6
+[PASS] 32_magnetic_reconnection / force_free_inertial_64_flux error=5.218048215738236e-15 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_64_electric error=1.9984014443252818e-15 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_64_magnetic error=1.8318679906315083e-14 tolerance=1.0e-8
+[PASS] 32_magnetic_reconnection / force_free_inertial_64_velocity error=1.0718366349983174e-6 tolerance=2.44140625e-6
+[PASS] 32_magnetic_reconnection / hyperresistive_flux_law error=0.018091441827204825 tolerance=0.1
+[PASS] 32_magnetic_reconnection / hyperresistive_faraday error=0.0004157270505423828 tolerance=0.1
+[PASS] 32_magnetic_reconnection / hyperresistive_ohm error=0.01821441160120614 tolerance=0.1
+[PASS] 32_magnetic_reconnection / hyperresistive_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / twice_hyperresistive_flux_law error=0.015245549736681279 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_hyperresistive_faraday error=0.0008368251963032541 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_hyperresistive_ohm error=0.01581801751981682 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_hyperresistive_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / resistive_flux_law error=0.035755187686452264 tolerance=0.1
+[PASS] 32_magnetic_reconnection / resistive_faraday error=0.0003676545292598779 tolerance=0.1
+[PASS] 32_magnetic_reconnection / resistive_ohm error=0.03577183091400449 tolerance=0.1
+[PASS] 32_magnetic_reconnection / resistive_law_without_resistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / twice_resistive_flux_law error=0.02471022317011347 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_resistive_faraday error=0.0002738411488944206 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_resistive_ohm error=0.02482647321940813 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_resistive_law_without_resistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / inertial_flux_law error=0.010748559348656173 tolerance=0.1
+[PASS] 32_magnetic_reconnection / inertial_faraday error=0.00010058727422258826 tolerance=0.1
+[PASS] 32_magnetic_reconnection / inertial_ohm error=0.0107630899296638 tolerance=0.1
+[PASS] 32_magnetic_reconnection / inertial_law_without_inertial_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / other_seed_flux_law error=0.025044301656364353 tolerance=0.1
+[PASS] 32_magnetic_reconnection / other_seed_faraday error=0.00022379803824372862 tolerance=0.1
+[PASS] 32_magnetic_reconnection / other_seed_ohm error=0.025060181043976906 tolerance=0.1
+[PASS] 32_magnetic_reconnection / other_seed_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / more_particles_flux_law error=0.020213286186369656 tolerance=0.1
+[PASS] 32_magnetic_reconnection / more_particles_faraday error=0.0005595442921777467 tolerance=0.1
+[PASS] 32_magnetic_reconnection / more_particles_ohm error=0.019777585646526884 tolerance=0.1
+[PASS] 32_magnetic_reconnection / more_particles_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / half_step_flux_law error=0.016567616785204062 tolerance=0.1
+[PASS] 32_magnetic_reconnection / half_step_faraday error=0.00023141903977015054 tolerance=0.1
+[PASS] 32_magnetic_reconnection / half_step_ohm error=0.01669986266930435 tolerance=0.1
+[PASS] 32_magnetic_reconnection / half_step_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / finer_cells_flux_law error=0.021852083507582044 tolerance=0.1
+[PASS] 32_magnetic_reconnection / finer_cells_faraday error=0.0003225144369948345 tolerance=0.1
+[PASS] 32_magnetic_reconnection / finer_cells_ohm error=0.021708226777436505 tolerance=0.1
+[PASS] 32_magnetic_reconnection / finer_cells_law_without_hyperresistive_term_fails error=0.0 tolerance=0.0
+[PASS] 32_magnetic_reconnection / other_seed_change error=0.090390898357419 tolerance=0.2
+[PASS] 32_magnetic_reconnection / more_particles_change error=0.048453735106080906 tolerance=0.2
+[PASS] 32_magnetic_reconnection / half_step_change error=0.001975319595694452 tolerance=0.2
+[PASS] 32_magnetic_reconnection / finer_cells_change error=0.050271800806342276 tolerance=0.2
+[PASS] 32_magnetic_reconnection / mesh_at_half_step error=0.05026764901193639 tolerance=0.2
+[PASS] 32_magnetic_reconnection / hyperresistive_energy error=0.022408393179513764 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_hyperresistive_energy error=0.019565929659454515 tolerance=0.1
+[PASS] 32_magnetic_reconnection / resistive_energy error=0.020386920666003613 tolerance=0.1
+[PASS] 32_magnetic_reconnection / twice_resistive_energy error=0.02023979281849858 tolerance=0.1
+[PASS] 32_magnetic_reconnection / other_seed_energy error=0.021988893554472196 tolerance=0.1
+[PASS] 32_magnetic_reconnection / more_particles_energy error=0.01027941998152828 tolerance=0.1
+[PASS] 32_magnetic_reconnection / half_step_energy error=0.02173982024029196 tolerance=0.1
+[PASS] 32_magnetic_reconnection / finer_cells_energy error=0.028901568632330177 tolerance=0.1
+Fresh paired growth histories and decay controls plus archived nonlinear histories took 105.55599999427795 seconds to reduce
+All canonical history CSVs match the workers byte-for-byte.

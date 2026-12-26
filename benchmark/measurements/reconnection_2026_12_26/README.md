@@ -69,6 +69,34 @@ The table includes the first compilation within each worker's timed call.
 GB counts cumulative allocations in billions of bytes. MiB gives the
 process peak from `Sys.maxrss()` through the end of its history and output.
 
+### Repeat with reusable Fourier and interpolation storage
+
+At `f0fb36bc` the same nine problems ran with the same queue and thread
+limits. The [worker records and 79 checks](workspace-repeat.txt) include
+compilation in each timed call. Every check passed. The independent
+decimal reduction produced the identical `nonlinear.txt` file, including
+the digests of all nine history CSVs.
+
+| Profile | Seconds in `_flux_history` | Allocated GB | Peak process MiB |
+|---|---:|---:|---:|
+| Hyperresistive | 620.8 | 1.519 | 1154 |
+| Twice hyperresistive | 619.1 | 1.519 | 1222 |
+| Resistive | 643.1 | 1.519 | 1154 |
+| Twice resistive | 635.2 | 1.519 | 1225 |
+| Inertial | 672.9 | 1.519 | 1154 |
+| Other seed | 649.6 | 1.519 | 1234 |
+| Double the particles per cell | 1164.5 | 1.601 | 1222 |
+| Half the step | 1192.8 | 1.524 | 1225 |
+| Finer cells | 3155.2 | 1.721 | 1224 |
+
+Cumulative allocations across the nine timed calls fell from 430.58
+to 13.96 GB, a 96.8% reduction. The largest process peak fell from
+1,533 to 1,234 MiB. The elapsed worker interval fell from 3,633.5 to
+3,178.2 seconds. The separate reduction took another 105.6 seconds.
+Concurrent workloads differed, so the two elapsed times are descriptive.
+
+### Growth and decay checks
+
 Both growth histories contained 400 samples. Sheet and uniform power
 amplifications were 13.04672 and 1.08764, giving a ratio of 11.99549.
 For the 24 force-free checks, the largest absolute error subject to the
