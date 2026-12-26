@@ -328,7 +328,7 @@ CAP-007 · depends on: [P04](#p04), [P09](#p09), [P19](#p19), [P21](#p21), [P23]
 
 CAP-007 · depends on: [P25](#p25), [P26](#p26), [P27](#p27), [P02](#p02) · owners: `validation/error_matched_campaign.py`, `validation/34_production_parallel_dispersion/campaign_trial.jl`
 
-- **Now:** A campaign scorer that binds hashed problems, hardware, builds and references and scores raw observations against held-out values and fixed budgets. [Campaign guide](../validation/ERROR_MATCHED_CAMPAIGN.md)
+- **Now:** A campaign scorer binds hashed problems, hardware, builds and references and scores raw observations against held-out values and fixed budgets. [Two cold-wave campaigns](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves) include eligible and rejected configurations, startup, evolution and peak memory for both serial solvers.
 - **Deliver:** Frozen problems, versions, named hardware and budgets; fair serial, rank and device comparisons, including failed cases.
 - **Close when:** Time-to-solution, setup and steady cost, memory, communication and scaling at matched error. Any superiority claim is limited to the measured regimes and machines.
 

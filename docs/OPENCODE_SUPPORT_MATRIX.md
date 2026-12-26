@@ -84,7 +84,7 @@ The tests of each family. Every CI run contains all of them; `test/runtests.jl` 
 | F27 | `models/paired_empic.jl`, `benchmark/empic_restart.jl`, `benchmark/ionizing_electrostatic.jl`, `integrators/ionizing_*.jl`, `particles/particle_set.jl`, `boundaries/particle_reservoir.jl` |
 | F28–F30, F35 | `parallel/*.jl` and, on 4 MPI ranks, `mpi/*.jl` |
 | F31–F33 | `device/cuda_host.jl` without a GPU, in the main CI; on request `device/cuda_hybrid.jl` on an NVIDIA GPU and `device/metal_*.jl` on a Mac |
-| F34 | `validation/` cases; `validation/test` checks their references, fits and receipts. Validation runs do not replace CI. |
+| F34 | `validation/test` checks the references, fits and receipts in `validation/`. [Serial cold waves](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves) retain all accepted and rejected runs. [Cases 48](../validation/48_collision_split_order/README.md#results) and [50](../validation/50_coupled_error_control/README.md#results) have open accuracy failures. |
 | F36 | `models/quasineutral_inertial_hybrid.jl` |
 | F37 | `meshes/toroidal_solid_mesh.jl`, `fields/toroidal_solid_poisson.jl`, `initial_conditions/toroidal_solid_rotating.jl`, `models/toroidal_solid_*.jl`; on 4 MPI ranks `mpi/toroidal_solid_electrostatic.jl` |
 | Checkpoint configuration | `io/checkpoint.jl` |

@@ -163,3 +163,47 @@ an eligible variant, `2` when either condition fails, and `1` for invalid input
 or evidence. Digests bind artifacts to the record; reviewers still have to
 check the pinned campaign and raw evidence for physical equivalence, reference
 independence and correct cost collection.
+
+## Serial cold waves
+
+At [`4c76cca1`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878254360)
+both solvers met the target at 32 cells. At 16 cells the hybrid solver missed
+it on both waves. Each campaign froze a continuum eigenvector of amplitude
+10⁻⁴, mode 1 on a periodic length 2π, and sampled the complex magnetic
+amplitude every 1/16 through time 2. The real and imaginary components each
+had an absolute limit of 2 × 10⁻⁶ including reference uncertainty of 10⁻¹⁸.
+The 256-bit and 512-bit reference traces rounded to identical files.
+
+Run [the campaign](../benchmark/matched_parallel_wave.jl) once per branch
+with `scripts=["matched_parallel_wave.jl whistler","matched_parallel_wave.jl ioncyclotron"]`
+in the benchmark workflow. The step is 1/(8 × cells). Hybrid uses 16 markers
+per cell and eight field subcycles. Both solvers use a deterministic start,
+one Julia 1.13.5 thread and one BLAS thread. The driver prints the campaign
+digest before launching three fresh processes per configuration in rotating
+order. Each process has a 300-second and 4 GiB budget.
+
+| Branch | Solver and cells | Largest component error | Eligible | Wall (s) | Setup (ms) | Evolution (ms) | Peak (MB) |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Whistler | Hall 16 | 6.86e-14 | yes | 7.773 | 1.414 | 2.687 | 714.6 |
+| Whistler | Hybrid 16 | 4.07e-6 | no | 9.012 | 1.593 | 22.045 | 740.7 |
+| Whistler | Hall 32 | 4.29e-15 | yes | 7.693 | 1.902 | 7.524 | 711.3 |
+| Whistler | Hybrid 32 | 1.03e-6 | yes | 9.146 | 2.121 | 77.559 | 740.4 |
+| Ion cyclotron | Hall 16 | 5.29e-16 | yes | 9.637 | 1.600 | 3.333 | 710.1 |
+| Ion cyclotron | Hybrid 16 | 2.98e-6 | no | 11.286 | 1.772 | 31.584 | 740.2 |
+| Ion cyclotron | Hall 32 | 3.41e-17 | yes | 9.675 | 2.282 | 9.443 | 711.6 |
+| Ion cyclotron | Hybrid 32 | 7.49e-7 | yes | 11.351 | 2.387 | 120.786 | 743.6 |
+
+Times are medians. Wall time includes startup, compilation and output.
+Setup and evolution exclude measured compilation. Peak resident memory
+is the largest of the repeats, rounded up in decimal MB. Compare within a
+branch only. The [whistler job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878254360/job/160391271692)
+ran on Granite Rapids and the [ion-cyclotron job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878254360/job/160391272056)
+on Emerald Rapids. These small waves do not establish scaling, a general
+solver ranking or a result for noisy, distributed or device workloads.
+
+The SHA-256 pins for `campaign.toml` are
+`7484b4f260a2238b80ad9c9731534b40aeba86c7b8fe1309f6903a62a1f9de8e`
+for `results-0/parallel-whistler` and
+`6c75dd8e6b12958ead1f179b18d7babd595aa4106747e297c0344c2623e827f1`
+for `results-1/parallel-ioncyclotron`. Each artifact includes the rejected
+trials, raw observations, resolved project, manifest and scorer report.

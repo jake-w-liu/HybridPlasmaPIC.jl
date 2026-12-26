@@ -60,6 +60,22 @@ interval is the largest one of any component, as in the error control.
 The [first combined run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51507885980)
 reached its time limit. A partial sweep cannot qualify a shape.
 
+The [seven jobs at `fb064f9e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875245473)
+completed all 52 measurements. Four step exponents fell outside [1.75, 2.25].
+All tolerance fits, reference checks, comparisons of individual continuous
+intervals and fresh-process continuations passed.
+
+| Shape | Line step | Line tolerance | Plane step | Plane tolerance |
+| --- | ---: | ---: | ---: | ---: |
+| CIC | 2.094 | 1.004 | **2.360** | 0.975 |
+| TSC | 2.073 | 1.004 | **2.328** | 1.006 |
+| PCS | 2.051 | 1.003 | **2.278** | 1.011 |
+| NGP | **1.670** | 0.867 | — | — |
+
+The slope for the first halving was 3.57 for plane CIC and 0.88 for
+line NGP. For the last halving it was 2.00 and 1.89 respectively.
+The full five-point fit remains the acceptance test.
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.

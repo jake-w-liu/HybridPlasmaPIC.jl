@@ -84,6 +84,20 @@ the ring had errors of 3.73% in velocity and 3.47% in field. For the circular se
 period along the torus they were 4.68% and 4.66%. The log has no result for the finest shaped mesh
 or the rotating gas.
 
+At `f9df1662` the [ring](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874619039/job/160386961499)
+and [circle](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874619039/job/160386961542)
+passed ten checks each. The velocity and field errors were 3.73% and 3.47%
+for the ring and 4.68% and 4.66% for the circle.
+
+The [gas benchmark](../../benchmark/annulus_gas.jl) runs the original first
+four steps and compares every saved value after restore. On [one Zen 5
+runner](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875281242/job/160381677721)
+the two warm steps took 227.81 and 212.36 seconds at `d8734c36`, then
+93.89 and 90.79 seconds at `abc5037f`. All saved values agreed. The outer
+wall heat denominator grew from 2,293,972 bits after step one to 6,589,377
+after step three. These measurements cover startup and early evolution
+only. The 320-step accuracy check is separate.
+
 ## Running
 
 The case is `default=false` and uses all threads of Julia, one for each run.

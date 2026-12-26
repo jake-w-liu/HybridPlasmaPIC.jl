@@ -44,8 +44,8 @@ allocation, timing and value checks.
 
 1. **P26–P28.** Finish the matched shocks, instabilities and reconnection in the
    [validation cases](../validation/README.md).
-   Report [error-matched costs](../validation/ERROR_MATCHED_CAMPAIGN.md)
-   with uncertainties and failed trials.
+   Extend the [serial wave comparisons](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves)
+   to additional problems and backends. Keep uncertainty and failed trials.
 2. **P40–P41.** Extend the [serial tensor reference](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference)
    to remaining closures and boundaries. Check warm and cold ion heat,
    signed impulse, entropy, dispersion and tensor work independently.

@@ -75,6 +75,14 @@ The [first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51
 hit the 14 GiB memory limit after 1,115 seconds in the case. The log contained no completed
 comparison or record of which model was running. This run establishes no order.
 
+In the [hybrid job at `da49408a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875048209/job/160387086790)
+the unequal-step order was 2.056 with standard error 0.006. At mean step 1/4
+the error was 2.050% with standard error 0.008 percentage points. This
+exceeded the 1.5% limit. Equal steps gave 1.387% at the same mean step.
+The [noise-free comparison](../../benchmark/hybrid_collision_order.jl)
+separates the field update from the split using the same mode and steps.
+Only the seeded runs count toward acceptance.
+
 ## Running
 
 The case is `default=false` and runs on all threads of Julia.
