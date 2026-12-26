@@ -638,6 +638,15 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "contains unsupported fields" => damage(x -> (; x..., extra = 1), :fields),
             "finite ordinary matching Arrays" => damage(_ -> NaN, :fields, :E, 1, 1),
             "strict density" => damage(_ -> 1e-9, :fields, :n, 1),
+            "checkpoint n differs from deposited particles" => damage(up, :fields, :n, 1),
+            "checkpoint ui differs from deposited particles" => damage(up, :fields, :ui, 2, 1),
+            "checkpoint E differs from completed" => damage(up, :fields, :E, 1, 1),
+            "checkpoint J differs from completed" => damage(up, :fields, :J, 3, 1),
+            "checkpoint pe differs from completed" => damage(up, :fields, :pe, 1),
+            "endpoint energy differs from its report" => in_order(
+                damage(up, :last_report, :energy_before),
+                damage(up, :last_report, :energy_after),
+            ),
             "normal magnetic faces" => damage(up, :fields, :B, 1, 1),
             "arrays must be independent" => s -> damage(_ -> s.fields.E[1], :fields, :J, 1)(s),
             "constraint gate" => damage(up, :fields, :B, 1, 3),
@@ -653,12 +662,15 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
     # Energy that moves between the species keeps the total.
     gain(s, amount) = damage(x -> x + amount, :source, :initial_totals, s, :kinetic)
     moved = in_order(gain(1, 1 // 9), gain(2, -1 // 9))
+    # Moving the first marker from the left wall to the centre keeps every particle total.
+    relocated = damage(_ -> 1.0, :species, 1, :x, 1, 1)
     grown = both(up, :initial_next_index, :next_index, 1)
     check_inputs(
         "requires zero clock" => () -> load(damage(up, :time)(start)),
         "carry last-step events" => () -> load(both(up, :last_exits, :exits, 1, :count)(start)),
         "differs from the seed momentum" => () -> load(wall(up, :opening_momentum)(start)),
         "initial particle totals differ" => () -> load(moved(start)),
+        "checkpoint n differs from deposited particles" => () -> load(relocated(start)),
         "does not follow its actual IDs" => () -> load(grown(start)),
         "ledgers must be zero" => () -> load(damage(up, :source, :cumulative, :kick_work)(start)),
         "detached from destination" => () -> load(damage(_ -> st.fields.n, :fields, :n)(start)),

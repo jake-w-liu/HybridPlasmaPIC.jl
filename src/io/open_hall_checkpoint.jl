@@ -207,7 +207,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         push!(populations, ps)
     end
     _open_hall_particles(st, populations)
-    _open_hall_source_values(st, s.source, populations, s.step; report = s.last_report)
+    totals = _open_hall_source_values(st, s.source, populations, s.step; report = s.last_report)
     _open_hall_validate_prescribed_heat(
         st,
         _open_hall_electron_bath(st),
@@ -301,31 +301,29 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
             )
         end
     end
-    inertial = _open_hall_inertia(st) !== nothing
-    if inertial
+    if _open_hall_inertia(st) !== nothing
         _open_hall_replay_inertia(st, inertia_witness, fields, s.last_dt, s.last_report)
-        if s.step > 0
-            _open_hall_energy_interval(st, fields, populations) == s.last_report.energy_after ||
-                throw(
-                    ArgumentError(
-                        "open Hall inertial checkpoint endpoint energy differs from its report",
-                    ),
-                )
-        end
-    end
-    if st.thermal !== nothing || inertial
-        _open_hall_friction_moments!(st, populations)
-        _open_hall_complete_fields!(st, fields)
-        completed = inertial ? (:E, :J, :gradp, :ninv, :pe, :lapJ) : (:E, :J, :gradp, :ninv)
-        for name in completed
-            isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
-                ArgumentError(
-                    "open Hall checkpoint $name differs from completed pressure and fields",
-                ),
-            )
-        end
     end
     _open_hall_direct_state(st, fields.B)
+    # init! and step! both publish synchronous moments after the last ion drift. Global particle
+    # totals cannot detect an in-domain move to a different cell. Repeat the deposit, including
+    # any species friction, on the detached field copy before accepting dependent quantities.
+    _open_hall_moments!(st, fields, populations)
+    for name in (:n, :ui)
+        isequal(getproperty(fields, name), getproperty(s.fields, name)) ||
+            throw(ArgumentError("open Hall checkpoint $name differs from deposited particles"))
+    end
+    _open_hall_complete_fields!(st, fields)
+    for name in (:E, :J, :gradp, :ninv, :pe, :lapJ)
+        isequal(getproperty(fields, name), getproperty(s.fields, name)) || throw(
+            ArgumentError("open Hall checkpoint $name differs from completed pressure and fields"),
+        )
+    end
+    if s.step > 0
+        parts = _open_hall_energy_parts(st, fields, totals.kinetic)
+        _open_hall_parts_energy(st, parts, nothing) == s.last_report.energy_after ||
+            throw(ArgumentError("open Hall checkpoint endpoint energy differs from its report"))
+    end
     return populations, fields
 end
 
