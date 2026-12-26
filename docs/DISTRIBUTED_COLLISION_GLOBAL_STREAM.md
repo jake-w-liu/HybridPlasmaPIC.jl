@@ -265,6 +265,12 @@ order (11, 12, 13, 22, 23, 33), `counts` must be (4, 8, 8, 4, 8, 4).
 the kinetic energy or the deflection cosine, bounded by `64eps(Float64)`
 in these units. The restored run must reach `continued_step = 2`.
 
+The [three layouts at `e2caa915`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51900224908/job/160461718197)
+all returned the six expected pair counts. The largest absolute defect
+was 4.44 × 10⁻¹⁶. The readers reproduced both the saved positions and
+velocities and the second step. One, two and four ranks respectively
+owned no markers in the restored runs.
+
 ### Unequal-weight statistics on actual ranks
 
 The [two-beam test](../test/mpi/pencil_collision_statistics.jl) starts 4096

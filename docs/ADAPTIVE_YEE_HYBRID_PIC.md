@@ -488,9 +488,20 @@ length. Two transverse cells keep the mesh cubic. The time study fixes
 eight cells along x and takes one, two and four steps over the same
 interval. Its reference is `exp(−λt)`. The expected orders are two in
 space and one in time. The benchmark logs elapsed time, compilation,
-recompilation and garbage collection after each of setup, stepping and
-readout. The summary includes the bytes allocated in each phase and the
-process peak memory so far.
+recompilation and garbage collection for geometry, model setup, stepping
+and readout. The summary includes the bytes allocated in each phase and
+the process peak memory so far.
+
+The [Float32](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51900048911/job/160461183397)
+and [Float64](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51900048911/job/160461183196)
+jobs passed all five configurations each at `048adb77` with `-O0`. The
+two spatial orders were 1.930 and 1.982. The time orders were 1.042
+and 1.021. Both precisions gave 2.4824 for the effective conductivity
+at 32 cells. The largest pointwise discrepancies from the discrete
+reference were 2.49 × 10⁻¹⁴ and 4.44 × 10⁻¹⁶ respectively. An earlier
+[combined run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878690836/job/160392682190)
+at `5bf4304d` reached 180 minutes without reporting the first measurement.
+The split jobs establish the numerical results only.
 
 ## Electron heat diffusion
 

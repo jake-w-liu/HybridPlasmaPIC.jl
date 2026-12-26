@@ -460,6 +460,21 @@ includes the manifest and all shards. Peak RSS includes compilation and
 benchmark checks. Check the job's script exit status and the final
 `verified_births` line. These measurements cover CPU ranks on one host.
 
+All three runs verified 1,796 births, both draw-budget rejections and
+the continuation through eight steps. The table gives the last step
+on the original layout and the cost of the final reload from half as
+many ranks. Only the reload is a median.
+
+| Rank counts | Last step (ms) | Largest allocation (MB) | Particle bytes forwarded on reload | Reload (ms) | Largest process peak (GB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [2 → 1 → 2](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899260482/job/160458627408) | 4.28 | 4.18 | 53,220 | 5.47 | 1.40 |
+| [4 → 2 → 4](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51897972360/job/160454505171) | 7.25 | 3.08 | 81,000 | 7.06 | 1.44 |
+| [8 → 4 → 8](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899263404/job/160458636602) | 16.90 | 3.07 | 95,820 | 13.14 | 1.59 |
+
+The four-rank run used `e6035f2c` and the others used `ff47d5f0`.
+The background grid grows with rank count. A fixed-size scaling
+comparison would require a common grid.
+
 ## Scope
 
 Self-consistent sheath coupling, material wall dynamics and GPU execution remain open.

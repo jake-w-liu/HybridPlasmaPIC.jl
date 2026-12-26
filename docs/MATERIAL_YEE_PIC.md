@@ -335,3 +335,21 @@ More ranks reduced the largest per-rank step allocation in every case.
 In the relativistic returning box it fell from 79.09 to 32.04 MB while
 the step time increased. At eight ranks this case spent 216 ms saving
 and 1,180 ms loading. No multi-host result follows from this comparison.
+
+### Relativistic injection and complete collection
+
+[`benchmark/material_yee_pulses.jl`](../benchmark/material_yee_pulses.jl)
+launches two pulses eight fine steps apart. Each has 1,024 positive and
+1,024 negative markers. Members of each pair have identical velocities
+and weights, so the current, field and net charge vanish at every sample.
+At speed 3/4 and light speed 5/4 the Lorentz factor is 5/4. The independent
+momentum and kinetic energy per unit mass are 15/16 and 25/64.
+
+The [four-rank run at `ce0414ee`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51900825567/job/160463638766)
+followed all 4,096 markers across the slabs to reflection and collection.
+The raw restore followed the first reflection. The archive restore
+occurred when the pulses overlapped on a single rank. The run passed all
+checks of event time, impulse, kinetic energy, particle identity and
+ownership. The final count was zero. The six blocks of four steps took
+0.70–1.92 s each, excluding file operations. The largest allocation on
+one rank in a block was 481 MB.
