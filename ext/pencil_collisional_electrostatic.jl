@@ -77,7 +77,7 @@ function _pencil_ces_validate_work(st, work, count)
     return nothing
 end
 
-function _pencil_ces_validate_symmetric_phase(st, time::T, count, interval, elapsed, work) where {T}
+function _pencil_ces_validate_symmetric_clock(st, time::T, count, interval, elapsed) where {T}
     HybridPlasmaPIC._validate_checkpoint_clock_state((time = time, step = count), T)
     interval isa T && isfinite(interval) || throw(
         ArgumentError("symmetric collisional ES last interval must use finite grid precision"),
@@ -98,8 +98,32 @@ function _pencil_ces_validate_symmetric_phase(st, time::T, count, interval, elap
             throw(ArgumentError("symmetric collisional ES last interval differs from fixed dt"))
     end
     _pencil_ces_validate_stage_count(st, count)
-    _pencil_ces_validate_work(st, work, count)
     return nothing
+end
+
+function _pencil_ces_validate_symmetric_phase(st, time, count, interval, elapsed, work)
+    _pencil_ces_validate_symmetric_clock(st, time, count, interval, elapsed)
+    return _pencil_ces_validate_work(st, work, count)
+end
+
+function _pencil_ces_validate_live_clock(st)
+    st.step_policy === :variable || return nothing
+    if _pencil_ces_symmetric(st)
+        return _pencil_ces_validate_symmetric_clock(
+            st,
+            st.source_time,
+            st.source_count,
+            st.source_last_dt,
+            st.source_elapsed,
+        )
+    end
+    return _pencil_collision_validate_elapsed(
+        st,
+        st.source_elapsed,
+        st.source_time,
+        st.source_count,
+        st.inner.last_dt[],
+    )
 end
 
 # The inner model must still be where this wrapper left it.
@@ -398,6 +422,7 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalElectrostaticPIC{T}, sp
         h, next_time, next_step, next_elapsed = _agree_configuration(st.g.fft.comm, context) do
             proposed = _pencil_collision_step_clock(st, dt, T, context)
             _pencil_ces_symmetric(st) && _pencil_ces_validate_stage_count(st, proposed[3])
+            _pencil_ces_validate_live_clock(st)
             proposed
         end
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "current ownership") do
@@ -450,6 +475,7 @@ function HybridPlasmaPIC.electrostatic_diagnostics(
     context = "Distributed collisional ES diagnostics"
     return _pencil_collision_operation(st, context) do
         _pencil_ces_agreement(st, species, context)
+        _pencil_ces_validate_live_clock(st)
         result = merge(
             HybridPlasmaPIC.electrostatic_diagnostics(st.inner, species),
             _pencil_collision_diagnostics(st),

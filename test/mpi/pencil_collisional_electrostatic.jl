@@ -291,11 +291,21 @@ merged(; changes...) = record -> merge(record, changes)
     check_manifest(idle, "inactive collisional ES cannot record collision work" => opposite)
     # This shift leaves the public clock unchanged, but makes the only
     # earlier request fall between two consecutive Float64 values.
-    variable = fresh(; split_policy = SYMMETRIC, step_policy = :variable)
-    advance!(advance!(variable, 1 / 16), 1 / 32)
-    @test variable.source_elapsed == 3 // 32
-    shifted = put(t -> t + Q(2.0^-80), :source_elapsed)
-    check_manifest(variable, "exact interval or source count differs" => shifted)
+    clock_error = "exact interval or source count differs"
+    for split in (SYMMETRIC, CARRIED)
+        variable = fresh(; split_policy = split, step_policy = :variable)
+        advance!(advance!(variable, 1 / 16), 1 / 32)
+        diagnostic = electrostatic_diagnostics(variable, variable.species)
+        @test diagnostic.exact_source_time == 3 // 32
+        shifted = put(t -> t + Q(2.0^-80), :source_elapsed)
+        check_manifest(variable, clock_error => shifted)
+        variable.source_elapsed += Q(2.0^-80)
+        held = state(variable)
+        @test_throws clock_error electrostatic_diagnostics(variable, variable.species)
+        @test_throws clock_error advance!(variable, 0)
+        @test_throws clock_error advance!(variable)
+        @test isempty(differences(state(variable), held))
+    end
     check_manifest(
         started(; split_policy = SYMMETRIC),
         "last interval differs from fixed dt" => merged(; source_last_dt = 0.05),

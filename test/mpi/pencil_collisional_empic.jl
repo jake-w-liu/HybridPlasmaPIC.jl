@@ -316,12 +316,22 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
     )
     # Even after dividing by three, the shift remains dyadic. It is half
     # the smallest possible spacing between two resolved fast intervals.
-    shifted = put(t -> t + 3 * Q(nextfloat(0.0)), :source_elapsed)
+    offset = 3 * Q(nextfloat(0.0))
+    clock_error = "cannot tile with this subcycle count"
     check_manifest(
         advance!(model),
-        "cannot tile with this subcycle count" => shifted,
+        clock_error => put(t -> t + offset, :source_elapsed),
         "exceeds the rounded elapsed bound" => put(time -> time + Q(LONG / 4), :source_elapsed),
     )
+    diagnostic = electromagnetic_diagnostics(model, model.species)
+    @test diagnostic.exact_source_time == 5 * Q(LONG) / 2
+    model.source_elapsed += offset
+    held = state(model)
+    @test_throws clock_error electromagnetic_diagnostics(model, model.species)
+    @test_throws clock_error advance!(model, 0)
+    @test_throws clock_error advance!(model)
+    @test isempty(differences(state(model), held))
+    model.source_elapsed -= offset
     # Saved charged populations replace stale neutral destination particles.
     in_directory() do directory
         save_mpi_checkpoint(directory, model)
