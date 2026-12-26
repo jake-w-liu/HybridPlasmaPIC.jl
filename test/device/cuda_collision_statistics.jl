@@ -421,3 +421,42 @@ end
     @test y == 2.0^600
     @test result.bath_source.last_work ≈ (x^2 + z^2) / 2 rtol = 8eps()
 end
+
+# Independent row-by-row arithmetic checks cancellation of the large,
+# inactive species before comparing the exact collision receipts.
+function direct_transfer(state)
+    Q(x) = Rational{BigInt}(x)
+    work = zero(Rational{BigInt})
+    momentum = fill(work, 3)
+    for (ps, before) in zip(state.species, state.coulomb_source.before)
+        before === nothing && continue
+        for i in eachindex(ps.weight), d = 1:3
+            a, b = Q(before[d][i]), Q(ps.v[d][i])
+            mw = Q(ps.m) * Q(ps.weight[i])
+            work += mw * (b^2 - a^2) / 2
+            momentum[d] += mw * (b - a)
+        end
+    end
+    return work, Tuple(momentum)
+end
+
+@testset "Exact endpoint work and impulse across active and inactive species" begin
+    neutral = collision_rows([0.25], 2.0^700, 1, 1)
+    neutral.q = 0.0
+    rows = [
+        collision_rows([0.125, 0.25, 0.375], [0.75, -0.25, 0.3], [1, 3, 2], 1),
+        collision_rows([0.25], -0.5, 3, 2),
+        neutral,
+    ]
+    st = collision_model(rows, 8, :reuse, COLLISION_SEED; self = (4.0, 0.0, 0.0), cross = 4.0)
+    for i = 1:2
+        state = snapshot(step!(st))
+        @test state.coulomb_source.before[3] === nothing
+        work, momentum = direct_transfer(state)
+        @test !iszero(work)
+        @test all(!iszero, momentum)
+        source = cuda_electrostatic_host_diagnostics(st).coulomb_source
+        @test source.last_exact_work == work
+        @test source.last_exact_momentum == momentum
+    end
+end

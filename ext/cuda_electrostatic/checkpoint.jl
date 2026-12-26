@@ -380,18 +380,13 @@ function _CH.cuda_electrostatic_host_diagnostics(
     )
     if haskey(s, :coulomb_source)
         source = s.coulomb_source
-        work = zero(Rational{BigInt})
-        momentum = (work, work, work)
-        for (ps, before) in zip(s.species, source.before)
-            before === nothing && continue
-            mass = Q(ps.m)
-            for p in eachindex(ps.weight), d = 1:3
-                weight = mass * Q(ps.weight[p])
-                u, v = Q(before[d][p]), Q(ps.v[d][p])
-                work += weight * (v^2 - u^2) / 2
-                momentum = Base.setindex(momentum, momentum[d] + weight * (v - u), d)
-            end
+        # The field step precedes scattering. Only velocities change in
+        # this interval, so inactive populations cancel in the exact sums.
+        opening = map(s.species, source.before) do ps, before
+            (; ps.m, ps.weight, v = something(before, ps.v))
         end
+        work = kinetic - _CH._kinetic_energy_rational(opening)
+        momentum = map(-, _CH._momentum_rational(populations), _CH._momentum_rational(opening))
         exact = (last_exact_work = work, last_exact_momentum = momentum)
         receipts = merge(source.phase, exact)
         if haskey(source.phase, :cross)
