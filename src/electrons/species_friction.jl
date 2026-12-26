@@ -75,13 +75,44 @@ function _SpeciesFriction{D,T}(
     )
 end
 
-function _set_friction_species!(w::_SpeciesFriction{D,T}, species) where {D,T}
+function _friction_species_scales(species)
     top = maximum(ps -> ps.q, species)
-    w.top = top
-    w.ratio = T[ps.q / top for ps in species]
-    w.drag = maximum(ps -> ps.q / ps.m * ps.q, species) / minimum(ps -> ps.q, species)
-    w.lightness = maximum(ps -> ps.q / ps.m, species)
+    drag = maximum(ps -> ps.q / ps.m * ps.q, species) / minimum(ps -> ps.q, species)
+    lightness = maximum(ps -> ps.q / ps.m, species)
+    return (; top, drag, lightness)
+end
+
+function _set_friction_species!(
+    w::_SpeciesFriction{D,T},
+    species,
+    scales = _friction_species_scales(species),
+) where {D,T}
+    w.top, w.drag, w.lightness = scales.top, scales.drag, scales.lightness
+    w.ratio = T[ps.q / w.top for ps in species]
     return nothing
+end
+
+# A trial can change the species count or their charge and mass. Keep the
+# accepted rates and vectors intact until publication. Only the outer vectors
+# resize. The ordinary pressure transaction protects the shared grid values.
+function _friction_layout(w::_SpeciesFriction{D,T}) where {D,T}
+    return _SpeciesFriction{D,T}(
+        w.ratio,
+        w.top,
+        w.drag,
+        w.lightness,
+        copy(w.density),
+        copy(w.flux),
+        w.current,
+        w.share,
+        w.field,
+        w.heat,
+        w.resistivity,
+        copy(w.recoil),
+        copy(w.saved),
+        w.saved_resistivity,
+        w.viscosity,
+    )
 end
 
 # Storage for the friction of these populations. A species that joins starts with the friction of
@@ -106,13 +137,26 @@ function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{
     _rubs(st.model, T, count) || return nothing
     coulomb = st.model isa CoulombHybridModel
     viscous = !iszero(_viscosity(st.model))
-    w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n; coulomb, viscous) : friction
+    scales = _friction_species_scales(species)
+    if friction === nothing
+        w = _SpeciesFriction{D,T}(st.g.n; coulomb, viscous)
+    else
+        if length(friction.recoil) == length(friction.ratio) == count &&
+           viscous == (friction.viscosity !== nothing) &&
+           friction.top == scales.top &&
+           friction.drag == scales.drag &&
+           friction.lightness == scales.lightness &&
+           all(p -> p[1].q / scales.top == p[2], zip(species, friction.ratio))
+            return friction
+        end
+        w = _friction_layout(friction)
+    end
     # A restore replaces the model, even in an initialized destination.
     # The stress and heat scratch must follow the new viscosity.
     if viscous != (w.viscosity !== nothing)
         w.viscosity = viscous ? _ElectronViscosity{D,T}(st.g.n) : nothing
     end
-    _set_friction_species!(w, species)
+    _set_friction_species!(w, species, scales)
     if count > length(w.recoil)
         if coulomb && !isempty(w.recoil)
             foreach(copyto!, st.Escr, first(w.recoil))

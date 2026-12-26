@@ -623,12 +623,17 @@ function _save_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
     return nothing
 end
 
-function _restore_pressure_transaction!(st::HybridStepper{D,T}, ps) where {D,T}
+function _restore_pressure_transaction!(
+    st::HybridStepper{D,T},
+    ps,
+    friction = st.friction,
+) where {D,T}
     w = st.pressure_work
     w === nothing && return nothing
     _copy_hybrid_fields!(st.fields, w.saved)
     _copy_transport_force!(w.Eforce, w.saved_Eforce)
-    _restore_friction!(st.friction)
+    st.friction = friction
+    _restore_friction!(friction)
     _restore_face_conduction_history!(w.conduction)
     offset = 0
     for population in _pressure_populations(ps)
@@ -787,10 +792,11 @@ Active spectral flux limiting requires positive pressure or a wholly cold state.
 function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     count = ps isa ParticleSet ? nparticles(ps) : _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
-    _prepare_friction!(st, ps)
+    friction = st.friction
     _save_pressure_transaction!(st, ps)
     completed = false
     try
+        _prepare_friction!(st, ps)
         _resize_hybrid_particle_workspaces!(st, count)
         _hybrid_integer_moments!(st, ps)
         _carried_ohms_law!(st)
@@ -804,7 +810,7 @@ function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
         return st
     finally
         # Cleanup only: the original exception/stack propagates, including interrupts.
-        completed || _restore_pressure_transaction!(st, ps)
+        completed || _restore_pressure_transaction!(st, ps, friction)
     end
 end
 
@@ -1957,10 +1963,11 @@ function _step_hybrid!(
     count = _validate_hybrid_species(ps)
     _validate_pressure_step_state(st, ps)
     _validate_hybrid_thermal_boundary(st, st.model.closure)
-    _prepare_friction!(st, ps)
+    friction = st.friction
     _save_pressure_transaction!(st, ps)
     completed = false
     try
+        _prepare_friction!(st, ps)
         _resize_hybrid_particle_workspaces!(st, count)
         g = st.g
         h = dtT / 2
@@ -1989,7 +1996,7 @@ function _step_hybrid!(
         completed = true
         return st
     finally
-        completed || _restore_pressure_transaction!(st, ps)
+        completed || _restore_pressure_transaction!(st, ps, friction)
     end
 end
 

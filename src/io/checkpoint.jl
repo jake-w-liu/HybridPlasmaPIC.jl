@@ -1065,9 +1065,11 @@ end
 # The friction belongs to the velocities at the time of E, which are not stored. The density and
 # the resistivity of that time set the next recommended step.
 function _friction_checkpoint_state(st, ps, particles)
-    _prepare_friction!(st, ps)
-    st.friction === nothing && return _hybrid_checkpoint_state(st, particles)
-    (; recoil, resistivity) = st.friction
+    # Preparing a record for a different population layout must not change
+    # the next kick, even if validation or the file write then fails.
+    prepared = _prepared_friction(st, st.friction, ps)
+    prepared === nothing && return _hybrid_checkpoint_state(st, particles)
+    (; recoil, resistivity) = prepared
     friction = (; friction = recoil, friction_density = st.fields.n)
     isempty(resistivity) || (friction = (; friction..., resistivity))
     return _hybrid_checkpoint_state(st, (; particles..., friction...))
