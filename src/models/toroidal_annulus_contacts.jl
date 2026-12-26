@@ -191,8 +191,7 @@ function _tah_contact_first_exit(poly, outward, duration)
         bracket = _tah_first_open_exit(poly, outward, start, duration)
         bracket === nothing || return bracket
     end
-    if iszero(_tah_contact_eval(poly, duration)) &&
-       _tah_exits(poly, outward, duration, duration)
+    if iszero(_tah_contact_eval(poly, duration)) && _tah_exits(poly, outward, duration, duration)
         return (duration, duration)
     end
     return nothing
