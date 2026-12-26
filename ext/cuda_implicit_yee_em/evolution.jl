@@ -126,6 +126,9 @@ function _ciy_clock(cfg, time, step, interval)
         start < time &&
         isequal(start + h, time) || return false
     iszero(prior) && return isequal(start, 0.0)
+    # At step two, the opening time is itself the first duration.
+    # A normal duration can still give an unrepresentable coefficient.
+    prior == 1 && start != cfg.dt && _ciy_factors(cfg, start)
     # Every earlier accepted interval was at least floatmin. That minimum
     # is exactly additive through 2^53 steps. Later additions must advance.
     count = min(prior, Int(1) << precision(Float64))

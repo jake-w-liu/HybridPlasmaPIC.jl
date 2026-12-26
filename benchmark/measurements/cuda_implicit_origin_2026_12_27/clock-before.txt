@@ -1,0 +1,3 @@
+(:clock, true)
+(:firststepimpossible, "ArgumentError: CUDA hybrid implicit Yee half electric factor must be positive normal Float64")
+((:mean_electric_x, :unreachable_prior), :ACCEPTED, true, :continued, 0.25, 3, [0.19527309213142557])
