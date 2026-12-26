@@ -125,6 +125,36 @@ end
             GC.gc()
             trial(1 / 8)
         end
+    elseif length(ARGS) == 2 && ARGS[1] in ("A", "B")
+        # Two MPI jobs in different environments, using the same NEW
+        # directory. Their warmup runs overlap, then the timings alternate.
+        role = ARGS[1]
+        root = ARGS[2]
+        function arrived(file)
+            limit = time() + 600
+            while !isfile(joinpath(root, file))
+                time() <= limit || error("paired cost run timed out waiting for the other group")
+                sleep(0.05)
+            end
+        end
+        mark(file) = RANK == 0 && touch(joinpath(root, file))
+        MPI.Barrier(COMM)
+        mark("ready" * role)
+        arrived("readyA")
+        arrived("readyB")
+        for (i, who) in enumerate("ABBAABBABAAB")
+            i > 1 && arrived("pass" * string(i - 1))
+            if string(who) == role
+                GC.gc()
+                MPI.Barrier(COMM)
+                trial(1 / 8)
+                MPI.Barrier(COMM)
+                mark("pass" * string(i))
+            end
+        end
+        arrived("pass12")
+    elseif !isempty(ARGS)
+        error("use no arguments, cost, A directory or B directory")
     end
     MPI.Barrier(COMM)
 end

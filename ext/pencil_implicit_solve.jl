@@ -74,6 +74,22 @@ function _implicit_trial(f, st, phase)
     return value
 end
 
+# Every CIC anchor in the owned block or one cell below it has its
+# complete stencil within the owned block plus a one-cell halo. The
+# original order then suffices for both scatter and force interpolation.
+function _implicit_nearby(st, species)
+    g = st.g
+    owned = st._layout.by_rank[st._layout.rank]
+    for ps in species, p in eachindex(ps.weight)
+        node = _pencil_particle_anchor(ps, g, p)
+        for d in eachindex(node)
+            r = owned[d]
+            node[d] in r || node[d] == mod1(first(r) - 1, g.n[d]) || return false
+        end
+    end
+    return true
+end
+
 # A midpoint can be arbitrarily far from its opening cell. Temporarily give
 # each *private midpoint copy* a return address in place of its provenance.
 # The opening and endpoint rows retain their actual IDs and tags, which need
@@ -112,7 +128,6 @@ function _implicit_return_forces!(
         seen = falses(length(w.Ep[1]))
         packets = [Row[] for _ in st._layout.by_rank]
         for (s, ps) in enumerate(mid)
-            w.mobile[s] || continue
             for p in eachindex(ps.weight)
                 rank = Int(ps.tag[p])
                 row = (Int(ps.id[p]), map(a -> a[p], electric[s]), map(a -> a[p], magnetic[s]))
@@ -142,15 +157,24 @@ end
 
 function HPIC._implicit_pic_residual!(out, st::DistributedImplicitEMPIC{T}, z) where {T}
     w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
-    endpoint, midpoint = _implicit_trial(st, "trial orbits") do
+    endpoint, midpoint, moving, nearby = _implicit_trial(st, "trial orbits") do
         HPIC._implicit_em_unpack!(w, g, z)
-        _implicit_midpoint_routes!(st)
-        _implicit_pencils(g, w.endpoint), _implicit_pencils(g, w.midpoint)
+        # Fixed species contribute to the endpoint charge only.
+        moving = all(w.mobile) ? w.midpoint_species : w.midpoint_species[w.mobile]
+        nearby = _implicit_nearby(st, w.endpoint_species) && _implicit_nearby(st, moving)
+        _implicit_pencils(g, w.endpoint), _implicit_pencils(g, w.midpoint), moving, nearby
     end
-    # These migrations are private and never reorder an unknown of GMRES.
-    closing = _pencil_migrate(w.endpoint_species, g, st._layout, context)
+    # Even a single distant trial requires the same routing collectives
+    # on every rank. Never reorder a GMRES unknown or a published marker.
+    direct = HPIC._implicit_pic_all(st, nearby)
+    if direct
+        closing, mid = w.endpoint_species, moving
+    else
+        _implicit_midpoint_routes!(st)
+        closing = _pencil_migrate(w.endpoint_species, g, st._layout, context)
+        mid = _pencil_migrate(moving, g, st._layout, context)
+    end
     _pencil_deposit_charge!(endpoint.rho_np1, st, closing, context)
-    mid = _pencil_migrate(w.midpoint_species, g, st._layout, context)
     _pencil_deposit_moments!(
         endpoint.Jraw,
         mid,
@@ -191,8 +215,21 @@ function HPIC._implicit_pic_residual!(out, st::DistributedImplicitEMPIC{T}, z) w
     SpectralOperators.curl!(curlE, midpoint.E, g)
     SpectralOperators.curl!(curlB, midpoint.B, g)
     electric, magnetic = _pencil_gather((midpoint.E, midpoint.B), st, mid, context)
-    _implicit_return_forces!(st, mid, electric, magnetic)
+    direct || _implicit_return_forces!(st, mid, electric, magnetic)
     metrics = _implicit_trial(st, "coupled defects") do
+        if direct
+            offset = 1
+            for s in eachindex(mid)
+                n = length(mid[s].weight)
+                for c = 1:3
+                    copyto!(w.Ep[c], offset, electric[s][c], 1, n)
+                    copyto!(w.Bp[c], offset, magnetic[s][c], 1, n)
+                end
+                offset += n
+            end
+            offset == length(w.Ep[1]) + 1 ||
+                throw(ArgumentError("implicit force count differs"))
+        end
         HPIC._implicit_em_defects!(Returns(nothing), out, st, z)
     end
     return map(value -> HPIC._implicit_pic_max(st, value), metrics)

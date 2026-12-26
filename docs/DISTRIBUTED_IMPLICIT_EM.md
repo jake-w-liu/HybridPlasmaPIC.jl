@@ -216,3 +216,44 @@ small local trials provide a resource check only.
 Further qualification includes multi-node costs, wider convergence and
 noise sweeps, the other backend combinations of M034 and hosted checks
 on the integrated revision.
+
+## Keeping local Newton trials local
+
+Every rank checks the anchors of both the endpoint and mobile midpoint
+trials. An anchor in the owned slab or on the immediately preceding
+periodic cell can reach only the slab and its one-cell CIC halo.
+When every rank satisfies this condition, the solver deposits directly,
+gathers the force into the original order and avoids trial migration
+and force return. Otherwise all ranks route the trial as before. Only
+mobile rows participate in the midpoint current and force. Fixed charges
+still enter the endpoint density. The accepted endpoint always passes
+the usual ownership transfer.
+
+The [MPI tests](../test/mpi/pencil_implicit_empic.jl) include a neutral
+moving pair interleaved with stationary species, duplicate full-width
+IDs and tags, a periodic seam in the halo and a remote midpoint outside
+it. The focal suite passed on 2, 4 and 8 ranks. The reported rank-zero
+counts were 396, 364 and 364.
+
+For the charged wave above, all three amplitude errors, discrete errors
+and energy changes matched the selective-rounding implementation at
+`b32a07ae` on 2 and 4 ranks. Two-rank allocation fell from 46.27 to
+41.24 MB per step. The separate median timings were 106.01 and
+[104.98 ms](../benchmark/measurements/pencil_implicit_2026_12_26/local-2.txt).
+The [first four-rank run](../benchmark/measurements/pencil_implicit_2026_12_26/local-4.txt)
+was slower, 162.88 versus 53.58 ms. Its five repetitions ranged from
+125 to 418 ms as the machine's workload changed.
+
+A second measurement used two groups of four ranks, with one group
+waiting during the other group's measured steps. Run the driver above
+in two shells against the respective Julia projects. Replace `cost` with
+`A directory` and `B directory`, pointing both at the same new empty
+directory. After warmup the groups take turns in the order
+`ABBAABBABAAB`. The table gives medians over the six trials for each
+group. The result supports a reduction in allocation. The step timings
+overlap and setup and diagnostic costs increased.
+
+| Four ranks | Step ms | MB per step | Setup ms | Diagnostics ms | Peak GB |
+|---|---:|---:|---:|---:|---:|
+| [A, migrated trials](../benchmark/measurements/pencil_implicit_2026_12_26/paired-4a.txt) | 122.48 | 33.09 | 48.27 | 6.16 | 1.088 |
+| [B, local where possible](../benchmark/measurements/pencil_implicit_2026_12_26/paired-4b.txt) | 103.10 | 30.22 | 54.99 | 7.15 | 1.076 |

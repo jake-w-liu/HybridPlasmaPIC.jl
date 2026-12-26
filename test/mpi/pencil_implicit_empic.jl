@@ -362,3 +362,40 @@ end
         end
     end
 end
+
+@testset "Direct and routed midpoint forces with fixed rows between mobile species" begin
+    grid = distributed_fourier_grid(SIZE, Float64.(SIZE); process_grid = (RANKS, 1))
+    probe = distributed_implicit_empic(grid, ParticleSet{3,Float64}[]; OPTIONS...)
+    partition = first(probe._layout.by_rank)
+    axis = findfirst(r -> length(r) <= SIDE - 2, partition)
+    @test axis !== nothing
+    # On the opening owner, a CIC anchor at the preceding periodic
+    # node fits the halo. An anchor beyond its upper edge does not.
+    for (cross, half) in ((false, -1 / 4), (true, Float64(last(partition[axis])) + 1 / 4))
+        p = [ParticleSet{3,Float64}(Int(RANK == 0); q, m = 1) for q in (-1, 2, 1, -2)]
+        for (s, ps) in enumerate(p)
+            foreach(x -> fill!(x, 0.0), ps.x)
+            s in (1, 3) && fill!(ps.v[axis], 2half)
+            fill!(ps.id, typemax(UInt64))
+            fill!(ps.tag, typemax(UInt32))
+        end
+        st = distributed_implicit_empic(grid, p; OPTIONS..., mobile = [true, false, true, false])
+        init!(st, p)
+        @test EXT._implicit_nearby(st, p)
+        trial = deepcopy(p)
+        for s in (1, 3)
+            fill!(trial[s].x[axis], mod(half, SIDE))
+        end
+        @test MPI.Allreduce(Int(EXT._implicit_nearby(st, trial)), min, COMM) == Int(!cross)
+        step!(st, p, 1.0)
+        @test all(a -> all(iszero, parent(a)), fields(st.fields))
+        for (s, ps) in enumerate(p)
+            @test MPI.Allreduce(length(ps.id), +, COMM) == 1
+            speed = s in (1, 3) ? 2half : 0.0
+            @test all(==(mod(speed, SIDE)), ps.x[axis])
+            @test all(==(speed), ps.v[axis])
+            @test all(==(typemax(UInt64)), ps.id)
+            @test all(==(typemax(UInt32)), ps.tag)
+        end
+    end
+end
