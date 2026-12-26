@@ -86,4 +86,17 @@ Julia version, seed and resolution, then computes the same 69 limits
 in the original order. The [tool tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917126649/job/160515535622)
 compare all three output tables byte for byte. An analytic fixture with
 15 observations checks the signed means, standard errors and all 69
-decisions. Missing, unexpected and malformed observations are rejected.
+decisions. The [later tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51934330444/job/160570317569)
+also check missing and extra files, altered numeric types, nonpositive
+density, negative diagonal or electron pressure, zero pressure and
+signed shear stress.
+
+At `a34fc618`, each finished setting is read back before its file
+replaces an earlier observation. The job can retain those settings
+even when another setting fails. Assembly checks the entire set before
+clearing the previous report. Without `--artifact-dir` the seed jobs
+write to `artifacts/observations` in this case directory. Set
+`HPIC_PLANE_INPUT` to that directory for assembly. The default output
+is `artifacts/ensemble` in this case directory. When overriding it, use
+a dedicated directory. The single-case runner clears CSV and PDF files
+in its output directory.

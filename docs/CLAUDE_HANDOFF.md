@@ -8,8 +8,8 @@ unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
 the next step. Its first row lists the packages that passed every applicable
-gate. A zero implementation queue means the tracked scopes have source or
-campaign tools.
+gate for their stated domain. P14 still needs wider resident CUDA models.
+P18 still needs distributed and device implementations of coupled implicit EM.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
 actual production path. Reopen and implement anything missing, including
@@ -71,7 +71,7 @@ Fix any confirmed CI regression as soon as it appears.
 | P03, P35–P39 | Collision ownership on ranks and devices, reaction growth and IDs, thermal and stochastic source accuracy, RF, ray and radiation feedback, RNG replay and rollback across ranks and devices |
 | P04–P07, P32–P34 | Deposition cost, material impacts and sheaths, absorbers, inflow, subcycling, open Hall shock convergence, pressure, inertia, energy and boundary work through migration and restart |
 | P08–P15 | Active and inactive ranks, alternative layouts, halos and repartition, physical 2/4/8-rank runs, CUDA, Metal, multi-device and multi-node execution, failure recovery and scaling |
-| P16–P18 | Nonlinear residuals, preconditioner benefit at fixed error, dispersion, transport, walls, nonuniform metrics and threaded replay |
+| P16–P18 | Nonlinear residuals, preconditioner benefit at fixed error, dispersion, transport, walls, nonuniform metrics, threaded replay and M034 distributed and device execution |
 | P19–P24 | Curved geometry and equilibria, gyrokinetic transport and separatrices, adaptive interfaces, material and mesh work, multirate fields and particles, regrid and restart |
 | P25–P28 | Independent references, published profiles, normalization, uncertainty and whole-run costs at matched error |
 | P29–P31 | Species shapes, schedules, controller error estimates, source phases and boundary crossings through changed layouts and fresh-process replay |

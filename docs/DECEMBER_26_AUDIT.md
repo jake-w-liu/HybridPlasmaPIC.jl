@@ -1,7 +1,8 @@
 # December 26 audit of the 44 packages
 
 The starting commit was `28a97b35`. The [package chart](OPENCODE_PACKAGE_STATUS.md)
-retains earlier acceptances. This review tracks changes after that baseline.
+records the P19 shear and annulus acceptance and reopens P18 for distributed
+and device work. This review tracks changes after that baseline.
 The [support matrix](OPENCODE_SUPPORT_MATRIX.md) defines the F rows and
 the [handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package)
 defines G1–G10. Each result below belongs to the indicated revision. A trial
@@ -11,12 +12,12 @@ workflow can be green with a failed job, so use the individual job results.
 
 | Packages | Families | Physical check | State, failure and resource check | Evidence or pending work |
 | --- | --- | --- | --- | --- |
-| P00–P02 | All, F02 | Compare accepted scope and numerical limits with source | Branch, dependencies, CPU workspaces, compiler and allocations | [All 11 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51916347669) passed at `db3b6131`. Check each revision separately. |
+| P00–P02 | All, F02 | Compare accepted scope and numerical limits with source | Branch, dependencies, CPU workspaces, compiler and allocations | [All 11 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500) passed at `a34fc618`. Check each revision separately. |
 | P03, P08–P11, P39 | F28–F30 | Unequal beam scattering and signed momentum and energy in expectation | Empty peers, RNGs, migration and changed-layout continuation on 2, 4 and 8 ranks | [Beams and repartition](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#unequal-weight-statistics-on-actual-ranks) passed. Multi-node evidence is separate. |
 | P04–P07 | F04–F08, F05a | Exact terminal hits and the discretized current path | Empty storage, capture and return, v2 migration, 4→2→4 ranks | [Material wall comparisons](MATERIAL_YEE_PIC.md#measured-rank-changes-on-one-host) passed on one host. [Collector support, mixed-sign ties and zero contact budgets](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51904489153/job/160475343957) passed with bounds checking. Physical devices remain open. |
 | P12–P15 | F31–F33 | Resident field, particle and source paths | Device memory, transfers, migration and failure | The [virtual Apple GPU](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917791866/job/160517678239) passed 3,133 checks in six Metal files at `6d712901` on Julia 1.13.5 with Metal.jl 1.13.0. [CUDA host checks](NVIDIA_HANDOFF.md#what-counts-as-evidence) also passed. G8 needs physical devices. |
-| P16–P18 | F12–F14 | Implicit waves and independent residuals | Failed solve rollback, preconditioner cost, restart | [Both implicit solver suites](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51902249068/job/160468190419) passed 2,007 checks at `2f4e61bd`. See the [historical reader evidence](CHECKPOINT_MIGRATIONS.md). |
-| P19–P20 | F15–F16, F37 | Exact wall signs, energy, shape and field convergence | Contact budgets, restart, timing and growth of exact sums | [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 30 wave checks and all 19 rotating gas checks on separate revisions. [Paired wall costs](TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility) through `c4586d06` reproduced the saved values. Long-time balance for the solid torus is separate. |
+| P16–P18 | F12–F14 | Implicit waves and independent residuals | Failed solve rollback, preconditioner cost, restart | [Both implicit solver suites](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51902249068/job/160468190419) passed 2,007 checks at `2f4e61bd`. The [reader checks](CHECKPOINT_MIGRATIONS.md) and CPU solver results stand. P18 and M034 remain open for [distributed ownership and device execution](IMPLICIT_YEE_EM.md#package-gates). |
+| P19–P20 | F15–F16, F37 | Exact wall signs, energy, shape and field convergence | Contact budgets, restart, timing and growth of exact sums | [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 49 checks at `02a7ddb0`. [One, two and four threads](TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility) agreed on all saved values and the next step. Four threads ran the two warm steps 1.31 times as fast as one. [P19 passed](TOROIDAL_ANNULUS_HYBRID.md#package-gates). P20 still needs long-time balance, matched-error costs and backend qualification. |
 | P21–P22 | F17–F18 | Mirror times, radial excursions, finite-ring mode and entropy | Live edits, charge, regrid work and previous orbit on restore | [Orbits](TOROIDAL_GUIDING_CENTRE.md#cost-of-checking-accepted-orbits), [waves](SLAB_GYROKINETIC.md#finite-ring-electromagnetic-wave) and the [elapsed time and turn checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906016283/job/160480189407) passed. |
 | P23–P24 | F19–F22 | Maxwell energy, ion trial counts and projected temperature operator | Regrids before the first step, history, candidate arrays and restart | [Matched orbit error](ADAPTIVE_YEE_HYBRID_PIC.md#orbit-accuracy-and-cost) and [periodic conduction](ADAPTIVE_YEE_HYBRID_PIC.md#conductivity-of-a-periodic-temperature-wave) passed. Both mesh precisions reproduced spatial orders 1.930 and 1.982 and temporal orders 1.042 and 1.021. |
 | P25–P28 | F24, F25, F34 | Held-out profiles, normalization and wave reference | Freeze variants, retain failures, measure time and peak memory | [Cold waves](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves) met their targets on 32 cells. [Case 28](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886703439/job/160423383178) passed all 90 checks. [Case 32](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887761946/job/160437270462) passed all 79. Cases 42 and 46 missed published profile and refinement limits. |
@@ -45,6 +46,23 @@ annulus, coupled, shock, split or MPI timing paths. The review used
 source and test inspection. The [NVIDIA handoff](NVIDIA_HANDOFF.md)
 separates the host checks from device execution.
 
+A subsequent review of P19 found that a restart could accept an invalid
+clock, local pressure or divergence report on the sheared grid. The
+[sheared reader](../src/io/sheared_hybrid_checkpoint.jl) checks all three.
+On both mapped grids a restored electric field can differ from the
+recomputed field by one rounding unit near underflow. Both fields must
+now satisfy the range check. A fresh reading of the corrected paths
+found no further confirmed defect. The [full CI run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51923902590)
+includes the sheared and annulus restart tests.
+
+The Case 45 review followed the saved seed files back to their producers.
+The reader now rejects malformed inputs and impossible density or pressure.
+Assembly checks every input before clearing its own previous report.
+The [validation suite](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51934330444/job/160570317569)
+passed 7,973 checks at `a34fc618`. A fresh reading of the archive path
+and the 69 decisions found no further confirmed defect. The review did
+not simulate a hosted runner timing out during publication.
+
 ### Rereading the MPI measurements
 
 The old timing helper took the maximum of each column independently.
@@ -70,7 +88,7 @@ and 1.48 × 10⁻¹⁶ for [eight](https://github.com/jake-w-liu/HybridPlasmaPIC
 | G3 | The seeded tests below detected changes to kinetic energy, squared speed and momentum. The third run caught both newly tested faults. Three edits survived. |
 | G4 | [Case 49](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874557295/job/160387086568) passed all 64 measurements at `c5173975`. The [direct hybrid field update](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884351940/job/160410914632) at `0d9e4e88` agreed with the scalar reference to 1.3 × 10⁻¹⁴. Its unequal-step error at 1/4 was 0.927% with idealized mean collisions. The [seeded wave](../validation/48_collision_split_order/README.md#results) gave 0.936% and passed all ten hybrid checks. The joined kick missed the 1.5% limit. |
 | G5, G6 | New tests cover exhausted quotas, scratch isolation, recombination and ordered surviving primaries. Legacy records cannot disambiguate identical surviving rows. The [serial source tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581408) preceded the most recent checks. |
-| G7 | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51916347669) passed at `db3b6131`. The final revision needs its own run. |
+| G7 | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500) passed at `a34fc618`. The final revision needs its own run. |
 | G8 | [Four MPI ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875949113/job/160383814402) redistributed serially injected pairs with both ID policies. [Changed-layout tests](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#repartition-and-scaling-on-one-machine) cover seeded collisions on one host. Physical devices and multiple hosts remain unmeasured. |
 | G9 | See the paired measurements below and the [18 ES comparisons](IONIZING_ELECTROSTATIC.md#measured-step-and-restart-costs). The final independent review remains pending. |
 | G10 | The guides and support matrix distinguish admitted policies from measured results. Release qualification is open. |

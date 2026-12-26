@@ -44,7 +44,7 @@ in its artifact name. A standalone run does not require a registered runner.
 
 | Check | What it establishes |
 | --- | --- |
-| [Host checks](../test/device/cuda_host.jl) and [three-rank restore](../test/device/cuda_host_repartition.jl) | Extension loading, admission of the six reference trajectories on the CPU, cuFFT handle checks, saved-state compatibility and redistribution up to resident allocation. At `282f5d05` each host job passed 2,474 assertions on [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915634966/job/160510795483) and [6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915634966/job/160510795437). |
+| [Host checks](../test/device/cuda_host.jl) and [three-rank restore](../test/device/cuda_host_repartition.jl) | Extension loading, admission of the six reference trajectories on the CPU, cuFFT handle checks, saved-state compatibility and redistribution up to resident allocation. At `a34fc618` each host job passed 2,474 assertions on [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500/job/160576789055) and [6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500/job/160576789354). |
 | [Hybrid device tests](../test/device/cuda_hybrid.jl) | Require working CUDA and cuFFT, print device information, disable scalar indexing and compare resident hybrid steps, restart, rejection and CAM-CL behavior with the stated controls. These need a physical run. |
 | [Multi-GPU electrostatics](CUDA_MPI_ELECTROSTATIC.md) | Requires distinct physical GPU parents for ranks on the same host. The three-rank host test supplies no evidence about device transport. Check rebalance and changed-layout continuation on actual devices. |
 
@@ -58,6 +58,20 @@ marker count, seed and reference error with each result. Measure setup,
 warm steps, diagnostics, saving, loading, peak memory and transfers at
 matched accuracy. Repeat on multiple GPUs and nodes where required.
 Physical Metal qualification still needs Apple hardware.
+
+## Implementation work after the first device runs
+
+The [periodic CUDA hybrid](CUDA_HYBRID.md) currently uses D1 Float64
+particles with CIC or TSC. After P13 qualifies those paths, P14 still
+needs two and three spatial dimensions, Float32 and additional particle
+shapes. Record separate trajectory, convergence, restart and transfer
+measurements for each extension.
+
+The [coupled implicit Maxwell solver](IMPLICIT_YEE_EM.md#package-gates)
+has CPU results. P18 and M034 require domain ownership and device
+execution once the corresponding explicit operators qualify. The
+[CUDA electrostatic solver](CUDA_IMPLICIT_ELECTROSTATIC.md) solves a
+different system and has its own acceptance checks.
 
 Keep the [package status](OPENCODE_PACKAGE_STATUS.md) and
 [scientific limits](DECEMBER_26_AUDIT.md) with the checkout.

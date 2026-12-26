@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 16 complete and 40 open**. The 39
-checked or complete rows represent 49.4% of the unweighted checklist.
+The checklist has **23 legacy checked, 15 complete and 41 open**. The 38
+checked or complete rows represent 48.1% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -29,6 +29,15 @@ Related documents:
 A row changes status only with exact-source executable, scientific or resource
 evidence. Missing evidence keeps the row open. N/A needs a physical or model
 justification and cannot excuse a promised implementation that is missing.
+
+The December 26 review reopened M034. The [CPU results](IMPLICIT_YEE_EM.md#package-gates)
+cover the coupled Maxwell equations. The [original milestone](../handoff/2026-11-09/ROADMAP_CROSSWALK.json#L717)
+also calls for domain ownership and device execution once the explicit
+operators qualify. M035 and M036 retain their original P19 mapping.
+The [annulus](TOROIDAL_ANNULUS_HYBRID.md#package-gates) has a positive
+inner radius. The separate [solid-axis model](TOROIDAL_SOLID_POISSON.md#live-ion-hall-hybrid-pic)
+uses `ToroidalSolidGrid`. Neither result establishes all the requested
+operators and evolution on [`ToroidalGrid`](../src/meshes/curvilinear_mesh.jl).
 
 ## Capability areas
 
@@ -87,7 +96,7 @@ justification and cannot excuse a promised implementation that is missing.
 | [M031](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L601) | complete | 005 | 005A: audit implicit-labelled paths, including the frozen-moment CN shock solve. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
 | [M032](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L609) | complete | 005 | 005B: implicit residuals, tolerances, bounded Newton/GMRES budgets and private candidates. | [P16](OPENCODE_IMPLEMENTATION_HANDOFF.md#p16) |
 | [M033](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L616) | complete | 005 | 005C: coupled implicit hybrid for periodic isothermal CPU collections. | [P17](OPENCODE_IMPLEMENTATION_HANDOFF.md#p17) |
-| [M034](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L635) | complete | 005 | 005D: implicit EM with its own Maxwell/charge-current equations; broader geometry. | [P18](OPENCODE_IMPLEMENTATION_HANDOFF.md#p18) |
+| [M034](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L635) | open | 005 | 005D: coupled implicit Maxwell and charge-current equations, compatible boundaries, domain ownership and device execution. | [P18](OPENCODE_IMPLEMENTATION_HANDOFF.md#p18) |
 | [M035](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L682) | open | 006A | 006A: curvilinear coordinates, Jacobian-weighted densities, regularity and compatible field solve. | [P19](OPENCODE_IMPLEMENTATION_HANDOFF.md#p19) |
 | [M036](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L686) | open | 006A | 006A: geometry-aware deposit/gather with a discrete work identity on `ToroidalGrid`. | [P19](OPENCODE_IMPLEMENTATION_HANDOFF.md#p19) |
 | [M037](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L689) | open | 006A | 006A: equilibrium loading, boundaries, restart and volume-weighted diagnostics; then ranks/devices. | [P20](OPENCODE_IMPLEMENTATION_HANDOFF.md#p20) |

@@ -68,7 +68,29 @@ the gas to about 0.3%.
 
 ## Results
 
-The case has not passed yet. The [first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406445184) had three nodes along the torus for the
+All 49 checks passed at `02a7ddb0` with the original limits.
+The [ring](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/job/160532198574),
+[circle](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/job/160532198351)
+and [shaped section](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/job/160532198514)
+each passed ten checks. The runner at `fed3bb58` used the same solver
+and validation checkout as the [19 gas checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887640432/job/160433856486).
+All four artifacts contain identical Julia 1.13.5 manifests. The
+[49 distinct metrics](run_02a7ddb0/checks.tsv) and [19 timed runs](run_02a7ddb0/runs.tsv)
+retain the original values, in the order ring, circle, shaped and gas.
+Only the separators and repeated headers changed. The gas row has
+`NaN` in the three wave columns. Its bin and field errors are in the
+checks table.
+
+| Hosted artifact | SHA-256 of the archive reported by GitHub |
+| --- | --- |
+| [Ring](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/artifacts/17902658641) | `7ff78f917fc1ab02b7cb354369f3b3bb1c8abf5233254e7381dcbcda48344075` |
+| [Circle](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/artifacts/17903719676) | `3de7dfa4abfec504fc1a6728e164faf9dcf2f0f3b7cbc0217cdbd758f459e232` |
+| [Shaped](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030/artifacts/17905702634) | `61e243ad6c67b05dc459bb33afa84217780fecc54fed5bf694e2e9f7aed58163` |
+| [Gas](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887640432/artifacts/17901921345) | `8ecb60d31eb43deb2646d25080d40617e5fb16ffda7bc7d57aa58c660f22aeeb` |
+
+### Earlier runs and changes in cost
+
+The [first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406445184) had three nodes along the torus for the
 ring and no mesh above 25×37×25 for the other waves. It ran out of memory after eight of its runs.
 
 - The ring was wrong by 98%. The model interpolates the Cartesian components of the velocity and of

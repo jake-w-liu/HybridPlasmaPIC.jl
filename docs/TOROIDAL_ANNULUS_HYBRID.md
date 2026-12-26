@@ -10,10 +10,11 @@ finite pressure reservoirs there. Ions can be rejected at the walls (default) or
 reflected by specular, normal-restitution or diffuse thermal walls (optionally
 rotating), with an independent law on each face.
 
-Axis-inclusive Hall evolution, closed electron thermal walls, boundary-qualified
-equilibria, general mesh import and distributed or device execution remain
-open. The scalar Poisson model provides a separate axisymmetric solid-axis
-path. [Solid-axis electrostatics](TOROIDAL_SOLID_POISSON.md)
+The annulus excludes the magnetic axis. A separate solid mesh supports
+[electrostatics](TOROIDAL_SOLID_POISSON.md), [axisymmetric Hall induction](TOROIDAL_SOLID_POISSON.md#axisymmetric-hall-induction)
+and [live-ion Hall evolution](TOROIDAL_SOLID_POISSON.md#live-ion-hall-hybrid-pic).
+Closed electron thermal walls, boundary-qualified equilibria, general mesh
+import and distributed or device execution remain open for the annulus.
 
 ## Setup and synchronous phase
 
@@ -785,8 +786,9 @@ The [manufactured campaign](#manufactured-annulus-geometry-and-face-work)
 provides metric and volume references for shifted and triangular geometry.
 [Case 44](../validation/44_toroidal_annulus_walls/README.md) compares waves between the
 walls and a rotating gas with separate solutions.
-Projection across both surfaces and material/RF restart checks remain open in both
-precisions.
+The P19 results below cover the conducting walls and rotating gas.
+Projection across both surfaces and restart with material walls and RF
+heating together remain open in both precisions.
 
 Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [loaders and magnetic seed](../src/initial_conditions/toroidal_annulus_hybrid.jl),
@@ -865,10 +867,10 @@ process. Imported equilibria and further geometry belong to P20.
 | G1 model | pass | Maps, metric, equations, walls, reservoirs, precision and limits are in the two guides. |
 | G2 architecture | pass | One set of operators and one step serve all sections, walls and sources of the annulus. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406516859) in the operators, reservoirs and the model with the present walls: 54 of 60 noticed. An [earlier run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51378408462) noticed 54 of 60 in the sheared model. The others repeat a check, skip a zero, widen a tolerance that the test brackets, or belong to other tests. |
-| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 30 wave checks for the ring, circle and shaped section. The gas passed all 19 checks at `02a7ddb0`. A combined result requires the wave checks at the same revision. |
+| G4 independent result | pass | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 49 checks at `02a7ddb0`, including [30 wave checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51922297030) and [19 rotating gas checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887640432). |
 | G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
-| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51923902590) passed all 11 jobs at `10d993ca`, including the [sheared restart checks](SHEARED_PERIODIC_HYBRID.md#tests). |
+| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51936386500) passed all 11 jobs at `a34fc618`, including the [sheared restart checks](SHEARED_PERIODIC_HYBRID.md#tests). |
 | G8 backends | pass | [One, two and four threads](#rotating-wall-cost-and-reproducibility) reproduced the wall history and continued step. The sheared model is serial. GPU and distributed toroidal work belongs to P20. |
 | G9 resources and review | pass | The [annulus benchmark](../benchmark/annulus_step.jl) uses the default `:reject` particle boundary. A step takes [12 µs per ion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406510165) in a circular section and 21 µs in a shaped one, and allocates 6 to 7 kB per ion. The [gas benchmark](../benchmark/annulus_gas.jl) measures rotating thermal walls separately. A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) tells how the annulus reached this cost. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
