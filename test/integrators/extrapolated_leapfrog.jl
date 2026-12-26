@@ -200,6 +200,14 @@ end
     for (name, cases) in pairs((; conducting, field_aligned, limited, faces, gyrotropic))
         check_damage(stepped(name), cases...)
     end
+    # Keep the last RK balance but make its opening pressure energy zero.
+    st, ions = stepped(:gyrotropic)
+    step!(st, ions, 1 / 16)
+    report = gyrotropic_electron_diagnostics(st)
+    change = energy(report.internal_energy, :last, :pressure_energy_change)
+    defect = report.internal_energy - report.history.last.pressure_rate_work
+    altered = change ∘ energy(defect, :last, :rk_defect)
+    check_damage((st, ions), "positive preceding pressure energy" => altered)
     # Two maps in the first step and four in the second. Even if the latest
     # and cumulative records each look valid, their difference must account
     # for the first step, including its two positive entropy changes.

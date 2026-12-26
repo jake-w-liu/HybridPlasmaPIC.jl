@@ -453,9 +453,11 @@ function _validate_gyrotropic_history(history, perp, parallel, g, step)
             ) &&
             throw(ArgumentError("first gyrotropic pressure step must match cumulative history"))
     end
-    _gyrotropic_energy(perp, parallel, g) ==
-    history.initial_energy + history.cumulative.pressure_energy_change ||
+    energy = _gyrotropic_energy(perp, parallel, g)
+    energy == history.initial_energy + history.cumulative.pressure_energy_change ||
         throw(ArgumentError("stored gyrotropic pressures disagree with their energy history"))
+    energy > history.last.pressure_energy_change ||
+        throw(ArgumentError("gyrotropic history requires positive preceding pressure energy"))
     return nothing
 end
 
