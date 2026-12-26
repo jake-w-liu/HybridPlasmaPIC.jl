@@ -6,6 +6,7 @@
 # Append extended to both invocations to also check the evolving pressure
 # and charge-weighted drag schemas, including their stored histories.
 # Use heat for the isotropic and tensor spectral conduction schemas only.
+# Use limited for the harmonic and Spitzer spectral conduction schemas.
 using HybridPlasmaPIC
 using Serialization: serialize, deserialize
 import CUDA
@@ -45,7 +46,7 @@ function solver(n, T, shape, family; empty = false)
         device(zeros(T, n)),
         device([T(cospi(2 * (I[1] - 1) / n[1]) / 32) for I in CartesianIndices(n)]),
     )
-    if family in (:adiabatic, :isotropic, :tensor)
+    if family in (:adiabatic, :isotropic, :tensor, :limited, :spitzer, :aligned, :aligned_spitzer)
         closure = if family == :isotropic
             ConductingElectrons(T(5 / 3); κ = T(1 / 16))
         elseif family == :tensor
@@ -53,6 +54,32 @@ function solver(n, T, shape, family; empty = false)
                 T(5 / 3);
                 κ_parallel = T(1 / 8),
                 κ_perpendicular = T(1 / 64),
+            )
+        elseif family in (:limited, :spitzer)
+            FluxLimitedConductingElectrons{T}(
+                T(5 / 3);
+                kappa = T(1 / 8),
+                electron_mass = T(1 / 2),
+                alpha = T(1 / 16),
+                conductivity = family === :limited ? :constant : :spitzer,
+                reference_temperature = T(1 / 4),
+            )
+        elseif family === :aligned
+            FieldAlignedFluxLimitedConductingElectrons{T}(
+                T(5 / 3);
+                κ_parallel = T(1 / 8),
+                κ_perpendicular = T(1 / 64),
+                electron_mass = T(1 / 2),
+                alpha = T(1 / 16),
+            )
+        elseif family === :aligned_spitzer
+            FieldAlignedSpitzerConductingElectrons{T}(
+                T(5 / 3);
+                κ_parallel = T(1 / 8),
+                κ_perpendicular = T(1 / 64),
+                electron_mass = T(1 / 2),
+                alpha = T(1 / 16),
+                reference_temperature = T(1 / 4),
             )
         else
             EvolvingElectrons(T(5 / 3))
@@ -153,9 +180,11 @@ function continuation(mode, dir, n, T, shape, family = :isothermal; first_step =
     end
 end
 
-(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat"))) &&
-    first(ARGS) in ("write", "read") ||
-    error("expected write|read, directory and optional extended, heat or historical")
+(
+    length(ARGS) == 2 ||
+    (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat", "limited"))
+) && first(ARGS) in ("write", "read") ||
+    error("expected write|read, directory and optional extended, heat, limited or historical")
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
@@ -173,8 +202,11 @@ if length(ARGS) == 3 && last(ARGS) == "historical"
 end
 for (n, T, shape) in
     (((32,), Float64, CIC()), ((8, 7), Float32, PCS()), ((5, 4, 3), Float64, TSC()))
-    if length(ARGS) == 3 && last(ARGS) == "heat"
-        for family in (:isotropic, :tensor)
+    if length(ARGS) == 3 && last(ARGS) in ("heat", "limited")
+        families =
+            last(ARGS) == "heat" ? (:isotropic, :tensor) :
+            (:limited, :spitzer, :aligned, :aligned_spitzer)
+        for family in families
             continuation(mode, directory, n, T, length(n) == 1 ? PCS() : shape, family)
         end
         continue

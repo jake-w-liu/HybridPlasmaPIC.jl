@@ -4,6 +4,7 @@ const _CXReal = Union{Float32,Float64}
 const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
 const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
 const _CXModel = Union{
+    _CH.HybridModel{<:_CH._FluxLimitedTransportClosure},
     _CH.HybridModel{_CH.ConductingElectrons{Float32}},
     _CH.HybridModel{_CH.ConductingElectrons{Float64}},
     _CH.HybridModel{_CH.FieldAlignedConductingElectrons{Float32}},
@@ -144,9 +145,17 @@ function _cx_law(c)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
-_cx_schema(c) =
-    _cx_live(c) ? (_cx_conducting(c) ? (c.adiabatic.policy === :isotropic_spectral ? 8 : 9) : 7) :
-    (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
+function _cx_schema(c)
+    if _cx_live(c)
+        _cx_conducting(c) || return 7
+        law = c.adiabatic
+        if _cx_limited(law)
+            return 10 + 2 * (law.policy === :field_aligned_harmonic_spectral) + law.spitzer
+        end
+        return law.policy === :isotropic_spectral ? 8 : 9
+    end
+    return (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
+end
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))

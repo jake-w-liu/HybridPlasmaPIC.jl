@@ -1,0 +1,44 @@
+Test Summary:                                | Pass  Total   Time
+Cartesian spectral heat (5, 4) Float32 PCS() |  112    112  52.2s
+Test Summary:                                   | Pass  Total   Time
+Cartesian spectral heat (4, 3, 5) Float64 CIC() |  112    112  45.1s
+Test Summary:                              | Pass  Total   Time
+Cartesian spectral heat (8,) Float64 TSC() |  112    112  27.2s
+Test Summary:                              | Pass  Total   Time
+Cartesian spectral heat (7,) Float32 NGP() |  112    112  27.3s
+Test Summary:                                | Pass  Total   Time
+Cartesian spectral heat (4, 5) Float64 TSC() |  112    112  33.7s
+Test Summary:                                   | Pass  Total   Time
+Cartesian spectral heat (4, 3, 5) Float32 PCS() |  112    112  35.4s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 2 Float32 |   22     22  5.3s
+Test Summary:                            | Pass  Total  Time
+Independent mixed Nyquist heat 3 Float64 |   22     22  4.6s
+Test Summary:                                                | Pass  Total  Time
+Conductive temperature differences at grid precision Float32 |    6      6  1.5s
+Test Summary:                                                | Pass  Total  Time
+Conductive temperature differences at grid precision Float64 |    6      6  1.6s
+Test Summary:                                 | Pass  Total   Time
+Cartesian harmonic heat (8,) Float64 TSC() 10 |  112    112  13.7s
+Test Summary:                                   | Pass  Total   Time
+Cartesian harmonic heat (4, 5) Float32 PCS() 11 |  112    112  15.0s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (5, 4, 3) Float64 CIC() 12 |  112    112  13.3s
+Test Summary:                                 | Pass  Total  Time
+Cartesian harmonic heat (7,) Float32 NGP() 13 |  112    112  9.9s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (5, 4, 3) Float32 CIC() 10 |  112    112  14.3s
+Test Summary:                                 | Pass  Total  Time
+Cartesian harmonic heat (5,) Float64 PCS() 11 |  112    112  9.9s
+Test Summary:                                   | Pass  Total   Time
+Cartesian harmonic heat (4, 5) Float32 TSC() 12 |  112    112  11.3s
+Test Summary:                                      | Pass  Total   Time
+Cartesian harmonic heat (4, 5, 3) Float64 NGP() 13 |  112    112  10.8s
+Test Summary:                                         | Pass  Total  Time
+Out-of-plane fluxes and a shared harmonic cap Float32 |   24     24  4.9s
+Test Summary:                                         | Pass  Total  Time
+Out-of-plane fluxes and a shared harmonic cap Float64 |   24     24  4.7s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float32 |   56     56  1.0s
+Test Summary:                           | Pass  Total  Time
+Cartesian conductivity contrast Float64 |   56     56  0.4s

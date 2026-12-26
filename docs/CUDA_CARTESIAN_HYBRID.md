@@ -94,8 +94,14 @@ K = κ⊥ I + (κ∥ − κ⊥) B Bᵀ / |B|².
 Use all three magnetic components even when only one or two spatial
 derivatives are active. Unequal coefficients require a nonzero direction
 at every node, including the seed and RK trials. They also require a
-nonzero direction at the completed endpoint. Normalize by the largest
-component before computing the dyad. The diagonal uses a convex average.
+nonzero direction at the completed endpoint. Scale the field by
+the leading power of two of its largest component. The Nyquist diagonal
+uses a convex average. For ordinary modes, start with the weaker isotropic
+response and project the contrast with a dot or double cross product.
+Separate product residuals in an expansion of at most six Float64 terms
+preserve small components through cancellation. The projection rejects a
+nonzero dot product term below 2⁻⁹⁶⁸ to keep its low bits within Float64
+range.
 The vector of odd derivatives sees the whole tensor. Each imaginary
 even-axis Nyquist channel sees only its corresponding diagonal. Equal
 coefficients use the full second derivative, including the Nyquist
@@ -151,6 +157,89 @@ Use `write DIRECTORY heat` and `read DIRECTORY heat` with the
 and archived restores across these two runtimes matched the saved state
 apart from reader provenance. The largest absolute physical difference
 after the next step was 4.45 × 10⁻¹⁶ rounded up.
+
+## Harmonic heat flux
+
+For ideal Ohm and evolving scalar pressure, choose
+`FluxLimitedConductingElectrons` with `conductivity = :constant` or
+`:spitzer`, `FieldAlignedFluxLimitedConductingElectrons` or
+`FieldAlignedSpitzerConductingElectrons`. These use Cartesian schemas
+10 through 13 respectively. Set `pe` to the pressure on the device.
+The reference coefficients are scalars and must also have a supported
+grid representation. The law evaluates the original coefficients in
+Float64, including on a Float32 grid. Both conductivities zero turn off
+conduction. An all-cold grid has zero heat flux. The spectral method
+rejects mixed cold and warm cells with active conduction.
+
+Write Θ = p/n and let D be the vector of odd derivatives and N the
+separate even-axis Nyquist channels. The temperature multiplier σ is
+one for constant conductivity or (Θ/Θref)^(5/2) for Spitzer transport.
+With the same reference tensor K as above, form
+
+```text
+G = (K DΘ, diag(K) NΘ)
+q_sat = α p sqrt(Θ / m_e)
+F = σ G / (1 + σ |G| / q_sat)
+pressure rate = (γ − 1) [sum(D_d F_odd,d) − sum(N_d F_even,d)].
+```
+
+The physical flux points down the gradient. F here has the sign
+appropriate for the positive divergence in the pressure equation.
+Even in D1 and D2, all three ordinary components enter the common cap.
+The projected source has its mean removed. A native range check and
+a second norm check after rounding guard the cap. The denominator uses
+a cap reduced by 32 Float64 epsilons and two grid epsilons. Unresolved
+nonzero products and a negative or unresolved net projected entropy
+source reject the trial. The entropy check uses the centered reciprocal
+temperature with a fused numerator and compares the net to 64 Float64
+epsilons times the sum of absolute terms.
+
+For Spitzer transport each of the four RK stages must pass the
+unattenuated diffusion test above with the rate multiplied by
+(nextfloat(max Θ)/Θref)^(5/2). The host compares integer powers of
+the scalar extrema and rate after squaring the positive inequality.
+The grid and orbit data stay on the device. The public restart retains
+the opening state and repeats the interval, with the same work-ledger
+scope as schemas 8 and 9.
+
+The [physical checks](../test/device/cuda_cartesian.jl) passed 1,784
+assertions on each of CUDA.jl 6.4.1 and 6.6.0 with scalar indexing
+disabled. This total includes the earlier 728 spectral checks, 944
+limited checks and 112 contrast checks. Directly supplied slopes
+separate the projection from Fourier differentiation. In particular
+B = (1,1,0) and g = (1,−1,0) must retain the weak transverse flux when
+κ∥ / κ⊥ = 2⁵⁵. A three-term dot at contrast 2¹¹¹ also requires retaining
+a term smaller than the spacing of a product residual. The tests use
+256-bit reference arithmetic, both axis orders and both flux laws.
+They make no accuracy claim for a gradient already lost in the FFT.
+
+The [independent reference](../benchmark/cuda_harmonic_conduction.jl)
+passed 202 checks per runtime. With B = (1,2,2), n = 1, p = 1 + cos(x)/4,
+κ∥ = 1/8, κ⊥ = 1/64, α = 1/32 and unit electron mass, differentiating
+the continuum capped flux gives RMS orders 1.5000–1.5118 over 32–512
+nodes for the two mobilities. The absolute value of the slope has a
+corner at each extremum. With eight nodes and frozen density, orders
+for one, two, four and eight RK4 substeps were 4.009–4.068 against
+1,024 independent dense substeps. The 512-step control differed by
+less than 10⁻¹³.
+
+An initial comparison incorrectly kept the ions at rest in a complete
+coupled step. This failed nine checks and produced a pressure error of
+1.86 × 10⁻⁴. Priming, the first Boris kick and compression give a real
+pressure change of about −7.48 × 10⁻⁵ for the constant case. The dense
+coupled comparison now includes those terms, both Hall curls and the
+evolving direction. It keeps the separate frozen-stage tests and the
+original error limits.
+
+Use `write DIRECTORY limited` in CUDA.jl 6.4.1 and
+`read DIRECTORY limited` in 6.6.0 with the
+[restart driver](../benchmark/cuda_hybrid_restart.jl).
+All 24 raw and archived restores across three grids and four laws
+passed after changing particle counts. The largest absolute difference
+one step later was below 4.45 × 10⁻¹⁶. The new projection also passed
+the twelve earlier schema 8 and 9 histories. See the
+[measurements](../benchmark/measurements/cuda_harmonic_heat_2026_12_27/README.md)
+for synchronized costs and transfer counts.
 
 ## Resistive induction and ion recoil
 

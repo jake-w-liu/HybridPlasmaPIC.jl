@@ -70,7 +70,15 @@ function cartesian_case(
     end
     dt = T(1 / 128)
     drag = mixture ? (; species_drag = :charge_weighted) : (;)
-    live = closure isa Union{EvolvingElectrons,ConductingElectrons,FieldAlignedConductingElectrons}
+    live =
+        closure isa Union{
+            EvolvingElectrons,
+            ConductingElectrons,
+            FieldAlignedConductingElectrons,
+            FluxLimitedConductingElectrons,
+            FieldAlignedFluxLimitedConductingElectrons,
+            FieldAlignedSpitzerConductingElectrons,
+        }
     pe =
         [T(1 / 4 + sum(sinpi(2 * (I[d] - 1) / n[d]) for d = 1:D) / 64) for I in CartesianIndices(n)]
     pressure_input = live ? (; pe = resident(pe)) : (;)
@@ -131,8 +139,20 @@ function cartesian_case(
             @test abs(p - expected) <= 3eps(expected)
         end
     elseif live
-        @test saved.schema ===
-              (closure isa EvolvingElectrons ? 7 : closure isa ConductingElectrons ? 8 : 9)
+        expected_schema = if closure isa EvolvingElectrons
+            7
+        elseif closure isa ConductingElectrons
+            8
+        elseif closure isa FieldAlignedConductingElectrons
+            9
+        elseif closure isa FluxLimitedConductingElectrons
+            closure.conductivity === :constant ? 10 : 11
+        elseif closure isa FieldAlignedFluxLimitedConductingElectrons
+            12
+        else
+            13
+        end
+        @test saved.schema === expected_schema
         @test saved.configuration.adiabatic.gamma === closure.γ
         @test minimum(saved.fields.pe) > 0 && saved.fields.pe != pe
         exact =
@@ -943,5 +963,201 @@ end
         @test isapprox(Array(h), T[expected, -expected]; rtol = 8eps(T), atol = 0)
         @test cu._cx_heat!(st, h, resident(2 .* n), resident(n), st.fields.B)
         @test all(iszero, Array(h))
+    end
+end
+
+@testset "Cartesian harmonic heat $n $T $shape $policy" for (n, T, shape, policy) in (
+    ((8,), Float64, TSC(), 10),
+    ((4, 5), Float32, PCS(), 11),
+    ((5, 4, 3), Float64, CIC(), 12),
+    ((7,), Float32, NGP(), 13),
+    ((5, 4, 3), Float32, CIC(), 10),
+    ((5,), Float64, PCS(), 11),
+    ((4, 5), Float32, TSC(), 12),
+    ((4, 5, 3), Float64, NGP(), 13),
+)
+    common = (; electron_mass = T(1 / 2), alpha = T(1 / 16))
+    closure = if policy in (10, 11)
+        FluxLimitedConductingElectrons{T}(
+            T(5 / 3);
+            common...,
+            kappa = T(1 / 8),
+            conductivity = policy == 10 ? :constant : :spitzer,
+            reference_temperature = T(1 / 4),
+        )
+    elseif policy == 12
+        FieldAlignedFluxLimitedConductingElectrons{T}(
+            T(5 / 3);
+            common...,
+            κ_parallel = T(1 / 8),
+            κ_perpendicular = T(1 / 64),
+        )
+    else
+        FieldAlignedSpitzerConductingElectrons{T}(
+            T(5 / 3);
+            common...,
+            κ_parallel = T(1 / 8),
+            κ_perpendicular = T(1 / 64),
+            reference_temperature = T(1 / 4),
+        )
+    end
+    cartesian_case(n, T, shape; NB = 2, closure)
+end
+
+# A fixed-density plasma with a tilted field, one ordinary wave and a
+# Nyquist wave. Evaluate the D and N matrices from real trigonometric sums
+# without FFTs. The y and z fluxes contribute to saturation even in D1.
+@testset "Out-of-plane fluxes and a shared harmonic cap $T" for T in (Float32, Float64)
+    cu = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    n = 8
+    h = T(1 / 8)
+    ion = ParticleSet{1,T}(n; m = T(1024))
+    ion.x[1] .= 0:(n-1)
+    fill!(ion.weight, one(T))
+    p = T[1 + cospi(2i / n) / 4 + (-1)^i / 16 for i = 0:n-1]
+    b = map(x -> fill(T(x), n), (1, 2, 2))
+    D = [-2sum((2π * j / n) * sinpi(2j * (i - k) / n) for j = 1:3) / n for i = 1:n, k = 1:n]
+    N = [π * (-1)^(i - k) / n for i = 1:n, k = 1:n]
+    function reference(a; transverse = true, nyquist = true, spitzer = true)
+        ordinary = D * a
+        even = N * a
+        scale = spitzer ? a .^ 2.5 : ones(n)
+        x = (1 / 2 + 8 / 16) / 9
+        y = (1 / 2 - 1 / 16) * 2 / 9
+        full = sqrt.((x^2 + 2transverse * y^2) .* ordinary .^ 2 .+ nyquist * x^2 .* even .^ 2)
+        cap = a .^ 1.5 ./ 64
+        gain = scale ./ (1 .+ scale .* full ./ cap)
+        @test all(gain .* full .<= cap)
+        return D * (x .* gain .* ordinary) - N * (x .* gain .* even)
+    end
+    closure = FieldAlignedSpitzerConductingElectrons{T}(
+        2;
+        κ_parallel = 1 / 2,
+        κ_perpendicular = 1 / 16,
+        reference_temperature = 1,
+        electron_mass = 1,
+        alpha = 1 / 64,
+    )
+    make(initial = p, law = closure, B = b) = cuda_hybrid_stepper(
+        (n,),
+        (T(n),),
+        HybridModel(law),
+        resident(ion);
+        dt = h,
+        shape = NGP(),
+        pe = resident(initial),
+        B = map(resident, B),
+    )
+    u = Float64.(p)
+    k1 = reference(u)
+    k2 = reference(u + (h / 2) * k1)
+    k3 = reference(u + (h / 2) * k2)
+    k4 = reference(u + h * k3)
+    exact = u + (h / 6) * (k1 + 2k2 + 2k3 + k4)
+    for wrong in (
+        reference(u; transverse = false),
+        reference(u; nyquist = false),
+        reference(u; spitzer = false),
+    )
+        @test maximum(abs, k1 - wrong) > 1e-4
+    end
+    st = init!(make())
+    before = cuda_hybrid_host_snapshot(st)
+    cu._ch_scope(st) do
+        rate = st.work.adiabatic.rates[1]
+        density = resident(ones(T, n))
+        @test cu._cx_heat!(st, rate, resident(p), density, st.fields.B)
+        actual = Array(rate)
+        @test maximum(abs, actual - k1) < 64eps(T)
+        @test sum(actual ./ p) > 0
+        @test abs(sum(actual)) < 8eps(T)
+        @test_throws "projected conductive entropy" cu._cx_entropy(
+            resident(-actual),
+            resident(p),
+            density,
+            1.0,
+        )
+        f = st.candidate
+        cu._cx_evolve_pressure!(st, f.B, f.pe, st.fields.opening, h)
+        @test maximum(abs, Array(f.pe) - exact) < 64eps(T)
+    end
+    @test_throws "Spitzer heat exceeds" step!(st; dt = T(2))
+    @test isequal(before, cuda_hybrid_host_snapshot(st))
+    @test step!(st) === st
+    cold = zeros(T, n)
+    @test all(iszero, cuda_hybrid_host_snapshot(step!(init!(make(cold)))).fields.pe)
+    mixed = copy(p)
+    mixed[1] = zero(T)
+    frozen = init!(make(mixed))
+    start = cuda_hybrid_host_snapshot(frozen)
+    @test_throws "requires positive temperature" step!(frozen)
+    @test isequal(start, cuda_hybrid_host_snapshot(frozen))
+    zeroB = map(zero, b)
+    @test_throws "nonzero magnetic direction" make(cold, closure, zeroB)
+    off = FieldAlignedFluxLimitedConductingElectrons{T}(2; κ_parallel = 0, electron_mass = 1)
+    @test all(isfinite, cuda_hybrid_host_snapshot(step!(init!(make(mixed, off, zeroB)))).fields.pe)
+end
+
+# Diagonal and off-diagonal terms rounded separately can erase the
+# entire weaker response. Supply the slopes directly to isolate this
+# effect from the conditioning of the Fourier gradient.
+@testset "Cartesian conductivity contrast $T" for T in (Float32, Float64)
+    cu = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    strong = T(2)^55
+    # A term below even the spacing of a product residual can become
+    # the entire dot product. Permuting the axes must keep that term.
+    u, v, tiny = T(1 + 2.0^-26), T(1 + 2.0^-27), T(2)^-111
+    for (b, g, axial, transverse) in (
+        ((1, 1, 0), (1, -1, 0), strong, one(T)),
+        ((3, 1, 5), (1, 2, -1), strong, one(T)),
+        ((3, 1, 5), (1, nextfloat(T(2)), -1), strong, one(T)),
+        ((3, 1, 5), (3, 1, 5), one(T), strong),
+        ((3, 1, 5), (3, 1, nextfloat(T(5))), one(T), strong),
+        ((u, 1, u), (v, tiny, -v), inv(tiny), one(T)),
+        ((u, u, 1), (v, -v, tiny), inv(tiny), one(T)),
+    )
+        a, x = BigFloat.(b), BigFloat.(g)
+        projection = sum(a .* x) / sum(abs2, a)
+        raw =
+            @. BigFloat(transverse) * x + (BigFloat(axial) - BigFloat(transverse)) * a * projection
+        limited = raw ./ (1 + sqrt(sum(abs2, raw)))
+        volume(u) = resident(fill(T(u), 3, 3, 3))
+        B, p = map(volume, b), volume(1)
+        for capped in (false, true)
+            status = resident(zeros(Int64, 3))
+            slopes = map(u -> resident(fill(Complex{T}(u), 3, 3, 3)), g)
+            if capped
+                CUDA.@cuda threads = 32 cu._cx_limited_flux!(
+                    status,
+                    slopes,
+                    B,
+                    p,
+                    p,
+                    Float64(axial),
+                    Float64(transverse),
+                    1.0,
+                    1.0,
+                    false,
+                    1.0,
+                    one(T),
+                    27,
+                )
+            else
+                CUDA.@cuda threads = 32 cu._cx_tensor_flux!(
+                    status,
+                    slopes,
+                    B,
+                    axial,
+                    transverse,
+                    one(T),
+                    27,
+                )
+            end
+            @test iszero(Array(status))
+            reference = T.(capped ? limited : raw)
+            for d = 1:3
+                @test all(z -> isapprox(z, reference[d]; rtol = 96eps(T)), Array(slopes[d]))
+            end
+        end
     end
 end

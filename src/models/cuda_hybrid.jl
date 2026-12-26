@@ -4,9 +4,12 @@
 Backend-free dispatch boundary for the optional resident CUDA periodic hybrid.
 Construct it with `cuda_hybrid_stepper` after importing CUDA. The extension owns
 the concrete storage, kernels and plans. Use Float32 or Float64 particles in
-D1–3/3V with NGP, CIC, TSC or PCS. For `EvolvingElectrons`, `ConductingElectrons` or
-`FieldAlignedConductingElectrons` provide initial device pressure through `pe`
-or start cold. Cartesian heat transport uses the spectral operator and ideal Ohm.
+D1–3/3V with NGP, CIC, TSC or PCS. Provide initial device pressure through
+`pe` for evolving scalar pressure or start cold. Cartesian spectral heat uses
+ideal Ohm with `ConductingElectrons`, `FieldAlignedConductingElectrons`,
+`FluxLimitedConductingElectrons`, `FieldAlignedFluxLimitedConductingElectrons`
+or `FieldAlignedSpitzerConductingElectrons`. Harmonic caps include the
+out-of-plane components of the field-aligned flux.
 Isothermal and quadratic
 closures also permit hyperresistivity and Ohmic resistivity. Select `species_drag = :charge_weighted`
 for Cartesian mixtures with positive resistivity. Additional

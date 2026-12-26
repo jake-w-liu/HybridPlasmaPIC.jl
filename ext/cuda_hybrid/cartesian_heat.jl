@@ -1,6 +1,7 @@
 # Periodic Fourier conduction. The two parts of a complex inverse hold
 # the odd derivative and the even-axis Nyquist mode. Only the odd
 # components form a vector. Each Nyquist mode uses its own diagonal Kdd.
+include("cartesian_limiter.jl")
 _cx_conducting(c) = haskey(c, :adiabatic) && haskey(c.adiabatic, :parallel)
 
 function _cx_heat_metadata(m, config)
@@ -19,6 +20,8 @@ function _cx_heat_interval(st, n, h)
     heat = st.g.heat
     heat === nothing && return nothing
     Q = _CH._exact_rational
+    c = st.configuration.adiabatic
+    _cx_limited(c) && c.spitzer && return nothing
     Q(h) * heat.rate < (557 // 200) * Q(minimum(n)) ||
         throw(ArgumentError("CUDA hybrid spectral heat exceeds the strict RK4 diffusion bound"))
     return nothing
@@ -94,8 +97,78 @@ function _cx_thermal_gradient!(status, out, ik, nyquist, d, count)
     return nothing
 end
 
-# Use the convex diagonal form even for large contrast between the
-# principal conductivities. Scaling B leaves its direction unchanged.
+# The weaker eigenspace can be smaller than one ulp of the stronger.
+# Never form diagonals and off-diagonals independently for the odd modes.
+# Use power-of-two scaling (preserving parallelism), FMA product tails
+# and a compensated dot for the parallel or double-cross projection.
+@inline function _cx_two_sum(x, y)
+    z = CUDA.add_rn(x, y)
+    b = CUDA.add_rn(z, -x)
+    a = CUDA.add_rn(z, -b)
+    return z, CUDA.add_rn(CUDA.add_rn(x, -a), CUDA.add_rn(y, -b))
+end
+
+# Include every product residual independently. A single running tail
+# can swallow a third term, even if the other two products cancel
+# exactly. The expansions contain at most six doubles, smallest first.
+@inline _cx_expand(::Tuple{}, y) = (y,)
+@inline function _cx_expand(x, y)
+    hi, lo = _cx_two_sum(first(x), y)
+    return (lo, _cx_expand(Base.tail(x), hi)...)
+end
+
+@inline function _cx_flux_product(status, i, x, y)
+    p, ok = _cht_product(x, y)
+    # For normal inputs each significand has at most 53 bits. Below
+    # this threshold an exact product can have bits below 2^-1074.
+    ok && (iszero(p) || abs(p) >= 0x1.0p-968) || _ch_flag!(status, 10, i, 9)
+    return fma(x, y, -p), p
+end
+
+@inline function _cx_flux_dot(status, i, x::NTuple{D}, y) where {D}
+    a = _cx_flux_product(status, i, x[1], y[1])
+    l, h = _cx_flux_product(status, i, x[2], y[2])
+    b = _cx_expand(_cx_expand(a, l), h)
+    c = if D == 3
+        t, s = _cx_flux_product(status, i, x[3], y[3])
+        _cx_expand(_cx_expand(b, t), s)
+    else
+        b
+    end
+    z = 0.0
+    for v in c
+        z = CUDA.add_rn(z, v)
+    end
+    _ch_supported(z) || _ch_flag!(status, 10, i, 9)
+    return z
+end
+
+@inline function _cx_odd_flux(status, i, unit, norm2, g::NTuple{D}, d, k1, k2) where {D}
+    v = ntuple(j -> j <= D ? Float64(real(g[j])) : 0.0, Val(3))
+    weak, valid = _cht_product(min(k1, k2), v[d])
+    valid || _ch_flag!(status, 10, i, 9)
+    k1 == k2 && return weak
+    if k1 > k2
+        dot = _cx_flux_dot(status, i, unit, v)
+        projected, ok = _cht_product(unit[d], dot)
+        ok || _ch_flag!(status, 10, i, 9)
+    else
+        j, k = d == 1 ? (2, 3) : d == 2 ? (3, 1) : (1, 2)
+        a = _cx_flux_dot(status, i, (unit[j], -unit[d]), (v[d], v[j]))
+        b = _cx_flux_dot(status, i, (unit[k], -unit[d]), (v[d], v[k]))
+        projected = _cx_flux_dot(status, i, (unit[j], unit[k]), (a, b))
+    end
+    share = CUDA.div_rn(projected, norm2)
+    strong, safe = _cht_product(abs(k1 - k2), share)
+    odd = CUDA.add_rn(weak, strong)
+    safe &&
+        _ch_supported(share) &&
+        (iszero(projected) || !iszero(share)) &&
+        _cht_add_ok(weak, strong, odd) || _ch_flag!(status, 10, i, 9)
+    return odd
+end
+
+# Even-axis Nyquist channels are independent and use the convex diagonal.
 @inline function _cx_heat_projection(
     status,
     i,
@@ -107,7 +180,8 @@ end
 ) where {D}
     scale = max(abs(b[1]), abs(b[2]), abs(b[3]))
     scale > 0 && isfinite(scale) || _ch_flag!(status, 10, i, 7)
-    unit = map(x -> CUDA.div_rn(Float64(x), Float64(scale)), b)
+    leading = reinterpret(Float64, reinterpret(UInt64, Float64(scale)) & 0x7ff0000000000000)
+    unit = map(x -> CUDA.div_rn(Float64(x), leading), b)
     square = map(x -> CUDA.mul_rn(x, x), unit)
     for j = 1:3
         iszero(b[j]) || square[j] >= floatmin(Float64) || _ch_flag!(status, 10, i, 9)
@@ -121,20 +195,9 @@ end
     axial_ok && transverse_ok && (iszero(square[d]) || f > 0) && (iszero(rest) || g0 > 0) ||
         _ch_flag!(status, 10, i, 9)
     diag = clamp(axial + transverse, min(k1, k2), max(k1, k2))
-    odd, valid = _cht_product(diag, Float64(real(g[d])))
-    even, valid2 = _cht_product(diag, Float64(imag(g[d])))
-    valid && valid2 && _ch_supported(diag) || _ch_flag!(status, 10, i, 9)
-    for j = 1:D
-        j == d && continue
-        projection = unit[d] * unit[j] / norm2
-        k, validk = _cht_product(k1 - k2, projection)
-        validk && (iszero(unit[d]) || iszero(unit[j]) || !iszero(projection)) ||
-            _ch_flag!(status, 10, i, 9)
-        added, ok = _cht_product(k, Float64(real(g[j])))
-        updated = CUDA.add_rn(odd, added)
-        ok && _cht_add_ok(odd, added, updated) || _ch_flag!(status, 10, i, 9)
-        odd = updated
-    end
+    odd = _cx_odd_flux(status, i, unit, norm2, g, d, k1, k2)
+    even, valid = _cht_product(diag, Float64(imag(g[d])))
+    valid && _ch_supported(diag) || _ch_flag!(status, 10, i, 9)
     T = typeof(parallel)
     x, y = T(odd), T(even)
     _ch_supported(x) &&
@@ -185,10 +248,13 @@ function _cx_heat_mode!(status, out, inputs, ik, nyquist, tensor, count)
     return nothing
 end
 
-function _cx_heat!(st, rate, p, n, B)
+function _cx_heat!(st, rate, p, n, B, h = st.dt / st.NB)
     heat = st.g.heat
     heat === nothing && return false
     c = st.configuration.adiabatic
+    limited = _cx_limited(c)
+    center = limited ? _cx_heat_scale(st, p, n, h) : nothing
+    limited && center === nothing && return false
     T, count = eltype(p), length(p)
     fft = st.fourier
     inputs = ntuple(i -> fft.inputs[i], ndims(p))
@@ -209,7 +275,7 @@ function _cx_heat!(st, rate, p, n, B)
         )
         stride *= size(p, d)
         LinearAlgebra.mul!(buf, fft.forward, buf)
-        if heat.tensor
+        if heat.tensor || limited
             _ch_enqueue!(
                 st,
                 "thermal gradient",
@@ -224,18 +290,38 @@ function _cx_heat!(st, rate, p, n, B)
         end
     end
     factor = c.gamma - one(T)
-    if heat.tensor
-        _ch_enqueue!(
-            st,
-            "heat flux tensor",
-            _cx_tensor_flux!,
-            count,
-            inputs,
-            B,
-            c.parallel,
-            c.perpendicular,
-            normalization,
-        )
+    if heat.tensor || limited
+        if limited
+            _ch_enqueue!(
+                st,
+                "harmonic heat flux",
+                _cx_limited_flux!,
+                count,
+                inputs,
+                B,
+                p,
+                n,
+                c.parallel,
+                c.perpendicular,
+                c.alpha,
+                c.electron_mass,
+                c.spitzer,
+                c.reference,
+                normalization,
+            )
+        else
+            _ch_enqueue!(
+                st,
+                "heat flux tensor",
+                _cx_tensor_flux!,
+                count,
+                inputs,
+                B,
+                c.parallel,
+                c.perpendicular,
+                normalization,
+            )
+        end
         for buf in inputs
             LinearAlgebra.mul!(buf, fft.forward, buf)
         end
@@ -251,7 +337,7 @@ function _cx_heat!(st, rate, p, n, B)
         inputs,
         st.g.ik,
         heat.wave,
-        heat.tensor,
+        heat.tensor || limited,
     )
     LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
     _ch_enqueue!(
@@ -266,5 +352,6 @@ function _cx_heat!(st, rate, p, n, B)
     )
     _ch_status!(st.status, st.stream, "Cartesian spectral heat")
     _ch_launch!(st, "conservative heat", _cht_source!, count, rate, sum(rate) / count, factor)
+    limited && _cx_entropy(rate, p, n, center)
     return true
 end

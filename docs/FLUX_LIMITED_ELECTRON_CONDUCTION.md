@@ -226,6 +226,8 @@ integrals on a periodic line. It passed at `4c40de80` in
 `test/electrons/spectral_conduction.jl` compares the heat of every closure with
 derivative matrices and checks the cap at extreme conductivities.
 
-These limited spectral closures do not support spatially varying reference
-coefficients, physical boundaries or GPU execution. The distributed hybrid
+The [Cartesian NVIDIA implementation](CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux)
+supports all four spectral closures in D1–3 with Float32 and Float64.
+The reference coefficients are spatially constant and boundaries periodic.
+The distributed hybrid
 supports [one of them](DISTRIBUTED_HYBRID_IMPLEMENTATION.md#harmonic-field-aligned-heat-cap).

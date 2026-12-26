@@ -1,0 +1,27 @@
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 32, spitzer = false, rms = 7.695916360692074e-5, maximum_error = 0.0003728541958994908)
+(n = 64, spitzer = false, rms = 2.7170445161438662e-5, maximum_error = 0.00018577935210649377)
+(n = 128, spitzer = false, rms = 9.602444113870463e-6, maximum_error = 9.280539212801024e-5)
+(n = 256, spitzer = false, rms = 3.3946379646729873e-6, maximum_error = 4.639207058553321e-5)
+(n = 512, spitzer = false, rms = 1.2001556856700537e-6, maximum_error = 2.3194704396254685e-5)
+(spitzer = false, spatial_orders = [1.5020549170517692, 1.5005646354924354, 1.5001439418669429, 1.5000361542964118])
+(spitzer = false, NB = 1, discrepancy = 1.3322676295501878e-15, pressure_change = -7.475852011662454e-5)
+(spitzer = false, NB = 2, discrepancy = 4.440892098500626e-16, pressure_change = -7.475852015570439e-5)
+(spitzer = false, NB = 4, discrepancy = 2.220446049250313e-16, pressure_change = -7.475852015836892e-5)
+(spitzer = false, NB = 8, discrepancy = 8.881784197001252e-16, pressure_change = -7.475852015836892e-5)
+(spitzer = false, errors = (4.121218921682157e-10, 2.470579296698361e-11, 1.5123458041443882e-12, 9.392486788328824e-14), orders = [4.060149835544717, 4.029989401244227, 4.009137063718766])
+Test Summary:                     | Pass  Total   Time
+Tilted capped heat, Spitzer false |  101    101  30.6s
+(n = 32, spitzer = true, rms = 0.00010125288026412396, maximum_error = 0.0005317932189353881)
+(n = 64, spitzer = true, rms = 3.550851902680593e-5, maximum_error = 0.000263850492563885)
+(n = 128, spitzer = true, rms = 1.2529044588925847e-5, maximum_error = 0.00013167237446454726)
+(n = 256, spitzer = true, rms = 4.427478012667071e-6, maximum_error = 6.580467409088471e-5)
+(n = 512, spitzer = true, rms = 1.5651549403361311e-6, maximum_error = 3.289840092944932e-5)
+(spitzer = true, spatial_orders = [1.511725852379568, 1.5028887852108126, 1.5007193576043414, 1.5001796605998314])
+(spitzer = true, NB = 1, discrepancy = 1.3322676295501878e-15, pressure_change = -7.474438783283688e-5)
+(spitzer = true, NB = 2, discrepancy = 4.440892098500626e-16, pressure_change = -7.47443880211307e-5)
+(spitzer = true, NB = 4, discrepancy = 2.220446049250313e-16, pressure_change = -7.474438803090067e-5)
+(spitzer = true, NB = 8, discrepancy = 8.881784197001252e-16, pressure_change = -7.47443880335652e-5)
+(spitzer = true, errors = (3.3011013922390475e-9, 1.9689427865898779e-10, 1.202171695524612e-11, 7.422951142643797e-13), orders = [4.067454355919228, 4.033706326892226, 4.017506274727578])
+Test Summary:                    | Pass  Total  Time
+Tilted capped heat, Spitzer true |  101    101  0.4s
