@@ -56,6 +56,8 @@ function _pencil_cem_boundary(st)
     isequal(st.source_time, st.inner.time[]) && st.source_count == st.inner.step[] || throw(
         ArgumentError("distributed collisional EMPIC source ledger differs from its inner clock"),
     )
+    _pencil_cem_records_work(st) &&
+        _pencil_cem_validate_work(st, st.endpoint_work, st.source_count, st.inner.last_dt[])
     return nothing
 end
 

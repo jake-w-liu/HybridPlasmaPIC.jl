@@ -63,6 +63,8 @@ function _pencil_ces_validate_work(work, count)
         throw(ArgumentError("symmetric collisional ES requires exact accepted work"))
     for budget in (work.before, work.after, values(work.work)...)
         HybridPlasmaPIC._open_hall_finite_scalars((budget.energy, budget.momentum))
+        HybridPlasmaPIC._dyadic_collision_budget(budget) ||
+            throw(ArgumentError("symmetric collisional ES work requires power-of-two denominators"))
     end
     opening_energy = work.before.energy + work.work.opening_collision.energy
     closing_energy = opening_energy + work.work.verlet.energy
@@ -106,7 +108,7 @@ function _pencil_ces_boundary(st)
     if _pencil_ces_symmetric(st)
         iszero(inner.step[]) ||
             throw(ArgumentError("symmetric collisional ES requires an unadvanced field holder"))
-        return nothing
+        return _pencil_ces_validate_work(st.last_work, st.source_count)
     end
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] || throw(
         ArgumentError("distributed collisional ES source ledger differs from its inner clock"),

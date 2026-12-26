@@ -234,6 +234,20 @@ end
     ]
     check_restart(() -> start(:accounted), step!; refused)
     check_damage(start(:accounted), "cannot carry source work" => source(1, :last))
+
+    # Opposite changes to the two cumulative impulses cancel at the endpoint.
+    st, species = started(:accounted)
+    step!(st, species)
+    third = Q(1) / 3
+    add = put(x -> x + third, :opening_collision, :momentum, 1)
+    subtract = put(x -> x - third, :closing_collision, :momentum, 1)
+    damaged(work) = add(subtract(work))
+    change = source(damaged, :cumulative)
+    check_damage((st, species), "accounting configuration differs" => change)
+    st.accounting.cumulative = damaged(st.accounting.cumulative)
+    message = "work requires power-of-two denominators"
+    @test_throws message electrostatic_diagnostics(st, species)
+    @test_throws message step!(st, species, 0)
 end
 
 @testset "Refused models" begin

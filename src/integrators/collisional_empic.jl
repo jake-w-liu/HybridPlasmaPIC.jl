@@ -469,6 +469,44 @@ function _validate_collisional_empic_history(st, time, count, full, fast, schedu
     return nothing
 end
 
+function _validate_collisional_empic_work(
+    st,
+    species,
+    last_work,
+    cumulative_work,
+    initial_work,
+    count,
+)
+    receipts =
+        initial_work === nothing ? (last_work, cumulative_work) :
+        (last_work, cumulative_work, initial_work)
+    for work in receipts
+        work isa _CollisionalEMPICWork && all(v -> denominator(v) > 0, work) ||
+            throw(ArgumentError("collisional EMPIC work must contain two finite exact values"))
+        # Even a rational event lag is applied before measuring stored velocities.
+        all(v -> ispow2(denominator(v)), work) ||
+            throw(ArgumentError("collisional EMPIC work requires power-of-two denominators"))
+    end
+    # Use the saved charges on restore. Destination values can be stale, and
+    # a nonzero logarithm incident only on neutral rows cannot do work.
+    if count == 0 || !_coulomb_active(species, st.coulomb_log, typeof(st.dt))
+        all(iszero, last_work) &&
+            all(iszero, cumulative_work) &&
+            (initial_work === nothing || all(iszero, initial_work)) || throw(
+            ArgumentError("collisional EMPIC checkpoint cannot have work before a source step"),
+        )
+    elseif count == 1
+        isequal(last_work, cumulative_work) ||
+            throw(ArgumentError("collisional EMPIC first-step work must match its cumulative work"))
+        initial_work === nothing ||
+            isequal(initial_work...) ||
+            throw(
+                ArgumentError("collisional EMPIC first collision must use the physical time level"),
+            )
+    end
+    return nothing
+end
+
 function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
     st.phase === :ready || throw(ArgumentError("initialize collisional EMPIC before use"))
     inner = st.inner
@@ -486,6 +524,17 @@ function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
         inner.last_sub_dt[],
         work.schedule,
     )
+    if st.collision_velocity_policy === :integer_endpoint
+        initial = st.split === :coulomb_field_coulomb ? st.last_initial_work : nothing
+        _validate_collisional_empic_work(
+            st,
+            st.species,
+            st.last_work,
+            st.cumulative_work,
+            initial,
+            st.source_count,
+        )
+    end
     return nothing
 end
 

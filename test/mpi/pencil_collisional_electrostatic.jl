@@ -249,6 +249,11 @@ merged(; changes...) = record -> merge(record, changes)
     )
     unstepped = (source_count = 0, source_time = 0.0, source_elapsed = Q(0), source_last_dt = 0.0)
     colder(part) = put(energy -> energy - 1000, :last_work, part, :energy)
+    shift(part, amount) = put(x -> x + amount, :last_work, :work, part, :momentum, 1)
+    third = Q(1) / 3
+    # The two changes cancel in the sum of all three stages.
+    impossible = shift(:opening_collision, third) ∘ shift(:closing_collision, -third)
+    message = "work requires power-of-two denominators"
     check_restart(
         () -> fresh(; split_policy = SYMMETRIC, step_policy = :variable),
         model -> advance!(model, 0.07);
@@ -273,10 +278,14 @@ merged(; changes...) = record -> merge(record, changes)
             "cannot carry work" => merged(; unstepped...),
             "requires exact accepted work" => merged(; last_work = nothing),
             "exact scalar must be finite" => put(big(1) // 0, :last_work, :after, :energy),
+            message => impossible,
             "does not close its exact budgets" => put(raise, :last_work, :work, :verlet, :energy),
             "does not close its exact budgets" => colder(:before) ∘ colder(:after),
         ],
     )
+    model = started(; split_policy = SYMMETRIC)
+    model.last_work = impossible((last_work = model.last_work,)).last_work
+    @test_throws message advance!(model, 0)
     check_manifest(
         started(; split_policy = SYMMETRIC),
         "last interval differs from fixed dt" => merged(; source_last_dt = 0.05),

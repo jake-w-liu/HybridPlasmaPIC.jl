@@ -16,10 +16,6 @@ function _ces_validate_accounted_clock(runs, time::T, count, last_dt) where {T}
     return nothing
 end
 
-_ces_valid_budget(value::_CollisionalESBudget) =
-    denominator(value.energy) > 0 && all(p -> denominator(p) > 0, value.momentum)
-_ces_valid_work(value::_CollisionalESWork) = all(_ces_valid_budget, value)
-
 function _ces_validate_opening(st::CollisionalElectrostaticPIC{D,T}, saved, opening) where {D,T}
     inner = saved.inner
     _espic_validate_species(st.inner, opening.species)
@@ -70,7 +66,7 @@ function _ces_validate_accounting_checkpoint(
         saved.runs isa Vector{_CollisionalESRun{T}} &&
         saved.runs !== ledger.runs &&
         saved.initial isa _CollisionalESBudget &&
-        _ces_valid_budget(saved.initial) &&
+        _dyadic_collision_budget(saved.initial) &&
         saved.initial.energy >= 0 &&
         saved.cumulative isa _CollisionalESWork &&
         _ces_valid_work(saved.cumulative) ||

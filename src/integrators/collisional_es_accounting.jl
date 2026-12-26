@@ -27,6 +27,13 @@ _ces_budget_op(op, a, b) =
 _ces_work_add(a::_CollisionalESWork, b::_CollisionalESWork) =
     _CollisionalESWork(map((x, y) -> _ces_budget_op(+, x, y), Tuple(a), Tuple(b)))
 
+# ES and EM measure collision work from stored masses, weights and velocities.
+# ES also uses stored E and dx for its field energy. Products, division by two,
+# differences and sums across ranks all preserve power-of-two denominators.
+_dyadic_collision_budget(value::_CollisionalESBudget) =
+    all(x -> ispow2(denominator(x)), (value.energy, value.momentum...))
+_ces_valid_work(value::_CollisionalESWork) = all(_dyadic_collision_budget, value)
+
 function _ces_zero_work()
     z = zero(_CollisionalESQ)
     budget = (energy = z, momentum = (z, z, z))

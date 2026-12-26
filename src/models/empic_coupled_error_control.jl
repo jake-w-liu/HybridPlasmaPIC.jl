@@ -1494,8 +1494,9 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
     if es.collection.schedule.endpoint_coulomb && step > 0
         coulomb isa _EMPICEndpointCoulombLedger ||
             throw(ArgumentError("coupled endpoint Coulomb history is missing"))
-        all(w -> _ec_q(w.energy) && all(_ec_q, w.momentum), values(coulomb)) &&
-            coulomb.total == _ec_add_coulomb(coulomb.previous, coulomb.last) &&
+        all(_dyadic_collision_budget, values(coulomb)) ||
+            throw(ArgumentError("coupled endpoint Coulomb work requires power-of-two denominators"))
+        coulomb.total == _ec_add_coulomb(coulomb.previous, coulomb.last) &&
             (step > 1 || coulomb.previous == _ec_zero_coulomb()) ||
             throw(ArgumentError("coupled endpoint Coulomb cumulative transfer does not close"))
     else

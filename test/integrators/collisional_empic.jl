@@ -405,6 +405,35 @@ end
     check_restart(() -> start(:two_sided), advance!; refused)
 end
 
+@testset "Collision work uses the represented particle moments" begin
+    # The second step has a cumulative history distinct from the latest transfer.
+    third = Q(1) / 3
+    message = "work requires power-of-two denominators"
+    for name in (:integer, :event_halves)
+        st, species = started(name)
+        advance!(st, species)
+        check_damage(
+            (st, species),
+            message => put(third, :last_work, 1),
+            message => put(third, :last_initial_work, 2),
+            message => put(third, :cumulative_work, 1),
+        )
+        saved = H._checkpoint_state(st, species)
+        st.cumulative_work = (third, st.cumulative_work[2])
+        @test_throws message electromagnetic_diagnostics(st, species)
+        @test_throws message step!(st, species, 0)
+        H._restore_checkpoint_state!(st, species, saved)
+        @test H._checkpoint_state(st, species).cumulative_work == saved.cumulative_work
+    end
+
+    # Alter both earlier and cumulative momentum so the latest transfer still closes.
+    run = started(:two_sided)
+    advance!(run...)
+    shift(part) =
+        put(x -> x + third, :inner, :coupled_phase, :endpoint_coulomb, part, :momentum, 1)
+    check_damage(run, message => shift(:previous) ∘ shift(:total))
+end
+
 @testset "Refused models" begin
     ions = plasma(LINE, false)
     used = init_empic!(field_model(:carried, ions), ions)

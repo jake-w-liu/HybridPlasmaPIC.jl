@@ -20,9 +20,6 @@ _pencil_cem_half_add(a, b) = (
 )
 _pencil_cem_particle_budget(species) = HybridPlasmaPIC._ces_budget(species, zero(Rational{BigInt}))
 
-_pencil_cem_finite_budget(budget) =
-    all(q -> denominator(q) > 0, (budget.energy, budget.momentum...))
-
 function _pencil_cem_validate_work(st, work, count, last_dt)
     work isa _PencilCEMEndpointWork || throw(ArgumentError("collisional EMPIC work layout differs"))
     if iszero(count)
@@ -41,11 +38,11 @@ function _pencil_cem_validate_work(st, work, count, last_dt)
         ) || throw(ArgumentError("field-then-Coulomb work requires only a carried closing impulse"))
     end
     before = work.closing_before
-    before !== nothing && _pencil_cem_finite_budget(before) && before.energy >= 0 ||
+    before !== nothing && HybridPlasmaPIC._dyadic_collision_budget(before) && before.energy >= 0 ||
         throw(ArgumentError("invalid carried kinetic budget before the closing EMPIC collision"))
     for receipt in (work.opening, work.closing, work.previous, work.cumulative)
-        _pencil_cem_finite_budget(receipt.synchronous) &&
-            _pencil_cem_finite_budget(receipt.carried) ||
+        HybridPlasmaPIC._dyadic_collision_budget(receipt.synchronous) &&
+            HybridPlasmaPIC._dyadic_collision_budget(receipt.carried) ||
             throw(ArgumentError("invalid exact collisional EMPIC endpoint work"))
     end
     closing = _pencil_cem_budget_add(before, work.closing.carried)

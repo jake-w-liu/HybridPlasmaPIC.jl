@@ -301,8 +301,13 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
     # From the second step on, the first steps must fit to the clock, too.
     model = advance!(advance!(fresh(; options...), LONG / 2))
     after(first_step) = merged(; source_elapsed = Q(first_step) + Q(LONG))
+    # These equal shifts preserve closure and the last carried endpoint.
+    shift(part) = put(x -> x + Q(1) / 3, part, :synchronous, :momentum, 1)
+    impossible = changed_work(shift(:previous) ∘ shift(:cumulative))
+    message = "invalid exact collisional EMPIC endpoint work"
     check_manifest(
         model,
+        message => impossible,
         "latest fast clock does not replay" => merged(; source_previous_time = 1 / 32),
         "invalid subcycled collisional EMPIC opening clock" => merged(; source_previous_time = 0.0),
         "cannot tile with this subcycle count" => after(1 / 16),
@@ -313,6 +318,8 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
         advance!(model),
         "exceeds the rounded elapsed bound" => put(time -> time + Q(LONG / 4), :source_elapsed),
     )
+    model.endpoint_work = impossible((endpoint_work = model.endpoint_work,)).endpoint_work
+    @test_throws message advance!(model, 0)
     check_manifest(
         started(; thirds...),
         "only a carried closing impulse" => changed_work(more(:opening)),

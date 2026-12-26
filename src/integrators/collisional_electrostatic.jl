@@ -354,6 +354,15 @@ function _validate_collisional_espic_boundary(st::CollisionalElectrostaticPIC)
     _espic_collection(inner).initialized[] ||
         throw(ArgumentError("collisional ES inner state must be initialized"))
     _espic_require_bound_species(_espic_collection(inner), st.species)
+    ledger = st.accounting
+    if ledger !== nothing
+        initial, latest = ledger.initial, ledger.last
+        initial !== nothing &&
+            _dyadic_collision_budget(initial) &&
+            _ces_valid_work(ledger.cumulative) &&
+            (latest === nothing || _ces_valid_work(latest.work)) ||
+            throw(ArgumentError("collisional ES work requires power-of-two denominators"))
+    end
     return _validate_collisional_espic_history(
         st,
         st.source_time,
