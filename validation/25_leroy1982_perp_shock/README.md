@@ -61,8 +61,7 @@ also passed all 24 checks. The two differences below remain outside these limits
 | Mach number 10 | 1.630 (1.45 ± 0.10) | 0.690 (0.66 ± 0.03) | 0.264 (0.21 ± 0.06) |
 | Table 2, `3e-6`, no limit | 1.508 (1.5) | 0.666 (0.55) | 0.206 (0.23) |
 
-Published values are in parentheses. The potentials, the reflected fractions and the overshoots of
-the tables agree within the limits.
+Published values are in parentheses. All quantities with a limit agree within that limit.
 
 **Two differences remain.** The overshoots are 7% to 13% above those of Figure 10. They have no
 limit here, because the paper gives two values for the same run at the Mach number 6: 1.24 in the
@@ -78,6 +77,45 @@ matters more: α is 0.135 over 0.5 `d_i` and 0.093 over 2 `d_i`.
 Four more checks run `run_perp_shock_leroy`, a coarser setup in a box of 200 `d_i`, at the Mach
 numbers 4, 6 and 8. The inflow must have the requested Mach number within 2%, the compression must
 agree with the jump conditions within 8%, and within 3% at 6, and α must rise with the Mach number.
+
+### Keeping the inflow Courant number fixed
+
+The extra Table 2 run has `M_A = 6` and `η/4π = 3e-6`. Halving the cell while
+holding the particle step fixed raises the inflow Courant number `V₁ dt/dx`
+from 0.2 to 0.4. [A separate sweep](matched_courant.jl) repeats that control
+and refines space and time together. It uses the original 30 `d_i` box, two
+field substeps per particle step, 100 markers per cell on average at startup,
+seeds 1–8 and all 77 samples per seed. The entries give means ± standard
+errors across the eight seed means on Julia 1.13.5.
+
+| `dx` | `dt` | `V₁ dt/dx` | Overshoot | Potential | α |
+|---:|---:|---:|---:|---:|---:|
+| 0.15 | 0.005 | 0.2 | 1.50828 ± 0.00365 | 0.66631 ± 0.00219 | 0.20588 ± 0.00137 |
+| 0.075 | 0.005 | 0.4 | 1.45506 ± 0.00236 | 0.68731 ± 0.00156 | 0.17936 ± 0.00090 |
+| 0.075 | 0.0025 | 0.2 | 1.50810 ± 0.00285 | 0.66588 ± 0.00130 | 0.19719 ± 0.00103 |
+| 0.0375 | 0.00125 | 0.2 | 1.50246 ± 0.00203 | 0.66650 ± 0.00155 | 0.18385 ± 0.00058 |
+| 0.01875 | 0.000625 | 0.2 | 1.47166 ± 0.00130 | 0.66146 ± 0.00124 | 0.15977 ± 0.00044 |
+
+At `dx = 0.075`, the larger time step raises the potential by 0.02143 and
+lowers the overshoot by 0.05304. This explains why the original half-cell
+control alone cannot isolate the sensitivity to the grid. The resistive length
+is `7800 × 3e−6 / 6 = 0.0039 d_i`, so even the finest cell covers 4.81 such
+lengths. None of these runs resolves the resistive layer.
+
+The published values are 1.5, 0.55 and 0.23. For context, the other Table 2
+rows use absolute limits of 0.11, 0.065 and 0.045. The potential exceeds that
+allowance throughout. The reflected fraction misses it on the two finest
+meshes and at Courant number 0.4. All overshoots are within 0.11. These
+comparisons leave the original 24 checks and the absence of a limit for this
+row unchanged.
+
+```sh
+julia --threads=4 --project=validation validation/25_leroy1982_perp_shock/matched_courant.jl
+```
+
+The sweep writes five histories and `25_leroy1982_courant.csv` under
+`artifacts/courant`. The summary includes the mean temporal rms and absolute
+difference from the published value for every quantity.
 
 ## Files
 
