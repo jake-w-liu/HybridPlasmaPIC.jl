@@ -76,6 +76,13 @@ a step on multiple physical GPUs. The preceding
 [hosted run at `f30c3c6e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51989355202)
 passed all eleven jobs.
 
+[All 11 hosted jobs on `3086ee84`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51990775113)
+passed, including JET, formatting and the MPI tests. On this host the
+[two-rank duplicate-GPU control](../benchmark/cuda_mpi_topology.jl)
+passed 20 assertions per rank under each CUDA version. It refused
+all four unsupported layouts without disturbing subsequent device
+work. Positive multi-GPU and multi-node runs are still outstanding.
+
 Further independent checks on this machine and the hosted runners include
 
 - [Reconnection](../validation/32_magnetic_reconnection/README.md) at
@@ -456,6 +463,9 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| TOR-GRID-001 `c426b8a8` | Cold toroidal ion flights | Rounded major-radius subtraction could put a point across the material wall. Mutated clocks were accepted. Velocity and density products lost range. | [Containment and moment checks](TOROIDAL_GRID_HYBRID.md) | Both bounds modes passed 4,122 independent checks, 9,515 neighboring tests passed, and the earlier files replayed. A sparse exact repair avoided the 1.20 GB whole-grid fallback. The separate PEC current bias persists. |
+| EMPIC-ENDPOINT-001 `bcd783c8` | Schema 3 | A changed particle position could introduce a jump between two locally conservative segments, with unchanged fields. | [Persistent charge probes](../benchmark/measurements/empic_schedule_2026_12_27/endpoint.md) | The reader reconstructs charge before binding the loaded population. All 52 original corruptions are rejected. Earlier valid histories survived both formats. |
+| COUL-DRAW-001 `1a4c8331` | Unequal-weight CPU recoil | For a 2⁻³² ratio with a Float32 Xoshiro uniform, the chance of moving the heavy marker was 256 times the prescribed probability. | [Local scattering](LOCAL_COULOMB.md) and [serial tests](../test/particles/coulomb_scattering.jl) | Compare successive random digits to the exact ratio. Prior ES and EM records keep their original replay rule. Passed 24,009 rational comparisons, 1,562 particle tests, 1,019 integrator checks, 414 two-rank assertions and 38 restart policy checks. |
 | CUDA-HEAT-001 `9161eeb8` | Anisotropic heat flux | Rounding the parallel projection before subtracting it erased the small transverse response. A second cancellation could lose a term below a product residual. | [Harmonic tests](CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux) | A compensated projection retained both terms. Both NVIDIA runtimes passed 112 contrast checks at ratios through 2¹¹¹ against 256-bit arithmetic. |
 | DEVICE-CLOCK-001 `2050b64f`, `784ad0be`, `c9e444f4` | Fixed electrostatic, Yee, Hall and vacuum clocks and Metal hybrid | One step of 0.25 could report time 1 and keep evolving. A variable Metal hybrid opening could precede its first resolvable interval. | [CUDA phase checks](../test/device/cuda_host.jl) and [Metal hybrid](../test/device/metal_hybrid.jl) | Live and restored clocks share replay. Both physical CUDA versions passed 4,820 focused checks each. The 110 portable Metal hybrid controls do not establish hardware coverage. |
 | DEVICE-COUL-001 `f30c3c6e` | Electrostatic device collision history | A single marker could claim a self pair in the current or a previous interval and continue. | [Ledger tests](../test/device/support/coulomb_history.jl) | The owners check current and past count bounds before advance, publication and restore. Both NVIDIA suites passed 2,017 focused checks each. Host enumeration matched 3,087 cases. Warm two-species validation fell from 1,712 allocated bytes to zero and from 96.72 to 3.92 ms per 100,000 checks. Metal hardware remains open. |

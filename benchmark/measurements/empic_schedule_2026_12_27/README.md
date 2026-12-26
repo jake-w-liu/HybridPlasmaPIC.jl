@@ -214,3 +214,57 @@ from this repository. A first version of the driver spent 502 CPU seconds
 compiling before creating its output directory and was stopped. The
 reported driver reduces compilation of the harness, with normal package
 optimization and a warmup for each profile.
+
+## Recheck after the schedule and restart fixes
+
+The explicit planner counts an endpoint deposit once when the controller
+reuses its charge. The previous-step clock must be reachable under
+rounded addition. A fresh review then found a gap across persistent
+restarts. The [four-cell reproduction](endpoint.md) moved a marker
+one cell without changing the stored charge. The corrected reader at
+`bcd783c8` refused all 52 inconsistent cases and passed the historical
+and measured restore comparisons. No saved value was projected or
+migrated.
+
+| Checkout | Wave suite | Three controls per case | Lifecycle | Independent reader |
+| --- | --- | --- | --- | --- |
+| `3086ee84` | [observations](m052waves.txt) | [16 cases](m052ctrl.txt) | [14 profiles](m052measure.txt) | [own files](m052resume.txt), [eight suites](msvc1new.txt) |
+| `bcd783c8` | [observations](mwq7.txt) | [16 cases](mcq7.txt) | [14 profiles](mmq7.txt) | [nine suites](msq7.txt) |
+
+The 126 observations, 18 order reports, six loading studies and 48
+control decisions were unchanged after the corrected read. Both
+drivers wrote complete raw and archive states. The first reader
+ran on the eight suites written on `3086ee84`, now, P29, base, base2,
+now2, base3 and now3, in that order. The second reader inserted the
+`bcd783c8` suite after the first writer. It compared state, diagnostics
+and the next step in 126 profiles × two formats. An [older reader](msvc1old.txt)
+at `b4f92edc` also consumed the 14 records written on `3086ee84`.
+
+### Resource outliers
+
+The same-file [service check](services.jl) used one Julia thread on
+logical CPU 3. An initial comparison with now flagged legacy-two
+save and dividing-two load at 1.609 and 1.735 times the older
+measurement. After three warmups, the medians of 21 fresh destinations
+per version for EMPIC1D legacy-two save went from 19.242 to 17.392 ms
+and dividing-two load from 2.401 to 2.097 ms. Both runs used the same
+file from `3086ee84` as input. The [older reader](msvc1old.txt) and
+[reader at that revision](msvc1new.txt) give the hashes and samples.
+
+Comparing `3086ee84` with `bcd783c8`, the median of 14 step ratios was
+1.014. The largest ratio was 1.784 for EMPIC1D legacy-two and the
+dividing-two diagnostic reached 1.769. [Repeated identical trajectories](stepcheck.jl)
+on CPU 3 gave median legacy-two step times of 1.890 and 1.926 ms.
+The dividing-two diagnostic took 0.245 and 0.258 ms. The
+[earlier](mcstep6.txt) and [later](mcstep7.txt) samples check the
+saved endpoint and diagnostics after each repetition. These reruns
+retain the initial flags and do not establish a speedup.
+
+Use an absent service output directory. Pass the original measure
+directories as positional arguments. Reuse the same first input
+directory in both projects for service timings.
+
+```sh
+julia --startup-file=no -t1 services.jl OUTPUT WRITER1 WRITER2
+julia --startup-file=no -t1 stepcheck.jl WRITER1
+```

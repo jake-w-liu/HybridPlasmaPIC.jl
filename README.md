@@ -11,12 +11,20 @@ The [periodic CUDA hybrid](docs/CUDA_CARTESIAN_HYBRID.md) supports
 Float32 and Float64 ions on Cartesian grids in one to three dimensions.
 The electron pressure can be isothermal, quadratic or evolved with the
 magnetic field. Evolving pressure supports adiabatic flow or
-[isotropic and field-aligned spectral conduction](docs/CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport).
+[isotropic and field-aligned spectral conduction](docs/CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport)
+with optional [harmonic saturation](docs/CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux).
+[Conducting plates](docs/CUDA_YEE_PEC_PARTICLES.md) on a line support
+classical or relativistic particles and synchronized subcycles.
 For coupled implicit Maxwell and particle evolution see the
 [CPU pencil solver](docs/DISTRIBUTED_IMPLICIT_EM.md) and
 [CUDA Yee solver](docs/CUDA_IMPLICIT_YEE_EM.md). Their grids and
 checkpoint formats differ. The [support matrix](docs/OPENCODE_SUPPORT_MATRIX.md)
 lists tested combinations and open qualification work.
+
+For [serial electromagnetic collections](docs/EMPIC_SPECIES_IMPLEMENTATION.md),
+each species can have its own velocity update schedule while all markers
+contribute to the current. The [restart study](benchmark/measurements/empic_schedule_2026_12_27/README.md)
+covers dividing schedules, persistent deadlines and older checkpoints.
 
 For a circular torus, the [3D mapped hybrid](docs/TOROIDAL_GRID_HYBRID.md)
 couples Cartesian ion motion with a cold electron fluid on a toroidal
