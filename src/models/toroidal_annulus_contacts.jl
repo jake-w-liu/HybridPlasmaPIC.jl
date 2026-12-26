@@ -75,7 +75,7 @@ function _tah_contact_integers(poly)
     for coefficient in poly
         scale = lcm(scale, denominator(coefficient))
     end
-    return BigInt[numerator(a)*div(scale, denominator(a)) for a in poly]
+    return BigInt[numerator(a) * div(scale, denominator(a)) for a in poly]
 end
 
 _tah_contact_sign(poly, t) = cmp(_tah_contact_eval(poly, t), 0)

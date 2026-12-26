@@ -50,21 +50,17 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
 @testset "Exact contact signs and counts on the open flight" begin
     # Include both endpoints, a tangency, rational roots off the binary grid and an
     # eighth-degree polynomial, as for a section with triangularity.
-    for roots in (
-        Q[-1, 0, 1],
-        Q[-1, 1 // 3, 1],
-        Q[1 // 2, 1 // 2],
-        Q[0, 1 // 5, 1 // 3, 1 // 3, 1 // 2, 4 // 7, 1, 2],
-    )
-        poly = Q[5 // 11]
+    for roots in
+        (Q[-1, 0, 1], Q[-1, 1//3, 1], Q[1//2, 1//2], Q[0, 1//5, 1//3, 1//3, 1//2, 4//7, 1, 2])
+        poly = Q[5//11]
         for root in roots
             poly = H._tah_specular_polynomial_product(poly, Q[-root, 1])
         end
         integers = H._tah_contact_integers(poly)
-        for t in [roots; Q[0, 1 // 11, 7 // 15, 1, 3]]
+        for t in [roots; Q[0, 1//11, 7//15, 1, 3]]
             @test H._tah_contact_sign(integers, t) == sign(prod(t .- roots))
         end
-        for h in Q[1 // 7, 1 // 3, 7 // 9, 1, 3]
+        for h in Q[1//7, 1//3, 7//9, 1, 3]
             bound = H._tah_contact_root_bound(poly, h)
             count = sum(r -> 0 < r < h, roots)
             @test bound >= count && iseven(bound - count)
@@ -73,7 +69,7 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
     end
     # Two sign changes alone do not prove that there is a crossing. The polynomial
     # (t-1)^2 + 1/4 stays positive, and (t-1)^2 only touches zero.
-    for poly in (Q[5 // 4, -2, 1], Q[1, -2, 1])
+    for poly in (Q[5//4, -2, 1], Q[1, -2, 1])
         @test H._tah_contact_root_bound(poly, Q(2)) == 2
         @test H._tah_contact_first_exit(poly, -1, Q(2)) === nothing
     end

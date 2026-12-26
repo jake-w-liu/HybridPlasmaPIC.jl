@@ -182,8 +182,9 @@ function _open_hall_make_inertia(
     A() = zeros(T, op.n)
     ideal = HybridModel(model.closure; nfloor = model.nfloor)
     witness = Ref{_OpenHallAxialRecord{D,T}}(nothing)
-    bound = projected ? _open_hall_mixed_diffusion_bound(op, resistivity) :
-            _open_hall_diffusion_bound(op.dx[1], coefficient, resistivity)
+    bound =
+        projected ? _open_hall_mixed_diffusion_bound(op, resistivity) :
+        _open_hall_diffusion_bound(op.dx[1], coefficient, resistivity)
     return _OpenHallCurrentInertia(
         coefficient,
         resistivity,
@@ -615,7 +616,8 @@ end
 function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     w, op = st.work, st.op
     hall = w.hall
-    inertia.projected || all(iszero, B[1]) ||
+    inertia.projected ||
+        all(iszero, B[1]) ||
         throw(_OpenHallRetry(:inertial_longitudinal_field, "axial induction requires stored Bx=0"))
     underflows = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
     underflows &&

@@ -1407,8 +1407,9 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
             throw(ArgumentError("open Hall axial workspace needs inertia or resistivity"))
     else
         projected = _open_hall_mixed_ohmic(st.op, st.model, _open_hall_normal_field(st))
-        bound = projected ? _open_hall_mixed_diffusion_bound(st.op, resistivity) :
-                _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity)
+        bound =
+            projected ? _open_hall_mixed_diffusion_bound(st.op, resistivity) :
+            _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity)
         inertia isa _OpenHallCurrentInertia &&
             inertia.projected == projected &&
             (!projected || iszero(coefficient)) &&
