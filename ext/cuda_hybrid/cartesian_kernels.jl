@@ -124,7 +124,7 @@ function _cx_deposit!(status, raw, x::NTuple{D}, v, weight, dx, n, shape, count)
             node = LinearIndices(n)[idx...]
             for k = 1:4
                 value = _CH._moment_stencil_value(moments[k], sfactors, ops)
-                CUDA.atomic_add!(pointer(raw[k], node), value)
+                _ch_deposit_term!(raw, k, node, value)
             end
         end
     end

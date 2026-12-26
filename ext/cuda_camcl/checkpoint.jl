@@ -20,6 +20,10 @@ function _cc_snapshot(st, species)
             return _ch_scope(c) do
                 _cc_storage(st)
                 core = _ch_snapshot_locked(c, species)
+                if !c.primed
+                    _ch_replay_charges!(c, species, c.fields)
+                    _ch_replay_initial_velocity!(c, species, c.fields, only(c.g.dx))
+                end
                 saved = (
                     integrator = :cuda_camcl_d1,
                     schema = _cc_schema(c.shape),

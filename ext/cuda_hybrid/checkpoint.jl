@@ -225,16 +225,16 @@ end
 
 _CH._validate_checkpoint_state(s, st::_ResidentCUDAHybrid) = _ch_host_state(s, st)
 
-# The endpoint and its predictor use the same positions. Reuse the device
-# scatter and check just its positive density sum. The signed velocity sums
-# can cancel in another order and the predictor velocities are not saved.
-function _ch_checkpoint_scatter!(st::_ResidentCUDAHybrid, label, ps)
+# Every endpoint and its predictor share the same positions. Before the
+# first kick the stored velocities also produced the integer moments.
+# After that the predictor velocities are distinct and are not saved.
+function _ch_checkpoint_scatter!(st::_ResidentCUDAHybrid, label, ps, raw = st.work.raw)
     _ch_enqueue!(
         st,
         label,
         _ch_deposit!,
         length(ps.weight),
-        st.work.raw,
+        raw,
         only(ps.x),
         ps.v,
         ps.weight,
@@ -463,6 +463,7 @@ function _CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector)
     _ch_scope(st) do
         st.primed && _ch_fixed_step(st.last_dt, st.NB)
         _ch_replay_charges!(st, species, st.fields)
+        st.primed || _ch_replay_initial_velocity!(st, species, st.fields, only(st.g.dx))
         _ch_replay_force!(st, st.fields)
     end
     return saved
@@ -542,6 +543,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
         _ch_replay_charges!(st, particles, fields)
+        saved.primed || _ch_replay_initial_velocity!(st, particles, fields, only(st.g.dx))
         if st.thermal === nothing && st.cgl === nothing
             if cyclic_B !== nothing
                 # Preserve the cyclic reader's check of the uploaded predictor moments.
@@ -631,4 +633,105 @@ function _CH.load_archive!(st::_CH.CUDAHybridStepper, species::AbstractVector, p
     finally
         _ch_release(st)
     end
+end
+
+# On an unprimed checkpoint the velocity flux has a signed sum. Two
+# accumulation orders can change a tiny residual by its entire magnitude.
+# Bound the absolute change instead, using the sum of absolute terms from
+# that same stencil and the Float64 order bound used for the density.
+@inline function _ch_initial_slip(part, n, v, u)
+    return CUDA.mul_rn(n, CUDA.mul_rn(part, CUDA.sub_rn(v, u)))
+end
+
+function _ch_flux_bounds!(status, lower, upper, raw, q, volume, delta, n, ui, part, slip, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            a, b = _ch_charge_interval(raw[1][i], q, volume, delta)
+            for c = 1:3
+                signed = raw[c+1][i]
+                absolute = raw[c+4][i]
+                if !isfinite(absolute)
+                    _ch_flag!(status, 5, i, c + 1)
+                    continue
+                end
+                if length(raw) == 10 && !isfinite(signed)
+                    shifted = raw[c+7][i]
+                    radius = CUDA.mul_rn(delta, absolute)
+                    low = CUDA.mul_rn(0x1p40, CUDA.sub_rn(shifted, radius))
+                    high = CUDA.mul_rn(0x1p40, CUDA.add_rn(shifted, radius))
+                else
+                    scale = length(raw) == 10 ? 0x1p40 : 1.0
+                    radius = CUDA.mul_rn(scale * delta, absolute)
+                    low = CUDA.sub_rn(signed, radius)
+                    high = CUDA.add_rn(signed, radius)
+                end
+                low = max(low, -floatmax(Float64))
+                high = min(high, floatmax(Float64))
+                low <= high || _ch_flag!(status, 5, i, c + 1)
+                left = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(low, Float64(volume))))
+                right = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(high, Float64(volume))))
+                lower[c][i] = CUDA.add_rn(lower[c][i], left)
+                upper[c][i] = CUDA.add_rn(upper[c][i], right)
+                if part !== nothing && a > 0
+                    vmin = CUDA.div_rn(left, left < 0 ? a : b)
+                    vmax = CUDA.div_rn(right, right > 0 ? a : b)
+                    lo = _ch_initial_slip(part[i], n[i], vmin, ui[c][i])
+                    hi = _ch_initial_slip(part[i], n[i], vmax, ui[c][i])
+                    lo <= slip[c][i] <= hi || _ch_flag!(status, 5, i, c + 1)
+                end
+            end
+        end
+    end
+    return nothing
+end
+
+function _ch_check_velocity!(status, lower, upper, n, ui, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            inverse = CUDA.div_rn(one(eltype(n)), n[i])
+            for c = 1:3
+                lo = CUDA.mul_rn(lower[c][i], inverse)
+                hi = CUDA.mul_rn(upper[c][i], inverse)
+                lo <= ui[c][i] <= hi || _ch_flag!(status, 5, i, c + 1)
+            end
+        end
+    end
+    return nothing
+end
+
+function _ch_replay_initial_velocity!(st, species, f, volume)
+    w = st.work
+    lower, upper = w.rates[1], w.rates[2]
+    extra =
+        eltype(f.n) === Float64 ? (w.rates[3]..., w.rates[4]...) : ntuple(_ -> similar(w.raw[1]), 3)
+    raw = (w.raw..., extra...)
+    label = "checkpoint initial velocity replay"
+    fill!(st.status, Int64(0))
+    foreach(a -> fill!(a, zero(eltype(a))), (lower..., upper...))
+    for (s, ps) in enumerate(species)
+        isempty(ps.weight) && continue
+        foreach(a -> fill!(a, 0.0), raw)
+        _ch_checkpoint_scatter!(st, label, ps, raw)
+        friction = f.friction
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_flux_bounds!,
+            length(f.n),
+            lower,
+            upper,
+            raw,
+            ps.q,
+            volume,
+            _ch_charge_delta(st, length(ps.weight)),
+            f.n,
+            f.ui,
+            friction === nothing ? nothing : friction.parts[s],
+            friction === nothing ? nothing : friction.slips[s],
+        )
+    end
+    _ch_enqueue!(st, label, _ch_check_velocity!, length(f.n), lower, upper, f.n, f.ui)
+    return _ch_status!(st.status, st.stream, label)
 end

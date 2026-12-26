@@ -239,9 +239,18 @@ reciprocal density against the saved density and requires zero axial
 current. On both save and restore, the device recomputes pressure, its
 gradient, reciprocal density, current and the Ohm field from the stored
 moments and magnetic field. Each array must match the saved values
-bitwise. The saved bulk velocity comes from the endpoint predictor.
-Particle velocities are carried at a half step and a new signed scatter
-can also change the cancellation order. Dissipative records bind the accepted interval and a
+bitwise. Before the first kick, the integer-time particle velocities
+also determine the saved ion velocity and individual friction slips.
+The device redeposits the signed flux and the absolute values of its
+terms. It bounds changes from a different atomic order by the absolute
+sum times the same order factor used for density. In Float64 a separate
+scaled accumulation reserves 40 exponent bits so two opposite large
+terms can cancel even when the unsigned sum would overflow. This check
+also applies to Cartesian records. Once the stepper is primed, bulk
+velocity comes from the endpoint predictor. The stored half-step
+velocities cannot reproduce that predictor by direct deposition.
+
+Dissipative records bind the accepted interval and a
 receipt of midpoint reductions. The in-step midpoint particle
 state is outside the payload. Saved particle counts may differ from the
 destination. Exact Ohm replay requires matching native FFT and arithmetic

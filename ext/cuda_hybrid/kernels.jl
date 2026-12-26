@@ -237,6 +237,24 @@ end
     return values, true
 end
 
+# The ordinary scatter has four channels. Unprimed replay also sums
+# the absolute fluxes. In Float64 a pair of opposite finite terms can
+# overflow their unsigned sum. Reserve 40 bits for at most 2^31 rows
+# and 4^3 stencil visits per row, keeping the original signed sum for
+# its full resolution. The second scaled sum is used only if another
+# order overflows before cancellation.
+@inline function _ch_deposit_term!(raw, k, node, value)
+    CUDA.atomic_add!(pointer(raw[k], node), value)
+    if length(raw) > 4 && k > 1
+        scaled = length(raw) == 10 ? CUDA.mul_rn(value, 0x1p-40) : value
+        CUDA.atomic_add!(pointer(raw[k+3], node), abs(scaled))
+        if length(raw) == 10
+            CUDA.atomic_add!(pointer(raw[k+6], node), scaled)
+        end
+    end
+    return nothing
+end
+
 function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
     p = _ch_index()
     if p <= count
@@ -256,7 +274,7 @@ function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
             node = _CH._wrapped_cell(st[1][1] + o - 1, n)
             for k = 1:4
                 value = _CH._moment_stencil_value(values[k], sfactors, _CUDARNOps())
-                CUDA.atomic_add!(pointer(raw[k], node), value)
+                _ch_deposit_term!(raw, k, node, value)
             end
         end
     end

@@ -190,7 +190,9 @@ against each saved density. The bound counts repeated visits along
 every short periodic axis. On Float32 grids the two bounds pass
 through Float64 volume division and then Float32 conversion before
 charge multiplication, just as in the forward scatter. This allows
-different valid atomic orders even at a rounding tie.
+different valid atomic orders even at a rounding tie. An unprimed
+record also requires the integer velocities to reproduce the bulk
+moments and any individual ion slips within the signed scatter bound.
 The device also rebuilds the pressure,
 reciprocal density, derivatives, current and electric field from the
 saved predictor moments and B. Bitwise agreement is required before

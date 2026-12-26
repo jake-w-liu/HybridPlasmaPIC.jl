@@ -743,3 +743,73 @@ end
         @test_throws "Fourier gradient rejected category 8" init!(fixed)
     end
 end
+
+@testset "Unprimed velocity is a checkpoint source $n $T $shape" for (n, T, shape) in (
+    ((4,), Float64, CIC()),
+    ((4,), Float64, TSC()),
+    ((4, 3), Float32, PCS()),
+    ((3, 2, 3), Float64, NGP()),
+)
+    function ion(q)
+        ps = ParticleSet{length(n),T}(prod(n); q = T(q), m = T(q))
+        fill!(ps.weight, inv(T(q)))
+        for (i, I) in enumerate(CartesianIndices(n)), d in eachindex(n)
+            ps.x[d][i] = I[d] - 1
+        end
+        return resident(ps)
+    end
+    for mixed in (false, true)
+        particles = mixed ? [ion(1), ion(2)] : [ion(1)]
+        option = mixed ? (; species_drag = :charge_weighted) : (;)
+        model = HybridModel(IsothermalElectrons(zero(T)); η = mixed ? 1 / 32 : 0)
+        B = map(resident, (ones(T, n), zeros(T, n), zeros(T, n)))
+        st = init!(
+            cuda_hybrid_stepper(n, T.(n), model, particles; B, shape, dt = T(1 / 64), option...),
+        )
+        saved = cuda_hybrid_host_snapshot(st)
+        in_directory() do dir
+            raw = joinpath(dir, "state")
+            archive = joinpath(dir, "archive")
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 0)
+            load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            # The mixed edit preserves total charge AND total flux. Its
+            # individual slips, and hence the ion forces, are inconsistent.
+            stale = deepcopy(saved)
+            fill!(stale.species[1].v[2], one(T))
+            mixed && fill!(stale.species[2].v[2], -one(T))
+            serialize(raw, stale)
+            @test_throws "checkpoint initial velocity replay" load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            old = read(archive)
+            for (a, b) in zip(st.species, stale.species)
+                copyto!(a.v[2], b.v[2])
+            end
+            CUDA.synchronize()
+            @test_throws "checkpoint initial velocity replay" archive_run(archive, st)
+            @test read(archive) == old
+            load_archive!(st, archive)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+    end
+end
+
+@testset "Unprimed cancelling flux can exceed the unsigned Float64 range" begin
+    q = floatmin(Float64)
+    ion = ParticleSet{1,Float64}(8; q, m = q)
+    ion.x[1] .= repeat(0:3; inner = 2)
+    ion.weight .= inv(q)
+    ion.v[2] .= repeat([2.0, -2.0], 4)
+    model = HybridModel(IsothermalElectrons(0.0))
+    st = init!(cuda_hybrid_stepper((4,), (4.0,), model, resident(ion); dt = 1 / 64))
+    saved = cuda_hybrid_host_snapshot(st)
+    @test all(==(2.0), saved.fields.n)
+    @test all(iszero, saved.fields.ui[2])
+    in_directory() do dir
+        raw = joinpath(dir, "unprimed")
+        save_checkpoint(raw, st)
+        load_checkpoint!(st, raw)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    end
+end

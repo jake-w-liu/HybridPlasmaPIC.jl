@@ -1,12 +1,12 @@
 # Explicit transfer boundary. The carried predictor moments depend on atomic
 # scatter order. Replay the deterministic constitutive map from those moments.
-function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps)
+function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps, raw = st.work.raw)
     _ch_enqueue!(
         st,
         label,
         _cx_deposit!,
         length(ps.weight),
-        st.work.raw,
+        raw,
         ps.x,
         ps.v,
         ps.weight,
@@ -149,6 +149,7 @@ function _CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector)
     saved = _ch_snapshot_locked(st, species)
     _ch_scope(st) do
         _cx_replay_charges!(st, species, st.fields)
+        st.primed || _ch_replay_initial_velocity!(st, species, st.fields, st.g.volume)
     end
     return saved
 end
@@ -227,6 +228,7 @@ function _CH._restore_checkpoint_state!(
         end
         _cx_field_values(st, st.candidate)
         _cx_replay_charges!(st, rows, st.candidate)
+        s.primed || _ch_replay_initial_velocity!(st, rows, st.candidate, st.g.volume)
         if _cx_live(st.configuration)
             foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
         end
