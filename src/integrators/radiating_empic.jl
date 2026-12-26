@@ -348,7 +348,8 @@ end
 
 function _radiating_stride_history(n_sub, full, history)
     for h in history
-        iszero(h) || _radiating_has_stride(n_sub, full, h) ||
+        iszero(h) ||
+            _radiating_has_stride(n_sub, full, h) ||
             throw(ArgumentError("radiating EMPIC prior kick interval has no admissible stride"))
     end
     return nothing
