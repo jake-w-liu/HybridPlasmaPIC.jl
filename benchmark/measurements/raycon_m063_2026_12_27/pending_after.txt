@@ -1,0 +1,5 @@
+(observed = 0.0019576816412619964, hi = CartesianIndex(1, 1, 2), lo = CartesianIndex(1, 1, 1), transfer = 0.001930924918585213)
+zero refused ArgumentError: annular ion RF history differs from the accepted receipt
+diagnostic refused ArgumentError: annular ion RF history differs from the accepted receipt
+save refused ArgumentError: annular ion RF history differs from the accepted receipt
+step refused ArgumentError: annular ion RF history differs from the accepted receipt

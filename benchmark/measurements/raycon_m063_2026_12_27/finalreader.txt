@@ -1,0 +1,14 @@
+(samples = [(8.857154873092955e19, 2.4818443749673045)], power = (0.6596043589765479, 0.3403956410230092, 4.428765714583099e-13))
+(fmt = "raw", peak_bytes = 0x0000000040a09000)
+(fmt = "arc", peak_bytes = 0x0000000040a09000)
+Test Summary:                                | Pass  Total   Time
+exact historical launch at calibration limit |   10     10  43.6s
+(n = 8.857154873092955e19, t = 2.4818443749673045)
+raw error: ArgumentError: annular RF feedback differs from the accepted trace
+arc error: ArgumentError: annular RF feedback differs from the accepted trace
+(trial = 0, name = :raw, time = 0.164134, bytes = 85552757, gctime = 0.0443719, peak_bytes = 0x0000000040a09000)
+(trial = 32, name = :continue, time = 4.1416002, bytes = 2789970396, gctime = 0.4062096, peak_bytes = 0x0000000040a09000)
+(trial = 0, name = :archive, time = 0.1440339, bytes = 85615884, gctime = 0.0233086, peak_bytes = 0x0000000040a09000)
+(trial = 32, name = :continue, time = 4.0113559, bytes = 2789969980, gctime = 0.3701773, peak_bytes = 0x0000000040a09000)
+Test Summary:                     | Pass  Total  Time
+Bitwise history and fresh readers |   30     30  9.8s

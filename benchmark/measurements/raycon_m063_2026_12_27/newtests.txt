@@ -1,0 +1,37 @@
+[testset] depth=2 seconds=23.9 compile=23.8 name=A step applies the mean power of its schedule
+[testset] depth=2 seconds=5.7 compile=4.7 name=A restart continues the schedule
+[testset] depth=1 seconds=30.4 compile=29.1 name=electrons/annulus_rf_heating.jl
+[testset] depth=2 seconds=1.6 compile=1.2 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.2 compile=0.7 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=1.4 compile=1.1 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.2 compile=1.0 name=A state fits only an equal model
+[testset] depth=2 seconds=1.4 compile=1.3 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=8.3 compile=6.2 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=3.2 compile=1.8 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.5 compile=1.1 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=3.3 compile=2.5 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=1.9 compile=1.4 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=11.0 compile=7.4 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=2.5 compile=0.6 name=A restart keeps the waiting energy
+[testset] depth=1 seconds=5.4 compile=3.0 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=4.2 compile=3.6 name=Feedback across a deuterium resonance
+[testset] depth=2 seconds=1.2 compile=0.9 name=Unchanged profiles repeat the prescribed source
+[testset] depth=2 seconds=2.7 compile=2.2 name=Ions of unequal charge share one launch by their own absorption
+[testset] depth=2 seconds=1.1 compile=0.6 name=An edited opening sample cannot replace a readable checkpoint
+[testset] depth=2 seconds=4.2 compile=1.2 name=An ion refusal rolls back the earlier electron trace and both material halves
+[testset] depth=2 seconds=6.2 compile=0.8 name=A limited launch pays for its rays and restarts, electrons in Float64
+[testset] depth=2 seconds=3.5 compile=0.5 name=A limited launch pays for its rays and restarts, ions in Float64
+[testset] depth=2 seconds=3.8 compile=0.7 name=A limited launch pays for its rays and restarts, one of two species in Float64
+[testset] depth=2 seconds=15.0 compile=1.1 name=A limited launch pays for its rays and restarts, two species in Float64
+[testset] depth=2 seconds=6.7 compile=4.0 name=A limited launch pays for its rays and restarts, two species in Float32
+[testset] depth=1 seconds=51.1 compile=17.8 name=raycon/annulus_feedback.jl
+[testset] depth=1 seconds=2.2 compile=2.1 name=raycon/annulus_heating.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=The dispersion relation
+[testset] depth=2 seconds=1.5 compile=1.4 name=A wave converts into another one
+[testset] depth=2 seconds=1.7 compile=0.2 name=The wave front bends as the neighbouring rays do
+[testset] depth=2 seconds=1.0 compile=0.7 name=Normalized units
+[testset] depth=2 seconds=1.4 compile=1.3 name=Refused inputs
+[testset] depth=1 seconds=10.0 compile=6.9 name=raycon/raycon.jl
+[testset] depth=0 seconds=118.7 compile=72.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1277   1277  1m58.7s

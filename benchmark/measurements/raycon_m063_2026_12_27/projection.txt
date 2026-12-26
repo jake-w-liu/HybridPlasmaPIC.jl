@@ -1,0 +1,3 @@
+sum(last, w) = 1//1
+first.(w) == expected_indices = false
+(changed = true, actual = [(2.5895224925487566e20, 19.180226034869676)], expected = [(1.060053897612408e20, 46.85386926205564)])

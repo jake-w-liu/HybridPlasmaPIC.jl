@@ -1,0 +1,7 @@
+(observed = 0.0019576816412619964, hi = CartesianIndex(1, 1, 2), lo = CartesianIndex(1, 1, 1), transfer = 0.001930924918585213)
+zero accepted
+diagnostic accepted
+save refused ArgumentError: annular ion RF endpoint velocities or work differ from replay
+step accepted
+(delta_v = 6.947475476912633e-5, saved = 0.008205537989558526, shifted = 0.010136462908143358, defect = 0//1)
+subsequent save accepted

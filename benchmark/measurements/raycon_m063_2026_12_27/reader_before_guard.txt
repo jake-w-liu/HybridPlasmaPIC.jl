@@ -1,0 +1,10 @@
+(samples = [(8.857154873092955e19, 2.4818443749673045)], power = (0.6596043589765479, 0.3403956410230092, 4.428765714583099e-13))
+(fmt = "raw", peak_bytes = 0x00000000402bd000)
+(fmt = "arc", peak_bytes = 0x00000000402bd000)
+Test Summary:                                | Pass  Total   Time
+exact historical launch at calibration limit |   10     10  23.3s
+(n = 8.857154873092955e19, t = 2.4818443749673045)
+wrote raw, bytes=43682
+raw error: ArgumentError: annular RF feedback replay differs from its deposited trace
+wrote arc, bytes=44272
+arc error: ArgumentError: annular RF feedback replay differs from its deposited trace

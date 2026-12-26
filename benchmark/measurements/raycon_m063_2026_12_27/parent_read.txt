@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", threads = 1, blas = 1, cpu = "arrowlake-s")
+(samples = [(8.857154873092955e19, 2.4818443749673045)], power = (0.6596043589765479, 0.3403956410230092, 4.428765714583099e-13))
+ArgumentError: Raycon feedback deposited more than the calibrated managed launch
+    @ HybridPlasmaPIC checkout\src\raycon\annulus_feedback.jl:332
+ArgumentError: Raycon feedback deposited more than the calibrated managed launch
+    @ HybridPlasmaPIC checkout\src\raycon\annulus_feedback.jl:332
+    @ HybridPlasmaPIC checkout\src\io\toroidal_annulus_hybrid_checkpoint.jl:472

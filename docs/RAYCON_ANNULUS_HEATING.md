@@ -171,7 +171,10 @@ convert the cylindrical coordinates. Every poloidal quadrature point must lie
 in the annulus. The weights are proportional to `R*rho/(ds/dρ)`, the
 axisymmetric volume measure per unit flux and poloidal angle. The samples
 combine these weights with annular CIC interpolation and the toroidal
-average. The annular charge-normalized number `n_e` supplies density and
+average. When the simulation binds the source it reconstructs each
+projection from the Solovev geometry. Reassigning a positive weight to
+a different node can preserve the sum while sampling a different plasma.
+The annular charge-normalized number `n_e` supplies density and
 the ratio of surface-integrated `p_e` to surface-integrated `n_e` supplies
 the density-weighted temperature. Both samples must be positive.
 
@@ -208,12 +211,19 @@ Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 absorption and unabsorbed residual. A raw or archive checkpoint retains
 the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
-replay that trace before publication. Earlier records can have different
-adaptive steps near cyclotron resonance. If the completed replay disagrees,
-the reader retries with the earlier determinant derivatives. A single
-replay must reproduce the entire map and partition exactly. This check
-also applies to the ion receivers below. Subsequent steps use the current
-dispersion derivatives.
+replay that trace before publication. The annular checkpoint uses schema
+86017 and binds the source policy in its configuration. Earlier records
+of this schema can have different adaptive steps near cyclotron resonance.
+The reader retries with the earlier determinant derivatives when the
+current replay disagrees, leaves its admitted domain or exceeds the
+calibrated launch. A single replay must reproduce the entire map and
+partition exactly. This check also applies to the ion receivers below.
+Subsequent steps use the current dispersion derivatives and retain the
+original launch limit. The simulation keeps a private copy of the
+accepted trace. A change to its public samples, deposited density or
+launch shares prevents further steps, even of length zero, diagnostics
+and writes. A new accepted step or a successful restore replaces both
+copies together. This check needs no extra trace or checkpoint field.
 
 ### Refining electron feedback
 
@@ -305,8 +315,48 @@ These are single samples after a one-step warmup. The 16-step run also
 spent 7.8 ms and 6.57 MB on initialization and 31.5 ms and 4.85 MB on
 diagnostics. Peak process memory through the last diagnostic was
 1,128,562,688 bytes, including compilation. The result covers one
-electron launch. Ion receivers, simultaneous
-mesh and ray refinement in a live run and larger grids remain open.
+electron launch.
+
+### Independent absorption and coupled refinement
+
+Run the [coupled test](../benchmark/raycon_coupled.jl) with the same
+Julia options. The [separate SI solver](../benchmark/raycon_absorption_reference.jl)
+uses a fixed grid in σ, the determinant of the transverse dispersion
+matrix and the optical depth of a ray tube. It evaluates the specified
+damping law independently. The study uses no measured absorption data.
+
+At 60 MHz, with no conversion and the prescribed deuterium profiles,
+the reference electron and ion shares were 0.666184603 and 0.333815397.
+Doubling the electron temperature at the sampled surface gave an electron
+share of 0.922823759. Doubling only the ion temperature gave an ion share
+of 0.348689707. All four compare the absorption over the whole trace,
+including the part outside the annulus.
+
+With one cold ion per cell, the error in the first interval's electron
+share fell from 0.0004855 to 0.0000377 as the radial cell count grew
+from 4 to 16. The order was 1.843. Varying the number of radial loading
+points separately gave order 2.000. These are deterministic midpoint
+loads. A [separate experiment](../benchmark/raycon_noise.jl) held
+each cell's charge fixed and jittered the radii by up to 1/8 of a
+cell. With 24 seeds at each of 1, 4 and 16 markers per cell, RMS
+fluctuations in opening surface density and electron absorption fell
+with orders 0.482 and 0.477. The linear CIC prediction is 1/2.
+At fixed mesh, with two warm beams, the single ion receiver
+gave orders 0.930 in total absorbed energy and 0.997 in marker velocities
+over 2 to 16 steps. The [measurements](../benchmark/measurements/raycon_m063_2026_12_27/README.md)
+also report pressure response and 128-step continuation costs.
+
+Tightening the ray tolerance reduced the error in total absorption.
+It did not decrease the error in the in-mesh share at every refinement.
+Two adaptive segments cross the inner wall. The production map assigns
+the whole increment of each segment by its midpoint. Bisection at the
+wall in the SI reference gave a difference of +0.00135 of the launch
+at the finest tolerance, despite a difference below 7 × 10⁻¹¹ in total
+absorption for that opening state. The two crossing segments carried
+0.00494 of the launch. A required accuracy in mapped work therefore
+needs a separate check of resolution near the wall. The spatial
+limit of a heated sheet of vanishing width and multi-ion time
+convergence remain open.
 
 ## Prescribed ion heating
 
@@ -347,6 +397,14 @@ The unabsorbed residual is the balance of the calibrated launch ledger.
 The budget reports last and cumulative launch shares, the pending grid,
 kinetic work and its signed storage residual, Cartesian momentum rounding
 and remaining launch capacity.
+
+The simulation keeps a private copy of every accepted ion receipt,
+including its pending energy at each node and the velocities before
+release. Moving energy between nodes may preserve every total while
+changing the next kick. An edited receipt invalidates a step, a
+diagnostic or a write until the state is restored or reinitialized.
+This applies to prescribed and live ion sources and all receivers
+of a shared launch.
 
 After smooth RK4 or the second material source half, each positive-weight
 interior marker is assigned to its nearest logical node along each axis.

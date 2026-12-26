@@ -1,0 +1,6 @@
+(old = "2sqrt(pi)", new = "2sqrt(pi)", nominal = 0.6661846026527691, share = 0.6661846027240819, error = 7.131273349614276e-11)
+(old = "(a - b)^2", new = "(a + b)^2", nominal = 0.6661846026527691, share = 0.8231055511946196, error = 0.15692094854185046)
+(old = "(mirror^2 + landau^2)", new = "(mirror^2)", nominal = 0.6661846026527691, share = 0.5277346536121467, error = 0.13844994904062247)
+(old = "2sqrt(pi)", new = "sqrt(pi)", nominal = 0.6661846026527691, share = 0.43087882957126633, error = 0.2353057730815028)
+Test Summary:                | Pass  Total  Time
+Independent damping controls |    4      4  1.8s
