@@ -38,7 +38,8 @@ _step_time_denominator(::Type{T}) where {T} = denominator(_exact_rational(nextfl
 _step_time_on_grid(x, limit) = isfinite(x) && ispow2(denominator(x)) && denominator(x) <= limit
 
 # Only for clocks starting at zero with one positive addition per step.
-function _step_clock_interval(time::T, step::Int, h::T) where {T<:Union{Float32,Float64}}
+function _step_clock_interval(time::T, step::Int, h) where {T<:Union{Float32,Float64}}
+    h isa T || return false
     step >= 0 && isfinite(time) || return false
     iszero(step) && return iszero(time) && iszero(h)
     0 < h <= time || return false

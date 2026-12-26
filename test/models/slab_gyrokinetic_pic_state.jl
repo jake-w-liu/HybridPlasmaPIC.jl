@@ -347,6 +347,9 @@ end
         half = eps(T) / T(2)
         # Rounding can hide the earlier clock or put a half-spacing tie on
         # the even endpoint. The next odd endpoint cannot win the same tie.
+        other = T === Float32 ? Float64 : Float32
+        @test !H._step_clock_interval(unit, 1, one(other))
+        @test !H._step_clock_interval(zero(T), 0, zero(other))
         @test H._step_clock_interval(unit, 2, unit)
         @test H._step_clock_interval(unit, 2, half / T(2))
         @test !H._step_clock_interval(nextfloat(unit), 2, half)
