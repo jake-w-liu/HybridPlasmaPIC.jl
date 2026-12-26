@@ -24,17 +24,58 @@ function _des_coulomb_counts_valid(phase)
            total_triplets - triplets <= div(total_pair_events - pair_events, 3)
 end
 
-# The population sizes are fixed throughout the saved epoch. Separate
-# the latest interval from the earlier ones. Each ordinary self pair owns
-# two rows, and three events in a triplet share three rows. Cross stages
-# have their own per-interval event cap, including for cyclic reuse.
-function _des_coulomb_events_fit(phase, capacity, step)
+# A self pair never borrows an unpaired marker from another species or
+# another interval. For n rows in C cells, t triplets leave n-3t rows
+# for ordinary pairs and singletons. A triplet uses one cell and can
+# share it with ordinary pairs. If all cells carry triplets, there is
+# nowhere to put a leftover singleton.
+function _des_self_events_fit(phase, counts, cells, step)
+    triplet_limit = odd_starts = doublets = pair_limit = Int128(0)
+    required = reductions = bonuses = Int128(0)
+    for n in counts
+        t = min(cells, div(n, 3))
+        t == cells && isodd(n - 3t) && (t -= 1)
+        triplet_limit += t
+        # The upper bound floor((n-3t)/2) loses one pair on the first
+        # triplet of an odd population. Subsequent costs alternate 2,1.
+        first = isodd(n) && t > 0
+        odd_starts += first
+        doublets += div(t - first, 2)
+        pair_limit += div(n, 2)
+        # Without a triplet, at least one cell must hold ordinary pairs
+        # when n>C. Each triplet frees one such pair until the bound
+        # reaches zero, plus one on the first triplet for even excess.
+        excess = n - cells
+        if excess > 0
+            required += cld(excess + 1, 2)
+            reductions += min(t, cld(excess, 2))
+            bonuses += iseven(excess) && t > 0
+        end
+    end
+    function fits(events, triplets, intervals)
+        triplets <= intervals * triplet_limit || return false
+        ordinary = Int128(events) - 3 * Int128(triplets)
+        lower =
+            intervals * required - min(triplets, intervals * reductions) -
+            min(triplets, intervals * bonuses)
+        first = min(triplets, intervals * odd_starts)
+        rest = triplets - first
+        # Two consecutive triplets cost three pairs. Use these before
+        # any isolated triplet costing two.
+        upper = intervals * pair_limit - first - 2rest + min(div(rest, 2), intervals * doublets)
+        return lower <= ordinary <= upper
+    end
+    fits(phase.pair_events, phase.triplets, !iszero(step)) || return false
+    return fits(
+        phase.total_pair_events - phase.pair_events,
+        phase.total_triplets - phase.triplets,
+        max(step - 1, 0),
+    )
+end
+
+function _des_cross_events_fit(phase, capacity, step)
     last = Int128(phase.pair_events)
     earlier = Int128(phase.total_pair_events) - last
-    if haskey(phase, :triplets)
-        last = 2 * last - 3 * Int128(phase.triplets)
-        earlier = 2 * earlier - 3 * Int128(phase.total_triplets - phase.triplets)
-    end
     return last <= capacity && earlier <= Int128(capacity) * max(step - 1, 0)
 end
 
@@ -56,9 +97,10 @@ end
 function _des_cross_cap(cross, a, b)
     smaller = min(a, b)
     iszero(smaller) && return 0
-    # The larger side can differ between cells. Each interacting cell
-    # consumes at least one row from each population.
-    return _des_cross_reuse(cross) ? a + b - 1 : smaller
+    # One interacting cell can use at most max(a,b) events. With two
+    # or more cells, each contributes its larger population and leaves
+    # at least one row from its smaller population out of the count.
+    return _des_cross_reuse(cross) ? max(a, b, a + b - 2) : smaller
 end
 
 # The normalized product survives even if gcoeff*dt by itself falls outside

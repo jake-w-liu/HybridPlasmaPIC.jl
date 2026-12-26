@@ -386,6 +386,73 @@ end
     assert_rejected_history(st, merge(phase, (; cross)))
 end
 
+@testset "Self pairs stay within a population and an interval" begin
+    # The two species never share leftovers. With four rows each, two
+    # triplets leave only one singleton per species. Nine rows in eight
+    # cells must interact even if the earlier positions are unknown.
+    for (a, b, pairs, triples) in
+        ((1, 1, 1, 0), (2, 2, 3, 1), (3, 3, 3, 0), (4, 4, 7, 2), (9, 0, 0, 0))
+        rows = [collision_rows(fill(0.25, n), 0.0, 1, i) for (i, n) in enumerate((a, b))]
+        st = collision_model(rows, 8, :self, COLLISION_SEED; self = 1.0)
+        step!(step!(st))
+        phase = st.coulomb
+        bad = merge(
+            phase,
+            (
+                total_pair_events = phase.pair_events + pairs,
+                total_triplets = phase.triplets + triples,
+            ),
+        )
+        assert_rejected_history(st, bad)
+    end
+end
+
+@testset "Triplets and opposite reuse chains at capacity" begin
+    left = [0.25, 0.25, 0.25, 2.25]
+    build() = collision_model(
+        [collision_rows(left, 0.0, 1, 1), collision_rows(2.5 .- left, 0.0, 1, 2)],
+        8,
+        :reuse,
+        COLLISION_SEED;
+        self = 1.0,
+        cross = 1.0,
+    )
+    st = build()
+    step!(step!(st))
+    phase = st.coulomb
+    @test (phase.total_pair_events, phase.total_triplets, phase.cross.total_pair_events) ==
+          (12, 4, 12)
+    cross = merge(phase.cross, (total_pair_events = 13,))
+    assert_rejected_history(st, merge(phase, (; cross)))
+    mktempdir() do dir
+        path = joinpath(dir, "at-capacity.run")
+        archive_run(path, st; rng_seed = COLLISION_SEED)
+        other = load_archive!(build(), path)
+        @test isequal(snapshot(other), snapshot(st))
+        @test isequal(snapshot(step!(other)), snapshot(step!(st)))
+    end
+end
+
+@testset "A bath has no transfer without active weight" begin
+    for count in (0, 1)
+        rows = [collision_rows(fill(0.25, count), 0.0, 0, 1), collision_rows([1.25], 0.0, 1, 2)]
+        bath = (frequency = (1.0, 0.0), temperature = 1.0, seed = COLLISION_SEED)
+        st = init!(
+            cuda_electrostatic_stepper((8,), (4.0,), rows; dt = COLLISION_DT, velocity_bath = bath),
+        )
+        original = snapshot(step!(step!(st)))
+        mktempdir() do dir
+            path = joinpath(dir, "bath.raw")
+            save_checkpoint(path, st)
+            @test isequal(snapshot(load_checkpoint!(st, path)), original)
+            forged = merge(original.bath_source, (previous_work = 1.0, total_work = 1.0))
+            serialize(path, merge(original, (bath_source = forged,)))
+            @test_throws ArgumentError load_checkpoint!(st, path)
+            @test isequal(snapshot(st), original)
+        end
+    end
+end
+
 @testset "An unchanged large component contributes no kinetic work" begin
     # Scaling all three components by 2^-601 would erase the order-one
     # squared speed changes in x and z. Both transverse baselines give the

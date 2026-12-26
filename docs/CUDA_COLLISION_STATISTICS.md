@@ -108,6 +108,25 @@ triplets, the occupancy is `2P − 3T` rows. The checks preserve genuine
 earlier work when the latest interval has zero events. The stored phase
 and latest device replay cannot establish every earlier pairing.
 
+Self pairs cannot span populations or intervals. The CUDA and Metal
+readers check the latest interval and all preceding intervals separately
+against the fixed number of markers of each active species. In C cells
+with n markers, t triplets leave at most ⌊(n − 3t)/2⌋ ordinary pairs.
+At most C − t cells can hold singletons. When t = 0 and n > C, at least
+one cell must hold pairs. These bounds rule out, for instance, a
+historical self pair from two different one-marker populations. The
+readers combine the bounds in one pass over the species, independent
+of the number of completed steps.
+
+For cyclic cross collisions of populations a and b, one interacting
+cell gives at most max(a,b) events. Each additional interacting cell
+uses at least one row on its smaller side. With two or more interacting
+cells, the count is at most a + b − 2. Either empty population gives
+zero events. A test with opposite 3:1 occupancies in two cells reaches
+the limit of six, restores an archive and advances another step.
+For a prescribed velocity bath, no active species with positive
+weight means that all energy and momentum receipts must be zero.
+
 The [restart driver](../benchmark/cuda_collision_statistics.jl) reinitializes
 once to epoch one, advances two steps and writes a raw checkpoint and an
 archive. A fresh reader starts with empty populations and restores nine

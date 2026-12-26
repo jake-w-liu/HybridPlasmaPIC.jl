@@ -190,7 +190,7 @@ function _mes_host_state(s, st)
     fields = (s.fields.rho, s.fields.Ex, s.previous.rho, s.previous.Ex, s.last_impulse)
     _mes_host_physical(fields, only(cfg.n))
     arrays = AbstractArray[fields...]
-    active_rows = Int128(0)
+    bath_has_weight = false
     for (i, ps) in enumerate(s.species)
         _mes_host_keys(ps, _MES_PARTICLE_KEYS)
         ps.q isa Float32 && ps.m isa Float32 && isequal((ps.q, ps.m), cfg.species[i]) ||
@@ -236,7 +236,8 @@ function _mes_host_state(s, st)
                             ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"),
                         )
                     end
-                    _mes_coulomb_self_active(coulomb_config, i) && (active_rows += n)
+                else
+                    bath_has_weight |= any(>(0), ps.weight)
                 end
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))
                 pop.previous_transverse isa NTuple{2,Vector{Float32}} || throw(
@@ -253,9 +254,17 @@ function _mes_host_state(s, st)
             end
         end
     end
+    if bath_config !== nothing && !bath_has_weight
+        isequal(source.phase, _mes_zero_bath(source.phase.epoch)) ||
+            throw(ArgumentError("Metal electrostatic bath without active weight has a transfer"))
+    end
     if coulomb_config !== nothing
         phase = source.phase
-        _des_coulomb_events_fit(phase, active_rows, s.step) || throw(
+        counts = (
+            length(ps.weight) for
+            (i, ps) in enumerate(s.species) if _mes_coulomb_self_active(coulomb_config, i)
+        )
+        _des_self_events_fit(phase, counts, only(cfg.n), s.step) || throw(
             ArgumentError(
                 "Metal electrostatic Coulomb checkpoint event count exceeds its population bound",
             ),
@@ -267,7 +276,7 @@ function _mes_host_state(s, st)
             (stochastic || iszero(cap) || first(a) == first(b)) || throw(
                 ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"),
             )
-            _des_coulomb_events_fit(phase.cross, cap, s.step) || throw(
+            _des_cross_events_fit(phase.cross, cap, s.step) || throw(
                 ArgumentError(
                     "Metal electrostatic cross Coulomb checkpoint count exceeds its population bound",
                 ),
