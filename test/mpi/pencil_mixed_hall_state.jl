@@ -187,6 +187,13 @@ end
     field(change, path...) = report(change, :field, path...)
     heat(change, path...) = field(change, :thermal, path...)
     three(rows) = rows[1:3]
+    # Reverse the injected normal momentum and compensate in the kick.
+    # The kinetic bounds and the aggregate momentum balance still hold.
+    function reversed_births(record)
+        incoming = record.phase.report.born[1].momentum[1]
+        flipped = report(-, :born, 1, :momentum, 1)(record)
+        return report(p -> p + 2incoming, :kick_momentum, 1)(flipped)
+    end
     check_restart(
         plain,
         advance!;
@@ -286,6 +293,8 @@ end
             "one birth receipt per species and face" => report(three, :born),
             "differs from its elapsed face flux" => report(raise, :born, 1, :count),
             "birth or draw count differs" => report(zero, :reservoir_draws),
+            "births or draws differ" => report(lower, :reservoir_draws),
+            "births or draws differ" => reversed_births,
             "birth energy differs from its receipt" => report(raise, :ion_energy_injected),
             "one sheath wall row per species and face" => report(three, :ion_wall),
             "reversible work do not close" => report(raise, :ion_wall, 4, :sheath_work),
@@ -325,6 +334,38 @@ end
         advance!(advance!(complete(; electron_thermal_bath = (outward, BATH)))),
         "disagrees with its face law" => both(raise),
     )
+end
+
+@testset "Stream replay detects a changed newborn tag" begin
+    sim = advance!(complete())
+    saved = mixed_hall_pic_state(sim)
+    # Species one has namespace zero. Select one physical owner after migration.
+    ps = saved.species[1]
+    p = findfirst(>=(saved.reservoir_phase.initial_next_index[1]), ps.id)
+    owner = MPI.Allreduce(p === nothing ? typemax(Int) : Int(RANK), min, MPI.COMM_WORLD)
+    @test owner < typemax(Int)
+    message = on_rank(owner, "newborn differs from its trajectory")
+    in_directory() do directory
+        intact = state(sim)
+        manifest = save_mpi_checkpoint(directory, sim)
+        RANK == owner && (ps.tag[p] ⊻= UInt32(1))
+        held = state(sim)
+        @test_throws message save_mpi_checkpoint(directory, sim)
+        @test isempty(differences(state(sim), held))
+        load_mpi_checkpoint!(sim, directory)
+        @test isempty(differences(state(sim), intact))
+
+        # Recompute both checksums so only the trajectory can detect the changed file.
+        if RANK == owner
+            record = saved_manifest(manifest)
+            file = joinpath(directory, record.generation, record.rank_files[RANK+1])
+            change = put(x -> x ⊻ UInt32(1), :species, 1, :tag, p)
+            TestSupport._damage_file!(change, file, manifest, true)
+        end
+        MPI.Barrier(MPI.COMM_WORLD)
+        @test_throws message load_mpi_checkpoint!(sim, directory)
+        @test isempty(differences(state(sim), intact))
+    end
 end
 
 @testset "A run moves to one rank and back" begin

@@ -391,6 +391,15 @@ The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
 uniqueness, the controller level and gates, the affine heat quadrature,
 and the opening and closing finite bath energies derived from face work.
+
+When the latest step injected ions, save and restore both replay those
+births using the ID streams. Ranks divide the trajectories and route the
+survivors to their owners on the current layout. The saved data must match
+the draw count, each face's birth receipt and each surviving newborn's ID,
+position, velocity, weight and tag. Removing newborn escapes must leave
+physically valid exit totals for older ions. This adds one sampling and
+migration pass over the latest births, including on a repartitioned restart.
+
 The first duration must match the clock. Later reservoir and heat times
 must lie within the accumulated rounding bound for the clock. Each
 grid tolerance must follow from the configured controls and a finite

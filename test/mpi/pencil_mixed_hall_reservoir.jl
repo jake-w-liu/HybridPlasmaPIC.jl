@@ -210,6 +210,9 @@ end
     late(record) = merge(record, (; phase = merge(record.phase, (; time = 2record.phase.time))))
     check_restart(fresh, advance!; refused_manifests = ["first-step duration differs" => late])
     check_manifest(advance!(advance!(fresh())), "differs from its represented clock" => late)
+    # The first step has no births. The next has reflections and same-step escapes.
+    reflecting() = free(CASES.reflecting; needs(history(CASES.reflecting))...)
+    check_restart(reflecting, advance!)
 end
 
 const ENOUGH = needs(history(CASES.absorbing)[1:1])

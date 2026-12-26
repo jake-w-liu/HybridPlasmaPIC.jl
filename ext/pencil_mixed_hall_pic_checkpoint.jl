@@ -816,6 +816,69 @@ function _mixed_pic_checkpoint_rank(state, manifest, sim, rank)
     return particles
 end
 
+# Migration and repartitioning can change row order. The opening cursor
+# separates the latest reservation from all previously admitted IDs.
+function _mixed_pic_checkpoint_newborns(saved, replayed, first_index)
+    slots = Dict{UInt64,Int}(id => p for (p, id) in enumerate(replayed.id))
+    for (p, id) in enumerate(saved.id)
+        (id & HybridPlasmaPIC._PARTICLE_ID_MAX_INDEX) < first_index && continue
+        q = pop!(slots, id, 0)
+        q > 0 &&
+            isequal(getindex.(saved.x, p), getindex.(replayed.x, q)) &&
+            isequal(getindex.(saved.v, p), getindex.(replayed.v, q)) &&
+            isequal(saved.weight[p], replayed.weight[q]) &&
+            saved.tag[p] == replayed.tag[q] || return false
+    end
+    return isempty(slots)
+end
+
+# A newborn has no field kick on its birth step. Its reserved ID, profile
+# and seed suffice to repeat the trajectory, including same-step exits.
+function _mixed_pic_checkpoint_replay_births(phase, species, sim)
+    op, config, report = sim.op, sim.reservoir, phase.report
+    (config === nothing || iszero(report.reservoir_draws)) && return nothing
+    h, cursor = report.field.dt, phase.reservoir_phase
+    opening, populations = HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PIC_CHECKPOINT,
+        "opening reservoir counters",
+    ) do
+        elapsed = cursor.elapsed - HybridPlasmaPIC._exact_rational(h)
+        alpha = ntuple(length(config.rates)) do slot
+            amount = _mixed_pencil_reservoir_cumulative(config, slot, elapsed)
+            last(HybridPlasmaPIC._open_hall_split_carry(amount))
+        end
+        next_index = ntuple(length(species)) do s
+            count = report.born[2s-1].count + report.born[2s].count
+            cursor.next_index[s] - UInt64(count)
+        end
+        detached = map(ps -> HybridPlasmaPIC._subset_particles(ps, Int[]), species)
+        return merge(cursor, (; alpha, next_index, elapsed)), detached
+    end
+    plan = _mixed_pencil_reservoir_plan(config, opening, h, report.ion_before.count, op)
+    replay = _mixed_pencil_reservoir_inject(config, plan, populations, h, op, sim.ion_boundary)
+    moved = _mixed_pencil_migrate_particles(op, replay.particles, sim.layout)
+    HybridPlasmaPIC._mpi_collective_stage(
+        op.comm,
+        _MIXED_PIC_CHECKPOINT,
+        "latest reservoir trajectories",
+    ) do
+        equal = HybridPlasmaPIC._open_hall_exchange_equal
+        replay.draws == report.reservoir_draws &&
+            all(equal(a, b) for (a, b) in zip(replay.born, report.born)) ||
+            throw(ArgumentError("mixed Hall checkpoint births or draws differ from ID streams"))
+        for (total, newborn) in zip(report.exits, replay.exited)
+            older = HybridPlasmaPIC._open_hall_exchange_add(total, newborn, -1)
+            HybridPlasmaPIC._open_hall_exchange_valid(older)
+        end
+        for s in eachindex(species)
+            _mixed_pic_checkpoint_newborns(species[s], moved[s], plan.first_index[s]) ||
+                throw(ArgumentError("mixed Hall checkpoint newborn differs from its trajectory"))
+        end
+    end
+    return nothing
+end
+
 function _mixed_pic_checkpoint_verify(phase, B, pe, species, sim)
     op, report = sim.op, phase.report
     totals = _mixed_pencil_pic_totals(species, op)
@@ -881,6 +944,7 @@ function _mixed_pic_checkpoint_verify(phase, B, pe, species, sim)
                 ArgumentError("mixed Hall checkpoint electron energy differs from its last report"),
             )
     end
+    _mixed_pic_checkpoint_replay_births(phase, species, sim)
     return nothing
 end
 
