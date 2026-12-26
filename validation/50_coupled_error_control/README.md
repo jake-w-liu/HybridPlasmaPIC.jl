@@ -38,6 +38,14 @@ Only the [recommendation after a jump](../../docs/EMPIC_COUPLED_ERROR_CONTROL.md
 changes. The same four limits apply, including the fit against the proposed
 maximum steps. Actual accepted flight lengths do not replace the fit inputs.
 
+The separate `error-control-box` group runs `box_pcs` and `icn_box_pcs`
+with 32 relativistic markers in a periodic box of lengths 1, 3/4 and 3/4.
+Its 4 × 3 × 3 grid has a nonzero Fourier mode along each axis. In addition
+to the transverse fields of the plane, the initial electric field has a
+component `sin(2πz/Lz)/5` along x. Both runs use the same seed, duration,
+steps, tolerances and eight checks as each continuous profile above.
+The only difference between the two runs is the Maxwell correction.
+
 ## Reference
 
 [reference.jl](reference.jl) solves the equations of the same grid with continuous time. It uses its own
@@ -53,6 +61,14 @@ the force on a tracer and the longitudinal field of a charged marker.
 The turning points allow an exit and return within one step. Finer steps
 still matter when an orbit turns too quickly for the cubic to resolve it.
 This comparison keeps the grid fixed.
+
+On a short periodic axis a spline can reach multiple images of one
+node. The reference first reduces the position modulo the period in
+cell units, then adds each image inside the spline. The widest shape,
+PCS, extends two cells in each direction. Halfway between two nodes of
+a three-cell axis, their weights are 23/48 each. The third node receives
+1/48 from each side. This same distribution determines charge, current
+and the force on every marker.
 
 The [tests](../test/coupled_error_control.jl) compare this reference with exact solutions: an oscillation
 of cold electrons, circles in a magnetic field, a wave in vacuum and charges that change their node.
@@ -130,6 +146,16 @@ endpoint error from 0.00619 to 0.01363. The slope improved from
 1.670 to 1.891. The improved slope alone does not establish a smaller
 error or a faster run at matched accuracy.
 
+The [December 27 measurements](../../benchmark/measurements/coupled_2026_12_27/README.md)
+repeat the comparison on all three plane shapes. At 1/16 the transverse
+fields at the largest retained wave number account for 71.5%, 64.6%
+and 56.0% of the **squared** endpoint error for CIC, TSC and PCS.
+The second correction reduces those fractions to 7.1%, 3.1% and 1.6%.
+For NGP, the vacuum wave alone has an error exponent of 2.221 on the
+uniform grid, 1.658 on the original sequence of accepted flights and
+1.927 after horizon recovery. These comparisons isolate effects of the
+field update and the event times. All four original fits still fail.
+
 ### Additional policies
 
 The [second Maxwell correction at `3554de3d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886895129)
@@ -187,6 +213,26 @@ The original NGP step fit still missed the limit at 1.670. Horizon
 recovery gave 1.891. Both tolerance fits and all four raw and archive
 continuations passed.
 
+### Overlapping periodic images in the box
+
+The earlier reference used the closest image only. A uniform electric
+field then gave a tracer on a two-cell TSC grid just 7/8 of the correct
+acceleration at the first node. The two three-cell axes of the box
+expose the same defect with PCS. Both step and tolerance sweeps reached
+an apparent error floor near 0.00170 even though doubling the reference
+steps passed its check.
+
+| Profile | Step order, closest image | Step order, all images | Tolerance order, closest image | Tolerance order, all images |
+| --- | ---: | ---: | ---: | ---: |
+| `box_pcs` | **0.989** | 2.008 | **0.223** | 1.000 |
+| `icn_box_pcs` | **0.694** | 2.010 | **0.116** | 1.002 |
+
+With all images, the [two profiles](../../benchmark/measurements/coupled_2026_12_27/metrics.tsv)
+passed all 16 checks. Each measured 128 accepted intervals, including
+18 with a change of cell, and continued in a fresh process from both
+formats. The 140 sweep errors on the earlier fourteen profiles were
+unchanged. These are temporal comparisons on the specified grids.
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.
@@ -195,6 +241,8 @@ Omit it for the full study. Each continuous shape checks eight metrics and NGP c
 four. The seven jobs together must pass all 52 checks. The two fresh-process restores
 write their own continuations for byte comparison with the uninterrupted trajectory.
 The effectivity measurements share one replay and one budget across all intervals.
+Set `HPIC_COUPLED_PART=box_pcs` or `HPIC_COUPLED_PART=icn_box_pcs` to
+run one of the two additional box profiles.
 
 ```bash
 julia --threads=4 --project=validation validation/50_coupled_error_control/run.jl

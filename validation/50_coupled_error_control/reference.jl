@@ -37,14 +37,32 @@ function _cross(a, b)
     return [entry(2, 3) entry(3, 1) entry(1, 2)]
 end
 
+# A periodic node can have several images inside a spline. The widest
+# shape here is cubic, with zero weight at and beyond two cell widths.
+function _periodic_share(spline, r, n)
+    distance = abs(r - n * round(r / n))
+    value = spline(distance)
+    # Even a one-cell axis needs at most two images on either side.
+    for image = 1:2
+        shift = image * n
+        shift - distance < 2 || break
+        value += spline(shift - distance) + spline(shift + distance)
+    end
+    return value
+end
+
 # The share of each marker that belongs to each node.
 function _shares(plasma, x, owners)
     (; nodes, n, spacing, spline) = plasma
     owners === nothing || return Float64.(mod.(owners, n[1]) .== nodes[:, 1]')
     shares = ones(size(x, 1), size(nodes, 1))
-    for d in eachindex(n), j in axes(shares, 2), i in axes(shares, 1)
-        r = x[i, d] / spacing[d] - nodes[j, d]
-        shares[i, j] *= spline(abs(r - n[d] * round(r / n[d])))
+    for d in eachindex(n), i in axes(shares, 1)
+        # Reduce before subtracting the node so large winding counts
+        # cannot erase the node index.
+        cell = rem(x[i, d] / spacing[d], n[d])
+        for j in axes(shares, 2)
+            shares[i, j] *= _periodic_share(spline, cell - nodes[j, d], n[d])
+        end
     end
     return shares
 end

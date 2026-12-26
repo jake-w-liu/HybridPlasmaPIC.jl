@@ -33,6 +33,9 @@ const _COUPLED_SETTING = (
 )
 
 const _LINE, _PLANE = (n = (8,), L = (1.0,)), (n = (8, 6), L = (1.0, 0.75))
+# Both short axes retain nonzero wave numbers. Each also wraps two of
+# the four cubic weights onto one node.
+const _BOX_PCS = (n = (4, 3, 3), L = (1.0, 0.75, 0.75), shape = PCS(), relativistic = true)
 const _COUPLED_CASES = (
     line_cic = (; _LINE..., shape = CIC(), relativistic = false),
     line_tsc = (; _LINE..., shape = TSC(), relativistic = false),
@@ -55,6 +58,8 @@ const _COUPLED_PROFILES = (;
     _COUPLED_CASES...,
     _COUPLED_ICN...,
     event_line_ngp = (; _COUPLED_CASES.line_ngp..., event_growth = :recover_horizon_v1),
+    box_pcs = _BOX_PCS,
+    icn_box_pcs = (; _BOX_PCS..., pair = :projected_euler_heun_icn_v1),
 )
 
 _spline(::CIC) = r -> max(0, 1 - r)
@@ -119,6 +124,7 @@ function _coupled_model(case, duration; tolerance = 1.0, h_min = 2.0^-30, h_max 
         fields.Ey .= sin.(phase(1)) ./ 5
         fields.Bz .= 1 / 2 .+ cos.(phase(1)) ./ 5
     else
+        length(n) == 3 && (fields.E[1] .= sin.(phase(3)) ./ 5)
         fields.E[2] .= sin.(phase(1)) ./ 5
         fields.E[3] .= cos.(phase(2)) ./ 5
         fields.B[2] .= cos.(phase(1)) ./ 5

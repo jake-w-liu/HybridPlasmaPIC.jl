@@ -41,6 +41,52 @@ end
     @test [later field] ≈ [E B] rtol = 1e-7
 end
 
+@testset "Short periodic axes collect every image" begin
+    # The same node receives two weights on opposite sides of a tracer.
+    # Renormalizing the nearest image would still give the wrong force.
+    for (shape, x, wanted) in (
+        (CIC(), 1 / 2, [1.0]),
+        (TSC(), 0.0, [3 / 4, 1 / 4]),
+        (PCS(), 1 / 2, [1.0]),
+        (PCS(), 0.0, [2 / 3, 1 / 3]),
+        (PCS(), 1 / 6, [23 / 48, 23 / 48, 1 / 24]),
+    )
+        n = length(wanted)
+        tracer = [particles(1.0, 1.0, [x;;], zeros(1, 3), 0.0)]
+        spline = _spline(shape)
+        plasma = _periodic_plasma(tracer, (n,), (1.0,), spline; relativistic = false)
+        for turns in (-2, 0, 1)
+            @test vec(_shares(plasma, [x + turns;;], nothing)) ≈ wanted atol = 16eps()
+        end
+        # With unit transverse field and q/m = 1, v_y = t at any x.
+        E = [zeros(n) ones(n) zeros(n)]
+        _, v, _, _ = motion(tracer, E, zeros(n, 3), 1 / 16, 2; spline)
+        @test v[1, 2] ≈ 1 / 16 atol = 16eps()
+    end
+
+    box = only(_coupled_names("box_pcs"))
+    icn = only(_coupled_names("icn_box_pcs"))
+    case = _COUPLED_PROFILES[box]
+    @test _COUPLED_PROFILES[icn] == (; case..., pair = :projected_euler_heun_icn_v1)
+    plasma = _periodic_plasma(
+        _coupled_species(case),
+        case.n,
+        case.L,
+        _spline(case.shape);
+        relativistic = case.relativistic,
+    )
+    # At half a cell along each axis, the last two weights coincide
+    # on the two three-cell axes. The four-cell axis has no overlap.
+    a, b = [23, 23, 1, 1] ./ 48, [23, 23, 2] ./ 48
+    expected = [u * v * w for u in a, v in b, w in b]
+    @test vec(_shares(plasma, fill(1 / 8, 1, 3), nothing)) ≈ vec(expected) atol = 16eps()
+
+    # In cell widths this is 3 * 2^59 + 256, one cell past a period.
+    # Its spacing in Float64 is wider than the whole three-cell axis.
+    far = ldexp(nextfloat(1.5), 60) / 4
+    @test _shares(plasma, [0.0 far -far], nothing) == _shares(plasma, [0.0 0.25 -0.25], nothing)
+end
+
 @testset "Markers change their node halfway" begin
     # Two charges with huge masses leave the node 0 of a grid with the spacing 1/4. They reach
     # x = ±1/8 at t = 1/8, and the field of the charge then follows from a central difference.

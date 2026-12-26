@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, plane-shock-seeds, oblique-shock, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, plane-shock-seeds, oblique-shock, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, error-control-box, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
       trial:
         description: Report failing tests of the tools in their job only, without failing the run and sending mail
         type: boolean
@@ -49,6 +49,7 @@ jobs:
             inputs.group == 'plane-shock-seeds' && '["1","2","3"]' ||
             inputs.group == 'error-control' && '["line_cic","line_tsc","line_pcs","plane_cic","plane_tsc","plane_pcs","line_ngp"]' ||
             inputs.group == 'error-control-icn' && '["icn_line_cic","icn_line_tsc","icn_line_pcs","icn_plane_cic","icn_plane_tsc","icn_plane_pcs"]' ||
+            inputs.group == 'error-control-box' && '["box_pcs","icn_box_pcs"]' ||
             inputs.group == 'error-control-event' && '["event_line_ngp"]' ||
             inputs.group == 'collision-order' && '["electrostatic","electromagnetic","coupled","hybrid","relaxation"]' ||
             inputs.group == 'hybrid-boris' && '["hybrid-boris"]' ||

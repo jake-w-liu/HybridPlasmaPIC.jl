@@ -9,10 +9,29 @@ module CoupledConvergence
 
 include(joinpath(@__DIR__, "..", "validation", "50_coupled_error_control", "run.jl"))
 
-# This driver inspects several distinct, deeply nested diagnostic schemas.
-# It measures error, not throughput. Leave the model and reference kernels
-# in their own methods and avoid specializing the outer sweep on every row.
+# Only the diagnostic driver inspects several deeply nested schemas.
+# Keep its compiler settings local. Applying them to the enclosing
+# module also interprets the spline loops in the RK4 reference.
+module Driver
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+using HybridPlasmaPIC, Statistics
+using ..CoupledConvergence:
+    _COUPLED_CASES,
+    _COUPLED_LIMITS,
+    _COUPLED_PROFILES,
+    _COUPLED_SETTING,
+    _continuous_motion,
+    _coupled_fields,
+    _coupled_model,
+    _coupled_names,
+    _coupled_state,
+    _domain,
+    _exponent,
+    _periodic_plasma,
+    _root_mean_square,
+    _spline,
+    _state_difference,
+    _write_csv
 
 function progress(name, stage, h = nothing)
     println((; name, stage, h))
@@ -120,6 +139,13 @@ function vacuum_wave(st, case, widths, h, duration)
     else
         vacuum.B[1] .= (k[2] / omega) .* electric
         vacuum.B[2] .= (-k[1] / omega) .* electric
+        if D == 3
+            # Keep E_z as the measured amplitude. Supply the transverse
+            # polarization k_y E_y + k_z E_z = 0 and its part of k × E.
+            vacuum.E[2] .= (-k[3] / k[2]) .* electric
+            vacuum.B[1] .-= (k[3] / omega) .* vacuum.E[2]
+            vacuum.B[3] .= (k[1] / omega) .* vacuum.E[2]
+        end
     end
     init_empic!(vacuum, species)
     # A recovered NGP horizon can exceed twice the previous flight. There
@@ -212,4 +238,5 @@ function main(args)
 end
 
 main(ARGS)
+end
 end

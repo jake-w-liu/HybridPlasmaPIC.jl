@@ -1,0 +1,15 @@
+case	intervals	endpoint_flags	rk4_only	endpoint_only
+line_cic	128	13	0	0
+line_tsc	128	13	0	0
+line_pcs	128	13	0	0
+plane_cic	179	30	0	0
+plane_tsc	128	30	0	0
+plane_pcs	128	32	0	0
+icn_line_cic	128	13	0	0
+icn_line_tsc	128	13	0	0
+icn_line_pcs	128	13	0	0
+icn_plane_cic	180	33	0	0
+icn_plane_tsc	128	30	0	0
+icn_plane_pcs	128	32	0	0
+box_pcs	128	18	0	0
+icn_box_pcs	128	18	0	0
