@@ -29,7 +29,8 @@ the same physical error budget.
 The resource boundary is local field and Newton vectors, one-cell CIC halo,
 routed particles and small global reductions. No step gathers the global
 grid or solves a replicated system. The tests check ownership and local vector
-sizes. Throughput, peak memory and multi-node scaling need separate measurements.
+sizes. The measurements below cover a single machine. Multi-node scaling
+and production workloads need separate measurements.
 
 ## Coupled plasma and light wave
 
@@ -217,9 +218,9 @@ small local trials provide a resource check only.
 | 4 | 19.80 | 53.95 | 3.03 | 103.88 | 6,549,616 | 1.001 |
 | 4 | 9.40 | 21.57 | 2.00 | 55.64 | 6,549,664 | 1.001 |
 
-Further qualification includes multi-node costs, wider convergence and
-noise sweeps, the other backend combinations of M034 and hosted checks
-on the integrated revision.
+Further qualification includes multi-node costs, fully independent
+particle positions, the other backend combinations of M034 and hosted
+checks on the integrated revision.
 
 ## Keeping local Newton trials local
 
@@ -261,3 +262,80 @@ overlap and setup and diagnostic costs increased.
 |---|---:|---:|---:|---:|---:|
 | [A, migrated trials](../benchmark/measurements/pencil_implicit_2026_12_26/paired-4a.txt) | 122.48 | 33.09 | 48.27 | 6.16 | 1.088 |
 | [B, local where possible](../benchmark/measurements/pencil_implicit_2026_12_26/paired-4b.txt) | 103.10 | 30.22 | 54.99 | 7.15 | 1.076 |
+
+## Separating time, mesh and particle errors
+
+The [standing-wave experiment](../benchmark/pencil_implicit_refinement.jl)
+propagates both curl signs through a distributed axis. The grid has
+3 × n × 5 cells in a box of lengths (1.5, 8, 2.5). Each cell contains
+one fixed ion on the lower node and m electrons at fractional offsets
+α along y. All charges and masses have unit magnitude. The ion weight
+is the cell volume and the electron weight is that volume divided by m.
+Each offset repeats in every cell. A sample has only m independent
+offsets across all 15 × n × m electrons.
+
+Write transverse pairs as z + i x. Set E at node j along y to
+A exp(iσ2πj/n), with A = 1/8, σ = ±1, c = 2 and k = 2π/8. The
+magnetic field and velocities start at zero. A CIC gather multiplies
+that mode by Gα. Depositing the gathered response applies its complex
+conjugate. Each electron plane translates uniformly in x and z. Its
+velocity stays parallel to the gathered magnetic field, so the
+longitudinal force vanishes. This makes the following amplitudes an
+exact solution in real arithmetic, including the particle response.
+
+```text
+Gα = 1 − α + α exp(iσ2π/n)          R = mean |Gα|²
+ω² = c²k² + R                       θ = 2 N atan(ω h/2)
+E = A cos θ                          B = σ k A sin θ / ω
+vα = −Gα A sin θ / ω                 Δxα = −Gα A (1 − cos θ) / ω²
+```
+
+Here Δxα denotes the transverse displacement after N midpoint steps.
+Both midpoint currents have amplitude R A times the average of the
+two endpoint values of sin θ / ω. The kinetic fraction of the initial
+energy is R (sin θ / ω)². Its change over the final step gives a signed,
+independent check of the three work sums and both energy increments.
+
+At t = 1 the experiment changes one resolution at a time. For the
+time comparison the reference uses θ = ωt at n = 9 and m = 1. The
+mesh comparison keeps four steps and one centered offset, replacing
+the CIC pair by point evaluation in the reference. The quadrature
+comparison keeps n = 9 and four steps, places m layers at equal
+subinterval centers and integrates the CIC pair over uniform α in the
+reference. This gives R∞ = 1 − (2/3) sin²(π/n). Each observed order
+uses consecutive resolutions and their actual ratio. The limits
+were 1.85 to 2.15 for E, B and electron velocity separately. These
+ranges span both signs and all three layouts on 2, 4 and 8 CPU ranks.
+
+| Resolution | Range of the measured orders |
+| --- | ---: |
+| 4, 8, 16 steps | 1.902–1.993 |
+| 9, 17, 33 cells along y | 1.962–2.053 |
+| 1, 2, 4, 8 centered layers | 1.972–2.005 |
+
+### Sampling uniform offsets
+
+For one step of length one, project the computed E onto its starting
+mode and divide by A to obtain e. Inverting the midpoint rotation gives
+R = 4(1 − e)/(1 + e) − c²k². The experiment samples 48 deterministic
+seeds at each m for positive σ. For each layer, 2α − 1 is uniform on
+[−1, 1]. Thus |Gα|² is a constant plus sin²(π/n) times the square of
+that random variable. The variance of R is V = 4 sin⁴(π/n)/(45m).
+The standard errors of the mean deviation from R∞ and its mean square
+are √(V/48) and V √((2 − 6/(7m))/48), respectively.
+
+| Layers | Predicted RMS | Observed RMS |
+| ---: | ---: | ---: |
+| 1 | 0.03488 | 0.03283 |
+| 4 | 0.01744 | 0.01956 |
+| 16 | 0.008719 | 0.009224 |
+
+All six estimates were within 3.5 standard errors of their targets.
+The endpoint RMS exponent was 0.458, against a prediction of 0.5
+and an acceptance range of 0.2 to 0.8. The [measurements and independent
+dense solves](../benchmark/measurements/pencil_implicit_2026_12_27/README.md)
+give the timing, memory, checks and reproduction commands. This experiment
+isolates sampling of the transverse response. Fully independent particle
+positions would also generate density fluctuations. The [CUDA Yee
+experiment](CUDA_IMPLICIT_YEE_EM.md#separating-particle-loading-from-time-and-mesh-errors)
+uses a staggered grid and a different distribution of offsets.
