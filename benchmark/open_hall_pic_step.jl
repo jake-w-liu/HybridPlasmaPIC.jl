@@ -5,10 +5,13 @@
 # shared_environment.jl copies to the baseline.
 #
 #   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl BASELINE
-#   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl --allocations BASELINE [BASELINE2 ...]
+#   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl --allocations BASELINE [BASELINE2]
+#   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl --restart [ideal] [oblique]
 #
 # The second command prints bytes for every measured step of each D2 workload, then traces all
 # Julia allocations in one further step of the same trajectory on each revision.
+# The third measures a complete run and checks raw and archive continuation in a new process.
+# It also compares matching schemas in baseline checkouts, using shared_environment.jl.
 #
 # The baseline of the recorded results is 438544a3, which sums the ions with rational numbers.
 # Times are observations without a gate. Both revisions must reach the same bits.
@@ -24,11 +27,26 @@ const STEPS = 3
 # A profile of this many seconds shows every source line above one percent.
 const PROFILE_SECONDS, PROFILE_INTERVAL = 5.0, 1e-3
 const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--trace", "--profile", "--pressure")
+const RESTART = !isempty(ARGS) && ARGS[1] in ("--restart", "measure", "replay")
 
-# The parent stays free of the package. Only children load it.
-if CHILD
+# The restart parent needs the package to deserialize complete states from both checkouts.
+if CHILD || RESTART
     using HybridPlasmaPIC
     using Random: Xoshiro
+end
+
+# Unit cells with unit density, loaded as a lattice with thermal velocities.
+function lattice(cells::NTuple{D,Int}, ::Type{T}, rng; q = 1, m = 1) where {D,T}
+    ps = ParticleSet{D,T}(prod(cells) * PER_CELL; q, m)
+    for (p, (k, I)) in enumerate(Iterators.product(1:PER_CELL, CartesianIndices(cells)))
+        ps.x[1][p] = I[1] - 1 + (k - T(0.5)) / PER_CELL
+        for d = 2:D
+            ps.x[d][p] = I[d] - 1 + T(0.5)
+        end
+        ps.weight[p] = one(T) / PER_CELL
+        foreach(c -> ps.v[c][p] = T(0.3) * randn(rng, T), 1:3)
+    end
+    return ps
 end
 
 # A loaded and initialized model.
@@ -38,19 +56,9 @@ function load(
     electrons = IsothermalElectrons(T(0.1));
     options...,
 ) where {D,T}
-    # Unit cells with unit density, loaded as a lattice with thermal velocities.
     op = MixedShockOperators(n, ntuple(d -> T(d == 1 ? n[d] - 1 : n[d]), D))
     cells = ntuple(d -> d == 1 ? n[d] - 1 : n[d], D)
-    ps = ParticleSet{D,T}(prod(cells) * PER_CELL)
-    rng = Xoshiro(1)
-    for (p, (k, I)) in enumerate(Iterators.product(1:PER_CELL, CartesianIndices(cells)))
-        ps.x[1][p] = I[1] - 1 + (k - T(0.5)) / PER_CELL
-        for d = 2:D
-            ps.x[d][p] = I[d] - 1 + T(0.5)
-        end
-        ps.weight[p] = one(T) / PER_CELL
-        foreach(c -> ps.v[c][p] = T(0.3) * randn(rng, T), 1:3)
-    end
+    ps = lattice(cells, T, Xoshiro(1))
     source = OpenHallReservoir(one(T), zero(T), T(0.3); weight = one(T) / PER_CELL)
     species = [ps]
     # The model keeps the normal field Bx at zero.
@@ -70,6 +78,84 @@ function load(
     )
     init!(st, species)
     return st, species
+end
+
+# A small restart workload, independent of the published comparison. The width and drift
+# supply about one ion per species per step, so a restart must also continue both sources.
+function build(name)
+    name === :ideal && return load((33, 16), Float64)
+    name === :oblique || error("Unknown open Hall restart workload $name")
+    cells, rng = (16, 8), Xoshiro(1)
+    op = MixedShockOperators((cells[1] + 1, cells[2]), Float64.(cells))
+    densities = (15 / 16, 1 / 16)
+    species = map(1:2) do s
+        ps = lattice(cells, Float64, rng; q = s, m = s^2)
+        ps.v[1] .-= 1 / 2
+        ps.weight .*= densities[s]
+        assign_global_particle_ids!(ps; species = s - 1)
+    end
+    sources = map(collect(densities)) do n
+        inflow = OpenHallReservoir(n, 0.5, 0.3; tangent_spread = (0.3, 0.3), weight = n / PER_CELL)
+        (OpenHallReservoir(1.0, -1.0, 0.0), inflow)
+    end
+    tangent = (sqrt(3) / 2, 0.0)
+    st = OpenHallHybrid(
+        op,
+        HybridModel(PolytropicElectrons(0.25, 1.0, 5 / 3); η = 1 / 8),
+        species,
+        sources;
+        rng = Xoshiro(2),
+        ion_boundary = (:specular, :absorbing),
+        normal_field = 0.5,
+        targets = (tangent, tangent),
+        B = map(b -> fill(b, op.n), (0.5, tangent...)),
+        max_levels = 8,
+        max_births = 10_000,
+        max_particles = 100_000,
+        max_draws = 1_000_000,
+    )
+    return init!(st, species), species
+end
+
+advance!(st, species) = step!(st, species, 1 / 64)
+diagnose(st, species) = open_hall_diagnostics(st, species)
+cost(t) = (ms = 1000 * t.time, bytes = t.bytes, compile_ms = 1000 * t.compile_time)
+
+function measure(name, directory)
+    path = joinpath(directory, string(name))
+    warm = build(name)
+    for _ = 1:(STEPS+1)
+        advance!(warm...)
+    end
+    diagnose(warm...)
+    save_checkpoint(path, warm...)
+    load_checkpoint!(build(name)..., path)
+    archive_run(path * ".warm", warm...; rng_seed = 2)
+    load_archive!(build(name)..., path * ".warm")
+    setup = @timed build(name)
+    st, species = setup.value
+    advance!(st, species)
+    steps = map(1:STEPS) do _
+        cost(@timed advance!(st, species))
+    end
+    report = @timed diagnose(st, species)
+    saved = @timed save_checkpoint(path, st, species)
+    fresh = build(name)
+    loaded = @timed load_checkpoint!(fresh..., path)
+    packed = @timed archive_run(path * ".archive", st, species; rng_seed = 2)
+    fresh = build(name)
+    unpacked = @timed load_archive!(fresh..., path * ".archive")
+    (; births, exits, level, rhs_evaluations) = st.last_report
+    name === :oblique && births != 2 && error("Expected both ion sources to inject")
+    println((; name, setup = cost(setup), steps, diagnostics = cost(report)))
+    println((; name, births, exits, level, rhs_evaluations, peak_bytes = Sys.maxrss()))
+    println((; name, save = cost(saved), load = cost(loaded), file_bytes = filesize(path)))
+    println((; name, archive = cost(packed), restore = cost(unpacked)))
+    flush(stdout)
+    serialize(path * ".diagnostics", report.value)
+    advance!(st, species)
+    save_checkpoint(path * ".next", st, species)
+    return nothing
 end
 
 # Source lines by inclusive sample count, with their own samples in the second column.
@@ -243,6 +329,8 @@ function child(n, ::Type{T}, path; trace = false) where {T}
     report = st.last_report
     if trace
         println("bytes per complete step ", [sample.bytes for sample in steps])
+        println("compile seconds per step ", [sample.compile_time for sample in steps])
+        println("recompile seconds per step ", [sample.recompile_time for sample in steps])
         println("particles at the start of the traced step ", length(ps.weight))
         show_allocations("$(n) $T", advance; steps = 1, rate = 1.0)
         report = st.last_report
@@ -323,7 +411,17 @@ function compare(case, baseline)
     return nothing
 end
 
-if CHILD
+if RESTART
+    Threads.nthreads() == 1 || error("Use one Julia thread for restart comparisons")
+    include("source_restart.jl")
+    if ARGS[1] == "--restart"
+        compare(length(ARGS) == 1 ? ["ideal", "oblique"] : ARGS[2:end])
+    else
+        length(ARGS) >= 3 || error("A restart child needs a directory and workload")
+        operation = ARGS[1] == "measure" ? measure : replay
+        foreach(name -> operation(Symbol(name), ARGS[2]), ARGS[3:end])
+    end
+elseif CHILD
     mode = ARGS[1]
     length(ARGS) == (mode == "--pressure" ? 1 : mode == "--profile" ? 2 : 4) || error(
         "Usage: open_hall_pic_step.jl --child NODES TYPE STATE, --profile NODES or --pressure",

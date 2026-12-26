@@ -2079,13 +2079,16 @@ function _open_hall_validate_wall_history(
     return history
 end
 
+# At public entry, including restore and a zero step, measure the supplied particles afresh.
+# Only transport has already measured its private candidate for the one-step balance. A concrete
+# default lets the same ledger checks serve both a completed step and the next opening.
 function _open_hall_source_values(
     st::OpenHallHybrid{D,T},
     source,
     species,
     step;
     report = nothing,
-    current = nothing,
+    current::_OpenHallExchange = _open_hall_particle_totals(species, st.work.projection.exact_sums),
 ) where {D,T}
     names = (
         :alpha,
@@ -2209,11 +2212,6 @@ function _open_hall_source_values(
         report isa OpenHallStepReport{T} || throw(
             ArgumentError("open Hall advanced source history requires its completed step report"),
         )
-    end
-    # Transport has already measured its private candidate for the one-step balance. At every
-    # public entry, including restore and a zero step, measure the supplied particles afresh.
-    if current === nothing
-        current = _open_hall_particle_totals(species, st.work.projection.exact_sums)
     end
     cumulative = source.cumulative
     history =
