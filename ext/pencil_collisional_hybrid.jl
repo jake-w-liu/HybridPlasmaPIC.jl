@@ -132,14 +132,19 @@ function _pencil_chy_agreement(st, species, context; ready = true, initializing 
         (_pencil_chy_config(st), clock, epoch)
     end
     # Check the shared history after agreeing on both clocks and the last interval.
-    if ready && st.step_policy === :variable
-        _pencil_chy_interval_history(
-            st,
-            st.source_time_before,
-            st.source_time,
-            st.source_count,
-            st.inner.last_dt[],
-        )
+    if ready
+        _pencil_collision_validate_count(st, st.source_count)
+        if st.step_policy === :variable
+            _pencil_chy_interval_history(
+                st,
+                st.source_time_before,
+                st.source_time,
+                st.source_count,
+                st.inner.last_dt[],
+            )
+        else
+            _pencil_collision_fixed_clock(st, st.source_time, st.source_count, st.inner.last_dt[])
+        end
     end
     return agreed
 end

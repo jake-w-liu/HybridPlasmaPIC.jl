@@ -226,6 +226,37 @@ source(change, path...) = put(change, :collision_source, path...)
     check_manifest(started(), "fixed interval differs" => merged(; last_dt = 0.05))
 end
 
+@testset "Live and saved fixed clocks replay each addition" for split in (CARRIED, DIRECT)
+    model = fresh(; split)
+    foreach(_ -> advance!(model), 1:6)
+    @test hybrid_diagnostics(model, model.species).source_time == 0.6
+    # Both clocks agree after the edit, and adding the last interval to a
+    # different opening could give that time. Six additions of CAP cannot.
+    wrong = 6CAP
+    @test wrong == nextfloat(0.6)
+    message = "time differs from its source count"
+    check_manifest(
+        model,
+        message =>
+            record -> begin
+                collision_source = merge(record.collision_source, (source_time = wrong,))
+                merge(record, (; time = wrong, collision_source))
+            end,
+    )
+    check_publication(message, repartition_hybrid!, fresh(; split), model) do damaged
+        damaged.inner.time[] = damaged.source_time = wrong
+        held = state(damaged)
+        @test_throws message hybrid_diagnostics(damaged, damaged.species)
+        @test_throws message advance!(damaged, 0)
+        @test_throws message advance!(damaged)
+        @test isempty(differences(state(damaged), held))
+    end
+    model.inner.last_dt[] = CAP / 2
+    held = state(model)
+    @test_throws "fixed interval differs" advance!(model)
+    @test isempty(differences(state(model), held))
+end
+
 @testset "The opening clock must fit the earlier variable intervals" begin
     options = (; split = DIRECT, step_policy = :variable)
     model = advance!(started(; options...))
@@ -319,12 +350,18 @@ end
 
     start_inner!(m) = init!(m.inner, m.species)
     step_inner!(m) = step!(m.inner, m.species, CAP; NB = 3)
-    late!(m; steps = 0) = m.inner.step[] = m.source_count = typemax(UInt32) - steps
+    function late!(m; steps = 0)
+        count = Int(typemax(UInt32)) - steps
+        m.inner.step[] = m.source_count = count
+        m.inner.time[] = m.source_time = H._fixed_step_replayed_time(CAP, count)
+    end
+    stale!(m) = m.inner.step[] = m.source_count = Int(typemax(UInt32)) - 1
     differ!(m) = m.source_time_before = faulty(CAP / 2, m.source_time_before)
     for (message, damaged, damage!) in (
         ("initialize distributed collisional hybrid", colliding(share(crowd())), start_inner!),
         ("source phase differs from its clock", started(), step_inner!),
         ("source step must lie in", started(), late!),
+        ("time differs from its source count", started(), stale!),
         (on_rank(1, "configuration differs"), started(; step_policy = :variable), differ!),
     )
         damage!(damaged)
@@ -335,6 +372,8 @@ end
     last_step = started()
     late!(last_step; steps = 1)
     @test advance!(last_step) === last_step
+    @test last_step.source_count == typemax(UInt32)
+    @test_throws "source step must lie in" advance!(last_step)
 
     grid = pencils(; process_grid = SLICES)
     target = colliding(without_particles(crowd()); grid, split = SYNCHRONOUS)
