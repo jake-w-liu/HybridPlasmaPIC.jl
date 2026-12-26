@@ -3,6 +3,7 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 using Serialization: serialize
 import CUDA
+include("support/hybrid_migrations.jl")
 CUDA.allowscalar(false)
 const DT = 1 / 128
 
@@ -104,6 +105,16 @@ close_to(a, b) = isapprox(a, b; atol = 2e-10)
             compare()
         end
     end
+end
+
+@testset "Fixed-interval files, $shape" for (schema, shape) in ((1, CIC()), (2, TSC()))
+    # With CIC keep one particle per cell and with TSC one every two cells.
+    count = shape == CIC() ? 8 : 4
+    fresh() = model_of(8, THERMAL, [row(8, count)]; shape)
+    saved = cuda_hybrid_host_snapshot(step!(step!(fresh())))
+    # The fixed writer at 93262d55 stored no interval policy.
+    legacy = Base.structdiff((; saved..., schema), (; interval_policy = 0))
+    check_legacy_hybrid(fresh, cuda_hybrid_host_snapshot, legacy, schema + 2, DT)
 end
 
 @testset "A damaged force cannot be carried to the next kick" begin

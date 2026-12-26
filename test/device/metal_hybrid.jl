@@ -3,6 +3,7 @@
 using HybridPlasmaPIC, Test, Main.TestSupport
 using Serialization: serialize
 include("support/clouds.jl")
+include("support/hybrid_migrations.jl")
 
 const N, L, DT = 8, 4, 1 / 32
 const DX = L / N
@@ -148,6 +149,15 @@ end
         other = fresh()
         check_rejected(() -> load_checkpoint!(other, fixed), "interval policy differs", other)
     end
+    # Reconstruct the two-step record of the pre-resistivity writer at 9ecbe91f.
+    legacy = (; metal_hybrid_host_snapshot(st)..., schema, configuration)
+    check_legacy_hybrid(
+        () -> fresh(variable_dt = true),
+        metal_hybrid_host_snapshot,
+        legacy,
+        schema + 4,
+        DT,
+    )
 end
 
 @testset "Refused input" begin
