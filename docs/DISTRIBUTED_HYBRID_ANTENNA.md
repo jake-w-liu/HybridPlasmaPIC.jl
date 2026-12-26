@@ -112,7 +112,38 @@ magnetic endpoint energy, and for a reservoir replay the last midpoint update
 (work, polarity, impulse, rounding branch, power supply and every carried B
 value) before publishing.
 
+The ranks compare the complete source receipt before a new exchange,
+diagnostics or checkpoint publication. In particular, the opening work
+and polarity determine whether the reservoir has enough energy to accept
+the nearest-rounded field. Every rank must take the same rounding branch.
+On restore the reader checks the saved curl on the receiving pencils.
+
+### Opening energy bound
+
+A prescribed drive retains the curl `C` and the final magnetic field `B`.
+Let `s` be the signed integral, `V` the volume of the box, `u = eps(T)`
+and `q` the smallest positive subnormal. The reader uses the magnetic
+energy norm `E(X) = ∫ |X|² dV / 2`. Three scalar reductions give `E(B)`,
+`∫ B ⋅ C dV` and `∫ |C|² dV`. These determine `P = E(B + s C)` exactly.
+
+For the native product followed by subtraction, each component of the
+opening field differs from `B + s C` by at most
+`u (|s C| + |B|) + 2q`. The single-rounding envelope and overflow repair
+also satisfy this bound. Squaring and summing the three terms gives the
+following bound on the error energy. The factor six accounts for three
+components, each with an absolute error contribution of `2q`.
+
+```text
+D = 3 [u² (E(B) + E(s C)) + 6 V q²]
+|E_opening − P| ≤ D + 2 sqrt(P D)
+```
+
+The second inequality follows from Cauchy–Schwarz. Failing it rules out
+the reported opening energy. Passing it does not determine each opening
+component. A zero impulse requires exactly equal energies.
+
 `test/mpi/pencil_hybrid.jl` compares driven runs on 4 ranks with the serial
 antenna: a prescribed envelope, a finite reservoir, and constant and scheduled
 power. `test/mpi/pencil_hybrid_state.jl` tests the restart and an antenna that
-stays silent.
+stays silent. `test/mpi/pencil_hybrid_antenna.jl` changes a single rank's
+saved curl and compares conflicting histories that each balance locally.

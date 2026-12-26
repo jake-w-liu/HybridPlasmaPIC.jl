@@ -401,8 +401,10 @@ function _pencil_hybrid_restore_prepared!(model::DistributedHybrid, saved, colli
     source, staged = model._antenna, model._candidate
     stored = _pencil_hybrid_stored_pressure(model, staged)
     _pencil_validate_saved_pressure(model, stored, thermal, clock.step, context)
-    operands = if source === nothing || source.reservoir === nothing
+    operands = if source === nothing
         nothing
+    elseif source.reservoir === nothing
+        (curl = map(parent, model._lapJ),)
     else
         (curl = map(parent, model._lapJ), before = map(parent, source.reservoir.staged_before))
     end

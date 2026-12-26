@@ -83,6 +83,18 @@ _antenna_scale(::Nothing, time, dt) = dt
 _antenna_scale(e::_AntennaLinearEnvelope, time, dt) =
     _antenna_integral(e, time + dt) - _antenna_integral(e, time)
 
+# At step two the entire previous coupling was a single integral. Later,
+# cancellation over several steps cannot tell us that each did zero work.
+function _antenna_prior_idle(envelope, start, step)
+    envelope === nothing && return false
+    step == 2 && return iszero(_antenna_integral(envelope, start))
+    for i = 2:length(envelope.times)
+        start <= envelope.times[i-1] && return true
+        iszero(envelope.gains[i-1]) && iszero(envelope.gains[i]) || return false
+    end
+    return true
+end
+
 _antenna_envelope_arrays(::Nothing) = ()
 _antenna_envelope_arrays(e::_AntennaLinearEnvelope) = (e.times, e.gains, e.prefix)
 
@@ -212,13 +224,7 @@ function _antenna_reservoir_polarity(r::_AntennaReservoir)
     return last === nothing ? r.initial_polarity : last.polarity_after
 end
 
-function _antenna_reservoir_overlap(before, reservoir)
-    value = zero(_AntennaWorkQ)
-    for (field, curl) in zip(before, reservoir.curl), i in eachindex(field, curl)
-        iszero(curl[i]) || (value += _exact_rational(field[i]) * _exact_rational(curl[i]))
-    end
-    return value * reservoir.volume
-end
+_antenna_overlap(B, mode, volume) = volume * _exact_array_dot(B, mode)
 
 function _antenna_reservoir_field!(out, before, curl, impulse, toward_zero)
     for (candidate, field, mode) in zip(out, before, curl)
@@ -277,7 +283,7 @@ function _antenna_reservoir_map!(
     end
 
     interval = _exact_rational(factor)
-    overlap = _antenna_reservoir_overlap(before, reservoir)
+    overlap = _antenna_overlap(before, reservoir.curl, reservoir.volume)
     impulse, polarity_after, ideal_work =
         _antenna_reservoir_midpoint(T, interval, energy, polarity, overlap, reservoir.norm_squared)
 
@@ -300,6 +306,14 @@ function _antenna_reservoir_map!(
     receipt =
         _AntennaReservoirReceipt((polarity, polarity_after, impulse, ideal_work, bounded_rounding))
     return magnetic_after, receipt
+end
+
+# While the plasma advances, only scratch may change. A prescribed drive
+# leaves its opening B there for the wrapper to publish after the final
+# electric field and force succeed. A reciprocal drive keeps its own history.
+mutable struct _AntennaFieldBuffers{D,T}
+    scratch::NTuple{3,Array{T,D}}
+    prescribed_before::Union{Nothing,NTuple{3,Array{T,D}}}
 end
 
 """
@@ -334,7 +348,7 @@ See [`antenna_work`](@ref).
 struct AntennaHybridStepper{D,T,S<:HybridStepper{D,T}}
     inner::S
     _profile::NTuple{3,Array{T,D}}
-    _scratch::NTuple{3,Array{T,D}}
+    _buffers::_AntennaFieldBuffers{D,T}
     _envelope::Union{Nothing,_AntennaLinearEnvelope{T}}
     _reservoir::Union{Nothing,_AntennaReservoir{D,T}}
     _active::Bool
@@ -372,7 +386,7 @@ function AntennaHybridStepper(
     return AntennaHybridStepper(
         inner,
         profile,
-        map(similar, profile),
+        _AntennaFieldBuffers(map(similar, profile), nothing),
         pulse,
         reserve,
         active && (pulse === nothing || any(!iszero, pulse.gains)),
@@ -410,11 +424,31 @@ end
 
 _antenna_hybrid_clock(inner) = (inner.time[], inner.step[], inner.last_dt[])
 
+function _validate_antenna_interval(clock, start)
+    time, step, dt = clock
+    T = typeof(time)
+    # Supply is integrated from zero. A nonzero initial clock would grant
+    # unearned energy before the first accepted field step.
+    start isa T && (
+        step == 0 ? isequal(start, zero(T)) && isequal(time, zero(T)) && iszero(dt) :
+        step > 0 &&
+        isfinite(time) &&
+        dt >= 2 * floatmin(T) &&
+        0 <= start < time &&
+        isequal(start + dt, time) &&
+        (step == 1 ? iszero(start) : start >= 2 * floatmin(T))
+    ) || throw(ArgumentError("antenna interval differs from its source clock"))
+    return nothing
+end
+
 function _antenna_hybrid_work(st::AntennaHybridStepper)
     work = st._work[]
     work === nothing && throw(ArgumentError("initialize the antenna hybrid state first"))
     isequal(st._source_clock[], _antenna_hybrid_clock(st.inner)) ||
         throw(ArgumentError("antenna source clock differs from its hybrid phase"))
+    if st._envelope !== nothing || st._reservoir !== nothing
+        _validate_antenna_interval(st._source_clock[], st._source_time_before[])
+    end
     return work
 end
 
@@ -425,9 +459,11 @@ function _antenna_hybrid_storage(st::AntennaHybridStepper, particles)
     arrays = (field_arrays..., force...)
     g = st.inner.g
     fft = (g.cbuf, g.tbuf, g.abuf, g.sbuf, g.midx..., g.kfull..., g.ik..., g.kvec...)
+    before = st._buffers.prescribed_before
     private = (
         st._profile...,
-        st._scratch...,
+        st._buffers.scratch...,
+        (before === nothing ? () : before)...,
         _antenna_envelope_arrays(st._envelope)...,
         _antenna_reservoir_arrays(st._reservoir)...,
     )
@@ -458,6 +494,7 @@ function init!(st::AntennaHybridStepper{D,T}, particles::_HybridPopulations{D,T}
         st._work[] = work
         st._source_clock[] = _antenna_hybrid_clock(st.inner)
         st._source_time_before[] = zero(T)
+        st._buffers.prescribed_before = nothing
         reservoir = st._reservoir
         reservoir === nothing || (reservoir.last = nothing)
         return st
@@ -476,6 +513,7 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
     opening_time = st._source_clock[][1]
     factor = _antenna_scale(st._envelope, opening_time, dt)
     reservoir = st._reservoir
+    scratch = st._buffers.scratch
     after = if reservoir !== nothing
         foreach(copyto!, reservoir.staged_before, B)
         energy = reservoir.initial_energy - old.total
@@ -486,7 +524,7 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
             energy += _antenna_reservoir_supplied(reservoir, opening_time + dt)
         end
         magnetic_after, receipt = _antenna_reservoir_map!(
-            st._scratch,
+            scratch,
             reservoir.staged_before,
             reservoir,
             factor,
@@ -495,15 +533,16 @@ function _apply_hybrid_source!(st::AntennaHybridStepper{D,T}, particles, dt) whe
             before,
         )
         if !iszero(receipt.impulse)
-            _validate_field_aligned_direction(inner.model.closure, st._scratch, T)
-            foreach(copyto!, B, st._scratch)
+            _validate_field_aligned_direction(inner.model.closure, scratch, T)
+            foreach(copyto!, B, scratch)
         end
         reservoir.pending = receipt
         magnetic_after
     elseif _particle_stored_zero(factor)
+        foreach(copyto!, scratch, B)
         before
     else
-        _apply_antenna_factor!(B, st._profile, factor, inner.g, st._scratch)
+        _apply_antenna_factor!(B, st._profile, factor, inner.g, scratch, true)
         # A magnetic drive can cancel a direction even when the source-free
         # pressure stages all had admissible fields. Reject inside their common
         # transaction, before new carried electric fields or work are visible.
@@ -543,10 +582,21 @@ function step!(
                 throw(ArgumentError("antenna source requires a finite advancing clock"))
         end
         source = st._active ? st : nothing
+        # Allocate the second buffer before the first active step, including
+        # after loading an older checkpoint without a pre-source field.
+        buffers = st._buffers
+        next_scratch = buffers.scratch
+        if st._active && reservoir === nothing
+            before = buffers.prescribed_before
+            next_scratch = before === nothing ? map(similar, buffers.scratch) : before
+        end
         _step_hybrid!(st.inner, particles, h, NB, source)
         if st._active
             st._work[] = st._pending[]
-            if reservoir !== nothing
+            if reservoir === nothing
+                buffers.prescribed_before = buffers.scratch
+                buffers.scratch = next_scratch
+            else
                 reservoir.before, reservoir.staged_before =
                     reservoir.staged_before, reservoir.before
                 reservoir.last = reservoir.pending

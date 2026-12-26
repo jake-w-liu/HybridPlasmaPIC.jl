@@ -72,6 +72,7 @@ function _apply_antenna_factor!(
     factor,
     g::FourierGrid{D,T},
     work,
+    keep_before::Bool = false,
 ) where {D,T}
     _particle_stored_zero(factor) && return B
     rounding(T) === RoundNearest && !get_zero_subnormals() ||
@@ -111,7 +112,16 @@ function _apply_antenna_factor!(
         end
     end
     for c = 1:3
-        copyto!(B[c], curlE[c])
+        if keep_before
+            # The hybrid transaction needs the opening field for replay. The
+            # staged update no longer needs its buffer once it moves into B.
+            field, candidate = B[c], curlE[c]
+            for i in eachindex(field, candidate)
+                field[i], candidate[i] = candidate[i], field[i]
+            end
+        else
+            copyto!(B[c], curlE[c])
+        end
     end
     return B
 end

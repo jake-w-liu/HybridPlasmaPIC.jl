@@ -152,19 +152,42 @@ family, envelope and reservoir policy. Ion vectors may change size.
 
 | Schema | Closure | Source policy |
 |---|---|---|
-| 1 / 3 | ideal / transport | constant prescribed drive |
-| 2 / 4 | ideal / transport | enveloped prescribed drive |
+| 1 / 3 | ideal / transport | constant prescribed drive without an opening field |
+| 2 / 4 | ideal / transport | enveloped prescribed drive without an opening field |
 | 5 / 6 | ideal / transport | finite reservoir (no or scalar zero power) |
 | 7 / 8 | ideal / transport | reservoir with constant power |
 | 9 / 10 | ideal / transport | reservoir with power schedule |
+| 11 / 13 | ideal / transport | constant prescribed drive with the latest opening field |
+| 12 / 14 | ideal / transport | enveloped prescribed drive with the latest opening field |
 
 Transport payloads also store the carried ion force, closure policy and any
 conduction receipt. Timed schemas store the knots and the start of the
 last source interval. Reservoir schemas store initial energy, polarity, the
 represented curl and the last pre-source field and midpoint receipt.
-Restore replays the last source operation in scratch storage and checks it
-against the saved field. It also rebuilds the supply from the validated
-clock.
+Restore replays the last reservoir operation in scratch storage and checks
+it against the saved field. It also rebuilds the supply from the validated
+clock. Timed drives and finite reservoirs start at zero time. If all
+earlier coupling intervals had zero gain integral, they must have left the
+polarity and magnetic work unchanged. At step two the previous integral
+is known exactly. For longer histories the check applies while the gain
+has stayed zero. Opposing pulses in separate steps may exchange energy
+even if their signed areas cancel.
+
+After each successful step with an active prescribed drive, the checkpoint
+stores `prescribed_before`, the three magnetic components just before the
+source acted. This includes steps with a zero gain integral. The stepper
+retains one additional magnetic field and alternates it with its scratch
+buffer. A rejected endpoint rebuild leaves the previous record intact.
+Saving and restoring replay the same curl and signed update, checking the
+opening energy, each closing component and the signed work. Replay requires
+the same represented Fourier result.
+
+Schemas 1–4 remain readable and writable at initialization, with an
+inactive source, and after loading an older file until the next accepted
+active step. Without the opening field, the reader checks whether the
+saved opening energy is consistent with rounding the prescribed update.
+It uses the [same bound as the distributed reader](DISTRIBUTED_HYBRID_ANTENNA.md#opening-energy-bound).
+Earlier active steps cannot be reconstructed from their cumulative work.
 
 ## Tests and open items
 
@@ -176,6 +199,18 @@ and a scheduled reservoir must follow the closed form of their exchange with the
 The file also covers the directed rounding of a nearly empty reservoir, a drive that
 removes the direction of field-aligned conduction, rejected steps, restarts, damaged
 checkpoints and shared storage.
+
+[`benchmark/antenna_hybrid.jl`](../benchmark/antenna_hybrid.jl) uses 256 cells
+and four ions per cell. The drive must remove magnetic energy on the first
+step and add it after the pulse reverses. The final signed work must equal
+the exact difference computed from the two stored fields. Both reservoir
+cases must balance to the last bit, including the area of the triangular
+supply in the scheduled case. A fresh process compares the saved state,
+diagnostics and next step in both formats. The script reports setup,
+evolution and restart costs. Peak memory includes compilation. For a
+baseline written before schema 14, select `reciprocal scheduled` to compare
+unchanged formats. The prescribed case retains one more magnetic triple,
+6,144 bytes of field values at this resolution.
 
 Direct RF particle forcing, Raycon coupling, non-scalar closures and device backends
 are not supported.

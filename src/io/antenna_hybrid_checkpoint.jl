@@ -27,7 +27,7 @@ function _antenna_reservoir_record(r::_AntennaReservoir)
            (; record..., supply_power = _antenna_power_record(r.supply_power)) : record
 end
 
-function _antenna_checkpoint_keys(st::AntennaHybridStepper)
+function _antenna_checkpoint_keys(st::AntennaHybridStepper, replay)
     if st._envelope !== nothing
         base = _TIMED_ANTENNA_HYBRID_CHECKPOINT_KEYS
     elseif st._reservoir !== nothing
@@ -35,10 +35,14 @@ function _antenna_checkpoint_keys(st::AntennaHybridStepper)
     else
         base = _ANTENNA_HYBRID_CHECKPOINT_KEYS
     end
-    return st._reservoir === nothing ? base : (base..., :reservoir)
+    st._reservoir === nothing || return (base..., :reservoir)
+    return replay ? (base..., :prescribed_before) : base
 end
 
-function _antenna_checkpoint_policy(st::AntennaHybridStepper)
+function _antenna_checkpoint_policy(
+    st::AntennaHybridStepper,
+    replay = st._buffers.prescribed_before !== nothing,
+)
     reservoir = st._reservoir
     if reservoir !== nothing
         power = reservoir.supply_power
@@ -55,12 +59,16 @@ function _antenna_checkpoint_policy(st::AntennaHybridStepper)
                (6, :post_transport_field_reciprocal_reservoir_midpoint) :
                (5, :post_field_reciprocal_reservoir_midpoint)
     end
+    # Schemas 11–14 add the latest pre-drive field to 1–4. A legacy
+    # restore keeps its original schema until a new step supplies that field.
+    offset = replay ? 10 : 0
     timed = st._envelope !== nothing
     if _antenna_hybrid_transport(st)
-        return timed ? (4, :post_transport_field_envelope_work) :
-               (3, :post_transport_field_magnetic_work)
+        return timed ? (offset + 4, :post_transport_field_envelope_work) :
+               (offset + 3, :post_transport_field_magnetic_work)
     end
-    return timed ? (2, :post_field_envelope_work) : (1, :post_field_magnetic_work)
+    return timed ? (offset + 2, :post_field_envelope_work) :
+           (offset + 1, :post_field_magnetic_work)
 end
 
 function _checkpoint_state(
@@ -87,8 +95,78 @@ function _checkpoint_state(
     if pulse !== nothing || reservoir !== nothing
         saved = merge(saved, (source_time_before = st._source_time_before[],))
     end
-    return reservoir === nothing ? saved :
-           merge(saved, (reservoir = _antenna_reservoir_record(reservoir),))
+    if reservoir !== nothing
+        return merge(saved, (reservoir = _antenna_reservoir_record(reservoir),))
+    end
+    before = st._buffers.prescribed_before
+    return before === nothing ? saved : merge(saved, (prescribed_before = before,))
+end
+
+function _validate_prescribed_antenna_checkpoint(
+    @nospecialize(s),
+    st::AntennaHybridStepper{D,T},
+) where {D,T}
+    before = s.prescribed_before
+    st._active &&
+        s.inner.step > 0 &&
+        before isa NTuple{3,Array{T,D}} &&
+        all(a -> size(a) == st.inner.g.n && all(isfinite, a), before) ||
+        throw(ArgumentError("prescribed antenna requires finite pre-source fields after a step"))
+    # The retained arrays become scratch on a later step.
+    for i = 1:2, j = (i+1):3
+        _particle_arrays_mightalias(before[i], before[j]) &&
+            throw(ArgumentError("prescribed antenna pre-source fields must be independent"))
+    end
+    _antenna_magnetic_energy(before, st.inner.g) == s.work.energy_before ||
+        throw(ArgumentError("prescribed antenna pre-source energy differs"))
+    dt = s.inner.last_dt
+    pulse = st._envelope
+    factor = pulse === nothing ? dt : _antenna_scale(pulse, s.source_time_before, dt)
+    replay = map(copy, before)
+    _apply_antenna_factor!(replay, st._profile, factor, st.inner.g, nothing)
+    isequal(replay, s.fields.B) ||
+        throw(ArgumentError("prescribed antenna magnetic field replay differs"))
+    return nothing
+end
+
+# A legacy or distributed record has no opening B. If its stored endpoint
+# is B and its impulse is s*C, the opening field must be B + s*C + r.
+# Nearest rounding of the product, then the subtraction, gives per component
+# |r| <= eps(T) * (|s*C| + |B|) + 2*tiny. The exact repair and rational
+# envelope round only once, so the same bound covers both. Bound the sum
+# of three terms squared by three times their sum of squares.
+function _antenna_opening_energy_possible(g, work, s, overlap, norm_squared)
+    drive = s^2 * norm_squared / 2
+    iszero(drive) && return work.energy_before == work.energy_after
+    predicted = work.energy_after + s * overlap + drive
+    T = typeof(first(g.dx))
+    spacing = _exact_rational(eps(T))
+    tiny = _exact_rational(nextfloat(zero(T)))
+    volume = prod(_exact_rational, g.dx) * prod(g.n)
+    # D bounds the energy of r over three components in the entire domain.
+    D = 3 * (spacing^2 * (work.energy_after + drive) + 6 * volume * tiny^2)
+    # Cauchy–Schwarz bounds the cross term by 2*sqrt(predicted*D).
+    excess = abs(work.energy_before - predicted) - D
+    return excess <= 0 || excess^2 <= 4 * predicted * D
+end
+
+function _validate_legacy_antenna_work(@nospecialize(s), st)
+    dt = s.inner.last_dt
+    pulse = st._envelope
+    factor = pulse === nothing ? dt : _antenna_scale(pulse, s.source_time_before, dt)
+    iszero(factor) && return nothing # The common checks already require zero work.
+    g = st.inner.g
+    _antenna_reservoir_check_arithmetic(typeof(dt))
+    mode = map(similar, st._profile)
+    curl!(mode, st._profile, g)
+    all(a -> all(isfinite, a), mode) ||
+        throw(ArgumentError("prescribed antenna requires a finite materialized curl"))
+    volume = prod(_exact_rational, g.dx)
+    overlap = _antenna_overlap(s.fields.B, mode, volume)
+    norm_squared = volume * _field_square_sum_exact(mode)
+    _antenna_opening_energy_possible(g, s.work, _exact_rational(factor), overlap, norm_squared) ||
+        throw(ArgumentError("legacy antenna opening energy disagrees with the prescribed drive"))
+    return nothing
 end
 
 function _validate_antenna_reservoir_checkpoint(
@@ -225,9 +303,10 @@ function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D
     pulse = st._envelope
     reservoir = st._reservoir
     reservoir === nothing || _antenna_reservoir_check_arithmetic(T)
-    expected = _antenna_checkpoint_keys(st)
+    replay = reservoir === nothing && s isa NamedTuple && haskey(s, :prescribed_before)
+    expected = _antenna_checkpoint_keys(st, replay)
     _validate_checkpoint_container(s, expected)
-    schema, policy = _antenna_checkpoint_policy(st)
+    schema, policy = _antenna_checkpoint_policy(st, replay)
     keys(s) == expected &&
         s.integrator === :antenna_hybrid &&
         s.schema_version === schema &&
@@ -252,15 +331,9 @@ function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D
             )
     end
     if pulse !== nothing || reservoir !== nothing
-        start = s.source_time_before
-        time, step, dt = s.source_clock
-        start isa T && (
-            step == 0 ? isequal(start, zero(T)) :
-            isfinite(start) &&
-            0 <= start < time &&
-            isequal(start + dt, time) &&
-            (step == 1 ? iszero(start) : start > 0)
-        ) || throw(ArgumentError("antenna checkpoint interval differs from its source clock"))
+        _validate_antenna_interval(s.source_clock, s.source_time_before)
+    else
+        _require_resolved_dt("antenna checkpoint", s.inner.last_dt)
     end
     fields = _hybrid_field_state(st.inner.fields)
     _validate_checkpoint_fields(s.fields, fields)
@@ -293,7 +366,21 @@ function _validate_checkpoint_state(@nospecialize(s), st::AntennaHybridStepper{D
                 throw(ArgumentError("a zero antenna envelope integral must deliver zero work"))
         end
     end
-    reservoir === nothing || _validate_antenna_reservoir_checkpoint(s, st, reservoir)
+    if reservoir !== nothing
+        _validate_antenna_reservoir_checkpoint(s, st, reservoir)
+    elseif replay
+        _validate_prescribed_antenna_checkpoint(s, st)
+    elseif st._active && s.inner.step > 0
+        _validate_legacy_antenna_work(s, st)
+    end
+    if st._active && pulse !== nothing && s.inner.step > 1
+        if _antenna_prior_idle(pulse, s.source_time_before, s.inner.step)
+            iszero(w.previous) || throw(ArgumentError("idle antenna has prior magnetic work"))
+            reservoir === nothing ||
+                s.reservoir.last.polarity_before == reservoir.initial_polarity ||
+                throw(ArgumentError("idle antenna changed the reservoir polarity"))
+        end
+    end
     return nothing
 end
 
@@ -319,6 +406,7 @@ function _restore_checkpoint_state!(
     st.inner.fields.floor_count[] = saved.floor_count
     st._work[] = saved.work
     st._source_clock[] = saved.source_clock
+    st._buffers.prescribed_before = get(saved, :prescribed_before, nothing)
     reservoir = st._reservoir
     st._source_time_before[] =
         st._envelope === nothing && reservoir === nothing ? zero(T) : saved.source_time_before

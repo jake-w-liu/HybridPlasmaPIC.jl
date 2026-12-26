@@ -45,6 +45,38 @@ end
     @test H._antenna_update_value(-0.0, 0.0, integral) === -0.0
 end
 
+@testset "A recorded endpoint bounds the possible opening energy" begin
+    # A uniform single-component field fills a box of volume two. Its
+    # magnetic energy equals the square of the represented amplitude.
+    Q = H._exact_rational
+    for T in (Float32, Float64)
+        g = FourierGrid((4,), (T(2),))
+        tiny = nextfloat(zero(T))
+        huge = ldexp(T(3 / 4), exponent(floatmax(T)))
+        # A subtraction tie, a product that rounds to zero and the
+        # overflow repair of b - 3b all have finite stored endpoints.
+        for (b, c, dt, endpoint) in (
+            (one(T), eps(T) / 4, one(T), one(T)),
+            (zero(T), tiny, T(1 / 2), zero(T)),
+            (huge, huge, T(3), -2huge),
+        )
+            @test H._antenna_update_value(b, c, dt) == endpoint
+            function possible(energy)
+                work = (energy_before = energy, energy_after = Q(endpoint)^2)
+                dot = 2Q(endpoint) * Q(c)
+                return H._antenna_opening_energy_possible(g, work, Q(dt), dot, 2Q(c)^2)
+            end
+            @test possible(Q(b)^2)
+            @test !possible(2Q(b)^2 + 1)
+        end
+        # Opposite products cancel even though each exceeds the grid
+        # range. The surviving subnormal fixes the sign of the overlap.
+        B = (T[huge, huge, tiny],)
+        mode = (T[huge, -huge, -1],)
+        @test H._antenna_overlap(B, mode, Q(1 / 2)) == -Q(tiny) / 2
+    end
+end
+
 @testset "A rejected update leaves the field unchanged" begin
     B, E, scratch = uniform(1, 2, 3), antenna(), uniform(7, 7, 7)
     lost = uniform(1, NaN, 3)

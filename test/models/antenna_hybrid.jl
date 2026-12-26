@@ -175,6 +175,13 @@ end
         st, ions = driven(; closure, field = 1 / 8, options...)
         @test_throws "nonzero magnetic direction" H._apply_hybrid_source!(st, ions, h)
     end
+    # The second half would erase the remaining direction. A failure after
+    # staging B must leave the first interval's replay field intact.
+    st, ions = driven(; closure, field = 1 / 8)
+    step!(st, ions, 1 / 2)
+    check_rejected(() -> step!(st, ions, 1 / 2), "nonzero magnetic direction", st, ions)
+    step!(st, ions, 1 / 4)
+    @test H._checkpoint_state(st, ions).prescribed_before[3] == PATTERN ./ 16
 end
 
 # Replace the entry at a path of names in a saved state by f(entry).
@@ -260,6 +267,108 @@ const FAULTS = [
     )
         @test schema(first(driven(; options...))) == number
     end
+end
+
+@testset "Prescribed work replays the magnetic update before publication" begin
+    # The imposed profile changes only Bz. Reversing the opening field
+    # preserves its energy but cannot give the same closing field.
+    reversed = change(B -> map(-, B), :prescribed_before)
+    shared = change(B -> (B[1], B[1], B[3]), :prescribed_before)
+    function shifted_work(w)
+        return merge(w, (energy_before = w.energy_before + 1, total = w.total - 1))
+    end
+    faults = [
+        "pre-source energy differs" => change(shifted_work, :work),
+        "magnetic field replay differs" => reversed,
+        "fields must be independent" => shared,
+        "requires finite pre-source fields" => change(B -> Inf .* B, :prescribed_before),
+        "unsupported antenna hybrid checkpoint schema" => change(n -> n - 10, :schema_version),
+    ]
+    # The second step of each timed case has negative signed area.
+    function advance!(st, ions)
+        step!(st, ions, 3 / 2)
+        step!(st, ions, 2)
+    end
+    for (schema, closure, pulse) in (
+        (11, EvolvingElectrons(5 / 3), nothing),
+        (12, EvolvingElectrons(5 / 3), PULSE),
+        (13, TransportElectrons(5 / 3), nothing),
+        (14, TransportElectrons(5 / 3), PULSE),
+    )
+        fresh = () -> driven(; closure, envelope = pulse, field = 1 / 8)
+        check_restart(fresh, advance!; refused = faults)
+        original, resumed = fresh(), fresh()
+        advance!(original...)
+        record = H._checkpoint_state(original...)
+        @test record.schema_version == schema
+        b = pulse === nothing ? -1 / 16 : 1 / 64
+        @test record.prescribed_before[3] == b .* PATTERN
+        # A file written before the opening field was retained can still
+        # be saved as-is. The next accepted step upgrades the record.
+        old = Base.structdiff(record, (; prescribed_before = nothing))
+        old = merge(old, (; schema_version = schema - 10))
+        step!(resumed..., 1 / 4)
+        damaged = change(shifted_work, :work)(old)
+        check_rejected(
+            () -> H._restore_checkpoint_state!(resumed..., damaged),
+            "legacy antenna opening energy disagrees",
+            resumed...,
+        )
+        H._restore_checkpoint_state!(resumed..., old)
+        @test isempty(differences(contents(H._checkpoint_state(resumed...)), contents(old)))
+        step!(original..., 1 / 8)
+        step!(resumed..., 1 / 8)
+        @test isempty(differences(saved_state(original...), saved_state(resumed...)))
+    end
+end
+
+@testset "A reservoir receives supply only on accepted intervals" begin
+    # Opposing gains cancel in a single step of length one. After that
+    # interval the envelope is off, but the supply keeps charging.
+    envelope = (times = (0, 1), gains = (1, -1))
+    reservoir = (energy = 0, polarity = 1)
+    fresh() = driven(; envelope, reservoir, reservoir_power = 1 // 4)
+    st, ions = fresh()
+    original = H._checkpoint_state(st, ions)
+    late = alter(_ -> 1.0, original, :inner, :time)
+    late = merge(late, (; source_clock = (1.0, 0, 0.0)))
+    restore! = () -> H._restore_checkpoint_state!(st, ions, late)
+    check_rejected(restore!, "interval differs", st, ions)
+    @test iszero(antenna_work(st).reservoir_energy)
+    # A positive step must also have a resolved half interval. A silent
+    # profile leaves the same field and work at either claimed time.
+    for (options, message) in (((;), "not resolved"), ((; reservoir), "interval differs"))
+        run = driven(; strength = 0, options...)
+        step!(run..., 1)
+        state = H._checkpoint_state(run...)
+        h = floatmin()
+        inner = merge(state.inner, (time = h, last_dt = h))
+        tiny = merge(state, (; inner, source_clock = (h, 1, h)))
+        check_rejected(() -> H._restore_checkpoint_state!(run..., tiny), message, run...)
+    end
+    function charge!(st, ions)
+        step!(st, ions, 1)
+        step!(st, ions, 1)
+        work = antenna_work(st)
+        @test iszero(work.total) && work.reservoir_energy == Q(work.time) / 4
+    end
+    shift(w) = merge(w, (previous = w.previous - 1, total = w.total - 1))
+    flipped(r) = merge(r, (polarity_before = Int8(-1), polarity_after = Int8(-1)))
+    check_restart(
+        fresh,
+        charge!;
+        refused = [
+            "idle antenna has prior magnetic work" => change(shift, :work),
+            "idle antenna changed the reservoir polarity" => change(flipped, :reservoir, :last),
+        ],
+    )
+    # The same envelope split at its zero crossing couples twice.
+    # A zero integral over both steps cannot rule out earlier exchanges.
+    step!(st, ions, 1 / 2)
+    step!(st, ions, 1 / 2)
+    @test !iszero(antenna_work(st).total)
+    step!(st, ions, 1)
+    @test !isempty(saved_state(st, ions))
 end
 
 @testset "Shared storage, a foreign clock and a second operation are rejected" begin

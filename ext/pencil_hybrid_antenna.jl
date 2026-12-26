@@ -115,8 +115,8 @@ end
 _pencil_antenna_owned_operands(::Nothing) = nothing
 function _pencil_antenna_owned_operands(source::_PencilHybridAntenna)
     reservoir = source.reservoir
-    return reservoir === nothing ? nothing :
-           (curl = map(parent, source.curl), before = map(parent, reservoir.before))
+    curl = map(parent, source.curl)
+    return reservoir === nothing ? (; curl) : (; curl, before = map(parent, reservoir.before))
 end
 _pencil_antenna_history(::Nothing) = nothing
 _pencil_antenna_history(source::_PencilHybridAntenna) = source.history[]
@@ -195,7 +195,8 @@ end
 function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, step, dt)
     T = eltype(source.curl[1])
     config = get(source.configuration, :reservoir, nothing)
-    h isa typeof(source.history[]) &&
+    phase = config === nothing ? _PencilAntennaPhase{T} : _PencilReservoirAntennaPhase{T}
+    h isa phase &&
         denominator(h.integral) > 0 &&
         all(v -> denominator(v) > 0, values(h.work)) ||
         throw(ArgumentError("invalid distributed hybrid antenna source history"))
@@ -208,7 +209,7 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
     isfinite(start) &&
         zero(T) <= start < time &&
         isequal(start + dt, time) &&
-        (step == 1 ? isequal(start, zero(T)) : start > zero(T)) ||
+        (step == 1 ? isequal(start, zero(T)) : start >= 2 * floatmin(T)) ||
         throw(ArgumentError("distributed hybrid antenna interval differs from the main clock"))
     factor = _pencil_antenna_factor(source, start, time, dt)
     h.integral == _pencil_exact_antenna_factor(factor) &&
@@ -234,7 +235,27 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
             (step > 1 || r.polarity_before == config.polarity) ||
             throw(ArgumentError("invalid distributed antenna reservoir energy or polarity history"))
     end
+    if step > 1 && (
+        !_pencil_antenna_active(source.configuration) ||
+        HybridPlasmaPIC._antenna_prior_idle(source.envelope, start, step)
+    )
+        iszero(work.previous) ||
+            throw(ArgumentError("idle distributed antenna has prior magnetic work"))
+        config === nothing ||
+            h.reservoir.polarity_before == config.polarity ||
+            throw(ArgumentError("idle distributed antenna changed the reservoir polarity"))
+    end
     return nothing
+end
+
+# The previous work determines the available amplitude and hence which
+# collective rounding branch runs. Local energy identities alone allow two
+# ranks to carry different, individually consistent histories.
+function _pencil_agree_antenna_history(model, h, time, step, dt, context)
+    return _agree_configuration(model.g.fft.comm, context) do
+        _pencil_check_antenna_history(model._antenna, h, time, step, dt)
+        h
+    end
 end
 
 _pencil_initial_antenna_history(::Nothing) = nothing
@@ -270,6 +291,14 @@ function _pencil_step_antenna!(model, dt, clock, context)
     source === nothing && return nothing
     comm = model.g.fft.comm
     start, finish = model.time[], clock[1]
+    _pencil_agree_antenna_history(
+        model,
+        source.history[],
+        start,
+        model.step[],
+        model.last_dt[],
+        context,
+    )
     factor = _pencil_antenna_factor(source, start, finish, dt)
     if source.reservoir !== nothing
         return _pencil_step_antenna_reservoir!(model, source, factor, start, clock, dt, context)
@@ -310,29 +339,24 @@ function _pencil_step_antenna!(model, dt, clock, context)
     end
 end
 
-# The field and amplitude midpoint pair uses A = ∫B₀⋅C and N = ∫C⋅C,
-# with C the represented curl. Only the three exact global scalars cross MPI.
-function _pencil_antenna_reservoir_measures(model, before, curl, factor, context)
+# The midpoint pair uses the opening B. Prescribed drive validation uses
+# the endpoint B. Only the three exact global scalars cross MPI.
+function _pencil_antenna_measures(model, B, curl, factor, context)
     return _pencil_exact_sum(
         model.g.fft.comm,
         context,
-        "owned antenna midpoint operands",
-        "global antenna midpoint operands",
+        "owned antenna operands",
+        "global antenna operands",
         ntuple(_ -> zero(_PencilAntennaQ), 3),
         (a, b) -> map(+, a, b),
     ) do
         Q = HybridPlasmaPIC._exact_rational
         volume = prod(Q, model.g.dx)
-        magnetic = volume * HybridPlasmaPIC._field_square_sum_exact(before) / 2
-        overlap = zero(_PencilAntennaQ)
-        iszero(factor) && return (magnetic, overlap, overlap)
-        for (b, c) in zip(before, curl), i in eachindex(b, c)
-            if !iszero(b[i]) && !iszero(c[i])
-                overlap += Q(b[i]) * Q(c[i])
-            end
-        end
+        magnetic = volume * HybridPlasmaPIC._field_square_sum_exact(B) / 2
+        iszero(factor) && return (magnetic, zero(_PencilAntennaQ), zero(_PencilAntennaQ))
+        overlap = HybridPlasmaPIC._antenna_overlap(B, curl, volume)
         norm_squared = volume * HybridPlasmaPIC._field_square_sum_exact(curl)
-        return (magnetic, volume * overlap, norm_squared)
+        return (magnetic, overlap, norm_squared)
     end
 end
 
@@ -368,7 +392,7 @@ function _pencil_antenna_reservoir_map!(
     comm = model.g.fft.comm
     before, curl = operands.before, operands.curl
     magnetic, overlap, norm_squared =
-        _pencil_antenna_reservoir_measures(model, before, curl, factor, context)
+        _pencil_antenna_measures(model, before, curl, factor, context)
     impulse, polarity_after, ideal_work =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "antenna midpoint") do
             if iszero(factor)
@@ -460,11 +484,7 @@ end
 function _pencil_validate_saved_antenna(model, magnetic, h, time, step, dt, context, operands)
     source = model._antenna
     source === nothing && return nothing
-    comm = model.g.fft.comm
-    history = HybridPlasmaPIC._mpi_collective_stage(comm, context, "carried antenna history") do
-        _pencil_check_antenna_history(source, h, time, step, dt)
-        h::typeof(source.history[])
-    end
+    history = _pencil_agree_antenna_history(model, h, time, step, dt, context)
     if source.reservoir !== nothing
         return _pencil_validate_saved_antenna_reservoir(
             model,
@@ -478,17 +498,19 @@ function _pencil_validate_saved_antenna(model, magnetic, h, time, step, dt, cont
         )
     end
     step == 0 && return nothing
-    energy = _pencil_exact_scalar_sum(
-        comm,
-        context,
-        "owned antenna endpoint energy",
-        "global antenna endpoint energy",
-    ) do
-        HybridPlasmaPIC._antenna_magnetic_energy(magnetic, model.g)
-    end
+    factor = history.integral
+    energy, overlap, norm_squared =
+        _pencil_antenna_measures(model, magnetic, operands.curl, factor, context)
     energy == history.work.energy_after || throw(
         ArgumentError("distributed hybrid antenna work disagrees with the carried magnetic field"),
     )
+    HybridPlasmaPIC._antenna_opening_energy_possible(
+        model.g,
+        history.work,
+        factor,
+        overlap,
+        norm_squared,
+    ) || throw(ArgumentError("distributed antenna opening energy disagrees with the drive"))
     return nothing
 end
 
