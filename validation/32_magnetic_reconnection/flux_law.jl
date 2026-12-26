@@ -75,7 +75,8 @@ end
 
 function _flux_refine!(work, spectrum)
     work.interpolate * _flux_pad!(work.fine, spectrum)
-    @. work.values = real(work.fine) * _FLUX_REFINEMENT^2
+    scale = _FLUX_REFINEMENT^2
+    @. work.values = real(work.fine) * scale
     return work.values
 end
 
