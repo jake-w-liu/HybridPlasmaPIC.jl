@@ -226,10 +226,16 @@ configuration and the opening and closing cumulative absorption and
 release. Restore checks capacity, the available incident loss and the
 latest exact cooling and absorption update. On step two the opening
 totals describe a single transfer. Its absorbed energy fixes the share
-of momentum even when the receiver filled. At later steps each earlier
-release is bounded by one full receiver and the integrated cooling power.
-The first interval begins empty, so it contributes no release. These
-bounds cannot reconstruct the individual earlier transfers.
+of momentum even when the receiver filled. The same check applies later
+if cooling power is positive and nothing has been released. Any deposit
+before the most recent interval would already have cooled.
+
+Each earlier release is bounded by one full receiver and the integrated
+cooling power. The first interval begins empty, so it contributes no
+release. If collection was limited by capacity and the receiver is now
+below capacity, at least one interval began with a full receiver. At a
+fixed step this requires cumulative release of at least `min(Umax, P Δt)`.
+These bounds cannot reconstruct the individual earlier transfers.
 
 Restore checks the following conditions.
 

@@ -109,10 +109,21 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
             before.released <= prior * min(config.capacity, config.cooling_power * elapsed)
         end
         possible || throw(ArgumentError("radiation receiver exceeds prior cooling budget"))
+        # Lost collection implies a previous interval ended at capacity.
+        # To be below capacity now, at least one later interval had to
+        # cool a full receiver. Only a fixed clock gives its exact duration.
+        if !st.variable_dt &&
+           collected.energy < demand &&
+           _empic_receiver_energy(before) < config.capacity
+            before.released >= min(config.capacity, config.cooling_power * elapsed) ||
+                throw(ArgumentError("radiation receiver cooled too little after saturation"))
+        end
     end
-    # At step two the opening totals describe one transfer. Even when it
-    # saturated the receiver we know its exact share of the incident impulse.
-    if collected.energy == demand || step == 2
+    # With positive cooling, a deposit before the last opening interval
+    # would have caused a positive release. With none released the entire
+    # collection must come from a single interval, just as at step two.
+    single = step == 2 || (config.cooling_power > 0 && iszero(before.released))
+    if collected.energy == demand || single
         share = collected.energy == demand ? config.fraction : collected.energy / incident.energy
         collected.momentum == map(p -> share * p, incident.momentum) ||
             throw(ArgumentError("radiation receiver momentum differs from the incident share"))

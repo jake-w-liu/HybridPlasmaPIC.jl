@@ -263,6 +263,44 @@ end
         refused = ["momentum differs from the incident share" => impulse],
     )
 
+    # Start with no force. Only the field built by the first current can
+    # produce a drag loss, so the first deposit comes one interval later.
+    function delayed()
+        st, sets = beam(; receiver = (; capacity, cooling_power = 1))
+        foreach(a -> fill!(a, 0), (st.inner.E..., st.inner.B...))
+        init!(st, sets)
+        step!(st, sets)
+        @test iszero(radiation_ledger(st).total.energy)
+        step!(st, sets)
+        total = radiation_ledger(st).receiver.total
+        @test total.absorbed.energy == capacity && iszero(total.released)
+        @test total.escaped.energy > 0
+        return st, sets
+    end
+    check_restart(
+        delayed,
+        (run...) -> advance(run, 1 / 8);
+        refused = ["momentum differs from the incident share" => impulse],
+    )
+
+    # Cooling can empty a full receiver in a single fixed interval.
+    # Claim it only released half a tank and held the other half at the
+    # start of step three. Adjust both closing totals to replay that step.
+    function partial(state)
+        for endpoint in (:before, :after)
+            path = (:receiver_history, endpoint)
+            state = put(q -> q - capacity, path..., :absorbed, :energy)(state)
+            loss = endpoint === :before ? capacity / 2 : capacity
+            state = put(q -> q - loss, path..., :released)(state)
+        end
+        return state
+    end
+    check_restart(
+        () -> received(; capacity),
+        (run...) -> advance(run, 1 / 16, 1 / 16, 1 / 16);
+        refused = ["cooled too little after saturation" => partial],
+    )
+
     # Add fictitious cooling and equal absorption. Storage, the latest
     # exchange and the energy balance are unchanged at both endpoints.
     function excess(amount)
