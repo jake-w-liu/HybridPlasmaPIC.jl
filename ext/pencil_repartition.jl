@@ -36,6 +36,7 @@ end
 
 # Publication replaces the particles of the destination, so the source must not share them.
 function _pencil_repartition_independent(destination, source)
+    _pencil_restore_owners(destination)
     for a in destination.owners, b in source.owners
         HybridPlasmaPIC._particle_sets_mightalias(a, b) && throw(
             ArgumentError(

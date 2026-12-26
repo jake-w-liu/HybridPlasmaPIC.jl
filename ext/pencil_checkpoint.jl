@@ -426,6 +426,7 @@ Base.@nospecializeinfer function _pencil_checkpoint_read_model!(
     label;
     options...,
 )
+    _pencil_restore_owners(model)
     T = eltype(model.g.L)
     populations = eltype(model.owners)[
         HybridPlasmaPIC.ParticleSet{3,T}(0; q, m) for (q, m) in model._species_scalars

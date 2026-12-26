@@ -13,6 +13,7 @@
 # The argument `streams` compares instead a step with each of the two generators of random numbers.
 #
 # The arguments `layouts NAME` time the same model through live and checkpoint repartition.
+# `weak NAME` compares steps before and after rebalancing at the launched rank count.
 # NAME is electrostatic, electromagnetic or hybrid. See pencil_collision_layouts.jl.
 #
 # The arguments `profile NAME SPLIT` show instead where the steps of one of the models with
@@ -25,6 +26,9 @@ const N, LENGTHS = (16, 16, 16), (8.0, 8.0, 8.0)
 const SAMPLES, STEP = 3, 1 / 128
 const UNITS = (epsilon0 = 1.0, weight_to_number = 1.0)
 const RATES = (; UNITS..., coulomb_log = fill(10.0, 2, 2), collision_seed = 1, dt = STEP)
+# Charge, mass and markers per cell. Each species represents unit number density.
+const ELECTRON_PLASMA = ((-1.0, 1.0, 4), (1.0, 16.0, 4))
+const ION_PLASMA = ((1.0, 1.0, 4), (2.0, 4.0, 2))
 
 # The same two thermal species on every rank, of which each rank keeps its part.
 function plasma(comm, charges; lengths = LENGTHS, cells = N)
@@ -41,11 +45,14 @@ function plasma(comm, charges; lengths = LENGTHS, cells = N)
 end
 
 pencils(comm) = distributed_fourier_grid(N, LENGTHS; comm)
-electrons(comm; options...) = plasma(comm, ((-1.0, 1.0, 4), (1.0, 16.0, 4)); options...)
-ions(comm; options...) = plasma(comm, ((1.0, 1.0, 4), (2.0, 4.0, 2)); options...)
 
-function electrostatic(comm, split_policy; grid = pencils(comm), options...)
-    species = electrons(comm; cells = grid.n, lengths = grid.L)
+function electrostatic(
+    comm,
+    split_policy;
+    grid = pencils(comm),
+    species = plasma(comm, ELECTRON_PLASMA; cells = grid.n, lengths = grid.L),
+    options...,
+)
     inner = distributed_electrostatic_pic(grid, species; grid_dc = :project)
     model = distributed_collisional_electrostatic_pic(
         inner,
@@ -56,14 +63,24 @@ function electrostatic(comm, split_policy; grid = pencils(comm), options...)
     )
     return model, electrostatic_diagnostics
 end
-function electromagnetic(comm, split_policy; grid = pencils(comm), options...)
-    species = electrons(comm; cells = grid.n, lengths = grid.L)
+function electromagnetic(
+    comm,
+    split_policy;
+    grid = pencils(comm),
+    species = plasma(comm, ELECTRON_PLASMA; cells = grid.n, lengths = grid.L),
+    options...,
+)
     inner = distributed_empic(grid, species; grid_dc = :project, c = 4.0)
     model = distributed_collisional_empic(inner, species; RATES..., split_policy, options...)
     return model, electromagnetic_diagnostics
 end
-function hybrid(comm, split; grid = pencils(comm), options...)
-    species = ions(comm; cells = grid.n, lengths = grid.L)
+function hybrid(
+    comm,
+    split;
+    grid = pencils(comm),
+    species = plasma(comm, ION_PLASMA; cells = grid.n, lengths = grid.L),
+    options...,
+)
     physics = HybridModel(TransportElectrons(5 / 3); nfloor = 0.05, η = 0.01)
     inner = distributed_hybrid(grid, species, physics)
     foreach((B, value) -> fill!(parent(B), value), inner.fields.B, (0.5, 0.0, 0.5))
@@ -134,7 +151,7 @@ function measure_walls(comm)
     sim = distributed_mixed_hall_pic(
         op,
         HybridModel(EvolvingElectrons(5 / 3); nfloor = 0.05),
-        ions(comm),
+        plasma(comm, ION_PLASMA),
         map(field, (0.5, 0.0, 0.5));
         pressure = field(0.3),
         electron_inflow_pressure = (0.3, 0.3),
@@ -211,9 +228,9 @@ elseif ARGS == ["streams"]
     end
 elseif length(ARGS) == 3 && ARGS[1] == "profile"
     profile(Symbol(ARGS[2]), Symbol(ARGS[3]), MPI.COMM_WORLD)
-elseif length(ARGS) == 2 && ARGS[1] == "layouts"
+elseif length(ARGS) == 2 && ARGS[1] in ("layouts", "weak")
     include("pencil_collision_layouts.jl")
-    measure_layouts(Symbol(ARGS[2]))
+    measure_layouts(Symbol(ARGS[2]); paired = ARGS[1] == "weak")
 else
-    error("Usage: pencil_family_steps.jl [streams | profile NAME SPLIT | layouts NAME]")
+    error("Usage: pencil_family_steps.jl [streams | profile NAME SPLIT | layouts NAME | weak NAME]")
 end

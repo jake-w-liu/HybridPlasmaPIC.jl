@@ -2,9 +2,9 @@
 import MPI, PencilArrays
 
 # The median wall time in milliseconds on the slowest rank, the part of it that the garbage
-# collector took, and the least allocation in kilobytes, after one warm-up call.
-function observe(operation, comm; samples)
-    operation()
+# collector took, and the least allocation in kilobytes. Interleaved trials can share a warm-up.
+function observe(operation, comm; samples, warmup = true)
+    warmup && operation()
     rows = map(1:samples) do _
         MPI.Barrier(comm)
         sample = @timed operation()

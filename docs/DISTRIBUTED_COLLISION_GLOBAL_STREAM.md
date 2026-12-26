@@ -153,6 +153,9 @@ next accepted source step uses the same global keys as the source.
 
 The source stays available on its original layout. The destination publishes
 its particles, fields and collision phase together after collective admission.
+Both live transfer and checkpoint restore need one distinct destination
+`ParticleSet` per configured species on every rank. Use an empty set when a
+species has no local particles. Publication replaces the arrays in each set.
 
 ### Restore onto a different pencil layout
 
@@ -293,3 +296,47 @@ setup, diagnostics, checkpoint and transfer costs and logical byte counts.
 All three runners used Julia 1.13.5. The per-rank workloads slowed with
 more ranks. The jobs used different CPUs and shared a single host within
 each row. They establish neither multi-node performance nor a speed goal.
+
+### Comparing balanced and imbalanced steps
+
+The [weak scaling driver](../benchmark/pencil_weak_scaling.jl) launches fresh
+groups of 2, 4 and 8 ranks on one host per model. The driver starts MPI itself,
+so set the [benchmark workflow](../.github/workflows/benchmarks.yml) rank
+input to zero.
+
+```sh
+gh workflow run benchmarks.yml --ref main -f ranks=0 \
+    -f scripts='["pencil_weak_scaling.jl electrostatic","pencil_weak_scaling.jl electromagnetic","pencil_weak_scaling.jl hybrid"]'
+```
+
+Each rank generates one 8³ slab at spacing 1/2. Each species represents one
+particle per unit volume on average. Compressing both species along y leaves
+half the ES and EM ranks empty. In hybrid only the second species is
+compressed. The planner must move from y to z pencils and its predicted
+peak must match the measured marker counts in `loads`. The mean per rank is
+4096 markers in ES or EM and 3072 in hybrid. `comparison.boundaries` records
+the load on every rank at the start and end of each timed interval. Physical
+migration can change the distribution. Each species must keep its global
+marker count.
+
+The [worker](../benchmark/pencil_collision_layouts.jl) checks each ID and tag
+once per species, the assigned weights, charge and mass, and the total
+represented charge. It compares live and saved states exactly after sorting
+by ID. The shorter restart interval exercises 4→2→4 and 8→4→8 ranks.
+After this interval, the original and balanced runs take the same three
+steps in alternating order. The worker checks the Philox seed, epoch, step
+and time against the prescribed schedule. After each continuation the
+maximum absolute particle error and relative field error must be at most
+`1024eps(Float64)`. A zero reference field uses absolute error.
+
+Compare `comparison.after.ms` across rank counts for balanced weak scaling.
+`comparison.before.ms` gives the corresponding time on the original pencils.
+Each is the median of three slowest-rank times. The log keeps the individual
+samples, with garbage collection in milliseconds and allocation in decimal
+kilobytes. `construction` includes the first grid and solver build. `start`
+times repeated initialization. `peak_bytes` covers the run through restore
+and `comparison.peaks` gives every process high-water mark through the final
+diagnostics, including compilation and the smaller restart group. The byte
+counts for live transfer cover remote field and particle payloads only.
+Check all three rows and the script exit status in each job. These jobs
+allow oversubscription and have no speed threshold.

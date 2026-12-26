@@ -52,12 +52,25 @@ end
 # A bound model advances the particle sets that initialized it, with their charge and mass.
 function _pencil_model_species(model, species; bound, factors = bound)
     _pencil_require_populations(species, eltype(model.g.L))
-    length(species) == length(model.owners) ||
+    length(species) == length(model.owners) == length(model._species_scalars) ||
         throw(ArgumentError("distributed PIC species count changed"))
     for (ps, owner, scalars) in zip(species, model.owners, model._species_scalars)
         (!bound || ps === owner) && (!factors || isequal((ps.q, ps.m), scalars)) || throw(
             ArgumentError("distributed PIC owners or factors changed; reinitialize or refresh"),
         )
+    end
+    return nothing
+end
+
+# Restores replace stale component arrays and factors. They still publish into the existing
+# ParticleSet objects, so a missing or repeated object would silently discard a species.
+function _pencil_restore_owners(model)
+    owners = model.owners
+    length(owners) == length(model._species_scalars) ||
+        throw(ArgumentError("pencil restore requires one particle owner per species"))
+    for (s, ps) in enumerate(owners)
+        any(k -> ps === owners[k], 1:(s-1)) &&
+            throw(ArgumentError("pencil restore requires distinct particle owners"))
     end
     return nothing
 end

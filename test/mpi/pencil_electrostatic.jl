@@ -267,3 +267,36 @@ end
     )
     @test isempty(differences(state(target), before))
 end
+
+@testset "Live and saved transfers need a different owner for each species" begin
+    source, grid = started(), pencils(; process_grid = (1, 4))
+    fresh() = electrostatic(without_particles(plasma()); grid, neutrality = :neutralize)
+    in_directory() do directory
+        save_mpi_checkpoint(directory, source)
+        restore!(target) = load_mpi_checkpoint!(target, directory; repartition = true)
+        original = state(source)
+        for (message, damage!) in (
+            ("one particle owner per species", pop!),
+            ("distinct particle owners", owners -> owners[2] = owners[1]),
+        )
+            target = fresh()
+            RANK == 1 && damage!(target.owners)
+            before = state(target)
+            @test_throws on_rank(1, message) repartition_espic!(target, source)
+            @test isempty(differences(state(target), before))
+            @test_throws on_rank(1, message) restore!(target)
+            @test isempty(differences(state(target), before))
+            @test !target.initialized[]
+        end
+        @test isempty(differences(state(source), original))
+
+        # Even unanimous removal must fail before a damaged source replaces a good generation.
+        pop!(source.owners)
+        @test_throws "species count changed" save_mpi_checkpoint(directory, source)
+        @test_throws "species count changed" repartition_espic!(fresh(), source)
+        target = fresh()
+        @test restore!(target) === target
+        counts = MPI.Allreduce(map(nparticles, target.owners), +, MPI.COMM_WORLD)
+        @test counts == map(nparticles, plasma())
+    end
+end
