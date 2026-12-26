@@ -44,6 +44,10 @@ mutable struct _SpeciesFriction{D,T}
     recoil::Vector{NTuple{3,Array{T,D}}}      # R_s that belongs to the carried E
     saved::Vector{NTuple{3,Array{T,D}}}
     saved_resistivity::Array{T,D}
+    # In constant-resistivity transport, ηG belongs to the carried E when a
+    # species joins. Older checkpoints retained only the existing recoils.
+    carries_field::Bool
+    saved_field::Union{Nothing,NTuple{3,Array{T,D}}}
     viscosity::Union{Nothing,_ElectronViscosity{D,T}}
 end
 
@@ -71,6 +75,8 @@ function _SpeciesFriction{D,T}(
         recoil,
         NTuple{3,Array{T,D}}[],
         zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
+        false,
+        nothing,
         viscous ? _ElectronViscosity{D,T}(n) : nothing,
     )
 end
@@ -111,28 +117,36 @@ function _friction_layout(w::_SpeciesFriction{D,T}) where {D,T}
         copy(w.recoil),
         copy(w.saved),
         w.saved_resistivity,
+        w.carries_field,
+        w.saved_field,
         w.viscosity,
     )
 end
 
 # Storage for the friction of these populations. A species that joins starts with the friction of
 # ions that move with the others, because its velocity at the time of the carried E is unknown.
-function _prepare_friction!(st, ps)
-    st.friction = _prepared_friction(st, st.friction, ps)
+function _prepare_friction!(st, ps; replace = false)
+    st.friction = _prepared_friction(st, st.friction, ps; replace)
     return nothing
 end
+_carries_friction_field(model) = _transports_electrons(model.closure) && !iszero(model.η)
 # Whether this many species need friction of their own.
 _rubs(model::HybridModel, ::Type{T}, count) where {T} = count > 1 && _has_resistive_field(model, T)
 _rubs(model::CoulombHybridModel, ::Type{T}, count) where {T} = count > 0
-function _prepared_friction(st, friction, ps::ParticleSet{D,T}) where {D,T}
+function _prepared_friction(st, friction, ps::ParticleSet{D,T}; replace = false) where {D,T}
     _rubs(st.model, T, 1) || return nothing
     # The moments of a single population count particles, and those of a collection count charges.
     isone(ps.q) || throw(
         ArgumentError("Coulomb resistivity needs a collection for ions with a charge other than 1"),
     )
-    return _prepared_friction(st, friction, [ps])
+    return _prepared_friction(st, friction, [ps]; replace)
 end
-function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{D,T}}) where {D,T}
+function _prepared_friction(
+    st,
+    friction,
+    species::AbstractVector{<:ParticleSet{D,T}};
+    replace = false,
+) where {D,T}
     count = length(species)
     _rubs(st.model, T, count) || return nothing
     coulomb = st.model isa CoulombHybridModel
@@ -140,6 +154,8 @@ function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{
     scales = _friction_species_scales(species)
     if friction === nothing
         w = _SpeciesFriction{D,T}(st.g.n; coulomb, viscous)
+        # A preceding single population has G = 0.
+        w.carries_field = _carries_friction_field(st.model)
     else
         if length(friction.recoil) == length(friction.ratio) == count &&
            viscous == (friction.viscosity !== nothing) &&
@@ -162,7 +178,13 @@ function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{
             foreach(copyto!, st.Escr, first(w.recoil))
         else
             _resistive_field!(st.Escr, st, st.model.closure)
-            if friction !== nothing && _transports_electrons(st.model.closure)
+            if !replace && friction !== nothing && _carries_friction_field(st.model)
+                friction.carries_field || throw(
+                    ArgumentError(
+                        "this older transport checkpoint lacks the friction field for new ions; " *
+                        "step the saved populations once or call init! before adding species",
+                    ),
+                )
                 foreach((a, b) -> a .-= b, st.Escr, friction.field)
             end
         end
@@ -428,12 +450,28 @@ _friction_arrays(::Nothing) = ()
 _friction_arrays(w::_SpeciesFriction) =
     (_friction_moment_arrays(w)..., Iterators.flatten(w.recoil)...)
 
+function _save_friction_field(saved, w)
+    w.carries_field || return nothing
+    saved === nothing && return map(copy, w.field)
+    foreach(copyto!, saved, w.field)
+    return saved
+end
+function _restore_friction_field!(w, saved)
+    w.carries_field = saved !== nothing
+    saved === nothing || foreach(copyto!, w.field, saved)
+    return nothing
+end
+
 _save_friction!(::Nothing) = nothing
-_save_friction!(w::_SpeciesFriction) =
+function _save_friction!(w::_SpeciesFriction)
+    w.saved_field = _save_friction_field(w.saved_field, w)
     _copy_friction!(w.saved, w.saved_resistivity, w.recoil, w.resistivity)
+end
 _restore_friction!(::Nothing) = nothing
-_restore_friction!(w::_SpeciesFriction) =
+function _restore_friction!(w::_SpeciesFriction)
+    _restore_friction_field!(w, w.saved_field)
     _copy_friction!(w.recoil, w.resistivity, w.saved, w.saved_resistivity)
+end
 function _copy_friction!(recoil, resistivity, other_recoil, other_resistivity)
     foreach((a, b) -> foreach(copyto!, a, b), recoil, other_recoil)
     copyto!(resistivity, other_resistivity)

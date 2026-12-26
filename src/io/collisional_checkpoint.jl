@@ -116,6 +116,10 @@ function _validate_collisional_checkpoint1(s, st::CollisionalHybridStepper{D,T})
         # overwrite the validated friction density when restoring public fields.
         isequal(s.fields.n, s.inner.friction_density) ||
             throw(ArgumentError("collisional checkpoint friction and public density disagree"))
+        current = get(s.inner, :friction_current, nothing)
+        current === nothing ||
+            isequal(s.fields.J, current) ||
+            throw(ArgumentError("collisional checkpoint friction and public current disagree"))
     end
     if _evolves_pressure(st.model.closure)
         # The full-field restore follows the canonical inner restore. It must

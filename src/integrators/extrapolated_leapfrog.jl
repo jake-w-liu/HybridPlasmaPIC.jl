@@ -796,7 +796,7 @@ function init!(st::HybridStepper{D,T}, ps::_HybridPopulations{D,T}) where {D,T}
     _save_pressure_transaction!(st, ps)
     completed = false
     try
-        _prepare_friction!(st, ps)
+        _prepare_friction!(st, ps; replace = true)
         _resize_hybrid_particle_workspaces!(st, count)
         _hybrid_integer_moments!(st, ps)
         _carried_ohms_law!(st)
@@ -1610,6 +1610,7 @@ function _carried_ohms_law!(st)
         _transports_electrons(st.model.closure) && _find_resistivity!(st, st.fields.n, st.fields.pe)
         common = _resistive_field!(st.Escr, st, st.model.closure)
         _carry_friction!(st.friction, common, st.fields.J, st.fields.n, st.model.η)
+        st.friction.carries_field = _carries_friction_field(st.model)
     end
     # The friction needs the field of the common law, to which transport adds this part last.
     if _transports_electrons(st.model.closure)

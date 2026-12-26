@@ -313,6 +313,7 @@ function _validate_checkpoint_field_state(
     end
     _validate_checkpoint_friction(s, st)
     _transports_electrons(s.model.closure) && _validate_checkpoint_transport_state(s, st)
+    _validate_checkpoint_friction_field(s, st)
     _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
     # The directional closures check both fields when validating their
     # pressure or transport policy. Other closures still carry B and E.
@@ -325,6 +326,75 @@ function _validate_checkpoint_field_state(
         }
     )
         _validate_checkpoint_finite((s.B..., s.E...), "hybrid checkpoint field")
+    end
+    return nothing
+end
+
+# A checkpoint can append a second species before its first deposit. The
+# single-population force and E already give every recoil in this case, even
+# after a restart that did not store the corresponding J.
+function _common_transport_recoil(field, recoil, E, force)
+    all(component -> all(iszero, component), field) || return false
+    for r in recoil, c = 1:3, i in eachindex(E[c])
+        r[c][i] == E[c][i] - force[c][i] || return false
+    end
+    return true
+end
+
+function _validate_checkpoint_friction_field(
+    @nospecialize(s),
+    st::_HybridCheckpointStepper{D,T},
+) where {D,T}
+    names = (:friction_field_policy, :friction_field, :friction_current)
+    # Legacy records omit the whole group. They can push the existing ions
+    # verbatim and recover the field on the next accepted Ohm law.
+    isdisjoint(keys(s), names) && return nothing
+    _validate_checkpoint_container(s, names)
+    haskey(s, :friction) && _carries_friction_field(s.model) ||
+        throw(ArgumentError("checkpoint friction field requires a resistive transport mixture"))
+    s.friction_field_policy === 1 ||
+        throw(ArgumentError("unsupported checkpoint friction field policy"))
+    field, current = s.friction_field, s.friction_current
+    arrays = AbstractArray[s.E..., s.Eforce..., s.B..., s.pe, s.friction_density]
+    append!(arrays, Iterators.flatten(s.friction))
+    for p in s.species
+        append!(arrays, (p.x..., p.v..., p.weight, p.id, p.tag))
+    end
+    for name in (:friction_field, :friction_current)
+        components = getproperty(s, name)
+        name === :friction_current && components === nothing && continue
+        components isa NTuple{3,Array{T,D}} ||
+            throw(ArgumentError("checkpoint $name must hold three Array{$T,$D}"))
+        _validate_checkpoint_field_components(name, components, st.fields.E)
+        _validate_checkpoint_finite(components, "checkpoint $name")
+        append!(arrays, components)
+    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("checkpoint friction fields must have independent storage"))
+    if current === nothing
+        _common_transport_recoil(field, s.friction, s.E, s.Eforce) ||
+            throw(ArgumentError("checkpoint without friction current requires common recoil"))
+        return nothing
+    end
+    η, ηH = T(s.model.η), T(s.model.ηH)
+    return _check_transport_friction_law(s.E, s.Eforce, current, field, η, ηH, st.g)
+end
+
+# Replay the carried transport law in its original order. The magnetic
+# field may have changed since this calculation, so curl(B) cannot supply J.
+# Specialize this loop on the arrays, independently of the checkpoint schema.
+function _check_transport_friction_law(E, force, current, field, η, ηH, g)
+    base = if iszero(ηH)
+        nothing
+    else
+        work = map(similar, field)
+        _add_complete_transport_field!(work, force, current, map(similar, field), η, ηH, g)
+        work
+    end
+    for c = 1:3, i in eachindex(E[c])
+        value = base === nothing ? _ohmic_field_value(force[c][i], η, current[c][i]) : base[c][i]
+        isequal(value + field[c][i], E[c][i]) ||
+            throw(ArgumentError("checkpoint friction field disagrees with the carried E"))
     end
     return nothing
 end
@@ -1084,6 +1154,16 @@ function _friction_checkpoint_state(st, ps, particles)
     (; recoil, resistivity) = prepared
     friction = (; friction = recoil, friction_density = st.fields.n)
     isempty(resistivity) || (friction = (; friction..., resistivity))
+    if prepared.carries_field && _carries_friction_field(st.model)
+        field = prepared.field
+        common = _common_transport_recoil(field, recoil, st.fields.E, st.pressure_work.Eforce)
+        friction = (;
+            friction...,
+            friction_field_policy = 1,
+            friction_field = field,
+            friction_current = common ? nothing : st.fields.J,
+        )
+    end
     return _hybrid_checkpoint_state(st, (; particles..., friction...))
 end
 
@@ -1499,6 +1579,7 @@ function _check_hybrid_checkpoint_storage(st, particles)
         append!(arrays, _friction_arrays(f))
         append!(arrays, Iterators.flatten(f.saved))
         append!(arrays, (f.ratio, f.resistivity, f.saved_resistivity))
+        f.saved_field === nothing || append!(arrays, f.saved_field)
         v = f.viscosity
         v === nothing || append!(arrays, (v.slopes..., v.stress..., v.work, v.heat))
     end
@@ -1608,12 +1689,15 @@ function _restore_validated_hybrid_checkpoint!(
 end
 
 function _restore_checkpoint_friction!(st, ps, @nospecialize(s))
-    _prepare_friction!(st, ps)
+    _prepare_friction!(st, ps; replace = true)
     w = st.friction
     w === nothing && return st
     foreach((a, b) -> foreach(copyto!, a, b), w.recoil, s.friction)
     copyto!(st.fields.n, s.friction_density)
     isempty(w.resistivity) || copyto!(w.resistivity, s.resistivity)
+    _restore_friction_field!(w, get(s, :friction_field, nothing))
+    current = get(s, :friction_current, nothing)
+    current === nothing || foreach(copyto!, st.fields.J, current)
     return st
 end
 

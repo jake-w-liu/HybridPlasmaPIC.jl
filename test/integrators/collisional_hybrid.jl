@@ -303,6 +303,7 @@ end
         "its declared schema and source split" => put(5, :schema),
         "inner and public pressure disagree" => put(pe -> 2pe, :fields, :pe),
         "friction and public density disagree" => put(n -> 2n, :fields, :n),
+        "friction and public current disagree" => put(a -> a .+ 1, :fields, :J, 1),
         "interval layout differs" => put([1.0], :source_runs),
         "interval run is invalid" => put(runs -> [runs; runs], :source_runs),
         "differs from replay" => put(raise, :source_elapsed),

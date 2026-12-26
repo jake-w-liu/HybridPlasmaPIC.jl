@@ -19,6 +19,7 @@ mutable struct _CollisionalTransaction{D,T,R,F}
     # changed. These copies belong to the state before them.
     recoil::Vector{NTuple{3,Array{T,D}}}
     resistivity::Array{T,D}
+    friction_field::Union{Nothing,NTuple{3,Array{T,D}}}
 end
 
 """
@@ -350,6 +351,7 @@ function CollisionalHybridStepper(
         (zero(T), 0, zero(T)),
         NTuple{3,Array{T,D}}[],
         zeros(T, ntuple(_ -> 0, D)),
+        nothing,
     )
     phase_work = two_sided ? ntuple(_ -> zeros(T, count), 3) : nothing
     st = CollisionalHybridStepper(
@@ -656,6 +658,7 @@ end
 _save_collisional_friction!(w, ::Nothing) = nothing
 function _save_collisional_friction!(w, friction::_SpeciesFriction)
     (; recoil, resistivity) = friction
+    w.friction_field = _save_friction_field(w.friction_field, friction)
     if isempty(w.recoil)
         # The model has made its friction since the last call. The ion species are fixed.
         w.recoil, w.resistivity = map(field -> map(copy, field), recoil), copy(resistivity)
@@ -667,6 +670,7 @@ _restore_collisional_friction!(w, ::Nothing) = nothing
 function _restore_collisional_friction!(w, friction::_SpeciesFriction)
     # Without a copy the first start of the model has failed, and has undone its own changes.
     isempty(w.recoil) && return nothing
+    _restore_friction_field!(friction, w.friction_field)
     return _copy_friction!(friction.recoil, friction.resistivity, w.recoil, w.resistivity)
 end
 

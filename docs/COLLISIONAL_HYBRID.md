@@ -256,6 +256,13 @@ Inner records carry the closure's policy tags. Transport requires
 Spitzer). Missing or mismatched versions are rejected; derived scratch is not
 persisted.
 
+With several ion species and constant `η > 0`, the inner transport record
+also keeps the [drift correction and its current](EVOLVING_ELECTRONS.md#constant-ohmic-transport).
+The current, when present, must agree with the public field copy. Both
+collision halves and the field step share the same rollback boundary for
+this correction. Older records can continue with the wrapper's fixed
+populations and acquire the correction at the next accepted step.
+
 `archive_run(path, st, ions; rng_seed=42)` writes the same state in the
 checksummed archive; the seed is metadata only. Bitwise stochastic restart
 requires the same Julia version, platform and environment.

@@ -278,7 +278,9 @@ algebraic closures allocate none. For D dimensions, Ncell grid cells and
 Nparticle local particles, this is `(27 + D)*Ncell + (D + 3)*Nparticle`
 grid-precision values plus array headers. Particle buffers resize with the
 local particle count. Transport closures add six `Ncell` arrays for the carried
-ion force and its rollback copy. The closures with spectral heat conduction add
+ion force and its rollback copy. For mixtures with constant `η > 0`, the
+rollback copy of `ηG` adds three grids. A collisional wrapper keeps another
+three for the state before its opening collisions. The closures with spectral heat conduction add
 `2D` grids for the heat flux and one grid of three Float64 numbers per cell for
 the pressure rate. Successful steps copy public state into the
 rollback buffers; rejected steps also copy it back.
@@ -449,6 +451,24 @@ zero `dt` is a true no-op. Checkpoints and archives require
 `transport_policy_version = 1` and the force `Eforce`, which is validated and
 restored verbatim, never rebuilt from half-time moments. The archive container
 stays at schema 4, and its checksum covers the new fields.
+
+For several ion populations with constant `η > 0`, serial transport also
+retains `ηG` across a rejected step and restart. An appended population
+starts with the common recoil `ηJ − ηH∇²J`. Its first kick therefore still
+includes `ηG` from the ions present when the carried field was formed.
+The record stores `friction_field_policy = 1`, `friction_field = ηG` and
+`friction_current`. Restore repeats the transport Ohm law with that current
+and `Eforce` and checks the resulting `E`. When the correction is zero and
+all stored recoils equal `E − Eforce`, `friction_current` can be `nothing`.
+This covers saving a newly added second population before its first deposit.
+The individual recoils remain stored because half-time velocities do not
+determine the integer-time species fluxes.
+
+Older records with none of these three entries can resume the saved populations.
+Advance them by one accepted nonzero step before appending more populations,
+or call `init!` with the desired mixture to start a new run. The older
+record lacks both the drift correction and the current that produced `E`.
+The saved `B` can have changed since that calculation.
 
 **Collisions.** [`CollisionalHybridStepper`](COLLISIONAL_HYBRID.md) composes
 ion–ion collisions with `TransportElectrons` and `ConductingElectrons`
