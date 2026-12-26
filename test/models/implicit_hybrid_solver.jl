@@ -302,6 +302,8 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         "evolving report/model policy" => pressure(; gamma = 1.5),
         "heated report/model policy" => s -> edit(s; last_report = s.last_report.solver),
         "fixed solver policy" => solver(; backtracks = 10^6),
+        "fixed solver policy" => solver(; linear_iterations = 0),
+        "fixed solver policy" => solver(; residual_evaluations = typemax(Int)),
         "heat phase is malformed" => s -> edit(s; heat_phase = nothing),
         "heat clock differs" => s -> edit(s, :heat_phase; elapsed = unit),
         "heat clock must be zero" =>

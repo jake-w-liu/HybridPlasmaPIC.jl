@@ -300,6 +300,7 @@ function _implicit_em_work_arrays(w::_ImplicitEMWorkspace)
         w.trial_residual,
         w.rhs,
         w.action,
+        w.solver.p,
         _gmres_arrays(w.solver)...,
     )
 end

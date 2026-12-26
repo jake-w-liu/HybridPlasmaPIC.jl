@@ -312,6 +312,14 @@ apparent convergence the residual is rebuilt from the old state and final
 unknowns before endpoint moments and the report are formed. There is no
 hidden timestep retry.
 
+The hybrid, spectral EM and Yee EM steppers check the reported solver counts
+at restart. Acceptance without a Newton update takes exactly two residual
+evaluations. Each update requires at least one Arnoldi iteration, a fresh
+Jacobian action on the correction and an accepted trial. The upper bound
+includes the allowed probe halvings, GMRES restarts and reported backtracks.
+These checks verify that counts fit the solver policy. They cannot replay
+the individual iterations from a completed state.
+
 **`:hall`** and **`:hall_advection`** solve the magnetic rows of the linear
 equations for fixed ion orbits. A change `b` of the new magnetic field then
 changes the current at the midpoint by `curl(b)/2`, and its rows are

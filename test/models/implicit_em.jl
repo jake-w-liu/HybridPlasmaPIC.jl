@@ -276,10 +276,19 @@ end
         "report scalar must be finite" => report(; tolerance = NaN),
         "residual/scale policy" => report(; velocity_residual = 1.0),
         "fixed solver policy" => report(; backtracks = -1),
+        "fixed solver policy" => report(; linear_iterations = 0),
+        "fixed solver policy" => report(; residual_evaluations = 2),
+        "fixed solver policy" => report(; residual_evaluations = typemax(Int)),
         "constraint metrics" => report(; gauss = 1.0),
         "work ledger" => report(; energy_change = big(1) // 1),
     ]
     check_restart(plasma, (st, species) -> step!(st, species, STEP); refused)
+
+    # With no fields or particles only the initial and final residuals are evaluated.
+    empty = (; numbers = [0, 0, 0], electric = 0, magnetic = 0, max_newton = 0)
+    stationary() = plasma(; empty...)
+    extra = ["fixed solver policy" => report(; residual_evaluations = 3)]
+    check_restart(stationary, (st, species) -> step!(st, species, STEP); refused = extra)
 
     # The old particles of the model that receives a file do not matter, nor does their number.
     st, species = plasma()
@@ -433,6 +442,7 @@ end
         "GMRES workspace dimensions" => after((st, _) -> pop!(st.work.solver.c)),
         "GMRES dimensions" => after((st, _) -> pop!(st.work.solver.x)),
         "roles must be independent" => after((st, _) -> st.work.rhs = st.work.action),
+        "roles must be independent" => after((st, _) -> st.work.rhs = st.work.solver.p),
         "alias Fourier metadata" => after((st, _) -> st.work.current_work = st.g.kvec[1]),
         "clock references" =>
             after(tuple, (st, s) -> step!(replaced(st; last_dt = st.time), s, STEP)),

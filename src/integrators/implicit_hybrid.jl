@@ -725,12 +725,7 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
         _exact_rational(c.atol) +
         _exact_rational(c.rtol) * _exact_rational(solver.initial_residual),
     )
-    updates = BigInt(solver.newton_iterations)
-    isequal(solver.tolerance, expected) &&
-        solver.newton_iterations <= c.max_newton &&
-        solver.linear_iterations <= updates * c.max_linear &&
-        solver.backtracks <= updates * c.max_backtrack &&
-        solver.residual_evaluations >= updates + 2 ||
+    isequal(solver.tolerance, expected) && _implicit_pic_counters_valid(solver, c) ||
         throw(ArgumentError("implicit hybrid report differs from its fixed solver policy"))
     # Necessary metadata relations do not re-solve the preceding interval.
     return nothing

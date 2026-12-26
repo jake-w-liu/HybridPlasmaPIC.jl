@@ -30,10 +30,7 @@ function _implicit_em_validate_report(st::ImplicitEMPICStepper{D,T}, r, time, st
         ) &&
         all(>=(one(T)), r.scales) ||
         throw(ArgumentError("implicit EM report residual/scale policy differs"))
-    0 <= r.newton_iterations <= c.max_newton &&
-        0 <= r.linear_iterations <= BigInt(r.newton_iterations) * c.max_linear &&
-        0 <= r.backtracks <= BigInt(r.newton_iterations) * c.max_backtrack &&
-        r.residual_evaluations >= 2 ||
+    _implicit_pic_counters_valid(r, c) ||
         throw(ArgumentError("implicit EM report counters differ from fixed solver policy"))
     # Exact physical gates below compare before conversion. Their report values
     # are rounded once; monotonic rounding permits that same rounded boundary.

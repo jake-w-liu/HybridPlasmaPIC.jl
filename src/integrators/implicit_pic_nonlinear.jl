@@ -111,6 +111,30 @@ _implicit_pic_rest(missed::T) where {T} =
 _implicit_pic_linear_target(rest::T, size::T, tolerance::T) where {T} =
     min(max(rest * size, tolerance / 2), T(_IMPLICIT_PIC_LARGEST_REST) * size)
 
+# The replay of a completed interval can check the work of a solve without
+# repeating its iterations. Count only the accepted solve, including when Yee
+# restarted the whole attempt in exact arithmetic. Use wide products because
+# both the limits and the saved counters may be as large as typemax(Int).
+function _implicit_pic_counters_valid(report, controls)
+    updates = BigInt(report.newton_iterations)
+    linear = BigInt(report.linear_iterations)
+    0 <= updates <= controls.max_newton &&
+        updates <= linear <= updates * controls.max_linear &&
+        0 <= report.backtracks <= updates * controls.max_backtrack || return false
+    if iszero(updates)
+        return report.initial_residual <= report.tolerance && report.residual_evaluations == 2
+    end
+    report.initial_residual > report.tolerance > 0 || return false
+    # Initial and final residuals plus at least one Arnoldi probe, the fresh
+    # action on the correction and the accepted trial per Newton update.
+    least = 2 + 3updates
+    # k Arnoldi iterations use at most k-1 restarts and one final action.
+    # Each action may shrink its probe, and each line trial costs at most one call.
+    probes = 2linear * (1 + BigInt(controls.max_jv_shrink))
+    most = 2 + probes + updates + report.backtracks
+    return least <= report.residual_evaluations <= most
+end
+
 function _implicit_pic_solve!(
     st::Union{ImplicitHybridStepper,ImplicitEMPICStepper,ImplicitYeeEMPICStepper},
     ::Type{T},
