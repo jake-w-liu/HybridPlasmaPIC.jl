@@ -237,8 +237,8 @@ unwitnessed(s) = (; s..., latest = nothing, previous = nothing)
             "field and kinetic ledger differs" => s -> raised(s, :mesh_work),
             "population layout differs" => s -> (pop!(s.species); s),
             "record layout differs" => s -> (; s..., species = fill((;), length(s.species))),
-            "fixed marker data differs" => s ->
-                (; s..., species = [(; p..., q = Float32(p.q)) for p in s.species]),
+            "fixed marker data differs" =>
+                s -> (; s..., species = [(; p..., q = Float32(p.q)) for p in s.species]),
             "phase has invalid vectors" => s -> (s.species[1].vpar[1] = NaN; s),
             "position is outside its chart" => s -> (s.species[1].X[1][1] = L[1]; s),
             "fixed marker data differs" => s -> (s.species[1].mu[1] += 1; s),

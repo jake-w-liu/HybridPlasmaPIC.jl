@@ -566,7 +566,7 @@ end
 function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
     k = 1
-    for primary in 1:(first(last_e)-1)
+    for primary = 1:(first(last_e)-1)
         birth = last_e[k]
         isequal(e.weight[primary], e.weight[birth]) || continue
         all(x -> isequal(x[primary], x[birth]), e.x) || continue

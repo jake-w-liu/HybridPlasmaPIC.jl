@@ -126,7 +126,14 @@ const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
         before = totals(ions)[1]
         foreach(ps -> shift!(ps, previous / 2), ions)
         incoming = totals(ions)[1]
-        collide_coulomb!(ions, LINE, dt / 2; COULOMB..., coulomb_log = st.coulomb_log, rng = copy(st.rng))
+        collide_coulomb!(
+            ions,
+            LINE,
+            dt / 2;
+            COULOMB...,
+            coulomb_log = st.coulomb_log,
+            rng = copy(st.rng),
+        )
         renew!(known, ions, 0)
         back = deepcopy(ions)
         foreach(ps -> shift!(ps, -previous / 2), back)

@@ -146,8 +146,7 @@ function _mhy_validate_checkpoint(s, st)
         positive_weight |= any(>(0), p.weight)
         append!(arrays, (content..., p.id, p.tag))
     end
-    positive_weight ||
-        throw(ArgumentError("$_MHY_CONTEXT checkpoint needs positive ion inventory"))
+    positive_weight || throw(ArgumentError("$_MHY_CONTEXT checkpoint needs positive ion inventory"))
     for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_MHY_CONTEXT checkpoint physical storage overlaps"))

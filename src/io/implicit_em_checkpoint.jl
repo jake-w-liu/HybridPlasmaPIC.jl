@@ -49,11 +49,10 @@ function _implicit_em_checkpoint_physical!(
         # scale S must equal max|div E_n|. The opening Gauss gate then gives
         # S <= max|rho_n| + tolerance*S, even though E_n is no longer stored.
         charge, magnetic = report.constraint_scales
-        charge >= charge_floor &&
-            (
-                charge == charge_floor ||
-                (1 - tolerance) * charge <= maximum(x -> abs(Q(x)), fields.rho_n)
-            ) || throw(ArgumentError("implicit EM checkpoint opening charge scale differs"))
+        charge >= charge_floor && (
+            charge == charge_floor ||
+            (1 - tolerance) * charge <= maximum(x -> abs(Q(x)), fields.rho_n)
+        ) || throw(ArgumentError("implicit EM checkpoint opening charge scale differs"))
         # The solver stores max(1, max|B_n|), which determines the opening
         # divergence scale exactly unless the field maximum was below one.
         limit = max(one(magnetic), Q(report.scales[3]) / minimum(Q, st.g.dx))

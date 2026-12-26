@@ -305,7 +305,8 @@ function CollisionalHybridStepper(
     variable_intervals::Bool = false,
     split::Symbol = :field_then_coulomb,
 ) where {D,T}
-    split === :field_then_coulomb || _hybrid_two_sided(split) ||
+    split === :field_then_coulomb ||
+        _hybrid_two_sided(split) ||
         throw(ArgumentError("unsupported collisional hybrid split policy"))
     two_sided = _hybrid_two_sided(split)
     two_sided &&
@@ -634,7 +635,9 @@ function collisional_hybrid_collision_work(st::CollisionalHybridStepper, species
         _validate_collisional_binding(st, species)
         _validate_collisional_boundary(st)
         _hybrid_two_sided(st.split) || throw(
-            ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb"),
+            ArgumentError(
+                "collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb",
+            ),
         )
         return deepcopy((
             split_policy = st.split,
@@ -846,7 +849,15 @@ end
 
 # Evaluate the inverse once. Both policies account for the same change in
 # carried kinetic energy. A direct opening retains the integer velocities.
-function _collisional_hybrid_carried!(ps::ParticleSet, work, offset, electric, magnetic, lag, direct)
+function _collisional_hybrid_carried!(
+    ps::ParticleSet,
+    work,
+    offset,
+    electric,
+    magnetic,
+    lag,
+    direct,
+)
     energy = _ExactTripleSum()
     factor = _validated_boris_factor(ps)
     for p = 1:nparticles(ps)
@@ -968,7 +979,13 @@ end
 function _collisional_hybrid_opening!(st::CollisionalHybridStepper{D,T}, h::T) where {D,T}
     inner = st.inner
     lag = inner.step[] == 0 ? zero(T) : inner.last_dt[] / 2
-    return _collisional_hybrid_half!(st, st.species, h / 2, lag, st.split === :coulomb_boris_coulomb)
+    return _collisional_hybrid_half!(
+        st,
+        st.species,
+        h / 2,
+        lag,
+        st.split === :coulomb_boris_coulomb,
+    )
 end
 
 # Endpoint half at t^{n+1}, called from the canonical source hook after the

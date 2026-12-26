@@ -715,16 +715,8 @@ function _tah_drift_rows!(events, batch, rows, allowance = nothing)
         v = map(Q, opening)
         left = st.material.max_wall_contacts - length(events)
         law = _tah_material_flight(st, p, mass, k, i, step)
-        drift = _tah_run_wall_drift(
-            st.mesh,
-            old[i].position,
-            v,
-            duration,
-            left,
-            law,
-            budget,
-            allowance,
-        )
+        drift =
+            _tah_run_wall_drift(st.mesh, old[i].position, v, duration, left, law, budget, allowance)
         drift === nothing && return kinetic, i
         phase = _tah_material_phase(st.mesh, drift.position)
         # Compare the actual stored velocities independently of the event ledger.
@@ -753,7 +745,7 @@ function _tah_drift_population!(events, batch, workers)
     width, extra = divrem(n, groups)
     ranges = map(1:groups) do j
         before = (j - 1) * width + min(j - 1, extra)
-        rows = (before+1):(before+width+(j <= extra))
+        rows = (before+1):(before+width+(j<=extra))
         reserved = share + (j <= spare)
         (; rows, reserved, left = Ref(reserved), events = similar(events, 0))
     end

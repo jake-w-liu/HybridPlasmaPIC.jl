@@ -118,7 +118,8 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
     arrays = AbstractArray[saved.field.phi, saved.field.source]
     _agk_checkpoint_motion!(arrays, saved.species, cfg, T; species = true)
     for (incoming, p) in zip(saved.species, st.fixed)
-        incoming.q isa T && incoming.m isa T &&
+        incoming.q isa T &&
+            incoming.m isa T &&
             isequal((incoming.q, incoming.m), (p.charge, p.mass)) &&
             incoming.mu isa Vector{T} &&
             incoming.weight isa Vector{T} &&

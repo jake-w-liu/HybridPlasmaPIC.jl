@@ -373,7 +373,8 @@ end
 
 @testset "Unheated scalar restarts check the thermal budget" begin
     refused = [
-        "electron work differs" => s -> edit(s, :last_report, :solver; free_energy_defect = 1.0),
+        "electron work differs" =>
+            s -> edit(s, :last_report, :solver; free_energy_defect = 1.0),
         "endpoint thermal energy differs" => s -> (s.fields.pe[1] += 1; s),
         "exceeds the exact pressure residual bound" => impossible_residual,
     ]

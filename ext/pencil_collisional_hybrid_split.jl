@@ -121,7 +121,9 @@ function HybridPlasmaPIC.collisional_hybrid_collision_work(
         _pencil_chy_agreement(st, species, context)
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "split work report") do
             _pencil_chy_synchronized(st) || throw(
-                ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb"),
+                ArgumentError(
+                    "collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb",
+                ),
             )
             _pencil_chy_work_report(st)
         end
