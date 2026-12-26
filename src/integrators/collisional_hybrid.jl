@@ -877,7 +877,12 @@ function _collisional_hybrid_carried!(
     return _exact_rational(ps.m) / 2 * _exact_rational(energy)
 end
 
-function _collisional_hybrid_force!(inner, s, ps, offset)
+function _collisional_hybrid_force!(
+    inner::HybridStepper{D,T},
+    s::Int,
+    ps::ParticleSet{D,T},
+    offset::Int,
+) where {D,T}
     electric = _particle_electric_field(inner)
     ws = _hybrid_particle_workspace(inner, (offset+1):(offset+nparticles(ps)))
     gather_vector!(ws.Ep, _population_field(inner, electric, s), ps, inner.g, inner.shape)
