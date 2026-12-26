@@ -38,41 +38,43 @@ struct _TGCAccepted{T}
     time::T
     last_dt::T
     step::Int
-end
 
-function _tgc_accepted(
-    populations::Vector{GyrocentreSet{T}},
-    momentum,
-    initial_energy,
-    histories,
-    events,
-    report,
-    opening,
-    elapsed,
-    time,
-    last_dt,
-    step,
-) where {T}
-    previous = if opening !== nothing
-        _TGCOpening(
-            map(x -> map(copy, x), opening.coordinates),
-            map(copy, opening.histories),
-            opening.elapsed,
+    # Acceptance always takes a detached copy. There is no converting
+    # constructor that can retain writable arrays from the live model.
+    function _TGCAccepted(
+        populations::Vector{GyrocentreSet{T}},
+        momentum::Vector{Vector{_TGCQ}},
+        initial_energy::Vector{Vector{_TGCQ}},
+        histories::Vector{Vector{_TGCBounces}},
+        events::Vector{_TGCEvent},
+        report::_TGCReport,
+        opening::Union{Nothing,_TGCOpening{T}},
+        elapsed::_TGCQ,
+        time::T,
+        last_dt::T,
+        step::Int,
+    ) where {T}
+        previous = if opening !== nothing
+            _TGCOpening(
+                map(x -> map(copy, x), opening.coordinates),
+                map(copy, opening.histories),
+                opening.elapsed,
+            )
+        end
+        return new{T}(
+            deepcopy(populations),
+            map(copy, momentum),
+            map(copy, initial_energy),
+            map(copy, histories),
+            copy(events),
+            report,
+            previous,
+            elapsed,
+            time,
+            last_dt,
+            step,
         )
     end
-    return _TGCAccepted{T}(
-        deepcopy(populations),
-        map(copy, momentum),
-        map(copy, initial_energy),
-        map(copy, histories),
-        copy(events),
-        report,
-        previous,
-        elapsed,
-        time,
-        last_dt,
-        step,
-    )
 end
 
 function _tgc_require_accepted(st)
@@ -166,7 +168,7 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
             time,
             last_dt,
             step,
-            _tgc_accepted(
+            _TGCAccepted(
                 populations,
                 momentum,
                 initial_energy,
@@ -556,7 +558,7 @@ function init!(st::ToroidalGuidingCentre{T}) where {T}
         momentum, references, report = _tgc_initialize(st.configuration, populations)
         histories = [fill(_tgc_empty_bounces(), length(ps.weight)) for ps in populations]
         events = _TGCEvent[]
-        accepted = _tgc_accepted(
+        accepted = _TGCAccepted(
             populations,
             momentum,
             references,
@@ -648,7 +650,7 @@ function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}
             Q(h),
         )
         opening = _TGCOpening(map(ps -> ps.X, st.populations), st.histories, st.elapsed)
-        accepted = _tgc_accepted(
+        accepted = _TGCAccepted(
             state,
             st.momentum,
             st.initial_energy,

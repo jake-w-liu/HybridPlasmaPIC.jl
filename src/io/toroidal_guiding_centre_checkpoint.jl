@@ -286,7 +286,7 @@ function _tgc_restore!(st, s)
         saved = deepcopy(s)
         histories = saved.histories::Vector{Vector{_TGCBounces}}
         events = saved.events::Vector{_TGCEvent}
-        accepted = _tgc_accepted(
+        accepted = _TGCAccepted(
             saved.populations,
             saved.momentum,
             saved.initial_energy,

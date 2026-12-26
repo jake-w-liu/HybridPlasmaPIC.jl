@@ -2,6 +2,10 @@
 struct _TSEWalls <: AbstractVector{NTuple{3,_CompositeQ}}
     exact::Vector{NTuple{3,_CompositeQ}}
     certified::Vector{NTuple{3,_BoundedDouble}}
+
+    function _TSEWalls(exact::Vector{NTuple{3,_CompositeQ}})
+        return new(exact, map(wall -> map(_bounded, wall), exact))
+    end
 end
 Base.size(walls::_TSEWalls) = size(walls.exact)
 Base.getindex(walls::_TSEWalls, i::Int) = walls.exact[i]
@@ -14,7 +18,7 @@ function _tse_polygon_walls(mesh)
         normal = (b[2] - a[2], a[1] - b[1])
         (normal..., _tsm_dot(normal, a) + normal[1] * Q(mesh.R0))
     end
-    return _TSEWalls(exact, map(wall -> map(_bounded, wall), exact))
+    return _TSEWalls(exact)
 end
 
 @inline _tse_quadratic_value(a, b, c, t) = a + t * (b + t * c)
