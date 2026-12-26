@@ -59,3 +59,37 @@ water mark was 1,649,000,448 bytes. Replaying all four updates on
 raw load cost 1.62–2.37 times the single-update replay. Archival
 resume also exceeded 1.5 times baseline on three of four profiles.
 These costs remain visible in the lifecycle screen.
+
+## Grouping device checks
+
+The next run used `8f5211d1` with checks grouped on one stream.
+Each fine update reads the status after opening checks, after drift
+and mesh evolution, and after the closing kick and diagnostics. A
+rejected position never reaches a field gather. A later marker cannot
+erase an earlier error. This reduced the number of status reads from
+21 to three per fine step.
+
+The device suite passed 589 checks with [6.4.1](pec4-641.txt) and
+[6.6.0](pec4-6.txt). Fresh processes replayed both file formats
+written by the earlier implementation, 96 checks on each of
+[6.4.1](pec4r-641.txt) and [6.6.0](pec4r-6.txt). The repeated
+[6.4.1 profile](p4cost1.txt) passed the same 324 checks with the
+same physical comparison. All entries below cover four fine updates.
+
+| Cells | Relativistic | Subcycles | Earlier ms | Grouped ms | Grouped host bytes |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | no | 1 | 8.027 | 3.750 | 194,928 |
+| 8 | no | 4 | 7.208 | 4.112 | 170,432 |
+| 8 | yes | 1 | 7.255 | 3.945 | 197,760 |
+| 8 | yes | 4 | 7.271 | 4.511 | 173,248 |
+| 256 | no | 1 | 7.219 | 3.488 | 196,480 |
+| 256 | no | 4 | 7.740 | 4.404 | 171,968 |
+| 256 | yes | 1 | 9.619 | 5.142 | 199,376 |
+| 256 | yes | 4 | 9.685 | 5.542 | 174,880 |
+
+CUPTI recorded 32 downloads (768 bytes) for four calls and 39
+(888 bytes) for one call with four subcycles. Counts fell by 72 in
+both cases. Uploads and device allocations were unchanged. Median
+times fell by 38–53% in these separate workstation runs. The process
+peaked at 1,638,268,928 bytes. Raw load still replays every fine
+update and takes 1.59–2.49 times as long with four subcycles.

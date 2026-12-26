@@ -524,3 +524,32 @@ end
         @test isequal(snapshot(whole), seed)
     end
 end
+
+@testset "PEC first error survives later populations and staged reductions" begin
+    st = energetic_cavity()
+    a = snapshot(st)
+    ps = first(st.species)
+    for (storage, original, value) in (
+        (ps.v[2], a.species[1].v[2], [NaN]),
+        (only(ps.x), only(a.species[1].x), [0.25]),
+        (st.fields.E[2], a.fields.E[2], [1.0; zeros(N)]),
+    )
+        copyto!(storage, value)
+        @test_throws ArgumentError step!(st)
+        copyto!(storage, original)
+        @test isequal(snapshot(st), a)
+    end
+    @test isequal(snapshot(step!(st)), snapshot(step!(energetic_cavity())))
+
+    # A sheet of nonzero transverse field is locally flat. A zero-weight
+    # tracer has a finite first kick, no drift and a closing speed whose
+    # square overflows. The later neutral population is well behaved.
+    ey = fill(6.0e153, N + 1)
+    ey[1] = ey[end] = 0
+    hot = population([2.0], (0, 0, 0); q = 32, weight = 0.0)
+    cold = population([1.0], (0, 0, 0); q = 0, weight = 0.125)
+    s = cuda_yee_pec_em_stepper((N,), (L,), [hot, cold]; dt = DT, c = C, E = (ey, zeros(N + 1)))
+    before = snapshot(s)
+    @test_throws "PEC PIC closing kick" step!(s)
+    @test isequal(snapshot(s), before)
+end

@@ -237,11 +237,17 @@ function _cyv_field_step!(st, fields = st.fields, trial = st.candidate, impulse 
     cfg = st.configuration
     n = only(cfg.n)
     _cyv_pec(cfg) || return _cye_field_step!(st, n, fields, trial, nothing)
+    return _cyv_pec_step!(st, fields, trial, impulse, _ch_launch!)
+end
+
+function _cyv_pec_step!(st, fields, trial, impulse, launch::F) where {F}
+    cfg = st.configuration
+    n = only(cfg.n)
     nodes = _cyv_nodes(cfg)
     alpha, beta = cfg.magnetic_factor, cfg.electric_factor
     # Launch over n cells with n+1 electric nodes. The shared forward
     # derivative therefore reads i+1 for every valid cell, including the last.
-    _ch_launch!(
+    launch(
         st,
         "PEC magnetic half step",
         _cye_magnetic!,
@@ -252,7 +258,7 @@ function _cyv_field_step!(st, fields = st.fields, trial = st.candidate, impulse 
         alpha,
         nodes,
     )
-    _ch_launch!(
+    launch(
         st,
         "PEC electric step",
         _cyv_pec_electric!,
@@ -263,7 +269,7 @@ function _cyv_field_step!(st, fields = st.fields, trial = st.candidate, impulse 
         beta,
         impulse,
     )
-    _ch_launch!(
+    launch(
         st,
         "PEC magnetic final half step",
         _cye_magnetic!,

@@ -175,15 +175,16 @@ function _cyp_operation(f, st, species)
 end
 
 function _cyp_field_values(st, f)
-    _cyv_field_values(st, _cyp_transverse(f))
     n = st.layout.n
-    _ch_launch!(st, "PEC PIC longitudinal field", _ch_vector_values!, n, (f.E[1],))
-    _ch_launch!(st, "PEC PIC nodal charge", _ch_vector_values!, n + 1, (f.Q,))
-    return nothing
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(st, "PEC Yee vacuum fields", _cyv_pec_values!, n + 1, Base.tail(f.E), f.B)
+    _ch_enqueue!(st, "PEC PIC longitudinal field", _ch_vector_values!, n, (f.E[1],))
+    _ch_enqueue!(st, "PEC PIC nodal charge", _ch_vector_values!, n + 1, (f.Q,))
+    return _ch_status!(st.status, st.stream, "PEC PIC opening fields")
 end
 
-function _cyp_extract!(st, out, offset)
-    return _ch_launch!(
+function _cyp_extract!(st, out, offset, launch::F = _ch_launch!) where {F}
+    return launch(
         st,
         "PEC PIC represented sum",
         _cyp_bins_to_vector!,
@@ -203,9 +204,9 @@ function _cyp_bootstrap!(st, f)
     return nothing
 end
 
-function _cyp_constraints(st, opening, final, impulse, absQ, step)
+function _cyp_charge_residuals!(st, opening, final, impulse, launch::F) where {F}
     layout = st.layout
-    _ch_launch!(
+    return launch(
         st,
         "PEC PIC charge continuity and Gauss law",
         _cyp_residuals!,
@@ -216,6 +217,15 @@ function _cyp_constraints(st, opening, final, impulse, absQ, step)
         opening.Q,
         impulse[1],
     )
+end
+
+function _cyp_constraints(st, opening, final, impulse, absQ, step)
+    _cyp_charge_residuals!(st, opening, final, impulse, _ch_launch!)
+    return _cyp_check_constraints(st, final, absQ, step)
+end
+
+function _cyp_check_constraints(st, final, absQ, step)
+    layout = st.layout
     gauss, continuity = map(maximum, st.residuals)
     ex = maximum(abs, final.E[1])
     # Deposited bins round once independently of population or block order.
@@ -234,7 +244,10 @@ end
 
 function _cyp_measure(st, opening, final, impulse, step; seed = false)
     cfg, layout = st.configuration, st.layout
-    _ch_launch!(
+    # The opening check drained seed kernels. Otherwise preserve the
+    # first error from any closing kick through all mesh-only receipts.
+    seed && fill!(st.status, Int64(0))
+    _ch_enqueue!(
         st,
         "PEC PIC field and current work",
         _cyp_energy!,
@@ -250,10 +263,20 @@ function _cyp_measure(st, opening, final, impulse, step; seed = false)
         cfg.electric_energy,
         cfg.magnetic_energy,
     )
-    _cyp_extract!(st, st.tally, layout.tally)
+    _cyp_extract!(st, st.tally, layout.tally, _ch_enqueue!)
+    _cyp_charge_residuals!(st, opening, final, impulse, _ch_enqueue!)
+    _ch_enqueue!(
+        st,
+        "PEC PIC induced plate charge",
+        _cyp_plates!,
+        2,
+        st.plates,
+        final.E[1],
+        final.Q,
+    )
+    _ch_status!(st.status, st.stream, "PEC PIC closing kick, charge and work")
     absQ, oldK, K, leftP, rightP, leftN, rightN, H0, H, W = Array(st.tally)
-    gauss, continuity = _cyp_constraints(st, opening, final, impulse, absQ, step)
-    _ch_launch!(st, "PEC PIC induced plate charge", _cyp_plates!, 2, st.plates, final.E[1], final.Q)
+    gauss, continuity = _cyp_check_constraints(st, final, absQ, step)
     σL, σR = Array(st.plates)
     fdefect = (H - H0) + W
     pdefect = (K - (seed ? K : oldK)) - W
@@ -323,9 +346,14 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
     n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
     fill!(st.bins, 0)
     _cyp_field_values(st, old)
+    # Only the drift reads particle-indexed data from the opening.
+    # Later mesh kernels use fixed lengths and valid slot numbers even
+    # if a rejected marker left a partial sum. Check the shared error
+    # flag before any gather from the proposed particle positions.
+    fill!(st.status, Int64(0))
     for (index, (ps, (x, v), (q, m, qm))) in enumerate(zip(species, motions, cfg.factors))
         x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
-        _ch_launch!(
+        _ch_enqueue!(
             st,
             "PEC PIC Boris drift and plate contact",
             _cyp_drift!,
@@ -348,13 +376,20 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
             _cyp_mover(cfg, index),
         )
     end
-    _cyp_extract!(st, st.opening_Q, layout.oldQ)
-    _cyp_replay_vectors!(st, "PEC PIC bound opening charge", (st.opening_Q,), (old.Q,))
-    _cyp_extract!(st, next.Q, layout.newQ)
+    _cyp_extract!(st, st.opening_Q, layout.oldQ, _ch_enqueue!)
+    _ch_enqueue!(
+        st,
+        "PEC PIC bound opening charge",
+        _cye_replay_fields!,
+        n + 1,
+        (st.opening_Q,),
+        (old.Q,),
+    )
+    _cyp_extract!(st, next.Q, layout.newQ, _ch_enqueue!)
     for (a, offset) in zip(impulse, (layout.Ix, layout.Iy, layout.Iz))
-        _cyp_extract!(st, a, offset)
+        _cyp_extract!(st, a, offset, _ch_enqueue!)
     end
-    _ch_launch!(
+    _ch_enqueue!(
         st,
         "PEC PIC longitudinal Ampère",
         _cyp_axial_field!,
@@ -363,9 +398,17 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
         old.E[1],
         impulse[1],
     )
-    _cyv_field_step!(st, _cyp_transverse(old), _cyp_transverse(next), Base.tail(impulse))
+    _cyv_pec_step!(
+        st,
+        _cyp_transverse(old),
+        _cyp_transverse(next),
+        Base.tail(impulse),
+        _ch_enqueue!,
+    )
+    _ch_status!(st.status, st.stream, "PEC PIC Boris drift, plate contact and field update")
+    fill!(st.status, Int64(0))
     for (index, (ps, (x, v), (_, m, qm))) in enumerate(zip(species, motions, cfg.factors))
-        _ch_launch!(
+        _ch_enqueue!(
             st,
             "PEC PIC closing Boris kick",
             _cyp_finish!,
@@ -391,10 +434,11 @@ end
 include("pec_particles_subcycles.jl")
 
 function _cyp_replay_vectors!(st, label, actual, expected)
+    fill!(st.status, Int64(0))
     for (a, b) in zip(actual, expected)
-        _ch_launch!(st, label, _cye_replay_fields!, length(a), (a,), (b,))
+        _ch_enqueue!(st, label, _cye_replay_fields!, length(a), (a,), (b,))
     end
-    return nothing
+    return _ch_status!(st.status, st.stream, label)
 end
 
 function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)

@@ -1,0 +1,19 @@
+[testset] depth=2 seconds=16.1 compile=13.2 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.6 compile=2.1 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=2.9 compile=2.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.9 compile=2.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=9.1 compile=7.3 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.8 compile=1.7 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=6.8 compile=4.3 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=4.2 compile=3.1 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.2 compile=3.2 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.2 compile=1.1 name=Relativistic cavity slow and near-light limits
+[testset] depth=2 seconds=2.3 compile=2.0 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.9 compile=1.7 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.8 compile=1.7 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=96.6 compile=50.9 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=97.0 compile=51.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  589    589  1m37.0s

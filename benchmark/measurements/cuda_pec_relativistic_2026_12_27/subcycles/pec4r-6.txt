@@ -1,0 +1,3 @@
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:               | Pass  Total   Time
+Subcycled PEC fresh process |   96     96  19.1s

@@ -155,4 +155,8 @@ was 10–12% per step at 8 and 256 cells.
 The [subcycle comparison](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/subcycles/README.md)
 reproduced the fine endpoints bit for bit and checked both plate
 contacts in one interval. A failed second drift left the published
-state unchanged.
+state unchanged. [Grouping the status reads](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/subcycles/README.md#grouping-device-checks)
+reduced downloads for four updates from 104 to 32 in separate calls
+and from 111 to 39 with four subcycles. The opening data and proposed
+drift positions must each pass checks before any kernel gathers from
+them. The final checks include every closing kick and the full tally.
