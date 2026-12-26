@@ -375,6 +375,29 @@ end
     )
 end
 
+@testset "All intervals share one admission replay and one budget" begin
+    es, species = falling()
+    step_empic!(es, species, 5 / 16)
+    before = saved_state(es, species)
+    all_steps = empic_error_effectivity(es, species; interval = :, refinements = 2)
+    @test length(all_steps.observations) == 3
+    for (i, observed) in enumerate(all_steps.observations)
+        single = empic_error_effectivity(es, species; interval = i, refinements = 2)
+        @test isequal(observed, Base.structdiff(single, (; single.costs)))
+        @test single.costs.ready == all_steps.costs.ready
+    end
+    @test all_steps.costs.reference.trials == 3 * (2 + 4)
+    @test isempty(differences(saved_state(es, species), before))
+
+    # One interval fits in this budget. Replaying the three together must stop.
+    es, species = falling(; error_control = (; SHARP..., max_trials = 16))
+    step_empic!(es, species, 5 / 16)
+    before = saved_state(es, species)
+    @test_throws ArgumentError empic_error_effectivity(es, species; interval = :, refinements = 2)
+    @test isempty(differences(saved_state(es, species), before))
+    @test empic_error_effectivity(es, species; interval = 1, refinements = 2).interval == 1
+end
+
 @testset "Refused input" begin
     with(; options...) = () -> marker(; error_control = control(; options...))
     schedule(; options...) = () -> set_empic1d_schedule!(first(marker()); options...)

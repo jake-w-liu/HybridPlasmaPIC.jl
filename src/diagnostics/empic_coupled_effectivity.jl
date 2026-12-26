@@ -266,11 +266,15 @@ historical work caps, and a rejected reference substep or exhausted cap throws
 `ArgumentError`. Nothing is published: state, report and checkpoint are
 unchanged. The result also returns the finest and extrapolated reference states
 and `costs = (ready, reference, total)`.
+
+Pass `interval = :` to observe every interval in chronological order. This returns
+`(observations, costs)`. All observations share one admission replay and a
+single work budget. The costs cover the entire call.
 """
 function empic_error_effectivity(
     es::Union{EMPIC,EMPIC1D},
     species::AbstractVector;
-    interval::Union{Nothing,Integer} = nothing,
+    interval::Union{Nothing,Integer,Colon} = nothing,
     refinements::Integer = 3,
 )
     work = _empic_collection(es)
@@ -290,91 +294,98 @@ function empic_error_effectivity(
         report === nothing &&
             throw(ArgumentError("effectivity observation requires an accepted coupled interval"))
         intervals = report.intervals
-        k = interval === nothing ? lastindex(intervals) : interval
-        checkindex(Bool, eachindex(intervals), k) ||
-            throw(ArgumentError("effectivity interval $k is outside 1:$(length(intervals))"))
-        record = intervals[k]
-        T = eltype(es.rho_n)
-        h = record.dt::T
-        mobile = work.mobile
-        control = report.control
-        radiation = schedule.radiation
-        populations = _ec_snapshot_check(es, record.origin)
-        origin_fields = record.origin.fields
-        target = _empic_collection_charge_target(
-            es,
-            work,
-            _pic_collection_charges(es.g, es.n0, populations),
-        )
-        start = (
-            v = Union{Nothing,Tuple}[
-                mobile[s] ? record.origin.species[s].v : nothing for s in eachindex(mobile)
-            ],
-            E = _empic_event_field_E(es, origin_fields),
-            B = _empic_event_field_B(es, origin_fields),
-        )
-        low = _ece_branch_state(es, record.low, record.lifts.low, mobile)
-        high = _ece_branch_state(es, record.high, record.lifts.high, mobile)
-        probe = _ec_new_stage(es)
-        metric(a, b) = _ece_metric(a, b, start, control, es.g, mobile)
-        levels = NamedTuple[]
-        coarse = high
-        fine = high
-        for l = 1:m
-            reference = _ece_reference(
-                es,
-                probe,
-                populations,
-                origin_fields,
-                mobile,
-                target,
-                record,
-                l,
-                control,
-                meter,
-                radiation,
-            )
-            coarse, fine = fine, reference.state
-            push!(
-                levels,
-                (
-                    substeps = reference.substeps,
-                    step = reference.step,
-                    low = metric(low, fine),
-                    high = metric(high, fine),
-                    change = metric(coarse, fine),
-                ),
-            )
+        observe(k) = _ece_observe(es, work, report, k, m, meter)
+        result = if interval isa Colon
+            (observations = map(observe, eachindex(intervals)),)
+        else
+            k = interval === nothing ? lastindex(intervals) : interval
+            checkindex(Bool, eachindex(intervals), k) ||
+                throw(ArgumentError("effectivity interval $k is outside 1:$(length(intervals))"))
+            observe(k)
         end
-        extrapolated = _ece_richardson(fine, coarse)
-        errors = (low = metric(low, extrapolated), high = metric(high, extrapolated))
-        norms = record.norms
-        estimated = max(norms.x, norms.v, norms.E, norms.B)
-        contraction = Union{Nothing,_EMPICCoupledQ}[
-            _ece_ratio(levels[l-1].change.max, levels[l].change.max) for l = 2:m
-        ]
         total = _ec_costs(meter)
-        return (
-            interval = Int(k),
-            dt = h,
-            refinements = m,
-            estimated = estimated,
-            estimated_roles = (x = norms.x, v = norms.v, E = norms.E, B = norms.B),
-            levels = levels,
-            extrapolated = errors,
-            effectivity = (
-                low = _ece_ratio(estimated, errors.low.max),
-                high = _ece_ratio(estimated, errors.high.max),
-            ),
-            contraction = contraction,
-            references = (finest = fine, extrapolated = extrapolated),
-            costs = (
-                ready = ready_costs,
-                reference = _ec_cost_sub(total, ready_costs),
-                total = total,
-            ),
-        )
+        costs = (ready = ready_costs, reference = _ec_cost_sub(total, ready_costs), total = total)
+        return merge(result, (; costs))
     finally
         _ec_release(schedule)
     end
+end
+
+function _ece_observe(es, work, report, k, m, meter)
+    schedule = work.schedule
+    record = report.intervals[k]
+    T = eltype(es.rho_n)
+    h = record.dt::T
+    mobile = work.mobile
+    control = report.control
+    radiation = schedule.radiation
+    populations = _ec_snapshot_check(es, record.origin)
+    origin_fields = record.origin.fields
+    target = _empic_collection_charge_target(
+        es,
+        work,
+        _pic_collection_charges(es.g, es.n0, populations),
+    )
+    start = (
+        v = Union{Nothing,Tuple}[
+            mobile[s] ? record.origin.species[s].v : nothing for s in eachindex(mobile)
+        ],
+        E = _empic_event_field_E(es, origin_fields),
+        B = _empic_event_field_B(es, origin_fields),
+    )
+    low = _ece_branch_state(es, record.low, record.lifts.low, mobile)
+    high = _ece_branch_state(es, record.high, record.lifts.high, mobile)
+    probe = _ec_new_stage(es)
+    metric(a, b) = _ece_metric(a, b, start, control, es.g, mobile)
+    levels = NamedTuple[]
+    coarse = high
+    fine = high
+    for l = 1:m
+        reference = _ece_reference(
+            es,
+            probe,
+            populations,
+            origin_fields,
+            mobile,
+            target,
+            record,
+            l,
+            control,
+            meter,
+            radiation,
+        )
+        coarse, fine = fine, reference.state
+        push!(
+            levels,
+            (
+                substeps = reference.substeps,
+                step = reference.step,
+                low = metric(low, fine),
+                high = metric(high, fine),
+                change = metric(coarse, fine),
+            ),
+        )
+    end
+    extrapolated = _ece_richardson(fine, coarse)
+    errors = (low = metric(low, extrapolated), high = metric(high, extrapolated))
+    norms = record.norms
+    estimated = max(norms.x, norms.v, norms.E, norms.B)
+    contraction = Union{Nothing,_EMPICCoupledQ}[
+        _ece_ratio(levels[l-1].change.max, levels[l].change.max) for l = 2:m
+    ]
+    return (
+        interval = Int(k),
+        dt = h,
+        refinements = m,
+        estimated = estimated,
+        estimated_roles = (x = norms.x, v = norms.v, E = norms.E, B = norms.B),
+        levels = levels,
+        extrapolated = errors,
+        effectivity = (
+            low = _ece_ratio(estimated, errors.low.max),
+            high = _ece_ratio(estimated, errors.high.max),
+        ),
+        contraction = contraction,
+        references = (finest = fine, extrapolated = extrapolated),
+    )
 end
