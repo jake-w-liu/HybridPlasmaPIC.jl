@@ -55,6 +55,22 @@ end
     end
 end
 
+@testset "A crossing and return can share a single reference step" begin
+    # The tracer carries no charge density. The transverse Nyquist mode has
+    # zero derivative, so both applied fields stay constant. At |x| = 1/8,
+    # 3/32 + t(1-t)/4 = 1/8. The tracer spends 1/√2 in the opposite field.
+    for sign in (-1, 1)
+        x0, v0 = sign * 3 / 32, sign / 4
+        tracer = [particles(1.0, 1.0, [x0;;], [v0 0 0], 0.0)]
+        E = [fill(-sign / 2, 4) [1, -1, 1, -1] zeros(4)]
+        x, v, _, _ = motion(tracer, E, zeros(4, 3), 1.0, 1; spline = nothing)
+        # Allow rounding of both 52-bisection event times and three RK4 advances.
+        @test only(x) ≈ x0 atol = 128eps()
+        @test v[1, 1] ≈ -v0 atol = 128eps()
+        @test v[1, 2] ≈ 1 - sqrt(2) atol = 128eps()
+    end
+end
+
 @testset "The exponent and the cells" begin
     @test _exponent([1, 1 / 2, 1 / 4], [3, 3 / 4, 3 / 16]) ≈ 2
     @test _cells((; n = (8,), L = (1.0,), shape = CIC()), [0.0; 0.2; 1.0;;]) == [0; 1; 0;;]

@@ -90,13 +90,47 @@ end
 
 _outside(plasma, y, owners) = abs.(y[1][:, 1] ./ plasma.spacing[1] .- owners) .> 1 / 2
 
-# Advance markers that belong to one node each. A step ends where the first of them comes closer
-# to another node, which takes over its charge there.
+# A trajectory can leave its node and return before the end of the step.
+# Split the search at the extrema of the cubic Hermite interpolants. The
+# cubic only suggests probe times. Use fresh RK4 solutions to test ownership.
+function _crossing_bracket(plasma, y, endpoint, owners, h)
+    probes = Float64[]
+    for i in eachindex(owners)
+        delta = endpoint[1][i, 1] - y[1][i, 1]
+        u, v = h * y[2][i, 1], h * endpoint[2][i, 1]
+        # In fractional time s the interpolated displacement is u*s + b*s² + a*s³.
+        a, b = u + v - 2delta, 3delta - 2u - v
+        if iszero(a)
+            iszero(b) && continue
+            s = -u / (2b)
+            0 < s < 1 && push!(probes, s * h)
+        else
+            discriminant = b^2 - 3a * u
+            discriminant > 0 || continue
+            # Use the product of the roots for the one susceptible to cancellation.
+            q = -b - copysign(sqrt(discriminant), b)
+            for s in (q / (3a), u / q)
+                0 < s < 1 && push!(probes, s * h)
+            end
+        end
+    end
+    low = 0.0
+    for high in sort!(probes)
+        low < high < h || continue
+        trial = _runge_kutta(plasma, y, high, owners)
+        any(_outside(plasma, trial, owners)) && return (low, high)
+        low = high
+    end
+    return any(_outside(plasma, endpoint, owners)) ? (low, h) : nothing
+end
+
+# Every marker keeps its node until the first detected change of ownership.
 function _cross_nodes!(owners, plasma, y, h)
     while true
         next = _runge_kutta(plasma, y, h, owners)
-        any(_outside(plasma, next, owners)) || return next
-        low, high = 0.0, h
+        bracket = _crossing_bracket(plasma, y, next, owners, h)
+        bracket === nothing && return next
+        low, high = bracket
         for _ = 1:52
             middle = (low + high) / 2
             crossed = any(_outside(plasma, _runge_kutta(plasma, y, middle, owners), owners))

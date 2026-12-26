@@ -43,9 +43,12 @@ maximum steps. Actual accepted flight lengths do not replace the fit inputs.
 [reference.jl](reference.jl) solves the equations of the same grid with continuous time. It uses its own
 splines, dense matrices as Fourier transforms, and the method of Runge and Kutta of the fourth order with
 steps 32 times shorter than the shortest one of the model. The electric field along the wave vectors
-follows from the charge at each time. With charges at the nearest node, each step ends at the first
-crossing. The errors are therefore those of the time steps only. The error of the grid is not part of this
-case.
+follows from the charge at each time. For nearest-node charges, probe the
+turning points of a cubic interpolant as well as the endpoint. Integrate
+again at each probe and bisect the first detected change of ownership.
+The turning points allow an exit and return within one step. Finer steps
+still matter when an orbit turns too quickly for the cubic to resolve it.
+This comparison keeps the grid fixed.
 
 The [tests](../test/coupled_error_control.jl) compare this reference with exact solutions: an oscillation
 of cold electrons, circles in a magnetic field, a wave in vacuum and charges that change their node.
