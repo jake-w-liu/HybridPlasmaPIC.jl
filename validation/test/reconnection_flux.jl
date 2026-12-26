@@ -74,7 +74,10 @@ end
         @test all(row -> isfinite(row[5]) && row[5] <= row[6], rows)
         for (name, rate) in (("resistive", 0.5), ("hyperresistive", 0.25), ("inertial", 0.375))
             lines = readlines(joinpath(dir, "sheet_force_free_$(name)_64.csv"))
-            @test length(lines) == 65
+            # The CSV header precedes the initial state and all 64 updates.
+            @test first(split(first(lines), ',')) == "time"
+            times = [parse(Float64, first(split(line, ','))) for line in lines[2:end]]
+            @test times == (0:64) ./ 64
             closing = parse.(Float64, split(last(lines), ','))
             @test closing[2] ≈ 0.5 * exp(-rate) atol = 1e-8
             @test closing[4] ≈ rate * 0.5 * exp(-rate) atol = 1e-8
