@@ -46,8 +46,18 @@ function ToroidalGrid(R0::Real, a::Real, Nr::Integer, Nθ::Integer, Nφ::Integer
     r = T[dr * (i - T(0.5)) for i = 1:Nri]
     θ = T[dθ * (j - 1) for j = 1:Nθi]
     φ = T[dφ * (k - 1) for k = 1:Nφi]
+    # A positive dr can still put the first centre at zero or round two
+    # neighbours to the same point. Angular samples must also stay distinct.
+    first(r) > 0 &&
+        last(r) < aT &&
+        last(θ) < T(2) * T(π) &&
+        last(φ) < T(2) * T(π) &&
+        all(_toroidal_increasing, (r, θ, φ)) ||
+        throw(ArgumentError("ToroidalGrid coordinates are unresolved at precision $T"))
     return ToroidalGrid{T}(R0T, r, θ, φ, dr, dθ, dφ)
 end
+
+_toroidal_increasing(a) = all(i -> a[i] > a[i-1], 2:length(a))
 
 gridsize(g::ToroidalGrid) = (length(g.r), length(g.θ), length(g.φ))
 
