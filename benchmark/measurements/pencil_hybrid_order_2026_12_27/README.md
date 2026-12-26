@@ -9,6 +9,18 @@ individual decisions. Each file contains the numerical rows from rank
 zero. A failed criterion makes the driver exit unsuccessfully after
 writing the rows.
 
+### Eight-rank topology
+
+The [first hosted launch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51986044519)
+at `1fd77568` failed before the first physical interval. Both pencil
+dimensions must fit the second axis during transposition. A 2 × 4
+process grid on 4 × 2 × 4 cells would leave empty partitions. The
+eight-rank driver now uses 4 × 4 × 2 cells on 4 × 2 ranks. The x wave,
+box lengths and number of collision cells per x slice stay fixed.
+Append `ywide` after the marker count to run that grid on fewer ranks.
+The transverse shape changed, so the original two- and four-rank rows
+are separate comparisons.
+
 ## Sampling and reference
 
 The periodic mesh has 4 × 2 × 4 cells on a cube of side 2π. The two

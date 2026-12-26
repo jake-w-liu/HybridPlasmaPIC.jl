@@ -1,5 +1,7 @@
 # The helical wave of Case 48 on 2, 4 or 8 MPI ranks. The transverse
 # dimensions hold separate collision cells and independent Philox streams.
+# Eight ranks require a 4×4×2 mesh. Append ywide after the marker count
+# to repeat this same grid on two or four ranks.
 #   mpiexec -n 2 julia -t1 --project=ENV benchmark/pencil_hybrid_collision_order.jl direct
 #   mpiexec -n 2 julia -t1 --project=ENV benchmark/pencil_hybrid_collision_order.jl joined
 # Optionally append the number of markers of each species per x slice.
@@ -141,14 +143,20 @@ function wave_order(grid, per_slice, policy)
 end
 
 function main(args)
-    1 <= length(args) <= 2 && args[1] in ("direct", "joined") ||
-        error("expected direct or joined, optionally followed by markers per x slice")
+    1 <= length(args) <= 3 &&
+        args[1] in ("direct", "joined") &&
+        (length(args) < 3 || args[3] == "ywide") ||
+        error("expected direct or joined, then optional markers per x slice and ywide")
     policy = args[1] == "direct" ? :coulomb_boris_coulomb : :coulomb_field_coulomb
-    per_slice = length(args) == 2 ? parse(Int, args[2]) : PER_SLICE
+    per_slice = length(args) >= 2 ? parse(Int, args[2]) : PER_SLICE
     comm = MPI.COMM_WORLD
     ranks = MPI.Comm_size(comm)
     ranks in (2, 4, 8) || error("launch 2, 4 or 8 MPI ranks")
-    process_grid = (2, ranks ÷ 2)
+    # Pencil transposes require both process-grid dimensions to fit y.
+    # Keep the same x mode, volume and eight collision cells per slice.
+    wide = ranks == 8 || length(args) == 3
+    cells = wide ? (CELLS[1], CELLS[3], CELLS[2]) : CELLS
+    process_grid = ranks == 8 ? (4, 2) : (2, ranks ÷ 2)
     show_row(
         comm;
         julia = VERSION,
@@ -158,11 +166,11 @@ function main(args)
         fft = pkgversion(PencilFFTs),
         ranks,
         process_grid,
-        cells = CELLS,
+        cells,
         per_slice,
         policy,
     )
-    grid = distributed_fourier_grid(CELLS, LENGTHS; comm, process_grid)
+    grid = distributed_fourier_grid(cells, LENGTHS; comm, process_grid)
     wave_order(grid, per_slice, policy)
 end
 
