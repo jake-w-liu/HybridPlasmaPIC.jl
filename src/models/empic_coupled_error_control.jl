@@ -1597,15 +1597,8 @@ function _ec_validate_phase(
         max(observed.electric, observed.magnetic) <= 1 ||
             throw(ArgumentError("coupled ending field constraint differs"))
         if phase.report !== nothing
-            extra_replay = _ec_report_check(
-                es,
-                phase,
-                species,
-                fields,
-                clock,
-                meter;
-                recording_verification,
-            )
+            extra_replay =
+                _ec_report_check(es, phase, species, fields, clock, meter; recording_verification)
         end
     end
     verification = _ec_cost_sub(_ec_costs(meter), before)
@@ -2479,9 +2472,10 @@ function _ec_report_check(
         0 <= r.start < r.finish &&
         r.finish - r.start == _exact_rational(r.requested) &&
         0 <= r.elapsed_before < r.elapsed_after &&
-        iszero(r.step_before) == iszero(r.start) == iszero(r.public_before) ==
-        iszero(r.elapsed_before) ||
-        throw(ArgumentError("coupled report clocks differ"))
+        iszero(r.step_before) ==
+        iszero(r.start) ==
+        iszero(r.public_before) ==
+        iszero(r.elapsed_before) || throw(ArgumentError("coupled report clocks differ"))
     time, step, full, fast = clock
     isequal((r.public_after, r.step_after, r.requested), (time, step, full)) &&
         r.finish == phase.time &&
@@ -2749,9 +2743,8 @@ function _ec_report_check(
                         failure.particle,
                         failure.defect,
                     ) == expected &&
-                    _ec_cost_sub(_ec_costs(meter), prior_cost) == rejected.costs || throw(
-                    ArgumentError("coupled rejected trial differs from canonical replay"),
-                )
+                    _ec_cost_sub(_ec_costs(meter), prior_cost) == rejected.costs ||
+                    throw(ArgumentError("coupled rejected trial differs from canonical replay"))
                 if radiation === nothing
                     extra_replay = _ec_cost_add(extra_replay, rejected.costs)
                 end

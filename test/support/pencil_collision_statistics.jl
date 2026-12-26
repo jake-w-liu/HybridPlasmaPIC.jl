@@ -41,12 +41,8 @@ end
 
 function pencil_beam_statistics(comm, name)
     ranks = Int(MPI.Comm_size(comm))
-    grid = distributed_fourier_grid(
-        (8, 8, 16),
-        (2.0, 4.0, 32.0);
-        comm,
-        process_grid = (2, ranks ÷ 2),
-    )
+    grid =
+        distributed_fourier_grid((8, 8, 16), (2.0, 4.0, 32.0); comm, process_grid = (2, ranks ÷ 2))
     per_cell, dt = 512, 1 / 128
     pairs = 8per_cell
     species = pencil_beams(comm, per_cell)

@@ -103,8 +103,7 @@ end
         "step-zero work counters differ" => phase(raise, :costs, :force_evals),
         "step-zero work counters differ" => phase(lower, :costs, :deposits),
         "step-zero work counters differ" => phase(raise, :costs, :report_cells),
-        "step-zero work counters differ" =>
-            phase(CONTROL.max_fft_calls + 1, :costs, :fft_calls),
+        "step-zero work counters differ" => phase(CONTROL.max_fft_calls + 1, :costs, :fft_calls),
     )
 end
 

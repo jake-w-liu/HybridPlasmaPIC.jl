@@ -86,7 +86,10 @@ function _tgc_require_accepted(st)
             isequal(o.histories, p.histories)
     end
     same_opening &&
-        isequal((st.step, st.elapsed, st.time, st.last_dt), (a.step, a.elapsed, a.time, a.last_dt)) &&
+        isequal(
+            (st.step, st.elapsed, st.time, st.last_dt),
+            (a.step, a.elapsed, a.time, a.last_dt),
+        ) &&
         isequal(st.report, a.report) &&
         isequal(st.histories, a.histories) &&
         isequal(st.events, a.events) &&
@@ -164,8 +167,17 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
             last_dt,
             step,
             _tgc_accepted(
-                populations, momentum, initial_energy, histories, events, report, opening,
-                elapsed, time, last_dt, step,
+                populations,
+                momentum,
+                initial_energy,
+                histories,
+                events,
+                report,
+                opening,
+                elapsed,
+                time,
+                last_dt,
+                step,
             ),
             _busy,
         )
@@ -545,8 +557,17 @@ function init!(st::ToroidalGuidingCentre{T}) where {T}
         histories = [fill(_tgc_empty_bounces(), length(ps.weight)) for ps in populations]
         events = _TGCEvent[]
         accepted = _tgc_accepted(
-            populations, momentum, references, histories, events, report, nothing,
-            zero(_TGCQ), zero(T), zero(T), 0,
+            populations,
+            momentum,
+            references,
+            histories,
+            events,
+            report,
+            nothing,
+            zero(_TGCQ),
+            zero(T),
+            zero(T),
+            0,
         )
         st.populations, st.momentum, st.initial_energy = populations, momentum, references
         st.histories, st.events, st.report, st.opening = histories, events, report, nothing
@@ -628,8 +649,17 @@ function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}
         )
         opening = _TGCOpening(map(ps -> ps.X, st.populations), st.histories, st.elapsed)
         accepted = _tgc_accepted(
-            state, st.momentum, st.initial_energy, histories, events, report, opening,
-            elapsed, time, h, step,
+            state,
+            st.momentum,
+            st.initial_energy,
+            histories,
+            events,
+            report,
+            opening,
+            elapsed,
+            time,
+            h,
+            step,
         )
         st.populations, st.histories, st.events, st.report, st.opening =
             state, histories, events, report, opening

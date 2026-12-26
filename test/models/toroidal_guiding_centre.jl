@@ -129,7 +129,8 @@ end
         damaged = H._tgc_checkpoint_snapshot(model)
         @test isempty(damaged.events)
         for rows in (damaged.histories, damaged.opening.histories)
-            rows[1][1] = merge(rows[1][1], (; period = (zero(damaged.elapsed), zero(damaged.elapsed))))
+            rows[1][1] =
+                merge(rows[1][1], (; period = (zero(damaged.elapsed), zero(damaged.elapsed))))
         end
         check_rejected(() -> H._tgc_restore!(model, damaged), "period cannot follow", model)
     end

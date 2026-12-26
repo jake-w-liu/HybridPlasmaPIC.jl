@@ -36,7 +36,12 @@ function _tgc_checkpoint_snapshot(st)
     ))
 end
 
-function _tgc_validate_history(histories, populations::Vector{GyrocentreSet{T}}, elapsed, step) where {T}
+function _tgc_validate_history(
+    histories,
+    populations::Vector{GyrocentreSet{T}},
+    elapsed,
+    step,
+) where {T}
     histories isa Vector{Vector{_TGCBounces}} && length(histories) == length(populations) ||
         throw(ArgumentError("tokamak checkpoint bounce history has an invalid layout"))
     # Each degree-six turning polynomial provides at most six roots
@@ -59,8 +64,10 @@ function _tgc_validate_history(histories, populations::Vector{GyrocentreSet{T}},
                 throw(ArgumentError("tokamak checkpoint zero-moment marker has a turn"))
             for bracket in intervals
                 bracket === nothing && continue
-                all(isfinite, bracket) && 0 <= bracket[1] <= bracket[2] <= elapsed &&
-                    bracket[2] > 0 && bracket[2] - bracket[1] <= width ||
+                all(isfinite, bracket) &&
+                    0 <= bracket[1] <= bracket[2] <= elapsed &&
+                    bracket[2] > 0 &&
+                    bracket[2] - bracket[1] <= width ||
                     throw(ArgumentError("tokamak checkpoint bounce bracket exceeds its clock"))
             end
             p, n = intervals
@@ -76,15 +83,20 @@ function _tgc_validate_history(histories, populations::Vector{GyrocentreSet{T}},
                 latest == (elapsed, elapsed) ||
                     throw(ArgumentError("tokamak checkpoint closing turn differs from its clock"))
             else
-                (v > 0) == positive ||
-                    throw(ArgumentError("tokamak checkpoint outgoing turn differs from parallel speed"))
+                (v > 0) == positive || throw(
+                    ArgumentError("tokamak checkpoint outgoing turn differs from parallel speed"),
+                )
             end
             if h.period !== nothing
                 # Invert the two endpoint subtractions in _tgc_record_bounce.
                 # The previous turn with this sign precedes the opposite one.
                 lo, hi = latest[2] - h.period[2], latest[1] - h.period[1]
-                other !== nothing && 0 <= lo <= hi <= other[1] && hi > 0 && hi - lo <= width &&
-                    (lo, hi) != other && (lo, hi) != latest ||
+                other !== nothing &&
+                    0 <= lo <= hi <= other[1] &&
+                    hi > 0 &&
+                    hi - lo <= width &&
+                    (lo, hi) != other &&
+                    (lo, hi) != latest ||
                     throw(ArgumentError("tokamak checkpoint period cannot follow its turn history"))
             end
         end
@@ -275,8 +287,17 @@ function _tgc_restore!(st, s)
         histories = saved.histories::Vector{Vector{_TGCBounces}}
         events = saved.events::Vector{_TGCEvent}
         accepted = _tgc_accepted(
-            saved.populations, saved.momentum, saved.initial_energy, histories, events,
-            saved.report, saved.opening, saved.elapsed, saved.time, saved.last_dt, saved.step,
+            saved.populations,
+            saved.momentum,
+            saved.initial_energy,
+            histories,
+            events,
+            saved.report,
+            saved.opening,
+            saved.elapsed,
+            saved.time,
+            saved.last_dt,
+            saved.step,
         )
         st.populations, st.momentum, st.initial_energy =
             saved.populations, saved.momentum, saved.initial_energy
