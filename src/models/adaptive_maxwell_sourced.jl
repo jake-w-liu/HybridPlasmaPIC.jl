@@ -504,7 +504,10 @@ function _ams_validate_subcycle(report, time::T, step, h, modified) where {T}
         throw(ArgumentError("adaptive Maxwell subcycle report differs from its inner clock"))
     energies =
         (report.current_work, report.roundoff_work, report.modified_before, report.modified_after)
+    # The strict CFL bound makes the modified field energy nonnegative at both ends.
     all(isfinite, energies) &&
+        report.modified_before >= 0 &&
+        report.modified_after >= 0 &&
         report.modified_after == modified &&
         report.modified_after - report.modified_before == report.roundoff_work - report.current_work ||
         throw(ArgumentError("adaptive Maxwell subcycle report has an inconsistent energy balance"))
@@ -868,7 +871,8 @@ function _ams_validate_regrid_endpoint(model, modified)
         isequal(report.time, _fixed_step_replayed_time(model._field.last_dt, report.step)) &&
         pending == (report.step == step) &&
         pending == !isempty(history.meshes) &&
-        history.count >= length(history.meshes) ||
+        history.count >= length(history.meshes) &&
+        (!iszero(step) || history.count == length(history.meshes)) ||
         throw(ArgumentError("adaptive Maxwell regrid history differs from its phase"))
     if pending
         modified == report.field_after &&
@@ -878,6 +882,10 @@ function _ams_validate_regrid_endpoint(model, modified)
             (length(history.meshes) != history.count || work == modified - history.physical_energy) ||
             throw(ArgumentError("adaptive Maxwell regrid work does not match the current fields"))
         return history.physical_energy
+    end
+    # The next physical step drops the transfer chain but keeps the last energy change.
+    if history.count == 1 && work != report.field_after - report.field_before
+        throw(ArgumentError("adaptive Maxwell mesh work differs from its only regrid"))
     end
     return modified
 end

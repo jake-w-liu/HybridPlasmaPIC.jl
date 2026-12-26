@@ -253,12 +253,18 @@ end
         "requires exact cochains" => put(x -> Float64.(x), :charge),
     )
     pair_of_steps!(plain)
+    # Keep the energy balance exact despite replacing the opening energy by -1.
+    report = diagnose(plain).last_subcycle
+    shifted = report.roundoff_work + report.modified_before + 1
+    negative = put(Q(-1), :last_subcycle, :modified_before)
+    balanced = put(shifted, :last_subcycle, :roundoff_work) ∘ negative
     check_damage(
         plain,
         "subcycle policy differs" => put(:other, :subcycle_policy),
         "inconsistent duration or count" => put(raise, :last_subcycle, :substeps),
         "differs from its inner clock" => put(raise, :last_subcycle, :start_time),
         "inconsistent energy balance" => put(raise, :last_subcycle, :current_work),
+        "inconsistent energy balance" => balanced,
     )
     works = (:material, :subcycle_work)
     check_damage(conducting, "initial material phase must be empty" => put([Q(1)], works...))
@@ -293,7 +299,11 @@ end
         plain,
         "report differs from the current mesh" => put(CORNER, :last_regrid, :after_refinements),
         "history differs from its phase" => put(raise, :last_regrid, :time),
+        "mesh work differs from its only regrid" => put(raise, :mesh_work),
     )
+    early = turn!(started(MEDIA.plain))
+    check_damage(early, "history differs from its phase" => put(raise, :regrid_count))
+    check_reload(() -> started(MEDIA.plain), early, pair_of_steps!)
 end
 
 @testset "Invalid models, currents and meshes" begin

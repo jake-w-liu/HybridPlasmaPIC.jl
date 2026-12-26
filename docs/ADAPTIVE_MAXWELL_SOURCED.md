@@ -236,9 +236,11 @@ topology, `c`, precision and constitutive profiles.
 | 4 | Wraps the latest physical record plus all regrids since it |
 
 The nested field record uses the [vacuum schema](ADAPTIVE_MAXWELL_VACUUM.md#time-step-and-restart)
-for its medium. Schema 4 lets a save made right after regrids replay the
-earlier step on its original topology; the next physical step drops that
-chain but keeps cumulative mesh work.
+for its medium. Schema 4 retains the sequence of regrids since the last
+physical step. Before the first step that sequence must contain every
+regrid. A physical step drops the sequence but keeps cumulative mesh work
+and the most recent transfer report. If there was only one transfer,
+restore checks mesh work against the energy change in that report.
 
 ## Scope
 
