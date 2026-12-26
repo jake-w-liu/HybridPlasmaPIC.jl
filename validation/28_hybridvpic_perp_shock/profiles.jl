@@ -197,7 +197,7 @@ end
 
 # The same shock in this package: a wall at x = 0 and plasma that enters at the other end.
 # `changes` replace constants of the case.
-function _local_shock_history(cells, seed; changes...)
+function _local_shock_history(cells, seed; advance! = step_shock!, changes...)
     (; drift, η, Te, Ti, γe, markers, steps, length) = (; _SHOCK..., changes...)
     heat, box = sqrt(Ti), length
     sh = PerpShock(cells + 1, box; Te, γe, η, τ = drift, B0 = 1.0)
@@ -224,7 +224,7 @@ function _local_shock_history(cells, seed; changes...)
     history = _ShockProfileSnapshot[]
     for t = 1:last(_SHOCK_PROFILE_TIMES)
         for _ = 1:steps
-            step_shock!(sh, ps, 1 / steps; NB = 2, injector)
+            advance!(sh, ps, 1 / steps; NB = 2, injector)
         end
         t in _SHOCK_PROFILE_TIMES &&
             push!(history, _local_shock_profile(Float64(t), sh, ps, 1 / 2steps))
@@ -319,10 +319,10 @@ end
 
 # Root mean square difference of two profiles over the window, relative to the change of the
 # reference across the front, or to its largest value if the quantity vanishes on both sides.
-function _shock_difference(name, a, b; statistic = :profile, relative_to = name)
+function _shock_difference(name, a, b; statistic = :profile, relative_to = name, scale_from = b)
     k = findfirst(==(name), _SHOCK_PROFILE_COLUMNS)
     index = findfirst(==(relative_to), _SHOCK_PROFILE_COLUMNS)
-    reference = @view b.profile.mean[index, :]
+    reference = @view scale_from.profile.mean[index, :]
     ends = count(<=(-10), _SHOCK_WINDOW)
     change = abs(_shock_mean(reference[1:ends]) - _shock_mean(reference[end-ends+1:end]))
     scale = relative_to in ("uy", "uz", "Pxy", "Pyz", "Pzx") ? maximum(abs, reference) : change

@@ -27,10 +27,12 @@ The front and the mean profiles are found as in [case 28](../28_hybridvpic_perp_
 at every whole time from 12 to 20.
 
 - The shock is compared with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
-  on the same 1536 cells and with the same steps. Both models use the same derivative and linear
-  particle weights.
-  `PerpShock` has its own code for the field equation, the time step, the wall and the inflow, and
-  it agrees with Hybrid-VPIC in case 28.
+  on the same 1536 cells with 400 steps per inverse gyrofrequency. Both use linear particle
+  weights and the same first derivative. Their magnetic diffusion and boundary fluxes differ.
+  The open Hall model advances the field on the opening ion moments, then pushes the ions.
+  `PerpShock` pushes the ions first and advances the field on the new moments. Its pressure
+  exponent is the next floating-point value above one. The [Hybrid-VPIC comparison in case
+  28](../28_hybridvpic_perp_shock/README.md#results) uses an exponent of 5/3.
 - It must obey the jump conditions. In the frame of a steady front the fluxes of mass, magnetic
   field and momentum are the same on both sides. For a front speed `s`, Faraday's law gives
   the magnetic flux `⟨E_y⟩ − s ⟨B_z⟩`. The transverse derivative averages to zero. The
@@ -48,13 +50,20 @@ the same 5% limit as the earlier estimate.
 | Speed of the front, compression, overshoot | 5% |
 | Fluxes of mass, magnetic field and momentum | 5% |
 | Created energy relative to the kinetic energy that entered | 2% |
-| Resistivity in the fine runs | 0.5 ± 0.15 |
+| Resistivity in the fine open Hall run | 0.5 ± 0.15 |
 | Profiles of `n`, `B_z`, `u_x`, `u_y`, `p_e` | 5% |
 | Profiles of `P_xx`, `P_yy`, `P_zz` | 10% |
 
 ## Results
 
-The case has not passed yet. In the [first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) the base had 512 cells.
+The [run with 200 markers per fine cell](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160382990272)
+passed 78 of 81 checks. The two models differed by **7.753%** in density and electron pressure
+and **6.670%** in `B_z`. All three exceed the 5% limit. Every refinement and all four flux
+checks at every resolution passed. The [mean front speeds](run_51873906351/scalars.tsv) were
+1.7756 ± 0.0015 for open Hall and 1.8465 ± 0.0043 for `PerpShock`, with standard errors over
+four seeds. The campaign took 10,136 s and reported a peak of 4,436 MB.
+
+In the [first complete run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) the base had 512 cells.
 The speed, the compression, the overshoot, the fluxes, the energy and the comparison with
 `PerpShock` met their limits. Doubling the cells changed the profiles of the density, the field and
 the electron pressure by 5.3%, so the base now has 768 cells.
@@ -72,13 +81,41 @@ two errors measure the same discrepancy. The mean front speeds were 1.727 ± 0.0
 1.807 ± 0.014 respectively, with standard errors over the four seeds. Every refinement passed.
 The campaign took 13,876 s and reported a peak of 4,226 MB.
 
-That run had 100 markers per cell on both meshes. On the base mesh, doubling the markers
-changed the speed from 1.771 to 1.804. To investigate particle noise, the next comparison
-doubles the markers per fine cell in **both** models. For independent deposits at fixed
-density, the variance of a pressure difference scales as `1/N` for `N` markers per cell.
-Dividing by the spacing `h` gives gradient variance proportional to `1/(N h²)`. Doubling
-`N` when halving `h` holds the product of that estimate and the cell crossing time fixed.
-This estimate does not establish the cause of the measured difference.
+That run had 100 markers per cell on both meshes. The density and magnetic differences
+were larger in the run with twice as many markers per fine cell. In the [saved
+means](run_51873906351/profiles.tsv) the magnetic difference changes sign behind the
+front. At distances −9 and −7.5, open Hall gives `B_z` of 3.058 and 3.501. The
+corresponding values in `PerpShock` are 2.708 and 3.839.
+
+## Isolating magnetic diffusion
+
+The two solvers impose different resistive fluxes at the boundaries. Write `D` for
+the first derivative. The quadrature weights cover half a cell at each endpoint.
+[`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl) takes the three-point
+second difference at interior nodes and sets the diffusive rate to zero at both faces.
+Summing the interior differences leaves a contribution to the rate of total magnetic flux
+of `η [(B_N − B_{N−1}) − (B₂ − B₁)] / h` for spacing `h`. The [axial open Hall
+model](../../docs/OPEN_HALL_HYBRID.md#axial-ohmic-induction) takes `η D P D B`, where `P`
+zeros the two face values of the resistive electric field. Its weighted sum is zero.
+
+[The diffusion diagnostic](../../benchmark/open_hall_shock_diffusion.jl) holds the
+[open Hall result](run_51873906351/README.md) fixed. It first requires the public
+`PerpShock` step to reproduce all saved means and standard errors exactly. It then repeats
+the same four seeds with each of two changes.
+
+1. Keep the three-point interior difference and close each half cell with zero resistive
+   flux across the outer face. This isolates the boundary treatment.
+2. Keep zero resistive flux at both faces and switch to `D P D`. This isolates the change
+   of stencil at fixed boundary flux. An alternating field has zero interior first
+   derivative and therefore no damping under this operator.
+
+Run `julia --threads=4 --project=. benchmark/open_hall_shock_diffusion.jl`.
+The files in `results/` give the means, standard errors, gaps to open Hall and changes
+between successive calculations. Scalar gaps are absolute differences divided by the
+original `PerpShock` mean magnitude. Profile gaps use the original `PerpShock` change
+across the front, or its peak magnitude for `u_y`, for all 49 distances. These controls
+leave the acceptance checks unchanged. The contribution of each effect to the failed
+checks remains to be measured.
 
 ## Running
 

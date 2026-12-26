@@ -1,8 +1,8 @@
 #!/usr/bin/env julia
 #
 # Case 41: a perpendicular shock between a reflecting wall and a reservoir of the open Hall model,
-# with resistivity. It is compared with `PerpShock`, which agrees with Hybrid-VPIC in case 28, and
-# with the jump conditions of mass, magnetic flux and momentum.
+# with resistivity. Compare the profiles with PerpShock and check the jump conditions of mass,
+# magnetic flux and momentum. The two field solvers differ in their resistive boundary flux.
 
 if !isdefined(@__MODULE__, :_open_shock_campaign)
     include(joinpath(@__DIR__, "campaign.jl"))
@@ -18,7 +18,7 @@ case_41_open_hall_shock(
     settings,
     seeds,
     reference_kind = "separate_model",
-    reference = "PerpShock with the same equations, and the jump conditions",
+    reference = "PerpShock with a different resistive boundary flux, and the jump conditions",
 )
 
 VALIDATION_CASE = ValidationCase(

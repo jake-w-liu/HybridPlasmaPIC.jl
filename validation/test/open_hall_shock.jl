@@ -2,6 +2,66 @@ module OpenHallShockTests
 using Test
 include(joinpath(@__DIR__, "..", "41_open_hall_shock", "run.jl"))
 include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "run.jl"))
+include(joinpath(@__DIR__, "..", "..", "benchmark", "open_hall_shock_diffusion.jl"))
+
+@testset "Resistive flux at the two faces of case 41" begin
+    for n in (3, 7, 8)
+        # Use dyadic numbers to check the rates and total flux without a rounding allowance.
+        dx = 1 / 2
+        sh = PerpShock(n, (n - 1) * dx; η = 0.5, τ = 0.25, B0 = 0.0)
+        sh.ux .= (1:n) ./ 8
+        H = fill(dx, n)
+        H[[1, end]] ./= 2
+        D = zeros(n, n)
+        for i = 1:n
+            a, b = max(1, i - 1), min(n, i + 1)
+            D[i, [a, b]] .= (-1, 1) ./ ((b - a) * dx)
+        end
+        # The narrow flux is a first difference between neighbours. The wide flux uses
+        # the interior rows of D and their negative adjoint in the volume norm.
+        G = diff(Matrix{Float64}(I, n, n); dims = 1) ./ dx
+        narrow = -dx * (G' * G) ./ H
+        original = copy(narrow)
+        original[[1, end], :] .= 0
+        interior = D[2:end-1, :]
+        wide = -dx * (interior' * interior) ./ H
+        alternating = (-1.0) .^ (1:n)
+        @test all(iszero, wide * alternating)
+        @test dot(alternating .* H, narrow * alternating) < 0
+        for (stencil, L) in (
+            (HybridPlasmaPIC._shock_diffusion!, original),
+            (_narrow_ideal_faces!, narrow),
+            (_wide_ideal_faces!, wide),
+        )
+            B = alternating .+ (1:n) .^ 2
+            A = -D * Diagonal(sh.ux) + sh.η * L
+            A[end, end] -= sh.τ / H[end]
+            rate = HybridPlasmaPIC._bz_rhs!(similar(B), B, sh, stencil)
+            @test rate == A * B
+            boundary = sh.ux[1] * B[1] - sh.ux[end] * B[end] - sh.τ * B[end]
+            slope_change = (B[end] - B[end-1] - B[2] + B[1]) / dx
+            @test dot(H, rate) == boundary + (L === original ? sh.η * slope_change : 0.0)
+            # The same stencil must be used at every RK stage. For fixed flow the step
+            # is the fourth-degree Taylor polynomial of the matrix exponential.
+            h = 1 / 64
+            sh.Bz .= B
+            HybridPlasmaPIC._rk4_bz!(sh, h, stencil)
+            @test sh.Bz ≈ sum((h * A)^k * B / factorial(k) for k = 0:4) rtol = 1e-14
+        end
+    end
+end
+
+@testset "Archived ensembles and fixed normalization of the diffusion controls" begin
+    (; hall, original) = _diffusion_archive()
+    gaps = _diffusion_gaps(hall, original, original)
+    # The three failed metrics of job 160382990272, from 41_open_hall_shock.csv.
+    @test gaps.n_i ≈ 0.0775281901435627 rtol = 1e-14
+    @test gaps.pe ≈ 0.07752819014356267 rtol = 1e-14
+    @test gaps.Bz ≈ 0.06670125750070162 rtol = 1e-14
+    # Swapping the measurements must leave every gap unchanged on the frozen scale.
+    @test _diffusion_gaps(original, hall, original) == gaps
+    @test all(iszero, _diffusion_gaps(hall, hall, original))
+end
 
 # A uniform shocked state behind a front with the speed v. Mass and magnetic flux give the
 # compression (4 + v)/v, and the momentum gives the pressure P behind the front.

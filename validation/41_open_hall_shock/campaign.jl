@@ -32,14 +32,16 @@ function _open_shock_plan(settings, seeds)
     return sort!(plan; by = work, rev = true)
 end
 
+function _open_shock_reference(setting, seed; advance! = step_shock!)
+    (; Te, Ti, drift, η, length) = _OPEN_SHOCK
+    # The model needs an exponent above one. This one changes the pressure like rounding.
+    exponent = nextfloat(1.0)
+    changes = (; Te, Ti, drift, η, length, γe = exponent, setting.markers, setting.steps)
+    return _shock_run(_local_shock_history(setting.cells[1], seed; advance!, changes...))
+end
+
 function _open_shock_result((; kind, name, setting, seed))
-    if name === :separate_model
-        (; Te, Ti, drift, η, length) = _OPEN_SHOCK
-        # The model needs an exponent above one. This one changes the pressure like rounding.
-        exponent = nextfloat(1.0)
-        changes = (; Te, Ti, drift, η, length, γe = exponent, setting.markers, setting.steps)
-        return (; _shock_run(_local_shock_history(setting.cells[1], seed; changes...))...)
-    end
+    name === :separate_model && return _open_shock_reference(setting, seed)
     run = _open_shock_history(kind, setting; seed)
     means, fronts = _shock_run(run.history), _shock_profile_frame(run.history).x
     jumps = _open_shock_jumps(run.history, run.stresses, run.electric, fronts, means.speed)

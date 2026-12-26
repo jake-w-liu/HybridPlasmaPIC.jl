@@ -277,26 +277,33 @@ function _d2narrow!(d2::Vector{T}, f::Vector{T}, dx::T) where {T}
     return d2
 end
 
+_shock_diffusion!(sh, Bz) = _d2narrow!(sh.d2, Bz, sh.s.dx)
+
 # dBz = −∂x(ux Bz) + η ∂²Bz + SAT(inflow node N → B0)
-function _bz_rhs!(dB::Vector{T}, Bz::Vector{T}, sh::PerpShock{T}) where {T}
+function _bz_rhs!(
+    dB::Vector{T},
+    Bz::Vector{T},
+    sh::PerpShock{T},
+    diffusion! = _shock_diffusion!,
+) where {T}
     N = sh.s.n
     @. sh.Fb = sh.ux * Bz
     sbp_deriv!(sh.DF, sh.Fb, sh.s)
-    _d2narrow!(sh.d2, Bz, sh.s.dx)
+    diffusion!(sh, Bz)
     @. dB = -sh.DF + sh.η * sh.d2
     dB[N] += -(sh.τ / sh.s.H[N]) * (Bz[N] - sh.B0)
     return dB
 end
 
-function _rk4_bz!(sh::PerpShock{T}, h::T) where {T}
+function _rk4_bz!(sh::PerpShock{T}, h::T, diffusion! = _shock_diffusion!) where {T}
     Bz = sh.Bz
-    _bz_rhs!(sh.k1, Bz, sh)
+    _bz_rhs!(sh.k1, Bz, sh, diffusion!)
     @. sh.tmp = Bz + h / 2 * sh.k1
-    _bz_rhs!(sh.k2, sh.tmp, sh)
+    _bz_rhs!(sh.k2, sh.tmp, sh, diffusion!)
     @. sh.tmp = Bz + h / 2 * sh.k2
-    _bz_rhs!(sh.k3, sh.tmp, sh)
+    _bz_rhs!(sh.k3, sh.tmp, sh, diffusion!)
     @. sh.tmp = Bz + h * sh.k3
-    _bz_rhs!(sh.k4, sh.tmp, sh)
+    _bz_rhs!(sh.k4, sh.tmp, sh, diffusion!)
     @. Bz += h / 6 * (sh.k1 + 2sh.k2 + 2sh.k3 + sh.k4)
     return sh
 end
@@ -353,6 +360,19 @@ function step_shock!(
     NB::Integer = 2,
     injector::Union{Nothing,ShockInjector} = nothing,
 ) where {T}
+    return _step_shock!(_shock_diffusion!, sh, ps, dt; NB, injector)
+end
+
+# The case 41 diagnostic changes only the resistive second difference in the four RK stages.
+# Each alternative has the same or a smaller spectral bound than the narrow stencil.
+function _step_shock!(
+    diffusion!::F,
+    sh::PerpShock{T},
+    ps::ParticleSet{1,T},
+    dt::Real;
+    NB::Integer,
+    injector::Union{Nothing,ShockInjector},
+) where {F,T}
     N = sh.s.n
     dx = sh.s.dx
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_shock!")
@@ -424,7 +444,7 @@ function step_shock!(
     #    for :polytropic, so without this the :energy pe would stay frozen at t=0).
     energy = sh.closure === :energy
     for _ = 1:cycles
-        _rk4_bz!(sh, hb)
+        _rk4_bz!(sh, hb, diffusion!)
         energy && _rk4_pe_energy!(sh, hb)
     end
     # 5. recompute E for the next push
