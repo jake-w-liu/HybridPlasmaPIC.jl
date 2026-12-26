@@ -408,7 +408,7 @@ function live_study(io)
     flux = [3.0, 2.75, 3.5, 3.25] .* [cell.weight for cell in ref.cells]
     start = [0.25; flux; 25 / 8; 0.0; 1 / 2; 1 / 4; -5 / 8; 1 / 8]
     # Remove the first-order bias of the forward difference of the Cartesian velocity.
-    acceleration(h) = (hybrid_endpoint(step!(hybrid_start(start), h)) - start)[9:11] / h
+    acceleration(h) = (hybrid_endpoint(step!(hybrid_start(start), h))-start)[9:11] / h
     h = 2.0^-16
     observed = 2 * acceleration(h / 2) - acceleration(h)
     exact = dense_rate(ref, start)[9:11]
@@ -416,8 +416,8 @@ function live_study(io)
     candidate = integrate(ref, start, 256)
     reference = integrate(ref, start, 512)
     difference = maximum(abs, candidate - reference)
-    field_change = maximum(abs, (reference - start)[1:5])
-    velocity_change = maximum(abs, (reference - start)[9:11])
+    field_change = maximum(abs, (reference-start)[1:5])
+    velocity_change = maximum(abs, (reference-start)[9:11])
     record(io, :reference, 512, (; force, difference, field_change, velocity_change))
     minimum((field_change, velocity_change)) > 1e-4 || error("unresolved coupled evolution")
     force < 5e-8 || error("wrong live ion acceleration")

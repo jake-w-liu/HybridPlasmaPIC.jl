@@ -122,11 +122,8 @@ end
 @testset "An inner-wall tangency and a short excursion between admissible ends" begin
     # R² = (5/2 - 3t)² + (4t)² = 4 + 25(t - 3/10)². Lowering the second
     # speed by one ulp cuts through R = 2, although R(1/2) is still above 2.
-    flight(speed, policy) = started(
-        BOX,
-        [markers([(-0.5, 0.25)], [(-3, speed, 0)]; q = 0)];
-        particle_boundary = policy,
-    )
+    flight(speed, policy) =
+        started(BOX, [markers([(-0.5, 0.25)], [(-3, speed, 0)]; q = 0)]; particle_boundary = policy)
     for policy in (:reject, :specular)
         st = step!(flight(4.0, policy), 1 / 2)
         @test only(only(st.owners).x[1]) ≈ sqrt(5) - 3

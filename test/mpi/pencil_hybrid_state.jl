@@ -138,7 +138,8 @@ end
     before, unready = state(model), divided(share(ions()), IsothermalElectrons(0.3))
     check_inputs(
         on_rank(1, "real dt and integer NB") => () -> advance!(model, faulty("1", 1 / 8)),
-        on_rank(1, "nonzero dt must survive") => () -> advance!(isothermal(), faulty(big"1e-400", 0)),
+        on_rank(1, "nonzero dt must survive") =>
+            () -> advance!(isothermal(), faulty(big"1e-400", 0)),
         on_rank(1, "real dt and integer NB") => () -> advance!(model; NB = faulty(3.0, 3)),
         on_rank(1, "NB must be a positive integer") => () -> advance!(model; NB = faulty(0, 3)),
         on_rank(1, "requires finite dt") => () -> advance!(model, faulty(NaN, 1 / 8)),

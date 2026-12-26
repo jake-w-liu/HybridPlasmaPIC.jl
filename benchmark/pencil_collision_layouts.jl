@@ -168,10 +168,8 @@ end
 # layouts, alternating which one runs first. Keep the slowest rank of every trial in the log.
 function paired_steps(name, source, moved, loaded, report, recipe, comm)
     trial(m) = observe(() -> step!(m, m.species, STEP), comm; samples = 1, warmup = false)
-    loads() = (
-        before = marker_loads(source, recipe, comm),
-        after = marker_loads(moved, recipe, comm),
-    )
+    loads() =
+        (before = marker_loads(source, recipe, comm), after = marker_loads(moved, recipe, comm))
     boundaries = [loads()]
     rows = map(1:SAMPLES) do i
         row = isodd(i) ? (trial(source), trial(moved)) : reverse((trial(moved), trial(source)))

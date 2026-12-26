@@ -461,8 +461,9 @@ function _validate_collisional_empic_history(st, time, count, full, fast, schedu
     if count > 0 && _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule
         for (mobile, h) in zip(st.mobile_binding, schedule.last_species_dt)
             mobile || continue
-            _empic_has_dividing_stride(st.n_sub, full, h) ||
-                throw(ArgumentError("previous collisional EMPIC interval requires a dividing stride"))
+            _empic_has_dividing_stride(st.n_sub, full, h) || throw(
+                ArgumentError("previous collisional EMPIC interval requires a dividing stride"),
+            )
         end
     end
     return nothing
