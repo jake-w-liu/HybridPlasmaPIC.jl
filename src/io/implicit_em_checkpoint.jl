@@ -36,6 +36,8 @@ function _implicit_em_checkpoint_physical!(
                 "unstepped implicit EM checkpoint requires zero current and equal charges",
             ),
         )
+    elseif _implicit_em_no_mobile_weight(st, species)
+        _implicit_em_static_history(st, fields, report)
     end
     charge_floor = _implicit_em_set_constraint_scales!(st, fields, species)
     _implicit_em_charge!(w.midpoint.rho_n, st, species)

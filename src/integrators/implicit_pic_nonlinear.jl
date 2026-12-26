@@ -118,6 +118,15 @@ _implicit_pic_rest(missed::T) where {T} =
 _implicit_pic_linear_target(rest::T, size::T, tolerance::T) where {T} =
     min(max(rest * size, tolerance / 2), T(_IMPLICIT_PIC_LARGEST_REST) * size)
 
+# All three families add one macro interval to a zero-based clock, even
+# when particles are subcycled. Matching the report alone cannot establish
+# that any strictly earlier represented time could have produced this one.
+function _implicit_pic_check_clock(time, step, h)
+    _step_clock_interval(time, step, h) ||
+        throw(ArgumentError("implicit PIC clock cannot follow from the last interval"))
+    return nothing
+end
+
 # The replay of a completed interval can check the work of a solve without
 # repeating its iterations. Count only the accepted solve, including when Yee
 # restarted the whole attempt in exact arithmetic. Use wide products because
@@ -132,9 +141,12 @@ function _implicit_pic_counters_valid(report, controls, field_rows)
         return report.initial_residual <= report.tolerance && report.residual_evaluations == 2
     end
     report.initial_residual > report.tolerance > 0 || return false
-    # Initial and final residuals plus at least one Arnoldi probe, the fresh
-    # action on the correction and the accepted trial per Newton update.
-    least = 2 + 3updates
+    # Every nonzero Arnoldi direction needs a probe. A zero preconditioned
+    # direction skips the probe but causes immediate breakdown, at most once
+    # per Newton update. A successful update still needs a nonzero direction,
+    # a fresh action on the correction and an accepted trial. Rejected line
+    # trials can fail their range check before evaluating the residual.
+    least = 2 + 2updates + max(updates, linear - updates)
     # A restart requires a full pass and remaining iterations. Its residual
     # can be exactly zero, ending the solve without another Arnoldi iteration.
     # The field rows give a lower bound on the pass length even on restore

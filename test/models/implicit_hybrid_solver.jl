@@ -406,6 +406,8 @@ end
 
 @testset "Unheated scalar restarts check the thermal budget" begin
     refused = [
+        "clock cannot follow" =>
+            s -> edit(edit(s; time = 2STEP), :last_report, :solver; time = 2STEP),
         "electron work differs" =>
             s -> edit(s, :last_report, :solver; free_energy_defect = 1.0),
         "endpoint thermal energy differs" => s -> (s.fields.pe[1] += 1; s),

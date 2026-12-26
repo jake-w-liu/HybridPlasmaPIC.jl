@@ -30,7 +30,6 @@ function _implicit_checkpoint_report(st::DistributedImplicitEMPIC{T}, record) wh
         R(values(row)...)
     end
     HPIC._implicit_em_phase(st, true, record.time, record.step, record.last_dt, report)
-    _implicit_clock(record.time, record.step, record.last_dt)
     return report
 end
 

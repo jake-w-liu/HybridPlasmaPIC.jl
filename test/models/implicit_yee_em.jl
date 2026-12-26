@@ -215,6 +215,7 @@ end
         "0 < last dt <= time" => edit(; last_dt = 1.0),
         "compatible Yee history requires" => edit(; last_dt = 1e-308),
         "completed clock/history" => report(; step = 2),
+        "clock cannot follow" => s -> merge(report(; time = 2STEP)(s), (; time = 2STEP)),
         "exact scalar must be finite" => report(; gauss = big(1) // 0),
         "compatible Yee scalar must be finite" => report(; tolerance = NaN),
         "residual/scale policy" => report(; scales = (0.5, 1.0, 1.0)),

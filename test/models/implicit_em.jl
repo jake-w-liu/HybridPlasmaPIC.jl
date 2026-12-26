@@ -253,13 +253,13 @@ end
 @testset "The residual count allows a final restart only after a full GMRES pass" begin
     # After one Arnoldi vector, a fresh restart residual can be zero. The
     # driver still checks the linear action and the accepted nonlinear trial.
-    function allowed(evaluations, memory, max_linear)
+    function allowed(evaluations, memory, max_linear; linear = 1)
         controls = (; memory, max_linear, max_newton = 1, max_jv_shrink = 0, max_backtrack = 0)
         counts = (
             initial_residual = 1.0,
             tolerance = 0.25,
             newton_iterations = 1,
-            linear_iterations = 1,
+            linear_iterations = linear,
             backtracks = 0,
             residual_evaluations = evaluations,
         )
@@ -271,6 +271,11 @@ end
     @test !allowed(7, 1, 2)
     @test !allowed(6, 2, 2)
     @test !allowed(6, 1, 1)
+    # Even an early breakdown on the last direction cannot explain
+    # a hundred Arnoldi iterations with only five residual evaluations.
+    @test !allowed(5, 100, 100; linear = 100)
+    @test allowed(104, 100, 100; linear = 100)
+    @test !allowed(typemax(Int), 1, typemax(Int); linear = typemax(Int))
 end
 
 @testset "Both restart formats continue the run, and damaged files are refused" begin
@@ -293,6 +298,7 @@ end
         "fixed configuration" =>
             s -> merge(s, (; configuration = merge(s.configuration, (; c = 3.0)))),
         "completed clock/history" => edit(; time = 2STEP),
+        "clock cannot follow" => s -> merge(report(; time = 2STEP)(s), (; time = 2STEP)),
         "zero current and equal charges" =>
             edit(; time = 0.0, step = 0, last_dt = 0.0, last_report = nothing),
         "ordered species count" => s -> merge(s, (; species = s.species[1:2])),
@@ -325,11 +331,46 @@ end
     reduced = ["opening magnetic scale differs" => s -> rescaled(s, 1, 1 // 2)]
     check_restart(strong, (st, species) -> step!(st, species, STEP); refused = reduced)
 
+    # Fixed charges produce a nonuniform electric field. Neither the raw
+    # current nor a divergence-free transverse current can have a source.
+    fixed() = plasma(; speed = 0, mobile = falses(3))
+    message = "without mobile weight"
+    spurious = [
+        message => s -> (s.fields.Jraw[1][1] = 1; s),
+        message => s -> (s.fields.J[3][1] = 1; s),
+        message => report(; momentum_change = (big(1) // 1, big(0) // 1, big(0) // 1)),
+    ]
+    check_restart(fixed, (st, species) -> step!(st, species, STEP); refused = spurious)
+    st, species = fixed()
+    start = copy(st.fields.E[3])
+    step!(st, species, STEP)
+    @test !iszero(st.fields.rho_np1) && st.fields.E[3] != start
+    @test all(iszero, (st.fields.J..., st.fields.Jraw...))
+    st.fields.Jraw[1][1] = 1
+    @test_throws message step!(st, species, 0.0)
+    st.fields.Jraw[1][1] = 0
+    @test step!(st, species, 0.0) === st
+
     # With no fields or particles only the initial and final residuals are evaluated.
     empty = (; numbers = [0, 0, 0], electric = 0, magnetic = 0, max_newton = 0)
     stationary() = plasma(; empty...)
-    extra = ["fixed solver policy" => report(; residual_evaluations = 3)]
+    # A tiny *last* step cannot advance a clock near one. An equally
+    # tiny opening time can round away when the next interval is one.
+    impossible = (time = 1.0, step = 2, dt = eps() / 8)
+    extra = [
+        "fixed solver policy" => report(; residual_evaluations = 3),
+        "clock cannot follow" =>
+            s -> merge(
+                report(; impossible...)(s),
+                (time = impossible.time, step = impossible.step, last_dt = impossible.dt),
+            ),
+    ]
     check_restart(stationary, (st, species) -> step!(st, species, STEP); refused = extra)
+    st, species = stationary()
+    step!(st, species, eps() / 8)
+    step!(st, species, 1.0)
+    @test st.time[] == st.last_dt[] == 1.0
+    @test step!(st, species, 0.0) === st
 
     # The old particles of the model that receives a file do not matter, nor does their number.
     st, species = plasma()

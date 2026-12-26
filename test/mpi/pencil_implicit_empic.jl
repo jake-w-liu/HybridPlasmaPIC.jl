@@ -53,6 +53,12 @@ end
     @test length(model.work.z) == 6length(parent(model.fields.rho_n)) < 6prod(SIZE)
     @test model.last_report.particle_work == model.last_report.current_work == 0
     @test abs(model.last_report.delta_field) <= 32TOL * prod(LENGTHS)
+    @test all(a -> all(iszero, parent(a)), (model.fields.J..., model.fields.Jraw...))
+    raw = parent(model.fields.Jraw[1])
+    RANK == 1 && (raw[1] = 1)
+    @test_throws "without mobile weight" implicit_em_diagnostics(model)
+    RANK == 1 && (raw[1] = 0)
+    @test step!(model, empty, 0) === model
 end
 
 # One pair per cell. Each species has density 2. The mobile species has
@@ -236,6 +242,21 @@ end
         MPI.Barrier(COMM)
         @test_throws "counters differ" load_mpi_checkpoint!(model, dir)
         @test state(model) == prior
+        MPI.Barrier(COMM)
+        # The last interval cannot advance any represented time to 2^55.
+        # Both public and report clocks agree, even on a different layout.
+        if RANK == 0
+            write(path, intact)
+            change_manifest(path) do record
+                clock = (time = 2.0^55, step = 2)
+                report = merge(record.last_report, clock)
+                merge(record, clock, (; last_report = report))
+            end
+        end
+        MPI.Barrier(COMM)
+        changed_before = state(changed)
+        @test_throws "clock cannot follow" load_mpi_checkpoint!(changed, dir; repartition = true)
+        @test state(changed) == changed_before
         MPI.Barrier(COMM)
         RANK == 0 && write(path, intact)
         MPI.Barrier(COMM)

@@ -209,13 +209,6 @@ _implicit_phase(st) = (
     last_report = _implicit_report_record(st.last_report),
 )
 
-function _implicit_clock(time, step, h)
-    step == 1 &&
-        !isequal(time, h) &&
-        throw(ArgumentError("first implicit EM step must have time equal to its duration"))
-    return nothing
-end
-
 function _implicit_agreement(
     st::DistributedImplicitEMPIC{T},
     species,
@@ -233,7 +226,6 @@ function _implicit_agreement(
         )
         if ready
             HPIC._implicit_em_boundary(st)
-            _implicit_clock(st.time[], st.step[], st.last_dt[])
             _pencil_owned_particles(species, st.g, st._layout)
         elseif action === :initialize
             _finite_vector_magnitude(st.fields.E)

@@ -62,8 +62,19 @@ function _implicit_ready!(st, f, species, report)
     _pencil_deposit_charge!(density, st, species, _PENCIL_IMPLICIT_CONTEXT)
     # The routed density is rounded once from complete sums. Repartitioning
     # changes neither the rounding rule nor a nonzero stored charge.
-    HPIC._implicit_pic_all(st, st.work.density == parent(f.rho_np1)) ||
-        throw(ArgumentError("distributed implicit EM charge differs from its particles"))
+    # Share the charge agreement reduction. A mismatch on any rank wins.
+    # A locally empty pencil can carry current from another rank, so enforce
+    # the static-source identity only if no rank has mobile weight.
+    local_status = if st.work.density != parent(f.rho_np1)
+        -1
+    elseif report !== nothing && HPIC._implicit_em_no_mobile_weight(st, species)
+        1
+    else
+        0
+    end
+    status = MPI.Allreduce(local_status, min, st.g.fft.comm)
+    status < 0 && throw(ArgumentError("distributed implicit EM charge differs from its particles"))
+    status > 0 && HPIC._implicit_em_static_history(st, f, report)
     return _implicit_constraints!(st, f, charges, report), charges.particle
 end
 

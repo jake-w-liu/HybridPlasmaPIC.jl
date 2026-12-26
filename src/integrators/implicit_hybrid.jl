@@ -722,6 +722,7 @@ function _implicit_hybrid_report_policy(st::ImplicitHybridStepper{D,T}, r) where
     end
     # A completed interval of a subcycled stepper resolved every substep.
     _implicit_hybrid_substep_duration(st, solver.dt)
+    _implicit_pic_check_clock(solver.time, solver.step, solver.dt)
     c = st.controls
     expected = _from_exact(
         T,

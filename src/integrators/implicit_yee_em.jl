@@ -1028,6 +1028,7 @@ function _pyee_phase(st::ImplicitYeeEMPICStepper{T}, initialized, time, step, h,
             throw(ArgumentError("advanced compatible Yee requires 0 < last dt <= time"))
         _require_resolved_dt("compatible Yee history", h)
         _pyee_validate_report(st, report, time, step, h)
+        _implicit_pic_check_clock(time, step, h)
     end
     return nothing
 end
