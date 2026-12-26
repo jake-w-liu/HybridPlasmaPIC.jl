@@ -326,11 +326,11 @@ function _sh_wrap!(stage, g)
     end
     return nothing
 end
-function _sh_prepare!(st, stage)
+function _sh_prepare!(st, stage, stored_E = nothing)
     all(a -> all(isfinite, a), stage.beta) ||
         throw(ArgumentError("sheared primary magnetic flux must be finite"))
     _sheared_moments!(st, stage.species)
-    return _sheared_complete_fields!(st, stage.beta)
+    return _sheared_complete_fields!(st, stage.beta, stored_E)
 end
 
 # True continuous Lorentz derivative: no duration, finite-step map, rounded

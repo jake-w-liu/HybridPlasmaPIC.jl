@@ -1,5 +1,6 @@
 # Kinetic ions with isothermal electrons on a periodic sheared mesh.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
+using Serialization
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
 
@@ -299,6 +300,30 @@ end
     st, species = warm()
     erase(0)(st)
     @test_throws "positive pressure" step!(st, species, 0)
+end
+
+@testset "A stored electric peak must still resolve an underflowing product" begin
+    # With no shear, v and B are uniform, so the two nonzero components
+    # of -v × B are exactly -floatmin/2 and floatmin. Only the latter gives
+    # the field a normal scale. Its predecessor lies within the refresh tolerance.
+    a = sqrt(floatmin())
+    mesh = PeriodicShearGrid(FourierGrid((3, 3, 3), (3.0, 3.0, 3.0)); amplitude = 0)
+    ions = ParticleSet{3,Float64}(27)
+    load_sheared_uniform!(ions, mesh; number_density = 1, velocity = (a, a / 2, 0))
+    st = init!(ShearedPeriodicHybridPIC(mesh, [ions]; Te = 0, B0 = (0, 0, a)))
+    @test all(==(-floatmin() / 2), st.fields.E[1])
+    @test all(==(floatmin()), st.fields.E[2])
+    in_directory() do directory
+        path = joinpath(directory, "sheared")
+        save_checkpoint(path, st)
+        stored = deserialize(path)
+        fill!(stored.fields.E[2], prevfloat(floatmin()))
+        @test H._sh_relative_block(stored.fields.E, st.fields.E, st.refresh_rtol) === nothing
+        serialize(path, stored)
+        check_rejected("Ohm field underflows", st, st.owners) do
+            load_checkpoint!(st, path)
+        end
+    end
 end
 
 @testset "Rejected steps change nothing, and invalid input is reported" begin

@@ -277,7 +277,8 @@ function _tah_validate_checkpoint_locked(
         saved.last_dt,
         _tah_rf_instant_gain(st, saved.time, rf_elapsed),
         metric,
-        _tah_bath_energy(pressure_bath),
+        _tah_bath_energy(pressure_bath);
+        stored_E = saved.fields.E,
     )
     _tah_refresh(saved.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(

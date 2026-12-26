@@ -217,7 +217,7 @@ end
 _TAHRingSums() =
     _TAHRingSums(ntuple(_ -> _ExactProductSum(), 5)..., ntuple(_ -> _ExactProductSum(), 4))
 
-function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy, metric) where {T}
+function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy, metric, stored_E) where {T}
     mesh, w, Q = st.mesh, st.work, _exact_rational
     f = w.fields
     foreach(p -> _tah_particle_values(p, mesh), stage.species)
@@ -259,7 +259,7 @@ function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy, metri
     risk = _ohm_field_rows!(f.E, f.ui, f.B, f.J, w.zero_current, f.gradp, f.ninv, zero(T), zero(T))
     all(a -> all(isfinite, a), f.E) || throw(ArgumentError("annular Ohm field is not finite"))
     risk &&
-        !_ohm_field_resolved(f.E) &&
+        !_ohm_field_resolved(f.E, stored_E) &&
         throw(ArgumentError("annular Ohm field underflows as a whole"))
     electron_velocity!(f.ue, f.ui, f.J, f.n; nfloor = minimum(f.n))
     all(a -> all(isfinite, a), f.ue) ||

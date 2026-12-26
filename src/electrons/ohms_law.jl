@@ -266,6 +266,11 @@ function _ohm_field_resolved(E::NTuple{3,Array{T,D}}) where {T,D}
     return maximum(a -> maximum(abs, a), E) >= floatmin(T)
 end
 
+# Restore publishes the saved block, even when the refresh differs by one
+# rounding unit. Both must meet the range required by the source products.
+_ohm_field_resolved(fresh, stored) =
+    _ohm_field_resolved(fresh) && (stored === nothing || _ohm_field_resolved(stored))
+
 # A true zero factor is harmless. A subnormal product requests completion even
 # when it is nonzero: later Hall scaling or signed cancellation can rescue it.
 @inline function _ohm_product_needs_completion(a, b, product)

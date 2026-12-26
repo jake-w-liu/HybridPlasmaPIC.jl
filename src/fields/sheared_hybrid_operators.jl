@@ -110,7 +110,7 @@ function _sh_pressure_gate(pe, Te)
     return nothing
 end
 
-function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}
+function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}, stored_E) where {T}
     f, w, g = st.work.fields, st.work, st.g
     _shear_flux_to_physical!(f.B, beta, st.mesh)
     _shear_covariant!(w.Bcov, f.B, st.mesh)
@@ -132,7 +132,7 @@ function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}
     risk = _ohm_field_rows!(f.E, f.ui, f.B, f.J, w.lapJ, f.gradp, f.ninv, zero(T), zero(T))
     all(a -> all(isfinite, a), f.E) || throw(ArgumentError("sheared electric field is not finite"))
     risk &&
-        !_ohm_field_resolved(f.E) &&
+        !_ohm_field_resolved(f.E, stored_E) &&
         throw(ArgumentError("sheared Ohm field underflows as a whole"))
     # Current has already materialized into f.J, so reuse curl for the admitted
     # Faraday rate, including at init/endpoint/restore preparation.

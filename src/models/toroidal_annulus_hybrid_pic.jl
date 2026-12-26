@@ -796,9 +796,10 @@ function _tah_rhs!(
     h::T,
     rf_gain,
     metric,
-    bath_energy = _tah_bath_energy(st.pressure_bath),
+    bath_energy = _tah_bath_energy(st.pressure_bath);
+    stored_E = nothing,
 ) where {T}
-    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy, metric)
+    data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy, metric, stored_E)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
     fields = st.work.fields
@@ -1241,7 +1242,8 @@ function _tah_ready(st, species)
         st._committed,
         st.last_dt,
         _tah_rf_instant_gain(st, st.time, st.rf_elapsed),
-        metric,
+        metric;
+        stored_E = st.fields.E,
     )
     _tah_refresh(st.fields, st.work.fields, st.refresh_rtol)
     _tah_endpoint_receipt(st.last_endpoint, observed, st.fields, st, metric)

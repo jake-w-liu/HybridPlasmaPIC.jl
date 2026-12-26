@@ -117,7 +117,7 @@ function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) 
     )
     _sh_pressure_gate(s.fields.pe, st.closure.Te)
     _sh_copy!(st.work.endpoint, populations, s.beta)
-    report = _sh_prepare!(st, st.work.endpoint)
+    report = _sh_prepare!(st, st.work.endpoint, s.fields.E)
     isequal(s.last_report, report) ||
         throw(ArgumentError("sheared divergence receipt differs from the saved magnetic flux"))
     isequal(s.fields.n, st.work.fields.n) && isequal(s.fields.Ji, st.work.fields.Ji) ||
