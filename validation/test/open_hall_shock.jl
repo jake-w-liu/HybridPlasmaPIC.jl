@@ -31,7 +31,7 @@ include(joinpath(@__DIR__, "..", "..", "benchmark", "open_hall_shock_diffusion.j
         @test dot(alternating .* H, narrow * alternating) < 0
         for (stencil, L) in (
             (HybridPlasmaPIC._shock_diffusion!, original),
-            (_narrow_ideal_faces!, narrow),
+            (HybridPlasmaPIC._shock_zero_flux_diffusion!, narrow),
             (_wide_ideal_faces!, wide),
         )
             B = alternating .+ (1:n) .^ 2
@@ -39,6 +39,10 @@ include(joinpath(@__DIR__, "..", "..", "benchmark", "open_hall_shock_diffusion.j
             A[end, end] -= sh.τ / H[end]
             rate = HybridPlasmaPIC._bz_rhs!(similar(B), B, sh, stencil)
             @test rate == A * B
+            if L === narrow
+                # The sum over nodes must equal the negative edge energy.
+                @test dot(B .* H, sh.d2) == -sum(abs2, diff(B)) / dx
+            end
             boundary = sh.ux[1] * B[1] - sh.ux[end] * B[end] - sh.τ * B[end]
             slope_change = (B[end] - B[end-1] - B[2] + B[1]) / dx
             @test dot(H, rate) == boundary + (L === original ? sh.η * slope_change : 0.0)
@@ -314,9 +318,10 @@ end
     # The finer mesh has half as many markers in each cell, and none of its cells may be empty.
     hall = (cells = (64, 4), markers = 12, births = 12, steps = 25)
     # Five runs have four flux checks and an energy check. Each refinement adds eleven differences.
-    # The separate model adds eleven differences and the resistivity.
+    # The two separate-model boundary conditions each add eleven differences.
+    # The fine open Hall run also checks the resistivity.
     for (id, runner, settings, seeds, count) in (
-        ("41_open_hall_shock", case_41_open_hall_shock, (; resistive), (; resistive = 1:2), 81),
+        ("41_open_hall_shock", case_41_open_hall_shock, (; resistive), (; resistive = 1:2), 92),
         ("45_open_hall_shock_plane", case_45_open_hall_shock_plane, (; hall), (; hall = 1:1), 69),
     )
         mktempdir() do dir
@@ -343,7 +348,15 @@ end
                 @test_throws "incomplete" _plane_read(dir, job, "test")
                 direct
             else
-                runner(dir; settings, seeds)
+                result = runner(dir; settings, seeds)
+                original = filter(r -> startswith(r.metric, "between_models_"), result)
+                extra = filter(r -> startswith(r.metric, "zero_flux_"), result)
+                @test length(original) == length(extra) == 11
+                @test all(r -> occursin("different resistive", r.reference), original)
+                @test all(r -> occursin("zero exterior resistive", r.reference), extra)
+                @test [r.tolerance for r in original] == [r.tolerance for r in extra]
+                @test any(a.error != b.error for (a, b) in zip(original, extra))
+                result
             end
             @test length(checks) == count
             @test allunique(check.metric for check in checks)

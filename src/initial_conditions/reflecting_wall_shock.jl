@@ -414,6 +414,16 @@ end
 
 _shock_diffusion!(sh, Bz) = _d2narrow!(sh.d2, Bz, sh.s.dx)
 
+# A zero exterior resistive flux closes the same narrow stencil on two
+# half cells. In the SBP volume norm H, B' H d2 = -sum(diff(B).^2) / dx
+# and sum(H .* d2) = 0. The largest damping rate is still 4η / dx².
+function _shock_zero_flux_diffusion!(sh, Bz)
+    d2 = _shock_diffusion!(sh, Bz)
+    d2[1] = 2 * (Bz[2] - Bz[1]) / sh.s.dx^2
+    d2[end] = 2 * (Bz[end-1] - Bz[end]) / sh.s.dx^2
+    return d2
+end
+
 # dBz = −∂x(ux Bz) + η ∂²Bz + SAT(inflow node N → B0)
 function _bz_rhs!(
     dB::Vector{T},
@@ -477,11 +487,17 @@ function _require_stable_shock_diffusion(name, sh::PerpShock{T}, substep::T) whe
 end
 
 """
-    step_shock!(sh, ps, dt; NB=2, injector=nothing)
+    step_shock!(sh, ps, dt; NB=2, injector=nothing, resistive_boundary=:zero_rate)
 
 Advance the perpendicular shock one timestep: Boris push (E^n,B^n) → reflect at
 the wall (x=0, lo-only) / absorb past the inflow (x=Lx) → deposit n,u_x →
 subcycle Bz (SBP + SAT + η) → recompute E.
+The default `resistive_boundary=:zero_rate` sets the diffusive rate of
+change of Bz to zero at the two endpoints. With `:zero_flux`, both
+exterior faces have zero resistive electric field and the two endpoint
+half cells exchange magnetic flux with their interior neighbours. Only
+the resistive part of induction changes. Advection, the inflow penalty,
+the force on the ions and the pressure equation keep their own rules.
 Nonzero `dt` below `2*floatmin(T)` throws an `ArgumentError` before any state
 changes, and so does a substep `dt/NB` in which diffusion would be unstable.
 Pushes and drifts follow the normwise range contract of
@@ -497,8 +513,16 @@ function step_shock!(
     dt::Real;
     NB::Integer = 2,
     injector::Union{Nothing,ShockInjector} = nothing,
+    resistive_boundary::Symbol = :zero_rate,
 ) where {T}
-    return _step_shock!(_shock_diffusion!, sh, ps, dt; NB, injector)
+    diffusion! = if resistive_boundary === :zero_rate
+        _shock_diffusion!
+    elseif resistive_boundary === :zero_flux
+        _shock_zero_flux_diffusion!
+    else
+        throw(ArgumentError("resistive_boundary must be :zero_rate or :zero_flux"))
+    end
+    return _step_shock!(diffusion!, sh, ps, dt; NB, injector)
 end
 
 # The case 41 diagnostic changes only the resistive second difference in the four RK stages.

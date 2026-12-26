@@ -24,10 +24,12 @@ function _open_shock_plan(settings, seeds)
             push!(plan, (; kind, name, setting, seed))
         end
         kind === :resistive || continue
-        push!(plan, (; kind, name = :separate_model, setting = refined.mesh, seed))
+        for name in (:separate_model, :zero_flux_model)
+            push!(plan, (; kind, name, setting = refined.mesh, seed))
+        end
     end
     work((; name, setting)) =
-        name === :separate_model ? typemax(Int) :
+        name in (:separate_model, :zero_flux_model) ? typemax(Int) :
         prod(setting.cells) * (setting.markers + 2 * setting.births) * setting.steps
     return sort!(plan; by = work, rev = true)
 end
@@ -40,8 +42,15 @@ function _open_shock_reference(setting, seed; advance! = step_shock!)
     return _shock_run(_local_shock_history(setting.cells[1], seed; advance!, changes...))
 end
 
+# Keep the three-point Laplacian, but match the zero exterior resistive
+# flux of the open Hall model at the wall and the reservoir.
+_zero_flux_shock_step!(sh, ps, dt; NB, injector) =
+    step_shock!(sh, ps, dt; NB, injector, resistive_boundary = :zero_flux)
+
 function _open_shock_result((; kind, name, setting, seed))
     name === :separate_model && return _open_shock_reference(setting, seed)
+    name === :zero_flux_model &&
+        return _open_shock_reference(setting, seed; advance! = _zero_flux_shock_step!)
     run = _open_shock_history(kind, setting; seed)
     means, fronts = _shock_run(run.history), _shock_profile_frame(run.history).x
     jumps = _open_shock_jumps(run.history, run.stresses, run.electric, fronts, means.speed)
@@ -91,6 +100,7 @@ function _open_shock_campaign(
     length(results) == length(plan) || error("incomplete shock campaign")
     runs(kind, name) = [r for (p, r) in zip(plan, results) if p.kind === kind && p.name === name]
     limits, rows, ensembles = _OPEN_SHOCK_LIMITS, Any[], Any[]
+    matched = Any[]
     for kind in keys(settings)
         refined = _open_shock_refinements(settings[kind])
         names = keys(refined)
@@ -116,12 +126,18 @@ function _open_shock_campaign(
         η, measured = _OPEN_SHOCK.η, means[:mesh].resistivity.mean
         error = abs(measured - η)
         push!(rows, ("resistivity", measured, η, "absolute", error, limits.resistivity))
+
+        # Retain the original comparison and all of its limits. The additional
+        # rows use the same metric and the independent zero-flux profile.
+        zero_flux = _shock_ensemble(runs(kind, :zero_flux_model))
+        push!(ensembles, ("zero_flux_model", refined.mesh.cells[1]) => zero_flux)
+        append!(matched, _open_shock_differences("zero_flux", means[:mesh], zero_flux))
     end
     mkpath(artifact_dir)
     _write_shock_ensembles(artifact_dir, id, ensembles)
     artifact = joinpath(artifact_dir, "$(id).csv")
-    _write_metric_csv(artifact, rows)
-    return _metric_rows_to_results(;
+    _write_metric_csv(artifact, vcat(rows, matched))
+    results = _metric_rows_to_results(;
         id,
         category = "nonlinear_shock",
         reference_kind,
@@ -130,4 +146,15 @@ function _open_shock_campaign(
         artifact,
         notes = "Means over the times 12 to 20.",
     )
+    isempty(matched) && return results
+    extra = _metric_rows_to_results(;
+        id,
+        category = "nonlinear_shock",
+        reference_kind,
+        reference = "PerpShock with zero exterior resistive flux and a three-point Laplacian",
+        rows = matched,
+        artifact,
+        notes = "Means over the times 12 to 20.",
+    )
+    return vcat(results, extra)
 end

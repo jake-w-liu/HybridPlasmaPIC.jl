@@ -2,18 +2,11 @@
 #
 # Case 41, job 160382990272. Replay PerpShock and vary its resistive second difference only.
 # The archived open Hall model and the normalization of every difference stay fixed. The
-# alternative operators are diagnostics and never enter the acceptance checks of case 41.
+# public zero-flux step also has a live comparison in case 41. The wide
+# stencil below remains a diagnostic.
 using SHA
 if !isdefined(@__MODULE__, :_open_shock_reference)
     include(joinpath(@__DIR__, "..", "validation", "41_open_hall_shock", "campaign.jl"))
-end
-
-# Keep the narrow interior. Close its two half cells with zero resistive flux at each face.
-function _narrow_ideal_faces!(sh, B)
-    HybridPlasmaPIC._shock_diffusion!(sh, B)
-    sh.d2[1] = 2 * (B[2] - B[1]) / sh.s.dx^2
-    sh.d2[end] = 2 * (B[end-1] - B[end]) / sh.s.dx^2
-    return sh.d2
 end
 
 # The axial open Hall operator D P D. P sets the resistive electric field to zero at both
@@ -87,15 +80,15 @@ function _diffusion_gaps(a, b, original)
     return gaps
 end
 
-function _diffusion_replay(setting, diffusion!)
-    advance!(sh, ps, dt; NB, injector) =
-        HybridPlasmaPIC._step_shock!(diffusion!, sh, ps, dt; NB, injector)
-    # The original must run through the public entry point. Each operator gets the same four
-    # loading and injection streams, reduced in seed order, independently of thread scheduling.
-    advance = isnothing(diffusion!) ? step_shock! : advance!
+_wide_shock_step!(sh, ps, dt; NB, injector) =
+    HybridPlasmaPIC._step_shock!(_wide_ideal_faces!, sh, ps, dt; NB, injector)
+
+function _diffusion_replay(setting, advance!)
+    # Each operator gets the same four loading and injection streams,
+    # reduced in seed order, independently of thread scheduling.
     runs = Vector{Any}(undef, 4)
     Threads.@threads :greedy for seed in eachindex(runs)
-        runs[seed] = _open_shock_reference(setting, seed; advance! = advance)
+        runs[seed] = _open_shock_reference(setting, seed; advance!)
     end
     return _shock_ensemble(runs)
 end
@@ -106,13 +99,13 @@ function _shock_diffusion_study(directory)
     ensembles = Any[("resistive_mesh", cells)=>hall]
     rows = Any[]
     previous = nothing
-    for (name, stencil) in (
-        ("separate_model", nothing),
-        ("narrow_ideal_faces", _narrow_ideal_faces!),
-        ("wide_ideal_faces", _wide_ideal_faces!),
+    for (name, advance!) in (
+        ("separate_model", step_shock!),
+        ("narrow_ideal_faces", _zero_flux_shock_step!),
+        ("wide_ideal_faces", _wide_shock_step!),
     )
-        seconds = @elapsed trial = _diffusion_replay(setting, stencil)
-        if isnothing(stencil) && !isequal(trial, original)
+        seconds = @elapsed trial = _diffusion_replay(setting, advance!)
+        if advance! === step_shock! && !isequal(trial, original)
             delta = maximum(abs, trial.profile.mean .- original.profile.mean)
             error("PerpShock replay differs from job 160382990272. Largest mean difference $delta")
         end

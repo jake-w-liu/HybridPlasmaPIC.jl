@@ -2,7 +2,8 @@
 #
 # Case 41: a perpendicular shock between a reflecting wall and a reservoir of the open Hall model,
 # with resistivity. Compare the profiles with PerpShock and check the jump conditions of mass,
-# magnetic flux and momentum. The two field solvers differ in their resistive boundary flux.
+# magnetic flux and momentum. Repeat the reference with the same exterior
+# resistive flux while retaining its independent three-point Laplacian.
 
 if !isdefined(@__MODULE__, :_open_shock_campaign)
     include(joinpath(@__DIR__, "campaign.jl"))

@@ -39,6 +39,51 @@ end
     @test sh.n == n
 end
 
+@testset "Zero exterior resistive flux in $T" for T in (Float32, Float64)
+    g, sh, ps = ready(T, 1)
+    before = state(g, sh)
+    opening = contents(before, ps)
+    @test_throws ArgumentError step_shock!(sh, ps, 0.25; resistive_boundary = :unknown)
+    @test isempty(differences(contents(state(g, sh), ps), opening))
+    # Form the negative weighted adjoint of the edge gradient. This also
+    # checks advection, SAT and the updated particle force at the endpoints.
+    n, dx = g.n[1], g.h[1]
+    G = diff(Matrix{Float64}(I, n, n); dims = 1) ./ dx
+    g.second .= -dx .* (G' * G) ./ vec(g.volume)
+    rows = kept(g, moved(g, ps, before, 0.25))
+    @test step_shock!(sh, ps, 0.25; NB = 3, resistive_boundary = :zero_flux) === sh
+    check_particles(ps, rows)
+    check_state(g, sh, advanced(g, ps, before.B, before.pe, PARAMETERS, 0.25, 3))
+
+    # With zero resistivity the choice has no physical effect.
+    g, sh, ps = ready(T, 1; η = 0)
+    other, control = deepcopy(sh), deepcopy(ps)
+    step_shock!(sh, ps, 0.25)
+    step_shock!(other, control, 0.25; resistive_boundary = :zero_flux)
+    @test isempty(differences(contents(state(g, sh), ps), contents(state(g, other), control)))
+end
+
+@testset "Magnetic diffusion of a cosine with insulated ends" begin
+    # No ion flux or inflow penalty. The exact rate on [0,1] is -ηπ² for
+    # the first nonuniform cosine. Keep dt proportional to dx².
+    errors = map((8, 16, 32)) do cells
+        sh = PerpShock(cells + 1, 1.0; η = 0.5, τ = 0, Te = 0)
+        ps = ParticleSet{1,Float64}(0)
+        wave = cospi.(sh.x)
+        sh.Bz .= 1 .+ wave
+        init_shock!(sh, ps)
+        steps = cells^2 ÷ 16
+        for _ = 1:steps
+            step_shock!(sh, ps, 1 / (32steps); NB = 1, resistive_boundary = :zero_flux)
+        end
+        @test dot(sh.s.H, sh.Bz) ≈ 1 atol = 64eps()
+        maximum(abs, sh.Bz .- (1 .+ exp(-π^2 / 64) .* wave))
+    end
+    for i = 1:2
+        @test log2(errors[i] / errors[i+1]) ≈ 2 atol = 0.05
+    end
+end
+
 # Without `κe` the heat diffuses like the magnetic field.
 @testset "The electron energy equation replaces the power law ($options)" for options in
                                                                               ((;), (; κe = 0.03))

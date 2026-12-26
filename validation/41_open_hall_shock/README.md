@@ -33,6 +33,11 @@ at every whole time from 12 to 20.
   `PerpShock` pushes the ions first and advances the field on the new moments. Its pressure
   exponent is the next floating-point value above one. The [Hybrid-VPIC comparison in case
   28](../28_hybridvpic_perp_shock/README.md#results) uses an exponent of 5/3.
+- A second `PerpShock` calculation sets the exterior resistive flux to zero,
+  as in open Hall. It retains the independent three-point Laplacian and
+  repeats the four seeds, sample times, scalar and profile comparisons.
+  These eleven `zero_flux_*` checks follow the original 81. Both sets
+  count toward the exit status.
 - It must obey the jump conditions. In the frame of a steady front the fluxes of mass, magnetic
   field and momentum are the same on both sides. For a front speed `s`, Faraday's law gives
   the magnetic flux `⟨E_y⟩ − s ⟨B_z⟩`. The transverse derivative averages to zero. The
@@ -91,7 +96,7 @@ corresponding values in `PerpShock` are 2.708 and 3.839.
 
 ## Isolating magnetic diffusion
 
-The two solvers impose different resistive fluxes at the boundaries. Write `D` for
+By default the two solvers impose different resistive fluxes at the boundaries. Write `D` for
 the first derivative. The quadrature weights cover half a cell at each endpoint.
 [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl) takes the three-point
 second difference at interior nodes and sets the diffusive rate to zero at both faces.
@@ -133,6 +138,32 @@ this mesh. Changing the interior stencil reduced them further. The
 three-point operator with zero boundary flux still damps the alternating
 mode. Each set of four runs took 382–386 seconds. The original Case 41
 comparison still misses three limits.
+
+### Matched exterior flux in the public step
+
+`step_shock!(sh, ps, dt; resistive_boundary=:zero_flux)` puts
+`2(B₂ − B₁)/h²` and `2(B_{N−1} − B_N)/h²` in the two half cells.
+Interior differences keep their original stencil. Under the SBP volume
+weights `H`, the diffusive contribution to total magnetic flux vanishes
+and its magnetic energy rate is `−η sum(diff(B).^2)/h`. Advection and
+the inflow penalty still exchange flux and energy. The default
+`:zero_rate` retains the earlier endpoint rates.
+
+On Windows with Julia 1.13.5 and four threads, both public steps ran
+all four seeds at 1,536 cells and 200 markers per cell. The default
+reproduced every archived `PerpShock` mean and standard error exactly.
+With zero flux the speed was 1.79227 ± 0.00103. All eleven comparisons
+to the [archived open Hall ensemble](run_51873906351/README.md) passed.
+Using the zero-flux reference itself for normalization gave 0.930% for
+speed, 1.957% for density and pressure, and 1.711% for the field. Using
+the original scale gave the second row of the table above. This replay
+reused the archived open Hall measurements. The full 92 checks require
+fresh runs of both solvers.
+
+The [step tests](../../test/initial_conditions/reflecting_wall_shock.jl)
+check the field against the negative weighted adjoint of the edge
+gradient. For a cosine with no flow or inflow penalty, 8, 16 and 32
+cells gave spatial orders 1.996 and 1.999 in Float64 at time 1/32.
 
 ## Running
 
