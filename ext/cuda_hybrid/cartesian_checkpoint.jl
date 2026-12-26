@@ -16,10 +16,15 @@ function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps)
     )
 end
 
+function _cx_replay_charges!(st, species, f)
+    f.friction === nothing && return _ch_replay_density!(st, species, f, st.g.volume)
+    return _ch_replay_friction!(st, species, f, st.g.volume, st.configuration.charge_ratios)
+end
+
 function _cx_replay!(st, f)
     w = st.work
     _cx_pressure!(st, w, f.n)
-    _cx_ohm!(st, w, f.B, f.ui)
+    _cx_ohm!(st, w, f.B, f.ui, f.friction)
     checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J...)
     _ch_launch!(
         st,
@@ -43,7 +48,8 @@ end
 
 function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     c = st.configuration
-    _ch_keys(s, _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
+    keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
+    _ch_keys(s, _cx_mixture(c) ? _CH_FRICTION_SNAPSHOT_KEYS : keys)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
         s.policy === _CH_POLICY &&
@@ -101,6 +107,20 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     minimum(f.n) >= c.nfloor && minimum(f.ninv) > 0 && minimum(f.pe) >= 0 ||
         throw(ArgumentError("invalid CUDA hybrid density or pressure"))
     append!(arrays, fields)
+    if _cx_mixture(c)
+        r = s.friction
+        _ch_keys(r, (:field, :parts, :slips))
+        m = length(c.scalars)
+        r.field isa NTuple{3,Array{T,D}} &&
+            r.parts isa NTuple{m,Array{T,D}} &&
+            r.slips isa NTuple{m,NTuple{3,Array{T,D}}} ||
+            throw(ArgumentError("invalid Cartesian CUDA species drag"))
+        drag = _cx_drag_arrays(r)
+        all(a -> size(a) == c.n, drag) && all(a -> all(>(zero(T)), a), r.parts) ||
+            throw(ArgumentError("invalid Cartesian CUDA drag storage or share"))
+        _ch_host_supported(drag)
+        append!(arrays, drag)
+    end
     _CH._particle_arrays_overlap(arrays) &&
         throw(ArgumentError("CUDA hybrid checkpoint arrays overlap"))
     return nothing
@@ -110,7 +130,7 @@ _CH._validate_checkpoint_state(s, st::_CartesianHybrid) = _cx_host_state(s, st)
 function _CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector)
     saved = _ch_snapshot_locked(st, species)
     _ch_scope(st) do
-        _ch_replay_density!(st, species, st.fields, st.g.volume)
+        _cx_replay_charges!(st, species, st.fields)
     end
     return saved
 end
@@ -142,6 +162,15 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
         if _cx_diffusive(st.configuration)
             saved = (; saved..., last_dissipation = st.last_dissipation)
         end
+        if _cx_mixture(st.configuration)
+            r = st.fields.friction
+            friction = (
+                field = map(Array, r.field),
+                parts = map(Array, r.parts),
+                slips = map(slip -> map(Array, slip), r.slips),
+            )
+            saved = (; saved..., friction)
+        end
         _cx_host_state(saved, st)
         return saved
     end
@@ -170,8 +199,11 @@ function _CH._restore_checkpoint_state!(
         _cx_values(st, rows)
         motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
         foreach(copyto!, _ch_field_arrays(st.candidate), _ch_field_arrays(s.fields))
+        if _cx_mixture(st.configuration)
+            foreach(copyto!, _cx_drag_arrays(st.candidate.friction), _cx_drag_arrays(s.friction))
+        end
         _cx_field_values(st, st.candidate)
-        _ch_replay_density!(st, rows, st.candidate, st.g.volume)
+        _cx_replay_charges!(st, rows, st.candidate)
         _cx_replay!(st, st.candidate)
         CUDA.synchronize(st.stream)
         (

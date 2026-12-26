@@ -42,11 +42,19 @@ function cartesian_case(
     closure = IsothermalElectrons(T(1 / 16)),
     η = 0.0,
     ηH = 0.0,
+    mixture = false,
 )
     D = length(n)
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
-    counts = iszero(η) ? (2prod(n), prod(n) + 1, 0) : (2prod(n),)
+    counts = iszero(η) || mixture ? (2prod(n), prod(n) + 1, 0) : (2prod(n),)
     hosts = [population(n, L, k, count) for (k, count) in enumerate(counts)]
+    if mixture && shape isa NGP
+        # Cover every grid node with the first row of markers. The second
+        # row still crosses nearest-node boundaries during the drift.
+        for (i, I) in enumerate(CartesianIndices(n)), d = 1:D
+            hosts[1].x[d][i] = T(I[d] - 1) * (L[d] / n[d])
+        end
+    end
     g = FourierGrid(n, L)
     model = HybridModel(closure; η, ηH)
     dissipative = !iszero(η) || !iszero(ηH)
@@ -61,8 +69,18 @@ function cartesian_case(
         ]
     end
     dt = T(1 / 128)
-    make(rows) =
-        cuda_hybrid_stepper(n, L, model, map(resident, rows); dt, shape, NB, B = map(resident, B))
+    drag = mixture ? (; species_drag = :charge_weighted) : (;)
+    make(rows) = cuda_hybrid_stepper(
+        n,
+        L,
+        model,
+        map(resident, rows);
+        dt,
+        shape,
+        NB,
+        B = map(resident, B),
+        drag...,
+    )
     st = init!(make(hosts))
     foreach(copyto!, serial.fields.B, B)
     init!(serial, hosts)
@@ -97,7 +115,7 @@ function cartesian_case(
     @test report.divergence_max <= atol
     saved = cuda_hybrid_host_snapshot(st)
     if closure isa PolytropicElectrons
-        @test saved.schema === (dissipative ? 4 : 2)
+        @test saved.schema === (mixture ? 6 : dissipative ? 4 : 2)
         @test saved.configuration.pressure.gamma === T(2)
         exact = sum(Rational{BigInt}, saved.fields.pe) * prod(Rational{BigInt}, g.dx)
         @test report.represented_electron_internal_exact == exact
@@ -107,7 +125,7 @@ function cartesian_case(
             @test abs(p - expected) <= 3eps(expected)
         end
     else
-        @test saved.schema === (dissipative ? 3 : 1)
+        @test saved.schema === (mixture ? 5 : dissipative ? 3 : 1)
     end
     @test step!(st; dt = 0) === st
     @test_throws ArgumentError step!(st; dt = -dt)
@@ -154,6 +172,20 @@ function cartesian_case(
                 @test isequal(saved, cuda_hybrid_host_snapshot(st))
             end
         end
+        if mixture
+            for key in (:share, :slip, :force, :empty)
+                bad = deepcopy(saved)
+                r = bad.friction
+                a =
+                    key == :share ? r.parts[1] :
+                    key == :slip ? r.slips[1][2] : key == :force ? r.field[3] : r.slips[3][1]
+                a[1] += one(T)
+                serialize(raw, bad)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
+            @test all(a -> all(iszero, a), saved.friction.slips[3])
+        end
         wrong = deepcopy(saved)
         wrong.fields.E[3][end] += one(T)
         serialize(raw, wrong)
@@ -162,12 +194,13 @@ function cartesian_case(
         wrong = deepcopy(saved)
         wrong.species[1].weight[1] += one(T)
         serialize(raw, wrong)
-        @test_throws "checkpoint density replay" load_checkpoint!(st, raw)
+        message = mixture ? "checkpoint species friction replay" : "checkpoint density replay"
+        @test_throws message load_checkpoint!(st, raw)
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
         unchanged = read(archive)
         copyto!(st.species[1].weight, wrong.species[1].weight)
         CUDA.synchronize()
-        @test_throws "checkpoint density replay" archive_run(archive, st)
+        @test_throws message archive_run(archive, st)
         @test read(archive) == unchanged
         load_archive!(st, archive)
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
@@ -431,4 +464,112 @@ end
     saved = cuda_hybrid_host_snapshot(mixed)
     @test_throws "mixed RK4" step!(mixed)
     @test isequal(saved, cuda_hybrid_host_snapshot(mixed))
+end
+
+@testset "Resistive ion mixtures $n $T $shape" for (n, T, shape, quadratic) in (
+    ((8,), Float32, TSC(), true),
+    ((9,), Float64, PCS(), false),
+    ((4, 3), Float32, PCS(), false),
+    ((5, 4), Float64, CIC(), true),
+    ((4, 3, 2), Float32, CIC(), true),
+    ((5, 4, 3), Float64, NGP(), false),
+)
+    closure =
+        quadratic ? PolytropicElectrons(T(3 / 32), T(5 / 4), T(2)) : IsothermalElectrons(T(1 / 16))
+    cartesian_case(n, T, shape; NB = 2, closure, η = 1 / 64, ηH = 1 / 1024, mixture = true)
+end
+
+@testset "Separate electron recoil and charge-weighted drag $T" for T in (Float32, Float64)
+    n, L = (4, 4), (T(4), T(4))
+    function beam(q, m, v)
+        ps = ParticleSet{2,T}(prod(n); q = T(q), m = T(m))
+        fill!(ps.weight, T(1 / q))
+        for (j, I) in enumerate(CartesianIndices(n)), d = 1:2
+            ps.x[d][j] = I[d] - 1
+        end
+        fill!(ps.v[3], T(v))
+        return resident(ps)
+    end
+    ions = [beam(1, 1, 1 / 4), beam(2, 4, -1 / 4)]
+    h, eta = T(1 / 16), T(1 / 32)
+    model = HybridModel(IsothermalElectrons(zero(T)); η = eta)
+    build(p, law, mode) = cuda_hybrid_stepper(n, L, law, p; dt = h, species_drag = mode)
+    @test_throws ArgumentError build(ions, model, nothing)
+    @test_throws ArgumentError build(ions, model, :uncoupled)
+    @test_throws ArgumentError build(ions[1:1], model, :charge_weighted)
+    @test_throws ArgumentError build(ions, HybridModel(model.closure), :charge_weighted)
+    st = init!(build(ions, model, :charge_weighted))
+    # Equal charge densities give n=2, u=0, shares 2/3 and 4/3. The
+    # friction in Ohm is -1/6. The separate ion accelerations are
+    # -eta/2 and eta/4. The initial half kick conserves weighted momentum.
+    saved = cuda_hybrid_host_snapshot(st)
+    tol = 8eps(T)
+    near(a, b) = maximum(abs, a .- b) <= tol
+    for (part, slip, expected) in zip(saved.friction.parts, saved.friction.slips, (2 / 3, 4 / 3))
+        @test near(part, expected)
+        @test near(slip[3], expected == 2 / 3 ? 1 / 3 : -2 / 3)
+    end
+    @test near(saved.fields.E[3], -eta / 6)
+    @test near(saved.friction.field[3], -1 / 6)
+    a, b = cuda_hybrid_host_snapshot(step!(st)).species
+    @test near(a.v[3], 1 / 4 - h * eta / 4)
+    @test near(b.v[3], -1 / 4 + h * eta / 8)
+    @test near(a.v[3] + 2b.v[3], -1 / 4)
+end
+
+@testset "A lost intermediate cannot erase species drag $T" for (T, a, b, d) in (
+    (Float32, 64, 40, 120),
+    (Float64, 430, 300, 800),
+)
+    n, L = (2, 2), (T(2), T(2))
+    density = ldexp(one(T), a)
+    q = ldexp(one(T), -b)
+    speed = ldexp(one(T), -d)
+    eta = ldexp(one(T), b + d - a)
+    function stream(charge, u)
+        p = ParticleSet{2,T}(4; q = charge, m = charge)
+        for (i, I) in enumerate(CartesianIndices(n)), d = 1:2
+            p.x[d][i] = I[d] - 1
+        end
+        fill!(p.weight, density / charge)
+        fill!(p.v[3], u)
+        return p
+    end
+    ions = [stream(q, speed), stream(2q, -speed), stream(one(T), zero(T))]
+    # Each species contributes the same charge density. Bulk velocity
+    # and current vanish. The full field rounds to -3, although a share
+    # times the relative velocity rounds to zero before rescaling.
+    model = HybridModel(IsothermalElectrons(zero(T)); η = eta)
+    cpu = HybridStepper(FourierGrid(n, L), model, NGP(), 0)
+    init!(cpu, ions)
+    @test all(==(-T(3)), cpu.fields.E[3])
+    st = cuda_hybrid_stepper(
+        n,
+        L,
+        model,
+        map(resident, ions);
+        shape = NGP(),
+        dt = inv(eta) / 64,
+        species_drag = :charge_weighted,
+    )
+    @test_throws "Cartesian species friction rejected category 5" init!(st)
+
+    # A separate route enters through the current in the ion force.
+    cudaext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    scalar(x) = resident(T[x])
+    v(x) = (scalar(x), scalar(0), scalar(0))
+    status = resident(zeros(Int64, 3))
+    CUDA.@cuda threads = 1 blocks = 1 cudaext._ch_remove_resistance!(
+        status,
+        v(0),
+        v(0),
+        v(speed),
+        eta,
+        zero(T),
+        nothing,
+        scalar(q),
+        v(0),
+        1,
+    )
+    @test Array(status) == [6, 1, 1]
 end

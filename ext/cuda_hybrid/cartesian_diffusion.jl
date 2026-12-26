@@ -5,14 +5,27 @@ const _CXBound = @NamedTuple{speed::Float64, field::Float64, inverse_density::Fl
 _cx_diffusive(c) = haskey(c, :dissipation)
 _cx_hyper(c) = _cx_diffusive(c) && !_ch_zero(c.etaH)
 
-function _cx_diffusion(T, model, metadata, count, h, NB)
+_cx_mixture(c) = haskey(c, :charge_ratios)
+
+function _cx_diffusion(T, model, metadata, rows, h, NB, species_drag)
+    mixed = length(rows) > 1 && !iszero(model.η)
+    if mixed
+        species_drag === :charge_weighted || throw(
+            ArgumentError("Cartesian CUDA Ohmic mixtures require species_drag = :charge_weighted"),
+        )
+    elseif species_drag !== nothing
+        throw(ArgumentError("species_drag requires a resistive ion mixture"))
+    end
     iszero(model.η) && iszero(model.ηH) && return (;), nothing
     eta = iszero(model.η) ? zero(T) : _cx_normal(T(model.η), "resistivity")
     etaH = iszero(model.ηH) ? zero(T) : _cx_normal(T(model.ηH), "hyperresistivity")
-    count == 1 ||
-        iszero(eta) ||
-        throw(ArgumentError("Cartesian CUDA Ohmic drag requires one ion population"))
-    config = (; eta, etaH, dissipation = _CH_DISSIPATION_POLICY)
+    config = if mixed
+        largest = maximum(ps -> ps.q, rows)
+        charge_ratios = Tuple(_cx_normal(ps.q / largest, "ratio of ion charges") for ps in rows)
+        (; eta, etaH, dissipation = _CH_FRICTION_POLICY, charge_ratios)
+    else
+        (; eta, etaH, dissipation = _CH_DISSIPATION_POLICY)
+    end
     Q = _CH._exact_rational
     k = map(a -> Q(maximum(abs, a)), metadata.kvec)
     full = map(a -> Q(maximum(abs, a)), metadata.kfull)
@@ -94,11 +107,15 @@ end
 # The endpoint E includes the electric field due to electron drag.
 # Remove that part only from the field interpolated to ions. The
 # reaction is equal for all ions when only hyperresistivity is active.
-function _cx_ion_field!(st, f; opening = false)
+function _cx_ion_field!(st, f, s; opening = false)
     c = st.configuration
     _cx_diffusive(c) || return f.E
-    lap = opening ? _cx_current_laplacian!(st, f.J) : st.work.lap
+    drag = f.friction
     out = st.work.trial
+    # Regenerate the opening Laplacian once, even for an empty first species.
+    # A previous rejected trial may have overwritten that workspace.
+    s > 1 && drag === nothing && return out
+    lap = opening && s == 1 ? _cx_current_laplacian!(st, f.J) : st.work.lap
     _ch_launch!(
         st,
         "ion recoil",
@@ -110,8 +127,8 @@ function _cx_ion_field!(st, f; opening = false)
         c.eta,
         c.etaH,
         lap,
-        nothing,
-        nothing,
+        drag === nothing ? nothing : drag.parts[s],
+        drag === nothing ? nothing : drag.slips[s],
     )
     return out
 end

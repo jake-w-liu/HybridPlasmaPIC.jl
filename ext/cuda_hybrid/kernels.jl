@@ -287,10 +287,13 @@ function _ch_species_moments!(status, density, flux, total, raw, q, ratio, dx, c
     if i <= count
         ops = _CUDARNOps()
         @inbounds begin
-            charge = _CH._scalar_mul(ops, q, _CH._scalar_div(ops, raw[1][i], dx))
+            # The raw sum is Float64 on both precisions. Match the total
+            # moment path by rounding the normalized density before q.
+            T = typeof(q)
+            charge = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[1][i], Float64(dx))))
             density[i] = charge
             for c = 1:3
-                moved = _CH._scalar_mul(ops, q, _CH._scalar_div(ops, raw[c+1][i], dx))
+                moved = _CH._scalar_mul(ops, q, T(_CH._scalar_div(ops, raw[c+1][i], Float64(dx))))
                 _ch_supported(moved) || _ch_flag!(status, 5, i, c + 1)
                 flux[c][i] = moved
             end
@@ -324,13 +327,27 @@ function _ch_mix_friction!(status, part, slip, field, n, ui, total, ratio, count
             valid || _ch_flag!(status, 5, i, 1)
             part[i] = share
             for c = 1:3
-                value = 0.0
+                value = zero(charge)
                 if charge > 0
-                    velocity = _CH._scalar_div(ops, slip[c][i], charge)
-                    value = _CH._scalar_mul(ops, share, _CH._scalar_sub(ops, velocity, ui[c][i]))
-                    added = _CH._scalar_mul(ops, charge, value)
+                    flux = slip[c][i]
+                    velocity = _CH._scalar_div(ops, flux, charge)
+                    delta = _CH._scalar_sub(ops, velocity, ui[c][i])
+                    # A lost intermediate can hide a normal force after
+                    # multiplication by density and resistivity.
+                    speed = _CH._scalar_mul(ops, share, delta)
+                    added = _CH._scalar_mul(ops, charge, speed)
+                    value = _CH._scalar_mul(ops, n[i], speed)
+                    if !_ch_supported(velocity) ||
+                       (!_ch_zero(flux) && _ch_zero(velocity)) ||
+                       !_ch_supported(delta) ||
+                       !_ch_supported(speed) ||
+                       _CH._deposition_product_lost(share, delta, speed) ||
+                       !_ch_supported(added) ||
+                       _CH._deposition_product_lost(charge, speed, added) ||
+                       _CH._deposition_product_lost(n[i], speed, value)
+                        _ch_flag!(status, 5, i, c + 1)
+                    end
                     field[c][i] = _CH._scalar_add(ops, field[c][i], added)
-                    value = _CH._scalar_mul(ops, n[i], value)
                 end
                 _ch_supported(value) && _ch_supported(field[c][i]) || _ch_flag!(status, 5, i, c + 1)
                 slip[c][i] = value
@@ -526,10 +543,21 @@ function _ch_remove_resistance!(status, out, E, J, eta, etaH, lap, part, slip, c
             for c = 1:3
                 drag = J[c][i]
                 if part !== nothing
-                    drag = _CH._scalar_add(ops, _CH._scalar_mul(ops, part[i], drag), slip[c][i])
+                    weighted = _CH._scalar_mul(ops, part[i], drag)
+                    _ch_supported(weighted) &&
+                        !_CH._deposition_product_lost(part[i], drag, weighted) ||
+                        _ch_flag!(status, 6, i, c)
+                    drag = _CH._scalar_add(ops, weighted, slip[c][i])
+                    _ch_supported(drag) || _ch_flag!(status, 6, i, c)
                 end
                 ohmic = _CH._scalar_mul(ops, eta, drag)
-                resistive = _CH._scalar_sub(ops, ohmic, _CH._scalar_mul(ops, etaH, hyper[c]))
+                hyperdrag = _CH._scalar_mul(ops, etaH, hyper[c])
+                _ch_supported(ohmic) &&
+                    !_CH._deposition_product_lost(eta, drag, ohmic) &&
+                    _ch_supported(hyperdrag) &&
+                    !_CH._deposition_product_lost(etaH, hyper[c], hyperdrag) ||
+                    _ch_flag!(status, 6, i, c)
+                resistive = _CH._scalar_sub(ops, ohmic, hyperdrag)
                 value = _CH._scalar_sub(ops, E[c][i], resistive)
                 _ch_supported(value) || _ch_flag!(status, 6, i, c)
                 out[c][i] = value

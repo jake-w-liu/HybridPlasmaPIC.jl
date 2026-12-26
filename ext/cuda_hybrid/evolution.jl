@@ -27,9 +27,10 @@ function _CH.cuda_hybrid_stepper(
     B = nothing,
     pe = nothing,
     heat_operator = nothing,
+    species_drag = nothing,
 )
     if length(n) != 1 || shape isa Union{_CH.NGP,_CH.PCS} || (!isempty(L) && first(L) isa Float32)
-        return _cx_stepper(n, L, model, species; dt, NB, shape, B, pe, heat_operator)
+        return _cx_stepper(n, L, model, species; dt, NB, shape, B, pe, heat_operator, species_drag)
     end
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -38,6 +39,9 @@ function _CH.cuda_hybrid_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds its D1 index domain"))
     _ch_positive("L", L[1])
     _ch_model(model)
+    species_drag === nothing ||
+        (species_drag === :charge_weighted && _ch_friction_count(model, length(species)) > 0) ||
+        throw(ArgumentError("species_drag requires a resistive ion mixture"))
     thermal = _cht_live(model.closure)
     heat_operator === nothing ||
         (thermal && heat_operator in (:spectral, :faces)) ||

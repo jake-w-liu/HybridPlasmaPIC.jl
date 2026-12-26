@@ -337,8 +337,8 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
                 # _ch_mix_friction! saves round(n*v) but accumulates
                 # round(charge*v). Neighbors of the saved slip bracket
                 # n*v even when the product rounded to zero.
-                u = max(-floatmax(Float64), CUDA.div_rn(prevfloat(s), n[i]))
-                v = min(floatmax(Float64), CUDA.div_rn(nextfloat(s), n[i]))
+                u = max(-floatmax(typeof(s)), CUDA.div_rn(prevfloat(s), n[i]))
+                v = min(floatmax(typeof(s)), CUDA.div_rn(nextfloat(s), n[i]))
                 low = CUDA.mul_rn(u < 0 ? b : a, u)
                 high = CUDA.mul_rn(v < 0 ? a : b, v)
                 lower, upper = bounds.field
@@ -369,9 +369,13 @@ function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
 end
 
 function _ch_replay_charges!(st, species, f)
-    friction = f.friction
-    friction === nothing && return _ch_replay_density!(st, species, f, only(st.g.dx))
-    w = st.work
+    dx = only(st.g.dx)
+    f.friction === nothing && return _ch_replay_density!(st, species, f, dx)
+    return _ch_replay_friction!(st, species, f, dx, _ch_charge_ratios(st.scalars))
+end
+
+function _ch_replay_friction!(st, species, f, volume, ratios)
+    w, friction = st.work, f.friction
     bounds = (
         n = (w.frozen_n, w.frozen_ui[1]),
         total = (w.frozen_ui[2], w.frozen_ui[3]),
@@ -382,8 +386,7 @@ function _ch_replay_charges!(st, species, f)
     end
     label = "checkpoint species friction replay"
     fill!(st.status, Int64(0))
-    nx, dx = only(st.g.n), only(st.g.dx)
-    ratios = _ch_charge_ratios(st.scalars)
+    nx = length(f.n)
     for (ps, ratio, slip) in zip(species, ratios, friction.slips)
         foreach(a -> fill!(a, 0.0), w.raw)
         _ch_checkpoint_scatter!(st, label, ps)
@@ -397,7 +400,7 @@ function _ch_replay_charges!(st, species, f)
             w.raw[1],
             ps.q,
             ratio,
-            dx,
+            volume,
             slip,
             f.n,
             delta,

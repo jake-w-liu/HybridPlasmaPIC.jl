@@ -46,7 +46,20 @@ _cx_motion(::Val{D}, T, k) where {D} = (
     Bp = _cx_vectors(T, (k,)),
     scales = ntuple(_ -> _cx_array(T, (k,)), 4),
 )
-_cx_fields(T, n) = (
+function _cx_friction(T, n, c)
+    _cx_mixture(c) || return nothing
+    return (
+        total = _cx_array(T, n),
+        field = _cx_vectors(T, n),
+        parts = map(_ -> _cx_array(T, n), c.charge_ratios),
+        slips = map(_ -> _cx_vectors(T, n), c.charge_ratios),
+    )
+end
+_cx_drag_arrays(w) = (w.field..., w.parts..., Iterators.flatten(w.slips)...)
+_cx_drag_storage(w) = w === nothing ? () : (w.total, _cx_drag_arrays(w)...)
+
+_cx_fields(T, n, config) = (
+    friction = _cx_friction(T, n, config),
     n = _cx_array(T, n),
     ui = _cx_vectors(T, n),
     B = _cx_vectors(T, n),
@@ -58,6 +71,7 @@ _cx_fields(T, n) = (
 )
 _cx_binding(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 _cx_grid_work(w) = (
+    _cx_drag_storage(w.friction)...,
     w.raw...,
     w.frozen_n,
     w.frozen_ui...,
@@ -102,7 +116,7 @@ function _cx_law(c)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
-_cx_schema(c) = (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c)
+_cx_schema(c) = (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))
@@ -157,6 +171,8 @@ function _cx_storage(st, species; rebind = false)
     for a in (
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
+        _cx_drag_storage(st.fields.friction)...,
+        _cx_drag_storage(st.candidate.friction)...,
         _cx_grid_work(st.work)...,
         fft.inputs...,
         fft.accumulator,
@@ -211,6 +227,7 @@ function _cx_stepper(
     B = nothing,
     pe = nothing,
     heat_operator = nothing,
+    species_drag = nothing,
 )
     D = length(n)
     Sys.WORD_SIZE == 64 &&
@@ -261,7 +278,7 @@ function _cx_stepper(
     volume = _cx_normal(prod(m.dx), "cell volume")
     gain = sum(k -> maximum(abs, k), m.kvec)
     _ch_supported(gain) || throw(ArgumentError("CUDA hybrid invalid Fourier gain"))
-    transport, diffusion = _cx_diffusion(T, model, m, length(rows), h, Int(NB))
+    transport, diffusion = _cx_diffusion(T, model, m, rows, h, Int(NB), species_drag)
     config = (;
         n,
         L,
@@ -286,11 +303,12 @@ function _cx_stepper(
             hyper = _cx_hyper(config)
             full = hyper ? map(k -> _CXVector{T}(k), m.kfull) : nothing
             g = (; n, L, dx = m.dx, ik, gain, volume, full, diffusion)
-            fields, candidate = _cx_fields(T, n), _cx_fields(T, n)
+            fields, candidate = _cx_fields(T, n, config), _cx_fields(T, n, config)
             foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
             B === nothing || foreach(copyto!, fields.B, B)
             motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
             work = (
+                friction = _cx_friction(T, n, config),
                 raw = ntuple(_ -> _cx_array(Float64, n), 4),
                 frozen_n = _cx_array(T, n),
                 frozen_ui = _cx_vectors(T, n),
@@ -393,6 +411,15 @@ function _cx_field_values(st, f)
         st.configuration.nfloor,
         true,
     )
+    if f.friction !== nothing
+        _ch_launch!(
+            st,
+            "species friction",
+            _ch_vector_values!,
+            length(f.n),
+            _cx_drag_arrays(f.friction),
+        )
+    end
     length(st.g.n) == 1 && _cx_magnetic(st, f.B)
 end
 
@@ -428,11 +455,12 @@ function _cx_spectral!(st, out, field, ::Val{Laplacian} = Val(false)) where {Lap
     _ch_status!(st.status, st.stream, "Cartesian derivative")
 end
 
-function _cx_moments!(st, n, ui, species, positions, velocities)
+function _cx_moments!(st, n, ui, drag, species, positions, velocities)
     raw = st.work.raw
     out = (n, ui...)
     foreach(a -> fill!(a, zero(eltype(a))), out)
-    for (ps, x, v) in zip(species, positions, velocities)
+    foreach(a -> fill!(a, zero(eltype(a))), _cx_drag_storage(drag))
+    for (s, (ps, x, v)) in enumerate(zip(species, positions, velocities))
         isempty(ps.weight) && continue
         foreach(a -> fill!(a, zero(eltype(a))), raw)
         _ch_launch!(
@@ -450,6 +478,20 @@ function _cx_moments!(st, n, ui, species, positions, velocities)
         )
         accumulate! = eltype(n) === Float32 ? _cx_accumulate32! : _ch_accumulate!
         _ch_launch!(st, "moments", accumulate!, length(n), out, raw, ps.q, st.g.volume)
+        drag === nothing && continue
+        _ch_launch!(
+            st,
+            "Cartesian species moments",
+            _ch_species_moments!,
+            length(n),
+            drag.parts[s],
+            drag.slips[s],
+            drag.total,
+            raw,
+            ps.q,
+            st.configuration.charge_ratios[s],
+            st.g.volume,
+        )
     end
     _ch_launch!(
         st,
@@ -460,6 +502,23 @@ function _cx_moments!(st, n, ui, species, positions, velocities)
         ui,
         st.configuration.nfloor,
     )
+    drag === nothing && return nothing
+    for s in eachindex(species)
+        _ch_launch!(
+            st,
+            "Cartesian species friction",
+            _ch_mix_friction!,
+            length(n),
+            drag.parts[s],
+            drag.slips[s],
+            drag.field,
+            n,
+            ui,
+            drag.total,
+            st.configuration.charge_ratios[s],
+        )
+    end
+    return nothing
 end
 
 function _cx_pressure!(st, f, n)
@@ -477,7 +536,7 @@ function _cx_pressure!(st, f, n)
     _cx_spectral!(st, f.gradp, (f.pe,))
 end
 
-function _cx_ohm!(st, f, B, u)
+function _cx_ohm!(st, f, B, u, drag = f.friction)
     _cx_spectral!(st, f.J, B)
     z = zero(st.dt)
     lap = _cx_current_laplacian!(st, f.J)
@@ -495,7 +554,7 @@ function _cx_ohm!(st, f, B, u)
         get(st.configuration, :eta, z),
         get(st.configuration, :etaH, z),
         lap,
-        nothing,
+        drag === nothing ? nothing : drag.field,
     )
 end
 
@@ -507,7 +566,7 @@ function _ch_rhs!(st::_CartesianHybrid, out, B)
 end
 
 function _cx_endpoint!(st, f, rows, positions, velocities)
-    _cx_moments!(st, f.n, f.ui, rows, positions, velocities)
+    _cx_moments!(st, f.n, f.ui, f.friction, rows, positions, velocities)
     _cx_pressure!(st, f, f.n)
     _cx_ohm!(st, f, f.B, f.ui)
     _cx_field_values(st, f)
@@ -631,21 +690,29 @@ function _CH.step!(
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             kick = st.primed ? _cx_normal(st.last_dt / 2 + h / 2, "kick") : h
             rows = st.species
-            ion_E = _cx_ion_field!(st, st.fields; opening = true)
-            for (ps, m) in zip(rows, st.motion)
+            for (s, (ps, m)) in enumerate(zip(rows, st.motion))
+                ion_E = _cx_ion_field!(st, st.fields, s; opening = true)
                 _cx_push!(st, ps, m, h, kick, ion_E)
             end
             w, f = st.work, st.candidate
             positions = map(m -> m.x, st.motion)
             velocities = map(m -> m.v, st.motion)
-            _cx_moments!(st, w.frozen_n, w.frozen_ui, rows, map(m -> m.xmid, st.motion), velocities)
+            _cx_moments!(
+                st,
+                w.frozen_n,
+                w.frozen_ui,
+                w.friction,
+                rows,
+                map(m -> m.xmid, st.motion),
+                velocities,
+            )
             _cx_pressure!(st, w, w.frozen_n)
             foreach(copyto!, f.B, st.fields.B)
             rates = _cx_frozen_rates(st, f.B, h)
             _ch_advance_B!(st, f.B, h)
             _cx_endpoint!(st, f, rows, positions, velocities)
-            ion_E = _cx_ion_field!(st, f)
-            for (ps, m) in zip(rows, st.motion)
+            for (s, (ps, m)) in enumerate(zip(rows, st.motion))
+                ion_E = _cx_ion_field!(st, f, s)
                 isempty(ps.weight) && continue
                 _cx_gather!(st, m, m.x, f, ion_E)
                 factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)

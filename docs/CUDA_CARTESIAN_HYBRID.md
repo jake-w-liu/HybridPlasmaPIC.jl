@@ -39,9 +39,23 @@ initial B. Check it with `cuda_hybrid_host_diagnostics`.
 ## Resistive induction and ion recoil
 
 Both coefficients default to zero. Set `η` and `ηH` on `HybridModel`.
-The Cartesian solver admits positive Ohmic resistivity for one ion
-population. The specialized D1 Float64 solver also handles interspecies
-drag. Pure hyperresistivity works with any admitted population count.
+For one ion species no extra keyword is needed. With positive η and
+several species pass `species_drag = :charge_weighted` to
+`cuda_hybrid_stepper`. The explicit choice preserves the earlier
+constructor rejection of unspecified Cartesian mixtures. The specialized
+D1 Float64 solver also accepts its original mixture call without the
+keyword. Pure hyperresistivity works with any admitted population count.
+
+The [charge-weighted friction law](EVOLVING_ELECTRONS.md#friction-with-several-ion-species)
+uses a separate slip and current share for each ion species. An empty
+row contributes zero slip and retains its charge-dependent share.
+For two uniform beams with charges 1 and 2, masses 1 and 4, equal unit
+charge densities and velocities ±1/4, the field is −η/6. The two
+accelerations are −η/2 and η/4. The tests check both kicks and the
+vanishing total momentum change. A rounded-away intermediate velocity,
+slip or current share can erase a finite force after rescaling. In this
+case the device rejects the candidate before publishing it.
+
 Each magnetic RK4 stage computes the current from its own B. The
 Laplacian of that current uses the full squared wavenumber, even on a
 plane where one first derivative vanishes. The force on the ions
@@ -121,8 +135,10 @@ candidate. There is no CPU particle or field solve during a step.
 Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1 for
 isothermal electrons and 2 for quadratic electrons. With dissipation,
 schemas 3 and 4 also bind the transport coefficients and store the
-latest frozen stability scales. Restore checks the corresponding
-bound before replacing the destination. All schemas bind geometry,
+latest frozen stability scales. Charge-weighted mixtures use schemas
+5 and 6, which add the friction field, current shares and slips.
+Restore checks the frozen bound, redeposits each species and bounds
+the shares and combined friction before replacing the destination. All schemas bind geometry,
 species parameters and order, shape, closure and its coefficients,
 density floor, default interval, subcycle count, previous interval
 and velocity phase. The clock starts at zero. Each later clock must
