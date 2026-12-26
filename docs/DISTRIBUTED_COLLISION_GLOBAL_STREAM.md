@@ -340,3 +340,30 @@ diagnostics, including compilation and the smaller restart group. The byte
 counts for live transfer cover remote field and particle payloads only.
 Check all three rows and the script exit status in each job. These jobs
 allow oversubscription and have no speed threshold.
+
+### Single-host weak scaling at `060adedc`
+
+The [ES](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893718067/job/160440903780),
+[EM](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893718067/job/160440903510)
+and [hybrid](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893718067/job/160440903705)
+jobs passed at every rank count. The measured maximum fell from 8192 to
+4096 markers for ES and EM, and from 4096 to 3072 for hybrid. The reported
+live, restart and three-step discrepancies were zero in all nine rows.
+The runs preserved every tested ID, tag, weight, charge and mass.
+
+| Model | Ranks | Imbalanced step (ms) | Balanced step (ms) | Live transfer (ms) | Largest process peak (GB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ES | 2 | 15.11 | 8.10 | 3.65 | 1.90 |
+| ES | 4 | 26.27 | 13.65 | 6.37 | 1.88 |
+| ES | 8 | 55.98 | 29.82 | 17.30 | 1.97 |
+| EM | 2 | 30.75 | 16.72 | 3.68 | 1.83 |
+| EM | 4 | 54.23 | 28.83 | 11.48 | 1.91 |
+| EM | 8 | 149.82 | 68.89 | 18.28 | 1.95 |
+| Hybrid | 2 | 52.33 | 48.78 | 2.05 | 1.83 |
+| Hybrid | 4 | 144.92 | 56.94 | 4.00 | 1.87 |
+| Hybrid | 8 | 232.05 | 182.99 | 10.99 | 1.97 |
+
+Rebalancing reduced the median step time in every pair. Even on the
+balanced layout an eight-rank step took 3.7 to 4.1 times the two-rank
+time at fixed work per rank. These jobs share one host within each
+model. Inter-host communication and scaling still require a cluster.

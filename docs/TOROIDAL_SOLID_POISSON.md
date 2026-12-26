@@ -794,3 +794,16 @@ for these small cases. It targets one hosted CPU job within the
 workflow's 14 GiB and 180 minute limits. These measurements include
 compilation where applicable. Paired production resource measurements,
 long-time force balance, distributed and device execution remain separate.
+
+The [CPU study at `060adedc`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893718067/job/160440903721)
+passed. The independent root was 0.285915394364859 and the relative
+potential error was 6.66 × 10⁻¹⁴. The oscillator orders were 2.002 and
+2.000. On the finest rotating mesh, the relative errors were 0.167% for
+number, 0.380% for angular momentum and 1.329% for force balance.
+
+The integrated Hall rate converged with order 2.30 and a final error
+of 1.92%. The moving-ion run agreed with the initial Cartesian
+acceleration to 5.33 × 10⁻¹¹. At 16 steps, the largest field and orbit
+errors were 4.62 × 10⁻¹¹ and 1.20 × 10⁻⁹ or less. The orbit orders
+were 4.074 and 4.040. Canonical momentum and the eight-step restart
+check passed.
