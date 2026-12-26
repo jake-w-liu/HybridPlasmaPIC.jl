@@ -18,13 +18,14 @@ function replay(name, directory)
     saved, after = deserialize(path), deserialize(path * ".next")
     report = deserialize(path * ".diagnostics")
     for (restore!, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
-        st, species = build(name)
-        restore!(st, species, file)
-        state() = HybridPlasmaPIC._checkpoint_state(st, species)
+        # A model with owned particles has only one argument to restore.
+        simulation = build(name)
+        restore!(simulation..., file)
+        state() = HybridPlasmaPIC._checkpoint_state(simulation...)
         same(saved, state()) || error("$(restore!) changed the saved state of $name")
-        same(report, diagnose(st, species)) ||
+        same(report, diagnose(simulation...)) ||
             error("$(restore!) changed the diagnostics of $name")
-        advance!(st, species)
+        advance!(simulation...)
         same(after, state()) || error("$(restore!) changed the next step of $name")
     end
     println(name, " repeated the next step from the checkpoint and the archive")

@@ -257,3 +257,29 @@ See [the stepper](../src/integrators/radiating_empic.jl),
 cooling and saturation. `test/models/radiating_empic_restart.jl` checks each
 checkpoint schema, its replay and the rejected input. The frozen-rate factor's
 error bound is in [RADIATION_FORCE_SPAN_PLAN.md](RADIATION_FORCE_SPAN_PLAN.md).
+
+## Uniform beam reference and restart costs
+
+[`benchmark/radiation_receiver.jl`](../benchmark/radiation_receiver.jl)
+compares the electric field and four electron markers with a homogeneous
+beam. Four fixed ions balance the charge. In the plane perpendicular to
+the uniform magnetic field, the reference integrates proper momentum
+`u = γv` and electric field using fourth-order Runge–Kutta. With unit
+electron mass, negative unit charge and total marker weight one, it uses
+`du/dt = −(E + v×B) − K γ² χ² v` and `dE/dt = n v`. It integrates the
+recoil and infers energy loss from the kinetic and field energy changes.
+The two reference resolutions must agree within `1e-12`.
+
+The field reaches time `1/4` in 8, 16 and 32 steps. Carried velocities
+and their receipts are compared half a step earlier. The largest absolute
+error in velocity, field, radiated energy or recoil must show first order
+for the split and second order for full-time Heun, each within 0.2 on both
+doublings. Reversing the drag, omitting `γ²` or freezing the field must
+change the reference velocity or field by over ten times the finest error.
+
+The same script measures setup, five steps, diagnostics and both restart
+formats on the six receiver schemas. A fresh process compares the saved
+values, diagnostics and next step exactly. Baseline checkouts share the
+same dependencies. Peak memory includes compilation and earlier cases.
+These small deterministic cases test time accuracy and replay. They give
+no spatial refinement or production scaling estimate.
