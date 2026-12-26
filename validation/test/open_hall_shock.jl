@@ -242,12 +242,27 @@ end
         end
         job = first(plan)
         path = _plane_file(dir, job)
+        extra = joinpath(dir, "plane-extra.toml")
+        cp(path, extra)
+        @test_throws "unexpected plane shock" _plane_collect(dir, plan, "fixture")
+        rm(extra)
+        mv(path, path * ".saved")
+        @test_throws "missing or unexpected" _plane_collect(dir, plan, "fixture")
+        mv(path * ".saved", path)
+        @test isequal(_plane_collect(dir, plan, "fixture"), runs)
         original = TOML.parsefile(path)
         for (message, damage!) in (
             ("input mismatch", d -> (d["input"]["julia"] = "different")),
             ("input mismatch", d -> (d["input"]["seed"] += 1)),
+            ("input mismatch", d -> (d["input"]["seed"] = Float64(job.seed))),
+            ("input mismatch", d -> (d["input"]["cells"] = Float64.(d["input"]["cells"]))),
             ("input mismatch", d -> (d["input"]["births"] += 1)),
             (KeyError, d -> delete!(d, "speed")),
+            ("unexpected plane shock field", d -> (d["extra"] = 0.0)),
+            ("incomplete", d -> (d["speed"] = true)),
+            ("incomplete", d -> (d["created_energy"] = 0)),
+            ("incomplete", d -> (d["jumps"] = fill(false, length(d["jumps"])))),
+            ("incomplete", d -> pop!(d["profile"])),
             ("incomplete", d -> push!(d["jumps"], 0.0)),
             ("nonfinite", d -> (d["profile"][1] = Inf)),
             ("nonfinite", d -> (d["created_energy"] = NaN)),

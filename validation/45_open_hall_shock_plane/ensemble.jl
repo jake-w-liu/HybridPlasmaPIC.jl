@@ -39,24 +39,47 @@ end
 
 function _plane_read(dir, job, revision)
     data = TOML.parsefile(_plane_file(dir, job))
-    isequal(data["input"], _plane_key(job, revision)) || error("plane shock input mismatch")
+    input = data["input"]
+    # Numeric equality alone accepts true for seed 1 or a float for a cell count.
+    integer(x) = x isa Integer && !(x isa Bool)
+    isequal(input, _plane_key(job, revision)) &&
+        all(integer, input["cells"]) &&
+        all(k -> integer(input[k]), ("seed", "markers", "births", "steps")) ||
+        error("plane shock input mismatch")
     size2 = (_SHOCK_PROFILE_LENGTH, length(_SHOCK_WINDOW))
-    profile = reshape(data["profile"], size2)
+    samples = data["profile"]
     jumps, created_energy = data["jumps"], data["created_energy"]
     scalars = (; (k => data[String(k)] for k in _SHOCK_SCALARS)...)
-    length(jumps) == length(_OPEN_SHOCK_LAWS) &&
-        all(isfinite, jumps) &&
-        all(isfinite, profile) &&
-        all(isfinite, values(scalars)) &&
-        isfinite(created_energy) || error("incomplete or nonfinite plane shock observations")
+    fields = ("input", "profile", "jumps", "created_energy", String.(_SHOCK_SCALARS)...)
+    all(k -> k in fields, keys(data)) || error("unexpected plane shock field")
+    # The producers write Float64 measurements, never flags or integer counts.
+    valid(x) = x isa Float64 && isfinite(x)
+    samples isa Vector &&
+        length(samples) == prod(size2) &&
+        all(valid, samples) &&
+        jumps isa Vector &&
+        length(jumps) == length(_OPEN_SHOCK_LAWS) &&
+        all(valid, jumps) &&
+        all(valid, values(scalars)) &&
+        valid(created_energy) || error("incomplete or nonfinite plane shock observations")
+    profile = reshape(samples, size2)
     return (; profile, scalars..., jumps, created_energy)
+end
+
+function _plane_collect(dir, plan, revision)
+    expected = sort!([basename(_plane_file(dir, job)) for job in plan])
+    files = filter(readdir(dir)) do file
+        startswith(file, "plane-") && endswith(file, ".toml")
+    end
+    files == expected || error("missing or unexpected plane shock observations")
+    return [_plane_read(dir, job, revision) for job in plan]
 end
 
 function _plane_batch(args)
     revision = ENV["GITHUB_SHA"]
     task = ENV["HPIC_PLANE_TASK"]
     if task == "assemble"
-        measure(plan) = [_plane_read(ENV["HPIC_PLANE_INPUT"], job, revision) for job in plan]
+        measure(plan) = _plane_collect(ENV["HPIC_PLANE_INPUT"], plan, revision)
         case = ValidationCase(
             id = VALIDATION_CASE.id,
             default = false,
