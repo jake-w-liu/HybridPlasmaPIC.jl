@@ -191,6 +191,28 @@ end
     check_damage(stepped(1), "has an unused opening velocity" => unused)
 end
 
+@testset "Both RF sources share one clock" begin
+    mesh = ring()
+    geometry = H._tah_rf_geometry(mesh)
+    density = fill(RATE, 3, 5)
+    power = H._tah_rf_integrated_power(mesh, density)
+    schedule = H._tah_rf_envelope((times = (0, 1), gains = (0, 0)), Float64)
+    for envelope in (nothing, schedule)
+        electron = H._AnnulusRFHeat{Float64}(geometry, density, 1, power, power, envelope, LIMIT)
+        run = annulus(; others = [pair()], rf_heating = electron, ion_rf_heating = source())
+        foreach(_ -> step!(run..., STEP), 1:3)
+        @test iszero(toroidal_annulus_diagnostics(run...).accounting_defect)
+        # A spent or silent launch cannot reveal the changed duration through its work.
+        message = "electron and ion RF clocks differ"
+        tick = Q(nextfloat(0.0))
+        check_damage(run, message => put(x -> x + tick, :rf_elapsed))
+        envelope === nothing && continue
+        # Each opening rounds to the same endpoint after adding the last step.
+        @test prevfloat(2STEP) + STEP == 3STEP
+        check_damage(run, message => put(prevfloat, :rf_opening))
+    end
+end
+
 @testset "The receiver must be the population of the ray" begin
     heavier = pair()
     heavier.m = 6
