@@ -171,6 +171,12 @@ kernel status records with the host. `cuda_implicit_yee_em_host_snapshot`,
 Fixed schema 1 records the configuration, phase, particles, fields, impulse,
 opening endpoint and last solve receipt. Saving and loading reconstruct
 the initial Gauss solve or solve the latest interval again on the device.
+The first completed interval retains its initial state, so the reader
+[reconstructs the opening longitudinal field](../benchmark/measurements/cuda_implicit_origin_2026_12_27/README.md)
+with the configured mean before repeating that solve. In the second
+variable interval the opening time equals the first duration. The reader
+uses that duration to check that all first-step coefficients were
+representable.
 Restore accepts different destination counts under the same configuration
 and publishes only after the closing bits and receipt match. This requires
 reproducible device arithmetic, cuFFT and reductions. The witness covers

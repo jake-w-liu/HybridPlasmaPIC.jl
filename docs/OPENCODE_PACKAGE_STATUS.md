@@ -14,7 +14,9 @@ the formatter and two host-only CUDA extension jobs.
 The [workstation follow-up at `3dc167b8`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51973028287),
 [implicit multi-cell revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51990775113)
 and [relativistic plate revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51993348234)
-also passed all 11 jobs.
+also passed all 11 jobs. The [plate replay](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52001798796)
+and [particle initialization and adaptive heat changes](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52002042038)
+passed all 11 as well.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.
