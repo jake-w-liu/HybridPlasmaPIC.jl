@@ -413,9 +413,10 @@ conductance `2 dt κ A/(w_left+w_right)`, including periodic seams and
 coarse/fine face tiles. The pass distributes that conductance across
 vertex pairs by multiplying the two normalized Whitney nodal-volume
 weights. Repeated pairs add to a single symmetric conductance `Gᵢⱼ`.
-This scalar face input defines a projected nodal stencil. Its effective
-continuum conductivity and accuracy at refinement interfaces still need
-measurement.
+The projection changes the effective conductivity. For a long wave along
+one axis of a uniform cubic mesh, the stencil gives a conductivity of
+`5κ/2`. The derivation below assumes a constant electron density.
+Accuracy at refinement interfaces still needs measurement.
 
 A pair moves `Gᵢⱼ(Tᵢ−Tⱼ)` from vertex `i` to vertex `j`. The step
 requires `sum_j Gᵢⱼ < Nᵢ` at every vertex, which leaves a strictly
@@ -433,6 +434,36 @@ this closure. It makes no transfer at construction or remesh. A pending
 remesh exposes the original interval's
 `last_physical_electron_adiabatic_conduction` and rebuilds the links for
 the next physical step.
+
+#### Conductivity of a periodic temperature wave
+
+On a periodic mesh of cubes with side `a`, each corner has one eighth of
+the leaf's nodal volume. Take a mode that varies only along x, with phase
+`θ = ka` per cell and electron number density one. Averaging the mode over
+the corners gives the amplitude factor `cos(θ/2)`. Projecting back to
+vertices gives the same factor again. The two neighbouring cell centres
+contribute `2cos(θ)` along x and `2` along each transverse axis. Subtracting
+the six outgoing contributions gives the following decay rate.
+
+```text
+λ = (2κ/a²) [3 − cos²(θ/2)(2 + cos θ)]
+  = (κ/a²) [10 sin²(θ/2) − 4 sin⁴(θ/2)]
+```
+
+The ratio `λ/k²` tends to `5κ/2` as `a` decreases. This factor applies to
+the projected adiabatic temperature law. The separate leaf reservoir uses
+the two-point face flux described below.
+
+[`benchmark/adaptive_yee_conduction.jl`](../benchmark/adaptive_yee_conduction.jl)
+uses complete Float32 and Float64 steps with a stationary unit background,
+no live ions and zero magnetic field. It checks both harmonics of the
+temperature pointwise against `(1 − dt λ)` per step. The first harmonic
+estimates the spatial order from 8, 16 and 32 cells along x at fixed
+length. Two transverse cells keep the mesh cubic. The time study fixes
+eight cells along x and takes one, two and four steps over the same
+interval. Its reference is `exp(−λt)`. The expected orders are two in
+space and one in time. The benchmark reports setup, stepping and readout
+costs including compilation, and the process peak memory so far.
 
 ## Electron heat diffusion
 
