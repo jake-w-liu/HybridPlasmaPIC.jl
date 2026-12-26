@@ -234,3 +234,23 @@ within 64 machine epsilons times the larger of one and the unsigned
 particle sum. This is an instantaneous work identity. It implies no
 exact energy balance for an entire leapfrog step. All 432 new checks
 passed on both CUDA versions as part of 1,524 primitive checks.
+
+## Repeat after the unprimed restart correction
+
+The [repeat at 2514ad4a](../benchmark/measurements/cuda_hybrid_2026_12_26/paired-unprimed-641.txt)
+used the same matched parent and driver. All 36 screens passed. No
+sample reported compilation. The maximum service ratio was 1.029
+rounded up. The largest endpoint discrepancy remained below
+4.55 × 10⁻¹³. Every 512-step run recovered the initial live pool count
+after collection.
+
+| Loading | Before ms/step | After ms/step | Ratio of medians | Median paired ratio | Host bytes/step before → after | Device bytes/step on both |
+|---|---:|---:|---:|---:|---:|---:|
+| 64 CIC | 10.556 | 7.524 | 0.713 | 0.709 | 248,200 → 235,601 | 368 |
+| 64 TSC mixture | 17.378 | 9.297 | 0.535 | 0.540 | 321,700 → 308,967 | 440 |
+| 4096 CIC | 14.161 | 10.202 | 0.720 | 0.725 | 332,547 → 320,194 | 8,336 |
+| 4096 TSC mixture | 19.979 | 12.812 | 0.641 | 0.630 | 422,833 → 410,349 | 9,992 |
+
+On this repeat the median step savings were 28.0–46.5%. Both tables
+compare a candidate with the same matched parent. They do not measure
+the isolated cost of the restart correction.
