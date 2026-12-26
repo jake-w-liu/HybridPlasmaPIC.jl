@@ -421,3 +421,15 @@ the latest device replay's closing bits, conductive losses, and source work.
 The caller supplies subsequent impulses after restart. NVIDIA qualification
 remains due for both work signs, PEC rejection and rollback, exact work
 receipts, and raw/archive continuation.
+
+## Physical test coverage
+
+The [NVIDIA tests](../test/device/cuda_yee_em.jl) passed 173 assertions on
+each of CUDA.jl 6.4.1 and 6.6.0 with Julia 1.13.5 on one RTX PRO 4000
+Blackwell. The tests integrate the shape functions on each trajectory
+interval and use a separate staggered Maxwell update. They check the three
+current stencils, classical and relativistic motion, corrected fine steps,
+PEC contacts, prescribed currents, conductive loss and restart. An
+unsupported velocity batch and a later fine-step drift rejection each
+preserved the published state. Scaling and the wider compatibility matrix
+remain open.

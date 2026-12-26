@@ -1,0 +1,284 @@
+using HybridPlasmaPIC, LinearAlgebra, Test
+using Serialization: serialize
+import CUDA
+
+CUDA.functional() && CUDA.cuFFT.functional() ||
+    error("The Yee electromagnetic suite requires an NVIDIA GPU and cuFFT")
+CUDA.allowscalar(false)
+
+const N, L, C, DT = 8, 4.0, 2.0, 0.125
+const DX = L / N
+const W = [0.125, 0.0625, 0.25, 0.125]
+const X = [0.02, 3.98, 1.23, 2.05]
+const V = ([-0.5, 0.5, 0.4, -0.2], [0.3, -0.2, 0.1, 0.25], [0.125, 0.3, -0.1, -0.125])
+# Keep the native nonrelativistic batch within one velocity exponent.
+const V_NATIVE = (V[1], [0.57, -0.59, 0.61, 0.56], V[3])
+const E0 = (zeros(N), sin.(1:N) ./ 8, cos.(1:N) ./ 16)
+const B0 = (fill(0.125, N), cos.(1:N) ./ 8, sin.(1:N) ./ 16)
+device(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+function population(x, v; q = -1, m = 1, weight = W)
+    ps = ParticleSet{1,Float64}(length(x); q, m)
+    ps.x[1] .= x
+    for d = 1:3
+        ps.v[d] .= v[d]
+    end
+    ps.weight .= weight
+    return ParticleSet{1,Float64}(
+        map(device, ps.x),
+        map(device, ps.v),
+        device(ps.weight),
+        device(ps.id),
+        device(ps.tag),
+        ps.q,
+        ps.m,
+    )
+end
+snapshot(st) = cuda_yee_em_host_snapshot(st)
+diagnose(st) = cuda_yee_em_host_diagnostics(st)
+function periodic(shape, relativistic; velocity = V, options...)
+    return init!(
+        cuda_yee_em_stepper(
+            (N,),
+            (L,),
+            population(X, velocity);
+            c = C,
+            dt = DT,
+            shape,
+            relativistic,
+            E = map(device, E0),
+            B = map(device, B0),
+            background_charge = sum(W) / L,
+            options...,
+        ),
+    )
+end
+
+# Independent cardinal basis on nodes and faces. Split at every chart
+# boundary and integrate each polynomial by two-point Gauss quadrature.
+function basis(shape, x, face)
+    s = x / DX
+    if shape isa CIC && face
+        return Float64.(mod(floor(Int, s), N) .== (0:(N-1)))
+    end
+    center = s - (face ? 0.5 : 0.0)
+    r = abs.(mod.((0:(N-1)) .- center .+ N / 2, N) .- N / 2)
+    (shape isa CIC || shape isa TSC && face) && return max.(0, 1 .- r)
+    if shape isa TSC || face
+        return [a <= 0.5 ? 0.75 - a^2 : max(0, 1.5 - a)^2 / 2 for a in r]
+    end
+    return [a <= 1 ? 2 / 3 - a^2 + a^3 / 2 : max(0, 2 - a)^3 / 6 for a in r]
+end
+function average(shape, x, travel, face)
+    travel == 0 && return basis(shape, x, face)
+    cuts = [0.0, 1.0]
+    for k = -1:(N+1)
+        t = ((k + (shape isa TSC ? 0.5 : 0)) * DX - x) / travel
+        0 < t < 1 && push!(cuts, t)
+    end
+    sort!(cuts)
+    total = zeros(N)
+    for (a, b) in zip(cuts, cuts[2:end]), sign in (-1, 1)
+        t = (a + b) / 2 + sign * (b - a) / (2sqrt(3))
+        total .+= ((b - a) / 2) .* basis(shape, x + t * travel, face)
+    end
+    return total
+end
+density(shape, x) = sum(W) / L .- sum(W[p] / DX .* basis(shape, x[p], false) for p in eachindex(W))
+function kick(shape, relativistic, x, v, E, B)
+    e = [sum(E[d] .* basis(shape, x, d == 1)) for d = 1:3]
+    b = [sum(B[d] .* basis(shape, x, d != 1)) for d = 1:3]
+    gamma(u) = relativistic ? sqrt(1 + sum(abs2, u) / C^2) : 1.0
+    momentum = relativistic ? v ./ sqrt(1 - sum(abs2, v) / C^2) : v
+    minus = momentum - DT / 4 .* e
+    t = -DT / (4gamma(minus)) .* b
+    prime = minus + cross(minus, t)
+    plus = minus + cross(prime, 2 .* t ./ (1 + sum(abs2, t)))
+    final = plus - DT / 4 .* e
+    return final ./ gamma(final)
+end
+forward(a) = (circshift(a, -1) .- a) ./ DX
+backward(a) = (a .- circshift(a, 1)) ./ DX
+magnetic(E, B) = (B[1], B[2] + DT / 2 .* forward(E[3]), B[3] - DT / 2 .* forward(E[2]))
+
+@testset "Periodic trajectories and staggered Maxwell, $shape, relativistic=$rel" for shape in (
+        CIC(),
+        TSC(),
+        PCS(),
+    ),
+    rel in (false, true)
+
+    velocity = rel ? V : V_NATIVE
+    st = periodic(shape, rel; velocity)
+    rho = density(shape, X)
+    prefix = cumsum(rho) .* DX
+    E = (prefix .- sum(prefix) / N, E0[2], E0[3])
+    @test snapshot(st).fields.E[1] ≈ E[1] atol = 2e-15
+    v = [kick(shape, rel, X[p], [u[p] for u in velocity], E, B0) for p in eachindex(X)]
+    travel = [DT * u[1] for u in v]
+    x = mod.(X .+ travel, L)
+    I = ntuple(3) do d
+        sum(-W[p] * DT / DX * v[p][d] .* average(shape, X[p], travel[p], d == 1) for p in eachindex(W))
+    end
+    half = magnetic(E, B0)
+    new = (
+        E[1] - I[1],
+        E[2] - I[2] - C^2 * DT .* backward(half[3]),
+        E[3] - I[3] + C^2 * DT .* backward(half[2]),
+    )
+    B = magnetic(new, half)
+    u = [kick(shape, rel, x[p], v[p], new, B) for p in eachindex(x)]
+    @test step!(st) === st
+    a = snapshot(st)
+    @test only(a.species[1].x) ≈ x atol = 2e-13
+    @test a.fields.rho ≈ density(shape, x) atol = 2e-13
+    for d = 1:3
+        @test a.species[1].v[d] ≈ [r[d] for r in u] atol = 2e-13
+        @test a.last_impulse[d] ≈ I[d] atol = 2e-13
+        @test a.fields.E[d] ≈ new[d] atol = 2e-13
+        @test a.fields.B[d] ≈ B[d] atol = 2e-13
+    end
+    r = diagnose(st)
+    @test r.last_charge_continuity_error < 1e-14
+    @test r.projected_gauss_error < 1e-14
+    @test r.last_field_work_residual + r.last_particle_work_residual == r.last_total_energy_change
+    @test r.last_source_work ≈ DX / 2 * sum(dot(I[d], E[d] + new[d]) for d = 1:3) atol = 1e-14
+end
+
+@testset "Relativistic subcycles, longitudinal correction and restart" begin
+    build() = periodic(PCS(), true; subcycles = 2, current_correction = :longitudinal)
+    st = build()
+    step!(st)
+    a = snapshot(st)
+    @test a.schema == 24
+    r = diagnose(st)
+    @test r.relativistic && r.last_fine_steps == 2 && r.fine_dt == DT / 2
+    @test r.last_corrected_continuity_error < 1e-14
+    @test r.last_max_mean_current_change < 1e-14
+    @test r.last_max_face_correction > 0
+    @test r.last_source_work == r.last_fine_source_work
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 3)
+        step!(st)
+        next = snapshot(st)
+        for (read!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+            target = build()
+            read!(target, path)
+            @test isequal(snapshot(target), a)
+            step!(target)
+            continued = snapshot(target)
+            for d = 1:3
+                @test continued.fields.E[d] ≈ next.fields.E[d] atol = 2e-13
+                @test continued.species[1].v[d] ≈ next.species[1].v[d] atol = 2e-13
+            end
+        end
+        for edit! in
+            (b -> b.raw_longitudinal[1][1] += 0.25, b -> b.previous_position[1][1] += 0.125)
+            bad = deepcopy(a)
+            edit!(bad)
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), next)
+        end
+    end
+end
+
+@testset "Failed Boris admission and late fine drift leave the outer state intact" begin
+    mixed = periodic(CIC(), false)
+    before = snapshot(mixed)
+    @test_throws "Boris half kick needs unavailable native completion" step!(mixed)
+    @test isequal(snapshot(mixed), before)
+
+    # The first fine drift is 7/16 of a cell, the second 9/16.
+    function accelerated(n)
+        ps = population([0.5], (1.5, 0, 0); q = 1, weight = 0.0)
+        init!(
+            cuda_yee_em_stepper((N,), (L,), ps; dt = n * DT, subcycles = n, mean_electric_x = 4.0),
+        )
+    end
+    first = accelerated(1)
+    step!(first)
+    @test snapshot(first).species[1].x[1] == [0.5 + DX * 7 / 16]
+    failing = accelerated(2)
+    seed = snapshot(failing)
+    @test_throws "drift and trajectory impulse rejected category 4" step!(failing)
+    @test isequal(snapshot(failing), seed)
+end
+
+function cavity()
+    charged = population([1 / 32], (-0.5, 0.25, -0.125); weight = 0.25)
+    neutral = population([0.0, L - DT], ([-1.0, 1.0], 0, 0); q = 0, m = 2, weight = 0.25)
+    return cuda_yee_pec_em_stepper((N,), (L,), [charged, neutral]; dt = DT)
+end
+
+@testset "PEC charge at a round trip, immediate and terminal contacts" begin
+    st = cavity()
+    step!(st)
+    a, r = snapshot(st), diagnose(st)
+    @test r.contacts == (2, 1)
+    @test r.wall_impulse == (-1.25, 1.0)
+    @test r.wall_work == 0
+    @test r.continuity_residual == r.gauss_residual == 0
+    @test only(a.species[1].x) == [1 / 32]
+    @test only(a.species[2].x) == [DT, L]
+    @test a.species[2].v[1] == [1.0, -1.0]
+    @test all(iszero, a.last_impulse[1])
+    # Each transverse impulse sees mean fraction 1/32 of the first cell.
+    for (d, speed) in ((2, 0.25), (3, -0.125))
+        current = -DT * speed * 0.25 / DX
+        @test a.last_impulse[d][1:2] == current .* [31 / 32, 1 / 32]
+        @test a.fields.E[d][1] == a.fields.E[d][end] == 0
+    end
+    @test r.left_plate_charge + r.right_plate_charge == 0.25
+    mktempdir() do dir
+        raw = joinpath(dir, "raw")
+        save_checkpoint(raw, st)
+        restored = cavity()
+        load_checkpoint!(restored, raw)
+        @test isequal(snapshot(restored), a)
+        step!(restored)
+        step!(st)
+        @test isequal(snapshot(restored), snapshot(st))
+        bad = merge(a, (ledger = merge(a.ledger, (contacts = (1, 1),)),))
+        serialize(raw, bad)
+        @test_throws ArgumentError load_checkpoint!(st, raw)
+        @test isequal(snapshot(restored), snapshot(st))
+    end
+end
+
+@testset "PEC layer, prescribed current and exact device ledger" begin
+    layer = (cells = ((2, 2),), peak_rate = ((1.0, 2.0),), profile = :quadratic)
+    build() = cuda_yee_em_stepper(
+        (N,),
+        (L,);
+        dt = DT,
+        boundaries = (:pec,),
+        conductive_layer = layer,
+        prescribed_current = true,
+    )
+    st = build()
+    j = zeros(N + 1)
+    j[2] = 0.25
+    source = (device(j), device(-j))
+    step_maxwell!(st, DT; current_impulse = source)
+    r = diagnose(st).conductive_layer
+    @test r.last_source_work == -DX * 0.25^2
+    @test r.last_loss > 0
+    @test r.current_energy + r.total_loss + r.total_source_work - r.initial_energy ==
+          r.total_vacuum_defect
+    a = snapshot(st)
+    j[1] = 1.0
+    @test_throws ArgumentError step!(st; current_impulse = (device(j), device(-j)))
+    @test isequal(snapshot(st), a)
+    mktempdir() do dir
+        archive = joinpath(dir, "archive")
+        archive_run(archive, st; rng_seed = 1)
+        other = build()
+        load_archive!(other, archive)
+        @test isequal(snapshot(other), a)
+        step!(other)
+        step!(st)
+        @test isequal(snapshot(other), snapshot(st))
+    end
+end
