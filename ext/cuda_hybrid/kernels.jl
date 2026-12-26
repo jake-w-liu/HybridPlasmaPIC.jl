@@ -378,10 +378,13 @@ end
 
 _ch_pressure_law(closure::_CH.IsothermalElectrons{Float64}) = closure.Te
 
-function _ch_pressure_law(closure::_CH.PolytropicElectrons{Float64})
-    _ch_zero(closure.pe0) && return _CHQuadraticPressure(closure.pe0, 1.0, Int32(0))
-    amplitude, amplitude_power = _ch_pressure_fraction(closure.pe0)
-    reference, reference_power = _ch_pressure_fraction(closure.n0)
+_ch_pressure_law(closure::_CH.PolytropicElectrons{Float64}) =
+    _ch_quadratic_law(closure.pe0, closure.n0)
+
+function _ch_quadratic_law(pe0, n0)
+    _ch_zero(pe0) && return _CHQuadraticPressure(pe0, 1.0, Int32(0))
+    amplitude, amplitude_power = _ch_pressure_fraction(pe0)
+    reference, reference_power = _ch_pressure_fraction(n0)
     return _CHQuadraticPressure(amplitude, reference, amplitude_power - Int32(2) * reference_power)
 end
 
@@ -393,7 +396,15 @@ end
     return value, _ch_supported(value) && !_CH._deposition_product_lost(Te, n, value)
 end
 
-@inline function _ch_pressure_result(law::_CHQuadraticPressure, n, ops)
+# The intermediate ratio can overflow or underflow Float32 while the
+# resulting pressure is normal. Round only the final physical value.
+@inline function _ch_pressure_result(law::_CHQuadraticPressure, n::Float32, ops)
+    wide, valid = _ch_pressure_result(law, Float64(n), ops)
+    value = Float32(wide)
+    return value, valid && _ch_supported(value) && (_ch_zero(wide) || !_ch_zero(value))
+end
+
+@inline function _ch_pressure_result(law::_CHQuadraticPressure, n::Float64, ops)
     _ch_zero(law.amplitude) && return law.amplitude, true
     density, density_power = _ch_pressure_fraction(n)
     reference = law.reference

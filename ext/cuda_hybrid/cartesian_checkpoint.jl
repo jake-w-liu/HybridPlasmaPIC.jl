@@ -26,7 +26,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     _ch_keys(s, _CH_SNAPSHOT_KEYS)
     c = st.configuration
     s.integrator === :cuda_hybrid_cartesian &&
-        s.schema === 1 &&
+        s.schema === _cx_schema(c) &&
         s.policy === _CH_POLICY &&
         typeof(s.configuration) === typeof(c) &&
         isequal(s.configuration, c) &&
@@ -97,7 +97,7 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
         metadata = _cx_metadata(st)
         saved = (
             integrator = :cuda_hybrid_cartesian,
-            schema = 1,
+            schema = _cx_schema(st.configuration),
             policy = _CH_POLICY,
             configuration = st.configuration,
             metadata = metadata,

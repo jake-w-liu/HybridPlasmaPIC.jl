@@ -34,12 +34,12 @@ function population(n::NTuple{D}, L::NTuple{D,T}, k, count) where {D,T}
     return ps
 end
 
-function cartesian_case(n, T, shape; NB = 1)
+function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 / 16)))
     D = length(n)
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
     hosts = [population(n, L, k, count) for (k, count) in enumerate((2prod(n), prod(n) + 1, 0))]
     g = FourierGrid(n, L)
-    model = HybridModel(IsothermalElectrons(T(1 / 16)))
+    model = HybridModel(closure)
     serial = HybridStepper(g, model, shape, 0)
     B = ntuple(3) do c
         axis = mod1(c + 1, D)
@@ -86,6 +86,19 @@ function cartesian_case(n, T, shape; NB = 1)
     @test collect(values(report.energy)) ≈ collect(values(expected)) atol = atol rtol = atol
     @test report.divergence_max <= atol
     saved = cuda_hybrid_host_snapshot(st)
+    if closure isa PolytropicElectrons
+        @test saved.schema === 2
+        @test saved.configuration.pressure.gamma === T(2)
+        exact = sum(Rational{BigInt}, saved.fields.pe) * prod(Rational{BigInt}, g.dx)
+        @test report.represented_electron_internal_exact == exact
+        @test report.represented_electron_internal === T(exact)
+        for (p, density) in zip(saved.fields.pe, saved.fields.n)
+            expected = T(BigFloat(closure.pe0) * (BigFloat(density) / closure.n0)^2)
+            @test abs(p - expected) <= 3eps(expected)
+        end
+    else
+        @test saved.schema === 1
+    end
     @test step!(st; dt = 0) === st
     @test_throws ArgumentError step!(st; dt = -dt)
     @test isequal(saved, cuda_hybrid_host_snapshot(st))
@@ -101,6 +114,21 @@ function cartesian_case(n, T, shape; NB = 1)
             restore!(fresh, path)
             @test isequal(saved, cuda_hybrid_host_snapshot(fresh))
             compare(step!(fresh))
+        end
+        if closure isa PolytropicElectrons
+            pressure = saved.configuration.pressure
+            changed = (; pressure..., n0 = nextfloat(pressure.n0))
+            configuration = (; saved.configuration..., pressure = changed)
+            for bad in ((; saved..., configuration), (; saved..., schema = 1))
+                serialize(raw, bad)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
+            bad = deepcopy(saved)
+            bad.fields.pe[begin] = nextfloat(bad.fields.pe[begin])
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
         end
         wrong = deepcopy(saved)
         wrong.fields.E[3][end] += one(T)
@@ -122,6 +150,48 @@ end
     ((5, 4), Float32, CIC()),
 )
     cartesian_case(n, T, shape; NB = shape isa PCS ? 2 : 1)
+end
+
+@testset "Cartesian quadratic pressure $n $T $shape" for (n, T, shape) in (
+    ((8,), Float32, TSC()),
+    ((5, 4), Float32, PCS()),
+    ((5, 4, 3), Float64, CIC()),
+    ((4, 3, 2), Float32, TSC()),
+    ((9,), Float64, PCS()),
+    ((5, 4), Float64, NGP()),
+)
+    closure = PolytropicElectrons(T(3 / 32), T(5 / 4), T(2))
+    cartesian_case(n, T, shape; NB = 2, closure)
+end
+
+@testset "Pressure range and rollback $T" for T in (Float32, Float64)
+    n, L = (4, 2), (T(4), T(2))
+    ps = ParticleSet{2,T}(8)
+    ps.weight .= one(T)
+    for (j, I) in enumerate(CartesianIndices(n)), d = 1:2
+        ps.x[d][j] = I[d] - 1
+    end
+    function make(pe0, n0, γ = T(2))
+        model = HybridModel(PolytropicElectrons(pe0, n0, γ))
+        return cuda_hybrid_stepper(n, L, model, resident(ps); dt = T(1 / 16), shape = CIC())
+    end
+    @test_throws ArgumentError make(one(T), one(T), nextfloat(T(2)))
+    shift = T === Float32 ? 80 : 600
+    for sign in (-1, 1)
+        # Squaring the ratio first loses range in the working precision.
+        scale = ldexp(one(T), sign * shift)
+        st = init!(make(scale, scale))
+        s = cuda_hybrid_host_snapshot(st)
+        @test all(==(inv(scale)), s.fields.pe)
+        @test all(iszero, s.fields.gradp[1])
+        @test_throws ArgumentError init!(make(one(T), scale))
+    end
+    st = init!(make(floatmin(T), one(T)))
+    before = cuda_hybrid_host_snapshot(st)
+    fill!(st.species[1].weight, T(1 / 2))
+    @test_throws ArgumentError step!(st)
+    fill!(st.species[1].weight, one(T))
+    @test isequal(before, cuda_hybrid_host_snapshot(st))
 end
 
 @testset "A single Fourier mode per curl component $T" for T in (Float32, Float64)

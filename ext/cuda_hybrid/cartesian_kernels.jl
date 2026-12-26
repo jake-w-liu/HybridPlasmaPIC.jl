@@ -1,6 +1,7 @@
 # Tensor-product particle coupling. Use the same chart for scatter and gather,
 # including ties at half nodes and multiple visits on a two-cell periodic axis.
 @inline _ch_bits(x::Float32) = reinterpret(UInt32, x) & 0x7fffffff
+@inline _ch_zero(x::Float32) = _ch_bits(x) == 0
 @inline _ch_supported(x::Float32) = _ch_bits(x) == 0 || 0x00800000 <= _ch_bits(x) < 0x7f800000
 
 @inline _cx_weights(::_CH.NGP, s, a, r) = (a + Int(r >= oftype(r, 0.5)), (one(s),))

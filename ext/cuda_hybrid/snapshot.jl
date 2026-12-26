@@ -193,11 +193,11 @@ function _CH.cuda_hybrid_host_diagnostics(
     cgl === nothing || return merge(result, _chg_host_diagnostics(s))
     thermal === nothing || return merge(result, _cht_host_energy(s))
     pressure === nothing && return result
-    represented = _CH._exact_rational(g.dx[1]) * _CH._exact_float_sum(s.fields.pe)
+    represented = prod(_CH._exact_rational, g.dx) * _CH._exact_float_sum(s.fields.pe)
     return merge(
         result,
         (
-            represented_electron_internal = _CH._from_exact(Float64, represented),
+            represented_electron_internal = _CH._from_exact(T, represented),
             represented_electron_internal_exact = represented,
         ),
     )

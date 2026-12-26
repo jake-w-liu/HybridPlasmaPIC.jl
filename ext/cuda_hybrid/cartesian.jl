@@ -3,7 +3,10 @@
 const _CXReal = Union{Float32,Float64}
 const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
 const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
-const _CXModel32 = _CH.HybridModel{_CH.IsothermalElectrons{Float32}}
+const _CXModel32 = Union{
+    _CH.HybridModel{_CH.IsothermalElectrons{Float32}},
+    _CH.HybridModel{_CH.PolytropicElectrons{Float32}},
+}
 
 mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     const g::G
@@ -73,6 +76,31 @@ function _cx_normal(x, name)
     _ch_supported(x) && x > 0 || throw(ArgumentError("CUDA hybrid $name must be positive normal"))
     return x
 end
+
+function _cx_closure(T, closure::_CH.IsothermalElectrons{<:_CXReal})
+    Te = T(closure.Te)
+    iszero(closure.Te) || _cx_normal(Te, "temperature")
+    return (; Te)
+end
+
+function _cx_closure(T, closure::_CH.PolytropicElectrons{<:_CXReal})
+    closure.γ == 2 || throw(ArgumentError("Cartesian CUDA hybrid requires represented gamma = 2"))
+    pe0 = T(closure.pe0)
+    iszero(closure.pe0) || _cx_normal(pe0, "reference pressure")
+    n0 = _cx_normal(T(closure.n0), "reference density")
+    return (pressure = (; policy = _CH_QUADRATIC_PRESSURE_POLICY, pe0, n0, gamma = T(2)),)
+end
+
+_cx_closure(T, closure) =
+    throw(ArgumentError("Cartesian CUDA hybrid requires isothermal or quadratic electrons"))
+
+function _cx_law(c)
+    haskey(c, :Te) && return c.Te
+    p = c.pressure
+    return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
+end
+
+_cx_schema(c) = haskey(c, :pressure) ? 2 : 1
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))
@@ -191,15 +219,13 @@ function _cx_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds the particle chart index domain"))
     shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
-    model.closure isa _CH.IsothermalElectrons{<:_CXReal} &&
-        iszero(model.η) &&
+    iszero(model.η) &&
         iszero(model.ηH) &&
         iszero(model.de2) &&
         pe === nothing &&
         heat_operator === nothing ||
-        throw(ArgumentError("Cartesian CUDA hybrid requires ideal isothermal electrons"))
-    Te = T(model.closure.Te)
-    iszero(model.closure.Te) || _cx_normal(Te, "temperature")
+        throw(ArgumentError("Cartesian CUDA hybrid requires ideal Ohm without live pressure"))
+    closure = _cx_closure(T, model.closure)
     floor = _cx_normal(T(model.nfloor), "density floor")
     1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
     h = _cx_interval(T, dt, Int(NB))
@@ -236,7 +262,7 @@ function _cx_stepper(
         dx = m.dx,
         dt = h,
         NB = Int(NB),
-        Te,
+        closure...,
         nfloor = floor,
         shape = nameof(typeof(shape)),
         scalars = Tuple((ps.q, ps.m) for ps in rows),
@@ -432,7 +458,7 @@ function _cx_pressure!(st, f, n)
         f.pe,
         f.ninv,
         n,
-        st.configuration.Te,
+        _cx_law(st.configuration),
         st.configuration.nfloor,
     )
     _cx_spectral!(st, f.gradp, (f.pe,))

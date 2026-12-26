@@ -3,7 +3,7 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal, ideal path uses three velocity components and Float32 or
+ideal isothermal and quadratic paths use three velocity components and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md),
@@ -14,10 +14,19 @@ number and velocity moments by the full Cartesian cell volume. Sum
 with the ion charges to obtain density n and flux n u. The model uses
 
 ```text
-p = Te n                  J = curl B
+p = Te n  or  p = p₀ (n/n₀)²       J = curl B
 E = -u × B + (J × B - grad p) / n
 dB/dt = -curl E           dv/dt = (q/m) (E + v × B)
 ```
+
+For the second law pass `PolytropicElectrons(pe0, n0, T(2))`.
+The exponent must be exactly two. The solver carries the reference
+pressure and density in the grid precision and uses the same scaled
+mantissas and ratio correction as the D1 quadratic kernel. For Float32
+it evaluates the scaled product in Float64 before rounding the result.
+A nonzero pressure outside the supported normal range rejects the step.
+The reported represented internal energy uses the exact product of all
+cell widths and the sum of the stored pressures.
 
 Every active derivative uses the spectral odd symbol, including zero
 on an even Nyquist plane. An inactive derivative vanishes. The curl
@@ -77,8 +86,9 @@ candidate. There is no CPU particle or field solve during a step.
 
 ## Restart and numerical checks
 
-Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1.
-They bind geometry, species parameters and order, shape, temperature,
+Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1 for
+isothermal electrons and 2 for quadratic electrons. They bind geometry,
+species parameters and order, shape, closure and its coefficients,
 density floor, default interval, subcycle count, previous interval
 and velocity phase. On restore the device rebuilds the pressure,
 reciprocal density, derivatives, current and electric field from the
@@ -90,6 +100,14 @@ previous orbit are not reconstructed.
 
 The [trajectory suite](../test/device/cuda_cartesian.jl) compares
 two unequal steps and continuation with a serial Fourier solver.
+The six quadratic cases include both precisions in D1, D2 and D3.
+The independent pressure check evaluates the density law in BigFloat at
+each node. The range tests set p₀ = n₀ = 2^±80 in Float32 or 2^±600 in
+Float64 at n = 1. The exact pressure is 1/n₀ even where an unscaled
+square would overflow or round to zero. Negative controls include a
+one-ulp change in saved pressure, a changed reference density and a
+wrong schema. The quadratic cases and range tests passed 723 assertions
+on each of CUDA.jl 6.4.1 and 6.6.0.
 The absolute component limits are 2 × 10⁻¹⁰ for Float64 and 64
 machine epsilons for Float32. A separate single-mode test checks
 all curl signs and Hall terms. [Spline tests](../test/device/cuda_primitives.jl)
