@@ -324,20 +324,7 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         floor, controls, closure, _pencil_shape_tag(shape), controller, walls
     end
     floor, controls, controller, walls = config[1], config[2], config[5], config[6]
-    init_options = (
-        rtol = HybridPlasmaPIC._from_exact(T, controls.rtol),
-        atol = HybridPlasmaPIC._from_exact(T, controls.atol),
-        work_rtol = HybridPlasmaPIC._from_exact(T, controls.work_rtol),
-        work_atol = HybridPlasmaPIC._from_exact(T, controls.work_atol),
-    )
-    settings = (
-        init_options.rtol,
-        init_options.atol,
-        init_options.work_rtol,
-        init_options.work_atol,
-        HybridPlasmaPIC._from_exact(T, controls.state_rtol),
-        HybridPlasmaPIC._from_exact(T, controls.state_atol),
-    )
+    settings = map(value -> HybridPlasmaPIC._from_exact(T, value), values(controls))
     layout = _mixed_pencil_particle_layout(op)
     particles = _mixed_pencil_migrate_particles(op, species, layout)
     reservoir = _mixed_pencil_reservoir_configuration(
@@ -389,7 +376,16 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
         end
         return owned, pe
     end
-    HybridPlasmaPIC.project_mixed_field!(B_owned, B, op, work.projection; init_options...)
+    admitted = _mixed_pencil_projection_controls(B_owned, (B,), op, work.projection, settings)
+    _mixed_pencil_project_field!(
+        nothing,
+        B_owned,
+        B,
+        op,
+        work.projection,
+        admitted;
+        check_state = true,
+    )
     fields = _mixed_pencil_pic_fields(B_owned, moments, physics, op, work, pe_owned)
     totals = _mixed_pencil_pic_totals(particles, op)
     return HybridPlasmaPIC._mpi_collective_stage(

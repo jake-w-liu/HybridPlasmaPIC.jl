@@ -218,18 +218,23 @@ end
 
 @testset "Replay includes the impulse from newborns that leave in the same step" begin
     # Even the last newborn travels at least 50 * 7/64, more than twice the box length.
-    pulse = (times = (0, 1 // 64), multipliers = (8,))
+    pulse = (times = (0, 1 // 64, 1 // 8, 9 // 64), multipliers = (8, 0, 8))
+    ions = bounded_plasma(BOX)
+    for ps in ions, v in ps.v
+        fill!(v, 0)
+    end
     sim = free(
         CASES.reflecting;
+        ions,
         source_flux_profiles = ((pulse, nothing), (nothing, nothing)),
-        max_births = typemax(Int),
+        max_births = 9, # The first pulse reserves 8 markers and the second 9.
         max_particles = typemax(Int),
         max_draws = typemax(Int),
     )
     step!(sim, 1 / 8)
     report = mixed_hall_pic_state(sim).report
-    @test report.ion_wall[2].contacts >= report.born[1].count > 0
-    @test report.exits[1].count >= report.born[1].count
+    @test report.ion_wall[2].contacts == report.born[1].count > 0
+    @test report.exits[1].count == report.born[1].count
     # Cancel the wall impulse and compensate in the kick to preserve the total momentum.
     function cancel_wall(record)
         impulse = record.phase.report.ion_wall[2].normal_impulse
@@ -237,6 +242,17 @@ end
         return put(p -> p - impulse, :phase, :report, :kick_momentum, 1)(changed)
     end
     check_manifest(sim, "wall contact receipt has invalid impulse" => cancel_wall)
+    step!(sim, 1 / 8)
+    step!(sim, 1 / 8)
+    # Both pulses are now in the past. They cannot fit into a single earlier step, and
+    # the exact clock cannot move by one subnormal tick when every half step is normal.
+    tick = Q(nextfloat(0.0))
+    check_manifest(
+        sim,
+        "earlier birth count exceeds" => put(lower, :phase, :step),
+        "differs from its represented clock" =>
+            put(x -> x + tick, :phase, :reservoir_phase, :elapsed),
+    )
 end
 
 const ENOUGH = needs(history(CASES.absorbing)[1:1])

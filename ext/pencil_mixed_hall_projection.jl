@@ -332,7 +332,8 @@ function _mixed_pencil_project_candidate!(
     closed = _mixed_pencil_observe!(compared, w.candidate, op, w, max(sizes[5], sizes[6]))
     rows = _mixed_pencil_constraint_maxima(w.candidate[1], w.divergence, w.current, op)
     source = max(inputs..., sizes[1], sizes[2], sizes[3])
-    return (; equations, rows, source), closed
+    magnitude = max(sizes[4], sizes[5], sizes[6])
+    return (; equations, rows, source, magnitude), closed
 end
 
 # Exact owned sums followed by maxima, reduced together. The last seven maxima belong to
@@ -404,7 +405,7 @@ function HybridPlasmaPIC.project_mixed_field!(
 end
 
 # Project an admitted field. A deferred failure of its preparation stops every rank here.
-function _mixed_pencil_project_field!(failure, out, B, op, w, controls)
+function _mixed_pencil_project_field!(failure, out, B, op, w, controls; check_state = false)
     owned, observed = _mixed_pencil_project_candidate!(failure, B, op, w)
     totals = _mixed_pencil_projection_sum(observed, owned, op, Val(4), Val(12)) do
         old, new, removed = map(parent, B), map(parent, w.candidate), map(parent, w.correction)
@@ -444,6 +445,23 @@ function _mixed_pencil_project_field!(failure, out, B, op, w, controls)
             report,
         ),
     )
+    if check_state
+        # A published endpoint is the input to the next step and to checkpoint validation.
+        # Their gate uses the stored field magnitude, which can be smaller than the source.
+        state = _mixed_pencil_constraint_report(
+            (maxima[5], maxima[6], maxima[7]),
+            op,
+            controls.state_rtol,
+            controls.state_atol,
+            owned.magnitude,
+        )
+        state.passed || throw(
+            HybridPlasmaPIC.MixedHallProjectionError(
+                "distributed projected B state constraint gate",
+                state,
+            ),
+        )
+    end
     result = merge(report, (; correction = w.correction))
     _mixed_pencil_publish!(out, w.candidate, 3)
     return result

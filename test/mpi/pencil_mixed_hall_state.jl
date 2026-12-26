@@ -80,6 +80,7 @@ store(sim) = in_directory(directory -> save_mpi_checkpoint(directory, sim))
         warm("tolerance disappears"; max_levels = 1, pressure_atol = big"1e-400"),
         warm("must be strictly positive"; pressure = zeros(n)),
         "complete ion density at least nfloor" => () -> build(ideal(; nfloor = 100)),
+        "projected B state constraint" => () -> build(; state_rtol = 1e-30),
     )
 end
 
@@ -276,6 +277,9 @@ end
             "SAT work on a disabled face" =>
                 field(raise, :faces, :ideal_sat_work, 2) ∘
                 field(lower, :faces, :sat_rounding_work, 2),
+            "SAT work exceeds its target bound" =>
+                field(raise, :faces, :ideal_sat_work, 1) ∘
+                field(lower, :faces, :sat_rounding_work, 1),
             "positive exact electron energies" => heat(-, :energy_before),
             "electron energy change differs" => heat(raise, :energy_after),
             "thermal ledger does not balance" => heat(raise, :ledger, :pressure_work),
@@ -324,6 +328,12 @@ end
     check_manifest(
         advance!(advance!(complete())),
         "boundary heat time differs from its clock" => phase(double, :time),
+        "boundary heat time differs from its clock" => phase(nextfloat, :time),
+    )
+    # At 1/16 even the next lower clock cannot reach this time by adding the shortest step.
+    check_manifest(
+        advance!(advance!(plain())),
+        "last duration cannot reach its clock" => field(_ -> 2floatmin(), :dt),
     )
     # Without a finite bath the controller compares two grids. The field gate
     # here is absolute and the pressure gate scales with a stored magnitude.
@@ -332,6 +342,11 @@ end
         advance!(divided(PLANE, WARM; controls...)),
         "gates are inconsistent" => field(raise, :controller, :tolerance),
         "gates are inconsistent" => field(x -> x + 1 // 3, :controller, :pressure_tolerance),
+        "gates are inconsistent" => field(x -> one(x) / 3000, :controller, :error),
+        "gates are inconsistent" => field(x -> one(x) / 3000, :controller, :pressure_error),
+        "gates are inconsistent" =>
+            field(zero, :controller, :pressure_tolerance) ∘
+            field(zero, :controller, :pressure_error),
     )
     # This wall only takes heat, so none can have entered through it.
     outward = (; outward_flux = (intercept = 0.01, slope = 0.5))

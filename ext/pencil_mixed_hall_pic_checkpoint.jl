@@ -379,6 +379,21 @@ function _mixed_pic_checkpoint_heat_phase(record, reservoir_phase)
     return phase
 end
 
+# Heat and injection add each represented macro step exactly. Every accepted duration
+# has a normal half step, so it is at least twice floatmin and a multiple of two grid ticks.
+function _mixed_pic_checkpoint_elapsed_matches(elapsed, time::T, step, h) where {T}
+    exact = HybridPlasmaPIC._exact_rational
+    prior = elapsed - exact(h)
+    limit = HybridPlasmaPIC._step_time_denominator(T) ÷ 2
+    HybridPlasmaPIC._step_time_on_grid(prior, limit) &&
+        prior >= (step - 1) * exact(2floatmin(T)) &&
+        HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step) || return false
+    # On step two the opening clock equals the first represented duration exactly.
+    step == 2 || return true
+    opening = HybridPlasmaPIC._from_exact(T, prior)
+    return isfinite(opening) && exact(opening) == prior && opening < time && opening + h == time
+end
+
 function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
     exact = HybridPlasmaPIC._exact_rational
     elapsed, duration = heat.elapsed, exact(h)
@@ -386,7 +401,7 @@ function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first heat duration differs from its clock"))
     else
-        elapsed > duration && HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step) ||
+        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, h) ||
             throw(ArgumentError("mixed Hall checkpoint boundary heat time differs from its clock"))
     end
     return elapsed - duration
@@ -432,16 +447,23 @@ function _mixed_pic_checkpoint_controller(record, controller, h, thermal)
     HybridPlasmaPIC._open_hall_finite_scalars(gates)
     error, tolerance, pressure_error, pressure_tolerance = gates
     grid_tolerance = HybridPlasmaPIC._open_hall_grid_tolerance
+    # The exact difference of two grid values lies on their common binary lattice.
+    limit = HybridPlasmaPIC._step_time_denominator(typeof(h))
+    absolute = HybridPlasmaPIC._exact_rational(controller.pressure_atol)
     valid_pressure = if thermal === nothing
         iszero(pressure_error) && iszero(pressure_tolerance)
-    elseif _mixed_pencil_finite_bath(thermal.bath_faces) && controller.pressure_rtol > 0
+    elseif _mixed_pencil_finite_bath(thermal.bath_faces)
         # A finite bath can set the worst error. Its positive pressure scale
         # uses an exact energy divided by heat capacity and need not fit on the grid.
-        pressure_tolerance > HybridPlasmaPIC._exact_rational(controller.pressure_atol)
+        iszero(controller.pressure_rtol) ? pressure_tolerance == absolute :
+        pressure_tolerance > absolute
     else
-        grid_tolerance(pressure_tolerance, controller.pressure_rtol, controller.pressure_atol)
+        (iszero(controller.pressure_rtol) || pressure_tolerance > absolute) &&
+            HybridPlasmaPIC._step_time_on_grid(pressure_error, limit) &&
+            grid_tolerance(pressure_tolerance, controller.pressure_rtol, controller.pressure_atol)
     end
     0 <= error <= tolerance &&
+        HybridPlasmaPIC._step_time_on_grid(error, limit) &&
         grid_tolerance(tolerance, controller.field_rtol, controller.field_atol) &&
         0 <= pressure_error <= pressure_tolerance &&
         valid_pressure ||
@@ -462,6 +484,9 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     if step == 1 && heat_phase === nothing && sim.reservoir === nothing
         h == time ||
             throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
+    elseif step > 1
+        HybridPlasmaPIC._step_clock_interval(time, step, h) ||
+            throw(ArgumentError("mixed Hall checkpoint last duration cannot reach its clock"))
     end
     count =
         sim.controller === nothing ? 1 :
@@ -490,12 +515,22 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
         sum(faces.assembly_work) == ledger.assembly_work &&
         map(-, faces.sat_work, faces.ideal_sat_work) == faces.sat_rounding_work ||
         throw(ArgumentError("mixed Hall checkpoint magnetic face work differs from its ledger"))
-    for side in eachindex(sim.work.sat.speeds)
-        if iszero(sim.work.sat.speeds[side])
+    exact = HybridPlasmaPIC._exact_rational
+    area = prod(exact, Base.tail(sim.op.dx)) * sim.op.transverse_count
+    for (side, speed) in enumerate(sim.work.sat.speeds)
+        if iszero(speed)
             all(
                 iszero,
                 (faces.ideal_sat_work[side], faces.sat_work[side], faces.assembly_work[side]),
             ) || throw(ArgumentError("mixed Hall checkpoint reports SAT work on a disabled face"))
+        else
+            # At every node and stage, b⋅(target - b) ≤ |target|²/4. The positive RK
+            # weights sum to h, including when the controller subdivides the step.
+            square = sum(abs2, map(exact, sim.work.sat.targets[side]))
+            bound = exact(h) * area * exact(speed) * square / 4
+            faces.ideal_sat_work[side] <= bound &&
+                (!iszero(square) || faces.sat_work[side] <= 0) ||
+                throw(ArgumentError("mixed Hall checkpoint SAT work exceeds its target bound"))
         end
     end
     staged = merge(data, (field = ledger,))
@@ -504,7 +539,6 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
         sim.controller === nothing ? h :
         first(HybridPlasmaPIC._open_hall_pair_duration(h, data.controller.level))
     if thermal_work.thermostat !== nothing
-        exact = HybridPlasmaPIC._exact_rational
         rate = thermal_work.thermostat.configuration.rate
         maximum_rate = rate isa Real ? rate : maximum(rate)
         exact(interval) * exact(maximum_rate) < 1 ||
@@ -694,8 +728,7 @@ function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, specie
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
     else
-        matches = HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step)
-        elapsed > duration && matches || throw(
+        _mixed_pic_checkpoint_elapsed_matches(elapsed, time, step, h) || throw(
             ArgumentError(
                 "mixed Hall checkpoint reservoir duration differs from its represented clock",
             ),
@@ -705,7 +738,7 @@ function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, specie
         throw(ArgumentError("mixed Hall checkpoint needs one birth receipt per species and face"))
     births =
         HybridPlasmaPIC._OpenHallExchange[_mixed_pic_checkpoint_exchange(row) for row in data.born]
-    total = BigInt(0)
+    total = earlier = BigInt(0)
     for (s, (q, m)) in enumerate(species), face = 1:2
         slot = 2 * (s - 1) + face
         closing_count = _mixed_pencil_reservoir_cumulative(config, slot, elapsed)
@@ -721,7 +754,10 @@ function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, specie
             ArgumentError("mixed Hall checkpoint birth receipt differs from its elapsed face flux"),
         )
         total += count
+        earlier += previous
     end
+    earlier <= BigInt(step - 1) * config.max_births ||
+        throw(ArgumentError("mixed Hall earlier birth count exceeds the per-step limit"))
     data.reservoir_draws isa BigInt &&
         0 <= data.reservoir_draws <= config.max_draws &&
         total <= config.max_births &&

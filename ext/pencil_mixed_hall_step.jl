@@ -610,7 +610,8 @@ function _mixed_pencil_advance!(
         work.predicted,
         op,
         work.projection,
-        controls,
+        controls;
+        check_state = true,
     )
     thermal =
         _mixed_pencil_thermal_receipt(work.thermal, pe, pstage, physics, powers, h, op, opening)
