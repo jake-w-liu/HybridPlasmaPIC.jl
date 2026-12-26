@@ -43,6 +43,16 @@ const _COUPLED_CASES = (
     line_ngp = (; _LINE..., shape = NGP(), relativistic = false),
 )
 
+# Keep the original seven cases and their default selection. The additional
+# runs change just the field iteration and carry distinct metric names.
+const _COUPLED_ICN = (;
+    (
+        Symbol(:icn_, name) => (; case..., pair = :projected_euler_heun_icn_v1) for
+        (name, case) in pairs(_COUPLED_CASES) if !(case.shape isa NGP)
+    )...
+)
+const _COUPLED_PROFILES = merge(_COUPLED_CASES, _COUPLED_ICN)
+
 _spline(::CIC) = r -> max(0, 1 - r)
 _spline(::TSC) = r -> r <= 1 / 2 ? 3 / 4 - r^2 : max(0, 3 / 2 - r)^2 / 2
 _spline(::PCS) = r -> r <= 1 ? 2 / 3 - r^2 + r^3 / 2 : max(0, 2 - r)^3 / 6
@@ -73,7 +83,7 @@ _coupled_fields(st) = st isa PlanarNGPEMPICStepper ? st.inner : st
 function _coupled_model(case, duration; tolerance = 1.0, h_min = 2.0^-30, h_max = 1 / 4)
     (; n, L, shape, relativistic) = case
     control = (
-        pair = :projected_euler_heun_v1,
+        pair = get(case, :pair, :projected_euler_heun_v1),
         metric = :component_max_v1,
         domain = _domain(shape),
         atol = (x = tolerance, v = tolerance, E = tolerance, B = tolerance, clock = 1e-12),
@@ -144,7 +154,7 @@ _limit_row(name, measured, expected, limit) =
 # The error at the end for each step and each tolerance.
 function _sweep_rows(name, setting)
     (; duration, steps, tolerances, reference_steps) = setting
-    case, limits = _COUPLED_CASES[name], _COUPLED_LIMITS
+    case, limits = _COUPLED_PROFILES[name], _COUPLED_LIMITS
     st, species = _coupled_model(case, duration)
     (; n, L, relativistic) = case
     plasma = _periodic_plasma(species, n, L, _spline(case.shape); relativistic)
@@ -183,7 +193,7 @@ end
 # The accepted intervals of one run, each compared with the continuous motion from its own start.
 function _interval_rows(name, setting)
     (; duration, observed) = setting
-    case, limits = _COUPLED_CASES[name], _COUPLED_LIMITS
+    case, limits = _COUPLED_PROFILES[name], _COUPLED_LIMITS
     st, species = _coupled_model(case, duration; tolerance = observed)
     (; n, L, relativistic) = case
     plasma = _periodic_plasma(species, n, L, _spline(case.shape); relativistic)
@@ -239,7 +249,7 @@ end
 # Each restore writes a separate file. A missing continuation fails the read in the parent.
 function _continue_saved(name, directory, duration)
     for kind in ("raw", "archive")
-        st, species = _coupled_model(_COUPLED_CASES[name], duration)
+        st, species = _coupled_model(_COUPLED_PROFILES[name], duration)
         path = joinpath(directory, kind)
         kind == "raw" ? load_checkpoint!(st, species, path) : load_archive!(st, species, path)
         step_empic!(st, species, duration)
@@ -251,7 +261,7 @@ end
 function _process_rows(names, (; duration))
     mktempdir() do directory
         expected = map(names) do name
-            st, species = _coupled_model(_COUPLED_CASES[name], duration)
+            st, species = _coupled_model(_COUPLED_PROFILES[name], duration)
             step_empic!(st, species, duration)
             folder = mkpath(joinpath(directory, string(name)))
             save_checkpoint(joinpath(folder, "raw"), st, species)
@@ -288,7 +298,7 @@ function case_50_coupled_error_control(
     !isempty(names) && allunique(names) || throw(ArgumentError("invalid coupled case selection"))
     mkpath(artifact_dir)
     # The model with charges at the nearest node has no tool for the effectivity.
-    continuous = filter(name -> !(_COUPLED_CASES[name].shape isa NGP), names)
+    continuous = filter(name -> !(_COUPLED_PROFILES[name].shape isa NGP), names)
     parts = [
         [() -> _sweep_rows(name, setting) for name in names]
         [() -> _interval_rows(name, setting) for name in continuous]
@@ -324,7 +334,7 @@ end
 function _coupled_names(part)
     isempty(part) && return keys(_COUPLED_CASES)
     name = Symbol(part)
-    haskey(_COUPLED_CASES, name) || throw(ArgumentError("unknown case 50 part $part"))
+    haskey(_COUPLED_PROFILES, name) || throw(ArgumentError("unknown case 50 part $part"))
     return (name,)
 end
 

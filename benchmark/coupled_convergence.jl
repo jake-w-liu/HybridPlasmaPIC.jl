@@ -54,7 +54,13 @@ end
 # An electromagnetic wave with c = 1, polarization E perpendicular to k
 # and B = (k/|k|) × E has eigenvalue -i|k|. The projected Euler-Heun pair
 # acts on this mode by 1 - iz - z²/2, with z = |k| dt.
-transfer(omega, dt) = complex(1 - (omega * dt)^2 / 2, -omega * dt)
+function transfer(omega, dt, pair)
+    z = -im * omega * dt
+    heun = 1 + z + z^2 / 2
+    pair === :projected_euler_heun_v1 && return heun
+    pair === :projected_euler_heun_icn_v1 && return heun + z^3 / 4
+    error("unrecognized vacuum transfer for $pair")
+end
 
 function vacuum_wave(st, case, widths, h, duration)
     (; n, L) = case
@@ -63,8 +69,9 @@ function vacuum_wave(st, case, widths, h, duration)
     m = ntuple(d -> (n[d] - 1) ÷ 2, D)
     k = 2π .* m ./ L
     omega = sqrt(sum(abs2, k))
-    uniform = transfer(omega, h)^Int(duration / h)
-    expected = prod(dt -> transfer(omega, dt), widths)
+    policy = st isa PlanarNGPEMPICStepper ? st.configuration.control : st.collection.schedule.control
+    uniform = transfer(omega, h, policy.pair)^Int(duration / h)
+    expected = prod(dt -> transfer(omega, dt, policy.pair), widths)
     exact = cis(-omega * duration)
 
     # The fixed marker has neither charge nor current density. All cases
@@ -73,7 +80,6 @@ function vacuum_wave(st, case, widths, h, duration)
     foreach(x -> fill!(x, 0.0), marker.x)
     marker.weight[1] = 0
     species = [marker]
-    policy = st isa PlanarNGPEMPICStepper ? st.configuration.control : st.collection.schedule.control
     model = D == 1 ? EMPIC1D : EMPIC
     vacuum = model(
         FourierGrid(n, L),
@@ -87,9 +93,9 @@ function vacuum_wave(st, case, widths, h, duration)
     )
     phase(I) = 2 * sum(m[d] * (I[d] - 1) / n[d] for d = 1:D)
     wave = [cispi(phase(I)) for I in CartesianIndices(n)]
-    # Normalize the final amplitude to 1/8 so the embedded estimate stays
-    # below the growth threshold 1/4 for the case's phase increments |z| < 2.
-    amplitude = 1 / (8 * abs(expected))
+    # The gain is monotone over these grids for each pair. Bound the larger
+    # endpoint so the embedded estimate stays below the growth threshold.
+    amplitude = 1 / (8 * max(1, abs(expected)))
     electric = D == 1 ? vacuum.Ey : vacuum.E[3]
     electric .= amplitude .* real.(wave)
     if D == 1
@@ -119,7 +125,7 @@ function vacuum_wave(st, case, widths, h, duration)
 end
 
 function sweep(name)
-    case = _COUPLED_CASES[name]
+    case = _COUPLED_PROFILES[name]
     (; duration, steps, reference_steps) = _COUPLED_SETTING
     (; n, L, relativistic) = case
     initial, particles = _coupled_model(case, duration)

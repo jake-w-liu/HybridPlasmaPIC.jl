@@ -26,6 +26,13 @@ cross one or two cells.
 | `plane` | `EMPIC`, relativistic | 32 on 8 × 6 cells | CIC, TSC, PCS |
 | `line_ngp` | `PlanarNGPEMPICStepper` | 16 on 8 cells | NGP |
 
+The `error-control-icn` workflow group repeats the six continuous profiles
+with the [additional Maxwell correction](../../docs/EMPIC_COUPLED_ERROR_CONTROL.md#optional-second-maxwell-correction).
+Each name starts with `icn_`. The initial particles and fields, reference,
+step sizes, tolerances, metrics and limits stay fixed. Each restart also
+constructs its destination with the selected pair. The original
+`error-control` group still runs all seven original profiles.
+
 ## Reference
 
 [reference.jl](reference.jl) solves the equations of the same grid with continuous time. It uses its own

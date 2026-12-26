@@ -64,6 +64,13 @@ end
 @testset "Every coupled case compares each state bit" begin
     @test Tuple(only(_coupled_names(string(k))) for k in keys(_COUPLED_CASES)) == _coupled_names("")
     @test_throws ArgumentError _coupled_case("unknown")
+    @test_throws ArgumentError _coupled_case("icn_line_ngp")
+    for (name, original) in pairs(_COUPLED_CASES)
+        original.shape isa NGP && continue
+        alternate = only(_coupled_names("icn_$name"))
+        @test _COUPLED_PROFILES[alternate] ==
+              (; original..., pair = :projected_euler_heun_icn_v1)
+    end
     st, species = _coupled_model(_COUPLED_CASES.plane_tsc, 1 / 16)
     field = st.E[3]
     i = length(field) ÷ 2
