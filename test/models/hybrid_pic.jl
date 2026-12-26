@@ -401,6 +401,39 @@ end
     end
 end
 
+@testset "Coulomb diffusion uses the polytropic temperature at the density floor" begin
+    for (T, r, s, t, k, a) in
+        ((Float32, -124, 25, 87, -120, 80), (Float64, -1000, 74, 574, -861, 600))
+        scale(i) = ldexp(one(T), i)
+        g = FourierGrid((CELLS,), (T(LENGTH),))
+        # The reference temperature rounds to two subnormal quanta instead
+        # of 1.5. In the other rows the ratio or its power leaves the grid range.
+        for (p0, n0, γ, n, coefficient) in (
+            (T(1.5) * scale(r), scale(s), T(2), scale(t), scale(k)),
+            (one(T), scale(-a), T(0.5), scale(a), one(T)),
+            (one(T), scale(a), T(0.5), scale(-a), one(T)),
+            (scale(3a ÷ 2), one(T), T(3), scale(-a), scale(-3a ÷ 4)),
+        )
+            c = PolytropicElectrons(p0, n0, γ)
+            model = CoulombHybridModel(c; resistivity = coefficient, nfloor = n)
+            temperature = BigFloat(p0) * (BigFloat(n) / n0)^γ / n
+            expected = T(BigFloat(coefficient) / sqrt(temperature^3))
+            @test H._closure_temperature(c, n) === T(temperature)
+            for build in (HybridStepper, CAMCLStepper)
+                ions = ParticleSet{1,T}(CELLS)
+                ions.x[1] .= NODES
+                ions.weight .= DX * n
+                ions.weight[2:2:end] ./= 2
+                st = build(g, model, CIC(), 0)
+                st.fields.B[3] .= sinpi.(2 .* NODES ./ LENGTH)
+                initialize!(st, ions)
+                @test all(==(expected), st.friction.resistivity)
+                @test st.fields.E[2] == expected .* st.fields.J[2]
+            end
+        end
+    end
+end
+
 # Ions at the cell centers with a small displacement a*cos(K*x) deposit the density
 # n = 1 + (2a/dx)*sin(K*dx/2)*sin(K*x) on the nodes. The mean of E = -Te*n' over two nodes
 # contains cos(K*dx/2), so each ion oscillates with w^2 = Te*K*sin(K*dx)/dx.

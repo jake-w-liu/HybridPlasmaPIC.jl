@@ -106,10 +106,46 @@ end
 
 const _HybridModels = Union{HybridModel,CoulombHybridModel}
 
-# The electron temperature of a law p_e(n).
-_closure_temperature(c::IsothermalElectrons, n::T) where {T} = T(c.Te)
-_closure_temperature(c::PolytropicElectrons, n::T) where {T} =
+# The electron temperature of a law p_e(n). The probe marks cells that
+# need the complete power with NaN, so the ordinary pass can stay inlined.
+_closure_temperature_probe(c::IsothermalElectrons, n::T) where {T} = T(c.Te)
+_closure_temperature_probe(c::PolytropicElectrons, n::T) where {T} =
     T(c.pe0) / T(c.n0) * (n / T(c.n0))^(T(c.γ) - one(T))
+
+@inline function _closure_temperature_probe(
+    c::PolytropicElectrons{C},
+    n::T,
+) where {C<:Union{Float32,Float64},T<:Union{Float32,Float64}}
+    p0, n0, γ = T(c.pe0), T(c.n0), T(c.γ)
+    reference, ratio = p0 / n0, n / n0
+    # A normal temperature can hide a subnormal reference or power. A large
+    # exponent can also amplify rounding of n/n₀, as in the pressure law.
+    if p0 > floatmin(T) &&
+       n0 > floatmin(T) &&
+       reference > floatmin(T) &&
+       γ <= inv(4sqrt(eps(T))) &&
+       floatmin(T) < ratio < floatmax(T)
+        power = γ == 2 ? ratio : ratio^(γ - one(T))
+        temperature = reference * power
+        power > floatmin(T) && floatmin(T) < temperature < floatmax(T) / 2 && return temperature
+    end
+    return T(NaN)
+end
+
+_closure_temperature(c, n) = _closure_temperature_probe(c, n)
+function _closure_temperature(
+    c::PolytropicElectrons{C},
+    n::T,
+) where {C<:Union{Float32,Float64},T<:Union{Float32,Float64}}
+    temperature = _closure_temperature_probe(c, n)
+    isfinite(temperature) && return temperature
+    isfinite(n) && _stored_positive(n) || return T(NaN)
+    all(isfinite, (c.pe0, c.n0, c.γ)) && _stored_positive(c.n0) || return T(NaN)
+    # Form p₀ (n/n₀)^γ / n without first rounding either p₀/n₀ or p(n).
+    Q = _exact_rational
+    density = Q(n)
+    return _polytropic_complete_power(T, density / Q(c.n0), Q(c.γ), Q(c.pe0) / density)
+end
 
 # Positional construction and deserialization bypass the keyword guards.
 # Check the coefficients before using them in the grid arithmetic, including

@@ -276,7 +276,8 @@ function _find_resistivity!(w::_SpeciesFriction{D,T}, model::CoulombHybridModel,
     end
     unit = coefficient * w.top
     @inbounds for I in eachindex(w.resistivity)
-        Te = _transports_electrons(c) ? p[I] / n[I] : _closure_temperature(c, max(n[I], floor))
+        Te =
+            _transports_electrons(c) ? p[I] / n[I] : _closure_temperature_probe(c, max(n[I], floor))
         # A cell without ions counts as one with the largest charge.
         share = w.share[I]
         Z = share > 0 ? unit / share : unit
@@ -291,10 +292,21 @@ function _find_resistivity!(w::_SpeciesFriction{D,T}, model::CoulombHybridModel,
         w.resistivity[I] = ifelse(ordinary, η, T(NaN))
     end
     all(isfinite, w.resistivity) && return nothing
+    previous = 0
     for I in eachindex(w.resistivity)
         isfinite(w.resistivity[I]) && continue
+        # Reuse the last expensive power and square root only for identical
+        # stored inputs, including the pressure in a transport stage.
+        if previous != 0 &&
+           w.share[I] === w.share[previous] &&
+           n[I] === n[previous] &&
+           (!_transports_electrons(c) || p[I] === p[previous])
+            w.resistivity[I] = w.resistivity[previous]
+            continue
+        end
         w.resistivity[I] =
             _coulomb_resistivity_from_factors(coefficient, w.top, w.share[I], c, n[I], p[I], floor)
+        previous = I
     end
     return nothing
 end

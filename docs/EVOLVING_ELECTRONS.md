@@ -360,7 +360,10 @@ when its products and quotients are in range. At the limits of that range it for
 `(η₁ Z)² / T_e³` from exact ratios of the stored factors and rounds the square root once.
 For example, with one proton species, `η₁ = 2^1023` and `T_e = 2^684` give `η = 1/8`
 even though `T_e^(3/2)` overflows Float64. Transport uses the actual pressure and density
-in that calculation. A nonpositive temperature or an overflowing final resistivity
+in that calculation. If a polytropic reference temperature, density ratio or power
+falls outside the normal range, the solver evaluates `p₀ (n/n₀)^γ / n` with the
+[scaled pressure calculation](../src/electrons/polytropic_pressure.jl) at the
+floored density. A nonpositive temperature or an overflowing final resistivity
 raises an error.
 
 `viscosity = μ` adds the viscosity of the electrons with a constant coefficient. The stress
