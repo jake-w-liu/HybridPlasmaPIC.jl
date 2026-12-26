@@ -89,11 +89,13 @@ end
     settings = control(; pair = :projected_euler_heun_icn_v1)
     run = marker(; n_sub = 3, error_control = settings)
     step_empic!(run..., 1 / 8)
+    set_empic1d_schedule!(first(run); species_dt = [1 / 2])
     step_empic!(run..., 1 / 8)
     saved = H._checkpoint_state(run...)
     history = saved.coupled_phase
     @test history.time == 1 // 4
     @test history.elapsed == 6 * Q(1 / 24) != history.time
+    @test (history.last[1], history.next[1]) == (0, 1)
     H._restore_checkpoint_state!(run..., saved)
 
     # Shift every elapsed receipt together. The latest macro still replays
@@ -111,12 +113,15 @@ end
     end
     count = history.report.cost_before.trials + 1
     extra = put(count + 1, :step) ∘ report(count + 1, :step_after) ∘ report(count, :step_before)
+    shift(path...) = phase(t -> t + 1 // 48, path..., 1)
+    row(path...) = shift(path..., :last) ∘ shift(path..., :next)
     message = "clocks differ from represented interval history"
     check_damage(
         run,
         message => shifted(Q(1 // 3)),
         message => shifted(Q(nextfloat(0.0))),
         "prior trial counters differ" => extra,
+        "nominal deadline history differs" => row() ∘ row(:report, :initial_calendar),
     )
 end
 

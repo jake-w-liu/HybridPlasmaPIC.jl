@@ -299,6 +299,42 @@ end
     @test Model === EMPIC1D || es.Bc == es.B
 end
 
+@testset "Pending species keep their deadlines across field thirds" begin
+    run = build(EMPIC1D, :calendar; n_sub = 3)
+    advance!(run..., 1 / 8)
+    schedule!(first(run); species_dt = [1 / 2, 3 / 4, 0])
+    advance!(run..., 1 / 8)
+    saved = H._checkpoint_state(run...)
+    phase = saved.event_phase
+    @test phase.report.edges[2] == 1 // 6
+    @test isempty(phase.report.kicks)
+    @test (phase.last[1], phase.next[1]) == (0, 1)
+    H._restore_checkpoint_state!(run..., saved)
+
+    # The next kick lies beyond both macros. Moving its whole interval in
+    # both records preserves the last field partition and the interval length.
+    function moved(amount)
+        shift(path...) = put(t -> t + amount, :event_phase, path..., 1)
+        row(path...) = shift(path..., :last) ∘ shift(path..., :next)
+        return row() ∘ row(:report, :initial)
+    end
+    # Translating all the field edges together also preserves the durations.
+    function translated(amount)
+        later(t) = t + amount
+        report(change, key) = put(change, :event_phase, :report, key)
+        return put(later, :event_phase, :time) ∘ report(later, :start) ∘
+               report(later, :finish) ∘ report(edges -> later.(edges), :edges)
+    end
+    origin = "source origin differs from its macro history"
+    check_damage(
+        run,
+        "deadline/half phase differs" => moved(1 // 48),
+        "deadline/half phase differs" => moved(-1 // 16),
+        origin => translated(1 // 48),
+        origin => translated(Q(2.0^-80)),
+    )
+end
+
 @testset "Restart, rejected steps and invalid input" begin
     add(; values...) = state -> (; state..., values...)
     later(time) = time + 1 // 64

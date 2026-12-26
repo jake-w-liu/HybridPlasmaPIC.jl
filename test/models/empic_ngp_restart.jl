@@ -187,6 +187,21 @@ end
     @test restore(st, saved) === st
 end
 
+@testset "Retiming keeps an existing pending deadline" for settings in (control(), RECOVERY)
+    st = init!(calendar(; error_control = settings))
+    step!(st, 1 / 8)
+    set_empic1d_schedule!(st; species_dt = [1 / 4, 1 / 4])
+    step!(st, 1 / 8)
+    saved = H._checkpoint_state(st, st.species)
+    @test saved.state.current.calendar.next[1] == 1 // 2
+    @test restore(st, saved) === st
+    shift(boundary, name) = put(t -> t + 1 // 48, :state, boundary, :calendar, name, 1)
+    row(boundary) = shift(boundary, :last) ∘ shift(boundary, :next)
+    change = row(:previous) ∘ row(:current)
+    message = "persistent NGP deadlines differ from represented intervals"
+    check_rejected(() -> restore(st, change(saved)), message, st)
+end
+
 @testset "Altered models and invalid input are rejected" begin
     # Edit a new model, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 2), model = pair)
@@ -291,6 +306,18 @@ end
     rows(last, next) = (last = Q[last, 0], next = Q[next, 0])
     interval, start = (interval = (1 / 2, 0.0), budget = 8), Q(1 // 4)
     planned(; options...) = advance(; nominal = interval, options...)
+    # Detached macros accept caller-supplied rational origins and calendars.
+    origin = Q(1 // 3)
+    detached = advance(
+        1 / 8;
+        source_time = origin,
+        elapsed = origin,
+        nominal = interval,
+        calendar = rows(origin - 1 // 8, origin + 3 // 8),
+        pending = interval.interval,
+    )()
+    @test detached.phase.source_time == detached.phase.elapsed == origin + 1 // 8
+    @test detached.phase.calendar.last[1] == origin - 1 // 8
     # In half a unit of time the field 2^1020 changes the velocity of this particle by 2^1024.
     light = [particles([0], [0]; q = 32, weight = 0)]
     fast = [particles([0], [0]; w = [floatmax()], weight = 4), particles([0], [0]; q = -4)]

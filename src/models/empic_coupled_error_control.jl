@@ -1467,15 +1467,9 @@ end
 function _ec_clock_totals(time::T, steps, source, elapsed, trials) where {T}
     0 < steps <= trials && isfinite(time) && time > 0 || return false
     Q = _exact_rational
-    minimum = 2floatmin(T)
-    tick = Q(eps(minimum))
-    min(source, elapsed) >= steps * Q(minimum) &&
-        isinteger(source / tick) &&
-        isinteger(elapsed / tick) || return false
-    if steps == 1
-        request = _from_exact(T, source)
-        isfinite(request) && Q(request) == source || return false
-    end
+    _empic_valid_macro_sum(source, steps, T) &&
+        elapsed >= steps * Q(2floatmin(T)) &&
+        _empic_valid_interval_sum(elapsed, T) || return false
     # A source gap rounds to nearest for a coupled trial and down for NGP.
     # At an interior NGP crossing both clocks add the same stored flight.
     abs(source - elapsed) <= Q(eps(T)) * elapsed || return false
@@ -1553,7 +1547,8 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
         for i in eachindex(es.collection.mobile)
             if es.collection.mobile[i]
                 phase.interval[i] >= 2floatmin(T) &&
-                    0 <= phase.last[i] < phase.time <= phase.next[i] &&
+                    _empic_valid_interval_sum(phase.last[i], T) &&
+                    phase.last[i] < phase.time <= phase.next[i] &&
                     phase.next[i] - phase.last[i] == _exact_rational(phase.interval[i]) ||
                     throw(ArgumentError("coupled nominal deadline history differs"))
             else
@@ -2590,7 +2585,8 @@ function _ec_report_check(
                 throw(ArgumentError("coupled initial inactive calendar differs"))
         else
             H[i] >= 2floatmin(T) &&
-                0 <= a[i] < r.start <= b[i] &&
+                _empic_valid_interval_sum(a[i], T) &&
+                a[i] < r.start <= b[i] &&
                 b[i] - a[i] == _exact_rational(H[i]) ||
                 throw(ArgumentError("coupled initial pending calendar differs"))
         end

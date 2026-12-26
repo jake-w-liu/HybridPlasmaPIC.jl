@@ -1532,6 +1532,26 @@ end
 # Persistent event phases use the same numerical interval owners above. Their
 # rational source clock orders events; actual narrowed durations remain visible.
 _empic_event_q(value) = value isa _EMPICEventQ && denominator(value) > 0
+
+# Deadlines start at zero and move only when that row is due. A new proposal
+# changes the next interval, never the origin of the pending one. Rational
+# field partitions such as thirds of a macro do not set species deadlines.
+function _empic_valid_interval_sum(value, ::Type{T}) where {T}
+    iszero(value) && return true
+    minimum = 2floatmin(T)
+    return value >= _exact_rational(minimum) && isinteger(value / _exact_rational(eps(minimum)))
+end
+
+function _empic_valid_macro_sum(value, steps, ::Type{T}) where {T}
+    iszero(steps) && return iszero(value)
+    value >= steps * _exact_rational(2floatmin(T)) && _empic_valid_interval_sum(value, T) ||
+        return false
+    # With only one completed request, the sum itself must fit the grid type.
+    steps == 1 || return true
+    request = _from_exact(T, value)
+    return isfinite(request) && _exact_rational(request) == value
+end
+
 _empic_event_arrays(ps::ParticleSet) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 _empic_event_E(es::EMPIC) = es.E
 _empic_event_E(es::EMPIC1D) = (es.Ex, es.Ey)
@@ -2140,7 +2160,10 @@ function _empic_event_report_valid(
             _particle_stored_zero(H[i]) && iszero(a[i]) && iszero(b[i]) ||
                 throw(ArgumentError("persistent report inactive initial phase differs"))
         else
-            H[i] >= 2floatmin(eltype(H)) && a[i] <= r.start <= b[i] && b[i] - a[i] == Q(H[i]) ||
+            H[i] >= 2floatmin(eltype(H)) &&
+                _empic_valid_interval_sum(a[i], eltype(H)) &&
+                a[i] < r.start <= b[i] &&
+                b[i] - a[i] == Q(H[i]) ||
                 throw(ArgumentError("persistent report preceding active phase differs"))
         end
     end
@@ -2301,7 +2324,8 @@ function _empic_event_phase_values(
         for i in eachindex(es.collection.mobile)
             if es.collection.mobile[i]
                 phase.interval[i] >= 2floatmin(T) &&
-                    phase.last[i] <= phase.time <= phase.next[i] &&
+                    _empic_valid_interval_sum(phase.last[i], T) &&
+                    phase.last[i] < phase.time <= phase.next[i] &&
                     phase.next[i] - phase.last[i] == _exact_rational(phase.interval[i]) ||
                     throw(ArgumentError("persistent species deadline/half phase differs"))
             else
@@ -2321,6 +2345,9 @@ function _empic_event_phase_values(
         if step == 1
             iszero(r.start) && _particle_stored_zero(r.public_before) ||
                 throw(ArgumentError("first persistent interval has an invalid origin"))
+        else
+            r.public_before > zero(T) && _empic_valid_macro_sum(r.start, step - 1, T) ||
+                throw(ArgumentError("persistent source origin differs from its macro history"))
         end
     end
     return nothing

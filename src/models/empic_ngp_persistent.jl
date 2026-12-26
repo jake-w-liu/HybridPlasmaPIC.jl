@@ -251,13 +251,20 @@ end
 function _planar_ngp_clock_history(boundary, control)
     clock = boundary.clock
     iszero(clock.step) && return nothing
+    # The persistent stepper always seeds its own calendar at zero. Detached
+    # macro calls can instead supply an arbitrary rational origin.
+    if haskey(boundary, :calendar)
+        all(t -> _empic_valid_interval_sum(t, typeof(clock.time)), boundary.calendar.last) ||
+            throw(ArgumentError("persistent NGP deadlines differ from represented intervals"))
+    end
     Q = _exact_rational
     earlier = clock.source_time - Q(clock.last_dt)
     lower = (clock.step - 1) * Q(control.h_min)
     # Each macro contains a positive smooth flight. A jump by itself cannot
     # account for a completed step or advance the represented clock.
     control.h_min <= clock.last_sub_dt <= control.h_max &&
-        (clock.step == 1 ? iszero(earlier) : earlier >= lower) &&
+        earlier >= lower &&
+        _empic_valid_macro_sum(earlier, clock.step - 1, typeof(clock.time)) &&
         Q(clock.last_sub_dt) + lower <= clock.elapsed <= clock.source_time &&
         _ec_clock_totals(
             clock.time,
