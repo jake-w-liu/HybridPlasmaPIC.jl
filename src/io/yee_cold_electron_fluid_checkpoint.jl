@@ -377,15 +377,7 @@ function _cold_validate_checkpoint(saved, model::YeeColdElectronFluid{T}) where 
     _validate_checkpoint_clock_state(saved, T)
     saved.last_dt isa T ||
         throw(ArgumentError("cold-electron checkpoint timestep precision differs"))
-    if iszero(saved.step)
-        isequal(saved.last_dt, zero(T)) && isequal(saved.time, zero(T)) ||
-            throw(ArgumentError("unstepped cold-electron checkpoint must start at zero time"))
-    else
-        _require_finite_positive_real("checkpoint timestep", saved.last_dt, T)
-        isequal(saved.time, _fixed_step_replayed_time(saved.last_dt, saved.step)) || throw(
-            ArgumentError("cold-electron checkpoint clock differs from its fixed-step history"),
-        )
-    end
+    _cold_clock_phase(saved.time, saved.step, saved.last_dt)
     _validate_checkpoint_container(saved.fields, (:E, :B))
     length(keys(saved.fields)) == 2 &&
         saved.fields.E isa NTuple{3,Vector{T}} &&

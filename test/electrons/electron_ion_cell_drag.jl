@@ -156,6 +156,23 @@ end
     @test isempty(differences(saved_state(other, few), saved_state(source, species)))
 end
 
+@testset "Live and saved clocks follow the same sequence in $T" for T in (Float32, Float64)
+    source, species = build(T; dt = T(0.1))
+    # The represented sum of ten intervals differs from ten times one interval.
+    for _ = 1:10
+        step!(source, species)
+    end
+    saved = H._checkpoint_state(source, species)
+    @test saved.time == foldl(+, fill(source.dt, 10)) != T(1)
+    source.time = T(1)
+    before = contents(source, species)
+    @test_throws "differs from fixed-step replay" electron_cell_drag_diagnostics(source)
+    @test_throws "differs from fixed-step replay" step!(source, species)
+    @test isempty(differences(contents(source, species), before))
+    H._restore_checkpoint_state!(source, species, saved)
+    @test electron_cell_drag_diagnostics(source).time == saved.time
+end
+
 @testset "Refused input" begin
     check_inputs(
         "gradual underflow" => () -> without_subnormals(build),

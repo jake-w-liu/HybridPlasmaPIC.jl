@@ -231,6 +231,8 @@ function _electron_cell_phase(st, time, step, last, total)
         step >= 0 &&
         (step == 0 ? isequal(time, zero(T)) : st.dt <= time) ||
         throw(ArgumentError("electron cell drag clock or step is inconsistent"))
+    isequal(time, _fixed_step_replayed_time(st.dt, step)) ||
+        throw(ArgumentError("electron cell drag clock differs from fixed-step replay"))
     n = length(st.relaxation_rates)
     _electron_cell_ledger_valid(last, n)
     _electron_cell_ledger_valid(total, n)
@@ -521,6 +523,7 @@ end
 function electron_cell_drag_diagnostics(st::ElectronIonCellDrag)
     _electron_cell_acquire(st)
     try
+        _electron_cell_mode(typeof(st.dt))
         _electron_cell_phase(st, st.time, st.step, st._last, st._total)
         return deepcopy((
             time = st.time,

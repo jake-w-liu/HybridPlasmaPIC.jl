@@ -298,6 +298,11 @@ end
     stepped = start()
     step!(stepped, DT)
     @test_throws "fixed after the first accepted step" step!(stepped, DT / 2)
+    stepped.time[] = 2DT
+    before = contents(H._checkpoint_state(stepped))
+    @test_throws "clock differs from its fixed-step" diagnose(stepped)
+    @test_throws "clock differs from its fixed-step" step!(stepped, DT)
+    @test isempty(differences(contents(H._checkpoint_state(stepped)), before))
     fresh = YeeColdElectronFluid(stepped.g; ion_charge = ones(5), electron_mass = 1)
     @test_throws "initialize the cold-electron fluid first" step!(fresh, DT)
 end

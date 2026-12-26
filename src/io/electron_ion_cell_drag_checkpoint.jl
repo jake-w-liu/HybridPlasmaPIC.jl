@@ -80,8 +80,6 @@ function _electron_cell_checkpoint_data(saved, st::ElectronIonCellDrag{D,T}) whe
         throw(ArgumentError("electron cell drag saved field precision or mass differs"))
     _electron_cell_fields(st.grid, saved.mass, saved.velocity, saved.thermal_energy)
     _electron_cell_phase(st, saved.time, saved.step, saved.last, saved.total)
-    isequal(saved.time, _fixed_step_replayed_time(st.dt, saved.step)) ||
-        throw(ArgumentError("electron cell drag checkpoint clock differs from fixed-step replay"))
     saved.species isa Vector && length(saved.species) == length(st._species_factors) ||
         throw(ArgumentError("electron cell drag checkpoint population layout differs"))
     arrays = Any[

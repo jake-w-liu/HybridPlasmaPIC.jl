@@ -549,6 +549,19 @@ function _cold_history(model)
     return history
 end
 
+function _cold_clock_phase(time::T, step, last_dt::T) where {T}
+    if iszero(step)
+        isequal(time, zero(T)) && isequal(last_dt, zero(T)) ||
+            throw(ArgumentError("unstepped cold-electron clock must start at zero time"))
+    else
+        step > 0 && isfinite(last_dt) && last_dt > zero(T) ||
+            throw(ArgumentError("invalid cold-electron step or fixed timestep"))
+        isequal(time, _fixed_step_replayed_time(last_dt, step)) ||
+            throw(ArgumentError("cold-electron clock differs from its fixed-step history"))
+    end
+    return nothing
+end
+
 _electron_fluid_internal(model, density, internal, ::Type{_YeeColdElectronHistory}) = nothing
 _electron_fluid_internal(model, density, internal, ::Type{_YeeBarotropicElectronHistory}) =
     _barotropic_total_internal(model, density)
@@ -1332,10 +1345,8 @@ function step!(model::YeeColdElectronFluid{T}, dt::Real) where {T}
         _cold_fluid_data(model.density, model.momentum, only(model.g.n))
         _cold_fields(model.fields, model.g)
         dtT = _require_finite_positive_real("dt", dt, T)
-        if iszero(model.step[])
-            isequal(model.time[], zero(T)) && isequal(model.last_dt[], zero(T)) ||
-                throw(ArgumentError("unstepped cold-electron clock must start at zero time"))
-        elseif !isequal(dtT, model.last_dt[])
+        _cold_clock_phase(model.time[], model.step[], model.last_dt[])
+        if !iszero(model.step[]) && !isequal(dtT, model.last_dt[])
             throw(ArgumentError("cold-electron time step is fixed after the first accepted step"))
         end
         time, step = _validated_step_clock(model.time[], model.step[], dtT)
@@ -1600,6 +1611,7 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
         _cold_fluid_data(model.density, model.momentum, only(model.g.n))
         _cold_fields(model.fields, model.g)
         history = deepcopy(_cold_history(model))
+        _cold_clock_phase(model.time[], model.step[], model.last_dt[])
         ions = model._ions
         ion_charge = _yee_fluid_ion_charge!(ions, model.g)
         kinetic, field, charge, internal = _cold_live_energies(model, history, ion_charge)
