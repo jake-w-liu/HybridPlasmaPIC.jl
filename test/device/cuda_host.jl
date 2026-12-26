@@ -175,6 +175,15 @@ function record(st, schema; last = DT, time = 2DT, step = 2)
 end
 
 const SCHEMAS = ((CIC(), 1, 3), (TSC(), 2, 4))
+@testset "Thermal schemas follow the detached destination policy" for (shape, _, base) in SCHEMAS
+    d = destination(shape)
+    model = HybridModel(CONDUCTING)
+    for spectral in (false, true)
+        configuration = E._ch_configuration(d.g, model, d.dt, 2, d.scalars, shape, spectral)
+        @test E._ch_schema((; shape, configuration, model)) == base + (spectral ? 12 : 8)
+    end
+end
+
 @testset "Checkpoints of the hybrid model, $shape" for (shape, old, new) in SCHEMAS
     st = destination(shape)
     accepts(saved) = E._ch_host_state(saved, st) === nothing

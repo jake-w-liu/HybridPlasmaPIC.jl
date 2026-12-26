@@ -291,13 +291,18 @@ _ch_closure_configuration(closure::_CH.CGLElectrons{Float64}) = (
 )
 
 _cht_spectral(thermal) = thermal !== nothing && thermal.spectral
-_ch_schema(st::_ResidentCUDAHybrid) =
-    _ch_schema(st.shape, st.model) + (_cht_spectral(st.thermal) ? 4 : 0)
+# A detached destination has the complete policy but no device workspace.
+const _CH_SPECTRAL_POLICY = :ideal_d1_rk4_spectral_tensor_v1
+function _ch_schema(st::Union{NamedTuple,_ResidentCUDAHybrid})
+    thermal = get(st.configuration, :thermal, nothing)
+    spectral = thermal !== nothing && thermal.policy === _CH_SPECTRAL_POLICY
+    return _ch_schema(st.shape, st.model) + (spectral ? 4 : 0)
+end
 
 function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC(), spectral = false)
     closure = _ch_closure_configuration(model.closure)
     if spectral
-        closure = (thermal = merge(closure.thermal, (policy = :ideal_d1_rk4_spectral_tensor_v1,)),)
+        closure = (thermal = merge(closure.thermal, (policy = _CH_SPECTRAL_POLICY,)),)
     end
     baseline = (;
         n = g.n,
