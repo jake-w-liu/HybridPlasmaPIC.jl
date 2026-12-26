@@ -1,0 +1,45 @@
+(VERSION = v"1.13.5", Julia_threads = 1, CUDA = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+[testset] depth=2 seconds=15.8 compile=12.8 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.8 compile=2.2 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=2.8 compile=2.0 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.7 compile=2.1 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=9.3 compile=7.6 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.9 compile=1.8 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=7.5 compile=5.2 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=4.5 compile=3.4 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.1 compile=3.0 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.0 compile=1.0 name=Relativistic cavity slow and near-light limits
+[testset] depth=2 seconds=2.5 compile=2.1 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.0 compile=1.8 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.2 compile=2.1 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=67.2 compile=50.6 name=device/cuda_yee_em.jl
+[testset] depth=2 seconds=2.1 compile=1.5 name=Periodic Yee initial Gauss field, schema 1
+[testset] depth=2 seconds=1.1 compile=0.6 name=Periodic Yee initial Gauss field, schema 2
+[testset] depth=2 seconds=1.1 compile=0.5 name=Periodic Yee initial Gauss field, schema 3
+[testset] depth=2 seconds=1.8 compile=1.1 name=Periodic Yee initial Gauss field, schema 4
+[testset] depth=2 seconds=2.5 compile=1.9 name=Periodic Yee initial Gauss field, schema 5
+[testset] depth=2 seconds=2.5 compile=1.9 name=Periodic Yee initial Gauss field, schema 6
+[testset] depth=2 seconds=1.5 compile=0.8 name=Periodic Yee initial Gauss field, schema 7
+[testset] depth=2 seconds=1.2 compile=0.5 name=Periodic Yee initial Gauss field, schema 8
+[testset] depth=2 seconds=1.1 compile=0.6 name=Periodic Yee initial Gauss field, schema 9
+[testset] depth=2 seconds=3.1 compile=2.5 name=Periodic Yee initial Gauss field, schema 10
+[testset] depth=2 seconds=2.6 compile=1.9 name=Periodic Yee initial Gauss field, schema 11
+[testset] depth=2 seconds=2.7 compile=2.1 name=Periodic Yee initial Gauss field, schema 12
+[testset] depth=2 seconds=2.2 compile=1.6 name=Periodic Yee initial Gauss field, schema 13
+[testset] depth=2 seconds=2.3 compile=1.3 name=Periodic Yee initial Gauss field, schema 14
+[testset] depth=2 seconds=1.8 compile=1.3 name=Periodic Yee initial Gauss field, schema 15
+[testset] depth=2 seconds=3.0 compile=2.3 name=Periodic Yee initial Gauss field, schema 16
+[testset] depth=2 seconds=2.7 compile=1.9 name=Periodic Yee initial Gauss field, schema 17
+[testset] depth=2 seconds=2.5 compile=1.8 name=Periodic Yee initial Gauss field, schema 18
+[testset] depth=2 seconds=2.4 compile=1.7 name=Periodic Yee initial Gauss field, schema 19
+[testset] depth=2 seconds=2.1 compile=1.5 name=Periodic Yee initial Gauss field, schema 20
+[testset] depth=2 seconds=2.0 compile=1.5 name=Periodic Yee initial Gauss field, schema 21
+[testset] depth=2 seconds=3.3 compile=2.4 name=Periodic Yee initial Gauss field, schema 22
+[testset] depth=2 seconds=3.7 compile=2.2 name=Periodic Yee initial Gauss field, schema 23
+[testset] depth=2 seconds=1.1 compile=0.4 name=Periodic Yee initial Gauss field, schema 24
+[testset] depth=1 seconds=52.5 compile=35.9 name=device/cuda_yee_origin.jl
+[testset] depth=0 seconds=120.2 compile=87.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1309   1309  2m00.2s

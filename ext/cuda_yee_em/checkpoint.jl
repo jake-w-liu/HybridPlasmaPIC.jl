@@ -525,10 +525,11 @@ function _cye_restore!(st, species, saved)
         if st.projection !== nothing
             _cye_restore_projection!(st, saved, previous, fields, last_impulse, cycles)
         end
-        replay_single = opening_position !== nothing || st.projection !== nothing
-        if (cycles !== nothing || replay_single) && iszero(saved.step)
+        # The seed and the first completed step both retain the initial
+        # field. Replay from stored charge without repeating atomic deposits.
+        if saved.step <= 1
             replay = st.candidate
-            copyto!(replay.rho, fields.rho)
+            copyto!(replay.rho, previous.rho)
             _cye_bootstrap!(st, replay)
             _ch_launch!(
                 st,
@@ -536,16 +537,18 @@ function _cye_restore!(st, species, saved)
                 _cye_replay_fields!,
                 n,
                 (replay.E[1],),
-                (fields.E[1],),
+                (previous.E[1],),
             )
-        elseif cycles !== nothing
+        end
+        replay_single = opening_position !== nothing || st.projection !== nothing
+        if !iszero(saved.step) && cycles !== nothing
             opening = previous
             for (k, impulse) in enumerate(cycles.accepted.impulses)
                 closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
                 _cye_check_substep!(st, opening, closing, impulse, n)
                 opening = closing
             end
-        elseif replay_single
+        elseif !iszero(saved.step) && replay_single
             _cye_check_substep!(st, previous, fields, last_impulse, n)
         end
         if opening_position === nothing

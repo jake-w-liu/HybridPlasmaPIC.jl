@@ -264,7 +264,10 @@ population configuration and provenance, current fields and particles,
 prior fields and velocities, actual input impulse,
 staggered bootstrap metadata and fixed integer clock. Changed-count
 restore prepares complete ordinary DeviceMemory replacements on the
-bound device before publication. The decoder checks the clock and replays
+bound device before publication. On both the seed and the first step it
+[reconstructs the initial longitudinal field](../benchmark/measurements/cuda_yee_origin_2026_12_27/README.md)
+from opening charge and the prescribed mean for all 24 schemas.
+The decoder checks the clock and replays
 both magnetic half-steps and all three electric components from the prior
 accepted fields and stored impulse. It restores the accepted physical
 fields and velocities as stored. PCS restore also admits the saved particle
