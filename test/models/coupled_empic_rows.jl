@@ -20,8 +20,7 @@ include("support/coupled_empic.jl")
     curl = (Q(a) + Q(b)) / 2
     for i in eachindex(es.Ex)
         @test rows.electric[1][i] == Q(es.Ex[i]) - Q(before.Ex[i]) + Q(h) * Q(es.Jx[i])
-        @test rows.electric[2][i] ==
-              Q(es.Ey[i]) - Q(before.Ey[i]) + Q(h) * (Q(es.Jy[i]) - 9curl)
+        @test rows.electric[2][i] == Q(es.Ey[i]) - Q(before.Ey[i]) + Q(h) * (Q(es.Jy[i]) - 9curl)
         @test rows.magnetic[1][i] == Q(es.Bz[i]) - Q(before.Bz[i]) + Q(h) * curl
     end
     @test !iszero(first(rows.magnetic[1]))
@@ -61,7 +60,7 @@ end
 @testset "Empty and scaled component errors" begin
     norm = H._ec_component_norm
     @test iszero(norm(Q[], Q[], Q[], Q[], 1, 0))
-    e = Q[0, -1 // 3, 1 // 4]
+    e = Q[0, -1//3, 1//4]
     x = Q[0, 10, -1]
     @test norm(e, x, x, x, 1 / 2, 0) == 2 // 3
     @test norm(e, x, x, x, 1 / 2, 1 / 2) == 1 // 4

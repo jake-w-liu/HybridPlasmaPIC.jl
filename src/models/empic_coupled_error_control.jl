@@ -1080,8 +1080,13 @@ function _ec_pair!(
     copyto!(low.rho_n, rho0)
     _ec_trial_source!(low.rho_np1, low, low_species, target, meter, ngp)
     _ec_trial_current_projection!(low, raw0, h, meter, :low, ngp)
-    low_rows =
-        _empic_full_time_field_update!(low, origin_fields, (derivatives0,), (one(_EMPICCoupledQ),), h)
+    low_rows = _empic_full_time_field_update!(
+        low,
+        origin_fields,
+        (derivatives0,),
+        (one(_EMPICCoupledQ),),
+        h,
+    )
     low_rows === nothing && _ec_reject(:nonfinite_field, :low)
     all(
         a -> all(isfinite, a),
