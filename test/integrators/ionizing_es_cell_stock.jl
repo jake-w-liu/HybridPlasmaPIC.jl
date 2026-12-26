@@ -192,6 +192,31 @@ end
     end
     drain = (; neutral_cell_exhaust = fill(1 / 2, 4))
     feed = (; neutral_cell_supply = fill(PULSE, 4))
+    # A constant drain sees the difference of the two exact times. Shifting
+    # both by a subnormal quantum leaves every withdrawal unchanged.
+    function shift_times(ticks)
+        shift = ticks * Q(nextfloat(0.0))
+        return put(
+            p -> (; p..., opening_elapsed = p.opening_elapsed + shift, elapsed = p.elapsed + shift),
+            :cell_exhaust_phase,
+        )
+    end
+    plain = source(UNIT, 0; drain...)()
+    foreach(_ -> step!(plain..., 1 / 8), 1:2)
+    message = "cold cell reservoir clock differs"
+    check_damage(plain, message => shift_times(2))
+    step!(plain..., 1 / 8)
+    # Even two ticks, which lie on the duration lattice, cannot be the
+    # remainder of two resolved intervals whose public sum is 1/4.
+    check_damage(plain, message => shift_times(1), message => shift_times(2))
+    step!(plain..., 1 / 8)
+    check_damage(plain, message => shift_times(1))
+    for T in (Float32, Float64)
+        tiny = 2floatmin(T)
+        for (a, b) in ((tiny, tiny), (tiny, floatmax(T)), (eps(T) / 2, one(T)))
+            @test H._ionizing_es_cell_elapsed_matches(Q(a) + Q(b), a + b, 2)
+        end
+    end
     run = source(UNIT, 0; feed..., neutral_cell_exhaust = fill(PULSE, 4))()
     reservoir = first(run).neutral_streams.reservoir
     check_schedule_damage(

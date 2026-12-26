@@ -339,6 +339,13 @@ end
     feed(rate) =
         (; neutral_feed = (; rate, velocity = (0.5, 0, 0), thermal_energy_per_neutral = 1 / 4))
     drain = (; neutral_exhaust = PULSE)
+    # The feed begins later and the final addition rounds away the first
+    # step. Its receipt alone cannot distinguish an unresolved opening.
+    late = source(0; settings..., feed(PULSE)...)()
+    step!(late..., 2floatmin(Float64))
+    step!(late..., 1 / 8)
+    @test H._checkpoint_state(late...).bath_previous_time == 2floatmin(Float64)
+    check_damage(late, "bath clock differs" => put(nextfloat(0.0), :bath_previous_time))
     scheduled = source(0; settings..., feed(PULSE)..., drain...)()
     reservoir = first(scheduled).thermal_bath
     check_schedule_damage(

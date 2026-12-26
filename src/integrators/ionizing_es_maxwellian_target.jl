@@ -436,7 +436,9 @@ function _ionizing_es_maxwell_validate_bath_clock(previous::T, time::T, step::In
             throw(ArgumentError("initial Maxwellian bath has a preceding source time"))
     else
         next, _ = _validated_step_clock(previous, step - 1, h)
-        previous < time && iszero(previous) == (step == 1) && isequal(next, time) ||
+        _resolved_clock_lower_bound(T, step - 1) <= previous < time &&
+            iszero(previous) == (step == 1) &&
+            isequal(next, time) ||
             throw(ArgumentError("Maxwellian bath clock differs from its latest accepted interval"))
     end
     return nothing
