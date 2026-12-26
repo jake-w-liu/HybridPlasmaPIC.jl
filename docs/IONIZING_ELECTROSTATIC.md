@@ -21,7 +21,8 @@ Construction contract:
   electron first. The solver uses a shared `Ref{UInt64}` for the two
   `ionize_mcc!` counters. Direct callers can pass the same reference as
   `e_nextid` and `i_nextid` and retain it through deletions. Two separate
-  references reserve IDs independently within each population.
+  references reserve IDs independently within each population. Omitting
+  both counters lets a direct call reuse IDs of deleted particles.
 - The solver owns the populations and their arrays for the whole run.
 
 ```julia
@@ -118,6 +119,14 @@ One Bernoulli draw decides the event; a categorical draw over `λ_j/Σλ` picks
 the target only when more than one hazard is positive. Newborns take the
 selected `U_j`, the primary cools in that frame, and the debit comes from that
 stream alone. Overdraw of any stream rejects the step.
+
+For streams the solver first bounds the relative speed, table value and
+optical depth. If the bounds leave the decision open, it evaluates the
+threshold and table with rational arithmetic, rounds the speed and depth
+at grid precision, and computes the probability with `-expm1(-depth)`.
+It reuses each random number already drawn. An ambiguous target selection
+uses the first cumulative hazard strictly greater than the draw times
+the total hazard.
 
 ### Prescribed cold cell stock
 
@@ -244,8 +253,12 @@ M -= m_n*w,   P -= m_n*w*u,   K -= m_n*w*|u|²/2,   Θ = K - |P|²/(2M)
 
 Removing mass `δ` changes `Θ` by `-δ*M/(2*(M-δ))*|u - U|²`, so `Θ` never
 increases. A step that ends with `Θ < 0`, or empties the bath with nonzero
-momentum or energy, is rejected whole (not clamped). Near exhaustion this can
-happen with a few large markers; shorten the step or refine the markers.
+momentum or energy, is rejected in full. Near exhaustion this can happen
+with a few large markers. Shorten the step or refine the markers.
+For any remaining stock, the next bulk velocity and thermal speed must be
+finite at grid precision. A nonzero component or thermal speed that rounds
+to zero also invalidates the step. These checks apply even without feed
+or exhaust, both when accepting a withdrawal and when restoring a file.
 
 At the source opening the bath fixes `U_b = P/M` and per-component thermal
 speed `v_t = sqrt(2Θ/(3M))`. Every electron, in slot order, draws a target
@@ -612,10 +625,18 @@ product at once, so that later electrons of the same step find only the rest.
 An electron that is heavier than the rest of the product it draws rejects the
 step. Equal weights of all particles avoid this.
 
+For example, three unit-weight electrons can encounter a single product of
+weight two. If the first two react, the third sees zero density from that
+product.
+The same order applies to all three reuse policies, including exposure
+along the product's path.
+
 - `reuse_products = true`: products are mixed uniformly over the box.
 - `reuse_products = :cell_local`: products are propagated to the source time
   and binned by cell; each primary sees only donors in its own cell, with
   density `weight / cell volume`. A cell with no donor costs no draw.
+- `reuse_products = :ballistic_residence` uses the [time spent in each
+  cell](#integrate-ballistic-donor-residence).
 
 `neutral_product_reuse` in the diagnostics reports the ionized weight, the
 latest and cumulative frame work and, for the non-default modes, the policy.
@@ -644,7 +665,8 @@ trajectories are not co-evolved with the reaction inside the step.
 | `neutral_remaining`, `nextid` | remaining stock and id high-water mark |
 | `neutral_motion` | moving single target: stock mass, momentum, energy, debits and `bath_work = U·recoil` |
 | `neutral_stream_stock` | streams: per-stream weight, stock moments, velocity-spread energy, debits and `bath_work` |
-| `neutral_cell_stock` | D1 cells: exact cell volume, per-cell weight and drift, stock moments, per-cell debits and signed `bath_work` |
+| `neutral_cell_stock` | D1–3 cells with exact cell volume, per-cell weight and drift, stock moments, per-cell debits and signed `bath_work` |
+| `neutral_cell_baths` | D1–3 cells with per-cell Maxwellian moments, sampling parameters and target withdrawals |
 | `neutral_bath` | Maxwellian bath: weight, mass, momentum, energy, bulk velocity, thermal speed, thermal energy, temperature `2Θ/(3W)`, debits, `bath_work`, `primary_lab_loss` |
 | `impact_recoil` | finite-mass receipts (above) |
 | `neutral_elastic` | energy and momentum given to the elastic bath; `drift_work`, `bath_frame_energy`, and for the recoiling bath its state |
@@ -656,10 +678,24 @@ identity); it can be negative for a moving target. `field_rounding` is the
 Poisson energy change from redepositing newborn pairs. The ordinary
 electrostatic energy error is not subtracted from reaction work.
 
+For a primary of weight `w` changing from `a` to `b` in a target moving
+at `U`, the recoil is `m_e w (a - b)` and the frame work is its dot
+product with `U`. Subtracting that work from `m_e w (|a|² - |b|²)/2`
+gives the kinetic loss in the target frame. For stored velocities the
+solver sums the binary products exactly and applies the common electron
+mass once per batch. Recombined atoms can have rational velocities between
+adjacent floats. Their cooling and the checkpoint replay use rational sums.
+
 All particles, fields, clocks, ids, receipts and RNG states are staged
 privately and published together. Any expected arithmetic, birth, id or
 depletion error leaves the previous state and RNG unchanged. Drive all steps
 through this wrapper; a direct inner step bypasses the source.
+
+This rollback guarantee applies to `step!` on `IonizingElectrostaticPIC`.
+The standalone `ionize_mcc!` samples the caller's RNG before it knows the
+required ID range. Exhaustion leaves the particles and ID counters unchanged
+but may consume draws. For retry with the same draws, pass a copy of an
+explicit RNG such as `Xoshiro` and keep the advanced copy only on success.
 
 Every step also checks that the bound seed IDs are unique. With an ID set,
 [this check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50443738618)
@@ -772,13 +808,23 @@ of the Maxwellian bath with streams, finite-mass recoil or recombination,
 and continuous Maxwellian targets for the other source types. Prescribed
 cell stock still needs multispeed neutral transport and thermal closure.
 Calibrated differential secondary spectra, electromagnetic current,
-multirate integration, accelerators and MPI remain open.
+multirate integration, accelerators and MPI remain open for this solver.
+[Paired EMPIC](PAIRED_EMPIC.md) covers electromagnetic injection from a
+prescribed external supply.
 
 ## Tests
 
-The tests compare each step with an independent replay of the same random
-numbers, and every ledger with an exact sum over the particles.
+The tests replay individual reactions from the same random numbers and
+compare the receipts with independent sums over particles.
+[Validation case 49](../validation/49_reaction_statistics/README.md)
+checks reaction frequencies, recoil and bulk evolution against statistical
+and kinetic references.
 
+- `test/particles/ionization_bounds.jl` compares Float32 and Float64
+  sampling with a version forced through exact comparisons. It checks
+  selected targets and final RNG states on both sides of a decision,
+  the sign of a cooled velocity below the smallest subnormal, and exact
+  recoil, work and energy after large terms cancel.
 - `test/integrators/ionizing_electrostatic.jl`: gas at rest, moving, in streams
   and with a cross-section table, prescribed and recoiling elastic scattering,
   impact recoil, restarts of schemas 1–8 and 15–18, damaged records and invalid
@@ -791,3 +837,73 @@ numbers, and every ledger with an exact sum over the particles.
 - `test/integrators/ionizing_es_recombination.jl`: recombination with common and
   unequal weights, the path of the atoms that it leaves, their ionization under
   each reuse policy, and restarts of schemas 9–14.
+
+At `c5173975` the focused tests passed for [particle decisions and gas
+reactions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874550125/job/160379331033),
+[cell stock and Maxwellian baths](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874550125/job/160379331005)
+and [recombination](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874550125/job/160379330882).
+The last group includes a damaged donor index that preserves the aggregate
+inventory. Both file writers must reject it and leave an existing file
+intact.
+
+## Measured step and restart costs
+
+[The benchmark](../benchmark/ionizing_electrostatic.jl) starts 65,536
+Float64 electrons and as many ions in 1,024 periodic cells with `dt = 1/256`.
+It uses Xoshiro seeds 1 for particles, 2 for ionization, 3 for elastic
+scattering and 4 for recombination. Each revision runs in a separate
+process on the same runner with one Julia thread and one FFTW thread.
+After one warm step the table reports the median time and smallest
+allocation of five full steps. The logs include all samples, setup,
+diagnostics, raw save and restore times, file sizes and peak resident
+bytes. The peak includes compilation and earlier models in the process.
+
+The first comparison used Julia 1.13.5, FFTW.jl 1.10.0 and
+SpectralOperators.jl 0.1.10. For all 15 compatible models the saved state
+and the next step agreed across revisions. Each revision also repeated the
+next step from both a raw checkpoint and an archive in a fresh process.
+Selected measurements follow. The gas and recombination jobs used an
+AMD EPYC 7763 and the cell job an AMD EPYC 9V45.
+
+| Model and job | `b0fee2d3` ms | `fabbc2dd` ms | `b0fee2d3` MB | `fabbc2dd` MB |
+|---|---:|---:|---:|---:|
+| [No reactions](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873581050/job/160376244496) | 15.5 | 15.8 | 0.01 | 0.01 |
+| Moving gas | 1,252.6 | 41.6 | 863.13 | 15.38 |
+| Streams | 2,287.6 | 47.2 | 1,223.44 | 20.11 |
+| Maxwellian bath | 1,595.2 | 55.7 | 910.98 | 31.17 |
+| Finite-mass recoil | 572.2 | 211.8 | 538.09 | 134.68 |
+| [Transported cell Maxwellians](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873581050/job/160376244513) | 1,242.2 | 103.4 | 1,063.63 | 120.77 |
+| [Equal-weight recombination](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873581050/job/160376244280) | 31.4 | 31.6 | 12.47 | 12.46 |
+| Unequal-weight recombination | 2,927.3 | 35.8 | 1,813.51 | 16.79 |
+
+The [three product reuse models](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873584054/job/160376252979)
+also passed both restart checks at `fabbc2dd`. They require the new
+sequential depletion policy, so a comparison with `b0fee2d3` would
+change the physical problem.
+
+The [second comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874553680)
+repeated the baseline on each new runner and included all 18 models.
+It added equality checks for every diagnostic after both kinds of
+restart and across revisions. All saved values, diagnostics and next
+steps agreed. The goals were lower step time and allocation for gas
+ionization and cheaper checkpoint writes with product reuse.
+
+| Model and job | `fabbc2dd` ms | `c5173975` ms | `fabbc2dd` MB | `c5173975` MB |
+|---|---:|---:|---:|---:|
+| [Moving gas](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874553680/job/160379341895) | 40.2 | 28.0 | 15.38 | 0.89 |
+| Streams | 45.1 | 32.5 | 20.11 | 1.71 |
+| Maxwellian bath | 53.4 | 31.5 | 31.15 | 3.68 |
+| Finite-mass recoil | 222.3 | 125.8 | 134.84 | 120.41 |
+| [Transported cell Maxwellians](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874553680/job/160379341589) | 113.6 | 103.8 | 120.81 | 100.87 |
+| [Unequal-weight recombination](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874553680/job/160379341894) | 21.9 | 24.1 | 16.79 | 16.79 |
+| [Cell-local product reuse](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874553680/job/160379341943) | 49.9 | 55.9 | 25.64 | 25.78 |
+| Ballistic residence | 75.8 | 68.7 | 31.95 | 31.96 |
+
+On the Intel Xeon 6975P-C product reuse runner, one warm raw save with
+ballistic residence went from 998.8 ms and 882.49 MB allocated to
+558.5 ms and 446.23 MB. The writer now validates the donor history
+once per file. The file size stayed at 9,248,442 bytes. Costs vary with
+history length. Over the five measured steps at `c5173975`, allocation
+for this model rose from 31.96 to 98.38 MB. Several recombination and
+reuse step medians rose in this run. These short samples do not establish
+long-run performance or an improvement for every model.
