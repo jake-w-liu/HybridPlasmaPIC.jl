@@ -163,6 +163,13 @@ checkpoint, including the bits of the floating-point values. Only five
 serialized files were themselves byte-identical. Use the stored values
 to check continuation. File reproducibility is a separate result.
 
+At the same revision, the [additional Maxwell correction](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917802121)
+passed all 48 checks on the continuous shapes. The [nearest-node
+recovery policy](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917797653/job/160522881254)
+passed all four checks with the reference that probes turning points.
+These policies retain their separate names and results. The four
+missed orders of the original profiles remain recorded above.
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.

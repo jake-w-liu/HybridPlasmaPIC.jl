@@ -107,6 +107,8 @@ For unequal intervals only the two finest mean steps enter the order.
 
 Both errors meet the 1.5% limit. This comparison measures the serial
 wave. The distributed solver needs separate checks on its own layouts.
+The [repeat with separate labels at `6d712901`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917805947/job/160522931071)
+passed all ten `hybrid_boris` checks and reproduced both errors.
 
 ## Running
 

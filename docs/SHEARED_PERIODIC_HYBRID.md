@@ -137,9 +137,10 @@ against a refresh. Each pressure must be positive for positive `Te` and zero
 for zero `Te`, even in a cell far below the peak of the block. The divergence
 receipt must match a fresh calculation from `beta`, including the tolerance
 and source norm. A different FFT environment that changes this receipt
-will fail this check. Restore then copies the saved fields verbatim.
-A failed restore
-leaves the destination unchanged.
+will fail this check. When an Ohm product needs exact completion, both
+the fresh and saved electric fields must retain a normal component.
+Restore then copies the saved fields verbatim. A failed restore leaves
+the destination unchanged.
 
 `load_archive!` verifies the run container checksum and then applies the same
 restore; `load_archive(path)` is a read-only reader. `load_checkpoint!` and
@@ -185,6 +186,11 @@ in Float64 for the rotated mode.
 
 ## Tests
 
-`test/models/sheared_hybrid.jl` compares one step of the circular mode with its exact
-RK4 solution on five axial nodes. It also covers the map, the rounding of the particle
-and metric rates, the divergence maxima, diagnostics, restart and invalid input.
+[`test/models/sheared_hybrid.jl`](../test/models/sheared_hybrid.jl) compares one
+step of the circular mode with its exact RK4 solution on five axial nodes.
+The [1,611 checks at `d204befb`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51923573291/job/160536330980)
+cover the map, rounding, divergence, diagnostics and rejection of
+damaged restarts. These include an impossible first interval, loss of
+positive pressure away from the peak and an electric peak one rounding
+unit below the normal range. The [independent wave run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51923151409/job/160534969770)
+at `54ffcea9` reproduced the time and space orders above.
