@@ -214,8 +214,8 @@ end
     # Float32 duration. Only the even field count admits stride two.
     odd = typemax(Int)
     half = 1.0f0 / (odd ÷ 2)
-    @test H._radiating_has_stride(odd - 1, 1.0f0, half)
-    @test !H._radiating_has_stride(odd, 1.0f0, half)
+    @test H._empic_has_dividing_stride(odd - 1, 1.0f0, half)
+    @test !H._empic_has_dividing_stride(odd, 1.0f0, half)
 
     function advance_and_reschedule(st, sets)
         step!(st, sets)

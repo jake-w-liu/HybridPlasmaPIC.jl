@@ -317,39 +317,10 @@ function _validate_radiating_empic_boundary(st; advancing = false)
     )
 end
 
-# A collection can replace n_sub, but this wrapper fixes it even when
-# proposals change. An incoming interval must have been full / kicks for
-# some divisor of that fixed count. Use the original division, since
-# multiplying a rounded fast interval by a stride can give a different h.
-function _radiating_has_stride(n_sub, full, h)
-    (h == full || h == full / n_sub) && return true
-    # Find the first kick count giving at most h.
-    lo, hi = 2, n_sub
-    while lo < hi
-        mid = lo + (hi - lo) ÷ 2
-        if full / mid > h
-            lo = mid + 1
-        else
-            hi = mid
-        end
-    end
-    # Many counts can round to the same Float32 duration. For each
-    # distinct integer quotient, only its last count can divide n_sub.
-    while lo < n_sub && full / lo == h
-        stride = n_sub ÷ lo
-        stride == 1 && break  # n_sub itself was checked above
-        right = n_sub ÷ stride
-        full / right == h || break
-        iszero(n_sub % right) && return true
-        lo = right + 1
-    end
-    return false
-end
-
 function _radiating_stride_history(n_sub, full, history)
     for h in history
         iszero(h) ||
-            _radiating_has_stride(n_sub, full, h) ||
+            _empic_has_dividing_stride(n_sub, full, h) ||
             throw(ArgumentError("radiating EMPIC prior kick interval has no admissible stride"))
     end
     return nothing

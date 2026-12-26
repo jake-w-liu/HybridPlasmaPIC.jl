@@ -437,10 +437,11 @@ _collisional_empic_extended_carried(st) =
     st.collision_velocity_policy === :carried_fast_half &&
     (st.n_sub > 1 || _collisional_empic_fixed_sources(st))
 
-function _validate_collisional_empic_history(st, time, count, full, fast)
+function _validate_collisional_empic_history(st, time, count, full, fast, schedule)
+    calendar = _collisional_empic_persistent(st) || _collisional_empic_fulltime(st)
     valid = if count == 0
         all(_particle_stored_zero, (time, full, fast))
-    elseif _collisional_empic_persistent(st) || _collisional_empic_fulltime(st)
+    elseif calendar
         # Canonical controller validation ties fast to the last actual segment.
         _collisional_empic_admits_dt(st, full) && zero(fast) < fast <= full
     else
@@ -450,10 +451,19 @@ function _validate_collisional_empic_history(st, time, count, full, fast)
         )
     end
     valid || throw(ArgumentError("collisional EMPIC history does not match its timestep policy"))
-    if count > 0 && _collisional_empic_extended_carried(st)
+    # Both carried schemas start at zero with fixed dt. For variable integer
+    # endpoints only the first macro has a completely known clock history.
+    if count > 0 && !calendar && (count == 1 || st.collision_velocity_policy === :carried_fast_half)
         intervals = Base.checked_mul(count, st.n_sub)
         isequal(time, _fixed_step_replayed_time(fast, intervals)) ||
-            throw(ArgumentError("carried EMPIC clock differs from its fast-step history"))
+            throw(ArgumentError("collisional EMPIC clock differs from its fast-step history"))
+    end
+    if count > 0 && _empic_collection(st.inner).schedule isa _EMPICSpeciesSchedule
+        for (mobile, h) in zip(st.mobile_binding, schedule.last_species_dt)
+            mobile || continue
+            _empic_has_dividing_stride(st.n_sub, full, h) ||
+                throw(ArgumentError("previous collisional EMPIC interval requires a dividing stride"))
+        end
     end
     return nothing
 end
@@ -473,6 +483,7 @@ function _validate_collisional_empic_boundary(st::CollisionalEMPICStepper)
         st.source_count,
         inner.last_dt[],
         inner.last_sub_dt[],
+        work.schedule,
     )
     return nothing
 end

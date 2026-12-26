@@ -295,10 +295,26 @@ const FAILING = (:events, :two_sided)
     check_rejected(() -> advance!(st, species), "relative velocity exceeds", st, species)
 end
 
+@testset "Retry after the opening half collision, $name" for name in (:event_halves, :two_sided)
+    st, species = start(name; fixed = true)
+    # Both mobile rows make a decision, leaving no room for the first field interval.
+    set_empic_schedule!(st; event_budget = 2)
+    message =
+        name === :event_halves ? "persistent event/counter budget exhausted" :
+        "coupled accepted interval/event budget exhausted"
+    check_rejected(() -> advance!(st, species), message, st, species)
+    set_empic_schedule!(st; event_budget = 64)
+    advance!(st, species)
+    clean = started(name; fixed = true)
+    @test isempty(differences(saved_state(st, species), saved_state(clean...)))
+end
+
 @testset "Restart" begin
     match(name) = "collisional EMPIC checkpoint $name must match the destination"
     also(; more...) = record -> merge(record, more)
     halve(x) = x / 2
+    later = put(nextfloat, :source_time) ∘ put(nextfloat, :inner, :time)
+    wrong_clock = "clock differs from its fast-step history" => later
     refused = [
         "unsupported collisional EMPIC checkpoint schema" => put(2, :schema),
         "collision phase does not match" => put(:integer_endpoint, :collision_velocity_policy),
@@ -314,6 +330,7 @@ end
         "source ledger must match its field clock" => put(raise, :source_count),
         "history does not match its timestep policy" =>
             put(halve, :inner, :last_dt) ∘ put(halve, :inner, :last_sub_dt),
+        wrong_clock,
         "counts, charges and masses must match" => put(raise, :inner, :species, 1, :m),
         match("RNG algorithm") => put(MersenneTwister(1), :rng),
         "nonzero recurrence state" => put(Xoshiro(0, 0, 0, 0), :rng),
@@ -322,10 +339,10 @@ end
         "unexpected carried integer-endpoint opening" => also(; last_initial_work = nothing),
     ]
     check_restart(() -> start(:carried), advance!; refused)
-    later = put(nextfloat, :source_time) ∘ put(nextfloat, :inner, :time)
-    refused = ["clock differs from its fast-step history" => later]
-    check_restart(() -> start(:subcycled), advance!; refused)
+    check_restart(() -> start(:subcycled), advance!; refused = [wrong_clock])
     refused = [
+        wrong_clock,
+        "requires a dividing stride" => put(3CAP / 4, :inner, :last_species_dt, 1),
         "require initial work" => put(nothing, :last_initial_work),
         "must contain two finite exact values" => put(big(1) // 0, :last_work, 1),
         "first-step work must match" => put(raise, :last_work, 1),
@@ -334,6 +351,11 @@ end
     check_restart(() -> start(:integer), advance!; refused)
     early = "cannot have work before a source step"
     check_damage(start(:integer), early => put(raise, :cumulative_work, 1))
+    neutral = plasma(LINE, false)
+    foreach(ps -> ps.q = 0, neutral)
+    inactive = started(:integer; species = neutral)
+    advance!(inactive...)
+    check_damage(inactive, early => put(raise, :cumulative_work, 1))
     check_restart(() -> start(:events), advance!)
     refused = [
         "full-time Coulomb checkpoint inventory differs" => also(; more = 1),

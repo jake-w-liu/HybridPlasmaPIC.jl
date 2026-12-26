@@ -47,7 +47,14 @@ function _collisional_empic_position_policy(st)
     return _collisional_empic_persistent(st) ? :persistent_event_endpoint : :new_integer
 end
 
-function _validate_collisional_empic_work(st, last_work, cumulative_work, initial_work, count)
+function _validate_collisional_empic_work(
+    st,
+    species,
+    last_work,
+    cumulative_work,
+    initial_work,
+    count,
+)
     receipts =
         initial_work === nothing ? (last_work, cumulative_work) :
         (last_work, cumulative_work, initial_work)
@@ -55,7 +62,9 @@ function _validate_collisional_empic_work(st, last_work, cumulative_work, initia
         work isa _CollisionalEMPICWork && all(v -> denominator(v) > 0, work) ||
             throw(ArgumentError("collisional EMPIC work must contain two finite exact values"))
     end
-    if count == 0 || !_collisional_active(st.coulomb_log)
+    # Use the saved charges on restore. Destination values can be stale, and
+    # a nonzero logarithm incident only on neutral rows cannot do work.
+    if count == 0 || !_coulomb_active(species, st.coulomb_log, typeof(st.dt))
         all(iszero, last_work) &&
             all(iszero, cumulative_work) &&
             (initial_work === nothing || all(iszero, initial_work)) || throw(
@@ -111,6 +120,7 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     initial_work = split_version == 2 ? st.last_initial_work : nothing
     _validate_collisional_empic_work(
         st,
+        state.inner.species,
         st.last_work,
         st.cumulative_work,
         initial_work,
@@ -282,17 +292,19 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
         s.source_count,
         s.inner.last_dt,
         s.inner.last_sub_dt,
+        s.inner,
+    )
+    length(s.inner.species) == length(st.identities) || throw(
+        ArgumentError("collisional EMPIC checkpoint species count must match the destination"),
     )
     initial_work = endpoint && split_version == 2 ? s.last_initial_work : nothing
     endpoint && _validate_collisional_empic_work(
         st,
+        s.inner.species,
         s.last_work,
         s.cumulative_work,
         initial_work,
         s.source_count,
-    )
-    length(s.inner.species) == length(st.identities) || throw(
-        ArgumentError("collisional EMPIC checkpoint species count must match the destination"),
     )
     for a in eachindex(st.identities)
         p = s.inner.species[a]

@@ -1266,6 +1266,35 @@ function _empic_collection_record_kick!(schedule::_EMPICSpeciesSchedule, i)
     return nothing
 end
 
+# A bare collection can replace n_sub. The collisional and radiating
+# wrappers fix it, so an incoming interval must have been full / kicks for
+# some divisor of that fixed count. Use the original division, since
+# multiplying a rounded fast interval by a stride can give a different h.
+function _empic_has_dividing_stride(n_sub, full, h)
+    (h == full || h == full / n_sub) && return true
+    # Find the first kick count giving at most h.
+    lo, hi = 2, n_sub
+    while lo < hi
+        mid = lo + (hi - lo) ÷ 2
+        if full / mid > h
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+    # Many counts can round to the same Float32 duration. For each
+    # distinct integer quotient, only its last count can divide n_sub.
+    while lo < n_sub && full / lo == h
+        stride = n_sub ÷ lo
+        stride == 1 && break  # n_sub itself was checked above
+        right = n_sub ÷ stride
+        full / right == h || break
+        iszero(n_sub % right) && return true
+        lo = right + 1
+    end
+    return false
+end
+
 function _empic_validate_species_history(mobile, history, step, full, fast, ::Type{T}) where {T}
     history isa AbstractVector{T} && axes(history, 1) == Base.OneTo(length(mobile)) ||
         throw(ArgumentError("species timestep history must match population count and precision"))

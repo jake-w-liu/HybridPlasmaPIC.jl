@@ -79,8 +79,8 @@ place. Different species kick schedules use the integer endpoint policy.
 The fast interval is `dt/n_sub` rounded in grid precision. The public
 field and source clocks advance by the represented fast interval at every
 substep. Repeated rounded additions may differ from adding `dt` once.
-For subcycled or fixed-source carried states, restore replays every rounded
-fast interval from initialization and validates the actual published clock.
+Both carried schemas validate the published clock by replaying rounded fast
+intervals from initialization.
 
 ### Integer endpoint
 
@@ -208,6 +208,13 @@ settings, the source ledger and, for endpoint policies, the work receipts.
 Each restore requires the same mobility, background, field subdivision and
 collision policy.
 
+For synchronous and dividing integer endpoints, the first macro has a known
+clock origin. Restore checks its rounded fast-step sum. Later checkpoints
+retain only the most recent variable duration. A saved mobile interval must
+equal that duration divided by a valid number of kicks, even if the next
+stride has changed. Work must be zero when every nonzero logarithm touches
+a neutral species.
+
 The full-time schemas also store the accepted high-stage particles, the
 post-collision particles, the exact transfer and the Xoshiro state at source
 opening. Schemas 9/10 add the opening particle witness when the source is
@@ -225,6 +232,31 @@ stochastic continuation requires the same Julia runtime and platform.
 
 ## Tests and status
 
-Tests: `test/integrators/collisional_empic.jl` (all velocity policies, splits and
-schedules, fixed sources, restarts and refused input). Runtime qualification of the endpoint policies is tracked under P31
-and P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
+[`test/integrators/collisional_empic.jl`](../test/integrators/collisional_empic.jl)
+checks the field and collision stages, signed work, restart and rejected inputs.
+It also exhausts the field budget after the opening scatter and compares the
+retry with an uninterrupted step.
+
+Run the CPU transfer and restart study on one thread with
+
+```sh
+julia --startup-file=no --threads=1 --project=. benchmark/collisional_empic.jl
+```
+
+The [script](../benchmark/collisional_empic.jl) uses a fixed charge population
+and a uniform background in all nine combinations of schedule and split. Two
+mobile beams start with zero net current. Each case checks the first scatter
+of 2,560 unequal-weight pairs against the exact-mean angle law. It reports
+heavy recoil acceptance, axial slowing, transverse second moments and signed
+momentum and energy changes per pair in units of the light marker weight.
+The limit is six standard errors for each mean. For two-sided runs the
+opening scatter drives a transverse current. A separate opening collision
+followed by a field-first step at half the logarithm must reproduce the
+fields, particle values and RNG.
+
+A new Julia process restores both checkpoint formats and repeats the next
+step after any proposal change. The log records the absolute continuity
+defect on the final field segment of each subsequent macro and the time
+and allocated bytes for three steps after warmup. These costs describe this
+workload. Weak order and device or rank changes need separate evidence.
+See P31 and P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
