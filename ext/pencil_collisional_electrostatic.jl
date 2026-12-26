@@ -93,9 +93,12 @@ function _pencil_ces_validate_symmetric_clock(st, time::T, count, interval, elap
     end
     if st.step_policy === :variable
         _pencil_collision_validate_elapsed(st, elapsed, time, count, interval)
-    elseif !iszero(count)
-        isequal(interval, st.dt) ||
+    else
+        (iszero(count) || isequal(interval, st.dt)) ||
             throw(ArgumentError("symmetric collisional ES last interval differs from fixed dt"))
+        replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, count)
+        isequal(replayed, time) ||
+            throw(ArgumentError("symmetric collisional ES clock differs from its step count"))
     end
     _pencil_ces_validate_stage_count(st, count)
     return nothing
@@ -107,7 +110,6 @@ function _pencil_ces_validate_symmetric_phase(st, time, count, interval, elapsed
 end
 
 function _pencil_ces_validate_live_clock(st)
-    st.step_policy === :variable || return nothing
     if _pencil_ces_symmetric(st)
         return _pencil_ces_validate_symmetric_clock(
             st,
@@ -115,6 +117,13 @@ function _pencil_ces_validate_live_clock(st)
             st.source_count,
             st.source_last_dt,
             st.source_elapsed,
+        )
+    elseif st.step_policy === :fixed
+        return _pencil_collision_fixed_clock(
+            st,
+            st.source_time,
+            st.source_count,
+            st.inner.last_dt[],
         )
     end
     return _pencil_collision_validate_elapsed(

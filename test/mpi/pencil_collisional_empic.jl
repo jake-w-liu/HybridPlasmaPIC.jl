@@ -253,6 +253,13 @@ const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_polic
 end
 
 merged(; changes...) = record -> merge(record, changes)
+
+@testset "Fixed Coulomb clocks replay every fast interval with rank generators" begin
+    message = "differs from its fixed fast intervals"
+    options = (; OWN..., step_policy = :fixed)
+    check_fixed_clock(electromagnetic_diagnostics, repartition_empic!, message, options)
+end
+
 # The type of this record allows an entry to be missing, so it must stay the same.
 changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_work)
 

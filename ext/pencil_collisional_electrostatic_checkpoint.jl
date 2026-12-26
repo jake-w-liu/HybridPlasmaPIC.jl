@@ -47,12 +47,6 @@ function _pencil_collision_checkpoint_source_phase(
         elapsed,
         record.last_work,
     )
-    if st.step_policy === :fixed
-        replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
-        isequal(replayed, record.source_time) || throw(
-            ArgumentError("symmetric collisional ES checkpoint clock differs from its step count"),
-        )
-    end
     return nothing
 end
 

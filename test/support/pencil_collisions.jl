@@ -30,6 +30,27 @@ function check_publication(damage!, message, transfer!, destination, source)
     end
 end
 
+# Six additions of 0.1 end one ulp below the product 6 * 0.1. Agreement
+# between all ranks and between field and source is insufficient.
+function check_fixed_clock(diagnose, transfer!, message, options)
+    model = fresh(; options...)
+    for _ = 1:6
+        advance!(model)
+    end
+    @test diagnose(model, model.species).source_time == 0.6
+    wrong = 6CAP
+    @test wrong == nextfloat(0.6)
+    check_manifest(model, message => merged(; time = wrong, source_time = wrong))
+    check_publication(message, transfer!, target(; options...), model) do damaged
+        damaged.inner.time[] = damaged.source_time = wrong
+        held = state(damaged)
+        @test_throws message diagnose(damaged, damaged.species)
+        @test_throws message advance!(damaged, 0)
+        @test_throws message advance!(damaged)
+        @test isempty(differences(state(damaged), held))
+    end
+end
+
 # Check multiplicities separately from moments. A lost zero-weight marker leaves no charge
 # or kinetic energy defect, and a doubled marker can cancel one with opposite velocity.
 function check_inventory(owners, species, comm)

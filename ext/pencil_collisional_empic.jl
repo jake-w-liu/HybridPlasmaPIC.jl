@@ -56,19 +56,20 @@ function _pencil_cem_boundary(st)
     isequal(st.source_time, st.inner.time[]) && st.source_count == st.inner.step[] || throw(
         ArgumentError("distributed collisional EMPIC source ledger differs from its inner clock"),
     )
-    if st.step_policy === :variable
-        _pencil_cem_validate_clock(
-            st,
-            st.source_time,
-            st.source_count,
-            st.inner.last_dt[],
-            st.source_elapsed,
-            st.source_previous_time,
-        )
-    end
     _pencil_cem_records_work(st) &&
         _pencil_cem_validate_work(st, st.endpoint_work, st.source_count, st.inner.last_dt[])
     return nothing
+end
+
+function _pencil_cem_validate_live_clock(st)
+    return _pencil_cem_validate_clock(
+        st,
+        st.source_time,
+        st.source_count,
+        st.inner.last_dt[],
+        st.source_elapsed,
+        st.source_previous_time,
+    )
 end
 
 function _pencil_cem_config(st)
@@ -280,7 +281,9 @@ function HybridPlasmaPIC.step!(st::DistributedCollisionalEMPIC{T}, species, dt) 
         _pencil_cem_agreement(st, species, context)
         h, fast, next_time, next_step, next_elapsed =
             _agree_configuration(st.g.fft.comm, context) do
-                _pencil_cem_step_clock(st, dt, context)
+                proposed = _pencil_cem_step_clock(st, dt, context)
+                _pencil_cem_validate_live_clock(st)
+                proposed
             end
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "current ownership") do
             _pencil_owned_particles(species, st.g, st.inner._layout)
@@ -378,6 +381,7 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(st::DistributedCollisionalE
     context = "Distributed collisional EMPIC diagnostics"
     return _pencil_collision_operation(st, context) do
         _pencil_cem_agreement(st, species, context)
+        _pencil_cem_validate_live_clock(st)
         result = merge(
             HybridPlasmaPIC.electromagnetic_diagnostics(st.inner, species),
             _pencil_collision_diagnostics(st),

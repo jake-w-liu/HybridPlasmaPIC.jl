@@ -234,6 +234,14 @@ end
 
 merged(; changes...) = record -> merge(record, changes)
 
+@testset "Fixed Coulomb clocks replay the accepted steps with rank generators" begin
+    message = "time differs from its source count"
+    check_fixed_clock(electrostatic_diagnostics, repartition_espic!, message, OWN)
+    symmetric = started(; split_policy = SYMMETRIC)
+    symmetric.source_time = nextfloat(CAP)
+    @test_throws "clock differs from its step count" advance!(symmetric)
+end
+
 @testset "The ranks continue a run from their files" begin
     check_restart(
         () -> fresh(; OWN...),

@@ -134,8 +134,10 @@ fixed, SHA-256 variable, Philox fixed and Philox variable, respectively.
 These bind the two stream domains and carry the exact source ledger.
 Common substeps add 64 to the matching outer schema, with the nested EMPIC
 schema selecting the common fast phase. The new schemas bind the substep
-count and exact macro tiling. Fixed clocks replay all fast additions from
-the accepted count. Variable checkpoints retain exact elapsed source time
+count and exact macro tiling. For fixed steps, diagnostics, steps,
+checkpoints and live transfers replay every fast addition from zero.
+This also applies to one fast step with a stock generator per rank in
+schema 1. Variable checkpoints retain exact elapsed source time
 and the preceding rounded macro boundary, which replays the latest native
 clock update. With two completed macros the first interval also replays
 exactly. Longer histories must admit a dyadic fast-interval sum and satisfy

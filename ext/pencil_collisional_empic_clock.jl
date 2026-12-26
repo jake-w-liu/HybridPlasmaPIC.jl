@@ -104,16 +104,12 @@ end
 function _pencil_cem_validate_fixed_clock(st, time, count, last_dt)
     (count == 0 || isequal(last_dt, st.dt)) ||
         throw(ArgumentError("distributed collisional EMPIC carried interval differs from fixed dt"))
-    if st.inner.n_sub > 1 || st.collision_seed !== nothing
-        steps = Base.checked_mul(count, st.inner.n_sub)
-        fast = _pencil_cem_fast_interval(st.inner, st.dt)
-        replayed = HybridPlasmaPIC._fixed_step_replayed_time(fast, steps)
-        isequal(replayed, time) || throw(
-            ArgumentError(
-                "distributed collisional EMPIC clock differs from its fixed fast intervals",
-            ),
-        )
-    end
+    steps = Base.checked_mul(count, st.inner.n_sub)
+    fast = _pencil_cem_fast_interval(st.inner, st.dt)
+    replayed = HybridPlasmaPIC._fixed_step_replayed_time(fast, steps)
+    isequal(replayed, time) || throw(
+        ArgumentError("distributed collisional EMPIC clock differs from its fixed fast intervals"),
+    )
     return nothing
 end
 

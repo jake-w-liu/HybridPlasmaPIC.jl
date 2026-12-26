@@ -645,13 +645,16 @@ function _pencil_collision_checkpoint_clock(st, record)
     return _pencil_collision_checkpoint_fixed_clock(st, record)
 end
 
-function _pencil_collision_checkpoint_fixed_clock(st, record)
-    (record.step == 0 || isequal(record.last_dt, st.dt)) ||
-        throw(ArgumentError("Pencil collisional PIC checkpoint fixed interval differs"))
-    if st.collision_seed !== nothing
-        replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, record.source_count)
-        isequal(replayed, record.source_time) ||
-            throw(ArgumentError("global collision checkpoint time differs from its source count"))
-    end
+_pencil_collision_checkpoint_fixed_clock(st, record) =
+    _pencil_collision_fixed_clock(st, record.source_time, record.source_count, record.last_dt)
+
+# Rank-local and counter streams both start at zero and add one represented
+# interval per accepted step, including in the original rank-RNG schema.
+function _pencil_collision_fixed_clock(st, time, count, last_dt)
+    (count == 0 || isequal(last_dt, st.dt)) ||
+        throw(ArgumentError("Pencil collisional PIC fixed interval differs"))
+    replayed = HybridPlasmaPIC._fixed_step_replayed_time(st.dt, count)
+    isequal(replayed, time) ||
+        throw(ArgumentError("Pencil collisional PIC time differs from its source count"))
     return nothing
 end

@@ -125,6 +125,10 @@ For carried half-step velocities the wrapper clock matches the inner
 the wrapper. Its borrowed inner field holder remains initialized with
 unprimed velocities and zero leapfrog clock. Read the physical clock
 through the wrapper diagnostics and advance only through the wrapper.
+For fixed steps the clock starts at zero and adds the represented `dt`
+once per step. Diagnostics, steps, checkpoints and live transfers replay
+those additions for both stock and seeded streams. A single multiplication
+by the step count can round differently.
 Variable stepping keeps the exact rational sum of accepted intervals and
 rounds it once to grid precision for the public clock. `init!` resets the
 clock and phase. It keeps the live stock RNG or advances the seeded epoch
