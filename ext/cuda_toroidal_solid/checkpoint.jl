@@ -224,7 +224,7 @@ function _CH.archive_run(
     kwargs...,
 )
     s = _CH._checkpoint_state(st)
-    meta = _CH.capture_metadata(; rng_seed, normalization, boundary_desc, kwargs...)
+    meta = _CH._capture_metadata(typeof(st); rng_seed, normalization, boundary_desc, kwargs...)
     return _CH.save_run(path, s, meta)
 end
 

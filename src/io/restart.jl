@@ -9,11 +9,11 @@ Write the state that [`save_checkpoint`](@ref) saves, together with its checksum
 of the run. [`load_archive`](@ref) reads the file and [`load_archive!`](@ref) restores it into a
 model.
 
-The description is a [`RunMetadata`](@ref) with the commit, the versions and the hardware. The
-keywords add the units, the filter, the boundaries, the diagnostics and the layout of the MPI
-ranks, where an empty `rank_layout` stands for a serial run. Some models have other default units
-and boundaries. `rng_seed` only records how the run was started. A model with random processes
-also saves the present state of its random numbers.
+The description is a [`RunMetadata`](@ref) with the commit, the versions, the compute backend of
+the model and the host hardware. The keywords add the units, the filter, the boundaries, the
+diagnostics and the layout of the MPI ranks. An empty `rank_layout` stands for a serial run.
+Some models have other default units and boundaries. `rng_seed` only records how the run was
+started. A model with random processes also saves the present state of its random numbers.
 """
 function archive_run(path::AbstractString, st::_CheckpointStepper, ps::ParticleSet; kwargs...)
     return _archive_run(path, st, _checkpoint_state(st, ps); kwargs...)
@@ -95,7 +95,8 @@ function _archive_run(
     diagnostic_desc::AbstractString = "",
     rank_layout::AbstractString = "",
 )
-    meta = capture_metadata(;
+    meta = _capture_metadata(
+        typeof(st);
         rng_seed = rng_seed,
         normalization = normalization,
         filter_desc = filter_desc,

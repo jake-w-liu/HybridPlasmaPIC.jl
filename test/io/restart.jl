@@ -21,6 +21,8 @@ using Serialization
         meta, state = load_archive(path)
         @test isequal(state, deserialize(checkpoint))
         @test meta.rng_seed == 7
+        @test meta.backend == "CPU"
+        @test_throws MethodError archive_run(path, fluid; rng_seed = 7, backend = "CUDA")
         @test all(getfield(meta, name) == value for (name, value) in pairs(given))
         archive_run(path, fluid; rng_seed = 7)
         (; meta) = load_archive(path)

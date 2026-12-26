@@ -65,6 +65,7 @@ close_to(a, b) = isapprox(a, b; atol = 2e-10)
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
         save_checkpoint(raw, st)
         archive_run(archive, st; rng_seed = 0)
+        @test load_archive(archive).meta.backend == "CUDA"
         saved = contents(cuda_hybrid_host_snapshot(st))
         step!(serial, hosts, DT; NB)
         for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
@@ -126,6 +127,10 @@ end
     in_directory() do directory
         path = joinpath(directory, "cyclic")
         save_checkpoint(path, original)
+        archive = joinpath(directory, "archive")
+        archive_run(archive, original)
+        @test load_archive(archive).meta.backend == "CUDA"
+        @test_throws MethodError archive_run(archive, original; backend = "CPU")
         restored = load_checkpoint!(fresh(), path)
         @test isempty(differences(saved_state(restored), saved_state(original)))
         wrong = cuda_camcl_host_snapshot(original)

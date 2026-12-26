@@ -41,6 +41,30 @@ using HybridPlasmaPIC.SHA: sha256
     )
 end
 
+@testset "Model types identify the backend without loading a device extension" begin
+    for model in (
+        CUDAHybridStepper,
+        CUDACAMCLStepper,
+        CUDAAxialOpenHall,
+        CUDAElectrostaticStepper,
+        CUDAToroidalSolidElectrostatic,
+        CUDAImplicitElectrostaticStepper,
+        CUDAYeeEMStepper,
+        CUDAAdaptiveMaxwellStepper,
+        CUDASlabGyrokineticPIC,
+        CUDAMPIElectrostaticStepper,
+    )
+        @test HybridPlasmaPIC._archive_backend(model) == "CUDA"
+    end
+    for model in
+        (MetalElectrostaticStepper, MetalMaxwellVacuum, MetalYeeEMStepper, MetalHybridStepper)
+        @test HybridPlasmaPIC._archive_backend(model) == "Metal"
+    end
+    for (model, backend) in ((CUDAAdaptiveMaxwellStepper, "CUDA"), (MetalMaxwellVacuum, "Metal"))
+        @test HybridPlasmaPIC._capture_metadata(model; rng_seed = 0).backend == backend
+    end
+end
+
 @testset "A container returns its state, and damage is reported" begin
     in_directory() do directory
         path, meta = joinpath(directory, "run"), capture_metadata(; rng_seed = 1)

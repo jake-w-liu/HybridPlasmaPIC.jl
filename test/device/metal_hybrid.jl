@@ -134,6 +134,9 @@ end
         old, fixed = joinpath(directory, "old"), joinpath(directory, "fixed")
         serialize(old, (; saved..., schema, configuration))
         save_checkpoint(fixed, st)
+        archive = joinpath(directory, "archive")
+        archive_run(archive, st; rng_seed = 0)
+        @test load_archive(archive).meta.backend == "Metal"
         step!(st)
         for (path, options) in ((old, (;)), (fixed, (; variable_dt = true)))
             other = load_checkpoint!(fresh(; options...), path)

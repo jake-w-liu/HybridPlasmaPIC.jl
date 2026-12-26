@@ -24,7 +24,7 @@ Fields:
 - `normalization`— units convention (default `"Omega_ci"`).
 - `filter_desc`, `boundary_desc`, `diagnostic_desc` — free-form descriptions.
 - `timestamp`    — ISO-ish timestamp string (caller-supplied or auto).
-- `backend`      — compute backend label (e.g. `"CPU"`).
+- `backend`      — compute backend of the model (`"CPU"`, `"CUDA"` or `"Metal"`).
 - `hardware`     — hardware description: CPU model + logical thread count.
 - `rank_layout`  — distributed-memory layout description; serial runs record
   `ranks=1`.
@@ -59,12 +59,35 @@ function _validated_rng_seed(rng_seed::Integer)
     return Int(rng_seed)
 end
 
+# Device snapshots contain host arrays. Identify the backend from the model
+# that produced the snapshot, independently of which extensions are loaded.
+const _CUDAArchiveModel = Union{
+    CUDAHybridStepper,
+    CUDACAMCLStepper,
+    CUDAAxialOpenHall,
+    CUDAElectrostaticStepper,
+    CUDAToroidalSolidElectrostatic,
+    CUDAImplicitElectrostaticStepper,
+    CUDAYeeEMStepper,
+    CUDASlabGyrokineticPIC,
+    CUDAMPIElectrostaticStepper,
+}
+const _MetalArchiveModel =
+    Union{MetalElectrostaticStepper,MetalMaxwellVacuum,MetalYeeEMStepper,MetalHybridStepper}
+
+function _archive_backend(model::Type)
+    model <: _CUDAArchiveModel && return "CUDA"
+    model <: _MetalArchiveModel && return "Metal"
+    return "CPU"
+end
+
 """
     capture_metadata(; rng_seed, normalization="Omega_ci", filter_desc="",
                        boundary_desc="", diagnostic_desc="", timestamp="",
                        rank_layout="")
 
-Build a [`RunMetadata`] for the current process. `git_commit` is read from
+Build a [`RunMetadata`] for the current process with the default `"CPU"` backend.
+[`archive_run`](@ref) records the backend of the model. `git_commit` is read from
 `git rev-parse HEAD` (falls back to `"unknown"` outside a repo / no git).
 `project_hash`/`manifest_hash` are SHA-256 digests of this package's
 `Project.toml`/`Manifest.toml` if present (else `"absent"`). An empty
@@ -75,7 +98,10 @@ in `Z`.
 it empty for the serial default, which is recorded as `ranks=1` rather than
 omitted.
 """
-function capture_metadata(;
+capture_metadata(; kwargs...) = _capture_metadata(Nothing; kwargs...)
+
+function _capture_metadata(
+    model::Type;
     rng_seed::Integer,
     normalization::AbstractString = "Omega_ci",
     filter_desc::AbstractString = "",
@@ -117,7 +143,7 @@ function capture_metadata(;
         String(boundary_desc),
         String(diagnostic_desc),
         ts,
-        "CPU",
+        _archive_backend(model),
         "$cpu x$(Sys.CPU_THREADS)",
         layout,
     )
