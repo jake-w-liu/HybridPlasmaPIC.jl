@@ -1,0 +1,6 @@
+(stage = :write, mach = 6, fixed_states = :none, reinjection = :fixed_offset, steps = 1920, observations = 77, storage = (1071654, 1072122), time = 3.468633, bytes = 159017625, peak = 854786048)
+(stage = :write, mach = 10, fixed_states = :none, reinjection = :fixed_offset, steps = 2040, observations = 83, storage = (1071654, 1072122), time = 2.5047333, bytes = 8934339, peak = 854786048)
+(stage = :write, mach = 6, fixed_states = :both, reinjection = :fixed_offset, steps = 1920, observations = 77, storage = (1071654, 1072122), time = 2.5698947, bytes = 8874753, peak = 854786048)
+(stage = :write, mach = 10, fixed_states = :both, reinjection = :fixed_offset, steps = 2040, observations = 83, storage = (1071654, 1072122), time = 2.6436441, bytes = 8936490, peak = 854786048)
+(stage = :write, mach = 6, fixed_states = :both, reinjection = :remaining_drift, steps = 1920, observations = 77, storage = (1071657, 1072125), time = 2.3760787, bytes = 8875137, peak = 854786048)
+(stage = :write, mach = 10, fixed_states = :both, reinjection = :remaining_drift, steps = 2040, observations = 83, storage = (1071657, 1072125), time = 2.3551153, bytes = 8938929, peak = 854786048)

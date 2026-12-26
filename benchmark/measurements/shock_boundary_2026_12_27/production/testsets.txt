@@ -1,0 +1,14 @@
+[testset] depth=1 seconds=2.3 compile=2.2 name=initial_conditions/rankine_hugoniot_shock.jl
+[testset] depth=2 seconds=4.1 compile=4.0 name=One step in 1 dimensions in Float32
+[testset] depth=2 seconds=1.5 compile=1.4 name=One step in 3 dimensions in Float32
+[testset] depth=2 seconds=1.1 compile=1.1 name=One step in 3 dimensions in Float64
+[testset] depth=2 seconds=1.9 compile=1.8 name=A second crossing rejects the entire Leroy transaction
+[testset] depth=2 seconds=2.4 compile=1.6 name=Leroy checkpoints bind the bath, fields and placement policy
+[testset] depth=1 seconds=18.6 compile=17.0 name=initial_conditions/reflecting_wall_shock.jl
+[testset] depth=1 seconds=0.6 compile=0.5 name=initial_conditions/shock_ramp.jl
+[testset] depth=2 seconds=2.4 compile=1.5 name=A production run restarts bit for bit
+[testset] depth=1 seconds=2.9 compile=1.8 name=verification/shock_campaign.jl
+[testset] depth=2 seconds=1.0 compile=0.3 name=A shock in front of a wall compresses the frozen field
+[testset] depth=2 seconds=1.0 compile=0.5 name=A sustained shock keeps the compression of its jump conditions
+[testset] depth=1 seconds=4.1 compile=1.9 name=verification/shock_sweep.jl
+[testset] depth=0 seconds=28.8 compile=23.6 name=HybridPlasmaPIC

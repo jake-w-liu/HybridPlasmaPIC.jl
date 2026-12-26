@@ -1,0 +1,2 @@
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1232   1232  28.8s
