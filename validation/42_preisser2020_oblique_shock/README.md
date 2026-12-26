@@ -106,6 +106,59 @@ the base profile. Doubling the width gave 3.47%.
 [Case 46](../46_oblique_shock_mesh/README.md#results) also failed the field profile on mesh
 refinement. These measurements leave the cause of the disagreement open.
 
+### Sampling width and shock age in the published data
+
+[This diagnostic](reference_windows.jl) uses only the four pinned
+[Preisser et al. files](https://zenodo.org/records/3697360). It applies
+the original front finder, interpolation and error scales. It leaves
+the profiles and limits of cases 42 and 46 unchanged.
+
+The first comparison uses nine magnetic profiles centred on the late
+density observation, with the same cadence as the original nine from
+time 20 to 40. The field profile difference uses the early rise as its
+scale. The later mean peak is lower in both mixtures.
+
+| He++ | Late window | Early peak | Late peak | Field profile difference |
+| --- | --- | ---: | ---: | ---: |
+| 1% | 147.5 to 167.5 | 3.724 | 3.589 | 3.42% |
+| 10% | 150 to 170 | 3.547 | 3.421 | 2.41% |
+
+The second comparison samples the published density maps at each
+simulation width. Each of the 800 rows starts one periodic strip. At
+the published magnetic front, compare its mean density profile with
+the mean over all 400 ion inertial lengths. The table gives the RMS
+over the 800 profile differences and the number above the original
+10% limit.
+
+| He++ | Width | Proton RMS | Above 10% | He++ RMS | Above 10% |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1% | 16 | 9.86% | 310 | 5.35% | 0 |
+| 1% | 32 | 7.41% | 104 | 4.04% | 0 |
+| 10% | 16 | 13.38% | 489 | 7.67% | 113 |
+| 10% | 32 | 9.44% | 200 | 5.16% | 4 |
+
+Adjacent strips overlap. These counts describe spatial variation in
+one published snapshot per mixture. They cannot estimate the standard
+error of an ensemble or separate finite-width effects from the effects
+of the different models. The published magnetic data give only the
+full-width mean, so all strips share its front.
+
+Run the diagnostic with a cache directory and an output directory.
+After the first download, append `--offline` to require the four local
+files. Both modes verify the [pinned SHA-256 values](published.jl).
+
+```sh
+julia --project=validation validation/42_preisser2020_oblique_shock/reference_windows.jl cache results
+```
+
+The output contains source URLs and checksums in `sources.csv`, the
+two field comparisons in `fields.csv` and `profiles.csv`, and the
+6,400 strip differences in `strips.csv` with totals in `summary.csv`.
+An offline repeat on Windows with Julia 1.13.5 and HDF5.jl 0.17.5
+reproduced all five files byte for byte. Independently averaging the
+raw rows with Python and h5py before interpolation gave the same eight
+counts and differed by at most 2.8 × 10⁻¹⁶ in any strip difference.
+
 ## Published replay gates
 
 This part of [P26](../../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) also depends on

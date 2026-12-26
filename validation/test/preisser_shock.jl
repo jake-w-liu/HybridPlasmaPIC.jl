@@ -1,6 +1,7 @@
 module PreisserShockTests
 using Test
 include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "run.jl"))
+include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "reference_windows.jl"))
 include(joinpath(@__DIR__, "..", "46_oblique_shock_mesh", "run.jl"))
 
 # A front with the speed 3/2 that starts at x = 1. The field rises from 1 to 3 within one cell and
@@ -64,9 +65,41 @@ end
         @test_throws "no published profile" _preisser_row(time)
     end
     mktempdir() do dir
+        @test_throws "offline mode" _preisser_maps(1, dir; offline = true)
+        @test isempty(readdir(dir))
         write(joinpath(dir, "Fig1_65deg_1perc_Bavg_y.h5"), "another file")
         @test_throws "does not have the SHA-256" _preisser_shock(1, _OBLIQUE_TIMES, dir)
+        @test_throws "does not have the SHA-256" _preisser_maps(1, dir; offline = true)
     end
+end
+
+@testset "A fixed density front and periodic transverse strips" begin
+    # Density rises by one at the front. Four transverse rows add offsets
+    # with zero mean. The fourth pair wraps around to the first row.
+    offsets = [0, 1, 3, -4] ./ 8
+    density = ifelse.(NODES .<= 25, 2, 1) .+ offsets'
+    strips(ion, cells) = _preisser_strip_errors(ion, NODES, density, 25.25, cells)
+    @test strips(:protons, 2) == [1, 4, 1, 4] ./ 16
+    @test strips(:helium, 2) == [1, 4, 1, 4] ./ 32
+    @test all(iszero, strips(:protons, 4))
+    @test_throws ArgumentError strips(:helium, 0)
+    @test_throws ArgumentError strips(:protons, 5)
+end
+
+@testset "The late magnetic window follows the density observation" begin
+    # Double the field rise after the first nine output times. Recentring
+    # at each time leaves the speed unchanged.
+    B = stack(0:2.5:65) do t
+        values = snapshot(t; speed = 1).B
+        t > 40 ? 2 .* values .- 1 : values
+    end
+    windows = _preisser_field_windows((; x = NODES, B, late = 55))
+    @test windows.late_times == 45:2.5:65
+    @test windows.early.speed ≈ windows.late.speed ≈ 1
+    @test (windows.early.peak, windows.late.peak) == (4, 7)
+    @test windows.late.profiles.B == 2 .* windows.early.profiles.B .- 1
+    rise = windows.early.profiles.B .- 1
+    @test windows.gap ≈ sqrt(sum(abs2, rise) / length(rise)) / 2
 end
 
 @testset "Runs match the requested mesh, times and species" begin

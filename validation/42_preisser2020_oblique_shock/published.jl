@@ -16,12 +16,13 @@ const _PREISSER_OUTPUT = 2.5 # inverse gyrofrequencies between two rows, from ze
 const _PREISSER_ROWS = 100 # Figure 1 includes times 0 through 247.5
 
 # The path of a verified file, which is loaded once.
-function _preisser_file(name::Symbol, directory)
+function _preisser_file(name::Symbol, directory; offline = false)
     path, expected = joinpath(directory, "$name.h5"), _PREISSER_FILES[name]
     check(file) =
         bytes2hex(open(sha256, file)) == expected ||
         error("$file does not have the SHA-256 $expected of the published file")
     if !isfile(path)
+        offline && error("missing published file in offline mode: $path")
         mkpath(directory)
         # Transfers from Zenodo can stall, so a broken one starts again after a pause.
         broken(_, problem) = problem isa Downloads.RequestError
@@ -42,22 +43,32 @@ function _preisser_row(time)
     return row
 end
 
-# The mean of |B| over y at the given times, and that of both ion densities at one later time. The
+# Keep the y rows for the comparison of transverse sampling widths. The
 # published wall is at the largest x. Here it is at zero.
-function _preisser_shock(percent, times, directory)
+function _preisser_maps(percent, directory; offline = false)
     name = "65deg_$(percent)perc"
     series = "Fig1_$(name)_Bavg_y"
-    B = h5read(_preisser_file(Symbol(series), directory), series)
-    densities = _preisser_file(Symbol("Fig7_$(name)_na_np"), directory)
+    B = h5read(_preisser_file(Symbol(series), directory; offline), series)
+    densities = _preisser_file(Symbol("Fig7_$(name)_na_np"), directory; offline)
     size(B) == (1000, _PREISSER_ROWS) || error("$series has the size $(size(B))")
     x = ((1:1000) .- 0.5) .* _PREISSER_CELL
-    field(time) = reverse(B[:, _preisser_row(time)])
-    history = [(; time, x, B = field(time)) for time in times]
     protons, helium = map(("np", "na")) do ion
         map2d = h5read(densities, "$(name)_$(ion)_box")
-        reverse(vec(sum(map2d; dims = 2)) ./ size(map2d, 2))
+        size(map2d) == (1000, 800) || error("$name $ion has the size $(size(map2d))")
+        reverse!(map2d; dims = 1)
     end
     # The figure shows the field and the densities at the time 157.5 for 1% and 160 for 10%.
     late = percent == 1 ? 157.5 : 160.0
-    return (; history, late = (; time = late, x, B = field(late), protons, helium))
+    return (; x, B = reverse!(B; dims = 1), protons, helium, late)
+end
+
+_preisser_snapshot((; x, B), time) = (; time, x, B = B[:, _preisser_row(time)])
+
+# The mean of |B| over y at the given times, and that of both ion densities at one later time.
+function _preisser_shock(percent, times, directory)
+    maps = _preisser_maps(percent, directory)
+    history = [_preisser_snapshot(maps, time) for time in times]
+    average(a) = vec(sum(a; dims = 2)) ./ size(a, 2)
+    protons, helium = average(maps.protons), average(maps.helium)
+    return (; history, late = (; _preisser_snapshot(maps, maps.late)..., protons, helium))
 end
