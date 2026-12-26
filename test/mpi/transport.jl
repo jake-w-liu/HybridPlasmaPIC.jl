@@ -169,6 +169,44 @@ end
     free_mpi_communicator!(ctx)
 end
 
+@testset "Pair IDs on four ranks, $namespace" for namespace in (:shared, :per_species)
+    # The source runs serially. Each rank computes the reference independently, but
+    # only rank one exports a copy of its population to the transport layer.
+    g = FourierGrid((8,), (1.0,))
+    rows = [ParticleSet{1,Float64}(0; q, m) for (q, m) in ((-1, 1), (1, 4))]
+    st = PairedEMPICStepper(
+        g,
+        rows;
+        pair_rate = 1024,
+        pair_capacity = 64,
+        pair_weight = 1 / 64,
+        birth_tag = 9,
+        velocity = (1 / 8, 0, 0),
+        seed = 17,
+        id_namespace = namespace,
+    )
+    init!(st)
+    for h in (1 / 64, 3 / 64)
+        step!(st, h)
+    end
+    for (s, ref) in enumerate(rows)
+        expected = namespace === :shared ? (s:2:128) : (1:64)
+        @test ref.id == expected
+        empty = ParticleSet{1,Float64}(0; q = ref.q, m = ref.m)
+        local_rows = RING.logical_rank == 1 ? deepcopy(ref) : empty
+        report = mpi_migrate_particles!(local_rows, g, RING)
+        @test report.moved > 0 && iszero(report.lost)
+        @test MPI.Allreduce(nparticles(local_rows), +, RING.comm) == 64
+        indices = findall(x -> floor(Int, 4x) + 1 == RING.logical_rank, ref.x[1])
+        @test allunique(local_rows.id)
+        order = sortperm(local_rows.id)
+        arrays(ps) = (ps.id, ps.tag, ps.weight, ps.x..., ps.v...)
+        for (a, b) in zip(arrays(local_rows), arrays(ref))
+            @test isequal(a[order], b[indices])
+        end
+    end
+end
+
 @testset "A migration that fails on one rank changes no rank" begin
     g = FourierGrid((4,), (4.0,))
     # Every ion lies on the next rank.
