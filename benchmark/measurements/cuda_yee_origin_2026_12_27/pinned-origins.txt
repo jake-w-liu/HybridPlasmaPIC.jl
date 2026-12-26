@@ -1,0 +1,55 @@
+(VERSION = v"1.13.5", Julia_threads = 1, CUDA = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:            | Pass  Total   Time
+Explicit CUDA closing Ey |    5      5  22.9s
+Test Summary:            | Pass  Total  Time
+Explicit CUDA closing Ey |    5      5  2.9s
+Test Summary:            | Pass  Total  Time
+Explicit CUDA closing Ey |    5      5  3.8s
+[testset] depth=2 seconds=11.5 compile=8.8 name=The first implicit electrostatic opening retains its initial mean
+[testset] depth=1 seconds=11.5 compile=8.8 name=device/cuda_implicit_electrostatic_origin.jl
+[testset] depth=2 seconds=10.1 compile=6.2 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=2.7 compile=2.1 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=5.0 compile=2.8 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=4.9 compile=2.4 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=2.3 compile=2.0 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=4.6 compile=2.4 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=2 seconds=2.1 compile=1.1 name=The first periodic interval must admit its field coefficients
+[testset] depth=1 seconds=36.0 compile=22.8 name=device/cuda_implicit_origin.jl
+[testset] depth=2 seconds=9.1 compile=6.1 name=The initial PEC trace binds the first opening, schema 1
+[testset] depth=2 seconds=4.8 compile=2.5 name=The initial PEC trace binds the first opening, schema 2
+[testset] depth=2 seconds=2.4 compile=1.9 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=1.8 compile=1.6 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=4.2 compile=2.7 name=The initial PEC trace binds the first opening, schema 5
+[testset] depth=2 seconds=5.0 compile=2.7 name=The initial PEC trace binds the first opening, schema 6
+[testset] depth=2 seconds=2.2 compile=1.9 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=31.5 compile=21.1 name=device/cuda_pec_origin.jl
+[testset] depth=2 seconds=1.2 compile=0.6 name=Periodic Yee initial Gauss field, schema 1
+[testset] depth=2 seconds=1.4 compile=0.3 name=Periodic Yee initial Gauss field, schema 3
+[testset] depth=2 seconds=3.6 compile=2.7 name=Periodic Yee initial Gauss field, schema 4
+[testset] depth=2 seconds=2.4 compile=1.7 name=Periodic Yee initial Gauss field, schema 5
+[testset] depth=2 seconds=2.4 compile=1.7 name=Periodic Yee initial Gauss field, schema 6
+[testset] depth=2 seconds=4.2 compile=2.7 name=Periodic Yee initial Gauss field, schema 7
+[testset] depth=2 seconds=2.1 compile=1.5 name=Periodic Yee initial Gauss field, schema 8
+[testset] depth=2 seconds=1.9 compile=1.4 name=Periodic Yee initial Gauss field, schema 9
+[testset] depth=2 seconds=3.4 compile=2.8 name=Periodic Yee initial Gauss field, schema 10
+[testset] depth=2 seconds=2.8 compile=2.2 name=Periodic Yee initial Gauss field, schema 11
+[testset] depth=2 seconds=3.0 compile=2.2 name=Periodic Yee initial Gauss field, schema 12
+[testset] depth=2 seconds=2.5 compile=1.8 name=Periodic Yee initial Gauss field, schema 13
+[testset] depth=2 seconds=2.8 compile=1.8 name=Periodic Yee initial Gauss field, schema 14
+[testset] depth=2 seconds=1.9 compile=1.4 name=Periodic Yee initial Gauss field, schema 15
+[testset] depth=2 seconds=2.9 compile=2.3 name=Periodic Yee initial Gauss field, schema 16
+[testset] depth=2 seconds=2.4 compile=1.8 name=Periodic Yee initial Gauss field, schema 17
+[testset] depth=2 seconds=2.4 compile=1.9 name=Periodic Yee initial Gauss field, schema 18
+[testset] depth=2 seconds=2.5 compile=1.9 name=Periodic Yee initial Gauss field, schema 19
+[testset] depth=2 seconds=2.1 compile=1.6 name=Periodic Yee initial Gauss field, schema 20
+[testset] depth=2 seconds=2.0 compile=1.5 name=Periodic Yee initial Gauss field, schema 21
+[testset] depth=2 seconds=3.2 compile=2.6 name=Periodic Yee initial Gauss field, schema 22
+[testset] depth=2 seconds=2.6 compile=1.9 name=Periodic Yee initial Gauss field, schema 23
+[testset] depth=2 seconds=2.9 compile=2.4 name=Periodic Yee initial Gauss field, schema 24
+[testset] depth=1 seconds=59.7 compile=43.0 name=device/cuda_yee_origin.jl
+[testset] depth=0 seconds=139.1 compile=95.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  965    965  2m19.1s

@@ -40,3 +40,31 @@ and periodic Boris repairs. The local project pointed to this source.
 ```sh
 julia --startup-file=no --threads=1 --project=cuda6 test/runtests.jl device/cuda_yee_origin device/cuda_yee_em
 ```
+
+## Pinned CUDA 6.4.1 check
+
+The [second CUDA environment](pinned-origins.txt) used the same GPU,
+Julia version and isolated source with all five CUDA repairs above.
+The four regression files passed 965 assertions. The runs covered
+separate local saves and loads on each CUDA version.
+
+The [closing field probe](ey-check.jl) ran first in the same process.
+It changed just one transverse electric value by 1/4 at step one
+without changing the stored current impulse. The existing field
+receipt rejected the edit on CIC, TSC and PCS single steps, schemas
+1–3. Raw and archive loads left the destination unchanged. All 15
+probe assertions passed separately from the 965 above.
+
+The probe originally ran from the source root. The copy here adjusts
+its relative helper path to the measurement directory. The command
+below uses that location.
+
+```sh
+julia --startup-file=no --threads=1 --project=cuda641 -e '
+    using HybridPlasmaPIC
+    import CUDA
+    println((; VERSION, Julia_threads=Threads.nthreads(), CUDA=Base.pkgversion(CUDA), device=CUDA.name(CUDA.device())))
+    include("benchmark/measurements/cuda_yee_origin_2026_12_27/ey-check.jl")
+    include("test/runtests.jl")
+' device/cuda_implicit_electrostatic_origin device/cuda_implicit_origin device/cuda_pec_origin device/cuda_yee_origin
+```
