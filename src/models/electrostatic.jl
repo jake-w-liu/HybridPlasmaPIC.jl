@@ -679,6 +679,37 @@ end
 
 function _espic_validate_storage(es::ElectrostaticPIC{D,T}, species) where {D,T}
     _espic_validate_collection_type(species, es.g)
+    g, work = es.g, _espic_collection(es)
+    fields = (es.E..., es.ne, work.E..., work.ne, work.density)
+    for a in fields
+        _require_grid_array(:electrostatic_field, a, g)
+    end
+    buffers = (
+        fields...,
+        es.Ep...,
+        g.cbuf,
+        g.tbuf,
+        g.abuf,
+        g.sbuf,
+        g.midx...,
+        g.kfull...,
+        g.kvec...,
+        g.ik...,
+    )
+    # A trial resizes and writes these rows before the field solve or a composed
+    # source can reject it. Check even empty arrays before the first resize.
+    for (i, ps) in enumerate(work.staged)
+        _particle_components_mightalias(ps) &&
+            throw(ArgumentError("electrostatic candidate components must not alias"))
+        for j = 1:(i-1)
+            _particle_sets_mightalias(ps, work.staged[j]) &&
+                throw(ArgumentError("electrostatic candidates must have independent storage"))
+        end
+        for a in buffers
+            _mightalias_particle_storage(a, ps) &&
+                throw(ArgumentError("electrostatic candidates must not alias solver storage"))
+        end
+    end
     for (i, ps) in enumerate(species)
         _check_particle_storage_axes(ps)
         _require_particle_ordinary_stores(ps, "electrostatic collection")
@@ -696,10 +727,13 @@ function _espic_validate_storage(es::ElectrostaticPIC{D,T}, species) where {D,T}
             _particle_sets_mightalias(ps, species[j]) &&
                 throw(ArgumentError("electrostatic populations must have independent storage"))
         end
-        # The staged copies and the scratch arrays never leave the model.
-        for a in (es.E..., es.ne, es.g.kvec...)
+        for a in buffers
             _mightalias_particle_storage(a, ps) &&
                 throw(ArgumentError("electrostatic particles must not alias solver storage"))
+        end
+        for stage in work.staged
+            _particle_sets_mightalias(ps, stage) &&
+                throw(ArgumentError("electrostatic particles must not alias staged particles"))
         end
     end
     return nothing

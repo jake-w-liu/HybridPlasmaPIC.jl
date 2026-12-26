@@ -824,9 +824,6 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
     _espic_validate_owner_types(_espic_collection(es), st.species)
     _particle_sets_mightalias(st.species[1], st.species[2], _particle_backing_mightalias) &&
         throw(ArgumentError("ionizing ES growth requires independent population backing"))
-    for ps in st.species, a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
-        _require_collisional_espic_metadata_independent(a, es.g)
-    end
     elastic = st.elastic
     if elastic !== nothing
         elastic.rng !== st.rng &&
@@ -906,12 +903,35 @@ function _ionizing_es_history(e, i, counts, first, next, events, neutral)
     return nothing
 end
 
+# Recombination precedes ionization. Each surviving primary can add at most
+# one electron, so at least half the closing electrons must be primaries.
+function _ionizing_es_validate_batch(st, step, initial_counts, last, total, electrons)
+    0 <= last.events <= min(total.events, electrons ÷ 2) &&
+        (
+            iszero(total.events) ||
+            (step > 0 && initial_counts[1] > 0 && _ionizing_es_has_cross_section(st.cross_section))
+        ) || throw(ArgumentError("ionizing ES birth count exceeds the available primaries"))
+    if step == 1 || last.events == total.events
+        last == total ||
+            throw(ArgumentError("ionizing ES has no earlier births to explain its totals"))
+    end
+    return nothing
+end
+
 function _ionizing_es_boundary(st::IonizingElectrostaticPIC)
     es = st.inner
     st.initialized && _espic_collection(es).initialized[] ||
         throw(ArgumentError("initialize ionizing ES before use"))
     _espic_require_bound_species(_espic_collection(es), st.species)
     _validate_ionizing_es_clock(st.time, st.step, es.primed[], es.last_dt[])
+    _ionizing_es_validate_batch(
+        st,
+        st.step,
+        st.initial_counts,
+        st.last,
+        st.total,
+        nparticles(st.species[1]),
+    )
     all(a -> all(isfinite, a), (es.E..., es.ne)) ||
         throw(ArgumentError("ionizing ES completed fields must be finite"))
     product_stock = st.product_stock
@@ -1009,6 +1029,10 @@ function _validate_ionizing_es_clock(time::T, step::Int, primed::Bool, last_dt::
         step == 0 ? iszero(time) && !primed && iszero(last_dt) :
         time > 0 && primed && 2floatmin(T) <= last_dt <= time
     ) || throw(ArgumentError("ionizing ES source clock and carried velocity phase differ"))
+    # A later large interval may round away the preceding time. Only the
+    # first interval necessarily starts from the exact clock origin.
+    step == 1 && time != last_dt &&
+        throw(ArgumentError("ionizing ES first interval must equal the source time"))
     return nothing
 end
 

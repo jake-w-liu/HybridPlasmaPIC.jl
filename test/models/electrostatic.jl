@@ -441,6 +441,12 @@ struct OtherShape <: H.ShapeFunction end
             return act!(model, sets)
         end
     end
+    function staged(edit!)
+        return after() do model, sets
+            advance!(model, sets)
+            edit!(model.collection.staged, model, sets)
+        end
+    end
     more!(_, species) = species[1].weight[1] *= 2
     species, slow = pair(), population(Xoshiro(7), g, -1, 2, 4)
     idle, es = ElectrostaticPIC(g, species), init_espic!(ElectrostaticPIC(g, species), species)
@@ -456,6 +462,12 @@ struct OtherShape <: H.ShapeFunction end
         "must not alias solver storage" => after((es, sets) -> sets[1].x = (es.E[1],)),
         "must not alias solver storage" => after((es, sets) -> sets[1].x = (es.ne,)),
         "must not alias solver storage" => after((es, sets) -> sets[1].x = (es.g.kvec[1],)),
+        "must not alias solver storage" => after((es, sets) -> sets[1].x = (es.collection.ne,)),
+        "must not alias solver storage" => staged((_, es, sets) -> sets[1].v = es.Ep),
+        "must not alias staged particles" => staged((ps, _, sets) -> ps[1].x = sets[2].x),
+        "candidate components must not alias" => staged((ps, _, _) -> ps[1].x = (ps[1].v[1],)),
+        "candidates must have independent storage" => staged((ps, _, _) -> ps[1].v = ps[2].v),
+        "candidates must not alias solver storage" => staged((ps, es, _) -> ps[1].v = es.E),
         "mass m must be finite and positive" => after((_, sets) -> sets[1].m = 0),
         "position x[1][2] must be finite" => after((_, sets) -> sets[1].x[1][2] = NaN),
         "velocity component 3 must be finite" => after((_, sets) -> sets[2].v[3][1] = Inf),

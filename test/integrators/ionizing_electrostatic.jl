@@ -204,6 +204,39 @@ end
     end
 end
 
+@testset "A rejected birth leaves the same draw and particle for retry" begin
+    function fresh()
+        return started(
+            UNIT,
+            together(UNIT, spread(1));
+            neutral_inventory = 1 / 2,
+            cross_section = CERTAIN,
+            E_iz = 1 / 16,
+        )
+    end
+    run, control = fresh(), fresh()
+    st, species = run
+    check_rejected(() -> step!(run..., 1 / 16), "remaining neutral inventory", run...)
+    before = saved_state(run...)
+    # The failed batch left staged rows. A second attempt must refuse an alias
+    # before copying, moving or growing any of the live particle arrays.
+    trial = st.inner.collection.staged[1]
+    positions = trial.x
+    trial.x = species[1].x
+    @test_throws "must not alias staged particles" step!(run..., 1 / 16)
+    trial.x = positions
+    @test !st.busy[]
+    @test isempty(differences(saved_state(run...), before))
+    # Both species move together at unit speed. At this shorter duration the
+    # optical depth is half the first draw, so that draw cannot ionize.
+    h = rand(copy(st.rng)) / CERTAIN
+    @test h > 0
+    step!(run..., h)
+    step!(control..., h)
+    @test st.last.events == 0
+    @test isempty(differences(saved_state(run...), saved_state(control...)))
+end
+
 @testset "An ionizing collision shares the energy between three particles" begin
     # The electron at speed 3 and the target of mass 5 at speed 1 have 5/3 of energy in the frame
     # of their centre of mass, and the binding takes 1. A target at speed 2 leaves only 5/12.
@@ -272,6 +305,24 @@ end
         17 => source(1 / 8; impact..., streams...),
         18 => source(law; impact..., streams...),
     )
+
+    # Schema 1 has no earlier clock or primary witnesses. On the first
+    # step the carried interval and the latest receipt still fix both totals.
+    check_restart(
+        source(CERTAIN),
+        (st, ps) -> step!(st, ps, 1 / 16);
+        refused = [
+            "first interval must equal" => put(raise, :time),
+            "no earlier births" => put(raise, :total, :kinetic_loss),
+            "no earlier births" => put(raise, :total, :field_rounding),
+            "no earlier births" => put(raise, :total, :recoil, 2),
+        ],
+    )
+    # On later steps the represented sum can round away an earlier duration.
+    tiny = source(0)()
+    step!(tiny..., 2.0^-60)
+    step!(tiny..., 1)
+    @test electrostatic_diagnostics(tiny...).time == 1
 
     start = source(1 / 8)
     run = start()

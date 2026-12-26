@@ -714,6 +714,7 @@ function _validate_ionizing_es_checkpoint(
     else
         _validate_ionizing_es_removed_checkpoint(st, s, e, i, recombination)
     end
+    _ionizing_es_validate_batch(st, s.step, s.initial_counts, s.last, s.total, length(e.weight))
     history = streamed ? _ionizing_es_checkpoint_stream_history(s, st, e, recombination) : nothing
     feedback =
         product_stock === nothing ? nothing : _ionizing_es_replay_products(st, s, recombination)
