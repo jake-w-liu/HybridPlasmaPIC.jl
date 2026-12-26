@@ -99,6 +99,20 @@ end
             end
             @test combined == full[2:end]
         end
+        # A direct-kick run must never fill an absent joined-kick row.
+        direct = (; setting..., hybrid_split = :coulomb_boris_coulomb)
+        direct_dir = joinpath(directory, "hybrid-boris")
+        other = case_48_collision_split_order(
+            direct_dir;
+            setting = direct,
+            families = (:hybrid,),
+            laws = nothing,
+        )
+        @test all(row -> startswith(row.metric, "hybrid_boris_"), other)
+        @test isdisjoint((row.metric for row in results), (row.metric for row in other))
+        errors = readlines(joinpath(direct_dir, files[2]))[2:end]
+        @test length(errors) == 11
+        @test all(startswith("hybrid_boris,"), errors)
         @test_throws ArgumentError _split_case("unknown")
         @test_throws ArgumentError case_48_collision_split_order(
             directory;

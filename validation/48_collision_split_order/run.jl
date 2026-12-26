@@ -222,12 +222,12 @@ function _split_logarithmic_error(amplitudes, reference)
 end
 
 # The rows of one run, and a table with the errors of all of its steps.
-function _split_rows(family, name, run, histories, reference)
+function _split_rows(family, name, run, histories, reference; model = family)
     errors = [_split_logarithmic_error(amplitudes, reference) for amplitudes in histories]
     ((coarse, a), (fine, b)) = errors[end-1:end]
     ratio = log2(run.steps[end-1] / run.steps[end])
     order, uncertainty = (coarse - fine) / ratio, sqrt(a + b) / ratio
-    limits, label = _SPLIT_LIMITS, "$(family)_$name"
+    limits, label = _SPLIT_LIMITS, "$(model)_$name"
     limit = run.order == 1 ? limits.first_order : limits.second_order
     rows = Any[
         ("$(label)_order", order, run.order, "absolute", abs(order - run.order), limit),
@@ -238,7 +238,7 @@ function _split_rows(family, name, run, histories, reference)
         push!(rows, ("$(label)_error", last_error, 0.0, "relative", last_error, limit))
     end
     table = [
-        (family, name, step, exp2(e), exp2(e) * log(2) * sqrt(v)) for
+        (model, name, step, exp2(e), exp2(e) * log(2) * sqrt(v)) for
         (step, (e, v)) in zip(run.steps, errors)
     ]
     return rows, table
@@ -280,7 +280,12 @@ function _split_waves(families, runs, setting)
             end
             stack(results)
         end
-        new_rows, new_table = _split_rows(family, name, run, histories, reference)
+        # Identify the whole comparison, including its one-sided controls. Keep
+        # the reference, seeds and acceptance limits indexed by the physical family.
+        direct =
+            family === :hybrid && get(setting, :hybrid_split, nothing) === :coulomb_boris_coulomb
+        model = direct ? :hybrid_boris : family
+        new_rows, new_table = _split_rows(family, name, run, histories, reference; model)
         append!(rows, new_rows)
         append!(table, new_table)
     end

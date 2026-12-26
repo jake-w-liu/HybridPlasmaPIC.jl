@@ -136,5 +136,10 @@ and uses its own artifact directory. The coupled run rejects any subdivided fiel
 Read all five jobs for the same revision. A failed job can leave the workflow green.
 For each CSV, join the data rows in table order, keeping one header. Require 43 distinct
 checks with status `pass` and 49 distinct combinations of model, run and step in the error
-table. The [tool test](../test/collision_split_order.jl) compares both joined tables with
-the full run on a small problem.
+table. Require the five model names above. The separate direct-kick
+experiment uses `hybrid_boris` for its model and metric prefix, including
+its one-sided controls. Exclude its rows from the original five parts.
+Earlier CSVs used `hybrid` for both experiments, so use the job name and
+revision to distinguish them. The [tool test](../test/collision_split_order.jl)
+checks that the joined tables reproduce the full run and that the direct
+experiment has distinct labels.
