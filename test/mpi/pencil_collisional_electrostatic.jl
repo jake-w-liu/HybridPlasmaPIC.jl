@@ -5,6 +5,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 include("../support/pencil_fields.jl")
 include("../support/pencil_particles.jl")
 include("../support/pencil_collisions.jl")
+include("../support/pencil_collision_channels.jl")
 include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -152,6 +153,13 @@ fresh(; options...) = start!(colliding(share(plasma()); options...))
 started(; options...) = advance!(fresh(; options...))
 target(; options...) = colliding(without_particles(plasma()); options...)
 const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
+
+@testset "Six three-species channels keep their pairs and continue on four ranks" begin
+    in_directory() do directory
+        on_two_ranks(comm -> channel_save(comm, directory))
+        pencil_channels(MPI.COMM_WORLD, directory)
+    end
+end
 
 @testset "Each rank can draw from a generator of its own" begin
     model, idle = fresh(; OWN...), fresh(; OWN..., coulomb_log = zeros(2, 2))
