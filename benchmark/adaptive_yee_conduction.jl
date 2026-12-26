@@ -49,14 +49,27 @@ function rate(n, harmonic)
     return n^2 * (10s - 4s^2)
 end
 
+# Emit each phase outside its timed interval so a stopped run retains the
+# last completed phase and its compilation and garbage collection costs.
+function report(phase, sample)
+    println((; phase, sample.time, sample.gctime, sample.compile_time, sample.recompile_time))
+    flush(stdout)
+end
+
 function measure(n, pieces, T)
+    println((; T, n, pieces, starting = :setup))
+    flush(stdout)
     setup = @timed initialize(n, pieces, T)
+    report(:setup, setup)
     (; model, x, volume) = setup.value
     evolution = @timed foreach(_ -> step!(model), 1:pieces)
+    report(:evolution, evolution)
     readout = @timed adaptive_yee_hybrid_state(model)
+    report(:readout, readout)
     state = readout.value
     adiabatic, heat = state.electron_adiabatic, state.electron_adiabatic_conduction
     @assert state.time == interval(n) && state.step == pieces
+    @assert state.receipt.iterations == state.receipt.coupled_evaluations == 2
     @assert all(iszero, state.magnetic) && all(iszero, state.current.impulse)
     @assert all(==(volume), adiabatic.nodal_volume) && all(==(volume), adiabatic.number_after)
     @assert iszero(sum(heat.nodal_heat)) && heat.entropy_production > 0

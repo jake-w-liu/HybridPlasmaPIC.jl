@@ -462,8 +462,10 @@ estimates the spatial order from 8, 16 and 32 cells along x at fixed
 length. Two transverse cells keep the mesh cubic. The time study fixes
 eight cells along x and takes one, two and four steps over the same
 interval. Its reference is `exp(−λt)`. The expected orders are two in
-space and one in time. The benchmark reports setup, stepping and readout
-costs including compilation, and the process peak memory so far.
+space and one in time. The benchmark logs elapsed time, compilation,
+recompilation and garbage collection after each of setup, stepping and
+readout. The summary includes the bytes allocated in each phase and the
+process peak memory so far.
 
 ## Electron heat diffusion
 

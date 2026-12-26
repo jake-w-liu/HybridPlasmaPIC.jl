@@ -50,7 +50,9 @@ result = adaptive_yee_hall_induction(operator, b, nq; weak_ion_current=weak_rate
 
 Let `C` be the edge-to-face curl, `D` the face-to-leaf divergence, and
 `M1`, `M2` the exact Whitney and Raviart–Thomas mass matrices. All mass
-solves are restricted to free (non-PEC) edges.
+solves are restricted to free (non-PEC) edges. The mass matrix on these
+edges is positive definite, so a zero load gives a unique zero solution.
+The first nonzero load triggers assembly and factorization of this matrix.
 
 ```text
 M1 j   = (Cᵀ M2 b)_free             current from B

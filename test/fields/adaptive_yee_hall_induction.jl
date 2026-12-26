@@ -19,7 +19,17 @@ energy(operator, b) = midpoint(operator, b, 0).receipt.magnetic_energy_before
     operator = AdaptiveYeeHallInduction(yee_mesh(CORNER; periodic))
     (; topology) = operator
     b, density = adaptive_yee_curl(topology, rough(operator)), uneven(topology)
+    # All three mass solves see zero loads. Each result owns its edge vector,
+    # and a subsequent nonzero load on the same operator still needs a solve.
+    hodge = operator._hodge
+    load = zeros(Q, length(topology.edges))
+    quiet = induction(operator, zero(b), density; weak_ion_current = load)
+    @test quiet.current == quiet.ion_current == quiet.electric == load
+    @test quiet.current !== quiet.current_load && quiet.electric !== quiet.hall_load
+    @test quiet.ion_current !== quiet.weak_ion_current
+    @test (@atomic hodge.electric_blocks.value) === nothing
     hall = induction(operator, b, density)
+    @test (@atomic hodge.electric_blocks.value) !== nothing
     @test induction(operator, b, 2density).electric == hall.electric / 2
     @test hall.magnetic_rate == -adaptive_yee_curl(topology, hall.electric)
 
@@ -97,6 +107,7 @@ end
     walls = AdaptiveYeeHallInduction(yee_mesh(; periodic = false))
     b, load = adaptive_yee_curl(operator.topology, rough(operator)), rough(operator)
     zeros_b, ones_e = zeros(length(walls.topology.faces)), ones(length(walls.topology.edges))
+    zero_load(n) = () -> H._ayh_inverse(operator._hodge, zeros(Q, n))
     hall(n = 1; options...) = induction(operator, b, n; options...)
     step(dt = 1 / 256; options...) = midpoint(operator, b, dt; options...)
     vast = big(10)^50
@@ -107,6 +118,8 @@ end
         "either ion_velocity or weak_ion_current" =>
             () -> hall(; ion_velocity = V, weak_ion_current = load),
         "must be an edge vector" => () -> hall(; weak_ion_current = V),
+        "one value per edge" => zero_load(length(load) - 1),
+        "one value per edge" => zero_load(length(load) + 1),
         "three finite Cartesian components" => () -> hall(; ion_velocity = (1, 2)),
         "three finite Cartesian components" => () -> hall(; ion_velocity = (1.0, 2.0, NaN)),
         "one ion velocity triple per leaf" => () -> hall(; ion_velocity = [V]),

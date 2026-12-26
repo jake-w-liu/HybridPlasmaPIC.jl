@@ -88,7 +88,7 @@ end
 
 const _AdaptiveYeeForm = Union{_AdaptiveYeeFormHodge,_AdaptiveYeeFanForm}
 
-# Lifting blocks of the free electric mass matrix, built by the first solve.
+# Lifting blocks of the free electric mass matrix, built for the first nonzero load.
 # Two racing builds store equal values.
 mutable struct _AdaptiveYeeElectricBlocks
     @atomic value::Union{Nothing,Vector{_ExactLinearBlock}}
@@ -744,8 +744,15 @@ end
 
 # Exact electric solve on the free edges. Constrained entries are zero.
 function _ayh_inverse(hodge::_AdaptiveYeeHodge, rhs)
+    axes(rhs) == axes(hodge.free_edges) ||
+        throw(DimensionMismatch("adaptive Yee electric load must have one value per edge"))
     form = hodge.electric
     _ayh_is_lumped(form) && return _ayh_lumped_inverse(form.diagonal, hodge.free_edges, rhs)
+    # The free mass is positive definite. A zero load has a unique zero
+    # solution, even before the first assembly and factorization.
+    if rhs isa Vector{_CompositeQ} && all(iszero, rhs)
+        return fill(zero(_CompositeQ), length(rhs))
+    end
     blocks = @atomic hodge.electric_blocks.value
     if blocks === nothing
         blocks = _exact_linear_blocks(_ayh_mass_rows(form, hodge.free_edges))

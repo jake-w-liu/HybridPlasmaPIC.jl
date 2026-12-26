@@ -161,6 +161,37 @@ end
     @test isapprox(conduction.entropy_production, heat * 6 // 16; rtol = 1e-30)
     stored = (conduction.entropy_after .^ 2 - tracer .^ 2) / (3 // 2)
     @test maximum(abs, stored - conduction.nodal_heat) <= 1e-28
+
+    # Each of the eight nodes belongs to every cell. Of the incident weight
+    # 2V Σ 1/w² = 49/6 per unit κh, one eighth returns to the same node.
+    # Equality with N = 3 must reject the whole step.
+    limit = 3 / (Q(STEP) * (49 // 6) * (7 // 8))
+    model = yee(UNIFORM, RESTING[2:2], PATH; options..., electron_diffusivity = limit)
+    check_rejected(() -> step!(model), "exceeds its nodal capacity bound", model)
+end
+
+@testset "Two temperature harmonics in a stationary background" begin
+    # Four x planes give cos(πx/2) exactly. With volume 3/4 and number 3,
+    # S = 6 + 3c gives temperature 9 + 8c + (2c² - 1).
+    mesh = CartesianAMRHierarchy((4, 2, 2), (4.0, 3.0, 1.0); periodic = true)
+    wave = [(1, 0, -1, 0)[1+Int(v[1])] for v in AdaptiveYeeTopology(mesh).vertices]
+    tracer = [6 + 3c for c in wave]
+    options = (electron_entropy = tracer, electron_diffusivity = 1 // 16)
+    model = yee(Returns((0, 0, 0)), RESTING[1:0], PATH; mesh, atol = 0, options...)
+    state = diagnose(step!(model))
+    @test state.receipt.iterations == state.receipt.coupled_evaluations == 2
+    @test any(!iszero, state.electric) && all(iszero, state.magnetic)
+    @test state.electron_adiabatic.entropy_after == tracer
+    # At phase π/2 the two x neighbours cancel and the two corner averages
+    # halve each transverse contribution. At phase π all incoming averages vanish.
+    # For widths (1, 3/2, 1/2) and density 4 the rates per unit conductivity
+    # are (2/4)(1 + (4/9 + 4)/2) and (2/4)(1 + 4/9 + 4).
+    first_rate, second_rate = 29 // 18, 49 // 18
+    scale = 3 * Q(STEP) * options.electron_diffusivity
+    expected = [-scale * (8first_rate * c + second_rate * (2c^2 - 1)) for c in wave]
+    heat = state.electron_adiabatic_conduction
+    @test heat.nodal_heat == expected
+    @test heat.energy_after == sum(abs2, heat.entropy_after) / (3 // 2)
 end
 
 @testset "Refused input" begin
