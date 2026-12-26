@@ -5,6 +5,10 @@
 # shared_environment.jl copies to the baseline.
 #
 #   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl BASELINE
+#   julia --threads=1 --project=. benchmark/open_hall_pic_step.jl --allocations BASELINE [BASELINE2 ...]
+#
+# The second command prints bytes for every measured step of each D2 workload, then traces all
+# Julia allocations in one further step of the same trajectory on each revision.
 #
 # The baseline of the recorded results is 438544a3, which sums the ions with rational numbers.
 # Times are observations without a gate. Both revisions must reach the same bits.
@@ -19,7 +23,7 @@ const ROUNDS = 3
 const STEPS = 3
 # A profile of this many seconds shows every source line above one percent.
 const PROFILE_SECONDS, PROFILE_INTERVAL = 5.0, 1e-3
-const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--profile", "--pressure")
+const CHILD = !isempty(ARGS) && ARGS[1] in ("--child", "--trace", "--profile", "--pressure")
 
 # The parent stays free of the package. Only children load it.
 if CHILD
@@ -221,7 +225,7 @@ function measure_pressure(T)
     return nothing
 end
 
-function child(n, ::Type{T}, path) where {T}
+function child(n, ::Type{T}, path; trace = false) where {T}
     st, species = load(n, T)
     ps = only(species)
     gather() = @elapsed HybridPlasmaPIC._open_hall_gather!(st, ps, st.fields)
@@ -237,6 +241,12 @@ function child(n, ::Type{T}, path) where {T}
     advance()
     steps = [advance() for _ = 1:STEPS]
     report = st.last_report
+    if trace
+        println("bytes per complete step ", [sample.bytes for sample in steps])
+        println("particles at the start of the traced step ", length(ps.weight))
+        show_allocations("$(n) $T", advance; steps = 1, rate = 1.0)
+        report = st.last_report
+    end
     serialize(path, (ps.x, ps.v, ps.weight, st.fields.B, st.fields.E, report.births, report.exits))
     times =
         1e6 .* (gather_time, totals_time, moments_time, minimum(step -> step.time, steps)) ./ count
@@ -245,11 +255,17 @@ function child(n, ::Type{T}, path) where {T}
     return nothing
 end
 
-function observe(root, (n, T))
+function observe(root, (n, T); trace = false)
     return mktempdir() do directory
         path = joinpath(directory, "state.bin")
         command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$root`
-        output = read(`$command $(@__FILE__) --child $(join(n, ',')) $T $path`, String)
+        mode = trace ? "--trace" : "--child"
+        output = read(`$command $(@__FILE__) $mode $(join(n, ',')) $T $path`, String)
+        if trace
+            println("Allocation trace for $root")
+            print(output)
+            flush(stdout)
+        end
         fields = split(only(filter(startswith("IONS "), split(output, '\n'))))
         gather_us, totals_us, moments_us, step_us, step_bytes = parse.(Float64, fields[2:6])
         level, stages = parse.(Int, fields[7:8])
@@ -259,6 +275,27 @@ function observe(root, (n, T))
 end
 
 middle(values) = sort(values)[(end+1)÷2]
+
+function check_trajectory(reference, row, case)
+    isequal(reference.state, row.state) &&
+        reference.level == row.level &&
+        reference.stages == row.stages ||
+        error("The revisions reach different states or field work for $case")
+    return nothing
+end
+
+function trace_allocations(baselines)
+    isempty(baselines) && error("--allocations needs at least one baseline checkout")
+    roots = [realpath.(baselines); CURRENT]
+    for case in CASES
+        length(first(case)) == 2 || continue
+        reference = observe(first(roots), case; trace = true)
+        for root in Iterators.drop(roots, 1)
+            check_trajectory(reference, observe(root, case; trace = true), case)
+        end
+    end
+    return nothing
+end
 
 function compare(case, baseline)
     before, after = NamedTuple[], NamedTuple[]
@@ -280,8 +317,9 @@ function compare(case, baseline)
         println((; nodes = case[1], type = case[2], revision, result...))
     end
     flush(stdout)
-    isequal(first(before).state, first(after).state) ||
-        error("The revisions reach different states for $case")
+    for row in (before..., after...)
+        check_trajectory(first(before), row, case)
+    end
     return nothing
 end
 
@@ -294,9 +332,15 @@ if CHILD
         measure_pressure(Float64)
     else
         nodes = Tuple(parse.(Int, split(ARGS[2], ',')))
-        mode == "--profile" ? profile_steps(nodes, Float64) :
-        child(nodes, Dict("Float64" => Float64, "Float32" => Float32)[ARGS[3]], ARGS[4])
+        if mode == "--profile"
+            profile_steps(nodes, Float64)
+        else
+            T = Dict("Float64" => Float64, "Float32" => Float32)[ARGS[3]]
+            child(nodes, T, ARGS[4]; trace = mode == "--trace")
+        end
     end
+elseif !isempty(ARGS) && ARGS[1] == "--allocations"
+    trace_allocations(ARGS[2:end])
 else
     length(ARGS) == 1 || error("Usage: open_hall_pic_step.jl BASELINE")
     println("Times are microseconds per particle")
