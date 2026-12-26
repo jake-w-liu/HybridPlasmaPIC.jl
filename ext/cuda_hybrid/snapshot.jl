@@ -148,7 +148,15 @@ function _CH.cuda_hybrid_host_diagnostics(
     thermal = get(s.configuration, :thermal, nothing)
     cgl = get(s.configuration, :cgl, nothing)
     live = get(s.configuration, :adiabatic, nothing)
-    closure = if live !== nothing
+    closure = if live !== nothing && live.policy === :isotropic_spectral
+        _CH.ConductingElectrons(live.gamma; κ = live.parallel)
+    elseif live !== nothing && live.policy === :field_aligned_spectral
+        _CH.FieldAlignedConductingElectrons(
+            live.gamma;
+            κ_parallel = live.parallel,
+            κ_perpendicular = live.perpendicular,
+        )
+    elseif live !== nothing
         _CH.EvolvingElectrons(live.gamma)
     elseif cgl !== nothing
         _CH.CGLElectrons{Float64}(cgl.perpendicular, cgl.parallel)

@@ -70,7 +70,7 @@ function cartesian_case(
     end
     dt = T(1 / 128)
     drag = mixture ? (; species_drag = :charge_weighted) : (;)
-    live = closure isa EvolvingElectrons
+    live = closure isa Union{EvolvingElectrons,ConductingElectrons,FieldAlignedConductingElectrons}
     pe =
         [T(1 / 4 + sum(sinpi(2 * (I[d] - 1) / n[d]) for d = 1:D) / 64) for I in CartesianIndices(n)]
     pressure_input = live ? (; pe = resident(pe)) : (;)
@@ -131,7 +131,8 @@ function cartesian_case(
             @test abs(p - expected) <= 3eps(expected)
         end
     elseif live
-        @test saved.schema === 7
+        @test saved.schema ===
+              (closure isa EvolvingElectrons ? 7 : closure isa ConductingElectrons ? 8 : 9)
         @test saved.configuration.adiabatic.gamma === closure.γ
         @test minimum(saved.fields.pe) > 0 && saved.fields.pe != pe
         exact =
@@ -175,6 +176,20 @@ function cartesian_case(
             serialize(raw, bad)
             @test_throws ArgumentError load_checkpoint!(st, raw)
             @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+        if live && !(closure isa EvolvingElectrons)
+            c = saved.configuration.adiabatic
+            for damaged in (
+                (; c..., parallel = nextfloat(c.parallel)),
+                (; c..., perpendicular = nextfloat(c.perpendicular)),
+            )
+                serialize(
+                    raw,
+                    (; saved..., configuration = (; saved.configuration..., adiabatic = damaged)),
+                )
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
         end
         if live
             for key in (:endpoint, :pressure, :B, :n, :ui, :alias)
@@ -811,5 +826,122 @@ end
         save_checkpoint(raw, st)
         load_checkpoint!(st, raw)
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    end
+end
+
+@testset "Cartesian spectral heat $n $T $shape" for (n, T, shape, tensor) in (
+    ((5, 4), Float32, PCS(), true),
+    ((4, 3, 5), Float64, CIC(), true),
+    ((8,), Float64, TSC(), false),
+    ((7,), Float32, NGP(), true),
+    ((4, 5), Float64, TSC(), false),
+    ((4, 3, 5), Float32, PCS(), false),
+)
+    closure =
+        tensor ?
+        FieldAlignedConductingElectrons(
+            T(5 / 3);
+            κ_parallel = T(1 / 8),
+            κ_perpendicular = T(1 / 64),
+        ) : ConductingElectrons(T(5 / 3); κ = T(1 / 16))
+    cartesian_case(n, T, shape; NB = 2, closure)
+end
+
+# With constant field (1,1,1), n=1, ui=0 and curl grad p=0, only
+# conduction acts. Axis 1 is Nyquist, the other waves have k=π/2.
+# The Nyquist axis contributes K11 but has no cross terms with the
+# vector of odd derivatives. Axes 2 and 3 have a nonzero cross term.
+@testset "Independent mixed Nyquist heat $D $T" for (D, T) in ((2, Float32), (3, Float64))
+    n = ntuple(_ -> 4, D)
+    grid = CartesianIndices(n)
+    # Keep the public oversized-step check inside the Boris angle
+    # domain so it reaches the conduction test at the frozen moments.
+    ion = ParticleSet{D,T}(prod(n); m = T(1024))
+    fill!(ion.weight, one(T))
+    for (j, I) in enumerate(grid), d = 1:D
+        ion.x[d][j] = T(I[d] - 1)
+    end
+    b = ntuple(_ -> ones(T, n), 3)
+    shape = NGP()
+    phase(I) = I[1] - 1 + sum(I[d] - 1 for d = 2:D) / 2
+    wave = [T(cospi(phase(I))) for I in grid]
+    p = one(T) .+ wave ./ 4
+    dt = T(3 / 4)
+    k, r = T(1 / 8), T(1 / 32)
+    closure = FieldAlignedConductingElectrons(T(2); κ_parallel = k, κ_perpendicular = r)
+    make(NB, B = b, c = closure; operator = :spectral) = cuda_hybrid_stepper(
+        n,
+        T.(n),
+        HybridModel(c),
+        resident(ion);
+        dt,
+        NB,
+        shape,
+        pe = resident(p),
+        B = map(resident, B),
+        heat_operator = operator,
+    )
+    zeroB = ntuple(_ -> zeros(T, n), 3)
+    @test_throws "nonzero magnetic direction" make(1, zeroB)
+    @test_throws ArgumentError make(1; operator = :faces)
+    equal = FieldAlignedConductingElectrons(T(2); κ_parallel = k, κ_perpendicular = k)
+    @test cuda_hybrid_host_snapshot(init!(make(1, zeroB, equal))).fields.pe == p
+
+    cu = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    z = dt * π^2 * (r * (1 + (D - 1) / 4) + (k - r) * (1 + (D - 1)^2 / 4) / 3)
+    exact = 1 .+ exp(-z) .* wave ./ 4
+    rk(x) = 1 + x + x^2 / 2 + x^3 / 6 + x^4 / 24
+    errors = map((1, 2, 4)) do NB
+        st = init!(make(NB))
+        before = cuda_hybrid_host_snapshot(st)
+        result = cu._ch_scope(st) do
+            f = st.candidate
+            cu._cx_evolve_pressure!(st, f.B, f.pe, st.fields.opening, dt)
+            @test all(a -> maximum(abs, Array(a) .- 1) <= 64eps(T), f.B)
+            Array(f.pe)
+        end
+        @test abs(sum(Float64, result) - prod(n)) <= 8prod(n) * eps(T)
+        @test maximum(abs, result .- (1 .+ rk(-z / NB)^NB .* wave ./ 4)) < 32eps(T)
+        @test_throws "strict RK4 diffusion bound" step!(st; dt = T(2NB))
+        @test isequal(before, cuda_hybrid_host_snapshot(st))
+        maximum(abs, result - exact)
+    end
+    @test errors[3] < 4e-6
+    @test log2(errors[1] / errors[2]) > 3.7
+    @test log2(errors[2] / errors[3]) > 3.7
+    @test maximum(abs, exact - p) > 0.08
+end
+
+@testset "Conductive temperature differences at grid precision $T" for T in (Float32, Float64)
+    cu = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    # Different temperatures with identical rounded p/n.
+    p = T[1, 1+eps(T)]
+    n = T[1+eps(T), 1+2eps(T)]
+    @test p[1] / n[1] == p[2] / n[2]
+    q = Rational{BigInt}
+    exact = T(q(p[2]) / q(n[2]) - q(p[1]) / q(n[1]))
+    @test exact > 0
+    ion = ParticleSet{1,T}(2)
+    ion.x[1] .= T[0, 1]
+    fill!(ion.weight, one(T))
+    c = ConductingElectrons(T(2); κ = T(1 / 8))
+    st = init!(
+        cuda_hybrid_stepper(
+            (2,),
+            (T(2),),
+            HybridModel(c),
+            resident(ion);
+            dt = T(1 / 32),
+            shape = NGP(),
+            pe = resident(p),
+        ),
+    )
+    cu._ch_scope(st) do
+        h = st.work.adiabatic.rates[1]
+        @test cu._cx_heat!(st, h, resident(p), resident(n), st.fields.B)
+        expected = T(π^2 * exact / 16)
+        @test isapprox(Array(h), T[expected, -expected]; rtol = 8eps(T), atol = 0)
+        @test cu._cx_heat!(st, h, resident(2 .* n), resident(n), st.fields.B)
+        @test all(iszero, Array(h))
     end
 end

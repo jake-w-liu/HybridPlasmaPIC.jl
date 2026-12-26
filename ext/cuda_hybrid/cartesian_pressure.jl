@@ -1,4 +1,4 @@
-# Ideal scalar pressure travels with the electron fluid. Only n and ui
+# Scalar pressure travels with the electron fluid. Only n and ui
 # stay fixed during a magnetic subcycle. Both current and electron
 # velocity must be evaluated on every trial field.
 _cx_live(c) = haskey(c, :adiabatic)
@@ -53,7 +53,7 @@ function _cx_electron_velocity!(status, ue, ui, J, n, count)
     return nothing
 end
 
-function _cx_pressure_rate!(status, rate, p, grad, ue, div, gamma, count)
+function _cx_pressure_rate!(status, rate, p, grad, ue, div, gamma, conducting, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
@@ -68,6 +68,11 @@ function _cx_pressure_rate!(status, rate, p, grad, ue, div, gamma, count)
             compression, b = _cht_product(weighted, div[i])
             value = CUDA.sub_rn(-advection, compression)
             a && b && _cht_add_ok(-advection, -compression, value) || _ch_flag!(status, 10, i, 4)
+            if conducting
+                combined = CUDA.add_rn(value, rate[i])
+                _cht_add_ok(value, rate[i], combined) || _ch_flag!(status, 10, i, 6)
+                value = combined
+            end
             rate[i] = value
         end
     end
@@ -96,6 +101,7 @@ function _cx_coupled_rhs!(st, phase, B, p, stage)
     _ch_launch!(st, "Faraday", _ch_negate!, n, w.rates[stage])
     _ch_launch!(st, "electron velocity", _cx_electron_velocity!, n, a.ue, phase.ui, w.J, phase.n)
     _cx_spectral!(st, (a.div,), a.ue, Val(:divergence))
+    conductive = _cx_heat!(st, a.rates[stage], p, phase.n, B)
     _ch_launch!(
         st,
         "adiabatic pressure rate",
@@ -107,6 +113,7 @@ function _cx_coupled_rhs!(st, phase, B, p, stage)
         a.ue,
         a.div,
         st.configuration.adiabatic.gamma,
+        conductive,
     )
     return nothing
 end
@@ -128,6 +135,7 @@ function _cx_evolve_pressure!(st, B, p, phase, h)
     )
     iszero(h) && return nothing
     hb = h / st.NB
+    _cx_heat_interval(st, phase.n, hb)
     half, whole, finish = _CH._RK4Affine(hb, 2), _CH._RK4Affine(hb, 1), _CH._RK4Affine(hb, 6)
     for _ = 1:st.NB
         for stage = 1:3
@@ -157,6 +165,7 @@ function _cx_evolve_pressure!(st, B, p, phase, h)
         _cx_coupled_rhs!(st, phase, w.trial, w.pe, 4)
         _ch_launch!(st, "magnetic finish", _ch_affine!, length(p), B, B, w.rates, finish)
         _ch_launch!(st, "pressure finish", _cx_advance_pressure!, length(p), p, p, a.rates, finish)
+        _cx_direction(st, B)
     end
     return nothing
 end

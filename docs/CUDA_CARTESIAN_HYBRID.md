@@ -3,10 +3,10 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal, quadratic and adiabatic paths use three velocities and Float32 or
+isothermal, quadratic, adiabatic and conducting paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
-Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md),
+Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md) for its original closures,
 its additional closures and its existing restart formats.
 
 For species with positive charges and masses, divide the deposited
@@ -75,6 +75,82 @@ substeps were 6.136 × 10⁻⁴, 3.684 × 10⁻⁵ and 2.444 × 10⁻⁶ on a
 on a 4×4×8 Float64 mesh with CUDA.jl 6.4.1. This is a test of
 fourth-order field evolution at prescribed moments. Separate particle
 trajectories at changed intervals compare against `HybridStepper`.
+
+## Spectral heat transport
+
+Use `ConductingElectrons(γ; κ)` or
+`FieldAlignedConductingElectrons(γ; κ_parallel, κ_perpendicular)` in the
+ideal massless hybrid model. Supply device pressure with `pe` as above.
+Use `heat_operator = :spectral` or omit the keyword. The existing D1
+Float64 CIC and TSC [field-aligned implementation](CUDA_HYBRID_THERMAL_TRANSPORT.md)
+retains its spectral and face operators and its own work history.
+The Cartesian method adds the following term to each pressure stage,
+
+```text
+(γ − 1) div(K grad(p/n))
+K = κ⊥ I + (κ∥ − κ⊥) B Bᵀ / |B|².
+```
+
+Use all three magnetic components even when only one or two spatial
+derivatives are active. Unequal coefficients require a nonzero direction
+at every node, including the seed and RK trials. They also require a
+nonzero direction at the completed endpoint. Normalize by the largest
+component before computing the dyad. The diagonal uses a convex average.
+The vector of odd derivatives sees the whole tensor. Each imaginary
+even-axis Nyquist channel sees only its corresponding diagonal. Equal
+coefficients use the full second derivative, including the Nyquist
+plane, and permit a zero field.
+
+The solver subtracts the temperature at the beginning of each coordinate
+line before transforming. A compensated difference of products keeps
+slopes that would disappear if the two ratios were rounded separately.
+The directional FFTs reuse the three complex input buffers. Heat occupies
+the stage pressure rate until the adiabatic term is added. The mean
+heat is removed before that addition. Only scalar reductions and
+status checks require host synchronization. The native arithmetic can
+reject extreme intermediate products, including those of the pressure
+and density used for the temperature difference. The strict frozen
+diffusion bound for a magnetic step of length h is
+
+```text
+h (γ − 1) max(κ∥,κ⊥) Σd max(kd²) < (557/200) min(n).
+```
+
+Here h is the ion interval divided by NB. The check uses the actual
+deposited midpoint density. It controls pure heat diffusion. It does
+not guarantee stability of the Hall and advection terms.
+
+Cartesian schemas 8 and 9 store the isotropic and field-aligned
+coefficients, respectively, together with the same opening fields,
+pressure and frozen ion moments as schema 7. The reader repeats the
+entire field interval and checks the carried state before publication.
+This history supports restart and represented internal energy. Separate
+integrated conduction and adiabatic work ledgers remain specific to
+the specialized thermal solver.
+
+The [physical tests](../test/device/cuda_cartesian.jl) compare two changed
+steps and both restored trajectories with serial Fourier evolution. They
+also check a two-node temperature gradient smaller than the spacing
+between rounded quotients. In a separate experiment let the guide field
+be (1,1,1), n = 1, u = 0, γ = 2 and the initial pressure be one plus a
+cosine of amplitude 1/4. Axis one has wave number π and the other axes
+have π/2. With D active axes, κ∥ = 1/8 and κ⊥ = 1/32, the decay rate is
+
+```text
+π² [κ⊥(1 + (D−1)/4) + (κ∥−κ⊥)(1 + (D−1)²/4)/3].
+```
+
+A full tensor on the Nyquist channel, zeroing this channel and dropping
+the ordinary off-diagonal terms give different rates. The device results
+matched the RK4 polynomial within 32 machine epsilons in D2 Float32
+and D3 Float64. Both orders exceeded 3.7 over one, two and four
+substeps. The four-substep errors at time 3/4 were below 4 × 10⁻⁶.
+All 728 targeted checks passed on each of CUDA.jl 6.4.1 and 6.6.0.
+Use `write DIRECTORY heat` and `read DIRECTORY heat` with the
+[restart driver](../benchmark/cuda_hybrid_restart.jl). All twelve raw
+and archived restores across these two runtimes matched the saved state
+apart from reader provenance. The largest absolute physical difference
+after the next step was 4.45 × 10⁻¹⁶ rounded up.
 
 ## Resistive induction and ion recoil
 
@@ -222,8 +298,8 @@ last active index is 2³¹ − 3. Separate device probes compare all four
 spline stencils against translated periodic images near 2²⁴ cells
 for Float32 and 2³¹ − 3 cells for Float64. Only the final block and
 the sampled stencils are copied back. This checks index arithmetic
-without requiring a mesh of that size. The primitive suite passed
-1,092 assertions on each of CUDA.jl 6.4.1 and 6.6.0.
+without requiring a mesh of that size. The primitive suite including the specialized D1 work checks passed
+1,524 assertions on each of CUDA.jl 6.4.1 and 6.6.0.
 
 Two oppositely directed ion beams on every node keep zero net
 current in a constant unit axial field. For a positive beam starting

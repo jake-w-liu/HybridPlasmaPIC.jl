@@ -10,7 +10,8 @@ grids, and MPI, CUDA and Metal versions of several solvers.
 The [periodic CUDA hybrid](docs/CUDA_CARTESIAN_HYBRID.md) supports
 Float32 and Float64 ions on Cartesian grids in one to three dimensions.
 The electron pressure can be isothermal, quadratic or evolved with the
-magnetic field in the ideal adiabatic model.
+magnetic field. Evolving pressure supports adiabatic flow or
+[isotropic and field-aligned spectral conduction](docs/CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport).
 For coupled implicit Maxwell and particle evolution see the
 [CPU pencil solver](docs/DISTRIBUTED_IMPLICIT_EM.md) and
 [CUDA Yee solver](docs/CUDA_IMPLICIT_YEE_EM.md). Their grids and

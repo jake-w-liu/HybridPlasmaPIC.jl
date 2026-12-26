@@ -5,6 +5,7 @@
 # D1 CIC and TSC, including the unprimed state, for previous package trees.
 # Append extended to both invocations to also check the evolving pressure
 # and charge-weighted drag schemas, including their stored histories.
+# Use heat for the isotropic and tensor spectral conduction schemas only.
 using HybridPlasmaPIC
 using Serialization: serialize, deserialize
 import CUDA
@@ -44,8 +45,19 @@ function solver(n, T, shape, family; empty = false)
         device(zeros(T, n)),
         device([T(cospi(2 * (I[1] - 1) / n[1]) / 32) for I in CartesianIndices(n)]),
     )
-    if family == :adiabatic
-        model = HybridModel(EvolvingElectrons(T(5 / 3)))
+    if family in (:adiabatic, :isotropic, :tensor)
+        closure = if family == :isotropic
+            ConductingElectrons(T(5 / 3); κ = T(1 / 16))
+        elseif family == :tensor
+            FieldAlignedConductingElectrons(
+                T(5 / 3);
+                κ_parallel = T(1 / 8),
+                κ_perpendicular = T(1 / 64),
+            )
+        else
+            EvolvingElectrons(T(5 / 3))
+        end
+        model = HybridModel(closure)
         pe = device([T(1 / 4 + sinpi(2 * (I[D] - 1) / n[D]) / 32) for I in CartesianIndices(n)])
         return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, pe, NB = 2)
     elseif family == :drag
@@ -141,9 +153,9 @@ function continuation(mode, dir, n, T, shape, family = :isothermal; first_step =
     end
 end
 
-(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) in ("extended", "historical"))) &&
+(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) in ("extended", "historical", "heat"))) &&
     first(ARGS) in ("write", "read") ||
-    error("expected write|read, directory and optional extended or historical")
+    error("expected write|read, directory and optional extended, heat or historical")
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
@@ -161,6 +173,12 @@ if length(ARGS) == 3 && last(ARGS) == "historical"
 end
 for (n, T, shape) in
     (((32,), Float64, CIC()), ((8, 7), Float32, PCS()), ((5, 4, 3), Float64, TSC()))
+    if length(ARGS) == 3 && last(ARGS) == "heat"
+        for family in (:isotropic, :tensor)
+            continuation(mode, directory, n, T, length(n) == 1 ? PCS() : shape, family)
+        end
+        continue
+    end
     continuation(mode, directory, n, T, shape)
     if length(ARGS) == 3
         continuation(mode, directory, n, T, shape, :adiabatic)

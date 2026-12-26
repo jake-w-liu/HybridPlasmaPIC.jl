@@ -4,6 +4,9 @@ const _CXReal = Union{Float32,Float64}
 const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
 const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
 const _CXModel = Union{
+    _CH.HybridModel{_CH.ConductingElectrons{Float32}},
+    _CH.HybridModel{_CH.ConductingElectrons{Float64}},
+    _CH.HybridModel{_CH.FieldAlignedConductingElectrons{Float32}},
     _CH.HybridModel{_CH.EvolvingElectrons{Float32}},
     _CH.HybridModel{_CH.EvolvingElectrons{Float64}},
     _CH.HybridModel{_CH.IsothermalElectrons{Float32}},
@@ -117,6 +120,20 @@ function _cx_closure(T, closure::_CH.EvolvingElectrons{<:_CXReal})
     return (adiabatic = (; gamma, policy = :ideal_electron_rk4),)
 end
 
+function _cx_closure(T, closure::Union{_CH.ConductingElectrons,_CH.FieldAlignedConductingElectrons})
+    gamma = _cx_normal(T(closure.γ), "adiabatic index")
+    gamma > one(T) || throw(ArgumentError("CUDA adiabatic index must exceed one at grid precision"))
+    policy, parallel, perpendicular = if closure isa _CH.ConductingElectrons
+        k = _CH._electron_conductivity(closure, T)
+        (:isotropic_spectral, k, k)
+    else
+        (:field_aligned_spectral, _CH._field_aligned_conductivities(closure, T)...)
+    end
+    _ch_supported(parallel) && _ch_supported(perpendicular) ||
+        throw(ArgumentError("CUDA conductivity requires normal coefficients or zero"))
+    return (adiabatic = (; gamma, policy, parallel, perpendicular),)
+end
+
 _cx_closure(T, closure) = throw(
     ArgumentError("Cartesian CUDA hybrid requires isothermal, quadratic or evolving electrons"),
 )
@@ -128,7 +145,8 @@ function _cx_law(c)
 end
 
 _cx_schema(c) =
-    _cx_live(c) ? 7 : (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
+    _cx_live(c) ? (_cx_conducting(c) ? (c.adiabatic.policy === :isotropic_spectral ? 8 : 9) : 7) :
+    (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))
@@ -258,14 +276,16 @@ function _cx_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds the particle chart index domain"))
     shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
-    iszero(model.de2) && heat_operator === nothing ||
-        throw(ArgumentError("Cartesian CUDA hybrid requires massless electrons without heat flux"))
+    iszero(model.de2) || throw(ArgumentError("Cartesian CUDA hybrid requires massless electrons"))
     closure = _cx_closure(T, model.closure)
+    heat_operator === nothing ||
+        (_cx_conducting(closure) && heat_operator === :spectral) ||
+        throw(ArgumentError("Cartesian CUDA heat_operator requires spectral conduction"))
     if _cx_live(closure)
         iszero(model.η) && iszero(model.ηH) ||
-            throw(ArgumentError("EvolvingElectrons requires ideal Ohm"))
+            throw(ArgumentError("Cartesian electron pressure evolution requires ideal Ohm"))
     elseif pe !== nothing
-        throw(ArgumentError("Cartesian CUDA pe requires EvolvingElectrons"))
+        throw(ArgumentError("Cartesian CUDA pe requires an evolving pressure closure"))
     end
     floor = _cx_normal(T(model.nfloor), "density floor")
     1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
@@ -327,7 +347,8 @@ function _cx_stepper(
             ik = map(k -> _CXVector{Complex{T}}(k), m.ik)
             hyper = _cx_hyper(config)
             full = hyper ? map(k -> _CXVector{T}(k), m.kfull) : nothing
-            g = (; n, L, dx = m.dx, ik, gain, volume, full, diffusion)
+            heat = _cx_heat_metadata(m, config)
+            g = (; n, L, dx = m.dx, ik, gain, volume, full, diffusion, heat)
             fields, candidate = _cx_fields(T, n, config), _cx_fields(T, n, config)
             foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
             B === nothing || foreach(copyto!, fields.B, B)
@@ -421,6 +442,7 @@ end
 
 function _cx_magnetic(st, B)
     _ch_launch!(st, "magnetic field", _ch_vector_values!, length(B[1]), B)
+    _cx_direction(st, B)
     if length(st.g.n) == 1
         minimum(B[1]) == maximum(B[1]) ||
             throw(ArgumentError("CUDA hybrid requires constant axial field in D1"))
@@ -449,7 +471,7 @@ function _cx_field_values(st, f)
             _cx_drag_arrays(f.friction),
         )
     end
-    length(st.g.n) == 1 && _cx_magnetic(st, f.B)
+    length(st.g.n) == 1 ? _cx_magnetic(st, f.B) : _cx_direction(st, f.B)
 end
 
 function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Operation}
