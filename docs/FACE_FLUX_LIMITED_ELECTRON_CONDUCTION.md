@@ -100,7 +100,16 @@ These counts never alter an accepted trajectory. The joint closure adds
 Raw checkpoints and checksummed archives store the closure coefficients, step
 phase and thermal receipts. Policy 7 (1D) and policy 8 (2D/3D, bound to the
 grid dimensions and spacings) cover the isotropic closure. Restore rebuilds
-face scratch.
+face scratch. For active conduction, each accepted subcycle contributes two
+half maps. Subtracting the last step from the cumulative record must leave
+at least one pair for each earlier step. The remaining entropy bounds must
+agree with the remaining counts of negative and unresolved maps. The cap
+fraction is a maximum, so it only bounds the earlier values.
+
+The [restart tests at `1bbba1d3`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875554678/job/160382559216)
+exercise these checks with one subcycle followed by two, under both the
+isotropic and joint closures. The [joint reference](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875558468/job/160382569900)
+reproduced the 64² errors and the exact cold-front cap fraction below.
 
 ## Joint field-aligned face cap
 

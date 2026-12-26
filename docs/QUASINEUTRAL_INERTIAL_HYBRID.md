@@ -241,6 +241,12 @@ weights, IDs and tags, the two magnetic arrays, optional internal energy,
 clock and energy receipts. Restore verifies the configuration, reconstructs
 density and electric and electron-velocity fields from the saved primitives,
 and checks the endpoint energy before swapping the complete state.
+The initial and preceding magnetic energies must each include at least
+`L Bₓ²/2` from the fixed longitudinal field. With adiabatic electrons the
+thermal energy of both states must be positive. These bounds also apply
+when no opening state was saved for replay. The default archive description
+names the configured spline.
+
 The following numbers apply to CIC. TSC adds 15 and PCS adds 30.
 Both store the shape in the configuration and use a distinct policy.
 With zero conductivity, collision-free models keep schema 1 and models with

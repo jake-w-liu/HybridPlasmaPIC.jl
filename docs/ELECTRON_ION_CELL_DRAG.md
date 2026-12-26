@@ -159,6 +159,13 @@ fields, ordered ion records, the source clock and both ledgers. `rng_seed` is
 provenance only. Loading requires the same precision, grid, cell masses,
 interval, rates and ordered charges and masses; particle counts may differ.
 
+Advances, diagnostics and restart all require the source time to match the
+repeated additions of the fixed interval in the grid precision. Ten steps
+of `0.1` make this distinction visible in both Float32 and Float64. The
+[tests at `512d685d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875996366/job/160383973971)
+check that replacing this time by exactly one prevents a further step and
+leaves the plasma unchanged.
+
 [Temperature equilibration](ELECTRON_ION_THERMAL_EXCHANGE.md) is a separate
 source. The cell map prescribes rates and excludes field evolution and
 MPI/device execution. `test/electrons/electron_ion_cell_drag.jl` compares the

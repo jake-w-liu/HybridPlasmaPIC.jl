@@ -349,6 +349,14 @@ value of that left side (`continuity_error`),
 G_new - G_old = -R + (S[i]-S[i-1])/dx
 ```
 
+Before another step, diagnostics or a restart, the fluid checks the maximum
+absolute Gauss residual against its stored value. Reversing one longitudinal
+field sample can preserve both total charge and field energy while changing
+this residual. The check works with either fixed or mobile ions. The fluid
+also checks the clock by repeating the represented additions of the fixed
+interval. The [regression tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875996366/job/160383973971)
+at `512d685d` cover both edits and recovery.
+
 Work entries:
 
 - `field_source`: work leaving the field, `dx*sum(I*(E_old+E_new))/2`.
@@ -415,8 +423,7 @@ and a nonlinear cold oscillation. Cold waves at rest and the tensor source
 must be second order. Rusanov and donor transport must be first order. In the
 oscillation this includes the density at nodes where the velocity changes sign.
 `benchmark/aligned_heat_reference.jl` covers field-aligned scalar heat with
-and without saturation. Mobile ions, the tensor heat cap and field-aligned
-tensor heat are outside both.
+and without saturation.
 
 [Run 50445616351](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/50445616351)
 passed the whole campaign at `cc50719a`. In the cold oscillation the peak
@@ -425,6 +432,37 @@ order. Compression is first order in density, velocity, pressure and work, and
 its total energy closes to rounding. From 32 to 64 cells the cold waves
 converge at order 2.00. Waves with Rusanov transport converge at order 1.01 to
 1.02, with errors of 1.3% to 2.4% at 64 cells.
+
+### Mobile-ion waves and tensor heat
+
+[`benchmark/yee_transport_reference.jl`](../benchmark/yee_transport_reference.jl)
+adds two cold waves with two kinetic ion species. Each triangular cloud has
+half-width `dx`. Its overlaps are `(1,1)/2` on edges and `(1,4,1)/6` on
+nodes. The Fourier factors of these stencils enter twice, once in the
+electric force and once in the current. The resulting oscillator predicts
+fields, fluid momentum, both ion velocities, ion energy and the separate
+current work of ions and electrons. A longitudinal wave takes a marker of
+each kind through the periodic seam.
+
+The [one-thread run on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876453101/job/160385422292)
+at `773795e5` found a maximum discrepancy of `1.25e-7` or less against this
+linear discrete solution. Fields and velocities are scaled by the initial
+electric amplitude and work by the domain length times its square. Treating
+the ions as points gave an electric error of at least `1.83e-4`. The orders
+were 1.972 to 2.004 for time refinement at 16 cells and joint refinement
+from 16 to 64 cells. For joint refinement the comparison is with the
+continuum wave. For time refinement it uses the exact time evolution on
+the fixed mesh.
+
+The same run tested `P = I + (p−1) b bᵀ` with `b = (0,1,1)/√2` along the
+magnetic field and `p = 1 + cos(2πx)/2`. Only the pressure along the field
+varies. The fluid stays at rest, so one scalar Rusanov update followed by
+heat transport predicts the entire tensor. The benchmark checks this step
+and compares its heat flux and entropy production with the continuum law.
+For constant and Spitzer mobility, with and without a cap, the maximum flux
+error at 128 cells was below 0.0101% of the classical peak. The relative
+entropy error was below 0.0258%. Counting the off-diagonal entry only once
+in the cap gave flux errors above 2% on both capped profiles.
 
 ## Tests and status
 
