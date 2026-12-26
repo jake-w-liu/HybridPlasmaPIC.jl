@@ -180,6 +180,7 @@ end
         (on_rank(1, "anchor owner"), diagnose, isothermal(), leave!),
         (on_rank(1, "anchor owner"), store, isothermal(), leave!),
         (on_rank(1, "clock is invalid"), advance!, isothermal(), m -> m.step[] = -1),
+        (on_rank(1, "distributed hybrid clock"), advance!, isothermal(), m -> m.time[] = 1.0),
         (on_rank(1, "at least nfloor"), advance!, isothermal(), m -> set!(0.04, m.fields.n)),
         (on_rank(1, "fields disagree"), advance!, resistive(), m -> set!(9, m.fields.E[2])),
         (on_rank(1, "must be finite"), start!, isothermal(), m -> set!(Inf, m.fields.B[2])),
@@ -212,6 +213,33 @@ end
         RANK == 1 && (cells[1] = NaN)
         @test_throws on_rank(1, "must be finite") advance!(m)
         cells[1] = value
+    end
+end
+
+@testset "Hybrid time starts at zero and advances once per interval" begin
+    message = "distributed hybrid clock is inconsistent"
+    model = isothermal()
+    check_manifest(model, message => put(nextfloat, :time))
+    model.time[] = 1.0
+    before = state(model)
+    @test_throws message hybrid_diagnostics(model, model.owners)
+    @test_throws message advance!(model, 0)
+    in_directory() do dir
+        @test_throws message save_mpi_checkpoint(dir, model)
+    end
+    @test isempty(differences(state(model), before))
+
+    # The first interval must itself admit a resolved half kick. The last
+    # interval fits in both clocks, but only the larger sum is reachable.
+    h = 2floatmin()
+    check_manifest(
+        isothermal(; steps = 2),
+        message => record -> merge(record, (time = prevfloat(2h), last_dt = h)),
+    )
+    for T in (Float32, Float64)
+        small = 2floatmin(T)
+        @test isnothing(EXT._pencil_hybrid_clock(2small, 2, small))
+        @test_throws message EXT._pencil_hybrid_clock(prevfloat(2small), 2, small)
     end
 end
 

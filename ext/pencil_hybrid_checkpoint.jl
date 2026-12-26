@@ -180,6 +180,7 @@ function _pencil_hybrid_checkpoint_clock(record, model, collision)
     antenna === nothing ||
         _pencil_check_antenna_history(antenna, record.antenna_source, time, step, last_dt)
     collision === nothing || _pencil_chy_validate_checkpoint_phase(collision, record)
+    _pencil_hybrid_clock(time, step, last_dt)
     return nothing
 end
 

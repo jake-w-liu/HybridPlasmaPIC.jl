@@ -77,9 +77,13 @@ Each rank file stores, for the cells of its rank:
 
 Positions and fields are at the integer boundary; advanced velocities keep
 their `-last_dt/2` offset. Carried E and the endpoint predictor moments are
-restored verbatim, never rebuilt from particles. Time is not reconstructed as
-`step * dt`. Not saved: count caches, RK stages, scratch, candidate fields,
-layout lookups, FFT plans, the communicator and any RNG state.
+restored verbatim, never rebuilt from particles. The first advance from zero
+must give `time == last_dt`, independent of magnetic subcycling. Later clocks
+must allow the last addition and enough elapsed time for resolved earlier
+steps. These checks apply to live calls and saved states. They cannot
+reconstruct the earlier variable intervals. The checkpoint omits count
+caches, RK stages, scratch, candidate fields, layout lookups, FFT plans,
+the communicator and any RNG state.
 
 ## Save and restore contract
 

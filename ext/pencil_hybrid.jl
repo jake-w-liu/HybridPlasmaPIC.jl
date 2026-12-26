@@ -202,10 +202,20 @@ function _pencil_hybrid_match_force(full, force, current, η, added)
     return nothing
 end
 
+# The native hybrid starts at zero and adds h exactly once per accepted
+# step, regardless of the magnetic subcycles. The shared PIC check also
+# serves models with a substep clock or a rounded sum of exact intervals.
+function _pencil_hybrid_clock(time, step, last_dt)
+    HybridPlasmaPIC._resolved_step_clock_interval(time, step, last_dt) ||
+        throw(ArgumentError("distributed hybrid clock is inconsistent with the last interval"))
+    return nothing
+end
+
 function _pencil_hybrid_phase(model)
-    phase = (model.primed[], model.last_dt[], model.time[], model.step[])
-    _pencil_pic_phase_values(phase...)
-    return phase
+    primed, last_dt, time, step = model.primed[], model.last_dt[], model.time[], model.step[]
+    _pencil_pic_phase_values(primed, last_dt, time, step)
+    _pencil_hybrid_clock(time, step, last_dt)
+    return primed, last_dt, time, step
 end
 
 function _pencil_hybrid_agreement(
