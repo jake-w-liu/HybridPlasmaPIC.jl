@@ -61,7 +61,7 @@ function _coupled_species((; n, L))
         foreach((x, length) -> x .= length .* rand(rng, count), ps.x, L)
         # Both directions along the first axis, with different speeds.
         ps.v[1] .= speed .* (-1) .^ (1:count) .* (0.8 .+ 0.4 .* rand(rng, count))
-        foreach(v -> v .= speed .* (rand(rng, count) .- 0.5), ps.v[2:(D==1 ? 2 : 3)])
+        foreach(v -> v .= speed .* (rand(rng, count) .- 0.5), ps.v[2:(D == 1 ? 2 : 3)])
         fill!(ps.weight, prod(L) / count)
         ps.id .= (q < 0 ? 0 : count) .+ (1:count)
         ps
@@ -86,12 +86,8 @@ function _coupled_model(case, duration; tolerance = 1.0, h_min = 2.0^-30, h_max 
         max_fft_calls = 10^9,
         max_report_cells = 10^9,
     )
-    options = (
-        c = 1,
-        species_dt = [duration, duration],
-        event_budget = 10^6,
-        error_control = control,
-    )
+    options =
+        (c = 1, species_dt = [duration, duration], event_budget = 10^6, error_control = control)
     species, grid = _coupled_species(case), FourierGrid(n, L)
     if shape isa NGP
         events = (max_evaluations = 10^9, max_crossings = 10^6)
