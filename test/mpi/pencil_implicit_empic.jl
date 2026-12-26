@@ -74,6 +74,28 @@ end
     @test step!(probe, neutral, 0) === probe
 end
 
+@testset "The magnetic defect and the closing field maximum can live on different ranks" begin
+    tol = 1e-3
+    empty = ParticleSet{3,Float64}[]
+    st = distributed_implicit_empic(pencils(), empty; OPTIONS..., constraint_rtol = tol)
+    fill!(parent(st.fields.B[3]), 8)
+    init!(st, empty)
+    step!(st, empty, 1 / 2)
+    before = state(st)
+    # The pencils divide y. A jump in Bz across them has no divergence.
+    # A single change in Bx gives a known peak from the odd Fourier derivative.
+    trial = st.work.endpoint.B
+    RANK == 0 || fill!(trial[3], 0)
+    slope = π / (LENGTHS[1] * sinpi(1 / SIDE))
+    RANK == 1 && (trial[1][1] = 2tol / slope)
+    report() = EXT._implicit_pencil_report(st, 1 / 2, 1)
+    @test report().magnetic_divergence ≈ 2tol / 16
+    fill!(trial[3], 0)
+    @test_throws "constraint_tolerance" report()
+    @test state(st) == before
+    @test step!(st, empty, 1 / 2) === st
+end
+
 # One pair per cell. Each species has density 2. The mobile species has
 # charge -1 and mass 2, so the squared plasma frequency equals one.
 @testset "The uniform plasma oscillation has the correct charge, mass and volume" begin

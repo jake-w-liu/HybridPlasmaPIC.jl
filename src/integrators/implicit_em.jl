@@ -109,6 +109,7 @@ mutable struct _ImplicitEMWorkspace{D,T}
     velocity_scale::T
     electric_scale::T
     magnetic_scale::T
+    charge_floor::Rational{BigInt}
     charge_scale::Rational{BigInt}
     divergence_scale::Rational{BigInt}
     initial_residual::T
@@ -264,6 +265,7 @@ function _implicit_em_workspace(
         one(T),
         one(T),
         one(T),
+        one(Rational{BigInt}),
         one(Rational{BigInt}),
         one(Rational{BigInt}),
         zero(T),

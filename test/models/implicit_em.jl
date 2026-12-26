@@ -486,6 +486,59 @@ end
     @test H._validate_checkpoint_state(record, vacuum) === nothing
 end
 
+@testset "A shrinking magnetic field must still pass its own divergence gate" begin
+    tol = 1e-3
+    st, species = plasma(;
+        numbers = [0, 0, 0],
+        electric = 0,
+        magnetic = 0,
+        ready = false,
+        constraint_rtol = tol,
+    )
+    fill!(st.fields.B[3], 8)
+    init!(st, species)
+    step!(st, species, STEP)
+    before = contents(st.fields, species, st.time[], st.step[], st.last_report)
+    # Manufacture a trial with div B = 2tol. The opening and closing
+    # scales are both 16 until the uniform transverse field is removed.
+    trial = st.work.endpoint.B
+    trial[1][1] = 2tol / maximum(abs, DERIVATIVES[1][:, 1])
+    report() = H._implicit_em_report(st, STEP, 1)
+    @test report().magnetic_divergence ≈ 2tol / 16
+    fill!(trial[3], 0)
+    @test_throws "constraint_tolerance" report()
+    @test contents(st.fields, species, st.time[], st.step[], st.last_report) == before
+    @test step!(st, species, STEP) === st
+end
+
+@testset "Gauss uses the closing electric field and the original charge floor" begin
+    # A deliberately wide tolerance makes div E, rather than the charge
+    # floor, set the opening scale for this neutral pair on two nodes.
+    st, species = plasma(;
+        numbers = [1, 0, 1],
+        speed = 0,
+        electric = 0,
+        magnetic = 0,
+        ready = false,
+        constraint_rtol = 0.75,
+    )
+    for (ps, x) in ((species[1], 0.0), (species[3], SPACING[1]))
+        ps.x[1][1], ps.x[2][1] = x, 0
+    end
+    init!(st, species)
+    foreach(a -> a .*= 3, st.fields.E)
+    step!(st, species, 0.0)
+    w = st.work
+    @test Float64(w.charge_scale) ≈ 2.25
+    # With div E = -3ρ/4 the defect is 1.3125. Dividing by 2.25 passes,
+    # but dividing by the physical charge floor 1.5 must reject.
+    foreach(a -> a .*= -0.25, w.endpoint.E)
+    defects = H._implicit_em_field_defects!(st, w.endpoint, 0.0)
+    @test Float64(defects[2]) ≈ 1.3125
+    @test_throws "constraint_tolerance" H._implicit_em_endpoint_gate(st, defects)
+    @test step!(st, species, 0.0) === st
+end
+
 @testset "Invalid arguments and damaged models are refused" begin
     _, species = plasma()
     function model(; cells = CELLS, list = species, mobile = [true, true, false], options...)

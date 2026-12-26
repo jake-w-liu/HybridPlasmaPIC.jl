@@ -50,14 +50,23 @@ end
 # Use the divergence just computed for these fields, before reusing the
 # FFT scratch for any subsequent trial.
 function _implicit_em_set_constraint_scales!(st::ImplicitEMPICStepper, fields, species)
-    w, Q = st.work, _exact_rational
     charges = _pic_collection_charges(st.g, zero(st.c), species)
-    volume = prod(Q, st.g.dx)
-    charge_floor = max(one(Rational{BigInt}), charges.scale / volume)
-    w.charge_scale = max(charge_floor, Q(maximum(abs, w.divergence[1])))
-    magnetic = Q(maximum(a -> maximum(abs, a), fields.B))
-    w.divergence_scale = max(one(Rational{BigInt}), magnetic / minimum(Q, st.g.dx))
-    return charge_floor
+    return _implicit_em_reference_scales!(st, fields, charges.scale)
+end
+function _implicit_em_charge_scale(st)
+    divE = _implicit_pic_max(st, maximum(abs, st.work.divergence[1]))
+    return max(st.work.charge_floor, _exact_rational(divE))
+end
+function _implicit_em_magnetic_scale(st, fields)
+    magnetic = _implicit_pic_max(st, maximum(a -> maximum(abs, parent(a)), fields.B))
+    return max(one(Rational{BigInt}), _exact_rational(magnetic) / minimum(_exact_rational, st.g.dx))
+end
+function _implicit_em_reference_scales!(st, fields, absolute_charge)
+    w = st.work
+    w.charge_floor = max(one(Rational{BigInt}), absolute_charge / prod(_exact_rational, st.g.dx))
+    w.charge_scale = _implicit_em_charge_scale(st)
+    w.divergence_scale = _implicit_em_magnetic_scale(st, fields)
+    return w.charge_floor
 end
 function _implicit_em_field_defects!(st::ImplicitEMPICStepper, fields, h)
     w = st.work
@@ -99,6 +108,27 @@ function _implicit_em_gate(::Type{T}, tolerances, defects, scales) where {T}
     all(x -> x <= tolerance, exact) || throw(_ImplicitEMTrialError(:constraint_tolerance))
     values = map(x -> _from_exact(T, x), exact)
     all(isfinite, values) || throw(_ImplicitEMTrialError(:constraint_range))
+    return values
+end
+
+# Keep the opening scales for the interval report. A field can shrink in a
+# step, so diagnostics and restart can impose a tighter gate on its endpoint.
+# The floors and defects are global, even on pencils. Only reduce a new field
+# maximum when the floor alone cannot certify its constraint.
+function _implicit_em_endpoint_gate(st::_AbstractImplicitEM{D,T}, defects) where {D,T}
+    w = st.work
+    scales = (w.charge_scale, w.divergence_scale)
+    values = _implicit_em_gate(T, st.constraint_tolerances, defects, scales)
+    _, gauss, magnetic = defects
+    tolerance = sum(_exact_rational, st.constraint_tolerances)
+    if w.charge_scale > w.charge_floor && gauss > tolerance * w.charge_floor
+        gauss <= tolerance * _implicit_em_charge_scale(st) ||
+            throw(_ImplicitEMTrialError(:constraint_tolerance))
+    end
+    if magnetic > tolerance
+        magnetic <= tolerance * _implicit_em_magnetic_scale(st, w.endpoint) ||
+            throw(_ImplicitEMTrialError(:constraint_tolerance))
+    end
     return values
 end
 function _implicit_em_initial_constraints!(st::ImplicitEMPICStepper, fields, species)
@@ -173,8 +203,7 @@ end
 function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) where {D,T}
     w = st.work
     defects = _implicit_em_field_defects!(st, w.endpoint, w.h)
-    scales = (w.charge_scale, w.divergence_scale)
-    constraints = _implicit_em_gate(T, st.constraint_tolerances, defects, scales)
+    constraints = _implicit_em_endpoint_gate(st, defects)
     return _implicit_em_finish_report(st, time, step, constraints, _implicit_em_work(st))
 end
 

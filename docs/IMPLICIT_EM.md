@@ -92,8 +92,15 @@ its own. Keyword defaults:
 | `constraint_rtol`, `constraint_atol` | `256eps(T)`, 0 |
 
 Continuity, Gauss and `div B` defects are gated separately against fixed
-reference scales. A failed nonlinear solve throws `ImplicitEMConvergenceError`;
-the step is not retried with a smaller `dt`. Intermediate curls, FFTs, currents and gathers
+opening scales. In both the serial and pencil solvers, Gauss and `div B` must
+also pass at the closing scales before publication. The charge scale is
+the largest of one, the total absolute particle charge per cell volume
+and `max |div E|`. The magnetic scale is `max(1, max |B| / min(dx))`
+using the largest absolute component. A shrinking field can make this
+second check stricter. The report keeps the opening scales and normalized
+defects. A failed nonlinear solve throws `ImplicitEMConvergenceError`
+and leaves the previous boundary intact. The solver makes no automatic
+timestep retry. Intermediate curls, FFTs, currents and gathers
 must stay finite.
 
 ## Work and diagnostics
@@ -144,6 +151,27 @@ within tolerance, each must satisfy Gauss's law. Restore copies the saved
 state verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
 ## Tests and limits
+
+At `7da6b5fc`, a vacuum wave could finish a step and then fail its
+first diagnostic at the new magnetic scale. On three cells per axis
+with `dx = c = 1/8`, start from zero E and
+`Bx = −By = sin(2π(i+j)/3)` at zero-based nodes. The remaining component
+is zero. Use nonlinear absolute tolerance `1e-10`, zero relative tolerance
+and zero absolute constraint tolerance. These Float64 results use
+Julia 1.13.5 with one thread and `-O0` on Windows.
+
+| Solver | Step | Relative constraint tolerance | Reported div B | At closing scale |
+| --- | ---: | ---: | ---: | ---: |
+| 2D serial | 0.5968310365946076 | 6.716 × 10⁻¹⁶ | 1.399 × 10⁻¹⁶ | 9.692 × 10⁻¹⁶ |
+| 3D, two CPU pencils | 0.238732414637843 | 7.564 × 10⁻¹⁶ | 6.619 × 10⁻¹⁶ | 8.510 × 10⁻¹⁶ |
+
+The corrected solvers rejected both steps before publication. Diagnostics
+and a zero step still succeeded. Explicit retries at one quarter and one
+half of the respective intervals succeeded. These near-roundoff numbers
+depend on the transforms. The [serial](../test/models/implicit_em.jl)
+and [pencil](../test/mpi/pencil_implicit_empic.jl) tests also impose a
+known defect on a private candidate. On the pencils one rank has the
+largest field and a different rank has the largest defect.
 
 `test/models/implicit_em.jl` compares single steps in 2D with an independent dense
 form of the midpoint equations, with two mobile species and a fixed charge. It also

@@ -30,13 +30,9 @@ function _implicit_constraints!(
     charges,
     report = nothing,
 ) where {T}
-    w, g, Q = st.work, st.g, HPIC._exact_rational
+    w = st.work
     defects = _implicit_divergences!(st, f, report === nothing ? zero(T) : report.dt)
-    floor = max(one(Rational{BigInt}), charges.scale / prod(Q, g.dx))
-    divE = HPIC._implicit_pic_max(st, maximum(abs, w.divergence[1]))
-    magnetic = HPIC._implicit_pic_max(st, maximum(a -> maximum(abs, parent(a)), f.B))
-    w.charge_scale = max(floor, Q(divE))
-    w.divergence_scale = max(one(floor), Q(magnetic) / minimum(Q, g.dx))
+    floor = HPIC._implicit_em_reference_scales!(st, f, charges.scale)
     if report !== nothing
         opening = HPIC._implicit_pic_max(st, maximum(abs, parent(f.rho_n)))
         HPIC._implicit_em_history_gate(st, report, defects, floor, opening)
@@ -75,12 +71,7 @@ function _implicit_pencil_report(st::DistributedImplicitEMPIC{T}, time, step) wh
     w = st.work
     defects = _implicit_divergences!(st, _implicit_pencils(st.g, w.endpoint), w.h)
     constraints = try
-        HPIC._implicit_em_gate(
-            T,
-            st.constraint_tolerances,
-            defects,
-            (w.charge_scale, w.divergence_scale),
-        )
+        HPIC._implicit_em_endpoint_gate(st, defects)
     catch err
         err isa HPIC._ImplicitEMTrialError || rethrow()
         throw(
