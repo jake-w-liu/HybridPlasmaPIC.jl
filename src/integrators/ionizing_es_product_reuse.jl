@@ -290,25 +290,22 @@ function _ionizing_es_product_boundary(st, stock)
     return nothing
 end
 
-function _ionizing_es_product_inventory(st, stock::_IonizingESProductStock)
+function _ionizing_es_product_inventory(st, particles)
     zero_q = zero(_IonizingESQ)
-    mass = energy = zero_q
+    weight = energy = zero_q
     momentum = (zero_q, zero_q, zero_q)
-    for (event, weight) in zip(st.recombination.events, stock.available)
-        iszero(weight) && continue
-        bulk = _ionizing_es_bulk(st, weight, _ionizing_es_product_velocity(st, event))
-        mass += bulk.mass
-        energy += bulk.energy
-        momentum = map(+, momentum, bulk.momentum)
+    unit_mass = sum(pair -> _exact_rational(last(pair)), st.factors)
+    for atom in particles
+        iszero(atom.weight) && continue
+        weight += atom.weight
+        energy += atom.weight * sum(abs2, atom.velocity)
+        momentum = map((p, v) -> p + atom.weight * v, momentum, atom.velocity)
     end
+    mass = unit_mass * weight
+    energy *= unit_mass / 2
+    momentum = map(p -> unit_mass * p, momentum)
     bulk_energy = iszero(mass) ? zero_q : sum(abs2, momentum) / (2mass)
-    return (
-        weight = _ionizing_es_remaining_neutral(st, stock),
-        mass,
-        momentum,
-        energy,
-        thermal_energy = energy - bulk_energy,
-    )
+    return (; weight, mass, momentum, energy, thermal_energy = energy - bulk_energy)
 end
 
 include("ionizing_es_product_residence.jl")

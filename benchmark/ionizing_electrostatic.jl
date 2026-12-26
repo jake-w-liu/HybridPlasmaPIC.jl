@@ -12,7 +12,8 @@
 # the steps of one of the models spend their time. Each revision runs in its own process. Both
 # restart formats must restore the state and repeat the next step in a fresh process. Checkouts
 # in baseline, baseline2, ... use the same packages through shared_environment.jl. Compare every
-# saved value with the current revision for models with the same physics. Times have no gate.
+# saved value and diagnostic with the current revision for models with the same physics.
+# Times have no gate.
 using HybridPlasmaPIC, FFTW, Printf, Profile, Random, Serialization
 
 Threads.nthreads() == 1 || error("Run with JULIA_NUM_THREADS=1")
@@ -146,6 +147,7 @@ function measure(name, directory)
     file_bytes, peak_bytes = filesize(path), Sys.maxrss()
     println((; name, save = cost(saved), load = cost(loaded), file_bytes, peak_bytes))
     flush(stdout)
+    serialize(path * ".diagnostics", report.value)
     archive_run(path * ".archive", st, species; rng_seed = 2)
     step!(st, species, STEP)
     save_checkpoint(path * ".next", st, species)
@@ -169,11 +171,14 @@ end
 function replay(name, directory)
     path = joinpath(directory, string(name))
     saved, after = deserialize(path), deserialize(path * ".next")
+    report = deserialize(path * ".diagnostics")
     for (restore!, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
         st, species = build(name)
         restore!(st, species, file)
         state() = HybridPlasmaPIC._checkpoint_state(st, species)
         same(saved, state()) || error("$(restore!) changed the saved state of $name")
+        same(report, electrostatic_diagnostics(st, species)) ||
+            error("$(restore!) changed the diagnostics of $name")
         step!(st, species, STEP)
         same(after, state()) || error("$(restore!) changed the next step of $name")
     end
@@ -204,7 +209,7 @@ function compare(names)
             run(`$script measure $output $names`)
             run(`$script replay $output $names`)
             folder == "." && continue
-            for name in names, suffix in ("", ".next")
+            for name in names, suffix in ("", ".next", ".diagnostics")
                 file = name * suffix
                 old = deserialize(joinpath(output, file))
                 new = deserialize(joinpath(directory, file))

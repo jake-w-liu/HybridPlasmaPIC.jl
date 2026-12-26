@@ -296,6 +296,25 @@ end
         14 => () -> reusing(:ballistic_residence, 3; waiting = 2);
         dt = 1 / 2,
     )
+    # The old policy exposed the opening weight to every electron in the batch.
+    run = reusing(true, 3)
+    foreach(_ -> step!(run..., 1 / 2), 1:2)
+    old = put(:ballistic_neutral_product_reuse, :source_policy)
+    check_damage(run, "unsupported ionizing ES recombination checkpoint" => old)
+    # A changed donor index preserves the total stock, but cannot pass a replay. Both
+    # writers must check it before replacing the last good file.
+    uses = run[1].product_stock.uses
+    uses[1] = merge(only(uses), (product = 0,))
+    message = "used a product before it was available"
+    @test_throws message H._checkpoint_state(run...)
+    in_directory() do directory
+        file = joinpath(directory, "state")
+        write(file, "previous")
+        @test_throws message save_checkpoint(file, run...)
+        @test read(file, String) == "previous"
+        @test_throws message archive_run(file, run...; rng_seed = 3)
+        @test read(file, String) == "previous"
+    end
     # The birth places of the atoms follow from all earlier steps.
     for policy in (:cell_local, :ballistic_residence)
         run, other = reusing(policy, 3), reusing(policy, 3)

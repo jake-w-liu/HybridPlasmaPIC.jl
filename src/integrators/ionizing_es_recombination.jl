@@ -226,11 +226,12 @@ end
 
 function _ionizing_es_recombination_products(st)
     if st.product_stock !== nothing
-        stock = _ionizing_es_product_inventory(st, st.product_stock)
         transport = _ionizing_es_recombination_transport(st.recombination)
         transport isa _IonizingESBallisticProducts ||
             throw(ArgumentError("neutral product reuse lost its ballistic trajectories"))
-        return (; stock..., transport = _ionizing_es_ballistic_snapshot(st, transport))
+        snapshot = _ionizing_es_ballistic_snapshot(st, transport)
+        stock = _ionizing_es_product_inventory(st, snapshot.particles)
+        return (; stock..., transport = snapshot)
     end
     total = st.recombination.total
     mass = sum(k -> _exact_rational(k[2]), st.factors) * total.neutral

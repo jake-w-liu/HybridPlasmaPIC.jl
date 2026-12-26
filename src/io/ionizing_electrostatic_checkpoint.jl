@@ -204,7 +204,7 @@ _ionizing_es_elastic_checkpoint_policy(::_IonizingESElasticNeutral) =
 _ionizing_es_elastic_checkpoint_policy(::_IonizingESRecoilNeutral) =
     (5, :recoiling_elastic_then_ionization_post_drift)
 
-function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector)
+function _ionizing_es_checkpoint_snapshot(st::IonizingElectrostaticPIC, species::AbstractVector)
     _ionizing_es_validate_binding(st, species)
     _ionizing_es_boundary(st)
     version, policy, _ = _ionizing_es_checkpoint_policy(st)
@@ -318,7 +318,6 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         )
     end
     elastic = st.elastic
-    ionization = state
     if elastic !== nothing
         elastic_version, elastic_policy = _ionizing_es_elastic_checkpoint_policy(elastic)
         state = (
@@ -373,10 +372,16 @@ function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector
         else
             record = merge(record, (product_uses = copy(product_stock.uses),))
         end
-        _validate_checkpoint_state(record, st)
-        return record
     end
-    _validate_ionizing_es_removed_checkpoint(st, ionization, st.species[1], st.species[2], record)
+    return record
+end
+
+# A direct request for the record must also check the recombination history. The two file
+# writers already validate the complete snapshot before publication, including every donor
+# trajectory and withdrawal, so they need only one replay.
+function _checkpoint_state(st::IonizingElectrostaticPIC, species::AbstractVector)
+    record = _ionizing_es_checkpoint_snapshot(st, species)
+    st.recombination === nothing || _validate_checkpoint_state(record, st)
     return record
 end
 
@@ -1171,7 +1176,7 @@ function save_checkpoint(
 )
     _ionizing_es_acquire!(st)
     try
-        return _save_checkpoint(path, st, _checkpoint_state(st, species))
+        return _save_checkpoint(path, st, _ionizing_es_checkpoint_snapshot(st, species))
     finally
         st.busy[] = false
     end
@@ -1198,7 +1203,7 @@ function archive_run(
 )
     _ionizing_es_acquire!(st)
     try
-        return _archive_run(path, st, _checkpoint_state(st, species); kwargs...)
+        return _archive_run(path, st, _ionizing_es_checkpoint_snapshot(st, species); kwargs...)
     finally
         st.busy[] = false
     end
