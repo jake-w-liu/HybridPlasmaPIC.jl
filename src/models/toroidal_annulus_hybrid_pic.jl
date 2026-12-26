@@ -399,14 +399,7 @@ function _tah_owned_arrays(st)
         envelope = electrons.envelope
         if envelope !== nothing
             reference = st._configuration.rf_heating.envelope
-            push!(
-                arrays,
-                envelope.times,
-                envelope.gains,
-                envelope.prefix,
-                reference.times,
-                reference.gains,
-            )
+            push!(arrays, _linear_envelope_storage(envelope)..., reference.times, reference.gains)
         end
     end
     ions = st.ion_rf_heating
@@ -425,9 +418,7 @@ function _tah_owned_arrays(st)
         if ions.envelope !== nothing
             push!(
                 arrays,
-                ions.envelope.times,
-                ions.envelope.gains,
-                ions.envelope.prefix,
+                _linear_envelope_storage(ions.envelope)...,
                 reference.envelope.times,
                 reference.envelope.gains,
             )
@@ -494,6 +485,8 @@ function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) w
     length(st._components) || throw(DimensionMismatch("annular fixed population layout changed"))
     isequal(st._configuration, _tah_configuration(st)) ||
         throw(ArgumentError("annular fixed configuration changed"))
+    st.rf_heating === nothing || _validate_linear_envelope(st.rf_heating.envelope)
+    st.ion_rf_heating === nothing || _validate_linear_envelope(st.ion_rf_heating.envelope)
     for (k, p) in enumerate(species)
         _tah_particle_storage(p, T)
         p === st.owners[k] &&

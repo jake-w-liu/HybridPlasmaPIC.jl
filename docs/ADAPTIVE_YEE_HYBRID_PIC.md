@@ -619,6 +619,10 @@ zero-power sources are discarded. The snapshot combines
 schedule. Its `sources` field reports each active source's base profile,
 envelope and total supply for the last step and since initialization.
 Regrids keep each source's total power and rebuild its leaf distribution.
+The model checks the source order, base profiles, leaf supplies and
+integrals at the pulse knots before stepping, regridding, reporting or
+restarting. A change to the cached leaf supply alone could otherwise
+deposit a different heat from the reported integral.
 
 ### Constant tensor transport
 

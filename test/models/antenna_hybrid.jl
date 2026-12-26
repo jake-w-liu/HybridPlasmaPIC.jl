@@ -1,6 +1,7 @@
 # Hybrid plasma with an antenna: its work, its time profile and its finite source of energy.
 # The wave in hybrid_pic.jl shows how the antenna acts on the plasma.
 using HybridPlasmaPIC, Test, Main.TestSupport
+include("../support/schedule_damage.jl")
 const H = HybridPlasmaPIC
 const Q = H._exact_rational
 # The code of this file runs too rarely to be worth optimizing.
@@ -65,6 +66,25 @@ end
 # This power rises from zero to 1/4 at the time 1 and falls to zero at the time 3.
 const SCHEDULE = (times = (0, 1, 3), powers = (0, 1 // 4, 0))
 const SUPPLIES = (1 // 32, 13 // 64, 9 // 64, 0, 0)
+
+@testset "An antenna and its power supply keep independent schedules" begin
+    reservoir = (energy = 1 // 64, polarity = 1)
+    run = driven(; envelope = PULSE, reservoir, reservoir_power = SCHEDULE)
+    st = first(run)
+    pulse, power = st._envelope, st._reservoir.supply_power
+    check_schedule_damage(
+        run,
+        () -> step!(run..., 1 / 2),
+        () -> antenna_work(st),
+        SCHEDULE_ERROR => (pulse.times, 2, 3),
+        SCHEDULE_ERROR => (pulse.gains, 2, 4),
+        SCHEDULE_ERROR => (pulse.prefix, 2, 0),
+        SCHEDULE_ERROR => (power.prefix, 2, 1);
+        idle = () -> step!(run..., 0),
+    )
+    step!(run..., 1 / 2)
+    @test antenna_work(st).last_reservoir_supply == first(SUPPLIES)
+end
 
 # A source of amplitude a holds the energy a^2/2, and the field holds w*b^2/2 with w = 4dx.
 # Their exchange a' = w*c*b and b' = -c*a with c = 1/8 turns z = a - i*sqrt(w)*b at the rate

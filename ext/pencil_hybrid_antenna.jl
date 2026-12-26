@@ -121,6 +121,23 @@ end
 _pencil_antenna_history(::Nothing) = nothing
 _pencil_antenna_history(source::_PencilHybridAntenna) = source.history[]
 
+# Validate during collective configuration agreement, before the ranks can
+# choose different field or reservoir branches from unequal cached integrals.
+function _pencil_bound_antenna(source::_PencilHybridAntenna)
+    pulse, power = source.envelope, source.supply_power
+    HybridPlasmaPIC._validate_linear_envelope(pulse)
+    HybridPlasmaPIC._validate_linear_envelope(power)
+    config = source.configuration
+    knots = pulse === nothing ? nothing : (times = pulse.times, gains = pulse.gains)
+    isequal(config.envelope, knots) ||
+        throw(ArgumentError("distributed antenna envelope differs from its knots"))
+    if HybridPlasmaPIC._antenna_powered(power)
+        isequal(config.reservoir_power, HybridPlasmaPIC._antenna_power_record(power)) ||
+            throw(ArgumentError("distributed antenna supply differs from its schedule"))
+    end
+    return config
+end
+
 _pencil_antenna_active(c) = any(!iszero, c.mode) && any(!iszero, (c.cosine..., c.sine...))
 
 function _pencil_antenna_check_curl(source::_PencilHybridAntenna, stored)

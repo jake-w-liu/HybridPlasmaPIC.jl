@@ -15,6 +15,17 @@ struct _AntennaLinearEnvelope{T}
     times::Vector{T}
     gains::Vector{T}
     prefix::Vector{_AntennaWorkQ}
+    # Restarts carry the knots. Keep an independent record of the three
+    # live arrays so a damaged cached integral cannot change the work.
+    bound::Tuple{Vector{T},Vector{T},Vector{_AntennaWorkQ}}
+
+    function _AntennaLinearEnvelope(
+        times::Vector{T},
+        gains::Vector{T},
+        prefix::Vector{_AntennaWorkQ},
+    ) where {T}
+        return new{T}(times, gains, prefix, deepcopy((times, gains, prefix)))
+    end
 end
 
 const _AntennaPowerSchedule = _AntennaLinearEnvelope{_AntennaWorkQ}
@@ -98,6 +109,16 @@ end
 _antenna_envelope_arrays(::Nothing) = ()
 _antenna_envelope_arrays(e::_AntennaLinearEnvelope) = (e.times, e.gains, e.prefix)
 
+_linear_envelope_storage(::Nothing) = ()
+_linear_envelope_storage(e::_AntennaLinearEnvelope) = (_antenna_envelope_arrays(e)..., e.bound...)
+
+_validate_linear_envelope(::Union{Nothing,_AntennaWorkQ}) = nothing
+function _validate_linear_envelope(e::_AntennaLinearEnvelope)
+    isequal(_antenna_envelope_arrays(e), e.bound) ||
+        throw(ArgumentError("linear schedule knots or exposure prefix changed"))
+    return nothing
+end
+
 const _AntennaReservoirReceipt = @NamedTuple{
     polarity_before::Int8,
     polarity_after::Int8,
@@ -164,7 +185,7 @@ _antenna_power_record(power::_AntennaWorkQ) = power
 _antenna_power_record(power::_AntennaPowerSchedule) = (times = power.times, powers = power.gains)
 
 _antenna_power_arrays(::_AntennaWorkQ) = ()
-_antenna_power_arrays(power::_AntennaPowerSchedule) = _antenna_envelope_arrays(power)
+_antenna_power_arrays(power::_AntennaPowerSchedule) = _linear_envelope_storage(power)
 
 _antenna_power_supplied(power::_AntennaWorkQ, time) =
     iszero(power) ? power : power * _exact_rational(time)
@@ -419,6 +440,13 @@ end
 function _acquire_antenna_hybrid!(st::AntennaHybridStepper)
     Threads.atomic_cas!(st._busy, false, true) &&
         throw(ArgumentError("antenna hybrid already has an active operation"))
+    try
+        _validate_linear_envelope(st._envelope)
+        st._reservoir === nothing || _validate_linear_envelope(st._reservoir.supply_power)
+    catch
+        st._busy[] = false
+        rethrow()
+    end
     return nothing
 end
 
@@ -464,7 +492,7 @@ function _antenna_hybrid_storage(st::AntennaHybridStepper, particles)
         st._profile...,
         st._buffers.scratch...,
         (before === nothing ? () : before)...,
-        _antenna_envelope_arrays(st._envelope)...,
+        _linear_envelope_storage(st._envelope)...,
         _antenna_reservoir_arrays(st._reservoir)...,
     )
     for (i, a) in enumerate(arrays), j = 1:(i-1)
@@ -568,9 +596,9 @@ function step!(
     iszero(h) &&
         !iszero(dt) &&
         throw(ArgumentError("nonzero antenna hybrid dt must survive conversion"))
-    iszero(h) && return st
     _acquire_antenna_hybrid!(st)
     try
+        iszero(h) && return st
         _antenna_hybrid_work(st)
         _antenna_hybrid_storage(st, particles)
         time_before = st._source_clock[][1]

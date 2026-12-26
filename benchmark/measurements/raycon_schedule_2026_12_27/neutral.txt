@@ -1,0 +1,13 @@
+(stage = false, accepted = false, start = [0.0, 0.125], after = [0.0, 0.125], time = 0.0, err = ArgumentError("neutral schedules must not share particle storage"))
+(stage = true, accepted = false, start = [0.0, 0.125], after = [0.0, 0.125], time = 0.0, err = ArgumentError("neutral schedules must not share particle storage"))
+[testset] depth=2 seconds=3.9 compile=3.9 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.7 compile=1.7 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=6.9 compile=4.8 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=15.3 compile=13.0 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=Electrons ionize atoms of a gas, cold
+[testset] depth=2 seconds=1.4 compile=1.3 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=8.7 compile=5.7 name=A run with a gas continues from a file
+[testset] depth=1 seconds=15.3 compile=11.6 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=0 seconds=30.8 compile=24.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 1031   1031  30.8s

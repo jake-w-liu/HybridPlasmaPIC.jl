@@ -170,8 +170,15 @@ the `last_*` values trust the saved opening; cumulative values depend only on
 the published time. Unit gain over an exactly represented clock reproduces
 the unscheduled source bitwise, and zero gain reproduces unheated evolution.
 
-A scheduled source binds its knots in the configuration and stores
-`rf_opening`.
+A scheduled electron source binds its knots in the configuration and stores
+`rf_opening`. Both the electron and ion sources cache the integrated gain
+at each knot. The model verifies these values against the knots when it
+binds the sources and retains a separate copy. Changing any cached value,
+even at an interior knot, causes a step, diagnostic, save or restore to
+fail before it can change the plasma or replace a checkpoint. The
+[schedule checks](../benchmark/measurements/raycon_schedule_2026_12_27/README.md)
+exercise both deposition policies and both checkpoint formats. The saved
+configuration continues to use the knots alone for the gain schedule.
 
 ## Finite launch reservoir
 

@@ -160,7 +160,7 @@ function _pencil_hybrid_bound_config(model::DistributedHybrid{T}) where {T}
     end
     config = merge(config, _pencil_pressure_configuration(model._pressure))
     source = model._antenna
-    return source === nothing ? config : merge(config, (antenna = source.configuration,))
+    return source === nothing ? config : merge(config, (antenna = _pencil_bound_antenna(source),))
 end
 
 function _pencil_hybrid_density(n, nfloor)

@@ -1,6 +1,7 @@
 # Heat of the electrons on an adaptive Yee mesh: sources, conduction laws and substeps. The
 # plasma rests, so the heat changes only by them.
 include("support/adaptive_yee_hybrid.jl")
+include("../support/schedule_damage.jl")
 
 const PULSE = (times = (0.0, 2STEP, 4STEP), gains = (0, 1, 0))
 
@@ -10,6 +11,18 @@ const PULSE = (times = (0.0, 2STEP, 4STEP), gains = (0, 1, 0))
     heater[1, 1, 1], heater[2, 1, 1] = 2, 1
     sources = ((power_density = 1 // 8,), (power_density = heater, envelope = PULSE))
     model, supply = at_rest(; electron_heat = 0, electron_heat_sources = sources), Q[]
+    bound = model._state[].external_heat.sources
+    a, b = bound
+    message = "external heat profile or leaf supply changed"
+    check_schedule_damage(
+        (model,),
+        () -> step!(model),
+        () -> diagnose(model),
+        SCHEDULE_ERROR => (b.envelope.prefix, 2, 1),
+        message => (b.power_density, 1, 3),
+        message => (a.per_step, 1, 3),
+        "external heat sources changed" => (bound, 2, a),
+    )
     for (n, gain) in enumerate((1 // 4, 1, 7 // 4, 2))
         next = sum(diagnose(model).electron_external_heat.next_leaf_supply)
         source = diagnose(step!(model)).electron_external_heat

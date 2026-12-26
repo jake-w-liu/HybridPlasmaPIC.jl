@@ -1,5 +1,6 @@
 # Power that rays lose inside an annulus, and its arrival at the electrons and ions there.
 using HybridPlasmaPIC, Test, Main.TestSupport
+include("../support/schedule_damage.jl")
 const H = HybridPlasmaPIC
 const Q = Rational{BigInt}
 # The code of this file runs too rarely to be worth optimizing.
@@ -65,12 +66,16 @@ end
 @testset "The plasma takes the power of the rays" begin
     # The plasma rests in equilibrium, so its kinetic energy is the work on the ions.
     h, rate = 1 / 1024, Q(1 // 1024)
-    function heated(; source...)
+    function prepare(; source...)
         p = ParticleSet{3,Float64}(2^3 * 2 * 5 * 3; q = 1, m = 2)
         load_toroidal_annulus_cold!(p, MESH; number_density = 1, particles_per_cell = (2, 2, 2))
         beta0 = toroidal_annulus_vacuum_flux(MESH; strength = 1.0)
         plasma = (; beta0, pe0 = fill(1 / 8, MESH.n), pressure_reservoir = (1 / 8, 1 / 8))
-        st = init!(ToroidalAnnulusHybridPIC(MESH, [p]; plasma..., source...), [p])
+        return init!(ToroidalAnnulusHybridPIC(MESH, [p]; plasma..., source...), [p])
+    end
+    function heated(; source...)
+        st = prepare(; source...)
+        p = only(st.owners)
         step!(st, [p], h)
         return p, toroidal_annulus_diagnostics(st, [p])
     end
@@ -85,6 +90,28 @@ end
     @test energy ≈ Float64(mapped) rtol = 1e-10
     # Equilibrium velocities near 1e-14 times the mass 15 bound the momentum.
     @test maximum(v -> abs(sum(p.weight .* v)), p.v) <= 1e-12
+
+    # Neither launch can heat a zero pulse. A damaged interior integral can
+    # still change the first step while leaving the final integral intact.
+    envelope = (times = (0, h, 2h), gains = (0, 0, 0))
+    rf_heating = electrons(MESH; power_envelope = envelope, deposition = :resolved)
+    ion_rf_heating = ions(MESH; power_envelope = envelope)
+    fresh() = prepare(; rf_heating, ion_rf_heating)
+    st = fresh()
+    check_schedule_damage(
+        (st,),
+        () -> step!(st, st.owners, h),
+        () -> toroidal_annulus_diagnostics(st),
+        SCHEDULE_ERROR => (st.rf_heating.envelope.prefix, 2, rate),
+        SCHEDULE_ERROR => (st.ion_rf_heating.envelope.prefix, 2, rate),
+        SCHEDULE_ERROR => (st.rf_heating.envelope.prefix, 3, rate);
+        idle = () -> step!(st, st.owners, 0),
+    )
+    clean = fresh()
+    for sim in (st, clean)
+        step!(sim, sim.owners, h)
+    end
+    @test isempty(differences(saved_state(st), saved_state(clean)))
 end
 
 @testset "Ray and mesh errors in the radial heat moments, $T" for T in (Float32, Float64)

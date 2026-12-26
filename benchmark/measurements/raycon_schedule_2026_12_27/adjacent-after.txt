@@ -1,0 +1,6 @@
+(case = :feed, writer = HybridPlasmaPIC.save_checkpoint, reader = HybridPlasmaPIC.load_checkpoint!, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(case = :feed, writer = HybridPlasmaPIC.archive_run, reader = HybridPlasmaPIC.load_archive!, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(case = :antenna, writer = HybridPlasmaPIC.save_checkpoint, reader = HybridPlasmaPIC.load_checkpoint!, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(case = :antenna, writer = HybridPlasmaPIC.archive_run, reader = HybridPlasmaPIC.load_archive!, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(case = :adaptive, writer = HybridPlasmaPIC.save_checkpoint, reader = HybridPlasmaPIC.load_checkpoint!, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(case = :adaptive, writer = HybridPlasmaPIC.archive_run, reader = HybridPlasmaPIC.load_archive!, err = ArgumentError("linear schedule knots or exposure prefix changed"))

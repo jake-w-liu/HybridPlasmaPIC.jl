@@ -373,6 +373,14 @@ increase at grid precision. A schedule has zero frequency outside its
 knots. A zero scalar or an all-zero valid schedule leaves the existing
 source policy in effect.
 
+The model checks the rates, knots and cached integrals for feed and
+exhaust before stepping, reporting, saving or restoring. For individual
+cells it also checks that each rate still belongs to its original cell.
+The schedule arrays must remain separate from both the physical and
+trial particle arrays so a drift cannot overwrite the knots.
+This keeps the supply inferred from the saved clock consistent with
+the amount credited during the run.
+
 The charged drift, neutral feed and ionization batch retain their existing
 order. After the accepted reaction candidate, the exhaust stage removes
 the same fraction of the remaining weight, mass, lab kinetic energy and

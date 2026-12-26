@@ -246,6 +246,33 @@ end
 @testset "A restart repeats the run and refuses inconsistent files" begin
     antenna = (; envelope = PULSE, reservoir = TANK, reservoir_power = SCHEDULE)
     fresh(; steps = 0) = capped(; steps, η = 0.02, shape = PCS(), antenna)
+    model = fresh()
+    before, drive = state(model), model._antenna
+    changed = "linear schedule knots or exposure prefix changed"
+    in_directory() do dir
+        file = save_mpi_checkpoint(dir, model)
+        manifest = read(file)
+        for (values, reason) in (
+            (drive.envelope.prefix, changed),
+            (drive.supply_power.prefix, changed),
+            (drive.configuration.envelope.gains, "envelope differs from its knots"),
+            (drive.configuration.reservoir_power.powers, "supply differs from its schedule"),
+        )
+            original = values[2]
+            values[2] = faulty(original + 1, original)
+            message = on_rank(1, reason)
+            check_inputs(
+                message => () -> advance!(model),
+                message => () -> advance!(model, 0),
+                message => () -> antenna_work(model),
+                message => () -> save_mpi_checkpoint(dir, model),
+                message => () -> load_mpi_checkpoint!(model, dir),
+            )
+            values[2] = original
+            @test isempty(differences(state(model), before))
+            @test read(file) == manifest
+        end
+    end
     # Change the first cell of a saved field, or an entry of a history.
     function cell(change, path...)
         return put(:fields, path...) do values

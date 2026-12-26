@@ -1,0 +1,13 @@
+[testset] depth=2 seconds=7.8 compile=6.7 name=Every rank learns of an argument that one rank refuses
+[testset] depth=2 seconds=14.3 compile=11.4 name=A refused call changes nothing on any rank
+[testset] depth=2 seconds=1.6 compile=1.3 name=Hybrid time starts at zero and advances once per interval
+[testset] depth=2 seconds=5.3 compile=1.8 name=A restart repeats the run and refuses inconsistent files
+[testset] depth=2 seconds=1.0 compile=0.8 name=A model moves only to one with the same physics
+[testset] depth=1 seconds=44.5 compile=22.9 name=mpi/pencil_hybrid_state.jl
+[testset] depth=0 seconds=44.6 compile=23.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  268    268  44.6s
+[testset] depth=1 seconds=49.1 compile=0.2 name=mpi
+[testset] depth=0 seconds=49.6 compile=0.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |    1      1  49.6s

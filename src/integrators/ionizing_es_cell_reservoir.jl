@@ -20,7 +20,34 @@ mutable struct _IonizingESCellReservoir{T}
     const transport::Union{Nothing,_IonizingESCellTransport{T}}
     const supply::Union{Nothing,Vector{_IonizingESCellRate{T}}}
     const exhaust::Union{Nothing,Vector{_IonizingESCellRate{T}}}
+    const bound_supply::Union{Nothing,Vector{_IonizingESCellRate{T}}}
+    const bound_exhaust::Union{Nothing,Vector{_IonizingESCellRate{T}}}
     phase::_IonizingESCellReservoirPhase{T}
+end
+
+function _ionizing_es_validate_rate(st, rate)
+    rate isa _AntennaLinearEnvelope || return nothing
+    _validate_linear_envelope(rate)
+    # Particle components can be rebound after construction. Either a trial
+    # drift or publication could then overwrite an otherwise valid schedule.
+    for group in (st.species, _espic_collection(st.inner).staged), ps in group
+        for a in (rate.times, rate.gains, rate.bound[1], rate.bound[2])
+            _mightalias_particle_storage(a, ps, _particle_backing_mightalias) &&
+                throw(ArgumentError("neutral schedules must not share particle storage"))
+        end
+    end
+    return nothing
+end
+
+function _ionizing_es_validate_rates(st, rates, bound)
+    rates === nothing && return nothing
+    # A new rate at a cell would change the source even if that rate has a
+    # perfectly consistent integral. Verify order before checking its cache.
+    isequal(rates, bound) || throw(ArgumentError("ionizing ES cell rates changed"))
+    for rate in rates
+        _ionizing_es_validate_rate(st, rate)
+    end
+    return nothing
 end
 
 function _ionizing_es_cell_rates(g::FourierGrid{D,T}, spec, count, owner) where {D,T}
@@ -65,7 +92,14 @@ function _ionizing_es_cell_reservoir(
         last = fill(z, length(rows)),
         total = fill(z, length(rows)),
     )
-    return _IonizingESCellReservoir{T}(transport, supply, exhaust, phase)
+    return _IonizingESCellReservoir{T}(
+        transport,
+        supply,
+        exhaust,
+        supply === nothing ? nothing : copy(supply),
+        exhaust === nothing ? nothing : copy(exhaust),
+        phase,
+    )
 end
 
 _ionizing_es_cell_rate_record(::Nothing) = nothing

@@ -38,12 +38,15 @@ struct _AYHYMExternalHeating
     per_step::Vector{_CompositeQ}
     total_per_step::_CompositeQ
     envelope::Union{Nothing,_AntennaLinearEnvelope{_CompositeQ}}
+    bound_density::Union{_CompositeQ,Array{_CompositeQ,3}}
+    bound_step::Vector{_CompositeQ}
 end
 
 struct _AYHYMExternalHeatSchedule
     sources::Vector{_AYHYMExternalHeating}
+    bound::Vector{_AYHYMExternalHeating}
 
-    _AYHYMExternalHeatSchedule(sources::Vector{_AYHYMExternalHeating}) = new(sources)
+    _AYHYMExternalHeatSchedule(sources::Vector{_AYHYMExternalHeating}) = new(sources, copy(sources))
 end
 
 const _AYHYMExternalHeat = Union{_AYHYMExternalHeating,_AYHYMExternalHeatSchedule}
@@ -572,7 +575,30 @@ function _ayhym_heat_power_stencil(mesh, dt, density, envelope)
     per_step = map(mesh.volumes, mesh.addresses) do volume, address
         interval * volume * _ayhym_leaf_power_density(density, address)
     end
-    return _AYHYMExternalHeating(density, per_step, sum(per_step), envelope)
+    return _AYHYMExternalHeating(
+        density,
+        per_step,
+        sum(per_step),
+        envelope,
+        deepcopy(density),
+        deepcopy(per_step),
+    )
+end
+
+_ayhym_validate_heat(::Nothing) = nothing
+function _ayhym_validate_heat(source::_AYHYMExternalHeating)
+    _validate_linear_envelope(source.envelope)
+    isequal(source.power_density, source.bound_density) &&
+        isequal(source.per_step, source.bound_step) ||
+        throw(ArgumentError("adaptive Yee external heat profile or leaf supply changed"))
+    return nothing
+end
+
+function _ayhym_validate_heat(schedule::_AYHYMExternalHeatSchedule)
+    isequal(schedule.sources, schedule.bound) ||
+        throw(ArgumentError("adaptive Yee external heat sources changed"))
+    foreach(_ayhym_validate_heat, schedule.sources)
+    return nothing
 end
 
 _ayhym_rebuild_heat_power(mesh, dt, ::Nothing) = nothing
@@ -1788,6 +1814,12 @@ end
 function _ayhym_acquire(model)
     Threads.atomic_cas!(model._busy, false, true) == false ||
         throw(ArgumentError("adaptive Yee hybrid model already has an active operation"))
+    try
+        _ayhym_validate_heat(model._state[].external_heat)
+    catch
+        _ayhym_release(model)
+        rethrow()
+    end
     return nothing
 end
 

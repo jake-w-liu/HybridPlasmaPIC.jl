@@ -1,0 +1,2 @@
+Test Summary:      | Pass  Total   Time
+Serial MPI antenna |   27     27  14.6s

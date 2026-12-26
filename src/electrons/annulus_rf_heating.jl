@@ -158,6 +158,7 @@ function _tah_rf_bind_envelope(envelope::_AntennaLinearEnvelope{_CompositeQ})
     rebuilt = _prepared_linear_envelope(copy(times), copy(gains), _TAH_RF_ENVELOPE_OWNER)
     rebuilt.prefix == prefix ||
         throw(ArgumentError("$_TAH_RF_ENVELOPE_OWNER exposure prefix differs from its knots"))
+    _validate_linear_envelope(envelope)
     return nothing
 end
 

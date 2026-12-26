@@ -2,6 +2,7 @@
 # draws a velocity of the gas for each electron and keeps the moments of the gas exactly.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../support/schedule_damage.jl")
 include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -299,6 +300,34 @@ end
     @test maximum(cell -> maximum(bits, row(cell)), d.remaining) <= 800
 end
 
+@testset "A drift cannot overwrite neutral feed knots" begin
+    # The positions equal the knot times, so a value check alone admits the alias.
+    species = together(UNIT, map(t -> (t - 1 / 128,), PULSE.times))
+    feed = (rate = PULSE, velocity = (0, 0, 0), thermal_energy_per_neutral = 1)
+    run = started(
+        UNIT,
+        species;
+        cross_section = 0,
+        E_iz = 1,
+        neutral_inventory = 1,
+        neutral_thermal_energy = 1,
+        neutral_feed = feed,
+    )
+    st = step!(run..., 1 / 128)
+    times = st.thermal_bath.feed.rate.times
+    @test species[1].x[1] == times
+    before = saved_state(run...)
+    for ps in (species[1], st.inner.collection.staged[1])
+        original = ps.x
+        ps.x = (times,)
+        @test_throws "neutral schedules must not share" step!(run..., 7 / 128)
+        ps.x = original
+        @test isempty(differences(saved_state(run...), before))
+    end
+    step!(run..., 7 / 128)
+    @test electrostatic_diagnostics(run...).neutral_bath.remaining.weight == 1 + 3 // 64
+end
+
 @testset "A run with a gas continues from a file" begin
     law, wind = table((0, 1), (1 / 8, 1 / 8)), (-0.25, 0.125, 0.0)
     settings = (; neutral_inventory = 64, neutral_velocity = wind, neutral_thermal_energy = 30)
@@ -310,6 +339,16 @@ end
     feed(rate) =
         (; neutral_feed = (; rate, velocity = (0.5, 0, 0), thermal_energy_per_neutral = 1 / 4))
     drain = (; neutral_exhaust = PULSE)
+    scheduled = source(0; settings..., feed(PULSE)..., drain...)()
+    reservoir = first(scheduled).thermal_bath
+    check_schedule_damage(
+        scheduled,
+        () -> step!(scheduled..., 1 / 16),
+        () -> electrostatic_diagnostics(scheduled...),
+        SCHEDULE_ERROR => (reservoir.feed.rate.prefix, 2, 11),
+        SCHEDULE_ERROR => (reservoir.exhaust.prefix, 2, 17);
+        idle = () -> step!(scheduled..., 0),
+    )
     scatter = (; elastic_neutral = (nσ = 0.5, mass = 4, velocity = (0, 0, 0), rng = Xoshiro(8)))
     check_sources(
         19 => source(1 / 8; settings...),

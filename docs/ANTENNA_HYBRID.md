@@ -150,6 +150,12 @@ work receipt. The archive adds a checksum and records `rng_seed` as
 provenance. Restore into a stepper with the same grid, profile, closure
 family, envelope and reservoir policy. Ion vectors may change size.
 
+The drive and the supply each have their own integral at every knot. The
+stepper checks both schedules against their construction values before
+use, including a zero step, a work diagnostic and either checkpoint
+operation. A changed integral would otherwise change the magnetic impulse
+or the available energy without changing the knots in the saved record.
+
 | Schema | Closure | Source policy |
 |---|---|---|
 | 1 / 3 | ideal / transport | constant prescribed drive without an opening field |

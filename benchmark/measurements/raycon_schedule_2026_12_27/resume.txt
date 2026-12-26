@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(knots = 3, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 3, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 3, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 3, rule = :resolved, suffix = ".arc", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".raw", step = 4)
+(knots = 257, rule = :midpoint, suffix = ".arc", step = 4)
+(knots = 257, rule = :resolved, suffix = ".raw", step = 4)
+(knots = 257, rule = :resolved, suffix = ".arc", step = 4)
+Test Summary:                      | Pass  Total   Time
+Scheduled electron and ion heating |   48     48  10.7s
+(peak_bytes = 0x0000000059374000,)

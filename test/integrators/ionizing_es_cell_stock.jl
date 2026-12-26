@@ -2,6 +2,7 @@
 # their cell, and it moves, grows and drains between the reactions.
 using HybridPlasmaPIC, Random, Test, Main.TestSupport
 include("support/ionizing.jl")
+include("../support/schedule_damage.jl")
 include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
@@ -191,6 +192,17 @@ end
     end
     drain = (; neutral_cell_exhaust = fill(1 / 2, 4))
     feed = (; neutral_cell_supply = fill(PULSE, 4))
+    run = source(UNIT, 0; feed..., neutral_cell_exhaust = fill(PULSE, 4))()
+    reservoir = first(run).neutral_streams.reservoir
+    check_schedule_damage(
+        run,
+        () -> step!(run..., 1 / 16),
+        () -> electrostatic_diagnostics(run...),
+        SCHEDULE_ERROR => (reservoir.supply[1].prefix, 2, 11),
+        SCHEDULE_ERROR => (reservoir.exhaust[4].prefix, 2, 17),
+        "cell rates changed" => (reservoir.supply, 2, nothing);
+        idle = () -> step!(run..., 0),
+    )
     wind = (; velocities = [(0.3, -0.2, 0.1)], neutral_cell_transport = :ballistic_periodic)
     check_sources(
         25 => source(UNIT, 1 / 32),

@@ -817,6 +817,17 @@ end
 function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; values = true)
     es = st.inner
     _validate_collisional_espic_mode()
+    bath = st.thermal_bath
+    if bath isa _IonizingESMaxwellBath
+        bath.feed === nothing || _ionizing_es_validate_rate(st, bath.feed.rate)
+        _ionizing_es_validate_rate(st, bath.exhaust)
+    end
+    stock = st.neutral_streams
+    if stock isa _IonizingESCellStock && stock.reservoir !== nothing
+        reservoir = stock.reservoir
+        _ionizing_es_validate_rates(st, reservoir.supply, reservoir.bound_supply)
+        _ionizing_es_validate_rates(st, reservoir.exhaust, reservoir.bound_exhaust)
+    end
     all(isfinite, st.neutral_velocity) || throw(ArgumentError("neutral velocity must be finite"))
     _ionizing_es_population_types(species, es.g)
     all(a -> species[a] === st.species[a], 1:2) ||

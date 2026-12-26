@@ -1,0 +1,4 @@
+(stage = false, accepted = true, start = [0.0, 0.125], after = [0.0625, 0.1875], time = 0.0625)
+(stage = false, published = false, err = ArgumentError("linear schedule knots or exposure prefix changed"))
+(stage = true, accepted = true, start = [0.0, 0.125], after = [0.0625, 0.1875], time = 0.0625)
+(stage = true, published = false, err = ArgumentError("linear schedule knots or exposure prefix changed"))

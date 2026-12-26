@@ -1,0 +1,196 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+3,midpoint,0,setup_cost,1.2575236,95216722,0.0
+3,midpoint,0,steps,1.1792018,68389904,0.0
+3,midpoint,0,diagnostic,0.3712496,15108862,0.0
+3,midpoint,0,raw_save,3.3266925,268039092,0.0
+3,midpoint,0,archive_save,1.0815935,113944969,0.0
+3,midpoint,0,raw_load,0.4168052,31823542,0.2091791
+3,midpoint,0,archive_load,0.1093557,19287143,0.0
+(knots = 3, rule = :midpoint, trial = 0, raw = 58946, archive = 59502)
+3,resolved,0,setup_cost,0.1208206,13831919,0.0
+3,resolved,0,steps,0.0431586,31363735,0.0
+3,resolved,0,diagnostic,0.2695222,7519187,0.0
+3,resolved,0,raw_save,0.5251456,21258296,0.0
+3,resolved,0,archive_save,0.2218846,21550173,0.0
+3,resolved,0,raw_load,0.0275434,16958304,0.0
+3,resolved,0,archive_load,0.0266348,17236156,0.0
+(knots = 3, rule = :resolved, trial = 0, raw = 59462, archive = 60018)
+257,midpoint,0,setup_cost,0.0077989,9661860,0.0
+257,midpoint,0,steps,0.0382339,27278791,0.0
+257,midpoint,0,diagnostic,0.0072639,6667647,0.0
+257,midpoint,0,raw_save,0.2924525,26085162,0.1626398
+257,midpoint,0,archive_save,0.1149201,26326938,0.0
+257,midpoint,0,raw_load,0.0433567,29485385,0.0
+257,midpoint,0,archive_load,0.0427555,29324025,0.0
+(knots = 257, rule = :midpoint, trial = 0, raw = 79036, archive = 79592)
+257,resolved,0,setup_cost,0.0102161,9948916,0.0
+257,resolved,0,steps,0.0439855,31375895,0.0
+257,resolved,0,diagnostic,0.0086734,6683574,0.0
+257,resolved,0,raw_save,0.1897788,28141098,0.0945474
+257,resolved,0,archive_save,0.0997959,28383274,0.0
+257,resolved,0,raw_load,0.0454174,31284258,0.0
+257,resolved,0,archive_load,0.0451481,31385433,0.0
+(knots = 257, rule = :resolved, trial = 0, raw = 79552, archive = 80108)
+3,resolved,1,setup_cost,0.0071143,7141896,0.0
+3,resolved,1,steps,0.1462288,31363719,0.0698987
+3,resolved,1,diagnostic,0.0061439,6437340,0.0
+3,resolved,1,raw_save,0.0351762,16849440,0.0
+3,resolved,1,archive_save,0.0947299,17094048,0.0
+3,resolved,1,raw_load,0.0225122,16955664,0.0
+3,resolved,1,archive_load,0.0199096,17037079,0.0
+(knots = 3, rule = :resolved, trial = 1, raw = 59462, archive = 60018)
+3,midpoint,1,setup_cost,0.0075136,6850673,0.0
+3,midpoint,1,steps,0.0349393,27266727,0.0
+3,midpoint,1,diagnostic,0.1494708,6437868,0.0881722
+3,midpoint,1,raw_save,0.0307199,14793232,0.0
+3,midpoint,1,archive_save,0.0861655,15037488,0.0
+3,midpoint,1,raw_load,0.0215982,14829225,0.0
+3,midpoint,1,archive_load,0.021363,14975543,0.0
+(knots = 3, rule = :midpoint, trial = 1, raw = 58946, archive = 59502)
+257,resolved,1,setup_cost,0.0090872,9948980,0.0
+257,resolved,1,steps,0.0391436,31375959,0.0
+257,resolved,1,diagnostic,0.0075522,6666991,0.0
+257,resolved,1,raw_save,0.1811716,28142266,0.0825803
+257,resolved,1,archive_save,0.1051437,28384186,0.0
+257,resolved,1,raw_load,0.046349,31284258,0.0
+257,resolved,1,archive_load,0.0418495,31385689,0.0
+(knots = 257, rule = :resolved, trial = 1, raw = 79552, archive = 80108)
+257,midpoint,1,setup_cost,0.007224,9661812,0.0
+257,midpoint,1,steps,0.0336304,27278823,0.0
+257,midpoint,1,diagnostic,0.0069119,6684022,0.0
+257,midpoint,1,raw_save,0.0478564,26086170,0.0
+257,midpoint,1,archive_save,0.0980329,26327690,0.0
+257,midpoint,1,raw_load,0.1249797,29223010,0.0570735
+257,midpoint,1,archive_load,0.0437261,29324041,0.0
+(knots = 257, rule = :midpoint, trial = 1, raw = 79036, archive = 79592)
+3,midpoint,2,setup_cost,0.0060576,6854984,0.0
+3,midpoint,2,steps,0.042853,27266615,0.0
+3,midpoint,2,diagnostic,0.0963304,6437788,0.055872
+3,midpoint,2,raw_save,0.0331351,14793216,0.0
+3,midpoint,2,archive_save,0.0836192,15037584,0.0
+3,midpoint,2,raw_load,0.020378,14894672,0.0
+3,midpoint,2,archive_load,0.0213438,14975591,0.0
+(knots = 3, rule = :midpoint, trial = 2, raw = 58946, archive = 59502)
+3,resolved,2,setup_cost,0.0060988,7141896,0.0
+3,resolved,2,steps,0.0373885,31363911,0.0
+3,resolved,2,diagnostic,0.0080818,6453731,0.0
+3,resolved,2,raw_save,0.1412032,16783657,0.0684999
+3,resolved,2,archive_save,0.0943964,17028649,0.0
+3,resolved,2,raw_load,0.0235969,16890073,0.0
+3,resolved,2,archive_load,0.0219344,17037271,0.0
+(knots = 3, rule = :resolved, trial = 2, raw = 59462, archive = 60018)
+257,midpoint,2,setup_cost,0.0099447,9661780,0.0
+257,midpoint,2,steps,0.040761,27278871,0.0
+257,midpoint,2,diagnostic,0.0076931,6684118,0.0
+257,midpoint,2,raw_save,0.1563301,26086346,0.0689728
+257,midpoint,2,archive_save,0.1116828,26327546,0.0
+257,midpoint,2,raw_load,0.0418633,32369031,0.0
+257,midpoint,2,archive_load,0.0406005,29323929,0.0
+(knots = 257, rule = :midpoint, trial = 2, raw = 79036, archive = 79592)
+257,resolved,2,setup_cost,0.0089037,9948884,0.0
+257,resolved,2,steps,0.0359186,31375863,0.0
+257,resolved,2,diagnostic,0.0074485,6650664,0.0
+257,resolved,2,raw_save,0.0490182,28142298,0.0
+257,resolved,2,archive_save,0.1049577,28384314,0.0
+257,resolved,2,raw_load,0.0479978,31284130,0.0
+257,resolved,2,archive_load,0.0471488,31385769,0.0
+(knots = 257, rule = :resolved, trial = 2, raw = 79552, archive = 80108)
+3,resolved,3,setup_cost,0.0058782,7139809,0.0
+3,resolved,3,steps,0.0376825,31363767,0.0
+3,resolved,3,diagnostic,0.0068376,6437212,0.0
+3,resolved,3,raw_save,0.0380283,16849280,0.0
+3,resolved,3,archive_save,0.0949213,17618478,0.0
+3,resolved,3,raw_load,0.0216312,16955808,0.0
+3,resolved,3,archive_load,0.0222858,17037127,0.0
+(knots = 3, rule = :resolved, trial = 3, raw = 59462, archive = 60018)
+3,midpoint,3,setup_cost,0.0067662,6850705,0.0
+3,midpoint,3,steps,0.0367437,27266679,0.0
+3,midpoint,3,diagnostic,0.0068729,6437756,0.0
+3,midpoint,3,raw_save,0.0359495,14727577,0.0
+3,midpoint,3,archive_save,0.0863981,14971673,0.0
+3,midpoint,3,raw_load,0.2168167,14894768,0.1192471
+3,midpoint,3,archive_load,0.0186378,14909952,0.0
+(knots = 3, rule = :midpoint, trial = 3, raw = 58946, archive = 59502)
+257,resolved,3,setup_cost,0.0087644,9949092,0.0
+257,resolved,3,steps,0.0387591,31375959,0.0
+257,resolved,3,diagnostic,0.00636,6683622,0.0
+257,resolved,3,raw_save,0.0518318,28142122,0.0
+257,resolved,3,archive_save,0.1056185,28384506,0.0
+257,resolved,3,raw_load,0.0426243,31284082,0.0
+257,resolved,3,archive_load,0.0451294,31647936,0.0
+(knots = 257, rule = :resolved, trial = 3, raw = 79552, archive = 80108)
+257,midpoint,3,setup_cost,0.0080732,9661828,0.0
+257,midpoint,3,steps,0.0325841,27278775,0.0
+257,midpoint,3,diagnostic,0.0062537,6667631,0.0
+257,midpoint,3,raw_save,0.0466833,26086058,0.0
+257,midpoint,3,archive_save,0.1016995,26327466,0.0
+257,midpoint,3,raw_load,0.0417153,29223330,0.0
+257,midpoint,3,archive_load,0.0396307,29324009,0.0
+(knots = 257, rule = :midpoint, trial = 3, raw = 79036, archive = 79592)
+3,midpoint,4,setup_cost,0.0055655,6854824,0.0
+3,midpoint,4,steps,0.0339596,27266535,0.0
+3,midpoint,4,diagnostic,0.1677645,6437900,0.1094236
+3,midpoint,4,raw_save,0.0327619,14793088,0.0
+3,midpoint,4,archive_save,0.0826537,15037136,0.0
+3,midpoint,4,raw_load,0.0185069,14894640,0.0
+3,midpoint,4,archive_load,0.0176035,14975767,0.0
+(knots = 3, rule = :midpoint, trial = 4, raw = 58946, archive = 59502)
+3,resolved,4,setup_cost,0.0057817,7139761,0.0
+3,resolved,4,steps,0.037612,31363799,0.0
+3,resolved,4,diagnostic,0.0065599,6455850,0.0
+3,resolved,4,raw_save,0.0352656,16783625,0.0
+3,resolved,4,archive_save,0.0906807,17028969,0.0
+3,resolved,4,raw_load,0.0223826,16955648,0.0
+3,resolved,4,archive_load,0.0239428,16971696,0.0
+(knots = 3, rule = :resolved, trial = 4, raw = 59462, archive = 60018)
+257,midpoint,4,setup_cost,0.0079205,9661796,0.0
+257,midpoint,4,steps,0.0362498,27278759,0.0
+257,midpoint,4,diagnostic,0.0065189,6669782,0.0
+257,midpoint,4,raw_save,0.0516091,26086106,0.0
+257,midpoint,4,archive_save,0.1058757,26327562,0.0
+257,midpoint,4,raw_load,0.040682,29223090,0.0
+257,midpoint,4,archive_load,0.0380756,29323865,0.0
+(knots = 257, rule = :midpoint, trial = 4, raw = 79036, archive = 79592)
+257,resolved,4,setup_cost,0.0086013,9948900,0.0
+257,resolved,4,steps,0.0372047,31375863,0.0
+257,resolved,4,diagnostic,0.0066653,6683654,0.0
+257,resolved,4,raw_save,0.0503304,28142106,0.0
+257,resolved,4,archive_save,0.1084189,28384026,0.0
+257,resolved,4,raw_load,0.0419091,31284354,0.0
+257,resolved,4,archive_load,0.040327,31385673,0.0
+(knots = 257, rule = :resolved, trial = 4, raw = 79552, archive = 80108)
+3,resolved,5,setup_cost,0.0066674,7137601,0.0
+3,resolved,5,steps,0.040773,31363767,0.0
+3,resolved,5,diagnostic,0.0064533,6437324,0.0
+3,resolved,5,raw_save,0.0323268,16849280,0.0
+3,resolved,5,archive_save,0.090948,17094416,0.0
+3,resolved,5,raw_load,0.0201616,17152597,0.0
+3,resolved,5,archive_load,0.0199631,17233932,0.0
+(knots = 3, rule = :resolved, trial = 5, raw = 59462, archive = 60018)
+3,midpoint,5,setup_cost,0.0058594,6854808,0.0
+3,midpoint,5,steps,0.036645,27266519,0.0
+3,midpoint,5,diagnostic,0.0078972,6437868,0.0
+3,midpoint,5,raw_save,0.036543,15317486,0.0
+3,midpoint,5,archive_save,0.0889804,14971721,0.0
+3,midpoint,5,raw_load,0.0225314,14829145,0.0
+3,midpoint,5,archive_load,0.0221103,14975559,0.0
+(knots = 3, rule = :midpoint, trial = 5, raw = 58946, archive = 59502)
+257,resolved,5,setup_cost,0.0081186,9948964,0.0
+257,resolved,5,steps,0.0448713,31375975,0.0
+257,resolved,5,diagnostic,0.007089,6683446,0.0
+257,resolved,5,raw_save,0.0546787,28142378,0.0
+257,resolved,5,archive_save,0.1195934,28384170,0.0
+257,resolved,5,raw_load,0.1859273,31284130,0.0951724
+257,resolved,5,archive_load,0.0456361,31385625,0.0
+(knots = 257, rule = :resolved, trial = 5, raw = 79552, archive = 80108)
+257,midpoint,5,setup_cost,0.00971,9661844,0.0
+257,midpoint,5,steps,0.1724305,27278727,0.0805957
+257,midpoint,5,diagnostic,0.0065691,6667743,0.0
+257,midpoint,5,raw_save,0.04995,26086138,0.0
+257,midpoint,5,archive_save,0.1056811,26327706,0.0
+257,midpoint,5,raw_load,0.0431539,29223074,0.0
+257,midpoint,5,archive_load,0.0403187,32469918,0.0
+(knots = 257, rule = :midpoint, trial = 5, raw = 79036, archive = 79592)
+Test Summary:                      | Pass  Total   Time
+Scheduled electron and ion heating |  132    132  23.0s
+(peak_bytes = 0x0000000058ddc000,)

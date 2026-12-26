@@ -118,6 +118,11 @@ and polarity determine whether the reservoir has enough energy to accept
 the nearest-rounded field. Every rank must take the same rounding branch.
 On restore the reader checks the saved curl on the receiving pencils.
 
+Each rank also checks the drive and supply knots and their cached
+integrals during collective configuration agreement. A change on one
+rank rejects the call on all ranks before the antenna can select a
+different update or reservoir branch there.
+
 ### Opening energy bound
 
 A prescribed drive retains the curl `C` and the final magnetic field `B`.
