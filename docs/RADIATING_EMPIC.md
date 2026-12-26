@@ -83,7 +83,10 @@ Schedule control:
 
 - `set_empic_schedule!(state; species_stride)` replaces future dividing
   strides. The field substep count and last accepted species intervals stay
-  fixed at that boundary.
+  fixed at that boundary. The previous kick count must still divide
+  `n_sub`. With three field intervals, the previous species interval can
+  equal the entire macro interval or one third of it. A saved half interval
+  would shift the next kick and is rejected even after a proposal change.
 - The persistent proposal keywords of `set_empic_schedule!` change future
   event selections. Pending kick deadlines stay fixed.
 - `variable_dt=true` at construction enables `step!(state, species, h)`, which

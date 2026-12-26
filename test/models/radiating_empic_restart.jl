@@ -209,6 +209,46 @@ end
     end
 end
 
+@testset "A stride change preserves the previous kick interval" begin
+    # Near the integer limit many adjacent kick counts have the same
+    # Float32 duration. Only the even field count admits stride two.
+    odd = typemax(Int)
+    half = 1.0f0 / (odd ÷ 2)
+    @test H._radiating_has_stride(odd - 1, 1.0f0, half)
+    @test !H._radiating_has_stride(odd, 1.0f0, half)
+
+    function advance_and_reschedule(st, sets)
+        step!(st, sets)
+        set_empic_schedule!(st; species_stride = [1, 0])
+    end
+    message = "prior kick interval has no admissible stride"
+    # Both forgeries lie between the field and macro intervals. Neither
+    # two kicks in three fields nor four in six can be equally spaced.
+    cases = ((3, 3, 1 / 8, false), (6, 2, 1 / 16, true))
+    for (n_sub, stride, forged, variable_dt) in cases
+        options = (; n_sub, species_stride = [stride, 0])
+        make = () -> beam(options; variable_dt, receiver = (capacity = 1,))
+        check_restart(
+            make,
+            advance_and_reschedule;
+            refused = [message => put(forged, :inner, :last_species_dt, 1)],
+        )
+        st, sets = make()
+        advance_and_reschedule(st, sets)
+        saved = saved_state(st, sets)
+        history = H._empic_collection(st.inner).schedule.last_species_dt
+        expected = st.dt / (n_sub ÷ stride)
+        @test history[1] == expected
+        history[1] = forged
+        for call in (ledger, schedule!, electromagnetic_diagnostics, H._checkpoint_state, step!)
+            @test_throws message call(st, sets)
+            @test history[1] == forged && !st.busy[]
+        end
+        history[1] = expected
+        @test isempty(differences(saved, saved_state(st, sets)))
+    end
+end
+
 @testset "Changing both receiver totals cannot hide impossible transfers" begin
     # A saturated first step still fixes the mount's momentum. Shift both
     # endpoints equally so the most recent transfer replays unchanged.

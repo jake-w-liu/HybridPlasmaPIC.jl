@@ -114,6 +114,9 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
             event,
             s.ledger,
         )
+        if inner.schema_version === 2
+            _radiating_stride_history(st.n_sub, inner.last_dt, inner.last_species_dt)
+        end
     end
     if st.receiver !== nothing
         s.receiver isa _EMPICReceiver && isequal(s.receiver, st.receiver) ||

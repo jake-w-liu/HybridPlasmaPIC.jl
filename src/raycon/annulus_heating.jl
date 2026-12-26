@@ -123,7 +123,8 @@ function _tah_ray_absorption_paths(normalized_trace)
         if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
             return true
         end
-        hasproperty(ray, :parent) && ray.parent == 0 &&
+        hasproperty(ray, :parent) &&
+            ray.parent == 0 &&
             throw(ArgumentError("the Raycon launch ray cannot have an absorbed parent"))
         for key in (:sigma, :y, :W, :lnE2, :lnP, :phase, :dep, :inkspace)
             hasproperty(transport, key) || continue
