@@ -219,6 +219,21 @@ end
         @test_throws "canonical momentum differs" H._tsl_restore!(st, damaged)
     end
     @test H._tsl_checkpoint_snapshot(st) == saved
+    # A different seed with the same inventory can restore this momentum.
+    ion.v[2][1] = 0
+    other = ToroidalSolidHybridPIC(BOX, ion; background_charge_density = 1)
+    @test iszero(only(only(snapshot(other).canonical_momentum)))
+    for model in (st, H._tsl_restore!(other, saved))
+        for delta in (1 // big(2)^256, 1 // big(3)^160, 1)
+            model.canonical[1][1] += delta
+            @test_throws "canonical momentum differs" snapshot(model)
+            @test_throws "canonical momentum differs" report(model)
+            @test_throws "canonical momentum differs" step!(model, 1 / 32)
+            @test_throws "canonical momentum differs" init!(model)
+            model.canonical[1][1] -= delta
+            @test H._tsl_checkpoint_snapshot(model) == saved
+        end
+    end
     # The binary rounding rule sometimes keeps one extra digit.
     @test H._tsl_checkpoint_momentum(H._tsh_short(Q(7 // 6)))
 end

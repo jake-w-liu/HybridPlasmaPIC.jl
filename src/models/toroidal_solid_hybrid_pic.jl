@@ -67,6 +67,7 @@ mutable struct ToroidalSolidHybridPIC{T,C,S} <: AbstractIntegrator
     const solver::S
     state::_TSLPhase{T}
     canonical::Vector{Vector{_CompositeQ}}
+    _accepted_canonical::Vector{Vector{_CompositeQ}}
     time::T
     step::Int
     last_dt::T
@@ -373,6 +374,7 @@ function ToroidalSolidHybridPIC(
         solver,
         state,
         canonical,
+        deepcopy(canonical),
         zero(T),
         0,
         zero(T),
@@ -508,7 +510,16 @@ function _tsl_rk4(st, opening, canonical, h)
     return state, work, continuity
 end
 
+# This invariant is carried unchanged, even when a changed momentum would
+# reconstruct the same rounded velocity. A successful restore can replace it.
+function _tsl_require_canonical(st)
+    st.canonical == st._accepted_canonical ||
+        throw(ArgumentError("solid hybrid canonical momentum differs from the accepted phase"))
+    return nothing
+end
+
 function _tsl_boundary(st)
+    _tsl_require_canonical(st)
     state = st.state
     _tsh_flux(st, state.magnetic) == st.initial_toroidal_flux &&
         _tsl_energy(state) - st.initial_energy == _tsl_work_defect(st.total_work) ||
@@ -518,6 +529,7 @@ end
 
 function init!(st::ToroidalSolidHybridPIC{T}) where {T}
     return _tsl_operation(st) do
+        _tsl_require_canonical(st)
         state = _tsl_stage(st, copy(st.state.magnetic), deepcopy(st.state.motion), st.canonical)
         flux, work = _tsh_flux(st, state.magnetic), _tsl_zero_work()
         st.state = state

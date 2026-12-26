@@ -227,7 +227,9 @@ function _tsl_restore!(st, saved)
     return _tsl_operation(st) do
         state = _tsl_checkpoint_replay(saved, st)
         canonical, opening = deepcopy(saved.canonical), deepcopy(saved.opening)
+        accepted = deepcopy(canonical)
         st.state, st.canonical, st.opening = state, canonical, opening
+        st._accepted_canonical = accepted
         st.time, st.step, st.last_dt, st.opening_time =
             saved.time, saved.step, saved.last_dt, saved.opening_time
         st.initial_energy, st.initial_toroidal_flux =

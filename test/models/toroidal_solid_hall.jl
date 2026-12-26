@@ -99,6 +99,9 @@ interior(rng, t) = [randn(rng, length(t.free)); zeros(length(t.wall))]
     @test isapprox(work.rotation_work / h, turned; close...)
     expanded = whole((k, l, at) -> along(J(k, l), pushed(k, at)))
     @test isapprox(work.pressure_work / h, expanded; close...)
+    @test all(!iszero, (work.ohmic_heat, work.rotation_work, work.pressure_work))
+    saved = H._tsh_checkpoint_snapshot(step!(st, h / 2))
+    @test H._tsh_restore!(st, saved).prior_work == work
 end
 
 @testset "A field proportional to 1/R carries no current" begin
@@ -194,6 +197,33 @@ end
     H._tsh_restore!(step!(st, 1 / 32), saved)
     @test isempty(differences(saved_state(st), saved_state(wave())))
     @test isempty(differences(saved_state(init!(step!(wave(), 0))), saved_state(st)))
+end
+
+@testset "Absent Hall loads cannot contribute earlier work" begin
+    for (options, term) in (
+        ((;), :ohmic_heat),
+        ((; angular_velocity = 1), :pressure_work),
+        ((; electron_pressure = 1), :rotation_work),
+        # A constant pressure is present in the input but has zero gradient.
+        ((; electron_pressure = 1), :pressure_work),
+    )
+        st = ToroidalSolidHall(BOX; options...)
+        saved = H._tsh_checkpoint_snapshot(step!(step!(st, 1 / 32), 1 / 64))
+        @test iszero(H._tsh_restore!(st, saved).total_work[term])
+        # Keep both energy balances, the cumulative sum and the last step intact.
+        damaged = saved
+        compensate = term === :ohmic_heat ? raise : lower
+        for record in (:prior_work, :total_work)
+            damaged = put(raise, record, term)(damaged)
+            damaged = put(compensate, record, :solve_defect)(damaged)
+        end
+        @test_throws "invalid work receipt" H._tsh_restore!(st, damaged)
+        @test H._tsh_checkpoint_snapshot(st) == saved
+        st.prior_work, st.total_work = damaged.prior_work, damaged.total_work
+        @test_throws "invalid work receipt" report(st)
+        @test_throws "invalid work receipt" step!(st, 1 / 32)
+        @test_throws "invalid work receipt" H._tsh_checkpoint_snapshot(st)
+    end
 end
 
 @testset "Refused steps and inputs" begin

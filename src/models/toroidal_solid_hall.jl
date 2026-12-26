@@ -143,6 +143,17 @@ _tsh_balanced(change, work) =
     change + work.ohmic_heat == _tsh_input(work) + work.solve_defect + work.time_defect
 _tsh_value(values, index) = iszero(index) ? zero(_CompositeQ) : values[index]
 
+# The material and assembled drives are fixed over the whole history. A missing
+# load does no work, even if a compensating solve defect would close the ledger.
+function _tsh_valid_work(st, work)
+    all(isfinite, work) && work.ohmic_heat >= 0 || return false
+    iszero(st.configuration.resistivity) && !iszero(work.ohmic_heat) && return false
+    drive = st.drive
+    drive === nothing && return true
+    return (iszero(work.rotation_work) || any(!isempty, drive.rotation)) &&
+           (iszero(work.pressure_work) || any(!iszero, drive.pressure))
+end
+
 function _tsh_edges(mesh)
     incidence = Dict{NTuple{2,Int},Tuple{Int,Int}}()
     for cell in mesh._elements, i = 1:3
@@ -727,6 +738,11 @@ end
 
 function _tsh_boundary(st)
     state, total = st.state, st.total_work
+    all(w -> _tsh_valid_work(st, w), (st.prior_work, st.last_work, total)) &&
+        _tsh_add_work(st.prior_work, st.last_work) == total &&
+        (st.step > 1 || st.prior_work == _tsh_zero_work(st.drive)) &&
+        (st.step > 0 || st.last_work == _tsh_zero_work(st.drive)) ||
+        throw(ArgumentError("solid Hall invalid work receipt"))
     _tsh_flux(st, state.magnetic) == st.initial_toroidal_flux &&
         _tsh_balanced(state.energy - st.initial_energy, total) ||
         throw(ArgumentError("solid Hall accepted flux or energy differs from its history"))

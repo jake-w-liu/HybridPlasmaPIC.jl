@@ -120,7 +120,7 @@ function _tsh_checkpoint_replay(s, st::ToroidalSolidHall{T}) where {T}
         ) >= 0 ||
         throw(ArgumentError("solid Hall checkpoint invalid energy, flux or residual receipt"))
     for transfer in (s.prior_work, s.last_work, s.total_work)
-        transfer isa typeof(st.total_work) && all(isfinite, transfer) && transfer.ohmic_heat >= 0 ||
+        transfer isa typeof(st.total_work) && _tsh_valid_work(st, transfer) ||
             throw(ArgumentError("solid Hall checkpoint invalid work receipt"))
     end
     _tsh_add_work(s.prior_work, s.last_work) == s.total_work &&
