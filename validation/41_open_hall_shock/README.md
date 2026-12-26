@@ -63,6 +63,12 @@ the same 5% limit as the earlier estimate.
 
 ## Results
 
+A [fresh run of both solvers](run_51974675496/README.md) passed
+**89 of 92 checks**. The original reference still missed three
+profile limits. The zero-flux reference passed all eleven comparisons.
+At least 96% of the original squared density and magnetic differences
+lay three or more ion inertial lengths behind the front.
+
 The [run with 200 markers per fine cell](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160382990272)
 passed 78 of 81 checks. The two models differed by **7.753%** in density and electron pressure
 and **6.670%** in `B_z`. All three exceed the 5% limit. Every refinement and all four flux
@@ -157,8 +163,8 @@ to the [archived open Hall ensemble](run_51873906351/README.md) passed.
 Using the zero-flux reference itself for normalization gave 0.930% for
 speed, 1.957% for density and pressure, and 1.711% for the field. Using
 the original scale gave the second row of the table above. This replay
-reused the archived open Hall measurements. The full 92 checks require
-fresh runs of both solvers.
+reused the archived open Hall measurements. The [later campaign](run_51974675496/README.md)
+recomputed all 92 checks from fresh runs of both solvers.
 
 The [step tests](../../test/initial_conditions/reflecting_wall_shock.jl)
 check the field against the negative weighted adjoint of the edge
