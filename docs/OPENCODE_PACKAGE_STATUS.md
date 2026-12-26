@@ -94,13 +94,13 @@ Further qualification in any row may uncover additional implementation work.
 The 79 milestones (M001–M079) come from the original completeness plan. Their
 full text and per-row state are in the
 [acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). The 23 legacy checks
-and M007, M013, M019, M020, M022, M024, M025, M031–M033, M039, M041, M042, M045
-and M071 give 38 checked or complete (48.1%) and 41 open.
+and M007, M013, M016, M019, M020, M022, M024, M025, M031–M033, M039, M041, M042, M045
+and M071 give 39 checked or complete (49.4%) and 40 open.
 
 | Area | Milestones | Done | Open | Packages |
 | --- | --- | --- | ---: | --- |
 | Shared gates | M001–M010 | M007 | 9 | all |
-| CAP-001 local collisions | M011–M016 | M011–M015 | 1 | P02, P03, P35 |
+| CAP-001 local collisions | M011–M016 | M011–M016 | 0 | P02, P03, P35 |
 | CAP-002 nonperiodic EM PIC | M017–M021 | M017–M020 | 1 | P04–P07 |
 | CAP-003 distributed stepping | M022–M026 | M022–M025 | 1 | P08–P11 |
 | CAP-004 GPU-resident solvers | M027–M030 | — | 4 | P12–P15 |

@@ -6,8 +6,8 @@ the milestone's line in that pinned roadmap. The complete original wording,
 with a SHA-256 per milestone, is frozen in
 [ROADMAP_CROSSWALK.json](../handoff/2026-11-09/ROADMAP_CROSSWALK.json).
 
-The checklist has **23 legacy checked, 15 complete and 41 open**. The 38
-checked or complete rows represent 48.1% of the unweighted checklist.
+The checklist has **23 legacy checked, 16 complete and 40 open**. The 39
+checked or complete rows represent 49.4% of the unweighted checklist.
 [M007 passed on Julia 1.13.5](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/49071554623),
 the latest stable release on the minimum supported minor at that revision.
 
@@ -82,7 +82,7 @@ operators and evolution on [`ToroidalGrid`](../src/meshes/curvilinear_mesh.jl).
 | [M013](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L323) | complete | 001 | Collision cost campaign at extreme occupancy, species imbalance and production workloads. | [P02](OPENCODE_IMPLEMENTATION_HANDOFF.md#p02) |
 | [M014](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L325) | legacy checked | 001 | Fixed-step isothermal CPU collision composition with RNG and phase restart (via CAP-010). | [P35](OPENCODE_IMPLEMENTATION_HANDOFF.md#p35) |
 | [M015](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L327) | legacy checked | 001 | Collisions composed with evolving-scalar, S1/S2 transport and S3b conduction electrons. | [P35](OPENCODE_IMPLEMENTATION_HANDOFF.md#p35) |
-| [M016](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L333) | open | 001 | Rank-distributed collisional ES and EM sources with [canonical cells, physical rates and restart](DISTRIBUTED_COLLISION_OWNERSHIP.md). Integrated CI pending. | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) |
+| [M016](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L333) | complete | 001 | Rank-distributed collisional ES and EM on 2, 4 and 8 CPU ranks with [canonical cells, physical rates and restart](DISTRIBUTED_COLLISION_OWNERSHIP.md#scope-of-the-m016-evidence). Device collision streams remain under CAP-004. | [P03](OPENCODE_IMPLEMENTATION_HANDOFF.md#p03) |
 | [M017](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L356) | legacy checked | 002 | 002A: Maxwell vacuum/cavity, conducting walls, CFL contract, energy and Poynting diagnostics. | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) |
 | [M018](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L361) | legacy checked | 002 | 002B prerequisite: closed longitudinal nodal CIC charge and path current impulse. | [P04](OPENCODE_IMPLEMENTATION_HANDOFF.md#p04) |
 | [M019](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/5aa628513fb854c96b2b387780edef1ea1faa66b/docs/PLASMA_COMPLETENESS_IMPLEMENTATION_PLAN.md#L370) | complete | 002 | 002B: bounded particle coupling with full-trajectory deposition, face crossings and wall charge. | [P05](OPENCODE_IMPLEMENTATION_HANDOFF.md#p05) |

@@ -165,7 +165,7 @@ P03 on a single host.
 | G4 | Pass | Two successive kicks and one-step beam relaxation for three independent seeds, with analytic first moments and probability bounds. |
 | G5 | Pass | Collective rejection after migration and after corruption of one rank file. |
 | G6 | Pass | Live RNG continuation on all three layouts, fresh matching and seeded changed-layout reads, plus the [earlier layout runs](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#repartition-and-scaling-on-one-machine). |
-| G7 | Pending | Minimum and current Julia, full tests, Aqua, inference, JET, formatting and required workflows on the integrated revision. |
+| G7 | Pass | All 11 [CI jobs on 1f3d27dc](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51960711158) passed. Both Julia selectors resolved to 1.13.5. The eight test shards included Aqua 0.8.19, inference and JET 0.13.7. Formatting and both CUDA host jobs passed. |
 | G8 | Pass | Real CPU processes on 2, 4 and 8 ranks, including empty ranks. |
 | G9 | Pass | Existing [cost comparisons](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#single-host-weak-scaling-at-060adedc) and P10 review, new local memory and elapsed-time observations. The solver did not change. |
 | G10 | Pass | [F29](OPENCODE_SUPPORT_MATRIX.md), [P03](OPENCODE_PACKAGE_STATUS.md) and [M016](OPENCODE_ACCEPTANCE_TRACKER.md) link these results and retain the outstanding gates. |
