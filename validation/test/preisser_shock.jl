@@ -29,7 +29,19 @@ synthetic(; changes...) = _oblique_means([snapshot(t; changes...) for t in _OBLI
     @test_throws "reference scale" _oblique_difference(:B, B, reverse(B))
     @test_throws "reference scale" _oblique_difference(:helium, helium, zero(helium))
     @test_throws DimensionMismatch _oblique_difference(:B, B[1:1], B)
+    partial = (; means..., profiles = (; B, helium))
+    @test_throws "missing protons" _oblique_rows("incomplete", means, partial)
     @test_throws "leaves the box" synthetic(; speed = 1.9)
+end
+
+@testset "The comparison window includes both boundary nodes" begin
+    # With the coordinate itself as the field, interpolation must recover each target.
+    for front in (15.0, 75.0)
+        @test _oblique_window(NODES, NODES, front) == front .+ _OBLIQUE_WINDOW
+    end
+    @test_throws "leaves the box" _oblique_window(NODES, NODES, prevfloat(15.0))
+    @test_throws "leaves the box" _oblique_window(NODES, NODES, nextfloat(75.0))
+    @test_throws DimensionMismatch _oblique_window(NODES, NODES[1:end-1], 75.0)
 end
 
 @testset "One late density profile has its own front and no inferred speed" begin
@@ -37,6 +49,8 @@ end
     late = snapshot(45.0)
     @test_throws "distinct times" _oblique_means([late])
     @test_throws "distinct times" _oblique_means([late, late])
+    @test_throws "distinct times" _oblique_means([history[1], history[2], history[2]])
+    @test_throws "must follow" _oblique_published_means((; history, late = last(history)))
     @test_throws "field compression" _oblique_front((; late..., B = ones(length(NODES))))
     result = _oblique_published_means((; history, late))
     @test result.speed == synthetic().speed
@@ -45,17 +59,34 @@ end
 end
 
 @testset "Only the published files are read" begin
-    @test _preisser_row.((0.0, 157.5)) == (1, 64)
-    @test_throws "no published profile" _preisser_row(1.0)
+    @test _preisser_row.((0.0, 157.5, 160.0, 247.5)) == (1, 64, 65, 100)
+    for time in (-2.5, 1.0, 250.0, Inf, NaN)
+        @test_throws "no published profile" _preisser_row(time)
+    end
     mktempdir() do dir
         write(joinpath(dir, "Fig1_65deg_1perc_Bavg_y.h5"), "another file")
         @test_throws "does not have the SHA-256" _preisser_shock(1, _OBLIQUE_TIMES, dir)
     end
 end
 
+@testset "Runs match the requested mesh, times and species" begin
+    # A rounded cell count would rescale the initial density. At 25 steps per unit time,
+    # the second sample would be taken after 562 or 563 steps, neither at t = 22.5.
+    @test_throws "square cells" _oblique_shock_model((; _OBLIQUE_BASE..., width = 16.2), 1)
+    @test_throws "output time" _oblique_shock_model((; _OBLIQUE_BASE..., steps = 25), 1)
+    mktempdir() do dir
+        runs = (base = _OBLIQUE_BASE, ten_percent = _OBLIQUE_BASE)
+        @test_throws "He++ fraction" case_42_preisser2020_oblique_shock(
+            dir;
+            runs,
+            reference = _ -> error("unexpected reference read"),
+        )
+    end
+end
+
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
-    coarse = (; _OBLIQUE_BASE..., cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 25)
+    coarse = (cell = 1.0, width = 2.0, protons = 16, helium = 4, steps = 26)
     # The names of the runs, those with a published counterpart and the number of refinements.
     for (id, run_case, names, published, refinements) in (
         (
@@ -67,7 +98,7 @@ end
         ),
         ("46_oblique_shock_mesh", case_46_oblique_shock_mesh, (:base, :mesh), 1, 1),
     )
-        runs = map(_ -> coarse, _OBLIQUE_RUNS[names])
+        runs = map(setting -> merge(setting, coarse), _OBLIQUE_RUNS[names])
         mktempdir() do dir
             checks = run_case(dir; runs, reference = _ -> synthetic(), progress = devnull)
             # Each comparison has three scalars and three profiles.
@@ -78,6 +109,9 @@ end
             own = filter(check -> !startswith(check.metric, "published"), checks)
             @test length(own) == 6 * refinements
             @test all(check -> iszero(check.error), own)
+            @test all(check -> check.reference_kind == "self_convergence", own)
+            external = filter(check -> startswith(check.metric, "published"), checks)
+            @test all(check -> check.reference_kind == "published_simulation_data", external)
             @test all(isfile(joinpath(dir, id * ending)) for ending in (".csv", "_profiles.csv"))
         end
     end

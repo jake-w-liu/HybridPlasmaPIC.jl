@@ -10,7 +10,7 @@ const _OBLIQUE_SHOCK = (
     drift = 3.3,
     # At unit density β = 2mσ² gives 0.5 for protons and 2 for He++ at equal velocity spread.
     proton_spread = 0.5,
-    # Measured in the published velocity distributions of the inflow.
+    # Assume equal widths for both species, as suggested by the published distributions.
     helium_spread = 0.5,
     electron_pressure = 0.25,
     length = 80.0,
@@ -27,7 +27,12 @@ const _OBLIQUE_BASE =
 
 function _oblique_shock_model((; fraction, cell, width, protons, helium, steps), seed)
     (; angle, drift, proton_spread, helium_spread, electron_pressure, length) = _OBLIQUE_SHOCK
-    cells = (round(Int, length / cell), round(Int, width / cell))
+    # Each marker represents a share of cell². Rounding the counts would change the density.
+    cell > 0 && width > 0 && isinteger(length / cell) && isinteger(width / cell) ||
+        throw(ArgumentError("the box must contain whole square cells"))
+    cells = (Int(length / cell), Int(width / cell))
+    steps isa Integer && steps > 0 && all(t -> isinteger(t * steps), _OBLIQUE_TIMES) ||
+        throw(ArgumentError("the fixed step must reach every published output time"))
     op = MixedShockOperators((cells[1] + 1, cells[2]), (length, width))
     rng, closed = Xoshiro(seed), OpenHallReservoir(1.0, -1.0, 0.0)
     ions = (
@@ -94,7 +99,7 @@ function _oblique_shock_history(report, setting; seed = 1)
     history, done, start = Any[], 0, time_ns()
     elapsed() = (time_ns() - start) / 1e9
     for time in _OBLIQUE_TIMES
-        while done < round(Int, time * setting.steps)
+        while done < Int(time * setting.steps)
             step!(st, species, 1 / setting.steps)
             done += 1
         end
@@ -119,10 +124,13 @@ end
 
 # The values of one profile at the distances of the window from the front.
 function _oblique_window(x, values, front)
+    length(values) == length(x) || throw(DimensionMismatch("one value is required at each node"))
     return map(_OBLIQUE_WINDOW) do distance
-        i = searchsortedlast(x, front + distance)
+        point = front + distance
+        point == last(x) && return last(values)
+        i = searchsortedlast(x, point)
         1 <= i < length(x) || error("the window around the front at $front leaves the box")
-        values[i] + (front + distance - x[i]) / (x[i+1] - x[i]) * (values[i+1] - values[i])
+        values[i] + (point - x[i]) / (x[i+1] - x[i]) * (values[i+1] - values[i])
     end
 end
 
@@ -130,7 +138,9 @@ end
 function _oblique_means(history)
     length(history) >= 2 || error("front speed requires at least two distinct times")
     names = keys(first(history))[3:end]
-    times, fronts = [s.time for s in history], _oblique_front.(history)
+    times = [s.time for s in history]
+    allunique(times) && all(isfinite, times) || error("front fits require finite, distinct times")
+    fronts = _oblique_front.(history)
     mean(v) = sum(v) / length(v)
     dt = times .- mean(times)
     span = sum(abs2, dt)

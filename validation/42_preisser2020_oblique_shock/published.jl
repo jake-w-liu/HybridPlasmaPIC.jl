@@ -13,6 +13,7 @@ const _PREISSER_FILES = (
 )
 const _PREISSER_CELL = 0.5 # ion inertial lengths
 const _PREISSER_OUTPUT = 2.5 # inverse gyrofrequencies between two rows, from zero
+const _PREISSER_ROWS = 100 # Figure 1 includes times 0 through 247.5
 
 # The path of a verified file, which is loaded once.
 function _preisser_file(name::Symbol, directory)
@@ -34,6 +35,8 @@ function _preisser_file(name::Symbol, directory)
 end
 
 function _preisser_row(time)
+    0 <= time <= (_PREISSER_ROWS - 1) * _PREISSER_OUTPUT ||
+        error("no published profile at the time $time")
     row = round(Int, time / _PREISSER_OUTPUT) + 1
     (row - 1) * _PREISSER_OUTPUT == time || error("no published profile at the time $time")
     return row
@@ -46,7 +49,7 @@ function _preisser_shock(percent, times, directory)
     series = "Fig1_$(name)_Bavg_y"
     B = h5read(_preisser_file(Symbol(series), directory), series)
     densities = _preisser_file(Symbol("Fig7_$(name)_na_np"), directory)
-    size(B) == (1000, 100) || error("$series has the size $(size(B))")
+    size(B) == (1000, _PREISSER_ROWS) || error("$series has the size $(size(B))")
     x = ((1:1000) .- 0.5) .* _PREISSER_CELL
     field(time) = reverse(B[:, _preisser_row(time)])
     history = [(; time, x, B = field(time)) for time in times]

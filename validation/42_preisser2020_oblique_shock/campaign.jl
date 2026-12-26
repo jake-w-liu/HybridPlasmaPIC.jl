@@ -39,7 +39,10 @@ function _oblique_rows(label, run, reference)
         error = abs(a - b) / abs(b)
         push!(rows, ("$(label)_$name", a, b, "relative", error, _OBLIQUE_LIMITS[name]))
     end
-    for name in keys(reference.profiles)
+    # Missing data must not silently remove one of the six checks.
+    for name in (:B, :protons, :helium)
+        haskey(reference.profiles, name) && haskey(run.profiles, name) ||
+            throw(ArgumentError("missing $name profile for $label"))
         error = _oblique_difference(name, run.profiles[name], reference.profiles[name])
         limit = _OBLIQUE_LIMITS[name]
         push!(rows, ("$(label)_$(name)_profile", error, 0.0, "relative", error, limit))
@@ -49,7 +52,10 @@ end
 
 # The means of the published field in the same time window, with the densities of the later time.
 function _oblique_published_means((; history, late))
-    means, front = _oblique_means(history), _oblique_front(late)
+    means = _oblique_means(history)
+    isfinite(late.time) && late.time > maximum(s.time for s in history) ||
+        throw(ArgumentError("the published density sample must follow the field history"))
+    front = _oblique_front(late)
     protons = _oblique_window(late.x, late.protons, front)
     helium = _oblique_window(late.x, late.helium, front)
     return (; means..., profiles = (; means.profiles..., protons, helium))
@@ -71,6 +77,10 @@ function _oblique_campaign(
     reference = percent -> _oblique_reference(percent, joinpath(@__DIR__, "reference_cache")),
     progress = stdout,
 )
+    for (name, percent) in pairs(published)
+        runs[name].fraction == percent / 100 ||
+            throw(ArgumentError("$name must use the published He++ fraction of $percent%"))
+    end
     # A missing or changed file ends the case before the long runs.
     references = map(reference, published)
     results = Vector{Any}(undef, length(runs))
@@ -86,12 +96,12 @@ function _oblique_campaign(
         flush(progress)
     end
     means = NamedTuple{keys(runs)}(results)
-    rows = Any[]
+    published_rows, refinement_rows = Any[], Any[]
     for name in keys(references)
-        append!(rows, _oblique_rows("published_$name", means[name], references[name]))
+        append!(published_rows, _oblique_rows("published_$name", means[name], references[name]))
     end
     for name in filter(!in((:base, :ten_percent)), keys(runs))
-        append!(rows, _oblique_rows(String(name), means[name], means.base))
+        append!(refinement_rows, _oblique_rows(String(name), means[name], means.base))
     end
     mkpath(artifact_dir)
     labels = map(name -> Symbol("published_", name), keys(references))
@@ -103,14 +113,24 @@ function _oblique_campaign(
     header = ("run", "quantity", "x_from_front_di", "mean")
     _write_csv(joinpath(artifact_dir, "$(id)_profiles.csv"), header, profile_rows)
     artifact = joinpath(artifact_dir, "$(id).csv")
-    _write_metric_csv(artifact, rows)
-    return _metric_rows_to_results(;
+    _write_metric_csv(artifact, vcat(published_rows, refinement_rows))
+    external = _metric_rows_to_results(;
         id,
         category = "nonlinear_shock",
         reference_kind = "published_simulation_data",
         reference = "Preisser et al. (2020), doi:10.5281/zenodo.3697360",
-        rows,
+        rows = published_rows,
         artifact,
         notes = "Means over the times 20 to 40. The published densities belong to one later time.",
     )
+    internal = _metric_rows_to_results(;
+        id,
+        category = "nonlinear_shock",
+        reference_kind = "self_convergence",
+        reference = "OpenHallHybrid base run",
+        rows = refinement_rows,
+        artifact,
+        notes = "Both runs use the same output times from 20 to 40.",
+    )
+    return vcat(external, internal)
 end
