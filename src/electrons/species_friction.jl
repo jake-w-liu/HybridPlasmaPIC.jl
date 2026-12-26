@@ -107,6 +107,11 @@ function _prepared_friction(st, friction, species::AbstractVector{<:ParticleSet{
     coulomb = st.model isa CoulombHybridModel
     viscous = !iszero(_viscosity(st.model))
     w = friction === nothing ? _SpeciesFriction{D,T}(st.g.n; coulomb, viscous) : friction
+    # A restore replaces the model, even in an initialized destination.
+    # The stress and heat scratch must follow the new viscosity.
+    if viscous != (w.viscosity !== nothing)
+        w.viscosity = viscous ? _ElectronViscosity{D,T}(st.g.n) : nothing
+    end
     _set_friction_species!(w, species)
     if count > length(w.recoil)
         if coulomb && !isempty(w.recoil)
@@ -220,7 +225,11 @@ _find_resistivity!(st, n, p) = _find_resistivity!(st.friction, st.model, n, p)
 _find_resistivity!(friction, model, n, p) = nothing
 function _find_resistivity!(w::_SpeciesFriction{D,T}, model::CoulombHybridModel, n, p) where {D,T}
     c, coefficient, floor = model.closure, T(model.resistivity), T(model.nfloor)
-    _particle_stored_zero(coefficient) && return nothing # Only the viscosity acts.
+    if _particle_stored_zero(coefficient)
+        # A reinitialization can turn off the resistivity while retaining viscosity.
+        fill!(w.resistivity, zero(T))
+        return nothing
+    end
     unit = coefficient * w.top
     @inbounds for I in eachindex(w.resistivity)
         Te = _transports_electrons(c) ? p[I] / n[I] : _closure_temperature(c, max(n[I], floor))

@@ -519,6 +519,36 @@ end
     end
 end
 
+@testset "A restored plasma uses the saved electron viscosity" begin
+    for (build, closure) in ((HybridStepper, HEATED), (CAMCLStepper, THERMAL))
+        fresh(r, μ) = plasma(build, closure, [PROTONS]; resistivity = r, viscosity = μ)
+        advance!(run) = take_step!(run..., 1 / 512, 2)
+        for (μ, previous) in ((0.01, 0.0), (0.0, 0.01))
+            original = fresh(0.005, μ)
+            advance!(original)
+            in_directory() do directory
+                raw, archive = joinpath(directory, "state"), joinpath(directory, "archive")
+                save_checkpoint(raw, original...)
+                archive_run(archive, original...; rng_seed = 1)
+                advance!(original)
+                expected = saved_state(original...)
+                for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                    restored = fresh(0.005, previous)
+                    load!(restored..., path)
+                    advance!(restored)
+                    @test isempty(differences(saved_state(restored...), expected))
+                end
+            end
+        end
+        # Restarting from time zero can also turn off the Coulomb term alone.
+        st, ions = fresh(0.005, 0.01)
+        pure = fresh(0.0, 0.01)
+        st.model = first(pure).model
+        initialize!(st, ions)
+        @test isempty(differences(saved_state(st, ions), saved_state(pure...)))
+    end
+end
+
 @testset "The field step uses grid precision for every integer count" begin
     for build in (HybridStepper, CAMCLStepper)
         native = plasma(build, THERMAL, BOTH)

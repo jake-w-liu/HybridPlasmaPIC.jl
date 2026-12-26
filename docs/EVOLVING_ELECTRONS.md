@@ -371,6 +371,11 @@ force on to the ions, as they do with their pressure, while `ηH` is a friction 
 it. The total momentum changes by a divergence with `μ` and not at all with `ηH`. With `μ > 0`
 the `resistivity` can be zero.
 
+A checkpoint or archive carries both coefficients. Restoring into an initialized
+stepper enables or removes the stress and heating workspace to match the saved
+viscosity. Reinitializing a model with only viscosity clears the previous cell
+resistivities.
+
 The friction contains no thermal force, which is the part of the electron–ion friction that is
 proportional to `∇T_e`. Both `η` and `μ` are the same along and across the magnetic field.
 
