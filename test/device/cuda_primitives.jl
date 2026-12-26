@@ -282,3 +282,85 @@ end
         end
     end
 end
+
+# The Float64 D1 solver has its own stencil, scatter and gather. Check
+# integrated charge and work after the solver's volume and charge kernels.
+function line_work(n, shape, k)
+    dx = 5 / 4
+    L = dx * n
+    field = ntuple(c -> [(2j + 3c) / 32 for j = 1:n], 3)
+    E = map(dev, field)
+    moments = ntuple(_ -> dev(zeros(n)), 4)
+    status = dev(zeros(Int64, 3))
+    reference = ntuple(_ -> zeros(n), 4)
+    work, scale = zeros(3), zeros(3)
+    charge = 0.0
+    for (s, (q, count)) in enumerate(((1.0, k), (2.0, k ÷ 2), (3.0, 0)))
+        grid = (0.0, 1 / 8, 1 / 2, n - 3 / 8, n - 1 / 2, n - 1 / 8, 1.0)
+        x = [dx * grid[mod1(i * s, length(grid))] for i = 1:count]
+        w = [(i % 5 + 1) / 8 for i = 1:count]
+        v = ntuple(c -> [((i + c * s) % 13 - 4) / 16 for i = 1:count], 3)
+        raw = ntuple(_ -> dev(zeros(n)), 4)
+        samples = ntuple(_ -> dev(zeros(count)), 3)
+        blocks = count ÷ 256 + 1
+        pos = dev(x)
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._ch_gather!(
+            status,
+            samples,
+            E,
+            pos,
+            L,
+            dx,
+            n,
+            shape,
+            count,
+        )
+        CUDA.@cuda fastmath = false threads = 256 blocks = blocks K._ch_deposit!(
+            status,
+            raw,
+            pos,
+            map(dev, v),
+            dev(w),
+            L,
+            dx,
+            n,
+            shape,
+            count,
+        )
+        CUDA.@cuda fastmath = false threads = 32 K._ch_accumulate!(status, moments, raw, q, dx, n)
+        gathered = map(Array, samples)
+        expected = ntuple(_ -> zeros(count), 3)
+        charge += q * sum(w)
+        for i = 1:count, j = 1:n
+            basis = image_weight(shape, x[i] / dx, j - 1, n)
+            reference[1][j] += q * w[i] * basis
+            for c = 1:3
+                expected[c][i] += basis * field[c][j]
+                reference[c+1][j] += q * w[i] * v[c][i] * basis
+            end
+        end
+        for c = 1:3
+            @test gathered[c] == expected[c]
+            terms = q .* w .* v[c] .* gathered[c]
+            work[c] += sum(terms)
+            scale[c] += sum(abs, terms)
+        end
+    end
+    @test all(iszero, Array(status))
+    cells = map(Array, moments)
+    for c = 1:4
+        @test maximum(abs, dx .* cells[c] .- reference[c]) <=
+              32eps(Float64) * max(1, maximum(abs, reference[c]))
+    end
+    @test abs(dx * sum(cells[1]) - charge) <= 32eps(Float64) * max(1, charge)
+    for c = 1:3
+        integrated = dx * sum(cells[c+1] .* field[c])
+        @test abs(integrated - work[c]) <= 64eps(Float64) * max(1, scale[c])
+    end
+end
+
+@testset "D1 charge and particle work $n $shape" for n in (2, 7), shape in (CIC(), TSC())
+    for k in (0, 1, 255, 256, 257, 513)
+        line_work(n, shape, k)
+    end
+end

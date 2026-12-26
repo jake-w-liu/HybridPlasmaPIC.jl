@@ -218,3 +218,19 @@ after collection in all four 512-step runs. The largest such count
 was 18,350,300 bytes. This experiment measures one device and one
 closure. Repeating the measurement after a change to the solver,
 compiler, backend or hardware is necessary for a new performance claim.
+
+## Adjoint work in the timed solver
+
+The [D1 physical work checks](../test/device/cuda_primitives.jl) use
+the specialized gather, deposit and charge-normalization kernels.
+They sum CIC and TSC images independently on two and seven nodes with
+spacing 5/4. The two-node TSC stencil revisits the same node. A second
+population has twice the unit charge, and a third is empty. With 0, 1,
+255, 256, 257 or 513 primary particles, each deposited charge and flux
+is compared with the independent spline sum. For each component, the
+grid integral of the deposited charge flux times the field equals the
+particle sum of charge times weight, velocity and gathered field to
+within 64 machine epsilons times the larger of one and the unsigned
+particle sum. This is an instantaneous work identity. It implies no
+exact energy balance for an entire leapfrog step. All 432 new checks
+passed on both CUDA versions as part of 1,524 primitive checks.
