@@ -24,6 +24,18 @@ function line(x; speed = 0.0, transverse = 0.0, q = 1.0, weight = 1.0)
     )
 end
 
+function check_fixed_clock(st, snapshot, diagnose)
+    before = snapshot(st)
+    changed = nextfloat(before.time)
+    st.time = changed
+    @test_throws "fixed step history" step!(st; dt = 0)
+    @test_throws "fixed step history" step!(st)
+    @test_throws "fixed step history" diagnose(st)
+    @test (st.time, st.step) == (changed, before.step)
+    st.time = before.time
+    @test isequal(snapshot(st), before)
+end
+
 function replay(st, build, snapshot; edit! = nothing)
     mktempdir() do dir
         a = snapshot(st)
@@ -85,6 +97,7 @@ end
         @test abs(r.work.energy_defect) < 2e-10
         @test r.iterations > 1
     end
+    check_fixed_clock(st, snap, cuda_implicit_electrostatic_host_diagnostics)
     other = replay(st, build, snap; edit! = s -> s.impulse[2] += 0.25)
     step!(other)
     step!(st)
@@ -218,6 +231,7 @@ end
     @test a.species[1].tag[9:10] == [9, 9]
     @test a.outflow.cumulative.exits[1][2].count == 1
     @test a.injection.remaining[1][1] == 1
+    check_fixed_clock(st, snap, cuda_axial_open_hall_host_diagnostics)
     other = replay(st, build, snap)
     step!(other)
     step!(st)
@@ -247,6 +261,7 @@ end
             @test a.fields.B[d] ≈ (d == 1 ? β : -β) .* Δ atol = 1e-14
         end
     end
+    check_fixed_clock(st, snap, cuda_yee_em_host_diagnostics)
     replay(st, build, snap)
 end
 

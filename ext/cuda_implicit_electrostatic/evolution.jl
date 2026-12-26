@@ -423,6 +423,14 @@ function _CH.init!(st::_ResidentCUDAImplicitElectrostatic, species::AbstractVect
     end
 end
 
+function _cie_boundary_clock(st)
+    st.step >= 0 &&
+        iszero(st.step) == (st.last === nothing) &&
+        isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
+        throw(ArgumentError("CUDA implicit electrostatic fixed step history differs"))
+    return nothing
+end
+
 function _cie_solve!(st, species, openings)
     closings = [w.orbit for w in st.motion]
     E0, E1 = st.fields.Ex, st.candidate.Ex
@@ -467,6 +475,7 @@ function _CH.step!(
             _cie_bound(st, species)
             st.initialized ||
                 throw(ArgumentError("initialize CUDA implicit electrostatic before stepping"))
+            _cie_boundary_clock(st)
             _cie_validate_particles(st, species)
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)

@@ -64,6 +64,7 @@ function _CH.cuda_implicit_electrostatic_host_diagnostics(st::_ResidentCUDAImpli
     try
         st.initialized ||
             throw(ArgumentError("initialize CUDA implicit electrostatic before diagnostics"))
+        _cie_boundary_clock(st)
         timing = (time = st.time, step = st.step, phase = :synchronized_integer)
         st.last === nothing && return (; timing..., latest = nothing)
         report = st.last

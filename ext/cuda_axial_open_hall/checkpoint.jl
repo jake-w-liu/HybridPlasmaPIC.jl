@@ -97,6 +97,7 @@ function _CH.cuda_axial_open_hall_host_diagnostics(st::_ResidentCUDAAxialOpenHal
     try
         st.initialized ||
             throw(ArgumentError("initialize CUDA axial Open Hall before reading diagnostics"))
+        _aoh_boundary_clock(st)
         injection =
             _aoh_reservoirs(st.config) === nothing ? nothing :
             _aoh_reservoir_ledger(st.config, st.step)

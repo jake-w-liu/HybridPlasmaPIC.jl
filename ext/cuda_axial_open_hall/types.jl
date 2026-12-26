@@ -208,12 +208,21 @@ function _aoh_owned(st)
     return arrays
 end
 
+function _aoh_boundary_clock(st)
+    st.step >= 0 &&
+        iszero(st.step) == (st.last === nothing) &&
+        isequal(st.time, _CH._fixed_step_replayed_time(st.config.dt, st.step)) ||
+        throw(ArgumentError("CUDA axial Open Hall clock differs from its fixed step history"))
+    return nothing
+end
+
 function _aoh_admit(st, species; ready = true)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA axial Open Hall requires nearest rounding and gradual underflow"))
     ready &&
         !st.initialized &&
         throw(ArgumentError("initialize CUDA axial Open Hall before stepping"))
+    ready && _aoh_boundary_clock(st)
     count_species = length(st.config.counts)
     axes(species, 1) == Base.OneTo(count_species) && all(
         a -> length(a) == count_species,

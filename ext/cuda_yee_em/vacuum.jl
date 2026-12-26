@@ -341,6 +341,8 @@ function _CH.step_maxwell!(st::_ResidentCUDAYeeVacuum, dt::Real; current_impulse
     return _cyv_operation(st) do
         cfg = st.configuration
         h = _ch_duration(dt, cfg.dt)
+        st.step >= 0 && isequal(st.time, _CH._fixed_step_replayed_time(cfg.dt, st.step)) ||
+            throw(ArgumentError("$_CYV_CONTEXT clock differs from its fixed step history"))
         if _ch_zero(h)
             current_impulse === nothing ||
                 throw(ArgumentError("$_CYV_CONTEXT current impulse requires a positive step"))

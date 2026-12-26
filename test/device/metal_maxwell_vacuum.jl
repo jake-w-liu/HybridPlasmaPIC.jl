@@ -124,6 +124,14 @@ end
 @testset "A refused step changes nothing" begin
     plain = vacuum(PERIODIC)
     driven = vacuum(CLOSED; conductive_layer = LAYER, prescribed_current = true)
+    drive!(driven)
+    saved = metal_maxwell_vacuum_host_snapshot(driven)
+    driven.time = nextfloat(saved.time)
+    @test_throws "fixed step history" drive!(driven)
+    @test (driven.step, driven.time) == (1, nextfloat(saved.time))
+    driven.time = saved.time
+    @test isequal(metal_maxwell_vacuum_host_snapshot(driven), saved)
+    @test drive!(driven) === driven
     impulse = map(private, current(CLOSED, 0))
     for (message, st, operation) in (
         ("requires its fixed timestep", plain, () -> step!(plain, DT / 2)),
