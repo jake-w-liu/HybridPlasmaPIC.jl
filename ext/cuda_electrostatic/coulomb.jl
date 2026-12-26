@@ -73,14 +73,20 @@ function _ces_coulomb_amount(value, dt)
     return scaled
 end
 
-function _ces_coulomb_configuration(settings, dt, species)
+include("physical_coulomb.jl")
+
+function _ces_coulomb_configuration(settings, dt, species, dx)
     settings === nothing && return nothing
-    required = (:gcoeff, :u_floor, :seed)
+    physical = settings isa NamedTuple && haskey(settings, :coulomb_log)
+    required =
+        physical ? (:coulomb_log, :epsilon0, :weight_to_number, :u_floor, :seed) :
+        (:gcoeff, :u_floor, :seed)
+    allowed = physical ? (required..., :weight_policy) : (required..., :cross, :weight_policy)
     settings isa NamedTuple &&
         all(name -> haskey(settings, name), required) &&
-        all(name -> name in (required..., :cross, :weight_policy), keys(settings)) || throw(
+        all(name -> name in allowed, keys(settings)) || throw(
         ArgumentError(
-            "CUDA electrostatic coulomb requires gcoeff, u_floor and seed, with optional cross and weight_policy",
+            "CUDA electrostatic coulomb requires u_floor, seed and either gcoeff or coulomb_log, epsilon0, weight_to_number",
         ),
     )
     policy = get(settings, :weight_policy, :equal)
@@ -99,6 +105,7 @@ function _ces_coulomb_configuration(settings, dt, species)
         throw(ArgumentError("CUDA electrostatic Coulomb u_floor must be real"))
     u_floor = _ces_signed(settings.u_floor, "Coulomb speed floor")
     u_floor > 0 || throw(ArgumentError("CUDA electrostatic Coulomb u_floor must be positive"))
+    physical && return _ces_physical_coulomb(settings, dt, species, dx, seed, u_floor, policy)
     coefficients = if settings.gcoeff isa Real
         value = _ces_coulomb_coefficient(settings.gcoeff)
         ntuple(_ -> value, n)
@@ -300,6 +307,11 @@ end
     mantissa = rate / (velocity * velocity * velocity)
     exponent = erate - Int32(3) * evelocity - Int32(fraction)
     variance = ldexp(mantissa, exponent)
+    # The CPU can resolve the discontinuous switch with exact rational
+    # bounds on π. Refuse the uncertainty interval on a resident device.
+    if amount isa _CESLocalRate && abs(variance - 1.0) <= 68eps(Float64)
+        return 0.0, 0.0, 0.0, false
+    end
     # Each pair owns two fixed blocks. No rejection draw in another cell or
     # event can enter this address, even for the three sequential odd-cell kicks.
     block = (2 * (event - 1)) % UInt32
@@ -373,6 +385,7 @@ end
     i,
     j,
     amount,
+    total,
     floor_speed,
     half,
     key,
@@ -384,8 +397,9 @@ end
     @inbounds begin
         a = ntuple(d -> out[d][i], Val(3))
         b = ntuple(d -> out[d][j], Val(3))
+        rate = _ces_self_amount(amount, total, weights[i], weights[j])
         speed, change, valid =
-            _ces_coulomb_rotation(a, b, amount, floor_speed, half, key, channel, cell, step, event)
+            _ces_coulomb_rotation(a, b, rate, floor_speed, half, key, channel, cell, step, event)
         valid || return false
         _ch_zero(speed) && return true
         keep_a, keep_b, valid = _CH._counter_weight_accepts(
@@ -443,6 +457,7 @@ function _ces_coulomb_scatter!(
                         i,
                         j,
                         amount,
+                        total,
                         floor_speed,
                         true,
                         key,
@@ -467,6 +482,7 @@ function _ces_coulomb_scatter!(
                     i,
                     j,
                     amount,
+                    total,
                     floor_speed,
                     false,
                     key,

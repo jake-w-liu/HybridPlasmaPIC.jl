@@ -459,3 +459,105 @@ end
         end
     end
 end
+
+# Uniform half-cell loading removes the electric force. With |q|=m=1,
+# log Λ = 2π, epsilon0 = weight_to_number = 1, the prefactor K is one.
+# For N equally weighted self rows the earlier prescribed coefficient
+# is then (N-1)*weight/dx, including the original odd-triplet split.
+function physical_beam(n, w, q)
+    x = repeat(collect(0.25:0.5:3.75); inner = n)
+    v = repeat([isodd(i) ? q / 2 : -q / 2 for i = 1:n], 8)
+    weights = w isa Number ? fill(w, length(x)) : repeat(w, 8)
+    return population(x, (0, 0, v); q, weight = weights)
+end
+
+@testset "Physical self rates, rescaling and the variance switch" begin
+    common = (seed = 2026122601, u_floor = 1 / 8)
+    physical = (; common..., coulomb_log = 2π, epsilon0 = 1.0, weight_to_number = 1.0)
+    for (n, w) in ((2, 1 / 8), (3, 1 / 8), (4, 1 / 8), (5, 1 / 8), (2, [1 / 8, 1 / 4])),
+        shape in (CIC(), TSC())
+
+        policy = w isa Number ? :equal : :stochastic
+        make(c) =
+            model([physical_beam(n, w, -1)]; shape, coulomb = (; c..., weight_policy = policy))
+        old = make((; common..., gcoeff = 2 * (n - 1) * maximum(w)))
+        new = make(physical)
+        a, b = snapshot(step!(old)), snapshot(step!(new))
+        @test b.schema == (policy == :equal ? 25 : 29) + (shape isa TSC)
+        @test isequal(a.species, b.species)
+        @test isequal(a.coulomb_source, b.coulomb_source)
+        @test a.species[1].v != b.coulomb_source.before[1]
+        @test maximum(abs, b.fields.Ex) == 0
+        for power in (-600, 600)
+            scale = ldexp(1.0, power)
+            scaled = make((;
+                physical...,
+                coulomb_log = scale * 2π,
+                epsilon0 = scale,
+                weight_to_number = scale,
+            ))
+            result = snapshot(step!(scaled))
+            @test isequal(result.species, b.species)
+            @test isequal(result.coulomb_source, b.coulomb_source)
+        end
+    end
+    # v = 1 at the discontinuous TA switch. Native arithmetic cannot
+    # certify the side of one. Roll back the whole closing field solve.
+    trial(log) = model([physical_beam(2, 8, -1)]; coulomb = (; physical..., coulomb_log = log))
+    st = trial(2π)
+    before = snapshot(st)
+    @test_throws "Coulomb pair scatter" step!(st)
+    @test isequal(snapshot(st), before)
+    for scale in (1 - 2.0^-30, 1 + 2.0^-30)
+        @test snapshot(step!(trial(scale * 2π))).step == 1
+    end
+end
+
+@testset "Physical cross rates with unequal cell occupancies" begin
+    common = (seed = 2026122601, u_floor = 1 / 8)
+    logs = [0.0 2π; 2π 0.0]
+    physical = (; common..., coulomb_log = logs, epsilon0 = 1.0, weight_to_number = 1.0)
+    prescribed =
+        (; common..., gcoeff = 0.0, cross = (species = (1, 2), gcoeff = 2.0, pairing = :reuse))
+    for (a, b, policy) in ((2, 5, :equal), (5, 2, :stochastic)), shape in (CIC(), TSC())
+        rows() = [
+            physical_beam(a, 1 / 4, -1),
+            physical_beam(b, policy == :stochastic ? 1 / 8 : 1 / 4, 1),
+        ]
+        make(c) = model(rows(); shape, coulomb = (; c..., weight_policy = policy))
+        old, st = make(prescribed), make(physical)
+        x, y = snapshot(step!(old)), snapshot(step!(st))
+        @test y.schema == (policy == :equal ? 27 : 31) + (shape isa TSC)
+        @test isequal(x.species, y.species)
+        @test isequal(x.coulomb_source, y.coulomb_source)
+        @test y.coulomb_source.phase.cross.pair_events == 40
+        @test y.species[1].v != y.coulomb_source.before[1]
+        mktempdir() do dir
+            file = joinpath(dir, "physical")
+            save_checkpoint(file, st)
+            @test_throws ArgumentError load_checkpoint!(old, file)
+            @test isequal(x, snapshot(old))
+            c = y.configuration.coulomb
+            for changed in
+                ((; c..., weight_to_number = nextfloat(1.0)), (; c..., epsilon0 = prevfloat(1.0)))
+                serialize(file, (; y..., configuration = (; y.configuration..., coulomb = changed)))
+                @test_throws ArgumentError load_checkpoint!(st, file)
+                @test isequal(y, snapshot(st))
+            end
+        end
+    end
+    invalid_model(c) = model([physical_beam(2, 1 / 4, -1), physical_beam(2, 1 / 4, 1)]; coulomb = c)
+    for invalid in (
+        (; physical..., gcoeff = 1.0),
+        (; physical..., epsilon0 = 0.0),
+        (; physical..., weight_to_number = Inf),
+        (; physical..., coulomb_log = [0.0 2.0; 3.0 0.0]),
+    )
+        @test_throws ArgumentError invalid_model(invalid)
+    end
+    @test_throws DimensionMismatch invalid_model((; physical..., coulomb_log = zeros(3, 3)))
+    @test_throws "one active cross channel" model(
+        [physical_beam(1, 1.0, q) for q in (-1, 1, 2)];
+        coulomb = (; physical..., coulomb_log = 1.0),
+    )
+end

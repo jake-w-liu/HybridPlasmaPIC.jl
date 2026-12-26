@@ -1,0 +1,222 @@
+julia --startup-file=no --project=<cuda660> test/device/cuda_electrostatic.jl
+Test Summary:                                      | Pass  Total   Time
+Fourier electrostatics, CIC(), proper motion false |   24     24  14.6s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, CIC(), proper motion true |   36     36  5.1s
+Test Summary:                                      | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion false |   24     24  2.2s
+Test Summary:                                     | Pass  Total  Time
+Fourier electrostatics, TSC(), proper motion true |   41     41  7.1s
+Test Summary:                                | Pass  Total  Time
+Proper speed above c, physical speed below c |    4      4  0.3s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, CIC() |   15     15  1.7s
+Test Summary:                                      | Pass  Total  Time
+Checkpoint charge and electric field replay, TSC() |   15     15  1.3s
+Test Summary:                                          | Pass  Total  Time
+Atomic order can vary between opposite signed deposits |    3      3  1.3s
+Test Summary:                            | Pass  Total  Time
+Philox velocity bath and signed exchange |   16     16  4.0s
+Test Summary:                                          | Pass  Total  Time
+Cell pairs, sequential triplets and stochastic weights |   13     13  7.6s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    4      4  3.0s
+Test Summary:                       | Pass  Total  Time
+Matched and cyclic cross collisions |    7      7  2.8s
+Test Summary:                                    | Pass  Total  Time
+Stochastic cross collisions with unequal weights |    3      3  2.5s
+Test Summary:                                | Pass  Total  Time
+Finite matched pairs at the closing boundary |   14     14  6.7s
+Test Summary:                                         | Pass  Total  Time
+Photoionization recoil, inventory and latest endpoint |   10     10  5.5s
+Test Summary:                                       | Pass  Total  Time
+Coulomb cell sorting, offsets and disjoint shuffles |   64     64  0.9s
+Test Summary:                                 | Pass  Total  Time
+Population growth across a 32-bit ID boundary |  222    222  1.6s
+Test Summary:                                          | Pass  Total   Time
+Physical self rates, rescaling and the variance switch |   94     94  10.1s
+Test Summary:                                      | Pass  Total   Time
+Physical cross rates with unequal cell occupancies |   50     50  11.8s
+exit = 0
+
+julia --startup-file=no --project=<cuda660> test/device/cuda_collision_statistics.jl
+(seed = 2026122601, channel = :self, v = 0.0625, accepted = 0.31494140625, drift = -0.052716660735243774, transverse = (0.023677995008955052, 0.022050317800728303), signed = (-0.0008080365210368238, -0.004010509669730012, -0.0012180597855308045, -0.0032321460841472924), worst_sigma = 1.7656249999999982)
+(seed = 2026122602, channel = :self, v = 0.0625, accepted = 0.326171875, drift = -0.0511049608395366, transverse = (0.0223826660149771, 0.022324237636733024), signed = (-0.00042301692426576474, -0.00016134636061935278, -0.0015152194747353976, -0.0016920676970630557), worst_sigma = 1.8087420132527043)
+(seed = 2026122603, channel = :self, v = 0.0625, accepted = 0.34228515625, drift = -0.05402138103064129, transverse = (0.023568489387435596, 0.022993147447446426), signed = (0.0006361890024507445, -0.0006276329338373002, -0.005859667130744165, 0.002544756009802976), worst_sigma = 1.233974445403568)
+(seed = 2026122604, channel = :self, v = 0.0625, accepted = 0.3330078125, drift = -0.055861142335160555, transverse = (0.02515273207186282, 0.0227283508378383), signed = (-0.0009021727396885239, 0.008144712844186821, -0.0030578435648884713, -0.0036086909587540942), worst_sigma = 2.6495371436160036)
+Test Summary:                          | Pass  Total   Time
+Weighted self beams at variance 0.0625 |   94     94  20.3s
+(seed = 2026122601, channel = :self, v = 1.0, accepted = 0.31494140625, drift = -0.343636393428706, transverse = (0.08018045346961317, 0.0770250298208193), signed = (-0.008007355343751679, -0.0063098890394498695, -0.002701867928357053, -0.032029421375006716), worst_sigma = 2.3598322065679316)
+(seed = 2026122602, channel = :self, v = 1.0, accepted = 0.326171875, drift = -0.3393236429669117, transverse = (0.07945386288229002, 0.07654679600491388), signed = (-0.0014288580603331693, -0.004310176107838641, -0.007181607266784252, -0.005715432241332674), worst_sigma = 1.8087420132527043)
+(seed = 2026122603, channel = :self, v = 1.0, accepted = 0.34228515625, drift = -0.3468487103841528, transverse = (0.08022976428881984, 0.07658320027631371), signed = (0.0027814185744717787, 0.002880963789821488, -0.007358664049647896, 0.011125674297887122), worst_sigma = 1.428714275341148)
+(seed = 2026122604, channel = :self, v = 1.0, accepted = 0.3330078125, drift = -0.3474472399259981, transverse = (0.07815196653913489, 0.07389601082017284), signed = (-0.003597766631609995, 0.008731312031932762, -0.011620119445538011, -0.014391066526439983), worst_sigma = 2.357541038561844)
+Test Summary:                       | Pass  Total  Time
+Weighted self beams at variance 1.0 |   94     94  0.1s
+(seed = 2026122601, channel = :self, v = 2.0, accepted = 0.31494140625, drift = -0.5023969971829844, transverse = (0.08509948498544481, 0.0814537668023929), signed = (-0.009994609029136943, 0.008225298734430666, 0.003910283579719828, -0.039978436116547764), worst_sigma = 2.2158298419522344)
+(seed = 2026122602, channel = :self, v = 2.0, accepted = 0.326171875, drift = -0.49953195261807554, transverse = (0.08690010429226894, 0.08257271209856276), signed = (-0.004683262503542069, -0.0010307779706883419, -0.0015568306032801085, -0.018733050014168275), worst_sigma = 2.1655910634968407)
+(seed = 2026122603, channel = :self, v = 2.0, accepted = 0.34228515625, drift = -0.49709232413012505, transverse = (0.08370501760307217, 0.08197478282806464), signed = (0.00412748854917193, 0.006179457614319325, 0.0022835360911427722, 0.016509954196687715), worst_sigma = 0.9150745439775404)
+(seed = 2026122604, channel = :self, v = 2.0, accepted = 0.3330078125, drift = -0.5044174187443631, transverse = (0.08457433683706919, 0.08142661284350232), signed = (-0.0031252399584939063, 0.009728862915909551, -0.0040018675223701325, -0.012500959833975625), worst_sigma = 1.3339154054561817)
+Test Summary:                       | Pass  Total  Time
+Weighted self beams at variance 2.0 |   90     90  0.1s
+(seed = 2026122601, channel = :matched, v = 0.0625, accepted = 0.3310546875, drift = -0.07162738042832122, transverse = (0.04052668885063815, 0.04220838542454344), signed = (9.783354134053595e-7, 0.006312273751020606, 0.0034545945641812157, -5.870012480454004e-6), worst_sigma = 0.9969659104375536)
+(seed = 2026122602, channel = :matched, v = 0.0625, accepted = 0.31201171875, drift = -0.07107457444931371, transverse = (0.04005402989846771, 0.041583100002393326), signed = (0.0010392789577610261, -0.015433876685230014, 0.006897498432750683, -0.006235673746566181), worst_sigma = 2.437639672801485)
+(seed = 2026122603, channel = :matched, v = 0.0625, accepted = 0.3125, drift = -0.07194362156764161, transverse = (0.04126898716094842, 0.041757653983705095), signed = (0.0010861948956404322, -0.009883805008435649, 0.00024599943492174207, -0.006517169373842609), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 0.0625, accepted = 0.3203125, drift = -0.07130770792444281, transverse = (0.04187215798292901, 0.04049961736338331), signed = (0.00012900404514973958, 0.004127263271642499, 0.01801185427027998, -0.0007740242708984633), worst_sigma = 2.844807655614554)
+Test Summary:                             | Pass  Total  Time
+Weighted matched beams at variance 0.0625 |   98     98  3.4s
+(seed = 2026122601, channel = :matched, v = 1.0, accepted = 0.3310546875, drift = -0.45780184398297863, transverse = (0.13485869571881803, 0.13672185530573278), signed = (0.0010739510621077925, 0.006585339669557636, 0.005705435951872256, -0.0064437063726469155), worst_sigma = 1.5544887220562829)
+(seed = 2026122602, channel = :matched, v = 1.0, accepted = 0.31201171875, drift = -0.45454926949308777, transverse = (0.13407830491661232, 0.13988990575463345), signed = (0.005433240960162516, -0.023037636077401828, 0.015702295500709864, -0.032599445760975246), worst_sigma = 2.0468749999999982)
+(seed = 2026122603, channel = :matched, v = 1.0, accepted = 0.3125, drift = -0.46403728229664887, transverse = (0.14348907105209, 0.13586234363105482), signed = (0.005369524172854763, -0.019040336425155808, -5.372495241617089e-5, -0.03221714503712873), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 1.0, accepted = 0.3203125, drift = -0.4592293955270286, transverse = (0.13997756277942502, 0.13566874716896898), signed = (0.0022532252184468155, 0.010697939387958452, 0.024884181128697336, -0.013519351310681056), worst_sigma = 2.1405916164023693)
+Test Summary:                          | Pass  Total  Time
+Weighted matched beams at variance 1.0 |   98     98  0.1s
+(seed = 2026122601, channel = :matched, v = 2.0, accepted = 0.3310546875, drift = -0.6784814746574611, transverse = (0.14477177378771502, 0.14899921733517568), signed = (0.000988484743846313, 0.020210652197521613, 0.01328199582870514, -0.005930908463078113), worst_sigma = 1.7677669529663689)
+(seed = 2026122602, channel = :matched, v = 2.0, accepted = 0.31201171875, drift = -0.6638891816501289, transverse = (0.14455765456743305, 0.15088274406086102), signed = (0.00808037404367002, 0.0023859511935445323, -0.019602263172143322, -0.04848224426202035), worst_sigma = 2.0468749999999982)
+(seed = 2026122603, channel = :matched, v = 2.0, accepted = 0.3125, drift = -0.6803465960406112, transverse = (0.15192905952115007, 0.1453912685680705), signed = (0.007856565836959706, 0.01203719854648435, -0.0016240871039012606, -0.04713939502175847), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 2.0, accepted = 0.3203125, drift = -0.6645660670543017, transverse = (0.15213203659270533, 0.14534778109606084), signed = (0.004477710118962218, 0.02803473680159057, -0.01093463475959959, -0.02686626071377355), worst_sigma = 2.3307642488244413)
+Test Summary:                          | Pass  Total  Time
+Weighted matched beams at variance 2.0 |   94     94  0.0s
+(physical = true, seed = 2026122601, channel = :self, v = 0.0625, accepted = 0.31494140625, drift = -0.052716660735243774, transverse = (0.023677995008955052, 0.022050317800728303), signed = (-0.0008080365210368238, -0.004010509669730012, -0.0012180597855308045, -0.0032321460841472924), worst_sigma = 1.7656249999999982)
+(physical = true, seed = 2026122602, channel = :self, v = 0.0625, accepted = 0.326171875, drift = -0.0511049608395366, transverse = (0.0223826660149771, 0.022324237636733024), signed = (-0.00042301692426576474, -0.00016134636061935278, -0.0015152194747353976, -0.0016920676970630557), worst_sigma = 1.8087420132527043)
+(physical = true, seed = 2026122603, channel = :self, v = 0.0625, accepted = 0.34228515625, drift = -0.05402138103064129, transverse = (0.023568489387435596, 0.022993147447446426), signed = (0.0006361890024507445, -0.0006276329338373002, -0.005859667130744165, 0.002544756009802976), worst_sigma = 1.233974445403568)
+(physical = true, seed = 2026122604, channel = :self, v = 0.0625, accepted = 0.3330078125, drift = -0.055861142335160555, transverse = (0.02515273207186282, 0.0227283508378383), signed = (-0.0009021727396885239, 0.008144712844186821, -0.0030578435648884713, -0.0036086909587540942), worst_sigma = 2.6495371436160036)
+Test Summary:                                | Pass  Total  Time
+Local physical self beams at variance 0.0625 |   94     94  2.5s
+(physical = true, seed = 2026122601, channel = :self, v = 0.5, accepted = 0.31494140625, drift = -0.2408131451667228, transverse = (0.07017687851419294, 0.06698803113384996), signed = (-0.005330543488374298, -0.006316061597293505, -0.0025378907109634176, -0.021322173953497184), worst_sigma = 2.102455633954153)
+(physical = true, seed = 2026122602, channel = :self, v = 0.5, accepted = 0.326171875, drift = -0.23718963056120507, transverse = (0.06924309447565583, 0.06707693644794309), signed = (-0.0012809319776129154, -0.0026479357803146407, -0.005538706460359336, -0.0051237279104516635), worst_sigma = 1.8087420132526972)
+(physical = true, seed = 2026122603, channel = :self, v = 0.5, accepted = 0.34228515625, drift = -0.24396438781194163, transverse = (0.07039274814904017, 0.06728659394418945), signed = (0.002120599438446859, 0.0010644505580046995, -0.008264971416943552, 0.00848239775378744), worst_sigma = 1.2287613088970093)
+(physical = true, seed = 2026122604, channel = :self, v = 0.5, accepted = 0.3330078125, drift = -0.24689868166111795, transverse = (0.07016912402533998, 0.06555020453241268), signed = (-0.0030549190976254534, 0.010871926651865012, -0.008759673193040145, -0.012219676390501812), worst_sigma = 1.839904357064936)
+Test Summary:                             | Pass  Total  Time
+Local physical self beams at variance 0.5 |   94     94  0.0s
+(physical = true, seed = 2026122601, channel = :self, v = 2.0, accepted = 0.31494140625, drift = -0.5023969971829844, transverse = (0.08509948498544481, 0.0814537668023929), signed = (-0.009994609029136943, 0.008225298734430666, 0.003910283579719828, -0.039978436116547764), worst_sigma = 2.2158298419522344)
+(physical = true, seed = 2026122602, channel = :self, v = 2.0, accepted = 0.326171875, drift = -0.49953195261807554, transverse = (0.08690010429226894, 0.08257271209856276), signed = (-0.004683262503542069, -0.0010307779706883419, -0.0015568306032801085, -0.018733050014168275), worst_sigma = 2.1655910634968407)
+(physical = true, seed = 2026122603, channel = :self, v = 2.0, accepted = 0.34228515625, drift = -0.49709232413012505, transverse = (0.08370501760307217, 0.08197478282806464), signed = (0.00412748854917193, 0.006179457614319325, 0.0022835360911427722, 0.016509954196687715), worst_sigma = 0.9150745439775404)
+(physical = true, seed = 2026122604, channel = :self, v = 2.0, accepted = 0.3330078125, drift = -0.5044174187443631, transverse = (0.08457433683706919, 0.08142661284350232), signed = (-0.0031252399584939063, 0.009728862915909551, -0.0040018675223701325, -0.012500959833975625), worst_sigma = 1.3339154054561817)
+Test Summary:                             | Pass  Total  Time
+Local physical self beams at variance 2.0 |   90     90  0.1s
+(physical = true, seed = 2026122601, channel = :reuse, v = 0.0625, accepted = 0.3359375, drift = -0.06953178843330013, transverse = (0.038219267183889336, 0.04240545905578709), signed = (-0.000750983510938347, 0.004952937086080302, 0.0052367074529387275, 0.004505901065630062), worst_sigma = 2.045617327189822)
+(physical = true, seed = 2026122602, channel = :reuse, v = 0.0625, accepted = 0.3173828125, drift = -0.06905824768063354, transverse = (0.03948769588379096, 0.040838473035980316), signed = (-0.00034669797564952187, -0.009089265199601931, -0.005105145461957812, 0.002080187853897114), worst_sigma = 2.0211378864133263)
+(physical = true, seed = 2026122603, channel = :reuse, v = 0.0625, accepted = 0.353515625, drift = -0.07405617890042963, transverse = (0.0422881557005472, 0.0426790224812337), signed = (-0.0012903251591442509, -0.009051005670901844, 0.002168365876781087, 0.007741950954865481), worst_sigma = 2.1883189031768775)
+(physical = true, seed = 2026122604, channel = :reuse, v = 0.0625, accepted = 0.3134765625, drift = -0.07038291011746373, transverse = (0.04060671118304291, 0.04076176609816903), signed = (0.0006687252878935896, 0.0058714289944017655, -0.004340632157807924, -0.004012351727361554), worst_sigma = 1.9062499999999982)
+Test Summary:                                 | Pass  Total  Time
+Local physical reuse beams at variance 0.0625 |   98     98  2.6s
+(physical = true, seed = 2026122601, channel = :reuse, v = 0.5, accepted = 0.3359375, drift = -0.3187008617464974, transverse = (0.11749573725288648, 0.12453384398586362), signed = (-0.0025457957073082515, 0.007047753852960473, 0.006223325723774172, 0.015274774243849413), worst_sigma = 1.4290413685012786)
+(physical = true, seed = 2026122602, channel = :reuse, v = 0.5, accepted = 0.3173828125, drift = -0.3185835887375086, transverse = (0.11705997828325687, 0.125772459742917), signed = (-0.0011011721706302323, -0.014304864469288393, -0.007728142122123678, 0.0066070330237813), worst_sigma = 1.936752542851297)
+(physical = true, seed = 2026122603, channel = :reuse, v = 0.5, accepted = 0.353515625, drift = -0.33167586935380233, transverse = (0.12379877835587813, 0.12316870008122503), signed = (-0.005340904677965418, -0.012589947152656392, 0.003772758077552556, 0.0320454280677924), worst_sigma = 2.369860043253908)
+(physical = true, seed = 2026122604, channel = :reuse, v = 0.5, accepted = 0.3134765625, drift = -0.3211628392413942, transverse = (0.1205044721934494, 0.12294966042797222), signed = (0.0024943109831684048, 0.00873032295349391, -0.004352436382793829, -0.014965865899010524), worst_sigma = 1.9062499999999982)
+Test Summary:                              | Pass  Total  Time
+Local physical reuse beams at variance 0.5 |   98     98  0.0s
+(physical = true, seed = 2026122601, channel = :reuse, v = 2.0, accepted = 0.3359375, drift = -0.6631355746544597, transverse = (0.14575950348596345, 0.1491118076499955), signed = (-0.004108390063148187, 0.009998100670732953, 0.004761171607946995, 0.024650340378888864), worst_sigma = 1.2746932426426993)
+(physical = true, seed = 2026122602, channel = :reuse, v = 2.0, accepted = 0.3173828125, drift = -0.6583688762285236, transverse = (0.14014788047873475, 0.1576737951409709), signed = (0.00040855229568518485, -0.011381177451087571, -0.003583710802354512, -0.0024513137741113394), worst_sigma = 3.2532559938777728)
+(physical = true, seed = 2026122603, channel = :reuse, v = 2.0, accepted = 0.353515625, drift = -0.6876757011461048, transverse = (0.14815519422105497, 0.14628572230232606), signed = (-0.010210980858403216, 0.024305065250025994, 0.0016741251573979023, 0.06126588515041906), worst_sigma = 2.762564626886337)
+(physical = true, seed = 2026122604, channel = :reuse, v = 2.0, accepted = 0.3134765625, drift = -0.6638128673440531, transverse = (0.1455334895512696, 0.15187343350991203), signed = (0.006261586036275806, 0.003048691308073991, -0.008961239129230148, -0.037569516217655086), worst_sigma = 1.9062499999999982)
+Test Summary:                              | Pass  Total  Time
+Local physical reuse beams at variance 2.0 |   94     94  0.0s
+(seed = 2026122601, r = 3, v = 0.703125, cosine = 0.4196346240065953, z = 0.8149044363592064, square = 0.7578528370665505, untouched = 0.30126953125, signed = (-0.019024267049050095, 0.015657969992523755, -0.010088110790606652, -0.027432687899226784), worst_sigma = 1.1206607188944169)
+(seed = 2026122601, r = 2, v = 1.0546875, cosine = 0.008377079659923433, z = 0.7951386682652275, square = 0.7319831298919315, untouched = 0.45458984375, signed = (0.014484922931817213, -0.008720463146876925, 0.016922999552721977, 0.02358820976403003), worst_sigma = 1.0237077749818726)
+(seed = 2026122602, r = 3, v = 0.703125, cosine = 0.42091485194223405, z = 0.8112345431900139, square = 0.7542276761595252, untouched = 0.2958984375, signed = (-0.03172774687211368, 0.007748332461565687, 0.029484262503874245, -0.04956256779017513), worst_sigma = 1.9083298670457427)
+(seed = 2026122602, r = 2, v = 1.0546875, cosine = -0.005124151001321908, z = 0.789051399854602, square = 0.7245379053129368, untouched = 0.4404296875, signed = (-0.0014150747750517143, 0.00221854875062148, -0.003478620424781908, -0.003890521009748772), worst_sigma = 0.5680185523164468)
+(seed = 2026122603, r = 3, v = 0.703125, cosine = 0.41497125417602865, z = 0.8062603310532133, square = 0.748510903868263, untouched = 0.28125, signed = (-0.045703691300391806, -0.02194907321528513, -0.023121503535934715, -0.07424409954420519), worst_sigma = 2.8586539989602775)
+(seed = 2026122603, r = 2, v = 1.0546875, cosine = -0.006896377435109552, z = 0.7817446503516823, square = 0.7145914061134209, untouched = 0.43115234375, signed = (-0.02966184911945082, 0.01055983051515056, 0.005308772734062168, -0.04245924301694241), worst_sigma = 1.583638966096867)
+(seed = 2026122604, r = 3, v = 0.703125, cosine = 0.42180423686402896, z = 0.8247903979557971, square = 0.7713942685102559, untouched = 0.30712890625, signed = (0.023794072204835523, 0.018924014029801733, 0.011755688366684329, 0.03567368524027935), worst_sigma = 1.4516057371082542)
+(seed = 2026122604, r = 2, v = 1.0546875, cosine = 0.00975302145438645, z = 0.787053035785539, square = 0.7225540693217396, untouched = 0.4326171875, signed = (-0.02030321721687094, -0.0035348430417845413, -0.014360474641307464, -0.034557876289020954), worst_sigma = 1.0811346359236247)
+Test Summary:                                               | Pass  Total  Time
+Every light row has one partner with the actual reuse count |   82     82  3.5s
+Test Summary:                                                   | Pass  Total  Time
+Late self rejection preserves the physical state and next draws |   12     12  5.4s
+Test Summary:                                                      | Pass  Total  Time
+Late matched rejection preserves the physical state and next draws |   13     13  1.9s
+Test Summary:                                                    | Pass  Total  Time
+Late reuse rejection preserves the physical state and next draws |   13     13  1.8s
+Test Summary:                                            | Pass  Total  Time
+No Coulomb transfer without the required previous events |   12     12  2.6s
+Test Summary:                            | Pass  Total  Time
+Earlier events fit the available markers |    4      4  0.1s
+Test Summary:                                       | Pass  Total  Time
+Self pairs stay within a population and an interval |   10     10  0.6s
+Test Summary:                                  | Pass  Total  Time
+Triplets and opposite reuse chains at capacity |    5      5  1.6s
+Test Summary:                                | Pass  Total  Time
+A bath has no transfer without active weight |    6      6  2.3s
+Test Summary:                                  | Pass  Total  Time
+Rounded cold drag cannot accumulate a transfer |    4      4  0.1s
+Test Summary:                                  | Pass  Total  Time
+Rounded cold drag cannot accumulate a transfer |    4      4  0.0s
+Test Summary:                                            | Pass  Total  Time
+An unchanged large component contributes no kinetic work |   20     20  1.5s
+Test Summary:                                                      | Pass  Total  Time
+Exact endpoint work and impulse across active and inactive species |   10     10  2.1s
+exit = 0
+
+julia --startup-file=no --project=<cuda660> benchmark/cuda_collision_relaxation.jl
+(julia = v"1.13.5", cuda = v"6.6.0", gpu = "NVIDIA RTX PRO 4000 Blackwell", n = 32768, seeds = 2026122621:2026122624)
+(steps = 4, seed = 2026122621, sample = (0.43165619858958415, 0.09370658061732728), residual = (-0.12573888217373871, -0.5683031824224245), field = 0.0, norm_error = 1.3322676295501878e-15, momentum = 0.0)
+(steps = 4, seed = 2026122622, sample = (0.43218340057349847, 0.09582304108647088), residual = (0.08242313222974422, 0.24793556431189698), field = 0.0, norm_error = 1.2212453270876722e-15, momentum = 0.0)
+(steps = 4, seed = 2026122623, sample = (0.4286242943439257, 0.09390827051203288), residual = (-1.3228650586892534, -0.49051901905929574), field = 0.0, norm_error = 1.3322676295501878e-15, momentum = 0.0)
+(steps = 4, seed = 2026122624, sample = (0.4329768035853165, 0.09411398972228957), residual = (0.3956927598354532, -0.4111809010990564), field = 0.0, norm_error = 1.2212453270876722e-15, momentum = 0.0)
+(steps = 4, reference = (0.4319746514462551, 0.0951801583234798), mean = (0.4313601742730812, 0.09438797048453015), se = (0.0012663261004297213, 0.0012964714537329412))
+(steps = 8, seed = 2026122621, sample = (0.4047455281868116, 0.07372644518083271), residual = (-0.1738343198549152, -0.3370366878346749), field = 0.0, norm_error = 1.2212453270876722e-15, momentum = 0.0)
+(steps = 8, seed = 2026122622, sample = (0.4037384515375442, 0.0743137287421316), residual = (-0.5634943905464076, -0.10836828160390403), field = 0.0, norm_error = 1.3322676295501878e-15, momentum = 0.0)
+(steps = 8, seed = 2026122623, sample = (0.4059746569815125, 0.07368246653344201), residual = (0.301742602100845, -0.3541604894693975), field = 0.0, norm_error = 1.5543122344752192e-15, momentum = 0.0)
+(steps = 8, seed = 2026122624, sample = (0.40904913041024293, 0.07698971631040163), residual = (1.4913238861567077, 0.9335710006336232), field = 0.0, norm_error = 1.3322676295501878e-15, momentum = 0.0)
+(steps = 8, reference = (0.4051948030741679, 0.0745920483902248), mean = (0.4058769417790278, 0.07467808919170199), se = (0.0012922502522265764, 0.0012841379598067585))
+(steps = 16, seed = 2026122621, sample = (0.3893792329428603, 0.06238084014733447), residual = (0.3835799750242428, -0.19494705937229234), field = 8.18081537036449e-18, norm_error = 1.6653345369377348e-15, momentum = 5.551115123125783e-17)
+(steps = 16, seed = 2026122622, sample = (0.3909075786290983, 0.06372345244526811), residual = (0.9675873904587102, 0.3302658703152349), field = 0.0, norm_error = 1.5543122344752192e-15, momentum = 5.551115123125783e-17)
+(steps = 16, seed = 2026122623, sample = (0.39061873315280754, 0.0680882917749871), residual = (0.8572145202452106, 2.037735744906204), field = 8.18081537036449e-18, norm_error = 1.6653345369377348e-15, momentum = 5.551115123125783e-17)
+(steps = 16, seed = 2026122624, sample = (0.39239114103029005, 0.06242375527644062), residual = (1.5344823353375752, -0.17815920429272275), field = 0.0, norm_error = 1.3322676295501878e-15, momentum = 0.0)
+(steps = 16, reference = (0.38837540527789916, 0.06287918720728777), mean = (0.390824171438764, 0.06415408491100758), se = (0.0013084985274553385, 0.0012781599824022072))
+(steps = 32, seed = 2026122621, sample = (0.3780132229760901, 0.05294992593530479), residual = (-0.2593639299716081, -1.4085885443469346), field = 8.18081537036449e-18, norm_error = 1.5543122344752192e-15, momentum = 1.1102230246251565e-16)
+(steps = 32, seed = 2026122622, sample = (0.3784580893307586, 0.05721289917657202), residual = (-0.09057154125204488, 0.26339633114383654), field = 0.0, norm_error = 1.7763568394002505e-15, momentum = 1.1102230246251565e-16)
+(steps = 32, seed = 2026122623, sample = (0.37767829884485377, 0.05783259631638005), residual = (-0.3864417445960194, 0.5064483482463202), field = 0.0, norm_error = 1.5543122344752192e-15, momentum = 1.1102230246251565e-16)
+(steps = 32, seed = 2026122624, sample = (0.37652709904943266, 0.05593031314287167), residual = (-0.8232330670312611, -0.2396479828817445), field = 1.636163074072898e-17, norm_error = 1.5543122344752192e-15, momentum = 5.551115123125783e-17)
+(steps = 32, reference = (0.37869679814754326, 0.05654133119292949), mean = (0.3776691775502838, 0.05598143364278213), se = (0.0013177915131221331, 0.001274824103901041))
+(steps = 64, seed = 2026122621, sample = (0.37299357507217346, 0.051909511730673374), residual = (-0.1724133440432892, -0.5158738158496665), field = 0.0, norm_error = 2.220446049250313e-15, momentum = 1.1102230246251565e-16)
+(steps = 64, seed = 2026122622, sample = (0.3711355770509032, 0.048745900108252194), residual = (-0.8747094607299697, -1.7584389614092997), field = 8.18081537036449e-18, norm_error = 2.220446049250313e-15, momentum = 5.551115123125783e-17)
+(steps = 64, seed = 2026122623, sample = (0.3756088626193643, 0.05509669156419483), residual = (0.8161271535162845, 0.7359481668795003), field = 2.4542446136942865e-17, norm_error = 2.220446049250313e-15, momentum = 1.1102230246251565e-16)
+(steps = 64, seed = 2026122624, sample = (0.36724577711357853, 0.05026704466807197), residual = (-2.344997027992077, -1.1609821819506527), field = 2.4542446136942862e-17, norm_error = 2.220446049250313e-15, momentum = 1.1102230246251565e-16)
+(steps = 64, reference = (0.3734497126535463, 0.05322294338884992), mean = (0.37174594796400484, 0.05150478701779809), se = (0.0013228024312849467, 0.0012730164022894494))
+(mode = 1, limit = 0.36787944117144233, theory = 0.8835215637649936, measured = 1.003099488116474)
+(mode = 2, limit = 0.049787068367863944, theory = 0.9324206035898085, measured = 1.1403611500616386)
+Test Summary:                                          | Pass  Total   Time
+Physical CUDA Coulomb relaxation over a fixed interval |  159    159  22.2s
+exit = 0
+
+julia --startup-file=no --project=<cuda660> benchmark/cuda_collision_statistics.jl read <tmp>
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.531 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 2, cuda = v"6.6.0")
+(mode = :read, reader = "load_checkpoint!", channel = :physical, shape = CIC(), schema = 31, counts = [9, 9], step = 4, from = "6.4.1", to = "6.6.0")
+(mode = :read, reader = "load_archive!", channel = :physical, shape = CIC(), schema = 31, counts = [9, 9], step = 4, from = "6.4.1", to = "6.6.0")
+(mode = :read, reader = "load_checkpoint!", channel = :physical, shape = TSC(), schema = 32, counts = [9, 9], step = 4, from = "6.4.1", to = "6.6.0")
+(mode = :read, reader = "load_archive!", channel = :physical, shape = TSC(), schema = 32, counts = [9, 9], step = 4, from = "6.4.1", to = "6.6.0")
+exit = 0

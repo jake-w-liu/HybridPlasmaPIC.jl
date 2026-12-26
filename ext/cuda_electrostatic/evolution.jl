@@ -192,6 +192,11 @@ cell collision stage on equal positive-weight particles. Add
 `cross=(species=(a,b), gcoeff=...)` inside that configuration for one matched
 interspecies channel with a common positive weight. Set `pairing=:reuse` in
 the cross channel to scatter all rows in each occupied pair of cell lists.
+For occupancy-dependent physical rates, set
+`coulomb=(coulomb_log=Λ, epsilon0=ε, weight_to_number=W, u_floor=u, seed=s)`.
+Supply a scalar or symmetric host matrix for the logarithm. Each diagonal
+entry sets a self channel. At most one charged species pair can have
+positive off-diagonal entries. That pair uses occupancy-corrected reuse.
 Use `weight_policy=:stochastic`
 inside `coulomb` to admit positive nonuniform weights for both stages.
 `pair_supply=(rate=..., capacity=..., weight=...)` adds a finite homogeneous
@@ -240,13 +245,13 @@ function _CH.cuda_electrostatic_stepper(
     count(!isnothing, (velocity_bath, coulomb, pair_supply, photoionization)) <= 1 ||
         throw(ArgumentError("CUDA electrostatic supports one completed-interval source policy"))
     bath = _ces_bath_configuration(velocity_bath, h, owners)
-    collision = _ces_coulomb_configuration(coulomb, h, owners)
     counts = Int[length(ps.weight) for ps in owners]
     supply = _ces_pair_configuration(pair_supply, owners, counts)
     photo = _ces_photo_configuration(photoionization, owners, counts)
     dimensions = (Int(only(n)),)
     dx, multiplier = _ces_metadata(dimensions, L)
     _ch_positive("electrostatic dx", only(dx))
+    collision = _ces_coulomb_configuration(coulomb, h, owners, only(dx))
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA electrostatic requires a functional CUDA device and cuFFT"))
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])

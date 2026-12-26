@@ -32,7 +32,32 @@ function check_mean(measured, expected, variance, n)
     return abs(residual)
 end
 
-function beam_step(channel, v, seed)
+# Solve the continuum normalization for the supplied logarithm. There
+# are two self rows or one of each species, dx=1/2, wmax=3, speed=1.
+# The factor 1/2 converting weight to real count is independent of dx.
+function physical_beam_model(rows, channel, v, seed, shape)
+    self = channel === :self
+    charge_product = self ? 1 / 64 : -1 / 32
+    mu = self ? 1 / 2 : 2 / 3
+    epsilon0, weight_to_number = 1.0, 1 / 2
+    log =
+        8π * epsilon0^2 * mu^2 * v * (1 / 2) /
+        (COLLISION_DT * weight_to_number * 3 * charge_product^2)
+    coulomb_log = self ? log : [0.0 log; log 0.0]
+    coulomb = (;
+        coulomb_log,
+        epsilon0,
+        weight_to_number,
+        u_floor = 1 / 8,
+        seed,
+        weight_policy = :stochastic,
+    )
+    return init!(
+        cuda_electrostatic_stepper((CELLS,), (CELLS / 2,), rows; dt = COLLISION_DT, shape, coulomb),
+    )
+end
+
+function beam_step(channel, v, seed; physical = false)
     centers = ((1:CELLS) .- 0.5) ./ 2
     coefficient = v / COLLISION_DT
     if channel == :self
@@ -44,10 +69,14 @@ function beam_step(channel, v, seed)
                 1,
             ),
         ]
-        st = collision_model(rows, CELLS, channel, seed; self = coefficient)
+        st =
+            physical ? physical_beam_model(rows, channel, v, seed, CIC()) :
+            collision_model(rows, CELLS, channel, seed; self = coefficient)
     else
         rows = [collision_rows(centers, 0.5, 1, 1), collision_rows(centers, -0.5, 3, 2)]
-        st = collision_model(rows, CELLS, channel, seed; cross = coefficient, shape = TSC())
+        st =
+            physical ? physical_beam_model(rows, channel, v, seed, TSC()) :
+            collision_model(rows, CELLS, channel, seed; cross = coefficient, shape = TSC())
     end
     state = snapshot(step!(st))
     phase = state.coulomb_source.phase
@@ -76,8 +105,8 @@ function check_transfer(transfer, changes)
     @test maximum(discrepancy) <= 64eps() * length(first(changes))
 end
 
-function beam_trial(channel, v, seed)
-    light, heavy, phase = beam_step(channel, v, seed)
+function beam_trial(channel, v, seed; physical = false)
+    light, heavy, phase = beam_step(channel, v, seed; physical)
     u, m = channel == :self ? (0.75, 1.0) : (0.5, 2.0)
     f = m / (1 + m)
     center = u - f
@@ -149,6 +178,16 @@ end
     results = [beam_trial(channel, v, seed) for seed in SEEDS]
     @test allunique(r -> r.drift, results)
     get(ENV, "HPIC_CUDA_COLLISION_REPORT", "") == "1" && foreach(println, results)
+end
+
+@testset "Local physical $channel beams at variance $v" for channel in (:self, :reuse),
+    v in (1 / 16, 1 / 2, 2.0)
+
+    @test maximum(abs, map(-, polar_moments(v), polar_moments(v, 4096))) < 1e-13
+    results = [beam_trial(channel, v, seed; physical = true) for seed in SEEDS]
+    @test allunique(r -> r.drift, results)
+    get(ENV, "HPIC_CUDA_COLLISION_REPORT", "") == "1" &&
+        foreach(r -> println((; physical = true, r...)), results)
 end
 
 # Replay only the counter addresses with the independently tested host Philox

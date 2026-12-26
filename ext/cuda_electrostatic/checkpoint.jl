@@ -24,6 +24,7 @@ function _ces_schema(st::_ResidentCUDAElectrostatic)
         cross = _ces_cross_channel(cfg)
         offset = cross === nothing ? 4 : 6
         weight_offset = _ces_stochastic_weights(cfg) ? 4 : 0
+        haskey(cfg, :epsilon0) && return base + offset + weight_offset + 20
         return base + offset + weight_offset + (_des_cross_reuse(cross) ? 8 : 0)
     end
     return base + (_ces_bath(st.configuration) === nothing ? 0 : 2)

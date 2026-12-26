@@ -4,7 +4,8 @@ On one NVIDIA RTX PRO 4000 Blackwell, a four-seed test of the resident
 [CUDA electrostatic solver](CUDA_ELECTROSTATIC.md#resident-cell-local-coulomb-scattering)
 found a largest deviation of 2.86 standard errors against a limit of five.
 This covers endpoint self scattering, matched cross scattering and cross
-scattering with cyclic reuse. It tests the prescribed CUDA rate law.
+scattering with cyclic reuse. It tests the prescribed CUDA rate law. [Physical rates](#physical-rate-beams)
+use separate tests below.
 [Physical-rate normalization on CPU pencils](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#unequal-weight-statistics-on-actual-ranks)
 has a separate reference.
 
@@ -259,8 +260,72 @@ for n in (64, 4096)
 end
 ```
 
-These results cover short, single-device runs with prescribed rates.
-Long-time thermal relaxation, physically normalized CUDA rates, coupled
-electromagnetic and hybrid runs, Metal hardware and multi-GPU operation
-require their own evidence. The shared host checks alone do not
-qualify a Metal device.
+## Physical-rate beams
+
+The [physical rate](CUDA_ELECTROSTATIC.md#physical-rates-from-the-closing-cell)
+uses charge, reduced mass, a supplied logarithm, weights and closing cell
+occupancy. Solving that formula for the logarithm gives a prescribed
+variance at unit speed. The two-marker tests use `dx=1/2`, number scale
+1/2, weights 1 and 3, and the four seeds above. Both self scattering and
+cross scattering with a single use per partner passed the same five
+standard error checks, including conditional recoil and signed balances.
+
+| Channel | Heavy acceptance | Mean light z kick at 1/16 | At 1/2 | At 2 | Largest deviation in standard errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Self | 0.32910 | −0.05343 | −0.24222 | −0.50086 | 2.65 |
+| Reuse | 0.33008 | −0.07076 | −0.32253 | −0.66825 | 3.25 |
+
+The shape tests compare locally calculated rates against prescribed
+equivalents over several occupancies. They scale the logarithm, permittivity
+and number conversion together by 2⁶⁰⁰ or 2⁻⁶⁰⁰. The collision records
+and particle endpoints were identical. At unit variance a borderline
+physical pair rejected the step without changing its snapshot. Values
+scaled by 1 ± 2⁻³⁰ passed.
+
+On the RTX PRO 4000 Blackwell with Julia 1.13.5, both
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_collisions_2026_12_27/cuda641.txt)
+and [CUDA.jl 6.6.0](../benchmark/measurements/cuda_collisions_2026_12_27/cuda660.txt)
+passed 659 electrostatic and 1,331 statistical checks. A separate 6.4.1
+process wrote CIC and TSC states after two steps with physical self and
+cross rates, unequal weights and a new initialization epoch. A fresh 6.6.0
+process restored each format into empty populations. Endpoints and
+diagnostics agreed on both following steps.
+
+## Relaxation of angular moments
+
+The [fixed-time experiment](../benchmark/cuda_collision_relaxation.jl)
+keeps two equal markers in each of 32,768 cells. Each starts a unit
+distance from the edge at speed 1/2. The pair has zero momentum, so the
+linear deposits of the two markers sum to a uniform grid charge. The
+relative speed stays one throughout the unit interval. A physical rate
+of 1/2 gives one-step variance 1/(2k) for k equal steps.
+
+Write z for the relative direction along the initial beam. Uniform azimuth
+and the Legendre addition theorem multiply the expectation of Pℓ(z) by
+the mean Pℓ(cos θ) at each encounter. Independent midpoint integration over
+the Gaussian density predicts both moments and their sampling variances
+from orders 1, 2 and 4. As k increases the moments approach
+exp(−ℓ(ℓ+1)/2). Four new seeds, 2026122621–24, give 131,072 pairs per row.
+
+| Steps | Predicted P₁ | Measured P₁ | Predicted P₂ | Measured P₂ |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 0.431975 | 0.431360 | 0.095180 | 0.094388 |
+| 8 | 0.405195 | 0.405877 | 0.074592 | 0.074678 |
+| 16 | 0.388375 | 0.390824 | 0.062879 | 0.064154 |
+| 32 | 0.378697 | 0.377669 | 0.056541 | 0.055981 |
+| 64 | 0.373450 | 0.371746 | 0.053223 | 0.051505 |
+
+Both versions passed 159 checks. The largest single-seed deviation was
+2.35 standard errors. The squared relative speed differed from one by
+at most 2.23 × 10⁻¹⁵. Fitted orders against the diffusion limit were
+0.884 and 0.932 by quadrature and 1.003 and 1.140 on the device.
+Sampling uncertainty in each pooled mean was about 0.0013, comparable
+to the last P₂ error. This measures repeated binary rotations in isolated
+pairs. Relaxation in a mixing plasma, coupled electromagnetic and hybrid
+models, physical Metal and multi-GPU operation require separate evidence.
+
+Use the two projects above with two threads. Run the electrostatic and
+statistical files and `benchmark/cuda_collision_relaxation.jl` directly.
+Set `HPIC_CUDA_COLLISION_REPORT=1` for the seed records and
+`HPIC_PHYSICAL_COULOMB=1` for the benchmark writer, reader and cost mode.
+Use a new directory for each writer.

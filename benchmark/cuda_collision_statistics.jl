@@ -1,6 +1,7 @@
 # Use the environment of tools/cuda_tests.jl outside MPI. Run "write <dir>"
 # followed by "read <dir>" in a fresh process. "measure" times the public
 # operations and optionally traces transfers with HPIC_CUDA_TRACE=1.
+# HPIC_PHYSICAL_COULOMB=1 selects the new physical self and reuse rates.
 using HybridPlasmaPIC
 using Serialization: serialize, deserialize
 import CUDA
@@ -114,8 +115,9 @@ end
 function measure(n, directory)
     raw = joinpath(directory, "raw")
     archive = joinpath(directory, "archive")
-    setup() = collision_chains(n, COLLISION_SEED; self = (3.0, 5.0))
-    println((; n, rows = 7n, dt = COLLISION_DT, seed = COLLISION_SEED, shape = :TSC))
+    physical = get(ENV, "HPIC_PHYSICAL_COULOMB", "") == "1"
+    setup() = collision_chains(n, COLLISION_SEED; self = (3.0, 5.0), physical)
+    println((; n, rows = 7n, dt = COLLISION_DT, seed = COLLISION_SEED, shape = :TSC, physical))
     st = sample(setup, n, :setup, 0)
     sample(() -> step!(st), n, :step, 0)
     for i = 1:3
@@ -170,7 +172,9 @@ elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
         ispath(directory) && error("Provide a new directory for the checkpoint writer")
         mkpath(directory)
     end
-    for channel in (:self, :matched, :reuse), shape in (CIC(), TSC())
+    channels =
+        get(ENV, "HPIC_PHYSICAL_COULOMB", "") == "1" ? (:physical,) : (:self, :matched, :reuse)
+    for channel in channels, shape in (CIC(), TSC())
         raw = joinpath(directory, "$(channel)_$(nameof(typeof(shape))).raw")
         mode == "write" ? write_history(raw, channel, shape) : read_history(raw, channel, shape)
     end

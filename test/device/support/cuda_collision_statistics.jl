@@ -59,18 +59,54 @@ function collision_restart(channel, shape; empty = false)
         end
         collision_rows(x, z, w, s)
     end
+    if channel === :physical
+        coulomb = (
+            coulomb_log = [32.0 4.0; 4.0 16.0],
+            epsilon0 = 1.0,
+            weight_to_number = 2.0,
+            u_floor = 1 / 8,
+            seed = COLLISION_SEED,
+            weight_policy = :stochastic,
+        )
+        return init!(
+            cuda_electrostatic_stepper((32,), (16.0,), rows; dt = COLLISION_DT, shape, coulomb),
+        )
+    end
     return collision_model(rows, 32, channel, COLLISION_SEED; self = (3.0, 5.0), cross = 6.0, shape)
 end
 
 # The repeated row (species 2) has the larger mass and weight. Every
 # species 1 partner starts at rest. The speed floor fixes angular variance
 # throughout a chain since each accepted update contracts the relative speed.
-function collision_chains(n, seed; small = 2, large = 5, self = 0.0, cross = 72.0)
+function collision_chains(n, seed; small = 2, large = 5, self = 0.0, cross = 72.0, physical = false)
     center = ((1:n) .- 0.5) ./ 2
     speed = 1 .+ (0:(n-1)) ./ (2n)
     rows = [
         collision_rows(repeat(center; inner = large), 0, 1, 1),
         collision_rows(repeat(center; inner = small), repeat(speed; inner = small), 3, 2),
     ]
+    if physical
+        # With five unit weights, two triple weights and dx=1/2 the
+        # initial self rates are 3 and 5 and the cross prefactor is 72.
+        @assert (small, large, self, cross) == (2, 5, (3.0, 5.0), 72.0)
+        coulomb = (
+            coulomb_log = [3π/32 4π; 4π 5π/96],
+            epsilon0 = 1.0,
+            weight_to_number = 2.0^15,
+            u_floor = 2.0,
+            seed,
+            weight_policy = :stochastic,
+        )
+        return init!(
+            cuda_electrostatic_stepper(
+                (n,),
+                (n / 2,),
+                rows;
+                dt = COLLISION_DT,
+                shape = TSC(),
+                coulomb,
+            ),
+        )
+    end
     return collision_model(rows, n, :reuse, seed; floor_speed = 2.0, shape = TSC(), self, cross)
 end

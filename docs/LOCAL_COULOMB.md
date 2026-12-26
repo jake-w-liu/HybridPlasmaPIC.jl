@@ -148,7 +148,9 @@ Both laws use the same rate, the same pairs and one random number for θ, but th
 default draws a normal number and the other a uniform one. A run with another law
 therefore continues with other random numbers. The checkpoints of the collisional
 models record the law, and a model with another law refuses them. The CUDA and
-Metal kernels have the default law only.
+Metal kernels have the default law only. The [CUDA physical policy](CUDA_ELECTROSTATIC.md#physical-rates-from-the-closing-cell)
+supports the self channels and at most one active cross pair on a periodic
+line. It rejects a narrow band around the unit-variance switch.
 
 ### Numerical range
 

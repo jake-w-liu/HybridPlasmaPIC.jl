@@ -322,6 +322,53 @@ velocities. Native range failures reject the candidate before it is published.
 Only counts, reduced transfers and status records cross to the host in
 ordinary stepping.
 
+### Physical rates from the closing cell
+
+CIC and TSC in the nonrelativistic D1/3V solver also accept the
+[local physical rate](LOCAL_COULOMB.md). For example, this policy enables
+both self stages and one cross channel between two charged species.
+
+```julia
+coulomb = (
+    coulomb_log = [3.0 4.0; 4.0 5.0],
+    epsilon0 = 1.0,
+    weight_to_number = 2.0,
+    u_floor = 1 / 8,
+    seed = 2026122601,
+    weight_policy = :stochastic,
+)
+```
+
+Supply a nonnegative scalar for all channels or a symmetric nonnegative
+host matrix in species order. Zero charge or zero logarithm disables a
+channel. At most one active off-diagonal pair is allowed. It always uses
+cyclic reuse. Omit `weight_policy` for uniform, equal positive weights.
+The physical policy excludes `gcoeff` and explicit `cross` settings.
+Choose consistent units for the entire model. These constants convert
+the **collision rate** only. The normalized Poisson solve and marker
+charge deposition are unchanged. The transverse area is one.
+
+For reduced mass μ and the supplied logarithm L, the variance is
+
+```text
+K = (q_a q_b)² L / (8π ε₀² μ²)
+v = K dt weight_to_number max(w_a,w_b) C / (dx max(|u_a−u_b|,u_floor)³)
+```
+
+For self scattering use C = N−1 with N in the closing cell. Each edge of
+an odd triplet gets half this variance. For cross scattering use
+C = max(N_a,N_b)/r with r the actual encounter count of the smaller
+list's marker. The constructor calculates the constant factor with
+the CPU scaled arithmetic. The device binds the two weights, occupancy,
+reuse and current relative speed at each encounter. The isotropic switch
+is discontinuous. A native variance within `68eps(Float64)` of one
+rejects the interval and preserves the preceding state. The CPU can
+refine a borderline comparison at higher precision. The CUDA physical
+policy does not delegate the event to the CPU.
+
+The [beam and restart tests](CUDA_COLLISION_STATISTICS.md#physical-rate-beams)
+check this normalization independently of the prescribed-rate input.
+
 ### One cross-species channel
 
 Add `cross=(species=(1,2), gcoeff=2e-4)` within `coulomb` to scatter two
@@ -462,6 +509,10 @@ phase. Restore checks the represented stencil charge within its native
 atomic-roundoff enclosure. It replays Poisson from the saved charge and
 regenerates the latest batch on the device before publishing. Exact electric
 replay requires matching native FFT and arithmetic results.
+Local physical rates reserve 25/26 for equal-weight self, 27/28 with a
+cross channel, 29/30 for stochastic self and 31/32 with a stochastic
+cross channel, CIC first. Restore binds the active constants, scaled
+rates and policies as well as the preceding particle velocities.
 Photoionization uses schemas 23 and 24 for CIC and TSC. These schemas
 bind the full represented optical table and verify its device regeneration,
 the accepted optical counts, and the latest recoil and birth rows before
@@ -531,13 +582,13 @@ Both sources currently run on one CUDA device.
 
 ## Physical test coverage
 
-The [hardware suite](../test/device/cuda_electrostatic.jl) passed 196
+The [hardware suite](../test/device/cuda_electrostatic.jl) passed 659
 assertions with scalar indexing disabled on an RTX PRO 4000 Blackwell
 with Julia 1.13.5 and each of CUDA.jl 6.4.1 and 6.6.0. It covers both
 particle shapes, proper velocities, the Fourier field, Philox bath,
 self and cross collisions including stochastic weights and repeat
-pairing, pair creation, recoil, refusal and restart. These small tests
-do not measure ensemble rates or scaling across devices.
+pairing, pair creation, recoil, refusal and restart. The separate [statistics campaign](CUDA_COLLISION_STATISTICS.md)
+measures the ensemble rates. Scaling across devices remains open.
 
 ## Sorting and growth at block boundaries
 

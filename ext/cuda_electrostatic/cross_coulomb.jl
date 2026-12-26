@@ -9,6 +9,16 @@ include("../device_es_cross_reuse.jl")
 
 _ces_coulomb_cross_configuration(::Nothing, dt, species) = nothing
 
+function _ces_coulomb_mass_fractions(a, b)
+    ma, mb = map(_CH._exact_rational, (a.m, b.m))
+    mass = ma + mb
+    fractions = map(m -> _CH._from_exact(Float64, m / mass), (ma, mb))
+    for fraction in fractions
+        _ch_positive("cross Coulomb mass fraction", fraction)
+    end
+    return fractions
+end
+
 function _ces_coulomb_cross_configuration(settings, dt, species)
     pairing = _des_cross_pairing(settings, "CUDA electrostatic")
     pair = settings.species
@@ -24,12 +34,7 @@ function _ces_coulomb_cross_configuration(settings, dt, species)
     coefficient = _ces_coulomb_coefficient(settings.gcoeff)
     coefficient > 0.0 ||
         throw(ArgumentError("CUDA electrostatic cross Coulomb gcoeff must be positive"))
-    ma, mb = map(_CH._exact_rational, (a.m, b.m))
-    mass = ma + mb
-    fractions = map(m -> _CH._from_exact(Float64, m / mass), (ma, mb))
-    for fraction in fractions
-        _ch_positive("cross Coulomb mass fraction", fraction)
-    end
+    fractions = _ces_coulomb_mass_fractions(a, b)
     if pairing === :reuse
         return (
             policy = :cyclic_shuffled_occupancy_reuse_v1,
