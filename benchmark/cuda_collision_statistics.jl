@@ -166,6 +166,22 @@ if ARGS == ["measure"]
             measure(n, directory)
         end
     end
+elseif ARGS == ["measure-pairs"]
+    # Warm both policies in this process. Alternate their order to keep
+    # clock drift separate from a consistent change in synchronized cost.
+    for pair = 0:6
+        for mode in (isodd(pair) ? ("1", "0") : ("0", "1"))
+            withenv("HPIC_PHYSICAL_COULOMB" => mode) do
+                println((; pair, mode))
+                mktempdir() do directory
+                    for n in (64, 4096)
+                        measure(n, directory)
+                    end
+                end
+                flush(stdout)
+            end
+        end
+    end
 elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
     mode, directory = ARGS
     if mode == "write"
@@ -179,5 +195,5 @@ elseif length(ARGS) == 2 && first(ARGS) in ("write", "read")
         mode == "write" ? write_history(raw, channel, shape) : read_history(raw, channel, shape)
     end
 else
-    error("Expected measure or write|read <directory>")
+    error("Expected measure, measure-pairs or write|read <directory>")
 end

@@ -329,3 +329,41 @@ statistical files and `benchmark/cuda_collision_relaxation.jl` directly.
 Set `HPIC_CUDA_COLLISION_REPORT=1` for the seed records and
 `HPIC_PHYSICAL_COULOMB=1` for the benchmark writer, reader and cost mode.
 Use a new directory for each writer.
+
+## Physical rate cost on a mixed plasma
+
+The [benchmark](../benchmark/cuda_collision_statistics.jl) uses five
+unit-weight light markers and two triple-weight heavy markers per cell.
+The TSC run includes both self stages and cyclic cross collisions.
+At the opening occupancy the physical settings give self coefficients
+3 and 5 and a cross coefficient of 72, matching the prescribed run.
+When occupancies change, the two rate laws need not give the same path.
+
+The separate [prescribed](../benchmark/measurements/cuda_collisions_2026_12_27/prescribed-cost.txt)
+and [physical](../benchmark/measurements/cuda_collisions_2026_12_27/physical-cost.txt)
+processes at `c27b8f82` each ran with one thread and CUDA.jl 6.4.1.
+The 4,096-cell median setup time increased from 3.499 to 5.610 ms.
+A [repeat in alternating order](../benchmark/measurements/cuda_collisions_2026_12_27/alternating.txt)
+used `measure-pairs` in one Julia process with tracing off. Both modes
+ran once for warmup and six times for measurement. Each row gives the
+median across those six medians. Each inner median uses nine synchronized
+step samples or three samples for the other operations. Times are in ms.
+
+| Cells | Rate | Setup | Step | Host bytes per step | Diagnostics | Raw save / load | Archive / resume |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | Prescribed | 1.913 | 4.148 | 141,840 | 1.914 | 15.460 / 5.437 | 67.539 / 5.932 |
+| 64 | Physical | 1.688 | 4.133 | 141,968 | 1.828 | 15.958 / 5.760 | 69.936 / 5.813 |
+| 4,096 | Prescribed | 3.045 | 5.694 | 280,320 | 10.678 | 18.992 / 11.289 | 82.559 / 14.490 |
+| 4,096 | Physical | 2.988 | 5.808 | 280,448 | 10.266 | 19.361 / 10.533 | 83.362 / 15.521 |
+
+The 4,096-cell paired setup ratios ranged from 0.28 to 1.41 with median
+0.997. One 64-cell setup ratio reached 1.58. Both step ratios stayed
+between 0.94 and 1.13. These timings include other CPU workloads.
+The process peak including compilation was 1.917 GB. The largest
+ten-step projected Gauss residual was 1.07 × 10⁻¹⁵ or less.
+
+CUPTI reported the same transfers for both modes and sizes. Each step
+downloaded 976 bytes in 41 records and uploaded eight bytes. Six internal
+device copies totaled 10,752 or 688,128 bytes at the two sizes. Explicit
+diagnostics and persistence download more data. These results measure
+the overhead of changing the input law on this device.
