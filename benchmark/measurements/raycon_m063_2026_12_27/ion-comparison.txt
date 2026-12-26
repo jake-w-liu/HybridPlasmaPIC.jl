@@ -1,0 +1,31 @@
+build
+parent    0.0172552 candidate    0.0164145 ratio 0.9513 median paired 1.0385
+parent  1.53609e+07 candidate  1.53957e+07 ratio 1.0023 median paired 1.0023
+advance
+parent      4.25064 candidate      4.21152 ratio 0.9908 median paired 1.0292
+parent  2.77467e+09 candidate   2.7424e+09 ratio 0.9884 median paired 0.9884
+diagnostic
+parent   0.00846815 candidate   0.00865155 ratio 1.0217 median paired 0.9332
+parent  6.24559e+06 candidate  6.25322e+06 ratio 1.0012 median paired 1.0018
+save
+parent     0.147813 candidate     0.131528 ratio 0.8898 median paired 1.0697
+parent  8.45829e+07 candidate  8.43799e+07 ratio 0.9976 median paired 0.9976
+archive
+parent     0.204087 candidate     0.202486 ratio 0.9922 median paired 0.9516
+parent  8.48218e+07 candidate  8.46187e+07 ratio 0.9976 median paired 0.9976
+read
+parent     0.137364 candidate     0.137258 ratio 0.9992 median paired 1.0091
+parent  8.54597e+07 candidate  8.45098e+07 ratio 0.9889 median paired 0.9893
+unarchive
+parent     0.140028 candidate     0.153429 ratio 1.0957 median paired 1.1209
+parent  8.55065e+07 candidate  8.46221e+07 ratio 0.9897 median paired 0.9893
+peak
+parent  1.47796e+09 candidate  1.42505e+09 ratio 0.9642 median paired 0.9882
+total
+parent       20.401 candidate      19.5312 ratio 0.9574 median paired 0.9865
+parent  1.24952e+10 candidate  1.23572e+10 ratio 0.9889 median paired 0.9889
+calibration
+parent     0.536651 candidate     0.522928 ratio 0.9744 median paired 1.0017
+parent     0.536651 candidate      1.03779 ratio 1.9338 median paired 1.9799
+parent  3.44578e+08 candidate  3.44578e+08 ratio 1.0000 median paired 1.0000
+parent  3.44578e+08 candidate  6.87934e+08 ratio 1.9965 median paired 1.9965

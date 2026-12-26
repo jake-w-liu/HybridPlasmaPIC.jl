@@ -1,0 +1,35 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(trial = 0, name = :raw, time = 15.3856713, bytes = 1026390887, gctime = 0.1996663, peak_bytes = 0x0000000057a79000)
+(trial = 32, name = :continue, time = 4.917737, bytes = 2745511621, gctime = 0.7099483, peak_bytes = 0x0000000057a79000)
+(trial = 0, name = :archive, time = 0.3043882, bytes = 88054862, gctime = 0.0401862, peak_bytes = 0x0000000057a79000)
+(trial = 32, name = :continue, time = 4.3745273, bytes = 2742407528, gctime = 0.5659064, peak_bytes = 0x0000000057a79000)
+Test Summary:    | Pass  Total     Time
+Fresh ion reader |   26     26  1m06.8s
+(trial = 0, name = :raw, time = 0.8717126, bytes = 108760735, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 32, name = :continue, time = 4.6976079, bytes = 2802478558, gctime = 0.5822167, peak_bytes = 0x0000000057a79000)
+(trial = 0, name = :archive, time = 0.1382056, bytes = 86082100, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 32, name = :continue, time = 4.5167761, bytes = 2789965237, gctime = 0.5271436, peak_bytes = 0x0000000057a79000)
+Test Summary:         | Pass  Total   Time
+Fresh electron reader |   30     30  11.3s
+(trial = 0, name = :build, time = 0.0107228, bytes = 9048332, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 1, name = :advance, time = 0.2832203, bytes = 166413621, gctime = 0.0425893, peak_bytes = 0x0000000057a79000)
+(trial = 1, name = :diagnostic, time = 0.0071538, bytes = 4840310, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 1, name = :save, time = 0.9384574, bytes = 80785783, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 1, name = :archive, time = 1.4699509, bytes = 123376657, gctime = 0.0575956, peak_bytes = 0x0000000057a79000)
+(steps = 2, raw_bytes = 47119, archive_bytes = 47675, heat = 0.07930892234328696, outside = 0.005754897934604333, residual = 0.03993617972210871)
+(trial = 1, name = :read, time = 0.0903288, bytes = 80249957, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+(trial = 1, name = :unarchive, time = 0.1076864, bytes = 80314540, gctime = 0.0, peak_bytes = 0x0000000057a79000)
+Test Summary:                          | Pass  Total  Time
+Electron writer with the shared driver |    9      9  3.9s
+(ions = false, step = 32, objects = 2376, time = 1.09e-5, bytes = 11527)
+(ions = false, step = 32, objects = 2376, time = 1.35e-5, bytes = 11511)
+(ions = false, step = 64, objects = 2376, time = 1.3e-5, bytes = 9392)
+(ions = false, step = 96, objects = 2360, time = 1.79e-5, bytes = 11495)
+(ions = false, step = 128, objects = 2376, time = 1.07e-5, bytes = 11511)
+(ions = true, step = 32, objects = 15424, time = 6.05e-5, bytes = 68029)
+(ions = true, step = 32, objects = 15424, time = 6.47e-5, bytes = 68029)
+(ions = true, step = 64, objects = 15440, time = 5.51e-5, bytes = 68061)
+(ions = true, step = 96, objects = 15480, time = 0.0001164, bytes = 68101)
+(ions = true, step = 128, objects = 15432, time = 5.25e-5, bytes = 68037)
+Test Summary:                           | Pass  Total  Time
+Cost of retaining each accepted receipt |   20     20  1.7s

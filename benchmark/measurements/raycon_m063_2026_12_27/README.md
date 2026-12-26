@@ -253,8 +253,10 @@ raw file was 46,139 bytes.
 
 The [seventh writer](b4-full.txt) added the accepted electron receipt
 and the corrected pole-index binding. Four 32-step blocks each took
-3.84 to 4.29 s and allocated 2.73 to 2.83 GB. Both final file sizes
-were unchanged. A [fresh process](finalreader.txt) compared all 24
+3.84 to 4.29 s and allocated 2.73 to 2.83 GB. All seven final raw
+files had the same size. The B1 and B4 working-copy archives were
+46,729 bytes, versus 46,695 in the isolated runs. The reader compares
+the restored fields. A [fresh process](finalreader.txt) compared all 24
 earlier states field by field, then continued both forms from step 96.
 It also verified exact full restoration of the old launch at the
 calibration limit, refusal of a new over-budget launch and rejection
@@ -267,6 +269,82 @@ stack. The new failure fixtures initially used higher-precision
 temperatures than their Float64 setup. The drivers and fixtures were
 corrected before the recorded checks. The numerical limits stayed
 unchanged.
+
+## Live ion costs after both repairs
+
+This run repeats the original history protocol with 120 deuterons in
+opposed beams. The only changed source files between the isolated A
+and B checkouts came from the pole-index repair at `fba120bc`, the
+electron and migration repairs at `53e9e133` and the ion guard at
+`fc046108`. The base is `55fac640`. The manifests matched apart from
+the paths of the checkouts. Both ran the same driver from `8d90bc5c`.
+
+```sh
+julia --startup-file=no --threads=1 --gcthreads=1 --project=. benchmark/raycon_history.jl ion-write results
+julia --startup-file=no --threads=1 --gcthreads=1 --project=. benchmark/raycon_history.jl ion-read results
+```
+
+Use a separate directory for each writer. Append each earlier writer's
+directory to the read command to compare all recorded steps.
+
+| Trial | Earlier run | Later run |
+| --- | --- | --- |
+| 1 | [A](ion-a1-full.txt) | [B](ion-b1-full.txt) |
+| 2 | [B](ion-b2-full.txt) | [A](ion-a2-full.txt) |
+| 3 | [A](ion-a3-full.txt) | [B](ion-b3-full.txt) |
+
+Each writer passed 49 checks. With the full launch of 8 units, the
+stored kinetic work was 0.032823526 and 0.015662155 remained on the
+grid. Outside absorption was 2.591067665 and the unallocated balance
+was 5.360446654. The exact launch total uses ideal work. Signed
+rounding residuals account for its difference from stored work.
+The last raw file occupied 59,164 bytes and the archive 59,720 bytes.
+File sizes stayed within 1% of their first measured value.
+
+The [paired comparison](ion-comparison.txt) uses the same statistics
+as the electron case. Time columns use milliseconds and allocations
+use decimal MB. The last columns compare time, first by dividing the
+medians and then by taking the median of the matched ratios. In both
+studies, restore timings start with an initialized destination. Sums
+include the timed setup once. They exclude the extra setup of each
+test destination, compilation warmup, controls and comparisons.
+
+| Operation | A ms | B ms | A MB | B MB | Ratio | Paired |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Setup | 17.26 | 16.41 | 15.36 | 15.40 | 0.951 | 1.039 |
+| 32 steps | 4250.64 | 4211.52 | 2774.67 | 2742.40 | 0.991 | 1.029 |
+| Diagnostic | 8.47 | 8.65 | 6.25 | 6.25 | 1.022 | 0.933 |
+| Save raw | 147.81 | 131.53 | 84.58 | 84.38 | 0.890 | 1.070 |
+| Save archive | 204.09 | 202.49 | 84.82 | 84.62 | 0.992 | 0.952 |
+| Restore raw | 137.36 | 137.26 | 85.46 | 84.51 | 0.999 | 1.009 |
+| Restore archive | 140.03 | 153.43 | 85.51 | 84.62 | 1.096 | 1.121 |
+
+Median summed times were 20.401 s and 19.531 s. The corresponding
+allocations were 12.495 GB and 12.357 GB. Median peak memory including
+compilation was 1.478 GB and 1.425 GB. All time and allocation ratios
+stayed below the 1.5 screen on both statistics. No 32-step block
+allocated over 0.3% more than the first in its run. In calibration
+the repeated four-step control took 0.974 times the first by ratio of
+medians. Doubling the work took 1.934 times as long and allocated
+1.996 times as much. The repeated runs on this shared workstation
+cannot establish a speedup.
+
+The [fresh process](final-replay.txt) compared all four saved blocks
+against the five earlier ion writers, then continued the raw and
+archive states from step 96 through step 128. It repeated the electron
+comparison against the previous six writers and exercised the shared
+electron writer. Both continuations in each channel matched the
+uninterrupted trajectory, including every saved phase and ledger field.
+
+The same log gives a separate estimate of receipt storage. After
+restoring each block, compare the live and private records, time one
+`deepcopy` of the live record and check every copied field. Repeat
+the first measurement before continuing. Julia's `Base.summarysize`
+reported 2,360 to 2,376 bytes per electron receipt and 15,424 to
+15,480 per ion receipt. The copies allocated 9,392 to 11,527 and
+68,029 to 68,101 bytes respectively. These are object and allocation
+estimates at 45 nodes. The ion receipt includes the last pre-kick
+velocities and grows with the receiver population.
 
 ## Scope of the evidence
 
