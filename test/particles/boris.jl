@@ -211,7 +211,10 @@ end
     )
     @test components(ps) == before
 
-    huge = ldexp(big(1.0), 2^61) # The square of this number exceeds the range of BigFloat.
+    # MPFR's exponent range depends on the platform. Only the ratio should overflow.
+    huge = ldexp(big(1.0), cld(Int(Base.MPFR.get_emax()), 2))
+    @test isfinite(huge) && inv(huge) > 0
+    @test isinf(huge / inv(huge))
     for (T, q, m, message) in (
         (Float64, Inf, 1, "particle charge q must be finite"),
         (Float64, 1, NaN, "particle mass m must be finite"),

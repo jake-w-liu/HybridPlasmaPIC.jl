@@ -73,10 +73,13 @@ end
         end
     end
     @test isequal(cn_multiplier(big(-1.0), big(0.0)), complex(big(1.0), big(0.0)))
-    # The squares of these numbers are far outside the range of MPFR.
-    far = ldexp(big(1.0), 2^60)
-    @test cn_multiplier(far, far) == complex(big(-1.0), -ldexp(big(4.0), -2^61))
-    @test cn_multiplier(inv(far), inv(far)) == complex(big(1.0), -ldexp(big(1.0), -2^61))
+    # Keep the product finite but its square beyond the platform's MPFR range.
+    power = cld(Int(Base.MPFR.get_emax()), 4)
+    far = ldexp(big(1.0), power)
+    @test isfinite(far^2) && isinf((far^2)^2)
+    @test inv(far)^2 > 0 && iszero((inv(far)^2 / 2)^2)
+    @test cn_multiplier(far, far) == complex(big(-1.0), -ldexp(big(4.0), -2power))
+    @test cn_multiplier(inv(far), inv(far)) == complex(big(1.0), -ldexp(big(1.0), -2power))
     @test cn_multiplier(far, inv(far)) == complex(big(3) / 5, big(-4) / 5)
 end
 
