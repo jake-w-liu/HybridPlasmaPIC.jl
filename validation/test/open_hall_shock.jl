@@ -119,6 +119,147 @@ end
     @test _open_shock_refinements((; plane..., markers = 3, births = 1)).mesh == fine
 end
 
+@testset "Case 45 combines three distinct seeds for all five settings" begin
+    names = (:base, :mesh, :steps, :markers, :births)
+    columns = split("n_i Bx By Bz ux_shock uy uz Pxx Pyy Pzz Pxy Pyz Pzx pe")
+    window = -12.0:0.5:12.0
+    # These synthetic observations test the reduction independently of the solver.
+    # The three offsets sum to zero and their squares sum to 294. A quantity
+    # perturbed by offset * d therefore has standard error sqrt(294 / 6) * d = 7d.
+    # The offsets are asymmetric, so taking the middle seed gives the wrong mean.
+    function observation(job)
+        r = findfirst(==(job.name), names) - 1
+        offset = (-11, -2, 13)[job.seed]
+        noise = offset * (r + 1) / 1024
+        profile = [
+            k * (16 - window[j]) / 8 + (k + 1) * r / 32 + (k + j) * noise / 4 for
+            k in eachindex(columns), j in eachindex(window)
+        ]
+        return (;
+            profile,
+            speed = 2 - r / 32 + noise,
+            compression = 3 + r / 16 + 2noise,
+            overshoot = 1 - 3r / 32 + 3noise,
+            resistivity = 1 / 2 + r / 8 + 4noise,
+            jumps = [-1, 2, -3, 4] .* ((r + 1) / 256) .+ offset / 64,
+            created_energy = -(r + 1) / 128 + offset / 64,
+        )
+    end
+    mktempdir() do dir
+        # Mirror the three producers, each with its own plan. Reverse the
+        # settings and write seeds out of order before invoking the assembly job.
+        settings = (; _OPEN_SHOCK_SETTINGS.hall)
+        for seed in (3, 1, 2)
+            plan = _open_shock_plan(settings, (; hall = seed:seed))
+            for job in reverse(plan)
+                _plane_write(dir, job, observation(job), "fixture")
+            end
+        end
+        @test length(readdir(dir)) == 15
+        collected = joinpath(dir, "collected")
+        status = withenv(
+            "GITHUB_SHA" => "fixture",
+            "HPIC_PLANE_TASK" => "assemble",
+            "HPIC_PLANE_INPUT" => dir,
+        ) do
+            # Some fixture differences deliberately exceed the original limits.
+            open(joinpath(dir, "assembly.log"), "w") do log
+                redirect_stdout(log) do
+                    _plane_batch(["--artifact-dir", collected])
+                end
+            end
+        end
+        @test status == 1
+        @test countlines(joinpath(collected, "validation_summary.csv")) == 1 + 69
+        runner = case_45_open_hall_shock_plane
+        direct = runner(dir; measure = plan -> map(observation, plan))
+        @test length(direct) == 69
+        id = "45_open_hall_shock_plane"
+        for suffix in ("", "_profiles", "_scalars")
+            file = "$id$suffix.csv"
+            @test read(joinpath(dir, file)) == read(joinpath(collected, file))
+        end
+
+        # Check every published row against the analytic fixture. The means,
+        # variances and RMS differences are small exact dyadics. Only the final
+        # normalization can round, and it uses the same exact operands on both sides.
+        table(suffix) = IOBuffer(read(joinpath(collected, "$id$suffix.csv")))
+        metrics, scalars, profiles = map(table, ("", "_scalars", "_profiles"))
+        @test readline(metrics) == "metric,measured,expected,error_kind,error,tolerance,status"
+        @test readline(scalars) == "code,cells,quantity,mean,standard_error"
+        @test readline(profiles) == "code,cells,observable,x_from_front_di,mean,standard_error"
+        function row(io, fields...)
+            @test readline(io) == join(string.(fields), ",")
+        end
+        function metric(label, measured, expected, gap, limit)
+            result = gap <= limit ? "pass" : "fail"
+            row(metrics, label, measured, expected, "relative", gap, limit, result)
+        end
+        laws = (:mass_flux, :magnetic_flux, :momentum_flux, :faraday_flux)
+        quantities = (:speed, :compression, :overshoot, :resistivity)
+        base = (2.0, 3.0, 1.0, 0.5)
+        for (index, name) in enumerate(names)
+            r, code = index - 1, "hall_$name"
+            # Case 45 doubles the 256 axial cells only in its mesh refinement.
+            cells = name === :mesh ? 512 : 256
+            # Each seed set straddles zero. The gate takes the magnitude
+            # after averaging the signed jump or energy change.
+            for (i, law) in enumerate(laws)
+                mean = (-1)^i * i * index / 256
+                metric("$(code)_$law", mean, 0.0, abs(mean), 0.05)
+            end
+            energy = -index / 128
+            metric("$(code)_created_energy", energy, 0.0, abs(energy), 0.02)
+            for (i, quantity) in enumerate(quantities)
+                change = (-1)^i * i * r / 32
+                mean = base[i] + change
+                row(scalars, code, cells, quantity, mean, 7 * index * i / 1024)
+                if r > 0 && quantity !== :resistivity
+                    metric("$(code)_$quantity", mean, base[i], abs(change) / base[i], 0.05)
+                end
+            end
+            for (k, field) in enumerate(columns), (j, x) in enumerate(window)
+                mean = k * (2 - x / 8) + r * (k + 1) / 32
+                row(profiles, code, cells, field, x, mean, 7 * index * (k + j) / 4096)
+            end
+            r == 0 && continue
+            # The two end windows are centered at ±11. The jump of the linear
+            # profile is 22k/8. Only uy uses its peak magnitude, attained at −12.
+            for k in (1, 4, 5, 6, 14, 8, 9, 10)
+                field = columns[k]
+                scale = field == "uy" ? 7k / 2 : 11k / 4
+                gap = (r * (k + 1) / 32) / scale
+                limit = field in ("Pxx", "Pyy", "Pzz") ? 0.10 : 0.05
+                metric("$(code)_$field", gap, 0.0, gap, limit)
+            end
+        end
+        @test all(eof, (metrics, scalars, profiles))
+
+        plan = _open_shock_plan(settings, (; hall = 1:3))
+        runs = map(observation, plan)
+        for bad in (runs[2:end], [runs; runs[1:1]])
+            @test_throws "incomplete shock campaign" runner(dir; measure = _ -> bad)
+        end
+        job = first(plan)
+        path = _plane_file(dir, job)
+        original = TOML.parsefile(path)
+        for (message, damage!) in (
+            ("input mismatch", d -> (d["input"]["julia"] = "different")),
+            ("input mismatch", d -> (d["input"]["seed"] += 1)),
+            ("input mismatch", d -> (d["input"]["births"] += 1)),
+            (KeyError, d -> delete!(d, "speed")),
+            ("incomplete", d -> push!(d["jumps"], 0.0)),
+            ("nonfinite", d -> (d["profile"][1] = Inf)),
+            ("nonfinite", d -> (d["created_energy"] = NaN)),
+        )
+            data = deepcopy(original)
+            damage!(data)
+            open(io -> TOML.print(io, data), path, "w")
+            @test_throws message _plane_read(dir, job, "fixture")
+        end
+    end
+end
+
 @testset "A coarse run completes every check" begin
     # Far too coarse and noisy for the limits, so only the form of the result is tested.
     resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25)
