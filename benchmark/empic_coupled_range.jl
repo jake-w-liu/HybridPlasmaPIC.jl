@@ -1,6 +1,7 @@
 # PIC-005: complete coupled controller calls through integer spectral recovery.
 #
 #   julia --startup-file=no --threads=1 --project=. benchmark/empic_coupled_range.jl
+# Add --history CHECKOUT to test both restart formats from fd3c0d99 instead.
 #
 # Multiply every weight and mass by s = 2^k. Charge per marker is unchanged, so
 # rho, J, E and B scale by s while q E / m, and therefore every orbit, does not.
@@ -32,13 +33,14 @@ function exponents(::Type{T}, n) where {T}
 end
 const CALL = 1 / 32
 
-function control(::Type{T}, s, shape, policy) where {T}
+function control(::Type{T}, s, shape, policy; population = false) where {T}
     tol = T(1 / 4)
-    return (
+    x = population ? (tol, tol / 2) : tol
+    return (;
         pair = :projected_euler_heun_v1,
         metric = :component_max_v1,
         domain = shape isa PCS ? :pcs_continuous_v1 : :cic_tsc_continuous_v1,
-        atol = (x = tol, v = tol, E = tol * s, B = tol * s, clock = T(128) * eps(T)),
+        atol = (x = x, v = tol, E = tol * s, B = tol * s, clock = T(128) * eps(T)),
         rtol = (x = zero(T), v = zero(T), E = zero(T), B = zero(T), clock = zero(T)),
         h_min = T(1 / 4096),
         h_max = T(1 / 64),
@@ -47,11 +49,11 @@ function control(::Type{T}, s, shape, policy) where {T}
         max_deposits = 1_000_000,
         max_fft_calls = 100_000,
         max_report_cells = 2_000_000,
-        extended_spectral_range = policy,
+        (policy === nothing ? (;) : (; extended_spectral_range = policy))...,
     )
 end
 
-function build(::Type{T}, profile, k, policy; initialize = true) where {T}
+function build(::Type{T}, profile, k, policy; initialize = true, population = false) where {T}
     (; model, n, shape) = profile
     D = length(n)
     s = ldexp(one(T), k)
@@ -79,7 +81,7 @@ function build(::Type{T}, profile, k, policy; initialize = true) where {T}
         shape,
         species_dt = T[1/2, 3/4],
         event_budget = 256,
-        error_control = control(T, s, shape, policy),
+        error_control = control(T, s, shape, policy; population),
     )
     electric, magnetic = model === EMPIC ? (state.E[2], state.B[3]) : (state.Ey, state.Bz)
     for I in CartesianIndices(g.n)
@@ -198,10 +200,81 @@ function main()
     return nothing
 end
 
-if length(ARGS) == 5 && ARGS[1] == "--child"
+const WRITER = "fd3c0d991cb4a3c1e44e512072a1cc0aa7eca720"
+revision(root) = readchomp(`git -C $root rev-parse HEAD`)
+
+# The older policies had two stencil domains, optional population tolerances
+# and an optional banded FFTW recovery. Exercise the latter outside native range.
+function historical(model, schema, writing)
+    shape = schema >= 8 ? PCS() : CIC()
+    population = schema in (6, 7, 10, 11)
+    k, policy = isodd(schema) ? (-1010, true) : (0, nothing)
+    profile = (; model, n = (5,), shape)
+    make(initialize) = build(Float64, profile, k, policy; initialize, population)
+    path = string(nameof(model), "-", schema)
+    if writing
+        run = make(true)
+        step_empic!(run..., CALL)
+        outside_native_range(first(run)) == isodd(schema) || error("Unexpected range at $path")
+        save_checkpoint(path, run...)
+        archive_run(path * ".archive", run...; rng_seed = 0)
+        step_empic!(run..., CALL)
+        save_checkpoint(path * ".next", run...)
+        return
+    end
+    before, after = deserialize(path), deserialize(path * ".next")
+    before.schema_version == after.schema_version == schema || error("Wrong schema at $path")
+    load_archive(path * ".archive").meta.git_commit == WRITER || error("Wrong archive at $path")
+    for (restore!, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
+        run = make(false)
+        restore!(run..., file)
+        same(before, H._checkpoint_state(run...)) || error("$file changed at restart")
+        step_empic!(run..., CALL)
+        same(after, H._checkpoint_state(run...)) || error("$file changed the next step")
+        println((; file, k, bytes = filesize(file), replay = true))
+    end
+end
+
+function history(mode, root)
+    writing = mode == "write"
+    commit = revision(pkgdir(H))
+    println((;
+        commit,
+        julia = VERSION,
+        fftw = Base.pkgversion(H.FFTW),
+        spectral = Base.pkgversion(H.SpectralOperators),
+        threads = Threads.nthreads(),
+    ))
+    if writing
+        root == commit == WRITER || error("Wrong historical writer")
+        isempty(readdir()) || error("Write historical records only in an empty directory")
+        for model in (EMPIC, EMPIC1D), schema = 4:11
+            historical(model, schema, true)
+        end
+        return
+    end
+    revision(root) == WRITER || error("Supply the clean writer checkout at $WRITER")
+    # Keep the 16 pairs of files and the uninterrupted reference steps.
+    folder = mktempdir(mkpath("results"); prefix = "coupled-", cleanup = false)
+    println("Records in ", abspath(folder))
+    checkout = abspath(root)
+    cd(folder) do
+        run_writer(checkout, WRITER, @__FILE__)
+        for model in (EMPIC, EMPIC1D), schema = 4:11
+            historical(model, schema, false)
+        end
+    end
+end
+
+if length(ARGS) == 2 && ARGS[1] in ("--history", "write")
+    using Serialization
+    include("checkpoint_writer.jl")
+    include("source_restart.jl")
+    history(ARGS...)
+elseif length(ARGS) == 5 && ARGS[1] == "--child"
     child(ARGS[2], ARGS[3], ARGS[4], ARGS[5])
 elseif isempty(ARGS)
     main()
 else
-    error("Use benchmark/empic_coupled_range.jl without arguments")
+    error("Use benchmark/empic_coupled_range.jl [--history CHECKOUT]")
 end

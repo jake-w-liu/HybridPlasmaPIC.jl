@@ -614,6 +614,37 @@ was 3.13 × 10⁻⁸, rounded up. These runs exercise the current integer
 recovery path. The older FFTW checkpoint arithmetic retains its
 cancellation limit.
 
+### Replay of earlier coupled checkpoints
+
+The [range benchmark](../benchmark/empic_coupled_range.jl) also accepts
+`--history`. Start in the instantiated reader project and supply a separate
+clean checkout of `fd3c0d991cb4a3c1e44e512072a1cc0aa7eca720`.
+
+```sh
+julia --startup-file=no --threads=1 --project=. benchmark/empic_coupled_range.jl --history PATH_TO_WRITER
+```
+
+The benchmark copies the earlier code into a temporary directory under the
+writer checkout and shares the reader's dependency versions. It adds the
+writer's Krylov dependency there. The raw checkpoints, archives and
+uninterrupted next steps stay in a new directory under `results/`.
+
+The writer saves both `EMPIC` and `EMPIC1D` after one call of length 1/32
+on a five-cell Float64 line. Schemas 4–7 use CIC and 8–11 use PCS.
+Schemas 6, 7, 10 and 11 use different absolute position tolerances for
+the two populations. Even schemas use ordinary values. Odd schemas use
+the earlier banded FFTW policy with weights and masses scaled by 2⁻¹⁰¹⁰.
+The writer checks that these sources leave the native range. For each
+format, the reader checks the entire saved state on restore and after one
+more call against the writer, including signed zeros.
+
+All 16 raw and 16 archive replays passed at `963b324c` on Windows with
+Julia 1.13.5, one thread, FFTW 1.10.0 and SpectralOperators 0.1.10.
+The writer used Krylov 0.10.14. Raw files occupied 21,992–38,994 bytes
+and archives occupied 22,534–39,536 bytes each. This checks continuity
+of the earlier arithmetic on one host. It leaves the FFTW cancellation
+limit and portability across platforms open.
+
 ### Cost of coupled steps
 
 [Five paired jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053)
