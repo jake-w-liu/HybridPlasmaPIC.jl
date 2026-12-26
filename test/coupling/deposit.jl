@@ -123,6 +123,39 @@ end
     @test allocations(gather_vector!, map(similar, ps.v), field, ps, g, PCS()) == 0
 end
 
+@testset "A tiny PCS corner weight can still give a normal force in $T" for (T, k, m, p) in (
+    (Float32, -16, 60, 92),
+    (Float64, -119, 200, 890),
+)
+    n = (5, 5, 5)
+    g = FourierGrid(n, T.(n))
+    ps = ParticleSet{3,T}(1)
+    offset = T(2.0^k)
+    foreach(x -> fill!(x, offset), ps.x)
+    ps.weight[1] = T(2.0^m)
+    # The node at (2,2,2) receives only the outer cubic term on every axis.
+    corner = (Q(offset)^3 / 6)^3
+    @test iszero(T(corner))
+    field = ntuple(_ -> zeros(T, n), 3)
+    strengths = T[2.0^p, -2.0^p, 1]
+    for c = 1:3
+        field[c][3, 3, 3] = strengths[c]
+    end
+    vector = gather_vector!(map(similar, ps.v), field, ps, g, PCS())
+    grid = deposit_scalar!(zeros(T, n), ps, ps.weight, g, PCS())
+    for c = 1:3
+        scalar = gather_scalar!(similar(ps.weight), field[c], ps, g, PCS())
+        @test vector[c] == scalar
+        expected = T(Q(strengths[c]) * corner)
+        if c == 3
+            @test iszero(expected) && iszero(only(scalar))
+        else
+            @test only(scalar) ≈ expected rtol = 6eps(T)
+            @test ps.weight[1] * only(scalar) ≈ grid[3, 3, 3] * strengths[c] rtol = 6eps(T)
+        end
+    end
+end
+
 @testset "Refused arrays stay as they are" begin
     g = FourierGrid((3, 2), (3.0, 1.0))
     ps = ParticleSet{2,Float64}(6)
@@ -133,6 +166,8 @@ end
     out, values, short = fill(7.0, g.n), fill(8.0, 6), fill(9.0, 5)
     field, bad = ntuple(_ -> ones(g.n), 3), ones(2, 3)
     particles = ntuple(_ -> fill(6.0, 6), 3)
+    resized = deepcopy(ps)
+    resize!(resized.x[2], 5)
     refused = (
         "vals length" => () -> deposit_scalar!(out, ps, short, g, CIC()),
         "out size (2, 3) does not match" => () -> deposit_scalar!(bad, ps, values, g, CIC()),
@@ -144,6 +179,19 @@ end
         "field[3] size (2, 3)" =>
             () -> gather_vector!(particles, (field[1], field[2], bad), ps, g, CIC()),
         "x[1][6] must be finite" => () -> gather_vector!(particles, field, lost, g, CIC()),
+        "must not alias the grid field" => () -> gather_scalar!(vec(out), out, ps, g, CIC()),
+        "must not alias particle positions" =>
+            () -> gather_scalar!(view(ps.x[2], 6:-1:1), out, ps, g, CIC()),
+        "must not alias the grid field" =>
+            () -> gather_vector!((values, vec(field[3]), particles[3]), field, ps, g, CIC()),
+        "outputs must not overlap" =>
+            () -> gather_vector!((values, particles[2], values), field, ps, g, CIC()),
+        "distinct and stable" =>
+            () -> gather_scalar!(view(values, [1, 2, 3, 4, 5, 1]), out, ps, g, CIC()),
+        "one-based axes" => () -> deposit_scalar!(out, resized, values, g, CIC()),
+        "one-based axes" => () -> deposit_scalar_threaded!(out, resized, values, g, CIC()),
+        "one-based axes" => () -> gather_scalar!(values, out, resized, g, CIC()),
+        "one-based axes" => () -> gather_vector!(particles, field, resized, g, CIC()),
         "vals length" => () -> deposit_scalar_threaded!(out, ps, short, g, CIC()),
         "out size (2, 3) does not match" => () -> density!(bad, ps, g, CIC()),
         "out size (2, 3) does not match" => () -> density_threaded!(bad, ps, g, CIC()),

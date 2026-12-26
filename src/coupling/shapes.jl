@@ -148,6 +148,7 @@ Base.@propagate_inbounds @inline function _particle_cell_position(
 end
 
 function _validate_particle_positions(ps::ParticleSet{D}) where {D}
+    _check_particle_storage_axes(ps)
     @inbounds for p in eachindex(ps.weight), d = 1:D
         isfinite(ps.x[d][p]) || throw(ArgumentError("particle position x[$d][$p] must be finite"))
     end

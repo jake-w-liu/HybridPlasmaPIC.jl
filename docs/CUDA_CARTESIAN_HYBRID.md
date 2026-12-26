@@ -136,3 +136,17 @@ checks the final rounding before publication. Unresolved combinations
 still reject the step. This is a temporal refinement of a smooth,
 node-aligned wave. Particle noise convergence, wider closures and a
 performance sweep for each shape and dimension remain open.
+
+## Tensor weights close to underflow
+
+For a three-dimensional Float64 PCS stencil with offset 2⁻¹¹⁹ on
+each axis, the weight at the far corner rounds to zero if computed
+separately. A field of 2⁸⁹⁰ at that corner contributes
+1.5104871453700287 × 10⁻⁵⁷ to the gathered field. Multiplying each
+factor into the field preserves the term. The CPU and CUDA tests use
+a marker of weight 2²⁰⁰ to check the adjoint work of 2427.259259259259.
+Device deposition tests the smallest nonzero per-axis weights in the
+same order as the scatter. An unrepresentable final contribution still
+raises an error. In a shared-host run, the median CPU Float64 3D PCS
+vector gather for 2048 markers increased from about 514 to 546 μs.
+Normal-range results were bitwise unchanged with zero heap allocations.

@@ -140,6 +140,64 @@ end
     end
 end
 
+@testset "Float64 PCS products at the edge of the exponent range" for power in (-119, -116)
+    n = (5, 5, 5)
+    dx = (1.0, 1.0, 1.0)
+    offset = 2.0^power
+    tail = (BigFloat(offset)^3 / 6)^3
+    @test Float64(tail) < floatmin(Float64)
+    x = ntuple(_ -> dev([offset]), 3)
+    v = ntuple(_ -> dev(Float64[1]), 3)
+    weight = 2.0^200
+    raw = ntuple(_ -> dev(zeros(Float64, n)), 4)
+    status = dev(zeros(Int64, 3))
+    CUDA.@cuda fastmath = false threads = 256 K._cx_deposit!(
+        status,
+        raw,
+        x,
+        v,
+        dev([weight]),
+        dx,
+        n,
+        PCS(),
+        1,
+    )
+    @test all(iszero, Array(status))
+    grid = Array(raw[2])[3, 3, 3]
+    @test grid ≈ Float64(weight * tail) rtol = 8eps(Float64)
+    out = ntuple(_ -> dev(zeros(1)), 3)
+    field = ntuple(_ -> zeros(n), 3)
+    strength = 2.0^890
+    field[1][3, 3, 3] = strength
+    CUDA.@cuda fastmath = false threads = 256 K._cx_gather!(
+        status,
+        out,
+        map(dev, field),
+        x,
+        dx,
+        n,
+        PCS(),
+        1,
+    )
+    @test all(iszero, Array(status))
+    sampled = only(Array(out[1]))
+    @test sampled ≈ Float64(strength * tail) rtol = 8eps(Float64)
+    @test weight * sampled ≈ grid * strength rtol = 8eps(Float64)
+    # The same stencil with unit weight has an unrepresentable contribution.
+    CUDA.@cuda fastmath = false threads = 256 K._cx_deposit!(
+        status,
+        raw,
+        x,
+        v,
+        dev([1.0]),
+        dx,
+        n,
+        PCS(),
+        1,
+    )
+    @test Array(status) == [5, 1, 1]
+end
+
 @testset "Independent CUDA storage roles" begin
     distinct = Any[dev(zeros(Float64, 0)) for _ = 1:32]
     @test isnothing(K._ch_independent(distinct))

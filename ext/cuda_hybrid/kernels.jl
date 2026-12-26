@@ -207,7 +207,12 @@ end
 @inline function _ch_particle_moments(status, st, p, weight, v)
     factors = ((weight,), (weight, v[1]), (weight, v[2]), (weight, v[3]))
     values = map(f -> _CH._moment_factor_product_ops(f, p, _CUDARNOps()), factors)
-    smin = _CH._moment_stencil_minimum(st, eltype(weight), _CUDARNOps())
+    # A tensor product of small weights alone may underflow. On multiple
+    # axes, test the smallest nonzero contribution in exactly the order
+    # used by the deposit, starting with the physical moment.
+    T = eltype(weight)
+    minima = map(axis -> minimum(x -> iszero(x) ? one(T) : x, axis[2]), st)
+    smin = length(st) == 1 ? first(minima) : one(T)
     # The density has one factor and the fluxes have two. Dynamic indexing
     # of that heterogeneous tuple calls the Julia runtime on the device.
     replay = map(values, factors) do value, f
@@ -220,7 +225,11 @@ end
         )
     end
     for k = 1:4
-        if !replay[k].eligible || replay[k].lost
+        lost_tail =
+            length(st) > 1 &&
+            !iszero(values[k]) &&
+            _CH._moment_stencil_value(abs(values[k]), minima, _CUDARNOps()) < floatmin(T)
+        if !replay[k].eligible || replay[k].lost || lost_tail
             _ch_flag!(status, 5, p, k)
             return values, false
         end

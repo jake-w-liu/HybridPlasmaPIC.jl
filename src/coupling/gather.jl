@@ -1,10 +1,41 @@
 # Gather.jl — field gather (from deposit.jl)
 
+function _validate_gather_storage(outputs, fields, ps)
+    for (i, out) in enumerate(outputs)
+        _require_particle_write_buffer(out, "gather", "output")
+        for x in ps.x
+            _particle_arrays_mightalias(out, x) &&
+                throw(ArgumentError("gather output must not alias particle positions"))
+        end
+        for field in fields
+            _particle_arrays_mightalias(out, field) &&
+                throw(ArgumentError("gather output must not alias the grid field"))
+        end
+        for j = 1:(i-1)
+            _particle_arrays_mightalias(out, outputs[j]) &&
+                throw(ArgumentError("gather outputs must not overlap"))
+        end
+    end
+    return nothing
+end
+
+# Match scatter's multiplication order when a tensor weight loses range.
+# Multiplying a large field by the separate factors can give a normal term
+# even if the product of the weights alone rounds to zero.
+@inline function _gather_product(value, w::T, st, o, ops) where {T}
+    if T <: _IEEEFloat && length(st) > 1 && w < floatmin(T)
+        factors = ntuple(d -> st[d][2][o[d]], length(st))
+        return _moment_stencil_value(value, factors, ops)
+    end
+    return _scalar_mul(ops, value, w)
+end
+
 """
     gather_scalar!(out, field, ps, g, shape)
 
 Interpolate `out[p] = Σ_g field_g · S_g(x_p)` — the transpose of
-[`deposit_scalar!`](@ref) with the same shape.
+[`deposit_scalar!`](@ref) with the same shape. The output must be writable
+and independent of the grid field and particle positions.
 """
 function gather_scalar!(
     out::AbstractVector{T},
@@ -17,6 +48,7 @@ function gather_scalar!(
     size(field) == g.n ||
         throw(DimensionMismatch("field size $(size(field)) does not match grid size $(g.n)"))
     _validate_particle_positions(ps)
+    _validate_gather_storage((out,), (field,), ps)
     n = g.n
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     @inbounds for (p, oi) in enumerate(eachindex(out))
@@ -29,7 +61,7 @@ function gather_scalar!(
                 w *= st[d][2][o[d]]
             end
             idx = ntuple(d -> _wrapped_cell(st[d][1] + o[d] - 1, n[d]), D)
-            acc += field[idx...] * w
+            acc += _gather_product(field[idx...], w, st, o, _DefaultScalarOps())
         end
         out[oi] = acc
     end
@@ -58,9 +90,9 @@ end
         end
         idx = _stencil_node_index(st, n, o, boundary)
         values = field_at(idx)
-        ax = _scalar_add(ops, ax, _scalar_mul(ops, values[1], w))
-        ay = _scalar_add(ops, ay, _scalar_mul(ops, values[2], w))
-        az = _scalar_add(ops, az, _scalar_mul(ops, values[3], w))
+        ax = _scalar_add(ops, ax, _gather_product(values[1], w, st, o, ops))
+        ay = _scalar_add(ops, ay, _gather_product(values[2], w, st, o, ops))
+        az = _scalar_add(ops, az, _gather_product(values[3], w, st, o, ops))
     end
     return ax, ay, az
 end
@@ -162,7 +194,11 @@ function _gather_vector_stencil_exact(
     return out
 end
 
-"Gather a 3-component grid field to particles using a shared interpolation stencil."
+"""
+Gather a 3-component grid field to particles using a shared interpolation
+stencil. Outputs must be writable and disjoint from each other, all grid
+fields and particle positions.
+"""
 function gather_vector!(
     out::NTuple{3,<:AbstractVector{T}},
     field::NTuple{3,<:Array{T,D}},
@@ -178,6 +214,7 @@ function gather_vector!(
         )
     end
     _validate_particle_positions(ps)
+    _validate_gather_storage(out, field, ps)
     n = g.n
     stamp = CartesianIndices(ntuple(_ -> width(shape), D))
     output_indices = zip(eachindex(out[1]), eachindex(out[2]), eachindex(out[3]))
