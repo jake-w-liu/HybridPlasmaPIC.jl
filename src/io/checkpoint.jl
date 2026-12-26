@@ -358,6 +358,13 @@ function _validate_checkpoint_friction(
         all(x -> isfinite(x) && x >= 0, field) ||
             throw(ArgumentError("checkpoint $name must be finite and nonnegative"))
     end
+    if s.model isa CoulombHybridModel && _particle_stored_zero(s.model.resistivity)
+        all(_particle_stored_zero, s.resistivity) || throw(
+            ArgumentError(
+                "checkpoint cell resistivity must vanish when Coulomb resistivity is zero",
+            ),
+        )
+    end
     return nothing
 end
 

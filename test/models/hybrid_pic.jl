@@ -546,6 +546,13 @@ end
         st.model = first(pure).model
         initialize!(st, ions)
         @test isempty(differences(saved_state(st, ions), saved_state(pure...)))
+        # A stray cell would limit recommended_dt immediately after a restart.
+        refused = [
+            "checkpoint cell resistivity must vanish" =>
+                state -> (state.resistivity[end] = value; state) for
+            value in (2.0^30, nextfloat(0.0))
+        ]
+        check_restart(() -> fresh(0.0, 0.01), (st, ions) -> advance!((st, ions)); refused)
     end
 end
 
