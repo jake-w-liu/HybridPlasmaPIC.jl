@@ -1,6 +1,7 @@
 # mpiexec -n 4 julia --threads=1 --project=ENV benchmark/pencil_shock_front.jl
 # Early wall compression in the plane of case 41. Compare one pencil with
-# direct and restarted runs on 2, 4 or 8 pencils.
+# direct and restarted runs on 2, 4 or 8 pencils. Pass "refined" to
+# require the evolving field to trigger step doubling beyond level zero.
 using HybridPlasmaPIC
 import PencilArrays, PencilFFTs
 using Random: Xoshiro
@@ -14,6 +15,9 @@ const SEED = 20261226
 const DT = 1 / 128
 const SAVE, LAST = 8, 16 # The upstream drift travels one x cell in 16 steps.
 const LIMIT = 1e-10 # Scaled pointwise error including every node and marker.
+isempty(ARGS) || ARGS == ["refined"] || error("expected no arguments or refined")
+const REFINED = !isempty(ARGS)
+const FIELD_RTOL = REFINED ? 1e-9 : 1e-5 # The production case uses 1e-5.
 
 stage(f, comm, name) = H._mpi_collective_stage(f, comm, "Hall front", name)
 
@@ -42,7 +46,7 @@ function plasma(comm)
         sources = ((closed, inflow),),
         targets = ((1.0, 0.0), (1.0, 0.0)),
         ion_boundary = (:specular, :absorbing),
-        field_rtol = 1e-5,
+        field_rtol = FIELD_RTOL,
         max_levels = 12,
         reservoir_seed = SEED + 1000,
         max_births = batch,
@@ -176,6 +180,7 @@ function evolve(comm, dir, path, reference = nothing)
         births,
         contacts,
         moves,
+        field_rtol = FIELD_RTOL,
         levels = extrema(levels),
         wall_n,
         wall_by,
@@ -185,6 +190,7 @@ function evolve(comm, dir, path, reference = nothing)
         peak_rss_bytes = MPI.Allreduce(Int(Sys.maxrss()), max, comm),
     )
     contacts > 0 && wall_n > 1 && wall_by > 1 || error("no wall compression")
+    REFINED && maximum(levels) == 0 && error("no field refinement")
     ranks == 1 || moves > 0 || error("no surviving ion changed owner")
     maximum(errors) <= LIMIT || error("rank-dependent evolution")
     return rows
