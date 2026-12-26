@@ -94,6 +94,7 @@ end
             "integrated-current history" => put(j -> j[1:4], :last_impulse),
             "unadvanced composite clock" => put(0, :step),
             "duration not exceeding time" => put(1.0, :last_dt),
+            "static composite clock differs" => put(nextfloat, :time),
             "report or duration" => put(nothing, :last_report),
             "source_work must be a finite exact scalar" => put(1 // 0, :last_report, :source_work),
             "energy report identities" => put(0, :last_report, :source_work),

@@ -348,6 +348,8 @@ function _sce_phase_values(
             ),
         )
         _sce_report_values(st, report, dt, total)
+        isequal(time, _fixed_step_replayed_time(dt, step)) ||
+            throw(ArgumentError("static composite clock differs from its fixed step"))
     end
     return nothing
 end

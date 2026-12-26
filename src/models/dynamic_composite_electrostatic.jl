@@ -277,6 +277,13 @@ function _dce_epoch_clock(
             isequal(local_dt, dt) &&
             local_dt <= local_time ||
             throw(ArgumentError("advanced dynamic epoch has inconsistent fixed-duration history"))
+        # Regridding resets the static clock. Replay both global times from
+        # zero, since adding the rounded local duration can round differently.
+        # An empty epoch retains the preceding nonempty epoch in its history,
+        # which goes through this same check.
+        isequal(time, _fixed_step_replayed_time(dt, step)) &&
+            isequal(epoch_time, _fixed_step_replayed_time(dt, epoch_step)) ||
+            throw(ArgumentError("dynamic composite clock differs from its fixed step"))
     end
     return nothing
 end

@@ -109,6 +109,7 @@ end
         "population count does not match" => _ -> none,
         "completed boundary" => put(false, :initialized),
         "positive dt/time" => put(-, :time),
+        "closed Yee PIC clock differs" => put(nextfloat, :time),
         "phase or diagnostics" => put(NaN, :last_work),
         "zero transverse E and all B" => put(a -> a .+ 1, :fields, :B, 2),
         "must not alias" => record -> put(record.fields.E[1], :last_impulse, 1)(record),

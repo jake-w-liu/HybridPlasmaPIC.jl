@@ -253,6 +253,8 @@ function _yl_validate_phase_values(initialized, time::T, step, last_dt, work, de
                 "advanced closed Yee PIC phase must be initialized with positive dt/time",
             ),
         )
+        T in (Float32, Float64) && isequal(time, _fixed_step_replayed_time(last_dt, step)) ||
+            throw(ArgumentError("closed Yee PIC clock differs from its fixed step"))
     end
     return nothing
 end

@@ -152,6 +152,7 @@ end
     for (message, damage) in (
         "stored-zero time" => put(1 / 4, :epoch_start_time),
         "inconsistent fixed-duration history" => put(1 / 8, :last_dt),
+        "dynamic composite clock differs" => put(nextfloat, :time),
         "outside a regridded empty epoch" => put(history, :history),
         "global clock/history must be zero" => _ -> put(1.0, :time)(start),
         "cannot have physical-step energy" =>
@@ -163,6 +164,13 @@ end
             H._restore_checkpoint_state!(st, species, state)
         end
     end
+    regrid!(st, species, COARSE)
+    step!(st, species, 1 / 4)
+    check_damage(
+        (st, species),
+        "dynamic composite clock differs" =>
+            put(nextfloat, :epoch_start_time) ∘ regridded(nextfloat, :time),
+    )
     check_stale_particles(st, species)
     H._restore_checkpoint_state!(st, species, start)
     @test isempty(differences(saved_state(st, species), saved_state(model()...)))
