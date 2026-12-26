@@ -46,6 +46,10 @@ steps 32 times shorter than the shortest one of the model. The electric field al
 follows from the charge at each time. For nearest-node charges, probe the
 turning points of a cubic interpolant as well as the endpoint. Integrate
 again at each probe and bisect the first detected change of ownership.
+At an initial tie the upper node owns the charge. An outward velocity
+transfers it to the adjacent node at the cut, even at the final output
+time. A stationary marker keeps its owner. This distinction affects both
+the force on a tracer and the longitudinal field of a charged marker.
 The turning points allow an exit and return within one step. Finer steps
 still matter when an orbit turns too quickly for the cubic to resolve it.
 This comparison keeps the grid fixed.
@@ -169,6 +173,19 @@ recovery policy](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/5
 passed all four checks with the reference that probes turning points.
 These policies retain their separate names and results. The four
 missed orders of the original profiles remain recorded above.
+
+### Exact cuts in the nearest-node reference
+
+The earlier reference rounded initial ties to even and waited for a
+marker to move strictly past a cut. In the [two-charge test](../test/coupled_error_control.jl)
+the markers reach ±1/8 together at time 1/8. The electric field there
+must already be `[0, −1/(2π), 0, 1/(2π)]`. The earlier reference gave zero.
+With the corrected ownership rule, a Julia 1.13.5 Windows run changed
+the two reference endpoints at 2,048 and 4,096 steps by at most
+1.28 × 10⁻¹⁵ in any component of the Case 50 initial-value problem.
+The original NGP step fit still missed the limit at 1.670. Horizon
+recovery gave 1.891. Both tolerance fits and all four raw and archive
+continuations passed.
 
 ## Running
 

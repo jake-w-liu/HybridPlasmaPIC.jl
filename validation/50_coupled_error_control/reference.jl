@@ -88,7 +88,18 @@ function _runge_kutta(plasma, y, h, owners)
     return y .+ h / 6 .* (a .+ 2 .* b .+ 2 .* c .+ d)
 end
 
-_outside(plasma, y, owners) = abs.(y[1][:, 1] ./ plasma.spacing[1] .- owners) .> 1 / 2
+# A flight ending exactly on a cut transfers the charge then, even on the
+# final output step. On the other side of the same cut the velocity now
+# points into the new cell, so a second transfer would be spurious.
+function _node_shift(plasma, y, i, owner)
+    offset = y[1][i, 1] / plasma.spacing[1] - owner
+    vx = y[2][i, 1]
+    (offset > 1 / 2 || (offset == 1 / 2 && vx > 0)) && return 1
+    (offset < -1 / 2 || (offset == -1 / 2 && vx < 0)) && return -1
+    return 0
+end
+
+_outside(plasma, y, owners) = any(i -> _node_shift(plasma, y, i, owners[i]) != 0, eachindex(owners))
 
 # A trajectory can leave its node and return before the end of the step.
 # Split the search at the extrema of the cubic Hermite interpolants. The
@@ -118,27 +129,32 @@ function _crossing_bracket(plasma, y, endpoint, owners, h)
     for high in sort!(probes)
         low < high < h || continue
         trial = _runge_kutta(plasma, y, high, owners)
-        any(_outside(plasma, trial, owners)) && return (low, high)
+        _outside(plasma, trial, owners) && return (low, high)
         low = high
     end
-    return any(_outside(plasma, endpoint, owners)) ? (low, h) : nothing
+    return _outside(plasma, endpoint, owners) ? (low, h) : nothing
 end
 
 # Every marker keeps its node until the first detected change of ownership.
 function _cross_nodes!(owners, plasma, y, h)
+    iszero(h) && return y
     while true
+        # Also handles a leftward flight starting on an upward tie. Keep
+        # the incoming owner on a stationary tie and throughout bisection.
+        for i in eachindex(owners)
+            owners[i] += _node_shift(plasma, y, i, owners[i])
+        end
+        iszero(h) && return y
         next = _runge_kutta(plasma, y, h, owners)
         bracket = _crossing_bracket(plasma, y, next, owners, h)
         bracket === nothing && return next
         low, high = bracket
         for _ = 1:52
             middle = (low + high) / 2
-            crossed = any(_outside(plasma, _runge_kutta(plasma, y, middle, owners), owners))
+            crossed = _outside(plasma, _runge_kutta(plasma, y, middle, owners), owners)
             low, high = crossed ? (low, middle) : (middle, high)
         end
         y = _runge_kutta(plasma, y, high, owners)
-        leaving = _outside(plasma, y, owners)
-        owners[leaving] .= round.(Int, y[1][leaving, 1] ./ plasma.spacing[1])
         h -= high
     end
 end
@@ -151,7 +167,11 @@ the fourth order. The positions of the result are not wrapped into the box.
 """
 function _continuous_motion(plasma, start, duration, steps)
     y, h = start, duration / steps
-    owners = plasma.spline === nothing ? round.(Int, start[1][:, 1] ./ plasma.spacing[1]) : nothing
+    owners = if plasma.spline === nothing
+        round.(Int, start[1][:, 1] ./ plasma.spacing[1], RoundNearestTiesUp)
+    else
+        nothing
+    end
     for _ = 1:steps
         y = if owners === nothing
             _runge_kutta(plasma, y, h, nothing)

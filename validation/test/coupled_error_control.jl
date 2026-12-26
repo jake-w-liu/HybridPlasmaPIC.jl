@@ -46,12 +46,28 @@ end
     # x = ±1/8 at t = 1/8, and the field of the charge then follows from a central difference.
     pair = [particles(1.0, 1e30, [0.0; 0.0;;], [1.0 0 0; -1.0 0 0], 1 / 4)]
     push!(pair, particles(-2.0, 1e30, [0.0;;], zeros(1, 3), 1 / 4))
-    for (duration, density) in ((3 / 25, [0, 0, 0, 0]), (13 / 100, [-2, 1, 0, 1]))
+    for (duration, density) in
+        ((3 / 25, [0, 0, 0, 0]), (1 / 8, [-2, 1, 0, 1]), (13 / 100, [-2, 1, 0, 1]))
         x, _, E, _ = motion(pair, zeros(4, 3), zeros(4, 3), duration, 8; spline = nothing)
         @test vec(x) ≈ [duration, -duration, 0]
         slope = (circshift(density, 1) .- circshift(density, -1)) ./ 4π
         @test E[:, 1] ≈ slope atol = 1e-12
         @test iszero(E[:, 2:3])
+    end
+end
+
+@testset "Initial NGP ties and the two sides of a cut" begin
+    # The alternating field is static and the tracers have no weight. A
+    # stationary tie takes the upper node, including across the seam. A
+    # moving tracer feels the field on the side it enters, starting at t=0.
+    E = [zeros(4) [1, -1, 1, -1] zeros(4)]
+    for (cut, upper) in ((1 / 8, -1), (7 / 8, 1))
+        for vx in (-1 / 8, 0, 1 / 8)
+            tracers = [particles(1.0, 1.0, [cut;;], [vx 0 0], 0.0)]
+            x, v, _, _ = motion(tracers, E, zeros(4, 3), 1.0, 4; spline = nothing)
+            @test only(x) ≈ cut + vx atol = 16eps()
+            @test v[1, 2] ≈ (vx < 0 ? -upper : upper) atol = 16eps()
+        end
     end
 end
 
