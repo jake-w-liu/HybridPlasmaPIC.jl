@@ -1,0 +1,276 @@
+using HybridPlasmaPIC, Test
+using Serialization: serialize
+import CUDA
+
+CUDA.functional() && CUDA.cuFFT.functional() ||
+    error("The electrostatic suite requires an NVIDIA GPU and cuFFT")
+CUDA.allowscalar(false)
+const DT = 1 / 16
+device(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
+function population(x, v; q = -1, m = 1, weight = ones(length(x)))
+    ps = ParticleSet{1,Float64}(length(x); q, m)
+    ps.x[1] .= x
+    for d = 1:3
+        ps.v[d] .= v[d]
+    end
+    ps.weight .= weight
+    return ParticleSet{1,Float64}(
+        map(device, ps.x),
+        map(device, ps.v),
+        device(ps.weight),
+        device(ps.id),
+        device(ps.tag),
+        ps.q,
+        ps.m,
+    )
+end
+model(species; n = 8, L = 4.0, options...) =
+    init!(cuda_electrostatic_stepper((n,), (L,), species; dt = DT, options...))
+snapshot(st) = cuda_electrostatic_host_snapshot(st)
+diagnose(st) = cuda_electrostatic_host_diagnostics(st)
+
+# The explicit nonrelativistic charge scatter is atomic. Use disjoint or
+# exactly summable deposits when comparing the entire next snapshot bitwise.
+function replay(st, fresh)
+    mktempdir() do dir
+        original = snapshot(st)
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 11)
+        @test load_archive(archive).meta.backend == "CUDA"
+        step!(st)
+        advanced = snapshot(st)
+        for (read!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+            target = fresh()
+            read!(target, path)
+            @test isequal(snapshot(target), original)
+            step!(target)
+            @test isequal(snapshot(target), advanced)
+        end
+    end
+end
+
+# Direct transform and periodic cardinal distances, independent of cuFFT
+# and the device cell charts. The centered derivative omits the even Nyquist.
+function cloud(shape, x, n, dx)
+    r = abs.(mod.((0:(n-1)) .- x / dx .+ n / 2, n) .- n / 2)
+    shape isa CIC && return max.(0, 1 .- r)
+    return [d <= 0.5 ? 0.75 - d^2 : max(0, 1.5 - d)^2 / 2 for d in r]
+end
+function field(shape, x, w, n, dx)
+    density = 0.125 .- sum(cloud(shape, x[i], n, dx) .* (w[i] / dx) for i in eachindex(x))
+    electric = [
+        sum(density[j] * sinpi(2k * (i - j) / n) * dx / (π * k) for k = 1:div(n - 1, 2), j = 1:n) for i = 1:n
+    ]
+    return density, electric
+end
+
+@testset "Fourier electrostatics, $shape, proper motion $proper" for shape in (CIC(), TSC()),
+    proper in (false, true)
+
+    x, w = [3.99, 0.02, 2.2], [0.375, 0.25, 0.125]
+    v = ([0.4, -0.5, 0.1], [0.25, -0.25, 0.125], [0.125, 0.0, -0.125])
+    build() = model(
+        population([3.99, 0.02, 2.2], v; weight = w);
+        shape,
+        background_charge = 0.125,
+        relativistic_c = proper ? 1.0 : nothing,
+    )
+    st = build()
+    u = proper ? map(a -> a ./ sqrt.(1 .- sum(b -> b .^ 2, v)), v) : map(copy, v)
+    rho, E = field(shape, x, w, 8, 0.5)
+    kick!(u, x, E) = u[1] .-= (DT / 2) .* [sum(E .* cloud(shape, y, 8, 0.5)) for y in x]
+    physical(u) = proper ? map(a -> a ./ sqrt.(1 .+ sum(b -> b .^ 2, u)), u) : u
+    for step = 1:3
+        kick!(u, x, E)
+        x = mod.(x .+ DT .* physical(u)[1], 4.0)
+        rho, E = field(shape, x, w, 8, 0.5)
+        kick!(u, x, E)
+        step!(st)
+        a = snapshot(st)
+        @test only(a.species[1].x) ≈ x atol = 5e-14
+        for d = 1:3
+            @test a.species[1].v[d] ≈ physical(u)[d] atol = 5e-14
+            proper && @test a.proper[1][d] ≈ u[d] atol = 5e-14
+        end
+        @test a.fields.rho ≈ rho atol = 5e-14
+        @test a.fields.Ex ≈ E atol = 5e-14
+        d = diagnose(st)
+        @test d.projected_gauss_error <= 5e-14
+        @test d.integrated_grid_charge ≈ -0.25 atol = 5e-14
+        proper && @test d.total_energy == d.initial_energy + d.evolution_work
+    end
+    proper && shape isa TSC && replay(st, build)
+end
+
+@testset "Proper speed above c, physical speed below c" begin
+    st = model(population([0.25], (0.95, 0.125, 0.0); q = 0); relativistic_c = 1.0)
+    before = snapshot(st)
+    @test before.proper[1][1][1] > 1
+    step!(st)
+    a = snapshot(st)
+    @test a.proper == before.proper
+    @test a.species[1].x[1][1] ≈ 0.25 + DT * 0.95 atol = 1e-15
+    @test_throws ArgumentError model(population([0.25], (1.0, 0, 0)); relativistic_c = 1.0)
+end
+
+@testset "Philox velocity bath and signed exchange" begin
+    n = 2048
+    build() = model(
+        population(fill(0.5, n), (0, 0, 0); q = 0, m = 2, weight = 0.25);
+        velocity_bath = (frequency = 8, temperature = 3 / 8, seed = 7),
+    )
+    st = build()
+    step!(st)
+    variance = 3 / 16 * (1 - exp(-16DT))
+    a = snapshot(st)
+    for d = 1:3
+        v = a.species[1].v[d]
+        @test abs(sum(v) / n) < 5sqrt(variance / n)
+        @test sum(abs2, v) / n ≈ variance rtol = 5sqrt(2 / n)
+        @test a.bath_source.last_momentum[d] ≈ 0.5sum(v) atol = 1e-12
+    end
+    @test a.bath_source.last_work ≈ Float64(diagnose(st).kinetic_energy) atol = 1e-12
+    replay(st, build)
+    cold = model(
+        population([0.25, 0.25], (1, 2, -1); q = 0, weight = [1, 0]);
+        velocity_bath = (frequency = 8, temperature = 0, seed = 7),
+    )
+    step!(cold)
+    @test snapshot(cold).species[1].v[1] ≈ [exp(-8DT), 1] atol = 1e-15
+end
+
+const CELLS = 512
+function beams(speeds; q = 1 / 8, m = 1, weights = ones(length(speeds)))
+    x = repeat((1:CELLS) .- 0.5; inner = length(speeds))
+    return population(x, (repeat(speeds, CELLS), 0, 0); m, q, weight = repeat(weights, CELLS))
+end
+scatter(species, coulomb) = model(species; n = CELLS, L = Float64(CELLS), coulomb)
+const LAW = (gcoeff = 1.28, u_floor = 1 / 64, seed = 19)
+
+@testset "Cell pairs, sequential triplets and stochastic weights" begin
+    build() = scatter([beams([-1, 1]), beams([-1, 1, 0])], LAW)
+    st = build()
+    step!(st)
+    a, b = snapshot(st).species
+    # Relative speed 2 gives <tan²(θ/2)> = gcoeff * dt / 8.
+    cosines = .-a.v[1][1:2:end]
+    @test sum((1 .- cosines) ./ (1 .+ cosines)) / CELLS ≈ 0.01 rtol = 5sqrt(2 / CELLS)
+    for (ps, count) in ((a, 2), (b, 3))
+        for v in ps.v
+            @test maximum(abs, sum(reshape(v, count, :); dims = 1)) < 1e-14
+        end
+        square = sum(v -> v .^ 2, ps.v)
+        @test maximum(abs, sum(reshape(square, count, :); dims = 1) .- 2) < 1e-14
+    end
+    r = diagnose(st).coulomb_source
+    @test (r.pair_events, r.triplets) == (4CELLS, CELLS)
+    @test abs(r.last_exact_work) < 1e-12
+    @test maximum(abs, r.last_exact_momentum) < 1e-12
+    heavy = scatter([beams([-1, 1]; weights = [1, 4])], merge(LAW, (weight_policy = :stochastic,)))
+    step!(heavy)
+    recoils = count(!=(1), snapshot(heavy).species[1].v[1][2:2:end])
+    @test abs(recoils - CELLS / 4) <= 5sqrt(CELLS * 3 / 16)
+end
+
+@testset "Matched and cyclic cross collisions" for pairing in (:matched, :reuse)
+    cross = (species = (1, 2), gcoeff = 1.28, pairing = pairing)
+    build() =
+        scatter([beams([-1]), beams([1, 0]; q = -1 / 8, m = 3)], merge(LAW, (; gcoeff = 0, cross)))
+    st = build()
+    step!(st)
+    r = diagnose(st).coulomb_source
+    @test r.cross.pair_events == (pairing == :reuse ? 2 : 1) * CELLS
+    @test abs(r.last_exact_work) < 1e-12
+    @test maximum(abs, r.last_exact_momentum) < 1e-12
+    @test r.cross.transfer[1].last_momentum[1] > 0
+    if pairing == :reuse
+        # Replay the saved scatter, without requiring bitwise atomic sums
+        # for the next, spatially nonuniform deposition.
+        mktempdir() do dir
+            path = joinpath(dir, "raw")
+            save_checkpoint(path, st)
+            restored = build()
+            load_checkpoint!(restored, path)
+            @test isequal(snapshot(restored), snapshot(st))
+            bad = snapshot(st)
+            bad.coulomb_source.before[1][1][1] += 0.125
+            serialize(path, bad)
+            @test_throws ArgumentError load_checkpoint!(restored, path)
+            @test isequal(snapshot(restored), snapshot(st))
+        end
+    end
+end
+
+@testset "Stochastic cross collisions with unequal weights" begin
+    cross = (species = (1, 2), gcoeff = 1.28, pairing = :reuse)
+    st = scatter(
+        [beams([-1]; weights = [4]), beams([1]; q = -1 / 8, m = 3)],
+        merge(LAW, (; gcoeff = 0, cross, weight_policy = :stochastic)),
+    )
+    step!(st)
+    p, q = snapshot(st).species
+    @test abs(count(!=(-1), p.v[1]) - CELLS / 4) <= 5sqrt(3 * CELLS / 16)
+    @test count(!=(1), q.v[1]) == CELLS
+    @test diagnose(st).coulomb_source.cross.pair_events == CELLS
+end
+
+neutral_pair() = [population(Float64[], (0, 0, 0); q = q, m = m) for (q, m) in ((-1, 1), (1, 3))]
+
+@testset "Finite matched pairs at the closing boundary" begin
+    supply =
+        (rate = 32, capacity = 5, weight = 1 / 8, velocity = (0.25, 0.5, -0.25), seed = 11, tag = 2)
+    build() = model(neutral_pair(); pair_supply = supply, shape = TSC())
+    st = build()
+    step!(st)
+    replay(st, build)
+    step!(st)
+    a = snapshot(st)
+    @test (a.pair_source.born, a.pair_source.last_born) == (5, 1)
+    @test a.species[1].x == a.species[2].x
+    @test a.species[1].id == 1:2:9
+    @test a.species[2].id == 2:2:10
+    @test all(iszero, a.fields.Ex) && all(iszero, a.fields.rho)
+    r = diagnose(st).pair_source
+    @test r.remaining == 0
+    @test r.total_transfer.kinetic_energy == 5 * (1 / 8) * 4 * sum(abs2, supply.velocity) / 2
+    limited = model(neutral_pair(); pair_supply = merge(supply, (birth_limit = 1,)))
+    before = snapshot(limited)
+    @test_throws ArgumentError step!(limited)
+    @test isequal(snapshot(limited), before)
+end
+
+@testset "Photoionization recoil, inventory and latest endpoint" begin
+    source = (
+        hazard = 1024,
+        capacity = 11,
+        weight = 1 / 8,
+        seed = 5,
+        photon_energy = 1.25,
+        binding_energy = 1,
+    )
+    build() = model(neutral_pair(); photoionization = source)
+    st = build()
+    step!(st)
+    a = snapshot(st)
+    p, q = a.species
+    @test p.x == q.x
+    @test sort(vcat(p.id, q.id)) == 1:22
+    for d = 1:3
+        @test p.v[d] + 3q.v[d] ≈ zeros(11) atol = 1e-14
+    end
+    r = diagnose(st).photoionization
+    t = r.total_transfer
+    @test (r.born, r.remaining) == (11, 0)
+    @test t.photon_energy_absorbed == t.binding_energy + t.kinetic_energy + t.recoil_energy_rounding
+    @test t.kinetic_energy == diagnose(st).kinetic_energy
+    mktempdir() do dir
+        path = joinpath(dir, "archive")
+        archive_run(path, st; rng_seed = 5)
+        other = build()
+        load_archive!(other, path)
+        @test isequal(snapshot(other), a)
+        step!(other)
+        @test diagnose(other).photoionization.last_born == 0
+    end
+end

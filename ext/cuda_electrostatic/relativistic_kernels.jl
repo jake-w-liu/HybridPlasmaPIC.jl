@@ -84,8 +84,10 @@ end
         )
         return v, _ch_supported(v) && !_ch_zero(v)
     end
-    v = map(first, results)
-    return v, all(last, results) && _cesr_subluminal(v, c)
+    # Keep the tuple distinct from each scalar v local to the map above.
+    # Sharing that binding would capture a Core.Box in the CUDA kernel.
+    velocity = map(first, results)
+    return velocity, all(last, results) && _cesr_subluminal(velocity, c)
 end
 
 @inline function _cesr_kinetic(u, weight, mass, c)

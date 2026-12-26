@@ -498,3 +498,13 @@ raw and archive replay. Photoionization additionally needs qualification
 of the survival distribution, exact clock thresholds, the recoil and photon
 ledger, late failure before publication, and changed-count continuation.
 Both sources currently run on one CUDA device.
+
+## Physical test coverage
+
+The [hardware suite](../test/device/cuda_electrostatic.jl) passed 196
+assertions with scalar indexing disabled on an RTX PRO 4000 Blackwell
+with Julia 1.13.5 and each of CUDA.jl 6.4.1 and 6.6.0. It covers both
+particle shapes, proper velocities, the Fourier field, Philox bath,
+self and cross collisions including stochastic weights and repeat
+pairing, pair creation, recoil, refusal and restart. These small tests
+do not measure ensemble rates or scaling across devices.
