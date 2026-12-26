@@ -80,6 +80,11 @@ function _validate_collisional_checkpoint1(s, st::CollisionalHybridStepper{D,T})
             s.source_count == 0 ? iszero(s.source_time) && iszero(s.inner.last_dt) :
             isequal(s.inner.last_dt, st.dt) && st.dt <= s.source_time
         ) || throw(ArgumentError("collisional checkpoint has inconsistent timestep history"))
+        # Matching copies of a clock can still disagree with the number of
+        # accepted steps. Replay the same rounded additions as the field step.
+        _require_resolved_dt("fixed collisional checkpoint interval", s.inner.last_dt)
+        isequal(s.source_time, _fixed_step_replayed_time(st.dt, s.source_count)) ||
+            throw(ArgumentError("fixed collisional checkpoint clock differs from replay"))
     end
     length(s.inner.species) == length(st.identities) ||
         throw(ArgumentError("collisional checkpoint species count must match the destination"))
@@ -106,6 +111,12 @@ function _validate_collisional_checkpoint1(s, st::CollisionalHybridStepper{D,T})
     end
     isequal(s.fields.B, s.inner.B) && isequal(s.fields.E, s.inner.E) ||
         throw(ArgumentError("collisional checkpoint inner and public fields disagree"))
+    if haskey(s.inner, :friction)
+        # Both fields come from the same density. The wrapper would otherwise
+        # overwrite the validated friction density when restoring public fields.
+        isequal(s.fields.n, s.inner.friction_density) ||
+            throw(ArgumentError("collisional checkpoint friction and public density disagree"))
+    end
     if _evolves_pressure(st.model.closure)
         # The full-field restore follows the canonical inner restore. It must
         # not overwrite the pressure that the inner validator just admitted.
@@ -248,6 +259,9 @@ function _validate_checkpoint_state(s, st::CollisionalHybridStepper)
     end
     if s isa NamedTuple && any(k -> haskey(s, k), _COLLISIONAL_VARIABLE_FIELDS)
         throw(ArgumentError("fixed collisional hybrid state cannot carry variable interval fields"))
+    end
+    if s isa NamedTuple && any(k -> haskey(s, k), _COLLISIONAL_TWO_SIDED_FIELDS)
+        throw(ArgumentError("fixed collisional hybrid state cannot carry two-sided split fields"))
     end
     return _validate_collisional_checkpoint_base(s, st)
 end

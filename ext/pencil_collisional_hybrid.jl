@@ -71,6 +71,17 @@ function _pencil_chy_interval_history(
     closing, _ = HybridPlasmaPIC._validated_step_clock(opening, count - 1, interval)
     isequal(closing, time) && opening < closing ||
         throw(ArgumentError("distributed collisional hybrid interval differs from its clock"))
+    if count > 1
+        # The first addition to zero is exact. Each later rounding error
+        # is at most half the spacing at the latest opening. A finite
+        # closing time above it guarantees that nextfloat(opening) is finite.
+        Q = HybridPlasmaPIC._exact_rational
+        earlier = count - 1
+        before = Q(opening)
+        error = (earlier - 1) * (Q(nextfloat(opening)) - before) / 2
+        earlier * Q(2floatmin(T)) - error <= before <= earlier * Q(st.dt) + error ||
+            throw(ArgumentError("distributed hybrid collision opening is outside interval bounds"))
+    end
     return nothing
 end
 

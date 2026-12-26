@@ -95,6 +95,18 @@ with the original seeds, particles, intervals, reference, estimator and
 limits. Its one-sided control is unchanged. The `collision-order` group
 continues to test the original joined kick, including its failed fit.
 
+The [direct kick at `0d9e4e88`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884347585/job/160419659313)
+passed all ten hybrid checks. The uncertainties are standard errors.
+For unequal intervals only the two finest mean steps enter the order.
+
+| Intervals | Order | Relative error at mean step 1/4 |
+| --- | ---: | ---: |
+| Equal | 2.047 ± 0.017 | 0.646% ± 0.007% |
+| Unequal | 2.147 ± 0.013 | 0.936% ± 0.008% |
+
+Both errors meet the 1.5% limit. This comparison measures the serial
+wave. The distributed solver needs separate checks on its own layouts.
+
 ## Running
 
 The case is `default=false` and runs on all threads of Julia.

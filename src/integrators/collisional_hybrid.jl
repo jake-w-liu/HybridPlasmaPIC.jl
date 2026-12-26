@@ -571,6 +571,10 @@ function _validate_collisional_hybrid_work(st, receipts, count::Int)
     for work in receipts
         work isa _CollisionalHybridWork && all(value -> denominator(value) > 0, work) ||
             throw(ArgumentError("collisional hybrid work must hold two finite exact values"))
+        # Each term m*w*v^2/2 uses stored binary floats. Differences, sums
+        # over markers and reductions across ranks preserve this denominator form.
+        all(value -> ispow2(denominator(value)), work) ||
+            throw(ArgumentError("collisional hybrid work requires power-of-two denominators"))
     end
     initial, endpoint, cumulative = receipts
     if !_hybrid_two_sided(st.split) || count == 0 || !_collisional_active(st.coulomb_log)

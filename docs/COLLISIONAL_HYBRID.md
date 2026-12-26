@@ -14,7 +14,7 @@ st = CollisionalHybridStepper(inner, species;
     angle_law=:takizuka_abe,         # or :exact_mean
     electron_ion=nothing,            # or ElectronIonThermalExchange(...)
     variable_intervals=false,
-    split=:field_then_coulomb)       # or :coulomb_field_coulomb
+    split=:field_then_coulomb)       # or :coulomb_field_coulomb or :coulomb_boris_coulomb
 init!(st, species)
 step!(st, species, h; NB=1)
 ```
@@ -137,7 +137,8 @@ markers keep their carried bits.
 
 ### Direct Boris half kick
 
-`split=:coulomb_boris_coulomb` uses the same two scatters, force refresh
+`split=:coulomb_boris_coulomb` also requires `variable_intervals=true`
+and `electron_ion=nothing`. It uses the same two scatters, force refresh
 and endpoint predictor. The opening scatter leaves the velocities at
 `t^n`. Advance them by `K_{h/2}` before drifting for `h`. Even with a
 frozen magnetic field, the Boris rotation angle is twice the arctangent
@@ -148,8 +149,15 @@ With active logarithms, `collisional_hybrid_phase` records zero
 `backward_prime` and a `field_kick` of `h/2` on every step. The opening
 carried-work diagnostic evaluates the inverse map for comparison with
 the incoming velocities while leaving the synchronized velocities intact.
-If no collision changed any velocity, that work is zero. If all logarithms
-are zero, both policies reproduce the plain hybrid step and its phase.
+If no collision changes a velocity, that work is zero. Even when no pair
+can scatter, the direct opening keeps the synchronized velocities for its
+forward half kick. If all logarithms are zero, both policies reproduce the
+plain hybrid step and its phase.
+
+In the [seeded case 48 comparison](../validation/48_collision_split_order/README.md#results),
+the direct kick passed all ten checks. At mean step 1/4 its unequal-step
+error was 0.936%. The joined kick gave 2.050% against the same 1.5% limit.
+These measurements apply to the serial hybrid wave.
 
 ### Work and restart
 
@@ -167,7 +175,9 @@ and their cumulative sum since `init!`. Each receipt is the change of
 scattered integer-time velocities; the `carried` values use the stored
 velocities after the inverse map. With equal weights the synchronous values
 vanish to pair roundoff; the carried values differ by the work of the maps and of
-the change of E.
+the change of E. Products and sums of stored binary values give receipts
+whose denominators are powers of two. Restart checks that property, but
+the earlier particle velocities are unavailable for recomputing the work.
 
 No order is claimed. The variance of the scattering angle is proportional to
 `h/g^3`, so pairs with a small relative velocity `g` scatter by large angles in
@@ -233,8 +243,13 @@ resized. Invalid or incompatible payloads are rejected before publication.
 | 5 | `variable_intervals=true`, Lie split: the applicable 1–4 payload plus runs of equal intervals, the exact elapsed source time and the last interval receipt |
 | 6 | Two-sided splits add `split_policy` and work receipts. The original uses `:field_interval_two_sided_synchronized_v2` and the direct Boris split uses `:field_interval_synchronous_half_kick_v1`. Each reader requires its matching policy. |
 
-Schemas 5 and 6 cannot be loaded into a wrapper of the other split. Inner
-records carry the closure's policy tags: transport requires
+Fixed-step checkpoints must reproduce the field clock by adding the
+configured interval once per accepted step. They cannot contain a two-sided
+policy or work receipts. Schemas 5 and 6 require their matching split and
+replay the saved interval runs. When the inner record stores a density
+for ion friction, it must agree with the public density.
+
+Inner records carry the closure's policy tags. Transport requires
 `transport_policy_version=1` and its `Eforce`; conducting closures require
 `conduction_policy_version` 2 (`ConductingElectrons`), 3 (field-aligned),
 4 (flux-limited), 5 (field-aligned flux-limited) or 6 (field-aligned

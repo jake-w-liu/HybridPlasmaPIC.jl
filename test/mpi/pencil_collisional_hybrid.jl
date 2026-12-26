@@ -222,6 +222,40 @@ source(change, path...) = put(change, :collision_source, path...)
     check_manifest(started(), "fixed interval differs" => merged(; last_dt = 0.05))
 end
 
+@testset "The opening clock must fit the earlier variable intervals" begin
+    options = (; split = DIRECT, step_policy = :variable)
+    model = advance!(started(; options...))
+    # Both copies of the closing time still agree with the final addition.
+    # After just two steps the opening is exactly the first interval.
+    function opening(t)
+        return function (record)
+            time = t + record.last_dt
+            clocks = (source_time_before = t, source_time = time)
+            collision_source = merge(record.collision_source, clocks)
+            return merge(record, (; time, collision_source))
+        end
+    end
+    message = "opening is outside interval bounds"
+    check_manifest(
+        model,
+        message => opening(nextfloat(CAP)),
+        message => opening(floatmin()),
+        "power-of-two denominators" => source(big(1) // 3, :collision_work, 3, 2),
+        "integrator_policy does not match" =>
+            put(:synchronized_coulomb_halves_around_native_hybrid_v2, :integrator_policy),
+        "collision does not match" =>
+            put(:global_cell_coulomb_field_coulomb_synchronized_v2, :collision, :policy),
+    )
+    # Three additions of CAP round above the exact sum. Allow that rounding
+    # on a genuine fourth step, but reject an extra interval in both writers.
+    advance!(advance!(model))
+    @test Q(model.source_time_before) > 3 * Q(CAP)
+    check_publication(message, repartition_hybrid!, fresh(; options...), model) do damaged
+        damaged.source_time_before += CAP
+        damaged.inner.time[] = damaged.source_time = damaged.source_time_before + CAP
+    end
+end
+
 @testset "Every rank learns of an argument that one rank refuses" begin
     mine, positive = share(crowd()), "must be finite and positive"
     build(; options...) = colliding(mine; options...)

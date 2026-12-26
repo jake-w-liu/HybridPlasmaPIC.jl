@@ -139,8 +139,12 @@ intervals. For the two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)
 and Philox uses 8 (fixed) or 9 (variable). They bind the synchronized policy,
 both family words and global work. Restore binds the stream and seed.
 Restore verifies the represented opening-to-closing advance and checks the
-opening against the antenna history when one is present. It then publishes
-the saved state directly.
+opening against the antenna history when one is present. With variable
+intervals it also bounds the opening time using the number of earlier steps,
+the shortest resolved interval and the cap. The first addition to zero is
+exact. Each subsequent addition allows half a unit in the last place at
+the opening time for rounding. This checks the first interval exactly on
+step two. Earlier intervals are not stored individually.
 With `repartition = true`, build the destination with the same physical grid
 and source configuration; fields and markers are routed onto the new pencils
 before publication, and the seed, epoch and next source count keep the same
@@ -150,9 +154,10 @@ run into a new checkpoint directory.
 ## Tests
 
 `test/mpi/pencil_collisional_hybrid.jl` repeats complete runs of 4 ranks with the
-serial wrapper. The random numbers of the serial runs come from a second
-implementation of the documented streams. The runs cover the isothermal and the
-resistive transport closure, each shape, both splits, both seeded streams,
+serial wrapper. The serial tests implement the SHA stream independently.
+For Philox they supply the stage keys to the same generator as the solver.
+The runs cover the isothermal and the
+resistive transport closure, each shape, all three splits, both seeded streams,
 variable intervals and a restart on another process grid. Further tests check that
 the antenna acts before the ions collide, that the saved clock and work fit
 together, and that a refused call changes nothing on any rank.
@@ -225,7 +230,7 @@ reactions on ranks to P39.
 | G1 model | pass | The guides of the collisional [electrostatic](DISTRIBUTED_COLLISIONAL_ELECTROSTATIC.md), [electromagnetic](DISTRIBUTED_COLLISIONAL_EMPIC.md) and hybrid models and of the [open Hall model](DISTRIBUTED_MIXED_HALL_PIC.md) state their equations, time levels, random streams, ownership and limits. |
 | G2 architecture | pass | The collisional models share one owner of cells and random streams. The open Hall model uses the heat and boundary kernels of the serial one. All of them use the particle route and the checkpoints of the periodic solvers. |
 | G3 discriminators | pass | Seeded faults change one operation at a time. The tests noticed 50 of 60 in the collisional [particle models](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475114153), 31 of 40 in the collisional [hybrid](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475119492) and 48 of 60 in the [open Hall model](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51475125569). All others were read, and the real gaps now have tests. |
-| G4 independent result | pass | The tests repeat runs on 4 ranks with the serial models. The random numbers come from a second implementation of the documented streams. Charge, current, energy, collision work, wall contacts, births and heat agree, also while particles move between ranks. |
+| G4 independent result | pass | The tests repeat runs on 4 ranks with the serial models. The SHA stream has a separate implementation in the tests. The Philox comparison shares the generator. Charge, current, energy, collision work, wall contacts, births and heat agree, also while particles move between ranks. |
 | G5 failure | pass | An argument, a particle or a file that one rank refuses is reported by all ranks and changes no rank. Unsupported combinations are refused when the model is built. |
 | G6 persistence | pass | Restarts continue every model on the same and on other pencils, with its random numbers, collision work, reservoirs and baths. Damaged or inconsistent files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51498032466) passed at `ebe701de`. |

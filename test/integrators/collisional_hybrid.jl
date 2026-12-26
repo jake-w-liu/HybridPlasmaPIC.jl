@@ -146,6 +146,10 @@ const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
             @test maximum(abs, x - ps.x[1]) <= 256eps() * LINE.L[1]
         end
     end
+    check_damage(
+        (st, species),
+        "power-of-two denominators" => put(big(1) // 3, :cumulative_work, 1),
+    )
     refused = [
         "its declared schema and source split" =>
             put(:field_interval_two_sided_synchronized_v2, :source_interval_policy),
@@ -153,6 +157,38 @@ const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
         "differs from replay" => put(raise, :last_source_interval, :field_kick),
     ]
     check_restart(() -> start(:fixed; DIRECT...), advance!; refused)
+end
+
+@testset "A direct opening without partners keeps its forward rotation" begin
+    # One marker of each species in every cell, with only self collisions enabled.
+    # Opposite streams stay on the same NGP nodes, so the current and E vanish.
+    inner = model(:fixed)
+    foreach(fill!, inner.fields.B, (0, 0, 1))
+    speeds = (-0.25, 0.25)
+    ions = map(collect(speeds)) do speed
+        ps = ParticleSet{1,Float64}(LINE.n[1])
+        ps.x[1] .= (eachindex(ps.weight) .- 0.75) .* LINE.dx[1]
+        fill!(ps.v[1], speed)
+        ps
+    end
+    st, species = start(:fixed; inner, species = ions, DIRECT..., coulomb_log = [1 0; 0 1])
+    initial = next(st.rng)
+    # With q/m and Bz both one, a Boris half kick turns by -2 atan(h/4).
+    turn(h) = 2atan(h / 4)
+    previous = rotation = 0.0
+    for h in (CAP, CAP / 2)
+        advance!(st, species, h)
+        rotation += turn(previous) + turn(h)
+        for (ps, speed) in zip(species, speeds)
+            # At most three rotations plus the trigonometric evaluation.
+            v = complex.(ps.v[1], ps.v[2])
+            @test maximum(abs, v .- speed * cis(-rotation)) <= 64eps() * abs(speed)
+        end
+        work = H.collisional_hybrid_collision_work(st, species)
+        @test all(iszero, Base.tail(values(work)))
+        @test next(st.rng) == initial
+        previous = h
+    end
 end
 
 @testset "Without collisions the plain hybrid model remains" begin
@@ -163,6 +199,11 @@ end
         for _ = 1:2
             advance!(st, species)
             advance!(known, ions)
+            isempty(options) && continue
+            phase = H.collisional_hybrid_phase(st, species)
+            @test phase.field_kick == CAP
+            @test phase.backward_prime == (phase.step == 1 ? CAP / 2 : 0)
+            @test all(iszero, Base.tail(values(H.collisional_hybrid_collision_work(st, species))))
         end
         @test isempty(differences(contents(st.inner.fields, species), contents(known.fields, ions)))
         @test next(st.rng) == next(CASES.fixed[5].rng)
@@ -184,6 +225,24 @@ end
     foreach(b -> fill!(b, 0), st.inner.fields.B[1:2])
     failure = "relative velocity exceeds numeric range"
     check_rejected(() -> advance!(st, species), failure, st, species)
+
+    # The direct opening draws for the first pair before the last pair fails.
+    # Restore only the input changes, then retry against an uninterrupted run.
+    st, species = start(:fixed; DIRECT...)
+    protons = species[1]
+    original = deepcopy(protons)
+    fill!(protons.weight, 0)
+    protons.weight[1:4] .= 0.1
+    protons.x[1][1:2] .= LINE.dx[1] / 2
+    protons.x[1][3:4] .= LINE.L[1] - LINE.dx[1] / 2
+    protons.v[3][3:4] .= (0.6, -0.6) .* floatmax()
+    check_rejected(() -> advance!(st, species), failure, st, species)
+    copyto!(protons.weight, original.weight)
+    copyto!(protons.x[1], original.x[1])
+    copyto!(protons.v[3], original.v[3])
+    advance!(st, species)
+    expected = started(:fixed; DIRECT...)
+    @test isempty(differences(saved_state(st, species), saved_state(expected...)))
 
     st, species = started(:two_sided)
     foreach(ps -> fill!(ps.weight, 0), species)
@@ -216,6 +275,8 @@ end
         match("Coulomb logarithms") => put(raise, :coulomb_log),
         "source ledger must match" => put(raise, :source_count),
         "inconsistent timestep history" => put(x -> x / 2, :inner, :last_dt),
+        "fixed collisional checkpoint clock differs from replay" =>
+            s -> put(raise, :source_count)(put(raise, :inner, :step)(s)),
         "species count must match" => put(rows -> rows[1:1], :inner, :species),
         "counts, charges and masses must match" => put(raise, :inner, :species, 1, :m),
         "checkpoint fields must be finite" => put(n -> NaN .* n, :fields, :n),
@@ -224,6 +285,8 @@ end
         match("RNG algorithm") => put(MersenneTwister(1), :rng),
         "nonzero recurrence state" => put(Xoshiro(0, 0, 0, 0), :rng),
         "cannot carry variable interval fields" => also(; source_elapsed = 0),
+        "cannot carry two-sided split fields" => also(; split_policy = DIRECT.split),
+        "cannot carry two-sided split fields" => also(; last_initial_work = (Q(1), Q(1))),
         "cannot carry CGL schema fields" => also(; cgl_policy_version = 1),
         "cannot carry thermal schema fields" => also(; electron_ion = nothing),
     ]
@@ -232,6 +295,7 @@ end
         "invalid field inventory" => record -> Base.structdiff(record, (; split_policy = 0)),
         "its declared schema and source split" => put(5, :schema),
         "inner and public pressure disagree" => put(pe -> 2pe, :fields, :pe),
+        "friction and public density disagree" => put(n -> 2n, :fields, :n),
         "interval layout differs" => put([1.0], :source_runs),
         "interval run is invalid" => put(runs -> [runs; runs], :source_runs),
         "differs from replay" => put(raise, :source_elapsed),
