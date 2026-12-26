@@ -88,6 +88,22 @@ end
     @test isempty(differences(before, contents(model.density, model.momentum, model.fields)))
 end
 
+@testset "A stale longitudinal field cannot start a step" for clouds in (false, true)
+    model = start(; clouds)
+    # Changing one sign preserves field energy and total charge. The field
+    # jump at both neighboring nodes is incompatible with the stored density.
+    ex = model.fields.E[1]
+    i = argmax(abs.(ex))
+    @test abs(ex[i]) >= 1 / 4
+    ex[i] = -ex[i]
+    before = contents(H._checkpoint_state(model))
+    @test_throws "Gauss receipt differs" diagnose(model)
+    @test_throws "Gauss receipt differs" step!(model, DT)
+    @test isempty(differences(contents(H._checkpoint_state(model)), before))
+    init!(model)
+    @test step!(model, DT) === model
+end
+
 "Changes of a file that belong to the laws of a model."
 function damages(laws)
     rows = Pair[]

@@ -499,9 +499,9 @@ end
 @inline _cold_vector(a, i) = ntuple(c -> _exact_rational(a[c][i]), 3)
 @inline _cold_node_charge(model, density, q, i) =
     _exact_rational(model.ion_charge[i]) + q * _exact_rational(density[i])
-@inline function _electron_fluid_node_charge(model, density, q, i, dx, ion_charge)
-    local_charge = _cold_node_charge(model, density, q, i)
-    return ion_charge === nothing ? local_charge : local_charge + ion_charge[i] / dx
+@inline function _electron_fluid_integrated_charge(model, density, q, i, dx, ion_charge)
+    local_charge = dx * _cold_node_charge(model, density, q, i)
+    return ion_charge === nothing ? local_charge : local_charge + ion_charge[i]
 end
 @inline _cold_kinetic(p, n, mass) = sum(abs2, p) / (2mass * n)
 
@@ -518,29 +518,27 @@ end
 _cold_total_field(model, fields) =
     _field_energy_rational(fields.E, fields.B, _exact_rational(model.c)^2, model.g.dx)
 
-function _cold_total_charge(model, density, ion_charge = nothing)
-    q = _exact_rational(model.electron_charge)
-    base =
-        _exact_rational(only(model.g.dx)) *
-        sum(i -> _cold_node_charge(model, density, q, i), eachindex(density))
-    return ion_charge === nothing ? base : base + _yee_fluid_ion_total(ion_charge)
-end
-
 function _barotropic_total_internal(model, density)
     return _exact_rational(model.pressure_coefficient) *
            _exact_rational(only(model.g.dx)) *
            sum(n -> abs2(_exact_rational(n)), density)
 end
 
-function _cold_gauss_error(model, density, ex, ion_charge = nothing)
+function _cold_charge_balance(model, density, ex, ion_charge)
     q = _exact_rational(model.electron_charge)
     dx = _exact_rational(only(model.g.dx))
-    n = length(density)
-    return maximum(eachindex(density)) do i
-        left = _cold_previous(i, n)
-        divergence = (_exact_rational(ex[i]) - _exact_rational(ex[left])) / dx
-        abs(divergence - _electron_fluid_node_charge(model, density, q, i, dx, ion_charge))
+    # A field edit can preserve both field energy and total charge while
+    # breaking Gauss's law. Check both charge receipts in the same traversal.
+    charge = error = zero(_YeeColdElectronQ)
+    left = _exact_rational(last(ex))
+    for i in eachindex(density)
+        right = _exact_rational(ex[i])
+        local_charge = _electron_fluid_integrated_charge(model, density, q, i, dx, ion_charge)
+        charge += local_charge
+        error = max(error, abs(right - left - local_charge))
+        left = right
     end
+    return charge, error / dx
 end
 
 function _cold_history(model)
@@ -568,12 +566,14 @@ end
 function _cold_live_energies(model, history, ion_charge = nothing)
     kinetic = _cold_total_kinetic(model, model.density, model.momentum)
     field = _cold_total_field(model, model.fields)
-    charge = _cold_total_charge(model, model.density, ion_charge)
+    charge, gauss = _cold_charge_balance(model, model.density, model.fields.E[1], ion_charge)
     kinetic == history.initial_kinetic + history.cumulative.kinetic_change &&
         field == history.initial_field + history.cumulative.field_change &&
         charge == history.initial_charge + history.cumulative.charge_change || throw(
         ArgumentError("cold-electron state and work history differ; reinitialize edited data"),
     )
+    gauss == history.gauss_error ||
+        throw(ArgumentError("cold-electron Gauss receipt differs from the stored fields"))
     internal = _electron_fluid_live_internal(
         model,
         model.density,
@@ -594,7 +594,7 @@ function _electron_fluid_initial_history(model, candidate, ion_charge)
     z = zero(_YeeColdElectronQ)
     kinetic = _cold_total_kinetic(model, model.density, model.momentum)
     field = _cold_total_field(model, candidate)
-    gauss_error = _cold_gauss_error(model, model.density, candidate.E[1], ion_charge)
+    _, gauss_error = _cold_charge_balance(model, model.density, candidate.E[1], ion_charge)
     history_type = _electron_fluid_history_type(model)
     if history_type === _YeeColdElectronHistory
         work = _YeeColdElectronWork(ntuple(_ -> z, 8))
@@ -635,7 +635,7 @@ function _cold_initial_electric!(
     accumulated = zero(_YeeColdElectronQ)
     total = zero(_YeeColdElectronQ)
     for i in eachindex(primitive)
-        accumulated += dx * _electron_fluid_node_charge(model, density, q, i, dx, ion_charge)
+        accumulated += _electron_fluid_integrated_charge(model, density, q, i, dx, ion_charge)
         primitive[i] = accumulated
         total += accumulated
     end
@@ -1603,9 +1603,6 @@ function yee_cold_electron_diagnostics(model::YeeColdElectronFluid)
         ions = model._ions
         ion_charge = _yee_fluid_ion_charge!(ions, model.g)
         kinetic, field, charge, internal = _cold_live_energies(model, history, ion_charge)
-        _cold_gauss_error(model, model.density, model.fields.E[1], ion_charge) ==
-        history.gauss_error ||
-            throw(ArgumentError("cold-electron Gauss receipt differs from the stored fields"))
         result = (
             time = model.time[],
             step = model.step[],

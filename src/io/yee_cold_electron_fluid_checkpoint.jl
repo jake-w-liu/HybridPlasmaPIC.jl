@@ -265,8 +265,7 @@ function _cold_validate_history(saved, model, fields, ion_charge, internal)
 
     kinetic = _cold_total_kinetic(model, saved.density, saved.momentum)
     field = _cold_total_field(model, fields)
-    charge = _cold_total_charge(model, saved.density, ion_charge)
-    gauss = _cold_gauss_error(model, saved.density, fields.E[1], ion_charge)
+    charge, gauss = _cold_charge_balance(model, saved.density, fields.E[1], ion_charge)
     volume = only(model.g.n) * _exact_rational(only(model.g.dx))
     kinetic == history.initial_kinetic + history.cumulative.kinetic_change &&
         field == history.initial_field + history.cumulative.field_change &&

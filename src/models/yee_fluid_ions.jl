@@ -99,8 +99,6 @@ function _yee_fluid_ion_charge!(ions::_YeeFluidIons, g)
     return _pyee_charge!(ions.before, ions.species, g, ions.shape)
 end
 
-_yee_fluid_ion_total(::Nothing) = zero(_YeeColdElectronQ)
-_yee_fluid_ion_total(charge) = sum(charge; init = zero(_YeeColdElectronQ))
 _yee_fluid_ion_frequency(::Nothing, dx) = zero(_YeeColdElectronQ)
 function _yee_fluid_ion_frequency(species, dx)
     Q = _exact_rational
