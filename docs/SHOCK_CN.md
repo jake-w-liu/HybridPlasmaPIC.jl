@@ -47,10 +47,11 @@ Both derivatives share their wavenumbers and the code around the transforms.
 Results agree to FFT roundoff; bitwise equality is expected but not promised,
 because FFTW may choose different kernels for different buffers.
 
-The workspace is scratch, never checkpoint state, and holds no history between
-steps. One workspace serves one task at a time. `deepcopy` gives the copy its
-own spectrum and newly created plans, so neither copy depends on plans destroyed
-with the other.
+The workspace holds no checkpoint state or history between steps. One workspace
+serves one task at a time. Keep its arrays separate from one another and from
+the caller's shock and particles. The step checks the field, geometry, Fourier
+and solver dimensions and rejects shared storage before copying any state.
+`deepcopy` creates an independent spectrum and new plans for the copy.
 
 ## Regression coverage
 

@@ -444,9 +444,7 @@ function step_shock3d!(
     ws = cn_workspace === nothing ? ShockCNWorkspace(sh, ps) : cn_workspace
     ws isa ShockCNWorkspace{T} ||
         throw(ArgumentError("cn_workspace must have the same precision as the shock"))
-    size(ws.trial.n) == size(sh.n) ||
-        throw(DimensionMismatch("CN workspace grid dimensions differ"))
-    _validate_shock_cn_particles(ps)
+    _validate_shock_cn_workspace(sh, ps, ws)
     _copy_shock_cn_state!(ws.trial, sh)
     _copy_shock_cn_particles!(ws.particles, ps)
     _step_shock3d!(ws.trial, ws.particles, dtT, NB, ws, rtol, atol, maxiter)

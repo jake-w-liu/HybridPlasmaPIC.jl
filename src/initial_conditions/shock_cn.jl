@@ -83,9 +83,9 @@ physical state and mutable parameters are copied at each step. Particle count
 may change between calls. The workspace also holds one grid-sized complex
 spectrum with four in-place FFT plans, reused by every CN operator application;
 its multipliers are refreshed from `Ly`/`Lz` at each solve. `deepcopy` gives the
-copy its own spectrum and plans. Workspace contents are scratch, may change on
-failure, and are not checkpoint state. Use a separate workspace per concurrent
-task.
+copy its own spectrum and plans. Workspace arrays must be independent of the
+caller and of one another. They may change on failure and are not checkpoint
+state. Use a separate workspace per concurrent task.
 """
 struct ShockCNWorkspace{T<:Union{Float32,Float64},F<:_ShockCNFourier{T}}
     trial::PerpShock3D{T}
@@ -133,6 +133,36 @@ function _validate_shock_cn_particles(ps::ParticleSet{3,T}) where {T}
     _check_particle_storage_axes(ps)
     _particle_components_mightalias(ps, _particle_backing_mightalias) &&
         throw(ArgumentError("CN particle components must not share backing storage"))
+    return nothing
+end
+
+# The trial and the solver both write before acceptance. Check all storage before
+# even the first copy, including vectors that the particle push may shrink.
+function _validate_shock_cn_workspace(sh, ps, ws::ShockCNWorkspace)
+    _validate_shock_cn_particles(ps)
+    dims = (sh.nx, sh.ny, sh.nz)
+    cache, solver = ws.fourier, ws.solver
+    size(cache.spectrum) == dims && length(cache.ky) == sh.ny && length(cache.kz) == sh.nz ||
+        throw(DimensionMismatch("CN workspace grid dimensions differ"))
+    arrays = AbstractArray[cache.spectrum, cache.ky, cache.kz, ws.guess, ws.rhs, ws.residual]
+    for state in (sh, ws.trial)
+        fields, geometry = _shock_cn_arrays(state), _shock_cn_geometry(state)
+        all(a -> size(a) == dims, fields) &&
+            state.sbp.n == sh.nx &&
+            map(length, geometry) == (dims..., sh.nx) ||
+            throw(DimensionMismatch("CN workspace grid dimensions differ"))
+        append!(arrays, fields)
+        append!(arrays, geometry)
+    end
+    n = 3length(sh.n)
+    _validate_gmres_layout(solver, n; name = "CN GMRES")
+    all(a -> length(a) == n, (ws.guess, ws.rhs, ws.residual, _gmres_vectors(solver)...)) ||
+        throw(DimensionMismatch("CN solver vector lengths differ"))
+    append!(arrays, _gmres_arrays(solver))
+    append!(arrays, _particle_arrays(ps))
+    append!(arrays, _particle_arrays(ws.particles))
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("CN shock, particle and workspace arrays must be independent"))
     return nothing
 end
 

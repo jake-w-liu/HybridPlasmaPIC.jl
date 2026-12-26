@@ -91,12 +91,41 @@ end
     end
 end
 
+@testset "The CN trial cannot write through to the caller" begin
+    sh, ps = ready()
+    ws = ShockCNWorkspace(sh, ps)
+    # Each of these choices used to push or deposit on the caller before GMRES failed.
+    for (state, particles) in ((ws.trial, ps), (sh, ws.particles))
+        before = contents(state, particles)
+        @test_throws "arrays must be independent" implicit!(
+            state,
+            particles;
+            cn_workspace = ws,
+            cn_maxiter = 1,
+        )
+        @test isempty(differences(contents(state, particles), before))
+    end
+    # Sharing even a single array with otherwise independent scratch is unsafe.
+    before = contents(sh, ps)
+    ws.trial.mx = sh.B[1]
+    @test_throws "arrays must be independent" implicit!(sh, ps; cn_workspace = ws)
+    ws.trial.mx = similar(sh.n)
+    ws.particles.weight = ps.weight
+    @test_throws "arrays must be independent" implicit!(sh, ps; cn_workspace = ws)
+    @test isempty(differences(contents(sh, ps), before))
+end
+
 @testset "Invalid options and storage are rejected" begin
     sh, ps = ready(; count = 2)
     step(ps = ps; options...) = () -> implicit!(sh, ps; options...)
     explicit(; options...) = () -> step_shock3d!(sh, ps, 0.1; options...)
     small = shock(Float64, (3, 1, 1), LENGTHS)
     narrow = shock(Float32, (3, 5, 2), LENGTHS)
+    function damaged(change!)
+        ws = ShockCNWorkspace(sh, ps)
+        change!(ws)
+        return step(; cn_workspace = ws)
+    end
     shared = ions(Float64, LENGTHS, 2; seed = 1)
     shared = ParticleSet{3,Float64}(
         (shared.x[1], shared.x[1], shared.x[3]),
@@ -122,6 +151,12 @@ end
         "CN memory must be a positive integer" => () -> ShockCNWorkspace(sh, ps; memory = 0),
         "same precision as the shock" => step(; cn_workspace = ShockCNWorkspace(narrow)),
         "CN workspace grid dimensions differ" => step(; cn_workspace = ShockCNWorkspace(small)),
+        "CN workspace grid dimensions differ" => damaged(ws -> push!(ws.fourier.ky, 0)),
+        "CN workspace grid dimensions differ" => damaged(ws -> push!(ws.trial.x, 0)),
+        "CN GMRES workspace dimensions differ" => damaged(ws -> push!(ws.solver.c, 0)),
+        "CN solver vector lengths differ" => damaged(ws -> push!(ws.solver.V[1], 0)),
+        "CN solver vector lengths differ" => damaged(ws -> push!(ws.rhs, 0)),
+        "arrays must be independent" => damaged(ws -> ws.solver.V[1] = ws.guess),
         "CN requires ordinary CPU Vector particle storage" => step(viewed(ps)),
         "must not share backing storage" => step(shared),
     )
