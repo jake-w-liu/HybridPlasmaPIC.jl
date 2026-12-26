@@ -60,6 +60,10 @@ requires `η = ηH = de2 = 0` and `n ≥ nfloor`. Ohm products
 outside the normal range are recomputed exactly and rounded once. A field that
 underflows as a whole rejects on every rank, for any layout.
 
+Every rank supplies three output fields to `mixed_hall_rhs!`. The ranks check
+the output storage and agree on the same magnetic targets and penalty speeds
+before computing the rate. A rejected call leaves all three outputs unchanged.
+
 The report borrows derived fields from `work` until its next use and holds
 the global magnetic budget, computed from exact sums with the SBP x norm and
 outward face signs (low face `-x`, high face `+x`):
@@ -215,7 +219,9 @@ Face pressures and every stage pressure must be finite and positive. With
 At the x faces the outward normal flux uses the upwind pressure (configured
 inflow pressure or local pressure), giving enthalpy flux
 `γ pe_upwind n·ue / (γ - 1)` per face area. The step workspace takes
-`specular_faces = (low, high)` for faces that reflect every ion. There the
+`specular_faces = (low, high)` for faces that reflect every ion. Supply the
+same pair of Boolean values on all ranks at construction and use workspaces
+with that same policy throughout an advance. At a specular face the
 electrons cross only with the current, so `ue` is `-J * ninv` and the
 pressure is the local one. B and `pe` share the RK4 stages,
 publish together, and either may update in place.

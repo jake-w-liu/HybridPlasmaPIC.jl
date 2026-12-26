@@ -50,9 +50,11 @@ function HybridPlasmaPIC.distributed_mixed_hall_step_workspace(
     electron_thermal_bath = nothing,
     electron_conductivity = nothing,
     electron_temperature_relaxation = nothing,
-    specular_faces::NTuple{2,Bool} = (false, false),
+    specular_faces = (false, false),
 ) where {D,T}
     inflow, bath, conductivity, thermostat = _agree_configuration(op.comm, _MIXED_PENCIL_ADVANCE) do
+        specular_faces isa NTuple{2,Bool} ||
+            throw(ArgumentError("mixed Hall specular_faces must be a (low, high) Bool pair"))
         faces = _mixed_pencil_inflow_pressure(electron_inflow_pressure, T)
         bath = _mixed_pencil_bath_faces(electron_outward_heat_flux, electron_thermal_bath, T)
         faces !== nothing ||
@@ -190,6 +192,7 @@ function _mixed_pencil_advance_preflight(
             electron = (;
                 gamma = closure.γ,
                 inflow = thermal.faces,
+                walls = thermal.walls,
                 bath,
                 conductivity,
                 inplace = pressure_inplace,

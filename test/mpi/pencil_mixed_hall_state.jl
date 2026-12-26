@@ -54,6 +54,7 @@ store(sim) = in_directory(directory -> save_mpi_checkpoint(directory, sim))
     warm(message; options...) =
         at_fault(message, () -> divided(PLANE, WARM; faulty(values(options), (;))...))
     check_inputs(
+        refused("requires a HybridModel", COLD),
         refused("must be CIC(), TSC() or PCS()"; shape = NGP()),
         refused("without stored pressure requires", ideal(WARM)),
         refused("without stored pressure requires", ideal(IsothermalElectrons(0.3f0))),
@@ -87,6 +88,7 @@ end
     before = state(sim)
     move(message, dt) = at_fault(message, () -> advance!(sim, faulty(dt, 1 / 32)))
     check_inputs(
+        move("timestep must be real", "1"),
         move("originally finite and nonnegative", NaN),
         move("originally finite and nonnegative", -big"1e-400"),
         move("disappears in grid precision", big"1e-400"),
@@ -102,6 +104,13 @@ end
     )
     @test advance!(sim, 0) === sim
     @test isempty(differences(state(sim), before))
+
+    # Matching clocks alone cannot authorize different sequences of collectives.
+    single, controlled = plain(), plain(; max_levels = 1)
+    mixed = faulty(controlled, single)
+    initial = state(mixed)
+    @test_throws on_rank(1, "configuration differs") advance!(mixed)
+    @test isempty(differences(state(mixed), initial))
 
     # The user can change the arrays of the model, although they are meant to be read only.
     rush!((; species)) = foreach(v -> v[1] = floatmax(), species[1].v)

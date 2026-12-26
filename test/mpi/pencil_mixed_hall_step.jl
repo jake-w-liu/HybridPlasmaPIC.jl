@@ -173,6 +173,7 @@ end
     conductivity(κ) = (; electron_conductivity = κ)
     thermostat = (; electron_temperature_relaxation = (rate = 1, temperature = 1))
     check_inputs(
+        refused("specular_faces must be", (; specular_faces = (true, 0)); INFLOW...),
         refused("boundary heat requires electron inflow", flux((0.1, 0))),
         refused("conduction requires electron inflow", conductivity(0.1)),
         refused("thermostat requires electron inflow", thermostat),
@@ -221,6 +222,7 @@ end
     started(time) = thermal(source_time = faulty(time, 0))
     holding(energy) = thermal(bath_energy = faulty(energy, (nothing, 0.2)))
     unlimited = workspace(; INFLOW...)
+    reflecting = workspace(; INFLOW..., heat(1, 1)..., specular_faces = (true, false))
     wind = (fill_cells!(cell -> 1e300 * cell[1], flat(0)), flat(0), flat(0))
     check_inputs(
         at_fault("must belong to this operator", magnetic(work = faulty(foreign, cold))),
@@ -230,6 +232,7 @@ end
         at_fault("isothermal scratch", magnetic(work = faulty(warm, cold))),
         at_fault("EvolvingElectrons", thermal(physics = faulty(ideal(), ideal(WARM)))),
         at_fault("inflow pressures", thermal(work = faulty(cold, warm))),
+        at_fault("configuration differs", thermal(work = faulty(reflecting, warm))),
         at_fault("η=ηH=de2=0", magnetic(physics = faulty(ideal(; η = 0.1), ideal()))),
         at_fault("dt must be real", magnetic(dt = faulty("1", STEP))),
         at_fault("dt must be finite and positive", magnetic(dt = faulty(0, STEP))),

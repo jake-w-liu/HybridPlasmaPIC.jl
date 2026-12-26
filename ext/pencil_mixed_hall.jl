@@ -600,7 +600,7 @@ function HybridPlasmaPIC.mixed_hall_rhs!(
 end
 
 # Admit the operands of one Hall stage on every rank and return the density floor.
-# Without a rate output, `outputs` is `nothing`.
+# Only the internal electric solve can omit the rate outputs.
 function _mixed_pencil_hall_preflight(
     outputs,
     B,
@@ -609,8 +609,9 @@ function _mixed_pencil_hall_preflight(
     physics,
     op::DistributedMixedShockOperators{D,T},
     work,
-    pressure,
-    extra = (),
+    pressure;
+    sat = nothing,
+    electric_only = false,
 ) where {D,T}
     controls = _agree_configuration(op.comm, _MIXED_PENCIL_STAGE) do
         physics isa HybridPlasmaPIC.HybridModel ||
@@ -621,8 +622,7 @@ function _mixed_pencil_hall_preflight(
         for v in (B, ui)
             _require_mixed_components(v, 3, "distributed mixed vector")
         end
-        outputs === nothing ||
-            _require_mixed_components(outputs, 3, "distributed mixed rate output")
+        _require_mixed_components(outputs, electric_only ? 0 : 3, "distributed mixed rate output")
         all(HybridPlasmaPIC._particle_stored_zero, (physics.η, physics.ηH, physics.de2)) ||
             throw(ArgumentError("distributed mixed Hall requires original η=ηH=de2=0"))
         floor = HybridPlasmaPIC._require_finite_positive_real("nfloor", physics.nfloor, T)
@@ -644,9 +644,10 @@ function _mixed_pencil_hall_preflight(
             control = closure.γ
             inputs = (B..., n, ui..., pressure)
         end
+        extra = sat === nothing ? () : sat.assembled
         _mixed_pencil_preflight(
             op,
-            something(outputs, ()),
+            outputs,
             inputs;
             extra = (_mixed_pencil_hall_arrays(work)..., extra...),
         )
@@ -655,7 +656,8 @@ function _mixed_pencil_hall_preflight(
         pressure === nothing ||
             all(>(zero(T)), parent(pressure)) ||
             throw(ArgumentError("distributed mixed Hall stored pressure must be strictly positive"))
-        floor, pressure === nothing, control, length(extra)
+        penalty = sat === nothing ? nothing : (sat.targets, sat.speeds)
+        floor, pressure === nothing, control, penalty, electric_only
     end
     return controls[1]
 end
@@ -723,7 +725,8 @@ _mixed_pencil_stage_fields(work) =
 
 # Electric field alone, for particle kicks and stored output.
 function _mixed_pencil_hall_electric!(B, n, ui, physics, op, work; pressure)
-    floor = _mixed_pencil_hall_preflight(nothing, B, n, ui, physics, op, work, pressure)
+    floor =
+        _mixed_pencil_hall_preflight((), B, n, ui, physics, op, work, pressure; electric_only = true)
     _, _, failure = _mixed_pencil_ohm!(nothing, B, n, ui, physics, op, work, pressure, floor)
     _mixed_pencil_settle(failure, op, _MIXED_PENCIL_STAGE, "Ohm field assembly")
     return _mixed_pencil_stage_fields(work)

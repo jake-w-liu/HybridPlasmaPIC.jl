@@ -240,7 +240,7 @@ See `docs/DISTRIBUTED_MIXED_HALL_PIC.md`.
 """
 function HybridPlasmaPIC.distributed_mixed_hall_pic(
     op::DistributedMixedShockOperators{D,T},
-    physics::HybridPlasmaPIC.HybridModel,
+    physics,
     species,
     B;
     shape = HybridPlasmaPIC.CIC(),
@@ -276,6 +276,8 @@ function HybridPlasmaPIC.distributed_mixed_hall_pic(
 ) where {D,T}
     requested_settings = (rtol, atol, work_rtol, work_atol, state_rtol, state_atol)
     config = _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+        physics isa HybridPlasmaPIC.HybridModel ||
+            throw(ArgumentError("mixed Hall PIC requires a HybridModel"))
         _pencil_require_particle_shape(shape)
         closure = physics.closure
         if pressure === nothing
@@ -597,11 +599,12 @@ function _mixed_pencil_pic_receipt(local_transport, moved, previous, field, inje
     end
 end
 
-function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
+function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt)
     op, physics, work, old = sim.op, sim.physics, sim.work, sim.state[]
     T = typeof(old.time)
     h, time, step, floor, shape, source_time, bath_energy, walls =
         _agree_configuration(op.comm, _MIXED_PENCIL_PIC) do
+            dt isa Real || throw(ArgumentError("mixed Hall PIC timestep must be real"))
             isfinite(dt) && dt >= zero(dt) || throw(
                 ArgumentError("mixed Hall PIC timestep must be originally finite and nonnegative"),
             )
@@ -626,19 +629,26 @@ function HybridPlasmaPIC.step!(sim::_DistributedMixedHallPIC, dt::Real)
                 old.heat_phase === nothing ? nothing :
                 HybridPlasmaPIC._open_hall_finite_bath_energies(faces, old.heat_phase.cumulative)
             _mixed_pencil_admit_bath_energy(faces, energy)
-            if iszero(h)
-                return h,
-                old.time,
-                old.step,
+            time, step = if iszero(h)
+                old.time, old.step
+            else
+                HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
+                HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
+            end
+            # Agree before any rank enters reservoir planning, the heat bound or a retry loop.
+            return (
+                h,
+                time,
+                step,
                 floor,
                 sim.shape,
                 source_time,
                 energy,
-                sim.ion_boundary
-            end
-            HybridPlasmaPIC._require_resolved_dt("mixed Hall PIC", h)
-            time, step = HybridPlasmaPIC._validated_step_clock(old.time, old.step, h)
-            return h, time, step, floor, sim.shape, source_time, energy, sim.ion_boundary
+                sim.ion_boundary,
+                sim.controller,
+                work.thermal !== nothing,
+                sim.reservoir !== nothing,
+            )
         end
     iszero(h) && return sim
     reservoir = sim.reservoir

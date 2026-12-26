@@ -228,6 +228,7 @@ end
         at_fault("workspace must belong to this operator", rate(work = faulty(foreign, work))),
         at_fault("mixed vector must be a tuple", rate(flow = faulty(u[1:2], u))),
         at_fault("rate output must be a tuple", rate(out = faulty(out[1:2], out))),
+        at_fault("rate output must be a tuple", rate(out = faulty(nothing, out))),
         # The fields of an earlier report belong to the workspace.
         at_fault("roles must be independent", rate(out = faulty(work.rate, out))),
         at_fault("requires original η=ηH=de2=0", rate(physics = mine(electrons; η = 0.1))),
@@ -251,10 +252,13 @@ end
 
     targets, B = ((0.0, 0.0), (0.0, 0.0)), (blank, constant(1e100, op), rest[1])
     penalty(sat_speeds) = distributed_mixed_hall_sat_workspace(op; targets, sat_speeds)
+    left, right = penalty((1.0, 0.0)), penalty((0.0, 1.0))
     # The field and the penalty change the field at the first wall by -1e308 each.
     jet = fill_cells!(cell -> faulty(cell[1] == 1 ? 1e208 : 0.0, 0.0), distributed_field(op))
     check_inputs(
         at_fault("finite at grid precision", () -> penalty(faulty((1, 1), (1.0, 1.0)))),
+        at_fault("rate output must be a tuple", rate(work = left, out = faulty(nothing, out))),
+        at_fault("stage configuration differs", rate(work = faulty(left, right))),
         at_fault(
             "SAT rate exceeds grid range",
             rate(B = (blank, bad(1e100, op), rest[1]), work = penalty((1e250, 0.0))),

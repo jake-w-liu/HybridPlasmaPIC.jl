@@ -67,7 +67,10 @@ Keywords:
 - `rtol`, `atol`, `state_rtol`, `state_atol`, `work_rtol`, `work_atol`:
   projection controls.
 
-Each simulation owns its operator scratch exclusively.
+Each simulation owns its operator scratch exclusively. Pass the same simulation
+on every rank. Before a step, the ranks agree on the controller and on whether
+they will plan births and advance pressure. An invalid model, face pair or
+timestep on one rank rejects the collective call.
 
 ### Particle layer
 
