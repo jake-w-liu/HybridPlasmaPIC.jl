@@ -327,9 +327,10 @@ receipt as existing particles. Births record the sampled momentum and
 exits record the outgoing momentum.
 
 Caps apply to the planned births and to old count plus births, and the global
-draw total is checked before publication. A step with no births advances the
-clock and carry without drawing. Face receipts hold signed charge, mass,
-momentum and kinetic energy.
+draw total is checked before publication. The ranks agree on the source
+parameters, seed, profiles and limits as well as the reservation before
+sampling. A step with no births advances the clock and carry without drawing.
+Face receipts hold signed charge, mass, momentum and kinetic energy.
 
 ### Profiled face flux
 
@@ -421,6 +422,43 @@ and the manifest are checksummed, and the manifest is published only after
 all rank files close, so an earlier failure keeps the previous checkpoint. A
 failure while cleaning a superseded generation is reported after the new one
 is published. Files use trusted Julia `Serialization`.
+
+### Measuring growth and replay on one host
+
+Run [the reservoir benchmark](../benchmark/pencil_reservoir_growth.jl) with
+2, 4 or 8 MPI ranks. The optional batch size is a power of two at least as
+large as the rank count. It defaults to 256.
+
+```sh
+gh workflow run benchmarks.yml --ref main -f ranks=4 \
+    -f scripts='["pencil_reservoir_growth.jl"]'
+```
+
+Half the ranks start without ions. Stationary ions on the others deposit
+unit density across all nodes. In a unit box with zero field and cold
+electrons, a second species enters at unit normal speed with random
+tangential velocity. The first step injects one marker. The next seven
+alternate between 256 and 257 at the default size. Step four saves the
+half-marker carry. The script checks the IDs, distinct per-ID seeds,
+sampled ages and velocities, draw totals, mass and charge.
+
+The same-layout restart must reproduce the accepted state and all four
+remaining steps in row order, including signed zeros. A second run advances
+the saved state on half the ranks and returns to the original layout.
+The final fields, particles sorted by ID, clocks and receipts must agree
+numerically exactly for this free flight. Separate runs exhaust the draw
+budget on one rank and after the global sum. Both must leave the accepted
+state unchanged.
+
+Each step reports the slowest rank in milliseconds, maximum allocation in
+decimal kB and the stored particle bytes per rank. The first two steps
+include warm-up. For saves, restores and rejections the times are medians
+of three warmed trials and allocation is the smallest rank maximum.
+Migration and forwarding count logical particle bytes once per remote
+row, excluding fields, serialization and MPI overhead. Checkpoint size
+includes the manifest and all shards. Peak RSS includes compilation and
+benchmark checks. Check the job's script exit status and the final
+`verified_births` line. These measurements cover CPU ranks on one host.
 
 ## Scope
 
