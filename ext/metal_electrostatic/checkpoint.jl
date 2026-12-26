@@ -255,12 +255,11 @@ function _mes_host_state(s, st)
     end
     if coulomb_config !== nothing
         phase = source.phase
-        phase.pair_events <= active_rows && phase.total_pair_events <= active_rows * s.step ||
-            throw(
-                ArgumentError(
-                    "Metal electrostatic Coulomb checkpoint event count exceeds its population bound",
-                ),
-            )
+        _des_coulomb_events_fit(phase, active_rows, s.step) || throw(
+            ArgumentError(
+                "Metal electrostatic Coulomb checkpoint event count exceeds its population bound",
+            ),
+        )
         cross = _mes_coulomb_cross(coulomb_config)
         if cross !== nothing
             a, b = map(i -> s.species[i].weight, cross.species)
@@ -268,8 +267,7 @@ function _mes_host_state(s, st)
             (stochastic || iszero(cap) || first(a) == first(b)) || throw(
                 ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"),
             )
-            phase.cross.pair_events <= cap &&
-                phase.cross.total_pair_events <= Int128(cap) * s.step || throw(
+            _des_coulomb_events_fit(phase.cross, cap, s.step) || throw(
                 ArgumentError(
                     "Metal electrostatic cross Coulomb checkpoint count exceeds its population bound",
                 ),

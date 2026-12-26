@@ -146,13 +146,6 @@ function _ces_zero_coulomb(epoch::UInt64, cfg)
     return merge(phase, (cross = _ces_zero_cross_coulomb(epoch),))
 end
 
-function _ces_coulomb_transfer_valid(k)
-    return all(isfinite, (k.previous_work, k.last_work, k.total_work)) &&
-           all(isfinite, (k.previous_momentum..., k.last_momentum..., k.total_momentum...)) &&
-           isequal(k.previous_work + k.last_work, k.total_work) &&
-           isequal(map(+, k.previous_momentum, k.last_momentum), k.total_momentum)
-end
-
 function _ces_validate_coulomb(cfg, phase, step)
     if cfg === nothing
         phase === nothing || throw(ArgumentError("unexpected CUDA electrostatic Coulomb phase"))
@@ -163,12 +156,10 @@ function _ces_validate_coulomb(cfg, phase, step)
     (cross === nothing ? phase isa _CESCoulombPhase : phase isa _CESCoulombWithCrossPhase) ||
         throw(ArgumentError("CUDA electrostatic Coulomb phase layout differs"))
     k = phase.transfer
-    _ces_coulomb_transfer_valid(k) ||
+    _des_coulomb_transfer_valid(k, phase) ||
         throw(ArgumentError("CUDA electrostatic Coulomb energy or impulse ledger differs"))
     (; pair_events, triplets, total_pair_events, total_triplets) = phase
-    0 <= triplets <= div(pair_events, 3) &&
-        0 <= pair_events <= total_pair_events &&
-        0 <= triplets <= total_triplets <= div(total_pair_events, 3) ||
+    _des_coulomb_counts_valid(phase) ||
         throw(ArgumentError("CUDA electrostatic Coulomb pair counts differ"))
     if iszero(step) || all(_ch_zero, cfg.gcdt)
         iszero(total_pair_events) &&

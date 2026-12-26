@@ -53,15 +53,9 @@ _mes_zero_cross_coulomb(epoch::UInt64) =
     (pair_events = 0, total_pair_events = 0, transfer = ntuple(_ -> _mes_zero_bath(epoch), 2))
 
 function _mes_validate_cross_coulomb(phase, epoch, step)
-    all(k -> k.epoch == epoch && _mes_coulomb_transfer_valid(k), phase.transfer) &&
+    all(k -> k.epoch == epoch && _des_coulomb_transfer_valid(k, phase), phase.transfer) &&
         0 <= phase.pair_events <= phase.total_pair_events ||
         throw(ArgumentError("Metal electrostatic cross Coulomb ledger differs"))
-    if iszero(phase.pair_events)
-        all(
-            k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
-            phase.transfer,
-        ) || throw(ArgumentError("Metal electrostatic cross Coulomb transfer needs pair events"))
-    end
     if iszero(phase.total_pair_events)
         isequal(phase, _mes_zero_cross_coulomb(epoch)) ||
             throw(ArgumentError("Metal electrostatic cross Coulomb empty history must be zero"))

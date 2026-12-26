@@ -239,8 +239,7 @@ function _ces_host_state(s, st)
         end
     end
     if cfg !== nothing
-        source.phase.pair_events <= active_rows &&
-            source.phase.total_pair_events <= Int128(active_rows) * s.step ||
+        _des_coulomb_events_fit(source.phase, active_rows, s.step) ||
             throw(ArgumentError("CUDA electrostatic Coulomb checkpoint counts exceed its source"))
     end
     if cross !== nothing
@@ -249,8 +248,7 @@ function _ces_host_state(s, st)
         (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) || throw(
             ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"),
         )
-        source.phase.cross.pair_events <= cap &&
-            source.phase.cross.total_pair_events <= Int128(cap) * s.step || throw(
+        _des_coulomb_events_fit(source.phase.cross, cap, s.step) || throw(
             ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"),
         )
     end

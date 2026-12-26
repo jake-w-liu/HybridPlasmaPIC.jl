@@ -53,15 +53,9 @@ _ces_zero_cross_coulomb(epoch::UInt64) =
     (pair_events = 0, total_pair_events = 0, transfer = ntuple(_ -> _ces_zero_bath(epoch), 2))
 
 function _ces_validate_cross_coulomb(cross, epoch, step)
-    all(k -> k.epoch == epoch && _ces_coulomb_transfer_valid(k), cross.transfer) &&
+    all(k -> k.epoch == epoch && _des_coulomb_transfer_valid(k, cross), cross.transfer) &&
         0 <= cross.pair_events <= cross.total_pair_events ||
         throw(ArgumentError("CUDA electrostatic cross Coulomb ledger differs"))
-    if iszero(cross.pair_events)
-        all(
-            k -> isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)),
-            cross.transfer,
-        ) || throw(ArgumentError("CUDA electrostatic cross Coulomb transfer needs pair events"))
-    end
     if iszero(cross.total_pair_events)
         all(k -> isequal(k, _ces_zero_bath(epoch)), cross.transfer) ||
             throw(ArgumentError("CUDA electrostatic cross Coulomb empty history must be zero"))

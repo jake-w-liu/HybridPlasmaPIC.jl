@@ -1,4 +1,43 @@
-# Shared resident cross-cell policy, included in each device extension.
+# Shared resident cell policy, included in each device extension.
+
+# Replay can reconstruct only the last interval. Its events cannot also
+# account for a nonzero opening transfer or a triplet in a prior interval.
+function _des_coulomb_transfer_valid(k, phase)
+    if iszero(phase.pair_events)
+        isequal(k.last_work, 0.0) && isequal(k.last_momentum, (0.0, 0.0, 0.0)) || return false
+    end
+    if phase.pair_events == phase.total_pair_events
+        isequal(k.previous_work, 0.0) && isequal(k.previous_momentum, (0.0, 0.0, 0.0)) ||
+            return false
+    end
+    return all(isfinite, (k.previous_work, k.last_work, k.total_work)) &&
+           all(isfinite, (k.previous_momentum..., k.last_momentum..., k.total_momentum...)) &&
+           isequal(k.previous_work + k.last_work, k.total_work) &&
+           isequal(map(+, k.previous_momentum, k.last_momentum), k.total_momentum)
+end
+
+function _des_coulomb_counts_valid(phase)
+    (; pair_events, triplets, total_pair_events, total_triplets) = phase
+    return 0 <= pair_events <= total_pair_events &&
+           0 <= triplets <= total_triplets &&
+           triplets <= div(pair_events, 3) &&
+           total_triplets - triplets <= div(total_pair_events - pair_events, 3)
+end
+
+# The population sizes are fixed throughout the saved epoch. Separate
+# the latest interval from the earlier ones. Each ordinary self pair owns
+# two rows, and three events in a triplet share three rows. Cross stages
+# have their own per-interval event cap, including for cyclic reuse.
+function _des_coulomb_events_fit(phase, capacity, step)
+    last = Int128(phase.pair_events)
+    earlier = Int128(phase.total_pair_events) - last
+    if haskey(phase, :triplets)
+        last = 2 * last - 3 * Int128(phase.triplets)
+        earlier = 2 * earlier - 3 * Int128(phase.total_triplets - phase.triplets)
+    end
+    return last <= capacity && earlier <= Int128(capacity) * max(step - 1, 0)
+end
+
 _des_cross_reuse(::Nothing) = false
 _des_cross_reuse(cross) = get(cross, :pairing, :matched) === :reuse
 

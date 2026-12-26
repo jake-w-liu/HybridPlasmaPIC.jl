@@ -173,12 +173,10 @@ function _mes_validate_coulomb_phase(cfg, phase, step)
     (cross === nothing ? phase isa _MESCoulombPhase : phase isa _MESCoulombWithCrossPhase) ||
         throw(ArgumentError("Metal electrostatic Coulomb phase layout differs"))
     k = phase.transfer
-    _mes_coulomb_transfer_valid(k) ||
+    _des_coulomb_transfer_valid(k, phase) ||
         throw(ArgumentError("Metal electrostatic Coulomb transfer history differs"))
     (; pair_events, triplets, total_pair_events, total_triplets) = phase
-    0 <= triplets <= div(pair_events, 3) &&
-        0 <= pair_events <= total_pair_events &&
-        0 <= triplets <= total_triplets <= div(total_pair_events, 3) ||
+    _des_coulomb_counts_valid(phase) ||
         throw(ArgumentError("Metal electrostatic Coulomb event history differs"))
     if iszero(step) || all(_mes_zero, cfg.gcdt)
         isequal(k, _mes_zero_bath(k.epoch)) &&
@@ -194,13 +192,6 @@ function _mes_validate_coulomb_phase(cfg, phase, step)
     end
     cross === nothing || _mes_validate_cross_coulomb(phase.cross, k.epoch, step)
     return nothing
-end
-
-function _mes_coulomb_transfer_valid(k)
-    return all(isfinite, (k.previous_work, k.last_work, k.total_work)) &&
-           all(isfinite, (k.previous_momentum..., k.last_momentum..., k.total_momentum...)) &&
-           isequal(k.previous_work + k.last_work, k.total_work) &&
-           isequal(map(+, k.previous_momentum, k.last_momentum), k.total_momentum)
 end
 
 _mes_new_coulomb(::Nothing, counts, cells, phase = nothing) = nothing
