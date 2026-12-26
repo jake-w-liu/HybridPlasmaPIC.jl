@@ -188,7 +188,7 @@ function _my_flight!(cfg, step, pop, ps, i, factors, fields, current, surface, e
             )
             return false
         end
-        padded = ntuple(d -> d <= D ? point[d] : z, 3)
+        padded = ntuple(d -> d <= D ? contact[d] : z, 3)
         touching = _aep_touching_pec_faces(padded, lengths, cfg.periodic)
         v = _my_return(cfg, ps, i, step, pop, contacts, sides, touching, incoming)
         _my_event!(
