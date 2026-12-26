@@ -536,6 +536,70 @@ polarization + vacuum electric + `ΔV*A∥ᵀL⊥A∥/2`. `energy.last_total_cha
 `energy.cumulative_total_change` and `last_ampere.current_pairing_defect` expose
 the represented energy changes.
 
+### Finite-ring electromagnetic wave
+
+Run `julia --startup-file=no --threads=1 --project=. benchmark/slab_gyrokinetic_em_wave.jl`
+to compare the evolving marker and field solution with a scalar energy
+integral. This is a cold parallel wave of two equal-mass populations
+with opposite unit charges. It tests the discrete slab equations.
+
+Each species starts with one unit-weight marker per unit cell of a
+3 × 4 × 4 periodic mesh. The guide and masses are one, the permittivity
+is 1/2 and the permeability is 16. The physical Larmor radius is 1/4.
+Let `j,k` be zero-based y and z indices. Define the two harmonics
+
+```text
+S = (−1)^j sin(π k/2)
+C = (−1)^j cos(π k/2).
+```
+
+Each marker of charge `q` has axial position `k + q a S`, mechanical
+speed `q v S` and canonical speed `q u S`. The initial displacement
+`a₀ = 1/8` lies within a single quadratic TSC piece and the particles
+start at rest. The x rows are uniform and the y derivatives vanish by
+reflection symmetry. For four equally spaced ring points the transverse
+checkerboard transfer is `g = 1/2 − ρ²`. The zero-Larmor control uses
+`g = 1/2` with the same physical magnetic moments.
+
+Subtracting the two species' TSC weights cancels the quadratic part of
+the charge. Adding their current weights cancels the linear part. At
+each moving marker the central axial shape is `W = 3/4 − a²`. The two
+field equations then give
+
+```text
+rho_gc = −2 g a C
+phi    = −2 g a C / D         D = 4 χ + 6 ε = 11
+A∥     =  2 g W v S / L       L = 4 / permeability = 1/4.
+```
+
+The canonical velocity includes the gathered vector potential, so
+`u = M(a) v` with `M(a) = 1 + 2 g² W²/L`. Per unit volume, the sum
+of parallel kinetic and magnetic energy is `M(a) v²/2`. The sum of
+polarization and vacuum electric energy is `K a²/2` for `K = 2 g²/D`.
+Their conserved sum gives the first arrival at `a₀/2` directly.
+
+```text
+t = ∫₀^(π/3) sqrt(M(a₀ cos θ)/K) dθ
+v = −sqrt(K (a₀² − a²)/M(a)).
+```
+
+The [benchmark](../benchmark/slab_gyrokinetic_em_wave.jl) requires
+192-bit Simpson sums on 1024 and 2048 panels to agree within 10⁻¹³.
+It distinguishes the two ring laws, omission of the magnetic response
+and freezing the response at launch. At 8, 16 and 32 steps it compares
+displacement, both velocities and the vector potential. Success requires
+order 3.5–4.5 on both halvings, with final scaled error and maximum
+relative wave-energy drift below 10⁻⁷ at 32 steps.
+
+Independent checks cover every marker, both fields and all energy
+components at every accepted time. An occupied spatial and velocity
+cell has reference number `(1 − exp(−1))/2` for temperature 1/16,
+a parallel cut at zero and a normalized perpendicular energy cut at
+one. Its observed count determines the entropy independently. A fresh
+Julia process continues both checkpoint formats from the middle of the
+eight-step finite-ring run. This test leaves thermal dispersion, unequal
+mass ratios and turbulent transport open.
+
 ### Full-f electromagnetic free energy and collision work
 
 ```julia
