@@ -1,0 +1,48 @@
+[testset] depth=2 seconds=9.4 compile=9.2 name=One step on a uniform mesh solves the equations
+[testset] depth=2 seconds=1.9 compile=1.6 name=The mesh follows the markers without a change of the model
+[testset] depth=2 seconds=27.0 compile=3.8 name=A restart repeats the run, and a damaged checkpoint changes nothing
+[testset] depth=2 seconds=2.5 compile=0.1 name=A checkpoint between two steps holds the new mesh
+[testset] depth=2 seconds=1.1 compile=0.3 name=Initial remeshing contributes only mesh work
+[testset] depth=2 seconds=3.2 compile=0.4 name=The model names each unusable input and state
+[testset] depth=1 seconds=46.4 compile=15.7 name=models/adaptive_slab_gyrokinetic.jl
+[testset] depth=2 seconds=2.0 compile=2.0 name=Drifts and the push are rounded once from the exact expressions
+[testset] depth=1 seconds=4.7 compile=4.3 name=models/gyrokinetics.jl
+[testset] depth=2 seconds=5.8 compile=5.6 name=The exchange of perpendicular energies keeps momentum and energy
+[testset] depth=2 seconds=1.4 compile=0.3 name=The exchange of equal rings keeps momentum and energy
+[testset] depth=2 seconds=1.3 compile=0.2 name=The exchange of weighted rings keeps momentum and energy
+[testset] depth=2 seconds=1.5 compile=0.3 name=The exchange of coupled rings keeps momentum and energy
+[testset] depth=2 seconds=1.5 compile=0.0 name=The exchange of weighted coupled rings keeps momentum and energy
+[testset] depth=2 seconds=1.5 compile=0.1 name=The exchange of coupled rings across populations keeps momentum and energy
+[testset] depth=2 seconds=1.7 compile=0.5 name=The exchange of channels of coupled rings keeps momentum and energy
+[testset] depth=2 seconds=1.1 compile=0.6 name=The free energy follows the entropy with no collisions
+[testset] depth=2 seconds=1.0 compile=0.6 name=The parts of the collision laws and of the entropy are accurate
+[testset] depth=2 seconds=2.4 compile=0.6 name=The partners and the order of the pairs are random
+[testset] depth=1 seconds=22.2 compile=9.6 name=models/slab_gyrokinetic_em.jl
+[testset] depth=2 seconds=10.7 compile=4.2 name=Checkpoints continue exactly, and damaged ones change nothing
+[testset] depth=2 seconds=2.1 compile=2.0 name=The electromagnetic options name each unusable input
+[testset] depth=1 seconds=13.5 compile=6.8 name=models/slab_gyrokinetic_em_state.jl
+[testset] depth=2 seconds=4.8 compile=4.8 name=The pair rate resolves a fraction of one uniform interval
+[testset] depth=2 seconds=2.3 compile=0.5 name=Pairs share their energy as the microcanonical laws demand
+[testset] depth=2 seconds=3.1 compile=0.3 name=Narrow mirror shells follow the conditional velocity measure
+[testset] depth=2 seconds=2.2 compile=0.5 name=A restart repeats the random numbers of the collisions
+[testset] depth=1 seconds=17.2 compile=8.4 name=models/slab_gyrokinetic_pairs.jl
+[testset] depth=2 seconds=1.9 compile=1.8 name=One step solves the equations with adiabatic electrons
+[testset] depth=2 seconds=1.2 compile=0.1 name=One step solves the equations with a sheared guide
+[testset] depth=1 seconds=7.1 compile=3.5 name=models/slab_gyrokinetic_pic.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=The constructors name each unusable input
+[testset] depth=2 seconds=1.0 compile=0.2 name=Finite edits cannot replace a synchronized slab boundary
+[testset] depth=2 seconds=2.4 compile=0.7 name=A restart repeats the run, and a damaged checkpoint changes nothing
+[testset] depth=2 seconds=2.7 compile=0.4 name=The other field models restart exactly and refuse damaged checkpoints
+[testset] depth=2 seconds=3.1 compile=3.0 name=A checkpoint belongs to one set of parameters
+[testset] depth=1 seconds=13.3 compile=6.8 name=models/slab_gyrokinetic_pic_state.jl
+[testset] depth=2 seconds=1.0 compile=0.9 name=The bath relaxes the weights, and the field follows them
+[testset] depth=2 seconds=1.0 compile=0.8 name=A row relaxes across tiny exponentials, completely or not at all
+[testset] depth=2 seconds=1.9 compile=0.3 name=A restart repeats the bath, and a damaged checkpoint changes nothing
+[testset] depth=1 seconds=4.6 compile=2.6 name=models/slab_gyrokinetic_weights.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=The field and the drifts follow the guiding-center equations
+[testset] depth=2 seconds=1.1 compile=0.8 name=The exact orbit clock is a sum of stored timesteps
+[testset] depth=2 seconds=1.4 compile=0.4 name=A restart repeats the orbits
+[testset] depth=1 seconds=6.9 compile=4.8 name=models/toroidal_guiding_centre.jl
+[testset] depth=0 seconds=136.1 compile=62.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5062   5062  2m16.1s

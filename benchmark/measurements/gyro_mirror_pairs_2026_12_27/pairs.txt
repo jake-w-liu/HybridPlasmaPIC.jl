@@ -1,0 +1,10 @@
+[testset] depth=2 seconds=11.2 compile=11.2 name=The pair rate resolves a fraction of one uniform interval
+[testset] depth=2 seconds=1.0 compile=1.0 name=A step at rest keeps the invariants of pitch diffusion
+[testset] depth=2 seconds=1.9 compile=0.4 name=Pairs share their energy as the microcanonical laws demand
+[testset] depth=2 seconds=2.8 compile=0.3 name=Narrow mirror shells follow the conditional velocity measure
+[testset] depth=2 seconds=2.8 compile=2.5 name=A restart repeats both thermal collisions on a narrow shell
+[testset] depth=2 seconds=1.8 compile=0.5 name=A restart repeats the random numbers of the collisions
+[testset] depth=1 seconds=25.0 compile=17.5 name=models/slab_gyrokinetic_pairs.jl
+[testset] depth=0 seconds=25.2 compile=17.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  458    458  25.2s

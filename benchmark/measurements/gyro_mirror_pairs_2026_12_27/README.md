@@ -141,3 +141,14 @@ state. It is always false in rejection mode, which never advances.
 The comparison excludes the new configuration key
 `next_pair_proposal`. The old reader refuses this key and current
 files set it to `:bounded_shell_v1`.
+
+## Replay dispatch
+
+The [hosted static analysis](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51999467269/job/160776508415)
+at `4ac99c12` considered pitch diffusion at the electromagnetic
+pair-only entry point. The replay method now requires the same pair
+model and precision as the owning slab. The [Julia 1.13.5 JET run](jet.txt)
+on `dbd33219` with this correction reported zero package errors
+and 82 external reports. All [458 pair checks](pairs.txt) passed
+with bounds checking. A broader [5,062-assertion run](slab.txt)
+at `6db66502` preceded the signature change.

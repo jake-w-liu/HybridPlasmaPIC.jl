@@ -776,7 +776,7 @@ end
 
 function _sg_em_pair_replay!(
     st::SlabGyrokineticPIC{T},
-    pair,
+    pair::_SlabPairRelaxation{T},
     @nospecialize(s),
     populations,
 ) where {T}
