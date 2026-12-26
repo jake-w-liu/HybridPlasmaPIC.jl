@@ -351,6 +351,18 @@ end
     st.fields.Jraw[1][1] = 0
     @test step!(st, species, 0.0) === st
 
+    # Positive mass and weight do not make a neutral marker a current
+    # source. Its ballistic motion can coexist with a propagating wave.
+    function neutral()
+        species = [ParticleSet{2,Float64}(1; q = 0, m = 1)]
+        foreach(x -> fill!(x, 0.25), species[1].x)
+        species[1].v[1][1] = 1 / 2
+        st = ImplicitEMPICStepper(FourierGrid(CELLS, LENGTHS), CIC(), species; c = C)
+        copyto!(st.fields.E[3], ELECTRIC[3])
+        return init!(st, species), species
+    end
+    check_restart(neutral, (st, species) -> step!(st, species, STEP); refused = spurious)
+
     # With no fields or particles only the initial and final residuals are evaluated.
     empty = (; numbers = [0, 0, 0], electric = 0, magnetic = 0, max_newton = 0)
     stationary() = plasma(; empty...)
@@ -446,6 +458,32 @@ end
     @test validate() === nothing
     saved.fields.J[1][1] += 0.02 * unit
     check_inputs("constraint_tolerance" => validate)
+    # A live call must still check continuity before advancing past the
+    # interval, including when the endpoint charge has not changed.
+    st.fields.J[1][1] += 0.99 * unit
+    @test step!(st, species, 0.0) === st
+    st.fields.J[1][1] += 0.02 * unit
+    damaged = contents(st.fields, species, st.time[], st.step[], st.last_report)
+    @test_throws "constraint_tolerance" diagnose()
+    @test_throws "constraint_tolerance" step!(st, species, 0.0)
+    @test_throws "constraint_tolerance" step!(st, species, STEP)
+    @test contents(st.fields, species, st.time[], st.step[], st.last_report) == damaged
+
+    # A saved density halfway between vacuum and div E differs by just
+    # 0.75 tolerance units from each. The actual Gauss error is 1.5.
+    empty = (; numbers = [0, 0, 0], electric = 0, magnetic = 0)
+    vacuum, particles = plasma(; empty..., constraint_rtol = 1e-3)
+    record = H._checkpoint_state(vacuum, particles)
+    k = 2pi / LENGTHS[1]
+    for i = 1:CELLS[1]
+        angle = 2pi * (i - 1) / CELLS[1]
+        record.fields.E[1][i, :] .= 1.5e-3 * sin(angle) / k
+        record.fields.rho_n[i, :] .= 0.75e-3 * cos(angle)
+    end
+    copyto!(record.fields.rho_np1, record.fields.rho_n)
+    @test_throws "constraint_tolerance" H._validate_checkpoint_state(record, vacuum)
+    record.fields.E[1] ./= 2
+    @test H._validate_checkpoint_state(record, vacuum) === nothing
 end
 
 @testset "Invalid arguments and damaged models are refused" begin

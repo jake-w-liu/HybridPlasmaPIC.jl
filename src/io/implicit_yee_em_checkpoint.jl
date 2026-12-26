@@ -150,6 +150,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     )
     if s.step > 0
         report = _pyee_common_report(s.last_report)
+        _pyee_check_static_sources(populations, s.charge_n, s.charge_np1, s.current, report)
         wall = _pyee_wall_ledger(orbit)
         if wall !== nothing
             _pyee_specular_momentum_matches(

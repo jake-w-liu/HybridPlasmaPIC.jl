@@ -153,7 +153,11 @@ A fresh residual, the continuity, Gauss and magnetic-divergence gates and
 the exact rational work and momentum reductions precede publication.
 The report separates particle, interpolation, current-correction and
 field work. A smaller solver tolerance need not remove correction work.
-The zero-duration call validates without advancing the clock. A recoverable
+The zero-duration call validates without advancing the clock. If no rank
+owns a mobile marker with both nonzero weight and nonzero charge, each
+pencil must have unchanged charge and zero raw and corrected current.
+The decision uses the separate charge and weight factors, even when their
+product would underflow. A recoverable
 rank-local failure leaves all ranks at the last published boundary.
 Process loss, fatal resource failures and MPI transport errors are outside
 that guarantee.

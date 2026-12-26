@@ -526,26 +526,31 @@ function _implicit_em_phase(
     end
     return nothing
 end
-# An empty mobile population or a set of zero-weight tracers cannot
-# contribute to current or work. Nonuniform fixed charges and a propagating
-# electromagnetic field are both possible in this case.
-function _implicit_em_no_mobile_weight(st, species)
+# A marker must be mobile, charged and have weight to contribute current.
+# Check the original factors separately so their product cannot underflow.
+function _implicit_em_no_mobile_charge(species, mobile = nothing)
     for (s, ps) in enumerate(species)
-        st.work.mobile[s] && any(!iszero, ps.weight) && return false
+        mobile === nothing || mobile[s] || continue
+        !iszero(ps.q) && any(!iszero, ps.weight) && return false
     end
     return true
 end
+function _implicit_em_static_sources(opening, closing, current, report)
+    return parent(opening) == parent(closing) &&
+           all(a -> all(iszero, parent(a)), current) &&
+           iszero(report.particle_work) &&
+           iszero(report.current_work)
+end
 function _implicit_em_static_history(st, fields, report)
     consistent =
-        parent(fields.rho_n) == parent(fields.rho_np1) &&
-        all(a -> all(iszero, parent(a)), (fields.J..., fields.Jraw...)) &&
+        _implicit_em_static_sources(fields.rho_n, fields.rho_np1, fields.J, report) &&
+        all(a -> all(iszero, parent(a)), fields.Jraw) &&
         iszero(report.delta_kinetic) &&
-        iszero(report.particle_work) &&
         iszero(report.raw_work) &&
-        iszero(report.current_work) &&
         all(iszero, report.momentum_change)
-    _implicit_pic_all(st, consistent) ||
-        throw(ArgumentError("implicit EM has source changes without mobile weight"))
+    _implicit_pic_all(st, consistent) || throw(
+        ArgumentError("implicit EM has source changes without mobile weight of charged particles"),
+    )
     return nothing
 end
 function _implicit_em_boundary(st::_AbstractImplicitEM)
@@ -559,7 +564,7 @@ function _implicit_em_boundary(st::_AbstractImplicitEM)
             isequal(fields.rho_n, fields.rho_np1) || throw(
             ArgumentError("unstepped implicit EM requires zero current and equal charge snapshots"),
         )
-    elseif st isa ImplicitEMPICStepper && _implicit_em_no_mobile_weight(st, st.owners)
+    elseif st isa ImplicitEMPICStepper && _implicit_em_no_mobile_charge(st.owners, st.work.mobile)
         # Distributed models make this decision collectively in _implicit_ready!.
         _implicit_em_static_history(st, fields, st.last_report)
     end

@@ -77,6 +77,38 @@ space(; options...) = plasma(
     options...,
 )
 
+@testset "Vacuum and tracers cannot carry a transverse current" begin
+    function source_free(empty)
+        grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))
+        species = ParticleSet{1,Float64}[]
+        if !empty
+            for (q, weight) in ((0, 1), (1, 0))
+                ps = ParticleSet{1,Float64}(1; q, m = 1)
+                ps.x[1][1] = 0
+                ps.weight[1] = weight
+                ps.v[1][1] = 1 / 2
+                push!(species, ps)
+            end
+        end
+        st = ImplicitYeeEMPICStepper(grid, species; shape = cloud(0.5))
+        st.fields.E[2][1] = 1 / 4
+        return init!(st, species), species
+    end
+    message = "without mobile charge"
+    # Jy is divergence free on a line and so escapes the continuity test.
+    refused = [message => s -> (s.current[2][1] = 1; s)]
+    check_restart(() -> source_free(true), advance!; refused)
+    st, species = source_free(false)
+    advance!(st, species)
+    @test all(iszero, st.J) && species[1].x[1][1] == STEP / 2
+    st.J[2][1] = 1
+    @test_throws message implicit_yee_em_diagnostics(st)
+    @test_throws message step!(st, species, 0.0)
+    @test_throws message advance!(st, species)
+    st.J[2][1] = 0
+    @test advance!(st, species) === st
+end
+
 @testset "Straight orbits on a line solve the midpoint equations" begin
     st, species = line(; nonlinear_rtol = 1e-12)
     check_step(st, species, STEP)

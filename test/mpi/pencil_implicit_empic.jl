@@ -59,6 +59,19 @@ end
     @test_throws "without mobile weight" implicit_em_diagnostics(model)
     RANK == 1 && (raw[1] = 0)
     @test step!(model, empty, 0) === model
+
+    # The sole weighted marker lives on another rank. Its charge is
+    # zero, so a current cannot come from it on either pencil.
+    neutral = [ParticleSet{3,Float64}(Int(RANK == 0); q = 0, m = 1)]
+    foreach(x -> fill!(x, 0.0), neutral[1].x)
+    fill!(neutral[1].v[1], 1 / 4)
+    probe = distributed_implicit_empic(grid, neutral; OPTIONS...)
+    init!(probe, neutral)
+    step!(probe, neutral, h)
+    RANK == 1 && fill!(parent(probe.fields.J[2]), 1.0)
+    @test_throws "without mobile weight" step!(probe, neutral, 0)
+    RANK == 1 && fill!(parent(probe.fields.J[2]), 0.0)
+    @test step!(probe, neutral, 0) === probe
 end
 
 # One pair per cell. Each species has density 2. The mobile species has
@@ -232,7 +245,7 @@ end
         prior = state(model)
         # Change a report in the checksummed manifest, keeping its bytes and
         # checksum consistent. The independent work and counter gates still act.
-        intact = read(path)
+        intact = RANK == 0 ? read(path) : nothing
         if RANK == 0
             change_manifest(path) do record
                 report = merge(record.last_report, (; linear_iterations = 0))

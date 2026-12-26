@@ -1053,6 +1053,7 @@ function _pyee_boundary(st)
             throw(ArgumentError("unstepped compatible Yee requires zero current/equal charges"))
     else
         report = _pyee_common_report(st.last_report)
+        _pyee_check_static_sources(st.owners, st.charge_n, st.charge_np1, st.J, report)
         wall = _pyee_wall_ledger(orbit)
         if wall !== nothing
             _pyee_specular_momentum_matches(

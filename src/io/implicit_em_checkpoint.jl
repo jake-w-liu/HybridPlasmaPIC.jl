@@ -23,10 +23,8 @@ function _implicit_em_checkpoint_physical!(
     fields,
     species,
     step,
-    h,
     report,
 ) where {D,T}
-    Q, w = _exact_rational, st.work
     all(a -> all(isfinite, a), _implicit_em_field_arrays(fields)) ||
         throw(ArgumentError("implicit EM checkpoint fields must be finite"))
     if step == 0
@@ -36,33 +34,10 @@ function _implicit_em_checkpoint_physical!(
                 "unstepped implicit EM checkpoint requires zero current and equal charges",
             ),
         )
-    elseif _implicit_em_no_mobile_weight(st, species)
+    elseif _implicit_em_no_mobile_charge(species, st.work.mobile)
         _implicit_em_static_history(st, fields, report)
     end
-    charge_floor = _implicit_em_set_constraint_scales!(st, fields, species)
-    _implicit_em_charge!(w.midpoint.rho_n, st, species)
-    mismatch = _exact_max_difference(w.midpoint.rho_n, fields.rho_np1)
-    tolerance = Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2])
-    mismatch / w.charge_scale <= tolerance ||
-        throw(ArgumentError("implicit EM checkpoint endpoint charge differs from its particles"))
-    _implicit_em_constraint_values(st, fields, fields.rho_n, zero(T); continuity = false)
-    if step > 0
-        # The particle charge floor is unchanged over the interval. A higher
-        # scale S must equal max|div E_n|. The opening Gauss gate then gives
-        # S <= max|rho_n| + tolerance*S, even though E_n is no longer stored.
-        charge, magnetic = report.constraint_scales
-        charge >= charge_floor && (
-            charge == charge_floor ||
-            (1 - tolerance) * charge <= maximum(x -> abs(Q(x)), fields.rho_n)
-        ) || throw(ArgumentError("implicit EM checkpoint opening charge scale differs"))
-        # The solver stores max(1, max|B_n|), which determines the opening
-        # divergence scale exactly unless the field maximum was below one.
-        limit = max(one(magnetic), Q(report.scales[3]) / minimum(Q, st.g.dx))
-        1 <= magnetic <= limit && (report.scales[3] == 1 || magnetic == limit) ||
-            throw(ArgumentError("implicit EM checkpoint opening magnetic scale differs"))
-        w.charge_scale, w.divergence_scale = charge, magnetic
-        _implicit_em_constraint_values(st, fields, fields.rho_n, h)
-    end
+    _implicit_em_boundary_constraints!(st, fields, species, report; checkpoint = true)
     return nothing
 end
 _implicit_em_checkpoint_schema(st) = all(st.work.mobile) ? 1 : 2
@@ -116,7 +91,7 @@ function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D
     end
     fields = _ImplicitEMFields(st.g)
     _restore_checkpoint_fields!(_implicit_em_field_state(fields), s.fields)
-    _implicit_em_checkpoint_physical!(st, fields, populations, s.step, s.last_dt, s.last_report)
+    _implicit_em_checkpoint_physical!(st, fields, populations, s.step, s.last_report)
     return populations, fields
 end
 function _validate_checkpoint_state(s, st::ImplicitEMPICStepper)

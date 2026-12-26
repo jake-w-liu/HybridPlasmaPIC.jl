@@ -47,26 +47,21 @@ function _implicit_em_validate_report(st::_AbstractImplicitEM{D,T}, r, time, ste
         throw(ArgumentError("implicit EM complete signed work ledger is inconsistent"))
     return nothing
 end
+# Use the divergence just computed for these fields, before reusing the
+# FFT scratch for any subsequent trial.
 function _implicit_em_set_constraint_scales!(st::ImplicitEMPICStepper, fields, species)
     w, Q = st.work, _exact_rational
-    divergence!(w.divergence[1], fields.E, st.g)
-    all(isfinite, w.divergence[1]) || throw(_ImplicitEMTrialError(:constraint_range))
     charges = _pic_collection_charges(st.g, zero(st.c), species)
     volume = prod(Q, st.g.dx)
     charge_floor = max(one(Rational{BigInt}), charges.scale / volume)
-    w.charge_scale = max(charge_floor, maximum(x -> abs(Q(x)), w.divergence[1]))
-    magnetic = maximum(a -> maximum(x -> abs(Q(x)), a), fields.B)
+    w.charge_scale = max(charge_floor, Q(maximum(abs, w.divergence[1])))
+    magnetic = Q(maximum(a -> maximum(abs, a), fields.B))
     w.divergence_scale = max(one(Rational{BigInt}), magnetic / minimum(Q, st.g.dx))
     return charge_floor
 end
-function _implicit_em_constraint_values(
-    st::ImplicitEMPICStepper{D,T},
-    fields,
-    rho0,
-    h;
-    continuity::Bool = true,
-) where {D,T}
+function _implicit_em_field_defects!(st::ImplicitEMPICStepper, fields, h)
     w = st.work
+    continuity = !iszero(h)
     all(a -> all(isfinite, a), _implicit_em_field_arrays(fields)) ||
         throw(_ImplicitEMTrialError(:field_range))
     divergence!(w.divergence[1], fields.E, st.g)
@@ -74,19 +69,24 @@ function _implicit_em_constraint_values(
     continuity && divergence!(w.divergence[3], fields.J, st.g)
     all(a -> all(isfinite, a), continuity ? w.divergence : (w.divergence[1], w.divergence[2])) ||
         throw(_ImplicitEMTrialError(:constraint_range))
-    defects = _implicit_em_constraint_defects(w, fields, rho0, h, continuity)
-    scales = (w.charge_scale, w.divergence_scale)
-    return _implicit_em_gate(T, st.constraint_tolerances, defects, scales)
+    return _implicit_em_constraint_defects(w, fields, fields.rho_n, h, continuity)
 end
 
 function _implicit_em_constraint_defects(w, fields, rho0, h, continuity)
     Q = _exact_rational
-    C = G = M = zero(Rational{BigInt})
-    for I in eachindex(rho0)
-        continuity &&
-            (C = max(C, abs(Q(fields.rho_np1[I]) - Q(rho0[I]) + Q(h) * Q(w.divergence[3][I]))))
-        G = max(G, abs(Q(w.divergence[1][I]) - Q(fields.rho_np1[I])))
-        M = max(M, abs(Q(w.divergence[2][I])))
+    # Select the largest magnitude and the largest two-sum difference
+    # before converting to rationals. Continuity still uses the full exact
+    # difference and product at every node that can contribute.
+    G = _exact_max_difference(w.divergence[1], fields.rho_np1)
+    M = Q(maximum(abs, w.divergence[2]))
+    C = zero(Rational{BigInt})
+    if continuity
+        interval = Q(h)
+        for I in eachindex(rho0)
+            before, after, rate = rho0[I], fields.rho_np1[I], w.divergence[3][I]
+            before == after && iszero(rate) && continue
+            C = max(C, abs(Q(after) - Q(before) + interval * Q(rate)))
+        end
     end
     return C, G, M
 end
@@ -102,27 +102,79 @@ function _implicit_em_gate(::Type{T}, tolerances, defects, scales) where {T}
     return values
 end
 function _implicit_em_initial_constraints!(st::ImplicitEMPICStepper, fields, species)
+    defects = _implicit_em_field_defects!(st, fields, zero(st.c))
     _implicit_em_set_constraint_scales!(st, fields, species)
-    return _implicit_em_constraint_values(st, fields, fields.rho_n, zero(st.c); continuity = false)
+    scales = (st.work.charge_scale, st.work.divergence_scale)
+    return _implicit_em_gate(typeof(st.c), st.constraint_tolerances, defects, scales)
 end
-function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper{D,T}) where {D,T}
-    w, Q = st.work, _exact_rational
-    _implicit_em_set_constraint_scales!(st, w.old, w.old_species)
-    # Cached rho_np1 is the completed endpoint. Re-deposit only into private
-    # old.rho_n, so the next interval uses actual particle positions as source.
-    _implicit_em_charge!(w.old.rho_n, st, w.old_species)
-    mismatch = _exact_max_difference(w.old.rho_n, w.old.rho_np1)
-    mismatch / w.charge_scale <= Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2]) ||
+
+function _implicit_em_history_gate(st, report, defects, charge_floor, opening)
+    Q = _exact_rational
+    tolerance = sum(Q, st.constraint_tolerances)
+    # The particle charge floor is unchanged over the interval. A higher
+    # scale S must equal max|div E_n|. The opening Gauss gate then gives
+    # S <= max|rho_n| + tolerance*S, even though E_n is no longer stored.
+    charge, magnetic = report.constraint_scales
+    charge >= charge_floor && (charge == charge_floor || (1 - tolerance) * charge <= Q(opening)) ||
+        throw(ArgumentError("implicit EM opening charge scale differs"))
+    # max(1, max|B_n|) determines the opening divergence scale exactly
+    # unless the field maximum was below one.
+    limit = max(one(magnetic), Q(report.scales[3]) / minimum(Q, st.g.dx))
+    1 <= magnetic <= limit && (report.scales[3] == 1 || magnetic == limit) ||
+        throw(ArgumentError("implicit EM opening magnetic scale differs"))
+    return _implicit_em_gate(
+        typeof(st.c),
+        st.constraint_tolerances,
+        defects,
+        report.constraint_scales,
+    )
+end
+
+# Live and restored boundaries must both satisfy the completed interval
+# before the opening density is replaced by the next step's source.
+function _implicit_em_boundary_constraints!(
+    st::ImplicitEMPICStepper{D,T},
+    fields,
+    species,
+    report;
+    checkpoint = false,
+) where {D,T}
+    w = st.work
+    defects = _implicit_em_field_defects!(st, fields, report === nothing ? zero(T) : report.dt)
+    floor = _implicit_em_set_constraint_scales!(st, fields, species)
+    density = w.midpoint.rho_np1
+    _implicit_em_charge!(density, st, species)
+    mismatch = _exact_max_difference(density, fields.rho_np1)
+    if mismatch / w.charge_scale > sum(_exact_rational, st.constraint_tolerances)
+        checkpoint && throw(
+            ArgumentError("implicit EM checkpoint endpoint charge differs from its particles"),
+        )
         throw(ArgumentError("implicit EM cached charge differs from current particles"))
-    # Use the newly deposited boundary source when checking Gauss.
-    copyto!(w.midpoint.rho_np1, w.old.rho_n)
-    foreach(copyto!, w.midpoint.E, w.old.E)
-    foreach(copyto!, w.midpoint.B, w.old.B)
-    return _implicit_em_constraint_values(st, w.midpoint, w.old.rho_n, zero(T); continuity = false)
+    end
+    if report !== nothing
+        _implicit_em_history_gate(st, report, defects, floor, maximum(abs, fields.rho_n))
+    end
+    # The next solve uses the redeposited charge. Gate both forms when
+    # they differ by an admitted rounding error.
+    scales = (w.charge_scale, w.divergence_scale)
+    _, gauss, magnetic = defects
+    if !iszero(mismatch)
+        _implicit_em_gate(T, st.constraint_tolerances, (zero(gauss), gauss, magnetic), scales)
+        gauss = _exact_max_difference(w.divergence[1], density)
+    end
+    return _implicit_em_gate(T, st.constraint_tolerances, (zero(gauss), gauss, magnetic), scales)
+end
+function _implicit_em_ready_constraints!(st::ImplicitEMPICStepper)
+    w = st.work
+    result = _implicit_em_boundary_constraints!(st, w.old, w.old_species, st.last_report)
+    copyto!(w.old.rho_n, w.midpoint.rho_np1)
+    return result
 end
 function _implicit_em_report(st::ImplicitEMPICStepper{D,T}, time::T, step::Int) where {D,T}
     w = st.work
-    constraints = _implicit_em_constraint_values(st, w.endpoint, w.old.rho_n, w.h)
+    defects = _implicit_em_field_defects!(st, w.endpoint, w.h)
+    scales = (w.charge_scale, w.divergence_scale)
+    constraints = _implicit_em_gate(T, st.constraint_tolerances, defects, scales)
     return _implicit_em_finish_report(st, time, step, constraints, _implicit_em_work(st))
 end
 

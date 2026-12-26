@@ -131,6 +131,16 @@ function _pyee_constraints(
         throw(_CompatibleYeeTrialError(:magnetic_gauss_tolerance))
     return values
 end
+function _pyee_check_static_sources(species, opening, closing, current, report)
+    _implicit_em_no_mobile_charge(species) || return nothing
+    # A neutral marker can exchange momentum with a reflecting wall. Only
+    # the electric sources and their work must vanish for every such orbit.
+    _implicit_em_static_sources(opening, closing, current, report) &&
+        iszero(report.exact_current_work) ||
+        throw(ArgumentError("compatible Yee has source changes without mobile charge"))
+    return nothing
+end
+
 function _pyee_ready!(st)
     isequal(st.work.charge0, st.charge_np1) ||
         throw(ArgumentError("compatible Yee cached endpoint charge differs from its sources"))

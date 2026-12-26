@@ -580,6 +580,10 @@ schemas store the uniform density as exact numerator/denominator strings or
 the nodal profile as little-endian IEEE bytes; the destination must match
 exactly. Restore redeposits charge in scratch with the background and checks
 continuity and Gauss before publishing the recorded fields verbatim.
+When every marker has zero charge or zero weight, continuity alone cannot
+rule out a spurious transverse current. Steps, diagnostics and restore also
+require unchanged charge, zero current and zero electrical work in that
+case. A neutral marker may still transfer momentum to a reflecting wall.
 Relativistic restore also checks the kinetic interval and requires the
 matching kinematics. The archive seed records provenance. Raw checkpoints
 are written atomically and archives carry the run container checksum.

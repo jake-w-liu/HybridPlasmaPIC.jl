@@ -43,13 +43,18 @@ Scope:
 
 The stepper binds population identity, order and `q/m` at construction, and
 counts, weights, IDs and tags at `init!` or restore. Replacing or reordering
-populations needs a new stepper. Any other external edit must leave a
-consistent synchronous state; readiness checks catch source-binding and
-charge/Gauss inconsistencies but cannot audit arbitrary edits.
+populations needs a new stepper. Any external edit must leave a consistent
+synchronous state. Diagnostics, restart and steps check the source bindings,
+the last interval's continuity and the field constraints. Without a mobile
+marker carrying both nonzero weight and nonzero charge, the two densities
+must agree and both currents and their work must vanish. These tests cannot
+detect every edit to a transverse current in a charged plasma.
 
-`dt` must be positive and advance the clock; a later step may use a different
-`dt` without any phase conversion. Particles, E and B live at integer times;
-the stored `J`/`Jraw` are interval-midpoint data.
+An advancing step requires a positive `dt` that increases the clock.
+A zero-duration call validates the boundary without advancing. A later
+step may use a different `dt` without any phase conversion. Particles, E
+and B live at integer times. The stored `J` and `Jraw` are interval-midpoint
+data.
 
 ## Actual coupled map
 
@@ -133,8 +138,10 @@ checks the saved charge scale against the total absolute particle charge per
 cell volume and the opening Gauss constraint. It also checks the magnetic
 divergence scale against the opening magnetic amplitude and grid spacing.
 These bounds use the available interval data because the opening fields
-are absent. Restore then checks continuity and copies the saved state
-verbatim. Payloads from other explicit or hybrid steppers are rejected.
+are absent. The same checks run before the next solve can replace the
+opening density. If the cached and redeposited endpoint charges differ
+within tolerance, each must satisfy Gauss's law. Restore copies the saved
+state verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
 ## Tests and limits
 

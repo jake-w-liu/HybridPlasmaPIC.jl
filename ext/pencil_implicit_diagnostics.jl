@@ -38,15 +38,8 @@ function _implicit_constraints!(
     w.charge_scale = max(floor, Q(divE))
     w.divergence_scale = max(one(floor), Q(magnetic) / minimum(Q, g.dx))
     if report !== nothing
-        charge, divergence = report.constraint_scales
-        tolerance = sum(Q, st.constraint_tolerances)
         opening = HPIC._implicit_pic_max(st, maximum(abs, parent(f.rho_n)))
-        charge >= floor && (charge == floor || (1 - tolerance) * charge <= Q(opening)) ||
-            throw(ArgumentError("implicit EM opening charge scale differs"))
-        limit = max(one(floor), Q(report.scales[3]) / minimum(Q, g.dx))
-        1 <= divergence <= limit && (report.scales[3] == 1 || divergence == limit) ||
-            throw(ArgumentError("implicit EM opening magnetic scale differs"))
-        HPIC._implicit_em_gate(T, st.constraint_tolerances, defects, report.constraint_scales)
+        HPIC._implicit_em_history_gate(st, report, defects, floor, opening)
     end
     return HPIC._implicit_em_gate(
         T,
@@ -64,10 +57,10 @@ function _implicit_ready!(st, f, species, report)
     # changes neither the rounding rule nor a nonzero stored charge.
     # Share the charge agreement reduction. A mismatch on any rank wins.
     # A locally empty pencil can carry current from another rank, so enforce
-    # the static-source identity only if no rank has mobile weight.
+    # the static-source identity only if no rank has mobile charge.
     local_status = if st.work.density != parent(f.rho_np1)
         -1
-    elseif report !== nothing && HPIC._implicit_em_no_mobile_weight(st, species)
+    elseif report !== nothing && HPIC._implicit_em_no_mobile_charge(species, st.work.mobile)
         1
     else
         0
