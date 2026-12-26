@@ -519,22 +519,17 @@ function _tah_ion_rf_validate(st, history, time, count, h)
 end
 
 function _tah_ion_rf_validate_clock(elapsed, opening, time, count, h)
-    Q = _exact_rational
     _sce_q_finite(elapsed) || throw(ArgumentError("annular ion RF elapsed exposure must be finite"))
     valid_clock = if count == 0
         iszero(elapsed) && isequal(opening, zero(time))
     else
         time > 0 &&
             h > 0 &&
-            elapsed >= Q(h) &&
             isfinite(opening) &&
             0 <= opening < time &&
             isequal(opening + h, time) &&
-            (
-                count == 1 ? elapsed == Q(h) && isequal(opening, zero(time)) :
-                elapsed > Q(h) && opening > 0
-            ) &&
-            abs(Q(time) - elapsed) <= count * (Q(time) - Q(prevfloat(time)))
+            (count == 1 ? isequal(opening, zero(time)) : opening > 0) &&
+            _tah_rf_elapsed_valid(elapsed, opening, time, count, h)
     end
     valid_clock ||
         throw(ArgumentError("annular ion RF delivery differs from the represented clock"))

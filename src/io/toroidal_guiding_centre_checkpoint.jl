@@ -36,14 +36,6 @@ function _tgc_checkpoint_snapshot(st)
     ))
 end
 
-# Every step is an integer multiple of the smallest positive T. Mirror
-# brackets and their differences also admit up to precision(T) halvings.
-function _tgc_time_denominator(::Type{T}) where {T}
-    return denominator(_exact_rational(nextfloat(zero(T))))
-end
-
-_tgc_time_on_grid(x, limit) = isfinite(x) && ispow2(denominator(x)) && denominator(x) <= limit
-
 function _tgc_validate_history(
     histories,
     populations::Vector{GyrocentreSet{T}},
@@ -56,7 +48,8 @@ function _tgc_validate_history(
     # in its accepted right-closed interval.
     max_turns = 6 * BigInt(step)
     width = elapsed / (big(1) << precision(T))
-    limit = _tgc_time_denominator(T) << precision(T)
+    # Mirror brackets and their differences admit up to precision(T) halvings.
+    limit = _step_time_denominator(T) << precision(T)
     for (rows, ps) in zip(histories, populations)
         length(rows) == length(ps.weight) || throw(
             ArgumentError("tokamak checkpoint bounce history differs from the particle inventory"),
@@ -73,7 +66,7 @@ function _tgc_validate_history(
                 throw(ArgumentError("tokamak checkpoint zero-moment marker has a turn"))
             for bracket in intervals
                 bracket === nothing && continue
-                all(x -> _tgc_time_on_grid(x, limit), bracket) &&
+                all(x -> _step_time_on_grid(x, limit), bracket) &&
                     0 <= bracket[1] <= bracket[2] <= elapsed &&
                     bracket[2] > 0 &&
                     bracket[2] - bracket[1] <= width ||
@@ -97,7 +90,7 @@ function _tgc_validate_history(
                 )
             end
             if h.period !== nothing
-                all(x -> _tgc_time_on_grid(x, limit), h.period) ||
+                all(x -> _step_time_on_grid(x, limit), h.period) ||
                     throw(ArgumentError("tokamak checkpoint period cannot follow its turn history"))
                 # Invert the two endpoint subtractions in _tgc_record_bounce.
                 # The previous turn with this sign precedes the opposite one.
@@ -238,7 +231,7 @@ function _tgc_checkpoint_replay(s, st::ToroidalGuidingCentre{T}) where {T}
         length(opening.coordinates) == n &&
         s.last_dt > 0 &&
         0 <= opening.elapsed < s.elapsed &&
-        _tgc_time_on_grid(opening.elapsed, _tgc_time_denominator(T)) &&
+        _step_time_on_grid(opening.elapsed, _step_time_denominator(T)) &&
         opening.elapsed + _exact_rational(s.last_dt) == s.elapsed &&
         (s.step == 1 ? iszero(opening.elapsed) : opening.elapsed > 0) ||
         throw(ArgumentError("tokamak checkpoint opening interval differs from the accepted clock"))

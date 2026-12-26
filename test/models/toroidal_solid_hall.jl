@@ -199,6 +199,17 @@ end
     @test isempty(differences(saved_state(init!(step!(wave(), 0))), saved_state(st)))
 end
 
+@testset "The opening clock has room for every earlier solid Hall step" begin
+    st = ToroidalSolidHall(BOX)
+    step!(step!(st, nextfloat(0.0)), 1 / 32)
+    saved = H._tsh_checkpoint_snapshot(st)
+    @test saved.time == saved.last_dt
+    @test H._tsh_restore!(st, saved) === st
+    damaged = (; saved..., step = 3)
+    @test_throws "does not tile" H._tsh_restore!(st, damaged)
+    @test H._tsh_checkpoint_snapshot(st) == saved
+end
+
 @testset "Absent Hall loads cannot contribute earlier work" begin
     for (options, term) in (
         ((;), :ohmic_heat),

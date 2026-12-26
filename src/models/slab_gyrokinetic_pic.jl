@@ -819,29 +819,10 @@ function _sg_acquire(st)
 end
 _sg_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 
-function _sg_clock_interval(time::T, step::Int, h::T) where {T}
-    iszero(step) && return iszero(time) && iszero(h)
-    0 < h <= time || return false
-    step == 1 && return time == h
-    # Each step advances by at least one representable time from zero.
-    # Positive IEEE encodings are ordered, including the subnormal range.
-    bits = _fixed_clock_bits(time)
-    step <= bits || return false
-    lower = _ieee_from_bits(oftype(bits, step - 1))
-    upper = prevfloat(time)
-    # The previous clock must round to time when h is added. Addition is
-    # monotone, so only the two floats bracketing the exact difference
-    # can be needed, clipped to the admissible range.
-    x = clamp(time - h, lower, upper)
-    return x + h == time ||
-           (x > lower && prevfloat(x) + h == time) ||
-           (x < upper && nextfloat(x) + h == time)
-end
-
 function _sg_phase(initialized, time::T, step::Int, h::T, report) where {T}
     initialized && isfinite(time) && time >= 0 && step >= 0 && isfinite(h) && h >= 0 ||
         throw(ArgumentError("invalid synchronous gyrokinetic phase"))
-    _sg_clock_interval(time, step, h) ||
+    _step_clock_interval(time, step, h) ||
         throw(ArgumentError("gyrokinetic clock/completed interval disagree"))
     report isa SlabGyrokineticFieldReport{T} ||
         throw(ArgumentError("gyrokinetic boundary requires its field receipt"))

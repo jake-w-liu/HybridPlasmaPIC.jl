@@ -347,12 +347,12 @@ end
         half = eps(T) / T(2)
         # Rounding can hide the earlier clock or put a half-spacing tie on
         # the even endpoint. The next odd endpoint cannot win the same tie.
-        @test H._sg_clock_interval(unit, 2, unit)
-        @test H._sg_clock_interval(unit, 2, half / T(2))
-        @test !H._sg_clock_interval(nextfloat(unit), 2, half)
-        @test H._sg_clock_interval(nextfloat(unit), 2, nextfloat(half))
-        @test H._sg_clock_interval(4tiny, 4, tiny)
-        @test !H._sg_clock_interval(4tiny, 4, 2tiny)
+        @test H._step_clock_interval(unit, 2, unit)
+        @test H._step_clock_interval(unit, 2, half / T(2))
+        @test !H._step_clock_interval(nextfloat(unit), 2, half)
+        @test H._step_clock_interval(nextfloat(unit), 2, nextfloat(half))
+        @test H._step_clock_interval(4tiny, 4, tiny)
+        @test !H._step_clock_interval(4tiny, 4, 2tiny)
     end
     st = init!(ions())
     for _ = 1:2

@@ -99,6 +99,29 @@ end
         annulus(; rf_heating = heat(; envelope = PULSE)),
         "phase has an opening time" => put(STEP, :rf_opening),
     )
+    # A schedule uses the displayed time. An edit below that resolution
+    # changes neither the applied power nor its integrated work.
+    run = fresh()
+    advance!(run...)
+    advance!(run...)
+    tick = Q(nextfloat(0.0))
+    message = "exposure differs from the completed clock"
+    check_damage(run, message => put(x -> x + tick, :rf_elapsed))
+    advance!(run...)
+    check_damage(run, message => put(x -> x + tick / 3, :rf_elapsed))
+end
+
+@testset "The RF sum can retain a step hidden by clock rounding" begin
+    for T in (Float32, Float64)
+        tiny, h = nextfloat(zero(T)), one(T)
+        elapsed = Q(tiny) + 1
+        for opening in (tiny, nothing)
+            @test H._tah_rf_elapsed_valid(elapsed, opening, h, 2, h)
+        end
+        # The sum of the first two steps can have more bits than a single step.
+        @test H._tah_rf_elapsed_valid(elapsed + 1, h, T(2), 3, h)
+        @test !H._tah_rf_elapsed_valid(elapsed + 1, nothing, T(2), 2, h)
+    end
 end
 
 @testset "Refused schedules" begin

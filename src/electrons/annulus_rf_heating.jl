@@ -307,23 +307,38 @@ end
 _tah_rf_pressure_source(st, load::_TAHRFFeedbackLoad, thermal_factor) =
     (load.density, thermal_factor * load.gain)
 
+# The RF exposure clock adds the represented timesteps exactly. Check it
+# against the opening clock when available, before the latest rounding.
+function _tah_rf_elapsed_valid(elapsed, opening, time::T, step, h) where {T}
+    _step_time_on_grid(elapsed, _step_time_denominator(T)) || return false
+    Q = _exact_rational
+    duration = Q(h)
+    step == 1 && return elapsed == duration && time == h
+    elapsed > duration || return false
+    if step == 2 && opening === nothing
+        # The first timestep is exactly representable, even when the
+        # second addition swallowed it and only the elapsed sum retains it.
+        opening = _from_exact(T, elapsed - duration)
+        isfinite(opening) && 0 < opening < time && isequal(opening + h, time) || return false
+    end
+    if opening === nothing
+        clock, exact, additions = time, elapsed, step
+    else
+        clock, exact, additions = opening, elapsed - duration, step - 1
+    end
+    additions <= _fixed_clock_bits(clock) || return false
+    # The first addition is exact. The downward spacing at the end
+    # bounds each later rounding, including at powers of two.
+    rounding = (additions - 1) * (Q(clock) - Q(prevfloat(clock)))
+    return abs(Q(clock) - exact) <= rounding
+end
+
 function _tah_rf_phase(st, time, step, h, elapsed, opening)
     elapsed isa _CompositeQ && _sce_q_finite(elapsed) ||
         throw(ArgumentError("annular RF elapsed exposure must be finite"))
-    if st.rf_heating === nothing || step == 0
-        iszero(elapsed) || throw(ArgumentError("inactive or unadvanced annular RF phase has work"))
-    else
-        Q = _exact_rational
-        duration = Q(h)
-        valid = step == 1 ? elapsed == duration : elapsed > duration
-        # The global clock rounds once per positive step. Its spacing has
-        # grown monotonically, and one downward ulp bounds each rounding.
-        rounding = step * (Q(time) - Q(prevfloat(time)))
-        valid && abs(Q(time) - elapsed) <= rounding ||
-            throw(ArgumentError("annular RF exposure differs from the completed clock"))
-    end
     opening isa typeof(time) || throw(ArgumentError("annular RF opening time precision differs"))
-    if _tah_rf_schedule(st) === nothing || step == 0
+    scheduled = _tah_rf_schedule(st) !== nothing
+    if !scheduled || step == 0
         isequal(opening, zero(time)) ||
             throw(ArgumentError("unscheduled or unadvanced annular RF phase has an opening time"))
     else
@@ -334,6 +349,12 @@ function _tah_rf_phase(st, time, step, h, elapsed, opening)
             isequal(opening + h, time) &&
             (step == 1 ? iszero(opening) : opening > 0) ||
             throw(ArgumentError("annular RF opening differs from the completed clock interval"))
+    end
+    if st.rf_heating === nothing || step == 0
+        iszero(elapsed) || throw(ArgumentError("inactive or unadvanced annular RF phase has work"))
+    else
+        _tah_rf_elapsed_valid(elapsed, scheduled ? opening : nothing, time, step, h) ||
+            throw(ArgumentError("annular RF exposure differs from the completed clock"))
     end
     return nothing
 end

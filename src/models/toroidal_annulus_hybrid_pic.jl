@@ -1155,6 +1155,8 @@ function _tah_phase(
                 defect == report.stage_defect &&
                 rk == report.rk_defect ||
                 throw(ArgumentError("annular first completed interval/history is inconsistent"))
+        elseif !_step_clock_interval(time, count, h)
+            throw(ArgumentError("annular last interval cannot advance the recorded clock"))
         end
     end
     _tah_pressure_bath_validate(st, pressure_bath, count, h, report)

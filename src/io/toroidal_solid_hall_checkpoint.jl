@@ -63,6 +63,7 @@ function _tsh_checkpoint_clock(s, ::Type{T}) where {T}
         s.last_dt > 0 &&
             0 <= s.opening_time < s.time &&
             isequal(s.opening_time + s.last_dt, s.time) &&
+            s.step - 1 <= _fixed_clock_bits(s.opening_time) &&
             (s.step == 1 ? isequal(s.opening_time, zero(T)) : s.opening_time > 0) ||
             throw(ArgumentError("solid Hall checkpoint interval does not tile its accepted clock"))
     end

@@ -166,6 +166,9 @@ end
 @testset "A restart keeps the waiting energy" begin
     advance!(st, species) = step!(st, species, STEP)
     phase(new, path...) = put(new, :ion_rf_phase, path...)
+    tick = Q(nextfloat(0.0))
+    clock = "differs from the represented clock"
+    check_damage(stepped(2), clock => phase(x -> x + tick, :elapsed))
     # The first file is written before the release, and the second one after it.
     check_restart(() -> stepped(1), advance!)
     check_restart(
@@ -174,7 +177,8 @@ end
         refused = [
             "schema/phase" => put(raise, :schema),
             "ion RF phase differs" => phase(nothing),
-            "differs from the represented clock" => phase(raise, :elapsed),
+            clock => phase(raise, :elapsed),
+            clock => phase(x -> x + tick / 2, :elapsed),
             "invalid annular ion RF pending grid" => phase(-, :pending),
             "invalid annular ion RF endpoint work" => phase(-, :last_work, :ideal),
             "differ from mapped absorption" => phase(raise, :last_work, :ideal),

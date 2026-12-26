@@ -50,6 +50,19 @@ end
     check_restart(() -> init!(first(plasma())), st -> step!(st, st.owners, STEP))
 end
 
+@testset "The latest interval must advance the annular clock" begin
+    st, ions = advanced()
+    step!(st, ions, STEP)
+    saved = H._checkpoint_state(st, ions)
+    # Even the nearest earlier clock remains below this time after adding STEP.
+    time = 2.0^55
+    @test prevfloat(time) + STEP < time
+    damaged = (; saved..., time, last_report = change(saved.last_report; time))
+    @test_throws "cannot advance the recorded clock" H._restore_checkpoint_state!(st, damaged)
+    @test isequal(H._checkpoint_state(st), saved)
+    @test H._restore_checkpoint_state!(st, saved) === st
+end
+
 @testset "Steps outside the scheme change nothing" begin
     st, ions = advanced()
     before, report = saved_state(st, ions), deepcopy(st.last_report)
