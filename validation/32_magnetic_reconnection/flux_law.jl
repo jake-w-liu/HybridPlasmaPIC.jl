@@ -19,10 +19,11 @@ const _FLUX_REFINEMENT = 4 # Points of the fine mesh per cell
 const _FLUX_LIMITS = (law = 0.1, repeat = 0.2, energy = 0.1)
 const _FLUX_TERMS = (:resistive, :hyperresistive, :inertial)
 
-struct _FluxMesh
+struct _FluxMesh{W}
     kx::Vector{Float64}
     ky::Vector{Float64}
     k2::Matrix{Float64}
+    work::W
 end
 
 function _FluxMesh(n, lengths)
@@ -32,13 +33,31 @@ function _FluxMesh(n, lengths)
     k2 = kx .^ 2 .+ transpose(ky) .^ 2
     iseven(n[1]) && (kx[n[1]÷2+1] = 0.0)
     iseven(n[2]) && (ky[n[2]÷2+1] = 0.0)
-    return _FluxMesh(kx, ky, k2)
+    # Each history owns its mesh. Reuse plans and buffers across samples
+    # without sharing mutable data between concurrently running profiles.
+    spectral = ntuple(_ -> Matrix{ComplexF64}(undef, n), 7)
+    fine = Matrix{ComplexF64}(undef, _FLUX_REFINEMENT .* n)
+    values = Matrix{Float64}(undef, size(fine))
+    work = (;
+        spectral,
+        fine,
+        values,
+        forward = plan_fft!(first(spectral)),
+        inverse = plan_ifft!(first(spectral)),
+        along_x = plan_fft!(first(spectral), 1),
+        interpolate = plan_ifft!(fine),
+        lowest = Vector{Int}(undef, size(fine, 1)),
+        valley = Vector{Float64}(undef, size(fine, 1)),
+        force = Matrix{Float64}(undef, n),
+        laplacian = Matrix{Float64}(undef, n),
+    )
+    return _FluxMesh(kx, ky, k2, work)
 end
 
 # Values of a band-limited field on the fine mesh.
-function _flux_refine(spectrum)
+function _flux_pad!(fine, spectrum)
     n = size(spectrum)
-    fine = zeros(ComplexF64, _FLUX_REFINEMENT .* n)
+    fill!(fine, 0)
     # The mode is at index m - 1. On odd grids the highest positive mode must stay positive.
     place(m, count) = m - 1 <= count ÷ 2 ? m : m + (_FLUX_REFINEMENT - 1) * count
     for j in axes(spectrum, 2), i in axes(spectrum, 1)
@@ -46,10 +65,36 @@ function _flux_refine(spectrum)
         (2(i - 1) == n[1] || 2(j - 1) == n[2]) && continue
         fine[place(i, n[1]), place(j, n[2])] = spectrum[i, j]
     end
-    return real.(ifft!(fine)) .* _FLUX_REFINEMENT^2
+    return fine
 end
 
-_flux_laplacian(mesh, field) = real.(ifft!(fft(field) .* (-mesh.k2)))
+function _flux_refine(spectrum)
+    fine = Matrix{ComplexF64}(undef, _FLUX_REFINEMENT .* size(spectrum))
+    return real.(ifft!(_flux_pad!(fine, spectrum))) .* _FLUX_REFINEMENT^2
+end
+
+function _flux_refine!(work, spectrum)
+    work.interpolate * _flux_pad!(work.fine, spectrum)
+    @. work.values = real(work.fine) * _FLUX_REFINEMENT^2
+    return work.values
+end
+
+function _flux_transform!(spectrum, plan, field)
+    size(spectrum) == size(field) || throw(DimensionMismatch("flux field and mesh sizes differ"))
+    return plan * copyto!(spectrum, field)
+end
+
+function _flux_laplacian!(out, mesh, field)
+    work = mesh.work
+    spectrum = first(work.spectral)
+    _flux_transform!(spectrum, work.forward, field)
+    @. spectrum *= -mesh.k2
+    work.inverse * spectrum
+    @. out = real(spectrum)
+    return out
+end
+
+_flux_laplacian(mesh, field) = _flux_laplacian!(similar(mesh.k2), mesh, field)
 
 # The vertex of the parabola through three points, as an offset in cells, and its value.
 function _flux_vertex(left, middle, right)
@@ -63,12 +108,15 @@ end
     _flux_points(mesh, Bx, By, Ez)
 
 Flux `Φ` of the lower sheet and the differences of `Jz`, `∇²Jz`, `Ez` and `∇²Ez` between its X and
-O point. The
-sheet is a valley of `A` along x. Its highest point is the X point and its lowest the O point.
+O point. The sheet is a valley of `A` along x. Its highest point is the X point and its lowest
+the O point. Each concurrent history must use its own mesh.
 """
 function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
-    bx, by, ez = fft(Bx), fft(By), fft(Ez)
-    a, j, j_laplacian, laplacian = ntuple(_ -> similar(bx), 4)
+    work = mesh.work
+    bx, by, ez, a, j, j_laplacian, laplacian = work.spectral
+    _flux_transform!(bx, work.forward, Bx)
+    _flux_transform!(by, work.forward, By)
+    _flux_transform!(ez, work.forward, Ez)
     for q in eachindex(mesh.ky), p in eachindex(mesh.kx)
         kx, ky = mesh.kx[p], mesh.ky[q]
         square = kx^2 + ky^2
@@ -77,26 +125,37 @@ function _flux_points(mesh::_FluxMesh, Bx, By, Ez)
         j_laplacian[p, q] = -mesh.k2[p, q] * j[p, q]
         laplacian[p, q] = -square * ez[p, q]
     end
-    A = _flux_refine(a)
-    others = map(_flux_refine, (; current = j, j_laplacian, electric = ez, laplacian))
+    A = _flux_refine!(work, a)
     nx, ny = size(A)
     rows = 2:(ny÷2-1)
-    lowest = [rows[argmin(@view A[i, rows])] for i = 1:nx]
-    valley = [last(_flux_vertex(A[i, l-1], A[i, l], A[i, l+1])) for (i, l) in enumerate(lowest)]
-    function values(i)
+    lowest, valley = work.lowest, work.valley
+    for i = 1:nx
+        l = rows[argmin(@view A[i, rows])]
+        lowest[i] = l
+        valley[i] = last(_flux_vertex(A[i, l-1], A[i, l], A[i, l+1]))
+    end
+    function point(i)
         l = lowest[i]
         west, east = mod1(i - 1, nx), mod1(i + 1, nx)
         dx, height = _flux_vertex(valley[west], valley[i], valley[east])
         dy, _ = _flux_vertex(A[i, l-1], A[i, l], A[i, l+1])
-        # The slopes suffice, because the points lie within one cell of the fine mesh.
-        at(field) =
-            field[i, l] +
-            dx * (field[east, l] - field[west, l]) / 2 +
-            dy * (field[i, l+1] - field[i, l-1]) / 2
-        return (; flux = height, map(at, others)...)
+        return (; i, l, west, east, dx, dy, height)
     end
-    x, o = values(argmax(valley)), values(argmin(valley))
-    return map(-, x, o)
+    # Save both locations before the next interpolation overwrites A.
+    x, o = point(argmax(valley)), point(argmin(valley))
+    function at(field, location)
+        (; i, l, west, east, dx, dy) = location
+        # The slopes suffice, because the points lie within one cell of the fine mesh.
+        return field[i, l] +
+               dx * (field[east, l] - field[west, l]) / 2 +
+               dy * (field[i, l+1] - field[i, l-1]) / 2
+    end
+    function difference(spectrum)
+        field = _flux_refine!(work, spectrum)
+        return at(field, x) - at(field, o)
+    end
+    others = map(difference, (; current = j, j_laplacian, electric = ez, laplacian))
+    return (; flux = x.height - o.height, others...)
 end
 
 function _flux_history(p)
@@ -129,12 +188,18 @@ function _flux_history(p)
     # Heat of the electrons from resistivity and hyperresistivity. The model does not store it.
     heat() = cell * sum(1:3) do c
         J = fields.J[c]
-        force = p.eta .* J
-        iszero(p.eta_h) || (force .-= p.eta_h .* _flux_laplacian(mesh, J))
-        sum(force .* J)
+        force = mesh.work.force
+        @. force = p.eta * J
+        if !iszero(p.eta_h)
+            lap = _flux_laplacian!(mesh.work.laplacian, mesh, J)
+            @. force -= p.eta_h * lap
+        end
+        @. force *= J
+        sum(force)
     end
     function mode_power()
-        amplitude = fft(fields.B[2], 1)
+        amplitude = first(mesh.work.spectral)
+        _flux_transform!(amplitude, mesh.work.along_x, fields.B[2])
         return sum(abs2, @view amplitude[2, :])
     end
     resistive = hyperresistive = inertial = electric_part = ohmic = 0.0

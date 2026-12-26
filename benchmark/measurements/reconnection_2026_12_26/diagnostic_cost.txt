@@ -1,0 +1,29 @@
+(n = (8, 8), reps = 5, alloc0 = 138614, alloc1 = 0, median0 = 8.64e-5, median1 = 8.2e-6, ratio = 10.536585365853659)
+(n = (9, 11), reps = 5, alloc0 = 211382, alloc1 = 0, median0 = 0.0002297, median1 = 4.85e-5, ratio = 4.736082474226804)
+(n = (16, 32), reps = 5, alloc0 = 1070988, alloc1 = 0, median0 = 0.0005441, median1 = 0.0001263, ratio = 4.307996832937451)
+(n = (64, 128), reps = 15, alloc0 = 17048314, alloc1 = 0, median0 = 0.0125384, median1 = 0.0046085, ratio = 2.7207117283280895)
+(n = (96, 192), reps = 15, alloc0 = 38349578, alloc1 = 0, median0 = 0.0358524, median1 = 0.0176501, ratio = 2.03128594172271)
+(n = (64, 129), reps = 15, alloc0 = 17181450, alloc1 = 0, median0 = 0.0185106, median1 = 0.0137659, ratio = 1.3446705264457826)
+Test Summary:                      | Pass  Total  Time
+independent random odd/even inputs |   48     48  3.2s
+(name = "hyperresistive", cells = (16, 32), steps = 4, eq = true, time0 = 1.2381524, time1 = 0.0115191, alloc0 = 72422821, alloc1 = 1181191)
+(name = "twice_hyperresistive", cells = (16, 32), steps = 4, eq = true, time0 = 0.0141015, time1 = 0.0116714, alloc0 = 6991467, alloc1 = 1181175)
+(name = "resistive", cells = (16, 32), steps = 4, eq = true, time0 = 0.0189402, time1 = 0.0156445, alloc0 = 6991739, alloc1 = 1181255)
+(name = "twice_resistive", cells = (16, 32), steps = 4, eq = true, time0 = 0.014446, time1 = 0.0138065, alloc0 = 6991275, alloc1 = 1181239)
+(name = "inertial", cells = (16, 32), steps = 4, eq = true, time0 = 0.0185795, time1 = 0.0119691, alloc0 = 7016485, alloc1 = 1206449)
+(name = "other_seed", cells = (16, 32), steps = 4, eq = true, time0 = 0.0157684, time1 = 0.0121977, alloc0 = 6991323, alloc1 = 1181271)
+(name = "more_particles", cells = (16, 32), steps = 4, eq = true, time0 = 0.0142868, time1 = 0.0122991, alloc0 = 6991051, alloc1 = 1181159)
+(name = "half_step", cells = (16, 32), steps = 4, eq = true, time0 = 0.018249, time1 = 0.0160607, alloc0 = 6983035, alloc1 = 1173095)
+(name = "finer_cells", cells = (16, 32), steps = 4, eq = true, time0 = 0.0164124, time1 = 0.0122218, alloc0 = 6982971, alloc1 = 1173063)
+(name = "hyperresistive", cells = (64, 128), steps = 4, eq = true, time0 = 1.7744835, time1 = 1.5733194, alloc0 = 181771883, alloc1 = 89565775)
+(name = "finer_cells", cells = (96, 192), steps = 4, eq = true, time0 = 4.6881441, time1 = 4.3121042, alloc0 = 409289241, alloc1 = 201262127)
+Test Summary:  | Pass  Total   Time
+same histories |   11     11  14.0s
+(name = "hyperresistive", cells = (64, 128), n = 1, eq = true, t0 = 0.4986557, t1 = 0.4683565, bytes0 = 123794970, bytes1 = 89433343)
+(name = "hyperresistive", cells = (64, 128), n = 6, eq = true, t0 = 2.4619276, t1 = 2.4163578, bytes0 = 220423697, bytes1 = 89654591)
+(name = "hyperresistive", cells = (64, 128), before = 1.93257454e7, after = 44249.6, reduction = 0.9977103289376874)
+(name = "finer_cells", cells = (96, 192), n = 1, eq = true, t0 = 1.2268599, t1 = 1.1780896, bytes0 = 278400858, bytes1 = 201110991)
+(name = "finer_cells", cells = (96, 192), n = 6, eq = true, t0 = 7.2026465, t1 = 6.2013887, bytes0 = 495492945, bytes1 = 201362927)
+(name = "finer_cells", cells = (96, 192), before = 4.34184174e7, after = 50387.2, reduction = 0.9988394970840185)
+Test Summary:              | Pass  Total   Time
+canonical step allocations |    4      4  22.7s

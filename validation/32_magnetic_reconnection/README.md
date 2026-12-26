@@ -59,6 +59,27 @@ orders for positions, velocities and fields were 1.9994–2.0031. The two
 seeds gave opposite signs of the change in flux. The absolute errors
 against the independent integrator were 7.68 × 10⁻⁷ and 1.27 × 10⁻⁷.
 
+### Cost of following the X and O points
+
+Each history owns its Fourier plans and padded interpolation buffers.
+After setup the point finder returns only scalars. It allocated zero
+bytes on both production grids. The numbers below are the median of
+15 alternating warm calls on a shared Core Ultra 7 265K, Julia 1.13.5.
+The comparison uses the same fourfold padding and parabolic refinement.
+
+| Cells | Previous median | Reused buffers | Previous bytes per call |
+|---|---:|---:|---:|
+| 64 × 128 | 12.54 ms | 4.61 ms | 17,048,314 |
+| 96 × 192 | 35.85 ms | 17.65 ms | 38,349,578 |
+
+The [paired samples](../../benchmark/measurements/reconnection_2026_12_26/diagnostic_cost.txt) include 48 random comparisons
+on odd and even meshes, 11 short histories and four production-size
+runs of one or six steps. The samples matched exactly. Subtracting
+the one-step allocation from the six-step allocation and dividing
+by five gives about 44 kB and 50 kB per additional step, down from
+19.33 MB and 43.42 MB. The field and particle updates still account
+for most of the elapsed time.
+
 ## Independent decay controls
 
 [`force_free.jl`](force_free.jl) tests the same coupled stepper on a field with a known

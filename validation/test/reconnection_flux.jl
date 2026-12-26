@@ -2,6 +2,11 @@ module ReconnectionFluxTests
 using FFTW, HybridPlasmaPIC, Test
 include(joinpath(@__DIR__, "..", "32_magnetic_reconnection", "run.jl"))
 
+function _sample_allocations(mesh, bx, by, ez)
+    _flux_points(mesh, bx, by, ez)
+    return @allocated _flux_points(mesh, bx, by, ez)
+end
+
 @testset "Reconnection needs a finite growth history of the full duration" begin
     run = (; m1_0 = 0.5, m1_max = 2.0, growth = 4.0, nsamples = 10)
     @test _flux_growth_check("sheet", run, 10)[5] == 0
@@ -20,6 +25,9 @@ end
     @test _flux_laplacian(mesh, y) ≈ -(6^2 + 1) * y
     wave(n, m) = [sinpi(6i / n + 8j / m) for i = 0:(n-1), j = 0:(m-1)]
     @test _flux_refine(fft(wave(7, 9))) ≈ wave(7 * _FLUX_REFINEMENT, 9 * _FLUX_REFINEMENT)
+    odd = _FluxMesh((7, 9), (2pi, 2pi))
+    @test _flux_refine!(odd.work, fft(wave(7, 9))) ≈
+          wave(7 * _FLUX_REFINEMENT, 9 * _FLUX_REFINEMENT)
 end
 
 @testset "Flux, current and field at the X and O points" begin
@@ -41,6 +49,30 @@ end
     @test points.electric ≈ 6δ rtol = 3e-3
     @test points.laplacian ≈ -6δ * (k^2 + q^2) rtol = 3e-3
     @test points.j_laplacian ≈ -2δ * (k^2 + q^2)^2 rtol = 3e-3
+end
+
+@testset "Fourier buffers are private to one history and samples are detached" begin
+    n, lengths = (8, 12), (3.0, 5.0)
+    mesh, other = _FluxMesh(n, lengths), _FluxMesh(n, lengths)
+    bx = [sinpi(j / 6) + cospi(i / 4) for i = 0:7, j = 0:11]
+    by = [sinpi(i / 4) * sinpi(j / 6) for i = 0:7, j = 0:11]
+    ez = [cospi(i / 4) * sinpi(j / 6) for i = 0:7, j = 0:11]
+    saved = map(copy, (bx, by, ez))
+    first_sample = _flux_points(mesh, bx, by, ez)
+    @test isbits(first_sample)
+    @test _sample_allocations(mesh, bx, by, ez) == 0
+    @test !Base.mightalias(mesh.work.fine, other.work.fine)
+    # Unused padding must be cleared before each interpolation. Heat and
+    # field diagnostics reuse the same coarse Fourier buffers.
+    fill!(mesh.work.fine, complex(NaN, NaN))
+    @test _flux_points(mesh, by, ez, bx) == _flux_points(other, by, ez, bx)
+    lap = _flux_laplacian(mesh, ez)
+    @test_throws DimensionMismatch _flux_points(mesh, by, zeros(reverse(n)), bx)
+    @test_throws DimensionMismatch _flux_laplacian(mesh, zeros(7, 12))
+    @test _flux_points(mesh, bx, by, ez) == first_sample
+    @test first_sample == _flux_points(other, bx, by, ez)
+    @test lap == _flux_laplacian(other, ez)
+    @test (bx, by, ez) == saved
 end
 
 @testset "The law and the laws that miss a term" begin
