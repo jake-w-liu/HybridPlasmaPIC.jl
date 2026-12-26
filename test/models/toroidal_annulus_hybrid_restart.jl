@@ -54,12 +54,14 @@ end
     st, ions = advanced()
     step!(st, ions, STEP)
     saved = H._checkpoint_state(st, ions)
+    before = contents(saved)
     # Even the nearest earlier clock remains below this time after adding STEP.
     time = 2.0^55
     @test prevfloat(time) + STEP < time
     damaged = (; saved..., time, last_report = change(saved.last_report; time))
+    @test !isempty(differences(contents(damaged), before))
     @test_throws "cannot advance the recorded clock" H._restore_checkpoint_state!(st, damaged)
-    @test isequal(H._checkpoint_state(st), saved)
+    @test isempty(differences(contents(H._checkpoint_state(st, ions)), before))
     @test H._restore_checkpoint_state!(st, saved) === st
 end
 
