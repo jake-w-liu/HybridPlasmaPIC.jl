@@ -225,6 +225,93 @@ end
 
 _CH._validate_checkpoint_state(s, st::_ResidentCUDAHybrid) = _ch_host_state(s, st)
 
+# The endpoint and its predictor use the same positions. Reuse the device
+# scatter and check just its positive density sum. The signed velocity sums
+# can cancel in another order and the predictor velocities are not saved.
+function _ch_checkpoint_scatter!(st::_ResidentCUDAHybrid, label, ps)
+    _ch_enqueue!(
+        st,
+        label,
+        _ch_deposit!,
+        length(ps.weight),
+        st.work.raw,
+        only(ps.x),
+        ps.v,
+        ps.weight,
+        only(st.g.L),
+        only(st.g.dx),
+        only(st.g.n),
+        st.shape,
+    )
+end
+
+# Each axis can visit the same node more than once on a short periodic
+# grid. The raw accumulator is Float64 even on Float32 grids. For k terms
+# k*eps <= 2^-18, so 2k*eps covers the relative difference between any
+# two orders (each bounded by gamma_(k-1) with unit roundoff eps/2).
+function _ch_charge_delta(st, rows)
+    k = rows * prod(n -> cld(_CH.width(st.shape), n), st.g.n)
+    return k <= 2 ? 0.0 : 2k * eps(Float64)
+end
+
+# Propagate both ends through the same monotone operations as the solver:
+# divide in Float64, round to the grid precision, then apply the charge.
+@inline function _ch_charge_interval(raw, q, volume, delta)
+    lo = CUDA.mul_rn(min(raw, floatmax(Float64)), 1.0 - delta)
+    hi = CUDA.mul_rn(raw, 1.0 + delta)
+    a = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(lo, Float64(volume))))
+    b = CUDA.mul_rn(q, typeof(q)(CUDA.div_rn(hi, Float64(volume))))
+    return a, b
+end
+
+function _ch_density_bounds!(status, lower, upper, raw, q, volume, delta, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            a, b = _ch_charge_interval(raw[i], q, volume, delta)
+            lower[i] = CUDA.add_rn(lower[i], a)
+            upper[i] = CUDA.add_rn(upper[i], b)
+        end
+    end
+    return nothing
+end
+
+function _ch_check_density!(status, lower, upper, density, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds lower[i] <= density[i] <= upper[i] || _ch_flag!(status, 5, i, 1)
+    end
+    return nothing
+end
+
+function _ch_replay_density!(st, species, f, volume)
+    w = st.work
+    lower, upper = w.frozen_n, w.frozen_ui[1]
+    fill!(lower, zero(eltype(lower)))
+    fill!(upper, zero(eltype(upper)))
+    label = "checkpoint density replay"
+    fill!(st.status, Int64(0))
+    for ps in species
+        isempty(ps.weight) && continue
+        foreach(a -> fill!(a, 0.0), w.raw)
+        _ch_checkpoint_scatter!(st, label, ps)
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_density_bounds!,
+            length(f.n),
+            lower,
+            upper,
+            w.raw[1],
+            ps.q,
+            volume,
+            _ch_charge_delta(st, length(ps.weight)),
+        )
+    end
+    _ch_enqueue!(st, label, _ch_check_density!, length(f.n), lower, upper, f.n)
+    return _ch_status!(st.status, st.stream, label)
+end
+
 # The stored Ohm field tests the sum of the species friction, but the next
 # kick uses each species' share and slip separately. Rebuild the charge
 # densities from the live endpoint positions. As in ES charge replay, two
@@ -234,10 +321,8 @@ function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta,
     i = _ch_index()
     if i <= count
         @inbounds begin
-            lo = CUDA.mul_rn(min(raw[i], floatmax(Float64)), 1.0 - delta)
-            hi = CUDA.mul_rn(raw[i], 1.0 + delta)
-            a = CUDA.mul_rn(q, CUDA.div_rn(lo, dx))
-            b = min(n[i], CUDA.mul_rn(q, CUDA.div_rn(hi, dx)))
+            a, high_charge = _ch_charge_interval(raw[i], q, dx, delta)
+            b = min(n[i], high_charge)
             a <= b || _ch_flag!(status, 5, i, 1)
             bounds.n[1][i] = CUDA.add_rn(bounds.n[1][i], a)
             bounds.n[2][i] = CUDA.add_rn(bounds.n[2][i], b)
@@ -283,9 +368,9 @@ function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
     return nothing
 end
 
-function _ch_replay_friction!(st, species, f)
+function _ch_replay_charges!(st, species, f)
     friction = f.friction
-    friction === nothing && return nothing
+    friction === nothing && return _ch_replay_density!(st, species, f, only(st.g.dx))
     w = st.work
     bounds = (
         n = (w.frozen_n, w.frozen_ui[1]),
@@ -300,24 +385,9 @@ function _ch_replay_friction!(st, species, f)
     nx, dx = only(st.g.n), only(st.g.dx)
     ratios = _ch_charge_ratios(st.scalars)
     for (ps, ratio, slip) in zip(species, ratios, friction.slips)
-        rows = length(ps.weight)
         foreach(a -> fill!(a, 0.0), w.raw)
-        _ch_enqueue!(
-            st,
-            label,
-            _ch_deposit!,
-            rows,
-            w.raw,
-            only(ps.x),
-            ps.v,
-            ps.weight,
-            only(st.g.L),
-            dx,
-            nx,
-            st.shape,
-        )
-        k = cld(_CH.width(st.shape), nx) * rows
-        delta = k <= 2 ? 0.0 : 2k * eps(Float64)
+        _ch_checkpoint_scatter!(st, label, ps)
+        delta = _ch_charge_delta(st, length(ps.weight))
         _ch_enqueue!(
             st,
             label,
@@ -339,12 +409,58 @@ function _ch_replay_friction!(st, species, f)
     _ch_status!(st.status, st.stream, label)
 end
 
+# Check the carried force before writing a file, as well as before using
+# it on restore. All temporary fields belong to the private workspace.
+function _ch_replay_force!(st, f, B = f.B)
+    w, n = st.work, length(f.n)
+    if st.cgl !== nothing
+        stage = st.cgl.stage
+        _chg_density_inverse!(st, w.ninv, f.n)
+        _chg_stage!(st, stage, w.pe, w.gradp[1], w.E, w.J, B, f.n, f.ui, w.ninv)
+        _ch_launch!(
+            st,
+            "checkpoint CGL pressure replay",
+            _cye_replay_fields!,
+            n,
+            _chg_field_arrays(stage),
+            _chg_field_arrays(st.cgl.accepted),
+        )
+    else
+        if st.thermal === nothing
+            _ch_pressure_prepare!(st, w.pe, w.gradp, w.ninv, f.n)
+        else
+            copyto!(w.pe, f.pe)
+            _cht_check_direction!(st, B)
+            _cht_pressure_prepare!(st, w.pe, w.gradp, w.ninv, f.n)
+        end
+        _ch_constitutive!(st, w.E, w.J, B, f.ui, w.gradp, w.ninv, f.friction)
+    end
+    _ch_launch!(
+        st,
+        "checkpoint pressure, gradient or reciprocal does not replay",
+        _cye_replay_fields!,
+        n,
+        (w.pe, w.gradp[1], w.ninv),
+        (f.pe, f.gradp[1], f.ninv),
+    )
+    _ch_launch!(
+        st,
+        "checkpoint Ohm and current replay",
+        _ch_same_ohm_fields!,
+        n,
+        w.E,
+        w.J,
+        f.E,
+        f.J,
+    )
+end
+
 function _CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector)
     saved = _ch_snapshot_locked(st, species)
-    if st.fields.friction !== nothing
-        _ch_scope(st) do
-            _ch_replay_friction!(st, species, st.fields)
-        end
+    _ch_scope(st) do
+        st.primed && _ch_fixed_step(st.last_dt, st.NB)
+        _ch_replay_charges!(st, species, st.fields)
+        _ch_replay_force!(st, st.fields)
     end
     return saved
 end
@@ -422,7 +538,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
         _ch_independent(arrays)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
-        _ch_replay_friction!(st, particles, fields)
+        _ch_replay_charges!(st, particles, fields)
         if st.thermal === nothing && st.cgl === nothing
             if cyclic_B !== nothing
                 # Preserve the cyclic reader's check of the uploaded predictor moments.
@@ -430,33 +546,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
                     isequal(map(Array, fields.ui), saved.fields.ui) ||
                     throw(ArgumentError("CUDA CAM-CL restored predictor moments differ"))
             end
-            work = st.work
-            _ch_pressure_prepare!(st, work.pe, work.gradp, work.ninv, fields.n)
-            isequal(Array(work.pe), saved.fields.pe) &&
-                isequal(Array(work.gradp[1]), saved.fields.gradp[1]) &&
-                isequal(Array(work.ninv), saved.fields.ninv) || throw(
-                ArgumentError("CUDA hybrid pressure, gradient or reciprocal does not replay"),
-            )
-            _ch_constitutive!(
-                st,
-                work.E,
-                work.J,
-                something(cyclic_B, fields.B),
-                fields.ui,
-                work.gradp,
-                work.ninv,
-                fields.friction,
-            )
-            _ch_launch!(
-                st,
-                "checkpoint Ohm and current replay",
-                _ch_same_ohm_fields!,
-                st.g.n[1],
-                work.E,
-                work.J,
-                fields.E,
-                fields.J,
-            )
+            _ch_replay_force!(st, fields, something(cyclic_B, fields.B))
         end
         thermal_history = st.thermal === nothing ? nothing : _cht_replay!(st, saved, fields)
         cgl_update = st.cgl === nothing ? nothing : _chg_replay!(st, saved, fields)

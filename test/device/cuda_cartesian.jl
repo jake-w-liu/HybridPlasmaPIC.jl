@@ -159,6 +159,47 @@ function cartesian_case(
         serialize(raw, wrong)
         @test_throws ArgumentError load_checkpoint!(st, raw)
         @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        wrong = deepcopy(saved)
+        wrong.species[1].weight[1] += one(T)
+        serialize(raw, wrong)
+        @test_throws "checkpoint density replay" load_checkpoint!(st, raw)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        unchanged = read(archive)
+        copyto!(st.species[1].weight, wrong.species[1].weight)
+        CUDA.synchronize()
+        @test_throws "checkpoint density replay" archive_run(archive, st)
+        @test read(archive) == unchanged
+        load_archive!(st, archive)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    end
+end
+
+@testset "Atomic order before rounding the Cartesian density to Float32" begin
+    # Adding the two smallest terms last gives exactly the half-ulp tie.
+    # Adding them first puts the Float64 accumulator one ulp above it.
+    n, T = (2, 2), Float32
+    p = ParticleSet{2,T}(4prod(n))
+    for (j, I) in enumerate(CartesianIndices(n))
+        rows = (4j-3):4j
+        for d = 1:2
+            p.x[d][rows] .= I[d] - 1
+        end
+        p.weight[rows] .= (1, 2.0^-24, 2.0^-53, 2.0^-53)
+        p.v[1][rows] .= (2.0^53, 2.0^24, -2.0^106, 0)
+    end
+    model = HybridModel(IsothermalElectrons(zero(T)))
+    st = init!(cuda_hybrid_stepper(n, T.(n), model, resident(p); dt = T(1 / 128)))
+    saved = cuda_hybrid_host_snapshot(st)
+    in_directory() do dir
+        raw = joinpath(dir, "raw")
+        for (density, flux) in ((one(T), zero(T)), (nextfloat(one(T)), one(T)))
+            fill!(saved.fields.n, density)
+            fill!(saved.fields.ninv, inv(density))
+            fill!(saved.fields.ui[1], flux / density)
+            serialize(raw, saved)
+            load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
     end
 end
 

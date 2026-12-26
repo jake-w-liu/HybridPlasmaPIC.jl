@@ -1,5 +1,21 @@
 # Explicit transfer boundary. The carried predictor moments depend on atomic
 # scatter order. Replay the deterministic constitutive map from those moments.
+function _ch_checkpoint_scatter!(st::_CartesianHybrid, label, ps)
+    _ch_enqueue!(
+        st,
+        label,
+        _cx_deposit!,
+        length(ps.weight),
+        st.work.raw,
+        ps.x,
+        ps.v,
+        ps.weight,
+        st.g.dx,
+        st.g.n,
+        st.shape,
+    )
+end
+
 function _cx_replay!(st, f)
     w = st.work
     _cx_pressure!(st, w, f.n)
@@ -91,8 +107,13 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
 end
 
 _CH._validate_checkpoint_state(s, st::_CartesianHybrid) = _cx_host_state(s, st)
-_CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector) =
-    _ch_snapshot_locked(st, species)
+function _CH._checkpoint_state(st::_CartesianHybrid, species::AbstractVector)
+    saved = _ch_snapshot_locked(st, species)
+    _ch_scope(st) do
+        _ch_replay_density!(st, species, st.fields, st.g.volume)
+    end
+    return saved
+end
 
 function _ch_snapshot_locked(st::_CartesianHybrid, species)
     return _ch_scope(st) do
@@ -150,6 +171,7 @@ function _CH._restore_checkpoint_state!(
         motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
         foreach(copyto!, _ch_field_arrays(st.candidate), _ch_field_arrays(s.fields))
         _cx_field_values(st, st.candidate)
+        _ch_replay_density!(st, rows, st.candidate, st.g.volume)
         _cx_replay!(st, st.candidate)
         CUDA.synchronize(st.stream)
         (

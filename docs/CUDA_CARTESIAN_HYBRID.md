@@ -128,7 +128,14 @@ density floor, default interval, subcycle count, previous interval
 and velocity phase. The clock starts at zero. Each later clock must
 be reachable from a smaller represented time by adding the last interval,
 allowing for the normal half steps required by earlier kicks.
-On restore the device rebuilds the pressure,
+Before saving or restoring, the device checks the [charge deposited
+at the particle positions](CUDA_HYBRID.md#phase-diagnostics-and-continuation)
+against each saved density. The bound counts repeated visits along
+every short periodic axis. On Float32 grids the two bounds pass
+through Float64 volume division and then Float32 conversion before
+charge multiplication, just as in the forward scatter. This allows
+different valid atomic orders even at a rounding tie.
+The device also rebuilds the pressure,
 reciprocal density, derivatives, current and electric field from the
 saved predictor moments and B. Bitwise agreement is required before
 publication. An incompatible cuFFT result can therefore preclude

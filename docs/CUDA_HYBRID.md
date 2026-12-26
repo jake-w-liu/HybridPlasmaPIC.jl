@@ -222,13 +222,26 @@ The archive uses the standard checksum container. `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
 
+Before writing a checkpoint or restoring one, the device deposits the
+charge again at the saved particle positions. For each species, let k
+bound the number of positive contributions at a node, counting repeated
+visits on short periodic grids. For k ≤ 2 the sum is independent of
+order. Otherwise the check brackets the repeated Float64 sum by a
+relative margin of 2k ε, with ε = 2⁻⁵². It propagates the endpoints
+through cell normalization, multiplication by charge and addition of
+successive species in their original order. The saved density must lie
+inside this interval at every node. This catches inconsistent weights
+or positions that change the deposited charge beyond rounding error.
+It cannot distinguish different particles with the same charge deposit.
+
 For isothermal and quadratic closures, the host checks pressure and
 reciprocal density against the saved density and requires zero axial
-current. Before publication, the device recomputes pressure, its gradient,
-reciprocal density, current and the Ohm field from the stored moments and
-magnetic field. Each array must match the saved values bitwise. This
-replay uses the saved predictor moments because the atomic scatter order
-can change. Dissipative records also bind the accepted interval and a
+current. On both save and restore, the device recomputes pressure, its
+gradient, reciprocal density, current and the Ohm field from the stored
+moments and magnetic field. Each array must match the saved values
+bitwise. The saved bulk velocity comes from the endpoint predictor.
+Particle velocities are carried at a half step and a new signed scatter
+can also change the cancellation order. Dissipative records bind the accepted interval and a
 receipt of midpoint reductions. The in-step midpoint particle
 state is outside the payload. Saved particle counts may differ from the
 destination. Exact Ohm replay requires matching native FFT and arithmetic
@@ -261,7 +274,8 @@ entry points for ES, EM, walls and distributed electrostatics.
   than skips, without them. It compares six cases with the CPU method: every
   closure, both shapes, even and odd grids, resistive terms, and fixed and
   variable intervals. Each case has an empty species and continues from a raw
-  and an archived file. It also checks refusal of damaged force records
+  and an archived file. It also checks refusal of damaged charge and force records,
+  acceptance of alternate summation orders with signed cancellation
   and retention of pending CAM-CL magnetic edits. Refused steps and
   restores must leave the state unchanged. Start it
   with the `cuda` input of `devices.yml` on a self-hosted Linux x64 runner

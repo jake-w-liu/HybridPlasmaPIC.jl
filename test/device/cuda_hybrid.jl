@@ -77,6 +77,72 @@ close_to(a, b) = isapprox(a, b; atol = 2e-10)
             step!(st)
             compare()
         end
+        # Do not replace a good file with fields that fail their own reader.
+        unchanged = read(raw)
+        fill!(st.fields.E[1], 2.0)
+        CUDA.synchronize()
+        @test_throws "checkpoint Ohm and current replay" save_checkpoint(raw, st)
+        @test read(raw) == unchanged
+        load_checkpoint!(st, raw)
+        @test isempty(differences(contents(cuda_hybrid_host_snapshot(st)), saved))
+    end
+end
+
+@testset "Hybrid charge follows endpoint positions and weights, $shape" for shape in (CIC(), TSC())
+    ions = row(8, 8)
+    ions.x[1] .= 0:7
+    foreach(a -> fill!(a, 0), ions.v)
+    st = model_of(8, THERMAL, [ions]; shape, B = (ones(8), zeros(8), zeros(8)))
+    in_directory() do directory
+        raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
+        meta = capture_metadata(; rng_seed = 0)
+        for advanced in (false, true)
+            advanced && step!(st)
+            saved = cuda_hybrid_host_snapshot(st)
+            for damage! in (p -> p.weight[1] += 8, p -> p.x[1][1] = 1.0)
+                wrong = deepcopy(saved)
+                damage!(only(wrong.species))
+                serialize(raw, wrong)
+                save_run(archive, wrong, meta)
+                for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                    check_rejected(() -> load!(st, path), "checkpoint density replay", st)
+                end
+            end
+            save_checkpoint(raw, st)
+            unchanged = read(raw)
+            fill!(only(st.species).weight, 2.0)
+            CUDA.synchronize()
+            @test_throws "checkpoint density replay" save_checkpoint(raw, st)
+            @test read(raw) == unchanged
+            load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+    end
+end
+
+@testset "Atomic order with cancellation in the signed velocity sum" begin
+    # At each node the number terms are 1, 2^-53 and 2^-53. The velocity
+    # terms are 2^53, 1 and -2^53. Their sums depend on atomic order.
+    ions = row(4, 12)
+    foreach(a -> fill!(a, 0), ions.v)
+    for j = 1:4
+        rows = (3j-2):3j
+        ions.x[1][rows] .= j - 1
+        ions.weight[rows] .= (1, 2.0^-53, 2.0^-53)
+        ions.v[1][rows] .= (2.0^53, 2.0^53, -2.0^106)
+    end
+    st = model_of(4, IsothermalElectrons(0.0), [ions]; B = ntuple(_ -> zeros(4), 3))
+    saved = cuda_hybrid_host_snapshot(st)
+    in_directory() do dir
+        raw = joinpath(dir, "raw")
+        for (density, flux) in ((1.0, 0.0), (nextfloat(1.0), 1.0))
+            fill!(saved.fields.n, density)
+            fill!(saved.fields.ninv, inv(density))
+            fill!(saved.fields.ui[1], flux / density)
+            serialize(raw, saved)
+            load_checkpoint!(st, raw)
+            @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
     end
 end
 
