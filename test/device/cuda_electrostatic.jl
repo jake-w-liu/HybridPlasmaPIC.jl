@@ -114,6 +114,52 @@ end
     @test_throws ArgumentError model(population([0.25], (1.0, 0, 0)); relativistic_c = 1.0)
 end
 
+@testset "Checkpoint charge and electric field replay, $shape" for shape in (CIC(), TSC())
+    build() = model(population([0.125, 2.25], (0.25, 0, 0); weight = [1, 2]); shape)
+    st = step!(build())
+    before = snapshot(st)
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 11)
+        original = read(raw), read(archive)
+        for key in (:rho, :Ex)
+            bad = deepcopy(before)
+            # A constant charge edit is invisible to the Poisson operator.
+            changed = getproperty(bad.fields, key)
+            changed .+= 1.0
+            file = joinpath(dir, "damaged")
+            serialize(file, bad)
+            @test_throws ArgumentError load_checkpoint!(st, file)
+            @test isequal(snapshot(st), before)
+            live = getproperty(st.fields, key)
+            copyto!(live, changed)
+            @test_throws ArgumentError save_checkpoint(raw, st)
+            @test_throws ArgumentError archive_run(archive, st; rng_seed = 11)
+            @test (read(raw), read(archive)) == original
+            copyto!(live, getproperty(before.fields, key))
+        end
+    end
+    replay(st, build)
+end
+
+@testset "Atomic order can vary between opposite signed deposits" begin
+    # On two cells TSC can touch one node twice. Cancellation between
+    # species makes a tolerance relative to the net charge inappropriate.
+    x = [mod(i, 256) / 128 for i = 1:513]
+    w = [1 / (i + 1) for i in eachindex(x)]
+    rows = [population(x, (0, 0, 0); q, weight = w) for q in (-1, 1)]
+    st = model(rows; n = 2, L = 2.0, shape = TSC())
+    mktempdir() do dir
+        path = joinpath(dir, "raw")
+        for _ = 1:3
+            accepted = snapshot(step!(st))
+            save_checkpoint(path, st)
+            @test isequal(snapshot(load_checkpoint!(st, path)), accepted)
+        end
+    end
+end
+
 @testset "Philox velocity bath and signed exchange" begin
     n = 2048
     build() = model(

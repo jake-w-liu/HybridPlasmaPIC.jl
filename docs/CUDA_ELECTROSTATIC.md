@@ -482,6 +482,28 @@ with the same configured source policy when used.
 The saved counts can differ from the current counts. The run archive
 verifies its checksum before restoration.
 
+For the nonrelativistic policies, writing or restoring either file
+checks the electric field against a fresh device Poisson solve with
+the saved charge. This comparison is bitwise. Different cuFFT arithmetic
+can prevent a restart, even if the geometry and physical parameters
+agree. Ordinary host snapshots and time steps do not run this check.
+
+Bare, bath and Coulomb checkpoints also replay the charge deposit on
+the device. Each species has a nonnegative raw sum at each node.
+At most k terms contribute there, with k equal to its marker count
+times the maximum number of visits to a node by its periodic stencil.
+One or two terms have a unique rounded sum. For larger sums the two
+atomic orders may differ. If u is half the Float64 spacing at one,
+each sum has relative error at most γ = ku/(1 − ku) against the sum
+of the represented contributions. The ratio between orders is bounded
+by (1 + γ)/(1 − γ), which fits inside 1 + 4ku at the admitted counts.
+Replay propagates both endpoints through division by the cell width,
+the signed charge product and the ordered species sum. This permits
+cancellation between species while detecting a charge offset that
+the periodic Poisson operator cannot see. The check uses the resident
+candidate fields and deposit buffer. Paired births keep the separate
+coincident-row check described above.
+
 This source requires real NVIDIA qualification for kernel lowering,
 independent deposit and orbit references, even and odd grids, half-cell
 ties, wrapped and two-node support, changed-count raw and archive restart,

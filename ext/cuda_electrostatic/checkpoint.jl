@@ -277,7 +277,7 @@ end
 
 _CH._validate_checkpoint_state(s, st::_ResidentCUDAElectrostatic) = _ces_host_state(s, st)
 
-function _ces_snapshot_locked(st, species)
+function _ces_snapshot_locked(st, species; checkpoint = false)
     return _ces_scope(st) do
         _ces_boundary(st, species)
         multiplier = _ces_check_multiplier(st)
@@ -318,6 +318,10 @@ function _ces_snapshot_locked(st, species)
             saved = merge(saved, (coulomb_source = (phase = st.coulomb, before = before),))
         end
         _ces_host_state(saved, st)
+        if checkpoint
+            st.pair_supply === nothing || _ces_pair_charge_replay(st, saved, st.pair_supply)
+            _ces_replay_fields!(st, st.fields, species, st.pair_supply)
+        end
         saved
     end
 end
@@ -485,12 +489,89 @@ function _ces_restore_coulomb!(st, saved, restored, motion)
     return phase
 end
 
+# Two orderings of a positive atomic sum can differ. Bound that difference
+# before applying the monotone, separately rounded division, charge product
+# and species sum. A negative charge reverses the interval.
+function _ces_charge_interval!(status, lower, upper, raw, q, dx, delta, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            value = raw[i]
+            lo = CUDA.mul_rn(min(value, floatmax(Float64)), 1.0 - delta)
+            hi = CUDA.mul_rn(value, 1.0 + delta)
+            a, b = q < 0 ? (hi, lo) : (lo, hi)
+            ops = _CUDARNOps()
+            lower[i] = _CH._charge_moment_parts(lower[i], q, CUDA.div_rn(a, dx), ops).value
+            upper[i] = _CH._charge_moment_parts(upper[i], q, CUDA.div_rn(b, dx), ops).value
+        end
+    end
+    return nothing
+end
+
+function _ces_check_charge!(status, lower, upper, saved, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds lower[i] <= saved[i] <= upper[i] || _ch_flag!(status, 8, i, 1)
+    end
+    return nothing
+end
+
+function _ces_replay_charge!(st, species, saved)
+    n, L, dx = only(st.g.n), only(st.g.L), only(st.g.dx)
+    lower, upper = st.candidate.rho, st.candidate.Ex
+    fill!(lower, st.background)
+    fill!(upper, st.background)
+    fill!(st.status, Int64(0))
+    label = "electrostatic checkpoint charge replay"
+    for ps in species
+        (_ch_zero(ps.q) || isempty(ps.weight)) && continue
+        fill!(st.raw, 0.0)
+        rows = length(ps.weight)
+        _ch_enqueue!(
+            st,
+            label,
+            _ces_deposit!,
+            rows,
+            st.raw,
+            only(ps.x),
+            ps.weight,
+            L,
+            dx,
+            n,
+            st.shape,
+        )
+        # A narrow periodic grid can visit a node twice. Up to two
+        # additions are order independent. For larger sums k*eps < 1e-6,
+        # so (1+gamma_k)/(1-gamma_k) <= 1+2k*eps with u=eps/2.
+        k = cld(_CH.width(st.shape), n) * rows
+        delta = k <= 2 ? 0.0 : 2k * eps(Float64)
+        _ch_enqueue!(st, label, _ces_charge_interval!, n, lower, upper, st.raw, ps.q, dx, delta)
+    end
+    _ch_enqueue!(st, label, _ces_check_charge!, n, lower, upper, saved)
+    _ch_status!(st.status, st.stream, label)
+end
+
 function _ces_pair_field_replay!(status, replayed, saved, count)
     i = _ch_index()
     if i <= count
         @inbounds isequal(replayed[i], saved[i]) || _ch_flag!(status, 8, i, 3)
     end
     return nothing
+end
+
+function _ces_replay_fields!(st, fields, species, pair_supply)
+    # Paired births already have an independent charge check that accounts
+    # for coincident rows. Always use the original charge for the field solve.
+    pair_supply === nothing && _ces_replay_charge!(st, species, fields.rho)
+    _ces_poisson!(st, st.candidate.Ex, fields.rho)
+    _ch_launch!(
+        st,
+        "electrostatic checkpoint Poisson replay",
+        _ces_pair_field_replay!,
+        only(st.g.n),
+        st.candidate.Ex,
+        fields.Ex,
+    )
 end
 
 function _ces_restore!(st, species, s)
@@ -547,16 +628,8 @@ function _ces_restore!(st, species, s)
                 _ces_photo_apply!(st, binding, pair_supply, openings, photo_stock, Val(true))
                 _ces_pair_inventory(st, restored, pair_supply, pair_prefix, photo_stock.lifetimes)
             end
-            _ces_poisson!(st, st.candidate.Ex, fields.rho)
-            _ch_launch!(
-                st,
-                "pair supply checkpoint Poisson replay",
-                _ces_pair_field_replay!,
-                only(st.g.n),
-                st.candidate.Ex,
-                fields.Ex,
-            )
         end
+        _ces_replay_fields!(st, fields, restored, pair_supply)
         CUDA.synchronize(st.stream)
         (;
             fields,
@@ -583,7 +656,8 @@ function _CH.save_checkpoint(
 )
     _ces_acquire(st)
     try
-        return _CH._save_checkpoint(path, st, _ces_snapshot_locked(st, species))
+        saved = _ces_snapshot_locked(st, species; checkpoint = true)
+        return _CH._save_checkpoint(path, st, saved)
     finally
         _ces_release(st)
     end
@@ -613,7 +687,8 @@ function _CH.archive_run(
 )
     _ces_acquire(st)
     try
-        return _CH._archive_run(path, st, _ces_snapshot_locked(st, species); kwargs...)
+        saved = _ces_snapshot_locked(st, species; checkpoint = true)
+        return _CH._archive_run(path, st, saved; kwargs...)
     finally
         _ces_release(st)
     end
