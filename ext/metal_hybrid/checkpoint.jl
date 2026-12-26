@@ -125,6 +125,7 @@ function _mhy_validate_checkpoint(s, st)
     rubbing && append!(arrays, _mhy_validate_host_friction(s.friction, cfg))
     s.species isa Vector && length(s.species) == length(cfg.species) ||
         throw(ArgumentError("$_MHY_CONTEXT checkpoint population inventory differs"))
+    positive_weight = false
     for (i, p) in enumerate(s.species)
         _mvm_checkpoint_record(p, _MES_PARTICLE_KEYS; owner = _MHY_CONTEXT)
         p.q isa Float32 && p.m isa Float32 && isequal((p.q, p.m), cfg.species[i]) ||
@@ -142,8 +143,11 @@ function _mhy_validate_checkpoint(s, st)
         _mes_host_vector(p.tag, UInt32, count)
         all(x -> 0 <= x < only(cfg.L), only(p.x)) && all(>=(0), p.weight) ||
             throw(ArgumentError("$_MHY_CONTEXT checkpoint positions or weights differ"))
+        positive_weight |= any(>(0), p.weight)
         append!(arrays, (content..., p.id, p.tag))
     end
+    positive_weight ||
+        throw(ArgumentError("$_MHY_CONTEXT checkpoint needs positive ion inventory"))
     for i in eachindex(arrays), j = 1:(i-1)
         _MES._particle_arrays_mightalias(arrays[i], arrays[j]) &&
             throw(ArgumentError("$_MHY_CONTEXT checkpoint physical storage overlaps"))

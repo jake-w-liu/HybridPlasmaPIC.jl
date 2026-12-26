@@ -36,7 +36,9 @@ Admission rules:
   has positive finite `q` and `m`, Float32 positions, velocities and weights,
   UInt64 ids and UInt32 tags. Leaves are offset-zero private Metal vectors on
   the active task device with no overlap. Empty populations are allowed if the
-  total density stays above `nfloor`.
+  total density stays above `nfloor`. With several species and positive
+  resistivity, every charge divided by the largest charge must remain
+  positive and normal in Float32, including for empty populations.
 - The grid is a power of two with 2 ≤ `n` ≤ 2²³.
 - `B` is three host or private-device Float32 vectors, copied into the solver.
   The axial component must be constant. `nothing` gives zero fields.
@@ -141,7 +143,8 @@ load_archive!(state, "metal-hybrid.run")
 The integrator tag is `:metal_hybrid_d1`. Files bind the grid, stepping,
 closure, Float32 `eta` and `etaH`, shape and population charge and mass.
 They store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3,
-`J`×3, `pe`, `gradp`, `ninv`), the ordered particles and the clock. Restore
+`J`×3, `pe`, `gradp`, `ninv`), the ordered particles and the clock. At least
+one ion must have positive weight across all populations. Restore
 recomputes the pressure, pressure gradient, reciprocal density, current and
 electric field on the device from the stored moments. Those rows must match
 bitwise before publication.

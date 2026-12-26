@@ -324,7 +324,7 @@ function _mhy_configuration(n, L, model, owners, dt, NB, shape = _MES.CIC())
         motion = :leapfrog_boris_frozen_midpoint_and_carried_euler,
     )
     if !iszero(_mhy_friction_count(cfg))
-        all(_mes_supported, _mhy_charge_ratios(cfg)) ||
+        all(r -> _mes_supported(r) && r > 0, _mhy_charge_ratios(cfg)) ||
             throw(ArgumentError("$_MHY_CONTEXT ratio of ion charges is not a normal Float32"))
         cfg = merge(cfg, (; resistive_policy = _MHY_FRICTION_POLICY))
     elseif !(iszero(eta) && iszero(etaH))

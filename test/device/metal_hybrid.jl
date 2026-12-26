@@ -77,6 +77,13 @@ const CASES = (
     variable_dt && @test (r.last_dt, r.time_before) == (last(steps), sum(steps[1:2]))
 end
 
+function erase_inventory(saved)
+    for p in saved.species
+        fill!(p.weight, 0.0f0)
+    end
+    return saved
+end
+
 const DAMAGES = [
     "record inventory differs" => saved -> Base.structdiff(saved, (; fields = 0)),
     "checkpoint family differs" => saved -> (; saved..., integrator = :other),
@@ -85,6 +92,7 @@ const DAMAGES = [
     "clock differs from its fixed step history" => saved -> (; saved..., time = 2saved.time),
     "velocity phase differs" => saved -> (; saved..., velocity_offset = 0.0f0),
     "population inventory differs" => saved -> (; saved..., species = []),
+    "positive ion inventory" => erase_inventory,
     "restored hybrid field" =>
         saved -> (; saved..., fields = (; saved.fields..., E = map(-, saved.fields.E))),
     "restored hybrid field" =>
@@ -149,6 +157,10 @@ end
     on_grid(n, length; model = simple) =
         () -> metal_hybrid_stepper((n,), (length,), model, map(resident, all_ions); dt = DT)
     wide = HybridModel(isothermal(Float32); RESISTIVE...)
+    # Both q/m are one, but the small charge divided by the large one
+    # rounds to zero. Even an empty species has a share in the saved force.
+    tiny = floatmin(Float32)
+    disparate = [row(N; q = 2^25, m = 2^25, weight = 2.0^-25), ions(; q = tiny, m = tiny)]
     check_inputs(
         "requires a Float32 D1 grid" => on_grid(N, 4.0),
         "requires a power-of-two grid" => on_grid(6, 4.0f0),
@@ -171,6 +183,8 @@ end
                 [row(N), row(N; q = 1e-37, m = 1e-37), row(N; q = 1e3)];
                 coefficients = RESISTIVE,
             ),
+        "ratio of ion charges is not a normal" =>
+            () -> model_of(isothermal, disparate; coefficients = RESISTIVE),
         "requires positive ion charges" => () -> model_of(isothermal, [row(N; q = -1)]),
         "B requires three ordinary" => build(B = field(Float32)[1:2]),
         "initial phase exceeds" => build(B = field(Float32)[[2, 1, 3]]),
