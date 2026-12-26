@@ -47,9 +47,11 @@ function _joint_sample!(
         factor = _joint_temperature_scale(center, reference, T)
         field = iszero(contrast) ? (z, z, z) : map(a -> Q(a[I]), magnetic)
         norm_squared = sum(abs2, field)
-        anisotropy =
-            iszero(norm_squared) ? z : _face_short(contrast / (norm_squared + field_scale_squared))
-        base = parallel - anisotropy * norm_squared
+        # In a strong transverse field the two terms in the isotropic part
+        # can agree to more than 128 bits. Round only after subtracting.
+        ratio = iszero(norm_squared) ? z : contrast / (norm_squared + field_scale_squared)
+        base = _face_short(parallel - ratio * norm_squared)
+        anisotropy = _face_short(ratio)
         for (sample, orientation) in zip(samples, (-1, 1))
             nodes = ntuple(d -> _joint_face_neighbor(I, d, orientation, count), dimensions)
             neighbors = map(J -> temperature[J], nodes)

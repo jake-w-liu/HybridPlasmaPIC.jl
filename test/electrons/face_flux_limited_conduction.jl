@@ -192,3 +192,36 @@ end
     @test maximum(abs, out - scale * [1 / scale - 1 // 17, 1 // 34, 0, 0, 1 // 34]) <= Q(2)^-120
     @test iszero(out[3:4]) && sum(out) == 1
 end
+
+@testset "A strong transverse field suppresses heat across a cold front" begin
+    g, scale, out = FourierGrid((5,), (5.0,)), Q(1 // 512), zeros(Q, 5)
+    # The projection along B differs from one by less than 128-bit precision.
+    closure = JointFaceFluxLimitedConductingElectrons(
+        2.0;
+        kappa_parallel = 1.0,
+        kappa_perpendicular = 0.0,
+        magnetic_scale = 2.0^-80,
+        electron_mass = 1.0,
+        alpha = 1.0,
+    )
+    fraction = H._face_conduction_euler!(
+        out,
+        [1.0, 0.0, 0.0, 0.0, 0.0],
+        ones(5),
+        H._conduction_storage(g, closure),
+        map(Q, g.dx),
+        closure,
+        (zeros(5), ones(5), zeros(5)),
+        Q(1),
+        scale,
+        Float64,
+    )
+    # Each cold neighbor receives one face flux. Both faces share the unit cap.
+    square = Q(closure.magnetic_scale)^2
+    conductivity = square / (1 + square)
+    flux = conductivity / (1 + 2conductivity)
+    @test out[2] == out[5] > 0
+    @test abs(out[2] / (scale * flux) - 1) <= Q(2)^-120
+    @test abs(fraction / (2flux)^2 - 1) <= Q(2)^-120
+    @test iszero(out[3:4]) && sum(out) == 1
+end
