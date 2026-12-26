@@ -221,3 +221,34 @@ At the coarsest level a fresh Julia process resumes both checkpoint
 formats at the first mirror of a trapped orbit or halfway through the
 first passing orbit. All saved and final particle values, invariants,
 clocks and bounce records must agree exactly with the uninterrupted run.
+
+[The four-orbit run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51881243929/job/160400844789)
+at `f59265e9` on Julia 1.13.5 passed the quadrature, refinement,
+rollback, retry and restart checks. The critical launch speed was
+0.187871497974 with parallel speed 0.004977208595 at the double root.
+The trapped launch had four mirrors in two periods and a maximum
+normalized timing error of 3.08 × 10⁻⁹ at 16384 steps per period.
+The passing launch had no mirrors. Both error columns below use the
+finest level.
+
+| Launch speed | Period | Order at 8192 steps | Order at 16384 steps | Orbit error | Flux moment error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.187688029714, trapped | 526.02368 | 3.968 | 3.984 | 1.28 × 10⁻⁷ | 4.02 × 10⁻¹⁰ |
+| 0.188054966234, passing | 262.14961 | 4.021 | 4.016 | 4.12 × 10⁻⁹ | 2.58 × 10⁻¹¹ |
+
+## Cost of checking accepted orbits
+
+The [paired measurement](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51880769138/job/160399347882)
+ran `benchmark/model_steps.jl guiding_centre` for 1000 markers on an
+AMD EPYC 9V74 with Julia 1.13.5. Both revisions produced the same
+population digest and 231066-byte raw file size. The step columns give
+the median elapsed time and minimum allocation of three warmed steps.
+Start, save and restore are single warmed observations.
+
+| Revision | Step (ms) | Step allocation (MB) | Start (ms) | Save (ms) | Restore (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `5643c17f` | 45.63 | 34.99 | 37.23 | 42.04 | 41.49 |
+| `4fd2c23e` with accepted-state checks | 51.05 | 35.24 | 36.53 | 32.33 | 34.28 |
+
+The checked step took about 12% longer in this pair. The run does not
+establish how that cost scales with the number of markers.
