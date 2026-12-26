@@ -2,7 +2,7 @@
 #   julia --project=. benchmark/hybrid_collision_order.jl
 #
 # First repeat the actual HybridStepper field step with one marker per ion species
-# per cell and the analytic mean of each collision half. Then propagate the same
+# per cell and the conditional mean of each scattering step. Then propagate the same
 # helical wave by scalar arithmetic, independent of the particle and field code.
 # Neither calculation replaces the seeded case or its acceptance limits.
 include("../validation/48_collision_split_order/run.jl")
@@ -15,13 +15,25 @@ const IONS = _split_plasma(:hybrid)
 const GYRO = IONS.q ./ IONS.m
 const SUBCYCLES = 4 # _split_step! in case 48
 
-# At this amplitude each cell keeps one pair below the speed floor. An exact-mean
-# collision multiplies its velocity difference by exp(-rate*duration) at fixed
-# centre of mass. No calls into the collision kernel enter this control.
-function mean_half!(inner, ions, h, lag; direct = false)
+# For Takizuka–Abe the tangent of the half angle is a standard normal
+# times sqrt(variance). The relative velocity loses a fraction
+# E[1 - cos(angle)] = E[2 variance Z² / (1 + variance Z²)] on average.
+# Gauss–Hermite quadrature for the standard normal uses the probabilists'
+# Hermite recurrence, with off-diagonal entries sqrt(1), sqrt(2), ...
+function gaussian_loss(variance, nodes)
+    @assert 0 < variance <= 1
+    rule = eigen(SymTridiagonal(zeros(nodes), sqrt.(1:(nodes-1))))
+    return sum(eachindex(rule.values)) do i
+        square = variance * rule.values[i]^2
+        abs2(rule.vectors[1, i]) * (2square / (1 + square))
+    end
+end
+
+# At this amplitude each cell keeps one pair below the speed floor.
+# No calls into the collision kernel enter this control.
+function mean_collision!(inner, ions, decay, lag; direct = false)
     iszero(lag) || H._collisional_hybrid_shift!(inner, ions, lag)
     a, b = ions
-    decay = -expm1(-_SPLIT_SETTING.rate * h / 2)
     for j in eachindex(a.weight)
         for ps in ions
             @assert floor(Int, ps.x[1][j] / DX) == j - 1
@@ -42,11 +54,18 @@ function field_history(run, intervals; direct = false)
     setting = (; _SPLIT_SETTING..., per_cell = 1)
     state, ions = _split_model(:hybrid, run, setting, maximum(intervals), 1)
     inner = state.inner
+    losses = map(intervals) do h
+        duration = run.two_sided ? h / 2 : h
+        rate_time = setting.rate * duration
+        run.angle_law === :exact_mean && return -expm1(-rate_time)
+        @assert run.angle_law === :takizuka_abe
+        return gaussian_loss(rate_time / 2, 96)
+    end
     return map(setting.times) do time
-        for _ = 1:round(Int, 1 / sum(intervals)), h in intervals
-            mean_half!(inner, ions, h, inner.last_dt[] / 2; direct)
+        for _ = 1:round(Int, 1 / sum(intervals)), (h, loss) in zip(intervals, losses)
+            run.two_sided && mean_collision!(inner, ions, loss, inner.last_dt[] / 2; direct)
             H._step_hybrid!(inner, ions, h, SUBCYCLES, nothing, direct)
-            mean_half!(inner, ions, h, h / 2)
+            mean_collision!(inner, ions, loss, run.two_sided ? h / 2 : 0.0)
             H._hybrid_integer_moments!(inner, ions)
             H._carried_ohms_law!(inner)
             H._recenter_carried_E!(inner, ions, h)
@@ -77,21 +96,42 @@ function magnetic(B, v, h)
     return gain^SUBCYCLES * (B + offset) - offset
 end
 
-function scatter(v, h)
+function scatter(v, gain)
     centre = sum(IONS.m .* v) / sum(IONS.m)
-    return centre .+ exp(-_SPLIT_SETTING.rate * h / 2) .* (v .- centre)
+    return centre .+ gain .* (v .- centre)
+end
+
+# One-sided collisions act only on the carried velocities, after B has
+# advanced. The first kick includes the Euler prime.
+function carried_history(h)
+    B, v = 0.0im, (1.0 + 0im, 0.0im)
+    E = electric(B, v)
+    v = euler(v, E, -h / 2)
+    return map(_SPLIT_SETTING.times) do _
+        for _ = 1:round(Int, 1 / h)
+            middle = rotate(v, E, h)
+            B = magnetic(B, middle, h)
+            v = scatter(middle, exp(-_SPLIT_SETTING.rate * h))
+            E = predict(B, v, h)
+        end
+        B
+    end
 end
 
 # Two independent controls on velocity centering. A direct half kick removes
 # the inverse Boris map followed by a kick across two intervals. Retaining the
 # synchronous closing E makes the next forward phase map exactly undo the last
 # backward map. Both controls keep the same closing predictor and field solve.
-function linear_history(intervals; direct = false, retain = false)
+function linear_history(intervals; direct = false, retain = false, gaussian = false)
     B, v, previous = 0.0im, (1.0 + 0im, 0.0im), 0.0
     E = electric(B, v)
+    gains = map(intervals) do h
+        rate_time = _SPLIT_SETTING.rate * h / 2
+        gaussian ? 1 - gaussian_loss(rate_time / 2, 48) : exp(-rate_time)
+    end
     return map(_SPLIT_SETTING.times) do _
-        for _ = 1:round(Int, 1 / sum(intervals)), h in intervals
-            opening = scatter(rotate(v, E, previous / 2), h)
+        for _ = 1:round(Int, 1 / sum(intervals)), (h, gain) in zip(intervals, gains)
+            opening = scatter(rotate(v, E, previous / 2), gain)
             force = electric(B, opening)
             if direct
                 middle = rotate(opening, force, h / 2)
@@ -102,7 +142,7 @@ function linear_history(intervals; direct = false, retain = false)
                 middle = rotate(carried, force, (previous + h) / 2)
             end
             B = magnetic(B, middle, h)
-            closing = scatter(rotate(middle, predict(B, middle, h), h / 2), h)
+            closing = scatter(rotate(middle, predict(B, middle, h), h / 2), gain)
             E = electric(B, closing)
             v = rotate(closing, E, -h / 2)
             retain || (E = predict(B, v, h))
@@ -158,6 +198,31 @@ function diagnose()
             @assert mismatch <= 128 * (amplitude^2 + eps() / amplitude)
             @assert direct_mismatch <= 128 * (amplitude^2 + eps() / amplitude)
         end
+    end
+    # Use exactly the seeded intervals for the two first-order controls.
+    # One further halving measures the drift of each finite-step slope.
+    for name in (:one_sided, :takizuka_abe)
+        run = _SPLIT_RUNS[name]
+        steps = (run.steps..., last(run.steps) / 2)
+        errors = map(steps) do h
+            measured = field_history(run, (h,); direct = run.two_sided)
+            predicted =
+                run.two_sided ? linear_history((h,); direct = true, gaussian = true) :
+                carried_history(h)
+            mismatch = relative(measured, predicted)
+            @assert mismatch <= 128 * (amplitude^2 + eps() / amplitude)
+            println((;
+                name,
+                step = h,
+                field = relative(measured),
+                linear = relative(predicted),
+                mismatch,
+            ))
+            relative(predicted)
+        end
+        order = log2(errors[end-2] / errors[end-1])
+        finer_order = log2(errors[end-1] / errors[end])
+        println((; name, order, finer_order))
     end
 end
 

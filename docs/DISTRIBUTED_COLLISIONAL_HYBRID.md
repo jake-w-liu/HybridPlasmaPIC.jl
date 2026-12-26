@@ -138,6 +138,9 @@ Philox uses `collision_schema = 4` with fixed intervals and `5` with variable
 intervals. For the two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)
 and Philox uses 8 (fixed) or 9 (variable). They bind the synchronized policy,
 both family words and global work. Restore binds the stream and seed.
+With fixed intervals, live calls and restore replay the rounded advances
+from zero. For example, six additions of 0.1 end at 0.6 in Float64.
+Using `6 * 0.1` would put both clocks one representable value ahead.
 Restore verifies the represented opening-to-closing advance and checks the
 opening against the antenna history when one is present. With variable
 intervals it also bounds the opening time using the number of earlier steps,
@@ -162,7 +165,34 @@ variable intervals and a restart on another process grid. Further tests check th
 the antenna acts before the ions collide, that the saved clock and work fit
 together, and that a refused call changes nothing on any rank.
 `test/mpi/pencil_collisional_electrostatic.jl` tests what all collisional models
-share. Weak convergence order remains untested for this model.
+share.
+
+### Weak order of the helical wave
+
+[The distributed Case 48 driver](../benchmark/pencil_hybrid_collision_order.jl)
+measures the magnetic response of two cold ion species in a unit guide
+field. Each x slice of a 4 × 2 × 4 grid holds eight separate collision
+cells. The table gives the slope ± one jackknife standard error, estimated
+from 16 independent seeds per step size. The two runs change both the
+population per species per x slice and the MPI layout.
+
+| Split and angle law | 2 ranks, 4,096 markers | 4 ranks, 8,192 markers |
+|---|---:|---:|
+| One-sided, exact mean | 1.364 ± 0.042 | 1.313 ± 0.037 |
+| Direct Boris, exact mean, equal steps | 1.973 ± 0.096 | 2.063 ± 0.060 |
+| Direct Boris, exact mean, unequal steps | 2.096 ± 0.062 | 2.113 ± 0.040 |
+| Direct Boris, Takizuka–Abe | 0.967 ± 0.104 | 1.004 ± 0.065 |
+
+Both populations passed all six second-order checks. For the equal
+and alternating steps at mean interval 1/4, the relative errors were
+0.660% and 0.942% on two ranks, then 0.645% and 0.953% on four. The
+limit was 1.5%. The first run passed **8 of 10** checks overall. Its
+one-sided slope exceeded 1.35 and its Takizuka–Abe standard error
+exceeded 0.10. The refinement passed **10 of 10** at the same intervals
+and limits. The [histories, independent checks, cost and restart](../benchmark/measurements/pencil_hybrid_order_2026_12_27/README.md)
+cover this cold, linearized wave on one CPU workstation. The
+[joined kick](COLLISIONAL_HYBRID.md#direct-boris-half-kick) remains a
+separate method with a failed serial unequal-step check.
 
 ## Cost of a step
 

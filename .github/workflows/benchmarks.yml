@@ -98,7 +98,16 @@ jobs:
             julia --project="$RUNNER_TEMP/pencils" -e '
               using Pkg
               Pkg.develop(path = pwd())
-              Pkg.add(["MPI", "PencilArrays", "PencilFFTs"])'
+              packages = ["MPI", "PencilArrays", "PencilFFTs"]
+              if first(split(ENV["SCRIPT"])) in (
+                  "pencil_hybrid_collision_order.jl",
+                  "pencil_hybrid_collision_cost.jl",
+                  "measurements/pencil_hybrid_order_2026_12_27/layouts.jl",
+              )
+                  # The distributed comparison loads the reference and estimator of Case 48.
+                  append!(packages, ["FFTW", "Statistics"])
+              end
+              Pkg.add(packages)'
             echo "PROJECT=$RUNNER_TEMP/pencils" >> "$GITHUB_ENV"
           fi
       - name: Run the script
