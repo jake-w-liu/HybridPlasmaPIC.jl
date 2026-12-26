@@ -1,0 +1,40 @@
+graded  8
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+graded  16
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+graded .archive 8
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+graded .archive 16
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=8/8
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=40/40
+uniform  8
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+uniform  16
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+uniform .archive 8
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+uniform .archive 16
+report.mesh.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64
+report.mesh.original.refined dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=0/0
+report.mesh.original.leaf_index dictionary Dict{Tuple{Int64, Tuple{Int64, Int64}}, Int64} isequal=true length=64/64

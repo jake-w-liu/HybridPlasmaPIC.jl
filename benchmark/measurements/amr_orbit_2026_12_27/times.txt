@@ -1,0 +1,6 @@
+write run1 0 40.240061
+check run1 1 31.0686814
+write run2 0 42.3559449
+check run2 0 35.7258941
+write bounds 0 61.1050229
+check bounds 0 55.1637252

@@ -515,6 +515,21 @@ measured energy orders of 1.765 and 1.947. The orbit orders were 2.001 and
 1.999. The plate work for the material change was 0.0944444 on every mesh.
 The same job passed 765 regression checks.
 
+### Two clouds crossing in opposite directions
+
+The [graded and uniform comparison](../benchmark/measurements/amr_orbit_2026_12_27/README.md)
+uses the same plates and two oppositely charged species with unequal
+weights and masses. Both centers cross the dielectric jump. An independent
+Python solver integrates the continuous field in each material and
+the projected field on each strip. Across 18 runs, temporal orders
+were 1.966–2.002. The difference between the graded and uniform orbits
+fell from 1.21 × 10⁻³ to 6.01 × 10⁻⁵ over two refinements, with orders
+2.196 and 2.132. The finest errors against continuous space and RK4
+were 8.08 × 10⁻⁵ and 2.12 × 10⁻⁵. Both meshes repeated the second
+half of the 16-step trajectory from raw and archive files at the
+middle resolution. The meshes stay fixed and the clouds are uniform
+along the periodic axis.
+
 ## Tests and scope
 
 The tests of the model use Float64 in 2D. They compare the motion of a few
