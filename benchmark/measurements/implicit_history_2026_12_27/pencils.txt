@@ -1,0 +1,42 @@
+Julia 1.13.5, threads 1, ranks 2
+step_1 manifest SHA256 0365cb6494ca38cfdde962a742819541a08ec023067289b0c9e9ec4c1ce32157
+step_2 manifest SHA256 3961c157ba1619e20277e40a13efcca986a063df7de8b87f068d54fc6ed430cb
+check-4 manifest SHA256 6087cd880ba83c0aa9dc20d6c87e7edb06a779c13921b1a257694226c151bac2
+setup seconds=1.3353939 bytes=181742443 peak=983228416
+load-0 seconds=0.0155975 bytes=862358 peak=1033093120
+step-0 seconds=0.8855928 bytes=128955776 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-0 seconds=0.0316713 bytes=12214813 peak=1081868288
+save-0 seconds=0.3423136 bytes=68105596 peak=1081868288
+load-1 seconds=0.0057833 bytes=859286 peak=1081868288
+step-1 seconds=0.0125213 bytes=7248658 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-1 seconds=0.0016216 bytes=621893 peak=1081868288
+save-1 seconds=0.0611123 bytes=1718412 peak=1081868288
+load-2 seconds=0.0052757 bytes=859334 peak=1081868288
+step-2 seconds=0.0132625 bytes=7248610 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-2 seconds=0.0016616 bytes=621925 peak=1081868288
+save-2 seconds=0.0515304 bytes=875148 peak=1081868288
+load-3 seconds=0.0052214 bytes=859334 peak=1081868288
+step-3 seconds=0.0134764 bytes=7248498 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-3 seconds=0.0016847 bytes=620757 peak=1081868288
+save-3 seconds=0.0411035 bytes=875100 peak=1081868288
+load-4 seconds=0.0051989 bytes=859254 peak=1081868288
+step-4 seconds=0.0122433 bytes=7248546 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-4 seconds=0.0014888 bytes=620789 peak=1081868288
+save-4 seconds=0.0589926 bytes=875020 peak=1081868288
+load-5 seconds=0.005418 bytes=859318 peak=1081868288
+step-5 seconds=0.0126983 bytes=7248562 peak=1081868288
+two ranks max_field=0.0 max_particle=0.0
+diagnostics-5 seconds=0.0017564 bytes=621909 peak=1081868288
+save-5 seconds=0.0534264 bytes=875052 peak=1081868288
+new checkpoint max_field=0.0 max_particle=0.0
+four to two max_field=3.4416913763379853e-15 max_particle=1.1435297153639112e-14
+four to two after 1/16 max_field=2.190608805463512e-14 max_particle=2.353672812205332e-14
+Test Summary:              | Pass  Total   Time
+Implicit EM pencil history |  487    487  12.5s
+Test Summary:              | Pass  Total   Time
+Implicit EM pencil history |  487    487  12.4s

@@ -588,6 +588,25 @@ charge snapshots, current, fields and signed work, and publishes only after
 the replay agrees. This replay evaluates the recorded solution with the
 current solver operators.
 
+At initialization every exact coordinate must equal the original
+Float32 or Float64 value. This also applies to the opening of the first
+step. Later positions may retain more bits than the public coordinates.
+Their reduced denominators remain powers of two because the leg lengths,
+velocity averages, rounded inverse Lorentz factors and periods are dyadic.
+Even a shift too small to change the displayed coordinate can decide whether
+a marker reaches a plate. The [restart experiment](../benchmark/measurements/implicit_history_2026_12_27/README.md)
+checks a terminal reflection in both precisions.
+
+Both PEC and subcycled periodic records retain an opening time. It must
+equal zero on the first step and advance to the saved time when the
+last interval is added. For N equal to the largest subcycle count, every
+previous interval was at least `2N * floatmin(T)` to resolve both halves
+of each leg. N is one without subcycling. The reader checks the stored
+opening against this lower bound accumulated from zero. After
+`2^precision(T)` such additions each further step must advance by at
+least one representable time. These checks cover the available interval
+and cannot reconstruct unrecorded earlier trajectories.
+
 The payload stores all six fields, the three interval currents, the exact old
 and new charges, ordered particles, the original width types and values, fixed
 geometry/physics/solver policies, clock, history and report. Background

@@ -1,0 +1,21 @@
+Julia 1.13.5, threads 1, check
+Float32 reject legs=1 start=1.1754944e-38 rejected=true
+Float32 reject legs=1 start=7.0529655e-38 rejected=true
+Float32 reject legs=4 start=4.7019774e-38 rejected=true
+Float32 reject legs=4 start=2.8211862e-37 rejected=true
+Float32 periodic legs=2 start=2.3509887e-38 rejected=true
+Float32 periodic legs=2 start=1.4105931e-37 rejected=true
+Float32 plate step=0 rejected=true
+Float32 plate step=1 rejected=true
+Float32 plate step=2 rejected=true
+Float64 reject legs=1 start=2.2250738585072014e-308 rejected=true
+Float64 reject legs=1 start=1.3350443151043206e-307 rejected=true
+Float64 reject legs=4 start=8.900295434028806e-308 rejected=true
+Float64 reject legs=4 start=5.3401772604172825e-307 rejected=true
+Float64 periodic legs=2 start=4.450147717014403e-308 rejected=true
+Float64 periodic legs=2 start=2.6700886302086413e-307 rejected=true
+Float64 plate step=0 rejected=true
+Float64 plate step=1 rejected=true
+Float64 plate step=2 rejected=true
+Test Summary:            | Pass  Total   Time
+Compatible Yee histories |   72     72  22.5s

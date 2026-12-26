@@ -183,6 +183,37 @@ end
 
 advance!(st, species) = step!(st, species, 1 / 16)
 
+@testset "An invisible change to a starting position cannot suppress a plate contact" begin
+    ps = ParticleSet{1,Float64}(1; q = 0, m = 1)
+    ps.x[1][1] = ps.weight[1] = 1
+    ps.v[1][1] = -1
+    species = [ps]
+    st = ImplicitYeeEMPICStepper(
+        EQUAL,
+        species;
+        shape = YeeTriangularCloud(0.5),
+        particle_boundary = :specular,
+        subcycles = 2,
+    )
+    init!(st, species)
+    for i = 0:2
+        saved = H._checkpoint_state(st, species)
+        orbit = saved.orbit_phase.orbit
+        # Shift both endpoints together. Replay alone cannot detect the
+        # change. After a step the coordinate can be finer than Float64
+        # but its reduced denominator must still be a power of two.
+        shift = 1 // ((i == 2 ? 3 : 1) * big(2)^55)
+        orbit.positions[1] += shift
+        i > 0 && (orbit.interval.opening[1] += shift)
+        @test Float64(orbit.positions[1]) == only(ps.x[1])
+        restore!() = H._restore_checkpoint_state!(st, species, saved)
+        check_rejected(restore!, "subcycle", st, species)
+        i < 2 && step!(st, species, 1 / 8)
+    end
+    step!(st, species, 3 / 4)
+    @test (only(ps.x[1]), only(ps.v[1]), wall(st).counts) == (0, 1, (1, 0))
+end
+
 @testset "Restarts continue straight orbits, and damaged files are refused" begin
     phase(; changes...) = s -> merge(s, (; orbit_phase = replaced(s.orbit_phase; changes...)))
     damage(change!) = s -> (change!(s); s)
@@ -196,6 +227,11 @@ advance!(st, species) = step!(st, species, 1 / 16)
         "has an interval witness" => edit(; unstepped...),
         "requires its straight interval witness" => edit(; orbit_phase = nothing),
         "opening clock differs" => phase(; opening_time = 1.0),
+        "opening clock differs" =>
+            s -> merge(
+                phase(; opening_time = floatmin(Float64))(s),
+                (; step = 2, last_report = replaced(s.last_report; step = 2)),
+            ),
         layout => damage(s -> pop!(s.orbit_phase.opening)),
         layout => damage(s -> s.orbit_phase.opening[1] = 5),
         layout => damage(s -> pop!(s.orbit_phase.velocity[2])),

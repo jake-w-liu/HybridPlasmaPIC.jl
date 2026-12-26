@@ -1,0 +1,26 @@
+[testset] depth=1 seconds=3.4 compile=3.2 name=integrators/abstract_integrator.jl
+[testset] depth=2 seconds=6.9 compile=6.8 name=One step solves the midpoint equations and books all work
+[testset] depth=2 seconds=6.8 compile=2.6 name=Both restart formats continue the run, and damaged files are refused
+[testset] depth=1 seconds=16.0 compile=10.6 name=models/implicit_em.jl
+[testset] depth=2 seconds=7.5 compile=7.2 name=Vacuum and tracers cannot carry a transverse current
+[testset] depth=2 seconds=4.4 compile=4.4 name=The conditioned electric field must pass its own Gauss check
+[testset] depth=2 seconds=4.0 compile=4.0 name=Gauss still holds when a transverse wave loses its electric amplitude
+[testset] depth=2 seconds=7.4 compile=7.1 name=The completed interval agrees with the live velocities
+[testset] depth=2 seconds=3.8 compile=3.4 name=Straight orbits on a line solve the midpoint equations
+[testset] depth=2 seconds=2.0 compile=1.9 name=Relativistic orbits in a plane solve the midpoint equations
+[testset] depth=2 seconds=4.5 compile=4.0 name=Substeps in space solve the midpoint equations
+[testset] depth=2 seconds=2.6 compile=1.8 name=Trial points agree with exact numbers, which decide in case of doubt
+[testset] depth=2 seconds=4.3 compile=1.2 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=4.4 compile=1.2 name=Restarts continue substeps at their exact positions, and damaged files are refused
+[testset] depth=2 seconds=1.0 compile=0.4 name=A failed solve leaves the model unchanged
+[testset] depth=1 seconds=48.7 compile=38.1 name=models/implicit_yee_em.jl
+[testset] depth=2 seconds=6.7 compile=6.5 name=Orbits between the plates solve the midpoint equations
+[testset] depth=2 seconds=5.8 compile=5.2 name=Orbits that turn back at the plates solve the midpoint equations
+[testset] depth=2 seconds=1.2 compile=0.9 name=A failed solve leaves the model unchanged
+[testset] depth=2 seconds=2.0 compile=1.8 name=An invisible change to a starting position cannot suppress a plate contact
+[testset] depth=2 seconds=1.7 compile=0.4 name=Restarts continue straight orbits, and damaged files are refused
+[testset] depth=2 seconds=2.8 compile=0.8 name=Restarts continue orbits with contacts, and damaged files are refused
+[testset] depth=1 seconds=21.5 compile=16.3 name=models/implicit_yee_em_pec.jl
+[testset] depth=0 seconds=89.8 compile=68.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2307   2307  1m29.8s

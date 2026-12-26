@@ -340,10 +340,7 @@ function _pyee_validate_pec_phase(
     end
     interval = _pyee_pec_opening_interval(interval)
     interval isa _PyeePECInterval{T} &&
-        isfinite(interval.opening_time) &&
-        0 <= interval.opening_time < time &&
-        isequal(interval.opening_time + h, time) &&
-        (step == 1 ? iszero(interval.opening_time) : interval.opening_time > 0) ||
+        _pyee_opening_clock(nothing, interval.opening_time, time, step, h) ||
         throw(ArgumentError("compatible PEC opening clock differs from its completed interval"))
     count = foldl((n, ps) -> Base.checked_add(n, nparticles(ps)), species; init = 0)
     length(interval.opening) == count &&

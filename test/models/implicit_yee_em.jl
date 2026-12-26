@@ -428,6 +428,19 @@ end
     end
 end
 
+@testset "The saved opening must allow every earlier half leg in $T" for T in (Float32, Float64)
+    valid(t, count) = H._pyee_opening_clock((2, 4), t, one(T), count + 1, one(T))
+    unit = 8 * floatmin(T)
+    n = Int(1) << precision(T)
+    # After n minimum steps the clock spacing doubles. Another step must
+    # reach at least the next float, even when the last addition masks it.
+    for (count, earliest) in ((3, 3unit), (n, n * unit), (n + 1, nextfloat(n * unit)))
+        @test valid(earliest, count)
+        @test !valid(prevfloat(earliest), count)
+    end
+    @test !valid(eps(T) / 4, typemax(Int) - 1)
+end
+
 @testset "Restarts continue substeps at their exact positions, and damaged files are refused" begin
     small(; options...) = chain(; numbers = (2, 1), subcycles = (2, 1), options...)
     report(; changes...) = s -> merge(s, (; last_report = replaced(s.last_report; changes...)))
@@ -462,6 +475,11 @@ end
         "each particle half interval" =>
             s -> merge(solve(; instant...)(s), (; time = 6e-308, last_dt = 6e-308)),
         "opening clock differs" => interval(; opening_time = 1.0),
+        "opening clock differs" =>
+            s -> merge(
+                interval(; opening_time = 2floatmin(Float64))(solve(; step = 2)(s)),
+                (; step = 2),
+            ),
         "opening position differs" => phase(o -> o.interval.opening[1] = 5),
         "solution differ in layout" => phase(o -> pop!(o.interval.solution)),
         "Bx must be exactly constant" => phase(o -> o.interval.fields.B[1][1] += 1),

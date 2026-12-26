@@ -30,6 +30,17 @@ function _pyee_check_orbit_duration(st, h::T) where {T}
     return nothing
 end
 
+# The interval retains its actual opening. Many earlier floats can give
+# the same closing time after adding h. Each prior step had to resolve
+# the shortest half leg. Scaling by a power of two also scales each ULP
+# once the clock has advanced beyond 2^precision(T) such steps.
+function _pyee_opening_clock(schedule, opening::T, time, step, h) where {T}
+    isfinite(opening) && opening < time && isequal(opening + h, time) || return false
+    step == 1 && return isequal(opening, zero(T))
+    legs = schedule === nothing ? 1 : maximum(schedule)
+    return opening >= _resolved_clock_lower_bound(T, step - 1) * T(legs)
+end
+
 _pyee_orbit_axes(row::Vector) = (row,)
 _pyee_orbit_axes(rows::Tuple) = rows
 
@@ -68,8 +79,15 @@ _pyee_orbit_state(phase::_PyeeReflectedOrbitPhase) = phase.orbit
 _pyee_wall_ledger(phase) = nothing
 _pyee_wall_ledger(phase::Union{_PyeePECReflectionInterval,_PyeeReflectedOrbitPhase}) = phase.wall
 
-# A cavity coordinate may rest on either plate. A periodic one wraps at the period.
-_pyee_orbit_inside(g, x, period) = 0 <= x && (_pyee_pec(g) ? x <= period : x < period)
+# Initialization copies the exact public float. Later legs add dyadic
+# displacements, even with the rounded reciprocal gamma. Periodic wraps
+# and plate reflections preserve this lattice.
+function _pyee_orbit_coordinate(g, x, period, ::Type{T}, initial) where {T}
+    return ispow2(denominator(x)) &&
+           0 <= x &&
+           (_pyee_pec(g) ? x <= period : x < period) &&
+           (!initial || x == _exact_rational(_from_exact(T, x)))
+end
 _pyee_orbit_view(g, x, period, ::Type{T}) where {T} =
     _pyee_pec(g) ? _from_exact(T, x) : _pyee_cell_lift(x, period, T).wrapped
 
@@ -130,6 +148,7 @@ function _pyee_validate_orbit_positions(
     st::ImplicitYeeEMPICStepper{T,S,K,M,D},
     species,
     positions,
+    initial,
 ) where {T,S,K,M,D}
     periods = _pyee_period(st.g)
     axes = _pyee_orbit_axes(positions)
@@ -143,8 +162,7 @@ function _pyee_validate_orbit_positions(
         i += 1
         for d = 1:D
             x, period = axes[d][i], periods[d]
-            denominator(x) > 0 &&
-                _pyee_orbit_inside(st.g, x, period) &&
+            _pyee_orbit_coordinate(st.g, x, period, T, initial) &&
                 isequal(ps.x[d][p], _pyee_orbit_view(st.g, x, period, T)) || throw(
                 ArgumentError(
                     "compatible Yee public position differs from its exact subcycle coordinate",
@@ -418,7 +436,7 @@ function _pyee_capture_orbit_phase(
         return _pyee_pec(st.g) ? _pyee_capture_pec_phase(st, initial) : nothing
     end
     positions = _pyee_copy_orbit_coordinates(initial ? orbit.opening : orbit.endpoint)
-    _pyee_validate_orbit_positions(st, w.endpoint_species, positions)
+    _pyee_validate_orbit_positions(st, w.endpoint_species, positions, initial)
     # Only the 1D cavity reflects, so a reflected phase never holds tensor orbits.
     specular = w.specular
     if initial
@@ -475,19 +493,15 @@ function _pyee_validate_orbit_phase(
     phase_type = D == 1 ? _PyeeOrbitPhase{T} : _PyeeTensorOrbitPhase{D,T}
     phase isa phase_type ||
         throw(ArgumentError("compatible Yee exact subcycle phase differs from its geometry"))
-    _pyee_validate_orbit_positions(st, species, phase.positions)
     interval = phase.interval
-    if iszero(step)
-        interval === nothing ||
-            throw(ArgumentError("unadvanced compatible Yee subcycles have interval history"))
-        return nothing
-    end
+    iszero(step) &&
+        interval !== nothing &&
+        throw(ArgumentError("unadvanced compatible Yee subcycles have interval history"))
+    _pyee_validate_orbit_positions(st, species, phase.positions, iszero(step))
+    iszero(step) && return nothing
     _pyee_check_orbit_duration(st, h)
     interval !== nothing &&
-        isfinite(interval.opening_time) &&
-        0 <= interval.opening_time < time &&
-        isequal(interval.opening_time + h, time) &&
-        (step == 1 ? isequal(interval.opening_time, zero(T)) : interval.opening_time > 0) ||
+        _pyee_opening_clock(st.orbit_schedule, interval.opening_time, time, step, h) ||
         throw(ArgumentError("compatible Yee subcycle opening clock differs from its interval"))
     count = length(first(_pyee_orbit_axes(phase.positions)))
     slots = _pyee_orbit_slots(species, st.orbit_schedule, count)
@@ -495,7 +509,7 @@ function _pyee_validate_orbit_phase(
     for (axis, period) in zip(opening, periods)
         length(axis) == count &&
             all(i -> isassigned(axis, i), eachindex(axis)) &&
-            all(x -> denominator(x) > 0 && _pyee_orbit_inside(st.g, x, period), axis) ||
+            all(x -> _pyee_orbit_coordinate(st.g, x, period, T, step == 1), axis) ||
             throw(ArgumentError("compatible Yee subcycle opening position differs from its grid"))
     end
     length(interval.solution) == _pyee_dimension(st.g, slots) &&
