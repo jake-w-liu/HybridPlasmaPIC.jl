@@ -1,0 +1,17 @@
+(VERSION = v"1.13.5", Julia_threads = 1, CUDA = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+[testset] depth=2 seconds=15.6 compile=12.3 name=The first implicit electrostatic opening retains its initial mean
+[testset] depth=1 seconds=15.8 compile=12.4 name=device/cuda_implicit_electrostatic_origin.jl
+[testset] depth=2 seconds=1.8 compile=1.3 name=Implicit electrostatic midpoint evolution and seam crossing
+[testset] depth=2 seconds=1.8 compile=1.6 name=Implicit electrostatic face quadrature across TSC chart boundaries
+[testset] depth=2 seconds=19.4 compile=14.1 name=CGL tensor divergence in a helical magnetic field
+[testset] depth=2 seconds=10.5 compile=9.4 name=CAM-CL cyclic pair and frozen ion current
+[testset] depth=2 seconds=16.6 compile=12.0 name=Axial Hall absorption and cold emission at the closing time
+[testset] depth=2 seconds=2.5 compile=1.8 name=Periodic vacuum wave in both transverse polarizations
+[testset] depth=2 seconds=10.0 compile=6.8 name=Slab gyrokinetics, cancelling rings and anisotropic susceptibility
+[testset] depth=2 seconds=10.6 compile=8.7 name=Solid torus, contained flight and grounded reaction
+[testset] depth=2 seconds=42.4 compile=24.3 name=Adaptive vacuum kicks on two levels and transfer
+[testset] depth=2 seconds=3.4 compile=3.2 name=Guide-field Hall induction against the SBP adjoint
+[testset] depth=1 seconds=119.3 compile=83.2 name=device/cuda_models.jl
+[testset] depth=0 seconds=135.7 compile=96.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  179    179  2m15.7s

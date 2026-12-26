@@ -205,6 +205,12 @@ function _cie_replay!(trial, saved)
     else
         trial.fields = _cie_restore_fields(saved.opening.fields)
         trial.opening_particles = [map(_ch_device_vector, rows) for rows in saved.opening.particles]
+        if saved.step == 1
+            # Gauss residuals cannot distinguish a uniform shift in Ex.
+            # Only the first opening still has the prescribed initial mean.
+            _cie_seed!(trial, trial.candidate, particles, trial.opening_particles)
+            _cie_compare(trial, trial.candidate.Ex, trial.fields.Ex, "implicit initial Gauss field")
+        end
         last = _cie_solve!(trial, particles, trial.opening_particles)
         isequal(last, saved.latest) || throw(
             ArgumentError(

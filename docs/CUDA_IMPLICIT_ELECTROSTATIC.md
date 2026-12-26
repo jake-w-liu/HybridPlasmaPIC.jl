@@ -80,7 +80,11 @@ the nonlinear tolerance.
 The dedicated schema records the integer-time boundary and the immediately
 preceding longitudinal particle and field endpoints. Loading on a matching
 configuration reconstructs a seed or reruns the latest nonlinear interval
-before any destination changes. It checks the closing particles, fields,
+before any destination changes. At step one it also reconstructs the opening
+electric field from the initial particle positions and prescribed mean.
+A [uniform shift](../benchmark/measurements/cuda_implicit_electrostatic_origin_2026_12_27/README.md)
+leaves the Gauss residual unchanged, so the reader checks the full field.
+It checks the closing particles, fields,
 current impulse, solver residuals and work against the saved witness.
 The opening charge is checked within the physical residual tolerance
 because its original deposition used the preceding interval's chart order.
