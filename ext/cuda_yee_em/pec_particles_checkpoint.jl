@@ -93,7 +93,7 @@ function _cyp_host_validate(saved, st; resize = false)
     _ch_keys(saved.runtime, _CYV_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(saved.runtime)) ||
         throw(ArgumentError("$_CYP_CONTEXT checkpoint runtime provenance must be strings"))
-    saved.ledger isa _CYPLedger ||
+    saved.ledger isa (hasproperty(cfg, :implicit) ? _CYPImplicitLedger : _CYPLedger) ||
         throw(ArgumentError("$_CYP_CONTEXT checkpoint work record has the wrong type"))
     saved.species isa Vector &&
         saved.previous_motion isa Vector &&
@@ -233,6 +233,7 @@ function _cyp_restore!(st, species, saved; resize)
         ps.weight, ps.id, ps.tag = candidate.weight, candidate.id, candidate.tag
     end
     st.configuration, st.motion, st.cycles = cfg, trial.motion, trial.cycles
+    st.iteration = trial.iteration
     st.binding, st.previous_motion = binding, motion
     st.fields, st.previous, st.impulse = fields, previous, impulse
     st.time, st.step, st.ledger = saved.time, saved.step, saved.ledger

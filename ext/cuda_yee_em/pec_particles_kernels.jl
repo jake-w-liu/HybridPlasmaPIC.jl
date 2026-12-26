@@ -236,27 +236,30 @@ end
     return true
 end
 
+@inline function _cyp_path_piece(lo, hi, i, duration)
+    edge = Float64(i - 1)
+    lo == hi && return duration, CUDA.sub_rn(lo, edge), true
+    a = max(lo, edge)
+    b = min(hi, Float64(i))
+    b <= a && return 0.0, 0.0, true
+    distance = CUDA.sub_rn(hi, lo)
+    fraction = CUDA.div_rn(CUDA.sub_rn(b, a), distance)
+    span, valid = _cye_product(duration, fraction)
+    fa, fb = CUDA.sub_rn(a, edge), CUDA.sub_rn(b, edge)
+    f = CUDA.mul_rn(0.5, CUDA.add_rn(fa, fb))
+    return span, f, valid
+end
+
 @inline function _cyp_transverse_leg!(bins, layout, x0, x1, i0, i1, duration, jy, jz)
     iszero(duration) && return true
     lo, hi = minmax(x0, x1)
     first, last = minmax(i0, i1)
     last - first <= 2 || return false
-    if lo == hi
-        f = CUDA.sub_rn(lo, Float64(first - 1))
-        return _cyp_transverse_piece!(bins, layout, first, duration, f, jy, jz)
-    end
-    distance = CUDA.sub_rn(hi, lo)
     for i = first:last
-        edge = Float64(i - 1)
-        a = max(lo, edge)
-        b = min(hi, Float64(i))
-        if b > a
-            fraction = CUDA.div_rn(CUDA.sub_rn(b, a), distance)
-            span, valid = _cye_product(duration, fraction)
-            fa, fb = CUDA.sub_rn(a, edge), CUDA.sub_rn(b, edge)
-            f = CUDA.mul_rn(0.5, CUDA.add_rn(fa, fb))
-            valid && _cyp_transverse_piece!(bins, layout, i, span, f, jy, jz) || return false
-        end
+        span, f, valid = _cyp_path_piece(lo, hi, i, duration)
+        valid || return false
+        iszero(span) && continue
+        _cyp_transverse_piece!(bins, layout, i, span, f, jy, jz) || return false
     end
     return true
 end
@@ -310,6 +313,7 @@ function _cyp_drift!(
     L,
     dx,
     mover,
+    trial,
     count,
 )
     p = _ch_index()
@@ -336,7 +340,11 @@ function _cyp_drift!(
             _ch_flag!(status, 1, p, 1)
             return nothing
         end
-        drift, kick_ok = _cyp_kick(E, B, u, i, fi, qm, h / 2, mover)
+        if trial === nothing
+            drift, kick_ok = _cyp_kick(E, B, u, i, fi, qm, h / 2, mover)
+        else
+            drift, _, _, kick_ok = _cyp_mid_velocity(u, trial, p, mover)
+        end
         y, vx, hit, first, last, side, flight_ok = _cyp_flight(at, drift[1], h, L, dx)
         finish, j, fj, end_ok = _cyp_coordinate(y, L, dx, layout.n)
         contact, k, _, hit_ok = _cyp_coordinate(hit, L, dx, layout.n)
@@ -372,7 +380,7 @@ function _cyp_drift!(
         end
         _cyp_bin_add!(bins, layout.stride, layout.tally + 1, abs(charge))
         _cyp_bin_add!(bins, layout.stride, layout.tally + 2, kinetic)
-        if side != 0
+        if trial === nothing && side != 0
             gamma, admitted = _cyp_lorentz(drift, mover)
             inertia, okg = _cye_product(mass, gamma)
             impulse, oki = _cye_product(inertia, CUDA.sub_rn(drift[1], vx))

@@ -96,6 +96,57 @@ of CUDA atomic arrival order. CUDA field updates, contact materialization
 and source products still round in Float64. The step applies a numerical
 admission envelope to the resulting continuity and Gauss residuals.
 
+## Implicit midpoint
+
+Select the coupled method with an explicit nonlinear tolerance and
+iteration limit. The constructor still takes physical velocities.
+
+```julia
+st = cuda_yee_pec_em_stepper((8,), (8.0,), ps; dt=0.125, c=2.0,
+    relativistic=true, implicit=(atol=1e-13, rtol=1e-13, max_iterations=64))
+step!(st)
+residuals = cuda_yee_em_host_diagnostics(st).nonlinear
+```
+
+The method solves for an unfolded endpoint and both transverse electric
+components. For physical endpoint velocities a and b in that chart,
+let p(v) = γ(v)v with γ = 1 for classical motion. The orbit velocity
+u = (p(a) + p(b))/(γ(a) + γ(b)) transports the marker for a fine
+interval h. The path folds at a specular wall and the stored normal
+velocity changes sign there. The closing equation in the unfolded chart is
+
+```text
+p(b) − p(a) = (q/m) ∫ (Ē′ + u × B̄′) dt
+Ē′ = (s Ēx, Ēy, Ēz)      B̄′ = (0, s B̄y, s B̄z)
+```
+
+Here s changes from +1 to −1 on reflection. The bar averages the two
+endpoint fields. The force integrates over the same linear nodal pieces
+as the transverse current. Ex and the magnetic components are constant
+on each cell. Normal charge transport telescopes on the represented
+folded path. A plate receives twice the signed physical momentum
+reconstructed at incidence. The incident velocity must point out and
+the stored velocity after a terminal contact must point in.
+
+Each Picard iteration computes charge, current, longitudinal Ampère
+and the two endpoint half curls for Faraday. It then checks transverse
+Ampère and the Lorentz equation on the same trial. Each component must
+pass `abs(trial-target) ≤ atol + rtol*max(abs(open),abs(trial),abs(target))`.
+Use a positive normal Float64 absolute tolerance, a normal or zero
+Float64 relative tolerance in [0,1) and a positive Int iteration limit.
+`velocity_residual` is in proper velocity units for relativistic motion.
+`scaled_residual` is the largest component error divided by its limit.
+A macro step sums iteration counts and takes the maximum residuals over
+its fine intervals. If the solver exhausts the limit, the committed
+state remains unchanged. The explicit CFL and travel bounds still apply,
+and do not guarantee Picard convergence.
+
+Schemas 5 and 6 store the single-interval classical and relativistic
+methods. Schemas 7 and 8 add synchronized subcycling. The replay also
+checks the nonlinear receipt. The [physical study](../benchmark/measurements/cuda_pec_midpoint_2026_12_27/README.md)
+includes separate time, mesh and loading refinements, force and wall
+checks, a CUDA version change on restart and transfer measurements.
+
 ## Synchronized subcycles
 
 Choose `subcycles=s` to publish one step of duration `dt` after `s`

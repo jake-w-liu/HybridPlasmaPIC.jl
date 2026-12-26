@@ -23,7 +23,7 @@ function _cyp_combine(a, b)
     kinetic = (b.kinetic - a.opening_kinetic) - work
     all(isfinite, (work, walls..., field, kinetic)) ||
         throw(ArgumentError("$_CYP_CONTEXT accumulated fine work or wall impulse is nonfinite"))
-    return (;
+    combined = (;
         b...,
         opening_kinetic = a.opening_kinetic,
         opening_field_energy = a.opening_field_energy,
@@ -35,6 +35,15 @@ function _cyp_combine(a, b)
         continuity_residual = max(a.continuity_residual, b.continuity_residual),
         gauss_residual = max(a.gauss_residual, b.gauss_residual),
     )
+    hasproperty(a, :nonlinear) || return combined
+    x, y = a.nonlinear, b.nonlinear
+    nonlinear = (;
+        iterations = Base.checked_add(x.iterations, y.iterations),
+        velocity_residual = max(x.velocity_residual, y.velocity_residual),
+        ampere_residual = max(x.ampere_residual, y.ampere_residual),
+        scaled_residual = max(x.scaled_residual, y.scaled_residual),
+    )
+    return (; combined..., nonlinear)
 end
 
 function _cyp_propose!(st, species, old, next, impulse, motions, step)

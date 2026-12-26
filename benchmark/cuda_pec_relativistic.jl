@@ -118,10 +118,10 @@ function convergence()
     @test last(errors) < 2e-5
 end
 
-function histories(mode, root; subcycles = 1)
+function histories(mode, root; subcycles = 1, implicit = nothing)
     n = 8
     for rel in (false, true)
-        make() = capacitor(n, 1, 1 / 16, rel; subcycles)
+        make() = capacitor(n, 1, 1 / 16, rel; subcycles, implicit)
         st = make()
         for k = 0:2
             path = joinpath(root, "$rel-$k")
@@ -135,7 +135,8 @@ function histories(mode, root; subcycles = 1)
                 saved = deserialize(path * ".host")
                 target = deserialize(path * ".next")
                 @test saved.step == k
-                @test saved.schema == (rel ? 2 : 1) + (subcycles > 1 ? 2 : 0)
+                @test saved.schema ==
+                      (rel ? 2 : 1) + (subcycles > 1 ? 2 : 0) + (implicit === nothing ? 0 : 4)
                 for (reader, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
                     dest = make()
                     @test reader(dest, file) === dest
@@ -143,7 +144,7 @@ function histories(mode, root; subcycles = 1)
                     @test isequal((; a..., runtime = saved.runtime), saved)
                     b = cuda_yee_em_host_snapshot(step!(dest))
                     @test isequal((; b..., runtime = target.runtime), target)
-                    larger = capacitor(n, 3, 1 / 16, rel; subcycles)
+                    larger = capacitor(n, 3, 1 / 16, rel; subcycles, implicit)
                     @test_throws ArgumentError reader(larger, file)
                     @test reader(larger, file; resize = true) === larger
                     c = cuda_yee_em_host_snapshot(larger)
@@ -156,17 +157,18 @@ function histories(mode, root; subcycles = 1)
     end
 end
 
-function costs(n, policy, pair, dir)
+function costs(n, policy, pair, dir; implicit = nothing)
     # Both policies start from the same velocities and charges. Check
     # their distinct equations of motion after the timed steps.
     rel = policy === :relativistic
     h = 1 / 128
-    setup() = capacitor(n, 8, h, rel)
+    setup() = capacitor(n, 8, h, rel; implicit)
     function sample(f, op, trial)
         r = CUDA.@timed f()
         println((;
             n,
             policy,
+            midpoint = implicit !== nothing,
             pair,
             op,
             trial,
@@ -216,7 +218,7 @@ function costs(n, policy, pair, dir)
         end
         isempty(counts) && error("CUPTI recorded no copies")
         for ((direction, bytes), calls) in sort!(collect(counts); by = first)
-            println((; n, policy, direction, bytes, calls))
+            println((; n, policy, midpoint = implicit !== nothing, direction, bytes, calls))
         end
     end
     flush(stdout)

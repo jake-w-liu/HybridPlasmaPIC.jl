@@ -1,0 +1,316 @@
+# Picard iteration for synchronized Maxwell and specular trajectories.
+# Only the transverse electric field and the unfolded particle velocities
+# are unknowns. Faraday and longitudinal Ampere are evaluated directly.
+function _cyp_implicit_controls(x)
+    x isa NamedTuple && length(x) == 3 && all(k -> haskey(x, k), (:atol, :rtol, :max_iterations)) ||
+        throw(ArgumentError("$_CYP_CONTEXT implicit needs (atol, rtol, max_iterations)"))
+    a, r, k = x.atol, x.rtol, x.max_iterations
+    a isa Float64 &&
+        r isa Float64 &&
+        _ch_supported(a) &&
+        _ch_supported(r) &&
+        a > 0 &&
+        0 <= r < 1 &&
+        k isa Int &&
+        k > 0 ||
+        throw(ArgumentError("$_CYP_CONTEXT invalid nonlinear tolerances or iteration limit"))
+    return (; atol = a, rtol = r, max_iterations = k)
+end
+
+@inline _cyp_mean(a, b) = CUDA.add_rn(CUDA.mul_rn(0.5, a), CUDA.mul_rn(0.5, b))
+
+@inline function _cyp_mid_velocity(a, trial, p, mover)
+    @inbounds b = (trial[1][p], trial[2][p], trial[3][p])
+    if mover === nothing
+        u = map(_cyp_mean, a, b)
+        return u, a, b, all(_ch_supported, u) && all(_ch_supported, b)
+    end
+    # The public PEC representation is physical velocity. Use proper
+    # momentum for the force and its discrete energy gradient for drift.
+    ga, oka = _cyp_lorentz(a, mover)
+    gb, okb = _cyp_lorentz(b, mover)
+    pa, valid_a = _cye_rel_scale(ga, a)
+    pb, valid_b = _cye_rel_scale(gb, b)
+    sum, valid_sum = _cye_rel_add(pa, pb)
+    den = CUDA.add_rn(ga, gb)
+    ux, okx = _cye_rel_div(sum[1], den)
+    uy, oky = _cye_rel_div(sum[2], den)
+    uz, okz = _cye_rel_div(sum[3], den)
+    u = a == b ? a : (ux, uy, uz)
+    _, _, admitted = _cye_rel_beta(u, mover.c)
+    return u, pa, pb, oka && okb && valid_a && valid_b && valid_sum && okx && oky && okz && admitted
+end
+
+@inline function _cyp_physical(p, mover)
+    mover === nothing && return p, all(_ch_supported, p)
+    a, ok1 = _cye_rel_div(p[1], mover.c)
+    b, ok2 = _cye_rel_div(p[2], mover.c)
+    d, ok3 = _cye_rel_div(p[3], mover.c)
+    gamma = sqrt(CUDA.add_rn(1.0, _cye_rel_norm2((a, b, d))))
+    x, okx = _cye_rel_div(p[1], gamma)
+    y, oky = _cye_rel_div(p[2], gamma)
+    z, okz = _cye_rel_div(p[3], gamma)
+    _, _, admitted = _cye_rel_beta((x, y, z), mover.c)
+    return (x, y, z), ok1 && ok2 && ok3 && okx && oky && okz && _ch_supported(gamma) && admitted
+end
+
+# Positive finite Float64 values have the same order as their Int64
+# representations. A component must pass its own absolute/relative bound.
+@inline function _cyp_defect!(norms, slot, opening, trial, target, solve)
+    err = abs(CUDA.sub_rn(trial, target))
+    scale = max(abs(opening), abs(trial), abs(target))
+    limit = CUDA.fma_rn(solve.rtol, scale, solve.atol)
+    isfinite(err) && isfinite(limit) && limit > 0.0 || return false
+    ratio = CUDA.div_rn(err, limit)
+    isfinite(ratio) || return false
+    CUDA.atomic_max!(pointer(norms, slot), reinterpret(Int64, err))
+    CUDA.atomic_max!(pointer(norms, 3), reinterpret(Int64, ratio))
+    return true
+end
+
+function _cyp_mid_ampere!(status, norms, target, E0, E, B0, B, I, factor, solve, nodes)
+    i = _ch_index()
+    if i <= nodes
+        @inbounds if i == 1 || i == nodes
+            target[1][i], target[2][i] = E0[1][i], E0[2][i]
+        else
+            for d = 1:2
+                j = 3 - d
+                right = _cyp_mean(B0[j][i], B[j][i])
+                left = _cyp_mean(B0[j][i-1], B[j][i-1])
+                curl, ok = _cye_curl_increment(right, left, factor)
+                field, oke = _cye_sum(E0[d][i], d == 1 ? -curl : curl)
+                value, oki = _cye_sum(field, -I[d][i])
+                ok && oke && oki && _cyp_defect!(norms, 2, E0[d][i], E[d][i], value, solve) ||
+                    _ch_flag!(status, 6, i, d)
+                target[d][i] = value
+            end
+        end
+    end
+    return nothing
+end
+
+# Time integral of the chart force on one straight leg. Its CIC pieces
+# use exactly the same endpoints, durations and first moments as the
+# transverse current. Reflection reverses Ex, By and Bz in this chart.
+@inline function _cyp_integral(E0, E, B0, B, u, x0, x1, i0, i1, h, parity)
+    sum = (0.0, 0.0, 0.0)
+    iszero(h) && return sum, true
+    lo, hi = minmax(x0, x1)
+    first, last = minmax(i0, i1)
+    last - first <= 2 || return sum, false
+    @inbounds for i = first:last
+        span, f, valid = _cyp_path_piece(lo, hi, i, h)
+        valid || return sum, false
+        iszero(span) && continue
+        ey0, a = _cye_node_gather(E0[2], i, i + 1, f)
+        ez0, b = _cye_node_gather(E0[3], i, i + 1, f)
+        ey, c = _cye_node_gather(E[2], i, i + 1, f)
+        ez, d = _cye_node_gather(E[3], i, i + 1, f)
+        axial = parity * _cyp_mean(E0[1][i], E[1][i])
+        by = parity * _cyp_mean(B0[1][i], B[1][i])
+        bz = parity * _cyp_mean(B0[2][i], B[2][i])
+        mag, okm = _cye_rel_cross(u, (0.0, by, bz))
+        force, okf = _cye_rel_add((axial, _cyp_mean(ey0, ey), _cyp_mean(ez0, ez)), mag)
+        scaled, oks = _cye_rel_scale(span, force)
+        sum, okt = _cye_rel_add(sum, scaled)
+        a && b && c && d && okm && okf && oks && okt || return sum, false
+    end
+    return sum, true
+end
+
+@inline function _cyp_incident!(bins, layout, norms, at, y, L, side, p0, p1, first, mass, qm)
+    immediate = (at == 0.0 && p0 < 0.0) || (at == L && p0 > 0.0)
+    if side == 0
+        immediate && CUDA.atomic_max!(pointer(norms, 4), Int64(1))
+        return true
+    end
+    change, ok1 = _cye_product(qm, first)
+    incoming, ok2 = _cye_sum(p0, change)
+    normal = side == 1 ? -1.0 : 1.0
+    wall = side == 1 ? 0.0 : L
+    if normal * incoming <= 0.0 || (y == wall && normal * p1 <= 0.0)
+        CUDA.atomic_max!(pointer(norms, 4), Int64(1))
+    end
+    momentum, ok3 = _cye_product(mass, incoming)
+    impulse, ok4 = _cye_product(2.0, momentum)
+    ok1 && ok2 && ok3 && ok4 || return false
+    _cyp_bin_add!(bins, layout.stride, layout.tally + 3 + side, impulse)
+    _cyp_bin_add!(bins, layout.stride, layout.tally + 5 + side, 1.0)
+    return true
+end
+
+function _cyp_mid_force!(
+    status,
+    bins,
+    layout,
+    norms,
+    trial,
+    vout,
+    x,
+    v,
+    w,
+    m,
+    qm,
+    E0,
+    E,
+    B0,
+    B,
+    h,
+    L,
+    dx,
+    mover,
+    solve,
+    count,
+)
+    p = _ch_index()
+    if p <= count
+        @inbounds begin
+            at = x[p]
+            a = (v[1][p], v[2][p], v[3][p])
+            b = (trial[1][p], trial[2][p], trial[3][p])
+            mass, valid = _cye_product(m, w[p])
+        end
+        u, pa, pb, oku = _cyp_mid_velocity(a, trial, p, mover)
+        y, _, hit, first, last, side, ok = _cyp_flight(at, u[1], h, L, dx)
+        start, i, _, oki = _cyp_coordinate(at, L, dx, layout.n)
+        finish, j, _, okj = _cyp_coordinate(y, L, dx, layout.n)
+        contact, k, _, okk = _cyp_coordinate(hit, L, dx, layout.n)
+        if !(valid && oku && ok && oki && okj && okk)
+            _ch_flag!(status, 6, p, 3)
+            return nothing
+        end
+        incoming, ok1 = _cyp_integral(E0, E, B0, B, u, start, contact, i, k, first, 1.0)
+        outgoing, ok2 = _cyp_integral(E0, E, B0, B, u, contact, finish, k, j, last, -1.0)
+        integrated, ok3 = _cye_rel_add(incoming, outgoing)
+        impulse, ok4 = _cye_rel_scale(qm, integrated)
+        target, ok5 = _cye_rel_add(pa, impulse)
+        velocity, ok6 = target == pa ? (a, true) : _cyp_physical(target, mover)
+        kinetic, ok7 = _cyp_kinetic(b, mass, mover)
+        valid = ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7
+        @inbounds for d = 1:3
+            valid &= _cyp_defect!(norms, 1, pa[d], pb[d], target[d], solve)
+            # The published velocity is the very trial whose trajectory
+            # supplied the current. The new iterate stays private.
+            vout[d][p] = d == 1 && side != 0 ? -b[d] : b[d]
+            trial[d][p] = velocity[d]
+        end
+        if !(
+            valid && _cyp_incident!(
+                bins,
+                layout,
+                norms,
+                at,
+                y,
+                L,
+                side,
+                pa[1],
+                pb[1],
+                incoming[1],
+                mass,
+                qm,
+            )
+        )
+            _ch_flag!(status, 6, p, 4)
+            return nothing
+        end
+        _cyp_bin_add!(bins, layout.stride, layout.tally + 3, kinetic)
+    end
+    return nothing
+end
+
+function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step)
+    work = st.iteration::_CYPIteration
+    cfg, layout = st.configuration, st.layout
+    n, L, dx = layout.n, only(cfg.L), only(cfg.dx)
+    h, solve = get(cfg, :fine_dt, cfg.dt), cfg.implicit
+    E0, E = Base.tail(old.E), Base.tail(next.E)
+    foreach(copyto!, E, E0)
+    for (i, ps) in enumerate(species)
+        v = input === nothing ? ps.v : input[i][2]
+        foreach(copyto!, work.velocity[i], v)
+    end
+    for iter = 1:solve.max_iterations
+        fill!(work.norms, Int64(0))
+        _cyp_sources!(st, species, input, old, next, impulse, motions, work)
+        # Adding the two half curls evaluates the midpoint Faraday law.
+        # Both use endpoint electric fields from this same iterate.
+        _ch_enqueue!(
+            st,
+            "PEC midpoint opening curl",
+            _cye_magnetic!,
+            n,
+            next.B,
+            old.B,
+            E0,
+            cfg.magnetic_factor,
+            n + 1,
+        )
+        _ch_enqueue!(
+            st,
+            "PEC midpoint closing curl",
+            _cye_magnetic!,
+            n,
+            next.B,
+            next.B,
+            E,
+            cfg.magnetic_factor,
+            n + 1,
+        )
+        _ch_enqueue!(
+            st,
+            "PEC midpoint transverse Ampere",
+            _cyp_mid_ampere!,
+            n + 1,
+            work.norms,
+            work.electric,
+            E0,
+            E,
+            old.B,
+            next.B,
+            Base.tail(impulse),
+            cfg.electric_factor,
+            solve,
+        )
+        for (index, (ps, (_, v), (_, m, qm))) in enumerate(zip(species, motions, cfg.factors))
+            x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
+            _ch_enqueue!(
+                st,
+                "PEC midpoint Lorentz impulse",
+                _cyp_mid_force!,
+                length(ps.weight),
+                st.bins,
+                layout,
+                work.norms,
+                work.velocity[index],
+                v,
+                x0,
+                v0,
+                ps.weight,
+                m,
+                qm,
+                old.E,
+                next.E,
+                old.B,
+                next.B,
+                h,
+                L,
+                dx,
+                _cyp_mover(cfg, index),
+                solve,
+            )
+        end
+        _ch_status!(st.status, st.stream, "PEC midpoint orbit and Maxwell iteration")
+        a, b, c, rejected = Array(work.norms)
+        scaled = reinterpret(Float64, c)
+        if scaled <= 1
+            iszero(rejected) ||
+                throw(ArgumentError("$_CYP_CONTEXT inconsistent incident or reflected momentum"))
+            nonlinear = _CYPSolve((iter, reinterpret(Float64, a), reinterpret(Float64, b), scaled))
+            ledger, absQ = _cyp_measure(st, old, next, impulse, step)
+            return (; ledger..., nonlinear), absQ
+        end
+        foreach(copyto!, E, work.electric)
+    end
+    throw(ArgumentError("$_CYP_CONTEXT midpoint iteration did not converge"))
+end

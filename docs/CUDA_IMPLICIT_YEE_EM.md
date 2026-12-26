@@ -1,5 +1,7 @@
 # CUDA implicit Yee electromagnetic PIC
 
+For a uniform line with conducting end plates see the [specular cavity](CUDA_YEE_PEC_PARTICLES.md#implicit-midpoint). Its two methods use physical velocity slots.
+
 Use `cuda_implicit_yee_em_stepper` for a periodic line with mobile
 classical or relativistic species and a uniform fixed background. The particles,
 fields, charge, current, iteration and Fourier workspaces live on one

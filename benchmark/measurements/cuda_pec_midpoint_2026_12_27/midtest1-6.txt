@@ -1,0 +1,24 @@
+[testset] depth=2 seconds=12.3 compile=8.7 name=PEC Boris checks both half rotations before publishing the flight
+[testset] depth=1 seconds=31.8 compile=10.4 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=14.4 compile=12.6 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=9.9 compile=6.5 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=1.9 compile=1.8 name=Terminal and immediate reflection use incident momentum
+[testset] depth=1 seconds=27.0 compile=21.7 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=9.7 compile=7.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.3 compile=1.9 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=2.5 compile=1.9 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.4 compile=1.4 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.5 compile=2.0 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=6.1 compile=4.4 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.9 compile=1.7 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=4.1 compile=3.0 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=1.8 compile=1.6 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.0 compile=1.0 name=Relativistic cavity slow and near-light limits
+[testset] depth=2 seconds=1.6 compile=1.4 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.4 compile=1.1 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.2 compile=1.1 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=43.0 compile=32.8 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=102.4 compile=65.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  753    753  1m42.4s

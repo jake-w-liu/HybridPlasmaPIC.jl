@@ -21,6 +21,21 @@ const _CYPLedger = @NamedTuple{
     gauss_residual::Float64,
 }
 
+const _CYPSolve = @NamedTuple{
+    iterations::Int,
+    velocity_residual::Float64,
+    ampere_residual::Float64,
+    scaled_residual::Float64,
+}
+const _CYPImplicitLedger =
+    NamedTuple{(fieldnames(_CYPLedger)..., :nonlinear),Tuple{fieldtypes(_CYPLedger)...,_CYPSolve}}
+
+struct _CYPIteration
+    velocity::Vector{NTuple{3,_CHF}}
+    electric::NTuple{2,_CHF}
+    norms::_CHStatus
+end
+
 struct _CYPECFields
     E::NTuple{3,_CHF}
     B::NTuple{2,_CHF}
@@ -48,6 +63,7 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     impulse::NTuple{3,_CHF}
     next_impulse::NTuple{3,_CHF}
     cycles::Union{Nothing,_CYPCycle}
+    iteration::Union{Nothing,_CYPIteration}
     const bins::_CHStatus
     const opening_Q::_CHF
     const scan_rhs::_CHF
@@ -62,7 +78,7 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     const busy::Threads.Atomic{Bool}
     time::Float64
     step::Int
-    ledger::_CYPLedger
+    ledger::Union{_CYPLedger,_CYPImplicitLedger}
 end
 
 _cyp_impulse(n) = (_ch_float(n), _ch_float(n + 1), _ch_float(n + 1))
@@ -131,6 +147,20 @@ function _cyp_storage(st, species)
         end
         states = (states..., cycle.fields)
         impulses = (impulses..., cycle.impulse)
+    end
+    work = st.iteration
+    (work !== nothing) == hasproperty(cfg, :implicit) ||
+        throw(ArgumentError("$_CYP_CONTEXT nonlinear workspace differs from its method"))
+    if work !== nothing
+        length(work.velocity) == k ||
+            throw(ArgumentError("$_CYP_CONTEXT trial population count changed"))
+        for (i, v) in enumerate(work.velocity), a in v
+            add(a, cfg.counts[i])
+        end
+        for a in work.electric
+            add(a, n + 1)
+        end
+        add(work.norms, 4)
     end
     for f in states
         for a in (f.E[1], f.B...)
@@ -303,12 +333,14 @@ end
 
 function _cyp_schema(cfg)
     mover = _cye_rel_policy(cfg) === nothing ? 1 : 2
-    return hasproperty(cfg, :subcycles) ? mover + 2 : mover
+    base = hasproperty(cfg, :subcycles) ? mover + 2 : mover
+    return hasproperty(cfg, :implicit) ? base + 4 : base
 end
 
 function _cyp_mover(cfg, index)
     rel = _cye_rel_policy(cfg)
     rel === nothing && return nothing
+    hasproperty(cfg, :implicit) && return (; cfg.c, rel.light, rel.power)
     return (; cfg.c, rel.light, rel.power, rel.kicks[index]...)
 end
 
@@ -338,14 +370,15 @@ function _cyp_seed!(st, species, f, impulse)
     _cyp_extract!(st, f.Q, layout.newQ)
     _cyp_bootstrap!(st, f)
     _cyp_field_values(st, f)
-    return first(_cyp_measure(st, f, f, impulse, 0; seed = true))
+    ledger = first(_cyp_measure(st, f, f, impulse, 0; seed = true))
+    return hasproperty(cfg, :implicit) ? (; ledger..., nonlinear = _CYPSolve((0, 0.0, 0.0, 0.0))) :
+           ledger
 end
 
-function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
+function _cyp_sources!(st, species, input, old, next, impulse, motions, work)
     cfg, layout = st.configuration, st.layout
     n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
     fill!(st.bins, 0)
-    _cyp_field_values(st, old)
     # Only the drift reads particle-indexed data from the opening.
     # Later mesh kernels use fixed lengths and valid slot numbers even
     # if a rejected marker left a partial sum. Check the shared error
@@ -355,7 +388,7 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
         x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
         _ch_enqueue!(
             st,
-            "PEC PIC Boris drift and plate contact",
+            "PEC PIC drift and plate contact",
             _cyp_drift!,
             length(ps.weight),
             st.bins,
@@ -374,6 +407,7 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
             L,
             dx,
             _cyp_mover(cfg, index),
+            work === nothing ? nothing : work.velocity[index],
         )
     end
     _cyp_extract!(st, st.opening_Q, layout.oldQ, _ch_enqueue!)
@@ -398,6 +432,19 @@ function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
         old.E[1],
         impulse[1],
     )
+    return nothing
+end
+
+include("pec_midpoint.jl")
+
+function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
+    _cyp_field_values(st, old)
+    cfg, layout = st.configuration, st.layout
+    if hasproperty(cfg, :implicit)
+        return _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, step)
+    end
+    L, dx, h = only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
+    _cyp_sources!(st, species, input, old, next, impulse, motions, nothing)
     _cyv_pec_step!(
         st,
         _cyp_transverse(old),
@@ -454,6 +501,10 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
             map(_cye_position_velocity, collect(cfg.counts)),
             _cyp_impulse(n),
         ) : nothing
+    work = if hasproperty(cfg, :implicit)
+        velocity = NTuple{3,_CHF}[ntuple(_ -> _ch_float(count), 3) for count in cfg.counts]
+        _CYPIteration(velocity, _cyv_pair(n + 1), _CHStatus(undef, 4))
+    end
     return _ResidentCUDAYeePEC(
         cfg,
         cfg,
@@ -468,6 +519,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
         _cyp_impulse(n),
         _cyp_impulse(n),
         cycles,
+        work,
         _CHStatus(undef, layout.stride * _CYP_BINS),
         _ch_float(n + 1),
         _ch_float(n),
@@ -488,7 +540,7 @@ end
 
 """
     cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, relativistic=false,
-                            subcycles=1, E=nothing, B=nothing)
+                            subcycles=1, implicit=nothing, E=nothing, B=nothing)
 
 Construct a ready resident Float64 D1/3V CUDA electromagnetic PIC state with
 two stationary PEC plates and specular particle reflection. Provide the two
@@ -500,6 +552,11 @@ Pass `subcycles=s` for `s` synchronized particle and field updates of
 exactly `dt/s` per publication. The CFL condition applies to that interval.
 With `relativistic=true`, pass physical velocities as usual. The kick uses
 proper momentum, and reflection transfers relativistic momentum to the plate.
+
+Select a coupled midpoint update with `implicit=(atol=1e-13, rtol=1e-13,
+max_iterations=64)`. The solver pairs the trajectory current with an
+orbit-averaged Lorentz force. Both methods store physical velocities.
+Each fine interval must satisfy the CFL and single-cell travel bounds.
 """
 function _CH.cuda_yee_pec_em_stepper(
     n::Tuple,
@@ -510,6 +567,7 @@ function _CH.cuda_yee_pec_em_stepper(
     left_electric::Real = 0,
     relativistic::Bool = false,
     subcycles = 1,
+    implicit = nothing,
     E = nothing,
     B = nothing,
 )
@@ -546,8 +604,22 @@ function _CH.cuda_yee_pec_em_stepper(
         ),
     )
     if relativistic
-        rel = _cye_rel_configuration(factors, cfg.dt, cfg.c)
+        rel = if implicit === nothing
+            _cye_rel_configuration(factors, cfg.dt, cfg.c)
+        else
+            power = Int32(exponent(cfg.c))
+            (;
+                policy = :proper_midpoint_physical_storage,
+                beta2_max = _CYE_MAX_BETA2,
+                light = ldexp(cfg.c, -power),
+                power,
+            )
+        end
         cfg = (; cfg..., relativistic_mover = rel)
+    end
+    if implicit !== nothing
+        controls = _cyp_implicit_controls(implicit)
+        cfg = (; cfg..., stencil = :pec_cic_specular_midpoint, implicit = controls)
     end
     if stages > 1
         cfg = (; cfg..., dt = h, subcycles = stages, fine_dt = fine)
