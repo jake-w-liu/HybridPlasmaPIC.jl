@@ -251,9 +251,13 @@ end
     record(schema; changes...) =
         (; saved..., schema, configuration = merge(saved.configuration, (; changes...)))
     advance!(st, species)
-    for solver in (original, saved.configuration.solver)
+    for accepted in (
+        record(1; path, solver = original),
+        record(1; path, solver = saved.configuration.solver),
+        record(2; solver = original),
+    )
         other, few = line(; numbers = (2, 1))
-        H._restore_checkpoint_state!(other, few, record(1; path, solver))
+        H._restore_checkpoint_state!(other, few, accepted)
         @test isempty(differences(contents(H._checkpoint_state(other, few)), contents(saved)))
         advance!(other, few)
         @test isempty(differences(saved_state(other, few), saved_state(st, species)))
@@ -262,7 +266,8 @@ end
         record(1; path, solver = :unknown),
         record(1; solver = original),
         record(1; path, solver = original, nonlinear_rtol = 1e-2),
-        record(2; solver = original),
+        record(2; path, solver = original),
+        record(2; solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1),
     )
         restore!() = H._restore_checkpoint_state!(st, species, bad)
         check_rejected(restore!, "solver policies must match", st, species)
@@ -320,6 +325,20 @@ end
     other, few = small(; numbers = (1, 1), ready = false)
     H._restore_checkpoint_state!(other, few, H._checkpoint_state(st, species))
     @test isempty(differences(saved_state(other, few), saved_state(st, species)))
+    # The old vacuum preconditioner must still pass the accepted orbit replay.
+    saved = H._checkpoint_state(st, species)
+    solver = :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1
+    previous = (; saved..., configuration = (; saved.configuration..., solver))
+    H._restore_checkpoint_state!(other, few, previous)
+    @test isempty(differences(saved_state(other, few), saved_state(st, species)))
+    wrong = deepcopy(previous)
+    wrong.orbit_phase.interval.opening[1] += 1 // 8
+    check_rejected(
+        () -> H._restore_checkpoint_state!(other, few, wrong),
+        "opening charge or charge scale",
+        other,
+        few,
+    )
     # The exact integrals over short orbits have few pieces.
     check_restart(() -> space(; speeds = (1 / 8, 1 / 8)), advance!)
 end

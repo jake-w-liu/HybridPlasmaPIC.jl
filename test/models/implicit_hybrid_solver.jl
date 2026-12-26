@@ -279,10 +279,15 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
         s = edit(s, :last_report, :solver; free_energy_defect = defect)
         return edit(s, :last_report, :pressure; pressure_residual_energy = rest, defects)
     end
+    old_identity = :newton_forward_jv_gmres_identity_armijo_v1
+    old_chain = :newton_forward_jv_gmres_boris_chain_right_armijo_v1
     refused = [
         "unsupported fields" => s -> edit(s; extra = 1),
         "family, schema or phase" => s -> edit(s; schema = 1),
         "fixed configuration" => s -> edit(s, :configuration; max_newton = 1),
+        "fixed configuration" => s -> edit(s, :configuration; solver_policy = old_identity),
+        # The v1 chain tag does not identify the resistive force on each species.
+        "fixed configuration" => s -> edit(s, :configuration; solver_policy = old_chain),
         "clock/history types differ" => s -> edit(s; time = 1),
         "phase/clock is invalid" => s -> edit(s; time = NaN),
         "history must be finite and nonnegative" => s -> edit(s; last_dt = -1.0),
@@ -345,6 +350,34 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
     advance!(st, species)
     advance!(other, ions)
     @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
+end
+
+@testset "The previous Boris-chain target preserves the heat ledger and next dose" begin
+    # No resistivity, so the v1 configuration identifies the ion force.
+    fresh() = setup(ADIABATIC; HEATING..., subcycles = 2, preconditioner = :boris_chain)
+    st, species = fresh()
+    step!(st, species, STEP)
+    saved = H._checkpoint_state(st, species)
+    policy = :newton_forward_jv_gmres_boris_chain_right_armijo_v1
+    previous = edit(saved, :configuration; solver_policy = policy)
+    other, ions = fresh()
+    H._restore_checkpoint_state!(other, ions, previous)
+    @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
+    step!(st, species, STEP)
+    step!(other, ions, STEP)
+    @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
+    identity = :newton_forward_jv_gmres_identity_armijo_v1
+    for wrong in (
+        edit(previous, :configuration; max_newton = 1),
+        edit(previous, :configuration; solver_policy = identity),
+    )
+        check_rejected(
+            () -> H._restore_checkpoint_state!(other, ions, wrong),
+            "fixed configuration",
+            other,
+            ions,
+        )
+    end
 end
 
 # Transfer energy between the pressure rate and residual to preserve every

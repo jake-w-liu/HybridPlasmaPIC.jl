@@ -22,6 +22,23 @@ function _implicit_hybrid_checkpoint_keys(s, expected)
     return nothing
 end
 
+# These completed hybrid and periodic Yee steps predate the adaptive GMRES
+# target (3b4abd57). No linear iterate is saved. Match each old policy only
+# to its own successor and still compare every other configuration field.
+function _implicit_pic_previous_target(saved, current)
+    pair = (saved, current)
+    return pair === (
+        :newton_forward_jv_gmres_identity_armijo_v1,
+        :newton_forward_jv_gmres_identity_armijo_v2,
+    ) || pair === (
+        :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1,
+        :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
+    ) || pair === (
+        :newton_forward_jv_gmres_boris_chain_right_armijo_v1,
+        :newton_forward_jv_gmres_boris_chain_right_armijo_v2,
+    )
+end
+
 function _implicit_hybrid_checkpoint_report(
     r,
     st::ImplicitHybridStepper{D,T},
@@ -127,6 +144,13 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
         s.initialized === true ||
         throw(ArgumentError("unsupported implicit hybrid checkpoint family, schema or phase"))
     configuration = _implicit_hybrid_configuration(st)
+    # The v1 tag spans both sides of the change to per-species friction
+    # (3a372d9b). A resistive multi-ion record cannot identify its force law.
+    if st.work.friction === nothing &&
+       typeof(s.configuration) === typeof(configuration) &&
+       _implicit_pic_previous_target(s.configuration.solver_policy, configuration.solver_policy)
+        configuration = merge(configuration, (solver_policy = s.configuration.solver_policy,))
+    end
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(
             ArgumentError(

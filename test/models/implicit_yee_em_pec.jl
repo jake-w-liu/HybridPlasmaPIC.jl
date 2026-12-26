@@ -187,9 +187,12 @@ advance!(st, species) = step!(st, species, 1 / 16)
     phase(; changes...) = s -> merge(s, (; orbit_phase = replaced(s.orbit_phase; changes...)))
     damage(change!) = s -> (change!(s); s)
     layout = "particles or nonlinear solution differ in layout"
+    old = :newton_forward_jv_gmres_identity_armijo_v1
     refused = [
         "family/schema/phase" => edit(; integrator = :implicit_periodic_yee_cloud_midpoint),
         "family/schema/phase" => edit(; schema = 2),
+        "solver policies must match" =>
+            s -> (; s..., configuration = (; s.configuration..., solver = old)),
         "has an interval witness" => edit(; unstepped...),
         "requires its straight interval witness" => edit(; orbit_phase = nothing),
         "opening clock differs" => phase(; opening_time = 1.0),
