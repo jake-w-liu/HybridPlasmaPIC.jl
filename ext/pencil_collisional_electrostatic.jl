@@ -53,7 +53,7 @@ function _pencil_ces_validate_stage_count(st, count)
     return nothing
 end
 
-function _pencil_ces_validate_work(work, count)
+function _pencil_ces_validate_work(st, work, count)
     if iszero(count)
         work === nothing ||
             throw(ArgumentError("unstepped symmetric collisional ES cannot carry work"))
@@ -66,6 +66,7 @@ function _pencil_ces_validate_work(work, count)
         HybridPlasmaPIC._dyadic_collision_budget(budget) ||
             throw(ArgumentError("symmetric collisional ES work requires power-of-two denominators"))
     end
+    HybridPlasmaPIC._ces_validate_collision_work(_pencil_collision_active(st), work.work)
     opening_energy = work.before.energy + work.work.opening_collision.energy
     closing_energy = opening_energy + work.work.verlet.energy
     expected =
@@ -97,7 +98,7 @@ function _pencil_ces_validate_symmetric_phase(st, time::T, count, interval, elap
             throw(ArgumentError("symmetric collisional ES last interval differs from fixed dt"))
     end
     _pencil_ces_validate_stage_count(st, count)
-    _pencil_ces_validate_work(work, count)
+    _pencil_ces_validate_work(st, work, count)
     return nothing
 end
 
@@ -108,7 +109,7 @@ function _pencil_ces_boundary(st)
     if _pencil_ces_symmetric(st)
         iszero(inner.step[]) ||
             throw(ArgumentError("symmetric collisional ES requires an unadvanced field holder"))
-        return _pencil_ces_validate_work(st.last_work, st.source_count)
+        return _pencil_ces_validate_work(st, st.last_work, st.source_count)
     end
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] || throw(
         ArgumentError("distributed collisional ES source ledger differs from its inner clock"),

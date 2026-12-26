@@ -40,11 +40,14 @@ function _pencil_cem_validate_work(st, work, count, last_dt)
     before = work.closing_before
     before !== nothing && HybridPlasmaPIC._dyadic_collision_budget(before) && before.energy >= 0 ||
         throw(ArgumentError("invalid carried kinetic budget before the closing EMPIC collision"))
-    for receipt in (work.opening, work.closing, work.previous, work.cumulative)
+    receipts = (work.opening, work.closing, work.previous, work.cumulative)
+    for receipt in receipts
         HybridPlasmaPIC._dyadic_collision_budget(receipt.synchronous) &&
             HybridPlasmaPIC._dyadic_collision_budget(receipt.carried) ||
             throw(ArgumentError("invalid exact collisional EMPIC endpoint work"))
     end
+    _pencil_collision_active(st) || all(==(_pencil_cem_zero_half_work()), receipts) ||
+        throw(ArgumentError("inactive collisional EMPIC cannot record collision work"))
     closing = _pencil_cem_budget_add(before, work.closing.carried)
     closing.energy >= 0 &&
         work.cumulative ==

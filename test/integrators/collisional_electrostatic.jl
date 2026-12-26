@@ -250,6 +250,32 @@ end
     @test_throws message step!(st, species, 0)
 end
 
+@testset "The only collision channel contains a neutral species" begin
+    species = plasma(BOX)
+    neutral = deepcopy(last(species))
+    neutral.q = 0
+    push!(species, neutral)
+    logs = zeros(3, 3)
+    logs[1, 3] = logs[3, 1] = 1
+    st, species = started(:accounted; species, coulomb_log = logs)
+    step!(st, species)
+    saved = H._checkpoint_state(st, species)
+    work = saved.source_accounting.cumulative
+    @test all(iszero, flat(work.opening_collision))
+    @test all(iszero, flat(work.closing_collision))
+    @test !iszero(work.verlet.energy)
+
+    # The two invented impulses cancel, leaving the field step untouched.
+    add = put(raise, :opening_collision, :momentum, 1)
+    subtract = put(lower, :closing_collision, :momentum, 1)
+    changed(old) = add(subtract(old))
+    message = "inactive collisional ES cannot record collision work"
+    check_damage((st, species), message => put(changed, :source_accounting, :cumulative))
+    st.accounting.cumulative = changed(work)
+    @test_throws message step!(st, species, 0)
+    @test H._restore_checkpoint_state!(st, species, saved) === st
+end
+
 @testset "Refused models" begin
     ions = plasma(LINE)
     used = init_espic!(field_model(:lie, ions), ions)

@@ -318,8 +318,18 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
         advance!(model),
         "exceeds the rounded elapsed bound" => put(time -> time + Q(LONG / 4), :source_elapsed),
     )
+    # Saved charged populations replace stale neutral destination particles.
+    in_directory() do directory
+        save_mpi_checkpoint(directory, model)
+        foreach(ps -> ps.q = 0, model.species)
+        @test load_mpi_checkpoint!(model, directory) === model
+        @test all(ps -> !iszero(ps.q), model.species)
+    end
     model.endpoint_work = impossible((endpoint_work = model.endpoint_work,)).endpoint_work
     @test_throws message advance!(model, 0)
+    idle = advance!(started(; options..., coulomb_log = 0))
+    fabricated = changed_work(more(:previous) ∘ more(:cumulative))
+    check_manifest(idle, "inactive collisional EMPIC cannot record collision work" => fabricated)
     check_manifest(
         started(; thirds...),
         "only a carried closing impulse" => changed_work(more(:opening)),

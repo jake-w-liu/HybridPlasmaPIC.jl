@@ -736,12 +736,15 @@ function collide_coulomb!(
     )
 end
 
-function _coulomb_active(species, coulomb_log, ::Type{T}) where {T}
+_coulomb_active(species, coulomb_log, ::Type{T}) where {T} =
+    _coulomb_active(ps -> ps.q, species, coulomb_log, T)
+
+function _coulomb_active(charge, species, coulomb_log, ::Type{T}) where {T}
     active = false
     for a in eachindex(species), b = a:length(species)
         active |=
-            !iszero(species[a].q) &&
-            !iszero(species[b].q) &&
+            !iszero(charge(species[a])) &&
+            !iszero(charge(species[b])) &&
             !iszero(_coulomb_log_value(coulomb_log, a, b, T))
     end
     return active

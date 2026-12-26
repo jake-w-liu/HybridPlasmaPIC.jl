@@ -309,6 +309,11 @@ function _pencil_collision_binding(st, species; factors = true)
     return _pencil_collision_storage(st, factors)
 end
 
+# During restore the destination particles can be stale. The checkpoint
+# configuration binds the original (charge, mass) pairs and logarithms.
+_pencil_collision_active(st) =
+    HybridPlasmaPIC._coulomb_active(first, st.identities, st.coulomb_log, eltype(st.g.L))
+
 # A failed collective acquisition releases only this call's locally acquired flag.
 function _pencil_collision_operation(f, st, context)
     acquired = false

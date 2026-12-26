@@ -286,6 +286,9 @@ merged(; changes...) = record -> merge(record, changes)
     model = started(; split_policy = SYMMETRIC)
     model.last_work = impossible((last_work = model.last_work,)).last_work
     @test_throws message advance!(model, 0)
+    idle = started(; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2))
+    opposite = shift(:opening_collision, 1) ∘ shift(:closing_collision, -1)
+    check_manifest(idle, "inactive collisional ES cannot record collision work" => opposite)
     check_manifest(
         started(; split_policy = SYMMETRIC),
         "last interval differs from fixed dt" => merged(; source_last_dt = 0.05),

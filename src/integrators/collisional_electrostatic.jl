@@ -348,6 +348,18 @@ function _validate_collisional_espic_history(
     return nothing
 end
 
+function _ces_validate_collision_work(active, receipts...)
+    active && return nothing
+    # The Verlet stage can still do work without any charged collision channel.
+    zero_transfer = _ces_zero_work().opening_collision
+    for work in receipts
+        work === nothing && continue
+        work.opening_collision == work.closing_collision == zero_transfer ||
+            throw(ArgumentError("inactive collisional ES cannot record collision work"))
+    end
+    return nothing
+end
+
 function _validate_collisional_espic_boundary(st::CollisionalElectrostaticPIC)
     st.phase === :ready || throw(ArgumentError("initialize collisional ES before use"))
     inner = st.inner
@@ -357,11 +369,14 @@ function _validate_collisional_espic_boundary(st::CollisionalElectrostaticPIC)
     ledger = st.accounting
     if ledger !== nothing
         initial, latest = ledger.initial, ledger.last
+        last_work = latest === nothing ? nothing : latest.work
         initial !== nothing &&
             _dyadic_collision_budget(initial) &&
             _ces_valid_work(ledger.cumulative) &&
-            (latest === nothing || _ces_valid_work(latest.work)) ||
+            (last_work === nothing || _ces_valid_work(last_work)) ||
             throw(ArgumentError("collisional ES work requires power-of-two denominators"))
+        active = _coulomb_active(st.species, st.coulomb_log, typeof(st.dt))
+        _ces_validate_collision_work(active, ledger.cumulative, last_work)
     end
     return _validate_collisional_espic_history(
         st,

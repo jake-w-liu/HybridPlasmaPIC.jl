@@ -86,6 +86,8 @@ function _ces_validate_accounting_checkpoint(
     end
     saved.last isa _CollisionalESAccepted{D,T,R} && _ces_valid_work(saved.last.work) ||
         throw(ArgumentError("collisional ES checkpoint needs an accepted opening and work"))
+    active = _coulomb_active(s.inner.species, s.coulomb_log, T)
+    _ces_validate_collision_work(active, saved.cumulative, saved.last.work)
     if isone(s.source_count)
         isequal(saved.last.work, saved.cumulative) ||
             throw(ArgumentError("first collisional ES work must equal its cumulative receipt"))
