@@ -25,7 +25,7 @@ The matrix of the linear equation for b(x) exp(i ky y), and the maps between b a
 the coordinates in which it acts. These span the waves without divergence whose normal field and
 normal current vanish at the faces. With a `normal` field, a current may cross the `walls`.
 """
-function linear_problem(nodes, dx, ky, V, speeds, normal, walls)
+function linear_problem(nodes, dx, ky, V, speeds, normal, walls; hall = 1)
     D = zeros(nodes, nodes)
     for i = 1:nodes
         a, b = max(i - 1, 1), min(i + 1, nodes)
@@ -42,6 +42,8 @@ function linear_problem(nodes, dx, ky, V, speeds, normal, walls)
     for (i, wall) in zip((1, nodes), walls), row in (nodes + i, 2nodes + i)
         iszero(normal) || wall || (current[row, :] = (inv(norm)*curl'*norm)[row, :])
     end
+    # The pencil benchmark also solves two deliberately incorrect Hall laws.
+    hall == 1 || (current .*= hall)
     electric = -times(V, 0, 0) - times(normal, 1, 0) * current
     for (i, wall) in zip((1, nodes), walls)
         wall && (electric[i:nodes:end, :] .= 0)
@@ -181,4 +183,6 @@ function main()
     return nothing
 end
 
-main()
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
+end
