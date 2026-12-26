@@ -113,6 +113,10 @@ function _ch_mixed_interval(g, h, NB, rates::_CHDissipationRates)
     # is a signed rotation of ∂x((Bx/n) * ∂x(B_perp)).
     frequency = k * Q(rates.axial_speed) + k^2 * Q(rates.axial_field) * Q(rates.inverse_density)
     b = Q(h / NB) * frequency
+    return _ch_rk4_stability(a, b)
+end
+
+function _ch_rk4_stability(a, b)
     # The exact constant-coefficient RK4 polygon is shared with the
     # recommended_dt bound in abstract_integrator.jl.
     (3 // 10) * a + b < 14 // 5 &&

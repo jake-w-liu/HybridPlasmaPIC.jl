@@ -3,7 +3,7 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-ideal isothermal and quadratic paths use three velocity components and Float32 or
+isothermal and quadratic paths use three velocity components and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md),
@@ -15,8 +15,9 @@ with the ion charges to obtain density n and flux n u. The model uses
 
 ```text
 p = Te n  or  p = p₀ (n/n₀)²       J = curl B
-E = -u × B + (J × B - grad p) / n
-dB/dt = -curl E           dv/dt = (q/m) (E + v × B)
+R = η J - ηH ∇²J
+E = -u × B + (J × B - grad p) / n + R
+dB/dt = -curl E           dv/dt = (q/m) (E - R + v × B)
 ```
 
 For the second law pass `PolytropicElectrons(pe0, n0, T(2))`.
@@ -28,12 +29,43 @@ A nonzero pressure outside the supported normal range rejects the step.
 The reported represented internal energy uses the exact product of all
 cell widths and the sum of the stored pressures.
 
-Every active derivative uses the spectral odd symbol, including zero
+Every first derivative uses the spectral odd symbol, including zero
 on an even Nyquist plane. An inactive derivative vanishes. The curl
 keeps the transformed components until all three outputs have been
 formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
+
+## Resistive induction and ion recoil
+
+Both coefficients default to zero. Set `η` and `ηH` on `HybridModel`.
+The Cartesian solver admits positive Ohmic resistivity for one ion
+population. The specialized D1 Float64 solver also handles interspecies
+drag. Pure hyperresistivity works with any admitted population count.
+Each magnetic RK4 stage computes the current from its own B. The
+Laplacian of that current uses the full squared wavenumber, even on a
+plane where one first derivative vanishes. The force on the ions
+subtracts R at the opening and predicted endpoints. This accounts for
+the reaction to electron drag. The prescribed closures do not evolve
+a reservoir for the lost magnetic energy.
+
+For a frozen mode let k be the vector of odd derivative symbols and
+q the full vector including Nyquist. The positive decay rate is
+|k|² (η + ηH |q|²). The solver combines the largest magnitudes per
+axis to bound each squared norm separately. For the imaginary part it
+uses K max|uᵢ| + K² max|Bᵢ| max(1/n), where K sums the largest odd
+wavenumbers over axes. Multiplication by the magnetic substep gives
+the coordinates tested against the same RK4 stability polygon as
+in D1. The Fourier bound is conservative. It does not guarantee
+nonlinear stability for arbitrary spatially varying moments.
+
+The [tests](../test/device/cuda_cartesian.jl) use a mixed mode
+Bz = (−1)ⁱ sin(πy/4) on a unit grid. Omitting π² from its Laplacian
+or dropping the x component of R changes Ex. A second mode has
+B = (sin ky, 0, cos ky) and J = −kB. Its magnetic amplitude decays
+as exp[−k²(η + ηH k²)t] while the ions stay at rest. Six coupled
+trajectories, the two mode controls, rollback and restart passed
+663 checks on each of CUDA.jl 6.4.1 and 6.6.0.
 
 ## Example
 
@@ -87,7 +119,10 @@ candidate. There is no CPU particle or field solve during a step.
 ## Restart and numerical checks
 
 Raw and run-archive snapshots use `:cuda_hybrid_cartesian` schema 1 for
-isothermal electrons and 2 for quadratic electrons. They bind geometry,
+isothermal electrons and 2 for quadratic electrons. With dissipation,
+schemas 3 and 4 also bind the transport coefficients and store the
+latest frozen stability scales. Restore checks the corresponding
+bound before replacing the destination. All schemas bind geometry,
 species parameters and order, shape, closure and its coefficients,
 density floor, default interval, subcycle count, previous interval
 and velocity phase. On restore the device rebuilds the pressure,

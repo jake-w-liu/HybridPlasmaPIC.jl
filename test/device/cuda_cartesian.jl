@@ -34,12 +34,22 @@ function population(n::NTuple{D}, L::NTuple{D,T}, k, count) where {D,T}
     return ps
 end
 
-function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 / 16)))
+function cartesian_case(
+    n,
+    T,
+    shape;
+    NB = 1,
+    closure = IsothermalElectrons(T(1 / 16)),
+    η = 0.0,
+    ηH = 0.0,
+)
     D = length(n)
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
-    hosts = [population(n, L, k, count) for (k, count) in enumerate((2prod(n), prod(n) + 1, 0))]
+    counts = iszero(η) ? (2prod(n), prod(n) + 1, 0) : (2prod(n),)
+    hosts = [population(n, L, k, count) for (k, count) in enumerate(counts)]
     g = FourierGrid(n, L)
-    model = HybridModel(closure)
+    model = HybridModel(closure; η, ηH)
+    dissipative = !iszero(η) || !iszero(ηH)
     serial = HybridStepper(g, model, shape, 0)
     B = ntuple(3) do c
         axis = mod1(c + 1, D)
@@ -87,7 +97,7 @@ function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 /
     @test report.divergence_max <= atol
     saved = cuda_hybrid_host_snapshot(st)
     if closure isa PolytropicElectrons
-        @test saved.schema === 2
+        @test saved.schema === (dissipative ? 4 : 2)
         @test saved.configuration.pressure.gamma === T(2)
         exact = sum(Rational{BigInt}, saved.fields.pe) * prod(Rational{BigInt}, g.dx)
         @test report.represented_electron_internal_exact == exact
@@ -97,7 +107,7 @@ function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 /
             @test abs(p - expected) <= 3eps(expected)
         end
     else
-        @test saved.schema === 1
+        @test saved.schema === (dissipative ? 3 : 1)
     end
     @test step!(st; dt = 0) === st
     @test_throws ArgumentError step!(st; dt = -dt)
@@ -110,7 +120,7 @@ function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 /
         @test load_archive(archive).meta.backend == "CUDA"
         step!(serial, hosts, dt; NB)
         for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-            fresh = make([population(n, L, k, k) for k = 1:3])
+            fresh = make([population(n, L, k, k) for k in eachindex(hosts)])
             restore!(fresh, path)
             @test isequal(saved, cuda_hybrid_host_snapshot(fresh))
             compare(step!(fresh))
@@ -129,6 +139,17 @@ function cartesian_case(n, T, shape; NB = 1, closure = IsothermalElectrons(T(1 /
             serialize(raw, bad)
             @test_throws ArgumentError load_checkpoint!(st, raw)
             @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+        if dissipative
+            @test report.ohm_dissipation.eta == η
+            @test report.ohm_dissipation.etaH == ηH
+            @test saved.last_dissipation.inverse_density > 0
+            invalid = (; saved.last_dissipation..., field = floatmax(Float64))
+            for r in (nothing, invalid)
+                serialize(raw, (; saved..., last_dissipation = r))
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
         end
         wrong = deepcopy(saved)
         wrong.fields.E[3][end] += one(T)
@@ -300,4 +321,70 @@ end
     @info "Counterstream gyro error at carried half time" T errors rates
     @test all(r -> 1.85 < r < 2.15, rates)
     @test last(errors) < 0.001
+end
+
+@testset "Cartesian dissipative pressure $n $T $shape" for (n, T, shape, η, ηH) in (
+    ((8,), Float32, TSC(), 1 / 64, 0.0),
+    ((5, 4), Float32, PCS(), 1 / 64, 1 / 256),
+    ((5, 4, 3), Float64, CIC(), 0.0, 1 / 256),
+    ((4, 3, 2), Float32, TSC(), 0.0, 1 / 256),
+    ((9,), Float64, PCS(), 1 / 64, 1 / 256),
+    ((5, 4), Float64, NGP(), 1 / 64, 0.0),
+)
+    closure =
+        iszero(ηH) ? IsothermalElectrons(T(1 / 16)) : PolytropicElectrons(T(3 / 32), T(5 / 4), T(2))
+    cartesian_case(n, T, shape; NB = 2, closure, η, ηH)
+end
+
+@testset "Full Laplacian, ion recoil and magnetic stability $T" for T in (Float32, Float64)
+    n = (4, 8)
+    ps = ParticleSet{2,T}(prod(n))
+    for (j, I) in enumerate(CartesianIndices(n)), d = 1:2
+        ps.x[d][j] = I[d] - 1
+    end
+    η, ηH, h = 1 / 8, 1 / 64, T(1 / 16)
+    k = π / 4
+    g = HybridModel(IsothermalElectrons(zero(T)); η, ηH)
+    make(B; model = g, dt = h, p = resident(ps)) =
+        cuda_hybrid_stepper(n, T.(n), model, p; B = map(resident, B), dt)
+    z = zeros(T, n)
+    sy = [T(sinpi((I[2] - 1) / 4)) for I in CartesianIndices(n)]
+    cy = [T(cospi((I[2] - 1) / 4)) for I in CartesianIndices(n)]
+    ny = [T((-1)^(I[1] - 1)) for I in CartesianIndices(n)]
+    tol = 128eps(T)
+    # The Nyquist in x vanishes under the curl but contributes π² to
+    # the Laplacian acting on Jx. J × B cannot contribute to Ex here.
+    s = cuda_hybrid_host_snapshot(init!(make((z, z, ny .* sy))))
+    @test maximum(abs, s.fields.J[1] .- k .* ny .* cy) < tol
+    @test maximum(abs, s.fields.J[2]) < tol
+    @test maximum(abs, s.fields.E[1] .- (η + ηH * (k^2 + π^2)) * k .* ny .* cy) < tol
+    @test_throws ArgumentError make((z, z, sy); p = [resident(ps), resident(ps)])
+    @test_throws ArgumentError make((z, z, sy); dt = T(16))
+    # B=(sin ky,0,cos ky) has J=-kB. The only nonzero E is
+    # resistive. Removing the full ion recoil leaves the markers at rest.
+    st = init!(make((sy, z, cy)))
+    rate = k^2 * (η + ηH * k^2)
+    for j = 1:4
+        step!(st)
+        r = cuda_hybrid_host_snapshot(st)
+        for c in (1, 3)
+            expected = exp(-rate * h * j) .* (c == 1 ? sy : cy)
+            @test maximum(abs, r.fields.B[c] .- expected) < 1e-11 + tol
+        end
+        @test maximum(a -> maximum(abs, a), only(r.species).v) < tol
+    end
+    saved = cuda_hybrid_host_snapshot(st)
+    @test_throws ArgumentError step!(st; dt = T(1))
+    @test isequal(saved, cuda_hybrid_host_snapshot(st))
+    # Pure Ohmic diffusion with B parallel to x can also fail from
+    # the mixed Hall bound after the particle trial was constructed.
+    mixed = init!(
+        make(
+            (fill(T(64), n), z, z);
+            model = HybridModel(IsothermalElectrons(zero(T)); η = 1 / 128),
+        ),
+    )
+    saved = cuda_hybrid_host_snapshot(mixed)
+    @test_throws "mixed RK4" step!(mixed)
+    @test isequal(saved, cuda_hybrid_host_snapshot(mixed))
 end

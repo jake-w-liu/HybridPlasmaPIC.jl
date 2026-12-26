@@ -19,12 +19,15 @@ function _cx_metadata(st)
     m = _CH.SpectralOperators._fourier_metadata(st.g.n, st.g.L)
     isequal(map(Array, st.g.ik), m.ik) ||
         throw(ArgumentError("CUDA hybrid Fourier metadata changed"))
+    st.g.full === nothing ||
+        isequal(map(Array, st.g.full), m.kfull) ||
+        throw(ArgumentError("CUDA hybrid Laplacian metadata changed"))
     return m
 end
 
 function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
-    _ch_keys(s, _CH_SNAPSHOT_KEYS)
     c = st.configuration
+    _ch_keys(s, _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
         s.policy === _CH_POLICY &&
@@ -43,6 +46,7 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
         throw(ArgumentError("invalid Cartesian hybrid clock"))
     _cx_phase(s.time, s.step, s.last_dt, s.primed)
     s.primed && _cx_interval(T, s.last_dt, c.NB)
+    _cx_check_rates(st, s.step, s.last_dt, get(s, :last_dissipation, nothing))
     s.velocity_phase === (s.primed ? :integer_fields_half_velocity : :loaded_integer) &&
         s.velocity_offset === (s.primed ? -s.last_dt / 2 : zero(T)) ||
         throw(ArgumentError("invalid Cartesian hybrid velocity phase"))
@@ -114,6 +118,9 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
             floor_count = 0,
             runtime = _ch_runtime(st),
         )
+        if _cx_diffusive(st.configuration)
+            saved = (; saved..., last_dissipation = st.last_dissipation)
+        end
         _cx_host_state(saved, st)
         return saved
     end
@@ -145,7 +152,15 @@ function _CH._restore_checkpoint_state!(
         _cx_field_values(st, st.candidate)
         _cx_replay!(st, st.candidate)
         CUDA.synchronize(st.stream)
-        (rows, Tuple[_cx_binding(ps) for ps in rows], motion, s.time, s.step, s.last_dt)
+        (
+            rows,
+            Tuple[_cx_binding(ps) for ps in rows],
+            motion,
+            s.time,
+            s.step,
+            s.last_dt,
+            get(s, :last_dissipation, nothing),
+        )
     end
     return _cx_commit!(st, prepared...)
 end

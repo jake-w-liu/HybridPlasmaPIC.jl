@@ -3,8 +3,9 @@
 
 Backend-free dispatch boundary for the optional resident CUDA periodic hybrid.
 Construct it with `cuda_hybrid_stepper` after importing CUDA. The extension owns
-the concrete storage, kernels and plans. Ideal isothermal and quadratic D1–3/3V accept
-Float32 and Float64 device particles with NGP, CIC, TSC or PCS. Additional
+the concrete storage, kernels and plans. Isothermal and quadratic D1–3/3V accept
+Float32 and Float64 device particles with NGP, CIC, TSC or PCS, optional
+hyperresistivity and single-population Ohmic resistivity. Additional
 closure families use the specialized D1 Float64 CIC/TSC implementation.
 """
 abstract type CUDAHybridStepper <: AbstractIntegrator end

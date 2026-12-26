@@ -442,6 +442,12 @@ function _ch_pressure!(status, pe, ninv, n, law, nfloor, count)
 end
 
 # `friction` is `nothing` or the field of the friction between species.
+@inline _ch_lap_components(::Nothing, eta, i) = (zero(eta), zero(eta), zero(eta))
+@inline function _ch_lap_components(lap, eta, i)
+    @inbounds return length(lap) == 2 ? (zero(eta), lap[1][i], lap[2][i]) :
+                     (lap[1][i], lap[2][i], lap[3][i])
+end
+
 function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
     i = _ch_index()
     if i <= count
@@ -453,7 +459,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 friction === nothing ? j :
                 ntuple(c -> _CH._scalar_add(_CUDARNOps(), j[c], friction[c][i]), Val(3))
             inv = ninv[i]
-            lap_y, lap_z = lap === nothing ? (zero(eta), zero(eta)) : (lap[1][i], lap[2][i])
+            lap_x, lap_y, lap_z = _ch_lap_components(lap, eta, i)
             r1 = _CH._ohm_scalar_native(
                 v[2],
                 v[3],
@@ -465,7 +471,7 @@ function _ch_ohm!(status, E, u, B, J, gp, ninv, eta, etaH, lap, friction, count)
                 eta,
                 drag[1],
                 etaH,
-                zero(eta),
+                lap_x,
                 gp[1][i],
                 _CUDARNOps(),
             )
@@ -516,7 +522,7 @@ function _ch_remove_resistance!(status, out, E, J, eta, etaH, lap, part, slip, c
     if i <= count
         ops = _CUDARNOps()
         @inbounds begin
-            hyper = lap === nothing ? (0.0, 0.0, 0.0) : (0.0, lap[1][i], lap[2][i])
+            hyper = _ch_lap_components(lap, eta, i)
             for c = 1:3
                 drag = J[c][i]
                 if part !== nothing
@@ -608,7 +614,7 @@ end
     if !_ch_supported(x) || !_ch_supported(once) || !_ch_supported(twice) || lost
         _ch_flag!(status, 8, i, component)
     end
-    return CUDA.sub_rn(0.0, twice)
+    return CUDA.sub_rn(zero(twice), twice)
 end
 
 function _ch_fft_laplacian_modes!(status, out, hat, full, count)

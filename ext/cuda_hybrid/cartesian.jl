@@ -32,6 +32,7 @@ mutable struct _CartesianHybrid{D,T,P,G,S,C,F,W,R,H} <: _CH.CUDAHybridStepper
     time::T
     step::Int
     last_dt::T
+    last_dissipation::Union{Nothing,_CXBound}
 end
 
 _cx_array(T, n) = CUDA.CuArray{T,length(n),CUDA.DeviceMemory}(undef, n)
@@ -66,6 +67,7 @@ _cx_grid_work(w) = (
     w.trial...,
     w.E...,
     w.J...,
+    (w.lap === nothing ? () : w.lap)...,
     w.rates[1]...,
     w.rates[2]...,
     w.rates[3]...,
@@ -100,7 +102,7 @@ function _cx_law(c)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
-_cx_schema(c) = haskey(c, :pressure) ? 2 : 1
+_cx_schema(c) = (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c)
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))
@@ -166,6 +168,12 @@ function _cx_storage(st, species; rebind = false)
         _cx_check_array(ik, (nk,), st.context, st.device)
         push!(arrays, ik)
     end
+    if st.g.full !== nothing
+        for (k, nk) in zip(st.g.full, n)
+            _cx_check_array(k, (nk,), st.context, st.device)
+            push!(arrays, k)
+        end
+    end
     for plan in (fft.forward, fft.inverse)
         plan.ctx == st.context &&
             plan.input_size == n &&
@@ -219,12 +227,9 @@ function _cx_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds the particle chart index domain"))
     shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
-    iszero(model.η) &&
-        iszero(model.ηH) &&
-        iszero(model.de2) &&
-        pe === nothing &&
-        heat_operator === nothing ||
-        throw(ArgumentError("Cartesian CUDA hybrid requires ideal Ohm without live pressure"))
+    iszero(model.de2) && pe === nothing && heat_operator === nothing || throw(
+        ArgumentError("Cartesian CUDA hybrid requires massless electrons without live pressure"),
+    )
     closure = _cx_closure(T, model.closure)
     floor = _cx_normal(T(model.nfloor), "density floor")
     1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
@@ -256,6 +261,7 @@ function _cx_stepper(
     volume = _cx_normal(prod(m.dx), "cell volume")
     gain = sum(k -> maximum(abs, k), m.kvec)
     _ch_supported(gain) || throw(ArgumentError("CUDA hybrid invalid Fourier gain"))
+    transport, diffusion = _cx_diffusion(T, model, m, length(rows), h, Int(NB))
     config = (;
         n,
         L,
@@ -263,6 +269,7 @@ function _cx_stepper(
         dt = h,
         NB = Int(NB),
         closure...,
+        transport...,
         nfloor = floor,
         shape = nameof(typeof(shape)),
         scalars = Tuple((ps.q, ps.m) for ps in rows),
@@ -276,7 +283,9 @@ function _cx_stepper(
         stream = CUDA.CuStream()
         _ch_scope(ctx, stream) do
             ik = map(k -> _CXVector{Complex{T}}(k), m.ik)
-            g = (; n, L, dx = m.dx, ik, gain, volume)
+            hyper = _cx_hyper(config)
+            full = hyper ? map(k -> _CXVector{T}(k), m.kfull) : nothing
+            g = (; n, L, dx = m.dx, ik, gain, volume, full, diffusion)
             fields, candidate = _cx_fields(T, n), _cx_fields(T, n)
             foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
             B === nothing || foreach(copyto!, fields.B, B)
@@ -291,6 +300,7 @@ function _cx_stepper(
                 trial = _cx_vectors(T, n),
                 E = _cx_vectors(T, n),
                 J = _cx_vectors(T, n),
+                lap = hyper ? _cx_vectors(T, n) : nothing,
                 rates = ntuple(_ -> _cx_vectors(T, n), 4),
             )
             inputs = _cx_vectors(Complex{T}, n)
@@ -337,6 +347,7 @@ function _cx_stepper(
                 zero(T),
                 0,
                 zero(T),
+                nothing,
             )
             _cx_storage(st, rows)
             _cx_values(st, rows)
@@ -385,12 +396,13 @@ function _cx_field_values(st, f)
     length(st.g.n) == 1 && _cx_magnetic(st, f.B)
 end
 
-function _cx_spectral!(st, out, field)
+function _cx_spectral!(st, out, field, ::Val{Laplacian} = Val(false)) where {Laplacian}
     fft = st.fourier
     T = eltype(field[1])
     n = length(field[1])
     magnitude = maximum(a -> maximum(abs, a), field)
-    safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, st.g.gain)
+    gain = Laplacian ? st.g.diffusion.laplace_gain : st.g.gain
+    safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, gain)
     scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
     inputs = length(field) == 1 ? (fft.inputs[1],) : fft.inputs
     fill!(st.status, Int64(0))
@@ -399,7 +411,8 @@ function _cx_spectral!(st, out, field)
         LinearAlgebra.mul!(buf, fft.forward, buf)
     end
     for c in eachindex(out)
-        _ch_enqueue!(st, "Cartesian derivative", _cx_mode!, n, fft.accumulator, inputs, st.g.ik, c)
+        f, symbols = Laplacian ? (_cx_laplace_modes!, st.g.full) : (_cx_mode!, st.g.ik)
+        _ch_enqueue!(st, "Cartesian derivative", f, n, fft.accumulator, inputs, symbols, c)
         LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
         _ch_enqueue!(
             st,
@@ -467,6 +480,7 @@ end
 function _cx_ohm!(st, f, B, u)
     _cx_spectral!(st, f.J, B)
     z = zero(st.dt)
+    lap = _cx_current_laplacian!(st, f.J)
     _ch_launch!(
         st,
         "Ohm",
@@ -478,9 +492,9 @@ function _cx_ohm!(st, f, B, u)
         f.J,
         f.gradp,
         f.ninv,
-        z,
-        z,
-        nothing,
+        get(st.configuration, :eta, z),
+        get(st.configuration, :etaH, z),
+        lap,
         nothing,
     )
 end
@@ -499,8 +513,8 @@ function _cx_endpoint!(st, f, rows, positions, velocities)
     _cx_field_values(st, f)
 end
 
-function _cx_gather!(st, w, x, f)
-    for (a, b) in ((w.Ep, f.E), (w.Bp, f.B))
+function _cx_gather!(st, w, x, f, ion_E)
+    for (a, b) in ((w.Ep, ion_E), (w.Bp, f.B))
         _ch_launch!(
             st,
             "Cartesian gather",
@@ -516,10 +530,10 @@ function _cx_gather!(st, w, x, f)
     end
 end
 
-function _cx_push!(st, ps, w, h, kick)
+function _cx_push!(st, ps, w, h, kick, ion_E)
     isempty(ps.weight) && return
     factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
-    _cx_gather!(st, w, ps.x, st.fields)
+    _cx_gather!(st, w, ps.x, st.fields, ion_E)
     if !st.primed
         _ch_euler_stage!(st, w, w.v, ps.v, factor, Val(:prime), h)
     end
@@ -563,12 +577,13 @@ end
 function _cx_boundary(st, species)
     st.initialized || throw(ArgumentError("CUDA hybrid is not initialized"))
     _cx_phase(st.time, st.step, st.last_dt, st.primed)
+    _cx_check_rates(st, st.step, st.last_dt, st.last_dissipation)
     _cx_storage(st, species)
     _cx_values(st, species)
     _cx_field_values(st, st.fields)
 end
 
-function _cx_commit!(st, rows, bindings, motion, time, step, last)
+function _cx_commit!(st, rows, bindings, motion, time, step, last, rates = nothing)
     for (ps, r) in zip(st.species, rows)
         ps.x, ps.v, ps.weight, ps.id, ps.tag = r.x, r.v, r.weight, r.id, r.tag
     end
@@ -576,6 +591,7 @@ function _cx_commit!(st, rows, bindings, motion, time, step, last)
     st.motion = motion
     st.fields, st.candidate = st.candidate, st.fields
     st.time, st.step, st.last_dt = time, step, last
+    st.last_dissipation = rates
     st.initialized = true
     st.primed = step != 0
     return st
@@ -615,8 +631,9 @@ function _CH.step!(
             time, step = _CH._validated_step_clock(st.time, st.step, h)
             kick = st.primed ? _cx_normal(st.last_dt / 2 + h / 2, "kick") : h
             rows = st.species
+            ion_E = _cx_ion_field!(st, st.fields; opening = true)
             for (ps, m) in zip(rows, st.motion)
-                _cx_push!(st, ps, m, h, kick)
+                _cx_push!(st, ps, m, h, kick, ion_E)
             end
             w, f = st.work, st.candidate
             positions = map(m -> m.x, st.motion)
@@ -624,11 +641,13 @@ function _CH.step!(
             _cx_moments!(st, w.frozen_n, w.frozen_ui, rows, map(m -> m.xmid, st.motion), velocities)
             _cx_pressure!(st, w, w.frozen_n)
             foreach(copyto!, f.B, st.fields.B)
+            rates = _cx_frozen_rates(st, f.B, h)
             _ch_advance_B!(st, f.B, h)
             _cx_endpoint!(st, f, rows, positions, velocities)
+            ion_E = _cx_ion_field!(st, f)
             for (ps, m) in zip(rows, st.motion)
                 isempty(ps.weight) && continue
-                _cx_gather!(st, m, m.x, f)
+                _cx_gather!(st, m, m.x, f, ion_E)
                 factor = _CH._BorisSpeciesFactors(ps.q, ps.m, ps.q / ps.m)
                 _ch_euler_stage!(st, m, m.vpred, m.v, factor, Val(:predict), h)
             end
@@ -639,7 +658,15 @@ function _CH.step!(
             ]
             recycled = [merge(m, (x = ps.x, v = ps.v)) for (m, ps) in zip(st.motion, rows)]
             CUDA.synchronize(st.stream)
-            (replacements, Tuple[_cx_binding(ps) for ps in replacements], recycled, time, step, h)
+            (
+                replacements,
+                Tuple[_cx_binding(ps) for ps in replacements],
+                recycled,
+                time,
+                step,
+                h,
+                rates,
+            )
         end
         return prepared === nothing ? st : _cx_commit!(st, prepared...)
     finally
