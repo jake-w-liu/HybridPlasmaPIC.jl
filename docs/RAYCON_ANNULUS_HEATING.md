@@ -208,8 +208,82 @@ Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 absorption and unabsorbed residual. A raw or archive checkpoint retains
 the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
-replay that trace before publication. Numerical convergence of the sampled
-profiles and split feedback remains to be qualified.
+replay that trace before publication.
+
+### Refining electron feedback
+
+The [feedback benchmark](../benchmark/raycon_feedback.jl) varies the mesh,
+the ray tolerance and the plasma step separately. It uses a deuterium plasma,
+a 60 MHz launch at flux label 0.4 and the C-Mod equilibrium. The inner and
+outer radii are 0.04 and 0.14 m. The toroidal direction has three sectors.
+Run with one Julia thread.
+
+```sh
+julia --startup-file=no --threads=1 --project=. benchmark/raycon_feedback.jl --short-span
+```
+
+**Mesh.** The reference changes variables to
+`X = (R² − R₀²)/2` and `Y = RZ/κ`. A Solovev surface is a circle of radius
+`s·iaspr·R₀²` in this plane. The Jacobian gives
+`R dR dZ = κ dX dY / R`, so angular samples of the circle carry weights
+proportional to `1/R`. The benchmark integrates this expression independently
+at 128 and 256 angles. The solver uses 512 points in its own poloidal angle.
+
+The normalized density is `1 + (r/a)²/2 + cos(φ)/8` and the pressure is
+`1 + 0.4(R − R₀)/a + sin(φ)/4`, with outer radius `a` and toroidal angle
+`φ`. The two toroidal perturbations average to zero. Each interpolated
+density and temperature must meet the linear interpolation bound applied
+to these fields, with 64 rounding units for floating arithmetic.
+At five flux labels from 0.30 to 0.50 the benchmark measures the joint
+Euclidean error in density and temperature after converting back from m⁻³
+and keV. With `M` radial cells and `4M+1` poloidal nodes the order from
+`M=4` to `M=32` must lie between 1.6 and 2.4.
+
+**Ray.** At the prescribed and doubled electron temperatures the full
+ray interval `σ = 0.008` uses the two independent absorption values
+from the [feedback tests](../test/raycon/annulus_feedback.jl). The relative
+tolerance ranges from 10⁻⁶ to 10⁻⁹ and the absolute tolerance is one tenth
+of it. The absolute error in absorbed launch fraction must stay below
+10⁻⁵ at each setting and below 2 × 10⁻⁷ at the finest. The references
+have seven decimal places, which limits order estimates.
+
+**Coupled steps.** Thirty cold deuterium markers fill a 3 × 5 × 3 grid.
+At unit gain the launch power is 512, and the final time is 1/256.
+Each accepted interval uses its opening plasma for one trace at relative
+tolerance 10⁻⁹. The held source suggests first order in the plasma
+step. With 2, 4, 8 and 16 steps, successive differences in the pressure
+array and in absorbed energy including the outside share must decrease.
+The order computed from the first and last difference must fall between
+0.7 and 1.3 for both observables.
+
+Omitting `--short-span` repeats a coupled trial at `σ = 0.008`.
+On Julia 1.13.5 the first trace reached the end of the ray, but the
+amplitude exhausted its 200,000 attempts at `σ = 0.0045905152`.
+The step refused this incomplete history. The shorter trial changes
+only the coupled ray interval to `σ = 0.004`. The two independent
+absorption comparisons still use the full span.
+
+The short trial passed all 174 checks at `963b324c` on Windows with
+Julia 1.13.5 and one thread. In Float32 the joint mesh error fell from
+0.007128 to 0.00012391, giving order 1.9487. In Float64 it fell from
+0.007128 to 0.00012390, giving order 1.9488. The largest error in the
+eight absorption comparisons was 4.60 × 10⁻⁸. The measured orders in
+the coupled Float64 steps were 0.9998 for pressure and 0.9995 for
+absorbed energy. Every run accounted for all two units of launch energy.
+
+| Steps | In-mesh work | Absorbed including outside | Time stepping (s) | Allocated while stepping (MB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 1.267162 | 1.361636 | 0.180 | 117.34 |
+| 4 | 1.267542 | 1.361965 | 0.407 | 241.45 |
+| 8 | 1.267733 | 1.362129 | 0.775 | 489.17 |
+| 16 | 1.267828 | 1.362211 | 1.524 | 981.23 |
+
+These are single samples after a one-step warmup. The 16-step run also
+spent 7.8 ms and 6.57 MB on initialization and 31.5 ms and 4.85 MB on
+diagnostics. Peak process memory through the last diagnostic was
+1,128,562,688 bytes, including compilation. The result covers one
+electron launch. The longer coupled trace, ion receivers, simultaneous
+mesh and ray refinement in a live run and larger grids remain open.
 
 ## Prescribed ion heating
 
