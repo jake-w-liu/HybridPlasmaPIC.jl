@@ -81,8 +81,14 @@ Both standalone device runs passed 8,967 checks at `1429063b` and
 [the minimum CUDA.jl version](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.4.1.txt)
 and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.txt)
 include the on-device tests, the separate host check and the version reports.
+At [`2962f46e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52002553074)
+all 11 hosted jobs passed. The standalone [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.txt)
+runs each passed 15,322 assertions in fresh projects. Registry downloads
+reported DNS failures, so Pkg resolved against the local registry.
+These runs precede the newer explicit Gauss checks and Cartesian CGL.
 The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) now admits D1–3
-isothermal, quadratic and evolving-pressure electrons with four ion
+isothermal, quadratic, [algebraic CGL](CUDA_CARTESIAN_HYBRID.md#algebraic-cgl-pressure) and evolving-pressure electrons with four ion
 shapes at both precisions. Conducting pressure includes constant and
 Spitzer transport with optional harmonic saturation.
 Resistivity, hyperresistivity and charge-weighted mixtures have

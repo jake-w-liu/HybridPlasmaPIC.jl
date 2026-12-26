@@ -56,9 +56,9 @@ gave an order of 1.547. Carrying the drift remainder alone gave
 1.959–2.055. The solver retains only the latter change. The Float32
 deposition and gather points remain the rounded public positions.
 
-The [corrected 6.4.1 run](cgref2.txt) passed 96 of 96 with the same
+The [corrected 6.4.1 run](cgref2.txt) and [6.6.0 repeat](cgref2b.txt) each passed 96 of 96 with the same
 1.8–2.2 order interval and 10⁻³ maximum errors. Errors in the table
-are maxima at h = 1/32. The field and velocity errors are relative to
+are maxima at h = 1/32 for CUDA.jl 6.4.1. The field and velocity errors are relative to
 the corresponding amplitude. Omitting the anisotropic force changed
 the predicted phase by at least 0.048 radians compared with the
 measured wave.
