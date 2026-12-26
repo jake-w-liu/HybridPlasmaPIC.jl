@@ -44,7 +44,9 @@ cover eight mixed-mode comparisons. [All 34 complete coupled calls passed](https
 at `0132ba74`. The [repeat at `8afe400d`](EMPIC_COUPLED_ERROR_CONTROL.md#cost-of-range-recovery)
 passed all 34 coupled and eight mixed-mode calls. Check earlier checkpoint
 replay separately.
-ENERGY-004 passed [614 distinct profiles across two revisions](EVOLVING_ELECTRONS.md#energy-budget-measurements).
+ENERGY-004 passed [614 distinct profiles across two revisions](EVOLVING_ELECTRONS.md#energy-budget-measurements)
+and [all 614 at `8afe400d`](../benchmark/measurements/energy_2026_12_27/README.md).
+All 448 calibration controls passed there.
 Repeat the five matrices on the release revision with the existing
 allocation, timing and value checks.
 
