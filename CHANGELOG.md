@@ -12,6 +12,14 @@ records which capabilities have test and CI evidence, and the
 
 ### Added
 
+- The [direct Boris hybrid split](docs/COLLISIONAL_HYBRID.md#direct-boris-half-kick)
+  advances scattered ions from integer time to the midpoint without an
+  initial Euler prime or a rotation across two intervals. The serial and
+  distributed steppers retain the original split and bind each policy on restart.
+- The [December review](docs/DECEMBER_26_AUDIT.md) records independent
+  gyrokinetic waves, MPI beam statistics, changed-layout continuation and
+  paired measurements of full steps and restarts.
+
 - Coulomb collisions accept `angle_law = :exact_mean`. The mean deflection of a pair is then exact
   for a step of any length, and long steps need no switch to isotropic scattering. The default stays
   the law of Takizuka and Abe. The serial and distributed collisional models and
@@ -745,6 +753,12 @@ records which capabilities have test and CI evidence, and the
 
 ### Fixed
 
+- Material Yee records retain exact terminal contacts and check cumulative
+  collector charge against retired particles. Implicit solvers check workspace
+  ownership, solver counts, pressure work and field scales on their relevant paths.
+- Periodic sources reject overlapping trial storage, impossible prior birth
+  counts and legacy newborn batches without matching surviving primaries.
+
 - Hybrid models with an algebraic electron closure and `η` or `ηH` pushed the ions
   with the whole electric field. The resistive part is friction between electrons
   and ions, whose recoil cancels it in the ion force. `HybridStepper`, its
@@ -917,6 +931,11 @@ records which capabilities have test and CI evidence, and the
   arithmetic, avoiding MPFR’s shared transcendental cache on this path. [Defect tracker](docs/DEEP_DEBUG_TRACKER.md)
 
 ### Changed
+
+- [Annular wall flights](docs/TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility)
+  process independent marker ranges on shared-memory threads and combine
+  contact histories in order. Exact sign and wall-work calculations now
+  cancel common factors before reducing large rational values.
 
 - Steps with heat exchange between electrons and ions are 13 to 22 times as fast, and steps with the
   two-sided collision split about 15 times.

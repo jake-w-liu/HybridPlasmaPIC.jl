@@ -715,6 +715,11 @@ the birth history, replays the latest birth batch (cooling, recoil, newborn
 back-priming and the RNG draws where recorded) and resumes the saved RNG
 streams.
 
+For legacy batches without primary IDs or sampled witnesses, the latest
+newborns must match surviving primaries in order, with the same positions
+and weights. Reused products also record the cooled primary velocities.
+Identical rows cannot be distinguished further. Earlier batches have moved.
+
 | Schema | `source_policy` | Source |
 |---:|---|---|
 | 1 | `:cold_post_drift_backprime` | stationary target |

@@ -66,6 +66,8 @@ the latest batch in scratch storage from the accepted fields and source clock.
 It checks the count, positions, carried velocities and signed transfer. A
 changed receipt or newborn row cannot be reported or replaced by another step.
 Earlier batches have already moved and are outside this reconstruction.
+Their count must still fit the number of earlier macro steps times the
+per-step limit. This is an upper bound because their durations are absent.
 
 ## Restart and qualification
 
@@ -86,3 +88,10 @@ variable-step and capacity-boundary cases, and raw/archive continuation and
 rollback checks. Multirate particle schedules, collisions, moving or reacting
 donors, nonperiodic boundaries and device/distributed operation are outside
 this intersection.
+
+The [serial tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581408)
+at `0a756ff0` and the [paired benchmark](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877429284/job/160388590543)
+cover the earlier replay implementation. The benchmark compared both
+restart formats in fresh processes on a line, plane and box. See the
+[December audit](DECEMBER_26_AUDIT.md#paired-step-and-restart-costs)
+for step costs and the limits of this evidence.

@@ -1,0 +1,109 @@
+# December 26 audit of the 44 packages
+
+The starting commit was `28a97b35`. The [package chart](OPENCODE_PACKAGE_STATUS.md)
+retains earlier acceptances. This review tracks changes after that baseline.
+The [support matrix](OPENCODE_SUPPORT_MATRIX.md) defines the F rows and
+the [handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package)
+defines G1–G10. Each result below belongs to the indicated revision. A trial
+workflow can be green with a failed job, so use the individual job results.
+
+## Review matrix
+
+| Packages | Families | Physical check | State, failure and resource check | Evidence or pending work |
+| --- | --- | --- | --- | --- |
+| P00–P02 | All, F02 | Compare accepted scope and numerical limits with source | Branch, dependencies, CPU workspaces, compiler and allocations | Historical acceptances retained. Repeat G7 on the final tree. |
+| P03, P08–P11, P39 | F28–F30 | Unequal beam scattering and signed momentum and energy in expectation | Empty peers, RNGs, migration and changed-layout continuation on 2, 4 and 8 ranks | [Beams and repartition](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#unequal-weight-statistics-on-actual-ranks) passed. Multi-node evidence is separate. |
+| P04–P07 | F04–F08, F05a | Exact terminal hits and the discretized current path | Empty storage, capture and return, v2 migration, 4→2→4 ranks | `83b5ac24` needs serial and MPI replay. Earlier absorber results cover their named inputs. |
+| P12–P15 | F31–F33 | Resident field, particle and source paths | Device memory, transfers, migration and failure | G8 pending. The host-only CUDA jobs cannot establish device results. |
+| P16–P18 | F12–F14 | Implicit waves and independent residuals | Failed solve rollback, preconditioner cost, restart | `e838d570`, `4088ec18`, `d322708e` and `ab0c84f6` need solver and corruption tests. |
+| P19–P20 | F15–F16, F37 | Exact wall signs, energy, shape and field convergence | Contact budgets, restart, timing and growth of exact sums | [Case 44](../validation/44_toroidal_annulus_walls/README.md) has separate wave and gas results. [Paired wall costs](TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility) through `acfb541a`. Later checks remain. |
+| P21–P22 | F17–F18 | Mirror times, radial excursions, finite-ring mode and entropy | Live edits, charge, regrid work and previous orbit on restore | [Orbits](TOROIDAL_GUIDING_CENTRE.md#cost-of-checking-accepted-orbits) and [waves](SLAB_GYROKINETIC.md#finite-ring-electromagnetic-wave) passed. Recheck newer storage guards. |
+| P23–P24 | F19–F22 | Maxwell energy, ion trial counts and projected temperature operator | Regrids before the first step, history, candidate arrays and restart | `4614916b`, `a8fb9aad` and `0653d7d0` need runtime checks. Composite ES evidence retained. |
+| P25–P28 | F24, F25, F34 | Held-out profiles, normalization and wave reference | Freeze variants, retain failures, measure time and peak memory | [Cold-wave results](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves). Additional independent profiles and scaling remain. |
+| P29–P31 | F09–F11 | Maxwell residuals, travel bounds, knots and support changes | Rejected-trial replay, FFT budgets, source histories, paired costs | [Case 50](../validation/50_coupled_error_control/README.md#results) failed four fits. Recheck `ebc4ef7e`, `c77a2d70` and `4c2286be`. |
+| P32–P34 | F23–F24, F35 | Mixed induction, inflow and shock harmonics | Rebuild synchronous fields, retain signed work, compare restart | [Projection and induction](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876339317/job/160385062251) and [open Hall](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876654983/job/160386070526) passed. Shock and distributed costs remain. |
+| P35–P37 | F02, F09–F10, F27 | Threshold, depletion, recoil, phase and split order | Exhaustion, aliasing, RNG retry, ID namespaces and fresh-process continuation | [Case 49](../validation/49_reaction_statistics/README.md) passed. [Case 48](../validation/48_collision_split_order/README.md#results) exceeded the hybrid unequal-step error limit. Recheck `7b0915d5`. |
+| P38 | F26 | Momentum loss, passive receiver, ray energy and separate refinements | Saturation, prior kick intervals, cooling and all six receiver schemas | [Ray conversion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016424) passed. Prior-stride and feedback coverage remain. |
+| P40–P41 | F01, F03, F25, F36 | Mobile-ion modes, heat, drag and tensor work | Cold boundaries, Gauss residual, signed entropy, clock and restart | [Transport](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527) and [inertia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016406) ran. Full-scale costs remain. |
+| P42–P43 | All | Independent rereading of every accepted scope | Repeat every applicable gate on unchanged source | Pending. No release snapshot. |
+
+## Reactions and collision splitting
+
+| Gate | Evidence on the current review |
+| --- | --- |
+| G1, G2 | [ES source and recoil](IONIZING_ELECTROSTATIC.md), [EM supply and phase](PAIRED_EMPIC.md) and [two hybrid split policies](COLLISIONAL_HYBRID.md#direct-boris-half-kick) define the physical transfer separately from the change in stored velocities. |
+| G3 | The seeded tests below detected changes to kinetic energy, squared speed and momentum. Rerun the surviving ES changes with the added tests. |
+| G4 | [Case 49](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874557295/job/160387086568) passed all 64 measurements at `c5173975`. The [direct hybrid field update](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884351940/job/160410914632) at `0d9e4e88` agreed with the scalar reference to 1.3 × 10⁻¹⁴. Its unequal-step error at 1/4 was 0.927% with idealized mean collisions. The seeded case remains separate. |
+| G5, G6 | New tests cover exhausted quotas, scratch isolation, recombination and ordered surviving primaries. Legacy records cannot disambiguate identical surviving rows. The [serial source tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581408) preceded the most recent checks. |
+| G7 | Full tests and compiler checks on the final revision are pending. |
+| G8 | [Four MPI ranks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875949113/job/160383814402) redistributed serially injected pairs with both ID policies. [Changed-layout tests](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md#repartition-and-scaling-on-one-machine) cover seeded collisions on one host. Physical devices and multiple hosts remain unmeasured. |
+| G9 | See the paired measurements below and the [18 ES comparisons](IONIZING_ELECTROSTATIC.md#measured-step-and-restart-costs). The final independent review remains pending. |
+| G10 | The guides and support matrix distinguish admitted policies from measured results. Release qualification is open. |
+
+## Seeded faults and CI
+
+At `4c2286be` the [cell and Maxwellian tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51880696654/job/160399114697)
+detected 18 of 24 changes. The [paired and recombination tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51880696654/job/160399115054)
+detected 19 of 24. Examples include changing the sign of ionization energy,
+discarding the squared-velocity loss and adding the injected momentum instead
+of subtracting it. The 11 surviving changes were in ES paths. Review each
+against the full suite, since each trial ran only its two selected prefixes.
+
+The [JET failure](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581461)
+at `0a756ff0` showed a possible vector in the three-component birth report.
+`056d802d` constructs the tuple explicitly. The [formatter patch](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877883251/job/160390069778)
+for the earlier radiation stride guard was applied in `af8e0381`.
+
+## Paired step and restart costs
+
+These Julia 1.13.5 comparisons used one thread and matching dependencies
+within each job. Rows give the median complete step in milliseconds and
+median allocations in decimal MB, before → after. The logs keep the individual
+samples, diagnostics, raw and archive costs and process peak. All comparisons
+below reproduced the saved values, diagnostics and next step from both formats
+in fresh processes. Timing changes on these short trajectories alone cannot
+establish production speed or a regression.
+
+| Workload and revisions | Cases | Step (ms) | Allocation (MB) |
+| --- | --- | --- | --- |
+| [Controlled EMPIC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876249563/job/160384770409) `28a97b35` → `3ba5d0a6` | Line, plane, box | 1189 → 31.36, 1900 → 53.19, 2223 → 82.39 | 740 → 30.20, 1097 → 52.05, 1474 → 54.15 |
+| [Controlled EMPIC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878605401/job/160392407478) `4c76cca1` → `d6ba4d66` | Line, plane, box | 24.31 → 19.05, 41.46 → 30.16, 69.79 → 54.81 | 30.21 → 19.62, 52.12 → 30.53, 54.21 → 32.59 |
+| [Paired births](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877429284/job/160388590543) `70a9b2e7` → `0a756ff0` | Line, plane, box | 12.64 → 6.57, 22.10 → 20.76, 105.3 → 105.3 | 10.52 → 3.76, 11.86 → 5.42, 15.89 → 9.29 |
+| [Open Hall](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877431997/job/160388600416) `da442055` → `0a756ff0` | Ideal, oblique | 13.54 → 13.53, 7.97 → 8.01 | 4.154 → 4.154, 4.831 → 4.832 |
+
+The first two comparisons used different CPUs. The respective speeds must
+be compared within each row. The oblique run saw two births, no exits and 11
+right-hand-side evaluations at level zero. The [larger EMPIC steps](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878605401/job/160392407690)
+also reproduced all particles, fields and clocks.
+
+### Radiation and transport
+
+The [receiver job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877081389/job/160387444240)
+compared `1bbba1d3` with `c9dc833e`. Orders against the continuum orbit were
+0.944 and 0.973 with carried velocities and 2.003 and 2.001 with full-time
+velocities. The three transport jobs compared `c0d6efd8` with `c9dc833e` on
+[face, joint and gyrotropic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527/job/160387433680),
+[drag, fluid, tensor and inertia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527/job/160387433342)
+and [four spectral heat cases](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527/job/160387433702).
+The slower fixed receiver and Float64 drag samples merit longer repeated runs.
+
+| Case | Step (ms) | Allocation (MB) |
+| --- | ---: | ---: |
+| Fixed receiver | 0.789 → 1.075 | 1.289 → 1.291 |
+| Dividing | 0.827 → 0.821 | 1.458 → 1.459 |
+| Persistent | 2.147 → 2.228 | 0.742 → 0.742 |
+| Carried | 0.596 → 0.611 | 1.275 → 1.282 |
+| Waiting | 1.318 → 1.333 | 0.442 → 0.443 |
+| Full time | 9.198 → 9.270 | 7.164 → 7.141 |
+| Face heat | 272.7 → 157.5 | 125.2 → 125.1 |
+| Joint heat | 704.3 → 599.8 | 436.1 → 436.0 |
+| Gyrotropic | 79.90 → 80.27 | 0.196 → 0.196 |
+| Drag Float64 | 154.3 → 203.0 | 162.0 → 162.3 |
+| Drag Float32 | 163.5 → 75.66 | 84.58 → 84.51 |
+| Fluid | 81.82 → 86.72 | 83.91 → 83.92 |
+| Tensor | 101.8 → 104.3 | 89.34 → 89.37 |
+| Inertia | 1197 → 1225 | 129.5 → 129.6 |
+| Isotropic | 40.22 → 39.93 | 0.278 → 0.278 |
+| Aligned | 54.60 → 54.31 | 0.327 → 0.331 |
+| Limited | 72.67 → 72.64 | 0.514 → 0.515 |
+| Spitzer | 77.30 → 78.22 | 0.553 → 0.554 |

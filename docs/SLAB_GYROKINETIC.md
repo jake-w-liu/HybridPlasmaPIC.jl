@@ -600,6 +600,17 @@ Julia process continues both checkpoint formats from the middle of the
 eight-step finite-ring run. This test leaves thermal dispersion, unequal
 mass ratios and turbulent transport open.
 
+[The electromagnetic wave](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51882706179/job/160405590713)
+at `115eb806` passed both limits and reproduced the finite-ring endpoint
+exactly after raw and archive restore. Julia 1.13.5 used one thread and
+a 3 × 4 × 4 grid. The same revision passed the [electrostatic wave](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51882706179/job/160405591005)
+and [separate refinements](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51882706179/job/160405591010).
+
+| Response | Order 8→16 | Order 16→32 | Scaled error at 32 | Maximum energy drift at 32 |
+| --- | ---: | ---: | ---: | ---: |
+| Finite ring | 4.0585 | 4.0302 | 1.365 × 10⁻⁸ | 1.233 × 10⁻⁹ |
+| Point | 4.0589 | 4.0304 | 1.366 × 10⁻⁸ | 1.348 × 10⁻⁹ |
+
 ### Full-f electromagnetic free energy and collision work
 
 ```julia

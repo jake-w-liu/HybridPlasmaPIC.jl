@@ -106,6 +106,15 @@ Earlier particle operands are not retained. A rejected step leaves both
 stage addresses and the accepted work unchanged. Two halves alone do not
 establish second-order weak convergence.
 
+The [direct Boris split](COLLISIONAL_HYBRID.md#direct-boris-half-kick)
+uses `split=:coulomb_boris_coulomb` with the same stream addresses and
+integer-time scatter. All ranks keep their synchronized velocities at the
+opening for a forward half kick. They evaluate the inverse for the work
+receipt when any marker changed. With all channels disabled the native
+step is unchanged. The direct and joined kicks have distinct integrator
+and collision policy keys. A restart or live transfer requires both keys
+to match.
+
 ## Restart
 
 Call `save_mpi_checkpoint(dir, C)` and

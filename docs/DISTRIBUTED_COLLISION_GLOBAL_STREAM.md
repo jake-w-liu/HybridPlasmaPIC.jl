@@ -260,3 +260,36 @@ within each model, so they do not increase the statistical sample size. This
 one-step check covers the carried split and the specified beam distribution.
 Long-time relaxation, device execution and other collision laws remain separate
 checks.
+
+[The run at `510112f5`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51881194387/job/160400678666)
+passed all six beam checks with Julia 1.13.5. The eight-rank means below
+also describe the two- and four-rank means to the precision shown.
+
+| Beam | Heavy acceptance | Light axial kick | Transverse second moments | Signed axial momentum change | Signed energy change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ES | 0.31812 | −0.32841 | 0.12973, 0.13540 | −0.01616 | 0.002694 |
+| EM | 0.31982 | −0.32793 | 0.13175, 0.13326 | −0.00930 | 0.001550 |
+
+### Repartition and scaling on one machine
+
+The [layout benchmark](../benchmark/pencil_collision_layouts.jl) at
+`5643c17f` ran the Philox two-sided splits on a fixed 16³ grid and
+on 8³ cells per rank. A deliberately imbalanced load moved from a grid
+of `(ranks,1)` to `(1,ranks)`. The live transfer and checkpoint agreed
+exactly before continuing. Every reported difference was zero after a
+half-length step, including the 4→2→4 and 8→4→8 continuations.
+
+Times are the median of three warmed steps, taking the slowest rank on
+each step. Peaks are the maximum process high-water mark in decimal GB.
+Columns list two, four and eight ranks in order. The linked logs include
+setup, diagnostics, checkpoint and transfer costs and logical byte counts.
+
+| Model and CPU | Fixed grid (ms) | Fixed cells per rank (ms) | Peak per rank (GB) |
+| --- | ---: | ---: | ---: |
+| [ES, Xeon 8573C](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51879158349/job/160394201866) | 72.03, 70.27, 51.48 | 17.03, 21.05, 24.81 | 1.94, 1.98, 2.00 |
+| [EM, Xeon 6973P-C](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51879158349/job/160394201880) | 111.69, 97.36, 95.61 | 28.07, 34.13, 75.64 | 2.00, 2.00, 2.02 |
+| [Hybrid, Xeon 8370C](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51879158349/job/160394201539) | 600.38, 309.70, 280.61 | 89.74, 209.21, 270.14 | 1.97, 1.97, 1.97 |
+
+All three runners used Julia 1.13.5. The per-rank workloads slowed with
+more ranks. The jobs used different CPUs and shared a single host within
+each row. They establish neither multi-node performance nor a speed goal.

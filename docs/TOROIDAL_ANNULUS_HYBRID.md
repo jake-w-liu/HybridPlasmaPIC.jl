@@ -804,6 +804,34 @@ Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 [diagnostics](../src/diagnostics/toroidal_annulus_hybrid.jl) and
 [checkpoint](../src/io/toroidal_annulus_hybrid_checkpoint.jl).
 
+## Rotating wall cost and reproducibility
+
+The gas in [case 44](../validation/44_toroidal_annulus_walls/README.md)
+has 17,280 ions. Each comparison below used one thread on the same
+machine for both revisions. The two times are the second and third
+steps, in seconds. The first step includes compilation. After a fourth
+profiled step both runs agreed on all saved values and each restored
+its own checkpoint exactly.
+
+| Paired run | Before (s) | After (s) | Allocated per warm step before → after (GB) |
+| --- | ---: | ---: | ---: |
+| [`d8734c36` → `abc5037f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875281242/job/160381677721) | 227.81, 212.36 | 93.89, 90.79 | 130.32 → 37.15, 117.38 → 36.82 |
+| [`abc5037f` → `acfb541a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51881183135/job/160400642649) | 102.91, 97.62 | 48.64, 48.36 | 37.15 → 20.51, 36.82 → 20.40 |
+
+In the second comparison, saving went from 69.80 to 41.61 seconds
+and loading from 59.92 to 31.66 seconds. The outer wall heat denominator
+grew from 2,293,972 to 6,589,377 bits over the first three steps. These
+timings cannot establish the total cost of 80 settling and 240 sampling steps.
+
+Starting with `b2f5f1df`, material wall flights can use shared-memory
+threads. Ranges write disjoint particles in the proposed endpoint. Each
+uses a share of the contact budget. If a particle needs more contacts,
+the ordered merge resumes that particle from its original phase and
+spends the remaining global budget in marker order. Thermal draws use the
+marker and contact identities. The merge preserves event order. Run
+[`annulus_gas.jl`](../benchmark/annulus_gas.jl) with `--threads=1` for
+the serial control and `--threads=auto` for the threaded comparison.
+
 ## Package gates
 
 Record of P19 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
@@ -819,6 +847,6 @@ process. Imported equilibria and further geometry belong to P20.
 | G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
-| G8 backends | not applicable | Both models are serial. |
+| G8 backends | pending | The annulus has a shared-memory material drift. Its ordered replay and measured thread scaling need verification. The sheared model is serial. |
 | G9 resources and review | pass | The [annulus benchmark](../benchmark/annulus_step.jl) uses the default `:reject` particle boundary. A step takes [12 µs per ion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406510165) in a circular section and 21 µs in a shaped one, and allocates 6 to 7 kB per ion. The [gas benchmark](../benchmark/annulus_gas.jl) measures rotating thermal walls separately. A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) tells how the annulus reached this cost. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |

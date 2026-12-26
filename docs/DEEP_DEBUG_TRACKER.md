@@ -31,6 +31,10 @@ own equations, centering and method-specific limits.
 
 ### Current audit coverage
 
+The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
+the solver families to the current tests, new failures and measured costs.
+Earlier evidence below remains specific to its revision.
+
 | Path | Numerical or state invariant | Robustness and cost | Evidence and open work |
 | --- | --- | --- | --- |
 | Joint face heat | Variable-field tensor source, entropy rate and saturated donor demand | Constant and Spitzer mobility, cold cells, strict transport bound and restart | [P40 tensor campaign](FACE_FLUX_LIMITED_ELECTRON_CONDUCTION.md#joint-tensor-reference) passed for both mobility laws |
