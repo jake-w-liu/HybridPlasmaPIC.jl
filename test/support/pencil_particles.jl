@@ -85,11 +85,14 @@ must keep the model from reading the files of its own checkpoint.
 function check_manifest(model, cases...)
     in_directory() do directory
         path = save_mpi_checkpoint(directory, model)
-        intact = read(path)
+        # Only the writer needs a backup. On Windows another rank can
+        # still have the manifest open when rank zero starts rewriting it.
+        intact = RANK == 0 ? read(path) : nothing
         for (message, change) in cases
             RANK == 0 && change_manifest(change, path)
             MPI.Barrier(MPI.COMM_WORLD)
             @test_throws message load_mpi_checkpoint!(model, directory)
+            MPI.Barrier(MPI.COMM_WORLD)
             RANK == 0 && write(path, intact)
             MPI.Barrier(MPI.COMM_WORLD)
         end
