@@ -1,16 +1,17 @@
 # Case 48 — Order in the time step with Coulomb collisions
 
 The models with Coulomb collisions alternate between moving the particles in their fields and
-scattering them. This case measures how fast the mean result approaches the exact one when the time
-step falls. A split that is written symmetrically is not automatically of second order, so the order
+scattering them. This case measures how fast the mean result approaches the linear wave reference
+as the time step falls. A split that is written symmetrically can miss second order, so the order
 of each model is measured here.
 
 ## Waves with friction
 
 Two cold species of opposite motion form a wave with one period in a box of four cells. Collisions
 between them act as friction. All particles start in the middle of the cells and barely move, and
-every pair is slower than `u_floor = 1`, so all pairs collide at the same rate. The mean over the
-random numbers then obeys linear equations, although the simulation uses the full nonlinear models.
+every pair is slower than `u_floor = 1`, so all pairs collide at the same rate. The reference
+linearizes the motion around the cell midpoints. The simulation retains the nonlinear terms,
+so a finite wave amplitude can contribute to the measured error.
 
 | Quantity | Electrostatic | Electromagnetic and coupled | Hybrid |
 | --- | --- | --- | --- |
@@ -36,7 +37,7 @@ its method of Heun would hide the first order at these steps.
 
 ### Reference
 
-`reference.jl` gives the exact mean of the waves on the same four cells, as an exponential of a small
+`reference.jl` gives the exact mean of the linearized waves on the same four cells as the exponential of a small
 matrix. It does not use the simulated models. The [tests](../test/collision_split_order.jl) compare it
 with a separate Python program that integrates the equations of motion of every cell. They also run
 all models without collisions, where one particle in a cell is enough and no noise hides the order.

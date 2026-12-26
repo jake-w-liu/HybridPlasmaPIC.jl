@@ -1,4 +1,4 @@
-# Waves in two cold species that rub against each other at a constant rate, solved exactly for the
+# Linearized waves in two cold species with a constant friction rate, solved exactly for the
 # grid of the simulation and without the simulated models.
 using LinearAlgebra
 
