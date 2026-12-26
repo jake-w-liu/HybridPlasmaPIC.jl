@@ -116,8 +116,23 @@ The files in `results/` give the means, standard errors, gaps to open Hall and c
 between successive calculations. Scalar gaps are absolute differences divided by the
 original `PerpShock` mean magnitude. Profile gaps use the original `PerpShock` change
 across the front, or its peak magnitude for `u_y`, for all 49 distances. These controls
-leave the acceptance checks unchanged. The contribution of each effect to the failed
-checks remains to be measured.
+leave the acceptance checks unchanged.
+
+The [four-seed replay at `b9a85567`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51896167815/job/160448730625)
+reproduced the archived means and standard errors exactly. The table shows
+the gaps to open Hall in percent, using the same normalization throughout.
+
+| Resistive operator in the reference | Speed | Density and electron pressure | Magnetic field |
+| --- | ---: | ---: | ---: |
+| Three-point, zero endpoint rate | 3.841 | 7.753 | 6.670 |
+| Three-point, zero boundary flux | 0.903 | 1.952 | 1.647 |
+| `D P D`, zero boundary flux | 0.157 | 1.240 | 0.393 |
+
+Changing only the boundary flux reduced both profile gaps below 5% on
+this mesh. Changing the interior stencil reduced them further. The
+three-point operator with zero boundary flux still damps the alternating
+mode. Each set of four runs took 382–386 seconds. The original Case 41
+comparison still misses three limits.
 
 ## Running
 

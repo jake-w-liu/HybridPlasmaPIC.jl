@@ -106,6 +106,9 @@ step order was 1.891, the tolerance order was 0.873 and the reference
 discrepancy was 7.14 × 10⁻⁹. Both fresh processes reproduced the saved
 continuation exactly. This run retained the original Maxwell correction.
 The workflow's separate tools job failed a Case 32 history check.
+After the history test included the CSV header and all 65 samples, the
+[tools job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893414926/job/160439902453)
+passed 4,326 checks.
 
 ## Running
 
