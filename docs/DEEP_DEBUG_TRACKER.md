@@ -35,6 +35,34 @@ passed 7,953 assertions each. The [alternating CUDA comparisons](CUDA_HYBRID_COS
 include the two failed historical trajectories, every timing sample
 and a second run with matched motion checks.
 
+The [pressure and restart revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51976657672)
+passed all eleven hosted jobs at `7da6b5fc`. All jobs ran Julia 1.13.5,
+including the minimum minor and current stable targets. The logs record
+Aqua 0.8.19, JET 0.13.7, JuliaFormatter 1.0.62, MPI 0.20.29 and
+SpectralOperators 0.1.10. The two CUDA jobs check the host interface.
+Both [physical suites](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
+passed 10,147 assertions each on that revision.
+The [matched device repeat](CUDA_HYBRID_COST.md#repeat-after-the-unprimed-restart-correction)
+passed 36 timing screens and the D1 adjoint checks covered repeated grid
+nodes, charged mixtures and empty populations.
+
+Further independent checks on this machine and the hosted runners include
+
+- [Reconnection](../validation/32_magnetic_reconnection/README.md) at
+  `f3ec92cf`. All 79 checks and 49 independent checks passed. Nine CSV
+  histories retained identical bits over 17,609 points. Cumulative
+  allocation fell from 430.58 to 13.96 GB. Summed worker time fell
+  from 3,633.5 to 3,178.2 s on a shared host.
+- [ENERGY-004](EVOLVING_ELECTRONS.md#energy-budget-measurements) at
+  `7da6b5fc`. The five hosted matrices covered 614 profiles, 448 controls
+  and 50,976 timing pairs. The verification read each pair from the logs.
+- [PIC-005](EMPIC_SPECIES_IMPLEMENTATION.md) at `1fe636bd`. The historical
+  schema 4–11 test replayed 32 raw and archived continuations in new
+  processes. This does not settle the known Float64 FFT cancellation case.
+- [Raycon feedback](RAYCON_ANNULUS_HEATING.md) at `c1dadfcb`. The short
+  profiles passed 174 checks. The full trace exhausted 200,000 attempts
+  at σ = 0.0045905152 before reaching 0.008.
+
 Fresh independent reviews continued to uncover reachable physics and
 checkpoint defects. The fixes below cover those individual failures.
 The two consecutive clean repository reviews required for release
@@ -396,6 +424,10 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| HYB-HEAT-002 `a757fbd5` | CPU friction heat | Squaring the slip before density and resistivity scaling lost a finite pressure increment. | [Species friction](EVOLVING_ELECTRONS.md) | The two-beam pressure and the four Coulomb stages passed in both precisions, with 2,470 regression checks, 818 direct probes and 36 raw/archive restart checks. Ordinary mixing remained allocation-free and took 6–14% longer. Four 16-step runs retained identical bits across 30 arrays. |
+| CUDA-IO-003 `2514ad4a` | Unprimed CUDA moments | A payload could pair new velocities with stale carried moments before the first kick. | [D1](CUDA_HYBRID.md), [Cartesian](CUDA_CARTESIAN_HYBRID.md), CAM-CL | Recompute initial fluxes and bound signed atomic sums. Historical schema 3 and 4 writers gave eight exact restores apart from provenance. The next physical states differed by at most 6.94 × 10⁻¹⁸. |
+| HYB-RECOIL-002 `6e8d7e20` | Growth after restart | The first kick of an appended population could omit the accepted friction field. | [Hybrid transport](EVOLVING_ELECTRONS.md) | The missing velocity contribution was −4.069 × 10⁻⁵. The repaired paths passed 2,664 bounds checks and 48 continuation comparisons. On 64 cells, the record grew by 3,190 bytes, rollback storage by 1,680 bytes and the warm step stayed at 18,800 host bytes. Older layouts can continue directly. Before appending, take a nonzero step or reinitialize. |
+| CUDA-SLOPE-001 `22e8860c` | Fourier gradient | A nonzero slope could underflow and freeze a pressure wave with a normal advective rate. | D1 and Cartesian CUDA hybrid | Nine range checks and [transport in two and three dimensions](CUDA_CARTESIAN_HYBRID.md#evolving-adiabatic-pressure). A nonzero product outside the admitted range now rejects before publication. |
 | COULOMB-IO-002 `d505da1a` | Saved recoil | A viscosity-only restart could apply a fictitious first impulse. | `src/io/checkpoint.jl` | 2,166 suite checks plus 616 direct probes including active hyperresistivity. |
 | HYB-IO-003 `d92e128e` | Hybrid checkpoint | A particle vector bound to solver storage could overwrite accepted particle positions during field restoration. | `src/io/checkpoint.jl` | 574 checks including raw and archive restore, changed counts, spectral arrays, gathered fields and recoil. The extra checks used about 18.5 kB per direction with three populations on 64 cells. |
 | HYB-RECOIL-001 `9f93228e` | Ion drag | An unsuccessful layout change truncated the recoil used by the next kick. | `src/electrons/species_friction.jl`, `src/integrators/extrapolated_leapfrog.jl` | Eight rejection and continuation probes at both precisions and 25 regression checks. The original three-species case changed total momentum by 0.001464. The repaired continuation matched the uninterrupted run. |

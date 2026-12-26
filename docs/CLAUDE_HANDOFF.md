@@ -7,7 +7,9 @@ Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
-the next step. Its first row lists the packages that passed every applicable
+the next step. The [one-solver M028 milestone](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
+passed at `7da6b5fc`. The checklist now has 40 of 79 rows checked or
+complete. The first chart row lists the packages that passed every applicable
 gate for their stated domain. P14 now has a [Cartesian CUDA hybrid](CUDA_CARTESIAN_HYBRID.md).
 P18 has [CPU pencils](DISTRIBUTED_IMPLICIT_EM.md) and a separate
 [CUDA Yee solver](CUDA_IMPLICIT_YEE_EM.md). Their combined scope and

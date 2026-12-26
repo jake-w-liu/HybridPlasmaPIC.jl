@@ -309,3 +309,29 @@ Dissipative qualification requires isolated Ohmic and hyperresistive mode
 decay in both polarizations on odd and even grids, alternating-mode
 semantics, mixed-rate and range rejection with rollback, and schema 7–10
 raw and archive replay after variable intervals.
+
+## M028 acceptance on one NVIDIA device
+
+[The original 004B requirement](../handoff/2026-11-09/ROADMAP_CROSSWALK.json#L568)
+asks for one complete periodic hybrid path with a scalar algebraic
+closure. The accepted path at [7da6b5fc](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/tree/7da6b5fcbf96ea3ffe18e1e884b44013c4f07ea4)
+is the D1/3V Float64 isothermal CIC solver above on one RTX PRO 4000
+Blackwell. It includes initialization, variable steps, diagnostics,
+raw restart and archives. This decision covers neither all the solvers
+in P13 nor all the device contracts in P12.
+
+| Gate | Result | Evidence and scope |
+|---|---|---|
+| G1 | Pass | [Periodic equations and phase](#model-and-numerical-map), normalized moments and the staggered ion velocity. The adjoint identity applies at one instant. The leapfrog energy error must converge. |
+| G2 | Pass | The extension owns the device particle and grid leaves, stream, cuFFT plans, kernels and phase. The [CUPTI records](CUDA_HYBRID_COST.md#transfer-counts) show scalar reductions and fixed-size status traffic. No particle or field crosses to a host solve. |
+| G3 | Pass | [Signed Hall waves](CUDA_CARTESIAN_HYBRID.md#coupled-ion-and-whistler-dispersion) distinguish opposite curls, omitted Hall splitting and an integer-time velocity comparison. The paired comparison retains the original two failed drift tests and isolates the effect of changing the motion certificate. |
+| G4 | Pass | Time refinement measured both charged branches. [Independent mesh and loading checks](CUDA_CARTESIAN_HYBRID.md#mesh-and-particle-refinements) used fixed h, a displaced lattice and held-out seeds. [Adjoint checks](CUDA_HYBRID_COST.md#adjoint-work-in-the-timed-solver) include unequal charges, repeated nodes and empty populations. |
+| G5 | Pass | [Device failure checks](../test/device/cuda_hybrid.jl) include a late collapse in density after the particle push, aliased storage, damaged carried forces and refusal to replace a good file. Initial and primed states have distinct moment checks. |
+| G6 | Pass | [Historical schema 3 and 4 writers](#phase-diagnostics-and-continuation) resumed into independent destinations across runtime versions. Fixed schemas 1 and 2 have reconstructed migration tests only. |
+| G7 | Pass | [All 11 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51976657672) ran Julia 1.13.5 on the minimum minor and stable targets. Logs show JET 0.13.7, Aqua 0.8.19, MPI 0.20.29, SpectralOperators 0.1.10 and JuliaFormatter 1.0.62. |
+| G8 | Pass | The standalone suites outside MPI each passed 10,147 assertions. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/7da6b5fc-6.4.1.txt) took 14 min 25 s and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/7da6b5fc-6.txt) took 13 min 59 s. This path has one physical device and no rank distribution. |
+| G9 | Pass | [All 36 matched screens](CUDA_HYBRID_COST.md#repeat-after-the-unprimed-restart-correction) passed at `2514ad4a`, whose production and test trees match this revision. A fresh reviewer traced the D1 operators and checkpoint readers, checked the historical continuations and independently reduced the timing, live allocation and transfer records. |
+| G10 | Pass | This guide and the [support matrix](OPENCODE_SUPPORT_MATRIX.md) bound the accepted configuration. The [package chart](OPENCODE_PACKAGE_STATUS.md) retains the wider CUDA and Metal work. |
+
+These tests do not qualify other GPUs, multiple ranks, Metal,
+additional closures or other dimensions under this milestone.

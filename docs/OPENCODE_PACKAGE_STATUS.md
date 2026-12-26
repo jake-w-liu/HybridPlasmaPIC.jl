@@ -30,7 +30,8 @@ least one applicable G1–G10 gate from the handoff is missing.
 | Further implementation needed | 1 | 2.3% | P14 |
 | Final audit and release | 2 | 4.5% | P42, P43 |
 
-The rows classify the next work needed. P13 has physical trajectory,
+The rows classify the next work needed. The [one-solver M028 milestone](CUDA_HYBRID.md#m028-acceptance-on-one-nvidia-device)
+passed for D1 isothermal CIC. P13 has physical trajectory,
 gyro phase, transfer and restart evidence. P14 still needs wider closure
 and source combinations. P18 now has distinct CPU pencil and device
 solvers. Additional backend and convergence gates still apply to M034.
@@ -95,8 +96,8 @@ Further qualification in any row may uncover additional implementation work.
 The 79 milestones (M001–M079) come from the original completeness plan. Their
 full text and per-row state are in the
 [acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). The 23 legacy checks
-and M007, M013, M016, M019, M020, M022, M024, M025, M031–M033, M039, M041, M042, M045
-and M071 give 39 checked or complete (49.4%) and 40 open.
+and M007, M013, M016, M019, M020, M022, M024, M025, M028, M031–M033, M039, M041, M042, M045
+and M071 give 40 checked or complete (50.6%) and 39 open.
 
 | Area | Milestones | Done | Open | Packages |
 | --- | --- | --- | ---: | --- |
@@ -104,7 +105,7 @@ and M071 give 39 checked or complete (49.4%) and 40 open.
 | CAP-001 local collisions | M011–M016 | M011–M016 | 0 | P02, P03, P35 |
 | CAP-002 nonperiodic EM PIC | M017–M021 | M017–M020 | 1 | P04–P07 |
 | CAP-003 distributed stepping | M022–M026 | M022–M025 | 1 | P08–P11 |
-| CAP-004 GPU-resident solvers | M027–M030 | — | 4 | P12–P15 |
+| CAP-004 GPU-resident solvers | M027–M030 | M028 | 3 | P12–P15 |
 | CAP-005 coupled implicit | M031–M034 | M031–M033 | 1 | P16–P18 |
 | CAP-006A toroidal/curvilinear | M035–M037 | — | 3 | P19, P20 |
 | CAP-006B gyrokinetics | M038–M040 | M038, M039 | 1 | P21, P22 |
