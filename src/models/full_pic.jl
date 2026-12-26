@@ -1064,11 +1064,12 @@ function _em_exact_electric_update(
     J::T,
     coefficients,
 ) where {T}
+    return _from_exact(T, _em_electric_value(E, curlB, J, coefficients))
+end
+
+function _em_electric_value(E, curlB, J, coefficients)
     exact_dt, exact_dtc2 = coefficients
-    return _from_exact(
-        T,
-        _exact_rational(E) + exact_dtc2 * _exact_rational(curlB) - exact_dt * _exact_rational(J),
-    )
+    return _exact_rational(E) + exact_dtc2 * _exact_rational(curlB) - exact_dt * _exact_rational(J)
 end
 
 # The public spectral operators retain their input validation and ordinary FFT
@@ -1388,11 +1389,11 @@ function _em_exact_magnetic_row(
     exact_increment::Rational{BigInt},
     backward::Bool = false,
 ) where {T}
-    return _from_exact(
-        T,
-        backward ? _exact_rational(value) + exact_increment :
-        _exact_rational(value) - exact_increment,
-    )
+    return _from_exact(T, _em_magnetic_value(value, exact_increment, backward))
+end
+
+function _em_magnetic_value(value, increment, backward)
+    return backward ? _exact_rational(value) + increment : _exact_rational(value) - increment
 end
 
 # Weighted derivatives retain their actual native parts and original Q scales.
@@ -1415,7 +1416,8 @@ function _empic_full_time_field_update!(
     weights::Tuple,
     h::T,
 ) where {T}
-    H, coefficients = _exact_rational(h), _em_exact_update_coefficients(out.c, h)
+    coefficients = _em_exact_update_coefficients(out.c, h)
+    H = first(coefficients)
     E = out isa EMPIC ? out.E : (out.Ex, out.Ey)
     B = out isa EMPIC ? out.B : (out.Bz,)
     # Dispatch the source inventory on the model so the coupled union split
@@ -1423,25 +1425,31 @@ function _empic_full_time_field_update!(
     oldE = _empic_event_field_E(out, origin)
     oldB = _empic_event_field_B(out, origin)
     J = out isa EMPIC ? out.J : (out.Jx, out.Jy)
-    for component in eachindex(B)
-        parts = _empic_weighted_derivative(stages, weights, :electric, component)
-        for i in eachindex(B[component])
-            B[component][i] =
-                _em_exact_magnetic_row(oldB[component][i], H * _em_exact_derivative(parts, i))
+    # Keep the represented minus ideal value at the rounding site. Reconstructing it
+    # later would evaluate every weighted curl a second time. A nonfinite output
+    # rejects the trial in the caller, before any partial receipt can escape.
+    etaB = map(b -> similar(b, Rational{BigInt}), B)
+    etaE = map(e -> similar(e, Rational{BigInt}), E)
+    for c in eachindex(B)
+        parts = _empic_weighted_derivative(stages, weights, :electric, c)
+        for i in eachindex(B[c])
+            ideal = _em_magnetic_value(oldB[c][i], H * _em_exact_derivative(parts, i), false)
+            B[c][i] = _from_exact(T, ideal)
+            isfinite(B[c][i]) || return nothing
+            etaB[c][i] = _exact_rational(B[c][i]) - ideal
         end
     end
-    for component in eachindex(E)
-        parts = _empic_weighted_derivative(stages, weights, :magnetic, component)
-        for i in eachindex(E[component])
-            E[component][i] = _em_exact_electric_update(
-                oldE[component][i],
-                _em_exact_derivative(parts, i),
-                J[component][i],
-                coefficients,
-            )
+    for c in eachindex(E)
+        parts = _empic_weighted_derivative(stages, weights, :magnetic, c)
+        for i in eachindex(E[c])
+            curl = _em_exact_derivative(parts, i)
+            ideal = _em_electric_value(oldE[c][i], curl, J[c][i], coefficients)
+            E[c][i] = _from_exact(T, ideal)
+            isfinite(E[c][i]) || return nothing
+            etaE[c][i] = _exact_rational(E[c][i]) - ideal
         end
     end
-    return out
+    return (electric = etaE, magnetic = etaB)
 end
 
 function _em_magnetic_update!(

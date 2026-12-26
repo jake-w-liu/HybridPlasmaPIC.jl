@@ -839,7 +839,13 @@ end
 function _ec_component_norm(difference, start, low, high, absolute, relative)
     result = zero(_EMPICCoupledQ)
     atol, rtol = _exact_rational(absolute), _exact_rational(relative)
+    # With absolute tolerances every node shares the divisor. Empty populations
+    # still have zero error. A zero difference never needs a relative scale.
+    if iszero(rtol)
+        return maximum(abs, difference; init = result) / atol
+    end
     for i in eachindex(difference)
+        iszero(difference[i]) && continue
         scale =
             atol +
             rtol * max(
@@ -924,33 +930,6 @@ function _ec_detailed_norm(origin, low, high, lifts, mobile, g, control)
         end
     end
     return position, velocity
-end
-function _ec_row_receipts(origin, out, stages, weights, h)
-    H = _exact_rational(h)
-    c2 = _exact_rational(out.c)^2
-    E0, B0 = _empic_event_field_E(out, origin), _empic_event_field_B(out, origin)
-    E, B, J = _empic_event_E(out), _empic_event_B(out), _empic_event_J(out)
-    etaE = ntuple(length(E)) do c
-        parts = _empic_weighted_derivative(stages, weights, :magnetic, c)
-        result = similar(E[c], _EMPICCoupledQ)
-        for i in eachindex(result)
-            result[i] =
-                _exact_rational(E[c][i]) - _exact_rational(E0[c][i]) -
-                H * c2 * _em_exact_derivative(parts, i) + H * _exact_rational(J[c][i])
-        end
-        result
-    end
-    etaB = ntuple(length(B)) do c
-        parts = _empic_weighted_derivative(stages, weights, :electric, c)
-        result = similar(B[c], _EMPICCoupledQ)
-        for i in eachindex(result)
-            result[i] =
-                _exact_rational(B[c][i]) - _exact_rational(B0[c][i]) +
-                H * _em_exact_derivative(parts, i)
-        end
-        result
-    end
-    return (electric = etaE, magnetic = etaB)
 end
 function _ec_continuity(stage, h, meter)
     meter.continuity = nothing
@@ -1085,7 +1064,9 @@ function _ec_pair!(
     copyto!(low.rho_n, rho0)
     _ec_trial_source!(low.rho_np1, low, low_species, target, meter, ngp)
     _ec_trial_current_projection!(low, raw0, h, meter, :low, ngp)
-    _empic_full_time_field_update!(low, origin_fields, (derivatives0,), (one(_EMPICCoupledQ),), h)
+    low_rows =
+        _empic_full_time_field_update!(low, origin_fields, (derivatives0,), (one(_EMPICCoupledQ),), h)
+    low_rows === nothing && _ec_reject(:nonfinite_field, :low)
     all(
         a -> all(isfinite, a),
         (_empic_event_E(low)..., _empic_event_B(low)..., _empic_event_J(low)...),
@@ -1126,7 +1107,8 @@ function _ec_pair!(
     _ec_trial_current_projection!(stage, rawhigh, h, meter, :high, ngp)
     weights = (BigInt(1) // BigInt(2), BigInt(1) // BigInt(2))
     stages = (derivatives0, derivatives1)
-    _empic_full_time_field_update!(stage, origin_fields, stages, weights, h)
+    high_rows = _empic_full_time_field_update!(stage, origin_fields, stages, weights, h)
+    high_rows === nothing && _ec_reject(:nonfinite_field, :high)
     all(
         a -> all(isfinite, a),
         (_empic_event_E(stage)..., _empic_event_B(stage)..., _empic_event_J(stage)...),
@@ -1206,10 +1188,7 @@ function _ec_pair!(
         constraint_low = constraint_low,
         constraint_high = constraint_high,
         continuity = (low = continuity_low, high = continuity_high),
-        rows = (
-            low = _ec_row_receipts(origin_fields, low, (derivatives0,), (one(_EMPICCoupledQ),), h),
-            high = _ec_row_receipts(origin_fields, stage, stages, weights, h),
-        ),
+        rows = (low = low_rows, high = high_rows),
         work = work,
         costs = _ec_cost_sub(_ec_costs(meter), before_cost),
     )
