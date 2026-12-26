@@ -208,8 +208,9 @@ consistent sources and declared velocity phases.
 | 9 | `:full_time_endpoint`, two-sided split | `:coupled_macro_opening_and_endpoint` | all mobile, zero background |
 | 10 | `:full_time_endpoint`, two-sided split | `:coupled_macro_opening_and_endpoint` | fixed background or immobile rows |
 
-`split_policy = 1` is field-then-collision and `2` is the two-sided split,
-which also stores the opening-half work. Each payload embeds the generic EMPIC
+For carried and integer endpoints, `split_policy = 1` is field-then-collision
+and `2` is the two-sided split, which also stores the opening-half work.
+Each payload embeds the generic EMPIC
 collection state (with the dividing schedule or persistent calendar when
 selected), the full advanced RNG with its algorithm and runtime, collision
 settings, the source ledger and, for endpoint policies, the work receipts.
@@ -228,6 +229,12 @@ post-collision particles, the exact transfer and the Xoshiro state at source
 opening. Schemas 9/10 add the opening particle witness when the source is
 active. The loader replays that half before the endpoint half in the same
 RNG stream and verifies both resulting velocities and the final RNG.
+In schemas 4/5 and 9/10, `split_policy = 3` and `4` respectively identify the
+[exact weight comparison](LOCAL_COULOMB.md#unequal-weight-decisions).
+Legacy policies 1 and 2 replay the original rounded comparison. A zero
+step, refusal or immediate resave retains the recorded policy. A fresh
+initialization or the next accepted positive step selects policy 3 or 4.
+Older readers refuse these policies.
 
 Use `load_checkpoint!` for a raw file and `load_archive!` to verify the run
 checksum first. Both validate the whole payload before publication. The

@@ -128,7 +128,7 @@ independent states, grids and populations.
 |---|---|---|---|---|
 | 1 | 1 | `:new_integer` | `:carried_half` | — |
 | 2 | 2 | `:old_and_new_integer` | `:full_time` | `source_last_dt` |
-| 3 | 2 | `:old_and_new_integer` | `:full_time` | `source_last_dt`, `source_accounting` |
+| 3 | 4 (legacy 2) | `:old_and_new_integer` | `:full_time` | `source_last_dt`, `source_accounting` |
 
 All three schemas store the generic ES collection payload, the source clock and
 count, fixed settings and the full advanced RNG with its algorithm and Julia
@@ -151,6 +151,11 @@ reconstruct the full variable-step history.
 Schema 3 replays the complete accepted timestep sequence for clock validation.
 It also reruns the latest Coulomb–Verlet–Coulomb step in scratch and checks
 stage work, fields, particle records and RNG before publishing.
+For schema 3, `split_policy = 4` records the
+[exact weight comparison](LOCAL_COULOMB.md#unequal-weight-decisions).
+Policy 2 replays the original rounded comparison. A zero step, refusal or
+immediate resave retains the recorded policy. A fresh initialization or
+the next accepted positive step selects policy 4. Older readers refuse it.
 Earlier steps retain cumulative receipts.
 
 ## Tests and status

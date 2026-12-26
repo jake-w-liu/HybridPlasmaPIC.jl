@@ -103,6 +103,7 @@ function _ces_replay_accounting!(st, saved)
     work = _espic_collection(st.inner)
     active = _collisional_active(st.coulomb_log)
     copy!(st.candidate_rng, input.rng)
+    rng = saved.split_policy == 2 ? _LegacyCoulombReplay(st.candidate_rng) : st.candidate_rng
     replay = _collisional_espic_verlet_candidate!(
         st,
         work,
@@ -110,6 +111,7 @@ function _ces_replay_accounting!(st, saved)
         active,
         input.species,
         input.electric,
+        rng,
     )
     expected = saved.inner
     isequal(replay.work, last.work) &&

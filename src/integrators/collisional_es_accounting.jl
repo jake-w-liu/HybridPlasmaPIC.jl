@@ -20,6 +20,7 @@ mutable struct _CollisionalESAccounting{D,T,R}
     initial::Union{Nothing,_CollisionalESBudget}
     cumulative::_CollisionalESWork
     last::Union{Nothing,_CollisionalESAccepted{D,T,R}}
+    last_legacy_weights::Bool
 end
 
 _ces_budget_op(op, a, b) =
@@ -52,6 +53,7 @@ function _ces_accounting(::FourierGrid{D,T}, rng::R) where {D,T,R}
         nothing,
         _ces_zero_work(),
         nothing,
+        false,
     )
 end
 
@@ -70,6 +72,7 @@ function _ces_accounting_init!(ledger, initial)
     ledger.initial = initial
     ledger.cumulative = _ces_zero_work()
     ledger.last = nothing
+    ledger.last_legacy_weights = false
     return nothing
 end
 
@@ -106,6 +109,7 @@ function _ces_publish_accounting!(ledger, candidate)
         push!(ledger.runs, candidate.run)
     end
     ledger.last = candidate.last
+    ledger.last_legacy_weights = false
     ledger.cumulative = candidate.cumulative
     return nothing
 end

@@ -130,6 +130,8 @@ end
     @test get(d, :source_last_dt, nothing) === (name === :lie ? nothing : T(0.05))
     @test haskey(d, :source_accounting) == (name === :accounted)
     @test H._checkpoint_state(st, species).schema == schema
+    @test H._checkpoint_state(st, species).split_policy ==
+          (lie = 1, synchronous = 2, accounted = 4)[name]
 end
 
 @testset "Without collisions the electrostatic model remains" begin
@@ -284,6 +286,13 @@ end
     message = "work requires power-of-two denominators"
     @test_throws message electrostatic_diagnostics(st, species)
     @test_throws message step!(st, species, 0)
+end
+
+@testset "Accounted Verlet replays the recorded weight policy" begin
+    grid, species, options = rare_recoil()
+    inner = ElectrostaticPIC(grid, species; shape = CIC())
+    st = CollisionalElectrostaticPIC(inner, species; options..., ACCOUNTED...)
+    check_recoil_replay(st, species, "differ from replay")
 end
 
 @testset "The only collision channel contains a neutral species" begin

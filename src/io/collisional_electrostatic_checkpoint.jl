@@ -46,7 +46,10 @@ function _checkpoint_state(st::CollisionalElectrostaticPIC, species::AbstractVec
     state = (
         integrator = :collisional_espic,
         schema = policy.schema,
-        split_policy = policy.split,
+        # Accounted Verlet replays its last collision. Policy 4 identifies
+        # the exact weight trial. Policy 2 retains the historical comparison.
+        split_policy = st.accounting !== nothing && !st.accounting.last_legacy_weights ? 4 :
+                       policy.split,
         collision_position_policy = policy.position,
         collision_velocity_policy = policy.velocity,
         inner = _checkpoint_state(st.inner, st.species),
@@ -96,7 +99,7 @@ function _validate_checkpoint_state(s, st::CollisionalElectrostaticPIC{D,T}) whe
     policy = _collisional_espic_checkpoint_policy(st)
     s.integrator === :collisional_espic &&
         s.schema === policy.schema &&
-        s.split_policy === policy.split ||
+        (s.split_policy === policy.split || (st.accounting !== nothing && s.split_policy === 4)) ||
         throw(ArgumentError("unsupported collisional ES checkpoint schema or split policy"))
     s.collision_position_policy === policy.position &&
         s.collision_velocity_policy === policy.velocity ||
@@ -219,6 +222,7 @@ function _restore_checkpoint_state!(st::CollisionalElectrostaticPIC, species::Ab
         ledger.initial = source.initial
         ledger.cumulative = source.cumulative
         ledger.last = source.last
+        ledger.last_legacy_weights = saved.split_policy == 2
     end
     st.phase = :ready
     return st

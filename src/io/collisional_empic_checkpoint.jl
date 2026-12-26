@@ -56,7 +56,10 @@ function _checkpoint_state(st::CollisionalEMPICStepper, species::AbstractVector)
     state = (
         integrator = :collisional_empic,
         schema = _collisional_empic_schema(st),
-        split_policy = split_version,
+        # Full-time policies 3 and 4 replay the exact weight trial in the
+        # latest one-sided or two-sided collision. Policies 1 and 2 predate it.
+        split_policy = _collisional_empic_fulltime(st) && !st.last_legacy_weights ?
+                       split_version + 2 : split_version,
         collision_position_policy = _collisional_empic_position_policy(st),
         collision_velocity_policy = st.collision_velocity_policy,
         inner = _collisional_empic_fulltime(st) ?
@@ -141,16 +144,17 @@ function _validate_collisional_empic_fulltime_replay(
     )
     particles = [_checkpoint_species(deepcopy(record), Val(D), T) for record in before]
     observed = deepcopy(previous_rng)
+    rng = saved.split_policy <= 2 ? _LegacyCoulombReplay(observed) : observed
     duration = symmetric ? _collisional_empic_half_duration(inner.last_dt) : inner.last_dt
     if symmetric
         opening.before isa Vector ||
             throw(ArgumentError("active full-time Coulomb opening lacks its particle witness"))
         initial = [_checkpoint_species(deepcopy(record), Val(D), T) for record in opening.before]
-        _collisional_empic_scatter!(st, initial, duration; rng = observed)
+        _collisional_empic_scatter!(st, initial, duration; rng)
         _ec_species_records_equal(first(report.intervals).origin.species, initial) ||
             throw(ArgumentError("full-time Coulomb opening velocities differ from replay"))
     end
-    _collisional_empic_scatter!(st, particles, duration; rng = observed)
+    _collisional_empic_scatter!(st, particles, duration; rng)
     _ec_species_records_equal(inner.species, particles) && all(
         name -> isequal(getfield(observed, name), getfield(saved.rng, name)),
         fieldnames(typeof(observed)),
@@ -164,8 +168,10 @@ function _validate_checkpoint_state(s, st::CollisionalEMPICStepper{D,T}) where {
     split_version = _collisional_empic_split_version(st)
     s.integrator === :collisional_empic &&
         s.schema === _collisional_empic_schema(st) &&
-        s.split_policy === split_version ||
-        throw(ArgumentError("unsupported collisional EMPIC checkpoint schema or split policy"))
+        (
+            s.split_policy === split_version ||
+            (_collisional_empic_fulltime(st) && s.split_policy === split_version + 2)
+        ) || throw(ArgumentError("unsupported collisional EMPIC checkpoint schema or split policy"))
     s.collision_position_policy === _collisional_empic_position_policy(st) &&
         s.collision_velocity_policy === st.collision_velocity_policy ||
         throw(ArgumentError("collisional EMPIC checkpoint collision phase does not match"))
@@ -341,6 +347,7 @@ function _restore_checkpoint_state!(st::CollisionalEMPICStepper, species::Abstra
     st.last_initial_work = last_initial_work
     st.cumulative_work = cumulative_work
     st.last_source_rng = opening
+    st.last_legacy_weights = _collisional_empic_fulltime(st) && saved.split_policy <= 2
     st.phase = :ready
     return st
 end

@@ -510,8 +510,7 @@ end
             rate,
             rate.channel.exact_mean,
         )
-        accept_a = wi == wj || rand(rng, T) < wj / maximum_weight
-        accept_b = wi == wj || rand(rng, T) < wi / maximum_weight
+        accept_a, accept_b = _coulomb_weight_updates(rng, wi, wj)
         sample.identity && return nothing
         original_a = (va[1][i], va[2][i], va[3][i])
         original_b = (vb[1][j], vb[2][j], vb[3][j])

@@ -379,10 +379,9 @@ end
 # weight. Unequal weights use the CORRECTED rejection scheme (Higginson, Holod & Link,
 # JCP 413 (2020) 109450, eqs. 31-32, fixing Nanbu & Yonemura 1998 / Sentoku & Kemp 2008):
 # each partner accepts its update with probability w_other/max(wᵢ,wⱼ) AND the pair
-# variance is scaled by max(wᵢ,wⱼ)/w̄ (w̄ = mean set weight), so every particle's expected
-# per-step variance is E_partner[(w_other/wmax)·(wmax/w̄)]·⟨δ²⟩ = ⟨δ²⟩ — the physical
-# relaxation rate independent of the weight distribution — while momentum and energy are
-# conserved in expectation (exactly, per pair, for equal weights: both accept, factor 1).
+# variance is scaled by max(wᵢ,wⱼ)/w̄ (w̄ = mean set weight). For a given partner j the
+# acceptance-weighted variance factor for i is wⱼ/w̄. Momentum and energy are conserved
+# in expectation (exactly up to roundoff for equal weights, since both accept).
 # When ⟨δ²⟩ > 1 the Gaussian tan(Θ/2) model is invalid (the sampled Θ → π, g' ≈ −g is a
 # statistical no-op, so relaxation would STALL as collisionality rises); the pair then
 # draws an isotropic scattering angle instead (strong-collision limit, Nanbu 1997 /
@@ -435,8 +434,7 @@ end
         )
         # Rejection step: the max-weight partner is probabilistically skipped (equal
         # weights short-circuit — no draw, both always accept).
-        accept_i = wi == wj || rand(rng, T) < wj / wmax
-        accept_j = wi == wj || rand(rng, T) < wi / wmax
+        accept_i, accept_j = _coulomb_weight_updates(rng, w[i], w[j])
         # An exact identity rotation preserves the original velocity bits.
         # Reconstructing midpoint ± g/2 can erase a tiny component. Keep the
         # validation and rejection draws above even when no physical kick occurs.
@@ -597,10 +595,12 @@ For **unequal macro-particle weights** the update is applied via the corrected r
 scheme (Higginson, Holod & Link, JCP 413 (2020) 109450, fixing Nanbu & Yonemura 1998 /
 Sentoku & Kemp 2008): the pair's `⟨δ²⟩` is scaled by `max(wᵢ,wⱼ)/w̄` (`w̄` = mean set
 weight), particle `i` accepts its update with probability `wⱼ/max(wᵢ,wⱼ)` and `j` with
-`wᵢ/max(wᵢ,wⱼ)`. Every particle's expected per-step scattering variance is then the
-nominal `⟨δ²⟩` — the physical relaxation rate independent of the weight distribution —
-and `Σwv` and `Σw|v|²` are conserved **in expectation**. Equal weights accept both
-updates always (variance factor ≡ 1), and `|g'| = |g|` (a pure rotation) then conserves
+`wᵢ/max(wᵢ,wⱼ)`. For a given partner `j`, the variance factor times the probability
+of updating `i` is `wⱼ/w̄`. With uniform pairing among the other `N−1` markers
+this factor averages to `(N w̄ − wᵢ)/((N−1) w̄)` for marker `i`. Its average over
+all markers is one. The actual variance also depends on the relative speed.
+The pair conserves `Σwv` and `Σw|v|²` **in expectation**. Equal weights accept both
+updates always, and `|g'| = |g|` (a pure rotation) then conserves
 each pair's momentum **and** energy exactly (to roundoff), hence the whole-set totals.
 Unlike BGK ([`collide_bgk!`]) this reproduces true Coulomb velocity-space diffusion and
 relaxes a temperature **anisotropy** toward isotropy at the physical, speed-dependent
@@ -609,8 +609,8 @@ rate.
 Whole-set pairing (0-D velocity-space relaxation, same scope as `collide_bgk!`);
 cell-local pairing is the spatially-resolved upgrade. Odd `N` uses the Takizuka-Abe
 triplet: the first three particles of the permutation form the pairs (1,2),(2,3),(3,1),
-each scattered with **half** the variance (small-angle variances add linearly), so every
-particle collides every step at the nominal rate. `gcoeff ≥ 0`, `dt ≥ 0`; fewer than
+each scattered with **half** the rate coefficient. Each triplet member thus takes
+part in two half steps. `gcoeff ≥ 0`, `dt ≥ 0`; fewer than
 two particles or an all-zero-weight set is a no-op. Velocities must be finite;
 macro-particle weights must be finite and non-negative, and every positive weight must remain
 nonzero when normalized by the largest weight. The normalized population mean
@@ -668,9 +668,8 @@ function collide_coulomb!(
     base = 0
     if isodd(N)
         # Takizuka-Abe odd-N prescription: the first three particles of the permutation
-        # form the pairs (1,2),(2,3),(3,1), each scattered with HALF the variance (the
-        # small-angle variances add linearly, so each triplet particle still accumulates
-        # the full per-step ⟨δ²⟩), and every particle collides every step.
+        # form the pairs (1,2),(2,3),(3,1). Each member takes part twice at half
+        # the rate coefficient, with its partner's weight and their current speed.
         i1 = idx[1]
         i2 = idx[2]
         i3 = idx[3]

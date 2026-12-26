@@ -425,7 +425,7 @@ function init!(st::CollisionalElectrostaticPIC{D,T}, species::AbstractVector) wh
     end
 end
 
-function _collisional_espic_scatter_candidate!(st, work, h)
+function _collisional_espic_scatter_candidate!(st, work, h, rng = st.candidate_rng)
     collide_coulomb!(
         work.staged,
         st.grid,
@@ -435,7 +435,7 @@ function _collisional_espic_scatter_candidate!(st, work, h)
         weight_to_number = st.weight_to_number,
         u_floor = st.u_floor,
         angle_law = st.angle_law,
-        rng = st.candidate_rng,
+        rng,
         workspace = st.workspace,
     )
     for ps in work.staged
@@ -485,6 +485,7 @@ function _collisional_espic_verlet_candidate!(
     active,
     species = st.species,
     electric = st.inner.E,
+    rng = st.candidate_rng,
 ) where {D,T}
     inner, grid = st.inner, st.grid
     account = st.accounting !== nothing
@@ -492,7 +493,7 @@ function _collisional_espic_verlet_candidate!(
     _pic_prepare_species_stages!(work.staged, species)
     old_field = account ? _ces_field_energy(grid, electric) : nothing
     before = account ? _ces_budget(work.staged, old_field) : nothing
-    active && _collisional_espic_scatter_candidate!(st, work, half)
+    active && _collisional_espic_scatter_candidate!(st, work, half, rng)
     after_opening = account && active ? _ces_budget(work.staged, old_field) : before
     _collisional_espic_forward_kick!(inner, work.staged, electric, half)
     _collisional_espic_verlet_drift!(work.staged, grid.L, h)
@@ -500,7 +501,7 @@ function _collisional_espic_verlet_candidate!(
     _collisional_espic_forward_kick!(inner, work.staged, work.E, half)
     new_field = account ? _ces_field_energy(grid, work.E) : nothing
     before_closing = account ? _ces_budget(work.staged, new_field) : nothing
-    active && _collisional_espic_scatter_candidate!(st, work, half)
+    active && _collisional_espic_scatter_candidate!(st, work, half, rng)
     account || return nothing
     after = active ? _ces_budget(work.staged, new_field) : before_closing
     transfer = (

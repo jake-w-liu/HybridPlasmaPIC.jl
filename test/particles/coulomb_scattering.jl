@@ -125,6 +125,43 @@ end
     end
 end
 
+@testset "Unequal weights below one uniform digit, $T" for T in (Float32, Float64)
+    # The first interval of Draws has width eps(T). Its first 1/256 must
+    # accept. Both orderings use the other marker's draw to subdivide it.
+    light = eps(T) / 256
+    for reversed in (false, true), extra in (0.0, 1 / 256, 0.5)
+        pair = reversed ? (light, one(T)) : (one(T), light)
+        draws = reversed ? (extra, 0.0) : (0.0, extra)
+        rng = Draws(:uniform => 0.5, :uniform => 0, :uniform => draws[1], :uniform => draws[2])
+        ps = particles(T, [0, 0, 1], [0, 0, 0]; weight = pair)
+        collide_coulomb!(ps, 2, 1; rng)
+        heavy = reversed ? 2 : 1
+        @test (ps.v[3][heavy] == 0.5) == iszero(extra)
+        @test ps.v[3][3-heavy] == 0.5
+        @test length(rng.record) == 4
+    end
+
+    # The uniform interval containing 1/3 is only partly accepted. Its
+    # exact accepted fraction is either 1/3 or 2/3, depending on the radix.
+    start = fld(1 << (precision(T) - 1), 3) * eps(T)
+    for tail in (0.25, 0.75)
+        rng = Draws(:uniform => start, :uniform => tail)
+        @test H._coulomb_weight_updates(rng, T(3), one(T)) == (tail < 0.5, true)
+    end
+
+    # The true quotient underflows. An all-zero prefix can still resolve
+    # it in favour of a kick, and one nonzero earlier digit rejects it.
+    lo, hi = nextfloat(zero(T)), ldexp(one(T), 8)
+    @test iszero(lo / hi)
+    count = cld(exponent(hi) - exponent(lo), precision(T) - 1)
+    prefix = fill(:uniform => 0.0, count)
+    rng = Draws(prefix...)
+    @test H._coulomb_weight_updates(rng, hi, lo) == (true, true)
+    @test length(rng.record) == count
+    prefix[3] = :uniform => 0.5
+    @test H._coulomb_weight_updates(Draws(prefix...), lo, hi) == (true, false)
+end
+
 @testset "The mean weight keeps the share of many light particles" begin
     exact(w) = sum(Rational{BigInt}, w) / length(w) / Rational{BigInt}(maximum(w))
     for w in (Float32[1; fill(2.0f0^-26, 5000)], Float16[8; fill(0.001, 3000)], [3.0, 0, 1])

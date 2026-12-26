@@ -12,6 +12,30 @@ const PLACES =
     ([3, 5, 2, 3, 6, 3, 1, 6, 5, 3, 2, 6, 3, 5, 6], [4, 1, 2, 4, 3, 2, 4, 1, 5, 2, 3, 4], [1, 1, 3])
 const LOGARITHMS = [0.4 1.3 0.5; 1.3 2.1 0.7; 0.5 0.7 0.9]
 
+@testset "Philox refines the heavy marker's zero draw" begin
+    # With a ratio 2^-32, accepting every zero Float32 would overcount
+    # the heavy recoil by 256. The next 8 bits select only one subinterval.
+    grid = FourierGrid((2,), (2.0f0,))
+    heavy = particles(Float32, [0, 0, 0])
+    light = particles(Float32, [0, 0, 1]; weight = 2.0f0^-32)
+    stream = H._counter_cell_stream(42059341, 1, 0, 1, 1, 1, 2)
+    rng, control = H._CounterCellRNG(stream), H._CounterCellRNG(stream)
+    draws = [rand(control, Float32) for _ = 1:4]
+    @test iszero(draws[3]) && draws[4] >= 1 / 256
+    collide_coulomb!(
+        [heavy, light],
+        grid,
+        1;
+        rng,
+        coulomb_log = [0 4π; 4π 0],
+        epsilon0 = 1,
+        weight_to_number = 1,
+    )
+    @test all(iszero, heavy.v)
+    @test light.v[3][1] != 1
+    @test rng.cursor == control.cursor
+end
+
 function population(::Type{T}, cells, seed; q, m, weight = one) where {T}
     rng, ps = Xoshiro(seed), ParticleSet{2,T}(length(cells); q, m)
     for (p, cell) in enumerate(cells)

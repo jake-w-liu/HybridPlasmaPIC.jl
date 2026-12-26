@@ -277,6 +277,16 @@ end
     @test st.source_time ≈ sum(intervals) rtol = 8eps(T)
     fixed && @test all(v -> all(iszero, v), species[3].v)
     @test H._checkpoint_state(st, species).schema == schema
+    policies = (
+        carried = 1,
+        subcycled = 1,
+        integer = 2,
+        events = 1,
+        event_halves = 2,
+        coupled = 3,
+        two_sided = 4,
+    )
+    @test H._checkpoint_state(st, species).split_policy == policies[name]
 end
 
 @testset "Documented format numbers" begin
@@ -403,6 +413,18 @@ end
         "opening Coulomb represented transfer differs" => opening(raise, :transfer, :energy),
     ]
     check_restart(() -> start(:two_sided), advance!; refused)
+end
+
+@testset "Full-time Coulomb replays the recorded weight policy" begin
+    grid, species, options = rare_recoil()
+    inner = EMPIC(grid, species; c = 2, shape = CIC(), COUPLED..., species_dt = fill(options.dt, 2))
+    st = CollisionalEMPICStepper(inner, species; options..., FULL...)
+    check_recoil_replay(st, species, "velocity or RNG transition differs from replay"; legacy = 1)
+
+    grid, species, options = rare_recoil()
+    inner = EMPIC(grid, species; c = 2, shape = CIC(), COUPLED..., species_dt = fill(options.dt, 2))
+    st = CollisionalEMPICStepper(inner, species; options..., FULL..., HALVES...)
+    check_recoil_replay(st, species, "opening velocities differ from replay")
 end
 
 @testset "Collision work uses the represented particle moments" begin

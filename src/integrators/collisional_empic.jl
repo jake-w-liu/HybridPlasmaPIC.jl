@@ -101,6 +101,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
     last_initial_work::_CollisionalEMPICWork
     cumulative_work::_CollisionalEMPICWork
     last_source_rng::Union{Nothing,R}
+    last_legacy_weights::Bool
 
     # Keep both owned streams linked to one concrete RNG type.
     @noinline function CollisionalEMPICStepper(
@@ -157,6 +158,7 @@ mutable struct CollisionalEMPICStepper{D,T,S,R,L,SH,G<:FourierGrid{D,T}}
             _zero_collisional_empic_work(),
             _zero_collisional_empic_work(),
             nothing,
+            false,
         )
     end
 end
@@ -564,6 +566,7 @@ function init!(st::CollisionalEMPICStepper, species::AbstractVector)
         st.last_initial_work = last_initial_work
         st.cumulative_work = cumulative_work
         st.last_source_rng = nothing
+        st.last_legacy_weights = false
         st.phase = :ready
         return st
     finally
@@ -673,6 +676,7 @@ function _collisional_empic_step_fulltime!(st::CollisionalEMPICStepper{D,T}, h) 
     # The remaining writes are fixed-size stock RNG and typed scalar stores.
     active && copy!(st.rng, st.candidate_rng)
     st.last_source_rng = opening
+    st.last_legacy_weights = false
     st.source_time = st.inner.time[]
     st.source_count = st.inner.step[]
     return st

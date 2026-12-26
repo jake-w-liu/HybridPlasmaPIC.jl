@@ -1,11 +1,91 @@
 # Canonical sampled-angle and complete Coulomb velocity arithmetic.
 # Extracted from the local multispecies candidate so both public owners share
-# one scattering law; pairing, rejection and publication stay with each caller.
+# one scattering and weight law. Pairing and publication stay with each caller.
 
 # Normwise standard: the complete path is reserved for range loss (non-finite
 # intermediates/results, sampler-flagged tangent/variance underflow, subnormal
 # mass fractions and pair scales). Near-cancelling components keep the fast
 # arithmetic; their error stays within a few ulps of the pair scale.
+
+# An unequal pair already draws two uniforms. Use the heavy marker's draw
+# first. The lighter marker always accepts, so its independent draw supplies
+# the next digits when the first interval contains the probability threshold.
+@inline function _coulomb_weight_updates(rng, a::T, b::T) where {T}
+    a == b && return true, true
+    first, second = rand(rng, T), rand(rng, T)
+    if a > b
+        return _coulomb_weight_trial(rng, b, a, first, second), true
+    end
+    return true, _coulomb_weight_trial(rng, a, b, second, first)
+end
+
+@inline function _coulomb_weight_trial(rng, lo::T, hi::T, u, v) where {T}
+    iszero(lo) && return false
+    # Away from the threshold the rounded quotient and the entire draw
+    # interval (width at most eps(T)) lie on opposite sides of the gap.
+    if T !== BigFloat
+        ratio = lo / hi
+        abs(u - ratio) > 2eps(T) && return u < ratio
+    end
+    return _coulomb_weight_refine(rng, lo, hi, u, v)
+end
+
+# The stock fallback (including MersenneTwister) supplies p-1 bits. Xoshiro
+# and the two pencil counters supply p. Truncation also admits a finer draw.
+_coulomb_draw_bits(rng, ::Type{T}) where {T} = precision(T)
+_coulomb_draw_bits(rng::Random.AbstractRNG, ::Type{T}) where {T} = max(1, precision(T) - 1)
+_coulomb_draw_bits(rng::Union{Random.TaskLocalRNG,Random.Xoshiro}, ::Type{T}) where {T} =
+    precision(T)
+_coulomb_draw_digit(u, bits) = UInt128(trunc(UInt64, ldexp(u, bits)))
+function _coulomb_draw_digit(u::BigFloat, bits)
+    n, power, _ = Base.decompose(u)
+    return n << (power + bits)
+end
+
+# Compare successive base-2^bits digits with the exact ratio. The remaining
+# probability is n / (d * 2^gap). Align only the significands so very large
+# exponent spans never require large shifts. A hardware-float product uses
+# at most 106 bits. Only an unresolved digit consumes another uniform.
+@noinline function _coulomb_weight_refine(rng, lo::T, hi::T, u, v) where {T}
+    a, ea, _ = Base.decompose(lo)
+    b, eb, _ = Base.decompose(hi)
+    na, nb = ndigits(a; base = 2), ndigits(b; base = 2)
+    U = T === BigFloat ? BigInt : UInt128
+    n, d = U(a) << max(nb - na, 0), U(b) << max(na - nb, 0)
+    gap = (eb + nb) - (ea + na)
+    bits = _coulomb_draw_bits(rng, T)
+    first = true
+    while true
+        digit = _coulomb_draw_digit(u, bits)
+        if gap > bits
+            iszero(digit) || return false
+            gap -= bits
+        else
+            n <<= bits - gap
+            threshold = digit * d
+            n <= threshold && return false
+            n -= threshold
+            n >= d && return true
+            gap = 0
+        end
+        u = first ? v : rand(rng, T)
+        first = false
+    end
+end
+
+# Old ES and EMPIC checkpoint witnesses must be checked against the
+# original two rounded comparisons. Only their readers wrap a copied RNG.
+struct _LegacyCoulombReplay{R}
+    rng::R
+end
+Random.rand(r::_LegacyCoulombReplay, indices::UnitRange{Int}) = rand(r.rng, indices)
+Random.rand(r::_LegacyCoulombReplay, ::Type{T}) where {T} = rand(r.rng, T)
+Random.randn(r::_LegacyCoulombReplay, ::Type{T}) where {T} = randn(r.rng, T)
+function _coulomb_weight_updates(r::_LegacyCoulombReplay, a::T, b::T) where {T}
+    a == b && return true, true
+    w = max(a, b)
+    return rand(r.rng, T) < b / w, rand(r.rng, T) < a / w
+end
 
 # All inputs are finite positive rate factors from validated public inputs.
 # Their binary fractions stay near unity while integer exponents retain a rate

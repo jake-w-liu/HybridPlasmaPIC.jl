@@ -78,6 +78,30 @@ probability `w_other/max(wi,wj)`. The centre-of-mass transform uses the physical
 masses. References: [Takizuka and Abe (1977)](https://doi.org/10.1016/0021-9991(77)90099-7),
 [Higginson, Holod and Link (2020)](https://www.osti.gov/servlets/purl/1623345).
 
+### Unequal-weight decisions
+
+The CPU cell-local and prescribed-rate operators compare against the ratio
+of the **original stored weights**. A single uniform draw cannot resolve
+arbitrarily small ratios. For example, a Float32 Philox draw is zero once
+per 2²⁴ possible values. With weights 1 and 2⁻³² the old comparison
+accepted that entire interval, giving 256 times the intended probability
+of kicking the heavier marker.
+
+For unequal weights the sampler still draws two uniforms in particle order.
+The heavy marker's draw identifies an interval. If the exact ratio lies
+inside it, the light marker's draw subdivides that interval. The light
+marker always accepts. In the example, only the first 1/256 of the zero
+interval accepts the heavy recoil. If both draws leave the comparison
+unresolved, the sampler takes more digits until the decision is unique.
+It compares integer significands with separate binary exponents, so a
+positive ratio can survive even when floating division gives zero.
+
+Equal weights consume no acceptance draws. Corrections to ambiguous
+decisions can change a seeded trajectory across software versions.
+The [accounted ES](COLLISIONAL_ELECTROSTATIC.md) and [full-time EMPIC](COLLISIONAL_EMPIC.md)
+readers replay old witnesses with the recorded sampler before advancing
+with the corrected one.
+
 ### Rate
 
 With `mu = ma*mb/(ma+mb)`, `V = prod(dx)` and `s = max(norm(g), u_floor)`:
@@ -314,7 +338,7 @@ After collision storage validation changed, [the run at `11844a67`](https://gith
 passed 514 assertions, 64 timing controls and 60 candidate comparisons.
 Candidate time ratios spanned 0.940–1.022 against `143f2892`.
 
-The present code passed them again at `bdba382c`: [30 reusable profiles without
+The code at `bdba382c` passed them again with [30 reusable profiles without
 allocations](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255512865/job/158324860583)
 and [all 124 comparisons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51255512865/job/158324860979)
 with `143f2892`. Identical work gave ratios from 0.985 to 1.100, doubled work
