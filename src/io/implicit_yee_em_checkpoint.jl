@@ -151,6 +151,8 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     if s.step > 0
         report = _pyee_common_report(s.last_report)
         _pyee_check_static_sources(populations, s.charge_n, s.charge_np1, s.current, report)
+        # Records with an interval reconstruct the exact opening scale on replay.
+        orbit === nothing && _pyee_check_opening_scale(st, populations, s.charge_n, report)
         wall = _pyee_wall_ledger(orbit)
         if wall !== nothing
             _pyee_specular_momentum_matches(
@@ -163,10 +165,7 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
             )
         end
         if relativistic
-            kinetic = _pyee_relativistic_kinetic_bounds(st, populations)
-            kinetic == s.last_report.kinetic_after || throw(
-                ArgumentError("saved proper momenta differ from the compatible Yee kinetic report"),
-            )
+            _pyee_relativistic_kinetic_bounds(st, populations, s.last_report)
         end
         actual = _pyee_constraints(
             st,

@@ -1037,15 +1037,7 @@ function _pyee_boundary(st)
     _pyee_phase(st, true, st.time[], st.step[], st.last_dt[], st.last_report)
     _pyee_field_values(st.fields, st.g)
     orbit = st.orbit_phase
-    if _pyee_pec(st.g) && st.orbit_schedule === nothing
-        _pyee_validate_pec_phase(st, orbit, st.owners, st.time[], st.step[], st.last_dt[])
-    elseif orbit !== nothing
-        state = _pyee_orbit_state(orbit)
-        state isa Union{_PyeeOrbitPhase,_PyeeTensorOrbitPhase} ||
-            throw(ArgumentError("subcycled Yee requires an exact orbit phase"))
-        _pyee_validate_orbit_positions(st, st.owners, state.positions)
-        _pyee_validate_orbit_wall(st, orbit, st.owners, st.step[])
-    end
+    _pyee_validate_orbit_phase(st, orbit, st.owners, st.time[], st.step[], st.last_dt[])
     _pyee_current_values(st.J, st.g)
     foreach(_pyee_finite, (st.charge_n, st.charge_np1))
     if st.step[] == 0
@@ -1055,6 +1047,18 @@ function _pyee_boundary(st)
         report = _pyee_common_report(st.last_report)
         _pyee_check_static_sources(st.owners, st.charge_n, st.charge_np1, st.J, report)
         wall = _pyee_wall_ledger(orbit)
+        if orbit === nothing
+            _pyee_check_opening_scale(st, st.owners, st.charge_n, report)
+        else
+            interval =
+                orbit isa _PyeePECPhase ? _pyee_pec_opening_interval(orbit) :
+                something(_pyee_orbit_state(orbit).interval)
+            _pyee_charge_scale(st, interval.fields, st.owners, st.charge_n) ==
+            report.charge_scale || throw(
+                ArgumentError("compatible Yee opening charge scale differs from its interval"),
+            )
+            _pyee_check_interval_velocities(st, interval, wall, report)
+        end
         if wall !== nothing
             _pyee_specular_momentum_matches(
                 report.momentum_change,
@@ -1081,6 +1085,50 @@ function _pyee_boundary(st)
     end
     return nothing
 end
+
+# Each population's last leg ends in the recorded nonlinear solution. In a
+# reflecting cavity, contacts are ordered by population and particle, and
+# each one reverses the normal component in the unfolded chart.
+function _pyee_check_interval_velocities(st, interval, wall, report)
+    schedule = st.orbit_schedule
+    change = _momentum_rational(st.owners)
+    offset, particles, event = 0, 0, 1
+    for (s, ps) in enumerate(st.owners)
+        n = nparticles(ps)
+        rows = (particles+1):(particles+n)
+        opening = _weighted_velocity_sum(ps.weight, map(v -> view(v, rows), interval.velocity))
+        mass = _exact_rational(ps.m)
+        change = map((p, old) -> p - mass * old, change, opening)
+        particles += n
+        legs = schedule === nothing ? 1 : schedule[s]
+        offset += 3n * (legs - 1)
+        for p in eachindex(ps.weight)
+            reflected = false
+            if wall !== nothing
+                while event <= length(wall.contacts)
+                    contact = wall.contacts[event]
+                    (contact.population, contact.slot) == (s, p) || break
+                    reflected = !reflected
+                    event += 1
+                end
+            end
+            for c = 1:3
+                value = interval.solution[offset+(c-1)*n+p]
+                expected = c == 1 && reflected ? -value : value
+                isequal(ps.v[c][p], expected) || throw(
+                    ArgumentError(
+                        "compatible Yee closing velocities differ from the accepted orbit",
+                    ),
+                )
+            end
+        end
+        offset += 3n
+    end
+    change == report.momentum_change ||
+        throw(ArgumentError("compatible Yee interval velocities disagree with its momentum change"))
+    return nothing
+end
+
 function _acquire_pyee!(st)
     Threads.atomic_cas!(st.busy, false, true) == false ||
         throw(ArgumentError("compatible Yee instance is already in use"))
@@ -1421,12 +1469,17 @@ function _pyee_evaluate_residual!(
 end
 _pyee_charge_scale(st, fields, species, charge) = _pyee_charge_scale(st.g, fields, species, charge)
 
-function _pyee_charge_scale(g::YeeGrid, fields, species, charge)
+function _pyee_charge_floor(species, charge)
     Q = _exact_rational
     magnitude = sum(
         (abs(Q(ps.q) * Q(weight)) for ps in species for weight in ps.weight);
         init = zero(Rational{BigInt}),
     )
+    return max(one(Rational{BigInt}), magnitude, maximum(abs, charge))
+end
+
+function _pyee_charge_scale(g::YeeGrid, fields, species, charge)
+    Q = _exact_rational
     volume = prod(Q, g.dx)
     incidence = maximum(CartesianIndices(charge)) do i
         axis_sum = sum(eachindex(g.n)) do d
@@ -1434,7 +1487,26 @@ function _pyee_charge_scale(g::YeeGrid, fields, species, charge)
         end
         return volume * axis_sum
     end
-    return max(one(Rational{BigInt}), magnitude, maximum(abs, charge), incidence)
+    return max(_pyee_charge_floor(species, charge), incidence)
+end
+
+# Periodic single-orbit records omit the opening fields. Only the absolute
+# flux differences can raise the scale above the charge floor. Each face
+# field is bounded by the opening electric scale. In 1D there is no
+# cancellation between axes, so opening Gauss gives a second bound.
+function _pyee_check_opening_scale(st, species, charge, report)
+    scale = report.charge_scale
+    floor = _pyee_charge_floor(species, charge)
+    scale == floor && return nothing
+    Q = _exact_rational
+    spacing = map(Q, st.g.dx)
+    volume = prod(spacing)
+    flux = 2 * Q(report.scales[2]) * sum(h -> volume / h, spacing)
+    floor < scale <= flux && (
+        !_pyee_1d(st.g) || scale <= maximum(abs, charge) + sum(Q, st.constraint_tolerances) * scale
+    ) ||
+        throw(ArgumentError("compatible Yee opening charge scale is inconsistent with its sources"))
+    return nothing
 end
 function _pyee_stage!(st::ImplicitYeeEMPICStepper{T}, species, h::T; initial = false) where {T}
     _pyee_reserve!(st, species)
@@ -1842,15 +1914,7 @@ function init!(st::ImplicitYeeEMPICStepper{T}, species::AbstractVector) where {T
         )
         copyto!(w.charge1, w.charge0)
         foreach(a -> fill!(a, zero(T)), w.current)
-        _pyee_constraints(
-            st,
-            w.endpoint,
-            w.current,
-            w.charge0,
-            w.charge1,
-            zero(T);
-            continuity = false,
-        )
+        _pyee_final_constraints(st; continuity = false)
         prepared, counts = _implicit_em_replacements(w.endpoint_species)
         bindings = _implicit_em_bindings(w.endpoint_species)
         return _pyee_commit!(

@@ -109,6 +109,125 @@ space(; options...) = plasma(
     @test advance!(st, species) === st
 end
 
+@testset "The conditioned electric field must pass its own Gauss check" for T in (Float32, Float64)
+    grid = YeeGrid((4,), (T(4),); boundaries = (:periodic,))
+    species = [ParticleSet{1,T}(1; q, m = 1) for q in (-1, 1)]
+    species[1].x[1][1], species[2].x[1][1] = 0.85, 1.6
+    st = ImplicitYeeEMPICStepper(grid, species; shape = cloud(T(0.7)))
+    # The alternating seed vanishes in the prefix solve. Its large differences
+    # must not hide the charge lost when adding the mean field to the prefix.
+    original() = contents(st.fields, species, st.initialized[], st.time[], st.step[])
+    for amplitude in (zero(T), T(1e8))
+        st.fields.E[1] .= T(1e5) .+ amplitude .* [1, -1, 1, -1]
+        before = original()
+        @test_throws "constraint_tolerance" init!(st, species)
+        @test isempty(differences(original(), before))
+    end
+    st.fields.E[1] .-= 1e5
+    @test init!(st, species) === st
+    @test implicit_yee_em_diagnostics(st).gauss <= 256eps(T)
+    @test step!(st, species, 0) === st
+end
+
+@testset "Gauss still holds when a transverse wave loses its electric amplitude" begin
+    grid = YeeGrid((2, 2), (2.0, 2.0); boundaries = (:periodic, :periodic))
+    species = ParticleSet{2,Float64}[]
+    st = ImplicitYeeEMPICStepper(
+        grid,
+        species;
+        shape = cloud(0.5),
+        background_charge = [0.1 0.1; -0.1 -0.1],
+    )
+    # At h*sqrt(8) = 2 the midpoint map rotates the checkerboard by pi/2.
+    # Without it the scale falls to one. The mean Ex is then too large for
+    # differences of its rounded values to resolve the fixed column charge.
+    wave = 1e3 .* [1 -1; -1 1]
+    st.fields.E[1] .= 1e6 .+ wave
+    st.fields.E[2] .= .-wave
+    init!(st, species)
+    check_rejected(
+        () -> step!(st, species, inv(sqrt(2.0))),
+        ["endpoint_domain", "constraint_tolerance"],
+        st,
+        species,
+    )
+    @test advance!(st, species) === st
+    @test implicit_yee_em_diagnostics(st).gauss <= 256eps()
+    # The two fluxes can cancel. Their absolute sum still cannot exceed
+    # twice the opening electric norm on each of the two unit faces.
+    report = st.last_report
+    impossible = 4 * Q(report.scales[2]) + 1
+    st.last_report = replaced(report; charge_scale = impossible)
+    @test_throws "opening charge scale" implicit_yee_em_diagnostics(st)
+end
+
+@testset "Exactly zero defects cannot certify an arbitrary opening charge scale" begin
+    species = [ParticleSet{1,Float64}(1; q, m = 1) for q in (-1, 1)]
+    foreach(ps -> fill!(ps.x[1], 0.25), species)
+    grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))
+    st = ImplicitYeeEMPICStepper(grid, species; shape = cloud(0.5))
+    # Both populations share the exact E cross B drift, so J and the force vanish.
+    fill!(st.fields.E[2], 4)
+    fill!(st.fields.B[1], 1)
+    foreach(ps -> fill!(ps.v[3], -4), species)
+    init!(st, species)
+    advance!(st, species)
+    report = st.last_report
+    @test iszero(report.gauss) && iszero(report.continuity) && report.charge_scale == 2
+    saved = H._checkpoint_state(st, species)
+    # The transverse field makes the electric norm alone an insufficient bound.
+    for scale in Q[1, 3, big(10)^99]
+        wrong = replaced(report; charge_scale = scale)
+        damaged = merge(saved, (; last_report = wrong))
+        check_rejected(
+            () -> H._restore_checkpoint_state!(st, species, damaged),
+            "opening charge scale",
+            st,
+            species,
+        )
+        st.last_report = wrong
+        @test_throws "opening charge scale" implicit_yee_em_diagnostics(st)
+        @test_throws "opening charge scale" advance!(st, species)
+        st.last_report = report
+    end
+    @test advance!(st, species) === st
+end
+
+@testset "The completed interval agrees with the live velocities" begin
+    for (options, message) in (
+        ((kinematics = :relativistic,), "proper momenta differ"),
+        ((subcycles = (4, 2),), "velocities differ"),
+        ((kinematics = :relativistic, subcycles = (2, 1)), "velocities differ"),
+    )
+        st, species = line(; options...)
+        advance!(st, species)
+        saved = saved_state(st, species)
+        v = species[2].v[2]
+        original = v[1]
+        # A sign flip preserves kinetic energy but changes the last substep.
+        v[1] = haskey(options, :subcycles) ? -original : original + 1
+        @test_throws message implicit_yee_em_diagnostics(st)
+        @test_throws message step!(st, species, 0)
+        @test_throws message advance!(st, species)
+        v[1] = original
+        @test isempty(differences(saved_state(st, species), saved))
+        @test advance!(st, species) === st
+    end
+    st, species = chain()
+    advance!(st, species)
+    saved = saved_state(st, species)
+    # Changing an opening proper velocity preserves the closing solution
+    # but invalidates the reported change in particle momentum.
+    v = st.orbit_phase.interval.velocity[2]
+    v[end] = -v[end]
+    @test_throws "momentum change" implicit_yee_em_diagnostics(st)
+    @test_throws "momentum change" step!(st, species, 0)
+    @test_throws "momentum change" advance!(st, species)
+    v[end] = -v[end]
+    @test isempty(differences(saved_state(st, species), saved))
+    @test advance!(st, species) === st
+end
+
 @testset "Straight orbits on a line solve the midpoint equations" begin
     st, species = line(; nonlinear_rtol = 1e-12)
     check_step(st, species, STEP)
@@ -254,6 +373,8 @@ end
         "counters differ" => report(; backtracks = -1),
         "counters differ" => report(; residual_evaluations = 2),
         "constraint/bound values" => report(; path_error = big(4) // 1),
+        "opening charge scale" => report(; charge_scale = big(1) // 1),
+        "opening charge scale" => report(; charge_scale = big(10)^99 // 1),
         "work identities" => report(; energy_change = big(1) // 1),
         "ordered species count" => s -> merge(s, (; species = s.species[1:1])),
         "original factors" => s -> (s.species[1] = merge(s.species[1], (; m = 9.0)); s),

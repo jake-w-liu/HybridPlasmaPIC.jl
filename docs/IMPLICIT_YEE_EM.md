@@ -463,6 +463,21 @@ prefix, keeping its seeded mean and the transverse seeds. Continuity error is
 the coordinate-rounding contribution plus final-current rounding. Continuity
 and Gauss are gated by `constraint_rtol`/`constraint_atol`.
 
+The report divides both defects by the opening charge scale. This is the
+largest of one, the sum of absolute marker charges `sum(abs(q*w))`, the
+largest absolute nodal charge including the background, and the largest
+sum of absolute electric flux differences around a node. Each difference
+uses the face area perpendicular to its axis. In a cavity only interior
+nodes enter the flux maximum. The normalized limit is
+`constraint_rtol + constraint_atol`.
+
+Initialization and each positive step also check Gauss with the scale
+of the conditioned endpoint, as used by diagnostics and the next step.
+For example, a transverse wave can have large flux differences that
+cancel in the divergence. When its electric amplitude falls, those
+opening differences can hide rounding error in the remaining field.
+Failure of either check leaves the previous state intact.
+
 `CompatibleYeeSolveReport` keeps exact residuals, constraints, path/current
 bounds, counts and four signed work terms that sum to the endpoint energy
 change:
@@ -580,12 +595,27 @@ schemas store the uniform density as exact numerator/denominator strings or
 the nodal profile as little-endian IEEE bytes; the destination must match
 exactly. Restore redeposits charge in scratch with the background and checks
 continuity and Gauss before publishing the recorded fields verbatim.
+
+Periodic single-orbit records omit the opening fields. The scale must
+cover the marker and nodal charges. A larger scale can come only from
+flux differences, bounded on each axis by twice the opening electric
+norm times the face area. In 1D the opening Gauss bound also applies.
+Subcycling and PEC retain the opening fields and allow the exact scale
+to be recomputed.
+
 When every marker has zero charge or zero weight, continuity alone cannot
 rule out a spurious transverse current. Steps, diagnostics and restore also
 require unchanged charge, zero current and zero electrical work in that
 case. A neutral marker may still transfer momentum to a reflecting wall.
-Relativistic restore also checks the kinetic interval and requires the
-matching kinematics. The archive seed records provenance. Raw checkpoints
+
+Restore requires matching kinematics. Steps, diagnostics, saves and
+restores check the relativistic kinetic bounds against the last report.
+With a retained orbit they also check each closing velocity or proper
+velocity against the final solved leg and compare the change in total
+particle momentum with the report. An odd number of contacts reverses
+the normal component. Without a retained orbit, the kinetic bounds
+alone cannot distinguish velocities of equal magnitude. The archive
+seed records provenance. Raw checkpoints
 are written atomically and archives carry the run container checksum.
 
 PEC uses the integrator `:implicit_pec_yee_cloud_midpoint`. Schemas

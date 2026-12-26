@@ -131,6 +131,22 @@ function _pyee_constraints(
         throw(_CompatibleYeeTrialError(:magnetic_gauss_tolerance))
     return values
 end
+
+# The interval report uses the frozen opening scale. The conditioned
+# endpoint must also satisfy Gauss at its own scale before publication.
+function _pyee_final_constraints(st; continuity = true)
+    w = st.work
+    values = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h; continuity)
+    tolerance = sum(_exact_rational, st.constraint_tolerances)
+    defect = values[2] * w.charge_scale
+    # All endpoint scales are at least one.
+    if defect > tolerance
+        scale = _pyee_charge_scale(st, w.endpoint, w.endpoint_species, w.charge1)
+        defect <= tolerance * scale || throw(_CompatibleYeeTrialError(:constraint_tolerance))
+    end
+    return values
+end
+
 function _pyee_check_static_sources(species, opening, closing, current, report)
     _implicit_em_no_mobile_charge(species) || return nothing
     # A neutral marker can exchange momentum with a reflecting wall. Only
@@ -141,10 +157,10 @@ function _pyee_check_static_sources(species, opening, closing, current, report)
     return nothing
 end
 
-function _pyee_ready!(st)
+function _pyee_ready!(st::ImplicitYeeEMPICStepper)
     isequal(st.work.charge0, st.charge_np1) ||
         throw(ArgumentError("compatible Yee cached endpoint charge differs from its sources"))
-    return _pyee_constraints(
+    _, gauss = _pyee_constraints(
         st,
         st.work.old_fields,
         st.J,
@@ -153,6 +169,12 @@ function _pyee_ready!(st)
         zero(st.c);
         continuity = false,
     )
+    bounds = if _pyee_is_relativistic(st)
+        _pyee_relativistic_kinetic_bounds(st, st.owners, st.last_report, st.work.relativity.before)
+    else
+        nothing
+    end
+    return gauss, bounds
 end
 function _pyee_accumulate_kinetic(bounds, gamma, scaled_u2, ::Type{T}) where {T}
     lo = _pyee_reciprocal_gamma(1 + gamma[2], T, RoundDown)
@@ -163,6 +185,7 @@ end
 function _pyee_relativistic_kinetic_bounds(
     st::ImplicitYeeEMPICStepper{T},
     species,
+    report,
     cached = nothing,
 ) where {T}
     Q = _exact_rational
@@ -182,6 +205,9 @@ function _pyee_relativistic_kinetic_bounds(
         count = schedule === nothing ? 1 : schedule[s]
         offset += count * nparticles(ps)
     end
+    report === nothing ||
+        bounds == report.kinetic_after ||
+        throw(ArgumentError("saved proper momenta differ from the compatible Yee kinetic report"))
     return bounds
 end
 
@@ -336,7 +362,7 @@ function _pyee_report(st::ImplicitYeeEMPICStepper{T}, time::T, step::Int) where 
     end
     all(x -> x <= Q(w.tolerance), w.exact_residuals) ||
         throw(_CompatibleYeeTrialError(:exact_final_residual))
-    continuity, gauss = _pyee_constraints(st, w.endpoint, w.current, w.charge0, w.charge1, w.h)
+    continuity, gauss = _pyee_final_constraints(st)
     relativity = if _pyee_is_relativistic(st)
         w.orbits === nothing ? _pyee_relativistic_kinetic_change(w, T) :
         _pyee_orbit_relativistic_kinetic_change(st)
@@ -455,12 +481,7 @@ function implicit_yee_em_diagnostics(st::ImplicitYeeEMPICStepper{T}, species = s
         _pyee_binding(st, species)
         _pyee_boundary(st)
         _pyee_stage!(st, species, zero(T))
-        _, gauss = _pyee_ready!(st)
-        bounds = if _pyee_is_relativistic(st)
-            _pyee_relativistic_kinetic_bounds(st, species, st.work.relativity.before)
-        else
-            nothing
-        end
+        gauss, bounds = _pyee_ready!(st)
         K = bounds === nothing ? _kinetic_energy_rational(species) : (bounds[1] + bounds[2]) / 2
         U = _pyee_field_energy(st.g, st.fields, _exact_rational(st.c)^2)
         result = (
