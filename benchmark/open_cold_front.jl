@@ -77,14 +77,10 @@ function measure(n, transverse)
     nx, ny = size(pe, 1) - 1, size(pe, 2)
     # Weigh the endpoints directly, without using the solver's SBP norm.
     volume(i) = (i == 1 || i == nx + 1 ? 1 // 2 : 1 // 1) * Q(length_y) / (nx * ny)
-    change = sum(
-        volume(i) * (Q(result[i, j]) - Q(pe[i, j])) for i = 1:(nx+1), j = 1:ny
-    )
+    change = sum(volume(i) * (Q(result[i, j]) - Q(pe[i, j])) for i = 1:(nx+1), j = 1:ny)
     @assert change == ledger.delta_energy == ledger.rk_defect
     @assert abs(change) <= 256eps(Float64) * length_y
-    mode = sum(
-        Float64(volume(i)) * result[i, j] * cospi(x[i, j]) for i = 1:(nx+1), j = 1:ny
-    )
+    mode = sum(Float64(volume(i)) * result[i, j] * cospi(x[i, j]) for i = 1:(nx+1), j = 1:ny)
     amplitude = 2 * mode / length_y
     error = abs(amplitude / coefficient(1) - 1)
     pointwise = maximum(abs, result - reference.(x))

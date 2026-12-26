@@ -12,8 +12,7 @@ function repair_inventory(project)
     }
     """
     # Use the declaration from 85d5694f. No adaptive or checkpoint file changes.
-    fixed =
-        "const _SlabGyroInventory = NamedTuple{(:charge, :mass, :ne0),NTuple{3,Rational{BigInt}}}\n"
+    fixed = "const _SlabGyroInventory = NamedTuple{(:charge, :mass, :ne0),NTuple{3,Rational{BigInt}}}\n"
     source = read(path, String)
     count(old, source) == 1 || error("Unexpected gyrokinetic inventory declaration")
     before = digest(path)

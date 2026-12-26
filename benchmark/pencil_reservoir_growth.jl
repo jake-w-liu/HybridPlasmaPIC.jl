@@ -123,7 +123,8 @@ function inventory(sim, k, comm)
                 1 <= i <= n && id == global_particle_id(i) || error("invalid background ID")
             else
                 1 <= i <= total && id == beam_id(i) || error("invalid beam ID")
-                ps.tag[p] == 7 && ps.weight[p] == DT / BATCH || error("wrong beam tag or weight")
+                ps.tag[p] == 7 && ps.weight[p] == DT / BATCH ||
+                    error("wrong beam tag or weight")
                 i > previous && (used += check_birth(ps, p))
                 i += n
             end
