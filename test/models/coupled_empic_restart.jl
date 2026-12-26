@@ -69,12 +69,18 @@ end
     @test_throws "initialize coupled full-time data" step_empic!(es, species, 1 / 4)
     init_empic!(es, species)
     @test isempty(differences(saved_state(es, species), saved_state(line()...)))
-    phase(change, name) = put(change, :coupled_phase, name)
+    phase(change, path...) = put(change, :coupled_phase, path...)
     check_damage(seeds, "must retain an empty zero-time history" => phase(Q(1), :initial_energy))
     check_damage(
         (es, species),
         "step-zero phase is advanced" => phase(Q(1), :time),
         "step-zero source/current inventory" => put(1.0, :fields, :Jx, 1),
+        "step-zero work counters differ" => phase(raise, :costs, :trials),
+        "step-zero work counters differ" => phase(raise, :costs, :force_evals),
+        "step-zero work counters differ" => phase(lower, :costs, :deposits),
+        "step-zero work counters differ" => phase(raise, :costs, :report_cells),
+        "step-zero work counters differ" =>
+            phase(CONTROL.max_fft_calls + 1, :costs, :fft_calls),
     )
 end
 
@@ -128,9 +134,15 @@ end
         "report policy/source differs" => report(:vector, :kind),
         "historical calendar proposal differs" => report(nothing, :event_proposal),
         "report clocks differ" => report(0, :step_after),
+        "report clocks differ" => report(nextfloat(0.0), :public_before),
         "report differs from complete phase" => report(raise, :initial_energy),
         "initial calendar/controller differs" => report(1.0, :initial_next_h),
         "cumulative work counters differ" => report(raise, :cost_after, :trials),
+        "replay cannot reserve report cells" => report(raise, :admission_costs, :report_cells),
+        "first-step work counters differ" =>
+            phase(raise, :costs, :trials) ∘ report(raise, :cost_after, :trials) ∘
+            report(raise, :cost_before, :trials),
+        "first-step work counters differ" => report(lower, :admission_costs, :deposits),
         "exceeded its historical work cap" => counter(2000, :trials),
         "history containers differ" => report(nothing, :decisions),
         "event/cell bound differs" => report(rows -> rows[1:0], :rejections),
@@ -158,10 +170,17 @@ end
         "counters omit actual" => counter(raise, :trials),
         "work aggregate differs" => report(raise, :work_used),
         "work/clock receipt differs" => report(raise, :clock_defect),
+        "work/clock receipt differs" =>
+            phase(raise, :field_defect) ∘ phase(lower, :particle_defect) ∘
+            report(raise, :defects_before, :field) ∘ report(lower, :defects_before, :particle),
         "verification costs differ from replay" =>
             counter(lower, :force_evals) ∘ report(lower, :verification_costs, :force_evals),
     )
     step_empic!(es, species, 1 / 4)
     pending = report(raise, :initial_calendar, :next, 1)
-    check_damage((es, species), "initial pending calendar differs" => pending)
+    check_damage(
+        (es, species),
+        "initial pending calendar differs" => pending,
+        "prior trial counters differ" => report(0, :admission_costs, :trials),
+    )
 end

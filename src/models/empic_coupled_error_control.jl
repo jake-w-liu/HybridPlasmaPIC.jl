@@ -192,6 +192,13 @@ function _ec_costs_check(costs)
         throw(ArgumentError("coupled cost layout differs"))
     return nothing
 end
+# The seed solve and its admission each deposit the entire population once.
+# FFT counts depend on the seed fields, which a checkpoint no longer holds.
+_ec_seed_work(costs, deposits) =
+    iszero(costs.trials) &&
+    iszero(costs.force_evals) &&
+    iszero(costs.report_cells) &&
+    costs.deposits == deposits
 _ec_cost_add(a, b) = NamedTuple{_EC_COST_KEYS}(
     Tuple(Base.checked_add(getproperty(a, k), getproperty(b, k)) for k in _EC_COST_KEYS),
 )
@@ -1485,7 +1492,7 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
         for i in eachindex(es.collection.mobile)
             if es.collection.mobile[i]
                 phase.interval[i] >= 2floatmin(T) &&
-                    phase.last[i] <= phase.time <= phase.next[i] &&
+                    0 <= phase.last[i] < phase.time <= phase.next[i] &&
                     phase.next[i] - phase.last[i] == _exact_rational(phase.interval[i]) ||
                     throw(ArgumentError("coupled nominal deadline history differs"))
             else
@@ -1571,7 +1578,12 @@ function _ec_validate_phase(
         end
     end
     verification = _ec_cost_sub(_ec_costs(meter), before)
-    if phase.report !== nothing && !recording_verification
+    if initialized && phase.report === nothing && !recording_verification
+        limit = phase.admission_control.max_fft_calls
+        _ec_seed_work(phase.costs, Base.checked_mul(2, verification.deposits)) &&
+            verification.fft_calls <= phase.costs.fft_calls <= limit ||
+            throw(ArgumentError("coupled step-zero work counters differ"))
+    elseif phase.report !== nothing && !recording_verification
         phase.report.verification_costs == _ec_cost_sub(verification, extra_replay) ||
             throw(ArgumentError("coupled saved verification costs differ from replay"))
     end
@@ -1705,7 +1717,8 @@ function _empic_coupled_init!(
             _empic_event_fields(stage),
             true,
             (zero(T), 0, zero(T), zero(T)),
-            meter,
+            meter;
+            recording_verification = true,
         )
         phase = _EMPICCoupledPhase{T}(
             phase.time,
@@ -2434,7 +2447,9 @@ function _ec_report_check(
         ) &&
         0 <= r.start < r.finish &&
         r.finish - r.start == _exact_rational(r.requested) &&
-        0 <= r.elapsed_before < r.elapsed_after ||
+        0 <= r.elapsed_before < r.elapsed_after &&
+        iszero(r.step_before) == iszero(r.start) == iszero(r.public_before) ==
+        iszero(r.elapsed_before) ||
         throw(ArgumentError("coupled report clocks differ"))
     time, step, full, fast = clock
     isequal((r.public_after, r.step_after, r.requested), (time, step, full)) &&
@@ -2456,6 +2471,20 @@ function _ec_report_check(
     end
     r.cost_after == phase.costs == _ec_cost_add(r.cost_before, r.costs) ||
         throw(ArgumentError("coupled cumulative work counters differ"))
+    # Admission reads the previous report. Only the new report reserves cells.
+    iszero(r.admission_costs.report_cells) && iszero(r.verification_costs.report_cells) ||
+        throw(ArgumentError("coupled replay cannot reserve report cells"))
+    if r.step_before == 0
+        count = _ec_count_particles(species)
+        _ec_seed_work(r.cost_before, Base.checked_mul(2, count)) &&
+            _ec_seed_work(r.admission_costs, count) &&
+            r.admission_costs.fft_calls <= r.cost_before.fft_calls ||
+            throw(ArgumentError("coupled first-step work counters differ"))
+    else
+        # Every earlier positive call produced at least one accepted trial.
+        0 < r.admission_costs.trials <= r.cost_before.trials ||
+            throw(ArgumentError("coupled prior trial counters differ"))
+    end
     for name in _EC_COST_KEYS
         getproperty(r.costs, name) <= getproperty(r.control, Symbol("max_", name)) ||
             throw(ArgumentError("coupled operation exceeded its historical work cap"))
@@ -2498,7 +2527,7 @@ function _ec_report_check(
                 throw(ArgumentError("coupled initial inactive calendar differs"))
         else
             H[i] >= 2floatmin(T) &&
-                a[i] <= r.start <= b[i] &&
+                0 <= a[i] < r.start <= b[i] &&
                 b[i] - a[i] == _exact_rational(H[i]) ||
                 throw(ArgumentError("coupled initial pending calendar differs"))
         end
@@ -2824,6 +2853,7 @@ function _ec_report_check(
     r.defects_before isa NamedTuple &&
         keys(r.defects_before) == (:field, :particle, :coupling) &&
         all(_ec_q, values(r.defects_before)) &&
+        (r.step_before > 0 || all(iszero, values(r.defects_before))) &&
         r.field_before + r.kinetic_before - r.initial_energy + prior_loss ==
         sum(values(r.defects_before)) &&
         r.total_defect == r.field_defect + r.particle_defect + r.coupling_defect &&
