@@ -155,6 +155,39 @@ end
 
 last_step(st) = electromagnetic_diagnostics(st).last_ngp_macro
 
+@testset "An early crossing can preserve the next trial horizon" begin
+    ordinary = control()
+    recovery = (; ordinary..., event_growth = :recover_horizon_v1)
+    # Two co-moving opposite charges cancel exactly. The first crossing
+    # cuts the half-unit proposal down to 1/16 without a smooth defect.
+    function flight(settings)
+        ps = [particles([7 / 16], [1.0]; q) for q in (1, -1)]
+        st = init!(stepper(ps; error_control = settings))
+        step!(st, 9 / 16)
+        return st, last_step(st)
+    end
+    a, baseline = flight(ordinary)
+    b, recovered = flight(recovery)
+    @test [r.duration for r in baseline.accepted] == [1 / 16, 1 / 8, 1 / 4, 1 / 8]
+    @test [r.duration for r in recovered.accepted] == [1 / 16, 1 / 2]
+    @test length(first(recovered.accepted).crossings) == 2
+    @test isempty(recovered.rejected)
+    @test baseline.source_finish == recovered.source_finish == 9 // 16
+    @test [p.x for p in a.species] == [p.x for p in b.species] == [([1.0],), ([1.0],)]
+    @test iszero(charge_conservation_residual(b))
+
+    # Quadratic extrapolation hits one exactly at 1/64. Even a smaller
+    # than grid-precision excess must keep the ordinary doubling rule.
+    limit = Q(1 // 64)
+    proposal(norm, jump) =
+        H._empic1d_ngp_recommend((; dt = 1 / 16, norm), jump, 1 / 2, recovery)
+    jump = first(recovered.accepted).jump
+    @test proposal(limit, jump) == 1 / 2
+    @test proposal(limit + Q(eps()^2), jump) == 1 / 8
+    @test proposal(limit, nothing) == 1 / 8
+    @test_throws ArgumentError flight((; ordinary..., event_growth = true))
+end
+
 @testset "An interval is repeated with half its length if it fails" begin
     # The pair reaches the cuts at t = 1/2. The charge at the nodes is then (-2, 1, 0, 1) and
     # the field 2/pi slows both particles. Its Euler and Heun positions differ by h^2/pi.

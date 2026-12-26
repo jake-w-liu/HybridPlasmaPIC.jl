@@ -221,6 +221,7 @@ _ec_extended_range(control) =
 _ec_population_tolerances(control) =
     any(value -> value isa Tuple, (control.atol.x, control.atol.v, control.rtol.x, control.rtol.v))
 _ec_iterated_maxwell(control) = control.pair === :projected_euler_heun_icn_v1
+_ec_recover_horizon(control) = get(control, :event_growth, nothing) === :recover_horizon_v1
 
 function _ec_checkpoint_version(control)
     cubic = control.domain === :pcs_continuous_v1
@@ -307,7 +308,10 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
         _ec_continuous_domain(domain) &&
         _ec_extended_range(proposal)
-    (keys(proposal) == _EC_CONTROL_KEYS || extended) ||
+    recover = domain === :ngp_planar_one_sided_v1 &&
+        keys(proposal) == (_EC_CONTROL_KEYS..., :event_growth) &&
+        _ec_recover_horizon(proposal)
+    (keys(proposal) == _EC_CONTROL_KEYS || extended || recover) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     (proposal.pair === :projected_euler_heun_v1 ||
      (_ec_continuous_domain(domain) && _ec_iterated_maxwell(proposal))) &&
@@ -342,6 +346,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         ),
         limits,
     )
+    recover && return merge(control, (event_growth = proposal.event_growth,))
     extended || return control
     return merge(control, (extended_spectral_range = proposal.extended_spectral_range,))
 end

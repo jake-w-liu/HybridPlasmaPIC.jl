@@ -82,6 +82,8 @@ end
 # The table in docs/EMPIC_COUPLED_ERROR_CONTROL.md lists the number and the policy of each
 # schema. In two of the runs all intervals have the same length.
 const EQUAL = (; error_control = control(; h_min = 1 / 2))
+const RECOVERY = (; control()..., event_growth = :recover_horizon_v1)
+const FIXED_RECOVERY = (; EQUAL.error_control..., event_growth = :recover_horizon_v1)
 const SCHEMAS = (
     (1, "", () -> pair(; EQUAL...), st -> step!(st, 1 / 2), PLAIN),
     (2, "_nominal", () -> init!(calendar()), st -> step!(st, 1 / 2), []),
@@ -90,6 +92,22 @@ const SCHEMAS = (
         4,
         "_sampled_nominal",
         () -> init!(calendar(; adaptive_nominal_quantum = 1 / 2, EQUAL...)),
+        st -> step!(st, 1 / 2),
+        SAMPLED,
+    ),
+    (5, "", () -> pair(; error_control = FIXED_RECOVERY), st -> step!(st, 1 / 2), []),
+    (
+        6,
+        "_nominal",
+        () -> init!(calendar(; error_control = RECOVERY)),
+        st -> step!(st, 1 / 2),
+        [],
+    ),
+    (7, "_retimed", () -> init!(calendar(; error_control = RECOVERY)), retime!, RETIMED),
+    (
+        8,
+        "_sampled_nominal",
+        () -> init!(calendar(; adaptive_nominal_quantum = 1 / 2, error_control = FIXED_RECOVERY)),
         st -> step!(st, 1 / 2),
         SAMPLED,
     ),
@@ -106,6 +124,11 @@ const SCHEMAS = (
     end
 
     st = pair()
+    other = pair(; error_control = RECOVERY)
+    @test_throws "schema, grid or configuration differs" restore(
+        st,
+        H._checkpoint_state(other, other.species),
+    )
     in_directory() do directory
         # A file also brings back what a run does not change.
         path, saved = joinpath(directory, "seed"), saved_state(st)
@@ -194,7 +217,7 @@ end
             act(st -> set_empic1d_schedule!(st; event_budget = 4)),
         "requires represented pending intervals and sample" => after(
             st -> st.state = put(1.0, :current, :clock, :next_h)(st.state);
-            model = last(SCHEMAS)[3],
+            model = SCHEMAS[4][3],
         ),
         "below the minimum shared interval" =>
             () -> set_empic1d_schedule!(init!(calendar()); species_dt = [1 / 256, 1 / 256]),

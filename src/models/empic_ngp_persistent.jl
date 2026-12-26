@@ -9,16 +9,18 @@ const _PLANAR_NGP_WORK_KEYS = (
 )
 
 function _planar_ngp_schema(settings, state)
+    # Preserve the original four calendar layouts for the ordinary doubling rule.
+    offset = _ec_recover_horizon(settings.control) ? 4 : 0
     if haskey(settings, :adaptive_nominal_quantum)
-        return 4, :full_time_one_sided_ngp_sampled_nominal
+        return offset + 4, :full_time_one_sided_ngp_sampled_nominal
     end
     if haskey(settings, :nominal)
         if haskey(state, :retiming)
-            return 3, :full_time_one_sided_ngp_retimed
+            return offset + 3, :full_time_one_sided_ngp_retimed
         end
-        return 2, :full_time_one_sided_ngp_nominal
+        return offset + 2, :full_time_one_sided_ngp_nominal
     end
-    return 1, :full_time_one_sided_ngp
+    return offset + 1, :full_time_one_sided_ngp
 end
 
 _planar_ngp_nominal_minimum(settings) =

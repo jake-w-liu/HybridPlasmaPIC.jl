@@ -82,6 +82,19 @@ function _empic1d_ngp_macro_record!(changed::Set{Tuple{Int,Int,UInt64}}, result,
     return nothing
 end
 
+# An owner change can cut an otherwise admissible horizon to an arbitrarily
+# short flight. Only reuse that horizon if the measured Euler/Heun defect,
+# extrapolated quadratically, fits the error budget. The next chart still
+# has to pass a new trial. Form the comparison without floating division.
+function _empic1d_ngp_recommend(smooth, jump, horizon, control)
+    hint = _ec_recommend(smooth.dt, smooth.norm, control)
+    if _ec_recover_horizon(control) && jump !== nothing && horizon > hint
+        smooth.norm * _exact_rational(horizon)^2 <= _exact_rational(smooth.dt)^2 &&
+            return horizon
+    end
+    return hint
+end
+
 function _empic1d_ngp_macro_work(accepted)
     first_work, last_work = first(accepted).result.work, last(accepted).result.work
     for (a, b) in zip(accepted, Iterators.drop(accepted, 1))
@@ -354,7 +367,7 @@ function empic1d_ngp_macro(
         origin = result.phase
         smooth = result.smooth
         if smooth !== nothing
-            hint = _ec_recommend(smooth.dt, smooth.norm, control)
+            hint = _empic1d_ngp_recommend(smooth, result.jump, h, control)
         end
         if origin.source_time < finish
             gap = _empic1d_ngp_nominal_gap!(

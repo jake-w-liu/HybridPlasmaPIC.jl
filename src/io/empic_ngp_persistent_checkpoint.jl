@@ -134,7 +134,10 @@ function _validate_checkpoint_state(s, st::PlanarNGPEMPICStepper{T}) where {T}
         s.spectral_signature == _ec_spectral_signature(g) &&
         _ec_identical(s.configuration, settings) ||
         throw(ArgumentError("persistent NGP checkpoint schema, grid or configuration differs"))
-    has_retiming = version == 3 || version == 4
+    has_retiming = policy in (
+        :full_time_one_sided_ngp_retimed,
+        :full_time_one_sided_ngp_sampled_nominal,
+    )
     state_keys =
         has_retiming ? (:current, :previous, :report, :retiming) : (:current, :previous, :report)
     keys(state) == state_keys ||

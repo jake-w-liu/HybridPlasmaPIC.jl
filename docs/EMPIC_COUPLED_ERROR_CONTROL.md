@@ -434,6 +434,25 @@ horizon and costs; the final `phase` holds `species`, `owners`, `fields`,
 `charge`, `time`, `source_time`, `elapsed` and `next_h`. Work budgets cover
 all attempts.
 
+### Recover a trial horizon after an early jump
+
+By default a small embedded defect allows at most twice the duration
+of the smooth flight. A crossing very close to the start can therefore
+shorten many later flights. For planar NGP only, append
+`event_growth=:recover_horizon_v1` to the control tuple to let the next
+trial recover the horizon that was cut short. For example, two opposite
+charges moving together without fields can cross after 1/16 of a time
+unit. A proposed interval of 1/2 then resumes at 1/2 after the jump,
+instead of growing through 1/8 and 1/4.
+
+For a nonzero flight of length `d` ending at a jump, let `H` be the
+represented trial horizon and `e` the embedded norm. The new rule uses
+`H` only when it exceeds the usual recommendation and `e H² ≤ d²`.
+This quadratic extrapolation proposes a trial on the new owner chart.
+It cannot admit the trial. All deadlines, localizations, error checks,
+retries and work limits still apply. A zero-time jump leaves the
+recommendation unchanged.
+
 ## Persistent synchronous planar NGP
 
 `PlanarNGPEMPICStepper(grid, species; error_control, mobile, background_charge,
@@ -478,11 +497,15 @@ Checkpoint and archive (`save_checkpoint`/`load_checkpoint!`,
 | 3 | `:full_time_one_sided_ngp_retimed` | cadence changed by `set_empic1d_schedule!` |
 | 4 | `:full_time_one_sided_ngp_sampled_nominal` | `adaptive_nominal_quantum` set |
 
+With horizon recovery, add four to the schema number. Schemas 5–8
+keep the four calendar policies above and require matching event growth
+at restore.
+
 The destination needs matching counts, charge/mass, configuration and
 grid/operator bits; stale array values are overwritten. The format stores the
 current and previous boundary, exact clocks, owners, ledgers and the last
 macro transcript. The loader replays the last macro and checks it before
-changing the destination. For schemas 2 and 3 the destination must be built
+changing the destination. For schemas 2, 3, 6 and 7 the destination must be built
 with the original constructor cadence and budget.
 
 ### Observe complete macro continuity
