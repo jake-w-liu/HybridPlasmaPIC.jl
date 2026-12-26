@@ -547,6 +547,8 @@ as well as the current one. It checks the saved tolerances, iteration
 limits, report and sources before publishing the completed interval.
 The next solve uses the current adaptive GMRES target, so its iterations
 and rounding can differ from an old run. The next checkpoint uses schema 2.
+The [migration check](CHECKPOINT_MIGRATIONS.md#serial-files-from-earlier-writers)
+compares the continued state with the uniform midpoint solution.
 
 An explicit cloud tuple adds 16 to the corresponding 2D or 3D schema. Restore
 requires the same tuple of original half-width types and values in axis order.

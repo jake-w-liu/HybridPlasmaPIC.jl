@@ -171,6 +171,8 @@ destinations with zero η and ηH. The legacy configuration must match
 exactly after omitting those two coefficients. A variable destination
 can also resume a matching fixed checkpoint by replaying its saved fixed
 clock. Loading a variable checkpoint requires a variable destination.
+The [migration check](CHECKPOINT_MIGRATIONS.md#device-records-and-rank-changes)
+uses reconstructed fixed records in both formats and halves the next interval.
 
 ## Tests and status
 

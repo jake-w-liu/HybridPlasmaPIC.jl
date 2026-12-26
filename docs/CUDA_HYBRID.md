@@ -210,6 +210,8 @@ Ideal isothermal restore also accepts fixed-interval schemas 1 (CIC)
 and 2 (TSC). These payloads lack `interval_policy`. They require
 `last_dt == dt` after a completed step and a clock that replays as repeated
 Float64 additions of `dt` from zero.
+The [device migration check](CHECKPOINT_MIGRATIONS.md#device-records-and-rank-changes)
+uses reconstructed fixed records in both formats and halves the next interval.
 The archive uses the standard checksum container. `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
