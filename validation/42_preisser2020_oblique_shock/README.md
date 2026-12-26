@@ -117,11 +117,11 @@ This part of [P26](../../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) also depen
 | --- | --- | --- |
 | G1 model | pending | The [setup](#setup) identifies the differences in normalization, box, particle loading and output times. |
 | G2 architecture | pass | Both cases use the same [campaign](campaign.jl), [data reader](published.jl) and [serial solver](shock.jl). |
-| G3 discriminators | pending | [Synthetic tests](../test/preisser_shock.jl) cover a moving front, reversed or zero scales, profile endpoints and the separate late density sample. The latest changes need a hosted run. |
+| G3 discriminators | scoped | [Synthetic tests](../test/preisser_shock.jl) passed for a moving front, reversed or zero scales, profile endpoints and the separate late density sample. |
 | G4 independent result | fail | The published field peaks and profiles, proton profiles and the [mesh check](../46_oblique_shock_mesh/README.md#results) fail. Seed and marker uncertainty still need measurement. |
-| G5 failure | pending | The full comparison exited with code 1 and retained all six failures. Tests now cover repeated times within a moving history, off-grid output times and missing species. |
+| G5 failure | scoped | The full comparison exited with code 1 and retained all six failures. Tests rejected repeated times within a moving history, off-grid output times and missing species. |
 | G6 persistence | pending | The [model restart checks](../../docs/OPEN_HALL_HYBRID.md#package-gates) cover continuation. No restart of the published workload has been demonstrated. |
-| G7 compiler and CI | pending | [Validation tools](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875418596/job/160382120813) passed 4,241 checks at `c0d6efd8`, before the latest changes. |
+| G7 compiler and CI | pending | [Validation tools](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51897809679/job/160453973558) passed 4,383 checks at `2049fcb9`, including separate provenance for published and internal rows. |
 | G8 backends | N/A | Each simulation advances on one CPU thread. The ensemble runs independent simulations concurrently. |
 | G9 resources and audit | pending | Case 42 took 9,172 s on repeat. The first complete case 46 took 19,161 s. The cost of a matched replay is unknown. |
 | G10 documentation | pending | The setup and discrepancies are recorded. The pinned data here contain no complete set of velocity and pressure profiles. |

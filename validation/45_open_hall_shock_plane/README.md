@@ -22,7 +22,7 @@ steps and 64 markers per cell, which is twice as many in each area.
 
 The profiles are means over y, rotated about x so that the field points along z in the comparison
 frame. Its transverse electric field is then `−E_z` in the original coordinates. The front, the
-times, the jump conditions, the differences between runs and the created energy are those of
+times, the jump conditions, the differences between runs and the energy residual are those of
 [case 41](../41_open_hall_shock/README.md#what-is-compared), including the additional 5% check of
 the full Faraday flux.
 
@@ -32,7 +32,7 @@ The limits were fixed before the first run.
 | --- | ---: |
 | Speed of the front, compression, overshoot | 5% |
 | Fluxes of mass, magnetic field and momentum | 5% |
-| Created energy relative to the kinetic energy that entered | 2% |
+| Magnitude of the mean energy residual relative to net incoming kinetic energy | 2% |
 | Profiles of `n`, `B_z`, `u_x`, `u_y`, `p_e` | 5% |
 | Profiles of `P_xx`, `P_yy`, `P_zz` | 10% |
 
