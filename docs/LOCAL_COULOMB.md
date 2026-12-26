@@ -142,6 +142,14 @@ diffuses on a sphere, and the mean of the Legendre polynomial `P_l(cos θ)` is
 | `:takizuka_abe` (default) | `tan(θ/2)` is normal with variance `s`; for `s > 1` every direction is equally likely | `1 - 2s + 6s² - …`, while diffusion gives `1 - 2s + 2s² - …` |
 | `:exact_mean` | `cos²(θ/2) = U^t` with `t = tanh(s)` and `U` uniform between 0 and 1 | `exp(-2s)` for every `s` |
 
+In the separate prescribed-rate method `collide_coulomb!(ps, gcoeff, dt)`,
+the default law compares the product of the rate, duration, pair maximum
+weight and population size with the cube of the represented speed times
+the total weight. The odd triangle halves the rate. [Exact decisions
+near one](../benchmark/measurements/coulomb_threshold_2026_12_27/README.md) use the original weights.
+A corrected decision can change the first angle and subsequent random
+draws. The grid-local channel has its own rate calculation.
+
 The second law follows from the wish to have a density that is a power of
 `1 + cos θ`. Its means are products,
 

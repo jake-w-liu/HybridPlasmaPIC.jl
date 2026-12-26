@@ -90,7 +90,7 @@ end
 # All inputs are finite positive rate factors from validated public inputs.
 # Their binary fractions stay near unity while integer exponents retain a rate
 # that would overflow or underflow if multiplied before taking its square root.
-function _coulomb_scaled_variance(rate_factors, wmax::T, wbar, speed::T) where {T}
+function _coulomb_scaled_variance(rate_factors::Tuple, wmax::T, wbar, speed::T) where {T}
     numerator, power = frexp(wmax)
     for factor in rate_factors
         fraction, exponent = frexp(factor)
@@ -110,29 +110,82 @@ function _coulomb_scaled_tangent(ratio::T, power::Int, draw::T) where {T}
     return sqrt(ratio) * fraction, fld(power, 2) + draw_power
 end
 
-# Resolve the model's sharp variance-one boundary from the original finite
-# factors. Only their bounded binary fractions become rationals; large input
-# exponents cancel as integers instead of creating huge powers of two.
-@noinline function _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed)
-    fraction, exponent = frexp(wmax)
-    numerator = _exact_rational(fraction)
-    power = BigInt(exponent)
-    for factor in rate_factors
-        fraction, exponent = frexp(factor)
-        numerator *= _exact_rational(fraction)
-        power += exponent
+# The coefficient supplied to collide_coulomb! uses a population mean.
+# Keep the original factors until the angle law is known. The exact sum is
+# shared by every close call in the permutation, including the odd triangle.
+const _CoulombWeightTerms = Vector{Tuple{BigInt,Int}}
+struct _CoulombPrescribedRate{F,T,W}
+    factors::F
+    pair::T
+    scale::T
+    weights::W
+end
+
+@inline function _coulomb_scaled_variance(rate::_CoulombPrescribedRate, wmax, wbar, speed)
+    # A subnormal normalized weight may have lost almost all of its bits.
+    # Scale the two original fractions before the final division instead.
+    pair, p = frexp(rate.pair)
+    scale, s = frexp(rate.scale)
+    r, e = _coulomb_scaled_variance(rate.factors, pair, scale * wbar, speed)
+    return r, e + p - s
+end
+
+function _coulomb_weight_terms(w)
+    total = _DyadicSum()
+    for x in w
+        a, e = _dyadic_parts(x)
+        _dyadic_add!(total, BigInt(a), e)
     end
-    average, average_power = frexp(wbar)
-    velocity, velocity_power = frexp(speed)
-    denominator = _exact_rational(average) * _exact_rational(velocity)^3
-    power -= BigInt(average_power) + 3BigInt(velocity_power)
-    # Each positive fraction lies in [1/2,1). Thus the ratio lies strictly
-    # between 2^(-N-1) and 16, bounding any required final binary shift.
-    power > length(rate_factors) + 1 && return true
-    power < -4 && return false
-    p = Int(power)
-    return p >= 0 ? numerator * (BigInt(1) << p) > denominator :
-           numerator > denominator * (BigInt(1) << -p)
+    return [(total.integer, total.power)]
+end
+
+function _coulomb_weight_terms(w::AbstractVector{BigFloat})
+    # MPFR exponents can be millions of bits apart. Keep the terms separate
+    # in descending magnitude so a comparison need only align nearby bits.
+    terms = _CoulombWeightTerms()
+    for x in sort(w; rev = true)
+        iszero(x) && continue
+        a, e, _ = Base.decompose(x)
+        push!(terms, (a, e))
+    end
+    return terms
+end
+
+# Compare N * max(wᵢ,wⱼ) * ∏factors > speed³ * ∑w. The speed is the
+# represented norm (or floor) from the mover. Equality takes the Gaussian.
+@noinline function _coulomb_above_one(factors, pair, count, speed, terms)
+    a, e, _ = Base.decompose(pair)
+    lhs, power = BigInt(a) * count, Int128(e)
+    for f in factors
+        m, k, _ = Base.decompose(f)
+        lhs *= m
+        power += k
+    end
+    v, k, _ = Base.decompose(speed)
+    cube = BigInt(v)^3
+    for (i, (b, j)) in enumerate(terms)
+        rhs, q = cube * b, 3Int128(k) + j
+        _compare_scaled(lhs, power, rhs, q) > 0 || return false
+        i == length(terms) && return true
+        # The remaining terms are in this binade or smaller. Bound their
+        # combined size before subtracting, to avoid a shift across a gap.
+        top = ndigits(rhs; base = 2) + q
+        limit = top + ndigits(length(terms) - i + 1; base = 2)
+        ndigits(lhs; base = 2) + power > limit && return true
+        common = min(power, q)
+        lhs = (lhs << Int(power - common)) - (rhs << Int(q - common))
+        power = common
+    end
+    return true
+end
+
+@inline function _coulomb_large_angle_exact(rate::_CoulombPrescribedRate, wmax, wbar, speed, cache)
+    total = cache[]
+    if isnothing(total)
+        total = _coulomb_weight_terms(rate.weights)
+        cache[] = total
+    end
+    return _coulomb_above_one(rate.factors, rate.pair, length(rate.weights), speed, total)
 end
 
 # Both laws turn the relative velocity by an angle θ with the variance ⟨δ²⟩ of tan(θ/2) for short
@@ -161,6 +214,7 @@ end
     rng,
     rate_factors,
     exact_mean::Bool,
+    weight_total = nothing,
 ) where {T}
     # Takizuka-Abe ⟨δ²⟩, weight-corrected: × max(wᵢ,wⱼ)/w̄ (Higginson 2020 eq. 31).
     # The ordinary-range path avoids transcendental work in this hot loop.
@@ -172,6 +226,7 @@ end
     speed2 = speed * speed
     denominator = speed2 * speed
     use_fast =
+        wmax >= floatmin(T) &&
         isfinite(weight_ratio) &&
         weight_ratio >= floatmin(T) &&
         isfinite(numerator) &&
@@ -191,11 +246,12 @@ end
     # Sixteen eps covers their forward error for the supported hardware floats
     # and ordinary BigFloat precision. Coarser BigFloat always takes the exact
     # comparison, where a relative forward-error bound would be too wide.
-    large_angle =
-        !exact_mean && (
-            (eps(T) >= one(T) / 16 || abs(var - one(T)) <= 16eps(T)) ?
-            _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed) : var > one(T)
-        )
+    large_angle = !exact_mean && var > one(T)
+    if !exact_mean && (eps(T) >= one(T) / 16 || abs(var - one(T)) <= 16eps(T))
+        large_angle =
+            isnothing(weight_total) ? _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed) :
+            _coulomb_large_angle_exact(rate_factors, wmax, wbar, speed, weight_total)
+    end
     # Isotropic sampling does not use the tangent; reuse a scalar for that field.
     tangent, tangent_power, complete = gx, 0, false
     if large_angle                           # large-angle regime → isotropic scatter

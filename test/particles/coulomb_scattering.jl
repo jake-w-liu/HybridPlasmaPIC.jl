@@ -115,6 +115,61 @@ end
     end
 end
 
+@testset "Angle selection uses the original population weights, $T" for T in (Float32, Float64)
+    beam(weights) =
+        particles(T, [[0, 0, Int(i == 1)] for i in eachindex(weights)]; weight = weights)
+    # Dividing the pair weight and the mean separately by five can
+    # round the boundary to the isotropic side. Include the half-rate
+    # odd triangle, and populations whose unscaled total overflows.
+    for (w, edge) in (([1, 1, 5, 5], T(3)), ([1, 1, 7], T(6)))
+        for scale in (one(T), ldexp(one(T), exponent(floatmax(T)) - 2))
+            weights = scale .* w
+            for rate in (prevfloat(edge), edge, nextfloat(edge))
+                ps = beam(weights)
+                rng = Draws(:normal => 0.5, :uniform => 0.0)
+                collide_coulomb!(ps, rate, one(T); rng)
+                @test first(rng.record[1]) == (rate <= edge ? :normal : :uniform)
+                if rate == edge && iseven(length(w))
+                    @test ps.v[3][1] ≈ T(0.8) rtol = 2eps(T)
+                end
+            end
+        end
+    end
+    rng = Xoshiro(2)
+    control = copy(rng)
+    @test sort(randperm(control, 4)[1:2]) == [1, 2]
+    ps = beam([1, 1, 5, 5])
+    collide_coulomb!(ps, T(3), one(T); rng)
+    @test ps.v[3][1] ≈ inv(1 + randn(control, T)^2) rtol = 4eps(T)
+
+    # The normalized nonzero pair rounds from 4/3 to one subnormal
+    # quantum. Supply the compensating power of two in two factors.
+    tiny = nextfloat(zero(T))
+    k = -exponent(tiny) - 1
+    for (factor, law) in ((T(3 / 8), :normal), (T(7 / 8), :uniform))
+        rng = Draws(:normal => 0.5, :uniform => 0.0)
+        ps = beam(T[2tiny, 2tiny, 1.5, 1.5])
+        a = ldexp(one(T), k ÷ 2)
+        b = ldexp(factor, k - k ÷ 2)
+        @test compare(ps, a, b, rng) <= 32
+        @test first(rng.record[1]) == law
+    end
+    # Rounding the other way would turn a variance of about 3/4 into 5/4.
+    ps = beam(T[3tiny, 3tiny, 5, 5])
+    rng = Draws(:normal => 0.5, :uniform => 0.0)
+    a = ldexp(T(1.25), exponent(floatmax(T)))
+    b = ldexp(one(T), -exponent(tiny) - exponent(floatmax(T)) - 1)
+    @test compare(ps, a, b, rng) <= 32
+    @test first(rng.record[1]) == :normal
+end
+
+@testset "Exact population comparison skips large empty exponent ranges" begin
+    tiny = ldexp(BigFloat(1), -10^7)
+    terms = H._coulomb_weight_terms(BigFloat[tiny, 1, 1, 0])
+    @test !H._coulomb_above_one((big"0.5",), BigFloat(1), 4, BigFloat(1), terms)
+    @test H._coulomb_above_one((nextfloat(big"0.5"),), BigFloat(1), 4, BigFloat(1), terms)
+end
+
 @testset "Unequal weights accept with the ratio of the weights" begin
     for (light, heavy) in ((0.24, 0.26), (0.26, 0.24))
         ps = particles(Float64, [0, 0, 1], [0, 0, -1]; weight = [4, 1])

@@ -401,6 +401,7 @@ end
     rng,
     rate_factors,
     exact_mean::Bool,
+    weight_total,
 ) where {T}
     @inbounds begin
         wi = w[i] / weight_scale
@@ -429,8 +430,9 @@ end
             uf,
             twoπ,
             rng,
-            rate_factors,
+            _CoulombPrescribedRate(rate_factors, max(w[i], w[j]), weight_scale, w),
             exact_mean,
+            weight_total,
         )
         # Rejection step: the max-weight partner is probabilistically skipped (equal
         # weights short-circuit — no draw, both always accept).
@@ -521,7 +523,7 @@ function _coulomb_normalized_mean(w, weight_scale::T) where {T}
     total, correction = zero(A), zero(A)
     @inbounds for p in eachindex(w)
         normalized = _coulomb_normalized_weight(w[p], weight_scale, p)
-        value = A(normalized)
+        value = T !== A && issubnormal(normalized) ? A(w[p]) / A(weight_scale) : A(normalized)
         updated = total + value
         correction +=
             abs(total) >= abs(value) ? (total - updated) + value : (value - updated) + total
@@ -589,7 +591,10 @@ kicks. Original finite rate factors and a binary-scaled tangent preserve finite
 updates when intermediate products or variances leave the floating-point range.
 Cancellation-sensitive updates complete the same sampled expression with wider,
 compensated or exact arithmetic. Native sampled angles and geometric quantities
-still carry their own rounding error.
+still carry their own rounding error. At the isotropic threshold the sampler
+compares the original coefficient, interval, maximum pair weight and population
+sum using the represented relative speed or floor. Exact equality stays Gaussian.
+The odd triangle includes its factor of one half in the comparison.
 
 For **unequal macro-particle weights** the update is applied via the corrected rejection
 scheme (Higginson, Holod & Link, JCP 413 (2020) 109450, fixing Nanbu & Yonemura 1998 /
@@ -660,6 +665,7 @@ function collide_coulomb!(
     # physical plasma into different macro-weights at fixed gcoeff, and reduces exactly
     # to plain Takizuka-Abe for uniform weights (factor ≡ 1).
     wbar = _coulomb_normalized_mean(w, weight_scale)
+    weight_total = Ref{Union{Nothing,_CoulombWeightTerms}}(nothing)
 
     vnew = _collision_velocity_work(ps, work, "collide_coulomb!")
     vx, vy, vz = vnew
@@ -689,6 +695,7 @@ function collide_coulomb!(
             rng,
             (gc, dtT, T(0.5)),
             exact_mean,
+            weight_total,
         )
         _coulomb_pair_scatter!(
             vx,
@@ -705,6 +712,7 @@ function collide_coulomb!(
             rng,
             (gc, dtT, T(0.5)),
             exact_mean,
+            weight_total,
         )
         _coulomb_pair_scatter!(
             vx,
@@ -721,6 +729,7 @@ function collide_coulomb!(
             rng,
             (gc, dtT, T(0.5)),
             exact_mean,
+            weight_total,
         )
         base = 3
     end
@@ -741,6 +750,7 @@ function collide_coulomb!(
             rng,
             (gc, dtT),
             exact_mean,
+            weight_total,
         )
     end
     for c = 1:3

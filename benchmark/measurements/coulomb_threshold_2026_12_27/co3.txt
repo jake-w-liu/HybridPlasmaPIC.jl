@@ -1,0 +1,54 @@
+[testset] depth=2 seconds=2.4 compile=2.4 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.2 compile=1.2 name=Relaxation keeps the momentum and the energy, Float64
+[testset] depth=2 seconds=1.7 compile=1.7 name=An electron pays for each new pair, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=An electron pays for each new pair, Float64
+[testset] depth=2 seconds=3.1 compile=3.1 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.4 compile=2.4 name=Refused ionization changes nothing
+[testset] depth=1 seconds=17.1 compile=16.8 name=particles/collisions.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=Philox refines the heavy marker's zero draw
+[testset] depth=2 seconds=2.3 compile=2.3 name=Every pair of a cell turns by the physical law, Float32
+[testset] depth=2 seconds=2.3 compile=2.3 name=Every pair of a cell turns by the physical law, Float64
+[testset] depth=2 seconds=1.2 compile=1.2 name=Long collisions reach one Maxwellian temperature
+[testset] depth=2 seconds=6.3 compile=6.2 name=Refused collisions change nothing
+[testset] depth=1 seconds=16.4 compile=16.0 name=particles/coulomb_local.jl
+[testset] depth=2 seconds=3.4 compile=3.2 name=Every pair turns by the published law, Float32
+[testset] depth=2 seconds=3.1 compile=3.0 name=Every pair turns by the published law, Float64
+[testset] depth=2 seconds=1.8 compile=1.8 name=Numbers far apart keep the angle, Float32
+[testset] depth=2 seconds=1.2 compile=0.9 name=The mean angle is that of diffusion on a sphere
+[testset] depth=2 seconds=2.3 compile=2.3 name=The mean weight keeps the share of many light particles
+[testset] depth=2 seconds=6.4 compile=6.4 name=Refused collisions change nothing
+[testset] depth=1 seconds=23.6 compile=22.8 name=particles/coulomb_scattering.jl
+[testset] depth=2 seconds=5.6 compile=5.6 name=Every step follows the documented stages, lie
+[testset] depth=2 seconds=6.4 compile=6.4 name=Every step follows the documented stages, synchronous
+[testset] depth=2 seconds=6.0 compile=6.0 name=Every step follows the documented stages, accounted
+[testset] depth=2 seconds=1.2 compile=1.2 name=Without collisions the electrostatic model remains
+[testset] depth=2 seconds=2.3 compile=2.2 name=A step that fails late changes nothing, not even random draws, lie
+[testset] depth=2 seconds=8.0 compile=4.8 name=Restart
+[testset] depth=2 seconds=4.2 compile=4.1 name=Accounted Verlet replays the recorded weight policy
+[testset] depth=2 seconds=1.4 compile=1.4 name=Refused models
+[testset] depth=1 seconds=37.1 compile=33.2 name=integrators/collisional_electrostatic.jl
+[testset] depth=2 seconds=4.1 compile=4.1 name=Persistent collision kicks round the signed interval only at output
+[testset] depth=2 seconds=6.1 compile=6.1 name=Every step follows the documented stages, carried
+[testset] depth=2 seconds=7.0 compile=7.0 name=Every step follows the documented stages, subcycled
+[testset] depth=2 seconds=4.1 compile=4.0 name=Every step follows the documented stages, integer
+[testset] depth=2 seconds=6.1 compile=6.0 name=Every step follows the documented stages, events
+[testset] depth=2 seconds=18.3 compile=18.0 name=Every step follows the documented stages, coupled
+[testset] depth=2 seconds=9.4 compile=9.1 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=7.6 compile=6.2 name=Without collisions the electromagnetic model remains, two_sided
+[testset] depth=2 seconds=3.0 compile=2.7 name=Retry after the opening half collision, two_sided
+[testset] depth=2 seconds=16.4 compile=9.1 name=Restart
+[testset] depth=2 seconds=24.0 compile=23.3 name=Full-time Coulomb replays the recorded weight policy
+[testset] depth=2 seconds=1.8 compile=1.8 name=Refused models
+[testset] depth=2 seconds=1.1 compile=0.1 name=Refused steps
+[testset] depth=1 seconds=113.8 compile=100.9 name=integrators/collisional_empic.jl
+[testset] depth=2 seconds=6.3 compile=6.3 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=2.8 compile=2.8 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=13.4 compile=13.3 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=3.1 compile=2.6 name=The synchronized opening reaches the midpoint by a single half kick
+[testset] depth=2 seconds=2.5 compile=2.3 name=A step that fails late changes nothing, not even the random numbers
+[testset] depth=2 seconds=5.8 compile=2.8 name=Restart
+[testset] depth=2 seconds=1.0 compile=0.9 name=Refused models
+[testset] depth=1 seconds=37.2 compile=32.8 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=245.7 compile=222.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2550   2550  4m05.7s

@@ -1,0 +1,8 @@
+(T = Float32, lag = 2.9999998f0, ratio = 0.9999999205271402994791666666666666666666666666666666666666666666666666666666695, wnorm = 0.2f0, mean = 0.6000000014901161, predicted = :normal, draws = [:normal => 0.5, :uniform => 0.0], kick = 0.8f0)
+(T = Float32, lag = 3.0f0, ratio = 1.0, wnorm = 0.2f0, mean = 0.6000000014901161, predicted = :normal, draws = [:normal => 0.5, :uniform => 0.0], kick = 0.8f0)
+(T = Float32, lag = 3.0000002f0, ratio = 1.000000079472859700520833333333333333333333333333333333333333333333333333333339, wnorm = 0.2f0, mean = 0.6000000014901161, predicted = :uniform, draws = [:uniform => 0.5, :uniform => 0.0], kick = 0.5f0)
+(T = Float32, seed = 2, perm = [2, 1, 4, 3], expected = 0.7512856f0, observed = 0.7512857f0)
+(T = Float64, lag = 2.9999999999999996, ratio = 0.9999999999999998519702633833124612768491109212239583333333333333333333333333305, wnorm = 0.2, mean = 0.6, predicted = :normal, draws = [:normal => 0.5, :uniform => 0.0], kick = 0.8)
+(T = Float64, lag = 3.0, ratio = 1.0, wnorm = 0.2, mean = 0.6, predicted = :normal, draws = [:normal => 0.5, :uniform => 0.0], kick = 0.8)
+(T = Float64, lag = 3.0000000000000004, ratio = 1.000000000000000148029736616687538723150889078776041666666666666666666666666661, wnorm = 0.2, mean = 0.6, predicted = :uniform, draws = [:uniform => 0.5, :uniform => 0.0], kick = 0.5)
+(T = Float64, seed = 2, perm = [2, 1, 4, 3], expected = 0.751285610746649, observed = 0.7512856107466491)
