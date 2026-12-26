@@ -438,7 +438,8 @@ function _paired_empic_prime_births!(
         square = _weighted_speed_square_sum(ps.weight, ps.v)
         linear = _weighted_velocity_sum(ps.weight, ps.v)
         energy += mass * (square - weight * speed_squared) / 2
-        momentum = map((total, a, b) -> total + mass * (a - weight * b), momentum, linear, velocity)
+        previous = momentum
+        momentum = ntuple(c -> previous[c] + mass * (linear[c] - weight * velocity[c]), 3)
     end
     return _PairedEMPICBirthReport(time, count, energy, momentum)
 end
