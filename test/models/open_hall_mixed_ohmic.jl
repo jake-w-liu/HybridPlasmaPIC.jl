@@ -91,6 +91,55 @@ end
     @test H._open_hall_checkpoint_schema(st) == 1 + 128 + 32768 + 131072 + 262144 + 65536 * pair
 end
 
+@testset "Oblique inflow carries the target flux, the specular wall only pressure" begin
+    # A polytropic proton and He++ mixture with equal velocities and equal charge densities.
+    # Thus G = 0. The pressure gradient and Hall field have independent x profiles.
+    width, speed, target = 3 / 2, 1 / 2, 1 / 2
+    op = MixedShockOperators((5, 1), (2.0, width))
+    n, by = [1, 5 / 4, 1 / 2, 3 / 4, 1], [1 / 8, 1 / 2, 3 / 8, -1 / 4, 7 / 8]
+    weights = width .* [1 / 4, 1 / 2, 1 / 2, 1 / 2, 1 / 4]
+    species = map(1:2) do s
+        ps = ParticleSet{2,Float64}(5; q = s, m = s^2)
+        ps.x[1] .= 0:0.5:2
+        ps.x[2] .= width / 2
+        ps.v[1] .= -speed
+        ps.weight .= weights .* n ./ (2s)
+        assign_global_particle_ids!(ps; species = s - 1)
+    end
+    st = OpenHallHybrid(
+        op,
+        HybridModel(PolytropicElectrons(1 / 4, 1.0, 5 / 3); η),
+        species,
+        [(CLOSED, OpenHallReservoir(1 / (2s), speed, 0.0)) for s = 1:2];
+        rng = Xoshiro(9),
+        B = (fill(Bx, op.n), reshape(by, op.n), zeros(op.n)),
+        targets = ((0.0, 0.0), (target, 0.0)),
+        normal_field = Bx,
+        ion_boundary = (:specular, :absorbing),
+        max_levels = 4,
+        max_births = 2,
+        max_particles = 12,
+        max_draws = 64,
+    )
+    init!(st, species)
+    D, f = derivative(5, 1 / 2), st.fields
+    j, pressure = D * by, D * (n .^ (5 / 3) ./ 4)
+    j[end] -= 4 * (last(by) - target)
+    # The inflow current contains its adjoint target correction. Only interior rows see η.
+    ex, ey, ez = -(pressure .+ j .* by) ./ n, Bx .* j ./ n, speed .* by
+    ex[1], ey[1], ez[1] = -pressure[1], 0, 0
+    ez[2:4] .+= η .* j[2:4]
+    @test near(f.J[3], j) && near(f.E, (ex, ey, ez))
+    empty = (nothing, nothing, nothing, nothing)
+    p = H._open_hall_rate!(st, map(similar, f.B), f.B, f.n, f.ui, empty...)
+    @test near(p.poynting, -width * last(ez) * target)
+    @test near(p.sat, -width * speed * last(by) * (last(by) - target))
+    @test near(p.inertia.joule, η * width / 2 * sum(abs2, j[2:4]))
+    @test near(p.current, sum(weights .* j .* ez))
+    @test near(p.raw, sum(weights .* by .* (D * ez)))
+    @test near(p.identity, 0)
+end
+
 @testset "The interior current changes induction but cancels from the single-ion kick" begin
     op = MixedShockOperators((3, 4, 5), (1.0f0, 3.0f0, 7.0f0))
     policy = H._open_hall_make_inertia(op, HybridModel(IsothermalElectrons(0.0f0); η))

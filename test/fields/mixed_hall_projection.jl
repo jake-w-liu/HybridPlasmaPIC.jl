@@ -40,6 +40,39 @@ distance(a, b) = largest(map(-, a, b))
     end
 end
 
+@testset "A rate keeps the solved correction when componentwise rounding breaks orthogonality" begin
+    op = MixedShockOperators((3, 4), (2.0, 2π))
+    work = MixedHallProjectionWorkspace(op)
+    B, rate = ntuple(_ -> ntuple(_ -> zeros(op.n), 3), 2)
+    out = map(similar, rate)
+    sine, cosine = [0, 1, 0, -1], [1, 0, -1, 0]
+    B[1][2, :] .= cosine
+    B[2][1, :] .= -sine
+    B[2][3, :] .= sine
+    # For a left sine of amplitude t, a correction with middle cosine a has left and right
+    # sine amplitudes t-a and a. Minimizing 2a²+(t-a)²+a² gives a=t/4. The right sine rounds
+    # away on subtraction from 3/2, so the represented change would have nonzero work.
+    t = eps() / 4
+    rate[2][1, :] .= t .* sine
+    rate[2][3, :] .= 3 / 2
+    report = project_mixed_rate!(out, rate, B, op, work)
+    @test report.solve.equation.passed && report.solve.constraints.passed
+    @test report.correction[1][2, :] ≈ t / 4 .* cosine rtol = 16eps()
+    @test report.correction[2][1, :] ≈ 3t / 4 .* sine rtol = 16eps()
+    @test report.correction[2][3, :] ≈ t / 4 .* sine rtol = 16eps()
+    @test Float64(report.solve.subtraction_defect) ≈ 3t / 4 rtol = 16eps()
+    @test report.solve.constraints.divergence == t
+    @test out == rate && iszero(report.actual_correction_norm_squared)
+    @test report.work_passed && iszero(report.power_change)
+
+    # At t = 3eps/2 the right sine still rounds away. But 3t²/4 now exceeds u² times the
+    # projected norm squared, u²(9/2+t²/4), so the identity is no longer an admissible rounding.
+    old = map(copy, out)
+    rate[2][1, :] .= 3eps() / 2 .* sine
+    @test_throws MixedHallProjectionError project_mixed_rate!(out, rate, B, op, work)
+    @test out == old
+end
+
 @testset "Properties of the projection on $n cells in $T" for T in (Float32, Float64),
     n in ((17, 6), (9, 4, 5), (3, 1))
 

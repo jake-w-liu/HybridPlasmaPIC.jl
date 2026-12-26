@@ -532,6 +532,43 @@ function project_mixed_field!(
     return published_report
 end
 
+# The actual correction is the difference between two stored rates. A componentwise subtraction
+# can round away part of a tiny correction and leave a remainder that does work. Keep the solved
+# correction and its equation check. The input itself is another possible representation of
+# rate - c only when its exact Q-norm error is within the usual nearest-rounding bound
+# u * ‖rate - c‖_Q. It must also pass every direct constraint, including exact normal faces,
+# and c must independently pass the work gate. Never substitute a zero correction in the solve.
+function _mixed_identity_rate!(w, op, rate, B, state_norm, controls)
+    c, sums = w.beta, w.exact_sums
+    qdot(a, b) = _mixed_qdot(a, b, op, sums[1], sums[2])
+    error2 = qdot(c, c)
+    norm2 = qdot(rate, rate) - 2 * qdot(rate, c) + error2
+    u = _exact_rational(eps(eltype(op.temp))) / 2
+    error2 <= u^2 * norm2 || return nothing
+    _mixed_work_gate(qdot(B, c), state_norm, error2, controls.work_rtol, controls.work_atol) ||
+        return nothing
+    source = _exact_rational(_mixed_vector_maxabs(rate))
+    constraints = _mixed_direct_constraints(rate, op, w, controls.rtol, controls.atol, source)
+    constraints.passed || return nothing
+    foreach(copyto!, w.candidate, rate)
+    subtraction_defect = _mixed_subtraction_defect(rate, w.candidate, c)
+    return (; constraints, subtraction_defect)
+end
+
+function _mixed_rate_work(B, rate, op, work, state_norm, controls)
+    sums = work.exact_sums
+    power, actual = _mixed_actual_difference(
+        B,
+        work.candidate,
+        rate,
+        op,
+        (sums[1], sums[2]),
+        (sums[3], sums[4]),
+    )
+    passed = _mixed_work_gate(power, state_norm, actual, controls.work_rtol, controls.work_atol)
+    return (; power_change = power, actual_correction_norm_squared = actual, work_passed = passed)
+end
+
 """
     project_mixed_rate!(out, rate, B, op, work; rtol=100eps(T), atol=0,
         state_rtol=100eps(T), state_atol=0, work_rtol=100eps(T), work_atol=0,
@@ -542,7 +579,9 @@ already have stored-zero normal faces and pass its separate direct constraints.
 If a uniform normal field was subtracted from B, give it as `normal_field`. It
 belongs to the magnitudes that the relative tolerances of B refer to.
 Gate the actual represented change in dot_Q(B,rate); exact power preservation
-only follows for B truly in the algebraic space and an exact projection. All
+only follows for B truly in the algebraic space and an exact projection. If the componentwise
+subtraction fails that gate, an admissible input may represent the projection within one unit
+roundoff in Q norm. The equation and work of the solved correction must still pass. All
 reported finite-rounding/state/solve defects remain explicit.
 """
 function project_mixed_rate!(
@@ -568,33 +607,26 @@ function project_mixed_rate!(
     state.passed || throw(MixedHallProjectionError("input B state constraint gate", state))
     solve = _mixed_project_candidate!(rate, op, work, controls)
     sums = work.exact_sums
-    power, actual_correction_norm = _mixed_actual_difference(
-        B,
-        work.candidate,
-        rate,
-        op,
-        (sums[1], sums[2]),
-        (sums[3], sums[4]),
-    )
     state_norm = _mixed_qdot(B, B, op, sums[1], sums[2])
     # The SBP weights of a line add up to n[1] - 1 cells.
     state_norm += uniform^2 * (op.n[1] - 1) * prod(Base.tail(op.n))
-    power_ok = _mixed_work_gate(
-        power,
-        state_norm,
-        actual_correction_norm,
-        controls.work_rtol,
-        controls.work_atol,
-    )
+    observed = _mixed_rate_work(B, rate, op, work, state_norm, controls)
+    if solve.equation.passed && solve.constraints.passed && !observed.work_passed
+        rounded = _mixed_identity_rate!(work, op, rate, B, state_norm, controls)
+        if rounded !== nothing
+            solve = merge(solve, rounded)
+            observed = _mixed_rate_work(B, rate, op, work, state_norm, controls)
+        end
+    end
     report = (
         solve = solve,
         state = state,
-        power_change = power,
+        power_change = observed.power_change,
         state_norm_squared = state_norm,
-        actual_correction_norm_squared = actual_correction_norm,
-        work_passed = power_ok,
+        actual_correction_norm_squared = observed.actual_correction_norm_squared,
+        work_passed = observed.work_passed,
     )
-    solve.equation.passed && solve.constraints.passed && power_ok ||
+    solve.equation.passed && solve.constraints.passed && observed.work_passed ||
         throw(MixedHallProjectionError("rate equation/constraint/power gate", report))
     published_report = merge(report, (correction = work.beta,))
     for c = 1:3
