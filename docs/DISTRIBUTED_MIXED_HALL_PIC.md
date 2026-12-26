@@ -135,6 +135,10 @@ kinetic energy on reaching the material. Reflected weight returns with
 its original plasma-side speed. Active sheath faces require zero source
 flux, including when a flux profile is supplied.
 
+With zero absorption, all incident ions return to the plasma. In that
+case only the normal current contributes to electron enthalpy at the
+face. See the [checkpoint policy](CHECKPOINT_MIGRATIONS.md#reflecting-faces-with-a-sheath).
+
 The global `report.ion_wall` includes ordered per-species and per-face
 material arrival energies, signed sheath work on collected ions and
 barrier-turning receipts. `report.ion_energy_lost` remains the exterior
@@ -474,6 +478,74 @@ many ranks. Only the reload is a median.
 The four-rank run used `e6035f2c` and the others used `ff47d5f0`.
 The background grid grows with rank count. A fixed-size scaling
 comparison would require a common grid.
+
+## Waves and the start of a shock
+
+Two tests cover different parts of the calculation. Both ran on one
+host with eight periodic rows. The first holds the ion moments fixed.
+The second advances all ions, including new arrivals.
+
+### Field evolution with prescribed flow
+
+[`pencil_hall_waves.jl`](../benchmark/pencil_hall_waves.jl) evolves a
+transverse mode of amplitude 10⁻⁶ with unit density, unit upstream
+field along y and flow at 0.75 along x. The left magnetic penalty has
+speed 0.75. An independent dense matrix exponential gives the linear
+solution on the same mesh. Its initial coefficients and boundary traces
+come from the constrained basis, without using the numerical field.
+The comparison includes all three components of the first Fourier mode
+in the SBP norm at time 0.5.
+
+At `c4dfaf8c` the [two](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909478984/job/160491210938),
+[four](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909241326/job/160490451121)
+and [eight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909483085/job/160491221096)
+rank runs all passed. The relative errors below round to the same values
+on every layout. Both orders had to lie between 3.6 and 4.4.
+
+| x nodes | dt = dx/8 | dt = dx/16 | dt = dx/32 | Time orders |
+| --- | ---: | ---: | ---: | ---: |
+| 17 | 2.723 × 10⁻⁵ | 1.702 × 10⁻⁶ | 1.064 × 10⁻⁷ | 3.9999, 3.9998 |
+| 33 | 6.690 × 10⁻⁵ | 4.182 × 10⁻⁶ | 2.614 × 10⁻⁷ | 3.9997, 3.9997 |
+
+Omitting Hall induction, reversing its sign or removing the penalty
+gave relative errors of at least 0.6609 against a limit of 0.001.
+This tests the time integrator and boundary law at fixed spatial resolution.
+
+### Live ions and repartition
+
+[`pencil_shock_front.jl`](../benchmark/pencil_shock_front.jl) starts
+4,096 warm ions on 16 × 8 cells with the inflow of case 41. It compares
+each step with a one-rank run on the same host and reloads that run
+after step eight on the larger communicator. It checks every field
+node, marker, ID, source phase, wall impulse and exchange. The integral
+of density uses the endpoint half weights. Momentum and kinetic energy
+include both the Boris kick and boundary exchanges.
+
+At `f6a5d540` all direct runs produced 256 births and 258 reflections
+over 16 steps. The two tolerances selected levels 0 and 2 throughout.
+At the wall the mean density reached 1.9666 and the mean By reached
+1.5294. The largest discrepancy across direct and restarted runs,
+scaled by max(1, absolute reference value), was 3.67 × 10⁻¹⁵ or less
+against a limit of 10⁻¹⁰.
+
+The table gives milliseconds per step, taking the median of steps
+10–16 on the slowest rank. Compare timings within each row. The last
+column counts changes of owner by surviving ions over all 16 steps.
+
+| Ranks and field tolerance | One rank | Direct | After restart | Moves |
+| --- | ---: | ---: | ---: | ---: |
+| [2, 10⁻⁵](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906293804/job/160481079860) | 6.21 | 6.48 | 6.24 | 164 |
+| [2, 10⁻⁹](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906293804/job/160481080202) | 19.83 | 27.57 | 26.34 | 164 |
+| [4, 10⁻⁵](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906297829/job/160481082293) | 7.83 | 11.58 | 9.72 | 318 |
+| [4, 10⁻⁹](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906297829/job/160481082308) | 24.38 | 114.66 | 116.40 | 318 |
+| [8, 10⁻⁵](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906302575/job/160481092547) | 14.50 | 118.22 | 82.81 | 603 |
+| [8, 10⁻⁹](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906302575/job/160481092293) | 42.48 | 458.68 | 377.95 | 603 |
+
+The [four-rank rerun](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51907727829)
+at `d756e45b` passed both tolerances with endpoint state validation.
+The small grid was slower on multiple ranks. The inflow travels only
+one cell in this test. Mature shock accuracy, production scaling and
+multi-node and device continuation remain open.
 
 ## Scope
 

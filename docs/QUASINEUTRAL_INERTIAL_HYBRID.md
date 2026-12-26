@@ -215,9 +215,12 @@ for positivity. Resolve coupled modes with the timestep as usual.
 nodal heat rates and nonnegative entropy rate at the synchronized state.
 Aligned or limited models also report `face_conductivity` before limiting
 and the signed `face_heat_flux` after limiting, oriented toward the next node.
-`quasineutral_inertial_state(model).conduction` records the exact RK4
-integrated `last_nodal_heat` and `last_entropy_production` and the
-`cumulative_entropy_production`. Positive nodal heat denotes gain.
+`quasineutral_inertial_state(model).conduction` records `last_nodal_heat`,
+`last_entropy_production` and `cumulative_entropy_production`. Positive
+nodal heat denotes gain. Each face entropy rate is rounded to 128
+significant binary digits before summation. The RK4 quadrature and
+cumulative sum use exact arithmetic on these rates. The nodal heat
+balance uses the fluxes directly.
 `last_other_internal_work` integrates the other internal-energy terms,
 including any Joule heating. The signed `last_internal_rounding` is the
 final stored internal-energy change minus both ideal work terms. It

@@ -171,7 +171,10 @@ Two rules replace it:
 
 At every specular wall, with or without a normal field, the electrons carry enthalpy through the
 face only with the current, at the local pressure. No ion crosses the wall, so the mean ion velocity
-of its row does not count. This holds for all electron laws.
+of its row does not count. This holds for all electron laws, including
+when a sheath is present and the absorption fraction is zero. Older
+[sheath configurations](CHECKPOINT_MIGRATIONS.md#reflecting-faces-with-a-sheath)
+without this policy are rejected on restore.
 
 These rules were chosen from the growth rates of small waves on a uniform plasma of cold ions
 between two faces: 1404 settings with `Bn` from 0.1 to 0.9, inflow speeds up to 3.3, penalties

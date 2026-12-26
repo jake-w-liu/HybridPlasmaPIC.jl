@@ -74,6 +74,20 @@ at `2f4e61bd` passed 2,007 checks across the implicit hybrid solver and
 the periodic and PEC Yee models. The tests include refusal of ambiguous
 resistive records, a continued heat dose and an altered opening orbit.
 
+## Reflecting faces with a sheath
+
+At a face with zero absorption an incident ion returns, whether it
+turns at the barrier or reaches the material and reflects. Only the
+normal current transports electron enthalpy. Both serial and native
+MPI Open Hall configurations bind `wall_enthalpy = :current_only_v1`
+on these faces, including when a separate potential is active.
+
+Before `bb7e91c4`, a sheathed zero-absorption face could include the
+ion drift in the enthalpy flux. Files from that policy lack the required
+configuration field. The reader rejects them. Adding a field by hand
+would not recover the earlier pressure or energy evolution. Replaying
+from the original initial conditions uses the corrected policy.
+
 ## Device records and rank changes
 
 The [hybrid test](../test/device/support/hybrid_migrations.jl) reconstructs
