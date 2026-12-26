@@ -1065,6 +1065,7 @@ end
 # The friction belongs to the velocities at the time of E, which are not stored. The density and
 # the resistivity of that time set the next recommended step.
 function _friction_checkpoint_state(st, ps, particles)
+    _check_hybrid_checkpoint_storage(st, ps)
     # Preparing a record for a different population layout must not change
     # the next kick, even if validation or the file write then fails.
     prepared = _prepared_friction(st, st.friction, ps)
@@ -1446,6 +1447,58 @@ function _check_scalar_pic_storage(st, electrons, ions = nothing)
     return nothing
 end
 
+# Restoring particles can resize their vectors before the field and recoil
+# copies. A link into a gather, a rollback buffer or the Fourier grid would
+# instead corrupt the next step. Check both writers and destinations.
+function _check_hybrid_checkpoint_storage(st, particles)
+    g = st.g
+    arrays = AbstractArray[
+        _implicit_hybrid_field_arrays(st.fields)...,
+        st.fn,
+        st.fui...,
+        st.Escr...,
+        st.Ep...,
+        st.Bp...,
+        st.vpred...,
+        st.xmid...,
+        st.work,
+        g.cbuf,
+        g.tbuf,
+        g.abuf,
+        g.sbuf,
+        g.kfull...,
+        g.kvec...,
+        g.ik...,
+        g.midx...,
+    ]
+    if st isa CAMCLStepper
+        append!(arrays, (st.Blead..., st.Blag..., st.Bout..., st.rhs...))
+    else
+        append!(arrays, (st.k1..., st.k2..., st.k3..., st.k4..., st.Btmp...))
+        w = st.pressure_work
+        if w !== nothing
+            append!(arrays, _implicit_hybrid_field_arrays(w.saved))
+            append!(arrays, (w.ue..., w.divue, w.kp..., w.ptmp, w.x0..., w.v0...))
+            w.Eforce === nothing || append!(arrays, (w.Eforce..., w.saved_Eforce...))
+            append!(arrays, _conduction_arrays(w.conduction))
+        end
+    end
+    f = st.friction
+    if f !== nothing
+        append!(arrays, _friction_arrays(f))
+        append!(arrays, Iterators.flatten(f.saved))
+        append!(arrays, (f.ratio, f.resistivity, f.saved_resistivity))
+        v = f.viscosity
+        v === nothing || append!(arrays, (v.slopes..., v.stress..., v.work, v.heat))
+    end
+    for ps in _pressure_populations(particles)
+        append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("checkpoint particles, fields and solver storage must not alias"))
+    return nothing
+end
+
 function _validate_checkpoint_destination(ps::ParticleSet, N::Int)
     _particle_components_mightalias(ps) &&
         throw(ArgumentError("checkpoint destination particle components must not alias"))
@@ -1484,6 +1537,7 @@ function _validate_hybrid_checkpoint_restore(
     N = length(s.weight)
     _validate_checkpoint_destination(ps, N)
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, ps)
+    _check_hybrid_checkpoint_storage(st, ps)
     _require_thermal_checkpoint_particle_stores(ps, st.model.closure)
     return N
 end
@@ -1509,6 +1563,7 @@ function _validate_hybrid_checkpoint_restore(
         total += count # Saved populations have already passed the total-count overflow check.
     end
     _evolves_pressure(st.model.closure) && _validate_pressure_storage(st, species)
+    _check_hybrid_checkpoint_storage(st, species)
     return total
 end
 
