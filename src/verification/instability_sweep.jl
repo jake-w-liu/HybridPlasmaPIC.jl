@@ -266,14 +266,19 @@ function _harris_sheet!(
     ys = range(zero(T), LyT, length = Ny + 1)[1:Ny]
     kx = 2 * T(π) / LxT
     sh2(y, y0) = sech((y - y0) / λ)^2
-    dsh2(y, y0) = (-2 / λ) * sech((y - y0) / λ)^2 * tanh((y - y0) / λ)      # ∂_y sech²
+    # The x mode is resolved exactly. Take the y derivative of the sampled
+    # flux with the field solver's periodic operator so that DₓDᵧ = DᵧDₓ
+    # even when the sheet is narrower than a cell.
+    profile = [sh2(y, y1) - sh2(y, y2) for y in ys]
+    slope = similar(profile)
+    deriv!(slope, profile, FourierGrid((Ny,), (LyT,)), 1)
     @inbounds for j = 1:Ny, i = 1:Nx
         x = xs[i]
         y = ys[j]
         # divergence-free flux-function seed δψ=δ cos(kx x)[sech²₁−sech²₂]
         Bx[i, j] = sheet ? B0 * (tanh((y - y1) / λ) - tanh((y - y2) / λ) - one(T)) : B0
-        Bx[i, j] += δ * cos(kx * x) * (dsh2(y, y1) - dsh2(y, y2))           # δB_x = ∂_yδψ
-        By[i, j] = δ * kx * sin(kx * x) * (sh2(y, y1) - sh2(y, y2))         # δB_y = −∂_xδψ
+        Bx[i, j] += δ * cos(kx * x) * slope[j]         # δB_x = ∂_yδψ
+        By[i, j] = δ * kx * sin(kx * x) * profile[j]   # δB_y = −∂_xδψ
     end
     return nothing
 end
@@ -292,6 +297,7 @@ in pressure balance `n(y)(Tᵢ+Tₑ) + B_x²/2 = const` via the Harris density
 through per-particle weights); the electron fluid carries the sheet current `J = ∇×B`.
 A **divergence-free** flux-function seed `δψ = δ cos(kₓx)[sech²₁−sech²₂]` (`kₓ=2π/Lₓ`)
 perturbs both `δB_x=∂_yδψ` and `δB_y=−∂_xδψ`, launching the `m=1` tearing island.
+The y derivative uses the periodic Fourier interpolant through the sampled flux.
 
 The mode is tracked as the **coherent `m=1` power** of `B_y`
 (`Σ_y |B̂_y(kₓ, y)|²` via `rfft` along x), which isolates it from the broadband particle

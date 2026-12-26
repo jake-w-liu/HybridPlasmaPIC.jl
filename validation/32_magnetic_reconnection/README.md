@@ -16,7 +16,10 @@ Pressure balance `n(y)(Tᵢ+Tₑ) + B_x²/2 = const` uses the Harris density
 The density is carried by per-particle weights, and the electron fluid carries
 the sheet current `J = ∇×B`. A divergence-free flux-function seed
 `δψ = δ cos(kₓx)[sech²₁ − sech²₂]`, `kₓ = 2π/L_x`, sets `δB_x = ∂_yδψ` and
-`δB_y = −∂_xδψ`.
+`δB_y = −∂_xδψ`. The x dependence is a single resolved mode. The y
+derivative uses the field solver's periodic Fourier operator on the sampled
+profile. The discrete derivatives then commute, including on meshes that
+barely resolve either sheet. The seed amplitude and initial `B_y` stay fixed.
 
 ## Diagnostic
 
@@ -27,6 +30,25 @@ control. `growth` is the peak `m=1` power divided by its initial value. This pow
 contains the ideal deformation of the sheet, so it does not measure reconnection.
 The comparison now uses the metric name `reconnection_sheet_vs_uniform_m1_power_separation`.
 Both runs must complete all 400 samples with finite, defined amplification.
+
+### Discrete curl of the seed
+
+Sampling the analytic y derivative left a nonzero discrete magnetic
+divergence. Faraday's law preserved that error. Paired runs on Julia 1.13.5
+used the same particles, `δ`, time steps and subcycles for both initializations.
+The divergence column gives the maximum absolute value on the initial sheet.
+The last column gives the peak power divided by the initial power.
+
+| Grid and duration | y derivative | Maximum divergence | Sheet / uniform amplification |
+|---|---|---:|---:|
+| 8×32, 300 steps (unit test) | analytic | 9.76e−3 | 18.302 / 1.000 |
+| 8×32, 300 steps | Fourier | 1.92e−16 | 10.592 / 1.000 |
+| 64×128, 400 steps (growth case) | analytic | 9.23e−6 | 13.04795 / 1.08764 |
+| 64×128, 400 steps | Fourier | 1.47e−15 | 13.04672 / 1.08764 |
+
+All six growth checks and all 24 independent decay checks passed. The
+nonlinear histories reported below used the earlier analytic derivative.
+Their nine full runs still need to be repeated with the discrete curl.
 
 ## Independent decay controls
 

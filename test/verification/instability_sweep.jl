@@ -40,6 +40,56 @@ end
     @test (step(0.055).unstable_theory, step(0.045).unstable_theory) == (true, false)
 end
 
+@testset "The Harris seed is a discrete curl on the periodic grid" begin
+    # The smallest allowed grid scarcely resolves either sheet. The odd grid
+    # keeps its highest mode, and a broad sheet reaches the periodic seam.
+    for T in (Float32, Float64), (nx, ny, width) in ((8, 8, 0.5), (9, 11, 2.0), (8, 32, 0.5))
+        Lx, Ly, δ, λ = T(16), T(12), T(0.2), T(width)
+        grid = FourierGrid((nx, ny), (Lx, Ly))
+        B = ntuple(_ -> zeros(T, nx, ny), 3)
+        particles = ParticleSet{2,T}(1)
+        # Direct sine sum for the derivative of the trigonometric interpolant.
+        # The unpaired even-grid Nyquist mode has zero slope at every node.
+        y = Float64(Ly) .* (0:(ny-1)) ./ ny
+        profile = [sech((s - Ly / 4) / λ)^2 - sech((s - 3Ly / 4) / λ)^2 for s in y]
+        D = [
+            -4π / (ny * Ly) * sum(m * sinpi(2m * (j - l) / ny) for m = 1:((ny-1)÷2)) for
+            j = 1:ny, l = 1:ny
+        ]
+        slope = D * profile
+        # Roundoff from summing up to ny modes and differentiating the rounded field.
+        tol = 16ny * eps(T)
+        for sheet in (false, true)
+            HybridPlasmaPIC._harris_sheet!(
+                particles,
+                B,
+                grid.L;
+                sheet,
+                λ,
+                B0 = one(T),
+                Ti = T(0.25),
+                Te = T(0.25),
+                n_b = T(0.2),
+                δ,
+                seed = 1,
+            )
+            base =
+                sheet ? [tanh((s - Ly / 4) / λ) - tanh((s - 3Ly / 4) / λ) - 1 for s in y] : ones(ny)
+            bx = [base[j] + δ * cospi(2i / nx) * slope[j] for i = 0:(nx-1), j = 1:ny]
+            by = [δ * (2π / Lx) * sinpi(2i / nx) * profile[j] for i = 0:(nx-1), j = 1:ny]
+            @test maximum(abs, B[1] - bx) < tol
+            @test maximum(abs, B[2] - by) < tol
+            @test iszero(B[3])
+            divB = similar(B[1])
+            divergence!(divB, B, grid)
+            @test maximum(abs, divB) < tol
+            # Flipping either seed component destroys the cancellation.
+            divergence!(divB, (B[1], -B[2], B[3]), grid)
+            @test maximum(abs, divB) > 100tol
+        end
+    end
+end
+
 @testset "A current sheet reconnects" begin
     small = (; Nx = 8, Ny = 32, Lx = 12.8, Ly = 12.8, δ = 0.2, nppc = 50, dt = 0.05)
     sheet = reconnection_growth(; small..., nsteps = 300)
