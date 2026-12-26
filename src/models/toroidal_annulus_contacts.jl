@@ -68,6 +68,50 @@ function _tah_contact_eval(poly, t)
     return value
 end
 
+# Bisection needs only signs. Clear the positive common denominator once so each
+# subsequent Horner evaluation uses integer products without fraction reductions.
+function _tah_contact_integers(poly)
+    scale = one(BigInt)
+    for coefficient in poly
+        scale = lcm(scale, denominator(coefficient))
+    end
+    return BigInt[numerator(a)*div(scale, denominator(a)) for a in poly]
+end
+
+_tah_contact_sign(poly, t) = cmp(_tah_contact_eval(poly, t), 0)
+function _tah_contact_sign(coefficients::Vector{BigInt}, t)
+    value, power = last(coefficients), one(BigInt)
+    for i = (length(coefficients)-1):-1:1
+        power *= denominator(t)
+        value = value * numerator(t) + coefficients[i] * power
+    end
+    return iszero(value) ? 0 : (value < 0 ? -1 : 1)
+end
+
+# For h = a/b, t = h*u/(1+u) maps u > 0 onto the open flight. Up to a positive factor,
+# b^n (1+u)^n P(t) has terms c[i] a^i b^(n-i) u^i (1+u)^(n-i). Pascal additions expand
+# the last power. Descartes' rule determines the count exactly for zero or one sign
+# change. More changes can include pairs of complex roots or tangencies, so use Sturm.
+function _tah_contact_root_bound(poly, h)
+    terms = _tah_contact_integers(poly)
+    a, b = numerator(h), denominator(h)
+    n = length(terms) - 1
+    for i = 0:n
+        terms[i+1] *= a^i * b^(n - i)
+    end
+    for high = n:-1:1, i = 1:high
+        terms[i+1] += terms[i]
+    end
+    previous, changes = 0, 0
+    for term in terms
+        iszero(term) && continue
+        side = term < 0 ? -1 : 1
+        changes += previous * side < 0
+        previous = side
+    end
+    return changes
+end
+
 _tah_contact_derivative(poly) = _CompositeQ[(i - 1) * poly[i] for i = 2:length(poly)]
 
 function _tah_contact_remainder(dividend, divisor)
@@ -140,12 +184,13 @@ function _tah_contact_first_exit(poly, outward, duration)
     if iszero(first(poly)) && _tah_contact_side(poly, start, 1) == outward
         return (start, start)
     end
-    chain = _tah_contact_sturm(poly)
-    brackets = Tuple{_CompositeQ,_CompositeQ,Int}[(
-        start,
-        duration,
-        _tah_contact_root_count(chain, start, duration),
-    ),]
+    roots = _tah_contact_root_bound(poly, duration)
+    chain = nothing
+    if roots > 1
+        chain = _tah_contact_sturm(poly)
+        roots = _tah_contact_root_count(chain, start, duration)
+    end
+    brackets = Tuple{_CompositeQ,_CompositeQ,Int}[(start, duration, roots)]
     while !isempty(brackets)
         lo, hi, roots = pop!(brackets)
         iszero(roots) && continue
@@ -175,7 +220,7 @@ end
 function _tah_contact_refine(poly, outward, bracket, split = sum(bracket) / 2)
     lo, hi = bracket
     lo == hi && return bracket
-    side = cmp(_tah_contact_eval(poly, split), 0)
+    side = _tah_contact_sign(poly, split)
     iszero(side) && return (split, split)
     return side == outward ? (lo, split) : (split, hi)
 end
@@ -200,22 +245,23 @@ end
 
 function _tah_contact_machine_bracket(::Type{T}, poly, outward, bracket) where {T}
     Q = _exact_rational
+    coefficients = _tah_contact_integers(poly)
     while true
         a, b = _tah_contact_machine_times(T, bracket)
         lo, hi = bracket
         lo == hi && return bracket, (a, b)
         if (a == b || nextfloat(a) == b) &&
-           !iszero(_tah_contact_eval(poly, lo)) &&
-           !iszero(_tah_contact_eval(poly, hi))
+           !iszero(_tah_contact_sign(coefficients, lo)) &&
+           !iszero(_tah_contact_sign(coefficients, hi))
             return bracket, (a, b)
         end
         mid = (lo + hi) / 2
         pivot = Q(_from_exact(T, mid))
-        if lo < pivot < hi && iszero(_tah_contact_eval(poly, pivot))
+        if mid != pivot && lo < pivot < hi && iszero(_tah_contact_sign(coefficients, pivot))
             # A representable root need not be on the bisection mesh of h.
             bracket = (pivot, pivot)
         else
-            bracket = _tah_contact_refine(poly, outward, bracket, mid)
+            bracket = _tah_contact_refine(coefficients, outward, bracket, mid)
         end
     end
 end
