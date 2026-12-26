@@ -155,6 +155,11 @@ const RUNS = (
         @test numbers(mine) ≈ numbers(known) atol = 1024eps() * d.kinetic
     end
     if variable
+        via_two_ranks!(model, moved, species) do grid
+            colliding(without_particles(species), closure; grid, physics, options...)
+        end
+        @test small(errors(moved.inner, serial.inner, species))
+        @test (moved.source_time_before, moved.source_time) == (sum(intervals[1:2]), sum(intervals))
         message = "interval differs from its clock"
         check_publication(message, repartition_hybrid!, moved, model) do source
             source.source_time_before /= 2

@@ -223,8 +223,12 @@ equal. The next save stores the derived streams in the ordinary stock
 payload, so later matching-layout restores are bitwise again. The checkpoint
 schema is unchanged.
 
-`test/support/pencil_collisions.jl` holds a second implementation of both seeded
-streams. The three files `test/mpi/pencil_collisional_*.jl` repeat complete runs
-of 4 ranks with it and continue them on another process grid. The file on the
-electrostatic model also computes the seed of a stock generator from the saved
-files, as described above.
+`test/support/pencil_collisions.jl` implements the documented SHA-256 stream
+independently and supplies global cell keys to the separately tested Philox
+generator. The three files `test/mpi/pencil_collisional_*.jl` compare complete
+four-rank runs with the serial models and continue on different process grids.
+For variable intervals they also checkpoint after two steps, advance the third
+step on two ranks and reload it on four ranks. The tests count each ID once per
+species, including zero-weight markers, and check weights and tags by ID.
+The electrostatic test also computes the seed of a stock generator from the
+saved files.

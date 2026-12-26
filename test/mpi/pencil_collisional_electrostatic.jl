@@ -136,6 +136,11 @@ const RUNS = (
         @test clock(next) == (variable ? Float64(exact) : sum(intervals), 3, exact)
     end
     if variable
+        via_two_ranks!(model, moved, species) do grid
+            colliding(without_particles(species); grid, shape, options...)
+        end
+        @test small(errors(moved, serial, species))
+        @test clock(moved) == (Float64(exact), 3, exact)
         message = "exact time differs from its public clock"
         check_publication(message, repartition_espic!, moved, model) do source
             source.source_elapsed += 1

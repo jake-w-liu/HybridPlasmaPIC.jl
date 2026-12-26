@@ -30,6 +30,45 @@ function check_publication(damage!, message, transfer!, destination, source)
     end
 end
 
+# Check multiplicities separately from moments. A lost zero-weight marker leaves no charge
+# or kinetic energy defect, and a doubled marker can cancel one with opposite velocity.
+function check_inventory(owners, species, comm)
+    for (part, whole) in zip(owners, species)
+        places = indexin(part.id, whole.id)
+        @test nothing ∉ places
+        indices = Int.(places)
+        counts = zeros(Int, nparticles(whole))
+        for i in indices
+            counts[i] += 1
+        end
+        @test all(isone, MPI.Allreduce(counts, +, comm))
+        @test part.weight == whole.weight[indices]
+        @test part.tag == whole.tag[indices]
+    end
+end
+
+# After two unequal intervals, two ranks continue the four-rank simulation. Return their
+# completed third step to four ranks on a new layout for comparison with the serial run.
+function via_two_ranks!(build, source, destination, species)
+    in_directory() do directory
+        first, second = joinpath(directory, "four"), joinpath(directory, "two")
+        save_mpi_checkpoint(first, source)
+        on_two_ranks() do comm
+            model = build(pencils(; comm, process_grid = (1, 2)))
+            load_mpi_checkpoint!(model, first; repartition = true)
+            @test model.collision_epoch == source.collision_epoch
+            @test (model.source_time, model.source_count) == (source.source_time, 2)
+            check_inventory(model.species, species, comm)
+            advance!(model)
+            save_mpi_checkpoint(second, model)
+        end
+        load_mpi_checkpoint!(destination, second; repartition = true)
+        @test destination.collision_epoch == source.collision_epoch
+        @test destination.source_count == 3
+        check_inventory(destination.species, species, MPI.COMM_WORLD)
+    end
+end
+
 """
     plasma()
 

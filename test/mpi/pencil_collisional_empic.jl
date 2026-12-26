@@ -199,6 +199,12 @@ const RUNS = (
         check_work(next.endpoint_work, changes, kinetic_energy(species))
     end
     if variable && n_sub > 1
+        via_two_ranks!(model, moved, species) do grid
+            colliding(without_particles(species); grid, field, options...)
+        end
+        @test small(errors(moved, serial, species))
+        @test clock(moved) == (now(3), 3, elapsed(3))
+        check_work(moved.endpoint_work, changes, kinetic_energy(species))
         message = "latest fast clock does not replay"
         check_publication(message, repartition_empic!, moved, model) do source
             source.source_previous_time /= 2
