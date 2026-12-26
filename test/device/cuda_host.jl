@@ -11,6 +11,8 @@ include("support/cuda_hybrid.jl")
 @testset "The extension serves CUDA arrays" begin
     @test extension_dependency_module(Val(:cuda)) === CUDA
     @test E._ResidentCUDAHybrid <: CUDAHybridStepper
+    @test !E._cuda_fft_handle_active(zero(CUDA.cuFFT.cufftHandle))
+    @test E._cuda_fft_handle_active(one(CUDA.cuFFT.cufftHandle))
     slabs = E._ResidentCUDAMPIES
     @test slabs <: CUDAMPIElectrostaticStepper
     @test hasmethod(cuda_mpi_electrostatic_rebalance!, Tuple{slabs{Nothing}})

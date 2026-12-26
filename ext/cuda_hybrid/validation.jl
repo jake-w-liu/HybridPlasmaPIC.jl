@@ -1,3 +1,7 @@
+# cuFFT stores its released sentinel in an integer cufftHandle. The pointer
+# C_NULL and the integer zero are different values in a Julia comparison.
+_cuda_fft_handle_active(handle) = !iszero(handle)
+
 # Scalar bit admission is also used by the device kernels. No FP zero comparison
 # may erase a forbidden stored subnormal before its range classification.
 @inline _ch_bits(x::Float64) = reinterpret(UInt64, x) & 0x7fffffffffffffff
@@ -349,7 +353,7 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
             plan.input_size == st.g.n &&
             plan.output_size == st.g.n &&
             plan.region == (1,) &&
-            plan.handle != C_NULL ||
+            _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA hybrid FFT plan context/shape/handle changed"))
     end
     _ch_leaf(st.status, 3, st.context, st.device)

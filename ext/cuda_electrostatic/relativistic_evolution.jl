@@ -101,7 +101,8 @@ function _cesr_storage(st, species)
             plan.input_size == st.g.n &&
             plan.output_size == st.g.n &&
             plan.region == (1,) &&
-            plan.handle != C_NULL || throw(ArgumentError("$_CESR_CONTEXT FFT plan binding changed"))
+            _cuda_fft_handle_active(plan.handle) ||
+            throw(ArgumentError("$_CESR_CONTEXT FFT plan binding changed"))
     end
     add(st.charge_bins, _CYP_BINS * n)
     add(st.metric_bins, _CYP_BINS * _CESR_METRICS)

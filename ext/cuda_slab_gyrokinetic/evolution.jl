@@ -317,7 +317,7 @@ function _cgk_storage(st)
             plan.input_size == n &&
             plan.output_size == n &&
             plan.region == (1, 2, 3) &&
-            plan.handle != C_NULL ||
+            _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("$_CGK_CONTEXT Fourier plan binding differs"))
     end
     _ch_independent(arrays)

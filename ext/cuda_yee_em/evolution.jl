@@ -455,7 +455,7 @@ function _cye_storage(st, species; bound = true)
             plan.input_size == st.g.n &&
             plan.output_size == st.g.n &&
             plan.region == (1,) &&
-            plan.handle != C_NULL ||
+            _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA Yee EM Gauss FFT plan binding changed"))
     end
     _ch_leaf(st.status, 3, st.context, st.device)
