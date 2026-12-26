@@ -3,9 +3,9 @@
 # Shock frame, normal = x, coplanar (B,u in the x–y plane). Given the upstream
 # state and adiabatic index γ, solve for the downstream state across the shock.
 # Construction: parametrize by compression X = ρ₂/ρ₁; mass, induction,
-# tangential-momentum, and normal-momentum jumps are satisfied EXACTLY by the
-# closed-form downstream(X); the energy jump is a single residual root-found for
-# X. The solver returns the downstream state and the (normalized) residuals of
+# tangential-momentum, and normal-momentum jumps give the downstream state
+# algebraically. The energy jump determines X, with a separate treatment at
+# the Alfvén point. The solver returns the state and normalized residuals of
 # all six conservation laws — independent of the time-domain solver, so it can
 # serve as a verification oracle.
 
@@ -155,103 +155,113 @@ function _bisect_compression(R, a::T, b::T, Ra::T) where {T}
     end
 end
 
-# Evolutionary (Alfvén-point) ordering: a physical fast-family shock keeps
-# M_An ≥ 1 on both sides, a slow-family shock M_An ≤ 1 on both; a branch that
-# CROSSES the Alfvén point (1→3, 1→4, 2→4) is non-evolutionary. Switch-on sits
-# on the fast-family boundary (M_An₂ = 1 exactly), hence the tolerance.
-function _alfven_ordered(up::MHDState{T}, down::MHDState{T}, μ0::T) where {T}
-    up.Bn == 0 && return true                          # no normal Alfvén point
-    M1sq = μ0 * up.ρ * up.ux^2 / up.Bn^2
-    M2sq = μ0 * down.ρ * down.ux^2 / down.Bn^2
-    tol = sqrt(eps(T))
-    return M1sq >= one(T) ? M2sq >= one(T) - tol : M2sq <= one(T) + tol
+_rh_branch(up, down, X, γ, μ) = (; X, down, residuals = _rh_residuals(up, down, γ, μ))
+
+# Visit candidates in order of increasing compression. With no output vector
+# the first branch is returned immediately for the single-state solver.
+
+# At Bt₁ = 0 the gasdynamic branch has Bt₂ = 0, including at the
+# downstream Alfvén point where eliminating Bt₂ would give 0/0.
+function _aligned_rh!(branches, up::MHDState{T}, γ::T, μ::T) where {T}
+    so = _switch_on_downstream(up, γ, μ)
+    if so !== nothing
+        down, X = so
+        # In this window X = M_An² lies below the gasdynamic compression.
+        branch = _rh_branch(up, down, X, γ, μ)
+        isnothing(branches) && return branch
+        push!(branches, branch)
+    end
+    ram = up.ρ * up.ux^2
+    if ram > γ * up.p
+        X = (γ + one(T)) / ((γ - one(T)) + 2γ * (up.p / ram))
+        X > one(T) || return nothing
+        p2 = up.p + ram * (one(T) - inv(X))
+        down = MHDState(X * up.ρ, up.ux / X, up.uy, p2, up.Bn, zero(T))
+        branch = _rh_branch(up, down, X, γ, μ)
+        isnothing(branches) && return branch
+        push!(branches, branch)
+    end
+    return nothing
 end
 
-"""
-    rankine_hugoniot(up::MHDState, γ; μ0=1.0) -> (down, X, residuals)
-
-Solve the coplanar MHD jump conditions for the compressive (X>1) downstream
-state. Returns the downstream `MHDState`, the compression `X = ρ₂/ρ₁`, and a
-NamedTuple of normalized residuals for all six conservation laws (≈0 at the
-solution; energy is root-found, the rest are exact by construction). `X = 1`
-(with the upstream returned) means no compressive shock was bracketed.
-
-A field-aligned upstream (`Bt = 0`) is bifurcation-handled: inside the
-switch-on window (`1 < M_An² < (γ+1)/(γ−1)` at low β) the gasdynamic root
-crosses the Alfvén point and is non-evolutionary, so the evolutionary
-switch-on branch (`X = M_An²`, `Bt₂² > 0` from the energy jump) is returned
-instead. The switch-on tangential field direction is arbitrary; the sign
-convention is `Bt₂ ≥ 0`.
-"""
-function rankine_hugoniot(up::MHDState{T}, γ::Real; μ0::Real = 1.0) where {T}
-    γT = _require_valid_gamma(γ, T)
-    μ = _require_valid_rh_inputs(up, μ0)
-    Fup = _fluxes(up, γT, μ)
-    Renergy(X) = _energy_flux(_downstream(up, X, μ), γT, μ) - Fup.energy
-
-    Xmax = (γT + one(T)) / (γT - one(T))          # strong-shock compression limit
-    # scan (1, Xmax) for a sign change of the energy residual (X=1 is the trivial root)
-    nscan = 512
-    lo = one(T) + T(1e-7)
-    hi = Xmax - T(1e-9)
-    Xsol = one(T)
-    found = false
-    Rprev = Renergy(lo)
-    Xprev = lo
-    for i = 1:nscan
-        Xc = lo + (hi - lo) * i / nscan
-        Rc = Renergy(Xc)
-        if Rprev == 0
-            Xsol = Xprev
-            found = true
-            break
-        elseif isfinite(Rprev) && isfinite(Rc) && sign(Rc) != sign(Rprev)
-            Xsol = _bisect_compression(Renergy, Xprev, Xc, Rprev)
-            found = true
-            break
+# An oblique shock can have two compressions arbitrarily close to the
+# downstream Alfvén point. A scan in X can step across both and the pole.
+# In ram pressure units let a = 1/M_An², b = Bt₁²/(μρ₁u₁²) and p = p₁/(ρ₁u₁²).
+# Write r = u₂/u₁ = 1/X and z = r - a, so Bt₂ = Bt₁(1-a)/z. Multiplying
+# the energy jump by z² and factoring out the trivial (1-r) gives a cubic.
+# Solve on its monotone intervals and retain z directly when computing Bt₂.
+function _oblique_rh!(branches, up::MHDState{T}, γ::T, μ::T, a::T) where {T}
+    ram = up.ρ * up.ux^2
+    b, p = up.Bt^2 / (μ * ram), up.p / ram
+    k = one(T) - a
+    c3 = γ + one(T)
+    c2 = c3 * a - (γ - one(T)) - 2γ * p - γ * b
+    tilt = a + (2 - γ) * k
+    c1 = -b * tilt
+    c0 = -b * a * k
+    # Bt₁ can be representable even when its square underflows. In that
+    # limit evaluate P divided by a positive scale squared to keep its sign.
+    scale_terms = k > 0 && abs(c0) < floatmin(T)
+    function P(z)
+        if scale_terms
+            scale = max(abs(z), abs(up.Bt))
+            return (z / scale)^2 * muladd(c3, z, c2) -
+                   (up.Bt / scale)^2 * muladd(tilt, z, a * k) / (μ * ram)
         end
-        Rprev = Rc
-        Xprev = Xc
+        return muladd(muladd(muladd(c3, z, c2), z, c1), z, c0)
     end
 
-    down = _downstream(up, Xsol, μ)
-    # Bt₁ = 0 bifurcation: the X-parametrization has B2t ∝ Bt, so the switch-on
-    # family is invisible to the scan above. Construct it explicitly and prefer
-    # the evolutionary branch — inside the switch-on window the gasdynamic root
-    # crosses the Alfvén point (a non-evolutionary 1→4 jump) and the switch-on
-    # branch is the physical solution.
-    so = _switch_on_downstream(up, γT, μ)
-    if so !== nothing && (!found || !_alfven_ordered(up, down, μ))
-        down, Xsol = so
-        found = true
+    # 0 < r < 1. The two stationary points solve 3c₃ z² + 2c₂ z + c₁ = 0.
+    D = muladd(-3c3, c1, c2^2)
+    low = high = -a
+    if D > 0
+        q = -c2 - copysign(sqrt(D), c2)
+        low, high = minmax(clamp(q / (3c3), -a, k), clamp(c1 / q, -a, k))
     end
-    residuals = _rh_residuals(up, down, γT, μ)
-    return (; down, X = found ? Xsol : one(T), residuals)
+    edges = (k, high, low, -a)
+    for i = 2:length(edges)
+        l, h = edges[i], edges[i-1]
+        l < h || continue
+        fl, fh = P(l), P(h)
+        z = if fh == 0 && h < k
+            h
+        elseif fl != 0 && fh != 0 && sign(fl) != sign(fh)
+            _bisect_compression(P, l, h, fl)
+        else
+            continue
+        end
+        r = a + z
+        0 < r < 1 && !iszero(z) || continue
+        Bt = (up.Bt / z) * k
+        uy = up.uy + up.Bn * (Bt - up.Bt) / (μ * up.ρ * up.ux)
+        p2 = up.p + ram * (one(T) - r) + (up.Bt^2 - Bt^2) / (2μ)
+        down = MHDState(up.ρ / r, up.ux * r, uy, p2, up.Bn, Bt)
+        branch = _rh_branch(up, down, inv(r), γ, μ)
+        isnothing(branches) && return branch
+        push!(branches, branch)
+    end
+    return nothing
 end
 
-"""
-    rh_branches(up, γ; μ0=1.0, nscan=2000) -> Vector{NamedTuple}
+function _rh_candidates!(branches, up::MHDState{T}, γ::T, μ::T, nscan::Int) where {T}
+    iszero(up.Bt) && return _aligned_rh!(branches, up, γ, μ)
+    ram = up.ρ * up.ux^2
+    a = up.Bn^2 / (μ * ram)
+    0 < a <= 1 && return _oblique_rh!(branches, up, γ, μ, a)
 
-Branch tracking: find ALL compressive (X>1) Rankine–Hugoniot solutions by
-scanning the energy-jump residual over (1, X_max] and bisecting every sign
-change. Each returned `(; X, down, residuals)` satisfies all six jump conditions
-(residuals ≈ 0). A perpendicular shock yields a single fast branch; oblique
-upstream states can admit slow/intermediate/fast branches. For a field-aligned
-upstream (`Bt = 0`) the scan's parametrization has `B2t ∝ Bt`, so the switch-on
-branch (`X = M_An²`, `Bt₂ ≥ 0` fixed by the energy jump) is constructed
-explicitly and included whenever the switch-on window is non-empty. Branches
-are returned sorted by increasing `X`.
-"""
-function rh_branches(up::MHDState{T}, γ::Real; μ0::Real = 1.0, nscan::Int = 2000) where {T}
-    γT = _require_valid_gamma(γ, T)
-    μ = _require_valid_rh_inputs(up, μ0)
-    nscan >= 1 || throw(ArgumentError("nscan must be positive"))
-    Fup = _fluxes(up, γT, μ)
-    R(X) = _energy_flux(_downstream(up, X, μ), γT, μ) - Fup.energy
-    Xmax = (γT + one(T)) / (γT - one(T))
+    # Perpendicular and sub-Alfvénic states have no pole inside the scan.
+    # A compressive branch needs positive reduced energy residual at r = 1.
+    b, p = up.Bt^2 / (μ * ram), up.p / ram
+    one(T) - γ * p > b / (one(T) - a) || return nothing
+    function reduced(r)
+        h = (γ + one(T)) * r - (γ - one(T))
+        return h - 2γ * p - b * (r * (γ * r + 2 - γ) - a * h) / (r - a)^2
+    end
+    Fup = _fluxes(up, γ, μ)
+    R(X) = _energy_flux(_downstream(up, X, μ), γ, μ) - Fup.energy
+    Xmax = (γ + one(T)) / (γ - one(T))
     lo = one(T) + T(1e-7)
     hi = Xmax - T(1e-9)
-    branches = NamedTuple[]
     Rprev = R(lo)
     Xprev = lo
     for i = 1:nscan
@@ -259,20 +269,69 @@ function rh_branches(up::MHDState{T}, γ::Real; μ0::Real = 1.0, nscan::Int = 20
         Rc = R(Xc)
         if Rprev != 0 && isfinite(Rprev) && isfinite(Rc) && sign(Rc) != sign(Rprev)
             Xs = _bisect_compression(R, Xprev, Xc, Rprev)
+            # Near X = 1, rounding of the two fluxes can mimic a second
+            # zero. Check the residual with (1-r) removed before accepting.
+            abs(reduced(inv(Xs))) <= 8eps(T) * (γ + one(T)) || break
             down = _downstream(up, Xs, μ)
-            push!(branches, (; X = Xs, down, residuals = _rh_residuals(up, down, γT, μ)))
+            branch = _rh_branch(up, down, Xs, γ, μ)
+            isnothing(branches) && return branch
+            push!(branches, branch)
+            return nothing
         end
         Rprev = Rc
         Xprev = Xc
     end
-    # Bt₁ = 0 bifurcation: the parametrized scan has B2t ∝ Bt and cannot reach
-    # the switch-on family — construct that branch explicitly (see
-    # _switch_on_downstream) so the returned set really is ALL compressive roots.
-    so = _switch_on_downstream(up, γT, μ)
-    if so !== nothing
-        sdown, sX = so
-        push!(branches, (; X = sX, down = sdown, residuals = _rh_residuals(up, sdown, γT, μ)))
-        sort!(branches; by = b -> b.X)
-    end
+
+    # A cold or weak shock may lie between the scan and either endpoint.
+    # Bracket on the full interval after dividing out the trivial (1-r).
+    # Here r-a stays nonzero and the reduced residual at r_min is negative.
+    rmin = (γ - one(T)) / (γ + one(T))
+    r = _bisect_compression(reduced, rmin, one(T), -one(T))
+    r < one(T) || return nothing
+    X = inv(r)
+    branch = _rh_branch(up, _downstream(up, X, μ), X, γ, μ)
+    isnothing(branches) && return branch
+    push!(branches, branch)
+    return nothing
+end
+
+"""
+    rankine_hugoniot(up::MHDState, γ; μ0=1.0) -> (down, X, residuals)
+
+Solve the coplanar MHD jump conditions for the least compressive downstream
+state with `X = ρ₂/ρ₁ > 1`. Returns the downstream `MHDState`, the compression
+and the normalized residuals of the six fluxes. When no shock is found,
+`X = 1` and `down` is exactly the upstream state.
+
+For a field-aligned upstream (`Bt = 0`) inside the switch-on window, the
+gasdynamic branch crosses the Alfvén point. The evolutionary switch-on
+solution has lower compression `X = M_An²` with `Bt₂ ≥ 0` by convention.
+"""
+function rankine_hugoniot(up::MHDState{T}, γ::Real; μ0::Real = 1.0) where {T}
+    γT = _require_valid_gamma(γ, T)
+    μ = _require_valid_rh_inputs(up, μ0)
+    result = _rh_candidates!(nothing, up, γT, μ, 512)
+    isnothing(result) && (result = _rh_branch(up, up, one(T), γT, μ))
+    return (; result.down, result.X, result.residuals)
+end
+
+"""
+    rh_branches(up, γ; μ0=1.0, nscan=2000) -> Vector{<:NamedTuple}
+
+Return the compressive Rankine–Hugoniot solutions sorted by increasing
+compression. Each entry gives `(; X, down, residuals)`. Field-aligned
+states use the gasdynamic and switch-on formulas. For oblique flows with
+`M_An ≥ 1`, the solver brackets the roots of the reduced energy cubic between
+its stationary points, resolving close branches on either side of the
+Alfvén point. For perpendicular and sub-Alfvénic flows, `nscan` controls
+the uniform compression scan followed by bisection. If this misses a root
+at either limit, the reduced energy jump is solved over the full interval.
+"""
+function rh_branches(up::MHDState{T}, γ::Real; μ0::Real = 1.0, nscan::Int = 2000) where {T}
+    γT = _require_valid_gamma(γ, T)
+    μ = _require_valid_rh_inputs(up, μ0)
+    nscan >= 1 || throw(ArgumentError("nscan must be positive"))
+    branches = NamedTuple[]
+    _rh_candidates!(branches, up, γT, μ, nscan)
     return branches
 end

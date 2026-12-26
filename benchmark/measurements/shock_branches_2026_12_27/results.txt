@@ -1,0 +1,31 @@
+(MA, old.X, current.X) = (4, 2.5816027114899516, 2.5816027114899516)
+(MA, old.X, current.X) = (6, 3.193147248820143, 3.193147248820143)
+(MA, old.X, current.X) = (8, 3.494999833322221, 3.494999833322221)
+(MA, old.X, current.X) = (10, 3.658670377078549, 3.658670377078549)
+(T, length(diffs), maximum(diffs), maximum(fields)) = (Float32, 126, 1.3239694364594488, 2.0168891709595482)
+(T, length(vals), quantile(vals, [0.1, 0.85, 0.95, 0.99, 1.0]), allc) = (Float32, 20825, [0.24795359075069429, 0.8773463964462278, 1.123832368850708, 1.6887126827239949, 5.141510486602783], Dict(3 => 5726, 2 => 124, 1 => 3399, 0 => 751))
+(T, length(diffs), maximum(diffs), maximum(fields)) = (Float64, 126, 1.3898473417805204, 3.2896208370234747)
+(T, length(vals), quantile(vals, [0.1, 0.85, 0.95, 0.99, 1.0]), allc) = (Float64, 20825, [0.30829883067061864, 0.8963150341941213, 1.166468639323699, 1.7556527720226613, 5.6446212313492286], Dict(3 => 5726, 2 => 124, 1 => 3399, 0 => 751))
+Test Summary: | Pass  Total  Time
+independent   |   98     98  1.6s
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (1.0, 0.0001, :old, 4.2844500000000005, 0.0, 3.9130433441860073)
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (1.0, 0.0001, :new, 0.1476, 0.0, 2.2497637426731916)
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (1.0, 0.0, :old, 4.3552, 0.0, 2.25)
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (1.0, 0.0, :new, 0.04125, 0.0, 2.25)
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (0.0, 1.0, :old, 3.4856499999999997, 0.0, 3.1931472488202)
+(bn, bt, name, (1.0e6 * median(getfield.(runs, :time))) / n, (runs[var"end"]).bytes / n, (runs[var"end"]).value / n) = (0.0, 1.0, :new, 3.8513, 0.0, 3.1931472488202)
+Float64.(first.(slowref(MHDState(1.0, 1.5, -0.2, 0.01, 1.0, 0.0001), 5 / 3))) = [2.2497637426732564, 2.2502363372251084, 3.9130433441859926]
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float32, -12, 3, Float32[4.319177f-8, 4.319177f-8, 2.5229477f-8])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float32, -18, 3, Float32[4.319177f-8, 4.319177f-8, 2.5229477f-8])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float32, -20, 3, Float32[4.319177f-8, 4.319177f-8, 2.5229477f-8])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float32, -22, 3, Float32[4.319177f-8, 4.319177f-8, 2.5229477f-8])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float32, -24, 3, Float32[4.319177f-8, 4.319177f-8, 2.5229477f-8])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float64, -12, 3, [1.6090188762683426e-16, 1.6090188762683426e-16, 1.6090188762683426e-16])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float64, -18, 3, [1.6090188762683426e-16, 1.6090188762683426e-16, 1.6090188762683426e-16])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float64, -20, 3, [4.488268263504283e-17, 4.488268263504283e-17, 1.6090188762683426e-16])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float64, -159, 3, [4.488268263504283e-17, 4.488268263504283e-17, 1.6090188762683426e-16])
+(T, j, length(out), [maximum(b.residuals) for b = out]) = (Float64, -161, 3, [1.6090188762683426e-16, 1.6090188762683426e-16, 1.6090188762683426e-16])
+underflow sweep OK Float32
+underflow sweep OK Float64
+(T, length(errs), quantile(errs, [0.95, 0.99, 1]), mismatch, maxr) = (Float32, 2651, [1.2301584482192993, 1.6592956185340881, 2.0845696926116943], 0, 18.0f0)
+(T, length(errs), quantile(errs, [0.95, 0.99, 1]), mismatch, maxr) = (Float64, 2651, [1.2430262231982507, 1.6870257447385464, 2.088277146608612], 0, 24.0)
