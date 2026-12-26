@@ -197,3 +197,24 @@ it immediately after the kernels. Use that revision's fallback call in
 in the original step. Keep the parent copies, launch sequence, original
 batch limits, coordinate bound and all benchmark thresholds. Use the
 same driver, candidate and problem sizes as the historical experiment.
+
+The [matched run](../benchmark/measurements/cuda_hybrid_2026_12_26/paired-motion-641.txt)
+passed all 36 timing screens. Each pair of endpoints and each serial
+comparison agreed within 4.55 × 10⁻¹³, including both 641-step
+trajectories that the original parent could not finish.
+
+| Loading | Before ms/step | After ms/step | Ratio of medians | Median paired ratio | Host bytes/step before → after | Device bytes/step on both |
+|---|---:|---:|---:|---:|---:|---:|
+| 64 CIC | 11.272 | 7.772 | 0.689 | 0.684 | 248,170 → 235,586 | 368 |
+| 64 TSC mixture | 20.211 | 10.531 | 0.521 | 0.527 | 321,637 → 308,965 | 440 |
+| 4096 CIC | 15.435 | 11.753 | 0.761 | 0.775 | 332,515 → 320,183 | 8,336 |
+| 4096 TSC mixture | 19.011 | 13.735 | 0.722 | 0.711 | 422,771 → 410,345 | 9,992 |
+
+Median step times fell by 23.9–47.9%. Across both statistics, the
+largest setup or service ratio was 1.049. A small CIC identical-work
+sample included 24.4 ms of compilation. All step pairs recorded zero
+compilation time. Each worker recovered its starting live pool count
+after collection in all four 512-step runs. The largest such count
+was 18,350,300 bytes. This experiment measures one device and one
+closure. Repeating the measurement after a change to the solver,
+compiler, backend or hardware is necessary for a new performance claim.

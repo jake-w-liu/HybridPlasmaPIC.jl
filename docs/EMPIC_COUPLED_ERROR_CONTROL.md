@@ -600,6 +600,20 @@ The larger Float64 values belong to the upper end of the range. The slowest call
 2.8 s and allocated 2.7 GB in total. Process peaks stayed below 1.27 GB, including Julia
 and compilation. Each time is a single sample, and larger grids are unmeasured.
 
+The [workstation follow-up on Linux CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51968359143)
+used `8afe400d` and Julia 1.13.5. All 34 calls passed. The worst field
+and orbit differences were 8.14 × 10⁻⁷ and 1.50 × 10⁻⁸ in Float32,
+and 8.62 × 10⁻¹⁶ and 5.43 × 10⁻²⁰ in Float64. Each error stayed below
+0.21% of its own gate. The largest cumulative allocation was 2,503,718,704
+bytes. The slowest call took 2.653 seconds. Peak process memory reached
+1,371,058,176 bytes. These are single samples.
+
+On the Windows workstation at the same revision, eight isolated mixed
+residual and correction checks also passed. The largest relative error
+was 3.13 × 10⁻⁸, rounded up. These runs exercise the current integer
+recovery path. The older FFTW checkpoint arithmetic retains its
+cancellation limit.
+
 ### Cost of coupled steps
 
 [Five paired jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053)
