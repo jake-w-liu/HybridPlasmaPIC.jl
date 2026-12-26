@@ -179,6 +179,21 @@ function reusing(policy, cell; donor = 2.0, waiting = 1, budget = 16, cross_sect
     )
 end
 
+@testset "A co-moving atom needs neither a clock draw nor an exact event search" begin
+    st, particles = reusing(:ballistic_residence, 2)
+    step!(st, particles, 1 / 2)
+    batch = H._ionizing_es_residence_open(st, st.product_stock, first(particles), 1 / 2)
+    cell = only(batch.cells.primary)
+    @test !isempty(batch.cells.stays[cell])
+    draws = Xoshiro(17)
+    before = copy(draws)
+    # The atom moves along x at unit speed. The relative kinetic energy
+    # of a co-moving electron is below the binding energy of 1/8.
+    choice = H._ionizing_es_residence_choice(batch, (1.0, 0.0, 0.0), cell, draws)
+    @test choice.certain && !choice.reacts && !choice.drawn
+    @test rand(draws, 3) == rand(before, 3)
+end
+
 @testset "Electrons ionize the free atoms near them, $policy" for (policy, exposures) in (
     # The density of the atoms at the electron times the time that they stay.
     (true, Dict(1 => 1, 2 => 1, 3 => 1, 4 => 1)),

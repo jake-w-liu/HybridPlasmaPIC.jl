@@ -148,6 +148,8 @@ end
     check_damage(
         run,
         "initial pre-translation stock differs" => put(reverse, :cell_transport_opening),
+        "initial counts must be nonnegative" => put(-1, :initial_counts, 1),
+        "initial counts must be nonnegative" => put(-1, :initial_counts, 2),
     )
 end
 
