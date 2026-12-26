@@ -282,6 +282,15 @@ function _tah_rotating_thermal(st)
     return rotation !== nothing && any(!_particle_stored_zero, rotation)
 end
 
+function _tah_stationary_thermal_face(st, side)
+    if _tah_thermal_enabled(st)
+        return _particle_stored_zero(st.material.thermal.angular_velocity[side])
+    end
+    # A mixed thermal face with zero angular velocity stores the stationary law.
+    mixed = _tah_mixed_walls(st)
+    return mixed !== nothing && mixed[side] isa _TAHWallThermalFace
+end
+
 function _tah_material_history_type(st, ::Type{T}) where {T}
     _tah_mixed_rotating(_tah_mixed_walls(st)) && return _TAHRotatingMixedMaterialHistory{T}
     _tah_rotating_thermal(st) && return _TAHRotatingMaterialHistory{T}
@@ -649,7 +658,15 @@ function _tah_material_wall_ledger(st, events, h)
         isequal(wall, event.specific_wall_impulse) &&
             specific_rounding == event.specific_velocity_rounding_work ||
             throw(ArgumentError("annular material event impulse or kinetic receipt differs"))
-        mw = Q(st._qm[k][2]) * Q(st._weights[k][i])
+        mass = Q(st._qm[k][2])
+        if _tah_stationary_thermal_face(st, face)
+            # The sampled specific energy is a binary draw times temperature / mass.
+            # Multiplying by mass cancels that division. Check before a zero marker
+            # weight or another event can hide a nonbinary contribution.
+            ispow2(denominator(mass * heat)) ||
+                throw(ArgumentError("annular stationary thermal contact heat must be dyadic"))
+        end
+        mw = mass * Q(st._weights[k][i])
         count = Base.setindex(count, count[face] + 1, face)
         face_impulse = map((a, b) -> a + mw * b, impulse[face], wall)
         impulse = Base.setindex(impulse, face_impulse, face)
@@ -1023,6 +1040,13 @@ function _tah_material_history_valid(st, history, report, count, h)
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
     mixed = _tah_mixed_walls(st)
+    for side = 1:2
+        _tah_stationary_thermal_face(st, side) || continue
+        # Weights and stored kinetic changes are also dyadic. Check the two
+        # cumulative terms separately before opposite errors can cancel.
+        ispow2(denominator(heat[side])) && ispow2(denominator(history.wall.rounding[side])) ||
+            throw(ArgumentError("annular stationary thermal heat and rounding must be dyadic"))
+    end
     if restitution !== nothing || mixed !== nothing
         for side = 1:2
             material_face = mixed === nothing ? nothing : mixed[side]

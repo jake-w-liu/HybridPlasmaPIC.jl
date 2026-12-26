@@ -116,6 +116,60 @@ end
     @test isequal(H._checkpoint_state(st, ions), saved)
 end
 
+@testset "Stationary thermal heat and rounding must each be dyadic" begin
+    thermal = (; particle_boundary = :thermal, wall_temperature = (1 / 16, 1 / 32), wall_seed = 7)
+    turning = (; thermal..., wall_angular_velocity = (1 / 8, 0.0))
+    fixed = (; law = :thermal, temperature = 1 / 32, seed = 7)
+    passive = (inner = MIXED.wall_laws.inner, outer = fixed)
+    rotating = (inner = (; fixed..., angular_velocity = 0.0), outer = MIXED.wall_laws.outer)
+    for (options, side) in (
+        (thermal, 1),
+        (turning, 2),
+        ((; particle_boundary = :mixed, wall_laws = passive), 2),
+        ((; particle_boundary = :mixed, wall_laws = rotating), 1),
+    )
+        st, ions = plasma(STEP; field = 0.0, options...)
+        if options != thermal
+            # An oblique hit on the other face can give rotating or restitution
+            # heat an odd denominator through the wall anchor.
+            other = only(c for c in CONTACTS if c.step == 1 && c.face != side)
+            ions[2].v[1][other.marker] = 1 / 8
+            init!(st, ions)
+        end
+        step!(st, ions, STEP)
+        step!(st, ions, STEP)
+        saved = H._checkpoint_state(st, ions)
+        history = saved.material_history
+        @test history.wall.count[side] > saved.last_report.wall.count[side]
+        @test H._restore_checkpoint_state!(st, ions, saved) === st
+
+        # Preserve each face's energy and the transfer in the latest interval.
+        shift = ntuple(i -> i == side ? Q(1) / 3 : Q(0), 2)
+        corrupt(w) = (; w..., heat = w.heat .+ shift, rounding = w.rounding .- shift)
+        altered = change(history; wall = corrupt(history.wall))
+        if hasproperty(history, :opening_wall)
+            altered = change(altered; opening_wall = corrupt(history.opening_wall))
+        end
+        damaged = (; saved..., material_history = altered)
+        message = "stationary thermal heat and rounding must be dyadic"
+        @test_throws message H._restore_checkpoint_state!(st, ions, damaged)
+        @test isequal(H._checkpoint_state(st, ions), saved)
+    end
+
+    # A tracer contributes nothing to the ledger. Check its contact before
+    # multiplying by weight. The marker mass of three cannot cancel a fifth.
+    st, ions = plasma(STEP; field = 0.0, tracers = true, thermal...)
+    step!(st, ions, STEP)
+    event = first(st.last_report.events)
+    @test iszero(ions[event.population].weight[event.marker])
+    delta = Q(1) / 5
+    work = event.contact.specific_velocity_rounding_work - delta
+    contact = change(event.contact; specific_velocity_rounding_work = work)
+    heat = event.specific_ion_heat + delta
+    st.last_report.events[1] = change(event; contact, specific_ion_heat = heat)
+    @test_throws "stationary thermal contact heat must be dyadic" step!(st, ions, 0.0)
+end
+
 @testset "A wall receipt that was changed by hand is refused" begin
     start, passive, elastic = mixed(), plasma(STEP; PASSIVE...), plasma(STEP; ELASTIC...)
     run = deepcopy(start)
