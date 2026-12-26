@@ -138,6 +138,70 @@ const CLOSURES = (:polytropic, :energy)
     check_state(g, sh, expected)
 end
 
+@testset "Prescribed Leroy traces at every stage ($T, $mode)" for T in (Float32, Float64),
+    mode in (:magnetic, :pressure, :both)
+
+    g, sh, ps = ready(T, 1; closure = :energy)
+    bath = (; V1 = 2, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3, p_up = 0.5, pe_down = 2.5)
+    bc = LeroyBoundary(Xoshiro(5); bath...)
+    # Start away from both prescribed states. The very first kick sees the
+    # replacement at both faces, including its effect on neighbouring nodes.
+    ps.x[1] .= range(T(0.1), T(1.9); length = length(ps.weight))
+    init_shock!(sh, ps)
+    (; B, pe) = state(g, sh)
+    n, u = moments(g, ps, PARAMETERS)
+    fixed_B, fixed_pe = mode != :pressure, mode != :magnetic
+    fixed_B && (B[3][[1, end]] .= (3.0, PARAMETERS.B0))
+    fixed_pe && (pe[[1, end]] .= (2.5, PARAMETERS.Te))
+    dt = 1 / 64
+    rows = moved(g, ps, (; B, E = ohm(g, n, u, B, pe, PARAMETERS)), dt)
+    @test all(r -> 0 < r.x[1] < 2, rows)
+    @test step_leroy_shock!(sh, ps, dt; NB = 3, bc, fixed_states = mode) === sh
+    check_particles(ps, rows)
+    density, flow = moments(g, ps, PARAMETERS)
+    function magnetic_rate(field)
+        rate = field_rate(g, flow, field, PARAMETERS; down = (0.5, 3.0))
+        fixed_B && (rate[3][[1, end]] .= 0)
+        return rate
+    end
+    for _ = 1:3
+        B = runge_kutta(magnetic_rate, B, dt / 3)
+        rate(p) = (pressure_rate(g, flow, B, only(p), PARAMETERS),)
+        pe = only(runge_kutta(rate, (pe,), dt / 3))
+        pe = max.(pe, PARAMETERS.nfloor * PARAMETERS.Te)
+        pe[1] = 2.5
+        pe[end] = PARAMETERS.Te * (fixed_pe ? 1.0 : density[end]^PARAMETERS.γe)
+    end
+    E = ohm(g, density, flow, B, pe, PARAMETERS)
+    check_state(g, sh, (; n = density, u = flow, B, pe, E))
+    fixed_B && @test (sh.Bz[1], sh.Bz[end]) == (T(3), sh.B0)
+    fixed_pe && @test (sh.pe[1], sh.pe[end]) == (T(2.5), sh.Te)
+end
+
+@testset "Rejected prescribed traces do not change the opening force or consume bath draws" begin
+    g, sh, ps = ready(Float64, 1; closure = :energy)
+    bath = (; V1 = 2, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3, p_up = 0.5)
+    bc = LeroyBoundary(Xoshiro(5); bath...)
+    before = contents(state(g, sh), ps)
+    step(mode) = step_leroy_shock!(sh, ps, 0.25; bc, fixed_states = mode)
+    @test_throws ArgumentError step(:unknown)
+    @test_throws ArgumentError step(:both)
+    bc.pe_down = 2.5
+    sh.closure = :polytropic
+    @test_throws ArgumentError step(:pressure)
+    sh.closure = :energy
+    reference, control, other = deepcopy(sh), deepcopy(ps), deepcopy(bc)
+    sh.γe = NaN # the energy equation fails after exits and draws
+    @test_throws DomainError step(:both)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    @test bc.rng == Xoshiro(5)
+    sh.γe = reference.γe
+    step(:both)
+    step_leroy_shock!(reference, control, 0.25; bc = other, fixed_states = :both)
+    @test isempty(differences(contents(state(g, sh), ps), contents(state(g, reference), control)))
+    @test bc.rng == other.rng != Xoshiro(5)
+end
+
 @testset "New ions enter with the flux of the upstream plasma" begin
     g, sh, ps = ready(Float64, 1)
     # The flux 1.375*2 over 0.25 brings 5.5 ions of weight 0.125, and the half ion is kept.

@@ -649,33 +649,38 @@ end
 # self-consistent ion reflection / foot develop (Leroy's α).
 # ============================================================================
 
-# dBz with SAT mean-field BCs at BOTH ends: node N → B0 (upstream), node 1 → B_down.
+# Magnetic traces are either prescribed throughout RK4 or relaxed by the two SAT terms.
 function _bz_rhs_leroy!(
     dB::Vector{T},
     Bz::Vector{T},
     sh::PerpShock{T},
     B_down::T,
     τ_down::T,
+    fixed::Bool,
 ) where {T}
     N = sh.s.n
     @. sh.Fb = sh.ux * Bz
     sbp_deriv!(sh.DF, sh.Fb, sh.s)
     _d2narrow!(sh.d2, Bz, sh.s.dx)
     @. dB = -sh.DF + sh.η * sh.d2
-    dB[N] += -(sh.τ / sh.s.H[N]) * (Bz[N] - sh.B0)         # upstream → B0
-    dB[1] += -(τ_down / sh.s.H[1]) * (Bz[1] - B_down)      # downstream → B_down
+    if fixed
+        dB[1] = dB[N] = zero(T)
+    else
+        dB[N] += -(sh.τ / sh.s.H[N]) * (Bz[N] - sh.B0)         # upstream → B0
+        dB[1] += -(τ_down / sh.s.H[1]) * (Bz[1] - B_down)      # downstream → B_down
+    end
     return dB
 end
 
-function _rk4_bz_leroy!(sh::PerpShock{T}, h::T, B_down::T, τ_down::T) where {T}
+function _rk4_bz_leroy!(sh::PerpShock{T}, h::T, B_down::T, τ_down::T, fixed::Bool) where {T}
     Bz = sh.Bz
-    _bz_rhs_leroy!(sh.k1, Bz, sh, B_down, τ_down)
+    _bz_rhs_leroy!(sh.k1, Bz, sh, B_down, τ_down, fixed)
     @. sh.tmp = Bz + h / 2 * sh.k1
-    _bz_rhs_leroy!(sh.k2, sh.tmp, sh, B_down, τ_down)
+    _bz_rhs_leroy!(sh.k2, sh.tmp, sh, B_down, τ_down, fixed)
     @. sh.tmp = Bz + h / 2 * sh.k2
-    _bz_rhs_leroy!(sh.k3, sh.tmp, sh, B_down, τ_down)
+    _bz_rhs_leroy!(sh.k3, sh.tmp, sh, B_down, τ_down, fixed)
     @. sh.tmp = Bz + h * sh.k3
-    _bz_rhs_leroy!(sh.k4, sh.tmp, sh, B_down, τ_down)
+    _bz_rhs_leroy!(sh.k4, sh.tmp, sh, B_down, τ_down, fixed)
     @. Bz += h / 6 * (sh.k1 + 2sh.k2 + 2sh.k3 + sh.k4)
     return sh
 end
@@ -714,7 +719,7 @@ end
     return 2 * before * (after / (before + after))
 end
 
-function _rk4_pe_energy!(sh::PerpShock{T}, h::T, pe_down = nothing) where {T}
+function _rk4_pe_energy!(sh::PerpShock{T}, h::T, pe_down = nothing, fixed::Bool = false) where {T}
     N = sh.s.n
     γe = sh.γe
     sbp_deriv!(sh.DBz, sh.Bz, sh.s)                               # ∂x Bz  (= −Jy)
@@ -733,8 +738,12 @@ function _rk4_pe_energy!(sh::PerpShock{T}, h::T, pe_down = nothing) where {T}
         pe[i] < pf && (pe[i] = pf)
     end
     # Downstream reservoir and upstream inflow.
-    pe[1] = something(pe_down, _polytropic_unreferenced_pressure(T, sh.n[1], sh.Te, γe))
-    pe[N] = _polytropic_unreferenced_pressure(T, sh.n[N], sh.Te, γe)
+    if fixed
+        pe[1], pe[N] = pe_down, sh.Te
+    else
+        pe[1] = something(pe_down, _polytropic_unreferenced_pressure(T, sh.n[1], sh.Te, γe))
+        pe[N] = _polytropic_unreferenced_pressure(T, sh.n[N], sh.Te, γe)
+    end
     return sh
 end
 
@@ -804,7 +813,7 @@ function _leroy_parameters(::Type{T}, V1, vthi, V2, vth2, B_down, τ_down, p_up,
 end
 
 """
-    step_leroy_shock!(sh, ps, dt; NB=2, bc::LeroyBoundary)
+    step_leroy_shock!(sh, ps, dt; NB=2, bc::LeroyBoundary, fixed_states=:none)
 
 One step of the §11.3 wall-less shock-rest-frame perpendicular shock: Boris push →
 two-ended particle recycle (no wall) → deposit → two-ended-BC Bz subcycle →
@@ -817,6 +826,15 @@ exact coordinate is finite is evaluated wider instead of recycling the particle.
 Bath parameters are checked in the shock precision before the push. A rejected
 step preserves the physical fields, particles and random stream. Custom
 generators must support an independent `copy` and in-place `copy!`.
+
+By default the field relaxes toward the two bath values and the inlet pressure
+follows the deposited density. With `fixed_states=:both`, keep `Bz` at
+`(bc.B_down, sh.B0)` and electron pressure at `(bc.pe_down, sh.Te)` throughout
+the step, including the opening force and every RK stage. This is the constant
+inlet pressure option of Leroy et al. (1982, §2) at unit upstream density.
+`:magnetic` and `:pressure` prescribe only the named quantity for separate
+comparisons. Fixed pressure requires `closure=:energy` and a supplied `pe_down`.
+Apply the same choice on every call, including after restoring a state.
 """
 function step_leroy_shock!(
     sh::PerpShock{T},
@@ -824,6 +842,7 @@ function step_leroy_shock!(
     dt::Real;
     NB::Integer = 2,
     bc::LeroyBoundary,
+    fixed_states::Symbol = :none,
 ) where {T}
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
     hb = dtT / cycles
@@ -839,18 +858,35 @@ function step_leroy_shock!(
         bc.p_up,
         bc.pe_down,
     )
+    fixed_states in (:none, :magnetic, :pressure, :both) ||
+        throw(ArgumentError("fixed_states must be :none, :magnetic, :pressure or :both"))
+    fixed_B = fixed_states in (:magnetic, :both)
+    fixed_pe = fixed_states in (:pressure, :both)
+    if fixed_pe
+        sh.closure === :energy && !isnothing(params.pe_down) ||
+            throw(ArgumentError("fixed pressure requires the energy closure and pe_down"))
+        _require_finite_nonnegative_real("Te", sh.Te, T)
+    end
+    fixed_B && _require_finite_real("B0", sh.B0, T)
     rng = _shock_trial_rng!(sh.work, bc.rng)
-    return _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, bc.rng, rng)
+    return _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, bc.rng, rng, fixed_B, fixed_pe)
 end
 
-function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng)
+function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng, fixed_B, fixed_pe)
     _shock_transaction!(sh, ps, stream, rng) do trial
+        # The first push must see the prescribed traces even after an ordinary
+        # init_shock!, which derives the initial pressure from the marker density.
+        if fixed_B || fixed_pe
+            fixed_B && ((sh.Bz[1], sh.Bz[end]) = (params.B_down, sh.B0))
+            fixed_pe && ((sh.pe[1], sh.pe[end]) = (params.pe_down, sh.Te))
+            compute_E!(sh)
+        end
         _push_shock_ions!(sh, trial, dtT)
         _recycle_shock_ions!(trial, sh.x[end], params, rng)
         deposit_moments!(sh, trial)
         for _ = 1:cycles
-            _rk4_bz_leroy!(sh, hb, params.B_down, params.τ_down)
-            sh.closure === :energy && _rk4_pe_energy!(sh, hb, params.pe_down)
+            _rk4_bz_leroy!(sh, hb, params.B_down, params.τ_down, fixed_B)
+            sh.closure === :energy && _rk4_pe_energy!(sh, hb, params.pe_down, fixed_pe)
         end
         compute_E!(sh)
     end
