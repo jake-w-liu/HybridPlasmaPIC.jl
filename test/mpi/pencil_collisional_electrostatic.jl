@@ -135,6 +135,12 @@ const RUNS = (
         @test small(errors(next, serial, species))
         @test clock(next) == (variable ? Float64(exact) : sum(intervals), 3, exact)
     end
+    if variable
+        message = "exact time differs from its public clock"
+        check_publication(message, repartition_espic!, moved, model) do source
+            source.source_elapsed += 1
+        end
+    end
 end
 
 fresh(; options...) = start!(colliding(share(plasma()); options...))
@@ -164,6 +170,10 @@ const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
 
     # On the same pencils, each rank keeps its generator. On others, it needs a new one.
     @test repartition_espic!(target(; OWN...), model).rng == rng
+    message = on_rank(1, "nonzero recurrence state")
+    check_publication(message, repartition_espic!, target(; OWN...), model) do source
+        RANK == 1 && copy!(source.rng, Xoshiro(0, 0, 0, 0))
+    end
     grid = pencils(; process_grid = SLICES)
     reseeded() = target(; OWN..., grid)
     moved = [repartition_espic!(reseeded(), model; rng_redistribution = RESEED) for _ = 1:2]

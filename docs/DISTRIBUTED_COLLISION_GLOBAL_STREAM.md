@@ -119,6 +119,13 @@ field and antenna clock. [Hybrid checkpoint schema](DISTRIBUTED_COLLISIONAL_HYBR
 All restores need the same physical and collision configuration, Julia
 runtime, and seed or stock algorithm.
 
+Before saving or transferring a live model, the ranks apply the reader's
+collision clock and work checks to the source. This catches inconsistent
+histories even when every rank holds the same values. For stock RNGs they
+also check the source generator and the destination's writable caches. A
+rejected history or generator leaves the previous checkpoint and the live
+destination unchanged.
+
 ### Live transfer on the same MPI ranks
 
 Use `repartition_espic!(destination, source)`, `repartition_empic!(destination,

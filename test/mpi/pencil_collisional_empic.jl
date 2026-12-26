@@ -198,6 +198,12 @@ const RUNS = (
         @test clock(next) == (now(3), 3, elapsed(3))
         check_work(next.endpoint_work, changes, kinetic_energy(species))
     end
+    if variable && n_sub > 1
+        message = "latest fast clock does not replay"
+        check_publication(message, repartition_empic!, moved, model) do source
+            source.source_previous_time /= 2
+        end
+    end
 end
 
 fresh(; options...) = start!(colliding(share(plasma()); options...))
@@ -223,6 +229,16 @@ const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_polic
     end
     d = electromagnetic_diagnostics(model, model.species)
     @test (d.exact_source_time, d.collision_last_duration) == (Q(CAP) + Q(0.02), 0.02)
+    in_directory() do directory
+        save_mpi_checkpoint(directory, model)
+        receiver = fresh(; OWN...)
+        RANK == 1 && pop!(receiver.candidate_rng.vals)
+        held = state(receiver)
+        message = on_rank(1, "invalid cache storage")
+        @test_throws message load_mpi_checkpoint!(receiver, directory)
+        @test_throws message repartition_empic!(receiver, model)
+        @test isempty(differences(state(receiver), held))
+    end
     equal = started() # The report of equal steps does not repeat their length.
     d = electromagnetic_diagnostics(equal, equal.species)
     @test all(name -> !haskey(d, name), (:exact_source_time, :collision_last_duration))

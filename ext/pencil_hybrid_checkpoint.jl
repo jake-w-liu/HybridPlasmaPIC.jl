@@ -285,10 +285,12 @@ function _pencil_hybrid_save_checkpoint(dir, model::DistributedHybrid, collision
         context,
         _pencil_antenna_owned_operands(model._antenna),
     )
-    HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
+    clock = HybridPlasmaPIC._mpi_collective_stage(comm, context, "save particle ownership") do
         _pencil_owned_particles(model.owners, model.g, model._layout)
+        phase = _pencil_hybrid_saved_clock(model, collision)
+        collision === nothing || _pencil_chy_validate_checkpoint_phase(collision, phase)
+        phase
     end
-    clock = _pencil_hybrid_saved_clock(model, collision)
     fields = map(_pencil_hybrid_checkpoint_live_fields(model)) do value
         value isa Tuple ? map(parent, value) : parent(value)
     end

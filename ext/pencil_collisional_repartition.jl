@@ -158,16 +158,17 @@ function HybridPlasmaPIC.repartition_hybrid!(
         context,
     ) do comm
         nranks = Int(MPI.Comm_size(comm))
-        _agree_configuration(comm, context) do
+        _, clock = _agree_configuration(comm, context) do
             origin = _pencil_hybrid_checkpoint_config(source.inner, nranks, source)
             target = _pencil_hybrid_checkpoint_config(destination.inner, nranks, destination)
             isequal(target, merge(origin, (owned_ranges = target.owned_ranges,))) || throw(
                 ArgumentError("collisional hybrid repartition requires matching configuration"),
             )
-            (target,)
+            phase = _pencil_hybrid_saved_clock(source.inner, source)
+            _pencil_chy_validate_checkpoint_phase(source, phase)
+            target, phase
         end
         saved = _pencil_hybrid_prepare_live_repartition(destination.inner, source.inner, context)
-        clock = _pencil_hybrid_saved_clock(source.inner, source)
         _pencil_hybrid_restore_prepared!(
             destination.inner,
             merge(saved, (; clock)),

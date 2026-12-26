@@ -12,6 +12,24 @@ const RATES = (epsilon0 = 1 / 2, weight_to_number = 1 / 2, u_floor = 1e-2)
 const SEED, CAP = 20261202, 0.1 # No interval is longer than `CAP`.
 const COULOMB = (; RATES..., coulomb_log = LOGARITHMS, collision_seed = SEED, dt = CAP)
 
+# A bad history can agree on every rank. Neither the generation on disk nor an independent
+# live model may be replaced by a state that the reader would refuse.
+function check_publication(damage!, message, transfer!, destination, source)
+    in_directory() do directory
+        file = save_mpi_checkpoint(directory, source)
+        manifest, original, held = read(file), state(source), state(destination)
+        damage!(source)
+        damaged = state(source)
+        @test_throws message transfer!(destination, source)
+        @test isempty(differences(state(destination), held))
+        @test_throws message save_mpi_checkpoint(directory, source)
+        @test isempty(differences(state(source), damaged))
+        @test read(file) == manifest
+        load_mpi_checkpoint!(source, directory)
+        @test isempty(differences(state(source), original))
+    end
+end
+
 """
     plasma()
 

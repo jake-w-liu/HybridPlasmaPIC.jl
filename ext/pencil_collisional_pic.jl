@@ -274,6 +274,11 @@ function _pencil_collision_binding(st, species; factors = true)
     end
     isequal(st.coulomb_log, st.log_binding) ||
         throw(ArgumentError("distributed collisional PIC Coulomb logarithms are fixed"))
+    if !factors && st.rng !== nothing
+        # Restore replaces the values, but publication copies into both existing generators.
+        HybridPlasmaPIC._validate_collisional_rng_storage(st.rng)
+        HybridPlasmaPIC._validate_collisional_rng_storage(st.candidate_rng)
+    end
     return nothing
 end
 
@@ -409,7 +414,12 @@ function _pencil_collision_checkpoint_phase(st)
     if st.step_policy === :variable
         phase = merge(phase, (source_elapsed = deepcopy(st.source_elapsed),))
     end
-    return merge(phase, _pencil_collision_extra_phase(st))
+    clock = merge(phase, _pencil_collision_extra_phase(st))
+    # A clock can agree on every rank and still fail replay. Apply the reader's checks
+    # before either a checkpoint or a live transfer replaces a valid destination.
+    _pencil_collision_checkpoint_common(clock, st, (;), eltype(st.g.L))
+    _pencil_collision_checkpoint_rng(st, st)
+    return clock
 end
 
 function _pencil_collision_phase_fields(st, fields)

@@ -154,6 +154,12 @@ const RUNS = (
         numbers(work) = collect(Base.tail(values(work))) # The first entry names the split.
         @test numbers(mine) ≈ numbers(known) atol = 1024eps() * d.kinetic
     end
+    if variable
+        message = "interval differs from its clock"
+        check_publication(message, repartition_hybrid!, moved, model) do source
+            source.source_time_before /= 2
+        end
+    end
 end
 
 # In a step of the hybrid model, the collisions follow the antenna.
