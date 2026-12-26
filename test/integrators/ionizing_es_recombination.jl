@@ -350,6 +350,52 @@ end
     foreach(_ -> step!(run..., 1 / 8), 1:2)
     @test allunique(birth.step for birth in H._checkpoint_state(run...).births[[1, end]])
     check_damage(run, "birth order or represented weight differs" => put(reverse, :births))
+    # Only one of two electrons has unit weight. A second unit birth in the
+    # first step is impossible even though the total number of primaries fits.
+    seeds = together(UNIT, spread(2); speed = 0, weight = [1, 2])
+    seeds[1].v[2][1] = 2
+    run = started(
+        UNIT,
+        seeds;
+        neutral_inventory = 2,
+        cross_section = CERTAIN,
+        E_iz = 1 / 8,
+        recombination = law(2.0^-120),
+    )
+    foreach(_ -> step!(run..., 1 / 8), 1:3)
+    births = run[1].recombination.births
+    @test getfield.(births, :step) == [1, 2]
+    message = "birth lacks an available primary of its weight"
+    check_damage(run, message => put(1, :births, 2, :step))
+    births[2] = births[1]
+    in_directory() do directory
+        file = joinpath(directory, "state")
+        write(file, "previous")
+        @test_throws message save_checkpoint(file, run...)
+        @test read(file, String) == "previous"
+        @test_throws message archive_run(file, run...; rng_seed = 3)
+        @test read(file, String) == "previous"
+    end
+    seeds = together(UNIT, spread(2); speed = 0, weight = [1, 2])
+    seeds[1].v[2] .= 2
+    run = started(
+        UNIT,
+        seeds;
+        neutral_inventory = 3,
+        cross_section = CERTAIN,
+        E_iz = 1 / 8,
+        recombination = law(2.0^-120),
+    )
+    foreach(_ -> step!(run..., 1 / 8), 1:2)
+    function reversed_weights(state)
+        record = deepcopy(state)
+        reverse!(record.births)
+        for ps in record.source.inner.species
+            reverse!(ps.weight, 3, 4)
+        end
+        return record
+    end
+    check_damage(run, "birth weights lack ordered primaries" => reversed_weights)
     check_sources(
         12 => () -> reusing(true, 3),
         13 => () -> reusing(:cell_local, 3),

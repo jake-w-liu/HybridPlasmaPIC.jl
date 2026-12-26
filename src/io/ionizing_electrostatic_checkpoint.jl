@@ -559,6 +559,39 @@ function _ionizing_es_replay_cell_stock(
     return nothing
 end
 
+# Without recombination, earlier births are still in electron order but
+# their step numbers are absent. Take the longest matching prefix in each
+# step. Moving a possible birth earlier only makes more primaries available
+# in later steps. The resulting partition needs the fewest intervals.
+function _ionizing_es_previous_primaries(weights::Vector{T}, seeds, earlier, step) where {T}
+    iszero(earlier) && return nothing
+    stop = seeds + earlier
+    # For a single weight the population growth bound already suffices.
+    all(==(weights[1]), view(weights, 1:stop)) && return nothing
+    positions = Dict{T,Vector{Int}}()
+    for birth = (seeds+1):stop
+        get!(Vector{Int}, positions, weights[birth])
+    end
+    for p = 1:stop
+        rows = get(positions, weights[p], nothing)
+        rows === nothing || push!(rows, p)
+    end
+    opening, previous, batch = seeds, 0, 1
+    for birth = (seeds+1):stop
+        rows = positions[weights[birth]]
+        k = searchsortedlast(rows, previous) + 1
+        if k > length(rows) || rows[k] > opening
+            opening, k = birth - 1, 1
+            batch += 1
+        end
+        rows[k] <= opening && batch < step || throw(
+            ArgumentError("ionizing ES earlier births lack ordered primaries of their weights"),
+        )
+        previous = rows[k]
+    end
+    return nothing
+end
+
 # Schemas 1–14 have no primary IDs for ionization. The surviving primaries
 # still precede the newborns, which were appended in primary order. Matching
 # the first possible row leaves all later choices open, even at repeated
@@ -577,6 +610,44 @@ function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
         k += 1
     end
     throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+end
+
+# FFTW plans are not part of the saved configuration. Their roundoff can
+# differ even when a mode cancels. For component d the magnitude of the
+# Poisson multiplier is bounded by 1/k_min[d]. Use the deposited variation
+# as the source scale, independent of the field presented for validation.
+function _ionizing_es_field_matches(saved, replay, ne, g::FourierGrid{D,T}, d) where {D,T}
+    saved == replay && return true
+    (d > D || g.n[d] <= 2) && return false # No nonzero derivative modes.
+    error = maximum(j -> abs(saved[j] - replay[j]), eachindex(saved, replay))
+    isfinite(error) || return false
+    lo, hi = extrema(ne)
+    Q = _exact_rational
+    scale = max(Q(maximum(abs, replay)), (Q(hi) - Q(lo)) / Q(g.kvec[d][2]))
+    return Q(error) <= Q(256eps(T)) * scale
+end
+
+# The ionizing owner always deposits the closing populations, including
+# after a birth or removal. Verify in the solver's trial arrays only. The
+# caller restores the original field bits and never publishes this replay.
+function _ionizing_es_replay_fields(saved, es::ElectrostaticPIC{D,T}) where {D,T}
+    g, work = es.g, _espic_collection(es)
+    species = _checkpoint_populations(saved.species, Val(D), T)
+    scratch = (work.ne, work.E..., work.density, g.cbuf, g.tbuf, g.abuf, g.sbuf)
+    for field in (saved.ne, saved.E...)
+        any(a -> _particle_arrays_mightalias(field, a), scratch) &&
+            throw(ArgumentError("ionizing ES saved fields must not alias solver scratch"))
+        any(ps -> _mightalias_particle_storage(field, ps), species) &&
+            throw(ArgumentError("ionizing ES saved fields must not alias particles"))
+    end
+    _espic_collection_fields!(es, species)
+    isequal(saved.ne, work.ne) ||
+        throw(ArgumentError("ionizing ES saved charge differs from the closing populations"))
+    for d = 1:3
+        _ionizing_es_field_matches(saved.E[d], work.E[d], work.ne, g, d) ||
+            throw(ArgumentError("ionizing ES saved electric field differs from Poisson replay"))
+    end
+    return nothing
 end
 
 function _validate_ionizing_es_checkpoint(
@@ -741,6 +812,9 @@ function _validate_ionizing_es_checkpoint(
     last_e = length(e.weight)-s.last.events+1:length(e.weight)
     last_i = length(i.weight)-s.last.events+1:length(i.weight)
     first_birth = s.total.events - s.last.events
+    if recombination === nothing
+        _ionizing_es_previous_primaries(e.weight, s.initial_counts[1], first_birth, s.step)
+    end
     maxwell = if thermal_bath isa _IonizingESCellMaxwellBath
         _ionizing_es_replay_cell_maxwell_bath(s, st, thermal_bath, e, last_e)
     elseif thermal_bath isa _IonizingESMaxwellBath
@@ -822,6 +896,7 @@ function _validate_ionizing_es_checkpoint(
             phase.momentum == s.last.birth_phase_momentum ||
             throw(ArgumentError("ionizing ES last newborn phase receipt differs from saved rows"))
     end
+    _ionizing_es_replay_fields(s.inner, st.inner)
     feedback === nothing || return feedback
     return maxwell === nothing ? history : maxwell
 end

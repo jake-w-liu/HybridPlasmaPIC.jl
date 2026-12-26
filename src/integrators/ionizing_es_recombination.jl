@@ -517,15 +517,46 @@ function _ionizing_es_validate_partial_inventory(st, rec::_IonizingESPartialReco
     return nothing
 end
 
-function _ionizing_es_partial_birth!(live, order, first_id, births, k)
-    id = first_id + 2UInt64(k - 1)
-    weight = births[k].weight
-    for s = 1:2
-        push!(order[s], id)
-        live[id] = (s, weight)
-        id += one(UInt64)
+function _ionizing_es_partial_batch!(live, order, primaries, first_id, births, start)
+    # Each birth needs a distinct surviving electron of the same weight.
+    # Reserve the whole batch before admitting its electrons as primaries.
+    k = start
+    mixed = false
+    while k <= length(births) && births[k].step == births[start].step
+        weight = births[k].weight
+        mixed |= weight != births[start].weight
+        count = get(primaries, weight, 0)
+        count > 0 || throw(
+            ArgumentError("partial recombination birth lacks an available primary of its weight"),
+        )
+        primaries[weight] = count - 1
+        k += 1
     end
-    return nothing
+    # Counts suffice for one weight. For a mixed batch the order of the
+    # available primaries also matters, including earlier residuals.
+    if mixed
+        next = start
+        for id in order[1]
+            row = get(live, id, nothing)
+            row === nothing && continue
+            row[2] == births[next].weight || continue
+            next += 1
+            next == k && break
+        end
+        next == k ||
+            throw(ArgumentError("partial recombination birth weights lack ordered primaries"))
+    end
+    for j = start:(k-1)
+        weight = births[j].weight
+        primaries[weight] += 2 # The primary survives and the secondary joins it.
+        id = first_id + 2UInt64(j - 1)
+        for s = 1:2
+            push!(order[s], id)
+            live[id] = (s, weight)
+            id += one(UInt64)
+        end
+    end
+    return k
 end
 
 function _ionizing_es_partial_history(
@@ -545,12 +576,16 @@ function _ionizing_es_partial_history(
     Q = _exact_rational
     order = (UInt64[], UInt64[])
     live = Dict{UInt64,Tuple{Int,T}}()
+    primaries = Dict{T,Int}()
     seed_charge = zero(_IonizingESQ)
     for (s, population) in enumerate(seeds), (id, weight) in population
         isfinite(weight) && weight > 0 ||
             throw(ArgumentError("partial recombination seed weights must be finite and positive"))
         push!(order[s], id)
         live[id] = (s, weight)
+        if s == 1 && !isempty(births)
+            primaries[weight] = get(primaries, weight, 0) + 1
+        end
         seed_charge += s == 1 ? -Q(weight) : Q(weight)
     end
     iszero(seed_charge) ||
@@ -590,8 +625,14 @@ function _ionizing_es_partial_history(
             reaction_step = event.step
             empty!(used)
             while next_birth <= length(births) && births[next_birth].step < reaction_step
-                _ionizing_es_partial_birth!(live, order, first_id, births, next_birth)
-                next_birth += 1
+                next_birth = _ionizing_es_partial_batch!(
+                    live,
+                    order,
+                    primaries,
+                    first_id,
+                    births,
+                    next_birth,
+                )
             end
         end
         debit, after = _ionizing_es_partial_weights(event.before)
@@ -610,9 +651,17 @@ function _ionizing_es_partial_history(
                 live[id] = (s, after[s])
             end
         end
+        if next_birth <= length(births)
+            primaries[event.before[1]] -= 1
+            remaining = after[1]
+            if !iszero(remaining)
+                primaries[remaining] = get(primaries, remaining, 0) + 1
+            end
+        end
     end
-    for k = next_birth:length(births)
-        _ionizing_es_partial_birth!(live, order, first_id, births, k)
+    while next_birth <= length(births)
+        next_birth =
+            _ionizing_es_partial_batch!(live, order, primaries, first_id, births, next_birth)
     end
     for (s, ps) in enumerate((e, i))
         k = 0

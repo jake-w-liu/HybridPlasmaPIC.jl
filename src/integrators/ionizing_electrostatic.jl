@@ -924,6 +924,15 @@ function _ionizing_es_validate_batch(st, step, initial_counts, last, total, elec
     if step == 1 || last.events == total.events
         last == total ||
             throw(ArgumentError("ionizing ES has no earlier births to explain its totals"))
+    elseif step < 8sizeof(Int)
+        # Each electron can create at most one pair per step, and a newborn
+        # cannot react until the next step. Before the last step the most
+        # possible births are n₀(2^(step-1) - 1), even without removals.
+        # Divide to avoid a product overflow. At larger steps one seed
+        # already permits every count representable by Int.
+        earlier = total.events - last.events
+        cld(earlier, initial_counts[1]) < (1 << (step - 1)) ||
+            throw(ArgumentError("ionizing ES earlier births exceed the available primaries"))
     end
     return nothing
 end
@@ -1044,6 +1053,8 @@ function _validate_ionizing_es_clock(time::T, step::Int, primed::Bool, last_dt::
     step == 1 &&
         time != last_dt &&
         throw(ArgumentError("ionizing ES first interval must equal the source time"))
+    _resolved_step_clock_interval(time, step, last_dt) ||
+        throw(ArgumentError("ionizing ES last interval cannot reach its source clock"))
     return nothing
 end
 

@@ -333,6 +333,74 @@ end
     step!(tiny..., 2.0^-60)
     step!(tiny..., 1)
     @test electrostatic_diagnostics(tiny...).time == 1
+    # Two resolved intervals cannot end before four times floatmin.
+    short = source(0)()
+    foreach(_ -> step!(short..., 2floatmin(Float64)), 1:2)
+    check_damage(short, "cannot reach its source clock" => put(3floatmin(Float64), :time))
+
+    # With no motion along the line, only the original electron ionizes.
+    # The first two batches each exhaust one neutral. A shorter history
+    # would put both births in the first step, before the second primary exists.
+    seeds = together(UNIT, spread(1); speed = 0)
+    seeds[1].v[2][1] = 2
+    run = started(UNIT, seeds; neutral_inventory = 2, cross_section = CERTAIN, E_iz = 1 / 8)
+    foreach(_ -> step!(run..., 1 / 8), 1:3)
+    @test (run[1].last.events, run[1].total.events) == (0, 2)
+    wrong_field = "saved electric field differs from Poisson replay"
+    check_damage(
+        run,
+        "earlier births exceed the available primaries" => put(2, :step),
+        "saved charge differs" => put(raise, :inner, :ne, 2),
+        wrong_field => put(200.0, :inner, :E, 1, 2),
+        wrong_field => put(eps(), :inner, :E, 3, 1),
+        "must not alias solver scratch" => put(H._espic_collection(run[1].inner).ne, :inner, :ne),
+    )
+    run[1].inner.E[1][2] = 200
+    in_directory() do directory
+        file = joinpath(directory, "state")
+        write(file, "previous")
+        @test_throws wrong_field save_checkpoint(file, run...)
+        @test read(file, String) == "previous"
+        @test_throws wrong_field archive_run(file, run...; rng_seed = 3)
+        @test read(file, String) == "previous"
+    end
+
+    # A different FFT plan may round active components differently. Check
+    # the saved bits survive, but refuse a finite change on a charged grid.
+    charged = started(UNIT, plasma(UNIT, 8); neutral_inventory = 0, cross_section = 0, E_iz = 1)
+    step!(charged..., 1 / 16)
+    field = charged[1].inner.E[1]
+    @test !iszero(maximum(abs, field))
+    check_damage(
+        charged,
+        wrong_field => put(raise, :inner, :E, 1, 1),
+        wrong_field => put(eps(), :inner, :E, 2, 1),
+    )
+    nearby = nextfloat(field[1])
+    record = put(nearby, :inner, :E, 1, 1)(H._checkpoint_state(charged...))
+    H._restore_checkpoint_state!(charged..., record)
+    @test isequal(field[1], nearby)
+
+    # A fixed total charge and debit do not establish the weights of
+    # the two primaries. Only one previous interval is available here.
+    seeds = together(UNIT, spread(2); speed = 0, weight = [1, 2])
+    seeds[1].v[2] .= 2
+    run = started(UNIT, seeds; neutral_inventory = 3, cross_section = CERTAIN, E_iz = 1 / 8)
+    foreach(_ -> step!(run..., 1 / 8), 1:2)
+    @test (run[1].last.events, run[1].total.events) == (0, 2)
+    function earlier(first, second)
+        return function (state)
+            record = deepcopy(state)
+            for ps in record.inner.species
+                ps.weight[3:4] .= (first, second)
+            end
+            return record
+        end
+    end
+    message = "earlier births lack ordered primaries"
+    check_damage(run, message => earlier(0.5, 2.5), message => earlier(2, 1))
+    # With two earlier batches the sequence 2 then 1 is possible.
+    @test H._ionizing_es_previous_primaries([1.0, 2, 2, 1], 2, 2, 3) === nothing
 
     start = source(1 / 8)
     run = start()
