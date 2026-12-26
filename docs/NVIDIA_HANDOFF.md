@@ -76,9 +76,12 @@ Physical Metal qualification still needs Apple hardware.
 
 ## Continuing qualification
 
-The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) admits D1–3 ideal isothermal
-ions with four shapes at both precisions. Additional closures remain
-specific to D1 Float64. The [distributed spectral](DISTRIBUTED_IMPLICIT_EM.md)
+The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) admits D1–3 isothermal
+and quadratic electrons with four ion shapes at both precisions.
+Resistivity, hyperresistivity and charge-weighted mixtures have
+separate restart schemas. The [paired D1 timings](CUDA_HYBRID_COST.md)
+include the failed historical drift comparisons and a second run
+with the same motion checks on both sides. The [distributed spectral](DISTRIBUTED_IMPLICIT_EM.md)
 and [device Yee](CUDA_IMPLICIT_YEE_EM.md) implicit electromagnetic solvers
 have different discretizations. Keep independent accuracy, restart and
 resource gates for each. One GPU cannot demonstrate multi-GPU migration

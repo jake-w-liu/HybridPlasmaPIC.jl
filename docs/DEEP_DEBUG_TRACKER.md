@@ -30,7 +30,15 @@ Both standalone CUDA suites at `6b75cade` reached the RTX PRO 4000
 Blackwell on Windows with Julia 1.13.5, driver 596.36 and MPI.jl 0.20.29.
 CUDA.jl 6.4.1 and 6.6.0 each reported 2,476 passes, two failures and
 12 errors. The host-only CI jobs passed on that revision. See CUDA-IR-001
-and CUDA-HEAT-001 below.
+and CUDA-HEAT-001 below. Both later physical suites at `9fd2d8aa`
+passed 7,953 assertions each. The [alternating CUDA comparisons](CUDA_HYBRID_COST.md#four-profiles-against-the-historical-parent)
+include the two failed historical trajectories, every timing sample
+and a second run with matched motion checks.
+
+Fresh independent reviews continued to uncover reachable physics and
+checkpoint defects. The fixes below cover those individual failures.
+The two consecutive clean repository reviews required for release
+remain outstanding.
 
 - Implementation and qualification status: [package status](OPENCODE_PACKAGE_STATUS.md).
 - Model scopes and unsupported combinations: [support matrix](OPENCODE_SUPPORT_MATRIX.md).
@@ -388,6 +396,22 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| COULOMB-IO-002 `d505da1a` | Saved recoil | A viscosity-only restart could apply a fictitious first impulse. | `src/io/checkpoint.jl` | 2,166 suite checks plus 616 direct probes including active hyperresistivity. |
+| HYB-IO-003 `d92e128e` | Hybrid checkpoint | A particle vector bound to solver storage could overwrite accepted particle positions during field restoration. | `src/io/checkpoint.jl` | 574 checks including raw and archive restore, changed counts, spectral arrays, gathered fields and recoil. The extra checks used about 18.5 kB per direction with three populations on 64 cells. |
+| HYB-RECOIL-001 `9f93228e` | Ion drag | An unsuccessful layout change truncated the recoil used by the next kick. | `src/electrons/species_friction.jl`, `src/integrators/extrapolated_leapfrog.jl` | Eight rejection and continuation probes at both precisions and 25 regression checks. The original three-species case changed total momentum by 0.001464. The repaired continuation matched the uninterrupted run. |
+| COULOMB-TE-002 `f1980eec` | Temperature | Rounding a subnormal reference temperature before rescaling reduced the field by 35.05%. | `src/models/hybrid_pic.jl`, `src/electrons/species_friction.jl` | RK4, CAM-CL and four ranks recovered the analytical values in Float32 and Float64. Eight ordinary workloads retained the same bits with zero warm allocations. |
+| COULOMB-TE-001 `8e25dd1f` | Resistivity | An exceptional intermediate could lose a finite Coulomb coefficient. | `src/electrons/species_friction.jl` | Extreme temperatures, including finite results from the original factors. See [electron models](EVOLVING_ELECTRONS.md). |
+| COULOMB-IO-001 `d4554a97`, `11023927` | Hybrid reuse | Viscosity work could retain a different model and an inactive resistivity could survive a restart. | `src/electrons/species_friction.jl`, `src/io/checkpoint.jl` | Nine model transitions, four ranks and 400 zero-coefficient probes including signed zero and the least subnormal. |
+| HYB-COEFF-001 `20eedec4` | Algebraic Ohm | Reuse could bypass coefficient validation. | RK4 and CAM-CL | 1,128 checks and four workloads with unchanged state and allocation counts. |
+| IMPLICIT-YEE-002 `e3484a7a` | Coupled Maxwell state | A large discarded seed or opening scale masked a bad endpoint. Finite velocity edits could survive until save. | `src/integrators/implicit_yee_em.jl`, `src/diagnostics/implicit_yee_em.jl` | 2,010 model, 208 edge, 36 replay and 16 JET checks. Charged orders 1.946–1.986. [Limits of stored history](IMPLICIT_YEE_EM.md). |
+| IMPLICIT-HISTORY-001 `56f21dbc`, `6e7ffe31`, `bd0c8c5f` | Implicit PIC | Clocks, nonlinear work and current without mobile charge could disagree with a completed interval. | Implicit ES, EM and checkpoint validation | 2,658 history checks, 2,442 interval checks, and 2,015 EM checks with 398 and 366 more on MPI. |
+| CLOCK-001 `7c9b51ad`, `8595883a`, `8afe400d` | Electromagnetic restart | Stored clocks could describe an unreachable sequence of field intervals. | Yee layers, closed domains, composites and adaptive Maxwell | Focused runs of 3,503, 4,335 and 616 checks. |
+| CLOCK-002 `23abf6a0`, `324f070b`, `c80edf00` | Stochastic restart | Fixed or variable intervals could be inconsistent with the clock. A union split in JET exposed a missing mixed-precision predicate. | Collision checkpoints and `src/integrators/abstract_integrator.jl` | MPI and serial collision checks, 354 slab checks and a clean package JET report. The cap remains 86. |
+| MPI-TEST-001 `dcba4b9a` | Manifest fault control | Rewriting a manifest could race a peer reading it. | MPI test driver | Barriers cover corruption and recovery while participating ranks run their original checks. |
+| CUDA-DRAG-001 `1429063b` | Species recoil | Multiplication by a small share could erase a finite force before density or resistivity rescaled it. | `ext/cuda_hybrid/kernels.jl` | Both precisions reject the lost factor. The independent uniform case has field −3. Separate uniform beams test the sign of the physical impulse. |
+| CUDA-REPLAY-001 `9fd2d8aa`, `e60f0315`, `05fbd9ea` | Device restart | A saved force, charge, clock or friction share could be inconsistent with its source. | CUDA ES and hybrid checkpoints | 88 ES checks across CUDA versions, plus 652 D1 and 2,367 Cartesian checks after adding hybrid charge and force replay. |
+| CUDA-COLL-003 `dbd935ad`, `b44d3c30` | Collision and bath records | Histories exceeded species capacity or assigned work to an identity operation. | Device source and checkpoint checks | 951 collision checks and 763 CUDA bath checks. Physical Metal remains open. |
+| TEST-PORT-001 `464f3ce5`, `b867096c`, `27b7bf53`, `dbabb5b3` | Portability | The MPFR exponent range, path spelling, native links and low-optimization allocations varied by host. | Test fixtures, coverage tooling and reconnection buffers | The MPFR fixtures follow the active range. Native Windows symlinks remain privilege-dependent. Linux exercised the original link tests. |
 | PIC-BOX-001 `01ae98bd` | Loading and walls | Finite intervals and normalized weights could overflow during construction. Invalid writable storage could fail after mutation. | `src/particles/loading.jl` and `src/boundaries/` | 1,374 bounds-checked assertions and 7,972 exact rational periodic images. Both velocity loaders went from 1,152 to zero allocated bytes in the steady state. |
 | CUDA-COLL-002 `bbd707cc` | Collision and bath work | An unchanged velocity of magnitude 2⁶⁰⁰ erased the energy change on another axis. | `ext/cuda_electrostatic/velocity_bath.jl` | Scale from changed magnitudes. All four [device controls](CUDA_COLLISION_STATISTICS.md) recovered nonzero work. Old histories with incorrect work can fail replay. |
 | CUDA-COLL-001 `0ac06cbc` | Collision restart | Zero prior events could carry work, momentum or triplet counts. The last interval could mask a prior capacity violation. | `ext/device_es_cross_reuse.jl` and the CUDA and Metal ES checkpoint owners | Five reproducing corruptions. CUDA passed 704 assertions on both versions plus matching and cross-version restart. Physical Metal remains untested. |

@@ -1,7 +1,8 @@
 # Hosted verification
 
-CI runs on GitHub-hosted Ubuntu runners. Julia is not run on the development
-machine. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
+The comprehensive regression suite runs on GitHub-hosted Ubuntu runners.
+The [NVIDIA workstation](NVIDIA_HANDOFF.md) supplies additional physical
+device tests, focused CPU and MPI checks and local benchmarks. The [main workflow](../.github/workflows/HybridPlasmaPIC-CI.yml) runs
 for each push and pull request. Four further workflows are started by hand:
 source coverage, benchmarks, validation cases and device tests.
 

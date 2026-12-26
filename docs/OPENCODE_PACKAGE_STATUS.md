@@ -11,6 +11,7 @@ All 11 jobs passed on the December 26 baseline
 [`6b75cade`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51951783015).
 These include eight groups of tests with four-rank MPI coverage,
 the formatter and two host-only CUDA extension jobs.
+The [workstation follow-up at `3dc167b8`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51973028287) also passed 11 jobs.
 Check [main CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/workflows/HybridPlasmaPIC-CI.yml?query=branch%3Amain)
 for subsequent revisions. Physics, restart, hardware and resource acceptance
 are tracked separately below.

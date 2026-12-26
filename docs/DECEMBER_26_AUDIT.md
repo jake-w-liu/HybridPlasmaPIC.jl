@@ -8,6 +8,31 @@ the [handoff](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-p
 defines G1–G10. Each result below belongs to the indicated revision. A trial
 workflow can be green with a failed job, so use the individual job results.
 
+## NVIDIA workstation follow-up
+
+The new [workstation](NVIDIA_HANDOFF.md) began at `6b75cade`. All 11
+hosted jobs passed there while each physical CUDA suite failed 14 checks.
+The [repairs](DEEP_DEBUG_TRACKER.md#workstation-repairs-on-main) cover
+CUDA compilation, coupled fields, restart, CPU histories and publication.
+The [hosted run at `3dc167b8`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51973028287)
+passed all 11 jobs after the clock-predicate correction. Each device
+result and benchmark applies to its own source revision.
+
+The [paired GPU campaign](CUDA_HYBRID_COST.md#four-profiles-against-the-historical-parent)
+failed on two older drift checks. A second comparison with the same
+motion checks on both solvers passed all four 641-step comparisons.
+[Distributed implicit EM](DISTRIBUTED_IMPLICIT_EM.md) now has CPU
+pencil results on 2, 4 and 8 ranks. [Resident implicit Yee](CUDA_IMPLICIT_YEE_EM.md)
+has a separate device solver and transverse-wave check. These experiments
+do not cover distributed GPU implicit EM.
+
+Fresh reviewers continued to find errors. In particular the electrical
+response of a cold Coulomb model could be 35% too small, a rejected
+species change could alter the next impulse, and a discarded initial
+electric field could mask an inadmissible charge residual. Each has a
+regression test on main. No successive clean whole-repository reviews
+or release qualification have been recorded.
+
 ## Review matrix
 
 | Packages | Families | Physical check | State, failure and resource check | Evidence or pending work |
