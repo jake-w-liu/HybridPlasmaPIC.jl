@@ -38,7 +38,7 @@ The limits were fixed before the first run.
 
 ## Results
 
-The case has not passed yet. All three completed campaigns used a single seed.
+The first three completed campaigns used a single seed and fell outside the limits.
 
 The [first one](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51392437310) had 32 markers per cell and kept the step on the finer mesh. The fluxes, the speed and the compression met their limits. Two
 settings were too coarse:
@@ -61,7 +61,9 @@ The campaign took 9,200 s and reported a peak of 5,518 MB.
 
 The change with marker count was larger in the third run than in the second. A single seed
 gives no estimate of the spread across realizations. The next campaign keeps the resolutions and
-all limits of the third and uses seeds 1 through 3 for every setting.
+all limits of the third and uses seeds 1 through 3 for every setting. The
+[combined job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160382990223)
+reached the 350-minute limit. Its partial results do not qualify the ensemble.
 
 ## Running
 
@@ -77,10 +79,11 @@ The runner writes the same three tables as case 41, with the names of this case.
 
 The `plane-shock-seeds` group in
 [`validation-cases.yml`](../../.github/workflows/validation-cases.yml)
-runs each seed separately. Each job retains five TOML files with the
-unaveraged profiles, jumps, scalars and created energy. The assembly
-job requires all 15 results from this run, checks their revision,
+runs each seed separately. Each job retains five TOML files with
+profiles averaged in time for that seed, jumps, scalars and created energy.
+The assembly job requires all 15 results from this run, checks their revision,
 Julia version, seed and resolution, then computes the same 69 limits
-in the original order. The [tool tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909768337/job/160492110165)
-compare all three output tables byte for byte on a small fixture and
-reject an incorrect revision or incomplete jump record.
+in the original order. The [tool tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51917126649/job/160515535622)
+compare all three output tables byte for byte. An analytic fixture with
+15 observations checks the signed means, standard errors and all 69
+decisions. Missing, unexpected and malformed observations are rejected.

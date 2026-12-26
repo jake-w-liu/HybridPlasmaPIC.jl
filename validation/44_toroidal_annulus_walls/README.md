@@ -92,7 +92,10 @@ The [shaped section](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/ru
 passed the other ten wave checks. At the finest resolution the velocity
 error was 7.24% against 10% and the field error was 3.60% against 6.5%.
 Changing the reference resolution changed the prediction by 0.344%
-against 0.5%. The gas has a separate set of nineteen checks.
+against 0.5%. The gas has a separate set of nineteen checks. In the
+[first separate gas job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874619039/job/160386961512)
+the last progress report was step 32 at 10,831.9 seconds. The job
+reached its 350-minute limit without reporting the checks.
 
 The [gas benchmark](../../benchmark/annulus_gas.jl) runs the original first
 four steps and compares every saved value after restore. On [one Zen 5
