@@ -512,9 +512,17 @@ has the sign of the physical radial residual. The other factor,
 `(sqrt(D)+C)^2 + Yz² − r_w²`, is strictly positive. Outside the vertical
 span this follows from `Yz² > r_w²`. Within the span, inboard clearance
 implies `C > sqrt(r_w²−Yz²)`. The polynomial has degree up to eight with
-triangularity and four on elliptical walls. Rational Sturm sequences isolate
-roots, so crossings missed by the endpoints are still found; a touch that stays
-inside is skipped. The result has `wall` (`:inner`/`:outer`), `face` (1/2),
+triangularity and four on elliptical walls.
+
+For a flight of duration `h`, the substitution `t = h*u/(1+u)` maps positive
+`u` onto the open flight. After clearing denominators, zero or one sign change
+in the coefficients gives the exact number of roots there by Descartes' rule.
+For more sign changes, rational Sturm sequences isolate the distinct roots.
+The search checks endpoints separately and skips a touch that stays inside.
+For bisection at `t = a/b`, clearing the coefficient denominators and multiplying
+by `b^degree` gives the same sign using only integers.
+
+The result has `wall` (`:inner`/`:outer`), `face` (1/2),
 `outward_sign`, `exact_time` (rational bracket) and `time` (mesh-precision
 enclosure). The query changes no state.
 
@@ -670,6 +678,12 @@ Hnew − Hold − Wcontroller − Qwall − Mwall − Rwall − Qion = Dstage + 
 
 The same ledger holds cumulatively. In `:reject` mode the wall terms are zero.
 
+Each rational wall anchor can introduce a different denominator. Within a
+step, sums of wall heat, mechanical work, rounding and axial impulse combine
+equal-sized groups of contacts. The angular momentum diagnostic uses the same
+method over markers. All terms stay exact, and the total energy combines the
+three work terms on each rotating face before adding the faces.
+
 All trial stages are private. A rejected `init!`, `step!` or restore leaves the
 previous public state, clock, report and ledger unchanged. One instance must not
 be used concurrently.
@@ -753,6 +767,12 @@ are refused.
 single ions through shifted, elongated and triangular sections and compares each contact with
 the section equation. Contacts with closed forms, among them a tangency, run in both
 precisions.
+The [annulus tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875283896/job/160381687037)
+at `abc5037f` passed with the integer sign and root count checks, exact partial sums
+through 65 terms and an independent sum of the axial angular momentum for each wall law.
+The [solid torus tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875283896/job/160381687243)
+also passed with the same root solver.
+
 [`test/initial_conditions/toroidal_annulus_hybrid.jl`](../test/initial_conditions/toroidal_annulus_hybrid.jl)
 compares the cold, rotating and canonical loads and the imported flux with their closed forms,
 and [`test/meshes/toroidal_annulus_mesh.jl`](../test/meshes/toroidal_annulus_mesh.jl) compares
@@ -800,5 +820,5 @@ process. Imported equilibria and further geometry belong to P20.
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
 | G8 backends | not applicable | Both models are serial. |
-| G9 resources and review | pass | A step of the annulus with its walls takes [12 µs per ion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406510165) in a circular section and 21 µs in a shaped one, and allocates 6 to 7 kB per ion. A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) tells how the annulus reached this cost. |
+| G9 resources and review | pass | The [annulus benchmark](../benchmark/annulus_step.jl) uses the default `:reject` particle boundary. A step takes [12 µs per ion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406510165) in a circular section and 21 µs in a shaped one, and allocates 6 to 7 kB per ion. The [gas benchmark](../benchmark/annulus_gas.jl) measures rotating thermal walls separately. A step of the sheared model with 27,000 ions takes [417 ms](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51382000251), or 15 µs per ion, and 62 MB. Saving takes 94 ms and loading 109 ms. ANNULUS-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) tells how the annulus reached this cost. |
 | G10 documentation | pass | The two guides, [package status](OPENCODE_PACKAGE_STATUS.md) and [support matrix](OPENCODE_SUPPORT_MATRIX.md). |
