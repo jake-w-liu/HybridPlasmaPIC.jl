@@ -94,3 +94,14 @@ end
         @test isequal(cooled, H._ionization_exact_primary_after(frame, velocity, T(1), binding))
     end
 end
+
+@testset "A donor can move more slowly than a stored velocity" begin
+    # An electron of mass one moves just below zero and an ion of mass three is at rest.
+    # The atom moves at one quarter of the electron's velocity. Cooling the next electron
+    # toward that atom gives a component strictly between the atom's velocity and zero.
+    frame = (Q(-nextfloat(0.0)) / 4, Q(0), Q(0))
+    v = (0.0, 2.0, 0.0)
+    cooled = H._ionization_primary_after(frame, v, 1.0, 1.0, 0.0)
+    @test cooled[1] === -0.0
+    @test isequal(cooled, H._ionization_exact_primary_after(frame, v, 1.0, 1.0))
+end
