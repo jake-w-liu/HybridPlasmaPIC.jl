@@ -79,11 +79,59 @@ function change(record; changes...)
     return typeof(record)(fields...)
 end
 
+@testset "The earlier contacts fit their own budgets and transfers" begin
+    st, ions = plasma(STEP; field = 0.0, particle_boundary = :specular, max_wall_contacts = 2)
+    function edited(saved; changes...)
+        h = saved.material_history
+        wall = merge(h.wall, values(changes))
+        return (; saved..., material_history = change(h; wall))
+    end
+    function shifted(saved, delta)
+        a, b = saved.material_history.wall.impulse
+        return edited(saved; impulse = (a .+ (delta, 0, 0), b))
+    end
+    message = "completed wall history differs"
+    # The first pair reaches the walls in the second interval. Nothing
+    # happened earlier, so even a binary impulse must equal the latest one.
+    step!(st, ions, STEP / 4)
+    step!(st, ions, STEP)
+    saved = H._checkpoint_state(st, ions)
+    @test saved.material_history.wall.count == saved.last_report.wall.count == (1, 1)
+    @test_throws message H._restore_checkpoint_state!(st, ions, shifted(saved, Q(1)))
+    @test H._restore_checkpoint_state!(st, ions, saved) === st
+
+    # End before the second pair arrives. Five earlier contacts fit the
+    # three-step budget, but the first two intervals can hold only four.
+    step!(st, ions, STEP / 8)
+    saved = H._checkpoint_state(st, ions)
+    @test isempty(saved.last_report.events)
+    excess = edited(saved; count = (4, 1))
+    @test_throws message H._restore_checkpoint_state!(st, ions, excess)
+    third = Q(1) / 3
+    @test_throws message H._restore_checkpoint_state!(st, ions, shifted(saved, third))
+    # The two edits preserve total energy while falsifying both face energies.
+    rounding = saved.material_history.wall.rounding .+ (third, -third)
+    damaged = edited(saved; rounding)
+    @test_throws "inconsistent at a wall" H._restore_checkpoint_state!(st, ions, damaged)
+    @test isequal(H._checkpoint_state(st, ions), saved)
+end
+
 @testset "A wall receipt that was changed by hand is refused" begin
     start, passive, elastic = mixed(), plasma(STEP; PASSIVE...), plasma(STEP; ELASTIC...)
     run = deepcopy(start)
-    for model in (run, passive, elastic)
-        step!(model..., STEP)
+    for (st, species) in (run, passive, elastic)
+        step!(st, species, STEP)
+        # Reconstruct each face's energy directly from the stored velocities,
+        # including the repeated contacts and rotating thermal return.
+        kinetic = zeros(Q, 2)
+        for event in st.last_report.events
+            p, hit = species[event.population], event.contact
+            mass = Q(p.m) * Q(p.weight[event.marker])
+            before = sum(abs2, map(Q, hit.incoming_velocity))
+            after = sum(abs2, map(Q, hit.outgoing_velocity))
+            kinetic[hit.face] += mass * (after - before) / 2
+        end
+        @test H._tah_face_energies(st.material.history.wall) == Tuple(kinetic)
     end
     @test run[1].last_report.wall.count == (2, 2)
     contacts = run[1].last_report.events

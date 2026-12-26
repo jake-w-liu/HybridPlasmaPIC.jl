@@ -307,8 +307,8 @@ _tah_material_heat(wall::Union{_TAHThermalWallTotals,_TAHRotatingWallTotals}) = 
 _tah_material_mechanical(::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals}) =
     (zero(_CompositeQ), zero(_CompositeQ))
 _tah_material_mechanical(wall::_TAHRotatingWallTotals) = wall.mechanical
-_tah_wall_energy(wall::_TAHMaterialWallTotals) = sum(wall.rounding)
-_tah_wall_energy(wall::_TAHThermalWallTotals) = sum(wall.rounding) + sum(wall.heat)
+_tah_face_energies(wall::_TAHMaterialWallTotals) = wall.rounding
+_tah_face_energies(wall::_TAHThermalWallTotals) = map(+, wall.rounding, wall.heat)
 # The anchor enters all three terms. Reducing rounding + heat by itself requires
 # a gcd before mechanical work cancels the remaining anchor factors. Combine the
 # numerators first. Their sum represents a kinetic change formed from binary
@@ -332,12 +332,19 @@ function _tah_rotating_face_energy(rounding, heat, mechanical)
     return iszero(remainder) ? total // (one(BigInt) << (bits + shift)) : num // den
 end
 
-_tah_wall_energy(wall::_TAHRotatingWallTotals) =
-    sum(1:2) do face
-        _tah_rotating_face_energy(wall.rounding[face], wall.heat[face], wall.mechanical[face])
-    end
-_tah_material_energy(history) =
-    history === nothing ? zero(_CompositeQ) : _tah_wall_energy(history.wall)
+_tah_face_energies(wall::_TAHRotatingWallTotals) =
+    map(_tah_rotating_face_energy, wall.rounding, wall.heat, wall.mechanical)
+_tah_wall_energy(wall) = sum(_tah_face_energies(wall))
+
+function _tah_material_energy(history)
+    history === nothing && return zero(_CompositeQ)
+    # Every contact contributes its entire stored kinetic change to one
+    # face. Odd factors must cancel there, even for rotating walls.
+    changes = _tah_face_energies(history.wall)
+    all(x -> ispow2(denominator(x)), changes) ||
+        throw(ArgumentError("annular synchronous energy ledger is inconsistent at a wall"))
+    return sum(changes)
+end
 
 # Each exact direction on a circle can bring its own odd denominator. Adding each term to
 # the entire running sum copies all earlier denominator bits at every contact or marker.
@@ -1011,11 +1018,12 @@ function _tah_material_history_valid(st, history, report, count, h)
     wall = receipt.wall
     heat = _tah_material_heat(history.wall)
     mechanical = _tah_material_mechanical(history.wall)
+    recent_heat = _tah_material_heat(wall)
+    recent_mechanical = _tah_material_mechanical(wall)
     rotation = _tah_thermal_rotation(st)
     restitution = _tah_restitution(st)
     mixed = _tah_mixed_walls(st)
     if restitution !== nothing || mixed !== nothing
-        recent_heat = _tah_material_heat(wall)
         for side = 1:2
             material_face = mixed === nothing ? nothing : mixed[side]
             coefficient = _tah_wall_face_coefficient(restitution, material_face, side)
@@ -1025,9 +1033,13 @@ function _tah_material_history_valid(st, history, report, count, h)
                 throw(ArgumentError("annular cumulative stationary heat differs from its face law"))
         end
     end
+    # Remove the replayed contacts before bounding earlier steps. On a face
+    # with no earlier contacts the replay accounts for the whole transfer.
+    prior_count = sum(BigInt, history.wall.count) - length(report.events)
     isequal(wall, report.wall) &&
         all(s -> history.wall.count[s] >= wall.count[s], 1:2) &&
-        sum(BigInt, history.wall.count) <= BigInt(count) * st.material.max_wall_contacts &&
+        prior_count <= BigInt(count - 1) * st.material.max_wall_contacts &&
+        all(x -> ispow2(denominator(x)), Iterators.flatten(history.wall.impulse)) &&
         all(
             s ->
                 iszero(mechanical[s]) ||
@@ -1036,11 +1048,11 @@ function _tah_material_history_valid(st, history, report, count, h)
         ) &&
         all(
             s ->
-                history.wall.count[s] != 0 || (
-                    all(iszero, history.wall.impulse[s]) &&
-                    iszero(history.wall.rounding[s]) &&
-                    iszero(heat[s]) &&
-                    iszero(mechanical[s])
+                history.wall.count[s] != wall.count[s] || (
+                    history.wall.impulse[s] == wall.impulse[s] &&
+                    history.wall.rounding[s] == wall.rounding[s] &&
+                    heat[s] == recent_heat[s] &&
+                    mechanical[s] == recent_mechanical[s]
                 ),
             1:2,
         ) &&
