@@ -246,3 +246,52 @@ These results cover one GPU. Isolated repetitions, wider clouds,
 displacements of half a cell or more, relativistic and subcycled orbits,
 PEC walls, higher dimensions, Metal and distributed ownership of this
 discretization require separate work. P18 and M034 remain open.
+
+## Separating particle loading from time and mesh errors
+
+[The loading driver](../benchmark/cuda_implicit_loading.jl) fixes the
+eight-cell mesh at dx = 1 and advances the charged helical wave by
+one midpoint step h = 1/4. Every layer of eight electrons is translated
+by zero or half a cell. The transverse magnetic gather has the same phase
+as the velocity at either offset. Axial forces vanish and density stays
+uniform. This isolates transverse particle quadrature while retaining
+both Maxwell curls and the current in the nonlinear solve.
+
+Write θ = 2π/8. Summing the four cubic weights gives S₀ = (2 + cos θ)/3
+and S½ = (23 cos(θ/2) + cos(3θ/2))/24. For a fraction f of displaced
+layers the squared frequency is c²k² + R, with k = 2 sin(θ/2) and
+R = (1 − f) S₀² + f S½². The two shape factors arise from the electric
+gather and the adjoint current. Eliminating the midpoint rotation gives
+an independent estimate from a single electric sample at the origin,
+
+```text
+R_measured = (4/h²) (E₀ − E₁) / (E₀ + E₁) − c²k².
+```
+
+The driver checks both polarizations, every transverse field, the current
+impulses and marker endpoints within 10⁻¹⁰. It also checks the work defect,
+Gauss and continuity within 10⁻¹¹. Against the equal-mixture target, the
+excess of one half-cell layer in P = 3, 9, 27, 81 gives an absolute error
+σ/P where σ = |S₀² − S½²|/2. Each measured order differed from one by
+less than 1.5 × 10⁻⁷. Next, sample a fair coin for each of P layers,
+with 64 fixed seeds. The variance is σ²/P. The binomial fourth moment
+gives the standard error of the sample mean square as
+(σ²/P) √((2 − 2/P)/64).
+
+| P layers | Predicted RMS | Observed RMS |
+|---:|---:|---:|
+| 4 | 4.6862 × 10⁻⁴ | 4.2240 × 10⁻⁴ |
+| 16 | 2.3431 × 10⁻⁴ | 2.0502 × 10⁻⁴ |
+| 64 | 1.1715 × 10⁻⁴ | 1.0458 × 10⁻⁴ |
+| 256 | 5.8577 × 10⁻⁵ | 5.3062 × 10⁻⁵ |
+
+The endpoint exponent was 0.4988 on each branch. All mean and mean-square
+estimates were within four standard errors. The 512 seeded responses
+differed from the result for their actual f by at most 2.82 × 10⁻¹².
+Each physical run passed 6,296 assertions. The warm branch, including
+setup, diagnostics and snapshots for 261 solutions, took 6.43 s and
+192.77 MB of cumulative host allocations on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_implicit_2026_12_26/loading641.txt)
+and 5.74 s and 133.13 MB on [6.6.0](../benchmark/measurements/cuda_implicit_2026_12_26/loading660.txt).
+These shared-machine runs used Julia 1.13.5 and one RTX PRO 4000.
+The samples describe independent layer offsets. They say nothing about
+density noise from fully independent positions or long-time heating.
