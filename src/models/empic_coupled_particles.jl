@@ -103,8 +103,10 @@ end
     inside = iszero(turns) ? place : place - _bounded(turns) * _bounded(period)
     head, room = inside.value[1], inside.error + 0x1p-50 * period
     wrapped, certain = _bounded_round(T, inside)
-    # The rounded place differs from the exact one by less than 2^-20 periods.
-    certain &&
+    # For normal L, half an ulp anywhere in the box is at most 2^-24 L
+    # even for Float32. A subnormal period can span only a few ulps.
+    L >= floatmin(T) &&
+        certain &&
         room < head &&
         head + room < period &&
         wrapped < L &&

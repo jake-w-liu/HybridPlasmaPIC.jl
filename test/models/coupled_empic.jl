@@ -26,6 +26,34 @@ include("support/coupled_empic.jl")
     @test H._ec_largest_shift(T[0, 7/8], [0, 0], T[1/8, 1/16], [0, 1], width) == 3 // 16
 end
 
+@testset "Rounding onto the quarter-period travel limit, $T" for T in (Float32, Float64)
+    u, h = nextfloat(zero(T)), T(1 / 8)
+    # Three quarters of the smallest spacing round to one spacing, exactly
+    # a quarter of this box. Half the step keeps the original coordinate.
+    for (x, speeds) in ((u, (6u,)), (2u, (-6u, -6u)))
+        @test_throws H._EMPICCoupledReject H._ec_place(x, speeds, h, 4u, :low, 1, 1)
+        @test H._ec_place(x, speeds, h / 2, 4u, :low, 1, 1) === (x, 0)
+    end
+    m = floatmin(T)
+    place(v, L) = H._ec_place(zero(T), (v,), h, L, :low, 1, 1)
+    @test_throws H._EMPICCoupledReject place(prevfloat(2m), m)
+    @test place(2m, nextfloat(m)) === (m / 4, 0)
+
+    # A single cell has no nonzero wave number, so this period is supported.
+    grid = FourierGrid((1,), (4u,))
+    ps = ParticleSet{1,T}(1)
+    ps.x[1][1], ps.v[1][1], ps.weight[1] = u, 6u, 0
+    species = [ps]
+    es = EMPIC1D(grid, species; species_dt = T[1], event_budget = 8, error_control = CONTROL)
+    step_empic!(init_empic!(es, species), species, h)
+    call = electromagnetic_diagnostics(es, species).last_error_control_report
+    @test only(call.rejections).reason === :travel
+    @test only(call.rejections).defect == 1
+    @test [row.dt for row in call.intervals] == [h / 2, h / 2]
+    @test only(ps.x[1]) == u
+    @test all(row -> only(row.lifts.high[1].defect[1]) == -3Q(u) / 8, call.intervals)
+end
+
 # The same pair of Euler's and Heun's method with dense matrices for the interpolation and the
 # Fourier transform. Unresolved modes have the wave vector zero.
 spline(::CIC, r) = max(0, 1 - r)
