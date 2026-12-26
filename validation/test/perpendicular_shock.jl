@@ -2,6 +2,7 @@ module PerpendicularShockTests
 using Test
 include(joinpath(@__DIR__, "..", "28_hybridvpic_perp_shock", "run.jl"))
 include(joinpath(@__DIR__, "..", "25_leroy1982_perp_shock", "published.jl"))
+include(joinpath(@__DIR__, "..", "25_leroy1982_perp_shock", "boundary_controls.jl"))
 
 @testset "Case 28 pairs each seed on both meshes" begin
     path(nx, seed) = joinpath("run", "nx$(nx)_seed$seed", "shock_profiles.txt")
@@ -95,5 +96,35 @@ end
         @test lines[2] == "1," * original[2]
         @test lines[end] == "2,9.6,40.0,1.0,0.1"
     end
+end
+
+@testset "Figure 10 includes six later samples than Figure 7" begin
+    @test _LEROY_MACH_SAMPLES == 20:102
+    @test _LEROY_SAMPLES == 20:96
+    histories = [[(t / 10, 1.0, 0.0) for t = 20:102] for _ = 1:2]
+    @test first(_leroy_average(histories, _LEROY_MACH_SAMPLES)).value ≈ 6.1
+    @test_throws ErrorException _leroy_average(histories)
+    truncated = [h[1:77] for h in histories]
+    @test_throws ErrorException _leroy_average(truncated, _LEROY_MACH_SAMPLES)
+    mktempdir() do dir
+        @test_throws ErrorException _write_leroy_histories(dir, "mach", histories)
+        _write_leroy_histories(dir, "mach", histories, _LEROY_MACH_SAMPLES)
+        lines = readlines(joinpath(dir, "25_leroy1982_mach_histories.csv"))
+        @test length(lines) == 1 + 2 * 83
+        @test lines[end] == "2,10.2,10.2,1.0,0.0"
+    end
+end
+
+@testset "Leroy equation 7 from the moments without the electric field" begin
+    # The two edges have densities 2 and 1. The magnetic pressure increments
+    # are 5/2 and 3/2, the electron pressure increments are both 1, and the
+    # transverse ion drift subtracts 2. Use V1 = 2 for a normalization of 1/2.
+    sh = (; x = 0:2, Bz = [3, 2, 1], n = [3, 1, 1], pe = [3, 2, 1], uy = fill(0.5, 3))
+    @test _leroy_potential_terms(sh, 2, 3) == (1.125, 1.375, 0.75, -1.0)
+    # Reverse the first pressure increment. The peak is now at x=1.
+    sh.pe[1] = 0
+    @test _leroy_potential_terms(sh, 2, 3) == (0.875, 0.75, 0.5, -0.375)
+    sh.n[2:3] .= 0
+    @test_throws ErrorException _leroy_potential_terms(sh, 2, 3)
 end
 end # module
