@@ -63,12 +63,12 @@ end
     isfinite(err) && isfinite(limit) && limit > 0.0 || return false
     ratio = CUDA.div_rn(err, limit)
     isfinite(ratio) || return false
-    CUDA.atomic_max!(pointer(norms, slot), reinterpret(Int64, err))
-    CUDA.atomic_max!(pointer(norms, 3), reinterpret(Int64, ratio))
+    CUDA.atomic_max!(pointer(norms, 3 + slot), reinterpret(Int64, err))
+    CUDA.atomic_max!(pointer(norms, 6), reinterpret(Int64, ratio))
     return true
 end
 
-function _cyp_mid_ampere!(status, norms, target, E0, E, B0, B, I, factor, solve, nodes)
+function _cyp_mid_ampere!(status, target, E0, E, B0, B, I, factor, solve, nodes)
     i = _ch_index()
     if i <= nodes
         @inbounds if i == 1 || i == nodes
@@ -81,7 +81,7 @@ function _cyp_mid_ampere!(status, norms, target, E0, E, B0, B, I, factor, solve,
                 curl, ok = _cye_curl_increment(right, left, factor)
                 field, oke = _cye_sum(E0[d][i], d == 1 ? -curl : curl)
                 value, oki = _cye_sum(field, -I[d][i])
-                ok && oke && oki && _cyp_defect!(norms, 2, E0[d][i], E[d][i], value, solve) ||
+                ok && oke && oki && _cyp_defect!(status, 2, E0[d][i], E[d][i], value, solve) ||
                     _ch_flag!(status, 6, i, d)
                 target[d][i] = value
             end
@@ -122,7 +122,7 @@ end
 @inline function _cyp_incident!(bins, layout, norms, at, y, L, side, p0, p1, first, mass, qm)
     immediate = (at == 0.0 && p0 < 0.0) || (at == L && p0 > 0.0)
     if side == 0
-        immediate && CUDA.atomic_max!(pointer(norms, 4), Int64(1))
+        immediate && CUDA.atomic_max!(pointer(norms, 7), Int64(1))
         return true
     end
     change, ok1 = _cye_product(qm, first)
@@ -130,7 +130,7 @@ end
     normal = side == 1 ? -1.0 : 1.0
     wall = side == 1 ? 0.0 : L
     if normal * incoming <= 0.0 || (y == wall && normal * p1 <= 0.0)
-        CUDA.atomic_max!(pointer(norms, 4), Int64(1))
+        CUDA.atomic_max!(pointer(norms, 7), Int64(1))
     end
     momentum, ok3 = _cye_product(mass, incoming)
     impulse, ok4 = _cye_product(2.0, momentum)
@@ -144,8 +144,8 @@ function _cyp_mid_force!(
     status,
     bins,
     layout,
-    norms,
     trial,
+    proposal,
     vout,
     x,
     v,
@@ -189,17 +189,17 @@ function _cyp_mid_force!(
         kinetic, ok7 = _cyp_kinetic(b, mass, mover)
         valid = ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7
         @inbounds for d = 1:3
-            valid &= _cyp_defect!(norms, 1, pa[d], pb[d], target[d], solve)
+            valid &= _cyp_defect!(status, 1, pa[d], pb[d], target[d], solve)
             # The published velocity is the very trial whose trajectory
             # supplied the current. The new iterate stays private.
             vout[d][p] = d == 1 && side != 0 ? -b[d] : b[d]
-            trial[d][p] = velocity[d]
+            proposal[d][p] = velocity[d]
         end
         if !(
             valid && _cyp_incident!(
                 bins,
                 layout,
-                norms,
+                status,
                 at,
                 y,
                 L,
@@ -224,19 +224,17 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
     cfg, layout = st.configuration, st.layout
     n, L, dx = layout.n, only(cfg.L), only(cfg.dx)
     h, solve = get(cfg, :fine_dt, cfg.dt), cfg.implicit
-    E0, E = Base.tail(old.E), Base.tail(next.E)
-    foreach(copyto!, E, E0)
-    for (i, ps) in enumerate(species)
-        v = input === nothing ? ps.v : input[i][2]
-        foreach(copyto!, work.velocity[i], v)
-    end
+    E0, dest = Base.tail(old.E), Base.tail(next.E)
+    # Use the opening fields and particles as the first iterate. Alternate
+    # the transverse output between two private buffers. Only an odd final
+    # iteration needs a copy into the usual publication slot.
+    E, target = E0, dest
     for iter = 1:solve.max_iterations
-        fill!(work.norms, Int64(0))
-        _cyp_sources!(st, species, input, old, next, impulse, motions, work)
+        _cyp_sources!(st, species, input, old, next, impulse, motions, work, iter == 1)
         # Adding the two half curls evaluates the midpoint Faraday law.
         # Both use endpoint electric fields from this same iterate.
         _ch_enqueue!(
-            st,
+            work,
             "PEC midpoint opening curl",
             _cye_magnetic!,
             n,
@@ -247,7 +245,7 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
             n + 1,
         )
         _ch_enqueue!(
-            st,
+            work,
             "PEC midpoint closing curl",
             _cye_magnetic!,
             n,
@@ -258,12 +256,11 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
             n + 1,
         )
         _ch_enqueue!(
-            st,
+            work,
             "PEC midpoint transverse Ampere",
             _cyp_mid_ampere!,
             n + 1,
-            work.norms,
-            work.electric,
+            target,
             E0,
             E,
             old.B,
@@ -275,13 +272,13 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
         for (index, (ps, (_, v), (_, m, qm))) in enumerate(zip(species, motions, cfg.factors))
             x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
             _ch_enqueue!(
-                st,
+                work,
                 "PEC midpoint Lorentz impulse",
                 _cyp_mid_force!,
                 length(ps.weight),
                 st.bins,
                 layout,
-                work.norms,
+                iter == 1 ? v0 : work.velocity[index],
                 work.velocity[index],
                 v,
                 x0,
@@ -290,7 +287,7 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
                 m,
                 qm,
                 old.E,
-                next.E,
+                (next.E[1], E...),
                 old.B,
                 next.B,
                 h,
@@ -300,17 +297,20 @@ function _cyp_implicit_fine!(st, species, input, old, next, impulse, motions, st
                 solve,
             )
         end
-        _ch_status!(st.status, st.stream, "PEC midpoint orbit and Maxwell iteration")
-        a, b, c, rejected = Array(work.norms)
+        CUDA.synchronize(st.stream)
+        report = Array(work.status)
+        _ch_check_status(report, "PEC midpoint orbit and Maxwell iteration")
+        a, b, c, rejected = report[4], report[5], report[6], report[7]
         scaled = reinterpret(Float64, c)
         if scaled <= 1
             iszero(rejected) ||
                 throw(ArgumentError("$_CYP_CONTEXT inconsistent incident or reflected momentum"))
             nonlinear = _CYPSolve((iter, reinterpret(Float64, a), reinterpret(Float64, b), scaled))
+            E === dest || foreach(copyto!, dest, E)
             ledger, absQ = _cyp_measure(st, old, next, impulse, step)
             return (; ledger..., nonlinear), absQ
         end
-        foreach(copyto!, E, work.electric)
+        E, target = target, isodd(iter) ? work.electric : dest
     end
     throw(ArgumentError("$_CYP_CONTEXT midpoint iteration did not converge"))
 end

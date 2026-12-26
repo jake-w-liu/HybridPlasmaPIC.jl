@@ -393,7 +393,9 @@ function _cyp_drift!(
         end
         @inbounds begin
             xout[p] = y
-            vout[1][p], vout[2][p], vout[3][p] = vx, drift[2], drift[3]
+            if trial === nothing
+                vout[1][p], vout[2][p], vout[3][p] = vx, drift[2], drift[3]
+            end
         end
     end
     return nothing

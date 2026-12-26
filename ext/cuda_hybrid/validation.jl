@@ -400,7 +400,12 @@ end
 
 function _ch_status!(status, stream, label)
     CUDA.synchronize(stream)
-    record = Array(status) # Exactly three Int64 control values, never field/particle data.
+    return _ch_check_status(Array(status), label)
+end
+
+# The first three words identify the first failed kernel. Some solvers
+# append convergence statistics to the same small device transfer.
+function _ch_check_status(record, label)
     record[1] == 0 || throw(
         ArgumentError(
             "CUDA hybrid $label rejected category $(record[1]) at index $(record[2]), component $(record[3])",

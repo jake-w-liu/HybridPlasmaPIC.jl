@@ -101,3 +101,33 @@ julia --startup-file=no -t1 benchmark/cuda_pec_midpoint.jl write DIR
 julia --startup-file=no -t1 benchmark/cuda_pec_midpoint.jl read DIR
 julia --startup-file=no -t1 benchmark/cuda_pec_midpoint.jl --cost
 ```
+
+## Iteration storage and reductions
+
+We repeated the same capacitor command on Julia 1.13.5 and CUDA.jl 6.4.1
+with the four changed source files over `dbd33219`. The [device tests](mot1-641.txt)
+passed 753 checks. The [scientific repeat](moref1.txt) passed 4,531 checks
+and printed every numerical result identically to the earlier 6.4.1
+reference. The [reader](mord1.txt) passed 192 checks with the files
+from the earlier writer, including different destination counts.
+
+The first iterate reads the opening arrays directly. Later iterations use
+private storage and alternate the two transverse electric outputs. An
+odd number of iterations may need two final component copies. Iteration
+status and residuals share a seven-word report. For four iterations,
+CUPTI counted 11 downloads in place of 15, still 392 bytes in total,
+one 8-byte upload and zero device copies in place of 14. The
+[repeated cost run](mocost1.txt) passed 312 checks. Medians use the
+same sampling rule as above.
+
+| Cells | Mover | Prior step (ms) | New step (ms) | Prior host bytes | New host bytes |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | Classical | 2.404 | 2.159 | 141,808 | 140,584 |
+| 8 | Relativistic | 2.676 | 2.330 | 143,600 | 142,384 |
+| 256 | Classical | 2.813 | 2.292 | 143,152 | 141,928 |
+| 256 | Relativistic | 3.981 | 3.336 | 144,960 | 143,744 |
+
+Each step still allocated 24 device bytes. The process peaked at
+1,649,233,920 bytes. The unchanged explicit control varied from
+13% faster to 1% slower between runs, so timing differences alone do
+not isolate the effect of the removed copies.

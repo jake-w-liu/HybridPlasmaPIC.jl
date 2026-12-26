@@ -33,7 +33,7 @@ const _CYPImplicitLedger =
 struct _CYPIteration
     velocity::Vector{NTuple{3,_CHF}}
     electric::NTuple{2,_CHF}
-    norms::_CHStatus
+    status::_CHStatus
 end
 
 struct _CYPECFields
@@ -160,7 +160,7 @@ function _cyp_storage(st, species)
         for a in work.electric
             add(a, n + 1)
         end
-        add(work.norms, 4)
+        add(work.status, 7)
     end
     for f in states
         for a in (f.E[1], f.B...)
@@ -213,9 +213,9 @@ function _cyp_field_values(st, f)
     return _ch_status!(st.status, st.stream, "PEC PIC opening fields")
 end
 
-function _cyp_extract!(st, out, offset, launch::F = _ch_launch!) where {F}
+function _cyp_extract!(st, out, offset, launch::F = _ch_launch!, queue = st) where {F}
     return launch(
-        st,
+        queue,
         "PEC PIC represented sum",
         _cyp_bins_to_vector!,
         length(out),
@@ -375,7 +375,7 @@ function _cyp_seed!(st, species, f, impulse)
            ledger
 end
 
-function _cyp_sources!(st, species, input, old, next, impulse, motions, work)
+function _cyp_sources!(st, species, input, old, next, impulse, motions, work, initial = false)
     cfg, layout = st.configuration, st.layout
     n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
     fill!(st.bins, 0)
@@ -383,11 +383,12 @@ function _cyp_sources!(st, species, input, old, next, impulse, motions, work)
     # Later mesh kernels use fixed lengths and valid slot numbers even
     # if a rejected marker left a partial sum. Check the shared error
     # flag before any gather from the proposed particle positions.
-    fill!(st.status, Int64(0))
+    queue = work === nothing ? st : work
+    fill!(queue.status, Int64(0))
     for (index, (ps, (x, v), (q, m, qm))) in enumerate(zip(species, motions, cfg.factors))
         x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
         _ch_enqueue!(
-            st,
+            queue,
             "PEC PIC drift and plate contact",
             _cyp_drift!,
             length(ps.weight),
@@ -407,24 +408,24 @@ function _cyp_sources!(st, species, input, old, next, impulse, motions, work)
             L,
             dx,
             _cyp_mover(cfg, index),
-            work === nothing ? nothing : work.velocity[index],
+            work === nothing ? nothing : initial ? v0 : work.velocity[index],
         )
     end
-    _cyp_extract!(st, st.opening_Q, layout.oldQ, _ch_enqueue!)
+    _cyp_extract!(st, st.opening_Q, layout.oldQ, _ch_enqueue!, queue)
     _ch_enqueue!(
-        st,
+        queue,
         "PEC PIC bound opening charge",
         _cye_replay_fields!,
         n + 1,
         (st.opening_Q,),
         (old.Q,),
     )
-    _cyp_extract!(st, next.Q, layout.newQ, _ch_enqueue!)
+    _cyp_extract!(st, next.Q, layout.newQ, _ch_enqueue!, queue)
     for (a, offset) in zip(impulse, (layout.Ix, layout.Iy, layout.Iz))
-        _cyp_extract!(st, a, offset, _ch_enqueue!)
+        _cyp_extract!(st, a, offset, _ch_enqueue!, queue)
     end
     _ch_enqueue!(
-        st,
+        queue,
         "PEC PIC longitudinal Ampère",
         _cyp_axial_field!,
         n,
@@ -503,7 +504,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
         ) : nothing
     work = if hasproperty(cfg, :implicit)
         velocity = NTuple{3,_CHF}[ntuple(_ -> _ch_float(count), 3) for count in cfg.counts]
-        _CYPIteration(velocity, _cyv_pair(n + 1), _CHStatus(undef, 4))
+        _CYPIteration(velocity, _cyv_pair(n + 1), _CHStatus(undef, 7))
     end
     return _ResidentCUDAYeePEC(
         cfg,

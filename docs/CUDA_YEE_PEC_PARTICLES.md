@@ -187,7 +187,13 @@ represented terms.
 
 Fields, particles, proposal storage and trajectory reductions stay on the
 CUDA device. Stepping transfers a bounded number of control and diagnostic
-scalars. `cuda_yee_em_host_snapshot(state)` downloads the committed arrays
+scalars. Each implicit iteration reports its status and residuals together.
+The first iteration reads the committed field and velocity directly.
+Subsequent iterations alternate between private transverse field buffers.
+The [four-iteration measurements](../benchmark/measurements/cuda_pec_midpoint_2026_12_27/README.md#iteration-storage-and-reductions)
+show the effect on transfers and step time.
+
+`cuda_yee_em_host_snapshot(state)` downloads the committed arrays
 and latest opening state. The raw `save_checkpoint`/`load_checkpoint!` and
 `archive_run`/`load_archive!` methods use the same fixed grid, species factors,
 ordered population sizes and wall policy by default. To grow or shrink a
@@ -198,7 +204,9 @@ and the loader publishes their replacement arrays after device replay
 has passed. Both loaders replay the most recent
 particle/field step and its work/contact history on the destination device
 before publishing a restart. The phase at step zero replays the initial
-charge and longitudinal solve. Rejected proposals leave committed arrays
+charge and longitudinal solve. At step one, the reader also
+[checks the opening normal field](../benchmark/measurements/cuda_pec_origin_2026_12_27/README.md)
+against the initial left trace and opening nodal charge. Rejected proposals leave committed arrays
 and the clock intact.
 
 This constructor covers CIC, one fixed interval, a single CUDA device and
