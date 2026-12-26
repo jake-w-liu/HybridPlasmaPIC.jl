@@ -32,7 +32,7 @@ vectors. The electric endpoint seeds must be zero. `left_electric` initializes
 the first longitudinal face. The interior Gauss solve determines the other faces;
 the longitudinal field then evolves by Ampère's law. This leaves the cavity's
 electric trace free to respond to the particles. `Bx` is zero. The fixed positive
-interval must satisfy the represented Maxwell CFL bound.
+fine interval must satisfy the represented Maxwell CFL bound.
 
 ## Choice of mover
 
@@ -54,7 +54,7 @@ contacts at either end of the drift use this convention.
 
 A synchronized Boris half kick is followed by drift, the PEC Yee
 magnetic/electric/magnetic update, and a closing Boris half kick. The
-opening drift speed obeys `abs(vx)*dt < dx`, so it can hit at most one plate
+opening drift speed obeys `abs(vx)*fine_dt < dx`, so it can hit at most one plate
 in the interval. At contact, the plate reverses only the drift's normal
 velocity. An outward particle at a plate reflects immediately. A contact
 exactly at the closing time also reverses the drift velocity. An ambiguous
@@ -81,6 +81,32 @@ Float64 term enters an integer accumulator. The rounded sum is independent
 of CUDA atomic arrival order. CUDA field updates, contact materialization
 and source products still round in Float64. The step applies a numerical
 admission envelope to the resulting continuity and Gauss residuals.
+
+## Synchronized subcycles
+
+Choose `subcycles=s` to publish one step of duration `dt` after `s`
+coupled steps of duration `fine_dt = dt/s`. The division must be exact
+in Float64. `maxwell_cfl(state)` applies to each fine step. The default
+`s=1` retains schemas 1 and 2. With more steps, schemas 3 and 4 store
+the classical and relativistic configurations respectively. Every
+population follows the same fine clock.
+
+Each fine interval admits at most one specular contact. A marker can
+hit both plates during a published step. Each component of the current
+impulse, each plate impulse and the work are summed in chronological
+order. Work uses the individual fine midpoint fields. The diagnostic
+compares their summed work to the energy change across the entire
+interval. It reports the maximum charge residuals over the individual
+steps and the full interval, including the summed normal impulse.
+
+Only two candidate positions, velocities and field sets are needed,
+regardless of `s`. Their roles alternate so the final step always ends
+in the publication buffer. The current sum and one scratch impulse
+are separate. A late rejection leaves even the first fine step
+unpublished. A restart replays the entire last interval from its
+opening state. Its cost therefore increases with `s`, while checkpoint
+storage at fixed grid and population remains independent of `s` apart
+from the configuration.
 
 ## Work and restart
 
@@ -112,7 +138,7 @@ and the clock intact.
 
 This constructor covers CIC, one fixed interval, a single CUDA device and
 elastic normal reflection at both plates. Other shape orders,
-multicontact drift, absorbing or thermal particle walls, and field damping
+multiple contacts within one fine step, absorbing or thermal particle walls, and field damping
 require separate implementations.
 
 ## Physical checks
@@ -125,3 +151,8 @@ a charged turn at a plate and separate instantaneous and terminal
 contacts. CUDA.jl 6.6.0 read the schema 1 and 2 histories from 6.4.1
 and reproduced the next step. The measured cost of proper momentum
 was 10–12% per step at 8 and 256 cells.
+
+The [subcycle comparison](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/subcycles/README.md)
+reproduced the fine endpoints bit for bit and checked both plate
+contacts in one interval. A failed second drift left the published
+state unchanged.

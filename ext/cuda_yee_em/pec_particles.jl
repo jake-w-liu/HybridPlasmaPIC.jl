@@ -27,6 +27,12 @@ struct _CYPECFields
     Q::_CHF
 end
 
+struct _CYPCycle
+    fields::_CYPECFields
+    motion::Vector{_CYPMotion}
+    impulse::NTuple{3,_CHF}
+end
+
 mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     # Only a validated restart may change the ordered population counts.
     const construction::C
@@ -41,6 +47,7 @@ mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
     previous_motion::Vector{_CYPMotion}
     impulse::NTuple{3,_CHF}
     next_impulse::NTuple{3,_CHF}
+    cycles::Union{Nothing,_CYPCycle}
     const bins::_CHStatus
     const opening_Q::_CHF
     const scan_rhs::_CHF
@@ -88,6 +95,11 @@ function _cyp_storage(st, species)
     axes(species, 1) == Base.OneTo(k) &&
         length(st.binding) == length(st.motion) == length(st.previous_motion) == k ||
         throw(ArgumentError("$_CYP_CONTEXT requires its ordered populations"))
+    cycle = st.cycles
+    (
+        cycle === nothing ? !hasproperty(cfg, :subcycles) :
+        hasproperty(cfg, :subcycles) && length(cycle.motion) == k
+    ) || throw(ArgumentError("$_CYP_CONTEXT fine workspace differs from the schedule"))
     arrays = Any[]
     function add(a, count)
         _ch_leaf(a, count, st.context, st.device)
@@ -111,7 +123,16 @@ function _cyp_storage(st, species)
         end
     end
     n = layout.n
-    for f in (st.fields, st.previous, st.candidate)
+    states = (st.fields, st.previous, st.candidate)
+    impulses = (st.impulse, st.next_impulse)
+    if cycle !== nothing
+        for (i, (x, v)) in enumerate(cycle.motion), a in (x, v...)
+            add(a, cfg.counts[i])
+        end
+        states = (states..., cycle.fields)
+        impulses = (impulses..., cycle.impulse)
+    end
+    for f in states
         for a in (f.E[1], f.B...)
             add(a, n)
         end
@@ -119,7 +140,7 @@ function _cyp_storage(st, species)
             add(a, n + 1)
         end
     end
-    for I in (st.impulse, st.next_impulse), i = 1:3
+    for I in impulses, i = 1:3
         add(I[i], i == 1 ? n : n + 1)
     end
     for (a, count) in (
@@ -182,26 +203,8 @@ function _cyp_bootstrap!(st, f)
     return nothing
 end
 
-function _cyp_measure(st, opening, final, impulse, step; seed = false)
-    cfg, layout = st.configuration, st.layout
-    _ch_launch!(
-        st,
-        "PEC PIC field and current work",
-        _cyp_energy!,
-        layout.n + 1,
-        st.bins,
-        layout,
-        final.E,
-        final.B,
-        opening.E,
-        opening.B,
-        impulse,
-        only(cfg.dx),
-        cfg.electric_energy,
-        cfg.magnetic_energy,
-    )
-    _cyp_extract!(st, st.tally, layout.tally)
-    absQ, oldK, K, leftP, rightP, leftN, rightN, H0, H, W = Array(st.tally)
+function _cyp_constraints(st, opening, final, impulse, absQ, step)
+    layout = st.layout
     _ch_launch!(
         st,
         "PEC PIC charge continuity and Gauss law",
@@ -226,6 +229,30 @@ function _cyp_measure(st, opening, final, impulse, step; seed = false)
             "$_CYP_CONTEXT charge continuity or interior Gauss residual exceeds its envelope",
         ),
     )
+    return gauss, continuity
+end
+
+function _cyp_measure(st, opening, final, impulse, step; seed = false)
+    cfg, layout = st.configuration, st.layout
+    _ch_launch!(
+        st,
+        "PEC PIC field and current work",
+        _cyp_energy!,
+        layout.n + 1,
+        st.bins,
+        layout,
+        final.E,
+        final.B,
+        opening.E,
+        opening.B,
+        impulse,
+        only(cfg.dx),
+        cfg.electric_energy,
+        cfg.magnetic_energy,
+    )
+    _cyp_extract!(st, st.tally, layout.tally)
+    absQ, oldK, K, leftP, rightP, leftN, rightN, H0, H, W = Array(st.tally)
+    gauss, continuity = _cyp_constraints(st, opening, final, impulse, absQ, step)
     _ch_launch!(st, "PEC PIC induced plate charge", _cyp_plates!, 2, st.plates, final.E[1], final.Q)
     σL, σR = Array(st.plates)
     fdefect = (H - H0) + W
@@ -247,10 +274,14 @@ function _cyp_measure(st, opening, final, impulse, step; seed = false)
         wall_work = 0.0,
         continuity_residual = continuity,
         gauss_residual = gauss,
-    )
+    ),
+    absQ
 end
 
-_cyp_schema(cfg) = _cye_rel_policy(cfg) === nothing ? 1 : 2
+function _cyp_schema(cfg)
+    mover = _cye_rel_policy(cfg) === nothing ? 1 : 2
+    return hasproperty(cfg, :subcycles) ? mover + 2 : mover
+end
 
 function _cyp_mover(cfg, index)
     rel = _cye_rel_policy(cfg)
@@ -284,15 +315,16 @@ function _cyp_seed!(st, species, f, impulse)
     _cyp_extract!(st, f.Q, layout.newQ)
     _cyp_bootstrap!(st, f)
     _cyp_field_values(st, f)
-    return _cyp_measure(st, f, f, impulse, 0; seed = true)
+    return first(_cyp_measure(st, f, f, impulse, 0; seed = true))
 end
 
-function _cyp_propose!(st, species, old, next, impulse, motions, step)
+function _cyp_fine!(st, species, input, old, next, impulse, motions, step)
     cfg, layout = st.configuration, st.layout
-    n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), cfg.dt
+    n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), get(cfg, :fine_dt, cfg.dt)
     fill!(st.bins, 0)
     _cyp_field_values(st, old)
     for (index, (ps, (x, v), (q, m, qm))) in enumerate(zip(species, motions, cfg.factors))
+        x0, v0 = input === nothing ? (only(ps.x), ps.v) : input[index]
         _ch_launch!(
             st,
             "PEC PIC Boris drift and plate contact",
@@ -302,8 +334,8 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
             layout,
             x,
             v,
-            only(ps.x),
-            ps.v,
+            x0,
+            v0,
             ps.weight,
             q,
             m,
@@ -356,6 +388,8 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
     return _cyp_measure(st, old, next, impulse, step)
 end
 
+include("pec_particles_subcycles.jl")
+
 function _cyp_replay_vectors!(st, label, actual, expected)
     for (a, b) in zip(actual, expected)
         _ch_launch!(st, label, _cye_replay_fields!, length(a), (a,), (b,))
@@ -369,6 +403,13 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
     motion = map(_cye_position_velocity, collect(cfg.counts))
     prior = map(_cye_position_velocity, collect(cfg.counts))
     ledger = _CYPLedger((ntuple(_ -> 0.0, 9)..., (0.0, 0.0), (0, 0), 0.0, 0.0, 0.0))
+    cycles =
+        hasproperty(cfg, :subcycles) ?
+        _CYPCycle(
+            _cyp_fields(n),
+            map(_cye_position_velocity, collect(cfg.counts)),
+            _cyp_impulse(n),
+        ) : nothing
     return _ResidentCUDAYeePEC(
         cfg,
         cfg,
@@ -382,6 +423,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
         prior,
         _cyp_impulse(n),
         _cyp_impulse(n),
+        cycles,
         _CHStatus(undef, layout.stride * _CYP_BINS),
         _ch_float(n + 1),
         _ch_float(n),
@@ -401,14 +443,17 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
 end
 
 """
-    cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, relativistic=false, E=nothing, B=nothing)
+    cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, relativistic=false,
+                            subcycles=1, E=nothing, B=nothing)
 
 Construct a ready resident Float64 D1/3V CUDA electromagnetic PIC state with
 two stationary PEC plates and specular particle reflection. Provide the two
 transverse electric seeds at the `n+1` nodes, including zero plate values,
 and the two magnetic seeds at the `n` cells. Longitudinal E is initialized
 from particle charge and the left electric trace. The model uses CIC and
-admits a represented normal flight shorter than one cell per fixed step.
+admits a represented normal flight shorter than one cell per fine step.
+Pass `subcycles=s` for `s` synchronized particle and field updates of
+exactly `dt/s` per publication. The CFL condition applies to that interval.
 With `relativistic=true`, pass physical velocities as usual. The kick uses
 proper momentum, and reflection transfers relativistic momentum to the plate.
 """
@@ -420,10 +465,13 @@ function _CH.cuda_yee_pec_em_stepper(
     c::Real = 1,
     left_electric::Real = 0,
     relativistic::Bool = false,
+    subcycles = 1,
     E = nothing,
     B = nothing,
 )
-    cfg = _cyv_configuration(n, L, dt, c, (:pec,))
+    h = _ch_positive("PEC PIC dt", _ch_duration(dt))
+    fine, stages = _yee_fine_duration(h, subcycles, _CH, _CYP_CONTEXT)
+    cfg = _cyv_configuration(n, L, fine, c, (:pec,))
     n = only(cfg.n)
     dx = only(cfg.dx)
     Q = _CH._exact_rational
@@ -456,6 +504,9 @@ function _CH.cuda_yee_pec_em_stepper(
     if relativistic
         rel = _cye_rel_configuration(factors, cfg.dt, cfg.c)
         cfg = (; cfg..., relativistic_mover = rel)
+    end
+    if stages > 1
+        cfg = (; cfg..., dt = h, subcycles = stages, fine_dt = fine)
     end
     CUDA.functional() || throw(ArgumentError("$_CYP_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(only(first(owners).x)), CUDA.device(only(first(owners).x))

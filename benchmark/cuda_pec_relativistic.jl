@@ -118,10 +118,10 @@ function convergence()
     @test last(errors) < 2e-5
 end
 
-function histories(mode, root)
+function histories(mode, root; subcycles = 1)
     n = 8
     for rel in (false, true)
-        make() = capacitor(n, 1, 1 / 16, rel)
+        make() = capacitor(n, 1, 1 / 16, rel; subcycles)
         st = make()
         for k = 0:2
             path = joinpath(root, "$rel-$k")
@@ -135,7 +135,7 @@ function histories(mode, root)
                 saved = deserialize(path * ".host")
                 target = deserialize(path * ".next")
                 @test saved.step == k
-                @test saved.schema == (rel ? 2 : 1)
+                @test saved.schema == (rel ? 2 : 1) + (subcycles > 1 ? 2 : 0)
                 for (reader, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
                     dest = make()
                     @test reader(dest, file) === dest
@@ -143,7 +143,7 @@ function histories(mode, root)
                     @test isequal((; a..., runtime = saved.runtime), saved)
                     b = cuda_yee_em_host_snapshot(step!(dest))
                     @test isequal((; b..., runtime = target.runtime), target)
-                    larger = capacitor(n, 3, 1 / 16, rel)
+                    larger = capacitor(n, 3, 1 / 16, rel; subcycles)
                     @test_throws ArgumentError reader(larger, file)
                     @test reader(larger, file; resize = true) === larger
                     c = cuda_yee_em_host_snapshot(larger)
@@ -223,20 +223,25 @@ function costs(n, policy, pair, dir)
 end
 
 println((; julia = VERSION, cuda = Base.pkgversion(CUDA), gpu = CUDA.name(CUDA.device())))
-if isempty(ARGS)
-    @testset "Relativistic PEC capacitor" convergence()
-elseif length(ARGS) == 2 && ARGS[1] in ("write", "read")
-    ARGS[1] == "write" && mkdir(ARGS[2])
-    @testset "PEC fresh process" histories(ARGS...)
-elseif ARGS == ["--cost"]
-    @testset "PEC services and transfers" begin
-        policies = (:classical, :relativistic)
-        for pair = 0:2
-            for policy in (isodd(pair) ? reverse(policies) : policies), n in (8, 256)
-                mktempdir(dir -> costs(n, policy, pair, dir))
+function main()
+    if isempty(ARGS)
+        @testset "Relativistic PEC capacitor" convergence()
+    elseif length(ARGS) == 2 && ARGS[1] in ("write", "read")
+        ARGS[1] == "write" && mkdir(ARGS[2])
+        @testset "PEC fresh process" histories(ARGS...)
+    elseif ARGS == ["--cost"]
+        @testset "PEC services and transfers" begin
+            policies = (:classical, :relativistic)
+            for pair = 0:2
+                for policy in (isodd(pair) ? reverse(policies) : policies), n in (8, 256)
+                    mktempdir(dir -> costs(n, policy, pair, dir))
+                end
             end
         end
+    else
+        error("pass --cost, write DIR, read DIR or no arguments")
     end
-else
-    error("pass --cost, write DIR, read DIR or no arguments")
+end
+if abspath(PROGRAM_FILE) == @__FILE__
+    main()
 end

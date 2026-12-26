@@ -415,3 +415,112 @@ end
         end
     end
 end
+
+@testset "Synchronized PEC macro and all fine contacts" for rel in (false, true), s in (2, 3, 4)
+    build(count; empty = false) = cuda_yee_pec_em_stepper(
+        (N,),
+        (L,),
+        [
+            population(empty ? Float64[] : [1 / 32], (-0.5, 0.25, -0.125); weight = 0.25),
+            population([0.0, L - DT], ([-1.0, 1.0], 0, 0); q = 0, m = 2, weight = 0.25),
+        ];
+        c = C,
+        dt = count * DT,
+        subcycles = count,
+        relativistic = rel,
+    )
+    st = build(s)
+    reference = build(1)
+    @test maxwell_cfl(st) == DX / C
+    opening = snapshot(st)
+    @test opening.schema == (rel ? 4 : 3)
+    @test opening.configuration.fine_dt == DT
+    for macrostep = 1:2
+        a = snapshot(step!(st))
+        fine = [snapshot(step!(reference)) for _ = 1:s]
+        b = last(fine)
+        @test a.time == b.time == macrostep * s * DT && a.step == macrostep
+        @test isequal(a.fields, b.fields)
+        @test isequal(a.species, b.species)
+        @test isequal(a.previous_fields, opening.fields)
+        for d = 1:3
+            @test isequal(a.last_impulse[d], foldl(+, (r.last_impulse[d] for r in fine)))
+        end
+        totals = map(f -> f.ledger, fine)
+        for key in (:contacts, :wall_impulse, :current_work)
+            @test getproperty(a.ledger, key) ==
+                  foldl((a, b) -> a .+ b, (getproperty(r, key) for r in totals))
+        end
+        r = a.ledger
+        @test r.opening_field_energy == opening.ledger.field_energy
+        @test r.opening_kinetic == opening.ledger.kinetic
+        @test r.field_energy == b.ledger.field_energy
+        @test r.kinetic == b.ledger.kinetic
+        @test r.field_work_defect == (r.field_energy - r.opening_field_energy) + r.current_work
+        @test r.particle_work_defect == (r.kinetic - r.opening_kinetic) - r.current_work
+        @test r.gauss_residual == maximum(t.gauss_residual for t in totals)
+        @test r.continuity_residual <= 64eps() * 0.25
+        opening = a
+    end
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 99)
+        target = snapshot(step!(st))
+        for (load!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+            to = build(s; empty = true)
+            @test_throws ArgumentError load!(to, file)
+            load!(to, file; resize = true)
+            @test isequal(snapshot(to), opening)
+            @test isequal(snapshot(step!(to)), target)
+            @test_throws ArgumentError load!(build(1), file; resize = true)
+        end
+        bad = deepcopy(opening)
+        bad.last_impulse[2][1] += 0.125
+        serialize(raw, bad)
+        @test_throws ArgumentError load_checkpoint!(st, raw; resize = true)
+        @test isequal(snapshot(st), target)
+    end
+end
+
+@testset "PEC multi-contact path, invalid schedules and late rejection" begin
+    # Exactly one visit to each plate within the published interval.
+    p = population([0.0], (-1.0, 0, 0); q = 0, weight = 0.5)
+    for s in (true, 0, -1, 7, 1.0)
+        @test_throws ArgumentError cuda_yee_pec_em_stepper(
+            (N,),
+            (L,),
+            p;
+            dt = DT,
+            c = C,
+            subcycles = s,
+        )
+    end
+    st = cuda_yee_pec_em_stepper((N,), (L,), p; dt = L, c = C, subcycles = 32)
+    a = snapshot(step!(st))
+    @test a.ledger.contacts == (1, 1)
+    @test a.ledger.wall_impulse == (-1.0, 1.0)
+    @test only(a.species[1].x[1]) == L && only(a.species[1].v[1]) == -1.0
+    @test a.ledger.wall_work == 0 && a.ledger.kinetic == a.ledger.opening_kinetic
+    function accelerated(s)
+        ps = population([0.5], (3.25, 0, 0); q = 1, weight = 0)
+        cuda_yee_pec_em_stepper(
+            (N,),
+            (L,),
+            ps;
+            dt = s * DT,
+            c = C,
+            subcycles = s,
+            left_electric = 4.0,
+        )
+    end
+    first = accelerated(1)
+    @test snapshot(step!(first)).species[1].x[1] == [0.9375]
+    @test_throws ArgumentError step!(first)
+    whole = accelerated(2)
+    seed = snapshot(whole)
+    for _ = 1:2
+        @test_throws ArgumentError step!(whole)
+        @test isequal(snapshot(whole), seed)
+    end
+end

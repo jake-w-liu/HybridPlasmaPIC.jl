@@ -232,7 +232,7 @@ function _cyp_restore!(st, species, saved; resize)
         ps.x, ps.v = candidate.x, candidate.v
         ps.weight, ps.id, ps.tag = candidate.weight, candidate.id, candidate.tag
     end
-    st.configuration, st.motion = cfg, trial.motion
+    st.configuration, st.motion, st.cycles = cfg, trial.motion, trial.cycles
     st.binding, st.previous_motion = binding, motion
     st.fields, st.previous, st.impulse = fields, previous, impulse
     st.time, st.step, st.ledger = saved.time, saved.step, saved.ledger
