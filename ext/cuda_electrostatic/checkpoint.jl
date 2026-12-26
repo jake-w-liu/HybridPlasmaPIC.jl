@@ -176,7 +176,6 @@ function _ces_host_state(s, st)
     bath_has_weight = false
     if cfg !== nothing
         _ch_keys(source, (:phase, :before))
-        _ces_validate_coulomb(cfg, source.phase, s.step)
         source.before isa Vector && length(source.before) == length(s.species) ||
             throw(ArgumentError("CUDA electrostatic Coulomb checkpoint population order differs"))
     end
@@ -244,21 +243,12 @@ function _ces_host_state(s, st)
             throw(ArgumentError("CUDA electrostatic bath without active weight has a transfer"))
     end
     if cfg !== nothing
-        counts = (
-            length(ps.weight) for
-            (i, ps) in enumerate(s.species) if _ces_coulomb_self_active(cfg, i)
-        )
-        _des_self_events_fit(source.phase, counts, n, s.step) ||
-            throw(ArgumentError("CUDA electrostatic Coulomb checkpoint counts exceed its source"))
+        _ces_validate_coulomb(cfg, source.phase, s.step, s.species, n)
     end
-    if cross !== nothing
+    if cross !== nothing && !_ces_stochastic_weights(cfg)
         a, b = map(i -> s.species[i].weight, cross.species)
-        cap = _des_cross_cap(cross, length(a), length(b))
-        (_ces_stochastic_weights(cfg) || iszero(cap) || first(a) == first(b)) || throw(
+        (isempty(a) || isempty(b) || first(a) == first(b)) || throw(
             ArgumentError("CUDA electrostatic checkpoint lacks a common cross Coulomb weight"),
-        )
-        _des_cross_events_fit(source.phase.cross, cap, s.step) || throw(
-            ArgumentError("CUDA electrostatic checkpoint cross Coulomb counts exceed its source"),
         )
     end
     policy === nothing || _ces_pair_host_inventory(st, s, policy, s.pair_source)

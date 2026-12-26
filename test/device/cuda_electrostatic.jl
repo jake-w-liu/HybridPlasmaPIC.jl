@@ -1,6 +1,7 @@
 using HybridPlasmaPIC, Test
 using Serialization: serialize
 import CUDA
+include("support/coulomb_history.jl")
 
 CUDA.functional() && CUDA.cuFFT.functional() ||
     error("The electrostatic suite requires an NVIDIA GPU and cuFFT")
@@ -193,6 +194,18 @@ function beams(speeds; q = 1 / 8, m = 1, weights = ones(length(speeds)))
 end
 scatter(species, coulomb) = model(species; n = CELLS, L = Float64(CELLS), coulomb)
 const LAW = (gcoeff = 1.28, u_floor = 1 / 64, seed = 19)
+
+@testset "Collision counts respect the bound species" begin
+    cross = (species = (1, 2), gcoeff = 1.28)
+    species = [population([x], (0, 0, 0); q) for (q, x) in ((1, 0.25), (-1, 2.25))]
+    st = model(species; coulomb = (; LAW..., cross))
+    for _ = 1:2
+        step!(st)
+        check_coulomb_history(st, st.coulomb) do phase
+            st.coulomb = phase
+        end
+    end
+end
 
 @testset "Cell pairs, sequential triplets and stochastic weights" begin
     build() = scatter([beams([-1, 1]), beams([-1, 1, 0])], LAW)

@@ -110,6 +110,43 @@ end
     )
 end
 
+@testset "Coulomb events must fit both the closing and the earlier intervals" begin
+    law = (seed = 23, u_floor = 1 / 8, coulomb_log = 2π, epsilon0 = 1, weight_to_number = 1)
+    species = [(q = 1.0, m = 1.0, weight = [1.0])]
+    cfg = E._ces_coulomb_configuration(law, DT, species, 0.5)
+    empty = E._ces_zero_coulomb(zero(UInt64), cfg)
+    for step in (1, 2)
+        phase = (; empty..., pair_events = step == 1 ? 1 : 0, total_pair_events = 1)
+        @test E._ces_validate_coulomb(cfg, empty, step, species, 8) === nothing
+        @test_throws "self Coulomb counts" E._ces_validate_coulomb(cfg, phase, step, species, 8)
+    end
+
+    # One cell may use three from the first population and one from the
+    # second, another cell the opposite. Cyclic reuse then permits six pairs.
+    populations = [(q = q, m = 1.0, weight = ones(4)) for q in (1.0, -1.0)]
+    for (pairing, cap) in ((:matched, 4), (:reuse, 6))
+        cross = (; species = (1, 2), gcoeff = 1, pairing)
+        law = (; seed = 7, u_floor = 1 / 8, gcoeff = 0, cross)
+        cfg = E._ces_coulomb_configuration(law, DT, populations, 0.5)
+        empty = E._ces_zero_coulomb(zero(UInt64), cfg)
+        for (last, earlier) in ((cap, cap), (cap + 1, 0), (0, cap + 1))
+            counts = (; empty.cross..., pair_events = last, total_pair_events = last + earlier)
+            phase = (; empty..., cross = counts)
+            if max(last, earlier) <= cap
+                @test E._ces_validate_coulomb(cfg, phase, 2, populations, 2) === nothing
+            else
+                @test_throws "cross Coulomb counts" E._ces_validate_coulomb(
+                    cfg,
+                    phase,
+                    2,
+                    populations,
+                    2,
+                )
+            end
+        end
+    end
+end
+
 const MODEL = HybridModel(IsothermalElectrons(1 / 16))
 @testset "Resident fixed steps use the accumulated clock" begin
     dt = 0.1

@@ -1,7 +1,9 @@
 # The electrostatic model on an Apple GPU. A second program in double precision, exact laws of a
 # single collision and conservation give the expected values.
 using HybridPlasmaPIC, Test, Main.TestSupport
+using Serialization: serialize
 include("support/clouds.jl")
+include("support/coulomb_history.jl")
 
 const N, L, DT = 6, 3.0f0, 1 / 16
 model_of(species; n = N, dt = DT, options...) =
@@ -120,6 +122,19 @@ const LEFT, RIGHT, SIDE = (-SPEED / 2, 0, 0), (SPEED / 2, 0, 0), (0, SPEED / 2, 
 at_rate(rate; seed = 5, options...) =
     (; gcoeff = rate * SPEED^3 / DT, u_floor = 1 / 64, seed, options...)
 velocities(ps) = [Float64.(row) for row in zip(map(Array, ps.v)...)]
+
+@testset "Collision counts respect the bound species" begin
+    cross = (species = (1, 2), gcoeff = 1, pairing = :reuse)
+    species = [ions((x, (0, 0, 0)); q) for (q, x) in ((1, 0.25), (-1, 1.75))]
+    st = model_of(species; coulomb = at_rate(1; cross))
+    for _ = 1:2
+        step!(st)
+        source = st.coulomb
+        check_coulomb_history(st, source.phase) do phase
+            st.coulomb = typeof(source)(phase, source.populations, source.receipt, source.counts)
+        end
+    end
+end
 
 "The squared tangent of half the angle has the mean `rate`, with a tolerance of five deviations."
 function check_angles(cosines, rate)

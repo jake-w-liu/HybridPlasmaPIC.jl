@@ -448,6 +448,8 @@ function _mes_boundary!(st, species)
         _mes_coulomb_config(st.configuration),
         coulomb === nothing ? nothing : coulomb.phase,
         st.step,
+        species,
+        only(st.configuration.n),
     )
     photo = _mes_photo_config(st.configuration)
     if photo === nothing

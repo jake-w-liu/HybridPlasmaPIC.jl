@@ -163,7 +163,7 @@ function _mes_zero_coulomb(epoch = zero(UInt64), cross = nothing)
     return cross === nothing ? phase : merge(phase, (; cross = _mes_zero_cross_coulomb(epoch)))
 end
 
-function _mes_validate_coulomb_phase(cfg, phase, step)
+function _mes_validate_coulomb_phase(cfg, phase, step, species, cells)
     if cfg === nothing
         phase === nothing || throw(ArgumentError("unexpected Metal electrostatic Coulomb phase"))
         return nothing
@@ -191,7 +191,9 @@ function _mes_validate_coulomb_phase(cfg, phase, step)
             throw(ArgumentError("Metal electrostatic Coulomb first opening ledger must be zero"))
     end
     cross === nothing || _mes_validate_cross_coulomb(phase.cross, k.epoch, step)
-    return nothing
+    return _des_coulomb_inventory("Metal electrostatic", phase, step, species, cells, cross) do i
+        _mes_coulomb_self_active(cfg, i)
+    end
 end
 
 _mes_new_coulomb(::Nothing, counts, cells, phase = nothing) = nothing
@@ -816,7 +818,8 @@ function _mes_advance_coulomb(st, species, step, source::_MetalESCoulomb)
     if changes !== nothing
         phase = merge(phase, (; cross = _mes_advance_cross_coulomb(old.cross, changes)))
     end
-    _mes_validate_coulomb_phase(_mes_coulomb_config(st.configuration), phase, step)
+    cfg = _mes_coulomb_config(st.configuration)
+    _mes_validate_coulomb_phase(cfg, phase, step, species, only(st.configuration.n))
     populations = Union{Nothing,_MetalESCoulombPopulation}[
         pop === nothing ? nothing :
         _MetalESCoulombPopulation(

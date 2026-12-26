@@ -153,7 +153,7 @@ function _ces_zero_coulomb(epoch::UInt64, cfg)
     return merge(phase, (cross = _ces_zero_cross_coulomb(epoch),))
 end
 
-function _ces_validate_coulomb(cfg, phase, step)
+function _ces_validate_coulomb(cfg, phase, step, species, cells)
     if cfg === nothing
         phase === nothing || throw(ArgumentError("unexpected CUDA electrostatic Coulomb phase"))
         return nothing
@@ -181,7 +181,9 @@ function _ces_validate_coulomb(cfg, phase, step)
             throw(ArgumentError("CUDA electrostatic first Coulomb opening ledger must be zero"))
     end
     cross === nothing || _ces_validate_cross_coulomb(phase.cross, k.epoch, step)
-    return nothing
+    return _des_coulomb_inventory("CUDA electrostatic", phase, step, species, cells, cross) do i
+        _ces_coulomb_self_active(cfg, i)
+    end
 end
 
 function _ces_coulomb_weights!(status, weights, stochastic, count)
@@ -672,7 +674,8 @@ function _ces_apply_coulomb!(st, species, counter_step::UInt32)
         )
         phase = merge(phase, (; cross))
     end
-    _ces_validate_coulomb(_ces_coulomb(st.configuration), phase, Int(counter_step))
+    cfg = _ces_coulomb(st.configuration)
+    _ces_validate_coulomb(cfg, phase, Int(counter_step), species, only(st.g.n))
     return phase
 end
 

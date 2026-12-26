@@ -466,7 +466,8 @@ function _ces_boundary(st, species)
     _ces_storage(st, species)
     _ces_phase(st.initialized, st.time, st.step, st.last_dt, st.dt)
     _ces_bath_phase(st, st.bath, st.step)
-    _ces_validate_coulomb(_ces_coulomb(st.configuration), st.coulomb, st.step)
+    cfg = _ces_coulomb(st.configuration)
+    _ces_validate_coulomb(cfg, st.coulomb, st.step, species, only(st.g.n))
     if st.photo_stock === nothing
         _ces_pair_phase(
             _ces_pair_supply(st.configuration),

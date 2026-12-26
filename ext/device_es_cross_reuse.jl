@@ -52,31 +52,49 @@ function _des_self_events_fit(phase, counts, cells, step)
             bonuses += iseven(excess) && t > 0
         end
     end
-    function fits(events, triplets, intervals)
-        triplets <= intervals * triplet_limit || return false
-        ordinary = Int128(events) - 3 * Int128(triplets)
-        lower =
-            intervals * required - min(triplets, intervals * reductions) -
-            min(triplets, intervals * bonuses)
-        first = min(triplets, intervals * odd_starts)
-        rest = triplets - first
-        # Two consecutive triplets cost three pairs. Use these before
-        # any isolated triplet costing two.
-        upper = intervals * pair_limit - first - 2rest + min(div(rest, 2), intervals * doublets)
-        return lower <= ordinary <= upper
-    end
-    fits(phase.pair_events, phase.triplets, !iszero(step)) || return false
-    return fits(
+    bounds = (; triplet_limit, odd_starts, doublets, pair_limit, required, reductions, bonuses)
+    _des_intervals_fit(bounds, phase.pair_events, phase.triplets, !iszero(step)) || return false
+    return _des_intervals_fit(
+        bounds,
         phase.total_pair_events - phase.pair_events,
         phase.total_triplets - phase.triplets,
         max(step - 1, 0),
     )
 end
 
+function _des_intervals_fit(bounds, events, triplets, intervals)
+    (; triplet_limit, odd_starts, doublets, pair_limit, required, reductions, bonuses) = bounds
+    triplets <= intervals * triplet_limit || return false
+    ordinary = Int128(events) - 3 * Int128(triplets)
+    lower =
+        intervals * required - min(triplets, intervals * reductions) -
+        min(triplets, intervals * bonuses)
+    first = min(triplets, intervals * odd_starts)
+    rest = triplets - first
+    # Two consecutive triplets cost three pairs. Use these before
+    # any isolated triplet costing two.
+    upper = intervals * pair_limit - first - 2rest + min(div(rest, 2), intervals * doublets)
+    return lower <= ordinary <= upper
+end
+
 function _des_cross_events_fit(phase, capacity, step)
     last = Int128(phase.pair_events)
     earlier = Int128(phase.total_pair_events) - last
     return last <= capacity && earlier <= Int128(capacity) * max(step - 1, 0)
+end
+
+# Population sizes are constant over a collision epoch. Use only array lengths
+# so that accepted, candidate and restored ledgers obey the same bounds.
+function _des_coulomb_inventory(active, owner, phase, step, species, cells, cross)
+    counts = (length(ps.weight) for (i, ps) in enumerate(species) if active(i))
+    _des_self_events_fit(phase, counts, cells, step) ||
+        throw(ArgumentError("$owner self Coulomb counts exceed the population bound"))
+    if cross !== nothing
+        a, b = map(i -> length(species[i].weight), cross.species)
+        _des_cross_events_fit(phase.cross, _des_cross_cap(cross, a, b), step) ||
+            throw(ArgumentError("$owner cross Coulomb counts exceed the population bound"))
+    end
+    return nothing
 end
 
 _des_cross_reuse(::Nothing) = false

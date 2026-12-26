@@ -175,8 +175,6 @@ function _mes_host_state(s, st)
         _mes_host_keys(source, (:phase, :populations))
         if coulomb_config === nothing
             _mes_validate_bath_phase(bath_config, source.phase, s.step)
-        else
-            _mes_validate_coulomb_phase(coulomb_config, source.phase, s.step)
         end
         source.populations isa Vector && length(source.populations) == length(s.species) ||
             throw(ArgumentError("Metal electrostatic checkpoint source population order differs"))
@@ -256,27 +254,12 @@ function _mes_host_state(s, st)
             throw(ArgumentError("Metal electrostatic bath without active weight has a transfer"))
     end
     if coulomb_config !== nothing
-        phase = source.phase
-        counts = (
-            length(ps.weight) for
-            (i, ps) in enumerate(s.species) if _mes_coulomb_self_active(coulomb_config, i)
-        )
-        _des_self_events_fit(phase, counts, only(cfg.n), s.step) || throw(
-            ArgumentError(
-                "Metal electrostatic Coulomb checkpoint event count exceeds its population bound",
-            ),
-        )
+        _mes_validate_coulomb_phase(coulomb_config, source.phase, s.step, s.species, only(cfg.n))
         cross = _mes_coulomb_cross(coulomb_config)
-        if cross !== nothing
+        if cross !== nothing && !stochastic
             a, b = map(i -> s.species[i].weight, cross.species)
-            cap = _des_cross_cap(cross, length(a), length(b))
-            (stochastic || iszero(cap) || first(a) == first(b)) || throw(
+            (isempty(a) || isempty(b) || first(a) == first(b)) || throw(
                 ArgumentError("Metal electrostatic checkpoint lacks a common cross Coulomb weight"),
-            )
-            _des_cross_events_fit(phase.cross, cap, s.step) || throw(
-                ArgumentError(
-                    "Metal electrostatic cross Coulomb checkpoint count exceeds its population bound",
-                ),
             )
         end
     end
