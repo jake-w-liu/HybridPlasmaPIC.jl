@@ -143,6 +143,58 @@ function _open_hall_sample_birth(
     return (; position, velocity, age_draw)
 end
 
+# Dispatch on the concrete wall and its ledger once per species. Keeping
+# this loop separate avoids boxing the flight arguments for every marker.
+function _open_hall_compact_ions!(
+    candidate::ParticleSet{D},
+    exited,
+    ion_wall,
+    s,
+    ps,
+    h,
+    duration,
+    lengths,
+    walls,
+) where {D}
+    retained = 0
+    # Stable forward compaction is safe: every written index is <= p.
+    for p = 1:nparticles(ps)
+        velocity = ntuple(c -> candidate.v[c][p], 3)
+        position = ntuple(d -> candidate.x[d][p], D)
+        result = _open_hall_advance_ion!(
+            ion_wall,
+            s,
+            ps,
+            position,
+            velocity,
+            candidate.weight[p],
+            h,
+            duration,
+            lengths,
+            walls,
+        )
+        if result.face == 0
+            retained += 1
+            _open_hall_put_particle!(
+                candidate,
+                retained,
+                result.position,
+                result.velocity,
+                result.weight,
+                candidate.id[p],
+                candidate.tag[p],
+            )
+        else
+            i = 2(s - 1) + result.face
+            exited[i] = _open_hall_exchange_add(
+                exited[i],
+                _open_hall_event(ps, result.weight, result.velocity),
+            )
+        end
+    end
+    return retained
+end
+
 function _open_hall_transport!(
     st::OpenHallHybrid{D,T},
     h,
@@ -200,42 +252,17 @@ function _open_hall_transport!(
         kick_energy += energy
         kick_work += work
         kick_momentum = map(+, kick_momentum, momentum)
-        retained = 0
-        # Stable forward compaction is safe: every written index is <= p.
-        for p = 1:n
-            velocity = ntuple(c -> candidate.v[c][p], 3)
-            position = ntuple(d -> candidate.x[d][p], D)
-            result = _open_hall_advance_ion!(
-                ion_wall,
-                s,
-                ps,
-                position,
-                velocity,
-                candidate.weight[p],
-                h,
-                duration,
-                st.op.L,
-                walls,
-            )
-            if result.face == 0
-                retained += 1
-                _open_hall_put_particle!(
-                    candidate,
-                    retained,
-                    result.position,
-                    result.velocity,
-                    result.weight,
-                    candidate.id[p],
-                    candidate.tag[p],
-                )
-            else
-                i = 2(s - 1) + result.face
-                exited[i] = _open_hall_exchange_add(
-                    exited[i],
-                    _open_hall_event(ps, result.weight, result.velocity),
-                )
-            end
-        end
+        retained = _open_hall_compact_ions!(
+            candidate,
+            exited,
+            ion_wall,
+            s,
+            ps,
+            h,
+            duration,
+            st.op.L,
+            walls,
+        )
         next = st.next_index[s]
         for face = 1:2
             i = 2(s - 1) + face

@@ -131,6 +131,51 @@ end
 validate(run, scalars = [(1.0, 1.0), (CHARGE, MASS)]) =
     H._open_hall_validate_ion_wall(run.walls, run.ledger, run.exits, run.extent, run.count, scalars)
 
+@testset "Compact only the old ions, in order, after the kick" for T in (Float32, Float64)
+    walls = H._open_hall_ion_boundary((:specular, :absorbing), T, 64)
+    box = (T(STEP), Q(STEP), T.(LENGTHS), walls)
+    ledger = H._open_hall_empty_ion_wall(walls, 4)
+    exits = [H._OpenHallExchange() for _ = 1:4]
+    old = ParticleSet{2,T}(5; q = CHARGE, m = MASS)
+    old.x[1] .= (1.875, 0.125, 0.5, 2, 0.25)
+    old.x[2] .= (1, 1, 2.875, 1, 1)
+    old.weight .= 1:5
+    old.tag .= 11:15
+    before = contents(old)
+    # The sixth slot is reserved for a birth. Reading it as an ion would give an extra exit.
+    kicked = ParticleSet{2,T}(6; q = CHARGE, m = MASS)
+    for (dest, src) in
+        zip((kicked.x..., kicked.weight, kicked.tag), (old.x..., old.weight, old.tag))
+        copyto!(dest, src)
+    end
+    kicked.x[1][6], kicked.x[2][6] = 2, 1
+    kicked.v[1] .= (2, -2, 1, 8, 0, 4)
+    kicked.v[2][3] = 2
+    n = H._open_hall_compact_ions!(kicked, exits, ledger, 2, old, box...)
+    @test contents(old) == before
+    @test n == 3
+    @test kicked.id[1:n] == kicked.weight[1:n] == [2, 3, 5]
+    @test kicked.tag[1:n] == [12, 13, 15]
+    @test kicked.x[1][1:n] == [0.125, 0.625, 0.25]
+    @test kicked.x[2][1:n] == [1, 0.125, 1]
+    @test kicked.v[1][1:n] == [2, 1, 0]
+    @test kicked.v[2][1:n] == [0, 2, 0]
+    @test map(r -> r.contacts, ledger) == [0, 0, 1, 0]
+    @test ledger[3].normal_impulse == -24
+    @test map(r -> r.count, exits) == [0, 0, 0, 2]
+    @test numbers(exits[4]) == [2, 15, 10, 102, 0, 0, 390]
+
+    # The interior path should not box per-particle tuples or dispatch on the wall law.
+    interior = ParticleSet{2,T}(128; q = CHARGE, m = MASS)
+    fill!(interior.x[1], 0.25)
+    fill!(interior.x[2], 0.375)
+    fill!(interior.v[1], 0.5)
+    candidate = deepcopy(interior)
+    @test allocations(H._open_hall_compact_ions!, candidate, exits, ledger, 2, interior, box...) ==
+          0
+    @test all(==(0.375), candidate.x[1])
+end
+
 @testset "Every wall law equals the sum over its single contacts" begin
     check_law((:absorbing, :absorbing))
     check_law((:specular, :specular))
