@@ -1,0 +1,29 @@
+(VERSION = v"1.13.5", Julia_threads = 1, CUDA = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+[testset] depth=2 seconds=12.0 compile=8.6 name=PEC Boris checks both half rotations before publishing the flight
+[testset] depth=1 seconds=12.1 compile=8.7 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=13.6 compile=11.8 name=Maxwell and reflected Lorentz equations, relativistic=false
+[testset] depth=2 seconds=9.3 compile=5.9 name=Maxwell and reflected Lorentz equations, relativistic=true
+[testset] depth=2 seconds=1.7 compile=1.7 name=Terminal and immediate reflection use incident momentum
+[testset] depth=1 seconds=25.4 compile=20.0 name=device/cuda_pec_midpoint.jl
+[testset] depth=2 seconds=1.6 compile=1.4 name=The initial PEC trace binds the first opening, schema 2
+[testset] depth=2 seconds=1.9 compile=1.7 name=The initial PEC trace binds the first opening, schema 3
+[testset] depth=2 seconds=1.7 compile=1.5 name=The initial PEC trace binds the first opening, schema 4
+[testset] depth=2 seconds=1.9 compile=1.7 name=The initial PEC trace binds the first opening, schema 7
+[testset] depth=2 seconds=1.9 compile=1.7 name=The initial PEC trace binds the first opening, schema 8
+[testset] depth=1 seconds=11.6 compile=10.1 name=device/cuda_pec_origin.jl
+[testset] depth=2 seconds=8.9 compile=6.9 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.4 compile=2.0 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=2.5 compile=1.9 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.1 compile=1.1 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.4 compile=2.0 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.0 compile=1.0 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=5.7 compile=4.3 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.7 compile=1.6 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=3.8 compile=2.7 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=1.7 compile=1.5 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=1.6 compile=1.4 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.3 compile=1.1 name=Synchronized PEC macro and all fine contacts
+[testset] depth=1 seconds=38.5 compile=29.2 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=88.0 compile=68.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  849    849  1m28.0s

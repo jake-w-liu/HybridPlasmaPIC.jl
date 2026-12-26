@@ -164,6 +164,14 @@ function _cyp_check_replay!(
             _CH.ParticleSet{1,Float64}((x,), v, ps.weight, ps.id, ps.tag, ps.q, ps.m) for
             (ps, (x, v)) in zip(species, opening_motion)
         ]
+        if saved_step == 1
+            # Ampere and Gauss leave an additive constant undetermined by
+            # the last trajectory. Only this opening is the initial field.
+            # The proposal below checks opening.Q against the particles.
+            seed = _CYPECFields(replay.E, replay.B, opening.Q)
+            _cyp_bootstrap!(st, seed)
+            _cyp_replay_vectors!(st, "PEC PIC initial Gauss field", (opening.E[1],), (seed.E[1],))
+        end
         measured =
             _cyp_propose!(st, initial, opening, replay, replay_impulse, st.motion, saved_step)
         for (ps, (x, v)) in zip(species, st.motion)

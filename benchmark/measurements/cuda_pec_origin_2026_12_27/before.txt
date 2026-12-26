@@ -1,0 +1,4 @@
+(:left_electric, :configuration_diffs, [:left_electric], :openEx, [0.25, 0.4375, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.0, 0.1875, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25])
+((:left_electric, :seed), :THREW, "ArgumentError: CUDA hybrid PEC PIC replayed fields rejected category 8 at index 1, component 1")
+((:left_electric, :firststep), :ACCEPTED, true, :continued, 0.25, 2, [0.204380172291682])
+((:left_electric, :control), :ACCEPTED, true, :continued, 0.25, 2, [0.204380172291682])
