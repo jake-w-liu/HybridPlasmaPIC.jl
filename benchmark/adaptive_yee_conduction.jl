@@ -1,4 +1,4 @@
-# julia --threads=1 --project=. benchmark/adaptive_yee_conduction.jl
+# julia --threads=1 --project=. benchmark/adaptive_yee_conduction.jl [Float32|Float64]
 #
 # Characterize the nodal temperature operator through complete persistent
 # hybrid steps. There are no live ions in this experiment. The electron
@@ -12,16 +12,23 @@ const Q = Rational{BigInt}
 # the unit capacity, before coincident vertex pairs are removed.
 interval(n) = 1 / (16n^2)
 
-function initialize(n, pieces, T)
+function initialize(n, T)
     # Keep cubic cells and two cells across each transverse direction.
     mesh = CartesianAMRHierarchy((n, 2, 2), T.((1, 2 / n, 2 / n)); periodic = true)
     topology = AdaptiveYeeTopology(mesh)
+    println((; T, n, vertices = length(topology.vertices), faces = length(topology.faces)))
+    flush(stdout)
     volume = Q(1, n^3)
     x = [Float64(vertex[1]) for vertex in topology.vertices]
     # S/V = 2 + cos(2πx)/4 gives T = 2 + 1/64 + cos(2πx)/2 + cos(4πx)/64.
     tracer = [volume * (2 + Q(cospi(2a)) / 4) for a in x]
     magnetic = zeros(T, length(topology.faces))
-    model = AdaptiveYeeHybridPIC(
+    return (; mesh, magnetic, tracer, x, volume)
+end
+
+function build(data, n, pieces, T)
+    (; mesh, magnetic, tracer) = data
+    return AdaptiveYeeHybridPIC(
         mesh,
         magnetic,
         [],
@@ -37,7 +44,6 @@ function initialize(n, pieces, T)
         electron_entropy = tracer,
         electron_diffusivity = 1,
     )
-    return (; model, x, volume)
 end
 
 # For an x-mode with phase θ per cell, averaging the eight corners of each
@@ -59,9 +65,12 @@ end
 function measure(n, pieces, T)
     println((; T, n, pieces, starting = :setup))
     flush(stdout)
-    setup = @timed initialize(n, pieces, T)
+    geometry = @timed initialize(n, T)
+    report(:geometry, geometry)
+    (; x, volume) = geometry.value
+    setup = @timed build(geometry.value, n, pieces, T)
     report(:setup, setup)
-    (; model, x, volume) = setup.value
+    model = setup.value
     evolution = @timed foreach(_ -> step!(model), 1:pieces)
     report(:evolution, evolution)
     readout = @timed adaptive_yee_hybrid_state(model)
@@ -97,8 +106,8 @@ function measure(n, pieces, T)
         budget,
         conductivity,
         time_error,
-        seconds = (setup.time, evolution.time, readout.time),
-        bytes = (setup.bytes, evolution.bytes, readout.bytes),
+        seconds = (geometry.time, setup.time, evolution.time, readout.time),
+        bytes = (geometry.bytes, setup.bytes, evolution.bytes, readout.bytes),
         peak_rss = Sys.maxrss(),
     ))
     flush(stdout)
@@ -122,5 +131,10 @@ function main(T)
     end
 end
 
-foreach(main, (Float32, Float64))
+for name in (isempty(ARGS) ? ("Float32", "Float64") : ARGS)
+    name in ("Float32", "Float64") || error("Expected Float32 or Float64")
+    println((; julia = VERSION, precision = name, starting = :campaign))
+    flush(stdout)
+    main(name == "Float32" ? Float32 : Float64)
+end
 end
