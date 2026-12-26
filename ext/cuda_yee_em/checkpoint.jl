@@ -135,8 +135,6 @@ function _cye_host_state(s, st)
     isequal(s.gauss_multiplier, _cye_gauss_multiplier(n, only(st.g.dx))) ||
         throw(ArgumentError("CUDA Yee EM checkpoint staggered Gauss metadata differs"))
     _ces_phase(s.initialized, s.time, s.step, s.last_dt, st.dt)
-    isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) ||
-        throw(ArgumentError("CUDA Yee EM checkpoint time differs from its fixed step history"))
     _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("CUDA Yee EM checkpoint runtime provenance must be strings"))

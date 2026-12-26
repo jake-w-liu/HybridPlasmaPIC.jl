@@ -111,6 +111,17 @@ end
 end
 
 const MODEL = HybridModel(IsothermalElectrons(1 / 16))
+@testset "Resident fixed steps use the accumulated clock" begin
+    dt = 0.1
+    time = foldl(+, fill(dt, 6); init = 0.0)
+    @test time != 6dt
+    @test E._ces_phase(true, 0.0, 0, 0.0, dt) === nothing
+    @test E._ces_phase(true, time, 6, dt, dt) === nothing
+    @test_throws "fixed step history" E._ces_phase(true, 6dt, 6, dt, dt)
+    @test_throws "fixed step history" E._ces_phase(true, 1.0, 1, 0.25, 0.25)
+    @test_throws ArgumentError E._ces_phase(true, time, 6, dt / 2, dt)
+end
+
 @testset "Models" begin
     @test E._ch_model(MODEL) === nothing
     refused(closure; options...) = () -> E._ch_model(HybridModel(closure; options...))

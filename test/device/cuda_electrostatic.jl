@@ -513,6 +513,19 @@ end
     end
 end
 
+@testset "A stale fixed clock cannot advance the collision stream" begin
+    coulomb = (seed = 23, u_floor = 1 / 8, coulomb_log = 2π, epsilon0 = 1, weight_to_number = 1)
+    st = step!(model([physical_beam(2, 1 / 8, -1)]; coulomb))
+    saved = snapshot(st)
+    st.time = 2DT
+    @test_throws "fixed step history" step!(st; dt = 0)
+    @test_throws "fixed step history" step!(st)
+    @test (st.step, st.time) == (1, 2DT)
+    st.time = saved.time
+    @test isequal(snapshot(st), saved)
+    @test snapshot(step!(st)).step == 2
+end
+
 @testset "Physical cross rates with unequal cell occupancies" begin
     common = (seed = 2026122601, u_floor = 1 / 8)
     logs = [0.0 2π; 2π 0.0]

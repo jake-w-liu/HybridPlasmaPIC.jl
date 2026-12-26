@@ -163,9 +163,6 @@ function _mes_host_state(s, st)
     typeof(s.configuration) === typeof(cfg) && isequal(s.configuration, cfg) ||
         throw(ArgumentError("Metal electrostatic checkpoint fixed configuration differs"))
     _mes_phase(s.initialized, s.time, s.step, s.last_dt, cfg.dt)
-    isequal(s.time, _MES._fixed_step_replayed_time(cfg.dt, s.step)) || throw(
-        ArgumentError("Metal electrostatic checkpoint time differs from its fixed step history"),
-    )
     _mes_host_keys(s.runtime, (:julia, :metal, :device))
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("Metal electrostatic checkpoint requires runtime provenance strings"))

@@ -166,9 +166,6 @@ function _ces_host_state(s, st)
         throw(ArgumentError("CUDA electrostatic checkpoint Poisson metadata differs"))
     _ces_phase(s.initialized, s.time, s.step, s.last_dt, st.dt)
     _ces_bath_phase(st, get(s, :bath_source, nothing), s.step)
-    isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) || throw(
-        ArgumentError("CUDA electrostatic checkpoint time differs from its fixed step history"),
-    )
     _ch_keys(s.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(s.runtime)) ||
         throw(ArgumentError("CUDA electrostatic checkpoint runtime provenance must be strings"))

@@ -453,8 +453,12 @@ function _ces_phase(initialized, time, step, last, dt)
         isfinite(time) &&
         step >= 0 ||
         throw(ArgumentError("CUDA electrostatic requires an initialized synchronized phase"))
-    (step == 0 ? isequal(time, 0.0) && isequal(last, 0.0) : isequal(last, dt) && time >= dt) ||
+    isequal(last, iszero(step) ? 0.0 : dt) ||
         throw(ArgumentError("CUDA electrostatic clock and fixed timestep disagree"))
+    # All resident fixed-step callers start at zero and add one represented
+    # interval per step, even when the field solve uses internal subcycles.
+    isequal(time, _CH._fixed_step_replayed_time(dt, step)) ||
+        throw(ArgumentError("CUDA resident time differs from its fixed step history"))
     return nothing
 end
 

@@ -427,8 +427,10 @@ function _mes_phase(initialized, time, step, last, dt)
         isfinite(time) &&
         step >= 0 ||
         throw(ArgumentError("Metal electrostatic requires an initialized synchronized phase"))
-    (step == 0 ? isequal(time, 0.0f0) && isequal(last, 0.0f0) : isequal(last, dt) && time >= dt) ||
+    isequal(last, iszero(step) ? 0.0f0 : dt) ||
         throw(ArgumentError("Metal electrostatic clock differs from its fixed timestep"))
+    isequal(time, _MES._fixed_step_replayed_time(dt, step)) ||
+        throw(ArgumentError("Metal resident time differs from its fixed step history"))
     return nothing
 end
 

@@ -107,8 +107,6 @@ function _dcp_checkpoint_phase(p, st)
     _ch_keys(p, keys)
     _ces_phase(p.initialized, p.time, p.step, p.last_dt, st.configuration.dt)
     _ces_bath_phase(st, get(p, :bath, nothing), p.step)
-    isequal(p.time, _CH._fixed_step_replayed_time(cfg.dt, p.step)) ||
-        throw(ArgumentError("MPI/CUDA slab saved clock does not match its fixed-step replay"))
     pair = _dcp_checkpoint_pair(p)
     _dcp_pair_phase(policy, pair, p.time, p.step, cfg.dt)
     return nothing

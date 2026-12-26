@@ -353,6 +353,21 @@ end
     )
 end
 
+@testset "Fixed steps accumulate the represented Float32 duration" begin
+    dt = 0.1f0
+    st = model_of([ions((0.1, (0.5, 0, 0)); q = 0)]; dt)
+    foreach(_ -> step!(st), 1:7)
+    saved = snapshot(st)
+    @test saved.time == foldl(+, fill(dt, 7); init = 0.0f0) != 7dt
+    st.time = 7dt
+    @test_throws "fixed step history" step!(st; dt = 0)
+    @test_throws "fixed step history" step!(st)
+    @test (st.step, st.time) == (7, 7dt)
+    st.time = saved.time
+    @test isequal(snapshot(st), saved)
+    @test snapshot(step!(st)).step == 8
+end
+
 @testset "A refused step changes nothing" begin
     fresh = metal_electrostatic_stepper((N,), (L,), map(resident, SPARSE); dt = DT)
     @test_throws "requires an initialized" step!(fresh)
