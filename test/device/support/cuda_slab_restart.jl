@@ -119,7 +119,9 @@ function slab_restart(comm, base, schema)
     reader = HostReader(comm, (; cfg..., ranks = 3), [3, 8, 15])
     winding = (1.5, -0.25)
     function fixture(fault = nothing)
-        manifest = E._dcp_stage(reader, "write saved slabs") do
+        # A corrupt generation must leave the clean retry manifest intact
+        # on the writer and on the ranks that only receive the broadcast.
+        written = E._dcp_stage(reader, "write saved slabs") do
             reader.rank == 0 || return nothing
             slab_shards(base, cfg, schema, phase, saved) do rank, owned
                 cells = owned[1]:owned[2]
@@ -134,7 +136,7 @@ function slab_restart(comm, base, schema)
                 return (; record..., winding = receipt)
             end
         end
-        return MPI.bcast(manifest, 0, comm)
+        return MPI.bcast(written, 0, comm)
     end
     manifest = fixture()
     layout = E._dcp_manifest(manifest, reader; repartition = true)

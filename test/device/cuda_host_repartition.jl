@@ -6,5 +6,7 @@ import MPI
 mktempdir() do base
     script = joinpath(@__DIR__, "support", "cuda_slab_restart.jl")
     julia = `$(Base.julia_cmd()) -O0 --threads=1 --project=$(Base.active_project())`
-    @test success(run(ignorestatus(`$(MPI.mpiexec()) -n 3 $julia $script $base`)))
+    command = `$(MPI.mpiexec()) -n 3 $julia $script $base`
+    passed = success(run(ignorestatus(command)))
+    @test passed
 end
