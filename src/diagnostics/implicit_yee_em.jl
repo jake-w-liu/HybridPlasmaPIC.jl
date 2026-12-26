@@ -48,7 +48,7 @@ function _pyee_validate_report(st::ImplicitYeeEMPICStepper{T}, r, time, step, h)
         all(x -> 0 <= x <= Q(r.tolerance), r.exact_residuals) &&
         r.residuals == map(x -> _from_exact(T, x), r.exact_residuals) ||
         throw(ArgumentError("compatible Yee report residual/scale policy differs"))
-    _implicit_pic_counters_valid(r, c) ||
+    _implicit_pic_counters_valid(r, c, _pyee_dimension(st.g, 0)) ||
         throw(ArgumentError("compatible Yee report counters differ from fixed policy"))
     tolerance = Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2])
     r.charge_scale >= 1 &&

@@ -250,6 +250,29 @@ function replaced(x; changes...)
     return typeof(x)(map(name -> get(values, name, getfield(x, name)), fieldnames(typeof(x)))...)
 end
 
+@testset "The residual count allows a final restart only after a full GMRES pass" begin
+    # After one Arnoldi vector, a fresh restart residual can be zero. The
+    # driver still checks the linear action and the accepted nonlinear trial.
+    function allowed(evaluations, memory, max_linear)
+        controls = (; memory, max_linear, max_newton = 1, max_jv_shrink = 0, max_backtrack = 0)
+        counts = (
+            initial_residual = 1.0,
+            tolerance = 0.25,
+            newton_iterations = 1,
+            linear_iterations = 1,
+            backtracks = 0,
+            residual_evaluations = evaluations,
+        )
+        return H._implicit_pic_counters_valid(counts, controls, 6prod(CELLS))
+    end
+    # Initial, Arnoldi, verification, trial and final, plus at most one restart.
+    @test allowed(5, 1, 2)
+    @test allowed(6, 1, 2)
+    @test !allowed(7, 1, 2)
+    @test !allowed(6, 2, 2)
+    @test !allowed(6, 1, 1)
+end
+
 @testset "Both restart formats continue the run, and damaged files are refused" begin
     edit(; changes...) = state -> merge(state, (; changes...))
     report(; changes...) =

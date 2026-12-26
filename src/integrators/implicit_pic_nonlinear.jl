@@ -115,7 +115,7 @@ _implicit_pic_linear_target(rest::T, size::T, tolerance::T) where {T} =
 # repeating its iterations. Count only the accepted solve, including when Yee
 # restarted the whole attempt in exact arithmetic. Use wide products because
 # both the limits and the saved counters may be as large as typemax(Int).
-function _implicit_pic_counters_valid(report, controls)
+function _implicit_pic_counters_valid(report, controls, field_rows)
     updates = BigInt(report.newton_iterations)
     linear = BigInt(report.linear_iterations)
     0 <= updates <= controls.max_newton &&
@@ -128,9 +128,14 @@ function _implicit_pic_counters_valid(report, controls)
     # Initial and final residuals plus at least one Arnoldi probe, the fresh
     # action on the correction and the accepted trial per Newton update.
     least = 2 + 3updates
-    # k Arnoldi iterations use at most k-1 restarts and one final action.
+    # A restart requires a full pass and remaining iterations. Its residual
+    # can be exactly zero, ending the solve without another Arnoldi iteration.
+    # The field rows give a lower bound on the pass length even on restore
+    # into a stepper with a different number of particles.
+    pass = min(controls.memory, field_rows)
+    restarts = min(linear ÷ pass, updates * ((controls.max_linear - 1) ÷ pass))
     # Each action may shrink its probe, and each line trial costs at most one call.
-    probes = 2linear * (1 + BigInt(controls.max_jv_shrink))
+    probes = (linear + restarts + updates) * (1 + BigInt(controls.max_jv_shrink))
     most = 2 + probes + updates + report.backtracks
     return least <= report.residual_evaluations <= most
 end
