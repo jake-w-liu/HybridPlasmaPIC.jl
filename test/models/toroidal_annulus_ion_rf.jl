@@ -163,6 +163,35 @@ report(run) = toroidal_annulus_diagnostics(run...).ion_rf_heating
     @test iszero(toroidal_annulus_diagnostics(run...).accounting_defect)
 end
 
+@testset "Pending ion heat cannot move between sites before release" begin
+    run = stepped(2)
+    st = first(run)
+    waiting = st.ion_rf_phase.pending
+    intact = saved_state(run...)
+    # In the next step only SITE has two ions. Moving its entire
+    # balance to another valid site would suppress their thermal kick
+    # while closing the same energy ledger.
+    amount = waiting[SITE...]
+    @test amount == RATE * LIMIT
+    other = CartesianIndex(1, 1, 1)
+    @test iszero(waiting[other])
+    waiting[other], waiting[SITE...] = amount, 0
+    @test sum(waiting) == 3amount
+    for operation in (
+        () -> step!(run..., zero(STEP)),
+        () -> step!(run..., STEP),
+        () -> report(run),
+        () -> H._checkpoint_state(run...),
+    )
+        @test_throws "differs from the accepted receipt" operation()
+    end
+    waiting[other], waiting[SITE...] = 0, amount
+    @test isempty(differences(saved_state(run...), intact))
+    step!(run..., STEP)
+    @test report(run).last_work.ideal == amount
+    @test isempty(differences(saved_state(run...), saved_state(stepped(3)...)))
+end
+
 @testset "A restart keeps the waiting energy" begin
     advance!(st, species) = step!(st, species, STEP)
     phase(new, path...) = put(new, :ion_rf_phase, path...)

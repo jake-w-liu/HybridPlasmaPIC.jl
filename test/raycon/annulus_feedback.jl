@@ -429,6 +429,24 @@ const JOINT = [
     @test isempty(differences(before, saved_state(run...)))
     first_report = report(run)
     @test debit(first_report) == Q(STEP) * POWER
+    if key == :ion_rf_heating
+        # Positive moments can still describe a different opening plasma.
+        phase = first(run).ion_rf_phase
+        original = phase.moments[1]
+        phase.moments[1] = parts == 1 ? map(scaled, original) : scaled(original)
+        @test_throws "differs from the accepted receipt" step!(run..., zero(T))
+        phase.moments[1] = original
+        if source === joint
+            # The two histories have disjoint ownership. Changing only
+            # the second one must invalidate the entire shared launch.
+            pending = phase.receivers[2].pending
+            old = pending[1]
+            pending[1] = old + 1
+            @test_throws "differs from the accepted receipt" step!(run..., T(STEP))
+            pending[1] = old
+        end
+        @test isempty(differences(before, saved_state(run...)))
+    end
     if !isempty(walls)
         wall = toroidal_annulus_diagnostics(run...).material.last_wall
         @test wall.count == (parts, parts)

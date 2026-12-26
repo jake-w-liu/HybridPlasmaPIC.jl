@@ -122,6 +122,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     _committed_rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     pressure_bath::Union{Nothing,_TAHPressureBathPhase}
     ion_rf_phase::Union{Nothing,_TAHIonRFPhaseState{T}}
+    _committed_ion_rf_phase::Union{Nothing,_TAHIonRFPhaseState{T}}
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
     last_endpoint::Union{Nothing,ToroidalAnnulusStageReport{T}}
     _busy::Threads.Atomic{Bool}
@@ -199,6 +200,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             deepcopy(rf_feedback),
             pressure_bath,
             ion_rf_phase,
+            deepcopy(ion_rf_phase),
             last_report,
             last_endpoint,
             busy,
@@ -419,6 +421,7 @@ function _tah_owned_arrays(st)
             push!(arrays, ions.node_power, reference.node_power)
         end
         _tah_ion_rf_phase_arrays!(arrays, st.ion_rf_phase)
+        _tah_ion_rf_phase_arrays!(arrays, st._committed_ion_rf_phase)
         if ions.envelope !== nothing
             push!(
                 arrays,
@@ -478,7 +481,8 @@ function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) w
         throw(ArgumentError("annular RF feedback phase differs from its source"))
     _tah_has_pressure_bath(st) == (st.pressure_bath isa _TAHPressureBathPhase) ||
         throw(ArgumentError("annular pressure bath phase differs from its contacts"))
-    st.ion_rf_phase isa _tah_ion_rf_phase_type(st.ion_rf_heating, T) ||
+    st.ion_rf_phase isa _tah_ion_rf_phase_type(st.ion_rf_heating, T) &&
+        typeof(st.ion_rf_phase) === typeof(st._committed_ion_rf_phase) ||
         throw(ArgumentError("annular ion RF phase differs from its source"))
     species isa AbstractVector || throw(ArgumentError("annular species must be ordered"))
     Base.require_one_based_indexing(species)
@@ -1197,6 +1201,8 @@ function _tah_same_primary(st, species)
             isequal(phase.total, accepted.total) ||
             throw(ArgumentError("annular RF feedback differs from the accepted trace"))
     end
+    _tah_same_ion_receipt(st.ion_rf_phase, st._committed_ion_rf_phase) ||
+        throw(ArgumentError("annular ion RF history differs from the accepted receipt"))
     all(pair -> isequal(pair[1], pair[2]), zip(st.beta, current.beta)) &&
         isequal(st.fields.pe, current.pe) ||
         throw(ArgumentError("annular primary fields changed; call init!"))
@@ -1290,6 +1296,7 @@ function _tah_publish!(
     material_history = nothing,
 )
     committed_rf_feedback = deepcopy(rf_feedback)
+    committed_ion_rf_phase = deepcopy(ion_rf_phase)
     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
     for (destination, prepared) in zip(st.owners, stage.species)
         foreach(copyto!, destination.x, prepared.x)
@@ -1314,6 +1321,7 @@ function _tah_publish!(
     st._committed_rf_feedback = committed_rf_feedback
     st.pressure_bath = pressure_bath
     st.ion_rf_phase = ion_rf_phase
+    st._committed_ion_rf_phase = committed_ion_rf_phase
     st.material === nothing || (st.material.history = material_history)
     st.last_report, st.last_endpoint = report, endpoint
     st.initialized = true

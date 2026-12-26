@@ -136,6 +136,21 @@ function _tah_ion_rf_phase_arrays!(arrays, history)
     return nothing
 end
 
+# The launch balance cannot detect heat moved between grid nodes. Compare
+# each accepted receipt, including all receiver grids and kick velocities.
+# Arrays of numbers can use isequal directly, but a receiver record can
+# contain independent arrays with the same contents.
+_tah_same_ion_receipt(a, b) = isequal(a, b)
+function _tah_same_ion_receipt(
+    a::T,
+    b::T,
+) where {T<:Union{_TAHIonRFPhaseState,_TAHJointIonRFPartition,_TAHIonRFWork}}
+    return all(i -> _tah_same_ion_receipt(getfield(a, i), getfield(b, i)), 1:fieldcount(T))
+end
+function _tah_same_ion_receipt(a::Vector{T}, b::Vector{T}) where {T<:_TAHIonRFPhase}
+    return length(a) == length(b) && all(i -> _tah_same_ion_receipt(a[i], b[i]), eachindex(a))
+end
+
 function _tah_ion_rf_zero_work()
     z = zero(_CompositeQ)
     return _TAHIonRFWork(z, z, (z, z, z))
