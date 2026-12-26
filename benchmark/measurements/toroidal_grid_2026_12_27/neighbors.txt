@@ -1,0 +1,65 @@
+[testset] depth=1 seconds=2.0 compile=1.9 name=meshes/curvilinear_mesh.jl
+[testset] depth=2 seconds=2.2 compile=2.2 name=The exact metric is the derivative of the documented map
+[testset] depth=2 seconds=1.0 compile=1.0 name=Points map to space and back in Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Shapes without a smooth nested map are refused
+[testset] depth=1 seconds=5.4 compile=5.2 name=meshes/toroidal_annulus_mesh.jl
+[testset] depth=1 seconds=3.2 compile=3.1 name=meshes/toroidal_solid_mesh.jl
+[testset] depth=1 seconds=1.4 compile=1.2 name=fields/toroidal_solid_poisson.jl
+[testset] depth=2 seconds=1.3 compile=1.2 name=Loads and tables outside their range change nothing
+[testset] depth=1 seconds=5.4 compile=4.8 name=initial_conditions/toroidal_annulus_hybrid.jl
+[testset] depth=1 seconds=1.0 compile=0.9 name=initial_conditions/toroidal_solid_rotating.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=A circular wave follows its discrete dispersion relation
+[testset] depth=2 seconds=4.6 compile=3.0 name=A restart repeats the run, and a damaged file is refused
+[testset] depth=2 seconds=1.5 compile=1.1 name=Rejected steps change nothing, and invalid input is reported
+[testset] depth=1 seconds=11.5 compile=8.5 name=models/sheared_hybrid.jl
+[testset] depth=2 seconds=6.7 compile=6.6 name=Fields and powers follow from the ions, the flux and the pressure
+[testset] depth=2 seconds=5.5 compile=5.3 name=Tracers gyrate in a steady uniform field
+[testset] depth=2 seconds=1.2 compile=0.7 name=A finite bath relaxes to the pressure of the plasma
+[testset] depth=1 seconds=15.6 compile=13.7 name=models/toroidal_annulus_hybrid.jl
+[testset] depth=2 seconds=2.8 compile=2.4 name=A run restarts bit for bit
+[testset] depth=2 seconds=1.3 compile=0.8 name=Steps outside the scheme change nothing
+[testset] depth=2 seconds=1.2 compile=1.0 name=A model that was changed by hand is refused
+[testset] depth=2 seconds=1.1 compile=0.8 name=A state fits only an equal model
+[testset] depth=2 seconds=1.0 compile=1.0 name=Models without a valid plasma are refused
+[testset] depth=1 seconds=8.6 compile=6.5 name=models/toroidal_annulus_hybrid_restart.jl
+[testset] depth=2 seconds=3.0 compile=1.7 name=A run between mixed walls restarts bit for bit
+[testset] depth=2 seconds=1.0 compile=0.8 name=The earlier contacts fit their own budgets and transfers
+[testset] depth=2 seconds=3.3 compile=2.7 name=Stationary thermal heat and rounding must each be dyadic
+[testset] depth=2 seconds=1.8 compile=1.1 name=A wall receipt that was changed by hand is refused
+[testset] depth=1 seconds=10.4 compile=7.1 name=models/toroidal_annulus_hybrid_wall_restart.jl
+[testset] depth=2 seconds=1.2 compile=0.5 name=An archive describes its walls
+[testset] depth=1 seconds=3.5 compile=1.8 name=models/toroidal_annulus_hybrid_walls.jl
+[testset] depth=2 seconds=1.9 compile=1.8 name=The energy of a spent launch waits for a second ion
+[testset] depth=2 seconds=2.5 compile=0.3 name=A restart keeps the waiting energy
+[testset] depth=2 seconds=1.1 compile=0.9 name=Both RF sources share one clock
+[testset] depth=1 seconds=7.3 compile=4.4 name=models/toroidal_annulus_ion_rf.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Contacts with closed forms are exact in Float32
+[testset] depth=2 seconds=1.3 compile=0.7 name=Every wall law holds in shaped sections
+[testset] depth=1 seconds=5.0 compile=3.9 name=models/toroidal_annulus_walls.jl
+[testset] depth=2 seconds=1.2 compile=1.2 name=The field and the drifts follow the guiding-center equations
+[testset] depth=2 seconds=1.1 compile=0.8 name=The exact orbit clock is a sum of stored timesteps
+[testset] depth=2 seconds=1.4 compile=0.4 name=A restart repeats the orbits
+[testset] depth=1 seconds=7.0 compile=4.7 name=models/toroidal_guiding_centre.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Virtual work of Ampère, ion gather and the moving Hall plasma
+[testset] depth=2 seconds=1.0 compile=1.0 name=An ion passes through the axis, and the vacuum field is stationary
+[testset] depth=2 seconds=1.2 compile=0.5 name=Rejection, recovery and latest-step replay
+[testset] depth=1 seconds=3.9 compile=3.0 name=models/toroidal_hybrid_pic.jl
+[testset] depth=2 seconds=3.7 compile=3.6 name=Reflected orbits agree with Cartesian flights
+[testset] depth=2 seconds=2.2 compile=2.1 name=An inner-wall tangency and a short excursion between admissible ends
+[testset] depth=2 seconds=1.1 compile=1.1 name=The same diffuse release can reach a collector in one step
+[testset] depth=1 seconds=9.9 compile=9.0 name=models/toroidal_solid_electrostatic.jl
+[testset] depth=2 seconds=1.2 compile=1.1 name=Each law of the wall has its own format
+[testset] depth=2 seconds=4.2 compile=3.8 name=Float32 mixed walls retain the original thermal slot after compaction
+[testset] depth=2 seconds=1.0 compile=0.4 name=A restart repeats the contacts with a collecting wall
+[testset] depth=1 seconds=10.9 compile=7.2 name=models/toroidal_solid_electrostatic_restart.jl
+[testset] depth=2 seconds=2.3 compile=2.2 name=The fields satisfy the laws of Ampère, Ohm and Faraday
+[testset] depth=2 seconds=1.7 compile=0.6 name=A restart repeats the run
+[testset] depth=1 seconds=6.2 compile=4.3 name=models/toroidal_solid_hall.jl
+[testset] depth=2 seconds=1.9 compile=1.8 name=Fields and ions satisfy the equations of motion
+[testset] depth=2 seconds=1.9 compile=1.1 name=A compressional wave turns by the Hall drift
+[testset] depth=2 seconds=2.5 compile=0.5 name=A restart repeats the run
+[testset] depth=1 seconds=7.3 compile=3.9 name=models/toroidal_solid_hybrid_pic.jl
+[testset] depth=1 seconds=0.7 compile=0.6 name=io/toroidal_geqdsk.jl
+[testset] depth=0 seconds=126.5 compile=96.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 9443   9443  2m06.5s

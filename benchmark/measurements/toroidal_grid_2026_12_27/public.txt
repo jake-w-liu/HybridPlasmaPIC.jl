@@ -1,0 +1,2 @@
+Test Summary:                                                   | Pass  Total   Time
+Public API, unadvanced replay, atomic publication and inference |   30     30  11.3s

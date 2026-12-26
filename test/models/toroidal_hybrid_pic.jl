@@ -1,0 +1,214 @@
+using HybridPlasmaPIC, LinearAlgebra, Random, Test, Main.TestSupport
+const H = HybridPlasmaPIC
+const snapshot = toroidal_hybrid_snapshot
+const report = toroidal_hybrid_diagnostics
+Base.Experimental.@compiler_options optimize = 0
+
+function edges(g::ToroidalGrid{T}) where {T}
+    n, m, l = gridsize(g)
+    return (zeros(T, n, m, l), zeros(T, n + 1, m, l), zeros(T, n + 1, m, l))
+end
+
+@testset "Oriented fluxes of a uniform vertical field in $T" for T in (Float32, Float64)
+    # Aφ = R/2 gives B = ẑ. Integrate the z-projection of each oriented
+    # surface directly. The chart order (r,θ,φ) is left-handed.
+    g = ToroidalGrid(3.5, 1.25, 4, 7, 5; T)
+    n, m, l = gridsize(g)
+    a = n * g.dr
+    measures = toroidal_metrics(g)
+    @test sum(measures.volume) * l ≈ 2pi^2 * g.R0 * a^2 rtol = 16eps(T)
+    @test sum(measures.area[1][end, :]) * l ≈ 4pi^2 * g.R0 * a rtol = 16eps(T)
+    @test sum(measures.area[3]) ≈ pi * a^2 rtol = 16eps(T)
+    @test all(iszero, measures.area[1][1, :])
+    e = edges(g)
+    for j = 1:m, i = 1:n+1
+        r = (i - 1) * g.dr
+        R = g.R0 + r * cos(g.θ[j] - g.dθ / 2)
+        e[3][i, j, :] .= R^2 * g.dφ / 2
+    end
+    br, bt, bp = toroidal_curl(g, e)
+    @test all(iszero, bp)
+    # The subtractions lose digits proportional to the largest potential.
+    budget = 16eps(T) * maximum(e[3])
+    for j = 1:m
+        θ = g.θ[j]
+        @test all(iszero, br[1, j, :])
+        for i = 1:n
+            r = i * g.dr
+            radial = r * g.dφ * (2g.R0 * sin(θ) * sin(g.dθ / 2) + r * sin(2θ) * sin(g.dθ) / 2)
+            @test maximum(abs, br[i+1, j, :] .- radial) <= budget
+            poloidal = measures.area[2][i, j] * cos(θ - g.dθ / 2)
+            @test maximum(abs, bt[i, j, :] .- poloidal) <= budget
+        end
+    end
+    e[3][1, 2, 1] += 1
+    @test_throws "collapsed" toroidal_curl(g, e)
+    g.r[1] = 0
+    @test_throws "unresolved" toroidal_metrics(g)
+end
+
+function fresh(; dt_scale = 1.0)
+    g = ToroidalGrid(3.5, 1.25, 4, 7, 9)
+    p = ParticleSet{3,Float64}(3; q = 1.7, m = 0.7)
+    for i = 1:3
+        pos = to_cartesian(g, 0.15i + 0.1, 0.71i, 0.58i)
+        for d = 1:3
+            p.x[d][i] = pos[d]
+            p.v[d][i] = 0.05sin(i + d) * dt_scale
+        end
+    end
+    p.weight .= (0.75, 0.27, 1.3)
+    p.tag .= (3, 4, 5)
+    e = edges(g)
+    for i in eachindex(g.r), j in eachindex(g.θ), k in eachindex(g.φ)
+        e[1][i, j, k] = 0.003cos(g.θ[j]) + 0.007sin(g.φ[k]) * g.r[i]
+        i == 1 && continue
+        e[2][i, j, k] = 0.007sin(g.φ[k])
+        e[3][i, j, k] = 0.009sin(g.θ[j]) * cos(g.φ[k])
+    end
+    return ToroidalHybridPIC(
+        g,
+        p;
+        toroidal_field = 0.9,
+        potential = e,
+        permeability = 1.4,
+        background_charge_density = 1.75,
+    )
+end
+
+@testset "Virtual work of Ampère, ion gather and the moving Hall plasma" begin
+    st = fresh()
+    g, s, d = st.mesh, snapshot(st), report(st)
+    t = toroidal_metrics(g)
+    rng = Xoshiro(27)
+    virtual = [Tuple(randn(rng, 3)) for i in g.r, j in g.θ, k in g.φ]
+    # The adjoint must hold for a field independent of the Ohm law.
+    for field in (virtual, s.electric)
+        line = H._tg_integrals(g, field)
+        @test all(iszero, line[2][end, :, :])
+        @test all(iszero, line[3][end, :, :])
+        curl = toroidal_curl(g, line)
+        magnetic = sum(sum(f .* h .* c) for (f, h, c) in zip(s.flux, t.hodge, curl)) / 1.4
+        work(j) = sum(t.volume[I[1], I[2]] * dot(j[I], field[I]) for I in CartesianIndices(field))
+        @test magnetic ≈ work(s.current) atol = 128eps()
+        p = s.ions
+        gathered = map(eachindex(p.weight)) do i
+            shape = H._tg_shape(g, ntuple(c -> p.x[c][i], 3))
+            p.q * p.weight[i] * dot(H._tg_gather(g, field, shape), ntuple(c -> p.v[c][i], 3))
+        end
+        @test sum(gathered) ≈ work(s.ion_current) atol = 128eps()
+        field === s.electric && @test magnetic ≈ sum(gathered) atol = 128eps()
+    end
+    @test d.total_ion_charge ≈ s.ions.q * sum(s.ions.weight) rtol = 32eps()
+    @test abs(d.ion_power) > 1e-4
+    # The continuous-time Ohm and Lorentz signs are independently checked.
+    for I in CartesianIndices(s.electric)
+        expected =
+            cross(collect(s.current[I] .- s.ion_current[I]), collect(s.magnetic[I])) /
+            (s.density[I] + 1.75)
+        @test collect(s.electric[I]) ≈ expected atol = 32eps()
+    end
+    h = 2.0^-19
+    step!(st, h)
+    after, z = report(st), snapshot(st)
+    @test (after.ion_kinetic_energy - d.ion_kinetic_energy) / h ≈ d.ion_power rtol = 2e-4
+    @test (after.magnetic_energy - d.magnetic_energy) / h ≈ -d.ion_power rtol = 2e-4
+    for i = 1:3
+        v = [s.ions.v[c][i] for c = 1:3]
+        shape = H._tg_shape(g, ntuple(c -> s.ions.x[c][i], 3))
+        e = collect(H._tg_gather(g, s.electric, shape))
+        b = collect(H._tg_gather(g, s.magnetic, shape))
+        dv = ([z.ions.v[c][i] for c = 1:3] - v) / h
+        @test dv ≈ (1.7 / 0.7) * (e + cross(v, b)) rtol = 5e-5
+    end
+end
+
+function evolved(n)
+    st = fresh()
+    initial = report(st)
+    for k = 1:n
+        step!(st, 1 / (16n))
+    end
+    s, d = snapshot(st), report(st)
+    @test d.max_divergence <= 64eps()
+    @test d.toroidal_flux ≈ initial.toroidal_flux rtol = 32eps()
+    return vcat(s.ions.x..., s.ions.v...), vcat(vec.(s.flux)...)
+end
+
+@testset "Both ions and fluxes converge at RK4 order on a smooth segment" begin
+    coarse, medium, fine = evolved.((2, 4, 8))
+    for i = 1:2
+        @test 12 < norm(coarse[i] - medium[i]) / norm(medium[i] - fine[i]) < 20
+    end
+end
+
+@testset "An ion passes through the axis, and the vacuum field is stationary" begin
+    g = ToroidalGrid(4, 1, 3, 5, 7; T = Float32)
+    p = ParticleSet{3,Float32}(1)
+    p.x[1][1], p.x[2][1], p.x[3][1] = 4, 0, -1 / 16
+    p.v[3][1] = 1
+    model = ToroidalHybridPIC(g, p; background_charge_density = 1)
+    step!(model, 1 / 16)
+    s = snapshot(model)
+    @test s.ions.x[3] == [0]
+    charge = s.density .* toroidal_metrics(g).volume
+    @test charge[1, :, 1] ≈ fill(1 / 5, 5) rtol = 8eps(Float32)
+    @test sum(charge) ≈ 1 rtol = 8eps(Float32)
+    step!(model, 1 / 16)
+    @test snapshot(model).ions.x[3] == [1 / 16]
+    @test p.x[3] == [-1 / 16]
+    s.ions.v[1][1] = NaN
+    @test iszero(snapshot(model).ions.v[1][1])
+    vacuum = ToroidalHybridPIC(
+        g,
+        ParticleSet{3,Float32}(0);
+        toroidal_field = 1,
+        background_charge_density = 1,
+    )
+    b = snapshot(vacuum).magnetic
+    step!(vacuum, 1 / 512)
+    @test maximum(v -> maximum(abs, v), snapshot(vacuum).current) < 64eps(Float32)
+    @test maximum(v -> maximum(abs, v), map((x, y) -> x .- y, b, snapshot(vacuum).magnetic)) <
+          8eps(Float32)
+end
+
+@testset "Rejection, recovery and latest-step replay" begin
+    st = fresh()
+    @test step!(st, 0) === st
+    check_rejected(() -> step!(st, -1), "nonnegative", st)
+    check_rejected(() -> step!(st, 1e-312), "subnormal", st)
+    st._busy[] = true
+    @test_throws "active operation" step!(st, 1 / 64)
+    st._busy[] = false
+    g = st.mesh
+    p = ParticleSet{3,Float64}(1)
+    p.x[1][1], p.x[2][1], p.x[3][1] = 4.6, 0, 0
+    p.v[2][1] = 1
+    # All four RK nodes lie inside, but the conservative flight bound fails.
+    wall = ToroidalHybridPIC(g, p; background_charge_density = 1)
+    check_rejected(() -> step!(wall, 0.2), "cannot exclude", wall)
+    check_rejected(() -> step!(wall, 3), "outer wall", wall)
+    step!(wall, 0.1)
+    @test snapshot(wall).ions.x[2][1] ≈ 0.1
+    bad = edges(g)
+    bad[2][end, 1, 1] = 1
+    check_inputs(
+        "positive density" => () -> ToroidalHybridPIC(g, p),
+        "nonnegative" => () -> ToroidalHybridPIC(g, p; background_charge_density = -1),
+        "tangential" => () -> ToroidalHybridPIC(g, p; potential = bad),
+        "permeability" => () -> ToroidalHybridPIC(g, p; permeability = 0),
+        "grid-precision" => () -> ToroidalHybridPIC(g, ParticleSet{3,Float32}(1)),
+    )
+    change(s) = (s.state.x[1] = (3.6, 0.0, 0.0); s)
+    check_restart(
+        fresh,
+        s -> step!(s, s.step == 0 ? 1 / 128 : 1 / 64);
+        refused = [
+            "replayed step" => change,
+            "schema" => s -> merge(s, (schema = 2,)),
+            "inventory" => s -> merge(s, (configuration = merge(s.configuration, (m = 1.0,)),)),
+            "clock" => s -> merge(s, (time = nextfloat(s.time),)),
+            "aliases" => s -> merge(s, (opening = s.state,)),
+        ],
+    )
+end

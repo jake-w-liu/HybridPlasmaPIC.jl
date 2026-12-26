@@ -18,6 +18,11 @@ For coupled implicit Maxwell and particle evolution see the
 checkpoint formats differ. The [support matrix](docs/OPENCODE_SUPPORT_MATRIX.md)
 lists tested combinations and open qualification work.
 
+For a circular torus, the [3D mapped hybrid](docs/TOROIDAL_GRID_HYBRID.md)
+couples Cartesian ion motion with a cold electron fluid on a toroidal
+grid. It supports confined trajectories and stationary conducting walls.
+The guide reports slow current convergence near the wall.
+
 ## Install
 
 Requires Julia 1.13 or a newer Julia 1.x release.

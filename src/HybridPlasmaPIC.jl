@@ -241,6 +241,9 @@ include("initial_conditions/toroidal_solid_rotating.jl")
 include("models/toroidal_solid_electrostatic.jl")
 include("models/toroidal_solid_hall.jl")
 include("models/toroidal_solid_hybrid_pic.jl")
+include("fields/toroidal_grid_operators.jl")
+include("coupling/toroidal_grid_particles.jl")
+include("models/toroidal_hybrid_pic.jl")
 
 # --- Diagnostics ---
 include("diagnostics/pressure_tensor.jl")
@@ -281,6 +284,7 @@ include("io/toroidal_annulus_hybrid_checkpoint.jl")
 include("io/toroidal_solid_electrostatic_checkpoint.jl")
 include("io/toroidal_solid_hall_checkpoint.jl")
 include("io/toroidal_solid_hybrid_checkpoint.jl")
+include("io/toroidal_hybrid_checkpoint.jl")
 include("io/toroidal_geqdsk.jl")
 include("io/implicit_hybrid_checkpoint.jl")
 include("io/implicit_em_checkpoint.jl")
@@ -539,6 +543,8 @@ export ToroidalSolidGrid,
 export ToroidalSolidElectrostaticPIC, toroidal_solid_diagnostics
 export ToroidalSolidHall, toroidal_solid_hall_fields
 export ToroidalSolidHybridPIC, toroidal_solid_hybrid_snapshot
+export toroidal_metrics, toroidal_curl, ToroidalHybridPIC
+export toroidal_hybrid_snapshot, toroidal_hybrid_diagnostics
 export to_logical, load_sheared_uniform!, sheared_hybrid_diagnostics
 export ToroidalGrid,
     gridsize,
