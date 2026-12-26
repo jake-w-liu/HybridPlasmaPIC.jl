@@ -379,6 +379,8 @@ stepper enables or removes the stress and heating workspace to match the saved
 viscosity. Reinitializing a model with only viscosity clears the previous cell
 resistivities. If the saved Coulomb coefficient is zero, every stored cell
 resistivity must also be zero, even with viscosity or hyperresistivity enabled.
+If hyperresistivity is also zero, the stored recoil of every ion species must
+vanish. The viscous force reaches the ions through the electric field.
 
 The friction contains no thermal force, which is the part of the electron–ion friction that is
 proportional to `∇T_e`. Both `η` and `μ` are the same along and across the magnetic field.

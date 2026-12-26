@@ -364,6 +364,17 @@ function _validate_checkpoint_friction(
                 "checkpoint cell resistivity must vanish when Coulomb resistivity is zero",
             ),
         )
+        # Viscosity acts on the ions through E. Only the hyperresistive
+        # field can still contribute to their recoil in this model.
+        if _particle_stored_zero(s.model.ηH)
+            for field in s.friction, component in field
+                all(_particle_stored_zero, component) || throw(
+                    ArgumentError(
+                        "checkpoint ion recoil must vanish without resistivity or hyperresistivity",
+                    ),
+                )
+            end
+        end
     end
     return nothing
 end

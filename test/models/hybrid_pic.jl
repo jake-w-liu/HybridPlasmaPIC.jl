@@ -589,6 +589,23 @@ end
     end
 end
 
+@testset "Viscosity pushes the ions without a resistive recoil" begin
+    for (build, closure) in
+        ((HybridStepper, THERMAL), (HybridStepper, HEATED), (CAMCLStepper, THERMAL))
+        fresh(ηH) = plasma(build, closure, BOTH; resistivity = 0.0, viscosity = 0.01, ηH)
+        advance!(st, ions) = take_step!(st, ions, 1 / 512, 2)
+        refused = [
+            "checkpoint ion recoil must vanish" =>
+                state -> (state.friction[end][2][end] = value; state) for
+            value in (16.0, nextfloat(0.0))
+        ]
+        check_restart(() -> fresh(0.0), advance!; refused)
+        # Recoil still removes the hyperresistive field from the ion force.
+        @test any(!iszero, first(fresh(0.002)).friction.recoil[2][2])
+        check_restart(() -> fresh(0.002), advance!)
+    end
+end
+
 @testset "The field step uses grid precision for every integer count" begin
     for build in (HybridStepper, CAMCLStepper)
         native = plasma(build, THERMAL, BOTH)
