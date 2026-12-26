@@ -307,7 +307,7 @@ function _mixed_pencil_reservoir_validate_phase(config, phase)
 end
 
 function _mixed_pencil_reservoir_plan(config, phase, h::T, global_old_count::Integer, op) where {T}
-    (plan,) = _agree_configuration(op.comm, _MIXED_PENCIL_RESERVOIR) do
+    plan, _ = _agree_configuration(op.comm, _MIXED_PENCIL_RESERVOIR) do
         _mixed_pencil_reservoir_validate_phase(config, phase)
         h isa eltype(op.L) && isfinite(h) && h > 0 || throw(
             ArgumentError("mixed Hall reservoir requires a positive represented duration"),
@@ -360,7 +360,10 @@ function _mixed_pencil_reservoir_plan(config, phase, h::T, global_old_count::Int
             phase = proposed,
             total = Int(total),
         )
-        return windows === nothing ? (reservation,) : (merge(reservation, (; windows)),)
+        # Equal reservations can use different seeds, velocity laws or draw budgets.
+        # Agree before sampling, including on the limit applied after the global draw sum.
+        windows === nothing || (reservation = merge(reservation, (; windows)))
+        return reservation, config
     end
     return plan
 end

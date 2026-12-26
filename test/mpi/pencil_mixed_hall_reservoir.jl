@@ -217,6 +217,19 @@ end
 
 const ENOUGH = needs(history(CASES.absorbing)[1:1])
 
+@testset "Identical birth reservations cannot mix different source policies" begin
+    # Each simulation is valid on its own. Only rank 1 steps the other one.
+    build(; options...) = free(CASES.absorbing; ENOUGH..., max_draws = typemax(Int), options...)
+    original = build()
+    for other in (build(; reservoir_seed = SEED + 1), build(; max_draws = ENOUGH.max_draws))
+        mixed = faulty(other, original)
+        held = contents(mixed_hall_pic_state(mixed))
+        @test_throws on_rank(1, "reservoirs configuration differs") step!(mixed, 1 / 8)
+        @test isempty(differences(contents(mixed_hall_pic_state(mixed)), held))
+    end
+    @test step!(original, 1 / 8) === original
+end
+
 @testset "Steps that need more than their limits" begin
     for (limit, message) in (
         :max_births => "births exceed max_births",
