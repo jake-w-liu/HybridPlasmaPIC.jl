@@ -501,7 +501,10 @@ at 32 cells. The largest pointwise discrepancies from the discrete
 reference were 2.49 × 10⁻¹⁴ and 4.44 × 10⁻¹⁶ respectively. An earlier
 [combined run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878690836/job/160392682190)
 at `5bf4304d` reached 180 minutes without reporting the first measurement.
-The split jobs establish the numerical results only.
+A [combined rerun](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51904084160/job/160474058024)
+at `6a4f5170` with Julia's default optimization also passed all ten
+configurations with the orders shown above. The timeouts supply no
+baseline for estimating a speedup.
 
 ## Electron heat diffusion
 
