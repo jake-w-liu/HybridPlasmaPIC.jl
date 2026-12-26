@@ -46,7 +46,13 @@ end
 function _tah_triangular_contact_polynomial(mesh, point, velocity, radius)
     height, shift = _tah_triangular_section_path(mesh, point[3], velocity[3], radius)
     x, y, u, v, z, w, a, b, c, r = _tah_contact_integers((
-        point[1], point[2], velocity[1], velocity[2], height..., shift..., _exact_rational(radius),
+        point[1],
+        point[2],
+        velocity[1],
+        velocity[2],
+        height...,
+        shift...,
+        _exact_rational(radius),
     ))
     major2 = (x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2)
     center2 = (a^2, 2a * b, b^2 + 2a * c, 2b * c, c^2)

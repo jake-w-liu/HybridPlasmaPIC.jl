@@ -906,11 +906,10 @@ end
 # Recombination precedes ionization. Each surviving primary can add at most
 # one electron, so at least half the closing electrons must be primaries.
 function _ionizing_es_validate_batch(st, step, initial_counts, last, total, electrons)
-    0 <= last.events <= min(total.events, electrons ÷ 2) &&
-        (
-            iszero(total.events) ||
-            (step > 0 && initial_counts[1] > 0 && _ionizing_es_has_cross_section(st.cross_section))
-        ) || throw(ArgumentError("ionizing ES birth count exceeds the available primaries"))
+    0 <= last.events <= min(total.events, electrons ÷ 2) && (
+        iszero(total.events) ||
+        (step > 0 && initial_counts[1] > 0 && _ionizing_es_has_cross_section(st.cross_section))
+    ) || throw(ArgumentError("ionizing ES birth count exceeds the available primaries"))
     if step == 1 || last.events == total.events
         last == total ||
             throw(ArgumentError("ionizing ES has no earlier births to explain its totals"))
@@ -1031,7 +1030,8 @@ function _validate_ionizing_es_clock(time::T, step::Int, primed::Bool, last_dt::
     ) || throw(ArgumentError("ionizing ES source clock and carried velocity phase differ"))
     # A later large interval may round away the preceding time. Only the
     # first interval necessarily starts from the exact clock origin.
-    step == 1 && time != last_dt &&
+    step == 1 &&
+        time != last_dt &&
         throw(ArgumentError("ionizing ES first interval must equal the source time"))
     return nothing
 end

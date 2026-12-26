@@ -235,7 +235,16 @@ end
         source, target = em.rows[1][1], em.rows[2][2]
         part(name) = getfield(name === field ? source : target, name)
         em.rows[2][2] = H._SlabEMRingRow(part(:nodes), part(:weights), part(:gradients))
-        state() = contents(st.owners, st.rho_gc, st.phi, st.initialized, st.step, em.rows, em.apar, em.canonical)
+        state() = contents(
+            st.owners,
+            st.rho_gc,
+            st.phi,
+            st.initialized,
+            st.step,
+            em.rows,
+            em.apar,
+            em.canonical,
+        )
         before = state()
         if initialized
             @test_throws "roles must be independent" step!(st, st.owners, 0.25)
@@ -296,7 +305,11 @@ end
     for (message, options, change!) in (
         ("clock/completed interval disagree", (;), st -> st.time += 1),
         ("clock or field receipt changed", (;), st -> st.step += 1),
-        ("motion changed without init!", (;), st -> st.owners[1].X[1][1] = nextfloat(st.owners[1].X[1][1])),
+        (
+            "motion changed without init!",
+            (;),
+            st -> st.owners[1].X[1][1] = nextfloat(st.owners[1].X[1][1]),
+        ),
         ("motion changed without init!", MAGNETIC, st -> st.owners[1].vpar[1] += 1),
         ("fields changed without init!", (;), st -> st.rho_gc[1] += 1),
         ("fields changed without init!", LOCAL, st -> st.phi[1] += 1),
@@ -351,7 +364,12 @@ end
             "nodal charge or electron response" =>
                 s -> receipt(s; charge_defect = nextfloat(s.last_report.charge_defect)),
             "nodal charge or electron response" =>
-                s -> receipt(s; electron_response_amplitude = nextfloat(s.last_report.electron_response_amplitude)),
+                s -> receipt(
+                    s;
+                    electron_response_amplitude = nextfloat(
+                        s.last_report.electron_response_amplitude,
+                    ),
+                ),
             "ordered population count differs" => s -> (pop!(s.populations); s),
             "population storage/precision differs" =>
                 s -> (; s..., populations = [(; p..., q = Float32(p.q)) for p in s.populations]),

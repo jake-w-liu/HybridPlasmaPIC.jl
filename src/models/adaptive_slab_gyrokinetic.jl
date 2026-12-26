@@ -221,9 +221,10 @@ function _agk_bind(st, populations)
     # reuse any accepted phase, including the last remesh opening.
     stages = (st.phase, st.previous, st.candidate, st.trial, st.rates...)
     for stage in stages
-        length(stage) == length(populations) &&
-            all(k -> all(a -> length(a) == st.configuration.counts[k], _sg_arrays(stage[k])), eachindex(stage)) ||
-            throw(ArgumentError("adaptive gyrokinetic stage has a different marker layout"))
+        length(stage) == length(populations) && all(
+            k -> all(a -> length(a) == st.configuration.counts[k], _sg_arrays(stage[k])),
+            eachindex(stage),
+        ) || throw(ArgumentError("adaptive gyrokinetic stage has a different marker layout"))
         for row in stage
             append!(arrays, _sg_arrays(row))
         end

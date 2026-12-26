@@ -36,11 +36,8 @@ function launch(finite)
         p.X[3][j] += p.q * INITIAL * wave(I)
         p.mu[j] = RADIUS^2 / 2
     end
-    reference = (
-        temperatures = (TEMPERATURE, TEMPERATURE),
-        parallel_edges = (0.0,),
-        moment_edges = (1.0,),
-    )
+    reference =
+        (temperatures = (TEMPERATURE, TEMPERATURE), parallel_edges = (0.0,), moment_edges = (1.0,))
     st = SlabGyrokineticPIC(
         FourierGrid(CELLS, BOX),
         rows;
@@ -211,7 +208,10 @@ function measure(finite, ref, n, dir)
         end
     end
     if restart
-        serialize(joinpath(dir, "comparison"), (; h, remaining = n ÷ 2, opening, final = snapshot(st)))
+        serialize(
+            joinpath(dir, "comparison"),
+            (; h, remaining = n ÷ 2, opening, final = snapshot(st)),
+        )
         julia = `$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project())`
         run(`$julia $(@__FILE__) replay $dir`)
     end
@@ -222,9 +222,13 @@ function measure(finite, ref, n, dir)
         result.apar / ref.apar - 1,
     )
     println((; finite, n, result, phase, drift, error))
-    println((setup_ms = setup.time * 1e3, step_ms = step_seconds * 1e3 / n,
-        step_bytes = step_bytes / n, observation_ms = diagnostic_seconds * 1e3 / n,
-        peak_bytes = Sys.maxrss()))
+    println((
+        setup_ms = setup.time * 1e3,
+        step_ms = step_seconds * 1e3 / n,
+        step_bytes = step_bytes / n,
+        observation_ms = diagnostic_seconds * 1e3 / n,
+        peak_bytes = Sys.maxrss(),
+    ))
     return (; phase, drift)
 end
 

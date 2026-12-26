@@ -298,8 +298,8 @@ mutable struct _SlabAccepted{T}
 end
 
 function _sg_accepted(work::_SlabGyroWork{T}, em) where {T}
-    magnetic = em === nothing ? nothing :
-               (apar = copy(em.apar), canonical = map(copy, em.canonical))
+    magnetic =
+        em === nothing ? nothing : (apar = copy(em.apar), canonical = map(copy, em.canonical))
     return _SlabAccepted{T}(
         deepcopy(work.old),
         copy(work.rho),
@@ -703,11 +703,22 @@ function _sg_geometry(st)
     a = st._accepted
     all(
         data -> size(data) == st.g.n,
-        (st.rho_gc, st.phi, st._lambda, st.work.rho, st.work.phi, st.work.source, st.work.phihat, a.rho, a.phi),
+        (
+            st.rho_gc,
+            st.phi,
+            st._lambda,
+            st.work.rho,
+            st.work.phi,
+            st.work.source,
+            st.work.phihat,
+            a.rho,
+            a.phi,
+        ),
     ) || throw(DimensionMismatch("gyrokinetic field/work geometry changed"))
     magnetic = a.electromagnetic
     if magnetic !== nothing
-        size(magnetic.apar) == st.g.n && length(magnetic.canonical) == N &&
+        size(magnetic.apar) == st.g.n &&
+            length(magnetic.canonical) == N &&
             all(k -> length(magnetic.canonical[k]) == st._counts[k], eachindex(st.owners)) ||
             throw(DimensionMismatch("gyrokinetic accepted electromagnetic geometry changed"))
     end
@@ -855,10 +866,12 @@ function _sg_boundary(st)
     if em !== nothing && magnetic !== nothing
         isequal(em.apar, magnetic.apar) && isequal(em.canonical, magnetic.canonical) ||
             throw(ArgumentError("gyrokinetic canonical phase changed without init!"))
-        isequal(em.report[], a.ampere) ||
-            throw(ArgumentError("gyrokinetic electromagnetic endpoint differs from its Ampère receipt"))
-        isequal(em.energy[], a.energy) ||
-            throw(ArgumentError("gyrokinetic electromagnetic endpoint energy differs from its receipt"))
+        isequal(em.report[], a.ampere) || throw(
+            ArgumentError("gyrokinetic electromagnetic endpoint differs from its Ampère receipt"),
+        )
+        isequal(em.energy[], a.energy) || throw(
+            ArgumentError("gyrokinetic electromagnetic endpoint energy differs from its receipt"),
+        )
     end
     return nothing
 end
