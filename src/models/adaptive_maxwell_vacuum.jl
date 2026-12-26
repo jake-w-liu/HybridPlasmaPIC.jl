@@ -303,6 +303,14 @@ function _amv_phase(model, time, step, dt, work)
     return nothing
 end
 
+# Only the standalone vacuum advances one fixed interval from zero.
+# Its field storage is also used inside models with their own clock rules.
+function _amv_fixed_clock(phase)
+    isequal(phase.time, _fixed_step_replayed_time(phase.last_dt, phase.step)) ||
+        throw(ArgumentError("adaptive vacuum clock differs from its fixed-step replay"))
+    return nothing
+end
+
 function _amv_duration(model::AdaptiveMaxwellVacuum{T}, dt) where {T}
     _amv_phase(model, model.time, model.step, model.last_dt, model.last_roundoff_work)
     tau = _validated_nonnegative_dt(T, dt; name = "adaptive Maxwell")
@@ -458,6 +466,7 @@ function step_maxwell!(model::AdaptiveMaxwellVacuum{T}, dt::Real) where {T}
     try
         _amv_storage(model)
         tau = _amv_duration(model, dt)
+        _amv_fixed_clock(model)
         e, b = _amv_fields(model, model.electric, model.magnetic)
         iszero(tau) && return model
         candidate = _amv_step_candidate(model, tau, e, b)
@@ -553,6 +562,7 @@ end
 function adaptive_maxwell_diagnostics(model::AdaptiveMaxwellVacuum)
     _amv_acquire(model)
     try
+        _amv_fixed_clock(model)
         return _amv_diagnostics_locked(model)
     finally
         _amv_release(model)

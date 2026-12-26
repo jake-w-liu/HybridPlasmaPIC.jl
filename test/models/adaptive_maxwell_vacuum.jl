@@ -157,6 +157,36 @@ end
     )
 end
 
+@testset "A live standalone clock must also be restartable" for T in (Float32, Float64)
+    topology = topology_of((); T)
+    e = smooth_edges(topology)
+    model = init!(AdaptiveMaxwellVacuum(topology), e, adaptive_yee_curl(topology, e))
+    dt = T(0.025)
+    t = zero(T)
+    for _ = 1:10
+        step!(model, dt)
+        t += dt
+    end
+    @test t != 10dt
+    @test diagnose(model).time == t
+    before = H._checkpoint_state(model)
+    for damaged in (nextfloat(t), prevfloat(t))
+        model.time = damaged
+        for operation in (
+            () -> diagnose(model),
+            () -> H._checkpoint_state(model),
+            () -> step!(model, zero(T)),
+            () -> step!(model, dt),
+        )
+            @test_throws "differs from its fixed-step replay" operation()
+            @test isequal(model.time, damaged)
+            @test !model._busy[]
+        end
+        model.time = t
+        @test isequal(H._checkpoint_state(model), before)
+    end
+end
+
 @testset "Invalid models, fields and steps" begin
     topology = topology_of()
     build(; options...) = () -> AdaptiveMaxwellVacuum(topology; options...)

@@ -59,6 +59,7 @@ end
 function _checkpoint_state(model::AdaptiveMaxwellVacuum)
     _amv_acquire(model)
     try
+        _amv_fixed_clock(model)
         return _amv_checkpoint_snapshot(model)
     finally
         _amv_release(model)
@@ -98,8 +99,7 @@ function _validate_checkpoint_state(saved, model::AdaptiveMaxwellVacuum{T}) wher
             throw(ArgumentError("adaptive vacuum checkpoint $(name) differs"))
     end
     _amv_phase(model, saved.time, saved.step, saved.last_dt, saved.last_roundoff_work)
-    isequal(saved.time, _fixed_step_replayed_time(saved.last_dt, saved.step)) ||
-        throw(ArgumentError("adaptive vacuum checkpoint clock differs from its fixed-step replay"))
+    _amv_fixed_clock(saved)
     saved.electric isa Vector{T} && saved.magnetic isa Vector{T} ||
         throw(ArgumentError("adaptive vacuum checkpoint fields need ordinary exact-type vectors"))
     Base.mightalias(saved.electric, saved.magnetic) &&
