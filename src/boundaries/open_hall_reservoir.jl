@@ -143,7 +143,12 @@ function _open_hall_sample_birth(
     return (; position, velocity, age_draw)
 end
 
-function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
+function _open_hall_transport!(
+    st::OpenHallHybrid{D,T},
+    h,
+    plan,
+    before::_OpenHallExchange,
+) where {D,T}
     # Copy only after every source count/capacity/ID range has been admitted.
     copy!(st.rng_candidate, st.rng)
     _validate_collisional_rng_pair(st.rng, st.rng_candidate, "open Hall source")
@@ -283,8 +288,8 @@ function _open_hall_transport!(st::OpenHallHybrid{D,T}, h, plan) where {D,T}
         push!(retained_counts, retained)
     end
     _open_hall_particles(st, prepared)
-    before, after = _open_hall_particle_totals(st.owners, st.work.projection.exact_sums),
-    _open_hall_particle_totals(prepared, st.work.projection.exact_sums)
+    # The old records have stayed untouched since the opening balance returned `before`.
+    after = _open_hall_particle_totals(prepared, st.work.projection.exact_sums)
     births = foldl(_open_hall_exchange_add, born; init = _OpenHallExchange())
     exits = foldl(_open_hall_exchange_add, exited; init = _OpenHallExchange())
     _open_hall_validate_ion_wall(

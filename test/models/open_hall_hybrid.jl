@@ -706,7 +706,8 @@ end
     function kick(E, h)
         st, _ = ready()
         fill!(st.work.force.E[1], E)
-        return H._open_hall_transport!(st, h, H._open_hall_birth_plan(st, STEP))
+        opening = H._open_hall_particle_totals(st.owners)
+        return H._open_hall_transport!(st, h, H._open_hall_birth_plan(st, STEP), opening)
     end
     check_inputs(
         ":projection" => () -> H._open_hall_project_field!(st, out, B),
@@ -742,7 +743,12 @@ end
     # The two births of the first step get the last indices, 2^48 - 2 and 2^48 - 1.
     last_id = global_particle_id(2^48 - 3; species = 3)
     used = step!(start_after((_, species) -> species[1].id[end] = last_id), STEP)
+    # A completed step cannot vouch for the next call's particles, even on a read-only path.
+    altered = step!(ready()..., STEP)
+    altered.owners[1].v[2][1] += 1
     check_inputs(
+        "latest ion momentum" => () -> step!(altered, 0),
+        "latest ion momentum" => () -> open_hall_diagnostics(altered),
         map(call -> "one nonreentrant caller" => call, calls)...,
         "model is not initialized" => () -> step!(model()..., STEP),
         "init! is one-time" => () -> init!(ready()...),

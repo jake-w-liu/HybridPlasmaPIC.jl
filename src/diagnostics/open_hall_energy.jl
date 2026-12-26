@@ -59,8 +59,8 @@ end
 # with other electrons, whose energy pe/(γ - 1) is in `offset`.
 # A step forms these once for each state, for both energies and their change. `terms`,
 # if given, are those of `f.n`.
-function _open_hall_energy_parts(st, f, species, terms = nothing)
-    offset = _kinetic_energy_rational(species) + _open_hall_weighted_field_energy(st, f.B)
+function _open_hall_energy_parts(st, f, kinetic::_OpenHallQ, terms = nothing)
+    offset = kinetic + _open_hall_weighted_field_energy(st, f.B)
     if !(st.model.closure isa IsothermalElectrons)
         return (; terms = nothing, offset = offset + _open_hall_electron_internal(st, f.pe))
     end
@@ -68,8 +68,10 @@ function _open_hall_energy_parts(st, f, species, terms = nothing)
 end
 
 # `logs` keeps logarithm bounds between the intervals of one step.
-_open_hall_energy_interval(st, f, species, logs = nothing) =
-    _open_hall_parts_energy(st, _open_hall_energy_parts(st, f, species), logs)
+function _open_hall_energy_interval(st, f, species, logs = nothing)
+    parts = _open_hall_energy_parts(st, f, _kinetic_energy_rational(species))
+    return _open_hall_parts_energy(st, parts, logs)
+end
 
 _open_hall_parts_energy(st, parts, logs) = first(_open_hall_parts_energy_logs(st, parts, logs))
 
@@ -82,9 +84,9 @@ end
 
 # The parts and energy interval of a state, taking the terms and logarithm interval the
 # previous step kept for its endpoint when the densities are identical.
-function _open_hall_opening_energy(st, f, species, cache)
+function _open_hall_opening_energy(st, f, kinetic, cache)
     reuse = cache.valid && isequal(cache.density, f.n)
-    parts = _open_hall_energy_parts(st, f, species, reuse ? cache.terms : nothing)
+    parts = _open_hall_energy_parts(st, f, kinetic, reuse ? cache.terms : nothing)
     parts.terms === nothing && return parts, (parts.offset, parts.offset)
     lower, upper = if reuse
         cache.logs_interval
@@ -263,12 +265,12 @@ function open_hall_diagnostics(
 ) where {D,T}
     _acquire_open_hall!(st)
     try
-        _open_hall_boundary(st, species)
+        totals = _open_hall_boundary(st, species)
         donor_entropy &&
             _open_hall_pressure_policy(st) === nothing &&
             throw(ArgumentError("donor_entropy requires planar or multidimensional donor pressure"))
-        totals = _open_hall_particle_totals(species, st.work.projection.exact_sums)
-        energy = _open_hall_opening_energy(st, st.fields, species, st.work.electron_energy)[2]
+        cache = st.work.electron_energy
+        energy = _open_hall_opening_energy(st, st.fields, totals.kinetic, cache)[2]
         grid_charge = _open_hall_grid_charge(st, st.fields)
         physical_volume = prod(_exact_rational, st.op.L)
         physical_face = prod(_exact_rational, Base.tail(st.op.L))

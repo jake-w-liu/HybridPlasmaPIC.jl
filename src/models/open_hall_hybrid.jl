@@ -1742,7 +1742,7 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
     conduction === nothing ||
         _open_hall_validate_conduction_history(conduction, conduction.history[], st.step[], st.op)
     _validate_collisional_rng(st.rng)
-    _open_hall_source_values(
+    totals = _open_hall_source_values(
         st,
         _open_hall_source_state(st),
         species,
@@ -1750,7 +1750,7 @@ function _open_hall_boundary(st::OpenHallHybrid, species = st.owners; differenti
         report = st.last_report,
     )
     differentiated && _open_hall_direct_state(st, st.fields.B)
-    return nothing
+    return totals
 end
 
 function _acquire_open_hall!(st::OpenHallHybrid)
@@ -2078,6 +2078,7 @@ function _open_hall_source_values(
     species,
     step;
     report = nothing,
+    current = nothing,
 ) where {D,T}
     names = (
         :alpha,
@@ -2202,7 +2203,11 @@ function _open_hall_source_values(
             ArgumentError("open Hall advanced source history requires its completed step report"),
         )
     end
-    current = _open_hall_particle_totals(species, st.work.projection.exact_sums)
+    # Transport has already measured its private candidate for the one-step balance. At every
+    # public entry, including restore and a zero step, measure the supplied particles afresh.
+    if current === nothing
+        current = _open_hall_particle_totals(species, st.work.projection.exact_sums)
+    end
     cumulative = source.cumulative
     history =
         _open_hall_validate_wall_history(st, source, step, report, current, last_births, last_exits)
@@ -2257,7 +2262,7 @@ function _open_hall_source_values(
         source.source_elapsed > 0 ||
             throw(ArgumentError("advanced open Hall requires positive accumulated exact duration"))
     end
-    return nothing
+    return current
 end
 
 function _open_hall_replacements(st::OpenHallHybrid{D,T}, incoming) where {D,T}
@@ -4514,7 +4519,7 @@ True zero validates read-only state and performs no transforms or source draws.
 function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where {D,T}
     _acquire_open_hall!(st)
     try
-        _open_hall_boundary(st, species; differentiated = false)
+        opening_totals = _open_hall_boundary(st, species; differentiated = false)
         isfinite(dt) && dt >= zero(dt) ||
             throw(ArgumentError("open Hall dt must be originally finite and nonnegative"))
         h = _validated_nonnegative_dt(T, dt; name = "open Hall step!")
@@ -4591,7 +4596,7 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         field.pressure === nothing || copyto!(force.pe, field.pressure)
         _open_hall_complete_fields!(st, force; ion_force = true)
         _open_hall_fields(st, force)
-        transport = _open_hall_transport!(st, h, plan)
+        transport = _open_hall_transport!(st, h, plan, opening_totals)
         _open_hall_candidate_storage(st, transport.particles)
         for c = 1:3
             copyto!(endpoint.B[c], field.B[c])
@@ -4604,8 +4609,9 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
         # The change and the endpoint intervals take the logarithms of the same densities.
         cache = st.work.electron_energy
         logs = cache.logs
-        parts_before, energy_before = _open_hall_opening_energy(st, st.fields, species, cache)
-        parts_after = _open_hall_energy_parts(st, endpoint, transport.particles)
+        parts_before, energy_before =
+            _open_hall_opening_energy(st, st.fields, opening_totals.kinetic, cache)
+        parts_after = _open_hall_energy_parts(st, endpoint, transport.new_totals.kinetic)
         energy_after, logs_after = _open_hall_parts_energy_logs(st, parts_after, logs)
         energy_change = _open_hall_parts_energy_change(st, parts_before, parts_after, logs)
         # The field flow leaves `thermal` empty exactly when the model has no pressure state.
@@ -4779,7 +4785,14 @@ function step!(st::OpenHallHybrid{D,T}, species::AbstractVector, dt::Real) where
             )
             _open_hall_validate_conduction_history(conduction, conduction_history, next_step, st.op)
         end
-        _open_hall_source_values(st, source, transport.particles, next_step; report)
+        _open_hall_source_values(
+            st,
+            source,
+            transport.particles,
+            next_step;
+            report,
+            current = transport.new_totals,
+        )
         _open_hall_phase_values(st, true, next_time, next_step, h, report, outward_heat)
         return _open_hall_commit!(
             st,

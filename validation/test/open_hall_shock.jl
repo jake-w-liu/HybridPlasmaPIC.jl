@@ -18,29 +18,36 @@ function shocked_history(v; pressure_error = 0.0)
         end
         _ShockProfileSnapshot(time, x, raw)
     end
-    return history, [s.raw[4, :] .^ 2 ./ 2 for s in history], v .* times
+    stresses = [s.raw[4, :] .^ 2 ./ 2 for s in history]
+    # Here Bz = n, so the ideal transverse field ux Bz is the momentum density.
+    return history, stresses, [s.raw[5, :] for s in history], v .* times
 end
 
 @testset "The jump conditions of a front" begin
     for v in (1.5, 2.0)
-        history, stresses, fronts = shocked_history(v)
-        @test maximum(abs, _open_shock_jumps(history, stresses, fronts, v)) <= 1e-13
-        # Another speed breaks the first two laws: the shocked plasma is at rest there.
-        mass, flux, _ = _open_shock_jumps(history, stresses, fronts, 1.1v)
-        @test [mass, flux] ≈ fill(1.1 * (4 + v) / (4 + 1.1v) - 1, 2) rtol = 1e-12
-        # Another pressure breaks only the last one.
-        history, stresses, fronts = shocked_history(v; pressure_error = 1.0)
-        jumps = _open_shock_jumps(history, stresses, fronts, v)
-        @test maximum(abs, jumps[1:2]) <= 1e-13
+        history, stresses, electric, fronts = shocked_history(v)
+        @test maximum(abs, _open_shock_jumps(history, stresses, electric, fronts, v)) <= 1e-13
+        # Another speed changes the mass flux and both estimates of the magnetic flux.
+        jumps = _open_shock_jumps(history, stresses, electric, fronts, 1.1v)
+        @test jumps[[1, 2, 4]] ≈ fill(1.1 * (4 + v) / (4 + 1.1v) - 1, 3) rtol = 1e-12
+        # A nonideal electric field changes the Faraday flux alone.
+        foreach(ey -> ey .+= 1, electric)
+        jumps = _open_shock_jumps(history, stresses, electric, fronts, v)
+        @test maximum(abs, jumps[1:3]) <= 1e-13
+        @test jumps[4] ≈ -1 / (4 + v) rtol = 1e-12
+        # Another pressure changes the momentum flux alone.
+        history, stresses, electric, fronts = shocked_history(v; pressure_error = 1.0)
+        jumps = _open_shock_jumps(history, stresses, electric, fronts, v)
+        @test maximum(abs, jumps[[1, 2, 4]]) <= 1e-13
         @test jumps[3] ≈ 1 / ((4 + v)^2 + 3 / 2) rtol = 1e-10
     end
 end
 
-@testset "Each refinement doubles one part of a setting" begin
+@testset "Mesh, timestep, marker and birth refinements" begin
     setting = (cells = (6, 1), markers = 3, births = 3, steps = 5)
     refined = _open_shock_refinements(setting)
     @test refined.base == setting
-    @test refined.mesh == (; setting..., cells = (12, 1), steps = 10)
+    @test refined.mesh == (cells = (12, 1), markers = 6, births = 6, steps = 10)
     @test refined.steps == (; setting..., steps = 10)
     @test refined.markers == (; setting..., markers = 6, births = 6)
     @test refined.births == (; setting..., births = 6)
@@ -48,6 +55,7 @@ end
     plane = (cells = (6, 4), markers = 4, births = 2, steps = 5)
     fine = (cells = (12, 8), markers = 2, births = 1, steps = 10)
     @test _open_shock_refinements(plane).mesh == fine
+    @test _open_shock_refinements((; plane..., markers = 3, births = 1)).mesh == fine
 end
 
 @testset "A coarse run completes every check" begin
@@ -55,11 +63,11 @@ end
     resistive = (cells = (96, 1), markers = 20, births = 20, steps = 25)
     # The finer mesh has half as many markers in each cell, and none of its cells may be empty.
     hall = (cells = (64, 4), markers = 12, births = 12, steps = 25)
-    # Five runs have four laws, and four refinements eleven differences. The separate model adds
-    # eleven differences and the resistivity.
+    # Five runs have four flux checks and an energy check. Each refinement adds eleven differences.
+    # The separate model adds eleven differences and the resistivity.
     for (id, runner, settings, seeds, count) in (
-        ("41_open_hall_shock", case_41_open_hall_shock, (; resistive), (; resistive = 1:2), 76),
-        ("45_open_hall_shock_plane", case_45_open_hall_shock_plane, (; hall), (; hall = 1:1), 64),
+        ("41_open_hall_shock", case_41_open_hall_shock, (; resistive), (; resistive = 1:2), 81),
+        ("45_open_hall_shock_plane", case_45_open_hall_shock_plane, (; hall), (; hall = 1:1), 69),
     )
         mktempdir() do dir
             checks = runner(dir; settings, seeds)

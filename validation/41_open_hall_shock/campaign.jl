@@ -12,7 +12,7 @@ end
 # Fixed before the first run: scalars as in case 28, the jumps, and the energy that the scheme
 # creates relative to the kinetic energy that enters.
 const _OPEN_SHOCK_LIMITS = (scalar = 0.05, jump = 0.05, energy = 0.02, resistivity = 0.15)
-const _OPEN_SHOCK_LAWS = (:mass_flux, :magnetic_flux, :momentum_flux)
+const _OPEN_SHOCK_LAWS = (:mass_flux, :magnetic_flux, :momentum_flux, :faraday_flux)
 
 # All runs of the case. The short ones of `PerpShock`, with the cells and the steps of the finer
 # mesh, come first, so that an error in them shows at once. The others follow, the longest first.
@@ -42,7 +42,7 @@ function _open_shock_result((; kind, name, setting, seed))
     end
     run = _open_shock_history(kind, setting; seed)
     means, fronts = _shock_run(run.history), _shock_profile_frame(run.history).x
-    jumps = _open_shock_jumps(run.history, run.stresses, fronts, means.speed)
+    jumps = _open_shock_jumps(run.history, run.stresses, run.electric, fronts, means.speed)
     return (; means..., jumps, run.created_energy, run.cost)
 end
 

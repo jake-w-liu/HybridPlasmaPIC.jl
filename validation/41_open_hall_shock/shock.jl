@@ -23,12 +23,13 @@ const _OPEN_SHOCK_SETTINGS = (
     resistive = (cells = (768, 1), markers = 100, births = 100, steps = 200),
     hall = (cells = (256, 16), markers = 128, births = 128, steps = 100),
 )
-# Each refinement doubles one part of the setting. The waves of a finer mesh are faster, so that it
-# also doubles the number of steps. It has twice the markers in each area.
+# Double the steps with the mesh. In one row double the markers per cell too. For independent
+# deposits the pressure-gradient variance scales as 1/(markers * dx²), so this holds its product
+# with the crossing time fixed. In the plane double the markers per area, rounding up.
 function _open_shock_refinements(setting)
     (; cells, markers, births, steps) = setting
     fine = map(n -> n == 1 ? 1 : 2n, cells)
-    share(count) = 2count * prod(cells) ÷ prod(fine)
+    share(count) = cells[2] == 1 ? 2count : cld(count, 2)
     mesh = (cells = fine, markers = share(markers), births = share(births), steps = 2steps)
     return (;
         base = setting,
@@ -78,7 +79,8 @@ end
 
 # The means over y in the frame of case 28, where the field points along z. In the plane it points
 # along y, so its profiles are turned about x. `stress` is the mean of the magnetic part of the
-# flux of x momentum.
+# flux of x momentum. Faraday's law uses the transverse electric field including the Hall and
+# resistive terms. The periodic derivative in that law averages to zero.
 function _open_shock_profile(kind, time, st, ps)
     op, f, turned = st.op, st.fields, kind === :hall
     nodes, rows = op.n
@@ -100,7 +102,7 @@ function _open_shock_profile(kind, time, st, ps)
     end
     all(isfinite, raw) || error("nonfinite open Hall shock profile at t=$time")
     stress = average(@. (f.B[2]^2 + f.B[3]^2 - f.B[1]^2) / 2)
-    return _ShockProfileSnapshot(time, copy(op.coordinates[1]), raw), stress
+    return _ShockProfileSnapshot(time, copy(op.coordinates[1]), raw), stress, average(turn(f.E)[2])
 end
 
 # Follow one shock, and call `watch(time, model)` at every whole time. `created_energy` compares
@@ -114,31 +116,34 @@ function _open_shock_history(
     watch = Returns(nothing),
 )
     st, ps = _open_shock_model(kind, setting, seed)
-    history, stresses = _ShockProfileSnapshot[], Vector{Float64}[]
+    history = _ShockProfileSnapshot[]
+    stresses, electric = Vector{Float64}[], Vector{Float64}[]
     seconds = @elapsed for time = 1:last(times)
         for _ = 1:setting.steps
             step!(st, [ps], 1 / setting.steps)
         end
         watch(time, st)
         time in times || continue
-        snapshot, stress = _open_shock_profile(kind, Float64(time), st, ps)
+        snapshot, stress, ey = _open_shock_profile(kind, Float64(time), st, ps)
         push!(history, snapshot)
         push!(stresses, stress)
+        push!(electric, ey)
     end
     total = open_hall_diagnostics(st).source.cumulative
     created = sum(total.energy_residual) / 2 - total.field.sat_work
     created_energy = Float64(created / total.event_energy)
     r = st.last_report
     cost = (; seconds, ions = length(ps.weight), r.level, stages = r.rhs_evaluations)
-    return (; history, stresses, created_energy, cost)
+    return (; history, stresses, electric, created_energy, cost)
 end
 
 # The three jump conditions of a front with the speed `speed` that is steady on average: the mean
 # mass flux, magnetic flux and momentum flux of the shocked plasma, relative to the inflow. The
-# averages leave out the wall and the overshoot, like the compression of case 28.
-function _open_shock_jumps(history, stresses, fronts, speed)
-    fluxes = zeros(3)
-    for (snapshot, stress, front) in zip(history, stresses, fronts)
+# averages leave out the wall and the overshoot, like the compression of case 28. Keep the
+# frozen-in estimate from the mean flow as a separate check alongside the full Faraday flux.
+function _open_shock_jumps(history, stresses, electric, fronts, speed)
+    fluxes = zeros(4)
+    for (snapshot, stress, ey, front) in zip(history, stresses, electric, fronts)
         shocked = findall(x -> 5 < x < front - 8, snapshot.x)
         n, bz, mx, txx, pe = (@view(snapshot.raw[row, shocked]) for row in (1, 4, 5, 8, 14))
         mean(values) = sum(values) / length(shocked)
@@ -147,9 +152,11 @@ function _open_shock_jumps(history, stresses, fronts, speed)
             mean(@. (mx / n - speed) * bz),
             # The flux of (u - speed) times itself, with the thermal and the magnetic pressure.
             mean(@. txx - 2speed * mx + speed^2 * n + pe) + mean(@view stress[shocked]),
+            mean(@view ey[shocked]) - speed * mean(bz),
         )
     end
     (; drift, Te, Ti) = _OPEN_SHOCK
     inflow = drift + speed
-    return fluxes ./ length(history) ./ (-inflow, -inflow, inflow^2 + Te + Ti + 1 / 2) .- 1
+    reference = (-inflow, -inflow, inflow^2 + Te + Ti + 1 / 2, -inflow)
+    return fluxes ./ length(history) ./ reference .- 1
 end

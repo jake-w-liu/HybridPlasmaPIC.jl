@@ -10,7 +10,7 @@ end
 case_45_open_hall_shock_plane(
     artifact_dir::AbstractString;
     settings = (; _OPEN_SHOCK_SETTINGS.hall),
-    seeds = (; hall = 1:1),
+    seeds = (; hall = 1:3),
 ) = _open_shock_campaign(
     "45_open_hall_shock_plane",
     artifact_dir;
