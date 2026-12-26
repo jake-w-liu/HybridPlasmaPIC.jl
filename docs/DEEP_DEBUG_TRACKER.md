@@ -65,6 +65,17 @@ passed 12,828 checks. The integrated
 and the [device clock revision at `784ad0be`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51987951596)
 each passed all eleven jobs. These runs predate subsequent changes.
 
+At `3086ee84`, both complete standalone suites passed 14,157 checks
+on one RTX PRO 4000 Blackwell. The logs for
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.txt)
+include harmonic heat conduction and the multi-cell implicit mover.
+These tests exercise slab kernels on resident arrays. The three-rank
+host check and a device prefix assembled on one GPU do not demonstrate
+a step on multiple physical GPUs. The preceding
+[hosted run at `f30c3c6e`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51989355202)
+passed all eleven jobs.
+
 Further independent checks on this machine and the hosted runners include
 
 - [Reconnection](../validation/32_magnetic_reconnection/README.md) at
@@ -445,6 +456,7 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| CUDA-HEAT-001 `9161eeb8` | Anisotropic heat flux | Rounding the parallel projection before subtracting it erased the small transverse response. A second cancellation could lose a term below a product residual. | [Harmonic tests](CUDA_CARTESIAN_HYBRID.md#harmonic-heat-flux) | A compensated projection retained both terms. Both NVIDIA runtimes passed 112 contrast checks at ratios through 2¹¹¹ against 256-bit arithmetic. |
 | DEVICE-CLOCK-001 `2050b64f`, `784ad0be`, `c9e444f4` | Fixed electrostatic, Yee, Hall and vacuum clocks and Metal hybrid | One step of 0.25 could report time 1 and keep evolving. A variable Metal hybrid opening could precede its first resolvable interval. | [CUDA phase checks](../test/device/cuda_host.jl) and [Metal hybrid](../test/device/metal_hybrid.jl) | Live and restored clocks share replay. Both physical CUDA versions passed 4,820 focused checks each. The 110 portable Metal hybrid controls do not establish hardware coverage. |
 | DEVICE-COUL-001 `f30c3c6e` | Electrostatic device collision history | A single marker could claim a self pair in the current or a previous interval and continue. | [Ledger tests](../test/device/support/coulomb_history.jl) | The owners check current and past count bounds before advance, publication and restore. Both NVIDIA suites passed 2,017 focused checks each. Host enumeration matched 3,087 cases. Warm two-species validation fell from 1,712 allocated bytes to zero and from 96.72 to 3.92 ms per 100,000 checks. Metal hardware remains open. |
 | EMPIC-PLAN-001 `33f1caa1` | Dividing EMPIC schedule | Double counting a reused endpoint charge could select a higher-cost schedule. | [Planner measurements](../benchmark/measurements/empic_planning_2026_12_27/README.md) | The predicted work now follows actual endpoint reuse. |

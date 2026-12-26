@@ -76,9 +76,15 @@ Physical Metal qualification still needs Apple hardware.
 
 ## Continuing qualification
 
-Both standalone device runs passed 8,967 checks at `1429063b`.
+Both standalone device runs passed 8,967 checks at `1429063b` and
+14,157 at `3086ee84`. The full logs for
+[the minimum CUDA.jl version](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/3086ee84-6.txt)
+include the on-device tests, the separate host check and the version reports.
 The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) now admits D1–3
-ideal evolving pressure, isothermal and quadratic electrons with four ion shapes at both precisions.
+isothermal, quadratic and evolving-pressure electrons with four ion
+shapes at both precisions. Conducting pressure includes constant and
+Spitzer transport with optional harmonic saturation.
 Resistivity, hyperresistivity and charge-weighted mixtures have
 separate restart schemas. The [paired D1 timings](CUDA_HYBRID_COST.md)
 include the failed historical drift comparisons and a second run

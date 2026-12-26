@@ -1,0 +1,385 @@
+Commit 3086ee84, RTX PRO 4000 Blackwell, Windows, driver 596.36. Only local paths and trailing spaces removed.
+julia --startup-file=no tools/cuda_tests.jl 6
+Activating new project at `<temp>`
+   Resolving package versions...
+    Updating `<temp>\Project.toml`
+  [00a894a3] + HybridPlasmaPIC v0.1.0 `<checkout>`
+    Updating `<temp>\Manifest.toml`
+  [621f4979] + AbstractFFTs v1.5.0
+  [ffbed154] + DocStringExtensions v0.10.2
+  [7a1cc6ca] + FFTW v1.10.0
+  [00a894a3] + HybridPlasmaPIC v0.1.0 `<checkout>`
+  [692b3bcd] + JLLWrappers v1.8.0
+  [21706172] + LazyJLLWrappers v1.2.7
+  [da04e1cc] + MPI v0.20.29
+  [3da0fdf6] + MPIPreferences v0.1.12
+  [eebad327] + PkgVersion v0.3.4
+  [aea7be01] + PrecompileTools v1.4.0
+  [21216c6a] + Preferences v1.6.1
+  [189a3867] + Reexport v1.2.2
+  [8acda80e] + SpectralOperators v0.1.10
+  [f5851436] + FFTW_jll v3.3.12+0
+  [e33a78d0] + Hwloc_jll v2.16.0+0
+  [1d5cc7b8] + IntelOpenMP_jll v2025.2.0+0
+  [94ce4f54] + Libiconv_jll v1.18.2
+  [856f044c] + MKL_jll v2025.2.0+0
+  [b5ada748] + MPIABI_jll v1.0.2+0
+  [7cb0a576] + MPICH_jll v5.0.4+0
+  [f1f71cc9] + MPItrampoline_jll v5.5.7+0
+  [9237b28f] + MicrosoftMPI_jll v10.1.5+0
+  [fe0851c0] + OpenMPI_jll v5.0.14+0
+  [02c8fc9c] + XML2_jll v2.15.7
+  [a65dc6b1] + Xorg_libpciaccess_jll v0.19.1+0
+  [1317d2d5] + oneTBB_jll v2023.1.0+0
+  [0dad84c5] + ArgTools v1.1.2
+  [56f22d72] + Artifacts v1.11.0
+  [2a0f44e3] + Base64 v1.11.0
+  [ade2ca70] + Dates v1.11.0
+  [8ba89e20] + Distributed v1.11.0
+  [f43a241f] + Downloads v1.7.0
+  [7b1f6079] + FileWatching v1.11.0
+  [ac6e5ff7] + JuliaSyntaxHighlighting v1.12.0
+  [4af54fe1] + LazyArtifacts v1.11.0
+  [b27032c2] + LibCURL v1.0.0
+  [76f85450] + LibGit2 v1.11.0
+  [8f399da3] + Libdl v1.11.0
+  [37e2e46d] + LinearAlgebra v1.13.0
+  [56ddb016] + Logging v1.11.0
+  [d6f4376e] + Markdown v1.11.0
+  [ca575930] + NetworkOptions v1.3.0
+  [44cfe95a] + Pkg v1.13.0
+  [de0858da] + Printf v1.11.0
+  [9a3f8284] + Random v1.11.0
+  [ea8e919c] + SHA v1.0.0
+  [9e88b42a] + Serialization v1.11.0
+  [6462fe0b] + Sockets v1.11.0
+  [f489334b] + StyledStrings v1.11.0
+  [fa267f1f] + TOML v1.0.3
+  [a4e569a6] + Tar v1.10.0
+  [cf7118a7] + UUIDs v1.11.0
+  [4ec0a83e] + Unicode v1.11.0
+  [e66e0078] + CompilerSupportLibraries_jll v1.5.5+2
+  [deac9b47] + LibCURL_jll v8.23.0+0
+  [e37daf67] + LibGit2_jll v1.9.7+0
+  [29816b5a] + LibSSH2_jll v1.11.104+0
+  [14a3606d] + MozillaCACerts_jll v2026.12.3
+  [4536629a] + OpenBLAS_jll v0.3.30+1
+  [458c3c95] + OpenSSL_jll v3.5.10+0
+  [efcefdf7] + PCRE2_jll v10.49.1+0
+  [83775a58] + Zlib_jll v1.4.0+0
+  [3161d3a3] + Zstd_jll v1.6.0+1
+  [8e850b90] + libblastrampoline_jll v5.15.0+0
+  [8e850ede] + nghttp2_jll v1.70.0+0
+  [3f19e933] + p7zip_jll v17.8.5+0
+   Resolving package versions...
+    Updating `<temp>\Project.toml`
+  [052768ef] + CUDA v6.6.0
+  [da04e1cc] + MPI v0.20.29
+    Updating `<temp>\Manifest.toml`
+⌃ [6a4ca0a5] + AcceleratedKernels v0.5.15
+  [79e6a3ab] + Adapt v4.8.1
+  [dce04be8] + ArgCheck v2.5.0
+  [a9b6321e] + Atomix v1.7.0
+  [ab4f0b2a] + BFloat16s v0.6.5
+  [fa961155] + CEnum v1.0.0
+  [052768ef] + CUDA v6.6.0
+  [bd0ed864] + CUDACore v6.6.0
+  [9ec180c6] + CUDATools v6.6.0
+  [1af6417a] + CUDA_Runtime_Discovery v2.1.2
+  [9e67e8f6] + CUPTI v6.6.0
+  [9db33cc3] + CompilerCaching v0.6.1
+  [a8cc5b0e] + Crayons v4.2.0
+  [9a962f9c] + DataAPI v1.16.0
+  [e2d170a0] + DataValueInterfaces v1.0.0
+  [e2ba6199] + ExprTools v0.1.11
+⌅ [0c68f7d7] + GPUArrays v12.5.0
+  [46192b85] + GPUArraysCore v0.2.2
+  [61eb1bfa] + GPUCompiler v2.33.1
+  [096a3bc2] + GPUToolbox v3.11.0
+  [076d061b] + HashArrayMappedTries v0.2.0
+  [82899510] + IteratorInterfaceExtensions v1.0.0
+  [3913dba9] + JuliaIR v0.4.0
+⌃ [63c18a36] + KernelAbstractions v0.10.9
+⌅ [4ee993da] + KernelInterface v0.4.7
+  [929cbde3] + LLVM v10.14.1
+  [8b046642] + LLVMLoopInfo v1.0.0
+  [11f193de] + LMDB v3.0.2
+  [b964fa9f] + LaTeXStrings v1.4.1
+  [1914dd2f] + MacroTools v0.5.17
+  [611af6d1] + NVML v6.6.0
+  [5da4648a] + NVTX v1.0.3
+  [423072a2] + NVVM v0.1.1
+  [bac558e1] + OrderedCollections v2.0.3
+  [08abe8d2] + PrettyTables v3.5.1
+  [74087812] + Random123 v1.7.1
+  [e6cf234a] + RandomNumbers v1.6.0
+  [71d1d633] + SPIRVIntrinsics v1.6.2
+  [7e506255] + ScopedValues v1.6.2
+  [6c6a2e73] + Scratch v1.3.0
+  [1e83bf80] + StaticArraysCore v1.4.5
+  [10745b16] + Statistics v1.11.5
+  [892a3eda] + StringManipulation v0.6.1
+  [3783bdb8] + TableTraits v1.0.1
+  [bd369af6] + Tables v1.14.0
+  [100744f9] + ThreadTeams v2.0.1
+  [e689c965] + Tracy v0.1.6
+  [013be700] + UnsafeAtomics v0.4.0
+  [182d3088] + cuBLAS v6.6.0
+  [533571aa] + cuFFT v6.6.0
+  [20fd9a0b] + cuRAND v6.6.0
+  [887afef0] + cuSOLVER v6.6.0
+  [b26da814] + cuSPARSE v6.6.0
+  [d1e2174e] + CUDA_Compiler_jll v0.6.9+0
+  [4ee394cb] + CUDA_Driver_jll v13.5.1+0
+  [76a88914] + CUDA_Runtime_jll v0.26.2+0
+  [9c1d0b0a] + JuliaNVTXCallbacks_jll v0.2.2+0
+  [f52de702] + LLVMDowngrader_jll v0.13.0+0
+  [dad2f222] + LLVMExtra_jll v0.0.62+0
+  [a5c41ef1] + LLVMGPU_jll v1.6.1+0
+  [1d63c593] + LLVMOpenMP_jll v23.1.1+0
+  [6206cf0b] + LMDB_jll v1.0.4+0
+  [ad6e5548] + LibTracyClient_jll v0.13.1+0
+  [ce32ce21] + MSVCRuntime_jll v14.51.36247+0
+  [ef6e0fe3] + NVPTX_LLVM_Backend_jll v23.1.2+5
+  [e98f9f5b] + NVTX_jll v3.2.2+0
+  [63e82ce6] + SLEEF_jll v3.9.0+2
+  [4376b9bf] + SPIRV_LLVM_Backend_jll v23.1.4+7
+⌅ [6ac6d60f] + SPIRV_Tools_jll v2025.4.0+0
+  [1e29f10c] + demumble_jll v1.3.0+0
+  [54f56a70] + pocl_standalone_jll v7.2.3+10
+  [8b5cbfcf] + tree_sitter_gcn_jll v0.1.0+0
+  [44208993] + tree_sitter_llvm_jll v1.1.0+0
+  [71e3f6e6] + tree_sitter_ptx_jll v0.1.0+0
+  [f0e86581] + tree_sitter_spirv_jll v0.1.0+0
+  [b77e0a4c] + InteractiveUtils v1.11.0
+  [3fa0cd96] + REPL v1.11.0
+  [2f01184e] + SparseArrays v1.13.0
+  [bea87d4a] + SuiteSparse_jll v7.10.1+0
+        Info Packages marked with ⌃ and ⌅ have new versions available. Those with ⌃ may be upgradable, but those with ⌅ are restricted by compatibility constraints from upgrading. To see why use `status --outdated -m`
+Status `<temp>\Project.toml`
+  [052768ef] CUDA v6.6.0
+  [00a894a3] HybridPlasmaPIC v0.1.0 `<checkout>`
+  [da04e1cc] MPI v0.20.29
+Testing device/cuda on Julia 1.13.5 (NT, x86_64)
+[testset] depth=2 seconds=16.6 compile=13.3 name=Atomic order before rounding the Cartesian density to Float32
+[testset] depth=2 seconds=17.8 compile=15.6 name=Cartesian CUDA hybrid (5, 4) Float32 PCS()
+[testset] depth=2 seconds=29.7 compile=24.9 name=Cartesian CUDA hybrid (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=17.3 compile=13.8 name=Cartesian CUDA hybrid (8,) Float32 TSC()
+[testset] depth=2 seconds=20.8 compile=17.1 name=Cartesian CUDA hybrid (5, 4) Float64 NGP()
+[testset] depth=2 seconds=23.1 compile=19.4 name=Cartesian CUDA hybrid (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=16.8 compile=13.4 name=Cartesian CUDA hybrid (9,) Float64 PCS()
+[testset] depth=2 seconds=7.3 compile=6.6 name=Cartesian CUDA hybrid (4, 3, 5) Float64 PCS()
+[testset] depth=2 seconds=6.1 compile=5.3 name=Cartesian CUDA hybrid (8,) Float32 NGP()
+[testset] depth=2 seconds=6.1 compile=5.7 name=Cartesian CUDA hybrid (5, 4) Float32 CIC()
+[testset] depth=2 seconds=6.2 compile=5.7 name=Cartesian quadratic pressure (8,) Float32 TSC()
+[testset] depth=2 seconds=6.5 compile=6.1 name=Cartesian quadratic pressure (5, 4) Float32 PCS()
+[testset] depth=2 seconds=7.6 compile=7.2 name=Cartesian quadratic pressure (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=7.7 compile=7.3 name=Cartesian quadratic pressure (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=6.8 compile=6.4 name=Cartesian quadratic pressure (9,) Float64 PCS()
+[testset] depth=2 seconds=7.5 compile=7.0 name=Cartesian quadratic pressure (5, 4) Float64 NGP()
+[testset] depth=2 seconds=1.9 compile=1.9 name=Pressure range and rollback Float32
+[testset] depth=2 seconds=2.4 compile=1.9 name=Pressure range and rollback Float64
+[testset] depth=2 seconds=4.1 compile=3.1 name=A single Fourier mode per curl component Float32
+[testset] depth=2 seconds=3.1 compile=2.5 name=A single Fourier mode per curl component Float64
+[testset] depth=2 seconds=2.4 compile=2.0 name=Uniform drift through a periodic seam 255
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float32
+│   errors = (0.009005948971687334, 0.0023006446528879144, 0.0005810841926066464)
+└   rates = (1.968840134642823, 1.9852190543747799)
+[testset] depth=2 seconds=2.1 compile=1.9 name=Counterstream gyro phase Float32
+┌ Info: Counterstream gyro error at carried half time
+│   T = Float64
+│   errors = (0.00900594831881874, 0.002300721057178013, 0.0005811014161391109)
+└   rates = (1.9687921190252353, 1.98522420407064)
+[testset] depth=2 seconds=2.5 compile=1.9 name=Counterstream gyro phase Float64
+[testset] depth=2 seconds=4.2 compile=3.8 name=Cartesian dissipative pressure (8,) Float32 TSC()
+[testset] depth=2 seconds=6.3 compile=5.4 name=Cartesian dissipative pressure (5, 4) Float32 PCS()
+[testset] depth=2 seconds=7.9 compile=6.9 name=Cartesian dissipative pressure (5, 4, 3) Float64 CIC()
+[testset] depth=2 seconds=7.7 compile=6.7 name=Cartesian dissipative pressure (4, 3, 2) Float32 TSC()
+[testset] depth=2 seconds=5.5 compile=4.8 name=Cartesian dissipative pressure (9,) Float64 PCS()
+[testset] depth=2 seconds=4.7 compile=4.1 name=Cartesian dissipative pressure (5, 4) Float64 NGP()
+[testset] depth=2 seconds=3.9 compile=3.6 name=Full Laplacian, ion recoil and magnetic stability Float32
+[testset] depth=2 seconds=4.5 compile=3.9 name=Full Laplacian, ion recoil and magnetic stability Float64
+[testset] depth=2 seconds=8.7 compile=7.2 name=Resistive ion mixtures (8,) Float32 TSC()
+[testset] depth=2 seconds=8.1 compile=6.3 name=Resistive ion mixtures (9,) Float64 PCS()
+[testset] depth=2 seconds=8.8 compile=7.1 name=Resistive ion mixtures (4, 3) Float32 PCS()
+[testset] depth=2 seconds=12.5 compile=10.9 name=Resistive ion mixtures (5, 4) Float64 CIC()
+[testset] depth=2 seconds=11.6 compile=9.9 name=Resistive ion mixtures (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=10.6 compile=8.9 name=Resistive ion mixtures (5, 4, 3) Float64 NGP()
+[testset] depth=2 seconds=3.0 compile=2.6 name=Separate electron recoil and charge-weighted drag Float32
+[testset] depth=2 seconds=3.0 compile=2.6 name=Separate electron recoil and charge-weighted drag Float64
+[testset] depth=2 seconds=2.2 compile=2.0 name=A lost intermediate cannot erase species drag Float32
+[testset] depth=2 seconds=1.4 compile=1.2 name=A lost intermediate cannot erase species drag Float64
+[testset] depth=2 seconds=10.9 compile=8.6 name=Evolving scalar pressure (8,) Float32 CIC()
+[testset] depth=2 seconds=11.5 compile=9.2 name=Evolving scalar pressure (9,) Float64 TSC()
+[testset] depth=2 seconds=14.3 compile=11.7 name=Evolving scalar pressure (6, 5) Float64 PCS()
+[testset] depth=2 seconds=14.0 compile=11.4 name=Evolving scalar pressure (5, 4) Float32 TSC()
+[testset] depth=2 seconds=12.7 compile=10.2 name=Evolving scalar pressure (5, 4, 3) Float64 NGP()
+[testset] depth=2 seconds=12.1 compile=10.0 name=Evolving scalar pressure (4, 3, 2) Float32 CIC()
+[testset] depth=2 seconds=2.8 compile=2.7 name=Adiabatic pressure rollback and cold limit Float32
+[testset] depth=2 seconds=2.7 compile=2.6 name=Adiabatic pressure rollback and cold limit Float64
+[testset] depth=2 seconds=1.6 compile=1.5 name=Adiabatic pressure translation (4, 4, 8) Float64
+[testset] depth=2 seconds=2.5 compile=2.5 name=A lost Fourier slope cannot freeze advection Float32
+[testset] depth=2 seconds=6.0 compile=5.5 name=A lost Fourier slope cannot freeze advection Float64
+[testset] depth=2 seconds=7.9 compile=6.5 name=Unprimed velocity is a checkpoint source (4,) Float64 CIC()
+[testset] depth=2 seconds=1.1 compile=0.4 name=Unprimed velocity is a checkpoint source (4,) Float64 TSC()
+[testset] depth=2 seconds=4.9 compile=4.4 name=Unprimed velocity is a checkpoint source (4, 3) Float32 PCS()
+[testset] depth=2 seconds=5.6 compile=4.4 name=Unprimed velocity is a checkpoint source (3, 2, 3) Float64 NGP()
+[testset] depth=2 seconds=12.1 compile=10.0 name=Cartesian spectral heat (5, 4) Float32 PCS()
+[testset] depth=2 seconds=13.1 compile=10.8 name=Cartesian spectral heat (4, 3, 5) Float64 CIC()
+[testset] depth=2 seconds=8.9 compile=7.5 name=Cartesian spectral heat (8,) Float64 TSC()
+[testset] depth=2 seconds=9.4 compile=7.7 name=Cartesian spectral heat (7,) Float32 NGP()
+[testset] depth=2 seconds=12.8 compile=10.9 name=Cartesian spectral heat (4, 5) Float64 TSC()
+[testset] depth=2 seconds=13.2 compile=11.1 name=Cartesian spectral heat (4, 3, 5) Float32 PCS()
+[testset] depth=2 seconds=3.3 compile=3.2 name=Independent mixed Nyquist heat 2 Float32
+[testset] depth=2 seconds=2.8 compile=2.7 name=Independent mixed Nyquist heat 3 Float64
+[testset] depth=2 seconds=1.3 compile=1.3 name=Conductive temperature differences at grid precision Float32
+[testset] depth=2 seconds=1.3 compile=1.3 name=Conductive temperature differences at grid precision Float64
+[testset] depth=2 seconds=11.4 compile=9.6 name=Cartesian harmonic heat (8,) Float64 TSC() 10
+[testset] depth=2 seconds=10.9 compile=9.2 name=Cartesian harmonic heat (4, 5) Float32 PCS() 11
+[testset] depth=2 seconds=11.0 compile=9.2 name=Cartesian harmonic heat (5, 4, 3) Float64 CIC() 12
+[testset] depth=2 seconds=9.2 compile=7.5 name=Cartesian harmonic heat (7,) Float32 NGP() 13
+[testset] depth=2 seconds=10.4 compile=8.5 name=Cartesian harmonic heat (5, 4, 3) Float32 CIC() 10
+[testset] depth=2 seconds=6.6 compile=5.9 name=Cartesian harmonic heat (5,) Float64 PCS() 11
+[testset] depth=2 seconds=7.9 compile=7.0 name=Cartesian harmonic heat (4, 5) Float32 TSC() 12
+[testset] depth=2 seconds=8.8 compile=7.8 name=Cartesian harmonic heat (4, 5, 3) Float64 NGP() 13
+[testset] depth=2 seconds=4.7 compile=4.5 name=Out-of-plane fluxes and a shared harmonic cap Float32
+[testset] depth=2 seconds=4.2 compile=4.0 name=Out-of-plane fluxes and a shared harmonic cap Float64
+[testset] depth=1 seconds=651.2 compile=531.2 name=device/cuda_cartesian.jl
+[testset] depth=2 seconds=10.2 compile=8.0 name=Weighted self beams at variance 0.0625
+[testset] depth=2 seconds=3.2 compile=2.1 name=Weighted matched beams at variance 0.0625
+[testset] depth=2 seconds=2.2 compile=1.8 name=Local physical self beams at variance 0.0625
+[testset] depth=2 seconds=2.5 compile=2.1 name=Local physical reuse beams at variance 0.0625
+[testset] depth=2 seconds=3.4 compile=2.8 name=Every light row has one partner with the actual reuse count
+[testset] depth=2 seconds=3.0 compile=2.9 name=Late self rejection preserves the physical state and next draws
+[testset] depth=2 seconds=1.9 compile=1.9 name=Late matched rejection preserves the physical state and next draws
+[testset] depth=2 seconds=1.8 compile=1.7 name=Late reuse rejection preserves the physical state and next draws
+[testset] depth=2 seconds=2.4 compile=1.8 name=No Coulomb transfer without the required previous events
+[testset] depth=2 seconds=2.4 compile=2.0 name=A bath has no transfer without active weight
+[testset] depth=2 seconds=1.4 compile=1.4 name=An unchanged large component contributes no kinetic work
+[testset] depth=2 seconds=2.2 compile=2.2 name=Exact endpoint work and impulse across active and inactive species
+[testset] depth=1 seconds=38.7 compile=31.6 name=device/cuda_collision_statistics.jl
+[testset] depth=2 seconds=2.5 compile=2.5 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=4.6 compile=2.3 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=1.4 compile=1.4 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=4.1 compile=3.0 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.2 compile=1.2 name=Atomic order can vary between opposite signed deposits
+[testset] depth=2 seconds=1.0 compile=0.8 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=2.8 compile=2.3 name=Collision counts respect the bound species
+[testset] depth=2 seconds=2.7 compile=2.3 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.5 compile=2.0 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=5.5 compile=4.8 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=4.5 compile=3.3 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=2 seconds=1.2 compile=0.7 name=Population growth across a 32-bit ID boundary
+[testset] depth=2 seconds=7.1 compile=6.2 name=Physical self rates, rescaling and the variance switch
+[testset] depth=2 seconds=7.1 compile=6.6 name=Physical cross rates with unequal cell occupancies
+[testset] depth=1 seconds=51.7 compile=41.8 name=device/cuda_electrostatic.jl
+[testset] depth=2 seconds=2.0 compile=2.0 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=1.0 compile=1.0 name=Native kicks on the serial trajectory, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=1.0 compile=1.0 name=Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=1.0 compile=1.0 name=Native kicks on the serial trajectory, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=1.7 compile=1.7 name=Native kicks on the serial trajectory, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=1.5 compile=1.5 name=Native kicks on the serial trajectory, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=1 seconds=13.8 compile=13.5 name=device/cuda_host.jl
+Test Summary:                       | Pass  Total  Time
+Slab restart with three MPI readers |  182    182  9.7s
+Test Summary:                       | Pass  Total  Time
+Slab restart with three MPI readers |  182    182  9.7s
+Test Summary:                       | Pass  Total  Time
+Slab restart with three MPI readers |  182    182  9.7s
+[testset] depth=1 seconds=19.5 compile=0.1 name=device/cuda_host_repartition.jl
+CUDA toolchain:
+- runtime 13.5.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.11.0
+- cuSPARSE: 12.9.8
+- cuSOLVER: 12.4.2
+- cuFFT: 12.5.0
+- cuRAND: 10.4.5
+- CUPTI: 2026.4.1 (API 13.5.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.6.0
+- GPUArrays: 12.5.0
+- GPUCompiler: 2.33.1
+- KernelInterface: 0.4.7
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.26.2+0
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+- KernelAbstractions: 0.10.9
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.747 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.5 (LLVM: sm_120a / PTX 9.2)
+[testset] depth=2 seconds=5.4 compile=4.7 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 8, CIC())
+[testset] depth=2 seconds=4.6 compile=3.8 name=Steps of the serial model, (IsothermalElectrons{Float64}(0.0625), 9, TSC())
+[testset] depth=2 seconds=4.2 compile=3.6 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 8, TSC())
+[testset] depth=2 seconds=1.2 compile=1.0 name=Steps of the serial model, (PolytropicElectrons{Float64}(0.09375, 2.0, 2.0), 9, CIC())
+[testset] depth=2 seconds=5.7 compile=4.6 name=Steps of the serial model, (FieldAlignedConductingElectrons{Float64}(1.6666666666666667, 0.125, 0.015625), 8, CIC())
+[testset] depth=2 seconds=5.1 compile=4.3 name=Steps of the serial model, (CGLElectrons{Float64}(0.125, 0.0078125), 9, TSC())
+[testset] depth=2 seconds=2.5 compile=2.1 name=Hybrid charge follows endpoint positions and weights, CIC()
+[testset] depth=2 seconds=1.6 compile=1.4 name=Fixed-interval files, CIC()
+[testset] depth=2 seconds=3.6 compile=3.2 name=A damaged force cannot be carried to the next kick
+[testset] depth=2 seconds=1.4 compile=1.3 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=1.1 compile=0.8 name=CAM-CL retains a pending magnetic edit
+[testset] depth=2 seconds=5.1 compile=4.4 name=Conducting pressure at the Nyquist frequency
+[testset] depth=1 seconds=44.9 compile=36.8 name=device/cuda_hybrid.jl
+[testset] depth=1 seconds=0.3 compile=0.3 name=device/cuda_hybrid_rk4.jl
+[testset] depth=2 seconds=4.2 compile=3.1 name=Implicit Yee, both vacuum polarizations beyond the explicit CFL
+[testset] depth=2 seconds=3.1 compile=1.0 name=Self-consistent plasma oscillator, midpoint phase and order
+[testset] depth=2 seconds=14.7 compile=14.5 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=1.8 compile=1.4 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=2.3 compile=1.3 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=1.7 compile=1.3 name=Alternating intervals use each midpoint phase
+[testset] depth=2 seconds=2.4 compile=1.0 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=4.2 compile=2.6 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=2.4 compile=2.0 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=1.2 compile=1.1 name=An entire winding leaves a nonzero integrated current, sign=-1
+[testset] depth=1 seconds=39.6 compile=30.9 name=device/cuda_implicit_yee_em.jl
+[testset] depth=2 seconds=5.1 compile=3.6 name=Implicit electrostatic midpoint evolution and seam crossing
+[testset] depth=2 seconds=1.4 compile=1.4 name=Implicit electrostatic face quadrature across TSC chart boundaries
+[testset] depth=2 seconds=4.3 compile=4.2 name=CGL tensor divergence in a helical magnetic field
+[testset] depth=2 seconds=14.1 compile=10.7 name=Axial Hall absorption and cold emission at the closing time
+[testset] depth=2 seconds=1.8 compile=1.6 name=Periodic vacuum wave in both transverse polarizations
+[testset] depth=2 seconds=5.8 compile=4.1 name=Slab gyrokinetics, cancelling rings and anisotropic susceptibility
+[testset] depth=2 seconds=8.4 compile=7.0 name=Solid torus, contained flight and grounded reaction
+[testset] depth=2 seconds=39.7 compile=21.7 name=Adaptive vacuum kicks on two levels and transfer
+[testset] depth=2 seconds=2.8 compile=2.6 name=Guide-field Hall induction against the SBP adjoint
+[testset] depth=1 seconds=84.3 compile=57.3 name=device/cuda_models.jl
+[testset] depth=2 seconds=1.6 compile=1.3 name=Spline support and work Float32 NGP()
+[testset] depth=2 seconds=1.2 compile=1.2 name=Spline support and work Float32 CIC()
+[testset] depth=2 seconds=1.0 compile=1.0 name=Spline support and work Float32 TSC()
+[testset] depth=2 seconds=1.2 compile=1.2 name=Spline support and work Float64 NGP()
+[testset] depth=2 seconds=1.4 compile=0.9 name=Spline support and work Float64 TSC()
+[testset] depth=2 seconds=1.2 compile=1.2 name=Spline support and work Float64 PCS()
+[testset] depth=2 seconds=2.6 compile=1.1 name=Last CUDA block and periodic spline anchors near the index limit
+[testset] depth=2 seconds=1.2 compile=1.2 name=Boris, winding and motion reductions 3 Float32
+[testset] depth=1 seconds=18.3 compile=15.7 name=device/cuda_primitives.jl
+[testset] depth=2 seconds=2.6 compile=1.4 name=Two-cell CUDA slab with CIC()
+[testset] depth=2 seconds=1.2 compile=0.4 name=Two-cell CUDA slab with TSC()
+[testset] depth=2 seconds=1.0 compile=0.4 name=Device prefix sum and periodic Gauss residual
+[testset] depth=1 seconds=4.9 compile=2.3 name=device/cuda_slab_kernels.jl
+[testset] depth=2 seconds=5.1 compile=4.3 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.4 compile=1.9 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=3.1 compile=2.4 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=4.4 compile=2.9 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.1 compile=1.0 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=4.4 compile=3.4 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.8 compile=1.8 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=5.0 compile=3.1 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=3.5 compile=2.6 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=1 seconds=32.0 compile=24.7 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=999.6 compile=786.6 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total      Time
+HybridPlasmaPIC | 14157  14157  16m39.6s
+exit = 0
