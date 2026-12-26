@@ -24,6 +24,52 @@ mixed(; max_wall_contacts = 4) = plasma(
     end
 end
 
+function drift(st, workers)
+    stage = st.work.endpoint
+    H._tah_copy!(stage, st.owners, st.beta, st.fields.pe)
+    receipt = H._tah_material_drift!(st, stage, STEP, 1, workers)
+    return receipt, [(map(copy, p.x), map(copy, p.v)) for p in stage.species]
+end
+
+@testset "Every split gives the same contacts, draws, receipts and stored particles" begin
+    st, ions = plasma(STEP; field = 0.0, runner = true, max_wall_contacts = 4, MIXED...)
+    serial = drift(st, 1)
+    events = serial[1][2]
+    @test [(e.population, e.marker) for e in events] == [(1, 3), (1, 3), (2, 1), (2, 18)]
+    # With five ranges the third marker needs a second contact beyond its share.
+    # The last marker in the other population has no reserved contact at all.
+    for workers in (2, 5, 19)
+        @test isequal(drift(st, workers), serial)
+    end
+    step!(st, ions, STEP)
+    @test isequal(st.material.history, serial[1][1])
+    @test isequal(st.last_report.events, events)
+end
+
+@testset "A grazing failure comes after the earlier markers' contact budget" begin
+    for (limit, message) in (
+        (2, "annular wall contact budget exhausted"),
+        (3, "annular thermal contact requires a strictly outward incident velocity"),
+    )
+        st, ions = plasma(STEP; field = 0.0, max_wall_contacts = limit, MIXED...)
+        p = ions[2]
+        # Markers 1 and 2 both reach the inner face. Marker 18 starts at the
+        # highest point of the outer face and departs along its tangent.
+        p.v[3][2] *= 2
+        p.x[1][18] = 0.5
+        p.v[1][18] = 1.0
+        p.v[3][18] = 0.0
+        init!(st, ions)
+        for workers in (1, 2, 5)
+            @test_throws ArgumentError drift(st, workers)
+            @test_throws message drift(st, workers)
+        end
+        check_rejected(message, st, ions) do
+            step!(st, ions, STEP)
+        end
+    end
+end
+
 # Copy an immutable record with some new values.
 function change(record; changes...)
     new, fields = values(changes), Any[]

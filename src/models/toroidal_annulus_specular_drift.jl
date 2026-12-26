@@ -219,6 +219,7 @@ function _tah_run_wall_drift(
     max_wall_contacts::Integer,
     law,
     budget::_TAHDriftPoint = _tah_drift_anchor_budget(mesh),
+    allowance = nothing,
 ) where {T}
     0 <= max_wall_contacts <= typemax(Int) ||
         throw(ArgumentError("annular wall contact limit must be a nonnegative Int"))
@@ -245,6 +246,13 @@ function _tah_run_wall_drift(
         end
         length(events) < max_wall_contacts ||
             throw(ArgumentError("annular wall contact budget exhausted"))
+        # A parallel range can borrow only its reserved share of the step budget.
+        # Stop before changing this marker if it needs more. Count even a contact
+        # whose wall law fails, so the ordered merge can identify the first error.
+        if allowance !== nothing
+            iszero(allowance[]) && return nothing
+            allowance[] -= 1
+        end
         contact = first(result)
         collision =
             _tah_drift_contact(mesh, p, v, remaining, result, budget, law, length(events) + 1)

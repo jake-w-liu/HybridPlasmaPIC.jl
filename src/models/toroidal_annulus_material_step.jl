@@ -685,7 +685,91 @@ function _tah_material_replay(st, history, events, h, step, species)
     return nothing
 end
 
-function _tah_material_drift!(st, stage, h, step)
+function _tah_drift_rows!(events, batch, rows, allowance = nothing)
+    (; st, p, k, step, mass, old, phases, duration, budget) = batch
+    Q = _exact_rational
+    kinetic = zero(_CompositeQ)
+    for i in rows
+        opening = ntuple(d -> p.v[d][i], 3)
+        v = map(Q, opening)
+        left = st.material.max_wall_contacts - length(events)
+        law = _tah_material_flight(st, p, mass, k, i, step)
+        drift = _tah_run_wall_drift(
+            st.mesh,
+            old[i].position,
+            v,
+            duration,
+            left,
+            law,
+            budget,
+            allowance,
+        )
+        drift === nothing && return kinetic, i
+        phase = _tah_material_phase(st.mesh, drift.position)
+        # Compare the actual stored velocities independently of the event ledger.
+        if drift.velocity != opening && !iszero(mass) && !iszero(p.weight[i])
+            closing = map(Q, drift.velocity)
+            kinetic += mass * Q(p.weight[i]) * (sum(abs2, closing) - sum(abs2, v)) / 2
+        end
+        for d = 1:3
+            p.x[d][i] = phase.logical[d]
+            p.v[d][i] = drift.velocity[d]
+        end
+        phases[i] = phase
+        for contact in drift.events
+            push!(events, _tah_material_event(k, i, contact))
+        end
+    end
+    return kinetic, last(rows) + 1
+end
+
+function _tah_drift_population!(events, batch, workers)
+    n = length(batch.phases)
+    groups = min(n, workers)
+    groups <= 1 && return first(_tah_drift_rows!(events, batch, 1:n))
+    limit = batch.st.material.max_wall_contacts
+    share, spare = divrem(limit - length(events), groups)
+    width, extra = divrem(n, groups)
+    ranges = map(1:groups) do j
+        before = (j - 1) * width + min(j - 1, extra)
+        rows = (before+1):(before+width+(j <= extra))
+        reserved = share + (j <= spare)
+        (; rows, reserved, left = Ref(reserved), events = similar(events, 0))
+    end
+    progress = Vector{Tuple{_CompositeQ,Int}}(undef, groups)
+    failures = Vector{Union{Nothing,Exception}}(nothing, groups)
+    # Each range owns disjoint marker slots in the private endpoint and a private
+    # event vector. Thermal draws depend on the original slot, never the task.
+    Threads.@threads :dynamic for j in eachindex(ranges)
+        trial = ranges[j]
+        try
+            progress[j] = _tah_drift_rows!(trial.events, batch, trial.rows, trial.left)
+        catch err
+            failures[j] = err
+        end
+    end
+    # Fold in marker order after every worker has joined. An earlier range may
+    # have needed more than its share. In that case the global budget can run
+    # out before a later worker's error, even partway through a single flight.
+    kinetic = zero(_CompositeQ)
+    for j in eachindex(ranges)
+        r = ranges[j]
+        r.reserved - r.left[] <= limit - length(events) ||
+            throw(ArgumentError("annular wall contact budget exhausted"))
+        failure = failures[j]
+        failure === nothing || throw(failure)
+        subtotal, next = progress[j]
+        append!(events, r.events)
+        kinetic += subtotal
+        if next <= last(r.rows)
+            # The unfinished marker and its successors still have opening data.
+            kinetic += first(_tah_drift_rows!(events, batch, next:last(r.rows)))
+        end
+    end
+    return kinetic
+end
+
+function _tah_material_drift!(st, stage, h, step, workers = Threads.nthreads())
     Q = _exact_rational
     T = eltype(st.beta[1])
     old = st.material.history
@@ -697,37 +781,18 @@ function _tah_material_drift!(st, stage, h, step)
         _tah_material_has_heat(st) ? _TAHThermalMaterialWallEvent{T}[] : _TAHMaterialWallEvent{T}[]
     kinetic_change = zero(_CompositeQ)
     for (k, p) in enumerate(stage.species)
-        mass = Q(p.m)
-        for i in eachindex(p.weight)
-            opening = ntuple(d -> p.v[d][i], 3)
-            v = map(Q, opening)
-            left = st.material.max_wall_contacts - length(events)
-            law = _tah_material_flight(st, p, mass, k, i, step)
-            drift = _tah_run_wall_drift(
-                st.mesh,
-                old.phases[k][i].position,
-                v,
-                duration,
-                left,
-                law,
-                budget,
-            )
-            phase = _tah_material_phase(st.mesh, drift.position)
-            # Compare the actual stored velocities independently of the event
-            # ledger. Unchanged velocities contribute exactly zero.
-            if drift.velocity != opening && !iszero(mass) && !iszero(p.weight[i])
-                closing = map(Q, drift.velocity)
-                kinetic_change += mass * Q(p.weight[i]) * (sum(abs2, closing) - sum(abs2, v)) / 2
-            end
-            for d = 1:3
-                p.x[d][i] = phase.logical[d]
-                p.v[d][i] = drift.velocity[d]
-            end
-            phases[k][i] = phase
-            for contact in drift.events
-                push!(events, _tah_material_event(k, i, contact))
-            end
-        end
+        batch = (;
+            st,
+            p,
+            k,
+            step,
+            mass = Q(p.m),
+            old = old.phases[k],
+            phases = phases[k],
+            duration,
+            budget,
+        )
+        kinetic_change += _tah_drift_population!(events, batch, workers)
     end
     receipt = _tah_material_wall_ledger(st, events, h)
     wall = receipt.wall

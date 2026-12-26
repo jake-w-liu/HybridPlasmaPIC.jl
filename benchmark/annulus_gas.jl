@@ -1,8 +1,9 @@
 # Full steps of the 17,280-ion gas of case 44 with rotating thermal walls.
 #
-#   julia --threads=1 --heap-target-increment=1G --gc-sweep-always-full --project=. \
+#   julia --threads=auto --heap-target-increment=1G --gc-sweep-always-full --project=. \
 #       benchmark/annulus_gas.jl [baseline]
 #
+# Both child processes use the caller's thread count. Use --threads=1 for a serial control.
 # The first step includes compilation. The next two measure the same steps on both revisions.
 # A third warm step is profiled separately. The optional baseline checkout needs the same
 # dependencies via shared_environment.jl. Compare all saved values, including the wall receipts.
@@ -18,7 +19,8 @@ function measure(file)
     gas = _ANNULUS_GAS
     setup = @timed _annulus_gas_start(gas)
     st = setup.value
-    println((; gas.seed, markers = nparticles(only(st.owners)), setup = cost(setup)))
+    markers = nparticles(only(st.owners))
+    println((; gas.seed, markers, threads = Threads.nthreads(), setup = cost(setup)))
     flush(stdout)
     advance() = step!(st, st.owners, gas.step)
     for step = 1:3
@@ -57,7 +59,8 @@ function compare(projects)
             println((; revision, julia = VERSION, cpu = Sys.CPU_NAME))
             flush(stdout)
             file = joinpath(directory, string(length(files) + 1))
-            command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$project`
+            threads = Threads.nthreads()
+            command = `$(Base.julia_cmd()) --startup-file=no --threads=$threads --project=$project`
             options = `--heap-target-increment=1G --gc-sweep-always-full`
             run(`$command $options $(@__FILE__) --measure $file`)
             push!(files, file)
