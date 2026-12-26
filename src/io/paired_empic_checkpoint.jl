@@ -34,36 +34,6 @@ function _checkpoint_state(st::PairedEMPICStepper, species::AbstractVector)
     )
 end
 
-function _paired_empic_report_values(report)
-    return (
-        report.opening_time,
-        report.born,
-        report.carried_energy_change,
-        report.carried_momentum_change,
-    )
-end
-
-function _paired_empic_checkpoint_clock(st, inner, born, report)
-    opened = report.opening_time
-    isfinite(opened) && 0 <= opened <= inner.time && born == _paired_empic_due(st, inner.time) ||
-        throw(ArgumentError("paired EMPIC checkpoint clock or accepted birth count differs"))
-    if inner.step == 0
-        iszero(opened) && iszero(inner.time) && iszero(born) ||
-            throw(ArgumentError("paired EMPIC initial phase cannot contain births"))
-        return 0
-    end
-    fast = _require_resolved_dt("paired EMPIC checkpoint fast interval", inner.last_sub_dt)
-    _require_resolved_dt("paired EMPIC checkpoint macro interval", inner.last_dt)
-    opened < inner.time &&
-        (inner.step == 1 ? iszero(opened) : opened > 0) &&
-        isequal(fast, inner.last_dt / inner.n_sub) &&
-        isequal(
-            _validated_step_clock(opened, inner.step - 1, fast, inner.n_sub),
-            (inner.time, inner.step),
-        ) || throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
-    return _paired_empic_due(st, opened)
-end
-
 function _paired_empic_replay(st, data, populations, opened)
     inner = data.inner
     es, work = st.inner, st.work
@@ -80,24 +50,14 @@ function _paired_empic_replay(st, data, populations, opened)
             throw(ArgumentError("paired EMPIC initial checkpoint contains interval history"))
     end
 
-    reported = data.last_birth
-    count = data.born - opened
-    if !iszero(count)
-        _paired_empic_fill_births!(st, opened, data.born)
-    end
-    actual = _paired_empic_prime_births!(st, stage, inner.last_sub_dt, reported.opening_time, count)
-    isequal(_paired_empic_report_values(actual), _paired_empic_report_values(reported)) ||
-        throw(ArgumentError("paired EMPIC checkpoint birth transfer differs from replay"))
-    if !iszero(count)
-        for (ps, newborn) in zip(populations, st.new_rows)
-            tail = (nparticles(ps)-count+1):nparticles(ps)
-            for (saved, replay) in zip(_paired_empic_arrays(ps), _paired_empic_arrays(newborn))
-                all(i -> isequal(saved[tail[i]], replay[i]), eachindex(replay)) ||
-                    throw(ArgumentError("paired EMPIC checkpoint newborn differs from replay"))
-            end
-        end
-    end
-    return nothing
+    return _paired_empic_replay_births!(
+        st,
+        populations,
+        data.born,
+        opened,
+        data.last_birth,
+        inner.last_sub_dt,
+    )
 end
 
 function _validate_checkpoint_state(s, st::PairedEMPICStepper{D,T}) where {D,T}
@@ -127,9 +87,7 @@ function _validate_checkpoint_state(s, st::PairedEMPICStepper{D,T}) where {D,T}
     length(populations) == 2 ||
         throw(ArgumentError("paired EMPIC checkpoint requires two populations"))
     _paired_empic_inventory(st, populations, s.born)
-    opened = _paired_empic_checkpoint_clock(st, inner, s.born, s.last_birth)
-    s.last_birth.born == s.born - opened <= st.birth_limit ||
-        throw(ArgumentError("paired EMPIC checkpoint batch exceeds its birth limit"))
+    opened = _paired_empic_batch_start(st, inner, s.born, s.last_birth)
     # Check source aliases before using private replay buffers.
     fields = _empic_collection_checkpoint_arrays(es, inner.fields)
     for ps in populations, newborn in st.new_rows

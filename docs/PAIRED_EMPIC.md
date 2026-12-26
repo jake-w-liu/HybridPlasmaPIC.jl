@@ -61,6 +61,12 @@ the latest signed kinetic and momentum differences caused by converting the
 newborns to the carried phase. Those phase differences are separate from
 physical reservoir transfers.
 
+Before returning diagnostics or accepting another step, the solver reconstructs
+the latest batch in scratch storage from the accepted fields and source clock.
+It checks the count, positions, carried velocities and signed transfer. A
+changed receipt or newborn row cannot be reported or replaced by another step.
+Earlier batches have already moved and are outside this reconstruction.
+
 ## Restart and qualification
 
 Raw checkpoints and checksummed archives use paired EMPIC schema 1. Restore

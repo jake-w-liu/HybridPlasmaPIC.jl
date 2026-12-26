@@ -425,15 +425,85 @@ function _paired_empic_prime_births!(
             stage.c,
         )
         _require_finite_particle_velocities(ps, "paired EMPIC newborn priming")
-        weighted_mass = Q(ps.m) * Q(st.pair_weight)
-        for p in eachindex(ps.weight)
-            carried = ntuple(c -> Q(ps.v[c][p]), 3)
-            energy += weighted_mass * (sum(abs2, carried) - speed_squared) / 2
-            momentum =
-                map((total, a, b) -> total + weighted_mass * (a - b), momentum, carried, velocity)
-        end
+        # All rows enter at the same velocity. Subtract the full-time contribution
+        # after summing the stored dyadic products, with no per-marker fractions.
+        mass, weight = Q(ps.m), count * Q(st.pair_weight)
+        square = _weighted_speed_square_sum(ps.weight, ps.v)
+        linear = _weighted_velocity_sum(ps.weight, ps.v)
+        energy += mass * (square - weight * speed_squared) / 2
+        momentum = map((total, a, b) -> total + mass * (a - weight * b), momentum, linear, velocity)
     end
     return _PairedEMPICBirthReport(time, count, energy, momentum)
+end
+
+function _paired_empic_report_values(report)
+    return (
+        report.opening_time,
+        report.born,
+        report.carried_energy_change,
+        report.carried_momentum_change,
+    )
+end
+
+function _paired_empic_batch_start(st, inner, born, report)
+    opened = report.opening_time
+    isfinite(opened) && 0 <= opened <= inner.time && born == _paired_empic_due(st, inner.time) ||
+        throw(ArgumentError("paired EMPIC checkpoint clock or accepted birth count differs"))
+    if inner.step == 0
+        iszero(opened) && iszero(inner.time) && iszero(born) && iszero(report.born) ||
+            throw(ArgumentError("paired EMPIC initial phase cannot contain births"))
+        return 0
+    end
+    fast = _require_resolved_dt("paired EMPIC checkpoint fast interval", inner.last_sub_dt)
+    _require_resolved_dt("paired EMPIC checkpoint macro interval", inner.last_dt)
+    opened < inner.time &&
+        (inner.step == 1 ? iszero(opened) : opened > 0) &&
+        isequal(fast, inner.last_dt / inner.n_sub) &&
+        isequal(
+            _validated_step_clock(opened, inner.step - 1, fast, inner.n_sub),
+            (inner.time, inner.step),
+        ) || throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
+    start = _paired_empic_due(st, opened)
+    report.born == born - start <= st.birth_limit ||
+        throw(ArgumentError("paired EMPIC checkpoint batch exceeds its birth limit"))
+    return start
+end
+
+function _paired_empic_replay_births!(st, populations, born, opened, reported, fast)
+    stage = st.work.stage
+    count = born - opened
+    if !iszero(count)
+        _paired_empic_fill_births!(st, opened, born)
+    end
+    actual = _paired_empic_prime_births!(st, stage, fast, reported.opening_time, count)
+    isequal(_paired_empic_report_values(actual), _paired_empic_report_values(reported)) ||
+        throw(ArgumentError("paired EMPIC checkpoint birth transfer differs from replay"))
+    if !iszero(count)
+        for (ps, newborn) in zip(populations, st.new_rows)
+            tail = (nparticles(ps)-count+1):nparticles(ps)
+            for (saved, replay) in zip(_paired_empic_arrays(ps), _paired_empic_arrays(newborn))
+                all(i -> isequal(saved[tail[i]], replay[i]), eachindex(replay)) ||
+                    throw(ArgumentError("paired EMPIC checkpoint newborn differs from replay"))
+            end
+        end
+    end
+    return nothing
+end
+
+# The most recent batch is still at its birth positions. Use the accepted E and
+# B to check both rows and the transfer before observing or replacing the receipt.
+# The binding and field checks precede any writes to private replay storage.
+function _paired_empic_live_births!(st)
+    es, stage = st.inner, st.work.stage
+    time, step, last_dt, last_sub_dt = st.clock
+    inner = (; time, step, last_dt, last_sub_dt, n_sub = es.n_sub)
+    opened = _paired_empic_batch_start(st, inner, st.born, st.last_birth)
+    if st.born != opened
+        stage.c, stage.shape = es.c, es.shape
+        foreach(copyto!, stage.E, es.E)
+        foreach(copyto!, stage.B, es.B)
+    end
+    return _paired_empic_replay_births!(st, st.rows, st.born, opened, st.last_birth, last_sub_dt)
 end
 
 function _paired_empic_publish!(st, native, born, report)
@@ -462,6 +532,7 @@ function step!(st::PairedEMPICStepper{D,T}, species::AbstractVector, dt::Real) w
         st.initialized || throw(ArgumentError("initialize paired EMPIC before stepping"))
         es, work = st.inner, st.work
         _empic_collection_require_finite_fields(es)
+        _paired_empic_live_births!(st)
         context = "paired EMPIC step"
         full = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
         dt >= 0 && (iszero(dt) || !iszero(full)) ||
@@ -523,6 +594,8 @@ function electromagnetic_diagnostics(st::PairedEMPICStepper, species::AbstractVe
     try
         _paired_empic_binding(st, species)
         st.initialized || throw(ArgumentError("initialize paired EMPIC before diagnostics"))
+        _empic_collection_require_finite_fields(st.inner)
+        _paired_empic_live_births!(st)
         report = st.last_birth
         return merge(
             electromagnetic_diagnostics(st.inner, st.species),

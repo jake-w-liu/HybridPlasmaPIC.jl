@@ -144,6 +144,30 @@ end
     @test first_pair.inner.E == st.inner.E && first_pair.inner.B == st.inner.B
 end
 
+@testset "A live transfer must match the latest batch before observation or replacement" begin
+    h = 1 / 16
+    for operation in (electromagnetic_diagnostics, st -> step!(st, 0), st -> step!(st, h))
+        for (message, edit!) in (
+            "latest fast-clock transition differs" =>
+                st -> (st.last_birth = put(h / 4, :opening_time)(st.last_birth)),
+            "batch exceeds its birth limit" => st -> (st.last_birth = put(0, :born)(st.last_birth)),
+            "birth transfer differs from replay" =>
+                st -> (st.last_birth = put(raise, :carried_energy_change)(st.last_birth)),
+            "birth transfer differs from replay" =>
+                st -> (st.last_birth = put(raise, :carried_momentum_change, 2)(st.last_birth)),
+            "newborn differs from replay" => st -> (st.species[2].v[3][end] += 1),
+        )
+            st = step!(init!(paired()), h)
+            edit!(st)
+            snapshot() = contents(H._checkpoint_state(st, st.species))
+            before = snapshot()
+            @test_throws message operation(st)
+            @test !st.busy[]
+            @test isempty(differences(snapshot(), before))
+        end
+    end
+end
+
 @testset "Every operation locks the model and releases it" begin
     in_directory() do directory
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
