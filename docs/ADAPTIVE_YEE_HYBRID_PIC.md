@@ -258,6 +258,13 @@ and 2.03 × 10⁻⁵ in velocity.
 The totals exclude diagnostic readout. Neither stepping interval included
 compilation. These timings cover two dilute tracers with no interface crossing.
 
+In a [four-tracer crossing test](../benchmark/measurements/adaptive_crossings_2026_12_27/README.md),
+the orbits cross both the internal interface and the periodic seam. The
+observed orders range from 1.188 to 1.998 as the fraction of steps split
+into halves changes. The discrete rotations, residence and current
+checks agree at both crossing times. All eight raw and archive restores
+reproduce the next step in a fresh process.
+
 ## Electron number flux and work
 
 With path ion density, request `electron_flow=true` in
@@ -532,8 +539,11 @@ h Σ_f κ_axis(f) A_f / d_f ≤ V_i
 
 so the update is a convex combination that conserves energy exactly and
 keeps densities in range. The bound is checked at construction, regrid
-and restore, and a violation is rejected. This two-point flux has unqualified accuracy for
-transverse gradients across refinement interfaces.
+and restore, and a violation is rejected. The two-point flux can give a
+nonzero normal flux for a purely transverse temperature gradient at a
+refinement interface. The [refined slab test](../benchmark/measurements/adaptive_crossings_2026_12_27/README.md#transverse-heat)
+measures a flux density error of 1/3 at all three resolutions for a unit
+transverse slope and unit normal diffusivity.
 
 ### Fixed regional diffusivity
 
@@ -821,6 +831,6 @@ enabled. Add 256 to the number of any configuration with named ion species.
   `test/fields/adaptive_yee_hall_induction.jl` check one orbit and the field
   equations by themselves.
 
-The convergence of orbits crossing refinement interfaces and of adiabatic
-pressure on refined meshes remains open. Tensor or limited adiabatic conduction,
+Convergence with fully coupled fields at refinement crossings and with
+adiabatic pressure on refined meshes remains open. Tensor or limited adiabatic conduction,
 per-leaf field stepping and device backends remain open.
