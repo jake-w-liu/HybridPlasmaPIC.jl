@@ -99,6 +99,17 @@ function _sheared_divergence_receipt(st, beta::NTuple{3,Array{T,3}}) where {T}
     return ShearedHybridFieldReport{T}(values..., all(isfinite, values))
 end
 
+function _sh_pressure_gate(pe, Te)
+    # The block refresh tolerance cannot license an unphysical low-density cell.
+    admitted = iszero(Te) ? all(iszero, pe) : all(x -> isfinite(x) && x > 0, pe)
+    admitted || throw(
+        ArgumentError(
+            "sheared isothermal pressure must materialize without losing positive pressure",
+        ),
+    )
+    return nothing
+end
+
 function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}
     f, w, g = st.work.fields, st.work, st.g
     _shear_flux_to_physical!(f.B, beta, st.mesh)
@@ -108,11 +119,7 @@ function _sheared_complete_fields!(st, beta::NTuple{3,Array{T,3}}) where {T}
         throw(ArgumentError("sheared logical current is not finite"))
     _shear_flux_to_physical!(f.J, w.curl, st.mesh)
     electron_pressure!(f.pe, f.n, st.closure)
-    all(x -> isfinite(x) && (iszero(st.closure.Te) || x > 0), f.pe) || throw(
-        ArgumentError(
-            "sheared isothermal pressure must materialize without losing positive pressure",
-        ),
-    )
+    _sh_pressure_gate(f.pe, st.closure.Te)
     gradient!(w.gradient, f.pe, g)
     all(a -> all(isfinite, a), w.gradient) ||
         throw(ArgumentError("sheared pressure gradient is not finite"))

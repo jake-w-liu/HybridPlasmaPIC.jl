@@ -182,39 +182,34 @@ function _sh_acquire(st)
     st.busy = true
     return nothing
 end
-function _sh_report(report::ShearedHybridFieldReport{T}) where {T}
+function _sh_report(report::ShearedHybridFieldReport{T}, div_atol) where {T}
     values = (report.divergence, report.tolerance, report.source_norm)
     all(>=(0), values) &&
-        report.divergence <= report.tolerance &&
+        max(report.divergence, div_atol) <= report.tolerance &&
         report.range_resolved === all(isfinite, values) ||
         throw(ArgumentError("sheared accepted field receipt is malformed or not Faraday ready"))
     return nothing
 end
-function _sh_phase(time::T, step::Int, h::T, report) where {T}
-    isfinite(time) &&
-        time >= 0 &&
-        step >= 0 &&
-        isfinite(h) &&
-        h >= 0 &&
-        (step == 0 ? iszero(time) && iszero(h) : time > 0 && 0 < h <= time) ||
+function _sh_phase(time::T, step::Int, h::T, report, div_atol) where {T}
+    _step_clock_interval(time, step, h) ||
         throw(ArgumentError("sheared synchronous clock/completed interval disagree"))
     report isa ShearedHybridFieldReport{T} ||
         throw(ArgumentError("sheared synchronous phase requires its field receipt"))
-    _sh_report(report)
+    _sh_report(report, div_atol)
     return nothing
 end
 function _sh_boundary(st)
     st.initialized ||
         throw(ArgumentError("initialize the sheared hybrid before stepping or saving"))
-    _sh_phase(st.time, st.step, st.last_dt, st.last_report)
+    _sh_phase(st.time, st.step, st.last_dt, st.last_report, st.div_atol)
     all(a -> all(isfinite, a), (st.beta..., _sh_field_arrays(st.fields)...)) &&
         all(>(0), st.fields.n) &&
-        all(>(0), st.fields.ninv) &&
-        all(>=(0), st.fields.pe) || throw(
+        all(>(0), st.fields.ninv) || throw(
         ArgumentError(
             "sheared completed physical fields must be finite with positive actual density/reciprocal",
         ),
     )
+    _sh_pressure_gate(st.fields.pe, st.closure.Te)
     for p in st.owners, d = 1:3, x in p.x[d]
         0 <= x < st.g.L[d] || throw(
             ArgumentError(

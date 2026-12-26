@@ -253,8 +253,14 @@ end
             "configuration" => changed((; configuration = nothing)),
             "clock types" => changed((; step = 1.0)),
             "clock/completed interval" => changed((; time = 2.0, last_dt = 3.0)),
+            "clock/completed interval" => changed((; time = 1 / 4, step = 1, last_dt = 1 / 8)),
+            "clock/completed interval" =>
+                changed((; time = nextfloat(0.0), step = 2, last_dt = nextfloat(0.0))),
             "field receipt" => changed((; last_report = nothing)),
             "malformed" => changed((; last_report = ShearedHybridFieldReport(2.0, 1.0, 1.0, true))),
+            "malformed" => changed((; last_report = ShearedHybridFieldReport(0.0, 0.0, 0.0, true))),
+            "divergence receipt" =>
+                changed((; last_report = ShearedHybridFieldReport(0.0, 1.0, 1.0, true))),
             "population count" => changed((; species = [])),
             "keys/schema" => each_set((; extra = 1)),
             "ordinary population" => each_set((; q = 1)),
@@ -267,6 +273,38 @@ end
             "refresh gate" => state -> (state.fields.E[1][1] = 2; state),
         ],
     )
+end
+
+@testset "A relative block tolerance cannot erase positive pressure" begin
+    function warm()
+        mesh, ions = wave_mesh(), ParticleSet{3,Float64}(45)
+        load_sheared_uniform!(ions, mesh; number_density = 1)
+        # A dense peak makes a sign error at a quiet node fit the block tolerance.
+        ions.weight[1] *= 16
+        species = [ions]
+        st = ShearedPeriodicHybridPIC(
+            mesh,
+            species;
+            Te = 1 / 2,
+            refresh_rtol = 1 / 2,
+            div_atol = 1,
+        )
+        return init!(st, species), species
+    end
+    erase(factor) = state -> begin
+        pe = state.fields.pe
+        @test 0 < 2 * minimum(pe) < maximum(pe) / 2
+        pe[argmin(pe)] *= factor
+        state
+    end
+    check_restart(
+        warm,
+        (st, species) -> step!(st, species, 1 / 256);
+        refused = ["positive pressure" => erase(0), "positive pressure" => erase(-1)],
+    )
+    st, species = warm()
+    erase(0)(st)
+    @test_throws "positive pressure" step!(st, species, 0)
 end
 
 @testset "Rejected steps change nothing, and invalid input is reported" begin

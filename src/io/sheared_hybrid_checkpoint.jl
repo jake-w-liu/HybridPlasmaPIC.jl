@@ -101,7 +101,7 @@ function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) 
         throw(ArgumentError("sheared checkpoint map/closure/fixed configuration differs"))
     s.time isa T && s.step isa Int && s.last_dt isa T ||
         throw(ArgumentError("sheared checkpoint clock types differ"))
-    _sh_phase(s.time, s.step, s.last_dt, s.last_report)
+    _sh_phase(s.time, s.step, s.last_dt, s.last_report, st.div_atol)
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("sheared checkpoint ordered population count differs"))
     populations = [_sh_checkpoint_population(p, st, k) for (k, p) in enumerate(s.species)]
@@ -115,8 +115,11 @@ function _sh_checkpoint_data(@nospecialize(s), st::ShearedPeriodicHybridPIC{T}) 
             "sheared saved fields must be finite matching arrays with positive density/reciprocal",
         ),
     )
+    _sh_pressure_gate(s.fields.pe, st.closure.Te)
     _sh_copy!(st.work.endpoint, populations, s.beta)
-    _sh_prepare!(st, st.work.endpoint)
+    report = _sh_prepare!(st, st.work.endpoint)
+    isequal(s.last_report, report) ||
+        throw(ArgumentError("sheared divergence receipt differs from the saved magnetic flux"))
     isequal(s.fields.n, st.work.fields.n) && isequal(s.fields.Ji, st.work.fields.Ji) ||
         throw(ArgumentError("saved shear density/current differ from their complete populations"))
     for name in keys(st.fields)

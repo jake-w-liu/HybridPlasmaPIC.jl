@@ -130,9 +130,15 @@ use a different method; their conservation results do not transfer here.
 Checkpoints use schema 2 of the `:sheared_periodic_hybrid` family. They store
 the metric cache, fixed policies, all ion leaves and provenance, `beta`, every
 public field, clock and last report. Configuration and inventory must match the
-destination. Restore re-deposits density and current, checks the other fields
-against a refresh and `beta` against the divergence and underflow gates,
-then restores fields verbatim (no `init!` or projection). A failed restore
+destination. The first step must end at its own duration. Later clocks
+must admit an earlier representable time that advances to the saved one.
+Restore re-deposits density and current and checks the other fields
+against a refresh. Each pressure must be positive for positive `Te` and zero
+for zero `Te`, even in a cell far below the peak of the block. The divergence
+receipt must match a fresh calculation from `beta`, including the tolerance
+and source norm. A different FFT environment that changes this receipt
+will fail this check. Restore then copies the saved fields verbatim.
+A failed restore
 leaves the destination unchanged.
 
 `load_archive!` verifies the run container checksum and then applies the same
