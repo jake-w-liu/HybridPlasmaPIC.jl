@@ -238,7 +238,7 @@ function _interval_rows(name, setting)
     return (; rows, sweeps = [], intervals)
 end
 
-# Compare every stored bit, including signed zeros. Both processes run on the same host.
+# Inspect the published arrays independently of the writer, including signed zeros.
 function _state_bits(st, species)
     fields = _coupled_fields(st)
     buffer = IOBuffer()
@@ -250,7 +250,20 @@ function _state_bits(st, species)
         write(buffer, size(values)...)
         write(buffer, values)
     end
+    currents = hasproperty(fields, :Jx) ? (fields.Jx, fields.Jy) : fields.J
+    for values in (currents..., fields.rho_n, fields.rho_np1)
+        write(buffer, size(values)...)
+        write(buffer, values)
+    end
     return take!(buffer)
+end
+
+# The raw checkpoint also covers the exact clocks, controller proposals, owners,
+# work and replay witnesses. Both processes use the same Julia and package builds.
+function _record_continuation(path, st, species)
+    write(path * ".arrays", _state_bits(st, species))
+    save_checkpoint(path * ".state", st, species)
+    return path
 end
 
 # Each restore writes a separate file. A missing continuation fails the read in the parent.
@@ -260,7 +273,7 @@ function _continue_saved(name, directory, duration)
         path = joinpath(directory, kind)
         kind == "raw" ? load_checkpoint!(st, species, path) : load_archive!(st, species, path)
         step_empic!(st, species, duration)
-        write(path * ".continued", _state_bits(st, species))
+        _record_continuation(path * ".continued", st, species)
     end
 end
 
@@ -274,7 +287,7 @@ function _process_rows(names, (; duration))
             save_checkpoint(joinpath(folder, "raw"), st, species)
             archive_run(joinpath(folder, "archive"), st, species; rng_seed = 1)
             step_empic!(st, species, duration)
-            _state_bits(st, species)
+            _record_continuation(joinpath(folder, "expected"), st, species)
         end
         script = """
             include($(repr(@__FILE__)))
@@ -288,7 +301,8 @@ function _process_rows(names, (; duration))
         run(command)
         rows = map(names, expected) do name, wanted
             failures = count(("raw", "archive")) do kind
-                read(joinpath(directory, string(name), kind * ".continued")) != wanted
+                actual = joinpath(directory, string(name), kind * ".continued")
+                any(ext -> read(actual * ext) != read(wanted * ext), (".arrays", ".state"))
             end
             _limit_row("$(name)_new_process", failures, 0, 0.0)
         end

@@ -64,8 +64,17 @@ The limits were fixed before the first run.
 | Effectivity from `empic_error_effectivity` against the true one, in intervals without a crossing | 1% for Euler, 5% for Heun |
 | Bits after continuing from a checkpoint and from an archive in a new process | equal |
 
-The error at the end is the root mean square over all positions, velocities and fields. The error of an
-interval is the largest one of any component, as in the error control.
+Compute a mean squared error separately for position, velocity, electric
+field and magnetic field. The endpoint error is the square root of the sum
+of these four means. The interval error is the largest error of any
+component, as in the error control.
+
+One fresh Julia process restores each file into a separate model and
+advances it one step. Compare both continuations with the uninterrupted
+parent run. The original check covered the published clocks, particles
+and electric and magnetic fields. The extended check also compares the
+current, both charge densities and the bytes of the next raw checkpoint
+on the same host and Julia build.
 
 ## Results
 
@@ -129,8 +138,8 @@ apply to `:projected_euler_heun_v1`.
 The [NGP run at `d7a7b8fe`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51889633321/job/160446721390)
 passed all four checks with `event_growth = :recover_horizon_v1`. The
 step order was 1.891, the tolerance order was 0.873 and the reference
-discrepancy was 7.14 × 10⁻⁹. Both fresh processes reproduced the saved
-continuation exactly. This run retained the original Maxwell correction.
+discrepancy was 7.14 × 10⁻⁹. Both restorations passed the original
+continuation check. This run retained the original Maxwell correction.
 The workflow's separate tools job failed a Case 32 history check.
 After the history test included the CSV header and all 65 samples, the
 [tools job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893414926/job/160439902453)

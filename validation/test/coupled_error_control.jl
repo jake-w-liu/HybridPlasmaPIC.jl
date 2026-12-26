@@ -81,6 +81,15 @@ end
     field[i] = -0.0
     @test _state_bits(st, species) != original
     field[i] = 0.0
+    for values in (st.J..., st.rho_n, st.rho_np1)
+        saved = values[1]
+        values[1] = nextfloat(saved)
+        @test _state_bits(st, species) != original
+        values[1] = saved
+    end
+    @test _state_bits(st, species) == original
+    # Each of the four blocks contributes its own mean squared error.
+    @test _root_mean_square((ones(1), ones(2), ones(3), ones(4))) == 2
     last(species).v[2][end] = nextfloat(last(species).v[2][end])
     @test _state_bits(st, species) != original
 end
