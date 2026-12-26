@@ -46,27 +46,26 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
     mkpath(artifact_dir)
     cp(reference.provenance, joinpath(artifact_dir, "$(id)_provenance.toml"); force = true)
 
-    # The directories of the external runs carry their cells and seeds.
-    external = Dict{Int,Vector{Any}}()
-    for path in (reference.output, reference.companions...)
-        cells, seed = parse.(Int, match(r"nx(\d+)_seed(\d+)$", dirname(path)).captures)
-        history = _read_vpic_shock_history(path, cells)
-        run = _shock_run(filter(s -> round(Int, s.time) in _SHOCK_PROFILE_TIMES, history))
-        push!(get!(external, cells, []), run)
-        println("hybridvpic cells=$cells seed=$seed ", _shock_scalars(run))
-    end
-    resolutions = sort!(collect(keys(external)))
+    (; files, resolutions, seeds) = _shock_plan((reference.output, reference.companions...))
     ensembles = Pair{Tuple{String,Int},Any}[]
-    for cells in resolutions
-        runs = map(eachindex(external[cells])) do seed
-            run = _shock_run(_local_shock_history(cells, seed))
-            println("local cells=$cells seed=$seed ", _shock_scalars(run))
+    for code in ("hybridvpic", "local"), cells in resolutions
+        runs = map(seeds) do seed
+            history = if code == "hybridvpic"
+                snapshots = _read_vpic_shock_history(files[cells, seed], cells)
+                filter(s -> round(Int, s.time) in _SHOCK_PROFILE_TIMES, snapshots)
+            else
+                _local_shock_history(cells, seed)
+            end
+            run = _shock_run(history; keep_series = true)
+            _write_shock_series(artifact_dir, id, code, cells, seed, run)
+            println("$code cells=$cells seed=$seed ", _shock_scalars(run))
             run
         end
-        push!(ensembles, ("local", cells) => _shock_ensemble(runs))
-        push!(ensembles, ("hybridvpic", cells) => _shock_ensemble(external[cells]))
+        temporal_rms = _shock_profile_summary([run.temporal_rms for run in runs])
+        push!(ensembles, (code, cells) => (; _shock_ensemble(runs)..., temporal_rms))
     end
     _write_shock_ensembles(artifact_dir, id, ensembles)
+    _write_shock_rms(artifact_dir, id, ensembles)
 
     of = Dict(ensembles)
     coarse, fine = first(resolutions), last(resolutions)
@@ -81,15 +80,21 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
         measured, η = e.resistivity.mean, _SHOCK.η
         push!(rows, ("$(code)_resistivity", measured, η, "absolute", abs(measured - η), 0.15))
     end
-    for (name, limit) in pairs(_SHOCK_LIMITS)
-        observable = String(name)
+    for observable in _SHOCK_PROFILE_COLUMNS
+        name = Symbol(observable)
+        scale = get(_SHOCK_CONTROL_SCALES, name, name)
+        relative_to, limit = String(scale), _SHOCK_LIMITS[scale]
         for (label, a, b) in (
             ("between_codes", ours, theirs),
             ("local_convergence", of["local", coarse], ours),
             ("hybridvpic_convergence", of["hybridvpic", coarse], theirs),
         )
-            difference = _shock_difference(observable, a, b)
+            difference = _shock_difference(observable, a, b; relative_to)
             push!(rows, ("$(observable)_$label", difference, 0.0, "relative", difference, limit))
+            # Apply the same absolute profile budget to fluctuations about each seed's mean.
+            spread = _shock_difference(observable, a, b; statistic = :temporal_rms, relative_to)
+            metric = "$(observable)_temporal_rms_$label"
+            push!(rows, (metric, spread, 0.0, "relative", spread, limit))
         end
     end
     # The kinetic shock compresses less than the fluid one at the same Mach number.
@@ -110,7 +115,7 @@ function case_28_hybridvpic_perp_shock(artifact_dir::AbstractString)
     )
     return finish(
         rows,
-        "Same equations in both codes. Means over the times 12 to 20 and four seeds.",
+        "Shock-frame means and temporal fluctuations from times 12 to 20 on four seeds.",
     )
 end
 

@@ -96,6 +96,7 @@ function _leroy_quantities(sh, ps, V1, B2, foot)
     end
     near = findall(<=(4), abs.(x .- x[ramp]))
     peak = near[argmax(potential[near])]
+    0 < foot <= last(x) - x[peak] || error("Incomplete upstream interval for reflected flux")
     back = sum(eachindex(ps.weight)) do p
         ahead = x[peak] < ps.x[1][p] <= x[peak] + foot
         ahead ? ps.weight[p] * max(ps.v[1][p], 0.0) : 0.0
@@ -107,18 +108,44 @@ _leroy_mean(v) = sum(v) / length(v)
 _leroy_deviation(v) = sqrt(sum(abs2, v .- _leroy_mean(v)) / (length(v) - 1))
 
 # Mean over time and seeds, its standard error from the seeds, and the mean rms in time.
-function _leroy_average(; seeds = 1:8, options...)
-    # The seeds are independent runs and take one thread each.
-    histories = fetch.([Threads.@spawn _leroy_history(; seed, options...) for seed in seeds])
+function _leroy_average(histories)
+    length(histories) >= 2 || error("A standard error requires at least two seeds")
+    for history in histories
+        length(history) == length(_LEROY_SAMPLES) || error("Incomplete Leroy history")
+        all(row -> all(isfinite, row), history) || error("Nonfinite Leroy history")
+    end
     return ntuple(3) do k
         means = [_leroy_mean(getindex.(h, k)) for h in histories]
-        spread = [_leroy_deviation(getindex.(h, k)) for h in histories]
+        # RMS of the sampled interval. Only the estimate across independent seeds uses N - 1.
+        spread = map(histories, means) do history, mean
+            sqrt(sum(row -> abs2(row[k] - mean), history) / length(history))
+        end
         error = _leroy_deviation(means) / sqrt(length(means))
         (; value = _leroy_mean(means), error, rms = _leroy_mean(spread))
     end
 end
 
 const _LEROY_NAMES = ("overshoot", "potential", "reflected_fraction")
+
+function _write_leroy_histories(artifact_dir, run, histories)
+    _write_csv(
+        joinpath(artifact_dir, "25_leroy1982_$(run)_histories.csv"),
+        ("seed", "time_Omega_ci", _LEROY_NAMES...),
+        (
+            (seed, t / 10, values...) for (seed, history) in enumerate(histories) for
+            (t, values) in zip(_LEROY_SAMPLES, history)
+        ),
+    )
+    if run == "table1"
+        # Keep the original Figure 7 file, now from the exact run that entered the checks.
+        _write_csv(
+            joinpath(artifact_dir, "25_leroy1982_time_histories.csv"),
+            ("time_Omega_ci", _LEROY_NAMES...),
+            ((t / 10, values...) for (t, values) in zip(_LEROY_SAMPLES, first(histories))),
+        )
+    end
+    return nothing
+end
 
 # Published values. The limits of Table 1 are its own rms deviations. Table 2 gives no deviation, so
 # its limits are those of Table 1 plus half of the last printed digit.
@@ -141,7 +168,14 @@ const _LEROY_READING = 0.005
 
 function _leroy_published_rows(artifact_dir)
     rows, record = Any[], Any[]
-    function note(run, average)
+    function note(run; options...)
+        # Each of the eight seeds owns its history. Join all workers even on failure.
+        histories = Vector{Vector{NTuple{3,Float64}}}(undef, 8)
+        Threads.@threads for seed in eachindex(histories)
+            histories[seed] = _leroy_history(; seed, options...)
+        end
+        average = _leroy_average(histories)
+        _write_leroy_histories(artifact_dir, run, histories)
         for (name, q) in zip(_LEROY_NAMES, average)
             push!(record, (run, name, q.value, q.error, q.rms))
             println(rpad(run, 24), rpad(name, 20), q)
@@ -159,20 +193,19 @@ function _leroy_published_rows(artifact_dir)
     gate(name, value, published, limit) =
         push!(rows, (name, value, published, "absolute", abs(value - published), limit))
 
-    main = note("table1", _leroy_average(; MA = 6.0, eta_table = 1.2e-4))
+    main = note("table1"; MA = 6.0, eta_table = 1.2e-4)
     for (name, q, published, limit) in zip(_LEROY_NAMES, main, _LEROY_TABLE1...)
         gate("table1_$name", q.value, published, limit)
     end
     for (eta_table, published) in _LEROY_TABLE2
-        average = note("table2_eta_$eta_table", _leroy_average(; MA = 6.0, eta_table))
+        average = note("table2_eta_$eta_table"; MA = 6.0, eta_table)
         for (name, q, value, limit) in zip(_LEROY_NAMES, average, published, _LEROY_TABLE2_LIMITS)
             gate("table2_eta_$(eta_table)_$name", q.value, value, limit)
         end
     end
     # The resistivity grows with the Mach number, so that the resistive length stays the same.
     for (MA, reflected, potential) in _LEROY_MACH
-        average = _leroy_average(; MA = Float64(MA), eta_table = 1e-4 * MA / 6)
-        note("table4_MA_$MA", average)
+        average = note("table4_MA_$MA"; MA = Float64(MA), eta_table = 1e-4 * MA / 6)
         for (k, (published, deviation)) in ((3, reflected), (2, potential))
             name = "table4_MA_$(MA)_$(_LEROY_NAMES[k])"
             gate(name, average[k].value, published, deviation + _LEROY_READING)
@@ -184,7 +217,7 @@ function _leroy_published_rows(artifact_dir)
         "_half_cell" => (; dx = 0.075, particles = 40_000),
     )
         run = "table2_eta_$_LEROY_UNRESOLVED$name"
-        note(run, _leroy_average(; MA = 6.0, eta_table = _LEROY_UNRESOLVED, change...))
+        note(run; MA = 6.0, eta_table = _LEROY_UNRESOLVED, change...)
     end
     # What the numerical choices change in the run of Table 1.
     for (name, change) in (
@@ -197,13 +230,7 @@ function _leroy_published_rows(artifact_dir)
         "foot_0.5" => (; foot = 0.5),
         "foot_2" => (; foot = 2.0),
     )
-        note(name, _leroy_average(; MA = 6.0, eta_table = 1.2e-4, change...))
+        note(name; MA = 6.0, eta_table = 1.2e-4, change...)
     end
-    history = _leroy_history(; MA = 6.0, eta_table = 1.2e-4, seed = 1)
-    _write_csv(
-        joinpath(artifact_dir, "25_leroy1982_time_histories.csv"),
-        ("time_Omega_ci", _LEROY_NAMES...),
-        ((t / 10, values...) for (t, values) in zip(_LEROY_SAMPLES, history)),
-    )
     return rows
 end

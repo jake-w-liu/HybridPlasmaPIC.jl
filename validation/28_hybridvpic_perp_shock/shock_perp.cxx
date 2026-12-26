@@ -225,7 +225,7 @@ begin_initialization {
                          topology_x, topology_y, topology_z); // Topology
 
   grid->te = Te;
-  grid->den = 1.0;
+  grid->den = n0;
   grid->eta = eta;
   grid->hypereta = hypereta;
   grid->gamma = gamma;
@@ -891,13 +891,18 @@ begin_particle_injection {
 	  for ( int n=1; n<=nsp; n++ ) { 
 	    for ( int k=1;k<=nz; k++ ) {
 	      for ( int j=1;j<=ny; j++ ) { 
+		// The injector uses one-based species labels. The pinned npright
+		// macro translates them into the zero-based C++ array.
+		const double density = npright(n);
+		if (!(density > 0 && density == grid->den))
+		  ERROR(("Inlet density differs from the initial plasma."));
 		bright(n,k,j) = 0;
-		nright(n,k,j) = global->npright[n]/nfac;
+		nright(n,k,j) = density/nfac;
 		uright(1,n,k,j) = -global->ur;
 		uright(2,n,k,j) = 0;
 		uright(3,n,k,j) = 0;
 		pright(1,2,n,k,j)=pright(2,1,n,k,j)=pright(1,3,n,k,j)=pright(3,1,n,k,j)=pright(2,3,n,k,j)=pright(3,2,n,k,j)=0;
-		pright(1,1,n,k,j) = global->npright[n]*vth(n)*vth(n)/(2.0*nfac);
+		pright(1,1,n,k,j) = density*vth(n)*vth(n)/(2.0*nfac);
 		pright(2,2,n,k,j) = pright(1,1,n,k,j);
 		pright(3,3,n,k,j) = pright(1,1,n,k,j);
 	      }      

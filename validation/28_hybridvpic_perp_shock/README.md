@@ -3,7 +3,9 @@
 Plasma streams against a wall at four Alfvén speeds, across the magnetic field. The shock that
 runs back from the wall is computed with [`PerpShock`](../../src/initial_conditions/reflecting_wall_shock.jl)
 and with [Hybrid-VPIC](https://github.com/lanl/vpic-kokkos), an independent hybrid code with
-kinetic ions and fluid electrons. Both codes solve the same equations with the same data.
+kinetic ions and fluid electrons. Both use the bulk equations and inflow parameters below.
+Their field boundary treatments differ. The deck uses conducting faces and nudges the
+last two cells toward the upstream field. The local model uses a penalty on the inflow node.
 
 | Quantity | Value in both codes |
 | --- | --- |
@@ -30,7 +32,7 @@ the middle between its peak and the inflow, and fits a constant speed. It then a
 profiles in the frame of the front from -12 to 12 over these times and over four seeds. In a
 steady front `u_x B_z - η ∂_x B_z` is constant, and the fit of its two parts gives the resistivity.
 
-The limits were fixed before the first run. The differences of profiles are root mean squares over
+The original limits were fixed before the first run. The differences of profiles are root mean squares over
 the window, relative to the change across the front, or to the largest value for `u_y`.
 
 | Quantity | Limit |
@@ -43,9 +45,25 @@ the window, relative to the change across the front, or to the largest value for
 The limits of the profiles apply between the codes on the fine grid, and between the coarse and
 the fine grid of each code. The compression must also stay below that of the fluid shock.
 
+The extended comparison checks all 14 profiles. The remaining components have no prescribed
+jump. A difference in `B_x` or `B_y` may reach 5% of the change in `B_z`, and a difference in
+`u_z` may reach 5% of the change in `u_x`. The off-diagonal ion stresses use 10% of the
+change in `P_xx`. Each scale comes from the reference mean profile.
+
+A second set of checks asks whether the two codes produce similar fluctuations. For each
+seed and distance we take the RMS deviation of the nine aligned samples from their own mean,
+then average those RMS values over seeds. We compare the resulting profiles with the same
+scales and limits used for the means. The standard errors for both statistics use the four
+independent seeds. Samples along one trajectory can be correlated.
+
 ## Results
 
-[All 30 checks pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51310439751) with 800 and 1600 cells and the time step 0.005. On the fine
+The [earlier 30 checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51310439751)
+with 800 and 1600 cells and the time step 0.005. That deck read the inlet density at index
+one of a one-element C++ array. The corrected deck uses the [pinned injector's species
+index conversion](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/examples/shock/injection.cxx#L221-L230)
+and checks the inlet density against the initial state. The effect on these historical
+values and the results of the extended checks require a fresh external run. On the earlier fine
 grid the two codes differ as follows.
 
 | Quantity | Difference |
@@ -75,7 +93,9 @@ uses half of it. The resistive length `η/V` is about a quarter of an ion inerti
 The runner writes the checks to `28_hybridvpic_perp_shock.csv`, the means of all profiles and
 their standard errors to `28_hybridvpic_perp_shock_profiles.csv`, the scalars to
 `28_hybridvpic_perp_shock_scalars.csv` and the record of the external build to
-`28_hybridvpic_perp_shock_provenance.toml`.
+`28_hybridvpic_perp_shock_provenance.toml`. The files ending in `_temporal_rms.csv` and
+`_<code>_nx<cells>_seed<seed>.csv` retain the fluctuation profiles and the aligned samples
+with their times, front positions and fitted speeds.
 
 ## Running
 

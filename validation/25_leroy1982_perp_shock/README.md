@@ -24,6 +24,13 @@ The paper gives the resistivity as `η/4π` in `1/ω_pi`. Three quantities are c
 definitions of Figure 7: the largest field over the field behind the shock, the largest potential
 over `m_i V₁²/2e`, and the reflected fraction α. The last one is the flux of the ions that run
 against the inflow, averaged over the first `d_i` ahead of the largest potential, over `n₁ V₁`.
+The measurement uses the velocity carried by each ion after the drift. The full averaging
+interval must fit inside the upstream region.
+
+For each seed the time RMS uses the mean squared deviation of all 77 samples from that
+seed's mean. The reported RMS averages those eight results. The standard error uses
+the sample deviation of the eight seed means divided by `√8`. Earlier runs used a sample
+deviation for the time RMS as well. The published-value checks compare means.
 
 ## Limits
 
@@ -76,7 +83,8 @@ agree with the jump conditions within 8%, and within 3% at 6, and α must rise w
 | --- | --- |
 | `25_leroy1982_perp_shock.csv` | all checks |
 | `25_leroy1982_averages.csv` | mean, standard error and rms in time of every run |
-| `25_leroy1982_time_histories.csv` | the histories of Figure 7 |
+| `25_leroy1982_<run>_histories.csv` | all eight time histories for each completed setting |
+| `25_leroy1982_time_histories.csv` | the Figure 7 quantities from the first seed of Table 1 |
 
 The case is not in the quick set:
 

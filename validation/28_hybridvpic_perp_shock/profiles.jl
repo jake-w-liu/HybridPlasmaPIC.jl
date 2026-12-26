@@ -43,11 +43,37 @@ const _SHOCK_LIMITS = (
     Pyy = 0.10,
     Pzz = 0.10,
 )
+# In the perpendicular geometry these components have no prescribed jump of their own.
+# Use the resolved jump of the same field or moment, in the same units, also for its tolerance.
+const _SHOCK_CONTROL_SCALES =
+    (Bx = :Bz, By = :Bz, uz = :ux_shock, Pxy = :Pxx, Pyz = :Pxx, Pzx = :Pxx)
 
 struct _ShockProfileSnapshot
     time::Float64
     x::Vector{Float64}
     raw::Matrix{Float64}
+end
+
+# The provenance receipt verifies the files. Also bind each seed to one run on each mesh.
+function _shock_plan(paths)
+    files = Dict{Tuple{Int,Int},String}()
+    for path in paths
+        folder = basename(dirname(path))
+        found = match(r"^nx(\d+)_seed(\d+)$", folder)
+        isnothing(found) && error("Invalid Hybrid-VPIC run directory $folder")
+        cells, seed = parse.(Int, found.captures)
+        haskey(files, (cells, seed)) && error("Duplicate Hybrid-VPIC run $folder")
+        files[cells, seed] = path
+    end
+    slots = collect(keys(files))
+    resolutions = sort!(unique(first.(slots)))
+    seeds = sort!(unique(last.(slots)))
+    length(resolutions) == 2 || error("Case 28 needs two meshes")
+    coarse, fine = resolutions
+    0 < coarse && fine == 2coarse || error("Case 28 needs a twofold mesh refinement")
+    length(seeds) == 4 && length(files) == length(seeds) * length(resolutions) ||
+        error("Case 28 needs the same four seeds on both meshes")
+    return (; files, resolutions, seeds)
 end
 
 function _read_vpic_shock_history(path, nx)
@@ -237,16 +263,19 @@ end
 
 # Time means of one run: the profiles in the frame of the front, its speed, the compression of
 # the field behind it, the overshoot of the mean profile and the resistivity at the front.
-function _shock_run(history)
+function _shock_run(history; keep_series = false)
     frame = _shock_profile_frame(history)
     length(frame.t) == length(_SHOCK_PROFILE_TIMES) &&
         all(isapprox.(frame.t, _SHOCK_PROFILE_TIMES; rtol = eps(Float32))) ||
         error("Unexpected sample times $(frame.t)")
     profile = zeros(_SHOCK_PROFILE_LENGTH, length(_SHOCK_WINDOW))
+    series = keep_series ? zeros(size(profile)..., length(history)) : nothing
     behind = 0.0
-    for (snapshot, front) in zip(history, frame.x)
+    for (j, (snapshot, front)) in enumerate(zip(history, frame.x))
         for (i, distance) in enumerate(_SHOCK_WINDOW)
-            profile[:, i] .+= _shock_frame_values(snapshot, front + distance, frame.speed)
+            values = _shock_frame_values(snapshot, front + distance, frame.speed)
+            profile[:, i] .+= values
+            keep_series && (series[:, i, j] .= values)
         end
         # Away from the wall and from the overshoot.
         plateau = findall(x -> 5 < x < front - 8, snapshot.x)
@@ -256,7 +285,15 @@ function _shock_run(history)
     behind /= length(history)
     overshoot = maximum(@view profile[4, :]) / behind
     resistivity = _shock_resistivity(history, frame)
-    return (; profile, frame.speed, compression = behind, overshoot, resistivity, frame.front_rms)
+    run = (; profile, frame.speed, compression = behind, overshoot, resistivity, frame.front_rms)
+    keep_series || return run
+    # Each seed has its own mean at each distance. The nine samples share a trajectory.
+    variance = zero(profile)
+    for sample in eachslice(series; dims = 3)
+        @. variance += (sample - profile)^2
+    end
+    temporal_rms = sqrt.(variance ./ length(history))
+    return (; run..., series, frame, temporal_rms)
 end
 
 const _SHOCK_SCALARS = (:speed, :compression, :overshoot, :resistivity)
@@ -264,28 +301,59 @@ _shock_mean(v) = sum(v) / length(v)
 _shock_error(v) = sqrt(sum(abs2, v .- _shock_mean(v)) / (length(v) * (length(v) - 1)))
 
 # Means over the seeds and their standard errors.
+function _shock_profile_summary(profiles)
+    mean = _shock_mean(profiles)
+    n = length(profiles)
+    error = sqrt.(sum(x -> abs2.(x .- mean), profiles) ./ (n * (n - 1)))
+    return (; mean, error)
+end
+
 function _shock_ensemble(runs)
     quantity(name) = [getfield(run, name) for run in runs]
     scalars = map(_SHOCK_SCALARS) do name
         v = quantity(name)
         name => (mean = _shock_mean(v), error = _shock_error(v))
     end
-    profiles = quantity(:profile)
-    mean = _shock_mean(profiles)
-    error = sqrt.(sum(x -> abs2.(x .- mean), profiles) ./ (length(runs) * (length(runs) - 1)))
-    return (; scalars..., profile = (; mean, error))
+    return (; scalars..., profile = _shock_profile_summary(quantity(:profile)))
 end
 
 # Root mean square difference of two profiles over the window, relative to the change of the
 # reference across the front, or to its largest value if the quantity vanishes on both sides.
-function _shock_difference(name, a, b)
+function _shock_difference(name, a, b; statistic = :profile, relative_to = name)
     k = findfirst(==(name), _SHOCK_PROFILE_COLUMNS)
-    reference = @view b.profile.mean[k, :]
+    index = findfirst(==(relative_to), _SHOCK_PROFILE_COLUMNS)
+    reference = @view b.profile.mean[index, :]
     ends = count(<=(-10), _SHOCK_WINDOW)
     change = abs(_shock_mean(reference[1:ends]) - _shock_mean(reference[end-ends+1:end]))
-    scale = name in ("uy", "uz", "Pxy", "Pyz", "Pzx") ? maximum(abs, reference) : change
-    difference = @view(a.profile.mean[k, :]) .- reference
+    scale = relative_to in ("uy", "uz", "Pxy", "Pyz", "Pzx") ? maximum(abs, reference) : change
+    left, right = getproperty(a, statistic).mean, getproperty(b, statistic).mean
+    difference = @view(left[k, :]) .- @view(right[k, :])
     return sqrt(sum(abs2, difference) / length(difference)) / scale
+end
+
+function _write_shock_series(artifact_dir, id, code, cells, seed, run)
+    rows = (
+        (t, run.frame.x[j], run.speed, x, run.series[:, i, j]...) for
+        (j, t) in enumerate(run.frame.t) for (i, x) in enumerate(_SHOCK_WINDOW)
+    )
+    return _write_csv(
+        joinpath(artifact_dir, "$(id)_$(code)_nx$(cells)_seed$seed.csv"),
+        ("time_Omega_ci", "front_di", "speed", "x_from_front_di", _SHOCK_PROFILE_COLUMNS...),
+        rows,
+    )
+end
+
+function _write_shock_rms(artifact_dir, id, ensembles)
+    rows = (
+        (code, cells, name, x, e.temporal_rms.mean[k, i], e.temporal_rms.error[k, i]) for
+        ((code, cells), e) in ensembles for (k, name) in enumerate(_SHOCK_PROFILE_COLUMNS) for
+        (i, x) in enumerate(_SHOCK_WINDOW)
+    )
+    return _write_csv(
+        joinpath(artifact_dir, "$(id)_temporal_rms.csv"),
+        ("code", "cells", "observable", "x_from_front_di", "mean_rms", "standard_error"),
+        rows,
+    )
 end
 
 function _write_shock_ensembles(artifact_dir, id, ensembles)
