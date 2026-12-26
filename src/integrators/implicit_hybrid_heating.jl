@@ -183,6 +183,25 @@ function _implicit_hybrid_elapsed_matches(exact, clock, count)
     return abs(exact - Q(clock)) <= count * (Q(clock) - Q(prevfloat(clock)))
 end
 
+function _implicit_hybrid_validate_residual_energy(st, report)
+    (report === nothing || report isa ImplicitHybridSolveReport) && return nothing
+    # Integrate the cellwise bounds with the same weights as the stored
+    # internal energy. The CGL trace is p_perp + p_parallel/2.
+    Q = _exact_rational
+    if report isa _ImplicitHybridGyrotropicReport
+        p = report.gyrotropic_pressure
+        limit = p.exact_perpendicular_residual + p.exact_parallel_residual / 2
+    else
+        p = report.pressure
+        limit = p.exact_residual / (Q(p.gamma) - 1)
+    end
+    bound = _implicit_hybrid_heat_volume(st) * Q(p.scale) * limit
+    abs(p.pressure_residual_energy) <= bound || throw(
+        ArgumentError("implicit hybrid electron work exceeds the exact pressure residual bound"),
+    )
+    return nothing
+end
+
 function _implicit_hybrid_validate_heat_phase(
     st::ImplicitHybridStepper{D,T},
     phase,
@@ -195,7 +214,7 @@ function _implicit_hybrid_validate_heat_phase(
     if source === nothing
         phase === nothing ||
             throw(ArgumentError("source-free implicit hybrid has an electron heat phase"))
-        return nothing
+        return _implicit_hybrid_validate_residual_energy(st, report)
     end
     schedule = _antenna_envelope_arrays(source.envelope)
     length(schedule) == length(source.schedule) ||
@@ -236,12 +255,7 @@ function _implicit_hybrid_validate_heat_phase(
         throw(ArgumentError("implicit hybrid electron heat phase exceeds its launch budget"))
     report isa _ImplicitHybridHeatedReport{T} && work == report.external_heat_work ||
         throw(ArgumentError("implicit hybrid electron heating differs from the bound schedule"))
-    Q, p = _exact_rational, report.pressure
-    bound = _implicit_hybrid_heat_volume(st) * Q(p.scale) * p.exact_residual / (Q(p.gamma) - 1)
-    abs(p.pressure_residual_energy) <= bound || throw(
-        ArgumentError("implicit hybrid electron work exceeds the exact pressure residual bound"),
-    )
-    return nothing
+    return _implicit_hybrid_validate_residual_energy(st, report)
 end
 
 function _implicit_hybrid_heat_diagnostics(

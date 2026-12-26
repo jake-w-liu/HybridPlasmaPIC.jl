@@ -563,6 +563,14 @@ tags; evolving schemas also bind the original gamma type and exact value.
 Unknown keys or mismatched policy are rejected. The family has no RNG; the
 archive seed is provenance only.
 
+After a step, restore recomputes the scalar electron energy from the saved
+pressure and checks the reported energy defect against the pressure work,
+Joule heat and external heat. For each evolving closure, the magnitude of
+the pressure residual energy must fit the volume integral of the reported
+cellwise bounds. The scalar bound uses the pressure residual divided by
+`γ - 1`. The CGL bound uses the perpendicular residual plus half the
+parallel residual. Both bounds include the pressure scale.
+
 Evolving CGL uses schema 211. It binds the field threshold, both pressure
 arrays, complete represented stress-divergence fields, and, after a step,
 the exact endpoint trace energy from the report. Raw and archive restore

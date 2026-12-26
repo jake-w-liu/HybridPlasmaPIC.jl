@@ -347,6 +347,41 @@ const HEATING = (; electron_heat_power_density = POWER, electron_heat_envelope =
     @test isempty(differences(saved_state(other, ions), saved_state(st, species)))
 end
 
+# Transfer energy between the pressure rate and residual to preserve every
+# signed work identity. Zero cell residuals cannot integrate to one unit.
+function impossible_residual(s)
+    unit = big(1) // 1
+    name, rows = if hasproperty(s.last_report, :pressure)
+        :pressure, (; exact_residual = zero(unit))
+    else
+        :gyrotropic_pressure,
+        (; exact_perpendicular_residual = zero(unit), exact_parallel_residual = zero(unit))
+    end
+    p = getfield(s.last_report, name)
+    change = p.pressure_residual_energy - unit
+    return edit(
+        s,
+        :last_report,
+        name;
+        rows...,
+        residual = 0.0,
+        pressure_rate_work = p.pressure_rate_work + change,
+        pressure_residual_energy = unit,
+        defects = (p.defects[1:4]..., unit, p.defects[6] + change),
+    )
+end
+
+@testset "Unheated scalar restarts check the thermal budget" begin
+    refused = [
+        "electron work differs" => s -> edit(s, :last_report, :solver; free_energy_defect = 1.0),
+        "endpoint thermal energy differs" => s -> (s.fields.pe[1] += 1; s),
+        "exceeds the exact pressure residual bound" => impossible_residual,
+    ]
+    for closure in (ADIABATIC, CONDUCTING)
+        check_restart(() -> setup(closure), (st, species) -> step!(st, species, STEP); refused)
+    end
+end
+
 @testset "Restarts continue gyrotropic electrons, and damaged files are refused" begin
     fresh() = setup(GYROTROPIC; subcycles = 2, preconditioner = :hall)
     solver(; changes...) = s -> edit(s, :last_report, :solver; changes...)
@@ -355,6 +390,7 @@ end
     refused = [
         "gyrotropic pressure work must be finite" => pressure(; particle_work = big(1) // 0),
         "gyrotropic pressure residual policy" => pressure(; scale = 0.5),
+        "exceeds the exact pressure residual bound" => impossible_residual,
         "gyrotropic reported reservoirs" => pressure(; electron_before = unit),
         "gyrotropic pressure work identities" => pressure(; energy_change = unit),
         "gyrotropic solver energy defect" => solver(; free_energy_defect = 1.0),

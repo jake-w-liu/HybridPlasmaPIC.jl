@@ -677,12 +677,15 @@ function _implicit_hybrid_validate_report(
         p.energy_change == sum(p.defects) + heat_work &&
         isequal(r.solver.pressure_work, _from_exact(T, p.pressure_work)) ||
         throw(ArgumentError("implicit hybrid complete pressure work identities differ"))
-    if r isa _ImplicitHybridHeatedReport && r.solver.free_energy_defect !== nothing
+    if r.solver.free_energy_defect !== nothing
         expected =
             Q(r.solver.electron_free_energy_after) - Q(r.solver.electron_free_energy_before) +
             p.pressure_work - joule_work - heat_work
-        isequal(r.solver.free_energy_defect, _from_exact(T, expected)) ||
-            throw(ArgumentError("implicit hybrid externally heated electron work differs"))
+        if !isequal(r.solver.free_energy_defect, _from_exact(T, expected))
+            r isa _ImplicitHybridHeatedReport &&
+                throw(ArgumentError("implicit hybrid externally heated electron work differs"))
+            throw(ArgumentError("implicit hybrid electron work differs"))
+        end
     end
     return nothing
 end

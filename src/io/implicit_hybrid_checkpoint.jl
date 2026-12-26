@@ -165,11 +165,10 @@ function _validate_checkpoint_state(s, st::ImplicitHybridStepper{D,T}) where {D,
     _validate_flux_pressure(s.fields.pe, st.model.closure)
     _validate_field_aligned_direction(st.model.closure, s.fields.B, T)
     _implicit_hybrid_validate_gyrotropic(st, s.fields)
-    if st.external_heat !== nothing && s.step > 0
+    if st.model.closure isa _ImplicitHybridPressureClosure && s.step > 0
         thermal = electron_internal_energy(s.fields.n, st.model.closure, st.g; pe = s.fields.pe)
-        isequal(s.last_report.solver.electron_free_energy_after, thermal) || throw(
-            ArgumentError("implicit hybrid heated checkpoint endpoint thermal energy differs"),
-        )
+        isequal(s.last_report.solver.electron_free_energy_after, thermal) ||
+            throw(ArgumentError("implicit hybrid checkpoint endpoint thermal energy differs"))
     end
     s.species isa Vector && length(s.species) == length(st.owners) ||
         throw(ArgumentError("implicit hybrid checkpoint requires its ordered population count"))
