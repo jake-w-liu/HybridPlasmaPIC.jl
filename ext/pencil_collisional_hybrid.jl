@@ -289,32 +289,23 @@ include("pencil_collisional_hybrid_split.jl")
 
 function _pencil_hybrid_endpoint_particles!(
     st::DistributedCollisionalHybrid{T},
-    staged,
+    prepared,
     h,
     step,
     context,
 ) where {T}
     inner, g = st.inner, st.g
-    prepared = _pencil_migrate(staged, g, inner._layout, context)
-    HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "endpoint Coulomb candidate") do
-        if !_pencil_chy_synchronized(st)
+    if !_pencil_chy_synchronized(st)
+        HybridPlasmaPIC._mpi_collective_stage(g.fft.comm, context, "endpoint Coulomb candidate") do
             _pencil_collision_apply!(st, prepared, h, step, _PENCIL_HYBRID_COLLISION_FAMILY, true)
         end
-        for (ps, row) in zip(prepared, inner._vpred), a in row
-            resize!(a, length(ps.weight))
-        end
-        nothing
+        return nothing
     end
-    _pencil_chy_synchronized(st) || return prepared, nothing
     # The endpoint half needs a predictor from unscattered ions. The ordinary
     # field-step tail then refreshes the same fields from the scattered ions.
     _pencil_hybrid_integer_fields!(inner, prepared, h, context)
-    work = _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
-    return prepared, work
+    return _pencil_chy_half!(st, prepared, h / 2, h / 2, step, _PENCIL_CHY_STAGES.closing, context)
 end
-
-_pencil_hybrid_publishable_particles(::DistributedCollisionalHybrid, model, prepared, context) =
-    prepared
 
 function HybridPlasmaPIC.step!(st::DistributedCollisionalHybrid{T}, species, dt; NB = 1) where {T}
     context = "Distributed collisional hybrid step"

@@ -30,6 +30,65 @@ end
 
 small(errors) = all(<=(256eps()), errors)
 
+@testset "Long ion drifts reach every pencil before the endpoint predictor" begin
+    # Pressure and magnetic field vanish. Stationary ions hold n = 1 and a
+    # second species leaves rank zero in the negative y direction. Exactly
+    # one arrives on each y node of the x = z = 0 line after crossing the seam.
+    n = (4, 16, 4)
+    grid = distributed_fourier_grid(n, Float64.(n); process_grid = (4, 1))
+    y = (4RANK+1):(4RANK+4)
+    background = ParticleSet{3,Float64}(64; q = 1, m = 1)
+    load_lattice!(background, (0, first(y) - 1, 0), (4, last(y), 4), (4, 4, 4))
+    assign_global_particle_ids!(background, 64RANK + 1; species = 1)
+    beam = ParticleSet{3,Float64}(RANK == 0 ? n[2] : 0; q = 1, m = 1)
+    for i in eachindex(beam.weight)
+        beam.weight[i] = 1 / 4
+        beam.id[i] = i
+        beam.v[2][i] = i - 17
+    end
+    species = [background, beam]
+    model = distributed_hybrid(grid, species, HybridModel(IsothermalElectrons(0.0)))
+    foreach(a -> fill!(parent(a), 0), model.fields.B)
+    init!(model, species)
+    step!(model, species, 1.0)
+    @test beam.id == collect(y)
+    @test beam.x[2] == y .- 1
+    @test beam.v[2] == y .- 17
+    @test model._vpred[2] == beam.v
+    density_error = largest_error(model.fields.n) do cell
+        cell[1] == cell[3] == 0 ? 5 / 4 : 1
+    end
+    velocity_error = largest_error(model.fields.ui[2]) do cell
+        cell[1] == cell[3] == 0 ? (cell[2] - 16) / 5 : 0
+    end
+    @test iszero(density_error)
+    @test velocity_error <= 4eps()
+
+    # Distant midpoints are still deposited from the opening rank. Rank zero
+    # hits all y nodes and sends two full blocks of extra, opposed currents
+    # to one of them. Neither the blocks nor the final term may be lost.
+    cloud = ParticleSet{3,Float64}(RANK == 0 ? 16 + 1024 : 0; q = 1, m = 1)
+    for i in eachindex(cloud.weight)
+        cloud.x[2][i] = i <= 16 ? i - 1 : 8
+        cloud.v[2][i] = i <= 16 + 512 ? 1 : -1
+    end
+    out = ntuple(_ -> distributed_field(grid), 4)
+    EXT._pencil_deposit_moments!(
+        out,
+        [cloud],
+        grid,
+        model._layout,
+        (0.0, 0.0, 0.0, 0.0),
+        (0, 1, 2, 3),
+        CIC(),
+        "distant moment blocks",
+    )
+    line(cell) = cell[1] == cell[3] == 0
+    expected_count(cell) = line(cell) ? (cell[2] == 8 ? 1025 : 1) : 0
+    @test iszero(largest_error(expected_count, out[1]))
+    @test iszero(largest_error(line, out[3]))
+end
+
 @testset "Crowded CIC nodes across four ranks" begin
     grid = distributed_fourier_grid((4, 4, 4), (4.0, 4.0, 4.0); process_grid = (2, 2))
     layout = EXT._pencil_particle_layout(grid)

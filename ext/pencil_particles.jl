@@ -609,7 +609,7 @@ function _pencil_certified_moments!(
             fill!(parent(totals), empty)
             owned = PencilArrays.global_view(totals)
             # Within each local block add contributions in visit order.
-            reach = _pencil_stencil_block(
+            touched = _pencil_stencil_block(
                 species,
                 g,
                 shape,
@@ -618,8 +618,19 @@ function _pencil_certified_moments!(
                 midpoints,
                 owned = anchored,
             )
+            # Allow the stencil of the owned box plus a one-cell drift in
+            # either direction. A few longer flights can mark every coordinate,
+            # even though their stencils touch only a handful of distant nodes.
+            box = layout.by_rank[layout.rank]
+            padding = shape isa HybridPlasmaPIC.CIC ? 3 : 5
+            reach = if all(d -> touched.size[d] <= length(box[d]) + padding, 1:D)
+                touched
+            else
+                _pencil_stencil_block(species, g, shape, boundary, Val(D); owned = box)
+            end
             local_rows = fill(empty, reach.size)
-            blocks = Dict{CartesianIndex{D},Row}()
+            distant = Dict{Node,Row}()
+            blocks = Dict{Node,Row}()
             in_range = all(enumerate(species)) do (s, ps)
                 _pencil_at_midpoints(ps, midpoints, s) do
                     HybridPlasmaPIC._foreach_certified_deposit(
@@ -631,21 +642,34 @@ function _pencil_certified_moments!(
                     ) do node, row
                         all(iszero, row.size) && return nothing
                         J = _pencil_block_index(reach, node)
-                        next = add(local_rows[J], row)
+                        near = checkbounds(Bool, local_rows, J)
+                        next = add(near ? local_rows[J] : get(distant, node, empty), row)
                         if next.count == _PENCIL_MOMENT_BLOCK
-                            blocks[J] = _pencil_merge_moment_blocks(get(blocks, J, empty), next)
-                            local_rows[J] = empty
-                        else
+                            blocks[node] =
+                                _pencil_merge_moment_blocks(get(blocks, node, empty), next)
+                            next = empty
+                        end
+                        if near
                             local_rows[J] = next
+                        else
+                            distant[node] = next
                         end
                         return nothing
                     end
                 end
             end
-            for (J, row) in blocks
-                local_rows[J] = _pencil_merge_moment_blocks(row, local_rows[J])
+            for (node, row) in blocks
+                J = _pencil_block_index(reach, node)
+                if checkbounds(Bool, local_rows, J)
+                    local_rows[J] = _pencil_merge_moment_blocks(row, local_rows[J])
+                else
+                    distant[node] = _pencil_merge_moment_blocks(row, distant[node])
+                end
             end
             packets = [Pair{Node,Row}[] for _ in layout.by_rank]
+            for (node, row) in distant
+                push!(packets[_pencil_node_owner(layout, node)], node => row)
+            end
             for (J, row) in pairs(IndexCartesian(), local_rows)
                 in_range && !iszero(row.count) || continue
                 node = ntuple(d -> reach.coordinates[d][J[d]], Val(D))

@@ -1,0 +1,4 @@
+(ranks = 2, shape = CIC(), scatter = false, count = 1536, continued = 2)
+(ranks = 2, shape = CIC(), scatter = true, count = 1586, continued = 2)
+(ranks = 2, shape = TSC(), scatter = true, count = 1586, continued = 2)
+(ranks = 2, shape = PCS(), scatter = true, count = 1586, continued = 2)

@@ -67,10 +67,22 @@ velocities. `init!` wraps and migrates particles, deposits moments and forms
 the Ohm fields. Initial `B` should be solenoidal; nothing projects it.
 
 Particles belong to the rank that owns the wrapped lower-cell node. Electric
-and magnetic gathers share one remote-node request, and each moment stage
-sends one charge-and-momentum row per remote node. Particle IDs and tags are
-carried through migration unchanged; particle arrays may be replaced, so
-do not hold references to old leaves.
+and magnetic gathers share one remote-node request. The endpoint predictor
+gathers on the new owners, including when an ion crosses several pencils.
+The stencil can extend one cell above the owned range for CIC, or one below
+and two above for TSC and PCS. On a thin axis this can cover every cell.
+Migration preserves IDs and tags. Particle arrays may be replaced, so do
+not hold references to old leaves.
+
+The opening rank deposits the midpoint moments. It combines charge and
+momentum by node before sending them to their owners. The dense temporary
+block spans at most the owned length plus three cells per axis for CIC,
+or five for TSC and PCS. These bounds allow one cell of drift in either
+direction beyond the stencil. When the occupied coordinates exceed a
+bound, the rank uses its owned stencil block and stores a separate sum
+only for each additional node hit. Long flights can still require
+communication with any rank. The [two-rank measurements](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
+include sparse crossings of an entire periodic axis.
 
 Ready operations check the cached species order, q/m and local counts.
 Replacing particles or editing fields between operations without calling
@@ -132,11 +144,11 @@ channel, so trajectories are not bitwise identical to the serial code.
 3. Deposit midpoint `n` and `Ji`. Ion moments stay frozen through every RK
    stage and subcycle (isothermal `pe` too; stored pressures evolve).
 4. Advance B, and any stored pressure, with RK4 over `hb = h/NB`.
-5. Form a preliminary endpoint E, predict integer-time velocities in private
+5. Migrate the private endpoint particles. On their new ranks form a
+   preliminary endpoint E, predict integer-time velocities in private
    buffers, redeposit those moments and recompute the carried E. Stored
    velocities stay at the half step.
-6. Migrate, then publish fields, particles and phase together after one
-   final barrier.
+6. Publish fields, particles and phase together after collective validation.
 
 At an advanced boundary, x, B, E and the exposed moments are at integer
 time and v lags by `last_dt/2`. A failed step leaves public fields,

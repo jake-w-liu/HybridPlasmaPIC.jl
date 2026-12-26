@@ -1,0 +1,144 @@
+Long ion drifts reach every pencil before the endpoint predictor
+
+Long ion drifts reach every pencil before the endpoint predictor
+:
+Long ion drifts reach every pencil before the endpoint predictor
+
+:
+:
+Long ion drifts reach every pencil before the endpoint predictor:
+Test Failed
+Test Failed
+Test Failed
+ at
+ at
+ at
+<home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25
+  Expression: model._vpred[2] == beam.v
+   Evaluated:
+<home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25
+([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [-16.0, -15.0, -14.0, -13.0, -12.0, -11.0, -10.0, -9.0, -8.0, -7.0, -6.0, -5.0, -4.0, -3.0, -2.0, -1.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]) == ([0.0, 0.0, 0.0, 0.0], [-16.0, -15.0, -14.0, -13.0], [0.0, 0.0, 0.0, 0.0])
+  Expression:
+<home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25
+model._vpred[2] == beam.v
+  Expression:
+
+   Evaluated:
+model._vpred[2] == beam.v
+(Float64[], Float64[], Float64[]) == ([0.0, 0.0, 0.0, 0.0], [-8.0, -7.0, -6.0, -5.0], [0.0, 0.0, 0.0, 0.0])
+
+   Evaluated: (Float64[], Float64[], Float64[]) == ([0.0, 0.0, 0.0, 0.0], [-4.0, -3.0, -2.0, -1.0], [0.0, 0.0, 0.0, 0.0])
+Test Failed at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25
+  Expression: model._vpred[2] == beam.v
+   Evaluated: (Float64[], Float64[], Float64[]) == ([0.0, 0.0, 0.0, 0.0], [-12.0, -11.0, -10.0, -9.0], [0.0, 0.0, 0.0, 0.0])
+
+  Stacktrace:
+   [1] top-level scope
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:5
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+  Stacktrace:
+   [1] top-level scope
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:5
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+  Stacktrace:
+   [1] top-level scope
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:5
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+  Stacktrace:
+   [1] top-level scope
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:5
+   [2] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:25 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+Test Summary:                                                    | Pass  Fail  Total   Time
+Long ion drifts reach every pencil before the endpoint predictor |    5     1      6  13.3s
+RNG of the outermost testset:
+Test Summary:                                                    | Pass  Fail  Total   Time
+Long ion drifts reach every pencil before the endpoint predictor |    5     1      6  13.4s
+RNG of the outermost testset:
+Test Summary:                                                    | Pass  Fail  Total   Time
+Long ion drifts reach every pencil before the endpoint predictor |    5     1      6  13.4s
+RNG of the outermost testset:
+Test Summary:                                                    | Pass  Fail  Total   Time
+Long ion drifts reach every pencil before the endpoint predictor |    5     1      6  13.2s
+RNG of the outermost testset:
+Random.Xoshiro(0xed975fc3fb57e71c, 0x355266a89afe1875, 0x2c03a9c297f66ba0, 0x20e13cf490727140, 0x4fc98f3ab743635b)
+Random.Xoshiro(0xe3e7e4a20a2bcfa0, 0x2c5d3261ffe09ce3, 0x9ea1b3e33467072f, 0x00b0e8e7bfad2961, 0x86fe5d8e4d8cebdb)
+Random.Xoshiro(0x328da25cf305634c, 0xdd9348404b726e39, 0x4c23ce712e570b6c,
+Random
+0x
+.
+52ebbf809e96355a
+Xoshiro
+,
+(
+0x
+0x
+8c6cbfd8132b5c89
+
+668993528ae7b2a7
+)
+,
+
+
+ERROR: LoadError:
+0xc6b6794a55996e5d,
+Some tests did not pass: 5 passed, 1 failed, 0 errored, 0 broken.
+
+0x
+in expression starting at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:1
+
+in expression starting at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\testone.jl:3
+1fadcb3908d409af
+
+
+, 0x
+ERROR:
+bb66e74bdceba165
+LoadError:
+Some tests did not pass: 5 passed, 1 failed, 0 errored, 0 broken.
+
+, 0x
+78e24a61c24997ec
+in expression starting at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\regression.jl:1
+
+)
+
+
+job aborted:
+[ranks] message
+
+[0-1] terminated
+
+[2] process exited without calling finalize
+
+[3] terminated
+
+---- error analysis -----
+
+[2] on X202605221330
+<home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----
+in expression starting at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\testone.jl:3

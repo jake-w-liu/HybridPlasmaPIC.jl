@@ -150,8 +150,18 @@ fatal resource errors are excluded.
 
 The model holds 11 physical and 20 private real arrays plus one complex
 spectrum. Each fast interval costs ten forward and nine inverse FFTs, a closing
-charge pass, three current routed passes, gathers and migration. The first
-interval of a macro also routes its opening charge.
+charge deposit, a joint deposit of three current components, gathers and
+migration. The first interval of a macro also routes its opening charge.
+When ordinary moment arithmetic cannot certify rounding, an exact pass
+resolves the remaining nodes.
+
+The opening owner can deposit midpoint current and endpoint charge on
+distant pencils. The dense temporary block spans at most the owned length
+plus three cells per axis for CIC, or five for TSC and PCS. With wider
+travel the rank uses its owned stencil block and accumulates each additional
+node hit separately. The [hybrid measurements](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
+exercise this shared moment routing. The electromagnetic update and its
+FFT costs need separate measurements.
 
 ## Live repartition
 

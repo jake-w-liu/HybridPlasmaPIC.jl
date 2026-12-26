@@ -1,0 +1,137 @@
+[testset] depth=2 seconds=9.8 compile=9.1 name=Long ion drifts reach every pencil before the endpoint predictor
+[testset] depth=2 seconds=8.7 compile=7.5 name=Four ranks repeat the run of IsothermalElectrons
+[testset] depth=2 seconds=5.9 compile=5.3 name=Four ranks repeat the run of EvolvingElectrons
+[testset] depth=2 seconds=5.5 compile=4.4 name=Four ranks repeat the run of TransportElectrons
+[testset] depth=2 seconds=2.8 compile=2.3 name=Four ranks repeat the run of ConductingElectrons
+[testset] depth=2 seconds=2.8 compile=2.1 name=Four ranks repeat the run of FieldAlignedConductingElectrons
+[testset] depth=2 seconds=3.2 compile=2.6 name=Four ranks repeat the run of FieldAlignedFluxLimitedConductingElectrons
+[testset] depth=2 seconds=2.7 compile=2.2 name=Four ranks repeat the run of EvolvingCGLElectrons
+[testset] depth=2 seconds=4.9 compile=2.7 name=Heat follows the axes, a tensor or the field
+[testset] depth=1 seconds=55.7 compile=40.5 name=mpi/pencil_hybrid.jl
+[testset] depth=2 seconds=1.1 compile=0.5 name=Every rank learns of an argument that one rank refuses
+[testset] depth=2 seconds=3.1 compile=1.8 name=A refused call changes nothing on any rank
+[testset] depth=2 seconds=4.1 compile=0.7 name=A restart repeats the run and refuses inconsistent files
+[testset] depth=1 seconds=9.7 compile=3.8 name=mpi/pencil_hybrid_state.jl
+[testset] depth=2 seconds=1.0 compile=0.4 name=A prescribed antenna checks the saved curl against its work
+[testset] depth=1 seconds=1.2 compile=0.4 name=mpi/pencil_hybrid_antenna.jl
+[testset] depth=2 seconds=4.1 compile=3.7 name=Four ranks repeat run 1
+[testset] depth=2 seconds=2.8 compile=2.0 name=Four ranks repeat run 2
+[testset] depth=2 seconds=2.4 compile=1.6 name=Four ranks repeat run 3
+[testset] depth=2 seconds=1.9 compile=1.5 name=Four ranks repeat run 4
+[testset] depth=2 seconds=1.3 compile=0.7 name=Four ranks repeat run 5
+[testset] depth=2 seconds=1.9 compile=0.7 name=The saved clock and work must fit together
+[testset] depth=1 seconds=16.9 compile=11.2 name=mpi/pencil_collisional_hybrid.jl
+[testset] depth=2 seconds=7.3 compile=6.3 name=Four ranks repeat run 1, with CIC()
+[testset] depth=2 seconds=1.5 compile=1.2 name=Four ranks repeat run 3, with TSC()
+[testset] depth=2 seconds=1.5 compile=1.1 name=Four ranks repeat run 4, with PCS()
+[testset] depth=2 seconds=5.8 compile=5.0 name=Every rank learns of an argument that one rank refuses
+[testset] depth=1 seconds=19.8 compile=15.4 name=mpi/pencil_empic.jl
+[testset] depth=2 seconds=3.3 compile=2.6 name=Four ranks repeat the serial run with CIC()
+[testset] depth=2 seconds=1.7 compile=1.1 name=Every rank learns of an argument that one rank refuses
+[testset] depth=1 seconds=8.5 compile=5.6 name=mpi/pencil_electrostatic.jl
+[testset] depth=2 seconds=5.1 compile=4.7 name=A transverse vacuum wave takes the implicit midpoint phase
+[testset] depth=2 seconds=7.0 compile=6.5 name=The uniform plasma oscillation has the correct charge, mass and volume
+[testset] depth=2 seconds=4.4 compile=3.4 name=Charged seam crossings, changed pencils and synchronous continuation
+[testset] depth=2 seconds=1.4 compile=1.3 name=Direct and routed midpoint forces with fixed rows between mobile species
+[testset] depth=1 seconds=18.9 compile=16.3 name=mpi/pencil_implicit_empic.jl
+[testset] depth=2 seconds=18.4 compile=16.7 name=Both models make the same steps: isothermal
+[testset] depth=2 seconds=15.4 compile=14.0 name=Both models make the same steps: fluxes
+[testset] depth=2 seconds=6.0 compile=4.9 name=Both models make the same steps: baths
+[testset] depth=2 seconds=7.8 compile=6.3 name=Both models make the same steps: sheath
+[testset] depth=2 seconds=8.2 compile=3.8 name=Both models make the same steps: saturated
+[testset] depth=2 seconds=2.8 compile=2.2 name=A sheath preserves the enthalpy law of both specular walls
+[testset] depth=1 seconds=58.7 compile=47.8 name=mpi/pencil_mixed_hall_pic.jl
+[testset] depth=1 seconds=0.6 compile=0.5 name=mpi/pencil_rebalance.jl
+
+Damaged files are neither read nor replaced: Error During Test at <checkout>\test\mpi\pencil_checkpoint.jl:99
+  Got exception outside of a @test
+  IOError: On Windows, creating symlinks requires Administrator privileges.
+  symlink("C:\\Users\\User\\AppData\\Local\\Temp\\hpic-audit36-p11-907048300\\jl_YevPXk\\new\\directory\\manifest.ser.moved", "C:\\Users\\User\\AppData\\Local\\Temp\\hpic-audit36-p11-907048300\\jl_YevPXk\\new\\directory\\manifest.ser"): operation not permitted (EPERM)
+  Stacktrace:
+    [1] _uv_error(prefix::String, c::Int32)
+      @ Base .\libuv.jl:114
+    [2] uv_error
+      @ .\libuv.jl:113 [inlined]
+    [3] symlink(target::String, link::String; dir_target::Bool)
+      @ Base.Filesystem .\file.jl:1438
+    [4] symlink
+      @ .\file.jl:1400 [inlined]
+    [5] relink
+      @ <checkout>\test\mpi\pencil_checkpoint.jl:94 [inlined]
+    [6] (::Main.mpi_pencil_checkpoint_module.var"#37#38"{typeof(Main.mpi_pencil_checkpoint_module.relink), typeof(Main.mpi_pencil_checkpoint_module.manifest), String, String})(directory::String)
+      @ Main.mpi_pencil_checkpoint_module <checkout>\test\mpi\pencil_checkpoint.jl:139
+    [7] (::Main.mpi_pencil_checkpoint_module.var"#with_checkpoint##0#with_checkpoint##1"{Main.mpi_pencil_checkpoint_module.var"#37#38"{typeof(Main.mpi_pencil_checkpoint_module.relink), typeof(Main.mpi_pencil_checkpoint_module.manifest), String, String}})(parent::String)
+      @ Main.mpi_pencil_checkpoint_module <checkout>\test\mpi\pencil_checkpoint.jl:44
+    [8] in_directory(f::Any)
+      @ Main.TestSupport <checkout>\test\support\TestSupport.jl:45
+    [9] with_checkpoint(f::Main.mpi_pencil_checkpoint_module.var"#37#38"{typeof(Main.mpi_pencil_checkpoint_module.relink), typeof(Main.mpi_pencil_checkpoint_module.manifest), String, String})
+      @ Main.mpi_pencil_checkpoint_module <checkout>\test\mpi\pencil_checkpoint.jl:41
+   [10] top-level scope
+      @ <checkout>\test\mpi\pencil_checkpoint.jl:100
+   [11] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] macro expansion
+      @ <checkout>\test\mpi\pencil_checkpoint.jl:138 [inlined]
+   [13] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [14] run_file(file::String)
+      @ Main <checkout>\test\runtests.jl:70
+   [15] macro expansion
+      @ <checkout>\test\runtests.jl:89 [inlined]
+   [16] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [17] run_files(files::Vector{String})
+      @ Main <checkout>\test\runtests.jl:89
+   [18] top-level scope
+      @ <checkout>\test\runtests.jl:121
+   [19] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [20] macro expansion
+      @ <checkout>\test\runtests.jl:122 [inlined]
+   [21] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base .\Base.jl:310
+   [22] top-level scope
+      @ <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\mpi_suite.jl:4
+   [23] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [24] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [25] _start()
+      @ Base .\client.jl:577
+[testset] depth=1 seconds=1.4 compile=0.7 name=mpi/pencil_checkpoint.jl
+
+[testset] depth=0 seconds=191.5 compile=142.5 name=HybridPlasmaPIC
+Fail-fast enabled: Fail or Error occurred
+
+Test Summary:                                                                     | Pass  Error  Total     Time
+HybridPlasmaPIC                                                                   | 2009      1   2010  3m11.5s
+  mpi/pencil_hybrid.jl                                                            |  461           461    55.7s
+  mpi/pencil_hybrid_state.jl                                                      |  268           268     9.7s
+  mpi/pencil_hybrid_antenna.jl                                                    |   10            10     1.2s
+  mpi/pencil_collisional_hybrid.jl                                                |  304           304    16.9s
+  mpi/pencil_empic.jl                                                             |  315           315    19.8s
+  mpi/pencil_electrostatic.jl                                                     |  196           196     8.5s
+  mpi/pencil_implicit_empic.jl                                                    |  370           370    18.9s
+  mpi/pencil_mixed_hall_pic.jl                                                    |   51            51    58.7s
+  mpi/pencil_rebalance.jl                                                         |   12            12     0.6s
+  mpi/pencil_checkpoint.jl                                                        |   22      1     23     1.4s
+    A new checkpoint replaces the old one only when all ranks have written theirs |   16            16     0.7s
+    All ranks must use the same directory                                         |    5             5     0.1s
+    Damaged files are neither read nor replaced                                   |    1      1      2     0.5s
+ERROR: LoadError: Some tests did not pass: 2009 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at <checkout>\test\runtests.jl:120
+in expression starting at <home>\AppData\Local\Temp\hpic-audit36-p11-907048300\mpi_suite.jl:4
+
+job aborted:
+[ranks] message
+
+[0] process exited without calling finalize
+
+[1-3] terminated
+
+---- error analysis -----
+
+[0] on X202605221330
+<home>/.julia/juliaup/julia-1.13.5+0.x64.w64.mingw32/bin/julia.exe ended prematurely and may have crashed. exit code 1
+
+---- error analysis -----

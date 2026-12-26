@@ -675,6 +675,8 @@ function _pencil_hybrid_predictor!(model::DistributedHybrid{T}, species, h, cont
         "integer velocity predictor",
     ) do
         for (ps, vp, Ep, Bp) in zip(species, model._vpred, electric, magnetic)
+            # Migration may have changed the number of ions on this rank.
+            foreach(a -> resize!(a, length(ps.weight)), vp)
             HybridPlasmaPIC._predict_half_kick!(
                 vp,
                 ps.v,
@@ -797,11 +799,9 @@ function HybridPlasmaPIC.step!(model::DistributedHybrid, species, dt; NB = 1)
 end
 
 _pencil_hybrid_opening_particles!(::Nothing, staged, h, step, context) = nothing
-_pencil_hybrid_endpoint_particles!(::Nothing, staged, h, step, context) = (staged, nothing)
+_pencil_hybrid_endpoint_particles!(::Nothing, prepared, h, step, context) = nothing
 _pencil_hybrid_source_work(::Nothing, opening, closing, step, context) = nothing
 _pencil_hybrid_publish_work!(::Nothing, receipts) = nothing
-_pencil_hybrid_publishable_particles(::Nothing, model, staged, context) =
-    _pencil_migrate(staged, model.g, model._layout, context)
 
 # `source` is the Coulomb wrapper of the model or nothing.
 function _pencil_hybrid_step!(
@@ -905,10 +905,11 @@ function _pencil_hybrid_step!(
             )
         end
     end
-    endpoint, closing_work =
-        _pencil_hybrid_endpoint_particles!(source, staged, h, clock[2], context)
-    _pencil_hybrid_integer_fields!(model, endpoint, h, context)
-    prepared = _pencil_hybrid_publishable_particles(source, model, endpoint, context)
+    # A long drift can scatter the endpoints across the whole box. Route them
+    # before the predictor gathers E and B, keeping its stencil on the new pencil.
+    prepared = _pencil_migrate(staged, model.g, model._layout, context)
+    closing_work = _pencil_hybrid_endpoint_particles!(source, prepared, h, clock[2], context)
+    _pencil_hybrid_integer_fields!(model, prepared, h, context)
     thermal = _pencil_step_pressure_history(model, pressure_work, clock[2], context)
     receipts = _pencil_hybrid_source_work(source, opening_work, closing_work, clock[2], context)
     _pencil_hybrid_commit!(model, species, prepared, h, clock, thermal, antenna)

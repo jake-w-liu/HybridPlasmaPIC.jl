@@ -1,0 +1,65 @@
+(ranks = 4, shape = CIC(), scatter = false, count = 1536, continued = 2)
+(ranks = 4, shape = CIC(), scatter = true, count = 1586, continued = 2)
+(ranks = 4, shape = TSC(), scatter = true, count = 1586, continued = 2)
+(ranks = 4, shape = PCS(), scatter = true, count = 1586, continued = 2)
+[testset] depth=2 seconds=7.6 compile=6.9 name=Four ranks repeat the run of IsothermalElectrons
+[testset] depth=2 seconds=6.5 compile=5.2 name=Four ranks repeat the run of EvolvingElectrons
+[testset] depth=2 seconds=5.3 compile=4.3 name=Four ranks repeat the run of TransportElectrons
+[testset] depth=2 seconds=3.0 compile=2.2 name=Four ranks repeat the run of ConductingElectrons
+[testset] depth=2 seconds=3.2 compile=2.6 name=Four ranks repeat the run of FieldAlignedConductingElectrons
+[testset] depth=2 seconds=3.7 compile=2.8 name=Four ranks repeat the run of FieldAlignedFluxLimitedConductingElectrons
+[testset] depth=2 seconds=3.2 compile=2.5 name=Four ranks repeat the run of EvolvingCGLElectrons
+[testset] depth=2 seconds=5.3 compile=3.0 name=Heat follows the axes, a tensor or the field
+[testset] depth=1 seconds=41.4 compile=32.0 name=mpi/pencil_hybrid.jl
+[testset] depth=2 seconds=1.1 compile=0.5 name=Every rank learns of an argument that one rank refuses
+[testset] depth=2 seconds=3.8 compile=2.2 name=A refused call changes nothing on any rank
+[testset] depth=2 seconds=4.4 compile=0.8 name=A restart repeats the run and refuses inconsistent files
+[testset] depth=1 seconds=10.9 compile=4.4 name=mpi/pencil_hybrid_state.jl
+[testset] depth=2 seconds=1.0 compile=0.4 name=A prescribed antenna checks the saved curl against its work
+[testset] depth=1 seconds=1.1 compile=0.4 name=mpi/pencil_hybrid_antenna.jl
+[testset] depth=2 seconds=5.3 compile=4.9 name=Four ranks repeat run 1
+[testset] depth=2 seconds=3.3 compile=2.5 name=Four ranks repeat run 2
+[testset] depth=2 seconds=2.9 compile=1.9 name=Four ranks repeat run 3
+[testset] depth=2 seconds=1.9 compile=1.3 name=Four ranks repeat run 4
+[testset] depth=2 seconds=1.6 compile=0.8 name=Four ranks repeat run 5
+[testset] depth=2 seconds=2.0 compile=0.7 name=The saved clock and work must fit together
+[testset] depth=1 seconds=19.4 compile=13.1 name=mpi/pencil_collisional_hybrid.jl
+[testset] depth=2 seconds=7.5 compile=6.8 name=Four ranks repeat run 1, with CIC()
+[testset] depth=2 seconds=1.7 compile=1.2 name=Four ranks repeat run 3, with TSC()
+[testset] depth=2 seconds=1.4 compile=1.2 name=Four ranks repeat run 4, with PCS()
+[testset] depth=2 seconds=6.6 compile=6.2 name=Every rank learns of an argument that one rank refuses
+[testset] depth=2 seconds=1.0 compile=0.1 name=The files must fit the model and be states that it can reach
+[testset] depth=1 seconds=21.8 compile=17.3 name=mpi/pencil_empic.jl
+[testset] depth=2 seconds=2.9 compile=2.2 name=Four ranks repeat the serial run with CIC()
+[testset] depth=2 seconds=1.4 compile=1.0 name=Every rank learns of an argument that one rank refuses
+[testset] depth=1 seconds=7.8 compile=5.3 name=mpi/pencil_electrostatic.jl
+[testset] depth=2 seconds=5.4 compile=4.5 name=A transverse vacuum wave takes the implicit midpoint phase
+[testset] depth=2 seconds=6.9 compile=6.3 name=The uniform plasma oscillation has the correct charge, mass and volume
+[testset] depth=2 seconds=4.6 compile=3.6 name=Charged seam crossings, changed pencils and synchronous continuation
+[testset] depth=2 seconds=1.8 compile=1.2 name=Direct and routed midpoint forces with fixed rows between mobile species
+[testset] depth=1 seconds=20.2 compile=16.2 name=mpi/pencil_implicit_empic.jl
+[testset] depth=2 seconds=19.3 compile=17.7 name=Both models make the same steps: isothermal
+[testset] depth=2 seconds=18.2 compile=15.4 name=Both models make the same steps: fluxes
+[testset] depth=2 seconds=7.2 compile=5.6 name=Both models make the same steps: baths
+[testset] depth=2 seconds=7.6 compile=6.0 name=Both models make the same steps: sheath
+[testset] depth=2 seconds=9.3 compile=4.5 name=Both models make the same steps: saturated
+[testset] depth=2 seconds=2.4 compile=2.2 name=A sheath preserves the enthalpy law of both specular walls
+[testset] depth=1 seconds=64.1 compile=51.5 name=mpi/pencil_mixed_hall_pic.jl
+[testset] depth=1 seconds=0.6 compile=0.4 name=mpi/pencil_rebalance.jl
+[testset] depth=2 seconds=1.9 compile=1.5 name=Four ranks repeat run 1
+[testset] depth=2 seconds=1.6 compile=1.1 name=Four ranks repeat run 2
+[testset] depth=2 seconds=1.8 compile=1.3 name=Four ranks repeat run 3
+[testset] depth=2 seconds=1.2 compile=0.9 name=Six three-species channels keep their pairs and continue on four ranks
+[testset] depth=2 seconds=2.4 compile=1.7 name=Each rank can draw from a generator of its own
+[testset] depth=2 seconds=4.1 compile=0.6 name=The ranks continue a run from their files
+[testset] depth=1 seconds=15.8 compile=8.2 name=mpi/pencil_collisional_electrostatic.jl
+[testset] depth=2 seconds=2.5 compile=2.1 name=Four ranks repeat run 1
+[testset] depth=2 seconds=2.1 compile=1.6 name=Four ranks repeat run 2
+[testset] depth=2 seconds=1.3 compile=0.8 name=Four ranks repeat run 3
+[testset] depth=2 seconds=2.0 compile=1.5 name=Four ranks repeat run 4
+[testset] depth=2 seconds=2.0 compile=1.4 name=Each rank can draw from a generator of its own
+[testset] depth=2 seconds=4.8 compile=1.6 name=The saved clock and work must fit together
+[testset] depth=1 seconds=16.7 compile=10.0 name=mpi/pencil_collisional_empic.jl
+[testset] depth=0 seconds=220.1 compile=158.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 2824   2824  3m40.1s
