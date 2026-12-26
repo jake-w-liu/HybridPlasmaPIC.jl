@@ -57,6 +57,14 @@ index. The Raycon correction at `fba120bc` then
 reported 5,080 bytes versus zero. It passed unchanged at `f258814c` and
 locally. That isolated result has no established cause.
 
+The next complete physical suites ran on `39ba7cfb` outside MPI. Both
+[CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/39ba7cfb-6.4.1.txt)
+and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/39ba7cfb-6.txt)
+passed 12,828 checks. The integrated
+[hosted run at `d0167288`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51986610184)
+and the [device clock revision at `784ad0be`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51987951596)
+each passed all eleven jobs. These runs predate subsequent changes.
+
 Further independent checks on this machine and the hosted runners include
 
 - [Reconnection](../validation/32_magnetic_reconnection/README.md) at
@@ -437,6 +445,13 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| DEVICE-CLOCK-001 `2050b64f`, `784ad0be`, `c9e444f4` | Fixed electrostatic, Yee, Hall and vacuum clocks and Metal hybrid | One step of 0.25 could report time 1 and keep evolving. A variable Metal hybrid opening could precede its first resolvable interval. | [CUDA phase checks](../test/device/cuda_host.jl) and [Metal hybrid](../test/device/metal_hybrid.jl) | Live and restored clocks share replay. Both physical CUDA versions passed 4,820 focused checks each. The 110 portable Metal hybrid controls do not establish hardware coverage. |
+| DEVICE-COUL-001 `f30c3c6e` | Electrostatic device collision history | A single marker could claim a self pair in the current or a previous interval and continue. | [Ledger tests](../test/device/support/coulomb_history.jl) | The owners check current and past count bounds before advance, publication and restore. Both NVIDIA suites passed 2,017 focused checks each. Host enumeration matched 3,087 cases. Warm two-species validation fell from 1,712 allocated bytes to zero and from 96.72 to 3.92 ms per 100,000 checks. Metal hardware remains open. |
+| EMPIC-PLAN-001 `33f1caa1` | Dividing EMPIC schedule | Double counting a reused endpoint charge could select a higher-cost schedule. | [Planner measurements](../benchmark/measurements/empic_planning_2026_12_27/README.md) | The predicted work now follows actual endpoint reuse. |
+| EMPIC-TIME-001 `39707827` | Dividing EMPIC restart | Perfectly dividing prior intervals could fail to advance from any representable opening to the supplied endpoint. | [History witness](../benchmark/measurements/empic_planning_2026_12_27/history.jl) | Test the monotone rounded map including ties. Enumeration agreed at 18,816 points, 17,453 nonzero-origin histories survived and 7,240 package checks passed, including rejection at both 2⁵³ and 2⁶⁰ for distinct reasons. |
+| PEN-PIC-CLOCK-001 `17e52282` | Pencil electrostatic and electromagnetic PIC | Modified times could be saved, loaded and advanced, changing the next EM velocity by 0.0155. | [Pencil particle checks](../test/support/pencil_particles.jl) | Enforce the zero-origin clock and the subcycled map while retaining the variable collision wrapper's exact cumulative sum. Four ranks passed 1,348 checks. Separate two-rank fresh-process replay matched six trajectories. |
+| SHOCK-RH-001 `4b705d2f` | Coplanar jumps | The compression scan missed the cold limit and two nearby Alfvén roots. At the pole it could return a nonfinite downstream state. | [Jump experiments](../benchmark/measurements/shock_branches_2026_12_27/README.md) | The analytic aligned limit, reduced energy equation and monotone cubic brackets passed 1,075 focused and 98 independent checks. The perpendicular comparison slowed about 10%. |
+| SHOCK-WINDOW-001 `f46c43f3` | Leroy Table 4 | The comparison stopped at 9.6 instead of 10.2, hiding a failing Mach 10 potential. | [Case 25 profiles](../benchmark/measurements/leroy_2026_12_27/README.md) | Corrected the measurement and retained the earlier prefix. The two sets of boundary conditions still fail different published checks. |
 | PEN-HYB-CLOCK-001 `e12dc49b` | Pencil hybrid | The first step of 0.25 could claim time 1.0, persist and continue to 1.125. | [Checkpoint checks](DISTRIBUTED_HYBRID_CHECKPOINT.md) | Enforce a resolved zero-origin interval on every live publication and load. All 240 state checks passed on four ranks. |
 | PEN-HYB-CLOCK-002 `3de598ee` | Collisional pencil hybrid | Both fixed clocks could use 6 × 0.1 in place of six successive additions and keep advancing, although the writer rejected them. | [Collision schedules](DISTRIBUTED_COLLISIONAL_HYBRID.md) | Replay the fixed clock and verify the source count before publication. The combined four-rank suite passed 1,446 checks including the [dense moment changes](../benchmark/measurements/pencil_hybrid_order_2026_12_27/README.md) in `31d55364`. |
 | EM-STRIDE-001 `b4f92edc` | EMPIC dividing schedules | A forged preceding species kick could advance the next ion with a velocity error of 0.00732708. | [History witnesses](../benchmark/measurements/empic_schedule_2026_12_27/README.md) | Check the possible preceding subcycle counts, kick divisors and elapsed time even after a schedule replacement. Both precisions reject the witnesses. |
