@@ -135,3 +135,16 @@ and a separate record directory. To generate equivalent records, run
 earlier project. Run `pencils.jl check DIR` on two ranks with the second
 project. Recreated generations have different directory names and manifest
 hashes. The reader leaves the original files intact.
+
+## Type of a saved position
+
+The [compiler check](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51997053394/job/160768585469)
+at `f36c8551` reported that an integer or complex input to the
+coordinate predicate could reach a conversion defined for
+`Rational{BigInt}`. The predicate now rejects other representations
+before inspecting the denominator. This preserves the requirement
+for exact dyadic coordinates and a representable initial position.
+On Julia 1.13.5 at `4f29c6e1` with this check,
+[1,689 periodic and cavity assertions](cjetyee-2.txt) passed with
+bounds checks. [JET 0.13.7](cjet-1.txt) reported zero package errors
+and 82 external reports. The checks and cap are unchanged.

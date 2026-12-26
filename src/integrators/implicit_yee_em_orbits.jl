@@ -82,8 +82,9 @@ _pyee_wall_ledger(phase::Union{_PyeePECReflectionInterval,_PyeeReflectedOrbitPha
 # Initialization copies the exact public float. Later legs add dyadic
 # displacements, even with the rounded reciprocal gamma. Periodic wraps
 # and plate reflections preserve this lattice.
-function _pyee_orbit_coordinate(g, x, period, ::Type{T}, initial) where {T}
-    return ispow2(denominator(x)) &&
+function _pyee_orbit_coordinate(g, x, period, ::Type{T}, initial) where {T<:AbstractFloat}
+    return x isa _PyeeRational &&
+           ispow2(denominator(x)) &&
            0 <= x &&
            (_pyee_pec(g) ? x <= period : x < period) &&
            (!initial || x == _exact_rational(_from_exact(T, x)))

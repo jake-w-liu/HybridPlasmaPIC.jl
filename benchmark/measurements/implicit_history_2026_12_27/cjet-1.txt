@@ -1,0 +1,12 @@
+No errors detected
+82 reports in Base and other packages
+Test Summary:                         | Pass  Total     Time
+The package has no reports of its own |    2      2  3m15.2s
+Test Summary:                               | Pass  Total  Time
+Loading a saved run has known types, String |    1      1  0.7s
+Test Summary:                                          | Pass  Total  Time
+Loading a saved run has known types, SubString{String} |    1      1  0.0s
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float32 |    6      6  3.8s
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float64 |    6      6  3.0s

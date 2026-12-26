@@ -715,3 +715,18 @@ end
         check_inputs("already in use" => after((st, _) -> st.busy[] = true, action!))
     end
 end
+
+@testset "Subcycle coordinates retain the exact dyadic representation" begin
+    grid = YeeGrid((4,), (4.0,); boundaries = (:periodic,))
+    period = big(4) // 1
+    check(x, initial = true) = H._pyee_orbit_coordinate(grid, x, period, Float64, initial)
+    @test check(big(1) // 2)
+    @test !check(1)
+    @test !check(1 // 2)
+    @test !check(complex(1, 0))
+    @test !check(big(1) // 3, false)
+    @test !check(period)
+    moved = 1 + 1 // (big(1) << 55)
+    @test !check(moved)
+    @test check(moved, false)
+end
