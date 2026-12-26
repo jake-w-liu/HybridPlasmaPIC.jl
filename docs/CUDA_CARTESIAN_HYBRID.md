@@ -151,9 +151,44 @@ The first Float32 run stopped on cancellation of intermediate RK4
 rates for an almost stationary axial field. The device now retries an
 inconclusive native combination with the shared error-free sums and
 checks the final rounding before publication. Unresolved combinations
-still reject the step. This is a temporal refinement of a smooth,
-node-aligned wave. Particle noise convergence, wider closures and a
-performance sweep for each shape and dimension remain open.
+still reject the step. This temporal refinement uses a smooth,
+node-aligned wave.
+
+## Mesh and particle refinements
+
+The [independent refinement driver](../benchmark/cuda_hybrid_refinement.jl)
+uses D1 Float64 CIC, length 8 and final time 1/4. One marker at the center
+of each cell gives a CIC gain of cos(k Δx/2) between staggered samples.
+At fixed h = 1/512, the 8, 16 and 32 cell meshes yielded orders
+1.975–1.997 for the field and 1.929–1.990 for ion velocity across the
+two branches. Each fell inside the required interval 1.8–2.2. Reversing
+the Hall sign, dropping the Hall term or changing the sign of the
+frequency predicted a relative field error above 0.05 on the finest
+mesh. The acceptance ceiling for the correct model was 0.01.
+
+For particle noise the grid had 16 cells, h = 1/64 and P independent,
+uniform positions in each cell. Two adjacent cells contribute to the
+initial nodal density. Each contributes a sample mean with variance
+1/(12P), so the predicted RMS density error is 1/√(6P). Magnetic
+field and ion bulk velocity were compared to the same discretization
+with 512 evenly spaced particles per cell, normalized by the respective
+wave amplitudes. The following RMS values use seeds 701201 to 701212.
+The exponent uses the endpoints of the range. The other two levels
+test monotonicity.
+
+| Observable | P = 4 | P = 16 | P = 64 | P = 256 | Exponent | Four held-out seeds |
+|---|---:|---:|---:|---:|---:|---:|
+| Initial density | 0.22292 | 0.09880 | 0.04754 | 0.02317 | 0.544 | 0.525 |
+| Final magnetic wave | 0.06217 | 0.02910 | 0.01384 | 0.00680 | 0.532 | 0.542 |
+| Final velocity wave | 0.03391 | 0.01590 | 0.00783 | 0.00404 | 0.511 | 0.547 |
+
+The fit required 0.35–0.65 and seeds 701213 to 701216 had a separate
+0.25–0.75 gate. Density RMS divided by its prediction ranged from
+0.809 to 1.092, inside 0.65–1.35. These finite samples characterize
+stratified loading over a quarter time unit. They do not bound
+long-time noise or results on other shapes. All 247 assertions passed
+on [CUDA.jl 6.4.1](../benchmark/measurements/cuda_hybrid_2026_12_26/refinement-641.txt)
+and [6.6.0](../benchmark/measurements/cuda_hybrid_2026_12_26/refinement-660.txt).
 
 ## Tensor weights close to underflow
 
