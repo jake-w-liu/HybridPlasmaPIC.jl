@@ -183,8 +183,9 @@ end
         impulse = map(a -> reverse(a) ./ 8, pml.inner.fields.E)
         return step_maxwell!(pml, pml.dt, (zero(impulse[1]), impulse[2], impulse[3]))
     end
+    shifted = "PML clock differs" => put(nextfloat, :inner, :time)
     for (_, case) in CASES[[1, 3, 5, 6]]
-        check_restart(() -> start(case), advance!)
+        check_restart(() -> start(case), advance!; refused = [shifted])
     end
     pml = advance!(start(last(CASES[6])))
     check_damage(
@@ -222,6 +223,10 @@ end
     )
         @test_throws message H._restore_checkpoint_state!(pml, change(fresh))
     end
+    for _ = 1:9
+        advance!(pml)
+    end
+    check_damage(pml, shifted)
 end
 
 @testset "Invalid layers and steps are refused" begin

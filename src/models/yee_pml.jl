@@ -405,6 +405,8 @@ function _yp_validate_budget(s, energy, time, step, dt::T, ::Type{T}, current) w
             throw(ArgumentError("unadvanced PML clock and exchange/defect ledgers must be zero"))
     else
         time > zero(T) && dt <= time || throw(ArgumentError("advanced PML time must be positive"))
+        isequal(time, _fixed_step_replayed_time(dt, step)) ||
+            throw(ArgumentError("PML clock differs from its fixed step"))
         if step == 1
             s.last_exchange == s.total_exchange &&
                 s.last_field_defect == s.total_field_defect &&

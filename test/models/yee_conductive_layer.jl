@@ -124,8 +124,9 @@ end
 
 @testset "A run continues from a file" begin
     advance!(layer) = step_maxwell!(layer, layer.dt)
+    shifted = "conductive layer clock differs" => put(nextfloat, :inner, :time)
     for face_accounting in (true, false)
-        check_restart(() -> start(CASES[2]; face_accounting), advance!)
+        check_restart(() -> start(CASES[2]; face_accounting), advance!; refused = [shifted])
     end
     layer = advance!(start(CASES[2]))
     plain = start(CASES[2]; face_accounting = false)
@@ -156,6 +157,10 @@ end
     @test_throws "unadvanced layer clock" begin
         H._restore_checkpoint_state!(layer, put(raise, :total_defect)(fresh))
     end
+    for _ = 1:9
+        advance!(layer)
+    end
+    check_damage(layer, shifted)
 end
 
 @testset "Invalid layers and steps are refused" begin

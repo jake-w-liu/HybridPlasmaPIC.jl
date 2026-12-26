@@ -293,6 +293,8 @@ function _yee_layer_validate_budget(s, energy, time, step, dt::T, ::Type{T}) whe
             throw(ArgumentError("unadvanced layer clock and loss/work/defect ledgers must be zero"))
     else
         time > zero(T) && dt <= time || throw(ArgumentError("advanced layer time must be positive"))
+        isequal(time, _fixed_step_replayed_time(dt, step)) ||
+            throw(ArgumentError("conductive layer clock differs from its fixed step"))
         if step == 1
             s.last_loss == s.total_loss &&
                 s.last_work == s.total_work &&
