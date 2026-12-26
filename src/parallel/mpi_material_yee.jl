@@ -134,9 +134,10 @@ end
 _mym_receipt(r, opening) =
     _my_receipt(opening, r.steps, r.dt, r.events, r.current, r.work, _my_transfers(r))
 
-function _mym_partition(cfg, saved, rank, ranks)
+function _mym_partition(model, saved, rank, ranks)
+    r = _validate_checkpoint_state(saved, model)
+    cfg = model.configuration
     current = _mym_split(cfg, saved.frame, rank, ranks)
-    r = saved.receipt
     previous = r === nothing ? nothing : _mym_receipt(r, _mym_split(cfg, r.opening, rank, ranks))
     return current, previous
 end
@@ -157,8 +158,7 @@ function distributed_material_yee_pic(model::MaterialYeePIC; comm::MPI.Comm = MP
     return _mym_stage(comm, "initial ownership") do
         cfg = saved.configuration
         ranks <= cfg.g.n[1] || throw(ArgumentError("$_MYMPI needs at least one x cell per rank"))
-        _validate_checkpoint_state(saved, model)
-        frame, receipt = _mym_partition(cfg, saved, rank, ranks)
+        frame, receipt = _mym_partition(model, saved, rank, ranks)
         DistributedMaterialYeePIC(
             comm,
             rank,
@@ -425,8 +425,8 @@ function _mym_load!(st, path, archive)
             archive ? load_run(path).state : deserialize(path)
         end
         frame, receipt = _mym_stage(st.comm, "restore and repartition") do
-            _validate_checkpoint_state(saved, _mym_serial(st, st.frame, st.receipt))
-            _mym_partition(st.configuration, saved, st.rank, st.ranks)
+            model = _mym_serial(st, st.frame, st.receipt)
+            _mym_partition(model, saved, st.rank, st.ranks)
         end
         st.frame, st.receipt = frame, receipt
         st

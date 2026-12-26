@@ -153,13 +153,13 @@ function _my_velocity(v, c, relativistic)
     return v
 end
 
-function _my_population(g::YeeGrid{D,T}, species, c, relativistic) where {D,T}
+function _my_population(g::YeeGrid{D,T}, species, c, relativistic, storage = ()) where {D,T}
     species isa AbstractVector &&
         !isempty(species) &&
         all(ps -> ps isa _ElectrostaticHostParticle{D,T}, species) ||
         throw(ArgumentError("material Yee needs ordered host populations matching the grid"))
     Base.require_one_based_indexing(species)
-    arrays = Any[]
+    arrays = Any[storage...]
     for ps in species
         all(a -> length(a) == length(ps.weight), (ps.x..., ps.v..., ps.id, ps.tag)) &&
             isfinite(ps.q) &&
@@ -175,7 +175,10 @@ function _my_population(g::YeeGrid{D,T}, species, c, relativistic) where {D,T}
             _my_velocity(map(a -> a[i], ps.v), c, relativistic)
         end
     end
-    _yee_check_independent_arrays(arrays)
+    # A birth grows even an empty population. Two empty components backed
+    # by the very same vector would both grow on each push.
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("material Yee particle and field arrays must not alias"))
     return nothing
 end
 
@@ -289,7 +292,7 @@ function MaterialYeePIC(
         max_segments = Int(max_segments),
         max_contacts = Int(max_contacts),
         walls...,
-        policy = :pec_whitney_boris_contacts_v2,
+        policy = :pec_whitney_boris_contacts_v3,
     )
     cfg = _my_collision_config(base, collisions)
     charge = _my_charge(cfg, ps)

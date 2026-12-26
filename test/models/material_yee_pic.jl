@@ -1,5 +1,5 @@
 # Particles in a conducting box whose walls return or keep them.
-using HybridPlasmaPIC, Test, Main.TestSupport
+using HybridPlasmaPIC, Test, Main.TestSupport, Serialization
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/material_yee.jl")
@@ -178,6 +178,71 @@ end
 end
 
 const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
+
+@testset "A terminal contact keeps its exact point through restart" begin
+    # The fixed charge cancels the opening deposit exactly, so the first kick
+    # leaves the given velocity alone. The tangential drift is 1/8 of an ulp.
+    g = YeeGrid((4, 3), (2.0, 3.0))
+    ps = particles(Float64, 2, [((1 / 8, 1), (-1, eps(), 0))]; q = 1)
+    species = [ps, ParticleSet{2,Float64}(0; q = 0)]
+    births = (born(2, 7, -1, (0.0, 1.0), (16.0, eps(), 0.0); population = 2),)
+    fixed_charge = zeros(5, 4)
+    fixed_charge[1:2, 2] .= (-3 / 8, -1 / 8)
+    for (wall, collisions) in ((:specular, nothing), (:capture, SCATTERING))
+        wall_laws = ((wall, :capture), (:specular, :specular))
+        fresh() = MaterialYeePIC(g, species; dt = DT, fixed_charge, wall_laws, births, collisions)
+        model = step!(fresh())
+        event = only(material_yee_diagnostics(model).events)
+        @test event.elapsed == Q(DT)
+        @test event.point == (Q(0), Q(1) + Q(eps()) * Q(DT))
+        snap = material_yee_snapshot(model)
+        @test sum(snap.current[1]) == -1 // 16
+        @test all(iszero, snap.current[2])
+        if wall === :capture
+            @test event.kind === :capture
+            @test isempty(snap.species[1].id)
+            @test snap.surface[1, 2] == 1 // 2
+        else
+            @test event.kind === :return
+            @test map(only, snap.species[1].x) == (0.0, 1.0)
+        end
+
+        # A neutral birth reaches the opposite plate at the end of step two.
+        model = step!(fresh(); substeps = 2)
+        in_directory() do directory
+            path, archive = joinpath.(directory, ("state", "archive"))
+            save_checkpoint(path, model)
+            saved = deserialize(path)
+            events = saved.receipt.events
+            kinds = [(e.step, e.kind) for e in events]
+            @test kinds == [(1, event.kind), (2, :birth), (2, :capture)]
+            @test last(events).point == (Q(2), event.point[2])
+            for i in (1, 3)
+                e = events[i]
+                events[i] = merge(e, (; point = (e.point[1], Q(1))))
+            end
+            serialize(path, saved)
+            bad = "contacts, current, collisions or energy differ"
+            check_rejected(() -> load_checkpoint!(model, path), bad, model)
+
+            # Older files stored exactly that rounded point. Both loaders
+            # must validate the old record and recover the exact event.
+            configuration = merge(saved.configuration, (; policy = :pec_whitney_boris_contacts_v2))
+            old = merge(saved, (; configuration))
+            serialize(path, old)
+            save_run(archive, old, capture_metadata(; rng_seed = 1))
+            a = load_checkpoint!(fresh(), path)
+            b = load_archive!(fresh(), archive)
+            @test allequal(saved_state, (a, b, model))
+            foreach(step!, (a, b, model))
+            @test allequal(saved_state, (a, b, model))
+            events[3] = merge(events[3], (; point = (Q(2), Q(0))))
+            serialize(path, old)
+            check_rejected(() -> load_checkpoint!(model, path), bad, model)
+        end
+    end
+end
+
 @testset "Collisions act within cells" begin
     # The ring stays in the first cell.
     ring = [((1 / 8 + k / 32, 1 / 2), (cospi(k / 4) / 2, sinpi(k / 4) / 2, k / 10)) for k = 0:7]
@@ -213,6 +278,36 @@ const SCATTERING = (coulomb_log = 10.0, u_floor = 1e-3, seed = 3)
     @test exact[1].v == scattered.v
     @test all(i -> speed(exact[2], i) != speed(scattered, i), 1:8)
     @test speed(exact[2], 9) == speed(free, 9)
+end
+
+@testset "An empty stock grows independently and only collectors may retire IDs" begin
+    g = box(FLAT)
+    births = BIRTHS[1:1]
+    empty = ParticleSet{2,Float64}(0; q = 0)
+    fresh() = MaterialYeePIC(g, empty; dt = DT, births)
+    model = step!(step!(fresh()))
+    @test only(material_yee_snapshot(model).species).id == [11]
+    in_directory() do directory
+        raw = joinpath(directory, "stock")
+        save_checkpoint(raw, fresh())
+        saved = deserialize(raw)
+        ps = only(saved.frame.species)
+        ps.x = (ps.x[1], ps.x[1])
+        serialize(raw, saved)
+        check_rejected(() -> load_checkpoint!(model, raw), "must not alias", model)
+
+        # Remove a neutral marker from both ends of the last step. Neither
+        # the field, the charge nor the kinetic energy change can detect it.
+        save_checkpoint(raw, model)
+        saved = deserialize(raw)
+        for frame in (saved.frame, saved.receipt.opening)
+            frame.species[1] = deepcopy(empty)
+        end
+        serialize(raw, saved)
+        check_rejected(() -> load_checkpoint!(model, raw), "lost a marker", model)
+    end
+    empty.x = (empty.x[1], empty.x[1])
+    @test_throws "must not alias" fresh()
 end
 
 @testset "Exact records stay short" begin
@@ -263,7 +358,10 @@ end
         end
     end
     inside(surface) = (surface = copy(surface); surface[2, 2] = 1; surface)
+    incomplete(s) = Base.structdiff(s, (; configuration = nothing))
     refused = Pair[
+        "missing required fields: configuration"=>incomplete,
+        "phase or configuration differs"=>put(nothing, :configuration),
         "phase or configuration differs"=>put(:other, :phase),
         "clock differs"=>frame(raise, :time),
         "deposited nodal charge differs"=>frame(charge -> charge .+ 1, :charge),

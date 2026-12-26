@@ -5,6 +5,8 @@ fixed nodal charge, finite face injection and collecting or returning walls.
 The grid and each particle population use the same Float32 or Float64
 precision. Velocities have three physical components in either dimension,
 including with `relativistic=true`. The model owns copies of its inputs.
+Particle arrays must be independent, even in an initially empty population.
+Each scheduled birth grows all components of its population.
 
 ```julia
 using HybridPlasmaPIC
@@ -44,18 +46,20 @@ intersected cell plane and physical contact. Tied crossings advance together.
 The final represented position enters the last piece before deposition.
 An unresolved interior point rounding onto a wall rejects the proposal.
 
-Contacts and their times are exact, and so are the events that report them.
-The charge follows the same path, but its grid crossings and its contacts
-inside of a step are rounded to 128 bits. Their exact values have a different
-divisor for every particle, so sums over many particles would grow without
-limit. The rounded path stays connected and each of its pieces stays in one
-cell. The identity below is therefore still exact.
+Each event reports the exact contact point and time along the ballistic
+path. This includes hits at the end of the step, when a tangential
+coordinate can differ from the stored position by a fraction of an ulp.
+For deposition the last piece ends at the grid-precision position, even
+for collection. Internal crossings and contacts use 128 significant bits
+to bound the growth of denominators in sums over particles. The rounded
+pieces stay connected and each stays within one cell.
 
 For each current edge the deposit is the signed charge times the displacement
 along the edge times the average of the transverse linear weights. Simpson
-integration is exact for these products along each affine piece. The 2D
-out-of-plane component uses the actual piece duration times the third
-velocity. The snapshot reports this extensive impulse before projection.
+integration is exact for these products along each affine piece. In 2D the
+out-of-plane displacement is the third velocity times the flight duration.
+Deposition rounds this product and the fractions of the flight at grid
+crossings to 128 bits. The snapshot reports the extensive impulse before projection.
 Every fine step checks the exact nodal identity
 
 ```text
@@ -140,12 +144,20 @@ For unequal weights the stochastic update conserves in expectation.
 ## Restart and qualification
 
 `save_checkpoint` / `load_checkpoint!` and `archive_run` / `load_archive!`
-use schema 1 without collisions or 2 with collisions. Construct the target with matching original inventory, grid,
-fixed source, schedules, material data and budgets. The reader validates
-the clock, issued prefix, surviving rows, nodal and wall charge, then replays
-the latest grouped call including every fine contact and scattering stage before publication.
-Only synchronized states can be saved. Thermal replay needs compatible RNG
-and transcendental arithmetic.
+use schema 1 without collisions or 2 with collisions. Construct the target
+with matching original inventory, grid, fixed source, schedules, material
+data and budgets. The reader validates the clock, issued prefix, surviving
+rows, nodal and wall charge. Without collectors, every initial and issued
+marker must still be present, including neutral tracers. The reader replays
+the latest grouped call, including every contact and scattering stage,
+before publication. Only synchronized states can be saved. Thermal replay
+needs compatible RNG and transcendental arithmetic.
+
+Both schemas now record policy `pec_whitney_boris_contacts_v3`. Files with
+policy `pec_whitney_boris_contacts_v2` stored the rounded endpoint in the
+event for a hit at the end of a fine step. Both loaders check that older
+convention and recover the exact event point by replay. The stored position
+and the current deposit stay unchanged.
 
 `test/models/material_yee_pic.jl` compares complete steps with a second
 evaluation in rational numbers, in 2D and 3D. The comparison covers fields,
@@ -242,6 +254,8 @@ current. Diagnostics sum kinetic energy over live shards and report
 for I/O and writes the serial schema after replay. Serial and distributed
 readers can resume those files with a changed rank count. Whole-state
 setup and I/O, replicated field cost and MPI byte-count limits bound this
-backend. `test/mpi/material_yee.jl` runs the box on four ranks, with and
-without collisions, and compares every stored value and the common file with
-the serial run. Scaling has not been measured.
+backend. `test/mpi/material_yee.jl` compares the four-rank state and common
+file with the serial run, with and without collisions. The restart test
+also splits four ranks into two independent pairs before scheduled births.
+Each pair resumes from a different file format, steps across the births and
+writes the other format for four ranks to read. Scaling has not been measured.

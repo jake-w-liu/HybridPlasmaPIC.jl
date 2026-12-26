@@ -163,7 +163,9 @@ function _my_flight!(cfg, step, pop, ps, i, factors, fields, current, surface, e
         next = ends ? endpoint : map(_my_short, endpoint)
         budget = _my_leg!(current, cfg, place, next, duration, v, charge, budget)
         elapsed += duration
-        point, place = endpoint, next
+        # Events describe the exact hit even at the end of the fine step.
+        # Only the grid path and a surviving marker use the stored endpoint.
+        point, place = contact, next
         hit || break
         contacts < cfg.max_contacts || throw(ArgumentError("material Yee contact budget exhausted"))
         contacts += 1
@@ -186,7 +188,7 @@ function _my_flight!(cfg, step, pop, ps, i, factors, fields, current, surface, e
             )
             return false
         end
-        padded = ntuple(d -> d <= D ? endpoint[d] : z, 3)
+        padded = ntuple(d -> d <= D ? point[d] : z, 3)
         touching = _aep_touching_pec_faces(padded, lengths, cfg.periodic)
         v = _my_return(cfg, ps, i, step, pop, contacts, sides, touching, incoming)
         _my_event!(
@@ -205,7 +207,7 @@ function _my_flight!(cfg, step, pop, ps, i, factors, fields, current, surface, e
         )
     end
     for d in eachindex(point)
-        ps.x[d][i] = _from_exact(T, point[d])
+        ps.x[d][i] = _from_exact(T, place[d])
     end
     for c = 1:3
         ps.v[c][i] = v[c]

@@ -51,14 +51,19 @@ function box(; speed = 1, dt = 1 / 8, collisions = nothing)
 end
 
 # Each rank holds all fields and charges, but only the particles in its slab.
-function check_ranks(model, serial)
+function check_slab(model, serial, rank, ranks, belongs)
     part, whole = material_yee_snapshot(model), material_yee_snapshot(serial)
-    @test (part.rank, part.ranks, part.ownership) == (RANK, 4, :x_slab)
-    species = map(ps -> H._subset_particles(ps, findall(owns, ps.x[1])), whole.species)
+    @test (part.rank, part.ranks, part.ownership) == (rank, ranks, :x_slab)
+    species = map(ps -> H._subset_particles(ps, findall(belongs, ps.x[1])), whole.species)
     @test isempty(unlike(part[keys(whole)], merge(whole, (; species))))
     d, known = material_yee_diagnostics(model), material_yee_diagnostics(serial)
     @test isempty(unlike(d[keys(known)], known))
-    @test d.counts_by_rank[RANK+1] == map(ps -> length(ps.id), species)
+    @test d.counts_by_rank[rank+1] == map(ps -> length(ps.id), species)
+    return d
+end
+
+function check_ranks(model, serial)
+    d = check_slab(model, serial, RANK, 4, owns)
     @test isempty(unlike_files(model, serial))
     return d
 end
@@ -89,6 +94,37 @@ end
     advance!(model) = step!(model; substeps = 2)
     changed(state) = merge(state, (; phase = :other))
     check_restart(fresh, advance!; refused = ["phase or configuration differs" => changed])
+end
+
+@testset "Four ranks resume on two ranks and return to four" begin
+    in_directory() do directory
+        raw, archive = joinpath.(directory, ("four", "four-archive"))
+        next_raw, next_archive = joinpath.(directory, ("two", "two-archive"))
+        fresh() = box(; collisions = SCATTERING)
+        serial = step!(fresh())
+        full = step!(distributed_material_yee_pic(fresh()))
+        save_checkpoint(raw, full)
+        archive_run(archive, full)
+
+        # Each pair has an independent root. Both resume just before the
+        # scheduled births and exchange their file format for the return.
+        comm = MPI.Comm_split(MPI.COMM_WORLD, RANK ÷ 2, -RANK)
+        pair = distributed_material_yee_pic(fresh(); comm)
+        rank = isodd(RANK) ? 0 : 1
+        belongs(x) = rank == 0 ? x < 1.5 : x >= 1.5
+        RANK < 2 ? load_checkpoint!(pair, raw) : load_archive!(pair, archive)
+        check_slab(pair, serial, rank, 2, belongs)
+        foreach(st -> step!(st; substeps = 2), (pair, serial))
+        check_slab(pair, serial, rank, 2, belongs)
+        RANK < 2 ? archive_run(next_archive, pair) : save_checkpoint(next_raw, pair)
+        MPI.free(comm)
+        MPI.Barrier(MPI.COMM_WORLD)
+
+        check_ranks(load_checkpoint!(full, next_raw), serial)
+        check_ranks(load_archive!(full, next_archive), serial)
+        foreach(step!, (full, serial))
+        check_ranks(full, serial)
+    end
 end
 
 @testset "Every rank learns of a call that one rank refuses" begin
