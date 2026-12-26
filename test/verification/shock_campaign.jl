@@ -36,6 +36,9 @@ end
             @test !H._shock3d_restart_bitmatch(sh, ps, restored...)
             a[end] = value
         end
+        sh.E[2][end] = 0.0
+        restored[1].E[2][end] = -0.0
+        @test !H._shock3d_restart_bitmatch(sh, ps, restored...)
         file(content) = () -> (serialize(path, content); restore_shock3d(path))
         check_inputs(
             "does not contain a checkpoint tuple" => file([sh, ps]),
@@ -43,6 +46,37 @@ end
             "entry 1 must be a PerpShock3D" => file((1, ps)),
             "entry 2 must be a 3-D ParticleSet" => file((sh, ParticleSet{2,Float64}(1))),
         )
+    end
+end
+
+@testset "Invalid shock states cannot replace a usable checkpoint or enter through restore" begin
+    sh, ps = H._load_shock3d(; MA = 3, SMALL...)
+    in_directory() do directory
+        path, bad = joinpath(directory, "state"), joinpath(directory, "invalid")
+        checkpoint_shock3d(path, sh, ps)
+        saved = read(path)
+        # Bypass the writer for the second check to exercise old raw files.
+        function reject(s, p)
+            @test_throws ArgumentError checkpoint_shock3d(path, s, p)
+            @test read(path) == saved
+            serialize(bad, (s, p))
+            @test_throws ArgumentError restore_shock3d(bad)
+        end
+        reject(sh, ParticleSet{3,Float32}(0))
+        shortened = deepcopy(ps)
+        pop!(shortened.v[2])
+        reject(sh, shortened)
+        aliased = deepcopy(ps)
+        aliased.v = (aliased.v[1], aliased.v[1], aliased.v[3])
+        reject(sh, aliased)
+        for a in (ps.x[1], ps.weight, sh.B[3], sh.sbp.H)
+            saved_value, a[1] = a[1], NaN
+            reject(sh, ps)
+            a[1] = saved_value
+        end
+        sh.dy *= 2
+        reject(sh, ps)
+        @test step_shock3d!(restore_shock3d(path)..., 0.01) isa PerpShock3D
     end
 end
 

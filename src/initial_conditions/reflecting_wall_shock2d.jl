@@ -152,8 +152,44 @@ end
     return a, b, one(T) - f, f
 end
 
+_shock_arrays(sh::PerpShock2D) = (
+    sh.Bz,
+    sh.n,
+    sh.ux,
+    sh.uy,
+    sh.uz,
+    sh.pe,
+    sh.Ex,
+    sh.Ey,
+    sh.Jx,
+    sh.Jy,
+    sh.dpe_x,
+    sh.dpe_y,
+    sh.wsum,
+    sh.mx,
+    sh.my,
+    sh.mz,
+    sh.dEy_x,
+    sh.dEx_y,
+    sh.d2,
+    sh.k1,
+    sh.k2,
+    sh.k3,
+    sh.k4,
+    sh.Btmp,
+)
+_shock_geometry(sh::PerpShock2D) = (sh.x, sh.y, sh.sbp.H, sh.ywork.ky, sh.ywork.cbuf)
+function _shock_dimensions(sh::PerpShock2D)
+    sh.sbp.n == length(sh.sbp.H) == length(sh.x) == sh.nx &&
+        length(sh.ywork.ky) == length(sh.y) == sh.ny &&
+        size(sh.ywork.cbuf) == (sh.nx, sh.ny) ||
+        throw(DimensionMismatch("shock operator dimensions differ"))
+    return (sh.nx, sh.ny)
+end
+
 "Deposit n and bulk velocity (u_x,u_y,u_z) onto the (SBP-x × periodic-y) mesh."
 function deposit_moments2d!(sh::PerpShock2D{T}, ps::ParticleSet{2,T}) where {T}
+    _validate_shock_storage(sh, ps)
     fill!(sh.wsum, zero(T))
     fill!(sh.mx, zero(T))
     fill!(sh.my, zero(T))
@@ -295,6 +331,8 @@ function step_shock2d!(
     # The second difference along x is narrow.
     rate = 4 / dx^2 + _largest_periodic_wavenumber(sh.ny, sh.Ly)^2
     _require_stable_shock_diffusion("step_shock2d!", sh.η, hb, rate)
+    _validate_shock_push(sh, ps)
+    live, ps = ps, _shock_push_target(ps)
     Lx = sh.Lx
     Ly = sh.Ly
     xp = ps.x[1]
@@ -357,6 +395,7 @@ function step_shock2d!(
         resize!(ps.id, write)
         resize!(ps.tag, write)
     end
+    _publish_shock_push!(live, ps)
     deposit_moments2d!(sh, ps)
     for _ = 1:cycles
         _rk4_bz2d!(sh, hb)

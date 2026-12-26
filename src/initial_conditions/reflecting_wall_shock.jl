@@ -17,6 +17,14 @@
 # independent design review; stability (SBP central + inflow SAT + small η) was
 # validated by a field-only static-pulse pre-test before adding particles.
 
+# A step may fail after an exit or a reservoir draw. Reuse the candidate
+# particles and a copy of the seven physical fields across calls.
+mutable struct _PerpShockWork{T}
+    particles::ParticleSet{1,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
+    saved::NTuple{7,Vector{T}}
+    rng::Union{Nothing,Random.Xoshiro,Random.MersenneTwister}
+end
+
 mutable struct PerpShock{T}
     s::SBP1D{T}
     x::Vector{T}                 # node coordinates
@@ -49,6 +57,7 @@ mutable struct PerpShock{T}
     tmp::Vector{T}
     closure::Symbol              # electron closure: :polytropic (pe=Te·n^γe) or :energy (Leroy eq 6)
     κe::T                        # electron heat diffusivity of the :energy closure
+    work::_PerpShockWork{T}
 end
 
 """
@@ -116,6 +125,7 @@ function PerpShock(
         z(),
         closure,
         κeT,
+        _PerpShockWork(ParticleSet{1,T}(0), ntuple(_ -> z(), 7), nothing),
     )
 end
 
@@ -126,13 +136,15 @@ end
 # a constant upstream flux n₁V₁; this reproduces that. Off by default so the
 # validated transient SHK-002 behaviour is unchanged.
 """
-    ShockInjector(rng; n0=1.0, drift, vthi, ut=(0,0), σt=vthi, weight)
+    ShockInjector(rng; n0=1.0, drift, vthi, ut=(0,0), σt=vthi, weight, first_id=nothing)
 
 Sustained flux-weighted upstream injection at the inflow face for [`step_shock!`].
 `drift` is the inward (toward the wall) bulk speed (= the upstream drift `U0`),
 `vthi` the normal thermal speed, `weight` the per-particle weight (use
 [`shock_density_weight`](@ref) so the injected flux carries density `n0`). Carries
-the flux accumulator and next-id counter across steps.
+the flux accumulator and next-id counter across steps. By default the first
+step reserves ids above the entire opening population, including any ions
+that leave in that step. An explicit `first_id` must exceed those ids.
 """
 mutable struct ShockInjector{T,R}
     rng::R
@@ -154,7 +166,7 @@ function ShockInjector(
     ut::NTuple{2,<:Real} = (0.0, 0.0),
     σt::Real = vthi,
     weight::Real,
-    first_id::Integer = 1,
+    first_id::Union{Nothing,Integer} = nothing,
 ) where {R}
     T = float(promote_type(typeof(n0), typeof(drift), typeof(vthi), typeof(weight)))
     n0T = _require_finite_nonnegative_real("n0", n0, T)
@@ -162,44 +174,166 @@ function ShockInjector(
     vthiT = _require_finite_nonnegative_real("vthi", vthi, T)
     σtT = _require_finite_nonnegative_real("σt", σt, T)
     wT = _require_finite_positive_real("weight", weight, T)
-    first_id >= 1 || throw(ArgumentError("first_id must be ≥ 1, got $first_id"))
+    if first_id !== nothing
+        first_id >= 1 || throw(ArgumentError("first_id must be ≥ 1, got $first_id"))
+        first_id <= typemax(UInt64) || throw(ArgumentError("first_id must fit in UInt64"))
+    end
     return ShockInjector{T,R}(
         rng,
         n0T,
         driftT,
         vthiT,
-        (T(ut[1]), T(ut[2])),
+        (_require_finite_real("ut[1]", ut[1], T), _require_finite_real("ut[2]", ut[2], T)),
         σtT,
         wT,
         Ref(0.0),
-        Ref(UInt64(first_id)),
+        Ref(UInt64(something(first_id, 0))), # zero until bound to the opening population
     )
 end
 
-# Inject one step's worth of upstream plasma at the inflow face x=Lx, drifting
-# inward (−x, toward the wall). Returns the number injected.
-function _inject_upstream!(
-    sh::PerpShock{T},
-    ps::ParticleSet{1,T},
-    inj::ShockInjector,
-    dt::T,
-) where {T}
-    Lx = sh.x[end]
-    return inject_face_1d!(
-        ps,
-        inj.rng,
-        Lx,
-        -1,                       # inward = −x (toward the wall)
-        inj.n0,
-        inj.drift,
-        inj.vthi,
-        inj.ut,
-        inj.σt,
-        dt,
-        inj.weight,
-        inj.acc,
-        inj.nextid,
-    )
+function _shock_injection_cursor(inj::ShockInjector, ps)
+    high = maximum(ps.id; init = UInt64(0))
+    first = inj.nextid[]
+    if iszero(first)
+        high == typemax(UInt64) &&
+            throw(ArgumentError("inject_face_1d!: particle id counter exhausted"))
+        return high + UInt64(1)
+    end
+    first > high ||
+        throw(ArgumentError("ShockInjector requires a next id above the opening particle ids"))
+    return first
+end
+
+_shock_physical(sh::PerpShock) = (sh.Bz, sh.n, sh.ux, sh.uy, sh.pe, sh.Ex, sh.Ey)
+_shock_arrays(sh::PerpShock) = (
+    _shock_physical(sh)...,
+    sh.wsum,
+    sh.mx,
+    sh.my,
+    sh.DBz,
+    sh.Dpe,
+    sh.Fb,
+    sh.DF,
+    sh.d2,
+    sh.k1,
+    sh.k2,
+    sh.k3,
+    sh.k4,
+    sh.tmp,
+    sh.x,
+    sh.s.H,
+    sh.work.saved...,
+)
+_shock_dimensions(sh::PerpShock) = (sh.s.n,)
+_shock_geometry(::PerpShock) = () # x and H already have the field dimensions.
+
+# Particle storage is mutable even when its owner was validated at construction.
+# Check it before the first unchecked gather, compacting write or moment clear.
+function _validate_shock_storage(sh, ps)
+    _check_particle_storage_axes(ps)
+    arrays, dims = _shock_arrays(sh), _shock_dimensions(sh)
+    for a in _shock_geometry(sh)
+        _mightalias_particle_storage(a, ps) &&
+            throw(ArgumentError("shock particles must not alias the grid or operator workspace"))
+    end
+    for (i, a) in enumerate(arrays)
+        size(a) == dims || throw(DimensionMismatch("shock field dimensions differ"))
+        _mightalias_particle_storage(a, ps) &&
+            throw(ArgumentError("shock particles must not alias field storage"))
+        for j = 1:(i-1)
+            _particle_arrays_mightalias(a, arrays[j]) &&
+                throw(ArgumentError("shock field arrays must not alias"))
+        end
+    end
+    return nothing
+end
+
+function _validate_shock_push(sh, ps)
+    _validate_shock_storage(sh, ps)
+    _require_particle_ordinary_stores(ps, "shock")
+    all(a -> a isa StridedVector && _particle_batch_injective(a), _particle_arrays(ps)) ||
+        throw(ArgumentError("shock particles require injective strided vectors"))
+    _particle_components_mightalias(ps) &&
+        throw(ArgumentError("shock particle components must not alias"))
+    return nothing
+end
+
+function _copy_shock_component!(to, from)
+    length(to) == length(from) || resize!(to, length(from))
+    return copyto!(to, from)
+end
+
+function _copy_shock_particles!(dst, src)
+    foreach(_copy_shock_component!, dst.x, src.x)
+    foreach(_copy_shock_component!, dst.v, src.v)
+    _copy_shock_component!(dst.weight, src.weight)
+    _copy_shock_component!(dst.id, src.id)
+    _copy_shock_component!(dst.tag, src.tag)
+    dst.q, dst.m = src.q, src.m
+    return dst
+end
+
+# Keep the ordinary explicit push in place. For a fixed-size view an exit may
+# require a resize, so determine the new count before writing to its owner.
+function _shock_push_target(ps::ParticleSet{D,T}) where {D,T}
+    all(a -> a isa Vector, _particle_arrays(ps)) && return ps
+    return _copy_shock_particles!(ParticleSet{D,T}(0), ps)
+end
+
+function _publish_shock_push!(ps, trial)
+    ps === trial && return ps
+    _require_particle_resize_support(ps, nparticles(trial), "shock")
+    return _copy_shock_particles!(ps, trial)
+end
+
+# The stdlib task-local stream copies to an Xoshiro. Other draw providers
+# must supply an independent trial via copy and support copy! on acceptance.
+function _shock_trial_rng!(work, rng)
+    if rng isa Union{Random.Xoshiro,Random.TaskLocalRNG,Random.MersenneTwister}
+        previous = work.rng
+        if rng isa Random.MersenneTwister
+            _validate_collisional_rng(rng)
+            if previous isa Random.MersenneTwister
+                _validate_collisional_rng(previous)
+                a, b = _collisional_rng_buffers(rng), _collisional_rng_buffers(previous)
+                # Map over these heterogeneous tuples to keep the check allocation free.
+                any(map(u -> any(map(v -> _particle_arrays_mightalias(u, v), b)), a)) &&
+                    throw(ArgumentError("shock RNG aliases its trial stream"))
+                return copy!(previous, rng)
+            end
+        elseif previous isa Random.Xoshiro
+            rng === previous && throw(ArgumentError("shock RNG aliases its trial stream"))
+            return copy!(previous, rng)
+        end
+        return work.rng = copy(rng)
+    end
+    applicable(copy, rng) || throw(ArgumentError("shock source RNG requires independent copy"))
+    trial = copy(rng)
+    trial !== rng && applicable(copy!, rng, trial) ||
+        throw(ArgumentError("shock source RNG requires independent copy and copy!"))
+    return trial
+end
+
+function _shock_transaction!(advance!, sh, ps, stream, rng)
+    _validate_shock_push(sh, ps)
+    trial, saved = sh.work.particles, sh.work.saved
+    _validate_shock_push(sh, trial)
+    _particle_sets_mightalias(ps, trial, _particle_backing_mightalias) &&
+        throw(ArgumentError("shock particles must not alias trial storage"))
+    _copy_shock_particles!(trial, ps)
+    fields = _shock_physical(sh)
+    foreach(copyto!, saved, fields)
+    try
+        result = advance!(trial)
+        all(a -> all(isfinite, a), fields) || throw(DomainError(:shock, "nonfinite shock field"))
+        _require_particle_resize_support(ps, nparticles(trial), "shock")
+        stream === nothing || copy!(stream, rng)
+        _copy_shock_particles!(ps, trial)
+        return result
+    catch
+        foreach(copyto!, fields, saved)
+        rethrow()
+    end
 end
 
 # CIC stencil on the SBP node grid (node i at (i−1)dx), 1-based, FOLD/clamp at
@@ -217,6 +351,7 @@ end
 
 "Deposit number density n=Σw S/H and bulk velocity u=(Σw v S)/(Σw S) onto SBP nodes."
 function deposit_moments!(sh::PerpShock{T}, ps::ParticleSet{1,T}) where {T}
+    _validate_shock_storage(sh, ps)
     N = sh.s.n
     dx = sh.s.dx
     fill!(sh.wsum, zero(T))
@@ -342,7 +477,7 @@ function _require_stable_shock_diffusion(name, sh::PerpShock{T}, substep::T) whe
 end
 
 """
-    step_shock!(sh, ps, dt; NB=2)
+    step_shock!(sh, ps, dt; NB=2, injector=nothing)
 
 Advance the perpendicular shock one timestep: Boris push (E^n,B^n) → reflect at
 the wall (x=0, lo-only) / absorb past the inflow (x=Lx) → deposit n,u_x →
@@ -352,6 +487,9 @@ changes, and so does a substep `dt/NB` in which diffusion would be unstable.
 Pushes and drifts follow the normwise range contract of
 [`boris_kick`](@ref): a drift whose rounded `x + dt*v` overflows although the
 exact coordinate is finite is evaluated wider instead of absorbing the particle.
+If the step fails, the physical fields, particles and injector counters retain
+their opening values. The injector uses a trial random stream. A custom
+generator must support an independent `copy` and in-place `copy!`.
 """
 function step_shock!(
     sh::PerpShock{T},
@@ -373,12 +511,48 @@ function _step_shock!(
     NB::Integer,
     injector::Union{Nothing,ShockInjector},
 ) where {F,T}
-    N = sh.s.n
-    dx = sh.s.dx
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_shock!")
     hb = dtT / cycles
     _require_stable_shock_diffusion("step_shock!", sh, hb)
-    Lx = sh.x[end]
+    cursor = injector === nothing ? UInt64(0) : _shock_injection_cursor(injector, ps)
+    rng = injector === nothing ? nothing : _shock_trial_rng!(sh.work, injector.rng)
+    stream = injector === nothing ? nothing : injector.rng
+    counters = _shock_transaction!(sh, ps, stream, rng) do trial
+        _push_shock_ions!(sh, trial, dtT)
+        _reflect_shock_ions!(trial, sh.x[end])
+        batch = if injector !== nothing
+            _inject_face_candidate!(
+                trial,
+                rng,
+                sh.x[end],
+                -1,
+                injector.n0,
+                injector.drift,
+                injector.vthi,
+                injector.ut,
+                injector.σt,
+                dtT,
+                injector.weight,
+                injector.acc[],
+                cursor,
+            )
+        end
+        deposit_moments!(sh, trial)
+        for _ = 1:cycles
+            _rk4_bz!(sh, hb, diffusion!)
+            sh.closure === :energy && _rk4_pe_energy!(sh, hb)
+        end
+        compute_E!(sh)
+        return batch
+    end
+    if injector !== nothing
+        _, injector.acc[], injector.nextid[] = counters
+    end
+    return sh
+end
+
+function _push_shock_ions!(sh::PerpShock{T}, ps, dtT) where {T}
+    N, dx = sh.s.n, sh.s.dx
     xp = ps.x[1]
     vx = ps.v[1]
     vy = ps.v[2]
@@ -400,7 +574,12 @@ function _step_shock!(
             guard ? _particle_coordinate(xp[p], nx, dtT) :
             _particle_coordinate_native(xp[p], nx, dtT)
     end
-    # 2. reflecting wall at x=0 (lo only — DO NOT reflect the inflow at x=Lx)
+    return nothing
+end
+
+function _reflect_shock_ions!(ps, Lx)
+    xp, vx = ps.x[1], ps.v[1]
+    # Reflect only at the wall. Particles beyond the inflow leave the box.
     @inbounds for p in eachindex(ps.weight)
         if xp[p] < 0
             xp[p] = -xp[p]
@@ -432,24 +611,7 @@ function _step_shock!(
         resize!(ps.id, write)
         resize!(ps.tag, write)
     end
-    # 2b. sustained upstream injection at the inflow face (opt-in). Appends fresh
-    #     upstream plasma so the reservoir does not deplete over the run; deposited
-    #     in this step's moment pass below.
-    injector === nothing || _inject_upstream!(sh, ps, injector, dtT)
-    # 3. deposit moments
-    deposit_moments!(sh, ps)
-    # 4. subcycle Bz — and pe alongside it when the :energy closure is on (same
-    #    time-centering as step_leroy_shock!: pe rides each Bz substep so the
-    #    Ohmic source tracks the evolving field; compute_E! only recomputes pe
-    #    for :polytropic, so without this the :energy pe would stay frozen at t=0).
-    energy = sh.closure === :energy
-    for _ = 1:cycles
-        _rk4_bz!(sh, hb, diffusion!)
-        energy && _rk4_pe_energy!(sh, hb)
-    end
-    # 5. recompute E for the next push
-    compute_E!(sh)
-    return sh
+    return nothing
 end
 
 # ============================================================================
@@ -587,19 +749,33 @@ function LeroyBoundary(
     pe_down::Union{Nothing,Real} = nothing,
 ) where {R}
     T = float(promote_type(typeof(V1), typeof(V2), typeof(B_down)))
+    params = _leroy_parameters(T, V1, vthi, V2, vth2, B_down, τ_down, p_up, pe_down)
+    return LeroyBoundary{T,R}(
+        params.V1,
+        params.vthi,
+        params.V2,
+        params.vth2,
+        params.B_down,
+        params.τ_down,
+        params.p_up,
+        rng,
+        params.pe_down,
+    )
+end
+
+function _leroy_parameters(::Type{T}, V1, vthi, V2, vth2, B_down, τ_down, p_up, pe_down) where {T}
     (0 <= p_up <= 1) || throw(ArgumentError("p_up must be in [0,1], got $p_up"))
     pressure =
         pe_down === nothing ? nothing : _require_finite_nonnegative_real("pe_down", pe_down, T)
-    return LeroyBoundary{T,R}(
-        T(V1),
-        T(vthi),
-        T(V2),
-        T(vth2),
-        T(B_down),
-        T(τ_down),
-        T(p_up),
-        rng,
-        pressure,
+    return (
+        V1 = _require_finite_real("V1", V1, T),
+        vthi = _require_finite_nonnegative_real("vthi", vthi, T),
+        V2 = _require_finite_real("V2", V2, T),
+        vth2 = _require_finite_nonnegative_real("vth2", vth2, T),
+        B_down = _require_finite_real("B_down", B_down, T),
+        τ_down = _require_finite_real("τ_down", τ_down, T),
+        p_up = T(p_up),
+        pe_down = pressure,
     )
 end
 
@@ -614,6 +790,9 @@ changes, and so does a substep `dt/NB` in which diffusion would be unstable.
 Pushes and drifts follow the normwise range contract of
 [`boris_kick`](@ref): a drift whose rounded `x + dt*v` overflows although the
 exact coordinate is finite is evaluated wider instead of recycling the particle.
+Bath parameters are checked in the shock precision before the push. A rejected
+step preserves the physical fields, particles and random stream. Custom
+generators must support an independent `copy` and in-place `copy!`.
 """
 function step_leroy_shock!(
     sh::PerpShock{T},
@@ -622,34 +801,43 @@ function step_leroy_shock!(
     NB::Integer = 2,
     bc::LeroyBoundary,
 ) where {T}
-    N = sh.s.n
-    dx = sh.s.dx
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
     hb = dtT / cycles
     _require_stable_shock_diffusion("step_leroy_shock!", sh, hb)
-    Lx = sh.x[end]
+    params = _leroy_parameters(
+        T,
+        bc.V1,
+        bc.vthi,
+        bc.V2,
+        bc.vth2,
+        bc.B_down,
+        bc.τ_down,
+        bc.p_up,
+        bc.pe_down,
+    )
+    rng = _shock_trial_rng!(sh.work, bc.rng)
+    return _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, bc.rng, rng)
+end
+
+function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng)
+    _shock_transaction!(sh, ps, stream, rng) do trial
+        _push_shock_ions!(sh, trial, dtT)
+        _recycle_shock_ions!(trial, sh.x[end], params, rng)
+        deposit_moments!(sh, trial)
+        for _ = 1:cycles
+            _rk4_bz_leroy!(sh, hb, params.B_down, params.τ_down)
+            sh.closure === :energy && _rk4_pe_energy!(sh, hb, params.pe_down)
+        end
+        compute_E!(sh)
+    end
+    return sh
+end
+
+function _recycle_shock_ions!(ps, Lx::T, bc, rng) where {T}
     xp = ps.x[1]
     vx = ps.v[1]
     vy = ps.v[2]
     vz = ps.v[3]
-    rng = bc.rng
-    # 1. push with carried E^n, B^n (native loop when the batch is certified)
-    guard = !_shock_batch_certified(ps, (sh.Ex, sh.Ey), (sh.Bz,), dtT)
-    @inbounds for p in eachindex(ps.weight)
-        Exp = _gather_sbp(sh.Ex, xp[p], dx, N)
-        Eyp = _gather_sbp(sh.Ey, xp[p], dx, N)
-        Bzp = _gather_sbp(sh.Bz, xp[p], dx, N)
-        fields = (Exp, Eyp, zero(T), zero(T), zero(T), Bzp, one(T), dtT)
-        nx, ny, nz =
-            guard ? boris_kick(vx[p], vy[p], vz[p], fields...) :
-            _boris_kick_native(vx[p], vy[p], vz[p], fields...)
-        vx[p] = nx
-        vy[p] = ny
-        vz[p] = nz
-        xp[p] =
-            guard ? _particle_coordinate(xp[p], nx, dtT) :
-            _particle_coordinate_native(xp[p], nx, dtT)
-    end
     # 2. two-ended recycle (NO wall): each exiting ion is reinserted in place, as
     #    fresh upstream inflow (prob p_up) or a downstream-reservoir ion (else).
     #    Reinserted NORMAL speeds are flux-weighted (p(s) ∝ s·f_M, `flux_speed`),
@@ -671,20 +859,11 @@ function step_leroy_shock!(
                 vy[p] = bc.vth2 * randn(rng, T)
                 vz[p] = bc.vth2 * randn(rng, T)
             end
+            all(isfinite, (vx[p], vy[p], vz[p])) ||
+                throw(DomainError(:shock, "nonfinite recycled ion velocity"))
         end
     end
-    # 3. deposit
-    deposit_moments!(sh, ps)
-    # 4. subcycle Bz (whistler CFL) — and pe alongside it when the energy closure is
-    #    on, so the Ohmic source rides the evolving Bz and both share the safe substep
-    energy = sh.closure === :energy
-    for _ = 1:cycles
-        _rk4_bz_leroy!(sh, hb, bc.B_down, bc.τ_down)
-        energy && _rk4_pe_energy!(sh, hb, bc.pe_down)
-    end
-    # 5. recompute E
-    compute_E!(sh)
-    return sh
+    return nothing
 end
 
 """

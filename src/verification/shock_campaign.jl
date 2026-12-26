@@ -8,9 +8,10 @@
 # step_shock3d! uses no RNG after the load, so a checkpoint→restart continues the
 # run BITWISE-identically; production_3d_case asserts that explicitly.
 
-"Serialize a 3-D shock state (`sh`,`ps`) for restart. Returns `path`."
+"Validate and atomically publish a 3-D shock state (`sh`,`ps`) for restart. Returns `path`."
 function checkpoint_shock3d(path::AbstractString, sh::PerpShock3D, ps::ParticleSet{3})
-    serialize(path, (sh, ps))
+    state = _validate_shock3d_restart_state((sh, ps))
+    _atomic_serialize(path, state)
     return path
 end
 
@@ -25,6 +26,31 @@ function _validate_shock3d_restart_state(state)
         throw(ArgumentError("shock3d restart entry 1 must be a PerpShock3D, got $(typeof(sh))"))
     ps isa ParticleSet{3} ||
         throw(ArgumentError("shock3d restart entry 2 must be a 3-D ParticleSet, got $(typeof(ps))"))
+    T = eltype(sh.n)
+    eltype(ps) == T || throw(ArgumentError("shock3d restart particle and field precisions differ"))
+    _validate_shock_push(sh, ps)
+    _validate_checkpoint_particle_scalars(ps, T)
+    all(a -> all(isfinite, a), (ps.x..., ps.v..., ps.weight)) ||
+        throw(ArgumentError("shock3d restart particles must be finite"))
+    all(a -> all(isfinite, a), _shock_arrays(sh)) ||
+        throw(ArgumentError("shock3d restart fields must be finite"))
+    sh.ny > 0 && sh.nz > 0 && all(a -> all(isfinite, a), _shock_geometry(sh)) ||
+        throw(ArgumentError("shock3d restart grid is invalid"))
+    _require_finite_positive_real("Ly", sh.Ly, T)
+    _require_finite_positive_real("Lz", sh.Lz, T)
+    _require_finite_positive_real("nfloor", sh.nfloor, T)
+    # The step uses both lengths and stored spacings, and deposition uses H.
+    expected = SBP1D(sh.nx, sh.Lx)
+    sh.sbp.dx == expected.dx &&
+        sh.sbp.H == expected.H &&
+        sh.dy == sh.Ly / sh.ny &&
+        sh.dz == sh.Lz / sh.nz ||
+        throw(ArgumentError("shock3d restart grid spacings or weights differ from its domain"))
+    _require_valid_gamma(sh.γe, T)
+    _require_finite_nonnegative_real("Te", sh.Te, T)
+    _require_finite_nonnegative_real("η", sh.η, T)
+    _require_finite_real("τ", sh.τ, T)
+    _require_finite_real("B0", sh.B0, T)
     return sh, ps
 end
 
@@ -33,7 +59,8 @@ function restore_shock3d(path::AbstractString)
     return _validate_shock3d_restart_state(deserialize(path))
 end
 
-@inline _state_value_equal(a, b) = a == b
+# A sign change on a floating zero also breaks a bitwise comparison.
+@inline _state_value_equal(a, b) = isequal(a, b)
 
 @inline function _state_value_equal(a::Tuple, b::Tuple)
     length(a) == length(b) || return false
@@ -101,22 +128,18 @@ function production_3d_case(;
     for _ = 1:nsteps_pre
         step_shock3d!(sh, ps, T(dt); NB = 2)
     end
-    # checkpoint, then make a deepcopy as the uninterrupted reference
-    path = tempname()
-    checkpoint_shock3d(path, sh, ps)
-    shc = deepcopy(sh)
-    psc = deepcopy(ps)
-    for _ = 1:nsteps_post
-        step_shock3d!(shc, psc, T(dt); NB = 2)
+    # The original remains the uninterrupted reference. The directory also
+    # gets cleaned up if a restart or continuation fails.
+    sh2, ps2 = mktempdir() do directory
+        path = checkpoint_shock3d(joinpath(directory, "shock"), sh, ps)
+        return restore_shock3d(path)
     end
-    # restart from disk and continue
-    sh2, ps2 = restore_shock3d(path)
     for _ = 1:nsteps_post
+        step_shock3d!(sh, ps, T(dt); NB = 2)
         step_shock3d!(sh2, ps2, T(dt); NB = 2)
     end
-    rm(path; force = true)
 
-    bitmatch = _shock3d_restart_bitmatch(sh2, ps2, shc, psc)
+    bitmatch = _shock3d_restart_bitmatch(sh2, ps2, sh, ps)
     d = _shock3d_diag(sh2)
     maxdivB = maximum(abs, magnetic_divergence3d(sh2))
     shock_ok = isfinite(d.n2) && d.n2 > 1.5 && all(isfinite, sh2.B[3])

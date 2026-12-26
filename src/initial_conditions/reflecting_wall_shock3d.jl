@@ -231,6 +231,7 @@ end
 
 "Deposit n and bulk velocity (ux,uy,uz) onto the SBP-x × periodic-y,z mesh."
 function deposit_moments3d!(sh::PerpShock3D{T}, ps::ParticleSet{3,T}) where {T}
+    _validate_shock_storage(sh, ps)
     fill!(sh.wsum, zero(T))
     fill!(sh.mx, zero(T))
     fill!(sh.my, zero(T))
@@ -389,6 +390,14 @@ end
 # The CN solve and its public-step transaction share this state owner.
 include("shock_cn.jl")
 
+_shock_arrays(sh::PerpShock3D) = _shock_cn_arrays(sh)
+_shock_geometry(sh::PerpShock3D) = _shock_cn_geometry(sh)
+function _shock_dimensions(sh::PerpShock3D)
+    sh.sbp.n == sh.nx && map(length, _shock_geometry(sh)) == (sh.nx, sh.ny, sh.nz, sh.nx) ||
+        throw(DimensionMismatch("shock operator dimensions differ"))
+    return (sh.nx, sh.ny, sh.nz)
+end
+
 # ---- public step / init ----------------------------------------------------
 
 "Initialize the carried E from the loaded particles."
@@ -438,6 +447,7 @@ function step_shock3d!(
         kz = _largest_periodic_wavenumber(sh.nz, sh.Lz)
         rate = inv(sh.sbp.dx)^2 + ky^2 + kz^2
         _require_stable_shock_diffusion("step_shock3d!", sh.η, dtT / cycles, rate)
+        _validate_shock_push(sh, ps)
         return _step_shock3d!(sh, ps, dtT, cycles, nothing, zero(T), zero(T), 0)
     end
     rtol, atol, maxiter = _shock_cn_controls(T, cn_rtol, cn_atol, cn_maxiter)
@@ -477,6 +487,7 @@ function _step_shock3d!(
     nx = sh.nx
     ny = sh.ny
     nz = sh.nz
+    live, ps = ps, _shock_push_target(ps)
     xp = ps.x[1]
     yp = ps.x[2]
     zp = ps.x[3]
@@ -549,6 +560,7 @@ function _step_shock3d!(
         resize!(ps.id, write)
         resize!(ps.tag, write)
     end
+    _publish_shock_push!(live, ps)
     deposit_moments3d!(sh, ps)
     hb = dtT / NB
     for _ = 1:NB

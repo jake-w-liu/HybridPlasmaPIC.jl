@@ -180,6 +180,31 @@ end
     @test nparticles(ps) == 0 && (acc[], nextid[]) == (0.5, 11)
 end
 
+@testset "The whole id interval and the trial draws are checked before publication" begin
+    for rng in (Xoshiro(3), MersenneTwister(3))
+        ps = ParticleSet{1,Float64}(1)
+        ps.x[1][1] = 0.25
+        ps.id[1] = 12 # The middle of the proposed batch, 11:13.
+        acc, nextid = Ref(0.5), Ref(UInt64(11))
+        before, stream = contents(ps), copy(rng)
+        @test_throws "overlaps a live particle" inject!(ps; acc, nextid, rng)
+        @test nextid[] == 11
+        nextid[] = 13
+        @test_throws "particle state must be finite" inject!(
+            ps;
+            rng,
+            acc,
+            nextid,
+            σt = floatmax(),
+            w = 0.005,
+        )
+        @test isempty(differences(contents(ps), before))
+        @test rng == stream && (acc[], nextid[]) == (0.5, 13)
+        @test inject!(ps; rng, acc, nextid) == 3
+        @test ps.id == 12:15 && rng != stream
+    end
+end
+
 @testset "A draw budget limits the uniform numbers without changing them" begin
     plain = Xoshiro(7)
     limited = H._ReservoirDrawView(copy(plain), 100, 0)

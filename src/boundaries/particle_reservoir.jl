@@ -202,7 +202,10 @@ into the domain (`inward = +1` or `-1`). Normal velocity is `inward·flux_speed`
 transverse velocities are Maxwellian (drift `ut::NTuple{2}`, thermal `σt`).
 The batch size is metered by the carried accumulator `acc` (a `Ref`) so the
 mean injected number flux is exactly `n0·Γ/n0`; `nextid` (a `Ref`) supplies
-unique particle ids. Returns the number injected this call.
+unique particle ids. The reserved interval must not overlap live ids. A rejected
+batch preserves the population, counters and the state of Julia's Xoshiro,
+MersenneTwister and task-local generators. Custom draw providers own their
+external effects. Returns the number injected this call.
 """
 function inject_face_1d!(
     ps::ParticleSet{1,T},
@@ -219,6 +222,32 @@ function inject_face_1d!(
     acc::Base.RefValue{Float64},
     nextid::Base.RefValue{UInt64},
 ) where {T}
+    trial =
+        rng isa Union{Random.Xoshiro,Random.MersenneTwister,Random.TaskLocalRNG} ? copy(rng) : rng
+    count, remainder, cursor =
+        _inject_face_candidate!(ps, trial, face_x, inward, n0, a, σ, ut, σt, dt, w, acc[], nextid[])
+    trial === rng || copy!(rng, trial)
+    acc[] = remainder
+    nextid[] = cursor
+    return count
+end
+
+# The caller owns the trial stream and commits both counters with the particles.
+function _inject_face_candidate!(
+    ps::ParticleSet{1,T},
+    rng,
+    face_x,
+    inward::Integer,
+    n0,
+    a,
+    σ,
+    ut::NTuple{2},
+    σt,
+    dt,
+    w,
+    acc0::Float64,
+    firstid::UInt64,
+) where {T}
     inward == 1 || inward == -1 || throw(ArgumentError("inward must be +1 or -1, got $inward"))
     face_xT = _require_finite_real("face_x", face_x, T)
     n0T = _require_finite_nonnegative_real("n0", n0, T)
@@ -230,7 +259,6 @@ function inject_face_1d!(
     dtT = _validated_nonnegative_dt(T, dt; name = "inject_face_1d!")
     wT = _require_finite_positive_real("w", w, T)
     fpn0 = flux_per_density(aT, σT)
-    acc0 = acc[]
     (isfinite(acc0) && acc0 >= 0) ||
         throw(ArgumentError("inject_face_1d!: acc[] must be finite and non-negative"))
     increment = _injection_increment(Float64(n0T), Float64(fpn0), Float64(dtT), Float64(wT))
@@ -240,16 +268,16 @@ function inject_face_1d!(
     (isfinite(acc1) && acc1 < Float64(typemax(Int))) ||
         throw(ArgumentError("inject_face_1d!: injected particle count exceeds Int capacity"))
     Ninj = floor(Int, acc1)
-    if Ninj == 0
-        acc[] = acc1
-        return 0
-    end
-
-    firstid = nextid[]
+    Ninj == 0 && return 0, acc1, firstid
     firstid > 0 || throw(ArgumentError("inject_face_1d!: nextid[] must be positive"))
     ninjU = UInt64(Ninj)
     ninjU <= typemax(UInt64) - firstid ||
         throw(ArgumentError("inject_face_1d!: particle id counter exhausted"))
+    _validate_particle_growth(ps, Ninj, "inject_face_1d!")
+    for id in ps.id
+        firstid <= id < firstid + ninjU &&
+            throw(ArgumentError("inject_face_1d!: particle id interval overlaps a live particle"))
+    end
 
     batch = ParticleSet{1,T}(Ninj; q = ps.q, m = ps.m)
     s_in = T(inward)
@@ -272,9 +300,7 @@ function inject_face_1d!(
         batch.tag[k] = UInt32(1)                                      # tag=1 ⇒ injected
     end
     append_particles!(ps, batch)
-    acc[] = acc1 - Ninj
-    nextid[] = firstid + ninjU
-    return Ninj
+    return Ninj, acc1 - Ninj, firstid + ninjU
 end
 
 

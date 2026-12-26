@@ -112,6 +112,95 @@ end
     @test sh.n ≈ vec(n) rtol = 1e-13
 end
 
+@testset "The inlet reserves ids before departures and retries a rejected step" begin
+    g = grid((9,), (8.0,))
+    sh = PerpShock(9, 8.0; Te = 0, η = 0, τ = 0, B0 = 0)
+    ps = ParticleSet{1,Float64}(2)
+    ps.x[1] .= (0.5, 7.99)
+    ps.v[1] .= 1
+    ps.id[2] = 50
+    init_shock!(sh, ps)
+    # The ion with the largest id will leave before the first new ion enters.
+    source(; options...) =
+        ShockInjector(MersenneTwister(2); drift = 1, vthi = 0, weight = 0.125, options...)
+    before = contents(state(g, sh), ps)
+    for injector in (source(; first_id = 50), source(; first_id = typemax(UInt64)), source())
+        iszero(injector.nextid[]) && (injector.ut = (Inf, 0.0))
+        rng, cursor = copy(injector.rng), injector.nextid[]
+        @test_throws ArgumentError step_shock!(sh, ps, 0.125; injector)
+        @test isempty(differences(contents(state(g, sh), ps), before))
+        @test injector.rng == rng && (injector.acc[], injector.nextid[]) == (0, cursor)
+    end
+
+    injector = source()
+    reference, control, other = deepcopy(sh), deepcopy(ps), source()
+    # The field solve can fail after the particle push, exit, draw and redeposit.
+    fail!(sh, Bz) = error("failed field solve")
+    @test_throws "failed field solve" H._step_shock!(fail!, sh, ps, 0.125; NB = 2, injector)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    @test injector.rng == other.rng && (injector.acc[], injector.nextid[]) == (0, 0)
+    for ids in ([1, 51], [1, 51, 52])
+        step_shock!(sh, ps, 0.125; injector)
+        step_shock!(reference, control, 0.125; injector = other)
+        @test ps.id == ids && injector.nextid[] == last(ids) + 1
+        @test isempty(
+            differences(contents(state(g, sh), ps), contents(state(g, reference), control)),
+        )
+        @test injector.rng == other.rng
+    end
+end
+
+@testset "Leroy baths use shock precision and preserve draws on rejection" begin
+    g, sh, ps = ready(Float32, 1; closure = :energy)
+    bath(T) = LeroyBoundary(
+        Xoshiro(5);
+        V1 = T(2),
+        vthi = T(0.25),
+        V2 = T(0.5),
+        vth2 = T(0.5),
+        B_down = T(3),
+        p_up = T(0.5),
+        pe_down = T(2.5),
+    )
+    bc, other = bath(Float64), bath(Float32)
+    reference, control = deepcopy(sh), deepcopy(ps)
+    before = contents(state(g, sh), ps)
+    bc.B_down = floatmax()
+    @test_throws ArgumentError step_leroy_shock!(sh, ps, 0.25; bc)
+    bc.B_down = 3
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    sh.τ = NaN
+    @test_throws DomainError step_leroy_shock!(sh, ps, 0.25; bc)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    @test bc.rng == other.rng
+    sh.τ = reference.τ
+    step_leroy_shock!(sh, ps, 0.25; bc)
+    step_leroy_shock!(reference, control, 0.25; bc = other)
+    @test isempty(differences(contents(state(g, sh), ps), contents(state(g, reference), control)))
+    @test bc.rng == other.rng != Xoshiro(5)
+end
+
+@testset "Bad storage is rejected before a push or deposit in $D dimensions" for D = 1:3
+    g, sh, ps = ready(Float64, D)
+    deposit! = (deposit_moments!, deposit_moments2d!, deposit_moments3d!)[D]
+    pop!(ps.v[2])
+    before = contents(state(g, sh), ps)
+    @test_throws ArgumentError take_step!(sh, ps, 0.25)
+    @test_throws ArgumentError deposit!(sh, ps)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    ps.v = (ps.v[1], ps.v[1], ps.v[3])
+    before = contents(state(g, sh), ps)
+    @test_throws ArgumentError take_step!(sh, ps, 0.25)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+
+    g, sh, ps = ready(Float64, D)
+    fixed = ParticleSet{D,Float64}(ps.x, ps.v, ps.weight, ps.id, view(ps.tag, :), ps.q, ps.m)
+    before = contents(state(g, sh), ps)
+    @test_throws "cannot resize" take_step!(sh, fixed, 0.25)
+    @test isempty(differences(contents(state(g, sh), ps), before))
+    @test take_step!(sh, fixed, 0.0) === sh
+end
+
 # A very fast ion in a very short step. The rotation by the angle atan(8/15) overflows in
 # between, but the final velocity does not.
 @testset "A step close to the largest velocities in $D dimensions" for D = 1:3
@@ -246,6 +335,8 @@ end
         "σt must be finite and non-negative" => injector(; σt = -1),
         "weight must be finite and positive" => injector(; weight = 0),
         "first_id must be ≥ 1" => injector(; first_id = 0),
+        "first_id must fit in UInt64" => injector(; first_id = big(typemax(UInt64)) + 1),
+        "ut[1] must be finite" => injector(; ut = (Inf, 0.0)),
         "p_up must be in [0,1]" => () -> bath(-0.1),
         "p_up must be in [0,1]" => () -> bath(1.1),
         "pe_down must be finite and non-negative" => () -> bath(1; pe_down = -1),
