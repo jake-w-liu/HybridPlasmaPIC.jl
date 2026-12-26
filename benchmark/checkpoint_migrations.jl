@@ -1,10 +1,11 @@
 # Historical writers and the current reader run in separate Julia processes.
-# benchmarks.yml uses shared_environment.jl for each checkout. Pass
+# checkpoint_writer.jl prepares each checkout before precompilation. Pass
 # "checkpoint_migrations.jl baseline baseline2 baseline3" with the three
 # revisions below in order, or provide just one checkout for a focused run.
 using HybridPlasmaPIC, Serialization, SHA, Test
 include(joinpath(@__DIR__, "..", "test", "support", "TestSupport.jl"))
 using .TestSupport
+include("checkpoint_writer.jl")
 
 const H = HybridPlasmaPIC
 const WRITERS = (
@@ -216,7 +217,7 @@ else
     @testset "Writer at $root" for root in ARGS
         sha = revision(root)
         cases = Dict(WRITERS)[sha]
-        run(`$(Base.julia_cmd()) --startup-file=no --project=$root $(@__FILE__) write $sha`)
+        run_writer(root, sha, @__FILE__)
         @testset "$case" for case in cases
             check_reader(sha, case)
         end
