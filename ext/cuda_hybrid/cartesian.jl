@@ -522,9 +522,21 @@ function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Op
     inputs = ntuple(i -> fft.inputs[i], length(field))
     fill!(st.status, Int64(0))
     for (buf, a) in zip(inputs, field)
-        _ch_enqueue!(st, "Fourier input", _ch_fft_copy!, n, buf, a, scale)
-        LinearAlgebra.mul!(buf, fft.forward, buf)
+        _cx_forward!(st, buf, a, scale)
     end
+    _cx_derivatives!(st, out, inputs, scale, Val(Operation))
+    _ch_status!(st.status, st.stream, "Cartesian derivative")
+end
+
+function _cx_forward!(st, buf, a, scale)
+    _ch_enqueue!(st, "Fourier input", _ch_fft_copy!, length(a), buf, a, scale)
+    LinearAlgebra.mul!(buf, st.fourier.forward, buf)
+    return nothing
+end
+
+function _cx_derivatives!(st, out, inputs, scale::T, ::Val{Operation}) where {T,Operation}
+    fft = st.fourier
+    n = length(fft.accumulator)
     for c in eachindex(out)
         f, symbols = if Operation === :laplacian
             (_cx_laplace_modes!, st.g.full)
@@ -546,7 +558,7 @@ function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Op
             scale,
         )
     end
-    _ch_status!(st.status, st.stream, "Cartesian derivative")
+    return nothing
 end
 
 function _cx_moments!(st, n, ui, drag, species, positions, velocities)

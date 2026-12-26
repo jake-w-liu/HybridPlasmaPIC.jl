@@ -85,6 +85,15 @@ cost 16 bytes per marker per active axis. Only the accepted vectors
 are saved. This change addresses a [measured loss of temporal order](../benchmark/measurements/cuda_cartesian_cgl_2026_12_27/README.md)
 in transverse waves.
 
+For ordinary magnitudes, one reduction over the two principal pressures
+bounds the anisotropic stress entries. Reusing the Fourier transforms
+of symmetric entries reduces six forward transforms to five in D2 and
+nine to seven in D3. Large pressures retain separate input scaling.
+In [two paired D3 runs](../benchmark/measurements/cuda_cartesian_cgl_2026_12_27/README.md#reusing-the-shear-stresses)
+the combined changes removed 90 device-to-host transfers per step
+and reduced all eight warm step medians. Process peak memory rose in
+both pairs.
+
 ## Evolving adiabatic pressure
 
 For `HybridModel(EvolvingElectrons(T(5/3)))` supply `pe` as a disjoint

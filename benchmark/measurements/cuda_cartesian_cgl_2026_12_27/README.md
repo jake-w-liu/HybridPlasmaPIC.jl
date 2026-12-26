@@ -105,3 +105,38 @@ julia --startup-file=no -t1 --check-bounds=yes --project=cuda641 test/runtests.j
 julia --startup-file=no -t1 --project=cuda641 benchmark/cuda_hybrid_restart.jl write DIR cgl
 julia --startup-file=no -t1 --project=cuda6 benchmark/cuda_hybrid_restart.jl read DIR cgl
 ```
+
+## Reusing the shear stresses
+
+Compare the Cartesian sources from `0ffd19fe` to the same sources with
+grouped derivatives and reuse of two shear spectra. Both runs used
+the same cost driver on the `2962f46e` tree with the respective CGL
+changes, Julia 1.13.5 with one thread and CUDA.jl 6.4.1 on the same
+RTX PRO 4000. Run the second command above with `--cost`. The
+[original](cgcost2a.txt) and [optimized](cgcost3a.txt) processes
+ran in that order, then [optimized](cgcost3b.txt) followed by
+[original](cgcost2b.txt). Each row uses one marker per node. Times
+are medians of 31 warm synchronized steps per process.
+
+| Grid and storage | First pair, ms | Reverse pair, ms | Host bytes in first pair | Device bytes in both pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 8 × 4 × 3 Float32 | 21.399 → 17.133 | 26.127 → 24.941 | 675077 → 595829 | 264 → 144 |
+| 8 × 4 × 3 Float64 | 26.026 → 19.689 | 28.622 → 22.268 | 672869 → 593829 | 528 → 288 |
+| 32 × 16 × 8 Float32 | 24.267 → 19.597 | 29.328 → 23.296 | 812421 → 671781 | 1384 → 784 |
+| 32 × 16 × 8 Float64 | 27.543 → 22.401 | 27.363 → 20.119 | 810421 → 669813 | 3152 → 1712 |
+
+The arrows always run from original to optimized. Allocations are per
+step. CUPTI counted 212 → 122 device-to-host copies on the small grid
+and 211 → 121 on the larger one. Each step eliminates 30 scalar and
+60 three-word status copies. Ten device-to-device copies and one
+eight-byte host-to-device copy remain. Peak process RSS rose from
+2,090,119,168 to 2,196,320,256 bytes in the first pair and from
+2,056,998,912 to 2,125,955,072 in the second. Setup and archive
+times sometimes increased. See the four logs for individual timings
+of upload and initialization, diagnostics, raw and archive I/O.
+Both pairs report identical field and velocity errors.
+
+The updated solver passed the [96 wave checks](cgref3.txt),
+[65 coupled and extreme checks](cgedge3.txt) and
+[264 helical checks](cghelix3.txt). An optimized CUDA.jl 6.6.0 reader
+passed [all 24 checks](cg3rd.txt) against the original 6.4.1 files.

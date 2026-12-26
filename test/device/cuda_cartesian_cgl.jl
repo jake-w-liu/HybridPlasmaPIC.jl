@@ -119,3 +119,20 @@ end
         @test all(iszero, only(final.gyrotropic.offsets)[1])
     end
 end
+
+@testset "Independent CGL scales for extreme represented pressure $T" for T in (Float32, Float64)
+    n = (4, 4)
+    p = ParticleSet{2,T}(16)
+    for (j, I) in enumerate(CartesianIndices(n)), d = 1:2
+        p.x[d][j] = I[d] - 1
+    end
+    B = map(device, (ones(T, n), zeros(T, n), zeros(T, n)))
+    pressure = floatmax(T) / T(16)
+    model = HybridModel(CGLElectrons{T}(pressure, pressure))
+    st = init!(cuda_hybrid_stepper(n, T.(n), model, device(p); dt = T(1 / 128), B))
+    a = cuda_hybrid_host_snapshot(step!(st))
+    @test all(==(pressure), a.fields.pe)
+    @test all(==(pressure), a.gyrotropic.fields.parallel)
+    @test all(v -> all(iszero, v), a.fields.gradp)
+    @test all(v -> all(iszero, v), a.fields.E)
+end

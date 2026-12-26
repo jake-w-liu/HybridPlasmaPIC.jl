@@ -136,6 +136,15 @@ function _cx_cgl_force!(st, f, n, B)
     # Differentiate p_perp separately so an isotropic pressure much larger
     # than the anisotropic term cannot round away the latter before the FFT.
     D = ndims(n)
+    # Each component of the unit vector is bounded by one. Nonnegative
+    # principal pressures therefore bound all entries of (pa-pp) b b.
+    # For large inputs keep the separate scales for every Fourier call
+    # so small transverse entries do not vanish under a common scaling.
+    bound = _cx_magnitude((f.pe, f.gyrotropic.fields.parallel))
+    safe = _CH.SpectralOperators._fft_safe_magnitude(eltype(n), length(n), st.g.gain)
+    if bound <= safe
+        return _cx_cgl_derivatives!(st, f, w)
+    end
     _cx_spectral!(st, ntuple(d -> f.gradp[d], D), (f.pe,))
     for row = 1:3
         components = ntuple(col -> w.stress[_CX_CGL_COMPONENTS[row][col]], D)
@@ -153,6 +162,34 @@ function _cx_cgl_force!(st, f, n, B)
         end
     end
     return nothing
+end
+
+# Keep the derivative sums in coordinate order. Swapping the three
+# existing spectral buffers reuses xy from row 1 and yz from row 2.
+# In 3D we transform xz twice to avoid a fourth complex array.
+function _cx_cgl_derivatives!(st, f, w)
+    D, n = ndims(f.pe), length(f.pe)
+    scale = one(eltype(f.pe))
+    a, b, c = st.fourier.inputs
+    fill!(st.status, Int64(0))
+    _cx_forward!(st, a, f.pe, scale)
+    _cx_derivatives!(st, ntuple(d -> f.gradp[d], D), (a,), scale, Val(:first))
+    for row = 1:3
+        slots = row == 1 ? (a, b, c) : row == 2 ? (b, a, c) : (a, c, b)
+        inputs = ntuple(d -> slots[d], D)
+        for col = 1:D
+            row == 2 && col == 1 && D >= 2 && continue
+            row == 3 && col == 2 && D == 3 && continue
+            index = _CX_CGL_COMPONENTS[row][col]
+            _cx_forward!(st, inputs[col], w.stress[index], scale)
+        end
+        dest = row <= D ? w.div : f.gradp[row]
+        _cx_derivatives!(st, (dest,), inputs, scale, Val(:divergence))
+        if row <= D
+            _ch_enqueue!(st, "Cartesian CGL divergence", _chg_longitudinal!, n, f.gradp[row], dest)
+        end
+    end
+    _ch_status!(st.status, st.stream, "Cartesian CGL derivatives")
 end
 
 function _cx_cgl_replay!(st, f, h)
