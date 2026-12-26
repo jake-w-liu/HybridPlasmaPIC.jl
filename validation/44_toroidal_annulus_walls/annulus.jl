@@ -33,7 +33,7 @@ _annulus_place(wave, x, i) = (wave.r_inner + x[1][i], 2π * x[2][i], 2π * x[3][
 
 # The distance of the simulation from the reference, relative to the reference. The velocity is
 # that of the markers across the toroidal direction, because nothing accelerates them along it.
-function _annulus_wave_errors(st, reference)
+function _annulus_wave_errors(st, reference, closing)
     (; wave) = reference
     ions, amplitude = only(st.owners), wave.amplitude
     velocity = zeros(2)
@@ -45,7 +45,7 @@ function _annulus_wave_errors(st, reference)
         velocity[1] += ions.weight[i] * sum(abs2, errors)
         velocity[2] += ions.weight[i] * (exact[1]^2 + exact[3]^2)
     end
-    (; fields, geometry) = toroidal_annulus_diagnostics(st)
+    (; fields, geometry) = closing
     field = zeros(2)
     for node in CartesianIndices(geometry.volume)
         volume = Float64(geometry.volume[node])
@@ -73,14 +73,20 @@ function _annulus_wave_run((; cells, per_cell, steps), reference)
     st = ToroidalAnnulusHybridPIC(mesh, [ions]; beta0)
     init!(st, st.owners)
     opening = toroidal_annulus_diagnostics(st).energy
-    seconds = @elapsed for _ = 1:steps
+    started = time()
+    seconds = @elapsed for step = 1:steps
         step!(st, st.owners, wave.duration / steps)
+        if ispow2(step) || step == steps
+            elapsed = time() - started
+            println((; cells, per_cell, step, steps, elapsed, peak_rss = Sys.maxrss()))
+            flush(stdout)
+        end
     end
     # At the start the wave has only kinetic energy.
-    closing = toroidal_annulus_diagnostics(st).energy
-    change = Float64((closing.total - opening.total) / opening.kinetic)
+    closing = toroidal_annulus_diagnostics(st)
+    change = Float64((closing.energy.total - opening.total) / opening.kinetic)
     cost = (; markers = length(ions.weight), steps, seconds)
-    return (; _annulus_wave_errors(st, reference)..., energy = change, cost)
+    return (; _annulus_wave_errors(st, reference, closing)..., energy = change, cost)
 end
 
 # A gas between two diffuse walls that turn about the axis. It starts at rest, with a uniform
@@ -102,10 +108,8 @@ const _ANNULUS_GAS = (
     seed = 44,
 )
 
-# The shares, the mean toroidal velocity over that of the walls, and the temperature over that of
-# the walls between the radii `edges`.
-function _annulus_gas_run(gas)
-    (; temperature, angular_velocity, cells, per_cell, edges) = gas
+function _annulus_gas_start(gas)
+    (; temperature, angular_velocity, cells, per_cell) = gas
     mesh = _annulus_mesh(cells, gas)
     ions = ParticleSet{3,Float64}((cells[1] - 1) * cells[2] * cells[3] * prod(per_cell))
     load_toroidal_annulus_cold!(ions, mesh; number_density = 1.0, particles_per_cell = per_cell)
@@ -121,11 +125,26 @@ function _annulus_gas_run(gas)
         wall_seed = gas.seed,
         max_wall_contacts = 100 * length(ions.weight),
     )
-    init!(st, st.owners)
-    sums = zeros(3, length(edges) - 1)
+    return init!(st, st.owners)
+end
+
+# The shares, the mean toroidal velocity over that of the walls, and the temperature over that of
+# the walls between the radii `edges`.
+function _annulus_gas_run(gas)
+    st = _annulus_gas_start(gas)
+    ions = only(st.owners)
+    sums = zeros(3, length(gas.edges) - 1)
+    started = time()
     seconds = @elapsed for step = 1:(gas.settling+gas.samples)
         step!(st, st.owners, gas.step)
         step > gas.settling && _annulus_gas_sample!(sums, st, gas)
+        if ispow2(step) || step == gas.settling
+            wall = st.material.history.wall
+            bits = map(x -> ndigits(denominator(x); base = 2), wall.heat)
+            elapsed = time() - started
+            println((; step, wall.count, bits, elapsed, peak_rss = Sys.maxrss()))
+            flush(stdout)
+        end
     end
     shares = sums[1, :] ./ sum(sums[1, :])
     fields = (st.beta..., st.fields.pe, st.fields.E...)
