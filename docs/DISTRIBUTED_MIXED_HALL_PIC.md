@@ -391,6 +391,12 @@ The destination's controls select its exact schema. Restore checks the face
 carries and birth counts against the exact integrated flux, global ID
 uniqueness, the controller level and gates, the affine heat quadrature,
 and the opening and closing finite bath energies derived from face work.
+The first duration must match the clock. Later reservoir and heat times
+must lie within the accumulated rounding bound for the clock. Each
+grid tolerance must follow from the configured controls and a finite
+grid magnitude. With a finite bath the worst pressure error may instead
+come from the exact bath energy. Restore then checks the absolute gate
+and requires a positive relative contribution when that control is active.
 With a thermostat it also checks the profile, its interval bound,
 and the latest and cumulative signed work. For reflecting ions the parser
 checks the declared face law, contact and rounding bounds, and exact

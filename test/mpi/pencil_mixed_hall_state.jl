@@ -187,7 +187,11 @@ end
     field(change, path...) = report(change, :field, path...)
     heat(change, path...) = field(change, :thermal, path...)
     three(rows) = rows[1:3]
-    check_restart(plain, advance!)
+    check_restart(
+        plain,
+        advance!;
+        refused_manifests = ["first-step duration differs" => field(x -> x / 2, :dt)],
+    )
     check_restart(
         partial,
         advance!;
@@ -245,6 +249,10 @@ end
             "positive grid-precision step duration" => field(-, :dt),
             "level is outside its limits" => field(raise, :controller, :segments),
             "gates are inconsistent" => field(raise, :controller, :error),
+            "gates are inconsistent" => field(x -> x + 1 // 3, :controller, :tolerance),
+            "gates are inconsistent" =>
+                field(zero, :controller, :pressure_tolerance) ∘
+                field(zero, :controller, :pressure_error),
             "thermostat violates its interval bound" =>
                 field(zero, :controller, :level) ∘ field(one, :controller, :segments),
             "nonnegative exact magnetic energies" => field(-, :magnetic_energy_before),
@@ -299,6 +307,14 @@ end
     check_manifest(
         advance!(advance!(complete())),
         "boundary heat time differs from its clock" => phase(double, :time),
+    )
+    # Without a finite bath the controller compares two grids. The field gate
+    # here is absolute and the pressure gate scales with a stored magnitude.
+    controls = (max_levels = 3, field_rtol = 0.0, field_atol = 0.1, pressure_rtol = 0.1)
+    check_manifest(
+        advance!(divided(PLANE, WARM; controls...)),
+        "gates are inconsistent" => field(raise, :controller, :tolerance),
+        "gates are inconsistent" => field(x -> x + 1 // 3, :controller, :pressure_tolerance),
     )
     # This wall only takes heat, so none can have entered through it.
     outward = (; outward_flux = (intercept = 0.01, slope = 0.5))

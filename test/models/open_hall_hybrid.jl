@@ -235,6 +235,7 @@ encloses((low, high), x) = low <= x <= high && high - low < 1e-15
     s, total, elapsed = st.last_report, st.cumulative, Q(STEP) + Q(0.05)
     @test s.clock_rounding == Q(st.time[]) - elapsed != 0
     @test total.duration == st.source_elapsed == elapsed
+    @test H._checkpoint_state(st, species).source.source_elapsed == elapsed
     added(names, total, a, b) =
         all(names) do name
             getfield(total, name) == getfield(a, name) .+ getfield(b, name)
@@ -581,9 +582,16 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             clock => damage(up, :last_dt),
             clock => damage(zero, :last_dt),
             "must match its completed clock" => damage(up, :last_report, :step),
+            "source clock disagrees" => damage(up, :last_report, :clock_rounding),
+            "source clock disagrees" =>
+                in_order(damage(up, :time), damage(up, :last_report, :time)),
             "exact scalar must be finite" => damage(infinite, :last_report, :kick_work),
             "exact scalar must be finite" => damage(infinite, :source, :cumulative, :kick_work),
             "report counters exceed" => damage(_ -> 9, :last_report, :births),
+            "uniform requests disagree" => damage(one, :last_report, :uniform_requests),
+            # A grid magnitude and both tolerances are binary fractions.
+            "invalid field-controller metrics" =>
+                damage(x -> x + 1 // 3, :last_report, :tolerance),
             calls(s -> 8s - 1)...,
             calls(s -> 12 * (2s - 1) + 1)...,
             "endpoints are reversed" => damage(x -> (x[2] + 1, x[1]), :last_report, :energy_after),
@@ -624,6 +632,9 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "exceed their fixed policy" => damage(x -> x + 100, :source, :exits, 1, :count),
             "last event counts exceed" =>
                 s -> damage(_ -> s.source.births, :source, :last_births)(s),
+            # Halving the last duration preserves the clock but cannot reserve three beam ions.
+            "last births disagree" =>
+                in_order(damage(x -> x / 2, :last_dt), damage(x -> x / 2, :last_report, :dt)),
             "require the configured wall history" => damage(_ -> nothing, :source, :ion_wall),
             "wall supply exceeds" => both(x -> x + 30, :last_exits, :exits, 1, :count),
             "invalid impulse" => wall(-, :last, 2, :normal_impulse),
@@ -631,6 +642,9 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "invalid impulse" => wall(x -> x / 9, :cumulative, 2, :normal_impulse),
             "does not close with its wall impulse" => wall(up, :opening_momentum),
             "differ from the completed scalar" => damage(x -> x - 1, :last_report, :births),
+            "charge differs from the retained" => damage(up, :last_report, :physical_charge_before),
+            "charge differs from the retained" => damage(up, :last_report, :physical_charge_after),
+            "deposited charge differs" => damage(up, :last_report, :grid_charge_after),
             totals => damage(up, :source, :cumulative, :kick_energy),
             totals => damage(up, :source, :cumulative, :kick_momentum),
             "cumulative interval endpoints" =>

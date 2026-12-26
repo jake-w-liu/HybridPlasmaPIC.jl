@@ -1935,6 +1935,41 @@ function _open_hall_field_ledger_valid(a::_OpenHallFieldLedger)
     return nothing
 end
 
+# The source adds represented durations exactly. The public clock rounds after
+# each addition. Its first addition is exact, and each later rounding costs at
+# most the final backward spacing, including a transition to the next binade.
+function _open_hall_elapsed_matches(elapsed, time, step)
+    iszero(step) && return iszero(elapsed) && iszero(time)
+    elapsed > 0 && time > 0 || return false
+    endpoint = _exact_rational(time)
+    spacing = endpoint - _exact_rational(prevfloat(time))
+    return abs(elapsed - endpoint) <= (step - 1) * spacing
+end
+
+function _open_hall_validate_clock(report::OpenHallStepReport{T}, elapsed) where {T}
+    duration = _exact_rational(report.dt)
+    previous = _exact_rational(report.time) - duration - report.clock_rounding
+    opening = _from_exact(T, previous)
+    isfinite(opening) &&
+        _exact_rational(opening) == previous &&
+        opening < report.time &&
+        opening + report.dt == report.time &&
+        _open_hall_elapsed_matches(elapsed - duration, opening, report.step - 1) ||
+        throw(ArgumentError("open Hall source clock disagrees with the latest rounded step"))
+    return nothing
+end
+
+# The largest absolute value of two stored grids is itself a grid number.
+# Recover it exactly from the accepted gate, even when its error was zero.
+function _open_hall_grid_tolerance(tolerance, rtol::T, atol::T) where {T}
+    excess = tolerance - _exact_rational(atol)
+    iszero(rtol) && return iszero(excess)
+    excess >= 0 || return false
+    scale = excess / _exact_rational(rtol)
+    stored = _from_exact(T, scale)
+    return isfinite(stored) && _exact_rational(stored) == scale
+end
+
 function _open_hall_report(st::OpenHallHybrid{D,T}, r, time, step, h, outward_heat) where {D,T}
     r isa OpenHallStepReport{T} && r.step == step && isequal(r.time, time) && isequal(r.dt, h) ||
         throw(ArgumentError("open Hall report must match its completed clock/history"))
@@ -1952,6 +1987,7 @@ function _open_hall_report(st::OpenHallHybrid{D,T}, r, time, step, h, outward_he
         8r.segments <= r.field_projections <= maximum_calls &&
         8r.segments <= r.rate_projections <= maximum_calls &&
         0 <= r.error <= r.tolerance &&
+        _open_hall_grid_tolerance(r.tolerance, c.field_rtol, c.field_atol) &&
         min(r.worst_constraint, r.worst_equation, r.worst_work) >= 0 ||
         throw(ArgumentError("open Hall report has invalid field-controller metrics"))
     for interval in
@@ -2131,6 +2167,9 @@ function _open_hall_source_values(
     _open_hall_finite_scalars(source.cumulative)
     source.cumulative.duration == source.source_elapsed ||
         throw(ArgumentError("open Hall exact source/controller duration differs"))
+    area = prod(_exact_rational, Base.tail(st.op.L))
+    duration = report isa OpenHallStepReport{T} ? _exact_rational(report.dt) : zero(_OpenHallQ)
+    valid_carry = true
     for event in (
         source.initial_totals...,
         source.births...,
@@ -2156,15 +2195,14 @@ function _open_hall_source_values(
             _open_hall_exchange_valid(_open_hall_exchange_add(birth, last_birth, -1))
             _open_hall_exchange_valid(_open_hall_exchange_add(exit, last_exit, -1))
             record = st.sources[s][face]
-            rate =
-                _exact_rational(record.density) *
-                _exact_rational(st.fluxes[s][face]) *
-                prod(_exact_rational, Base.tail(st.op.L)) / _exact_rational(record.weight)
+            rate = _open_hall_birth_rate(record, st.fluxes[s][face], area)
             a + birth.count == rate * source.source_elapsed || throw(
                 ArgumentError(
                     "open Hall fractional source/count/duration identity is inconsistent",
                 ),
             )
+            # Reverse the latest reservation. Its opening carry must also be a fraction.
+            valid_carry &= 0 <= a + last_birth.count - rate * duration < 1
             for event in (birth, last_birth)
                 event.mass ==
                 event.count *
@@ -2212,6 +2250,11 @@ function _open_hall_source_values(
         report isa OpenHallStepReport{T} || throw(
             ArgumentError("open Hall advanced source history requires its completed step report"),
         )
+        source.source_elapsed > 0 ||
+            throw(ArgumentError("advanced open Hall requires positive accumulated exact duration"))
+        _open_hall_validate_clock(report, source.source_elapsed)
+        valid_carry ||
+            throw(ArgumentError("open Hall last births disagree with the face flux and duration"))
     end
     cumulative = source.cumulative
     history =
@@ -2225,6 +2268,14 @@ function _open_hall_source_values(
             report.event_energy == last_births.kinetic - last_loss.kinetic || throw(
             ArgumentError("open Hall last per-face events differ from the completed scalar report"),
         )
+        # Each newborn draws an age and one uniform position on every transverse axis.
+        iszero(report.births) == iszero(report.uniform_requests) &&
+            D * last_births.count <= report.uniform_requests ||
+            throw(ArgumentError("open Hall uniform requests disagree with the latest births"))
+        supplied = report.physical_charge_before + last_births.charge
+        report.physical_charge_after == current.charge &&
+            supplied == current.charge + last_loss.charge ||
+            throw(ArgumentError("open Hall charge differs from the retained ions and face events"))
     end
     loss = _open_hall_wall_loss(exits, wall)
     expected = _open_hall_exchange_add(_open_hall_exchange_add(initial, births), loss, -1)
@@ -2263,9 +2314,6 @@ function _open_hall_source_values(
             all(iszero, cumulative.energy_residual) &&
             all(i -> iszero(getfield(cumulative.field, i)), 1:11) ||
             throw(ArgumentError("unstepped open Hall source/ledgers must be zero"))
-    else
-        source.source_elapsed > 0 ||
-            throw(ArgumentError("advanced open Hall requires positive accumulated exact duration"))
     end
     return current
 end
@@ -2902,6 +2950,8 @@ function _open_hall_validate_thermal_history(
         iszero(history.error) && iszero(history.tolerance) ||
             throw(ArgumentError("unadvanced open Hall thermal controller history must be zero"))
     else
+        _open_hall_grid_tolerance(history.tolerance, st.thermal.rtol, st.thermal.atol) ||
+            throw(ArgumentError("open Hall pressure tolerance differs from its grid policy"))
         flux = sum(history.last.outward_enthalpy)
         report.electron_enthalpy == (flux, flux) ||
             throw(ArgumentError("open Hall last thermal flux differs from the accepted report"))

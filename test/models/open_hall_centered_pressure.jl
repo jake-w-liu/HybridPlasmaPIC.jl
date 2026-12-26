@@ -284,6 +284,7 @@ const DAMAGED = (
         "exact scalar must be finite" => in_thermostat(infinite, :last, :represented),
         "exact scalar must be finite" => in_conduction(infinite, :last, :represented_entropy),
         "exact scalar must be finite" => in_pressure(infinite, :tolerance),
+        "pressure tolerance differs" => in_pressure(x -> x + 1 // 3, :tolerance),
         "requires a nonnegative Int step" => damage(-, :step),
         "completed thermal boundary history" => in_bath(gone),
         "invalid open Hall boundary heat" => in_bath(negative, :last, :inward, 1),
@@ -319,6 +320,11 @@ const DAMAGED = (
         "positive accumulated exact duration" => in_order(
             damage(zero, :source, :source_elapsed),
             damage(zero, :source, :cumulative, :duration),
+        ),
+        # The sources are closed, so a common change leaves both flux identities intact.
+        "source clock disagrees" => in_order(
+            damage(up, :source, :source_elapsed),
+            damage(up, :source, :cumulative, :duration),
         ),
         "requires completed thermal history" => in_pressure(gone),
         "does not balance" => in_pressure(up, :last, :pressure_work),

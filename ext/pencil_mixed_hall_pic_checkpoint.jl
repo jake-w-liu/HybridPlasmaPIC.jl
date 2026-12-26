@@ -379,8 +379,7 @@ function _mixed_pic_checkpoint_heat_opening(heat, h, time, step)
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first heat duration differs from its clock"))
     else
-        spacing = exact(time) - exact(prevfloat(time))
-        elapsed > duration && abs(elapsed - exact(time)) <= step * spacing ||
+        elapsed > duration && HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step) ||
             throw(ArgumentError("mixed Hall checkpoint boundary heat time differs from its clock"))
     end
     return elapsed - duration
@@ -411,7 +410,7 @@ end
 
 # Validate the accepted step-doubling level and its exact discrepancy gates.
 # Return the number of equal RK4 intervals composing the last step.
-function _mixed_pic_checkpoint_controller(record, controller, h, evolving)
+function _mixed_pic_checkpoint_controller(record, controller, h, thermal)
     _mixed_pic_checkpoint_keys(
         record,
         (:level, :segments, :error, :tolerance, :pressure_error, :pressure_tolerance),
@@ -425,9 +424,20 @@ function _mixed_pic_checkpoint_controller(record, controller, h, evolving)
         throw(ArgumentError("mixed Hall checkpoint controller gates must be exact scalars"))
     HybridPlasmaPIC._open_hall_finite_scalars(gates)
     error, tolerance, pressure_error, pressure_tolerance = gates
+    grid_tolerance = HybridPlasmaPIC._open_hall_grid_tolerance
+    valid_pressure = if thermal === nothing
+        iszero(pressure_error) && iszero(pressure_tolerance)
+    elseif _mixed_pencil_finite_bath(thermal.bath_faces) && controller.pressure_rtol > 0
+        # A finite bath can set the worst error. Its positive pressure scale
+        # uses an exact energy divided by heat capacity and need not fit on the grid.
+        pressure_tolerance > HybridPlasmaPIC._exact_rational(controller.pressure_atol)
+    else
+        grid_tolerance(pressure_tolerance, controller.pressure_rtol, controller.pressure_atol)
+    end
     0 <= error <= tolerance &&
+        grid_tolerance(tolerance, controller.field_rtol, controller.field_atol) &&
         0 <= pressure_error <= pressure_tolerance &&
-        (evolving || (iszero(pressure_error) && iszero(pressure_tolerance))) ||
+        valid_pressure ||
         throw(ArgumentError("mixed Hall checkpoint controller gates are inconsistent"))
     return Base.checked_mul(2, Int(1) << level)
 end
@@ -442,14 +452,13 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
     h isa typeof(time) && isfinite(h) && 0 < h <= time ||
         throw(ArgumentError("mixed Hall checkpoint needs a positive grid-precision step duration"))
     HybridPlasmaPIC._require_resolved_dt("mixed Hall checkpoint", h)
+    if step == 1 && heat_phase === nothing && sim.reservoir === nothing
+        h == time ||
+            throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
+    end
     count =
         sim.controller === nothing ? 1 :
-        _mixed_pic_checkpoint_controller(
-            data.controller,
-            sim.controller,
-            h,
-            thermal_work !== nothing,
-        )
+        _mixed_pic_checkpoint_controller(data.controller, sim.controller, h, thermal_work)
     source_time =
         heat_phase === nothing ? nothing :
         _mixed_pic_checkpoint_heat_opening(heat_phase, h, time, step)
@@ -677,10 +686,8 @@ function _mixed_pic_checkpoint_births(data, config, phase, h, time, step, specie
         elapsed == duration == exact(time) ||
             throw(ArgumentError("mixed Hall checkpoint first-step duration differs from its clock"))
     else
-        # Each nearest-rounded positive clock addition loses at most this
-        # final finite clock spacing, including an upper binade transition.
-        spacing = exact(time) - exact(prevfloat(time))
-        abs(elapsed - exact(time)) <= step * spacing || throw(
+        matches = HybridPlasmaPIC._open_hall_elapsed_matches(elapsed, time, step)
+        elapsed > duration && matches || throw(
             ArgumentError(
                 "mixed Hall checkpoint reservoir duration differs from its represented clock",
             ),

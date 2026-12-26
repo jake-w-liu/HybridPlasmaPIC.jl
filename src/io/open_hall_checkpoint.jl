@@ -320,6 +320,8 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
         )
     end
     if s.step > 0
+        _open_hall_grid_charge(st, fields) == s.last_report.grid_charge_after ||
+            throw(ArgumentError("open Hall checkpoint deposited charge differs from its report"))
         parts = _open_hall_energy_parts(st, fields, totals.kinetic)
         _open_hall_parts_energy(st, parts, nothing) == s.last_report.energy_after ||
             throw(ArgumentError("open Hall checkpoint endpoint energy differs from its report"))

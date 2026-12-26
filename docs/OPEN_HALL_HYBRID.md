@@ -540,7 +540,16 @@ prescribed normal field at both faces, direct constraints, pressure and heat
 histories before preparing replacements. On a private copy it deposits the saved
 particles again. The density and velocity must exactly match this deposit, and
 the pressure, current and electric quantities must match a fresh completion.
-After a step the energy interval must agree with the saved report. Donor
+After a step the deposited charge and energy interval must agree with the
+saved report. The physical charge must balance the retained ions, births,
+exits and absorbed weight. Restore recovers the opening clock from the
+reported rounding error and bounds its difference from the exact source time.
+It also checks the latest birth count against each face's flux and fractional
+carry, and requires at least one age and one position draw per transverse
+axis for each birth.
+
+Field and pressure tolerances must be attainable from the configured
+absolute and relative tolerances and a finite grid magnitude. Donor
 policies replay the latest pressure step from its saved opening witness,
 including active conduction and finite-capacity face work. The
 multidimensional replay also checks coupled magnetic induction. Specular restart validates the latest
