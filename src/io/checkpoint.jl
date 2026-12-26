@@ -306,10 +306,24 @@ function _validate_checkpoint_field_state(
         s.pe isa Array{T,D} || throw(ArgumentError("checkpoint pe must be stored as Array{$T,$D}"))
         _validate_evolving_pressure(s.pe, st.g; context = "checkpoint electron pressure")
     end
-    _validate_checkpoint_fields(s, _checkpoint_current(s.model, st.fields))
+    current = _checkpoint_current(s.model, st.fields)
+    _validate_checkpoint_fields(s, current)
+    for name in keys(current)
+        _validate_checkpoint_finite(getproperty(s, name), "checkpoint $name")
+    end
     _validate_checkpoint_friction(s, st)
     _transports_electrons(s.model.closure) && _validate_checkpoint_transport_state(s, st)
     _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
+    # The directional closures check both fields when validating their
+    # pressure or transport policy. Other closures still carry B and E.
+    if !(s.model.closure isa Union{
+        FieldAlignedConductingElectrons,
+        _FluxLimitedTransportClosure,
+        _FaceFluxTransportClosure,
+        EvolvingCGLElectrons,
+    })
+        _validate_checkpoint_finite((s.B..., s.E...), "hybrid checkpoint field")
+    end
     return nothing
 end
 
@@ -331,6 +345,7 @@ function _validate_checkpoint_friction(
         throw(ArgumentError("checkpoint friction must be one stored vector field per ion species"))
     for field in s.friction
         _validate_checkpoint_field_components(:friction, field, st.fields.E)
+        _validate_checkpoint_finite(field, "checkpoint ion friction")
     end
     names =
         s.model isa CoulombHybridModel ? (:friction_density, :resistivity) : (:friction_density,)
@@ -536,6 +551,16 @@ function _validate_checkpoint_integrator_state(
         s.cl_live &&
             iszero(s.cl_h) &&
             throw(ArgumentError("checkpoint live cyclic-leapfrog state requires positive cl_h"))
+        if s.cl_live
+            # A live pair was advanced with at least two subcycles. The
+            # user may have edited B, so it need not match the last output.
+            s.cl_h <= s.last_dt / 2 ||
+                throw(ArgumentError("checkpoint CAM-CL substep exceeds half the last interval"))
+            _validate_checkpoint_finite(
+                (s.Blead..., s.Blag..., s.Bout...),
+                "checkpoint CAM-CL field",
+            )
+        end
     end
     return nothing
 end
@@ -931,6 +956,7 @@ function _validate_checkpoint_state(@nospecialize(s), st::_HybridCheckpointStepp
     else
         _validate_checkpoint_scalar_state(s, T)
         _validate_checkpoint_particle_state(s, Val(D))
+        _validate_checkpoint_finite((s.x..., s.v..., s.weight), "hybrid checkpoint particle data")
     end
     _validate_hybrid_clock_phase(s.time, s.step, s.last_dt)
     _validate_checkpoint_field_state(s, st)

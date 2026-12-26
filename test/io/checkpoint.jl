@@ -84,8 +84,30 @@ without(names...) = record -> Base.structdiff(record, NamedTuple{names}(names))
         "checkpoint B1 is Nothing" => B(_ -> nothing),
         "checkpoint B1 eltype Float32" => B(B -> Float32.(B)),
         "checkpoint B1 axes" => B(B -> B[1:3]),
+        "hybrid checkpoint particle data must be finite" => x(a -> fill(Inf, size(a))),
+        "hybrid checkpoint particle data must be finite" =>
+            change(v -> (v[1], v[2], fill(NaN, size(v[3]))), :v),
+        "hybrid checkpoint particle data must be finite" => change(w -> fill(-Inf, size(w)), :weight),
+        "hybrid checkpoint field must be finite" => B(a -> fill(NaN, size(a))),
+        "hybrid checkpoint field must be finite" =>
+            change(e -> (e[1], fill(Inf, size(e[2])), e[3]), :E),
     ]
     check_restart(plasma, advance!; refused)
+end
+
+@testset "A failed save preserves the preceding hybrid checkpoint" begin
+    in_directory() do dir
+        path = joinpath(dir, "plasma")
+        st, ps = plasma()
+        advance!(st, ps)
+        save_checkpoint(path, st, ps)
+        before = read(path)
+        st.fields.E[2][1] = Inf
+        @test_throws "hybrid checkpoint field must be finite" save_checkpoint(path, st, ps)
+        @test read(path) == before
+        load_checkpoint!(st, ps, path)
+        @test all(isfinite, st.fields.E[2])
+    end
 end
 
 @testset "A record of several populations restores only as many" begin

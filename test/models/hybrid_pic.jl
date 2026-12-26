@@ -442,6 +442,11 @@ end
             "cl_h must be finite" => with(; cl_h = -1.0),
             "cl_live must be a Bool" => with(; cl_live = 1),
             "requires positive cl_h" => with(; cl_h = 0.0),
+            "substep exceeds half the last interval" => with(; cl_live = true, cl_h = 1 / 8),
+            "checkpoint CAM-CL field must be finite" => state -> begin
+                state.Blag[1][1] = Inf
+                merge(state, (cl_live = true,))
+            end,
         ],
     )
         push!(
@@ -450,6 +455,9 @@ end
                 state -> Base.structdiff(state, (; friction = 0)),
             "one stored vector field per ion species" =>
                 state -> merge(state, (; friction = state.friction[1:1])),
+            "checkpoint ion friction must be finite" =>
+                state -> (state.friction[2][3][1] = NaN; state),
+            "checkpoint J must be finite" => state -> (state.J[1][1] = -Inf; state),
         )
         fresh() = plasma(build, THERMAL, BOTH; η = 0.02)
         check_restart(fresh, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
@@ -459,6 +467,8 @@ end
                 state -> merge(state, (; resistivity = -state.resistivity)),
             "missing required fields: friction_density" =>
                 state -> Base.structdiff(state, (; friction_density = 0)),
+            "checkpoint ion friction must be finite" =>
+                state -> (state.friction[1][1][1] = Inf; state),
         ]
         check_restart(coulomb, (st, ions) -> take_step!(st, ions, 1 / 8, 2); refused)
     end
