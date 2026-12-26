@@ -282,13 +282,7 @@ end
         # A dense peak makes a sign error at a quiet node fit the block tolerance.
         ions.weight[1] *= 16
         species = [ions]
-        st = ShearedPeriodicHybridPIC(
-            mesh,
-            species;
-            Te = 1 / 2,
-            refresh_rtol = 1 / 2,
-            div_atol = 1,
-        )
+        st = ShearedPeriodicHybridPIC(mesh, species; Te = 1 / 2, refresh_rtol = 1 / 2, div_atol = 1)
         return init!(st, species), species
     end
     erase(factor) = state -> begin
