@@ -1,0 +1,39 @@
+zero_gradient 6 overshoot 1.343930384 +/- 0.002372724
+FAIL leave-one-out 1.3424267545863084 1.3456749014051985
+zero_gradient 6 potential 0.717985412 +/- 0.002199495
+PASS leave-one-out 0.7168400986536538 0.7194105111397886
+zero_gradient 6 reflected_fraction 0.138440487 +/- 0.000813747
+PASS leave-one-out 0.13802395248981617 0.138887450505347
+zero_gradient 6 inlet_n 1.059039381 +/- 0.007158753
+zero_gradient 6 inlet_pe 0.505112816 +/- 0.005346578
+zero_gradient 6 outlet_n 3.192582726 +/- 0.007629523
+zero_gradient 6 outlet_ux -1.979923677 +/- 0.004065210
+zero_gradient 10 overshoot 1.680776879 +/- 0.003804404
+zero_gradient 10 potential 0.685760452 +/- 0.001546115
+PASS leave-one-out 0.6847766006934713 0.6864201611491838
+zero_gradient 10 reflected_fraction 0.268445433 +/- 0.000955102
+PASS leave-one-out 0.2678482216196555 0.2690278805362194
+zero_gradient 10 inlet_n 0.985276119 +/- 0.006466929
+zero_gradient 10 inlet_pe 0.529222118 +/- 0.010913535
+zero_gradient 10 outlet_n 3.651797508 +/- 0.015444313
+zero_gradient 10 outlet_ux -2.763254656 +/- 0.015109877
+both 6 overshoot 1.344293526 +/- 0.001855503
+FAIL leave-one-out 1.342907709688215 1.3454329689652633
+both 6 potential 0.717631867 +/- 0.002108046
+PASS leave-one-out 0.7164576027185392 0.7189376833659792
+both 6 reflected_fraction 0.138552318 +/- 0.000819180
+PASS leave-one-out 0.13812421976117947 0.13895559200991353
+both 6 inlet_n 1.058769010 +/- 0.007833611
+both 6 inlet_pe 0.500000000 +/- 0.000000000
+both 6 outlet_n 3.193611451 +/- 0.007571596
+both 6 outlet_ux -1.979500772 +/- 0.003960359
+both 10 overshoot 1.685165585 +/- 0.002788446
+both 10 potential 0.684492158 +/- 0.001531520
+PASS leave-one-out 0.6834053105743811 0.6852735051620962
+both 10 reflected_fraction 0.269226837 +/- 0.000979322
+PASS leave-one-out 0.2686563408441672 0.26974303512492265
+both 10 inlet_n 0.995335954 +/- 0.006944936
+both 10 inlet_pe 0.500000000 +/- 0.000000000
+both 10 outlet_n 3.646046546 +/- 0.013164422
+both 10 outlet_ux -2.741028731 +/- 0.011109094
+Outside original bands [('zero_gradient', 6, 'overshoot'), ('both', 6, 'overshoot')]
