@@ -14,8 +14,10 @@ nvidia-smi
 
 ## First device run
 
-Use Julia 1.13 or later on the NVIDIA PC. From the checkout root, run
-the two CUDA.jl environments separately and retain the output of each.
+Use Julia 1.13 or later on the NVIDIA PC. Run from the checkout root
+outside an MPI launcher. Each suite launches its own three-rank host
+check. Run the two CUDA.jl environments separately and retain the output
+of each.
 
 ```sh
 julia --startup-file=no tools/cuda_tests.jl 6.4.1
@@ -27,6 +29,9 @@ develops this checkout, installs MPI and CUDA.jl, prints package versions
 and launches the full `device/cuda` selection in a fresh process.
 The first command pins the minimum CUDA.jl version. The second resolves
 a supported 6.x version. Neither command adds a dependency to this checkout.
+Check the exit status and look for `device/cuda_hybrid.jl` in the test
+output, with the device and driver information printed by CUDA.jl.
+The host tests alone do not exercise a kernel.
 
 The [device workflow](../.github/workflows/devices.yml) provides the
 same entry point for a GitHub runner labelled `self-hosted`, `linux`,
@@ -39,7 +44,7 @@ in its artifact name. A standalone run does not require a registered runner.
 
 | Check | What it establishes |
 | --- | --- |
-| [Host checks](../test/device/cuda_host.jl) and [three-rank restore](../test/device/cuda_host_repartition.jl) | Extension loading, input admission, saved-state compatibility and redistribution up to resident allocation. Each host job passed 2,238 assertions on [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51912448215/job/160500654949) and [6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51912448215/job/160500654892). |
+| [Host checks](../test/device/cuda_host.jl) and [three-rank restore](../test/device/cuda_host_repartition.jl) | Extension loading, admission of the six reference trajectories on the CPU, cuFFT handle checks, saved-state compatibility and redistribution up to resident allocation. At `282f5d05` each host job passed 2,474 assertions on [CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915634966/job/160510795483) and [6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915634966/job/160510795437). |
 | [Hybrid device tests](../test/device/cuda_hybrid.jl) | Require working CUDA and cuFFT, print device information, disable scalar indexing and compare resident hybrid steps, restart, rejection and CAM-CL behavior with the stated controls. These need a physical run. |
 | [Multi-GPU electrostatics](CUDA_MPI_ELECTROSTATIC.md) | Requires distinct physical GPU parents for ranks on the same host. The three-rank host test supplies no evidence about device transport. Check rebalance and changed-layout continuation on actual devices. |
 

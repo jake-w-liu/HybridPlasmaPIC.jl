@@ -19,13 +19,48 @@ workflow can be green with a failed job, so use the individual job results.
 | P19–P20 | F15–F16, F37 | Exact wall signs, energy, shape and field convergence | Contact budgets, restart, timing and growth of exact sums | [Case 44](../validation/44_toroidal_annulus_walls/README.md) has separate wave and gas results. [Paired wall costs](TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility) through `c4586d06` reproduced the saved values. The 320-step gas case is separate. |
 | P21–P22 | F17–F18 | Mirror times, radial excursions, finite-ring mode and entropy | Live edits, charge, regrid work and previous orbit on restore | [Orbits](TOROIDAL_GUIDING_CENTRE.md#cost-of-checking-accepted-orbits), [waves](SLAB_GYROKINETIC.md#finite-ring-electromagnetic-wave) and the [elapsed time and turn checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51906016283/job/160480189407) passed. |
 | P23–P24 | F19–F22 | Maxwell energy, ion trial counts and projected temperature operator | Regrids before the first step, history, candidate arrays and restart | [Matched orbit error](ADAPTIVE_YEE_HYBRID_PIC.md#orbit-accuracy-and-cost) and [periodic conduction](ADAPTIVE_YEE_HYBRID_PIC.md#conductivity-of-a-periodic-temperature-wave) passed. Both mesh precisions reproduced spatial orders 1.930 and 1.982 and temporal orders 1.042 and 1.021. |
-| P25–P28 | F24, F25, F34 | Held-out profiles, normalization and wave reference | Freeze variants, retain failures, measure time and peak memory | [Cold waves](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves) met their targets on 32 cells. [Case 28](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886703439/job/160423383178) passed all 90 checks at `947380f4`. Cases 42 and 46 missed published profile and refinement limits. |
+| P25–P28 | F24, F25, F34 | Held-out profiles, normalization and wave reference | Freeze variants, retain failures, measure time and peak memory | [Cold waves](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves) met their targets on 32 cells. [Case 28](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886703439/job/160423383178) passed all 90 checks. [Case 32](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887761946/job/160437270462) passed all 79. Cases 42 and 46 missed published profile and refinement limits. |
 | P29–P31 | F09–F11 | Maxwell residuals, travel bounds, knots and support changes | Rejected-trial replay, FFT budgets, source histories, paired costs | [Case 50](../validation/50_coupled_error_control/README.md#results) missed four original fits. The additional Maxwell correction passed 48 continuous checks and event recovery passed four NGP checks. [Persistent deadlines and restart](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51905732615/job/160479281078) passed with bounds checking. |
-| P32–P34 | F23–F24, F35 | Mixed induction, inflow and shock harmonics | Rebuild synchronous fields, retain signed work, compare restart | [Thermal waves](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51898328489/job/160455631727) and [distributed wall, heat and source tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51905732615/job/160479280992) passed. [Case 41](../validation/41_open_hall_shock/README.md) missed three of 81 limits. Its diffusion experiment retains the original comparison. |
+| P32–P34 | F23–F24, F35 | Mixed induction, inflow and shock harmonics | Rebuild synchronous fields, retain signed work, compare restart | [Thermal waves](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51898328489/job/160455631727), [walls and restart](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909059516) and [field evolution and repartition on 2, 4 and 8 ranks](DISTRIBUTED_MIXED_HALL_PIC.md#waves-and-the-start-of-a-shock) passed. [Case 41](../validation/41_open_hall_shock/README.md) missed three of 81 limits. Its diffusion experiment retains the original comparison. |
 | P35–P37 | F02, F09–F10, F27 | Threshold, depletion, recoil, phase and split order | Exhaustion, aliasing, RNG retry, ID namespaces and fresh-process continuation | [Case 49](../validation/49_reaction_statistics/README.md) passed. [Case 48](../validation/48_collision_split_order/README.md#results) passed for the direct Boris split. The joined kick exceeded the unequal-step limit. |
 | P38 | F26 | Momentum loss, passive receiver, ray energy and separate refinements | Saturation, prior kick intervals, cooling and all six receiver schemas | [Ray conversion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016424) passed. [Three drive policies](ANTENNA_HYBRID.md) and [six receivers](RADIATING_EMPIC.md#uniform-beam-reference-and-restart-costs) repeated the next step. Broader feedback coverage remains. |
-| P40–P41 | F01, F03, F25, F36 | Mobile-ion modes, heat, drag and tensor work | Cold boundaries, Gauss residual, signed entropy, clock and restart | [Transport](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527) and [inertia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016406) ran. Full-scale costs remain. |
+| P40–P41 | F01, F03, F25, F36 | Mobile-ion modes, heat, drag and tensor work | Cold boundaries, Gauss residual, signed entropy, clock and restart | [Three transport references](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911159073), [weak transverse heat](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911155144/job/160496514866), [inertial history](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911155144/job/160496515168) and [opening gyrotropic energy](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911337356/job/160497095648) passed. Full-scale costs remain. |
 | P42–P43 | All | Independent rereading of every accepted scope | Repeat every applicable gate on unchanged source | [Earlier checkpoint writers](CHECKPOINT_MIGRATIONS.md) passed serial continuation. Hardware qualification and the independent review of the complete release remain open. |
+
+### Independent review before the NVIDIA handoff
+
+The review found two transfers of state that needed stronger checks.
+Stationary thermal heat and rounding must each be dyadic, even when
+their sum looks correct. The [98 annulus checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915106243/job/160509062112)
+include zero-weight markers and a compensating edit to the saved terms.
+Archives now identify the computing model as CPU, CUDA or Metal. This
+keeps the existing format. Earlier GPU archives can say CPU. See the
+[metadata](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51916155467/job/160512428049)
+and [restart](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51916155467/job/160512428002)
+tests at `db3b6131`.
+
+An independent rereading of the changes from `e314eb1e` through
+`db3b6131` found no further confirmed defect in the modified GPU,
+annulus, coupled, shock, split or MPI timing paths. The review used
+source and test inspection. The [NVIDIA handoff](NVIDIA_HANDOFF.md)
+separates the host checks from device execution.
+
+### Rereading the MPI measurements
+
+The old timing helper took the maximum of each column independently.
+At `e314eb1e` each trial pairs collection time with a rank that attained
+the longest wall time. Allocation is still the maximum across ranks,
+reported as the smallest such peak across trials. The [eight timing
+checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915634966/job/160510795379)
+cover different maxima, ties and restoration of inputs before timing.
+
+At `4d439175` the serial comparison saves a copy of the fields before
+the service timings reinitialize the model. On [two ranks and 4,096
+markers](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915477762/job/160510269809)
+the relative field errors were 1.53 × 10⁻¹⁵ for ES and 6.22 × 10⁻¹⁵
+for EM. Repeated projections now start from the same wave. The relative
+errors on two ranks were 1.51 × 10⁻¹⁷ for [four cells per axis](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915477762/job/160510269826)
+and 1.48 × 10⁻¹⁶ for [eight](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51915477762/job/160510269581).
 
 ## Reactions and collision splitting
 
