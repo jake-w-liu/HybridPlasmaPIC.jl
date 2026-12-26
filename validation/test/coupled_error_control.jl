@@ -65,6 +65,9 @@ end
     @test Tuple(only(_coupled_names(string(k))) for k in keys(_COUPLED_CASES)) == _coupled_names("")
     @test_throws ArgumentError _coupled_case("unknown")
     @test_throws ArgumentError _coupled_case("icn_line_ngp")
+    ngp = only(_coupled_names("event_line_ngp"))
+    @test _COUPLED_PROFILES[ngp] ==
+          (; _COUPLED_CASES.line_ngp..., event_growth = :recover_horizon_v1)
     for (name, original) in pairs(_COUPLED_CASES)
         original.shape isa NGP && continue
         alternate = only(_coupled_names("icn_$name"))

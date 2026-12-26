@@ -43,15 +43,19 @@ const _COUPLED_CASES = (
     line_ngp = (; _LINE..., shape = NGP(), relativistic = false),
 )
 
-# Keep the original seven cases and their default selection. The additional
-# runs change just the field iteration and carry distinct metric names.
+# Keep the original seven cases and their default selection. Additional runs
+# change one policy at a time and carry distinct metric names.
 const _COUPLED_ICN = (;
     (
         Symbol(:icn_, name) => (; case..., pair = :projected_euler_heun_icn_v1) for
         (name, case) in pairs(_COUPLED_CASES) if !(case.shape isa NGP)
     )...
 )
-const _COUPLED_PROFILES = merge(_COUPLED_CASES, _COUPLED_ICN)
+const _COUPLED_PROFILES = (;
+    _COUPLED_CASES...,
+    _COUPLED_ICN...,
+    event_line_ngp = (; _COUPLED_CASES.line_ngp..., event_growth = :recover_horizon_v1),
+)
 
 _spline(::CIC) = r -> max(0, 1 - r)
 _spline(::TSC) = r -> r <= 1 / 2 ? 3 / 4 - r^2 : max(0, 3 / 2 - r)^2 / 2
@@ -96,6 +100,9 @@ function _coupled_model(case, duration; tolerance = 1.0, h_min = 2.0^-30, h_max 
         max_fft_calls = 10^9,
         max_report_cells = 10^9,
     )
+    if haskey(case, :event_growth)
+        control = merge(control, (event_growth = case.event_growth,))
+    end
     options =
         (c = 1, species_dt = [duration, duration], event_budget = 10^6, error_control = control)
     species, grid = _coupled_species(case), FourierGrid(n, L)

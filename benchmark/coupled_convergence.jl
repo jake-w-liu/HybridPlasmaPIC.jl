@@ -69,7 +69,12 @@ function vacuum_wave(st, case, widths, h, duration)
     m = ntuple(d -> (n[d] - 1) ÷ 2, D)
     k = 2π .* m ./ L
     omega = sqrt(sum(abs2, k))
-    policy = st isa PlanarNGPEMPICStepper ? st.configuration.control : st.collection.schedule.control
+    # The measured grid already includes the effect of any NGP event rule.
+    policy = if st isa PlanarNGPEMPICStepper
+        Base.structdiff(st.configuration.control, (event_growth = nothing,))
+    else
+        st.collection.schedule.control
+    end
     uniform = transfer(omega, h, policy.pair)^Int(duration / h)
     expected = prod(dt -> transfer(omega, dt, policy.pair), widths)
     exact = cis(-omega * duration)

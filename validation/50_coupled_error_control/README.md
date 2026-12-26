@@ -33,6 +33,11 @@ step sizes, tolerances, metrics and limits stay fixed. Each restart also
 constructs its destination with the selected pair. The original
 `error-control` group still runs all seven original profiles.
 
+The `error-control-event` group repeats the NGP case as `event_line_ngp`.
+Only the [recommendation after a jump](../../docs/EMPIC_COUPLED_ERROR_CONTROL.md#recover-a-trial-horizon-after-an-early-jump)
+changes. The same four limits apply, including the fit against the proposed
+maximum steps. Actual accepted flight lengths do not replace the fit inputs.
+
 ## Reference
 
 [reference.jl](reference.jl) solves the equations of the same grid with continuous time. It uses its own
