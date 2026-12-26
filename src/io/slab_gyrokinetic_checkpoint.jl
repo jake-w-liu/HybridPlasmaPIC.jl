@@ -89,6 +89,7 @@ _sg_legacy_pair_draw(s) =
 function _sg_configuration(
     st;
     pair_draw_policy = st._accepted.legacy_pair_draw ? _SG_PAIR_SINGLE : _SG_PAIR_REFINED,
+    tag_proposal = true,
 )
     baseline = (
         dimension = 3,
@@ -334,6 +335,9 @@ function _sg_configuration(
             # Interspecies thermal pairs always use each marker's own weight.
             weighting = populations !== nothing || st.pair.weighted ? :weighted : :equal
             configuration = merge(configuration, (pair_weighting = weighting,))
+            if tag_proposal && st.mirror isa _SlabGyroVectorMirror
+                configuration = merge(configuration, (next_pair_proposal = :bounded_shell_v1,))
+            end
         end
         populations === nothing && return configuration
         return merge(configuration, (pair_populations = populations,))
@@ -881,7 +885,10 @@ function _sg_checkpoint_admission(@nospecialize(s), st::SlabGyrokineticPIC{T}) w
             pair_draw_policy = _SG_PAIR_SINGLE
         end
     end
-    configuration = _sg_configuration(st; pair_draw_policy)
+    # Electrostatic mirror pairs store a completed boundary. Earlier files
+    # can resume from it with the bounded proposal on the next interval.
+    tag_proposal = !(s.configuration isa NamedTuple) || haskey(s.configuration, :next_pair_proposal)
+    configuration = _sg_configuration(st; pair_draw_policy, tag_proposal)
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed physics/quadrature/field policy differs"))
     s.time isa T &&

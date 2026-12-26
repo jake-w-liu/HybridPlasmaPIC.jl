@@ -1,0 +1,8 @@
+(julia = v"1.13.5", cpu = "Intel(R) Core(TM) Ultra 7 265K", revised = true)
+(file = "models/slab_gyrokinetic_pairs.jl", digest = "ebadeab6960e4536765fb05e85cd33eb8fe92dce2d154e2b7533009d959bc9c1")
+(file = "io/slab_gyrokinetic_checkpoint.jl", digest = "babeb3314e1f2e476ba28d486c3de00a4f196c6f073ca3c8f860edea8a34c897")
+(T = Float32, delta = 1.0, migrated = true, reject = false, formats = 2, legacy_next = true)
+(T = Float32, delta = 0.03125, migrated = true, reject = false, formats = 2, legacy_next = false)
+(T = Float64, delta = 1.0, migrated = true, reject = false, formats = 2, legacy_next = true)
+(T = Float64, delta = 0.03125, migrated = true, reject = false, formats = 2, legacy_next = false)
+(peak_bytes = 0x00000000517c2000,)

@@ -309,6 +309,76 @@ const UNIFORM = [(1 / 2, 1 / 3), (1 / 3, 1 / 5)] # A uniform share and its squar
     check_means(draws, UNIFORM)
 end
 
+@testset "Narrow mirror shells follow the conditional velocity measure" begin
+    st, _ = build((; KINETIC..., VECTOR..., THERMAL..., PAIRS...))
+    # At z=0 the metric is exactly 5/4, so both admission tests have
+    # the same cutoff. The conditional law can be integrated directly.
+    f = H._sg_mirror_field(st.mirror, 0.0, L[3], B0)
+    B, τ = f.B, f.torsion
+    @test B^2 == f.squared_B && τ > 0
+    δ = Q(2.0^-16)
+    for T in (Float32, Float64), edge in (-1, 0, 1)
+        rng = Xoshiro(307 + edge)
+        a, b = iszero(edge) ? (Q(1), Q(1)) : (Q(edge), Q(-edge))
+        mean = iszero(edge) ? δ - B / τ : edge * (δ - 1 - B / τ)
+        jacobian = (a, f, b, f)
+        # Central shell y=x/δ has weight (1-y²)(1-δ²y²) on (-1,1).
+        # The two end shells use y=(±x-1+δ)/δ with weight
+        # y(1-y)(2-δ+δy)(2B+2τ(1-δ)+τδy) on (0,1).
+        r, s = 2B + 2τ * (1 - δ), τ * δ
+        coeff = ((2 - δ) * r, (2 - δ) * s + δ * r, δ * s)
+        function integral(n)
+            if iszero(edge)
+                isodd(n) && return 0.0
+                return 2 / ((n + 1) * (n + 3)) - 2Float64(δ)^2 / ((n + 3) * (n + 5))
+            end
+            return sum(j -> Float64(coeff[j]) / ((n + j + 1) * (n + j + 2)), 1:3)
+        end
+        moment(n) = integral(n) / integral(0)
+        draws = map(1:4000) do _
+            x, share = H._sg_jacobian_pair_sample(rng, T, jacobian, mean, Q(1), Q(1))
+            y = iszero(edge) ? x / δ : (edge * x - 1 + δ) / δ
+            admitted = all((a * τ * (mean + x), b * τ * (mean - x))) do change
+                B + change > 0 && (change >= 0 || change^2 < f.squared_B)
+            end
+            inside = (iszero(edge) ? -1 : 0) < y < 1 && 0 <= share < 1
+            z, split = Float64(y), Float64(share)
+            return (z, z^2, split, split^2, z * split, !(admitted && inside))
+        end
+        check_means(
+            draws,
+            [
+                (moment(1), moment(2)),
+                (moment(2), moment(4)),
+                UNIFORM...,
+                (moment(1) / 2, moment(2) / 3),
+            ],
+        )
+    end
+
+    # In a rounded-up field, a small slope magnifies the difference
+    # between the true support and the certified inner interval.
+    # Use a unit tilt to make the represented sqrt(2) strictly too large.
+    vector = (; mirror_amplitude = 1, mirror_y_amplitude = 1)
+    tilted, _ = build((; KINETIC..., vector..., THERMAL..., PAIRS...))
+    g = H._sg_mirror_field(tilted.mirror, 0.0, L[3], 1.0)
+    @test g.B^2 > g.squared_B
+    floor_B = g.squared_B / g.B
+    scale = 100 * (g.B - floor_B) / g.torsion
+    mean = -floor_B / g.torsion + δ * scale
+    rng = Xoshiro(927)
+    xs = map(1:128) do _
+        j = (Q(1), g, Q(1), g)
+        first(H._sg_jacobian_pair_sample(rng, Float64, j, mean, scale, scale))
+    end
+    @test any(x -> abs(x) > δ, xs)
+    @test all(x -> (g.torsion * (mean - scale * abs(x)))^2 < g.squared_B, xs)
+    for T in (Float32, Float64)
+        seed = Xoshiro(0, 1 << 62, 0, 0)
+        @test !H._sg_pair_density_accept(seed, T, Q(eps(T)) / 16, Q(1))
+    end
+end
+
 @testset "Rounded velocities stay inside of the energy shell" begin
     unit = Q(eps())
     pair(a, b) = H._sg_pair_parallel(Float64, (a + b) / 2, a, b, (a - b)^2)
@@ -318,6 +388,44 @@ end
     # Between neighbouring numbers there is only the mean.
     @test pair(1 + 3unit / 5, 1 + 2unit / 5) == (1, 1)
     @test pair(Q(1.5), Q(0.5)) == (1.5, 0.5)
+end
+
+@testset "A restart repeats both thermal collisions on a narrow shell" begin
+    period = 2π
+    function fresh()
+        p = GyrocentreSet{Float64}(2; q = 1, m = 1)
+        for (row, value) in zip(p.X, (0.125, 0.125, period / 4))
+            fill!(row, value)
+        end
+        p.mu .= 1 / 1024
+        p.vpar .= 1e-5 * sqrt(2sqrt(2) / 1024) - 2sqrt(2)
+        st = SlabGyrokineticPIC(
+            FourierGrid((3, 3, 3), (period, period, period)),
+            [p];
+            B0 = 1,
+            Te = 1000,
+            nring = 4,
+            mirror_amplitude = 1,
+            mirror_y_amplitude = 1,
+            pair_collision_rate = 2.0^115,
+            pair_collision_law = :mirror_thermal,
+            collision_rng = Xoshiro(1),
+        )
+        return init!(st), st.owners
+    end
+    function advance!(st, species)
+        p = only(species)
+        f = H._sg_mirror_field(st.mirror, period / 4, period, 1.0)
+        energy() = sum(v -> Q(v)^2 / 2, p.vpar) + f.B * sum(Q, p.mu)
+        before = (energy(), sum(Q, p.vpar))
+        step!(st, species, 2.0^-105)
+        r = receipt(st)
+        @test r.relaxed_pairs == (1, 1)
+        @test (energy(), sum(Q, p.vpar)) .- before == (r.kinetic_rounding, r.parallel_rounding)
+        @test H._sg_configuration(st).next_pair_proposal === :bounded_shell_v1
+    end
+    corrupt(s) = (; s..., configuration = (; s.configuration..., next_pair_proposal = :unknown))
+    check_restart(fresh, advance!; refused = ["field policy differs" => corrupt])
 end
 
 @testset "A restart repeats the random numbers of the collisions" begin

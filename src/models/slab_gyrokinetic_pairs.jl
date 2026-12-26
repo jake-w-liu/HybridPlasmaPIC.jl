@@ -533,11 +533,67 @@ function _sg_positive_affine_interval(lo, hi, offset, slope)
     return slope > 0 ? (max(lo, zero_point), hi) : (lo, min(hi, zero_point))
 end
 
+# Enclose the exact support of one affine factor. The smaller of B and
+# sqrt(squared_B) sets the sign boundary. When B rounded up, bracket that
+# root from above in units of |slope| * resolution. This puts the outer
+# endpoint at most resolution beyond the true cutoff, even for tiny slopes.
+function _sg_outer_pair_interval(lo, hi, field, offset, slope, resolution)
+    upper = field.B
+    if !iszero(slope) && upper^2 > field.squared_B
+        unit = abs(slope) * resolution
+        scaled = field.squared_B / unit^2
+        lower = isqrt(numerator(scaled) ÷ denominator(scaled))
+        upper = min(upper, (lower + 1) * unit)
+    end
+    return _sg_positive_affine_interval(lo, hi, upper + offset, slope)
+end
+
+# Compare a uniform stream with density/bound directly in rational units.
+# A threshold inside the current digit interval needs the next digit.
+function _sg_pair_density_accept(rng, ::Type{T}, density, bound) where {T}
+    radix = UInt64(1) << precision(T)
+    unit = bound / radix
+    while true
+        residual = density - _exact_rational(rand(rng, T)) * bound
+        residual <= 0 && return false
+        residual >= unit && return true
+        density = radix * residual
+    end
+end
+
+# Propose uniformly over an outer enclosure, then reject with the full
+# shell density. Multiplying separate maxima gives a valid envelope even
+# if the affine factors peak at opposite ends. A halo on either side is
+# at most 1/8 of the certified inner width. The middle half of the true
+# interval therefore has at least 2/5 of the proposal mass. On that half
+# each nonnegative concave factor reaches at least 1/5 of its envelope
+# maximum, so acceptance stays bounded away from zero as the shell shrinks.
+function _sg_narrow_pair_sample(rng, ::Type{T}, factors, width) where {T}
+    Q = _exact_rational
+    lo, hi = -one(width), one(width)
+    for (field, offset, slope) in factors
+        lo, hi = _sg_outer_pair_interval(lo, hi, field, offset, slope, width / 8)
+    end
+    bound = 1 - clamp(zero(width), lo, hi)^2
+    for (field, offset, slope) in factors
+        bound *= field.B + offset + slope * (slope > 0 ? hi : lo)
+    end
+    (field_a, offset_a, slope_a), (field_b, offset_b, slope_b) = factors
+    half_digit = Q(eps(T)) / 4
+    while true
+        x = lo + (hi - lo) * (Q(rand(rng, T)) + half_digit)
+        a, b = offset_a + slope_a * x, offset_b + slope_b * x
+        _sg_parallel_Bstar_admits(field_a, a) && _sg_parallel_Bstar_admits(field_b, b) || continue
+        density = (1 - x^2) * (field_a.B + a) * (field_b.B + b)
+        _sg_pair_density_accept(rng, T, density, bound) && return x, Q(rand(rng, T))
+    end
+end
+
 # At frozen positions each marker's velocity measure is (2π/mᵢ)*B*parᵢ dvpar dmu
 # with B*parᵢ = Bᵢ + (mᵢ/qᵢ)*τᵢ*vparᵢ affine in vparᵢ. On the line of fixed
 # momentum the parallel velocities are mean + scale_a*x and mean - scale_b*x,
 # so the shell density in x is (1-x²)*J(x) with J = B*par_a*B*par_b. Each
-# trial draws the flat-law (x, split) and then r, accepting when both factors
+# wide-shell trial draws the flat-law (x, split) and then r, accepting when both factors
 # pass the exact admission and r*Jmax < J(x). Each factor is affine in x, so
 # the product of the endpoint maxima over [-1, 1] bounds J where both are positive.
 function _sg_jacobian_pair_sample(
@@ -555,20 +611,20 @@ function _sg_jacobian_pair_sample(
     offset_b, slope_b = torsion_b * mean, -torsion_b * scale_b
     # With B the represented and |B| the exact magnitude, min(B, |B|²/B) never
     # exceeds min(B, |B|). A torsion change above its negative therefore passes
-    # both the rounded-magnitude factor and the exact squared comparison. Xoshiro
-    # rand(T) lies on a grid no coarser than eps(T), so x = 2u-1 has spacing
-    # at most 2*eps(T). A certified subinterval wider than 4*eps(T) then holds
-    # a grid point strictly inside (-1, 1) at which a trial with u = r = 0
-    # accepts. Every trial accepts with positive probability, so the loop
-    # terminates; a narrow interval only makes it slow.
+    # both the rounded-magnitude factor and the exact squared comparison.
+    # This conservative inner interval certifies admission. It cannot be
+    # used as proposal support because it can omit physically allowed points.
     lo, hi = -one(_SlabPitchQ), one(_SlabPitchQ)
-    for (field, offset, slope) in ((field_a, offset_a, slope_a), (field_b, offset_b, slope_b))
+    factors = ((field_a, offset_a, slope_a), (field_b, offset_b, slope_b))
+    for (field, offset, slope) in factors
         floor_B = min(field.B, field.squared_B / field.B)
         lo, hi = _sg_positive_affine_interval(lo, hi, floor_B + offset, slope)
     end
-    hi - lo > 4 * Q(eps(T)) || throw(
+    width = hi - lo
+    width > 4 * Q(eps(T)) || throw(
         ArgumentError("mirror thermal gyrocentre pair has no admissible positive B*par shell"),
     )
+    width < 1 && return _sg_narrow_pair_sample(rng, T, factors, width)
     bound = (field_a.B + offset_a + abs(slope_a)) * (field_b.B + offset_b + abs(slope_b))
     while true
         x, split = _sg_pair_sample(rng, T)

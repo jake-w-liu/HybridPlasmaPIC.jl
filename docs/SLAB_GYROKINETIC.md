@@ -493,10 +493,22 @@ constant-guide law. The velocity measure at frozen `Xᵢ` is
 - Planar mirror: `B*par = |B|` is constant, so the density is `1-x²` and the
   draw sequence matches the constant-guide weighted law.
 - Full-vector mirror: `B*parᵢ` is affine in `x`, and the density is
-  `(1-x²)*B*par₁*B*par₂`, sampled by exact rejection. If no interval of `x`
-  wider than `4*eps(T)` keeps both `B*par` positive, the source throws
-  `ArgumentError` and the step rolls back. Stored velocities are re-admitted
-  after rounding.
+  `(1-x²)*B*par₁*B*par₂`. The source must certify an interval wider
+  than `4*eps(T)` where both factors are positive. Otherwise it throws
+  `ArgumentError` and the step rolls back. Stored velocities are checked
+  again after rounding.
+
+If the certified width is at least one, the full-vector sampler draws
+from `1-x²` on the entire interval and tests the two Jacobian factors
+as before. Narrower shells use a uniform proposal over an enclosure of
+the true support. Each endpoint extends by at most one eighth of the
+certified width. A rounded-up field magnitude can make the certified
+interval smaller than the true support, so using it directly would
+exclude valid velocities. The sampler tests both signs and the complete
+density against the product of its three separate maxima. It draws the
+perpendicular share independently after acceptance. The proposal grid
+uses the midpoints of the scalar uniform intervals. See the
+[conditional laws and restart measurements](../benchmark/measurements/gyro_mirror_pairs_2026_12_27/README.md).
 
 The vector momentum `Σ Mᵢvᵢb(Xᵢ)` is not conserved when the two markers sit at
 different `z`. The receipt may carry nonzero `parallel_rounding`.
@@ -946,6 +958,12 @@ earlier interval. Saving a restored legacy step before advancing writes
 step or rejected step retains the previous witness. Older readers refuse
 tagged configurations. When the probability lies inside a sampled
 interval, refinement can change the event and subsequent RNG stream.
+
+Full-vector thermal mirror configurations also record
+`next_pair_proposal = :bounded_shell_v1`. Earlier electrostatic files
+store the completed state and RNG, so the current reader can continue
+from that boundary. The first new narrow shell can consume a different
+sequence of uniforms. Earlier readers refuse the new proposal tag.
 
 Schema 28 binds the represented reference probabilities and fixed
 temperature, drift and cut declarations. It admits the two saved
