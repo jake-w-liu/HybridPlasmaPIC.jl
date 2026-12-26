@@ -241,6 +241,7 @@ const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_polic
         RANK == 1 && pop!(receiver.candidate_rng.vals)
         held = state(receiver)
         message = on_rank(1, "invalid cache storage")
+        @test_throws message advance!(receiver)
         @test_throws message load_mpi_checkpoint!(receiver, directory)
         @test_throws message repartition_empic!(receiver, model)
         @test isempty(differences(state(receiver), held))

@@ -368,6 +368,13 @@ end
         foreach(ps -> (ps.q *= 2; ps.m *= 2), model.species)
         poisson_E!(model.inner)
     end
+    function share_velocity!(model)
+        RANK == 1 || return
+        ps = model.species[1]
+        scratch = model.workspace.populations[1].velocity
+        foreach(copyto!, scratch, ps.v)
+        ps.v = scratch
+    end
     function late!(model, time, count)
         model.inner.time[] = model.source_time = time
         model.inner.step[] = model.source_count = count
@@ -389,6 +396,13 @@ end
             m -> RANK == 1 && (m.coulomb_log[1, 2] = 1),
         ),
         ("particle sets and q/m are fixed", advance!, started, heavier!),
+        (on_rank(1, "workspace must not alias particles"), advance!, started, share_velocity!),
+        (
+            on_rank(1, "workspace cell buffers have wrong lengths"),
+            advance!,
+            started,
+            m -> RANK == 1 && push!(m.workspace.populations[1].offset, 0),
+        ),
         ("source ledger differs from its inner clock", advance!, started, advance_inner!),
         ("requires an unadvanced field holder", advance!, symmetric, advance_inner!),
         ("opening budget differs", advance!, symmetric, push_one!),

@@ -260,6 +260,38 @@ function _pencil_collision_diagnostics(st)
     return merge(result, (collision_stream = stream,))
 end
 
+# The prepared kernel resizes its marker buffers after migration. Its offset and cursor
+# arrays have fixed cell counts, and no scratch array may overlap public storage.
+function _pencil_collision_storage(st, values)
+    HybridPlasmaPIC._validate_coulomb_workspace(
+        st.workspace,
+        st.species,
+        eltype(st.g.L),
+        _pencil_collision_cells(st.inner),
+        st.coulomb_log,
+    )
+    st.rng === nothing && return nothing
+    buffers = HybridPlasmaPIC._collisional_rng_buffers
+    for rng in (st.rng, st.candidate_rng)
+        HybridPlasmaPIC._validate_collisional_rng_storage(rng)
+        for array in buffers(rng)
+            HybridPlasmaPIC._validate_coulomb_work_array(array, st.species, st.coulomb_log)
+            for work in st.workspace.populations
+                HybridPlasmaPIC._require_coulomb_work_independent(array, work)
+            end
+        end
+    end
+    if values
+        HybridPlasmaPIC._validate_collisional_rng_pair(st.rng, st.candidate_rng, "pencil PIC")
+    else
+        # Restore replaces stale stream values, but still needs two independent destinations.
+        for a in buffers(st.rng), b in buffers(st.candidate_rng)
+            HybridPlasmaPIC._require_coulomb_independent(a, b)
+        end
+    end
+    return nothing
+end
+
 # A caller can reach the inner model, the charges and the logarithms between two calls. The
 # wrapper keeps its own record of them and refuses to continue after a change.
 function _pencil_collision_binding(st, species; factors = true)
@@ -274,12 +306,7 @@ function _pencil_collision_binding(st, species; factors = true)
     end
     isequal(st.coulomb_log, st.log_binding) ||
         throw(ArgumentError("distributed collisional PIC Coulomb logarithms are fixed"))
-    if !factors && st.rng !== nothing
-        # Restore replaces the values, but publication copies into both existing generators.
-        HybridPlasmaPIC._validate_collisional_rng_storage(st.rng)
-        HybridPlasmaPIC._validate_collisional_rng_storage(st.candidate_rng)
-    end
-    return nothing
+    return _pencil_collision_storage(st, factors)
 end
 
 # A failed collective acquisition releases only this call's locally acquired flag.
@@ -418,7 +445,6 @@ function _pencil_collision_checkpoint_phase(st)
     # A clock can agree on every rank and still fail replay. Apply the reader's checks
     # before either a checkpoint or a live transfer replaces a valid destination.
     _pencil_collision_checkpoint_common(clock, st, (;), eltype(st.g.L))
-    _pencil_collision_checkpoint_rng(st, st)
     return clock
 end
 

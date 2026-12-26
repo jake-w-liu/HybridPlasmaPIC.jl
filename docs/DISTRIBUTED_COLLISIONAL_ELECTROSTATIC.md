@@ -101,6 +101,11 @@ migration; a failure rejects the step on all ranks before scattering. Bins
 cover only the rank's owned logical cells. No global particle or bin array is
 allocated.
 
+ES, EMPIC and hybrid check the fixed number of cell offsets and cursors before
+binning. The particle buffers grow or shrink with the local population. A
+particle array that shares storage with collision scratch, or a damaged stock
+RNG cache, causes collective rejection before any rank scatters particles.
+
 ## Random streams
 
 - **Stock RNG (`rng`).** Each rank owns a deep copy of the supplied stream and
@@ -185,9 +190,9 @@ provided.
 ## Tests
 
 `test/mpi/pencil_collisional_electrostatic.jl` repeats complete runs of 4 ranks
-with the serial models. The random numbers of the serial runs come from a second
-implementation of the documented streams. The runs cover each shape, both splits,
-both seeded streams, variable intervals and a restart on another process grid.
+with the serial models. The [stream tests](DISTRIBUTED_COLLISION_GLOBAL_STREAM.md)
+cover each shape, both splits, both seeded streams, variable intervals and
+restart with a different process grid or a different number of ranks.
 They also compare the energy and momentum that each part of a symmetric step
 reports. Further tests cover rank-local generators, their declared reseed and
 rejected calls.
