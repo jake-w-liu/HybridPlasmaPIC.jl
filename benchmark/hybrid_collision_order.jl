@@ -18,7 +18,7 @@ const SUBCYCLES = 4 # _split_step! in case 48
 # At this amplitude each cell keeps one pair below the speed floor. An exact-mean
 # collision multiplies its velocity difference by exp(-rate*duration) at fixed
 # centre of mass. No calls into the collision kernel enter this control.
-function mean_half!(inner, ions, h, lag)
+function mean_half!(inner, ions, h, lag; direct = false)
     iszero(lag) || H._collisional_hybrid_shift!(inner, ions, lag)
     a, b = ions
     decay = -expm1(-_SPLIT_SETTING.rate * h / 2)
@@ -35,17 +35,17 @@ function mean_half!(inner, ions, h, lag)
     end
     H._hybrid_integer_moments!(inner, ions)
     H._carried_ohms_law!(inner)
-    iszero(lag) || H._collisional_hybrid_shift!(inner, ions, -lag)
+    direct || iszero(lag) || H._collisional_hybrid_shift!(inner, ions, -lag)
 end
 
-function field_history(run, intervals)
+function field_history(run, intervals; direct = false)
     setting = (; _SPLIT_SETTING..., per_cell = 1)
     state, ions = _split_model(:hybrid, run, setting, maximum(intervals), 1)
     inner = state.inner
     return map(setting.times) do time
         for _ = 1:round(Int, 1 / sum(intervals)), h in intervals
-            mean_half!(inner, ions, h, inner.last_dt[] / 2)
-            step!(inner, ions, h; NB = SUBCYCLES)
+            mean_half!(inner, ions, h, inner.last_dt[] / 2; direct)
+            H._step_hybrid!(inner, ions, h, SUBCYCLES, nothing, direct)
             mean_half!(inner, ions, h, h / 2)
             H._hybrid_integer_moments!(inner, ions)
             H._carried_ohms_law!(inner)
@@ -137,6 +137,9 @@ function diagnose()
             measured = field_history(run, intervals)
             predicted = linear_history(intervals)
             mismatch = relative(measured, predicted)
+            forward = field_history(run, intervals; direct = true)
+            expected = linear_history(intervals; direct = true)
+            direct_mismatch = relative(forward, expected)
             println((;
                 name,
                 step,
@@ -145,13 +148,15 @@ function diagnose()
                 linear = relative(predicted),
                 mismatch,
                 exact = relative(exact_split(intervals)),
-                direct = relative(linear_history(intervals; direct = true)),
+                direct = relative(forward),
+                direct_mismatch,
                 retain = relative(linear_history(intervals; retain = true)),
                 both = relative(linear_history(intervals; direct = true, retain = true)),
             ))
             # The transverse linearization drops cubic terms. Allow also for the
             # absolute field roundoff divided by the initial wave amplitude.
             @assert mismatch <= 128 * (amplitude^2 + eps() / amplitude)
+            @assert direct_mismatch <= 128 * (amplitude^2 + eps() / amplitude)
         end
     end
 end

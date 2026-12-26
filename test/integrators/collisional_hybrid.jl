@@ -110,8 +110,53 @@ end
     @test (phase.step, phase.source_opening, phase.source_closing) == (1, 0, b)
 end
 
+const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
+
+@testset "The synchronized opening reaches the midpoint by a single half kick" begin
+    st, species = start(:fixed; DIRECT...)
+    # Rebuild each opening from its own initial particles and RNG. The reference
+    # solves a dense three-by-three system for each kick (support/collisions.jl).
+    for dt in (CAP, CAP / 4, CAP)
+        known, ions = model(:fixed), deepcopy(species)
+        init!(known, ions)
+        foreach(copyto!, known.fields.B, st.inner.fields.B)
+        foreach(copyto!, known.fields.E, st.inner.fields.E)
+        shift!(ps, h) = kick!(ps, known.fields.E, known.fields.B, LINE, known.shape, h)
+        previous = st.inner.last_dt[]
+        before = totals(ions)[1]
+        foreach(ps -> shift!(ps, previous / 2), ions)
+        incoming = totals(ions)[1]
+        collide_coulomb!(ions, LINE, dt / 2; COULOMB..., coulomb_log = st.coulomb_log, rng = copy(st.rng))
+        renew!(known, ions, 0)
+        back = deepcopy(ions)
+        foreach(ps -> shift!(ps, -previous / 2), back)
+        synchronous = totals(ions)[1] - incoming
+        carried = totals(back)[1] - before
+        foreach(ps -> shift!(ps, dt / 2), ions)
+        advance!(st, species, dt)
+        phase = H.collisional_hybrid_phase(st, species)
+        @test (phase.backward_prime, phase.field_kick) == (0, dt / 2)
+        receipt = H.collisional_hybrid_collision_work(st, species)
+        @test receipt.split_policy == DIRECT.split
+        @test abs(receipt.last_initial_synchronous - synchronous) <= 256eps() * before
+        @test abs(receipt.last_initial_carried - carried) <= 256eps() * before
+        for (ps, expected) in zip(species, ions)
+            # The closing scatter has no effect on the positions.
+            x = mod.(expected.x[1] .+ dt .* expected.v[1], LINE.L[1])
+            @test maximum(abs, x - ps.x[1]) <= 256eps() * LINE.L[1]
+        end
+    end
+    refused = [
+        "its declared schema and source split" =>
+            put(:field_interval_two_sided_synchronized_v2, :source_interval_policy),
+        "split policy differs" => put(:coulomb_field_coulomb, :split_policy),
+        "differs from replay" => put(raise, :last_source_interval, :field_kick),
+    ]
+    check_restart(() -> start(:fixed; DIRECT...), advance!; refused)
+end
+
 @testset "Without collisions the plain hybrid model remains" begin
-    for options in ((;), TWO_SIDED)
+    for options in ((;), TWO_SIDED, DIRECT)
         st, species = start(:fixed; coulomb_log = 0, options...)
         known, ions = model(:fixed), gas(LINE)
         init!(known, ions)

@@ -154,6 +154,7 @@ function _split_model(family, run, setting, dt, seed)
         inner = HybridStepper(grid, HybridModel(IsothermalElectrons(0.1)), shape, 0)
         fill!(inner.fields.B[1], 1)
         variable_intervals = run.two_sided
+        run.two_sided && (split = get(setting, :hybrid_split, split))
         st = CollisionalHybridStepper(inner, species; options..., split, variable_intervals)
     end
     return init!(st, species), species
@@ -369,6 +370,10 @@ end
 function _split_selection(part)
     isempty(part) && return (;)
     part == "relaxation" && return (; families = ())
+    if part == "hybrid-boris"
+        setting = (; _SPLIT_SETTING..., hybrid_split = :coulomb_boris_coulomb)
+        return (; families = (:hybrid,), laws = nothing, setting)
+    end
     family = Symbol(part)
     haskey(_SPLIT_FAMILIES, family) || throw(ArgumentError("unknown case 48 part $part"))
     return (; families = (family,), laws = nothing)

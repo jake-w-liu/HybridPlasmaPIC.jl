@@ -45,6 +45,7 @@ function _collisional_interval_record(
     previous,
     dt,
     source,
+    direct::Bool,
 ) where {T<:Union{Float32,Float64}}
     start_time, end_time = opening::T, closing::T
     previous_dt, step_dt = previous::T, dt::T
@@ -61,17 +62,18 @@ function _collisional_interval_record(
         finish,
         source_opening - Q(previous_dt) / 2,
         source_opening + Q(step_dt) / 2,
-        step_index == 1 ? step_dt / 2 : zero(T),
-        step_index == 1 ? step_dt : previous_dt / 2 + step_dt / 2,
+        step_index == 1 && !direct ? step_dt / 2 : zero(T),
+        direct ? step_dt / 2 : (step_index == 1 ? step_dt : previous_dt / 2 + step_dt / 2),
     ))
 end
 
-_collisional_interval_candidate(::Nothing, inner, dt, clock) = nothing
+_collisional_interval_candidate(::Nothing, inner, dt, clock, direct) = nothing
 function _collisional_interval_candidate(
     history::_CollisionalHybridIntervals{T},
     inner,
     dt::T,
     clock,
+    direct::Bool,
 ) where {T}
     closing, step = clock
     opening = inner.time[]
@@ -85,6 +87,7 @@ function _collisional_interval_candidate(
         inner.last_dt[],
         dt,
         history.elapsed,
+        direct,
     )
     runs = history.runs
     extend = !isempty(runs) && isequal(last(runs).dt, dt)
@@ -142,6 +145,7 @@ end
 function _validate_collisional_variable_boundary(
     history::_CollisionalHybridIntervals{T},
     clock,
+    direct::Bool,
 ) where {T}
     time, step, dt = clock
     _validate_hybrid_clock_phase(time, step, dt)
@@ -188,6 +192,7 @@ function _validate_collisional_variable_boundary(
                 previous,
                 dt,
                 record.source_opening,
+                direct,
             ),
         ) || throw(ArgumentError("variable collisional hybrid source or midpoint phase differs"))
     return nothing

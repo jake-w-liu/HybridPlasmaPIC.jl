@@ -6,6 +6,8 @@ const _COLLISIONAL_VARIABLE_POLICY = :field_interval_post_field_midpoint_lie_v1
 const _COLLISIONAL_TWO_SIDED_FIELDS =
     (:split_policy, :last_initial_work, :last_endpoint_work, :cumulative_work)
 const _COLLISIONAL_TWO_SIDED_POLICY = :field_interval_two_sided_synchronized_v2
+_collisional_split_policy(st) = st.split === :coulomb_boris_coulomb ?
+    :field_interval_synchronous_half_kick_v1 : _COLLISIONAL_TWO_SIDED_POLICY
 
 _collisional_variable_checkpoint(base, ::Nothing) = base
 function _collisional_variable_checkpoint(base, history::_CollisionalHybridIntervals)
@@ -22,12 +24,12 @@ function _collisional_variable_checkpoint(base, history::_CollisionalHybridInter
 end
 
 function _collisional_split_checkpoint(state, st::CollisionalHybridStepper)
-    st.split === :coulomb_field_coulomb || return state
+    _hybrid_two_sided(st.split) || return state
     return merge(
         state,
         (
             schema = 6,
-            source_interval_policy = _COLLISIONAL_TWO_SIDED_POLICY,
+            source_interval_policy = _collisional_split_policy(st),
             split_policy = st.split,
             last_initial_work = deepcopy(st.last_initial_work),
             last_endpoint_work = deepcopy(st.last_endpoint_work),
@@ -37,7 +39,7 @@ function _collisional_split_checkpoint(state, st::CollisionalHybridStepper)
 end
 
 function _collisional_load_split!(st::CollisionalHybridStepper, saved)
-    st.split === :coulomb_field_coulomb || return nothing
+    _hybrid_two_sided(st.split) || return nothing
     st.last_initial_work = saved.last_initial_work
     st.last_endpoint_work = saved.last_endpoint_work
     st.cumulative_work = saved.cumulative_work
@@ -51,7 +53,7 @@ function _collisional_load_intervals!(history::_CollisionalHybridIntervals, save
     return nothing
 end
 
-function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
+function _validate_collisional_interval_replay(saved, ::Type{T}, direct::Bool) where {T}
     runs = saved.source_runs
     runs isa Vector{_CollisionalHybridRun{T}} &&
         saved.source_elapsed isa _CollisionalHybridQ &&
@@ -87,7 +89,7 @@ function _validate_collisional_interval_replay(saved, ::Type{T}) where {T}
             closing = _fixed_step_replayed_time(h, 1, opening)
             incoming = run.count > 1 ? h : previous
             source = elapsed + (run.count - 1) * represented
-            latest = _collisional_interval_record(T, opening, closing, count, incoming, h, source)
+            latest = _collisional_interval_record(T, opening, closing, count, incoming, h, source, direct)
             time = closing
         else
             time = _fixed_step_replayed_time(h, run.count, time)
@@ -119,13 +121,13 @@ function _validate_collisional_variable_checkpoint(
     else
         1, _COLLISIONAL_CHECKPOINT_FIELDS
     end
-    two_sided = st.split === :coulomb_field_coulomb
+    two_sided = _hybrid_two_sided(st.split)
     # The exact field inventory rejects cross-loading between schemas 5 and 6.
     record = (base_fields..., _COLLISIONAL_VARIABLE_FIELDS...)
     schema, policy = 5, _COLLISIONAL_VARIABLE_POLICY
     if two_sided
         record = (record..., _COLLISIONAL_TWO_SIDED_FIELDS...)
-        schema, policy = 6, _COLLISIONAL_TWO_SIDED_POLICY
+        schema, policy = 6, _collisional_split_policy(st)
     end
     _electron_ion_record(saved, record)
     saved.schema === schema && saved.source_interval_policy === policy || throw(
@@ -133,9 +135,9 @@ function _validate_collisional_variable_checkpoint(
     )
     base = NamedTuple{base_fields}(map(key -> getproperty(saved, key), base_fields))
     _validate_collisional_checkpoint_base(merge(base, (schema = inner_schema,)), st)
-    _validate_collisional_interval_replay(saved, T)
+    _validate_collisional_interval_replay(saved, T, _hybrid_direct_kick(st))
     if two_sided
-        saved.split_policy === :coulomb_field_coulomb ||
+        saved.split_policy === st.split ||
             throw(ArgumentError("two-sided collisional hybrid checkpoint split policy differs"))
         _validate_collisional_hybrid_work(
             st,

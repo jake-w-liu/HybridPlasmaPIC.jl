@@ -1729,13 +1729,14 @@ function _push_hybrid_population!(
     ps::ParticleSet{D,T},
     dtT::T,
     kick_dt::T,
+    prime::Bool,
 ) where {D,T}
     factor = _validated_boris_factor(ps)
     qm = _boris_native_factor(factor)
     h = dtT / 2
     gather_vector!(ws.Ep, electric, ps, st.g, st.shape)
     gather_vector!(ws.Bp, st.fields.B, ps, st.g, st.shape)
-    return _push_hybrid_gathered!(ps, ws, factor, qm, h, dtT, kick_dt, st.step[] == 0, st.g.L)
+    return _push_hybrid_gathered!(ps, ws, factor, qm, h, dtT, kick_dt, prime, st.g.L)
 end
 
 # Fields have already been gathered; preserve the common prime/kick/drift map.
@@ -1771,12 +1772,13 @@ function _push_hybrid_midpoint_raw_moments!(
     ps::ParticleSet{D,T},
     dtT::T,
     kick_dt::T,
+    prime::Bool = st.step[] == 0,
 ) where {D,T}
     # The particle kernels compile slowly. They get only the arrays instead of the stepper, so
     # that all electron closures share one compiled version.
     ws = (Ep = st.Ep, Bp = st.Bp, xmid = st.xmid)
     field = _population_field(st, _particle_electric_field(st), 1)
-    midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt)
+    midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt, prime)
     _deposit_density_momentum_moments!(st.fn, st.fui, midpoint, st.g, st.shape, st.work)
     _keep_species_moments!(st.friction, 1, st.fn, st.fui, ps.q)
     return st
@@ -1787,6 +1789,7 @@ function _push_hybrid_midpoint_raw_moments!(
     species::AbstractVector{<:ParticleSet{D,T}},
     dtT::T,
     kick_dt::T,
+    prime::Bool = st.step[] == 0,
 ) where {D,T}
     electric = _particle_electric_field(st)
     _zero_ion_moments!(st.fn, st.fui)
@@ -1795,7 +1798,7 @@ function _push_hybrid_midpoint_raw_moments!(
         n = nparticles(ps)
         ws = _hybrid_particle_workspace(st, (offset+1):(offset+n))
         field = _population_field(st, electric, s)
-        midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt)
+        midpoint = _push_hybrid_population!(st, ws, field, ps, dtT, kick_dt, prime)
         _accumulate_charge_moments!(
             st.fn,
             st.fui,
@@ -1812,8 +1815,8 @@ function _push_hybrid_midpoint_raw_moments!(
     return st
 end
 
-function _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
-    _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt)
+function _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt, prime = st.step[] == 0)
+    _push_hybrid_midpoint_raw_moments!(st, ps, dtT, kick_dt, prime)
     _normalize_ion_moments!(st.fn, st.fui, eltype(st.fn)(st.model.nfloor))
     _mix_friction!(st.friction, _mixed_resistivity(st.model))
     return st
@@ -1931,6 +1934,7 @@ function _step_hybrid!(
     dtT::T,
     NB::Integer,
     source,
+    from_integer::Bool = false,
 ) where {D,T}
     _validate_hybrid_clock_phase(st.time[], st.step[], st.last_dt[])
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)
@@ -1944,9 +1948,12 @@ function _step_hybrid!(
         _resize_hybrid_particle_workspaces!(st, count)
         g = st.g
         h = dtT / 2
-        kick_dt = st.step[] == 0 ? dtT : st.last_dt[] / 2 + h
+        # A synchronized opening already supplied physical velocities at t^n.
+        # Only the forward half kick remains, including on the first step.
+        prime = !from_integer && st.step[] == 0
+        kick_dt = from_integer ? h : (prime ? dtT : st.last_dt[] / 2 + h)
         # 1–2. Push populations and combine all frozen n+1/2 charge moments.
-        _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt)
+        _push_hybrid_midpoint_moments!(st, ps, dtT, kick_dt, prime)
         thermal = _advance_hybrid_fields!(st, dtT, NB)
         _apply_hybrid_source!(source, ps, dtT)
         _validate_flux_pressure(st.fields.pe, st.model.closure)

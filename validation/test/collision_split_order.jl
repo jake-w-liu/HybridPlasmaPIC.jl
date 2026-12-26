@@ -37,6 +37,19 @@ end
     end
 end
 
+@testset "The direct Boris comparison retains all original physical settings" begin
+    selection = _split_selection("hybrid-boris")
+    @test selection.families == (:hybrid,) && selection.laws === nothing
+    @test selection.setting[keys(_SPLIT_SETTING)] == _SPLIT_SETTING
+    for run in _SPLIT_RUNS
+        setting = quiet(; hybrid_split = selection.setting.hybrid_split)
+        st, ions = _split_model(:hybrid, run, setting, minimum(run.steps), 1)
+        @test st.split === (run.two_sided ? :coulomb_boris_coulomb : :field_then_coulomb)
+        _split_step!(:hybrid, st, ions, minimum(run.steps))
+        @test isfinite(_split_amplitude(:hybrid, st))
+    end
+end
+
 @testset "The noise of the seeds adds nothing to the error" begin
     rng, reference = Xoshiro(1), [1.0, 2im]
     noise(count) = randn(rng, ComplexF64, 2, count)

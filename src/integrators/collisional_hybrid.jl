@@ -2,6 +2,9 @@
 
 include("collisional_hybrid_intervals.jl")
 
+_hybrid_two_sided(split) = split === :coulomb_field_coulomb || split === :coulomb_boris_coulomb
+_hybrid_direct_kick(st) = st.split === :coulomb_boris_coulomb && _collisional_active(st.coulomb_log)
+
 const _CollisionalPopulation{D,T} =
     ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
 
@@ -75,6 +78,12 @@ the same way before the canonical carried-E formation. If no velocity changes
 in a half, all markers keep their carried bits. Exact receipts are read
 with `HybridPlasmaPIC.collisional_hybrid_collision_work`. The split is a
 method definition, not an order claim.
+
+`split=:coulomb_boris_coulomb` has the same requirements and collision
+halves. It uses the scattered velocity at `t` directly in a forward Boris
+kick of duration `h/2`. The inverse map at the opening supplies the carried
+work receipt only. This avoids an Euler prime at the first step and a
+rotation across two intervals at later steps.
 
 The wrapper borrows the inner stepper exclusively and deep-copies an explicit
 Xoshiro or MersenneTwister RNG. Independent wrappers need independent
@@ -296,9 +305,9 @@ function CollisionalHybridStepper(
     variable_intervals::Bool = false,
     split::Symbol = :field_then_coulomb,
 ) where {D,T}
-    split in (:field_then_coulomb, :coulomb_field_coulomb) ||
+    split === :field_then_coulomb || _hybrid_two_sided(split) ||
         throw(ArgumentError("unsupported collisional hybrid split policy"))
-    two_sided = split === :coulomb_field_coulomb
+    two_sided = _hybrid_two_sided(split)
     two_sided &&
         !variable_intervals &&
         throw(ArgumentError("two-sided collisional hybrid split requires variable_intervals=true"))
@@ -540,6 +549,7 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
         _validate_collisional_variable_boundary(
             st.intervals,
             (inner.time[], inner.step[], inner.last_dt[]),
+            _hybrid_direct_kick(st),
         )
     end
     _validate_electron_ion_clock(st)
@@ -563,7 +573,7 @@ function _validate_collisional_hybrid_work(st, receipts, count::Int)
             throw(ArgumentError("collisional hybrid work must hold two finite exact values"))
     end
     initial, endpoint, cumulative = receipts
-    if st.split !== :coulomb_field_coulomb || count == 0 || !_collisional_active(st.coulomb_log)
+    if !_hybrid_two_sided(st.split) || count == 0 || !_collisional_active(st.coulomb_log)
         all(work -> all(iszero, work), receipts) ||
             throw(ArgumentError("collisional hybrid work requires an accepted two-sided step"))
     elseif count == 1
@@ -603,12 +613,13 @@ end
 """
     HybridPlasmaPIC.collisional_hybrid_collision_work(st, species)
 
-Return detached exact receipts of a `split=:coulomb_field_coulomb` wrapper. Each
+Return detached exact receipts of a two-sided collisional hybrid wrapper. Each
 value is the `Rational{BigInt}` change of `sum(m*w*|v|^2/2)` over the markers a
 Coulomb half changed, in stored mass, weight and velocity units. The
 `synchronous` values measure the change of the integer-time velocities that
 were scattered. The `carried` values measure the change of the stored carried
-velocities after the inverse Boris map. `last_initial_*` is the opening half
+velocities after the inverse Boris map. In the direct Boris split this
+opening inverse is evaluated only for the receipt. `last_initial_*` is the opening half
 at the old positions, `last_endpoint_*` the endpoint half at the new
 positions, and `cumulative_*` sums both halves of every accepted step since
 `init!`. The Lie split has no receipts and throws.
@@ -618,8 +629,9 @@ function collisional_hybrid_collision_work(st::CollisionalHybridStepper, species
     try
         _validate_collisional_binding(st, species)
         _validate_collisional_boundary(st)
-        st.split === :coulomb_field_coulomb ||
-            throw(ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb"))
+        _hybrid_two_sided(st.split) || throw(
+            ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb"),
+        )
         return deepcopy((
             split_policy = st.split,
             last_initial_synchronous = st.last_initial_work[1],
@@ -752,7 +764,7 @@ end
 # Its default ion-only subflow leaves pe fixed; opt-in thermal exchange follows
 # it before the existing owner recomputes moments, pressure force and carried E.
 function _apply_hybrid_source!(st::CollisionalHybridStepper, species, dtT)
-    st.split === :coulomb_field_coulomb && return _collisional_hybrid_endpoint!(st, species, dtT)
+    _hybrid_two_sided(st.split) && return _collisional_hybrid_endpoint!(st, species, dtT)
     if st.electron_ion === nothing || _collisional_active(st.coulomb_log)
         collide_coulomb!(
             species,
@@ -828,27 +840,42 @@ function _collisional_hybrid_scattered(ps::ParticleSet, work, offset, electric, 
     return _exact_rational(ps.m) / 2 * _exact_rational(energy), changed
 end
 
-# The exact kinetic energy that a half added to the carried velocities.
-function _collisional_hybrid_carried(ps::ParticleSet, work, offset)
+# Evaluate the inverse once. Both policies account for the same change in
+# carried kinetic energy. A direct opening retains the integer velocities.
+function _collisional_hybrid_carried!(ps::ParticleSet, work, offset, electric, magnetic, lag, direct)
     energy = _ExactTripleSum()
+    factor = _validated_boris_factor(ps)
     for p = 1:nparticles(ps)
+        E = _collisional_hybrid_gathered(electric, p)
+        B = _collisional_hybrid_gathered(magnetic, p)
+        v = _collisional_hybrid_velocity(ps, p)
+        back = _collisional_hybrid_phase_kick(v, E, B, factor, -lag)
+        if !direct
+            for c = 1:3
+                ps.v[c][p] = back[c]
+            end
+        end
         _particle_stored_zero(ps.weight[p]) && continue
         old = _collisional_hybrid_gathered(work, offset + p)
-        _add_speed2_change!(energy, ps.weight[p], old, _collisional_hybrid_velocity(ps, p))
+        _add_speed2_change!(energy, ps.weight[p], old, back)
     end
     return _exact_rational(ps.m) / 2 * _exact_rational(energy)
 end
 
-# Gather the present fields for all populations and move their velocities by `lag`.
+function _collisional_hybrid_force!(inner, s, ps, offset)
+    electric = _particle_electric_field(inner)
+    ws = _hybrid_particle_workspace(inner, (offset+1):(offset+nparticles(ps)))
+    gather_vector!(ws.Ep, _population_field(inner, electric, s), ps, inner.g, inner.shape)
+    gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
+    return ws
+end
+
 function _collisional_hybrid_shift!(inner, species, lag)
-    electric, offset = _particle_electric_field(inner), 0
+    offset = 0
     for (s, ps) in enumerate(species)
-        n = nparticles(ps)
-        ws = _hybrid_particle_workspace(inner, (offset+1):(offset+n))
-        gather_vector!(ws.Ep, _population_field(inner, electric, s), ps, inner.g, inner.shape)
-        gather_vector!(ws.Bp, inner.fields.B, ps, inner.g, inner.shape)
+        ws = _collisional_hybrid_force!(inner, s, ps, offset)
         _collisional_hybrid_map!(ps, ws.Ep, ws.Bp, lag)
-        offset += n
+        offset += nparticles(ps)
     end
     return nothing
 end
@@ -859,13 +886,15 @@ end
 # replaces the old one, and all markers are mapped back with it. The next kick uses this field, too.
 # With the old field on the way back, their difference, which is of the order of the interval, would
 # act on the velocities for the time `lag`. This would reduce the order of the split to one.
-# Without any changed velocity, all markers keep their exact carried bits, and the fields stay.
+# With no change, the fields stay and the carried work is zero. Only a direct
+# opening keeps the already synchronized velocities for the forward half kick.
 # Return the exact receipts. The caller owns the transaction; every failure rolls back.
 function _collisional_hybrid_half!(
     st::CollisionalHybridStepper{D,T},
     species,
     duration::T,
     lag::T,
+    direct::Bool = false,
 ) where {D,T}
     inner, work = st.inner, st.phase_work
     work isa NTuple{3,Vector{T}} ||
@@ -912,15 +941,15 @@ function _collisional_hybrid_half!(
         _carried_ohms_law!(inner)
         _validate_pressure_electric!(inner)
         iszero(lag) && return (synchronous, synchronous)
-        _collisional_hybrid_shift!(inner, species, -lag)
     end
     carried = zero(_CollisionalHybridQ)
     offset = 0
-    for ps in species
+    for (s, ps) in enumerate(species)
         n = nparticles(ps)
         if changed
-            carried += _collisional_hybrid_carried(ps, work, offset)
-        else
+            ws = _collisional_hybrid_force!(inner, s, ps, offset)
+            carried += _collisional_hybrid_carried!(ps, work, offset, ws.Ep, ws.Bp, lag, direct)
+        elseif !direct
             for c = 1:3
                 copyto!(ps.v[c], 1, work[c], offset + 1, n)
             end
@@ -935,7 +964,7 @@ end
 function _collisional_hybrid_opening!(st::CollisionalHybridStepper{D,T}, h::T) where {D,T}
     inner = st.inner
     lag = inner.step[] == 0 ? zero(T) : inner.last_dt[] / 2
-    return _collisional_hybrid_half!(st, st.species, h / 2, lag)
+    return _collisional_hybrid_half!(st, st.species, h / 2, lag, st.split === :coulomb_boris_coulomb)
 end
 
 # Endpoint half at t^{n+1}, called from the canonical source hook after the
@@ -959,7 +988,7 @@ end
 # Accepted (initial, endpoint, cumulative) receipts of a completed step. The Lie
 # split has none; inactive two-sided logarithms run the plain step with zero work.
 function _collisional_hybrid_receipts(st::CollisionalHybridStepper, ::Nothing)
-    st.split === :coulomb_field_coulomb || return nothing
+    _hybrid_two_sided(st.split) || return nothing
     zero_work = _zero_collisional_hybrid_work()
     return (zero_work, zero_work, st.cumulative_work)
 end
@@ -998,14 +1027,15 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
     _validate_collisional_binding(st, species)
     _validate_collisional_boundary(st)
     clock = _validated_step_clock(st.inner.time[], st.inner.step[], h)
-    candidate = _collisional_interval_candidate(st.intervals, st.inner, h, clock)
+    direct = _hybrid_direct_kick(st)
+    candidate = _collisional_interval_candidate(st.intervals, st.inner, h, clock, direct)
     prior_intervals = _collisional_interval_snapshot(st.intervals)
     _save_collisional_transaction!(st)
     previous_ledger = (st.source_time, st.source_count)
     previous_report = st.thermal_report
     # Both halves draw from the live stream in order; the transaction above
     # restores it, the particles and every field on any failure.
-    synchronized = st.split === :coulomb_field_coulomb && _collisional_active(st.coulomb_log)
+    synchronized = _hybrid_two_sided(st.split) && _collisional_active(st.coulomb_log)
     st.phase = :inflight
     completed = false
     try
@@ -1013,7 +1043,7 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
         st.pending_endpoint_work = nothing
         initial_work = synchronized ? _collisional_hybrid_opening!(st, h) : nothing
         if _collisional_active(st.coulomb_log) || _electron_ion_active(st.electron_ion)
-            _step_hybrid!(inner, st.species, h, NB, st)
+            _step_hybrid!(inner, st.species, h, NB, st, direct)
         else
             _step_hybrid!(inner, st.species, h, NB, nothing)
         end

@@ -83,6 +83,18 @@ The [noise-free comparison](../../benchmark/hybrid_collision_order.jl)
 separates the field update from the split using the same mode and steps.
 Only the seeded runs count toward acceptance.
 
+The [diagnostic at `0f50aeb3`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51881516840/job/160401711591)
+reproduced the field update with a scalar helical wave to within
+1.5 × 10⁻¹⁴ in relative norm. At unequal mean step 1/4 the field error
+was 2.042%. The scalar control with a direct Boris half kick gave 0.927%.
+Changing just the closing electric field gave 2.013%.
+
+Run the additional `hybrid-boris` workflow group to test
+[`:coulomb_boris_coulomb`](../../docs/COLLISIONAL_HYBRID.md#direct-boris-half-kick)
+with the original seeds, particles, intervals, reference, estimator and
+limits. Its one-sided control is unchanged. The `collision-order` group
+continues to test the original joined kick, including its failed fit.
+
 ## Running
 
 The case is `default=false` and runs on all threads of Julia.

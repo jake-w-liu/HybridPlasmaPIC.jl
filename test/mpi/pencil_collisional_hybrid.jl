@@ -10,6 +10,7 @@ include("../models/support/saved_states.jl")
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CARRIED, SYNCHRONOUS = :field_then_coulomb, :coulomb_field_coulomb
+const DIRECT = :coulomb_boris_coulomb
 const ISOTHERMAL, RESISTIVE = IsothermalElectrons(0.3), TransportElectrons(7 / 5)
 const FLOOR = 0.05 # No cell has a smaller density.
 
@@ -96,6 +97,14 @@ const RUNS = (
         (; split = SYNCHRONOUS, angle_law = :exact_mean),
         (10, 8, 4),
     ),
+    (
+        RESISTIVE,
+        SLICES,
+        WIDE,
+        (; η = 0.02),
+        (; split = DIRECT, step_policy = :variable, angle_law = :exact_mean),
+        (10, 9, 4),
+    ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
     closure, process_grid, other, physics, options, schemas = RUNS[run]
@@ -106,7 +115,7 @@ const RUNS = (
     foreach(_ -> @test(start!(model) === model), 0:epoch)
 
     policy, split = get(options, :collision_stream, PHILOX), get(options, :split, CARRIED)
-    solvers = split === SYNCHRONOUS ? (5, 6) : (3,)
+    solvers = split === CARRIED ? (3,) : (5, 6)
     intervals = variable ? (CAP, 0.02, CAP) : (CAP, CAP, CAP)
     function follow!(step)
         serial.rng.numbers = [random_numbers((solver, epoch, step), policy) for solver in solvers]
@@ -126,7 +135,7 @@ const RUNS = (
     @test d.split_policy == split
     @test haskey(d, :collision_time_before) == variable
     variable && @test (d.collision_time_before, d.collision_last_duration) == intervals[1:2]
-    split === SYNCHRONOUS && @test d.collision_work == work(model, model.species)
+    split === CARRIED || @test d.collision_work == work(model, model.species)
 
     # Ranks with other cells take over the run from its files, and from the model itself.
     target() = colliding(
@@ -149,7 +158,7 @@ const RUNS = (
         advance!(next)
         @test small(errors(next.inner, serial.inner, species))
         @test (next.source_time, next.source_count) == (sum(intervals), 3)
-        split === SYNCHRONOUS || continue
+        split === CARRIED && continue
         mine, known = work(next, next.species), work(serial, species)
         numbers(work) = collect(Base.tail(values(work))) # The first entry names the split.
         @test numbers(mine) ≈ numbers(known) atol = 1024eps() * d.kinetic

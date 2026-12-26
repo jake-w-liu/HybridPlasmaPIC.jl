@@ -5,6 +5,7 @@
 function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     inner = st.inner
     comm = st.g.fft.comm
+    direct = family == _PENCIL_CHY_STAGES.opening && st.split === :coulomb_boris_coulomb
     scratch = inner._vpred
     electric, magnetic = if iszero(lag)
         # No phase map before priming. Neither gather argument is read.
@@ -32,6 +33,7 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     # All ranks must enter the moment and FFT collectives together, including owners with no changed
     # ions or no markers at all.
     if MPI.Allreduce(Int(updated), MPI.MAX, comm) == 0
+        direct && return zero_energy, zero_energy
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "unchanged Coulomb velocities") do
             foreach((ps, vp) -> foreach(copyto!, ps.v, vp), particles, scratch)
         end
@@ -43,8 +45,7 @@ function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     return HybridPlasmaPIC._mpi_collective_stage(comm, context, "carried Coulomb velocities") do
         carried = zero_energy
         for (ps, vp, ep, bp) in zip(particles, scratch, force, field)
-            HybridPlasmaPIC._collisional_hybrid_map!(ps, ep, bp, -lag)
-            carried += HybridPlasmaPIC._collisional_hybrid_carried(ps, vp, 0)
+            carried += HybridPlasmaPIC._collisional_hybrid_carried!(ps, vp, 0, ep, bp, lag, direct)
         end
         synchronous, carried
     end
@@ -120,7 +121,7 @@ function HybridPlasmaPIC.collisional_hybrid_collision_work(
         _pencil_chy_agreement(st, species, context)
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "split work report") do
             _pencil_chy_synchronized(st) || throw(
-                ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb"),
+                ArgumentError("collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb"),
             )
             _pencil_chy_work_report(st)
         end

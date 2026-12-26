@@ -135,6 +135,24 @@ kick must therefore use the same new field. With the old field on the way back,
 the split would be of first order only. If no velocity changes in a half, all
 markers keep their carried bits.
 
+### Direct Boris half kick
+
+`split=:coulomb_boris_coulomb` uses the same two scatters, force refresh
+and endpoint predictor. The opening scatter leaves the velocities at
+`t^n`. Advance them by `K_{h/2}` before drifting for `h`. Even with a
+frozen magnetic field, the Boris rotation angle is twice the arctangent
+of half the gyrofrequency times the interval. Joining kicks therefore
+changes the angle. The direct method also avoids the first Euler prime.
+
+With active logarithms, `collisional_hybrid_phase` records zero
+`backward_prime` and a `field_kick` of `h/2` on every step. The opening
+carried-work diagnostic evaluates the inverse map for comparison with
+the incoming velocities while leaving the synchronized velocities intact.
+If no collision changed any velocity, that work is zero. If all logarithms
+are zero, both policies reproduce the plain hybrid step and its phase.
+
+### Work and restart
+
 Both halves draw from the live RNG in order, opening first. A failure
 restores everything, including interval history and receipts. Source clock
 and velocity phase match the Lie policy. Extra cost per step: one predictor
@@ -213,7 +231,7 @@ resized. Invalid or incompatible payloads are rejected before publication.
 | 3 | CIC/TSC/PCS thermal exchange |
 | 4 | CGL |
 | 5 | `variable_intervals=true`, Lie split: the applicable 1–4 payload plus runs of equal intervals, the exact elapsed source time and the last interval receipt |
-| 6 | two-sided split: the schema-5 payload with `source_interval_policy=:field_interval_two_sided_synchronized_v2`, `split_policy` and the work receipts |
+| 6 | Two-sided splits add `split_policy` and work receipts. The original uses `:field_interval_two_sided_synchronized_v2` and the direct Boris split uses `:field_interval_synchronous_half_kick_v1`. Each reader requires its matching policy. |
 
 Schemas 5 and 6 cannot be loaded into a wrapper of the other split. Inner
 records carry the closure's policy tags: transport requires

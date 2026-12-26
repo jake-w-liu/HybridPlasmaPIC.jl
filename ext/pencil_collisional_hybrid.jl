@@ -5,7 +5,7 @@ const _PENCIL_HYBRID_COLLISION_FAMILY = UInt64(3)
 const _PENCIL_CHY_STAGES = (opening = UInt64(5), closing = UInt64(6))
 const _PencilCHYReceipts = NTuple{3,HybridPlasmaPIC._CollisionalHybridWork}
 _pencil_chy_zero_work() = ntuple(_ -> HybridPlasmaPIC._zero_collisional_hybrid_work(), Val(3))
-_pencil_chy_synchronized(st) = st.split === :coulomb_field_coulomb
+_pencil_chy_synchronized(st) = HybridPlasmaPIC._hybrid_two_sided(st.split)
 
 mutable struct DistributedCollisionalHybrid{T,I,G,S,W,L}
     const inner::I
@@ -93,7 +93,9 @@ function _pencil_chy_config(st)
         config = merge(
             config,
             (
-                policy = :global_cell_coulomb_field_coulomb_synchronized_v2,
+                policy = st.split === :coulomb_boris_coulomb ?
+                         :global_cell_coulomb_boris_coulomb_v1 :
+                         :global_cell_coulomb_field_coulomb_synchronized_v2,
                 collision_stage_keys = _PENCIL_CHY_STAGES,
             ),
         )
@@ -132,6 +134,9 @@ the carried ion force are rebuilt after scattering.
 Use `split=:coulomb_field_coulomb` to scatter for half the requested duration
 at each integer boundary with a frozen Boris phase map. Work in both the
 synchronous and carried phases is reported by `hybrid_diagnostics`.
+With `split=:coulomb_boris_coulomb` the opening scatter instead feeds a
+single forward Boris half kick, including on the first step. Each policy
+requires its own matching checkpoint configuration.
 The global-cell stream is
 keyed by seed, epoch, accepted source count, cell and species channel.
 The draws come from `:philox4x32_10_cell_channel_counter_v1`, which admits up
@@ -171,7 +176,7 @@ function HybridPlasmaPIC.distributed_collisional_hybrid(
         step_policy isa Symbol && step_policy in (:fixed, :variable) || throw(
             ArgumentError("distributed collisional hybrid step policy must be :fixed or :variable"),
         )
-        split isa Symbol && split in (:field_then_coulomb, :coulomb_field_coulomb) || throw(
+        (split === :field_then_coulomb || HybridPlasmaPIC._hybrid_two_sided(split)) || throw(
             ArgumentError("distributed collisional hybrid requires a supported Coulomb split"),
         )
         ep = HybridPlasmaPIC._require_finite_positive_real("epsilon0", epsilon0, T)

@@ -853,7 +853,8 @@ function _pencil_hybrid_step!(
         context,
         "canonical ion kick and midpoint drift",
     ) do
-        kick_dt = model.primed[] ? model.last_dt[] / 2 + h / 2 : h
+        direct = opening_work !== nothing && source.split === :coulomb_boris_coulomb
+        kick_dt = direct ? h / 2 : (model.primed[] ? model.last_dt[] / 2 + h / 2 : h)
         for (ps, mid, Ep, Bp) in zip(staged, model._midpoints, electric, magnetic)
             factor = HybridPlasmaPIC._validated_boris_factor(ps)
             qm = HybridPlasmaPIC._boris_native_factor(factor)
@@ -866,7 +867,7 @@ function _pencil_hybrid_step!(
                 h / 2,
                 h,
                 kick_dt,
-                !model.primed[],
+                !direct && !model.primed[],
                 model.g.L,
             )
             _pencil_pic_population(ps)
