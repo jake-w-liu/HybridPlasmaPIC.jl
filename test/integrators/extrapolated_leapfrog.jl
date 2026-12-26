@@ -200,6 +200,26 @@ end
     for (name, cases) in pairs((; conducting, field_aligned, limited, faces, gyrotropic))
         check_damage(stepped(name), cases...)
     end
+    # Two maps in the first step and four in the second. Even if the latest
+    # and cumulative records each look valid, their difference must account
+    # for the first step, including its two positive entropy changes.
+    for name in (:faces, :joint_faces)
+        run = stepped(name)
+        step!(run..., 1 / 8; NB = 2)
+        report = face_flux_conduction_diagnostics(first(run))
+        @test (report.last.maps, report.cumulative.maps) == (4, 6)
+        @test report.last.finite_entropy_maps == 4
+        @test report.cumulative.finite_entropy_maps == 6
+        @test first(report.cumulative.finite_entropy_bounds) > 0
+        lost = h -> H._FaceConductionHistory(h.step, h.last, h.last)
+        check_damage(
+            run,
+            "inconsistent face-conduction" => history(lost),
+            "map or warming counts" => history(lower, :last, :finite_entropy_maps),
+            "map or warming counts" => history(raise, :cumulative, :warmed_cells),
+            "entropy bounds disagree" => history(2, :cumulative, :negative_entropy_maps),
+        )
+    end
     fresh = "unstepped face conduction has no thermal maps" => history(n -> n + 2, :last, :maps)
     check_damage(unstepped(:faces), fresh)
     fresh = "unadvanced gyrotropic pressure history" => energy(raise, :last, :force_work)

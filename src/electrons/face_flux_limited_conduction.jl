@@ -300,7 +300,8 @@ function _validate_face_receipt(receipt, active)
         0 <=
         receipt.unresolved_entropy_maps <=
         receipt.finite_entropy_maps - receipt.negative_entropy_maps &&
-        receipt.warmed_cells >= receipt.cold_to_positive_maps ||
+        receipt.warmed_cells >= receipt.cold_to_positive_maps &&
+        (receipt.finite_entropy_maps < receipt.maps || iszero(receipt.warmed_cells)) ||
         throw(ArgumentError("invalid face-conduction map or warming counts"))
     iseven(receipt.maps) ||
         throw(ArgumentError("face conduction must record two maps per subcycle"))
@@ -314,12 +315,22 @@ function _validate_face_receipt(receipt, active)
     if iszero(receipt.finite_entropy_maps)
         iszero(receipt.entropy_lower) && iszero(receipt.entropy_upper) ||
             throw(ArgumentError("face-conduction history lacks a finite entropy domain"))
+    else
+        # Negative maps have upper < 0, unresolved maps have lower < 0 <= upper,
+        # and every other finite map has lower >= 0.
+        negative = receipt.negative_entropy_maps
+        uncertain = negative + receipt.unresolved_entropy_maps
+        (negative > 0 || receipt.entropy_upper >= 0) &&
+            (negative < receipt.finite_entropy_maps || receipt.entropy_upper < 0) &&
+            (uncertain > 0 || receipt.entropy_lower >= 0) &&
+            (uncertain < receipt.finite_entropy_maps || receipt.entropy_lower < 0) ||
+            throw(ArgumentError("face-conduction entropy bounds disagree with the map counts"))
     end
     return nothing
 end
 
 function _validate_face_history(history, step, closure)
-    history isa _FaceConductionHistory && history.step == step ||
+    history isa _FaceConductionHistory && history.step == step >= 0 ||
         throw(ArgumentError("face-conduction history must match the accepted step"))
     active = _face_conduction_active(closure)
     _validate_face_receipt(history.last, active)
@@ -328,14 +339,11 @@ function _validate_face_history(history, step, closure)
         iszero(history.last.maps) && iszero(history.cumulative.maps) ||
             throw(ArgumentError("unstepped face conduction has no thermal maps"))
     elseif active
-        2 <= history.last.maps <= history.cumulative.maps &&
-            history.cumulative.maps ÷ 2 >= step &&
-            history.last.cap_fraction_squared <= history.cumulative.cap_fraction_squared &&
-            history.last.warmed_cells <= history.cumulative.warmed_cells &&
-            history.last.finite_entropy_maps <= history.cumulative.finite_entropy_maps &&
-            history.last.negative_entropy_maps <= history.cumulative.negative_entropy_maps &&
-            history.last.unresolved_entropy_maps <= history.cumulative.unresolved_entropy_maps &&
-            history.last.cold_to_positive_maps <= history.cumulative.cold_to_positive_maps ||
+        last, total = history.last, history.cumulative
+        prior_maps = total.maps - last.maps
+        last.maps >= 2 &&
+            prior_maps ÷ 2 >= step - 1 &&
+            last.cap_fraction_squared <= total.cap_fraction_squared ||
             throw(ArgumentError("inconsistent face-conduction cumulative history"))
         if step == 1
             all(
@@ -344,6 +352,23 @@ function _validate_face_history(history, step, closure)
             ) || throw(
                 ArgumentError("first face-conduction receipt must equal its cumulative history"),
             )
+        else
+            # Each earlier step also had at least one pair of maps. The remaining
+            # counts and entropy bounds must describe just those earlier maps.
+            # The cap is a maximum, so only its cumulative upper bound is known.
+            prior = _FaceConductionReceipt(
+                total.storage_energy - last.storage_energy,
+                total.entropy_lower - last.entropy_lower,
+                total.entropy_upper - last.entropy_upper,
+                total.cap_fraction_squared,
+                prior_maps,
+                total.finite_entropy_maps - last.finite_entropy_maps,
+                total.negative_entropy_maps - last.negative_entropy_maps,
+                total.unresolved_entropy_maps - last.unresolved_entropy_maps,
+                total.cold_to_positive_maps - last.cold_to_positive_maps,
+                total.warmed_cells - last.warmed_cells,
+            )
+            _validate_face_receipt(prior, active)
         end
     end
     return nothing
