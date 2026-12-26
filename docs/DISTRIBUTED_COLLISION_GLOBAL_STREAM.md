@@ -232,3 +232,31 @@ step on two ranks and reload it on four ranks. The tests count each ID once per
 species, including zero-weight markers, and check weights and tags by ID.
 The electrostatic test also computes the seed of a stock generator from the
 saved files.
+
+### Unequal-weight statistics on actual ranks
+
+The [two-beam test](../test/mpi/pencil_collision_statistics.jl) starts 4096
+pairs in eight cells. Every rank starts with markers in every occupied cell.
+Migration leaves half the ranks empty. A light marker has charge −3, mass 1,
+weight 1 and axial velocity 1/2. A heavy marker has charge 1, mass 2, weight 3
+and axial velocity −1/2. Their initial fields vanish. The drift separates the
+beams within each cell and produces a nonzero electric field for the next kick.
+
+The [fixture](../test/support/pencil_collision_statistics.jl) sets the cross
+channel variance to `log(2)/2` in cells of volume 1/4. With `:exact_mean` the
+outgoing relative direction has axial component `2U^(1/3) − 1` for uniform U.
+Every light marker scatters. The independently accepted heavy recoils have
+probability 1/3 and must each match a different light partner in the same cell.
+An incorrect cell volume changes the mean light kick of −1/3. Exchanging the
+mass fractions breaks the recoil match. Updating every heavy marker biases
+the signed total momentum and kinetic energy.
+
+The test bounds the mean kick, both transverse second moments, acceptance,
+weighted momentum change and kinetic energy change separately at six analytic
+standard errors. Run `benchmark/pencil_collision_statistics.jl` with eight MPI
+ranks to print the per-pair means on 2, 4 and 8 ranks. The fixed seed 20261202
+uses Philox for ES and SHA-256 for EM. Different layouts replay the same draws
+within each model, so they do not increase the statistical sample size. This
+one-step check covers the carried split and the specified beam distribution.
+Long-time relaxation, device execution and other collision laws remain separate
+checks.
