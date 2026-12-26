@@ -1190,6 +1190,7 @@ function ionize_mcc!(
 end
 
 @inline _record_ionization_cooling!(::Nothing, before, after, mass, weight, frame) = nothing
+_ionization_receipt_frame(receipt, frame, k, drift) = _ionization_event_frame(frame, k)
 
 # The constant law stores nσ in rates. Tabulated laws store n and apply
 # the exact cross section for the current primary and target before weighting.
@@ -1731,7 +1732,8 @@ function _ionize_mcc_batch!(
             outcomes === nothing ?
             _ionization_primary_after(target_frame, velocity, me, Eiz, ionization_speed) :
             outcomes[k].primary
-        _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p], target_frame)
+        reference = _ionization_receipt_frame(receipt, frame, k, (unx, uny, unz))
+        _record_ionization_cooling!(receipt, velocity, cooled, me, ew[p], reference)
         evx[p], evy[p], evz[p] = cooled
     end
     append_particles!(electrons, new_e)

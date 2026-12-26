@@ -549,22 +549,20 @@ end
 function _ionizing_es_maxwell_debit(unit_mass, samples, weights)
     length(samples) == length(weights) ||
         throw(ArgumentError("Maxwellian ionization bath requires one target for each birth pair"))
-    Q = _exact_rational
-    z = zero(_IonizingESQ)
-    weight = energy = z
-    momentum = (z, z, z)
+    energy = _ExactTripleSum()
+    momentum = ntuple(_ -> _ExactProductSum(), 3)
     for (u, w) in zip(samples, weights)
         all(isfinite, u) && isfinite(w) && w > 0 ||
             throw(ArgumentError("Maxwellian ionization bath debit requires finite targets"))
-        q, v = Q(w), map(Q, u)
-        weight += q
-        energy += q * sum(abs2, v)
-        momentum = map((total, c) -> total + q * c, momentum, v)
+        for c = 1:3
+            _add_product!(energy, w, u[c], u[c])
+            _add_product!(momentum[c], w, u[c])
+        end
     end
     return (
-        mass = unit_mass * weight,
-        energy = unit_mass * energy / 2,
-        momentum = map(c -> unit_mass * c, momentum),
+        mass = unit_mass * _exact_float_sum(weights),
+        energy = unit_mass * _exact_rational(energy) / 2,
+        momentum = map(p -> unit_mass * _exact_rational(p), momentum),
     )
 end
 

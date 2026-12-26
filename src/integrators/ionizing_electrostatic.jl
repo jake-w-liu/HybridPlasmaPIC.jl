@@ -1059,6 +1059,57 @@ mutable struct _IonizingESCooling
     bath_work::Union{Nothing,_IonizingESQ}
 end
 
+# For targets with stored velocities, accumulate the lab loss and frame work as exact products
+# of binary numbers. Apply the electron mass once per batch. Recombined atoms have rational
+# velocities, so they keep the per-event rational calculation, as does the checkpoint replay.
+struct _IonizingESBinaryCooling
+    loss::_ExactTripleSum
+    recoil::NTuple{3,_ExactProductSum}
+    work::_ExactTripleSum
+end
+function _IonizingESBinaryCooling()
+    recoil = ntuple(_ -> _ExactProductSum(), 3)
+    return _IonizingESBinaryCooling(_ExactTripleSum(), recoil, _ExactTripleSum())
+end
+
+function _ionization_receipt_frame(::_IonizingESBinaryCooling, source, k, drift)
+    source isa _IonizationSampledTargetBatch && return source.samples[k]
+    if source isa Union{_IonizationStreamBatch,_IonizationCellBatch}
+        return source.velocities[source.targets[k]]
+    end
+    return drift
+end
+
+function _record_ionization_cooling!(
+    sums::_IonizingESBinaryCooling,
+    before,
+    after,
+    mass,
+    weight,
+    reference,
+)
+    for c = 1:3
+        u, v = before[c], after[c]
+        u == v && continue
+        _add_product!(sums.recoil[c], weight, u)
+        _add_product!(sums.recoil[c], -weight, v)
+        _add_product!(sums.loss, weight, u, u)
+        _add_product!(sums.loss, -weight, v, v)
+        if reference !== nothing && !iszero(reference[c])
+            _add_product!(sums.work, weight, reference[c], u)
+            _add_product!(sums.work, -weight, reference[c], v)
+        end
+    end
+    return nothing
+end
+
+function _ionizing_es_finish_cooling(sums::_IonizingESBinaryCooling, mass)
+    m = _exact_rational(mass)
+    work = m * _exact_rational(sums.work)
+    recoil = map(p -> m * _exact_rational(p), sums.recoil)
+    return _IonizingESCooling(m * _exact_rational(sums.loss) / 2 - work, recoil, work)
+end
+
 function _record_ionization_cooling!(
     receipt::_IonizingESCooling,
     before,
@@ -1392,12 +1443,11 @@ function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T
     count == 0 && return _zero_ionizing_es_elastic_exchange()
     _require_finite_particle_velocities(electrons, "ionizing ES elastic source")
     drift, thermal = _ionizing_es_elastic_distribution(elastic)
-    z = zero(_IonizingESQ)
-    exchange = _IonizingESCooling(z, (z, z, z), nothing)
+    sums = _IonizingESBinaryCooling()
     function receive(p, before, after)
         before == after && return nothing
         return _record_ionization_cooling!(
-            exchange,
+            sums,
             before,
             after,
             electrons.m,
@@ -1420,6 +1470,7 @@ function _ionizing_es_elastic_candidate!(elastic, es, electrons::ParticleSet{D,T
         elastic.candidate_rng,
         es.Ep,
     )
+    exchange = _ionizing_es_finish_cooling(sums, electrons.m)
     return (bath_energy = exchange.kinetic_loss, bath_momentum = exchange.recoil)
 end
 
@@ -1502,14 +1553,11 @@ function _ionizing_es_react!(
         _ionizing_es_single_target(st, gas, rate)
     end
     history = st.stream_history
-    products = batch isa _IonizationProductBatch
-    sampled = batch isa _IonizationSampledTargetBatch
-    cooling =
-        _IonizingESCooling(z, (z, z, z), history !== nothing || products || sampled ? z : nothing)
-    receipt = if products
-        _IonizingESProductCooling(cooling, Tuple{NTuple{3,T},NTuple{3,T}}[])
+    receipt = if batch isa _IonizationProductBatch
+        exact = _IonizingESCooling(z, (z, z, z), z)
+        _IonizingESProductCooling(exact, Tuple{NTuple{3,T},NTuple{3,T}}[])
     else
-        cooling
+        _IonizingESBinaryCooling()
     end
     impact_work === nothing || (impact_work.batch_rng_before = deepcopy(st.candidate_rng))
     cursor = Ref(st.nextid)
@@ -1530,6 +1578,11 @@ function _ionizing_es_react!(
         impact_work,
     )
     nb == 0 && return _zero_ionizing_es_exchange(), st.nextid, nothing, z
+    cooling = if receipt isa _IonizingESProductCooling
+        receipt.exchange
+    else
+        _ionizing_es_finish_cooling(receipt, e.m)
+    end
     nextid = cursor[]
     nextid == _ionization_pairs_after(st.nextid, nb) ||
         throw(ArgumentError("ionizing ES next id must exceed all live ids"))

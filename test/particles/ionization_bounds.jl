@@ -105,3 +105,27 @@ end
     @test cooled[1] === -0.0
     @test isequal(cooled, H._ionization_exact_primary_after(frame, v, 1.0, 1.0))
 end
+
+@testset "Cooling retains exact recoil, frame work and energy, $T" for T in (Float32, Float64)
+    # Opposite changes in the fastest component cancel. The smallest component survives in
+    # the recoil even though its product with the lightest weight cannot be stored in T.
+    large, small = floatmax(T), nextfloat(zero(T))
+    before = [(large, T(2), small), (-large, T(3), small), (T(0), T(1), small)]
+    after = [(large / 2, T(1), T(0)), (-large / 2, T(2), T(0)), (T(0), T(0), -small)]
+    velocities = [(T(1), T(0), T(2)), (T(1), T(1), T(0)), (T(0), small, T(1))]
+    mass, weights = T(1.25), T[2, 2, small]
+    sums = H._IonizingESBinaryCooling()
+    recoil, work, loss = zeros(Q, 3), Q(0), Q(0)
+    for (a, b, u, w) in zip(before, after, velocities, weights)
+        H._record_ionization_cooling!(sums, a, b, mass, w, u)
+        delta = Q(mass) * Q(w) .* (Q.(a) .- Q.(b))
+        recoil .+= delta
+        work += sum(Q.(u) .* delta)
+        energy(v) = Q(mass) * Q(w) * sum(abs2, Q.(v) .- Q.(u)) / 2
+        loss += energy(a) - energy(b)
+    end
+    receipt = H._ionizing_es_finish_cooling(sums, mass)
+    @test receipt.recoil == Tuple(recoil)
+    @test receipt.bath_work == work
+    @test receipt.kinetic_loss == loss
+end
