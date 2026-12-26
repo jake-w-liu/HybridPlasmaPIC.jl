@@ -74,3 +74,13 @@ julia --threads=4 --heap-target-increment=1G --gc-sweep-always-full --project=va
 ```
 
 The runner writes the same three tables as case 41, with the names of this case.
+
+The `plane-shock-seeds` group in
+[`validation-cases.yml`](../../.github/workflows/validation-cases.yml)
+runs each seed separately. Each job retains five TOML files with the
+unaveraged profiles, jumps, scalars and created energy. The assembly
+job requires all 15 results from this run, checks their revision,
+Julia version, seed and resolution, then computes the same 69 limits
+in the original order. The [tool tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909768337/job/160492110165)
+compare all three output tables byte for byte on a small fixture and
+reject an incorrect revision or incomplete jump record.

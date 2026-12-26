@@ -88,6 +88,32 @@ The slope for the first halving was 3.57 for plane CIC and 0.88 for
 line NGP. For the last halving it was 2.00 and 1.89 respectively.
 The full five-point fit remains the acceptance test.
 
+### The highest-frequency vacuum mode on the accepted grid
+
+[`coupled_convergence.jl`](../../benchmark/coupled_convergence.jl)
+repeats the step fits and advances a traveling vacuum wave on the
+same positive intervals. Each interval is prescribed separately.
+The wave gain is the absolute value of the final amplitude divided by
+the initial one. It can be compared with the product of the exact
+one-step stability polynomials at the measured widths.
+
+The [plane CIC run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911340730/job/160497106241)
+at `1c874b57` gave a gain of 41.8352 with eight steps of 1/16.
+The complex amplitude ratio differed from the predicted transfer by
+5.73 × 10⁻¹⁴. With the second Maxwell correction the gain fell to
+0.02975. In the coupled problem the transverse error at the highest
+wave number fell from 0.1571 to 0.00555. This isolates a strong
+dependence on the field update at the coarsest step.
+
+The [line NGP run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51911340730/job/160497106204)
+at 1/16 had 13 crossings under either policy. Recovering the horizon
+reduced the accepted intervals from 25 to 16 and increased the coarse
+endpoint error from 0.00619 to 0.01363. The slope improved from
+1.670 to 1.891. The improved slope alone does not establish a smaller
+error or a faster run at matched accuracy.
+
+### Additional policies
+
 The [second Maxwell correction at `3554de3d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886895129)
 passed all 48 continuous-shape checks. The `error-control-icn` group
 repeats the original six studies with the same grids, slopes and limits.

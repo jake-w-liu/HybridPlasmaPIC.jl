@@ -116,13 +116,32 @@ physical term. A hyperresistivity of 0.001 stops the thinning. In a study with
 [`benchmark/reconnection_flux.jl`](../../benchmark/reconnection_flux.jl) the law then missed the flux by
 at most 0.009, while the flux changed by 0.13 to 0.42.
 
-**Earlier results.** The original 30 checks passed on Julia 1.13.5 at `6490b938` in
+### Corrected heat and independent decay checks
+
+[All 79 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887761946/job/160437270462)
+passed at `b890ab7f` in 9,432 s. The decay controls, full growth histories
+and all nine nonlinear flux histories passed. The largest discrepancy
+in the integrated law was 3.58% of the flux change. Omitting the
+designated term gave at least 43.0% to the displayed precision.
+Faraday's law differed by at most 0.084%. The largest energy drift
+among the eight cases with an energy limit was 2.90% or less.
+
+Halving the step changed the flux history by 0.198%. Changing the
+mesh at that smaller step changed it by 5.03%. The second seed differed
+by 9.04%. These comparisons leave uncertainty across realizations and
+the independent nonlinear reference open. The separate tools job at
+this revision failed. The [later tools run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909768337/job/160492110165)
+passed all 4,388 checks.
+
+### Earlier results
+
+The original 30 checks passed on Julia 1.13.5 at `6490b938` in
 [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51336051499) of 2 hours and 3 minutes. The columns
 give the largest error of the law, the same error without the term that the run is about, and
 the drift of the energy, each relative to its reference above. That version omitted
 Nyquist contributions from the Laplacian used to integrate heat. A first derivative
 along y can produce current alternating along x, whose second x derivative contributes
-to the heat. The corrected calculation and the additional checks need a fresh run.
+to the heat. The table below retains the earlier calculation.
 
 | Run | Largest change of `Φ` | Law | Law without the term | Energy |
 |---|---:|---:|---:|---:|
