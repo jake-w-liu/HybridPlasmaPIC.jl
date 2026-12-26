@@ -1,0 +1,53 @@
+# Use independent project trees and the same directory in two Julia processes.
+# julia --startup-file=no --project=... benchmark/cuda_implicit_restart.jl write DIR
+# julia --startup-file=no --project=... benchmark/cuda_implicit_restart.jl read DIR
+using HybridPlasmaPIC, Test, Serialization
+import CUDA
+CUDA.functional() && CUDA.cuFFT.functional() || error("physical NVIDIA hardware required")
+CUDA.allowscalar(false)
+include("../test/device/support/cuda_implicit_yee_em.jl")
+
+length(ARGS) == 2 && ARGS[1] in ("write", "read") ||
+    error("expected write or read, then a directory")
+mode, root = ARGS
+println((; source = pathof(HybridPlasmaPIC), julia = VERSION, cuda = Base.pkgversion(CUDA)))
+if mode == "write"
+    ispath(root) && error("write to a new directory")
+    mkpath(root)
+    st = init!(coupled())
+    for i = 0:2
+        path = joinpath(root, string(i))
+        serialize(path * ".host", snapshot(st))
+        save_checkpoint(path, st)
+        archive_run(path * ".archive", st; rng_seed = 17)
+        step!(st)
+        println((; i, time = st.time, latest = cuda_implicit_yee_em_host_diagnostics(st).latest))
+    end
+    serialize(joinpath(root, "3.host"), snapshot(st))
+else
+    @testset "Cross-process implicit Yee continuation" for i = 0:2
+        path = joinpath(root, string(i))
+        saved = deserialize(path * ".host")
+        continued = deserialize(joinpath(root, string(i + 1) * ".host"))
+        @test saved.step == i
+        @test saved.schema === 1
+        for (reader, file) in ((load_checkpoint!, path), (load_archive!, path * ".archive"))
+            people = [ParticleSet{1,Float64}(0; q = ps.q, m = ps.m) for ps in signed_case()]
+            st = coupled(people)
+            @test reader(st, file) === st
+            actual = snapshot(st)
+            @test isequal((; actual..., runtime = saved.runtime), saved)
+            next = snapshot(step!(st))
+            @test isequal((; next..., runtime = continued.runtime), continued)
+            @test actual.runtime.cuda == string(Base.pkgversion(CUDA))
+            println((;
+                i,
+                reader = string(reader),
+                from = saved.runtime.cuda,
+                to = actual.runtime.cuda,
+                gauss = next.latest.gauss,
+                continuity = next.latest.continuity,
+            ))
+        end
+    end
+end

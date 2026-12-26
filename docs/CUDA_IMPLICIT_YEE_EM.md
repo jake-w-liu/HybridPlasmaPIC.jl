@@ -295,3 +295,19 @@ and 5.74 s and 133.13 MB on [6.6.0](../benchmark/measurements/cuda_implicit_2026
 These shared-machine runs used Julia 1.13.5 and one RTX PRO 4000.
 The samples describe independent layer offsets. They say nothing about
 density noise from fully independent positions or long-time heating.
+
+## Historical continuation in another process
+
+Run [the restart driver](../benchmark/cuda_implicit_restart.jl)
+with `write DIRECTORY` using `76ca8a14` and CUDA.jl 6.4.1, then
+`read DIRECTORY` in a new process using `08fab647` and CUDA.jl 6.6.0.
+Both used Julia 1.13.5 and the same RTX PRO 4000. The signed seam case
+has four electrons, one with zero weight, and two doubly charged ions.
+At steps 0, 1 and 2 the writer saved schema 1 raw and run-archive
+records. Each reader began with two empty populations. All six restored
+states and their next steps matched the writer bit for bit, apart from
+reader runtime provenance. This includes impulse, opening particles,
+both fields, work and iteration history. The 30 checks passed. Maximum
+Gauss and continuity defects on continuation were below 4.86 × 10⁻¹⁷
+and 4.52 × 10⁻¹⁷, respectively. This comparison covers two CUDA
+runtimes on one card. A different GPU or decomposition remains untested.
