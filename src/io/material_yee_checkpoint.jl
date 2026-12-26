@@ -14,7 +14,7 @@ function _my_inventory(cfg, frame)
     issued = count(b -> b.step <= frame.step, cfg.births)
     issued == frame.issued && length(frame.species) == length(cfg.initial) ||
         throw(ArgumentError("material Yee schedule cursor or population count differs"))
-    initial_charge = zero(_CompositeQ)
+    initial_charge = retired = zero(_CompositeQ)
     must_keep = frame.step == 0 || all(pair -> all(isnothing, pair), cfg.collectors)
     for (s, (ps, initial)) in enumerate(zip(frame.species, cfg.initial))
         isequal((ps.q, ps.m), (initial.q, initial.m)) ||
@@ -32,8 +32,10 @@ function _my_inventory(cfg, frame)
         # issued to date, including extinct rows of earlier batches.
         i = 1
         for j in eachindex(id)
-            i > length(ps.id) && break
-            id[j] == ps.id[i] || continue
+            if i > length(ps.id) || id[j] != ps.id[i]
+                retired += abs(Q(ps.q)) * Q(weight[j])
+                continue
+            end
             tag[j] == ps.tag[i] && isequal(weight[j], ps.weight[i]) ||
                 throw(ArgumentError("material Yee marker tag or weight differs"))
             i += 1
@@ -46,6 +48,40 @@ function _my_inventory(cfg, frame)
     end
     sum(frame.charge) + sum(frame.surface) == initial_charge + sum(cfg.fixed) ||
         throw(ArgumentError("material Yee total charge differs from the initial inventory"))
+    return retired
+end
+
+# Undo the known emission debits in the scratch array used for the live
+# deposit. What remains can come only from retired IDs on collecting walls.
+# The shares at a tied contact and the nodal weights are nonnegative and
+# each sum to one, so neither sum of magnitudes can exceed the inventory.
+function _my_check_collection!(surface, cfg, f, retired)
+    Q = _exact_rational
+    copyto!(surface, f.surface)
+    faces = [f.totals[d][k].charge for d in eachindex(cfg.dx), k = 1:2]
+    for i = 1:f.issued
+        b = cfg.births[i]
+        charge = Q(cfg.initial[b.population].q) * Q(b.weight)
+        faces[b.axis, _aep_face_index(b.side)] += charge
+        _my_deposit!(surface, cfg, map(Q, b.position), charge)
+    end
+    for d in eachindex(cfg.dx), k = 1:2
+        isnothing(cfg.collectors[d][k]) &&
+            !iszero(faces[d, k]) &&
+            throw(ArgumentError("material Yee recorded collection on a returning face"))
+    end
+    total = zero(_CompositeQ)
+    for I in CartesianIndices(surface)
+        iszero(surface[I]) && continue
+        allowed = any(eachindex(cfg.dx)) do d
+            lower, upper = cfg.collectors[d]
+            (I[d] == 1 && lower !== nothing) || (I[d] == size(surface, d) && upper !== nothing)
+        end
+        allowed || throw(ArgumentError("material Yee collected charge outside the collectors"))
+        total += abs(surface[I])
+    end
+    max(total, sum(abs, faces)) <= retired ||
+        throw(ArgumentError("material Yee collection exceeds the charge of retired markers"))
     return nothing
 end
 
@@ -56,8 +92,8 @@ function _my_check_frame(cfg, f::_MYFrame{D,T}) where {D,T}
     _my_population(cfg.g, f.species, cfg.c, cfg.relativistic, storage)
     _yee_validate_fields(f.fields, cfg.g)
     _yee_validate_pec(f.fields, cfg.g)
-    size(f.charge) == size(f.surface) == size(cfg.fixed) &&
-        isequal(f.charge, _my_charge(cfg, f.species)) ||
+    deposited = _my_charge(cfg, f.species)
+    size(f.charge) == size(f.surface) == size(cfg.fixed) && isequal(f.charge, deposited) ||
         throw(ArgumentError("material Yee deposited nodal charge differs"))
     for I in CartesianIndices(f.surface)
         isfinite(f.surface[I]) && (_my_wall(cfg.g, I) || iszero(f.surface[I])) || throw(
@@ -81,7 +117,8 @@ function _my_check_frame(cfg, f::_MYFrame{D,T}) where {D,T}
             _my_magnetic_error(cfg, f.fields) <= tolerance * scale ||
             throw(ArgumentError("material Yee checkpoint seed violates field constraints"))
     end
-    _my_inventory(cfg, f)
+    retired = _my_inventory(cfg, f)
+    f.step > 0 && _my_check_collection!(deposited, cfg, f, retired)
     return nothing
 end
 

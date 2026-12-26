@@ -310,6 +310,49 @@ end
     @test_throws "must not alias" fresh()
 end
 
+@testset "A checkpoint accounts for earlier surface transfers" begin
+    # The first particle leaves at the upper x wall. The birth enters at
+    # the lower one. Neither event belongs to the last saved interval.
+    ps = particles(Float64, 2, [((3, 1.5), (1, 0, 0))]; q = 1)
+    wall_laws = ((:specular, :capture), (:specular, :capture))
+    model = MaterialYeePIC(box(FLAT), ps; dt = DT, wall_laws, births = BIRTHS[1:1])
+    step!(step!(model))
+    report = material_yee_diagnostics(model)
+    @test isempty(report.events)
+    @test map(face -> face.charge, report.material[1]) == (-1 // 4, 1 // 2)
+
+    # Shift charge equally in the opening and closing frames. The total
+    # and the change seen by replay are both unchanged.
+    function nodes(state, i)
+        for f in (state.frame, state.receipt.opening)
+            f.surface[i, 2] += 1
+            f.surface[i, 3] -= 1
+        end
+        return state
+    end
+    function faces(state, side)
+        for path in ((:frame,), (:receipt, :opening))
+            state = put(raise, path..., :totals, 1, 2, :charge)(state)
+            state = put(lower, path..., :totals, 2, side, :charge)(state)
+        end
+        return state
+    end
+    excess = "collection exceeds the charge of retired markers"
+    in_directory() do directory
+        raw = joinpath(directory, "walls")
+        for (change, index, message) in (
+            (nodes, 1, "collected charge outside the collectors"),
+            (nodes, 5, excess),
+            (faces, 1, "collection on a returning face"),
+            (faces, 2, excess),
+        )
+            save_checkpoint(raw, model)
+            serialize(raw, change(deserialize(raw), index))
+            check_rejected(() -> load_checkpoint!(model, raw), message, model)
+        end
+    end
+end
+
 @testset "Exact records stay short" begin
     # Many particles cross a grid plane, reach a wall inside of the step, or both. The divisors of
     # their times differ and have about 50 bits each.

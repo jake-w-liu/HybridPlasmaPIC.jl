@@ -153,6 +153,13 @@ the latest grouped call, including every contact and scattering stage,
 before publication. Only synchronized states can be saved. Thermal replay
 needs compatible RNG and transcendental arithmetic.
 
+For earlier transfers the reader removes every scheduled emission debit
+from the face and nodal balances. Remaining charge must lie on collectors
+or their nodes. The sum of magnitudes for each balance cannot exceed the
+sum of the absolute charges of the retired markers. Those checks constrain
+the cumulative transfers. They cannot reconstruct individual contacts from
+before the saved interval.
+
 Both schemas now record policy `pec_whitney_boris_contacts_v3`. Files with
 policy `pec_whitney_boris_contacts_v2` stored the rounded endpoint in the
 event for a hit at the end of a fine step. Both loaders check that older
@@ -259,3 +266,17 @@ file with the serial run, with and without collisions. The restart test
 also splits four ranks into two independent pairs before scheduled births.
 Each pair resumes from a different file format, steps across the births and
 writes the other format for four ranks to read. Scaling has not been measured.
+
+Run [the MPI benchmark](../benchmark/material_yee_ranks.jl) with
+`material_yee_ranks.jl layouts` and eight ranks to compare two, four and
+eight ranks in one launch. For each layout, half the ranks continue the
+checkpoint across a scheduled birth. The original group then resumes
+from their archive. Each comparison requires the ordered markers on every
+slab, replicated fields and common diagnostics to match the serial values
+bit for bit.
+
+The script reports the median of the slowest rank times and the largest
+allocation per rank after warm-up. It uses 15 steps and three samples each
+for setup, diagnostics, saving and loading. The migration byte count covers
+only particle rows that change hands. The peak resident memory includes
+compilation and all earlier cases in the process.
