@@ -185,19 +185,34 @@ function _tah_contact_first_exit(poly, outward, duration)
         return (start, start)
     end
     roots = _tah_contact_root_bound(poly, duration)
-    chain = nothing
-    if roots > 1
-        chain = _tah_contact_sturm(poly)
-        roots = _tah_contact_root_count(chain, start, duration)
+    if roots == 1
+        _tah_exits(poly, outward, start, duration) && return (start, duration)
+    elseif roots > 1
+        bracket = _tah_first_open_exit(poly, outward, start, duration)
+        bracket === nothing || return bracket
     end
+    if iszero(_tah_contact_eval(poly, duration)) &&
+       _tah_exits(poly, outward, duration, duration)
+        return (duration, duration)
+    end
+    return nothing
+end
+
+function _tah_exits(poly, outward, lo, hi)
+    return _tah_contact_side(poly, lo, lo == hi ? -1 : 1) == -outward &&
+           _tah_contact_side(poly, hi, lo == hi ? 1 : -1) == outward
+end
+
+# Only ambiguous intervals need the Sturm chain and a subdivision stack.
+function _tah_first_open_exit(poly, outward, start, duration)
+    chain = _tah_contact_sturm(poly)
+    roots = _tah_contact_root_count(chain, start, duration)
     brackets = Tuple{_CompositeQ,_CompositeQ,Int}[(start, duration, roots)]
     while !isempty(brackets)
         lo, hi, roots = pop!(brackets)
         iszero(roots) && continue
         if roots == 1
-            _tah_contact_side(poly, lo, lo == hi ? -1 : 1) == -outward &&
-                _tah_contact_side(poly, hi, lo == hi ? 1 : -1) == outward &&
-                return (lo, hi)
+            _tah_exits(poly, outward, lo, hi) && return (lo, hi)
             continue
         end
         mid = (lo + hi) / 2
@@ -208,11 +223,6 @@ function _tah_contact_first_exit(poly, outward, duration)
             push!(brackets, (mid, mid, 1))
         end
         push!(brackets, (lo, mid, _tah_contact_root_count(chain, lo, mid)))
-    end
-    if iszero(_tah_contact_eval(poly, duration)) &&
-       _tah_contact_side(poly, duration, -1) == -outward &&
-       _tah_contact_side(poly, duration, 1) == outward
-        return (duration, duration)
     end
     return nothing
 end
