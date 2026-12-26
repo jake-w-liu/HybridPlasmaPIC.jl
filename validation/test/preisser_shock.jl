@@ -2,6 +2,7 @@ module PreisserShockTests
 using Test
 include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "run.jl"))
 include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "reference_windows.jl"))
+include(joinpath(@__DIR__, "..", "42_preisser2020_oblique_shock", "aligned_strips.jl"))
 include(joinpath(@__DIR__, "..", "46_oblique_shock_mesh", "run.jl"))
 
 # A front with the speed 3/2 that starts at x = 1. The field rises from 1 to 3 within one cell and
@@ -66,11 +67,38 @@ end
     end
     mktempdir() do dir
         @test_throws "offline mode" _preisser_maps(1, dir; offline = true)
+        @test_throws "offline mode" _preisser_file(:Fig6_65deg_1perc, dir; offline = true)
         @test isempty(readdir(dir))
+        write(joinpath(dir, "Fig6_65deg_1perc.h5"), "another map")
+        @test_throws "does not have the SHA-256" _preisser_file(
+            :Fig6_65deg_1perc,
+            dir;
+            offline = true,
+        )
         write(joinpath(dir, "Fig1_65deg_1perc_Bavg_y.h5"), "another file")
         @test_throws "does not have the SHA-256" _preisser_shock(1, _OBLIQUE_TIMES, dir)
         @test_throws "does not have the SHA-256" _preisser_maps(1, dir; offline = true)
     end
+end
+
+@testset "A rippled magnetic front aligns the two density profiles of each strip" begin
+    # Each front is midway between nodes. Their mean profile has its
+    # midpoint on the intervening node. The fourth pair wraps onto the first.
+    a = ifelse.(NODES .<= 25, 3.0, 1.0)
+    b = ifelse.(NODES .<= 25.5, 3.0, 1.0)
+    B = hcat(a, a, b, b)
+    maps = (; x = NODES, late = 25, B, protons = 2B, helium = B ./ 16, published = (a + b) / 2)
+    (; results, reference_front) = _preisser_aligned_strips(maps, 2)
+    @test reference_front == 25.5
+    @test [r.local_front for r in results] == [25.25, 25.5, 25.75, 25.5]
+    @test all(r -> all(iszero, r.aligned), results)
+    @test all(>(0), results[1].fixed)
+    @test all(iszero, results[4].fixed)
+    @test all(r -> all(iszero, r.fixed), _preisser_aligned_strips(maps, 4).results)
+    @test_throws "Figure 6 mean" _preisser_aligned_strips((; maps..., B = reverse(B; dims = 1)), 2)
+    @test_throws DimensionMismatch _preisser_aligned_strips((; maps..., protons = B[:, 1:2]), 2)
+    @test_throws ArgumentError _preisser_aligned_strips(maps, 0)
+    @test_throws ArgumentError _preisser_aligned_strips(maps, 5)
 end
 
 @testset "A fixed density front and periodic transverse strips" begin

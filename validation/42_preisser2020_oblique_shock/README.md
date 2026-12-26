@@ -140,8 +140,9 @@ over the 800 profile differences and the number above the original
 Adjacent strips overlap. These counts describe spatial variation in
 one published snapshot per mixture. They cannot estimate the standard
 error of an ensemble or separate finite-width effects from the effects
-of the different models. The published magnetic data give only the
-full-width mean, so all strips share its front.
+of the different models. This four-file calculation uses the full-width
+magnetic mean of Figure 1 for every strip. Figure 6 supplies a two-dimensional
+field map for a separate check below.
 
 Run the diagnostic with a cache directory and an output directory.
 After the first download, append `--offline` to require the four local
@@ -158,6 +159,60 @@ An offline repeat on Windows with Julia 1.13.5 and HDF5.jl 0.17.5
 reproduced all five files byte for byte. Independently averaging the
 raw rows with Python and h5py before interpolation gave the same eight
 counts and differed by at most 2.8 × 10⁻¹⁶ in any strip difference.
+
+### Locating the front in each strip
+
+[Preisser et al. (2020, Figures 6 and 7)](https://doi.org/10.1029/2019JA027442)
+give magnetic magnitude and both ion densities at the same late time in
+each mixture. The [six-file diagnostic](aligned_strips.jl) uses two more
+maps from the [authors' CC-BY-4.0 archive](https://doi.org/10.5281/zenodo.3697360).
+The mean of all 800 transverse rows of each magnetic map must reproduce
+the corresponding Figure 1 profile at every one of the 1,000 x cells
+before any local front is measured. Independent h5py sums reproduced
+rows 63 and 64 exactly, in zero-based indexing. The
+[recorded strip errors](../../benchmark/measurements/preisser_strips_2026_12_27/aligned_strips.csv)
+have an [independent NumPy check](../../benchmark/measurements/preisser_strips_2026_12_27/verify.py).
+Running it with the six-file cache reproduced all 19,200 errors to
+within 8.33 × 10⁻¹⁷. See the
+[means and counts](../../benchmark/measurements/preisser_strips_2026_12_27/aligned_summary.csv)
+and [source hashes](../../benchmark/measurements/preisser_strips_2026_12_27/aligned_sources.csv).
+
+For each strip the diagnostic averages the magnetic magnitude over y,
+then finds the front by the same halfway crossing as case 42. It shifts
+the magnetic and both density profiles together. The reference remains
+the full-width profile at its own front. Each comparison uses the 41
+original distances and the original scales. No fit adjusts any shift.
+The control uses the full-width front for the strips as well.
+
+The following entries give the RMS profile error and, in parentheses,
+the number of strips above the corresponding 5% magnetic or 10% density
+limit out of 800. Each pair shows the full-width front followed by the
+strip's own front. The front displacement is the RMS over the 800 strips.
+
+| He++ | Width in dᵢ | Displacement in dᵢ | Magnetic magnitude | Proton density | He++ density |
+| --- | ---: | ---: | --- | --- | --- |
+| 1% | 16 | 0.236 | 9.46% (728) → 6.74% (684) | 9.86% (310) → 7.18% (26) | 5.35% (0) → 3.94% (0) |
+| 1% | 32 | 0.197 | 7.09% (516) → 4.49% (216) | 7.41% (104) → 4.72% (0) | 4.04% (0) → 2.47% (0) |
+| 10% | 16 | 0.301 | 10.86% (800) → 8.52% (776) | 13.38% (489) → 9.88% (315) | 7.67% (113) → 6.31% (34) |
+| 10% | 32 | 0.224 | 7.51% (660) → 5.56% (518) | 9.44% (200) → 6.76% (0) | 5.16% (4) → 4.04% (0) |
+
+At width 32 no aligned density profile exceeds its limit. The aligned
+magnetic profiles still exceed 5% for 216 strips at 1% and 518 at 10%.
+The strip comparison measures the effect of averaging and locating a
+rippled front in the published snapshots. The overlapping strips sample
+a single wide simulation per mixture. They cannot establish the dynamics
+of an independently evolved narrow box. The case 42 and 46 failures stand.
+
+```sh
+julia --project=validation validation/42_preisser2020_oblique_shock/aligned_strips.jl cache results
+```
+
+Append `--offline` to require the six [hash-checked files](published.jl)
+in the cache. The outputs are `aligned_sources.csv`, `aligned_strips.csv`
+and `aligned_summary.csv`. The latter two preserve both front choices.
+On Julia 1.13.5 with HDF5.jl 0.17.5 the 19,200 profile differences agreed
+with independent periodic indexing and interpolation in Python and h5py
+to within 8.4 × 10⁻¹⁷.
 
 ## Published replay gates
 

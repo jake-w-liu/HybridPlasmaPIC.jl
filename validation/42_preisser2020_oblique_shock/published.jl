@@ -11,13 +11,20 @@ const _PREISSER_FILES = (
     Fig7_65deg_1perc_na_np = "34ec1bcaaa270873a97b0a221a04f42f2f33447a1b372ca29109ed353e9cb976",
     Fig7_65deg_10perc_na_np = "1a77fee8178f6e0494f098c2ec5a374b90e3efd5f93f577e112dc6c044fd41b0",
 )
+# Figure 6 contains the two-dimensional magnetic magnitude at the same
+# instant as Figure 7. Only the separate strip comparison needs these maps.
+const _PREISSER_FIELD_MAPS = (
+    Fig6_65deg_1perc = "5e05470ac5fff7e28b129e40f70f74008ca32f56a7e8c9a285930407058da754",
+    Fig6_65deg_10perc = "2de65689be90f3e92a3e9eb25c1d8ec364fe9f08c01687481a8467a02af392df",
+)
 const _PREISSER_CELL = 0.5 # ion inertial lengths
 const _PREISSER_OUTPUT = 2.5 # inverse gyrofrequencies between two rows, from zero
 const _PREISSER_ROWS = 100 # Figure 1 includes times 0 through 247.5
 
 # The path of a verified file, which is loaded once.
 function _preisser_file(name::Symbol, directory; offline = false)
-    path, expected = joinpath(directory, "$name.h5"), _PREISSER_FILES[name]
+    sources = haskey(_PREISSER_FIELD_MAPS, name) ? _PREISSER_FIELD_MAPS : _PREISSER_FILES
+    path, expected = joinpath(directory, "$name.h5"), sources[name]
     check(file) =
         bytes2hex(open(sha256, file)) == expected ||
         error("$file does not have the SHA-256 $expected of the published file")
