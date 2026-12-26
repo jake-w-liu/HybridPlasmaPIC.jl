@@ -355,8 +355,9 @@ function open_hall_diagnostics(
                 )
                 several ? merge(parts, (ion_friction_work = _open_hall_ion_friction(work),)) : parts
             end
+            policy = inertia.projected ? _OPEN_HALL_MIXED_OHMIC_POLICY : _OPEN_HALL_OHMIC_POLICY
             ohmic = (
-                policy = _OPEN_HALL_OHMIC_POLICY,
+                policy = policy,
                 resistivity = inertia.resistivity,
                 diffusion_rate_bound = inertia.diffusion_bound,
                 last = last,
@@ -364,7 +365,8 @@ function open_hall_diagnostics(
                 cumulative_ideal_current_work = current_work - total - ion_total,
             )
             several && (ohmic = merge(ohmic, (cumulative_ion_friction_work = ion_total,)))
-            result = merge(result, (; ohmic, scope = :axial_isothermal_ohmic_reservoir))
+            scope = inertia.projected ? :mixed_ohmic_reservoir : :axial_isothermal_ohmic_reservoir
+            result = merge(result, (; ohmic, scope))
         end
         st.thermal === nothing && return result
         pressure = (

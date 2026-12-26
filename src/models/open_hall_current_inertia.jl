@@ -2,6 +2,7 @@
 # the interior electric equation. The two tangential ideal traces are data.
 const _OPEN_HALL_INERTIA_POLICY = :axial_sbp_ideal_electric_trace_current_inertia_v1
 const _OPEN_HALL_OHMIC_POLICY = :axial_interior_ohmic_ideal_trace_isothermal_sink_v1
+const _OPEN_HALL_MIXED_OHMIC_POLICY = :mixed_interior_ohmic_ideal_trace_external_sink_v1
 const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v1
 const _OpenHallInertiaWork =
     @NamedTuple{outward::NTuple{2,_OpenHallQ}, equation_residual::_OpenHallQ}
@@ -12,7 +13,7 @@ const _OpenHallInertiaWitness{D,T} = @NamedTuple{
     work::_OpenHallInertiaWork,
 }
 
-# A resistive step adds heat to the prescribed temperature reservoir.
+# A resistive step transfers heat to the external reservoir.
 # Keep the earlier inertia-only payload and its exact NamedTuple keys intact.
 const _OpenHallOhmicWork =
     @NamedTuple{outward::NTuple{2,_OpenHallQ}, equation_residual::_OpenHallQ, joule::_OpenHallQ}
@@ -62,13 +63,14 @@ struct _OpenHallCurrentInertia{D,T,M}
     coefficient::T
     resistivity::T
     diffusion_bound::_OpenHallQ
+    projected::Bool
     ideal_model::M
     pivots::Vector{_DoubleFloat64}
     lower::Vector{_DoubleFloat64}
     left_trace::Vector{_DoubleFloat64}
     right_trace::Vector{_DoubleFloat64}
     rhs::Vector{_DoubleFloat64}
-    ideal_tangent::NTuple{2,Array{T,D}}
+    ideal::NTuple{3,Array{T,D}}
     current::NTuple{3,Array{T,D}}
     rate_current::NTuple{3,Array{T,D}}
     witness::Base.RefValue{_OpenHallAxialRecord{D,T}}
@@ -93,8 +95,10 @@ end
 
 function _open_hall_resistivity(model, ::Type{T}) where {T}
     _particle_stored_zero(model.η) && return zero(T)
-    model.closure isa IsothermalElectrons{T} || throw(
-        ArgumentError("open Hall Ohmic induction requires grid-precision isothermal electrons"),
+    _mixed_density_law(model.closure, T) || throw(
+        ArgumentError(
+            "open Hall Ohmic induction requires grid-precision isothermal or polytropic electrons",
+        ),
     )
     return _require_finite_positive_real("open Hall resistivity", model.η, T)
 end
@@ -109,13 +113,41 @@ function _open_hall_diffusion_bound(dx, de2, eta)
     return Q(eta) / (Q(dx)^2 + Q(de2))
 end
 
-function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, species = ()) where {D,T}
+# Only the old isothermal row without a normal field uses the two tangential equations.
+_open_hall_mixed_ohmic(op, model, normal) =
+    !iszero(normal) || !all(isone, Base.tail(op.n)) || model.closure isa PolytropicElectrons
+_open_hall_projected_ohmic(w) = w isa _OpenHallCurrentInertia && w.projected
+_open_hall_axial(w) = w isa _OpenHallCurrentInertia && !w.projected
+
+# With zero resistive field at the faces, SBP makes the diffusion operator -η C' P C in
+# the volume norm, C = curl and P retaining the interior. The squared norm of each curl row
+# is bounded by twice the sum of the two squared derivatives. The interior centered derivative
+# has norm at most 1/dx, and a periodic derivative has the largest represented |k| as its norm.
+# Orthogonal projection onto the magnetic constraint space cannot increase this bound.
+function _open_hall_mixed_diffusion_bound(op, eta)
+    Q = _exact_rational
+    periodic = sum(axis -> Q(maximum(abs, axis.ky))^2, op.transverse)
+    return 2 * Q(eta) * (inv(Q(op.dx[1])^2) + periodic)
+end
+
+function _open_hall_make_inertia(
+    op::MixedShockOperators{D,T},
+    model,
+    species = (),
+    normal = zero(T),
+) where {D,T}
     coefficient = _open_hall_inertia_coefficient(model, T)
     resistivity = _open_hall_resistivity(model, T)
     iszero(coefficient) && iszero(resistivity) && return nothing
-    all(isone, Base.tail(op.n)) ||
-        throw(ArgumentError("open Hall axial induction needs singleton transverse axes"))
-    count = op.n[1]
+    projected = _open_hall_mixed_ohmic(op, model, normal)
+    if !iszero(coefficient)
+        all(isone, Base.tail(op.n)) ||
+            throw(ArgumentError("open Hall axial induction needs singleton transverse axes"))
+        iszero(normal) ||
+            throw(ArgumentError("open Hall axial induction does not support a normal field"))
+    end
+    # The mixed Ohmic law is local. It needs none of the axial matrix factors.
+    count = projected ? 0 : op.n[1]
     pivots, lower, left_trace, right_trace, rhs = ntuple(_ -> fill((0.0, 0.0), count), Val(5))
     fill!(pivots, (1.0, 0.0))
     dx = (Float64(op.dx[1]), 0.0)
@@ -150,18 +182,20 @@ function _open_hall_make_inertia(op::MixedShockOperators{D,T}, model, species = 
     A() = zeros(T, op.n)
     ideal = HybridModel(model.closure; nfloor = model.nfloor)
     witness = Ref{_OpenHallAxialRecord{D,T}}(nothing)
-    bound = _open_hall_diffusion_bound(op.dx[1], coefficient, resistivity)
+    bound = projected ? _open_hall_mixed_diffusion_bound(op, resistivity) :
+            _open_hall_diffusion_bound(op.dx[1], coefficient, resistivity)
     return _OpenHallCurrentInertia(
         coefficient,
         resistivity,
         bound,
+        projected,
         ideal,
         pivots,
         lower,
         left_trace,
         right_trace,
         rhs,
-        (A(), A()),
+        (A(), A(), A()),
         (A(), A(), A()),
         (A(), A(), A()),
         witness,
@@ -178,12 +212,23 @@ _open_hall_friction_arrays(::Nothing) = ()
 _open_hall_friction_arrays(friction::_OpenHallFriction) =
     (_friction_arrays(friction.accepted)..., _friction_moment_arrays(friction.trial)...)
 
+# Completing the square in η|J|² + 2J·ηG + ηS gives the floor |ηG|²/η for ηS.
+# Return the exact floor only for a violation. Resolve overlapping intervals exactly.
+function _open_hall_friction_deficit(eta, field, heat)
+    all(iszero, field) && return heat >= 0 ? nothing : zero(_OpenHallQ)
+    square = sum(x -> _enclosed_square(_enclose(x)), field)
+    (_enclose(eta) * _enclose(heat)).lower >= square.upper && return nothing
+    Q = _exact_rational
+    least = sum(x -> Q(x)^2, field) / Q(eta)
+    return Q(heat) >= least ? nothing : least
+end
+
 # The friction of the state that `species` completes. Both faces keep the ideal electric field, so
 # they have no friction.
 function _open_hall_friction_moments!(st::OpenHallHybrid{D,T}, species) where {D,T}
     friction = _open_hall_friction(st)
     friction === nothing && return nothing
-    w, nx, Q = friction.trial, st.op.n[1], _exact_rational
+    w, nx = friction.trial, st.op.n[1]
     for (s, ps) in enumerate(species)
         _charged_moments!(
             (k, value) -> _from_exact(T, value),
@@ -206,9 +251,12 @@ function _open_hall_friction_moments!(st::OpenHallHybrid{D,T}, species) where {D
             foreach(a -> a[I] = zero(T), (w.field..., w.heat))
             continue
         end
-        # The heat η|J|² + 2J·ηG + ηS is positive for ηS >= |ηG|²/η. Rounding must not change this.
-        least = sum(a -> Q(a[I])^2, w.field) / Q(eta)
-        Q(w.heat[I]) >= least || (w.heat[I] = nextfloat(_from_exact(T, least)))
+        least = _open_hall_friction_deficit(eta, _vector_at(w.field, I), w.heat[I])
+        if least !== nothing
+            w.heat[I] = nextfloat(_from_exact(T, least))
+            isfinite(w.heat[I]) ||
+                throw(ArgumentError("open Hall friction heat exceeds the grid range"))
+        end
     end
     return nothing
 end
@@ -259,7 +307,7 @@ _open_hall_inertia_arrays(inertia::_OpenHallCurrentInertia) = (
     inertia.left_trace,
     inertia.right_trace,
     inertia.rhs,
-    inertia.ideal_tangent...,
+    inertia.ideal...,
     inertia.current...,
     inertia.rate_current...,
     _open_hall_friction_arrays(inertia.friction)...,
@@ -267,12 +315,12 @@ _open_hall_inertia_arrays(inertia::_OpenHallCurrentInertia) = (
 _open_hall_inertia_storage(::Nothing, op) = nothing
 function _open_hall_inertia_storage(inertia::_OpenHallCurrentInertia, op)
     for a in (inertia.pivots, inertia.lower, inertia.left_trace, inertia.right_trace, inertia.rhs)
-        length(a) == op.n[1] || throw(
+        length(a) == (inertia.projected ? 0 : op.n[1]) || throw(
             DimensionMismatch("open Hall inertia factors or work differ from the axial geometry"),
         )
     end
     friction = _open_hall_friction_arrays(inertia.friction)
-    for a in (inertia.ideal_tangent..., inertia.current..., inertia.rate_current..., friction...)
+    for a in (inertia.ideal..., inertia.current..., inertia.rate_current..., friction...)
         _mixed_array(a, op, "open Hall inertia work")
     end
     return nothing
@@ -297,6 +345,32 @@ _open_hall_ion_friction(work) = get(work, :ion, zero(_OpenHallQ))
 _open_hall_total_ion_friction(::Nothing) = zero(_OpenHallQ)
 _open_hall_total_ion_friction(witness) = get(witness, :cumulative_ion, zero(_OpenHallQ))
 
+_open_hall_interior(op) =
+    CartesianIndices(ntuple(d -> d == 1 ? (2:(op.n[1]-1)) : (1:op.n[d]), length(op.n)))
+
+# E = E₀ + ηG + ηJ at each interior node. A push already holds R_s - ηJ. Subtract it from
+# E₀ + ηG directly, so cancellation of a large common ηJ cannot discard the ion force.
+function _open_hall_mixed_ohmic!(electric, inertia, op, current, pushes, drag)
+    eta = Float64(inertia.resistivity)
+    for c = 1:3
+        values = electric[c]
+        copyto!(inertia.ideal[c], values)
+        for I in _open_hall_interior(op)
+            extra = drag === nothing ? 0.0 : Float64(drag[c][I])
+            force = _eft_two_sum(Float64(values[I]), extra)
+            field = _dd_add(force, _eft_two_product(eta, Float64(current[c][I])))
+            values[I] = _open_hall_round(eltype(values), field, "electric field")
+            isempty(pushes) || _open_hall_push!(pushes, c, I, force)
+        end
+    end
+    # All species see the unmodified ideal electric trace on both faces.
+    for push in pushes, c = 1:3, side = 1:2, I in CartesianIndices(Base.tail(op.n))
+        K = _mixed_face_node(op, side, I)
+        push[c][K] = electric[c][K]
+    end
+    return nothing
+end
+
 # Turn the ideal field into the whole field. `sat` is the magnetic penalty of both faces, whose
 # current also moves the electrons. `drag` is the field ηG of the friction between species.
 # Each entry of `pushes` has the extra friction of its ions beyond ηJ, and this function replaces
@@ -311,13 +385,16 @@ function _open_hall_inertia_filter!(
     pushes = (),
     drag = nothing,
 )
+    if inertia.projected
+        return _open_hall_mixed_ohmic!(electric, inertia, op, current, pushes, drag)
+    end
     count = op.n[1]
     rhs = inertia.rhs
     eta = Float64(inertia.resistivity)
     ohmic(c, i) = _eft_two_product(eta, Float64(current[c][i]))
     for c = 2:3
         values = electric[c]
-        copyto!(inertia.ideal_tangent[c-1], values)
+        copyto!(inertia.ideal[c], values)
         # Faces are fixed to their ideal values. Only the free electric rows
         # have a resistive source. No normal current exists on the axial grid.
         for i = 2:(count-1)
@@ -400,7 +477,7 @@ function _open_hall_current_energy(st, B)
 end
 
 function _open_hall_require_inertial_projection(st, output, input)
-    _open_hall_inertia(st) === nothing && return nothing
+    _open_hall_axial(_open_hall_inertia(st)) || return nothing
     all(iszero, output[1]) && all(d -> output[d] == input[d], 2:3) || throw(
         _OpenHallRetry(:inertial_projection, "axial projection must preserve the Faraday rows"),
     )
@@ -417,17 +494,17 @@ function _open_hall_inertia_response!(st, inertia, electric, rate, total, drag =
     iszero(inertia.coefficient) || _mixed_curl!(inertia.rate_current, total, op)
     c = st.controls.projection
     residual = zero(_OpenHallQ)
-    for d = 2:3
+    inside = _open_hall_interior(op)
+    for d = (inertia.projected ? 1 : 2):3
         # The five numbers of each equation: E = ideal + ηJ + drag + de2*∂J/∂t.
         inertial = !iszero(inertia.coefficient)
         row(i) = (
             electric[d][i],
-            inertia.ideal_tangent[d-1][i],
+            inertia.ideal[d][i],
             st.work.hall.J[d][i],
             drag === nothing ? zero(eltype(electric[d])) : drag[d][i],
             inertial ? inertia.rate_current[d][i] : zero(eltype(electric[d])),
         )
-        inside = 2:(op.n[1]-1)
         defect = _open_hall_ohm_defect(row, inside, inertia)
         # The fields alone nearly always give a sufficient scale.
         scale = _exact_rational(maximum(i -> max(abs(row(i)[1]), abs(row(i)[2])), inside))
@@ -516,6 +593,10 @@ function _open_hall_complete_inertia!(st, electric, B, inertia::_OpenHallCurrent
         )
     end
     isempty(pushes) && return nothing
+    if inertia.projected
+        moments === nothing && foreach(copyto!, electric, hall.rate)
+        return nothing
+    end
     last_node = st.op.n[1]
     if moments === nothing
         for d = 2:3
@@ -534,7 +615,7 @@ end
 function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     w, op = st.work, st.op
     hall = w.hall
-    all(iszero, B[1]) ||
+    inertia.projected || all(iszero, B[1]) ||
         throw(_OpenHallRetry(:inertial_longitudinal_field, "axial induction requires stored Bx=0"))
     underflows = _mixed_hall_electric!(B, n, ui, inertia.ideal_model, op, hall; out = w.combined)
     underflows &&
@@ -547,7 +628,7 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     residual = _open_hall_inertia_response!(st, inertia, hall.E, w.combined, w.raw, drag)
     Q = _exact_rational
     de2 = Q(inertia.coefficient)
-    budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op, hall.exact_sums)
+    budget = _mixed_magnetic_budget(B, hall.E, hall.J, w.combined, op, hall.exact_sums, hall.faces)
     current_power =
         iszero(de2) ? zero(de2) :
         de2 * _open_hall_power(hall.J, inertia.rate_current, op, sums[1], sums[2])
@@ -565,7 +646,8 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
     work = (outward = outward, equation_residual = residual)
     if !iszero(inertia.resistivity)
         square = _reset_product_sum!(sums[1]::_ExactProductSum)
-        for d = 2:3, i = 2:(op.n[1]-1)
+        components = (inertia.projected ? 1 : 2):3
+        for d in components, i in _open_hall_interior(op)
             _add_product!(square, hall.J[d][i], hall.J[d][i])
         end
         joule = Q(inertia.resistivity) * area * Q(op.dx[1]) * Q(square)
@@ -574,7 +656,7 @@ function _open_hall_inertial_raw_rate!(st, inertia, B, n, ui)
             work = merge(work, (; joule))
         else
             volume = area * Q(op.dx[1])
-            crossed = volume * sum(d -> _exact_array_dot(hall.J[d], drag[d]), 2:3)
+            crossed = volume * sum(d -> _exact_array_dot(hall.J[d], drag[d]), components)
             ion = -crossed - volume * _exact_float_sum(drag[4])
             current_work += crossed
             work = merge(work, (; joule = joule + crossed - ion, ion))
@@ -684,11 +766,26 @@ function _open_hall_validate_inertia_witness(st::OpenHallHybrid{D,T}, witness, s
         "open Hall inertia witness",
     )
     floor = _open_hall_physics(st.model, T)
-    all(>=(floor), witness.opening_density) && all(iszero, witness.opening_magnetic[1]) || throw(
+    axial = _open_hall_axial(_open_hall_inertia(st))
+    valid = !axial || all(iszero, witness.opening_magnetic[1])
+    valid && all(>=(floor), witness.opening_density) || throw(
         ArgumentError(
             "open Hall opening inertia density or longitudinal field is outside its domain",
         ),
     )
+    if witness isa _OpenHallFrictionWitness
+        η = _open_hall_inertia(st).resistivity
+        Gx, Gy, Gz, heat = witness.opening_friction
+        for I in CartesianIndices(heat)
+            field = (Gx[I], Gy[I], Gz[I])
+            if _open_hall_end_node(I[1], st.op.n[1])
+                all(iszero, field) && iszero(heat[I]) ||
+                    throw(ArgumentError("open Hall opening friction must vanish at both faces"))
+            elseif _open_hall_friction_deficit(η, field, heat[I]) !== nothing
+                throw(ArgumentError("open Hall opening friction permits negative heating"))
+            end
+        end
+    end
     _open_hall_finite_scalars((witness.work.outward..., witness.work.equation_residual))
     witness.work.equation_residual >= 0 ||
         throw(ArgumentError("open Hall inertia witness has an invalid equation residual"))

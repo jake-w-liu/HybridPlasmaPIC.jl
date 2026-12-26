@@ -280,6 +280,8 @@ end
             "resistivity requires its latest opening" =>
                 state -> (; state..., inertia_witness = nothing),
             "inertia data crosses a finite" => opening(_ -> NaN, :opening_friction, 4, 4),
+            "must vanish at both faces" => opening(up, :opening_friction, 1, 1),
+            "permits negative heating" => opening(_ -> -1.0, :opening_friction, 4, 4),
             "differs from accepted replay" => opening(x -> x + 1e-9, :opening_friction, 2, 4),
             "differs from accepted replay" => opening(up, :work, :ion),
         ],

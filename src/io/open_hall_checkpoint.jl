@@ -44,6 +44,7 @@ function _open_hall_checkpoint_schema(st)
     _open_hall_friction(st) === nothing || (shape_schema += 65536)
     st.ion_boundary === nothing || (shape_schema += 128)
     _open_hall_faces(st) === nothing || (shape_schema += 131072)
+    _open_hall_projected_ohmic(_open_hall_inertia(st)) && (shape_schema += 262144)
     st.ion_boundary isa _OpenHallPartialIonBoundary && (shape_schema += 4096)
     st.ion_boundary isa _OpenHallSheathIonBoundary && (shape_schema += 16384)
     _open_hall_donor_saturation(_open_hall_conduction(st)) === nothing || (shape_schema += 256)
@@ -434,7 +435,8 @@ capacity Robin face selects schemas 21/22. CIC is first in each pair.
 PCS adds 2048 to the matching CIC layout and binds its folded stencil.
 Axial current inertia adds 8192 to its isothermal layout and binds the
 electric trace policy and latest accepted field-step witness.
-Axial Ohmic induction adds 32768 and binds the interior heat and reservoir total.
+Ohmic induction adds 32768 and binds the interior heat and reservoir total.
+Mixed Ohmic induction adds another 262144 and replays the projected field ledger.
 The friction of several ion species adds 65536 and binds its opening field and
 its work on the ions.
 An active ion sheath adds 16384 to the corresponding specular-face layout

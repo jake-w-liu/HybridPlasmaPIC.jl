@@ -1368,12 +1368,15 @@ function _open_hall_configuration(
         )
     end
     if !_particle_stored_zero(model.η)
+        normal = faces === nothing ? zero(eltype(op.temp)) : faces.normal
+        projected = _open_hall_mixed_ohmic(op, model, normal)
         config = merge(
             config,
             (
-                ohmic_policy = _OPEN_HALL_OHMIC_POLICY,
+                ohmic_policy = projected ? _OPEN_HALL_MIXED_OHMIC_POLICY : _OPEN_HALL_OHMIC_POLICY,
                 resistivity = _open_hall_resistivity(model, eltype(op.temp)),
-                report_policy = :axial_ohmic_signed_reservoir_work_v1,
+                report_policy = projected ? :mixed_ohmic_signed_reservoir_work_v1 :
+                                :axial_ohmic_signed_reservoir_work_v1,
             ),
         )
         _open_hall_rubs(model, length(scalars)) &&
@@ -1403,12 +1406,15 @@ function _open_hall_bound_configuration(st::OpenHallHybrid{D,T}) where {D,T}
         inertia === nothing ||
             throw(ArgumentError("open Hall axial workspace needs inertia or resistivity"))
     else
+        projected = _open_hall_mixed_ohmic(st.op, st.model, _open_hall_normal_field(st))
+        bound = projected ? _open_hall_mixed_diffusion_bound(st.op, resistivity) :
+                _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity)
         inertia isa _OpenHallCurrentInertia &&
+            inertia.projected == projected &&
+            (!projected || iszero(coefficient)) &&
             isequal(inertia.coefficient, coefficient) &&
             isequal(inertia.resistivity, resistivity) &&
-            inertia.diffusion_bound ==
-            _open_hall_diffusion_bound(st.op.dx[1], coefficient, resistivity) &&
-            all(isone, Base.tail(st.op.n)) ||
+            inertia.diffusion_bound == bound ||
             throw(ArgumentError("open Hall current-inertia workspace changed"))
     end
     (st.thermal === nothing) != (st.model.closure isa EvolvingElectrons{T}) ||
@@ -1679,7 +1685,7 @@ function _open_hall_disturbance(st, B)
 end
 
 function _open_hall_direct_state(st, B)
-    (_open_hall_inertia(st) === nothing || all(iszero, B[1])) ||
+    (!_open_hall_axial(_open_hall_inertia(st)) || all(iszero, B[1])) ||
         throw(ArgumentError("open Hall axial induction requires identically zero longitudinal B"))
     c = st.controls.projection
     source = _exact_rational(_mixed_vector_maxabs(B))
@@ -2414,13 +2420,13 @@ pulls the field to them. A face where plasma enters at the speed V needs a stren
 V/2, or waves grow there. The default strength is the mean inward drift of the sources.
 Magnetic and electron thermal conditions have independent settings.
 Isothermal electrons are the default closure. The pressure of `PolytropicElectrons`
-with γ > 1 also follows from the density. On singleton transverse axes and with
-isothermal electrons, a positive `HybridModel.de2` or `HybridModel.η` enables axial
-current inertia or Ohmic induction with identically zero `Bx`.
-Both terms may be active together. The axial SBP solve retains the ideal
-tangential electric trace at each x face, and the inertia of the electrons
-also resists the current of the magnetic penalty. Interior resistive work goes to
-the isothermal reservoir. The friction on the electrons acts on the ions with
+with γ > 1 also follows from the density. Both closures allow a constant positive
+`HybridModel.η` for Ohmic induction on the interior, retaining the ideal electric
+trace at each x face. The resistive heat leaves through an external reservoir.
+On singleton transverse axes with isothermal electrons and identically zero `Bx`,
+a positive `HybridModel.de2` also enables axial current inertia. The axial SBP
+solve includes the current of the magnetic penalty.
+The friction on the electrons acts on the ions with
 the opposite sign, which removes the resistive field from the ion force. Several
 species share it by the squares of their charges, and a step may not exceed two
 times their shortest friction time.
@@ -2566,7 +2572,7 @@ function OpenHallHybrid(
     aims = targets === nothing && B === nothing ? ntuple(_ -> (zero(T), zero(T)), 2) : targets
     face_targets, face_speeds =
         _open_hall_face_penalty(T, aims, sat_speeds, first.(scalars), records)
-    inertia = _open_hall_make_inertia(op, physics, owners)
+    inertia = _open_hall_make_inertia(op, physics, owners, normal_field)
     walls = _open_hall_ion_boundary(
         ion_boundary,
         T,
@@ -2770,7 +2776,7 @@ end
 
 function _open_hall_stage_projection!(st, out, raw)
     before, after = _open_hall_project_field!(st, out, raw)
-    return _open_hall_inertia(st) === nothing ? after - before : zero(_OpenHallQ)
+    return _open_hall_axial(_open_hall_inertia(st)) ? zero(_OpenHallQ) : after - before
 end
 
 # Project `rate`, and return the change of its product with `B` without a uniform normal part.
@@ -3561,7 +3567,7 @@ function _open_hall_make_faces(
     iszero(normal) && return nothing
     value = _require_finite_real("open Hall normal field", normal, T)
     iszero(value) && throw(ArgumentError("open Hall normal field is not representable"))
-    inertia === nothing ||
+    !_open_hall_axial(inertia) ||
         throw(ArgumentError("open Hall axial induction does not support a normal field"))
     thermal === nothing ||
         thermal.planar_donor === nothing ||
@@ -3685,7 +3691,7 @@ function _open_hall_rate!(
     end
     thermal =
         _open_hall_pressure_rate!(st, pressure_rate, pressure, n, ui, B, source_time, bath_energy)
-    # The electric field of the axial branch depends on the penalty, so that branch has added it.
+    # The Ohmic and current-inertia paths have already assembled the penalty.
     if inertia === nothing
         _open_hall_sat!(st, B)
         _open_hall_add_sat!(w.raw, w.combined, w.sat)
@@ -3697,7 +3703,7 @@ function _open_hall_rate!(
     sat = face_power(w.sat)
     assembled = raw.magnetic_power + face_power(w.raw) - face_power(w.combined)
     change = _open_hall_project_rate!(st, out, w.raw, B)
-    projected = if inertia !== nothing
+    projected = if _open_hall_axial(inertia)
         assembled # The axial projection keeps the transverse rows, so it does no work.
     elseif _open_hall_faces(st) === nothing
         assembled + volume * change
@@ -3812,7 +3818,7 @@ function _open_hall_rk4!(
     end
     initial = _open_hall_weighted_field_energy(st, input)
     raw_final, final = _open_hall_project_field!(st, out, w.raw)
-    if _open_hall_inertia(st) !== nothing
+    if _open_hall_axial(_open_hall_inertia(st))
         # This projection does no work, and the energy includes the current.
         raw_final = final = _open_hall_weighted_field_energy(st, w.raw)
     end
