@@ -372,8 +372,7 @@ end
     tied = MaterialYeePIC(box(FLAT), [ions, electrons]; dt = DT, wall_laws)
     step!(step!(tied))
     @test all(iszero, material_yee_snapshot(tied).surface)
-    @test map(pair -> pair[2].charge, material_yee_diagnostics(tied).material) ==
-          (-1 // 4, 1 // 4)
+    @test map(pair -> pair[2].charge, material_yee_diagnostics(tied).material) == (-1 // 4, 1 // 4)
     @test H._my_restore!(tied, H._my_payload(tied)) === tied
 end
 
