@@ -63,7 +63,30 @@ function _plane_read(dir, job, revision)
         all(valid, values(scalars)) &&
         valid(created_energy) || error("incomplete or nonfinite plane shock observations")
     profile = reshape(samples, size2)
+    # These signs hold for each sample in _shock_frame_values and hence
+    # for the mean. The shear stresses and the balance errors remain signed.
+    for (i, column) in pairs(_SHOCK_PROFILE_COLUMNS)
+        row = view(profile, i, :)
+        if column == "n_i"
+            all(>(0), row) || error("nonpositive plane shock density")
+        elseif column in ("Pxx", "Pyy", "Pzz", "pe")
+            all(>=(0), row) || error("negative plane shock pressure $column")
+        end
+    end
     return (; profile, scalars..., jumps, created_energy)
+end
+
+function _plane_publish(dir, job, result, revision)
+    # Each setting has its own file. Publish it as soon as it round-trips,
+    # even if another setting later fails or runs out of time.
+    mktempdir(dir) do staging
+        _plane_write(staging, job, result, revision)
+        saved = _plane_read(staging, job, revision)
+        all(k -> isequal(getproperty(result, k), saved[k]), keys(saved)) ||
+            error("plane shock archive changed $(job.name) seed $(job.seed)")
+        Base.Filesystem.rename(_plane_file(staging, job), _plane_file(dir, job))
+    end
+    return nothing
 end
 
 function _plane_collect(dir, plan, revision)
@@ -75,31 +98,40 @@ function _plane_collect(dir, plan, revision)
     return [_plane_read(dir, job, revision) for job in plan]
 end
 
+function _plane_output(task)
+    folder = task == "assemble" ? "ensemble" : "observations"
+    return joinpath(@__DIR__, "artifacts", folder)
+end
+
 function _plane_batch(args)
     revision = ENV["GITHUB_SHA"]
     task = ENV["HPIC_PLANE_TASK"]
+    default_artifact_dir = _plane_output(task)
+    settings = (; _OPEN_SHOCK_SETTINGS.hall)
     if task == "assemble"
-        measure(plan) = _plane_collect(ENV["HPIC_PLANE_INPUT"], plan, revision)
+        # The single-case runner clears earlier reports. Check the whole input
+        # first so a missing or malformed seed cannot remove the previous result.
+        expected = _open_shock_plan(settings, (; hall = _PLANE_SHOCK_SEEDS))
+        observations = _plane_collect(ENV["HPIC_PLANE_INPUT"], expected, revision)
+        function measure(requested)
+            isequal(requested, expected) || error("plane shock plan changed during assembly")
+            return observations
+        end
         case = ValidationCase(
             id = VALIDATION_CASE.id,
             default = false,
             description = VALIDATION_CASE.description,
             runner = dir -> case_45_open_hall_shock_plane(dir; measure),
         )
-        return _run_single_case_main(case, args; default_artifact_dir = DEFAULT_ARTIFACT_DIR)
+        return _run_single_case_main(case, args; default_artifact_dir)
     end
     seed = parse(Int, task)
-    seed in 1:3 || error("unknown plane shock seed")
-    options = _parse_single_artifact_args(args; default_artifact_dir = DEFAULT_ARTIFACT_DIR)
+    seed in _PLANE_SHOCK_SEEDS || error("unknown plane shock seed")
+    options = _parse_single_artifact_args(args; default_artifact_dir)
     dir = mkpath(options.artifact_dir)
-    plan = _open_shock_plan((; _OPEN_SHOCK_SETTINGS.hall), (; hall = seed:seed))
-    results = _open_shock_runs(plan)
-    for (job, result) in zip(plan, results)
-        _plane_write(dir, job, result, revision)
-        saved = _plane_read(dir, job, revision)
-        all(k -> isequal(getproperty(result, k), saved[k]), keys(saved)) ||
-            error("plane shock archive changed $(job.name) seed $seed")
-    end
+    plan = _open_shock_plan(settings, (; hall = seed:seed))
+    record(job, result) = _plane_publish(dir, job, result, revision)
+    _open_shock_runs(plan; record)
     return 0
 end
 

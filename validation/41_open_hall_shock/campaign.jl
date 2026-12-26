@@ -63,10 +63,11 @@ function _open_shock_differences(label, ensemble, reference)
     return rows
 end
 
-function _open_shock_runs(plan)
+function _open_shock_runs(plan; record = nothing)
     results = Vector{Any}(undef, length(plan))
     Threads.@threads :greedy for k in eachindex(plan)
         results[k] = _open_shock_result(plan[k])
+        isnothing(record) || record(plan[k], results[k])
         (; kind, name, seed) = plan[k]
         println("$kind $name seed=$seed ", Base.structdiff(results[k], (; profile = 0)))
         println("  largest memory so far ", Sys.maxrss() ÷ 10^6, " MB")

@@ -7,10 +7,12 @@ if !isdefined(@__MODULE__, :_open_shock_campaign)
     include(joinpath(@__DIR__, "..", "41_open_hall_shock", "campaign.jl"))
 end
 
+const _PLANE_SHOCK_SEEDS = 1:3
+
 case_45_open_hall_shock_plane(
     artifact_dir::AbstractString;
     settings = (; _OPEN_SHOCK_SETTINGS.hall),
-    seeds = (; hall = 1:3),
+    seeds = (; hall = _PLANE_SHOCK_SEEDS),
     measure = _open_shock_runs,
 ) = _open_shock_campaign(
     "45_open_hall_shock_plane",

@@ -156,6 +156,9 @@ end
             end
         end
         @test length(readdir(dir)) == 15
+        case_dir = normpath(@__DIR__, "..", "45_open_hall_shock_plane", "artifacts")
+        @test _plane_output("1") == joinpath(case_dir, "observations")
+        @test _plane_output("assemble") == joinpath(case_dir, "ensemble")
         collected = joinpath(dir, "collected")
         status = withenv(
             "GITHUB_SHA" => "fixture",
@@ -248,9 +251,37 @@ end
         rm(extra)
         mv(path, path * ".saved")
         @test_throws "missing or unexpected" _plane_collect(dir, plan, "fixture")
+        summary = joinpath(collected, "validation_summary.csv")
+        previous = read(summary)
+        withenv(
+            "GITHUB_SHA" => "fixture",
+            "HPIC_PLANE_TASK" => "assemble",
+            "HPIC_PLANE_INPUT" => dir,
+        ) do
+            @test_throws "missing or unexpected" _plane_batch(["--artifact-dir", collected])
+        end
+        @test read(summary) == previous
         mv(path * ".saved", path)
         @test isequal(_plane_collect(dir, plan, "fixture"), runs)
+        published = read(path)
+        damaged = observation(job)
+        damaged.profile[1] = -1.0
+        @test_throws "nonpositive plane shock density" _plane_publish(dir, job, damaged, "fixture")
+        @test read(path) == published
         original = TOML.parsefile(path)
+        cold = deepcopy(original)
+        for column in ("Pxx", "Pyy", "Pzz", "pe")
+            index = findfirst(==(column), columns)
+            cold["profile"][index] = 0.0
+            bad = deepcopy(cold)
+            bad["profile"][index] = -eps()
+            open(io -> TOML.print(io, bad), path, "w")
+            @test_throws "negative plane shock pressure $column" _plane_read(dir, job, "fixture")
+        end
+        shear = findfirst(==("Pxy"), columns)
+        cold["profile"][shear] = -0.5
+        open(io -> TOML.print(io, cold), path, "w")
+        @test _plane_read(dir, job, "fixture").profile[shear] == -0.5
         for (message, damage!) in (
             ("input mismatch", d -> (d["input"]["julia"] = "different")),
             ("input mismatch", d -> (d["input"]["seed"] += 1)),
@@ -263,6 +294,8 @@ end
             ("incomplete", d -> (d["created_energy"] = 0)),
             ("incomplete", d -> (d["jumps"] = fill(false, length(d["jumps"])))),
             ("incomplete", d -> pop!(d["profile"])),
+            ("nonpositive plane shock density", d -> (d["profile"][1] = 0.0)),
+            ("nonpositive plane shock density", d -> (d["profile"][1] = -1.0)),
             ("incomplete", d -> push!(d["jumps"], 0.0)),
             ("nonfinite", d -> (d["profile"][1] = Inf)),
             ("nonfinite", d -> (d["created_energy"] = NaN)),
@@ -288,16 +321,13 @@ end
     )
         mktempdir() do dir
             checks = if id == "45_open_hall_shock_plane"
-                # Save and collect the real five runs in different orders.
+                # Save each real run as it completes and collect in plan order.
                 function record(plan)
-                    results = _open_shock_runs(plan)
-                    for k in reverse(eachindex(plan))
-                        _plane_write(dir, plan[k], results[k], "test")
-                    end
-                    return results
+                    save(job, result) = _plane_publish(dir, job, result, "test")
+                    return _open_shock_runs(plan; record = save)
                 end
                 direct = runner(dir; settings, seeds, measure = record)
-                replay(plan) = [_plane_read(dir, job, "test") for job in plan]
+                replay(plan) = _plane_collect(dir, plan, "test")
                 collected = joinpath(dir, "collected")
                 runner(collected; settings, seeds, measure = replay)
                 for suffix in ("", "_profiles", "_scalars")
