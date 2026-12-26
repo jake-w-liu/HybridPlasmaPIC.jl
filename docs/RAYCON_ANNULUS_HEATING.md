@@ -56,6 +56,17 @@ that profile and deposits thermal energy in the selected electron channel.
 The midpoint approximation depends on ray resolution, especially near the
 radial walls.
 
+The [radial moment test](../test/raycon/annulus_heating.jl) separates
+ray sampling from mesh interpolation. A prescribed straight ray spans the
+outboard midplane of an elongated annulus. Let `x` run from 0 to 1 across
+the radial width. For uniform electron absorption, the volume-weighted
+mean of `x²` is `1/3 + 1/(6 M²)` on `M` equal radial cells. Aligned ray
+segments integrate the linear interpolant exactly. For ion absorption
+proportional to `x`, the mean of `x` is `2/3 − 1/(6 N²)` with `N` equal
+ray segments. CIC preserves this linear moment. These two errors test
+the map with prescribed histories. They do not measure the accuracy of
+the damping model or the response of a coupled plasma.
+
 ## Evolution, work and restart
 
 At every annular RK stage the pressure equation gains

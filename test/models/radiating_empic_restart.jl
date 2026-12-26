@@ -214,8 +214,9 @@ end
     # endpoints equally so the most recent transfer replays unchanged.
     capacity = Q(2)^-20
     kick(p) = (p[1] + 1, p[2], p[3])
-    impulse = put(kick, :receiver_history, :before, :absorbed, :momentum) ∘
-              put(kick, :receiver_history, :after, :absorbed, :momentum)
+    impulse =
+        put(kick, :receiver_history, :before, :absorbed, :momentum) ∘
+        put(kick, :receiver_history, :after, :absorbed, :momentum)
     check_restart(
         () -> received(; capacity),
         (run...) -> advance(run, 1 / 16, 1 / 16);

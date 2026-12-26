@@ -114,9 +114,8 @@ function _validate_empic_receiver(st, history, ledger, step, full, fast, phase)
     # saturated the receiver we know its exact share of the incident impulse.
     if collected.energy == demand || step == 2
         share = collected.energy == demand ? config.fraction : collected.energy / incident.energy
-        collected.momentum == map(p -> share * p, incident.momentum) || throw(
-            ArgumentError("radiation receiver momentum differs from the incident share"),
-        )
+        collected.momentum == map(p -> share * p, incident.momentum) ||
+            throw(ArgumentError("radiation receiver momentum differs from the incident share"))
     end
     history.after == _empic_receiver_advance(config, before, ledger.last, elapsed) ||
         throw(ArgumentError("radiation receiver latest cooling and absorption do not replay"))

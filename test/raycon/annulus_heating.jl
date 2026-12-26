@@ -87,6 +87,51 @@ end
     @test maximum(v -> abs(sum(p.weight .* v)), p.v) <= 1e-12
 end
 
+@testset "Ray and mesh errors in the radial heat moments, $T" for T in (Float32, Float64)
+    # Along the outer midplane the normalized radius x = 4r - 1 runs from
+    # zero to one. Half the launch goes to each species. The electron power
+    # per unit x is constant and the ion power is proportional to x.
+    # Hold one resolution fixed while doubling the other.
+    for (cells, segments) in ((4, 32), (8, 32), (16, 32), (8, 8), (8, 16))
+        mesh = ToroidalAnnulusGrid(
+            (cells + 1, 5, 3);
+            R0 = 2,
+            r_inner = 1 / 4,
+            r_outer = 1 / 2,
+            elongation = 3 / 2,
+            T,
+        )
+        sigma = collect(0:segments) ./ segments
+        places = [(2.25 + t / 4, 0.0) for t in sigma]
+        dep = [sigma'; (sigma .^ 2)'; zeros(1, length(sigma))] ./ 2
+        rays = trace(path(places, dep; sigma))
+        source = electrons(mesh, rays; electron_power = 1)
+        ionsource = ions(mesh, rays; ion_power = 1)
+        @test source.annulus_power == 1 && ionsource.annulus_power == 1 // 2
+        @test all(iszero, source.density[:, 2:end])
+        @test all(iszero, ionsource.node_power[:, 2:end])
+
+        # Integrate the density independently. At the midplane the Jacobian
+        # is (2pi)^2 kappa r R. Wall nodes have half the radial width.
+        x = Q.(0:cells) ./ cells
+        electron = map(x) do t
+            r = (1 + t) / 4
+            J = Q(T(2pi))^2 * (3 // 2) * r * (2 + r)
+            width = Q(1) / (4cells) / (t in (0, 1) ? 2 : 1)
+            3 * J * width * Q(T(1 / 5)) * Q(T(1 / 3))
+        end
+        electron .*= source.density[:, 1]
+        ion = 2 * 3 .* ionsource.node_power[:, 1]
+        @test sum(electron) == sum(ion) == 1
+        # Midpoint quadrature integrates the piecewise linear interpolant
+        # of x² exactly on aligned subintervals. Its integral is the
+        # trapezoidal rule for x². For ions CIC integrates x exactly and
+        # midpoint placement instead gives the midpoint rule for 2x².
+        @test sum(x .^ 2 .* electron) == 1 // 3 + 1 // (6cells^2)
+        @test sum(x .* ion) == 2 // 3 - 1 // (6segments^2)
+    end
+end
+
 @testset "Refused traces and options" begin
     absent = trace(path(PLACES, zero(TAKEN)))
     along(dep; places = PLACES, options...) = trace(path(places, dep; options...))
