@@ -71,8 +71,7 @@ end
     for (name, original) in pairs(_COUPLED_CASES)
         original.shape isa NGP && continue
         alternate = only(_coupled_names("icn_$name"))
-        @test _COUPLED_PROFILES[alternate] ==
-              (; original..., pair = :projected_euler_heun_icn_v1)
+        @test _COUPLED_PROFILES[alternate] == (; original..., pair = :projected_euler_heun_icn_v1)
     end
     st, species = _coupled_model(_COUPLED_CASES.plane_tsc, 1 / 16)
     field = st.E[3]

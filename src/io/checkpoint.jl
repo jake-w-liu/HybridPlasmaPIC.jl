@@ -316,12 +316,14 @@ function _validate_checkpoint_field_state(
     _validate_checkpoint_gyrotropic_state(s, st, s.model.closure)
     # The directional closures check both fields when validating their
     # pressure or transport policy. Other closures still carry B and E.
-    if !(s.model.closure isa Union{
-        FieldAlignedConductingElectrons,
-        _FluxLimitedTransportClosure,
-        _FaceFluxTransportClosure,
-        EvolvingCGLElectrons,
-    })
+    if !(
+        s.model.closure isa Union{
+            FieldAlignedConductingElectrons,
+            _FluxLimitedTransportClosure,
+            _FaceFluxTransportClosure,
+            EvolvingCGLElectrons,
+        }
+    )
         _validate_checkpoint_finite((s.B..., s.E...), "hybrid checkpoint field")
     end
     return nothing

@@ -286,11 +286,8 @@ function _flux_law_rows(artifact_dir, id)
     samples = Dict(p.name => h.rows for (p, h) in zip(profiles, histories))
     reference, rows = first(totals), Tuple[]
     for (p, row) in zip(profiles, totals)
-        for (label, defect) in (
-            ("flux_law", row.law_error),
-            ("faraday", row.faraday_error),
-            ("ohm", row.ohm_error),
-        )
+        for (label, defect) in
+            (("flux_law", row.law_error), ("faraday", row.faraday_error), ("ohm", row.ohm_error))
             error = defect / row.largest_change
             push!(rows, ("$(row.name)_$label", defect, 0.0, "relative", error, limits.law))
         end

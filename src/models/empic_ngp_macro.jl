@@ -89,8 +89,7 @@ end
 function _empic1d_ngp_recommend(smooth, jump, horizon, control)
     hint = _ec_recommend(smooth.dt, smooth.norm, control)
     if _ec_recover_horizon(control) && jump !== nothing && horizon > hint
-        smooth.norm * _exact_rational(horizon)^2 <= _exact_rational(smooth.dt)^2 &&
-            return horizon
+        smooth.norm * _exact_rational(horizon)^2 <= _exact_rational(smooth.dt)^2 && return horizon
     end
     return hint
 end

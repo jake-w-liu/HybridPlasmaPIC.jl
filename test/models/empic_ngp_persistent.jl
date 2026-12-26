@@ -179,8 +179,7 @@ last_step(st) = electromagnetic_diagnostics(st).last_ngp_macro
     # Quadratic extrapolation hits one exactly at 1/64. Even a smaller
     # than grid-precision excess must keep the ordinary doubling rule.
     limit = Q(1 // 64)
-    proposal(norm, jump) =
-        H._empic1d_ngp_recommend((; dt = 1 / 16, norm), jump, 1 / 2, recovery)
+    proposal(norm, jump) = H._empic1d_ngp_recommend((; dt = 1 / 16, norm), jump, 1 / 2, recovery)
     jump = first(recovered.accepted).jump
     @test proposal(limit, jump) == 1 / 2
     @test proposal(limit + Q(eps()^2), jump) == 1 / 8

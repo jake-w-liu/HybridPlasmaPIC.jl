@@ -96,18 +96,13 @@ const SCHEMAS = (
         SAMPLED,
     ),
     (5, "", () -> pair(; error_control = FIXED_RECOVERY), st -> step!(st, 1 / 2), []),
-    (
-        6,
-        "_nominal",
-        () -> init!(calendar(; error_control = RECOVERY)),
-        st -> step!(st, 1 / 2),
-        [],
-    ),
+    (6, "_nominal", () -> init!(calendar(; error_control = RECOVERY)), st -> step!(st, 1 / 2), []),
     (7, "_retimed", () -> init!(calendar(; error_control = RECOVERY)), retime!, RETIMED),
     (
         8,
         "_sampled_nominal",
-        () -> init!(calendar(; adaptive_nominal_quantum = 1 / 2, error_control = FIXED_RECOVERY)),
+        () ->
+            init!(calendar(; adaptive_nominal_quantum = 1 / 2, error_control = FIXED_RECOVERY)),
         st -> step!(st, 1 / 2),
         SAMPLED,
     ),

@@ -191,8 +191,9 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     )
     s.schema_version === _ec_checkpoint_version(control) &&
         _ec_same_control_policy(control, phase.admission_control) &&
-        _ec_same_control_policy(control, schedule.control) ||
-        throw(ArgumentError("coupled saved pair, spectral range or population tolerance policy differs"))
+        _ec_same_control_policy(control, schedule.control) || throw(
+        ArgumentError("coupled saved pair, spectral range or population tolerance policy differs"),
+    )
     s.spectral_signature isa String && s.spectral_signature == _ec_spectral_signature(g) ||
         throw(ArgumentError("coupled saved spectral operator signature differs"))
     populations = _validate_empic_collection_checkpoint_envelope(s, st, g, s.schema_version)

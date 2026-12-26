@@ -443,10 +443,11 @@ end
             "cl_live must be a Bool" => with(; cl_live = 1),
             "requires positive cl_h" => with(; cl_h = 0.0),
             "substep exceeds half the last interval" => with(; cl_live = true, cl_h = 1 / 8),
-            "checkpoint CAM-CL field must be finite" => state -> begin
-                state.Blag[1][1] = Inf
-                merge(state, (cl_live = true,))
-            end,
+            "checkpoint CAM-CL field must be finite" =>
+                state -> begin
+                    state.Blag[1][1] = Inf
+                    merge(state, (cl_live = true,))
+                end,
         ],
     )
         push!(

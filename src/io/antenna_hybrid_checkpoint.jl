@@ -67,8 +67,7 @@ function _antenna_checkpoint_policy(
         return timed ? (offset + 4, :post_transport_field_envelope_work) :
                (offset + 3, :post_transport_field_magnetic_work)
     end
-    return timed ? (offset + 2, :post_field_envelope_work) :
-           (offset + 1, :post_field_magnetic_work)
+    return timed ? (offset + 2, :post_field_envelope_work) : (offset + 1, :post_field_magnetic_work)
 end
 
 function _checkpoint_state(

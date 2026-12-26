@@ -725,8 +725,17 @@ _mixed_pencil_stage_fields(work) =
 
 # Electric field alone, for particle kicks and stored output.
 function _mixed_pencil_hall_electric!(B, n, ui, physics, op, work; pressure)
-    floor =
-        _mixed_pencil_hall_preflight((), B, n, ui, physics, op, work, pressure; electric_only = true)
+    floor = _mixed_pencil_hall_preflight(
+        (),
+        B,
+        n,
+        ui,
+        physics,
+        op,
+        work,
+        pressure;
+        electric_only = true,
+    )
     _, _, failure = _mixed_pencil_ohm!(nothing, B, n, ui, physics, op, work, pressure, floor)
     _mixed_pencil_settle(failure, op, _MIXED_PENCIL_STAGE, "Ohm field assembly")
     return _mixed_pencil_stage_fields(work)

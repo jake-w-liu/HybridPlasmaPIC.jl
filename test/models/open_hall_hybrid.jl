@@ -590,8 +590,7 @@ wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
             "report counters exceed" => damage(_ -> 9, :last_report, :births),
             "uniform requests disagree" => damage(one, :last_report, :uniform_requests),
             # A grid magnitude and both tolerances are binary fractions.
-            "invalid field-controller metrics" =>
-                damage(x -> x + 1 // 3, :last_report, :tolerance),
+            "invalid field-controller metrics" => damage(x -> x + 1 // 3, :last_report, :tolerance),
             calls(s -> 8s - 1)...,
             calls(s -> 12 * (2s - 1) + 1)...,
             "endpoints are reversed" => damage(x -> (x[2] + 1, x[1]), :last_report, :energy_after),

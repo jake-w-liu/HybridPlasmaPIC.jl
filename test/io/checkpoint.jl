@@ -87,7 +87,8 @@ without(names...) = record -> Base.structdiff(record, NamedTuple{names}(names))
         "hybrid checkpoint particle data must be finite" => x(a -> fill(Inf, size(a))),
         "hybrid checkpoint particle data must be finite" =>
             change(v -> (v[1], v[2], fill(NaN, size(v[3]))), :v),
-        "hybrid checkpoint particle data must be finite" => change(w -> fill(-Inf, size(w)), :weight),
+        "hybrid checkpoint particle data must be finite" =>
+            change(w -> fill(-Inf, size(w)), :weight),
         "hybrid checkpoint field must be finite" => B(a -> fill(NaN, size(a))),
         "hybrid checkpoint field must be finite" =>
             change(e -> (e[1], fill(Inf, size(e[2])), e[3]), :E),

@@ -196,9 +196,7 @@ function _pencil_check_antenna_history(source::_PencilHybridAntenna, h, time, st
     T = eltype(source.curl[1])
     config = get(source.configuration, :reservoir, nothing)
     phase = config === nothing ? _PencilAntennaPhase{T} : _PencilReservoirAntennaPhase{T}
-    h isa phase &&
-        denominator(h.integral) > 0 &&
-        all(v -> denominator(v) > 0, values(h.work)) ||
+    h isa phase && denominator(h.integral) > 0 && all(v -> denominator(v) > 0, values(h.work)) ||
         throw(ArgumentError("invalid distributed hybrid antenna source history"))
     if step == 0
         isequal(h, _pencil_empty_antenna_phase(T, config)) ||
@@ -391,8 +389,7 @@ function _pencil_antenna_reservoir_map!(
 ) where {T}
     comm = model.g.fft.comm
     before, curl = operands.before, operands.curl
-    magnetic, overlap, norm_squared =
-        _pencil_antenna_measures(model, before, curl, factor, context)
+    magnetic, overlap, norm_squared = _pencil_antenna_measures(model, before, curl, factor, context)
     impulse, polarity_after, ideal_work =
         HybridPlasmaPIC._mpi_collective_stage(comm, context, "antenna midpoint") do
             if iszero(factor)
