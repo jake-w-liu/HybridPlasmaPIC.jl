@@ -48,9 +48,9 @@ function cartesian_case(
     L = ntuple(d -> T(n[d] * (1 + d / 8)), D)
     counts = iszero(η) || mixture ? (2prod(n), prod(n) + 1, 0) : (2prod(n),)
     hosts = [population(n, L, k, count) for (k, count) in enumerate(counts)]
-    if mixture && shape isa NGP
+    if (mixture || closure isa EvolvingElectrons) && shape isa NGP
         # Cover every grid node with the first row of markers. The second
-        # row still crosses nearest-node boundaries during the drift.
+        # row keeps the original fractional offsets.
         for (i, I) in enumerate(CartesianIndices(n)), d = 1:D
             hosts[1].x[d][i] = T(I[d] - 1) * (L[d] / n[d])
         end
@@ -70,6 +70,10 @@ function cartesian_case(
     end
     dt = T(1 / 128)
     drag = mixture ? (; species_drag = :charge_weighted) : (;)
+    live = closure isa EvolvingElectrons
+    pe =
+        [T(1 / 4 + sum(sinpi(2 * (I[d] - 1) / n[d]) for d = 1:D) / 64) for I in CartesianIndices(n)]
+    pressure_input = live ? (; pe = resident(pe)) : (;)
     make(rows) = cuda_hybrid_stepper(
         n,
         L,
@@ -80,9 +84,11 @@ function cartesian_case(
         NB,
         B = map(resident, B),
         drag...,
+        pressure_input...,
     )
     st = init!(make(hosts))
     foreach(copyto!, serial.fields.B, B)
+    live && copyto!(serial.fields.pe, pe)
     init!(serial, hosts)
     atol = T === Float32 ? T(64) * eps(T) : 2e-10
     close(a, b) = maximum(abs, a .- b; init = zero(T)) <= atol
@@ -110,7 +116,7 @@ function cartesian_case(
     end
     report = cuda_hybrid_host_diagnostics(st)
     f = serial.fields
-    expected = energy_budget(hosts, f.B, f.n, model.closure, g)
+    expected = energy_budget(hosts, f.B, f.n, model.closure, g; pe = live ? f.pe : nothing)
     @test collect(values(report.energy)) ≈ collect(values(expected)) atol = atol rtol = atol
     @test report.divergence_max <= atol
     saved = cuda_hybrid_host_snapshot(st)
@@ -124,6 +130,15 @@ function cartesian_case(
             expected = T(BigFloat(closure.pe0) * (BigFloat(density) / closure.n0)^2)
             @test abs(p - expected) <= 3eps(expected)
         end
+    elseif live
+        @test saved.schema === 7
+        @test saved.configuration.adiabatic.gamma === closure.γ
+        @test minimum(saved.fields.pe) > 0 && saved.fields.pe != pe
+        exact =
+            sum(Rational{BigInt}, saved.fields.pe) * prod(Rational{BigInt}, g.dx) /
+            (Rational{BigInt}(closure.γ) - 1)
+        @test report.represented_electron_internal_exact == exact
+        @test report.represented_electron_internal === T(exact)
     else
         @test saved.schema === (mixture ? 5 : dissipative ? 3 : 1)
     end
@@ -160,6 +175,23 @@ function cartesian_case(
             serialize(raw, bad)
             @test_throws ArgumentError load_checkpoint!(st, raw)
             @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        end
+        if live
+            for key in (:endpoint, :pressure, :B, :n, :ui, :alias)
+                bad = deepcopy(saved)
+                r = bad.opening
+                if key == :alias
+                    bad = (; bad..., opening = (; r..., pe = bad.fields.pe))
+                else
+                    a =
+                        key == :endpoint ? bad.fields.pe :
+                        key == :pressure ? r.pe : key == :B ? r.B[2] : key == :n ? r.n : r.ui[1]
+                    a[1] += T(1 / 8)
+                end
+                serialize(raw, bad)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(saved, cuda_hybrid_host_snapshot(st))
+            end
         end
         if dissipative
             @test report.ohm_dissipation.eta == η
@@ -572,4 +604,142 @@ end
         1,
     )
     @test Array(status) == [6, 1, 1]
+end
+
+@testset "Evolving scalar pressure $n $T $shape" for (n, T, shape) in (
+    ((8,), Float32, CIC()),
+    ((9,), Float64, TSC()),
+    ((6, 5), Float64, PCS()),
+    ((5, 4), Float32, TSC()),
+    ((5, 4, 3), Float64, NGP()),
+    ((4, 3, 2), Float32, CIC()),
+)
+    cartesian_case(n, T, shape; NB = 2, closure = EvolvingElectrons(T(5 / 3)))
+end
+
+@testset "Adiabatic pressure rollback and cold limit $T" for T in (Float32, Float64)
+    n = (8, 4)
+    rows = ParticleSet{2,T}(prod(n); q = 1, m = 1)
+    fill!(rows.weight, one(T))
+    for (i, I) in enumerate(CartesianIndices(n))
+        rows.x[1][i] = I[1] - 1
+        rows.x[2][i] = I[2] - 1
+        rows.v[1][i] = T(sinpi((I[1] - 1) / 4))
+    end
+    p = resident(ones(T, n))
+    model = HybridModel(EvolvingElectrons(T(8)))
+    make(; kwargs...) = cuda_hybrid_stepper(
+        n,
+        T.(n),
+        model,
+        resident(rows);
+        dt = T(3 / 4),
+        shape = NGP(),
+        kwargs...,
+    )
+    @test_throws ArgumentError make(pe = ones(T, n))
+    @test_throws ArgumentError make(pe = resident(fill(-one(T), n)))
+    @test_throws ArgumentError make(pe = p, B = (p, resident(zeros(T, n)), resident(zeros(T, n))))
+    @test_throws ArgumentError make(pe = p, heat_operator = :spectral)
+    cold = init!(make())
+    @test all(iszero, cuda_hybrid_host_snapshot(step!(cold; dt = T(1 / 64))).fields.pe)
+    st = init!(make(pe = p))
+    start = cuda_hybrid_host_snapshot(st)
+    @test start.fields.pe == ones(T, n)
+    # The midpoint markers remain in their original NGP cells.
+    # div u = π/4 at x=0 sends the first pressure trial below zero.
+    @test_throws "pressure trial" step!(st)
+    @test isequal(start, cuda_hybrid_host_snapshot(st))
+    @test step!(st; dt = T(1 / 64)) === st
+    @test minimum(cuda_hybrid_host_snapshot(st).fields.pe) > 0
+end
+
+# A controlled magnetic subcycle. With uniform n and constant u, B=0
+# remains zero since curl grad p vanishes. At fixed ion moments a wave of
+# electron pressure translates by u*h. Exercise the non-axial derivatives.
+@testset "Adiabatic pressure translation $n $T" for (n, T) in
+                                                    (((4, 8), Float32), ((4, 4, 8), Float64))
+    D = length(n)
+    grid = CartesianIndices(n)
+    ion = ParticleSet{D,T}(prod(n); q = 1, m = 1)
+    fill!(ion.weight, one(T))
+    for (j, I) in enumerate(grid), d = 1:D
+        ion.x[d][j] = I[d] - 1
+    end
+    fill!(ion.v[D], one(T))
+    wave(h) = [T(1 + sinpi((I[D] - 1 - h) / 4) / 4) for I in grid]
+    cudaext = Base.get_extension(HybridPlasmaPIC, :HybridPlasmaPICCUDAExt)
+    function error_at(NB)
+        model = HybridModel(EvolvingElectrons(T(5 / 3)))
+        st = init!(
+            cuda_hybrid_stepper(
+                n,
+                T.(n),
+                model,
+                resident(ion);
+                dt = one(T),
+                NB,
+                shape = NGP(),
+                pe = resident(wave(0)),
+            ),
+        )
+        final = cudaext._ch_scope(st) do
+            f = st.candidate
+            cudaext._cx_evolve_pressure!(st, f.B, f.pe, st.fields.opening, one(T))
+            @test all(a -> maximum(abs, Array(a)) <= 32eps(T), f.B)
+            return Array(f.pe)
+        end
+        @test abs(sum(Float64, final) - prod(n)) <= 8prod(n) * eps(T)
+        return maximum(abs, final - wave(1))
+    end
+    errors = map(error_at, (1, 2, 4))
+    @test errors[3] < 4e-6
+    @test all(k -> 3.7 < log2(errors[k] / errors[k+1]) < 4.3, 1:2)
+    @test maximum(abs, wave(-1) - wave(1)) > 0.3
+    @test maximum(abs, wave(0) - wave(1)) > 0.15
+end
+
+@testset "A lost Fourier slope cannot freeze advection $T" for (T, domain, amplitude) in (
+    (Float32, 48, -115),
+    (Float64, 100, -1000),
+)
+    L = ldexp(one(T), domain)
+    p0 = ldexp(one(T), amplitude)
+    p = T[4, 5, 4, 3] .* p0
+    dx = L / 4
+    ion = ParticleSet{1,T}(4)
+    ion.x[1] .= T.(0:3) .* dx
+    fill!(ion.weight, dx)
+    fill!(ion.v[1], dx)
+    model = HybridModel(EvolvingElectrons(T(5 / 3)))
+    h = T(1 / 8)
+    g = FourierGrid((4,), (L,))
+    # The mode underflows in the derivative, while velocity times the
+    # derivative is a normal pressure rate of magnitude π*p0/2.
+    @test iszero(2p0 * g.kvec[1][2])
+    reference = HybridStepper(g, model, NGP(), 4)
+    copyto!(reference.fields.pe, p)
+    particles = deepcopy(ion)
+    init!(reference, particles)
+    step!(reference, particles, h; NB = 1)
+    @test reference.fields.pe[1] / p0 ≈ T(4 - π / 16 + (π / 16)^3 / 6) rtol = 8eps(T)
+    st = cuda_hybrid_stepper(
+        (4,),
+        (L,),
+        model,
+        resident(ion);
+        dt = h,
+        shape = NGP(),
+        pe = resident(p),
+    )
+    @test_throws "Cartesian derivative rejected category 8" init!(st)
+    @test !st.initialized
+    if T === Float64
+        # The specialized isothermal gradient uses the same safeguard.
+        ion.weight .= dx .* T[4, 5, 4, 3]
+        fill!(ion.v[1], zero(T))
+        ideal = HybridModel(IsothermalElectrons(p0))
+        fixed = cuda_hybrid_stepper((4,), (L,), ideal, resident(ion); dt = h, shape = CIC())
+        @test_throws "Fourier gradient rejected category 8" init!(fixed)
+    end
 end

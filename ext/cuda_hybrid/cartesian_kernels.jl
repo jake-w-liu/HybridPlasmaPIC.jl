@@ -175,9 +175,9 @@ end
 
 # Keep each transformed component until all the curls using it have been
 # formed. An inactive dimension contributes zero, as does an even Nyquist.
-@inline function _cx_derivative(ik, I, d, value)
+@inline function _cx_derivative(status, i, ik, I, d, value)
     d > length(ik) && return zero(value)
-    @inbounds return _CH.SpectralOperators._ik_store_value(value, ik[d][I[d]])
+    @inbounds return _ch_derivative(status, value, ik[d][I[d]], i, d)
 end
 
 function _cx_mode!(status, out, inputs, ik, component, count)
@@ -186,12 +186,13 @@ function _cx_mode!(status, out, inputs, ik, component, count)
         @inbounds begin
             I = CartesianIndices(size(out))[i]
             if length(inputs) == 1
-                value = _cx_derivative(ik, I, component, inputs[1][i])
+                value = _cx_derivative(status, i, ik, I, component, inputs[1][i])
             else
                 a = component == 3 ? 1 : component + 1
                 b = a == 3 ? 1 : a + 1
                 value =
-                    _cx_derivative(ik, I, a, inputs[b][i]) - _cx_derivative(ik, I, b, inputs[a][i])
+                    _cx_derivative(status, i, ik, I, a, inputs[b][i]) -
+                    _cx_derivative(status, i, ik, I, b, inputs[a][i])
             end
             isfinite(value) || _ch_flag!(status, 8, i, component)
             out[i] = value

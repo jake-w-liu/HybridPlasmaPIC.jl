@@ -47,7 +47,7 @@ function _cht_density_inverse!(status, ninv, density, pressure, nfloor, count)
             _ch_flag!(status, 10, i, 2)
             return nothing
         end
-        inverse = _CH._hybrid_density_inverse(n, Float64, _CUDARNOps())
+        inverse = _CH._hybrid_density_inverse(n, typeof(n), _CUDARNOps())
         _ch_supported(inverse) && inverse > 0 || _ch_flag!(status, 10, i, 3)
         @inbounds ninv[i] = inverse
     end
@@ -165,8 +165,7 @@ function _cht_symbol!(status, out, input, ik, nyquist, count)
     if i <= count
         @inbounds begin
             k = iseven(count) && i == count ÷ 2 + 1 ? nyquist : imag(ik[i])
-            value = input[i] * complex(0.0, k)
-            isfinite(value) || _ch_flag!(status, 10, i, 10)
+            value = _ch_derivative(status, input[i], complex(0.0, k), i, 10)
             out[i] = value
         end
     end

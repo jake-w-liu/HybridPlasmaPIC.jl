@@ -21,8 +21,12 @@ function _cx_replay_charges!(st, species, f)
     return _ch_replay_friction!(st, species, f, st.g.volume, st.configuration.charge_ratios)
 end
 
-function _cx_replay!(st, f)
+function _cx_replay!(st, f, h)
     w = st.work
+    if f.opening !== nothing
+        _cx_replay_pressure!(st, f, h)
+        copyto!(w.pe, f.pe)
+    end
     _cx_pressure!(st, w, f.n)
     _cx_ohm!(st, w, f.B, f.ui, f.friction)
     checks(g) = (g.pe, g.ninv, g.gradp..., g.E..., g.J...)
@@ -49,6 +53,7 @@ end
 function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     c = st.configuration
     keys = _cx_diffusive(c) ? _CH_DISSIPATIVE_SNAPSHOT_KEYS : _CH_SNAPSHOT_KEYS
+    _cx_live(c) && (keys = (_CH_SNAPSHOT_KEYS..., :opening))
     _ch_keys(s, _cx_mixture(c) ? _CH_FRICTION_SNAPSHOT_KEYS : keys)
     s.integrator === :cuda_hybrid_cartesian &&
         s.schema === _cx_schema(c) &&
@@ -107,6 +112,19 @@ function _cx_host_state(s, st::_CartesianHybrid{D,T}) where {D,T}
     minimum(f.n) >= c.nfloor && minimum(f.ninv) > 0 && minimum(f.pe) >= 0 ||
         throw(ArgumentError("invalid CUDA hybrid density or pressure"))
     append!(arrays, fields)
+    if _cx_live(c)
+        r = s.opening
+        _ch_keys(r, (:B, :pe, :n, :ui))
+        r.B isa NTuple{3,Array{T,D}} &&
+            r.ui isa NTuple{3,Array{T,D}} &&
+            r.n isa Array{T,D} &&
+            r.pe isa Array{T,D} || throw(ArgumentError("invalid Cartesian pressure history"))
+        opening = _cx_opening_arrays(r)
+        all(a -> size(a) == c.n, opening) && minimum(r.n) >= c.nfloor && minimum(r.pe) >= 0 ||
+            throw(ArgumentError("invalid opening moments or pressure"))
+        _ch_host_supported(opening)
+        append!(arrays, opening)
+    end
     if _cx_mixture(c)
         r = s.friction
         _ch_keys(r, (:field, :parts, :slips))
@@ -138,7 +156,7 @@ end
 function _ch_snapshot_locked(st::_CartesianHybrid, species)
     return _ch_scope(st) do
         _cx_boundary(st, species)
-        _cx_replay!(st, st.fields)
+        _cx_replay!(st, st.fields, st.last_dt)
         metadata = _cx_metadata(st)
         saved = (
             integrator = :cuda_hybrid_cartesian,
@@ -159,6 +177,11 @@ function _ch_snapshot_locked(st::_CartesianHybrid, species)
             floor_count = 0,
             runtime = _ch_runtime(st),
         )
+        if _cx_live(st.configuration)
+            a = st.fields.opening
+            opening = (B = map(Array, a.B), pe = Array(a.pe), n = Array(a.n), ui = map(Array, a.ui))
+            saved = (; saved..., opening)
+        end
         if _cx_diffusive(st.configuration)
             saved = (; saved..., last_dissipation = st.last_dissipation)
         end
@@ -204,7 +227,10 @@ function _CH._restore_checkpoint_state!(
         end
         _cx_field_values(st, st.candidate)
         _cx_replay_charges!(st, rows, st.candidate)
-        _cx_replay!(st, st.candidate)
+        if _cx_live(st.configuration)
+            foreach(copyto!, _cx_opening_arrays(st.candidate.opening), _cx_opening_arrays(s.opening))
+        end
+        _cx_replay!(st, st.candidate, s.last_dt)
         CUDA.synchronize(st.stream)
         (
             rows,

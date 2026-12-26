@@ -100,7 +100,7 @@ end
 
 function _cx_current_laplacian!(st, J)
     lap = st.work.lap
-    lap === nothing || _cx_spectral!(st, lap, J, Val(true))
+    lap === nothing || _cx_spectral!(st, lap, J, Val(:laplacian))
     return lap
 end
 

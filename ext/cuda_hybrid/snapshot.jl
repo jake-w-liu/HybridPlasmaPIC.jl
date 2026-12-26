@@ -147,7 +147,10 @@ function _CH.cuda_hybrid_host_diagnostics(
     pressure = get(s.configuration, :pressure, nothing)
     thermal = get(s.configuration, :thermal, nothing)
     cgl = get(s.configuration, :cgl, nothing)
-    closure = if cgl !== nothing
+    live = get(s.configuration, :adiabatic, nothing)
+    closure = if live !== nothing
+        _CH.EvolvingElectrons(live.gamma)
+    elseif cgl !== nothing
         _CH.CGLElectrons{Float64}(cgl.perpendicular, cgl.parallel)
     elseif thermal !== nothing
         _CH.FieldAlignedConductingElectrons(
@@ -167,7 +170,7 @@ function _CH.cuda_hybrid_host_diagnostics(
             s.fields.n,
             closure,
             g;
-            pe = thermal === nothing ? nothing : s.fields.pe,
+            pe = thermal === nothing && live === nothing ? nothing : s.fields.pe,
         ),
         momentum = _CH.momentum_budget(populations, s.fields.B, g),
         divergence_l2 = LinearAlgebra.norm(divergence),
@@ -192,8 +195,9 @@ function _CH.cuda_hybrid_host_diagnostics(
     end
     cgl === nothing || return merge(result, _chg_host_diagnostics(s))
     thermal === nothing || return merge(result, _cht_host_energy(s))
-    pressure === nothing && return result
+    pressure === nothing && live === nothing && return result
     represented = prod(_CH._exact_rational, g.dx) * _CH._exact_float_sum(s.fields.pe)
+    live === nothing || (represented /= _CH._exact_rational(live.gamma) - 1)
     return merge(
         result,
         (

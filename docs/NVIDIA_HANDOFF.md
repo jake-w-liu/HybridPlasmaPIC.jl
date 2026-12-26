@@ -76,8 +76,9 @@ Physical Metal qualification still needs Apple hardware.
 
 ## Continuing qualification
 
-The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) admits D1–3 isothermal
-and quadratic electrons with four ion shapes at both precisions.
+Both standalone device runs passed 8,967 checks at `1429063b`.
+The [Cartesian solver](CUDA_CARTESIAN_HYBRID.md) now admits D1–3
+ideal evolving pressure, isothermal and quadratic electrons with four ion shapes at both precisions.
 Resistivity, hyperresistivity and charge-weighted mixtures have
 separate restart schemas. The [paired D1 timings](CUDA_HYBRID_COST.md)
 include the failed historical drift comparisons and a second run

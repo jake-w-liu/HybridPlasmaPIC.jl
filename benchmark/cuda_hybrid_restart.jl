@@ -1,6 +1,8 @@
 # Run twice with the same directory in independent Julia processes.
 # julia --project=<cuda> benchmark/cuda_hybrid_restart.jl write <directory>
 # julia --project=<cuda> benchmark/cuda_hybrid_restart.jl read <directory>
+# Append extended to both invocations to also check the evolving pressure
+# and charge-weighted drag schemas, including their stored histories.
 using HybridPlasmaPIC
 using Serialization: serialize, deserialize
 import CUDA
@@ -8,7 +10,7 @@ CUDA.functional() && CUDA.cuFFT.functional() || error("A physical NVIDIA device 
 CUDA.allowscalar(false)
 
 device(a::Array{T,D}) where {D,T} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(a)
-function solver(n, T, shape; empty = false)
+function solver(n, T, shape, family; empty = false)
     D = length(n)
     L = T.(n)
     p = ParticleSet{D,T}(empty ? 0 : 2prod(n))
@@ -40,26 +42,67 @@ function solver(n, T, shape; empty = false)
         device(zeros(T, n)),
         device([T(cospi(2 * (I[1] - 1) / n[1]) / 32) for I in CartesianIndices(n)]),
     )
+    if family == :adiabatic
+        model = HybridModel(EvolvingElectrons(T(5 / 3)))
+        pe = device([T(1 / 4 + sinpi(2 * (I[D] - 1) / n[D]) / 32) for I in CartesianIndices(n)])
+        return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B, pe, NB = 2)
+    elseif family == :drag
+        v = (p.v[1], p.v[2], -p.v[3])
+        second = ParticleSet{D,T}(
+            map(device, p.x),
+            map(device, v),
+            device(p.weight ./ T(2)),
+            device(p.id .+ UInt64(length(p.id))),
+            device(p.tag .+ UInt32(2)),
+            T(2),
+            T(5),
+        )
+        model = HybridModel(PolytropicElectrons(T(1 / 16), one(T), T(2)); η = 1 / 64, ηH = 1 / 1024)
+        return cuda_hybrid_stepper(
+            n,
+            L,
+            model,
+            [ions, second];
+            shape,
+            dt = T(1 / 128),
+            B,
+            species_drag = :charge_weighted,
+            NB = 2,
+        )
+    end
     model = HybridModel(IsothermalElectrons(T(1 / 16)))
     return cuda_hybrid_stepper(n, L, model, ions; shape, dt = T(1 / 128), B)
 end
 
-function continuation(mode, dir, n, T, shape)
-    raw = joinpath(dir, "d$(length(n)).raw")
+function physical(snapshot)
+    f = snapshot.fields
+    fields = (f.n, f.pe, f.ninv, f.B..., f.E..., f.J..., f.ui..., f.gradp...)
+    if haskey(snapshot, :opening)
+        a = snapshot.opening
+        return (fields..., a.B..., a.pe, a.n, a.ui...)
+    elseif haskey(snapshot, :friction)
+        a = snapshot.friction
+        return (fields..., a.field..., a.parts..., Iterators.flatten(a.slips)...)
+    end
+    return fields
+end
+function continuation(mode, dir, n, T, shape, family = :isothermal)
+    prefix = family == :isothermal ? "" : string(family, "-")
+    raw = joinpath(dir, prefix * "d$(length(n)).raw")
     archive = raw * ".archive"
     if mode == "write"
-        st = step!(init!(solver(n, T, shape)))
+        st = step!(init!(solver(n, T, shape, family)))
         save_checkpoint(raw, st)
         archive_run(archive, st; rng_seed = 0)
         step!(st; dt = T(1 / 256))
         serialize(raw * ".next", cuda_hybrid_host_snapshot(st))
-        println((; mode, n, T, shape, step = st.step))
+        println((; mode, n, T, shape, family, step = st.step))
         return
     end
     expected = deserialize(raw * ".next")
     saved = deserialize(raw)
     for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
-        st = solver(n, T, shape; empty = true)
+        st = solver(n, T, shape, family; empty = true)
         load!(st, path)
         initial = cuda_hybrid_host_snapshot(st)
         # The reader records its own environment.
@@ -68,23 +111,22 @@ function continuation(mode, dir, n, T, shape)
         found = cuda_hybrid_host_snapshot(st)
         @assert (found.time, found.step, found.last_dt, found.velocity_offset) ==
                 (expected.time, expected.step, expected.last_dt, expected.velocity_offset)
-        a, b = only(found.species), only(expected.species)
-        @assert (a.id, a.tag, a.weight) == (b.id, b.tag, b.weight)
-        physical(p, f) =
-            (p.x..., p.v..., f.n, f.pe, f.ninv, f.B..., f.E..., f.J..., f.ui..., f.gradp...)
-        err = maximum(
-            map(
-                (x, y) -> maximum(abs, x - y),
-                physical(a, found.fields),
-                physical(b, expected.fields),
-            ),
-        )
+        @assert isequal(found.configuration, expected.configuration)
+        @assert found.schema === expected.schema
+        @assert length(found.species) == length(expected.species)
+        diff(x, y) = maximum(abs, x - y)
+        err = maximum(map(diff, physical(found), physical(expected)))
+        for (a, b) in zip(found.species, expected.species)
+            @assert (a.id, a.tag, a.weight, a.q, a.m) == (b.id, b.tag, b.weight, b.q, b.m)
+            err = max(err, maximum(map(diff, (a.x..., a.v...), (b.x..., b.v...))))
+        end
         @assert err <= (T === Float64 ? 2e-10 : 64eps(T))
         println((;
             mode,
             n,
             T,
             shape,
+            family,
             reader = string(load!),
             err,
             from = saved.runtime.cuda,
@@ -93,8 +135,10 @@ function continuation(mode, dir, n, T, shape)
     end
 end
 
-length(ARGS) == 2 && first(ARGS) in ("write", "read") || error("expected write|read and directory")
-mode, directory = ARGS
+(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) == "extended")) &&
+    first(ARGS) in ("write", "read") ||
+    error("expected write|read, directory and optional extended")
+mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
     mkpath(directory)
@@ -102,4 +146,8 @@ end
 for (n, T, shape) in
     (((32,), Float64, CIC()), ((8, 7), Float32, PCS()), ((5, 4, 3), Float64, TSC()))
     continuation(mode, directory, n, T, shape)
+    if length(ARGS) == 3
+        continuation(mode, directory, n, T, shape, :adiabatic)
+        continuation(mode, directory, n, T, length(n) == 1 ? PCS() : shape, :drag)
+    end
 end

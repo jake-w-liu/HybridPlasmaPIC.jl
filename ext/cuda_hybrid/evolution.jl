@@ -11,7 +11,7 @@ end
 function _CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model, species; kwargs...)
     throw(
         ArgumentError(
-            "CUDA hybrid requires a Float64 isothermal, quadratic polytropic, field-aligned conducting, or gyrotropic CGL HybridModel and ordinary D1 DeviceMemory particles",
+            "CUDA hybrid requires a supported electron closure and matching DeviceMemory particles",
         ),
     )
 end

@@ -3,7 +3,9 @@
 const _CXReal = Union{Float32,Float64}
 const _CXVector{T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}
 const _CXParticle{D,T} = _CH.ParticleSet{D,T,_CXVector{T},_CXVector{T},_CXVector{T},_CHI,_CHT}
-const _CXModel32 = Union{
+const _CXModel = Union{
+    _CH.HybridModel{_CH.EvolvingElectrons{Float32}},
+    _CH.HybridModel{_CH.EvolvingElectrons{Float64}},
     _CH.HybridModel{_CH.IsothermalElectrons{Float32}},
     _CH.HybridModel{_CH.PolytropicElectrons{Float32}},
 }
@@ -59,6 +61,7 @@ _cx_drag_arrays(w) = (w.field..., w.parts..., Iterators.flatten(w.slips)...)
 _cx_drag_storage(w) = w === nothing ? () : (w.total, _cx_drag_arrays(w)...)
 
 _cx_fields(T, n, config) = (
+    opening = _cx_opening(T, n, config),
     friction = _cx_friction(T, n, config),
     n = _cx_array(T, n),
     ui = _cx_vectors(T, n),
@@ -71,6 +74,7 @@ _cx_fields(T, n, config) = (
 )
 _cx_binding(ps) = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
 _cx_grid_work(w) = (
+    _cx_pressure_arrays(w.adiabatic)...,
     _cx_drag_storage(w.friction)...,
     w.raw...,
     w.frozen_n,
@@ -107,8 +111,15 @@ function _cx_closure(T, closure::_CH.PolytropicElectrons{<:_CXReal})
     return (pressure = (; policy = _CH_QUADRATIC_PRESSURE_POLICY, pe0, n0, gamma = T(2)),)
 end
 
-_cx_closure(T, closure) =
-    throw(ArgumentError("Cartesian CUDA hybrid requires isothermal or quadratic electrons"))
+function _cx_closure(T, closure::_CH.EvolvingElectrons{<:_CXReal})
+    gamma = _cx_normal(T(closure.γ), "adiabatic index")
+    gamma > one(T) || throw(ArgumentError("CUDA adiabatic index must exceed one at grid precision"))
+    return (adiabatic = (; gamma, policy = :ideal_electron_rk4),)
+end
+
+_cx_closure(T, closure) = throw(
+    ArgumentError("Cartesian CUDA hybrid requires isothermal, quadratic or evolving electrons"),
+)
 
 function _cx_law(c)
     haskey(c, :Te) && return c.Te
@@ -116,7 +127,8 @@ function _cx_law(c)
     return _ch_quadratic_law(Float64(p.pe0), Float64(p.n0))
 end
 
-_cx_schema(c) = (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
+_cx_schema(c) =
+    _cx_live(c) ? 7 : (haskey(c, :pressure) ? 2 : 1) + 2 * _cx_diffusive(c) + 2 * _cx_mixture(c)
 
 function _cx_interval(T, dt, NB; allow_zero = false)
     h = T(_ch_duration(dt))
@@ -171,6 +183,8 @@ function _cx_storage(st, species; rebind = false)
     for a in (
         _ch_field_arrays(st.fields)...,
         _ch_field_arrays(st.candidate)...,
+        _cx_opening_arrays(st.fields.opening)...,
+        _cx_opening_arrays(st.candidate.opening)...,
         _cx_drag_storage(st.fields.friction)...,
         _cx_drag_storage(st.candidate.friction)...,
         _cx_grid_work(st.work)...,
@@ -206,12 +220,12 @@ function _cx_storage(st, species; rebind = false)
     return arrays
 end
 
-_CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model::_CXModel32, species::AbstractVector; kwargs...) =
+_CH.cuda_hybrid_stepper(n::Tuple, L::Tuple, model::_CXModel, species::AbstractVector; kwargs...) =
     _cx_stepper(n, L, model, species; kwargs...)
 _CH.cuda_hybrid_stepper(
     n::Tuple,
     L::Tuple,
-    model::Union{_CXModel32,_CHModel},
+    model::Union{_CXModel,_CHModel},
     ps::_CH.ParticleSet;
     kwargs...,
 ) = _CH.cuda_hybrid_stepper(n, L, model, [ps]; kwargs...)
@@ -244,10 +258,15 @@ function _cx_stepper(
         throw(ArgumentError("CUDA hybrid grid exceeds the particle chart index domain"))
     shape isa Union{_CH.NGP,_CH.CIC,_CH.TSC,_CH.PCS} ||
         throw(ArgumentError("unsupported CUDA hybrid particle shape"))
-    iszero(model.de2) && pe === nothing && heat_operator === nothing || throw(
-        ArgumentError("Cartesian CUDA hybrid requires massless electrons without live pressure"),
-    )
+    iszero(model.de2) && heat_operator === nothing ||
+        throw(ArgumentError("Cartesian CUDA hybrid requires massless electrons without heat flux"))
     closure = _cx_closure(T, model.closure)
+    if _cx_live(closure)
+        iszero(model.η) && iszero(model.ηH) ||
+            throw(ArgumentError("EvolvingElectrons requires ideal Ohm"))
+    elseif pe !== nothing
+        throw(ArgumentError("Cartesian CUDA pe requires EvolvingElectrons"))
+    end
     floor = _cx_normal(T(model.nfloor), "density floor")
     1 <= NB <= typemax(Int) || throw(ArgumentError("CUDA hybrid requires a positive NB"))
     h = _cx_interval(T, dt, Int(NB))
@@ -270,6 +289,12 @@ function _cx_stepper(
             throw(ArgumentError("CUDA hybrid requires three matching device magnetic arrays"))
         foreach(a -> _cx_check_array(a, n, ctx, dev), B)
         append!(arrays, B)
+    end
+    if pe !== nothing
+        pe isa CUDA.CuArray{T,D,CUDA.DeviceMemory} ||
+            throw(ArgumentError("CUDA hybrid pe requires matching DeviceMemory pressure"))
+        _cx_check_array(pe, n, ctx, dev)
+        push!(arrays, pe)
     end
     _ch_independent(arrays)
     foreach(x -> _cx_normal(x, "domain length"), L)
@@ -306,8 +331,10 @@ function _cx_stepper(
             fields, candidate = _cx_fields(T, n, config), _cx_fields(T, n, config)
             foreach(a -> fill!(a, zero(T)), _ch_field_arrays(fields))
             B === nothing || foreach(copyto!, fields.B, B)
+            pe === nothing || copyto!(fields.pe, pe)
             motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
             work = (
+                adiabatic = _cx_pressure_work(T, n, config),
                 friction = _cx_friction(T, n, config),
                 raw = ntuple(_ -> _cx_array(Float64, n), 4),
                 frozen_n = _cx_array(T, n),
@@ -370,6 +397,8 @@ function _cx_stepper(
             _cx_storage(st, rows)
             _cx_values(st, rows)
             _cx_magnetic(st, fields.B)
+            _cx_live(config) &&
+                _ch_launch!(st, "initial pressure", _cht_pressure_values!, prod(n), fields.pe)
             st
         end
     end
@@ -423,22 +452,28 @@ function _cx_field_values(st, f)
     length(st.g.n) == 1 && _cx_magnetic(st, f.B)
 end
 
-function _cx_spectral!(st, out, field, ::Val{Laplacian} = Val(false)) where {Laplacian}
+function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Operation}
     fft = st.fourier
     T = eltype(field[1])
     n = length(field[1])
     magnitude = maximum(a -> maximum(abs, a), field)
-    gain = Laplacian ? st.g.diffusion.laplace_gain : st.g.gain
+    gain = Operation === :laplacian ? st.g.diffusion.laplace_gain : st.g.gain
     safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, gain)
     scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
-    inputs = length(field) == 1 ? (fft.inputs[1],) : fft.inputs
+    inputs = ntuple(i -> fft.inputs[i], length(field))
     fill!(st.status, Int64(0))
     for (buf, a) in zip(inputs, field)
         _ch_enqueue!(st, "Fourier input", _ch_fft_copy!, n, buf, a, scale)
         LinearAlgebra.mul!(buf, fft.forward, buf)
     end
     for c in eachindex(out)
-        f, symbols = Laplacian ? (_cx_laplace_modes!, st.g.full) : (_cx_mode!, st.g.ik)
+        f, symbols = if Operation === :laplacian
+            (_cx_laplace_modes!, st.g.full)
+        elseif Operation === :divergence
+            (_cx_divergence_mode!, st.g.ik)
+        else
+            (_cx_mode!, st.g.ik)
+        end
         _ch_enqueue!(st, "Cartesian derivative", f, n, fft.accumulator, inputs, symbols, c)
         LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
         _ch_enqueue!(
@@ -522,6 +557,19 @@ function _cx_moments!(st, n, ui, drag, species, positions, velocities)
 end
 
 function _cx_pressure!(st, f, n)
+    if _cx_live(st.configuration)
+        _ch_launch!(
+            st,
+            "electron pressure",
+            _cht_density_inverse!,
+            length(n),
+            f.ninv,
+            n,
+            f.pe,
+            st.configuration.nfloor,
+        )
+        return _cx_spectral!(st, f.gradp, (f.pe,))
+    end
     _ch_launch!(
         st,
         "pressure",
@@ -666,7 +714,12 @@ function _CH.init!(st::_CartesianHybrid{D,T}, species::AbstractVector = st.speci
             foreach(copyto!, st.candidate.B, st.fields.B)
             rows = st.species
             motion = [_cx_motion(Val(D), T, length(ps.weight)) for ps in rows]
-            _cx_endpoint!(st, st.candidate, rows, map(ps -> ps.x, rows), map(ps -> ps.v, rows))
+            f = st.candidate
+            f.opening === nothing || copyto!(f.pe, st.fields.pe)
+            _cx_endpoint!(st, f, rows, map(ps -> ps.x, rows), map(ps -> ps.v, rows))
+            if f.opening !== nothing
+                foreach(copyto!, _cx_opening_arrays(f.opening), _cx_opening_arrays(f))
+            end
             CUDA.synchronize(st.stream)
             (rows, Tuple[_cx_binding(ps) for ps in rows], motion, zero(T), 0, zero(T))
         end
@@ -697,19 +750,28 @@ function _CH.step!(
             w, f = st.work, st.candidate
             positions = map(m -> m.x, st.motion)
             velocities = map(m -> m.v, st.motion)
+            phase = f.opening
             _cx_moments!(
                 st,
-                w.frozen_n,
-                w.frozen_ui,
+                phase === nothing ? w.frozen_n : phase.n,
+                phase === nothing ? w.frozen_ui : phase.ui,
                 w.friction,
                 rows,
                 map(m -> m.xmid, st.motion),
                 velocities,
             )
-            _cx_pressure!(st, w, w.frozen_n)
-            foreach(copyto!, f.B, st.fields.B)
-            rates = _cx_frozen_rates(st, f.B, h)
-            _ch_advance_B!(st, f.B, h)
+            rates = if phase === nothing
+                _cx_pressure!(st, w, w.frozen_n)
+                foreach(copyto!, f.B, st.fields.B)
+                frozen = _cx_frozen_rates(st, f.B, h)
+                _ch_advance_B!(st, f.B, h)
+                frozen
+            else
+                foreach(copyto!, phase.B, st.fields.B)
+                copyto!(phase.pe, st.fields.pe)
+                _cx_evolve_pressure!(st, f.B, f.pe, phase, h)
+                nothing
+            end
             _cx_endpoint!(st, f, rows, positions, velocities)
             for (s, (ps, m)) in enumerate(zip(rows, st.motion))
                 ion_E = _cx_ion_field!(st, f, s)

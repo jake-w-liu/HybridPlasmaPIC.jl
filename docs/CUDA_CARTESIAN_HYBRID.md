@@ -3,7 +3,7 @@
 ## Model
 
 `cuda_hybrid_stepper` accepts one, two or three periodic axes. The
-isothermal and quadratic paths use three velocity components and Float32 or
+isothermal, quadratic and adiabatic paths use three velocities and Float32 or
 Float64 positions, velocities, weights, fields and cuFFT data. Select
 `NGP()`, `CIC()`, `TSC()` or `PCS()` for both deposit and gather. D1
 Float64 CIC and TSC retain the [specialized solver](CUDA_HYBRID.md),
@@ -35,6 +35,46 @@ keeps the transformed components until all three outputs have been
 formed. In D1, Bx must be constant. In higher dimensions supply a
 solenoidal initial field. The solver does not clean an inconsistent
 initial B. Check it with `cuda_hybrid_host_diagnostics`.
+
+## Evolving adiabatic pressure
+
+For `HybridModel(EvolvingElectrons(T(5/3)))` supply `pe` as a disjoint
+device array of the grid size and precision. Omitting it selects a cold
+initial state. The ideal model requires η = ηH = de² = 0. It has no
+conductive heat flux. Each magnetic RK4 stage uses its own pressure,
+current and electron velocity. Only the midpoint density n and ion
+velocity u remain frozen during the field subcycles.
+
+```text
+uₑ = u − J/n
+∂p/∂t = −uₑ ⋅ grad p − γp div uₑ
+```
+
+Both trial and final pressures must be finite and nonnegative. The
+method rejects an inadmissible pressure before publishing any particle
+or field. In particular it does not clip the pressure. For the admitted
+range of this native calculation, a nonzero Fourier derivative product
+must survive multiplication by its symbol. A null symbol at DC or the
+even Nyquist is still valid. In the tests a long domain and a tiny
+normal pressure would otherwise erase a wave whose advective rate is
+π/2 times the pressure amplitude.
+
+Cartesian schema 7 stores the opening magnetic field and pressure and
+the frozen n and u. A fresh restore repeats the complete RK4 field
+interval and checks the final pressure and magnetic field bit for bit
+on the device. The initial record instead repeats its integer fields
+and moments. This checks the stored field evolution. It cannot recover
+the full particle history that preceded those moments. Internal energy
+uses the represented pressure integral divided by γ − 1.
+
+With a uniform unit density, a unit flow along the last axis and no
+magnetic field, the field subcycle translates a sinusoidal pressure
+wave. For a unit time interval the errors with one, two and four
+substeps were 6.136 × 10⁻⁴, 3.684 × 10⁻⁵ and 2.444 × 10⁻⁶ on a
+4×8 Float32 mesh, and 6.135 × 10⁻⁴, 3.679 × 10⁻⁵ and 2.399 × 10⁻⁶
+on a 4×4×8 Float64 mesh with CUDA.jl 6.4.1. This is a test of
+fourth-order field evolution at prescribed moments. Separate particle
+trajectories at changed intervals compare against `HybridStepper`.
 
 ## Resistive induction and ion recoil
 
@@ -195,6 +235,17 @@ maximum velocity errors on CUDA.jl 6.4.1 were
 | Float64 | 0.00900595 | 0.00230072 | 0.000581101 | 1.969, 1.985 |
 
 This isolates temporal centering.
+
+### Continuation in a different process
+
+Run [the restart driver](../benchmark/cuda_hybrid_restart.jl) in two
+Julia processes. Give it `write DIRECTORY extended` with CUDA.jl 6.4.1
+and `read DIRECTORY extended` with CUDA.jl 6.6.0. The directory must be
+new for the writer. All 18 raw and archive restores across isothermal,
+adiabatic and resistive two-ion runs matched the saved state exactly
+apart from the reader's runtime record. The worst difference after
+halving the interval and advancing once was 4.45 × 10⁻¹⁶. The grids
+were 32 Float64 cells, 8×7 Float32 cells and 5×4×3 Float64 cells.
 
 ## Coupled ion and whistler dispersion
 

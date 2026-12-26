@@ -621,13 +621,28 @@ function _ch_fft_copy!(status, out, field, scale, count)
     return nothing
 end
 
+# Check the symbol before adding signed curl or divergence terms. A
+# legitimate cancellation (including an inactive axis) may produce zero,
+# but losing a nonzero derivative can suppress a normal pressure rate.
+@inline function _ch_derivative(status, hat, ik, i, component)
+    term = _CH.SpectralOperators._ik_store_value(hat, ik)
+    k = imag(ik)
+    if !_ch_supported(real(term)) ||
+       !_ch_supported(imag(term)) ||
+       _CH._deposition_product_lost(imag(hat), k, real(term)) ||
+       _CH._deposition_product_lost(real(hat), k, imag(term))
+        _ch_flag!(status, 8, i, component)
+    end
+    return term
+end
+
 function _ch_fft_mode!(status, out, hat, ik, sign, accumulate, count)
     i = _ch_index()
     if i <= count
         @inbounds begin
-            value =
-                accumulate ? _CH.SpectralOperators._ik_accum_value(out[i], sign, hat[i], ik[i]) :
-                _CH.SpectralOperators._ik_store_value(hat[i], ik[i])
+            input = accumulate ? sign * hat[i] : hat[i]
+            term = _ch_derivative(status, input, ik[i], i, 2)
+            value = accumulate ? out[i] + term : term
             isfinite(value) || _ch_flag!(status, 8, i, 2)
             out[i] = value
         end
