@@ -55,7 +55,16 @@ end
         domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1)
     ]
     @test corrected == numbers .+ 12
+    fixed = [
+        H._ec_checkpoint_version(
+            control(; pair, domain, atol = allowed(; x), spectral_plan = :fixed_radix2_v1),
+        ) for x in (1, (1, 1)), domain in (:cic_tsc_continuous_v1, :pcs_continuous_v1),
+        pair in (:projected_euler_heun_v1, :projected_euler_heun_icn_v1)
+    ]
+    @test fixed == [28 30; 29 31;;; 32 34; 33 35]
 end
+
+include("support/empic_radix_fft.jl")
 
 @testset "The iterated Maxwell pair replays its intermediate field rows" begin
     settings = control(; pair = :projected_euler_heun_icn_v1, h_max = 1 / 8)

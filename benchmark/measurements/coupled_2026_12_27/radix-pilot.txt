@@ -1,0 +1,8 @@
+(mode = "write", julia = v"1.13.5", cpu = "Intel(R) Core(TM) Ultra 7 265K", fftw = v"1.10.0")
+(case = "line-Float32", schema = 28, native = "3c660772548ea423", fixed = "9167c952da5fe90e", calls = 133)
+(case = "generic-Float32", schema = 29, native = "ddee9dae41756377", fixed = "ae20b5117cf589ab", calls = 174)
+(case = "plane-Float32", schema = 30, native = "b417b8e4b69d1a2e", fixed = "4c5b6eec501c684e", calls = 194)
+(case = "box-Float32", schema = 31, native = "e23978f7214f3f57", fixed = "c4c3f5b33532735f", calls = 198)
+(case = "corrected_box-Float32", schema = 32, native = "e23978f7214f3f57", fixed = "c4c3f5b33532735f", calls = 222)
+(case = "corrected_plane-Float32", schema = 33, native = "b417b8e4b69d1a2e", fixed = "4c5b6eec501c684e", calls = 218)
+ERROR: LoadError: Test requires distinct charge deposits

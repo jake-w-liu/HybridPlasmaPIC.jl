@@ -253,6 +253,7 @@ at version 4.
 | Dividing (generic or `EMPIC1D`) | `:empic_collection` / `:empic1d_collection` | 2 | `schedule_policy=1`, `species_stride`, `last_species_dt` |
 | Persistent | same | 3 | `schedule_policy=2`, `phase_policy=:persistent_event`, `event_proposal`, `event_phase` |
 | `error_control` | same | 4–15, or 16–27 with the second Maxwell correction | `schedule_policy=3`, `phase_policy=:full_time_coupled` (see [controller persistence](EMPIC_COUPLED_ERROR_CONTROL.md#receipts-budgets-and-persistence)) |
+| `error_control` with [fixed radix-2 transforms](EMPIC_COUPLED_ERROR_CONTROL.md#fix-the-order-of-fourier-arithmetic) | same | 28–31, or 32–35 with the second Maxwell correction | same full-time policy, with `spectral_plan=:fixed_radix2_v1` and a signature covering the roots |
 
 `EMPIC1D` payloads also require `polarization=:ex_ey_bz`. A dividing
 destination can migrate valid schema 1 for its own collection kind. Each

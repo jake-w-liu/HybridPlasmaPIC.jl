@@ -158,8 +158,10 @@ enable a sampled-state resolution heuristic; it is not coupled error control.
 Explicit `error_control` with a persistent calendar selects the closed full-time
 projected Euler/Heun controller described in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`.
 That policy supports CIC/TSC/PCS knot crossings, evaluates all mobile forces at both
-trial stages and uses schemas 4–15 or 16–27 with the extra Maxwell correction
-under policy 3. NGP rejects at this opt-in boundary. Its
+trial stages and uses policy 3. Schemas 4–27 retain native transforms.
+On power-of-two grids, `spectral_plan=:fixed_radix2_v1` at the end of the
+control proposal selects a private Fourier grid and schemas 28–35.
+NGP rejects at this opt-in boundary. Its
 measured embedded defect supplies no universal true-error or stability theorem.
 
 `background_charge` is a fixed uniform charge density. `:require` uses the same
@@ -229,7 +231,6 @@ function EMPIC(
     background = _require_finite_real("background_charge", background_charge, T)
     rtol = _require_finite_nonnegative_real("charge_rtol", charge_rtol, T)
     cT = _require_finite_positive_real("c", c, T)
-    stage = _new_empic_state(g, 0, background, cT, shape, relativistic, false, one(T), ns, nothing)
     P = eltype(species)
     schedule = _empic_collection_schedule(
         mobile,
@@ -244,6 +245,8 @@ function EMPIC(
         error_control,
         shape,
     )
+    g = _ec_collection_grid(g, schedule)
+    stage = _new_empic_state(g, 0, background, cT, shape, relativistic, false, one(T), ns, nothing)
     work = _EMPICCollectionWork{D,T,P,typeof(stage),typeof(schedule)}(
         neutrality,
         rtol,
@@ -316,7 +319,7 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species, r
     work.stage.g === es.g ||
         throw(ArgumentError("electromagnetic stage must share its owning grid"))
     fft = (es.g.cbuf, es.g.tbuf, es.g.abuf, es.g.sbuf)
-    metadata = (es.g.midx..., es.g.kfull..., es.g.ik..., es.g.kvec...)
+    metadata = (es.g.midx..., es.g.kfull..., es.g.ik..., es.g.kvec..., _ec_plan_arrays(es.g)...)
     for (i, a) in enumerate(fields)
         _require_grid_array(:electromagnetic_field, a, es.g)
         for j = 1:(i-1)
@@ -939,7 +942,7 @@ Alternatively, `species_dt` plus `event_budget` opts into the persistent
 nondividing schedule described by [`EMPIC`](@ref), including its fixed-source
 policy, optional sampled-state adaptation and schema3/policy2 restart.
 Adding the closed `error_control` proposal selects full-time CIC/TSC/PCS projected
-Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–27), as
+Euler/Heun evolution, complete signed work and policy 3 restart (schemas 4–35), as
 specified in `docs/EMPIC_COUPLED_ERROR_CONTROL.md`. This constructor selection
 keeps the planar `Ex/Ey/Bz` polarization and explicitly rejects NGP.
 
@@ -1001,8 +1004,6 @@ function _empic1d_collection(
     background = _require_finite_real("background_charge", background_charge, T)
     rtol = _require_finite_nonnegative_real("charge_rtol", charge_rtol, T)
     cT = _require_finite_positive_real("c", c, T)
-    stage =
-        _new_empic1d_state(g, 0, background, cT, shape, relativistic, false, one(T), ns, nothing)
     P = eltype(species)
     rows =
         default_strides && species_dt === nothing && species_stride === nothing ?
@@ -1020,6 +1021,9 @@ function _empic1d_collection(
         error_control,
         shape,
     )
+    g = _ec_collection_grid(g, schedule)
+    stage =
+        _new_empic1d_state(g, 0, background, cT, shape, relativistic, false, one(T), ns, nothing)
     work = _EMPICCollectionWork{1,T,P,typeof(stage),typeof(schedule)}(
         neutrality,
         rtol,

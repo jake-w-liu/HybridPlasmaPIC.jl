@@ -1,0 +1,75 @@
+[testset] depth=2 seconds=1.6 compile=1.6 name=Persistent collision kicks round the signed interval only at output
+[testset] depth=2 seconds=5.9 compile=5.9 name=Every step follows the documented stages, carried
+[testset] depth=2 seconds=5.5 compile=5.5 name=Every step follows the documented stages, subcycled
+[testset] depth=2 seconds=1.9 compile=1.9 name=Every step follows the documented stages, integer
+[testset] depth=2 seconds=3.3 compile=3.2 name=Every step follows the documented stages, events
+[testset] depth=2 seconds=12.0 compile=11.6 name=Every step follows the documented stages, coupled
+[testset] depth=2 seconds=3.3 compile=3.1 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=5.0 compile=3.7 name=Without collisions the electromagnetic model remains, two_sided
+[testset] depth=2 seconds=10.1 compile=3.5 name=Restart
+[testset] depth=2 seconds=13.1 compile=12.3 name=Full-time Coulomb replays the recorded weight policy
+[testset] depth=2 seconds=1.0 compile=1.0 name=Refused models
+[testset] depth=2 seconds=1.1 compile=0.1 name=Refused steps
+[testset] depth=1 seconds=68.1 compile=56.0 name=integrators/collisional_empic.jl
+[testset] depth=2 seconds=2.9 compile=2.9 name=Rounding onto the quarter-period travel limit, Float32
+[testset] depth=2 seconds=2.7 compile=2.7 name=Rounding onto the quarter-period travel limit, Float64
+[testset] depth=2 seconds=3.7 compile=3.7 name=One interval of the coupled pair (EMPIC1D, Float64, ((4,), (2.0,)), CIC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=5.8 compile=5.7 name=One interval of the coupled pair (EMPIC, Float64, ((4, 3), (2.0, 0.75)), TSC(), false, (atol = (x = (0.5, 0.25, 1, 1), v = (0.25, 0.5, 1, 1), E = 0.5, B = 0.5, clock = 1.0e-13), rtol = (x = (0.125, 0.25, 0, 0), v = (0, 0.5, 0, 0), E = 0.25, B = 0.125, clock = 0)))
+[testset] depth=2 seconds=2.4 compile=2.3 name=One interval of the coupled pair (EMPIC1D, Float32, ((5,), (2.5,)), PCS(), false, (domain = :pcs_continuous_v1, extended_spectral_range = :integer_fft_v1))
+[testset] depth=2 seconds=3.0 compile=2.6 name=A step without enough work or intervals changes nothing
+[testset] depth=2 seconds=1.0 compile=0.9 name=The true error of an interval
+[testset] depth=1 seconds=26.3 compile=24.4 name=models/coupled_empic.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=A fixed plan transforms a translated impulse, Float32
+[testset] depth=2 seconds=1.8 compile=1.8 name=A vacuum mode follows the transfer polynomial with fixed transforms
+[testset] depth=2 seconds=4.6 compile=2.9 name=Fixed and native coupled histories cannot exchange plans
+[testset] depth=2 seconds=8.5 compile=5.9 name=A restart repeats the run
+[testset] depth=2 seconds=5.8 compile=2.0 name=Damaged files
+[testset] depth=1 seconds=24.7 compile=15.5 name=models/coupled_empic_restart.jl
+[testset] depth=2 seconds=1.6 compile=1.6 name=The extra Maxwell correction bounds a resolved vacuum wave
+[testset] depth=1 seconds=2.1 compile=2.0 name=models/coupled_empic_rows.jl
+[testset] depth=2 seconds=6.7 compile=6.6 name=An operation locks the model, and a locked model refuses all of them
+[testset] depth=3 seconds=4.8 compile=2.6 name=schema 1
+[testset] depth=3 seconds=2.0 compile=1.3 name=schema 3
+[testset] depth=3 seconds=1.4 compile=1.0 name=schema 4
+[testset] depth=3 seconds=1.6 compile=1.3 name=schema 5
+[testset] depth=3 seconds=1.0 compile=0.6 name=schema 6
+[testset] depth=3 seconds=1.5 compile=0.7 name=schema 7
+[testset] depth=3 seconds=1.1 compile=0.6 name=schema 8
+[testset] depth=2 seconds=14.6 compile=8.6 name=Each checkpoint schema continues its run and refuses damaged files
+[testset] depth=2 seconds=2.5 compile=2.4 name=Altered models and invalid input are rejected
+[testset] depth=1 seconds=24.6 compile=17.9 name=models/empic_ngp_restart.jl
+[testset] depth=2 seconds=1.1 compile=0.8 name=A restart repeats the run and refuses damaged files (EMPIC1D, false)
+[testset] depth=2 seconds=2.1 compile=0.4 name=A restart repeats the run and refuses damaged files (EMPIC1D, true)
+[testset] depth=2 seconds=1.2 compile=0.9 name=A restart repeats the run and refuses damaged files (EMPIC, false)
+[testset] depth=1 seconds=5.6 compile=2.8 name=models/empic_restart.jl
+[testset] depth=2 seconds=2.0 compile=1.9 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=1 seconds=2.9 compile=2.7 name=models/empic_schedule_planning.jl
+[testset] depth=2 seconds=1.0 compile=0.9 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=1.6 compile=1.6 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=1.1 compile=1.1 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=1.0 compile=1.0 name=EMPIC1D, Float64, PCS()
+[testset] depth=3 seconds=1.2 compile=1.2 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=1.2 compile=1.2 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=1.1 compile=1.0 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=11.5 compile=11.4 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=1.8 compile=0.7 name=Persistent restart cannot introduce a charge jump
+[testset] depth=3 seconds=2.5 compile=0.6 name=EMPIC common
+[testset] depth=3 seconds=2.8 compile=0.8 name=EMPIC calendar
+[testset] depth=2 seconds=9.3 compile=4.2 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=1.1 compile=1.1 name=Invalid options and altered collections are rejected
+[testset] depth=1 seconds=30.1 compile=22.9 name=models/empic_species.jl
+[testset] depth=2 seconds=1.7 compile=0.6 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=2.4 compile=1.7 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=1 seconds=10.3 compile=6.0 name=models/full_pic.jl
+[testset] depth=2 seconds=1.9 compile=0.6 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=3.5 compile=1.7 name=models/paired_empic.jl
+[testset] depth=2 seconds=2.0 compile=1.8 name=Only accepted intervals can charge or cool a receiver
+[testset] depth=2 seconds=1.1 compile=0.9 name=The kicked and cooled electrons drive the field
+[testset] depth=1 seconds=3.5 compile=3.0 name=models/radiating_empic.jl
+[testset] depth=2 seconds=1.5 compile=1.1 name=Each checkpoint schema continues its run
+[testset] depth=2 seconds=4.6 compile=1.5 name=Damaged and foreign checkpoints are rejected
+[testset] depth=2 seconds=1.7 compile=0.2 name=Changing both receiver totals cannot hide impossible transfers
+[testset] depth=1 seconds=10.6 compile=3.8 name=models/radiating_empic_restart.jl
+[testset] depth=0 seconds=212.4 compile=158.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 9414   9414  3m32.4s

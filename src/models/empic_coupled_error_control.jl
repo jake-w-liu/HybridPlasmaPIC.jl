@@ -226,6 +226,7 @@ _ec_recover_horizon(control) = get(control, :event_growth, nothing) === :recover
 function _ec_checkpoint_version(control)
     cubic = control.domain === :pcs_continuous_v1
     layout = Int(_ec_population_tolerances(control)) + 2 * Int(cubic)
+    _ec_fixed_radix(control) && return 28 + layout + 4 * Int(_ec_iterated_maxwell(control))
     # The extra Maxwell correction changes both the operator and its receipts.
     # Keep the same twelve tolerance, shape and FFT choices within each pair.
     offset = _ec_iterated_maxwell(control) ? 12 : 0
@@ -308,11 +309,15 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
         _ec_continuous_domain(domain) &&
         _ec_extended_range(proposal)
+    radix =
+        keys(proposal) == (_EC_CONTROL_KEYS..., :spectral_plan) &&
+        _ec_continuous_domain(domain) &&
+        _ec_fixed_radix(proposal)
     recover =
         domain === :ngp_planar_one_sided_v1 &&
         keys(proposal) == (_EC_CONTROL_KEYS..., :event_growth) &&
         _ec_recover_horizon(proposal)
-    (keys(proposal) == _EC_CONTROL_KEYS || extended || recover) ||
+    (keys(proposal) == _EC_CONTROL_KEYS || extended || recover || radix) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
     (
             proposal.pair === :projected_euler_heun_v1 ||
@@ -350,6 +355,7 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         limits,
     )
     recover && return merge(control, (event_growth = proposal.event_growth,))
+    radix && return merge(control, (spectral_plan = proposal.spectral_plan,))
     extended || return control
     return merge(control, (extended_spectral_range = proposal.extended_spectral_range,))
 end
@@ -427,6 +433,7 @@ function _ec_spectral_signature(g)
         (collect(g.n), collect(g.L), collect(g.dx), g.midx..., g.kfull..., g.ik..., g.kvec...)
         append!(bytes, reinterpret(UInt8, vector))
     end
+    _ec_radix_grid(g) && append!(bytes, codeunits(_ec_radix_signature(g)))
     return bytes2hex(SHA.sha256(bytes))
 end
 function _empic_coupled_bind!(es, schedule::_EMPICCoupledSchedule)
@@ -1325,6 +1332,8 @@ function _empic_collection_validate_schedule(es, schedule::_EMPICCoupledSchedule
         throw(ArgumentError("coupled error control admits CIC, TSC or PCS"))
     _ec_identical(schedule.control, _ec_control(schedule.control, T, _ec_shape_domain(es.shape))) ||
         throw(ArgumentError("coupled control representation changed"))
+    _ec_fixed_radix(schedule.control) == _ec_radix_grid(es.g) ||
+        throw(ArgumentError("coupled spectral plan policy changed"))
     _ec_check_population_tolerances(schedule.control, length(es.collection.mobile))
     p = schedule.proposal
     _ec_identical(
@@ -1836,7 +1845,7 @@ function _empic_coupled_set!(es, n_sub, stride, cap, adaptive, minimum, limits, 
             _ec_control(control, T, _ec_shape_domain(es.shape))
         _ec_same_control_policy(closed, schedule.control) || throw(
             ArgumentError(
-                "coupled spectral range and population tolerance policies must match construction",
+                "coupled pair, spectral plan, range and tolerance policies must match construction",
             ),
         )
         _ec_check_population_tolerances(closed, length(es.collection.mobile))
