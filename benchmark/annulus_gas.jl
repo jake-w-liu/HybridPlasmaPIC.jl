@@ -5,6 +5,7 @@
 #
 # Both child processes use the caller's thread count. Use --threads=1 for a serial control.
 # The first step includes compilation. The next two measure the same steps on both revisions.
+# Time the growing cumulative wall sum separately and check it against the gas energy change.
 # A third warm step is profiled separately. The optional baseline checkout needs the same
 # dependencies via shared_environment.jl. Compare all saved values, including the wall receipts.
 using HybridPlasmaPIC, Profile, Serialization
@@ -28,6 +29,10 @@ function measure(file)
         wall = st.material.history.wall
         bits = map(x -> ndigits(denominator(x); base = 2), wall.heat)
         println((; step, cost(sample)..., wall.count, heat_denominator_bits = bits))
+        energy = @timed HybridPlasmaPIC._tah_wall_energy(wall)
+        energy.value == sum(st.last_report.after) - st.initial_energy ||
+            error("the field-free gas energy change differs from cumulative wall work")
+        println((; step, cumulative_wall_sum = cost(energy)))
         flush(stdout)
     end
     Profile.init(; n = 10^7, delay = 0.005)

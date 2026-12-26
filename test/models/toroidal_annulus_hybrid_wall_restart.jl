@@ -144,6 +144,9 @@ end
         run =>
             "impulse or kinetic receipt differs" =>
                 st -> contact!(st, 1; specific_velocity_rounding_work = 1),
+        run =>
+            "synchronous energy ledger is inconsistent" =>
+                st -> wall!(st; mechanical = st.material.history.wall.mechanical .+ (0, Q(1) / 7)),
         run => "stationary heat differs from its face law" => hotter!,
         passive => "stationary heat differs from its face law" => hotter!,
         run => "completed wall history differs" => st -> wall!(st; count = (3, 2)),

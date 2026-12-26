@@ -68,6 +68,29 @@ end
     @test iszero(H._tah_sum_terms(partial))
 end
 
+@testset "Moving wall work cancels the anchor without dropping any residue" begin
+    combine = H._tah_rotating_face_energy
+    rounding = heat = mechanical = kinetic = zero(Q)
+    for i = 1:33
+        # A dyadic parameter gives the rational wall velocity at unit angular speed.
+        t = Q(i) / 64
+        u = (-2t / (1 + t^2), (1 - t^2) / (1 + t^2))
+        before, after = (Q(i) / 16, Q(-1)), (Q(1) / 2, -Q(i) / 32)
+        sampled, mass = Q(3) / 4, Q(i) / 128
+        heat += mass * (sampled - sum(abs2, before .- u) / 2)
+        rounding += mass * (sum(abs2, after .- u) / 2 - sampled)
+        mechanical += mass * sum(u .* (after .- before))
+        kinetic += mass * (sum(abs2, after) - sum(abs2, before)) / 2
+        @test combine(rounding, heat, mechanical) == kinetic
+    end
+    # Mechanical work can require extra factors of two. Either divisibility
+    # check can also fail for edited receipts. Compare with ordinary fractions.
+    a, b = Q(1) / 3, Q(1) / 5
+    for work in (zero(Q), -a - b, -a - b - Q(1) / 128, Q(1) / 7, a)
+        @test combine(a, b, work) == a + b + work
+    end
+end
+
 # An ion meets a highest point head-on. Return its velocity after the contact, and the heat and
 # the work that it takes from the wall per mass.
 function reflect(wall, ions, (; marker, face, step))

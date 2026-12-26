@@ -309,11 +309,32 @@ _tah_material_mechanical(::Union{_TAHMaterialWallTotals,_TAHThermalWallTotals}) 
 _tah_material_mechanical(wall::_TAHRotatingWallTotals) = wall.mechanical
 _tah_wall_energy(wall::_TAHMaterialWallTotals) = sum(wall.rounding)
 _tah_wall_energy(wall::_TAHThermalWallTotals) = sum(wall.rounding) + sum(wall.heat)
-# The exact anchor enters the heat, rounding and mechanical work with opposite signs.
-# Cancel it on each face before combining fractions from the two independent walls.
+# The anchor enters all three terms. Reducing rounding + heat by itself requires
+# a gcd before mechanical work cancels the remaining anchor factors. Combine the
+# numerators first. Their sum represents a kinetic change formed from binary
+# masses, weights and velocities, so its reduced denominator is a power of two.
+function _tah_rotating_face_energy(rounding, heat, mechanical)
+    if iszero(mechanical) || !all(_sce_q_finite, (rounding, heat, mechanical))
+        return rounding + heat + mechanical
+    end
+    dr, dh, dw = denominator(rounding), denominator(heat), denominator(mechanical)
+    common = lcm(dr, dh)
+    bits = trailing_zeros(common)
+    shift = max(0, trailing_zeros(dw) - bits)
+    den = common << shift
+    # The odd part of dw must divide common. Verify both cancellations, retaining
+    # the full rational result even for a damaged live or checkpoint receipt.
+    factor, rest = divrem(den, dw)
+    iszero(rest) || return rounding + heat + mechanical
+    num = numerator(rounding) * div(den, dr) + numerator(heat) * div(den, dh)
+    num += numerator(mechanical) * factor
+    total, remainder = divrem(num, common >> bits)
+    return iszero(remainder) ? total // (one(BigInt) << (bits + shift)) : num // den
+end
+
 _tah_wall_energy(wall::_TAHRotatingWallTotals) =
     sum(1:2) do face
-        wall.rounding[face] + wall.heat[face] + wall.mechanical[face]
+        _tah_rotating_face_energy(wall.rounding[face], wall.heat[face], wall.mechanical[face])
     end
 _tah_material_energy(history) =
     history === nothing ? zero(_CompositeQ) : _tah_wall_energy(history.wall)
