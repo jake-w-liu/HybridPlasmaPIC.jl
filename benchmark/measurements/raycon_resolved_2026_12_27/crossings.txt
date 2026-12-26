@@ -1,0 +1,2 @@
+(policy = Main.Old, cut_count = 4, total = 0//1, goal = 1//10141204801825835211973625643008)
+(policy = HybridPlasmaPIC, cut_count = 8, total = 1//10141204801825835211973625643008, goal = 1//10141204801825835211973625643008)

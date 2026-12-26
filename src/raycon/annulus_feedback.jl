@@ -154,6 +154,7 @@ function _tah_raycon_feedback(
     electron_power,
     power_envelope,
     launch_energy,
+    geometry,
 ) where {T}
     _tah_geometry(mesh)
     options = (:flux_surfaces, :blend_span, :poloidal_samples, :deposition_scale)
@@ -210,7 +211,7 @@ function _tah_raycon_feedback(
         launch = launch_record,
     )
     heat = _AnnulusRFFeedback{T}(
-        _tah_rf_geometry(mesh),
+        geometry,
         Int(electron_species),
         power,
         envelope,
@@ -223,7 +224,7 @@ function _tah_raycon_feedback(
 end
 
 function _tah_rf_validate_feedback(mesh, heat::_AnnulusRFFeedback)
-    isequal(heat.geometry, _tah_rf_geometry(mesh)) &&
+    isequal(heat.geometry, _tah_rf_geometry(mesh, _tah_rf_deposition(heat))) &&
         _sce_q_finite(heat.electron_power) &&
         heat.electron_power > 0 &&
         _sce_q_finite(heat.ray.calibration) &&
@@ -330,7 +331,7 @@ function _tah_rf_trace_feedback(mesh, heat, samples)
     profile = _tah_rf_profile_correction(heat.ray, prob, k, samples)
     prob = Raycon._with_electron_profile(prob, profile)
     trace = _tah_rf_run_trace(heat.ray, prob)
-    density, total, mapped = _tah_ray_absorption(mesh, prob, trace, k)
+    density, total, mapped = _tah_ray_absorption(mesh, prob, trace, k, _tah_rf_deposition(heat))
     total * heat.ray.calibration <= 1 ||
         throw(ArgumentError("Raycon feedback deposited more than the calibrated managed launch"))
     scale = heat.electron_power * heat.ray.calibration
@@ -342,7 +343,13 @@ end
 # without a version for the dispersion arithmetic. An earlier accepted trace
 # may have chosen different adaptive steps near cyclotron resonance. Require
 # a full exact match to one trace, never a mixture or a tolerance comparison.
-function _tah_rf_replay_map(retrace, expected, mismatch)
+function _tah_rf_replay_map(retrace, expected, mismatch, deposition = :midpoint)
+    if deposition === :resolved
+        # Resolved maps were introduced after the historical Stix scheme.
+        current = retrace()
+        current == expected || throw(ArgumentError(mismatch))
+        return first(current)
+    end
     # A changed adaptive trajectory can also cross the launch limit or leave
     # the admitted domain before returning a map. Only an exact historical
     # receipt can recover such a checkpoint. New steps never use this path.
@@ -364,6 +371,7 @@ function _tah_rf_feedback_replay(mesh, heat, phase)
         () -> _tah_rf_trace_feedback(mesh, heat, phase.samples),
         (phase.density, phase.power),
         "annular RF feedback replay differs from its deposited trace",
+        _tah_rf_deposition(heat),
     )
     return nothing
 end

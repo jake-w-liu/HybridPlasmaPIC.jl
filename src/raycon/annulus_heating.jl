@@ -37,17 +37,22 @@ function _tah_ray_midpoint!(power, mesh, R, Z, amount)
     return true
 end
 
+include("annulus_resolved_deposition.jl")
+
 """
     raycon_annulus_heating(mesh, prob, normalized_trace; electron_species, electron_power,
-        power_envelope=nothing, launch_energy=nothing)
+        power_envelope=nothing, launch_energy=nothing, deposition=:midpoint)
     raycon_annulus_heating(mesh, units, prob; electron_species, electron_power,
-        power_envelope=nothing, launch_energy=nothing, feedback=nothing, launch...)
+        power_envelope=nothing, launch_energy=nothing, deposition=:midpoint, feedback=nothing, launch...)
 
 Prepare a fixed axisymmetric RF source for `ToroidalAnnulusHybridPIC(...; rf_heating)`.
 Supply a completed normalized `Raycon.trace_rays(units, prob; amplitude=true, ...)`
 result, or trace it with the launch keywords. `electron_power` is the calibrated
 power in the selected negative-charge channel, in the hybrid energy per time
-unit. Each nonnegative deposition increment is placed at its poloidal midpoint.
+unit. Each nonnegative deposition increment is placed at its poloidal midpoint
+by default. On unshifted circular or elliptical meshes, `deposition=:resolved`
+integrates a monotone cubic absorption profile along each chord, splitting
+at both walls and the nodal rings and angles.
 Power outside the annulus is reported and does not heat its electrons.
 
 `power_envelope=(times=..., gains=...)` scales the launch power by a
@@ -74,20 +79,23 @@ function raycon_annulus_heating(
     electron_power::Real,
     power_envelope = nothing,
     launch_energy = nothing,
+    deposition = :midpoint,
 ) where {T}
     _tah_geometry(mesh)
+    geometry = _tah_rf_geometry(mesh, deposition)
     envelope = _tah_rf_envelope(power_envelope, T)
     1 <= electron_species <= length(prob.acharge) && prob.acharge[electron_species] < 0 ||
         throw(ArgumentError("Raycon electron_species must select a negative-charge channel"))
     calibrated = _tah_initial_scalar("Raycon electron_power", electron_power, T; positive = true)
     capacity = _tah_rf_launch_energy(launch_energy, T)
-    power, total, mapped = _tah_ray_absorption(mesh, prob, normalized_trace, electron_species)
+    power, total, mapped =
+        _tah_ray_absorption(mesh, prob, normalized_trace, electron_species, deposition)
     total > 0 || throw(ArgumentError("Raycon electron channel has no positive deposited history"))
     calibrated_power = _exact_rational(calibrated)
     scale = calibrated_power / total
     _tah_ray_power_density!(power, mesh, scale)
     return _AnnulusRFHeat{T}(
-        _tah_rf_geometry(mesh),
+        geometry,
         power,
         Int(electron_species),
         calibrated_power,
@@ -97,9 +105,9 @@ function raycon_annulus_heating(
     )
 end
 
-function _tah_ray_absorption(mesh, prob, normalized_trace, species)
+function _tah_ray_absorption(mesh, prob, normalized_trace, species, deposition = :midpoint)
     power, total, mapped, _ =
-        _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, false)
+        _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, false, deposition)
     return power, total, mapped
 end
 
@@ -156,7 +164,14 @@ function _tah_ray_absorption_history(ray, transport, species_count)
     return sigma, y, dep
 end
 
-function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_species)
+function _tah_ray_absorption_ledger(
+    mesh,
+    prob,
+    normalized_trace,
+    species,
+    all_species,
+    deposition = :midpoint,
+)
     Q = _exact_rational
     power = zeros(_CompositeQ, mesh.n[1], mesh.n[2])
     total = mapped = other = zero(_CompositeQ)
@@ -175,6 +190,10 @@ function _tah_ray_absorption_ledger(mesh, prob, normalized_trace, species, all_s
             all(j -> y[1, j] > 0, (k - 1, k)) ||
                 throw(ArgumentError("Raycon absorbing segment has nonpositive major radius"))
             total += change
+            if deposition === :resolved
+                mapped += _tah_ray_resolved!(power, mesh, sigma, y, dep, species, k, change)
+                continue
+            end
             R = (Q(y[1, k-1]) + Q(y[1, k])) / 2
             Z = (Q(y[2, k-1]) + Q(y[2, k])) / 2
             _tah_ray_midpoint!(power, mesh, R, Z, change) && (mapped += change)
@@ -223,8 +242,10 @@ function raycon_annulus_heating(
     power_envelope = nothing,
     launch_energy = nothing,
     feedback = nothing,
+    deposition = :midpoint,
     launch...,
 ) where {T}
+    geometry = _tah_rf_geometry(mesh, deposition)
     if feedback !== nothing
         return _tah_raycon_feedback(
             mesh,
@@ -236,6 +257,7 @@ function raycon_annulus_heating(
             electron_power,
             power_envelope,
             launch_energy,
+            geometry,
         )
     end
     # Validate the prescribed power and reservoir before starting a trace.
@@ -251,6 +273,7 @@ function raycon_annulus_heating(
         electron_power,
         power_envelope,
         launch_energy,
+        deposition,
     )
 end
 

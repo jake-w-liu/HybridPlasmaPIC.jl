@@ -31,8 +31,8 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
   have that status. Anything else, including
   a decreasing absorption history or a nonpositive major radius on an
   absorbing segment, is rejected.
-- Each positive increment of cumulative absorption between accepted samples is
-  placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
+- By default, each positive increment of cumulative absorption between accepted
+  samples is placed at the segment midpoint `(R, Z)`. The annulus inverse uses the
   meridional components `Yz = (Z − Z0 − vertical_shift*r)/kappa` and
   `R − R0 − radial_shift*r − triangularity*Yz²/r` at logical minor radius `r`.
 - Midpoints inside the annulus are deposited by radial and poloidal CIC
@@ -66,6 +66,62 @@ proportional to `x`, the mean of `x` is `2/3 − 1/(6 N²)` with `N` equal
 ray segments. CIC preserves this linear moment. These two errors test
 the map with prescribed histories. They do not measure the accuracy of
 the damping model or the response of a coupled plasma.
+
+## Resolved chord deposition
+
+Pass `deposition=:resolved` to either heating constructor for a fixed
+or live launch on an unshifted circular or elongated annulus. For example,
+
+```julia
+rf = raycon_annulus_heating(mesh, problem, rays;
+    electron_species=1, electron_power=0.01, deposition=:resolved)
+```
+
+This option requires `Z0`, `vertical_shift`, `radial_shift` and
+`triangularity` all zero. The default `deposition=:midpoint` still covers
+the full set of admitted shapes. Each launch has its own deposition
+policy. Joint ion receivers share the geometry and policy.
+
+* Connect successive accepted points by straight chords in
+  `(R − R0, Z/kappa)`. Split each chord at its intersections with the
+  represented radial rings, including both walls, and with the poloidal
+  grid directions, including the seam. The two wall crossings on a ray
+  through the central hole can share a single chord. Root counts use
+  exact signs. Crossing fractions use at least 96 significant binary
+  digits, increased for chords long compared with the spacing of
+  representable radii. Unresolved endpoint or double crossings reject.
+* For each species, reconstruct cumulative absorption as a monotone
+  cubic in the local coordinate `t` running from 0 to 1 along the chord.
+  A repeated σ separates conversion branches and must carry zero gain.
+  For a positive gain `D` on an interval of length `h`, the derivative
+  with respect to `t` at an endpoint with neighboring span `g` and gain
+  `E` is estimated as `(g D + h² E/g)/(g+h)`. This differentiates the
+  quadratic through the three samples. A missing endpoint uses the
+  nonnegative part of `2D` minus the other estimate. A lone chord uses
+  `D` at both ends.
+* Scale both endpoint estimates down together if their sum exceeds
+  `3D`, then round each down to 96 significant binary digits. With
+  endpoint values `a,b`, the resulting rate
+  `a(1−t)² + 2(3D−a−b)t(1−t) + bt²` stays nonnegative and integrates
+  to `D`. On each piece evaluate it and the CIC weights at fractions
+  `(1,3,5,7)/8`, with weights `(13,11,11,13)/48`. This rule integrates
+  cubic polynomials exactly. The spatial weights still use the mesh
+  precision for radius and angle. A stationary chord has a single
+  stencil. Power outside the annulus keeps its separate ledger entry.
+
+Resolved diagnostics and saved source configurations identify the rule
+as `:resolved_chord_cic_v1`. Restore requires matching policies and
+replays live sources with that rule. Midpoint configurations and records
+keep their existing layout. The older Stix replay compatibility path
+applies only to midpoint records.
+
+On the [60 MHz comparison](../benchmark/measurements/raycon_resolved_2026_12_27/README.md)
+at ray tolerance `1e-9` and 32 radial cells, the sum of absolute nodal
+errors as a fraction of launch dropped from 0.04947 to 0.0001954 for
+electrons and from 0.0006311 to 0.000004428 for ions. Resolving chords
+costs more per map. The comparison includes whole steps and restarts.
+Refine the ray and mesh separately. Straight chords approximate curved
+paths and the deposited sheet still has zero physical width.
 
 ## Evolution, work and restart
 
@@ -348,7 +404,7 @@ also report pressure response and 128-step continuation costs.
 
 Tightening the ray tolerance reduced the error in total absorption.
 It did not decrease the error in the in-mesh share at every refinement.
-Two adaptive segments cross the inner wall. The production map assigns
+Two adaptive segments cross the inner wall. The default map assigns
 the whole increment of each segment by its midpoint. Bisection at the
 wall in the SI reference gave a difference of +0.00135 of the launch
 at the finest tolerance, despite a difference below 7 × 10⁻¹¹ in total
@@ -381,8 +437,8 @@ Each configured channel has its own launch budget.
 
 `ion_power` is the managed launch at unit gain. Supply `deposition_scale`
 to convert the selected Raycon absorption history into fractions of that
-launch. Over-budget calibrated absorption rejects. Segment midpoints use the
-same radial and poloidal CIC map as the fixed electron source. Mapped power
+launch. Over-budget calibrated absorption rejects. Both deposition policies
+use the same radial and poloidal CIC map as the fixed electron source. Mapped power
 is divided evenly among toroidal sectors as energy per unit time per node.
 The optional envelope and launch capacity use the same exposure rules as
 for electron heating and apply to the ion channel independently.
@@ -584,8 +640,9 @@ with additional positive species can include them in the live profile
 mapping while leaving them outside the receiver tuple.
 
 Each selected channel deposits its own absorption history in the annulus.
-A common segment midpoint gives the CIC weights for all channels on that
-segment. The exact debit is the sum of mapped and outside absorption of
+The default uses a common segment midpoint for the CIC weights of all
+channels. Resolved deposition uses the common cuts and a separate
+absorption profile for each species. The exact debit is the sum of mapped and outside absorption of
 every receiver, absorption by the other Raycon species, and the unallocated
 launch balance. All channels share the schedule and capacity. A rejected
 history or over-budget trace leaves every receiver and the reservoir at
@@ -605,6 +662,7 @@ mass and temperature, with one of them missing from part of the annulus, and
 checks that an over-budget trace leaves the plasma and the ledger unchanged.
 
 Source: [`src/raycon/annulus_heating.jl`](../src/raycon/annulus_heating.jl),
+[`src/raycon/annulus_resolved_deposition.jl`](../src/raycon/annulus_resolved_deposition.jl),
 [`src/raycon/annulus_feedback.jl`](../src/raycon/annulus_feedback.jl),
 [`src/raycon/annulus_ion_heating.jl`](../src/raycon/annulus_ion_heating.jl),
 [`src/raycon/annulus_ion_feedback.jl`](../src/raycon/annulus_ion_feedback.jl),

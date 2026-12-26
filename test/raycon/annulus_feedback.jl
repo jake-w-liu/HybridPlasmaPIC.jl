@@ -107,6 +107,7 @@ const HEAT = PLAIN.base.T
     replay(density, power) = H._tah_rf_feedback_replay(case.mesh, cold, (; samples, density, power))
     @test replay(old...) === nothing
     @test replay(current...) === nothing
+    @test_throws "resolved mismatch" H._tah_rf_replay_map(run, old, "resolved mismatch", :resolved)
     @test_throws "replay differs" replay(first(current), last(old))
     # Roundoff can put a gain calibrated to the old ray just over budget
     # with the new ray. Exercise the recovery regardless of which ray has
@@ -463,6 +464,67 @@ const JOINT = [
     step!(run..., T(STEP))
     @test iszero(debit(report(run))) && isempty(samples(report(run)))
     check_restart(fresh, (st, species) -> step!(st, species, T(STEP)); refused)
+end
+
+@testset "Resolved launch policies, release and continuation" begin
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    function fresh(deposition)
+        electron = electrons(PLAIN; deposition)
+        ion = ions(PLAIN; deposition)
+        return plasma(
+            PLAIN,
+            [beams(PLAIN, 1, 1, 1, pe)],
+            pe;
+            rf_heating = electron,
+            ion_rf_heating = ion,
+        )
+    end
+    run, midpoint = fresh(:resolved), fresh(:midpoint)
+    step!(run..., STEP)
+    report = toroidal_annulus_diagnostics(run...)
+    @test report.rf_heating.deposition == report.ion_rf_heating.deposition == :resolved_chord_cic_v1
+    @test report.rf_heating.last_launch_energy ==
+          report.ion_rf_heating.last_partition.launched ==
+          POWER * STEP
+    @test report.ion_rf_heating.total_pending + report.ion_rf_heating.last_work.ideal ==
+          report.ion_rf_heating.last_partition.mapped_absorption
+    @test iszero(report.accounting_defect)
+    @test !hasproperty(toroidal_annulus_diagnostics(midpoint...).rf_heating, :deposition)
+    opening = saved_state(midpoint...)
+    in_directory() do directory
+        destinations = []
+        for (writer, reader) in ((save_checkpoint, load_checkpoint!), (archive_run, load_archive!))
+            file = joinpath(directory, "resolved")
+            writer(file, run...)
+            @test_throws "boundary policy differs" reader(midpoint..., file)
+            @test isempty(differences(opening, saved_state(midpoint...)))
+            restored = fresh(:resolved)
+            reader(restored..., file)
+            @test isempty(differences(saved_state(run...), saved_state(restored...)))
+            push!(destinations, restored)
+        end
+        step!(run..., STEP / 2)
+        for restored in destinations
+            step!(restored..., STEP / 2)
+            @test isempty(differences(saved_state(run...), saved_state(restored...)))
+        end
+    end
+    # Each receiver uses its own cubic, including a single receiver
+    # selected from the same multiple-species trace.
+    case = setup(HALVES...)
+    unit = Q(HEAT[1]) / KELVIN
+    moments = reshape([unit, Q(1 // 2), unit / 2, Q(1 // 2), unit / 2], 5, 1)
+    single = one_of(case; deposition = :resolved)
+    together = joint(case; deposition = :resolved)
+    nodes, shares, _ = H._tah_ion_rf_trace_feedback(case.mesh, single, moments)
+    maps, ledger = H._tah_joint_ion_rf_trace(case.mesh, together, moments)
+    @test maps[1] == nodes && ledger.receivers[1] == shares[1:2]
+    @test sum(sum, ledger.receivers) + ledger.other + ledger.unallocated == POWER
+    # Launch construction rejects a shifted grid before its first step,
+    # even when the reservoir is empty.
+    shifted = setup(DEUTERIUM; radial_shift = 1 / 16)
+    @test_throws "unshifted" electrons(shifted; deposition = :resolved, launch_energy = 0)
+    @test_throws "deposition must be" joint(case; deposition = :invalid)
 end
 
 @testset "Refused sources" begin

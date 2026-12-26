@@ -1,14 +1,15 @@
 """
     raycon_annulus_ion_heating(mesh, units, prob, receivers::Tuple;
         ion_power, deposition_scale, feedback, power_envelope=nothing,
-        launch_energy=nothing, launch...)
+        launch_energy=nothing, deposition=:midpoint, launch...)
 
 Trace one managed launch from the accepted multi-ion profiles and deliver
 each selected species' in-mesh absorption to its bound population. Use at
 least two distinct `ray_species => population` receiver pairs drawn from
 `feedback.ion_populations`. Each receiver has its own pending energy and
 kinetic work. The calibration, power schedule and launch capacity apply
-once to the full trace.
+once to the full trace. Both deposition options of [`raycon_annulus_heating`](@ref)
+apply to every receiver with its own absorption profile.
 """
 function raycon_annulus_ion_heating(
     mesh::ToroidalAnnulusGrid{T},
@@ -20,9 +21,11 @@ function raycon_annulus_ion_heating(
     feedback,
     power_envelope = nothing,
     launch_energy = nothing,
+    deposition = :midpoint,
     launch...,
 ) where {T}
     _tah_geometry(mesh)
+    geometry = _tah_rf_geometry(mesh, deposition)
     feedback isa NamedTuple && haskey(feedback, :ion_populations) || throw(
         ArgumentError("joint Raycon heating requires the complete live ion population mapping"),
     )
@@ -57,7 +60,7 @@ function raycon_annulus_ion_heating(
         bindings[i] = _TAHIonRFBinding(species, population, charge, mass)
     end
     return _TAHJointIonRFHeating(
-        _tah_rf_geometry(mesh),
+        geometry,
         bindings,
         power,
         scale,
@@ -119,7 +122,7 @@ function _tah_ion_rf_bind_power(
     return _tah_ion_rf_bind_context(mesh, heat, units, problem)
 end
 
-function _tah_joint_ion_ray_maps(mesh, prob, traced, heat)
+function _tah_joint_ion_ray_maps(mesh, prob, traced, heat, deposition = :midpoint)
     Q = _exact_rational
     receivers = heat.receivers
     powers = Vector{Matrix{_CompositeQ}}(undef, length(receivers))
@@ -147,6 +150,15 @@ function _tah_joint_ion_ray_maps(mesh, prob, traced, heat)
                 ArgumentError("joint Raycon absorption has an inadmissible trajectory segment"),
             )
             any(r -> dep[r.ray_species, k] > dep[r.ray_species, k-1], receivers) || continue
+            if deposition === :resolved
+                for (i, receiver) in enumerate(receivers)
+                    j = receiver.ray_species
+                    change = Q(dep[j, k]) - Q(dep[j, k-1])
+                    iszero(change) && continue
+                    mapped[i] += _tah_ray_resolved!(powers[i], mesh, sigma, y, dep, j, k, change)
+                end
+                continue
+            end
             R = (Q(y[1, k-1]) + Q(y[1, k])) / 2
             Z = (Q(y[2, k-1]) + Q(y[2, k])) / 2
             stencil = _tah_ray_midpoint_stencil(mesh, R, Z)
@@ -192,5 +204,5 @@ end
 function _tah_joint_ion_rf_trace(mesh, heat, moments)
     isempty(moments) && return nothing, _tah_joint_ion_rf_zero_partition(length(heat.receivers))
     problem, trace = _tah_multi_ion_rf_trace(heat, moments)
-    return _tah_joint_ion_ray_maps(mesh, problem, trace, heat)
+    return _tah_joint_ion_ray_maps(mesh, problem, trace, heat, _tah_rf_deposition(heat))
 end

@@ -1,0 +1,12 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(warm = false, rule = :midpoint, suffix = ".raw", step = 6)
+(warm = false, rule = :midpoint, suffix = ".arc", step = 6)
+(warm = false, rule = :resolved, suffix = ".raw", step = 6)
+(warm = false, rule = :resolved, suffix = ".arc", step = 6)
+(warm = true, rule = :midpoint, suffix = ".raw", step = 6)
+(warm = true, rule = :midpoint, suffix = ".arc", step = 6)
+(warm = true, rule = :resolved, suffix = ".raw", step = 6)
+(warm = true, rule = :resolved, suffix = ".arc", step = 6)
+Test Summary:          | Pass  Total   Time
+Resolved Raycon chords |   24     24  23.3s
+(peak_bytes = 1490116608,)

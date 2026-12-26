@@ -132,6 +132,73 @@ end
     end
 end
 
+@testset "Resolved chords integrate both sides of the hole" begin
+    history = [0.0 0.5; 0.0 0.25; 0.0 0.125]
+    line(a, b) = trace(path([a, b], history))
+    function delivered(a, b)
+        heat = ions(MESH, line(a, b); deposition = :resolved)
+        @test 3sum(heat.node_power) == heat.annulus_power
+        @test heat.annulus_power + heat.outside_power == 1 // 16
+        return 48 .* heat.node_power
+    end
+    a, b = (1.0, 0.0), (3.0, 0.0)
+    power = delivered(a, b)
+    @test power == delivered(b, a)
+    @test vec(sum(power; dims = 2)) == [1 // 16, 1 // 8, 1 // 16]
+    @test sum(power[:, 1]) == 1 // 8
+    @test iszero(ions(MESH, line(a, b)).annulus_power)
+    @test electrons(MESH, line(a, b); deposition = :resolved).annulus_power == 3 // 4
+    # The two transits each occupy just 2^-104 of the flight. Rounding
+    # crossings to a fixed 96 bits would silently merge adjacent rings.
+    far = ToroidalAnnulusGrid((3, 5, 3); R0 = 2.0^60, r_inner = 0.25, r_outer = 0.25 + 2.0^-44)
+    long = line((2.0^59, 0.0), (3 * 2.0^59, 0.0))
+    @test 16 * ions(far, long; deposition = :resolved).annulus_power == Q(2.0^-103)
+    @test iszero(sum(delivered((2.5, -0.5), (2.5, 0.5))))
+    @test sum(delivered((2.25, -0.25), (2.25, 0.25))) == 1
+    @test delivered((2.5, 0.0), (2.5, 0.0))[end, 1] == 1
+    seam = delivered((2.375, -0.125), (2.375, 0.125))
+    @test sum(seam) == 1 && sum(seam[:, 2]) > 0
+    @test sum(seam[:, 2]) ≈ sum(seam[:, end]) atol = 1e-14
+    # A duplicate conversion time has a new position and an independent
+    # absorption rate. The jump itself carries no energy.
+    places = [(2.25, 0.0), (2.5, 0.0), (2.75, 0.0), b]
+    taken = history[:, 2] * [0.0 0.5 0.5 0.625]
+    rays = trace(path(places, taken; sigma = [0.0, 1.0, 1.0, 2.0]))
+    converted = ions(MESH, rays; deposition = :resolved)
+    @test 96 .* converted.node_power[:, 1] == [1 // 4, 1 // 2, 1 // 4]
+    @test converted.outside_power == 1 // 128
+    @test_throws "deposition must be" electrons(MESH; deposition = :other)
+    @test_throws "unshifted" ions(annulus(; radial_shift = 1 / 8); deposition = :resolved)
+end
+
+@testset "Resolved absorption in $T" for T in (Float32, Float64)
+    mesh = ToroidalAnnulusGrid(
+        (3, 5, 3);
+        R0 = 2,
+        r_inner = 1 / 4,
+        r_outer = 1 / 2,
+        elongation = 3 / 2,
+        T,
+    )
+    for sigma in ([0.0, 0.5, 1.0], [0.0, 0.25, 1.0])
+        # Integrate the hat functions against 2x on [0,1]. The second
+        # sampling spans the middle ring inside one accepted chord.
+        places = [(2.25 + t / 4, 0.0) for t in sigma]
+        dep = [sigma'; (sigma .^ 2)'; sigma'] ./ 4
+        rays = trace(path(places, dep; sigma))
+        heat = ions(mesh, rays; deposition = :resolved)
+        power = 48 .* heat.node_power
+        expected = [1 // 12, 1 // 2, 5 // 12]
+        @test sum(power) == 1
+        @test power[:, 1] ≈ expected atol = 8eps(T)
+        sigma[2] == 0.5 && @test power[:, 1] == expected
+        maps, ledger = H._tah_joint_ion_ray_maps(mesh, PROBLEM, rays, JOINT, :resolved)
+        @test maps[1] == heat.node_power
+        @test 48 .* maps[2][:, 1] ≈ [1 // 4, 1 // 2, 1 // 4] atol = 8eps(T)
+        @test ledger.receivers == [(1 // 16, 0), (1 // 16, 0)]
+    end
+end
+
 @testset "Refused traces and options" begin
     absent = trace(path(PLACES, zero(TAKEN)))
     along(dep; places = PLACES, options...) = trace(path(places, dep; options...))

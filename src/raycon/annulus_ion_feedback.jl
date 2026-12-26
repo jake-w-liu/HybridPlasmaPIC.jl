@@ -40,12 +40,13 @@ function _tah_raycon_ion_feedback(
     feedback,
     launch,
     source,
+    geometry,
 ) where {T}
     ray, projection =
         _tah_ion_feedback_context(mesh, units, prob, ion_species, population, feedback, launch)
     launch_power, capacity, calibration, envelope, charge, mass = source
     return _TAHIonRFFeedback{T}(
-        _tah_rf_geometry(mesh),
+        geometry,
         population,
         ion_species,
         charge,
@@ -292,7 +293,15 @@ function _tah_ion_rf_trace_feedback(mesh, heat, moments::Vector{NTuple{3,_Compos
     ion = _tah_rf_profile_correction(ray, base, k, [(n, ti) for (n, ti, _) in samples])
     problem = Raycon._with_flux_profiles(base, electron, ion)
     trace = _tah_rf_run_trace(ray, problem)
-    return _tah_raycon_ion_power(mesh, problem, trace, k, heat.launch_power, heat.calibration)
+    return _tah_raycon_ion_power(
+        mesh,
+        problem,
+        trace,
+        k,
+        heat.launch_power,
+        heat.calibration,
+        _tah_rf_deposition(heat),
+    )
 end
 
 include("annulus_multi_ion_feedback.jl")

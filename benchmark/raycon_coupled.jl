@@ -57,7 +57,7 @@ function reference_controls(case)
     end
 end
 
-function ion_source(mesh, units, problem)
+function ion_source(mesh, units, problem; deposition = :midpoint)
     return raycon_annulus_ion_heating(
         mesh,
         units,
@@ -66,6 +66,7 @@ function ion_source(mesh, units, problem)
         population = 1,
         ion_power = POWER,
         deposition_scale = 1,
+        deposition,
         feedback = (flux_surfaces = (0.4,), blend_span = (0.1, 0.7), poloidal_samples = 64),
         s = 0.4,
         theta = 0.001,
@@ -78,9 +79,9 @@ function ion_source(mesh, units, problem)
     )
 end
 
-function live(case, cells, radial; rtol = 1e-9, warm = false)
+function live(case, cells, radial; rtol = 1e-9, warm = false, deposition = :midpoint)
     n = (cells + 1, 2cells + 1, 3)
-    mesh, heat = source(case, n, Float64; rtol)
+    mesh, heat = source(case, n, Float64; rtol, deposition)
     ppc = (radial, 1, warm ? 2 : 1)
     count = prod(ppc) * cells * n[2] * n[3]
     ions = ParticleSet{3,Float64}(count; q = 1, m = 1)
@@ -93,7 +94,7 @@ function live(case, cells, radial; rtol = 1e-9, warm = false)
         for v in ions.v
             v .= sqrt(temperature) .* (-1) .^ phase
         end
-        ion = ion_source(mesh, case.units, case.problem)
+        ion = ion_source(mesh, case.units, case.problem; deposition)
         st = ToroidalAnnulusHybridPIC(mesh, [ions]; pe0, ion_rf_heating = ion)
     else
         st = ToroidalAnnulusHybridPIC(mesh, [ions]; pe0, rf_heating = heat)

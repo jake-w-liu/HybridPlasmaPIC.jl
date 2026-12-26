@@ -200,12 +200,14 @@ function toroidal_annulus_diagnostics(
             result = merge(result, (pressure_bath = deepcopy(bath),))
         end
         if st.ion_rf_heating !== nothing
-            result = merge(result, (ion_rf_heating = deepcopy(_tah_ion_rf_diagnostics(st)),))
+            ion_rf = _tah_rf_projection_record(_tah_ion_rf_diagnostics(st), st.ion_rf_heating)
+            result = merge(result, (ion_rf_heating = deepcopy(ion_rf),))
         end
         heat = st.rf_heating
         heat === nothing && return result
         if heat isa _AnnulusRFFeedback
-            return merge(result, (rf_heating = deepcopy(_tah_rf_feedback_diagnostics(st)),))
+            feedback = _tah_rf_projection_record(_tah_rf_feedback_diagnostics(st), heat)
+            return merge(result, (rf_heating = deepcopy(feedback),))
         end
         outside = heat.electron_power - heat.annulus_power
         envelope = heat.envelope
@@ -258,7 +260,7 @@ function toroidal_annulus_diagnostics(
                 (launch_reservoir = reservoir, last_outside_energy = last_exposure * outside),
             )
         end
-        return merge(result, (rf_heating = deepcopy(rf),))
+        return merge(result, (rf_heating = deepcopy(_tah_rf_projection_record(rf, heat)),))
     finally
         _tah_release(st)
     end

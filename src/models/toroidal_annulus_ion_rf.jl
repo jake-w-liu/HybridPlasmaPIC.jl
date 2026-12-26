@@ -256,7 +256,8 @@ end
 
 function _tah_ion_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat, species) where {T}
     heat === nothing && return nothing
-    heat isa _TAHIonRFSource{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) ||
+    heat isa _TAHIonRFSource{T} &&
+        isequal(heat.geometry, _tah_rf_geometry(mesh, _tah_rf_deposition(heat))) ||
         throw(ArgumentError("annular ion RF requires its original geometry and precision"))
     _tah_ion_rf_bind_targets(heat, species)
     all(q -> _sce_q_finite(q) && q > 0, (heat.launch_power, heat.calibration)) ||
@@ -628,6 +629,7 @@ function _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFFeedback, history)
         () -> _tah_ion_rf_trace_feedback(mesh, heat, history.moments),
         (history.node_power, history.power),
         "annular ion feedback launch or mapped power differs from trace replay",
+        _tah_rf_deposition(heat),
     )
 end
 
@@ -640,6 +642,7 @@ function _tah_ion_rf_replay_power(
         () -> _tah_ion_rf_trace_feedback(mesh, heat, history.moments),
         (history.node_power, history.power, history.other_power),
         "multi-ion Raycon absorption or mapped power differs from trace replay",
+        _tah_rf_deposition(heat),
     )
 end
 

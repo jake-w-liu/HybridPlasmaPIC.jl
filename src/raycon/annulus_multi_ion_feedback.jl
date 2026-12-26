@@ -224,6 +224,7 @@ function _tah_ion_rf_trace_feedback(mesh, heat, moments::Matrix{_CompositeQ})
         heat.launch_power,
         heat.calibration,
         true,
+        _tah_rf_deposition(heat),
     )
 end
 

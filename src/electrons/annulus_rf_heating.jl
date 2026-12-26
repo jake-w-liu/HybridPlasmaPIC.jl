@@ -61,7 +61,10 @@ function _tah_rf_launch_energy(energy, ::Type{T}) where {T}
     return _exact_rational(stored)
 end
 
-function _tah_rf_geometry(mesh)
+function _tah_rf_geometry(mesh, deposition = :midpoint)
+    deposition === :midpoint ||
+        deposition === :resolved ||
+        throw(ArgumentError("Raycon deposition must be :midpoint or :resolved"))
     geometry = (
         n = mesh.n,
         R0 = mesh.R0,
@@ -71,12 +74,29 @@ function _tah_rf_geometry(mesh)
         dx = mesh.dx,
     )
     isone(mesh.elongation) || (geometry = merge(geometry, (; elongation = mesh.elongation)))
+    if deposition === :resolved
+        _tah_shifted(mesh) && throw(
+            ArgumentError(
+                "resolved Raycon deposition requires unshifted circular or elliptical sections",
+            ),
+        )
+        return merge(geometry, (projection = :resolved_chord_cic_v1,))
+    end
     _tah_shifted(mesh) || return geometry
     geometry = merge(geometry, (; Z0 = mesh.Z0, vertical_shift = mesh.vertical_shift))
     _tah_radially_shifted(mesh) &&
         (geometry = merge(geometry, (; radial_shift = mesh.radial_shift)))
     return _tah_triangular(mesh) ? merge(geometry, (; triangularity = mesh.triangularity)) :
            geometry
+end
+
+# The absence of this entry is the original midpoint geometry. Keep those
+# configurations, diagnostics and saved records unchanged.
+_tah_rf_deposition(heat) = haskey(heat.geometry, :projection) ? :resolved : :midpoint
+
+function _tah_rf_projection_record(record, heat)
+    _tah_rf_deposition(heat) === :midpoint && return record
+    return merge(record, (deposition = heat.geometry.projection,))
 end
 
 function _tah_rf_config(heat::_AnnulusRFHeat)
@@ -87,6 +107,7 @@ function _tah_rf_config(heat::_AnnulusRFHeat)
         annulus_power = heat.annulus_power,
         density = heat.density,
     )
+    config = _tah_rf_projection_record(config, heat)
     envelope = heat.envelope
     if envelope !== nothing
         config = merge(
@@ -110,6 +131,7 @@ function _tah_rf_config(heat::_AnnulusRFFeedback)
         ray = heat.ray,
         projection = heat.projection,
     )
+    config = _tah_rf_projection_record(config, heat)
     envelope = heat.envelope
     envelope === nothing ||
         (config = merge(config, (envelope = (times = envelope.times, gains = envelope.gains),)))
@@ -144,7 +166,8 @@ function _tah_rf_bind(mesh::ToroidalAnnulusGrid{T}, heat) where {T}
     if heat isa _AnnulusRFFeedback{T}
         return _tah_rf_bind_feedback(mesh, heat)
     end
-    heat isa _AnnulusRFHeat{T} && isequal(heat.geometry, _tah_rf_geometry(mesh)) ||
+    heat isa _AnnulusRFHeat{T} &&
+        isequal(heat.geometry, _tah_rf_geometry(mesh, _tah_rf_deposition(heat))) ||
         throw(ArgumentError("RF heating requires its original annular mesh and precision"))
     size(heat.density) == (mesh.n[1], mesh.n[2]) &&
         all(q -> _sce_q_finite(q) && q >= 0, heat.density) &&

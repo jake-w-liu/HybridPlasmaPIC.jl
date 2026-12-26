@@ -171,6 +171,7 @@ function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, 
     maps = _tah_rf_replay_map(
         (history.node_power, expected.receivers, expected.other, expected.unallocated),
         "joint Raycon maps or full launch partition differ from trace replay",
+        _tah_rf_deposition(heat),
     ) do
         nodes, power = _tah_joint_ion_rf_trace(st.mesh, heat, history.moments)
         return nodes, power.receivers, power.other, power.unallocated

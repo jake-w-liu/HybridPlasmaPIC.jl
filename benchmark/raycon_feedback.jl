@@ -32,7 +32,7 @@ function setup()
     return (; problem, units, density, temperature, kev)
 end
 
-function source(case, n, T; labels = (0.4,), rtol = 1e-9, sigma_span = 8e-3)
+function source(case, n, T; labels = (0.4,), rtol = 1e-9, sigma_span = 8e-3, deposition = :midpoint)
     (; problem, units) = case
     di = inertial_length(units)
     mesh = ToroidalAnnulusGrid(
@@ -56,6 +56,7 @@ function source(case, n, T; labels = (0.4,), rtol = 1e-9, sigma_span = 8e-3)
         electron_species = 1,
         electron_power = POWER,
         feedback,
+        deposition,
         s = 0.4,
         theta = 0.001,
         kr = -31.5 * di,
