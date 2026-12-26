@@ -6,7 +6,7 @@ using Random, Serialization
 import CUDA
 const H = HybridPlasmaPIC
 const E = Base.get_extension(H, :HybridPlasmaPICCUDAExt)
-const DT = 1 / 128
+include("support/cuda_hybrid.jl")
 
 @testset "The extension serves CUDA arrays" begin
     @test extension_dependency_module(Val(:cuda)) === CUDA
@@ -20,6 +20,55 @@ const DT = 1 / 128
     @test H._mpi_direct_device_array(matrix, cuda)
     @test !H._mpi_direct_device_array(matrix, rocm)
     @test !H._mpi_direct_device_array(SubArray{Float32,2,<:matrix}, cuda)
+end
+
+# The CPU can fall back to per-particle arithmetic when a batch fails. The
+# resident solver must admit the entire batch. Check the same certificates
+# with the serial solver's fields before relying on the GPU comparison.
+function check_native_step!(st, hosts, dt, NB)
+    half = dt / 2
+    prime = st.step[] == 0
+    kick = prime ? dt : st.last_dt[] / 2 + half
+    common = H._particle_electric_field(st)
+    for (s, ps) in enumerate(hosts)
+        electric = H._population_field(st, common, s)
+        Ep = gather_vector!(map(similar, ps.v), electric, ps, st.g, st.shape)
+        Bp = gather_vector!(map(similar, ps.v), st.fields.B, ps, st.g, st.shape)
+        factor = H._validated_boris_factor(ps)
+        v, indices = map(copy, ps.v), eachindex(ps.weight)
+        if prime
+            hq = half * factor.qm
+            scales = H._euler_batch_scales(v, Ep, Bp, hq, indices, Float64)
+            @test H._euler_batch_certificate(half, factor, hq, scales...)
+            H._prime_leapfrog!(v, Ep, Bp, factor, half, length(indices))
+        end
+        hk = factor.qm * kick / 2
+        scales = H._boris_batch_scales(v, Ep, Bp, hk, indices)
+        admitted, bound = H._boris_batch_admission(hk, factor, kick, scales...)
+        @test admitted
+        @test H._coordinate_batch_certified(maximum(abs, ps.x[1]; init = 0.0), dt, bound)
+    end
+    step!(st, hosts, dt; NB)
+    # The last gather of the serial step is for the predictor. Its electric
+    # field precedes the final refresh, so use the retained particle samples.
+    offset = 0
+    for ps in hosts
+        count = length(ps.weight)
+        w = H._hybrid_particle_workspace(st, (offset+1):(offset+count))
+        factor = H._validated_boris_factor(ps)
+        hq = half * factor.qm
+        scales = H._euler_batch_scales(ps.v, w.Ep, w.Bp, hq, 1:count, Float64)
+        @test H._euler_batch_certificate(half, factor, hq, scales...)
+        offset += count
+    end
+end
+
+@testset "Native kicks on the serial trajectory, $(case[1:3])" for case in CASES
+    closure, n, shape, coefficients, NB, steps = case
+    serial, hosts = serial_case(n, closure, shape, coefficients)
+    for dt in (steps..., DT) # Include the step after restoring each file.
+        check_native_step!(serial, hosts, dt, NB)
+    end
 end
 
 @testset "Lengths of a step" begin

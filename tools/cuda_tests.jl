@@ -5,7 +5,14 @@ using Pkg
 
 const ROOT = dirname(@__DIR__)
 
+function require_standalone()
+    # The suite launches its own three-rank restore. The test driver interprets
+    # arguments on an existing MPI rank as exact filenames instead of prefixes.
+    haskey(ENV, "PMI_RANK") && error("Run the CUDA suite outside MPI (PMI_RANK is set)")
+end
+
 function prepare(directory, release)
+    require_standalone()
     VERSION >= v"1.13" || error("HybridPlasmaPIC requires Julia 1.13 or later")
     # Match the CUDA matrix. A VersionNumber pins the declared floor,
     # whereas the string "6" lets Pkg solve for a supported 6.x release.
@@ -18,13 +25,25 @@ function prepare(directory, release)
 end
 
 function run_tests(directory; hardware = true)
+    require_standalone()
     file = joinpath(ROOT, "test", "runtests.jl")
     prefix = hardware ? "device/cuda" : "device/cuda_host"
     cmd = `$(Base.julia_cmd()) --startup-file=no --project=$directory $file $prefix`
     println("Testing $prefix on Julia $VERSION ($(Sys.KERNEL), $(Sys.ARCH))")
     flush(stdout)
-    # A partial CPU CI share must never silently select a subset of GPU tests.
-    run(addenv(cmd, "HPIC_TEST_SHARE" => "1/1", "HPIC_TEST_PROCESSES" => "1"))
+    # Always select every matching file. A worker queue can mark the whole
+    # prefix as taken, and a fault-injection job can change the code under test.
+    clean = addenv(
+        cmd,
+        "HPIC_TEST_SHARE" => "1/1",
+        "HPIC_TEST_PROCESSES" => "1",
+        "HPIC_TEST_QUEUE" => nothing,
+        "HPIC_TEST_TRACE" => nothing,
+        "HPIC_SEEDED_DEFINITION" => nothing,
+        "HPIC_SEEDED_FAULTS" => nothing,
+        "HPIC_SEEDED_FAULT_SHARE" => nothing,
+    )
+    run(clean)
 end
 
 function main(args)

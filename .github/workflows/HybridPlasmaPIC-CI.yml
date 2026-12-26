@@ -122,8 +122,16 @@ jobs:
         run: |
           set -euo pipefail
           julia --startup-file=no --project=. -e '
+            using Test
             include("tools/cuda_tests.jl")
-            CUDATests.run_tests(only(ARGS); hardware=false)' "$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" \
+            withenv("PMI_RANK" => "0") do
+                @test_throws "outside MPI" CUDATests.run_tests(only(ARGS); hardware=false)
+            end
+            # Stale worker settings must never suppress or redirect a device suite.
+            withenv("HPIC_TEST_QUEUE" => joinpath(only(ARGS), "absent-queue"),
+                    "HPIC_TEST_SHARE" => "2/2", "HPIC_SEEDED_DEFINITION" => "absent") do
+                CUDATests.run_tests(only(ARGS); hardware=false)
+            end' "$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" \
             2>&1 | tee cuda-host.log
       - name: Retain host extension output
         if: always()
