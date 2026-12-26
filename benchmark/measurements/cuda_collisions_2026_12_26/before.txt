@@ -1,0 +1,166 @@
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.778 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(n = 64, rows = 448, dt = 0.015625, seed = 2026122601, shape = :TSC)
+(n = 64, name = :setup, trial = 0, seconds = 7.4855747, host_bytes = 697738288, gpu_live = 124288, process_peak = 0x0000000065ec4000)
+(n = 64, name = :step, trial = 0, seconds = 7.6726068, host_bytes = 876705875, gpu_live = 76616, process_peak = 0x0000000067bda000)
+(n = 64, name = :setup, trial = 1, seconds = 0.0024819, host_bytes = 146041, gpu_live = 200904, process_peak = 0x0000000067bda000)
+(n = 64, name = :setup, trial = 2, seconds = 0.0019558, host_bytes = 146025, gpu_live = 325192, process_peak = 0x0000000067bda000)
+(n = 64, name = :setup, trial = 3, seconds = 0.0021497, host_bytes = 146073, gpu_live = 449480, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 1, seconds = 0.0039475, host_bytes = 141840, gpu_live = 449496, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 2, seconds = 0.0046819, host_bytes = 141872, gpu_live = 449504, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 3, seconds = 0.0045475, host_bytes = 141824, gpu_live = 449512, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 4, seconds = 0.0044914, host_bytes = 141840, gpu_live = 449520, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 5, seconds = 0.0044327, host_bytes = 141856, gpu_live = 449528, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 6, seconds = 0.006011, host_bytes = 141888, gpu_live = 449536, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 7, seconds = 0.0043557, host_bytes = 141840, gpu_live = 449544, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 8, seconds = 0.0052316, host_bytes = 141872, gpu_live = 449552, process_peak = 0x0000000067bda000)
+(n = 64, name = :step, trial = 9, seconds = 0.0042308, host_bytes = 141824, gpu_live = 449560, process_peak = 0x0000000067bda000)
+(n = 64, step = 10, gauss = 3.400058012914542e-16, energy = 615.9349831925375, triplets = 640, cross_pairs = 3200)
+(n = 64, name = :diagnose, trial = 0, seconds = 0.0082942, host_bytes = 5614815, gpu_live = 449560, process_peak = 0x00000000681eb000)
+(n = 64, name = :diagnose, trial = 1, seconds = 0.0075711, host_bytes = 5614879, gpu_live = 449560, process_peak = 0x000000006849f000)
+(n = 64, name = :diagnose, trial = 2, seconds = 0.0062799, host_bytes = 5614847, gpu_live = 449560, process_peak = 0x000000006849f000)
+(n = 64, name = :diagnose, trial = 3, seconds = 0.0066109, host_bytes = 5614895, gpu_live = 449560, process_peak = 0x00000000684eb000)
+(n = 64, name = :save, trial = 0, seconds = 0.7306145, host_bytes = 86473275, gpu_live = 449560, process_peak = 0x00000000687af000)
+(n = 64, name = :save, trial = 1, seconds = 0.0166721, host_bytes = 164804, gpu_live = 449560, process_peak = 0x00000000687b0000)
+(n = 64, name = :save, trial = 2, seconds = 0.0157067, host_bytes = 164788, gpu_live = 449560, process_peak = 0x00000000687b0000)
+(n = 64, name = :save, trial = 3, seconds = 0.0131709, host_bytes = 160653, gpu_live = 449560, process_peak = 0x00000000687b0000)
+(n = 64, name = :load, trial = 0, seconds = 1.479415, host_bytes = 164096751, gpu_live = 225216, process_peak = 0x0000000068c8a000)
+(n = 64, name = :load, trial = 1, seconds = 0.0055947, host_bytes = 283987, gpu_live = 297200, process_peak = 0x0000000068c8a000)
+(n = 64, name = :load, trial = 2, seconds = 0.0045319, host_bytes = 284147, gpu_live = 369184, process_peak = 0x0000000068c8a000)
+(n = 64, name = :load, trial = 3, seconds = 0.0071809, host_bytes = 281932, gpu_live = 441168, process_peak = 0x0000000068c8a000)
+(n = 64, name = :archive, trial = 0, seconds = 1.0040776, host_bytes = 139024777, gpu_live = 441168, process_peak = 0x0000000068c8a000)
+(n = 64, name = :archive, trial = 1, seconds = 0.0701879, host_bytes = 282468, gpu_live = 441168, process_peak = 0x0000000068c8a000)
+(n = 64, name = :archive, trial = 2, seconds = 0.0782663, host_bytes = 282436, gpu_live = 441168, process_peak = 0x0000000068c8a000)
+(n = 64, name = :archive, trial = 3, seconds = 0.0746603, host_bytes = 282420, gpu_live = 441168, process_peak = 0x0000000068c8a000)
+(n = 64, name = :resume, trial = 0, seconds = 0.2928191, host_bytes = 20787106, gpu_live = 513152, process_peak = 0x0000000068c8a000)
+(n = 64, name = :resume, trial = 1, seconds = 0.005154, host_bytes = 329306, gpu_live = 585136, process_peak = 0x0000000068c8a000)
+(n = 64, name = :resume, trial = 2, seconds = 0.004494, host_bytes = 327203, gpu_live = 657120, process_peak = 0x0000000068c8a000)
+(n = 64, name = :resume, trial = 3, seconds = 0.0051483, host_bytes = 329354, gpu_live = 729104, process_peak = 0x0000000068c8a000)
+(n = 64, direction = "[copy device to device memory]", bytes = 1024, calls = 3)
+(n = 64, direction = "[copy device to device memory]", bytes = 2560, calls = 3)
+(n = 64, direction = "[copy device to pageable memory]", bytes = 8, calls = 1)
+(n = 64, direction = "[copy device to pageable memory]", bytes = 16, calls = 3)
+(n = 64, direction = "[copy device to pageable memory]", bytes = 24, calls = 33)
+(n = 64, direction = "[copy device to pageable memory]", bytes = 32, calls = 4)
+(n = 64, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(n = 64, activities = 185, device_ms = 0.4220237024128437)
+(n = 4096, rows = 28672, dt = 0.015625, seed = 2026122601, shape = :TSC)
+(n = 4096, name = :setup, trial = 0, seconds = 0.4648072, host_bytes = 28449447, gpu_live = 8099648, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 0, seconds = 0.1610509, host_bytes = 15851104, gpu_live = 8099704, process_peak = 0x000000006aacd000)
+(n = 4096, name = :setup, trial = 1, seconds = 0.0059042, host_bytes = 2132786, gpu_live = 16046120, process_peak = 0x000000006aacd000)
+(n = 4096, name = :setup, trial = 2, seconds = 0.003445, host_bytes = 2133218, gpu_live = 23992536, process_peak = 0x000000006aacd000)
+(n = 4096, name = :setup, trial = 3, seconds = 0.0052723, host_bytes = 2134818, gpu_live = 31938952, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 1, seconds = 0.0048792, host_bytes = 280256, gpu_live = 31939064, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 2, seconds = 0.0055856, host_bytes = 280272, gpu_live = 31939120, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 3, seconds = 0.0077062, host_bytes = 280256, gpu_live = 31939176, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 4, seconds = 0.0055834, host_bytes = 280256, gpu_live = 31939232, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 5, seconds = 0.0058585, host_bytes = 280256, gpu_live = 31939288, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 6, seconds = 0.0056814, host_bytes = 280288, gpu_live = 31939344, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 7, seconds = 0.0088523, host_bytes = 280224, gpu_live = 31939400, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 8, seconds = 0.005652, host_bytes = 280288, gpu_live = 31939456, process_peak = 0x000000006aacd000)
+(n = 4096, name = :step, trial = 9, seconds = 0.007766, host_bytes = 280256, gpu_live = 31939512, process_peak = 0x000000006aacd000)
+(n = 4096, step = 10, gauss = 8.13476890015874e-16, energy = 38818.537434538135, triplets = 40960, cross_pairs = 204800)
+(n = 4096, name = :diagnose, trial = 0, seconds = 0.6711344, host_bytes = 357832510, gpu_live = 5052120, process_peak = 0x0000000070bda000)
+(n = 4096, name = :diagnose, trial = 1, seconds = 0.5049733, host_bytes = 357832366, gpu_live = 5052120, process_peak = 0x00000000716e3000)
+(n = 4096, name = :diagnose, trial = 2, seconds = 0.72183, host_bytes = 357832302, gpu_live = 5052120, process_peak = 0x0000000071ea1000)
+(n = 4096, name = :diagnose, trial = 3, seconds = 0.541619, host_bytes = 357832174, gpu_live = 5052120, process_peak = 0x00000000721be000)
+(n = 4096, name = :save, trial = 0, seconds = 0.0249962, host_bytes = 3117071, gpu_live = 5052120, process_peak = 0x00000000721be000)
+(n = 4096, name = :save, trial = 1, seconds = 0.0208753, host_bytes = 3117023, gpu_live = 5052120, process_peak = 0x00000000721be000)
+(n = 4096, name = :save, trial = 2, seconds = 0.0213387, host_bytes = 3116991, gpu_live = 5052120, process_peak = 0x00000000721be000)
+(n = 4096, name = :save, trial = 3, seconds = 0.0249747, host_bytes = 3116959, gpu_live = 5052120, process_peak = 0x00000000721be000)
+(n = 4096, name = :load, trial = 0, seconds = 0.0096426, host_bytes = 5709440, gpu_live = 9656072, process_peak = 0x00000000721be000)
+(n = 4096, name = :load, trial = 1, seconds = 0.0104394, host_bytes = 5711447, gpu_live = 14260024, process_peak = 0x00000000721be000)
+(n = 4096, name = :load, trial = 2, seconds = 0.0122615, host_bytes = 5711399, gpu_live = 18863976, process_peak = 0x00000000721be000)
+(n = 4096, name = :load, trial = 3, seconds = 0.0104372, host_bytes = 5709440, gpu_live = 23467928, process_peak = 0x00000000721be000)
+(n = 4096, name = :archive, trial = 0, seconds = 0.2494828, host_bytes = 11780031, gpu_live = 9721608, process_peak = 0x0000000072693000)
+(n = 4096, name = :archive, trial = 1, seconds = 0.0778361, host_bytes = 11780063, gpu_live = 9721608, process_peak = 0x0000000072693000)
+(n = 4096, name = :archive, trial = 2, seconds = 0.0754712, host_bytes = 11780047, gpu_live = 9721608, process_peak = 0x0000000072693000)
+(n = 4096, name = :archive, trial = 3, seconds = 0.0797231, host_bytes = 11780191, gpu_live = 9721608, process_peak = 0x0000000072693000)
+(n = 4096, name = :resume, trial = 0, seconds = 0.0153703, host_bytes = 8028679, gpu_live = 14325560, process_peak = 0x0000000072693000)
+(n = 4096, name = :resume, trial = 1, seconds = 0.0134956, host_bytes = 8028935, gpu_live = 18929512, process_peak = 0x0000000072693000)
+(n = 4096, name = :resume, trial = 2, seconds = 0.0163634, host_bytes = 8028791, gpu_live = 23533464, process_peak = 0x0000000072693000)
+(n = 4096, name = :resume, trial = 3, seconds = 0.0139827, host_bytes = 8030718, gpu_live = 28137416, process_peak = 0x0000000072693000)
+(n = 4096, direction = "[copy device to device memory]", bytes = 65536, calls = 3)
+(n = 4096, direction = "[copy device to device memory]", bytes = 163840, calls = 3)
+(n = 4096, direction = "[copy device to pageable memory]", bytes = 8, calls = 1)
+(n = 4096, direction = "[copy device to pageable memory]", bytes = 16, calls = 3)
+(n = 4096, direction = "[copy device to pageable memory]", bytes = 24, calls = 33)
+(n = 4096, direction = "[copy device to pageable memory]", bytes = 32, calls = 4)
+(n = 4096, direction = "[copy pageable to device memory]", bytes = 8, calls = 1)
+(n = 4096, activities = 296, device_ms = 1.025232719257474)
+Test Summary:                                                      | Pass  Total  Time
+Exact endpoint work and impulse across active and inactive species |   10     10  3.3s
+(n = 64, k = 1, work = 5.538824991082813, momentum = (4.067595486974449, -6.825611537817934, 10.171989414040056))
+(n = 64, k = 10, work = -11.395555598992665, momentum = (-13.471926044006484, -22.714815809659243, -16.47146205619525))
+(n = 4096, k = 1, work = -43.94345960735973, momentum = (-22.17567895834071, 12.639212340637854, -25.942853533324275))
+(n = 4096, k = 10, work = -51.004312169359956, momentum = (12.22725523440273, 73.07463123802404, -19.02341037085373))
+Test Summary:                                                  | Pass  Total  Time
+Compare active self+reuse work and impulse with exact row sums |    8      8  2.6s
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.764 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(mode = :write, channel = :self, shape = HybridPlasmaPIC.CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :self, shape = HybridPlasmaPIC.TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :matched, shape = HybridPlasmaPIC.CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :matched, shape = HybridPlasmaPIC.TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :reuse, shape = HybridPlasmaPIC.CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :reuse, shape = HybridPlasmaPIC.TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)

@@ -1,0 +1,50 @@
+CUDA.jl 6.4.1, before the transfer checks
+
+phase = (transfer = (epoch = 0x0000000000000000, previous_work = 0.0, last_work = 0.0, total_work = 0.0, previous_momentum = (0.0, 0.0, 0.0), last_momentum = (0.0, 0.0, 0.0), total_momentum = (0.0, 0.0, 0.0)), pair_events = 0, triplets = 0, total_pair_events = 0, total_triplets = 0)
+(snapshot(st)).coulomb_source.phase = (transfer = (epoch = 0x0000000000000000, previous_work = 1.0, last_work = 0.0, total_work = 1.0, previous_momentum = (0.0, 0.0, 0.0), last_momentum = (0.0, 0.0, 0.0), total_momentum = (0.0, 0.0, 0.0)), pair_events = 0, triplets = 0, total_pair_events = 0, total_triplets = 0)
+
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: isequal(snapshot(st), original)
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: isequal(snapshot(st), original)
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+No Coulomb transfer without the required previous events: Test Failed
+  Expression: isequal(snapshot(st), original)
+
+CUDA.jl 6.6.0, before the count bounds and the signed work fix
+
+Earlier events fit the available markers: Test Failed
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier events fit the available markers: Test Failed
+  Expression: isequal(snapshot(st), original)
+Earlier events fit the available markers: Test Failed
+  Expression: load_checkpoint!(st, path)
+    Expected: ArgumentError
+  No exception thrown
+Earlier events fit the available markers: Test Failed
+  Expression: isequal(snapshot(st), original)
+An unchanged large component contributes no kinetic work: Test Failed
+  Expression: abs(work - phase.last_exact_work) <= 32 * eps()
+   Evaluated: 0.001428375879724829387265497256219388787207145920031034625524084084868814414903682 <= 7.105427357601002e-15
+An unchanged large component contributes no kinetic work: Test Failed
+  Expression: abs(work - phase.last_exact_work) <= 32 * eps()
+   Evaluated: 0.02037537707963475146797101756709571831525249629085518136747799022877504103098967 <= 7.105427357601002e-15
+An unchanged large component contributes no kinetic work: Test Failed
+  Expression: abs(work - phase.last_exact_work) <= 32 * eps()
+   Evaluated: 0.001333192106295433274757919331289130683652557024757066937311095916086911561393435 <= 7.105427357601002e-15
+An unchanged large component contributes no kinetic work: Test Failed
+  Expression: ≈(result.bath_source.last_work, (x ^ 2 + z ^ 2) / 2, rtol = 8 * eps())
+   Evaluated: 0.0 ≈ 0.08257759035132627 (rtol=1.7763568394002505e-15)

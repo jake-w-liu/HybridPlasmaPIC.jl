@@ -1,0 +1,64 @@
+channel = :self
+y = 2.037035976334486e90
+signed = -0.0014283758797248294
+Float64(report.last_exact_work) = -0.0014283758797248294
+channel = :matched
+y = 2.037035976334486e90
+signed = -0.02037537707963475
+Float64(report.last_exact_work) = -0.02037537707963475
+channel = :reuse
+y = 2.037035976334486e90
+signed = 0.0013331921062954338
+Float64(report.last_exact_work) = 0.0013331921062954334
+channel = :self
+y = 4.149515568880993e180
+signed = 0.0
+Float64(report.last_exact_work) = -0.0014283758797248294
+channel = :matched
+y = 4.149515568880993e180
+signed = 0.0
+Float64(report.last_exact_work) = -0.02037537707963475
+channel = :reuse
+y = 4.149515568880993e180
+signed = 0.0
+Float64(report.last_exact_work) = 0.0013331921062954334
+Test Summary:                                      | Pass  Total  Time
+host predicate shared by the two device extensions | 7456   7456  0.2s
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.749 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(mode = :write, channel = :self, shape = CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :self, shape = TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :matched, shape = CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :matched, shape = TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :reuse, shape = CIC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)
+(mode = :write, channel = :reuse, shape = TSC(), counts = [9, 9], step = 4, epoch = 0x0000000000000001)

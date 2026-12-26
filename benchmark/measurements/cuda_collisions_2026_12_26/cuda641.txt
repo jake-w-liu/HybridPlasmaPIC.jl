@@ -1,0 +1,184 @@
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.957 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.700 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+CUDA toolchain:
+- runtime 13.4.0, artifact installation
+- driver 596.36.0 for CUDA 13.2
+- compiler 13.5.79, artifact installation
+
+CUDA libraries:
+- cuBLAS: 13.8.0
+- cuSPARSE: 12.8.6
+- cuSOLVER: 12.3.5
+- cuFFT: 12.4.0
+- cuRAND: 10.4.4
+- CUPTI: 2026.3.1 (API 13.4.1)
+- NVML: 13.0.0+596.36
+
+Julia packages:
+- CUDACore: 6.4.1
+- GPUArrays: 11.5.16
+- GPUCompiler: 2.10.1
+- KernelAbstractions: 0.9.48
+- CUDA_Driver_jll: 13.5.1+0
+- CUDA_Compiler_jll: 0.6.9+0
+- CUDA_Runtime_jll: 0.25.0+3
+- NVPTX_LLVM_Backend_jll: 23.1.2+5
+
+Toolchain:
+- Julia: 1.13.5
+- LLVM: 20.1.8
+
+1 device:
+  0: NVIDIA RTX PRO 4000 Blackwell (sm_120, 22.700 GiB / 23.894 GiB available)
+     compiles to sm_120a / PTX 9.4 (LLVM: sm_120a / PTX 9.2)
+(julia = v"1.13.5", threads = 1, cuda = v"6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.CIC(), schema = 9, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :self, shape = HybridPlasmaPIC.TSC(), schema = 10, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.CIC(), schema = 11, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :matched, shape = HybridPlasmaPIC.TSC(), schema = 12, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.CIC(), schema = 19, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_checkpoint!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(mode = :read, reader = "load_archive!", channel = :reuse, shape = HybridPlasmaPIC.TSC(), schema = 20, counts = [9, 9], step = 4, from = "6.4.1", to = "6.4.1")
+(seed = 2026122601, channel = :self, v = 0.0625, accepted = 0.31494140625, drift = -0.052716660735243774, transverse = (0.023677995008955052, 0.022050317800728303), signed = (-0.0008080365210368238, -0.004010509669730012, -0.0012180597855308045, -0.0032321460841472924), worst_sigma = 1.7656249999999982)
+(seed = 2026122602, channel = :self, v = 0.0625, accepted = 0.326171875, drift = -0.0511049608395366, transverse = (0.0223826660149771, 0.022324237636733024), signed = (-0.00042301692426576474, -0.00016134636061935278, -0.0015152194747353976, -0.0016920676970630557), worst_sigma = 1.8087420132527043)
+(seed = 2026122603, channel = :self, v = 0.0625, accepted = 0.34228515625, drift = -0.05402138103064129, transverse = (0.023568489387435596, 0.022993147447446426), signed = (0.0006361890024507445, -0.0006276329338373002, -0.005859667130744165, 0.002544756009802976), worst_sigma = 1.233974445403568)
+(seed = 2026122604, channel = :self, v = 0.0625, accepted = 0.3330078125, drift = -0.055861142335160555, transverse = (0.02515273207186282, 0.0227283508378383), signed = (-0.0009021727396885239, 0.008144712844186821, -0.0030578435648884713, -0.0036086909587540942), worst_sigma = 2.6495371436160036)
+[testset] depth=2 seconds=3.9 compile=3.3 name=Weighted self beams at variance 0.0625
+(seed = 2026122601, channel = :self, v = 1.0, accepted = 0.31494140625, drift = -0.343636393428706, transverse = (0.08018045346961317, 0.0770250298208193), signed = (-0.008007355343751679, -0.0063098890394498695, -0.002701867928357053, -0.032029421375006716), worst_sigma = 2.3598322065679316)
+(seed = 2026122602, channel = :self, v = 1.0, accepted = 0.326171875, drift = -0.3393236429669117, transverse = (0.07945386288229002, 0.07654679600491388), signed = (-0.0014288580603331693, -0.004310176107838641, -0.007181607266784252, -0.005715432241332674), worst_sigma = 1.8087420132527043)
+(seed = 2026122603, channel = :self, v = 1.0, accepted = 0.34228515625, drift = -0.3468487103841528, transverse = (0.08022976428881984, 0.07658320027631371), signed = (0.0027814185744717787, 0.002880963789821488, -0.007358664049647896, 0.011125674297887122), worst_sigma = 1.428714275341148)
+(seed = 2026122604, channel = :self, v = 1.0, accepted = 0.3330078125, drift = -0.3474472399259981, transverse = (0.07815196653913489, 0.07389601082017284), signed = (-0.003597766631609995, 0.008731312031932762, -0.011620119445538011, -0.014391066526439983), worst_sigma = 2.357541038561844)
+(seed = 2026122601, channel = :self, v = 2.0, accepted = 0.31494140625, drift = -0.5023969971829844, transverse = (0.08509948498544481, 0.0814537668023929), signed = (-0.009994609029136943, 0.008225298734430666, 0.003910283579719828, -0.039978436116547764), worst_sigma = 2.2158298419522344)
+(seed = 2026122602, channel = :self, v = 2.0, accepted = 0.326171875, drift = -0.49953195261807554, transverse = (0.08690010429226894, 0.08257271209856276), signed = (-0.004683262503542069, -0.0010307779706883419, -0.0015568306032801085, -0.018733050014168275), worst_sigma = 2.1655910634968407)
+(seed = 2026122603, channel = :self, v = 2.0, accepted = 0.34228515625, drift = -0.49709232413012505, transverse = (0.08370501760307217, 0.08197478282806464), signed = (0.00412748854917193, 0.006179457614319325, 0.0022835360911427722, 0.016509954196687715), worst_sigma = 0.9150745439775404)
+(seed = 2026122604, channel = :self, v = 2.0, accepted = 0.3330078125, drift = -0.5044174187443631, transverse = (0.08457433683706919, 0.08142661284350232), signed = (-0.0031252399584939063, 0.009728862915909551, -0.0040018675223701325, -0.012500959833975625), worst_sigma = 1.3339154054561817)
+(seed = 2026122601, channel = :matched, v = 0.0625, accepted = 0.3310546875, drift = -0.07162738042832122, transverse = (0.04052668885063815, 0.04220838542454344), signed = (9.783354134053595e-7, 0.006312273751020606, 0.0034545945641812157, -5.870012480454004e-6), worst_sigma = 0.9969659104375536)
+(seed = 2026122602, channel = :matched, v = 0.0625, accepted = 0.31201171875, drift = -0.07107457444931371, transverse = (0.04005402989846771, 0.041583100002393326), signed = (0.0010392789577610261, -0.015433876685230014, 0.006897498432750683, -0.006235673746566181), worst_sigma = 2.437639672801485)
+(seed = 2026122603, channel = :matched, v = 0.0625, accepted = 0.3125, drift = -0.07194362156764161, transverse = (0.04126898716094842, 0.041757653983705095), signed = (0.0010861948956404322, -0.009883805008435649, 0.00024599943492174207, -0.006517169373842609), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 0.0625, accepted = 0.3203125, drift = -0.07130770792444281, transverse = (0.04187215798292901, 0.04049961736338331), signed = (0.00012900404514973958, 0.004127263271642499, 0.01801185427027998, -0.0007740242708984633), worst_sigma = 2.844807655614554)
+(seed = 2026122601, channel = :matched, v = 1.0, accepted = 0.3310546875, drift = -0.45780184398297863, transverse = (0.13485869571881803, 0.13672185530573278), signed = (0.0010739510621077925, 0.006585339669557636, 0.005705435951872256, -0.0064437063726469155), worst_sigma = 1.5544887220562829)
+(seed = 2026122602, channel = :matched, v = 1.0, accepted = 0.31201171875, drift = -0.45454926949308777, transverse = (0.13407830491661232, 0.13988990575463345), signed = (0.005433240960162516, -0.023037636077401828, 0.015702295500709864, -0.032599445760975246), worst_sigma = 2.0468749999999982)
+(seed = 2026122603, channel = :matched, v = 1.0, accepted = 0.3125, drift = -0.46403728229664887, transverse = (0.14348907105209, 0.13586234363105482), signed = (0.005369524172854763, -0.019040336425155808, -5.372495241617089e-5, -0.03221714503712873), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 1.0, accepted = 0.3203125, drift = -0.4592293955270286, transverse = (0.13997756277942502, 0.13566874716896898), signed = (0.0022532252184468155, 0.010697939387958452, 0.024884181128697336, -0.013519351310681056), worst_sigma = 2.1405916164023693)
+(seed = 2026122601, channel = :matched, v = 2.0, accepted = 0.3310546875, drift = -0.6784814746574611, transverse = (0.14477177378771502, 0.14899921733517568), signed = (0.000988484743846313, 0.020210652197521613, 0.01328199582870514, -0.005930908463078113), worst_sigma = 1.7677669529663689)
+(seed = 2026122602, channel = :matched, v = 2.0, accepted = 0.31201171875, drift = -0.6638891816501289, transverse = (0.14455765456743305, 0.15088274406086102), signed = (0.00808037404367002, 0.0023859511935445323, -0.019602263172143322, -0.04848224426202035), worst_sigma = 2.0468749999999982)
+(seed = 2026122603, channel = :matched, v = 2.0, accepted = 0.3125, drift = -0.6803465960406112, transverse = (0.15192905952115007, 0.1453912685680705), signed = (0.007856565836959706, 0.01203719854648435, -0.0016240871039012606, -0.04713939502175847), worst_sigma = 1.9999999999999982)
+(seed = 2026122604, channel = :matched, v = 2.0, accepted = 0.3203125, drift = -0.6645660670543017, transverse = (0.15213203659270533, 0.14534778109606084), signed = (0.004477710118962218, 0.02803473680159057, -0.01093463475959959, -0.02686626071377355), worst_sigma = 2.3307642488244413)
+(seed = 2026122601, r = 3, v = 0.703125, cosine = 0.4196346240065953, z = 0.8149044363592064, square = 0.7578528370665505, untouched = 0.30126953125, signed = (-0.019024267049050095, 0.015657969992523755, -0.010088110790606652, -0.027432687899226784), worst_sigma = 1.1206607188944169)
+(seed = 2026122601, r = 2, v = 1.0546875, cosine = 0.008377079659923433, z = 0.7951386682652275, square = 0.7319831298919315, untouched = 0.45458984375, signed = (0.014484922931817213, -0.008720463146876925, 0.016922999552721977, 0.02358820976403003), worst_sigma = 1.0237077749818726)
+(seed = 2026122602, r = 3, v = 0.703125, cosine = 0.42091485194223405, z = 0.8112345431900139, square = 0.7542276761595252, untouched = 0.2958984375, signed = (-0.03172774687211368, 0.007748332461565687, 0.029484262503874245, -0.04956256779017513), worst_sigma = 1.9083298670457427)
+(seed = 2026122602, r = 2, v = 1.0546875, cosine = -0.005124151001321908, z = 0.789051399854602, square = 0.7245379053129368, untouched = 0.4404296875, signed = (-0.0014150747750517143, 0.00221854875062148, -0.003478620424781908, -0.003890521009748772), worst_sigma = 0.5680185523164468)
+(seed = 2026122603, r = 3, v = 0.703125, cosine = 0.41497125417602865, z = 0.8062603310532133, square = 0.748510903868263, untouched = 0.28125, signed = (-0.045703691300391806, -0.02194907321528513, -0.023121503535934715, -0.07424409954420519), worst_sigma = 2.8586539989602775)
+(seed = 2026122603, r = 2, v = 1.0546875, cosine = -0.006896377435109552, z = 0.7817446503516823, square = 0.7145914061134209, untouched = 0.43115234375, signed = (-0.02966184911945082, 0.01055983051515056, 0.005308772734062168, -0.04245924301694241), worst_sigma = 1.583638966096867)
+(seed = 2026122604, r = 3, v = 0.703125, cosine = 0.42180423686402896, z = 0.8247903979557971, square = 0.7713942685102559, untouched = 0.30712890625, signed = (0.023794072204835523, 0.018924014029801733, 0.011755688366684329, 0.03567368524027935), worst_sigma = 1.4516057371082542)
+(seed = 2026122604, r = 2, v = 1.0546875, cosine = 0.00975302145438645, z = 0.787053035785539, square = 0.7225540693217396, untouched = 0.4326171875, signed = (-0.02030321721687094, -0.0035348430417845413, -0.014360474641307464, -0.034557876289020954), worst_sigma = 1.0811346359236247)
+[testset] depth=2 seconds=1.1 compile=1.0 name=Late self rejection preserves the physical state and next draws
+[testset] depth=2 seconds=1.4 compile=1.2 name=No Coulomb transfer without the required previous events
+[testset] depth=2 seconds=2.2 compile=1.8 name=An unchanged large component contributes no kinetic work
+[testset] depth=2 seconds=2.0 compile=2.0 name=Exact endpoint work and impulse across active and inactive species
+[testset] depth=1 seconds=12.5 compile=10.6 name=device/cuda_collision_statistics.jl
+[testset] depth=2 seconds=2.7 compile=2.7 name=Fourier electrostatics, CIC(), proper motion false
+[testset] depth=2 seconds=6.8 compile=4.0 name=Fourier electrostatics, CIC(), proper motion true
+[testset] depth=2 seconds=1.2 compile=1.2 name=Fourier electrostatics, TSC(), proper motion false
+[testset] depth=2 seconds=4.7 compile=3.4 name=Fourier electrostatics, TSC(), proper motion true
+[testset] depth=2 seconds=1.0 compile=0.8 name=Philox velocity bath and signed exchange
+[testset] depth=2 seconds=2.6 compile=2.1 name=Cell pairs, sequential triplets and stochastic weights
+[testset] depth=2 seconds=2.2 compile=1.7 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=2.2 compile=1.7 name=Matched and cyclic cross collisions
+[testset] depth=2 seconds=7.2 compile=6.2 name=Finite matched pairs at the closing boundary
+[testset] depth=2 seconds=6.3 compile=4.6 name=Photoionization recoil, inventory and latest endpoint
+[testset] depth=1 seconds=37.2 compile=28.7 name=device/cuda_electrostatic.jl
+[testset] depth=0 seconds=50.1 compile=39.7 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  930    930  50.1s

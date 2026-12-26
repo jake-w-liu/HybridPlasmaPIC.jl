@@ -287,6 +287,11 @@ species.
 
 ## Resident cell-local Coulomb scattering
 
+The [device statistics and restart study](CUDA_COLLISION_STATISTICS.md)
+compares four seeded unequal-weight beams with their predicted scattering
+moments. It includes adverse work scales, corrupted histories and the cost
+of computing exact transfer diagnostics.
+
 Set `coulomb=(gcoeff=1e-4, u_floor=1e-3, seed=0x42)` to scatter each
 enabled population after the final electric kick. Supply a scalar
 `gcoeff` or a tuple in population order. Zero coefficients leave those
