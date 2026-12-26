@@ -217,7 +217,16 @@ end
 _TAHRingSums() =
     _TAHRingSums(ntuple(_ -> _ExactProductSum(), 5)..., ntuple(_ -> _ExactProductSum(), 4))
 
-function _tah_prepare_fields!(st, stage, rate, h::T, rf_gain, bath_energy, metric, stored_E) where {T}
+function _tah_prepare_fields!(
+    st,
+    stage,
+    rate,
+    h::T,
+    rf_gain,
+    bath_energy,
+    metric,
+    stored_E,
+) where {T}
     mesh, w, Q = st.mesh, st.work, _exact_rational
     f = w.fields
     foreach(p -> _tah_particle_values(p, mesh), stage.species)
