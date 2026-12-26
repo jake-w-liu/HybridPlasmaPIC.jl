@@ -11,10 +11,10 @@ are supported. [CUDA CAM-CL](CUDA_CAMCL.md) provides a separate cyclic leapfrog 
 The RK4 state is a `CUDAHybridStepper`, available after
 `import CUDA`; the CPU `HybridStepper` is unchanged.
 
-Status: isothermal host admission and extension loading run in CI. Execution on NVIDIA
-hardware has not been qualified; it is tracked under P13 in
-[package status](OPENCODE_PACKAGE_STATUS.md). No device trajectory, memory or
-speed result is asserted here.
+The first physical run on an RTX PRO 4000 Blackwell exposed a device
+compilation error and a thermal stencil mismatch. The corrected six
+trajectories passed on CUDA.jl 6.4.1 and 6.6.0. Full qualification remains
+under [P13](OPENCODE_PACKAGE_STATUS.md).
 
 ## Requirements
 
@@ -247,7 +247,7 @@ walls and multi-GPU.
   and retention of pending CAM-CL magnetic edits. Refused steps and
   restores must leave the state unchanged. Start it
   with the `cuda` input of `devices.yml` on a self-hosted Linux x64 runner
-  labelled `cuda`. No NVIDIA GPU has run it yet.
+  labelled `cuda`. The [standalone commands](NVIDIA_HANDOFF.md) also run these checks locally.
 
 Quadratic device qualification remains due for nonunit reference density,
 scaled pressure range and late rejection, both shapes, variable intervals,

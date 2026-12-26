@@ -7,7 +7,8 @@ _cht_phase(n) = _CHThermalPhase(
     _ch_float(n),
 )
 
-_cht_storage(n) = _CHThermal(
+_cht_storage(n, spectral) = _CHThermal(
+    spectral,
     _cht_phase(n),
     _cht_phase(n),
     _CHThermalWork(
@@ -156,6 +157,88 @@ function _cht_faces!(status, exchange, conductivity, temperature, factor, count)
     return nothing
 end
 
+# D is the skew derivative, N the even Nyquist projector times |k|.
+# Re[(D+iN) K (D+iN) T] = D K D T - N K N T. Both channels
+# use the same local tensor projection and neither loses the even mode.
+function _cht_symbol!(status, out, input, ik, nyquist, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            k = iseven(count) && i == count ÷ 2 + 1 ? nyquist : imag(ik[i])
+            value = input[i] * complex(0.0, k)
+            isfinite(value) || _ch_flag!(status, 10, i, 10)
+            out[i] = value
+        end
+    end
+    return nothing
+end
+
+function _cht_flux!(status, input, gradient, conductivity, normalization, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            slope = gradient[i] * normalization
+            # The imaginary channel is pure transform noise on odd grids.
+            realflux, ok1 = _cht_product(real(slope), conductivity[i])
+            imagflux, ok2 = _cht_product(iseven(count) ? imag(slope) : 0.0, conductivity[i])
+            ok1 && ok2 || _ch_flag!(status, 10, i, 11)
+            input[i] = complex(realflux, imagflux)
+        end
+    end
+    return nothing
+end
+
+function _cht_source!(status, heat, mean, factor, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            difference = CUDA.sub_rn(heat[i], mean)
+            value, valid = _cht_product(factor, difference)
+            valid && _cht_add_ok(heat[i], -mean, difference) || _ch_flag!(status, 10, i, 12)
+            heat[i] = value
+        end
+    end
+    return nothing
+end
+
+function _cht_spectral_heat!(st, work, factor)
+    n, fft = st.g.n[1], st.fourier
+    kmax = maximum(abs, st.g.metadata.kfull[1])
+    # Remove the constant mode before the first transform.
+    temperature = work.temperature
+    reference = minimum(temperature)
+    temperature .-= reference
+    scale = _ch_fft_scale(st, (temperature,), kmax)
+    _ch_forward!(st, temperature, scale)
+    _ch_launch!(
+        st,
+        "temperature symbol",
+        _cht_symbol!,
+        n,
+        fft.accumulator,
+        fft.input,
+        st.g.ik,
+        kmax,
+    )
+    LinearAlgebra.mul!(fft.accumulator, fft.inverse, fft.accumulator)
+    _ch_launch!(
+        st,
+        "conductive flux",
+        _cht_flux!,
+        n,
+        fft.input,
+        fft.accumulator,
+        work.conductivity,
+        1.0 / n,
+    )
+    LinearAlgebra.mul!(fft.input, fft.forward, fft.input)
+    _ch_launch!(st, "heat symbol", _cht_symbol!, n, fft.accumulator, fft.input, st.g.ik, kmax)
+    heat = work.face_exchange
+    _ch_inverse_store!(st, heat, scale)
+    _ch_launch!(st, "conservative heat", _cht_source!, n, heat, sum(heat) / n, factor)
+    return nothing
+end
+
 function _cht_rates!(
     status,
     total,
@@ -168,6 +251,7 @@ function _cht_rates!(
     face_exchange,
     gamma,
     active,
+    spectral,
     count,
 )
     i = _ch_index()
@@ -178,7 +262,8 @@ function _cht_rates!(
             strain, okb = _cht_product(-gamma, divu[i])
             compress, okc = _cht_product(strain, pressure[i])
             a = CUDA.add_rn(advect, compress)
-            right, left = active ? (face_exchange[i], face_exchange[j]) : (0.0, 0.0)
+            right, left =
+                active ? (face_exchange[i], spectral ? 0.0 : face_exchange[j]) : (0.0, 0.0)
             c = CUDA.sub_rn(right, left)
             value = CUDA.add_rn(a, c)
             oka &&
@@ -241,11 +326,18 @@ function _cht_factor(st, density, h)
     closure, Q = st.model.closure, _CH._exact_rational
     kmax = max(closure.κ_parallel, closure.κ_perpendicular)
     iszero(kmax) && return 0.0
-    exact = (Q(closure.γ) - 1) / Q(st.g.dx[1])^2
-    factor = _ch_positive("electron face pressure factor", _CH._from_exact(Float64, exact))
     nmin = minimum(density)
     _ch_supported(nmin) && nmin >= st.model.nfloor ||
         throw(ArgumentError("CUDA hybrid conduction requires admitted frozen density"))
+    if st.thermal.spectral
+        wave = maximum(abs, st.g.metadata.kfull[1])
+        factor = _ch_positive("electron spectral pressure factor", closure.γ - 1)
+        Q(h) * Q(factor) * Q(kmax) * Q(wave)^2 < (557 // 200) * Q(nmin) ||
+            throw(ArgumentError("CUDA hybrid spectral heat exceeds the strict RK4 diffusion bound"))
+        return factor
+    end
+    exact = (Q(closure.γ) - 1) / Q(st.g.dx[1])^2
+    factor = _ch_positive("electron face pressure factor", _CH._from_exact(Float64, exact))
     2 * Q(h) * Q(factor) * Q(kmax) <= Q(nmin) ||
         throw(ArgumentError("CUDA hybrid conduction exceeds the explicit periodic face heat bound"))
     return factor
@@ -273,16 +365,20 @@ function _cht_rhs!(st, B, p, dB, phase, stage, factor)
             closure.κ_perpendicular,
         )
         _ch_launch!(st, "thermal quotient", _cht_temperature!, count, thermal.temperature, p, n)
-        _ch_launch!(
-            st,
-            "paired thermal face exchange",
-            _cht_faces!,
-            count,
-            thermal.face_exchange,
-            thermal.conductivity,
-            thermal.temperature,
-            factor,
-        )
+        if st.thermal.spectral
+            _cht_spectral_heat!(st, thermal, factor)
+        else
+            _ch_launch!(
+                st,
+                "paired thermal face exchange",
+                _cht_faces!,
+                count,
+                thermal.face_exchange,
+                thermal.conductivity,
+                thermal.temperature,
+                factor,
+            )
+        end
     end
     _ch_launch!(
         st,
@@ -299,6 +395,7 @@ function _cht_rhs!(st, B, p, dB, phase, stage, factor)
         thermal.face_exchange,
         closure.γ,
         active,
+        st.thermal.spectral,
     )
     return nothing
 end

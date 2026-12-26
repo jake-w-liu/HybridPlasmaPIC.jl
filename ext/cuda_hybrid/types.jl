@@ -163,6 +163,7 @@ _cht_work_arrays(w) = (
 )
 
 mutable struct _CHThermal
+    const spectral::Bool
     accepted::_CHThermalPhase
     candidate::_CHThermalPhase
     const work::_CHThermalWork
@@ -289,8 +290,15 @@ _ch_closure_configuration(closure::_CH.CGLElectrons{Float64}) = (
     ),
 )
 
-function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC())
+_cht_spectral(thermal) = thermal !== nothing && thermal.spectral
+_ch_schema(st::_ResidentCUDAHybrid) =
+    _ch_schema(st.shape, st.model) + (_cht_spectral(st.thermal) ? 4 : 0)
+
+function _ch_configuration(g, model, h, NB, scalars, shape = _CH.CIC(), spectral = false)
     closure = _ch_closure_configuration(model.closure)
+    if spectral
+        closure = (thermal = merge(closure.thermal, (policy = :ideal_d1_rk4_spectral_tensor_v1,)),)
+    end
     baseline = (;
         n = g.n,
         L = g.L,

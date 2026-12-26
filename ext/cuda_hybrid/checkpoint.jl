@@ -97,7 +97,7 @@ function _ch_host_state(s, st)
     _ch_keys(s, expected)
     closure = st.model.closure
     polytropic = closure isa _CH.PolytropicElectrons{Float64}
-    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st.shape, st.model)
+    schema = legacy ? _ch_legacy_schema(st.shape) : _ch_schema(st)
     s.integrator === :cuda_hybrid_d1 &&
         s.schema === schema &&
         !(legacy && polytropic) &&

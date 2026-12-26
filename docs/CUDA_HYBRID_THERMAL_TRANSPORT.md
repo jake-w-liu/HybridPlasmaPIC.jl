@@ -21,10 +21,23 @@ Pressure and the two transverse magnetic components share the hybrid stepper's f
 Kxx = (κ_parallel*Bx^2 + κ_perpendicular*(By^2+Bz^2)) / |B|^2 .
 ```
 
-Each periodic face uses the arithmetic mean of its adjacent `Kxx` values and the difference in their temperatures. The same represented face transfer enters adjacent pressure equations with opposite signs. This centered face operator acts on the axial Nyquist component and captures variable conductivity from changing transverse magnetic fields. It is a different spatial stencil from the CPU spectral heat operator. Equal conductivities take the continuous isotropic limit at zero field.
+By default `heat_operator=:spectral` uses the same spatial operator as
+the serial conducting closure. Let D be the odd Fourier derivative and N
+the projector onto the alternating mode times its absolute wavenumber
+(zero for odd grids). Two applications of the full complex derivative,
+with the represented nodal Kxx between them, give
+`real((D+iN) Kxx (D+iN) T) = D Kxx D T - N Kxx N T`.
+The device subtracts the minimum represented temperature before the
+first transform and the mean source after the second. The pressure rate
+includes the factor γ−1. The frozen diffusion bound requires
+`(h/NB)(γ−1) κ_max max(k_full²)/min(n) < 2.785`. The Float64 device
+quotient and sums can differ from the wider host computation, especially
+when the temperature variation is close to the rounding error.
 
-Each RK4 interval checks the explicit heat bound `2(h/NB) a κ_max ≤ min(n)`, where `a` is the represented `(γ−1)/dx²`. This is a bound for the conductive graph. Choose an interval that also resolves advection, compression, and the Hall wave. The solver rejects unsupported materialization, density-floor activation, negative stage pressure, and undefined field direction before publishing. Rejection and zero duration preserve the accepted fields, pressure, particles, clock and latest thermal work.
+Set `heat_operator=:faces` for the original discretization. Each periodic face uses the arithmetic mean of its adjacent `Kxx` values and the difference in their temperatures. The same represented face transfer enters adjacent pressure equations with opposite signs. This centered face operator acts on the axial Nyquist component and captures variable conductivity from changing transverse magnetic fields. It is a different spatial stencil from the CPU spectral heat operator. Equal conductivities take the continuous isotropic limit at zero field.
+
+The face method checks the explicit heat bound `2(h/NB) a κ_max ≤ min(n)`, where `a` is the represented `(γ−1)/dx²`. This is a bound for the conductive graph. Choose an interval that also resolves advection, compression, and the Hall wave. The solver rejects unsupported materialization, density-floor activation, negative stage pressure, and undefined field direction before publishing. Rejection and zero duration preserve the accepted fields, pressure, particles, clock and latest thermal work.
 
 `cuda_hybrid_host_diagnostics` reports the represented electron internal energy and exact rational sums of the latest stage-integrated adiabatic and conduction increments. Paired conductive transfers have zero net source before finite arithmetic. `conduction_materialization_exact` measures the signed net represented conductive increment, and `pressure_update_materialization_exact` is the difference between the actual pressure change and the two represented increments. These quantities expose the roundoff in the thermal ledger. The split time integration does not impose exact total energy conservation.
 
-Raw and archived checkpoints use schemas 11 and 12 for CIC and TSC. They include opening pressure and B, frozen moments, latest thermal increments, the opening clock and completed endpoint fields. Restore checks the endpoint pressure gradient, density reciprocal, electric field and current and replays all latest field and pressure stages from the saved midpoint moments before publishing. Atomic particle deposition remains outside the exact replay scope. The closure is resident on a single NVIDIA device. Transverse spatial heat exchange, dissipative Ohm heating and collective multi-device runs remain separate.
+Raw and archived checkpoints use schemas 15 and 16 for spectral CIC and TSC. The face method retains schemas 11 and 12. Select the matching heat operator before loading an earlier record. The reader rejects a mismatch before publication. They include opening pressure and B, frozen moments, latest thermal increments, the opening clock and completed endpoint fields. Restore checks the endpoint pressure gradient, density reciprocal, electric field and current and replays all latest field and pressure stages from the saved midpoint moments before publishing. Atomic particle deposition remains outside the exact replay scope. The closure is resident on a single NVIDIA device. Transverse spatial heat exchange, dissipative Ohm heating and collective multi-device runs remain separate.

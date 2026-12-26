@@ -188,3 +188,45 @@ end
     @test extension._ch_independent(Any[a, b]) === nothing
     @test_throws ArgumentError extension._ch_independent(Any[a, reinterpret(UInt64, a)])
 end
+
+@testset "Conducting pressure at the Nyquist frequency" begin
+    # With one stationary ion per node the alternating pressure has zero
+    # odd derivative. Heat is the only nonzero rate of the coupled system.
+    n = 8
+    mode = Float64[(-1)^i for i = 1:n]
+    function heat(operator, shape)
+        ions = row(n, n)
+        ions.x[1] .= 0:n-1
+        foreach(v -> fill!(v, 0), ions.v)
+        return model_of(
+            n,
+            CONDUCTING,
+            [ions];
+            B = (ones(n), zeros(n), zeros(n)),
+            pe = device(1 .+ mode ./ 8),
+            heat_operator = operator,
+            shape,
+        )
+    end
+    for (shape, offset) in ((CIC(), 0), (TSC(), 1)),
+        (operator, symbol, schema) in ((:faces, 4.0, 11), (:spectral, π^2, 15))
+
+        st = heat(operator, shape)
+        step!(st)
+        s = cuda_hybrid_host_snapshot(st)
+        @test s.schema == schema + offset
+        z = -DT * (CONDUCTING.γ - 1) * CONDUCTING.κ_parallel * symbol
+        factor = 1 + z + z^2 / 2 + z^3 / 6 + z^4 / 24
+        @test s.fields.pe ≈ 1 .+ (factor / 8) .* mode rtol = 5e-14
+        @test abs(sum(s.latest_thermal.conduction)) <= 1e-14
+        in_directory() do directory
+            path = joinpath(directory, "thermal")
+            save_checkpoint(path, st)
+            other = heat(operator == :faces ? :spectral : :faces, shape)
+            check_rejected(() -> load_checkpoint!(other, path), "schema", other)
+            recovered = load_checkpoint!(heat(operator, shape), path)
+            @test isequal(cuda_hybrid_host_snapshot(recovered), s)
+        end
+        check_rejected(() -> step!(st; dt = 8.0), "heat", st)
+    end
+end

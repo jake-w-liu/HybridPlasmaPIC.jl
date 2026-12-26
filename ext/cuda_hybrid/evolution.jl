@@ -26,6 +26,7 @@ function _CH.cuda_hybrid_stepper(
     shape = _CH.CIC(),
     B = nothing,
     pe = nothing,
+    heat_operator = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA hybrid requires a 64-bit Julia host"))
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
@@ -35,6 +36,10 @@ function _CH.cuda_hybrid_stepper(
     _ch_positive("L", L[1])
     _ch_model(model)
     thermal = _cht_live(model.closure)
+    heat_operator === nothing ||
+        (thermal && heat_operator in (:spectral, :faces)) ||
+        throw(ArgumentError("heat_operator requires a conducting closure and :spectral or :faces"))
+    spectral = thermal && heat_operator !== :faces
     pe === nothing ||
         thermal ||
         throw(ArgumentError("CUDA hybrid pressure seeds require live field-aligned electrons"))
@@ -103,7 +108,7 @@ function _CH.cuda_hybrid_stepper(
                 shape,
                 h,
                 nb,
-                _ch_configuration(g, model, h, nb, scalars, shape),
+                _ch_configuration(g, model, h, nb, scalars, shape, spectral),
                 owners,
                 scalars,
                 factors,
@@ -113,7 +118,7 @@ function _CH.cuda_hybrid_stepper(
                 candidate,
                 motion,
                 _ch_work(count, dissipative_grid.hyper, rubbing),
-                thermal ? _cht_storage(count) : nothing,
+                thermal ? _cht_storage(count, spectral) : nothing,
                 _chg_active(model.closure) ? _chg_storage(count) : nothing,
                 _ch_fourier(count),
                 CUDA.CuArray{Int64,1,CUDA.DeviceMemory}(undef, 3),

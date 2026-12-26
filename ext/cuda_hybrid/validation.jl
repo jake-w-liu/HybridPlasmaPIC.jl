@@ -286,7 +286,15 @@ function _ch_storage(st::_ResidentCUDAHybrid, species; counts = true, binding = 
         throw(ArgumentError("CUDA hybrid requires its bound ordered populations"))
     _ch_model(st.model)
     isequal(
-        _ch_configuration(st.g, st.model, st.dt, st.NB, st.scalars, st.shape),
+        _ch_configuration(
+            st.g,
+            st.model,
+            st.dt,
+            st.NB,
+            st.scalars,
+            st.shape,
+            _cht_spectral(st.thermal),
+        ),
         st.configuration,
     ) || throw(ArgumentError("CUDA hybrid fixed configuration changed"))
     all(
