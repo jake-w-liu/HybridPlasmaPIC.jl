@@ -185,7 +185,15 @@ end
     calls = Ref(0)
     count(result) = _ -> (calls[] += 1; result)
     average(f, X = E, ρ = 1.0; field = B, n = 4) = gyroaverage(f, X, ρ, field; n)
+    data = [NaN, B...]
+    shifted = view(data, Base.IdentityUnitRange(2:4))
+    @test exb_drift(E, view(data, 2:4)) === exb_drift(E, B)
     check_inputs(
+        "offset arrays are not supported" => () -> exb_drift(shifted, B),
+        "offset arrays are not supported" => () -> gradb_drift(1, 1, 1, B, shifted),
+        "offset arrays are not supported" => () -> curvature_drift(1, 1, 1, shifted, G),
+        "offset arrays are not supported" => () -> push(; κ = shifted),
+        "offset arrays are not supported" => () -> average(count(1.0); field = shifted),
         "E must have exactly three" => () -> exb_drift((1.0, 0.0), B),
         "E[1] must be real" => () -> exb_drift((1.0im, 0.0, 0.0), B),
         "B[3] must be finite" => () -> exb_drift(E, (0.0, 0.0, Inf)),

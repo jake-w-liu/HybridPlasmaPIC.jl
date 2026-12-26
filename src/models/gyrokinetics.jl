@@ -2,9 +2,11 @@
 
 function _require_finite_vector3(name::AbstractString, a)
     length(a) == 3 || throw(DimensionMismatch("$name must have exactly three components"))
-    @inbounds for i = 1:3
-        a[i] isa Real || throw(ArgumentError("$name[$i] must be real"))
-        isfinite(a[i]) || throw(ArgumentError("$name[$i] must be finite"))
+    a isa AbstractArray && Base.require_one_based_indexing(a)
+    for i = 1:3
+        component = a[i]
+        component isa Real || throw(ArgumentError("$name[$i] must be real"))
+        isfinite(component) || throw(ArgumentError("$name[$i] must be finite"))
     end
     return nothing
 end
