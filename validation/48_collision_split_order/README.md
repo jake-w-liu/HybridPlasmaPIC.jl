@@ -49,12 +49,12 @@ has the right mean. The jackknife over the seeds gives its uncertainty.
 
 ## Angle laws at a real collision rate
 
-In a warm plasma the rate falls with the cube of the relative velocity, and each particle meets one
-random partner in a step. Hot He++ in eight times as many cooler protons then relaxes with an error
-that falls more slowly than the first power of the step, with both angle laws. The second part
-compares the laws there, for the temperature of He++ at time 8 and steps of 1.6 to 0.2. The reference
-is the Landau equation of [case 47](../47_collisional_relaxation/README.md). No order is claimed for
-this plasma.
+In a warm plasma the rate falls with the cube of the relative speed above the speed floor. Each
+proton meets one random He++ ion per step. Each He++ ion meets eight protons. The second part
+compares the two laws for the temperature of He++ at time 8, with steps of 1.6, 0.8, 0.4 and 0.2.
+Each run starts with 65,536 hot He++ ions and eight times as many cooler protons. It is repeated
+with 16 seeds. The reference is the Landau equation of
+[case 47](../47_collisional_relaxation/README.md). No order is claimed for this plasma.
 
 ## What is compared
 
@@ -71,15 +71,38 @@ The limits were fixed before the first run.
 
 ## Results
 
-The case has not run yet.
+The [first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505775927/job/159181590989)
+hit the 14 GiB memory limit after 1,115 seconds in the case. The log contained no completed
+comparison or record of which model was running. This run establishes no order.
 
 ## Running
 
 The case is `default=false` and runs on all threads of Julia.
 
 ```bash
-julia --threads=4 --project=validation validation/48_collision_split_order/run.jl
+julia --threads=4 --heap-target-increment=1G --gc-sweep-always-full --project=validation \
+    validation/48_collision_split_order/run.jl
 ```
 
 The runner writes the checks to `48_collision_split_order.csv` and the errors at all steps to
-`48_collision_split_order_errors.csv`.
+`48_collision_split_order_errors.csv`. The two Julia options control collection during
+[long runs](../../README.md#long-runs). The log gives the seed range, elapsed time, allocated
+bytes and collection time for each step size, and the largest resident memory so far in bytes.
+
+The hosted `collision-order` group runs five jobs. Each sets `HPIC_COLLISION_ORDER_PART` to one
+of the names below. An unset variable runs the full case. Each part keeps its original seeds
+and uses its own artifact directory. The coupled run rejects any subdivided field step.
+
+| Part | Seeds | Checks | Errors by step |
+| --- | ---: | ---: | ---: |
+| `electrostatic` | 1–176 | 10 | 11 |
+| `electromagnetic` | 177–352 | 10 | 11 |
+| `coupled` | 353–480 | 8 | 8 |
+| `hybrid` | 481–656 | 10 | 11 |
+| `relaxation` | 1–128 | 5 | 8 |
+
+Read all five jobs for the same revision. A failed job can leave the workflow green.
+For each CSV, join the data rows in table order, keeping one header. Require 43 distinct
+checks with status `pass` and 49 distinct combinations of model, run and step in the error
+table. The [tool test](../test/collision_split_order.jl) compares both joined tables with
+the full run on a small problem.

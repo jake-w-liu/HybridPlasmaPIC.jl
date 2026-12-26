@@ -32,7 +32,7 @@ jobs:
           julia --project=validation -e 'using Pkg; Pkg.instantiate()'
           julia --project=validation validation/test/runtests.jl
   validation:
-    name: ${{ matrix.case }}
+    name: ${{ matrix.case }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
     needs: tools
     if: ${{ inputs.group != 'tools' }}
     continue-on-error: true # A case that fails marks its job but not the run.
@@ -41,6 +41,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Each family retains its seeds from the single-process case.
+        part: >-
+          ${{ fromJSON(
+            inputs.group == 'collision-order' && '["electrostatic","electromagnetic","coupled","hybrid","relaxation"]' ||
+            '[""]') }}
         case: >-
           ${{ fromJSON(
             inputs.group == 'wave' && '["38_production_thermal_weibel","39_production_mobile_whistler","36_production_oblique_kinetic_empic"]' ||
@@ -104,13 +109,14 @@ jobs:
         env:
           CASE: ${{ matrix.case }}
           GROUP: ${{ inputs.group }}
+          HPIC_COLLISION_ORDER_PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
           script=run.jl
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
           # Many steps with exact numbers need these options, as the READMEs explain.
           options=()
-          if [[ "$CASE" == 4[0145]_* ]]; then
+          if [[ "$CASE" == 4[01458]_* ]]; then
             options=(--heap-target-increment=1G --gc-sweep-always-full)
           fi
           # A runner without free memory loses its connection and its log. This limit stops only
@@ -128,7 +134,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.group }}-${{ matrix.case }}-${{ github.sha }}
+          name: ${{ inputs.group }}-${{ matrix.case }}${{ matrix.part && format('-{0}', matrix.part) || '' }}-${{ github.sha }}
           path: |
             validation-output/
             validation/Manifest*.toml

@@ -159,8 +159,16 @@ function _split_model(family, run, setting, dt, seed)
     return init!(st, species), species
 end
 
-_split_step!(family, st, species, h) =
-    family === :hybrid ? step!(st, species, h; NB = 4) : step!(st, species, h)
+function _split_step!(family, st, species, h)
+    family === :hybrid && return step!(st, species, h; NB = 4)
+    step!(st, species, h)
+    # Refinement measures the requested field step. A shorter accepted interval would
+    # change it, even when the controller reaches the same final time.
+    if family === :coupled && st.inner.last_sub_dt[] != h
+        error("the coupled controller subdivided a wave step of $h")
+    end
+    return st
+end
 
 # The part of the wave cos(kx), or exp(ikx) for the helical waves, in the fields on the corners.
 function _split_amplitude(family, st)
@@ -235,29 +243,41 @@ function _split_rows(family, name, run, histories, reference)
     return rows, table
 end
 
-function _split_waves(families, runs, setting)
-    tasks = NamedTuple[]
-    for family in families, name in keys(runs)
-        name in _SPLIT_FAMILIES[family].runs || continue
-        for step in runs[name].steps, _ = 1:setting.seeds
-            push!(tasks, (; family, name, step))
+# Keep only the output of each seed. Log each group before starting it, since a runner that
+# reaches its memory limit cannot write a final report. Peak RSS belongs to the whole process.
+function _split_batch!(simulate, results, offset, label)
+    seeds = (offset+1):(offset+length(results))
+    println("starting $label, seeds $seeds, $(Threads.nthreads()) threads")
+    flush(stdout)
+    cost = @timed begin
+        Threads.@threads :greedy for i in eachindex(results)
+            results[i] = simulate(seeds[i])
         end
     end
-    results, started = Vector{Vector{ComplexF64}}(undef, length(tasks)), time()
-    Threads.@threads :greedy for i in sortperm(tasks; by = task -> task.step)
-        (; family, name, step) = tasks[i]
-        # The number of the task is the seed, so all of them are independent.
-        results[i] = _split_history(family, runs[name], setting, step, i)
-    end
-    println("$(length(tasks)) waves took $(round(time() - started)) s")
+    println((; label, seeds, cost.time, cost.bytes, cost.gctime, peak_rss = Sys.maxrss()))
+    flush(stdout)
+    return results
+end
+
+function _split_waves(families, runs, setting)
     rows, table = Any[], Any[]
-    for family in families, name in keys(runs)
+    # Seeds are the indices in the full case, even in a job running just one family.
+    offset = 0
+    for family in keys(_SPLIT_FAMILIES), name in keys(runs)
         name in _SPLIT_FAMILIES[family].runs || continue
         k, run, (; cells, rate, times) = _SPLIT_FAMILIES[family].k, runs[name], setting
+        start = offset
+        offset += setting.seeds * length(run.steps)
+        family in families || continue
         reference = _split_reference(family, k, 2π / k / cells, rate, times)
-        histories = map(run.steps) do step
-            chosen = findall(==((; family, name, step)), tasks)
-            stack(results[chosen])
+        histories = map(eachindex(run.steps)) do index
+            step = run.steps[index]
+            results = Vector{Vector{ComplexF64}}(undef, setting.seeds)
+            prior = start + (index - 1) * setting.seeds
+            _split_batch!(results, prior, "$family $name step=$step") do seed
+                _split_history(family, run, setting, step, seed)
+            end
+            stack(results)
         end
         new_rows, new_table = _split_rows(family, name, run, histories, reference)
         append!(rows, new_rows)
@@ -307,8 +327,9 @@ function _law_temperature(setting, angle_law, dt, seed)
     rng = Xoshiro(seed)
     grid, ions = _law_ions(setting, rng)
     (; epsilon0, logarithm) = setting
+    workspace = CoulombCollisionWorkspace(ions, grid)
+    options = (; coulomb_log = logarithm, epsilon0, weight_to_number = 1, angle_law, rng, workspace)
     for _ = 1:round(Int, setting.time / dt)
-        options = (; coulomb_log = logarithm, epsilon0, weight_to_number = 1, angle_law, rng)
         collide_coulomb!(ions, grid, dt; options...)
     end
     helium = ions[2]
@@ -317,16 +338,19 @@ end
 
 function _split_laws(setting)
     laws = (:takizuka_abe, :exact_mean)
-    tasks = [(; law, dt) for law in laws for dt in setting.steps for _ = 1:setting.seeds]
-    temperatures, started = zeros(length(tasks)), time()
-    Threads.@threads :greedy for i in sortperm(tasks; by = task -> task.dt)
-        (; law, dt) = tasks[i]
-        temperatures[i] = _law_temperature(setting, law, dt, i)
+    temperatures = Dict{Tuple{Symbol,Float64},Vector{Float64}}()
+    offset = 0
+    for law in laws, dt in setting.steps
+        samples = Vector{Float64}(undef, setting.seeds)
+        _split_batch!(samples, offset, "$law step=$dt") do seed
+            _law_temperature(setting, law, dt, seed)
+        end
+        temperatures[(law, dt)] = samples
+        offset += setting.seeds
     end
-    println("$(length(tasks)) relaxations took $(round(time() - started)) s")
     times = 0:setting.time/2:setting.time
     reference = _relaxed_temperatures(setting, times).helium_temperature[end]
-    chosen(law, dt) = temperatures[findall(==((; law, dt)), tasks)] ./ reference
+    chosen(law, dt) = temperatures[(law, dt)] ./ reference
     mean_error(law, dt) = mean(chosen(law, dt)) - 1
     noise(law, dt) = std(chosen(law, dt)) / sqrt(setting.seeds)
     rows = map(collect(setting.steps)) do dt
@@ -342,6 +366,14 @@ function _split_laws(setting)
     return rows, table
 end
 
+function _split_selection(part)
+    isempty(part) && return (;)
+    part == "relaxation" && return (; families = ())
+    family = Symbol(part)
+    haskey(_SPLIT_FAMILIES, family) || throw(ArgumentError("unknown case 48 part $part"))
+    return (; families = (family,), laws = nothing)
+end
+
 function case_48_collision_split_order(
     artifact_dir::AbstractString;
     families = keys(_SPLIT_FAMILIES),
@@ -350,12 +382,18 @@ function case_48_collision_split_order(
     laws = _LAW_SETTING,
 )
     id = "48_collision_split_order"
+    all(family -> haskey(_SPLIT_FAMILIES, family), families) ||
+        throw(ArgumentError("unknown family of waves"))
     mkpath(artifact_dir)
     rows, table = _split_waves(families, runs, setting)
-    law_rows, law_table = _split_laws(laws)
-    append!(rows, law_rows)
+    if laws !== nothing
+        law_rows, law_table = _split_laws(laws)
+        append!(rows, law_rows)
+        append!(table, law_table)
+    end
+    isempty(rows) && throw(ArgumentError("case 48 needs at least one comparison"))
     header = ("model", "run", "step", "error", "standard_error")
-    _write_csv(joinpath(artifact_dir, "$(id)_errors.csv"), header, [table; law_table])
+    _write_csv(joinpath(artifact_dir, "$(id)_errors.csv"), header, table)
     artifact = joinpath(artifact_dir, "$id.csv")
     _write_metric_csv(artifact, rows)
     return _metric_rows_to_results(;
@@ -369,17 +407,22 @@ function case_48_collision_split_order(
     )
 end
 
-VALIDATION_CASE = ValidationCase(
-    id = "48_collision_split_order",
-    default = false,
-    description = "Order in the time step of all models with Coulomb collisions.",
-    runner = case_48_collision_split_order,
-)
+function _split_case(part)
+    selection = _split_selection(part)
+    return ValidationCase(
+        id = "48_collision_split_order",
+        default = false,
+        description = "Order in the time step of all models with Coulomb collisions.",
+        runner = directory -> case_48_collision_split_order(directory; selection...),
+    )
+end
+
+VALIDATION_CASE = _split_case("")
 
 if abspath(PROGRAM_FILE) == @__FILE__
     exit(
         _run_single_case_main(
-            VALIDATION_CASE,
+            _split_case(get(ENV, "HPIC_COLLISION_ORDER_PART", "")),
             ARGS;
             default_artifact_dir = joinpath(@__DIR__, "artifacts"),
         ),

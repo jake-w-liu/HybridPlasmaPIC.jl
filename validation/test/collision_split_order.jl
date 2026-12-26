@@ -59,7 +59,8 @@ end
         @test ps.m * sum(abs2, v) / length(v) ≈ temperature rtol = 1e-12
         @test sum(v) ≈ 0 atol = 1e-10
     end
-    setting = quiet(; per_cell = 32, times = 2:2:2)
+    # The leave-one-out estimates need at least two remaining seeds.
+    setting = quiet(; per_cell = 32, times = 2:2:2, seeds = 3)
     mktempdir() do directory
         results = case_48_collision_split_order(directory; setting, laws)
         # Orders and uncertainties of 15 runs, errors of 8, two ratios and one error of the laws.
@@ -68,6 +69,29 @@ end
         @test sort(readdir(directory)) == files
         # The header, all steps of the waves and all steps of both laws.
         @test countlines(joinpath(directory, files[2])) == 1 + 41 + 4
+
+        # Splitting the hosted jobs must preserve the global seed numbers and every statistic.
+        parts = (string.(FAMILIES)..., "relaxation")
+        for part in parts
+            options = (; setting, laws, _split_selection(part)...)
+            case_48_collision_split_order(joinpath(directory, part); options...)
+        end
+        for file in files
+            full = readlines(joinpath(directory, file))
+            combined = String[]
+            for part in parts
+                lines = readlines(joinpath(directory, part, file))
+                @test first(lines) == first(full)
+                append!(combined, lines[2:end])
+            end
+            @test combined == full[2:end]
+        end
+        @test_throws ArgumentError _split_case("unknown")
+        @test_throws ArgumentError case_48_collision_split_order(
+            directory;
+            families = (),
+            laws = nothing,
+        )
     end
 end
 end
