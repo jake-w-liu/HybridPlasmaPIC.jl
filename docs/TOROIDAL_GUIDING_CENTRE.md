@@ -252,3 +252,17 @@ Start, save and restore are single warmed observations.
 
 The checked step took about 12% longer in this pair. The run does not
 establish how that cost scales with the number of markers.
+
+The profile for `4fd2c23e` recorded 128 samples on the weighted energy
+sum and 334 on the weighted change, out of 1085 in the orbit advance.
+Each magnetic energy term contains a division by `R0 + x`. Different
+markers can introduce different factors into the denominator of an
+exact sum.
+
+The solver now combines exact sums for equally sized groups of markers.
+It keeps at most one partial report for each power of two and merges
+the remaining groups from smallest to largest. The final fractions can
+still grow with the marker count. The energy budget and both maxima
+apply to each marker before weighting, including markers of zero weight.
+Initialization reuses the same field magnitude for the canonical
+momentum, reconstructed speed and initial energy.

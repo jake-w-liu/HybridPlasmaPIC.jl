@@ -172,8 +172,8 @@ mutable struct ToroidalGuidingCentre{T,C} <: AbstractIntegrator
     end
 end
 
-function _tgc_inside(cfg, x, z)
-    x^2 + z^2 < _ExactNumber()(cfg.a)^2 ||
+function _tgc_inside(cfg, minor_squared)
+    minor_squared < _ExactNumber()(cfg.a)^2 ||
         throw(ArgumentError("tokamak guiding-centre coordinate is on or outside the circular wall"))
     return nothing
 end
@@ -182,13 +182,13 @@ end
 function _tgc_magnitude(cfg, ::Type{T}, x, z, number::N = _ExactNumber()) where {T,N}
     κ, I = number(cfg.poloidal_strength), number(cfg.toroidal_current)
     R, minor_squared = number(cfg.R0) + x, x * x + z * z
+    N === _ExactNumber && _tgc_inside(cfg, minor_squared)
     norm_squared = I * I + κ * κ * minor_squared
     norm = _formula_root(number, T, norm_squared)
     return (; R, κ, I, norm, norm_squared, B = norm / R, ψ = κ * minor_squared / number(2.0))
 end
 
 function _tgc_geometry(cfg, ::Type{T}, x, z, number::N = _ExactNumber()) where {T,N}
-    N === _ExactNumber && _tgc_inside(cfg, x, z)
     data = _tgc_magnitude(cfg, T, x, z, number)
     (; R, κ, I, B) = data
     field = (-κ * z / R, I / R, κ * x / R)
@@ -210,11 +210,18 @@ function _tgc_curl_gradient(data, x, z, number::N = _ExactNumber()) where {N}
     return curl, gradient
 end
 
-function _tgc_guard_momentum(cfg, momentum, charge)
-    p = momentum / charge
-    excursion = max(abs(p), abs(p - cfg.poloidal_strength * cfg.a^2 / 2))
+# Only P_phi/q varies between markers. Both the wall flux and the
+# strict excursion limit are exact fractions of the fixed equilibrium.
+function _tgc_momentum_bounds(cfg)
+    wall_flux = cfg.poloidal_strength * cfg.a^2 / 2
     geometry = 1 + cfg.R0 / (cfg.R0 - cfg.a)
-    excursion * abs(cfg.poloidal_strength) * geometry < cfg.toroidal_current^2 / 2 || throw(
+    limit = cfg.toroidal_current^2 / (2 * abs(cfg.poloidal_strength) * geometry)
+    return (; wall_flux, limit)
+end
+
+function _tgc_guard_momentum(bounds, momentum, charge)
+    p = momentum / charge
+    max(abs(p), abs(p - bounds.wall_flux)) < bounds.limit || throw(
         ArgumentError("tokamak guiding-centre B* parallel lacks a positive whole-domain margin"),
     )
     return nothing
@@ -256,14 +263,20 @@ _tgc_rate(cfg, ::Type{T}, x, z, marker) where {T} =
 
 function _tgc_endpoint(cfg, ::Type{T}, point, momentum, q, m, mu) where {T}
     x, z = _exact_rational(point[1]), _exact_rational(point[2])
-    _tgc_inside(cfg, x, z)
-    data = _tgc_magnitude(cfg, T, x, z)
-    v = _tah_round(
+    return _tgc_endpoint(T, _tgc_magnitude(cfg, T, x, z), momentum, q, m, mu)
+end
+
+function _tgc_speed(::Type{T}, data, momentum, q, m) where {T}
+    return _tah_round(
         T,
         _tgc_parallel(data, momentum, q, m),
         "tokamak parallel speed";
         preserve_nonzero = true,
     )
+end
+
+function _tgc_endpoint(::Type{T}, data, momentum, q, m, mu) where {T}
+    v = _tgc_speed(T, data, momentum, q, m)
     exact = _exact_rational(v)
     energy = m * exact^2 / 2 + mu * data.B
     residual = q * data.ψ + m * exact * data.R * data.I / data.norm - momentum
@@ -301,7 +314,7 @@ function _tgc_path(cfg, h, start, first, stop, final, momentum, q_kappa)
     _boris_accuracy_mode() && _tgc_steady(cfg, h, ends, momentum, q_kappa) && return nothing
     exact = _ExactNumber()
     controls = _tgc_controls(exact, h, ends...)
-    foreach(((x, z),) -> _tgc_inside(cfg, x, z), controls)
+    foreach(((x, z),) -> _tgc_inside(cfg, x * x + z * z), controls)
     return _tgc_turn_polynomial(exact, controls, momentum, q_kappa)
 end
 
@@ -354,32 +367,73 @@ function _tgc_check_particles(populations)
     return nothing
 end
 
+# The magnetic energy contains 1/(R0+x). With unrelated radii a running
+# rational sum can carry almost every previous denominator into every add.
+# Combine equally sized blocks instead. Slot j holds 2^(j-1) markers or
+# nothing, so there are only logarithmically many partial reports.
+const _TGCPartialReports = Vector{Union{Nothing,_TGCReport}}
+
+function _tgc_combine(a, b)
+    return _TGCReport((
+        a.energy + b.energy,
+        a.energy_change + b.energy_change,
+        max(a.max_marker_energy_error, b.max_marker_energy_error),
+        max(a.max_canonical_residual, b.max_canonical_residual),
+    ))
+end
+
+function _tgc_add_marker!(parts, state, speed, reference, weight, budget)
+    isequal(speed, state.v) ||
+        throw(ArgumentError("tokamak stored parallel speed differs from carried momentum"))
+    difference = state.energy - reference
+    drift = abs(difference)
+    (budget === nothing || drift <= budget * reference) ||
+        throw(ArgumentError("tokamak guiding-centre exceeded its marker energy budget"))
+    w = _exact_rational(weight)
+    block = _TGCReport((w * state.energy, w * difference, drift, abs(state.residual)))
+    for j in eachindex(parts)
+        previous = parts[j]
+        if previous === nothing
+            parts[j] = block
+            return nothing
+        end
+        block = _tgc_combine(previous, block)
+        parts[j] = nothing
+    end
+    push!(parts, block)
+    return nothing
+end
+
+function _tgc_report(parts::_TGCPartialReports)
+    total = nothing
+    for block in parts
+        block === nothing && continue
+        total = total === nothing ? block : _tgc_combine(block, total)
+    end
+    return total === nothing ? _TGCReport(ntuple(_ -> zero(_TGCQ), 4)) : total
+end
+
 function _tgc_report(cfg, populations::Vector{GyrocentreSet{T}}, momentum, references) where {T}
     Q = _exact_rational
-    energy = energy_change = drift = defect = zero(_TGCQ)
+    parts = _TGCPartialReports()
     for (k, ps) in enumerate(populations)
         q, m = Q(ps.q), Q(ps.m)
         for i in eachindex(ps.weight)
             x = ntuple(d -> ps.X[d][i], 3)
             state = _tgc_endpoint(cfg, T, x, momentum[k][i], q, m, Q(ps.mu[i]))
-            isequal(ps.vpar[i], state.v) ||
-                throw(ArgumentError("tokamak stored parallel speed differs from carried momentum"))
-            difference = state.energy - references[k][i]
-            energy += Q(ps.weight[i]) * state.energy
-            energy_change += Q(ps.weight[i]) * difference
-            drift = max(drift, abs(difference))
-            defect = max(defect, abs(state.residual))
-            budget = cfg.energy_rtol
-            (budget === nothing || abs(difference) <= budget * references[k][i]) ||
-                throw(ArgumentError("tokamak guiding-centre exceeded its marker energy budget"))
+            _tgc_add_marker!(
+                parts, state, ps.vpar[i], references[k][i], ps.weight[i], cfg.energy_rtol,
+            )
         end
     end
-    return _TGCReport((energy, energy_change, drift, defect))
+    return _tgc_report(parts)
 end
 
 function _tgc_initialize(cfg, populations::Vector{GyrocentreSet{T}}) where {T}
     Q = _exact_rational
     momentum, references = Vector{_TGCQ}[], Vector{_TGCQ}[]
+    bounds = _tgc_momentum_bounds(cfg)
+    parts = _TGCPartialReports()
     for ps in populations
         q, m = Q(ps.q), Q(ps.m)
         canonical, energies = _TGCQ[], _TGCQ[]
@@ -387,18 +441,19 @@ function _tgc_initialize(cfg, populations::Vector{GyrocentreSet{T}}) where {T}
         sizehint!(energies, length(ps.weight))
         for i in eachindex(ps.weight)
             x, z = Q(ps.X[1][i]), Q(ps.X[2][i])
-            field = _tgc_geometry(cfg, T, x, z)
+            field = _tgc_magnitude(cfg, T, x, z)
             p = q * field.ψ + m * Q(ps.vpar[i]) * field.R * field.I / field.norm
-            _tgc_guard_momentum(cfg, p, q)
-            phase = _tgc_endpoint(cfg, T, ntuple(d -> ps.X[d][i], 3), p, q, m, Q(ps.mu[i]))
+            _tgc_guard_momentum(bounds, p, q)
+            phase = _tgc_endpoint(T, field, p, q, m, Q(ps.mu[i]))
             ps.vpar[i] = phase.v
             push!(canonical, p)
             push!(energies, phase.energy)
+            _tgc_add_marker!(parts, phase, ps.vpar[i], energies[i], ps.weight[i], cfg.energy_rtol)
         end
         push!(momentum, canonical)
         push!(references, energies)
     end
-    return momentum, references, _tgc_report(cfg, populations, momentum, references)
+    return momentum, references, _tgc_report(parts)
 end
 
 function ToroidalGuidingCentre(
@@ -515,7 +570,7 @@ function _tgc_advance(
     side = cfg.toroidal_current > 0 ? 1 : -1
     stop = start + h
     prepared, step = _tgc_prepare(cfg), _PreparedRational(h)
-    energy = energy_change = drift = defect = zero(_TGCQ)
+    parts = _TGCPartialReports()
     for (k, ps) in enumerate(populations)
         q, m = Q(ps.q), Q(ps.m)
         charge, mass = _PreparedRational(q), _PreparedRational(m)
@@ -533,30 +588,22 @@ function _tgc_advance(
                 X[d][i] = flight.point[d]
             end
             V[i] = endpoint.v
-            turns =
-                flight.turns === nothing ? _TGCTurn[] :
-                _tgc_turns(flight.turns, start, stop, precision(T), side)
-            (!iszero(ps.mu[i]) || isempty(turns)) || throw(
-                ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"),
-            )
-            for turn in turns
-                updated[i] = _tgc_record_bounce(updated[i], turn)
-                push!(events, (population = k, marker = i, id = ps.id[i], turn = turn))
+            if flight.turns !== nothing
+                turns = _tgc_turns(flight.turns, start, stop, precision(T), side)
+                (!iszero(ps.mu[i]) || isempty(turns)) || throw(
+                    ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"),
+                )
+                for turn in turns
+                    updated[i] = _tgc_record_bounce(updated[i], turn)
+                    push!(events, (population = k, marker = i, id = ps.id[i], turn = turn))
+                end
             end
-            difference = endpoint.energy - initial[k][i]
-            energy += Q(ps.weight[i]) * endpoint.energy
-            energy_change += Q(ps.weight[i]) * difference
-            drift = max(drift, abs(difference))
-            defect = max(defect, abs(endpoint.residual))
-            budget = cfg.energy_rtol
-            (budget === nothing || abs(difference) <= budget * initial[k][i]) ||
-                throw(ArgumentError("tokamak guiding-centre exceeded its marker energy budget"))
+            _tgc_add_marker!(parts, endpoint, V[i], initial[k][i], ps.weight[i], cfg.energy_rtol)
         end
         push!(state, GyrocentreSet{T}(X, V, ps.mu, ps.weight, ps.id, ps.tag, ps.q, ps.m))
         push!(next_histories, updated)
     end
-    report = _TGCReport((energy, energy_change, drift, defect))
-    return state, next_histories, events, report
+    return state, next_histories, events, _tgc_report(parts)
 end
 
 function step!(st::ToroidalGuidingCentre{T}, dt::Real) where {T}

@@ -78,6 +78,23 @@ end
     end
 end
 
+@testset "The whole-domain momentum margin is strict at both flux extremes" begin
+    # At the axis P_phi/q = 3*m*v/q. For positive kappa the limiting
+    # values are 27/5 at the axis and 3/2 - 27/5 = -39/10 at the wall.
+    # Reversing charge and kappa together reverses both bounds.
+    for side in (-1, 1), (q, m, v) in ((5, 9, 1.0), (10, 13, -1.0))
+        p = GyrocentreSet{Float64}(1; q = side * q, m)
+        p.vpar[1] = v * prevfloat(1.0)
+        model = tokamak(p; poloidal_strength = side * K)
+        @test only(only(model.populations).vpar) == p.vpar[1]
+        p.vpar[1] = v
+        @test_throws "positive whole-domain margin" tokamak(p; poloidal_strength = side * K)
+        damaged = H._tgc_checkpoint_snapshot(model)
+        damaged.momentum[1][1] = Rational{BigInt}(3 * m * v)
+        check_rejected(() -> H._tgc_restore!(model, damaged), "positive whole-domain margin", model)
+    end
+end
+
 @testset "Trapped and passing orbits close after one period" begin
     # The periods come from the independent quadrature in benchmark/toroidal_bounce.jl. With 256
     # steps, a port of the method closes z to 1.5e-5 and keeps the energy to 2.7e-6.
@@ -218,6 +235,51 @@ end
     @test Float64(report.energy.energy) ≈ energy rtol = 8eps()
 end
 
+# Sum the exact fractions in order. In the momentum formula R*b_phi = I/|B|.
+function direct_report(model)
+    Q = Rational{BigInt}
+    state = toroidal_guiding_centre_snapshot(model)
+    total = change = drift = defect = zero(Q)
+    for (k, p) in enumerate(state.populations), i in eachindex(p.weight)
+        point = map(x -> x[i], p.X)
+        field = toroidal_guiding_centre_field(model, point)
+        v, weight = Q(p.vpar[i]), Q(p.weight[i])
+        energy = Q(p.m) * v^2 / 2 + Q(p.mu[i]) * field.magnitude
+        momentum = Q(p.q) * field.psi + Q(p.m) * Q(I0) * v / field.magnitude
+        delta = energy - state.initial_energy[k][i]
+        total += weight * energy
+        change += weight * delta
+        drift = max(drift, abs(delta))
+        defect = max(defect, abs(momentum - state.canonical_momentum[k][i]))
+    end
+    return total, change, drift, defect
+end
+
+@testset "Exact energy sums and unweighted maxima span all populations" begin
+    # Thirteen markers leave blocks of eight, four and one. The first block
+    # crosses the population boundary. Each marker has a distinct radius.
+    species = [GyrocentreSet{Float64}(5; q = 8, m = 2), GyrocentreSet{Float64}(8; q = -8)]
+    for (k, p) in enumerate(species), i in eachindex(p.weight)
+        p.X[1][i] = (i - 4) / 8 + k / 32
+        p.X[2][i] = (k + i) / 64
+        p.vpar[i] = (i + k) / 64
+        p.mu[i] = i / 256
+        p.weight[i] = (i - 1) / 8
+    end
+    for model in (tokamak(GyrocentreSet{Float64}(0)), tokamak(species))
+        @test Tuple(toroidal_guiding_centre_diagnostics(model).energy) == direct_report(model)
+        step!(model, 1 / 2)
+        @test Tuple(toroidal_guiding_centre_diagnostics(model).energy) == direct_report(model)
+    end
+
+    # Four stationary markers pass the budget. The last one still has to
+    # satisfy it, even though it contributes nothing to the weighted sums.
+    p = GyrocentreSet{Float64}(5; q = 8)
+    p.X[1][end], p.vpar[end], p.mu[end], p.weight[end] = 0.5, 1 / 8, MU, 0
+    limited = tokamak(p; energy_rtol = 1e-12)
+    check_rejected(() -> step!(limited, 4), "marker energy budget", limited)
+end
+
 @testset "A restart repeats the orbits" begin
     none(rows) = rows[1:0]
     opening(o; coordinates = o.coordinates, elapsed = o.elapsed) =
@@ -271,6 +333,7 @@ end
     refused(message, species = good; options...) = message => () -> tokamak(species; options...)
     check_inputs(
         refused("requires ordered gyrocentre populations", GyrocentreSet{Float64}[]),
+        refused("must not alias", [good, good]),
         refused("must share their native precision", [good, GyrocentreSet{Float32}(1; q = 1)]),
         refused("turns must be in [0,1)", particle(8, 0.5, 0.0, 1 / 8; turn = 1.0)),
         refused("on or outside the circular wall", particle(8, 0.8, 0.6, 1 / 8)),

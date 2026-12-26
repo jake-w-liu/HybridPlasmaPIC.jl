@@ -99,14 +99,17 @@ function _tgc_validate_seed_values(
     energies,
 ) where {T}
     Q = _exact_rational
-    for (k, ps) in enumerate(populations), i in eachindex(ps.weight)
+    for (k, ps) in enumerate(populations)
         q, m = Q(ps.q), Q(ps.m)
-        x, z = Q(ps.X[1][i]), Q(ps.X[2][i])
-        field = _tgc_geometry(cfg, T, x, z)
-        v = Q(ps.vpar[i])
-        momentum[k][i] == q * field.ψ + m * v * field.R * field.I / field.norm &&
-            energies[k][i] == m * v^2 / 2 + Q(ps.mu[i]) * field.B ||
-            throw(ArgumentError("tokamak initial checkpoint canonical momentum or energy differs"))
+        for i in eachindex(ps.weight)
+            x, z = Q(ps.X[1][i]), Q(ps.X[2][i])
+            field = _tgc_magnitude(cfg, T, x, z)
+            v = Q(ps.vpar[i])
+            momentum[k][i] == q * field.ψ + m * v * field.R * field.I / field.norm &&
+                energies[k][i] == m * v^2 / 2 + Q(ps.mu[i]) * field.B || throw(
+                ArgumentError("tokamak initial checkpoint canonical momentum or energy differs"),
+            )
+        end
     end
     return nothing
 end
@@ -124,17 +127,14 @@ function _tgc_opening_particles(
         n = length(ps.weight)
         all(d -> length(x[d]) == n && all(isfinite, x[d]), 1:3) && all(t -> 0 <= t < 1, x[3]) ||
             throw(ArgumentError("tokamak checkpoint opening coordinates differ from its chart"))
-        velocity = T[
-            _tgc_endpoint(
-                cfg,
-                T,
-                ntuple(d -> x[d][i], 3),
-                momentum[k][i],
-                Q(ps.q),
-                Q(ps.m),
-                Q(ps.mu[i]),
-            ).v for i = 1:n
-        ]
+        # The history needs the opening speed. The subsequent report
+        # computes and checks the energy and canonical residual.
+        q, m = Q(ps.q), Q(ps.m)
+        velocity = Vector{T}(undef, n)
+        for i = 1:n
+            field = _tgc_magnitude(cfg, T, Q(x[1][i]), Q(x[2][i]))
+            velocity[i] = _tgc_speed(T, field, momentum[k][i], q, m)
+        end
         push!(opened, GyrocentreSet{T}(x, velocity, ps.mu, ps.weight, ps.id, ps.tag, ps.q, ps.m))
     end
     return opened
@@ -174,6 +174,7 @@ function _tgc_checkpoint_replay(s, st::ToroidalGuidingCentre{T}) where {T}
         throw(ArgumentError("tokamak checkpoint invariant or event history has an invalid layout"))
     arrays =
         Any[s.momentum, s.initial_energy, s.momentum..., s.initial_energy..., s.histories, s.events]
+    bounds = _tgc_momentum_bounds(cfg)
     for (k, (ps, target)) in enumerate(zip(populations, inventory))
         isequal(
             (ps.q, ps.m, ps.mu, ps.weight, ps.id, ps.tag),
@@ -188,7 +189,7 @@ function _tgc_checkpoint_replay(s, st::ToroidalGuidingCentre{T}) where {T}
         )
         q = _exact_rational(ps.q)
         for p in s.momentum[k]
-            _tgc_guard_momentum(cfg, p, q)
+            _tgc_guard_momentum(bounds, p, q)
         end
         append!(arrays, _sg_arrays(ps))
     end
