@@ -45,6 +45,7 @@ jobs:
         part: >-
           ${{ fromJSON(
             inputs.group == 'annulus' && '["ring","circle","shaped","gas"]' ||
+            inputs.group == 'error-control' && '["line_cic","line_tsc","line_pcs","plane_cic","plane_tsc","plane_pcs","line_ngp"]' ||
             inputs.group == 'collision-order' && '["electrostatic","electromagnetic","coupled","hybrid","relaxation"]' ||
             '[""]') }}
         case: >-
@@ -111,6 +112,7 @@ jobs:
           CASE: ${{ matrix.case }}
           GROUP: ${{ inputs.group }}
           HPIC_ANNULUS_PART: ${{ matrix.part }}
+          HPIC_COUPLED_PART: ${{ matrix.part }}
           HPIC_COLLISION_ORDER_PART: ${{ matrix.part }}
         run: |
           set -euo pipefail

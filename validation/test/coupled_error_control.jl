@@ -61,6 +61,21 @@ end
     @test _cells((; n = (8,), L = (1.0,), shape = TSC()), [0.05; 0.07; 0.95;;]) == [0; 1; 0;;]
 end
 
+@testset "Every coupled case compares each state bit" begin
+    @test Tuple(only(_coupled_names(string(k))) for k in keys(_COUPLED_CASES)) == _coupled_names("")
+    @test_throws ArgumentError _coupled_case("unknown")
+    st, species = _coupled_model(_COUPLED_CASES.plane_tsc, 1 / 16)
+    field = st.E[3]
+    i = length(field) ÷ 2
+    field[i] = 0.0
+    original = _state_bits(st, species)
+    field[i] = -0.0
+    @test _state_bits(st, species) != original
+    field[i] = 0.0
+    last(species).v[2][end] = nextfloat(last(species).v[2][end])
+    @test _state_bits(st, species) != original
+end
+
 @testset "A short run completes every check" begin
     setting = (
         duration = 1 / 16,

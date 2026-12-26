@@ -189,6 +189,9 @@ function _interval_rows(name, setting)
     plasma = _periodic_plasma(species, n, L, _spline(case.shape); relativistic)
     step_empic!(st, species, duration)
     report = electromagnetic_diagnostics(st, species).last_error_control_report
+    audit = empic_error_effectivity(st, species; interval = :, refinements = 3)
+    length(audit.observations) == length(report.intervals) ||
+        error("missing effectivity observation")
     state(record) = _coupled_state(record.species, record.fields)
     intervals = map(enumerate(report.intervals)) do (i, interval)
         start, euler, heun = state(interval.origin), state(interval.low), state(interval.high)
@@ -198,7 +201,8 @@ function _interval_rows(name, setting)
         opening, closing = _cells(case, start[1]), _cells(case, heun[1])
         crossed = count(opening .!= closing) + count(closing .!= _cells(case, euler[1]))
         norm = Float64(maximum(interval.norms[role] for role in (:x, :v, :E, :B)))
-        tool = empic_error_effectivity(st, species; interval = i, refinements = 3)
+        tool = audit.observations[i]
+        tool.interval == i || error("effectivity observation out of order")
         found = Float64.((tool.effectivity.low, tool.effectivity.high))
         (name, i, interval.dt, crossed, norm, miss(euler), miss(heun), found...)
     end
@@ -217,17 +221,29 @@ function _interval_rows(name, setting)
     return (; rows, sweeps = [], intervals)
 end
 
-# A text that differs if any bit of the state differs.
-_state_bits(st, species) = string(hash(_coupled_state(species, _coupled_fields(st))); base = 16)
+# Compare every stored bit, including signed zeros. Both processes run on the same host.
+function _state_bits(st, species)
+    fields = _coupled_fields(st)
+    buffer = IOBuffer()
+    write(buffer, fields.step[], fields.time[], fields.last_dt[], fields.last_sub_dt[])
+    for ps in species
+        write(buffer, ps.q, ps.m, nparticles(ps), ps.id, ps.tag, ps.weight)
+    end
+    for values in _coupled_state(species, fields)
+        write(buffer, size(values)...)
+        write(buffer, values)
+    end
+    return take!(buffer)
+end
 
-# Called in a new process: load both files, continue and return the bits of the states.
+# Each restore writes a separate file. A missing continuation fails the read in the parent.
 function _continue_saved(name, directory, duration)
-    return map(("raw", "archive")) do kind
+    for kind in ("raw", "archive")
         st, species = _coupled_model(_COUPLED_CASES[name], duration)
         path = joinpath(directory, kind)
         kind == "raw" ? load_checkpoint!(st, species, path) : load_archive!(st, species, path)
         step_empic!(st, species, duration)
-        _state_bits(st, species)
+        write(path * ".continued", _state_bits(st, species))
     end
 end
 
@@ -247,14 +263,17 @@ function _process_rows(names, (; duration))
             include($(repr(@__FILE__)))
             for name in $(repr(names))
                 folder = joinpath($(repr(directory)), string(name))
-                foreach(println, _continue_saved(name, folder, $(repr(duration))))
+                _continue_saved(name, folder, $(repr(duration)))
             end
             """
         project = Base.active_project()
         command = `$(Base.julia_cmd()) --startup-file=no --project=$project -e $script`
-        found = Iterators.partition(split(readchomp(command)), 2)
-        rows = map(names, collect(found), expected) do name, bits, wanted
-            _limit_row("$(name)_new_process", count(!=(wanted), bits), 0, 0.0)
+        run(command)
+        rows = map(names, expected) do name, wanted
+            failures = count(("raw", "archive")) do kind
+                read(joinpath(directory, string(name), kind * ".continued")) != wanted
+            end
+            _limit_row("$(name)_new_process", failures, 0, 0.0)
         end
         (; rows = collect(rows), sweeps = [], intervals = [])
     end
@@ -266,6 +285,7 @@ function case_50_coupled_error_control(
     names = keys(_COUPLED_CASES),
 )
     id = "50_coupled_error_control"
+    !isempty(names) && allunique(names) || throw(ArgumentError("invalid coupled case selection"))
     mkpath(artifact_dir)
     # The model with charges at the nearest node has no tool for the effectivity.
     continuous = filter(name -> !(_COUPLED_CASES[name].shape isa NGP), names)
@@ -278,7 +298,8 @@ function case_50_coupled_error_control(
     Threads.@threads :greedy for k in eachindex(results)
         started = time()
         results[k] = parts[k]()
-        println("part $k took $(round(time() - started; digits = 1)) s")
+        println("part $k took $(round(time() - started; digits = 1)) s, peak bytes ", Sys.maxrss())
+        flush(stdout)
     end
     collected(role) = reduce(vcat, [result[role] for result in results])
     rows = collected(:rows)
@@ -300,17 +321,29 @@ function case_50_coupled_error_control(
     )
 end
 
-VALIDATION_CASE = ValidationCase(
-    id = "50_coupled_error_control",
-    default = false,
-    description = "Order, tolerance and error estimate of the coupled electromagnetic steps.",
-    runner = case_50_coupled_error_control,
-)
+function _coupled_names(part)
+    isempty(part) && return keys(_COUPLED_CASES)
+    name = Symbol(part)
+    haskey(_COUPLED_CASES, name) || throw(ArgumentError("unknown case 50 part $part"))
+    return (name,)
+end
+
+function _coupled_case(part)
+    names = _coupled_names(part)
+    return ValidationCase(
+        id = "50_coupled_error_control",
+        default = false,
+        description = "Order, tolerance and error estimate of the coupled electromagnetic steps.",
+        runner = directory -> case_50_coupled_error_control(directory; names),
+    )
+end
+
+VALIDATION_CASE = _coupled_case("")
 
 if abspath(PROGRAM_FILE) == @__FILE__
     exit(
         _run_single_case_main(
-            VALIDATION_CASE,
+            _coupled_case(get(ENV, "HPIC_COUPLED_PART", "")),
             ARGS;
             default_artifact_dir = joinpath(@__DIR__, "artifacts"),
         ),

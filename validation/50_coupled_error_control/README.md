@@ -57,11 +57,17 @@ interval is the largest one of any component, as in the error control.
 
 ## Results
 
-The case has not run yet.
+The [first combined run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51507885980)
+reached its time limit. A partial sweep cannot qualify a shape.
 
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.
+The hosted workflow runs one job per row and shape, selected by `HPIC_COUPLED_PART`.
+Omit it for the full study. Each continuous shape checks eight metrics and NGP checks
+four. The seven jobs together must pass all 52 checks. The two fresh-process restores
+write their own continuations for byte comparison with the uninterrupted trajectory.
+The effectivity measurements share one replay and one budget across all intervals.
 
 ```bash
 julia --threads=4 --project=validation validation/50_coupled_error_control/run.jl
