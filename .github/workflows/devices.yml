@@ -76,7 +76,6 @@ jobs:
             cuda-version: '6'
     env:
       CUDA_VERSION: ${{ matrix.cuda-version }}
-      JULIA_PROJECT: ${{ github.workspace }}/../cuda-${{ matrix.julia-version }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
@@ -85,14 +84,14 @@ jobs:
       - uses: julia-actions/cache@v3
         with:
           delete-old-caches: 'false'
-      - name: Prepare the packages
+      - name: Prepare the packages and run the GPU suite
+        shell: bash
         run: |
-          mkdir -p "$JULIA_PROJECT"
-          julia -e '
-            using Pkg
-            Pkg.develop(path = pwd())
-            version = ENV["CUDA_VERSION"]
-            version == "6" || (version = VersionNumber(version))
-            Pkg.add([Pkg.PackageSpec(; name = "CUDA", version), Pkg.PackageSpec("MPI")])'
-      - name: Run the tests
-        run: julia test/runtests.jl device/cuda
+          set -euo pipefail
+          julia --startup-file=no tools/cuda_tests.jl "$CUDA_VERSION" 2>&1 | tee cuda-device.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cuda-device-${{ matrix.julia-version }}-${{ github.sha }}
+          path: cuda-device.log
+          if-no-files-found: warn

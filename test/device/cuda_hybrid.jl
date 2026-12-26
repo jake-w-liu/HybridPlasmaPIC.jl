@@ -4,6 +4,9 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 using Serialization: serialize
 import CUDA
 include("support/hybrid_migrations.jl")
+CUDA.functional() || error("The CUDA hybrid suite requires a working NVIDIA GPU")
+CUDA.versioninfo()
+CUDA.cuFFT.functional() || error("The CUDA hybrid suite requires cuFFT")
 CUDA.allowscalar(false)
 const DT = 1 / 128
 

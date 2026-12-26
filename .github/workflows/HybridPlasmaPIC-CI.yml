@@ -112,22 +112,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export CUDA_TEST_ENV="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME"
-          julia --project=. -e '
-            using Pkg
-            Pkg.activate(ENV["CUDA_TEST_ENV"])
-            Pkg.develop(path = pwd())
-            version = ENV["CUDA_TEST_VERSION"]
-            # Test the exact declared floor; the other row resolves supported 6.x.
-            requirement = version == "6" ? version : VersionNumber(version)
-            Pkg.add([Pkg.PackageSpec(name = "CUDA", version = requirement), Pkg.PackageSpec("MPI")])' \
+          julia --startup-file=no --project=. -e '
+            include("tools/cuda_tests.jl")
+            CUDATests.prepare(only(ARGS), ENV["CUDA_TEST_VERSION"])' "$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" \
             2>&1 | tee cuda-host-setup.log
       - name: Load extension and check host admissions
         timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
-          julia --project="$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" test/runtests.jl device/cuda_host \
+          julia --startup-file=no --project=. -e '
+            include("tools/cuda_tests.jl")
+            CUDATests.run_tests(only(ARGS); hardware=false)' "$RUNNER_TEMP/$CUDA_TEST_ENV_NAME" \
             2>&1 | tee cuda-host.log
       - name: Retain host extension output
         if: always()
