@@ -123,6 +123,9 @@ function _shock_cn_controls(::Type{T}, rtol, atol, maxiter) where {T}
     a = _require_finite_nonnegative_real("cn_atol", atol, T)
     r < one(T) || throw(ArgumentError("cn_rtol must be below one"))
     r > zero(T) || a > zero(T) || throw(ArgumentError("at least one CN tolerance must be positive"))
+    (_particle_stored_zero(rtol) || !_particle_stored_zero(r)) &&
+        (_particle_stored_zero(atol) || !_particle_stored_zero(a)) ||
+        throw(ArgumentError("nonzero CN tolerances must survive conversion"))
     return r, a, _require_positive_intlike("cn_maxiter", maxiter)
 end
 

@@ -430,6 +430,9 @@ function step_shock3d!(
 ) where {T}
     field_method in (:rk4, :cn) || throw(ArgumentError("field_method must be :rk4 or :cn"))
     dtT = _validated_step_dt(T, dt, NB; min_NB = 1, name = "step_shock3d!")
+    _particle_stored_zero(dtT) &&
+        !_particle_stored_zero(dt) &&
+        throw(ArgumentError("step_shock3d! nonzero dt must survive conversion"))
     if field_method === :rk4
         cn_workspace === nothing && cn_rtol == 100eps(T) && cn_atol == 0 && cn_maxiter == 200 ||
             throw(ArgumentError("CN options require field_method=:cn"))

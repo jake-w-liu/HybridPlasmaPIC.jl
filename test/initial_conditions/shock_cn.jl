@@ -71,6 +71,11 @@ end
 @testset "A failed step leaves the shock and its ions as they were" begin
     none(sh, ps) = nothing
     check_failure(none, "shock CN solve failed after 1 iterations: residual"; cn_maxiter = 1)
+    # Nonzero at the input precision, zero at the Float64 grid precision.
+    tiny = big"1e-400"
+    check_failure(none, "nonzero dt must survive conversion"; dt = tiny)
+    check_failure(none, "CN tolerances must survive conversion"; cn_atol = tiny)
+    check_failure(none, "CN tolerances must survive conversion"; cn_rtol = tiny, cn_atol = 1)
     check_failure("nonfinite trial particle advance"; dt = 10) do _, ps
         fill!(ps.v[1], floatmax() / 2)
     end

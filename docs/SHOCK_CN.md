@@ -22,6 +22,8 @@ Hall terms stay in the particle electric field only.
 Restarted GMRES starts from `B⁰` and targets half the tolerance. Acceptance uses
 a fresh true residual `‖(I - h/2 L) B¹ - rhs‖₂ ≤ cn_atol + cn_rtol ‖rhs‖₂`;
 an initial state already within tolerance is accepted without iterating.
+Nonzero time steps and nonzero CN tolerances must remain nonzero at the
+grid precision. The step rejects a lost value before staging any particles.
 Nonfinite norms, tolerances or solutions raise `ShockCNConvergenceError`.
 The whole step runs on the workspace trial copy, so any failure leaves the
 caller's shock and particles bitwise unchanged.
