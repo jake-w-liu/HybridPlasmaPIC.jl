@@ -78,13 +78,54 @@ end
     return nodes, faces, forward ? travel : -travel, valid && ok1 && ok2 && nok && fok
 end
 
-function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, count)
+# Relativistic runs store proper velocity p/m, as in the compatible
+# CPU midpoint scheme. Scale the sum of squares before forming gamma.
+# A tiny normalized component contributes below unit roundoff at 1.
+@inline function _ciy_gamma(u, c)
+    w = map(x -> CUDA.div_rn(x, c), u)
+    scale = max(1.0, abs(w[1]), abs(w[2]), abs(w[3]))
+    if scale == 1.0
+        return sqrt(CUDA.add_rn(1.0, _cye_rel_norm2(w)))
+    end
+    unit = CUDA.div_rn(1.0, scale)
+    normalized = map(x -> CUDA.div_rn(x, scale), w)
+    return CUDA.mul_rn(
+        scale,
+        sqrt(CUDA.add_rn(CUDA.mul_rn(unit, unit), _cye_rel_norm2(normalized))),
+    )
+end
+
+@inline function _ciy_kinematics(v0, v1, p, ::Nothing)
+    @inbounds begin
+        u = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+        return u, true
+    end
+end
+
+# The path, transverse current, force and energy use the same discrete
+# gradient, (p0 + p1) / (m * (gamma0 + gamma1)). It differs from the
+# mean of the physical endpoint velocities even in one dimension.
+@inline function _ciy_kinematics(v0, v1, p, c::Float64)
+    @inbounds begin
+        a = ntuple(d -> v0[d][p], Val(3))
+        b = ntuple(d -> v1[d][p], Val(3))
+    end
+    ga, gb = _ciy_gamma(a, c), _ciy_gamma(b, c)
+    g = CUDA.add_rn(ga, gb)
+    total, ok = _cye_rel_add(a, b)
+    divided = map(x -> _cye_rel_div(x, g), total)
+    u = map(first, divided)
+    _, _, subluminal = _cye_rel_beta(u, c)
+    return u, ok && _ch_supported(g) && all(last, divided) && subluminal
+end
+
+function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            v = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+            v, kinematics = _ciy_kinematics(v0, v1, p, rel)
             wrapped, winding, distance, failure = _cye_drift_endpoint(x0[p], v[1], h, L, dx)
-            if !(iszero(failure) && all(_ch_supported, v))
+            if !(kinematics && iszero(failure) && all(_ch_supported, v))
                 _ch_flag!(status, 4, p, 1)
                 return nothing
             end
@@ -177,6 +218,7 @@ function _ciy_force!(
     kick,
     h,
     n,
+    rel,
     count,
 )
     p = _ch_index()
@@ -184,10 +226,10 @@ function _ciy_force!(
         @inbounds begin
             a = data[p]
             e, b, gathered = _ciy_gather(E, B, a, n)
-            v = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+            v, kinematics = _ciy_kinematics(v0, v1, p, rel)
             charge, loaded = _cye_product(q, weights[p])
             mass, weighted = _cye_product(m, weights[p])
-            valid = gathered && loaded && weighted
+            valid = kinematics && gathered && loaded && weighted
             norm, kinetic, particle, path = 0.0, 0.0, 0.0, 0.0
             for d = 1:3
                 j, k = _cye_next(d, 3), _cye_previous(d, 3)

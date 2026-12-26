@@ -97,7 +97,10 @@ end
 
 _ciy_variable(cfg) = haskey(cfg, :variable_dt)
 _ciy_long(cfg) = haskey(cfg, :max_crossings)
-_ciy_schema(cfg) = 1 + Int(_ciy_variable(cfg)) + 2Int(_ciy_long(cfg))
+_ciy_rel(cfg) = get(cfg, :relativistic_mover, nothing)
+_ciy_schema(cfg) =
+    1 + Int(_ciy_variable(cfg)) + 2Int(_ciy_long(cfg)) + 4Int(_ciy_rel(cfg) !== nothing)
+
 function _ciy_factors(cfg, h)
     if !_ciy_variable(cfg)
         return (; cfg.dt, cfg.magnetic, cfg.electric, cfg.kicks, courant = nothing)
@@ -193,6 +196,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     dt::Real,
     variable_dt::Bool = false,
     max_crossings::Integer = 0,
+    kinematics::Symbol = :nonrelativistic,
     c::Real = 1,
     background_charge::Real = 0,
     mean_electric_x::Real = 0,
@@ -254,6 +258,13 @@ function _CH.cuda_implicit_yee_em_stepper(
         deposition = :ordered_cell_and_population_row,
         fields = :implicit_yee_maxwell_midpoint,
     )
+    if kinematics === :relativistic
+        cfg = (; cfg..., motion = :proper_velocity_discrete_gradient, relativistic_mover = speed)
+    elseif kinematics !== :nonrelativistic
+        throw(
+            ArgumentError("CUDA implicit Yee kinematics must be :nonrelativistic or :relativistic"),
+        )
+    end
     variable_dt && (cfg = (; cfg..., variable_dt = true))
     max_crossings > 0 && (cfg = (; cfg..., max_crossings = Int(max_crossings)))
     CUDA.functional() && CUDA.cuFFT.functional() ||
@@ -548,6 +559,7 @@ function _ciy_trial!(st, openings, factors)
             L,
             dx,
             n,
+            _ciy_rel(st.configuration),
             extra...,
         )
         _ch_launch!(
@@ -585,6 +597,7 @@ function _ciy_trial!(st, openings, factors)
             kicks[s],
             dt,
             n,
+            _ciy_rel(st.configuration),
         )
         residual = max(residual, _cie_max(w.residual))
     end

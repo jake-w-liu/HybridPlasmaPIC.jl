@@ -51,15 +51,16 @@ end
     return left, right, inverse, crossed < 0 ? -travel : travel, valid
 end
 
-function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, limit, count)
+function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel, limit, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
-            v = ntuple(d -> _cie_midpoint(v0[d][p], v1[d][p]), Val(3))
+            v, kinematics = _ciy_kinematics(v0, v1, p, rel)
             distance, drifted = _cye_product(h, v[1])
             endpoint = CUDA.add_rn(x0[p], distance)
             exact_turn = abs(distance) == L
             if !(
+                kinematics &&
                 drifted &&
                 abs(distance) <= L &&
                 all(_ch_supported, v) &&

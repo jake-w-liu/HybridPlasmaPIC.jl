@@ -8,13 +8,16 @@ abstract type CUDAImplicitYeeEMPICStepper <: AbstractIntegrator end
 
 """
     cuda_implicit_yee_em_stepper((n,), (L,), species; dt, variable_dt=false, max_crossings=0, c=1,
-        background_charge=0, mean_electric_x=0, E=nothing, B=nothing,
+        kinematics=:nonrelativistic, background_charge=0, mean_electric_x=0, E=nothing, B=nothing,
         atol=1e-13, rtol=1e-11, max_iterations=48)
 
 Bind periodic Float64 CUDA particles, signed charge, constant longitudinal
 magnetic field and both transverse Maxwell polarizations. The PCS node and
 quadratic face weights correspond to a triangular cloud of half-width L/n.
 Call `init!` to enforce initial Gauss and `step!` to solve each full interval.
+With `kinematics=:relativistic`, store proper velocity `p/m` in the three
+particle velocity arrays, as in the CPU implicit model. The step uses
+the discrete kinetic-energy gradient for motion and current.
 With `variable_dt=true`, each `step!(st; dt=h)` uses its own positive interval.
 Omitting the keyword uses the constructor duration. Zero leaves the state unchanged.
 By default each trial drift must be strictly shorter than half a cell.

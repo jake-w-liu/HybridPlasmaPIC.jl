@@ -1,7 +1,7 @@
 # CUDA implicit Yee electromagnetic PIC
 
 Use `cuda_implicit_yee_em_stepper` for a periodic line with mobile
-nonrelativistic species and a uniform fixed background. The particles,
+classical or relativistic species and a uniform fixed background. The particles,
 fields, charge, current, iteration and Fourier workspaces live on one
 NVIDIA device. This example excites a transverse current.
 
@@ -34,9 +34,42 @@ staggered Gauss inverse with prescribed `mean_electric_x`. The mean charge
 and full Gauss residual must pass before publication. Normal or zero
 Float64 is required for physical storage and checked products.
 
+## Proper velocity
+
+With `kinematics=:relativistic`, the three stored components are **proper
+velocity** p/m, as for the compatible CPU implicit Yee model. In
+particular the stored norm can exceed c. Convert physical velocities
+before construction. A single choice applies to every species.
+The default `kinematics=:nonrelativistic` retains the original arrays,
+arithmetic and restart tags. Selecting proper velocity adds four to the
+schema number for each duration and path policy, giving schemas 5–8.
+
+Write a and b for the opening and trial proper velocities. The relativistic
+orbit, current and force all use
+
+```text
+γ(a) = sqrt(1 + |a|²/c²)
+u = (a + b)/(γ(a) + γ(b))
+b − a = dt (q/m) (Ē_orbit + u × B̄_orbit).
+```
+
+Then (b − a)⋅u = c²(γ(b) − γ(a)). The kinetic work uses the dot product
+to avoid subtracting two nearby rest energies. The report key
+`velocity_residual` now tests the proper velocity equation in this mode.
+The term in the position equation remains the physical u. The device
+scales the squared norm before computing γ and checks the represented
+velocity against the subluminal bound used by the explicit CUDA mover.
+An out-of-range sum, unresolved division or a velocity too close to c
+rejects the entire trial. In particular an arbitrarily large proper
+velocity need not yield a representable subluminal trajectory.
+
+The [independent reference and resource study](../benchmark/measurements/cuda_implicit_proper_2026_12_27/README.md)
+checks a relativistic uniform plasma mode, convergence on both path
+policies, and fresh continuation for all eight schemas.
+
 ## Equations and solve
 
-All positions, velocities and fields share integer time. For trial
+All positions, velocities and fields share integer time. For classical trial
 velocities `v1`, use `u = (v0 + v1)/2`, drift by `dt * u_x`, and split a
 path at each cell interface before wrapping its stencil. For each
 piece, Simpson integration of the cubic nodal basis S and quadratic

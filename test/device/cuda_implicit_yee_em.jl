@@ -479,3 +479,125 @@ end
         @test isequal(snapshot(st), before)
     end
 end
+
+function proper_energy(species)
+    sum(species) do ps
+        sum(eachindex(ps.weight)) do i
+            u2 = sum(a -> BigFloat(a[i])^2, ps.v)
+            BigFloat(ps.weight[i]) * ps.m * u2 / (sqrt(1 + u2 / BigFloat(C)^2) + 1)
+        end
+    end
+end
+
+@testset "Implicit proper momenta, sign, seam, work and replay" for variable in (false, true),
+    limit in (0, 5)
+
+    case = limit == 0 ? signed_case : fast_case
+    host = case()
+    grid = YeeGrid((N,), (L,); boundaries = (:periodic,))
+    cpu = ImplicitYeeEMPICStepper(
+        grid,
+        host;
+        c = C,
+        shape = YeeTriangularCloud(L / N),
+        kinematics = :relativistic,
+        nonlinear_rtol = 1e-12,
+    )
+    foreach(copyto!, cpu.fields.E, E0)
+    foreach(copyto!, cpu.fields.B, B0)
+    init!(cpu, host)
+    build(p = case()) =
+        coupled(p; variable_dt = variable, max_crossings = limit, kinematics = :relativistic)
+    st = init!(build())
+    seed = snapshot(st)
+    expected = 5 + Int(variable) + 2Int(limit > 0)
+    @test seed.schema == expected
+    @test seed.configuration.motion == :proper_velocity_discrete_gradient
+    opening = seed
+    for (k, h) in enumerate(variable ? (H, H / 3, H / 2) : (H, H, H))
+        step!(cpu, host, h)
+        a = snapshot(step!(st; dt = h))
+        @test a.step == k
+        if k == 1
+            @test only(a.species[1].x)[1] < L / 2
+            @test only(a.species[2].x)[1] > L / 2
+        end
+        for (ps, oracle) in zip(a.species, host)
+            @test only(ps.x) ≈ only(oracle.x) atol = 1e-9
+            for d = 1:3
+                @test ps.v[d] ≈ oracle.v[d] atol = 1e-9
+            end
+        end
+        for d = 1:3
+            @test a.fields.E[d] ≈ cpu.fields.E[d] atol = 1e-9
+            @test a.fields.B[d] ≈ cpu.fields.B[d] atol = 1e-9
+            @test a.impulse[d] ≈ h .* cpu.J[d] atol = 1e-9
+        end
+        r = report(st)
+        @test max(r.gauss, r.continuity) < 1e-13
+        @test max(r.velocity_residual, r.ampere_residual, r.faraday_residual) <= 1.1e-12
+        kinetic = Float64(proper_energy(a.species) - proper_energy(opening.species))
+        @test Float64(r.work.kinetic) ≈ kinetic atol = 5e-15
+        @test abs(r.work.energy_defect) < 1e-11
+        @test abs(r.work.assembly_defect) < 1e-14
+        opening = a
+    end
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 49)
+        b = snapshot(step!(st))
+        for (load!, file) in ((load_checkpoint!, raw), (load_archive!, arc))
+            empty = [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in case()]
+            to = build(empty)
+            load!(to, file)
+            @test isequal(snapshot(to), opening)
+            @test isequal(snapshot(step!(to)), b)
+            @test_throws ArgumentError load!(
+                coupled(case(); variable_dt = variable, max_crossings = limit),
+                file,
+            )
+        end
+        changed = deepcopy(opening)
+        changed.opening.particles[1][2][1] += 0.25
+        for bad in (changed, (; opening..., schema = expected - 4))
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), b)
+        end
+    end
+end
+
+@testset "Implicit relativistic discrete gradient and rejection" begin
+    @test_throws ArgumentError coupled(; kinematics = :boris)
+    function inertial(u)
+        p = ParticleSet{1,Float64}(1; q = 0, m = 1)
+        only(p.x)[1] = 0.125
+        p.v[1][1] = u
+        p.weight[1] = 1
+        return init!(
+            cuda_implicit_yee_em_stepper(
+                (8,),
+                (8.0,),
+                resident(p);
+                dt = 0.25,
+                kinematics = :relativistic,
+            ),
+        )
+    end
+    for u in (-2.0^18, -4.0, 0.0, 2.0^-32, 3.0, 2.0^18)
+        st = inertial(u)
+        a = snapshot(step!(st))
+        @test only(a.species[1].v[1]) === u
+        @test only(a.species[1].x[1]) ≈ mod(0.125 + u / (4 * hypot(1, u)), 8) atol = 4eps(8.0)
+        @test iszero(report(st).work.kinetic)
+    end
+    late = inertial(2.0^30)
+    before = snapshot(late)
+    @test_throws ArgumentError step!(late)
+    @test isequal(snapshot(late), before)
+    fail = init!(coupled(; kinematics = :relativistic, max_iterations = 1))
+    initial = snapshot(fail)
+    @test_throws "iteration budget" step!(fail)
+    @test isequal(snapshot(fail), initial)
+end

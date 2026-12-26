@@ -1,0 +1,19 @@
+[testset] depth=2 seconds=19.0 compile=16.0 name=Implicit Yee, both vacuum polarizations beyond the explicit CFL
+[testset] depth=2 seconds=6.2 compile=3.3 name=Self-consistent plasma oscillator, midpoint phase and order
+[testset] depth=2 seconds=15.2 compile=15.0 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=1.7 compile=1.4 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=4.7 compile=3.5 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=1.9 compile=1.5 name=Alternating intervals use each midpoint phase
+[testset] depth=2 seconds=2.7 compile=1.1 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=4.9 compile=3.0 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=2.5 compile=2.1 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=1.1 compile=1.0 name=An entire winding leaves a nonzero integrated current, sign=-1
+[testset] depth=2 seconds=9.3 compile=7.1 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=4.1 compile=2.2 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.1 compile=1.8 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.4 compile=1.9 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=1.5 compile=1.4 name=Implicit relativistic discrete gradient and rejection
+[testset] depth=1 seconds=379.8 compile=65.3 name=device/cuda_implicit_yee_em.jl
+[testset] depth=0 seconds=380.5 compile=65.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1125   1125  6m20.5s
