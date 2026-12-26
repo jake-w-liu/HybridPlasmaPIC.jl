@@ -281,3 +281,13 @@ save took 50% longer, even though its allocation fell from 42.63 MB
 to 28.41 MB. Repeated saves are needed to estimate that cost. The
 [orbit comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887131394/job/160419814700)
 also passed at `d4d44898`, including both sides of the trapping boundary.
+
+A [repeat with seven starts per revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51897212167/job/160452069707)
+used one runner. Every run retained the same digest. The measured save
+times ranged from 31.85 to 36.75 ms on `4fd2c23e` and from 22.99 to
+30.93 ms on `61cd6e5b`. The slower single save did not recur.
+
+| Revision | Median step (ms) | Median start (ms) | Median save (ms) | Median restore (ms) | Median save allocation (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `4fd2c23e` | 46.17 | 40.73 | 33.82 | 33.36 | 42.62 |
+| `61cd6e5b` | 31.82 | 15.34 | 24.95 | 23.19 | 28.39 |

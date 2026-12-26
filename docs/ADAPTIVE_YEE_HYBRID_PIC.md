@@ -233,6 +233,31 @@ material or thermal schema. For example, barotropic local ions use
 conduction use 183/184. Raw and archive restore replay the latest paths,
 intervals, current, density, work and thermal update before publication.
 
+### Orbit accuracy and cost
+
+[`benchmark/adaptive_yee_gyration.jl`](../benchmark/adaptive_yee_gyration.jl)
+follows two ions through one radian in a uniform field. One stays in a
+refined cell, the other in a coarse cell. Both contribute current. Their
+charges are small enough for the zero electric trial to be accepted.
+Every step checks the fields, nodal continuity and final kinetic energy.
+The analytic reference integrates the rotating velocity in continuous
+time. The uniform grid uses the fine interval for both ions.
+
+The [Float64 run at `a78ac444`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51897709144/job/160453645417)
+gave position and velocity orders from 1.961 to 1.997 over two halvings.
+The fast ion set the maximum error, identical at each refinement on the
+two meshes. The slow ion was more accurate on the uniform mesh.
+At the finest interval the maximum errors were 5.08 × 10⁻⁶ in position
+and 2.03 × 10⁻⁵ in velocity.
+
+| Mesh | Leaves | Complete steps | Setup (s) | Stepping (s) | Step allocations in total (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One refined cell | 15 | 8 | 0.89 | 0.146 | 78.76 |
+| Uniform fine | 64 | 16 | 2.50 | 1.957 | 486.56 |
+
+The totals exclude diagnostic readout. Neither stepping interval included
+compilation. These timings cover two dilute tracers with no interface crossing.
+
 ## Electron number flux and work
 
 With path ion density, request `electron_flow=true` in
@@ -778,6 +803,6 @@ enabled. Add 256 to the number of any configuration with named ion species.
   `test/fields/adaptive_yee_hall_induction.jl` check one orbit and the field
   equations by themselves.
 
-The convergence of the local ion intervals and of the adiabatic pressure on
-refined meshes has not been measured. Tensor or limited adiabatic conduction,
+The convergence of orbits crossing refinement interfaces and of adiabatic
+pressure on refined meshes remains open. Tensor or limited adiabatic conduction,
 per-leaf field stepping and device backends remain open.
