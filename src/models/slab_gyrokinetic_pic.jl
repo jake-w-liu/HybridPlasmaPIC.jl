@@ -295,6 +295,7 @@ mutable struct _SlabAccepted{T}
     report::Union{Nothing,SlabGyrokineticFieldReport{T}}
     ampere::Union{Nothing,_SlabEMReport}
     energy::Union{Nothing,_SlabEMEnergy}
+    legacy_pair_draw::Bool
 end
 
 function _sg_accepted(work::_SlabGyroWork{T}, em) where {T}
@@ -309,6 +310,7 @@ function _sg_accepted(work::_SlabGyroWork{T}, em) where {T}
         nothing,
         nothing,
         nothing,
+        false,
     )
 end
 
@@ -2496,6 +2498,7 @@ function _sg_publish!(
     em_free = nothing,
     collision_candidate = nothing,
     weight_candidate = nothing,
+    legacy_pair_draw = false,
 )
     em = st.electromagnetic
     if em !== nothing
@@ -2556,6 +2559,7 @@ function _sg_publish!(
     copyto!(a.rho, rho)
     copyto!(a.phi, phi)
     a.clock, a.report = (time, step, h), report
+    a.legacy_pair_draw = legacy_pair_draw
     magnetic = a.electromagnetic
     if em !== nothing && magnetic !== nothing
         copyto!(magnetic.apar, em.apar)

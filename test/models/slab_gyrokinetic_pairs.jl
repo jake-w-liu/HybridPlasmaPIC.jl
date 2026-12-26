@@ -53,6 +53,67 @@ const CROSS = (; pair_collision_populations = (1, 2))
 const REVERSED = (; pair_collision_populations = (2, 1))
 const THERMAL = (; pair_collision_law = :mirror_thermal)
 
+@testset "The pair rate resolves a fraction of one uniform interval" begin
+    # Construct the cumulative uniform interval independently with exact
+    # rationals. The first two seeds give one or more leading zero digits.
+    function oracle(rng, p::T) where {T}
+        lower, width = Q(0), Q(1)
+        for _ = 1:24
+            lower += width * Q(rand(rng, T))
+            width /= big(2)^precision(T)
+            lower >= Q(p) && return false
+            lower + width <= Q(p) && return true
+        end
+        error("An IEEE binary probability must terminate within 24 digits")
+    end
+    first_zero = Xoshiro(0, 1 << 62, 0, 0)
+    for T in (Float32, Float64), seed in (first_zero, Xoshiro(0, 0, 1, 0), Xoshiro(197))
+        u = rand(copy(seed), T)
+        width = eps(T) / 2
+        for p in (nextfloat(zero(T)), width / 1024, width / 2, width, u, nextfloat(u), one(T))
+            actual, reference, legacy = copy(seed), copy(seed), copy(seed)
+            @test H._sg_pair_event(actual, p) == oracle(reference, p)
+            @test actual == reference
+            @test H._sg_pair_event(legacy, p, true) == (u < p)
+            control = copy(seed)
+            rand(control, T)
+            @test legacy == control
+        end
+    end
+
+    # One cross pair in a single common cell. Neither half needs shuffling.
+    # Its first uniform is zero, and the next digit excludes the tiny rate.
+    for T in (Float32, Float64)
+        species = [GyrocentreSet{T}(1; q) for q in (1, -1)]
+        for (k, p) in enumerate(species)
+            p.X[3][1], p.mu[1], p.vpar[1] = k / 8, k / 16, k / 4
+        end
+        grid = FourierGrid((3, 3, 3), T.((3, 3, 3)))
+        rate = T(2.0^(-precision(T) - 5))
+        st = SlabGyrokineticPIC(
+            grid,
+            species;
+            B0 = 1,
+            nring = 4,
+            permittivity = 1,
+            collision_rng = copy(first_zero),
+            pair_collision_rate = rate,
+            CROSS...,
+        )
+        step!(init!(st), species, 1 / 32)
+        @test st.pair.report[].relaxed_pairs == (0, 0)
+        expected = copy(first_zero)
+        @test all(!oracle(expected, -expm1(-rate / 64)) for _ = 1:2)
+        @test st.pair.rng == expected
+        saved = H._checkpoint_state(st, species)
+        @test saved.configuration.pair_draw_policy === :xoshiro_refined_v1
+        cfg = (; saved.configuration..., pair_draw_policy = :unknown)
+        damaged = (; saved..., configuration = cfg)
+        @test_throws "field policy differs" H._restore_checkpoint_state!(st, species, damaged)
+        @test st.pair.rng == expected
+    end
+end
+
 strength(tilt, z) = B0 * sqrt(1 + (tilt[1] * sinpi(2z / L[3]))^2 + (tilt[2] * cospi(2z / L[3]))^2)
 each(f, species) = [f(p, i) for p in species for i in eachindex(p.mu)]
 totals(labels, values) = [sum(values[findall(==(x), labels)]) for x in unique(labels)]

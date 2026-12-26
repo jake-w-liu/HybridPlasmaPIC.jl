@@ -371,6 +371,24 @@ function _sg_pair_setup(
     )
 end
 
+# A scalar Xoshiro draw is the lower endpoint of a uniform interval of
+# width 2^-precision(T). Subdivide only if the represented event probability
+# lies strictly inside it. Then p-u is exact: u is zero or p ≤ 2u. The
+# power-of-two scaling is exact too, even when p starts subnormal. Every
+# refinement removes another precision(T) binary places from a finite dyadic.
+@inline function _sg_pair_event(rng::Random.Xoshiro, probability::T, legacy = false) where {T}
+    u = rand(rng, T)
+    legacy && return u < probability
+    width = eps(T) / 2
+    while u < probability
+        fraction = probability - u
+        fraction >= width && return true
+        probability = fraction / width
+        u = rand(rng, T)
+    end
+    return false
+end
+
 function _sg_ring_probability(::Type{T}, rate, h) where {T}
     rate_time = _exact_rational(rate) * _exact_rational(h)
     probability = -expm1(-_from_exact(T, 2rate_time)) / 2
@@ -420,6 +438,7 @@ function _sg_parallel_ring_pairs!(
     stage::Vector{_SlabGyroStage{T}},
     work::_SlabPairRelaxation{T,R},
     probability::T,
+    legacy = false,
 ) where {T,R}
     rng = work.trial_rng
     weighted = R === _SlabWeightedParallelPairReport
@@ -455,7 +474,7 @@ function _sg_parallel_ring_pairs!(
                 if !unequal && moments[a] == moments[b] && all(x -> x[a] == x[b], state.X)
                     continue
                 end
-                rand(rng, T) < probability || continue
+                _sg_pair_event(rng, probability, legacy) || continue
                 weighted && (sampled = Base.checked_add(sampled, 1))
                 va, vb = state.vpar[a], state.vpar[b]
                 isequal(va, vb) && continue
@@ -759,6 +778,7 @@ function _sg_stage_interspecies!(
     work::_SlabPairRelaxation{T},
     populations::NTuple{2,Int},
     probability,
+    legacy,
 ) where {T}
     Q = _exact_rational
     B = Q(st.B0)
@@ -814,7 +834,7 @@ function _sg_stage_interspecies!(
         for (a, b) in zip(group_a, group_b)
             va, vb, mua, mub = row_a.vpar[a], row_b.vpar[b], mu_a[a], mu_b[b]
             iszero(mua) && iszero(mub) && (fixed_parallel || va == vb) && continue
-            rand(rng, T) < probability || continue
+            _sg_pair_event(rng, probability, legacy) || continue
             wa, wb = Q(pa.weight[a]), Q(pb.weight[b])
             next_parallel = if !fixed_parallel && mirror !== nothing
                 field_a, field_b, jacobian =
@@ -897,10 +917,16 @@ function _sg_stage_interspecies!(
     return (; count, energy, impulse, transfer, radius_changed)
 end
 
-function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probability) where {T}
+function _sg_stage_collision!(
+    st,
+    stage,
+    work::_SlabPairRelaxation{T},
+    probability,
+    legacy = false,
+) where {T}
     populations = work.populations
     if populations !== nothing
-        return _sg_stage_interspecies!(st, stage, work, populations, probability)
+        return _sg_stage_interspecies!(st, stage, work, populations, probability, legacy)
     end
     Q = _exact_rational
     B = Q(st.B0)
@@ -932,7 +958,7 @@ function _sg_stage_collision!(st, stage, work::_SlabPairRelaxation{T}, probabili
                 if iszero(mua) && iszero(mub) && (fixed_parallel || va == vb)
                     continue
                 end
-                rand(rng, T) < probability || continue
+                _sg_pair_event(rng, probability, legacy) || continue
                 weight = Q(population.weight[a])
                 if !fixed_parallel
                     if mirror !== nothing

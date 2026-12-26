@@ -78,7 +78,18 @@ function _sg_weight_configuration(row::_SlabGyroWeightRow)
 end
 _sg_weight_configuration(::Nothing) = nothing
 
-function _sg_configuration(st)
+# The tag describes the draw that produced the saved boundary. A legacy
+# witness must still replay after a restore followed immediately by a save.
+# The next accepted step always uses the refined law.
+const _SG_PAIR_SINGLE = :xoshiro_single_v1
+const _SG_PAIR_REFINED = :xoshiro_refined_v1
+_sg_legacy_pair_draw(s) =
+    get(s.configuration, :pair_draw_policy, _SG_PAIR_SINGLE) === _SG_PAIR_SINGLE
+
+function _sg_configuration(
+    st;
+    pair_draw_policy = st._accepted.legacy_pair_draw ? _SG_PAIR_SINGLE : _SG_PAIR_REFINED,
+)
     baseline = (
         dimension = 3,
         precision = eltype(st.phi),
@@ -107,6 +118,9 @@ function _sg_configuration(st)
         field_norm = :normalized_modal_component_max,
         fixed_invariants = :particle_counts_charge_mass_mu_fullf_weight,
     )
+    if st.pair !== nothing && pair_draw_policy !== nothing
+        baseline = merge(baseline, (; pair_draw_policy))
+    end
     if st.weight_bath !== nothing
         baseline = merge(
             baseline,
@@ -726,8 +740,9 @@ function _sg_em_parallel_pair_replay!(
         copyto!(stage[k].vpar, opening.canonical[k])
     end
     em = st.electromagnetic::_SlabGyroEM{T}
+    legacy = _sg_legacy_pair_draw(s)
     expected = if _sg_coupled_em_pairs(pair)
-        receipt = _sg_em_coupled_ring_step!(st, stage, pair, s.last_dt::T; initial)
+        receipt = _sg_em_coupled_ring_step!(st, stage, pair, s.last_dt::T; initial, legacy)
         isequal(em.trial_apar, s.electromagnetic.apar) ||
             throw(ArgumentError("coupled-ring pair checkpoint endpoint potential differs"))
         receipt
@@ -739,7 +754,7 @@ function _sg_em_parallel_pair_replay!(
                 ArgumentError("fixed-ring pair checkpoint pre-exchange potential differs"),
             )
         end
-        _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability)
+        _sg_parallel_ring_pairs!(em, st.owners, st._mu, stage, pair, probability, legacy)
     end
     receipt = s.last_pair_collision
     all(k -> isequal(stage[k].vpar, s.electromagnetic.canonical[k]), eachindex(stage)) &&
@@ -776,12 +791,13 @@ function _sg_em_pair_replay!(
         end
     end
     probability = _sg_collision_law(T, pair, s.last_dt)
-    first = _sg_stage_collision!(st, stage, pair, probability)
+    legacy = _sg_legacy_pair_draw(s)
+    first = _sg_stage_collision!(st, stage, pair, probability, legacy)
     opening_moments = st.electromagnetic.free === nothing ? nothing : map(copy, pair.mu)
     # The zero-Larmor mover leaves the opening collision's represented moments
     # unchanged. Only its accepted ending positions enter the closing pair draw.
     _sg_copy!(stage, populations)
-    second = _sg_stage_collision!(st, stage, pair, probability)
+    second = _sg_stage_collision!(st, stage, pair, probability, legacy)
     expected = _sg_collision_receipt(pair, first, second, zero(_SlabPitchQ))
     receipt = s.last_pair_collision
     all(k -> isequal(pair.mu[k], populations[k].mu), eachindex(populations)) &&
@@ -855,7 +871,17 @@ function _sg_checkpoint_admission(@nospecialize(s), st::SlabGyrokineticPIC{T}) w
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported gyrokinetic checkpoint family/schema/phase"))
-    configuration = _sg_configuration(st)
+    # Earlier configurations omit the tag. A tagged record must name a
+    # known law and match the complete, independently constructed policy.
+    pair_draw_policy = _SG_PAIR_REFINED
+    if pair !== nothing && s.configuration isa NamedTuple
+        if !haskey(s.configuration, :pair_draw_policy)
+            pair_draw_policy = nothing
+        elseif s.configuration.pair_draw_policy === _SG_PAIR_SINGLE && s.step isa Int && s.step > 0
+            pair_draw_policy = _SG_PAIR_SINGLE
+        end
+    end
+    configuration = _sg_configuration(st; pair_draw_policy)
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("gyrokinetic checkpoint fixed physics/quadrature/field policy differs"))
     s.time isa T &&
@@ -1169,6 +1195,7 @@ function _restore_checkpoint_state!(
         em_energy,
         em_free = get(saved, :free_energy, nothing),
         weight_candidate,
+        legacy_pair_draw = st.pair !== nothing && saved.step > 0 && _sg_legacy_pair_draw(saved),
     )
 end
 

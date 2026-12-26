@@ -440,6 +440,16 @@ field is refreshed. A failed step restores particles, fields, clock, receipt and
 RNG; a zero step draws nothing. `last_pair_collision` records pair counts,
 signed kinetic and parallel-momentum rounding and `field_energy_change`.
 
+Every pair law tests its represented event probability against successive
+digits from the Xoshiro stream. A scalar uniform draw in Float32 or Float64
+specifies the lower end of an interval of width 2⁻²⁴ or 2⁻⁵³. Only a
+threshold strictly inside that interval consumes another draw. In that
+case the remaining conditional probability is the distance from the lower
+end divided by the width. This subtraction and power-of-two rescaling are
+exact. Repetition resolves even a positive subnormal probability. The
+event probability itself still uses the stored precision and must be
+representable. See [the two-precision comparisons](../benchmark/measurements/gyro_pair_probabilities_2026_12_27/README.md).
+
 ### Constant-guide parallel and perpendicular relaxation
 
 For weights `wᵢ` and masses `mᵢ` (equal within a population), let
@@ -926,6 +936,16 @@ against their respective deposits. For a fresh destination, supply any
 admitted active weights with the saved species totals and compatible marker
 IDs. Stochastic restores require the same Julia version, word size, architecture and kernel.
 Nothing is published until all checks pass.
+
+Pair configurations carry `pair_draw_policy` for the last completed
+interval under the same schema numbers. Earlier files without this tag
+used one scalar uniform for each event. An electromagnetic replay uses
+the saved decision rule, including the original single draw on that
+earlier interval. Saving a restored legacy step before advancing writes
+`:xoshiro_single_v1`. Each new step uses `:xoshiro_refined_v1`. A zero
+step or rejected step retains the previous witness. Older readers refuse
+tagged configurations. When the probability lies inside a sampled
+interval, refinement can change the event and subsequent RNG stream.
 
 Schema 28 binds the represented reference probabilities and fixed
 temperature, drift and cut declarations. It admits the two saved

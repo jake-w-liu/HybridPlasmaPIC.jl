@@ -248,7 +248,7 @@ function _sg_em_coupled_draw!(st, stage, current, accepted_apar, indices)
     return proposed
 end
 
-function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
+function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial, legacy = false)
     rng = work.trial_rng
     em = st.electromagnetic
     opening = _sg_em_coupled_state!(st, stage; initial)
@@ -265,7 +265,7 @@ function _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial)
     accepted = sampled = rejected = 0
     bound = momentum = zero(_SlabEMQ)
     for pair in pairs
-        rand(rng, typeof(probability)) < probability || continue
+        _sg_pair_event(rng, probability, legacy) || continue
         sampled = Base.checked_add(sampled, 1)
         current, exchange =
             _sg_em_coupled_draw!(st, stage, current, accepted_apar, _sg_em_coupled_indices(pair))
@@ -315,6 +315,7 @@ function _sg_em_coupled_channel_pairs!(
     work::_SlabPairRelaxation{T},
     h;
     initial,
+    legacy,
 ) where {T}
     rng = work.trial_rng
     opening = _sg_em_coupled_state!(st, stage; initial)
@@ -340,7 +341,7 @@ function _sg_em_coupled_channel_pairs!(
     Random.shuffle!(rng, schedule)
     scopes = fill(_sg_ring_zero_ledger(), length(probabilities))
     for (ka, a, kb, b, scope) in schedule
-        rand(rng, T) < probabilities[scope] || continue
+        _sg_pair_event(rng, probabilities[scope], legacy) || continue
         before = current
         current, exchange = _sg_em_coupled_draw!(st, stage, before, accepted_apar, (ka, a, kb, b))
         scopes[scope] = _sg_ring_record_draw(scopes[scope], before, current, exchange)
@@ -360,9 +361,11 @@ function _sg_em_coupled_ring_step!(
     work::_SlabPairRelaxation{T},
     h;
     initial = nothing,
+    legacy = false,
 ) where {T}
     if isempty(work.channels)
-        return _sg_em_coupled_ring_pairs!(st, stage, work, _sg_collision_law(T, work, h); initial)
+        probability = _sg_collision_law(T, work, h)
+        return _sg_em_coupled_ring_pairs!(st, stage, work, probability; initial, legacy)
     end
-    return _sg_em_coupled_channel_pairs!(st, stage, work, h; initial)
+    return _sg_em_coupled_channel_pairs!(st, stage, work, h; initial, legacy)
 end
