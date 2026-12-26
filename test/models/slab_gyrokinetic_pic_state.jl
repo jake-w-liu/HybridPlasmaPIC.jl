@@ -341,6 +341,33 @@ end
     @test iszero(slab_gyrokinetic_diagnostics(st).step)
 end
 
+@testset "The last slab interval must advance a represented clock" begin
+    for T in (Float32, Float64)
+        unit, tiny = one(T), nextfloat(zero(T))
+        half = eps(T) / T(2)
+        # Rounding can hide the earlier clock or put a half-spacing tie on
+        # the even endpoint. The next odd endpoint cannot win the same tie.
+        @test H._sg_clock_interval(unit, 2, unit)
+        @test H._sg_clock_interval(unit, 2, half / T(2))
+        @test !H._sg_clock_interval(nextfloat(unit), 2, half)
+        @test H._sg_clock_interval(nextfloat(unit), 2, nextfloat(half))
+        @test H._sg_clock_interval(4tiny, 4, tiny)
+        @test !H._sg_clock_interval(4tiny, 4, 2tiny)
+    end
+    st = init!(ions())
+    for _ = 1:2
+        step!(st, st.owners, 0.25)
+    end
+    saved = H._checkpoint_state(st, st.owners)
+    damaged = (; saved..., last_dt = nextfloat(0.0))
+    check_rejected(
+        () -> H._restore_checkpoint_state!(st, st.owners, damaged),
+        "clock/completed interval disagree",
+        st,
+    )
+    @test H._restore_checkpoint_state!(st, st.owners, saved) === st
+end
+
 @testset "A restart repeats the run, and a damaged checkpoint changes nothing" begin
     check_restart(
         () -> init!(ions()),

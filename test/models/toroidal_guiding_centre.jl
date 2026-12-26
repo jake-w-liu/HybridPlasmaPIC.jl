@@ -213,6 +213,48 @@ end
         rows[1][1] = merge(h, (; positive = h.negative, negative = nothing))
     end
     check_rejected(() -> H._tgc_restore!(model, damaged), "outgoing turn differs", model)
+
+    # Subdivision can never put a turn at exactly one third of a time unit.
+    damaged = H._tgc_checkpoint_snapshot(model)
+    third = big(1) // 3
+    for rows in (damaged.histories, damaged.opening.histories)
+        rows[1][1] = merge(rows[1][1], (; negative = (third, third)))
+    end
+    check_rejected(() -> H._tgc_restore!(model, damaged), "bounce bracket exceeds", model)
+end
+
+@testset "The exact orbit clock is a sum of stored timesteps" begin
+    function shift_clock(saved, delta)
+        o = saved.opening
+        opening = H._TGCOpening(o.coordinates, o.histories, o.elapsed + delta)
+        return (; saved..., opening, elapsed = saved.elapsed + delta)
+    end
+    message = "opening interval differs"
+    for T in (Float32, Float64)
+        model = tokamak(GyrocentreSet{T}(1))
+        tiny = nextfloat(zero(T))
+        tick = Rational{BigInt}(tiny)
+        step!(step!(model, one(T)), one(T))
+        # After one step the opening must itself be representable.
+        bad = shift_clock(H._tgc_checkpoint_snapshot(model), tick)
+        check_rejected(() -> H._tgc_restore!(model, bad), message, model)
+
+        step!(step!(init!(model), tiny), one(T))
+        saved = H._tgc_checkpoint_snapshot(model)
+        @test H._tgc_restore!(model, saved) === model
+        # Only one displayed advance fits before the second interval.
+        bad = (; saved..., step = 3)
+        check_rejected(() -> H._tgc_restore!(model, bad), message, model)
+
+        # A sum can lie between floats but cannot gain a fraction of a tick.
+        saved = H._tgc_checkpoint_snapshot(step!(model, one(T)))
+        @test saved.opening.elapsed == 1 + tick
+        @test H._tgc_restore!(model, saved) === model
+        for delta in (tick / 2, tick / 3)
+            bad = shift_clock(saved, delta)
+            check_rejected(() -> H._tgc_restore!(model, bad), message, model)
+        end
+    end
 end
 
 @testset "A new start keeps the particles and forgets their history" begin
