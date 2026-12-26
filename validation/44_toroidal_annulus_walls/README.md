@@ -21,7 +21,8 @@ sin(π(r - 4)/4) cos(nϕ) × (cos θ, sin θ, sin θ)    along R, along the toru
 | Circle | 1 | circle | 2×2×2 |
 | Shaped | 1 | elongation 1.5, radial shift 0.1, triangularity 0.2 | 2×2×2 |
 
-The meshes have 13×19×13, 17×25×17, 25×37×25 and 33×49×33 nodes in r, θ and ϕ. A run ends after four inverse gyrofrequencies. The number of steps grows with the square of the number
+The meshes have 13×19×13, 17×25×17, 25×37×25 and 33×49×33 nodes in r, θ and ϕ. A run ends
+after four inverse gyrofrequencies. The number of steps grows with the square of the number
 of radial cells, from 90 to 640. Two more runs on the second mesh double the number of steps, and the
 number of markers in both directions of the section.
 
@@ -73,9 +74,15 @@ ring and no mesh above 25×37×25 for the other waves. It ran out of memory afte
 - The ring was wrong by 98%. The model interpolates the Cartesian components of the velocity and of
   the fields between the nodes. These components turn along the torus, by 120° between two of three
   nodes, even if the wave does not depend on ϕ. A linear program with this interpolation gives the same
-  error. With 33 nodes along the torus it gives about 3.5%.
+  error. With 33 nodes along the torus it gives about 3.7% in velocity.
 - The circle and the shaped section had errors of 7.8% and 12.2% in the velocity on 25×37×25 nodes. They
   fell with the order 1.8, so they need one finer mesh.
+
+The [second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51466205841/job/159048890687)
+reported 13 of 19 simulations before cancellation at the 350-minute job limit. On 33×49×33 nodes
+the ring had errors of 3.73% in velocity and 3.47% in field. For the circular section with one
+period along the torus they were 4.68% and 4.66%. The log has no result for the finest shaped mesh
+or the rotating gas.
 
 ## Running
 
@@ -90,3 +97,13 @@ julia --threads=4 --heap-target-increment=1G --gc-sweep-always-full --project=va
 
 The runner writes the checks to `44_toroidal_annulus_walls.csv`, and the errors and the time of each run
 to `44_toroidal_annulus_walls_runs.csv`.
+
+The hosted `annulus` group runs four jobs with `HPIC_ANNULUS_PART` set to `ring`, `circle`,
+`shaped` or `gas`. An unset variable runs the full case. Each wave job runs all six settings and
+both reference resolutions. The gas uses the full initial load, marker order, seed and sequence
+of steps. The log records elapsed time and peak process memory in bytes as the calculation advances.
+
+Check all four artifacts from the same revision. Each wave must report ten passing checks and
+the gas must report nineteen. Across the four files this gives 49 distinct checks and 19 rows
+of costs. The [test](../test/toroidal_annulus_walls.jl) compares the joined checks with one
+run of a smaller problem.

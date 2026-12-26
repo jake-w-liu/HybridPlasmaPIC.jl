@@ -66,4 +66,42 @@ end
     @test sum(result.shares .* result.temperatures) ≈ 2 rtol = 0.03
     @test result.field == 0
 end
+
+@testset "The four annulus jobs retain all comparisons" begin
+    names = (:ring, :circle, :shaped, :gas)
+    @test _annulus_parts("") == names
+    @test_throws ArgumentError _annulus_case("unknown")
+    # Two meshes still exercise the order and both refinements of the second mesh.
+    meshes = ((3, 5, 3), (4, 5, 3))
+    waves = map(_ANNULUS_WAVES) do study
+        wave = (; study.wave..., duration = 1 / 64)
+        (; study..., wave, meshes)
+    end
+    # A short step keeps the quiet load in its initial cells.
+    gas = (;
+        _ANNULUS_GAS...,
+        cells = first(meshes),
+        per_cell = (2, 2, 2),
+        step = 2.0^-10,
+        settling = 0,
+        samples = 1,
+    )
+    options = (; waves, gas, resolutions = ((4, 5), (5, 7)))
+    mktempdir() do directory
+        results = case_44_toroidal_annulus_walls(directory; options...)
+        # Ten checks per wave and three per gas bin plus the zero-field check.
+        @test length(results) == 3 * 10 + 6 * 3 + 1
+        combined = String[]
+        file = "44_toroidal_annulus_walls.csv"
+        for name in names
+            part = joinpath(directory, string(name))
+            parts = _annulus_parts(string(name))
+            case_44_toroidal_annulus_walls(part; options..., parts)
+            append!(combined, readlines(joinpath(part, file))[2:end])
+            expected = name === :gas ? 1 : length(meshes) + 2
+            @test countlines(joinpath(part, "44_toroidal_annulus_walls_runs.csv")) == 1 + expected
+        end
+        @test combined == readlines(joinpath(directory, file))[2:end]
+    end
+end
 end

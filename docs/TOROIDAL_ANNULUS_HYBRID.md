@@ -387,8 +387,10 @@ are interpolated by their Cartesian components, so a uniform field stays
 uniform. Components in the plane of the torus turn with `ϕ`, and markers spread
 over the cells find them weakened by about `Δϕ²/12`. A plasma that does not
 depend on `ϕ` therefore needs a fine mesh along the torus as well: with three
-nodes the wave of case [44](../validation/44_toroidal_annulus_walls/README.md)
-is wrong by 98%. Each
+nodes the ring wave of case [44](../validation/44_toroidal_annulus_walls/README.md)
+has a velocity error of 98%. With 33 nodes the
+[measured error](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51466205841/job/159048890687)
+is 3.73% in velocity and 3.47% in the magnetic field. Each
 stage refreshes density, current, `B`, curl current, pressure gradient, Ohm
 field, electron velocity and pressure divergence. Ohm products
 outside the normal range are recomputed exactly and rounded once. A stage whose whole Ohm
@@ -793,7 +795,7 @@ process. Imported equilibria and further geometry belong to P20.
 | G1 model | pass | Maps, metric, equations, walls, reservoirs, precision and limits are in the two guides. |
 | G2 architecture | pass | One set of operators and one step serve all sections, walls and sources of the annulus. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406516859) in the operators, reservoirs and the model with the present walls: 54 of 60 noticed. An [earlier run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51378408462) noticed 54 of 60 in the sheared model. The others repeat a check, skip a zero, widen a tolerance that the test brackets, or belong to other tests. |
-| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. Case [44](../validation/44_toroidal_annulus_walls/README.md) must finish. |
+| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. The [second run of case 44](../validation/44_toroidal_annulus_walls/README.md#results) reported 13 of 19 simulations. The complete refinement and gas comparisons remain open. |
 | G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |

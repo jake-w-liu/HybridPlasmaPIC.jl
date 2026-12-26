@@ -94,50 +94,77 @@ function _annulus_gas_rows(gas, result)
     return rows
 end
 
-function case_44_toroidal_annulus_walls(artifact_dir::AbstractString)
-    id = "44_toroidal_annulus_walls"
-    mkpath(artifact_dir)
-    # The change of the solution between two sets of nodes, at the places of the smaller set.
-    references = map(collect(_ANNULUS_WAVES)) do (; wave)
-        coarse, fine = (_annulus_wave_reference(wave, nodes) for nodes in _ANNULUS_NODES)
-        difference = total = 0.0
-        for r in coarse.r, θ in coarse.θ, ϕ in (0.0, π / 2)
-            exact = _annulus_wave_at(fine, r, θ, ϕ)
-            difference += sum(abs2, _annulus_wave_at(coarse, r, θ, ϕ) .- exact)
-            total += sum(abs2, exact)
-        end
-        (; fine, change = sqrt(difference / total))
+# The change of the solution between two sets of nodes, at the places of the smaller set.
+function _annulus_references(wave, resolutions)
+    coarse, fine = (_annulus_wave_reference(wave, nodes) for nodes in resolutions)
+    difference = total = 0.0
+    for r in coarse.r, θ in coarse.θ, ϕ in (0.0, π / 2)
+        exact = _annulus_wave_at(fine, r, θ, ϕ)
+        difference += sum(abs2, _annulus_wave_at(coarse, r, θ, ϕ) .- exact)
+        total += sum(abs2, exact)
     end
+    return (; fine, change = sqrt(difference / total))
+end
 
-    jobs = Any[(0, _ANNULUS_GAS)]
-    for (k, wave) in enumerate(_ANNULUS_WAVES)
-        append!(jobs, [(k, setting) for setting in _annulus_settings(wave)])
+function _annulus_parts(part)
+    names = (keys(_ANNULUS_WAVES)..., :gas)
+    isempty(part) && return names
+    name = Symbol(part)
+    name in names || throw(ArgumentError("unknown case 44 part $part"))
+    return (name,)
+end
+
+function case_44_toroidal_annulus_walls(
+    artifact_dir::AbstractString;
+    parts = _annulus_parts(""),
+    waves = _ANNULUS_WAVES,
+    gas = _ANNULUS_GAS,
+    resolutions = _ANNULUS_NODES,
+)
+    id = "44_toroidal_annulus_walls"
+    isempty(parts) && throw(ArgumentError("case 44 needs at least one comparison"))
+    mkpath(artifact_dir)
+    references = Dict{Symbol,NamedTuple}()
+    jobs = Tuple{Symbol,NamedTuple}[]
+    for name in parts
+        if name === :gas
+            push!(jobs, (name, gas))
+        else
+            wave = waves[name]
+            references[name] = _annulus_references(wave.wave, resolutions)
+            append!(jobs, [(name, setting) for setting in _annulus_settings(wave)])
+        end
     end
-    # The gas takes about as long as the longest wave.
-    work((k, run)) = k == 0 ? Inf : prod(run.cells) * prod(run.per_cell) * run.steps
+    # Start the gas and the largest waves first when running the full campaign.
+    work((name, run)) = name === :gas ? Inf : prod(run.cells) * prod(run.per_cell) * run.steps
     results = Vector{Any}(undef, length(jobs))
     Threads.@threads :greedy for n in sort(eachindex(jobs); by = n -> work(jobs[n]), rev = true)
-        k, run = jobs[n]
-        results[n] = k == 0 ? _annulus_gas_run(run) : _annulus_wave_run(run, references[k].fine)
-        name = k == 0 ? "gas" : keys(_ANNULUS_WAVES)[k]
-        println(name, " ", run.cells, " ", results[n])
+        name, run = jobs[n]
+        println("starting $name $(run.cells), markers per cell $(run.per_cell)")
+        flush(stdout)
+        results[n] =
+            name === :gas ? _annulus_gas_run(run) : _annulus_wave_run(run, references[name].fine)
+        println(name, " ", run.cells, " ", results[n], " peak RSS in bytes ", Sys.maxrss())
         flush(stdout)
     end
 
     rows, costs = Any[], Any[]
-    for (k, name) in enumerate(keys(_ANNULUS_WAVES))
-        own = findall(job -> job[1] == k, jobs)
-        (; change) = references[k]
-        append!(rows, _annulus_wave_rows(name, _ANNULUS_WAVES[name], results[own], change))
+    for name in parts
+        own = findall(job -> first(job) === name, jobs)
+        if name === :gas
+            result = results[only(own)]
+            append!(rows, _annulus_gas_rows(gas, result))
+            push!(costs, (name, join(gas.cells, "x"), values(result.cost)..., NaN, NaN, NaN))
+            continue
+        end
+        (; change) = references[name]
+        append!(rows, _annulus_wave_rows(name, waves[name], results[own], change))
         for n in own
             (; velocity, field, energy, cost) = results[n]
             size = join(jobs[n][2].cells, "x")
             push!(costs, (name, size, values(cost)..., velocity, field, energy))
         end
     end
-    append!(rows, _annulus_gas_rows(_ANNULUS_GAS, results[1]))
-    size = join(_ANNULUS_GAS.cells, "x")
-    push!(costs, ("gas", size, values(results[1].cost)..., NaN, NaN, NaN))
     header = ("run", "nodes", "markers", "steps", "seconds", "velocity", "field", "energy_change")
     _write_csv(joinpath(artifact_dir, "$(id)_runs.csv"), header, costs)
 
@@ -150,21 +177,26 @@ function case_44_toroidal_annulus_walls(artifact_dir::AbstractString)
         reference = "Linear cold Hall equations between conducting walls; a rigidly rotating gas",
         rows,
         artifact,
-        notes = "Three waves on four meshes and one gas between diffuse walls.",
+        notes = "This artifact covers $(join(parts, ", ")).",
     )
 end
 
-VALIDATION_CASE = ValidationCase(
-    id = "44_toroidal_annulus_walls",
-    default = false,
-    description = "Waves and a rotating gas between the walls of a toroidal annulus.",
-    runner = case_44_toroidal_annulus_walls,
-)
+function _annulus_case(part)
+    parts = _annulus_parts(part)
+    return ValidationCase(
+        id = "44_toroidal_annulus_walls",
+        default = false,
+        description = "Waves and a rotating gas between the walls of a toroidal annulus.",
+        runner = directory -> case_44_toroidal_annulus_walls(directory; parts),
+    )
+end
+
+VALIDATION_CASE = _annulus_case("")
 
 if abspath(PROGRAM_FILE) == @__FILE__
     exit(
         _run_single_case_main(
-            VALIDATION_CASE,
+            _annulus_case(get(ENV, "HPIC_ANNULUS_PART", "")),
             ARGS;
             default_artifact_dir = joinpath(@__DIR__, "artifacts"),
         ),

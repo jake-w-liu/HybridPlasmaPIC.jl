@@ -44,6 +44,7 @@ jobs:
         # Each family retains its seeds from the single-process case.
         part: >-
           ${{ fromJSON(
+            inputs.group == 'annulus' && '["ring","circle","shaped","gas"]' ||
             inputs.group == 'collision-order' && '["electrostatic","electromagnetic","coupled","hybrid","relaxation"]' ||
             '[""]') }}
         case: >-
@@ -109,6 +110,7 @@ jobs:
         env:
           CASE: ${{ matrix.case }}
           GROUP: ${{ inputs.group }}
+          HPIC_ANNULUS_PART: ${{ matrix.part }}
           HPIC_COLLISION_ORDER_PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
