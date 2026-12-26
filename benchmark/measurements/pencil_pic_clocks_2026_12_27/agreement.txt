@@ -1,0 +1,2 @@
+(julia = v"1.13.5", mpi = v"0.20.29", ranks = 2, workdir = "17e52282/src/HybridPlasmaPIC.jl")
+(pairs = 909, checked = (microseconds = 19.6, bytes = 14816), shared = (microseconds = 19.5, bytes = 14816), difference = (microseconds = 0.0, bytes = 0))
