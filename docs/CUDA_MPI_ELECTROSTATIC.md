@@ -429,3 +429,30 @@ transfers, collective rollback, and matching and changed-layout replay.
 Automatic rebalancing during stepping, GPU-aware direct transport,
 higher-dimensional domains and electromagnetic dynamics remain separate
 capabilities.
+
+## One-device qualification on Windows
+
+[CUDA slab kernel tests](../test/device/cuda_slab_kernels.jl) ran with
+device memory and scalar indexing disabled on an RTX PRO 4000 Blackwell.
+All 88 checks passed on each of CUDA.jl 6.4.1 and 6.6.0 with Julia 1.13.5.
+The tests cover cell ownership, CIC and TSC scatter and gather, simultaneous
+incoming charge on a two-cell slab, both migration directions, signed zero,
+full-width IDs and tags, invalid records, the strict half-cell travel bound
+and a periodic Gauss solve with three unequal local prefixes. The prefixes
+are combined on the test host. These tests do not exercise rank transport.
+
+The [duplicate-device control](../benchmark/cuda_mpi_topology.jl) runs
+on exactly two MPI ranks with one physical GPU visible to both. With
+MS-MPI, both ranks passed 20 checks each on both CUDA.jl versions.
+Construction rejected the repeated parent UUID for CIC and TSC under
+both routing policies. The caller's context, stream and input survived,
+and both ranks completed a device reduction and a collective afterward.
+Reproduce in a project with HybridPlasmaPIC, MPI and CUDA installed.
+
+```julia
+import MPI
+run(`$(MPI.mpiexec()) -n 2 $(Base.julia_cmd()) --startup-file=no --threads=1 --project=$(Base.active_project()) benchmark/cuda_mpi_topology.jl`)
+```
+
+Successful multi-GPU construction, transport and scaling still require
+additional hardware.
