@@ -260,7 +260,9 @@ function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd)
     (pole == 0 || _legacy_stix_replay[]) && return nothing
     prof = plasma_profiles(prob, g.sflx)
     db = _dmagnetic(prob.eq, rho, theta)
-    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
+    # Capture the chosen species once. The search variable is reassigned in the loop.
+    selected = pole
+    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, selected, i, j)
     f = entry(5, 6)
     f === nothing && return nothing
     dU = zeros(need1st ? 5 : 0)
