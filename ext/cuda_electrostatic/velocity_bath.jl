@@ -143,19 +143,20 @@ end
 end
 
 @inline function _ces_bath_energy_change(before, after, factor, mass_power)
-    vmax = max(
-        abs(before[1]),
-        abs(before[2]),
-        abs(before[3]),
-        abs(after[1]),
-        abs(after[2]),
-        abs(after[3]),
-    )
+    # Equal magnitudes cancel exactly. Letting an unchanged component
+    # set the scale can underflow the entire work in the other axes.
+    vmax = 0.0
+    for c = 1:3
+        a, b = abs(before[c]), abs(after[c])
+        a == b || (vmax = max(vmax, a, b))
+    end
     _ch_zero(vmax) && return 0.0
     _, power = _ces_bath_fraction(vmax)
     scaled = 0.0
     for c = 1:3
-        a, b = ldexp(abs(before[c]), -power), ldexp(abs(after[c]), -power)
+        a, b = abs(before[c]), abs(after[c])
+        a == b && continue
+        a, b = ldexp(a, -power), ldexp(b, -power)
         delta = CUDA.sub_rn(b, a)
         mean = CUDA.mul_rn(0.5, CUDA.add_rn(b, a))
         scaled = CUDA.add_rn(scaled, CUDA.mul_rn(delta, mean))

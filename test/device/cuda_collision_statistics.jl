@@ -385,3 +385,39 @@ end
     cross = merge(phase.cross, (total_pair_events = 15,))
     assert_rejected_history(st, merge(phase, (; cross)))
 end
+
+@testset "An unchanged large component contributes no kinetic work" begin
+    # Scaling all three components by 2^-601 would erase the order-one
+    # squared speed changes in x and z. Both transverse baselines give the
+    # same represented kicks and the same exact signed work.
+    for channel in (:self, :matched, :reuse), y in (2.0^300, 2.0^600)
+        rows = if channel == :self
+            [collision_rows([0.25, 0.25], [0.75, -0.25], [1, 3], 1)]
+        else
+            [collision_rows([0.25], 0.5, 1, 1), collision_rows([0.25], -0.5, 3, 2)]
+        end
+        for ps in rows
+            fill!(ps.v[2], y)
+        end
+        st = collision_model(rows, 8, channel, COLLISION_SEED; self = 4.0, cross = 4.0)
+        step!(st)
+        phase = cuda_electrostatic_host_diagnostics(st).coulomb_source
+        work = phase.transfer.last_work
+        channel == :self || (work += sum(k -> k.last_work, phase.cross.transfer))
+        @test all(ps -> all(==(y), Array(ps.v[2])), st.species)
+        @test !iszero(phase.last_exact_work)
+        @test abs(work - phase.last_exact_work) <= 32eps()
+    end
+    # The velocity bath shares the transfer calculation. Attenuation
+    # rounds to one while thermal noise remains of order one.
+    ps = collision_rows([0.25], 0.0, 1, 1)
+    ps.q = 0.0
+    fill!(ps.v[2], 2.0^600)
+    bath = (frequency = 2.0^-55, temperature = 2.0^60, seed = COLLISION_SEED)
+    st =
+        init!(cuda_electrostatic_stepper((8,), (4.0,), ps; dt = COLLISION_DT, velocity_bath = bath))
+    result = snapshot(step!(st))
+    x, y, z = map(only, only(result.species).v)
+    @test y == 2.0^600
+    @test result.bath_source.last_work ≈ (x^2 + z^2) / 2 rtol = 8eps()
+end
