@@ -12,6 +12,9 @@
 #
 # The argument `streams` compares instead a step with each of the two generators of random numbers.
 #
+# The arguments `layouts NAME` time the same model through live and checkpoint repartition.
+# NAME is electrostatic, electromagnetic or hybrid. See pencil_collision_layouts.jl.
+#
 # The arguments `profile NAME SPLIT` show instead where the steps of one of the models with
 # collisions spend their time on the first rank, while all ranks share the model.
 using HybridPlasmaPIC, PencilArrays, PencilFFTs, Profile
@@ -38,12 +41,12 @@ function plasma(comm, charges; lengths = LENGTHS, cells = N)
 end
 
 pencils(comm) = distributed_fourier_grid(N, LENGTHS; comm)
-electrons(comm) = plasma(comm, ((-1.0, 1.0, 4), (1.0, 16.0, 4)))
-ions(comm) = plasma(comm, ((1.0, 1.0, 4), (2.0, 4.0, 2)))
+electrons(comm; options...) = plasma(comm, ((-1.0, 1.0, 4), (1.0, 16.0, 4)); options...)
+ions(comm; options...) = plasma(comm, ((1.0, 1.0, 4), (2.0, 4.0, 2)); options...)
 
-function electrostatic(comm, split_policy; options...)
-    species = electrons(comm)
-    inner = distributed_electrostatic_pic(pencils(comm), species; grid_dc = :project)
+function electrostatic(comm, split_policy; grid = pencils(comm), options...)
+    species = electrons(comm; cells = grid.n, lengths = grid.L)
+    inner = distributed_electrostatic_pic(grid, species; grid_dc = :project)
     model = distributed_collisional_electrostatic_pic(
         inner,
         species;
@@ -53,16 +56,16 @@ function electrostatic(comm, split_policy; options...)
     )
     return model, electrostatic_diagnostics
 end
-function electromagnetic(comm, split_policy; options...)
-    species = electrons(comm)
-    inner = distributed_empic(pencils(comm), species; grid_dc = :project, c = 4.0)
+function electromagnetic(comm, split_policy; grid = pencils(comm), options...)
+    species = electrons(comm; cells = grid.n, lengths = grid.L)
+    inner = distributed_empic(grid, species; grid_dc = :project, c = 4.0)
     model = distributed_collisional_empic(inner, species; RATES..., split_policy, options...)
     return model, electromagnetic_diagnostics
 end
-function hybrid(comm, split; options...)
-    species = ions(comm)
+function hybrid(comm, split; grid = pencils(comm), options...)
+    species = ions(comm; cells = grid.n, lengths = grid.L)
     physics = HybridModel(TransportElectrons(5 / 3); nfloor = 0.05, η = 0.01)
-    inner = distributed_hybrid(pencils(comm), species, physics)
+    inner = distributed_hybrid(grid, species, physics)
     foreach((B, value) -> fill!(parent(B), value), inner.fields.B, (0.5, 0.0, 0.5))
     fill!(parent(inner.fields.pe), 0.3)
     model = distributed_collisional_hybrid(inner, species; RATES..., split, options...)
@@ -208,6 +211,9 @@ elseif ARGS == ["streams"]
     end
 elseif length(ARGS) == 3 && ARGS[1] == "profile"
     profile(Symbol(ARGS[2]), Symbol(ARGS[3]), MPI.COMM_WORLD)
+elseif length(ARGS) == 2 && ARGS[1] == "layouts"
+    include("pencil_collision_layouts.jl")
+    measure_layouts(Symbol(ARGS[2]))
 else
-    error("Usage: pencil_family_steps.jl [streams | profile NAME SPLIT]")
+    error("Usage: pencil_family_steps.jl [streams | profile NAME SPLIT | layouts NAME]")
 end

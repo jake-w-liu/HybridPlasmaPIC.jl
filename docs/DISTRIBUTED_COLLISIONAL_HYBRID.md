@@ -180,6 +180,29 @@ two-sided electrostatic step then takes much longer on one rank: in
 [one run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51503690091) the collection
 took 100 of its 161 ms. The table above comes from five alternating steps of both generators.
 
+### Measuring a change of layout
+
+Run `benchmark/pencil_family_steps.jl layouts hybrid` on 2, 4 or 8 MPI ranks with a shared
+checkpoint directory. The same command accepts `electrostatic` and `electromagnetic`.
+The [layout benchmark](../benchmark/pencil_collision_layouts.jl) uses the two-sided Philox
+split and measures both a fixed 16³ mesh and 8³ cells per rank at fixed spacing. Concentrating
+the markers along one axis gives the planner an uneven load. Hybrid protons remain uniform
+so the fluid density stays positive.
+
+Each timing reports the median of three slowest-rank wall times in milliseconds after warmup.
+`kb` gives the smallest of the three maximum per-rank allocations in decimal kilobytes.
+`start` measures initialization of an existing model. `peak_bytes` is the largest process
+high-water mark through restore, including compilation and earlier cases. The particle and field
+byte counts cover logical records sent to other ranks during live repartition. They exclude
+serialization overhead, deposition checks and collective reductions.
+
+The live transfer and file restore must agree exactly after sorting by ID. On four and eight
+ranks, half the ranks then load the original checkpoint, advance one shorter interval and save
+another generation. All ranks restore and compare with a live transfer and an uninterrupted
+step. The bound is `1024eps(Float64)` for absolute particle error and relative field error,
+using absolute error where the reference field vanishes. A two-rank run changes the process
+grid at fixed rank count. These checks and single-node timings do not establish cluster scaling.
+
 ## Package gates
 
 Record of P10 for the [gates of every package](OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
