@@ -1,0 +1,4 @@
+(:mean_electric_x, :configuration_diffs, [:mean_electric_x], :openEx, [0.166015625, 0.2877604166666667, 0.3352864583333333, 0.3046875, 0.2734375, 0.2421875, 0.2109375, 0.1796875], [-0.083984375, 0.03776041666666667, 0.08528645833333333, 0.0546875, 0.023437499999999997, -0.007812500000000007, -0.0390625, -0.0703125])
+((:mean_electric_x, :seed), :THREW, "ArgumentError: CUDA hybrid implicit Yee field replay rejected category 8 at index 1, component 1")
+((:mean_electric_x, :firststep), :ACCEPTED, true, :continued, 0.25, 2, [0.16360968063390402])
+((:mean_electric_x, :control), :ACCEPTED, true, :continued, 0.25, 2, [0.16360968063390402])

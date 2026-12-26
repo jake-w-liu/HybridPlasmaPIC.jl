@@ -1,0 +1,13 @@
+(VERSION = v"1.13.5", Julia_threads = 1, CUDA = v"6.6.0", device = "NVIDIA RTX PRO 4000 Blackwell")
+[testset] depth=2 seconds=19.8 compile=14.6 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=2.1 compile=1.9 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=3.6 compile=2.1 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=1.7 compile=1.5 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=3.2 compile=1.7 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=1.8 compile=1.6 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=3.1 compile=1.7 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=1.7 compile=1.5 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=1 seconds=37.2 compile=26.8 name=device/cuda_implicit_origin.jl
+[testset] depth=0 seconds=37.6 compile=27.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |   96     96  37.6s

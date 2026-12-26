@@ -188,6 +188,19 @@ function _ciy_prepare(st, species, saved)
                 (x, (vx, vy, vz))
             end
             _ciy_open!(trial, trial.opening_particles)
+            if saved.step == 1
+                # The opening charge in candidate.rho was just recomputed.
+                # Gauss alone cannot distinguish a different initial mean.
+                _cye_bootstrap!(trial, trial.candidate)
+                _ch_launch!(
+                    trial,
+                    "implicit Yee initial Gauss field",
+                    _cye_replay_fields!,
+                    st.configuration.n,
+                    (trial.fields.E[1],),
+                    (trial.candidate.E[1],),
+                )
+            end
             h = _ciy_variable(st.configuration) ? saved.interval.dt : st.configuration.dt
             report = _ciy_solve!(trial, trial.opening_particles, h)
             isequal(report, saved.latest) ||
