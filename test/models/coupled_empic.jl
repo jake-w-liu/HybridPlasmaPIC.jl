@@ -313,6 +313,25 @@ end
     end
 end
 
+@testset "A trial cannot resize a field or overwrite a deferred receipt" begin
+    es, species = falling()
+    step_empic!(es, species, 5 / 16)
+    before = saved_state(es, species)
+    work = es.collection
+    row = first(work.schedule.phase.report.intervals)
+    @test !haskey(row.stage0, :stencil)
+    scratch = work.staged[1].x
+    for source in (es.Ex, row.low.species[1].x[1], row.stage0.forces[1].E[1])
+        work.staged[1].x = (source,)
+        @test_throws "must not alias other solver storage" step_empic!(es, species, 1 / 16)
+        work.staged[1].x = scratch
+        @test !work.schedule.busy[]
+        @test isempty(differences(saved_state(es, species), before))
+    end
+    step_empic!(es, species, 1 / 16)
+    @test es.step[] == 2
+end
+
 @testset "A new schedule serves the next step" begin
     es, species = falling()
     step_empic!(es, species, 5 / 16)
@@ -380,6 +399,7 @@ end
     step_empic!(es, species, 5 / 16)
     before = saved_state(es, species)
     all_steps = empic_error_effectivity(es, species; interval = :, refinements = 2)
+    @test all_steps.costs.ready.trials == 4 # Three accepted intervals and one refusal.
     @test length(all_steps.observations) == 3
     for (i, observed) in enumerate(all_steps.observations)
         single = empic_error_effectivity(es, species; interval = i, refinements = 2)
@@ -396,6 +416,34 @@ end
     @test_throws ArgumentError empic_error_effectivity(es, species; interval = :, refinements = 2)
     @test isempty(differences(saved_state(es, species), before))
     @test empic_error_effectivity(es, species; interval = 1, refinements = 2).interval == 1
+end
+
+@testset "A changed refusal cannot be reported, saved or replaced" begin
+    es, species = falling(; error_control = (; SHARP..., max_trials = 9))
+    step_empic!(es, species, 5 / 16)
+    before = saved_state(es, species)
+    schedule = es.collection.schedule
+    rejections = schedule.phase.report.rejections
+    row = only(rejections)
+    report = electromagnetic_diagnostics(es, species)
+    @test report.last_error_control_report.verification_costs.trials == 3
+    @test report.observation_costs.trials == 4
+    # Four replayed trials and six reference substeps exceed the cap by one.
+    observe() = empic_error_effectivity(es, species; refinements = 2)
+    @test_throws "trials work budget exhausted: required=10, cap=9" observe()
+    rejections[1] = merge(row, (defect = row.defect + 1,))
+    for operation in (
+        () -> electromagnetic_diagnostics(es, species),
+        observe,
+        () -> H._checkpoint_state(es, species),
+        () -> step_empic!(es, species, 0),
+        () -> step_empic!(es, species, 1 / 16),
+    )
+        @test_throws "rejected trial differs from canonical replay" operation()
+        @test !schedule.busy[]
+    end
+    rejections[1] = row
+    @test isempty(differences(saved_state(es, species), before))
 end
 
 @testset "Refused input" begin

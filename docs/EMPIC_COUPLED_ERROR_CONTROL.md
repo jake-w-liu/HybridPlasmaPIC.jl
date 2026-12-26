@@ -180,6 +180,15 @@ Budgets count trials, force evaluations, deposition contributions, FFT plan
 calls (including replays) and retained report cells. FFT counts are not CPU
 time or memory measurements.
 
+When a step first produces its report, `verification_costs` counts the
+replay of the accepted intervals and the final state checks. Radiation also
+replays refusals at that point. Every later reader replays all trials,
+including each refusal from its original starting state. A change to the
+reason, location, defect or cost invalidates the report. The reader pays
+for this work from its own budget. For example, a nonradiating first step with
+one rejection and three accepted intervals spends seven trials on the
+step and its verification. Diagnostics then spend four trials on replay.
+
 The budget charges the full public record. For continuous shapes with
 particles in the primary box and no radiation, the live record keeps the
 two field samples, both branch endpoints and their winding numbers. A
@@ -211,7 +220,7 @@ or 14 and 15 for the corresponding PCS modes. All variants use
 primaries, source state, spectral-operator signature, clocks, calendar,
 future and historical controller state, the bounded report and the ledger.
 Restore requires matching spectral range and population tolerance policies. It replays the last
-accepted report and publishes the saved phase without re-solving or re-priming.
+report and publishes the saved phase without re-solving or re-priming.
 Schemas 1–3 and other operator signatures are not migrated. Uninitialized
 seeds restore as uninitialized. Native FFT plans and wisdom are not saved;
 replay must agree on the destination.

@@ -229,48 +229,6 @@ function RadiatingEMPICStepper(
     return st
 end
 
-function _validate_radiating_empic_storage(st, work)
-    inner, grid, stage = st.inner, st.grid, work.stage
-    candidate = (
-        (a for ps in work.staged for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))...,
-        (a for mid in work.midpoints for a in mid)...,
-    )
-    roles = (
-        _empic_transaction_fields(inner)...,
-        _empic_transaction_fields(stage)...,
-        _empic_electron_gathers(inner)...,
-        _empic_ion_gathers(inner)...,
-        _empic_electron_gathers(stage)...,
-        _empic_ion_gathers(stage)...,
-        grid.cbuf,
-        grid.tbuf,
-        grid.abuf,
-        grid.sbuf,
-        grid.midx...,
-        grid.kfull...,
-        grid.ik...,
-        grid.kvec...,
-        work.mobile.chunks,
-        _empic_collection_schedule_arrays(work.schedule)...,
-    )
-    for (i, a) in enumerate(candidate)
-        for j = 1:(i-1)
-            _particle_arrays_mightalias(a, candidate[j]) &&
-                throw(ArgumentError("radiating EMPIC candidate arrays must be independent"))
-        end
-        for b in roles
-            _particle_arrays_mightalias(a, b) && throw(
-                ArgumentError("radiating EMPIC candidates must not alias other solver storage"),
-            )
-        end
-    end
-    for ps in st.species
-        _mightalias_particle_storage(work.mobile.chunks, ps) &&
-            throw(ArgumentError("radiating EMPIC particles must not alias mobility storage"))
-    end
-    return nothing
-end
-
 function _validate_radiating_empic_binding(
     st::RadiatingEMPICStepper{D,T},
     species;
@@ -302,14 +260,8 @@ function _validate_radiating_empic_binding(
         K isa T || throw(ArgumentError("radiating EMPIC requires grid-precision coefficients"))
         _radiating_empic_coefficient(K, q, st.mobile[i], T)
     end
-    charges = if values
-        _empic_collection_validate_species(inner, st.species)
-    else
-        _empic_collection_validate_storage(inner, st.species)
-        nothing
-    end
-    _validate_radiating_empic_storage(st, work)
-    return charges
+    values && return _empic_collection_validate_species(inner, st.species)
+    return _empic_collection_validate_storage(inner, st.species)
 end
 
 function _validate_radiating_empic_boundary(st; advancing = false)

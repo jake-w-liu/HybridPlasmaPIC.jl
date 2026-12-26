@@ -221,7 +221,7 @@ function _paired_empic_inventory(st, species, born)
     return nothing
 end
 
-function _paired_empic_storage(st, native)
+function _paired_empic_storage(st, native, initial)
     es, work = st.inner, st.work
     work.stage === native.stage &&
         work.staged === native.staged &&
@@ -235,6 +235,10 @@ function _paired_empic_storage(st, native)
         _validate_particle_growth(ps, 0, "paired EMPIC newborn scratch")
         isequal((ps.q, ps.m), st.qm[i]) ||
             throw(ArgumentError("paired EMPIC newborn scratch species factors differ"))
+        for a in (native.mobile.chunks, initial...)
+            !_mightalias_particle_storage(a, ps) ||
+                throw(ArgumentError("paired EMPIC newborn scratch aliases source metadata"))
+        end
         for owner in st.rows
             !_particle_sets_mightalias(ps, owner) ||
                 throw(ArgumentError("paired EMPIC newborn scratch aliases live particles"))
@@ -289,15 +293,18 @@ function _paired_empic_binding(st, species; values = true)
         # Growth only writes ordinary independent Vector backing stores.
         _validate_particle_growth(ps, 0, "paired EMPIC destination")
     end
-    _paired_empic_storage(st, native)
+    # Birth replay resizes the newborn rows. Neither replay nor trial staging
+    # may change the initial markers used to check the two ID namespaces.
+    initial = (st.initial[1]..., st.initial[2]...)
+    _paired_empic_storage(st, native, initial)
     if st.initialized
         _empic_collection_bound(native, st.species)
     else
         isempty(native.owners) ||
             throw(ArgumentError("paired EMPIC uninitialized state retains live owners"))
     end
-    values || return _empic_collection_validate_storage(es, st.species)
-    charges = _empic_collection_validate_species(es, st.species)
+    values || return _empic_collection_validate_storage(es, st.species, initial)
+    charges = _empic_collection_validate_species(es, st.species, initial)
     _paired_empic_inventory(st, st.rows, st.born)
     st.born == _paired_empic_due(st, st.clock[1]) ||
         throw(ArgumentError("paired EMPIC physical clock and reservoir differ"))

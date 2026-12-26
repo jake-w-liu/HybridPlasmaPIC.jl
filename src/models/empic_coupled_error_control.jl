@@ -1517,6 +1517,7 @@ function _ec_validate_phase(
 )
     before = _ec_costs(meter)
     _ec_phase_scalar_check(es, phase, length(species), initialized, clock)
+    extra_replay = _ec_zero_costs()
     coefficients = es.collection.schedule.radiation
     if coefficients !== nothing
         length(coefficients) == length(species) ||
@@ -1557,11 +1558,21 @@ function _ec_validate_phase(
         observed = _ec_observed_constraint_norm(constraint, fields, probe, probe, control)
         max(observed.electric, observed.magnetic) <= 1 ||
             throw(ArgumentError("coupled ending field constraint differs"))
-        phase.report === nothing || _ec_report_check(es, phase, species, fields, clock, meter)
+        if phase.report !== nothing
+            extra_replay = _ec_report_check(
+                es,
+                phase,
+                species,
+                fields,
+                clock,
+                meter;
+                recording_verification,
+            )
+        end
     end
     verification = _ec_cost_sub(_ec_costs(meter), before)
     if phase.report !== nothing && !recording_verification
-        phase.report.verification_costs == verification ||
+        phase.report.verification_costs == _ec_cost_sub(verification, extra_replay) ||
             throw(ArgumentError("coupled saved verification costs differ from replay"))
     end
     return verification
@@ -2367,6 +2378,7 @@ function _ec_report_check(
     clock::Tuple,
     meter::Union{Nothing,_EMPICCoupledMeter};
     replay::Bool = true,
+    recording_verification::Bool = false,
 )
     r = phase.report
     T = eltype(es.rho_n)
@@ -2497,6 +2509,7 @@ function _ec_report_check(
     dcursor = 1
     rcursor = 1
     trial_cost = _ec_zero_costs()
+    extra_replay = _ec_zero_costs()
     decision_force = 0
     previous_high = nothing
     probe = _ec_new_stage(es)
@@ -2590,8 +2603,11 @@ function _ec_report_check(
         else
             nothing
         end
-        while rcursor <= length(r.rejections) && r.rejections[rcursor].source == source
+        while rcursor <= length(r.rejections)
             rejected = r.rejections[rcursor]
+            haskey(rejected, :source) && _ec_q(rejected.source) ||
+                throw(ArgumentError("coupled rejected-trial receipt differs"))
+            rejected.source == source || break
             keys(rejected) == (
                     :dt,
                     :source,
@@ -2606,8 +2622,10 @@ function _ec_report_check(
                 ) &&
                 rejected.dt isa T &&
                 r.control.h_min <= rejected.dt <= r.control.h_max &&
+                _ec_q(rejected.delta) &&
                 rejected.delta == delta &&
                 isequal(rejected.dt, _empic_event_interval(T, delta)) &&
+                rejected.clock_value isa T &&
                 isequal(rejected.clock_value, clock_value) &&
                 rejected.reason in reasons &&
                 rejected.stage isa Symbol &&
@@ -2626,9 +2644,12 @@ function _ec_report_check(
             rejected.reason === :travel &&
                 !(rejected.defect !== nothing && rejected.defect >= 1) &&
                 throw(ArgumentError("coupled travel rejection has no failed travel ratio"))
-            if replay && radiation !== nothing
+            # The creating call just ran these trials. Its historical verification
+            # counters include a second execution of rejections only for radiation.
+            # A later reader must replay every rejection and pay for it on its meter.
+            if replay && (!recording_verification || radiation !== nothing)
                 meter === nothing &&
-                    throw(ArgumentError("coupled radiation replay requires a cost meter"))
+                    throw(ArgumentError("coupled rejection replay requires a cost meter"))
                 next_clock, _ = _validated_step_clock(clock_value, r.step_before, rejected.dt)
                 prior_cost = _ec_costs(meter)
                 failure = try
@@ -2669,8 +2690,11 @@ function _ec_report_check(
                         failure.defect,
                     ) == expected &&
                     _ec_cost_sub(_ec_costs(meter), prior_cost) == rejected.costs || throw(
-                    ArgumentError("coupled rejected radiation trial differs from canonical replay"),
+                    ArgumentError("coupled rejected trial differs from canonical replay"),
                 )
+                if radiation === nothing
+                    extra_replay = _ec_cost_add(extra_replay, rejected.costs)
+                end
             end
             trial_cost = _ec_cost_add(trial_cost, rejected.costs)
             delta /= 2
@@ -2810,7 +2834,7 @@ function _ec_report_check(
         _exact_rational(r.public_after) - _exact_rational(r.public_before) -
         _exact_rational(r.requested) ||
         throw(ArgumentError("coupled cumulative work/clock receipt differs"))
-    return nothing
+    return extra_replay
 end
 function _ec_species_records_equal(records, species)
     length(records) == length(species) || return false

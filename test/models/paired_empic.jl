@@ -168,6 +168,29 @@ end
     end
 end
 
+@testset "Replaying a birth must leave the source metadata and mobility intact" begin
+    st = step!(init!(paired()), 1 / 16)
+    saved = deepcopy(H._checkpoint_state(st, st.species))
+    initial, mobile = deepcopy(st.initial), copy(st.work.mobile)
+    # The first birth has one row, as does the packed backing of the mobility flags.
+    row = first(st.new_rows)
+    ids = row.id
+    row.id = st.work.mobile.chunks
+    @test_throws "aliases source metadata" electromagnetic_diagnostics(st)
+    @test_throws "aliases source metadata" H._restore_checkpoint_state!(st, st.species, saved)
+    row.id = ids
+    @test st.work.mobile == mobile
+
+    foreach(a -> resize!(a, length(initial[1].id)), H._paired_empic_arrays(row))
+    row.id = st.initial[1].id
+    @test_throws "aliases source metadata" step!(st, 0)
+    row.id = ids
+    first(st.work.staged).weight = st.initial[1].weight
+    @test_throws "must not alias other solver storage" step!(st, 1 / 16)
+    @test isequal(st.initial, initial)
+    @test !st.busy[]
+end
+
 @testset "Every operation locks the model and releases it" begin
     in_directory() do directory
         raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")

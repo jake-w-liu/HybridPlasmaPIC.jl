@@ -553,6 +553,12 @@ end
             after((es, sets) -> sets[1].x = es.collection.staged[1].x),
         "must not alias midpoint storage" =>
             after((es, sets) -> sets[1].x = es.collection.midpoints[1]),
+        "candidate arrays must be independent" =>
+            after((es, _) -> es.collection.midpoints[1] = es.collection.staged[1].x),
+        "must not alias other solver storage" =>
+            after((es, _) -> es.collection.midpoints[1] = (es.Ex,), :common),
+        "must not alias other solver storage" =>
+            after((es, _) -> es.collection.staged[1].x = (es.Ey,), :calendar),
         "weights must be finite and nonnegative" => after((_, sets) -> sets[1].weight[1] = -1),
         "zero velocity" => after((_, sets) -> sets[3].v[1][1] = 1),
         "stored v_z = 0" => after((_, sets) -> sets[1].v[3][1] = 1),

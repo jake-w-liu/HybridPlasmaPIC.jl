@@ -303,7 +303,7 @@ function _empic_collection_bound(work, species)
     return nothing
 end
 
-function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
+function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species, reserved = ())
     work = _empic_collection(es)
     es.mobile && throw(ArgumentError("collection EMPIC mobility is specified per population"))
     _espic_validate_collection_type(species, es.g)
@@ -332,6 +332,7 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
         fields...,
         fft...,
         metadata...,
+        reserved...,
         _empic_electron_gathers(es)...,
         _empic_ion_gathers(es)...,
         _empic_electron_gathers(work.stage)...,
@@ -349,17 +350,27 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
                 throw(ArgumentError("electromagnetic gather storage must be independent"))
         end
     end
-    # A long controller report can own thousands of arrays. Check the inventory once,
-    # without copying and splatting every prefix into a different tuple.
-    !isempty(schedule_arrays) &&
-        _particle_arrays_overlap(schedule_arrays) &&
-        throw(ArgumentError("electromagnetic schedule storage must be independent"))
+    # Preparing a trial resizes and writes the particle and midpoint buffers. Check
+    # them against each other and every committed role before even the first resize.
+    # A controller report can own thousands of arrays, so use one inventory pass.
+    stores = AbstractArray[work.mobile.chunks, buffers...]
     for a in schedule_arrays
         _empic_collection_schedule_axes(work.schedule, a, length(work.mobile))
-        for b in buffers
-            Base.mightalias(a, b) &&
-                throw(ArgumentError("electromagnetic schedule storage must be independent"))
-        end
+        push!(stores, a isa BitArray ? a.chunks : a)
+    end
+    boundary = length(stores)
+    for ps in work.staged
+        append!(stores, _empic_event_arrays(ps))
+    end
+    for mid in work.midpoints
+        append!(stores, mid)
+    end
+    if _particle_arrays_overlap(stores)
+        _particle_arrays_overlap(stores[1:boundary]) &&
+            throw(ArgumentError("electromagnetic schedule storage must be independent"))
+        _particle_arrays_overlap(stores[(boundary+1):end]) &&
+            throw(ArgumentError("electromagnetic candidate arrays must be independent"))
+        throw(ArgumentError("electromagnetic candidates must not alias other solver storage"))
     end
     clocks = (
         es.time,
@@ -391,8 +402,10 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
             _particle_sets_mightalias(ps, species[j]) &&
                 throw(ArgumentError("electromagnetic populations must have independent storage"))
         end
+        _mightalias_particle_storage(work.mobile.chunks, ps) &&
+            throw(ArgumentError("electromagnetic particles must not alias mobility storage"))
         for a in Iterators.flatten((buffers, schedule_arrays))
-            _mightalias_particle_storage(a, ps) &&
+            _mightalias_particle_storage(a isa BitArray ? a.chunks : a, ps) &&
                 throw(ArgumentError("electromagnetic particles must not alias solver storage"))
         end
         for staged in work.staged
@@ -412,8 +425,9 @@ function _empic_collection_validate_populations(
     species,
     c::T,
     relativistic::Bool,
+    reserved = (),
 ) where {T}
-    _empic_collection_validate_storage(es, species)
+    _empic_collection_validate_storage(es, species, reserved)
     return _empic_collection_validate_population_values(es, species, c, relativistic)
 end
 
@@ -446,7 +460,7 @@ function _empic_collection_validate_population_values(
     return charges
 end
 
-function _empic_collection_validate_species(es::Union{EMPIC,EMPIC1D}, species)
+function _empic_collection_validate_species(es::Union{EMPIC,EMPIC1D}, species, reserved = ())
     T = eltype(es.rho_n)
     _require_finite_positive_real("c", es.c, T)
     es.n_sub >= 1 || throw(ArgumentError("n_sub must be ≥ 1"))
@@ -455,7 +469,7 @@ function _empic_collection_validate_species(es::Union{EMPIC,EMPIC1D}, species)
     schedule isa _EMPICEventSchedule &&
         es.n_sub > schedule.proposal.budget &&
         throw(ArgumentError("base field partition exceeds persistent event budget"))
-    return _empic_collection_validate_populations(es, species, es.c, es.relativistic)
+    return _empic_collection_validate_populations(es, species, es.c, es.relativistic, reserved)
 end
 
 function _empic_collection_prepare!(es::Union{EMPIC,EMPIC1D}, species)
