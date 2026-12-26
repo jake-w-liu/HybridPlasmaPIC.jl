@@ -1,0 +1,13 @@
+ERROR: LoadError: Case 25 missed one or more original limits
+Stacktrace:
+ [1] error(s::String)
+   @ Base .\error.jl:44
+ [2] top-level scope
+   @ benchmark\measurements\shock_reductions_2026_12_27\gradient.jl:108
+ [3] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [5] _start()
+   @ Base .\client.jl:577
+in expression starting at benchmark\measurements\shock_reductions_2026_12_27\gradient.jl:2

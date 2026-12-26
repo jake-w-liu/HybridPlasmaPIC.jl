@@ -1,0 +1,95 @@
+table1                  overshoot           (value = 1.3167490194528337, error = 0.0023593407096144767, rms = 0.05417663169230588)
+table1                  potential           (value = 0.7313944751593318, error = 0.001971932948158537, rms = 0.0494493756417619)
+table1                  reflected_fraction  (value = 0.13311048505748163, error = 0.0007414550967183153, rms = 0.03868239423437414)
+table1                  largest memory so far 857 MB
+table2_eta_3.0e-5       overshoot           (value = 1.4483910036003516, error = 0.004060552281346332, rms = 0.08760023760348465)
+table2_eta_3.0e-5       potential           (value = 0.681651471456228, error = 0.0020957117759169107, rms = 0.0526326482766581)
+table2_eta_3.0e-5       reflected_fraction  (value = 0.18319747631096928, error = 0.001388444059622819, rms = 0.062250320936440645)
+table2_eta_3.0e-5       largest memory so far 857 MB
+table2_eta_0.0001       overshoot           (value = 1.3430869889442274, error = 0.0023999815991655833, rms = 0.06056787124747419)
+table2_eta_0.0001       potential           (value = 0.7233908149786239, error = 0.0019412173124397894, rms = 0.05079888398145234)
+table2_eta_0.0001       reflected_fraction  (value = 0.14162980675294062, error = 0.0008597656695218015, rms = 0.04288550580089522)
+table2_eta_0.0001       largest memory so far 857 MB
+table2_eta_0.0006       overshoot           (value = 1.0743019001015264, error = 0.0009500297818831383, rms = 0.022435226988451008)
+table2_eta_0.0006       potential           (value = 0.7878646447692033, error = 0.0026173156873213347, rms = 0.035636817491333565)
+table2_eta_0.0006       reflected_fraction  (value = 0.07965343279852855, error = 0.00041357056663079273, rms = 0.013863654521130992)
+table2_eta_0.0006       largest memory so far 860 MB
+short_table4_MA_4       overshoot           (value = 1.1593396317494102, error = 0.0014142160576554772, rms = 0.03289492930962055)
+short_table4_MA_4       potential           (value = 0.7234961719009917, error = 0.004908070732158936, rms = 0.043420474406387195)
+short_table4_MA_4       reflected_fraction  (value = 0.0533715500339575, error = 0.0006778922493267281, rms = 0.011442151595314773)
+short_table4_MA_4       largest memory so far 877 MB
+table4_MA_4             overshoot           (value = 1.1553223907651597, error = 0.0016714130541200102, rms = 0.03520394822841535)
+table4_MA_4             potential           (value = 0.724411608414364, error = 0.004429725609760102, rms = 0.04261459865505928)
+table4_MA_4             reflected_fraction  (value = 0.05327178781935896, error = 0.0007132154634246315, rms = 0.011198349406388475)
+table4_MA_4             largest memory so far 877 MB
+short_table4_MA_6       overshoot           (value = 1.3430869889442274, error = 0.0023999815991655833, rms = 0.06056787124747419)
+short_table4_MA_6       potential           (value = 0.7233908149786239, error = 0.0019412173124397894, rms = 0.05079888398145234)
+short_table4_MA_6       reflected_fraction  (value = 0.14162980675294062, error = 0.0008597656695218015, rms = 0.04288550580089522)
+short_table4_MA_6       largest memory so far 894 MB
+table4_MA_6             overshoot           (value = 1.3384698171925997, error = 0.002139771720466912, rms = 0.06163283183022447)
+table4_MA_6             potential           (value = 0.724908648674474, error = 0.0020846779663721386, rms = 0.0497179053547522)
+table4_MA_6             reflected_fraction  (value = 0.1429980492990767, error = 0.0008036222499937084, rms = 0.041712523223358555)
+table4_MA_6             largest memory so far 894 MB
+short_table4_MA_8       overshoot           (value = 1.5053488476665566, error = 0.00262063600791114, rms = 0.11895003431812708)
+short_table4_MA_8       potential           (value = 0.6848025049837206, error = 0.0012677391585073816, rms = 0.06110772991875112)
+short_table4_MA_8       reflected_fraction  (value = 0.2147105372917119, error = 0.0007730690594211657, rms = 0.06626727325653478)
+short_table4_MA_8       largest memory so far 911 MB
+table4_MA_8             overshoot           (value = 1.4954832737716255, error = 0.002534135325744377, rms = 0.12042216931356735)
+table4_MA_8             potential           (value = 0.6973393467375693, error = 0.0012183363810125418, rms = 0.07462777334969947)
+table4_MA_8             reflected_fraction  (value = 0.2157026610703316, error = 0.0007126862206894097, rms = 0.06425546115090772)
+table4_MA_8             largest memory so far 911 MB
+short_table4_MA_10      overshoot           (value = 1.6359898657395033, error = 0.0034687352866083223, rms = 0.20468214371504226)
+short_table4_MA_10      potential           (value = 0.6902677428742884, error = 0.0016028927675971515, rms = 0.12670902267916337)
+short_table4_MA_10      reflected_fraction  (value = 0.26684209861149677, error = 0.0010939445114625738, rms = 0.10309510378193791)
+short_table4_MA_10      largest memory so far 929 MB
+table4_MA_10            overshoot           (value = 1.6468535109544218, error = 0.0031682184322579183, rms = 0.2055822421250061)
+table4_MA_10            potential           (value = 0.6965441055932251, error = 0.001187412334824514, rms = 0.12942309515881126)
+table4_MA_10            reflected_fraction  (value = 0.2665451444838066, error = 0.0011993421012995787, rms = 0.10239021783767166)
+table4_MA_10            largest memory so far 929 MB
+table2_eta_3.0e-6       overshoot           (value = 1.5144297312597894, error = 0.003606877517701941, rms = 0.10177879241293125)
+table2_eta_3.0e-6       potential           (value = 0.6601140244856132, error = 0.0021288096511154018, rms = 0.05279169334317814)
+table2_eta_3.0e-6       reflected_fraction  (value = 0.20843750851338846, error = 0.0017130466886710067, rms = 0.07187266057319792)
+table2_eta_3.0e-6       largest memory so far 946 MB
+table2_eta_3.0e-6_double_cellovershoot           (value = 1.5606148227819139, error = 0.006553664370366573, rms = 0.10650963232334322)
+table2_eta_3.0e-6_double_cellpotential           (value = 0.6353321822430567, error = 0.0032114290288651095, rms = 0.052641724885575045)
+table2_eta_3.0e-6_double_cellreflected_fraction  (value = 0.230005214570424, error = 0.0024170824647497704, rms = 0.08102451557490252)
+table2_eta_3.0e-6_double_celllargest memory so far 954 MB
+table2_eta_3.0e-6_half_cellovershoot           (value = 1.3441255082365127, error = 0.003507965524018423, rms = 0.18334110410827079)
+table2_eta_3.0e-6_half_cellpotential           (value = 0.7276731636342393, error = 0.0028340361522523646, rms = 0.08458965118413853)
+table2_eta_3.0e-6_half_cellreflected_fraction  (value = 0.14540262064661635, error = 0.0009941854336972223, rms = 0.0716620779038777)
+table2_eta_3.0e-6_half_celllargest memory so far 994 MB
+half_step               overshoot           (value = 1.330764089129994, error = 0.0022309521317937955, rms = 0.05439325347068824)
+half_step               potential           (value = 0.7237610263628407, error = 0.00199277000336059, rms = 0.047818890525365754)
+half_step               reflected_fraction  (value = 0.13477654893160998, error = 0.0008189147254769836, rms = 0.039215194433849514)
+half_step               largest memory so far 1016 MB
+half_cell               overshoot           (value = 1.2677504060343163, error = 0.001786245523404924, rms = 0.06967201467602363)
+half_cell               potential           (value = 0.750750075492174, error = 0.0019489053523606926, rms = 0.05716396135876749)
+half_cell               reflected_fraction  (value = 0.11597063970673324, error = 0.0005484066976962518, rms = 0.03457583151936215)
+half_cell               largest memory so far 1057 MB
+four_times_the_ions     overshoot           (value = 1.319996122598858, error = 0.0012144664127676848, rms = 0.05205244320733157)
+four_times_the_ions     potential           (value = 0.7312909870566174, error = 0.0018200473023674507, rms = 0.051240379761980606)
+four_times_the_ions     reflected_fraction  (value = 0.13836885028695864, error = 0.0004427795764238206, rms = 0.03824902640770229)
+four_times_the_ions     largest memory so far 1129 MB
+longer_box              overshoot           (value = 1.3169274218505311, error = 0.001223164900468055, rms = 0.05010436149159284)
+longer_box              potential           (value = 0.7392415914962986, error = 0.002262576138033838, rms = 0.05453863914446889)
+longer_box              reflected_fraction  (value = 0.13447850069330658, error = 0.0005674310382104834, rms = 0.03706112930062629)
+longer_box              largest memory so far 1160 MB
+no_heat_diffusion       overshoot           (value = 1.316872667118738, error = 0.002206734882502416, rms = 0.05468911785693768)
+no_heat_diffusion       potential           (value = 0.7304265533529561, error = 0.002076104518340244, rms = 0.049383478399212886)
+no_heat_diffusion       reflected_fraction  (value = 0.13476541917388404, error = 0.0007924331756585749, rms = 0.03957151863572907)
+no_heat_diffusion       largest memory so far 1182 MB
+more_heat_diffusion     overshoot           (value = 1.3130091658086034, error = 0.002253575594853848, rms = 0.05376693093844178)
+more_heat_diffusion     potential           (value = 0.735604713842501, error = 0.0019043344825802795, rms = 0.04993821551076923)
+more_heat_diffusion     reflected_fraction  (value = 0.12566901400753608, error = 0.0007300700400293613, rms = 0.036361391759716144)
+more_heat_diffusion     largest memory so far 1203 MB
+foot_0.5                overshoot           (value = 1.3167490194528337, error = 0.0023593407096144767, rms = 0.05417663169230588)
+foot_0.5                potential           (value = 0.7313944751593318, error = 0.001971932948158537, rms = 0.0494493756417619)
+foot_0.5                reflected_fraction  (value = 0.13656197696338065, error = 0.0010731059899982338, rms = 0.04628749765711032)
+foot_0.5                largest memory so far 1225 MB
+foot_2                  overshoot           (value = 1.3167490194528337, error = 0.0023593407096144767, rms = 0.05417663169230588)
+foot_2                  potential           (value = 0.7313944751593318, error = 0.001971932948158537, rms = 0.0494493756417619)
+foot_2                  reflected_fraction  (value = 0.09299889481693374, error = 0.0005601560236841099, rms = 0.025931044947299947)
+foot_2                  largest memory so far 1246 MB
+(time = 412.6157736, bytes = 1231007766, peak_bytes = 1254113280)
+(failures = ["table4_MA_10_potential"],)
+Main.GradientExperiment.Evidence(677376, 0, 0.450284358864026, 7.218483924932808, 1.4225677516144409e-15)
