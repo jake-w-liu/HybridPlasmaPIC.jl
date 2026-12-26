@@ -31,6 +31,73 @@ routed particles and small global reductions. No step gathers the global
 grid or solves a replicated system. The tests check ownership and local vector
 sizes. Throughput, peak memory and multi-node scaling need separate measurements.
 
+## Coupled plasma and light wave
+
+The [MPI driver](../benchmark/pencil_implicit_wave.jl) places one unit-mass
+electron and a fixed neutralizing ion per cell on a 9³ grid of lengths
+(9, 4.5, 4.5). The marker weight is 1/4 and c = 2. Write transverse
+pairs as complex numbers. With k = 2π/9 and ω² = 1 + c²k², the wave is
+
+```text
+E = exp(i(kx − ωt)) / 16
+B = ik E / ω
+v = −i E / ω
+```
+
+The velocity stays parallel to B, so the longitudinal force vanishes.
+Every transverse plane translates uniformly, leaving its deposited
+density unchanged. The common rotation angle per midpoint step is
+2 atan(ω h/2). This gives both a discrete trajectory and an independent
+continuous-time limit. Electric, magnetic and electron velocity
+errors are maximum complex differences divided by each wave amplitude.
+
+At time one the errors were 0.09517, 0.02568 and 0.006551 at h = 1/2,
+1/4 and 1/8. The two orders were 1.890 and 1.971 in all three variables
+on 2, 4 and 8 CPU ranks. The required range was 1.8–2.2 with a finest
+error under 0.01. The maximum discrepancy from the discrete trajectory
+was under 7.7 × 10⁻¹⁰ and relative energy drift under 7.9 × 10⁻¹⁰.
+A vacuum frequency, a plasma-only frequency and the wrong magnetic
+sign each failed their discriminators. This tests the coupling in
+time. The mode has no unresolved longitudinal structure.
+
+### Exact moment replay and cost
+
+The distributed moment accumulator first bounds each rounding error.
+If a contribution lies outside the certified arithmetic range, all
+ranks must rebuild every sum. Otherwise an owner recomputes only the
+nodes with ambiguous rounding. Senders still form all remote exact
+contributions. Each receiver applies its own mask. One test sends
+opposite unit charges and a residual of 2⁻⁸⁰ from different ranks.
+It forces a single-node replay. A 2⁻¹⁶⁰ input forces complete replay.
+
+For the [paired samples](../benchmark/measurements/pencil_implicit_2026_12_26/),
+use Julia 1.13.5 with MPI.jl, PencilArrays and PencilFFTs and run
+
+```julia
+import MPI
+for ranks in (2, 4)
+    run(`$(MPI.mpiexec()) -n $ranks $(Base.julia_cmd()) --startup-file=no --threads=1 -O2 --project=$(Base.active_project()) benchmark/pencil_implicit_wave.jl cost`)
+end
+```
+
+The baseline is `89a65b79`. The candidate uses selective exact replay.
+The last five repetitions each ran eight steps at h = 1/8. The table
+gives the median of the maximum per rank. Peak process memory includes
+compilation. The logs record setup time, step time, step bytes,
+diagnostic time and process peak bytes in that order.
+
+| Ranks | Replay | Step ms | MB per step | Setup ms | Diagnostics ms | Peak GB |
+|---|---|---:|---:|---:|---:|---:|
+| 2 | Full | 128.00 | 49.68 | 50.95 | 3.98 | 1.126 |
+| 2 | Selective | 106.01 | 46.27 | 75.96 | 3.80 | 1.164 |
+| 4 | Full | 142.94 | 35.11 | 201.18 | 6.45 | 1.113 |
+| 4 | Selective | 53.58 | 33.09 | 114.51 | 3.54 | 1.081 |
+
+All reported numerical errors and energy drifts matched exactly at
+each rank count. Allocation fell 6.9% and 5.8% per step. Setup and
+process peak increased on two ranks. Timing varied with other jobs on
+this shared workstation. The small grid does not establish scaling.
+
 ## Running a step
 
 Every rank calls the same operations with a grid from

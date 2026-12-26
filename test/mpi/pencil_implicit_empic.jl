@@ -293,3 +293,72 @@ end
     @test state(fast) == start
     @test step!(fast, fast.owners, 0) === fast
 end
+
+@testset "Exact current fallback after a remote rounding failure" begin
+    # Send the small term and the negative charge from the last rank.
+    # Another node on the opposite corner has an unambiguous contribution.
+    # All ranks must switch to full replay for an out-of-range row, but
+    # cancellation inside the certified range needs only one exact node.
+    grid = distributed_fourier_grid(SIZE, Float64.(SIZE); process_grid = (RANKS, 1))
+    model = distributed_implicit_empic(grid, ParticleSet{3,Float64}[]; OPTIONS...)
+    outputs = model.fields.J
+    context = "pencil rounding test"
+    components, bg = (0, 1, 2), (0.0, 0.0, 0.0)
+    for (tail, expected_count) in ((1.0, 0), (2.0^-80, 1), (2.0^-160, prod(SIZE)))
+        plus = ParticleSet{3,Float64}(RANK == 0 ? 2 : Int(RANK == RANKS - 1); q = 1, m = 1)
+        minus = ParticleSet{3,Float64}(Int(RANK == RANKS - 1); q = -1, m = 1)
+        for ps in (plus, minus), x in ps.x
+            fill!(x, 0.0)
+        end
+        if RANK == 0
+            plus.weight .= (1.0, 0.5)
+            for d = 1:3
+                plus.x[d][2] = SIDE - 1
+            end
+        elseif RANK == RANKS - 1
+            plus.weight[1], minus.weight[1] = tail, 1.0
+        end
+        species = [plus, minus]
+        for ps in species
+            fill!(ps.v[1], 1.0)
+            fill!(ps.v[2], -0.5)
+        end
+        pending = similar(first(outputs), Bool)
+        fill!(parent(pending), false)
+        resolved = EXT._pencil_certified_moments!(
+            outputs,
+            Returns(1),
+            species,
+            grid,
+            model._layout,
+            components,
+            bg,
+            (big(1) // big(1),),
+            CIC(),
+            Val(:periodic),
+            COMM,
+            context;
+            pending,
+        )
+        @test resolved == iszero(expected_count)
+        @test MPI.Allreduce(count(parent(pending)), +, COMM) == expected_count
+        foreach(a -> fill!(parent(a), NaN), outputs)
+        EXT._pencil_deposit_moments!(
+            outputs,
+            species,
+            grid,
+            model._layout,
+            bg,
+            components,
+            CIC(),
+            context,
+        )
+        for (a, factor) in zip(outputs, (1.0, 1.0, -0.5))
+            err = largest_error(a) do cell
+                v = all(iszero, cell) ? tail : all(==(SIDE - 1), cell) ? 0.5 : 0.0
+                return factor * v
+            end
+            @test iszero(err)
+        end
+    end
+end
