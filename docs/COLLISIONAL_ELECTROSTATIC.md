@@ -143,6 +143,11 @@ restore verbatim without a Poisson re-solve. A fresh matching wrapper can
 continue without another `init!`. Plain ES, collisional hybrid and collisional
 EMPIC payloads are rejected; the archive container stays version 4.
 Bitwise stochastic continuation requires the same Julia runtime and platform.
+Schema 1 checks the clock by replaying the rounded additions of the fixed
+timestep. Schema 2 checks the first interval against a zero start. Later
+intervals must reach the stored time from a smaller represented clock
+consistent with the minimum duration of earlier steps. This cannot
+reconstruct the full variable-step history.
 Schema 3 replays the complete accepted timestep sequence for clock validation.
 It also reruns the latest Coulomb–Verlet–Coulomb step in scratch and checks
 stage work, fields, particle records and RNG before publishing.

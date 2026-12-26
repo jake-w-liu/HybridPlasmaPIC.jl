@@ -341,9 +341,13 @@ function _validate_collisional_espic_history(
         !primed && _particle_stored_zero(inner_dt) || throw(
             ArgumentError("collisional ES synchronous velocities require no leapfrog history"),
         )
+        _resolved_step_clock_interval(time, count, last_dt) ||
+            throw(ArgumentError("collisional ES last interval cannot reach its source clock"))
     else
         primed && isequal(last_dt, st.dt) && isequal(inner_dt, last_dt) ||
             throw(ArgumentError("collisional ES carried half phase requires its fixed timestep"))
+        isequal(time, _fixed_step_replayed_time(st.dt, count)) ||
+            throw(ArgumentError("collisional ES source clock differs from its fixed step history"))
     end
     return nothing
 end

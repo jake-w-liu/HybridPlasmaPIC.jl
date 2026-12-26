@@ -206,6 +206,7 @@ end
         "requires zero clock and timestep" => put(0, :source_count) ∘ put(zero, :source_time),
         "must include its previous positive interval" => put(x -> x / 2, :source_time),
         "carried half phase requires its fixed timestep" => put(x -> x / 2, :inner, :last_dt),
+        "clock differs from its fixed step history" => put(x -> 2x, :source_time),
         "counts, charges and masses must match" => put(raise, :inner, :species, 1, :m),
         match("RNG algorithm") => put(MersenneTwister(1), :rng),
         "nonzero recurrence state" => put(Xoshiro(0, 0, 0, 0), :rng),
@@ -214,9 +215,44 @@ end
     refused = [
         "synchronous velocities require no leapfrog" =>
             put(true, :inner, :primed) ∘ put(raise, :inner, :last_dt),
+        "last interval cannot reach its source clock" => put(x -> 2x, :source_time),
         "requires matching source accounting" => also(; source_accounting = nothing),
     ]
     check_restart(() -> start(:synchronous), step!; refused)
+
+    # Repeated addition of the fixed dt rounds differently from 10dt.
+    fixed, rows = start(:lie; coulomb_log = 0)
+    for _ = 1:10
+        step!(fixed, rows)
+    end
+    @test fixed.source_time == prevfloat(1.0)
+    check_damage(
+        (fixed, rows),
+        "clock differs from its fixed step history" => put(1.0, :source_time),
+    )
+    # A positive opening can be lost to rounding when the next step is
+    # much longer. Conversely, a final step below half the spacing of
+    # earlier times cannot have advanced the source clock.
+    variable, rows = started(:synchronous)
+    step!(variable, rows, CAP / 2)
+    h = variable.source_last_dt
+    tiny = 2floatmin(typeof(h))
+    @test tiny + h == h
+    @test H._validate_collisional_espic_history(variable, h, 2, h, false, zero(h)) === nothing
+    @test H._validate_collisional_espic_history(variable, 2tiny, 2, tiny, false, zero(h)) ===
+          nothing
+    @test_throws "last interval cannot reach" H._validate_collisional_espic_history(
+        variable,
+        tiny,
+        2,
+        tiny,
+        false,
+        zero(h),
+    )
+    check_damage(
+        (variable, rows),
+        "last interval cannot reach its source clock" => put(2.0f0^30, :source_time),
+    )
 
     source(change, path...) = put(change, :source_accounting, path...)
     opening(change, path...) = source(change, :last, :opening, path...)
