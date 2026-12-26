@@ -296,7 +296,7 @@ backend. `test/mpi/material_yee.jl` compares the four-rank state and common
 file with the serial run, with and without collisions. The restart test
 also splits four ranks into two independent pairs before scheduled births.
 Each pair resumes from a different file format, steps across the births and
-writes the other format for four ranks to read. Scaling has not been measured.
+writes the other format for four ranks to read.
 
 Run [the MPI benchmark](../benchmark/material_yee_ranks.jl) with
 `material_yee_ranks.jl layouts` and eight ranks to compare two, four and
@@ -311,3 +311,27 @@ allocation per rank after warm-up. It uses 15 steps and three samples each
 for setup, diagnostics, saving and loading. The migration byte count covers
 only particle rows that change hands. The peak resident memory includes
 compilation and all earlier cases in the process.
+
+### Measured rank changes on one host
+
+[All 24 comparisons](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51883307627/job/160407530791)
+at `aa646fcc` matched the serial states and diagnostics through migration,
+checkpoint, birth, archive and continuation. The table gives the median
+step time in milliseconds. Each column used half its ranks for the
+intermediate continuation.
+
+| Wall and geometry | 2 ranks | 4 ranks | 8 ranks |
+| --- | ---: | ---: | ---: |
+| Returning | 27.26 | 32.36 | 38.26 |
+| Collecting | 26.18 | 32.87 | 25.12 |
+| Returning box | 71.89 | 85.90 | 109.38 |
+| Collecting box | 71.54 | 83.63 | 105.80 |
+| Relativistic returning | 77.10 | 74.14 | 63.42 |
+| Relativistic collecting | 77.34 | 73.28 | 60.27 |
+| Relativistic returning box | 122.55 | 134.50 | 159.55 |
+| Relativistic collecting box | 117.91 | 136.13 | 134.94 |
+
+More ranks reduced the largest per-rank step allocation in every case.
+In the relativistic returning box it fell from 79.09 to 32.04 MB while
+the step time increased. At eight ranks this case spent 216 ms saving
+and 1,180 ms loading. No multi-host result follows from this comparison.

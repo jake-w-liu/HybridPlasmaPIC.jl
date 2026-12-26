@@ -179,7 +179,10 @@ double precision. Its cases contain both closures, both shapes, the resistive
 terms, and fixed and variable intervals. It also covers raw and archive restart,
 files of schemas 1 and 2, refused input, and refused steps that must leave the
 model unchanged. The [device workflow](../.github/workflows/devices.yml) runs it
-on request on a hosted Mac with a virtual Apple GPU.
+on request on a hosted Mac with a virtual Apple GPU. At `bc945d8f` the
+[hybrid suite](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884899111/job/160412683099)
+passed 1,409 assertions with Julia 1.13.5 and Metal.jl 1.13.0 on the
+Apple Paravirtual device, including the restart and representability guards.
 
 Still open are pressures near the ends of the normal Float32 range, and the
 speed and memory use on a physical Apple GPU.

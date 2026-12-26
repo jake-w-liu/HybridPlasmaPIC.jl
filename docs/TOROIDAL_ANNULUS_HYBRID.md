@@ -807,8 +807,9 @@ Source files: [mesh and metric](../src/meshes/toroidal_annulus_mesh.jl),
 ## Rotating wall cost and reproducibility
 
 The gas in [case 44](../validation/44_toroidal_annulus_walls/README.md)
-has 17,280 ions. Each comparison below used one thread on the same
-machine for both revisions. The two times are the second and third
+has 17,280 ions. Each pair used the same machine for both revisions.
+The first three pairs used one thread and the final two used
+`--threads=auto`. The two times are the second and third
 steps, in seconds. The first step includes compilation. After a fourth
 profiled step both runs agreed on all saved values and each restored
 its own checkpoint exactly.
@@ -817,6 +818,9 @@ its own checkpoint exactly.
 | --- | ---: | ---: | ---: |
 | [`d8734c36` → `abc5037f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875281242/job/160381677721) | 227.81, 212.36 | 93.89, 90.79 | 130.32 → 37.15, 117.38 → 36.82 |
 | [`abc5037f` → `acfb541a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51881183135/job/160400642649) | 102.91, 97.62 | 48.64, 48.36 | 37.15 → 20.51, 36.82 → 20.40 |
+| [`acfb541a` → `aa646fcc`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51883310910/job/160407541848) | 63.49, 61.94 | 43.42, 42.87 | 20.51 → 17.30, 20.40 → 17.23 |
+| [`cc7e8edc` → `b2f5f1df`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884488516/job/160411352403) | 42.61, 41.88 | 35.93, 35.47 | 17.30 → 17.30, 17.23 → 17.24 |
+| [`b2f5f1df` → `c4586d06`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884948706/job/160412836098) | 35.18, 34.70 | 32.70, 32.99 | 17.30 → 16.66, 17.24 → 16.42 |
 
 In the second comparison, saving went from 69.80 to 41.61 seconds
 and loading from 59.92 to 31.66 seconds. The outer wall heat denominator

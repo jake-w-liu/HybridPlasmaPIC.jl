@@ -96,7 +96,9 @@ the two warm steps took 227.81 and 212.36 seconds at `d8734c36`, then
 93.89 and 90.79 seconds at `abc5037f`. All saved values agreed. The outer
 wall heat denominator grew from 2,293,972 bits after step one to 6,589,377
 after step three. These measurements cover startup and early evolution
-only. The 320-step accuracy check is separate.
+only. The [later comparisons](../../docs/TOROIDAL_ANNULUS_HYBRID.md#rotating-wall-cost-and-reproducibility)
+measure the contact search, parallel flights and exact energy arithmetic.
+The hosted `annulus-gas` group runs the full 320-step accuracy check alone.
 
 ## Running
 
