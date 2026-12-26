@@ -23,7 +23,7 @@ include("support/coupled_empic.jl")
     for v in (T(2), -T(2), floatmax(T))
         @test_throws H._EMPICCoupledReject H._ec_place(zero(T), (v,), h, width, :low, 1, 1)
     end
-    @test H._ec_largest_shift(T[0, 7 / 8], [0, 0], T[1 / 8, 1 / 16], [0, 1], width) == 3 // 16
+    @test H._ec_largest_shift(T[0, 7/8], [0, 0], T[1/8, 1/16], [0, 1], width) == 3 // 16
 end
 
 # The same pair of Euler's and Heun's method with dense matrices for the interpolation and the

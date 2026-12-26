@@ -265,15 +265,18 @@ function _ec_deferred_cells(interval)
         throw(ArgumentError("coupled stage population layout differs"))
     count = length(interval.origin.species)
     for (ps, force) in zip(interval.origin.species, interval.stage0.forces)
-        ps isa NamedTuple && haskey(ps, :x) && ps.x isa Tuple &&
-            haskey(ps, :weight) && ps.weight isa Vector ||
-            throw(ArgumentError("coupled stage particle layout differs"))
+        ps isa NamedTuple &&
+            haskey(ps, :x) &&
+            ps.x isa Tuple &&
+            haskey(ps, :weight) &&
+            ps.weight isa Vector || throw(ArgumentError("coupled stage particle layout differs"))
         width = force === nothing ? 1 : 4 + 4 * length(ps.x)
         count = Base.checked_add(count, Base.checked_mul(width, length(ps.weight)))
     end
     return Base.checked_mul(2, count)
 end
-_ec_interval_cells(interval) = Base.checked_add(_ec_report_cells(interval), _ec_deferred_cells(interval))
+_ec_interval_cells(interval) =
+    Base.checked_add(_ec_report_cells(interval), _ec_deferred_cells(interval))
 function _ec_published_cells(report)
     count = _ec_report_cells(report)
     for interval in report.intervals

@@ -553,7 +553,16 @@ function _ec_correct!(stage::EMPIC1D, raw, h, meter, which)
     all(a -> all(isfinite, a), (stage.Jx, stage.Jy)) || _ec_reject(:nonfinite_current, which)
     return nothing
 end
-function _ec_force!(stage, species, mobile, H, meter, radiation = nothing; owners = nothing, compact = false)
+function _ec_force!(
+    stage,
+    species,
+    mobile,
+    H,
+    meter,
+    radiation = nothing;
+    owners = nothing,
+    compact = false,
+)
     rows = Union{Nothing,NamedTuple}[]
     for (i, ps) in enumerate(species)
         if !mobile[i]
@@ -977,7 +986,8 @@ function _ec_interval_work(
     field_work(J, a, b) = volume * H * (_exact_array_dot(J, a) + _exact_array_dot(J, b)) / 2
     used = field_work(_empic_event_J(stage), E0, E1)
     rawwork =
-        stage isa EMPIC ? field_work(raw.current, E0, E1) : field_work(only(raw.current), E0[2], E1[2])
+        stage isa EMPIC ? field_work(raw.current, E0, E1) :
+        field_work(only(raw.current), E0[2], E1[2])
     particle =
         H * (
             _ec_stage_power(origin_species, forces0, mobile) +
@@ -1125,15 +1135,8 @@ function _ec_pair!(
     continuity_high = _ec_trial_continuity(stage, h, meter, ngp)
     lifts = (low = low_lift, high = high_lift)
     particle_norm = compact ? _ec_particle_norm : _ec_detailed_norm
-    nx, nv = particle_norm(
-        origin_species,
-        low_species,
-        high_species,
-        lifts,
-        mobile,
-        stage.g,
-        control,
-    )
+    nx, nv =
+        particle_norm(origin_species, low_species, high_species, lifts, mobile, stage.g, control)
     E0 = _empic_event_field_E(stage, origin_fields)
     B0 = _empic_event_field_B(stage, origin_fields)
     ne = _ec_stored_field_norm(E0, _empic_event_E(low), _empic_event_E(stage), control, :E)

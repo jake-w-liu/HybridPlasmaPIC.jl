@@ -362,7 +362,8 @@ advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
                 u = T.((3, 0, -0.0)) ./ 8
                 e = (-force, nextfloat(zero(T)), zero(T))
                 stages = ((u, e, z), (u, (e[1], -e[2], e[3]), z))
-                @test H._em_lorentz_velocity(push, stages) === H._exact_lorentz_velocity(push, stages)
+                @test H._em_lorentz_velocity(push, stages) ===
+                      H._exact_lorentz_velocity(push, stages)
             end
         end
         # Radiation takes h K chi² v / (5/4) with chi² = F² - (v.E/c)² = 41/25 from the velocity,

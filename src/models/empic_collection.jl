@@ -351,7 +351,8 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
     end
     # A long controller report can own thousands of arrays. Check the inventory once,
     # without copying and splatting every prefix into a different tuple.
-    !isempty(schedule_arrays) && _particle_arrays_overlap(schedule_arrays) &&
+    !isempty(schedule_arrays) &&
+        _particle_arrays_overlap(schedule_arrays) &&
         throw(ArgumentError("electromagnetic schedule storage must be independent"))
     for a in schedule_arrays
         _empic_collection_schedule_axes(work.schedule, a, length(work.mobile))
