@@ -266,8 +266,10 @@ function _aoh_admit(st, species; ready = true)
             st.config.L,
         )
         if flux !== nothing
+            # _AOHFluxWork fixes the leaf types, including signed Int32
+            # side, mask and prefix vectors outside the hybrid leaf set.
             for a in _aoh_flux_arrays(flux.work[s])
-                _ch_leaf(a, count, st.context, st.device)
+                _ch_vector_binding(a, count, st.context, st.device)
             end
             for a in values(_aoh_open_metadata(flux.metadata[s], ps))
                 _ch_leaf(a, opening_counts[s], st.context, st.device)

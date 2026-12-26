@@ -268,3 +268,14 @@ closure. Thermal sources, sheath or partial material laws, evolving
 pressure, electron inertia, resistivity and multiple devices remain
 outside this solver. Guided-wave qualification still needs independent
 dispersion, boundary flux and coupled-ion reference calculations.
+
+## Physical tests
+
+The [device model tests](../test/device/cuda_models.jl) cover a terminal
+absorption, a cold birth and an independent SBP guide-field induction
+calculation. The full file passed 149 assertions on both CUDA.jl 6.4.1
+and 6.6.0 on an RTX PRO 4000 Blackwell, including the adjacent implicit
+electrostatic, CGL, CAM-CL, vacuum, gyrokinetic, toroidal and adaptive
+tests. Signed Int32 compaction arrays keep their declared storage types.
+Their validation checks length, axes, context, device, liveness and
+overlap before the first kernel.
