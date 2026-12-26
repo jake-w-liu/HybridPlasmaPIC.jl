@@ -261,7 +261,7 @@ function _cold_validate_history(saved, model, fields, ion_charge, internal)
     _cold_validate_work(history.last)
     _cold_validate_work(history.cumulative)
     _electron_fluid_validate_transport_history(history)
-    _electron_fluid_live_internal(model, saved.density, internal, history)
+    thermal = _electron_fluid_live_internal(model, saved.density, internal, history)
 
     kinetic = _cold_total_kinetic(model, saved.density, saved.momentum)
     field = _cold_total_field(model, fields)
@@ -298,6 +298,15 @@ function _cold_validate_history(saved, model, fields, ion_charge, internal)
             ),
         )
     end
+    # In 1D Faraday leaves Bx unchanged. Both endpoints of the last step
+    # and the initial state include its energy even without an opening record.
+    guide = volume * (_exact_rational(model.c) * _exact_rational(first(fields.B[1])))^2 / 2
+    history.initial_field >= guide && field - history.last.field_change >= guide ||
+        throw(ArgumentError("electron-fluid field history falls below longitudinal B energy"))
+    kinetic >= history.last.kinetic_change ||
+        throw(ArgumentError("electron-fluid history implies negative preceding kinetic energy"))
+    thermal === nothing || thermal > history.last.internal_change ||
+        throw(ArgumentError("electron-fluid history requires positive preceding internal energy"))
     return nothing
 end
 
@@ -319,8 +328,8 @@ function _yee_fluid_check_saved_ions(saved, model::YeeColdElectronFluid{T}) wher
         isfinite(history.initial_kinetic) &&
         history.initial_kinetic >= 0 ||
         throw(ArgumentError("invalid checkpoint mobile ion history"))
-    _kinetic_energy_rational(populations) ==
-    history.initial_kinetic + history.cumulative.kinetic_change ||
+    kinetic = _kinetic_energy_rational(populations)
+    kinetic == history.initial_kinetic + history.cumulative.kinetic_change ||
         throw(ArgumentError("checkpoint mobile ion energy differs from the saved history"))
     for (work, fluid) in
         zip((history.last, history.cumulative), (saved.history.last, saved.history.cumulative))
@@ -336,6 +345,8 @@ function _yee_fluid_check_saved_ions(saved, model::YeeColdElectronFluid{T}) wher
     saved.step == 1 &&
         history.last != history.cumulative &&
         throw(ArgumentError("first mobile ion receipt must equal cumulative work"))
+    kinetic >= history.last.kinetic_change ||
+        throw(ArgumentError("mobile ion history implies negative preceding kinetic energy"))
     charge =
         _pyee_charge!(zeros(_YeeColdElectronQ, only(model.g.n)), populations, model.g, ions.shape)
     return (; populations, history, charge)

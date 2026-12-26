@@ -443,8 +443,12 @@ end
     saved = H._checkpoint_state(warm)
     @test saved.initial_energy.magnetic == 2.25 * FIELD[1]^2 / 2
     @test H._restore_checkpoint_state!(warm, saved) === warm
+    # Even the largest earlier clock cannot reach the endpoint with this interval.
+    short = eps(saved.time) / 8
+    @test prevfloat(saved.time) + short < saved.time
     check_damage(
         warm,
+        "timestep differs from its clock" => put(short, :last_dt),
         "below the guide field energy" => put(zero, :initial_energy, :magnetic),
         "requires positive thermal energy" => put(zero, :initial_energy, :internal),
         "below the guide field energy" =>

@@ -603,7 +603,8 @@ Evaluate the original field rows and signed semidiscrete energy rates at the
 owned endpoint. `friction` reports the exact electron friction work, ion
 recoil work and Joule heating rate, whose sum is checked to be zero.
 Tensor drag exposes the exact population nodal drag vectors and ion force.
-Conducting models report the exact nodal conductive power and entropy rate.
+Conducting models report exact nodal conductive power. The entropy rate sums
+the face contributions after rounding each one to 128 significant bits.
 """
 function quasineutral_inertial_diagnostics(model::QuasineutralInertialHybrid{T}) where {T}
     _cold_acquire(model)

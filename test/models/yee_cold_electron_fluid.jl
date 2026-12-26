@@ -171,6 +171,37 @@ end
     @test H._checkpoint_state(start(; laws...)).schema_version == number
 end
 
+@testset "The preceding energies must be physical" begin
+    model = start(; LAWS["17"]...)
+    step!(step!(model, DT), DT)
+    state = diagnose(model)
+    @test !iszero(first(model.fields.B[1]))
+    # Alter the last work and change together so the work equations still
+    # balance, while preserving every cumulative receipt and the endpoint.
+    function negative_kinetic(energy)
+        return work -> begin
+            delta = energy + 1 - work.kinetic_change
+            merge(work, (kinetic_change = energy + 1, lorentz_work = work.lorentz_work + delta))
+        end
+    end
+    function zero_thermal(work)
+        delta = state.internal_energy - work.internal_change
+        return merge(
+            work,
+            (internal_change = state.internal_energy, lorentz_work = work.lorentz_work + delta),
+        )
+    end
+    check_damage(
+        model,
+        "below longitudinal B energy" => put(state.field_energy, :history, :last, :field_change),
+        "electron-fluid history implies negative" =>
+            put(negative_kinetic(state.kinetic_energy), :history, :last),
+        "positive preceding internal energy" => put(zero_thermal, :history, :last),
+        "mobile ion history implies negative" =>
+            put(negative_kinetic(state.ion_kinetic_energy), :ions, :history, :last),
+    )
+end
+
 @testset "A file of an initial state, $name" for name in ("18, ions", "15", "8", "12")
     initial, model = start(; LAWS[name]...), start(; LAWS[name]...)
     before = saved_state(initial)

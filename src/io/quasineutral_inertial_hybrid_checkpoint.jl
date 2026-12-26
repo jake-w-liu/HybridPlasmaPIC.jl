@@ -156,10 +156,8 @@ function _qni_validate_checkpoint(saved, model::QuasineutralInertialHybrid{T}) w
     if iszero(saved.step)
         isequal(saved.time, zero(T)) && isequal(saved.last_dt, zero(T)) ||
             throw(ArgumentError("unstepped quasineutral checkpoint must start at time zero"))
-    else
-        0 < saved.last_dt <= saved.time &&
-            (saved.step != 1 || isequal(saved.time, saved.last_dt)) ||
-            throw(ArgumentError("quasineutral checkpoint timestep differs from its clock"))
+    elseif !_step_clock_interval(saved.time, saved.step, saved.last_dt)
+        throw(ArgumentError("quasineutral checkpoint timestep differs from its clock"))
     end
 
     saved.particles isa Vector && length(saved.particles) == length(model._species_binding) ||
