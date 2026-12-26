@@ -283,6 +283,35 @@ include("slab_gyrokinetic_pairs.jl")
 include("slab_gyrokinetic_em_coupled_pairs.jl")
 include("slab_gyrokinetic_weights.jl")
 
+# Published arrays are writable by their callers. Keep a private copy so a
+# finite edit cannot be mistaken for the result of the last field solve.
+const _SlabAcceptedEM{T} = @NamedTuple{apar::Array{T,3}, canonical::Vector{Vector{T}}}
+mutable struct _SlabAccepted{T}
+    const motion::Vector{_SlabGyroStage{T}}
+    const rho::Array{T,3}
+    const phi::Array{T,3}
+    const electromagnetic::Union{Nothing,_SlabAcceptedEM{T}}
+    clock::Tuple{T,Int,T}
+    report::Union{Nothing,SlabGyrokineticFieldReport{T}}
+    ampere::Union{Nothing,_SlabEMReport}
+    energy::Union{Nothing,_SlabEMEnergy}
+end
+
+function _sg_accepted(work::_SlabGyroWork{T}, em) where {T}
+    magnetic = em === nothing ? nothing :
+               (apar = copy(em.apar), canonical = map(copy, em.canonical))
+    return _SlabAccepted{T}(
+        deepcopy(work.old),
+        copy(work.rho),
+        copy(work.phi),
+        magnetic,
+        (zero(T), 0, zero(T)),
+        nothing,
+        nothing,
+        nothing,
+    )
+end
+
 """
     SlabGyrokineticPIC(g, populations; B0, Te=nothing, e=1, permittivity=nothing, nring=16,
                       field_rtol=sqrt(eps(T)), field_atol=0,
@@ -416,6 +445,7 @@ mutable struct SlabGyrokineticPIC{T,G}
     step::Int
     last_dt::T
     last_report::Union{Nothing,SlabGyrokineticFieldReport{T}}
+    const _accepted::_SlabAccepted{T}
     const busy::Threads.Atomic{Bool}
 
     function SlabGyrokineticPIC{T,G}(
@@ -505,6 +535,7 @@ mutable struct SlabGyrokineticPIC{T,G}
             step,
             last_dt,
             last_report,
+            _sg_accepted(work, electromagnetic),
             busy,
         )
     end
@@ -564,6 +595,16 @@ function _sg_work_arrays(w::_SlabGyroWork)
 end
 function _sg_storage_arrays(st)
     arrays = Any[st.rho_gc, st.phi, st._counts, st._qm, st._phases, st._lambda]
+    accepted = st._accepted
+    push!(arrays, accepted.rho, accepted.phi)
+    for row in accepted.motion
+        append!(arrays, _sg_arrays(row))
+    end
+    magnetic = accepted.electromagnetic
+    if magnetic !== nothing
+        push!(arrays, magnetic.apar, magnetic.canonical)
+        append!(arrays, magnetic.canonical)
+    end
     for p in st.owners
         append!(arrays, _sg_arrays(p))
     end
@@ -659,10 +700,17 @@ function _sg_geometry(st)
     ) || throw(DimensionMismatch("gyrokinetic fixed inventory geometry changed"))
     length(st._phases) == st.nring && all(phase -> all(isfinite, phase), st._phases) ||
         throw(ArgumentError("gyrokinetic fixed quadrature geometry changed"))
+    a = st._accepted
     all(
-        a -> size(a) == st.g.n,
-        (st.rho_gc, st.phi, st._lambda, st.work.rho, st.work.phi, st.work.source, st.work.phihat),
+        data -> size(data) == st.g.n,
+        (st.rho_gc, st.phi, st._lambda, st.work.rho, st.work.phi, st.work.source, st.work.phihat, a.rho, a.phi),
     ) || throw(DimensionMismatch("gyrokinetic field/work geometry changed"))
+    magnetic = a.electromagnetic
+    if magnetic !== nothing
+        size(magnetic.apar) == st.g.n && length(magnetic.canonical) == N &&
+            all(k -> length(magnetic.canonical[k]) == st._counts[k], eachindex(st.owners)) ||
+            throw(DimensionMismatch("gyrokinetic accepted electromagnetic geometry changed"))
+    end
     rho_exact = st.work.rho_exact
     if rho_exact !== nothing
         size(rho_exact) == st.g.n ||
@@ -673,7 +721,7 @@ function _sg_geometry(st)
             throw(DimensionMismatch("gyrokinetic invariant/radius geometry changed"))
     end
     st.weight_bath === nothing || _sg_weight_bath_geometry(st, st.weight_bath)
-    for collection in (st.work.old, st.work.trial, st.work.endpoint, st.work.rates...)
+    for collection in (a.motion, st.work.old, st.work.trial, st.work.endpoint, st.work.rates...)
         length(collection) == N ||
             throw(DimensionMismatch("gyrokinetic stage population count changed"))
         for k in eachindex(collection)
@@ -762,12 +810,27 @@ _sg_release(st) = (Threads.atomic_xchg!(st.busy, false); nothing)
 function _sg_phase(initialized, time::T, step::Int, h::T, report) where {T}
     initialized && isfinite(time) && time >= 0 && step >= 0 && isfinite(h) && h >= 0 ||
         throw(ArgumentError("invalid synchronous gyrokinetic phase"))
-    (step == 0 ? iszero(time) && iszero(h) : time > 0 && 0 < h <= time) ||
+    (step == 0 ? iszero(time) && iszero(h) : time > 0 && 0 < h <= time) &&
+        (step != 1 || isequal(time, h)) ||
         throw(ArgumentError("gyrokinetic clock/completed interval disagree"))
     report isa SlabGyrokineticFieldReport{T} ||
         throw(ArgumentError("gyrokinetic boundary requires its field receipt"))
     return nothing
 end
+
+function _sg_check_parallel_field(st)
+    mirror = st.mirror
+    if mirror isa _SlabGyroFullVectorMirror
+        Q = _exact_rational
+        for ps in st.owners, p in eachindex(ps.weight)
+            X = ntuple(d -> ps.X[d][p], 3)
+            field = _sg_mirror_at(mirror, X, st.g, st.B0)
+            _sg_parallel_Bstar(field, Q(ps.m) * Q(ps.vpar[p]) / Q(ps.q))
+        end
+    end
+    return nothing
+end
+
 function _sg_boundary(st)
     _sg_phase(st.initialized, st.time, st.step, st.last_dt, st.last_report)
     all(isfinite, st.rho_gc) && all(isfinite, st.phi) ||
@@ -776,6 +839,26 @@ function _sg_boundary(st)
     for p in st.owners, d = 1:3, x in p.X[d]
         0 <= x < st.g.L[d] ||
             throw(ArgumentError("gyrocentre boundary positions must be periodic representatives"))
+    end
+    a = st._accepted
+    isequal((st.time, st.step, st.last_dt), a.clock) && isequal(st.last_report, a.report) ||
+        throw(ArgumentError("gyrokinetic clock or field receipt changed since acceptance"))
+    isequal(st.rho_gc, a.rho) && isequal(st.phi, a.phi) ||
+        throw(ArgumentError("gyrokinetic fields changed without init!"))
+    for (p, row) in zip(st.owners, a.motion)
+        if !isequal((p.X, p.vpar), (row.X, row.vpar))
+            _sg_check_parallel_field(st)
+            throw(ArgumentError("gyrocentre motion changed without init!"))
+        end
+    end
+    em, magnetic = st.electromagnetic, a.electromagnetic
+    if em !== nothing && magnetic !== nothing
+        isequal(em.apar, magnetic.apar) && isequal(em.canonical, magnetic.canonical) ||
+            throw(ArgumentError("gyrokinetic canonical phase changed without init!"))
+        isequal(em.report[], a.ampere) ||
+            throw(ArgumentError("gyrokinetic electromagnetic endpoint differs from its Ampère receipt"))
+        isequal(em.energy[], a.energy) ||
+            throw(ArgumentError("gyrokinetic electromagnetic endpoint energy differs from its receipt"))
     end
     return nothing
 end
@@ -2455,6 +2538,17 @@ function _sg_publish!(
     end
     st.initialized = true
     st.time, st.step, st.last_dt, st.last_report = time, step, h, report
+    a = st._accepted
+    _sg_copy!(a.motion, st.owners)
+    copyto!(a.rho, rho)
+    copyto!(a.phi, phi)
+    a.clock, a.report = (time, step, h), report
+    magnetic = a.electromagnetic
+    if em !== nothing && magnetic !== nothing
+        copyto!(magnetic.apar, em.apar)
+        foreach(copyto!, magnetic.canonical, em.canonical)
+        a.ampere, a.energy = em_report, em_energy
+    end
     return st
 end
 # Two-point distribution on the deflection complement. Its first two
@@ -2659,15 +2753,7 @@ function step!(st::SlabGyrokineticPIC{T}, populations::AbstractVector, dt::Real)
             ),
         )
         if iszero(h)
-            mirror = st.mirror
-            if mirror isa _SlabGyroFullVectorMirror
-                Q = _exact_rational
-                for ps in populations, p in eachindex(ps.weight)
-                    X = ntuple(d -> ps.X[d][p], 3)
-                    field = _sg_mirror_at(mirror, X, st.g, st.B0)
-                    _sg_parallel_Bstar(field, Q(ps.m) * Q(ps.vpar[p]) / Q(ps.q))
-                end
-            end
+            _sg_check_parallel_field(st)
             return st
         end
         time, count = _validated_step_clock(st.time, st.step, h)

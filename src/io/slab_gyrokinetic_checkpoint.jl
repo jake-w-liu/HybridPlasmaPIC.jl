@@ -433,6 +433,10 @@ function _sg_checkpoint_report(report::SlabGyrokineticFieldReport{T}) where {T}
             "gyrokinetic checkpoint receipt range flag disagrees with its displayed scalars",
         ),
     )
+    # Rounding the two sides of a successful gate to the same precision
+    # can produce equality but cannot reverse the inequality.
+    report.residual <= report.tolerance && report.gauge <= report.gauge_tolerance ||
+        throw(ArgumentError("gyrokinetic checkpoint receipt exceeds its field or gauge tolerance"))
     return nothing
 end
 # The generic graph validator registers payload arrays as owned. Configuration
@@ -976,12 +980,14 @@ function _sg_checkpoint_data(@nospecialize(s), st::SlabGyrokineticPIC{T}) where 
     source_scale = _sg_fft!(st.work.source, s.rho_gc, st.g, st._gain)
     phi_scale = _sg_fft!(st.work.phihat, s.phi, st.g, one(T))
     field = _sg_field_receipt(st, source_scale, phi_scale)
-    if st.mirror isa _SlabGyroSpatialMirror || st.weight_bath !== nothing
-        # The finite-difference residual, gauge and charge defect depend only
-        # on the original nodal values, unlike the displayed FFT witnesses.
-        saved = s.last_report
-        receipt = (field.residual, field.gauge, field.charge_defect)
-        isequal(receipt, (saved.residual, saved.gauge, saved.charge_defect)) ||
+    # These displays use exact sums over the admitted nodes and are
+    # independent of which FFT plan exists in the destination process.
+    saved = s.last_report
+    isequal(field.charge_defect, saved.charge_defect) &&
+        isequal(field.electron_response_amplitude, saved.electron_response_amplitude) ||
+        throw(ArgumentError("gyrokinetic nodal charge or electron response differs from replay"))
+    if st.polarization !== nothing
+        isequal((field.residual, field.gauge), (saved.residual, saved.gauge)) ||
             throw(ArgumentError("gyrokinetic local field receipt differs from replay"))
     end
     em === nothing || _sg_em_checkpoint_replay!(st, s, populations)

@@ -104,6 +104,13 @@ rejected stage leaves public arrays, clock and the previous report unchanged.
 Nearest rounding and gradual underflow are required. Call `init!` after editing
 positions, velocities or fields. One call at a time per simulation.
 
+The model keeps a private copy of the synchronized motion, charge
+density, potential, clock and field report. For electromagnetic runs it
+also retains the parallel vector potential, canonical velocities and
+Ampère and energy reports. This takes storage proportional to the marker
+and node counts. Steps, diagnostics and saves reject changes to these
+values. Reinitialization solves the fields again and resets the clock.
+
 ## Static planar mirror geometry
 
 `mirror_amplitude=a` (finite, nonnegative; zero gives the uniform slab) imposes
@@ -825,6 +832,11 @@ and the fixed configuration (plus `A∥`, canonical velocities and receipts for
 electromagnetic runs, and the Xoshiro state and collision receipt for
 stochastic runs). The destination must match configuration, species order and
 fixed charges and masses. Ordinary models require matching fixed weights.
+The first completed interval must equal the elapsed time. Each stored
+field report must satisfy its own residual and gauge limits. Restore
+reconstructs the nodal charge defect and electron response in every
+configuration. For local perpendicular polarization, it also checks the
+stored residual and gauge against the original nodal equations.
 Schema 27 matches the active species number, declared quantum and marker
 quadrature while restoring the individual evolved weights. Restore re-deposits charge, re-checks the
 saved fields against the same field, gauge and electron gates, and restores

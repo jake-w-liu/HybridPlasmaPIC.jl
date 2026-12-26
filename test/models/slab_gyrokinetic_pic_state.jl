@@ -271,6 +271,42 @@ function shared(s)
     return (; s..., populations = [(; p..., vpar) for p in s.populations])
 end
 
+@testset "Finite edits cannot replace a synchronized slab boundary" begin
+    for (message, options, change!) in (
+        ("clock/completed interval disagree", (;), st -> st.time += 1),
+        ("clock or field receipt changed", (;), st -> st.step += 1),
+        ("motion changed without init!", (;), st -> st.owners[1].X[1][1] = nextfloat(st.owners[1].X[1][1])),
+        ("motion changed without init!", MAGNETIC, st -> st.owners[1].vpar[1] += 1),
+        ("fields changed without init!", (;), st -> st.rho_gc[1] += 1),
+        ("fields changed without init!", LOCAL, st -> st.phi[1] += 1),
+        ("canonical phase changed", MAGNETIC, st -> st.electromagnetic.apar[1] += 1),
+        ("canonical phase changed", MAGNETIC, st -> st.electromagnetic.canonical[1][1] += 1),
+    )
+        st = init!(neutral(; options...))
+        step!(st, st.owners, 0.25)
+        saved = H._checkpoint_state(st, st.owners)
+        change!(st)
+        damaged = contents(st)
+        for call in (
+            () -> step!(st, st.owners, 0),
+            () -> step!(st, st.owners, 0.125),
+            () -> slab_gyrokinetic_diagnostics(st),
+            () -> H._checkpoint_state(st, st.owners),
+        )
+            @test_throws message call()
+            @test isempty(differences(contents(st), damaged))
+        end
+        H._restore_checkpoint_state!(st, st.owners, saved)
+        step!(st, st.owners, 0.125)
+        @test slab_gyrokinetic_diagnostics(st).time == 0.375
+    end
+    st = init!(ions())
+    st.owners[1].vpar[1] += 1
+    init!(st)
+    @test step!(st, st.owners, 0) === st
+    @test iszero(slab_gyrokinetic_diagnostics(st).step)
+end
+
 @testset "A restart repeats the run, and a damaged checkpoint changes nothing" begin
     check_restart(
         () -> init!(ions()),
@@ -283,9 +319,18 @@ end
             "clock/receipt types differ" => s -> (; s..., time = 0.25f0),
             "clock/completed interval disagree" => s -> (; s..., last_dt = 0.5),
             "clock/completed interval disagree" => s -> (; s..., last_dt = 0.0),
+            "clock/completed interval disagree" => s -> (; s..., last_dt = 0.125),
             "receipt contains NaN" => s -> receipt(s; residual = NaN),
             "receipt norm is negative" => s -> receipt(s; gauge = -1.0),
             "range flag disagrees" => s -> receipt(s; range_resolved = false),
+            "exceeds its field or gauge tolerance" =>
+                s -> receipt(s; residual = nextfloat(s.last_report.tolerance)),
+            "exceeds its field or gauge tolerance" =>
+                s -> receipt(s; gauge = nextfloat(s.last_report.gauge_tolerance)),
+            "nodal charge or electron response" =>
+                s -> receipt(s; charge_defect = nextfloat(s.last_report.charge_defect)),
+            "nodal charge or electron response" =>
+                s -> receipt(s; electron_response_amplitude = nextfloat(s.last_report.electron_response_amplitude)),
             "ordered population count differs" => s -> (pop!(s.populations); s),
             "population storage/precision differs" =>
                 s -> (; s..., populations = [(; p..., q = Float32(p.q)) for p in s.populations]),
@@ -307,6 +352,7 @@ end
     for (options, cases) in (
         LOCAL => (
             amplitude => s -> receipt(s; electron_response_amplitude = 1.0),
+            "local field receipt differs" => s -> receipt(s; residual = 0.0),
             "fresh original tensor residual" => s -> (s.phi[1] += 1; s),
         ),
         SHEAR => ("local field receipt differs" => s -> receipt(s; residual = 0.0),),
