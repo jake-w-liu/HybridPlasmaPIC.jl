@@ -153,3 +153,47 @@ finishes independent profiles when possible and still returns failure.
 It also evolves a separate serial `HybridStepper` from the initial
 condition for all 641 steps. This comparison has the same state and
 clock limits. It cannot replace a missing parent comparison.
+
+## Four profiles against the historical parent
+
+[All samples](../benchmark/measurements/cuda_hybrid_2026_12_26/paired-641.txt)
+for `5aa280e4` versus `aa867f5c` are from the RTX PRO 4000 with
+CUDA.jl 6.4.1 and Julia 1.13.5. The GPU ran these profiles alone.
+Other CPU jobs were active. Times are median milliseconds per step,
+dividing each eight-step batch by eight. The last column counts
+particles advanced per second in the separate 512-step run.
+
+| Cells and loading | Before | After | Ratio of medians | Median paired ratio | Particles/s |
+|---|---:|---:|---:|---:|---:|
+| 64 CIC | 11.408 | 8.635 | 0.757 | 0.777 | 30,651 |
+| 64 TSC mixture | 19.633 | 10.561 | 0.538 | 0.556 | 31,167 |
+| 4096 CIC | 16.615 | 12.334 | 0.742 | 0.722 | 5,526,635 |
+| 4096 TSC mixture | 20.016 | 14.072 | 0.703 | 0.671 | 6,203,792 |
+
+All 36 timing screens passed. Across both statistics the largest
+setup or service ratio was 1.052. One early 64-cell control included
+23.7 ms of compilation and is retained. Device-to-host transactions
+fell from 153 to 97 for CIC and 192 to 125 for TSC. Each copied 8 or
+24 bytes. The one host-to-device transfer copied 8 bytes. After
+collection the candidate's live pool bytes matched the opening count
+on each problem. The largest reservation was 416 MiB.
+
+The overall run failed. Both small parent simulations stopped at
+the Boris range check after 343 and 520 steps. All four comparisons
+at 129 steps were within 1.14 × 10⁻¹³. At 641 steps the two large
+comparisons and all four comparisons against serial were within
+4.55 × 10⁻¹³. The missing endpoints in the historical run remain
+failed comparisons.
+
+### Separate comparison with identical motion checks
+
+To isolate the cost of movement and synchronization from the change in
+admissible trajectories, repeat the full protocol with only the Euler
+and Boris certificates backported to an isolated copy of `aa867f5c`.
+Copy `ext/cuda_hybrid/motion_accuracy.jl` from `eaf62533` and include
+it immediately after the kernels. Use that revision's fallback call in
+`_ch_euler_stage!` and call
+`_ch_boris_admission(st, w, w.v, hk, st.factors[s], kick, scales)`
+in the original step. Keep the parent copies, launch sequence, original
+batch limits, coordinate bound and all benchmark thresholds. Use the
+same driver, candidate and problem sizes as the historical experiment.
