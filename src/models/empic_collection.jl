@@ -329,7 +329,6 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
     end
     schedule_arrays = _empic_collection_schedule_arrays(work.schedule)
     buffers = (
-        schedule_arrays...,
         fields...,
         fft...,
         metadata...,
@@ -350,9 +349,13 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
                 throw(ArgumentError("electromagnetic gather storage must be independent"))
         end
     end
-    for (i, a) in enumerate(schedule_arrays)
+    # A long controller report can own thousands of arrays. Check the inventory once,
+    # without copying and splatting every prefix into a different tuple.
+    !isempty(schedule_arrays) && _particle_arrays_overlap(schedule_arrays) &&
+        throw(ArgumentError("electromagnetic schedule storage must be independent"))
+    for a in schedule_arrays
         _empic_collection_schedule_axes(work.schedule, a, length(work.mobile))
-        for b in (fields..., fft..., metadata..., gathers..., schedule_arrays[1:(i-1)]...)
+        for b in buffers
             Base.mightalias(a, b) &&
                 throw(ArgumentError("electromagnetic schedule storage must be independent"))
         end
@@ -387,7 +390,7 @@ function _empic_collection_validate_storage(es::Union{EMPIC,EMPIC1D}, species)
             _particle_sets_mightalias(ps, species[j]) &&
                 throw(ArgumentError("electromagnetic populations must have independent storage"))
         end
-        for a in buffers
+        for a in Iterators.flatten((buffers, schedule_arrays))
             _mightalias_particle_storage(a, ps) &&
                 throw(ArgumentError("electromagnetic particles must not alias solver storage"))
         end

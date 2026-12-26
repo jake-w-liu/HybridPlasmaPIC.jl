@@ -39,7 +39,7 @@ function _ece_richardson(fine, coarse)
     )
 end
 
-# Exact accepted branch state from a replay-verified interval receipt.
+# Exact state of a branch of an accepted interval.
 function _ece_branch_state(es, record, lifts, mobile)
     count = length(mobile)
     length(record.species) == length(lifts) == count ||
@@ -54,7 +54,7 @@ function _ece_branch_state(es, record, lifts, mobile)
         end
         row = lifts[s]
         row === nothing && throw(ArgumentError("coupled mobile species lacks a lift row"))
-        push!(lifted, map(copy, row.lifted))
+        push!(lifted, _ec_lifted(record.species[s].x, row.winding, es.g.L))
         push!(velocity, map(_ece_exact_array, record.species[s].v))
     end
     return (
@@ -195,18 +195,19 @@ function _ece_reference(
             mobile[s] || continue
             row = packet.lifts.high[s]
             row === nothing && throw(ArgumentError("coupled mobile species lacks a lift row"))
-            for d = 1:D, p in eachindex(row.lifted[d])
-                displacement[s][d][p] += row.lifted[d][p] - _exact_rational(current[s].x[d][p])
+            lifted = _ec_lifted(high[s].x, row.winding, es.g.L)
+            for d = 1:D, p in eachindex(lifted[d])
+                displacement[s][d][p] += lifted[d][p] - _exact_rational(current[s].x[d][p])
             end
         end
         current = high
         fields = packet.high.fields
     end
-    lifted = Union{Nothing,Tuple}[]
+    places = Union{Nothing,Tuple}[]
     velocity = Union{Nothing,Tuple}[]
     for s in eachindex(mobile)
         if !mobile[s]
-            push!(lifted, nothing)
+            push!(places, nothing)
             push!(velocity, nothing)
             continue
         end
@@ -219,12 +220,12 @@ function _ece_reference(
             end
             position
         end
-        push!(lifted, positions)
+        push!(places, positions)
         push!(velocity, map(_ece_exact_array, current[s].v))
     end
     return (
         state = (
-            lifted = lifted,
+            lifted = places,
             v = velocity,
             E = map(_ece_exact_array, _empic_event_field_E(es, fields)),
             B = map(_ece_exact_array, _empic_event_field_B(es, fields)),

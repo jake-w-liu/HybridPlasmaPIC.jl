@@ -5,6 +5,27 @@ using HybridPlasmaPIC, LinearAlgebra, Test, Main.TestSupport
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/coupled_empic.jl")
 
+@testset "Coupled displacements wrap only after the mean drift, $T" for T in (Float32, Float64)
+    width, h = one(T), T(1 / 8)
+    half = nextfloat(zero(T))
+    for (x, steps, speeds) in (
+        (zero(T), h, (-one(T),)),
+        (prevfloat(width), h, (one(T), one(T))),
+        (T(7 / 8), h, (one(T),)),
+        (T(1 / 2), h, (one(T), nextfloat(-one(T)))),
+        (zero(T), half, (T(2), zero(T))),
+    )
+        target = Q(x) + Q(steps) * sum(Q, speeds) / length(speeds)
+        wanted = H._periodic_represented_lift(target, width)
+        found = H._ec_place(x, speeds, steps, width, :high, 1, 1)
+        @test found === (wanted.wrapped, Int(wanted.winding))
+    end
+    for v in (T(2), -T(2), floatmax(T))
+        @test_throws H._EMPICCoupledReject H._ec_place(zero(T), (v,), h, width, :low, 1, 1)
+    end
+    @test H._ec_largest_shift(T[0, 7 / 8], [0, 0], T[1 / 8, 1 / 16], [0, 1], width) == 3 // 16
+end
+
 # The same pair of Euler's and Heun's method with dense matrices for the interpolation and the
 # Fourier transform. Unresolved modes have the wave vector zero.
 spline(::CIC, r) = max(0, 1 - r)
@@ -157,6 +178,9 @@ const PAIRS = (
     report = electromagnetic_diagnostics(es, species)
     call = report.last_error_control_report
     interval = only(call.intervals)
+    @test H._ec_report_cells(call) == call.costs.report_cells
+    @test length(interval.stage0.stencil) == length(species)
+    @test length(interval.stage1.forces[1].increments) == nparticles(first(species))
     @test all(<=(256), errors(interval.low, wanted.low, L, T))
     @test all(<=(256), errors((; species, fields = es), wanted.high, L, T))
     found = NamedTuple{(:x, :v, :E, :B)}(interval.norms)

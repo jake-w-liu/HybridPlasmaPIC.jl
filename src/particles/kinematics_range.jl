@@ -117,6 +117,77 @@ function _em_lorentz_pair_output(
     end
 end
 
+# What the full-time push of one species needs over the interval H. `scale` holds H*q/m rounded only within
+# the enclosure. Radiation uses its exact stage packets and transfer ledger.
+struct _EMLorentzSpecies{T,rel,F}
+    factor::F
+    H::Rational{BigInt}
+    c::T
+    scale::_BoundedDouble
+end
+function _EMLorentzSpecies(
+    factor::F,
+    H::Rational{BigInt},
+    c::T,
+    ::Val{rel},
+) where {T<:Union{Float32,Float64},rel,F}
+    scale = _bounded(H * _boris_exact_factor(factor))
+    return _EMLorentzSpecies{T,rel,F}(factor, H, c, scale)
+end
+
+@inline _lorentz_force(v, E, B) = (
+    E[1] + (v[2] * B[3] - v[3] * B[2]),
+    E[2] + (v[3] * B[1] - v[1] * B[3]),
+    E[3] + (v[1] * B[2] - v[2] * B[1]),
+)
+@inline _formula_square(a::NTuple{3,Any}) = a[1] * a[1] + a[2] * a[2] + a[3] * a[3]
+
+# The velocity increment is H (q/m) (F - v (v.E)/c²) / gamma for relativistic motion.
+@inline function _bounded_lorentz_increment(
+    species::_EMLorentzSpecies{T,rel},
+    (v, E, B)::NTuple{3,NTuple{3,T}},
+) where {T,rel}
+    V, A, M = map(_bounded, v), map(_bounded, E), map(_bounded, B)
+    F, scale = _lorentz_force(V, A, M), species.scale
+    rel || return map(f -> scale * f, F)
+    c2 = _bounded(species.c) * _bounded(species.c)
+    power = V[1] * A[1] + V[2] * A[2] + V[3] * A[3]
+    along = scale * (power / c2)
+    root = _bounded_sqrt((c2 - _formula_square(V)) / c2)
+    return map((f, u) -> (scale * f - along * u) * root, F, V)
+end
+
+# The velocity after Euler's method with one stage (v, E, B), or after Heun's method with two of
+# them. Each component is rounded once. Certified numbers settle nearly all of them, and the exact
+# packets of the stages the others. Without a force a component keeps its bits.
+@inline function _em_lorentz_velocity(
+    species::_EMLorentzSpecies{T},
+    stages::Tuple{Vararg{NTuple{3,NTuple{3,T}}}},
+) where {T}
+    changes = map(stage -> _bounded_lorentz_increment(species, stage), stages)
+    change = length(changes) == 1 ? changes[1] : map((a, b) -> _bounded(0.5) * (a + b), changes...)
+    rounded = map(stages[1][1], change) do v, dv
+        _bounded_exact_zero(dv) && return v, true
+        pushed = _bounded(v) + dv
+        value, certain = _bounded_round(T, pushed)
+        return value, certain && isfinite(value) && (!iszero(value) || iszero(pushed.value[1]))
+    end
+    all(last, rounded) && return map(first, rounded)
+    return _exact_lorentz_velocity(species, stages)
+end
+@noinline function _exact_lorentz_velocity(
+    species::_EMLorentzSpecies{T,rel},
+    stages::Tuple,
+) where {T,rel}
+    packets = map(stage -> _exact_lorentz_packet(species, stage), stages)
+    second = length(packets) == 1 ? nothing : packets[2]
+    return _em_lorentz_pair_output(stages[1][1], packets[1], second, Val(rel))
+end
+function _exact_lorentz_packet(species::_EMLorentzSpecies{T,rel}, (v, E, B)) where {T,rel}
+    (; factor, H, c) = species
+    return _em_lorentz_scaled_parts(v, E, B, factor, H, c, Val(rel))
+end
+
 # The single, correctly rounded conversion back to T, including subnormal
 # results and overflow to ±Inf.
 _kinematics_round(::Type{T}, x::Rational{BigInt}) where {T} = _from_exact(T, x)

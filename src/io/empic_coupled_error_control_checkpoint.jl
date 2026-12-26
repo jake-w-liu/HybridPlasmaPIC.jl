@@ -231,6 +231,10 @@ function _ec_prepare_checkpoint(s, st, g::FourierGrid{D,T}; destination = nothin
     end
     meter = _ec_meter(phase.admission_control)
     _ec_validate_phase(context, phase, populations, s.fields, s.initialized, clock, meter)
+    if phase.report !== nothing
+        all(row -> haskey(row.stage0, :stencil), phase.report.intervals) ||
+            throw(ArgumentError("coupled checkpoint must include the complete particle receipts"))
+    end
     return (
         context = context,
         populations = populations,
@@ -296,7 +300,7 @@ function _empic_coupled_checkpoint_state_locked(st, species)
             fields = fields,
             coupled_control = schedule.control,
             coupled_proposal = schedule.proposal,
-            coupled_phase = wire,
+            coupled_phase = merge(wire, (report = _ec_expand_report(st, wire.report),)),
             spectral_signature = schedule.signature,
         ),
     )

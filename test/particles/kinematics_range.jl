@@ -337,6 +337,13 @@ advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
         # The second increment is (0, -3, 0) / 8 at the Lorentz factor 5/3. Heun's method takes
         # the mean of both.
         @test advanced(T, first, second) === T.((3.032, -0.1625, 0))
+        field = T.((0, 0, 1))
+        initial = (T.((3, 0, 0)) ./ 8, T.((1, 2, 0)) ./ 8, field)
+        trial = (T.((4, 0, 0)) ./ 8, T.((0, 1, 0)) ./ 8, field)
+        factor = species(one(T), T(8))
+        push = H._EMLorentzSpecies(factor, big(1 // 1), T(5) / 8, Val(true))
+        @test 8 .* H._em_lorentz_velocity(push, (initial,)) === advanced(T, first, nothing)
+        @test 8 .* H._em_lorentz_velocity(push, (initial, trial)) === advanced(T, first, second)
         plain = increment(T; relativistic = false)
         for parts in ((plain, nothing), (plain, plain))
             @test advanced(T, parts...; relativistic = false) === T.((3.125, -0.125, 0))
@@ -345,6 +352,18 @@ advanced(T, parts...; v = (3, 0, 0), relativistic = true) =
         for relativistic in (true, false)
             still, v = increment(T; v = (0, 0, 0), E = (0, 0, 0), relativistic), T.((-0.0, 3, 0))
             @test advanced(T, still, nothing; v, relativistic) === v
+            push = H._EMLorentzSpecies(factor, big(1 // 1), T(5) / 8, Val(relativistic))
+            z = ntuple(_ -> zero(T), 3)
+            rest = (v ./ 8, z, z)
+            @test H._em_lorentz_velocity(push, (rest, rest)) === rest[1]
+            # The x component is within one ulp of cancellation. The two transverse
+            # contributions cancel exactly, including for a subnormal field.
+            for force in (prevfloat(T(3)), T(3), nextfloat(T(3)))
+                u = T.((3, 0, -0.0)) ./ 8
+                e = (-force, nextfloat(zero(T)), zero(T))
+                stages = ((u, e, z), (u, (e[1], -e[2], e[3]), z))
+                @test H._em_lorentz_velocity(push, stages) === H._exact_lorentz_velocity(push, stages)
+            end
         end
         # Radiation takes h K chi² v / (5/4) with chi² = F² - (v.E/c)² = 41/25 from the velocity,
         # which is h K chi² (5/4)² v of momentum and v times as much energy.

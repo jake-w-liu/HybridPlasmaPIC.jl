@@ -49,30 +49,22 @@ function _ec_endpoint_coulomb_transfer(before, after, mobile)
         throw(DimensionMismatch("endpoint Coulomb species count differs"))
     energy = zero(_EMPICCoupledQ)
     momentum = (energy, energy, energy)
-    Q = _exact_rational
     for (a, b, active) in zip(before, after, mobile)
         _ec_identical(
             (a.x, a.weight, a.id, a.tag, a.q, a.m),
             (b.x, b.weight, b.id, b.tag, b.q, b.m),
         ) || throw(ArgumentError("endpoint Coulomb changed nonvelocity particle data"))
-        if !active
-            _ec_identical(a.v, b.v) ||
-                throw(ArgumentError("endpoint Coulomb changed a fixed population's velocity"))
-            continue
-        end
-        mass = Q(a.m)
-        for i in eachindex(a.weight)
-            factor = mass * Q(a.weight[i])
-            iszero(factor) && continue
-            for d = 1:3
-                u, v = a.v[d][i], b.v[d][i]
-                isequal(u, v) && continue
-                qu, qv = Q(u), Q(v)
-                impulse = factor * (qv - qu)
-                momentum = Base.setindex(momentum, momentum[d] + impulse, d)
-                energy += impulse * (qv + qu) / 2
-            end
-        end
+        _ec_identical(a.v, b.v) && continue
+        active || throw(ArgumentError("endpoint Coulomb changed a fixed population's velocity"))
+        # The weights and mass are unchanged. Sum both moments exactly before subtracting,
+        # so even a transfer much smaller than either moment needs fractions only per species.
+        mass = _exact_rational(a.m)
+        old = _weighted_velocity_sum(a.weight, a.v)
+        new = _weighted_velocity_sum(a.weight, b.v)
+        momentum = map((p, u, v) -> p + mass * (v - u), momentum, old, new)
+        before_square = _weighted_speed_square_sum(a.weight, a.v)
+        after_square = _weighted_speed_square_sum(a.weight, b.v)
+        energy += mass * (after_square - before_square) / 2
     end
     return (energy = energy, momentum = momentum)
 end
@@ -153,6 +145,7 @@ mutable struct _EMPICCoupledMeter
 end
 
 include("empic_ngp_smooth.jl")
+include("empic_coupled_particles.jl")
 
 struct _EMPICCoupledReject <: Exception
     reason::Symbol
@@ -180,6 +173,8 @@ function _ec_identical(left, right)
     if left isa NamedTuple || left isa Tuple
         return length(left) == length(right) &&
                all(pair -> _ec_identical(pair[1], pair[2]), zip(left, right))
+    elseif left isa AbstractArray{<:Number} && isconcretetype(eltype(left))
+        return isequal(left, right)
     elseif left isa AbstractArray
         return axes(left) == axes(right) &&
                all(pair -> _ec_identical(pair[1], pair[2]), zip(left, right))
@@ -558,7 +553,7 @@ function _ec_correct!(stage::EMPIC1D, raw, h, meter, which)
     all(a -> all(isfinite, a), (stage.Jx, stage.Jy)) || _ec_reject(:nonfinite_current, which)
     return nothing
 end
-function _ec_force!(stage, species, mobile, H, meter, radiation = nothing; owners = nothing)
+function _ec_force!(stage, species, mobile, H, meter, radiation = nothing; owners = nothing, compact = false)
     rows = Union{Nothing,NamedTuple}[]
     for (i, ps) in enumerate(species)
         if !mobile[i]
@@ -581,20 +576,14 @@ function _ec_force!(stage, species, mobile, H, meter, radiation = nothing; owner
             )
         end
         all(a -> all(isfinite, a), (E..., B...)) || _ec_reject(:nonfinite_gather, :force, i)
+        if compact
+            push!(rows, (E = E, B = B))
+            continue
+        end
         factor = _validated_boris_factor(ps)
         coefficient = radiation === nothing ? nothing : radiation[i]
         if coefficient === nothing || iszero(coefficient)
-            increments = NamedTuple[
-                _em_lorentz_scaled_parts(
-                    ntuple(c -> ps.v[c][p], 3),
-                    ntuple(c -> E[c][p], 3),
-                    ntuple(c -> B[c][p], 3),
-                    factor,
-                    H,
-                    stage.c,
-                    Val(stage.relativistic),
-                ) for p in eachindex(ps.weight)
-            ]
+            increments = _ec_increments(stage, ps, factor, E, B, H)
             row = (E = E, B = B, increments = increments)
             if radiation !== nothing
                 row = merge(row, (radiation = _empty_empic_radiation_transfer(),))
@@ -899,7 +888,7 @@ function _ec_position_scales(control, species, periods)
     return map(period -> absolute + relative * period, periods)
 end
 
-function _ec_particle_norm(origin, low, high, lifts, mobile, g, control)
+function _ec_detailed_norm(origin, low, high, lifts, mobile, g, control)
     position, velocity = zero(_EMPICCoupledQ), zero(_EMPICCoupledQ)
     Q = _exact_rational
     periods = map(Q, g.L)
@@ -961,21 +950,6 @@ function _ec_continuity(stage, h, meter)
         _ec_reject(:unresolved_continuity, :field)
     return merge((relative = relative,), meter.continuity)
 end
-function _ec_stage_power(species, forces, mobile)
-    result = zero(_EMPICCoupledQ)
-    for (s, ps) in enumerate(species)
-        mobile[s] || continue
-        force = forces[s]
-        force === nothing && throw(ArgumentError("coupled mobile species lacks a stage force row"))
-        for p in eachindex(ps.weight)
-            result +=
-                _exact_rational(ps.q) *
-                _exact_rational(ps.weight[p]) *
-                sum(c -> _exact_rational(ps.v[c][p]) * _exact_rational(force.E[c][p]), 1:3)
-        end
-    end
-    return result
-end
 function _ec_interval_radiation(forces0, forces1)
     transfer = _empty_empic_radiation_transfer()
     for forces in (forces0, forces1), row in forces
@@ -1000,46 +974,10 @@ function _ec_interval_work(
     volume = prod(_exact_rational, stage.g.dx)
     E0 = _empic_event_field_E(stage, origin_fields)
     E1 = _empic_event_E(stage)
-    J = _empic_event_J(stage)
-    used =
-        volume *
-        H *
-        sum(
-            c -> sum(
-                i ->
-                    _exact_rational(J[c][i]) *
-                    (_exact_rational(E0[c][i]) + _exact_rational(E1[c][i])) / 2,
-                eachindex(J[c]);
-                init = zero(_EMPICCoupledQ),
-            ),
-            eachindex(J);
-            init = zero(_EMPICCoupledQ),
-        )
-    rawwork = if stage isa EMPIC
-        volume *
-        H *
-        sum(
-            c -> sum(
-                i ->
-                    _exact_rational(raw.current[c][i]) *
-                    (_exact_rational(E0[c][i]) + _exact_rational(E1[c][i])) / 2,
-                eachindex(raw.current[c]);
-                init = zero(_EMPICCoupledQ),
-            ),
-            eachindex(raw.current);
-            init = zero(_EMPICCoupledQ),
-        )
-    else
-        volume *
-        H *
-        sum(
-            i ->
-                _exact_rational(only(raw.current)[i]) *
-                (_exact_rational(E0[2][i]) + _exact_rational(E1[2][i])) / 2,
-            eachindex(stage.Jy);
-            init = zero(_EMPICCoupledQ),
-        )
-    end
+    field_work(J, a, b) = volume * H * (_exact_array_dot(J, a) + _exact_array_dot(J, b)) / 2
+    used = field_work(_empic_event_J(stage), E0, E1)
+    rawwork =
+        stage isa EMPIC ? field_work(raw.current, E0, E1) : field_work(only(raw.current), E0[2], E1[2])
     particle =
         H * (
             _ec_stage_power(origin_species, forces0, mobile) +
@@ -1114,13 +1052,15 @@ function _ec_pair!(
     isequal(rho0, origin_fields.rho_np1) ||
         throw(ArgumentError("coupled origin charge differs from its committed source"))
     owners = ngp === nothing ? nothing : ngp.plan.phase.owners_before
-    force0 = _ec_force!(stage, origin_species, mobile, H, meter, radiation; owners)
+    compact = ngp === nothing && radiation === nothing && _ec_can_compact(origin_species, stage.g.L)
+    force0 = _ec_force!(stage, origin_species, mobile, H, meter, radiation; owners, compact)
     raw0 = _ec_trial_current!(stage, origin_species, mobile, meter, ngp)
     derivatives0 = _ec_derivatives!(stage, meter)
     low = _ec_new_stage(stage)
     _ec_restore_fields!(low, origin_fields)
     low_species = _ec_copy_species(origin_species, Val(D), T)
-    low_lift = _ec_trial_particle_branch!(
+    push_branch! = compact ? _ec_compact_branch! : _ec_trial_particle_branch!
+    low_lift = push_branch!(
         low_species,
         origin_species,
         nothing,
@@ -1145,7 +1085,7 @@ function _ec_pair!(
     max(cl.electric, cl.magnetic) <= 1 ||
         _ec_reject(:field_constraint, :low, 0, 0, max(cl.electric, cl.magnetic))
     continuity_low = _ec_trial_continuity(low, h, meter, ngp)
-    force1 = _ec_force!(low, low_species, mobile, H, meter, radiation; owners)
+    force1 = _ec_force!(low, low_species, mobile, H, meter, radiation; owners, compact)
     raw1 = _ec_trial_current!(low, low_species, mobile, meter, ngp)
     derivatives1 = _ec_derivatives!(low, meter)
     # Gathering/current scratch cannot replace the low branch's consumed current.
@@ -1158,7 +1098,7 @@ function _ec_pair!(
         )
     end
     high_species = _ec_copy_species(origin_species, Val(D), T)
-    high_lift = _ec_trial_particle_branch!(
+    high_lift = push_branch!(
         high_species,
         origin_species,
         low_species,
@@ -1184,7 +1124,8 @@ function _ec_pair!(
     constraint_high = _ec_constraint(stage, meter)
     continuity_high = _ec_trial_continuity(stage, h, meter, ngp)
     lifts = (low = low_lift, high = high_lift)
-    nx, nv = _ec_particle_norm(
+    particle_norm = compact ? _ec_particle_norm : _ec_detailed_norm
+    nx, nv = particle_norm(
         origin_species,
         low_species,
         high_species,
@@ -1195,18 +1136,8 @@ function _ec_pair!(
     )
     E0 = _empic_event_field_E(stage, origin_fields)
     B0 = _empic_event_field_B(stage, origin_fields)
-    de = map(
-        (a, b) -> map((x, y) -> _exact_rational(x) - _exact_rational(y), a, b),
-        _empic_event_E(stage),
-        _empic_event_E(low),
-    )
-    db = map(
-        (a, b) -> map((x, y) -> _exact_rational(x) - _exact_rational(y), a, b),
-        _empic_event_B(stage),
-        _empic_event_B(low),
-    )
-    ne = _ec_field_norm(de, E0, _empic_event_E(low), _empic_event_E(stage), control, :E)
-    nb = _ec_field_norm(db, B0, _empic_event_B(low), _empic_event_B(stage), control, :B)
+    ne = _ec_stored_field_norm(E0, _empic_event_E(low), _empic_event_E(stage), control, :E)
+    nb = _ec_stored_field_norm(B0, _empic_event_B(low), _empic_event_B(stage), control, :B)
     scale =
         _exact_rational(control.atol.clock) +
         _exact_rational(control.rtol.clock) * max(
@@ -1263,18 +1194,8 @@ function _ec_pair!(
         ),
         low = low_snapshot,
         high = _ec_snapshot(stage, high_species),
-        stage0 = (
-            forces = force0,
-            raw = raw0,
-            derivatives = derivatives0,
-            stencil = _ec_trial_stencils(stage, origin_species, ngp),
-        ),
-        stage1 = (
-            forces = force1,
-            raw = raw1,
-            derivatives = derivatives1,
-            stencil = _ec_trial_stencils(stage, low_species, ngp),
-        ),
+        stage0 = _ec_stage_record(stage, origin_species, force0, raw0, derivatives0, ngp, compact),
+        stage1 = _ec_stage_record(stage, low_species, force1, raw1, derivatives1, ngp, compact),
         raw_effective = rawhigh,
         lifts = lifts,
         norms = norms,
@@ -1314,6 +1235,14 @@ function _ec_role_arrays(value, result = AbstractArray[], descended = IdDict{Any
     return result
 end
 function _ec_independent(arrays)
+    # The standard receipt uses dense arrays. Packed flags own their chunk array, including
+    # when an ID vector holds the same storage. Keep the full parent walk for custom views.
+    if all(a -> a isa Union{Array,BitArray}, arrays)
+        stores = AbstractArray[a isa BitArray ? a.chunks : a for a in arrays]
+        _particle_arrays_overlap(stores) &&
+            throw(ArgumentError("coupled particle/field/controller/report storage roles overlap"))
+        return nothing
+    end
     for (i, a) in enumerate(arrays), j = 1:i-1
         b = arrays[j]
         left, right = _checkpoint_packed_chunks(a), _checkpoint_packed_chunks(b)
@@ -2191,7 +2120,7 @@ function _empic_coupled_step!(
                 high, interval = outcome
                 length(intervals) < proposal.budget - length(decisions) ||
                     throw(ArgumentError("coupled accepted interval/event budget exhausted"))
-                cells = Base.checked_add(1, _ec_report_cells(interval))
+                cells = Base.checked_add(1, _ec_interval_cells(interval))
                 _ec_charge!(meter, :report_cells, cells)
                 push!(intervals, interval)
                 empty!(work.staged)
@@ -2279,7 +2208,7 @@ function _empic_coupled_step!(
             coulomb =
                 (previous = previous, last = transfer, total = _ec_add_coulomb(previous, transfer))
         end
-        _ec_report_cells(report) == meter.report_cells ||
+        _ec_published_cells(report) == meter.report_cells ||
             throw(ArgumentError("coupled report-cell reservation differs"))
         phase = _EMPICCoupledPhase{T}(
             finish,
@@ -2387,6 +2316,11 @@ function _ec_closed(value, arrays = IdDict{Any,Bool}(); depth = 0)
         haskey(arrays, value) &&
             throw(ArgumentError("coupled receipt repeats an array role or contains a cycle"))
         arrays[value] = true
+        eltype(value) in (Bool, Int, UInt64, UInt32) && return nothing
+        if eltype(value) in (Float32, Float64)
+            all(isfinite, value) || throw(ArgumentError("coupled numeric receipt is nonfinite"))
+            return nothing
+        end
         all(i -> isassigned(value, i), eachindex(value)) ||
             throw(ArgumentError("coupled receipt has unassigned entries"))
         foreach(entry -> _ec_closed(entry, arrays; depth = depth + 1), value)
@@ -2540,7 +2474,7 @@ function _ec_report_check(
     isequal(phase.next_h, _ec_future_hint(phase, es.collection.schedule.control)) ||
         throw(ArgumentError("coupled future interval hint differs from historical admission"))
     length(r.intervals) + length(r.decisions) <= p.budget &&
-        _ec_report_cells(r) == r.costs.report_cells ||
+        _ec_published_cells(r) == r.costs.report_cells ||
         throw(ArgumentError("coupled report event/cell bound differs"))
     _ec_independent(_ec_role_arrays(r))
     if haskey(r, :opening_coulomb)
@@ -2807,6 +2741,9 @@ function _ec_report_check(
                         "saved coupled accepted trial now fails its own historical admission: $(failure.reason)",
                     ),
                 )
+            end
+            if interval.stage0 isa NamedTuple && haskey(interval.stage0, :stencil)
+                fresh = _ec_expand_interval(es, fresh)
             end
             _ec_identical(interval, fresh) || throw(
                 ArgumentError(

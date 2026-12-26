@@ -80,6 +80,7 @@ function _empic_coupled_diagnostics(es, species)
                 represented_field_energy = U,
                 reported_total_energy = K + U,
                 accounting_defect = defect,
+                last_error_control_report = _ec_expand_report(es, result.last_error_control_report),
                 observation_costs = _ec_costs(meter),
             ),
         )
