@@ -218,6 +218,10 @@ target(; options...) = colliding(without_particles(plasma()); options...)
 # Each rank has its own generator, and the intervals can differ.
 const OWN = (; collision_seed = nothing, rng = MersenneTwister(RANK), step_policy = :variable)
 
+@testset "Variable electromagnetic collisions round the exact sum for one fast step" begin
+    check_cumulative_clock(electromagnetic_diagnostics, repartition_empic!)
+end
+
 @testset "Each rank can draw from a generator of its own" begin
     model, others, rng = fresh(; OWN...), share(plasma()), MersenneTwister(RANK)
     plain = electromagnetic(others)

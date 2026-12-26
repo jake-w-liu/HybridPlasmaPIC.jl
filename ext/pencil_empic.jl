@@ -114,6 +114,18 @@ end
 _pencil_empic_fast_dt(dt, n_sub) = n_sub == 1 ? dt : dt / n_sub
 _pencil_empic_last_sub_dt(model) = _pencil_empic_fast_dt(model.last_dt[], model.n_sub)
 
+# Both bare and collisional subcycles add each fast interval to a rounded
+# clock. Its opening was zero for the first macro and thereafter must
+# accommodate all earlier resolved fast steps of this same fixed count.
+function _pencil_empic_substep_clock(time::T, step, last_dt, fast, n_sub) where {T}
+    step == 1 && return isequal(time, HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub))
+    step - 1 <= typemax(Int) ÷ n_sub || return false
+    earliest = HybridPlasmaPIC._resolved_clock_lower_bound(T, (step - 1) * n_sub)
+    earliest < time || return false
+    HybridPlasmaPIC._empic_dividing_clock(time, last_dt, fast, n_sub) || return false
+    return HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub, earliest) <= time
+end
+
 function _pencil_empic_phase_values(
     primed::Bool,
     last_dt::T,
@@ -133,9 +145,8 @@ function _pencil_empic_phase_values(
         )
     if n_sub > 1
         HybridPlasmaPIC._validate_empic_clock_phase(time, step, last_dt, fast)
-        if primed
-            minimum_time = HybridPlasmaPIC._fixed_step_replayed_time(fast, n_sub)
-            (step == 1 ? isequal(time, minimum_time) : time >= minimum_time) || throw(
+        if primed && !_pencil_empic_substep_clock(time, step, last_dt, fast, n_sub)
+            throw(
                 ArgumentError(
                     "distributed electromagnetic clock differs from its common substep history",
                 ),
@@ -182,8 +193,9 @@ function _pencil_empic_agreement(
     species,
     context;
     ready = true,
+    standalone = true,
 ) where {T}
-    return _agree_configuration(model.g.fft.comm, context) do
+    agreed = _agree_configuration(model.g.fft.comm, context) do
         _pencil_empic_mode(T)
         _pencil_empic_species(model, species; bound = ready)
         if ready
@@ -196,9 +208,14 @@ function _pencil_empic_agreement(
             _pencil_empic_bound_config(model),
             Tuple((ps.q, ps.m) for ps in species),
             ready ?
-            (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
+            (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) :
+            (),
         )
     end
+    if ready && standalone && model.n_sub == 1
+        _pencil_pic_rounded_clock(model.time[], model.step[], model.last_dt[])
+    end
+    return agreed
 end
 
 """
@@ -1084,6 +1101,10 @@ only.
 function HybridPlasmaPIC.electromagnetic_diagnostics(model::DistributedEMPIC{T}, species) where {T}
     context = "Distributed electromagnetic diagnostics"
     _pencil_empic_agreement(model, species, context)
+    return _pencil_empic_diagnostics(model, species, context)
+end
+
+function _pencil_empic_diagnostics(model::DistributedEMPIC{T}, species, context) where {T}
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end

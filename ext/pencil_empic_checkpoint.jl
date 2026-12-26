@@ -75,7 +75,7 @@ end
 
 function _pencil_empic_checkpoint_clock(record, model::DistributedEMPIC{T}) where {T}
     _pencil_checkpoint_clock(record, T, _PENCIL_EMPIC_POLICY.label)
-    return _pencil_empic_phase_values(
+    _pencil_empic_phase_values(
         record.primed,
         record.last_dt,
         record.time,
@@ -83,6 +83,8 @@ function _pencil_empic_checkpoint_clock(record, model::DistributedEMPIC{T}) wher
         model._cfl,
         model.n_sub,
     )
+    model.n_sub == 1 && _pencil_pic_rounded_clock(record.time, record.step, record.last_dt)
+    return nothing
 end
 
 function _pencil_empic_manifest(path, model, nranks; repartition = false)

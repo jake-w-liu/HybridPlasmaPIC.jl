@@ -12,22 +12,27 @@ const RATES = (epsilon0 = 1 / 2, weight_to_number = 1 / 2, u_floor = 1e-2)
 const SEED, CAP = 20261202, 0.1 # No interval is longer than `CAP`.
 const COULOMB = (; RATES..., coulomb_log = LOGARITHMS, collision_seed = SEED, dt = CAP)
 
-# A bad history can agree on every rank. Neither the generation on disk nor an independent
-# live model may be replaced by a state that the reader would refuse.
-function check_publication(damage!, message, transfer!, destination, source)
-    in_directory() do directory
-        file = save_mpi_checkpoint(directory, source)
-        manifest, original, held = read(file), state(source), state(destination)
-        damage!(source)
-        damaged = state(source)
-        @test_throws message transfer!(destination, source)
-        @test isempty(differences(state(destination), held))
-        @test_throws message save_mpi_checkpoint(directory, source)
-        @test isempty(differences(state(source), damaged))
-        @test read(file) == manifest
-        load_mpi_checkpoint!(source, directory)
-        @test isempty(differences(state(source), original))
+# The second exact sum is halfway between two floats and rounds down.
+# Adding a tiny third interval to that sum rounds up. Adding it to the
+# previous rounded clock instead would stall.
+function check_cumulative_clock(diagnose, transfer!)
+    options = (; step_policy = :variable, coulomb_log = zeros(2, 2))
+    source = fresh(; options...)
+    h = 1 / 16
+    intervals = (h, 2.5eps(h), eps(h) / 16)
+    for dt in intervals
+        advance!(source, dt)
     end
+    elapsed = sum(Q, intervals)
+    t = Float64(elapsed)
+    @test prevfloat(t) + last(intervals) < t
+    @test diagnose(source, source.species).source_time == t
+    check_manifest(source)
+    moved = target(; options...)
+    transfer!(moved, source)
+    @test clock(moved) == (t, 3, elapsed)
+    advance!(moved, h)
+    @test diagnose(moved, moved.species).source_time == Float64(elapsed + Q(h))
 end
 
 # Six additions of 0.1 end one ulp below the product 6 * 0.1. Agreement

@@ -196,6 +196,11 @@ function started()
     return step_espic!(model, mine, 1 / 8)
 end
 
+@testset "The previous interval must reach the saved electrostatic clock" begin
+    advance!(model, dt) = step_espic!(model, model.owners, dt)
+    check_pic_clock(started, advance!, electrostatic_diagnostics, repartition_espic!, 1)
+end
+
 @testset "A refused call changes nothing on any rank" begin
     model = started()
     before, owners = state(model), model.owners

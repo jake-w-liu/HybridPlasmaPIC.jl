@@ -92,7 +92,7 @@ end
 function _pencil_cem_agreement(st, species, context; ready = true, initializing = false)
     # A restore replaces the particles, charges and masses, so it checks none of them.
     checked = ready || initializing
-    checked && _pencil_empic_agreement(st.inner, species, context; ready)
+    checked && _pencil_empic_agreement(st.inner, species, context; ready, standalone = false)
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_collision_binding(st, species; factors = checked)
         HybridPlasmaPIC._collisional_empic_matching_mobility(st.inner.mobile, st.mobile_binding) ||
@@ -383,7 +383,7 @@ function HybridPlasmaPIC.electromagnetic_diagnostics(st::DistributedCollisionalE
         _pencil_cem_agreement(st, species, context)
         _pencil_cem_validate_live_clock(st)
         result = merge(
-            HybridPlasmaPIC.electromagnetic_diagnostics(st.inner, species),
+            _pencil_empic_diagnostics(st.inner, species, context),
             _pencil_collision_diagnostics(st),
         )
         if _pencil_cem_symmetric(st)

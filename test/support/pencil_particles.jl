@@ -101,6 +101,50 @@ function check_manifest(model, cases...)
     return nothing
 end
 
+# A bad history can agree on every rank. Neither the generation on disk nor an independent
+# live model may be replaced by a state that the reader would refuse.
+function check_publication(damage!, message, transfer!, destination, source)
+    in_directory() do directory
+        file = save_mpi_checkpoint(directory, source)
+        manifest, original, held = read(file), state(source), state(destination)
+        damage!(source)
+        damaged = state(source)
+        @test_throws message transfer!(destination, source)
+        @test isempty(differences(state(destination), held))
+        @test_throws message save_mpi_checkpoint(directory, source)
+        @test isempty(differences(state(source), damaged))
+        @test read(file) == manifest
+        load_mpi_checkpoint!(source, directory)
+        @test isempty(differences(state(source), original))
+    end
+end
+
+# Two macros of 1/8. Even the nearest earlier clock cannot reach 1/4
+# with the substituted final interval. All ranks carry the same damage.
+function check_pic_clock(build, advance!, diagnose, transfer!, n_sub)
+    source = advance!(build(), 1 / 8)
+    t, h = 1 / 4, eps(1 / 4) / 16
+    @test source.time[] == t && prevfloat(t) + h < t
+    message = n_sub == 1 ? "clock differs from its last interval" : "common substep history"
+    changed(; changes...) = record -> merge(record, changes)
+    shortest = 2n_sub * floatmin(Float64)
+    check_manifest(
+        source,
+        message => changed(; last_dt = n_sub * h),
+        message => changed(; step = 1),
+        message => changed(; step = typemax(Int)),
+        message => changed(; time = shortest, last_dt = shortest),
+    )
+    check_publication(message, transfer!, build(), source) do damaged
+        damaged.last_dt[] = n_sub * h
+        held = state(damaged)
+        @test_throws message diagnose(damaged, damaged.owners)
+        @test_throws message advance!(damaged, 0)
+        @test_throws message advance!(damaged, 1 / 8)
+        @test isempty(differences(state(damaged), held))
+    end
+end
+
 "Return the largest difference between fields and global arrays as a part of the largest value."
 field_error(arrays, fields) =
     maximum(largest_error.(arrays, fields)) / maximum(a -> maximum(abs, a), arrays)

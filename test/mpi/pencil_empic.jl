@@ -183,6 +183,11 @@ function started(; dt = 1 / 8, options...)
 end
 advance!(model, dt = 1 / 8) = step_empic!(model, model.owners, dt)
 
+@testset "The fast steps must reach the saved electromagnetic clock" for n_sub in (1, 2)
+    build() = started(; n_sub)
+    check_pic_clock(build, advance!, electromagnetic_diagnostics, repartition_empic!, n_sub)
+end
+
 @testset "Without fields, the residuals are the density and its change" begin
     model = started()
     foreach(field -> fill!(parent(field), 0), (model.E..., model.J..., model.rho_n))

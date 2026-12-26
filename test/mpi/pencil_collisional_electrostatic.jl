@@ -154,6 +154,10 @@ started(; options...) = advance!(fresh(; options...))
 target(; options...) = colliding(without_particles(plasma()); options...)
 const OWN = (; collision_seed = nothing, rng = Xoshiro(RANK))
 
+@testset "Variable electrostatic collisions round the exact sum of the intervals" begin
+    check_cumulative_clock(electrostatic_diagnostics, repartition_espic!)
+end
+
 @testset "Six three-species channels keep their pairs and continue on four ranks" begin
     in_directory() do directory
         on_two_ranks(comm -> channel_save(comm, directory))

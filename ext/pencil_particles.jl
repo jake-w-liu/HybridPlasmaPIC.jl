@@ -116,6 +116,15 @@ function _pencil_pic_phase_values(primed::Bool, last_dt::T, time::T, step::Int) 
     return nothing
 end
 
+# Standalone electrostatic and single-interval electromagnetic PIC start
+# at zero and add to the previous rounded clock. A variable collisional
+# wrapper instead rounds its exact elapsed sum and validates that receipt.
+function _pencil_pic_rounded_clock(time, step, last_dt)
+    HybridPlasmaPIC._resolved_step_clock_interval(time, step, last_dt) ||
+        throw(ArgumentError("distributed PIC clock differs from its last interval"))
+    return nothing
+end
+
 function _pencil_pic_charges(model, species, context)
     comm = model.g.fft.comm
     local_charges =

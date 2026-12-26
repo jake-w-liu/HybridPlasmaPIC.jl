@@ -22,9 +22,9 @@ function HybridPlasmaPIC.repartition_espic!(
     return _pencil_es_restore_prepared!(destination, saved)
 end
 
-function _pencil_es_prepare_live_repartition(destination, source, context)
+function _pencil_es_prepare_live_repartition(destination, source, context; standalone = true)
     comm = source.g.fft.comm
-    (configuration, _), phase = _pencil_es_agreement(source, source.owners, context)
+    (configuration, _), phase = _pencil_es_agreement(source, source.owners, context; standalone)
     _agree_configuration(comm, context) do
         MPI.Comm_compare(comm, destination.g.fft.comm) in (MPI.IDENT, MPI.CONGRUENT) || throw(
             ArgumentError(

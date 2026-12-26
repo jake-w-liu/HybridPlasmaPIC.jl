@@ -78,7 +78,7 @@ function _pencil_live_collisional_pic!(destination, source, family, context, rng
             )
             return _pencil_collision_checkpoint_phase(source), saved == present, policy
         end
-        inner = family.prepare(destination.inner, source.inner, context)
+        inner = family.prepare(destination.inner, source.inner, context; standalone = false)
         _pencil_collision_check_endpoint(destination, clock, inner.particles, context)
         rng = _pencil_live_rank_rng(destination, source, exact, clock, family.tag, comm, context)
         return _pencil_collision_publish_prepared!(

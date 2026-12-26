@@ -55,8 +55,9 @@ function _pencil_es_agreement(
     context;
     ready = true,
     factors = ready,
+    standalone = true,
 ) where {T}
-    return _agree_configuration(model.g.fft.comm, context) do
+    agreed = _agree_configuration(model.g.fft.comm, context) do
         _pencil_es_mode(T)
         _pencil_model_species(model, species; bound = ready, factors)
         if ready
@@ -69,9 +70,14 @@ function _pencil_es_agreement(
         (
             (_pencil_es_bound_config(model), Tuple((ps.q, ps.m) for ps in species)),
             ready ?
-            (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) : (),
+            (model.initialized[], model.primed[], model.last_dt[], model.time[], model.step[]) :
+            (),
         )
     end
+    if ready && standalone
+        _pencil_pic_rounded_clock(model.time[], model.step[], model.last_dt[])
+    end
+    return agreed
 end
 
 """
@@ -313,6 +319,10 @@ function HybridPlasmaPIC.electrostatic_diagnostics(
 ) where {T}
     context = "Distributed electrostatic diagnostics"
     _pencil_es_agreement(model, species, context)
+    return _pencil_es_diagnostics(model, species, context)
+end
+
+function _pencil_es_diagnostics(model::DistributedElectrostaticPIC{T}, species, context) where {T}
     HybridPlasmaPIC._mpi_collective_stage(model.g.fft.comm, context, "particle ownership") do
         _pencil_owned_particles(species, model.g, model._layout)
     end

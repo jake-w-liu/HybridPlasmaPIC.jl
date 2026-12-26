@@ -169,7 +169,7 @@ end
 function _pencil_ces_agreement(st, species, context; ready = true, initializing = false)
     # A restore replaces the particles, charges and masses, so it checks none of them.
     checked = ready || initializing
-    checked && _pencil_es_agreement(st.inner, species, context; ready)
+    checked && _pencil_es_agreement(st.inner, species, context; ready, standalone = false)
     return _agree_configuration(st.g.fft.comm, context) do
         _pencil_collision_binding(st, species; factors = checked)
         ready && _pencil_ces_boundary(st)
@@ -486,7 +486,7 @@ function HybridPlasmaPIC.electrostatic_diagnostics(
         _pencil_ces_agreement(st, species, context)
         _pencil_ces_validate_live_clock(st)
         result = merge(
-            HybridPlasmaPIC.electrostatic_diagnostics(st.inner, species),
+            _pencil_es_diagnostics(st.inner, species, context),
             _pencil_collision_diagnostics(st),
         )
         if _pencil_ces_symmetric(st)
