@@ -136,6 +136,8 @@ Differences from the MATLAB original:
 - an own Dormand–Prince 4(5) integrator with upstream tolerances; conversion
   and caustic monitors are checked at accepted steps;
 - analytic field-magnitude derivatives instead of finite differences;
+- a circular-basis evaluation of the finite `:cld2x2` eigenvalue and its
+  derivatives close to a cyclotron pole, described below;
 - after `max_conversions` the ray keeps tracing without further conversion
   detection (upstream stops it);
 - upstream bugs fixed: the sign of `∂D12/∂ω`, `∂D13/∂ω`, `∂D23/∂ω`, and the
@@ -161,6 +163,35 @@ path includes them.
 Limits: the deposition formulas are upstream's draft physics. They are
 checked for internal consistency and limits but not benchmarked against an
 independent absorption code.
+
+### The finite branch near a cyclotron pole
+
+Let `Ω` be a signed species cyclotron frequency, `s = sign(Ω)` and
+`δ = ω − sΩ`. In a circular basis the two diagonal entries of the cold
+transverse matrix are `X − F` and `X − G`, with `A = N⊥²/2`,
+`X = N∥² + A`, `F = S − sD` and `G = S + sD`. The off-diagonal magnitude
+is `A`. Near an isolated resonance, `F` stays finite and `G` diverges.
+The finite eigenvalue is
+
+```text
+r = δ / [δ(F − G)]
+U = X − F − 2A²r / (1 + √(1 + 4A²r²))
+```
+
+Raycon cancels `δ` against the resonant denominator for every species
+sharing the pole before taking derivatives. This avoids subtracting
+terms of order `δ⁻⁴` in the determinant Hessian. The switch applies at
+`|δ|/ω < 1/128` when the circular splitting is at least `A` and the
+finite eigenvalue is closest to zero. It leaves the three-component
+model unchanged. The original Stix tensor must still be representable
+at each sampled point. Its value at the exact pole is singular.
+
+The [derivative tests](../test/raycon/raycon.jl) construct the Solovev
+field directly in cylindrical coordinates and difference the original
+Stix eigenvalue at 256-bit precision. They check both sides of the
+deuterium resonance, both charge signs and coincident species.
+The [coupled feedback run](RAYCON_ANNULUS_HEATING.md#refining-electron-feedback)
+traces across that resonance.
 
 Tests: [`test/raycon/raycon.jl`](../test/raycon/raycon.jl)
 compares against MATLAB reference data

@@ -609,11 +609,11 @@ _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFHeating, phase) = heat.node_power
 function _tah_ion_rf_replay_power(mesh, heat::_TAHIonRFFeedback, history)
     history isa _TAHIonRFFeedbackPhase ||
         throw(ArgumentError("annular ion feedback replay needs its recorded moments"))
-    node_power, power = _tah_ion_rf_trace_feedback(mesh, heat, history.moments)
-    node_power == history.node_power && power == history.power || throw(
-        ArgumentError("annular ion feedback launch or mapped power differs from trace replay"),
+    return _tah_rf_replay_map(
+        () -> _tah_ion_rf_trace_feedback(mesh, heat, history.moments),
+        (history.node_power, history.power),
+        "annular ion feedback launch or mapped power differs from trace replay",
     )
-    return node_power
 end
 
 function _tah_ion_rf_replay_power(
@@ -621,12 +621,11 @@ function _tah_ion_rf_replay_power(
     heat::_TAHIonRFFeedback,
     history::_TAHMultiIonRFFeedbackPhase,
 )
-    node_power, power, other = _tah_ion_rf_trace_feedback(mesh, heat, history.moments)
-    node_power == history.node_power && power == history.power && other == history.other_power ||
-        throw(
-            ArgumentError("multi-ion Raycon absorption or mapped power differs from trace replay"),
-        )
-    return node_power
+    return _tah_rf_replay_map(
+        () -> _tah_ion_rf_trace_feedback(mesh, heat, history.moments),
+        (history.node_power, history.power, history.other_power),
+        "multi-ion Raycon absorption or mapped power differs from trace replay",
+    )
 end
 
 function _tah_ion_rf_replay(st, history, time, h, species)

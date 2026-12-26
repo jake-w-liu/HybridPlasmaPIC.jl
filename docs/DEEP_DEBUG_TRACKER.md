@@ -61,7 +61,9 @@ Further independent checks on this machine and the hosted runners include
   processes. This does not settle the known Float64 FFT cancellation case.
 - [Raycon feedback](RAYCON_ANNULUS_HEATING.md) at `c1dadfcb`. The short
   profiles passed 174 checks. The full trace exhausted 200,000 attempts
-  at σ = 0.0045905152 before reaching 0.008.
+  at σ = 0.0045905152 before reaching 0.008. This was the historical
+  failure. The [new full trial](../benchmark/measurements/raycon_2026_12_27/README.md)
+  reaches 0.008 and retains the original budget.
 
 Fresh independent reviews continued to uncover reachable physics and
 checkpoint defects. The fixes below cover those individual failures.
@@ -424,6 +426,7 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| RAY-POLE-001 | Raycon amplitude | Subtraction of singular dispersion terms corrupted the finite eigenvalue derivatives near a cyclotron resonance. | [Circular basis and evidence](../benchmark/measurements/raycon_2026_12_27/README.md) | Both full and short feedback runs passed 174 checks each. The Raycon suite passed 717, the independent figure checks 29 and legacy and current continuation 27. Older receipts replay their original arithmetic. An exactly singular evaluation remains outside this qualification. |
 | IMPLICIT-EM-001 `08fab647` | Serial and distributed spectral Maxwell | The field scale could shrink enough for the next step and diagnostics to reject the published endpoint. | [Constraints](IMPLICIT_EM.md) | Pre-fix closing defects 9.69 × 10⁻¹⁶ and 8.51 × 10⁻¹⁶ exceeded the serial and pencil limits. Both now reject and accept a smaller retry. The regression runs passed 365 serial checks and 402 on MPI rank zero. All 546 common benchmark records agreed at two, four and eight ranks. |
 | HYB-HEAT-002 `a757fbd5` | CPU friction heat | Squaring the slip before density and resistivity scaling lost a finite pressure increment. | [Species friction](EVOLVING_ELECTRONS.md) | The two-beam pressure and the four Coulomb stages passed in both precisions, with 2,470 regression checks, 818 direct probes and 36 raw/archive restart checks. Ordinary mixing remained allocation-free and took 6–14% longer. Four 16-step runs retained identical bits across 30 arrays. |
 | CUDA-IO-003 `2514ad4a` | Unprimed CUDA moments | A payload could pair new velocities with stale carried moments before the first kick. | [D1](CUDA_HYBRID.md), [Cartesian](CUDA_CARTESIAN_HYBRID.md), CAM-CL | Recompute initial fluxes and bound signed atomic sums. Historical schema 3 and 4 writers gave eight exact restores apart from provenance. The next physical states differed by at most 6.94 × 10⁻¹⁸. |

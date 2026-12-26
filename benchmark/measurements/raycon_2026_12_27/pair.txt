@@ -1,0 +1,14 @@
+(legacy = true, n = 1)
+(steps = 1, absorbed = 1.3609799888650262, work = 1.2664007621624618, build = (seconds = 1.3970819, bytes = 108414304), evolve = (seconds = 10.5924785, bytes = 782760956), observe = (seconds = 0.346125, bytes = 21645053), peak_bytes = 0x000000004dbd4000)
+(legacy = false, n = 1)
+(steps = 1, absorbed = 1.3609799888650262, work = 1.2664007621624618, build = (seconds = 0.0076658, bytes = 6582540), evolve = (seconds = 0.125819, bytes = 59200485), observe = (seconds = 0.0060881, bytes = 4851414), peak_bytes = 0x000000004dbd4000)
+(legacy = true, n = 16)
+(steps = 16, absorbed = 1.3622114582329488, work = 1.26782804584852, build = (seconds = 0.0077933, bytes = 6582524), evolve = (seconds = 1.5404303, bytes = 985855480), observe = (seconds = 0.0063891, bytes = 4855966), peak_bytes = 0x000000004dbd4000)
+(legacy = false, n = 16)
+(steps = 16, absorbed = 1.3622114582329488, work = 1.26782804584852, build = (seconds = 0.0094138, bytes = 6582540), evolve = (seconds = 1.4606682, bytes = 985855080), observe = (seconds = 0.005886, bytes = 4855998), peak_bytes = 0x000000004dbd4000)
+(legacy = false, n = 16)
+(steps = 16, absorbed = 1.3622114582329488, work = 1.26782804584852, build = (seconds = 0.0072716, bytes = 6583820), evolve = (seconds = 1.3924244, bytes = 985957416), observe = (seconds = 0.0059319, bytes = 4857246), peak_bytes = 0x000000004dbd4000)
+(legacy = true, n = 16)
+(steps = 16, absorbed = 1.3622114582329488, work = 1.26782804584852, build = (seconds = 0.0082857, bytes = 6584675), evolve = (seconds = 1.5127396, bytes = 985854888), observe = (seconds = 0.0061106, bytes = 4853927), peak_bytes = 0x000000004dbd4000)
+Test Summary:                               | Pass  Total   Time
+Short trace, legacy and current derivatives |   28     28  49.2s

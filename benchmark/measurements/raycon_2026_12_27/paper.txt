@@ -1,0 +1,31 @@
+running 33_raycon_paper_validation ... pass (5.59s)
+Summary written to validation_summary.csv
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_R_m error=0.0 tolerance=0.02
+[PASS] 33_raycon_paper_validation / jaun_fig3_projected_launch_kR_inv_m error=1.375736094809561 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / tracy_tau_formula_max_abs_error error=0.0 tolerance=1.0e-12
+[PASS] 33_raycon_paper_validation / tracy_beta_unitarity_max_abs_error error=7.105427357601002e-15 tolerance=1.0e-10
+[PASS] 33_raycon_paper_validation / tracy_transmitted_dispersion_max_abs error=2.0833113012486137e-11 tolerance=1.0e-8
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_R_m error=0.0260402426296511 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_incoming_kR_inv_m error=1.239983669752453 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_R_m error=0.0292591967358109 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig3_first_transmitted_kR_inv_m error=2.7276120608783714 tolerance=6.0
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_tau error=0.029940030318140215 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig4_first_eta2_over_B error=0.04418571740945609 tolerance=0.12
+[PASS] 33_raycon_paper_validation / jaun_fig4_midplane_tau_symmetry error=0.00288491315945974 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig4_second_tau error=0.027055117158680475 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_R_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_Z_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kR_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_launch_kZ_inv_m error=0.0 tolerance=0.01
+[PASS] 33_raycon_paper_validation / jaun_fig6_7_off_midplane_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_incoming_kZ_inv_m error=1.3112730252161402 tolerance=1.5
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_first_tau error=0.029672148065241905 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig7_off_midplane_second_tau error=0.03308845827749582 tolerance=0.08
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_R_m error=7.077915203890228e-5 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_launch_Z_m error=0.00021964717385480892 tolerance=0.03
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_strong_coupling_conversion_count error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_first_eta2_over_B error=0.10158421160973496 tolerance=0.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_dh_second_eta2_over_B error=1.5545679509729329 tolerance=1.8
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_min_eta2_over_B_first4 error=0.0 tolerance=0.0
+[PASS] 33_raycon_paper_validation / jaun_fig9_10_dh_max_tau_first4 error=0.0 tolerance=0.0

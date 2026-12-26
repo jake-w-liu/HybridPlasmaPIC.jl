@@ -324,10 +324,24 @@ function _tah_rf_trace_feedback(mesh, heat, samples)
     return density, (mapped * scale, (total - mapped) * scale, heat.electron_power - total * scale)
 end
 
+# Existing feedback records store the exact deposited map and partition,
+# without a version for the dispersion arithmetic. An earlier accepted trace
+# may have chosen different adaptive steps near cyclotron resonance. Require
+# a full exact match to one trace, never a mixture or a tolerance comparison.
+function _tah_rf_replay_map(retrace, expected, mismatch)
+    result = retrace()
+    result == expected && return first(result)
+    previous = Base.ScopedValues.with(retrace, Raycon._legacy_stix_replay => true)
+    previous == expected || throw(ArgumentError(mismatch))
+    return first(previous)
+end
+
 function _tah_rf_feedback_replay(mesh, heat, phase)
     isempty(phase.samples) && return nothing
-    density, power = _tah_rf_trace_feedback(mesh, heat, phase.samples)
-    density == phase.density && power == phase.power ||
-        throw(ArgumentError("annular RF feedback replay differs from its deposited trace"))
+    _tah_rf_replay_map(
+        () -> _tah_rf_trace_feedback(mesh, heat, phase.samples),
+        (phase.density, phase.power),
+        "annular RF feedback replay differs from its deposited trace",
+    )
     return nothing
 end

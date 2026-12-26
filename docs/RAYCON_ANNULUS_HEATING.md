@@ -208,7 +208,12 @@ Diagnostics report `opening_density_and_temperature` in m⁻³ and keV,
 absorption and unabsorbed residual. A raw or archive checkpoint retains
 the opening samples, latest map and exact ledger. Restore uses the same
 bound geometry, profile settings, units, calibration and launch context to
-replay that trace before publication.
+replay that trace before publication. Earlier records can have different
+adaptive steps near cyclotron resonance. If the completed replay disagrees,
+the reader retries with the earlier determinant derivatives. A single
+replay must reproduce the entire map and partition exactly. This check
+also applies to the ion receivers below. Subsequent steps use the current
+dispersion derivatives.
 
 ### Refining electron feedback
 
@@ -219,7 +224,7 @@ outer radii are 0.04 and 0.14 m. The toroidal direction has three sectors.
 Run with one Julia thread.
 
 ```sh
-julia --startup-file=no --threads=1 --project=. benchmark/raycon_feedback.jl --short-span
+julia --startup-file=no --threads=1 --project=. benchmark/raycon_feedback.jl
 ```
 
 **Mesh.** The reference changes variables to
@@ -256,12 +261,30 @@ array and in absorbed energy including the outside share must decrease.
 The order computed from the first and last difference must fall between
 0.7 and 1.3 for both observables.
 
-Omitting `--short-span` repeats a coupled trial at `σ = 0.008`.
-On Julia 1.13.5 the first trace reached the end of the ray, but the
-amplitude exhausted its 200,000 attempts at `σ = 0.0045905152`.
-The step refused this incomplete history. The shorter trial changes
-only the coupled ray interval to `σ = 0.004`. The two independent
-absorption comparisons still use the full span.
+The default coupled interval is `σ = 0.008`. On the earlier solver the
+first ray reached the end but its amplitude exhausted 200,000 attempts
+at `σ = 0.0045905152`. The step refused that incomplete history. Near the
+deuterium cyclotron pole cancellation in the dispersion Hessian forced
+smaller and smaller steps. The [circular-basis evaluation](RAY_TRACING.md#the-finite-branch-near-a-cyclotron-pole)
+allows the amplitude to reach the same endpoint with the original budget.
+
+The [full trial](../benchmark/measurements/raycon_2026_12_27/README.md)
+passed all 174 checks on Windows with Julia 1.13.5 and one thread.
+Pressure and absorbed energy converged with orders 0.99981 and 0.99955.
+All four histories accounted for the two units of launch energy. The
+16-step history took 2.157 s and allocated 1,376.33 MB during stepping.
+Setup took 12.5 ms and 6.57 MB, diagnostics 5.88 ms and 4.86 MB, and
+process peak memory including compilation was 1,236,164,608 bytes.
+
+| Steps | In-mesh work | Absorbed including outside | Time stepping (s) | Allocated while stepping (MB) |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 1.269656 | 1.361638 | 0.299 | 168.43 |
+| 4 | 1.270037 | 1.361967 | 0.565 | 341.63 |
+| 8 | 1.270227 | 1.362131 | 1.029 | 687.42 |
+| 16 | 1.270322 | 1.362214 | 2.157 | 1,376.33 |
+
+Adding `--short-span` changes only the coupled interval to `σ = 0.004`.
+The two independent absorption comparisons still use the full span.
 
 The short trial passed all 174 checks at `963b324c` on Windows with
 Julia 1.13.5 and one thread. In Float32 the joint mesh error fell from
@@ -282,7 +305,7 @@ These are single samples after a one-step warmup. The 16-step run also
 spent 7.8 ms and 6.57 MB on initialization and 31.5 ms and 4.85 MB on
 diagnostics. Peak process memory through the last diagnostic was
 1,128,562,688 bytes, including compilation. The result covers one
-electron launch. The longer coupled trace, ion receivers, simultaneous
+electron launch. Ion receivers, simultaneous
 mesh and ray refinement in a live run and larger grids remain open.
 
 ## Prescribed ion heating

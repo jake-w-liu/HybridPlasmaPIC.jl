@@ -167,13 +167,14 @@ function _tah_joint_ion_rf_replay(st, heat, history::_TAHJointIonRFPhase, time, 
         _tah_rf_ray_problem(ray.problem),
         species,
     )
-    maps, power = _tah_joint_ion_rf_trace(st.mesh, heat, history.moments)
     expected = history.power
-    maps == history.node_power &&
-        power.receivers == expected.receivers &&
-        power.other == expected.other &&
-        power.unallocated == expected.unallocated ||
-        throw(ArgumentError("joint Raycon maps or full launch partition differ from trace replay"))
+    maps = _tah_rf_replay_map(
+        (history.node_power, expected.receivers, expected.other, expected.unallocated),
+        "joint Raycon maps or full launch partition differ from trace replay",
+    ) do
+        nodes, power = _tah_joint_ion_rf_trace(st.mesh, heat, history.moments)
+        return nodes, power.receivers, power.other, power.unallocated
+    end
     first_phase = first(history.receivers)
     exposure = _tah_rf_interval_exposure(heat, time, h, first_phase.elapsed, first_phase.opening)
     for (i, binding) in enumerate(heat.receivers)

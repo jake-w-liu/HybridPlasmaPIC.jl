@@ -83,6 +83,34 @@ const PLAIN = setup(DEUTERIUM)
 const KELVIN = ions(PLAIN).ray.temperature
 const HEAT = PLAIN.base.T
 
+@testset "Feedback across a deuterium resonance" begin
+    # First accepted opening samples of benchmark/raycon_feedback.jl.
+    samples = [(8.857154873092955e19, 2.4818443749673045)]
+    heat = electrons(PLAIN; rtol = 1e-9, atol = 1e-10)
+    profile = H._tah_rf_profile_correction(heat.ray, PLAIN.prob, 1, samples)
+    prob = H.Raycon._with_electron_profile(PLAIN.prob, profile)
+    trace = H._tah_rf_run_trace(heat.ray, prob)
+    ray, wave = only(trace.rays), only(trace.amplitude)
+    @test ray.status == wave.status == :end_of_span
+    @test last(ray.sigma) == last(wave.sigma) == 0.008
+    @test sum(wave.dep[:, end]) + exp(last(wave.lnP)) ≈ 1 atol = 1e-12
+
+    # Without ion damping the deposition is still active past the resonance.
+    # Earlier checkpoints used the determinant derivatives for the entire path.
+    case = setup(DEUTERIUM)
+    case.prob.t0[2] = 0
+    cold = electrons(case; sigma_span = 0.0079)
+    run() = H._tah_rf_trace_feedback(case.mesh, cold, samples)
+    old = Base.ScopedValues.with(run, H.Raycon._legacy_stix_replay => true)
+    current = run()
+    @test first(old) != first(current) && last(old) != last(current)
+    replay(density, power) = H._tah_rf_feedback_replay(case.mesh, cold, (; samples, density, power))
+    @test replay(old...) === nothing
+    @test replay(current...) === nothing
+    @test_throws "replay differs" replay(first(current), last(old))
+    @test run() == current
+end
+
 @testset "Unchanged profiles repeat the prescribed source" begin
     # Both traces agree within the tolerance 1e-6 of the integration.
     electron_trace(T) =

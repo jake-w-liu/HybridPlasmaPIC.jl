@@ -1,6 +1,6 @@
 # Separate the mesh, ray and time errors of the annular electron heating feedback.
-#   julia --startup-file=no --threads=1 --project=. benchmark/raycon_feedback.jl --short-span
-# Omit --short-span to repeat the longer coupled trace that exhausted its step budget.
+#   julia --startup-file=no --threads=1 --project=. benchmark/raycon_feedback.jl
+# Add --short-span to stop the coupled trace before deuterium resonance.
 using HybridPlasmaPIC, LinearAlgebra, Test
 
 const H = HybridPlasmaPIC

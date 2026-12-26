@@ -127,6 +127,71 @@ end
     end
 end
 
+# Independent 2×2 eigenvalue in the original Stix form. Resolve the cancellation
+# with 256 bits. Construct the field and parallel projection in cylindrical
+# coordinates directly from ψ, including the sign of both poloidal components.
+function stix_eigenvalue(p, (r, z, kr, kz, om, kf))
+    eq, c = p.eq, p.cnst
+    r0, tall = big(eq.r0), big(eq.elong)^2
+    factor = big(eq.psin) / (big(eq.iaspr) * r0^2)^2
+    s2 = factor * (r^2 * z^2 / tall + (r^2 - r0^2)^2 / 4) / eq.psin
+    br = 2factor * r * z / tall
+    bz = -factor * (r^2 - r0^2 + 2z^2 / tall)
+    bf = big(eq.b0) * r0 / r
+    b = sqrt(br^2 + bz^2 + bf^2)
+    parallel = (c.c / om * (kr * br + kz * bz + kf * bf) / b)^2
+    transverse = (c.c / om)^2 * (kr^2 + kz^2 + kf^2) - parallel
+    S, D = one(r), zero(r)
+    for i in eachindex(p.amass)
+        n = p.n0[i] * (1 - p.na[i] * s2)^p.nb[i]
+        q, m = big(c.e) * p.acharge[i], big(c.mp) * p.amass[i]
+        oc = q * b / m
+        term = n * q^2 / (m * c.eps0 * (oc^2 - om^2))
+        S += term
+        D += oc / om * term
+    end
+    middle = parallel + transverse / 2 - S
+    width = hypot(D, transverse / 2)
+    return middle - sign(middle) * width
+end
+
+@testset "The finite eigenvalue on both sides of ion cyclotron resonance" begin
+    # The first point is on the live annular feedback trajectory. Reversing
+    # all charges swaps the circular basis. Two deuterium populations share
+    # the same pole and must contribute their full density.
+    setprecision(BigFloat, 256) do
+        for sign in (-1, 1), radius in (0.6724632700801917, 0.67246)
+            p = changed(;
+                freq = 60e6,
+                amass = [1 / 1836, 2.0, 2.0],
+                acharge = sign .* [-1.0, 1.0, 1.0],
+                n0 = [1e20, 3e19, 7e19],
+                na = fill(0.9, 3),
+                nb = ones(3),
+            )
+            y = (radius, 0.001054803407695485, -27.70308408478688, -0.4497908574149666)
+            core = R._disp_core(p, y...; need1st = true, need2nd = true)
+            @test (core.st.omc[2] * sign < p.omega) == (radius > 0.67246)
+            x = big.((y..., p.omega, p.kphi))
+            f(v) = stix_eigenvalue(p, v)
+            h = big(2.0)^(-60)
+            derivative(g, v, i) = slope(t -> g(Base.setindex(v, t, i)), v[i], h * max(1, abs(v[i])))
+            @test dispersion_U(p, y) ≈ f(x) atol = 1e-8
+            gradient = [derivative(f, x, i) for i = 1:6]
+            agree([core.dU_vec[2:5]; core.dU_vec[1]; core.dUdkf], gradient; rtol = 1e-8)
+            hessian = [derivative(v -> derivative(f, v, i), x, j) for i = 1:4, j = 1:4]
+            @test issymmetric(core.dU_mat)
+            agree(core.dU_mat, hessian; rtol = 1e-8, atol = 1e-8)
+            # Equal masses and opposite charges give D = 0. Neither circular
+            # component is isolated, even though both are close to resonance.
+            p.amass[1] = 2.0
+            pair = R._disp_core(p, y...; need1st = true, need2nd = true)
+            @test pair.U ≈ f(x) rtol = 1e-8
+            @test all(isfinite, pair.dU_vec) && all(isfinite, pair.dU_mat)
+        end
+    end
+end
+
 @testset "The dispersion relation" begin
     for k in points("disp_eig")
         y = reference("disp_eig/$k/y")

@@ -1,0 +1,71 @@
+(julia = v"1.13.5", cpu = "arrowlake-s", threads = 1, sigma_span = 0.008)
+(T = Float32, m = 4, error = 0.007127840416394745, time = 2.0600142, bytes = 178658404)
+(T = Float32, m = 8, error = 0.0019473238541405458, time = 0.1208739, bytes = 101174662)
+(T = Float32, m = 16, error = 0.0004303100112265924, time = 0.4938499, bytes = 108084607)
+(T = Float32, m = 32, error = 0.00012391097383597236, time = 0.1313939, bytes = 129879911)
+(T = Float32, mesh_order = 1.9486963901550676)
+(T = Float64, m = 4, error = 0.007127896012268932, time = 0.5125675, bytes = 117932888)
+(T = Float64, m = 8, error = 0.0019473651992731036, time = 0.115312, bytes = 102098710)
+(T = Float64, m = 16, error = 0.00043031410668477733, time = 0.3319627, bytes = 109635455)
+(T = Float64, m = 32, error = 0.00012389647235320898, time = 0.3192097, bytes = 133167334)
+(T = Float64, mesh_order = 1.9487564245925804)
+(rtol = 1.0e-6, factor = 1, absorbed = 0.6661845639567845, error = 3.6043215523307026e-8, time = 9.5974131, bytes = 706891717)
+(rtol = 1.0e-6, factor = 2, absorbed = 0.9228237540017044, error = 4.599829561691138e-8, time = 0.0299703, bytes = 21772279)
+(rtol = 1.0e-7, factor = 1, absorbed = 0.6661845973204058, error = 2.679594213184089e-9, time = 0.0647221, bytes = 30535037)
+(rtol = 1.0e-7, factor = 2, absorbed = 0.9228237593292924, error = 4.067070757951541e-8, time = 0.0422893, bytes = 29879453)
+(rtol = 1.0e-8, factor = 1, absorbed = 0.6661846019277685, error = 1.927768500387117e-9, time = 0.0449102, bytes = 39799731)
+(rtol = 1.0e-8, factor = 2, absorbed = 0.9228237593879562, error = 4.061204372796112e-8, time = 0.0788484, bytes = 40141803)
+(rtol = 1.0e-9, factor = 1, absorbed = 0.6661846026527691, error = 2.6527691154853983e-9, time = 0.0683437, bytes = 55495384)
+(rtol = 1.0e-9, factor = 2, absorbed = 0.9228237594933999, error = 4.050660007415274e-8, time = 0.0809433, bytes = 54193104)
+
+Coupled evolution: Error During Test at benchmark\raycon_feedback.jl:214
+  Got exception outside of a @test
+  ArgumentError: RF heating requires a complete ray and amplitude result
+  Stacktrace:
+    [1] _tah_ray_absorption_history(ray::@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}, transport::@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}, species_count::Int64)
+      @ HybridPlasmaPIC src\raycon\annulus_heating.jl:140
+    [2] _tah_ray_absorption_ledger(mesh::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, prob::HybridPlasmaPIC.Raycon.RayconProblem, normalized_trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, species::Int64, all_species::Bool)
+      @ HybridPlasmaPIC src\raycon\annulus_heating.jl:164
+    [3] _tah_ray_absorption(mesh::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, prob::HybridPlasmaPIC.Raycon.RayconProblem, normalized_trace::@NamedTuple{rays::Vector{@NamedTuple{parent::Int64, sigma::Vector{Float64}, y::Matrix{Float64}, status::Symbol}}, conversions::Vector{@NamedTuple{ray::Int64, sigma::Float64, conversion::HybridPlasmaPIC.Raycon.RayconConversion}}, amplitude::Vector{@NamedTuple{sigma::Vector{Float64}, y::Matrix{Float64}, W::Matrix{Float64}, lnE2::Vector{Float64}, lnP::Vector{Float64}, phase::Vector{Float64}, dep::Matrix{Float64}, inkspace::Vector{Bool}, nmaslov::Int64, status::Symbol}}}, species::Int64)
+      @ HybridPlasmaPIC src\raycon\annulus_heating.jl:101
+    [4] _tah_rf_trace_feedback(mesh::ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, heat::HybridPlasmaPIC._AnnulusRFFeedback{Float64}, samples::Vector{Tuple{Float64, Float64}})
+      @ HybridPlasmaPIC src\raycon\annulus_feedback.jl:319
+    [5] _tah_rf_step_control(st::ToroidalAnnulusHybridPIC{Float64, ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, EvolvingElectrons{Float64}, @NamedTuple{n::Array{Float64, 3}, Ji::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, ui::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, B::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, E::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, Ecov::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, J::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, pe::Array{Float64, 3}, gradp::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, ninv::Array{Float64, 3}, ue::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}}}, time::Float64, h::Float64, elapsed::Rational{BigInt}, opening::Float64)
+      @ HybridPlasmaPIC src\electrons\annulus_rf_heating.jl:292
+    [6] step!(st::ToroidalAnnulusHybridPIC{Float64, ToroidalAnnulusGrid{Float64, MixedShockOperators{3, Float64, Tuple{FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}, FourierDerivYWorkspace{Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 2, Int64}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 2, Int64}, Float64}}}, Tuple{Matrix{Float64}, Matrix{Float64}}}}, EvolvingElectrons{Float64}, @NamedTuple{n::Array{Float64, 3}, Ji::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, ui::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, B::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, E::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, Ecov::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, J::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, pe::Array{Float64, 3}, gradp::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}, ninv::Array{Float64, 3}, ue::Tuple{Array{Float64, 3}, Array{Float64, 3}, Array{Float64, 3}}}}, species::Vector{ParticleSet{3, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Float64)
+      @ HybridPlasmaPIC src\models\toroidal_annulus_hybrid_pic.jl:1395
+    [7] macro expansion
+      @ benchmark\raycon_feedback.jl:162 [inlined]
+    [8] macro expansion
+      @ .\timing.jl:699 [inlined]
+    [9] trajectory(case::@NamedTuple{problem::HybridPlasmaPIC.Raycon.RayconProblem, units::PlasmaUnits{Float64}, density::Float64, temperature::Float64, kev::Float64}, steps::Int64, sigma_span::Float64)
+      @ Main benchmark\raycon_feedback.jl:161
+   [10] feedback(case::@NamedTuple{problem::HybridPlasmaPIC.Raycon.RayconProblem, units::PlasmaUnits{Float64}, density::Float64, temperature::Float64, kev::Float64}, sigma_span::Float64)
+      @ Main benchmark\raycon_feedback.jl:186
+   [11] macro expansion
+      @ benchmark\raycon_feedback.jl:215 [inlined]
+   [12] macro expansion
+      @ share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [13] macro expansion
+      @ benchmark\raycon_feedback.jl:215 [inlined]
+   [14] macro expansion
+      @ share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [15] main()
+      @ Main benchmark\raycon_feedback.jl:206
+   [16] top-level scope
+      @ benchmark\raycon_feedback.jl:220
+   [17] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [18] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [19] _start()
+      @ Base .\client.jl:577
+Test Summary:            | Pass  Error  Total     Time
+Raycon electron feedback |  150      1    151  1m49.4s
+  Mesh in Float32        |   62            62     3.1s
+  Mesh in Float64        |   62            62     1.9s
+  Integrated absorption  |   26            26    10.2s
+  Coupled evolution      |           1      1  1m34.2s
+RNG of the outermost testset: Random.Xoshiro(0xad2a2aad584afc53, 0x4890cc034b0938ef, 0xd4209ccd39f4996a, 0xa55c08f3ea9abcfd, 0x3103dd64c568d11d)
+ERROR: LoadError: Some tests did not pass: 150 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at benchmark\raycon_feedback.jl:220

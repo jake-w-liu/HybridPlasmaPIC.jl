@@ -152,6 +152,132 @@ end
 
 # ---------------------------------------------------------------- tensor core
 
+# Reconstruct earlier annular deposition receipts with the original arithmetic.
+const _legacy_stix_replay = Base.ScopedValues.ScopedValue(false)
+
+# One entry of a mixed second derivative, including both first derivatives.
+# Only the finite branch close to a cyclotron pole needs the scalar formula below.
+struct _RayPartial
+    value::Float64
+    x::Float64
+    y::Float64
+    xy::Float64
+end
+
+_RayPartial(a::Float64) = _RayPartial(a, 0.0, 0.0, 0.0)
+Base.:+(a::_RayPartial, b::_RayPartial) =
+    _RayPartial(a.value + b.value, a.x + b.x, a.y + b.y, a.xy + b.xy)
+Base.:-(a::_RayPartial, b::_RayPartial) =
+    _RayPartial(a.value - b.value, a.x - b.x, a.y - b.y, a.xy - b.xy)
+Base.:*(a::_RayPartial, b::_RayPartial) = _RayPartial(
+    a.value * b.value,
+    a.x * b.value + a.value * b.x,
+    a.y * b.value + a.value * b.y,
+    a.xy * b.value + a.x * b.y + a.y * b.x + a.value * b.xy,
+)
+_ray_chain(a::_RayPartial, f, df, ddf) =
+    _RayPartial(f, df * a.x, df * a.y, df * a.xy + ddf * a.x * a.y)
+function Base.inv(a::_RayPartial)
+    q = inv(a.value)
+    return _ray_chain(a, q, -q^2, 2q^3)
+end
+function Base.sqrt(a::_RayPartial)
+    q = sqrt(a.value)
+    return _ray_chain(a, q, 0.5 / q, -0.25 / q^3)
+end
+
+# In a circular basis the 2×2 diagonal entries are X−F and X−G, with
+# X = N∥² + A, A = N⊥²/2, and the off-diagonal magnitude is A.
+# F = S−sD is regular at ω = sΩ, G = S+sD has the pole. Form r = 1/(F−G)
+# by multiplying numerator and denominator by δ = ω−sΩ first. In this form
+# the finite eigenvalue and both derivatives remain regular through resonance.
+# Direct differentiation of det(DD−U I) cancels terms growing as δ⁻⁴.
+function _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
+    # Spatial functions depend on R,Z only. The other independent variables
+    # are kR,kZ,ω,kφ. Differentiate at fixed values of all other coordinates.
+    spatial(v, r, z, rr, rz, zz) = _RayPartial(
+        v,
+        i == 1 ? r : (i == 2 ? z : 0.0),
+        j == 1 ? r : (j == 2 ? z : 0.0),
+        j > 2 ? 0.0 : (i == 2 ? zz : (j == 1 ? rr : rz)),
+    )
+    variable(v, k) = _RayPartial(v, i == k, j == k, 0.0)
+    s = spatial(g.sflx, g.dsdr, g.dsdz, g.dsdr2, g.dsdrz, g.dsdz2)
+    b = spatial(g.b, db...)
+    er = spatial(g.eper, g.deperdr, g.deperdz, g.deperdr2, g.deperdrz, g.deperdz2)
+    ez = spatial(g.epez, g.depezdr, g.depezdz, g.depezdr2, g.depezdrz, g.depezdz2)
+    ef = spatial(g.epef, g.depefdr, g.depefdz, g.depefdr2, g.depefdrz, g.depefdz2)
+    kR, kZ, kf = variable(kr, 3), variable(kz, 4), variable(prob.kphi, 6)
+    omega = variable(prob.omega, 5)
+    coom = _RayPartial(prob.cnst.c) * inv(omega)
+    parallel = coom * (kR * er + kf * ef + kZ * ez)
+    N2 = coom * coom * (kR * kR + kZ * kZ + kf * kf)
+    A = _RayPartial(0.5) * (N2 - parallel * parallel)
+    X = parallel * parallel + A
+
+    one = _RayPartial(1.0)
+    sign_pole = sign(st.omc[pole])
+    cyclotron(k) = _ray_chain(b, sign_pole * st.omc[k], sign_pole * st.omc[k] / g.b, 0.0)
+    delta = omega - cyclotron(pole)
+    F = one
+    gap = _RayPartial(0.0)
+    for k in eachindex(st.omc)
+        wp2 = st.omp2[k]
+        iszero(wp2) && continue
+        d = prof.dLNnds[k]
+        weight = _ray_chain(s, wp2, wp2 * d, wp2 * (d^2 + prof.dLNnds2[k])) * inv(omega)
+        oc = cyclotron(k)
+        regular = inv(omega + oc)
+        F = F - weight * regular
+        # Several species with the same charge-to-mass ratio share one pole.
+        ratio = st.omc[k] == st.omc[pole] ? one : delta * inv(omega - oc)
+        gap = gap + weight * (ratio - delta * regular)
+    end
+    # Opposite charge species can cancel the circular splitting. Then
+    # neither diagonal is isolated and the determinant form is preferable.
+    !iszero(gap.value) && abs(delta.value * A.value) <= abs(gap.value) || return nothing
+    r = delta * inv(gap)
+    diagonal = X - F
+    # The finite eigenvalue must be the one nearest zero.
+    1 + 2r.value * diagonal.value > 0 || return nothing
+    a = _RayPartial(2.0) * A * r
+    return diagonal - A * a * inv(one + sqrt(one + a * a))
+end
+
+function _circular_eigenvalue(prob, g, st, rho, theta, kr, kz, need1st, need2nd)
+    # With dimensionless detuning d, the determinant Hessian divides terms
+    # of order d⁻⁴ by a gap of order d⁻¹. Switch before eps()/d³ reaches
+    # 1e-9 (the next binary fraction above cbrt(eps()/1e-9)).
+    detuning = prob.omega / 128
+    pole = 0
+    for k in eachindex(st.omc)
+        distance = abs(abs(st.omc[k]) - prob.omega)
+        if distance < detuning && st.omp2[k] > 0
+            pole = k
+            detuning = distance
+        end
+    end
+    (pole == 0 || _legacy_stix_replay[]) && return nothing
+    prof = plasma_profiles(prob, g.sflx)
+    db = _dmagnetic(prob.eq, rho, theta)
+    entry(i, j) = _circular_derivative(prob, g, st, prof, db, kr, kz, pole, i, j)
+    f = entry(5, 6)
+    f === nothing && return nothing
+    dU = zeros(need1st ? 5 : 0)
+    H = zeros(need2nd ? 4 : 0, need2nd ? 4 : 0)
+    if need1st
+        dU[1] = f.x
+        for j = 1:4, i = (need2nd ? 1 : j):j
+            u = entry(i, j)::_RayPartial
+            dU[j+1] = u.y
+            if need2nd
+                H[i, j] = H[j, i] = u.xy
+            end
+        end
+    end
+    return (; U = f.value, dU_vec = dU, dUdkf = f.y, dU_mat = H)
+end
+
 # Everything disp_eig computes at one phase-space point. `need1st` adds the
 # exact eigenvalue gradient dU_vec = [dU/dω, dU/dr, dU/dz, dU/dkr, dU/dkz];
 # `need2nd` adds the 4×4 Hessian dU_mat over (r, z, kr, kz).
@@ -211,7 +337,10 @@ function _disp_core(
     cD23 = conj(D23)
     F = eigen(Hermitian(DD))
     ind = argmin(abs.(F.values))
-    U = F.values[ind]
+    regular = if !is3x3
+        _circular_eigenvalue(prob, geo, st, rho, theta, kr, kz, need1st, need2nd)
+    end
+    U = regular === nothing ? F.values[ind] : regular.U
     pol = F.vectors[:, ind]
     mon2 = if is3x3
         abs((D22 * D33 - D23 * cD23) + (D11 * D33 - D13 * cD13) + (D11 * D22 - D12 * cD12))
@@ -374,6 +503,10 @@ function _disp_core(
             real((dD11dkf * (D22 - U) + dD22dkf * (D11 - U)) / ss2 - 2 * real(cD12 * dD12dkf) / ss2)
     end
 
+    if regular !== nothing
+        dU_vec = regular.dU_vec
+        dUdkf = regular.dUdkf
+    end
     lvl1 = (;
         base...,
         dD11_vec,
@@ -389,6 +522,7 @@ function _disp_core(
         dNpdz,
     )
     need2nd || return lvl1
+    regular === nothing || return (; lvl1..., dU_mat = regular.dU_mat)
 
     # ----- second derivatives (dU_mat over (r, z, kr, kz)) -----
     dSdr2 =

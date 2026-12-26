@@ -1,0 +1,3 @@
+(index = 1, before = "delta = omega - cyclotron(pole)", gradient = 0.35704523992355225, hessian = 0.07980995611355168)
+(index = 2, before = "r = delta * inv(gap)", gradient = 0.1785211307339442, hessian = 0.08530829694881706)
+(index = 3, before = "kR * er + kf * ef + kZ * ez", gradient = 0.11216866670396904, hessian = 0.04752578699882355)

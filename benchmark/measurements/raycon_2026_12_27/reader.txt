@@ -1,0 +1,70 @@
+label = "main"
+calc == (phase.density, phase.power) = true
+old == (phase.density, phase.power) = false
+Float64.(calc[2]) = (324.8371645268133, 23.57371262281947, 163.58912285036723)
+Float64.(phase.power) = (324.8371645268133, 23.57371262281947, 163.58912285036723)
+last(op) = "chk"
+t.time = 3.7030236
+t.bytes = 324073964
+u.time = 0.3693883
+u.bytes = 102229279
+Float64.(st.rf_feedback.power) = (325.2266368225234, 23.520946872545835, 163.25241630493076)
+last(op) = "run"
+t.time = 0.2354591
+t.bytes = 82791451
+u.time = 0.1302706
+u.bytes = 88083026
+Float64.(st.rf_feedback.power) = (325.2266368225234, 23.520946872545835, 163.25241630493076)
+label = "main"
+calc == (phase.density, phase.power) = true
+old == (phase.density, phase.power) = false
+Float64.(calc[2]) = (324.8371645268133, 23.57371262281947, 163.58912285036723)
+Float64.(phase.power) = (324.8371645268133, 23.57371262281947, 163.58912285036723)
+last(op) = "chk"
+t.time = 0.1292359
+t.bytes = 77917262
+u.time = 0.1177418
+u.bytes = 88086530
+Float64.(st.rf_feedback.power) = (325.2266368225234, 23.520946872545835, 163.25241630493076)
+last(op) = "run"
+t.time = 0.1429555
+t.bytes = 77977605
+u.time = 0.1202007
+u.bytes = 88082994
+Float64.(st.rf_feedback.power) = (325.2266368225234, 23.520946872545835, 163.25241630493076)
+label = "old"
+calc == (phase.density, phase.power) = false
+old == (phase.density, phase.power) = true
+Float64.(calc[2]) = (321.01757727404225, 167.27904749823574, 23.703375227722006)
+Float64.(phase.power) = (321.01757727869165, 167.27904749358686, 23.703375227721494)
+last(op) = "chk"
+t.time = 0.0643213
+t.bytes = 50538106
+u.time = 0.0648075
+u.bytes = 32909008
+Float64.(st.rf_feedback.power) = (321.3837517765343, 166.96574494103976, 23.650503282425916)
+last(op) = "run"
+t.time = 0.066556
+t.bytes = 50599409
+u.time = 0.0695884
+u.bytes = 32909072
+Float64.(st.rf_feedback.power) = (321.3837517765343, 166.96574494103976, 23.650503282425916)
+label = "stored"
+calc == (phase.density, phase.power) = false
+old == (phase.density, phase.power) = true
+Float64.(calc[2]) = (321.7434667167468, 166.03963943065338, 24.21689385259981)
+Float64.(phase.power) = (321.7438630498029, 166.0392430971653, 24.21689385303182)
+last(op) = "chk"
+t.time = 0.0973754
+t.bytes = 47048618
+u.time = 0.0413338
+u.bytes = 29848552
+Float64.(st.rf_feedback.power) = (322.55868982770767, 165.2776680672182, 24.163642105074132)
+last(op) = "run"
+t.time = 0.0613007
+t.bytes = 47110561
+u.time = 0.0805301
+u.bytes = 29848520
+Float64.(st.rf_feedback.power) = (322.55868982770767, 165.2776680672182, 24.163642105074132)
+Test Summary:   | Pass  Total   Time
+Annulus restart |   27     27  51.2s
