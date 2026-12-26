@@ -143,6 +143,13 @@ function histories(mode, root)
                     @test isequal((; a..., runtime = saved.runtime), saved)
                     b = cuda_yee_em_host_snapshot(step!(dest))
                     @test isequal((; b..., runtime = target.runtime), target)
+                    larger = capacitor(n, 3, 1 / 16, rel)
+                    @test_throws ArgumentError reader(larger, file)
+                    @test reader(larger, file; resize = true) === larger
+                    c = cuda_yee_em_host_snapshot(larger)
+                    @test isequal((; c..., runtime = saved.runtime), saved)
+                    d = cuda_yee_em_host_snapshot(step!(larger))
+                    @test isequal((; d..., runtime = target.runtime), target)
                 end
             end
         end

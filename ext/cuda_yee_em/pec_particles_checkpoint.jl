@@ -67,9 +67,18 @@ function _cyp_host_motion!(arrays, x, v, n, L)
     return nothing
 end
 
-function _cyp_host_validate(saved, st)
+function _cyp_host_validate(saved, st; resize = false)
     cfg = st.configuration
     _ch_keys(saved, _CYP_PAYLOAD)
+    typeof(saved.configuration) === typeof(cfg) ||
+        throw(ArgumentError("$_CYP_CONTEXT checkpoint configuration has the wrong layout"))
+    if resize
+        counts = saved.configuration.counts
+        all(>=(0), counts) && sum(BigInt, counts) <= _CH_INDEX_LIMIT || throw(
+            ArgumentError("$_CYP_CONTEXT checkpoint population sizes exceed the accumulator range"),
+        )
+        cfg = (; cfg..., counts)
+    end
     saved.integrator === :resident_cuda_pec_yee_pic &&
         saved.schema === _cyp_schema(cfg) &&
         saved.phase === :synchronized_integer &&
@@ -199,8 +208,9 @@ function _cyp_snapshot(st, species)
     )
 end
 
-function _cyp_restore!(st, species, saved)
-    _cyp_host_validate(saved, st)
+function _cyp_restore!(st, species, saved; resize)
+    _cyp_host_validate(saved, st; resize)
+    cfg = saved.configuration
     fields = _cyp_upload_fields(saved.fields)
     previous = _cyp_upload_fields(saved.previous_fields)
     impulse = map(_ch_device_vector, saved.last_impulse)
@@ -208,13 +218,21 @@ function _cyp_restore!(st, species, saved)
         (_ch_device_vector(p.x), map(_ch_device_vector, p.v)) for p in saved.previous_motion
     ]
     loaded = _ch_restore_particles(saved.species)
-    _cyp_check_replay!(st, saved.step, loaded, motion, previous, fields, impulse, saved.ledger)
+    # Replay may overwrite scratch space even on failure. Keep the live
+    # bindings and all committed arrays untouched until the stream drains.
+    trial = if cfg.counts == st.configuration.counts
+        st
+    else
+        _cyp_new_state(cfg, st.layout, loaded, st.context, st.device, st.stream)
+    end
+    _cyp_check_replay!(trial, saved.step, loaded, motion, previous, fields, impulse, saved.ledger)
     binding = map(_ch_binding, loaded)
     CUDA.synchronize(st.stream)
     for (ps, candidate) in zip(species, loaded)
         ps.x, ps.v = candidate.x, candidate.v
         ps.weight, ps.id, ps.tag = candidate.weight, candidate.id, candidate.tag
     end
+    st.configuration, st.motion = cfg, trial.motion
     st.binding, st.previous_motion = binding, motion
     st.fields, st.previous, st.impulse = fields, previous, impulse
     st.time, st.step, st.ledger = saved.time, saved.step, saved.ledger
@@ -244,16 +262,17 @@ function _CH.save_checkpoint(
     end
 end
 
-_CH.load_checkpoint!(st::_ResidentCUDAYeePEC, path::AbstractString) =
-    _CH.load_checkpoint!(st, st.species, path)
+_CH.load_checkpoint!(st::_ResidentCUDAYeePEC, path::AbstractString; resize::Bool = false) =
+    _CH.load_checkpoint!(st, st.species, path; resize)
 
 function _CH.load_checkpoint!(
     st::_ResidentCUDAYeePEC,
     species::AbstractVector,
-    path::AbstractString,
+    path::AbstractString;
+    resize::Bool = false,
 )
     return _cyp_operation(st, species) do
-        _cyp_restore!(st, species, Serialization.deserialize(path))
+        _cyp_restore!(st, species, Serialization.deserialize(path); resize)
     end
 end
 
@@ -269,11 +288,16 @@ function _CH.archive_run(
     end
 end
 
-_CH.load_archive!(st::_ResidentCUDAYeePEC, path::AbstractString) =
-    _CH.load_archive!(st, st.species, path)
+_CH.load_archive!(st::_ResidentCUDAYeePEC, path::AbstractString; resize::Bool = false) =
+    _CH.load_archive!(st, st.species, path; resize)
 
-function _CH.load_archive!(st::_ResidentCUDAYeePEC, species::AbstractVector, path::AbstractString)
+function _CH.load_archive!(
+    st::_ResidentCUDAYeePEC,
+    species::AbstractVector,
+    path::AbstractString;
+    resize::Bool = false,
+)
     return _cyp_operation(st, species) do
-        _cyp_restore!(st, species, _CH.load_run(path).state)
+        _cyp_restore!(st, species, _CH.load_run(path).state; resize)
     end
 end

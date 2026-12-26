@@ -38,6 +38,16 @@ records at steps 0, 1 and 2 for both movers. The
 numerical arrays, the opening record, the current, the ledger and
 the next endpoint. Each runtime reports its own provenance.
 
+### Changed-count replay
+
+After adding opt-in resizing, repeat the same reader on those prior files.
+Both [6.4.1](pec2hist-641.txt) and [6.6.0](pec2hist-6.txt) passed 96
+checks each. The reader first rejects a threefold population mismatch
+in strict mode, then restores with `resize=true` and reproduces the next
+step. The [6.4.1](pec2-641.txt) and [6.6.0](pec2-6.txt) suites passed 271
+checks each. They include growth from an empty species, shrinkage back to
+zero, and a failed field replay with all committed data intact.
+
 ## Services and transfer cost
 
 Use a single Julia thread and [CUDA.jl 6.4.1](pecost1.txt). Use

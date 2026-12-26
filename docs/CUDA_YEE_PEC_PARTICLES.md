@@ -99,7 +99,12 @@ CUDA device. Stepping transfers a bounded number of control and diagnostic
 scalars. `cuda_yee_em_host_snapshot(state)` downloads the committed arrays
 and latest opening state. The raw `save_checkpoint`/`load_checkpoint!` and
 `archive_run`/`load_archive!` methods use the same fixed grid, species factors,
-ordered population sizes and wall policy. They replay the most recent
+ordered population sizes and wall policy by default. To grow or shrink a
+population during restore, specify `load_checkpoint!(state, path; resize=true)`
+or `load_archive!(state, path; resize=true)`. An empty species is allowed.
+Only the counts may differ. The destination species objects remain bound,
+and the loader publishes their replacement arrays after device replay
+has passed. Both loaders replay the most recent
 particle/field step and its work/contact history on the destination device
 before publishing a restart. The phase at step zero replays the initial
 charge and longitudinal solve. Rejected proposals leave committed arrays

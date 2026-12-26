@@ -28,7 +28,9 @@ struct _CYPECFields
 end
 
 mutable struct _ResidentCUDAYeePEC{C,L} <: _CH.CUDAYeeEMStepper
-    const configuration::C
+    # Only a validated restart may change the ordered population counts.
+    const construction::C
+    configuration::C
     const layout::L
     const species::Vector{_CHParticle}
     binding::Vector{_CYPParticleBinding}
@@ -79,7 +81,10 @@ function _cyp_storage(st, species)
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("$_CYP_CONTEXT requires nearest rounding and gradual underflow"))
     cfg, layout = st.configuration, st.layout
-    k = length(st.species)
+    isequal((; cfg..., counts = st.construction.counts), st.construction) ||
+        throw(ArgumentError("$_CYP_CONTEXT fixed configuration changed"))
+    k = length(cfg.counts)
+    length(st.species) == k || throw(ArgumentError("$_CYP_CONTEXT species count changed"))
     axes(species, 1) == Base.OneTo(k) &&
         length(st.binding) == length(st.motion) == length(st.previous_motion) == k ||
         throw(ArgumentError("$_CYP_CONTEXT requires its ordered populations"))
@@ -365,6 +370,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
     prior = map(_cye_position_velocity, collect(cfg.counts))
     ledger = _CYPLedger((ntuple(_ -> 0.0, 9)..., (0.0, 0.0), (0, 0), 0.0, 0.0, 0.0))
     return _ResidentCUDAYeePEC(
+        cfg,
         cfg,
         layout,
         owners,

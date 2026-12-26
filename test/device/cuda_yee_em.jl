@@ -365,3 +365,53 @@ end
     @test a.ledger.kinetic == a.ledger.opening_kinetic
     @test only(a.species[1].v[1]) == speed
 end
+
+@testset "Explicit resizing replays changed PEC marker counts" for rel in (false, true)
+    mktempdir() do dir
+        raw = joinpath(dir, "raw")
+        arc = joinpath(dir, "archive")
+        st = energetic_cavity(; relativistic = rel)
+        a = snapshot(step!(st))
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 94)
+        b = snapshot(step!(st))
+        function blank()
+            p = population(Float64[], (0, 0, 0); weight = 0.0)
+            q = population([0.1, 0.2, 0.3], (0, 0, 0); q = 0, m = 2, weight = 0.25)
+            return cuda_yee_pec_em_stepper((N,), (L,), [p, q]; dt = DT, c = C, relativistic = rel)
+        end
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            dest = blank()
+            save_checkpoint(joinpath(dir, "seed"), dest)
+            owners = copy(dest.species)
+            before = snapshot(dest)
+            @test_throws ArgumentError restore!(dest, path)
+            @test isequal(snapshot(dest), before)
+            @test restore!(dest, owners, path; resize = true) === dest
+            @test all(x -> x[1] === x[2], zip(owners, dest.species))
+            @test isequal(snapshot(dest), a)
+            @test isequal(snapshot(step!(dest)), b)
+            @test_throws ArgumentError load_checkpoint!(dest, joinpath(dir, "seed"))
+            load_checkpoint!(dest, joinpath(dir, "seed"); resize = true)
+            @test isequal(snapshot(dest), before)
+            @test isequal(snapshot(step!(dest)), snapshot(step!(blank())))
+        end
+        dest = blank()
+        start = snapshot(dest)
+        bad = deepcopy(a)
+        bad.fields.E[1][1] += 0.125
+        cfg = a.configuration
+        for payload in (
+            bad,
+            (; a..., configuration = (; cfg..., counts = (typemax(Int), 2))),
+            (; a..., configuration = (; cfg..., counts = (-1, 2))),
+            (; a..., configuration = (; cfg..., counts = (0, 3))),
+            (; a..., configuration = (; cfg..., counts = (1.0, 2.0))),
+            (; a..., configuration = (; cfg..., left_electric = 1.0)),
+        )
+            serialize(raw, payload)
+            @test_throws ArgumentError load_checkpoint!(dest, raw; resize = true)
+            @test isequal(snapshot(dest), start)
+        end
+    end
+end
