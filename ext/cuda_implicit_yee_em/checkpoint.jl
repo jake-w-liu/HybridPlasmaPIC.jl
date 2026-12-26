@@ -15,7 +15,8 @@ const _CIY_KEYS = (
 
 function _ciy_host_state(saved, st)
     variable = _ciy_variable(st.configuration)
-    _ch_keys(saved, variable ? (_CIY_KEYS..., :interval) : _CIY_KEYS)
+    required = variable ? (_CIY_KEYS..., :interval) : _CIY_KEYS
+    _ch_keys(saved, st.fixed_charge === nothing ? required : (required..., :fixed_charge))
     saved.integrator === :cuda_implicit_yee_em_d1 &&
         saved.schema === _ciy_schema(st.configuration) &&
         saved.phase === :synchronized_integer &&
@@ -34,6 +35,13 @@ function _ciy_host_state(saved, st)
     fields = _cye_host_field_arrays(saved.fields, cfg.n)
     _cye_host_impulse(saved.impulse, cfg.n)
     arrays = AbstractArray[fields..., saved.impulse...]
+    if st.fixed_charge !== nothing
+        _ch_host_vector(saved.fixed_charge, Float64, cfg.n)
+        _ch_host_supported((saved.fixed_charge,))
+        isequal(saved.fixed_charge, Array(st.fixed_charge)) ||
+            throw(ArgumentError("CUDA implicit Yee fixed nodal charge differs"))
+        push!(arrays, saved.fixed_charge)
+    end
     if saved.step == 0
         saved.opening === nothing &&
             saved.latest === nothing &&
@@ -119,7 +127,9 @@ function _ciy_snapshot(st, species)
             latest = st.last,
             runtime = _ch_runtime(st),
         )
-        return variable ? (; record..., interval = st.interval) : record
+        variable && (record = (; record..., interval = st.interval))
+        return st.fixed_charge === nothing ? record :
+               (; record..., fixed_charge = Array(st.fixed_charge))
     end
 end
 
@@ -173,7 +183,14 @@ function _ciy_prepare(st, species, saved)
         _ciy_storage(st, species)
         _ciy_host_state(saved, st)
         particles = _ch_restore_particles(saved.species)
-        trial = _ciy_allocate(st.configuration, particles, st.context, st.device, st.stream)
+        trial = _ciy_allocate(
+            st.configuration,
+            particles,
+            st.context,
+            st.device,
+            st.stream,
+            st.fixed_charge,
+        )
         _ciy_storage(trial, particles)
         _ces_particle_values(trial, particles)
         expected = _cye_upload_fields(saved.fields)

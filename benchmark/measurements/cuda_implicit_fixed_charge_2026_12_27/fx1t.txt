@@ -1,0 +1,34 @@
+[testset] depth=2 seconds=18.0 compile=15.1 name=Stationary nodal charge drives only the longitudinal constraint
+[testset] depth=2 seconds=9.7 compile=6.4 name=Two charged signs and fixed nodes, schema 9
+[testset] depth=2 seconds=3.3 compile=2.7 name=Two charged signs and fixed nodes, schema 10
+[testset] depth=2 seconds=5.6 compile=3.5 name=Two charged signs and fixed nodes, schema 11
+[testset] depth=2 seconds=2.8 compile=2.5 name=Two charged signs and fixed nodes, schema 12
+[testset] depth=2 seconds=5.2 compile=3.0 name=Two charged signs and fixed nodes, schema 13
+[testset] depth=2 seconds=2.9 compile=2.5 name=Two charged signs and fixed nodes, schema 14
+[testset] depth=2 seconds=4.5 compile=2.8 name=Two charged signs and fixed nodes, schema 15
+[testset] depth=2 seconds=2.5 compile=2.3 name=Two charged signs and fixed nodes, schema 16
+[testset] depth=1 seconds=70.4 compile=42.4 name=device/cuda_implicit_fixed_charge.jl
+[testset] depth=2 seconds=2.6 compile=2.1 name=The initial periodic mean binds the first opening, schema 1
+[testset] depth=2 seconds=1.9 compile=1.7 name=The initial periodic mean binds the first opening, schema 2
+[testset] depth=2 seconds=1.8 compile=1.6 name=The initial periodic mean binds the first opening, schema 3
+[testset] depth=2 seconds=2.0 compile=1.8 name=The initial periodic mean binds the first opening, schema 4
+[testset] depth=2 seconds=1.8 compile=1.6 name=The initial periodic mean binds the first opening, schema 5
+[testset] depth=2 seconds=1.9 compile=1.7 name=The initial periodic mean binds the first opening, schema 6
+[testset] depth=2 seconds=1.9 compile=1.6 name=The initial periodic mean binds the first opening, schema 7
+[testset] depth=2 seconds=1.9 compile=1.6 name=The initial periodic mean binds the first opening, schema 8
+[testset] depth=2 seconds=1.7 compile=0.8 name=The first periodic interval must admit its field coefficients
+[testset] depth=1 seconds=17.6 compile=14.5 name=device/cuda_implicit_origin.jl
+[testset] depth=2 seconds=13.7 compile=13.6 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=1.5 compile=1.4 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=1.9 compile=1.1 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=2.3 compile=1.1 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=2.3 compile=2.0 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=2.2 compile=1.9 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=6.6 compile=6.2 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.2 compile=1.9 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.2 compile=1.8 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=2 seconds=2.4 compile=1.9 name=Implicit proper momenta, sign, seam, work and replay
+[testset] depth=1 seconds=41.1 compile=35.8 name=device/cuda_implicit_yee_em.jl
+[testset] depth=0 seconds=129.5 compile=93.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1495   1495  2m09.5s

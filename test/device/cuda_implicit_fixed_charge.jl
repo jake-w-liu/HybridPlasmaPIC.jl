@@ -1,0 +1,115 @@
+using HybridPlasmaPIC, Test, Serialization
+import CUDA
+
+CUDA.functional() && CUDA.cuFFT.functional() || error("Physical NVIDIA device and cuFFT required")
+CUDA.allowscalar(false)
+
+include("support/cuda_implicit_yee_em.jl")
+const PROFILE = [0.125, -0.125, 0.25, 0, -0.25, 0.0625, 0, -0.0625, 0]
+const EMPTY = [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in signed_case()]
+
+# Cardinal cubic from distances, independent of the solver's chart bins.
+function physical_density(state)
+    rho = copy(state.fixed_charge)
+    for p in state.species, j in eachindex(p.weight), i in eachindex(rho)
+        d = abs(p.x[1][j] - (i - 1) * L / N)
+        r = min(d, L - d) * N / L
+        shape = r <= 1 ? (4 - 6r^2 + 3r^3) / 6 : r <= 2 ? (2 - r)^3 / 6 : 0.0
+        rho[i] += p.q * p.weight[j] * shape * (N / L)
+    end
+    return rho
+end
+
+function static_field(density)
+    a = cumsum(density) .* (L / N)
+    return a .+ (1 / 8 - sum(a) / N)
+end
+
+@testset "Stationary nodal charge drives only the longitudinal constraint" begin
+    a = device(PROFILE)
+    st = coupled(EMPTY; background_charge = a)
+    fill!(a, NaN)
+    CUDA.synchronize()
+    init!(st)
+    expected = static_field(PROFILE)
+    for i = 0:3
+        i == 0 || step!(st)
+        s = snapshot(st)
+        @test s.step == i
+        @test s.fixed_charge == PROFILE
+        @test s.fields.rho == PROFILE
+        @test maximum(abs, s.fields.E[1] - expected) < 1e-13
+        @test all(v -> all(iszero, v), s.impulse)
+    end
+    @test_throws ArgumentError init!(coupled(EMPTY; background_charge = device(ones(N))))
+    @test_throws ArgumentError coupled(; background_charge = copy(PROFILE))
+    @test_throws ArgumentError coupled(; background_charge = device(Float32.(PROFILE)))
+    @test_throws DimensionMismatch coupled(; background_charge = device(ones(N - 1)))
+    for value in (NaN, Inf, nextfloat(0.0))
+        bad = copy(PROFILE)
+        bad[3] = value
+        @test_throws ArgumentError coupled(; background_charge = device(bad))
+    end
+    p = resident(ParticleSet{1,Float64}(N))
+    @test_throws ArgumentError cuda_implicit_yee_em_stepper(
+        (N,),
+        (L,),
+        p;
+        dt = H,
+        background_charge = p.weight,
+    )
+end
+
+@testset "Two charged signs and fixed nodes, schema $schema" for schema = 9:16
+    varying = iseven(schema)
+    long = schema in (11, 12, 15, 16)
+    options = (;
+        variable_dt = varying,
+        max_crossings = long ? N : 0,
+        kinematics = schema > 12 ? :relativistic : :nonrelativistic,
+    )
+    profile(rows) = coupled(rows; background_charge = device(PROFILE), options...)
+    st = init!(profile(long ? fast_case() : signed_case()))
+    start = snapshot(st)
+    @test start.schema == schema
+    @test start.fixed_charge == PROFILE
+    @test maximum(abs, start.fields.rho - physical_density(start)) < 1e-13
+    @test maximum(abs, start.fields.E[1] - static_field(physical_density(start))) < 1e-13
+    h = varying ? H / 2 : H
+    step!(st; dt = h)
+    saved = snapshot(st)
+    @test maximum(abs, saved.fields.rho - physical_density(saved)) < 1e-13
+    r = cuda_implicit_yee_em_host_diagnostics(st).latest
+    @test max(r.gauss, r.continuity) < 1e-13
+    @test max(r.velocity_residual, r.faraday_residual, r.ampere_residual) <= 1.1e-12
+    @test abs(r.work.assembly_defect) < 1e-14
+    @test abs(r.work.energy_defect) < 1e-11
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 12)
+        expected = snapshot(step!(st))
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            dest = profile(EMPTY)
+            restore!(dest, path)
+            @test isequal(snapshot(dest), saved)
+            @test isequal(snapshot(step!(dest)), expected)
+            other =
+                init!(coupled(EMPTY; background_charge = device(circshift(PROFILE, 1)), options...))
+            before = snapshot(other)
+            @test_throws "fixed nodal charge differs" restore!(other, path)
+            @test isequal(snapshot(other), before)
+        end
+        for damaged in (
+            (; saved..., schema = schema - 8),
+            (; saved..., fixed_charge = saved.fields.rho),
+            (; saved..., fixed_charge = circshift(PROFILE, 1)),
+        )
+            serialize(raw, damaged)
+            save_run(arc, damaged, load_run(arc).meta)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test_throws ArgumentError load_archive!(st, arc)
+            @test isequal(snapshot(st), expected)
+        end
+    end
+end

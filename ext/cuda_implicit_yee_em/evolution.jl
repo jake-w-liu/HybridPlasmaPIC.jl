@@ -34,6 +34,7 @@ end
 
 mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICStepper
     const configuration::C
+    const fixed_charge::Union{Nothing,_CHF}
     const g::_CUDAYeeEMGrid
     const species::Vector{_CHParticle}
     counts::Vector{Int}
@@ -99,7 +100,11 @@ _ciy_variable(cfg) = haskey(cfg, :variable_dt)
 _ciy_long(cfg) = haskey(cfg, :max_crossings)
 _ciy_rel(cfg) = get(cfg, :relativistic_mover, nothing)
 _ciy_schema(cfg) =
-    1 + Int(_ciy_variable(cfg)) + 2Int(_ciy_long(cfg)) + 4Int(_ciy_rel(cfg) !== nothing)
+    1 +
+    Int(_ciy_variable(cfg)) +
+    2Int(_ciy_long(cfg)) +
+    4Int(_ciy_rel(cfg) !== nothing) +
+    8Int(cfg.background_charge === :nodal)
 
 function _ciy_factors(cfg, h)
     if !_ciy_variable(cfg)
@@ -135,7 +140,7 @@ function _ciy_clock(cfg, time, step, interval)
     return start >= nextfloat(count * floatmin(Float64), prior - count)
 end
 
-function _ciy_allocate(cfg, owners, ctx, dev, stream)
+function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
     (; n, L, dx, dt, c) = cfg
     multiplier = _cye_gauss_multiplier(n, dx)
     gain = _ch_positive("implicit Yee Gauss inverse gain", maximum(abs, multiplier))
@@ -162,6 +167,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream)
     end
     return _ResidentCUDAImplicitYee(
         cfg,
+        fixed_charge,
         g,
         owners,
         counts,
@@ -201,7 +207,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     max_crossings::Integer = 0,
     kinematics::Symbol = :nonrelativistic,
     c::Real = 1,
-    background_charge::Real = 0,
+    background_charge = 0,
     mean_electric_x::Real = 0,
     E = nothing,
     B = nothing,
@@ -239,6 +245,11 @@ function _CH.cuda_implicit_yee_em_stepper(
     owners = _ch_populations(species isa _CHParticle ? _CHParticle[species] : species)
     original = Tuple((ps.q, ps.m) for ps in owners)
     (; electric, magnetic, kicks) = _ciy_coefficients(h, dx, speed, original)
+    background_charge isa Union{Real,_CHF} || throw(
+        ArgumentError(
+            "CUDA implicit Yee needs a uniform charge density or a Float64 DeviceMemory profile",
+        ),
+    )
     cfg = (;
         n,
         L,
@@ -248,7 +259,8 @@ function _CH.cuda_implicit_yee_em_stepper(
         c2,
         electric,
         magnetic,
-        background_charge = _cye_signed(background_charge, "background charge"),
+        background_charge = background_charge isa _CHF ? :nodal :
+                            _cye_signed(background_charge, "background charge"),
         mean_electric_x = _cye_signed(mean_electric_x, "initial mean Ex"),
         species = original,
         kicks,
@@ -289,6 +301,10 @@ function _CH.cuda_implicit_yee_em_stepper(
         foreach(a -> _ch_leaf(a, n, ctx, dev), seed)
         append!(supplied, seed)
     end
+    if background_charge isa _CHF
+        _ch_leaf(background_charge, n, ctx, dev)
+        push!(supplied, background_charge)
+    end
     _ch_independent(supplied)
     CUDA.context()
     CUDA.stream()
@@ -296,7 +312,10 @@ function _CH.cuda_implicit_yee_em_stepper(
         CUDA.CuStream()
     end
     return _ch_scope(ctx, stream) do
-        st = _ciy_allocate(cfg, owners, ctx, dev, stream)
+        fixed_charge = background_charge isa _CHF ? copy(background_charge) : nothing
+        st = _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
+        fixed_charge === nothing ||
+            _ch_launch!(st, "fixed nodal charge", _ch_vector_values!, n, (fixed_charge,))
         for (seed, out) in ((E, st.fields.E), (B, st.fields.B))
             if seed === nothing
                 foreach(a -> fill!(a, 0.0), out)
@@ -336,6 +355,7 @@ function _ciy_storage(st, species)
         st.fourier.accumulator,
         st.inverse,
     ]
+    st.fixed_charge === nothing || push!(arrays, st.fixed_charge)
     foreach(a -> _ch_leaf(a, n, st.context, st.device), arrays)
     for plan in (st.fourier.forward, st.fourier.inverse)
         plan.ctx == st.context &&
@@ -373,7 +393,9 @@ _ciy_public(species) = [(only(ps.x), ps.v) for ps in species]
 
 function _ciy_charge!(st, rho, orbits)
     (; n, L, dx, background_charge) = st.configuration
-    fill!(rho, background_charge)
+    # The first nonempty population reads the seed directly. Later
+    # populations continue in place in the existing deterministic order.
+    source = st.fixed_charge === nothing ? background_charge : st.fixed_charge
     for (ps, w, (x, _)) in zip(st.species, st.motion, orbits)
         isempty(x) && continue
         _ch_launch!(st, "implicit Yee cells", _ciy_keys!, length(x), w.keys, x, L, dx, n)
@@ -385,6 +407,7 @@ function _ciy_charge!(st, rho, orbits)
             _ciy_charge!,
             n,
             rho,
+            source,
             x,
             ps.weight,
             ps.q,
@@ -393,6 +416,10 @@ function _ciy_charge!(st, rho, orbits)
             L,
             dx,
         )
+        source = rho
+    end
+    if source !== rho
+        source isa Float64 ? fill!(rho, source) : copyto!(rho, source)
     end
     mean_charge = sum(rho) / n
     scale = max(1.0, dx * _cie_max(rho))

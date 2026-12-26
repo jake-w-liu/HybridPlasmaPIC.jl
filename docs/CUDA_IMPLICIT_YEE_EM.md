@@ -3,7 +3,7 @@
 For a uniform line with conducting end plates see the [specular cavity](CUDA_YEE_PEC_PARTICLES.md#implicit-midpoint). Its two methods use physical velocity slots.
 
 Use `cuda_implicit_yee_em_stepper` for a periodic line with mobile
-classical or relativistic species and a uniform fixed background. The particles,
+classical or relativistic species and a uniform or nodal fixed charge density. The particles,
 fields, charge, current, iteration and Fourier workspaces live on one
 NVIDIA device. This example excites a transverse current.
 
@@ -35,6 +35,28 @@ transverse seeds and B. It reconstructs longitudinal E from charge by the
 staggered Gauss inverse with prescribed `mean_electric_x`. The mean charge
 and full Gauss residual must pass before publication. Normal or zero
 Float64 is required for physical storage and checked products.
+
+## Fixed nodal charge
+
+Pass a scalar `background_charge` for a uniform density or supply a
+Float64 vector in CUDA DeviceMemory with one density per periodic
+node. The constructor takes a private copy. For example, on a
+neutralized electron lattice of unit density, use
+`background_charge=device([1 + cospi(2j/n)/4 for j in 0:n-1])` with
+a helper that places the vector in device memory. The profile has
+zero current. It contributes to the initial Gauss solve and both
+charge endpoints, and cancels out of the continuity equation.
+
+With mobile particles the first occupied species starts its local
+sum from the profile. With no mobile particles the solver copies
+the profile directly into the device charge buffer. A host snapshot
+contains a separate `fixed_charge` vector. The reader checks it
+against the destination profile before replaying the latest step.
+Nodal charge adds eight to the scalar schema number. The [independent
+comparison](../benchmark/measurements/cuda_implicit_fixed_charge_2026_12_27/README.md)
+checks the mean from unwrapped displacement, temporal order with
+a self-consistent electron, mesh order with a passive marker and
+restart across CUDA.jl versions.
 
 ## Proper velocity
 

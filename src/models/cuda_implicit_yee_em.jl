@@ -14,6 +14,9 @@ abstract type CUDAImplicitYeeEMPICStepper <: AbstractIntegrator end
 Bind periodic Float64 CUDA particles, signed charge, constant longitudinal
 magnetic field and both transverse Maxwell polarizations. The PCS node and
 quadratic face weights correspond to a triangular cloud of half-width L/n.
+The stationary `background_charge` density may be a scalar or a vector
+of n nodal Float64 values in CUDA DeviceMemory. The solver takes a private
+copy of a supplied profile. Total periodic charge must be neutral.
 Call `init!` to enforce initial Gauss and `step!` to solve each full interval.
 With `kinematics=:relativistic`, store proper velocity `p/m` in the three
 particle velocity arrays, as in the CPU implicit model. The step uses

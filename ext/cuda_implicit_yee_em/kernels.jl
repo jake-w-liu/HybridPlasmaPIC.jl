@@ -13,11 +13,11 @@ function _ciy_keys!(status, keys, x, L, dx, n, count)
     return nothing
 end
 
-function _ciy_charge!(status, rho, x, w, q, keys, offsets, L, dx, n)
+function _ciy_charge!(status, rho, source, x, w, q, keys, offsets, L, dx, n)
     i = _ch_index()
     if i <= n
         @inbounds begin
-            density = rho[i]
+            density = source isa Float64 ? source : source[i]
             for k = 1:4
                 bin = _cie_cell(i - 1 + 2 - k, n)
                 for row = offsets[bin]:(offsets[bin+1]-1)
