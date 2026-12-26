@@ -15,7 +15,9 @@ Electrons are isothermal by default. With `PolytropicElectrons(pe0, n0, γ)` the
 and their pressure `pe0 (n/n0)^γ` also follows from the density. The [axial current-inertia policy](#axial-electron-current-inertia)
 adds the leading constant-coefficient inertia term on singleton transverse
 grids. [Ohmic induction](#axial-ohmic-induction) can use the same grid
-with or without current inertia. With `EvolvingElectrons`, the model
+with or without current inertia. [Mixed Ohmic induction](#mixed-ohmic-induction)
+also supports transverse structure, a normal field and polytropic electrons
+without current inertia. With `EvolvingElectrons`, the model
 advances a scalar pressure with optional interior conduction and Robin or
 prescribed heat at each face; see
 [evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md). The MPI pencil
@@ -36,8 +38,9 @@ model = OpenHallHybrid(op, physics, species, sources;
 
 - `op`: a `MixedShockOperators(n, L)` of the grid precision `T`.
 - `physics`: `HybridModel` with `IsothermalElectrons`, `PolytropicElectrons` or `EvolvingElectrons`
-  (γ > 1 in the last two), `ηH = 0` and a positive `nfloor`. Positive `η` or `de2`
-  requires the axial isothermal policy. Both default to zero.
+  (γ > 1 in the last two), `ηH = 0` and a positive `nfloor`. Positive `de2`
+  requires the axial isothermal policy. Positive `η` requires isothermal or
+  polytropic electrons. Both coefficients default to zero.
 - `species`: 1 to 65536 ordinary `Vector`-backed `ParticleSet`s of precision `T`.
   Charges, masses and population order stay fixed.
 - `sources[s] = (left, right)`: a pair of `OpenHallReservoir{T}` records. Each
@@ -150,8 +153,8 @@ the run must end before they return.
 
 `normal_field = Bn` adds a uniform field along x, `B = Bn x̂ + b`, for oblique shocks. Bx equals
 `Bn` at both faces at all times. Each face must be a specular wall or an inflow with magnetic
-targets and a positive penalty. Outflows, partial or sheathed ion faces, donor pressure and the
-axial inertia and Ohmic policies are refused.
+targets and a positive penalty. Outflows, partial or sheathed ion faces, donor pressure and
+current inertia are refused. Constant resistivity uses the mixed policy.
 
 The Hall term now carries the energy `Bn (Jy by + Jz bz)/n` through a face, with the difference
 `b` from the target. The penalty cannot bound it, because the current contains the slope of `b`.
@@ -316,6 +319,40 @@ segments and checks the cumulative heat for nonnegativity and consistency
 with the last increment. It does not reconstruct earlier segments.
 The layout adds 32768, independently of the inertia and ion wall offsets.
 
+## Mixed Ohmic induction
+
+With `de2 = 0`, a positive `HybridModel.η` also works with transverse structure,
+a uniform normal field or polytropic electrons. In units of the ion inertial
+length `d_i` and Alfvén speed `V_A`, this coefficient is the magnetic
+diffusivity divided by `V_A d_i`. It multiplies the normalized curl of B.
+Converting a dimensional electrical resistivity requires the electromagnetic
+unit convention of the source.
+
+All three components of the interior field satisfy `E = E₀ + η (J + G)`,
+with the species velocities, `G` and `R_s` defined above. Each ion receives
+`E − R_s`. Both x faces retain their ideal electric field, including the
+target or wall law when a normal field is present. The dissipated heat
+leaves the model through an external reservoir. The pressure still follows
+the selected density law. The magnetic ledger records the work of the
+projection separately from the current and boundary work.
+
+For the diffusive part alone, let `C` be curl and `P` restrict to the interior.
+The boundary term vanishes for the resistive field. Summation by parts then
+gives `−η C* P C`, where the adjoint uses the SBP volume weights. Each squared
+curl component is bounded by twice the sum of the two squared derivatives.
+The interior x derivative has norm at most `1/Δx` with the half-weighted end
+nodes. Each periodic derivative has norm `k_max`, the largest magnitude of
+its stored wavenumbers. The orthogonal projection onto admissible rates
+cannot increase the norm. The controller therefore requires
+`δ · 2η (1/Δx² + Σ k_max²) ≤ 2` for each coarse segment of duration `δ`.
+The independent step-doubling check still applies to the coupled evolution.
+
+`open_hall_diagnostics` reports scope `:mixed_ohmic_reservoir` with the same
+work and heat entries as the axial policy. A restart checks for zero
+opening friction at the faces and for `η S ≥ |η G|² / η` in the interior
+before replay. This inequality keeps the local heat
+`η |J|² + 2 J·(η G) + η S` nonnegative for any current.
+
 ## Stationary ion walls
 
 Set `ion_boundary=(:specular, :absorbing)` for a reflecting left wall and an
@@ -474,8 +511,9 @@ The payload schema depends on the shape and thermal policy
 PCS adds 2048 to the corresponding CIC schema, preserving all wall and
 thermal policy offsets. Axial current inertia adds 8192 and Ohmic induction
 adds 32768. Ohmic induction with several ion species adds a further 65536.
-`test/models/open_hall_checkpoint_schema.jl` checks these
-numbers.
+Mixed Ohmic induction adds 262144 to the corresponding Ohmic layout.
+`test/models/open_hall_checkpoint_schema.jl` and
+`test/models/open_hall_mixed_ohmic.jl` check these numbers.
 
 When policies combine, a finite-capacity bath takes precedence, followed by
 flux-limited conduction, relaxing Robin, affine heat, aligned conduction,
@@ -497,10 +535,12 @@ runtime stamp.
 Private plans, trial solutions and buffers are not saved.
 
 Restore requires the same configuration, shape, thermal policy, species order,
-namespaces, q/m, RNG algorithm and Julia runtime. Other model families and
-configurations are rejected; there is no migration. Restore validates the
-loaded fields, density floor, Bx = 0, direct constraints, pressure
-admission and heat histories before preparing replacements. Donor
+namespaces, q/m, RNG algorithm and Julia runtime. It checks the density floor,
+prescribed normal field at both faces, direct constraints, pressure and heat
+histories before preparing replacements. On a private copy it deposits the saved
+particles again. The density and velocity must exactly match this deposit, and
+the pressure, current and electric quantities must match a fresh completion.
+After a step the energy interval must agree with the saved report. Donor
 policies replay the latest pressure step from its saved opening witness,
 including active conduction and finite-capacity face work. The
 multidimensional replay also checks coupled magnetic induction. Specular restart validates the latest
@@ -560,11 +600,38 @@ the first step in three dimensions and single precision. It also checks the
 diagnostics, both restart formats, damaged checkpoints and rejected steps.
 `test/models/open_hall_current_inertia.jl` does the same in one row for
 axial current inertia and resistivity with PCS ions, with and without the penalty.
+`test/models/open_hall_mixed_ohmic.jl` uses a transverse sinusoid with known
+longitudinal current and decay rate. A second species with opposite drift
+tests the individual ion forces, the work on the ions and the heat loss.
+An oblique inflow with nonuniform density separately checks the polytropic
+pressure gradient, the target Poynting flux and the magnetic penalty.
 `test/boundaries/open_hall_ion_wall.jl` compares specular, partly absorbing
 and sheathed ion faces with exact flights in both precisions, including
 repeated reflections and the contact limit. The tests of the electron
 pressure are listed in
 [Evolving electron pressure](OPEN_HALL_EVOLVING_PRESSURE.md#tests-and-scope).
+
+## Measured step cost
+
+The [paired job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873909401/job/160377290599)
+compared `28a97b35` with `34346e38` on Julia 1.13.5, one thread and 16 ions per cell.
+The second revision reuses the particle totals already validated within one step.
+For each revision and grid, the table gives the median of three fresh processes.
+Each supplied its minimum step time and minimum allocated bytes across three warm
+steps, divided by the initial number of particles. The first pair of processes matched
+the saved positions, velocities, weights, magnetic and electric fields and birth
+and exit counts. Each case used 11 field stages at level zero.
+
+| Grid and precision | Earlier μs per ion | Revised μs per ion | Earlier bytes per ion | Revised bytes per ion |
+| --- | ---: | ---: | ---: | ---: |
+| 33 × 16 Float64 | 1.701 | 1.586 | 510.3 | 620.3 |
+| 33 × 16 Float32 | 1.528 | 1.424 | 472.5 | 526.6 |
+| 17 × 8 × 8 Float64 | 2.014 | 1.881 | 488.7 | 487.5 |
+| 17 × 8 × 8 Float32 | 1.862 | 1.830 | 452.2 | 451.0 |
+
+The D2 allocation increase remains open. These measurements cover an isothermal
+step with zero resistivity. Separate checks are needed for mixed Ohmic induction,
+initialization, diagnostics, checkpoint costs and peak memory.
 
 ## Package gates
 
@@ -578,10 +645,10 @@ and the wall laws belong to P33, pencils to P34 and the CUDA model to P14.
 | G1 model | pass | Equations, phases, boundary conditions, exchanges, precision and limits are in this guide. |
 | G2 architecture | pass | One Hall rate, one projection and one ion push serve all closures and walls. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51380610989) in the model, its operators and its energy receipts: 50 of 60 noticed. One gap was real, and a [test of a step with waves across the domain](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51397418697) closes it. The others change a repeated check, the margin of an error bound, or a part that other files test. |
-| G4 independent result | pending | [Manufactured induction](#manufactured-hall-induction) reaches its orders, waves at the faces agree with [a separate linear solution](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653) in 28 settings, and a uniform inflow stays uniform. The shocks of cases [41](../validation/41_open_hall_shock/README.md) and [45](../validation/45_open_hall_shock_plane/README.md) must pass. |
+| G4 independent result | fail | [Manufactured induction](#manufactured-hall-induction) reaches its orders. Waves at the faces agree with [a separate linear solution](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653) in 28 settings. [Case 41](../validation/41_open_hall_shock/README.md#results) passed 74 of 76 checks. Its density and electron pressure differed by 5.306% from `PerpShock`, above 5%. [Case 45](../validation/45_open_hall_shock_plane/README.md#results) passed 59 of 64. Doubling the markers changed the density by 10.33%. |
 | G5 failure | pass | `test/models/open_hall_hybrid.jl` checks that a rejected step leaves fields, ions, clock, receipts and random numbers unchanged. |
-| G6 persistence | pass | Raw and archive files continue with the same bits, and damaged files are refused. |
-| G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |
+| G6 persistence | pending | The axial and mixed policies must both reject damaged friction records and continue exactly from raw checkpoints and archives. |
+| G7 compiler and CI | pending | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. [Focused and quality checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873912496) passed at `34346e38`, before mixed Ohmic induction. |
 | G8 backends | not applicable | This model is serial. |
-| G9 resources and review | pending | HALL-COST-001 and HALL-AXIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) give paired times with equal results. The [memory of long runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51381156651) stays bounded with the options of the garbage collector that case [41](../validation/41_open_hall_shock/README.md) names. The time of the complete campaigns is missing. |
-| G10 documentation | pending | The results of cases 41 and 45 must enter this guide, the package status and the cases themselves. |
+| G9 resources and review | pending | [Case 41](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51490266890/job/159131310879) took 13,876 s and peaked at 4,226 MB. [Case 45](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505780202/job/159179339118) took 9,200 s and peaked at 5,518 MB. HALL-COST-001 and HALL-AXIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) cover earlier revisions. The revised campaigns and resource audit remain open. |
+| G10 documentation | pending | The case guides record the failed gates and the planned checks. Qualification awaits the final measurements and the matching acceptance record. |

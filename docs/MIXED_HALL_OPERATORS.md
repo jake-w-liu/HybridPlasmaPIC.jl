@@ -105,6 +105,30 @@ and thresholds in normalized Q units.
 already feasible has only rounding defects, and on grids of several thousand x
 cells the rounding of the stored `c` can exceed `100eps(T)` of them. Set `atol` there.
 
+### Rounding an almost admissible rate
+
+The serial solver first subtracts `c` component by component. When the correction is tiny,
+some components can round away while others survive. The change in the stored rate may
+then do work even though `c` is orthogonal to B. The power check uses the exact difference
+of the two stored rates in the SBP product.
+
+If this power check fails after the equation and direct constraints passed, the solver
+also considers the original rate `r` as a rounded representation of `r − c`. It requires
+all of the following.
+
+- With unit roundoff `u = eps(T)/2`, the error must satisfy
+  `‖c‖²_Q ≤ u² (‖r‖²_Q − 2 ⟨r,c⟩_Q + ‖c‖²_Q)`. The right side is the squared
+  normwise rounding allowance for `r − c`. All three products are exact.
+- The solved correction must pass the same work gate with B.
+- The original rate must itself pass the direct divergence, normal-current and
+  stored-zero normal-face checks.
+
+The solver keeps `c` and the original equation residual. It recomputes the direct
+constraint report, subtraction defect, actual change and power on the rate it will
+publish. A failed gate still leaves the output untouched.
+`test/fields/mixed_hall_projection.jl` derives the correction for one sine mode and
+checks each side of the rounding bound.
+
 ## Usage rules
 
 - Inputs are ordinary one-based `Array`s at grid precision, with nearest

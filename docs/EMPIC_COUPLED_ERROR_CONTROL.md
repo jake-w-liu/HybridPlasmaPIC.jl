@@ -180,6 +180,17 @@ Budgets count trials, force evaluations, deposition contributions, FFT plan
 calls (including replays) and retained report cells. FFT counts are not CPU
 time or memory measurements.
 
+The budget charges the full public record. For continuous shapes with
+particles in the primary box and no radiation, the live record keeps the
+two field samples, both branch endpoints and their winding numbers. A
+bounded calculation accepts a velocity or position only when the rounding
+is determined. Ambiguous cases use the exact force and displacement.
+Diagnostics and checkpoint writers reconstruct the increments, wrapped and
+lifted coordinates, cuts and stencils. They compare those results with the
+stored endpoints before returning them. Neither reconstruction nor replay
+writes into the stored endpoints. Radiation and one-sided NGP keep their
+full stage data throughout.
+
 `set_empic_schedule!` (EMPIC) and `set_empic1d_schedule!` (EMPIC1D) accept a
 new complete `error_control` proposal and the persistent keywords
 (`species_dt`, `species_adaptive`, `species_dt_min`, `schedule_limits`,
@@ -205,6 +216,15 @@ Schemas 1–3 and other operator signatures are not migrated. Uninitialized
 seeds restore as uninitialized. Native FFT plans and wisdom are not saved;
 replay must agree on the destination.
 
+[Six x86 jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51506895788)
+on AMD Zen 3, 4 and 5 produced the same forward and inverse transform
+fingerprints in both precisions on nine grids. On
+[Arm Neoverse N2](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51508405684)
+both fingerprints agreed on 8, 12 and 8×8. They differed in at least
+one precision on 64, 100, 1024, 32×32, 16³ and 10³.
+[The test](../benchmark/transform_bits.jl) probes one input per grid.
+A matching fingerprint alone cannot certify a restart.
+
 Compositions:
 
 - Full-time Coulomb collisions at the accepted endpoint:
@@ -218,6 +238,12 @@ Compositions:
 compares the embedded estimate of one accepted interval of the last call
 (default: the last interval in `last_error_control_report.intervals`) with a
 substep reference. It does not change state, report or checkpoint.
+
+Use `interval = :` for the whole call. The result contains
+`observations` in accepted order and one `costs` record. The routine
+checks the accepted history once, then charges every reference substep
+to the same historical budget. If the budget is exhausted the operation
+fails without publishing a partial result.
 
 From the saved origin, level `l = 1..m` (`m = refinements`, in `2:16`) repeats
 the same projected Euler–Heun pair with `2^l` substeps of `h/2^l`, using the
@@ -520,6 +546,29 @@ middle exponent that needs no recovery.
 The larger Float64 values belong to the upper end of the range. The slowest call took
 2.8 s and allocated 2.7 GB in total. Process peaks stayed below 1.27 GB, including Julia
 and compilation. Each time is a single sample, and larger grids are unmeasured.
+
+### Cost of coupled steps
+
+[Five paired jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053)
+ran [the same script](../benchmark/empic_coupled_steps.jl) at `28a97b35` and
+`96fa8b2b` on Julia 1.13.5 with one thread. Two warm species each had 16
+markers per cell. Each job checked all saved field and particle arrays and
+the step and time after each of five steps. They agreed in all five jobs.
+Each step accepted one interval. The line used a step of 1/8192 to resolve
+the high Fourier modes and the other grids used 1/256.
+
+| Grid and shape | Earlier median ms | Median ms | Earlier minimum MB allocated | Minimum MB allocated |
+|---|---:|---:|---:|---:|
+| [1024 CIC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053/job/160380650205) | 18,676.1 | 486.1 | 9,592.37 | 404.00 |
+| [32×32 CIC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053/job/160380650405) | 36,396.1 | 702.7 | 14,417.35 | 420.43 |
+| [32×32 TSC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053/job/160380650610) | 33,671.4 | 595.2 | 14,496.83 | 420.60 |
+| [32×32 PCS](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053/job/160380650537) | 32,475.9 | 753.1 | 14,709.47 | 420.60 |
+| [10³ CIC](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874957053/job/160380650783) | 43,886.8 | 610.6 | 18,883.81 | 418.08 |
+
+The step times exclude diagnostics and writing files. Allocated bytes
+count all allocations during the call. Peak resident memory also includes
+Julia and compilation and is logged separately. Each pair used one host.
+Different rows ran on different processors.
 
 ## Tests and open limits
 
