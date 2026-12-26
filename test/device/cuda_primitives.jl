@@ -207,3 +207,78 @@ end
     @test_throws ArgumentError K._ch_independent((owner, view(owner, 2:15)))
     @test_throws ArgumentError K._ch_independent((view(owner, 1:20), view(owner, 21:40)))
 end
+
+# Use real launch coordinates on the last hardware block, even for the
+# inactive lanes just beyond the stored count. The output is indexed by
+# the lane alone, so a bad global index cannot corrupt the test buffer.
+function capture_last_block!(indices, active, count)
+    if CUDA.blockIdx().x == CUDA.gridDim().x
+        lane = Int(CUDA.threadIdx().x)
+        i = K._ch_index()
+        @inbounds indices[lane], active[lane] = i, Int32(i <= count)
+    end
+    return nothing
+end
+
+function large_chart!(status, indices, weights, shape, x, n)
+    p = K._ch_index()
+    if p <= length(x)
+        stencil = K._cx_stencil(status, shape, (x,), p, (one(eltype(x)),), (n,))
+        base, row = first(stencil)
+        @inbounds for j in eachindex(row)
+            indices[j, p] = HybridPlasmaPIC._wrapped_cell(base + j - 1, n)
+            weights[j, p] = row[j]
+        end
+    end
+    return nothing
+end
+
+@testset "Last CUDA block and periodic spline anchors near the index limit" begin
+    count = K._CH_INDEX_LIMIT
+    indices = dev(zeros(Int64, 256))
+    active = dev(zeros(Int32, 256))
+    blocks = cld(count, 256)
+    CUDA.@cuda threads = 256 blocks = blocks capture_last_block!(indices, active, count)
+    expected = collect((256blocks-255):(256blocks))
+    @test Array(indices) == expected
+    @test last(expected) == Int64(typemax(Int32)) + 1
+    @test Array(active) == Int32.(expected .<= count)
+    for T in (Float32, Float64), shape in (NGP(), CIC(), TSC(), PCS())
+        n = T === Float32 ? Int(maxintfloat(T)) : count
+        x = T[0, 1/2, n-2, prevfloat(T(n))]
+        if T === Float64
+            append!(x, [n - 1 / 2, n - 1 / 4])
+        end
+        status = dev(zeros(Int64, 3))
+        w = HybridPlasmaPIC.width(shape)
+        ids = dev(zeros(Int64, w, length(x)))
+        weights = dev(zeros(T, w, length(x)))
+        CUDA.@cuda fastmath = false threads = 32 large_chart!(
+            status,
+            ids,
+            weights,
+            shape,
+            dev(x),
+            n,
+        )
+        @test all(iszero, Array(status))
+        nodes = Array(ids)
+        values = Array(weights)
+        for j in eachindex(x)
+            @test all(i -> 1 <= i <= n, nodes[:, j])
+            @test sum(values[:, j]) ≈ 1 atol = 4eps(T)
+            for c = 1:w
+                # Subtract the integral anchor first. Adding a full large
+                # period to the coordinate can absorb its fractional part.
+                a = floor(Int, x[j])
+                u = (Float64(x[j]) - a) + 4
+                # First lift the node through the physical period n. The
+                # reduced eight-node reference has a different period.
+                delta = mod(nodes[c, j] - 1 - a + 2, n) - 2
+                @test -1 <= delta <= 2
+                ref = image_weight(shape, u, delta + 4, 8)
+                @test values[c, j] ≈ ref atol = 4eps(T)
+            end
+        end
+    end
+end

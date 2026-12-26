@@ -148,6 +148,14 @@ machine epsilons for Float32. A separate single-mode test checks
 all curl signs and Hall terms. [Spline tests](../test/device/cuda_primitives.jl)
 sum periodic images independently and check the scatter and gather
 work identity on a two-cell axis, ties, seams and CUDA block edges.
+A launch with 8,388,608 blocks of 256 threads records the indices
+and activity mask of its final block. The last index is 2³¹ and the
+last active index is 2³¹ − 3. Separate device probes compare all four
+spline stencils against translated periodic images near 2²⁴ cells
+for Float32 and 2³¹ − 3 cells for Float64. Only the final block and
+the sampled stencils are copied back. This checks index arithmetic
+without requiring a mesh of that size. The primitive suite passed
+1,092 assertions on each of CUDA.jl 6.4.1 and 6.6.0.
 
 Two oppositely directed ion beams on every node keep zero net
 current in a constant unit axial field. For a positive beam starting
