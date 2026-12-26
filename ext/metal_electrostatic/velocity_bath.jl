@@ -25,6 +25,7 @@ end
 
 _mes_bath_config(cfg) = get(cfg, :velocity_bath, nothing)
 _mes_bath_active(cfg, i) = !_mes_zero(cfg.frequency[i])
+_mes_bath_identity(c) = isone(c.attenuation) && iszero(c.noise)
 
 function _mes_bath_phase(epoch, previous_work, previous_momentum, last_work, last_momentum)
     return (;
@@ -55,7 +56,7 @@ function _mes_validate_bath_phase(cfg, phase, step)
         isequal(phase.previous_work + phase.last_work, phase.total_work) &&
         isequal(map(+, phase.previous_momentum, phase.last_momentum), phase.total_momentum) ||
         throw(ArgumentError("Metal electrostatic bath energy or momentum history differs"))
-    if iszero(step) || all(_mes_zero, cfg.frequency)
+    if iszero(step) || all(_mes_bath_identity, cfg.coefficients)
         isequal(phase, _mes_zero_bath(phase.epoch)) ||
             throw(ArgumentError("Metal electrostatic bath initial or inactive ledger must be zero"))
     elseif step == 1

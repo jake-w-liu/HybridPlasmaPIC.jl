@@ -266,6 +266,9 @@ The scalar factors use their represented Float64 values. Positive
 attenuation and thermal noise scales must be normally represented.
 Zero-rate species and zero-weight markers receive no bath kick. A
 zero-temperature bath applies drag and consumes no random draws.
+For sufficiently weak cold drag, the represented attenuation rounds to one.
+If every species with positive particle weight has unit attenuation and
+zero noise, a restart must have zero bath work and momentum history.
 
 Philox addresses the three draws by the bath seed, initialization epoch,
 accepted positive step, species ordinal and one-based resident row ordinal.

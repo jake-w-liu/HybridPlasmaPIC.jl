@@ -212,7 +212,7 @@ function _ces_host_state(s, st)
         all(x -> 0 <= x < only(st.g.L), only(ps.x)) && all(>=(0), ps.weight) ||
             throw(ArgumentError("CUDA electrostatic checkpoint positions or weights are invalid"))
         append!(arrays, (physical..., ps.id, ps.tag))
-        if _ces_bath_active(bath, i)
+        if bath !== nothing && !_ces_bath_identity(bath.coefficients[i])
             bath_has_weight |= any(>(0), ps.weight)
         end
         if cfg !== nothing

@@ -176,6 +176,9 @@ map of Philox words. Each draw is keyed by the seed, initialization epoch,
 completed step, population and bound row. Populations with zero frequency
 and markers with zero weight bypass the bath. At zero temperature the bath
 only damps. A zero-duration step leaves the bath clock and history intact.
+For sufficiently weak cold drag, the Float32 attenuation rounds to one.
+If every species with positive particle weight has unit attenuation and
+zero noise, a restart must have zero bath work and momentum history.
 
 The bath acts at fixed positions and keeps the deposited current and Gauss
 field from the preceding electric step. Per-population Float32 reductions

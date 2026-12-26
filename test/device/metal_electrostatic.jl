@@ -97,6 +97,20 @@ end
     @test collect(r.velocity_bath.total_momentum) ≈ collect(momentum(ps)) atol = 1e-2
 end
 
+@testset "Rounded cold drag cannot accumulate a transfer" for other_rate in (0, 1)
+    still = (0.0, (1, -2, 1 / 2))
+    species = [ions(still; q = 0, m = 2), ions(still; q = 0, weight = 0)]
+    velocity_bath = (frequency = (2.0f0^-30, other_rate), temperature = 0, seed = 3)
+    fresh() = step!(model_of(species; velocity_bath))
+    function damage(s)
+        source = s.velocity_bath
+        phase = merge(source.phase, (previous_work = -1.0, total_work = -1.0))
+        return merge(s, (velocity_bath = merge(source, (; phase)),))
+    end
+    message = iszero(other_rate) ? "inactive ledger" : "without active weight"
+    check_restart(fresh, step!; refused = [message => damage])
+end
+
 # Each cell holds the same few particles, so that one step gives many independent collisions.
 const CELLS = 1024
 const SPEED = 2

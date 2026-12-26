@@ -236,7 +236,7 @@ function _mes_host_state(s, st)
                             ArgumentError("Metal electrostatic Coulomb checkpoint weights differ"),
                         )
                     end
-                else
+                elseif !_mes_bath_identity(bath_config.coefficients[i])
                     bath_has_weight |= any(>(0), ps.weight)
                 end
                 _mes_host_keys(pop, (:pre_vx, :previous_transverse))

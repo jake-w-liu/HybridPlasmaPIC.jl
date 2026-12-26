@@ -453,6 +453,25 @@ end
     end
 end
 
+@testset "Rounded cold drag cannot accumulate a transfer" for other_rate in (0.0, 1.0)
+    rows = [collision_rows([0.25], 0.0, 1, 1), collision_rows([1.25], 0.0, 0, 2)]
+    bath = (frequency = (2.0^-55, other_rate), temperature = 0.0, seed = COLLISION_SEED)
+    st = init!(
+        cuda_electrostatic_stepper((8,), (4.0,), rows; dt = COLLISION_DT, velocity_bath = bath),
+    )
+    original = snapshot(step!(step!(st)))
+    coefficients = original.configuration.velocity_bath.coefficients
+    @test first(coefficients) == (attenuation = 1.0, noise = 0.0)
+    @test iszero(original.bath_source.total_work)
+    mktempdir() do dir
+        path = joinpath(dir, "bath.raw")
+        forged = merge(original.bath_source, (previous_work = -1.0, total_work = -1.0))
+        serialize(path, merge(original, (bath_source = forged,)))
+        @test_throws ArgumentError load_checkpoint!(st, path)
+        @test isequal(snapshot(st), original)
+    end
+end
+
 @testset "An unchanged large component contributes no kinetic work" begin
     # Scaling all three components by 2^-601 would erase the order-one
     # squared speed changes in x and z. Both transverse baselines give the

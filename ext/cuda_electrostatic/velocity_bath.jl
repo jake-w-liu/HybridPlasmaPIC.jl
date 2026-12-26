@@ -22,6 +22,7 @@ end
 
 _ces_bath(configuration) = get(configuration, :velocity_bath, nothing)
 _ces_bath_active(bath, s) = bath !== nothing && !_ch_zero(bath.frequency[s])
+_ces_bath_identity(c) = isone(c.attenuation) && iszero(c.noise)
 function _ces_zero_bath(epoch::UInt64)
     z = (0.0, 0.0, 0.0)
     return (
@@ -110,7 +111,7 @@ function _ces_bath_phase(st, phase, step)
     all(isfinite, (previous_momentum..., last_momentum..., total_momentum...)) &&
         isequal(map(+, previous_momentum, last_momentum), total_momentum) ||
         throw(ArgumentError("CUDA electrostatic bath momentum history differs"))
-    if iszero(step) || all(_ch_zero, settings.frequency)
+    if iszero(step) || all(_ces_bath_identity, settings.coefficients)
         isequal(phase, _ces_zero_bath(phase.epoch)) || throw(
             ArgumentError("CUDA electrostatic bath requires a zero initial or inactive ledger"),
         )
