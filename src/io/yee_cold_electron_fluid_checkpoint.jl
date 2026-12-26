@@ -305,7 +305,8 @@ function _cold_validate_history(saved, model, fields, ion_charge, internal)
         throw(ArgumentError("electron-fluid field history falls below longitudinal B energy"))
     kinetic >= history.last.kinetic_change ||
         throw(ArgumentError("electron-fluid history implies negative preceding kinetic energy"))
-    thermal === nothing || thermal > history.last.internal_change ||
+    thermal === nothing ||
+        thermal > history.last.internal_change ||
         throw(ArgumentError("electron-fluid history requires positive preceding internal energy"))
     return nothing
 end
