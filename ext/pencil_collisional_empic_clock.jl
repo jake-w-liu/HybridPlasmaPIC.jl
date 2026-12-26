@@ -77,9 +77,9 @@ function _pencil_cem_validate_fast_elapsed(
     isequal(replayed, time) ||
         throw(ArgumentError("subcycled collisional EMPIC latest fast clock does not replay"))
 
-    # Every earlier macro tiled exactly, so its duration divided by n_sub
-    # was a represented binary fast interval. Their sum must still be dyadic.
-    ispow2(denominator(before / st.inner.n_sub)) ||
+    # Each earlier macro tiled exactly. Dividing their sum by n_sub must
+    # therefore leave a sum of resolved fast intervals.
+    HybridPlasmaPIC._empic_valid_interval_sum(before / st.inner.n_sub, T) ||
         throw(ArgumentError("earlier EMPIC intervals cannot tile with this subcycle count"))
     if count == 2
         # The single earlier macro is uniquely determined by the receipt.

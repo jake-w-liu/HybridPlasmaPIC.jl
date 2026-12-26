@@ -314,8 +314,12 @@ changed_work(change) = put(work -> typeof(work)(Tuple(change(work))), :endpoint_
         "first EMPIC interval was not representable" => after(Q(LONG / 2) + 3 * Q(2.0^-60)),
         "first EMPIC fast clock does not replay" => after(LONG / 4),
     )
+    # Even after dividing by three, the shift remains dyadic. It is half
+    # the smallest possible spacing between two resolved fast intervals.
+    shifted = put(t -> t + 3 * Q(nextfloat(0.0)), :source_elapsed)
     check_manifest(
         advance!(model),
+        "cannot tile with this subcycle count" => shifted,
         "exceeds the rounded elapsed bound" => put(time -> time + Q(LONG / 4), :source_elapsed),
     )
     # Saved charged populations replace stale neutral destination particles.

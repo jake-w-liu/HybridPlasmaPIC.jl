@@ -246,6 +246,15 @@ end
         "collision does not match" =>
             put(:global_cell_coulomb_field_coulomb_synchronized_v2, :collision, :policy),
     )
+    # Even a unanimous receipt must pass the same checks as the saved one.
+    receipts = model.collision_work
+    model.collision_work = put(Q(1 // 3), 3, 2)(receipts)
+    before = state(model)
+    @test_throws "power-of-two denominators" work(model, model.species)
+    @test_throws "power-of-two denominators" hybrid_diagnostics(model, model.species)
+    @test_throws "power-of-two denominators" advance!(model, 0)
+    @test isempty(differences(state(model), before))
+    model.collision_work = receipts
     # Three additions of CAP round above the exact sum. Allow that rounding
     # on a genuine fourth step, but reject an extra interval in both writers.
     advance!(advance!(model))

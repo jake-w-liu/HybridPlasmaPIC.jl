@@ -41,6 +41,8 @@ function _pencil_chy_boundary(st)
         throw(ArgumentError("initialize distributed collisional hybrid before use"))
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("distributed collisional hybrid source phase differs from its clock"))
+    _pencil_chy_synchronized(st) &&
+        HybridPlasmaPIC._validate_collisional_hybrid_work(st, st.collision_work, st.source_count)
     return nothing
 end
 

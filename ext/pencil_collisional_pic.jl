@@ -342,7 +342,8 @@ function _pencil_collision_validate_elapsed(st, elapsed, time::T, count, interva
     minimum <= interval <= st.dt ||
         throw(ArgumentError("Pencil collisional PIC last interval is outside its resolved cap"))
     before = elapsed - Q(interval)
-    (count - 1) * Q(minimum) <= before <= (count - 1) * Q(st.dt) &&
+    HybridPlasmaPIC._empic_valid_macro_sum(before, count - 1, T) &&
+        before <= (count - 1) * Q(st.dt) &&
         HybridPlasmaPIC._from_exact(T, before) < time ||
         throw(ArgumentError("Pencil collisional PIC last exact interval or source count differs"))
     return nothing

@@ -289,6 +289,13 @@ merged(; changes...) = record -> merge(record, changes)
     idle = started(; split_policy = SYMMETRIC, coulomb_log = zeros(2, 2))
     opposite = shift(:opening_collision, 1) ∘ shift(:closing_collision, -1)
     check_manifest(idle, "inactive collisional ES cannot record collision work" => opposite)
+    # This shift leaves the public clock unchanged, but makes the only
+    # earlier request fall between two consecutive Float64 values.
+    variable = fresh(; split_policy = SYMMETRIC, step_policy = :variable)
+    advance!(advance!(variable, 1 / 16), 1 / 32)
+    @test variable.source_elapsed == 3 // 32
+    shifted = put(t -> t + Q(2.0^-80), :source_elapsed)
+    check_manifest(variable, "exact interval or source count differs" => shifted)
     check_manifest(
         started(; split_policy = SYMMETRIC),
         "last interval differs from fixed dt" => merged(; source_last_dt = 0.05),
