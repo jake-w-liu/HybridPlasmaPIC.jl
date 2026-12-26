@@ -286,3 +286,22 @@ Step times and allocations are medians of three samples.
 | Persistent events | Both | 1.717 | 413.71 | 271.46 |
 | Full time | Closing | 2.279 | 71.51 | 39.98 |
 | Full time | Both | 2.465 | 95.56 | 32.64 |
+
+### Cost of changing the velocity clock
+
+At an event the time offset can have either sign. Revision `9131e93e`
+prepares the exact offset and charge-to-mass ratio once per population.
+It accepts a Boris kick only when the enclosing bounds agree on the
+rounded result. Otherwise it evaluates the kick with exact rationals.
+
+The [paired run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51895773342/job/160447473273)
+compared `625563a9` and `9131e93e` on one runner. All saved values agreed,
+and both versions repeated the next step from the checkpoint and archive.
+Each column gives the median of three warmed steps. The integer schedule
+checks the path without a rational event offset.
+
+| Collision schedule | Before (ms) | After (ms) | Before (MB) | After (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Persistent events, closing | 377.46 | 13.66 | 168.88 | 2.58 |
+| Persistent events, both | 536.47 | 18.89 | 271.48 | 2.85 |
+| Integer, both | 7.95 | 7.95 | 0.98 | 0.93 |

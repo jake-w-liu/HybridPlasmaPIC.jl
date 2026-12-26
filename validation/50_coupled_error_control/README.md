@@ -100,6 +100,13 @@ apply to `:projected_euler_heun_v1`.
 | TSC | 2.012 | 1.007 | 1.930 | 0.997 |
 | PCS | 2.018 | 1.006 | 1.946 | 0.998 |
 
+The [NGP run at `d7a7b8fe`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51889633321/job/160446721390)
+passed all four checks with `event_growth = :recover_horizon_v1`. The
+step order was 1.891, the tolerance order was 0.873 and the reference
+discrepancy was 7.14 × 10⁻⁹. Both fresh processes reproduced the saved
+continuation exactly. This run retained the original Maxwell correction.
+The workflow's separate tools job failed a Case 32 history check.
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.
