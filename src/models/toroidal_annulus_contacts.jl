@@ -61,6 +61,7 @@ function _tah_contact_trim!(poly)
 end
 
 function _tah_contact_eval(poly, t)
+    iszero(t) && !isempty(poly) && return _CompositeQ(first(poly))
     value = zero(_CompositeQ)
     for i in reverse(eachindex(poly))
         value = value * t + poly[i]

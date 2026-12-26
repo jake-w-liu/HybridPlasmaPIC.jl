@@ -801,11 +801,22 @@ function _tah_rhs!(
     data = _tah_prepare_fields!(st, stage, rate, h, rf_gain, bath_energy, metric)
     kinetic = particle = zero(_CompositeQ)
     Q = _exact_rational
+    fields = st.work.fields
+    field_free = st.material !== nothing && all(a -> all(iszero, a), (fields.E..., fields.B...))
+    zeros3 = ntuple(_ -> zero(T), 3)
     for (p, output) in zip(stage.species, rate.particles)
         # Exact sums of weight * velocity * acceleration (or electric field) products.
         powers, works = _ExactTripleSum(), _ExactTripleSum()
         for marker in eachindex(p.weight)
-            E, B = _tah_gather(st, p, marker)
+            E, B = if field_free
+                # A zero-charge marker skipped deposition, so still check its stencil.
+                if iszero(p.weight[marker]) || iszero(p.q)
+                    _tah_material_cic(st.mesh, ntuple(d -> p.x[d][marker], 3))
+                end
+                zeros3, zeros3
+            else
+                _tah_gather(st, p, marker)
+            end
             velocity = ntuple(c -> p.v[c][marker], 3)
             acceleration = _sheared_lorentz_rate(p.q, p.m, E, velocity, B)
             rates =
@@ -868,6 +879,14 @@ function _tah_copy_rate!(destination, source)
     return destination
 end
 
+# In a material kick _tah_affine! copies the positions and inventory unchanged.
+# Compare every other stage input, including the sign of stored zeros.
+function _tah_same_kick(w)
+    return isequal(w.trial.beta, w.old.beta) &&
+           isequal(w.trial.pe, w.old.pe) &&
+           all(i -> isequal(w.trial.species[i].v, w.old.species[i].v), eachindex(w.old.species))
+end
+
 # `opening`, when given, is the readiness evaluation of this state with the same
 # interval, gain and bath; it then stands for the first stage, whose rates are in
 # `endpoint_rate`.
@@ -881,14 +900,28 @@ function _tah_rk4_stages!(st, h, rf_gain, metric, bath_opening, opening = nothin
         opening
     end
     _tah_affine!(w.trial, w.old, (w.rates[1],), _RK4Affine(h, 2), components)
-    bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
-    p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, metric, bath2)
-    _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
-    bath3 = _tah_bath_stage_energy(st, bath_opening, p2, h, 2)
-    p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, metric, bath3)
+    repeat = st.material !== nothing && bath_opening === nothing && _tah_same_kick(w)
+    if repeat
+        # Both midpoint evaluations have the same inputs as the opening.
+        _tah_copy_rate!(w.rates[2], w.rates[1])
+        _tah_copy_rate!(w.rates[3], w.rates[1])
+        p2 = p3 = p1
+    else
+        bath2 = _tah_bath_stage_energy(st, bath_opening, p1, h, 2)
+        p2 = _tah_rhs!(w.rates[2], st, w.trial, h, rf_gain, metric, bath2)
+        _tah_affine!(w.trial, w.old, (w.rates[2],), _RK4Affine(h, 2), components)
+        bath3 = _tah_bath_stage_energy(st, bath_opening, p2, h, 2)
+        p3 = _tah_rhs!(w.rates[3], st, w.trial, h, rf_gain, metric, bath3)
+    end
     _tah_affine!(w.trial, w.old, (w.rates[3],), _RK4Affine(h, 1), components)
-    bath4 = _tah_bath_stage_energy(st, bath_opening, p3, h, 1)
-    p4 = _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain, metric, bath4)
+    # A full increment can round differently from the half increment.
+    p4 = if repeat && _tah_same_kick(w)
+        _tah_copy_rate!(w.rates[4], w.rates[1])
+        p1
+    else
+        bath4 = _tah_bath_stage_energy(st, bath_opening, p3, h, 1)
+        _tah_rhs!(w.rates[4], st, w.trial, h, rf_gain, metric, bath4)
+    end
     _tah_affine!(w.endpoint, w.old, w.rates, _RK4Affine(h, 6), components)
     stages = (p1, p2, p3, p4)
     return stages, _tah_bath_rk_energy(st, bath_opening, h, stages)

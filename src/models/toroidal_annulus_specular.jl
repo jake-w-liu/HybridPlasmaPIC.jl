@@ -7,8 +7,17 @@ end
 function _tah_specular_polynomial_product(a, b)
     (isempty(a) || isempty(b)) && return _CompositeQ[]
     result = zeros(_CompositeQ, length(a) + length(b) - 1)
-    for j in eachindex(a), k in eachindex(b)
-        result[j+k-1] += a[j] * b[k]
+    if a === b
+        for j in eachindex(a)
+            result[2j-1] += a[j]^2
+            for k = 1:(j-1)
+                result[j+k-1] += 2 * (a[j] * a[k])
+            end
+        end
+    else
+        for j in eachindex(a), k in eachindex(b)
+            result[j+k-1] += a[j] * b[k]
+        end
     end
     return _tah_contact_trim!(result)
 end
@@ -39,15 +48,39 @@ function _tah_specular_gcd(a, b)
     return a
 end
 
+# Bound the remainder on a nonnegative flight interval by Horner's rule.
+# After each multiply both bounds carry one more factor of the common
+# endpoint denominator. A zero result means the sign still needs proof.
+function _tah_contact_interval_sign(poly, lo, hi)
+    lo < 0 && return 0
+    coefficients = _tah_contact_integers(poly)
+    scale = lcm(denominator(lo), denominator(hi))
+    a = numerator(lo) * div(scale, denominator(lo))
+    b = numerator(hi) * div(scale, denominator(hi))
+    power = one(BigInt)
+    lower = upper = last(coefficients)
+    for i = (length(coefficients)-1):-1:1
+        power *= scale
+        term = coefficients[i] * power
+        lower = term + lower * (lower < 0 ? b : a)
+        upper = term + upper * (upper < 0 ? a : b)
+    end
+    return lower > 0 ? 1 : upper < 0 ? -1 : 0
+end
+
 # Determine the sign at the identified real root without replacing it by a
 # floating point. A gcd detects equality before interval refinement, so a
 # shared algebraic root (including an exact rounding tie) terminates.
 function _tah_specular_sign(root, polynomial)
     lo, hi = root.bracket
     lo == hi && return cmp(_tah_contact_eval(polynomial, lo), 0)
-    poly = _tah_contact_remainder(polynomial, root.polynomial)
+    poly =
+        length(polynomial) < length(root.polynomial) ? polynomial :
+        _tah_contact_remainder(polynomial, root.polynomial)
     isempty(poly) && return 0
     length(poly) == 1 && return cmp(only(poly), 0)
+    side = _tah_contact_interval_sign(poly, lo, hi)
+    iszero(side) || return side
     sturm = _tah_contact_sturm(poly)
     if _tah_contact_root_count(sturm, lo, hi) != 0
         common = _tah_specular_gcd(root.polynomial, poly)

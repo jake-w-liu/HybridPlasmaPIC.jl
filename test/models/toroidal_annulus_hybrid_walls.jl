@@ -26,6 +26,30 @@ const LAWS = (
     ("Twin specular", TWIN, ((; e = 1), (; e = 1))),
 )
 
+@testset "Only identical material kick states can share a rate" begin
+    st, ions = plasma(1 / 4; field = 0.0, tracers = true, MIXED...)
+    w = st.work
+    H._tah_copy!(w.old, ions, st.beta, st.fields.pe)
+    foreach(a -> fill!(a, 0.0), (w.old.beta..., w.old.pe))
+    H._tah_copy!(w.trial, w.old.species, w.old.beta, w.old.pe)
+    @test H._tah_same_kick(w)
+    for a in (w.trial.pe, w.trial.beta..., w.trial.species[2].v...)
+        original = first(a)
+        a[1] = -0.0
+        @test !H._tah_same_kick(w)
+        a[1] = nextfloat(original)
+        @test !H._tah_same_kick(w)
+        a[1] = original
+        @test H._tah_same_kick(w)
+    end
+    step!(st, ions, 1 / 4)
+    for rate in w.rates
+        @test all(iszero, rate.pe)
+        @test all(a -> all(iszero, a), rate.beta)
+        @test all(p -> all(a -> all(iszero, a), p.v), rate.particles)
+    end
+end
+
 @testset "Independent exact directions in the wall and momentum sums" begin
     partial = H._TAHPartialSums()
     total = zero(Q)

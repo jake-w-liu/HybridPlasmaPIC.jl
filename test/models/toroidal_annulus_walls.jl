@@ -75,6 +75,31 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
     end
 end
 
+@testset "Signs at an irrational wall time" begin
+    bracket = (Q(7 // 5), Q(3 // 2))
+    # The root sqrt(2) is shared by these two polynomials, but the third
+    # root of the cubic lies outside the flight.
+    factor = Q[-2, 0, 1]
+    cubic = H._tah_specular_polynomial_product(factor, Q[3, 1])
+    root = H._TAHSpecularRoot(cubic, 1, bracket)
+    for poly in (Q[2//7, -1, 1], Q[-3, 1], Q[0, 1//13])
+        side = sign(H._tah_contact_eval(poly, first(bracket)))
+        @test H._tah_contact_interval_sign(poly, bracket...) == side
+        @test H._tah_specular_sign(root, poly) == side
+        @test H._tah_specular_sign(root, -poly) == -side
+        @test root.bracket == bracket
+        @test H._tah_specular_polynomial_product(poly, poly) ==
+              H._tah_specular_polynomial_product(poly, copy(poly))
+    end
+    @test H._tah_contact_interval_sign(factor, bracket...) == 0
+    @test H._tah_specular_sign(root, factor) == 0
+    @test H._tah_specular_sign(root, cubic) == 0
+    @test H._tah_specular_sign(root, Q[-10//7, 1]) == -1
+    @test last(root.bracket) <= 10 // 7
+    @test H._tah_specular_sign(root, Q[-7//5, 1]) == 1
+    @test iszero(H._tah_contact_eval(Q[], Q(0)))
+end
+
 # Follow a drift from wall to wall. `turn(face, ordinal, v, crossing, position)` gives the
 # velocity after a contact, `spin` the angular velocity of both walls.
 function check_legs(@nospecialize(turn), mesh, @nospecialize(drift), start, speed, duration, spin)
