@@ -37,6 +37,7 @@ const TRACER = 3 * (1:8)
         (; heat..., electron_heat_sources = ((; power_density = 1),)) => 48,
         (; electron_pressure = 1) => 36,
         tracer => 50,
+        law((coefficient = 1, reconstruction = :limited_linear)) => 61,
         (; tracer..., power...) => 52,
         (; tracer..., power..., friction...) => 54,
         (; tracer..., conduction...) => 56,
@@ -122,6 +123,40 @@ end
         "clock differs from fixed-step replay" => put(time -> 2time, :phase, :time),
         "differs from its latest step replay" => put(e -> e .+ 1, :phase, :electric),
     )
+end
+
+@testset "Limited transverse reconstruction survives restart and remeshing" begin
+    law = (coefficient = (1, 0, 0), reconstruction = :limited_linear)
+    mesh = yee_mesh(CORNER)
+    build(coefficient = law) = at_rest(
+        PATH;
+        mesh,
+        electron_heat = 1:15,
+        electron_diffusivity = coefficient,
+        electron_heat_flux_cap = 1,
+    )
+    check_restart(build, step!)
+    model = step!(build())
+    prior = step!(build(law.coefficient))
+    @test H._checkpoint_state(model).schema_version == 62
+    for (target, source) in ((model, prior), (prior, model))
+        file = H._checkpoint_state(source)
+        check_rejected(
+            () -> H._restore_checkpoint_state!(target, file),
+            "schema or policy differs",
+            target,
+        )
+    end
+    check_damage(
+        model,
+        "configuration differs" =>
+            put(:other, :configuration, :electron_diffusivity, :reconstruction),
+        "contains invalid electron diffusion" => put(raise, :phase, :electron_diffusion, 1),
+    )
+    regrid!(model, yee_mesh())
+    @test H._checkpoint_state(model).schema_version == 63
+    fresh = at_rest(PATH; electron_heat = 0, electron_diffusivity = law, electron_heat_flux_cap = 1)
+    check_record(model, fresh)
 end
 
 @testset "Electron pressure in the density of the ion paths" begin

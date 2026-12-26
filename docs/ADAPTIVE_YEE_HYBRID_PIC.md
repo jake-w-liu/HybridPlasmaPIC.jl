@@ -545,6 +545,46 @@ refinement interface. The [refined slab test](../benchmark/measurements/adaptive
 measures a flux density error of 1/3 at all three resolutions for a unit
 transverse slope and unit normal diffusivity.
 
+### Limited transverse reconstruction
+
+Use `electron_diffusivity=(coefficient=κ, reconstruction=:limited_linear)`
+to account for the transverse displacement of the two centres. This
+option accepts one constant scalar or diagonal coefficient with at
+least one positive entry. The optional heat-flux cap, Joule work and
+external sources still apply. The diffusion stage takes one pass.
+Regional coefficients, Spitzer diffusion and diffusion substeps use
+separate policies.
+
+The four tiles on a 2:1 face have equal area. For tile i, reflect its
+centre through the coarse face centre in the two tangential directions
+to find the opposite tile j. This also works on a periodic seam. Let
+C be the coarse temperature and Tᵢ, Tⱼ the two fine temperatures.
+The linear fit to the four fine values gives a tangential offset
+(Tᵢ − Tⱼ)/2 at i. Limit the slope on each diagonal by taking the
+smaller magnitude of the two one-sided changes when their signs agree,
+and zero otherwise.
+
+```text
+Cᵢ = C + minmod(Tᵢ − C, C − Tⱼ)
+heat from coarse to fine i = dt κₐ Aᵢ (Cᵢ − Tᵢ) / d
+```
+
+The reconstructed value lies between C and Tᵢ. The limiter cannot
+reverse a two-point transfer or increase its magnitude. The original
+per-leaf positivity bound therefore suffices. After any flux cap, the
+step checks each donor's outgoing total against its opening energy and
+applies the same signed transfer to both leaves. Equal-level faces
+retain the original two-point law.
+
+The opposite offsets sum to zero. Before capping, the total over the
+face is unchanged and an affine temperature varying only across the
+tangents gives zero flux on each tile. An oblique gradient can activate
+the limiter and redistribute flux between the tiles. In the
+[oblique test](../benchmark/measurements/adaptive_face_heat_2026_12_27/README.md),
+the mean gradient error on the face falls as one third of the coarse
+cell width. Individual tile errors persist under refinement. Applying
+a cap separately to each tile can also change the total over the face.
+
 ### Fixed regional diffusivity
 
 A vector gives one scalar or one 3-tuple per leaf. A face combines the
@@ -773,7 +813,10 @@ ordered replacement hierarchies, and restore replays each transfer and the
 mesh work. Save runs the same validation. A failed restore leaves the
 target unchanged, and continuation needs no startup kick.
 
-Models with diffusion, adiabatic pressure or an external heat source use `_v2`
+The limited reconstruction has its own versioned policy and records
+its normalized diagonal coefficient. Regridding rebuilds the opposite
+tile pairs. Checkpoints cannot switch between this law and the two-point
+law. Earlier models with diffusion, adiabatic pressure or an external heat source use `_v2`
 policies, since bounded storage changes their replayed state. Files with the
 earlier `_v1` policies are rejected. The configuration also names the solver of
 the ion orbits, so files written before orbits followed Broyden's method are
@@ -796,6 +839,7 @@ configuration (`_ayhym_checkpoint_format` and `_ayhym_regrid_format`):
 | Adiabatic tracer with external heat | — | 53 | 54 |
 | Source-free adiabatic tracer | — | 51 | 52 |
 | Barotropic pressure | — | 37 | 38 |
+| Limited transverse reconstruction | 61 | 62 | 63 |
 | Independent external heat sources | 48 | 49 | 50 |
 | Diffusion substeps (any face law, cap, source) | 45 | 46 | 47 |
 | Field-aligned Spitzer | 42 | 43 | 44 |

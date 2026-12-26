@@ -65,6 +65,11 @@ function _ayhym_checkpoint_format(
                (53, :periodic_adiabatic_tracer_external_heat_v2)
     end
     electron_pressure === nothing || return (37, :periodic_barotropic_path_density_v1)
+    if _ayhym_diffusivity(diffusion) isa _AYHYMLimitedHeatLaw
+        return density isa AdaptiveYeePathIonDensity ?
+               (62, :periodic_reconstructed_electron_heat_path_density_v1) :
+               (61, :periodic_reconstructed_electron_heat_prescribed_density_v1)
+    end
     if external_heat isa _AYHYMExternalHeatSchedule
         return density isa AdaptiveYeePathIonDensity ?
                (49, :periodic_scheduled_electron_heat_path_density_v2) :
@@ -181,6 +186,8 @@ function _ayhym_regrid_format(
                (54, :periodic_adiabatic_tracer_external_heat_completed_remesh_v2)
     end
     pressure === nothing || return (38, :periodic_barotropic_completed_remesh_v1)
+    _ayhym_diffusivity(diffusion) isa _AYHYMLimitedHeatLaw &&
+        return (63, :periodic_reconstructed_electron_heat_completed_remesh_v1)
     external_heat isa _AYHYMExternalHeatSchedule &&
         return (50, :periodic_scheduled_electron_heat_completed_remesh_v2)
     if diffusion !== nothing && diffusion.substeps !== nothing
@@ -320,6 +327,9 @@ function _ayhym_configuration(
                 resistivity === nothing ? :leaf_aligned_diffusion_v1 :
                 :leaf_joule_work_and_aligned_diffusion_v1
             end
+        elseif diffusivity isa _AYHYMLimitedHeatLaw
+            resistivity === nothing ? :leaf_reconstructed_diffusion_v1 :
+            :leaf_joule_work_and_reconstructed_diffusion_v1
         elseif diffusivity isa _AYHYMHeatTensor
             resistivity === nothing ? :leaf_tensor_diffusion_v1 :
             :leaf_joule_work_and_tensor_diffusion_v1

@@ -115,7 +115,23 @@ end
 
 const _AYHYMFaceHeatDiffusivity = Union{_CompositeQ,_AYHYMHeatDiagonal,_AYHYMHeatRegions}
 const _AYHYMFixedHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatTensor}
-const _AYHYMHeatDiffusivity = Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatSpitzer}
+
+struct _AYHYMLimitedHeatLaw
+    coefficient::_AYHYMHeatDiagonal
+end
+
+const _AYHYMHeatDiffusivity =
+    Union{_AYHYMFaceHeatDiffusivity,_AYHYMHeatSpitzer,_AYHYMLimitedHeatLaw}
+const _AYHYMHeatTile = @NamedTuple{coarse::Int, opposite::Int}
+
+struct _AYHYMLimitedHeatStencil
+    diffusivity::_AYHYMLimitedHeatLaw
+    links::Vector{_AYHYMHeatLink}
+    tiles::Vector{_AYHYMHeatTile}
+
+    _AYHYMLimitedHeatStencil(law::_AYHYMLimitedHeatLaw) =
+        new(law, _AYHYMHeatLink[], _AYHYMHeatTile[])
+end
 
 struct _AYHYMFixedHeatStencil{D<:_AYHYMFixedHeatDiffusivity}
     diffusivity::D
@@ -157,8 +173,12 @@ struct _AYHYMAlignedHeatStencil{L<:_AYHYMAlignedHeatLaw}
     end
 end
 
-const _AYHYMHeatStencil =
-    Union{_AYHYMFixedHeatStencil,_AYHYMSpitzerHeatStencil,_AYHYMAlignedHeatStencil}
+const _AYHYMHeatStencil = Union{
+    _AYHYMFixedHeatStencil,
+    _AYHYMSpitzerHeatStencil,
+    _AYHYMAlignedHeatStencil,
+    _AYHYMLimitedHeatStencil,
+}
 
 const _AYHYMHeatSubstepPolicy = @NamedTuple{base::Int, per_level::Bool}
 
@@ -213,6 +233,8 @@ _ayhym_diffusivity(::Nothing) = nothing
 _ayhym_diffusivity(diffusion::_AYHYMHeatDiffusion) = diffusion.stencil.diffusivity
 
 _ayhym_diffusivity_record(value::Union{_CompositeQ,_AYHYMHeatDiagonal}) = value
+_ayhym_diffusivity_record(law::_AYHYMLimitedHeatLaw) =
+    (; law.coefficient, reconstruction = :limited_linear)
 _ayhym_diffusivity_record(law::_AYHYMHeatTensor) = (; law.tensor, law.displacement)
 function _ayhym_diffusivity_record(law::_AYHYMAlignedHeatLaw)
     return (
@@ -279,6 +301,7 @@ const _AYHYMAdiabaticJouleReceipt = @NamedTuple{
 const _AYHYMAdiabaticHeater = Union{_AYHYMAdiabaticHeatReceipt,_AYHYMAdiabaticJouleReceipt}
 
 include("adaptive_yee_hybrid_conduction.jl")
+include("adaptive_yee_limited_heat.jl")
 
 struct _AdaptiveYeeHybridPhase{T}
     time::T
@@ -428,7 +451,10 @@ on the accepted coupled interval.
 
 `electron_diffusivity` adds conservative thermal diffusion after Joule
 deposition. Supply a nonnegative scalar or one coefficient per Cartesian
-axis, either uniformly or per leaf. Use a named tuple with positive
+axis, either uniformly or per leaf. For a uniform scalar or diagonal
+coefficient, `(coefficient=κ, reconstruction=:limited_linear)` uses a
+limited transverse reconstruction at refinement interfaces in a single
+pass. Use a named tuple with positive
 `reference_temperature`, `reference_diffusivity` and `maximum_diffusivity`
 for bounded scalar Spitzer diffusion. Add `discretization=:face_temperature` to
 sample the law at the interpolated face temperature and allow heat into cold leaves.
@@ -921,7 +947,9 @@ function _ayhym_heat_diffusion(
     substeps::Union{Nothing,_AYHYMHeatSubstepPolicy} = nothing,
 ) where {T}
     _ayhym_require_no_substeps(substeps)
-    if haskey(spec, :parallel_diffusivity)
+    if haskey(spec, :reconstruction) || haskey(spec, :coefficient)
+        return _ayhym_limited_heat_input(mesh, dt, spec, cap)
+    elseif haskey(spec, :parallel_diffusivity)
         return _ayhym_aligned_heat_input(mesh, dt, spec, cap)
     elseif haskey(spec, :tensor) || haskey(spec, :displacement)
         return _ayhym_tensor_heat_input(mesh, dt, spec, cap)
@@ -1182,10 +1210,13 @@ function _ayhym_build_heat_diffusion(
     maximum_per_area = flux_cap === nothing ? zero(_CompositeQ) : step * flux_cap
     uniform_scale =
         diagonals isa _AYHYMHeatDiagonal ? map(k -> double_step * k, diagonals) : nothing
-    stencil =
-        coefficient isa _AYHYMHeatSpitzer ?
-        _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[]) :
+    stencil = if coefficient isa _AYHYMHeatSpitzer
+        _AYHYMSpitzerHeatStencil(coefficient, _AYHYMSpitzerHeatLink[])
+    elseif coefficient isa _AYHYMLimitedHeatLaw
+        _AYHYMLimitedHeatStencil(coefficient)
+    else
         _AYHYMFixedHeatStencil(coefficient, _AYHYMHeatLink[])
+    end
     links = stencil.links
     outgoing = fill(zero(_CompositeQ), length(mesh.volumes))
     _ayhym_each_heat_face(mesh) do face, wleft, wright
@@ -1214,6 +1245,9 @@ function _ayhym_build_heat_diffusion(
             )
         else
             push!(links, (left = l, right = r, exchange = exchange))
+            if stencil isa _AYHYMLimitedHeatStencil
+                push!(stencil.tiles, _ayhym_heat_tile(mesh, face, wleft, wright))
+            end
         end
         if maximum_transfer !== nothing
             push!(maximum_transfer, maximum_per_area * face.area)
@@ -1325,11 +1359,16 @@ end
 
 function _ayhym_exchange_heat!(transfer, density, left, right, exchange, limit)
     amount = exchange * (density[left] - density[right])
+    _ayhym_record_heat!(transfer, left, right, amount, limit)
+    return nothing
+end
+
+function _ayhym_record_heat!(transfer, left, right, amount, limit)
     # Each projected segment has a single signed transfer for both leaves.
     limit === nothing || (amount = clamp(amount, -limit, limit))
     transfer[left] -= amount
     transfer[right] += amount
-    return nothing
+    return amount
 end
 
 function _ayhym_finish_heat_transfer!(energy, transfer)

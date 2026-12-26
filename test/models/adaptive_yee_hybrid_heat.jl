@@ -113,6 +113,58 @@ function two_level(mesh, density, h, cap)
     return density + start + passed(density + small .* start, true)
 end
 
+@testset "Tangential heat gradients on rectangular face tiles" begin
+    law(coefficient) = (; coefficient, reconstruction = :limited_linear)
+    for T in (Float32, Float64), d = 1:3
+        mesh = yee_mesh(CORNER; T)
+        # An affine profile along both tangents of each coarse face, with
+        # turning points on coarse cell boundaries. Its normal flux is zero.
+        profile = map(mesh.lower, mesh.upper) do lo, hi
+            value = zero(Q)
+            for j in (mod1(d + 1, 3), mod1(d + 2, 3))
+                x = (lo[j] + hi[j]) / (2 * Q(BOX[j]))
+                value += j * min(x, 1 - x)
+            end
+            value
+        end
+        axis = ntuple(j -> Int(j == d), 3)
+        diffusion = H._ayhym_heat_diffusion(mesh, T(STEP), law(axis), nothing)
+        energy = profile .* mesh.volumes
+        @test all(iszero, H._ayhym_diffuse_heat!(energy, diffusion, nothing, nothing))
+        @test energy == profile .* mesh.volumes
+    end
+
+    # The two x planes of the refined cell touch the same coarse cell
+    # through the interior and the periodic seam. The four fine values
+    # are 0, 1/4, 3/4 and 1 on each plane. Across a tile of area 3/16
+    # the normal distance is 3/4. Only the two hot tiles give up heat,
+    # each with a limited jump of 1/4.
+    mesh = yee_mesh(CORNER)
+    density = map(mesh.addresses) do (level, (_, y, z))
+        level == 0 ? Q(3, 8) : Q(y - 1 + 3 * (z - 1), 4)
+    end
+    for (cap, amount) in ((nothing, Q(STEP) / 16), (1 // 6, Q(STEP) / 32))
+        model = at_rest(;
+            mesh,
+            electron_heat = density,
+            electron_diffusivity = law((1, 0, 0)),
+            electron_heat_flux_cap = cap,
+        )
+        result = diagnose(step!(model))
+        expected = map(mesh.addresses, density) do address, temperature
+            address == (0, (2, 1, 1)) && return 4 * amount
+            temperature > 1 // 2 ? -amount : zero(Q)
+        end
+        @test result.electron_diffusion == expected
+        @test minimum(result.electron_heat.energy) == 0
+        @test sum(result.electron_heat.energy) == sum(density .* mesh.volumes)
+    end
+    # A step admitted on the uniform grid violates the refined x bound.
+    flat = at_rest(; electron_heat = 1, electron_diffusivity = law((1, 0, 0)), dt = 1 / 4)
+    check_rejected(() -> regrid!(flat, mesh), "positivity limit", flat)
+    @test all(iszero, diagnose(step!(flat)).electron_diffusion)
+end
+
 @testset "Substeps in refined cells" begin
     mesh, h = yee_mesh(CORNER), 1 / 32
     density = [Q(mod(7i, 11), 3) for i in eachindex(mesh.addresses)]
@@ -228,6 +280,17 @@ end
             source(; electron_heat = nothing, electron_heat_power_density = 1),
         "diffusivity must be finite and nonnegative" => law(-1),
         "diffusivity must be finite and nonnegative" => law((1, Inf, 1)),
+        "reconstruction=:limited_linear" => law((coefficient = 1, reconstruction = :unknown)),
+        "reconstruction=:limited_linear" =>
+            law((coefficient = 1, reconstruction = :limited_linear, extra = 1)),
+        "scalar or Cartesian triple" => law((coefficient = [1], reconstruction = :limited_linear)),
+        "requires nonzero diffusivity" =>
+            law((coefficient = (0, 0, 0), reconstruction = :limited_linear)),
+        "finite and nonnegative" => law((coefficient = -1, reconstruction = :limited_linear)),
+        "finite and nonnegative" =>
+            law((coefficient = (1, NaN, 1), reconstruction = :limited_linear)),
+        "require a fixed face diffusivity" =>
+            substeps(2, (coefficient = 1, reconstruction = :limited_linear)),
         "one value per leaf" => law(ones(3)),
         "requires a scalar or a Cartesian triple" => law(fill((1, 2), 8)),
         "exceeds the electron diffusion positivity limit" => law(8),
