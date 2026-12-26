@@ -204,15 +204,19 @@ function _ch_deposit!(status, raw, x, v, weight, L, dx, n, shape, count)
         factors = ((weight,), (weight, v[1]), (weight, v[2]), (weight, v[3]))
         values = map(f -> _CH._moment_factor_product_ops(f, p, _CUDARNOps()), factors)
         smin = _CH._moment_stencil_minimum(st, Float64, _CUDARNOps())
-        for k = 1:4
-            r = _CH._moment_particle_replay(
-                values[k],
-                _CH._moment_factors_exact(factors[k], p),
-                _CH._moment_factors_nonzero(factors[k], p),
+        # The density has one factor and the fluxes have two. Dynamic indexing
+        # of that heterogeneous tuple calls the Julia runtime on the device.
+        replay = map(values, factors) do value, f
+            _CH._moment_particle_replay(
+                value,
+                _CH._moment_factors_exact(f, p),
+                _CH._moment_factors_nonzero(f, p),
                 smin,
                 _CUDARNOps(),
             )
-            if !r.eligible || r.lost
+        end
+        for k = 1:4
+            if !replay[k].eligible || replay[k].lost
                 _ch_flag!(status, 5, p, k)
                 return nothing
             end
