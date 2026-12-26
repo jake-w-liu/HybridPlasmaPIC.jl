@@ -266,3 +266,18 @@ still grow with the marker count. The energy budget and both maxima
 apply to each marker before weighting, including markers of zero weight.
 Initialization reuses the same field magnitude for the canonical
 momentum, reconstructed speed and initial energy.
+
+The [next paired measurement](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887131394/job/160419814883)
+used the same 1000-marker workload and matched the population digest
+`ecd0699e9ae8851` on both revisions.
+
+| Revision | Step (ms) | Step allocation (MB) | Start (ms) | Save (ms) | Restore (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `4fd2c23e` | 52.27 | 35.24 | 58.11 | 40.23 | 39.55 |
+| `d4d44898` | 37.09 | 16.63 | 23.93 | 60.40 | 30.55 |
+
+The step used 29% less time and 53% fewer allocated bytes. The one
+save took 50% longer, even though its allocation fell from 42.63 MB
+to 28.41 MB. Repeated saves are needed to estimate that cost. The
+[orbit comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887131394/job/160419814700)
+also passed at `d4d44898`, including both sides of the trapping boundary.

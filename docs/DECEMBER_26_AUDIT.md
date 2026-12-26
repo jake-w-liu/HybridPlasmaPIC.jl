@@ -20,10 +20,10 @@ workflow can be green with a failed job, so use the individual job results.
 | P21–P22 | F17–F18 | Mirror times, radial excursions, finite-ring mode and entropy | Live edits, charge, regrid work and previous orbit on restore | [Orbits](TOROIDAL_GUIDING_CENTRE.md#cost-of-checking-accepted-orbits) and [waves](SLAB_GYROKINETIC.md#finite-ring-electromagnetic-wave) passed. Recheck newer storage guards. |
 | P23–P24 | F19–F22 | Maxwell energy, ion trial counts and projected temperature operator | Regrids before the first step, history, candidate arrays and restart | [Hybrid steps, heat and restart](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51878251337) passed the three selected CPU jobs at `4c76cca1`. Composite ES evidence retained. |
 | P25–P28 | F24, F25, F34 | Held-out profiles, normalization and wave reference | Freeze variants, retain failures, measure time and peak memory | [Cold-wave results](../validation/ERROR_MATCHED_CAMPAIGN.md#serial-cold-waves). [Case 28 tool tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886703439/job/160418455456) passed at `947380f4`. Recheck the corrected inlet and all nonlinear histories. |
-| P29–P31 | F09–F11 | Maxwell residuals, travel bounds, knots and support changes | Rejected-trial replay, FFT budgets, source histories, paired costs | [Case 50](../validation/50_coupled_error_control/README.md#results) failed four fits. [Additional Maxwell correction](EMPIC_COUPLED_ERROR_CONTROL.md#optional-second-maxwell-correction) under test. |
+| P29–P31 | F09–F11 | Maxwell residuals, travel bounds, knots and support changes | Rejected-trial replay, FFT budgets, source histories, paired costs | [Case 50](../validation/50_coupled_error_control/README.md#results) missed four original fits. The second Maxwell correction passed all 48 continuous checks. [Nine collision policies](COLLISIONAL_EMPIC.md) passed transfer and restart. |
 | P32–P34 | F23–F24, F35 | Mixed induction, inflow and shock harmonics | Rebuild synchronous fields, retain signed work, compare restart | [Projection and induction](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876339317/job/160385062251) and [open Hall](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876654983/job/160386070526) passed. `b72ec013`, `02a7ddb0` and `213b20bb` add rank agreement and reservoir replay. Rerun their tests. |
-| P35–P37 | F02, F09–F10, F27 | Threshold, depletion, recoil, phase and split order | Exhaustion, aliasing, RNG retry, ID namespaces and fresh-process continuation | [Case 49](../validation/49_reaction_statistics/README.md) passed. [Case 48](../validation/48_collision_split_order/README.md#results) exceeded the hybrid unequal-step error limit. Recheck `7b0915d5`. |
-| P38 | F26 | Momentum loss, passive receiver, ray energy and separate refinements | Saturation, prior kick intervals, cooling and all six receiver schemas | [Ray conversion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016424) passed. Prior-stride and feedback coverage remain. |
+| P35–P37 | F02, F09–F10, F27 | Threshold, depletion, recoil, phase and split order | Exhaustion, aliasing, RNG retry, ID namespaces and fresh-process continuation | [Case 49](../validation/49_reaction_statistics/README.md) passed. [Case 48](../validation/48_collision_split_order/README.md#results) passed for the direct Boris split. The joined kick exceeded the unequal-step limit. |
+| P38 | F26 | Momentum loss, passive receiver, ray energy and separate refinements | Saturation, prior kick intervals, cooling and all six receiver schemas | [Ray conversion](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016424) passed. [Three drive policies](ANTENNA_HYBRID.md) and [six receivers](RADIATING_EMPIC.md#uniform-beam-reference-and-restart-costs) repeated the next step. Broader feedback coverage remains. |
 | P40–P41 | F01, F03, F25, F36 | Mobile-ion modes, heat, drag and tensor work | Cold boundaries, Gauss residual, signed entropy, clock and restart | [Transport](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877078527) and [inertia](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877255657/job/160388016406) ran. Full-scale costs remain. |
 | P42–P43 | All | Independent rereading of every accepted scope | Repeat every applicable gate on unchanged source | Pending. No release snapshot. |
 
@@ -32,7 +32,7 @@ workflow can be green with a failed job, so use the individual job results.
 | Gate | Evidence on the current review |
 | --- | --- |
 | G1, G2 | [ES source and recoil](IONIZING_ELECTROSTATIC.md), [EM supply and phase](PAIRED_EMPIC.md) and [two hybrid split policies](COLLISIONAL_HYBRID.md#direct-boris-half-kick) define the physical transfer separately from the change in stored velocities. |
-| G3 | The seeded tests below detected changes to kinetic energy, squared speed and momentum. Rerun the surviving ES changes with the added tests. |
+| G3 | The seeded tests below detected changes to kinetic energy, squared speed and momentum. The third run caught both newly tested faults. Three edits survived. |
 | G4 | [Case 49](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874557295/job/160387086568) passed all 64 measurements at `c5173975`. The [direct hybrid field update](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51884351940/job/160410914632) at `0d9e4e88` agreed with the scalar reference to 1.3 × 10⁻¹⁴. Its unequal-step error at 1/4 was 0.927% with idealized mean collisions. The [seeded wave](../validation/48_collision_split_order/README.md#results) gave 0.936% and passed all ten hybrid checks. The joined kick missed the 1.5% limit. |
 | G5, G6 | New tests cover exhausted quotas, scratch isolation, recombination and ordered surviving primaries. Legacy records cannot disambiguate identical surviving rows. The [serial source tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581408) preceded the most recent checks. |
 | G7 | Full tests and compiler checks on the final revision are pending. |
@@ -55,7 +55,26 @@ detected 21 of 24. The candidate lines depend on coverage, so the changed
 tests also changed the sample. Of the five surviving edits, two concern
 negative seed counts and a shortcut for zero exposure. `5a25af55` tests
 both. The other three change a zero-mass skip, a scratch resize check
-and the use of a bound at equality. They still need separate analysis.
+and the use of a bound at equality.
+
+At `e40c18af` the [ES job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51892187829/job/160435981864)
+detected 23 of 24 and the [paired job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51892187829/job/160435982121)
+detected 22 of 24. Both new tests caught their targeted fault. The three
+remaining changes affect these paths.
+
+- In [stream reduction](../src/integrators/ionizing_electrostatic.jl#L1255)
+  a zero population multiplies every finite bulk term by exact zero.
+  Omitting the skip adds arithmetic with no change to the totals.
+- [Newborn scratch](../src/integrators/paired_empic.jl#L154) uses standard
+  vectors. Changing the preflight count from zero to one checks for a
+  resize method but [does not resize](../src/particles/particle_set.jl#L322).
+  An extra slot would matter at the integer capacity limit.
+- At equality with the exposure upper bound, the changed shortcut can
+  continue to the [exact residence test](../src/integrators/ionizing_es_product_residence.jl#L233).
+  That test requires a strictly earlier hit and [reuses the draw](../src/integrators/ionizing_es_product_residence.jl#L300).
+
+These observations concern the admitted inputs and the tested outputs.
+They do not establish identical costs or exhaustive fault detection.
 
 The [JET failure](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877426649/job/160388581461)
 at `0a756ff0` showed a possible vector in the three-component birth report.

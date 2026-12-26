@@ -260,3 +260,21 @@ defect on the final field segment of each subsequent macro and the time
 and allocated bytes for three steps after warmup. These costs describe this
 workload. Weak order and device or rank changes need separate evidence.
 See P31 and P37 in [package status](OPENCODE_PACKAGE_STATUS.md).
+
+The [nine cases at `625563a9`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51892894082/job/160438223979)
+passed both forms of restart. The largest absolute continuity defect
+was 1.09 × 10⁻¹⁹ or less. The column σ gives the largest departure from
+the analytic means in units of its standard error. The limit was six.
+Step times and allocations are medians of three samples.
+
+| Schedule | Collision times | σ | Step (ms) | Allocated (MB) |
+| --- | --- | ---: | ---: | ---: |
+| Carried | Closing | 2.278 | 4.74 | 0.47 |
+| Integer | Closing | 1.844 | 6.22 | 0.67 |
+| Integer | Both | 2.404 | 8.49 | 0.98 |
+| Dividing | Closing | 1.663 | 5.93 | 0.68 |
+| Dividing | Both | 1.533 | 8.17 | 1.00 |
+| Persistent events | Closing | 2.607 | 340.97 | 168.85 |
+| Persistent events | Both | 1.717 | 413.71 | 271.46 |
+| Full time | Closing | 2.279 | 71.51 | 39.98 |
+| Full time | Both | 2.465 | 95.56 | 32.64 |

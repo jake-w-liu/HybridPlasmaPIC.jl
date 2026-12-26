@@ -88,6 +88,11 @@ At `f9df1662` the [ring](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/action
 and [circle](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874619039/job/160386961542)
 passed ten checks each. The velocity and field errors were 3.73% and 3.47%
 for the ring and 4.68% and 4.66% for the circle.
+The [shaped section](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51874619039/job/160386961450)
+passed the other ten wave checks. At the finest resolution the velocity
+error was 7.24% against 10% and the field error was 3.60% against 6.5%.
+Changing the reference resolution changed the prediction by 0.344%
+against 0.5%. The gas has a separate set of nineteen checks.
 
 The [gas benchmark](../../benchmark/annulus_gas.jl) runs the original first
 four steps and compares every saved value after restore. On [one Zen 5

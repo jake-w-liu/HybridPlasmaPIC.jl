@@ -88,6 +88,18 @@ The slope for the first halving was 3.57 for plane CIC and 0.88 for
 line NGP. For the last halving it was 2.00 and 1.89 respectively.
 The full five-point fit remains the acceptance test.
 
+The [second Maxwell correction at `3554de3d`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886895129)
+passed all 48 continuous-shape checks. The `error-control-icn` group
+repeats the original six studies with the same grids, slopes and limits.
+It uses `:projected_euler_heun_icn_v1`. The earlier results above still
+apply to `:projected_euler_heun_v1`.
+
+| Shape | Line step | Line tolerance | Plane step | Plane tolerance |
+| --- | ---: | ---: | ---: | ---: |
+| CIC | 2.005 | 1.010 | 1.923 | 1.011 |
+| TSC | 2.012 | 1.007 | 1.930 | 0.997 |
+| PCS | 2.018 | 1.006 | 1.946 | 0.998 |
+
 ## Running
 
 The case is `default=false` and runs its parts side by side on all threads of Julia.

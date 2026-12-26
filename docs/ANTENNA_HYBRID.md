@@ -212,5 +212,15 @@ baseline written before schema 14, select `reciprocal scheduled` to compare
 unchanged formats. The prescribed case retains one more magnetic triple,
 6,144 bytes of field values at this resolution.
 
+At `e40c18af` the [three pulse runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51891868208/job/160434941209)
+passed the work and restart comparisons. The table gives the median
+elapsed time and allocated bytes over five steps after the first.
+
+| Drive | Schema | Step (ms) | Allocated (MB) |
+| --- | ---: | ---: | ---: |
+| Prescribed | 14 | 0.675 | 0.393 |
+| Reciprocal | 6 | 0.812 | 0.485 |
+| Scheduled | 10 | 0.836 | 0.489 |
+
 Direct RF particle forcing, Raycon coupling, non-scalar closures and device backends
 are not supported.

@@ -292,3 +292,10 @@ values, diagnostics and next step exactly. Baseline checkouts share the
 same dependencies. Peak memory includes compilation and earlier cases.
 These small deterministic cases test time accuracy and replay. They give
 no spatial refinement or production scaling estimate.
+
+At `e40c18af` the [receiver run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51891868208/job/160434941541)
+measured orders 0.944 and 0.973 for the carried beam and 2.003 and
+2.001 for the full-time beam. With 32 steps the largest errors were
+3.61 × 10⁻⁴ in carried recoil and 9.14 × 10⁻⁶ in full-time radiated
+energy. All six schemas (7–12) reproduced the diagnostics and next
+step after both raw and archive restore.
