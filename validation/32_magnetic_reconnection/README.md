@@ -47,8 +47,9 @@ The last column gives the peak power divided by the initial power.
 | 64×128, 400 steps | Fourier | 1.47e−15 | 13.04672 / 1.08764 |
 
 All six growth checks and all 24 independent decay checks passed. The
-nonlinear histories reported below used the earlier analytic derivative.
-Their nine full runs still need to be repeated with the discrete curl.
+nine full nonlinear runs with this seed also passed all 49 flux checks.
+The [run record](../../benchmark/measurements/reconnection_2026_12_26/README.md)
+includes the settings, checksums and an independent reduction of the histories.
 
 ## Independent nonlinear control
 
@@ -116,7 +117,8 @@ velocity is compared at its carried half step. The initial half kick contributes
 at most `max|u″| dt²/8` and the later midpoint kicks at most `max|u‴| dt²/24`
 in the analytic field. Their sum is below `0.005 dt²` for this mode. The limit is
 `0.01 dt²`. These exact solutions test the nonideal terms separately from the
-nonlinear sheet. A second solver for the nonlinear sheet is still needed.
+nonlinear sheet. The independent nonlinear solver covers a shorter interval
+on a smaller grid. A second solution at full duration and resolution is still needed.
 
 ## Reconnected flux
 
@@ -168,7 +170,34 @@ physical term. A hyperresistivity of 0.001 stops the thinning. In a study with
 [`benchmark/reconnection_flux.jl`](../../benchmark/reconnection_flux.jl) the law then missed the flux by
 at most 0.009, while the flux changed by 0.13 to 0.42.
 
-### Corrected heat and independent decay checks
+### Full runs with the discrete curl
+
+On Julia 1.13.5 at `9c095f90`, all 79 checks passed. A separate Python
+calculation integrated the instantaneous rates from all 17,609 nonlinear
+samples and recovered the 49 check results. The largest difference from a
+recorded partial integral was `9.59e−16` or less. The [nine rows and history
+digests](../../benchmark/measurements/reconnection_2026_12_26/nonlinear.txt)
+give the individual results.
+
+| Quantity | Measured | Limit |
+|---|---:|---:|
+| Largest law error | 3.5755% | ≤10% |
+| Largest Faraday error | 0.0837% | ≤10% |
+| Largest Ohm error | 3.5772% | ≤10% |
+| Smallest error after omitting the designated term | 42.9888% | ≥20% |
+| Largest energy drift, massless electrons | 2.8902% | ≤10% |
+| Other seed | 9.0391% | ≤20% |
+| Double the particles per cell | 4.8454% | ≤20% |
+| Half the step | 0.1975% | ≤20% |
+| Finer cells and half the step | 5.0272% | ≤20% |
+| Finer cells at the same smaller step | 5.0268% | ≤20% |
+
+The difference between seeds was larger than any of the three numerical
+refinements. Two seeds do not determine the distribution. The separate
+short RK4 comparison above tests the evolution independently. These full
+runs use the same fields to measure flux and evaluate Ohm's law.
+
+### Earlier runs with corrected heat and the sampled analytic seed
 
 [All 79 checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887761946/job/160437270462)
 passed at `b890ab7f` in 9,432 s. The decay controls, full growth histories
@@ -180,8 +209,8 @@ among the eight cases with an energy limit was 2.90% or less.
 
 Halving the step changed the flux history by 0.198%. Changing the
 mesh at that smaller step changed it by 5.03%. The second seed differed
-by 9.04%. These comparisons leave uncertainty across realizations and
-the independent nonlinear reference open. The separate tools job at
+by 9.04%. At that revision the independent nonlinear comparison had
+yet to be made. The separate tools job at
 this revision failed. The [later tools run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51909768337/job/160492110165)
 passed all 4,388 checks.
 
