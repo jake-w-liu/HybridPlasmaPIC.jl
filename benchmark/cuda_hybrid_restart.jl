@@ -1,6 +1,8 @@
 # Run twice with the same directory in independent Julia processes.
 # julia --project=<cuda> benchmark/cuda_hybrid_restart.jl write <directory>
 # julia --project=<cuda> benchmark/cuda_hybrid_restart.jl read <directory>
+# Append historical to each invocation to restrict the comparison to
+# D1 CIC and TSC, including the unprimed state, for previous package trees.
 # Append extended to both invocations to also check the evolving pressure
 # and charge-weighted drag schemas, including their stored histories.
 using HybridPlasmaPIC
@@ -86,12 +88,13 @@ function physical(snapshot)
     end
     return fields
 end
-function continuation(mode, dir, n, T, shape, family = :isothermal)
+function continuation(mode, dir, n, T, shape, family = :isothermal; first_step = true)
     prefix = family == :isothermal ? "" : string(family, "-")
     raw = joinpath(dir, prefix * "d$(length(n)).raw")
     archive = raw * ".archive"
     if mode == "write"
-        st = step!(init!(solver(n, T, shape, family)))
+        st = init!(solver(n, T, shape, family))
+        first_step && step!(st)
         save_checkpoint(raw, st)
         archive_run(archive, st; rng_seed = 0)
         step!(st; dt = T(1 / 256))
@@ -106,6 +109,7 @@ function continuation(mode, dir, n, T, shape, family = :isothermal)
         load!(st, path)
         initial = cuda_hybrid_host_snapshot(st)
         # The reader records its own environment.
+        @assert initial.primed == first_step
         @assert isequal((; initial..., runtime = saved.runtime), saved)
         step!(st; dt = T(1 / 256))
         found = cuda_hybrid_host_snapshot(st)
@@ -127,6 +131,8 @@ function continuation(mode, dir, n, T, shape, family = :isothermal)
             T,
             shape,
             family,
+            primed = first_step,
+            schema = saved.schema,
             reader = string(load!),
             err,
             from = saved.runtime.cuda,
@@ -135,13 +141,23 @@ function continuation(mode, dir, n, T, shape, family = :isothermal)
     end
 end
 
-(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) == "extended")) &&
+(length(ARGS) == 2 || (length(ARGS) == 3 && last(ARGS) in ("extended", "historical"))) &&
     first(ARGS) in ("write", "read") ||
-    error("expected write|read, directory and optional extended")
+    error("expected write|read, directory and optional extended or historical")
 mode, directory = ARGS[1:2]
 if mode == "write"
     ispath(directory) && error("provide a new directory")
     mkpath(directory)
+end
+if length(ARGS) == 3 && last(ARGS) == "historical"
+    println((; source = pathof(HybridPlasmaPIC), cuda = Base.pkgversion(CUDA), julia = VERSION))
+    for shape in (CIC(), TSC()), first_step in (false, true)
+        subdir =
+            joinpath(directory, string(nameof(typeof(shape)), first_step ? "-primed" : "-initial"))
+        mode == "write" && mkdir(subdir)
+        continuation(mode, subdir, (32,), Float64, shape; first_step)
+    end
+    exit()
 end
 for (n, T, shape) in
     (((32,), Float64, CIC()), ((8, 7), Float32, PCS()), ((5, 4, 3), Float64, TSC()))

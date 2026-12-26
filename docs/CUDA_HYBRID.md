@@ -222,6 +222,18 @@ The archive uses the standard checksum container. `rng_seed` is provenance
 only, since this family has no RNG. Plans, streams, contexts and device
 pointers are not serialized.
 
+For a separate test with original writer code, run
+[`cuda_hybrid_restart.jl`](../benchmark/cuda_hybrid_restart.jl)
+with `write <directory> historical` under `aa867f5c` and CUDA.jl 6.4.1.
+Run the same driver with `read <directory> historical` in another process
+under `2514ad4a` and CUDA.jl 6.6.0. Both used Julia 1.13.5 on the same
+RTX PRO 4000. Each writer loaded 64 markers on 32 nodes and saved both
+initial and primed states in raw and archive form. All eight restores
+of schema 3 CIC and schema 4 TSC matched the saved snapshots exactly
+apart from reader provenance. At the next step of 1/256 the maximum
+absolute physical discrepancy was zero for CIC and 6.94 × 10⁻¹⁸ for
+TSC. This experiment supplies no original schema 1 or 2 writer records.
+
 Before writing a checkpoint or restoring one, the device deposits the
 charge again at the saved particle positions. For each species, let k
 bound the number of positive contributions at a node, counting repeated
