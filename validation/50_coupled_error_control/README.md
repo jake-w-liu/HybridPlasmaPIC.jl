@@ -76,8 +76,10 @@ One fresh Julia process restores each file into a separate model and
 advances it one step. Compare both continuations with the uninterrupted
 parent run. The original check covered the published clocks, particles
 and electric and magnetic fields. The extended check also compares the
-current, both charge densities and the bytes of the next raw checkpoint
-on the same host and Julia build.
+current, both charge densities and every stored value in the next raw
+checkpoint on the same host and Julia build. The log reports file-byte
+identity separately. Run [the restart check](../../benchmark/coupled_restart.jl)
+alone to inspect each format and the first differing field.
 
 ## Results
 

@@ -110,6 +110,21 @@ end
     @test _state_bits(st, species) != original
 end
 
+@testset "Continuation comparison checks every stored field" begin
+    record = (clock = (next_h = 1 // big(3),), owners = [1, 3], work = [(E = [0.0],)])
+    @test _coupled_difference(record, deepcopy(record)) === nothing
+    changed = deepcopy(record)
+    changed.work[1].E[1] = -0.0
+    @test occursin(".work[1].E[1]", _coupled_difference(record, changed))
+    changed = deepcopy(record)
+    changed.owners[1] += 1
+    @test occursin(".owners[1]", _coupled_difference(record, changed))
+    other = (; record..., clock = (next_h = 1 // big(4),))
+    @test occursin(".clock.next_h", _coupled_difference(record, other))
+    @test _coupled_difference([1], [1, 2]) !== nothing
+    @test _coupled_difference([1], [1.0]) !== nothing
+end
+
 @testset "A short run completes every check" begin
     setting = (
         duration = 1 / 16,

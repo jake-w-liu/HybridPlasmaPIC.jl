@@ -266,6 +266,45 @@ function _record_continuation(path, st, species)
     return path
 end
 
+# Compare the values on the wire, independently of how Serialization numbers
+# shared objects in each process. In particular, test all floating-point bits,
+# even inside nested acceptance, rejection and event histories.
+Base.@nospecializeinfer function _coupled_difference(@nospecialize(a), @nospecialize(b))
+    a === b && return nothing
+    typeof(a) === typeof(b) || return "type"
+    if a isa AbstractArray
+        axes(a) == axes(b) || return "axes"
+        for i in eachindex(a, b)
+            isassigned(a, i) == isassigned(b, i) || return "[$i] assignment"
+            isassigned(a, i) || continue
+            change = _coupled_difference(a[i], b[i])
+            change === nothing || return "[$i]$change"
+        end
+    elseif isbitstype(typeof(a)) || a isa Union{Symbol,Type}
+        # Nonidentical values of the same bit type already differ.
+        return " value"
+    elseif a isa Union{Number,AbstractString}
+        return isequal(a, b) ? nothing : " value"
+    else
+        for i = 1:nfields(a)
+            name = fieldname(typeof(a), i)
+            isdefined(a, i) == isdefined(b, i) || return ".$name definition"
+            isdefined(a, i) || continue
+            change = _coupled_difference(getfield(a, i), getfield(b, i))
+            change === nothing || return ".$name$change"
+        end
+    end
+    return nothing
+end
+
+function _continuation_matches(name, kind, actual, wanted)
+    arrays = read(actual * ".arrays") == read(wanted * ".arrays")
+    a, b = read(actual * ".state"), read(wanted * ".state")
+    change = _coupled_difference(deserialize(IOBuffer(a)), deserialize(IOBuffer(b)))
+    println((; name, kind, arrays, identical_encoding = a == b, first_difference = change))
+    return arrays && change === nothing
+end
+
 # Each restore writes a separate file. A missing continuation fails the read in the parent.
 function _continue_saved(name, directory, duration)
     for kind in ("raw", "archive")
@@ -302,7 +341,7 @@ function _process_rows(names, (; duration))
         rows = map(names, expected) do name, wanted
             failures = count(("raw", "archive")) do kind
                 actual = joinpath(directory, string(name), kind * ".continued")
-                any(ext -> read(actual * ext) != read(wanted * ext), (".arrays", ".state"))
+                !_continuation_matches(name, kind, actual, wanted)
             end
             _limit_row("$(name)_new_process", failures, 0, 0.0)
         end
