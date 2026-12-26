@@ -358,6 +358,34 @@ const DAMAGED = (
     check_restart(() -> ready(name), advance!; refused = DAMAGED[name])
 end
 
+@testset "A lossless sheath has the electron flux of a reflecting face" begin
+    # There is nonzero ion drift at both faces. No ion weight crosses either
+    # face, and the two-row periodic derivative gives zero normal current.
+    walls = (:specular, :specular)
+    bare = ready(:baths; ion_boundary = walls)
+    sheathed = ready(:baths; ion_boundary = (0, 0), ion_sheath_potential = (2.0, -0.5))
+    for (st, ps) in (bare, sheathed)
+        @test any(!iszero, st.fields.ui[1][[1, end], :])
+        step!(st, ps, 1 / 32)
+        heat = open_hall_diagnostics(st).electron_pressure.history.last
+        @test all(iszero, heat.outward_enthalpy)
+    end
+    model, ps = sheathed
+    @test model.fields.pe == first(bare).fields.pe
+    @test model.fields.B == first(bare).fields.B
+    saved = H._checkpoint_state(model, ps)
+    @test saved.configuration.wall_enthalpy === :current_only_v1
+    old = Base.structdiff(saved.configuration, (wall_enthalpy = nothing,))
+    ambiguous = (; saved..., configuration = old)
+    check_rejected(
+        () -> H._restore_checkpoint_state!(model, ps, ambiguous),
+        "fixed configuration must match",
+        model,
+        ps,
+    )
+    @test H._restore_checkpoint_state!(model, ps, saved) === model
+end
+
 @testset "Damaged files from the start and from the first step are refused" begin
     saved(st) = H._checkpoint_state(st, st.owners)
     load(change, st) = () -> H._validate_checkpoint_state(change(saved(st)), st)
