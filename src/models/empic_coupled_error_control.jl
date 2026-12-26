@@ -1461,6 +1461,30 @@ function _ec_shadow_matches(es, schedule)
     end
     return nothing
 end
+# Completed macros start at zero. The exact source clock adds the represented
+# requests and elapsed adds the represented smooth intervals. Individual
+# source gaps (for example, thirds of a request) need not be representable.
+function _ec_clock_totals(time::T, steps, source, elapsed, trials) where {T}
+    0 < steps <= trials && isfinite(time) && time > 0 || return false
+    Q = _exact_rational
+    minimum = 2floatmin(T)
+    tick = Q(eps(minimum))
+    min(source, elapsed) >= steps * Q(minimum) &&
+        isinteger(source / tick) &&
+        isinteger(elapsed / tick) || return false
+    if steps == 1
+        request = _from_exact(T, source)
+        isfinite(request) && Q(request) == source || return false
+    end
+    # A source gap rounds to nearest for a coupled trial and down for NGP.
+    # At an interior NGP crossing both clocks add the same stored flight.
+    abs(source - elapsed) <= Q(eps(T)) * elapsed || return false
+    # Each positive addition costs a trial. The first addition is exact and
+    # the final predecessor gap bounds every earlier rounding error, including
+    # a sum rounded down to a power of two.
+    return abs(Q(time) - elapsed) <= (trials - 1) * (Q(time) - Q(prevfloat(time)))
+end
+
 function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, clock)
     T = eltype(es.rho_n)
     time, step, full, fast = clock
@@ -1524,6 +1548,8 @@ function _ec_phase_scalar_check(es, phase, population_count::Int, initialized, c
     else
         initialized && phase.report !== nothing && phase.time > 0 && phase.elapsed > 0 ||
             throw(ArgumentError("coupled advanced phase lacks a complete report"))
+        _ec_clock_totals(time, step, phase.time, phase.elapsed, phase.costs.trials) ||
+            throw(ArgumentError("coupled clocks differ from represented interval history"))
         for i in eachindex(es.collection.mobile)
             if es.collection.mobile[i]
                 phase.interval[i] >= 2floatmin(T) &&
@@ -2511,8 +2537,16 @@ function _ec_report_check(
             throw(ArgumentError("coupled first-step work counters differ"))
     else
         # Every earlier positive call produced at least one accepted trial.
-        0 < r.admission_costs.trials <= r.cost_before.trials ||
+        0 < r.admission_costs.trials <= r.cost_before.trials &&
+            r.step_before <= r.cost_before.trials ||
             throw(ArgumentError("coupled prior trial counters differ"))
+        _ec_clock_totals(
+            r.public_before,
+            r.step_before,
+            r.start,
+            r.elapsed_before,
+            r.cost_before.trials,
+        ) || throw(ArgumentError("coupled prior clocks differ from represented interval history"))
     end
     for name in _EC_COST_KEYS
         getproperty(r.costs, name) <= getproperty(r.control, Symbol("max_", name)) ||

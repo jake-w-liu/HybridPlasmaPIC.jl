@@ -157,6 +157,36 @@ const SCHEMAS = (
     @test restore(rest, H._checkpoint_state(rest, rest.species)) === rest
 end
 
+@testset "A crossing can leave elapsed time below the requested duration" begin
+    # The gap after the first crossing falls strictly between two Float64s.
+    beams = [particles([0.2], [3 / 4]; q) for q in (1, -1)]
+    settings = (; RECOVERY..., h_max = 1.0)
+    st = init!(stepper(beams; error_control = settings))
+    step!(st, 1)
+    step!(st, 1 / 8)
+    saved = H._checkpoint_state(st, st.species)
+    previous = saved.state.previous
+    @test previous.clock.elapsed < previous.clock.source_time == 1
+    @test length(saved.state.report.accepted) == 1
+    @test restore(st, saved) === st
+
+    # Changing both boundaries and the replayed elapsed receipt keeps the
+    # latest step self-consistent. The earlier history is impossible.
+    earlier(change, path...) = put(change, :state, :previous, path...)
+    later(t) = t - Q(nextfloat(0.0)) / 3
+    receipt = put(later, :state, :report, :accepted, 1, :elapsed_after)
+    shifted = earlier(later, :clock, :elapsed) ∘ now(later, :clock, :elapsed) ∘ receipt
+    count = saved.state.current.costs.trials + 1
+    extra = now(count + 1, :clock, :step) ∘ earlier(count, :clock, :step)
+    message = "clocks differ from represented interval history"
+    for change in (shifted, extra, earlier(2.0, :clock, :last_dt))
+        check_rejected(() -> restore(st, change(saved)), message, st)
+    end
+    st.state = put(later, :current, :clock, :elapsed)(st.state)
+    @test_throws message step!(st, 0)
+    @test restore(st, saved) === st
+end
+
 @testset "Altered models and invalid input are rejected" begin
     # Edit a new model, then advance it.
     function after(edit!; act! = st -> step!(st, 1 / 2), model = pair)

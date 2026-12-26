@@ -115,6 +115,7 @@ function _planar_ngp_validate_boundary(st::PlanarNGPEMPICStepper{T}, boundary, s
     else
         clock.source_time > 0 && clock.elapsed > 0 ||
             throw(ArgumentError("persistent NGP advanced phase requires advancing exact clocks"))
+        _planar_ngp_clock_history(boundary, settings.control)
     end
     return particles
 end

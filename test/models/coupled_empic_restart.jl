@@ -85,6 +85,41 @@ end
     check_restart(plane, (run...) -> step_empic!(run..., 1 / 8))
 end
 
+@testset "Historical clocks include the earlier represented intervals" begin
+    settings = control(; pair = :projected_euler_heun_icn_v1)
+    run = marker(; n_sub = 3, error_control = settings)
+    step_empic!(run..., 1 / 8)
+    step_empic!(run..., 1 / 8)
+    saved = H._checkpoint_state(run...)
+    history = saved.coupled_phase
+    @test history.time == 1 // 4
+    @test history.elapsed == 6 * Q(1 / 24) != history.time
+    H._restore_checkpoint_state!(run..., saved)
+
+    # Shift every elapsed receipt together. The latest macro still replays
+    # from this fictitious origin, even when its change is below one ulp.
+    phase(change, path...) = put(change, :coupled_phase, path...)
+    report(change, path...) = phase(change, :report, path...)
+    function shifted(amount)
+        later(t) = t + amount
+        times(row) = merge(
+            row,
+            (elapsed_before = later(row.elapsed_before), elapsed_after = later(row.elapsed_after)),
+        )
+        intervals(rows) = NamedTuple[times(row) for row in rows]
+        return phase(later, :elapsed) ∘ report(times) ∘ report(intervals, :intervals)
+    end
+    count = history.report.cost_before.trials + 1
+    extra = put(count + 1, :step) ∘ report(count + 1, :step_after) ∘ report(count, :step_before)
+    message = "clocks differ from represented interval history"
+    check_damage(
+        run,
+        message => shifted(Q(1 // 3)),
+        message => shifted(Q(nextfloat(0.0))),
+        "prior trial counters differ" => extra,
+    )
+end
+
 @testset "A file from before the start or the first step" begin
     seeds = line(; start = false)
     saved = H._checkpoint_state(seeds...)

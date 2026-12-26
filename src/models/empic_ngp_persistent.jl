@@ -248,6 +248,27 @@ function _planar_ngp_binding(st::PlanarNGPEMPICStepper{T}, species; values = tru
     return nothing
 end
 
+function _planar_ngp_clock_history(boundary, control)
+    clock = boundary.clock
+    iszero(clock.step) && return nothing
+    Q = _exact_rational
+    earlier = clock.source_time - Q(clock.last_dt)
+    lower = (clock.step - 1) * Q(control.h_min)
+    # Each macro contains a positive smooth flight. A jump by itself cannot
+    # account for a completed step or advance the represented clock.
+    control.h_min <= clock.last_sub_dt <= control.h_max &&
+        (clock.step == 1 ? iszero(earlier) : earlier >= lower) &&
+        Q(clock.last_sub_dt) + lower <= clock.elapsed <= clock.source_time &&
+        _ec_clock_totals(
+            clock.time,
+            clock.step,
+            clock.source_time,
+            clock.elapsed,
+            boundary.costs.trials,
+        ) || throw(ArgumentError("persistent NGP clocks differ from represented interval history"))
+    return nothing
+end
+
 function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
     charges = _planar_ngp_binding(st, species)
     state = st.state
@@ -290,6 +311,7 @@ function _planar_ngp_ready(st::PlanarNGPEMPICStepper{T}, species) where {T}
             pair -> isequal(_checkpoint_particle_state(pair[1]), pair[2]),
             zip(st.species, current.species),
         ) || throw(ArgumentError("persistent NGP published state changed outside its phase owner"))
+    _planar_ngp_clock_history(current, settings.control)
     return charges, current
 end
 
