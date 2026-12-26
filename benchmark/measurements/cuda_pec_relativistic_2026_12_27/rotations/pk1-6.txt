@@ -1,0 +1,20 @@
+[testset] depth=2 seconds=12.2 compile=8.6 name=PEC Boris checks both half rotations before publishing the flight
+[testset] depth=1 seconds=34.2 compile=10.3 name=device/cuda_pec_boris.jl
+[testset] depth=2 seconds=10.7 compile=8.6 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.5 compile=2.1 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=2.6 compile=1.9 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.7 compile=2.1 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.2 compile=1.2 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=7.9 compile=6.5 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.8 compile=1.7 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=1.9 compile=1.8 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=4.1 compile=3.0 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.7 compile=3.4 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=2 seconds=2.4 compile=2.0 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=2.3 compile=2.0 name=Synchronized PEC macro and all fine contacts
+[testset] depth=2 seconds=1.2 compile=1.1 name=PEC multi-contact path, invalid schedules and late rejection
+[testset] depth=1 seconds=53.1 compile=40.4 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=87.7 compile=51.1 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  604    604  1m27.7s

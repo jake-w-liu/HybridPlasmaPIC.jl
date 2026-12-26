@@ -44,6 +44,20 @@ the first electric impulse. Opening, drift and closing velocities must
 satisfy the same subluminal margin as in the periodic CUDA mover. The
 drift velocity determines both the contact and the split current.
 
+Both classical half kicks check the electric coefficient and the
+intermediate rotation before accepting a finite velocity. In the
+[earlier run](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/rotations/pkold.txt) with unit initial speed,
+unit magnetic field and Boris parameter 2⁵²⁶, squaring that parameter
+overflowed. The code advanced from x = 0.125 to x = 0.375 with no plate
+contact. The normal velocity after the opening rotation should round
+to −1. A nonzero electric coefficient could also round to zero. The
+[classical range tests](../test/device/cuda_pec_boris.jl) now require
+rejection without changing the state on two attempts. They also check
+an accepted 2⁵⁰⁶ rotation with reflection. At `56a31163` with the range
+check applied, the combined particle and Yee suites passed 604 checks
+each on [6.4.1](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/rotations/pk1-641.txt)
+and [6.6.0](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/rotations/pk1-6.txt).
+
 For a specular reflection, the drift Lorentz factor stays fixed. The normal
 impulse delivered to a plate is `m*w*γ*(vx_in - vx_out)`. The kinetic
 diagnostic evaluates `m*w*|v|²*γ/(1 + 1/γ)` to retain slow-particle energy

@@ -83,6 +83,15 @@ passed 20 assertions per rank under each CUDA version. It refused
 all four unsupported layouts without disturbing subsequent device
 work. Positive multi-GPU and multi-node runs are still outstanding.
 
+The [implicit history review](../benchmark/measurements/implicit_history_2026_12_27/README.md)
+at `04cea84c` covered the serial cavity clock and unrepresented
+coordinates. The four-to-two-rank implicit replay passed 487 checks per
+rank. The [proper velocity solver](../benchmark/measurements/cuda_implicit_proper_2026_12_27/README.md)
+at `f36c8551` adds a periodic device comparison and a cross-version
+restart. The explicit cavity now [groups device checks](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/subcycles/README.md#grouping-device-checks).
+A separate [classical rotation check](CUDA_YEE_PEC_PARTICLES.md#choice-of-mover)
+caught a finite velocity from a nonfinite intermediate in that cavity.
+
 Further independent checks on this machine and the hosted runners include
 
 - [Reconnection](../validation/32_magnetic_reconnection/README.md) at

@@ -117,8 +117,11 @@ end
         result, valid = _cye_rel_kick(v, e, b, electric, magnetic, c, light, power)
         return result, oky && okz && valid
     end
-    result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, _CUDARNOps()))
-    return result, oky && okz && all(_ch_supported, result)
+    # An overflowing squared rotation can give a finite identity kick
+    # when the particle should turn back toward a plate.
+    result, parts = _CH._boris_kick_parts(v..., e..., b..., qm, half, _CUDARNOps())
+    valid = _CH._boris_kick_in_range(result, parts, v..., qm, half)
+    return result, oky && okz && valid && all(_ch_supported, result)
 end
 
 @inline function _cyp_charge!(bins, layout, offset, cell, f, q)
