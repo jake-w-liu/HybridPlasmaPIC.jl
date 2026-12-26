@@ -813,7 +813,8 @@ function _leroy_parameters(::Type{T}, V1, vthi, V2, vth2, B_down, τ_down, p_up,
 end
 
 """
-    step_leroy_shock!(sh, ps, dt; NB=2, bc::LeroyBoundary, fixed_states=:none)
+    step_leroy_shock!(sh, ps, dt; NB=2, bc::LeroyBoundary, fixed_states=:none,
+                     reinjection=:fixed_offset)
 
 One step of the §11.3 wall-less shock-rest-frame perpendicular shock: Boris push →
 two-ended particle recycle (no wall) → deposit → two-ended-BC Bz subcycle →
@@ -835,6 +836,14 @@ inlet pressure option of Leroy et al. (1982, §2) at unit upstream density.
 `:magnetic` and `:pressure` prescribe only the named quantity for separate
 comparisons. Fixed pressure requires `closure=:energy` and a supplied `pe_down`.
 Apply the same choice on every call, including after restoring a state.
+
+The historical `reinjection=:fixed_offset` places each returning ion a distance
+`1e-6 * Lx` inside its new face. With `reinjection=:remaining_drift`, the ion
+flies at its newly sampled speed for the time left in the Boris drift after
+the exit. This preserves a uniform cold stream when the drift spans an integer
+number of marker spacings. The opening positions must lie in the domain.
+A second crossing in the same drift rejects the step so it can be retried
+with a smaller `dt`. The bath selection and velocity draws are unchanged.
 """
 function step_leroy_shock!(
     sh::PerpShock{T},
@@ -843,7 +852,33 @@ function step_leroy_shock!(
     NB::Integer = 2,
     bc::LeroyBoundary,
     fixed_states::Symbol = :none,
+    reinjection::Symbol = :fixed_offset,
 ) where {T}
+    dtT, cycles, params, fixed_B, fixed_pe =
+        _leroy_step_inputs(sh, bc, dt, NB, fixed_states, reinjection)
+    if reinjection === :remaining_drift
+        Lx = sh.x[end]
+        all(x -> zero(T) <= x <= Lx, ps.x[1]) ||
+            throw(ArgumentError("remaining drift requires initial positions inside the domain"))
+    end
+    rng = _shock_trial_rng!(sh.work, bc.rng)
+    return _advance_leroy_shock!(
+        sh,
+        ps,
+        dtT,
+        cycles,
+        params,
+        bc.rng,
+        rng,
+        fixed_B,
+        fixed_pe,
+        reinjection,
+    )
+end
+
+function _leroy_step_inputs(sh::PerpShock{T}, bc, dt, NB, fixed_states, reinjection) where {T}
+    reinjection in (:fixed_offset, :remaining_drift) ||
+        throw(ArgumentError("reinjection must be :fixed_offset or :remaining_drift"))
     dtT, cycles = _magnetic_step_inputs(T, dt, NB; min_NB = 1, name = "step_leroy_shock!")
     hb = dtT / cycles
     _require_stable_shock_diffusion("step_leroy_shock!", sh, hb)
@@ -868,11 +903,22 @@ function step_leroy_shock!(
         _require_finite_nonnegative_real("Te", sh.Te, T)
     end
     fixed_B && _require_finite_real("B0", sh.B0, T)
-    rng = _shock_trial_rng!(sh.work, bc.rng)
-    return _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, bc.rng, rng, fixed_B, fixed_pe)
+    return dtT, cycles, params, fixed_B, fixed_pe
 end
 
-function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng, fixed_B, fixed_pe)
+function _advance_leroy_shock!(
+    sh,
+    ps,
+    dtT,
+    cycles,
+    params,
+    stream,
+    rng,
+    fixed_B,
+    fixed_pe,
+    reinjection,
+)
+    hb = dtT / cycles
     _shock_transaction!(sh, ps, stream, rng) do trial
         # The first push must see the prescribed traces even after an ordinary
         # init_shock!, which derives the initial pressure from the marker density.
@@ -882,7 +928,8 @@ function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng, fix
             compute_E!(sh)
         end
         _push_shock_ions!(sh, trial, dtT)
-        _recycle_shock_ions!(trial, sh.x[end], params, rng)
+        drift = reinjection === :remaining_drift ? dtT : nothing
+        _recycle_shock_ions!(trial, sh.x[end], params, rng, drift)
         deposit_moments!(sh, trial)
         for _ = 1:cycles
             _rk4_bz_leroy!(sh, hb, params.B_down, params.τ_down, fixed_B)
@@ -893,7 +940,34 @@ function _advance_leroy_shock!(sh, ps, dtT, hb, cycles, params, stream, rng, fix
     return sh
 end
 
-function _recycle_shock_ions!(ps, Lx::T, bc, rng) where {T}
+# The kick is complete. The marker travelled at a constant normal speed
+# through its exit face, so the overshoot divided by that speed gives the
+# unused time. Roundoff at an opening face can put the quotient just above dt.
+@inline function _leroy_drift_position(x, v, incoming, Lx::T, dt, upstream) where {T}
+    distance = x < 0 ? x : x - Lx
+    isfinite(distance) && isfinite(v) && (distance < 0 ? v < 0 : v > 0) ||
+        throw(DomainError(:shock, "invalid outgoing Leroy trajectory"))
+    remaining = min(dt, distance / v)
+    if T <: _RangeGuardedFloat && remaining < floatmin(T)
+        return _leroy_short_flight(distance, v, incoming, Lx, dt, upstream)
+    end
+    return _leroy_landing(Lx, abs(incoming) * remaining, upstream)
+end
+
+@inline function _leroy_landing(Lx, offset, upstream)
+    offset <= Lx || throw(DomainError(:shock, "a recycled ion crosses the box again, reduce dt"))
+    return upstream ? Lx - offset : offset
+end
+
+# A subnormal time can still give a well-resolved displacement. Form the
+# quotient and product together and round the landing coordinate once.
+@noinline function _leroy_short_flight(distance, v, incoming, Lx::T, dt, upstream) where {T}
+    remaining = min(_exact_rational(dt), _exact_rational(distance) / _exact_rational(v))
+    offset = abs(_exact_rational(incoming)) * remaining
+    return _kinematics_round(T, _leroy_landing(_exact_rational(Lx), offset, upstream))
+end
+
+function _recycle_shock_ions!(ps, Lx::T, bc, rng, drift::Union{Nothing,T} = nothing) where {T}
     xp = ps.x[1]
     vx = ps.v[1]
     vy = ps.v[2]
@@ -908,19 +982,22 @@ function _recycle_shock_ions!(ps, Lx::T, bc, rng) where {T}
     ε = Lx * T(1e-6)
     @inbounds for p in eachindex(ps.weight)
         if xp[p] < zero(T) || xp[p] > Lx
-            if rand(rng, T) < bc.p_up                    # → upstream inflow at x=Lx
-                xp[p] = Lx - ε
+            exiting = vx[p]
+            upstream = rand(rng, T) < bc.p_up
+            if upstream                                 # → upstream inflow at x=Lx
                 vx[p] = -flux_speed(rng, bc.V1, bc.vthi)
                 vy[p] = bc.vthi * randn(rng, T)
                 vz[p] = bc.vthi * randn(rng, T)
             else                                         # → downstream reservoir at x=0 (into box)
-                xp[p] = ε
                 vx[p] = flux_speed(rng, -bc.V2, bc.vth2)
                 vy[p] = bc.vth2 * randn(rng, T)
                 vz[p] = bc.vth2 * randn(rng, T)
             end
             all(isfinite, (vx[p], vy[p], vz[p])) ||
                 throw(DomainError(:shock, "nonfinite recycled ion velocity"))
+            xp[p] =
+                isnothing(drift) ? (upstream ? Lx - ε : ε) :
+                _leroy_drift_position(xp[p], exiting, vx[p], Lx, drift, upstream)
         end
     end
     return nothing

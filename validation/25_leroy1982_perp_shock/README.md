@@ -210,6 +210,53 @@ The sweep writes five histories and `25_leroy1982_courant.csv` under
 `artifacts/courant`. The summary includes the mean temporal rms and absolute
 difference from the published value for every quantity.
 
+## Recycled particle positions and restart
+
+The two historical runs use `reinjection=:fixed_offset` (placement
+version 1). Each returning ion appears `1e-6 Lx` inside its chosen face.
+In a cold stream this concentrates the incoming layer and raises the
+deposited density at that face. The [uniform-stream control](../../benchmark/measurements/shock_boundary_2026_12_27/README.md#time-left-after-crossing)
+measures the one-step excess at speed 10 as 11.10%.
+
+Use `--remaining-drift` to select version 2 for the published cases.
+During the Boris drift an ion moves at constant velocity. If it ends
+a distance `s` beyond the boundary at normal speed `u`, the replacement
+has `s/u` time left to fly at its new velocity. This preserves particle
+count and the bath drawing rule. A second crossing in the same drift
+rejects the step. Reduce the time step before retrying. The historical
+rule remains the default. The four coarse checks keep their original
+setup for either choice.
+
+With the field and inlet pressure fixed, the remaining-drift run
+passes 23 of 24 checks. Table 1 overshoot is 1.344294 ± 0.001856
+against the 1.32 upper limit. The Mach 10 potential is 0.684492 and
+the reflected fraction is 0.269227. The separate
+[inlet replay](../../benchmark/measurements/shock_boundary_2026_12_27/README.md#transplanting-the-arrivals)
+shows why extending the downstream box can affect the shock through
+the arrival stream even when the upstream distance is unchanged.
+
+For a restart, pass the same bath, step options and grid parameters
+to the save and load calls. In this example `sh`, `ps` and `bc` are
+the shock, particles and random bath from the case driver. A receiver
+may use fresh compatible storage. Restoring the carried electric field
+and full random stream permits immediate continuation without another
+call to `init_shock!`.
+
+```julia
+options = (; NB = 2, fixed_states = :both, reinjection = :remaining_drift)
+step_leroy_shock!(sh, ps, dt; bc, options...)
+save_checkpoint(path, sh, ps, bc; dt, options...)
+load_checkpoint!(sh, ps, bc, path; dt, options...)
+archive_run(archive, sh, ps, bc; dt, options..., rng_seed = seed + 1000)
+load_archive!(sh, ps, bc, archive; dt, options...)
+```
+
+These methods support Xoshiro and MersenneTwister with the same Julia
+runtime and platform. The file binds the placement version, boundary
+choices, substep count and optional fixed step. The driver retains
+the elapsed time and observation index. If the step varies, omit
+`dt` on both save and load and continue its original sequence.
+
 ## Files
 
 | File | Content |
@@ -229,4 +276,12 @@ writes the eight control histories and `summary.csv` under
 julia --startup-file=no --threads=1 --project=validation validation/25_leroy1982_perp_shock/run.jl
 julia --startup-file=no --threads=1 --project=validation validation/25_leroy1982_perp_shock/run.jl --fixed-states
 julia --startup-file=no --threads=1 --project=validation validation/25_leroy1982_perp_shock/boundary_controls.jl
+```
+
+This additional command writes the corrected comparison under
+`artifacts/remaining_drift/fixed`. Omitting `--fixed-states` keeps the
+default field and pressure treatment and writes under `artifacts/remaining_drift`.
+
+```sh
+julia --startup-file=no --threads=1 --project=validation validation/25_leroy1982_perp_shock/run.jl --fixed-states --remaining-drift
 ```

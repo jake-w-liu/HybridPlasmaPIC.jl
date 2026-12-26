@@ -138,6 +138,156 @@ const CLOSURES = (:polytropic, :energy)
     check_state(g, sh, expected)
 end
 
+@testset "A recycled ion flies for the unused time after either exit" begin
+    g, sh, ps = ready(Float64, 1; closure = :energy)
+    rows = moved(g, ps, state(g, sh), 0.25)
+    starts = copy(ps.x[1])
+    control = deepcopy(ps)
+    bath = (; V1 = 2.0, vthi = 0.3, V2 = 0.5, vth2 = 0.4, B_down = 3, p_up = 0.5)
+    bc = LeroyBoundary(Xoshiro(5); bath...)
+    old = deepcopy(bc)
+    step_leroy_shock!(deepcopy(sh), control, 0.25; bc = old)
+    step_leroy_shock!(sh, ps, 0.25; bc, reinjection = :remaining_drift)
+    @test ps.v == control.v && ps.weight == control.weight && ps.id == control.id
+    @test old.rng == bc.rng
+    exits, entries = Set{Int}(), Set{Int}()
+    for (i, row) in enumerate(rows)
+        if 0 <= row.x[1] <= 2
+            @test ps.x[1][i] == control.x[1][i]
+        else
+            face = row.x[1] < 0 ? 0 : 2
+            arrival = ps.v[1][i] < 0 ? 2 : 0
+            push!(exits, face)
+            push!(entries, arrival)
+            elapsed = (face - starts[i]) / row.v[1]
+            expected = arrival + (0.25 - elapsed) * ps.v[1][i]
+            @test ps.x[1][i] ≈ expected atol = 1e-14
+        end
+    end
+    @test exits == entries == Set((0, 2))
+end
+
+@testset "A cold stream remains uniform through a full transit ($T)" for T in (Float32, Float64)
+    sh = PerpShock(9, T(2); Te = 0, η = 0, τ = 0, closure = :energy)
+    ps = ParticleSet{1,T}(128)
+    ps.weight .= T(1 / 64)
+    ps.x[1] .= ((1:128) .- 0.5) ./ 64
+    ps.v[1] .= -2
+    init_shock!(sh, ps)
+    initial = copy(ps.x[1])
+    bath = (; V1 = 2, vthi = 0, V2 = 2, vth2 = 0, B_down = 1, pe_down = 0, p_up = 1)
+    bc = LeroyBoundary(Xoshiro(1); bath...)
+    control = deepcopy(sh)
+    step_leroy_shock!(control, deepcopy(ps), 1 / 16; bc = deepcopy(bc), fixed_states = :both)
+    # In the historical placement all eight incoming ions deposit at the
+    # same distance ε from the right face. The first excess is d(d−2ε)/dx².
+    @test control.n[end] ≈ 1 + 0.125 * (0.125 - 4e-6) / 0.25^2 atol = 16eps(T)
+    for _ = 1:16
+        step_leroy_shock!(sh, ps, 1 / 16; bc, fixed_states = :both, reinjection = :remaining_drift)
+        @test maximum(abs, sh.n .- 1) <= 16eps(T)
+    end
+    @test ps.x[1] ≈ initial rtol = 16eps(T)
+    @test all(==(-2), ps.v[1])
+end
+
+@testset "A subnormal flight time still resolves the new marker position" begin
+    L = 0.125f0
+    sh = PerpShock(5, L; Te = 0, η = 0, τ = 0, B0 = 0)
+    ps = ParticleSet{1,Float32}(1)
+    old, speed, dt = ldexp(1.5f0, 120), ldexp(1.0f0, 126), 2floatmin(Float32)
+    x = prevfloat(old * dt)
+    ps.x[1][1], ps.v[1][1], ps.weight[1] = x, -old, 0
+    init_shock!(sh, ps)
+    bc = LeroyBoundary(Xoshiro(5); V1 = speed, vthi = 0, V2 = 1, vth2 = 0, B_down = 0, p_up = 1)
+    step_leroy_shock!(sh, ps, dt; bc, reinjection = :remaining_drift)
+    # The rounded Float32 quotient loses one quarter of the displacement.
+    expected = Float32(Float64(L) - Float64(old * dt - x) * speed / old)
+    @test L - (old * dt - x) / old * speed != expected
+    @test only(ps.x[1]) == expected
+end
+
+@testset "A second crossing rejects the entire Leroy transaction" begin
+    sh = PerpShock(5, 2.0; Te = 0, η = 0, τ = 0, B0 = 0)
+    ps = ParticleSet{1,Float64}(1)
+    ps.x[1][1], ps.v[1][1] = 0.125, -1
+    init_shock!(sh, ps)
+    bc = LeroyBoundary(Xoshiro(5); V1 = 20, vthi = 0, V2 = 1, vth2 = 0, B_down = 0, p_up = 1)
+    attempt(mode) = step_leroy_shock!(sh, ps, 0.25; bc, reinjection = mode)
+    check_rejected(() -> attempt(:remaining_drift), "crosses the box again", sh, ps, bc)
+    check_rejected(() -> attempt(:invalid), "reinjection must be", sh, ps, bc)
+    ps.x[1][1] = -0.1
+    @test_throws "inside the domain" attempt(:remaining_drift)
+    @test bc.rng == Xoshiro(5)
+end
+
+@testset "Leroy checkpoints bind the bath, fields and placement policy" begin
+    function fresh(rng = Xoshiro(5))
+        _, sh, ps = ready(Float64, 1; closure = :energy)
+        bc = LeroyBoundary(
+            rng;
+            V1 = 2,
+            vthi = 0.3,
+            V2 = 0.5,
+            vth2 = 0.4,
+            B_down = 3,
+            p_up = 0.5,
+            pe_down = 2.5,
+        )
+        return sh, ps, bc
+    end
+    check_restart(
+        fresh,
+        (sh, ps, bc) -> step_leroy_shock!(sh, ps, 0.25; bc);
+        refused = [
+            "unsupported Leroy checkpoint schema" => s -> merge(s, (; schema = 0)),
+            "configuration" =>
+                s -> merge(s, (; config = merge(s.config, (; placement_version = 2)))),
+            "force are inconsistent" => s -> (s.fields.Ex[1] += 1; s),
+            "invalid Leroy checkpoint" => s -> (s.particles.x[1][1] = -1; s),
+            "arrays must be independent" =>
+                s -> merge(s, (; fields = merge(s.fields, (; Ey = s.fields.Ex)))),
+            "RNG algorithm" => s -> merge(s, (; rng = MersenneTwister(1))),
+        ],
+    )
+    in_directory() do dir
+        dt = 1 / 8
+        options = (; NB = 3, fixed_states = :both, reinjection = :remaining_drift)
+        sh, ps, bc = fresh(MersenneTwister(4))
+        advance(a, b, c) = step_leroy_shock!(a, b, dt; bc = c, options...)
+        advance(sh, ps, bc)
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, sh, ps, bc; dt, options...)
+        archive_run(archive, sh, ps, bc; dt, options..., rng_seed = 4)
+        record = load_archive(archive).state
+        @test record.config.placement_version == 2
+        @test record.config.reinjection === :remaining_drift
+        @test record.rng == bc.rng
+        advance(sh, ps, bc)
+        expected = contents(H._shock_physical(sh), ps, bc)
+        for (restore!, file) in ((load_checkpoint!, raw), (load_archive!, archive))
+            other, _, bath = fresh(MersenneTwister(9))
+            particles = ParticleSet{1,Float64}(0)
+            before = contents(H._shock_physical(other), particles, bath)
+            load(; kwargs...) = restore!(other, particles, bath, file; kwargs...)
+            check_inputs(
+                "configuration" => () -> load(; dt, NB = 3, fixed_states = :both),
+                "configuration" => () -> load(; dt = dt / 2, options...),
+                "configuration" => () -> load(; dt, options..., fixed_states = :magnetic),
+            )
+            @test isempty(differences(contents(H._shock_physical(other), particles, bath), before))
+            @test load(; dt, options...) === other
+            advance(other, particles, bath)
+            @test isempty(
+                differences(contents(H._shock_physical(other), particles, bath), expected),
+            )
+        end
+        prior = read(raw)
+        sh.Ex[1] += 1
+        @test_throws "inconsistent" save_checkpoint(raw, sh, ps, bc; dt, options...)
+        @test read(raw) == prior
+    end
+end
+
 @testset "Prescribed Leroy traces at every stage ($T, $mode)" for T in (Float32, Float64),
     mode in (:magnetic, :pressure, :both)
 

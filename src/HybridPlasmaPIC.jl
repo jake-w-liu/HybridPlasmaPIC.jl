@@ -321,6 +321,7 @@ include("io/open_hall_checkpoint.jl")
 include("io/metadata.jl")
 include("io/hdf5_output.jl")
 include("io/restart.jl")
+include("io/leroy_shock_checkpoint.jl")
 
 # --- Verification ---
 include("verification/normalization.jl")

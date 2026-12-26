@@ -28,6 +28,7 @@ function _leroy_history(;
     dt = 0.005,
     samples = _LEROY_SAMPLES,
     fixed_states = :none,
+    reinjection = :fixed_offset,
     observe = nothing,
 )
     γ, η = 5 / 3, eta_table * _LEROY_FREQUENCY_RATIO
@@ -77,9 +78,10 @@ function _leroy_history(;
     # At the Mach number 10 a few runs with steps of 0.01 become unstable.
     steps = ceil(Int, 0.1 / min(dt, dx^2 / 2η))
     history = NTuple{3,Float64}[]
+    options = reinjection === :fixed_offset ? (;) : (; reinjection)
     for sample = 1:last(samples)
         for _ = 1:steps
-            step_leroy_shock!(sh, ps, 0.1 / steps; NB = 2, bc, fixed_states)
+            step_leroy_shock!(sh, ps, 0.1 / steps; NB = 2, bc, fixed_states, options...)
         end
         maximum(sh.Bz) < 10n2 || error("the run with MA = $MA and seed = $seed is unstable")
         if sample in samples
@@ -175,7 +177,7 @@ const _LEROY_MACH = (
 )
 const _LEROY_READING = 0.005
 
-function _leroy_published_rows(artifact_dir; fixed_states = :none)
+function _leroy_published_rows(artifact_dir; fixed_states = :none, reinjection = :fixed_offset)
     rows, record = Any[], Any[]
     function summarize(run, histories, samples)
         average = _leroy_average(histories, samples)
@@ -198,7 +200,7 @@ function _leroy_published_rows(artifact_dir; fixed_states = :none)
         # Each of the eight seeds owns its history. Join all workers even on failure.
         histories = Vector{Vector{NTuple{3,Float64}}}(undef, 8)
         Threads.@threads for seed in eachindex(histories)
-            histories[seed] = _leroy_history(; seed, samples, fixed_states, options...)
+            histories[seed] = _leroy_history(; seed, samples, fixed_states, reinjection, options...)
         end
         if samples == _LEROY_MACH_SAMPLES
             # Same trajectories as the old 2–9.6 comparison, without resampling.

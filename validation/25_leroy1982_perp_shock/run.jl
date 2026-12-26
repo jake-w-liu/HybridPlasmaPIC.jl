@@ -14,7 +14,11 @@ if !isdefined(@__MODULE__, :_leroy_published_rows)
     include(joinpath(@__DIR__, "published.jl"))
 end
 
-function case_25_leroy1982_perp_shock(artifact_dir::AbstractString; fixed_states = :none)
+function case_25_leroy1982_perp_shock(
+    artifact_dir::AbstractString;
+    fixed_states = :none,
+    reinjection = :fixed_offset,
+)
     id = "25_leroy1982_perp_shock"
     cfg = (β = 1.0, N = 320, nppc = 96, nsteps = 1000, Lx = 200.0, t_avg_start = 8.0)
     r4 = run_perp_shock_leroy(; MA = 4.0, seed = 1, cfg...)
@@ -39,7 +43,7 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString; fixed_states
             compression_m6_rel,
             0.03,
         ),
-        _leroy_published_rows(artifact_dir; fixed_states)...,
+        _leroy_published_rows(artifact_dir; fixed_states, reinjection)...,
     )
     _write_metric_csv(artifact, rows)
     return _metric_rows_to_results(
@@ -49,7 +53,7 @@ function case_25_leroy1982_perp_shock(artifact_dir::AbstractString; fixed_states
         reference = "Leroy et al. 1982 JGR 87(A7):5081, doi:10.1029/JA087iA07p05081 (Tables 1, 2, 4, Fig 10)",
         rows = rows,
         artifact = artifact,
-        notes = "Eight seeds per published comparison, fixed_states=$fixed_states. Figure 10 averages times 2–10.2. The other runs use 2–9.6. Four coarse driver checks use the default baths.",
+        notes = "Eight seeds per published comparison, fixed_states=$fixed_states, reinjection=$reinjection. Figure 10 averages times 2–10.2. The other runs use 2–9.6. Four coarse driver checks use the default baths.",
     )
 end
 
@@ -61,23 +65,27 @@ VALIDATION_CASE = ValidationCase(
 )
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    fixed = !isempty(ARGS) && first(ARGS) == "--fixed-states"
-    selected = if fixed
-        ValidationCase(
-            id = VALIDATION_CASE.id,
-            default = false,
-            description = VALIDATION_CASE.description,
-            runner = dir -> case_25_leroy1982_perp_shock(dir; fixed_states = :both),
-        )
-    else
-        VALIDATION_CASE
+    args = copy(ARGS)
+    flags = Set{String}()
+    while !isempty(args) && first(args) in ("--fixed-states", "--remaining-drift")
+        flag = popfirst!(args)
+        flag in flags && error("Repeated option $flag")
+        push!(flags, flag)
     end
-    output = joinpath(@__DIR__, "artifacts")
-    exit(
-        _run_single_case_main(
-            selected,
-            fixed ? ARGS[2:end] : ARGS;
-            default_artifact_dir = fixed ? joinpath(output, "fixed") : output,
+    fixed = "--fixed-states" in flags
+    drift = "--remaining-drift" in flags
+    selected = ValidationCase(
+        id = VALIDATION_CASE.id,
+        default = false,
+        description = VALIDATION_CASE.description,
+        runner = dir -> case_25_leroy1982_perp_shock(
+            dir;
+            fixed_states = fixed ? :both : :none,
+            reinjection = drift ? :remaining_drift : :fixed_offset,
         ),
     )
+    output = joinpath(@__DIR__, "artifacts")
+    drift && (output = joinpath(output, "remaining_drift"))
+    fixed && (output = joinpath(output, "fixed"))
+    exit(_run_single_case_main(selected, args; default_artifact_dir = output))
 end
