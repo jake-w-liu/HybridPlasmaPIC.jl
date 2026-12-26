@@ -1,0 +1,9 @@
+(VERSION = v"1.13.5", threads = 1, execution = "CPU serial replay")
+(schema = 1, seed = :rejected, opening = :rejected, closing = :rejected)
+(schema = 2, seed = :rejected, opening = :rejected, closing = :rejected)
+(schema = 3, seed = :rejected, opening = :rejected, closing = :rejected)
+(schema = 4, seed = :rejected, opening = :rejected, closing = :rejected)
+(schema = 5, seed = :rejected, opening = :rejected, closing = :rejected)
+(schema = 6, seed = :rejected, opening = :rejected, closing = :rejected)
+Test Summary:                       | Pass  Total  Time
+Serial CPU replay of the Yee source |  252    252  4.3s

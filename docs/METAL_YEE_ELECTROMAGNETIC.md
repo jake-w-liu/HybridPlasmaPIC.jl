@@ -138,9 +138,14 @@ does not project energy. TSC and PCS diagnostics also carry the shape tag.
 integrator `:metal_yee_em_d1`, with single-step schemas 1, 2 and 3 for CIC, TSC and PCS. A restore needs
 the same grid, `dt`, `c`, `background_charge`, `mean_electric_x`, `Bx`,
 species order and factors, and shape; population sizes may differ. It
-validates the fields, checks the initial `Ex` against a Gauss replay and
-replays the clock before publishing. For a stepped PCS record, the device
-also replays the Maxwell update from the saved prior fields and last impulse.
+validates the fields and clock before publication. Both the seed and
+the first completed step check the opening `Ex` against a Gauss solve
+with the prescribed mean. For all three shapes the reader repeats the
+latest Maxwell update from the saved opening fields and impulse,
+including each fine interval when subcycling. The
+[serial source checks](../benchmark/measurements/metal_yee_origin_2026_12_27/README.md)
+cover the replay logic. These changes still require physical Metal
+verification on Apple hardware.
 `init!(st)` restarts the clock
 and rebuilds `Ex` from the current particles, keeping the transverse fields.
 

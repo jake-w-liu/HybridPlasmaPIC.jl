@@ -277,18 +277,21 @@ function _mye_restore_locked!(st, s)
         for v in previous_velocity
             _mes_launch!(st, _mes_validate_fields!, length(v[1]), v)
         end
-        if iszero(s.step)
+        # The seed and the first completed interval retain the initial
+        # field. Reuse the saved charge to avoid repeating atomic deposits.
+        if s.step <= 1
             replay = st.candidate.E[1]
-            _mye_initial_Ex!(st, replay, fields.rho)
-            _mes_launch!(st, _mes_check_field_phase!, n, fields.E[1], replay)
-        elseif cycles !== nothing
+            _mye_initial_Ex!(st, replay, previous.rho)
+            _mes_launch!(st, _mes_check_field_phase!, n, previous.E[1], replay)
+        end
+        if !iszero(s.step) && cycles !== nothing
             opening = previous
             for (k, fine_impulse) in enumerate(cycles.accepted.impulses)
                 closing = k == st.configuration.subcycles ? fields : cycles.accepted.fields[k]
                 _mye_check_substep!(st, opening, closing, fine_impulse, n)
                 opening = closing
             end
-        elseif st.shape isa _MES.PCS
+        elseif !iszero(s.step)
             _mye_check_substep!(st, previous, fields, impulse, n)
         end
         _mes_ready!(st, "restored synchronized phase"; owner = _MYE_CONTEXT)

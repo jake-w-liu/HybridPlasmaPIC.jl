@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", threads = 1, execution = "CPU serial replay")
+(schema = 1, seed = :rejected, opening = :accepted, closing = :accepted)
+(schema = 2, seed = :rejected, opening = :accepted, closing = :accepted)
+(schema = 3, seed = :rejected, opening = :accepted, closing = :rejected)
+(schema = 4, seed = :rejected, opening = :accepted, closing = :rejected)
+(schema = 5, seed = :rejected, opening = :accepted, closing = :rejected)
+(schema = 6, seed = :rejected, opening = :accepted, closing = :rejected)
