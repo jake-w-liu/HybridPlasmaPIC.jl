@@ -53,6 +53,9 @@ end
     for x in (
         H._bounded(2.0^901),
         H._bounded(2.0^-901),
+        # Both values round to zero, but multiplying either by 2^900 recovers a normal number.
+        H._bounded(1 // big(2)^1076),
+        H._bounded(-1 // big(2)^1076),
         H._bounded(NaN),
         H._bounded(big(2) // 1 * big(2)^1000),
         big_one * big_one,

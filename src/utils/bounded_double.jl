@@ -39,7 +39,9 @@ function _bounded(x::Rational{BigInt})
     error = Float64(abs(rest - Int128(low)) + !iszero(dropped))
     # In this range the three numbers keep all their digits.
     scaled = ldexp(head, power)
-    _bounded_range(scaled) || return _BOUNDED_UNDECIDED
+    # The exact zero returned above is the only one we can certify. Scaling a
+    # nonzero numerator past the subnormal range can also produce a zero.
+    !iszero(scaled) && _bounded_range(scaled) || return _BOUNDED_UNDECIDED
     return _BoundedDouble((scaled, ldexp(low, power)), ldexp(error, power))
 end
 
