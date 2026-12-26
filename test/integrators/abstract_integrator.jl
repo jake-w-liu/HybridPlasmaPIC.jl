@@ -167,6 +167,17 @@ end
     )
 end
 
+@testset "A resolved half interval bounds the opening time in $T" for T in (Float32, Float64)
+    earliest = H._resolved_clock_lower_bound
+    n = Int(1) << precision(T)
+    unit = 2 * floatmin(T)
+    @test earliest(T, 0) === zero(T)
+    @test earliest(T, 3) === 3unit
+    @test earliest(T, n) === n * unit
+    @test earliest(T, n + 1) === nextfloat(n * unit)
+    @test isinf(earliest(T, typemax(Int)))
+end
+
 @testset "Many equal steps are repeated at once in $T" for T in (Float32, Float64)
     replay, bits = H._fixed_step_replayed_time, precision(T)
     # The last three steps are a few units or half units of the clock.

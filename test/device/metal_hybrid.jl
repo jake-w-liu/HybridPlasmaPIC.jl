@@ -108,6 +108,9 @@ const DAMAGES = [
 const DAMAGED_INTERVALS = [
     "interval policy differs" => saved -> (; saved..., interval_policy = :other),
     "does not replay its last interval" => saved -> (; saved..., last_dt = 2saved.last_dt),
+    "does not replay its last interval" =>
+        saved -> (; saved..., step = 2, time_before = floatmin(Float32)),
+    "RK4 coefficient" => saved -> (; saved..., step = 2, time_before = 2floatmin(Float32)),
 ]
 # At most two ions of a species reach each node, so the sums do not depend on their order.
 sparse(shape) =
@@ -203,6 +206,31 @@ end
         "initial phase exceeds" => build(B = field(Float32)[[2, 1, 3]]),
         "initial phase exceeds" => build(coefficients = (; nfloor = 10)),
     )
+end
+
+@testset "A live clock must agree with the carried interval" begin
+    fixed = step!(model_of(isothermal, [row(N)]))
+    before = saved_state(fixed)
+    for key in (:time, :time_before, :last_dt)
+        old = getproperty(fixed, key)
+        setproperty!(fixed, key, 2.0f0 * Float32(DT))
+        @test_throws "fixed step history" step!(fixed)
+        @test_throws "fixed step history" metal_hybrid_host_snapshot(fixed)
+        setproperty!(fixed, key, old)
+        @test isempty(differences(before, saved_state(fixed)))
+    end
+
+    varying = model_of(isothermal, [row(N)]; variable_dt = true)
+    # The first interval is small enough to disappear into the second sum.
+    step!(varying; dt = DT / 2^26)
+    step!(varying)
+    @test varying.time == varying.last_dt == DT
+    before = saved_state(varying)
+    old = varying.time_before
+    varying.time_before = floatmin(Float32)
+    @test_throws "does not replay its last interval" step!(varying; dt = 0)
+    varying.time_before = old
+    @test isempty(differences(before, saved_state(varying)))
 end
 
 @testset "A refused step changes nothing" begin

@@ -82,21 +82,11 @@ function _mhy_checkpoint_history(s, st, variable)
             s.interval_policy === _MHY_INTERVAL_POLICY ||
             throw(ArgumentError("$_MHY_CONTEXT checkpoint interval policy differs"))
         _mhy_saved_configuration(_mhy_schema(st.shape, cfg), s.configuration, cfg, st.shape)
-        _mhy_variable_phase(s.time, s.step, s.last_dt, s.time_before)
-        if !iszero(s.step) && !isequal(s.last_dt, cfg.dt)
-            _mhy_half_kicks(cfg.species, s.last_dt)
-            _mhy_tableau(s.last_dt, cfg.NB)
-        end
+        _mhy_variable_phase(cfg, s.time, s.step, s.last_dt, s.time_before)
         return s.last_dt, s.time_before
     end
     _mhy_saved_configuration(s.schema, s.configuration, cfg, st.shape)
-    _mhy_phase(cfg, s.time, s.step)
-    last = iszero(s.step) ? 0.0f0 : cfg.dt
-    before = iszero(s.step) ? 0.0f0 : _MES._fixed_step_replayed_time(cfg.dt, s.step - 1)
-    expected = before + last
-    (iszero(s.step) || expected > before) && isequal(s.time, expected) ||
-        throw(ArgumentError("$_MHY_CONTEXT checkpoint clock differs from its fixed step history"))
-    return last, before
+    return _mhy_fixed_history(cfg, s.time, s.step)
 end
 
 function _mhy_validate_checkpoint(s, st)
@@ -162,11 +152,6 @@ end
 function _mhy_snapshot_locked(st)
     st.initialized || throw(ArgumentError("$_MHY_CONTEXT requires an initialized completed phase"))
     cfg, f = st.configuration, st.fields
-    if st.variable_dt
-        _mhy_variable_phase(st.time, st.step, st.last_dt, st.time_before)
-    else
-        _mhy_phase(cfg, st.time, st.step)
-    end
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, st.species)
     _mhy_validate_fields!(st, f)
@@ -216,7 +201,8 @@ function _mhy_snapshot_locked(st)
         )
         saved = merge(saved, (; friction))
     end
-    _MES._validate_checkpoint_state(saved, st)
+    history = _mhy_validate_checkpoint(saved, st)
+    st.variable_dt || _mhy_check_history(st, history)
     return saved
 end
 

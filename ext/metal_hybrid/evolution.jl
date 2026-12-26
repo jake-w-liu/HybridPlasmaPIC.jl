@@ -174,13 +174,20 @@ function _mhy_operation(f, st, species; bound = true)
     end
 end
 
-function _mhy_phase(cfg, time, step)
-    time isa Float32 &&
-        _mes_supported(time) &&
-        step isa Int &&
-        step >= 0 &&
-        (iszero(step) ? iszero(time) : time >= cfg.dt) ||
+function _mhy_fixed_history(cfg, time, step)
+    time isa Float32 && _mes_supported(time) && step isa Int && step >= 0 ||
         throw(ArgumentError("$_MHY_CONTEXT clock or carried phase differs"))
+    last = iszero(step) ? 0.0f0 : cfg.dt
+    before = iszero(step) ? 0.0f0 : _MES._fixed_step_replayed_time(cfg.dt, step - 1)
+    expected = before + last
+    (iszero(step) || expected > before) && isequal(time, expected) ||
+        throw(ArgumentError("$_MHY_CONTEXT clock differs from its fixed step history"))
+    return last, before
+end
+
+function _mhy_check_history(st, history)
+    isequal((st.last_dt, st.time_before), history) ||
+        throw(ArgumentError("$_MHY_CONTEXT carried interval differs from its fixed step history"))
     return nothing
 end
 
@@ -191,7 +198,14 @@ function _mhy_half_interval(h)
     return half
 end
 
-function _mhy_variable_phase(time, step, last, before)
+function _mhy_interval_coefficients(cfg, h)
+    isequal(h, cfg.dt) && return nothing
+    _mhy_half_kicks(cfg.species, h)
+    _mhy_tableau(h, cfg.NB)
+    return nothing
+end
+
+function _mhy_variable_phase(cfg, time, step, last, before)
     time isa Float32 &&
         before isa Float32 &&
         last isa Float32 &&
@@ -205,10 +219,16 @@ function _mhy_variable_phase(time, step, last, before)
             throw(ArgumentError("$_MHY_CONTEXT unstepped interval phase must start at zero"))
     else
         _mhy_half_interval(last)
-        (step == 1 ? isequal(before, 0.0f0) : before > 0.0f0) &&
+        # Check the stored opening itself. A large last interval can round
+        # away the difference between a possible opening and a smaller one.
+        lower = _MES._resolved_clock_lower_bound(Float32, step - 1)
+        (step == 1 ? isequal(before, 0.0f0) : before >= lower) &&
             time > before &&
             isequal(time, before + last) ||
             throw(ArgumentError("$_MHY_CONTEXT clock does not replay its last interval"))
+        _mhy_interval_coefficients(cfg, last)
+        # After two steps the opening is the complete first interval.
+        step == 2 && _mhy_interval_coefficients(cfg, before)
     end
     return nothing
 end
@@ -657,9 +677,9 @@ function _MES.step!(
         st.initialized || throw(ArgumentError("$_MHY_CONTEXT must be initialized before stepping"))
         before = st.time
         if st.variable_dt
-            _mhy_variable_phase(before, st.step, st.last_dt, st.time_before)
+            _mhy_variable_phase(cfg, before, st.step, st.last_dt, st.time_before)
         else
-            _mhy_phase(cfg, before, st.step)
+            _mhy_check_history(st, _mhy_fixed_history(cfg, before, st.step))
         end
         h = _mes_duration(dt, st.variable_dt ? nothing : cfg.dt)
         trial = if _mes_zero(h)

@@ -60,14 +60,18 @@ function _step_clock_interval(time::T, step::Int, h) where {T<:Union{Float32,Flo
 end
 
 # Only for zero-origin clocks whose every accepted interval is at least
-# 2floatmin(T), as required by _require_resolved_dt and the CUDA magnetic
-# substeps. Adding the minimum is exact through 2^precision additions.
+# 2floatmin(T), as required by _require_resolved_dt and the resident
+# magnetic substeps. Adding the minimum is exact through 2^precision additions.
 # Beyond that, each accepted step still advances by at least one float.
+function _resolved_clock_lower_bound(::Type{T}, steps::Int) where {T<:Union{Float32,Float64}}
+    n = min(steps, Int64(1) << precision(T))
+    return nextfloat(T(n) * (2 * floatmin(T)), steps - n)
+end
+
 function _resolved_step_clock_interval(time::T, step::Int, h::T) where {T<:Union{Float32,Float64}}
     _step_clock_interval(time, step, h) || return false
     step > 1 || return true
-    n = min(step - 1, Int64(1) << precision(T))
-    opening = nextfloat(T(n) * (2 * floatmin(T)), step - 1 - n)
+    opening = _resolved_clock_lower_bound(T, step - 1)
     return opening < time && opening + h <= time
 end
 
