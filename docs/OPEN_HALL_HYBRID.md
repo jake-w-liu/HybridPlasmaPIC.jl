@@ -617,8 +617,8 @@ The [paired job](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/5
 compared `28a97b35` with `34346e38` on Julia 1.13.5, one thread and 16 ions per cell.
 The second revision reuses the particle totals already validated within one step.
 For each revision and grid, the table gives the median of three fresh processes.
-Each supplied its minimum step time and minimum allocated bytes across three warm
-steps, divided by the initial number of particles. The first pair of processes matched
+Each supplied its minimum step time and minimum allocated bytes across three measured
+steps after one warm-up, divided by the initial number of particles. The first pair matched
 the saved positions, velocities, weights, magnetic and electric fields and birth
 and exit counts. Each case used 11 field stages at level zero.
 
@@ -629,9 +629,22 @@ and exit counts. Each case used 11 field stages at level zero.
 | 17 × 8 × 8 Float64 | 2.014 | 1.881 | 488.7 | 487.5 |
 | 17 × 8 × 8 Float32 | 1.862 | 1.830 | 452.2 | 451.0 |
 
-The D2 allocation increase remains open. These measurements cover an isothermal
-step with zero resistivity. Separate checks are needed for mixed Ohmic induction,
-initialization, diagnostics, checkpoint costs and peak memory.
+The [allocation trace](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875782330/job/160383275453)
+located the D2 increase in the first measured step. For Float64 the three samples
+were 4.18, 9.26 and 5.10 MB before the change and 15.76, 9.25 and 5.08 MB after it.
+For Float32 they were 3.87, 8.97 and 4.32 MB before and 15.45, 8.96 and 4.31 MB
+after. The minima therefore came from different steps.
+The [repeat](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877434878/job/160388610766)
+at `0a756ff0` records compilation separately. The allocation gate remains open.
+
+These times cover an isothermal step with zero resistivity. For the
+[restart comparison](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51877431997/job/160388600416),
+run `benchmark/open_hall_pic_step.jl --restart` with one Julia thread. It times
+initialization, steps, diagnostics and both restart formats, then checks the
+complete state, diagnostics and next accepted step in a fresh process. The
+second workload uses polytropic protons and He++ with oblique inflow and
+`η = 1/8`. It tests continuation independently of the published shock data.
+The peak memory includes compilation and all earlier work in that process.
 
 ## Package gates
 
@@ -647,8 +660,8 @@ and the wall laws belong to P33, pencils to P34 and the CUDA model to P14.
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51380610989) in the model, its operators and its energy receipts: 50 of 60 noticed. One gap was real, and a [test of a step with waves across the domain](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51397418697) closes it. The others change a repeated check, the margin of an error bound, or a part that other files test. |
 | G4 independent result | fail | [Manufactured induction](#manufactured-hall-induction) reaches its orders. Waves at the faces agree with [a separate linear solution](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311440653) in 28 settings. [Case 41](../validation/41_open_hall_shock/README.md#results) passed 74 of 76 checks. Its density and electron pressure differed by 5.306% from `PerpShock`, above 5%. [Case 45](../validation/45_open_hall_shock_plane/README.md#results) passed 59 of 64. Doubling the markers changed the density by 10.33%. |
 | G5 failure | pass | `test/models/open_hall_hybrid.jl` checks that a rejected step leaves fields, ions, clock, receipts and random numbers unchanged. |
-| G6 persistence | pending | The axial and mixed policies must both reject damaged friction records and continue exactly from raw checkpoints and archives. |
-| G7 compiler and CI | pending | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. [Focused and quality checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873912496) passed at `34346e38`, before mixed Ohmic induction. |
+| G6 persistence | pending | The [axial](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876339317/job/160385062294) and [mixed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876339317/job/160385062251) restart tests passed at `da442055`. The stricter particle deposit check and fresh-process comparison still need verification. |
+| G7 compiler and CI | pending | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. [Focused and quality checks](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873912496) passed at `34346e38`. At `da442055` the [projection and mixed Ohmic tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51876339317/job/160385062251) passed 151 and 314 checks on Julia 1.13.5, including the [formerly rejected harmonic](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875336166/job/160381855919). |
 | G8 backends | not applicable | This model is serial. |
 | G9 resources and review | pending | [Case 41](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51490266890/job/159131310879) took 13,876 s and peaked at 4,226 MB. [Case 45](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505780202/job/159179339118) took 9,200 s and peaked at 5,518 MB. HALL-COST-001 and HALL-AXIAL-COST-001 in the [cost record](DEEP_DEBUG_TRACKER.md) cover earlier revisions. The revised campaigns and resource audit remain open. |
 | G10 documentation | pending | The case guides record the failed gates and the planned checks. Qualification awaits the final measurements and the matching acceptance record. |

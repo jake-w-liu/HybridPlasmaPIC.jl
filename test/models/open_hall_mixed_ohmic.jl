@@ -44,14 +44,14 @@ function harmonic(pair; max_levels = 4)
 end
 
 @testset "Transverse harmonic with longitudinal current, paired = $pair" for pair in (false, true)
-    st, species = harmonic(pair)
+    st, _ = harmonic(pair)
     f, rate = st.fields, map(similar, st.fields.B)
     empty = (nothing, nothing, nothing, nothing)
     p = H._open_hall_rate!(st, rate, f.B, f.n, f.ui, empty...)
     force = st.work.force
     H._copy_hybrid_fields!(force, f)
     H._open_hall_complete_fields!(st, force; ion_force = true)
-    pushes = [H._open_hall_push_fields(st, s).E for s in eachindex(species)]
+    pushes = [H._open_hall_push_fields(st, s).E for s in eachindex(st.owners)]
     heat = lost = 0.0
     for I in CartesianIndices(f.n)
         y = 5 / 4 * (I[2] - 1)
@@ -83,7 +83,13 @@ end
     @test near((p.poynting, p.current, p.raw), (0, lost, -lost))
     @test near(p.inertia.joule, heat)
     @test near(get(p.inertia, :ion, 0), lost - heat)
+end
+
+@testset "A fresh harmonic evolves for one step, paired = $pair" for pair in (false, true)
+    st, species = harmonic(pair)
+    opening = copy(st.fields.B[3])
     step!(st, species, 1 / 128)
+    @test st.step[] == 1 && opening != st.fields.B[3]
     d = open_hall_diagnostics(st)
     @test d.scope == :mixed_ohmic_reservoir
     @test d.ohmic.policy == :mixed_interior_ohmic_ideal_trace_external_sink_v1

@@ -85,6 +85,26 @@ proton profiles by 11.15% and 11.38%. The He++ profiles passed at 6.33% and 5.35
 [Case 46](../46_oblique_shock_mesh/README.md#results) also failed the field profile on mesh
 refinement. These measurements leave the cause of the disagreement open.
 
+## Published replay gates
+
+This part of [P26](../../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) also depends on
+[P32](../../docs/OPEN_HALL_HYBRID.md#package-gates). The independent
+[Hybrid-VPIC comparison](../28_hybridvpic_perp_shock/README.md) and the two open
+[Leroy discrepancies](../25_leroy1982_perp_shock/README.md#results) concern different shocks.
+
+| Gate | Status | Evidence for cases 42 and 46 |
+| --- | --- | --- |
+| G1 model | pending | The [setup](#setup) identifies the differences in normalization, box, particle loading and output times. |
+| G2 architecture | pass | Both cases use the same [campaign](campaign.jl), [data reader](published.jl) and [serial solver](shock.jl). |
+| G3 discriminators | pending | [Synthetic tests](../test/preisser_shock.jl) cover a moving front, reversed or zero scales and the separate late density sample. The changed tests need a hosted run. |
+| G4 independent result | fail | The published field peaks and profiles, proton profiles and the [mesh check](../46_oblique_shock_mesh/README.md#results) fail. Seed and marker uncertainty still need measurement. |
+| G5 failure | pending | The tests reject changed data, invalid reference scales, repeated times and a window outside the box. Failure of the full comparison must stay visible. |
+| G6 persistence | pending | The [model restart checks](../../docs/OPEN_HALL_HYBRID.md#package-gates) cover continuation. No restart of the published workload has been demonstrated. |
+| G7 compiler and CI | pending | [Validation tools](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160377280046) passed at `34346e38`, before the new input checks. |
+| G8 backends | N/A | Each simulation advances on one CPU thread. The ensemble runs independent simulations concurrently. |
+| G9 resources and audit | pending | The completed campaigns took 10,809 and 19,161 s. The cost of a matched replay is unknown. |
+| G10 documentation | pending | The setup and discrepancies are recorded. The pinned data here contain no complete set of velocity and pressure profiles. |
+
 ## Running
 
 The case is `default=false`. It uses all threads of Julia, one for each run, and loads 27 MB from
