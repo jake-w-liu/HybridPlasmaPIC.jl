@@ -1020,12 +1020,15 @@ function _validate_checkpoint_state(@nospecialize(s), st::_ElectrostaticCheckpoi
         throw(ArgumentError("checkpoint background density $(s.n0) ≠ $(st.n0)"))
     _validate_espic_checkpoint_phase(s, T)
     _validate_checkpoint_particle_state(s, Val(length(st.g.n)))
+    _validate_checkpoint_finite((s.x..., s.v..., s.weight), "electrostatic checkpoint particles")
     _validate_checkpoint_array(:ne, s.ne, st.ne)
     if st isa Electrostatic1D
         _validate_checkpoint_array(:E, s.E, st.E)
     else
         _validate_checkpoint_field_components(:E, s.E, st.E)
     end
+    electric = st isa Electrostatic1D ? (s.E,) : s.E
+    _validate_checkpoint_finite((s.ne, electric...), "electrostatic checkpoint fields")
     return nothing
 end
 
@@ -1218,6 +1221,7 @@ end
 
 function _checkpoint_state(st::_ElectrostaticCheckpointStepper, ps::ParticleSet{D,T}) where {D,T}
     st isa ElectrostaticPIC && _espic_require_scalar(st)
+    _check_scalar_pic_storage(st, ps)
     return (;
         integrator = _espic_checkpoint_integrator(st),
         D = D,
@@ -1245,6 +1249,7 @@ function _checkpoint_state(
     ions::Union{Nothing,ParticleSet} = nothing,
 )
     _require_scalar_empic(st)
+    _check_scalar_pic_storage(st, electrons, ions)
     return (
         integrator = _empic_checkpoint_integrator(st),
         D = length(st.g.n),
@@ -1312,11 +1317,16 @@ function _validate_checkpoint_state(@nospecialize(s), st::_ElectromagneticCheckp
     dims = Val(s.D)
     electrons = _checkpoint_species(s.electrons, dims, T)
     _require_empic_electrons(electrons)
+    _validate_checkpoint_finite(
+        (electrons.x..., electrons.v..., electrons.weight),
+        "checkpoint electrons",
+    )
     s.relativistic && _require_subluminal_velocities(electrons, s.c, "checkpoint electrons")
     if s.mobile
         s.ions === nothing && throw(ArgumentError("mobile checkpoint requires ion particles"))
         ions = _checkpoint_species(s.ions, dims, T)
         _require_empic_ions(ions, s.mi)
+        _validate_checkpoint_finite((ions.x..., ions.v..., ions.weight), "checkpoint ions")
         s.relativistic && _require_subluminal_velocities(ions, s.c, "checkpoint ions")
         _particle_sets_mightalias(electrons, ions) &&
             throw(ArgumentError("checkpoint electron and ion storage must be independent"))
@@ -1325,6 +1335,10 @@ function _validate_checkpoint_state(@nospecialize(s), st::_ElectromagneticCheckp
             throw(ArgumentError("immobile checkpoint cannot contain ion particles"))
     end
     _validate_checkpoint_fields(s.fields, _empic_checkpoint_fields(st))
+    for name in keys(_empic_checkpoint_fields(st))
+        a = getproperty(s.fields, name)
+        _validate_checkpoint_finite(a isa Tuple ? a : (a,), "electromagnetic checkpoint fields")
+    end
     _validate_checkpoint_configuration(s, st, s.shape)
     return nothing
 end
@@ -1382,6 +1396,45 @@ function _restore_checkpoint_state!(st::HallMHDState, @nospecialize(s))
     st.time[] = s.time
     st.step[] = s.step
     return st
+end
+
+# Scalar PIC does not have a collection owner to check the destination.
+# A resize of a particle leaf can otherwise resize a field or a gather buffer
+# before the field copy. Include the scratch of the next step as well.
+_scalar_pic_buffers(st::Electrostatic1D) = (st.ne, st.E, st.Ep)
+_scalar_pic_buffers(st::ElectrostaticPIC) = (st.ne, st.E..., st.Ep...)
+_scalar_pic_buffers(st::_ElectromagneticCheckpointStepper) =
+    (_empic_transaction_fields(st)..., _empic_electron_gathers(st)..., _empic_ion_gathers(st)...)
+
+function _check_scalar_pic_storage(st, electrons, ions = nothing)
+    g = st.g
+    arrays = AbstractArray[
+        _scalar_pic_buffers(st)...,
+        g.cbuf,
+        g.tbuf,
+        g.abuf,
+        g.sbuf,
+        g.kfull...,
+        g.kvec...,
+        g.ik...,
+        g.midx...,
+    ]
+    if st isa _ElectromagneticCheckpointStepper && st.transaction !== nothing
+        saved = st.transaction
+        append!(arrays, saved.fields)
+        append!(arrays, saved.electron_gathers)
+        append!(arrays, saved.ion_gathers)
+        append!(arrays, saved.fft)
+        for ps in (saved.electrons, saved.ions)
+            ps === nothing || append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+        end
+    end
+    for ps in (electrons, ions)
+        ps === nothing || append!(arrays, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag))
+    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("checkpoint particles, fields and solver storage must not alias"))
+    return nothing
 end
 
 function _validate_checkpoint_destination(ps::ParticleSet, N::Int)
@@ -1586,6 +1639,7 @@ function _restore_checkpoint_state!(
     ni = ions === nothing ? 0 : length(s.ions.weight)
     _validate_checkpoint_destination(electrons, ne)
     ions === nothing || _validate_checkpoint_destination(ions, ni)
+    _check_scalar_pic_storage(st, electrons, ions)
     _resize_empic_checkpoint_workspaces!(st, ne, ni)
     for name in (:n0, :c, :shape, :relativistic, :mi, :n_sub)
         setproperty!(st, name, getproperty(s, name))
@@ -1611,6 +1665,7 @@ function _restore_checkpoint_state!(
     )
     N = length(s.weight)
     _validate_checkpoint_destination(ps, N)
+    _check_scalar_pic_storage(st, ps)
     _resize_espic_particle_workspaces!(st, N)
     _restore_checkpoint_particles!(ps, s)
     copyto!(st.ne, s.ne)

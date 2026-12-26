@@ -214,3 +214,46 @@ end
         @test values == (bits, big(12), r"x", Dict(:k => st.g.kfull), C_NULL)
     end
 end
+
+@testset "Scalar PIC checkpoints reject overlapping destinations and nonfinite data" begin
+    grid() = FourierGrid((4,), (8.0,))
+    particles(n) = ParticleSet{1,Float64}(n; q = -1.0)
+    electric(es) = es isa Electrostatic1D ? es.E : es isa EMPIC1D ? es.Ex : es.E[1]
+    for F in (Electrostatic1D, ElectrostaticPIC, EMPIC1D, EMPIC), count in (2, 4)
+        ps, source = particles(count), F(grid(), count)
+        ps.x[1] .= (0:count-1) .* (8 / count) .+ 1 / 8
+        es = F in (Electrostatic1D, ElectrostaticPIC)
+        (es ? init_espic! : init_empic!)(source, ps)
+        in_directory() do dir
+            raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+            save_checkpoint(raw, source, ps)
+            archive_run(archive, source, ps; rng_seed = 1)
+            for (restore, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                dest, candidate = F(grid(), 4), particles(4)
+                field = electric(dest)
+                fill!(field, 7.0)
+                for a in (field, dest.g.kvec[1], first(H._scalar_pic_buffers(dest)))
+                    candidate.x = (a,)
+                    before = copy(a)
+                    @test_throws "must not alias" restore(dest, candidate, path)
+                    @test a == before
+                    @test candidate.weight == ones(4)
+                    @test field == fill(7.0, 4)
+                end
+                candidate.x = (zeros(4),)
+                restore(dest, candidate, path)
+                @test candidate.x == ps.x
+                @test electric(dest) == electric(source)
+            end
+            broken = deserialize(raw)
+            (es ? broken : broken.electrons).v[2][1] = NaN
+            serialize(raw, broken)
+            @test_throws "must be finite" load_checkpoint!(source, ps, raw)
+            @test all(isfinite, ps.v[2])
+            electric(source)[1] = Inf
+            @test_throws "must be finite" archive_run(archive, source, ps; rng_seed = 1)
+            load_archive!(source, ps, archive)
+            @test all(isfinite, electric(source))
+        end
+    end
+end
