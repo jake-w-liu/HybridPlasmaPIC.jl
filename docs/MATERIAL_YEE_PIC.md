@@ -173,6 +173,37 @@ wall laws, births, and relativistic motion. Further cases cover the drawn
 distributions, collisions, grouped steps, restart and refused input.
 `test/mpi/material_yee.jl` compares four ranks with the serial model.
 
+### A coupled cavity mode
+
+The [cavity test](../test/models/material_yee_pic_mode.jl) checks the
+current and the two particle velocities against an independent oscillator.
+In a 3 × 3 PEC cavity the four interior nodes share a common electric field
+`Ez = e`. Set `e(0) = 1`, zero magnetic field, `c = 1` and cell widths
+`(1/2, 1)`. Place two particles at rest in the centre of the middle cell,
+each with weight 2. Their charges are −1 and +1 and their masses 1 and 4.
+
+Let `b` be the time integral of `e`. The magnetic field stays zero in the
+middle cell because the four values of `Ez` agree. The particles move only
+along z. Their proper velocities are `−b` and `b/4`. Each particle deposits
+a quarter of its current at each interior node. Dividing by the cell area
+gives a density of one per species. The two outer magnetic gradients
+contribute `−(1/dx² + 1/dy²)b` to Ampère's law. The equations reduce to
+
+```text
+db/dt = e
+de/dt = −5b − v(b) − v(b/4)
+dJ/dt = [v(b) + v(b/4)]/2
+```
+
+Here `J` is the extensive current integral on one node. With `v(u) = u`,
+the frequency is `5/2`. The discrete phase per step is `2 asin(5 dt/4)`.
+With `v(u) = u/√(1+u²)`, the reference uses fourth-order Runge–Kutta
+integration. The 128- and 256-step references must agree within `1e−9`.
+At time `1/2`, halving the PIC timestep from `1/16` through `1/64` must
+reduce the errors in `e`, `b`, `J` and both particle velocities by a
+factor between 3.8 and 4.2. This checks time refinement on a fixed grid.
+The mode has no particle impacts, sampling noise or mesh refinement.
+
 ## Measurements
 
 [`material_yee_walls.jl`](../benchmark/material_yee_walls.jl) follows a plasma
