@@ -64,6 +64,13 @@ function _pyee_checkpoint_data(s, st::ImplicitYeeEMPICStepper{T,S,K,M,D}) where 
     configuration = _pyee_configuration(st)
     if legacy
         configuration = merge(configuration, (path = :straight_less_than_one_period_v1,))
+        # Schema 1 predates the adaptive GMRES target. It carries a completed
+        # interval, with no linear iteration to resume. Keep the checks below
+        # on its controls, report, charge and current for both identity policies.
+        original = :newton_forward_jv_gmres_identity_armijo_v1
+        if s.configuration isa NamedTuple && get(s.configuration, :solver, nothing) === original
+            configuration = merge(configuration, (solver = original,))
+        end
     end
     typeof(s.configuration) === typeof(configuration) && isequal(s.configuration, configuration) ||
         throw(ArgumentError("compatible Yee fixed grid/width/physics/solver policies must match"))

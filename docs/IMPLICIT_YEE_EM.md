@@ -541,8 +541,12 @@ Integrator `:implicit_periodic_yee_cloud_midpoint`:
 A nonzero background adds 4 to the schema. A grid with `Q(L) != P` or
 `a > P/2` on any axis adds 8.
 Restore accepts legacy schema 1 for the matching 1D nonrelativistic base
-configuration with the original short-path policy. Its next checkpoint
-uses schema 2.
+configuration with the original short-path policy. The [schema-1 writer](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/18989472281905db75c89cff037a417301407d8a/src/integrators/implicit_yee_em.jl#L120-L147)
+used a fixed linear target. The reader accepts its identity solver tag
+as well as the current one. It checks the saved tolerances, iteration
+limits, report and sources before publishing the completed interval.
+The next solve uses the current adaptive GMRES target, so its iterations
+and rounding can differ from an old run. The next checkpoint uses schema 2.
 
 An explicit cloud tuple adds 16 to the corresponding 2D or 3D schema. Restore
 requires the same tuple of original half-width types and values in axis order.
