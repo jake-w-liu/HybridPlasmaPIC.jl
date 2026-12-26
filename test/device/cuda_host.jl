@@ -82,6 +82,10 @@ end
     @test E._ch_kick_interval(true, DT, DT / 2) == 3DT / 4
     @test E._ch_phase(true, false, 0.0, 0, 0.0) === nothing
     @test E._ch_phase(true, true, 1.5DT, 2, DT / 2) === nothing
+    # A tiny opening time can round away on the second step. By contrast,
+    # adding DT to any smaller time cannot reach 2^50.
+    @test E._ch_phase(true, true, DT, 2, DT) === nothing
+    @test prevfloat(2.0^50) + DT < 2.0^50
     phase(primed, time, step, last; start = true, options...) =
         () -> E._ch_phase(start, primed, time, step, last; options...)
     advanced = "advanced phase requires"
@@ -101,6 +105,8 @@ end
         advanced => phase(true, DT / 4, 2, DT / 2),
         advanced => phase(true, DT, 2, 0.0),
         advanced => phase(true, DT, 2, floatmin(Float64)),
+        "cannot reach its clock" => phase(true, 2.0^50, 2, DT),
+        "cannot reach its clock" => phase(true, 16floatmin(Float64), 2, 16floatmin(Float64)),
     )
 end
 

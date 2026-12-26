@@ -568,7 +568,7 @@ function _cx_phase(time::T, step, last, primed) where {T}
     if step == 0
         !primed && iszero(time) && iszero(last) || throw(ArgumentError("invalid unprimed phase"))
     else
-        primed && time >= last > 0 && (step != 1 || time == last) ||
+        primed && _CH._resolved_step_clock_interval(time, step, last) ||
             throw(ArgumentError("invalid Cartesian hybrid half-step phase"))
         _cx_normal(last / 2, "previous half step")
     end

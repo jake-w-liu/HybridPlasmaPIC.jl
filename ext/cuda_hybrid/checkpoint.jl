@@ -122,9 +122,6 @@ function _ch_host_state(s, st)
     if legacy
         isequal(s.time, _CH._fixed_step_replayed_time(st.dt, s.step)) ||
             throw(ArgumentError("CUDA hybrid legacy clock differs from its fixed step history"))
-    elseif s.step == 1
-        isequal(s.time, s.last_dt) ||
-            throw(ArgumentError("CUDA hybrid first step must start at time zero"))
     end
     s.velocity_offset isa Float64 &&
         isequal(s.velocity_offset, s.step == 0 ? 0.0 : -s.last_dt / 2) &&
@@ -227,8 +224,130 @@ function _ch_host_state(s, st)
 end
 
 _CH._validate_checkpoint_state(s, st::_ResidentCUDAHybrid) = _ch_host_state(s, st)
-_CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector) =
-    _ch_snapshot_locked(st, species)
+
+# The stored Ohm field tests the sum of the species friction, but the next
+# kick uses each species' share and slip separately. Rebuild the charge
+# densities from the live endpoint positions. As in ES charge replay, two
+# atomic orders of k positive terms can differ by at most 2k*eps when
+# k*eps < 1e-6. The subsequent operations are monotone in each density.
+function _ch_friction_bounds!(status, bounds, raw, q, ratio, dx, slip, n, delta, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            lo = CUDA.mul_rn(min(raw[i], floatmax(Float64)), 1.0 - delta)
+            hi = CUDA.mul_rn(raw[i], 1.0 + delta)
+            a = CUDA.mul_rn(q, CUDA.div_rn(lo, dx))
+            b = min(n[i], CUDA.mul_rn(q, CUDA.div_rn(hi, dx)))
+            a <= b || _ch_flag!(status, 5, i, 1)
+            bounds.n[1][i] = CUDA.add_rn(bounds.n[1][i], a)
+            bounds.n[2][i] = CUDA.add_rn(bounds.n[2][i], b)
+            bounds.total[1][i] = CUDA.add_rn(bounds.total[1][i], CUDA.mul_rn(ratio, a))
+            bounds.total[2][i] = CUDA.add_rn(bounds.total[2][i], CUDA.mul_rn(ratio, b))
+            for c = 1:3
+                s = slip[c][i]
+                if iszero(b)
+                    iszero(s) || _ch_flag!(status, 5, i, c + 1)
+                    continue
+                end
+                # _ch_mix_friction! saves round(n*v) but accumulates
+                # round(charge*v). Neighbors of the saved slip bracket
+                # n*v even when the product rounded to zero.
+                u = max(-floatmax(Float64), CUDA.div_rn(prevfloat(s), n[i]))
+                v = min(floatmax(Float64), CUDA.div_rn(nextfloat(s), n[i]))
+                low = CUDA.mul_rn(u < 0 ? b : a, u)
+                high = CUDA.mul_rn(v < 0 ? a : b, v)
+                lower, upper = bounds.field
+                lower[c][i] = CUDA.add_rn(lower[c][i], low)
+                upper[c][i] = CUDA.add_rn(upper[c][i], high)
+            end
+        end
+    end
+    return nothing
+end
+
+function _ch_check_friction!(status, bounds, n, field, part, ratio, count)
+    i = _ch_index()
+    if i <= count
+        @inbounds begin
+            bounds.n[1][i] <= n[i] <= bounds.n[2][i] || _ch_flag!(status, 5, i, 1)
+            numerator = CUDA.mul_rn(ratio, n[i])
+            lo = CUDA.div_rn(numerator, bounds.total[2][i])
+            hi = CUDA.div_rn(numerator, bounds.total[1][i])
+            lo <= part[i] <= hi || _ch_flag!(status, 5, i, 2)
+            for c = 1:3
+                bounds.field[1][c][i] <= field[c][i] <= bounds.field[2][c][i] ||
+                    _ch_flag!(status, 5, i, c + 2)
+            end
+        end
+    end
+    return nothing
+end
+
+function _ch_replay_friction!(st, species, f)
+    friction = f.friction
+    friction === nothing && return nothing
+    w = st.work
+    bounds = (
+        n = (w.frozen_n, w.frozen_ui[1]),
+        total = (w.frozen_ui[2], w.frozen_ui[3]),
+        field = (w.rates[1], w.rates[2]),
+    )
+    for a in (bounds.n..., bounds.total..., bounds.field[1]..., bounds.field[2]...)
+        fill!(a, 0.0)
+    end
+    label = "checkpoint species friction replay"
+    fill!(st.status, Int64(0))
+    nx, dx = only(st.g.n), only(st.g.dx)
+    ratios = _ch_charge_ratios(st.scalars)
+    for (ps, ratio, slip) in zip(species, ratios, friction.slips)
+        rows = length(ps.weight)
+        foreach(a -> fill!(a, 0.0), w.raw)
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_deposit!,
+            rows,
+            w.raw,
+            only(ps.x),
+            ps.v,
+            ps.weight,
+            only(st.g.L),
+            dx,
+            nx,
+            st.shape,
+        )
+        k = cld(_CH.width(st.shape), nx) * rows
+        delta = k <= 2 ? 0.0 : 2k * eps(Float64)
+        _ch_enqueue!(
+            st,
+            label,
+            _ch_friction_bounds!,
+            nx,
+            bounds,
+            w.raw[1],
+            ps.q,
+            ratio,
+            dx,
+            slip,
+            f.n,
+            delta,
+        )
+    end
+    for (part, ratio) in zip(friction.parts, ratios)
+        _ch_enqueue!(st, label, _ch_check_friction!, nx, bounds, f.n, friction.field, part, ratio)
+    end
+    _ch_status!(st.status, st.stream, label)
+end
+
+function _CH._checkpoint_state(st::_ResidentCUDAHybrid, species::AbstractVector)
+    saved = _ch_snapshot_locked(st, species)
+    if st.fields.friction !== nothing
+        _ch_scope(st) do
+            _ch_replay_friction!(st, species, st.fields)
+        end
+    end
+    return saved
+end
 
 _ch_device_vector(a::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(a)
 
@@ -303,6 +422,7 @@ function _ch_restore_core!(st, species, s, cyclic_B)
         _ch_independent(arrays)
         _ch_values(st, particles)
         _ch_fields_values(st, fields)
+        _ch_replay_friction!(st, particles, fields)
         if st.thermal === nothing && st.cgl === nothing
             if cyclic_B !== nothing
                 # Preserve the cyclic reader's check of the uploaded predictor moments.
@@ -368,7 +488,7 @@ function _CH.save_checkpoint(
 )
     _ch_acquire(st)
     try
-        return _CH._save_checkpoint(path, st, _ch_snapshot_locked(st, species))
+        return _CH._save_checkpoint(path, st, _CH._checkpoint_state(st, species))
     finally
         _ch_release(st)
     end
@@ -400,7 +520,7 @@ function _CH.archive_run(
 )
     _ch_acquire(st)
     try
-        return _CH._archive_run(path, st, _ch_snapshot_locked(st, species); kwargs...)
+        return _CH._archive_run(path, st, _CH._checkpoint_state(st, species); kwargs...)
     finally
         _ch_release(st)
     end

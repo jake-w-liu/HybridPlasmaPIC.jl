@@ -208,6 +208,10 @@ grid metadata, model, default interval, `NB`, shape and phase verbatim; the
 saved `velocity_offset` is `-last_dt/2` after a step. Restore requires the
 same closure parameters, resistivities, shape, default interval and `NB`. The next step may
 use any admitted interval. The first step must reach `time == last_dt`.
+After a later step, adding the saved interval to a smaller represented
+time must be able to produce the saved clock. The check also allows
+for the minimum duration implied by each previous normal half step.
+The last interval alone cannot recover the entire variable-step history.
 Ideal isothermal restore also accepts fixed-interval schemas 1 (CIC)
 and 2 (TSC). These payloads lack `interval_policy`. They require
 `last_dt == dt` after a completed step and a clock that replays as repeated
@@ -229,6 +233,17 @@ receipt of midpoint reductions. The in-step midpoint particle
 state is outside the payload. Saved particle counts may differ from the
 destination. Exact Ohm replay requires matching native FFT and arithmetic
 results. This family accepts its own CUDA payloads.
+
+For several species with positive Ohmic resistivity, the next kick
+depends on the individual friction shares and slips. Saving and restoring
+therefore redeposit the species charges at the endpoint on the device.
+The checks bound the total density, the charge-weighted denominator of
+each share and the friction field assembled from the slips. The bounds
+allow for different atomic summation orders and for rounding of the
+stored products. A species absent from a cell must have zero slip there.
+These checks cannot recover the individual predictor velocities or
+distinguish all compensating changes to the slips. They reuse the magnetic
+and moment workspace without changing the ordinary step.
 
 Init and step do no full host transfer; small scalar status transfers
 synchronize the device. The [CUPTI comparison](CUDA_HYBRID_COST.md)

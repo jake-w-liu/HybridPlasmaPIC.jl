@@ -176,9 +176,7 @@ function _ch_fixed_step(dt::Real, NB::Integer)
     return h, count
 end
 
-# Serial `_validate_hybrid_clock_phase` history rule: an advanced state stores a
-# positive previous interval no longer than its clock. The averaged kick also
-# needs last_dt/2 to remain positive normal.
+# The resident clocks start at zero, including CAM-CL and legacy files.
 function _ch_phase(initialized, primed, time, count, last; ready = true)
     initialized isa Bool &&
         primed isa Bool &&
@@ -203,6 +201,11 @@ function _ch_phase(initialized, primed, time, count, last; ready = true)
                 "CUDA hybrid advanced phase requires primed normal last_dt≤time with normal last_dt/2",
             ),
         )
+        count == 1 &&
+            !isequal(time, last) &&
+            throw(ArgumentError("CUDA hybrid first step must start at time zero"))
+        _CH._resolved_step_clock_interval(time, count, last) ||
+            throw(ArgumentError("CUDA hybrid last interval cannot reach its clock"))
     end
     return nothing
 end

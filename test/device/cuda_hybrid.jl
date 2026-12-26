@@ -111,6 +111,52 @@ end
     end
 end
 
+@testset "The individual resistive kicks agree with the stored field, $shape" for shape in
+                                                                                  (CIC(), TSC())
+    # With one stationary ion of each species at each node and no fields,
+    # the shares are exactly one and all slips and the force vanish.
+    ions = [row(4, 4), row(4, 4), row(4, 0)]
+    for ps in ions[1:2]
+        ps.x[1] .= 0:3
+        foreach(v -> fill!(v, 0.0), ps.v)
+    end
+    st = model_of(
+        4,
+        IsothermalElectrons(0.0),
+        ions;
+        shape,
+        B = ntuple(_ -> zeros(4), 3),
+        coefficients = (; η = 1 / 16),
+    )
+    step!(step!(st))
+    saved = cuda_hybrid_host_snapshot(st)
+    @test all(a -> all(isone, a), saved.friction.parts)
+    @test all(a -> all(iszero, a), saved.friction.field)
+    in_directory() do directory
+        raw = joinpath(directory, "wrong")
+        serialize(raw, (; saved..., time = 2.0^50))
+        check_rejected(() -> load_checkpoint!(st, raw), "cannot reach its clock", st)
+        for damage! in (
+            f -> fill!(f.parts[1], 3.0),
+            f -> fill!(f.slips[1][1], 1.0),
+            f -> fill!(f.slips[3][2], 1.0),
+        )
+            wrong = deepcopy(saved)
+            damage!(wrong.friction)
+            serialize(raw, wrong)
+            check_rejected(() -> load_checkpoint!(st, raw), "checkpoint species friction", st)
+        end
+        save_checkpoint(raw, st)
+        fill!(st.fields.friction.slips[1][1], 1.0)
+        CUDA.synchronize()
+        @test_throws "checkpoint species friction" save_checkpoint(raw, st)
+        load_checkpoint!(st, raw)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
+        step!(st)
+        @test all(ps -> all(iszero, ps.v[1]), cuda_hybrid_host_snapshot(st).species)
+    end
+end
+
 @testset "CAM-CL retains a pending magnetic edit" for advanced in (false, true)
     function fresh()
         B = map(device, field(8))

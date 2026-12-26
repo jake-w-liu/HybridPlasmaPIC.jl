@@ -125,6 +125,9 @@ function cartesian_case(
             @test isequal(saved, cuda_hybrid_host_snapshot(fresh))
             compare(step!(fresh))
         end
+        serialize(raw, (; saved..., time = T(2)^50))
+        @test_throws "invalid Cartesian hybrid half-step phase" load_checkpoint!(st, raw)
+        @test isequal(saved, cuda_hybrid_host_snapshot(st))
         if closure isa PolytropicElectrons
             pressure = saved.configuration.pressure
             changed = (; pressure..., n0 = nextfloat(pressure.n0))
