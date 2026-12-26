@@ -93,6 +93,24 @@ end
 
 require(condition, message) = condition || error(message)
 
+# Compare values in inventory order. The optional predicate restricts the
+# serial particles to one slab without changing the replicated grid data.
+function state_values(state, keep = Returns(true))
+    fields = (state.fields.E, state.fields.B)
+    species = map(state.species) do ps
+        indices = findall(keep, ps.x[1])
+        components = (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+        (ps.q, ps.m, map(a -> a[indices], components))
+    end
+    return merge(state, (; fields, species))
+end
+
+function same_run(a, b)
+    snapshot(model) = state_values(material_yee_snapshot(model))
+    return isequal(snapshot(a), snapshot(b)) &&
+           isequal(material_yee_diagnostics(a), material_yee_diagnostics(b))
+end
+
 function measure(name, D, collecting, relativistic, dt)
     model = build(D, collecting, relativistic, dt)
     steps = round(Int, DURATION / dt)
@@ -100,6 +118,7 @@ function measure(name, D, collecting, relativistic, dt)
     total(state) = sum(state.charge) + sum(state.surface)
     charge = total(first_state)
     live = [Set(ps.id) for ps in first_state.species]
+    issued = deepcopy(live)
     kinds = (:contacts, :several, :edges, :edge_captures, :captures, :turned, :passed)
     tally = Dict(kind => 0 for kind in kinds)
     # The first axis has the sheath on its upper wall if the walls collect, and else below.
@@ -120,7 +139,8 @@ function measure(name, D, collecting, relativistic, dt)
         for e in report.events
             key = (e.population, e.id)
             if e.kind === :birth
-                require(!(e.id in live[e.population]), "the identifier $key appeared twice")
+                require(!(e.id in issued[e.population]), "the identifier $key appeared twice")
+                push!(issued[e.population], e.id)
                 push!(live[e.population], e.id)
                 continue
             end
@@ -140,6 +160,7 @@ function measure(name, D, collecting, relativistic, dt)
             end
         end
         tally[:several] += count(>(1), values(contacts))
+        require(all(ps -> allunique(ps.id), state.species), "a repeated live ID in step $step")
         present = [Set(ps.id) for ps in state.species]
         require(present == live, "the identifiers differ in step $step")
         # Each step rounds the fields of the 2D faces around a node a few times.
@@ -155,12 +176,7 @@ function measure(name, D, collecting, relativistic, dt)
 
     again = load_checkpoint!(build(D, collecting, relativistic, dt), saved)
     foreach(_ -> step!(again), 1:(steps-steps÷2))
-    contents(st) = (material_yee_snapshot(st), material_yee_diagnostics(st))
-    flat(x::Union{ParticleSet,YeeFields}) = [flat(getfield(x, i)) for i = 1:nfields(x)]
-    flat(x::Union{Tuple,NamedTuple}) = map(flat, values(x))
-    flat(x::AbstractVector{<:ParticleSet}) = map(flat, x)
-    flat(x) = x
-    require(isequal(flat(contents(again)), flat(contents(model))), "the continued run differs")
+    require(same_run(again, model), "the continued run differs")
 
     last_report = material_yee_diagnostics(model)
     energy(r) = r.field_energy + r.kinetic_energy
