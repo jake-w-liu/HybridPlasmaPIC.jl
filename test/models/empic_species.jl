@@ -322,8 +322,8 @@ end
     function translated(amount)
         later(t) = t + amount
         report(change, key) = put(change, :event_phase, :report, key)
-        return put(later, :event_phase, :time) ∘ report(later, :start) ∘
-               report(later, :finish) ∘ report(edges -> later.(edges), :edges)
+        return put(later, :event_phase, :time) ∘ report(later, :start) ∘ report(later, :finish) ∘
+               report(edges -> later.(edges), :edges)
     end
     origin = "source origin differs from its macro history"
     check_damage(

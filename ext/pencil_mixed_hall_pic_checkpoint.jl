@@ -275,7 +275,8 @@ function _mixed_pic_checkpoint_exchange(record)
 end
 
 function _mixed_pic_checkpoint_exit(event, side)
-    iszero(event.mass) || (side == 1 ? event.momentum[1] < 0 : event.momentum[1] > 0) ||
+    iszero(event.mass) ||
+        (side == 1 ? event.momentum[1] < 0 : event.momentum[1] > 0) ||
         throw(ArgumentError("mixed Hall checkpoint exit momentum must point out of the plasma"))
     return nothing
 end

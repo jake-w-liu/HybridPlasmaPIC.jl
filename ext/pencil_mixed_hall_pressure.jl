@@ -687,7 +687,8 @@ function _mixed_pencil_validate_heat_ledger(
     robin_exchange = any(1:2) do side
         exchanged(side) && HybridPlasmaPIC._open_hall_robin_heat(faces[side])
     end
-    iszero(ledger.ideal_joint_entropy) || robin_exchange ||
+    iszero(ledger.ideal_joint_entropy) ||
+        robin_exchange ||
         throw(ArgumentError("mixed Hall joint entropy requires heat exchange with a Robin bath"))
     all(>=(0), ledger.inward) &&
         all(>=(0), ledger.outward) &&
