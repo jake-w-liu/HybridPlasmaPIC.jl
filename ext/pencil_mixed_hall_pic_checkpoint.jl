@@ -528,8 +528,7 @@ function _mixed_pic_checkpoint_field(data, sim, time, step, heat_phase)
             # weights sum to h, including when the controller subdivides the step.
             square = sum(abs2, map(exact, sim.work.sat.targets[side]))
             bound = exact(h) * area * exact(speed) * square / 4
-            faces.ideal_sat_work[side] <= bound &&
-                (!iszero(square) || faces.sat_work[side] <= 0) ||
+            faces.ideal_sat_work[side] <= bound && (!iszero(square) || faces.sat_work[side] <= 0) ||
                 throw(ArgumentError("mixed Hall checkpoint SAT work exceeds its target bound"))
         end
     end
