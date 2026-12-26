@@ -208,6 +208,10 @@ source(change, path...) = put(change, :collision_source, path...)
             "first-step work is inconsistent" => source(raise, :collision_work, 1, 1),
         ],
     )
+    driven = started(; options..., physics = (; antenna = (;)))
+    @test iszero(hybrid_diagnostics(driven, driven.species).collision_time_before)
+    driven.source_time_before = nextfloat(0.0)
+    @test_throws "antenna opening times differ" advance!(driven, 0)
     check_manifest(
         fresh(; options...),
         "must have zero opening time" => source(0.5, :source_time_before),
@@ -259,10 +263,18 @@ end
     # on a genuine fourth step, but reject an extra interval in both writers.
     advance!(advance!(model))
     @test Q(model.source_time_before) > 3 * Q(CAP)
-    check_publication(message, repartition_hybrid!, fresh(; options...), model) do damaged
+    function extra_interval!(damaged)
         damaged.source_time_before += CAP
         damaged.inner.time[] = damaged.source_time = damaged.source_time_before + CAP
     end
+    check_publication(extra_interval!, message, repartition_hybrid!, fresh(; options...), model)
+    extra_interval!(model)
+    held = state(model)
+    @test_throws message work(model, model.species)
+    @test_throws message hybrid_diagnostics(model, model.species)
+    @test_throws message advance!(model, 0)
+    @test_throws message advance!(model)
+    @test isempty(differences(state(model), held))
 end
 
 @testset "Every rank learns of an argument that one rank refuses" begin

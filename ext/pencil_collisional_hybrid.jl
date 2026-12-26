@@ -41,6 +41,9 @@ function _pencil_chy_boundary(st)
         throw(ArgumentError("initialize distributed collisional hybrid before use"))
     isequal(st.source_time, inner.time[]) && st.source_count == inner.step[] ||
         throw(ArgumentError("distributed collisional hybrid source phase differs from its clock"))
+    if st.step_policy === :variable
+        _pencil_chy_antenna_opening(st.source_time_before, _pencil_antenna_history(inner._antenna))
+    end
     _pencil_chy_synchronized(st) &&
         HybridPlasmaPIC._validate_collisional_hybrid_work(st, st.collision_work, st.source_count)
     return nothing
@@ -121,13 +124,24 @@ function _pencil_chy_agreement(st, species, context; ready = true, initializing 
     # A restore replaces the particles, charges and masses, so it checks none of them.
     checked = ready || initializing
     checked && _pencil_hybrid_agreement(st.inner, species, context; ready)
-    return _agree_configuration(st.g.fft.comm, context) do
+    agreed = _agree_configuration(st.g.fft.comm, context) do
         _pencil_collision_binding(st, species; factors = checked)
         ready && _pencil_chy_boundary(st)
         clock = ready ? _pencil_chy_checkpoint_phase(st) : nothing
         epoch = initializing ? _pencil_collision_next_epoch(st) : zero(UInt64)
         (_pencil_chy_config(st), clock, epoch)
     end
+    # Check the shared history after agreeing on both clocks and the last interval.
+    if ready && st.step_policy === :variable
+        _pencil_chy_interval_history(
+            st,
+            st.source_time_before,
+            st.source_time,
+            st.source_count,
+            st.inner.last_dt[],
+        )
+    end
+    return agreed
 end
 
 """
