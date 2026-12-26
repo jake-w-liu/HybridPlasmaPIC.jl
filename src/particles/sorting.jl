@@ -50,7 +50,7 @@ linear index is `1 + Σ_d cell_d * stride_d` with `stride_1 = 1` and
 `stride_d = prod(n[1:d-1])`. Indices lie in `1:prod(g.n)`.
 """
 function cell_index(ps::ParticleSet{D,T}, g::FourierGrid{D,T}) where {D,T}
-    N = nparticles(ps)
+    N = _check_particle_storage_axes(ps)
     _require_finite_particle_positions(ps)
     strides = _particle_cell_strides(g)
     out = Vector{Int}(undef, N)
@@ -66,10 +66,16 @@ end
 Stably reorder every particle array (`x`, `v`, `weight`, `id`, `tag`) in place by
 ascending [`cell_index`](@ref). The same stable permutation is applied to all
 arrays, so per-particle data stays consistent and the original order is preserved
-within a cell. Returns `ps`.
+within a cell. Components must be independent writable vectors with one
+distinct destination per marker. Returns `ps`.
 """
 function sort_particles!(ps::ParticleSet{D,T}, g::FourierGrid{D,T}) where {D,T}
     ci = cell_index(ps, g)
+    foreach((ps.x..., ps.v..., ps.weight, ps.id, ps.tag)) do a
+        _require_particle_write_buffer(a, "sort_particles!", "particle")
+    end
+    _particle_components_mightalias(ps) &&
+        throw(ArgumentError("sort_particles! requires independent particle components"))
     perm = sortperm(ci; alg = MergeSort)      # stable sort
     for d = 1:D
         ps.x[d] .= ps.x[d][perm]
@@ -120,8 +126,15 @@ function load_imbalance(counts::AbstractArray{<:Real})
         tot += count
         maxcount = max(maxcount, count)
     end
-    tot == 0 && return 1.0
-    return maxcount / (tot / n)
+    iszero(maxcount) && return 1.0
+    mean = tot / n
+    if !isfinite(tot) || mean < floatmin(Float64)
+        # The sum can overflow and the mean can underflow. Each term in
+        # the scaled sum is in [0, 1] and at least one is exactly one.
+        scale = maxcount
+        return n / sum(x -> float(x) / scale, counts)
+    end
+    return maxcount / mean
 end
 
 """
@@ -129,16 +142,19 @@ end
 
 Sum a per-cell occupancy histogram into `ntiles` contiguous (column-major) tiles
 of as-equal-as-possible cell count — a 1-D slab decomposition of the work. Used
-with [`load_imbalance`](@ref) to evaluate a candidate partition.
+with [`load_imbalance`](@ref) to evaluate a candidate partition. A tile load
+that exceeds `typemax(Int)` raises `OverflowError`.
 """
 function tile_loads(percell::AbstractVector{<:Integer}, ntiles::Integer)
     ntiles >= 1 || throw(ArgumentError("ntiles must be ≥ 1"))
     loads_in = _validated_loads(percell)
     ncells = length(loads_in)
-    loads = zeros(Int, ntiles)
+    parts = Int(ntiles)
+    loads = zeros(Int, parts)
     @inbounds for c = 1:ncells
-        t = min(ntiles, (c - 1) * ntiles ÷ max(ncells, 1) + 1)
-        loads[t] += loads_in[c]
+        product, overflow = Base.mul_with_overflow(c - 1, parts)
+        bin = overflow ? Int(widemul(c - 1, parts) ÷ ncells) : product ÷ ncells
+        loads[bin+1] = Base.checked_add(loads[bin+1], loads_in[c])
     end
     return loads
 end
@@ -184,7 +200,7 @@ end
 
 function _can_partition_with_cap(percell::AbstractVector{Int}, nparts::Integer, cap::Integer)
     parts = 1
-    acc = 0
+    acc = zero(cap)
     @inbounds for w in percell
         w > cap && return false
         if acc + w <= cap
@@ -192,17 +208,16 @@ function _can_partition_with_cap(percell::AbstractVector{Int}, nparts::Integer, 
         else
             parts += 1
             parts > nparts && return false
-            acc = w
+            acc = oftype(cap, w)
         end
     end
     return true
 end
 
-function _minimax_load_cap(percell::AbstractVector{Int}, nparts::Integer)
-    lo = maximum(percell)
-    hi = sum(percell)
+function _minimax_load_cap(percell::AbstractVector{Int}, nparts::Integer, hi::Integer)
+    lo = oftype(hi, maximum(percell))
     while lo < hi
-        mid = (lo + hi) >>> 1
+        mid = lo + ((hi - lo) >>> 1)
         if _can_partition_with_cap(percell, nparts, mid)
             hi = mid
         else
@@ -216,13 +231,13 @@ function _ranges_for_cap(percell::AbstractVector{Int}, nparts::Integer, cap::Int
     ncells = length(percell)
     ranges = UnitRange{Int}[]
     start = 1
-    acc = 0
+    acc = zero(cap)
     @inbounds for c = 1:ncells
         w = percell[c]
         if c > start && acc + w > cap && length(ranges) < nparts - 1
             push!(ranges, start:(c-1))
             start = c
-            acc = 0
+            acc = zero(cap)
         end
         acc += w
 
@@ -231,7 +246,7 @@ function _ranges_for_cap(percell::AbstractVector{Int}, nparts::Integer, cap::Int
         if remaining_parts > 0 && remaining_cells == remaining_parts
             push!(ranges, start:c)
             start = c + 1
-            acc = 0
+            acc = zero(cap)
         end
     end
     push!(ranges, start:ncells)
@@ -256,10 +271,13 @@ function balanced_tile_ranges(percell::AbstractVector{<:Integer}, ntiles::Intege
     loads = _validated_loads(percell)
     ncells = length(loads)
     ncells == 0 && return [1:0 for _ = 1:ntiles]
-    sum(loads) == 0 && return _equal_cell_ranges(ncells, Int(ntiles))
-
+    # Each operand and the number of cells fit in Int. Their product
+    # bounds the sum and fits in widen(Int), even on an oversubscribed grid.
+    total = sum(widen, loads)
+    iszero(total) && return _equal_cell_ranges(ncells, Int(ntiles))
     nonempty = min(Int(ntiles), ncells)
-    cap = _minimax_load_cap(loads, nonempty)
+    bound = total <= typemax(Int) ? Int(total) : total
+    cap = _minimax_load_cap(loads, nonempty, bound)
     ranges = _ranges_for_cap(loads, nonempty, cap)
     while length(ranges) < ntiles
         push!(ranges, (ncells+1):ncells)
@@ -271,7 +289,8 @@ end
     balanced_tile_loads(percell, ranges) -> Vector{Int}
 
 Load of each tile range returned by [`balanced_tile_ranges`](@ref). Empty
-ranges contribute zero.
+ranges contribute zero. A tile load that exceeds `typemax(Int)` raises
+`OverflowError`.
 """
 function balanced_tile_loads(
     percell::AbstractVector{<:Integer},
@@ -280,13 +299,13 @@ function balanced_tile_loads(
     loads = _validated_loads(percell)
     ncells = length(loads)
     out = Vector{Int}(undef, length(ranges))
-    @inbounds for (i, r) in pairs(ranges)
+    @inbounds for (i, r) in enumerate(ranges)
         if isempty(r)
             out[i] = 0
         else
             first(r) >= 1 && last(r) <= ncells ||
                 throw(ArgumentError("tile range $r lies outside 1:$ncells"))
-            out[i] = sum(view(loads, r))
+            out[i] = foldl(Base.checked_add, view(loads, r); init = 0)
         end
     end
     return out

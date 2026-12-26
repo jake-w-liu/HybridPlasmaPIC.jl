@@ -762,26 +762,8 @@ end
     return nothing
 end
 
-function _require_collision_buffer(a::AbstractArray, context)
-    (a isa AbstractRange || _particle_requires_special_stores(a)) &&
-        throw(ArgumentError("$context: collision buffers must support ordinary writes"))
-    return nothing
-end
-
-function _require_collision_buffer(a::SubArray, context)
-    _require_collision_buffer(parent(a), context)
-    # A gather can repeat destinations or overwrite its own future indices.
-    for idx in parentindices(a)
-        idx isa AbstractArray || continue
-        if !allunique(idx) || Base.mightalias(idx, parent(a))
-            throw(ArgumentError("$context: collision buffer indices must be distinct and stable"))
-        end
-    end
-    return nothing
-end
-
-_require_collision_buffer(a::Union{Base.ReshapedArray,Base.ReinterpretArray}, context) =
-    _require_collision_buffer(parent(a), context)
+_require_collision_buffer(a::AbstractArray, context) =
+    _require_particle_write_buffer(a, context, "collision")
 
 @noinline function _require_collision_outputs(ps, context)
     _require_particle_ordinary_stores(ps, context)

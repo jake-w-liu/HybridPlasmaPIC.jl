@@ -43,6 +43,29 @@ end
     @test isequal(ps.x, before)
 end
 
+@testset "Rejected permutations leave whole particle records in place" begin
+    grid = FourierGrid((2,), (2.0,))
+    ps = ParticleSet{1,Float64}(2)
+    ps.x[1] .= (1, 0)
+    ps.v[1] .= (10, 20)
+    short, shared, malformed = deepcopy(ps), deepcopy(ps), deepcopy(ps)
+    resize!(short.v[2], 1)
+    shared.v = (shared.v[1], shared.v[1], shared.v[3])
+    resize!(malformed.x[1], 1)
+    @test_throws ArgumentError cell_index(malformed, grid)
+    @test_throws ArgumentError particles_per_cell(malformed, grid)
+    bad_tag(tag) = ParticleSet{1,Float64}(ps.x, ps.v, ps.weight, ps.id, tag, ps.q, ps.m)
+    repeated = bad_tag(view(ps.tag, [1, 1]))
+    readonly = bad_tag(UInt32(1):UInt32(2))
+    for invalid in (short, shared, malformed, repeated, readonly)
+        before = contents(invalid)
+        @test_throws ArgumentError sort_particles!(invalid, grid)
+        @test isempty(differences(contents(invalid), before))
+    end
+    @test sort_particles!(ps, grid) === ps
+    @test ps.v[1] == [20, 10] && ps.id == [2, 1]
+end
+
 # The smallest possible maximum load of k contiguous nonempty parts, over all cuts.
 function smallest_maximum(loads, k)
     k == 1 && return sum(loads)
@@ -67,6 +90,31 @@ end
     @test isempty(wrong)
     @test balanced_tile_ranges(Int[], 3) == [1:0, 1:0, 1:0]
     @test balanced_tile_ranges([9, 1, 1, 1, 1, 9], 3) == [1:1, 2:5, 6:6]
+end
+
+struct ShiftedTileRanges <: AbstractVector{UnitRange{Int}}
+    data::Vector{UnitRange{Int}}
+end
+Base.size(a::ShiftedTileRanges) = size(a.data)
+Base.axes(a::ShiftedTileRanges) = (0:(length(a.data)-1),)
+Base.getindex(a::ShiftedTileRanges, i::Int) = a.data[i+1]
+
+@testset "Large totals and very small means" begin
+    high = typemax(Int)
+    loads = [high, 1, 1]
+    ranges = balanced_tile_ranges(loads, 2)
+    @test ranges == [1:1, 2:3]
+    @test balanced_tile_loads(loads, ranges) == [high, 2]
+    @test balanced_tile_loads(loads, ShiftedTileRanges(ranges)) == [high, 2]
+    @test balanced_tile_ranges([high, high, 1], 2) == [1:1, 2:3]
+    @test_throws OverflowError balanced_tile_loads(loads, [1:2, 3:3])
+    @test_throws OverflowError tile_loads(loads, 2)
+    @test tile_loads(loads, 3) == loads
+    for value in (floatmax(Float64), floatmin(Float64), nextfloat(0.0))
+        @test load_imbalance([value, value]) == 1.0
+        @test load_imbalance([value, value, 0.0]) == 1.5
+        @test load_imbalance([value, 0.0]) == 2.0
+    end
 end
 
 @testset "The load imbalance is the maximum over the mean" begin

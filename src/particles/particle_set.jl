@@ -208,6 +208,28 @@ _particle_requires_special_stores(::Union{Base.Experimental.Const,AtomicMemory})
 _particle_requires_special_stores(a::Union{SubArray,Base.ReshapedArray,Base.ReinterpretArray}) =
     _particle_requires_special_stores(parent(a))
 
+# A permutation, gather or collision writes each destination once. Check
+# standard wrappers all the way down to their backing storage before writing.
+function _require_particle_write_buffer(a::AbstractArray, context, role)
+    (a isa AbstractRange || _particle_requires_special_stores(a)) &&
+        throw(ArgumentError("$context: $role buffers must support ordinary writes"))
+    return nothing
+end
+
+function _require_particle_write_buffer(a::SubArray, context, role)
+    _require_particle_write_buffer(parent(a), context, role)
+    for idx in parentindices(a)
+        idx isa AbstractArray || continue
+        if !allunique(idx) || Base.mightalias(idx, parent(a))
+            throw(ArgumentError("$context: $role buffer indices must be distinct and stable"))
+        end
+    end
+    return nothing
+end
+
+_require_particle_write_buffer(a::Union{Base.ReshapedArray,Base.ReinterpretArray}, context, role) =
+    _require_particle_write_buffer(parent(a), context, role)
+
 function _require_particle_ordinary_stores(ps::ParticleSet, context::AbstractString)
     any(_particle_requires_special_stores, (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)) &&
         throw(ArgumentError("$context particles require storage supporting ordinary writes"))
