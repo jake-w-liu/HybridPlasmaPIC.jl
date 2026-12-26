@@ -3,6 +3,7 @@
 # the type of their parent, so one ReportedTestSet reports every testset below it. Of the
 # ranks of an MPI launch, rank 0 prints the report.
 using Test
+include("../../tools/coverage_common.jl")
 
 struct ReportedTestSet <: Test.AbstractTestSet
     inner::Test.DefaultTestSet
@@ -42,25 +43,28 @@ end
 
 # Append the lines whose visit counts grew since the last traced testset ended.
 function _trace_lines(path, row)
-    snapshot = tempname() * ".info"
-    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), snapshot)
+    return _with_coverage_snapshot(snapshot -> _append_trace(path, row, snapshot))
+end
+
+function _append_trace(path, row, snapshot, history = REPORT_VISITS)
     open(path, "a") do io
         println(io, "T\t", row)
         source, visits, grown = "", Dict{Int,Int}(), Int[]
         for entry in eachline(snapshot)
             if startswith(entry, "SF:")
-                source = relpath(entry[4:end], REPOSITORY)
-                visits = get!(Dict{Int,Int}, REPORT_VISITS, source)
+                source = _coverage_source(entry[4:end], REPOSITORY)
+                visits = get!(Dict{Int,Int}, history, source)
                 empty!(grown)
             elseif startswith(entry, "DA:")
-                line, count = parse.(Int, split(SubString(entry, 4), ','))
+                line, count = _coverage_visit(entry)
                 count > get(visits, line, 0) && push!(grown, line)
                 visits[line] = count
-            elseif entry == "end_of_record" && !isempty(grown) && !startswith(source, "test/")
+            elseif entry == "end_of_record" && !isempty(grown)
+                startswith(source, "test/") && continue
+                source == "tools/coverage_common.jl" && continue
                 println(io, "S\t", source, '\t', join(grown, ','))
             end
         end
     end
-    rm(snapshot)
     return nothing
 end

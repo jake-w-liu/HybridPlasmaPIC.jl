@@ -8,6 +8,7 @@
 module SeededFaults
 
 using HybridPlasmaPIC, Random, Serialization, Test
+include("coverage_common.jl")
 
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 const SWAPS = Dict(
@@ -131,7 +132,7 @@ end
 # Follow the include tree, because it decides the module of each definition.
 function collect_faults!(found, path, target, executed)
     tree = Meta.parseall(read(path, String); filename = path)
-    source = relpath(path, ROOT)
+    source = _coverage_source(path, ROOT)
     lines = get(executed, source, Set{Int}())
     function visit(ex, target, line)
         ex isa Expr || return nothing
@@ -179,9 +180,10 @@ function executed_lines(traces)
     executed, source = Dict{String,Set{Int}}(), ""
     for trace in traces, row in eachline(trace)
         if startswith(row, "SF:")
-            source = relpath(row[4:end], ROOT)
-        elseif startswith(row, "DA:") && !endswith(row, ",0")
-            line = parse(Int, first(split(row[4:end], ',')))
+            source = _coverage_source(row[4:end], ROOT)
+        elseif startswith(row, "DA:")
+            line, count = _coverage_visit(row)
+            iszero(count) && continue
             push!(get!(Set{Int}, executed, source), line)
         end
     end
@@ -191,7 +193,7 @@ end
 # Choose the faults of this process in the lines that the tests executed.
 function choose_faults(request, traces)
     seed, count = parse.(Int, request[1:2])
-    sources, executed, found = request[3:end], executed_lines(traces), Fault[]
+    sources, executed, found = _coverage_label.(request[3:end]), executed_lines(traces), Fault[]
     collect_faults!(found, joinpath(ROOT, "src", "HybridPlasmaPIC.jl"), HybridPlasmaPIC, executed)
     for file in filter(endswith("Ext.jl"), readdir(joinpath(ROOT, "ext")))
         extension = Base.get_extension(HybridPlasmaPIC, Symbol(first(splitext(file))))
@@ -233,10 +235,15 @@ set_alarm(seconds) = ccall(:alarm, Cuint, (Cuint,), seconds)
 
 # Try the faults one after another in this process.
 function main(run_file, files, request)
-    snapshot = tempname() * ".info"
-    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), snapshot)
-    chosen = choose_faults(request, [snapshot])
-    rm(snapshot)
+    chosen = _with_coverage_snapshot(snapshot -> choose_faults(request, [snapshot]))
+    if Sys.iswindows()
+        # Windows lacks POSIX alarm. Keep a timeout outside the process
+        # executing the changed definition, including a possible endless loop.
+        tests = joinpath(ROOT, "test", "runtests.jl")
+        julia = Base.julia_cmd()
+        launch = `$julia --project=$(Base.active_project()) --code-coverage=none $tests $files`
+        return run_isolated(launch, chosen)
+    end
     # A fault can still end Julia. This file holds the number of the last fault, so that the
     # program can be started again and continue with the next one.
     record = get(ENV, "HPIC_LAST_SEEDED_FAULT", tempname())
@@ -271,19 +278,40 @@ function main_on_ranks(launch, request)
     # The ranks have written the lines that they ran, each into a file of its own.
     pattern = unsafe_string(Base.JLOptions().output_code_coverage)
     traces = filter(endswith(".info"), readdir(dirname(pattern); join = true))
-    chosen = choose_faults(request, traces)
+    return run_isolated(launch, choose_faults(request, traces))
+end
+
+function run_isolated(launch, chosen)
     isempty(chosen) && return nothing
-    path = tempname()
-    launch = addenv(launch, "HPIC_SEEDED_DEFINITION" => path, "HPIC_TEST_TRACE" => nothing)
+    return mktempdir() do directory
+        path = joinpath(directory, "definition")
+        command = addenv(
+            launch,
+            "HPIC_SEEDED_DEFINITION" => path,
+            "HPIC_SEEDED_FAULTS" => nothing,
+            "HPIC_TEST_TRACE" => nothing,
+            "HPIC_TEST_QUEUE" => nothing,
+            "HPIC_TEST_SHARE" => "1/1",
+            "HPIC_TEST_PROCESSES" => "1",
+        )
+        try_definitions(command, path, chosen)
+    end
+end
+
+function try_definitions(launch, path, chosen)
     # Run the tests with another definition. Return whether they ended in time and passed.
     function try_definition(target, definition, seconds)
         Core.eval(target, definition) # An invalid definition ends the run here.
         serialize(path, (target, definition))
         output = pipeline(ignorestatus(launch); stdout = devnull, stderr = devnull)
         process = run(output; wait = false)
-        ended = timedwait(() -> process_exited(process), seconds; pollint = 0.5) === :ok
-        ended || kill(process)
-        return ended, success(process)
+        ended = try
+            timedwait(() -> process_exited(process), seconds; pollint = 0.5) === :ok
+        finally
+            process_running(process) && kill(process)
+            wait(process)
+        end
+        return ended, ended && success(process)
     end
     started = time()
     last(try_definition(chosen[1].target, chosen[1].definition, 3600)) ||
@@ -291,8 +319,11 @@ function main_on_ranks(launch, request)
     limit = 60 + 2 * (time() - started)
     for fault in chosen
         started = time()
-        ended, passed = try_definition(fault.target, changed_definition(fault), limit)
-        Core.eval(fault.target, fault.definition)
+        ended, passed = try
+            try_definition(fault.target, changed_definition(fault), limit)
+        finally
+            Core.eval(fault.target, fault.definition)
+        end
         report(passed ? "SURVIVED" : ended ? "noticed" : "noticed without an end", started, fault)
     end
     return nothing

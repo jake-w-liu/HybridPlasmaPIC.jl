@@ -6,6 +6,7 @@
 # lines.tsv, with the unexecuted line ranges of the other definitions. Julia counts no
 # visit to a call that it evaluates during compilation, so a short trait function can be
 # listed although tests depend on it. The device extensions need hardware and are left out.
+include("coverage_common.jl")
 const ROOT = realpath(joinpath(@__DIR__, ".."))
 const HOST_EXTENSIONS = r"^ext/(pencil_|HybridPlasmaPIC(IO|PencilFFTS)Ext)"
 
@@ -21,9 +22,9 @@ function read_traces(directory)
         lines = Dict{Int,Int}()
         for row in eachline(trace)
             if startswith(row, "SF:")
-                lines = get!(Dict{Int,Int}, visits, relpath(row[4:end], ROOT))
+                lines = get!(Dict{Int,Int}, visits, _coverage_source(row[4:end], ROOT))
             elseif startswith(row, "DA:")
-                line, count = parse.(Int, split(row[4:end], ',')[1:2])
+                line, count = _coverage_visit(row)
                 lines[line] = get(lines, line, 0) + count
             end
         end
@@ -80,7 +81,7 @@ function report(traces, output)
     partial = NamedTuple[]
     total = executed = 0
     for root in ("src", "ext"), (base, _, files) in walkdir(joinpath(ROOT, root)), file in files
-        path = relpath(joinpath(base, file), ROOT)
+        path = _coverage_source(joinpath(base, file), ROOT)
         endswith(file, ".jl") && (root == "src" || occursin(HOST_EXTENSIONS, path)) || continue
         lines = get(visits, path, Dict{Int,Int}())
         tree = Meta.parseall(read(joinpath(ROOT, path), String); filename = path)
@@ -117,5 +118,7 @@ function report(traces, output)
     return nothing
 end
 
-length(ARGS) == 2 || error("Usage: coverage_report.jl TRACES OUTPUT")
-report(ARGS[1], ARGS[2])
+if abspath(PROGRAM_FILE) == @__FILE__
+    length(ARGS) == 2 || error("Usage: coverage_report.jl TRACES OUTPUT")
+    report(ARGS[1], ARGS[2])
+end
