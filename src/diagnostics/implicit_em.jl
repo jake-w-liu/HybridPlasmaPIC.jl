@@ -53,11 +53,11 @@ function _implicit_em_set_constraint_scales!(st::ImplicitEMPICStepper, fields, s
     all(isfinite, w.divergence[1]) || throw(_ImplicitEMTrialError(:constraint_range))
     charges = _pic_collection_charges(st.g, zero(st.c), species)
     volume = prod(Q, st.g.dx)
-    w.charge_scale =
-        max(one(Rational{BigInt}), charges.scale / volume, maximum(x -> abs(Q(x)), w.divergence[1]))
+    charge_floor = max(one(Rational{BigInt}), charges.scale / volume)
+    w.charge_scale = max(charge_floor, maximum(x -> abs(Q(x)), w.divergence[1]))
     magnetic = maximum(a -> maximum(x -> abs(Q(x)), a), fields.B)
     w.divergence_scale = max(one(Rational{BigInt}), magnetic / minimum(Q, st.g.dx))
-    return nothing
+    return charge_floor
 end
 function _implicit_em_constraint_values(
     st::ImplicitEMPICStepper{D,T},

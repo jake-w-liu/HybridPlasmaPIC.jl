@@ -254,6 +254,15 @@ end
     edit(; changes...) = state -> merge(state, (; changes...))
     report(; changes...) =
         state -> merge(state, (; last_report = replaced(state.last_report; changes...)))
+    function rescaled(s, charge, magnetic)
+        q, b = s.last_report.constraint_scales
+        return report(; constraint_scales = (charge * q, magnetic * b))(s)
+    end
+    function inflated(s)
+        # Inflating the divisor by 1/eps would hide a unit current error.
+        s.fields.J[1][1] += 1
+        return rescaled(s, inv(H._exact_rational(eps())), 1)
+    end
     refused = [
         "missing required fields: time" => s -> Base.structdiff(s, (; time = 0)),
         "unsupported fields" => edit(; extra = 1),
@@ -272,6 +281,10 @@ end
         # The charge no longer balances the current or the electric field.
         "constraint_tolerance" => s -> (s.fields.J[1][1] += 1; s),
         "constraint_tolerance" => s -> (s.fields.E[1][1] += 1; s),
+        "opening charge scale differs" => inflated,
+        "opening charge scale differs" => s -> rescaled(s, 1 // 2, 1),
+        "opening magnetic scale differs" => s -> rescaled(s, 1, 2),
+        "opening magnetic scale differs" => s -> rescaled(s, 1, 1 // 2),
         "exact report scalar" => report(; delta_kinetic = big(1) // 0),
         "report scalar must be finite" => report(; tolerance = NaN),
         "residual/scale policy" => report(; velocity_residual = 1.0),
@@ -283,6 +296,11 @@ end
         "work ledger" => report(; energy_change = big(1) // 1),
     ]
     check_restart(plasma, (st, species) -> step!(st, species, STEP); refused)
+
+    # Above a unit field the opening magnetic scale is determined exactly.
+    strong() = plasma(; numbers = [0, 0, 0], magnetic = 2)
+    reduced = ["opening magnetic scale differs" => s -> rescaled(s, 1, 1 // 2)]
+    check_restart(strong, (st, species) -> step!(st, species, STEP); refused = reduced)
 
     # With no fields or particles only the initial and final residuals are evaluated.
     empty = (; numbers = [0, 0, 0], electric = 0, magnetic = 0, max_newton = 0)

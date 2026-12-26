@@ -37,16 +37,29 @@ function _implicit_em_checkpoint_physical!(
             ),
         )
     end
-    _implicit_em_set_constraint_scales!(st, fields, species)
+    charge_floor = _implicit_em_set_constraint_scales!(st, fields, species)
     _implicit_em_charge!(w.midpoint.rho_n, st, species)
     mismatch = _exact_max_difference(w.midpoint.rho_n, fields.rho_np1)
-    mismatch / w.charge_scale <= Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2]) ||
+    tolerance = Q(st.constraint_tolerances[1]) + Q(st.constraint_tolerances[2])
+    mismatch / w.charge_scale <= tolerance ||
         throw(ArgumentError("implicit EM checkpoint endpoint charge differs from its particles"))
     _implicit_em_constraint_values(st, fields, fields.rho_n, zero(T); continuity = false)
     if step > 0
-        # Last current/rho are interval data. Use the saved actual reference
-        # scales, not a reconstructed time or the destination's old values.
-        w.charge_scale, w.divergence_scale = report.constraint_scales
+        # The particle charge floor is unchanged over the interval. A higher
+        # scale S must equal max|div E_n|. The opening Gauss gate then gives
+        # S <= max|rho_n| + tolerance*S, even though E_n is no longer stored.
+        charge, magnetic = report.constraint_scales
+        charge >= charge_floor &&
+            (
+                charge == charge_floor ||
+                (1 - tolerance) * charge <= maximum(x -> abs(Q(x)), fields.rho_n)
+            ) || throw(ArgumentError("implicit EM checkpoint opening charge scale differs"))
+        # The solver stores max(1, max|B_n|), which determines the opening
+        # divergence scale exactly unless the field maximum was below one.
+        limit = max(one(magnetic), Q(report.scales[3]) / minimum(Q, st.g.dx))
+        1 <= magnetic <= limit && (report.scales[3] == 1 || magnetic == limit) ||
+            throw(ArgumentError("implicit EM checkpoint opening magnetic scale differs"))
+        w.charge_scale, w.divergence_scale = charge, magnetic
         _implicit_em_constraint_values(st, fields, fields.rho_n, h)
     end
     return nothing

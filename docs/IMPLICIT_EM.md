@@ -123,9 +123,14 @@ must be zero and the two charge snapshots equal. There is no RNG;
 a checksum; `archive_run` adds the archive checksum.
 
 Restore requires the same grid, precision, `q/m`, shape, solver and constraint
-policy, population count and order, and the mobility mask. Saved fields and state are copied
-verbatim, with no redeposition, projection or re-solve. Payloads from other
-explicit or hybrid steppers are rejected.
+policy, population count and order, and the mobility mask. It deposits charge
+in private storage to check the saved endpoint. For a completed step, it
+checks the saved charge scale against the total absolute particle charge per
+cell volume and the opening Gauss constraint. It also checks the magnetic
+divergence scale against the opening magnetic amplitude and grid spacing.
+These bounds use the available interval data because the opening fields
+are absent. Restore then checks continuity and copies the saved state
+verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
 ## Tests and limits
 
