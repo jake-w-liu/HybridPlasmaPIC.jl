@@ -22,7 +22,12 @@ function reference(nodes, dx)
     matrix, inside, outside = law(SPEEDS, 1)
     coefficients = inside * randn(Xoshiro(2), ComplexF64, 3nodes)
     start = outside * coefficients
-    finish = outside * (exp(DURATION * matrix) * coefficients)
+    # The SVD only satisfies the homogeneous boundary rows to roundoff.
+    # Supply exact zero Bx and Bz on both faces to all four evolutions.
+    for i in (1, nodes)
+        start[i] = start[2nodes+i] = 0
+    end
+    finish = outside * (exp(DURATION * matrix) * (inside * start))
     # Keep all components, including any residual perpendicular to the basis.
     weights = fill(dx, nodes)
     weights[[1, end]] ./= 2
