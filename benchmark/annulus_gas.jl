@@ -1,9 +1,10 @@
 # Full steps of the 17,280-ion gas of case 44 with rotating thermal walls.
 #
 #   julia --threads=auto --heap-target-increment=1G --gc-sweep-always-full --project=. \
-#       benchmark/annulus_gas.jl [baseline]
+#       benchmark/annulus_gas.jl [baseline | scaling]
 #
-# Both child processes use the caller's thread count. Use --threads=1 for a serial control.
+# Comparisons with a baseline use the caller's thread count. The scaling study
+# launches one, two and four workers on one host with the same checkout.
 # The first step includes compilation. The next two measure the same steps on both revisions.
 # Time the growing cumulative wall sum separately and check it against the gas energy change.
 # A third warm step is profiled separately. The optional baseline checkout needs the same
@@ -16,7 +17,7 @@ include(joinpath(CASE, "annulus.jl"))
 
 cost(t) = (; t.time, t.bytes, t.gctime, peak_rss = Sys.maxrss())
 
-function measure(file)
+function measure(file; serial = nothing)
     gas = _ANNULUS_GAS
     setup = @timed _annulus_gas_start(gas)
     st = setup.value
@@ -53,21 +54,38 @@ function measure(file)
         error("the gas state changed on restart")
     println((; diagnostics = cost(report), save = cost(saved), load = cost(loaded)))
     println("checkpoint bytes ", filesize(file))
+    serial === nothing && return nothing
+    if serial == file
+        # The reference continues uninterrupted past the saved boundary.
+        advance()
+        save_checkpoint(file * ".next", st)
+    else
+        # Compare the entire threaded trajectory's last step with the serial
+        # one, then restart the serial file with the new thread count.
+        isequal(state, deserialize(serial)) || error("threaded gas state differs from serial")
+        load_checkpoint!(fresh, serial)
+        step!(fresh, fresh.owners, gas.step)
+        isequal(HybridPlasmaPIC._checkpoint_state(fresh), deserialize(serial * ".next")) ||
+            error("gas continuation on $(Threads.nthreads()) threads differs from serial")
+        println("All saved values and the continued step agree on $(Threads.nthreads()) threads")
+    end
     return nothing
 end
 
-function compare(projects)
+function compare(projects; scaling = false)
     mktempdir() do directory
         files = String[]
-        for project in projects
+        for (project, threads) in projects
             revision = readchomp(`git -C $project rev-parse HEAD`)
             println((; revision, julia = VERSION, cpu = Sys.CPU_NAME))
             flush(stdout)
             file = joinpath(directory, string(length(files) + 1))
-            threads = Threads.nthreads()
             command = `$(Base.julia_cmd()) --startup-file=no --threads=$threads --project=$project`
             options = `--heap-target-increment=1G --gc-sweep-always-full`
-            run(`$command $options $(@__FILE__) --measure $file`)
+            args =
+                scaling ? ["--scale", file, joinpath(directory, "1"), string(threads)] :
+                ["--measure", file]
+            run(`$command $options $(@__FILE__) $args`)
             push!(files, file)
         end
         if length(files) == 2
@@ -78,10 +96,16 @@ function compare(projects)
     end
 end
 
-if length(ARGS) == 2 && first(ARGS) == "--measure"
+const ROOT = realpath(joinpath(@__DIR__, ".."))
+if ARGS == ["scaling"]
+    compare([(ROOT, n) for n in (1, 2, 4)]; scaling = true)
+elseif length(ARGS) == 4 && first(ARGS) == "--scale"
+    Threads.nthreads() == parse(Int, ARGS[4]) || error("unexpected worker count")
+    measure(ARGS[2]; serial = ARGS[3])
+elseif length(ARGS) == 2 && first(ARGS) == "--measure"
     measure(last(ARGS))
 elseif length(ARGS) <= 1
-    compare([realpath(joinpath(@__DIR__, "..")); realpath.(ARGS)])
+    compare([(project, Threads.nthreads()) for project in [ROOT; realpath.(ARGS)]])
 else
-    error("Usage: annulus_gas.jl [baseline]")
+    error("Usage: annulus_gas.jl [baseline | scaling]")
 end
