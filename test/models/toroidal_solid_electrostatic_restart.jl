@@ -37,6 +37,38 @@ none(rows) = rows[1:0]
     @test schema(BOX) == 8:14
 end
 
+@testset "Float32 mixed walls retain the original thermal slot after compaction" begin
+    mesh = ToroidalSolidGrid(
+        [(3, 0), (2, -1), (4, -1), (4, 1), (2, 1)],
+        [(1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 2)];
+        R0 = 3,
+        T = Float32,
+    )
+    function fresh()
+        p = ParticleSet{3,Float32}(2; q = 0)
+        p.x[1] .= 0
+        p.x[2] .= (-0.5, 0.5)
+        p.x[3] .= 0
+        p.v[3] .= (-1, 1)
+        p.tag .= (17, 29)
+        return init!(
+            ToroidalSolidElectrostaticPIC(
+                mesh,
+                [p];
+                particle_boundary = :absorbing,
+                absorbing_facets = (true, true, false, true),
+                HOT...,
+            ),
+        )
+    end
+    advance!(st) = step!(st, 0.5f0)
+    st = advance!(fresh())
+    @test only(st.owners).id == [2]
+    @test only(st.owners).tag == [29]
+    @test only(toroidal_solid_diagnostics(st).thermal_wall.contacts).address.slot == 2
+    check_restart(fresh, advance!)
+end
+
 @testset "A restart repeats free flights" begin
     fresh() = torus(:reject, disk((2, 8)))
     check_restart(fresh, st -> step!(st, 1 / 16))

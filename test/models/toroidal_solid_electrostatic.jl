@@ -119,6 +119,25 @@ end
     @test up(1 / 2) === nothing
 end
 
+@testset "An inner-wall tangency and a short excursion between admissible ends" begin
+    # R² = (5/2 - 3t)² + (4t)² = 4 + 25(t - 3/10)². Lowering the second
+    # speed by one ulp cuts through R = 2, although R(1/2) is still above 2.
+    flight(speed, policy) = started(
+        BOX,
+        [markers([(-0.5, 0.25)], [(-3, speed, 0)]; q = 0)];
+        particle_boundary = policy,
+    )
+    for policy in (:reject, :specular)
+        st = step!(flight(4.0, policy), 1 / 2)
+        @test only(only(st.owners).x[1]) ≈ sqrt(5) - 3
+        if policy === :specular
+            @test report(st).wall_contacts == 0
+        end
+    end
+    st = flight(prevfloat(4.0), :reject)
+    check_rejected(() -> step!(st, 1 / 2), "exits the grounded polygon", st)
+end
+
 @testset "A contact at the end of a step stays on the wall" begin
     # A neutral particle reaches the top wall Z = 1 at t = 1/2 with R = hypot(3, 3/8).
     R = hypot(3, 3 / 8)
@@ -182,6 +201,25 @@ end
     @test_throws "requires the original marker inventory" init!(st)
 end
 
+@testset "Signed and zero-weight markers collected on the same facet" begin
+    up = (0, 0, 1)
+    ions = markers([(0.25, 0.5), (0.0, 0.5)], [up, up]; weight = [2, 0])
+    electrons = markers([(-0.25, 0.5)], [up]; q = -1, weight = 2)
+    st = started(BOX, [ions, electrons]; particle_boundary = :absorbing)
+    # The two charged markers have the same interior hat value, so the grounded
+    # potential vanishes. Their wall deposits cancel in total but leave a dipole.
+    @test all(iszero, st.potential)
+    d = report(step!(st, 1 / 2))
+    top = d.absorption.cumulative[4]
+    @test top.count == length(d.last_report.absorbed) == 3
+    @test (top.charge, top.absolute_charge, top.mass, top.kinetic) == (0, 4, 4, 2)
+    @test top.surface_charge == (1 // 2, -1 // 2)
+    @test d.absorption.surface_charge == [0, 0, 0, 1 // 2, -1 // 2]
+    @test all(p -> isempty(p.weight), st.owners)
+    @test all(iszero, d.last_report.weak_charge_transport)
+    @test report(step!(st, 1 / 2)).absorption.cumulative == d.absorption.cumulative
+end
+
 @testset "A hot facet emits a flux-weighted Maxwellian" begin
     temperature, m, n = 1 / 64, 2, 256
     places = [(-0.5 + i / n, 0.5) for i = 1:n]
@@ -203,6 +241,41 @@ end
     heat = sum(row -> sum(row.heat_components), d.thermal_wall.cumulative)
     @test Float64(d.initial_energy - d.kinetic_energy) ≈ heat rtol = 8eps()
     @test sum(row -> row.represented_heat, d.thermal_wall.cumulative) ≈ heat rtol = 8eps()
+end
+
+@testset "The same diffuse release can reach a collector in one step" begin
+    function fresh(velocity = (0, 0, 1); budget = 2)
+        p = markers([(0.0, 0.5)], [velocity]; q = 0)
+        return started(
+            BOX,
+            [p];
+            particle_boundary = :absorbing,
+            absorbing_facets = (true, true, true, false, true),
+            wall_temperature = 1 / 8,
+            wall_seed = 3,
+            max_wall_contacts = budget,
+        )
+    end
+    release(st) = only(report(step!(st, 1 / 2)).thermal_wall.contacts)
+    # Both velocities reach the top at the same time. The seed and address fix the draw.
+    normal, oblique = release(fresh()), release(fresh((0.25, 0.5, 1.0)))
+    @test normal.address == oblique.address
+    @test normal.incoming_ell != oblique.incoming_ell
+    speed, _, toroidal = normal.address.sample
+    # Vertical motion alone would reach the opposite wall after 2/speed. A side
+    # collector may intercept the particle first. Both outcomes need two contacts.
+    duration = 1 / 2 + 3 / speed
+    limited = fresh(; budget = 1)
+    check_rejected(() -> step!(limited, duration), "contact budget exhausted", limited)
+    @test release(limited) == normal
+    d = report(step!(fresh(), duration))
+    hit = only(d.last_report.absorbed)
+    @test only(d.thermal_wall.contacts) == normal
+    @test hit.ordinal == d.wall_contacts == 2
+    @test hit.elapsed > normal.address.elapsed
+    @test hit.ell == normal.outgoing_ell == 3Q(toroidal)
+    @test d.absorption.axial_angular_impulse == hit.ell
+    @test iszero(d.axial_angular_impulse)
 end
 
 @testset "Collecting and emitting facets act side by side" begin

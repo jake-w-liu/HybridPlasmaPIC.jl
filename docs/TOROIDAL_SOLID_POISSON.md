@@ -62,8 +62,9 @@ solves again from the particles.
 The initializer rejects unresolved thermal offsets, nonpositive stored
 weights, exponents outside ±2048 and stalled or unconverged solves.
 The equilibrium assumes stationary elastic walls. The quadrature, finite
-mesh and time step introduce errors in a dynamic run. Moment convergence
-and long-time force balance await qualification.
+mesh and time step introduce errors in a dynamic run. The
+[CPU study](#independent-cpu-checks) checks the initial moments and weak
+force balance. Long-time force balance still needs qualification.
 
 ## Import a meridian mesh
 
@@ -514,15 +515,18 @@ Poisson convergence also in Float32.
   the Maxwell–Boltzmann law of each rotating population.
 - [`test/models/toroidal_solid_electrostatic.jl`](../test/models/toroidal_solid_electrostatic.jl):
   elastic and passive contacts against high-precision Cartesian flights,
-  contacts at the end of a step, rejected corners, collected charge and
-  momentum, thermal emission, the electric force and the energy order.
+  inner-wall grazing and an excursion between admissible endpoints,
+  contacts at the end of a step, rejected corners, opposite charges and
+  zero-weight capture, thermal emission at two incident angles, capture
+  after re-emission, the electric force and the energy order.
 - [`test/models/toroidal_solid_electrostatic_restart.jl`](../test/models/toroidal_solid_electrostatic_restart.jl):
-  raw and archive restarts and damaged files for every law of the wall.
+  raw and archive restarts and damaged files for every law of the wall,
+  plus a Float32 mixed-wall restart after one marker is collected.
 
-Still due are inner-wall grazing, incident-angle independence of the thermal
-flux, mixed-sign and zero-weight collection, re-emission followed by capture,
-Float32 restarts and refinement on unstructured imported meshes. Secondary emission and evolving surface
-temperature remain open.
+The incident-angle check compares identical draw addresses at one facet.
+Statistical tests across angles, Float32 restarts for the other wall laws
+and refinement on unstructured imported meshes remain due. Secondary
+emission and evolving surface temperature remain open.
 
 ## Axisymmetric Hall induction
 
@@ -710,9 +714,11 @@ Pφ = m R vφ + q ψ
 vφ = (Pφ − q ψ)/(m R).
 ```
 
-The model rounds `Pφ` once to 128 bits at initialization and then keeps it
-unchanged. It reconstructs `vφ` at each stage in 128 bits, and
-measures kinetic energy in the authoritative cylindrical phase after
+The model rounds `Pφ` once at initialization and then keeps it
+unchanged. It reconstructs `vφ` at each stage. Both operations target
+128 significant binary digits. The rounding rule uses the numerator
+and denominator bit lengths separately and can retain one extra bit.
+The model measures kinetic energy in the cylindrical phase after
 initial Cartesian projection. The snapshot gives detached Cartesian
 velocity views and the carried canonical momenta. These velocity views
 are rounded at materialization.
@@ -727,8 +733,12 @@ can jump.
 
 Raw checkpoints and checksummed archives use
 `:toroidal_solid_hybrid_pic` schema 1. Restore binds the geometry,
-boundary, mass-solve policy and particle inventory. It replays the
-latest coupled RK4 advance from the saved opening cochains and
+boundary, mass-solve policy and particle inventory. It rejects carried
+momenta outside the binary precision bound, even when the extra digits
+would disappear from the reconstructed velocity. Every operation checks
+the owned masses, charges, weights, IDs and tags against the fixed
+inventory. Restore replays the latest coupled RK4 advance from the
+saved opening cochains and
 canonical particle phase, then checks closing particles, charge,
 fields and signed work before publishing. The
 [hybrid tests](../test/models/toroidal_solid_hybrid_pic.jl) check the weak laws of
@@ -737,3 +747,50 @@ species in every triangle. They also check the energy order, the charge, flux
 and canonical momentum of ions that cross triangles, rejected steps and the
 restart. A cold compressional wave with Hall drift is compared with a
 continuous linear solution on two meshes.
+
+## Independent CPU checks
+
+Run [the solid torus study](../benchmark/solid_torus_science.jl) with
+`julia --threads=1 --project=. benchmark/solid_torus_science.jl`. In the
+Benchmarks workflow set `scripts` to `["solid_torus_science.jl"]`. Inspect
+the script step and its results artifact. A failed job can leave the
+overall workflow green.
+
+The following tests target P20, M037 and support row F37. The comparison
+starts from revision `a518a88ca823`. These are predeclared checks for
+serial Float64 runs. They have no sampling uncertainty.
+
+* On an imported rectangular fan, the grounded potential has one free
+  value. An independent scalar root solve checks a charged rotating
+  equilibrium to relative error below `1e-9`. A separate single-marker
+  experiment reduces the self-consistent vertical force to a harmonic
+  oscillator. Check the field and the orbit with 4, 8 and 16 steps.
+  The largest error must stay below `dt²/16` and the two successive
+  orders must lie between 1.9 and 2.1.
+* Two counter-rotating species have equal exponential densities and
+  cancel pointwise. On imported squares with 2, 4 and 8 cells per side,
+  compare number and angular momentum with continuous integrals. Test radial
+  force balance in weak form. Centroid quadrature integrates constants
+  and linear functions exactly. Require order above 1.5 on each doubling
+  and final relative moment errors below 2%. Normalize the force residual
+  by the integrated pressure and require less than 4%.
+* For the smooth toroidal Hall perturbation above, measure vertical
+  transport on meshes `(2,8)`, `(4,16)` and `(6,24)`.
+  The initial slope of the vertical moment of toroidal flux
+  is negative. Require decreasing error, order above one over the full
+  range and final relative error below 10%. This screen uses the
+  integrated rates in the table above. It does not test local convergence.
+* On the imported fan, compare the evolving fluxes and the live ion
+  orbit with a dense Cartesian reference using the same spatial weak
+  equations. The initial Cartesian acceleration extrapolated from two
+  short flights must agree to absolute error below `5e-8`. Require
+  nonzero field and particle changes, errors below
+  `5e-6` at 16 steps and orders between 3.25 and 4.75 on both doublings
+  from 4 steps. Compare the reference at 256 and 512 steps. Their
+  disagreement must stay below 1% of the smallest measured error.
+
+The script reports elapsed time, allocation and process peak memory
+for these small cases. It targets one hosted CPU job within the
+workflow's 14 GiB and 180 minute limits. These measurements include
+compilation where applicable. Paired production resource measurements,
+long-time force balance, distributed and device execution remain separate.

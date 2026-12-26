@@ -208,6 +208,36 @@ end
     @test isempty(differences(saved_state(init!(step!(plasma(), 0))), saved_state(st)))
 end
 
+@testset "Replay checks the carried momentum before rounding the velocity" begin
+    ion = markers([(0.0, 0.5)], [(0, 1, 0)])
+    st = ToroidalSolidHybridPIC(BOX, ion; background_charge_density = 1)
+    saved = H._tsl_checkpoint_snapshot(st)
+    @test only(only(saved.canonical)) == 3
+    for delta in (1 // big(2)^256, 1 // big(3)^160)
+        damaged = put(x -> x + delta, :canonical, 1, 1)(saved)
+        @test H._tsh_short(only(only(damaged.canonical)) / 3) == 1
+        @test_throws "canonical momentum differs" H._tsl_restore!(st, damaged)
+    end
+    @test H._tsl_checkpoint_snapshot(st) == saved
+    # The binary rounding rule sometimes keeps one extra digit.
+    @test H._tsl_checkpoint_momentum(H._tsh_short(Q(7 // 6)))
+end
+
+@testset "The fixed ion inventory agrees with the checkpoint" begin
+    st = plasma()
+    saved = H._tsl_checkpoint_snapshot(st)
+    p = only(st.ions)
+    for column in (p.id, p.tag, p.weight)
+        value = column[1]
+        column[1] += 1
+        @test_throws "ion inventory changed" snapshot(st)
+        @test_throws "ion inventory changed" step!(st, 1 / 32)
+        @test_throws "ion inventory changed" H._tsl_restore!(st, saved)
+        column[1] = value
+        @test H._tsl_checkpoint_snapshot(st) == saved
+    end
+end
+
 @testset "Refused steps and inputs" begin
     st = step!(plasma(), 1 / 32)
     check_rejected(() -> step!(st, -1), "timestep must be nonnegative", st)

@@ -398,6 +398,14 @@ function _tsl_operation(f, st::ToroidalSolidHybridPIC{T}) where {T}
         _mixed_mode(T)
         isequal(_tse_geometry_record(st.mesh), st.configuration.geometry) ||
             throw(ArgumentError("solid hybrid mesh geometry changed after assembly"))
+        # Snapshots read the live ion columns, while checkpoints carry the fixed inventory.
+        inventory = st.configuration.populations
+        length(st.ions) == length(inventory) ||
+            throw(ArgumentError("solid hybrid ion population count changed"))
+        for (p, seed) in zip(st.ions, inventory)
+            isequal((; p.weight, p.id, p.tag, p.q, p.m), seed) ||
+                throw(ArgumentError("solid hybrid ion inventory changed after assembly"))
+        end
         return f()
     finally
         Threads.atomic_xchg!(st._busy, false)

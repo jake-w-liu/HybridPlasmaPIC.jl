@@ -104,6 +104,16 @@ function _tsl_read_motion(st::ToroidalSolidHybridPIC{T}, raw, arrays) where {T}
     return result
 end
 
+# Replay rounds v_phi, so it cannot detect extra digits in the carried momentum.
+# _round_significant uses the bit lengths of the numerator and denominator separately.
+# The quotient can retain one extra bit. Trailing powers of two only change the scale.
+function _tsl_checkpoint_momentum(x)
+    isfinite(x) && ispow2(denominator(x)) || return false
+    iszero(x) && return true
+    n = abs(numerator(x))
+    return ndigits(n; base = 2) - trailing_zeros(n) <= _TSH_BITS + 1
+end
+
 function _tsl_checkpoint_replay(saved, st::ToroidalSolidHybridPIC{T}) where {T}
     _validate_checkpoint_container(saved, _TSL_CHECKPOINT_KEYS)
     keys(saved) == _TSL_CHECKPOINT_KEYS &&
@@ -133,7 +143,7 @@ function _tsl_checkpoint_replay(saved, st::ToroidalSolidHybridPIC{T}) where {T}
     saved.canonical isa Vector{Vector{_CompositeQ}} && length(saved.canonical) == length(st.ions) ||
         throw(ArgumentError("solid hybrid checkpoint canonical inventory differs"))
     for (p, momentum) in zip(st.ions, saved.canonical)
-        length(momentum) == length(p.weight) && all(isfinite, momentum) ||
+        length(momentum) == length(p.weight) && all(_tsl_checkpoint_momentum, momentum) ||
             throw(ArgumentError("solid hybrid checkpoint canonical momentum differs"))
     end
     arrays = Any[

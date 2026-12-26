@@ -4,7 +4,8 @@ const _TSHRows = Vector{Vector{Tuple{Int,_CompositeQ}}}
 # Each geometric factor and each quotient is rounded once to a binary number of 128 bits. The
 # sums over the mesh and the ions then stay exact without a common divisor of all the radii.
 # Their balances hold for any factors, as long as every term uses the same ones.
-_tsh_short(x::_CompositeQ) = _round_significant(x, 128)
+const _TSH_BITS = 128
+_tsh_short(x::_CompositeQ) = _round_significant(x, _TSH_BITS)
 
 struct _TSHPoint
     chart::_SolidMeridianPoint
