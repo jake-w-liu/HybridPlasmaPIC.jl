@@ -735,6 +735,25 @@ no exterior entropy term. The total `energy_residual` of the model includes
 the ideal net outward face heat along with Poynting work and electron
 enthalpy. Only accepted fine stages enter the ledgers.
 
+## Interior cold front
+
+[`benchmark/open_cold_front.jl`](../benchmark/open_cold_front.jl) starts a
+unit-temperature gas against a cold half of an insulated interval. The
+second geometry reflects the same step into a periodic transverse axis.
+The two cases exercise the planar and multidimensional donor policies.
+Each takes a full Hall step of duration 1/64. During the field stages
+the opening density is one, velocity is zero and the magnetic field
+vanishes. With γ = 2 and unit conductivity the reference solves the heat
+equation by a cosine series with insulating ends.
+
+The [run at `9e038dce`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51898328489/job/160455631727)
+gave first-mode orders 2.007 and 2.002 in both geometries. With 8, 16
+and 32 cells per unit length the largest absolute temperature errors
+were 0.00660, 0.00176 and 0.000449. Each run transferred positive heat
+to cold receivers, kept the temperature between zero and one, and
+reproduced the signed energy change from the rounded pressures. The
+largest absolute energy change was below 1.54 × 10⁻¹⁶.
+
 ## Finite-bath reference
 
 Run `julia --project=. benchmark/open_donor_reference.jl` for a single

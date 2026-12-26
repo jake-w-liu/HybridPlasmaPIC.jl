@@ -15,6 +15,13 @@ at `0fed01c6` passed 8 of 12 checks in 19,161 s. The fine grid had 20 proton and
 per cell, compared with 64 and 16 on the original cells. Both used a step of 0.01 with adaptive
 field substeps and zero resistivity.
 
+The [repeat at `c0d6efd8`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875418596/job/160389299809)
+passed the same eight checks. The four missed limits were the published peak,
+field profile and proton profile, and the change in field profile on refinement.
+In that run the summary labels the mesh comparison as published. The
+`mesh_*` metrics compare against the base run. Only the `published_mesh_*`
+metrics compare against the dataset.
+
 | Relative difference on the fine mesh | From published data | From the base mesh | Limit |
 | --- | ---: | ---: | ---: |
 | Speed | 1.68% | 1.06% | 5% |

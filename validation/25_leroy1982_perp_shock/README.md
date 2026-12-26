@@ -46,6 +46,8 @@ equations.
 
 [All runs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51302417116) used this
 package at `0349cc32`, and [all 24 checks pass](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51311197109) at `90016c0d`. The standard errors of the seeds are below 0.006.
+The [repeat at `fa5f623a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51893414926/job/160452568590)
+also passed all 24 checks. The two differences below remain outside these limits.
 
 | Run | Overshoot | Potential | α |
 | --- | --- | --- | --- |

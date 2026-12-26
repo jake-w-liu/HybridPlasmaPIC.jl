@@ -62,9 +62,14 @@ The [earlier 30 checks passed](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/
 with 800 and 1600 cells and the time step 0.005. That deck read the inlet density at index
 one of a one-element C++ array. The corrected deck uses the [pinned injector's species
 index conversion](https://github.com/lanl/vpic-kokkos/blob/08f2a23c62679efd1bc9e11d000dd1c0afbc8c29/examples/shock/injection.cxx#L221-L230)
-and checks the inlet density against the initial state. The effect on these historical
-values and the results of the extended checks require a fresh external run. On the earlier fine
-grid the two codes differ as follows.
+and checks the inlet density against the initial state.
+
+The [repeat at `947380f4`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51886703439/job/160423383178)
+rebuilt the external solver with the corrected deck. All 90 checks passed,
+including the mean and temporal RMS profiles on the two meshes. The fine-grid
+differences in speed, compression and overshoot were 0.100%, 0.017% and 0.033%.
+For electron pressure the difference was 1.534% for the mean and 1.874%
+for the temporal RMS. The tables below describe the earlier run.
 
 | Quantity | Difference |
 | --- | ---: |
