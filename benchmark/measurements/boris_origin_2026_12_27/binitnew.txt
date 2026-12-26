@@ -1,0 +1,5 @@
+(julia = v"1.13.5", threads = 2)
+(T = Float32, prior = false, lattice = false, t = 0.0011163, bytes = 5.243791e6)
+(T = Float32, prior = false, lattice = true, t = 0.0013578, bytes = 5.243775e6)
+(T = Float64, prior = false, lattice = false, t = 0.0020069, bytes = 8.913647e6)
+(T = Float64, prior = false, lattice = true, t = 0.0022505, bytes = 8.913647e6)

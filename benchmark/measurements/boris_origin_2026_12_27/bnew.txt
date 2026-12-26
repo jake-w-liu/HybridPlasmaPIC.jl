@@ -1,0 +1,8 @@
+(julia = v"1.13.5", threads = 2)
+(T = Float32, n = 100, repeats = 50000, zeros_seen = 50000, refused = 0, attempts = 0, reproduced = 0)
+(T = Float32, n = 1, repeats = 50000, zeros_seen = 50000, refused = 0, attempts = 0, reproduced = 0)
+(T = Float32, n = 131072, median_time = 0.0013766, median_bytes = 5.244575e6)
+(T = Float64, n = 100, repeats = 50000, zeros_seen = 50000, refused = 0, attempts = 0, reproduced = 0)
+(T = Float64, n = 1, repeats = 50000, zeros_seen = 50000, refused = 0, attempts = 0, reproduced = 0)
+(T = Float64, n = 131072, median_time = 0.0022204, median_bytes = 8.914431e6)
+(assigned = true,)

@@ -54,8 +54,12 @@ had ten successful jobs and a JET failure on the captured cyclotron
 index. The Raycon correction at `fba120bc` then
 [passed all eleven jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51983056622). An earlier hosted
 [Boris allocation test](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51980469260/job/160716153380)
-reported 5,080 bytes versus zero. It passed unchanged at `f258814c` and
-locally. That isolated result has no established cause.
+reported 5,080 bytes versus zero. It passed unchanged at `f258814c`, then
+[failed again at `4ac99c12`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51999467269/job/160776508505).
+The [allocator replay](../benchmark/measurements/boris_origin_2026_12_27/README.md)
+reproduced the failure mechanism on fresh particles. The count constructor
+now initializes positions at the origin. Neither hosted run recorded its
+position arrays, so the exact inputs of those failures remain unknown.
 
 The next complete physical suites ran on `39ba7cfb` outside MPI. Both
 [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/39ba7cfb-6.4.1.txt)

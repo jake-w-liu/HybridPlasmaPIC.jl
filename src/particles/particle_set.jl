@@ -11,6 +11,9 @@
 Structure-of-arrays storage for `N` particles of one species in `D` spatial
 dimensions. Fields: `x` (D position vectors), `v` (3 velocity vectors),
 `weight`, `id`, `tag`, and species charge `q` / mass `m`.
+The count constructor starts every particle at rest at the origin with
+unit weight, consecutive IDs from one and tag zero. The array constructor
+uses the supplied values.
 """
 mutable struct ParticleSet{
     D,
@@ -54,7 +57,7 @@ end
 function ParticleSet{D,T}(N::Integer; q = one(T), m = one(T)) where {D,T}
     _check_spatial_dimension(D)
     Np = _particle_length(N)
-    x = ntuple(_ -> Vector{T}(undef, Np), Val(D))
+    x = ntuple(_ -> zeros(T, Np), Val(D))
     v = ntuple(_ -> zeros(T, Np), Val(3))
     return ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}(
         x,

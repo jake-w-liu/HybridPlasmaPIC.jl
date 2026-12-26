@@ -16,8 +16,20 @@ replaced(ps, k, a) = assemble(ps, Base.setindex(components(ps), a, k))
         @test (nparticles(ps), eltype(ps), length(ps.x)) == (2, T, D)
         @test ps.q === -one(T) && ps.m === T(3)
         @test all(a -> a isa Vector{T} && length(a) == 2, (ps.x..., ps.v..., ps.weight))
+        @test all(a -> all(x -> x === zero(T), a), ps.x)
         @test ps.v == (zeros(2), zeros(2), zeros(2)) && ps.weight == ones(2)
         @test ps.id == UInt64[1, 2] && ps.tag == UInt32[0, 0]
+    end
+    for T in (Float32, Float64, BigFloat)
+        # A pusher may run before a loader. This also checks reference
+        # elements, for which uninitialized storage is always unassigned.
+        fresh = ParticleSet{3,T}(100)
+        @test all(a -> all(i -> isassigned(a, i), eachindex(a)), fresh.x)
+        fresh.v[1] .= T(0.25)
+        zero_field = ntuple(_ -> zero(T), 3)
+        push_uniform!(fresh, zero_field, zero_field, T(0.5))
+        @test fresh.x[1] == fill(T(0.125), 100)
+        @test all(iszero, fresh.x[2]) && all(iszero, fresh.x[3])
     end
     ps = ParticleSet{1,Float64}(0)
     @test (nparticles(ps), ps.q, ps.m) == (0, 1, 1)

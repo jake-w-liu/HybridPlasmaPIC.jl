@@ -1,0 +1,49 @@
+[testset] depth=2 seconds=1.2 compile=1.2 name=Each particle of a population takes the step that it takes alone
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid input is refused before any particle moves
+[testset] depth=1 seconds=8.0 compile=7.5 name=particles/boris.jl
+[testset] depth=1 seconds=4.0 compile=3.5 name=particles/boris_accuracy.jl
+[testset] depth=2 seconds=2.3 compile=2.2 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.0 compile=1.0 name=Relaxation keeps the momentum and the energy, Float64
+[testset] depth=2 seconds=1.3 compile=1.3 name=An electron pays for each new pair, Float32
+[testset] depth=2 seconds=2.8 compile=2.8 name=Refused collisions change nothing
+[testset] depth=2 seconds=2.1 compile=2.1 name=Refused ionization changes nothing
+[testset] depth=1 seconds=14.4 compile=14.1 name=particles/collisions.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=Philox refines the heavy marker's zero draw
+[testset] depth=2 seconds=2.0 compile=2.0 name=Every pair of a cell turns by the physical law, Float32
+[testset] depth=2 seconds=1.8 compile=1.8 name=Every pair of a cell turns by the physical law, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Factors far outside the range leave a moderate angle, Float64
+[testset] depth=2 seconds=1.1 compile=1.1 name=Long collisions reach one Maxwellian temperature
+[testset] depth=2 seconds=5.4 compile=5.4 name=Refused collisions change nothing
+[testset] depth=1 seconds=14.5 compile=14.1 name=particles/coulomb_local.jl
+[testset] depth=2 seconds=2.5 compile=2.4 name=Every pair turns by the published law, Float32
+[testset] depth=2 seconds=2.2 compile=2.1 name=Every pair turns by the published law, Float64
+[testset] depth=2 seconds=1.2 compile=1.2 name=Numbers far apart keep the angle, Float32
+[testset] depth=2 seconds=1.1 compile=0.8 name=The mean angle is that of diffusion on a sphere
+[testset] depth=2 seconds=1.9 compile=1.9 name=The mean weight keeps the share of many light particles
+[testset] depth=2 seconds=6.2 compile=6.2 name=Refused collisions change nothing
+[testset] depth=1 seconds=20.1 compile=19.4 name=particles/coulomb_scattering.jl
+[testset] depth=1 seconds=1.2 compile=1.1 name=particles/counter_rng.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Bounds decide as the exact rules do, Float32
+[testset] depth=1 seconds=3.5 compile=3.4 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=1.0 compile=0.8 name=A Float16 Euler half step is the plain one if that is accurate
+[testset] depth=2 seconds=1.2 compile=1.2 name=A full Lorentz step rounds the exact velocity once
+[testset] depth=1 seconds=5.9 compile=5.1 name=particles/kinematics_range.jl
+[testset] depth=2 seconds=1.4 compile=1.4 name=A uniform load fills the half-open box evenly
+[testset] depth=2 seconds=1.1 compile=1.1 name=A Maxwellian has the requested drift and spread along each axis
+[testset] depth=1 seconds=4.5 compile=4.4 name=particles/loading.jl
+[testset] depth=2 seconds=1.1 compile=1.1 name=Joining two populations keeps every particle and its data
+[testset] depth=2 seconds=1.1 compile=1.1 name=Migration puts each particle on the rank that owns its position
+[testset] depth=2 seconds=1.7 compile=1.7 name=Migration reads views and rejects invalid populations without changes
+[testset] depth=1 seconds=4.0 compile=4.0 name=particles/migration.jl
+[testset] depth=2 seconds=2.1 compile=2.1 name=Growth needs independent, resizable and consistent components
+[testset] depth=1 seconds=3.8 compile=3.7 name=particles/particle_set.jl
+[testset] depth=1 seconds=0.8 compile=0.8 name=particles/provenance.jl
+[testset] depth=1 seconds=2.3 compile=2.2 name=particles/radiation_reaction.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=A Float32 relativistic kick is accurate at every speed
+[testset] depth=2 seconds=1.1 compile=1.0 name=A Float32 relativistic half step back is accurate at every speed
+[testset] depth=2 seconds=1.0 compile=0.9 name=A Float64 relativistic half step back is accurate at every speed
+[testset] depth=1 seconds=5.8 compile=5.4 name=particles/relativistic_boris_accuracy.jl
+[testset] depth=1 seconds=2.6 compile=2.5 name=particles/sorting.jl
+[testset] depth=0 seconds=95.9 compile=91.5 name=HybridPlasmaPIC
+Test Summary:   |  Pass  Total     Time
+HybridPlasmaPIC | 27565  27565  1m35.9s
