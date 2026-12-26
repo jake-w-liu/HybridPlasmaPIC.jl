@@ -50,6 +50,15 @@ All six growth checks and all 24 independent decay checks passed. The
 nonlinear histories reported below used the earlier analytic derivative.
 Their nine full runs still need to be repeated with the discrete curl.
 
+## Independent nonlinear control
+
+A [separate Python and NumPy RK4 integration](independent_nonlinear/METHODS.md)
+checks the coupled particle motion, magnetic field and X/O flux on a
+16 × 32 grid at time 1.6. All 34 comparisons passed. The final temporal
+orders for positions, velocities and fields were 1.9994–2.0031. The two
+seeds gave opposite signs of the change in flux. The absolute errors
+against the independent integrator were 7.68 × 10⁻⁷ and 1.27 × 10⁻⁷.
+
 ## Independent decay controls
 
 [`force_free.jl`](force_free.jl) tests the same coupled stepper on a field with a known
