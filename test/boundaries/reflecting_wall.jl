@@ -24,3 +24,27 @@ using HybridPlasmaPIC, Test, Main.TestSupport
     )
     @test (ps.x[1], ps.v[1]) == ([1.5], [1])
 end
+
+@testset "A mirror image fits even when twice the wall does not" for T in (Float32, Float64)
+    ps = ParticleSet{1,T}(2)
+    M = floatmax(T)
+    wall = T(0.75) * M
+    reflected = T(2 * Rational{BigInt}(wall) - Rational{BigInt}(M))
+    for sign in (one(T), -one(T))
+        ps.x[1] .= (sign * M, 0)
+        fill!(ps.v[1], one(T))
+        lo, hi = sign > 0 ? (-M / 4, wall) : (-wall, M / 4)
+        apply_reflecting!(ps, (lo,), (hi,))
+        @test ps.x[1] == [sign * reflected, 0]
+        @test ps.v[1] == [-1, 1]
+        @test allocations(apply_reflecting!, ps, (lo,), (hi,)) == 0
+    end
+    ps.x[1] .= (-1, -2)
+    resize!(ps.v[1], 1)
+    before = contents(ps)
+    @test_throws "one-based axes" apply_reflecting!(ps, (0,), (3,))
+    @test isempty(differences(before, contents(ps)))
+    ps.v = (ps.x[1], ps.v[2], ps.v[3])
+    @test_throws "must not alias" apply_reflecting!(ps, (0,), (3,))
+    @test ps.x[1] == [-1, -2]
+end

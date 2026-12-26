@@ -8,6 +8,33 @@
     return wrapped >= hi ? lo : wrapped
 end
 
+# For a shifted box the width or the displacement can overflow, or lose
+# low bits that determine the remainder after many turns. Keep this fallback
+# separate from the zero-origin scalar map also used inside device kernels.
+@noinline function _exact_periodic_image(x::T, lo, hi) where {T}
+    l, h = _exact_rational(lo), _exact_rational(hi)
+    image = _periodic_coordinate(_exact_rational(x), l, h, h - l)
+    rounded = _from_exact(T, image)
+    return rounded >= hi ? lo : rounded
+end
+
+@inline function _periodic_image(x::T, lo, hi, width) where {T}
+    lo <= x < hi && return x
+    x == hi && return lo
+    if T <: _IEEEFloat && !iszero(lo)
+        if !isfinite(width) || !iszero(last(_eft_two_sum(hi, -lo)))
+            return _exact_periodic_image(x, lo, hi)
+        end
+        # A single crossing only requires one correctly rounded translation.
+        image = x < lo ? x + width : x - width
+        lo <= image < hi && return image
+        x < lo && image == hi && return lo
+        shift, tail = _eft_two_sum(x, -lo)
+        (!isfinite(shift) || !iszero(tail)) && return _exact_periodic_image(x, lo, hi)
+    end
+    return _periodic_coordinate(x, lo, hi, width)
+end
+
 # Canonical original-Q periodic endpoint materialization. Transport bounds and
 # history capacity belong to the caller, not to this scalar wrap/lift map.
 function _periodic_represented_lift(
@@ -33,6 +60,7 @@ Wrap positions into `[lo, hi)` on every axis. Particle count is unchanged.
 """
 function apply_periodic!(ps::ParticleSet{D,T}, lo::NTuple{D}, hi::NTuple{D}) where {D,T}
     loT, hiT = _validated_open_interval(lo, hi, T)
+    _check_position_writes(ps, "apply_periodic!")
     @inbounds for d = 1:D
         xd = ps.x[d]
         for p in eachindex(xd)
@@ -45,7 +73,7 @@ function apply_periodic!(ps::ParticleSet{D,T}, lo::NTuple{D}, hi::NTuple{D}) whe
         L = h - l
         xd = ps.x[d]
         for p in eachindex(xd)
-            xd[p] = _periodic_coordinate(xd[p], l, h, L)
+            xd[p] = _periodic_image(xd[p], l, h, L)
         end
     end
     return ps

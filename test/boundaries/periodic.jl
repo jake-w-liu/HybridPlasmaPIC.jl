@@ -30,6 +30,32 @@ const Q = Rational{BigInt}
     @test ps.x[1] == [5]
 end
 
+@testset "Periodic wrapping preserves the position relative to a shifted box in $T" for T in (
+    Float32,
+    Float64,
+)
+    ps = ParticleSet{1,T}(5)
+    M = floatmax(T)
+    for (lo, hi) in ((-M, M), (-M, -M / 2), (-M, M / 2), (T(0.25), T(1.25)))
+        x = ps.x[1]
+        x .= (hi, one(T), -M, M / 2, M)
+        expected = map(x) do y
+            z = T(Q(lo) + mod(Q(y) - Q(lo), Q(hi) - Q(lo)))
+            return z == hi ? lo : z
+        end
+        apply_periodic!(ps, (lo,), (hi,))
+        @test x == expected
+        apply_periodic!(ps, (lo,), (hi,))
+        @test x == expected
+    end
+    @test allocations(apply_periodic!, ps, (zero(T),), (one(T),)) == 0
+    ps.x = (ps.weight,)
+    @test_throws "must not alias" apply_periodic!(ps, (0,), (1,))
+    @test all(isone, ps.weight)
+    resize!(ps.x[1], 4)
+    @test_throws "one-based axes" apply_periodic!(ps, (0,), (1,))
+end
+
 # An exact orbit is stored as a position in the box and a number of turns.
 @testset "The represented lift reports the rounding of a wrapped position" begin
     tiny = 1 // big(2)^300
