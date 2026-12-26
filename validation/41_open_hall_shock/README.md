@@ -39,8 +39,10 @@ at every whole time from 12 to 20.
   earlier estimate `(⟨n u_x⟩/⟨n⟩ − s) ⟨B_z⟩` remains a separate check. It omits the Hall and
   resistive terms and any correlations along the front.
 - Every refinement is compared with the run that it refines.
-- The energy ledger of the model gives the energy that the scheme creates. It leaves out the work
-  of the magnetic penalty, which is a known exchange with the reservoir.
+- The energy check subtracts the work of the magnetic penalty from the midpoint of the
+  [signed energy residual](../../docs/OPEN_HALL_HYBRID.md#field-controller-work-and-limits).
+  It divides by the net kinetic energy of injected ions after subtracting losses at the
+  boundaries. The residual includes reservoir and discretization effects.
 
 The limits were fixed before the first run. The additional check of the full Faraday flux uses
 the same 5% limit as the earlier estimate.
@@ -49,7 +51,7 @@ the same 5% limit as the earlier estimate.
 | --- | ---: |
 | Speed of the front, compression, overshoot | 5% |
 | Fluxes of mass, magnetic field and momentum | 5% |
-| Created energy relative to the kinetic energy that entered | 2% |
+| Magnitude of the mean energy residual relative to net incoming kinetic energy | 2% |
 | Resistivity in the fine open Hall run | 0.5 ± 0.15 |
 | Profiles of `n`, `B_z`, `u_x`, `u_y`, `p_e` | 5% |
 | Profiles of `P_xx`, `P_yy`, `P_zz` | 10% |
