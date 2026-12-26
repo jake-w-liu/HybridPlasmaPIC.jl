@@ -268,3 +268,12 @@ directory in both projects for service timings.
 julia --startup-file=no -t1 services.jl OUTPUT WRITER1 WRITER2
 julia --startup-file=no -t1 stepcheck.jl WRITER1
 ```
+
+## Integrated check
+
+[All eleven jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51994505323)
+at `c426b8a8` include the saved-charge repair from `bcd783c8`.
+The tests, formatting check and compiler pass cover the serial
+schedule implementations of M052. See the [P29 gates](../../../docs/EMPIC_SPECIES_IMPLEMENTATION.md#package-gates)
+for the independent controls. The coupled controller, application to
+other models and distributed species have separate acceptance criteria.

@@ -99,8 +99,8 @@ Further qualification in any row may uncover additional implementation work.
 The 79 milestones (M001–M079) come from the original completeness plan. Their
 full text and per-row state are in the
 [acceptance tracker](OPENCODE_ACCEPTANCE_TRACKER.md). The 23 legacy checks
-and M007, M013, M016, M019, M020, M022, M024, M025, M028, M031–M033, M039, M041, M042, M045
-and M071 give 40 checked or complete (50.6%) and 39 open.
+and M007, M013, M016, M019, M020, M022, M024, M025, M028, M031–M033, M039, M041, M042, M045,
+M052 and M071 give 41 checked or complete (51.9%) and 38 open.
 
 | Area | Milestones | Done | Open | Packages |
 | --- | --- | --- | ---: | --- |
@@ -114,7 +114,7 @@ and M071 give 40 checked or complete (50.6%) and 39 open.
 | CAP-006B gyrokinetics | M038–M040 | M038, M039 | 1 | P21, P22 |
 | CAP-006C adaptive hierarchy | M041–M043 | M041, M042 | 1 | P23, P24 |
 | CAP-007 validation | M044–M048 | M044, M045 | 3 | P25–P28 |
-| CAP-008 arbitrary species | M049–M053 | M049, M050, M051 | 2 | P29–P31 |
+| CAP-008 arbitrary species | M049–M053 | M049–M052 | 1 | P29–P31 |
 | CAP-009 open-boundary shocks | M054–M056 | — | 3 | P32–P34 |
 | CAP-010 sources and restart | M057–M064 | M057–M060 | 4 | P35–P39 |
 | CAP-011 electron transport | M065–M072 | M068–M071 | 4 | P01, P35, P39–P41, P43 |
