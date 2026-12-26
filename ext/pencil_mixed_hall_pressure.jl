@@ -745,7 +745,11 @@ function _mixed_pencil_validate_heat_ledger(
             ideal = measure * exact(face.outward_flux)
             outward == max(ideal, 0) && inward == max(-ideal, 0) && ideal * represented <= 0
         else
-            !iszero(ledger.ideal_joint_entropy) || all(iszero, (inward, outward, represented))
+            # Each cell records the difference of rounded rates before and after heating.
+            # Monotone rounding can erase a one-way transfer but cannot reverse it.
+            (!iszero(ledger.ideal_joint_entropy) || !exchanged(side)) &&
+                (inward > 0 || represented <= 0) &&
+                (outward > 0 || represented >= 0)
         end
         valid || throw(ArgumentError("mixed Hall stored heat disagrees with its face law"))
     end

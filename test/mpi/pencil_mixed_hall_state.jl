@@ -364,6 +364,23 @@ end
             heat(raise, :boundary_heat, :ideal_joint_entropy) ∘
             phase(raise, :heat_phase, :cumulative, :ideal_joint_entropy),
     )
+    # Reverse the stored heat at one Robin face while keeping its rounding identity intact.
+    hot = (coefficient = 0.001, temperature = 100.0)
+    cold = (coefficient = 0.001, temperature = 0.001)
+    sim = advance!(divided(PLANE, WARM; electron_thermal_bath = (hot, cold)))
+    boundary = mixed_hall_pic_state(sim).report.field.thermal.boundary_heat
+    @test iszero(boundary.ideal_removed[1]) && boundary.represented_inward[1] > 0
+    @test iszero(boundary.ideal_inward[2]) && boundary.represented_inward[2] < 0
+    function reverse_heat(side)
+        stored = boundary.represented_inward[side]
+        return heat(-, :boundary_heat, :represented_inward, side) ∘
+               heat(x -> x - 2stored, :boundary_heat, :storage_defect, side)
+    end
+    check_manifest(
+        sim,
+        "disagrees with its face law" => reverse_heat(1),
+        "disagrees with its face law" => reverse_heat(2),
+    )
 end
 
 @testset "Stream replay detects a changed newborn tag" begin
