@@ -1,0 +1,18 @@
+Public API check with bounds enabled
+Test Summary:                                                   | Pass  Total   Time
+Public API, unadvanced replay, atomic publication and inference |   30     30  11.7s
+
+Fresh-process continuation from the candidate, h then h/2
+raw replay matched all checkpoint values
+archive replay matched all checkpoint values
+
+Fresh-process continuation from an archive of 086fbe2e, h then h/2
+parent source confirmed
+raw replay matched all checkpoint values
+archive replay matched all checkpoint values
+
+Raw checkpoint SHA-256 for parent and candidate in order
+E7340CAD7AA3EAABAF36A783DB7C5E53F961361E7446D1E49A0871937F65014E 086fbe2e raw
+E7340CAD7AA3EAABAF36A783DB7C5E53F961361E7446D1E49A0871937F65014E candidate raw
+04474FAFB2513A49746FFDA07F144A7589158C13194661E04999EAC0D77F4976 086fbe2e expected
+04474FAFB2513A49746FFDA07F144A7589158C13194661E04999EAC0D77F4976 candidate expected

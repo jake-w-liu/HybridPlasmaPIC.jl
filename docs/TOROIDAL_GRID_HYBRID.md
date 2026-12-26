@@ -39,7 +39,8 @@ circle r = 0. A particle can pass through it with finite Cartesian velocity.
 
 The cell centres are the samples of [`ToroidalGrid`](../src/meshes/curvilinear_mesh.jl).
 Angular faces sit half a spacing below the centre, radial faces at multiples
-of Δr, and the outer radius is n Δr. The scale factors are 1, r, R.
+of Δr, and the outer radius is the represented product n Δr. The scale
+factors are 1, r, R.
 For example, the covariant angular components of a vector with physical
 components (vᵣ,vθ,vφ) are r vθ and R vφ. Since eᵣ × eθ = −eφ,
 the signed map determinant is −rR. Positive volume uses rR.
@@ -123,6 +124,22 @@ identities in exact arithmetic. Time integration introduces energy error,
 and floating-point rounding affects both identities. The solver does not
 enforce a separate discrete charge-continuity equation or exact angular momentum.
 
+### Range of moments and energy
+
+If a charge or current product approaches underflow or a partial sum
+overflows, the solver recomputes the affected cells from every contributing
+marker. It sums the represented products w S and w S v exactly, then applies
+q/V before rounding. Positive cell charge that would give zero stored
+density is rejected, even with background charge. The shape coefficients
+themselves use grid precision.
+
+The volume integrals of mobile charge, power and magnetic energy have
+a corresponding recovery path for products and sums outside the safe
+range. Kinetic energy has its own check. For instance, it sums w v²
+before applying m/2 when v² would underflow. This protects the weighted
+reductions. General field operations, interpolation and RK stages still
+use grid precision.
+
 ## Rejection and restart
 
 The caller chooses the step to resolve ion motion and the shortest Hall
@@ -131,7 +148,18 @@ The solver checks all four stages and the endpoint, and requires the
 opening radius plus dt times the largest stage speed to stay below the
 wall for each ion. This conservative test can refuse a grazing trajectory.
 It bounds the RK position increments, without solving a continuous wall
-event. Repeated contacts, material return, thermal electrons, multiple
+event. The point and travel tests use outward-rounded bounds on Cartesian
+norms. If they overlap the wall, the solver compares the original binary
+inputs exactly. With S = x² + y², a = n Δr and W = dt² max |v|², first
+require W < a², then test
+
+```text
+S + R₀² + z² − a² − W + 2a √W < 2R₀ √S .
+```
+
+Moving the signed constant to the side that makes it positive allows
+two square comparisons without rounding a square root. A stationary
+point uses W = 0. Repeated contacts, material return, thermal electrons, multiple
 species, adaptive timesteps and distributed or device stepping are outside
 this model. The [annulus](TOROIDAL_ANNULUS_HYBRID.md) and
 [axisymmetric solid mesh](TOROIDAL_SOLID_POISSON.md) have separate laws.
@@ -140,10 +168,14 @@ One operation at a time owns the solver. All candidate arrays and endpoint
 diagnostics are built before publication. [Schema 1](../src/io/toroidal_hybrid_checkpoint.jl)
 stores the mesh parameters, fixed ion inventory and physical parameters,
 the Cartesian and potential states at the opening and closing of the last
-step, and its clock. Restore requires compatible configuration and replays
+step, and its clock. Operations compare the live time, step count, last
+interval and opening time with the values published alongside the state.
+Restore requires compatible configuration and replays
 the last step before installing a private copy. The unadvanced record
 has no opening. Raw files use Julia serialization and archives add metadata
 and a checksum. Use trusted files and the same floating-point environment.
+Saving verifies the opening by replay. A new step uses the accepted
+endpoint and replaces the previous opening after success.
 
 ## December 27 CPU measurements
 
@@ -218,3 +250,91 @@ establish a baseline, with no paired speed claim.
 | Raw restore | 15.946 | 19,744,769 |
 | Archive save | 108.905 | 22,070,424 |
 | Archive restore | 19.280 | 21,126,824 |
+
+## Cartesian wall, clock and weighted-range checks
+
+At `086fbe2e`, [both precisions](../benchmark/measurements/toroidal_grid_2026_12_27/admission/parent-probes.txt)
+admitted an exterior ion whose rounded minor radius was just below one.
+An axis marker of minimum positive charge lost its entire deposit.
+Squaring before applying the mass or permeability also returned zero for
+normal energies. Editing both the time and the last interval from 0.01
+to 0.02 after one step let a subsequent 0.015 step save and restore at the
+wrong time.
+
+The [revised source](../benchmark/measurements/toroidal_grid_2026_12_27/admission/sources.txt)
+passed all [650 focused checks](../benchmark/measurements/toroidal_grid_2026_12_27/admission/focused.txt)
+and [9,515 checks in the wider selection](../benchmark/measurements/toroidal_grid_2026_12_27/admission/neighbors.txt).
+These include equality in the flight bound, an immediately shorter flight,
+overflowing opposite currents, rejected clock edits and unchanged files. The
+[public checks and fresh-process replay](../benchmark/measurements/toroidal_grid_2026_12_27/admission/replay.txt)
+also passed. The raw and archived n = 8 states written by `086fbe2e` and
+by the revised solver continued to identical saved values. The raw files
+matched byte for byte both before and after continuation. An older state
+that relied on an incorrect wall or range decision can fail replay.
+
+Run the same commands above and the [independent shell study](../benchmark/measurements/toroidal_grid_2026_12_27/admission/check.jl)
+from the repository root.
+
+```sh
+julia --startup-file=no -t1 --project=. --check-bounds=yes benchmark/measurements/toroidal_grid_2026_12_27/admission/check.jl
+julia --startup-file=no -t1 --project=. benchmark/measurements/toroidal_grid_2026_12_27/admission/check.jl
+```
+
+With [bounds enabled](../benchmark/measurements/toroidal_grid_2026_12_27/admission/bounds.txt)
+and at [ordinary optimization](../benchmark/measurements/toroidal_grid_2026_12_27/admission/recovery.txt)
+each run passed 4,122 checks. Of those, 4,096 compared stationary and
+moving decisions against 256-bit Cartesian norms. The study also replaced
+one of 8,192 weights by the smallest positive Float64. A preliminary
+[whole-mesh rational replay](../benchmark/measurements/toroidal_grid_2026_12_27/admission/rejected-range.txt)
+allocated 1.20 GB per step. Recovering only the affected cells with
+exact product sums took a median 15.17 MB and 17.62 ms against 14.78 MB
+and 14.22 ms for ordinary weights on this background-supported load.
+
+On the original mobile-ion study, the [parent](../benchmark/measurements/toroidal_grid_2026_12_27/admission/parent.txt)
+and [revised solver](../benchmark/measurements/toroidal_grid_2026_12_27/admission/candidate.txt)
+reported the same refinement errors. The table gives five-sample medians
+on one Julia 1.13.5 CPU thread. The two processes peaked at 663.1 and
+689.1 MB including refinement. Other jobs shared the workstation, so the
+timings alone cannot establish a speed gain.
+
+| Operation | Parent ms | Revised ms | Parent bytes | Revised bytes |
+|---|---:|---:|---:|---:|
+| Setup | 3.045 | 3.183 | 4,694,011 | 4,695,163 |
+| Step | 11.748 | 11.109 | 17,137,113 | 14,783,689 |
+| Diagnostics | 2.045 | 2.077 | 2,361,110 | 2,362,246 |
+| Raw save | 34.524 | 24.949 | 17,988,968 | 15,635,560 |
+| Raw restore | 15.275 | 14.016 | 19,744,481 | 17,391,201 |
+| Archive save | 91.219 | 76.183 | 22,070,168 | 19,716,808 |
+| Archive restore | 17.584 | 15.858 | 21,126,776 | 18,773,432 |
+
+### Why the PEC current error approaches half order
+
+The particle containment fix leaves the PEC field approximation
+unchanged. At the outermost cell the tangential part of Kᵀ receives only
+the adjacent interior edge. Its radial share tends to 1/2. For the smooth
+manufactured field above the resulting toroidal current error therefore
+approaches half the wall current in magnitude. The radial component uses
+the full stencil and the poloidal current vanishes in the reference.
+The affected shell has thickness a/n. With R = R₀ + a cos θ, the expected
+leading error is
+
+```text
+Jφ(a,θ,φ) = (12/R − 2a cos θ/R²) cos φ
+√n ‖J − Jref‖₂,wall → (1/2) √(a ∫wall Jφ² dS) = 18.8992 .
+```
+
+The [independent wall check](../benchmark/measurements/toroidal_grid_2026_12_27/admission/wall_limit.jl)
+integrates the squared reference current over the surface and projects
+the computed Cartesian current onto all three physical directions.
+For n = 4, 8, 16 and 32, the [scaled errors](../benchmark/measurements/toroidal_grid_2026_12_27/admission/wall-limit.txt)
+were 16.757, 18.292, 18.719 and 18.841. The finer n = 32 case was within
+0.31% of the limit. This identifies a persistent local wall bias.
+
+```sh
+julia --startup-file=no -t1 --project=. benchmark/measurements/toroidal_grid_2026_12_27/admission/wall_limit.jl
+```
+
+Five [additional trials](../benchmark/measurements/toroidal_grid_2026_12_27/admission/rejected-transfer.txt)
+added a radial second difference to the tangential transfer and its
+transpose. They lowered the all-cell current error but missed the
+existing 1.6 interior order gate from n = 4 to n = 8. None was adopted.

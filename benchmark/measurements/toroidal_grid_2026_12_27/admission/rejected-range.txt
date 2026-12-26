@@ -1,0 +1,54 @@
+Development comparison on the workload of check.jl at n=4 and n=8.
+These are preliminary tests of the exact-moment fallback, before its adoption.
+The tiny case replaces the first marker weight with nextfloat(0.0).
+The first two trials have one warm-up step then two measured steps per case.
+The third trial interleaves five measurements and applies the charge gate.
+n  case  trial  seconds  allocated_bytes  process_peak_bytes
+
+Whole-mesh rational replay on any unsafe product
+4	regular	1	0.001581	1905176	519516160
+4	regular	2	0.001873	1905208	519516160
+4	tiny	1	0.2644542	138290480	563425280
+4	tiny	2	0.2178237	137995408	563425280
+8	regular	1	0.037049	14777801	563425280
+8	regular	2	0.013572	14777753	563425280
+8	tiny	1	2.0161596	1199510010	727068672
+8	tiny	2	2.0890913	1202897778	801411072
+
+Per-cell rational replay, still sharing all four exact integral reductions
+4	regular	1	0.0024174	1906456	488198144
+4	regular	2	0.0024281	1906456	488198144
+4	tiny	1	0.0050419	3571911	488198144
+4	tiny	2	0.0031926	2896176	488198144
+8	regular	1	0.0144419	14783785	498528256
+8	regular	2	0.014609	14783657	503754752
+8	tiny	1	0.0239029	17905945	512811008
+8	tiny	2	0.025595	16778097	512811008
+
+Per-cell rational replay with energy reductions split by reservoir
+Julia 1.13.5 CPU arrowlake-s threads 1
+Float32 exterior/interior counts, stationary and moving [569 455; 518 506]
+Float64 exterior/interior counts, stationary and moving [565 459; 534 490]
+n	case	trial	seconds	allocated_bytes	process_peak_bytes
+4	tiny	1	0.0040999	3560975	499896320
+4	regular	1	0.0018691	1906488	499896320
+4	regular	2	0.0018446	1906408	499896320
+4	tiny	2	0.0036195	2885456	499896320
+4	tiny	3	0.003294	2885176	499896320
+4	regular	3	0.00183	1906360	499896320
+4	regular	4	0.0018531	1906392	499896320
+4	tiny	4	0.003671	2920832	499896320
+4	tiny	5	0.0035903	2903360	500973568
+4	regular	5	0.0502285	1906392	503246848
+8	tiny	1	0.020663	17895329	519323648
+8	regular	1	0.0137861	14783673	519323648
+8	regular	2	0.019195	14783801	519323648
+8	tiny	2	0.0197549	16767289	519323648
+8	tiny	3	0.0231921	16412513	519323648
+8	regular	3	0.0168806	14783753	519323648
+8	regular	4	0.0145476	14783897	519323648
+8	tiny	4	0.0208241	16434433	519323648
+8	tiny	5	0.0245947	16393753	519323648
+8	regular	5	0.0142791	14783801	519323648
+Test Summary:                                             | Pass  Total  Time
+Cartesian shell against 256-bit norms and isolated marker | 4122   4122  5.2s

@@ -1,0 +1,14 @@
+WALL Float32 j,k=(2, 1) pos=(4.993902f0, 0.24533468f0, 0.012271538f0) radius=0.99999994 exact=1.000000133075510425854943374487339553157047238863676938267401039632829728616134 step=1
+RANGE Float32 mass q=1.0 reference=1.0 K=0.0 reference=4.3368087e-19 W=0.0 reference=0.0
+RANGE Float32 charge q=0.0 reference=1.0e-45 K=0.5 reference=0.5 W=0.0 reference=0.0
+RANGE Float32 field q=1.0 reference=1.0 K=0.0 reference=0.0 W=0.0 reference=3.6465712e-11
+(time = 0.02f0, step = 1, last_dt = 0.02f0, magnetic_energy = 6.41512f0, ion_kinetic_energy = 0.4999921f0, total_ion_charge = 0.99999994f0, ion_power = -0.0015440604f0, max_divergence = 1.5909261f-8, toroidal_flux = 1.2762468f0)
+CLOCK Float32 stale clock now 0.035 accepted at 2
+CLOCK stale checkpoint accepted 0.035 2
+WALL Float64 j,k=(1, 10) pos=(4.409589719823206, 2.3569748102196346, 0.006135884649154475) radius=0.9999999999999998 exact=1.000000000000000082578442872528282526401797291211577336447531126741642504937572 step=1
+RANGE Float64 mass q=1.0 reference=1.0 K=0.0 reference=3.944304526105059e-31 W=0.0 reference=0.0
+RANGE Float64 charge q=0.0 reference=5.0e-324 K=0.5 reference=0.5 W=0.0 reference=0.0
+RANGE Float64 field q=1.0 reference=1.0 K=0.0 reference=0.0 W=0.0 reference=3.088765758210459e-32
+(time = 0.02, step = 1, last_dt = 0.02, magnetic_energy = 6.415123387723501, ion_kinetic_energy = 0.4999921095403713, total_ion_charge = 0.9999999999999998, ion_power = -0.0015440556210236272, max_divergence = 2.5620321834681253e-17, toroidal_flux = 1.2762466773644465)
+CLOCK Float64 stale clock now 0.035 accepted at 2
+CLOCK stale checkpoint accepted 0.035 2

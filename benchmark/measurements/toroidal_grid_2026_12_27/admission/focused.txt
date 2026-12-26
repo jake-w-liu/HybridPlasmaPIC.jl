@@ -1,0 +1,8 @@
+[testset] depth=1 seconds=1.8 compile=1.7 name=meshes/curvilinear_mesh.jl
+[testset] depth=2 seconds=1.9 compile=1.9 name=Virtual work of Ampère, ion gather and the moving Hall plasma
+[testset] depth=2 seconds=2.9 compile=2.9 name=Wall exclusion, clock provenance and weighted range in Float32
+[testset] depth=2 seconds=1.7 compile=1.0 name=Rejection, recovery and latest-step replay
+[testset] depth=1 seconds=7.9 compile=7.0 name=models/toroidal_hybrid_pic.jl
+[testset] depth=0 seconds=10.0 compile=9.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  650    650  10.0s

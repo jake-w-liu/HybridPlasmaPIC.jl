@@ -1,0 +1,64 @@
+Rejected wall trials after 086fbe2e. Julia 1.13.5, one CPU thread.
+Input cases and gates from benchmark/toroidal_grid_hybrid.jl.
+Only the local test process changed K and K-transpose in _tg_transfer!.
+For edges b = 1,...,n-1 (radial coordinate b*dr), add to both tangential
+interpolations the radial second difference of the Cartesian cell field
+at p=b+1 times w(b). The PEC ghost is F[n+1]=-F[n]. Use the same entries
+for K-transpose and retain every other term. x=b/(n-1).
+The first trial uses w=x^2*(2x-3)/4. The next four use w=-x^k/4.
+All trials failed the original 1.6 lower bound for the 4-to-8 interior J
+order. None entered the production operator.
+
+w=x^2*(2x-3)/4
+n = 4
+manufactured(n) = (field = 0.10997391466152114, current = 3.672336842872892, interior = 1.0650830022863025, axis = 0.34806705247976133)
+induction(n) = (relative = 0.13264228190703956, axis = 0.07574915160949738, loading = 9.769962616701378e-15)
+n = 8
+manufactured(n) = (field = 0.027768749891453014, current = 1.3397898928574548, interior = 0.388682012560461, axis = 0.10486106502037085)
+induction(n) = (relative = 0.04512803134978569, axis = 0.05253647131601869, loading = 4.451994328746878e-14)
+n = 16
+manufactured(n) = (field = 0.00695977670824367, current = 0.47568016427635723, interior = 0.11197499209849693, axis = 0.03171535442494888)
+induction(n) = (relative = 0.013092549489540532, axis = 0.029022200792835143, loading = 1.8895995879120164e-13)
+n = 24
+manufactured(n) = (field = 0.003094691076348837, current = 0.25938388396537376, interior = 0.05188423682651323, axis = 0.016333849637307107)
+induction(n) = (relative = 0.006190521916222811, axis = 0.019709356429443915, loading = 4.198863479132342e-13)
+w(r) = -1/4 r^2
+n = 4
+Base.invokelatest(manufactured, n) = (field = 0.10997391466152114, current = 3.6801087255214595, interior = 1.1547069378947297, axis = 0.2931618700950016)
+Base.invokelatest(induction, n) = (relative = 0.129015213247882, axis = 0.07986901686474174, loading = 9.769962616701378e-15)
+n = 8
+Base.invokelatest(manufactured, n) = (field = 0.027768749891453014, current = 1.2285683686429325, interior = 0.6244801406325806, axis = 0.0876414268094241)
+Base.invokelatest(induction, n) = (relative = 0.0439202067308225, axis = 0.05416839992253036, loading = 4.451994328746878e-14)
+n = 16
+Base.invokelatest(manufactured, n) = (field = 0.00695977670824367, current = 0.36408977695676786, interior = 0.2112539167354663, axis = 0.027210067878291833)
+Base.invokelatest(induction, n) = (relative = 0.01311804032986029, axis = 0.029256752752653603, loading = 1.8895995879120164e-13)
+w(r) = -1/4 r^3
+n = 4
+Base.invokelatest(manufactured, n) = (field = 0.10997391466152114, current = 3.6882808255619715, interior = 1.210012443596363, axis = 0.26808207019269237)
+Base.invokelatest(induction, n) = (relative = 0.13187524078055182, axis = 0.0819288159614037, loading = 9.769962616701378e-15)
+n = 8
+Base.invokelatest(manufactured, n) = (field = 0.027768749891453014, current = 1.228932348711725, interior = 0.7844252224828473, axis = 0.07903160770395101)
+Base.invokelatest(induction, n) = (relative = 0.045427619852691795, axis = 0.05498436149289528, loading = 4.451994328746878e-14)
+n = 16
+Base.invokelatest(manufactured, n) = (field = 0.00695977670824367, current = 0.3517915296454083, interior = 0.27935987705008936, axis = 0.024957424604963085)
+Base.invokelatest(induction, n) = (relative = 0.013644303454787662, axis = 0.0293740286746626, loading = 1.8895995879120164e-13)
+w(r) = -1/4 r^4
+n = 4
+Base.invokelatest(manufactured, n) = (field = 0.10997391466152114, current = 3.6914253199779754, interior = 1.2386508523100477, axis = 0.2599099196644473)
+Base.invokelatest(induction, n) = (relative = 0.13431532985709302, axis = 0.0826154438055933, loading = 9.769962616701378e-15)
+n = 8
+Base.invokelatest(manufactured, n) = (field = 0.027768749891453014, current = 1.260992689015134, interior = 0.9313796228861079, axis = 0.07780163354602632)
+Base.invokelatest(induction, n) = (relative = 0.04680946978452606, axis = 0.05510091097544605, loading = 4.451994328746878e-14)
+n = 16
+Base.invokelatest(manufactured, n) = (field = 0.00695977670824367, current = 0.3736660623832491, interior = 0.34766981268765906, axis = 0.0248072483867412)
+Base.invokelatest(induction, n) = (relative = 0.014070060135305675, axis = 0.02938184638701248, loading = 1.8895995879120164e-13)
+w(r) = -1/4 r^5
+n = 4
+Base.invokelatest(manufactured, n) = (field = 0.10997391466152114, current = 3.692483296515689, interior = 1.2543097741853562, axis = 0.25718586948836586)
+Base.invokelatest(induction, n) = (relative = 0.1362167046289895, axis = 0.08284435028155329, loading = 9.769962616701378e-15)
+n = 8
+Base.invokelatest(manufactured, n) = (field = 0.027768749891453014, current = 1.3126457376969658, interior = 1.064593194451375, axis = 0.07762592295203707)
+Base.invokelatest(induction, n) = (relative = 0.04822270885753613, axis = 0.05511755623228467, loading = 4.451994328746878e-14)
+n = 16
+Base.invokelatest(manufactured, n) = (field = 0.00695977670824367, current = 0.42083553782340505, interior = 0.4155474442955144, axis = 0.02479723663886002)
+Base.invokelatest(induction, n) = (relative = 0.014449449642820482, axis = 0.02938236748909149, loading = 1.8895995879120164e-13)

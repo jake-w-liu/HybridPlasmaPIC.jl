@@ -30,6 +30,7 @@ mutable struct ToroidalHybridPIC{T,C} <: AbstractIntegrator
     step::Int
     last_dt::T
     opening_time::T
+    _accepted_clock::Tuple{T,Int,T,T}
     const _busy::Threads.Atomic{Bool}
 end
 
@@ -91,29 +92,103 @@ function _tg_rhs(g::ToroidalGrid{T}, metrics, config, s) where {T}
     return (; rate, flux, density, ion_current, magnetic, electric, current)
 end
 
+# Keep factors until their common scale (mass or inverse permeability)
+# can be applied. A rounded square can vanish even when the energy is normal.
+@noinline function _tg_exact_grid_integrals(metrics, config, fields)
+    T = eltype(fields.density)
+    magnetic, power = _ExactTripleSum(), _ExactTripleSum()
+    charge = _ExactProductSum()
+    for I in CartesianIndices(fields.density)
+        i, j, k = Tuple(I)
+        volume = metrics.volume[i, j]
+        _add_product!(charge, fields.density[I], volume)
+        for d = 1:3
+            face = d == 1 ? i + 1 : i
+            f = fields.flux[d][face, j, k]
+            _add_product!(magnetic, f, f, metrics.hodge[d][face, j])
+            _add_product!(power, fields.ion_current[I][d], fields.electric[I][d], volume)
+        end
+    end
+    return (
+        _from_exact(T, _exact_rational(magnetic) / (2 * _exact_rational(config.permeability))),
+        _from_exact(T, _exact_rational(charge)),
+        _from_exact(T, _exact_rational(power)),
+    )
+end
+
+@noinline function _tg_exact_kinetic(config, s)
+    kinetic = _ExactTripleSum()
+    for p in eachindex(s.v), v in s.v[p]
+        _add_product!(kinetic, v, v, config.weight[p])
+    end
+    return _from_exact(typeof(config.m), _exact_rational(kinetic) * _exact_rational(config.m) / 2)
+end
+
+@inline function _tg_square_weight(x, weight)
+    square = x^2
+    term = square * weight
+    normal = _kinetic_normal_product(x, x, square) & _kinetic_normal_product(square, weight, term)
+    return term, normal
+end
+
+@inline function _tg_dot_range(a, b)
+    d = a .* b
+    normal =
+        _kinetic_normal_product(a[1], b[1], d[1]) &
+        _kinetic_normal_product(a[2], b[2], d[2]) &
+        _kinetic_normal_product(a[3], b[3], d[3])
+    return d[1] + d[2] + d[3], normal
+end
+
 function _tg_budget(g::ToroidalGrid{T}, metrics, config, s, fields) where {T}
     fr, ft, fp = fields.flux
     hr, ht, hp = metrics.hodge
     n, m, l = gridsize(g)
     energy = charge = max_divergence = power = zero(T)
+    normal = true
     for k = 1:l, j = 1:m, i = 1:n
         kp, jp = _tg_next(k, l), _tg_next(j, m)
         volume = metrics.volume[i, j]
-        charge += fields.density[i, j, k] * volume
-        power += _tg_dot(fields.ion_current[i, j, k], fields.electric[i, j, k]) * volume
+        density = fields.density[i, j, k]
+        work, ok = _tg_dot_range(fields.ion_current[i, j, k], fields.electric[i, j, k])
+        dq, dp = density * volume, work * volume
+        charge += dq
+        power += dp
+        normal &=
+            ok &
+            _kinetic_normal_product(density, volume, dq) &
+            _kinetic_normal_product(work, volume, dp)
         # Radial face 1 has no area. Each other face occurs once.
-        energy +=
-            (fr[i+1, j, k]^2 * hr[i+1, j] + ft[i, j, k]^2 * ht[i, j] + fp[i, j, k]^2 * hp[i, j]) /
-            config.permeability / 2
+        r, rok = _tg_square_weight(fr[i+1, j, k], hr[i+1, j])
+        t, tok = _tg_square_weight(ft[i, j, k], ht[i, j])
+        p, pok = _tg_square_weight(fp[i, j, k], hp[i, j])
+        total = r + t + p
+        value = total / config.permeability / 2
+        energy += value
+        normal &= rok & tok & pok & (iszero(total) | (value >= 2floatmin(T)))
         net =
             (fr[i+1, j, k] - fr[i, j, k]) +
             (ft[i, jp, k] - ft[i, j, k]) +
             (fp[i, j, kp] - fp[i, j, k])
         max_divergence = max(max_divergence, abs(net / volume))
     end
+    if !normal || !all(isfinite, (energy, charge, power))
+        energy, charge, power = _tg_exact_grid_integrals(metrics, config, fields)
+    end
     kinetic = zero(T)
+    normal = true
     for p in eachindex(s.v)
-        kinetic += config.m * config.weight[p] * _tg_dot(s.v[p], s.v[p]) / 2
+        mass = config.m * config.weight[p]
+        speed2, ok = _tg_dot_range(s.v[p], s.v[p])
+        value = mass * speed2 / 2
+        kinetic += value
+        normal &=
+            ok &
+            _kinetic_normal_product(config.m, config.weight[p], mass) &
+            _kinetic_normal_product(mass, speed2, value)
+    end
+    if !normal || !isfinite(kinetic)
+        kinetic = _tg_exact_kinetic(config, s)
     end
     result = (
         magnetic_energy = energy,
@@ -189,6 +264,7 @@ function ToroidalHybridPIC(
         0,
         zero(T),
         zero(T),
+        (zero(T), 0, zero(T), zero(T)),
         Threads.Atomic{Bool}(false),
     )
 end
@@ -203,6 +279,8 @@ function _tg_operation(f, st::ToroidalHybridPIC{T}) where {T}
             isequal(st.state, st._accepted) ||
             throw(ArgumentError("toroidal mesh, population or accepted phase changed"))
         _tg_check_clock(st, T)
+        isequal((st.time, st.step, st.last_dt, st.opening_time), st._accepted_clock) ||
+            throw(ArgumentError("toroidal hybrid clock changed since publication"))
         return f(toroidal_metrics(g))
     finally
         Threads.atomic_xchg!(st._busy, false)
@@ -257,8 +335,7 @@ function _tg_rk4(g, metrics, config, old, h)
     # Distance from the magnetic axis is 1-Lipschitz in Cartesian space.
     # Require a ball containing all RK position increments to fit inside.
     for p in eachindex(old.x)
-        speed = maximum(k -> hypot(k.x[p]...), (a, b, c, d))
-        _tg_radius(g, old.x[p]) + h * speed < length(g.r) * g.dr ||
+        _tg_inside(g, old.x[p], h, (a.x[p], b.x[p], c.x[p], d.x[p])) ||
             throw(ArgumentError("toroidal ion flight cannot exclude a wall contact"))
     end
     result = _tg_stage(old, h, a, b, c, d)
@@ -270,6 +347,7 @@ function _tg_publish!(st, state, opening, opening_time, time, step, dt)
     accepted = deepcopy(state)
     st.state, st._accepted, st.opening = state, accepted, opening
     st.opening_time, st.time, st.step, st.last_dt = opening_time, time, step, dt
+    st._accepted_clock = (time, step, dt, opening_time)
     return st
 end
 

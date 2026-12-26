@@ -135,6 +135,93 @@ function evolved(n)
     return vcat(s.ions.x..., s.ions.v...), vcat(vec.(s.flux)...)
 end
 
+@testset "Wall exclusion, clock provenance and weighted range in $T" for T in (Float32, Float64)
+    g = ToroidalGrid(4, 1, 4, 8, 8; T)
+    p = ParticleSet{3,T}(1)
+    make(; kw...) = ToroidalHybridPIC(g, p; background_charge_density = 1, kw...)
+    # In both cases two rounded hypot calls put an exterior point inside.
+    point =
+        T === Float32 ? (4.993902f0, 0.24533468f0, 0.012271538f0) :
+        (4.409589719823206, 2.3569748102196346, 0.006135884649154475)
+    x, y, z = BigFloat.(point)
+    @test hypot(hypot(x, y) - 4, z) > 1
+    p.x[1][1], p.x[2][1], p.x[3][1] = point
+    @test_throws "outer wall" make()
+
+    # Tangential free flight. All stages and the endpoint lie strictly
+    # inside, but exactly half a unit of travel exhausts the opening ball.
+    p.x[1][1], p.x[2][1], p.x[3][1] = 4, 0, 0.5
+    p.v[2][1] = 1
+    st = make()
+    check_rejected(() -> step!(st, T(0.5)), "cannot exclude", st)
+    step!(st, prevfloat(T(0.5)))
+    @test snapshot(st).ions.x[2][1] == prevfloat(T(0.5))
+    st.time = st.last_dt = T(0.25)
+    @test_throws "clock" report(st)
+    @test_throws "clock" step!(st, T(0.01))
+    in_directory() do dir
+        @test_throws "clock" save_checkpoint(joinpath(dir, "raw"), st)
+        @test_throws "clock" archive_run(joinpath(dir, "archive"), st)
+        @test isempty(readdir(dir))
+    end
+    @test st.step == 1
+    st.time = st.last_dt = prevfloat(T(0.5))
+    step!(st, T(0.01))
+    st.step = 3
+    @test_throws "clock" snapshot(st)
+    st.step = 2
+    @test report(st).step == 2
+
+    # A charge split eight ways on the axis can disappear before division
+    # by the much smaller cell volume. The current is also representable.
+    p.x[3][1] = 0
+    p.q = nextfloat(zero(T))
+    st = make()
+    s = snapshot(st)
+    @test report(st).total_ion_charge == p.q
+    volume = toroidal_metrics(g).volume
+    for j in eachindex(g.θ)
+        ρ = T(BigFloat(p.q) / (8 * BigFloat(volume[1, j])))
+        @test s.density[1, j, 1] == ρ > 0
+        @test s.ion_current[1, j, 1] == (0, ρ, 0)
+    end
+    p.x[1][1] = 16
+    @test_throws "vanished" ToroidalHybridPIC(
+        ToroidalGrid(16, 4, 4, 8, 8; T),
+        p;
+        background_charge_density = 1,
+    )
+    p.x[1][1] = 4
+
+    # Individual currents overflow. Their sum in each cell is exactly zero.
+    q = ldexp(one(T), T === Float32 ? 120 : 1010)
+    pair = ParticleSet{3,T}(2; q)
+    pair.x[1] .= 4
+    pair.x[2] .= pair.x[3] .= 0
+    pair.v[3] .= (2^20, -2^20)
+    st = ToroidalHybridPIC(g, pair; background_charge_density = 1)
+    @test all(v -> all(iszero, v), snapshot(st).ion_current)
+    @test report(st).total_ion_charge ≈ 2q rtol = 8eps(T)
+
+    # The squares underflow, while the weighted energies are normal.
+    speed = ldexp(one(T), T === Float32 ? -80 : -550)
+    p.q = 1
+    p.m = ldexp(one(T), T === Float32 ? 100 : 1000)
+    p.v[2][1] = speed
+    @test report(make()).ion_kinetic_energy == T(BigFloat(p.m) * BigFloat(speed)^2 / 2)
+    p.m = inv(p.m)
+    p.v[2][1] = inv(speed)
+    @test report(make()).ion_kinetic_energy == T(BigFloat(p.m) / BigFloat(speed)^2 / 2)
+    p.m = 1
+    p.v[2][1] = 0
+    mu = ldexp(one(T), T === Float32 ? -120 : -990)
+    st = make(; permeability = mu, toroidal_field = speed)
+    flux = snapshot(st).flux[3]
+    hodge = toroidal_metrics(g).hodge[3]
+    expected = sum(BigFloat(f)^2 * hodge[I[1], I[2]] for (I, f) in pairs(flux)) / (2 * BigFloat(mu))
+    @test report(st).magnetic_energy == T(expected) > 0
+end
+
 @testset "Both ions and fluxes converge at RK4 order on a smooth segment" begin
     coarse, medium, fine = evolved.((2, 4, 8))
     for i = 1:2
