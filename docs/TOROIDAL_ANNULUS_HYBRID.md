@@ -825,7 +825,9 @@ its own checkpoint exactly.
 In the second comparison, saving went from 69.80 to 41.61 seconds
 and loading from 59.92 to 31.66 seconds. The outer wall heat denominator
 grew from 2,293,972 to 6,589,377 bits over the first three steps. These
-timings cannot establish the total cost of 80 settling and 240 sampling steps.
+timings cover only early steps. The [full gas run](../validation/44_toroidal_annulus_walls/README.md#results)
+at `02a7ddb0` passed all 19 checks in 15,492 seconds, with a peak of
+7.92 GB. The last 64 steps averaged 69.7 seconds per step.
 
 Starting with `b2f5f1df`, material wall flights can use shared-memory
 threads. Ranges write disjoint particles in the proposed endpoint. Each
@@ -847,7 +849,7 @@ process. Imported equilibria and further geometry belong to P20.
 | G1 model | pass | Maps, metric, equations, walls, reservoirs, precision and limits are in the two guides. |
 | G2 architecture | pass | One set of operators and one step serve all sections, walls and sources of the annulus. |
 | G3 discriminators | pass | [Seeded faults](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51406516859) in the operators, reservoirs and the model with the present walls: 54 of 60 noticed. An [earlier run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51378408462) noticed 54 of 60 in the sheared model. The others repeat a check, skip a zero, widen a tolerance that the test brackets, or belong to other tests. |
-| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 30 wave checks for the ring, circle and shaped section. The rotating gas comparison remains open. |
+| G4 independent result | pending | The [manufactured geometry](#manufactured-annulus-geometry-and-face-work) and the [sheared wave](SHEARED_PERIODIC_HYBRID.md#circular-hall-mode) reach their orders. Small waves [do not grow](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51403441883) between the walls. [Case 44](../validation/44_toroidal_annulus_walls/README.md#results) passed all 30 wave checks for the ring, circle and shaped section. The gas passed all 19 checks at `02a7ddb0`. A combined result requires the wave checks at the same revision. |
 | G5 failure | pass | The tests check that a rejected step, a contact limit and an empty bath leave the state unchanged. |
 | G6 persistence | pass | Raw and archive files continue with the same bits for each wall, and damaged files are refused. |
 | G7 compiler and CI | pass | [Full CI](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51505604915) passed at `0d0b00df`. |

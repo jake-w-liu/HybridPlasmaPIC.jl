@@ -108,6 +108,16 @@ only. The [later comparisons](../../docs/TOROIDAL_ANNULUS_HYBRID.md#rotating-wal
 measure the contact search, parallel flights and exact energy arithmetic.
 The hosted `annulus-gas` group runs the full 320-step accuracy check alone.
 
+The [full gas run at `02a7ddb0`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51887640432/job/160433856486)
+passed all 19 checks. Across the six radial bins, the largest relative
+errors were 0.688% for the number share, 0.278% for the toroidal speed
+and 0.415% for the temperature. The final field was exactly zero.
+The 17,280 markers completed 80 settling and 240 sampling steps in
+15,492 seconds on Julia 1.13.5. Peak process memory was 7.92 GB.
+The first 64 steps averaged 28.0 seconds including compilation. The
+last 64 averaged 69.7 seconds. The outer heat denominator reached
+488,268,057 bits by step 256.
+
 ## Running
 
 The case is `default=false` and uses all threads of Julia, one for each run.
@@ -131,3 +141,10 @@ Check all four artifacts from the same revision. Each wave must report ten passi
 the gas must report nineteen. Across the four files this gives 49 distinct checks and 19 rows
 of costs. The [test](../test/toroidal_annulus_walls.jl) compares the joined checks with one
 run of a smaller problem.
+
+To repeat a missing part from a previous checkout, run
+`julia --project=. benchmark/annulus_case.jl baseline shaped` from the
+repository root. Supply a clean checkout of the target revision as
+`baseline` and use `ring`, `circle`, `shaped` or `gas` as the last argument.
+The script uses that checkout's validation project and writes its resolved
+manifest and the case tables under `results/<revision>/<part>`.
