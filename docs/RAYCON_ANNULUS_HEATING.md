@@ -27,7 +27,8 @@ with `amplitude=true` itself. Precomputed histories must use the normalized
 - Each ray must end with status `:end_of_span` or `:left_domain`, in both the
   ray and the amplitude result, with finite samples. The amplitude may also end
   as `:absorbed`, and a ray born after that point (`:parent_absorbed`) carries
-  no power. Anything else, including
+  no power. Its amplitude history must be empty. The launch ray cannot
+  have that status. Anything else, including
   a decreasing absorption history or a nonpositive major radius on an
   absorbing segment, is rejected.
 - Each positive increment of cumulative absorption between accepted samples is

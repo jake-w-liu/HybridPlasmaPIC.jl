@@ -184,8 +184,9 @@ end
     integrate_ray(units::PlasmaUnits, prob, y0, sigma0, sigma_end; kwargs...)
 
 Normalized single-ray integration: `y0 = (r, z, kr, kz)` in (d_i, d_i, 1/d_i,
-1/d_i); the returned `RayconTrace` carries positions in d_i and wavenumbers in
-1/d_i. σ is scale-invariant, so spans and step controls keep their meaning
+1/d_i). The returned `RayconTrace` uses the same units for the trajectory
+and its first and second derivatives at conversion. σ is scale-invariant,
+so spans and step controls keep their meaning
 (`rtol`/`atol` act on the internal SI state — upstream tolerance parity).
 """
 function integrate_ray(
@@ -202,7 +203,9 @@ function integrate_ray(
     yn = copy(tr.y)
     yn[1:2, :] ./= di
     yn[3:4, :] .*= di
-    return RayconTrace(tr.sigma, yn, tr.mon2, tr.status, tr.zdot, tr.zddot)
+    velocity = isempty(tr.zdot) ? tr.zdot : _state_to_norm(tr.zdot, di)
+    acceleration = isempty(tr.zddot) ? tr.zddot : _state_to_norm(tr.zddot, di)
+    return RayconTrace(tr.sigma, yn, tr.mon2, tr.status, velocity, acceleration)
 end
 
 # focusing-tensor columns scale by d_i² in x-space and by 1/d_i² while the ray
@@ -220,6 +223,7 @@ end
 Normalized antenna focusing tensor: `y` in (d_i, 1/d_i), result in 1/d_i².
 """
 function antenna_focusing(units::PlasmaUnits, prob::RayconProblem, y::AbstractVector{<:Real})
+    length(y) == 4 || throw(ArgumentError("state must be (r, z, kr, kz)"))
     di = Float64(inertial_length(units))
     return antenna_focusing(prob, _state_to_SI(Float64.(y), di)) .* di^2
 end

@@ -115,8 +115,23 @@ function _tah_ray_absorption_paths(normalized_trace)
         throw(ArgumentError("RF heating requires one amplitude trajectory per ray"))
     Base.require_one_based_indexing(rays, amplitude)
     # A ray born after its parent was absorbed carries no power and no history.
-    return Iterators.filter(zip(rays, amplitude)) do (_, transport)
-        !(hasproperty(transport, :status) && transport.status === :parent_absorbed)
+    first_path = first(amplitude)
+    hasproperty(first_path, :status) &&
+        first_path.status === :parent_absorbed &&
+        throw(ArgumentError("the Raycon launch ray cannot have an absorbed parent"))
+    return Iterators.filter(zip(rays, amplitude)) do (ray, transport)
+        if !hasproperty(transport, :status) || transport.status !== :parent_absorbed
+            return true
+        end
+        hasproperty(ray, :parent) && ray.parent == 0 &&
+            throw(ArgumentError("the Raycon launch ray cannot have an absorbed parent"))
+        for key in (:sigma, :y, :W, :lnE2, :lnP, :phase, :dep, :inkspace)
+            hasproperty(transport, key) || continue
+            history = getproperty(transport, key)
+            history isa AbstractArray && isempty(history) ||
+                throw(ArgumentError("a Raycon ray with an absorbed parent must have no history"))
+        end
+        return false
     end
 end
 

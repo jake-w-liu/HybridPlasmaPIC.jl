@@ -124,6 +124,10 @@ the SI engine (m, T, rad/s, keV) with the upstream constants
 `RayconConstants()`. The normalized layer is an exact rescaling of the SI one;
 pass `cnst = RayconConstants()` for upstream-constant parity (about `1e-5`
 relative shift).
+For an event returned by `integrate_ray(units, ...)`, `zdot` and `zddot`
+are the first and second derivatives of that normalized state with respect
+to the same ray parameter σ. Earlier versions left these vectors in SI
+units. The two vectors are empty when there is no conversion event.
 
 Differences from the MATLAB original:
 
@@ -144,7 +148,10 @@ Differences from the MATLAB original:
   (fundamental and second harmonic) and Landau/TTMP damping with per-species
   deposition, and conversion amplitude bookkeeping. Damping uses the
   `∂U/∂ω` time direction, and the `kφ` phase term is kept in both
-  representations.
+  representations. A ray that reaches the switch limit keeps its last
+  accepted sample and deposition in its current representation. It stops
+  as `:absorbed` when the remaining power fraction is at most `eps()`
+  and as `:caustic_failure` otherwise.
 
 Upstream quirks kept for parity: the temperature profile exponent uses `nb`
 instead of `tb`, and the conversion (`dispertok`) chain has no field-curvature

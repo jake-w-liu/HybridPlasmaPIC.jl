@@ -413,13 +413,9 @@ function integrate_ray_amplitude(
         # a hysteresis pair, since the transform maps each far inside the
         # other's healthy range)
         wnorm = sqrt(u[5]^2 + 2 * u[6]^2 + u[7]^2)
-        if (!inkspace && wnorm > wmax_x) || (inkspace && wnorm > wmax_k)
-            if nmaslov >= max_maslov
-                # A tube that has lost all but a rounding error of its power has
-                # a complete ledger, so the switch limit does not truncate it.
-                status = u[end] <= lnP0 + log(eps()) ? :absorbed : :caustic_failure
-                break
-            end
+        switch = wnorm > (inkspace ? wmax_k : wmax_x)
+        at_limit = switch && nmaslov >= max_maslov
+        if switch && !at_limit
             inkspace, ok = _maslov!(u, inkspace)
             if !ok
                 status = :caustic_failure
@@ -441,6 +437,12 @@ function integrate_ray_amplitude(
         push!(phases, u[9])
         append!(deps, view(u, species))
         push!(inks, inkspace)
+        # The switch limit applies to the next representation. Keep the
+        # accepted endpoint and its deposition in the current one.
+        if at_limit
+            status = u[end] <= lnP0 + log(eps()) ? :absorbed : :caustic_failure
+            break
+        end
         if σ >= σe
             status = :end_of_span
             break

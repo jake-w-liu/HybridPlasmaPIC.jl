@@ -428,6 +428,18 @@ end
     # Without a change of the description the focus stops a wave that still has power.
     stopped = wave(focused; max_maslov = 0)
     @test stopped.status === :caustic_failure && sum(stopped.dep[:, end]) < 1 / 2
+    # The unlimited run transforms the same accepted endpoint into k-space.
+    # The transformation leaves the ray, tube power and deposition untouched.
+    crossing = findfirst(caustic.inkspace)
+    @test stopped.sigma == caustic.sigma[1:crossing]
+    @test stopped.y == caustic.y[:, 1:crossing]
+    @test stopped.dep == caustic.dep[:, 1:crossing]
+    @test stopped.lnP == caustic.lnP[1:crossing]
+    @test !stopped.inkspace[end] && stopped.nmaslov == 0
+    # A branch with no power stops at the same limit with a complete ledger.
+    absorbed = wave(focused; max_maslov = 0, lnE20 = -Inf)
+    @test absorbed.status === :absorbed && absorbed.sigma[end] > 0
+    @test all(iszero, absorbed.dep) && all(==(-Inf), absorbed.lnP)
 end
 
 @testset "The rays keep the launched power, damping = $damping" for damping in (true, false)
@@ -492,6 +504,17 @@ end
     a, b = integrate_ray(units, CMOD, start, span...), integrate_ray(CMOD, START, span...)
     @test a.status === b.status
     @test a.y ≈ b.y .* scale rtol = 1e-9
+    # Use identical represented SI input so both divided differences are
+    # taken on exactly the same accepted steps, including the event bracket.
+    si = [start[1] * di, start[2] * di, start[3] / di, start[4] / di]
+    event = integrate_ray(units, CMOD, start, 0, 2e-2)
+    physical = integrate_ray(CMOD, si, 0, 2e-2)
+    @test event.status === physical.status === :conversion_event
+    @test event.sigma == physical.sigma
+    @test event.zdot ≈ physical.zdot .* scale rtol = 2eps()
+    @test event.zddot ≈ physical.zddot .* scale rtol = 2eps()
+    plain = integrate_ray(units, CMOD, start, span...; detect_conversion = false)
+    @test isempty(plain.zdot) && isempty(plain.zddot)
     same_wave(
         integrate_ray_amplitude(units, CMOD, start, front .* di^2, span...; damping = false),
         integrate_ray_amplitude(CMOD, START, front, span...; damping = false),
@@ -579,6 +602,7 @@ end
         "initial_step must be positive" => wave(; initial_step = 0),
         "amplitude state must be finite" => wave(; lnE20 = Inf),
         "state must be (r, z, kr, kz)" => () -> antenna_focusing(CMOD, y[1:3]),
+        "state must be (r, z, kr, kz)" => () -> antenna_focusing(cmod_units(), CMOD, [y; 0]),
         "ill-defined here" => () -> antenna_focusing(CMOD, collect(flat)),
         "sigma_span must be positive" => () -> trace_rays(CMOD; LAUNCH..., sigma_span = 0),
         "max_conversions must be ≥ 0" => () -> trace_rays(CMOD; LAUNCH..., max_conversions = -1),

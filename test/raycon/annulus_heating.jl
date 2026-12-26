@@ -93,12 +93,18 @@ end
     falling, early = [0 0.2 0.1; 0 0 0; 0 0 0], [0.1 0.2 0.3; 0 0 0; 0 0 0]
     instant = (; sigma = [0.0, 0.0, 1.0])
     inverse = [(-0.1, 0.0), (2.4, 0.0), (2.9, 0.0)]
+    hidden = trace(path(PLACES, TAKEN), path(PLACES, TAKEN; status = :parent_absorbed))
+    root = trace((; status = :parent_absorbed))
     source(traced; options...) = () -> electrons(MESH, traced; options...)
     receiver(traced = ORDINARY; options...) = () -> ions(MESH, traced; options...)
     check_inputs(
         "with amplitude transport" => source((; rays = [])),
         "one amplitude trajectory per ray" => source((rays = [], amplitude = [])),
         "complete ray and amplitude result" => source(along(TAKEN; status = :max_steps)),
+        "launch ray cannot have an absorbed parent" => receiver(root),
+        "absorbed parent must have no history" => source(hidden),
+        "absorbed parent must have no history" => receiver(hidden),
+        "absorbed parent must have no history" => () -> joint(hidden),
         "invalid Raycon trajectory" => source(along(TAKEN .* NaN)),
         "invalid Raycon trajectory" => source(along(TAKEN[1:2, :])),
         "no positive deposited history" => source(absent),
