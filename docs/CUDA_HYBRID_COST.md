@@ -49,16 +49,57 @@ on the small mesh, 580 and 451 on the larger mesh. The first failing
 status stays latched until the end of a derivative. Kernels in that
 sequence address fixed buffers independently of the field values.
 
-The end-to-end cost gate remains open. Process peak including
+In the original pair the process peak including
 compilation rose from 1.801 to 1.892 GB. Setup and service allocations
 increased, and archive writing was slower, especially for the small
 mesh. Device live bytes include pooled allocations and earlier
 workloads. They do not measure the instantaneous high-water mark.
-Repetition on an otherwise idle system and other shapes, grid sizes
-and closures are still needed.
+The paired run below adds a pool measurement.
 
 [Baseline samples and trace](../benchmark/measurements/cuda_hybrid_2026_12_26/baseline.txt)
 and [candidate samples and trace](../benchmark/measurements/cuda_hybrid_2026_12_26/candidate.txt)
 include CUDA versions, compilation warmups, allocations and process
 peaks. The recorded Windows trace includes an escaped carriage return
 on some labels. The driver now trims it before aggregation.
+
+## Matched trajectory and peak device pool use
+
+In a second comparison the same driver used `CUDA.@timed` and reset
+the CUDA memory pool high-water counters before every call. Run
+`benchmark/cuda_hybrid.jl write DIRECTORY` against the earlier project
+and `benchmark/cuda_hybrid.jl read DIRECTORY` against the new one, with
+`HPIC_CUDA_TRACE=1` and an unused directory. This leaves a separate
+reference file per size. Both processes used Julia 1.13.5, CUDA.jl 6.4.1,
+cuFFT 12.4 and CUPTI 2026.3.1. The [older process](../benchmark/measurements/cuda_hybrid_2026_12_26/pool-old.txt)
+ran the solver at `aa867f5c`. The [newer process](../benchmark/measurements/cuda_hybrid_2026_12_26/pool-new.txt)
+ran the Cartesian extension with the stricter clock check. The
+isothermal run has neither interspecies drag nor source events.
+
+The two revisions had to match every marker ID, tag and weight, the
+clock and velocity phase, the density floor count and the schema.
+For every field, position and velocity component the absolute difference
+after 16 steps had to be at most 2 × 10⁻¹⁰. The largest differences
+were zero and 2.65 × 10⁻¹⁷, respectively. Both runs passed the same
+restart and divergence checks as the original comparison.
+
+| Cells | Build | Setup ms | Step ms | Host B/step | Diagnostics ms | Save ms | Load ms | Archive ms | Resume ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | Earlier | 8.952 | 12.433 | 247,975 | 2.246 | 19.392 | 6.715 | 66.550 | 7.045 |
+| 64 | Newer | 3.348 | 9.668 | 235,431 | 1.149 | 12.244 | 2.657 | 67.266 | 3.134 |
+| 4096 | Earlier | 19.966 | 18.805 | 332,359 | 6.076 | 19.433 | 14.176 | 76.837 | 24.597 |
+| 4096 | Newer | 10.844 | 13.944 | 320,183 | 7.087 | 20.103 | 9.813 | 77.644 | 17.962 |
+
+Median full-step time fell by 22.2% and 25.9%. Each trace repeated
+the original transfer counts. CUDA allocations per step remained at
+368 and 8,336 bytes. The largest used-pool readings across the 15
+steps fell from 804,144 to 765,744 bytes and from 129,932,656 to
+117,325,904 bytes. These include earlier allocations still awaiting
+collection. Pool reservations remained at 32 and 128 MiB. The counters
+exclude other memory used by the driver and libraries.
+
+Full process peaks including compilation were 1.799 and 1.781 GB in
+this pair. Their ordering reversed between pairs. Setup and service
+host allocations remained higher in the new revision. Archive writes
+took longer, as did the larger diagnostic and raw save. These shared
+machine runs establish the step and transfer measurements. They do
+not establish an improvement in peak process memory or every service.

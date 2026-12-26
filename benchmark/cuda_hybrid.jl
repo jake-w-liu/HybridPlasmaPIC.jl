@@ -1,6 +1,6 @@
 # Julia 1.13+, in the environment of tools/cuda_tests.jl. Run outside MPI.
 # Time complete synchronized calls, after warming both restart paths.
-using HybridPlasmaPIC
+using HybridPlasmaPIC, Serialization
 import CUDA
 include("../test/device/support/cuda_hybrid.jl")
 CUDA.allowscalar(false)
@@ -34,17 +34,51 @@ end
 
 function sample(f, name, trial)
     CUDA.synchronize()
-    measured = @timed f()
-    CUDA.synchronize()
+    CU = parentmodule(CUDA.used_memory)
+    pool = CU.pool_create(CUDA.device())
+    for flag in (CU.MEMPOOL_ATTR_USED_MEM_HIGH, CU.MEMPOOL_ATTR_RESERVED_MEM_HIGH)
+        CU.attribute!(pool, flag, UInt64(0))
+    end
+    before = CUDA.used_memory()
+    measured = CUDA.@timed f()
+    high(attr) = Int(CU.attribute(UInt64, pool, attr))
     println((;
         name,
         trial,
         seconds = measured.time,
-        host_bytes = measured.bytes,
+        host_bytes = measured.cpu_bytes,
+        gpu_bytes = measured.gpu_bytes,
+        before,
+        used_high = high(CU.MEMPOOL_ATTR_USED_MEM_HIGH),
+        reserved_high = high(CU.MEMPOOL_ATTR_RESERVED_MEM_HIGH),
         gpu_live = CUDA.used_memory(),
         process_peak = Sys.maxrss(),
     ))
     return measured.value
+end
+
+# Use distinct processes and the same file for the two revisions. Compare
+# the complete state after timing, including the staggered velocity phase.
+function reference(saved, n, count)
+    isempty(ARGS) && return nothing
+    file = joinpath(ARGS[2], "state-$n-$count")
+    if first(ARGS) == "write"
+        isfile(file) && error("provide an unused output directory")
+        mkpath(ARGS[2])
+        serialize(file, saved)
+        return nothing
+    end
+    old = deserialize(file)
+    clock(s) = (s.time, s.step, s.last_dt, s.velocity_offset, s.floor_count, s.schema)
+    @assert isequal(clock(saved), clock(old))
+    p, q = only(saved.species), only(old.species)
+    @assert isequal((p.id, p.tag, p.weight), (q.id, q.tag, q.weight))
+    arrays(a, f) = (a.x..., a.v..., f.n, f.ninv, f.pe, f.E..., f.B..., f.ui..., f.J..., f.gradp...)
+    err =
+        maximum(map((a, b) -> maximum(abs, a - b), arrays(p, saved.fields), arrays(q, old.fields)))
+    @assert err <= 2e-10
+    println((; n, count, err))
+    return nothing
 end
 
 function compare(n, count, directory)
@@ -75,6 +109,7 @@ function compare(n, count, directory)
         sample(() -> step!(st), :step, i)
     end
     saved = cuda_hybrid_host_snapshot(st)
+    reference(saved, n, count)
     services(st)
     @assert isequal(cuda_hybrid_host_snapshot(st), saved)
     d = cuda_hybrid_host_diagnostics(st)
@@ -100,6 +135,9 @@ function compare(n, count, directory)
         ))
     end
 end
+isempty(ARGS) ||
+    (length(ARGS) == 2 && first(ARGS) in ("write", "read")) ||
+    error("use no arguments or write|read followed by a directory")
 mktempdir() do directory
     for (n, count) in ((64, 256), (4096, 65536))
         compare(n, count, directory)
