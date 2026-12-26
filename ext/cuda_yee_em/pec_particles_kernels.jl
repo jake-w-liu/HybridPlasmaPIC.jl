@@ -99,12 +99,23 @@ end
     return s, cell, CUDA.sub_rn(s, Float64(cell - 1)), valid
 end
 
-@inline function _cyp_kick(E, B, v, cell, f, qm, half)
+@inline function _cyp_kick(E, B, v, cell, f, qm, half, mover)
     ey, oky = _cye_node_gather(E[2], cell, cell + 1, f)
     ez, okz = _cye_node_gather(E[3], cell, cell + 1, f)
     @inbounds begin
         e = (E[1][cell], ey, ez)
         b = (0.0, B[1][cell], B[2][cell])
+    end
+    if mover !== nothing
+        (; c, light, power, electric, magnetic) = mover
+        # A neutral marker must keep its incoming velocity bitwise, even
+        # if the gathered fields would trigger a proper-velocity conversion.
+        if iszero(electric) && iszero(magnetic)
+            _, _, admitted = _cye_rel_beta(v, c)
+            return v, oky && okz && admitted
+        end
+        result, valid = _cye_rel_kick(v, e, b, electric, magnetic, c, light, power)
+        return result, oky && okz && valid
     end
     result = first(_CH._boris_kick_parts(v..., e..., b..., qm, half, _CUDARNOps()))
     return result, oky && okz && all(_ch_supported, result)
@@ -119,11 +130,27 @@ end
     return true
 end
 
-@inline function _cyp_kinetic(v, mw)
+@inline function _cyp_lorentz(v, mover)
+    mover === nothing && return 1.0, true
+    _, beta2, admitted = _cye_rel_beta(v, mover.c)
+    admitted || return 1.0, false
+    g = _cye_rel_gamma(v, beta2, mover.light, mover.power)
+    return g, _ch_supported(g) && g >= 1
+end
+
+@inline function _cyp_kinetic(v, mw, mover)
     x, okx = _cye_product(v[1], v[1])
     y, oky = _cye_product(v[2], v[2])
     z, okz = _cye_product(v[3], v[3])
     speed2 = CUDA.add_rn(CUDA.add_rn(x, y), z)
+    if mover !== nothing
+        # c²(γ-1) = |v|² γ/(1+1/γ) also resolves the slow limit.
+        gamma, admissible = _cyp_lorentz(v, mover)
+        factor = CUDA.div_rn(gamma, CUDA.add_rn(1.0, CUDA.div_rn(1.0, gamma)))
+        scaled, okm = _cye_product(mw, factor)
+        k, ok = _cye_product(scaled, speed2)
+        return k, admissible && ok && okx && oky && okz && okm
+    end
     half_mass, okm = _cye_product(0.5, mw)
     k, ok = _cye_product(half_mass, speed2)
     return k, ok && okx && oky && okz && okm
@@ -231,7 +258,7 @@ end
     return true
 end
 
-function _cyp_seed_particles!(status, bins, layout, x, v, weight, q, m, L, dx, count)
+function _cyp_seed_particles!(status, bins, layout, x, v, weight, q, m, L, dx, mover, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -241,7 +268,7 @@ function _cyp_seed_particles!(status, bins, layout, x, v, weight, q, m, L, dx, c
         _, cell, f, chart = _cyp_coordinate(at, L, dx, layout.n)
         charge, okq = _cye_product(q, w)
         mass, okm = _cye_product(m, w)
-        k, okk = _cyp_kinetic(u, mass)
+        k, okk = _cyp_kinetic(u, mass, mover)
         valid =
             chart &&
             _ch_supported(at) &&
@@ -262,7 +289,26 @@ function _cyp_seed_particles!(status, bins, layout, x, v, weight, q, m, L, dx, c
     return nothing
 end
 
-function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, h, L, dx, count)
+function _cyp_drift!(
+    status,
+    bins,
+    layout,
+    xout,
+    vout,
+    x,
+    v,
+    w,
+    q,
+    m,
+    qm,
+    E,
+    B,
+    h,
+    L,
+    dx,
+    mover,
+    count,
+)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -272,7 +318,7 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
         start, i, fi, chart = _cyp_coordinate(at, L, dx, layout.n)
         charge, okq = _cye_product(q, weight)
         mass, okm = _cye_product(m, weight)
-        kinetic, okk = _cyp_kinetic(u, mass)
+        kinetic, okk = _cyp_kinetic(u, mass, mover)
         if !(
             chart &&
             _ch_supported(at) &&
@@ -287,7 +333,7 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
             _ch_flag!(status, 1, p, 1)
             return nothing
         end
-        drift, kick_ok = _cyp_kick(E, B, u, i, fi, qm, h / 2)
+        drift, kick_ok = _cyp_kick(E, B, u, i, fi, qm, h / 2, mover)
         y, vx, hit, first, last, side, flight_ok = _cyp_flight(at, drift[1], h, L, dx)
         finish, j, fj, end_ok = _cyp_coordinate(y, L, dx, layout.n)
         contact, k, _, hit_ok = _cyp_coordinate(hit, L, dx, layout.n)
@@ -324,8 +370,10 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
         _cyp_bin_add!(bins, layout.stride, layout.tally + 1, abs(charge))
         _cyp_bin_add!(bins, layout.stride, layout.tally + 2, kinetic)
         if side != 0
-            impulse, oki = _cye_product(mass, CUDA.sub_rn(drift[1], vx))
-            if !oki
+            gamma, admitted = _cyp_lorentz(drift, mover)
+            inertia, okg = _cye_product(mass, gamma)
+            impulse, oki = _cye_product(inertia, CUDA.sub_rn(drift[1], vx))
+            if !(admitted && okg && oki)
                 _ch_flag!(status, 3, p, 3)
                 return nothing
             end
@@ -340,7 +388,7 @@ function _cyp_drift!(status, bins, layout, xout, vout, x, v, w, q, m, qm, E, B, 
     return nothing
 end
 
-function _cyp_finish!(status, bins, layout, x, v, weight, m, qm, E, B, half, L, dx, count)
+function _cyp_finish!(status, bins, layout, x, v, weight, m, qm, E, B, half, L, dx, mover, count)
     p = _ch_index()
     if p <= count
         @inbounds begin
@@ -348,8 +396,8 @@ function _cyp_finish!(status, bins, layout, x, v, weight, m, qm, E, B, half, L, 
             u = (v[1][p], v[2][p], v[3][p])
             mass, okm = _cye_product(m, weight[p])
         end
-        final, okv = _cyp_kick(E, B, u, i, f, qm, half)
-        energy, okk = _cyp_kinetic(final, mass)
+        final, okv = _cyp_kick(E, B, u, i, f, qm, half, mover)
+        energy, okk = _cyp_kinetic(final, mass, mover)
         if !(chart && okm && okv && okk)
             _ch_flag!(status, 4, p, 1)
             return nothing

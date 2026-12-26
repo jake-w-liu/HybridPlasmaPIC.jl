@@ -1,6 +1,6 @@
 # Resident CUDA electromagnetic PIC with conducting plates
 
-`cuda_yee_pec_em_stepper` advances nonrelativistic D1/3V Float64 particles and
+`cuda_yee_pec_em_stepper` advances D1/3V Float64 particles and
 Maxwell fields on one CUDA device. The two stationary PEC plates reflect particles
 specularly. Use a nonempty ordered list of DeviceMemory populations or one
 DeviceMemory `ParticleSet`. Each species can be empty, and its charge may have
@@ -33,6 +33,22 @@ the first longitudinal face. The interior Gauss solve determines the other faces
 the longitudinal field then evolves by Ampère's law. This leaves the cavity's
 electric trace free to respond to the particles. `Bx` is zero. The fixed positive
 interval must satisfy the represented Maxwell CFL bound.
+
+## Choice of mover
+
+The default is classical Boris, stored as schema 1. Pass `relativistic=true`
+for the proper-momentum Boris mover, schema 2. Input, endpoint and restart
+vectors store physical velocity. The electric half impulse and the magnetic
+rotation act on proper velocity, with the Lorentz factor evaluated after
+the first electric impulse. Opening, drift and closing velocities must
+satisfy the same subluminal margin as in the periodic CUDA mover. The
+drift velocity determines both the contact and the split current.
+
+For a specular reflection, the drift Lorentz factor stays fixed. The normal
+impulse delivered to a plate is `m*w*γ*(vx_in - vx_out)`. The kinetic
+diagnostic evaluates `m*w*|v|²*γ/(1 + 1/γ)` to retain slow-particle energy
+when `γ - 1` rounds to zero. Both signs of charge, neutral particles and
+contacts at either end of the drift use this convention.
 
 ## Particle contact and current
 
@@ -90,6 +106,17 @@ charge and longitudinal solve. Rejected proposals leave committed arrays
 and the clock intact.
 
 This constructor covers CIC, one fixed interval, a single CUDA device and
-elastic normal reflection at both plates. Other shape orders, relativistic or
+elastic normal reflection at both plates. Other shape orders,
 multicontact drift, absorbing or thermal particle walls, and field damping
 require separate implementations.
+
+## Physical checks
+
+The [capacitor experiment](../benchmark/measurements/cuda_pec_relativistic_2026_12_27/README.md)
+compares two charged beams to independent proper-momentum equations.
+The maximum field, velocity and position error fell with orders
+1.998–2.000. The [device tests](../test/device/cuda_yee_em.jl) include
+a charged turn at a plate and separate instantaneous and terminal
+contacts. CUDA.jl 6.6.0 read the schema 1 and 2 histories from 6.4.1
+and reproduced the next step. The measured cost of proper momentum
+was 10–12% per step at 8 and 256 cells.

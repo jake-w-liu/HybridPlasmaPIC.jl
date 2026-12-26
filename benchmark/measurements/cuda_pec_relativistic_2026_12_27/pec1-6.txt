@@ -1,0 +1,15 @@
+[testset] depth=2 seconds=16.8 compile=13.7 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=false
+[testset] depth=2 seconds=2.7 compile=2.2 name=Periodic trajectories and staggered Maxwell, CIC(), relativistic=true
+[testset] depth=2 seconds=3.0 compile=2.3 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=false
+[testset] depth=2 seconds=1.3 compile=1.3 name=Periodic trajectories and staggered Maxwell, TSC(), relativistic=true
+[testset] depth=2 seconds=3.9 compile=2.3 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=false
+[testset] depth=2 seconds=1.3 compile=1.3 name=Periodic trajectories and staggered Maxwell, PCS(), relativistic=true
+[testset] depth=2 seconds=10.0 compile=8.0 name=Relativistic subcycles, longitudinal correction and restart
+[testset] depth=2 seconds=1.9 compile=1.8 name=Failed Boris admission and late fine drift leave the outer state intact
+[testset] depth=2 seconds=7.6 compile=5.1 name=PEC charge at a round trip, immediate and terminal contacts
+[testset] depth=2 seconds=4.2 compile=3.0 name=PEC layer, prescribed current and exact device ledger
+[testset] depth=2 seconds=5.4 compile=3.2 name=Relativistic stationary PEC impulse, path currents and proper velocity
+[testset] depth=1 seconds=90.1 compile=47.1 name=device/cuda_yee_em.jl
+[testset] depth=0 seconds=90.6 compile=47.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  211    211  1m30.6s

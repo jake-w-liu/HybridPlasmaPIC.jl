@@ -245,12 +245,20 @@ function _cyp_measure(st, opening, final, impulse, step; seed = false)
     )
 end
 
+_cyp_schema(cfg) = _cye_rel_policy(cfg) === nothing ? 1 : 2
+
+function _cyp_mover(cfg, index)
+    rel = _cye_rel_policy(cfg)
+    rel === nothing && return nothing
+    return (; cfg.c, rel.light, rel.power, rel.kicks[index]...)
+end
+
 function _cyp_seed!(st, species, f, impulse)
     cfg, layout = st.configuration, st.layout
     L, dx = only(cfg.L), only(cfg.dx)
     fill!(st.bins, 0)
     foreach(a -> fill!(a, 0.0), impulse)
-    for (ps, (q, m, _)) in zip(species, cfg.factors)
+    for (index, (ps, (q, m, _))) in enumerate(zip(species, cfg.factors))
         _ch_launch!(
             st,
             "PEC PIC opening particles",
@@ -265,6 +273,7 @@ function _cyp_seed!(st, species, f, impulse)
             m,
             L,
             dx,
+            _cyp_mover(cfg, index),
         )
     end
     _cyp_extract!(st, f.Q, layout.newQ)
@@ -278,7 +287,7 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
     n, L, dx, h = layout.n, only(cfg.L), only(cfg.dx), cfg.dt
     fill!(st.bins, 0)
     _cyp_field_values(st, old)
-    for (ps, (x, v), (q, m, qm)) in zip(species, motions, cfg.factors)
+    for (index, (ps, (x, v), (q, m, qm))) in enumerate(zip(species, motions, cfg.factors))
         _ch_launch!(
             st,
             "PEC PIC Boris drift and plate contact",
@@ -299,6 +308,7 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
             h,
             L,
             dx,
+            _cyp_mover(cfg, index),
         )
     end
     _cyp_extract!(st, st.opening_Q, layout.oldQ)
@@ -317,7 +327,7 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
         impulse[1],
     )
     _cyv_field_step!(st, _cyp_transverse(old), _cyp_transverse(next), Base.tail(impulse))
-    for (ps, (x, v), (_, m, qm)) in zip(species, motions, cfg.factors)
+    for (index, (ps, (x, v), (_, m, qm))) in enumerate(zip(species, motions, cfg.factors))
         _ch_launch!(
             st,
             "PEC PIC closing Boris kick",
@@ -335,6 +345,7 @@ function _cyp_propose!(st, species, old, next, impulse, motions, step)
             h / 2,
             L,
             dx,
+            _cyp_mover(cfg, index),
         )
     end
     return _cyp_measure(st, old, next, impulse, step)
@@ -384,7 +395,7 @@ function _cyp_new_state(cfg, layout, owners, ctx, dev, stream)
 end
 
 """
-    cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, E=nothing, B=nothing)
+    cuda_yee_pec_em_stepper(n, L, species; dt, c=1, left_electric=0, relativistic=false, E=nothing, B=nothing)
 
 Construct a ready resident Float64 D1/3V CUDA electromagnetic PIC state with
 two stationary PEC plates and specular particle reflection. Provide the two
@@ -392,6 +403,8 @@ transverse electric seeds at the `n+1` nodes, including zero plate values,
 and the two magnetic seeds at the `n` cells. Longitudinal E is initialized
 from particle charge and the left electric trace. The model uses CIC and
 admits a represented normal flight shorter than one cell per fixed step.
+With `relativistic=true`, pass physical velocities as usual. The kick uses
+proper momentum, and reflection transfers relativistic momentum to the plate.
 """
 function _CH.cuda_yee_pec_em_stepper(
     n::Tuple,
@@ -400,6 +413,7 @@ function _CH.cuda_yee_pec_em_stepper(
     dt::Real,
     c::Real = 1,
     left_electric::Real = 0,
+    relativistic::Bool = false,
     E = nothing,
     B = nothing,
 )
@@ -433,6 +447,10 @@ function _CH.cuda_yee_pec_em_stepper(
             counts = count,
         ),
     )
+    if relativistic
+        rel = _cye_rel_configuration(factors, cfg.dt, cfg.c)
+        cfg = (; cfg..., relativistic_mover = rel)
+    end
     CUDA.functional() || throw(ArgumentError("$_CYP_CONTEXT requires a functional CUDA device"))
     ctx, dev = CUDA.context(only(first(owners).x)), CUDA.device(only(first(owners).x))
     CUDA.context()

@@ -282,3 +282,86 @@ end
         @test isequal(snapshot(other), snapshot(st))
     end
 end
+
+function energetic_cavity(; relativistic = true, speed = -0.5)
+    a = population([1 / 32], (speed, 0.25, -0.125); weight = 0.25)
+    b = population([0.0, L - DT], ([-1.0, 1.0], 0, 0); q = 0, m = 2, weight = 0.25)
+    return cuda_yee_pec_em_stepper((N,), (L,), [a, b]; dt = DT, c = C, relativistic)
+end
+
+function plate_reference(v, x, fields, factor)
+    i = min(floor(Int, x / DX) + 1, N)
+    f = x / DX - (i - 1)
+    e = [fields.E[1][i], ((1 - f) * fields.E[d][i] + f * fields.E[d][i+1] for d = 2:3)...]
+    b = [0.0, fields.B[1][i], fields.B[2][i]]
+    g = 1 / sqrt(1 - dot(v, v) / C^2)
+    minus = g .* v .+ (factor * DT / 4) .* e
+    t = (factor * DT / (4sqrt(1 + dot(minus, minus) / C^2))) .* b
+    # Solve the implicit magnetic rotation directly in proper velocity.
+    skew = [0.0 t[3] -t[2]; -t[3] 0.0 t[1]; t[2] -t[1] 0.0]
+    u = (I - skew) \ ((I + skew) * minus) + (factor * DT / 4) .* e
+    return u ./ sqrt(1 + dot(u, u) / C^2)
+end
+
+@testset "Relativistic stationary PEC impulse, path currents and proper velocity" begin
+    st = energetic_cavity()
+    gamma(v) = 1 / sqrt(1 - dot(v, v) / C^2)
+    v = [-0.5, 0.25, -0.125]
+    a0 = snapshot(st)
+    @test a0.schema == 2
+    @test a0.ledger.kinetic ≈ C^2 * (0.25 * (gamma(v) - 1) + gamma([1.0, 0, 0]) - 1) atol = 2e-15
+    a = snapshot(step!(st))
+    r = diagnose(st)
+    @test r.contacts == (2, 1)
+    @test r.wall_impulse[1] ≈ -gamma(v) / 4 - gamma([1.0, 0, 0]) atol = 3e-15
+    @test r.wall_impulse[2] ≈ gamma([1.0, 0, 0]) atol = 3e-15
+    @test r.wall_work == 0.0
+    @test r.gauss_residual == r.continuity_residual == 0.0
+    @test a.species[2].v[1] == [1.0, -1.0]
+    @test a.species[2].x[1] == [DT, L]
+    @test only(a.species[1].x[1]) == 1 / 32
+    @test all(iszero, a.last_impulse[1])
+    for d = 2:3
+        current = -DT * v[d] * 0.25 / DX
+        @test a.last_impulse[d][1:2] == current .* [31 / 32, 1 / 32]
+    end
+    final = plate_reference([0.5, 0.25, -0.125], 1 / 32, a.fields, -1.0)
+    @test collect(only.(a.species[1].v)) ≈ final atol = 3e-15
+    @test r.kinetic ≈ C^2 * (0.25 * (gamma(final) - 1) + gamma([1.0, 0, 0]) - 1) atol = 3e-15
+    @test r.particle_work_defect == r.kinetic - r.opening_kinetic - r.current_work
+    mktempdir() do dir
+        raw, arc = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(arc, st; rng_seed = 37)
+        next = snapshot(step!(st))
+        for (load!, path) in ((load_checkpoint!, raw), (load_archive!, arc))
+            restored = energetic_cavity()
+            @test load!(restored, path) === restored
+            @test isequal(snapshot(restored), a)
+            @test isequal(snapshot(step!(restored)), next)
+            @test_throws ArgumentError load!(energetic_cavity(; relativistic = false), path)
+        end
+        for bad in (
+            (; a..., schema = 1),
+            (; a..., ledger = (; a.ledger..., wall_impulse = (-1.25, 1.0))),
+            deepcopy(a),
+        )
+            bad.ledger == a.ledger && bad.schema == 2 && (bad.previous_motion[1].v[2][1] = C)
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), next)
+        end
+    end
+    @test_throws ArgumentError energetic_cavity(; speed = C)
+    @test_throws ArgumentError energetic_cavity(; speed = prevfloat(C))
+end
+
+@testset "Relativistic cavity slow and near-light limits" for speed in (2.0^-36, C * (1 - 2.0^-28))
+    p = population([L / 2], (speed, 0, 0); q = 0, weight = 1.0)
+    st = cuda_yee_pec_em_stepper((N,), (L,), p; c = C, dt = DT, relativistic = true)
+    expected = Float64(BigFloat(C)^2 * (1 / sqrt(1 - (BigFloat(speed) / C)^2) - 1))
+    @test diagnose(st).kinetic ≈ expected rtol = 16eps()
+    a = snapshot(step!(st))
+    @test a.ledger.kinetic == a.ledger.opening_kinetic
+    @test only(a.species[1].v[1]) == speed
+end

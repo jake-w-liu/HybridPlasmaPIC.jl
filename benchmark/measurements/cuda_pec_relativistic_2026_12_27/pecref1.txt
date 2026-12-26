@@ -1,0 +1,8 @@
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+(n = 8, markers = 1, rel = true, step = 2, dv = 2.28703206982539e-5, de = 0.0005518595990728903, dx = 0.0002759297995365839, error = 0.0005518595990728903, continuity_residual = 0.0, gauss_residual = 0.0, energy_error = 5.163524287077337e-5)
+(n = 8, markers = 1, rel = true, step = 4, dv = 5.7322288238292884e-6, de = 0.00013814076932960884, dx = 6.90703846649432e-5, error = 0.00013814076932960884, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 1.29948266798241e-5)
+(n = 8, markers = 1, rel = true, step = 8, dv = 1.4339743552582718e-6, de = 3.4546144708769155e-5, dx = 1.7273072354523356e-5, error = 3.4546144708769155e-5, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 3.2541026573351672e-6)
+(n = 8, markers = 1, rel = true, step = 16, dv = 3.585509358305927e-7, de = 8.637220078155927e-6, dx = 4.3186100392167415e-6, error = 8.637220078155927e-6, continuity_residual = 5.551115123125783e-17, gauss_residual = 0.0, energy_error = 8.13863225035405e-7)
+(orders = (1.9981621081580934, 1.9995425410138337, 1.9998857619020864),)
+Test Summary:              | Pass  Total   Time
+Relativistic PEC capacitor |   45     45  18.4s

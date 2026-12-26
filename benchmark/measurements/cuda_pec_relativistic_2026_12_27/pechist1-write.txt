@@ -1,0 +1,3 @@
+(julia = v"1.13.5", cuda = v"6.4.1", gpu = "NVIDIA RTX PRO 4000 Blackwell")
+Test Summary:     | Total   Time
+PEC fresh process |     0  22.9s

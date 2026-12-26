@@ -71,7 +71,7 @@ function _cyp_host_validate(saved, st)
     cfg = st.configuration
     _ch_keys(saved, _CYP_PAYLOAD)
     saved.integrator === :resident_cuda_pec_yee_pic &&
-        saved.schema === 1 &&
+        saved.schema === _cyp_schema(cfg) &&
         saved.phase === :synchronized_integer &&
         isequal(saved.configuration, cfg) || throw(
         ArgumentError("$_CYP_CONTEXT checkpoint family, phase or fixed configuration differs"),
@@ -184,7 +184,7 @@ function _cyp_snapshot(st, species)
     )
     return (;
         integrator = :resident_cuda_pec_yee_pic,
-        schema = 1,
+        schema = _cyp_schema(st.configuration),
         configuration = st.configuration,
         phase = :synchronized_integer,
         time = st.time,
