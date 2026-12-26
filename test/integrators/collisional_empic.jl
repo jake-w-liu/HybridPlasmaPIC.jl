@@ -429,8 +429,7 @@ end
     # Alter both earlier and cumulative momentum so the latest transfer still closes.
     run = started(:two_sided)
     advance!(run...)
-    shift(part) =
-        put(x -> x + third, :inner, :coupled_phase, :endpoint_coulomb, part, :momentum, 1)
+    shift(part) = put(x -> x + third, :inner, :coupled_phase, :endpoint_coulomb, part, :momentum, 1)
     check_damage(run, message => shift(:previous) ∘ shift(:total))
 end
 

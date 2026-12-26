@@ -28,15 +28,17 @@ end
 function _implicit_pic_previous_target(saved, current)
     pair = (saved, current)
     return pair === (
-        :newton_forward_jv_gmres_identity_armijo_v1,
-        :newton_forward_jv_gmres_identity_armijo_v2,
-    ) || pair === (
-        :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1,
-        :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
-    ) || pair === (
-        :newton_forward_jv_gmres_boris_chain_right_armijo_v1,
-        :newton_forward_jv_gmres_boris_chain_right_armijo_v2,
-    )
+               :newton_forward_jv_gmres_identity_armijo_v1,
+               :newton_forward_jv_gmres_identity_armijo_v2,
+           ) ||
+           pair === (
+               :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v1,
+               :newton_forward_jv_gmres_vacuum_maxwell_right_armijo_v2,
+           ) ||
+           pair === (
+               :newton_forward_jv_gmres_boris_chain_right_armijo_v1,
+               :newton_forward_jv_gmres_boris_chain_right_armijo_v2,
+           )
 end
 
 function _implicit_hybrid_checkpoint_report(

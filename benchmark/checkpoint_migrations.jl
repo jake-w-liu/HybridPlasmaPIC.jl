@@ -142,8 +142,7 @@ function expected_record(case, old)
             solver_policy = :newton_forward_jv_gmres_boris_chain_right_armijo_v2
         else
             @test old.schema === 1
-            @test old.configuration.solver_policy ===
-                  :newton_forward_jv_gmres_identity_armijo_v1
+            @test old.configuration.solver_policy === :newton_forward_jv_gmres_identity_armijo_v1
             solver_policy = :newton_forward_jv_gmres_identity_armijo_v2
         end
         return (; old..., configuration = (; old.configuration..., solver_policy))
