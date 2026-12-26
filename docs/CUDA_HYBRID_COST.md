@@ -103,3 +103,44 @@ host allocations remained higher in the new revision. Archive writes
 took longer, as did the larger diagnostic and raw save. These shared
 machine runs establish the step and transfer measurements. They do
 not establish an improvement in peak process memory or every service.
+
+## Alternating comparison protocol
+
+The [paired driver](../benchmark/cuda_hybrid_pairs.jl) starts separate
+Julia processes for `aa867f5c` and the current package. Supply project
+directories with the same CUDA.jl 6.4.1, dependencies and compiler.
+Run outside MPI with one Julia and one BLAS thread and reserve the
+GPU for this experiment. Preserve all logs including failed profiles.
+
+```sh
+julia --startup-file=no benchmark/cuda_hybrid_pairs.jl BEFORE AFTER
+```
+
+The scope is the original D1 Float64 isothermal path. At 64 and
+4,096 cells use 256 and 65,536 unit-charge markers respectively.
+The CIC case uses one species. TSC adds a second species with
+charge 2, mass 5, number density 1/4 and one more than a quarter
+of the primary marker count, and an empty third species. Each
+profile uses the smooth magnetic wave above. Both steppers use
+the same velocity phase and dt. Compare all physical arrays after
+129 and 641 steps at the existing 2 × 10⁻¹⁰ absolute limit, and
+require identical IDs, tags, charges, masses, weights and clocks.
+
+The screen covers 16 alternating pairs of eight complete steps. The
+baseline also runs 16 identical-work and 16 doubled-work pairs on
+independent, equally advanced copies of each profile. For both the
+ratio of medians and the median of paired ratios the identical control
+must be in [2/3, 1.5] and doubled work above 1.5. The full-step target
+is below 1 for both ratios. For setup and each service the ceiling
+remains 1.5 across eight alternating pairs. Record compilation and
+host and device allocation separately. Include every sample.
+
+After timing, advance another 512 steps in eight blocks, record
+throughput, running pool peaks and live bytes before and after
+collection. Measure CUPTI kernel and copy durations and group
+transfers by direction and byte count in a separate step. Every
+transfer over the host interface must fit a scalar or a three-word
+status record. A sustained increase in live memory after collection
+or a failed timing control leaves resource qualification open.
+This protocol is specific to the first periodic solver. Broader
+closure, precision, geometry and failure costs have separate gates.
