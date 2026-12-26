@@ -194,6 +194,12 @@ function _sg_em_arrays(em::_SlabGyroEM)
         em.rows...,
         _solver_arrays(em.solver)...,
     ]
+    # Deposition fills one row at a time, but the later current solve and
+    # particle push read all rows. None may overwrite another row's buffers.
+    sizehint!(arrays, length(arrays) + 3 * sum(length, em.rows))
+    for species in em.rows, row in species
+        push!(arrays, row.nodes, row.weights, row.gradients)
+    end
     if em.free !== nothing
         free = em.free
         push!(

@@ -227,6 +227,27 @@ end
     )
 end
 
+@testset "Each electromagnetic marker owns its complete ring stencil" begin
+    for initialized in (false, true), field in (:nodes, :weights, :gradients)
+        st = neutral(; MAGNETIC...)
+        initialized && init!(st)
+        em = st.electromagnetic
+        source, target = em.rows[1][1], em.rows[2][2]
+        part(name) = getfield(name === field ? source : target, name)
+        em.rows[2][2] = H._SlabEMRingRow(part(:nodes), part(:weights), part(:gradients))
+        state() = contents(st.owners, st.rho_gc, st.phi, st.initialized, st.step, em.rows, em.apar, em.canonical)
+        before = state()
+        if initialized
+            @test_throws "roles must be independent" step!(st, st.owners, 0.25)
+            @test_throws "roles must be independent" slab_gyrokinetic_diagnostics(st)
+        end
+        @test_throws "roles must be independent" init!(st)
+        @test isempty(differences(state(), before))
+        em.rows[2][2] = target
+        @test step!(init!(st), st.owners, 0.25) === st
+    end
+end
+
 @testset "A refused step leaves the model as it was, and so does an empty one" begin
     st = init!(ions())
     step!(st, st.owners, 0.25)
