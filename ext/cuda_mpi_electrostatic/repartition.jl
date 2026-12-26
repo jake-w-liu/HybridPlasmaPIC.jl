@@ -165,7 +165,9 @@ function _dcp_restart_particles!(st, targets, saved, target_layout)
     return sent
 end
 
-function _dcp_restore_remapped!(st, base, manifest, saved_layout)
+# All reads and exchanges build a host candidate. Leave the resident arrays
+# and phase untouched until every reader has accepted the full inventory.
+function _dcp_remapped_state(st, base, manifest, saved_layout)
     cfg = manifest.configuration
     quotient, remainder = divrem(cfg.ranks, st.size)
     fields, species, original_counts, optical_stock =
@@ -225,11 +227,15 @@ function _dcp_restore_remapped!(st, base, manifest, saved_layout)
     all(iszero, _DCPMPI.Allreduce(balance, +, st.comm)) || throw(
         ArgumentError("MPI/CUDA slab checkpoint particle inventory changed during repartition"),
     )
-    state = _dcp_stage(st, "changed-layout checkpoint optical order") do
+    return _dcp_stage(st, "changed-layout checkpoint optical order") do
         state = (; fields, species, transfer = (0, 0), winding)
         optical_stock === nothing && return state
         sort!(optical_stock; lt = _ces_photo_order)
         return merge(state, (; optical_stock))
     end
+end
+
+function _dcp_restore_remapped!(st, base, manifest, saved_layout)
+    state = _dcp_remapped_state(st, base, manifest, saved_layout)
     return _dcp_restore!(st, state, manifest.phase)
 end

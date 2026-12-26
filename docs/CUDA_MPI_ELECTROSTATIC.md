@@ -335,6 +335,15 @@ checks every issued ordinal against its authoritative optical shard, and
 replays both products of the latest batch on their physical owner devices.
 An incompatible native optical implementation rejects the restart before
 publication.
+
+The [host source tests](../test/device/support/cuda_slab_sources.jl)
+use three MPI readers and two or five saved slabs for schemas 13 through
+20. They check the full-width product IDs, source phase, particle rows,
+cyclic optical records and latest-batch masks. Rejection cases include a
+changed tag on one rank, an exhausted ID namespace and an ID that belongs
+to an unspent neutral. These tests use host-generated optical depths.
+Device replay and publication require a separate GPU run.
+
 `cuda_mpi_electrostatic_host_snapshot` uses the shard schema.
 Electric and charge halos are derived from the owned state at use.
 Each rank verifies its shard and prepares changed-count replacements.
