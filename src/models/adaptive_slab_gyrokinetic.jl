@@ -47,6 +47,25 @@ struct _AGKRemesh{T}
     opening::Vector{_SlabGyroStage{T}}
 end
 
+_agk_field_arrays(f) =
+    (f.phi, f.raw, f.source, f.residual, f.leaf_charge, f.leaf_absolute_charge, f.leaf_samples)
+
+# Field queries and mesh selection use derived arrays that are absent from
+# the scalar energy ledger. Keep a copy of the accepted vectors only. Reuse
+# their storage until a mesh change or restore replaces the hierarchy.
+function _agk_accept_field(field, previous = nothing)
+    arrays = _agk_field_arrays(field)
+    if previous === nothing
+        stored = map(copy, arrays)
+    else
+        stored = _agk_field_arrays(previous)
+        map(length, stored) == map(length, arrays) ||
+            throw(ArgumentError("adaptive gyrokinetic accepted field layout changed"))
+        foreach(copyto!, stored, arrays)
+    end
+    return _AGKField(stored..., field.report, field.energy)
+end
+
 """
     AdaptiveSlabGyrokineticPIC(mesh, populations; B0, permittivity, dt,
                               nring=16, rtol=sqrt(eps(T)), atol=0, maxiter=0)
@@ -73,6 +92,7 @@ mutable struct AdaptiveSlabGyrokineticPIC{T,C} <: AbstractIntegrator
     previous::Vector{_SlabGyroStage{T}}
     candidate::Vector{_SlabGyroStage{T}}
     field::_AGKField{T}
+    _accepted_field::_AGKField{T}
     kinetic::_AGKKinetic
     time::T
     step::Int
@@ -121,6 +141,7 @@ mutable struct AdaptiveSlabGyrokineticPIC{T,C} <: AbstractIntegrator
             previous,
             candidate,
             field,
+            _agk_accept_field(field),
             kinetic,
             time,
             step,
@@ -179,7 +200,7 @@ function _agk_bind(st, populations)
     axes(populations) == axes(st.owners) == axes(st.fixed) == axes(st.bindings) &&
         length(populations) == length(st.configuration.counts) ||
         throw(ArgumentError("adaptive gyrokinetic population order or count differs"))
-    arrays = Any[st.field.phi]
+    arrays = Any[_agk_field_arrays(st.field)..., _agk_field_arrays(st._accepted_field)...]
     for (i, p) in enumerate(populations)
         p === st.owners[i] ||
             throw(ArgumentError("adaptive gyrokinetic population identity differs"))
@@ -233,6 +254,10 @@ function _agk_ready(st, populations)
     _agk_bind(st, populations)
     _agk_same_phase(st.phase, populations) ||
         throw(ArgumentError("adaptive gyrokinetic marker motion changed without init!"))
+    field, accepted = st.field, st._accepted_field
+    isequal(_agk_field_arrays(field), _agk_field_arrays(accepted)) &&
+        isequal(field.report, accepted.report) && isequal(field.energy, accepted.energy) ||
+        throw(ArgumentError("adaptive gyrokinetic opening receipt does not match the accepted field"))
     st.step >= 0 && isequal(st.time, _fixed_step_replayed_time(st.configuration.dt, st.step)) ||
         throw(ArgumentError("adaptive gyrokinetic clock is outside the completed macro phase"))
     _agk_energy(st.field, st.kinetic) == st.initial_energy + st.evolution_work + st.mesh_work ||
@@ -441,9 +466,10 @@ function init!(st::AdaptiveSlabGyrokineticPIC{T}, populations::AbstractVector = 
         kinetic = _agk_kinetic(st, phase)
         previous = _agk_copy_phase(T, phase)
         initial_energy = _agk_energy(field, kinetic)
+        accepted = _agk_accept_field(field, st._accepted_field)
         _sg_copy!(st.owners, phase)
         st.phase, st.previous, st.candidate = phase, previous, st.phase
-        st.field, st.kinetic = field, kinetic
+        st.field, st._accepted_field, st.kinetic = field, accepted, kinetic
         st.time, st.step, st.initial_energy = zero(T), 0, initial_energy
         st.evolution_work = st.mesh_work = zero(_AGKQ)
         st.origin, st.latest, st.remesh = st.plan.mesh.refinements, nothing, nothing
@@ -470,9 +496,10 @@ function step!(
         field, kinetic, work =
             _agk_propose!(st, st.plan, st.phase, st.candidate; accepted = st.field)
         evolution_work = st.evolution_work + work.total_defect
+        accepted = _agk_accept_field(field, st._accepted_field)
         _sg_copy!(st.owners, st.candidate)
         st.phase, st.previous, st.candidate = st.candidate, st.phase, st.previous
-        st.field, st.kinetic, st.latest = field, kinetic, work
+        st.field, st._accepted_field, st.kinetic, st.latest = field, accepted, kinetic, work
         st.time, st.step, st.evolution_work = time, step, evolution_work
         return st
     end

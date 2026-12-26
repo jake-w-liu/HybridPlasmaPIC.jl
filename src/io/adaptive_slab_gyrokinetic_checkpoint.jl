@@ -59,12 +59,17 @@ function _agk_checkpoint_keys(value, names)
     return nothing
 end
 
-function _agk_checkpoint_motion!(arrays, phase, cfg, ::Type{T}) where {T}
+function _agk_checkpoint_motion!(arrays, phase, cfg, ::Type{T}; species = false) where {T}
     phase isa Vector && length(phase) == length(cfg.counts) ||
         throw(ArgumentError("adaptive gyrokinetic checkpoint population layout differs"))
     for (p, n) in zip(phase, cfg.counts)
-        p isa Union{NamedTuple,_SlabGyroStage{T}} &&
-            p.X isa NTuple{3,Vector{T}} &&
+        if species
+            _agk_checkpoint_keys(p, _AGK_SPECIES_STATE)
+        else
+            p isa _SlabGyroStage{T} ||
+                throw(ArgumentError("adaptive gyrokinetic checkpoint phase has invalid vectors"))
+        end
+        p.X isa NTuple{3,Vector{T}} &&
             p.vpar isa Vector{T} &&
             all(a -> length(a) == n && all(isfinite, a), (p.X..., p.vpar)) ||
             throw(ArgumentError("adaptive gyrokinetic checkpoint phase has invalid vectors"))
@@ -111,10 +116,10 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
         saved.initial_energy + saved.evolution_work + saved.mesh_work ||
         throw(ArgumentError("adaptive gyrokinetic checkpoint field and kinetic ledger differs"))
     arrays = AbstractArray[saved.field.phi, saved.field.source]
-    _agk_checkpoint_motion!(arrays, saved.species, cfg, T)
+    _agk_checkpoint_motion!(arrays, saved.species, cfg, T; species = true)
     for (incoming, p) in zip(saved.species, st.fixed)
-        _agk_checkpoint_keys(incoming, _AGK_SPECIES_STATE)
-        isequal((incoming.q, incoming.m), (p.charge, p.mass)) &&
+        incoming.q isa T && incoming.m isa T &&
+            isequal((incoming.q, incoming.m), (p.charge, p.mass)) &&
             incoming.mu isa Vector{T} &&
             incoming.weight isa Vector{T} &&
             incoming.id isa Vector{UInt64} &&
@@ -299,8 +304,9 @@ end
 function _agk_restore!(st::AdaptiveSlabGyrokineticPIC, saved)
     (; plan, field, kinetic, current, previous) = _agk_rebuild!(st, saved)
     remesh = deepcopy(saved.remesh)
+    accepted = _agk_accept_field(field)
     _sg_copy!(st.owners, current)
-    st.plan, st.field, st.kinetic = plan, field, kinetic
+    st.plan, st.field, st._accepted_field, st.kinetic = plan, field, accepted, kinetic
     st.phase, st.previous = current, previous
     st.time, st.step, st.latest, st.remesh = saved.time, saved.step, saved.latest, remesh
     st.initial_energy, st.evolution_work, st.mesh_work =

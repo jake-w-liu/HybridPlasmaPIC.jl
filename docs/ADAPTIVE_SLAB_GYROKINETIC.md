@@ -99,6 +99,11 @@ source work, field residual work and the remaining trajectory and kinetic
 defects. The signed changes in total represented energy close exactly with
 the separate evolution and remesh accounts.
 
+The solver also retains the accepted potential, charge, residual and leaf
+arrays. Queries, steps, saves and mesh changes reject edits to these arrays
+even if the energy ledger still balances. Their backup storage is reused
+while stepping on the same mesh. A new `init!` or restore recomputes the field.
+
 ## Restart and scope
 
 Raw `save_checkpoint` / `load_checkpoint!` and `archive_run` /

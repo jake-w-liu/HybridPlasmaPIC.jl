@@ -236,6 +236,9 @@ unwitnessed(s) = (; s..., latest = nothing, previous = nothing)
             "checkpoint clock differs" => s -> (; s..., time = 2s.time),
             "field and kinetic ledger differs" => s -> raised(s, :mesh_work),
             "population layout differs" => s -> (pop!(s.species); s),
+            "record layout differs" => s -> (; s..., species = fill((;), length(s.species))),
+            "fixed marker data differs" => s ->
+                (; s..., species = [(; p..., q = Float32(p.q)) for p in s.species]),
             "phase has invalid vectors" => s -> (s.species[1].vpar[1] = NaN; s),
             "position is outside its chart" => s -> (s.species[1].X[1][1] = L[1]; s),
             "fixed marker data differs" => s -> (s.species[1].mu[1] += 1; s),
@@ -318,6 +321,35 @@ end
             @test isempty(differences(contents(H._agk_checkpoint(st)), damaged))
         end
     end
+end
+
+@testset "Field queries and mesh selection use only the accepted ring deposits" begin
+    st = coarse()
+    storage = H._agk_field_arrays(st._accepted_field)
+    step!(st)
+    @test all(pair -> pair[1] === pair[2], zip(storage, H._agk_field_arrays(st._accepted_field)))
+    sample = (0.25, 0.5, 0.125)
+    query(st) = composite_electric_field(st, sample)
+    for values in H._agk_field_arrays(st.field)
+        original = values[1]
+        values[1] += 1
+        damaged = contents(st)
+        for call in (query, report, follow!, step!, H._agk_checkpoint)
+            @test_throws "opening receipt does not match" call(st)
+            @test isempty(differences(contents(st), damaged))
+        end
+        values[1] = original
+    end
+    # A restore may replace an edited field on a different hierarchy.
+    saved = H._agk_checkpoint(st)
+    expected = query(st)
+    follow!(st)
+    st.field.raw[1] += 1
+    H._agk_restore!(st, saved)
+    @test query(st) == expected
+    st.field.leaf_absolute_charge[1] += 1
+    @test query(init!(st)) == expected
+    @test report(st).step == 0
 end
 
 @testset "The model names each unusable input and state" begin

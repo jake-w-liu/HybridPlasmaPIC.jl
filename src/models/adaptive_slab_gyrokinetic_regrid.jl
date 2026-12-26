@@ -54,7 +54,8 @@ function _agk_regrid!(
     mesh_work = st.mesh_work + work.mesh_work
     _agk_energy(field, st.kinetic) == st.initial_energy + st.evolution_work + mesh_work ||
         throw(ArgumentError("adaptive gyrokinetic transferred work does not close"))
-    st.plan, st.field, st.remesh = plan, field, history
+    accepted = _agk_accept_field(field)
+    st.plan, st.field, st._accepted_field, st.remesh = plan, field, accepted, history
     st.mesh_work, st.latest = mesh_work, nothing
     return st
 end
