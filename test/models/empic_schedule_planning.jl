@@ -18,8 +18,8 @@ function roster(D)
 end
 line() = FourierGrid((4,), (4.0,))
 
-# A complete search. A step with n field intervals deposits the charge of all particles twice
-# and moves the mobile ones in each interval. The first step also backs up the magnetic
+# A complete search. A step with n field intervals deposits all charges at the n+1 distinct
+# endpoints and moves the mobile particles in each interval. The first step backs up the magnetic
 # field and the mobile particles by half an interval. Later steps carry half of the
 # preceding intervals, so the first kick spans the mean of the old and the new interval.
 function cheapest(dt, longest, field_dt_max, cost; events = Inf, previous = nothing)
@@ -34,7 +34,7 @@ function cheapest(dt, longest, field_dt_max, cost; events = Inf, previous = noth
                 all((old.species .+ intervals) ./ 2 .<= longest) &&
                 max(dt / n, (old.fast + dt / n) / 2) <= field_dt_max || continue
             count = sum(kicks) + n + priming * (1 + sum(MOBILE))
-            price = cost.field * (n + priming) + cost.charge * 2n * sum(COUNTS)
+            price = cost.field * (n + priming) + cost.charge * (n + 1) * sum(COUNTS)
             price += cost.transport * n * moving
             price += cost.kick * (sum(kicks .* COUNTS) + priming * moving)
             count <= events && (best === nothing || price < best[3]) || continue
@@ -62,6 +62,14 @@ choice(plan) = (plan.n_sub, plan.species_stride, plan.receipt.cost, plan.receipt
     @test choice(plan(KICKS))[1:2] == (6, (2, 3, 0))
     @test choice(plan(EQUAL)) == cheapest(1, longest, 1, EQUAL)
     @test choice(plan(EQUAL)) != choice(plan(KICKS))
+    # Three intervals cost 4 + 40 + 21 + 13*28 = 429. Six need only five kicks
+    # across the two mobile rows and cost 7 + 70 + 42 + 13*23 = 418. Charging for
+    # both ends of every interval would reverse the choice and reject a budget of 418.
+    weighted = merge(EQUAL, (; kick = 13))
+    priced(limit) = plan(weighted; n_sub_candidates = (3, 6), cost_budget = limit)
+    @test choice(priced(nothing)) == (6, (2, 3, 0), 418, 14)
+    @test priced(418).receipt.work.charge_marker_visits == 70
+    @test_throws "no feasible dividing EMPIC schedule" priced(417)
     @test choice(plan(KICKS; event_budget = 13)) == cheapest(1, longest, 1, KICKS; events = 13)
     @test choice(plan(KICKS; field_dt_max = 0.15)) == cheapest(1, longest, 0.15, KICKS)
     @test choice(plan(KICKS; n_sub_candidates = (7, 3, 3)))[1] == 3

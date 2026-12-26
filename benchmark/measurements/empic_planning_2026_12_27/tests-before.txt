@@ -1,0 +1,141 @@
+
+A plan costs least among all divisions and the next step follows it: Test Failed at ROOT\test\models\empic_schedule_planning.jl:61
+  Expression: choice(plan(KICKS)) == cheapest(1, longest, 1, KICKS)
+   Evaluated: (6, (2, 3, 0), 905//1, 14) == (6, (2, 3, 0), 855, 14)
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:61 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Test Failed at ROOT\test\models\empic_schedule_planning.jl:63
+  Expression: choice(plan(EQUAL)) == cheapest(1, longest, 1, EQUAL)
+   Evaluated: (3, (1, 1, 0), 113//1, 12) == (3, (1, 1, 0), 93, 12)
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:63 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Test Failed at ROOT\test\models\empic_schedule_planning.jl:70
+  Expression: choice(priced(nothing)) == (6, (2, 3, 0), 418, 14)
+   Evaluated: (3, (1, 1, 0), 449//1, 12) == (6, (2, 3, 0), 418, 14)
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:70 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Error During Test at ROOT\test\models\empic_schedule_planning.jl:71
+  Test threw exception
+  Expression: (priced(418)).receipt.work.charge_marker_visits == 70
+  ArgumentError: no feasible dividing EMPIC schedule meets the durations, carried phase and budgets
+  Stacktrace:
+   [1] _plan_empic_schedule(::Type{Float64}, binding::@NamedTuple{n::Tuple{Int64}, lengths::Tuple{Float64}, mobile::Tuple{Bool, Bool, Bool}, populations::Tuple{Int64, Int64, Int64}}, history::@NamedTuple{time::Float64, step::Int64, full::Float64, fast::Float64, species::Tuple{Float64, Float64, Float64}}, dt::Int64; species_dt_max::Tuple{Float64, Float64, Float64}, field_dt_max::Int64, n_sub_candidates::Tuple{Int64, Int64}, cost_weights::@NamedTuple{field::Int64, charge::Int64, transport::Int64, kick::Int64}, event_budget::Nothing, cost_budget::Int64, search_budget::Int64)
+     @ HybridPlasmaPIC ROOT\src\models\empic_schedule_planning.jl:342
+   [2] plan_empic_schedule(g::FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Int64; mobile::Vector{Bool}, kwargs::@Kwargs{species_dt_max::Tuple{Float64, Float64, Float64}, n_sub_candidates::Tuple{Int64, Int64}, cost_weights::@NamedTuple{field::Int64, charge::Int64, transport::Int64, kick::Int64}, cost_budget::Int64})
+     @ HybridPlasmaPIC ROOT\src\models\empic_schedule_planning.jl:397
+   [3] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:50
+   [4] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:50
+   [5] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:69
+   [6] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [7] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [8] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:71 [inlined]
+   [9] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:755 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Test Failed at ROOT\test\models\empic_schedule_planning.jl:73
+  Expression: choice(plan(KICKS; event_budget = 13)) == cheapest(1, longest, 1, KICKS; events = 13)
+   Evaluated: (4, (1, 2, 0), 913//1, 13) == (4, (1, 2, 0), 883, 13)
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:73 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Test Failed at ROOT\test\models\empic_schedule_planning.jl:74
+  Expression: choice(plan(KICKS; field_dt_max = 0.15)) == cheapest(1, longest, 0.15, KICKS)
+   Evaluated: (8, (2, 4, 0), 1025//1, 17) == (8, (2, 4, 0), 955, 17)
+  Stacktrace:
+   [1] top-level scope
+     @ ROOT\test\models\empic_schedule_planning.jl:49
+   [2] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [3] macro expansion
+     @ ROOT\test\models\empic_schedule_planning.jl:74 [inlined]
+   [4] macro expansion
+     @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+
+A plan costs least among all divisions and the next step follows it: Error During Test at ROOT\test\models\empic_schedule_planning.jl:48
+  Got exception outside of a @test
+  ArgumentError: no feasible dividing EMPIC schedule meets the durations, carried phase and budgets
+  Stacktrace:
+    [1] _plan_empic_schedule(::Type{Float64}, binding::@NamedTuple{n::Tuple{Int64}, lengths::Tuple{Float64}, mobile::Tuple{Bool, Bool, Bool}, populations::Tuple{Int64, Int64, Int64}}, history::@NamedTuple{time::Float64, step::Int64, full::Float64, fast::Float64, species::Tuple{Float64, Float64, Float64}}, dt::Int64; species_dt_max::Tuple{Float64, Float64, Float64}, field_dt_max::Int64, n_sub_candidates::UnitRange{Int64}, cost_weights::@NamedTuple{field::Int64, charge::Int64, transport::Int64, kick::Int64}, event_budget::Int64, cost_budget::Int64, search_budget::Int64)
+      @ HybridPlasmaPIC ROOT\src\models\empic_schedule_planning.jl:342
+    [2] plan_empic_schedule(g::FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Int64; mobile::Vector{Bool}, kwargs::@Kwargs{species_dt_max::Tuple{Float64, Float64, Float64}, n_sub_candidates::UnitRange{Int64}, cost_weights::@NamedTuple{field::Int64, charge::Int64, transport::Int64, kick::Int64}, cost_budget::Int64, event_budget::Int64})
+      @ HybridPlasmaPIC ROOT\src\models\empic_schedule_planning.jl:397
+    [3] top-level scope
+      @ ROOT\test\models\empic_schedule_planning.jl:50
+    [4] top-level scope
+      @ ROOT\test\models\empic_schedule_planning.jl:50
+    [5] top-level scope
+      @ ROOT\test\models\empic_schedule_planning.jl:49
+    [6] macro expansion
+      @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [7] macro expansion
+      @ ROOT\test\models\empic_schedule_planning.jl:89 [inlined]
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] run_file(file::String)
+      @ Main ROOT\test\runtests.jl:70
+   [10] macro expansion
+      @ ROOT\test\runtests.jl:89 [inlined]
+   [11] macro expansion
+      @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [12] run_files(files::Vector{String})
+      @ Main ROOT\test\runtests.jl:89
+   [13] top-level scope
+      @ ROOT\test\runtests.jl:121
+   [14] macro expansion
+      @ HOME\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [15] macro expansion
+      @ ROOT\test\runtests.jl:132 [inlined]
+   [16] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+   [17] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [18] _start()
+      @ Base .\client.jl:577
+[testset] depth=2 seconds=2.4 compile=2.3 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=4.2 compile=4.2 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=6.7 compile=6.5 name=models/empic_schedule_planning.jl
+[testset] depth=0 seconds=7.1 compile=6.8 name=HybridPlasmaPIC
+Test Summary:                                                           | Pass  Fail  Error  Total  Time
+HybridPlasmaPIC                                                         |   50     5      2     57  7.1s
+  models/empic_schedule_planning.jl                                     |   50     5      2     57  6.7s
+    A plan costs least among all divisions and the next step follows it |    7     5      2     14  2.4s
+    Infeasible requests and altered plans are rejected                  |   43                  43  4.2s
+ERROR: LoadError: Some tests did not pass: 50 passed, 5 failed, 2 errored, 0 broken.
+in expression starting at ROOT\test\runtests.jl:120

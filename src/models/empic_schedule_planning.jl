@@ -216,7 +216,9 @@ function _empic_planning_work(n_sub, kicks, binding, priming)
         magnetic_primes = Int(priming),
         population_kicks = population_kicks,
         population_primes = priming ? count(identity, binding.mobile) : 0,
-        charge_marker_visits = 2 * big(n_sub) * all_markers,
+        # Only the first interval deposits its opening charge. Subsequent
+        # intervals reuse the preceding endpoint in _empic_collection_opening_charge!.
+        charge_marker_visits = (big(n_sub) + 1) * all_markers,
         transport_marker_visits = big(n_sub) * moving_markers,
         marker_kicks = marker_kicks,
         marker_primes = priming ? moving_markers : big(0),

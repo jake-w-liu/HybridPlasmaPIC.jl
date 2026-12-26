@@ -1,0 +1,7 @@
+(julia = v"1.13.5", cpu = "arrowlake-s", fftw = v"1.10.0")
+planar repeated the next step from the checkpoint and the archive
+planar repeated the next step from the checkpoint and the archive
+planar lifecycle matches across revisions
+generic repeated the next step from the checkpoint and the archive
+generic repeated the next step from the checkpoint and the archive
+generic lifecycle matches across revisions

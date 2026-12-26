@@ -1,0 +1,17 @@
+(julia = v"1.13.5", cpu = "arrowlake-s", fftw = v"1.10.0")
+(model = EMPIC1D, T = Float32, chosen = 3)
+(n = 3, visits = 40, work = (field_steps = 3, magnetic_primes = 1, population_kicks = 6, population_primes = 2, charge_marker_visits = 60, transport_marker_visits = 21, marker_kicks = 21, marker_primes = 7), cost = 449//1)
+(n = 6, visits = 70, work = (field_steps = 6, magnetic_primes = 1, population_kicks = 5, population_primes = 2, charge_marker_visits = 120, transport_marker_visits = 42, marker_kicks = 16, marker_primes = 7), cost = 468//1)
+Budget 418 rejected
+(model = EMPIC, T = Float32, chosen = 3)
+(n = 3, visits = 40, work = (field_steps = 3, magnetic_primes = 1, population_kicks = 6, population_primes = 2, charge_marker_visits = 60, transport_marker_visits = 21, marker_kicks = 21, marker_primes = 7), cost = 449//1)
+(n = 6, visits = 70, work = (field_steps = 6, magnetic_primes = 1, population_kicks = 5, population_primes = 2, charge_marker_visits = 120, transport_marker_visits = 42, marker_kicks = 16, marker_primes = 7), cost = 468//1)
+Budget 418 rejected
+(model = EMPIC1D, T = Float64, chosen = 3)
+(n = 3, visits = 40, work = (field_steps = 3, magnetic_primes = 1, population_kicks = 6, population_primes = 2, charge_marker_visits = 60, transport_marker_visits = 21, marker_kicks = 21, marker_primes = 7), cost = 449//1)
+(n = 6, visits = 70, work = (field_steps = 6, magnetic_primes = 1, population_kicks = 5, population_primes = 2, charge_marker_visits = 120, transport_marker_visits = 42, marker_kicks = 16, marker_primes = 7), cost = 468//1)
+Budget 418 rejected
+(model = EMPIC, T = Float64, chosen = 3)
+(n = 3, visits = 40, work = (field_steps = 3, magnetic_primes = 1, population_kicks = 6, population_primes = 2, charge_marker_visits = 60, transport_marker_visits = 21, marker_kicks = 21, marker_primes = 7), cost = 449//1)
+(n = 6, visits = 70, work = (field_steps = 6, magnetic_primes = 1, population_kicks = 5, population_primes = 2, charge_marker_visits = 120, transport_marker_visits = 42, marker_kicks = 16, marker_primes = 7), cost = 468//1)
+Budget 418 rejected

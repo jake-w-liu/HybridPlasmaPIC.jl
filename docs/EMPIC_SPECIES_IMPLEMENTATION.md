@@ -150,6 +150,11 @@ opening kicks, and the projected time from repeated fast clock additions.
 Its exact cost uses `cost_weights=(field=1, charge=1, transport=1, kick=1)`.
 The weights apply to field steps and magnetic priming, charge marker
 visits, mobile drift/current marker visits, and marker kicks and primes.
+With `M` field intervals, the collection deposits charge at the opening
+and at each of the `M` endpoints. Later intervals reuse the preceding
+endpoint, so the charge term counts `(M + 1) * N` visits for `N` markers,
+including fixed populations. [The measured counts](../benchmark/measurements/empic_planning_2026_12_27/README.md)
+show how this can affect both the selected strides and budget feasibility.
 `event_budget` caps field intervals, magnetic priming, population kicks and
 population priming. `cost_budget` caps the weighted total. `search_budget`
 caps candidate and trial-divisor checks. A failed search or application

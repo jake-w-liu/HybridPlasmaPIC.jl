@@ -1,0 +1,31 @@
+[testset] depth=2 seconds=5.4 compile=5.2 name=A restart repeats the run and refuses damaged files (EMPIC1D, false)
+[testset] depth=2 seconds=1.7 compile=0.5 name=A restart repeats the run and refuses damaged files (EMPIC1D, true)
+[testset] depth=2 seconds=2.4 compile=2.2 name=A restart repeats the run and refuses damaged files (EMPIC, false)
+[testset] depth=1 seconds=10.7 compile=8.5 name=models/empic_restart.jl
+[testset] depth=2 seconds=1.3 compile=1.3 name=Uniform beams follow their exact motion (EMPIC1D, :strides)
+[testset] depth=2 seconds=1.8 compile=1.7 name=Uniform beams follow their exact motion (EMPIC1D, :calendar)
+[testset] depth=2 seconds=1.4 compile=1.4 name=Uniform beams follow their exact motion (EMPIC, :calendar)
+[testset] depth=3 seconds=3.3 compile=3.3 name=EMPIC1D, Float32, NGP()
+[testset] depth=3 seconds=1.6 compile=1.5 name=EMPIC1D, Float32, PCS()
+[testset] depth=3 seconds=1.0 compile=1.0 name=EMPIC1D, Float64, NGP()
+[testset] depth=3 seconds=2.7 compile=2.7 name=EMPIC, Float32, NGP()
+[testset] depth=3 seconds=1.5 compile=1.4 name=EMPIC, Float32, PCS()
+[testset] depth=3 seconds=1.0 compile=1.0 name=EMPIC, Float64, NGP()
+[testset] depth=3 seconds=1.1 compile=1.1 name=EMPIC, Float64, PCS()
+[testset] depth=2 seconds=16.1 compile=16.0 name=Scattered species move like the electrons and ions of the scalar model
+[testset] depth=2 seconds=1.5 compile=1.4 name=Pending species keep their deadlines across field thirds
+[testset] depth=2 seconds=1.0 compile=0.9 name=Saved continuity belongs to each actual segment
+[testset] depth=3 seconds=2.4 compile=0.7 name=EMPIC common
+[testset] depth=3 seconds=1.1 compile=0.3 name=EMPIC1D strides
+[testset] depth=3 seconds=3.4 compile=1.2 name=EMPIC calendar
+[testset] depth=2 seconds=10.5 compile=5.3 name=Restart, rejected steps and invalid input
+[testset] depth=2 seconds=1.4 compile=1.4 name=Invalid options and altered collections are rejected
+[testset] depth=1 seconds=39.2 compile=33.0 name=models/empic_species.jl
+[testset] depth=2 seconds=1.1 compile=1.0 name=The longitudinal parts of E and J are exact, Float64 on (4,) cells
+[testset] depth=2 seconds=1.9 compile=0.7 name=The longitudinal parts of E and J are exact, Float64 on (4, 4) cells
+[testset] depth=2 seconds=1.1 compile=0.8 name=The field equations hold for numbers of every size, (EMPIC1D, Float64, (4,))
+[testset] depth=2 seconds=2.7 compile=2.0 name=The field equations hold for numbers of every size, (EMPIC, Float64, (4, 4, 4))
+[testset] depth=1 seconds=12.7 compile=8.4 name=models/full_pic.jl
+[testset] depth=0 seconds=62.8 compile=50.2 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 7125   7125  1m02.8s

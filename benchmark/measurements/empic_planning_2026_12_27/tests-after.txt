@@ -1,0 +1,6 @@
+[testset] depth=2 seconds=5.6 compile=5.6 name=A plan costs least among all divisions and the next step follows it
+[testset] depth=2 seconds=1.0 compile=1.0 name=Infeasible requests and altered plans are rejected
+[testset] depth=1 seconds=6.8 compile=6.6 name=models/empic_schedule_planning.jl
+[testset] depth=0 seconds=7.1 compile=6.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total  Time
+HybridPlasmaPIC |  102    102  7.1s
