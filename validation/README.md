@@ -148,8 +148,20 @@ compares production whistler fits with an independent kinetic angular scan. To c
 ## Gates of the wave cases
 
 Record of P25 for the [gates of every package](../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#acceptance-contract-for-every-package).
-All cases ran at `6f4afb79`. Later changes of the source concern shocks, bounded Yee models and
-absorbing layers, which no wave case uses.
+All cases ran at `6f4afb79`, followed by full CI at `f5f4c400`.
+After `7b0915d5` strengthened the [electrostatic storage checks](../src/models/electrostatic.jl),
+the December 26 repeat at `e7d90544` included the following jobs.
+
+| Hosted group | Cases | Passing checks |
+| --- | --- | ---: |
+| [Fluid waves](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51933596754) | 18, 19, 20, 34, 35 | 1,083 |
+| [Kinetic EM waves](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51933593520) | 36, 38, 39 | 1,065 |
+| [Electrostatic damping](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51933590360/job/160573543889) | 37 | 964 |
+| [External references](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51933599882) | 27, 28, 39 with NHDS | 482 |
+
+The 12 jobs reported 3,594 passing checks and no failed or skipped metrics.
+The count includes both runs of Case 39 and the 90 checks of the Case 28
+shock comparison with Hybrid-VPIC.
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
