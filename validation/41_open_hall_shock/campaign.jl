@@ -63,16 +63,7 @@ function _open_shock_differences(label, ensemble, reference)
     return rows
 end
 
-# Run all settings of the given kinds, check them against the limits and write the tables.
-function _open_shock_campaign(
-    id,
-    artifact_dir::AbstractString;
-    settings,
-    seeds,
-    reference_kind,
-    reference,
-)
-    plan = _open_shock_plan(settings, seeds)
+function _open_shock_runs(plan)
     results = Vector{Any}(undef, length(plan))
     Threads.@threads :greedy for k in eachindex(plan)
         results[k] = _open_shock_result(plan[k])
@@ -81,6 +72,22 @@ function _open_shock_campaign(
         println("  largest memory so far ", Sys.maxrss() ÷ 10^6, " MB")
         flush(stdout)
     end
+    return results
+end
+
+# Both single-host and independently scheduled seeds enter this exact ordering.
+function _open_shock_campaign(
+    id,
+    artifact_dir::AbstractString;
+    settings,
+    seeds,
+    reference_kind,
+    reference,
+    measure = _open_shock_runs,
+)
+    plan = _open_shock_plan(settings, seeds)
+    results = measure(plan)
+    length(results) == length(plan) || error("incomplete shock campaign")
     runs(kind, name) = [r for (p, r) in zip(plan, results) if p.kind === kind && p.name === name]
     limits, rows, ensembles = _OPEN_SHOCK_LIMITS, Any[], Any[]
     for kind in keys(settings)

@@ -2,6 +2,7 @@ module OpenHallShockTests
 using Test
 include(joinpath(@__DIR__, "..", "41_open_hall_shock", "run.jl"))
 include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "run.jl"))
+include(joinpath(@__DIR__, "..", "45_open_hall_shock_plane", "ensemble.jl"))
 include(joinpath(@__DIR__, "..", "..", "benchmark", "open_hall_shock_diffusion.jl"))
 
 @testset "Resistive flux at the two faces of case 41" begin
@@ -130,7 +131,34 @@ end
         ("45_open_hall_shock_plane", case_45_open_hall_shock_plane, (; hall), (; hall = 1:1), 69),
     )
         mktempdir() do dir
-            checks = runner(dir; settings, seeds)
+            checks = if id == "45_open_hall_shock_plane"
+                # Save and collect the real five runs in different orders.
+                function record(plan)
+                    results = _open_shock_runs(plan)
+                    for k in reverse(eachindex(plan))
+                        _plane_write(dir, plan[k], results[k], "test")
+                    end
+                    return results
+                end
+                direct = runner(dir; settings, seeds, measure = record)
+                replay(plan) = [_plane_read(dir, job, "test") for job in plan]
+                collected = joinpath(dir, "collected")
+                runner(collected; settings, seeds, measure = replay)
+                for suffix in ("", "_profiles", "_scalars")
+                    filename = "$id$suffix.csv"
+                    @test read(joinpath(dir, filename)) == read(joinpath(collected, filename))
+                end
+                job = first(_open_shock_plan(settings, seeds))
+                @test_throws "input mismatch" _plane_read(dir, job, "different")
+                path = _plane_file(dir, job)
+                data = TOML.parsefile(path)
+                pop!(data["jumps"])
+                open(io -> TOML.print(io, data), path, "w")
+                @test_throws "incomplete" _plane_read(dir, job, "test")
+                direct
+            else
+                runner(dir; settings, seeds)
+            end
             @test length(checks) == count
             @test allunique(check.metric for check in checks)
             @test all(check -> isfinite(check.error), checks)

@@ -5,7 +5,7 @@ on:
       group:
         type: choice
         default: wave
-        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, oblique-shock, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
+        options: [wave, fluid-wave, instability, shock, reconnection, published-shock, open-shock, resistive-shock, plane-shock, plane-shock-seeds, oblique-shock, gyrokinetic, annulus, annulus-gas, relaxation, collision-order, hybrid-boris, reactions, error-control, error-control-icn, error-control-event, weibel, oblique-damping, kinetic-damping, external, external-shock, external-pic, tools]
       trial:
         description: Report failing tests of the tools in their job only, without failing the run and sending mail
         type: boolean
@@ -46,6 +46,7 @@ jobs:
           ${{ fromJSON(
             inputs.group == 'annulus' && '["ring","circle","shaped","gas"]' ||
             inputs.group == 'annulus-gas' && '["gas"]' ||
+            inputs.group == 'plane-shock-seeds' && '["1","2","3"]' ||
             inputs.group == 'error-control' && '["line_cic","line_tsc","line_pcs","plane_cic","plane_tsc","plane_pcs","line_ngp"]' ||
             inputs.group == 'error-control-icn' && '["icn_line_cic","icn_line_tsc","icn_line_pcs","icn_plane_cic","icn_plane_tsc","icn_plane_pcs"]' ||
             inputs.group == 'error-control-event' && '["event_line_ngp"]' ||
@@ -62,7 +63,7 @@ jobs:
             inputs.group == 'published-shock' && '["25_leroy1982_perp_shock"]' ||
             inputs.group == 'open-shock' && '["41_open_hall_shock","45_open_hall_shock_plane"]' ||
             inputs.group == 'resistive-shock' && '["41_open_hall_shock"]' ||
-            inputs.group == 'plane-shock' && '["45_open_hall_shock_plane"]' ||
+            (inputs.group == 'plane-shock' || inputs.group == 'plane-shock-seeds') && '["45_open_hall_shock_plane"]' ||
             inputs.group == 'oblique-shock' && '["42_preisser2020_oblique_shock","46_oblique_shock_mesh"]' ||
             inputs.group == 'gyrokinetic' && '["43_slab_temperature_gradient"]' ||
             (inputs.group == 'annulus' || inputs.group == 'annulus-gas') && '["44_toroidal_annulus_walls"]' ||
@@ -118,9 +119,11 @@ jobs:
           HPIC_ANNULUS_PART: ${{ matrix.part }}
           HPIC_COUPLED_PART: ${{ matrix.part }}
           HPIC_COLLISION_ORDER_PART: ${{ matrix.part }}
+          HPIC_PLANE_TASK: ${{ matrix.part }}
         run: |
           set -euo pipefail
           script=run.jl
+          if [[ "$GROUP" == plane-shock-seeds ]]; then script=ensemble.jl; fi
           if [[ "$GROUP" == external && "$CASE" == 39_* ]]; then script=nhds.jl; fi
           # Many steps with exact numbers need these options, as the READMEs explain.
           options=()
@@ -134,6 +137,13 @@ jobs:
             -p MemoryMax=14G -p MemorySwapMax=0 -- env -i "${environment[@]}" \
             julia --project=validation "${options[@]}" "validation/$CASE/$script" \
             --artifact-dir "$PWD/validation-output/$CASE" 2>&1 | tee validation-output/run.log
+      - name: Retain the five unaveraged plane shock runs
+        if: inputs.group == 'plane-shock-seeds'
+        uses: actions/upload-artifact@v7
+        with:
+          name: plane-observations-${{ matrix.part }}-${{ github.sha }}
+          path: validation-output/45_open_hall_shock_plane/plane-*.toml
+          if-no-files-found: error
       - name: Show whether the kernel stopped the case for its memory
         if: failure()
         shell: bash
@@ -151,4 +161,41 @@ jobs:
             validation/*/reference_cache/attempt-*/build.log
             validation/*/reference_cache/attempt-*/run/*.dat
             validation/*/reference_cache/attempt-*/run/**/*.txt
+          if-no-files-found: error
+
+  plane-ensemble:
+    if: inputs.group == 'plane-shock-seeds'
+    needs: validation
+    name: 45_open_hall_shock_plane (all seeds)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+        with:
+          save-always: 'false'
+          delete-old-caches: 'false'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: plane-observations-*-${{ github.sha }}
+          path: observations
+          merge-multiple: true
+      - name: Check all seeds and refinements together
+        env:
+          HPIC_PLANE_TASK: assemble
+          HPIC_PLANE_INPUT: observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          julia --project=validation -e 'using Pkg; Pkg.instantiate()'
+          julia --project=validation validation/45_open_hall_shock_plane/ensemble.jl \
+            --artifact-dir validation-output
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: plane-shock-ensemble-${{ github.sha }}
+          path: validation-output/
           if-no-files-found: error

@@ -11,11 +11,13 @@ case_45_open_hall_shock_plane(
     artifact_dir::AbstractString;
     settings = (; _OPEN_SHOCK_SETTINGS.hall),
     seeds = (; hall = 1:3),
+    measure = _open_shock_runs,
 ) = _open_shock_campaign(
     "45_open_hall_shock_plane",
     artifact_dir;
     settings,
     seeds,
+    measure,
     reference_kind = "conservation_law",
     reference = "Jump conditions of mass, magnetic flux and momentum",
 )
