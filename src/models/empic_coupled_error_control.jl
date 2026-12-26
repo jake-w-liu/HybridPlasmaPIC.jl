@@ -308,13 +308,16 @@ function _ec_control(proposal, ::Type{T}, domain::Symbol = :cic_tsc_continuous_v
         keys(proposal) == (_EC_CONTROL_KEYS..., :extended_spectral_range) &&
         _ec_continuous_domain(domain) &&
         _ec_extended_range(proposal)
-    recover = domain === :ngp_planar_one_sided_v1 &&
+    recover =
+        domain === :ngp_planar_one_sided_v1 &&
         keys(proposal) == (_EC_CONTROL_KEYS..., :event_growth) &&
         _ec_recover_horizon(proposal)
     (keys(proposal) == _EC_CONTROL_KEYS || extended || recover) ||
         throw(ArgumentError("coupled error_control requires a supported projected-pair proposal"))
-    (proposal.pair === :projected_euler_heun_v1 ||
-     (_ec_continuous_domain(domain) && _ec_iterated_maxwell(proposal))) &&
+    (
+            proposal.pair === :projected_euler_heun_v1 ||
+            (_ec_continuous_domain(domain) && _ec_iterated_maxwell(proposal))
+        ) &&
         proposal.metric === :component_max_v1 &&
         proposal.domain === domain || throw(ArgumentError("unsupported coupled pair/metric/domain"))
     atols = _ec_tolerance_roles(proposal.atol, T, domain, false)

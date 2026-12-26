@@ -257,8 +257,10 @@ function _agk_ready(st, populations)
         throw(ArgumentError("adaptive gyrokinetic marker motion changed without init!"))
     field, accepted = st.field, st._accepted_field
     isequal(_agk_field_arrays(field), _agk_field_arrays(accepted)) &&
-        isequal(field.report, accepted.report) && isequal(field.energy, accepted.energy) ||
-        throw(ArgumentError("adaptive gyrokinetic opening receipt does not match the accepted field"))
+        isequal(field.report, accepted.report) &&
+        isequal(field.energy, accepted.energy) || throw(
+        ArgumentError("adaptive gyrokinetic opening receipt does not match the accepted field"),
+    )
     st.step >= 0 && isequal(st.time, _fixed_step_replayed_time(st.configuration.dt, st.step)) ||
         throw(ArgumentError("adaptive gyrokinetic clock is outside the completed macro phase"))
     _agk_energy(st.field, st.kinetic) == st.initial_energy + st.evolution_work + st.mesh_work ||

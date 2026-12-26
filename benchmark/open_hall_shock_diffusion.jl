@@ -103,7 +103,7 @@ end
 function _shock_diffusion_study(directory)
     (; setting, hall, original) = _diffusion_archive()
     cells = setting.cells[1]
-    ensembles = Any[("resistive_mesh", cells) => hall]
+    ensembles = Any[("resistive_mesh", cells)=>hall]
     rows = Any[]
     previous = nothing
     for (name, stencil) in (

@@ -671,13 +671,7 @@ function _collisional_empic_phase_kick(
         next === nothing || return next
     end
     Q = _exact_rational
-    exact, _ = _boris_kick_parts(
-        map(Q, v)...,
-        map(Q, E)...,
-        map(Q, B)...,
-        factor.exact,
-        lag.exact,
-    )
+    exact, _ = _boris_kick_parts(map(Q, v)..., map(Q, E)..., map(Q, B)..., factor.exact, lag.exact)
     next = map(x -> _from_exact(T, x), exact)
     all(isfinite, next) ||
         throw(ArgumentError("collisional EMPIC velocity phase map exceeds numeric range"))

@@ -436,7 +436,12 @@ function _tgc_report(cfg, populations::Vector{GyrocentreSet{T}}, momentum, refer
             x = ntuple(d -> ps.X[d][i], 3)
             state = _tgc_endpoint(cfg, T, x, momentum[k][i], q, m, Q(ps.mu[i]))
             _tgc_add_marker!(
-                parts, state, ps.vpar[i], references[k][i], ps.weight[i], cfg.energy_rtol,
+                parts,
+                state,
+                ps.vpar[i],
+                references[k][i],
+                ps.weight[i],
+                cfg.energy_rtol,
             )
         end
     end
@@ -614,7 +619,9 @@ function _tgc_advance(
             if flight.turns !== nothing
                 turns = _tgc_turns(flight.turns, start, stop, precision(T), side)
                 (!iszero(ps.mu[i]) || isempty(turns)) || throw(
-                    ArgumentError("tokamak zero-moment marker cannot reverse its parallel velocity"),
+                    ArgumentError(
+                        "tokamak zero-moment marker cannot reverse its parallel velocity",
+                    ),
                 )
                 for turn in turns
                     updated[i] = _tgc_record_bounce(updated[i], turn)
