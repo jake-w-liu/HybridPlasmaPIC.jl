@@ -158,6 +158,11 @@ three-component `ion_impulse` in `tensor_drag.last` and
 `tensor_drag.cumulative` in `quasineutral_inertial_state`. These use
 the same four stages as the accepted particle and field advance.
 Exact rational histories can grow in denominator over long runs.
+In a [four-node TSC study](../benchmark/measurements/quasineutral_inertial_history_2026_12_27/README.md),
+the raw checkpoint grew by 3.60× with scalar drag and 3.73× with
+tensor drag between 16 and 64 steps at fixed population. Both exceeded
+the 1.5× size screen. Without friction the same grid and loading gave
+1.001×. Budget for history growth when planning long runs.
 
 ## Conductive heat
 
@@ -298,6 +303,6 @@ number of exact arithmetic operations. A step rounds each position,
 velocity and field value once. It first uses double-double numbers with an
 error bound, and exact fractions only where a rounding is uncertain.
 `benchmark/model_steps.jl quasineutral_inertial` measures a complete step.
-The growth of the exact histories needs measurement. Higher-dimensional
+Longer runs and larger meshes still need resource qualification. Higher-dimensional
 and nonperiodic geometries, additional closures, and
 rank and device implementations remain open.

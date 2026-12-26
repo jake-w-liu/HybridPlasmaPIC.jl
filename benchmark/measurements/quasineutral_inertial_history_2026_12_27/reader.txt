@@ -1,0 +1,10 @@
+(VERSION = v"1.13.5", cpu = "arrowlake-s", threads = 1, blas = 1)
+(mode = :free, suffix = ".raw", load_time = 0.3890758, load_bytes = 60843669, resume_time = 1.4423309, resume_bytes = 207570793)
+(mode = :free, suffix = ".arc", load_time = 0.0602036, load_bytes = 3812845, resume_time = 0.3258264, resume_bytes = 102168752)
+(mode = :scalar, suffix = ".raw", load_time = 0.1517093, load_bytes = 13694094, resume_time = 1.1810246, resume_bytes = 206742202)
+(mode = :scalar, suffix = ".arc", load_time = 0.0063878, load_bytes = 1439600, resume_time = 0.6004888, resume_bytes = 170069328)
+(mode = :tensor, suffix = ".raw", load_time = 1.0497222, load_bytes = 107712669, resume_time = 1.2321792, resume_bytes = 242093028)
+(mode = :tensor, suffix = ".arc", load_time = 0.0435387, load_bytes = 9414386, resume_time = 0.7418869, resume_bytes = 237282952)
+Test Summary:             | Pass  Total   Time
+Quasineutral work history |   12     12  10.8s
+(peak = 735662080,)
