@@ -110,6 +110,14 @@ field advance. `set_empic_schedule!` also accepts `species_dt`,
 `species_adaptive`, `species_dt_min`, `schedule_limits` and `event_budget`
 for future decisions; pending deadlines are preserved.
 
+The event midpoint can differ from the endpoint by an exact fraction
+that rounds on conversion to grid precision. Each population prepares
+that signed duration and the original charge-to-mass ratio once per
+direction. The Boris map uses bounded double-double arithmetic when it
+certifies the rounding of all three outputs. An ambiguous component
+triggers a rational evaluation of the entire kick. Fixed and dividing
+schedules retain their original floating-point kicks.
+
 ### Fixed charge sources
 
 Every policy admits a nonzero `background_charge` and populations declared

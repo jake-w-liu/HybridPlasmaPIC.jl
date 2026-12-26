@@ -136,6 +136,36 @@ function started(name; options...)
     return advance!(st, species), species
 end
 
+@testset "Persistent collision kicks round the signed interval only at output" begin
+    for T in (Float32, Float64)
+        ps = ParticleSet{1,T}(1; q = 2, m = 3)
+        kick(v, E, B, lag) =
+            H._collisional_empic_phase_kick(v, E, B, H._collisional_empic_kick_inputs(ps, lag)...)
+        # A direct exact solve of the centred equation is independent of the
+        # two cross products of the Boris implementation.
+        rng = Xoshiro(42)
+        vector() = ntuple(_ -> randn(rng, T), 3)
+        for delay in (1 // 7, -3 // 5, 5 // 32), _ = 1:8
+            v, E, B = vector(), vector(), vector()
+            a = Q(delay) / 3
+            x, y, z = map(Q, B)
+            turn = a * [0 z -y; -z 0 x; y -x 0]
+            expected = (I - turn) \ ((I + turn) * Q[v...] + 2a * Q[E...])
+            @test kick(v, E, B, Q(delay)) === Tuple(T.(expected))
+        end
+        # A half ulp at one, then a positive correction too small to survive
+        # conversion of the lag to either grid precision.
+        rest = (zero(T), zero(T), zero(T))
+        field = (eps(T) / 2, zero(T), zero(T))
+        v = (one(T), zero(T), zero(T))
+        half = Q(3 // 2)
+        @test kick(v, field, rest, half) === v
+        @test kick(v, field, rest, half + 1 // big(2)^160) === (nextfloat(one(T)), v[2], v[3])
+        @test kick(v, (-one(T), v[2], v[3]), rest, half) === rest
+        @test_throws "exceeds numeric range" kick(v, v, rest, Q(big(2)^1100))
+    end
+end
+
 # The velocities of a population belong to another time than its places. Shift them to the time of
 # the places for the collisions.
 function collide_at_boundary!(collide!, known, species)

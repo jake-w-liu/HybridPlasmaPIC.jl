@@ -1,7 +1,7 @@
 # Analytic signed transfers, fresh-process checkpoint and archive replay, and macro step costs.
 #   julia --startup-file=no --threads=1 --project=. benchmark/collisional_empic.jl [CASE...]
 # source_restart.jl compares optional baselines prepared by shared_environment.jl.
-using HybridPlasmaPIC, FFTW, Random, Serialization
+using HybridPlasmaPIC, FFTW, Profile, Random, Serialization
 
 Threads.nthreads() == 1 || error("Use one Julia thread")
 FFTW.set_num_threads(1)
@@ -204,6 +204,19 @@ function measure(name, directory)
     kind === :full && !iszero(d.accounting_defect) && error("Work mismatch for $name")
     println((; name, sample, defects, costs, checkpoint_bytes = filesize(path)))
     flush(stdout)
+    if get(ENV, "HPIC_COLLISION_PROFILE", "0") == "1"
+        # Profile separate continuation steps after all measured and saved states.
+        Profile.clear()
+        Profile.@profile for _ = 1:4
+            advance!(st, species)
+        end
+        println("Profile for ", name)
+        Profile.print(
+            IOContext(stdout, :displaysize => (1000, 200));
+            format = :flat,
+            sortedby = :count,
+        )
+    end
 end
 
 known(name) = haskey(CASES, Symbol(name))

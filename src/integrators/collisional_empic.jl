@@ -628,6 +628,14 @@ function _collisional_empic_step_fulltime!(st::CollisionalEMPICStepper{D,T}, h) 
     return st
 end
 
+# Event times can be on either side of the endpoint. Keep the signed lag
+# and the unrounded charge-to-mass ratio for the entire population.
+_collisional_empic_kick_inputs(ps, lag) = (_validated_boris_factor(ps), lag)
+function _collisional_empic_kick_inputs(ps, lag::_EMPICEventQ)
+    factor = _boris_exact_factor(_validated_boris_factor(ps))
+    return _PreparedRational(factor), _PreparedRational(lag)
+end
+
 function _collisional_empic_phase_kick(
     v::NTuple{3,T},
     E::NTuple{3,T},
@@ -645,16 +653,29 @@ function _collisional_empic_phase_kick(
     v::NTuple{3,T},
     E::NTuple{3,T},
     B::NTuple{3,T},
-    factor,
-    lag::_EMPICEventQ,
+    factor::_PreparedRational,
+    lag::_PreparedRational,
 ) where {T<:Union{Float32,Float64}}
+    # As in the Whitney mover, accept a component only when every value
+    # in its enclosure rounds to the same stored number. Fall back as a
+    # triple at ties, cancellation, extreme scales or nonstandard modes.
+    if _boris_accuracy_mode()
+        next = _boris_certified_kick(
+            v,
+            map(_bounded, E),
+            map(_bounded, B),
+            factor.bounded,
+            lag.bounded,
+        )
+        next === nothing || return next
+    end
     Q = _exact_rational
     exact, _ = _boris_kick_parts(
         map(Q, v)...,
         map(Q, E)...,
         map(Q, B)...,
-        _boris_exact_factor(factor),
-        lag,
+        factor.exact,
+        lag.exact,
     )
     next = map(x -> _from_exact(T, x), exact)
     all(isfinite, next) ||
@@ -682,14 +703,14 @@ function _collisional_empic_phase_push!(
     ps::ParticleSet{D,T},
     lag::_EMPICEventQ,
 ) where {D,T<:Union{Float32,Float64}}
-    factor = _boris_exact_factor(_validated_boris_factor(ps))
+    factor, interval = _collisional_empic_kick_inputs(ps, lag)
     for p in eachindex(ps.weight)
         v = _collisional_empic_gathered_kick(
             stage,
             _collisional_empic_velocity(ps, p),
             p,
             factor,
-            lag,
+            interval,
         )
         for d = 1:3
             ps.v[d][p] = v[d]
@@ -803,7 +824,7 @@ function _collisional_empic_at_integer!(
     for (i, ps) in enumerate(work.staged)
         iszero(counts[i]) && continue
         lag = lags[i]
-        factor = _validated_boris_factor(ps)
+        factor, reverse_lag = _collisional_empic_kick_inputs(ps, -lag)
         foreach(_reset_product_sum!, changes)
         use_fields = false
         for p in eachindex(ps.weight)
@@ -821,7 +842,7 @@ function _collisional_empic_at_integer!(
                         _collisional_empic_gather_endpoint!(stage, ps, centered)
                         use_fields = true
                     end
-                    next = _collisional_empic_gathered_kick(stage, b, p, factor, -lag)
+                    next = _collisional_empic_gathered_kick(stage, b, p, factor, reverse_lag)
                 end
                 if !_particle_stored_zero(ps.weight[p])
                     _add_speed2_change!(changes[1], ps.weight[p], a, b)
