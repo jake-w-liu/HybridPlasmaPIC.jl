@@ -21,7 +21,7 @@ const _CIYReport = @NamedTuple{
 
 mutable struct _CIYMotion
     orbit::_CIYOrbit
-    const prediction::NTuple{3,_CHF}
+    prediction::NTuple{3,_CHF}
     const residual::_CHF
     const work::NTuple{3,_CHF}
     const data::_CIYDataBuffer
@@ -408,7 +408,11 @@ end
 function _ciy_fields!(st)
     (; n, electric, magnetic) = st.configuration
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
-    _ch_launch!(
+    # Every index in this block depends only on the mesh. Even a rejected
+    # intermediate writes a full scratch row. Keep the first error across
+    # both FFTs and both endpoint curls, then check before the orbit gather.
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(
         st,
         "implicit Yee transverse RHS",
         _ciy_rhs!,
@@ -422,8 +426,8 @@ function _ciy_fields!(st)
     for d = 2:3
         a = st.mid_E[d]
         scale = _ch_fft_scale(st, (a,), 1.0)
-        _ch_forward!(st, a, scale)
-        _ch_launch!(
+        _ch_forward!(st, a, scale, _ch_enqueue!)
+        _ch_enqueue!(
             st,
             "implicit Yee Helmholtz inverse",
             _ciy_filter!,
@@ -432,11 +436,11 @@ function _ciy_fields!(st)
             st.fourier.input,
             st.inverse,
         )
-        _ch_inverse_store!(st, a, scale)
+        _ch_inverse_store!(st, a, scale, _ch_enqueue!)
     end
-    _ch_launch!(st, "implicit Yee Faraday", _cye_magnetic!, n, trial.B, f.B, st.mid_E, magnetic, n)
-    _ch_launch!(st, "implicit Yee magnetic midpoint", _ciy_midpoint!, n, st.mid_B, f.B, trial.B)
-    _ch_launch!(
+    _ch_enqueue!(st, "implicit Yee Faraday", _cye_magnetic!, n, trial.B, f.B, st.mid_E, magnetic, n)
+    _ch_enqueue!(st, "implicit Yee magnetic midpoint", _ciy_midpoint!, n, st.mid_B, f.B, trial.B)
+    _ch_enqueue!(
         st,
         "implicit Yee Ampere",
         _cye_electric!,
@@ -448,7 +452,8 @@ function _ciy_fields!(st)
         electric,
         n,
     )
-    _ch_launch!(st, "implicit Yee electric midpoint", _ciy_midpoint!, n, st.mid_E, f.E, trial.E)
+    _ch_enqueue!(st, "implicit Yee electric midpoint", _ciy_midpoint!, n, st.mid_E, f.E, trial.E)
+    _ch_status!(st.status, st.stream, "implicit Yee field solve")
     return nothing
 end
 
@@ -564,8 +569,13 @@ function _ciy_solve!(st, openings)
     for iteration = 1:max_iterations
         velocity = _ciy_trial!(st, openings)
         velocity <= atol + rtol && return _ciy_report(st, iteration, velocity)
+        iteration == max_iterations && break
+        # Both velocity buffers are private until acceptance. Exchange their
+        # roles only after all species have completed the current trial.
         for w in st.motion
-            foreach(copyto!, w.orbit[2], w.prediction)
+            x, velocity = w.orbit
+            w.orbit = (x, w.prediction)
+            w.prediction = velocity
         end
     end
     throw(ArgumentError("CUDA implicit Yee exhausted its midpoint iteration budget"))

@@ -294,3 +294,27 @@ end
     late.candidate = scratch
     @test isequal(snapshot(late), accepted)
 end
+
+@testset "A rejected transverse RHS stays rejected through both transforms" begin
+    # The half-step curl of Bz is subnormal. Ey hides it on addition, so
+    # checking only the final fields would lose the original failure.
+    n = 8
+    B = (zeros(n), zeros(n), [floatmin(Float64); zeros(n - 1)])
+    E = (zeros(n), ones(n), zeros(n))
+    st = init!(
+        cuda_implicit_yee_em_stepper(
+            (n,),
+            (8.0,),
+            empty_population();
+            dt = 0.25,
+            c = 1.0,
+            E = map(device, E),
+            B = map(device, B),
+        ),
+    )
+    before = snapshot(st)
+    for _ = 1:2
+        @test_throws ["implicit Yee field solve", "category 5", "component 5"] step!(st)
+        @test isequal(snapshot(st), before)
+    end
+end

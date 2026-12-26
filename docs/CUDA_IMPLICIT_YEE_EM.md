@@ -178,8 +178,71 @@ storage outside the tracked allocators.
 | Archive save | 101.270, 157.437, 92.977 | 2077176 | 1520480 |
 | Archive load | 20.980, 20.729, 22.503 | 1223560 | 1520432 |
 
-The latest run covers one GPU. Transfer profiling, isolated timing and
-peak device memory at matched error remain open. Wider clouds, endpoint
+## Charged transverse waves
+
+Run [the independent wave experiment](../benchmark/cuda_implicit_wave.jl)
+using the same Julia project as the physical tests. It uses unit plasma
+frequency, one stationary node load per cell, unit background, L = 8,
+c = 2 and A = 1/8. For each sign σ = ±1 the transverse electric field
+starts at A times (cos(kx), σ sin(kx)), with k = 2π/L. All velocities
+and the magnetic field start at zero. The face field at x + dx/2 has
+the same spatial form at its own location. Gathering it back to a node
+preserves its direction, parallel to the particle velocity. Hence
+the longitudinal Lorentz force vanishes throughout the exact solution.
+
+Let K = 2 sin(k dx/2)/dx and S = (2 + cos(k dx))/3. Each of the cubic
+gather and scatter introduces one factor S. The squared frequency is
+ω² = c² K² + S². The electric, magnetic and velocity amplitudes after
+m steps are A cos(θ), σ K a and −S a, with a = A sin(θ)/ω and
+θ = 2m atan(ω dt/2). The time reference uses θ = ωt. The continuum
+reference also replaces K by k and S by one.
+
+At t = 1 on both CUDA.jl versions, the [measured component errors](../benchmark/measurements/cuda_implicit_2026_12_26/wave.txt)
+against the fully discrete amplitudes were at most 7.00 × 10⁻¹³.
+Both signs passed 70 assertions each, including the final deposited
+impulse, Gauss and continuity constraints, energy, and absence of
+longitudinal displacement. Orders were required to lie between 1.9 and 2.1.
+
+| Refinement | Electric | Magnetic | Particle velocity |
+| --- | ---: | ---: | ---: |
+| 32 cells, 8 → 16 → 32 steps | 1.993, 1.998 | 1.976, 1.994 | 1.976, 1.994 |
+| 16 → 32 → 64 cells and steps together | 1.989, 1.997 | 1.943, 1.986 | 2.074, 2.020 |
+
+## Implicit step cost
+
+Pass `--cost` to the same driver. It repeats the negative-sign wave
+every 16 cells at dx = 1/2 with 16 equal-weight markers per node and
+dt = 1/8. Each run warms three times, times the next 15 synchronized
+steps and traces step 19 with CUPTI. The final fields and velocities
+must agree with the discrete solution to 10⁻¹⁰. Six iterations were
+needed at both sizes. The solver now swaps the private velocity buffers
+between trials. The mesh-only field solve keeps its first error through
+both transforms and the endpoint curls. It checks that status before
+the particle gather. An underflowing curl masked by a normal electric
+field tests failure and rollback. The expanded device suite passed
+213 assertions on CUDA.jl 6.4.1 and 6.6.0.
+
+The table compares [9fd2d8aa](../benchmark/measurements/cuda_implicit_2026_12_26/before.txt)
+with the [changed solver](../benchmark/measurements/cuda_implicit_2026_12_26/after.txt)
+on CUDA.jl 6.4.1. The machine ran concurrent tests. Times are descriptive
+and include the host portion of the solve. All wave error and order
+records matched the baseline exactly on both versions.
+
+| Cells × markers | Median ms | Median host bytes | Device copy bytes | CUDA pool high water, bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 256 × 4,096 | 14.267 → 12.086 | 342,632 → 319,304 | 589,824 → 98,304 | 1,364,440 both |
+| 4,096 × 65,536 | 31.635 → 14.220 | 464,120 → 440,104 | 9,437,184 → 1,572,864 | 21,775,480 both |
+
+Each device-to-host trace fell from 131 to 71 transfers (2,584 to
+1,144 bytes). Only 35 eight-byte values and 36 three-word status
+records returned. Each step sent one eight-byte value to the device.
+The three remaining internal copies seed the first trial velocity.
+CUDA allocations stayed at 712 and 7,720 bytes per step respectively.
+The memory pool reserved 32 MiB in all four traces. Its high water
+covers the timed steps and excludes driver and external library storage.
+Process peak including compilation increased from 1.618 to 1.645 GB.
+
+These results cover one GPU. Isolated repetitions, wider clouds,
 displacements of half a cell or more, relativistic and subcycled orbits,
-PEC walls, higher dimensions, Metal and distributed ownership require
-separate work. P18 and M034 remain open.
+PEC walls, higher dimensions, Metal and distributed ownership of this
+discretization require separate work. P18 and M034 remain open.
