@@ -124,6 +124,59 @@ end
     @test diagnostics(run).remaining_weight == [0, 1 // 2, 1, 1]
 end
 
+@testset "A first half-cell shift and an exact exhaust receipt" begin
+    # Shifting [2,0,2,0] or its reverse by half a cell gives the same stock.
+    # Only the configured initial distribution identifies the correct opening.
+    run = started(
+        UNIT,
+        together(UNIT, spread(1));
+        neutral_cells = stock([2, 0, 2, 0], fill((1, 0, 0), 4)),
+        neutral_cell_transport = :ballistic_periodic,
+        neutral_cell_exhaust = fill(1, 4),
+        cross_section = 0,
+        E_iz = 0,
+    )
+    step!(run..., 1 / 8)
+    d = diagnostics(run)
+    @test d.transport.after_weight == ones(4)
+    # Exposure 1/8 removes 1/9. Its leading bit is 2^-4, so bit 128
+    # is 2^-131 and must be kept even when the truncated numerator is odd.
+    scale = big(2)^131
+    removed = div(scale, 9) // scale
+    @test d.exhaust.last.removed_weight == fill(removed, 4)
+    @test d.remaining_weight == fill(1 - removed, 4)
+    check_damage(
+        run,
+        "initial pre-translation stock differs" => put(reverse, :cell_transport_opening),
+    )
+end
+
+@testset "A cell cannot spend the same inventory in two batches" begin
+    # The same primary steps from cell 2 to cell 3. The newborns stay at rest.
+    run = started(
+        UNIT,
+        together(UNIT, [(1 / 8,)]);
+        neutral_cells = stock([0, 1, 1.5, 0], fill((0, 0, 0), 4)),
+        cross_section = CERTAIN,
+        E_iz = 0,
+    )
+    step!(run..., 1 / 4)
+    step!(run..., 1 / 4)
+    @test H._checkpoint_state(run...).birth_targets == [2, 3]
+    # Assigning the earlier birth to cell 3 preserves the global budget
+    # but leaves only half a neutral for the final unit-weight birth.
+    check_damage(run, "remaining target stream inventory" => put(3, :birth_targets, 1))
+    # The oldest pair has already moved past its birth step. Its electron
+    # cannot reuse a seed ID, even if the latest batch still replays.
+    ids = run[2][1].id
+    first_birth = ids[2]
+    ids[2] = ids[1]
+    @test_throws "birth pairs lost ids" diagnostics(run)
+    @test_throws "birth pairs lost ids" step!(run..., 0)
+    ids[2] = first_birth
+    @test diagnostics(run).remaining_weight == [0, 0, 1 // 2, 0]
+end
+
 @testset "A run with neutral cells continues from a file" begin
     law = table((0, 1), (1 / 32, 1 / 32))
     function source(g, cross_section; velocities = DRIFTS, options...)

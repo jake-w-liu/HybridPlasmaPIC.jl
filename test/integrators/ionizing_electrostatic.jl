@@ -308,6 +308,15 @@ end
 
     # Schema 1 has no earlier clock or primary witnesses. On the first
     # step the carried interval and the latest receipt still fix both totals.
+    function swap_births(state)
+        # Swap both members of two pairs. The charge, field and inventory
+        # are unchanged, but the order no longer agrees with the primaries.
+        for ps in state.inner.species
+            x = ps.x[1]
+            x[end-1], x[end] = x[end], x[end-1]
+        end
+        return state
+    end
     check_restart(
         source(CERTAIN),
         (st, ps) -> step!(st, ps, 1 / 16);
@@ -316,6 +325,7 @@ end
             "no earlier births" => put(raise, :total, :kinetic_loss),
             "no earlier births" => put(raise, :total, :field_rounding),
             "no earlier births" => put(raise, :total, :recoil, 2),
+            "matching ordered primary" => swap_births,
         ],
     )
     # On later steps the represented sum can round away an earlier duration.

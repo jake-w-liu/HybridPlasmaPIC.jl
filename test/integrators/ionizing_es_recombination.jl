@@ -85,6 +85,34 @@ end
 
 const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
 
+@testset "One electron scatters before it recombines" begin
+    run = started(
+        UNIT,
+        together(UNIT, spread(1));
+        elastic_neutral = (mass = 4, velocity = (0, 0, 0), nσ = CERTAIN, rng = Xoshiro(9)),
+        recombination = law(CERTAIN),
+        neutral_inventory = 3,
+        neutral_velocity = (0.5, 0.0, 0.0),
+        cross_section = 0,
+        E_iz = 0,
+    )
+    step!(run..., 1 / 16)
+    d = electrostatic_diagnostics(run...)
+    # The elastic bath takes the incoming electron's loss. The atom
+    # receives the outgoing electron, not its original unit velocity.
+    velocity_after = Q.(only(run[1].recombination.events).electron_velocity)
+    exchange = d.neutral_elastic.last
+    @test exchange.bath_energy == (1 - sum(abs2, velocity_after)) / 2 > 0
+    @test exchange.bath_momentum == (1, 0, 0) .- velocity_after
+    @test d.recombination.last.neutral_momentum == (4, 0, 0) .+ velocity_after
+    # The separate unreacted gas has mass 1 + 4 per neutral.
+    @test d.neutral_motion.remaining.mass == 15
+    @test d.neutral_motion.remaining.momentum == (15 // 2, 0, 0)
+    @test d.neutral_motion.remaining.energy == 15 // 8
+    step!(run..., 1 / 16)
+    @test iszero(electrostatic_diagnostics(run...).neutral_elastic.last.bath_energy)
+end
+
 @testset "Unequal pairs leave their rests and free atoms" begin
     # One electron meets two ions in its cell and reacts with one of them in each step.
     electron_v, ion_v = (1 / 2, 1.0, 0.0), ((1 / 2, 0.0, 0.0), (1 / 2, 0.0, 1 / 2))
@@ -104,6 +132,23 @@ const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
     centre = (Q(3 // 64) + 4 * (Q(1 // 32) + Q(used // 32))) / 5
     @test product.position == (centre,)
     @test collect(product.velocity) == collect(atom(electron_v, ion_v[used]))
+
+    # A zero interval validates the remaining IDs but preserves both clocks,
+    # the earlier reaction and every source stream.
+    before = saved_state(run...)
+    st = run[1]
+    st.busy[] = true
+    try
+        @test_throws "already has an active operation" step!(run..., 0)
+        @test st.busy[]
+    finally
+        st.busy[] = false
+    end
+    electron.id[1] = product.ids[2]
+    @test_throws "partial recombination live IDs" step!(run..., 0)
+    electron.id[1] = product.ids[1]
+    @test step!(run..., 0) === st
+    @test isempty(differences(saved_state(run...), before))
 
     step!(run..., 1 / 16)
     d = diagnostics(run)
@@ -300,7 +345,11 @@ end
     run = reusing(true, 3)
     foreach(_ -> step!(run..., 1 / 2), 1:2)
     old = put(:ballistic_neutral_product_reuse, :source_policy)
-    check_damage(run, "unsupported ionizing ES recombination checkpoint" => old)
+    check_damage(
+        run,
+        "unsupported ionizing ES recombination checkpoint" => old,
+        "matching ordered primary" => put(raise, :source, :inner, :species, 1, :v, 1, 1),
+    )
     # A changed donor index preserves the total stock, but cannot pass a replay. Both
     # writers must check it before replacing the last good file.
     uses = run[1].product_stock.uses

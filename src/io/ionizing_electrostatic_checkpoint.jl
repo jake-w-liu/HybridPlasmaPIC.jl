@@ -559,6 +559,29 @@ function _ionizing_es_replay_cell_stock(
     return nothing
 end
 
+# Schemas 1–14 have no primary IDs for ionization. The surviving primaries
+# still precede the newborns, which were appended in primary order. Matching
+# the first possible row leaves all later choices open, even at repeated
+# positions. Product reuse also records each cooled primary velocity.
+function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
+    primary = 0
+    earlier = uses === nothing ? 0 : length(uses) - length(last_e)
+    for (k, birth) in enumerate(last_e)
+        while true
+            primary += 1
+            primary < first(last_e) ||
+                throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
+            isequal(e.weight[primary], e.weight[birth]) || continue
+            all(x -> isequal(x[primary], x[birth]), e.x) || continue
+            if uses !== nothing
+                isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
+            end
+            break
+        end
+    end
+    return nothing
+end
+
 function _validate_ionizing_es_checkpoint(
     s,
     st::IonizingElectrostaticPIC{D,T},
@@ -767,6 +790,10 @@ function _validate_ionizing_es_checkpoint(
         impact === nothing ? nothing :
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
     if s.last.events > 0
+        if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
+            uses = recombination === nothing ? nothing : get(recombination, :product_uses, nothing)
+            _ionizing_es_validate_legacy_primaries(e, last_e, uses)
+        end
         newborns = (
             _ionizing_es_birth_tail(_checkpoint_species(e, Val(D), T), first(last_e) - 1),
             _ionizing_es_birth_tail(_checkpoint_species(i, Val(D), T), first(last_i) - 1),
