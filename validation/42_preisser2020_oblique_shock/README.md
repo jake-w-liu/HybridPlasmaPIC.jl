@@ -13,20 +13,21 @@ In both the inflow field has 65 degrees to the shock normal. He++ makes up 1% an
 | Inflow | 3.3 Alfvén speeds against a reflecting wall, field in the plane | same |
 | Densities of protons and He++ | maps give 0.99 and 0.01, or 0.90 and 0.10 | same |
 | Upstream β | 0.5 | thermal spread 0.5 at unit proton density and field |
-| Thermal speed of He++ | that of the protons | same |
+| Thermal speed of He++ | comparable widths in the published velocity plots | assumed equal to the proton speed spread |
 | Electrons | massless, adiabatic | massless, `pe = 0.25 n^(5/3)` |
 | Resistivity | `0.06 ω_p⁻¹` | none in the runs below |
 | Markers per upstream cell | about 100 of each species | 64 protons and 16 He++ |
-| Cells | 0.5 ion inertial lengths | same; half of it in [case 46](../46_oblique_shock_mesh/README.md) |
+| Cells | 0.5 ion inertial lengths | 0.5 here and 0.25 in [case 46](../46_oblique_shock_mesh/README.md) |
 | Box | 500 × 400 ion inertial lengths | 80 × 16, and 80 × 32 |
 | Time step | 0.005 | 0.01 and 0.005 |
 
-The [article, section 2](https://tesiunamdocumentos.dgb.unam.mx/ptd2020/noviembre/0805125/0805125.pdf#page=44)
-identifies HYPSI's CAM-CL method, the reflecting wall, particle counts, step, field and inflow.
-It gives resistivity in units of inverse proton **plasma** frequency. Here the dimensionless
-induction coefficient multiplies `curl B` in a system with length `d_i` and time `1/Ω_p`,
-the inverse **gyro**frequency. A matched coefficient needs the convention used in the HYPSI
-input deck. Substituting 0.06 directly would assume a conversion.
+[Section 2](https://agupubs.onlinelibrary.wiley.com/doi/10.1029/2019JA027442) describes
+HYPSI's CAM-CL method, the reflecting wall, particle counts, step, field and inflow.
+The [article](https://tesiunamdocumentos.dgb.unam.mx/ptd2020/noviembre/0805125/0805125.pdf#page=44)
+gives resistivity in units of inverse proton plasma frequency.
+[Open Hall](../../docs/OPEN_HALL_HYBRID.md#mixed-ohmic-induction) accepts a magnetic
+diffusivity divided by `V_A d_i`. The conversion from the HYPSI input convention still
+needs verification. The runs below use zero resistivity.
 
 The [description of HYPSI](https://arxiv.org/abs/1808.00812) gives adiabatic electrons.
 [Later runs](https://arxiv.org/abs/2201.10558) give an upstream electron β of 0.5.
@@ -42,15 +43,27 @@ The equal widths of the velocity distributions in the authors'
 [slides](https://presentations.copernicus.org/EGU2020/EGU2020-12100_presentation.pdf) motivate
 the same thermal speed for both species.
 
-The published front moves steadily from the time 20 on, and its ripples lose their correlation
-within 4 ion inertial lengths. The box here therefore ends at the time 40 and is narrower.
+The shorter runs assume that the front has settled by time 20. The width check doubles
+the transverse extent from 16 to 32 ion inertial lengths. The published extent is 400.
 
 ## What is compared
 
-The front lies where the mean of |B| over y first reaches the middle between the inflow and the
-peak. The profiles are averaged in its frame, from 15 behind it to 5 ahead, over the nine published
-output times from 20 to 40. The densities are published at one time only, 157.5 for 1% and 160 for
-10% of He++.
+The [reader](published.jl) reverses the published x axis to place the reflecting wall at
+zero. Starting at the inflow, the front is the first point where the mean of |B| over y
+reaches halfway between the imposed field of one and the peak outside the first
+5 ion inertial lengths from the wall. The [comparison](shock.jl) interpolates each
+profile onto 41 points from 15 behind the front to 5 ahead. It averages the field at
+the nine published output times from 20 to 40. The simulated densities use the same
+nine times. Figure 7 supplies a single later density map for each mixture, at 157.5
+for 1% He++ and 160 for 10%.
+
+The field at each late time locates the front of the corresponding density map. As
+an independent check on those times, the two Figure 1 rows matched all 1,000 values
+in the corresponding [Figure 2 snapshots](https://zenodo.org/api/records/3697360/files/Fig2_65deg_1perc_5perc_10perc_Bavg_y.h5/content).
+For each pair, `h5dump -b LE` gave the same SHA-256 for both 8,000-byte arrays. Rows
+63 and 64 in zero-based HDF5 indexing gave digest prefixes `1b892cf674910d54` and
+`e3969e52cd37c9ad`. This checks the row selection. The density comparison still
+spans different shock ages.
 
 The limits were fixed before the first run. They apply between each run and its published
 counterpart, and between the first run and its repetitions with a shorter step and a wider plane.
@@ -65,10 +78,12 @@ Case 46 applies them to a finer mesh.
 
 ## Results
 
-The first job reached its time limit before writing the profiles. The
-[second run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474067150/job/159074647142)
-at `0fed01c6` completed all four shocks in 10,809 s. It passed 18 of 24 checks. All twelve
-step and width comparisons passed.
+The [repeat at `c0d6efd8`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875418596/job/160389299766)
+completed all four shocks in 9,172 s on Julia 1.13.5. Six of twelve comparisons with
+published data passed. All twelve comparisons with the base run passed. This repeats
+the [earlier result](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51474067150/job/159074647142)
+at `0fed01c6`. In the archived summary the `steps_*` and `width_*` rows also carry the
+published reference label. Their reference values come from the base run.
 
 | Run | Speed of the front | Mean field behind | Peak of the mean field |
 | --- | ---: | ---: | ---: |
@@ -82,6 +97,12 @@ step and width comparisons passed.
 Both speeds and both mean fields behind the front passed. The peak was high by 8.88% and
 9.44% for 1% and 10% respectively. The field profiles differed by 13.12% and 7.22%, and the
 proton profiles by 11.15% and 11.38%. The He++ profiles passed at 6.33% and 5.35%.
+
+The [profile CSV](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875418596/artifacts/17892106061)
+shows differences on both sides of the front. At 1% He++, six ion inertial lengths
+behind the front the mean field was 2.901 against 2.114. Five lengths ahead it was
+1.069 against 1.001. The field error after halving the step was 2.58% relative to
+the base profile. Doubling the width gave 3.47%.
 [Case 46](../46_oblique_shock_mesh/README.md#results) also failed the field profile on mesh
 refinement. These measurements leave the cause of the disagreement open.
 
@@ -96,13 +117,13 @@ This part of [P26](../../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) also depen
 | --- | --- | --- |
 | G1 model | pending | The [setup](#setup) identifies the differences in normalization, box, particle loading and output times. |
 | G2 architecture | pass | Both cases use the same [campaign](campaign.jl), [data reader](published.jl) and [serial solver](shock.jl). |
-| G3 discriminators | pending | [Synthetic tests](../test/preisser_shock.jl) cover a moving front, reversed or zero scales and the separate late density sample. The changed tests need a hosted run. |
+| G3 discriminators | pending | [Synthetic tests](../test/preisser_shock.jl) cover a moving front, reversed or zero scales, profile endpoints and the separate late density sample. The latest changes need a hosted run. |
 | G4 independent result | fail | The published field peaks and profiles, proton profiles and the [mesh check](../46_oblique_shock_mesh/README.md#results) fail. Seed and marker uncertainty still need measurement. |
-| G5 failure | pending | The tests reject changed data, invalid reference scales, repeated times and a window outside the box. Failure of the full comparison must stay visible. |
+| G5 failure | pending | The full comparison exited with code 1 and retained all six failures. Tests now cover repeated times within a moving history, off-grid output times and missing species. |
 | G6 persistence | pending | The [model restart checks](../../docs/OPEN_HALL_HYBRID.md#package-gates) cover continuation. No restart of the published workload has been demonstrated. |
-| G7 compiler and CI | pending | [Validation tools](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873906351/job/160377280046) passed at `34346e38`, before the new input checks. |
+| G7 compiler and CI | pending | [Validation tools](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51875418596/job/160382120813) passed 4,241 checks at `c0d6efd8`, before the latest changes. |
 | G8 backends | N/A | Each simulation advances on one CPU thread. The ensemble runs independent simulations concurrently. |
-| G9 resources and audit | pending | The completed campaigns took 10,809 and 19,161 s. The cost of a matched replay is unknown. |
+| G9 resources and audit | pending | Case 42 took 9,172 s on repeat. The first complete case 46 took 19,161 s. The cost of a matched replay is unknown. |
 | G10 documentation | pending | The setup and discrepancies are recorded. The pinned data here contain no complete set of velocity and pressure profiles. |
 
 ## Running
@@ -116,4 +137,6 @@ julia --project=@v#.# validation/42_preisser2020_oblique_shock/plot.jl
 ```
 
 The runner writes the checks to `42_preisser2020_oblique_shock.csv` and all mean profiles to
-`42_preisser2020_oblique_shock_profiles.csv`.
+`42_preisser2020_oblique_shock_profiles.csv`. In `validation_summary.csv`, the
+`published_simulation_data` rows use Preisser et al. as the reference. The
+`self_convergence` rows use the Open Hall base run.
