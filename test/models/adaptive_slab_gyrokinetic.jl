@@ -284,6 +284,42 @@ end
     end
 end
 
+@testset "Initial remeshing contributes only mesh work" begin
+    st = step!(follow!(coarse()))
+    saved = H._agk_checkpoint(st)
+    @test saved.evolution_work == saved.latest.total_defect
+    @test !iszero(saved.mesh_work)
+    damaged = merge(
+        saved,
+        (initial_energy = saved.initial_energy + 1, evolution_work = saved.evolution_work - 1),
+    )
+    message = "first step differs from its evolution work"
+    check_rejected(() -> H._agk_restore!(st, damaged), message, st)
+
+    st.initial_energy += 1
+    st.evolution_work -= 1
+    before = contents(st)
+    for call in (report, step!, follow!, H._agk_checkpoint)
+        @test_throws message call(st)
+        @test isempty(differences(contents(st), before))
+    end
+end
+
+@testset "A stale opening cannot replace an existing checkpoint" begin
+    st = step!(coarse())
+    st.previous[1].vpar[1] += 1
+    damaged = contents(H._agk_checkpoint(st))
+    mktempdir() do dir
+        path = joinpath(dir, "state")
+        write(path, "keep")
+        for save in (save_checkpoint, (p, s) -> archive_run(p, s; rng_seed = 1))
+            @test_throws "latest RK4 trajectory or work" save(path, st)
+            @test read(path, String) == "keep"
+            @test isempty(differences(contents(H._agk_checkpoint(st)), damaged))
+        end
+    end
+end
+
 @testset "The model names each unusable input and state" begin
     mesh, species = grid((2, 2, 2)), pair()
     with(; options...) = slab(mesh, species; options...)
@@ -347,6 +383,9 @@ end
 
     for (message, change) in (
         "already has an active operation" => st -> st.busy[] = true,
+        "storage arrays overlap" => st -> st.candidate = st.phase,
+        "storage arrays overlap" => st -> st.rates[1][1] = st.previous[1],
+        "different marker layout" => st -> pop!(st.trial[1].vpar),
         "fixed marker data or array binding" => st -> st.owners[1].mu[1] += 1,
         "marker motion changed without init!" => st -> st.owners[1].vpar[1] += 1,
         "clock is outside the completed" => st -> st.time = 1,

@@ -83,6 +83,7 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
     _agk_checkpoint_keys(saved, _AGK_PAYLOAD)
     saved.integrator === :adaptive_slab_gyrokinetic_pic &&
         saved.schema === 1 &&
+        typeof(saved.configuration) === typeof(cfg) &&
         isequal(saved.configuration, cfg) &&
         isequal(saved.origin, st.origin) &&
         saved.refinements isa Tuple || throw(
@@ -142,8 +143,10 @@ function _agk_validate_solved_state(saved, st::AdaptiveSlabGyrokineticPIC{T}) wh
     return nothing
 end
 
-_validate_checkpoint_state(saved, st::AdaptiveSlabGyrokineticPIC) =
-    _agk_validate_solved_state(saved, st)
+function _validate_checkpoint_state(saved, st::AdaptiveSlabGyrokineticPIC)
+    _agk_rebuild!(st, saved)
+    return nothing
+end
 
 function _agk_replay_mesh(cfg, refinements)
     mesh = CartesianAMRHierarchy(cfg.nbase, cfg.L, refinements; periodic = true)
@@ -243,7 +246,9 @@ function _agk_replay_mesh_calendar(st, saved)
     return new, previous.step, _agk_energy(closing, kinetic)
 end
 
-function _agk_restore!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
+# Writers and readers must verify the same latest regrid and trajectory.
+# Only the private candidate and stage scratch may change during replay.
+function _agk_rebuild!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
     _agk_validate_solved_state(saved, st)
     plan, segment_step, remesh_energy = _agk_replay_mesh_calendar(st, saved)
     current = _agk_copy_phase(T, saved.species)
@@ -265,11 +270,6 @@ function _agk_restore!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
         kinetic = _agk_kinetic(st, current)
         _agk_energy(field, kinetic) == segment_energy ||
             throw(ArgumentError("adaptive gyrokinetic segment opening energy differs"))
-        if iszero(saved.step)
-            iszero(saved.evolution_work) || throw(
-                ArgumentError("adaptive gyrokinetic initial state cannot carry evolution work"),
-            )
-        end
         previous = _agk_copy_phase(T, current)
     else
         saved.latest isa _AGKWork ||
@@ -289,9 +289,15 @@ function _agk_restore!(st::AdaptiveSlabGyrokineticPIC{T}, saved) where {T}
                 )
         end
     end
+    _agk_evolution_history(saved.step, saved.latest, saved.evolution_work)
     isequal(_agk_field_record(field), saved.field) && isequal(kinetic, saved.kinetic) || throw(
         ArgumentError("adaptive gyrokinetic endpoint potential, charge or energy did not replay"),
     )
+    return (; plan, field, kinetic, current, previous)
+end
+
+function _agk_restore!(st::AdaptiveSlabGyrokineticPIC, saved)
+    (; plan, field, kinetic, current, previous) = _agk_rebuild!(st, saved)
     remesh = deepcopy(saved.remesh)
     _sg_copy!(st.owners, current)
     st.plan, st.field, st.kinetic = plan, field, kinetic

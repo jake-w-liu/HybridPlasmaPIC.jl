@@ -103,9 +103,12 @@ the separate evolution and remesh accounts.
 
 Raw `save_checkpoint` / `load_checkpoint!` and `archive_run` /
 `load_archive!` bind the origin hierarchy, run policy and exact fixed marker
-metadata. Restore reconstructs the accepted remesh calendar and replays the
-latest remesh and latest active RK4 trajectory before publishing. Rejected
-solves and transfers leave the current phase available.
+metadata. Both writing and restoring reconstruct the accepted remesh
+calendar and replay the latest remesh and latest active RK4 trajectory
+before publication. If the mesh changes before the first step, its work
+belongs to the mesh account. The first active step must explain all
+evolution work. Rejected solves and transfers leave the current phase
+available.
 
 This solver covers periodic collisionless kinetic electrostatics in a
 constant guide. Mirror and tokamak fields, parallel Ampère, nonperiodic

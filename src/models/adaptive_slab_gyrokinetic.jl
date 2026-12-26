@@ -176,20 +176,55 @@ function _agk_bind(st, populations)
     _boris_accuracy_mode() || throw(
         ArgumentError("adaptive gyrokinetics requires nearest rounding and gradual underflow"),
     )
-    axes(populations) == axes(st.owners) ||
+    axes(populations) == axes(st.owners) == axes(st.fixed) == axes(st.bindings) &&
+        length(populations) == length(st.configuration.counts) ||
         throw(ArgumentError("adaptive gyrokinetic population order or count differs"))
+    arrays = Any[st.field.phi]
     for (i, p) in enumerate(populations)
         p === st.owners[i] ||
             throw(ArgumentError("adaptive gyrokinetic population identity differs"))
         _sg_population(p)
         fixed = st.fixed[i]
-        all(x -> x[1] === x[2], zip(_sg_arrays(p), st.bindings[i])) &&
+        nparticles(p) == st.configuration.counts[i] &&
+            all(x -> x[1] === x[2], zip(_sg_arrays(p), st.bindings[i])) &&
             isequal((p.q, p.m), (fixed.charge, fixed.mass)) &&
             isequal(p.mu, fixed.mu) &&
             isequal(p.weight, fixed.weight) &&
             isequal(p.id, fixed.id) &&
             isequal(p.tag, fixed.tag) ||
             throw(ArgumentError("adaptive gyrokinetic fixed marker data or array binding changed"))
+        append!(arrays, _sg_arrays(p))
+        append!(arrays, (fixed.mu, fixed.weight, fixed.id, fixed.tag))
+    end
+    # Save and restore both replay into the candidate. No RK stage can
+    # reuse any accepted phase, including the last remesh opening.
+    stages = (st.phase, st.previous, st.candidate, st.trial, st.rates...)
+    for stage in stages
+        length(stage) == length(populations) &&
+            all(k -> all(a -> length(a) == st.configuration.counts[k], _sg_arrays(stage[k])), eachindex(stage)) ||
+            throw(ArgumentError("adaptive gyrokinetic stage has a different marker layout"))
+        for row in stage
+            append!(arrays, _sg_arrays(row))
+        end
+    end
+    if st.remesh !== nothing
+        for row in st.remesh.opening
+            append!(arrays, _sg_arrays(row))
+        end
+    end
+    _particle_arrays_overlap(arrays) &&
+        throw(ArgumentError("adaptive gyrokinetic storage arrays overlap"))
+    return nothing
+end
+
+function _agk_evolution_history(step, latest, evolution_work)
+    if iszero(step)
+        iszero(evolution_work) ||
+            throw(ArgumentError("adaptive gyrokinetic initial state cannot carry evolution work"))
+    elseif step == 1 && latest !== nothing
+        # All regrids up to this opening belong to the mesh ledger.
+        evolution_work == latest.total_defect ||
+            throw(ArgumentError("adaptive gyrokinetic first step differs from its evolution work"))
     end
     return nothing
 end
@@ -202,6 +237,18 @@ function _agk_ready(st, populations)
         throw(ArgumentError("adaptive gyrokinetic clock is outside the completed macro phase"))
     _agk_energy(st.field, st.kinetic) == st.initial_energy + st.evolution_work + st.mesh_work ||
         throw(ArgumentError("adaptive gyrokinetic field and kinetic energy ledger differs"))
+    segment = if st.remesh === nothing
+        iszero(st.mesh_work) ||
+            throw(ArgumentError("adaptive gyrokinetic model lacks its remesh history"))
+        0
+    else
+        isempty(st.remesh.entries) &&
+            throw(ArgumentError("adaptive gyrokinetic remesh history is empty"))
+        last(st.remesh.entries).step
+    end
+    0 <= segment <= st.step && (st.latest === nothing) == (st.step == segment) ||
+        throw(ArgumentError("adaptive gyrokinetic latest work differs from its mesh segment"))
+    _agk_evolution_history(st.step, st.latest, st.evolution_work)
     return nothing
 end
 
