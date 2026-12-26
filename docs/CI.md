@@ -119,15 +119,20 @@ case 28. `external-pic` installs the pinned WarpX packages for case 40,
 case 41, `plane-shock` only case 45, `oblique-shock` cases 42 and 46, `gyrokinetic` only case 43, `annulus` only
 case 44, `relaxation` only case 47, `collision-order` only case 48, `reactions` only case 49 and
 `error-control` only case 50.
+For [case 45](../validation/45_open_hall_shock_plane/README.md#running),
+`plane-shock-seeds` gives each of the three seeds its own runner and
+checks the combined results in a fourth job.
 Each job saves its histories, receipts and build logs.
 
 ## Devices
 
 [`devices.yml`](../.github/workflows/devices.yml) runs the files in `test/device`.
 Its `metal` input selects files for a hosted Mac, which has a virtual Apple GPU.
-Its `cuda` input starts `cuda_host.jl` and `cuda_hybrid.jl` on a self-hosted Linux
-x64 runner labelled `cuda`. A missing device fails a test and never skips it. The
-jobs do not fail the run, so read their logs.
+Its `cuda` input runs all `device/cuda` files on a self-hosted Linux x64
+runner labelled `cuda`. A missing device fails the hardware test.
+Check the individual job conclusions and the `cuda-device` artifacts.
+The [NVIDIA handoff](NVIDIA_HANDOFF.md) describes the same suite on
+a standalone PC.
 
 The `CUDA extension load` jobs of the main workflow have no GPU. They check the
 parts of the extension that work on the host and execute no device code.

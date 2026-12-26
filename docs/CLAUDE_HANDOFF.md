@@ -18,6 +18,10 @@ need separate evidence in the final review.
 
 ## First checks
 
+For a move to an NVIDIA machine, start with the
+[device handoff](NVIDIA_HANDOFF.md). The [December 26 audit](DECEMBER_26_AUDIT.md)
+links the results available before the switch.
+
 ```sh
 git status --short --branch
 git fetch origin main
