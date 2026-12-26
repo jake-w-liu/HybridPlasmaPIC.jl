@@ -14,17 +14,23 @@ function _tah_contact_terms(mesh, point, velocity, radius)
     return (a, b, c), major2
 end
 
+function _tah_triangular_section_path(mesh, z, w, radius)
+    Q = _exact_rational
+    a = _tah_centered_vertical(mesh, z, radius)
+    b = w / Q(mesh.elongation)
+    slope = Q(mesh.triangularity) / Q(radius)
+    center = (_tah_radial_center(mesh, radius) + slope * a^2, 2slope * a * b, slope * b^2)
+    return (a, b), center
+end
+
 function _tah_triangular_contact_terms(mesh, point, velocity, radius)
     Q = _exact_rational
     x, y, z = point
     u, v, w = velocity
-    lateral = _CompositeQ[_tah_centered_vertical(mesh, z, radius), w/Q(mesh.elongation)]
+    height, shift = _tah_triangular_section_path(mesh, z, w, radius)
+    lateral = collect(height)
+    center = _tah_contact_trim!(collect(shift))
     lateral2 = _tah_specular_polynomial_product(lateral, lateral)
-    center = _tah_specular_polynomial_add(
-        _CompositeQ[_tah_radial_center(mesh, radius)],
-        Q(mesh.triangularity) / Q(radius),
-        lateral2,
-    )
     major2 = _CompositeQ[x^2+y^2, 2*(x*u+y*v), u^2+v^2]
     center2 = _tah_specular_polynomial_product(center, center)
     base = _tah_specular_polynomial_add(_CompositeQ[-Q(radius)^2], 1, major2)
@@ -33,18 +39,47 @@ function _tah_triangular_contact_terms(mesh, point, velocity, radius)
     return (; base, center, center2, major2, lateral)
 end
 
+# Only the sign, roots and remainders modulo the contact polynomial are used.
+# Put X, Y, lateral height, center and radius over one positive denominator s.
+# The coefficients below then represent s^4 P, exactly, with no intermediate
+# rational reductions. Remove their common content before any Sturm divisions.
+function _tah_triangular_contact_polynomial(mesh, point, velocity, radius)
+    height, shift = _tah_triangular_section_path(mesh, point[3], velocity[3], radius)
+    x, y, u, v, z, w, a, b, c, r = _tah_contact_integers((
+        point[1], point[2], velocity[1], velocity[2], height..., shift..., _exact_rational(radius),
+    ))
+    major2 = (x^2 + y^2, 2 * (x * u + y * v), u^2 + v^2)
+    center2 = (a^2, 2a * b, b^2 + 2a * c, 2b * c, c^2)
+    base = (
+        major2[1] + z^2 + center2[1] - r^2,
+        major2[2] + 2z * w + center2[2],
+        major2[3] + w^2 + center2[3],
+        center2[4],
+        center2[5],
+    )
+    coefficients = zeros(BigInt, 9) # square of a quartic, in ascending powers
+    for j in eachindex(base)
+        coefficients[2j-1] += base[j]^2
+        for k = 1:(j-1)
+            coefficients[j+k-1] += 2 * base[j] * base[k]
+        end
+        for k in eachindex(major2)
+            coefficients[j+k-1] -= 4 * center2[j] * major2[k]
+        end
+    end
+    _tah_contact_trim!(coefficients)
+    isempty(coefficients) && return _CompositeQ[]
+    content = abs(reduce(gcd, coefficients)) # A constant can have either sign.
+    return _CompositeQ[div(value, content) for value in coefficients]
+end
+
 function _tah_contact_polynomial(mesh, point, velocity, radius)
     if _tah_triangular(mesh)
-        terms = _tah_triangular_contact_terms(mesh, point, velocity, radius)
         # P = F*((R+C)^2 + lateral^2 - r^2), where F is the physical
         # radial level. If |lateral| ≤ r, inboard clearance proves
         # C > sqrt(r^2-lateral^2). Outside that band the second factor
         # is positive from lateral^2-r^2 alone.
-        return _tah_specular_polynomial_add(
-            _tah_specular_polynomial_product(terms.base, terms.base),
-            -4,
-            _tah_specular_polynomial_product(terms.center2, terms.major2),
-        )
+        return _tah_triangular_contact_polynomial(mesh, point, velocity, radius)
     end
     (a, b, c), major2 = _tah_contact_terms(mesh, point, velocity, radius)
     scale = 4 * _tah_radial_center(mesh, radius)^2
@@ -72,6 +107,7 @@ end
 # Bisection needs only signs. Clear the positive common denominator once so each
 # subsequent Horner evaluation uses integer products without fraction reductions.
 function _tah_contact_integers(poly)
+    all(isinteger, poly) && return BigInt[numerator(a) for a in poly]
     scale = one(BigInt)
     for coefficient in poly
         scale = lcm(scale, denominator(coefficient))

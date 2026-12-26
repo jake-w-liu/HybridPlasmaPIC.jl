@@ -450,7 +450,7 @@ function _tah_material_start!(st, stage)
     return history_type(phases, _tah_material_zero_wall(st))
 end
 
-function _tah_material_positions(st, history, species)
+function _tah_material_positions(st, history, species; fresh = false)
     if st.material === nothing
         history === nothing ||
             throw(ArgumentError("smooth annular phase carries material positions"))
@@ -469,7 +469,9 @@ function _tah_material_positions(st, history, species)
         for i in eachindex(row)
             isassigned(row, i) || throw(ArgumentError("annular material marker is unset"))
             phase = row[i]
-            _tah_material_validate(st.mesh, phase)
+            # The drift just computed these immutable views from their Cartesian
+            # owners. Reconstruct them on every later call and on checkpoint input.
+            fresh || _tah_material_validate(st.mesh, phase)
             isequal(phase.logical, ntuple(d -> population.x[d][i], 3)) ||
                 throw(ArgumentError("annular material Cartesian phase and marker view differ"))
         end
@@ -1013,7 +1015,7 @@ function _tah_material_advance!(st, species, h, time, count, metric)
         metric,
         bath_end,
     )
-    _tah_material_positions(st, history, w.endpoint.species)
+    _tah_material_positions(st, history, w.endpoint.species; fresh = true)
     after = _tah_reservoirs(st, w.endpoint.species, w.endpoint.beta, w.endpoint.pe, metric)
     report = _tah_material_report(
         time,

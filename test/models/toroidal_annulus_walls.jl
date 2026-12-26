@@ -75,6 +75,36 @@ nearest(got, want) = all(abs.(big.(got) - want) .<= big.(eps.(got)) / 2 .+ big"1
     end
 end
 
+@testset "Integer contact polynomial preserves the physical level" begin
+    for shape in (ROUND, SHIFTED), tri in (-0.25, 0.25)
+        mesh = annulus(; shape, triangularity = tri)
+        for speed in ((0, 0, 0), (1 // 3, -1 // 5, 0), (-2 // 7, 3 // 5, 7 // 11)),
+            radius in (mesh.r_inner, mesh.r_outer)
+
+            p, v, r = (Q(9 // 4), Q(1 // 7), Q(1 // 9)), Q.(speed), Q(radius)
+            polynomial = H._tah_contact_polynomial(mesh, p, v, radius)
+            @test all(isinteger, polynomial)
+            @test abs(reduce(gcd, numerator.(polynomial))) == 1
+            # Evaluate the equation of the tube directly at nine distinct
+            # times, enough to identify a polynomial of degree at most eight.
+            function value(t)
+                x, y, z = p .+ t .* v
+                h = (z - Q(mesh.Z0) - Q(mesh.vertical_shift) * r) / Q(mesh.elongation)
+                c = Q(mesh.R0) + Q(mesh.radial_shift) * r + Q(tri) * h^2 / r
+                return (x^2 + y^2 + h^2 + c^2 - r^2)^2 - 4c^2 * (x^2 + y^2)
+            end
+            scale = first(polynomial) / value(Q(0))
+            @test scale > 0
+            for t in Q.(-4:4) ./ 7
+                @test H._tah_contact_eval(polynomial, t) == scale * value(t)
+            end
+        end
+    end
+    mesh = annulus(; triangularity = 0.25)
+    rest = (Q(0), Q(0), Q(0))
+    @test isempty(H._tah_contact_polynomial(mesh, (Q(5 // 2), Q(0), Q(0)), rest, mesh.r_outer))
+end
+
 @testset "Signs at an irrational wall time" begin
     bracket = (Q(7 // 5), Q(3 // 2))
     # The root sqrt(2) is shared by these two polynomials, but the third
