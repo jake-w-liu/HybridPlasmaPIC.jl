@@ -181,6 +181,34 @@ end
     end
 end
 
+@testset "A fixed field clock must replay before observation, advance or save" begin
+    receiver = (capacity = 1 // 16, cooling_power = 1 // 32)
+    for options in ((;), (; n_sub = 3, species_stride = [3, 0]))
+        st, sets = beam(options; variable_dt = false, receiver)
+        for _ = 1:2
+            step!(st, sets)
+        end
+        saved = saved_state(st, sets)
+        clock = st.source_clock
+        @test clock[1] == foldl(+, fill(st.fast_dt, clock[2] * st.n_sub))
+        # Corrupt both clocks together. Equality alone cannot detect this.
+        st.inner.time[] = nextfloat(clock[1])
+        st.source_clock = (st.inner.time[], clock[2])
+        damaged = st.source_clock
+        for call in (ledger, observed, electromagnetic_diagnostics, H._checkpoint_state, step!)
+            @test_throws "differs from the fixed field interval count" call(st, sets)
+            @test st.source_clock == (st.inner.time[], st.inner.step[]) == damaged
+            @test !st.busy[]
+        end
+        st.inner.time[] = clock[1]
+        st.source_clock = clock
+        @test isempty(differences(saved, saved_state(st, sets)))
+        without_subnormals() do
+            @test_throws "nearest rounding and gradual underflow" radiation_ledger(st)
+        end
+    end
+end
+
 @testset "Changing both receiver totals cannot hide impossible transfers" begin
     # A saturated first step still fixes the mount's momentum. Shift both
     # endpoints equally so the most recent transfer replays unchanged.

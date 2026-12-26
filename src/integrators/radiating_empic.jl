@@ -312,11 +312,13 @@ function _validate_radiating_empic_binding(
     return charges
 end
 
-function _validate_radiating_empic_boundary(st)
+function _validate_radiating_empic_boundary(st; advancing = false)
     inner = st.inner
     work = _empic_collection(inner)
     st.initialized && work.initialized[] ||
         throw(ArgumentError("initialize radiating EMPIC before use"))
+    _boris_accuracy_mode() ||
+        throw(ArgumentError("radiating EMPIC requires nearest rounding and gradual underflow"))
     inner.n_sub == st.n_sub || throw(ArgumentError("radiating EMPIC field substep count is fixed"))
     _empic_collection_bound(work, st.species)
     _empic_collection_validate_phase(inner)
@@ -333,6 +335,11 @@ function _validate_radiating_empic_boundary(st)
         )
     else
         event = work.schedule isa _EMPICEventSchedule ? work.schedule.phase : nothing
+        # Check that the requested step fits the field counter before
+        # replaying the existing fixed clock. Observations need no next step.
+        if event === nothing && advancing
+            Base.checked_mul(Base.checked_add(inner.step[], 1), st.n_sub)
+        end
         _validate_radiating_empic_source_phase(
             st,
             st.source_phase,
@@ -461,6 +468,10 @@ function _validate_radiating_empic_source_phase(st, phase, time, count, full, fa
             count == 0 ||
                 isequal(fast, st.fast_dt) ||
                 throw(ArgumentError("radiating EMPIC requires its fixed field timestep history"))
+            intervals = Base.checked_mul(count, st.n_sub)
+            isequal(time, _fixed_step_replayed_time(st.fast_dt, intervals)) || throw(
+                ArgumentError("radiating EMPIC time differs from the fixed field interval count"),
+            )
         else
             event.time == count * _exact_rational(st.dt) || throw(
                 ArgumentError("radiating EMPIC exact event time differs from its macro count"),
@@ -607,7 +618,6 @@ function _radiating_empic_evolve!(st, work, charges, h; post_kick = nothing)
         return _empic_event_advance!(inner, st.species, work, charges, h; post_kick)
     end
     count = Base.checked_add(inner.step[], 1)
-    Base.checked_mul(count, st.n_sub)
     fast = isequal(h, st.dt) ? st.fast_dt : _radiating_empic_fast_interval(h, st.n_sub)
     time = _fixed_step_replayed_time(fast, st.n_sub, inner.time[])
     return _empic_collection_advance_candidate!(
@@ -669,7 +679,7 @@ function step!(
     _acquire_radiating_empic!(st)
     try
         charges = _validate_radiating_empic_binding(st, species)
-        _validate_radiating_empic_boundary(st)
+        _validate_radiating_empic_boundary(st; advancing = !iszero(dt))
         inner = st.inner
         _empic_collection_require_finite_fields(inner)
         h = _require_resolved_dt(

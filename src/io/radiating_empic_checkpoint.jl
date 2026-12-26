@@ -114,14 +114,6 @@ function _validate_checkpoint_state(s, st::RadiatingEMPICStepper{D,T}) where {D,
             event,
             s.ledger,
         )
-        if !st.variable_dt && event === nothing
-            intervals = Base.checked_mul(inner.step, st.n_sub)
-            isequal(inner.time, _fixed_step_replayed_time(st.fast_dt, intervals)) || throw(
-                ArgumentError(
-                    "radiating EMPIC checkpoint time differs from the fixed field interval count",
-                ),
-            )
-        end
     end
     if st.receiver !== nothing
         s.receiver isa _EMPICReceiver && isequal(s.receiver, st.receiver) ||

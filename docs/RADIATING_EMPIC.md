@@ -234,8 +234,9 @@ Restore checks the following conditions.
   population counts, `q/m`, mobility and fixed or variable constructor
   policy. The nested collection checkpoint carries mobility and background
   charge in all six radiation schemas;
-- schemas 1–3: the field clock matches the fixed sequence of represented
-  intervals; schema 3 also checks the nested event calendar and pending kicks;
+- schemas 1–2: the field clock must replay the sequence of represented fast
+  intervals before observation, stepping, saving or restoring. Schema 3
+  checks the exact macro count, nested event calendar and pending kicks.
 - schemas 4–5: the saved `source_phase` (prior public clock and both exact
   endpoints of the latest interval) replays against the field clock or the
   nested event report. For schema 4 the first macro duration determines
