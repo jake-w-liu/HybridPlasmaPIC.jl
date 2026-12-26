@@ -119,6 +119,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
     rf_elapsed::_CompositeQ
     rf_opening::T
     rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
+    _committed_rf_feedback::Union{Nothing,_TAHRFFeedbackPhase}
     pressure_bath::Union{Nothing,_TAHPressureBathPhase}
     ion_rf_phase::Union{Nothing,_TAHIonRFPhaseState{T}}
     last_report::Union{Nothing,ToroidalAnnulusStepReport{T},_TAHMaterialReport{T}}
@@ -195,6 +196,7 @@ mutable struct ToroidalAnnulusHybridPIC{T,M,C,F}
             rf_elapsed,
             rf_opening,
             rf_feedback,
+            deepcopy(rf_feedback),
             pressure_bath,
             ion_rf_phase,
             last_report,
@@ -385,8 +387,10 @@ function _tah_owned_arrays(st)
             push!(arrays, electrons.projection, reference_projection)
             append!(arrays, electrons.projection)
             append!(arrays, reference_projection)
-            push!(arrays, st.rf_feedback.samples)
-            st.rf_feedback.density === nothing || push!(arrays, st.rf_feedback.density)
+            for phase in (st.rf_feedback, st._committed_rf_feedback)
+                push!(arrays, phase.samples)
+                phase.density === nothing || push!(arrays, phase.density)
+            end
         else
             push!(arrays, electrons.density, st._configuration.rf_heating.density)
         end
@@ -468,7 +472,9 @@ end
 
 function _tah_storage(st::ToroidalAnnulusHybridPIC{T}, species; values = true) where {T}
     _tah_geometry(st.mesh)
-    _tah_rf_feedback(st) == (st.rf_feedback isa _TAHRFFeedbackPhase) ||
+    _tah_rf_feedback(st) ==
+    (st.rf_feedback isa _TAHRFFeedbackPhase) ==
+    (st._committed_rf_feedback isa _TAHRFFeedbackPhase) ||
         throw(ArgumentError("annular RF feedback phase differs from its source"))
     _tah_has_pressure_bath(st) == (st.pressure_bath isa _TAHPressureBathPhase) ||
         throw(ArgumentError("annular pressure bath phase differs from its contacts"))
@@ -1179,6 +1185,18 @@ end
 
 function _tah_same_primary(st, species)
     current = st._committed
+    # The opening plasma is no longer available. Compare the trace with
+    # the accepted receipt before diagnostics, saving or another advance.
+    phase, accepted = st.rf_feedback, st._committed_rf_feedback
+    if phase !== nothing
+        accepted isa _TAHRFFeedbackPhase &&
+            isequal(phase.samples, accepted.samples) &&
+            isequal(phase.density, accepted.density) &&
+            isequal(phase.power, accepted.power) &&
+            isequal(phase.opening, accepted.opening) &&
+            isequal(phase.total, accepted.total) ||
+            throw(ArgumentError("annular RF feedback differs from the accepted trace"))
+    end
     all(pair -> isequal(pair[1], pair[2]), zip(st.beta, current.beta)) &&
         isequal(st.fields.pe, current.pe) ||
         throw(ArgumentError("annular primary fields changed; call init!"))
@@ -1271,6 +1289,7 @@ function _tah_publish!(
     provenance = false,
     material_history = nothing,
 )
+    committed_rf_feedback = deepcopy(rf_feedback)
     # All graph/range/source/boundary/ledger checks and allocations precede these stores.
     for (destination, prepared) in zip(st.owners, stage.species)
         foreach(copyto!, destination.x, prepared.x)
@@ -1292,6 +1311,7 @@ function _tah_publish!(
     st.stage_defect, st.rk_defect = defect, rk
     st.rf_elapsed, st.rf_opening = rf_elapsed, rf_opening
     st.rf_feedback = rf_feedback
+    st._committed_rf_feedback = committed_rf_feedback
     st.pressure_bath = pressure_bath
     st.ion_rf_phase = ion_rf_phase
     st.material === nothing || (st.material.history = material_history)

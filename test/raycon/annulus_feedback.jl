@@ -108,6 +108,19 @@ const HEAT = PLAIN.base.T
     @test replay(old...) === nothing
     @test replay(current...) === nothing
     @test_throws "replay differs" replay(first(current), last(old))
+    # Roundoff can put a gain calibrated to the old ray just over budget
+    # with the new ray. Exercise the recovery regardless of which ray has
+    # larger absorption on a particular platform.
+    limited() =
+        H.Raycon._legacy_stix_replay[] ? run() :
+        throw(ArgumentError("current ray exceeds the calibrated launch"))
+    @test H._tah_rf_replay_map(limited, old, "stale receipt") == first(old)
+    @test_throws "stale receipt" H._tah_rf_replay_map(limited, current, "stale receipt")
+    @test_throws "unrelated failure" H._tah_rf_replay_map(
+        () -> error("unrelated failure"),
+        old,
+        "stale receipt",
+    )
     @test run() == current
 end
 
@@ -254,6 +267,85 @@ const WALLS = (
         outer = (law = :thermal, temperature = 1 / 32, seed = 9),
     ),
 )
+
+@testset "Empty feedback reservoirs reproduce the unheated trajectory" begin
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    fresh(; kwargs...) = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; kwargs...)
+    control = fresh()
+    silent = fresh(;
+        rf_heating = electrons(PLAIN; launch_energy = 0),
+        ion_rf_heating = ions(PLAIN; launch_energy = 0),
+    )
+    physical(st, particles) = contents(st.beta, st.fields, particles, st.time, st.step)
+    for dt in (0, STEP, STEP / 2)
+        for run in (control, silent)
+            step!(run..., dt)
+        end
+        @test isempty(differences(physical(control...), physical(silent...)))
+        report = toroidal_annulus_diagnostics(silent...)
+        @test isempty(report.rf_heating.opening_density_and_temperature)
+        @test isempty(report.ion_rf_heating.opening_density_and_temperatures)
+        @test iszero(report.accounting_defect)
+    end
+end
+
+@testset "An edited opening sample cannot replace a readable checkpoint" begin
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    run = plasma(PLAIN, [beams(PLAIN, 1, 1, 1, pe)], pe; rf_heating = electrons(PLAIN))
+    st = first(run)
+    step!(run..., STEP)
+    before = saved_state(run...)
+    in_directory() do directory
+        for (writer, reader) in ((save_checkpoint, load_checkpoint!), (archive_run, load_archive!))
+            target = joinpath(directory, "current")
+            writer(target, run...)
+            intact = read(target)
+            n, temperature = only(st.rf_feedback.samples)
+            st.rf_feedback.samples[1] = (n, 1.01temperature)
+            for operation in (
+                () -> writer(target, run...),
+                () -> step!(run..., zero(STEP)),
+                () -> step!(run..., STEP),
+                () -> toroidal_annulus_diagnostics(run...),
+            )
+                @test_throws "differs from the accepted trace" operation()
+            end
+            @test read(target) == intact
+            reader(run..., target)
+            @test isempty(differences(saved_state(run...), before))
+        end
+    end
+end
+
+@testset "An ion refusal rolls back the earlier electron trace and both material halves" begin
+    pe = Float64(Q(HEAT[1]) / KELVIN)
+    schedule = (times = (0, 3STEP / 2, 2STEP), gains = (0, 0, 1))
+    electron = electrons(PLAIN; launch_energy = 2STEP * POWER)
+    ion = ions(PLAIN; scale = 8, power_envelope = schedule)
+    function prepared()
+        p = beams(PLAIN, 1, 1, 1, pe)
+        run = plasma(PLAIN, [p], pe; rf_heating = electron, ion_rf_heating = ion, WALLS...)
+        step!(run..., STEP)
+        return run
+    end
+    trial, control = prepared(), prepared()
+    report = toroidal_annulus_diagnostics(trial...)
+    @test report.rf_heating.last_work > 0
+    @test iszero(report.ion_rf_heating.cumulative_partition.launched)
+    check_rejected(() -> step!(trial..., STEP), "exceeds the managed launch", trial...)
+    in_directory() do directory
+        occupied = mkdir(joinpath(directory, "occupied"))
+        for writer in (save_checkpoint, archive_run)
+            check_rejected(() -> writer(occupied, trial...), "regular file", trial...)
+        end
+        @test readdir(directory) == ["occupied"] && isempty(readdir(occupied))
+    end
+    for run in (trial, control)
+        step!(run..., STEP / 2)
+    end
+    @test isempty(differences(saved_state(trial...), saved_state(control...)))
+end
+
 scaled(q) = q * (101 // 100)
 const ELECTRONS = [
     "RF feedback phase differs" => put(nothing, :rf_feedback),
@@ -332,6 +424,9 @@ const JOINT = [
         key == :rf_heating ? r.opening_density_and_temperature : r.opening_density_and_temperatures
     run = fresh()
     step!(run..., T(STEP))
+    before = saved_state(run...)
+    @test step!(run..., zero(T)) === first(run)
+    @test isempty(differences(before, saved_state(run...)))
     first_report = report(run)
     @test debit(first_report) == Q(STEP) * POWER
     if !isempty(walls)
@@ -353,6 +448,17 @@ const JOINT = [
 end
 
 @testset "Refused sources" begin
+    # Moving one sample to a valid node retains positivity and unit sum.
+    edited = electrons(PLAIN)
+    weights = only(edited.projection)
+    original, weight = first(weights)
+    weights[1] = CartesianIndex(mod1(original[1] + 1, PLAIN.mesh.n[1]), original[2]) => weight
+    @test_throws "surface projections changed" plasma(
+        PLAIN,
+        [beams(PLAIN, 1, 1, 1, 1)],
+        1.0;
+        rf_heating = edited,
+    )
     three, two = setup(HALVES...), setup((4.0, 2.0, 1 / 2))
     cold = setup(DEUTERIUM; temperature = 0.0)
     denser = merge(PLAIN, (; prob = setup((2.0, 1.0, 1 / 2)).prob))

@@ -218,10 +218,11 @@ function _tah_raycon_feedback(
         ray,
         projection,
     )
-    return _tah_rf_bind_feedback(mesh, heat)
+    _tah_rf_validate_feedback(mesh, heat)
+    return heat
 end
 
-function _tah_rf_bind_feedback(mesh, heat::_AnnulusRFFeedback)
+function _tah_rf_validate_feedback(mesh, heat::_AnnulusRFFeedback)
     isequal(heat.geometry, _tah_rf_geometry(mesh)) &&
         _sce_q_finite(heat.electron_power) &&
         heat.electron_power > 0 &&
@@ -238,6 +239,19 @@ function _tah_rf_bind_feedback(mesh, heat::_AnnulusRFFeedback)
     limit === nothing ||
         (_sce_q_finite(limit) && limit >= 0) ||
         throw(ArgumentError("invalid annular RF feedback launch reservoir"))
+    return nothing
+end
+
+function _tah_rf_bind_feedback(mesh, heat::_AnnulusRFFeedback)
+    _tah_rf_validate_feedback(mesh, heat)
+    # The caller can edit projection arrays between preparation and binding.
+    # Positive weights summing to one can still sample the wrong surface.
+    ray = heat.ray
+    eq = Raycon.SolovevEquilibrium(ray.problem.equilibrium...)
+    for (surface, label) in zip(heat.projection, ray.labels)
+        surface == _tah_rf_surface_projection(mesh, eq, label, ray.poloidal_samples, ray.di) ||
+            throw(ArgumentError("annular RF feedback surface projections changed"))
+    end
     return deepcopy(heat)
 end
 
@@ -329,7 +343,15 @@ end
 # may have chosen different adaptive steps near cyclotron resonance. Require
 # a full exact match to one trace, never a mixture or a tolerance comparison.
 function _tah_rf_replay_map(retrace, expected, mismatch)
-    result = retrace()
+    # A changed adaptive trajectory can also cross the launch limit or leave
+    # the admitted domain before returning a map. Only an exact historical
+    # receipt can recover such a checkpoint. New steps never use this path.
+    result = try
+        retrace()
+    catch err
+        err isa Union{ArgumentError,DomainError} || rethrow()
+        nothing
+    end
     result == expected && return first(result)
     previous = Base.ScopedValues.with(retrace, Raycon._legacy_stix_replay => true)
     previous == expected || throw(ArgumentError(mismatch))
