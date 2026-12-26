@@ -9,6 +9,16 @@ module CoupledConvergence
 
 include(joinpath(@__DIR__, "..", "validation", "50_coupled_error_control", "run.jl"))
 
+# This driver inspects several distinct, deeply nested diagnostic schemas.
+# It measures error, not throughput. Leave the model and reference kernels
+# in their own methods and avoid specializing the outer sweep on every row.
+Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
+
+function progress(name, stage, h = nothing)
+    println((; name, stage, h))
+    flush(stdout)
+end
+
 function accepted_grid(st, species, duration)
     diagnostics = electromagnetic_diagnostics(st, species)
     if st isa PlanarNGPEMPICStepper
@@ -133,12 +143,15 @@ function sweep(name)
     case = _COUPLED_PROFILES[name]
     (; duration, steps, reference_steps) = _COUPLED_SETTING
     (; n, L, relativistic) = case
+    progress(name, :initial)
     initial, particles = _coupled_model(case, duration)
     start = _coupled_state(particles, _coupled_fields(initial))
     plasma = _periodic_plasma(particles, n, L, _spline(case.shape); relativistic)
+    progress(name, :reference)
     fine = _continuous_motion(plasma, start, duration, 2 * reference_steps)
     intervals = NamedTuple[]
     rows = map(steps) do h
+        progress(name, :coupled, h)
         st, species = _coupled_model(case, duration; h_max = h)
         step_empic!(st, species, duration)
         final = _coupled_state(species, _coupled_fields(st))
@@ -148,6 +161,7 @@ function sweep(name)
             push!(intervals, (; name, h, index, dt, ngp_crossings = grid.jumps[index]))
         end
         widths = filter(>(0), grid.dt)
+        progress(name, :vacuum, h)
         wave = vacuum_wave(st, case, widths, h, duration)
         # Sum of cubed widths divided by elapsed time equals h² on a uniform
         # grid. This records how much the local O(dt³) weights change at jumps.
