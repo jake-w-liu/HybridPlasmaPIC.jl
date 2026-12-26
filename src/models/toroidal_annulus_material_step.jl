@@ -311,9 +311,10 @@ _tah_wall_energy(wall::_TAHMaterialWallTotals) = sum(wall.rounding)
 _tah_wall_energy(wall::_TAHThermalWallTotals) = sum(wall.rounding) + sum(wall.heat)
 # The exact anchor enters the heat, rounding and mechanical work with opposite signs.
 # Cancel it on each face before combining fractions from the two independent walls.
-_tah_wall_energy(wall::_TAHRotatingWallTotals) = sum(1:2) do face
-    wall.rounding[face] + wall.heat[face] + wall.mechanical[face]
-end
+_tah_wall_energy(wall::_TAHRotatingWallTotals) =
+    sum(1:2) do face
+        wall.rounding[face] + wall.heat[face] + wall.mechanical[face]
+    end
 _tah_material_energy(history) =
     history === nothing ? zero(_CompositeQ) : _tah_wall_energy(history.wall)
 

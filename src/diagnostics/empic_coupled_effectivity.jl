@@ -299,8 +299,9 @@ function empic_error_effectivity(
             (observations = map(observe, eachindex(intervals)),)
         else
             k = interval === nothing ? lastindex(intervals) : interval
-            checkindex(Bool, eachindex(intervals), k) ||
-                throw(ArgumentError("effectivity interval $k is outside 1:$(length(intervals))"))
+            checkindex(Bool, eachindex(intervals), k) || throw(
+                ArgumentError("effectivity interval $k is outside 1:$(length(intervals))"),
+            )
             observe(k)
         end
         total = _ec_costs(meter)
@@ -321,11 +322,8 @@ function _ece_observe(es, work, report, k, m, meter)
     radiation = schedule.radiation
     populations = _ec_snapshot_check(es, record.origin)
     origin_fields = record.origin.fields
-    target = _empic_collection_charge_target(
-        es,
-        work,
-        _pic_collection_charges(es.g, es.n0, populations),
-    )
+    target =
+        _empic_collection_charge_target(es, work, _pic_collection_charges(es.g, es.n0, populations))
     start = (
         v = Union{Nothing,Tuple}[
             mobile[s] ? record.origin.species[s].v : nothing for s in eachindex(mobile)
