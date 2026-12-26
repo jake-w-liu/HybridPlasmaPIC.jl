@@ -2,13 +2,14 @@
 
 **Assignment for Claude Code** — Finish every outstanding implementation,
 qualification, repair and optimization on GitHub `main`. Work through P03–P43
-and all 51 open milestones. Recheck earlier acceptances against the final tree.
+and the remaining [milestones](OPENCODE_ACCEPTANCE_TRACKER.md). Recheck earlier acceptances against the final tree.
 Continue past the first green run. If a required runner or reference is
 unavailable, record the missing evidence and continue every independent task.
 
 The [44-package chart](OPENCODE_PACKAGE_STATUS.md#summary) groups work by
-the next step. Only P00 to P02, P04 to P06 and P25 have passed all applicable gates. A zero
-implementation queue means the tracked scopes have source or campaign tools.
+the next step. Its first row lists the packages that passed every applicable
+gate. A zero implementation queue means the tracked scopes have source or
+campaign tools.
 Compare every [package deliverable](OPENCODE_IMPLEMENTATION_HANDOFF.md#packages)
 and [original milestone](OPENCODE_ACCEPTANCE_TRACKER.md#milestones) with the
 actual production path. Reopen and implement anything missing, including

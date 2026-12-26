@@ -51,7 +51,8 @@ The limits were fixed before the first run.
 ## Results
 
 [The first run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51506549684) passed all
-64 checks. The table lists the largest error of each kind.
+64 checks. A [repeat on `28a97b35`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51873392785/job/160380994620) also passed all 64.
+The table lists the largest error of each kind from the first run.
 
 | Quantity | Largest error | Limit |
 | --- | ---: | ---: |
