@@ -4,9 +4,9 @@ CUDA.allowscalar(false)
 const CU = parentmodule(CUDA.used_memory)
 const LABEL = last(ARGS)
 
-device(x::Vector{T}) where {T} = CUDA.CuArray{T,1,CUDA.DeviceMemory}(x)
-function resident(p)
-    return ParticleSet{1,Float64}(
+device(x::Array{T,D}) where {T,D} = CUDA.CuArray{T,D,CUDA.DeviceMemory}(x)
+function resident(p::ParticleSet{D,T}) where {D,T}
+    return ParticleSet{D,T}(
         map(device, p.x),
         map(device, p.v),
         device(p.weight),
@@ -17,7 +17,41 @@ function resident(p)
     )
 end
 
+# Active waves in Float64. The larger Float32 cases are exact translating
+# equilibria, so the same 2e-10 and divergence gates apply at both precisions.
+function heat_data(n, T, kind, law)
+    D = length(n)
+    shape = kind === :ngp ? NGP() : kind === :cic ? CIC() : TSC()
+    p = ParticleSet{D,T}(2prod(n))
+    for (j, I) in enumerate(CartesianIndices(n)), r = 1:2
+        i = 2j - 2 + r
+        for d = 1:D
+            p.x[d][i] = T(I[d] - 1 + (2r - 3) / 8) + (I[d] == 1 && r == 1 ? T(n[d]) : zero(T))
+        end
+        p.v[1][i] = T(1 / 64)
+        p.weight[i] = T(1 / 2)
+        p.id[i] = i
+        p.tag[i] = r
+    end
+    a = T === Float32 ? zero(T) : T(1 / 64)
+    B = (
+        fill(T(1 / 2), n),
+        [a * T(sinpi(2 * (I[1] - 1) / n[1])) for I in CartesianIndices(n)],
+        [a * T(cospi(2 * (I[1] - 1) / n[1])) for I in CartesianIndices(n)],
+    )
+    pe = [T(1 / 4) + a * T(sinpi(2 * (I[2] - 1) / n[2])) for I in CartesianIndices(n)]
+    closure =
+        law === :isotropic ? ConductingElectrons(T(5 / 3); κ = T(1 / 16)) :
+        FieldAlignedConductingElectrons(
+            T(5 / 3);
+            κ_parallel = T(1 / 8),
+            κ_perpendicular = T(1 / 64),
+        )
+    return (; n, L = T.(n), ions = [p], B, shape, pe, model = HybridModel(closure))
+end
+
 function initial_data(profile)
+    CARTESIAN && return heat_data(PROFILES[profile]...)
     n, count, kind, mixed = PROFILES[profile]
     ions = [row(n, count)]
     if mixed
@@ -29,7 +63,22 @@ function initial_data(profile)
 end
 
 function solver(profile)
-    (; n, ions, B, shape) = initial_data(profile)
+    data = initial_data(profile)
+    (; n, ions, B, shape) = data
+    if CARTESIAN
+        return init!(
+            cuda_hybrid_stepper(
+                n,
+                data.L,
+                data.model,
+                map(resident, ions);
+                dt = DT,
+                B = map(device, B),
+                pe = device(data.pe),
+                shape,
+            ),
+        )
+    end
     st = cuda_hybrid_stepper(
         (n,),
         (Float64(n),),
@@ -127,6 +176,7 @@ function capture(st, directory)
             a.primed,
             a.schema,
             a.floor_count,
+            opening = get(a, :opening, nothing),
             fields,
             species = particles,
         ),
@@ -135,8 +185,14 @@ function capture(st, directory)
 end
 
 function serial_reference(profile, directory)
-    (; n, ions, B, shape) = initial_data(profile)
-    st = HybridStepper(FourierGrid((n,), (Float64(n),)), HybridModel(THERMAL), shape, 0)
+    data = initial_data(profile)
+    (; n, ions, B, shape) = data
+    st = if CARTESIAN
+        HybridStepper(FourierGrid(n, data.L), data.model, shape, 0)
+    else
+        HybridStepper(FourierGrid((n,), (Float64(n),)), HybridModel(THERMAL), shape, 0)
+    end
+    CARTESIAN && copyto!(st.fields.pe, data.pe)
     foreach(copyto!, st.fields.B, B)
     init!(st, ions)
     for _ = 1:(1+PAIRS*BATCH+8*LONG_BATCH)

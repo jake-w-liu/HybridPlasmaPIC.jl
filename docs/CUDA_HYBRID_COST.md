@@ -254,3 +254,44 @@ after collection.
 On this repeat the median step savings were 28.0–46.5%. Both tables
 compare a candidate with the same matched parent. They do not measure
 the isolated cost of the restart correction.
+
+## Cartesian heat and Fourier scaling
+
+Set `HPIC_CUDA_CARTESIAN_PAIRS=1` for the
+[paired driver](../benchmark/cuda_hybrid_pairs.jl). Both workers
+used `8f048771` on the same RTX PRO 4000 with Julia 1.13.5 and
+CUDA.jl 6.4.1. The second worker had one change to the solver.
+It reduces the maximum magnitude across all Cartesian components in a
+single pass. Every component still uses the same Fourier range guard.
+
+Use two markers per cell and one field subcycle. The two Float64 runs
+have transverse magnetic waves and a pressure gradient in y. The larger
+Float32 runs translate a uniform plasma in a constant guide field at
+speed 1/64. They exercise the same code and deliberately use dyadic
+positions and velocities so the original 2 × 10⁻¹⁰ absolute gate applies
+to all four cases. For evolving Float32 waves see the separate
+[pressure checks](CUDA_CARTESIAN_HYBRID.md#spectral-heat-transport).
+
+| Grid, precision, shape, conductivity | Median ms before → after | Median paired ratio | Host B/step before → after | Device B/step before → after | Scalar reads before → after |
+|---|---:|---:|---:|---:|---:|
+| 8×8 Float64 CIC tensor | 10.086 → 9.057 | 0.892 | 366,431 → 347,681 | 456 → 264 | 57 → 33 |
+| 8×4×4 Float64 TSC isotropic | 13.120 → 11.582 | 0.895 | 386,358 → 364,181 | 488 → 264 | 61 → 33 |
+| 32×32 Float32 NGP isotropic | 13.617 → 11.640 | 0.870 | 449,783 → 388,790 | 716 → 428 | 57 → 33 |
+| 16×8×8 Float32 CIC tensor | 12.788 → 11.896 | 0.894 | 421,399 → 399,218 | 340 → 228 | 61 → 33 |
+
+All [36 timing screens](../benchmark/measurements/cuda_hybrid_2026_12_26/paired-heat-641.txt)
+passed. The medians fell by 7.0–14.5% over 16 alternating pairs.
+The largest service ratio was 1.396 for 32×32 setup, which increased
+from 8.28 to 11.56 ms. Three control samples reported compilation.
+All timed step pairs reported zero compilation. Every 512-step run
+recovered its initial live bytes after collection. The largest live
+count at these boundaries was 696,600 bytes. CUPTI showed 78 or 82
+additional status transfers of 24 bytes per step in both workers.
+The only host-to-device transfer was eight bytes. The eight grid copies
+stayed on the device.
+
+At steps 129 and 641 the two workers agreed on particles, fields and
+opening pressure histories within 1.78 × 10⁻¹⁵. A serial Fourier
+implementation also agreed with the final physical states to this
+tolerance. Both Float32 equilibria agreed exactly. The machine was shared
+with CPU jobs. Timings do not predict throughput on other cards.

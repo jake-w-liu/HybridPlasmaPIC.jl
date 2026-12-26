@@ -7,12 +7,23 @@ const PAIRS = 16
 const SERVICES = (:setup, :diagnose, :save, :load, :archive, :resume)
 const BATCH = 8
 const LONG_BATCH = 64
-const PROFILES = (
-    (64, 256, :cic, false),
-    (64, 256, :tsc, true),
-    (4096, 65536, :cic, false),
-    (4096, 65536, :tsc, true),
-)
+# Set HPIC_CUDA_CARTESIAN_PAIRS=1 for the multidimensional heat workload.
+# Both sets use the same controls, paired timings and long-run tolerances.
+const CARTESIAN = get(ENV, "HPIC_CUDA_CARTESIAN_PAIRS", "0") == "1"
+const PROFILES =
+    CARTESIAN ?
+    (
+        ((8, 8), Float64, :cic, :tensor),
+        ((8, 4, 4), Float64, :tsc, :isotropic),
+        ((32, 32), Float32, :ngp, :isotropic),
+        ((16, 8, 8), Float32, :cic, :tensor),
+    ) :
+    (
+        (64, 256, :cic, false),
+        (64, 256, :tsc, true),
+        (4096, 65536, :cic, false),
+        (4096, 65536, :tsc, true),
+    )
 
 if !isempty(ARGS) && first(ARGS) == "worker"
     using HybridPlasmaPIC
@@ -48,6 +59,10 @@ function compare_files(a, b, step; serial = false)
     diff(x, y) = maximum(abs, x - y; init = 0.0)
     fields(f) = (f.n, f.ninv, f.pe, f.B..., f.E..., f.J..., f.ui..., f.gradp...)
     error = maximum(map(diff, fields(old.fields), fields(new.fields)))
+    if !serial && CARTESIAN
+        history(a) = (a.B..., a.pe, a.n, a.ui...)
+        error = max(error, maximum(map(diff, history(old.opening), history(new.opening))))
+    end
     for (p, q) in zip(old.species, new.species)
         @assert isequal((p.id, p.tag, p.weight, p.q, p.m), (q.id, q.tag, q.weight, q.q, q.m))
         error = max(error, maximum(map(diff, (p.x..., p.v...), (q.x..., q.v...))))

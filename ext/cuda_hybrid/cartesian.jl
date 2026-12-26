@@ -474,11 +474,18 @@ function _cx_field_values(st, f)
     length(st.g.n) == 1 ? _cx_magnetic(st, f.B) : _cx_direction(st, f.B)
 end
 
+# A single reduction returns the scale for all transformed components.
+# Every input has the same element type and Cartesian dimensions.
+@inline _cx_absmax(x, y) = max(abs(x), abs(y))
+@inline _cx_absmax(x, y, z) = max(abs(x), abs(y), abs(z))
+_cx_magnitude(field::Tuple{Any}) = maximum(abs, first(field))
+_cx_magnitude(field) = mapreduce(_cx_absmax, max, field...; init = zero(eltype(first(field))))
+
 function _cx_spectral!(st, out, field, ::Val{Operation} = Val(:first)) where {Operation}
     fft = st.fourier
     T = eltype(field[1])
     n = length(field[1])
-    magnitude = maximum(a -> maximum(abs, a), field)
+    magnitude = _cx_magnitude(field)
     gain = Operation === :laplacian ? st.g.diffusion.laplace_gain : st.g.gain
     safe = _CH.SpectralOperators._fft_safe_magnitude(T, n, gain)
     scale = _CH.SpectralOperators._fft_input_scale(magnitude, safe)
