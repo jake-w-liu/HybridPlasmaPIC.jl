@@ -78,11 +78,18 @@ The opening rank deposits the midpoint moments. It combines charge and
 momentum by node before sending them to their owners. The dense temporary
 block spans at most the owned length plus three cells per axis for CIC,
 or five for TSC and PCS. These bounds allow one cell of drift in either
-direction beyond the stencil. When the occupied coordinates exceed a
-bound, the rank uses its owned stencil block and stores a separate sum
-only for each additional node hit. Long flights can still require
-communication with any rank. The [two-rank measurements](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
-include sparse crossings of an entire periodic axis.
+direction beyond the stencil. The interior of this block also receives
+the other ranks' contributions. Each additional node hit outside the
+block gets a separate sum. Long flights can still require communication
+with any rank.
+
+Gather maps store slots for the local pencil and its halo. The rank marks
+the occupied coordinates there, leaving gaps out of its requests. A
+moment deposit computes the slot directly from the start of the local
+block and the periodic extent. The [long-drift comparison](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
+measures the effect of migrating before the predictor. The [local storage
+comparison](../benchmark/measurements/pencil_local_2026_12_27/README.md)
+measures the coordinate maps and the cost of the full step.
 
 Ready operations check the cached species order, q/m and local counts.
 Replacing particles or editing fields between operations without calling

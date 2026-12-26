@@ -30,6 +30,53 @@ end
 
 small(errors) = all(<=(256eps()), errors)
 
+@testset "The stencil maps only the owned axes and their halo" begin
+    # Compare wrapped or folded support with an independent enumeration.
+    # Singleton axes and pencils narrower than the stencil have aliases.
+    function valid(n, cells, shape, boundary, drift)
+        window = EXT._pencil_stencil_window((n,), (cells,), shape, boundary, drift)
+        left, right = shape isa CIC ? (0, 1) : (1, 2)
+        support = (first(cells)-left-drift):(last(cells)+right+drift)
+        expected = Set(boundary == Val(:fold_x) ? clamp(i, 1, n) : mod1(i, n) for i in support)
+        nodes = [EXT._pencil_axis_node(only(window.start), n, j) for j = 1:only(window.size)]
+        length(nodes) == length(expected) && Set(nodes) == expected || return false
+        nodes[only(window.inside)] == cells || return false
+        for i = 1:n
+            j = only(EXT._pencil_window_index(window, (i,)))
+            if i in expected
+                nodes[j] == i || return false
+            else
+                j > length(nodes) || return false
+            end
+        end
+        return true
+    end
+    boxes = ((1, 1:1), (2, 2:2), (5, 2:4), (17, 1:3), (17, 8:11), (17, 14:17))
+    for shape in (CIC(), TSC(), PCS()),
+        boundary in (Val(:periodic), Val(:fold_x)),
+        drift in (false, true)
+
+        @test all(b -> valid(b..., shape, boundary, drift), boxes)
+    end
+
+    # A direct implicit trial may touch one cell below the local pencil.
+    # Its requests should omit the unoccupied gap between the two ions.
+    n = (8, 64, 8)
+    g = distributed_fourier_grid(n, Float64.(n); process_grid = (4, 1))
+    box = EXT._pencil_particle_layout(g).by_rank[RANK+1]
+    ps = ParticleSet{3,Float64}(2; q = 1, m = 1)
+    first_y, last_y = first(box[2]), last(box[2])
+    ps.x[2] .= (mod(first_y - 2, n[2]) + 0.5, last_y - 0.5)
+    block = EXT._pencil_stencil_block([ps], g, CIC(), Val(:periodic), box; anchored = nothing)
+    expected = mod1.((first_y - 1, first_y, last_y, last_y + 1), n[2])
+    @test length(block.slots[2]) <= length(box[2]) + 3
+    @test Set(block.coordinates[2]) == Set(expected)
+    for i in expected
+        j = EXT._pencil_block_index(block, (1, i, 1))
+        @test block.coordinates[2][j[2]] == i
+    end
+end
+
 @testset "Long ion drifts reach every pencil before the endpoint predictor" begin
     # Pressure and magnetic field vanish. Stationary ions hold n = 1 and a
     # second species leaves rank zero in the negative y direction. Exactly

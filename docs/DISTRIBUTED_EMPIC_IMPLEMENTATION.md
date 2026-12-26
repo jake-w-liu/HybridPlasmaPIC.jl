@@ -157,11 +157,13 @@ resolves the remaining nodes.
 
 The opening owner can deposit midpoint current and endpoint charge on
 distant pencils. The dense temporary block spans at most the owned length
-plus three cells per axis for CIC, or five for TSC and PCS. With wider
-travel the rank uses its owned stencil block and accumulates each additional
-node hit separately. The [hybrid measurements](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
-exercise this shared moment routing. The electromagnetic update and its
-FFT costs need separate measurements.
+plus three cells per axis for CIC, or five for TSC and PCS. Its interior
+also receives incoming moment rows. The rank accumulates each node hit
+outside this block separately. Gather maps cover the local pencil and
+its halo. The [long-drift comparison](../benchmark/measurements/pencil_owned_2026_12_27/README.md)
+and [local storage measurements](../benchmark/measurements/pencil_local_2026_12_27/README.md)
+exercise these shared kernels through the hybrid solver. The electromagnetic
+update and its FFT costs need separate measurements.
 
 ## Live repartition
 
