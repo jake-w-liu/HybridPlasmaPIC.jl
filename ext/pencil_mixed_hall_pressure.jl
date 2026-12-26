@@ -680,10 +680,15 @@ function _mixed_pencil_validate_heat_ledger(
     count::Int = 1,
 )
     count > 0 || throw(ArgumentError("mixed Hall heat ledger needs a positive RK4 interval count"))
+    exchanged(side) = !iszero(ledger.inward[side]) || !iszero(ledger.outward[side])
     finite_exchange = any(1:2) do side
-        HybridPlasmaPIC._open_hall_finite_bath(faces[side]) &&
-            (!iszero(ledger.inward[side]) || !iszero(ledger.outward[side]))
+        exchanged(side) && HybridPlasmaPIC._open_hall_finite_bath(faces[side])
     end
+    robin_exchange = any(1:2) do side
+        exchanged(side) && HybridPlasmaPIC._open_hall_robin_heat(faces[side])
+    end
+    iszero(ledger.ideal_joint_entropy) || robin_exchange ||
+        throw(ArgumentError("mixed Hall joint entropy requires heat exchange with a Robin bath"))
     all(>=(0), ledger.inward) &&
         all(>=(0), ledger.outward) &&
         ledger.ideal_joint_entropy >= 0 &&

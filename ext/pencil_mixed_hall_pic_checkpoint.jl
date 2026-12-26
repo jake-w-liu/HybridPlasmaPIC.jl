@@ -274,6 +274,12 @@ function _mixed_pic_checkpoint_exchange(record)
     return a
 end
 
+function _mixed_pic_checkpoint_exit(event, side)
+    iszero(event.mass) || (side == 1 ? event.momentum[1] < 0 : event.momentum[1] > 0) ||
+        throw(ArgumentError("mixed Hall checkpoint exit momentum must point out of the plasma"))
+    return nothing
+end
+
 function _mixed_pic_checkpoint_thermal(data, sim, h, source_time, count)
     work = sim.work.thermal
     names = (:energy_before, :energy_after, :ledger)
@@ -619,6 +625,7 @@ function _mixed_pic_checkpoint_phase(record, sim, species)
         event.charge * exact(m) == event.mass * exact(q) || throw(
             ArgumentError("mixed Hall checkpoint exit charge and mass differ from species factors"),
         )
+        _mixed_pic_checkpoint_exit(event, side)
     end
     before = _mixed_pic_checkpoint_exchange(data.ion_before)
     after = _mixed_pic_checkpoint_exchange(data.ion_after)
@@ -867,9 +874,27 @@ function _mixed_pic_checkpoint_replay_births(phase, species, sim)
         replay.draws == report.reservoir_draws &&
             all(equal(a, b) for (a, b) in zip(replay.born, report.born)) ||
             throw(ArgumentError("mixed Hall checkpoint births or draws differ from ID streams"))
-        for (total, newborn) in zip(report.exits, replay.exited)
-            older = HybridPlasmaPIC._open_hall_exchange_add(total, newborn, -1)
-            HybridPlasmaPIC._open_hall_exchange_valid(older)
+        # Newborns can reflect, lose weight or turn at a sheath before they leave.
+        # Removing their trajectories must leave valid wall and exit records for the old ions.
+        older = map(report.exits, replay.exited) do total, newborn
+            HybridPlasmaPIC._open_hall_exchange_add(total, newborn, -1)
+        end
+        for (slot, event) in enumerate(older)
+            HybridPlasmaPIC._open_hall_exchange_valid(event)
+            _mixed_pic_checkpoint_exit(event, isodd(slot) ? 1 : 2)
+        end
+        if sim.ion_boundary !== nothing
+            wall = map(report.ion_wall, replay.ion_wall) do total, newborn
+                _mixed_pencil_ion_wall_add(total, newborn, -1)
+            end
+            _mixed_pencil_validate_ion_wall(
+                sim.ion_boundary,
+                wall,
+                older,
+                op.L[1],
+                report.ion_before.count,
+                map(ps -> (ps.q, ps.m), species),
+            )
         end
         for s in eachindex(species)
             _mixed_pic_checkpoint_newborns(species[s], moved[s], plan.first_index[s]) ||

@@ -164,3 +164,26 @@ parts(x) = ntuple(i -> getfield(x, i), nfields(x))
     end
 end
 @test extrema(LEVELS) == (0, 2)
+
+@testset "A sheath preserves the enthalpy law of both specular walls" begin
+    # Both faces return the full weight, whether the ion turns at the barrier or at the wall.
+    # The plasma-side fields and velocities must match those of two bare mirrors.
+    closure = EvolvingElectrons(3 / 2)
+    controls = (max_levels = 0, field_rtol = 0.5, pressure_rtol = 0.5)
+    st, ions = whole(PLANE, closure; controls..., ion_boundary = (:specular, :specular))
+    sim = divided(
+        PLANE,
+        closure;
+        controls...,
+        ion_boundary = (0, :specular),
+        ion_sheath_potential = (1.0, 0.0),
+    )
+    @test EXT._mixed_pic_checkpoint_config(sim).wall_enthalpy === :current_only_v1
+    step!(st, ions, 1 / 32)
+    step!(sim, 1 / 32)
+    report = mixed_hall_pic_state(sim).report
+    @test report.ion_wall[1].blocked_contacts > 0
+    @test report.ion_wall[2].wall.reflection.contacts > 0
+    @test all(<=(1e-13), errors(sim, st, ions))
+    @test gap((st.thermal.history[].last,) => (report.field.thermal.ledger,)) <= 1e-12
+end

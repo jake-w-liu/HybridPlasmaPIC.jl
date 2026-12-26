@@ -194,10 +194,18 @@ end
         flipped = report(-, :born, 1, :momentum, 1)(record)
         return report(p -> p + 2incoming, :kick_momentum, 1)(flipped)
     end
+    function reversed_exits(record)
+        outgoing = record.phase.report.exits[1].momentum[1]
+        flipped = report(-, :exits, 1, :momentum, 1)(record)
+        return report(p -> p - 2outgoing, :kick_momentum, 1)(flipped)
+    end
     check_restart(
         plain,
         advance!;
-        refused_manifests = ["first-step duration differs" => field(x -> x / 2, :dt)],
+        refused_manifests = [
+            "first-step duration differs" => field(x -> x / 2, :dt),
+            "exit momentum must point out" => reversed_exits,
+        ],
     )
     check_restart(
         partial,
@@ -333,6 +341,13 @@ end
     check_manifest(
         advance!(advance!(complete(; electron_thermal_bath = (outward, BATH)))),
         "disagrees with its face law" => both(raise),
+    )
+    # A prescribed heat flux contributes no gas-bath entropy, even if it changes sign.
+    check_manifest(
+        advance!(divided(PLANE, WARM; electron_thermal_bath = (FLUX, nothing))),
+        "joint entropy requires heat exchange" =>
+            heat(raise, :boundary_heat, :ideal_joint_entropy) ∘
+            phase(raise, :heat_phase, :cumulative, :ideal_joint_entropy),
     )
 end
 

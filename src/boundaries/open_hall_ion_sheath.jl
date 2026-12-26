@@ -36,6 +36,8 @@ _open_hall_ion_wall_history_type(::_OpenHallSheathIonBoundary) = _OpenHallSheath
 _open_hall_ion_wall_arrays(history::_OpenHallSheathWallHistory) = (history.last, history.cumulative)
 _open_hall_ion_wall_policy(::_OpenHallSheathIonBoundary) = :stationary_thin_ion_sheath_absorption_v1
 _open_hall_wall_needs_factors(::_OpenHallSheathIonBoundary) = true
+# With zero absorption both a barrier turn and a material reflection return the entire ion.
+_open_hall_specular_faces(policy::_OpenHallSheathIonBoundary) = map(iszero, policy.fraction)
 _open_hall_ion_face_is_absorbing(walls::_OpenHallSheathIonBoundary, side) =
     iszero(walls.potential[side]) && isone(walls.fraction[side])
 

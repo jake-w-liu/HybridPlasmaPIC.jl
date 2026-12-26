@@ -4,6 +4,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
 include("../support/pencil_fields.jl")
 include("../support/pencil_particles.jl")
 include("../support/pencil_mixed_hall.jl")
+include("../models/support/saved_states.jl")
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 const Q = Rational{BigInt}
@@ -213,6 +214,29 @@ end
     # The first step has no births. The next has reflections and same-step escapes.
     reflecting() = free(CASES.reflecting; needs(history(CASES.reflecting))...)
     check_restart(reflecting, advance!)
+end
+
+@testset "Replay includes the impulse from newborns that leave in the same step" begin
+    # Even the last newborn travels at least 50 * 7/64, more than twice the box length.
+    pulse = (times = (0, 1 // 64), multipliers = (8,))
+    sim = free(
+        CASES.reflecting;
+        source_flux_profiles = ((pulse, nothing), (nothing, nothing)),
+        max_births = typemax(Int),
+        max_particles = typemax(Int),
+        max_draws = typemax(Int),
+    )
+    step!(sim, 1 / 8)
+    report = mixed_hall_pic_state(sim).report
+    @test report.ion_wall[2].contacts >= report.born[1].count > 0
+    @test report.exits[1].count >= report.born[1].count
+    # Cancel the wall impulse and compensate in the kick to preserve the total momentum.
+    function cancel_wall(record)
+        impulse = record.phase.report.ion_wall[2].normal_impulse
+        changed = put(zero, :phase, :report, :ion_wall, 2, :normal_impulse)(record)
+        return put(p -> p - impulse, :phase, :report, :kick_momentum, 1)(changed)
+    end
+    check_manifest(sim, "wall contact receipt has invalid impulse" => cancel_wall)
 end
 
 const ENOUGH = needs(history(CASES.absorbing)[1:1])
