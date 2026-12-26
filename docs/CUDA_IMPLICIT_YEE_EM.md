@@ -38,7 +38,7 @@ Float64 is required for physical storage and checked products.
 
 All positions, velocities and fields share integer time. For trial
 velocities `v1`, use `u = (v0 + v1)/2`, drift by `dt * u_x`, and split a
-crossing at the cell interface before wrapping its stencil. For each
+path at each cell interface before wrapping its stencil. For each
 piece, Simpson integration of the cubic nodal basis S and quadratic
 face basis F gives the orbit means. A stationary path keeps its point
 weights. The same means enter the electric gather and current.
@@ -86,8 +86,9 @@ defects divided by `max(1, abs(opening component))` are each at most
 `atol + rtol` (defaults `1e-13` and `1e-11`). The final unprojected Gauss
 and continuity checks use `atol + rtol * scale`, with the larger of one
 and the magnitudes of the two terms in each local balance as scale.
-The step does not require the explicit vacuum CFL. Every trial must
-travel strictly less than half a cell. Strong magnetic fields or a
+The step does not require the explicit vacuum CFL. By default every trial
+must travel strictly less than half a cell. See [longer paths](#multi-cell-periodic-paths)
+for the optional crossing bound. Strong magnetic fields or a
 large plasma frequency can prevent Picard convergence. A failed
 admission or exhausted `max_iterations` (default 48) leaves the prior
 boundary intact. A zero step validates without advancing. The default
@@ -155,7 +156,7 @@ For P18 / M034, compare the single-device periodic F14 / F31 path with
 the [CPU midpoint model](IMPLICIT_YEE_EM.md) at cloud half-width `dx`.
 Use normalized units `ε₀=1`, `μ₀=1/c²`, Float64 and nonrelativistic
 velocities. Use the [periodic CUDA Yee](CUDA_YEE_ELECTROMAGNETIC.md)
-PCS orbit polynomials, signed seam crossings and half-cell trial limit.
+PCS orbit polynomials, signed seam crossings and default half-cell trial limit.
 Solve both polarizations with the full midpoint curl pair. Admit a solution
 only after checking the actual endpoint Lorentz, Faraday and Ampère rows,
 unprojected charge, Gauss and continuity. Keep the old state until all
@@ -170,7 +171,7 @@ as the phase per step is `2atan(ω dt/2)`. Compare the spatially varying
 particle and field endpoints with an independently solved CPU trajectory
 within `1e-9` for unit-scale data and residual targets of order `1e-11`
 or smaller. Check bitwise same-device latest-interval replay in raw and
-archive schemas 1 and 2, rollback after rejected trials and changed-count restore.
+archive schemas 1 through 4, rollback after rejected trials and changed-count restore.
 The stepping path must use linear resident storage in particles and cells
 and transfer only reductions and bounded status records to the host.
 
@@ -274,7 +275,7 @@ covers the timed steps and excludes driver and external library storage.
 Process peak including compilation increased from 1.618 to 1.645 GB.
 
 These results cover one GPU. Isolated repetitions, wider clouds,
-displacements of half a cell or more, relativistic and subcycled orbits,
+displacements beyond one period, relativistic and subcycled orbits,
 PEC walls, higher dimensions, Metal and distributed ownership of this
 discretization require separate work. P18 and M034 remain open.
 
@@ -398,3 +399,69 @@ compilation, were 1.820 and 1.848 GB. CUPTI saw identical transfers for
 fixed and variable modes at h = 1/8. At h = 1/16 in the alternating run
 the shorter solve downloaded 1,024 bytes and uploaded eight. The two
 schedules advance through different intermediate states.
+
+## Multi-cell periodic paths
+
+Select `max_crossings = K` with an integer 1 ≤ K ≤ n. A trial may
+cross at most K cell interfaces and travel at most L in either direction.
+The default zero keeps the strict half-cell admission and original
+kernels. Each nonlinear iterate must satisfy the active policy. Raising
+the bound permits longer trajectories but does not ensure convergence
+of the coupled Picard solve.
+
+Lift the periodic endpoint with its winding number, then integrate in
+order of increasing coordinate. Reversing the path changes the sign of
+the longitudinal sweep. Store the two partial cell integrals and count
+the whole intervening cells. Simpson integration gives the averages on
+the two cuts. The whole-cell integrals of the ordered PCS nodes are
+(1,11,11,1)/24, and those of the faces are (1,4,1)/6. At a given offset,
+only the whole cells whose stencils reach that offset contribute.
+The same weights are used in the Lorentz gather and the integrated
+current. A whole turn has a nonzero longitudinal impulse even though
+the endpoint charge equals the opening charge.
+
+Each output cell visits the opening bins at offsets −K−1 through K+2
+in order. Distinct offsets can map to the same cell. Keep each of
+these periodic images. Sorting retains the marker order per bin. The
+workspace grows linearly with cells and particles and does not depend
+on K. The current visits O((n + particles) × (K + 1)) entries per
+iteration. Choosing K = n can therefore be expensive.
+
+Fixed and variable multi-cell checkpoints use schemas 3 and 4. Both
+bind K and replay the accepted interval. A different bound or a
+short-path solver rejects the file. The tests also corrupt the impulse,
+exercise both seam directions, and require rejection without any
+change to the published state when the drift or count exceeds its bound.
+For fresh-process checks set `HPIC_CUDA_IMPLICIT_MULTICELL=1` with the
+[restart driver](../benchmark/cuda_implicit_restart.jl). Use
+`HPIC_CUDA_IMPLICIT_VARIABLE=1` for the variable run in a separate
+directory.
+
+### Verification on the RTX PRO 4000
+
+The [physical suite](../test/device/cuda_implicit_yee_em.jl) passed 770
+checks per CUDA version. The new 215 include a two-sign charged CPU
+comparison using both transverse polarizations and the full work
+balance. Another 60 checks read the two policies with CUDA.jl 6.6.0
+after writing with 6.4.1. Both checkpoint and archive restores with
+different counts matched the saved state and the next step exactly
+apart from reader provenance.
+
+The [independent driver](../benchmark/cuda_implicit_multicell.jl) passed
+52 checks per runtime. It integrates the cardinal polynomials directly
+using two-point Gauss quadrature between consecutive integer knots.
+All three current components agreed within 8.33 × 10⁻¹⁷ on six and
+nine cells, including trajectories that cross as many interfaces as
+there are cells, overlapping periodic images and a two-species plasma.
+
+For a neutralized cold beam with speed ±8, c = 16 and dx = 1/8,
+the continuum solution has E = v₀ sin(t) and v = v₀ cos(t). At t = 1
+the electric field error decreased at orders 1.994–2.000 over 4, 8,
+16 and 32 steps. The largest discrepancy from the analytic midpoint
+phase was below 4.01 × 10⁻¹² in position, speed and field. The first
+run with the default nonlinear tolerances missed the energy check
+per unit length at h = 1/4, giving 1.15 × 10⁻¹⁰ against 10⁻¹⁰.
+Tightening the solve to `atol=5e-14, rtol=1e-13` brought the maximum
+below 3.48 × 10⁻¹² with the original check unchanged. The solver
+defaults are unchanged. The [cost samples](../benchmark/measurements/cuda_implicit_multicell_2026_12_27/README.md)
+use the tighter solve as well.

@@ -17,7 +17,7 @@ function _ciy_host_state(saved, st)
     variable = _ciy_variable(st.configuration)
     _ch_keys(saved, variable ? (_CIY_KEYS..., :interval) : _CIY_KEYS)
     saved.integrator === :cuda_implicit_yee_em_d1 &&
-        saved.schema === (variable ? 2 : 1) &&
+        saved.schema === _ciy_schema(st.configuration) &&
         saved.phase === :synchronized_integer &&
         typeof(saved.configuration) === typeof(st.configuration) &&
         isequal(saved.configuration, st.configuration) ||
@@ -107,7 +107,7 @@ function _ciy_snapshot(st, species)
         variable = _ciy_variable(st.configuration)
         record = (
             integrator = :cuda_implicit_yee_em_d1,
-            schema = variable ? 2 : 1,
+            schema = _ciy_schema(st.configuration),
             configuration = st.configuration,
             phase = :synchronized_integer,
             time = st.time,

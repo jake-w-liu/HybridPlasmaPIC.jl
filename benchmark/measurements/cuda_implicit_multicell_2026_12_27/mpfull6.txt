@@ -1,0 +1,14 @@
+[testset] depth=2 seconds=15.0 compile=12.1 name=Implicit Yee, both vacuum polarizations beyond the explicit CFL
+[testset] depth=2 seconds=4.6 compile=1.7 name=Self-consistent plasma oscillator, midpoint phase and order
+[testset] depth=2 seconds=16.7 compile=16.1 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false
+[testset] depth=2 seconds=1.9 compile=1.6 name=CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true
+[testset] depth=2 seconds=7.8 compile=4.4 name=Changed-count reconstruction and rejected replay preserve the destination
+[testset] depth=2 seconds=1.9 compile=1.5 name=Alternating intervals use each midpoint phase
+[testset] depth=2 seconds=3.3 compile=1.3 name=Opening clock and detached variable-step replay
+[testset] depth=2 seconds=5.0 compile=2.6 name=Multi-cell PCS impulses, both signs and both seams, variable=false
+[testset] depth=2 seconds=2.7 compile=2.1 name=Multi-cell PCS impulses, both signs and both seams, variable=true
+[testset] depth=2 seconds=1.5 compile=1.3 name=An entire winding leaves a nonzero integrated current, sign=-1
+[testset] depth=1 seconds=103.6 compile=48.1 name=device/cuda_implicit_yee_em.jl
+[testset] depth=0 seconds=104.1 compile=48.6 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC |  770    770  1m44.1s

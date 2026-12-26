@@ -371,3 +371,111 @@ end
     step!(constrained; dt = 1 / 256)
     @test snapshot(constrained).step == 2
 end
+
+@testset "Multi-cell PCS impulses, both signs and both seams, variable=$variable" for variable in
+                                                                                      (false, true)
+    host = fast_case()
+    grid = YeeGrid((N,), (L,); boundaries = (:periodic,))
+    cpu = ImplicitYeeEMPICStepper(
+        grid,
+        host;
+        c = C,
+        shape = YeeTriangularCloud(L / N),
+        nonlinear_rtol = 1e-12,
+    )
+    foreach(copyto!, cpu.fields.E, E0)
+    foreach(copyto!, cpu.fields.B, B0)
+    init!(cpu, host)
+    make(p = fast_case(); limit = 5) = coupled(p; variable_dt = variable, max_crossings = limit)
+    st = init!(make())
+    @test snapshot(st).schema == (variable ? 4 : 3)
+    schedule = variable ? (H, H / 3, 3H / 4) : (H, H, H)
+    for (k, h) in enumerate(schedule)
+        step!(cpu, host, h)
+        variable ? step!(st; dt = h) : step!(st)
+        a = snapshot(st)
+        if k == 1
+            @test a.species[1].x[1][1] > 1
+            @test L / 2 < a.species[2].x[1][1] < L - 1
+        end
+        for (ps, oracle) in zip(a.species, host)
+            @test only(ps.x) ≈ only(oracle.x) atol = 1e-9
+            for d = 1:3
+                @test ps.v[d] ≈ oracle.v[d] atol = 1e-9
+            end
+        end
+        for d = 1:3
+            @test a.fields.E[d] ≈ cpu.fields.E[d] atol = 1e-9
+            @test a.fields.B[d] ≈ cpu.fields.B[d] atol = 1e-9
+            @test a.impulse[d] ≈ h .* cpu.J[d] atol = 1e-9
+        end
+        @test (L / N) .* a.fields.rho ≈ Float64.(cpu.charge_np1) atol = 1e-9
+        r = a.latest
+        @test max(r.velocity_residual, r.ampere_residual, r.faraday_residual) <= 1.1e-12
+        @test max(r.gauss, r.continuity) < 1e-13
+        check_work(st, a)
+    end
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        save_checkpoint(raw, st)
+        archive_run(archive, st; rng_seed = 17)
+        a = snapshot(st)
+        next = snapshot(step!(st))
+        for (restore!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+            ps = [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in fast_case()]
+            target = make(ps)
+            @test restore!(target, path) === target
+            @test isequal(snapshot(target), a)
+            @test isequal(snapshot(step!(target)), next)
+            @test_throws ArgumentError restore!(make(; limit = 4), path)
+            @test_throws ArgumentError restore!(make(; limit = 0), path)
+        end
+        for bad in ((; a..., schema = a.schema - 2), deepcopy(a))
+            if bad.schema == a.schema
+                bad.impulse[1][1] += 0.01
+            end
+            serialize(raw, bad)
+            @test_throws ArgumentError load_checkpoint!(st, raw)
+            @test isequal(snapshot(st), next)
+        end
+    end
+end
+
+@testset "An entire winding leaves a nonzero integrated current, sign=$sgn" for sgn in (-1, 1)
+    p = ParticleSet{1,Float64}(N; q = -1, m = 1)
+    p.x[1] .= (0:(N-1)) .* (L / N) .+ 1 / 8
+    p.weight .= L / N
+    p.v[1] .= sgn * L / H
+    st = init!(
+        cuda_implicit_yee_em_stepper(
+            (N,),
+            (L,),
+            resident(p);
+            dt = H,
+            max_crossings = N,
+            background_charge = 1.0,
+            mean_electric_x = -sgn * L / 2,
+        ),
+    )
+    a = snapshot(step!(st))
+    @test only(a.species[1].x) == only(p.x)
+    @test a.species[1].v[1] == p.v[1]
+    @test a.impulse[1] ≈ fill(-sgn * L, N) atol = 1e-13
+    @test a.fields.E[1] ≈ fill(sgn * L / 2, N) atol = 1e-13
+    @test max(a.latest.gauss, a.latest.continuity) < 1e-13
+    @test abs(report(st).work.energy_defect) < 1e-11
+end
+
+@testset "Crossing count and one-period bounds are transactional" begin
+    for bad in (-1, true, N + 1)
+        @test_throws ArgumentError coupled(; max_crossings = bad)
+    end
+    for limit in (1, N)
+        ps = fast_case()
+        limit == N && (ps[2].v[1][end] = -1.125L / H)
+        st = init!(coupled(ps; max_crossings = limit))
+        before = snapshot(st)
+        @test_throws ArgumentError step!(st)
+        @test isequal(snapshot(st), before)
+    end
+end

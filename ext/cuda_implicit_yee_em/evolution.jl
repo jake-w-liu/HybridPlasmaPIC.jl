@@ -1,4 +1,5 @@
 include("kernels.jl")
+include("multicell.jl")
 
 const _CIYInterval = @NamedTuple{time::Float64, step::Int, dt::Float64}
 const _CIYOrigin = (time = 0.0, step = 0, dt = 0.0)
@@ -21,23 +22,23 @@ const _CIYReport = @NamedTuple{
     work::NTuple{5,Rational{BigInt}},
 }
 
-mutable struct _CIYMotion
+mutable struct _CIYMotion{D}
     orbit::_CIYOrbit
     prediction::NTuple{3,_CHF}
     const residual::_CHF
     const work::NTuple{3,_CHF}
-    const data::_CIYDataBuffer
+    const data::D
     const keys::_CHI
     const offsets::_CHStatus
 end
 
-mutable struct _ResidentCUDAImplicitYee{C,F} <: _CH.CUDAImplicitYeeEMPICStepper
+mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICStepper
     const configuration::C
     const g::_CUDAYeeEMGrid
     const species::Vector{_CHParticle}
     counts::Vector{Int}
     binding::Vector{_CIEBinding}
-    motion::Vector{_CIYMotion}
+    motion::Vector{M}
     opening_particles::Vector{_CIYOrbit}
     fields::_CUDAYeeEMFields
     candidate::_CUDAYeeEMFields
@@ -95,6 +96,8 @@ function _ciy_courant(n, dx, dt, c)
 end
 
 _ciy_variable(cfg) = haskey(cfg, :variable_dt)
+_ciy_long(cfg) = haskey(cfg, :max_crossings)
+_ciy_schema(cfg) = 1 + Int(_ciy_variable(cfg)) + 2Int(_ciy_long(cfg))
 function _ciy_factors(cfg, h)
     if !_ciy_variable(cfg)
         return (; cfg.dt, cfg.magnetic, cfg.electric, cfg.kicks, courant = nothing)
@@ -139,13 +142,14 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream)
     end
     g = _CUDAYeeEMGrid((n,), (L,), (dx,), _ch_device_vector(multiplier), gain)
     counts = Int[length(ps.weight) for ps in owners]
+    buffer = _ciy_long(cfg) ? _CIYLongBuffer : _CIYDataBuffer
     motion = map(counts) do count
         _CIYMotion(
             _cye_position_velocity(count),
             _ch_vector3(count),
             _ch_float(count),
             _ch_vector3(count),
-            _CIYDataBuffer(undef, count),
+            buffer(undef, count),
             _CHI(undef, count),
             _CHStatus(undef, n + 1),
         )
@@ -188,6 +192,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     species;
     dt::Real,
     variable_dt::Bool = false,
+    max_crossings::Integer = 0,
     c::Real = 1,
     background_charge::Real = 0,
     mean_electric_x::Real = 0,
@@ -207,6 +212,8 @@ function _CH.cuda_implicit_yee_em_stepper(
     _CH._boris_accuracy_mode() ||
         throw(ArgumentError("CUDA implicit Yee requires nearest rounding and gradual underflow"))
     n = Int(only(cells))
+    !(max_crossings isa Bool) && 0 <= max_crossings <= n ||
+        throw(ArgumentError("CUDA implicit Yee max_crossings must be an integer from zero to n"))
     L = _ch_positive("implicit Yee length", only(lengths))
     dx = _ch_positive("implicit Yee spacing", L / n)
     _ch_positive("implicit Yee half cell", dx / 2)
@@ -248,6 +255,7 @@ function _CH.cuda_implicit_yee_em_stepper(
         fields = :implicit_yee_maxwell_midpoint,
     )
     variable_dt && (cfg = (; cfg..., variable_dt = true))
+    max_crossings > 0 && (cfg = (; cfg..., max_crossings = Int(max_crossings)))
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA implicit Yee requires a functional CUDA device and cuFFT"))
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
@@ -517,6 +525,8 @@ end
 function _ciy_trial!(st, openings, factors)
     (; n, L, dx) = st.configuration
     (; dt, kicks) = factors
+    long = _ciy_long(st.configuration)
+    extra = long ? (st.configuration.max_crossings,) : ()
     I = st.candidate_impulse
     foreach(a -> fill!(a, 0.0), I)
     for (ps, w, (x0, v0)) in zip(st.species, st.motion, openings)
@@ -525,7 +535,7 @@ function _ciy_trial!(st, openings, factors)
         _ch_launch!(
             st,
             "implicit Yee orbits",
-            _ciy_orbits!,
+            long ? _ciy_long_orbits! : _ciy_orbits!,
             length(x0),
             w.data,
             x1,
@@ -538,16 +548,18 @@ function _ciy_trial!(st, openings, factors)
             L,
             dx,
             n,
+            extra...,
         )
         _ch_launch!(
             st,
             "implicit Yee ordered current",
-            _ciy_impulse!,
+            long ? _ciy_long_impulse! : _ciy_impulse!,
             n,
             I,
             w.data,
             w.keys,
             w.offsets,
+            extra...,
         )
     end
     _ciy_fields!(st, factors)

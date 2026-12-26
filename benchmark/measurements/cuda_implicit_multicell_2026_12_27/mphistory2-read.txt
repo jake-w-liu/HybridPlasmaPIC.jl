@@ -1,0 +1,26 @@
+variable=0
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 5.551115123125783e-17)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 5.551115123125783e-17)
+Test Summary:                           | Pass  Total   Time
+Cross-process implicit Yee continuation |   10     10  19.0s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 4.163336342344337e-17)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 4.163336342344337e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.5s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 1.1102230246251565e-16, continuity = 5.551115123125783e-17)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 1.1102230246251565e-16, continuity = 5.551115123125783e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+variable=1
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 5.551115123125783e-17)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 5.551115123125783e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.8s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 2.7755575615628914e-17)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-17, continuity = 2.7755575615628914e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 6.245004513516506e-17, continuity = 4.163336342344337e-17)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 6.245004513516506e-17, continuity = 4.163336342344337e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s

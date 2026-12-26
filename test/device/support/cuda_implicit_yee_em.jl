@@ -45,3 +45,10 @@ function coupled(people = signed_case(); options...)
         options...,
     )
 end
+
+function fast_case()
+    p = signed_case()
+    p[1].v[1] .= (5.375, 3.4, -3.25, 0.25)
+    p[2].v[1] .= (-4.375, 2.25)
+    return p
+end
