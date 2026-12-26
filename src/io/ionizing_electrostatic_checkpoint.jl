@@ -564,22 +564,19 @@ end
 # the first possible row leaves all later choices open, even at repeated
 # positions. Product reuse also records each cooled primary velocity.
 function _ionizing_es_validate_legacy_primaries(e, last_e, uses)
-    primary = 0
     earlier = uses === nothing ? 0 : length(uses) - length(last_e)
-    for (k, birth) in enumerate(last_e)
-        while true
-            primary += 1
-            primary < first(last_e) ||
-                throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
-            isequal(e.weight[primary], e.weight[birth]) || continue
-            all(x -> isequal(x[primary], x[birth]), e.x) || continue
-            if uses !== nothing
-                isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
-            end
-            break
+    k = 1
+    for primary in 1:(first(last_e)-1)
+        birth = last_e[k]
+        isequal(e.weight[primary], e.weight[birth]) || continue
+        all(x -> isequal(x[primary], x[birth]), e.x) || continue
+        if uses !== nothing
+            isequal(map(v -> v[primary], e.v), uses[earlier+k].after) || continue
         end
+        k == length(last_e) && return nothing
+        k += 1
     end
-    return nothing
+    throw(ArgumentError("ionizing ES newborn lacks a matching ordered primary"))
 end
 
 function _validate_ionizing_es_checkpoint(
@@ -791,7 +788,7 @@ function _validate_ionizing_es_checkpoint(
         _ionizing_es_replay_impact(s, st, impact, e, i, last_e, last_i, history)
     if s.last.events > 0
         if replay === nothing && maxwell === nothing && !(cell_stock isa _IonizingESCellStock)
-            uses = recombination === nothing ? nothing : get(recombination, :product_uses, nothing)
+            uses = feedback === nothing ? nothing : recombination.product_uses
             _ionizing_es_validate_legacy_primaries(e, last_e, uses)
         end
         newborns = (

@@ -472,6 +472,10 @@ function _paired_empic_batch_start(st, inner, born, report)
             (inner.time, inner.step),
         ) || throw(ArgumentError("paired EMPIC checkpoint latest fast-clock transition differs"))
     start = _paired_empic_due(st, opened)
+    # The opening count must fit the earlier macro steps. The default
+    # per-step limit is typemax(Int), so multiply in a wider integer type.
+    start <= widemul(inner.step - 1, st.birth_limit) ||
+        throw(ArgumentError("paired EMPIC earlier batches exceed their birth limit"))
     report.born == born - start <= st.birth_limit ||
         throw(ArgumentError("paired EMPIC checkpoint batch exceeds its birth limit"))
     return start

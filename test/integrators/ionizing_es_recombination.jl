@@ -99,7 +99,7 @@ const ALWAYS = law(CERTAIN; neutral_transport = :ballistic)
     step!(run..., 1 / 16)
     d = electrostatic_diagnostics(run...)
     # The elastic bath takes the incoming electron's loss. The atom
-    # receives the outgoing electron, not its original unit velocity.
+    # receives the electron's momentum after scattering.
     velocity_after = Q.(only(run[1].recombination.events).electron_velocity)
     exchange = d.neutral_elastic.last
     @test exchange.bath_energy == (1 - sum(abs2, velocity_after)) / 2 > 0

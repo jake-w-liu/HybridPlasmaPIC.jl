@@ -215,6 +215,24 @@ end
 end
 
 @testset "Restart, rejected steps and invalid input" begin
+    # Three steps deliver one pair, two pairs, then one pair. Erasing a
+    # step leaves the latest interval intact but puts the first three
+    # births in a single earlier step with a limit of two.
+    for limit in (2, typemax(Int))
+        st = init!(paired(; birth_limit = limit))
+        foreach(_ -> step!(st, 1 / 16), 1:3)
+        @test electromagnetic_diagnostics(st).source.born == 4
+        if limit == 2
+            saved = H._checkpoint_state(st, st.species)
+            shorter = put(2, :inner, :step)(saved)
+            check_rejected(
+                () -> H._restore_checkpoint_state!(st, st.species, shorter),
+                "earlier batches exceed their birth limit",
+                st,
+            )
+        end
+    end
+
     # A restart replaces the particles, whatever they hold.
     runs = [init!(paired()) for _ = 1:3]
     foreach(st -> fill!(st.species[1].weight, NaN), runs[2:3])
