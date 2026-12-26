@@ -14,19 +14,18 @@ const _CIY_KEYS = (
 )
 
 function _ciy_host_state(saved, st)
-    _ch_keys(saved, _CIY_KEYS)
+    variable = _ciy_variable(st.configuration)
+    _ch_keys(saved, variable ? (_CIY_KEYS..., :interval) : _CIY_KEYS)
     saved.integrator === :cuda_implicit_yee_em_d1 &&
-        saved.schema === 1 &&
+        saved.schema === (variable ? 2 : 1) &&
         saved.phase === :synchronized_integer &&
         typeof(saved.configuration) === typeof(st.configuration) &&
         isequal(saved.configuration, st.configuration) ||
         throw(ArgumentError("CUDA implicit Yee checkpoint model, configuration or phase differs"))
     cfg = st.configuration
-    saved.step isa Int &&
-        saved.step >= 0 &&
-        saved.time isa Float64 &&
-        isequal(saved.time, _CH._fixed_step_replayed_time(cfg.dt, saved.step)) ||
-        throw(ArgumentError("CUDA implicit Yee fixed clock differs"))
+    interval = variable ? saved.interval : _CIYOrigin
+    _ciy_clock(cfg, saved.time, saved.step, interval) ||
+        throw(ArgumentError("CUDA implicit Yee interval clock differs"))
     _ch_keys(saved.runtime, _CH_RUNTIME_KEYS)
     all(x -> x isa String && !isempty(x), values(saved.runtime)) ||
         throw(ArgumentError("CUDA implicit Yee runtime provenance is invalid"))
@@ -105,9 +104,10 @@ function _ciy_snapshot(st, species)
                 particles = [map(Array, (x, v...)) for (x, v) in st.opening_particles],
             )
         end
-        return (
+        variable = _ciy_variable(st.configuration)
+        record = (
             integrator = :cuda_implicit_yee_em_d1,
-            schema = 1,
+            schema = variable ? 2 : 1,
             configuration = st.configuration,
             phase = :synchronized_integer,
             time = st.time,
@@ -119,6 +119,7 @@ function _ciy_snapshot(st, species)
             latest = st.last,
             runtime = _ch_runtime(st),
         )
+        return variable ? (; record..., interval = st.interval) : record
     end
 end
 
@@ -143,6 +144,7 @@ function _CH.cuda_implicit_yee_em_host_diagnostics(st::_ResidentCUDAImplicitYee)
             _ciy_ready(st, st.species)
         end
         timing = (time = st.time, step = st.step, phase = :synchronized_integer)
+        _ciy_variable(st.configuration) && (timing = (; timing..., interval = st.interval))
         st.last === nothing && return (; timing..., latest = nothing)
         report = st.last
         kinetic, particle, path, grid, field = report.work
@@ -186,7 +188,8 @@ function _ciy_prepare(st, species, saved)
                 (x, (vx, vy, vz))
             end
             _ciy_open!(trial, trial.opening_particles)
-            report = _ciy_solve!(trial, trial.opening_particles)
+            h = _ciy_variable(st.configuration) ? saved.interval.dt : st.configuration.dt
+            report = _ciy_solve!(trial, trial.opening_particles, h)
             isequal(report, saved.latest) ||
                 throw(ArgumentError("CUDA implicit Yee latest solve receipt differs on replay"))
             for (w, ps) in zip(trial.motion, particles)
@@ -238,6 +241,7 @@ function _ciy_restore!(st, species, saved)
     st.opening_particles = prepared.opening_particles
     st.fields, st.opening_fields = prepared.candidate, prepared.fields
     st.impulse = prepared.candidate_impulse
+    st.interval = _ciy_variable(st.configuration) ? saved.interval : _CIYOrigin
     st.time, st.step, st.last, st.initialized = saved.time, saved.step, saved.latest, true
     return st
 end

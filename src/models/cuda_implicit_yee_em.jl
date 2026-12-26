@@ -7,7 +7,7 @@ one NVIDIA device. Construct with [`cuda_implicit_yee_em_stepper`](@ref).
 abstract type CUDAImplicitYeeEMPICStepper <: AbstractIntegrator end
 
 """
-    cuda_implicit_yee_em_stepper((n,), (L,), species; dt, c=1,
+    cuda_implicit_yee_em_stepper((n,), (L,), species; dt, variable_dt=false, c=1,
         background_charge=0, mean_electric_x=0, E=nothing, B=nothing,
         atol=1e-13, rtol=1e-11, max_iterations=48)
 
@@ -15,6 +15,8 @@ Bind periodic Float64 CUDA particles, signed charge, constant longitudinal
 magnetic field and both transverse Maxwell polarizations. The PCS node and
 quadratic face weights correspond to a triangular cloud of half-width L/n.
 Call `init!` to enforce initial Gauss and `step!` to solve each full interval.
+With `variable_dt=true`, each `step!(st; dt=h)` uses its own positive interval.
+Omitting the keyword uses the constructor duration. Zero leaves the state unchanged.
 See `docs/CUDA_IMPLICIT_YEE_EM.md` for the orbit and nonlinear solve limits.
 """
 cuda_implicit_yee_em_stepper(args...; kwargs...) =

@@ -1,5 +1,7 @@
 include("kernels.jl")
 
+const _CIYInterval = @NamedTuple{time::Float64, step::Int, dt::Float64}
+const _CIYOrigin = (time = 0.0, step = 0, dt = 0.0)
 const _CIYOrbit = Tuple{_CHF,NTuple{3,_CHF}}
 const _CIYData = @NamedTuple{
     cell::Int,
@@ -57,17 +59,82 @@ mutable struct _ResidentCUDAImplicitYee{C,F} <: _CH.CUDAImplicitYeeEMPICStepper
     time::Float64
     step::Int
     last::Union{Nothing,_CIYReport}
+    interval::_CIYInterval
+end
+
+function _ciy_coefficients(h, dx, speed, original)
+    Q = _CH._exact_rational
+    magnetic = _ch_positive("implicit Yee magnetic factor", _CH._from_exact(Float64, Q(h) / Q(dx)))
+    electric = _ch_positive(
+        "implicit Yee electric factor",
+        _CH._from_exact(Float64, Q(h) * Q(speed)^2 / Q(dx)),
+    )
+    _ch_positive("implicit Yee half electric factor", electric / 2)
+    kicks = map(original) do (q, m)
+        _ch_supported(q) && _ch_supported(m) && m > 0 || throw(
+            ArgumentError(
+                "CUDA implicit Yee requires normal positive mass and normal or zero charge",
+            ),
+        )
+        value = _CH._from_exact(Float64, Q(h) * Q(q) / Q(m))
+        _ch_supported(value) && (_ch_zero(q) || !_ch_zero(value)) ||
+            throw(ArgumentError("CUDA implicit Yee kick exceeds native range"))
+        value
+    end
+    return (; dt = h, magnetic, electric, kicks)
+end
+
+function _ciy_courant(n, dx, dt, c)
+    Q = _CH._exact_rational
+    courant =
+        _ch_positive("implicit Yee Courant number", _CH._from_exact(Float64, Q(dt) * Q(c) / Q(dx)))
+    # The largest absolute Fourier symbol gives the smallest inverse.
+    peak = sinpi(fld(n, 2) / n)
+    _ch_positive("implicit Yee transverse inverse", inv(1 + abs2(courant * peak)))
+    return courant
+end
+
+_ciy_variable(cfg) = haskey(cfg, :variable_dt)
+function _ciy_factors(cfg, h)
+    if !_ciy_variable(cfg)
+        return (; cfg.dt, cfg.magnetic, cfg.electric, cfg.kicks, courant = nothing)
+    end
+    factors = _ciy_coefficients(h, cfg.dx, cfg.c, cfg.species)
+    return (; factors..., courant = _ciy_courant(cfg.n, cfg.dx, h, cfg.c))
+end
+
+function _ciy_clock(cfg, time, step, interval)
+    step isa Int && step >= 0 && time isa Float64 && interval isa _CIYInterval || return false
+    if !_ciy_variable(cfg)
+        return isequal(time, _CH._fixed_step_replayed_time(cfg.dt, step))
+    end
+    if iszero(step)
+        return isequal(time, 0.0) && isequal(interval, _CIYOrigin)
+    end
+    start, prior, h = interval
+    prior == step - 1 &&
+        _ch_supported(h) &&
+        h > 0 &&
+        _ch_supported(start) &&
+        _CH._step_clock_interval(time, step, h) &&
+        start < time &&
+        isequal(start + h, time) || return false
+    iszero(prior) && return isequal(start, 0.0)
+    # Every earlier accepted interval was at least floatmin. That minimum
+    # is exactly additive through 2^53 steps. Later additions must advance.
+    count = min(prior, Int(1) << precision(Float64))
+    return start >= nextfloat(count * floatmin(Float64), prior - count)
 end
 
 function _ciy_allocate(cfg, owners, ctx, dev, stream)
     (; n, L, dx, dt, c) = cfg
     multiplier = _cye_gauss_multiplier(n, dx)
     gain = _ch_positive("implicit Yee Gauss inverse gain", maximum(abs, multiplier))
-    Q = _CH._exact_rational
-    courant =
-        _ch_positive("implicit Yee Courant number", _CH._from_exact(Float64, Q(dt) * Q(c) / Q(dx)))
+    courant = _ciy_courant(n, dx, dt, c)
     inverse = map(0:(n-1)) do k
-        factor = inv(1 + abs2(courant * sinpi(min(k, n - k) / n)))
+        symbol = sinpi(min(k, n - k) / n)
+        _ciy_variable(cfg) && return symbol
+        factor = inv(1 + abs2(courant * symbol))
         _ch_positive("implicit Yee transverse inverse", factor)
     end
     g = _CUDAYeeEMGrid((n,), (L,), (dx,), _ch_device_vector(multiplier), gain)
@@ -111,6 +178,7 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream)
         0.0,
         0,
         nothing,
+        _CIYOrigin,
     )
 end
 
@@ -119,6 +187,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     lengths::Tuple,
     species;
     dt::Real,
+    variable_dt::Bool = false,
     c::Real = 1,
     background_charge::Real = 0,
     mean_electric_x::Real = 0,
@@ -145,13 +214,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     n * Q(dx) == Q(L) || throw(ArgumentError("CUDA implicit Yee requires exact periodic tiling"))
     h = _ch_positive("implicit Yee timestep", _ch_duration(dt))
     speed = _ch_positive("implicit Yee wave speed", _cye_signed(c, "wave speed"))
-    magnetic = _ch_positive("implicit Yee magnetic factor", _CH._from_exact(Float64, Q(h) / Q(dx)))
     c2 = _ch_positive("implicit Yee squared speed", _CH._from_exact(Float64, Q(speed)^2))
-    electric = _ch_positive(
-        "implicit Yee electric factor",
-        _CH._from_exact(Float64, Q(h) * Q(speed)^2 / Q(dx)),
-    )
-    _ch_positive("implicit Yee half electric factor", electric / 2)
     absolute = _ch_positive("implicit Yee absolute tolerance", Float64(atol))
     relative = _ch_positive("implicit Yee relative tolerance", Float64(rtol))
     absolute + relative < 1 && 1 <= max_iterations <= typemax(Int) || throw(
@@ -161,17 +224,7 @@ function _CH.cuda_implicit_yee_em_stepper(
     )
     owners = _ch_populations(species isa _CHParticle ? _CHParticle[species] : species)
     original = Tuple((ps.q, ps.m) for ps in owners)
-    kicks = map(original) do (q, m)
-        _ch_supported(q) && _ch_supported(m) && m > 0 || throw(
-            ArgumentError(
-                "CUDA implicit Yee requires normal positive mass and normal or zero charge",
-            ),
-        )
-        value = _CH._from_exact(Float64, Q(h) * Q(q) / Q(m))
-        _ch_supported(value) && (_ch_zero(q) || !_ch_zero(value)) ||
-            throw(ArgumentError("CUDA implicit Yee kick exceeds native range"))
-        value
-    end
+    (; electric, magnetic, kicks) = _ciy_coefficients(h, dx, speed, original)
     cfg = (;
         n,
         L,
@@ -194,6 +247,7 @@ function _CH.cuda_implicit_yee_em_stepper(
         deposition = :ordered_cell_and_population_row,
         fields = :implicit_yee_maxwell_midpoint,
     )
+    variable_dt && (cfg = (; cfg..., variable_dt = true))
     CUDA.functional() && CUDA.cuFFT.functional() ||
         throw(ArgumentError("CUDA implicit Yee requires a functional CUDA device and cuFFT"))
     ctx, dev = CUDA.context(owners[1].x[1]), CUDA.device(owners[1].x[1])
@@ -370,6 +424,7 @@ function _CH.init!(st::_ResidentCUDAImplicitYee, species::AbstractVector = st.sp
         st.fields, st.candidate = st.candidate, st.fields
         st.impulse, st.candidate_impulse = st.candidate_impulse, st.impulse
         st.time, st.step, st.last, st.initialized = 0.0, 0, nothing, true
+        st.interval = _CIYOrigin
         return st
     finally
         _ces_release(st)
@@ -397,7 +452,7 @@ function _ciy_ready(st, species)
     st.initialized &&
         st.step >= 0 &&
         (st.step == 0) == (st.last === nothing) &&
-        isequal(st.time, _CH._fixed_step_replayed_time(st.configuration.dt, st.step)) ||
+        _ciy_clock(st.configuration, st.time, st.step, st.interval) ||
         throw(ArgumentError("CUDA implicit Yee requires an initialized integer-time boundary"))
     _ces_particle_values(st, species)
     openings = _ciy_public(st.species)
@@ -405,8 +460,9 @@ function _ciy_ready(st, species)
     return openings
 end
 
-function _ciy_fields!(st)
-    (; n, electric, magnetic) = st.configuration
+function _ciy_fields!(st, factors)
+    n = st.configuration.n
+    (; electric, magnetic, courant) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
     # Every index in this block depends only on the mesh. Even a rejected
     # intermediate writes a full scratch row. Keep the first error across
@@ -435,6 +491,7 @@ function _ciy_fields!(st)
             st.fourier.accumulator,
             st.fourier.input,
             st.inverse,
+            courant,
         )
         _ch_inverse_store!(st, a, scale, _ch_enqueue!)
     end
@@ -457,8 +514,9 @@ function _ciy_fields!(st)
     return nothing
 end
 
-function _ciy_trial!(st, openings)
-    (; n, L, dx, dt, kicks) = st.configuration
+function _ciy_trial!(st, openings, factors)
+    (; n, L, dx) = st.configuration
+    (; dt, kicks) = factors
     I = st.candidate_impulse
     foreach(a -> fill!(a, 0.0), I)
     for (ps, w, (x0, v0)) in zip(st.species, st.motion, openings)
@@ -492,7 +550,7 @@ function _ciy_trial!(st, openings)
             w.offsets,
         )
     end
-    _ciy_fields!(st)
+    _ciy_fields!(st, factors)
     residual = 0.0
     for (s, (ps, w, (_, v0))) in enumerate(zip(st.species, st.motion, openings))
         isempty(ps.weight) && continue
@@ -521,8 +579,9 @@ function _ciy_trial!(st, openings)
     return residual
 end
 
-function _ciy_report(st, iteration, velocity)
-    (; n, dx, c2, electric, magnetic, atol, rtol) = st.configuration
+function _ciy_report(st, iteration, velocity, factors)
+    (; n, dx, c2, atol, rtol) = st.configuration
+    (; electric, magnetic) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
     _ch_launch!(
         st,
@@ -561,14 +620,15 @@ end
 
 # For every candidate velocity, solve the complete sourced Maxwell block
 # before gathering the actual midpoint fields. Only velocities iterate.
-function _ciy_solve!(st, openings)
+function _ciy_solve!(st, openings, h)
+    factors = _ciy_factors(st.configuration, h)
     for (w, (_, v0)) in zip(st.motion, openings)
         foreach(copyto!, w.orbit[2], v0)
     end
     (; atol, rtol, max_iterations) = st.configuration
     for iteration = 1:max_iterations
-        velocity = _ciy_trial!(st, openings)
-        velocity <= atol + rtol && return _ciy_report(st, iteration, velocity)
+        velocity = _ciy_trial!(st, openings, factors)
+        velocity <= atol + rtol && return _ciy_report(st, iteration, velocity, factors)
         iteration == max_iterations && break
         # Both velocity buffers are private until acceptance. Exchange their
         # roles only after all species have completed the current trial.
@@ -588,12 +648,12 @@ function _CH.step!(
 )
     _ces_acquire(st)
     try
-        h = _ch_duration(dt, st.configuration.dt)
+        h = _ch_duration(dt, _ciy_variable(st.configuration) ? nothing : st.configuration.dt)
         next = _ces_scope(st) do
             openings = _ciy_ready(st, species)
             _ch_zero(h) && return nothing
             time, step = _CH._validated_step_clock(st.time, st.step, h)
-            report = _ciy_solve!(st, openings)
+            report = _ciy_solve!(st, openings, h)
             binding = map(st.species, st.motion) do ps, w
                 (w.orbit[1], w.orbit[2]..., ps.weight, ps.id, ps.tag)
             end
@@ -609,6 +669,7 @@ function _CH.step!(
         st.binding, st.opening_particles = binding, openings
         st.opening_fields, st.fields, st.candidate = st.fields, st.candidate, st.opening_fields
         st.impulse, st.candidate_impulse = st.candidate_impulse, st.impulse
+        st.interval = (time = st.time, step = st.step, dt = h)
         st.time, st.step, st.last = time, step, report
         return st
     finally

@@ -90,8 +90,30 @@ The step does not require the explicit vacuum CFL. Every trial must
 travel strictly less than half a cell. Strong magnetic fields or a
 large plasma frequency can prevent Picard convergence. A failed
 admission or exhausted `max_iterations` (default 48) leaves the prior
-boundary intact. A zero step validates without advancing. Positive
-intervals must equal the configured timestep.
+boundary intact. A zero step validates without advancing. The default
+requires positive intervals to match the configured timestep.
+
+### Variable intervals
+
+Construct with `variable_dt=true` to prescribe a different duration on
+each call. For example, replace the constructor in the example above
+and advance with two distinct widths.
+
+```julia
+st = cuda_implicit_yee_em_stepper((n,), (L,), electrons;
+    c=3.0, dt=0.2, background_charge=1.0, variable_dt=true)
+init!(st)
+step!(st; dt=0.1)
+step!(st)                   # uses the configured 0.2
+```
+
+Each positive call derives the kick, both Maxwell coefficients and the
+Courant number from that interval before iterating. The device holds the
+Fourier sine table and evaluates the Helmholtz inverse while multiplying
+the modes. There is no per-step table upload. The force, current,
+stopping test, signed work and replay all use this same interval. The
+caller chooses each width. A failed solve leaves the preceding interval
+available for a retry.
 
 ## Work and restart
 
@@ -110,13 +132,22 @@ successful step. Do not mutate those leaves or retain them for later
 steps. Ordinary advances exchange scalar reductions and three-integer
 kernel status records with the host. `cuda_implicit_yee_em_host_snapshot`,
 `save_checkpoint` and `archive_run` explicitly download the state.
-Schema 1 records the configuration, phase, particles, fields, impulse,
+Fixed schema 1 records the configuration, phase, particles, fields, impulse,
 opening endpoint and last solve receipt. Saving and loading reconstruct
 the initial Gauss solve or solve the latest interval again on the device.
 Restore accepts different destination counts under the same configuration
 and publishes only after the closing bits and receipt match. This requires
 reproducible device arithmetic, cuFFT and reductions. The witness covers
 one interval, with no claim about earlier steps.
+
+Variable schema 2 also records the opening time, prior count and accepted
+duration in `interval`. They are zero at initialization. A positive step
+must advance the represented opening time to the stored closing time by
+one addition. The count must advance by one and the opening time must be
+reachable from zero with normal positive intervals. A plausible sum
+alone cannot validate the duration. Restore replays the fields, particles,
+impulse and report using that width. A schema-1 solver still reads old
+schema-1 files. Each policy rejects files from the other.
 
 ## Scope and reference checks
 
@@ -139,7 +170,7 @@ as the phase per step is `2atan(ω dt/2)`. Compare the spatially varying
 particle and field endpoints with an independently solved CPU trajectory
 within `1e-9` for unit-scale data and residual targets of order `1e-11`
 or smaller. Check bitwise same-device latest-interval replay in raw and
-archive schema 1, rollback after rejected trials and changed-count restore.
+archive schemas 1 and 2, rollback after rejected trials and changed-count restore.
 The stepping path must use linear resident storage in particles and cells
 and transfer only reductions and bounded status records to the host.
 
@@ -311,3 +342,59 @@ both fields, work and iteration history. The 30 checks passed. Maximum
 Gauss and continuity defects on continuation were below 4.86 × 10⁻¹⁷
 and 4.52 × 10⁻¹⁷, respectively. This comparison covers two CUDA
 runtimes on one card. A different GPU or decomposition remains untested.
+
+## Variable interval verification
+
+The [CUDA.jl 6.4.1](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivy1-641.txt)
+and [6.6.0](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivy1-6.txt) tests each passed
+555 assertions on the workstation. The charged oscillator used m pairs
+of intervals 1/(4m) and 3/(4m) with m = 2, 4, 8, 16. The phase at unit
+time is the sum of the midpoint angles `2 atan(h/2)`. Orders against
+the continuous oscillator were 1.986, 1.996 and 1.999. A separate
+two-species seam crossing agreed with the CPU triangular-cloud model
+on all five intervals, including h = 1/12. Exhausting the velocity
+iteration budget after a smaller accepted step preserved the complete
+snapshot and the following small step succeeded.
+
+The [writer](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivyvar1-write.txt)
+on CUDA.jl 6.4.1 saved the initialized state, the first step at 1/4 and
+the next step at 1/12. A separate [reader](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivyvar1-read.txt)
+on CUDA.jl 6.6.0 restored each file and continued, ending at 11/24 after
+the final step of 1/8. All 30 raw and archive checks passed, including
+exact endpoint and receipt equality apart from runtime provenance.
+The [earlier fixed files](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivyfix1-read.txt)
+passed all 30 checks as well. Repeat with
+`HPIC_CUDA_IMPLICIT_VARIABLE=1` and `benchmark/cuda_implicit_restart.jl`
+in write and read mode, with a new directory.
+
+### Measured cost of changing intervals
+
+The [driver](../benchmark/cuda_implicit_wave.jl) uses 16 markers per cell
+and the negative-sign transverse plasma wave. Both fields and particle
+velocities must agree with the independently accumulated phase within
+10⁻¹⁰. It also checks the complete restored endpoints. The
+[fixed-only parent at `c1767ce2`](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivcost1-iv-before641.txt)
+passed 100 checks with `--fixed-cost`. The
+[three policies](../benchmark/measurements/cuda_implicit_intervals_2026_12_27/ivcost1-cuda641.txt)
+passed 300 with `--interval-cost`. Both used one Julia thread and
+CUDA.jl 6.4.1. After a warmup, the candidate reversed policy order on
+alternate repeats. Times in ms are the medians of four run medians,
+each from 15 synchronized steps and three calls per other operation.
+
+| Cells | Policy | Setup | Step | Diagnostics | Raw save / load | Archive / resume | Host bytes per step |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | Parent | 3.039 | 10.798 | 2.103 | 28.599 / 12.928 | 76.874 / 13.408 | 319,128 |
+| 256 | Fixed | 2.993 | 10.851 | 1.873 | 27.910 / 13.176 | 80.422 / 14.430 | 319,528 |
+| 256 | Variable, h = 1/8 | 3.262 | 11.178 | 1.988 | 27.908 / 12.541 | 80.681 / 14.054 | 324,584 |
+| 256 | Alternating 1/16, 3/16 | 2.900 | 10.312 | 2.157 | 29.369 / 14.229 | 79.238 / 14.504 | 324,584 |
+| 4,096 | Parent | 4.841 | 14.449 | 2.472 | 36.721 / 19.790 | 103.037 / 32.543 | 440,120 |
+| 4,096 | Fixed | 4.628 | 13.989 | 2.296 | 35.850 / 18.843 | 108.246 / 32.316 | 440,520 |
+| 4,096 | Variable, h = 1/8 | 5.104 | 13.757 | 2.480 | 35.965 / 19.428 | 107.041 / 33.301 | 445,576 |
+| 4,096 | Alternating 1/16, 3/16 | 4.717 | 13.879 | 2.637 | 37.935 / 21.025 | 109.298 / 34.859 | 445,576 |
+
+The fixed solver allocated 400 more host bytes per step than its parent.
+Changing the width added a further 5,056 bytes. Process peaks, including
+compilation, were 1.820 and 1.848 GB. CUPTI saw identical transfers for
+fixed and variable modes at h = 1/8. At h = 1/16 in the alternating run
+the shorter solve downloaded 1,024 bytes and uploaded eight. The two
+schedules advance through different intermediate states.

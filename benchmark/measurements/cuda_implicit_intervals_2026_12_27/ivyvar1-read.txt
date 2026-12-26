@@ -1,0 +1,13 @@
+(source = "<checkout>", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.2959746043559335e-17, continuity = 1.0408340855860843e-17)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.2959746043559335e-17, continuity = 1.0408340855860843e-17)
+Test Summary:                           | Pass  Total   Time
+Cross-process implicit Yee continuation |   10     10  19.4s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.642919299551295e-17, continuity = 2.0816681711721685e-17)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.642919299551295e-17, continuity = 2.0816681711721685e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.4s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.469446951953614e-17, continuity = 3.122502256758253e-17)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.469446951953614e-17, continuity = 3.122502256758253e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s

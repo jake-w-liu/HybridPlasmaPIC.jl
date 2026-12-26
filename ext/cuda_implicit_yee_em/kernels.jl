@@ -241,11 +241,16 @@ function _ciy_rhs!(status, out, E, B, I, half_electric, n)
     return nothing
 end
 
-function _ciy_filter!(status, out, modes, inverse, n)
+function _ciy_filter!(status, out, modes, inverse, courant, n)
     i = _ch_index()
     if i <= n
         @inbounds begin
             a, b = modes[i], inverse[i]
+            # In variable mode the permanent table holds the grid symbol.
+            # Rebuild the multiplier in place without uploading a new array.
+            if courant !== nothing
+                b = inv(1.0 + abs2(courant * b))
+            end
             re, rok = _cye_product(real(a), b)
             im, iok = _cye_product(imag(a), b)
             rok && iok || _ch_flag!(status, 8, i, 4)

@@ -11,7 +11,7 @@ const AMPLITUDE = 0.125
 
 # Electrons at nodes. The transverse electric and velocity vectors rotate in
 # space. The face-to-node magnetic gather is parallel to v, so v cross B = 0.
-function wave(n, h, sign; repeats = 1, ppc = 1)
+function wave(n, h, sign; repeats = 1, ppc = 1, options...)
     L = 8.0 * repeats
     dx = L / n
     wavelength = n ÷ repeats
@@ -40,18 +40,20 @@ function wave(n, h, sign; repeats = 1, ppc = 1)
         background_charge = 1,
         atol = 1e-14,
         rtol = 1e-13,
+        options...,
     )
     return init!(st)
 end
 
 # Unit plasma frequency. Node PCS has Fourier multiplier (2 + cos(k dx))/3.
 # The continuum reference uses the same sample locations at nodes and faces.
-function target(n, t, sign; h = 0.0, continuum = false)
+function target(n, t, sign; h = 0.0, continuum = false, schedule = nothing)
     dx = 8 / n
     k = continuum ? pi / 4 : 2sinpi(1 / n) / dx
     S = continuum ? 1.0 : (2 + cospi(2 / n)) / 3
     omega = hypot(LIGHT * k, S)
     phase = t * (iszero(h) ? omega : 2atan(omega * h / 2) / h)
+    schedule === nothing || (phase = sum(dt -> 2atan(omega * dt / 2), schedule))
     j = collect(0:(n-1))
     nodes = cispi.(2 .* j ./ n)
     faces = cispi.((2 .* j .+ 1) ./ n)
@@ -156,11 +158,109 @@ function profile_wave(n, ppc)
     println((; a.step, a.time, a.latest.iterations, a.latest.gauss, a.latest.continuity))
 end
 
+# Keep this driver usable against the fixed-only parent. Each record
+# includes a first full call to each service followed by warmed calls.
+function interval_cost(n, policy, pair, directory)
+    ppc = 16
+    options = policy === :fixed ? (;) : (; variable_dt = true)
+    schedule = ntuple(i -> policy === :alternating ? (isodd(i) ? 1 / 16 : 3 / 16) : 1 / 8, 18)
+    setup() = wave(n, 1 / 8, -1; ppc, repeats = n ÷ 16, options...)
+    function sample(f, operation, trial)
+        m = CUDA.@timed f()
+        println((;
+            pair,
+            n,
+            policy,
+            operation,
+            trial,
+            m.time,
+            m.cpu_bytes,
+            m.gpu_bytes,
+            peak = Sys.maxrss(),
+        ))
+        return m.value
+    end
+    st = setup()
+    for index = 1:3
+        st = sample(setup, :setup, index)
+    end
+    run!(i) = step!(st; dt = schedule[i])
+    for index = 1:3
+        run!(index)
+    end
+    GC.gc(true)
+    CUDA.synchronize()
+    for i = 4:18
+        sample(() -> run!(i), :step, i - 3)
+    end
+    a = cuda_implicit_yee_em_host_snapshot(st)
+    @test a.step == length(schedule)
+    @test a.time == sum(schedule)
+    ref = target(16, a.time, -1; schedule)
+    repeat_error(x, y, p) = maximum(abs, x - repeat(y; inner = p, outer = n ÷ 16))
+    for d = 1:2
+        @test repeat_error(a.fields.E[d+1], ref.E[d], 1) < 1e-10
+        @test repeat_error(a.fields.B[d+1], ref.B[d], 1) < 1e-10
+        @test repeat_error(only(a.species).v[d+1], ref.v[d], ppc) < 1e-10
+    end
+    target_st = setup()
+    raw, archive = joinpath(directory, "raw"), joinpath(directory, "archive")
+    for (operation, f) in (
+        (:diagnostics, () -> cuda_implicit_yee_em_host_diagnostics(st)),
+        (:save, () -> save_checkpoint(raw, st)),
+        (:load, () -> load_checkpoint!(target_st, raw)),
+        (:archive, () -> archive_run(archive, st; rng_seed = 47)),
+        (:resume, () -> load_archive!(target_st, archive)),
+    )
+        for trial = 0:3
+            sample(f, operation, trial)
+        end
+        if operation in (:resume, :load)
+            @test isequal(a, cuda_implicit_yee_em_host_snapshot(target_st))
+        end
+    end
+    println((;
+        n,
+        policy,
+        pair,
+        a.step,
+        a.time,
+        a.latest.gauss,
+        a.latest.continuity,
+        a.latest.iterations,
+    ))
+    if pair == 1
+        trace = (CUDA.@profile external = false step!(st; dt = first(schedule))).device
+        counts = Dict{Tuple{String,Int},Int}()
+        for i in eachindex(trace.name)
+            name = strip(trace.name[i])
+            startswith(name, "[copy ") || continue
+            key = (name, Int(trace.size[i]))
+            counts[key] = get(counts, key, 0) + 1
+        end
+        isempty(counts) && error("CUPTI recorded no transfers")
+        for ((direction, bytes), calls) in sort!(collect(counts); by = first)
+            println((; n, policy, direction, bytes, calls))
+        end
+    end
+    flush(stdout)
+    return nothing
+end
+
 println((; julia = VERSION, cuda = Base.pkgversion(CUDA), gpu = CUDA.name(CUDA.device())))
 if ARGS == ["--cost"]
     @testset "Charged transverse wave cost" begin
         for n in (256, 4096)
             profile_wave(n, 16)
+        end
+    end
+elseif ARGS in (["--fixed-cost"], ["--interval-cost"])
+    @testset "Charged transverse wave and service costs" begin
+        policies = ARGS == ["--fixed-cost"] ? (:fixed,) : (:fixed, :variable, :alternating)
+        for pair = 0:4
+            for policy in (isodd(pair) ? reverse(policies) : policies), n in (256, 4096)
+                mktempdir(dir -> interval_cost(n, policy, pair, dir))
+            end
         end
     end
 elseif isempty(ARGS)
@@ -171,5 +271,5 @@ elseif isempty(ARGS)
         check_orders(:space_and_time, combined)
     end
 else
-    error("pass --cost or no arguments")
+    error("pass --cost, --fixed-cost, --interval-cost or no arguments")
 end

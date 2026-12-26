@@ -1,0 +1,19 @@
+Test Summary:                                                   | Pass  Total   Time
+Implicit Yee, both vacuum polarizations beyond the explicit CFL |   28     28  17.9s
+Test Summary:                                               | Pass  Total  Time
+Self-consistent plasma oscillator, midpoint phase and order |   17     17  5.5s
+Test Summary:                                                                         | Pass  Total   Time
+CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=false |   97     97  13.9s
+Test Summary:                                                                        | Pass  Total  Time
+CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=true |  164    164  1.7s
+Test Summary:                                                             | Pass  Total  Time
+Changed-count reconstruction and rejected replay preserve the destination |   49     49  5.0s
+Test Summary:                                                     | Pass  Total  Time
+Admission, implicit iteration exhaustion and a late orbit failure |   18     18  0.5s
+Test Summary:                                                    | Pass  Total  Time
+A rejected transverse RHS stays rejected through both transforms |    4      4  0.2s
+(errors = (0.0006075010308285028, 0.00015338396482586503, 3.844166103350588e-5, 9.616416434668484e-6), orders = [1.985739189248513, 1.9964050872133063, 1.9990993973739026])
+Test Summary:                                 | Pass  Total  Time
+Alternating intervals use each midpoint phase |   33     33  2.2s
+Test Summary:                                   | Pass  Total  Time
+Opening clock and detached variable-step replay |  145    145  2.5s

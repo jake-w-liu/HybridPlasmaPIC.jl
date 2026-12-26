@@ -111,7 +111,11 @@ function check_work(st, saved)
     @test abs(work.field_defect) < 1e-13
 end
 
-@testset "CPU triangular clouds, signed seam crossings and actual endpoint rows" begin
+@testset "CPU triangular clouds, signed seam crossings and actual endpoint rows, variable=$variable" for variable in
+                                                                                                         (
+    false,
+    true,
+)
     host = signed_case()
     grid = YeeGrid((N,), (L,); boundaries = (:periodic,))
     cpu = ImplicitYeeEMPICStepper(
@@ -124,14 +128,20 @@ end
     foreach(copyto!, cpu.fields.E, E0)
     foreach(copyto!, cpu.fields.B, B0)
     init!(cpu, host)
-    st = init!(coupled())
+    st = init!(coupled(; variable_dt = variable))
     @test st.fields.E[1] isa CUDA.CuArray
     @test st.species[1].v[1] isa CUDA.CuArray
-    for k = 1:3
-        step!(cpu, host, H)
-        step!(st)
+    schedule = variable ? (H, H / 3, 3H / 4, H / 2, H) : (H, H, H)
+    time = 0.0
+    for (k, h) in enumerate(schedule)
+        step!(cpu, host, h)
+        variable ? step!(st; dt = h) : step!(st)
         a = snapshot(st)
-        @test (a.time, a.step) == (k * H, k)
+        if variable
+            @test a.interval == (time = time, step = k - 1, dt = h)
+        end
+        time += h
+        @test (a.time, a.step) == (time, k)
         if k == 1
             @test a.species[1].x[1][1] < 0.25
             @test a.species[2].x[1][1] > L - 0.25
@@ -145,7 +155,7 @@ end
         for d = 1:3
             @test a.fields.E[d] ≈ cpu.fields.E[d] atol = 1e-9
             @test a.fields.B[d] ≈ cpu.fields.B[d] atol = 1e-9
-            @test a.impulse[d] ≈ H .* cpu.J[d] atol = 1e-9
+            @test a.impulse[d] ≈ h .* cpu.J[d] atol = 1e-9
             @test maximum(abs, a.impulse[d]) > 1e-5
         end
         @test (L / N) .* a.fields.rho ≈ Float64.(cpu.charge_np1) atol = 1e-9
@@ -272,4 +282,92 @@ end
         @test_throws ["implicit Yee field solve", "category 5", "component 5"] step!(st)
         @test isequal(snapshot(st), before)
     end
+end
+
+@testset "Alternating intervals use each midpoint phase" begin
+    errors = map((2, 4, 8, 16)) do m
+        st = oscillator(1 / 8; variable_dt = true)
+        initial = snapshot(st)
+        phase = 0.0
+        for _ = 1:m, h in (1 / (4m), 3 / (4m))
+            step!(st; dt = h)
+            phase += 2atan(h / 2)
+        end
+        a = snapshot(st)
+        @test a.time == 1.0 && a.step == 2m
+        for d = 1:3
+            speed = initial.species[1].v[d]
+            @test a.species[1].v[d] ≈ cos(phase) .* speed atol = 1e-10
+            @test a.fields.E[d] ≈ sin(phase) .* speed atol = 1e-10
+        end
+        @test a.species[1].x[1] ≈ initial.species[1].x[1] + sin(phase) .* initial.species[1].v[1] atol = 1e-10
+        abs(a.fields.E[1][1] - 0.125sin(1.0))
+    end
+    orders = log2.(collect(errors[1:end-1]) ./ collect(errors[2:end]))
+    @test all(1.94 .< orders .< 2.04)
+    get(ENV, "HPIC_CUDA_IMPLICIT_REPORT", "") == "1" && println((; errors, orders))
+end
+
+@testset "Opening clock and detached variable-step replay" begin
+    st = init!(coupled(; variable_dt = true))
+    mktempdir() do dir
+        raw, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+        for h in (0.0, H / 2, H / 4, H / 3)
+            step!(st; dt = h)
+            a = snapshot(st)
+            @test a.schema == 2 && a.interval.dt == h
+            @test cuda_implicit_yee_em_host_diagnostics(st).interval === a.interval
+            save_checkpoint(raw, st)
+            archive_run(archive, st; rng_seed = 23)
+            for (load!, path) in ((load_checkpoint!, raw), (load_archive!, archive))
+                target = coupled(
+                    [ParticleSet{1,Float64}(0; q = p.q, m = p.m) for p in signed_case()];
+                    variable_dt = true,
+                )
+                @test load!(target, path) === target
+                @test isequal(snapshot(target), a)
+                control = coupled(; variable_dt = true)
+                load_checkpoint!(control, raw)
+                step!(control)
+                step!(target; dt = H)
+                @test isequal(snapshot(target), snapshot(control))
+                @test_throws ArgumentError load!(coupled(), path)
+            end
+            for bad in (
+                (; a..., schema = 1),
+                (; a..., step = a.step + 1),
+                (; a..., time = nextfloat(a.time)),
+                (; a..., interval = (; a.interval..., dt = NaN)),
+                (; a..., interval = (; a.interval..., time = 0.25)),
+                (; a..., interval = (; a.interval..., step = typemax(Int))),
+            )
+                serialize(raw, bad)
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(snapshot(st), a)
+            end
+            if a.step > 1
+                # The forged interval adds up but the saved trajectory was
+                # integrated with a different duration.
+                bogus = (time = a.time - h / 2, step = a.step - 1, dt = h / 2)
+                @test bogus.time + bogus.dt == a.time
+                serialize(raw, (; a..., interval = bogus))
+                @test_throws ArgumentError load_checkpoint!(st, raw)
+                @test isequal(snapshot(st), a)
+            end
+            @test step!(st; dt = 0) === st
+            @test isequal(snapshot(st), a)
+            for width in (Inf, NaN, -H, 1e300, nextfloat(0.0))
+                @test_throws ArgumentError step!(st; dt = width)
+                @test isequal(snapshot(st), a)
+            end
+        end
+    end
+    # A converged small interval followed by budget exhaustion.
+    constrained = oscillator(1 / 32; variable_dt = true, max_iterations = 5)
+    step!(constrained; dt = 1 / 256)
+    before = snapshot(constrained)
+    @test_throws "midpoint iteration budget" step!(constrained; dt = 0.75)
+    @test isequal(snapshot(constrained), before)
+    step!(constrained; dt = 1 / 256)
+    @test snapshot(constrained).step == 2
 end
