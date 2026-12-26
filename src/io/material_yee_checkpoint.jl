@@ -15,7 +15,10 @@ function _my_inventory(cfg, frame)
     issued == frame.issued && length(frame.species) == length(cfg.initial) ||
         throw(ArgumentError("material Yee schedule cursor or population count differs"))
     initial_charge = retired = zero(_CompositeQ)
-    must_keep = frame.step == 0 || all(pair -> all(isnothing, pair), cfg.collectors)
+    must_keep =
+        iszero(frame.step) ||
+        iszero(cfg.max_contacts) ||
+        all(pair -> all(isnothing, pair), cfg.collectors)
     for (s, (ps, initial)) in enumerate(zip(frame.species, cfg.initial))
         isequal((ps.q, ps.m), (initial.q, initial.m)) ||
             throw(ArgumentError("material Yee species factors differ"))
@@ -59,10 +62,16 @@ function _my_check_collection!(surface, cfg, f, retired)
     Q = _exact_rational
     copyto!(surface, f.surface)
     faces = [f.totals[d][k].charge for d in eachindex(cfg.dx), k = 1:2]
+    energy = [f.totals[d][k].energy for d in eachindex(cfg.dx), k = 1:2]
+    momentum = [f.totals[d][k].momentum for d in eachindex(cfg.dx), k = 1:2]
     for i = 1:f.issued
         b = cfg.births[i]
-        charge = Q(cfg.initial[b.population].q) * Q(b.weight)
-        faces[b.axis, _aep_face_index(b.side)] += charge
+        ps, k = cfg.initial[b.population], _aep_face_index(b.side)
+        charge = Q(ps.q) * Q(b.weight)
+        p, e = _my_kinetics(cfg, ps, Q(b.weight), map(Q, b.velocity))
+        faces[b.axis, k] += charge
+        energy[b.axis, k] += e
+        momentum[b.axis, k] = map(+, momentum[b.axis, k], p)
         _my_deposit!(surface, cfg, map(Q, b.position), charge)
     end
     for d in eachindex(cfg.dx), k = 1:2
@@ -71,17 +80,49 @@ function _my_check_collection!(surface, cfg, f, retired)
             throw(ArgumentError("material Yee recorded collection on a returning face"))
     end
     total = zero(_CompositeQ)
+    visible = fill(zero(_CompositeQ), size(faces))
     for I in CartesianIndices(surface)
-        iszero(surface[I]) && continue
-        allowed = any(eachindex(cfg.dx)) do d
-            lower, upper = cfg.collectors[d]
-            (I[d] == 1 && lower !== nothing) || (I[d] == size(surface, d) && upper !== nothing)
+        q = surface[I]
+        iszero(q) && continue
+        allowed = false
+        for d in eachindex(cfg.dx)
+            k = I[d] == 1 ? 1 : I[d] == size(surface, d) ? 2 : 0
+            (iszero(k) || isnothing(cfg.collectors[d][k])) && continue
+            allowed = true
+            # A tied capture deposits on the intersection, so every incident
+            # collector may count the entire node toward its own upper bound.
+            signbit(q) == signbit(faces[d, k]) && (visible[d, k] += abs(q))
         end
         allowed || throw(ArgumentError("material Yee collected charge outside the collectors"))
-        total += abs(surface[I])
+        total += abs(q)
     end
     max(total, sum(abs, faces)) <= retired ||
         throw(ArgumentError("material Yee collection exceeds the charge of retired markers"))
+    # Each cancellation at a node hides the same amount of both signs.
+    hidden = (retired - total) / 2
+    all(i -> abs(faces[i]) <= visible[i] + hidden, eachindex(faces)) ||
+        throw(ArgumentError("material Yee collector charge differs from its nodal support"))
+
+    # A simultaneous return shares its entire energy exchange among faces.
+    # Only test elastic returns when no other incident law can exchange heat.
+    elastic(face) =
+        face === :specular || (face isa _AdaptiveYeeRestitutionFace && isone(face.coefficient))
+    lossless = all(d -> all(elastic, cfg.wall_laws[d]), eachindex(cfg.dx))
+    for d in eachindex(cfg.dx), k = 1:2
+        # Every triggered normal has a nonzero incoming velocity. A marker
+        # with positive weight therefore contributes a strictly outward impulse.
+        normal = momentum[d, k][d]
+        (k == 1 ? normal <= 0 : normal >= 0) ||
+            throw(ArgumentError("material Yee normal wall impulse points inward"))
+        if iszero(cfg.max_contacts) || iszero(normal)
+            all(iszero, momentum[d, k]) && iszero(energy[d, k]) && iszero(faces[d, k]) ||
+                throw(ArgumentError("material Yee recorded a transfer without a normal contact"))
+        end
+        lossless || continue
+        captured = !isnothing(cfg.collectors[d][k])
+        (captured ? energy[d, k] >= 0 : iszero(energy[d, k])) ||
+            throw(ArgumentError("material Yee energy differs from elastic returns and capture"))
+    end
     return nothing
 end
 

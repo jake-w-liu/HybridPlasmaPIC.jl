@@ -298,13 +298,22 @@ end
 
         # Remove a neutral marker from both ends of the last step. Neither
         # the field, the charge nor the kinetic energy change can detect it.
-        save_checkpoint(raw, model)
-        saved = deserialize(raw)
-        for frame in (saved.frame, saved.receipt.opening)
-            frame.species[1] = deepcopy(empty)
+        wall_laws = ((:capture, :capture), (:specular, :specular))
+        limited = MaterialYeePIC(g, empty; dt = DT, births, wall_laws, max_contacts = 0)
+        for current in (model, step!(step!(limited)))
+            save_checkpoint(raw, current)
+            saved = deserialize(raw)
+            for frame in (saved.frame, saved.receipt.opening)
+                frame.species[1] = deepcopy(empty)
+            end
+            serialize(raw, saved)
+            check_rejected(() -> load_checkpoint!(current, raw), "lost a marker", current)
         end
-        serialize(raw, saved)
-        check_rejected(() -> load_checkpoint!(model, raw), "lost a marker", model)
+        damaged = H._my_payload(limited)
+        for path in ((:frame,), (:receipt, :opening))
+            damaged = put(lower, path..., :totals, 1, 1, :momentum, 1)(damaged)
+        end
+        check_rejected(() -> H._my_restore!(limited, damaged), "without a normal contact", limited)
     end
     empty.x = (empty.x[1], empty.x[1])
     @test_throws "must not alias" fresh()
@@ -330,13 +339,16 @@ end
         end
         return state
     end
-    function faces(state, side)
+    function faces(state, side, amount = 1)
         for path in ((:frame,), (:receipt, :opening))
-            state = put(raise, path..., :totals, 1, 2, :charge)(state)
-            state = put(lower, path..., :totals, 2, side, :charge)(state)
+            state = put(x -> x + amount, path..., :totals, 1, 2, :charge)(state)
+            state = put(x -> x - amount, path..., :totals, 2, side, :charge)(state)
         end
         return state
     end
+    # Move half the capture to a different collector without exceeding the
+    # total retired charge. None of the deposit touches that collector.
+    misplace(s, k) = faces(s, k, -1 // 4)
     excess = "collection exceeds the charge of retired markers"
     in_directory() do directory
         raw = joinpath(directory, "walls")
@@ -345,10 +357,44 @@ end
             (nodes, 5, excess),
             (faces, 1, "collection on a returning face"),
             (faces, 2, excess),
+            (misplace, 2, "collector charge differs from its nodal support"),
         )
             save_checkpoint(raw, model)
             serialize(raw, change(deserialize(raw), index))
             check_rejected(() -> load_checkpoint!(model, raw), message, model)
+        end
+    end
+
+    # At a corner the positive capture splits in two. The negative one
+    # hits only the x wall. Their nodal deposits cancel completely.
+    ions = particles(Float64, 2, [((3, 3), (1, 1, 0))]; q = 1)
+    electrons = particles(Float64, 2, [((3, 3), (1, 0, 0))]; q = -1)
+    tied = MaterialYeePIC(box(FLAT), [ions, electrons]; dt = DT, wall_laws)
+    step!(step!(tied))
+    @test all(iszero, material_yee_snapshot(tied).surface)
+    @test map(pair -> pair[2].charge, material_yee_diagnostics(tied).material) ==
+          (-1 // 4, 1 // 4)
+    @test H._my_restore!(tied, H._my_payload(tied)) === tied
+end
+
+@testset "Earlier specular returns exchange normal momentum but no heat" begin
+    ps = particles(Float64, 2, [((0, 1), (-1 / 2, 0, 0))]; q = 0)
+    births = (born(1, 11, -1, (0.0, 1.5), (0.25, 0.0, 0.0)),)
+    for relativistic in (false, true)
+        model = MaterialYeePIC(box(FLAT), ps; dt = DT, births, relativistic)
+        step!(step!(model))
+        saved = H._my_payload(model)
+        @test saved.frame.totals[1][1].energy < 0
+        @test H._my_restore!(model, saved) === model
+        for (change, field, message) in (
+            (raise, (:energy,), "energy differs from elastic returns"),
+            (-, (:momentum, 1), "normal wall impulse points inward"),
+        )
+            damaged = saved
+            for path in ((:frame,), (:receipt, :opening))
+                damaged = put(change, path..., :totals, 1, 1, field...)(damaged)
+            end
+            check_rejected(() -> H._my_restore!(model, damaged), message, model)
         end
     end
 end
