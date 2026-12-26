@@ -563,6 +563,14 @@ tags; evolving schemas also bind the original gamma type and exact value.
 Unknown keys or mismatched policy are rejected. The family has no RNG; the
 archive seed is provenance only.
 
+The [checkpoint reader](CHECKPOINT_MIGRATIONS.md#serial-files-from-earlier-writers)
+also accepts the previous fixed GMRES target for identity and Boris-chain
+solves. All other configuration entries must match. The next solve uses
+the adaptive target. Earlier files with positive resistivity and multiple
+ion species are excluded from this migration because the old tag covers
+two different ion friction laws. The Hall preconditioners require their
+current policy tags.
+
 After a step, restore recomputes the scalar electron energy from the saved
 pressure and checks the reported energy defect against the pressure work,
 Joule heat and external heat. For each evolving closure, the magnitude of

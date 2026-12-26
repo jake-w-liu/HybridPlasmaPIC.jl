@@ -1,7 +1,8 @@
 # Continuing from earlier checkpoints
 
 The [original compatibility review](DEEP_DEBUG_TRACKER.md#checkpoint-migration-follow-up)
-identified six readers. Match the destination model, units, precision,
+identified six readers. The change to adaptive GMRES targets also affects
+the implicit hybrid reader. Match the destination model, units, precision,
 mesh, particle shapes, species order and physical policies to the saved run.
 Use `load_checkpoint!` for a raw file or `load_archive!` for a checksummed
 run archive. Rank-owned slabs use `load_mpi_checkpoint!` on a directory.
@@ -10,7 +11,8 @@ The schema numbers below belong to the model state inside the file.
 | Reader | Earlier state | What changes on restore |
 |---|---|---|
 | [EMPIC collections](EMPIC_SPECIES_IMPLEMENTATION.md) | Schema 1, generic or planar | A dividing schedule of the same kind writes schema 2. Each mobile species gets stride one and its saved fast interval after a step. Fixed species get zero stride and zero history. Persistent and error-controlled schedules require their own records. |
-| [Periodic implicit Yee](IMPLICIT_YEE_EM.md) | Schema 1, 1D nonrelativistic short paths, identity GMRES | A completed step can continue in schema 2. The old and current identity solver tags are accepted for this short-path configuration. The next solve uses the current linear tolerance policy. |
+| [Periodic implicit Yee](IMPLICIT_YEE_EM.md) | Schema 1, 1D nonrelativistic short paths, or matching periodic records with the earlier linear target | Schema 1 continues in schema 2. Other schema numbers stay the same. Identity and vacuum Maxwell GMRES require their corresponding current preconditioner. |
+| [Implicit hybrid](IMPLICIT_HYBRID.md) | Earlier linear target with identity or Boris-chain GMRES | Only the target changes. The preconditioner, subcycles and heat policy must match. The old solver tag is ambiguous for resistive multi-ion runs, which the reader refuses. |
 | [Adaptive open Yee](ADAPTIVE_YEE_EMPIC.md) | Schemas 9 and 10 | Plain open and scalar full-face thermal inflow continue in 11 and 12. The old emission history must have no terminal capture on the first flight. |
 | [CUDA hybrid](CUDA_HYBRID.md) | Fixed isothermal CIC and TSC, schemas 1 and 2 | The matching ideal solver writes 3 or 4. The saved clock must replay the fixed intervals. The next kick uses the saved and requested half intervals. |
 | [Metal hybrid](METAL_HYBRID.md) | Ideal isothermal CIC and TSC, schemas 1 and 2 | Both resistivities must be zero. Fixed destinations write 3 or 4. Variable destinations write 5 or 6 and recover the previous opening time from the fixed clock. |
@@ -25,28 +27,30 @@ It checks the next step against a separate calculation and compares both
 continuations. The two EMPIC variants use an exact dyadic transverse
 leapfrog recurrence. Implicit Yee uses the coupled midpoint solution for
 two mobile species. The open-boundary cases check births, IDs, the first
-flight and total charge including the walls.
+flight and total charge including the walls. Two equal and opposite ion
+beams in a uniform magnetic field give an independent rotation angle
+for each hybrid substep.
 
-| Writer commit | Case |
-|---|---|
-| [`71c07163`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/71c071637c963ff17811a0ebecd8e2d68903715d) | Generic and planar EMPIC with mobile electrons and stationary ions |
-| [`18989472`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/18989472281905db75c89cff037a417301407d8a/src/integrators/implicit_yee_em.jl#L120-L147) | Implicit Yee with the original short path and solver tag |
-| [`ecf85641`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/ecf85641a14505dfd5d62bac220a77533fa1d239) | Prescribed births with and without a thermal source |
+The [four-writer run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51902238293/job/160468156509)
+at `2f4e61bd` passed all 265 checks and retained the
+[18 raw and archive files](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51902238293/artifacts/17893864525).
+The processes shared Julia 1.13.5, FFTW 1.10.0 and SpectralOperators 0.1.10.
+The first three writers used Krylov 0.10.14. The fourth used the package's GMRES.
+
+| Writer commit | Case | Checks passed |
+|---|---|---:|
+| [`71c07163`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/71c071637c963ff17811a0ebecd8e2d68903715d) | Generic and planar EMPIC with mobile electrons and stationary ions | 56 |
+| [`18989472`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/blob/18989472281905db75c89cff037a417301407d8a/src/integrators/implicit_yee_em.jl#L120-L147) | Implicit Yee with the original short path and solver tag | 25 |
+| [`ecf85641`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/ecf85641a14505dfd5d62bac220a77533fa1d239) | Prescribed births with and without a thermal source | 62 |
+| [`3e855186`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/3e8551862378827d545094281a8f4eaeaaa50d0d) | Periodic Yee with identity and vacuum Maxwell GMRES, hybrid with identity and Boris-chain GMRES | 122 |
 
 The original adaptive checkout [failed during compilation](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51898319845/job/160455603154)
 at its unrelated gyrokinetic inventory declaration.
 [Writer preparation](../benchmark/checkpoint_writer.jl) substitutes the
 declaration from [`85d5694f`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/85d5694fe1e5e054c9701d20e0edebbfc2bff3d7)
 in a temporary source copy and prints the file digests. The adaptive
-solver and its checkpoint writer are unchanged. The processes share the
-reader's Julia and dependency versions, with Krylov added for the older
-sources. This checks migration on the same runtime and platform.
-
-The [two-writer run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899210783/job/160458467196)
-at `ff47d5f0` passed 56 EMPIC and 25 implicit Yee checks with Julia 1.13.5,
-FFTW 1.10.0, SpectralOperators 0.1.10 and Krylov 0.10.14 on the writers.
-The [six saved files](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899210783/artifacts/17893177765)
-include each raw state and corresponding archive.
+solver and its checkpoint writer are unchanged. These results cover
+migration on the same Julia runtime and platform.
 
 The earlier implicit writer stored both a short-path tag and the original
 identity solver tag. The previous fixture changed only the path. The
@@ -54,6 +58,21 @@ identity solver tag. The previous fixture changed only the path. The
 original pair. [Rejection tests](../test/models/implicit_yee_em.jl)
 change the path, solver, tolerance or schema separately and check that a
 refused load leaves the destination unchanged.
+
+The [change in GMRES targets](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/3b4abd571d64411588b11ee837e75898e448075b)
+also changed solver tags on records whose schema stayed the same.
+[The shared policy check](../src/io/implicit_hybrid_checkpoint.jl) accepts a
+matching pair of tags for a completed interval. The next solve uses the
+adaptive linear target. This rule excludes the PEC path revisions,
+spectral implicit EM's change of preconditioner and the revised Hall
+preconditioners. The [multi-ion friction change](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/commit/3a372d9b909ecf48469a420fa3f5005c3e18236d)
+altered both the ion forces and the electron heating without changing the
+old tag. Those files cannot identify which force law advanced the ions.
+
+The [focused solver tests](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51902249068/job/160468190419)
+at `2f4e61bd` passed 2,007 checks across the implicit hybrid solver and
+the periodic and PEC Yee models. The tests include refusal of ambiguous
+resistive records, a continued heat dose and an altered opening orbit.
 
 ## Device records and rank changes
 
@@ -65,6 +84,10 @@ clock differs by one floating-point increment must fail without changing
 the state. These fixtures use the layouts at `93262d55` (CUDA) and
 `9ecbe91f` (Metal).
 
+The [Metal hybrid run](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51899558323/job/160459584274)
+at `b9bbe2ac` passed 1,427 checks including the two legacy shapes. It used
+Julia 1.13.5 and Metal.jl 1.13.0 on an Apple Paravirtual device.
+
 [Three MPI readers](../test/device/support/cuda_slab_restart.jl) exercise
 the host stage of the CUDA slab restart. Two saved ranks leave an idle
 reader. Five require a partial second round. With three saved ranks only
@@ -74,6 +97,12 @@ checks winding agreement, the bath ledger and global ID uniqueness.
 Second-round checksum, ownership and winding failures must reach all ranks
 before a retry. [Supply and photoionization cases](../test/device/support/cuda_slab_sources.jl)
 extend this check through schema 20.
+
+At `239bb0ca`, all three readers passed 182 checks each with
+[CUDA.jl 6.4.1](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51901713709/job/160466475984)
+and [CUDA.jl 6.6.0](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/51901713709/job/160466475598).
+Both host jobs used Julia 1.13.5 and MPI.jl 0.20.29. The parent test
+process reported 2,238 checks in each job.
 
 This host stage ends before publication to a CUDA device. Hardware
 qualification still requires resident restore and evolution, including
@@ -89,11 +118,11 @@ and its assertion counts because the workflow permits job failures.
 
 ```sh
 gh workflow run benchmarks.yml --ref main \
-  -f baselines='71c07163 18989472 ecf85641' \
-  -f scripts='["checkpoint_migrations.jl baseline baseline2 baseline3"]' \
+  -f baselines='71c07163 18989472 ecf85641 3e855186' \
+  -f scripts='["checkpoint_migrations.jl baseline baseline2 baseline3 baseline4"]' \
   -f options='-O0'
 gh workflow run HybridPlasmaPIC-CI.yml --ref main -f checks=true \
-  -f files='["models/implicit_yee_em models/empic_species models/adaptive_yee_empic_restart"]'
+  -f files='["models/implicit_yee_em models/implicit_hybrid_solver","models/empic_species models/adaptive_yee_empic_restart"]'
 gh workflow run devices.yml --ref main -f metal=device/metal_hybrid -f cuda=false
 ```
 

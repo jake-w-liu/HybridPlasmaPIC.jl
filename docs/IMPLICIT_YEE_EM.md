@@ -547,6 +547,10 @@ as well as the current one. It checks the saved tolerances, iteration
 limits, report and sources before publishing the completed interval.
 The next solve uses the current adaptive GMRES target, so its iterations
 and rounding can differ from an old run. The next checkpoint uses schema 2.
+Periodic checkpoints that already use the current paths can also carry
+the earlier GMRES target. They keep their schema number and require the
+same identity or vacuum Maxwell preconditioner. This migration excludes
+the PEC path families.
 The [migration check](CHECKPOINT_MIGRATIONS.md#serial-files-from-earlier-writers)
 compares the continued state with the uniform midpoint solution.
 
