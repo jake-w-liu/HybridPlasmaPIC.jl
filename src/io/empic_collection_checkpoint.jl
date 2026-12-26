@@ -298,6 +298,22 @@ function _restore_empic_event_checkpoint!(st, species, s, g::FourierGrid{D,T}) w
     _validate_empic_event_checkpoint(saved, st, g)
     populations =
         ParticleSet{D,T}[_checkpoint_species(record, Val(D), T) for record in saved.species]
+    if saved.initialized
+        # The next segment deposits its opening charge from these particles.
+        # Check that it joins the saved endpoint before binding a new shadow.
+        fields = saved.fields
+        charges = _pic_collection_charges(g, saved.n0, populations)
+        target = _empic_collection_charge_target(st, work, charges)
+        rho = similar(fields.rho_np1)
+        _empic_charge_sum!(rho, similar(rho), populations, g, saved.shape, saved.n0, target)
+        isequal(rho, fields.rho_np1) ||
+            throw(ArgumentError("persistent ending charge differs from checkpoint particles"))
+        if iszero(saved.step)
+            isequal(fields.rho_n, rho) &&
+                all(a -> all(_particle_stored_zero, a), _ec_phase_currents(fields)) ||
+                throw(ArgumentError("persistent step-zero charge or current differs"))
+        end
+    end
     p = saved.event_proposal
     proposal =
         _empic_event_proposal(saved.mobile, p.cap, p.adaptive, p.minimum, p.limits, p.budget, T)

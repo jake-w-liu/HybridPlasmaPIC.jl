@@ -1,6 +1,6 @@
 # Ordered particle species with the complete Maxwell equations. The species share each field
 # step, take dividing strides of it, or follow persistent deadlines of their own.
-using HybridPlasmaPIC, Random, Test, Main.TestSupport
+using HybridPlasmaPIC, Random, Test, Main.TestSupport, Serialization
 # The code of this file runs too rarely to be worth optimizing.
 Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 include("support/four_cells.jl")
@@ -431,6 +431,37 @@ end
         es.collection.schedule.phase.report.continuity[1] = 0.5
         @test_throws bad electromagnetic_diagnostics(es, species)
         @test_throws bad H._checkpoint_state(es, species)
+    end
+end
+
+@testset "Persistent restart cannot introduce a charge jump" begin
+    in_directory() do directory
+        path, meta = joinpath(directory, "state"), capture_metadata(; rng_seed = 1)
+        for Model in (EMPIC1D, EMPIC)
+            run = build(Model, :calendar)
+            seed = H._checkpoint_state(run...)
+            step_empic!(run..., 1 / 16)
+            saved = H._checkpoint_state(run...)
+            step_empic!(run..., 1 / 16)
+            # Both markers contribute charge. Moving one preserves the exact
+            # total, every deadline and every recorded segment residual.
+            for (state, row) in ((seed, 1), (saved, 1), (saved, 3))
+                stale = put(raise, :species, row, :x, 1, 1)(state)
+                message = "persistent ending charge"
+                serialize(path, stale)
+                check_rejected(() -> load_checkpoint!(run..., path), message, run...)
+                save_run(path, stale, meta)
+                check_rejected(() -> load_archive!(run..., path), message, run...)
+            end
+            message = "persistent step-zero"
+            original = seed.fields.rho_n[1]
+            seed.fields.rho_n[1] += 1
+            @test_throws message H._restore_checkpoint_state!(run..., seed)
+            seed.fields.rho_n[1] = original
+            J = Model === EMPIC1D ? seed.fields.Jx : seed.fields.Jraw[1]
+            J[1] += 1
+            @test_throws message H._restore_checkpoint_state!(run..., seed)
+        end
     end
 end
 

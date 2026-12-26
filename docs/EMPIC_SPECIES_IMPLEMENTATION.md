@@ -252,7 +252,7 @@ at version 4.
 | Generic synchronous | `:empic_collection` | 1 | none (schedule keys reject) |
 | Dividing (generic or `EMPIC1D`) | `:empic_collection` / `:empic1d_collection` | 2 | `schedule_policy=1`, `species_stride`, `last_species_dt` |
 | Persistent | same | 3 | `schedule_policy=2`, `phase_policy=:persistent_event`, `event_proposal`, `event_phase` |
-| `error_control` | same | 4 | `schedule_policy=3` (see the coupled error-control page) |
+| `error_control` | same | 4–15, or 16–27 with the second Maxwell correction | `schedule_policy=3`, `phase_policy=:full_time_coupled` (see [controller persistence](EMPIC_COUPLED_ERROR_CONTROL.md#receipts-budgets-and-persistence)) |
 
 `EMPIC1D` payloads also require `polarization=:ex_ey_bz`. A dividing
 destination can migrate valid schema 1 for its own collection kind. Each
@@ -261,8 +261,17 @@ completed step. Immobile populations get stride 0. A default generic
 destination rejects schema 2.
 Persistent and coupled payloads do not migrate across owner kinds. Scalar,
 generic and planar layouts never interchange. Restore validates and detaches the
-incoming state before publishing; saved charge arrays are restored, not
-recomputed.
+incoming state before publishing the saved charge arrays verbatim.
+
+For an initialized schema 3, the next field segment must open with the charge
+that the previous segment left. Both readers deposit the saved particles on
+scratch arrays and require exact agreement with `rho_np1`. At step zero,
+`rho_n` must also agree and all currents must be zero. Moving even a fixed
+marker can change a cell's charge while preserving the total and every
+saved continuity residual. The [restart checks](../benchmark/measurements/empic_schedule_2026_12_27/endpoint.md)
+cover both formats and the cost of this extra deposition. This check cannot
+identify an edit that leaves the deposited charge unchanged. Synchronous and
+dividing collections allow particle edits between steps.
 
 ## Charge capture
 
