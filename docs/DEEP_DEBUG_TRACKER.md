@@ -273,6 +273,13 @@ include reading checkpoints written before either change.
 The [11 jobs on `1291924a`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52072352206)
 all passed before these solver changes.
 
+On `1291924a`, both full physical NVIDIA runs passed 79,681
+assertions outside MPI. CUDA.jl [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/1291924a-6.4.1.txt)
+took 33 min 17.1 s for the test group. CUDA.jl
+[6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/1291924a-6.txt)
+took 32 min 25.1 s. The runs overlapped and used Julia 1.13.5.
+These results apply to that revision and one RTX PRO 4000 Blackwell.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
