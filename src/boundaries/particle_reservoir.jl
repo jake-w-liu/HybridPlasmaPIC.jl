@@ -256,7 +256,7 @@ function _inject_face_candidate!(
     ut1 = _require_finite_real("ut[1]", ut[1], T)
     ut2 = _require_finite_real("ut[2]", ut[2], T)
     σtT = _require_finite_nonnegative_real("σt", σt, T)
-    dtT = _validated_nonnegative_dt(T, dt; name = "inject_face_1d!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "inject_face_1d!")
     wT = _require_finite_positive_real("w", w, T)
     fpn0 = flux_per_density(aT, σT)
     (isfinite(acc0) && acc0 >= 0) ||

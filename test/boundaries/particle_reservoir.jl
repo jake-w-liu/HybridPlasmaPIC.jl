@@ -167,6 +167,7 @@ end
         case("ut[2] must be finite"; ut = (0.0, Inf)),
         case("σt must be finite and non-negative"; σt = -1),
         case("requires nonnegative dt"; dt = -1),
+        case("nonzero dt must survive"; dt = big"1e-400"),
         case("w must be finite and positive"; w = 0),
         case("acc[] must be finite and non-negative"; acc = Ref(-0.5)),
         case("particle count must be finite"; n0 = 1e300, a = 1e300),

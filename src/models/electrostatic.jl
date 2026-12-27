@@ -500,8 +500,11 @@ changes. Priming, kicks and drifts follow the normwise range contract of
 """
 function step_espic!(es::Electrostatic1D{T}, e::ParticleSet{1,T}, dt::Real) where {T}
     _require_espic_electrons(e)
-    dtT =
-        _require_resolved_dt("step_espic!", _validated_nonnegative_dt(T, dt; name = "step_espic!"))
+    dtT = _require_resolved_dt(
+        "step_espic!",
+        _validated_nonnegative_dt(T, dt; name = "step_espic!"),
+        dt,
+    )
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming
     _resize_espic_particle_workspaces!(es, nparticles(e))
     g = es.g
@@ -517,8 +520,11 @@ end
 function step_espic!(es::ElectrostaticPIC{D,T}, e::ParticleSet{D,T}, dt::Real) where {D,T}
     _espic_require_scalar(es)
     _require_espic_electrons(e)
-    dtT =
-        _require_resolved_dt("step_espic!", _validated_nonnegative_dt(T, dt; name = "step_espic!"))
+    dtT = _require_resolved_dt(
+        "step_espic!",
+        _validated_nonnegative_dt(T, dt; name = "step_espic!"),
+        dt,
+    )
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming
     _resize_espic_particle_workspaces!(es, nparticles(e))
     g = es.g
@@ -934,8 +940,11 @@ function _espic_collection_publish!(es, species, work, dtT; primed::Bool = true)
 end
 
 function step_espic!(es::ElectrostaticPIC{D,T}, species::AbstractVector, dt::Real) where {D,T}
-    dtT =
-        _require_resolved_dt("step_espic!", _validated_nonnegative_dt(T, dt; name = "step_espic!"))
+    dtT = _require_resolved_dt(
+        "step_espic!",
+        _validated_nonnegative_dt(T, dt; name = "step_espic!"),
+        dt,
+    )
     _espic_validate_species(es, species)
     work = _espic_collection(es)
     work.initialized[] ||

@@ -619,7 +619,7 @@ function apply_radiation_reaction!(
     K >= 0 || throw(ArgumentError("radiation-reaction coefficient K must be ≥ 0"))
     dt >= 0 || throw(ArgumentError("dt must be ≥ 0"))
     KT = _require_finite_nonnegative_real("radiation-reaction coefficient K", K, T)
-    dtT = _validated_nonnegative_dt(T, dt; name = "apply_radiation_reaction!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "apply_radiation_reaction!")
     cT = _require_finite_positive_real("c", c, T)
     Ex, Ey, Ez = _validated_uniform_field("E", E, T)
     Bx, By, Bz = _validated_uniform_field("B", B, T)

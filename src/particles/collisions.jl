@@ -142,7 +142,7 @@ function collide_bgk!(
     selection_work = nothing,
 ) where {D,T}
     νT = _require_finite_nonnegative_real("collision frequency ν", ν, T)
-    dtT = _validated_nonnegative_dt(T, dt; name = "collide_bgk!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "collide_bgk!")
     N = _check_particle_storage_axes(ps)
     _require_finite_particle_velocities(ps, "collide_bgk!")
     vx, vy, vz = ps.v
@@ -905,7 +905,7 @@ function collide_neutral_mcc!(
     work = nothing,
 ) where {D,T}
     nσT = _require_finite_nonnegative_real("nσ (density×cross-section)", nσ, T)
-    dtT = _validated_nonnegative_dt(T, dt; name = "collide_neutral_mcc!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "collide_neutral_mcc!")
     TnT = _require_finite_nonnegative_real("T_n", T_n, T)
     mnT = _require_finite_positive_real("m_n", m_n, T)
     mp = _require_finite_positive_real("particle mass ps.m", ps.m, T)
@@ -1606,7 +1606,7 @@ function _ionize_mcc_batch!(
     impact_work = nothing,
 ) where {D,T}
     nσT = _require_finite_nonnegative_real("nσ_iz", nσ_iz, T)
-    dtT = _validated_nonnegative_dt(T, dt; name = "ionize_mcc!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "ionize_mcc!")
     Eiz = _require_finite_nonnegative_real("E_iz", E_iz, T)
     TnT = _require_finite_nonnegative_real("T_n", T_n, T)
     mnT = _require_finite_positive_real("m_n", m_n, T)

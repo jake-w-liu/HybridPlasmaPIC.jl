@@ -1845,8 +1845,11 @@ function step_empic!(
             throw(ArgumentError("mobile=true requires an ion ParticleSet in step_empic!"))
         _require_empic_ions(ions, es.mi)
     end
-    dtT =
-        _require_resolved_dt("step_empic!", _validated_nonnegative_dt(T, dt; name = "step_empic!"))
+    dtT = _require_resolved_dt(
+        "step_empic!",
+        _validated_nonnegative_dt(T, dt; name = "step_empic!"),
+        dt,
+    )
     ns = es.n_sub
     ns >= 1 || throw(ArgumentError("n_sub must be ≥ 1"))
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming
@@ -3811,8 +3814,11 @@ function step_empic!(
             throw(ArgumentError("mobile=true requires an ion ParticleSet in step_empic!"))
         _require_empic_ions(ions, es.mi)
     end
-    dtT =
-        _require_resolved_dt("step_empic!", _validated_nonnegative_dt(T, dt; name = "step_empic!"))
+    dtT = _require_resolved_dt(
+        "step_empic!",
+        _validated_nonnegative_dt(T, dt; name = "step_empic!"),
+        dt,
+    )
     ns = es.n_sub
     ns >= 1 || throw(ArgumentError("n_sub must be ≥ 1"))
     iszero(dtT) && return es            # dt=0 no-op: do not consume the one-time priming

@@ -23,6 +23,7 @@ using HybridPlasmaPIC, Test, Main.TestSupport
             () -> advance_electron_pressure!(pe, velocity, dt, gamma, g)
         check_inputs(
             "requires nonnegative dt" => advance(; dt = -1),
+            "nonzero dt must survive" => advance(; dt = big"1e-400"),
             "γe must be finite and positive" => advance(; gamma = 0),
             "pe size (6, 4) does not match" => advance(; pe = pe[:, 1:4]),
             "ue[3] size (5, 5) does not match" =>

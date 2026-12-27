@@ -163,6 +163,7 @@ end
     for (message, h) in (
         "requires a finite advancing clock" => 1e-300,
         "nonzero antenna hybrid dt must survive" => big(2.0)^-2000,
+        "before conversion" => prevfloat(BigFloat(2floatmin())),
         "antenna hybrid step! requires nonnegative dt" => -1,
     )
         check_rejected(() -> step!(st, ions, h), message, st, ions)

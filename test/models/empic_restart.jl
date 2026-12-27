@@ -112,10 +112,35 @@ end
         "requires finite dt" => advance(Inf),
         "requires nonnegative dt" => advance(-1),
         "step_empic! requires dt = 0 or" => advance(floatmin()),
+        "before conversion" => advance(big"1e-400"),
+        "before conversion" => advance(prevfloat(BigFloat(2floatmin()))),
         "substep dt/n_sub requires dt = 0 or" => advance(2floatmin()),
         "must be representable and positive" => advance(2floatmin(); m = minced),
         "n_sub must be" => advance(1; m = halted),
         "input values must be finite" => advance(1 / 8; m = blind),
         "inconsistent with its phase" => advance(1; m = with(; last_dt = 1)),
     )
+end
+
+@testset "Only true zero may skip the first collection push" begin
+    T = Float32
+    g = FourierGrid((3,), (3.0f0,))
+    limit = Float64(2floatmin(T))
+    for M in (EMPIC1D, EMPIC)
+        species = [ParticleSet{1,T}(1; q, m = 1) for q in (-1, 1)]
+        st = init_empic!(M(g, species; c = 1), species)
+        tiny = ldexp(1.0, -151)
+        for duration in (tiny, -tiny, prevfloat(limit))
+            check_rejected(
+                () -> step_empic!(st, species, duration),
+                "before conversion",
+                st,
+                species,
+            )
+        end
+        @test step_empic!(st, species, -0.0) === st
+        @test iszero(st.step[])
+    end
+    @test H._require_resolved_dt("probe", T(limit), limit) == T(limit)
+    @test H._require_resolved_dt("probe", T(limit), nextfloat(limit)) == T(limit)
 end

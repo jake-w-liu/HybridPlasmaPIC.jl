@@ -88,6 +88,20 @@ function _validated_nonnegative_dt(
     return dtT
 end
 
+# Source terms may have a zero-step shortcut. Check both precisions
+# before taking it, including signed zeros and stored subnormals.
+function _represented_nonnegative_dt(
+    ::Type{T},
+    dt::Real;
+    name::AbstractString,
+) where {T<:AbstractFloat}
+    h = _validated_nonnegative_dt(T, dt; name)
+    if !(dt isa T) && _particle_stored_zero(h) && !_particle_stored_zero(dt)
+        throw(ArgumentError("$name nonzero dt must survive conversion to grid precision"))
+    end
+    return h
+end
+
 # Particle pushers and steppers form dt/2 for leapfrog priming, midpoints and
 # staggered kicks. A nonzero |dt| < 2*floatmin(T) is subnormal or has a
 # subnormal half step, which silently erases or truncates those terms, so it is
@@ -101,6 +115,26 @@ function _require_resolved_dt(name::AbstractString, dt::T) where {T<:AbstractFlo
             ),
         )
     return dt
+end
+
+# A caller just below the half-step limit can round up to the first
+# admissible magnitude. Check the original value at both boundaries.
+@inline function _require_resolved_dt(name::AbstractString, h::T, dt::Real) where {T<:AbstractFloat}
+    _require_resolved_dt(name, h)
+    return _require_original_dt(name, h, dt)
+end
+
+@inline function _require_original_dt(name::AbstractString, h::T, dt::Real) where {T<:AbstractFloat}
+    if !(dt isa T)
+        limit = 2floatmin(T)
+        lost = _particle_stored_zero(h) && !_particle_stored_zero(dt)
+        if lost || (abs(h) == limit && -limit < dt < limit)
+            throw(
+                ArgumentError("$name requires dt = 0 or |dt| >= 2*floatmin($T) before conversion"),
+            )
+        end
+    end
+    return h
 end
 
 function _yl_source_scalar(name, value, ::Type{T}) where {T}

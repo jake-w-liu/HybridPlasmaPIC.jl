@@ -17,7 +17,7 @@ function advance_electron_pressure!(
     γe,
     g::FourierGrid{D,T},
 ) where {D,T}
-    dtT = _validated_nonnegative_dt(T, dt; name = "advance_electron_pressure!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "advance_electron_pressure!")
     γ = _require_finite_positive_real("γe", γe, T)
     size(pe) == g.n ||
         throw(DimensionMismatch("pe size $(size(pe)) does not match grid size $(g.n)"))

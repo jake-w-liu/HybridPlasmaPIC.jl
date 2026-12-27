@@ -62,7 +62,7 @@ function apply_antenna!(
     work::Union{Nothing,NTuple{3,Array{T,D}}} = nothing,
 ) where {D,T}
     dt >= 0 || throw(ArgumentError("dt must be ≥ 0"))
-    dtT = _validated_nonnegative_dt(T, dt; name = "apply_antenna!")
+    dtT = _represented_nonnegative_dt(T, dt; name = "apply_antenna!")
     return _apply_antenna_factor!(B, E_ant, dtT, g, work)
 end
 

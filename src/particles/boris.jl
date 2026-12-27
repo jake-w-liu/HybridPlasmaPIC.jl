@@ -405,17 +405,7 @@ end
 # A wider interval can round to either signed zero or the first admitted
 # magnitude. At these two boundaries check the caller's value as well.
 @inline function _validated_boris_dt(name, dt::Real, ::Type{T}) where {T<:AbstractFloat}
-    h = _require_resolved_dt(name, _require_finite_real("dt", dt, T))
-    if !(dt isa T)
-        limit = 2floatmin(T)
-        lost = _particle_stored_zero(h) && !_particle_stored_zero(dt)
-        if lost || (abs(h) == limit && -limit < dt < limit)
-            throw(
-                ArgumentError("$name requires dt = 0 or |dt| >= 2*floatmin($T) before conversion"),
-            )
-        end
-    end
-    return h
+    return _require_resolved_dt(name, _require_finite_real("dt", dt, T), dt)
 end
 
 @inline function _validated_uniform_field(

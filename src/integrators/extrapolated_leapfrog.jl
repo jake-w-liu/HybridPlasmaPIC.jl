@@ -1442,6 +1442,9 @@ function _validated_step_dt(
     NB >= min_NB ||
         throw(ArgumentError("$name requires NB >= $min_NB magnetic subcycles (got $NB)"))
     dtT = _require_resolved_dt(name, _validated_nonnegative_dt(T, dt; name))
+    # Callers already guard lost zero steps with model-specific errors.
+    # Check a nonzero result that rounded up across the half-step limit.
+    iszero(dtT) || _require_original_dt(name, dtT, dt)
     # BigInt promotes dt/NB to BigFloat. Check the quotient used by the
     # field kernels before a particle push can change the state.
     cycles = _require_positive_intlike("NB", NB)

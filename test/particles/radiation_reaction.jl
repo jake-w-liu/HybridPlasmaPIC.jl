@@ -196,6 +196,7 @@ end
         "radiation-reaction coefficient K must be finite" => () -> radiation(; K = Inf),
         "dt must be ≥ 0" => () -> radiation(z, up, -1),
         "$name requires finite dt" => () -> radiation(z, up, Inf),
+        "nonzero dt must survive" => () -> radiation(z, up, big"1e-400"),
         "c must be finite and positive" => () -> radiation(; c = 0),
         "E[2] must be finite" => () -> radiation((0.0, NaN, 0.0); K = 0),
         "B[3] must be finite" => () -> radiation(z, (0.0, 0.0, Inf), 0),

@@ -216,6 +216,7 @@ end
     check_unchanged(
         "collision frequency ν must be finite and non-negative" => (relax(-1), pair()),
         "requires nonnegative dt" => (relax(1, -1), pair()),
+        "nonzero dt must survive" => (relax(1, big"1e-400"), pair()),
         "particle 2 velocity component 3 must be finite" => (relax(), pair([1, 0, 0], [0, 0, NaN])),
         "particle 2 weight must be finite" => (relax(), pair(; weight = [1, Inf])),
         "below the normalized numeric range" => (relax(), pair(; weight = [1e-200, 1e200])),
@@ -233,6 +234,7 @@ end
         "nσ (density×cross-section) must be finite and non-negative" =>
             (neutral(; nσ = -1), pair()),
         "requires nonnegative dt" => (neutral(-1), pair()),
+        "nonzero dt must survive" => (neutral(big"1e-400"), pair()),
         "T_n must be finite and non-negative" => (neutral(; T_n = -1), pair()),
         "m_n must be finite and positive" => (neutral(; m_n = 0), pair()),
         "particle mass ps.m must be finite and positive" => (neutral(), pair(; m = 0)),
@@ -272,6 +274,7 @@ end
     check_unchanged(
         "nσ_iz must be finite and non-negative" => (ionize(; nσ_iz = -1), fast(), usual),
         "requires nonnegative dt" => (ionize(-1), fast(), usual),
+        "nonzero dt must survive" => (ionize(big"1e-400"), fast(), usual),
         "E_iz must be finite and non-negative" => (ionize(; E_iz = -1), fast(), usual),
         "T_n must be finite and non-negative" => (ionize(; T_n = -1), fast(), usual),
         "m_n must be finite and positive" => (ionize(; m_n = 0), fast(), usual),

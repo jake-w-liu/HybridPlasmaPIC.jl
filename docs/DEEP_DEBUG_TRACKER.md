@@ -155,6 +155,13 @@ runs separately and still has four failed assertions. The later
 public Boris, slab source, temperature and projection changes need
 their own full runs.
 
+The [charge recovery revision](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52057766091)
+failed four JET checks. The analyzer could not infer that the
+cancellation buffer existed whenever the local flag was true.
+`58d4e9f3` checks the buffer directly. Both [manual](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52059648497)
+and [push](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52059647812)
+runs subsequently passed all eleven jobs at `4ca238b7`.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
@@ -507,6 +514,9 @@ still need qualification.
 
 | ID and fix | Area | Symptom | Owner | Verification |
 | --- | --- | --- | --- | --- |
+| EMPIC-MIDPOINT-001 `6ff77d1d` | Serial collections and implicit EM | Equal moving distributions gave a transverse current of 2 or stopped the nonlinear solve | `_empic_signed_current!` | [Moving populations and previous checkpoints](../benchmark/measurements/midpoint_current_2026_12_27/README.md) |
+| EMPIC-CONTROL-001 `2d88539b` | Coupled EM controller | A discarded mode left a field of 32 and accelerated a tracer | `source_projection=:stable_v1` | [Projection and replay](../benchmark/measurements/coupled_projection_2026_12_27/README.md) for schemas 36–67. Earlier policies retain historical arithmetic. |
+| STEP-RANGE-001 | Mixed-precision intervals | Nonzero input rounded to a zero-step shortcut or up to the first admissible half step | `_represented_nonnegative_dt`, `_require_original_dt` | [Both precisions, source and model checks and device motion](../benchmark/measurements/interval_conversion_2026_12_27/README.md) |
 | CUDA-REPLAY-002 `e93b395a` | Electrostatic charge replay | A positive marker with subnormal charge increment survived restore and resave under a large background. The next step rejected it. | [Intermediate arithmetic](CUDA_ELECTROSTATIC.md) | The [physical regression](../test/device/cuda_electrostatic_replay.jl) passed 192 checks each on CUDA.jl 6.4.1 and 6.6.0. It checks density, both charge signs, sequential partial sums and preservation of valid near-boundary states. |
 | PARTICLE-START-001 `4c384be1` | Particle construction | Uninitialized positions could force Boris range completion or leave reference elements unassigned. | [Position replay](../benchmark/measurements/boris_origin_2026_12_27/README.md) | The count constructor now starts at zero. The unchanged push checks allocated zero bytes on 200,000 fresh populations. |
 | CUDA-PLATE-001 `a875bf78` | Charged conducting plates | An incorrect left field could survive the first restart. | [Trace replay](../benchmark/measurements/cuda_pec_origin_2026_12_27/README.md) | Recheck the first Gauss field in all eight schemas. |

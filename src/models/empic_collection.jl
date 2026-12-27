@@ -788,6 +788,7 @@ function step_empic!(es::Union{EMPIC,EMPIC1D}, species::AbstractVector, dt::Real
             ),
         )
     end
+    _require_original_dt("step_empic!", dtT, dt)
     work.initialized[] ||
         throw(ArgumentError("initialize the electromagnetic collection before stepping"))
     _empic_collection_bound(work, species)

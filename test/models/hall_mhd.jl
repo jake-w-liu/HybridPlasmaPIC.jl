@@ -138,6 +138,8 @@ end
         ("requires nonnegative dt", still(1), -1 / 8),
         ("requires finite dt", still(1), NaN),
         ("requires dt = 0 or", still(1), floatmin()),
+        ("before conversion", still(1), big"1e-400"),
+        ("before conversion", still(1), prevfloat(BigFloat(2floatmin()))),
     )
         check_rejected(() -> step_hall_mhd!(st, h), message, st)
     end

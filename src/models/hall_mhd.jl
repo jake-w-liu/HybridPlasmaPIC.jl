@@ -324,6 +324,7 @@ function step_hall_mhd!(st::HallMHDState{D,T}, dt::Real; project_b::Bool = true)
     dtT = _require_resolved_dt(
         "step_hall_mhd!",
         _validated_nonnegative_dt(T, dt; name = "step_hall_mhd!"),
+        dt,
     )
     iszero(dtT) && return st
     next_time, next_step = _validated_step_clock(st.time[], st.step[], dtT)

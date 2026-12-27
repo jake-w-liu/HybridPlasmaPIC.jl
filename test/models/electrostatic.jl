@@ -365,7 +365,13 @@ end
     g = box(Float64, (4,))
     for run in (electrons(Electrostatic1D, CIC(), g), mixture(CIC(), g))
         advance!(run...)
-        for (message, dt) in ("finite dt" => NaN, "nonnegative dt" => -1, "|dt| >= 2" => 1e-310)
+        for (message, dt) in (
+            "finite dt" => NaN,
+            "nonnegative dt" => -1,
+            "|dt| >= 2" => 1e-310,
+            "before conversion" => big"1e-400",
+            "before conversion" => prevfloat(BigFloat(2floatmin())),
+        )
             check_rejected(() -> step_espic!(run..., dt), message, run...)
         end
     end
