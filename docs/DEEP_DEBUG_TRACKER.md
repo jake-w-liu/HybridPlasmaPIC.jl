@@ -255,6 +255,15 @@ At `b44a7d56` the [11 CI jobs](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/
 passed, including JET with its original limit. That CI run predates
 the charge change.
 
+An independent review found that source wrappers could accept a step
+slightly below twice the smallest normal number after conversion to
+the solver precision. The affected collisional, photoionization, pair
+and radiation paths now check the input interval as well as its rounded
+value. The [boundary tests](../test/integrators/support/source_duration.jl)
+include an unchanged-state check and retry at the representable limit.
+Julia 1.13.5 with bounds checks passed 719 and 3,064 assertions in two
+local groups at `370ef259` with this fix.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

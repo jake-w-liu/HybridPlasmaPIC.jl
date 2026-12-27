@@ -554,6 +554,9 @@ end
         "match grid dimension and precision" => with(; species = gas(PLANE)),
         "require standard Vector storage" => with(; species = map(viewed, gas(LINE))),
         "requires dt = 0 or |dt| >=" => with(; variable_intervals = true, dt = floatmin()),
+        "before conversion" => with(; dt = prevfloat(BigFloat(2floatmin()))),
+        "before conversion" =>
+            with(; variable_intervals = true, dt = prevfloat(BigFloat(2floatmin()))),
         "gradual underflow" => () -> without_subnormals(with(; variable_intervals = true)),
     )
 end

@@ -1754,6 +1754,7 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
     context = "ionizing ES step"
     h = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
     iszero(h) && !iszero(dt) && throw(ArgumentError("ionizing ES dt must survive conversion"))
+    _require_original_dt(context, h, dt)
     _ionizing_es_acquire!(st)
     try
         _ionizing_es_validate_binding(st, species)

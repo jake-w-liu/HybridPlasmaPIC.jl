@@ -196,7 +196,7 @@ function RadiatingEMPICStepper(
     _empic_collection_validate_phase(inner)
     inner.step[] == 0 ||
         throw(ArgumentError("construct radiating EMPIC before advancing its inner state"))
-    h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T))
+    h = _require_resolved_dt("radiating EMPIC dt", _require_finite_positive_real("dt", dt, T), dt)
     fast =
         work.schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule} ? zero(T) :
         _radiating_empic_fast_interval(h, inner.n_sub)
@@ -653,6 +653,7 @@ function step!(
         iszero(h) &&
             !iszero(dt) &&
             throw(ArgumentError("nonzero radiating EMPIC dt must survive precision conversion"))
+        _require_original_dt("radiating EMPIC step!", h, dt)
         iszero(h) ||
             st.variable_dt ||
             isequal(h, st.dt) ||

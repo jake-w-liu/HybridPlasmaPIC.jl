@@ -405,3 +405,5 @@ end
         @test_throws message step!(st, species)
     end
 end
+
+include("support/source_duration.jl")

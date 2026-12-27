@@ -120,7 +120,7 @@ function CollisionalElectrostaticPIC(
     _espic_validate_species(inner, species)
     !inner.primed[] && _particle_stored_zero(inner.last_dt[]) ||
         throw(ArgumentError("construct collisional ES from an unprimed inner state"))
-    h = _require_resolved_dt("collisional ES dt", _require_finite_positive_real("dt", dt, T))
+    h = _require_resolved_dt("collisional ES dt", _require_finite_positive_real("dt", dt, T), dt)
     policy = if split === :field_then_coulomb
         Val(:field_then_coulomb)
     elseif split === :coulomb_verlet_coulomb
@@ -524,6 +524,7 @@ function step!(
     _particle_stored_zero(h) &&
         !iszero(dt) &&
         throw(ArgumentError("nonzero collisional ES dt must not underflow at grid precision"))
+    _require_original_dt("collisional ES step!", h, dt)
     _acquire_collisional_espic!(st)
     try
         _validate_collisional_espic_binding(st, species)

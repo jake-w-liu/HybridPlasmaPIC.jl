@@ -267,7 +267,7 @@ function CollisionalEMPICStepper(
         _particle_stored_zero(inner.last_dt[]) &&
         _particle_stored_zero(inner.last_sub_dt[]) ||
         throw(ArgumentError("construct collisional EMPIC from an unadvanced inner state"))
-    h = _require_resolved_dt("collisional EMPIC dt", _require_finite_positive_real("dt", dt, T))
+    h = _require_resolved_dt("collisional EMPIC dt", _require_finite_positive_real("dt", dt, T), dt)
     if !(work.schedule isa Union{_EMPICEventSchedule,_EMPICCoupledSchedule})
         fast = _require_resolved_dt("collisional EMPIC dt/n_sub", h / inner.n_sub)
         fast > zero(T) || throw(ArgumentError("collisional EMPIC dt/n_sub must be positive"))
@@ -967,6 +967,7 @@ function step!(st::CollisionalEMPICStepper{D,T}, species::AbstractVector, dt::Re
     _particle_stored_zero(h) &&
         !iszero(dt) &&
         throw(ArgumentError("nonzero collisional EMPIC dt must not underflow at grid precision"))
+    _require_original_dt("collisional EMPIC step!", h, dt)
     _acquire_collisional_empic!(st)
     try
         charges = _validate_collisional_empic_binding(st, species)

@@ -338,9 +338,9 @@ function CollisionalHybridStepper(
     (iszero(inner.time[]) && iszero(inner.step[]) && iszero(inner.last_dt[])) ||
         throw(ArgumentError("construct collisional stepping from an unadvanced inner stepper"))
     h = _require_finite_positive_real("collisional dt", dt, T)
+    _require_resolved_dt("collisional reference dt", h, dt)
     intervals = if variable_intervals
         _collisional_interval_mode()
-        _require_resolved_dt("collisional reference dt", h)
         _collisional_variable_intervals(T)
     else
         nothing

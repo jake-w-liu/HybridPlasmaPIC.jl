@@ -583,6 +583,7 @@ function step!(st::PairedEMPICStepper{D,T}, species::AbstractVector, dt::Real) w
         full = _require_resolved_dt(context, _validated_nonnegative_dt(T, dt; name = context))
         dt >= 0 && (iszero(dt) || !iszero(full)) ||
             throw(ArgumentError("paired EMPIC requires a represented nonnegative duration"))
+        _require_original_dt(context, full, dt)
         iszero(full) && return st
         fast = _require_resolved_dt("paired EMPIC fast interval", full / es.n_sub)
         fast > zero(T) || throw(ArgumentError("paired EMPIC fast interval underflows"))
