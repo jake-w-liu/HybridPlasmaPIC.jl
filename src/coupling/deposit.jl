@@ -118,6 +118,7 @@ function _deposit_moments_kernel!(
     shape::ShapeFunction,
     ::Val{checked},
     particles = 1:nparticles(ps),
+    unsigned = nothing,
 ) where {D,T,K,checked}
     length(factorss) == K || throw(DimensionMismatch("one factor tuple is required per output"))
     for out in outs
@@ -154,6 +155,11 @@ function _deposit_moments_kernel!(
             for k = 1:K
                 w = _moment_stencil_value(vals[k], sfactors)
                 outs[k][idx...] += w
+                # Optional per-node absolute current monitor. Share the
+                # represented stencil and its product with the signed sum.
+                if unsigned !== nothing
+                    unsigned.values[k][idx...] += abs(unsigned.scale * w)
+                end
             end
         end
     end

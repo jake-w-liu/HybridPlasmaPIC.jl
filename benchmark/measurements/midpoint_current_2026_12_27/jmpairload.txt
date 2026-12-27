@@ -1,0 +1,25 @@
+pair_line repeated the next step from the checkpoint and the archive
+pair_plane repeated the next step from the checkpoint and the archive
+pair_box repeated the next step from the checkpoint and the archive
+(name = "pair_line", step = 6, identical = true)
+(name = "pair_line", step = 7, identical = true)
+(name = "pair_line", diagnostics_identical = true)
+(name = "pair_line", step = :resumed, identical = true)
+pair_line imported both original files and reproduced the same continuation
+(name = "pair_plane", step = 6, identical = false)
+(name = "pair_plane", step = 6, role = :E, delta = 9.313226f-10)
+(name = "pair_plane", step = 6, role = :B, delta = 3.7252903f-9)
+(name = "pair_plane", step = 7, identical = false)
+(name = "pair_plane", step = 7, role = :E, delta = 3.7252903f-9)
+(name = "pair_plane", step = 7, role = :B, delta = 3.7252903f-9)
+(name = "pair_plane", step = 7, role = :J, delta = 7.450581f-9)
+(name = "pair_plane", diagnostics_identical = false)
+(name = "pair_plane", step = :resumed, identical = false)
+(name = "pair_plane", step = :resumed, role = :J, delta = 7.450581f-9)
+pair_plane imported both original files and reproduced the same continuation
+(name = "pair_box", step = 6, identical = true)
+(name = "pair_box", step = 7, identical = true)
+(name = "pair_box", diagnostics_identical = true)
+(name = "pair_box", step = :resumed, identical = true)
+pair_box imported both original files and reproduced the same continuation
+exit = 0

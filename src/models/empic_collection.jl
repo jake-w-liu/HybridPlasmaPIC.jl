@@ -596,19 +596,9 @@ function _empic_collection_initialize_fields!(stage::EMPIC{D,T}, meter = nothing
     return stage
 end
 
-function _empic_collection_current!(stage::EMPIC{D,T}, work) where {D,T}
-    return _empic_current_sum!(
-        stage.Jraw,
-        stage,
-        work.staged,
-        work.midpoints,
-        work.mobile,
-        stage.g,
-        stage.shape,
-        Val(:recorded_midpoints),
-    )
-end
+include("empic_signed_current.jl")
 
+# Keep the original arithmetic available to historical metered schedules.
 _empic_current_prepare!(::Val{:recorded_midpoints}, stage, ps) =
     _ensure_empic_electron_buffers!(stage, nparticles(ps))
 _empic_current_prepare!(::Val{:stored_positions}, data, ps) = resize!(data.work, nparticles(ps))
@@ -1121,32 +1111,6 @@ function _empic1d_collection_Jx0(stage::EMPIC1D{T}, work) where {T}
     return value
 end
 
-function _empic_collection_current!(stage::EMPIC1D{T}, work) where {T}
-    fill!(stage.Jy, zero(T))
-    eligible, lost, accumulate = true, false, false
-    for (i, ps) in enumerate(work.staged)
-        work.mobile[i] || continue
-        _ensure_electron_buffers!(stage, nparticles(ps))
-        mid = work.midpoints[i]
-        _swap_positions_with_midpoints!(ps, mid)
-        state = try
-            _add_transverse_Jy!(stage, ps, stage.Eyp, stage.dBz, accumulate)
-        finally
-            _swap_positions_with_midpoints!(ps, mid)
-        end
-        accumulate = true
-        eligible &= state.eligible
-        lost |= state.lost || any(_deposition_range_lost, stage.Jy)
-    end
-    if eligible && lost
-        _empic_collection_exact_current!(stage.Jy, stage, work, 2)
-    end
-    all(isfinite, stage.Jy) ||
-        throw(ArgumentError("electromagnetic deposited current exceeds numeric range"))
-    _zero_nyquist_mode!(stage.Jy)
-    return stage.Jy
-end
-
 function _empic_collection_substep!(
     stage::EMPIC1D{T},
     work,
@@ -1214,7 +1178,7 @@ function _empic_collection_finish_interval!(
     g = stage.g
     _empic_collection_current!(stage, work)
     _empic_collection_charge!(stage.rho_np1, stage, work, target)
-    _esirkepov_Jx!(stage, _empic1d_collection_Jx0(stage, work), dt)
+    _esirkepov_Jx!(stage, _empic_screened_Jx0(stage, work), dt)
     _empic1d_update_fields!(stage, g, g.n[1], stage.c * stage.c, parts, previous, dt)
     _empic_collection_require_finite_fields(stage)
     all(isfinite, stage.Bzc) ||

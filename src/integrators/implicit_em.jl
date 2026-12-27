@@ -700,17 +700,10 @@ function _implicit_em_residual!(
     w, g = st.work, st.g
     _implicit_em_unpack!(w, g, z)
     _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
-    data = (work = w.current_work, density = w.density)
-    _empic_current_sum!(
-        w.endpoint.Jraw,
-        data,
-        w.midpoint_species,
-        w.midpoint_species,
-        w.mobile,
-        g,
-        st.shape,
-        Val(:stored_positions),
-    )
+    active =
+        all(w.mobile) ? w.midpoint_species :
+        [ps for (i, ps) in enumerate(w.midpoint_species) if w.mobile[i]]
+    _empic_signed_current!(w.endpoint.Jraw, w.endpoint.J, w.curlB, active, g, st.shape, (1, 2, 3))
     _empic_correct_current!(w.endpoint.J, w.endpoint.Jraw, w.old.rho_n, w.endpoint.rho_np1, g, w.h)
     all(a -> all(isfinite, a), w.endpoint.J) || throw(_ImplicitEMTrialError(:current_range))
     _empic_gauss!(w.endpoint.E, w.endpoint.rho_np1, g)

@@ -1,0 +1,5 @@
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float32 |    6      6  5.5s
+Test Summary:                                      | Pass  Total  Time
+The electromagnetic model has known types, Float64 |    6      6  3.0s
+exit = 0

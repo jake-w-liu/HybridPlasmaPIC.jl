@@ -320,6 +320,24 @@ reader refuses an incompatible stored endpoint when its fresh
 charge deposit disagrees. Recompute such states from an earlier
 consistent checkpoint.
 
+### Signed midpoint current
+
+For unmetered serial collections the same issue can arise in any
+velocity component, even within one population. The midpoint deposit
+tracks the sum of absolute marker contributions at each node. For a
+nonzero sum, if the current magnitude is at most `sqrt(eps(T))` times
+that sum, it recomputes the signed products of the stored charge,
+weight, velocity and shape factors together before scaling by volume.
+The planar model also checks the mean longitudinal current before
+solving continuity. The implicit spectral stepper screens the midpoint
+current inside the residual evaluation.
+
+The [moving neutral distributions](../benchmark/measurements/midpoint_current_2026_12_27/README.md)
+gave zero current and fields in both precisions. The screen targets
+severe cancellation. Other rounding errors remain possible. These
+changes retain the checkpoint layout but may change a subsequent
+step. The coupled controller uses its [own arithmetic policy](EMPIC_COUPLED_ERROR_CONTROL.md#stabilize-charge-current-and-fourier-projections).
+
 ## Numerical range limits
 
 These repairs keep the ordinary operation order and results, and switch to an

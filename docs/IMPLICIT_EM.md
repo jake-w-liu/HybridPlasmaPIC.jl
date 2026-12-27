@@ -54,7 +54,10 @@ The endpoint charge includes [recovery of signed contributions](EMPIC_SPECIES_IM
 at nodes with severe cancellation. A [cold plasma test](../benchmark/measurements/signed_charge_2026_12_27/README.md)
 checks that a zero-weight tracer stays stationary through restart,
 including when a different marker ordering changes a separately
-rounded population density.
+rounded population density. The same [moving distributions](../benchmark/measurements/midpoint_current_2026_12_27/README.md)
+now give zero current in the residual evaluation. The [signed midpoint
+check](EMPIC_SPECIES_IMPLEMENTATION.md#signed-midpoint-current) operates
+on mobile species before the continuity correction.
 
 An advancing step requires a positive `dt` that increases the clock.
 A zero-duration call validates the boundary without advancing. A later

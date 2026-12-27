@@ -773,7 +773,7 @@ end
 
 # Test the stencil address before expanding any dyadic products. One
 # scratch integer serves every selected marker and periodic image.
-function _add_cancelled_charge!(pending, bases, ps::ParticleSet{D}, g, shape) where {D}
+function _add_cancelled_moment!(pending, bases, ps::ParticleSet{D}, g, shape, component) where {D}
     q, eq = _dyadic_parts(ps.q)
     iszero(q) && return nothing
     term, scratch = BigInt(), BigInt()
@@ -791,6 +791,11 @@ function _add_cancelled_charge!(pending, bases, ps::ParticleSet{D}, g, shape) wh
             w, ew = _dyadic_parts(ps.weight[p])
             power = eq + ew
             _mul_int64!(term, _set_int64!(term, q), w, scratch)
+            if !iszero(component)
+                velocity, ev = _dyadic_parts(ps.v[component][p])
+                _mul_int64!(term, term, velocity, scratch)
+                power += ev
+            end
             for d = 1:D
                 factor, e = _dyadic_parts(stencil[d][2][o[d]])
                 _mul_int64!(term, term, factor, scratch)
@@ -805,7 +810,7 @@ end
 # Revisit only nodes where opposite populations lost at least half the
 # significand. Sum signed marker terms before dividing by the volume and
 # before adding the background. The density scratch remains untouched.
-function _recover_charge_rows!(
+function _recover_signed_rows!(
     rho::Array{T},
     pending,
     species,
@@ -813,6 +818,7 @@ function _recover_charge_rows!(
     shape,
     sign,
     background,
+    component = 0,
 ) where {T}
     # In two and three dimensions mark the periodic stencil origins
     # that can reach a selected node. Other particles need one lookup.
@@ -829,7 +835,7 @@ function _recover_charge_rows!(
         active
     end
     for ps in species
-        _add_cancelled_charge!(pending, bases, ps, g, shape)
+        _add_cancelled_moment!(pending, bases, ps, g, shape, component)
     end
     scale = _exact_rational(sign) / prod(_exact_rational, g.dx)
     offset = _exact_rational(background)
@@ -896,7 +902,7 @@ function _charge_density_sum!(
             rho[I] = _from_exact(T, exact[I])
         end
     elseif eligible && pending !== nothing
-        _recover_charge_rows!(rho, pending, species, g, shape, sign, background)
+        _recover_signed_rows!(rho, pending, species, g, shape, sign, background)
     end
     return (; eligible, lost)
 end

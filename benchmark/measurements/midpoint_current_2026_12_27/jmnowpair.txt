@@ -1,0 +1,7 @@
+(name = :pair_line, setup = (ms = 3.3995, bytes = 3010164), steps = [(ms = 42.096399999999996, bytes = 6369536), (ms = 14.2808, bytes = 5157672), (ms = 14.3359, bytes = 5525088), (ms = 17.080000000000002, bytes = 5894912), (ms = 18.8282, bytes = 6262248)], diagnostics = (ms = 0.7109, bytes = 231644))
+(name = :pair_line, save = (ms = 20.1288, bytes = 2925678), load = (ms = 6.2792, bytes = 5811331), file_bytes = 758795, peak_bytes = 0x0000000032b69000)
+(name = :pair_plane, setup = (ms = 5.8934, bytes = 2820157), steps = [(ms = 20.9079, bytes = 4684666), (ms = 15.769100000000002, bytes = 4248957), (ms = 19.1067, bytes = 4378492), (ms = 24.0573, bytes = 4490374), (ms = 26.1659, bytes = 4611741)], diagnostics = (ms = 1.1733, bytes = 420676))
+(name = :pair_plane, save = (ms = 25.7751, bytes = 2533428), load = (ms = 7.3191999999999995, bytes = 4730543), file_bytes = 529337, peak_bytes = 0x0000000035bde000)
+(name = :pair_box, setup = (ms = 309.48170000000005, bytes = 68010679), steps = [(ms = 781.9476, bytes = 221256130), (ms = 1198.7963, bytes = 244207696), (ms = 931.7117000000001, bytes = 267302626), (ms = 1052.4762, bytes = 291010170), (ms = 1187.5762, bytes = 314729386)], diagnostics = (ms = 1.3940000000000001, bytes = 548604))
+(name = :pair_box, save = (ms = 443.3451, bytes = 114009224), load = (ms = 405.6111, bytes = 118065804), file_bytes = 1022022, peak_bytes = 0x000000003b8a1000)
+exit = 0

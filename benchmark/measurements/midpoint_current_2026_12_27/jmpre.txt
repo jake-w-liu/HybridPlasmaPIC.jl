@@ -1,0 +1,355 @@
+(julia = v"1.13.5", cpu = "arrowlake-s")
+(T = Float32, dims = (128,), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 1283.0, trials = [1321.55, 1294.65, 1283.0, 1284.725, 1274.075, 1277.825, 1271.4499999999998], sample = (-0.028695289f0, -0.04559555f0, -0.00922899f0))
+(T = Float32, dims = (128,), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 847.475, trials = [858.075, 850.875, 849.6, 844.95, 845.95, 847.475, 843.6], sample = (0.0f0, 0.0f0, 0.0f0))
+(T = Float32, D = 1, expected = (-0.028695274f0, -0.045595534f0, -0.009229003f0))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0f0, 0.0f0, 0.0f0) == (-0.028695274f0, -0.045595534f0, -0.009229003f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float32}, dims::Tuple{Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, dims = (16, 16), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 3166.775, trials = [3212.0, 3166.775, 3181.725, 3160.3, 3178.7, 3166.2999999999997, 3165.7999999999997], sample = (-0.20452055f0, 0.18378878f0, -0.029055469f0))
+(T = Float32, dims = (16, 16), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 2462.7999999999997, trials = [2431.8500000000004, 2498.525, 2487.7749999999996, 2456.2, 2429.5, 2658.175, 2462.7999999999997], sample = (0.0f0, 0.0f0, 0.0f0))
+(T = Float32, D = 2, expected = (-0.20452058f0, 0.18378879f0, -0.029055519f0))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0f0, 0.0f0, 0.0f0) == (-0.20452058f0, 0.18378879f0, -0.029055519f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float32}, dims::Tuple{Int64, Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, dims = (8, 8, 8), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 6718.625, trials = [6768.35, 6586.85, 6718.625, 6698.675, 6766.65, 6674.8, 6835.049999999999], sample = (-0.15143606f0, 0.10355293f0, 0.1489467f0))
+(T = Float32, dims = (8, 8, 8), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 5227.425, trials = [5227.425, 5294.825000000001, 5785.674999999999, 5666.95, 5126.3, 5108.925, 5171.4], sample = (0.0f0, 0.0f0, 0.0f0))
+(T = Float32, D = 3, expected = (-0.15143603f0, 0.10355294f0, 0.14894666f0))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0f0, 0.0f0, 0.0f0) == (-0.15143603f0, 0.10355294f0, 0.14894666f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float32}, dims::Tuple{Int64, Int64, Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, dims = (128,), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 1520.125, trials = [1567.15, 1521.9, 1523.0, 1520.125, 1508.075, 1481.2250000000001, 1454.225], sample = (-0.10605062315874136, 0.16213154214417372, 0.12805541739706874))
+(T = Float64, dims = (128,), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 871.325, trials = [872.725, 868.4250000000001, 872.775, 871.325, 868.35, 872.025, 870.675], sample = (0.0, 0.0, 0.0))
+(T = Float64, D = 1, expected = (-0.09960276922134, 0.16465600164436384, 0.13068435966276398))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0, 0.0, 0.0) == (-0.09960276922134, 0.16465600164436384, 0.13068435966276398)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float64}, dims::Tuple{Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, dims = (16, 16), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 3606.775, trials = [3606.775, 3590.375, 3624.25, 3656.05, 3569.625, 3521.3, 3639.375], sample = (-0.37615952364707167, 0.09235443474240823, 0.007623056654229965))
+(T = Float64, dims = (16, 16), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 2174.75, trials = [2174.75, 2128.65, 2147.775, 2147.275, 2323.275, 2302.475, 2175.025], sample = (0.0, 0.0, 0.0))
+(T = Float64, D = 2, expected = (-0.3761595236470715, 0.09235443474240829, 0.0076230566542299))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0, 0.0, 0.0) == (-0.3761595236470715, 0.09235443474240829, 0.0076230566542299)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float64}, dims::Tuple{Int64, Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, dims = (8, 8, 8), shape = CIC(), n = 16384, heavy = false, bytes = 0, us = 7586.200000000001, trials = [7720.775, 7754.475, 7504.224999999999, 7676.0, 7586.200000000001, 7566.25, 7512.325], sample = (-0.157819255981843, 0.052962362333352345, 0.006665263454534522))
+(T = Float64, dims = (8, 8, 8), shape = CIC(), n = 16384, heavy = true, bytes = 0, us = 5547.25, trials = [5402.275, 5518.475, 5672.9, 5552.125, 5820.4, 5410.875, 5547.25], sample = (0.0, 0.0, 0.0))
+(T = Float64, D = 3, expected = (-0.15781925598184293, 0.05296236233335234, 0.006665263454534516))
+
+Signed midpoint current: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+  Expression: map(first, j) == expected
+   Evaluated: (0.0, 0.0, 0.0) == (-0.15781925598184293, 0.05296236233335234, 0.006665263454534516)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] bench(T::Type{Float64}, dims::Tuple{Int64, Int64, Int64}, shape::CIC, heavy::Bool)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:103
+   [3] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:110 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, model = :implicit, axis = 1, J = 0.010416667f0, E = 0.00032536354f0)
+
+Float32 implicit 1: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+
+Float32 implicit 2: Error During Test at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113
+  Got exception outside of a @test
+  implicit EM linear_residual; velocity/E/B residuals=(Inf32, Inf32, Inf32), tolerance=2.920858e-5, Newton iterations=1
+  Stacktrace:
+    [1] _implicit_pic_solve!(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, ::Type{Float32})
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_pic_nonlinear.jl:208
+    [2] step!(st::ImplicitEMPICStepper{1, Float32, FourierGrid{1, Float32, FFTW.cFFTWPlan{ComplexF32, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF32, FFTW.cFFTWPlan{ComplexF32, 1, true, 1, UnitRange{Int64}}, Float32}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float32}, dx::Tuple{Float32}, c::Float32, species_scalars::Tuple{Tuple{Float32, Float32}, Tuple{Float32, Float32}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float32, nonlinear_atol::Float32, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float32, constraint_atol::Float32}}, species::Vector{ParticleSet{1, Float32, Vector{Float32}, Vector{Float32}, Vector{Float32}, Vector{UInt64}, Vector{UInt32}}}, dt::Float32)
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_em.jl:1025
+    [3] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+      @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:22
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [5] macro expansion
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+    [6] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [7] top-level scope
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [10] _start()
+      @ Base .\client.jl:577
+(T = Float32, model = :general, axis = 1, J = 0.010416667f0, E = 0.00032552084f0)
+
+Float32 general 1: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, model = :general, axis = 2, J = 2.0f0, E = 0.0625f0)
+
+Float32 general 2: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, model = :planar, axis = 1, J = 0.5f0, E = 0.015625f0)
+
+Float32 planar 1: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float32, model = :planar, axis = 2, J = 2.0f0, E = 0.0625f0)
+
+Float32 planar 2: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float32}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+
+Float64 implicit 1: Error During Test at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113
+  Got exception outside of a @test
+  implicit EM linear_residual; velocity/E/B residuals=(Inf, Inf, Inf), tolerance=4.864849264170819e-12, Newton iterations=1
+  Stacktrace:
+    [1] _implicit_pic_solve!(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}}, ::Type{Float64})
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_pic_nonlinear.jl:208
+    [2] step!(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Float64)
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_em.jl:1025
+    [3] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+      @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:22
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [5] macro expansion
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+    [6] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [7] top-level scope
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [10] _start()
+      @ Base .\client.jl:577
+
+Float64 implicit 2: Error During Test at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113
+  Got exception outside of a @test
+  implicit EM linear_residual; velocity/E/B residuals=(Inf, Inf, Inf), tolerance=9.313367854701937e-10, Newton iterations=1
+  Stacktrace:
+    [1] _implicit_pic_solve!(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}}, ::Type{Float64})
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_pic_nonlinear.jl:208
+    [2] step!(st::ImplicitEMPICStepper{1, Float64, FourierGrid{1, Float64, FFTW.cFFTWPlan{ComplexF64, -1, true, 1, Tuple{Int64}}, AbstractFFTs.ScaledPlan{ComplexF64, FFTW.cFFTWPlan{ComplexF64, 1, true, 1, UnitRange{Int64}}, Float64}}, @NamedTuple{family::Symbol, D::Int64, T::DataType, ncell::Tuple{Int64}, L::Tuple{Float64}, dx::Tuple{Float64}, c::Float64, species_scalars::Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}, shape::Symbol, mobility::Symbol, background::Symbol, grid_policy::Symbol, source_policy::Symbol, phase::Symbol, residual::Symbol, force::Symbol, quadrature::Symbol, current::Symbol, derivative::Symbol, norm::Symbol, solver::Symbol, nonlinear_rtol::Float64, nonlinear_atol::Float64, max_newton::Int64, max_linear::Int64, memory::Int64, max_backtrack::Int64, max_jv_shrink::Int64, constraint_rtol::Float64, constraint_atol::Float64}}, species::Vector{ParticleSet{1, Float64, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{UInt64}, Vector{UInt32}}}, dt::Float64)
+      @ HybridPlasmaPIC <parent>\src\integrators\implicit_em.jl:1025
+    [3] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+      @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:22
+    [4] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [5] macro expansion
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+    [6] macro expansion
+      @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+    [7] top-level scope
+      @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+    [8] include(mod::Module, _path::String)
+      @ Base .\Base.jl:309
+    [9] exec_options(opts::Base.JLOptions)
+      @ Base .\client.jl:344
+   [10] _start()
+      @ Base .\client.jl:577
+(T = Float64, model = :general, axis = 1, J = 0.010416666666666666, E = 0.0003255208333333333)
+
+Float64 general 1: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, model = :general, axis = 2, J = 2.0, E = 0.0625)
+
+Float64 general 2: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, model = :planar, axis = 1, J = 1.0, E = 0.03125)
+
+Float64 planar 1: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+(T = Float64, model = :planar, axis = 2, J = 2.0, E = 0.0625)
+
+Float64 planar 2: Test Failed at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+  Expression: iszero(E) && iszero(J)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] experiment(T::Type{Float64}, model::Symbol, axis::Int64)
+     @ Main <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:35
+   [3] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [4] macro expansion
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:113 [inlined]
+   [5] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [6] top-level scope
+     @ <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:109
+Test Summary:           | Pass  Fail  Error  Total   Time
+Signed midpoint current |   24    15      3     42  55.0s
+  Float32 implicit 1    |    1     1             2  14.4s
+  Float32 implicit 2    |    1            1      2   0.6s
+  Float32 general 1     |    1     1             2   0.0s
+  Float32 general 2     |    1     1             2   0.0s
+  Float32 planar 1      |    1     1             2   0.0s
+  Float32 planar 2      |    1     1             2   0.0s
+  Float64 implicit 1    |    1            1      2   9.9s
+  Float64 implicit 2    |    1            1      2   0.0s
+  Float64 general 1     |    1     1             2   0.1s
+  Float64 general 2     |    1     1             2   0.0s
+  Float64 planar 1      |    1     1             2   0.0s
+  Float64 planar 2      |    1     1             2   0.0s
+RNG of the outermost testset: Xoshiro(0x8eaa8c3689950f56, 0x047aba05a62fcee5, 0xe235570ab8867f9b, 0x5342c671a74c1b79, 0x4df8da98a9d9ba5b)
+ERROR: LoadError: Some tests did not pass: 24 passed, 15 failed, 3 errored, 0 broken.
+in expression starting at <benchmark>\benchmark\measurements\midpoint_current_2026_12_27\compare.jl:108
+exit = 1

@@ -57,13 +57,15 @@ current on the next accepted step.
 On that first drift, two large opposite species currents can cancel and
 erase a smaller current from the existing plasma. For each component at
 each node, the stepper compares the deposited current with the sum of
-absolute midpoint contributions from each population. If its magnitude
-is at most `sqrt(eps(T))` times either nonzero sum, the stepper recomputes
+absolute midpoint contributions over both populations. If its magnitude
+is at most `sqrt(eps(T))` times this nonzero sum, the stepper recomputes
 that component from both populations together. It accumulates the exact
 products of represented charges, weights, velocities and stencil weights,
 then divides by the cell volume and rounds once. This check precedes the
 Fourier continuity correction and also covers cancellations within a
 population. Ordinary components retain the native accumulation order.
+The [shared midpoint deposit](../benchmark/measurements/midpoint_current_2026_12_27/README.md)
+checks both populations during the same pass as the ordinary current.
 The screen does not guarantee correct rounding of every current.
 
 The wrapper reconstructs closing integer-time magnetic field from the carried

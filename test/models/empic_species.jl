@@ -764,3 +764,36 @@ end
     hyper = FourierGrid((2, 2, 2, 2), (1.0, 1.0, 1.0, 1.0))
     check_inputs("supports D = 1, 2, or 3" => () -> EMPIC(hyper, ParticleSet{4,Float64}[]))
 end
+
+@testset "Identical moving distributions cancel before current rounding" begin
+    for T in (Float32, Float64), model in (:implicit, :general, :planar), axis = 1:2
+        g = FourierGrid((3,), (T(3),))
+        e, i = [ParticleSet{1,T}(3; q, m = 1) for q in (-1, 1)]
+        i.id .= 4:6
+        e.weight .= T[ldexp(one(T), precision(T)), 1, 1]
+        i.weight .= reverse(e.weight)
+        e.v[axis] .= one(T)
+        i.v[axis] .= one(T)
+        h = T(1 / 32)
+        species = [e, i]
+        if model === :implicit
+            st = init!(ImplicitEMPICStepper(g, CIC(), species; c = 2), species)
+            step!(st, species, h)
+            a = st.fields
+            @test all(iszero, (a.Jraw..., a.J..., a.E..., a.B...))
+        else
+            solver = model === :general ? EMPIC : EMPIC1D
+            st = init_empic!(solver(g, species; c = 2), species)
+            step_empic!(st, species, h)
+            if model === :general
+                @test all(iszero, (st.Jraw..., st.J..., st.E..., st.B...))
+            else
+                @test all(iszero, (st.Jx, st.Jy, st.Ex, st.Ey, st.Bz))
+            end
+        end
+        for ps in species
+            @test all(==(axis == 1 ? h : zero(T)), only(ps.x))
+            @test all(isone, ps.v[axis])
+        end
+    end
+end

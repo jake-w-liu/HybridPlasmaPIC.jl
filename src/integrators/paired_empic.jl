@@ -368,68 +368,6 @@ function _empic_collection_charge!(rho, stage, work::_PairedEMPICWork, target)
     return rho
 end
 
-# A colocated pair can hide the earlier plasma current when opposite
-# populations are rounded separately. Compare each midpoint component to
-# the unsigned contributions at the same node, including cancellation
-# within a population. Keep the ordinary arithmetic on unaffected nodes.
-function _empic_collection_current!(stage::EMPIC{D,T}, work::_PairedEMPICWork) where {D,T}
-    g, shape = stage.g, stage.shape
-    current = _empic_current_sum!(
-        stage.Jraw,
-        stage,
-        work.staged,
-        work.midpoints,
-        work.mobile,
-        g,
-        shape,
-        Val(:recorded_midpoints),
-    )
-    # The ordinary owner already replays every component on range loss.
-    volume = _moment_volume(g)
-    scale = abs(first(work.staged).q) / volume.volume
-    (volume.lost || _deposition_range_lost(scale) || iszero(scale)) && return current
-    rows = ntuple(Val(2)) do i
-        ps = work.staged[i]
-        ParticleSet{D,T}(work.midpoints[i], ps.v, ps.weight, ps.id, ps.tag, ps.q, ps.m)
-    end
-    magnitudes = map(similar, current)
-    pending = zeros(UInt8, g.n)
-    for ps in rows
-        # The gather buffers are idle between the kick and the field solve.
-        _ensure_empic_electron_buffers!(stage, nparticles(ps))
-        foreach((out, v) -> out .= abs.(v), stage.Ep, ps.v)
-        factors = map(v -> (ps.weight, v), stage.Ep)
-        _deposit_moments_kernel!(magnitudes, ps, factors, g, shape, Val(false))
-        for c = 1:3, I in eachindex(pending)
-            bound = scale * magnitudes[c][I]
-            if !iszero(bound) && abs(current[c][I]) <= sqrt(eps(T)) * bound
-                pending[I] |= UInt8(1) << (c - 1)
-            end
-        end
-    end
-    any(!iszero, pending) || return current
-    sums = ntuple(_ -> zeros(_PairedEMPICQ, g.n), Val(4))
-    for ps in rows
-        _deposit_exact_charged_moments!(
-            sums,
-            ps,
-            g,
-            shape,
-            Val(:periodic),
-            node -> !iszero(pending[node...]),
-        )
-    end
-    exact_volume = prod(_exact_rational, g.dx)
-    for c = 1:3, I in eachindex(pending)
-        iszero(pending[I] & (UInt8(1) << (c - 1))) && continue
-        value = _from_exact(T, sums[c+1][I] / exact_volume)
-        isfinite(value) ||
-            throw(ArgumentError("paired EMPIC signed current exceeds the numeric range"))
-        current[c][I] = value
-    end
-    return current
-end
-
 function init!(st::PairedEMPICStepper, species::AbstractVector = st.species)
     _paired_empic_acquire!(st)
     try
