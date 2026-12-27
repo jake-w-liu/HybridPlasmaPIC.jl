@@ -1,0 +1,24 @@
+[testset] depth=2 seconds=14.9 compile=14.8 name=The pressure and all receipts follow their equations: baths
+[testset] depth=2 seconds=1.9 compile=1.9 name=The pressure and all receipts follow their equations: fluxes
+[testset] depth=2 seconds=8.9 compile=5.1 name=Restarts continue exactly, and damaged files are refused: baths
+[testset] depth=2 seconds=1.5 compile=0.6 name=Restarts continue exactly, and damaged files are refused: fluxes
+[testset] depth=2 seconds=1.3 compile=1.2 name=A lossless sheath has the electron flux of a reflecting face
+[testset] depth=2 seconds=1.2 compile=1.2 name=Faces without a bath let no heat through
+[testset] depth=2 seconds=1.3 compile=0.7 name=A level is refused by its heat flow, its error or an impossible stage
+[testset] depth=1 seconds=33.2 compile=27.1 name=models/open_hall_centered_pressure.jl
+[testset] depth=1 seconds=1.0 compile=0.9 name=models/open_hall_checkpoint_schema.jl
+[testset] depth=2 seconds=3.7 compile=3.6 name=A step follows the equations of the field, the ions and the sources
+[testset] depth=2 seconds=1.3 compile=1.3 name=A step with waves across the domain follows the equations in the plane
+[testset] depth=2 seconds=9.5 compile=9.5 name=A step in three dimensions and single precision repeats the planar one
+[testset] depth=2 seconds=1.6 compile=1.4 name=The pressure of adiabatic electrons follows from the density
+[testset] depth=2 seconds=1.2 compile=1.0 name=With a normal field a step follows the equations along x
+[testset] depth=2 seconds=1.5 compile=0.3 name=The first report accounts for every accumulated exchange
+[testset] depth=2 seconds=3.3 compile=2.0 name=The resistive opening state fixes charge, energy and boundary enthalpy
+[testset] depth=2 seconds=9.1 compile=1.0 name=Both restart formats continue exactly, and damaged files are refused
+[testset] depth=2 seconds=1.2 compile=0.4 name=A step that cannot be taken leaves the model unchanged
+[testset] depth=2 seconds=1.4 compile=1.3 name=Invalid arguments are refused
+[testset] depth=1 seconds=37.1 compile=24.0 name=models/open_hall_hybrid.jl
+[testset] depth=0 seconds=71.6 compile=52.3 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 1994   1994  1m11.6s
+exit = 0

@@ -1,0 +1,9 @@
+[testset] depth=2 seconds=2.4 compile=1.9 name=Every wall law equals the sum over its single contacts
+[testset] depth=2 seconds=1.6 compile=1.3 name=Receipts that no wall can produce are refused
+[testset] depth=1 seconds=5.5 compile=4.5 name=boundaries/open_hall_ion_wall.jl
+[testset] depth=2 seconds=1.0 compile=0.2 name=A represented incident flux at the bottom of the speed range
+[testset] depth=1 seconds=4.2 compile=2.8 name=boundaries/particle_reservoir.jl
+[testset] depth=0 seconds=10.0 compile=7.5 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 6004   6004  10.0s
+exit = 0

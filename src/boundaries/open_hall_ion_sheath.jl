@@ -227,6 +227,25 @@ function _open_hall_apply_ion_boundary!(
     return (face = path.face, position = path.position, velocity = path.velocity, weight = weight)
 end
 
+# All impulses on a given face have the same sign. For blocked
+# mass M and incident normal energy K, each speed is positive and
+# at most sqrt(2q*potential/m). With I the total reflected impulse,
+# 4K <= |I| * sqrt(2q*potential/m). When every reflection is blocked
+# Cauchy also gives I^2 <= 8 M K, with equality for a single speed.
+function _open_hall_blocked_turns_valid(row, contacts, q, m, potential)
+    charge, energy = row.blocked_charge, row.blocked_normal_energy
+    turns = row.blocked_contacts
+    iszero(turns) && return iszero(charge) && iszero(energy)
+    barrier = q * potential
+    barrier > 0 && 0 <= energy <= potential * charge && iszero(charge) == iszero(energy) ||
+        return false
+    impulse_squared = row.wall.reflection.normal_impulse^2
+    8m * energy^2 <= barrier * impulse_squared || return false
+    turns == contacts || return true
+    limit = 8 * (m * charge / q) * energy
+    return isone(turns) ? impulse_squared == limit : impulse_squared <= limit
+end
+
 function _open_hall_validate_ion_wall(
     walls::_OpenHallSheathIonBoundary{T},
     ledger,
@@ -270,11 +289,7 @@ function _open_hall_validate_ion_wall(
             row.sheath_work,
         ))
         0 <= blocked <= contacts &&
-            (
-                iszero(blocked) ? all(iszero, (row.blocked_charge, row.blocked_normal_energy)) :
-                q * potential > 0 &&
-                0 <= row.blocked_normal_energy <= potential * row.blocked_charge
-            ) &&
+            _open_hall_blocked_turns_valid(row, contacts, q, m, potential) &&
             (!isone(fraction) || blocked == contacts) ||
             throw(ArgumentError("open Hall sheath turn receipt violates its normal energy barrier"))
         _open_hall_validate_fractional_ion_row(

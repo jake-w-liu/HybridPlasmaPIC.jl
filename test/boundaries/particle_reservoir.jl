@@ -54,6 +54,37 @@ Random.rand(rng::Script, ::Type{T}) where {T<:AbstractFloat} = T(popfirst!(rng.n
     end
 end
 
+@testset "A represented incident flux at the bottom of the speed range" begin
+    for T in (Float32, Float64)
+        u = nextfloat(zero(T))
+        for a = -6:7, s = 1:7
+            expected = T(BigFloat(u) * s * exact_flux(BigFloat(a) / s))
+            @test flux_per_density(T(a) * u, T(s) * u) == expected
+        end
+        ps = ParticleSet{1,T}(0)
+        carry = Ref(0.0)
+        id = Ref(UInt64(1))
+        n = inject_face_1d!(
+            ps,
+            Xoshiro(31),
+            zero(T),
+            1,
+            one(T),
+            u,
+            u,
+            (zero(T), zero(T)),
+            zero(T),
+            one(T),
+            u,
+            carry,
+            id,
+        )
+        @test n == 1 && ps.weight == [u]
+        @test carry[] == 0 && id[] == 2
+        @test all(>(zero(T)), ps.v[1])
+    end
+end
+
 @testset "A uniform number selects the speed below which that share of the flux lies" begin
     for T in (Float32, Float64)
         for d in (0, 0.25, 3, 40, -0.5), share in (0.01, 0.5, 0.99), spread in (1, floatmax(T) / 64)

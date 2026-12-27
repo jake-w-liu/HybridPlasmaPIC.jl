@@ -1,0 +1,17 @@
+Julia 1.13.5, check summary on the parent plus the new assertions
+Test Summary:                                                                | Pass  Fail  Total   Time
+Flux and turning                                                             | 5927    77   6004  10.1s
+  The inward flux equals the half-space integral of the Maxwellian           |   36           36   0.7s
+  A represented incident flux at the bottom of the speed range               |  128    74    202   1.6s
+  A uniform number selects the speed below which that share of the flux lies |   78           78   0.3s
+  Speeds against an outward drift have the moments of the flux               |    8            8   0.2s
+  Each step injects the metered number of particles into the swept slab      |   39           39   0.7s
+  A rejected injection changes neither the particles nor the counters        |   18           18   0.5s
+  The whole id interval and the trial draws are checked before publication   |   14           14   0.2s
+  A draw budget limits the uniform numbers without changing them             |    7            7   0.0s
+  Compact only the old ions, in order, after the kick                        |   14           14   0.7s
+  Compact only the old ions, in order, after the kick                        |   14           14   0.2s
+  Every wall law equals the sum over its single contacts                     | 3675         3675   2.1s
+  Receipts that no wall can produce are refused                              | 1861     3   1864   1.9s
+  The number of contacts is limited, and invalid wall laws are refused       |   35           35   0.1s
+exit = 1

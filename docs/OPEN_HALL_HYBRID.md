@@ -436,7 +436,14 @@ material.
 
 Checkpoint and archive restore bind the prescribed potential and material
 fractions and verify the signed work, barrier receipt and collected
-energy identities. The thin law is a stationary numerical boundary
+energy identities. For blocked normal energy K, total reflected normal
+impulse I and barrier qV > 0, same-side impacts give 8mK² ≤ qV I².
+When every reflection is blocked, I² ≤ 8MK, where M is the blocked
+mass. A single reflection requires equality. The [turning and flux
+checks](../benchmark/measurements/hall_turns_2026_12_27/README.md) include zero-weight
+contacts and both signs of charge.
+
+The thin law is a stationary numerical boundary
 with prescribed potential. Self-consistent sheath fields, electron
 currents, finite sheath flight time and material evolution remain open.
 

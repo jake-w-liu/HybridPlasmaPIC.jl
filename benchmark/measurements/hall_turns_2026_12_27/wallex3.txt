@@ -1,0 +1,22 @@
+(julia = v"1.13.5", cpu = "arrowlake-s")
+(T = Float32, u = 1.0f-45, f = 1.0f-45, count = 1)
+(T = Float32, q = -2.0f0, weight = 0.0f0, accepted = Int64[])
+(T = Float32, q = -2.0f0, weight = 1.0f-45, accepted = Int64[])
+(T = Float32, q = -2.0f0, weight = 1.0f0, accepted = Int64[])
+(T = Float32, q = 2.0f0, weight = 0.0f0, accepted = Int64[])
+(T = Float32, q = 2.0f0, weight = 1.0f-45, accepted = Int64[])
+(T = Float32, q = 2.0f0, weight = 1.0f0, accepted = Int64[])
+(T = Float32, count = 32768, total = 18397.117f0, bytes = 0, ns = 10.0799560546875, times = [0.0003923, 0.0003115, 0.0002987, 0.0003011, 0.0003303, 0.0004134, 0.0003046, 0.000303, 0.000391, 0.0004076, 0.0003867])
+Test Summary:                          | Pass  Total  Time
+Exact turn and small speeds in Float32 |   38     38  3.1s
+(T = Float64, u = 5.0e-324, f = 5.0e-324, count = 1)
+(T = Float64, q = -2.0, weight = 0.0, accepted = Int64[])
+(T = Float64, q = -2.0, weight = 5.0e-324, accepted = Int64[])
+(T = Float64, q = -2.0, weight = 1.0, accepted = Int64[])
+(T = Float64, q = 2.0, weight = 0.0, accepted = Int64[])
+(T = Float64, q = 2.0, weight = 5.0e-324, accepted = Int64[])
+(T = Float64, q = 2.0, weight = 1.0, accepted = Int64[])
+(T = Float64, count = 32768, total = 18397.115290826776, bytes = 0, ns = 9.173583984375, times = [0.0003011, 0.0003043, 0.0002974, 0.0002976, 0.0003022, 0.000306, 0.0002977, 0.0002975, 0.0003075, 0.0003006, 0.0002978])
+Test Summary:                          | Pass  Total  Time
+Exact turn and small speeds in Float64 |   38     38  1.4s
+exit = 0

@@ -123,7 +123,24 @@ normal drift `a` (into the domain) and normal thermal speed `σ`:
 """
 function flux_per_density(a::T, σ::T) where {T}
     aT, σT = _validated_flux_sampler_params(a, σ)
-    σT == zero(T) && return max(aT, zero(T))
+    if T <: Union{Float16,Float32,Float64} && σT >= 4floatmin(T)
+        return _flux_from_speeds(aT, σT)
+    end
+    _particle_stored_zero(σT) && return max(aT, zero(T))
+    if T <: Union{Float16,Float32,Float64} && abs(aT) < 4floatmin(T)
+        # Flux is homogeneous of degree one in the two speeds. At the
+        # bottom of the range, rounding a/2 and sigma/sqrt(2pi)
+        # separately can lose both terms. Work in units of floatmin
+        # and round only the combined flux to the original quantum.
+        unit = _exact_rational(floatmin(T))
+        scaled(x) = _from_exact(Float64, _exact_rational(x) / unit)
+        value = _flux_from_speeds(scaled(aT), scaled(σT))
+        return _from_exact(T, _exact_rational(value) * unit)
+    end
+    return _flux_from_speeds(aT, σT)
+end
+
+function _flux_from_speeds(aT::T, σT::T) where {T}
     d = aT / σT
     if aT < zero(T)
         b = -d

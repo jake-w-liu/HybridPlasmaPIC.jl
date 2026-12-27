@@ -1,0 +1,21 @@
+Source <checkout>\src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_mixed_hall_pic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_mixed_hall_pic |   51     51  1m07.7s
+peak=1223106560
+Source <checkout>\src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_mixed_hall_pic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_mixed_hall_pic |   51     51  1m07.7s
+peak=1224351744
+Source <checkout>\src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_mixed_hall_pic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_mixed_hall_pic |   51     51  1m07.6s
+peak=1230405632
+Source <checkout>\src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_mixed_hall_pic
+Test Summary:             | Pass  Total     Time
+mpi/pencil_mixed_hall_pic |   51     51  1m07.7s
+peak=1218936832
+exit = 0

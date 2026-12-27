@@ -1,0 +1,12 @@
+[testset] depth=2 seconds=1.5 compile=1.5 name=Compact only the old ions, in order, after the kick
+[testset] depth=2 seconds=3.6 compile=3.2 name=Every wall law equals the sum over its single contacts
+[testset] depth=2 seconds=3.2 compile=2.9 name=Receipts that no wall can produce are refused
+[testset] depth=1 seconds=9.4 compile=8.5 name=boundaries/open_hall_ion_wall.jl
+[testset] depth=2 seconds=1.2 compile=0.6 name=A represented incident flux at the bottom of the speed range
+[testset] depth=2 seconds=1.4 compile=1.4 name=Each step injects the metered number of particles into the swept slab
+[testset] depth=2 seconds=1.1 compile=1.1 name=A rejected injection changes neither the particles nor the counters
+[testset] depth=1 seconds=6.2 compile=4.9 name=boundaries/particle_reservoir.jl
+[testset] depth=0 seconds=16.2 compile=13.9 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC | 6004   6004  16.2s
+exit = 0
