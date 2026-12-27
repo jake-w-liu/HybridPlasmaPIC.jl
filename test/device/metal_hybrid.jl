@@ -250,6 +250,41 @@ end
     @test (s.time, s.step, s.velocity_offset) == (0, 0, 0)
 end
 
+@testset "The opening clock must allow every prior RK4 stage and kick" begin
+    for (NB, mass, factor) in ((1, 1, 6), (4, 1, 24), (1, 10, 20))
+        ps = ions([(i * DX, (0, 0, 0)) for i = 0:(N-1)]; m = mass)
+        st = model_of(
+            T -> IsothermalElectrons(zero(T)),
+            [ps];
+            variable_dt = true,
+            NB,
+            B = ntuple(_ -> zeros(Float32, N), 3),
+        )
+        h = factor * floatmin(Float32)
+        step!(st; dt = h)
+        step!(st; dt = h)
+        step!(st)
+        s = metal_hybrid_host_snapshot(st)
+        @test (s.step, s.time_before, s.time) == (3, 2h, DT)
+        st.time_before = prevfloat(2h)
+        @test_throws "does not replay its last interval" step!(st; dt = 0)
+        @test_throws "does not replay its last interval" metal_hybrid_host_snapshot(st)
+        st.time_before = s.time_before
+        @test isequal(metal_hybrid_host_snapshot(st), s)
+        in_directory() do directory
+            path = joinpath(directory, "opening")
+            serialize(path, (; s..., time_before = prevfloat(2h)))
+            check_rejected(
+                () -> load_checkpoint!(st, path),
+                "does not replay its last interval",
+                st,
+            )
+            serialize(path, s)
+            @test isequal(metal_hybrid_host_snapshot(load_checkpoint!(st, path)), s)
+        end
+    end
+end
+
 function beam(q, density, speed)
     positions = [(i * DX, (0, 0, speed)) for i = 0:(N-1)]
     return ions(positions; q, m = q, weight = density * DX / q, first_id = 1 + N * (q - 1))

@@ -269,7 +269,7 @@ function _mhy_checkpoint_history(s, st, variable)
             s.interval_policy === _MHY_INTERVAL_POLICY ||
             throw(ArgumentError("$_MHY_CONTEXT checkpoint interval policy differs"))
         _mhy_saved_configuration(_mhy_schema(st.shape, cfg), s.configuration, cfg, st.shape)
-        _mhy_variable_phase(cfg, s.time, s.step, s.last_dt, s.time_before)
+        _mhy_variable_phase(st, s.time, s.step, s.last_dt, s.time_before)
         return s.last_dt, s.time_before
     end
     _mhy_saved_configuration(s.schema, s.configuration, cfg, st.shape)

@@ -195,7 +195,13 @@ compares the two friction policies and measures the host checks.
 Variable-interval files also store the previous step's opening clock and
 interval as `time_before` and `last_dt`.
 Restore checks the rounded clock addition, velocity offset and admitted
-last-interval coefficients. The next step uses the restored half interval
+last-interval coefficients. The opening clock must also allow the prior
+accepted steps. Each one needs normal Float32 values for both the magnetic
+substep divided by six and every species' original-factor half kick.
+The solver derives the minimum such interval once at construction.
+For up to 2²² prior steps it replays that interval with Float32 addition
+to bound the opening from below. Each later step must have advanced at
+least one representable clock value. The next step uses the restored half interval
 for its Boris kick. Host diagnostics include both history values for variable
 states.
 The quadratic host diagnostics compute the host energy budget with the

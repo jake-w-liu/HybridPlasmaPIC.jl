@@ -39,6 +39,7 @@ mutable struct _ResidentMetalHybrid{C,D,W,R} <: _MES.MetalHybridStepper
     const work::W
     const tableau::R
     const variable_dt::Bool
+    const minimum_dt::Float32
     const flag::_MESFlag
     const busy::Threads.Atomic{Bool}
     fields::_MHYFields
@@ -208,12 +209,38 @@ end
 
 function _mhy_interval_coefficients(cfg, h)
     isequal(h, cfg.dt) && return nothing
-    _mhy_half_kicks(cfg.species, h)
     _mhy_tableau(h, cfg.NB)
+    _mhy_half_kicks(cfg.species, h)
     return nothing
 end
 
-function _mhy_variable_phase(cfg, time, step, last, before)
+# A positive normal half kick requires q*h/(2m) >= tiny - ulp/2.
+# For the RK4 coefficient, the smallest represented magnetic interval
+# whose sixth rounds to a normal is 6*tiny. Its predecessor is four
+# ulps below it. Both halfway cases round to the even endpoint.
+function _mhy_minimum_interval(cfg)
+    Q = _MES._exact_rational
+    tiny = Q(floatmin(Float32))
+    ulp = Q(nextfloat(0.0f0))
+    lower = cfg.NB * (6tiny - 2ulp)
+    for (q, m) in cfg.species
+        lower = max(lower, (2tiny - ulp) * Q(m) / Q(q))
+    end
+    h = _MES._from_exact(Float32, lower)
+    return Q(h) < lower ? nextfloat(h) : h
+end
+
+function _mhy_opening_bound(minimum_dt, steps)
+    # The first 2^22 minimum additions must advance. Even at that
+    # count the accumulated clock is below 2^23 times the interval,
+    # by the usual gamma bound for repeated Float32 addition.
+    count = min(steps, 1 << 22)
+    lower = _MES._fixed_step_replayed_time(minimum_dt, count)
+    return nextfloat(lower, steps - count)
+end
+
+function _mhy_variable_phase(st, time, step, last, before)
+    cfg = st.configuration
     time isa Float32 &&
         before isa Float32 &&
         last isa Float32 &&
@@ -229,7 +256,9 @@ function _mhy_variable_phase(cfg, time, step, last, before)
         _mhy_half_interval(last)
         # Check the stored opening itself. A large last interval can round
         # away the difference between a possible opening and a smaller one.
-        lower = _MES._resolved_clock_lower_bound(Float32, step - 1)
+        lower =
+            step <= 2 ? _MES._resolved_clock_lower_bound(Float32, step - 1) :
+            _mhy_opening_bound(st.minimum_dt, step - 1)
         (step == 1 ? isequal(before, 0.0f0) : before >= lower) &&
             time > before &&
             isequal(time, before + last) ||
@@ -452,6 +481,7 @@ function _MES.metal_hybrid_stepper(
             work,
             tableau,
             variable_dt,
+            variable_dt ? _mhy_minimum_interval(cfg) : cfg.dt,
             _MESFlag(UInt32[0]),
             Threads.Atomic{Bool}(false),
             fields,
@@ -692,7 +722,7 @@ function _MES.step!(
         st.initialized || throw(ArgumentError("$_MHY_CONTEXT must be initialized before stepping"))
         before = st.time
         if st.variable_dt
-            _mhy_variable_phase(cfg, before, st.step, st.last_dt, st.time_before)
+            _mhy_variable_phase(st, before, st.step, st.last_dt, st.time_before)
         else
             _mhy_check_history(st, _mhy_fixed_history(cfg, before, st.step))
         end
