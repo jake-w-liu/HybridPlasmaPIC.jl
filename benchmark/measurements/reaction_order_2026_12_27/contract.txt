@@ -1,0 +1,42 @@
+P36, M061. Reference source frozen from 1012fa76 on 27 December 2026.
+An ES batch visits live electrons in storage order. Common-weight
+recombination uses stable deletions, then a pair appends one row to
+each population. Within each surviving population, every seed must
+precede all surviving issued IDs. Issued IDs must increase. Initial
+seed IDs need not be sorted. Test each population separately, a swap
+of two issued IDs and both raw and archive writers. Check the next
+reaction for seed 3, transverse speed 2, binding 1/2 and a unit stock.
+Selecting a different electron changes the radiated energy.
+
+Paired EMPIC starts at zero. Every represented fast step is at least
+twice floatmin(T) and strictly advances the clock. Before the current
+batch there have been (step - 1) * n_sub such additions. Use wide counts,
+including corrupted counts, and preserve small legal opening times
+that round out when a large final interval is added. Test n_sub=1,2,
+both precisions, legal and impossible openings, and rollback.
+
+Run Julia 1.13.5, one Julia and FFTW thread. Compare both builds on
+benchmark/ionizing_electrostatic.jl equal_pairs and benchmark/empic_restart.jl
+pair_line pair_plane pair_box, preserving the supplied grids, seeds and
+work counts. Require exact agreement for each serialized state, diagnostic
+and next step from a checkpoint or archive in a fresh process. Include
+the 18 historical ES checkpoints. Measure initialization, diagnostics,
+evolution, file operations and process peak. Repeat on the prior files
+with one warm-up and seven samples. Retain timings, allocations and the
+1.5x slowdown screen. Investigate flags separately. No throughput target
+is inferred from runs on this shared host. No schema changes.
+
+Further control, before the RNG repair at b3bb5658. On one unit-weight
+pair at the same point in a four-cell unit line, set the electron
+transverse velocity to 2 and the ion velocity to zero. Over dt=1/8
+recombination at rate 1 and ionization of the survivor at cross section
+2 and unit neutral density both have exposure 1/2. The probability of
+a birth is p(1-p) for p=1-exp(-1/2). Identical scalar draws make a birth
+impossible. Compare 256 distinct starting seeds, 1 through 256 against
+1001 through 1256, using the same fifth Xoshiro word in both channels.
+Use the existing 4.5 standard error limit. Test both removal policies.
+Perturb only the fifth word on an otherwise identical generator. Verify
+the 256 common scalar draws and count accepted starts, restores and births.
+Check a late stream coincidence rejects before publication, including
+when the ionization channel has no draws. Preserve complete Xoshiro
+serialization including s4 on accepted independent channels.

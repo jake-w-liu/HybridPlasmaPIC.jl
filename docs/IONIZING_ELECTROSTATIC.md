@@ -540,6 +540,19 @@ and after, the neutral debit, binding, and the relative-mode and lab-frame
 rounding terms; the kinetic change plus binding equals the three signed
 rounding terms.
 
+## Reaction random streams
+
+Use independently seeded `Xoshiro` generators for ionization, elastic
+scattering and recombination. Julia 1.13 uses four state words
+(`s0` through `s3`) for the scalar draws. Changing only the fifth word
+leaves the same draws and can [suppress all ionization in a competing
+reaction](../benchmark/measurements/reaction_order_2026_12_27/README.md).
+The solver checks those four words across channels at setup, before
+reading or advancing live state, before accepting a trial step and on
+each incoming restart. A match
+rejects the operation. Checkpoints preserve all five words. The check
+cannot establish independence or detect all shifted copies of a stream.
+
 ## Elastic electron scattering
 
 `elastic_neutral` adds a cold elastic channel against a separate prescribed
@@ -752,7 +765,12 @@ steps. Its replay applies each removal and surviving weight before matching
 that step's ordered births. Within each step the removal events must
 follow the electron storage order, which compaction preserves. The
 order matters because it determines the order of atoms available to
-future ionization. These checks constrain counts and weight order.
+future ionization. With common weights the solver also checks each
+population's survivors on entry and on restart. Seeds can start with
+unsorted IDs. Every surviving seed must precede the surviving births,
+whose IDs increase in append order. [Reversing two rows](../benchmark/measurements/reaction_order_2026_12_27/README.md)
+changed which electron recombined on the next step.
+These checks constrain counts and weight order.
 They cannot reconstruct missing past positions or draws.
 
 Both file writers and readers redeposit the closing populations and solve

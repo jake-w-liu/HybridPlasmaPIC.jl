@@ -1,0 +1,120 @@
+Before both history checks
+(T = Float32, rejected = false, expected = 59813431035421//35184372088832, remaining = 0x0000000000000001, release = 1//2)
+(T = Float32, n = 1, lower = 2.3509887f-38, t = 1.0f-45, rejected = false)
+(T = Float32, n = 1, lower = 2.3509887f-38, t = 2.3509886f-38, rejected = false)
+(T = Float32, n = 2, lower = 4.7019774f-38, t = 1.0f-45, rejected = false)
+(T = Float32, n = 2, lower = 4.7019774f-38, t = 4.701977f-38, rejected = false)
+(T = Float64, rejected = false, expected = 21550060203879898062773185501241//12676506002282294014967032053760, remaining = 0x0000000000000001, release = 1//2)
+(T = Float64, n = 1, lower = 4.450147717014403e-308, t = 5.0e-324, rejected = false)
+(T = Float64, n = 1, lower = 4.450147717014403e-308, t = 4.4501477170144023e-308, rejected = false)
+(T = Float64, n = 2, lower = 8.900295434028806e-308, t = 5.0e-324, rejected = false)
+(T = Float64, n = 2, lower = 8.900295434028806e-308, t = 8.900295434028805e-308, rejected = false)
+
+After both history checks
+(T = Float32, rejected = true, expected = 59813431035421//35184372088832, remaining = 0x0000000000000003, release = 59813431035421//35184372088832)
+(T = Float32, n = 1, lower = 2.3509887f-38, t = 1.0f-45, rejected = true)
+(T = Float32, n = 1, lower = 2.3509887f-38, t = 2.3509886f-38, rejected = true)
+(T = Float32, n = 2, lower = 4.7019774f-38, t = 1.0f-45, rejected = true)
+(T = Float32, n = 2, lower = 4.7019774f-38, t = 4.701977f-38, rejected = true)
+(T = Float64, rejected = true, expected = 21550060203879898062773185501241//12676506002282294014967032053760, remaining = 0x0000000000000003, release = 21550060203879898062773185501241//12676506002282294014967032053760)
+(T = Float64, n = 1, lower = 4.450147717014403e-308, t = 5.0e-324, rejected = true)
+(T = Float64, n = 1, lower = 4.450147717014403e-308, t = 4.4501477170144023e-308, rejected = true)
+(T = Float64, n = 2, lower = 8.900295434028806e-308, t = 5.0e-324, rejected = true)
+(T = Float64, n = 2, lower = 8.900295434028806e-308, t = 8.900295434028805e-308, rejected = true)
+
+Before the stream check
+(partial = false, duplicate = false, accepted = 256, matched = 0, births = 77, expected = 61.09471194654492, z = 2.332103923384558)
+(partial = false, duplicate = true, accepted = 256, matched = 256, births = 0, expected = 61.09471194654492, z = -8.957977808998956)
+(partial = false, rejected_restore = false, rejected_step = false)
+(partial = true, duplicate = false, accepted = 256, matched = 0, births = 77, expected = 61.09471194654492, z = 2.332103923384558)
+(partial = true, duplicate = true, accepted = 256, matched = 256, births = 0, expected = 61.09471194654492, z = -8.957977808998956)
+(partial = true, rejected_restore = false, rejected_step = false)
+
+After the stream check
+(partial = false, duplicate = false, accepted = 256, matched = 0, births = 77, expected = 61.09471194654492, z = 2.332103923384558)
+(partial = false, duplicate = true, accepted = 0, matched = 256, births = 0, expected = 61.09471194654492, z = nothing)
+(partial = false, rejected_restore = true, rejected_step = true)
+(partial = true, duplicate = false, accepted = 256, matched = 0, births = 77, expected = 61.09471194654492, z = 2.332103923384558)
+(partial = true, duplicate = true, accepted = 0, matched = 256, births = 0, expected = 61.09471194654492, z = nothing)
+(partial = true, rejected_restore = true, rejected_step = true)
+
+Cross-build saved values
+equal_pairs identical
+equal_pairs.diagnostics identical
+equal_pairs.next identical
+pair_line identical
+pair_line.diagnostics identical
+pair_line.next identical
+pair_plane identical
+pair_plane.diagnostics identical
+pair_plane.next identical
+pair_box identical
+pair_box.diagnostics identical
+pair_box.next identical
+
+Legacy ionizing electrostatic replay of the 18 records from 70d64be6
+atoms_in_cells repeated the next step from the checkpoint and the archive
+atoms_on_paths repeated the next step from the checkpoint and the archive
+atoms repeated the next step from the checkpoint and the archive
+cells repeated the next step from the checkpoint and the archive
+elastic_gas repeated the next step from the checkpoint and the archive
+elastic repeated the next step from the checkpoint and the archive
+equal_pairs repeated the next step from the checkpoint and the archive
+finite_mass repeated the next step from the checkpoint and the archive
+gas repeated the next step from the checkpoint and the archive
+mixed_atoms repeated the next step from the checkpoint and the archive
+moving_cells repeated the next step from the checkpoint and the archive
+moving_warm_cells repeated the next step from the checkpoint and the archive
+none repeated the next step from the checkpoint and the archive
+streams repeated the next step from the checkpoint and the archive
+table repeated the next step from the checkpoint and the archive
+unequal_pairs repeated the next step from the checkpoint and the archive
+warm_cells repeated the next step from the checkpoint and the archive
+warm_gas repeated the next step from the checkpoint and the archive
+
+Focused tests before the paired field schema change
+[testset] depth=2 seconds=1.4 compile=1.4 name=Relaxation keeps the momentum and the energy, Float32
+[testset] depth=2 seconds=1.7 compile=1.6 name=Refused collisions change nothing
+[testset] depth=2 seconds=1.4 compile=1.4 name=Refused ionization changes nothing
+[testset] depth=1 seconds=9.1 compile=8.8 name=particles/collisions.jl
+[testset] depth=1 seconds=2.1 compile=2.0 name=particles/ionization_bounds.jl
+[testset] depth=2 seconds=1.0 compile=1.0 name=Migration puts each particle on the rank that owns its position
+[testset] depth=2 seconds=1.3 compile=1.3 name=Migration reads views and rejects invalid populations without changes
+[testset] depth=1 seconds=3.3 compile=3.2 name=particles/migration.jl
+[testset] depth=2 seconds=5.1 compile=5.1 name=Electrons ionize by the density, the area and the relative speed, resting
+[testset] depth=2 seconds=3.5 compile=3.4 name=A refused step changes nothing
+[testset] depth=2 seconds=1.1 compile=1.0 name=An ionizing collision shares the energy between three particles
+[testset] depth=2 seconds=8.0 compile=4.6 name=A run continues from a file
+[testset] depth=2 seconds=1.2 compile=1.2 name=Invalid particles, targets and laws are refused
+[testset] depth=1 seconds=22.7 compile=18.6 name=integrators/ionizing_electrostatic.jl
+[testset] depth=2 seconds=1.6 compile=1.5 name=Each electron reacts with the cell that it occupies
+[testset] depth=2 seconds=1.9 compile=1.9 name=Cells of a plane are numbered along the first axis
+[testset] depth=2 seconds=6.5 compile=4.6 name=A run with neutral cells continues from a file
+[testset] depth=1 seconds=13.5 compile=11.2 name=integrators/ionizing_es_cell_stock.jl
+[testset] depth=2 seconds=1.1 compile=0.9 name=A gas gives no more than it has
+[testset] depth=2 seconds=4.6 compile=4.4 name=Drift brings a thermal draw back into range, Float32
+[testset] depth=2 seconds=1.8 compile=1.6 name=Drift brings a thermal draw back into range, Float64
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons ionize the gas of their cell
+[testset] depth=2 seconds=9.0 compile=5.2 name=A run with a gas continues from a file
+[testset] depth=1 seconds=21.4 compile=16.6 name=integrators/ionizing_es_maxwellian_target.jl
+[testset] depth=2 seconds=1.8 compile=1.7 name=Unequal pairs leave their rests and free atoms
+[testset] depth=2 seconds=1.0 compile=1.0 name=A co-moving atom needs neither a clock draw nor an exact event search
+[testset] depth=2 seconds=1.7 compile=1.5 name=Atoms that are used up or cross too many cells stop the step
+[testset] depth=2 seconds=1.7 compile=1.0 name=Recombined atoms retain the order of their primary electrons
+[testset] depth=2 seconds=1.2 compile=0.7 name=Common-weight survivors keep seed rows ahead of ordered births
+[testset] depth=2 seconds=4.8 compile=2.3 name=A run with recombination continues from a file
+[testset] depth=1 seconds=16.5 compile=11.7 name=integrators/ionizing_es_recombination.jl
+[testset] depth=2 seconds=1.4 compile=1.1 name=The field of a charge is exact, Float32 on (4, 3, 2) cells
+[testset] depth=2 seconds=1.0 compile=1.0 name=Electrons in 1-D with PCS follow a second leapfrog
+[testset] depth=2 seconds=1.5 compile=1.5 name=Electrons in 2-D with NGP follow a second leapfrog
+[testset] depth=2 seconds=1.9 compile=1.8 name=Populations in 2-D with TSC follow a second leapfrog
+[testset] depth=2 seconds=2.6 compile=2.3 name=Populations in 3-D with CIC follow a second leapfrog
+[testset] depth=2 seconds=5.5 compile=2.3 name=A restart continues the run and refuses the records of another one
+[testset] depth=2 seconds=1.0 compile=0.9 name=Invalid options and altered models are rejected
+[testset] depth=1 seconds=17.6 compile=12.6 name=models/electrostatic.jl
+[testset] depth=2 seconds=2.4 compile=2.4 name=A pair enters at one point with the velocity of the reservoir
+[testset] depth=2 seconds=2.5 compile=0.5 name=Restart, rejected steps and invalid input
+[testset] depth=1 seconds=6.4 compile=4.0 name=models/paired_empic.jl
+[testset] depth=0 seconds=113.0 compile=89.0 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total     Time
+HybridPlasmaPIC | 5475   5475  1m53.0s
