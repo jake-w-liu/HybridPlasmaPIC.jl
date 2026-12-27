@@ -65,6 +65,63 @@ step may use a different `dt` without any phase conversion. Particles, E
 and B live at integer times. The stored `J` and `Jraw` are interval-midpoint
 data.
 
+## Retaining phase across periodic turns
+
+Use `reduce_turns=true` when a long flight can lose the initial position
+or part of the displacement to rounding. For example, a neutral pair
+moving at the same velocity in zero fields has zero net current. After
+65,536 complete periods its positions should be unchanged.
+
+```julia
+using HybridPlasmaPIC
+g = FourierGrid((5,), (5.0f0,))
+species = [ParticleSet{1,Float32}(1; q, m = 1) for q in (-1, 1)]
+for p in species
+    p.x[1][1] = 77 / 256
+    p.v[1][1] = 5
+    p.weight[1] = 1
+end
+st = ImplicitEMPICStepper(g, CIC(), species; reduce_turns = true)
+init!(st, species)
+step!(st, species, 65536)
+@assert species[1].x[1][1] == 77 / 256
+```
+
+The default `reduce_turns=false` first forms the native floating-point
+lift, checks its range and wraps the result. In the example the lift
+rounds to 327680.3125, leaving an offset of 80/256. This policy keeps
+the arithmetic of earlier checkpoints.
+
+With reduction enabled, let v be the stored mean of the opening and
+trial velocities. In each periodic coordinate of length L, the two
+positions are
+
+```text
+xmid = round(mod(x₀ + h v / 2, L))
+x₁   = round(mod(x₀ + h v,     L))
+```
+
+Each remainder is rounded once to grid precision. A result equal to L
+maps to zero. The endpoint uses the original coordinate, so midpoint
+rounding cannot change it. This rule applies to short flights too.
+It can represent both images even if the unwrapped product overflows.
+The other finite-range, nonlinear and constraint gates still apply.
+
+Strictly interior fused multiply-add results need no further work.
+Otherwise the solver reduces the signed half-flight in integer multiples
+of a power of two. It adds that remainder twice, retaining the exact
+intermediate position. Wide exponent differences can require rational
+arithmetic. The [checks and measurements](../benchmark/measurements/implicit_em_turns_2026_12_27/README.md)
+cover both precisions, both signs of travel, a coupled plasma mode and
+restart across processes.
+
+This option preserves the phase of the represented flight. The
+velocity mean still rounds to grid precision. The force and raw current
+still sample a single midpoint. For rapidly varying fields, check time
+resolution independently. For example, a trajectory winding around the
+domain may sample the same phase repeatedly. No orbit averaging or
+subcycling is implied.
+
 ## Actual coupled map
 
 The unknowns are the endpoint velocities of mobile particles and the
@@ -150,8 +207,10 @@ One stepper permits one caller at a time. All validation and the complete
 solve finish before a single commit; a failed step leaves public fields,
 particles, bindings, clock and report unchanged.
 
-Checkpoints use integrator `:implicit_empic_midpoint`, schema 1 with all
-mobile populations or schema 2 with a charge-only population. They save E,
+Checkpoints use integrator `:implicit_empic_midpoint`. The default policy
+uses schema 1 with all mobile populations and schema 2 with a charge-only
+population. The corresponding schemas for `reduce_turns=true` are 3 and 4.
+Choose the same policy on restore, including for archives. They save E,
 B, J, Jraw, `rho_n`, `rho_np1`, ordered particles with provenance, the fixed
 configuration and solver policy, the clock and the last report. Solver plans,
 iterates and warm starts are not saved. At step 0 the currents and history
@@ -171,7 +230,7 @@ opening density. If the cached and redeposited endpoint charges differ
 within tolerance, each must satisfy Gauss's law. Restore copies the saved
 state verbatim. Payloads from other explicit or hybrid steppers are rejected.
 
-The endpoint check keeps the existing checkpoint schemas. Earlier reports
+The Maxwell endpoint check itself keeps the checkpoint schemas. Earlier reports
 contain only the raw Maxwell norms. Restore retains the saved report
 because the opening fields needed to repeat the check are absent. The
 next step checks both pairs of fields.

@@ -40,7 +40,8 @@ function _implicit_em_checkpoint_physical!(
     _implicit_em_boundary_constraints!(st, fields, species, report; checkpoint = true)
     return nothing
 end
-_implicit_em_checkpoint_schema(st) = all(st.work.mobile) ? 1 : 2
+_implicit_em_checkpoint_schema(st) =
+    (all(st.work.mobile) ? 1 : 2) + (_implicit_em_reduce_turns(st) ? 2 : 0)
 
 function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D,T}
     _implicit_em_binding(st, st.owners; values = false, counts = false, sources = false)
@@ -50,14 +51,7 @@ function _implicit_em_checkpoint_data(s, st::ImplicitEMPICStepper{D,T}) where {D
         s.phase === :synchronous_integer &&
         s.initialized === true ||
         throw(ArgumentError("unsupported implicit EM checkpoint family/schema/phase"))
-    config = _implicit_em_configuration(
-        st.g,
-        st.c,
-        st._species_scalars,
-        st.controls,
-        st.constraint_tolerances,
-        st.work.mobile,
-    )
+    config = _implicit_em_configuration(st)
     typeof(s.configuration) === typeof(config) && isequal(s.configuration, config) || throw(
         ArgumentError("implicit EM checkpoint fixed configuration must match the destination"),
     )
@@ -103,14 +97,7 @@ function _checkpoint_state(st::ImplicitEMPICStepper, species::AbstractVector)
     _implicit_em_boundary(st)
     _implicit_em_stage!(st, species, zero(st.c))
     _implicit_em_ready_constraints!(st)
-    config = _implicit_em_configuration(
-        st.g,
-        st.c,
-        st._species_scalars,
-        st.controls,
-        st.constraint_tolerances,
-        st.work.mobile,
-    )
+    config = _implicit_em_configuration(st)
     state = (
         integrator = :implicit_empic_midpoint,
         schema = _implicit_em_checkpoint_schema(st),
@@ -151,8 +138,10 @@ end
 
 Atomically save synchronous implicit EM fields, current and charge snapshots,
 ordered particles, fixed policy, clock and complete solve/work report.
-Schema 1 covers all-mobile populations. Schema 2 binds a mobility mask. Nonlinear history is omitted. Initialized completed
-boundaries only. The raw checkpoint has no independent checksum.
+Schemas 1 and 2 use native lifts with all-mobile populations or a mobility
+mask. Schemas 3 and 4 use the corresponding period-reduced trajectories.
+The destination must match the policy. Nonlinear iterates are omitted.
+Initialized completed boundaries only. The raw checkpoint has no independent checksum.
 """
 function save_checkpoint(path::AbstractString, st::ImplicitEMPICStepper, species::AbstractVector)
     _acquire_implicit_em!(st)

@@ -166,7 +166,20 @@ function _implicit_em_constraint_controls(::Type{T}, rtol, atol) where {T}
     )
     return r, a
 end
-function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile)
+const _REDUCED_EM_TURNS = :period_reduced_single_midpoint_v2
+_implicit_em_reduce_turns(st) = st._configuration.quadrature === _REDUCED_EM_TURNS
+_implicit_em_configuration(st::_AbstractImplicitEM) = _implicit_em_configuration(
+    st.g,
+    st.c,
+    st._species_scalars,
+    st.controls,
+    st.constraint_tolerances,
+    st.work.mobile,
+    _implicit_em_reduce_turns(st),
+)
+
+function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile, reduce_turns)
+    reduce_turns isa Bool || throw(ArgumentError("implicit EM reduce_turns must be Boolean"))
     return (
         family = :implicit_empic_midpoint,
         D = length(g.n),
@@ -184,7 +197,7 @@ function _implicit_em_configuration(g, c, scalars, controls, constraints, mobile
         phase = :synchronous_integer,
         residual = :boris_map_maxwell_midpoint_v1,
         force = :finite_represented_gather_original_factor_v1,
-        quadrature = :lifted_single_represented_midpoint_v1,
+        quadrature = reduce_turns ? _REDUCED_EM_TURNS : :lifted_single_represented_midpoint_v1,
         current = :raw_midpoint_spectral_continuity_v1,
         derivative = :represented_fourier_odd_v1,
         norm = :fixed_reference_block_infinity_v1,
@@ -442,17 +455,8 @@ function _implicit_em_binding(
     sources = values,
 ) where {D,T}
     _implicit_em_mode(T)
-    isequal(
-        _implicit_em_configuration(
-            st.g,
-            st.c,
-            st._species_scalars,
-            st.controls,
-            st.constraint_tolerances,
-            st.work.mobile,
-        ),
-        st._configuration,
-    ) || throw(ArgumentError("implicit EM fixed configuration binding changed"))
+    isequal(_implicit_em_configuration(st), st._configuration) ||
+        throw(ArgumentError("implicit EM fixed configuration binding changed"))
     _implicit_em_storage(st)
     species isa Vector{<:ParticleSet{D,T}} && length(species) == length(st.owners) ||
         throw(ArgumentError("implicit EM requires its bound ordered ordinary population Vector"))
@@ -701,7 +705,7 @@ function _implicit_em_residual!(
     final::Bool = false,
 ) where {D,T}
     w, g = st.work, st.g
-    _implicit_em_unpack!(w, g, z)
+    _implicit_em_unpack!(w, g, z, _implicit_em_reduce_turns(st))
     _implicit_em_charge!(w.endpoint.rho_np1, st, w.endpoint_species)
     active =
         all(w.mobile) ? w.midpoint_species :
@@ -720,7 +724,61 @@ function _implicit_em_residual!(
     end
 end
 
-function _implicit_em_unpack!(w::_ImplicitEMWorkspace{D,T}, g, z) where {D,T}
+# Round the two periodic images independently. A remainder rounded to L
+# belongs to the lower seam. Never advance from the rounded midpoint.
+@inline _implicit_em_wrap(y, L) = y == L ? zero(L) : y
+@noinline function _implicit_em_wide_orbit(x::T, v, h, L) where {T}
+    Q = _exact_rational
+    period = Q(L)
+    flight = mod(Q(v) * Q(h) / 2, period)
+    half = mod(Q(x) + flight, period)
+    full = mod(half + flight, period)
+    return _implicit_em_wrap(_from_exact(T, half), L), _implicit_em_wrap(_from_exact(T, full), L)
+end
+
+function _implicit_em_reduced_orbit(x::T, v::T, h::T, L::T) where {T}
+    # h/2 is exact for an admitted step. Strictly interior fused results
+    # already have the desired single rounding, including after cancellation.
+    half, full = fma(v, h / 2, x), fma(v, h, x)
+    0 < half < L && 0 < full < L && return half, full
+    iszero(v) && return (x + zero(T), x + zero(T))
+
+    a, ea = _dyadic_parts(x)
+    b, eb = _dyadic_parts(L)
+    u, eu = _dyadic_parts(v)
+    t, et = _dyadic_parts(h)
+    d, ed = widemul(u, t), eu + et - 1 # exact signed half-flight
+    if ed >= eb
+        # Reduce in units of 2^eb before introducing the low bits of x.
+        # Each remainder has at most 53 bits. Even a flight outside the
+        # floating range can be reduced in blocks of 127 - 53 bits.
+        d = mod(d, Int128(b))
+        while ed > eb && !iszero(d)
+            shift = min(74, ed - eb)
+            d = mod(d << shift, Int128(b))
+            ed -= shift
+        end
+        iszero(d) && return (x + zero(T), x + zero(T))
+    end
+
+    # Align on a common binary unit. Reserve one bit for each sum of
+    # residues and one for the sign. Since 0 <= x < L, bounding L covers x.
+    e = min(ed, eb, iszero(a) ? eb : ea)
+    if eb - e > leading_zeros(Int128(b)) - 2 || ed - e >= leading_zeros(abs(d))
+        return _implicit_em_wide_orbit(x, v, h, L)
+    end
+    period = Int128(b) << (eb - e)
+    delta = d << (ed - e)
+    flight = ed == eb ? delta : mod(delta, period)
+    midpoint = (Int128(a) << (ea - e)) + flight
+    midpoint >= period && (midpoint -= period)
+    endpoint = midpoint + flight
+    endpoint >= period && (endpoint -= period)
+    return _implicit_em_wrap(_from_exact(T, midpoint, e), L),
+    _implicit_em_wrap(_from_exact(T, endpoint, e), L)
+end
+
+function _implicit_em_unpack!(w::_ImplicitEMWorkspace{D,T}, g, z, reduce_turns) where {D,T}
     w.residual_evaluations = Base.checked_add(w.residual_evaluations, 1)
     w.velocity_residual = w.electric_residual = w.magnetic_residual = T(Inf)
     all(isfinite, z) || throw(_ImplicitEMTrialError(:iterate_range))
@@ -734,11 +792,16 @@ function _implicit_em_unpack!(w::_ImplicitEMWorkspace{D,T}, g, z) where {D,T}
             mid.v[c][p] = _implicit_em_mean(old.v[c][p], z[i])
         end
         for d = 1:D, p in eachindex(old.weight)
-            half = _coordinate_eval(Val(true), old.x[d][p], mid.v[d][p], w.h / 2)
-            full = _coordinate_eval(Val(true), old.x[d][p], mid.v[d][p], w.h)
-            isfinite(half) && isfinite(full) || throw(_ImplicitEMTrialError(:lift_range))
-            mid.x[d][p] = _periodic_coordinate(half, zero(T), g.L[d], g.L[d])
-            endpoint.x[d][p] = _periodic_coordinate(full, zero(T), g.L[d], g.L[d])
+            x, v, L = old.x[d][p], mid.v[d][p], g.L[d]
+            if reduce_turns
+                mid.x[d][p], endpoint.x[d][p] = _implicit_em_reduced_orbit(x, v, w.h, L)
+            else
+                half = _coordinate_eval(Val(true), x, v, w.h / 2)
+                full = _coordinate_eval(Val(true), x, v, w.h)
+                isfinite(half) && isfinite(full) || throw(_ImplicitEMTrialError(:lift_range))
+                mid.x[d][p] = _periodic_coordinate(half, zero(T), L, L)
+                endpoint.x[d][p] = _periodic_coordinate(full, zero(T), L, L)
+            end
         end
     end
     for (old, mid, endpoint) in
@@ -903,6 +966,7 @@ end
 
 """
     ImplicitEMPICStepper(g, CIC(), species; c=5, mobile=trues(length(species)),
+        reduce_turns=false,
         nonlinear_rtol=sqrt(eps(T)),
         nonlinear_atol=64eps(T), max_newton=20, max_linear=200, memory=20,
         max_backtrack=12, max_jv_shrink=8, constraint_rtol=256eps(T), constraint_atol=0)
@@ -911,6 +975,10 @@ Distinct nonrelativistic synchronous CPU Float32/64 Vlasov–Maxwell collection 
 odd periodic grids. Populations marked `mobile=false` supply fixed charge
 with zero velocities. Total physical charge across all populations must be
 exactly zero. Weights, counts and provenance remain fixed between init/restore.
+Set `reduce_turns=true` to reduce the exact half and full displacements
+of the represented midpoint velocity modulo each period before rounding
+the positions. The default wraps the native floating-point lifts. Both
+policies use a single midpoint for current and force.
 Seed `fields.E/B`, then initialize full-time particles. The linear solver starts from
 the exact inverse of the equations without particles. No exact conservation,
 nonlinear stability, native-bit compatibility or speed guarantee is implied.
@@ -921,6 +989,7 @@ function ImplicitEMPICStepper(
     shape::CIC,
     species;
     c = 5,
+    reduce_turns = false,
     mobile::AbstractVector{Bool} = trues(length(species)),
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
@@ -959,7 +1028,8 @@ function ImplicitEMPICStepper(
     owners = _ElectrostaticHostParticle{D,T}[ps for ps in species]
     scalars = Tuple{T,T}[(ps.q, ps.m) for ps in owners]
     bindings = _implicit_em_bindings(owners, mobile)
-    config = _implicit_em_configuration(g, speed, scalars, controls, constraints, mobile)
+    config =
+        _implicit_em_configuration(g, speed, scalars, controls, constraints, mobile, reduce_turns)
     st = ImplicitEMPICStepper(
         g,
         shape,

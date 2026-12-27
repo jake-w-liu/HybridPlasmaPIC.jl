@@ -62,3 +62,41 @@ function check_maxwell_rows!(st, species, mixed, set_by!, global_max, snapshot)
     step!(st, species, h / 4)
     @test st.last_report.magnetic_residual ≈ 32eps(T)
 end
+
+# For h = 2^k + 9/8, both charges return to the same x at both evaluations.
+# The y velocities have opposite signs on two distinct x planes. Each
+# neutral pair carries a transverse current at y = 77/256 ± 9n/16 modulo n.
+turn_exponent(T) = T === Float32 ? 16 : 46
+turn_interval(T) = T(2)^turn_exponent(T) + T(9 / 8)
+turn_weight(T) = ldexp(eps(T), -turn_exponent(T) - 6)
+function turn_pairs(T, n; empty = false)
+    ps = [ParticleSet{3,T}(empty ? 0 : 2; q, m = 1) for q in (-1, 1)]
+    for p in ps, i in eachindex(p.id)
+        p.id[i] = i
+        p.weight[i] = turn_weight(T)
+        p.x[1][i] = i - 1
+        p.x[2][i] = 77 / 256
+        p.v[1][i] = p.q * 16n
+        p.v[2][i] = i == 1 ? n : -n
+    end
+    return ps
+end
+function turn_current(T, n, cell)
+    i, j, k = cell
+    (i < 2 && iszero(k)) || return zero(T)
+    middle = 77 / 256 + (iszero(i) ? 1 : -1) * 9n / 16
+    distance = abs(rem(j - middle, n, RoundNearest))
+    return 32n * turn_weight(T) * T(max(0, 1 - distance))
+end
+function check_turn_positions(st, n, steps)
+    for p in st.owners, i in eachindex(p.id)
+        id = Int(p.id[i])
+        y = mod(77 / 256 + (id == 1 ? 1 : -1) * steps * n / 8, n)
+        @test map(x -> x[i], p.x) == (id - 1, y, 0)
+    end
+    # h*J is below the default tolerance. This isolates the ballistic
+    # trajectories and the raw current from any Newton update.
+    @test st.last_report.newton_iterations == 0
+    @test st.last_report.energy_change == 0
+    @test all(iszero, parent(st.fields.rho_np1))
+end

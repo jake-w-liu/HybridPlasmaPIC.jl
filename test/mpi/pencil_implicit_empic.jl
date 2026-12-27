@@ -447,3 +447,56 @@ end
         end
     end
 end
+
+@testset "Pencils route and restore reduced turns in $T" for T in (Float32, Float64)
+    grid = distributed_fourier_grid(SIZE, T.(SIZE); process_grid = (RANKS, 1))
+    alternate = distributed_fourier_grid(SIZE, T.(SIZE); process_grid = (1, RANKS))
+    function make(g, reduce_turns; empty = true)
+        ps = turn_pairs(T, SIDE; empty = empty || RANK != 0)
+        st = distributed_implicit_empic(g, ps; reduce_turns)
+        return init!(st, ps)
+    end
+    @test_throws message(1, "configuration differs") make(grid, RANK == 1)
+    @test_throws message(1, "must be Boolean") make(grid, RANK == 1 ? 1 : true)
+
+    h = turn_interval(T)
+    model = make(grid, true; empty = false)
+    step!(model, model.owners, h)
+    check_turn_positions(model, SIDE, 1)
+    for ps in model.owners
+        @test MPI.Allreduce(length(ps.id), +, COMM) == 2
+        @test MPI.Allreduce(Int(RANK != 0 && 2 in ps.id), +, COMM) == 1
+    end
+    current = model.fields.Jraw
+    @test largest_error(i -> turn_current(T, SIDE, i), current[1]) == 0
+    @test all(iszero, parent(current[2])) && all(iszero, parent(current[3]))
+    before = state(model)
+    legacy = make(grid, false)
+    step!(legacy, legacy.owners, T(1 / 8))
+    prior = state(legacy)
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, legacy)
+        @test saved_manifest(path).schema == 1
+        @test_throws "checkpoint schema" load_mpi_checkpoint!(model, dir)
+        @test state(model) == before
+        old = make(grid, false)
+        load_mpi_checkpoint!(old, dir)
+        @test state(old) == prior
+    end
+    shared_directory() do dir
+        path = save_mpi_checkpoint(dir, model)
+        @test saved_manifest(path).schema == 2
+        @test_throws "checkpoint schema" load_mpi_checkpoint!(legacy, dir)
+        @test state(legacy) == prior
+        same, changed = make(grid, true), make(alternate, true)
+        load_mpi_checkpoint!(same, dir)
+        @test state(same) == before
+        load_mpi_checkpoint!(changed, dir; repartition = true)
+        check_turn_positions(changed, SIDE, 1)
+        for st in (model, same, changed)
+            step!(st, st.owners, h)
+            check_turn_positions(st, SIDE, 2)
+        end
+        @test state(same) == state(model)
+    end
+end

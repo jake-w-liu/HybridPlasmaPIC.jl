@@ -296,6 +296,15 @@ include two runtime versions and both species orders.
 The [CI run on `5dfa2309`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52074993495)
 passed all 11 jobs before the charge change.
 
+An independent P18 review found that adding a large periodic
+displacement to the starting position could erase a subcell offset.
+The [period-reduced option](IMPLICIT_EM.md#retaining-phase-across-periodic-turns)
+passes the physical charge-current and ownership checks on two and
+four ranks, including a new decomposition on restart. The
+[measured comparison](../benchmark/measurements/implicit_em_turns_2026_12_27/README.md)
+also records four high-occupancy line search failures, in both lift
+policies at both precisions.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and

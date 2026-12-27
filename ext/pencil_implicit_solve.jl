@@ -158,7 +158,7 @@ end
 function HPIC._implicit_em_residual!(out, st::DistributedImplicitEMPIC{T}, z, final::Bool) where {T}
     w, g, context = st.work, st.g, _PENCIL_IMPLICIT_CONTEXT
     endpoint, midpoint, moving, nearby = _implicit_trial(st, "trial orbits") do
-        HPIC._implicit_em_unpack!(w, g, z)
+        HPIC._implicit_em_unpack!(w, g, z, HPIC._implicit_em_reduce_turns(st))
         # Fixed species contribute to the endpoint charge only.
         moving = all(w.mobile) ? w.midpoint_species : w.midpoint_species[w.mobile]
         nearby = _implicit_nearby(st, w.endpoint_species) && _implicit_nearby(st, moving)

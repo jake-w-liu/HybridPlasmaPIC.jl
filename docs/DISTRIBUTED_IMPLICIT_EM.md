@@ -123,6 +123,14 @@ save_mpi_checkpoint("implicit-snapshot", model)
 load_mpi_checkpoint!(model, "implicit-snapshot")
 ```
 
+Set `reduce_turns=true` on every rank at construction to preserve the
+subcell phase of [long periodic flights](IMPLICIT_EM.md#retaining-phase-across-periodic-turns).
+The owning rank evaluates both wrapped trial positions before the
+locality check or routing. A midpoint can require a different owner
+even if the marker returns to its starting cell. The policy changes
+neither the CIC stencil nor the number of field samples per marker.
+The default `false` retains the native floating-point lifts.
+
 The nonlinearity, constraints and budget keywords have the
 [serial defaults](IMPLICIT_EM.md#actual-coupled-map). Positions start inside
 the periodic box. Initialization moves particles to the pencils owning
@@ -172,7 +180,9 @@ that guarantee.
 ## Restart and limits
 
 The pencil manifest `pencil_implicit_empic_manifest.ser` names checksummed
-schema 1 rank records. They store the full synchronous clock, the last
+rank records. Schema 1 uses native lifts and schema 2 uses
+`reduce_turns=true`. The saved policy must match the destination,
+including when repartitioning. The files store the full synchronous clock, the last
 solver and work report, E, B, raw and corrected midpoint J, the opening and
 closing densities and all local particles. Restore validates policy, report,
 ownership, redeposited charge and physical constraints in private storage.

@@ -706,3 +706,144 @@ end
         end
     end
 end
+
+@testset "Half and full periodic flights round independently" begin
+    for T in (Float32, Float64)
+        tiny, huge = nextfloat(zero(T)), floatmax(T)
+        inputs = (
+            (77 / 256, 5, turn_interval(T), 5),
+            (77 / 256, -5, turn_interval(T), 5),
+            (0.31, nextfloat(one(T)), turn_interval(T), 1.1),
+            (1 / 2, eps(T) / 2, 1, 1),
+            (prevfloat(one(T)), eps(T) / 4, 2, 1),
+            (0, -eps(T) / 8, 1, 1),
+            (tiny, 0.7, 12, 1.125),
+            (0.25, huge, huge, 1.125),
+            (0, -huge, huge, 3tiny),
+            (tiny, tiny, 2floatmin(T), 1),
+        )
+        for input in inputs
+            x, v, h, L = T.(input)
+            # Enough bits for every dyadic remainder of two Float64 factors.
+            expected = map((2, 1)) do divisor
+                Q = Rational{BigInt}
+                y = mod(Q(x) + Q(v) * Q(h) / divisor, Q(L))
+                result = T(BigFloat(y; precision = 4608))
+                result == L ? zero(T) : result
+            end
+            @test H._implicit_em_reduced_orbit(x, v, h, L) === expected
+        end
+    end
+end
+
+@testset "Periodic endpoint and current keep the subcell phase in $T" for T in (Float32, Float64)
+    n = 5
+    g = FourierGrid((n, n, n), (T(n), T(n), T(n)))
+    ps = turn_pairs(T, n)
+    st = ImplicitEMPICStepper(g, CIC(), ps; reduce_turns = true)
+    init!(st, ps)
+    step!(st, ps, turn_interval(T))
+    check_turn_positions(st, n, 1)
+    j = st.fields.Jraw
+    @test all(i -> j[1][i] == turn_current(T, n, Tuple(i) .- 1), CartesianIndices(j[1]))
+    @test all(iszero, j[2]) && all(iszero, j[3])
+end
+
+@testset "A moving cold plasma completes 65536 periods in $T" for T in (Float32, Float64)
+    # Unit density of each sign, q = ±1, mass h², Ey(0) = h, and B = 0.
+    # The uniform mode has ω²h² = 2. Its midpoint rotation gives Ey/h = 1/3,
+    # vy = 2q/3 and Jy = 2/3. All five pairs return to their starting x.
+    h = T(5 * 65536)
+    g = FourierGrid((5,), (T(5),))
+    x0 = T.(0:4) .+ 16eps(T)
+    ps = [ParticleSet{1,T}(5; q, m = h^2) for q in (-1, 1)]
+    for p in ps
+        p.x[1] .= x0
+        p.weight .= 1
+        p.v[1] .= 1
+    end
+    tol = max(T(1e-11), 128eps(T))
+    st = ImplicitEMPICStepper(
+        g,
+        CIC(),
+        ps;
+        c = 2,
+        reduce_turns = true,
+        nonlinear_atol = tol,
+        nonlinear_rtol = 0,
+    )
+    fill!(st.fields.E[2], h)
+    init!(st, ps)
+    step!(st, ps, h)
+    r = st.last_report
+    @test r.newton_iterations > 0
+    @test all(p -> p.x[1] == x0, ps)
+    @test all(p -> maximum(abs, p.v[2] .- 2p.q / 3) <= 4tol, ps)
+    @test maximum(abs, st.fields.E[2] ./ h .- 1 / 3) <= 4tol
+    @test maximum(abs, st.fields.J[2] .- 2 / 3) <= 4tol
+    # Each normalized work equals the kinetic gain of ten particles.
+    for gain in (r.delta_kinetic, -r.delta_field, r.particle_work, r.raw_work, r.current_work)
+        @test abs(Float64(gain) / h^2 - 20 / 9) <= 32tol
+    end
+end
+
+function turn_run(reduce_turns, fixed)
+    T = Float32
+    g = FourierGrid((5,), (T(5),))
+    ps = [ParticleSet{1,T}(1; q, m = 1) for q in (-1, 1)]
+    for p in ps
+        p.x[1][1] = 77 / 256
+        p.weight[1] = 1
+        p.v[1][1] = 5
+    end
+    fixed && push!(ps, ParticleSet{1,T}(1; q = 0, m = 1))
+    mobile = fixed ? [true, true, false] : [true, true]
+    st = ImplicitEMPICStepper(g, CIC(), ps; mobile, reduce_turns)
+    return init!(st, ps), ps
+end
+
+@testset "Raw and archive restarts retain the periodic policy and signed work" begin
+    @test_throws "must be Boolean" turn_run(1, false)
+    h = turn_interval(Float32)
+    for reduced in (false, true), fixed in (false, true)
+        build() = turn_run(reduced, fixed)
+        advance!(st, ps) = step!(st, ps, h)
+        check_restart(build, advance!)
+        st, ps = build()
+        advance!(st, ps)
+        # The legacy arithmetic rounds the lift before the remainder.
+        legacy = mod(Float32(77 / 256) + 5h, 5.0f0)
+        target = Float32(77 / 256 + 5 / 8)
+        @test legacy != target
+        @test ps[1].x[1][1] == (reduced ? target : legacy)
+        @test H._checkpoint_state(st, ps).schema == 1 + fixed + 2reduced
+        mktempdir() do dir
+            file, archive = joinpath(dir, "raw"), joinpath(dir, "archive")
+            save_checkpoint(file, st, ps)
+            archive_run(archive, st, ps; rng_seed = 1)
+            other = turn_run(!reduced, fixed)
+            for (load!, path) in ((load_checkpoint!, file), (load_archive!, archive))
+                check_rejected(() -> load!(other..., path), "family/schema/phase", other...)
+            end
+        end
+    end
+    # After a complete step an admitted longitudinal B fails the final
+    # Faraday gate. Retain every prior marker, current, clock and work term.
+    st, ps = turn_run(true, true)
+    step!(st, ps, h)
+    st.fields.B[1] .= 72eps(Float32) .* cospi.(2 .* (0:4) ./ 5)
+    check_rejected(() -> step!(st, ps, h), "final_residual", st, ps)
+    fill!(st.fields.B[1], 0)
+    step!(st, ps, h)
+    @test st.step[] == 2
+    # A nonrepresentable lift can have a perfectly finite periodic image.
+    for reduced in (false, true)
+        st, ps = turn_run(reduced, false)
+        if reduced
+            step!(st, ps, floatmax(Float32))
+            @test ps[1].x[1][1] == Float32(77 / 256)
+        else
+            check_rejected(() -> step!(st, ps, floatmax(Float32)), "lift_range", st, ps)
+        end
+    end
+end

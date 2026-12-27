@@ -82,13 +82,16 @@ function HPIC._implicit_em_particles(st::DistributedImplicitEMPIC{T}, species) w
 end
 
 """
-    distributed_implicit_empic(grid, species; c=5, mobile=nothing, ...)
+    distributed_implicit_empic(grid, species; c=5, mobile=nothing, reduce_turns=false, ...)
 
 Construct the synchronous implicit midpoint Vlasov–Maxwell model on a periodic
 three-dimensional CPU pencil grid with odd lengths. Each rank supplies every
 species, possibly empty. CIC, exact neutrality, charge-only rows at rest and
 nonrelativistic motion follow `ImplicitEMPICStepper`, including its solver and
-constraint keywords. Seed `fields.E` and `fields.B` on the owned cells, then
+constraint keywords. With `reduce_turns=true`, reduce both periodic
+positions before rounding and selecting their owners. The default
+wraps the native floating-point lifts. All ranks must agree on the policy.
+Seed `fields.E` and `fields.B` on the owned cells, then
 call `init!`, `step!` and `implicit_em_diagnostics` collectively. The caller
 retains the grid and communicator. See docs/DISTRIBUTED_IMPLICIT_EM.md.
 """
@@ -97,6 +100,7 @@ function HPIC.distributed_implicit_empic(
     species;
     c = 5,
     mobile = nothing,
+    reduce_turns = false,
     nonlinear_rtol = sqrt(eps(T)),
     nonlinear_atol = 64eps(T),
     max_newton = 20,
@@ -134,8 +138,15 @@ function HPIC.distributed_implicit_empic(
         )
         tolerances = HPIC._implicit_em_constraint_controls(T, constraint_rtol, constraint_atol)
         factors = Tuple((ps.q, ps.m) for ps in species)
-        config =
-            HPIC._implicit_em_configuration(g, speed, factors, controls, tolerances, mobility)
+        config = HPIC._implicit_em_configuration(
+            g,
+            speed,
+            factors,
+            controls,
+            tolerances,
+            mobility,
+            reduce_turns,
+        )
         return (config, controls, tolerances, Tuple(mobility), Tuple(layout.by_rank))
     end
     st = HPIC._mpi_collective_stage(comm, context, "allocation") do
