@@ -291,3 +291,52 @@ end
             () -> start4(; neutral_cell_supply = fill((times = (0, 1), rates = (1, -1)), 4)),
     )
 end
+
+@testset "A cold cell cannot regain a previous drain" begin
+    pulse = (times = (0, 1 / 64), rates = (64, 64))
+    function fresh()
+        species = together(UNIT, [(1 / 8,)]; speed = 0)
+        species[1].v[2][1] = 1
+        return started(
+            UNIT,
+            species;
+            rng = Xoshiro(12),
+            neutral_cells = stock([8, 0, 0, 0], fill((0, 0, 0), 4)),
+            neutral_cell_exhaust = (pulse, nothing, nothing, nothing),
+            cross_section = 1 / 4,
+            E_iz = 1 / 8,
+        )
+    end
+    function undo_drain(record)
+        phase = record.cell_exhaust_phase
+        total, opening = copy(phase.total), copy(phase.opening)
+        total[1], opening[1] = 0, 8
+        return (; record..., cell_exhaust_phase = (; phase..., total, opening))
+    end
+    run = fresh()
+    foreach(_ -> step!(run..., 1 / 64), 1:2)
+    @test diagnostics(run).remaining_weight == [4, 0, 0, 0]
+    check_damage(run, "first cold cell reservoir interval" => undo_drain)
+    # The next draw is 0.550. Eight donors would produce a birth and
+    # four do not, so a spurious refund would change the ID sequence.
+    step!(run..., 1 / 8)
+    @test (first(run).last.events, first(run).nextid) == (0, 3)
+    check_damage(run, "earlier cold cell drain" => undo_drain)
+end
+
+@testset "Transport history includes the first cell translation" begin
+    run = started(
+        UNIT,
+        together(UNIT, spread(1));
+        neutral_cells = stock([2, 0, 2, 0], fill((1, 0, 0), 4)),
+        neutral_cell_transport = :ballistic_periodic,
+        cross_section = 0,
+        E_iz = 0,
+    )
+    step!(run..., 1 / 4)
+    step!(run..., 1 / 8)
+    # The second shift maps both the correct opening and its reversal
+    # to uniform stock. The first displacement fixes the opening exactly.
+    @test diagnostics(run).transport.before_weight == [0, 2, 0, 2]
+    check_damage(run, "first cold cell reservoir interval" => put(reverse, :cell_transport_opening))
+end

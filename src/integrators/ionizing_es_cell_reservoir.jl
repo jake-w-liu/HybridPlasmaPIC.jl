@@ -351,6 +351,16 @@ function _ionizing_es_validate_cell_reservoir(
         displacement = _ionizing_es_cell_displacement(g, transport.velocity, dt)
         _ionizing_es_translate_cells(transport_opening, g.n, displacement), supply_bound
     end
+    # At the second step the entire first interval is still known. Replay
+    # its translation from the initial cells before checking supply, all
+    # earlier birth debits, and the first drain.
+    first_translation = if step == 2 && transport !== nothing
+        seeds = [_exact_rational(row.inventory) for row in stock.rows]
+        shift = _ionizing_es_cell_displacement(g, transport.velocity, phase.opening_time)
+        _ionizing_es_translate_cells(seeds, g.n, shift)
+    else
+        nothing
+    end
     for j in eachindex(phase.opening)
         previous = phase.total[j] - phase.last[j]
         opening_reaction = history.used[j] - history.last_used[j]
@@ -370,23 +380,46 @@ function _ionizing_es_validate_cell_reservoir(
         else
             transported[j], transport_supply_bound
         end
+        if step == 2
+            start = zero(phase.opening_elapsed)
+            supplied = if first_translation === nothing
+                supply_bound
+            else
+                first_translation[j] +
+                _ionizing_es_cell_integral(supply_rate, start, phase.opening_elapsed)
+            end
+            prior = supplied - opening_reaction
+            prior >= 0 &&
+                previous ==
+                _ionizing_es_cell_drain(exhaust_rate, start, phase.opening_elapsed, prior) &&
+                (first_translation === nothing || transport_opening[j] == prior - previous) ||
+                throw(ArgumentError("first cold cell reservoir interval differs from replay"))
+        elseif step > 2 &&
+               (!iszero(previous) || (transported === nothing && exhaust_rate !== nothing))
+            exposure = _ionizing_es_cell_integral(
+                exhaust_rate,
+                zero(phase.opening_elapsed),
+                phase.opening_elapsed,
+            )
+            previous <= supply_bound * exposure &&
+                (iszero(supply_bound) || previous < supply_bound) ||
+                throw(ArgumentError("earlier cold cell drain exceeds the integrated exposure"))
+            if transported === nothing && exposure > 0
+                # Without transport the mass before every earlier drain is at
+                # least the initial stock minus earlier reactions and drains.
+                # Apply the same rounded lower bound as for a homogeneous bath.
+                scale = big(1) << (_IONIZING_ES_STOCK_BITS - 1)
+                scale * (1 + exposure) * previous >=
+                (scale - 1) * exposure * (initial - opening_reaction) ||
+                    throw(ArgumentError("earlier cold cell drain is below its exposure bound"))
+            end
+        end
         after_reaction = phase.opening[j] - history.last_used[j]
         before_supply >= 0 &&
             phase.opening[j] == before_supply + latest_supply &&
             0 <= phase.last[j] <= after_reaction &&
             previous >= 0 &&
             (step > 1 || (iszero(previous) && iszero(opening_reaction))) &&
-            (
-                iszero(previous) || (
-                    exhaust_rate !== nothing &&
-                    previous <=
-                    supply_bound * _ionizing_es_maxwell_exposure(
-                        exhaust_rate,
-                        zero(_IonizingESQ),
-                        phase.opening_elapsed,
-                    )
-                )
-            ) &&
             phase.last[j] == _ionizing_es_cell_drain(
                 exhaust_rate,
                 phase.opening_elapsed,

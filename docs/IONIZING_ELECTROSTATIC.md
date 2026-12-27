@@ -866,7 +866,10 @@ frequency in each cell, the latest accepted clock interval, the cumulative
 stock balance, and the drain following the replayed reaction. The saved
 opening stock and cumulative withdrawals support variable-step continuation.
 The record retains the latest drain interval and aggregate withdrawals from
-earlier intervals. The supplied schemas also bind the cell rates and
+earlier intervals. At step two, restore checks the first translation, supply,
+reactions and drain from the known opening clock. For longer histories it
+bounds earlier drains by the integrated exposure and supply. Without
+transport it also checks the minimum drain from unconsumed initial stock. The supplied schemas also bind the cell rates and
 recompute the latest and cumulative additions from the exact source clock.
 They reconstruct the stock after the latest addition and use it to replay
 the reaction followed by any drain. Transport saves the stock before the
