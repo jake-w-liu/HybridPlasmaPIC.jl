@@ -214,6 +214,15 @@ On Julia 1.13.5 with HDF5.jl 0.17.5 the 19,200 profile differences agreed
 with independent periodic indexing and interpolation in Python and h5py
 to within 8.4 × 10⁻¹⁷.
 
+### Proton pressure in a late cut
+
+A [separate reduction of the published instability thresholds](../../benchmark/measurements/preisser_pressure_2026_12_27/README.md)
+recovers parallel and perpendicular proton pressure for one cut at
+ages 157.5 and 160. The first 100 upstream cells give effective speed
+spreads of 0.4952 and 0.4968. These support the assumed inflow spread
+of 0.5. The cut cannot supply a pressure history at the comparison
+ages or a bulk velocity reference.
+
 ## Published replay gates
 
 This part of [P26](../../docs/OPENCODE_IMPLEMENTATION_HANDOFF.md#p26) also depends on
