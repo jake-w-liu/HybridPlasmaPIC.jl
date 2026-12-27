@@ -24,7 +24,8 @@ function store_record(path, fields)
 end
 
 digest(path) = bytes2hex(open(sha256, path))
-pin(root, path) = Dict("path" => relpath(path, root), "sha256" => digest(path))
+pin(root, path) =
+    Dict("path" => replace(relpath(path, root), '\\' => '/'), "sha256" => digest(path))
 
 function freeze_problem(root, branch)
     problem = store_record(
@@ -127,19 +128,32 @@ function freeze_variants(root, revision, build)
     return variants
 end
 
-function trial(root, variant, repeat, fingerprint)
+function trial(root, variant, repeat, fingerprint; project = ROOT, driver = TRIAL)
     name = variant["id"]
     dir = mkpath(joinpath(root, "runs", name, "$SEED-$repeat"))
     output = joinpath(dir, "output")
     log = joinpath(dir, "process.log")
     problem = joinpath(root, "problem.toml")
     config = joinpath(root, variant["configuration"]["path"])
-    child = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$ROOT`
-    cmd = addenv(`$child $TRIAL observe $problem $config $output`, "OPENBLAS_NUM_THREADS" => "1")
+    child = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$project`
+    cmd = addenv(`$child $driver observe $problem $config $output`, "OPENBLAS_NUM_THREADS" => "1")
     println("Starting ", name, " repeat ", repeat)
     flush(stdout)
     ok, elapsed = open(log, "w") do io
-        println(io, cmd.exec)
+        if project == ROOT
+            println(io, cmd.exec)
+        else
+            println(
+                io,
+                "Julia ",
+                VERSION,
+                " --startup-file=no --threads=1 ",
+                basename(driver),
+                " observe problem.toml ",
+                basename(config),
+                " output",
+            )
+        end
         flush(io)
         start = time_ns()
         process = run(pipeline(ignorestatus(cmd); stdout = io, stderr = io))
@@ -214,4 +228,6 @@ function main(branch)
     return nothing
 end
 
-main(only(ARGS))
+if abspath(PROGRAM_FILE) == @__FILE__
+    main(only(ARGS))
+end

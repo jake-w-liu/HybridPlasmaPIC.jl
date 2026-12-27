@@ -207,3 +207,34 @@ for `results-0/parallel-whistler` and
 `6c75dd8e6b12958ead1f179b18d7babd595aa4106747e297c0344c2623e827f1`
 for `results-1/parallel-ioncyclotron`. Each artifact includes the rejected
 trials, raw observations, resolved project, manifest and scorer report.
+
+## Serial and NVIDIA cold waves
+
+[The single-device driver](../benchmark/matched_cuda_wave.jl) extends
+the serial Case 34 comparison to resident CUDA hybrid PIC. It reuses
+the continuum eigenvector, 256- and 512-bit reference check, sample
+times, tolerances, launch budget and three fresh processes per
+configuration. The host process and each worker use a single Julia
+thread. Use a clean checkout with a separate Julia project containing
+that checkout as a developed package, CUDA, FFTW and MPI. The command
+requires a new directory and a working NVIDIA device and cuFFT.
+
+```sh
+julia --startup-file=no -t1 --project=ENV benchmark/matched_cuda_wave.jl DIR whistler ioncyclotron
+```
+
+Each branch has 18 trials. Both meshes have 16 particles per cell
+and eight magnetic subcycles. The [CUDA worker](../benchmark/matched_cuda_wave_observe.jl)
+records every CUPTI copy during setup and advance, including the
+downloads of density and two field components at the 33 sample times.
+The worker checks for dropped records. It reports both device pool
+high water marks, with the reserved value counted against the 1 GiB
+budget. This excludes allocations outside the pool. The host-device
+budget is 16 MiB for the entire trial. The optional
+`HPIC_MIN_FREE_BYTES` waits for free host memory between launches.
+It does not change any timed phase or limit.
+
+Both manifests and their digests are written before the first trial.
+The driver invokes the same Python scorer after each branch, preserving
+all receipts and failing the command on any failed run or unrepresented
+resource group. On Windows use Python 3.11 or later as `python`.
