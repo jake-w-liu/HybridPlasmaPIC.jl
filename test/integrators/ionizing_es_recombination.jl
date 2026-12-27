@@ -379,6 +379,37 @@ end
     check_restart(compacted, advance; refused = [message => swap_last])
 end
 
+@testset "Common-weight survivors keep seed rows ahead of ordered births" begin
+    function born()
+        species = together(UNIT, spread(2); speed = 0)
+        species[1].id .= (4, 2)
+        species[2].id .= (3, 1)
+        species[1].v[2] .= 2
+        run = started(
+            UNIT,
+            species;
+            neutral_inventory = 2,
+            cross_section = CERTAIN,
+            E_iz = 1 / 8,
+            recombination = (rate = 2.0^-120, weight = 1, rng = Xoshiro(8)),
+        )
+        step!(run..., 1 / 8)
+        return run
+    end
+    # After the second interval both births are older than the latest batch.
+    # Reversing rows leaves the charge, weight and set of live IDs unchanged.
+    function swap(record, s, start)
+        ps = record.source.inner.species[s]
+        for a in (ps.x..., ps.v..., ps.weight, ps.id, ps.tag)
+            reverse!(a, start, start + 1)
+        end
+        return record
+    end
+    message = "survivors violate birth order"
+    refused = [message => record -> swap(record, s, k) for s = 1:2 for k = 2:3]
+    check_restart(born, (st, ps) -> step!(st, ps, 1 / 8); refused)
+end
+
 @testset "A run with recombination continues from a file" begin
     function source(recombination; weight = 1 .+ (1:16) ./ 16, options...)
         settings = (; neutral_inventory = 64, cross_section = 1 / 8, E_iz = 1 / 8, recombination)
@@ -488,6 +519,45 @@ end
         H._restore_checkpoint_state!(other..., H._checkpoint_state(run...))
         @test isempty(differences(saved_state(other...), saved_state(run...)))
     end
+end
+
+@testset "Scalar reaction streams stay distinct through restart" begin
+    with_split(rng, word) = Xoshiro(rng.s0, rng.s1, rng.s2, rng.s3, word)
+    primary = Xoshiro(3)
+    duplicate = with_split(primary, ~primary.s4)
+    @test primary != duplicate && rand(copy(primary)) == rand(copy(duplicate))
+    function channels(ion, rec; elastic_neutral = nothing)
+        return started(
+            UNIT,
+            together(UNIT, [(1 / 8,)]; speed = 0);
+            neutral_inventory = 0,
+            cross_section = 0,
+            E_iz = 1 / 8,
+            rng = ion,
+            elastic_neutral,
+            recombination = (rate = 1, weight = 1, rng = rec),
+        )
+    end
+    message = "distinct RNG starting state"
+    @test_throws message channels(primary, duplicate)
+    elastic = (mass = 4, velocity = (0, 0, 0), nσ = 1, rng = primary)
+    @test_throws message channels(Xoshiro(8), duplicate; elastic_neutral = elastic)
+
+    # Equal fifth words are fine for distinct scalar streams.
+    fresh() = channels(primary, with_split(Xoshiro(8), primary.s4))
+    changed(s) = merge(s, (rng = with_split(s.source.rng, ~s.source.rng.s4),))
+    check_restart(fresh, (st, ps) -> step!(st, ps, 1 / 8); refused = [message => changed])
+    st, ps = fresh()
+    copy!(st.recombination.rng, duplicate)
+    @test_throws message step!(st, ps, 0)
+    @test_throws message electrostatic_diagnostics(st, ps)
+
+    # One recombination draw and no ionization draws would bring the
+    # channels into the same state. The entire trial step must roll back.
+    leading = copy(primary)
+    rand(leading)
+    trial = channels(leading, primary)
+    check_rejected(() -> step!(trial..., 1 / 8), message, trial...)
 end
 
 @testset "Invalid recombination is refused" begin

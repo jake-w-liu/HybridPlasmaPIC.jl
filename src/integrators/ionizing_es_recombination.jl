@@ -65,13 +65,7 @@ end
 _ionizing_es_weight_inventory(species) =
     ntuple(s -> map((id, weight) -> id => weight, species[s].id, species[s].weight), 2)
 
-function _ionizing_es_recombination_setup(
-    ::Type{T},
-    config,
-    ionization_rng,
-    elastic,
-    species,
-) where {T}
+function _ionizing_es_recombination_setup(::Type{T}, config, species) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
         haskey(config, :rate) &&
@@ -96,8 +90,6 @@ function _ionizing_es_recombination_setup(
     rate = _require_finite_positive_real("recombination rate", config.rate, T)
     rng = config.rng
     _validate_collisional_rng(rng)
-    !isequal(rng, ionization_rng) && (elastic === nothing || !isequal(rng, elastic.rng)) ||
-        throw(ArgumentError("recombination requires a distinct RNG starting state"))
     empty = _zero_es_recombination()
     if partial
         seeds = _ionizing_es_weight_inventory(species)
@@ -292,8 +284,17 @@ function _ionizing_es_removed_history(
         end
         return highest_seed
     end
-    for (population, ps) in enumerate((e, i)), id in ps.id
-        high = record_id(id, population, high)
+    for (population, ps) in enumerate((e, i))
+        # Deletion keeps the order of the survivors. Seeds may be unsorted,
+        # but each new row was appended with an ID above every earlier one.
+        previous = zero(UInt64)
+        for id in ps.id
+            high = record_id(id, population, high)
+            previous < first ||
+                id > previous ||
+                throw(ArgumentError("recombination survivors violate birth order"))
+            previous = id
+        end
     end
     full || return nothing
     for event in removed

@@ -169,7 +169,28 @@ mutable struct _IonizingESRecoilNeutral{T}
     end
 end
 
-function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) where {T}
+# Scalar Xoshiro draws use the four recurrence words. The fifth word
+# belongs to the split generator and cannot separate two reaction channels.
+_ionizing_es_recurrence(rng::Random.Xoshiro) = (rng.s0, rng.s1, rng.s2, rng.s3)
+
+function _ionizing_es_validate_streams(ionization, elastic, recombination)
+    key = _ionizing_es_recurrence(ionization)
+    if elastic !== nothing && key == _ionizing_es_recurrence(elastic)
+        throw(
+            ArgumentError(
+                "elastic and ionization channels require different Xoshiro starting states",
+            ),
+        )
+    end
+    if recombination !== nothing
+        other = _ionizing_es_recurrence(recombination)
+        other != key && (elastic === nothing || other != _ionizing_es_recurrence(elastic)) ||
+            throw(ArgumentError("recombination requires a distinct RNG starting state"))
+    end
+    return nothing
+end
+
+function _ionizing_es_elastic_setup(::Type{T}, config, lengths) where {T}
     config === nothing && return nothing
     config isa NamedTuple &&
         all(k -> hasproperty(config, k), (:mass, :velocity, :rng)) &&
@@ -193,10 +214,6 @@ function _ionizing_es_elastic_setup(::Type{T}, config, ionization_rng, lengths) 
     velocity = _ionizing_es_neutral_velocity(T, config.velocity)
     rng = config.rng
     _validate_collisional_rng(rng)
-    live = ionization_rng
-    (rng.s0, rng.s1, rng.s2, rng.s3) != (live.s0, live.s1, live.s2, live.s3) || throw(
-        ArgumentError("elastic and ionization channels require different Xoshiro starting states"),
-    )
     if prescribed
         nσ = _require_finite_positive_real("elastic neutral nσ", config.nσ, T)
         return _IonizingESElasticNeutral(nσ, mass, velocity, rng)
@@ -754,8 +771,8 @@ function IonizingElectrostaticPIC(
         ) : cell_bath
     impact = _ionizing_es_impact_setup(T, impact_recoil, drift, factors)
     _validate_collisional_rng(rng)
-    elastic = _ionizing_es_elastic_setup(T, elastic_neutral, rng, g.L)
-    removal = _ionizing_es_recombination_setup(T, recombination, rng, elastic, populations)
+    elastic = _ionizing_es_elastic_setup(T, elastic_neutral, g.L)
+    removal = _ionizing_es_recombination_setup(T, recombination, populations)
     product_stock = _ionizing_es_product_stock(
         g,
         reuse_products,
@@ -886,6 +903,11 @@ function _ionizing_es_validate_binding(st::IonizingElectrostaticPIC, species; va
                 throw(ArgumentError("recombination exchanges differ from the removed-ID history"))
         end
         _validate_collisional_rng(st.rng)
+        _ionizing_es_validate_streams(
+            st.rng,
+            elastic === nothing ? nothing : elastic.rng,
+            rec === nothing ? nothing : rec.rng,
+        )
     else
         _espic_validate_storage(es, st.species)
     end
@@ -1970,6 +1992,13 @@ function step!(st::IonizingElectrostaticPIC{D,T}, species::AbstractVector, dt::R
         else
             nothing
         end
+        # A step can consume different numbers of draws on each channel.
+        # Check the next opening before publishing any of the trial state.
+        _ionizing_es_validate_streams(
+            active ? st.candidate_rng : st.rng,
+            elastic === nothing ? nothing : elastic.candidate_rng,
+            rec === nothing ? nothing : rec.candidate_rng,
+        )
         inventory_changed =
             last.events > 0 ||
             (recombination_update !== nothing && recombination_update.last.events > 0)

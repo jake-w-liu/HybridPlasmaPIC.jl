@@ -716,6 +716,11 @@ function _validate_ionizing_es_checkpoint(
     if recombination !== nothing
         owned = merge(owned, (recombination = st.recombination,))
     end
+    _ionizing_es_validate_streams(
+        s.rng,
+        elastic_rng,
+        recombination === nothing ? nothing : recombination.rng,
+    )
     thermal_bath = st.thermal_bath
     if thermal_bath isa _IonizingESCellMaxwellBath
         typeof(s.neutral_cell_baths) === typeof(thermal_bath.rows) &&
