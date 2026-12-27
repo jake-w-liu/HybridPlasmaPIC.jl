@@ -117,6 +117,23 @@ opposite sign. Files of resistive models record this as `resistive_policy`.
 Several species with `η > 0` have the [friction of each species](EVOLVING_ELECTRONS.md#friction-with-several-ion-species),
 and their files also store its field and its part for each species.
 
+Write `d_s = q_s n_s` for the deposited charge density, `P = Σ q_s d_s`
+and `a_s = n q_s/P`. The Ohmic field is then
+`η (J + Σ d_s a_s (u_s − u_i))`. Each species removes
+`η (a_s J + slip_s) − ηH ∇²J` from the electric field before its push,
+where `slip_s = n a_s (u_s − u_i)` on occupied nodes and zero elsewhere.
+The two expressions agree after averaging over charge. One occupied
+species, or several streams with identical deposited flux-to-density
+ratios, have exactly zero slip.
+
+The kernel resolves nearly equal velocities from a difference of
+products on scaled Float32 mantissas. It tracks the bulk shift relative
+to the largest occupied charge density in each cell. This preserves
+small drifts even if the sum of fluxes rounds to the flux of a common
+velocity. The calculation reuses the field and moment scratch before
+the pressure and Ohm updates. It adds no particle or field transfer to
+a step. The atomic scatter itself still rounds in Float32.
+
 For a transverse mode of wavenumber `k`, the resistive decay rate is
 `λ = ηk² + ηHk⁴`. Explicit RK4 is stable on the negative real axis only for
 `(h/NB)·λ ≲ 2.78` at the largest represented mode. The bound applies to
@@ -147,7 +164,26 @@ They store the sixteen field and moment arrays (`n`, `ui`×3, `B`×3, `E`×3,
 one ion must have positive weight across all populations. Restore
 recomputes the pressure, pressure gradient, reciprocal density, current and
 electric field on the device from the stored moments. Those rows must match
-bitwise before publication.
+bitwise before publication. The same checks run before a snapshot or save.
+
+Snapshots and readers also check the charge density of each population
+from its recorded weights and positions. They bound the possible orders
+of the atomic scatter and check the shares, the slips of unoccupied
+species and the agreement between all slips and their combined field.
+At step zero the stored velocities also determine the velocity moments
+and individual slips. A complete initial record from the earlier writer
+can still use direct division for the species and multiplication by a
+rounded reciprocal for the bulk. One rule must explain the whole grid.
+Once stepping has begun, the integer-time predictor velocities are
+absent from the file. The aggregate checks cannot recover individual
+predictor velocities or distinguish every compensating change.
+
+This check uses the host copies already needed by a snapshot or restore.
+Its main temporary arrays require `K n (24 + 8 S)` bytes for `S`
+populations on a 64-bit host, with `K = 4` before the first step and
+`K = 1` after it. Neither array persists in the stepper. The
+[serial CPU replay](../benchmark/measurements/metal_friction_2026_12_27/README.md)
+compares the two friction policies and measures the host checks.
 
 | Closure and timestep policy | CIC | TSC |
 |---|---:|---:|
@@ -178,7 +214,9 @@ uses reconstructed fixed records in both formats and halves the next interval.
 
 `test/device/metal_hybrid.jl` compares three steps with the serial model in
 double precision. Its cases contain both closures, both shapes, the resistive
-terms, and fixed and variable intervals. It also covers raw and archive restart,
+terms, and fixed and variable intervals. It checks common velocities,
+opposite signs and a one-spacing velocity difference in both population
+orders. It also covers raw and archive restart,
 files of schemas 1 and 2, refused input, and refused steps that must leave the
 model unchanged. The [device workflow](../.github/workflows/devices.yml) runs it
 on request on a hosted Mac with a virtual Apple GPU. At `bc945d8f` the
@@ -186,5 +224,6 @@ on request on a hosted Mac with a virtual Apple GPU. At `bc945d8f` the
 passed 1,409 assertions with Julia 1.13.5 and Metal.jl 1.13.0 on the
 Apple Paravirtual device, including the restart and representability guards.
 
-Still open are pressures near the ends of the normal Float32 range, and the
-speed and memory use on a physical Apple GPU.
+The hosted runner does not establish physical Apple GPU qualification.
+The pressure limits at both ends of the normal Float32 range and the
+speed, memory use and transfers on physical hardware remain open.

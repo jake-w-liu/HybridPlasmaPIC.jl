@@ -1,0 +1,7 @@
+(VERSION = v"1.13.5", threads = 1, execution = "CPU serial replay")
+(drift = false, field = 2.4437904f-6, slips = Float32[1.2369803f-6, 2.4739606f-6], forces = Float32[7.542563f-8, -1.8856383f-9])
+(drift = false, damage = :slip, result = :accepted)
+(drift = false, damage = :share, result = :accepted)
+(drift = true, field = 1.5894572f-7, slips = Float32[0.0, 3.1789145f-7], forces = Float32[9.934108f-9, -9.934108f-9])
+(drift = true, damage = :slip, result = :accepted)
+(drift = true, damage = :share, result = :accepted)

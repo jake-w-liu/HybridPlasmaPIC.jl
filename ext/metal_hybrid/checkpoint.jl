@@ -74,6 +74,193 @@ function _mhy_validate_host_friction(f, cfg)
     return arrays
 end
 
+# Snapshots already have the particles on the host. Reuse the device
+# stencil and operation order here, with a local failure flag. In the
+# initial phase the velocities are the ones used in the scatter. Later
+# the saved half-step velocities differ from the integer predictor.
+mutable struct _MHYReplayFlag
+    failed::Bool
+end
+_mes_failed(flag::_MHYReplayFlag) = flag.failed
+_mes_mark!(flag::_MHYReplayFlag) = (flag.failed = true; nothing)
+
+function _mhy_invalid_moments()
+    throw(
+        ArgumentError(
+            "$_MHY_CONTEXT restored hybrid field or species friction differs from its moments",
+        ),
+    )
+end
+
+function _mhy_replay_range(a, b, nonzero_low, nonzero_high)
+    lo = max(a, nonzero_low ? floatmin(Float32) : -floatmax(Float32))
+    hi = min(b, nonzero_high ? -floatmin(Float32) : floatmax(Float32))
+    lo <= hi || _mhy_invalid_moments()
+    return lo, hi
+end
+
+# Enclose every order of the original Float32 scatter. At most two
+# nonzero terms have a unique rounded sum. For more terms gamma_(k-1)
+# times their absolute sum bounds the error. The factor two also covers
+# the Float64 summation here. An overfull node retains its sign and
+# native range even if that bound is no longer informative.
+function _mhy_moment_bounds(raw, dx, q, positive)
+    value, magnitude, k = raw
+    iszero(k) && return 0.0f0, 0.0f0
+    error = k <= 2 ? 0.0 : k * (eps(Float32) / 2.0)
+    radius = error < 1 ? 2error * magnitude / (1 - error) : Inf
+    lo = Float32(value - radius)
+    hi = Float32(value + radius)
+    lo, hi = _mhy_replay_range(lo, hi, positive || lo > 0, hi < 0)
+    lo, hi = _mhy_replay_range(lo / dx, hi / dx, lo > 0, hi < 0)
+    return _mhy_replay_range(lo * q, hi * q, lo > 0, hi < 0)
+end
+
+function _mhy_scatter_bounds(s, shape, ::Val{K}) where {K}
+    cfg = s.configuration
+    n, dx = only(cfg.n), only(cfg.dx)
+    flag = _MHYReplayFlag(false)
+    ops = _MetalYeeBorisOps(flag)
+    bounds = Array{NTuple{2,Float32}}(undef, K, length(s.species), n)
+    empty = (0.0, 0.0, 0)
+    raw = fill(empty, K, n)
+    for (j, ps) in enumerate(s.species)
+        fill!(raw, empty)
+        for p in eachindex(ps.weight)
+            nodes, weights, valid = _mhy_stencil(shape, flag, only(ps.x)[p], dx, n)
+            valid || _mhy_invalid_moments()
+            for c = 1:K
+                amplitude = ps.weight[p]
+                c == 1 || (amplitude = _MES._scalar_mul(ops, amplitude, ps.v[c-1][p]))
+                for (i, w) in zip(nodes, weights)
+                    term = _MES._scalar_mul(ops, amplitude, w)
+                    _mes_zero(term) && continue
+                    value, magnitude, k = raw[c, i]
+                    raw[c, i] = (value + term, magnitude + abs(term), k + 1)
+                end
+            end
+        end
+        _mes_failed(flag) && _mhy_invalid_moments()
+        for i = 1:n, c = 1:K
+            bounds[c, j, i] = _mhy_moment_bounds(raw[c, i], dx, ps.q, c == 1)
+        end
+    end
+    return bounds
+end
+
+# G accumulates charge*speed while the next push uses slip = n*speed.
+# Neighbors of a nonzero slip bracket the product before rounding.
+function _mhy_friction_bounds(s, bounds, ratios, i)
+    f, n = s.friction, s.fields.n[i]
+    low = high = 0.0f0
+    for j in eachindex(s.species)
+        a, b = bounds[1, j, i]
+        l, h = _mhy_replay_range(ratios[j] * a, ratios[j] * min(b, n), a > 0, false)
+        low += l
+        high += h
+    end
+    for j in eachindex(s.species)
+        numerator = ratios[j] * n
+        _mes_supported(numerator) &&
+            numerator > 0 &&
+            numerator / high <= f.parts[j][i] <= numerator / low || _mhy_invalid_moments()
+    end
+    for c = 1:3
+        lower = upper = 0.0f0
+        for j in eachindex(s.species)
+            a, b = bounds[1, j, i]
+            slip = f.slips[j][c][i]
+            iszero(slip) && continue
+            b > 0 || _mhy_invalid_moments()
+            l, h = _mhy_replay_range(prevfloat(slip) / n, nextfloat(slip) / n, slip > 0, slip < 0)
+            left = l * (l < 0 ? min(n, b) : a)
+            right = h * (h > 0 ? min(n, b) : a)
+            lo, hi = _mhy_replay_range(left, right, slip > 0, slip < 0)
+            lower += lo
+            upper += hi
+        end
+        lower <= f.field[c][i] <= upper || _mhy_invalid_moments()
+    end
+end
+
+# Reproduce the centering when every deposit has a unique result. With
+# uncertain atomic sums, the direct velocity interval still applies to
+# the old rule. A centered mean can move by at most four epsilons per
+# reference change, with room for the rounded total and its reciprocal.
+function _mhy_initial_slips(s, bounds, i, c, u, n, flux, unique)
+    flag = _MHYReplayFlag(false)
+    ops = _MetalYeeBorisOps(flag)
+    g = r = w = shift = 0.0f0
+    if unique
+        for j in eachindex(s.species)
+            d = bounds[1, j, i][1]
+            iszero(d) && continue
+            f = bounds[c+1, j, i][1]
+            g, shift = _mhy_center(ops, d, f, r, g, w, shift)
+            r, w = max(r, d), w + d
+        end
+    end
+    legacy = centered = true
+    for j in eachindex(s.species)
+        a, b = bounds[1, j, i]
+        iszero(b) && continue
+        l, h = bounds[c+1, j, i]
+        part = s.friction.parts[j][i]
+        slip = s.friction.slips[j][c][i]
+        lower = l / (l < 0 ? a : b) - u
+        upper = h / (h > 0 ? a : b) - u
+        legacy &= n * (part * lower) <= slip <= n * (part * upper)
+        if unique
+            delta = _mhy_drift(ops, l, a, g, r, shift, flux, n, u)
+            centered &= !_mes_failed(flag) && n * (part * delta) == slip
+        else
+            pad = 16 * (length(s.species) + 2) * eps(Float32) * abs(u)
+            centered &= n * (part * (lower - pad)) <= slip <= n * (part * (upper + pad))
+        end
+    end
+    return legacy, centered
+end
+
+function _mhy_replay_moments(s, shape)
+    initial = iszero(s.step)
+    bounds = _mhy_scatter_bounds(s, shape, initial ? Val(4) : Val(1))
+    ratios = _mhy_charge_ratios(s.configuration)
+    legacy = centered = true
+    for (i, n) in enumerate(s.fields.n)
+        low = high = 0.0f0
+        unique = true
+        for j in eachindex(s.species)
+            a, b = bounds[1, j, i]
+            low += a
+            high += b
+            unique &= a == b
+        end
+        low <= n <= high || _mhy_invalid_moments()
+        haskey(s, :friction) && _mhy_friction_bounds(s, bounds, ratios, i)
+        initial || continue
+        for c = 1:3
+            l = h = 0.0f0
+            resolved = unique
+            for j in eachindex(s.species)
+                a, b = bounds[c+1, j, i]
+                l += a
+                h += b
+                resolved &= a == b
+            end
+            u = s.fields.ui[c][i]
+            l * inv(n) <= u <= h * inv(n) || _mhy_invalid_moments()
+            haskey(s, :friction) || continue
+            old, new = _mhy_initial_slips(s, bounds, i, c, u, n, l, resolved)
+            legacy &= old
+            centered &= new
+            # A single rule must account for the entire file, including
+            # records written before the centered-drift correction.
+            legacy || centered || _mhy_invalid_moments()
+        end
+    end
+    return nothing
+end
+
 function _mhy_checkpoint_history(s, st, variable)
     cfg = st.configuration
     if variable
@@ -149,12 +336,26 @@ function _MES._validate_checkpoint_state(s, st::_ResidentMetalHybrid)
     return nothing
 end
 
+function _mhy_replay_fields!(st, fields)
+    replay, n = st.candidate, only(st.configuration.n)
+    _mhy_prepare_pressure!(st, replay, fields.n)
+    _mhy_ohm_fields!(st, merge(replay, (; friction = fields.friction)), fields.B, fields.ui)
+    for (a, b) in zip(
+        (fields.E..., fields.J..., fields.pe, fields.gradp, fields.ninv),
+        (replay.E..., replay.J..., replay.pe, replay.gradp, replay.ninv),
+    )
+        _mes_launch!(st, _mes_check_field_phase!, n, a, b)
+    end
+    return nothing
+end
+
 function _mhy_snapshot_locked(st)
     st.initialized || throw(ArgumentError("$_MHY_CONTEXT requires an initialized completed phase"))
     cfg, f = st.configuration, st.fields
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, st.species)
     _mhy_validate_fields!(st, f)
+    _mhy_replay_fields!(st, f)
     _mes_ready!(st, "snapshot state"; owner = _MHY_CONTEXT)
     metal, spectral = Base.pkgversion(Metal), Base.pkgversion(_MES.SpectralOperators)
     metal isa VersionNumber && spectral isa VersionNumber ||
@@ -203,6 +404,7 @@ function _mhy_snapshot_locked(st)
     end
     history = _mhy_validate_checkpoint(saved, st)
     st.variable_dt || _mhy_check_history(st, history)
+    _mhy_replay_moments(saved, st.shape)
     return saved
 end
 
@@ -256,6 +458,7 @@ end
 
 function _mhy_restore!(st, s)
     last, before = _mhy_validate_checkpoint(s, st)
+    _mhy_replay_moments(s, st.shape)
     prepared = _MESParticle[
         _MES.ParticleSet{1,Float32}(
             map(_mes_upload, p.x),
@@ -293,17 +496,7 @@ function _mhy_restore!(st, s)
     fill!(st.flag, UInt32(0))
     _mes_validate_particles(st, prepared)
     _mhy_validate_fields!(st, fields)
-    # Recheck the force on the stored moments without repeating the original
-    # atomic particle scatter. The saved half-velocity and fields are retained.
-    replay, n = st.candidate, only(st.configuration.n)
-    _mhy_prepare_pressure!(st, replay, fields.n)
-    _mhy_ohm_fields!(st, merge(replay, (; friction)), fields.B, fields.ui)
-    for (a, b) in zip(
-        (fields.E..., fields.J..., fields.pe, fields.gradp, fields.ninv),
-        (replay.E..., replay.J..., replay.pe, replay.gradp, replay.ninv),
-    )
-        _mes_launch!(st, _mes_check_field_phase!, n, a, b)
-    end
+    _mhy_replay_fields!(st, fields)
     binding = map(_mes_binding, prepared)
     _mes_ready!(st, "restored hybrid field and particle phase"; owner = _MHY_CONTEXT)
     return _mhy_publish!(st, fields, binding, motion, s.time, s.step, last, before)

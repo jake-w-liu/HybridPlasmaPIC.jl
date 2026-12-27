@@ -154,17 +154,80 @@ function _mhy_accumulate!(flag, count, out, raw, q, dx)
     return nothing
 end
 
+# Resolve f/d - g/r from the stored moments. At close velocities the
+# two quotients can round to the same number even when the drift is
+# nonzero. The mantissas keep both products in range. Their relative
+# exponent is at most two here. The second FMA restores the low part
+# lost when rounding the product u*y.
+@inline function _mhy_close_drift(ops, f, d, g, r)
+    _mes_zero(f) && _mes_zero(g) && return 0.0f0
+    x, xe = _mhy_pressure_fraction(f)
+    y, ye = _mhy_pressure_fraction(d)
+    u, ue = _mhy_pressure_fraction(g)
+    v, ve = _mhy_pressure_fraction(r)
+    shift = ue - ve
+    scale = reinterpret(Float32, ((xe - ye - shift + Int32(127)) % UInt32) << 23)
+    p = u * y
+    det = fma(x * scale, v, -p) + fma(-u, y, p)
+    _mes_zero(det) && return 0.0f0
+    magnitude = _mye_checked(ops, _mhy_scale_pressure(abs(det) / (y * v), shift))
+    return signbit(f) == signbit(det) ? magnitude : -magnitude
+end
+
+@inline function _mhy_nearby(v, u)
+    _mes_zero(v) || _mes_zero(u) ? _mes_zero(v) && _mes_zero(u) :
+    signbit(v) == signbit(u) && abs(v - u) <= (4.0f0 * eps(Float32)) * abs(u)
+end
+
+# The largest occupied species supplies a local velocity origin. Store
+# the running charge-weighted mean relative to that origin so a small
+# second stream survives either species order. A nonfinite scratch
+# shift selects the ordinary moment calculation for separated streams.
+@inline function _mhy_center(ops, d, f, r, g, w, mean)
+    _mes_zero(r) && return f, 0.0f0
+    isfinite(mean) || return g, mean
+    v = _MES._scalar_div(ops, f, d)
+    u = _MES._scalar_div(ops, g, r)
+    _mhy_nearby(v, u) || return g, Inf32
+    delta = _mhy_close_drift(ops, f, d, g, r)
+    new_origin = d > r
+    change = new_origin ? _MES._scalar_sub(ops, mean, delta) : _MES._scalar_sub(ops, delta, mean)
+    base = new_origin ? 0.0f0 : mean
+    if !_mes_zero(change)
+        fraction = _MES._scalar_div(ops, new_origin ? w : d, _MES._scalar_add(ops, w, d))
+        base = _MES._scalar_add(ops, base, _MES._scalar_mul(ops, fraction, change))
+    end
+    return new_origin ? f : g, base
+end
+
+@inline function _mhy_drift(ops, f, d, g, r, mean, current, n, ui)
+    v = _MES._scalar_div(ops, f, d)
+    isfinite(mean) && return _MES._scalar_sub(ops, _mhy_close_drift(ops, f, d, g, r), mean)
+    _mhy_nearby(v, ui) && return _mhy_close_drift(ops, f, d, current, n)
+    return _MES._scalar_sub(ops, v, ui)
+end
+
 # The densities of charge q n_s and of its flux for one species, and the sum of ratio q n_s.
-function _mhy_species_moments!(flag, count, density, flux, total, raw, q, ratio, dx)
+function _mhy_species_moments!(flag, count, density, flux, total, raw, q, ratio, dx, ref)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         ops = _MetalYeeBorisOps(flag)
         @inbounds begin
             charge = _MES._scalar_mul(ops, q, _MES._scalar_div(ops, raw[1][i], dx))
             density[i] = charge
+            first = _mes_zero(total[i])
+            w = first ? 0.0f0 : ref.weight[i]
+            r = first ? 0.0f0 : ref.density[i]
             for c = 1:3
-                flux[c][i] = _MES._scalar_mul(ops, q, _MES._scalar_div(ops, raw[c+1][i], dx))
+                f = _MES._scalar_mul(ops, q, _MES._scalar_div(ops, raw[c+1][i], dx))
+                flux[c][i] = f
+                charge > 0 || continue
+                g = first ? 0.0f0 : ref.flux[c][i]
+                mean = first ? 0.0f0 : ref.shift[c][i]
+                ref.flux[c][i], ref.shift[c][i] = _mhy_center(ops, charge, f, r, g, w, mean)
             end
+            ref.density[i] = max(r, charge)
+            ref.weight[i] = _MES._scalar_add(ops, w, charge)
             total[i] = _MES._scalar_add(ops, total[i], _MES._scalar_mul(ops, ratio, charge))
         end
     end
@@ -173,7 +236,7 @@ end
 
 # Replace these densities by the part a = ratio n/total and the vector w = a n (u_s - u_i), and
 # add q n_s w/n to the field of the friction. A cell without ions of the species has w = 0.
-function _mhy_mix_friction!(flag, count, part, slip, field, n, ui, total, ratio)
+function _mhy_mix_friction!(flag, count, part, slip, field, n, ui, total, ratio, ref, current)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         ops = _MetalYeeBorisOps(flag)
@@ -184,8 +247,17 @@ function _mhy_mix_friction!(flag, count, part, slip, field, n, ui, total, ratio)
             for c = 1:3
                 value = 0.0f0
                 if charge > 0.0f0
-                    velocity = _MES._scalar_div(ops, slip[c][i], charge)
-                    value = _MES._scalar_sub(ops, velocity, ui[c][i])
+                    value = _mhy_drift(
+                        ops,
+                        slip[c][i],
+                        charge,
+                        ref.flux[c][i],
+                        ref.density[i],
+                        ref.shift[c][i],
+                        current[c][i],
+                        n[i],
+                        ui[c][i],
+                    )
                     value = _MES._scalar_mul(ops, share, value)
                     added = _MES._scalar_mul(ops, charge, value)
                     field[c][i] = _MES._scalar_add(ops, field[c][i], added)
@@ -198,7 +270,7 @@ function _mhy_mix_friction!(flag, count, part, slip, field, n, ui, total, ratio)
     return nothing
 end
 
-function _mhy_normalize!(flag, count, n, ui, nfloor)
+function _mhy_normalize!(flag, count, n, ui, nfloor, current)
     i = _mes_index()
     if i <= count && !_mes_failed(flag)
         @inbounds density = n[i]
@@ -209,6 +281,7 @@ function _mhy_normalize!(flag, count, n, ui, nfloor)
         ops = _MetalYeeBorisOps(flag)
         inverse = _MES._hybrid_density_inverse(density, Float32, ops)
         @inbounds for c = 1:3
+            current === nothing || (current[c][i] = ui[c][i])
             ui[c][i] = _MES._ion_moment_value(ui[c][i], inverse, ops)
         end
     end

@@ -249,3 +249,106 @@ end
     s = metal_hybrid_host_snapshot(fixed)
     @test (s.time, s.step, s.velocity_offset) == (0, 0, 0)
 end
+
+function beam(q, density, speed)
+    positions = [(i * DX, (0, 0, speed)) for i = 0:(N-1)]
+    return ions(positions; q, m = q, weight = density * DX / q, first_id = 1 + N * (q - 1))
+end
+
+mixture(species, shape = CIC()) = model_of(
+    T -> IsothermalElectrons(zero(T)),
+    species;
+    shape,
+    coefficients = (; η = 1 / 16),
+    B = ntuple(_ -> zeros(Float32, N), 3),
+)
+
+@testset "Common motion gives no resistive force, $shape" for shape in (CIC(), TSC())
+    # With exact unit velocities the total flux equals the density,
+    # but multiplying 41 by its rounded reciprocal does not give one.
+    @test 41.0f0 * inv(41.0f0) != 1
+    for streams in ([beam(1, 1, 1), beam(2, 40, 1)], [beam(1, 41, -1), ions(; q = 2)])
+        st = mixture(streams, shape)
+        for step = 0:2
+            step > 0 && step!(st)
+            s = metal_hybrid_host_snapshot(st)
+            @test all(==(41), s.fields.n)
+            @test all(a -> all(iszero, a), s.friction.field)
+            @test all(a -> all(iszero, a), Iterators.flatten(s.friction.slips))
+            @test all(a -> all(iszero, a), s.fields.E)
+            @test all(i -> s.species[i].v == streams[i].v, eachindex(streams))
+        end
+    end
+end
+
+@testset "Resolve the signed velocity difference before combining species" begin
+    e = eps(Float32)
+    # Equal charge densities give a bulk velocity exactly halfway
+    # between the streams. G = e/3 and the two slips are -2e/3 and 4e/3.
+    for sign in (-1, 1), reverse_order in (false, true)
+        streams = [beam(1, 1, sign), beam(2, 1, sign * nextfloat(1.0f0))]
+        reverse_order && reverse!(streams)
+        st = mixture(streams)
+        s = metal_hybrid_host_snapshot(st)
+        for (ps, slip) in zip(streams, s.friction.slips)
+            expected = (ps.q == 1 ? -2 : 4) * sign * e / 3
+            @test all(v -> isapprox(v, expected; rtol = 4e), slip[3])
+        end
+        @test all(v -> isapprox(v, sign * e / 3; rtol = 4e), s.friction.field[3])
+        @test all(v -> isapprox(v, sign * e / 48; rtol = 4e), s.fields.E[3])
+    end
+    # Each flux/density equals 3/4, although the totals round separately.
+    rounded = mixture([beam(1, 1, 0.75), beam(2, 0.5f0 + 2e, 0.75)])
+    s = metal_hybrid_host_snapshot(rounded)
+    @test all(a -> all(iszero, a), Iterators.flatten(s.friction.slips))
+    @test all(a -> all(iszero, a), s.friction.field)
+end
+
+@testset "The saved species forces account for the same field" begin
+    fresh() = mixture([beam(1, 1, 1), beam(2, 40, 1), ions()])
+    st = fresh()
+    in_directory() do directory
+        path = joinpath(directory, "mixture")
+        for advance in (false, true)
+            advance && step!(st)
+            saved = metal_hybrid_host_snapshot(st)
+            for damage! in (
+                s -> fill!(s.friction.parts[1], 2),
+                s -> fill!(s.friction.slips[1][3], 1),
+                s -> fill!(s.friction.slips[3][1], 1),
+                s -> fill!(s.species[2].weight, 1),
+            )
+                bad = deepcopy(saved)
+                damage!(bad)
+                serialize(path, bad)
+                check_rejected(() -> load_checkpoint!(st, path), "species friction", st)
+            end
+            save_checkpoint(path, st)
+            fill!(st.fields.friction.slips[1][3], 1.0f0)
+            @test_throws "species friction" save_checkpoint(path, st)
+            load_checkpoint!(st, path)
+            @test isequal(metal_hybrid_host_snapshot(st), saved)
+        end
+
+        # Recreate the old writer's direct quotients on this exact
+        # scatter. One complete old grid remains readable. A mixture
+        # of the old and new policies has no corresponding initial state.
+        legacy = metal_hybrid_host_snapshot(fresh())
+        d = 1.0f0 - 41.0f0 * inv(41.0f0)
+        for (j, charge) in enumerate((1, 40))
+            speed = first(legacy.friction.parts[j]) * d
+            fill!(legacy.friction.slips[j][3], 41speed)
+            legacy.friction.field[3] .+= charge * speed
+        end
+        legacy.fields.E[3] .= legacy.friction.field[3] ./ 16
+        serialize(path, legacy)
+        load_checkpoint!(st, path)
+        @test isequal(metal_hybrid_host_snapshot(st), legacy)
+        legacy.fields.E[3][1] = legacy.friction.field[3][1] = 0
+        for slip in legacy.friction.slips
+            slip[3][1] = 0
+        end
+        serialize(path, legacy)
+        check_rejected(() -> load_checkpoint!(st, path), "species friction", st)
+    end
+end

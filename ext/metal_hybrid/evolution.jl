@@ -127,10 +127,18 @@ function _mhy_storage(st, species; bound = true)
         throw(ArgumentError("$_MHY_CONTEXT operation requires its bound task device"))
     _MES._boris_accuracy_mode() ||
         throw(ArgumentError("$_MHY_CONTEXT requires nearest host rounding and gradual underflow"))
-    axes(species, 1) == Base.OneTo(length(st.species)) ||
+    axes(species, 1) == Base.OneTo(length(st.species)) == Base.OneTo(length(cfg.species)) ||
         throw(ArgumentError("$_MHY_CONTEXT requires the original ordered populations"))
 
     n = only(cfg.n)
+    count = _mhy_friction_count(cfg)
+    for f in (st.fields, st.candidate, st.work.frozen)
+        w = f.friction
+        (
+            iszero(count) ? w === nothing :
+            w !== nothing && length(w.parts) == length(w.slips) == count
+        ) || throw(ArgumentError("$_MHY_CONTEXT friction storage differs from its species"))
+    end
     grid = _mhy_owned_grid(st)
     foreach(a -> _mes_storage_leaf(a, n, dev; owner = _MHY_CONTEXT), grid)
     fft = st.fft
@@ -469,6 +477,9 @@ function _mhy_deposit_moments!(st, fields, positions, velocities, species)
     raw, accumulated = st.work.raw, (fields.n, fields.ui...)
     foreach(a -> fill!(a, 0.0f0), accumulated)
     friction = fields.friction
+    # The pressure and Ohm kernels overwrite these arrays after the
+    # deposit. Keep all centering scratch off the accepted state.
+    ref = (density = fields.ninv, weight = fields.gradp, flux = fields.J, shift = fields.E)
     if friction !== nothing
         fill!(friction.total, 0.0f0)
         foreach(a -> fill!(a, 0.0f0), _mhy_friction_arrays(friction))
@@ -492,9 +503,11 @@ function _mhy_deposit_moments!(st, fields, positions, velocities, species)
             ps.q,
             ratios[s],
             dx,
+            ref,
         )
     end
-    _mes_launch!(st, _mhy_normalize!, n, fields.n, fields.ui, cfg.nfloor)
+    current = friction === nothing ? nothing : Base.tail(raw)
+    _mes_launch!(st, _mhy_normalize!, n, fields.n, fields.ui, cfg.nfloor, current)
     friction === nothing && return nothing
     (; field, total, parts, slips) = friction
     for (part, slip, ratio) in zip(parts, slips, ratios)
@@ -509,6 +522,8 @@ function _mhy_deposit_moments!(st, fields, positions, velocities, species)
             fields.ui,
             total,
             ratio,
+            ref,
+            current,
         )
     end
     return nothing
