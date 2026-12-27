@@ -134,6 +134,15 @@ The earlier [6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/2962f4
 and [6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/2962f46e-6.txt)
 full runs passed 15,322 checks each at `2962f46e`.
 
+At [`d1b7e931`](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52044235428),
+all eleven hosted jobs and both complete workstation suites passed.
+The standalone runs used new Julia projects outside MPI, on a frozen
+export with scalar indexing disabled. [CUDA.jl 6.4.1](../benchmark/measurements/cuda_workstation_2026_12_27/d1b7e931-6.4.1.txt)
+passed 20,504 checks in 23 min 49 s. [CUDA.jl 6.6.0](../benchmark/measurements/cuda_workstation_2026_12_27/d1b7e931-6.txt)
+passed 20,504 in 22 min 44 s. These include the multi-turn implicit
+solve, the repaired D3 invocation and both electrostatic range paths.
+Later changes require separate qualification.
+
 ### Current audit coverage
 
 The [December 26 review](DECEMBER_26_AUDIT.md) maps the 44 packages and
