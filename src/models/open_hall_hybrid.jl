@@ -2036,6 +2036,29 @@ function _open_hall_source_state(st::OpenHallHybrid)
     return st.ion_boundary === nothing ? source : merge(source, (ion_wall = st.ion_wall_history,))
 end
 
+# No earlier step can contribute to any of these totals. Check the two
+# endpoints of each interval separately, including signed work and roundoff.
+function _open_hall_first_source(source, report)
+    total = source.cumulative
+    for name in fieldnames(_OpenHallFieldLedger)
+        getfield(total.field, name) == getfield(report.field, name) ||
+            throw(ArgumentError("open Hall first field step differs from cumulative work"))
+    end
+    total.kick_energy == report.kick_energy &&
+        total.kick_work == report.kick_work &&
+        total.kick_momentum == report.kick_momentum &&
+        total.event_energy == report.event_energy &&
+        total.electron_enthalpy == report.electron_enthalpy &&
+        total.energy_residual == report.energy_residual ||
+        throw(ArgumentError("open Hall first step differs from cumulative energy or momentum"))
+    for i in eachindex(source.exits)
+        _open_hall_exchange_equal(source.last_exits[i], source.exits[i]) &&
+            _open_hall_exchange_equal(source.last_births[i], source.births[i]) ||
+            throw(ArgumentError("open Hall first face events differ from cumulative exchanges"))
+    end
+    return nothing
+end
+
 function _open_hall_validate_wall_history(
     st,
     source,
@@ -2268,9 +2291,11 @@ function _open_hall_source_values(
             report.event_energy == last_births.kinetic - last_loss.kinetic || throw(
             ArgumentError("open Hall last per-face events differ from the completed scalar report"),
         )
-        # Each newborn draws an age and one uniform position on every transverse axis.
+        # Each newborn draws an age, a position on every transverse axis and two
+        # scalar normals even for a cold beam. Each stock normal requests at least
+        # one uniform. Sampling a drift speed and rejection can cost more.
         iszero(report.births) == iszero(report.uniform_requests) &&
-            D * last_births.count <= report.uniform_requests ||
+            (D + 2) * last_births.count <= report.uniform_requests ||
             throw(ArgumentError("open Hall uniform requests disagree with the latest births"))
         supplied = report.physical_charge_before + last_births.charge
         report.physical_charge_after == current.charge &&
@@ -2291,6 +2316,7 @@ function _open_hall_source_values(
     cumulative.electron_enthalpy[1] <= cumulative.electron_enthalpy[2] &&
         cumulative.energy_residual[1] <= cumulative.energy_residual[2] ||
         throw(ArgumentError("open Hall cumulative interval endpoints are invalid"))
+    step == 1 && _open_hall_first_source(source, report)
     if step == 0
         for s = 1:ns
             _open_hall_exchange_equal(

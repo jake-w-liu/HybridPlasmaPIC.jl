@@ -557,6 +557,51 @@ both(change, last, total, path...) =
     in_order(damage(change, :source, last, path...), damage(change, :source, total, path...))
 wall(change, part, path...) = damage(change, :source, :ion_wall, part, path...)
 
+@testset "The first report accounts for every accumulated exchange" begin
+    energy = "first step differs from cumulative energy or momentum"
+    check_restart(
+        ready,
+        (st, species) -> step!(st, species, STEP);
+        refused = [
+            # Neither interval width nor the balance of the last step changes.
+            energy => damage(up, :source, :cumulative, :energy_residual),
+            energy => damage(up, :source, :cumulative, :electron_enthalpy),
+            energy => damage(up, :source, :cumulative, :kick_work),
+            energy => damage(up, :last_report, :kick_energy),
+            "first field step differs" =>
+                damage(up, :source, :cumulative, :field, :stage_projection_energy),
+            # A fictitious zero-weight seed and exit leave the ion totals
+            # unchanged but put an exit before the very first step.
+            "first face events differ" => in_order(
+                damage(up, :source, :initial_totals, 1, :count),
+                damage(up, :source, :initial_next_index, 1),
+                damage(up, :source, :next_index, 1),
+                damage(up, :source, :exits, 1, :count),
+            ),
+            # The age and position cost six draws. Both normals are mandatory
+            # for all three births, including the two from the cold beam.
+            "uniform requests disagree" => damage(_ -> 11, :last_report, :uniform_requests),
+        ],
+    )
+end
+
+@testset "The resistive opening state fixes charge, energy and boundary enthalpy" begin
+    physics = HybridModel(IsothermalElectrons(TE); η = 1 / 16)
+    check_restart(
+        () -> ready(; physics),
+        advance!;
+        refused = [
+            "opening grid charge differs" => damage(up, :last_report, :grid_charge_before),
+            "opening energy or change differs" => damage(down, :last_report, :kick_energy),
+            # Shift both terms so the signed residual equation still balances.
+            "boundary enthalpy differs" => in_order(
+                damage(up, :last_report, :electron_enthalpy),
+                damage(up, :last_report, :energy_residual),
+            ),
+        ],
+    )
+end
+
 @testset "Both restart formats continue exactly, and damaged files are refused" begin
     totals = "retained-record/source/kick ledger identities differ"
     clock = "requires initialized positive clock/history"

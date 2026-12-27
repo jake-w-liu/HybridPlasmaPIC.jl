@@ -548,8 +548,19 @@ saved report. The physical charge must balance the retained ions, births,
 exits and absorbed weight. Restore recovers the opening clock from the
 reported rounding error and bounds its difference from the exact source time.
 It also checks the latest birth count against each face's flux and fractional
-carry, and requires at least one age and one position draw per transverse
-axis for each birth.
+carry. Each birth requires at least `D + 2` uniform requests for its age,
+one position on each transverse axis and two tangential normal samples.
+The sampler draws both normals even for a cold beam. The normal speed
+sampler and rejection draws can increase this count.
+
+At the end of the first step, the face exchanges, field work, kick, enthalpy and
+energy residual must match the corresponding cumulative records exactly.
+For resistive and current-inertia runs, the saved opening density, velocity
+and magnetic field also allow a check of the latest opening grid charge,
+energy change and boundary enthalpy. Restore subtracts the ion kick energy
+and net energy of births and losses from the closing kinetic energy to
+recover the opening value. Earlier field states are absent from the
+checkpoint, so this replay covers only the latest interval.
 
 Field and pressure tolerances must be attainable from the configured
 absolute and relative tolerances and a finite grid magnitude. Donor

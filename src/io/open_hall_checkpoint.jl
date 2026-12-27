@@ -136,6 +136,35 @@ function _open_hall_checkpoint_rng_metadata(st, s)
     return nothing
 end
 
+# Resistive and inertial checkpoints already carry the opening moments and B
+# for field replay. They also determine both ends of the electron enthalpy
+# estimate. Reverse the ion kick and boundary exchange to recover the kinetic
+# contribution without reconstructing any trajectories.
+function _open_hall_checkpoint_energy(st, fields, kinetic, report, witness)
+    logs = witness === nothing ? nothing : empty(st.work.electron_energy.logs)
+    after = _open_hall_energy_parts(st, fields, kinetic)
+    _open_hall_parts_energy(st, after, logs) == report.energy_after ||
+        throw(ArgumentError("open Hall checkpoint endpoint energy differs from its report"))
+    witness === nothing && return nothing
+
+    prior = kinetic - report.kick_energy - report.event_energy
+    prior >= 0 || throw(ArgumentError("open Hall opening kinetic energy cannot be negative"))
+    B, n, ui = witness.opening_magnetic, witness.opening_density, witness.opening_velocity
+    hall = st.work.hall
+    _mixed_hall_electric!(B, n, ui, _open_hall_ideal_model(st), st.op, hall)
+    opening = (; B, n, ui, hall.pe, hall.J, hall.ninv)
+    _open_hall_grid_charge(st, opening) == report.grid_charge_before ||
+        throw(ArgumentError("open Hall opening grid charge differs from its report"))
+    before = _open_hall_energy_parts(st, opening, prior)
+    _open_hall_parts_energy(st, before, logs) == report.energy_before &&
+        _open_hall_parts_energy_change(st, before, after, logs) == report.energy_change ||
+        throw(ArgumentError("open Hall opening energy or change differs from its report"))
+    enthalpy = _open_hall_enthalpy_interval(st, opening, fields, report.dt, logs)
+    enthalpy == report.electron_enthalpy ||
+        throw(ArgumentError("open Hall boundary enthalpy differs from its report"))
+    return nothing
+end
+
 function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     # Existing values/phase/counts/RNG metadata are replaceable; fixed ordinary
     # storage, object identities, policy and stock copy destinations are not.
@@ -322,9 +351,7 @@ function _open_hall_checkpoint_data(s, st::OpenHallHybrid{D,T}) where {D,T}
     if s.step > 0
         _open_hall_grid_charge(st, fields) == s.last_report.grid_charge_after ||
             throw(ArgumentError("open Hall checkpoint deposited charge differs from its report"))
-        parts = _open_hall_energy_parts(st, fields, totals.kinetic)
-        _open_hall_parts_energy(st, parts, nothing) == s.last_report.energy_after ||
-            throw(ArgumentError("open Hall checkpoint endpoint energy differs from its report"))
+        _open_hall_checkpoint_energy(st, fields, totals.kinetic, s.last_report, inertia_witness)
     end
     return populations, fields
 end
