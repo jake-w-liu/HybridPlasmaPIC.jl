@@ -56,7 +56,9 @@ function _cex_kick(ps, dt::T) where {T}
     return coefficient
 end
 
-function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath)
+include("cartesian_signed.jl")
+
+function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath, charge_sum)
     D = length(n)
     1 <= D <= 3 &&
         D == length(L) &&
@@ -105,6 +107,10 @@ function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath
         scalars = Tuple((ps.q, ps.m) for ps in rows),
         half_kick = Tuple(_cex_kick(ps, h) for ps in rows),
     )
+    if charge_sum === :signed_bins
+        _cex_bin_layout(rows, cfg, shape)
+        cfg = merge(cfg, (; charge_sum = :signed_bins_v1))
+    end
     bath = _ces_bath_configuration(velocity_bath, h, rows)
     bath === nothing || (cfg = merge(cfg, (; velocity_bath = bath)))
     CUDA.functional() && CUDA.cuFFT.functional() ||
@@ -138,7 +144,7 @@ function _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath
                 _cex_fields(T, n),
                 motion,
                 bath === nothing ? nothing : _ces_zero_bath(zero(UInt64)),
-                _cx_array(Float64, n),
+                _cex_signed(cfg) ? _CHStatus(undef, _cex_bins(T) * prod(n)) : _cx_array(Float64, n),
                 fft,
                 _CHStatus(undef, 3),
                 ctx,
@@ -188,7 +194,14 @@ function _cex_storage(st, species; rebind = false)
         end
     end
     f, c, fft = st.fields, st.candidate, st.fourier
-    for a in (f.rho, f.E..., c.rho, c.E..., st.raw, fft.input, fft.accumulator)
+    if _cex_signed(st.configuration)
+        _cex_bin_layout(species, st.configuration, st.shape)
+        _ch_vector_binding(st.raw, _cex_bins(typeof(st.dt)) * prod(n), ctx, dev)
+    else
+        _cx_check_array(st.raw, n, ctx, dev)
+    end
+    push!(arrays, st.raw)
+    for a in (f.rho, f.E..., c.rho, c.E..., fft.input, fft.accumulator)
         _cx_check_array(a, n, ctx, dev)
         push!(arrays, a)
     end
@@ -255,6 +268,7 @@ end
 # is allowed to vary only in the nonnegative Float64 node reductions.
 function _cex_scatter!(st, f, rows, positions; replay = false)
     g = st.g
+    _cex_signed(st.configuration) && return _cex_signed_scatter!(st, f, rows, positions, replay)
     label = "electrostatic scatter"
     count = length(f.rho)
     lower, upper = f.E[1], f.E[2]

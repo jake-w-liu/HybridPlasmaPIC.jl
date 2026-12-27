@@ -1,0 +1,19 @@
+Test Summary:                            | Pass  Total   Time
+Signed device charge, (7,) Float32 TSC() |  125    125  13.7s
+Test Summary:                            | Pass  Total  Time
+Signed device charge, (6,) Float64 CIC() |  125    125  8.4s
+Test Summary:                              | Pass  Total  Time
+Signed device charge, (6, 5) Float32 NGP() |  125    125  9.9s
+Test Summary:                              | Pass  Total  Time
+Signed device charge, (6, 5) Float64 TSC() |  125    125  8.1s
+Test Summary:                                 | Pass  Total   Time
+Signed device charge, (4, 3, 2) Float32 PCS() |  125    125  11.0s
+Test Summary:                                 | Pass  Total  Time
+Signed device charge, (4, 3, 2) Float64 CIC() |  125    125  8.2s
+Test Summary:                                            | Pass  Total   Time
+A neutral cell stays neutral through both kicks, Float32 |   68     68  10.0s
+Test Summary:                                            | Pass  Total  Time
+A neutral cell stays neutral through both kicks, Float64 |   68     68  8.5s
+Test Summary:                           | Pass  Total  Time
+One rounding of a signed Float32 charge |   12     12  1.3s
+exit = 0

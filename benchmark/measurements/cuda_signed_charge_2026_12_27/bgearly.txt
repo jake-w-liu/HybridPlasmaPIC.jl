@@ -1,0 +1,283 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, n = (3,), policy = NamedTuple(), charge = -1.0f0, peak = 0.27566445f0, v = -0.008614514f0)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero(Float32[-1.0, 0.0, 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, (Float32[0.0, -0.27566445, 0.27566445], Float32[0.0, 0.0, 0.0], Float32[0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.008614514f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+(T = Float32, n = (3, 3), policy = NamedTuple(), charge = -1.0f0, peak = 0.1837763f0, v = -0.0057430095f0)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero(Float32[-1.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, (Float32[0.0 0.0 0.0; -0.1837763 -0.045944076 -0.045944076; 0.1837763 0.045944076 0.045944076], Float32[0.0 -0.1837763 0.1837763; 0.0 -0.045944076 0.045944076; 0.0 -0.045944076 0.045944076], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.0057430095f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+(T = Float32, n = (3, 3, 3), policy = NamedTuple(), charge = -1.0f0, peak = 0.13272734f0, v = -0.0041477294f0)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero(Float32[-1.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, (Float32[0.0 0.0 0.0; -0.13272734 -0.025524484 -0.025524484; 0.13272734 0.025524484 0.025524484;;; 0.0 0.0 0.0; -0.025524484 -0.010209793 -0.010209793; 0.025524484 0.010209793 0.010209793;;; 0.0 0.0 0.0; -0.025524484 -0.010209793 -0.010209793; 0.025524484 0.010209793 0.010209793], Float32[0.0 -0.13272732 0.13272732; 0.0 -0.025524486 0.025524486; 0.0 -0.025524486 0.025524486;;; 0.0 -0.025524486 0.025524486; 0.0 -0.010209794 0.010209794; 0.0 -0.010209794 0.010209794;;; 0.0 -0.025524486 0.025524486; 0.0 -0.010209794 0.010209794; 0.0 -0.010209794 0.010209794], Float32[0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; -0.13272732 -0.025524488 -0.025524488; -0.025524488 -0.010209793 -0.010209793; -0.025524488 -0.010209793 -0.010209793;;; 0.13272732 0.025524488 0.025524488; 0.025524488 0.010209793 0.010209793; 0.025524488 0.010209793 0.010209793]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.0041477294f0)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float32}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+(T = Float64, n = (3,), policy = NamedTuple(), charge = -1.0, peak = 0.27566444771089604, v = -0.008614513990965501)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero([-1.0, 0.0, 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, ([0.0, -0.27566444771089604, 0.27566444771089604], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.008614513990965501)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+(T = Float64, n = (3, 3), policy = NamedTuple(), charge = -1.0, peak = 0.18377629847393068, v = -0.005743009327310334)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero([-1.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, ([0.0 0.0 0.0; -0.18377629847393068 -0.04594407461848267 -0.04594407461848267; 0.18377629847393068 0.04594407461848267 0.04594407461848267], [0.0 -0.18377629847393068 0.18377629847393068; 0.0 -0.04594407461848267 0.04594407461848267; 0.0 -0.04594407461848267 0.04594407461848267], [0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.005743009327310334)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+(T = Float64, n = (3, 3, 3), policy = NamedTuple(), charge = -1.0, peak = 0.13272732667561662, v = -0.0041477289586130195)
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+  Expression: iszero(q.fields.rho)
+   Evaluated: iszero([-1.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; 0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0])
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:26
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+  Expression: all(iszero, q.fields.E)
+   Evaluated: all(iszero, ([0.0 0.0 0.0; -0.13272732667561662 -0.02552448589915704 -0.02552448589915704; 0.13272732667561662 0.02552448589915704 0.02552448589915704;;; 0.0 0.0 0.0; -0.02552448589915704 -0.010209794359662816 -0.010209794359662816; 0.02552448589915704 0.010209794359662816 0.010209794359662816;;; 0.0 0.0 0.0; -0.02552448589915704 -0.010209794359662816 -0.010209794359662816; 0.02552448589915704 0.010209794359662816 0.010209794359662816], [0.0 -0.1327273266756166 0.1327273266756166; 0.0 -0.02552448589915704 0.02552448589915704; 0.0 -0.02552448589915704 0.02552448589915704;;; 0.0 -0.025524485899157043 0.025524485899157043; 0.0 -0.010209794359662816 0.010209794359662816; 0.0 -0.010209794359662816 0.010209794359662816;;; 0.0 -0.025524485899157043 0.025524485899157043; 0.0 -0.010209794359662816 0.010209794359662816; 0.0 -0.010209794359662816 0.010209794359662816], [0.0 0.0 0.0; 0.0 0.0 0.0; 0.0 0.0 0.0;;; -0.1327273266756166 -0.02552448589915704 -0.02552448589915704; -0.02552448589915704 -0.010209794359662816 -0.010209794359662816; -0.02552448589915704 -0.010209794359662816 -0.010209794359662816;;; 0.1327273266756166 0.02552448589915704 0.02552448589915704; 0.02552448589915704 0.010209794359662816 0.010209794359662816; 0.02552448589915704 0.010209794359662816 0.010209794359662816]))
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:27
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+
+Cancellation through a full step: Test Failed at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+  Expression: iszero(v)
+   Evaluated: iszero(-0.0041477289586130195)
+  Stacktrace:
+   [1] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:758 [inlined]
+   [2] tracer(T::Type{Float64}, n::Tuple{Int64, Int64, Int64}, policy::@NamedTuple{})
+     @ Main <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:28
+   [3] macro expansion
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:35 [inlined]
+   [4] macro expansion
+     @ <home>\.julia\juliaup\julia-1.13.5+0.x64.w64.mingw32\share\julia\stdlib\v1.13\Test\src\Test.jl:1967 [inlined]
+   [5] top-level scope
+     @ <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:34
+Test Summary:                    | Fail  Total   Time
+Cancellation through a full step |   18     18  46.5s
+RNG of the outermost testset: Random.Xoshiro(0xa7afd50e521bd955, 0x0ceabd6710d6a009, 0x2160d0a5763bd3f4, 0x003f06d2746481b0, 0x770d5040028a6904)
+ERROR: LoadError: Some tests did not pass: 0 passed, 18 failed, 0 errored, 0 broken.
+in expression starting at <home>\EMPIRE\codes\HybridPlasmaPIC.jl\benchmark\measurements\cuda_signed_charge_2026_12_27\tracer.jl:33
+exit = 1

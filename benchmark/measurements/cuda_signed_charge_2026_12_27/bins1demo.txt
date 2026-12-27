@@ -1,0 +1,10 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, n = (3,), policy = (charge_sum = :signed_bins,), charge = 0.0f0, peak = 0.0f0, v = 0.0f0)
+(T = Float32, n = (3, 3), policy = (charge_sum = :signed_bins,), charge = 0.0f0, peak = 0.0f0, v = 0.0f0)
+(T = Float32, n = (3, 3, 3), policy = (charge_sum = :signed_bins,), charge = 0.0f0, peak = 0.0f0, v = 0.0f0)
+(T = Float64, n = (3,), policy = (charge_sum = :signed_bins,), charge = 0.0, peak = 0.0, v = 0.0)
+(T = Float64, n = (3, 3), policy = (charge_sum = :signed_bins,), charge = 0.0, peak = 0.0, v = 0.0)
+(T = Float64, n = (3, 3, 3), policy = (charge_sum = :signed_bins,), charge = 0.0, peak = 0.0, v = 0.0)
+Test Summary:                    | Pass  Total   Time
+Cancellation through a full step |   18     18  50.8s
+exit = 0

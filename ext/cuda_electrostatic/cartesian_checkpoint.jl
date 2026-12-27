@@ -18,7 +18,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     settings === nothing || (inventory = (inventory..., :bath_source, :bath_opening))
     _ch_keys(s, inventory)
     s.integrator === :cuda_electrostatic_cartesian &&
-        s.schema === (settings === nothing ? 1 : 2) &&
+        s.schema === _cex_schema(c) &&
         typeof(s.configuration) === typeof(c) &&
         isequal(s.configuration, c) &&
         s.phase === :synchronized_integer &&
@@ -29,6 +29,7 @@ function _cex_host_state(s, st::_CartesianES{T}) where {T}
     all(v -> v isa String && !isempty(v), values(s.runtime)) ||
         throw(ArgumentError("invalid CUDA electrostatic runtime provenance"))
     arrays = _cx_host_particles(s.species, c, Val(D), T)
+    _cex_signed(c) && _cex_bin_layout(s.species, c, st.shape)
     settings === nothing || _cex_bath_host!(arrays, st, s, settings, T)
     if T === Float32
         _cx_host_offsets!(arrays, s.offsets, s.species, c.L, s.step != 0, Val(D))
@@ -83,7 +84,7 @@ function _cex_snapshot(st::_CartesianES{T}, species; checkpoint = false) where {
         _cex_metadata(st)
         saved = (
             integrator = :cuda_electrostatic_cartesian,
-            schema = st.bath === nothing ? 1 : 2,
+            schema = _cex_schema(st.configuration),
             configuration = st.configuration,
             phase = :synchronized_integer,
             initialized = st.initialized,

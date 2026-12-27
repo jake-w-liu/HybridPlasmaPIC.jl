@@ -112,7 +112,7 @@ function check_state(st, rows, r, n, L, T, step)
     @test report.total_energy == report.kinetic_energy + report.electric_energy
 end
 
-function compare(n, T, shape)
+function compare(n, T, shape; charge_sum = nothing)
     L = ntuple(d -> T(n[d] * (1 / 4, 1 / 8, 1 / 2)[d]), length(n))
     original = [sample(n, L, i, k) for (i, k) in enumerate((9, 7, 3, 0))]
     # Deliberate winding on neutral rows with exact half-cell ties.
@@ -139,6 +139,7 @@ function compare(n, T, shape)
         dt = DT,
         background_charge = bg,
         shape,
+        charge_sum,
     )
     @test init!(st) === st
     @test step!(st; dt = 0) === st
@@ -288,3 +289,5 @@ end
         @test diagnostics.projected_gauss_error <= 8eps(T)
     end
 end
+
+include("support/cuda_electrostatic_signed.jl")

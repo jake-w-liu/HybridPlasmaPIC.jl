@@ -175,7 +175,7 @@ end
 """
     cuda_electrostatic_stepper(n, L, species; dt, background_charge=0, shape=CIC(),
         velocity_bath=nothing, coulomb=nothing, pair_supply=nothing, photoionization=nothing,
-        relativistic_c=nothing)
+        relativistic_c=nothing, charge_sum=nothing)
 
 Create a periodic resident single-device D1–D3/3V electrostatic solver
 with Float32 or Float64 storage and matched NGP, CIC, TSC or PCS charge
@@ -206,6 +206,9 @@ inside `coulomb` to admit positive nonuniform weights for both stages.
 source of colocated opposite-charge pairs at the synchronized endpoint.
 `photoionization` instead creates pairs by ionizing a finite stationary neutral reservoir
 with a constant hazard and an explicitly prescribed photon and binding energy.
+Use `charge_sum=:signed_bins` to accumulate signed Float64 stencil products
+on the device and round their sum directly to field precision. This selects
+Cartesian storage and supports collisionless or velocity-bath intervals.
 Pass `relativistic_c` for collisionless relativistic proper-velocity evolution.
 """
 function _CH.cuda_electrostatic_stepper(
@@ -220,15 +223,22 @@ function _CH.cuda_electrostatic_stepper(
     pair_supply = nothing,
     photoionization = nothing,
     relativistic_c::Union{Nothing,Real} = nothing,
+    charge_sum = nothing,
 )
     Sys.WORD_SIZE == 64 || throw(ArgumentError("CUDA electrostatic requires a 64-bit Julia host"))
-    if length(n) != 1 || shape isa Union{_CH.NGP,_CH.PCS} || (!isempty(L) && first(L) isa Float32)
+    charge_sum === nothing ||
+        charge_sum === :signed_bins ||
+        throw(ArgumentError("CUDA electrostatic charge_sum requires :signed_bins"))
+    if charge_sum !== nothing ||
+       length(n) != 1 ||
+       shape isa Union{_CH.NGP,_CH.PCS} ||
+       (!isempty(L) && first(L) isa Float32)
         all(isnothing, (coulomb, pair_supply, photoionization, relativistic_c)) || throw(
             ArgumentError(
-                "CUDA Coulomb, pair sources and relativistic motion require D1 Float64 CIC or TSC",
+                "CUDA Coulomb, pair sources and relativistic motion require D1 Float64 CIC or TSC with the original charge policy",
             ),
         )
-        return _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath)
+        return _cex_stepper(n, L, species; dt, background_charge, shape, velocity_bath, charge_sum)
     end
     length(n) == length(L) == 1 && n[1] isa Integer && L[1] isa Float64 ||
         throw(ArgumentError("CUDA electrostatic requires one integer count and Float64 length"))

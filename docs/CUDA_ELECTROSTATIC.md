@@ -57,7 +57,7 @@ step!(st)
 s = cuda_electrostatic_host_snapshot(st)
 ```
 
-D1 Float64 CIC and TSC retain their existing schema family and
+By default D1 Float64 CIC and TSC retain their existing schema family and
 `fields.Ex` interface. All other cases use
 `:cuda_electrostatic_cartesian` schema 1 without a source or schema 2
 with a velocity bath. Device fields and detached
@@ -71,7 +71,7 @@ stores the low part of each new coordinate as a Float64 displacement.
 Only the next drift adds it back. Checkpoints carry this displacement
 and check its rounding interval, including the periodic seam.
 
-Each species scatters unsigned weights to a Float64 device grid.
+In schemas 1 and 2 each species scatters unsigned weights to a Float64 device grid.
 The solver divides by cell volume and converts to field precision
 before adding each signed charge contribution in population order.
 For wavevector k the electric multiplier is −i k / |k|². The odd
@@ -100,6 +100,27 @@ reproduced the second harmonic from deposition and gathering. With TSC
 at the same loading, the position and velocity orders were 1.7254–1.8994
 in both precisions across D1–3.
 
+## Signed charge accumulation
+
+Set `charge_sum=:signed_bins` when large opposing contributions can
+hide a small residual. This selects the Cartesian interface even for
+D1 Float64 CIC or TSC. The particle shapes, background and field
+projection are unchanged. This policy adds the signed, scaled Float64
+stencil products and the background in integer bins before one
+rounding to field precision. It removes order dependence in the sum.
+It cannot recover bits lost in the weights, stencil or products.
+The cost is persistent device storage of 448 B per node in Float32
+and 720 B in Float64 in place of the default 8 B. The bin array must
+fit the device index range. Marker count times the maximum stencil
+visits per node, plus one, must be at most 2³⁸.
+
+The Cartesian family uses schema 3 without a bath and 4 with a bath.
+Restore requires the same policy. Charge and electric fields replay
+bit for bit. [Tests and cost](../benchmark/measurements/cuda_signed_charge_2026_12_27/README.md)
+include a neutral cell that otherwise accelerated a tracer, direct
+Fourier comparisons, 48 cross-version restores and measured copies.
+The signed method was slower on one of the eight timing rows.
+
 ## Cartesian velocity bath
 
 All four shapes and both storage precisions in D1–3 accept
@@ -122,7 +143,7 @@ nonempty active species returns one 32-byte transfer and bounded
 status data. Inactive species retain the field update and have empty
 bath buffers.
 
-Cartesian schema 2 includes `bath_source` and `bath_opening`. After
+Cartesian schema 2 or 4 includes `bath_source` and `bath_opening`. After
 a positive step the latter stores the pre-bath velocities by species.
 It is absent as a physical history at initialization (`nothing`).
 Save and restore recompute the last draws and transfers on the
@@ -662,8 +683,8 @@ each sum has relative error at most γ = ku/(1 − ku) against the sum
 of the represented contributions. The ratio between orders is bounded
 by (1 + γ)/(1 − γ), which fits inside 1 + 4ku at the admitted counts.
 Replay propagates both endpoints through division by the cell width,
-the signed charge product and the ordered species sum. Both the Cartesian
-and D1 paths intersect the range after each operation with the values
+the signed charge product and the ordered species sum. Both the default
+Cartesian and D1 paths intersect the range after each operation with the values
 admitted by the forward kernel. Nonempty positive scatter requires
 normal density and normal charged increments. A partial sum may also be
 zero by cancellation. These checks catch an illegal intermediate value

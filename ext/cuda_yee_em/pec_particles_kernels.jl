@@ -4,12 +4,13 @@ const _CYP_DIGIT = 24
 const _CYP_MASK = (UInt64(1) << _CYP_DIGIT) - UInt64(1)
 const _CYP_BINS = 90
 
-@inline function _cyp_bin_add!(bins, stride, slot, value)
+@inline function _cyp_bin_add!(bins, stride, slot, value, first_bin = 0)
     iszero(value) && return nothing
     raw = reinterpret(UInt64, value)
     exponent = Int((raw >> 52) & UInt64(0x7ff))
     significand = (raw & UInt64(0x000f_ffff_ffff_ffff)) | (UInt64(1) << 52)
     base, offset = divrem(exponent - 1, _CYP_DIGIT)
+    base -= first_bin
     sign = (raw >> 63) == 0 ? Int64(1) : Int64(-1)
     # The unshifted mantissa has 53 bits. Splitting before shifting keeps
     # all its bits in UInt64 even when offset is 23.
@@ -24,9 +25,9 @@ const _CYP_BINS = 90
     return nothing
 end
 
-@inline function _cyp_bin_value(bins, stride, slot)
+@inline function _cyp_bin_window(bins, stride, slot, ::Val{N}) where {N}
     carry = Int64(0)
-    @inbounds for k = 0:(_CYP_BINS-1)
+    @inbounds for k = 0:(N-1)
         carry = (carry + bins[slot+k*stride]) >> _CYP_DIGIT
     end
     sign = carry < 0 ? Int64(-1) : Int64(1)
@@ -35,7 +36,7 @@ end
     high = second = third = fourth = UInt64(0)
     index = -1
     sticky = tail = false
-    @inbounds for k = 0:(_CYP_BINS-1)
+    @inbounds for k = 0:(N-1)
         raw = carry + sign * bins[slot+k*stride]
         carry = raw >> _CYP_DIGIT
         digit = UInt64(raw & Int64(_CYP_MASK))
@@ -47,6 +48,12 @@ end
         tail |= c != 0
         a, b, c = digit, a, b
     end
+    return sign, index, high, second, third, fourth, sticky
+end
+
+@inline function _cyp_bin_value(bins, stride, slot)
+    sign, index, high, second, third, fourth, sticky =
+        _cyp_bin_window(bins, stride, slot, Val(_CYP_BINS))
     index < 0 && return 0.0
 
     # Recover the leading 53 bits and one round bit. The lower bins

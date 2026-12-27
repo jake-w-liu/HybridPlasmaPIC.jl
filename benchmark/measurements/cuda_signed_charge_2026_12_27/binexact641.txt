@@ -1,0 +1,15 @@
+(julia = v"1.13.5", cuda = v"6.4.1", device = "NVIDIA RTX PRO 4000 Blackwell")
+(T = Float32, n = 32768, invalid = 11898, different_from_two_roundings = 5411, different_from_default_conversion = 0, errors = 0, bin_bytes = 14680064)
+Test Summary:                           | Pass  Total  Time
+Signed digit carry and rounding Float32 |    4      4  5.0s
+(T = Float64, i = 7648, ref = 7.776699220741498e264, direct = 7.776699220741499e264, device = 7.776699220741498e264)
+(T = Float64, i = 13138, ref = -8.123635816549189e-51, direct = -8.12363581654919e-51, device = -8.123635816549189e-51)
+(T = Float64, i = 20586, ref = 1.2067209073756565e147, direct = 1.2067209073756563e147, device = 1.2067209073756565e147)
+(T = Float64, i = 22194, ref = -8.65778952031018e282, direct = -8.657789520310181e282, device = -8.65778952031018e282)
+(T = Float64, i = 22414, ref = -2.8843156300781107e255, direct = -2.8843156300781103e255, device = -2.8843156300781107e255)
+(T = Float64, i = 25180, ref = 8.145525260281148e99, direct = 8.145525260281147e99, device = 8.145525260281148e99)
+(T = Float64, i = 27442, ref = -3.7904545524322904e96, direct = -3.790454552432291e96, device = -3.7904545524322904e96)
+(T = Float64, n = 32768, invalid = 4, different_from_two_roundings = 0, different_from_default_conversion = 7, errors = 0, bin_bytes = 23592960)
+Test Summary:                           | Pass  Total  Time
+Signed digit carry and rounding Float64 |    3      3  2.3s
+exit = 0
