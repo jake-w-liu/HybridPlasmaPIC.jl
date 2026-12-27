@@ -1,0 +1,4 @@
+(name = :two_sided, samples = 48, order = 1.9931506911505883, uncertainty = 0.015633270489137492, h = 0.25, error = 0.00863014868545025, checks = (true, true, true))
+(name = :unequal, samples = 32, order = 2.0862902661074036, uncertainty = 0.011184711702146542, h = 0.25, error = 0.010911896549203907, checks = (true, true, true))
+(name = :one_sided, samples = 48, order = 1.3261887794843883, uncertainty = 0.010856214347549234, h = 0.125, error = 0.01312690076510125, checks = (true, true))
+(name = :takizuka_abe, samples = 48, order = 1.0601784266737448, uncertainty = 0.022174170558691454, h = 0.125, error = 0.007143546882196186, checks = (true, true))

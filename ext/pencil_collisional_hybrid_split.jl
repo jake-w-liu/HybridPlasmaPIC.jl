@@ -5,7 +5,9 @@
 function _pencil_chy_half!(st, particles, duration, lag, step, family, context)
     inner = st.inner
     comm = st.g.fft.comm
-    direct = family == _PENCIL_CHY_STAGES.opening && st.split === :coulomb_boris_coulomb
+    direct =
+        family == _PENCIL_CHY_STAGES.opening &&
+        HybridPlasmaPIC._hybrid_integer_opening(st.split, step == 1)
     scratch = inner._vpred
     electric, magnetic = if iszero(lag)
         # No phase map before priming. Neither gather argument is read.
@@ -122,7 +124,7 @@ function HybridPlasmaPIC.collisional_hybrid_collision_work(
         HybridPlasmaPIC._mpi_collective_stage(st.g.fft.comm, context, "split work report") do
             _pencil_chy_synchronized(st) || throw(
                 ArgumentError(
-                    "collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb",
+                    "collisional hybrid work requires split=:coulomb_field_coulomb, :coulomb_boris_coulomb or :coulomb_joined_boris_coulomb",
                 ),
             )
             _pencil_chy_work_report(st)

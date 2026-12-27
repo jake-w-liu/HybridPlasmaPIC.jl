@@ -1,0 +1,11 @@
+[testset] depth=2 seconds=6.1 compile=6.1 name=Every step follows the documented stages, fixed
+[testset] depth=2 seconds=1.6 compile=1.6 name=Every step follows the documented stages, tensor
+[testset] depth=2 seconds=8.6 compile=8.5 name=Every step follows the documented stages, two_sided
+[testset] depth=2 seconds=2.2 compile=2.1 name=Fixed source and field clocks replay the accepted additions
+[testset] depth=2 seconds=2.6 compile=2.3 name=Boris opening and subsequent kicks, coulomb_boris_coulomb
+[testset] depth=2 seconds=1.9 compile=1.8 name=Restore the initial half kick over a later joined interval
+[testset] depth=2 seconds=3.8 compile=1.2 name=Restart
+[testset] depth=1 seconds=31.8 compile=26.6 name=integrators/collisional_hybrid.jl
+[testset] depth=0 seconds=32.1 compile=26.8 name=HybridPlasmaPIC
+Test Summary:   | Pass  Total   Time
+HybridPlasmaPIC |  396    396  32.1s

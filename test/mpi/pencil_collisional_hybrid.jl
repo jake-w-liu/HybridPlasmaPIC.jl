@@ -11,6 +11,7 @@ Base.Experimental.@compiler_options optimize = 0 compile = min infer = false
 
 const CARRIED, SYNCHRONOUS = :field_then_coulomb, :coulomb_field_coulomb
 const DIRECT = :coulomb_boris_coulomb
+const JOINED = :coulomb_joined_boris_coulomb
 const ISOTHERMAL, RESISTIVE = IsothermalElectrons(0.3), TransportElectrons(7 / 5)
 const FLOOR = 0.05 # No cell has a smaller density.
 
@@ -144,6 +145,14 @@ const RUNS = (
         (; split = DIRECT, step_policy = :variable, angle_law = :exact_mean),
         (10, 9, 4),
     ),
+    (
+        ISOTHERMAL,
+        WIDE,
+        SLICES,
+        (; shape = PCS()),
+        (; split = JOINED, step_policy = :variable, collision_stream = SHA),
+        (10, 7, 45),
+    ),
 )
 @testset "Four ranks repeat run $run" for run in eachindex(RUNS)
     closure, process_grid, other, physics, options, schemas = RUNS[run]
@@ -263,6 +272,13 @@ source(change, path...) = put(change, :collision_source, path...)
         "interval differs from its clock" => merged(; last_dt = 0.05),
     )
     check_manifest(started(), "fixed interval differs" => merged(; last_dt = 0.05))
+    check_manifest(
+        started(; split = JOINED),
+        "integrator_policy does not match" =>
+            put(:synchronous_boris_half_kick_native_hybrid_v1, :integrator_policy),
+        "collision does not match" =>
+            put(:global_cell_coulomb_field_coulomb_synchronized_v2, :collision, :policy),
+    )
 end
 
 @testset "Live and saved fixed clocks replay each addition" for split in (CARRIED, DIRECT)

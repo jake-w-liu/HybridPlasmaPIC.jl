@@ -115,6 +115,15 @@ step is unchanged. The direct and joined kicks have distinct integrator
 and collision policy keys. A restart or live transfer requires both keys
 to match.
 
+Set `split=:coulomb_joined_boris_coulomb` for an
+[initial Boris half kick followed by joined kicks](COLLISIONAL_HYBRID.md#initial-boris-half-kick-followed-by-joined-kicks).
+With active collision channels all ranks use the direct half kick on the
+first accepted positive interval only. Subsequent kicks span the preceding
+and current half intervals. This choice preserves the two stream families,
+the endpoint map and the bare update with all channels disabled. Its
+integrator key is `:initial_boris_half_kick_joined_native_hybrid_v1` and
+its collision key is `:global_cell_coulomb_joined_boris_coulomb_v1`.
+
 ## Restart
 
 Call `save_mpi_checkpoint(dir, C)` and
@@ -135,7 +144,7 @@ keeps the original fixed-step schema-10 record with SHA-256. Other fixed SHA-256
 With variable intervals, SHA-256 uses `collision_schema = 3`. The variable policy binds `dt` as the interval
 cap, and saves the latest opening time alongside the carried interval.
 Philox uses `collision_schema = 4` with fixed intervals and `5` with variable
-intervals. For the two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)
+intervals. For every two-sided split, SHA-256 uses 6 (fixed) or 7 (variable)
 and Philox uses 8 (fixed) or 9 (variable). They bind the synchronized policy,
 both family words and global work. Restore binds the stream and seed.
 With fixed intervals, live calls and restore replay the rounded advances
@@ -160,7 +169,7 @@ run into a new checkpoint directory.
 serial wrapper. The serial tests implement the SHA stream independently.
 For Philox they supply the stage keys to the same generator as the solver.
 The runs cover the isothermal and the
-resistive transport closure, each shape, all three splits, both seeded streams,
+resistive transport closure, each shape, all four splits, both seeded streams,
 variable intervals and a restart on another process grid. Further tests check that
 the antenna acts before the ions collide, that the saved clock and work fit
 together, and that a refused call changes nothing on any rank.
@@ -196,6 +205,10 @@ At 8,192 markers both the original mesh on two and four ranks and a
 kick. The [joined kick](COLLISIONAL_HYBRID.md#direct-boris-half-kick)
 passed 9/10 on both wider layouts. Its alternating-step error was
 2.065% in each case, consistent with the failed serial check.
+The [initial Boris half kick experiment](../benchmark/measurements/collisional_hybrid_opening_2026_12_27/README.md)
+measures the wave in serial. The four-rank test compares the new split with
+the serial steps and checks restart across process grids. Its distributed
+weak order remains unmeasured.
 
 ## Cost of a step
 

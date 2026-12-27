@@ -2,8 +2,17 @@
 
 include("collisional_hybrid_intervals.jl")
 
-_hybrid_two_sided(split) = split === :coulomb_field_coulomb || split === :coulomb_boris_coulomb
-_hybrid_direct_kick(st) = st.split === :coulomb_boris_coulomb && _collisional_active(st.coulomb_log)
+_hybrid_two_sided(split) =
+    split === :coulomb_field_coulomb ||
+    split === :coulomb_boris_coulomb ||
+    split === :coulomb_joined_boris_coulomb
+
+# An initial synchronized velocity needs no backward prime. The joined
+# variant returns to the carried map only once a preceding interval exists.
+_hybrid_integer_opening(split, first_step) =
+    split === :coulomb_boris_coulomb || (first_step && split === :coulomb_joined_boris_coulomb)
+_hybrid_direct_kick(st, step) =
+    _hybrid_integer_opening(st.split, step == 1) && _collisional_active(st.coulomb_log)
 
 const _CollisionalPopulation{D,T} =
     ParticleSet{D,T,Vector{T},Vector{T},Vector{T},Vector{UInt64},Vector{UInt32}}
@@ -85,6 +94,11 @@ halves. It uses the scattered velocity at `t` directly in a forward Boris
 kick of duration `h/2`. The inverse map at the opening supplies the carried
 work receipt only. This avoids an Euler prime at the first step and a
 rotation across two intervals at later steps.
+
+`split=:coulomb_joined_boris_coulomb` takes that forward Boris half kick
+on the first accepted interval only. Subsequent intervals use the joined
+kick of `:coulomb_field_coulomb`. All three two-sided policies reduce to
+the plain hybrid update, including its initial prime, for zero logarithms.
 
 The wrapper borrows the inner stepper exclusively and deep-copies an explicit
 Xoshiro or MersenneTwister RNG. Independent wrappers need independent
@@ -626,7 +640,7 @@ function _validate_collisional_boundary(st::CollisionalHybridStepper)
         _validate_collisional_variable_boundary(
             st.intervals,
             (inner.time[], inner.step[], inner.last_dt[]),
-            _hybrid_direct_kick(st),
+            _hybrid_direct_kick(st, st.source_count),
         )
     end
     _validate_electron_ion_clock(st)
@@ -712,7 +726,7 @@ function collisional_hybrid_collision_work(st::CollisionalHybridStepper, species
         _validate_collisional_boundary(st)
         _hybrid_two_sided(st.split) || throw(
             ArgumentError(
-                "collisional hybrid work requires split=:coulomb_field_coulomb or :coulomb_boris_coulomb",
+                "collisional hybrid work requires split=:coulomb_field_coulomb, :coulomb_boris_coulomb or :coulomb_joined_boris_coulomb",
             ),
         )
         return deepcopy((
@@ -1059,16 +1073,14 @@ end
 
 # Opening half at t^n before the canonical push. The first step acts on the physical synchronous
 # velocities before priming.
-function _collisional_hybrid_opening!(st::CollisionalHybridStepper{D,T}, h::T) where {D,T}
+function _collisional_hybrid_opening!(
+    st::CollisionalHybridStepper{D,T},
+    h::T,
+    direct::Bool,
+) where {D,T}
     inner = st.inner
     lag = inner.step[] == 0 ? zero(T) : inner.last_dt[] / 2
-    return _collisional_hybrid_half!(
-        st,
-        st.species,
-        h / 2,
-        lag,
-        st.split === :coulomb_boris_coulomb,
-    )
+    return _collisional_hybrid_half!(st, st.species, h / 2, lag, direct)
 end
 
 # Endpoint half at t^{n+1}, called from the canonical source hook after the
@@ -1131,7 +1143,7 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
     _validate_collisional_binding(st, species)
     _validate_collisional_boundary(st)
     clock = _validated_step_clock(st.inner.time[], st.inner.step[], h)
-    direct = _hybrid_direct_kick(st)
+    direct = _hybrid_direct_kick(st, clock[2])
     candidate = _collisional_interval_candidate(st.intervals, st.inner, h, clock, direct)
     prior_intervals = _collisional_interval_snapshot(st.intervals)
     _save_collisional_transaction!(st)
@@ -1145,7 +1157,7 @@ function _step_collisional!(st::CollisionalHybridStepper, species, h, NB)
     try
         inner = st.inner
         st.pending_endpoint_work = nothing
-        initial_work = synchronized ? _collisional_hybrid_opening!(st, h) : nothing
+        initial_work = synchronized ? _collisional_hybrid_opening!(st, h, direct) : nothing
         if _collisional_active(st.coulomb_log) || _electron_ion_active(st.electron_ion)
             _step_hybrid!(inner, st.species, h, NB, st, direct)
         else

@@ -5,8 +5,8 @@ with cell-local ion–ion and interspecies Coulomb collisions
 ([`collide_coulomb!`](LOCAL_COULOMB.md)). Optional
 [electron–ion thermal exchange](ELECTRON_ION_THERMAL_EXCHANGE.md) adds a
 reduced two-way source between stored electron pressure and ion thermal
-energy. The default split is first order (Lie); an opt-in
-[two-sided split](#two-sided-synchronized-split) is also available.
+energy. The default split is first order (Lie). Three
+[two-sided splits](#two-sided-synchronized-split) differ in their Boris kicks.
 
 ```julia
 st = CollisionalHybridStepper(inner, species;
@@ -14,7 +14,7 @@ st = CollisionalHybridStepper(inner, species;
     angle_law=:takizuka_abe,         # or :exact_mean
     electron_ion=nothing,            # or ElectronIonThermalExchange(...)
     variable_intervals=false,
-    split=:field_then_coulomb)       # or :coulomb_field_coulomb or :coulomb_boris_coulomb
+    split=:field_then_coulomb)       # see the two-sided splits below
 init!(st, species)
 step!(st, species, h; NB=1)
 ```
@@ -90,7 +90,7 @@ wave tests](../benchmark/measurements/collisional_hybrid_clock_2026_12_27/README
 include repairs of damaged live state and fresh-process restarts.
 
 With `variable_intervals=true`, each call may use a different positive
-interval `h`. After a previous interval `p` the Boris kick spans `p/2 + h/2`;
+interval `h`. For the default split, after a previous interval `p` the Boris kick spans `p/2 + h/2`;
 the first step primes backward by `h/2` and kicks over `h`. The collision and
 thermal sources act over the full `h` on the new midpoint velocities. An exact
 rational source clock sums accepted intervals: from source time `S` it closes
@@ -158,13 +158,31 @@ carried-work diagnostic evaluates the inverse map for comparison with
 the incoming velocities while leaving the synchronized velocities intact.
 If no collision changes a velocity, that work is zero. Even when no pair
 can scatter, the direct opening keeps the synchronized velocities for its
-forward half kick. If all logarithms are zero, both policies reproduce the
+forward half kick. If all logarithms are zero, all policies reproduce the
 plain hybrid step and its phase.
 
 In the [seeded case 48 comparison](../validation/48_collision_split_order/README.md#results),
 the direct kick passed all ten checks. At mean step 1/4 its unequal-step
 error was 0.936%. The joined kick gave 2.050% against the same 1.5% limit.
 These measurements apply to the serial hybrid wave.
+
+### Initial Boris half kick followed by joined kicks
+
+`split=:coulomb_joined_boris_coulomb` requires `variable_intervals=true` and
+`electron_ion=nothing`. With active logarithms the first opening scatter
+already acts on integer-time velocities. A single `K_{h/2}` takes these
+velocities to the midpoint. On every later interval the model uses the same
+inverse map and joined kick as `:coulomb_field_coulomb`. The phase records
+zero `backward_prime` and a `field_kick` of `h/2` on the first interval,
+then `p/2 + h/2`. A zero step or a refused step leaves the opening available.
+
+For a perpendicular stream in a uniform magnetic field with zero electric
+field, the original Euler prime followed by a full Boris rotation multiplies
+the first kinetic energy by `1 + (Ω h/2)^2`. A Boris half kick preserves
+that energy. The [same seeded wave](../benchmark/measurements/collisional_hybrid_opening_2026_12_27/README.md)
+passed all ten checks with this option. Its error was 1.091% at mean
+step 1/4 with alternating intervals. The comparison isolates the opening
+and keeps the original 1.5% limit.
 
 ### Work and restart
 
@@ -248,7 +266,7 @@ resized. Invalid or incompatible payloads are rejected before publication.
 | 3 | CIC/TSC/PCS thermal exchange |
 | 4 | CGL |
 | 5 | `variable_intervals=true`, Lie split: the applicable 1–4 payload plus runs of equal intervals, the exact elapsed source time and the last interval receipt |
-| 6 | Two-sided splits add `split_policy` and work receipts. The original uses `:field_interval_two_sided_synchronized_v2` and the direct Boris split uses `:field_interval_synchronous_half_kick_v1`. Each reader requires its matching policy. |
+| 6 | Two-sided splits add `split_policy` and work receipts. The original uses `:field_interval_two_sided_synchronized_v2`, the direct Boris split uses `:field_interval_synchronous_half_kick_v1` and the initial Boris half kick with joined kicks uses `:field_interval_initial_half_kick_joined_v1`. Each reader requires its matching policy. |
 
 Fixed-step checkpoints must reproduce the field clock by adding the
 configured interval once per accepted step. They cannot contain a two-sided

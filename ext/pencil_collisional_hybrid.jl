@@ -111,6 +111,8 @@ function _pencil_chy_config(st)
             (
                 policy = st.split === :coulomb_boris_coulomb ?
                          :global_cell_coulomb_boris_coulomb_v1 :
+                         st.split === :coulomb_joined_boris_coulomb ?
+                         :global_cell_coulomb_joined_boris_coulomb_v1 :
                          :global_cell_coulomb_field_coulomb_synchronized_v2,
                 collision_stage_keys = _PENCIL_CHY_STAGES,
             ),
@@ -167,8 +169,10 @@ Use `split=:coulomb_field_coulomb` to scatter for half the requested duration
 at each integer boundary with a frozen Boris phase map. Work in both the
 synchronous and carried phases is reported by `hybrid_diagnostics`.
 With `split=:coulomb_boris_coulomb` the opening scatter instead feeds a
-single forward Boris half kick, including on the first step. Each policy
-requires its own matching checkpoint configuration.
+single forward Boris half kick, including on the first step. With
+`split=:coulomb_joined_boris_coulomb`, only the first step takes that
+half kick. Later kicks span the previous and current half intervals.
+Each policy requires its own matching checkpoint configuration.
 The global-cell stream is
 keyed by seed, epoch, accepted source count, cell and species channel.
 The draws come from `:philox4x32_10_cell_channel_counter_v1`, which admits up

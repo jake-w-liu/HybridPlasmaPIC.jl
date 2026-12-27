@@ -133,9 +133,10 @@ end
 end
 
 const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
+const JOINED = (; TWO_SIDED..., split = :coulomb_joined_boris_coulomb)
 
-@testset "The synchronized opening reaches the midpoint by a single half kick" begin
-    st, species = start(:fixed; DIRECT...)
+@testset "Boris opening and subsequent kicks, $(options.split)" for options in (DIRECT, JOINED)
+    st, species = start(:fixed; options...)
     # Rebuild each opening from its own initial particles and RNG. The reference
     # solves a dense three-by-three system for each kick (support/collisions.jl).
     for dt in (CAP, CAP / 4, CAP)
@@ -161,12 +162,16 @@ const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
         foreach(ps -> shift!(ps, -previous / 2), back)
         synchronous = totals(ions)[1] - incoming
         carried = totals(back)[1] - before
-        foreach(ps -> shift!(ps, dt / 2), ions)
+        # Only the first interval of the joined method starts at integer time.
+        direct = options == DIRECT || iszero(previous)
+        kick = direct ? dt / 2 : (previous + dt) / 2
+        direct || (ions = back)
+        foreach(ps -> shift!(ps, kick), ions)
         advance!(st, species, dt)
         phase = H.collisional_hybrid_phase(st, species)
-        @test (phase.backward_prime, phase.field_kick) == (0, dt / 2)
+        @test (phase.backward_prime, phase.field_kick) == (0, kick)
         receipt = H.collisional_hybrid_collision_work(st, species)
-        @test receipt.split_policy == DIRECT.split
+        @test receipt.split_policy == options.split
         @test abs(receipt.last_initial_synchronous - synchronous) <= 256eps() * before
         @test abs(receipt.last_initial_carried - carried) <= 256eps() * before
         for (ps, expected) in zip(species, ions)
@@ -185,10 +190,35 @@ const DIRECT = (; TWO_SIDED..., split = :coulomb_boris_coulomb)
         "split policy differs" => put(:coulomb_field_coulomb, :split_policy),
         "differs from replay" => put(raise, :last_source_interval, :field_kick),
     ]
-    check_restart(() -> start(:fixed; DIRECT...), advance!; refused)
+    check_restart(() -> start(:fixed; options...), advance!; refused)
 end
 
-@testset "A direct opening without partners keeps its forward rotation" begin
+@testset "Restore the initial half kick over a later joined interval" begin
+    st, species = start(:two_sided; JOINED...)
+    advance!(st, species, 0)
+    @test H.collisional_hybrid_phase(st, species) === nothing
+    advance!(st, species)
+    first = deepcopy(H._checkpoint_state(st, species))
+    @test first.source_interval_policy == :field_interval_initial_half_kick_joined_v1
+    @test first.last_source_interval.field_kick == Float32(CAP) / 2
+    advance!(st, species, CAP / 2)
+    second = saved_state(st, species)
+    @test H.collisional_hybrid_phase(st, species).field_kick == Float32(CAP) * 3 / 4
+    H._restore_checkpoint_state!(st, species, first)
+    advance!(st, species, CAP / 2)
+    @test isempty(differences(saved_state(st, species), second))
+    for other in (DIRECT, TWO_SIDED)
+        model, ions = start(:two_sided; other...)
+        check_rejected(
+            () -> H._restore_checkpoint_state!(model, ions, first),
+            "its declared schema and source split",
+            model,
+            ions,
+        )
+    end
+end
+
+@testset "Boris openings without partners, $(options.split)" for options in (DIRECT, JOINED)
     # One marker of each species in every cell, with only self collisions enabled.
     # Opposite streams stay on the same NGP nodes, so the current and E vanish.
     inner = model(:fixed)
@@ -200,14 +230,14 @@ end
         fill!(ps.v[1], speed)
         ps
     end
-    st, species = start(:fixed; inner, species = ions, DIRECT..., coulomb_log = [1 0; 0 1])
+    st, species = start(:fixed; inner, species = ions, options..., coulomb_log = [1 0; 0 1])
     initial = next(st.rng)
     # With q/m and Bz both one, a Boris half kick turns by -2 atan(h/4).
     turn(h) = 2atan(h / 4)
     previous = rotation = 0.0
     for h in (CAP, CAP / 2)
         advance!(st, species, h)
-        rotation += turn(previous) + turn(h)
+        rotation += options == DIRECT ? turn(previous) + turn(h) : turn(previous + h)
         for (ps, speed) in zip(species, speeds)
             # At most three rotations plus the trigonometric evaluation.
             v = complex.(ps.v[1], ps.v[2])
@@ -221,7 +251,7 @@ end
 end
 
 @testset "Without collisions the plain hybrid model remains" begin
-    for options in ((;), TWO_SIDED, DIRECT)
+    for options in ((;), TWO_SIDED, DIRECT, JOINED)
         st, species = start(:fixed; coulomb_log = 0, options...)
         known, ions = model(:fixed), gas(LINE)
         init!(known, ions)
@@ -298,23 +328,25 @@ end
     failure = "relative velocity exceeds numeric range"
     check_rejected(() -> advance!(st, species), failure, st, species)
 
-    # The direct opening draws for the first pair before the last pair fails.
+    # Both Boris openings draw for the first pair before the last pair fails.
     # Restore only the input changes, then retry against an uninterrupted run.
-    st, species = start(:fixed; DIRECT...)
-    protons = species[1]
-    original = deepcopy(protons)
-    fill!(protons.weight, 0)
-    protons.weight[1:4] .= 0.1
-    protons.x[1][1:2] .= LINE.dx[1] / 2
-    protons.x[1][3:4] .= LINE.L[1] - LINE.dx[1] / 2
-    protons.v[3][3:4] .= (0.6, -0.6) .* floatmax()
-    check_rejected(() -> advance!(st, species), failure, st, species)
-    copyto!(protons.weight, original.weight)
-    copyto!(protons.x[1], original.x[1])
-    copyto!(protons.v[3], original.v[3])
-    advance!(st, species)
-    expected = started(:fixed; DIRECT...)
-    @test isempty(differences(saved_state(st, species), saved_state(expected...)))
+    for options in (DIRECT, JOINED)
+        st, species = start(:fixed; options...)
+        protons = species[1]
+        original = deepcopy(protons)
+        fill!(protons.weight, 0)
+        protons.weight[1:4] .= 0.1
+        protons.x[1][1:2] .= LINE.dx[1] / 2
+        protons.x[1][3:4] .= LINE.L[1] - LINE.dx[1] / 2
+        protons.v[3][3:4] .= (0.6, -0.6) .* floatmax()
+        check_rejected(() -> advance!(st, species), failure, st, species)
+        copyto!(protons.weight, original.weight)
+        copyto!(protons.x[1], original.x[1])
+        copyto!(protons.v[3], original.v[3])
+        advance!(st, species)
+        expected = started(:fixed; options...)
+        @test isempty(differences(saved_state(st, species), saved_state(expected...)))
+    end
 
     st, species = started(:two_sided)
     foreach(ps -> fill!(ps.weight, 0), species)

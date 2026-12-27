@@ -1,0 +1,20 @@
+Source src\HybridPlasmaPIC.jl rank 0 / 4
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total   Time
+mpi/pencil_collisional_hybrid |  370    370  55.7s
+peak=959688704
+Source src\HybridPlasmaPIC.jl rank 1 / 4
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total   Time
+mpi/pencil_collisional_hybrid |  370    370  55.8s
+peak=956715008
+Source src\HybridPlasmaPIC.jl rank 2 / 4
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total   Time
+mpi/pencil_collisional_hybrid |  330    330  55.8s
+peak=945528832
+Source src\HybridPlasmaPIC.jl rank 3 / 4
+Testing mpi/pencil_collisional_hybrid
+Test Summary:                 | Pass  Total   Time
+mpi/pencil_collisional_hybrid |  330    330  55.8s
+peak=959668224

@@ -6,9 +6,11 @@ const _COLLISIONAL_VARIABLE_POLICY = :field_interval_post_field_midpoint_lie_v1
 const _COLLISIONAL_TWO_SIDED_FIELDS =
     (:split_policy, :last_initial_work, :last_endpoint_work, :cumulative_work)
 const _COLLISIONAL_TWO_SIDED_POLICY = :field_interval_two_sided_synchronized_v2
-_collisional_split_policy(st) =
-    st.split === :coulomb_boris_coulomb ? :field_interval_synchronous_half_kick_v1 :
-    _COLLISIONAL_TWO_SIDED_POLICY
+function _collisional_split_policy(st)
+    st.split === :coulomb_boris_coulomb && return :field_interval_synchronous_half_kick_v1
+    st.split === :coulomb_joined_boris_coulomb && return :field_interval_initial_half_kick_joined_v1
+    return _COLLISIONAL_TWO_SIDED_POLICY
+end
 
 _collisional_variable_checkpoint(base, ::Nothing) = base
 function _collisional_variable_checkpoint(base, history::_CollisionalHybridIntervals)
@@ -145,7 +147,8 @@ function _validate_collisional_variable_checkpoint(
     )
     base = NamedTuple{base_fields}(map(key -> getproperty(saved, key), base_fields))
     _validate_collisional_checkpoint_base(merge(base, (schema = inner_schema,)), st)
-    _validate_collisional_interval_replay(saved, T, _hybrid_direct_kick(st))
+    # A destination may already have advanced beyond the saved first kick.
+    _validate_collisional_interval_replay(saved, T, _hybrid_direct_kick(st, saved.source_count))
     if two_sided
         saved.split_policy === st.split ||
             throw(ArgumentError("two-sided collisional hybrid checkpoint split policy differs"))
