@@ -1,3 +1,12 @@
+# For nonnegative Float64 magnitudes the bit ordering is the numerical
+# ordering. The last two words reduce maxima without rounding, including
+# subnormal equation residuals. The first three remain the error record.
+@inline function _ciy_maximum!(status, slot, value)
+    CUDA.atomic_max!(pointer(status, slot), reinterpret(Int64, abs(value)))
+    return nothing
+end
+@inline _cie_constraint!(status, ::Nothing, i, value, slot) = _ciy_maximum!(status, slot, value)
+
 # Openings and endpoints are sorted separately, since charge must be a
 # deterministic function of the public coordinates, even after a crossing.
 function _ciy_keys!(status, keys, x, L, dx, n, count)
@@ -126,15 +135,13 @@ function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel
             v, kinematics = _ciy_kinematics(v0, v1, p, rel)
             wrapped, winding, distance, failure = _cye_drift_endpoint(x0[p], v[1], h, L, dx)
             if !(kinematics && iszero(failure) && all(_ch_supported, v))
-                _ch_flag!(status, 4, p, 1)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 4, 1)
             end
             c0, a, first_ok = _cye_location(_CH.PCS(), x0[p], L, dx, n)
             c1, b, last_ok = _cye_location(_CH.PCS(), wrapped, L, dx, n)
             crossed = c1 + winding * n - c0
             if !(first_ok && last_ok && _cye_crossing(_CH.PCS(), crossed, a, b, distance))
-                _ch_flag!(status, 4, p, 1)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 4, 1)
             end
             nodes, faces, sweep, valid = _ciy_path(crossed, a, b)
             charge, density, loaded = _cye_charge_density(q, weights[p], dx)
@@ -145,8 +152,7 @@ function _ciy_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n, rel
             iz, iz_ok = _cye_product(density, sz)
             path, path_ok = _cye_product(dx, sweep)
             if !(valid && loaded && y_ok && z_ok && ix_ok && iy_ok && iz_ok && path_ok)
-                _ch_flag!(status, 5, p, 2)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 5, 2)
             end
             x1[p] = wrapped
             data[p] = (; cell = c0, nodes, faces, load = (ix, iy, iz), path)
@@ -205,7 +211,6 @@ end
 function _ciy_force!(
     status,
     prediction,
-    residual,
     work,
     data,
     v0,
@@ -257,7 +262,7 @@ function _ciy_force!(
                 _ch_flag!(status, 5, p, 4)
                 return nothing
             end
-            residual[p] = norm
+            _ciy_maximum!(status, 4, norm)
             work[1][p], work[2][p], work[3][p] = kinetic, particle, path
         end
     end
@@ -277,6 +282,7 @@ function _ciy_rhs!(status, out, E, B, I, half_electric, n)
             vacuum, vok = _cye_sum(E[d][i], curl)
             value, ok = _ciy_add_product(vacuum, -0.5, I[d][i])
             cok && vok && ok || _ch_flag!(status, 5, i, 5)
+            _ciy_maximum!(status, d + 2, value)
             out[d][i] = value
         end
     end
@@ -316,23 +322,7 @@ end
 
 # Re-evaluate each equation on the actual endpoints, including the full
 # longitudinal Ampere row. The intermediate Fourier solution is not a witness.
-function _ciy_maxwell!(
-    status,
-    residual,
-    work,
-    E0,
-    B0,
-    E1,
-    B1,
-    E,
-    B,
-    I,
-    electric,
-    magnetic,
-    c2,
-    dx,
-    n,
-)
+function _ciy_maxwell!(status, work, E0, B0, E1, B1, E, B, I, electric, magnetic, c2, dx, n)
     i = _ch_index()
     if i <= n
         j, k = _cye_previous(i, n), _cye_next(i, n)
@@ -366,7 +356,8 @@ function _ciy_maxwell!(
             end
         end
         @inbounds begin
-            residual[1][i], residual[2][i] = er, br
+            _ciy_maximum!(status, 4, er)
+            _ciy_maximum!(status, 5, br)
             work[1][i], work[2][i] = grid, field
         end
     end

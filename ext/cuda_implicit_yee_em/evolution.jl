@@ -12,6 +12,36 @@ const _CIYData = @NamedTuple{
     path::Float64,
 }
 const _CIYDataBuffer = CUDA.CuArray{_CIYData,1,CUDA.DeviceMemory}
+
+# The ordered current kernel may run before the orbit error record is
+# inspected. A rejected particle therefore needs a readable scratch row.
+# Its endpoint is never used, and the entire trial fails before the FFT.
+@inline function _ciy_empty_chart(::Type{_CIYData})
+    z = (0.0, 0.0, 0.0)
+    return (; cell = 1, nodes = (z..., z...), faces = (z..., 0.0, 0.0), load = z, path = 0.0)
+end
+
+@inline function _ciy_empty_chart(::Type{_CIYLongData})
+    z = (0.0, 0.0, 0.0)
+    cut = (; nodes = (z..., 0.0), faces = z)
+    return (;
+        cell = 1,
+        shift = 0,
+        span = 0,
+        left = cut,
+        right = cut,
+        inverse = 0.0,
+        load = z,
+        path = 0.0,
+    )
+end
+
+@inline function _ciy_reject_orbit!(status, data, p, category, component)
+    @inbounds data[p] = _ciy_empty_chart(eltype(data))
+    _ch_flag!(status, category, p, component)
+    return nothing
+end
+
 const _CIYReport = @NamedTuple{
     iterations::Int,
     velocity_residual::Float64,
@@ -25,7 +55,6 @@ const _CIYReport = @NamedTuple{
 mutable struct _CIYMotion{D}
     orbit::_CIYOrbit
     prediction::NTuple{3,_CHF}
-    const residual::_CHF
     const work::NTuple{3,_CHF}
     const data::D
     const keys::_CHI
@@ -48,7 +77,6 @@ mutable struct _ResidentCUDAImplicitYee{C,F,M} <: _CH.CUDAImplicitYeeEMPICSteppe
     candidate_impulse::NTuple{3,_CHF}
     const mid_E::NTuple{3,_CHF}
     const mid_B::NTuple{3,_CHF}
-    const residual::NTuple{2,_CHF}
     const field_work::NTuple{2,_CHF}
     const inverse::_CHF
     const fourier::F
@@ -159,7 +187,6 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
         _CIYMotion(
             _cye_position_velocity(count),
             _ch_vector3(count),
-            _ch_float(count),
             _ch_vector3(count),
             buffer(undef, count),
             _CHI(undef, count),
@@ -183,10 +210,9 @@ function _ciy_allocate(cfg, owners, ctx, dev, stream, fixed_charge)
         _ch_vector3(n),
         _ch_vector3(n),
         (_ch_float(n), _ch_float(n)),
-        (_ch_float(n), _ch_float(n)),
         _ch_device_vector(inverse),
         _ch_fourier(n),
-        _CHStatus(undef, 3),
+        _CHStatus(undef, 5),
         ctx,
         dev,
         stream,
@@ -358,7 +384,6 @@ function _ciy_storage(st, species)
         st.candidate_impulse...,
         st.mid_E...,
         st.mid_B...,
-        st.residual...,
         st.field_work...,
         st.g.ik,
         st.fourier.input,
@@ -375,7 +400,7 @@ function _ciy_storage(st, species)
             _cuda_fft_handle_active(plan.handle) ||
             throw(ArgumentError("CUDA implicit Yee FFT plan binding changed"))
     end
-    _ch_leaf(st.status, 3, st.context, st.device)
+    _ch_leaf(st.status, 5, st.context, st.device)
     push!(arrays, st.status)
     for (s, ps) in enumerate(species)
         ps === st.species[s] && isequal((ps.q, ps.m), st.configuration.species[s]) ||
@@ -387,8 +412,7 @@ function _ciy_storage(st, species)
             throw(ArgumentError("CUDA implicit Yee bound particle storage changed"))
         x, v = st.opening_particles[s]
         trial, velocity = w.orbit
-        rows =
-            (leaves..., x, v..., trial, velocity..., w.prediction..., w.residual, w.work..., w.keys)
+        rows = (leaves..., x, v..., trial, velocity..., w.prediction..., w.work..., w.keys)
         foreach(a -> _ch_leaf(a, count, st.context, st.device), rows)
         _ch_vector_binding(w.data, count, st.context, st.device)
         _ch_leaf(w.offsets, n + 1, st.context, st.device)
@@ -440,14 +464,26 @@ function _ciy_charge!(st, rho, orbits)
     return nothing
 end
 
+function _ciy_norms(st, label)
+    CUDA.synchronize(st.stream)
+    record = Array(st.status)
+    _ch_check_status(record, label)
+    a, b = reinterpret(Float64, record[4]), reinterpret(Float64, record[5])
+    isfinite(a) && isfinite(b) ||
+        throw(ArgumentError("CUDA implicit Yee norm exceeds the native range"))
+    return a, b
+end
+
 function _ciy_constraints!(st, opening, closing, impulse)
     (; n, dx, atol, rtol) = st.configuration
-    _ch_launch!(
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(
         st,
         "implicit Yee Gauss and continuity",
         _cie_constraints!,
         n,
-        st.residual...,
+        nothing,
+        nothing,
         opening.rho,
         closing.rho,
         closing.E[1],
@@ -456,7 +492,7 @@ function _ciy_constraints!(st, opening, closing, impulse)
         atol,
         rtol,
     )
-    return map(_cie_max, st.residual)
+    return _ciy_norms(st, "implicit Yee Gauss and continuity")
 end
 
 function _ciy_seed!(st)
@@ -523,10 +559,9 @@ function _ciy_fields!(st, factors)
     n = st.configuration.n
     (; electric, magnetic, courant) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
-    # Every index in this block depends only on the mesh. Even a rejected
-    # intermediate writes a full scratch row. Keep the first error across
-    # both FFTs and both endpoint curls, then check before the orbit gather.
-    fill!(st.status, Int64(0))
+    # The impulse arrays start at zero. A failed deposit can leave a
+    # partial but initialized row. Check the whole deposit and the two
+    # right-hand sides before entering cuFFT.
     _ch_enqueue!(
         st,
         "implicit Yee transverse RHS",
@@ -538,9 +573,12 @@ function _ciy_fields!(st, factors)
         I,
         electric / 2,
     )
+    magnitude = _ciy_norms(st, "implicit Yee field solve (orbits, current and transverse RHS)")
+    safe = _CH.SpectralOperators._fft_safe_magnitude(Float64, n, 1.0)
+    fill!(st.status, Int64(0))
     for d = 2:3
         a = st.mid_E[d]
-        scale = _ch_fft_scale(st, (a,), 1.0)
+        scale = _CH.SpectralOperators._fft_input_scale(magnitude[d-1], safe)
         _ch_forward!(st, a, scale, _ch_enqueue!)
         _ch_enqueue!(
             st,
@@ -569,21 +607,22 @@ function _ciy_fields!(st, factors)
         n,
     )
     _ch_enqueue!(st, "implicit Yee electric midpoint", _ciy_midpoint!, n, st.mid_E, f.E, trial.E)
-    _ch_status!(st.status, st.stream, "implicit Yee field solve")
     return nothing
 end
 
-function _ciy_trial!(st, openings, factors)
+function _ciy_trial!(st, openings, factors, first_trial)
     (; n, L, dx) = st.configuration
     (; dt, kicks) = factors
     long = _ciy_long(st.configuration)
     extra = long ? (st.configuration.max_crossings,) : ()
     I = st.candidate_impulse
+    fill!(st.status, Int64(0))
     foreach(a -> fill!(a, 0.0), I)
     for (ps, w, (x0, v0)) in zip(st.species, st.motion, openings)
         isempty(x0) && continue
-        x1, v1 = w.orbit
-        _ch_launch!(
+        x1, candidate = w.orbit
+        v1 = first_trial ? v0 : candidate
+        _ch_enqueue!(
             st,
             "implicit Yee orbits",
             long ? _ciy_long_orbits! : _ciy_orbits!,
@@ -602,7 +641,7 @@ function _ciy_trial!(st, openings, factors)
             _ciy_rel(st.configuration),
             extra...,
         )
-        _ch_launch!(
+        _ch_enqueue!(
             st,
             "implicit Yee ordered current",
             long ? _ciy_long_impulse! : _ciy_impulse!,
@@ -615,20 +654,21 @@ function _ciy_trial!(st, openings, factors)
         )
     end
     _ciy_fields!(st, factors)
-    residual = 0.0
+    # All Fourier and endpoint kernels write full arrays. Gather indices
+    # depend on validated orbits only. The first failure survives every
+    # species, including a failed electric or magnetic component.
     for (s, (ps, w, (_, v0))) in enumerate(zip(st.species, st.motion, openings))
         isempty(ps.weight) && continue
-        _ch_launch!(
+        _ch_enqueue!(
             st,
             "implicit Yee particle residual",
             _ciy_force!,
             length(ps.weight),
             w.prediction,
-            w.residual,
             w.work,
             w.data,
             v0,
-            w.orbit[2],
+            first_trial ? v0 : w.orbit[2],
             ps.weight,
             st.mid_E,
             st.mid_B,
@@ -639,21 +679,20 @@ function _ciy_trial!(st, openings, factors)
             n,
             _ciy_rel(st.configuration),
         )
-        residual = max(residual, _cie_max(w.residual))
     end
-    return residual
+    return first(_ciy_norms(st, "implicit Yee field solve and particle residual"))
 end
 
 function _ciy_report(st, iteration, velocity, factors)
     (; n, dx, c2, atol, rtol) = st.configuration
     (; electric, magnetic) = factors
     f, trial, I = st.fields, st.candidate, st.candidate_impulse
-    _ch_launch!(
+    fill!(st.status, Int64(0))
+    _ch_enqueue!(
         st,
         "implicit Yee endpoint Maxwell residual",
         _ciy_maxwell!,
         n,
-        st.residual,
         st.field_work,
         f.E,
         f.B,
@@ -667,7 +706,7 @@ function _ciy_report(st, iteration, velocity, factors)
         c2,
         dx,
     )
-    ampere, faraday = map(_cie_max, st.residual)
+    ampere, faraday = _ciy_norms(st, "implicit Yee endpoint Maxwell residual")
     max(ampere, faraday) <= atol + rtol ||
         throw(ArgumentError("CUDA implicit Yee endpoint Maxwell rows failed tolerance"))
     _ciy_charge!(st, trial.rho, [w.orbit for w in st.motion])
@@ -687,13 +726,21 @@ end
 # before gathering the actual midpoint fields. Only velocities iterate.
 function _ciy_solve!(st, openings, h)
     factors = _ciy_factors(st.configuration, h)
-    for (w, (_, v0)) in zip(st.motion, openings)
-        foreach(copyto!, w.orbit[2], v0)
-    end
     (; atol, rtol, max_iterations) = st.configuration
     for iteration = 1:max_iterations
-        velocity = _ciy_trial!(st, openings, factors)
-        velocity <= atol + rtol && return _ciy_report(st, iteration, velocity, factors)
+        first_trial = iteration == 1
+        velocity = _ciy_trial!(st, openings, factors, first_trial)
+        if velocity <= atol + rtol
+            # The first trial reads the immutable opening velocities directly.
+            # Only a first-trial acceptance needs a distinct endpoint copy.
+            # Every later trial already owns its predicted velocity vectors.
+            if first_trial
+                for (w, (_, v0)) in zip(st.motion, openings)
+                    foreach(copyto!, w.orbit[2], v0)
+                end
+            end
+            return _ciy_report(st, iteration, velocity, factors)
+        end
         iteration == max_iterations && break
         # Both velocity buffers are private until acceptance. Exchange their
         # roles only after all species have completed the current trial.

@@ -255,6 +255,11 @@ function _cie_ampere!(
     return nothing
 end
 
+@inline function _cie_constraint!(status, destination, i, value, slot)
+    @inbounds destination[i] = value
+    return nothing
+end
+
 function _cie_constraints!(status, gauss, continuity, rho0, rho1, E, I, dx, atol, rtol, n)
     i = _ch_index()
     if i <= n
@@ -278,8 +283,8 @@ function _cie_constraints!(status, gauss, continuity, rho0, rho1, E, I, dx, atol
                 _ch_flag!(status, 6, i, 1)
                 return nothing
             end
-            gauss[i] = CUDA.div_rn(abs(g), gs)
-            continuity[i] = CUDA.div_rn(abs(c), cs)
+            _cie_constraint!(status, gauss, i, CUDA.div_rn(abs(g), gs), 4)
+            _cie_constraint!(status, continuity, i, CUDA.div_rn(abs(c), cs), 5)
         end
     end
     return nothing

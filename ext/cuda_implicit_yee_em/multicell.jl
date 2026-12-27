@@ -93,8 +93,7 @@ function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n
                 _ch_supported(wrapped) &&
                 0 <= wrapped < L
             )
-                _ch_flag!(status, 4, p, 1)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 4, 1)
             end
             c0, a, first_ok = _cye_location(_CH.PCS(), x0[p], L, dx, n)
             c1, b, last_ok = _cye_location(_CH.PCS(), wrapped, L, dx, n)
@@ -103,8 +102,7 @@ function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n
                 crossed == 0 ? _cye_crossing(_CH.PCS(), 0, a, b, distance) :
                 crossed > 0 ? distance > 0 : distance < 0
             if !(first_ok && last_ok && directed && abs(crossed) <= limit)
-                _ch_flag!(status, 4, p, 1)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 4, 1)
             end
             left, right, inverse, sweep, valid = _ciy_long_path(crossed, a, b)
             charge, density, loaded = _cye_charge_density(q, weights[p], dx)
@@ -115,8 +113,7 @@ function _ciy_long_orbits!(status, data, x1, x0, v0, v1, weights, q, h, L, dx, n
             iz, iz_ok = _cye_product(density, sz)
             path, path_ok = _cye_product(dx, sweep)
             if !(valid && loaded && y_ok && z_ok && ix_ok && iy_ok && iz_ok && path_ok)
-                _ch_flag!(status, 5, p, 2)
-                return nothing
+                return _ciy_reject_orbit!(status, data, p, 5, 2)
             end
             x1[p] = wrapped
             data[p] = (;

@@ -331,7 +331,7 @@ records matched the baseline exactly on both versions.
 Each device-to-host trace fell from 131 to 71 transfers (2,584 to
 1,144 bytes). Only 35 eight-byte values and 36 three-word status
 records returned. Each step sent one eight-byte value to the device.
-The three remaining internal copies seed the first trial velocity.
+In that revision three internal copies seeded the first trial velocity.
 CUDA allocations stayed at 712 and 7,720 bytes per step respectively.
 The memory pool reserved 32 MiB in all four traces. Its high water
 covers the timed steps and excludes driver and external library storage.
@@ -342,6 +342,27 @@ paths and proper velocity. The [PEC solver](CUDA_YEE_PEC_PARTICLES.md#implicit-m
 also supports subcycled reflected orbits. Wider clouds, higher
 dimensions, Metal and distributed ownership of this discretization
 require separate work. P18 and M034 remain open.
+
+### Reducing residuals with the status check
+
+The [December 27 comparison](../benchmark/measurements/cuda_implicit_norms_2026_12_27/README.md)
+repeated this wave from `ee576580`. The two extra Int64 words in the
+status buffer hold maxima. Absolute finite Float64 values have the same
+ordering as their nonnegative bit patterns, including subnormal values.
+The reduction checks finiteness and keeps the original error words.
+Each species contributes to the same velocity norm. Separate pairs
+cover the right-hand sides, Maxwell residuals and charge constraints.
+A rejected orbit writes a zero scratch row so the ordered deposit can
+finish safely. The trial fails before either transform. The first
+velocity trial reads the opening state. Only a first-trial acceptance
+copies it to the separate endpoint.
+
+The six-trial wave needed 35 downloads totaling 1,048 bytes and no
+internal copies. At 4,096 cells CUDA allocations fell from 7,720 to
+2,536 bytes per step. The two final process medians were 15.229
+and 14.497 ms with a 21.428 ms baseline between them. The fastest
+earlier baseline was 13.406 ms. The transfer savings reproduced under
+shared load. The timing ranges overlap.
 
 ## Separating particle loading from time and mesh errors
 

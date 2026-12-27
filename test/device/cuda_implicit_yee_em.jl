@@ -284,6 +284,53 @@ end
     end
 end
 
+@testset "First-trial acceptance owns a separate endpoint" begin
+    ps = ParticleSet{1,Float64}(1; q = 0)
+    ps.x[1][1] = 7.875
+    for d = 1:3
+        ps.v[d][1] = (0.75, -0.5, 0.25)[d]
+    end
+    st = init!(
+        cuda_implicit_yee_em_stepper((8,), (8.0,), [resident(ps)]; dt = 0.25, max_iterations = 1),
+    )
+    for k = 1:4
+        before = only(st.species).v
+        s = snapshot(step!(st))
+        @test s.latest.iterations == 1
+        @test only(s.species).v == ps.v
+        @test only(s.species).x[1][1] == mod(7.875 + 0.1875k, 8)
+        @test all(d -> !Base.mightalias(before[d], only(st.species).v[d]), 1:3)
+        @test all(d -> Array(before[d]) == ps.v[d], 1:3)
+        mktempdir() do dir
+            path = joinpath(dir, "saved")
+            save_checkpoint(path, st)
+            @test isequal(snapshot(load_checkpoint!(st, path)), s)
+        end
+    end
+end
+
+@testset "The next species cannot erase a failed force" begin
+    # Both tracers have no weight. The first charged tracer has a normal
+    # kick coefficient but cannot represent its change under the mean E.
+    function tracer(q)
+        ps = ParticleSet{1,Float64}(1; q, m = 1)
+        ps.weight[1] = 0.0
+        return resident(ps)
+    end
+    for reverse_order in (false, true)
+        rows = [tracer(8floatmin(Float64)), tracer(1.0)]
+        reverse_order && reverse!(rows)
+        st = init!(
+            cuda_implicit_yee_em_stepper((8,), (8.0,), rows; dt = 0.25, mean_electric_x = 0.25),
+        )
+        before = snapshot(st)
+        for _ = 1:2
+            @test_throws ["particle residual", "category 5", "component 4"] step!(st)
+            @test isequal(snapshot(st), before)
+        end
+    end
+end
+
 @testset "Alternating intervals use each midpoint phase" begin
     errors = map((2, 4, 8, 16)) do m
         st = oscillator(1 / 8; variable_dt = true)

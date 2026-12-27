@@ -1,0 +1,113 @@
+(schema = 19, variable = false, proper = false, nodal = false)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.122502256758253e-16, continuity = 2.3765711620882257e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.122502256758253e-16, continuity = 2.3765711620882257e-16)
+Test Summary:                           | Pass  Total   Time
+Cross-process implicit Yee continuation |   10     10  17.5s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 2.220446049250313e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 2.220446049250313e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.4s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.787836793695988e-16, continuity = 3.885780586188048e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.787836793695988e-16, continuity = 3.885780586188048e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 27, variable = false, proper = false, nodal = true)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 2.0816681711721685e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 2.0816681711721685e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  2.0s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.5388358909926865e-16, continuity = 3.885780586188048e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.5388358909926865e-16, continuity = 3.885780586188048e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.3306690738754696e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.3306690738754696e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 23, variable = false, proper = true, nodal = false)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.677613769070831e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.677613769070831e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  3.2s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 2.220446049250313e-16, continuity = 1.3877787807814457e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 2.220446049250313e-16, continuity = 1.3877787807814457e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 6.522560269672795e-16, continuity = 4.440892098500626e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 6.522560269672795e-16, continuity = 4.440892098500626e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 31, variable = false, proper = true, nodal = true)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 3.608224830031759e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 3.608224830031759e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.7s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.579669976578771e-16, continuity = 4.0245584642661925e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.579669976578771e-16, continuity = 4.0245584642661925e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.134781488891349e-16, continuity = 1.8041124150158794e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.134781488891349e-16, continuity = 1.8041124150158794e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 20, variable = true, proper = false, nodal = false)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.122502256758253e-16, continuity = 2.3765711620882257e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.122502256758253e-16, continuity = 2.3765711620882257e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.9s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.2327252813834093e-16, continuity = 1.6653345369377348e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.2327252813834093e-16, continuity = 1.6653345369377348e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 2.5673907444456745e-16, continuity = 1.1102230246251565e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 2.5673907444456745e-16, continuity = 1.1102230246251565e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 28, variable = true, proper = false, nodal = true)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 2.0816681711721685e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 2.0816681711721685e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.7s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 1.942890293094024e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 1.942890293094024e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-16, continuity = 6.938893903907228e-17)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 5.551115123125783e-16, continuity = 6.938893903907228e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 24, variable = true, proper = true, nodal = false)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.677613769070831e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 4.440892098500626e-16, continuity = 3.677613769070831e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.6s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 6.938893903907228e-17)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 6.938893903907228e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 8.673617379884035e-17)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.608224830031759e-16, continuity = 8.673617379884035e-17)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+(schema = 32, variable = true, proper = true, nodal = true)
+(source = "<checkout>/src/HybridPlasmaPIC.jl", julia = v"1.13.5", cuda = v"6.6.0")
+(i = 0, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 3.608224830031759e-16)
+(i = 0, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.885780586188048e-16, continuity = 3.608224830031759e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  1.8s
+(i = 1, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 3.3306690738754696e-16, continuity = 1.0408340855860843e-16)
+(i = 1, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 3.3306690738754696e-16, continuity = 1.0408340855860843e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.2s
+(i = 2, reader = "load_checkpoint!", from = "6.4.1", to = "6.6.0", gauss = 7.025630077706069e-16, continuity = 1.0755285551056204e-16)
+(i = 2, reader = "load_archive!", from = "6.4.1", to = "6.6.0", gauss = 7.025630077706069e-16, continuity = 1.0755285551056204e-16)
+Test Summary:                           | Pass  Total  Time
+Cross-process implicit Yee continuation |   10     10  0.1s
+exit = 0

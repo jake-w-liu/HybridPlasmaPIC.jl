@@ -1,0 +1,8 @@
+A rejected transverse RHS stays rejected through both transforms: Test Failed at <checkout>\test\device\cuda_implicit_yee_em.jl:282
+    Expected: ["implicit Yee field solve", "category 5", "component 5"]
+     Message: "ArgumentError: CUDA hybrid implicit Yee current and transverse RHS rejected category 5 at index 1, component 5"
+A rejected transverse RHS stays rejected through both transforms: Test Failed at <checkout>\test\device\cuda_implicit_yee_em.jl:282
+    Expected: ["implicit Yee field solve", "category 5", "component 5"]
+     Message: "ArgumentError: CUDA hybrid implicit Yee current and transverse RHS rejected category 5 at index 1, component 5"
+HybridPlasmaPIC                                                                           | 1539     2   1541  2m12.2s
+exit = 1
