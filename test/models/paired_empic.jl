@@ -215,6 +215,22 @@ end
 end
 
 @testset "Restart, rejected steps and invalid input" begin
+    # Two fine steps of length 2floatmin() form the earliest possible
+    # opening of the next batch. The much larger last step hides that time.
+    function early()
+        st = init!(paired(none(); pair_rate = 0))
+        step!(st, 4floatmin())
+        return st
+    end
+    check_restart(
+        early,
+        st -> step!(st, 1 / 16);
+        refused = [
+            "latest fast-clock transition differs" => put(2floatmin(), :last_birth, :opening_time),
+            "latest fast-clock transition differs" => put(typemax(Int), :inner, :step),
+        ],
+    )
+
     # Three steps deliver one pair, two pairs, then one pair. Erasing a
     # step leaves the latest interval intact but puts the first three
     # births in a single earlier step with a limit of two.

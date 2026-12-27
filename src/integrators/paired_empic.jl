@@ -464,7 +464,12 @@ function _paired_empic_batch_start(st, inner, born, report)
     end
     fast = _require_resolved_dt("paired EMPIC checkpoint fast interval", inner.last_sub_dt)
     _require_resolved_dt("paired EMPIC checkpoint macro interval", inner.last_dt)
+    # Each earlier macro step advanced from zero by n_sub resolved additions.
+    # Saturating the count keeps the lower bound conservative even on 32-bit hosts.
+    previous = widemul(inner.step - 1, inner.n_sub)
+    lower = _resolved_clock_lower_bound(typeof(opened), Int(min(previous, typemax(Int))))
     opened < inner.time &&
+        opened >= lower &&
         (inner.step == 1 ? iszero(opened) : opened > 0) &&
         isequal(fast, inner.last_dt / inner.n_sub) &&
         isequal(
