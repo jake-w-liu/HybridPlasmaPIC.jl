@@ -4,7 +4,8 @@ const _OPEN_HALL_INERTIA_POLICY = :axial_sbp_ideal_electric_trace_current_inerti
 const _OPEN_HALL_OHMIC_POLICY = :axial_interior_ohmic_ideal_trace_isothermal_sink_v1
 const _OPEN_HALL_MIXED_OHMIC_POLICY = :mixed_interior_ohmic_ideal_trace_external_sink_v1
 const _OPEN_HALL_LEGACY_FRICTION_POLICY = :charge_square_species_drag_v1
-const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v2
+const _OPEN_HALL_ROUNDED_FRICTION_POLICY = :charge_square_species_drag_v2
+const _OPEN_HALL_FRICTION_POLICY = :charge_square_species_drag_v3
 const _OpenHallInertiaWork =
     @NamedTuple{outward::NTuple{2,_OpenHallQ}, equation_residual::_OpenHallQ}
 const _OpenHallInertiaWitness{D,T} = @NamedTuple{
@@ -323,7 +324,11 @@ function _open_hall_inertia_storage(inertia::_OpenHallCurrentInertia, op)
     end
     friction = _open_hall_friction_arrays(inertia.friction)
     for a in (inertia.ideal..., inertia.current..., inertia.rate_current..., friction...)
-        _mixed_array(a, op, "open Hall inertia work")
+        if a isa Array{UInt8}
+            size(a) == op.n || throw(DimensionMismatch("open Hall drift mask has the wrong shape"))
+        else
+            _mixed_array(a, op, "open Hall inertia work")
+        end
     end
     return nothing
 end

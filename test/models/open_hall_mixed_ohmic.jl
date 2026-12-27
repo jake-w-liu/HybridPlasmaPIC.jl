@@ -206,7 +206,7 @@ end
         path = joinpath(dir, "legacy.chk")
         save_checkpoint(path, st, ions)
         current = deserialize(path)
-        @test current.configuration.friction_policy === :charge_square_species_drag_v2
+        @test current.configuration.friction_policy === :charge_square_species_drag_v3
         @test all(iszero, current.fields.E[2])
         # In v1, η ((25 / (25r)) (7r) − 7) = −2^-52 for r = Float64(1/11).
         policy = merge(current.configuration, (friction_policy = :charge_square_species_drag_v1,))
@@ -226,5 +226,47 @@ end
         unknown = merge(policy, (friction_policy = :unknown,))
         serialize(path, merge(current, (configuration = unknown,)))
         check_rejected(() -> load_checkpoint!(st, ions, path), "fixed configuration", st, ions)
+    end
+end
+
+@testset "A v2 endpoint used the rounded total flux in the drift test" begin
+    op = MixedShockOperators((5, 1), (4.0, 1.0))
+    ions = [ParticleSet{2,Float64}(5; q, m = q^2) for q in (1, 2)]
+    for (s, ps) in enumerate(ions)
+        ps.x[1] .= 0:4
+        ps.weight .= [0.5, 1, 1, 1, 0.5] .* (s == 1 ? 1.0 : 0.25 + eps())
+        fill!(ps.v[2], 0.75)
+        assign_global_particle_ids!(ps; species = s - 1)
+    end
+    st = OpenHallHybrid(
+        op,
+        HybridModel(IsothermalElectrons(1.0); η = 1 / 4),
+        ions,
+        [(CLOSED, CLOSED) for _ in ions];
+        rng = Xoshiro(5),
+        B = triple(_ -> zeros(op.n)),
+        max_levels = 4,
+        max_births = 0,
+        max_particles = 16,
+        max_draws = 0,
+    )
+    init!(st, ions)
+    in_directory() do dir
+        path = joinpath(dir, "rounded.chk")
+        save_checkpoint(path, st, ions)
+        current = deserialize(path)
+        @test all(iszero, current.fields.E[2])
+        policy = merge(current.configuration, (friction_policy = :charge_square_species_drag_v2,))
+        old = merge(deepcopy(current), (configuration = policy,))
+        old.fields.E[2][2:4] .= -2.0^-54
+        serialize(path, old)
+        load_checkpoint!(st, ions, path)
+        @test st.fields.E == current.fields.E
+        save_checkpoint(path, st, ions)
+        @test isempty(differences(contents(deserialize(path)), contents(current)))
+        for (config, state) in ((policy, current), (current.configuration, old))
+            serialize(path, merge(state, (configuration = config,)))
+            check_rejected(() -> load_checkpoint!(st, ions, path), "checkpoint E differs", st, ions)
+        end
     end
 end

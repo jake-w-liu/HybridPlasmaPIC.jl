@@ -40,6 +40,9 @@ mutable struct _SpeciesFriction{D,T}
     share::Array{T,D}                         # n q/P for the largest charge q
     field::NTuple{3,Array{T,D}}               # η G
     heat::Array{T,D}                          # η S
+    # Components requiring deposit-by-deposit differences in the carried
+    # force (low three bits), or zero drift in all components (bit 3).
+    drift_mask::Array{UInt8,D}
     # For Coulomb collisions the RK stages supply η later. Keep the few
     # cells whose unscaled S cannot be stored normally until then.
     deferred_heat::Vector{Tuple{Int,Rational{BigInt}}}
@@ -74,6 +77,7 @@ function _SpeciesFriction{D,T}(
         zeros(T, n),
         field,
         zeros(T, n),
+        zeros(UInt8, n),
         Tuple{Int,Rational{BigInt}}[],
         zeros(T, coulomb ? n : ntuple(_ -> 0, D)),
         recoil,
@@ -117,6 +121,7 @@ function _friction_layout(w::_SpeciesFriction{D,T}) where {D,T}
         w.share,
         w.field,
         w.heat,
+        w.drift_mask,
         w.deferred_heat,
         w.resistivity,
         copy(w.recoil),
@@ -256,17 +261,16 @@ end
 @inline function _species_slip(n, flux, density::T, Γ) where {T}
     density > 0 || return (zero(T), zero(T), zero(T))
     n == density && return flux .- Γ
-    return map(flux, Γ) do f, g
-        u = f / density
-        slip = n * u - g
-        # Retain the established rounding for resolved drifts. At equal
-        # velocities a normal division and product can lose one rounding
-        # each. Resolve that interval, and any range loss, before heating.
-        resolved = abs(slip) > 2eps(T) * abs(g)
-        if iszero(f) || (resolved && isfinite(slip) && abs(u) >= floatmin(T))
-            return slip
-        end
-        return _cancelled_species_slip(n, f, density, g, slip)
+    # Test all three ordinary components together so the independent
+    # divisions can run together. Preserve the rounding of resolved drifts.
+    velocity = flux ./ density
+    slip = n .* velocity .- Γ
+    ordinary = map(flux, velocity, slip, Γ) do f, u, x, g
+        iszero(f) | ((abs(x) > 2eps(T) * abs(g)) & isfinite(x) & (abs(u) >= floatmin(T)))
+    end
+    all(ordinary) && return slip
+    return map(flux, Γ, slip, ordinary) do f, g, x, keep
+        keep ? x : _cancelled_species_slip(n, f, density, g, x)
     end
 end
 
@@ -313,6 +317,7 @@ _mix_friction!(::Nothing, η) = nothing
 function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
     η = T(resistivity)
     isempty(w.deferred_heat) || empty!(w.deferred_heat)
+    tolerance = (length(w.ratio) + 2) * eps(T)
     @inbounds for I in eachindex(w.share)
         n = P = zero(T)
         Γ = Π = (zero(T), zero(T), zero(T))
@@ -326,10 +331,10 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
         share = P > 0 ? n / P : zero(T)
         spread = zero(T)
         replay = false
-        common = (true, true, true)
+        largest = (zero(T), zero(T), zero(T))
         for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
             slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
-            common = map((u, same) -> same & iszero(u), slip, common)
+            largest = max.(largest, abs.(slip))
             weight = ratio * density[I]
             square = sum(abs2, slip)
             term = weight * square
@@ -342,7 +347,14 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
         for c = 1:3
             w.current[c][I] = Γ[c]
             # G is a weighted mean of the same slips.
-            w.field[c][I] = common[c] ? zero(T) : η * (share * Π[c] - Γ[c])
+            w.field[c][I] = iszero(largest[c]) ? zero(T) : η * (share * Π[c] - Γ[c])
+        end
+        close = (largest .> zero(T)) .& (largest .<= tolerance .* abs.(Γ))
+        if any(close)
+            mask = UInt8(close[1]) | (UInt8(close[2]) << 1) | (UInt8(close[3]) << 2)
+            spread, replay = _close_friction!(w, I, n, P, Γ, η, mask)
+        else
+            w.drift_mask[I] = ifelse(all(iszero, largest), 0x08, 0x00)
         end
         mean = P > 0 ? spread / P : zero(T)
         heat = η * mean
@@ -354,6 +366,68 @@ function _mix_friction!(w::_SpeciesFriction{D,T}, resistivity) where {D,T}
     return nothing
 end
 
+# Even exact cross products against n and Γ can give a spurious drift if
+# either sum has rounded. For a nearly co-moving component evaluate
+# Σ_j (d_j f_s - d_s f_j)/d_s from the deposits. This also recovers a real
+# one-spacing difference lost from Γ. Apply this same rule to heat and force.
+@noinline function _close_slip(w, I, n::T, Γ, density, flux, mask) where {T}
+    d = density[I]
+    d > 0 || return (zero(T), zero(T), zero(T))
+    moved = _vector_at(flux, I)
+    native = _species_slip(n, moved, d, Γ)
+    return ntuple(3) do c
+        iszero(mask & (0x01 << (c - 1))) && return native[c]
+        total = zero(T)
+        for (other, other_flux) in zip(w.density, w.flux)
+            other === density && continue
+            other[I] > 0 || continue
+            f, g = moved[c], other_flux[c][I]
+            total += d == other[I] ? f - g : _cancelled_species_slip(other[I], f, d, g, native[c])
+        end
+        return total
+    end
+end
+
+@inline function _mixed_slip(w, I, n::T, Γ, density, flux) where {T}
+    mask = w.drift_mask[I]
+    mask == 0x08 && return (zero(T), zero(T), zero(T))
+    iszero(mask) && return _species_slip(n, _vector_at(flux, I), density[I], Γ)
+    return _close_slip(w, I, n, Γ, density, flux, mask)
+end
+
+@noinline function _close_friction!(w, I, n, P, Γ, η::T, mask) where {T}
+    spread = zero(T)
+    replay = false
+    common = true
+    mean = (zero(T), zero(T), zero(T))
+    # Subtract a common charge from the weights in G. Its contribution
+    # vanishes because the charge-weighted sum of the slips is zero.
+    least = one(T)
+    for (ratio, density) in zip(w.ratio, w.density)
+        density[I] > 0 && (least = min(least, ratio))
+    end
+    for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
+        d = density[I]
+        d > 0 || continue
+        slip = _close_slip(w, I, n, Γ, density, flux, mask)
+        common &= all(iszero, slip)
+        weight = ratio * d
+        fraction = P > 0 ? (ratio - least) * d / P : zero(T)
+        mean = mean .+ fraction .* slip
+        square = sum(abs2, slip)
+        term = weight * square
+        spread += term
+        if weight < floatmin(T) || square < floatmin(T) || term < floatmin(T)
+            replay |= !all(iszero, slip)
+        end
+    end
+    for c = 1:3
+        iszero(mask & (0x01 << (c - 1))) || (w.field[c][I] = η * mean[c])
+    end
+    w.drift_mask[I] = common ? 0x08 : mask
+    return spread, replay
+end
+
 # The square, its weighted sum and the mean may each lie outside the
 # grid's range even when η S is normal. Keep the same represented slips
 # as the ion recoil, and round the complete positive sum just once.
@@ -362,7 +436,7 @@ end
     isfinite(η) || return native
     P = spread = zero(Rational{BigInt})
     for (ratio, density, flux) in zip(w.ratio, w.density, w.flux)
-        slip = _species_slip(n, _vector_at(flux, I), density[I], Γ)
+        slip = _mixed_slip(w, I, n, Γ, density, flux)
         isfinite(ratio) && isfinite(density[I]) && all(isfinite, slip) || return native
         weight = Q(ratio) * Q(density[I])
         P += weight
@@ -517,7 +591,7 @@ function _carry_friction!(w::_SpeciesFriction{D,T}, common, J, n, resistivity) w
     for (ratio, density, flux, recoil) in zip(w.ratio, w.density, w.flux, w.recoil)
         @inbounds for I in eachindex(w.share)
             part = _species_part(w, I, n[I], density, ratio)
-            slip = _species_slip(n[I], _vector_at(flux, I), density[I], _vector_at(w.current, I))
+            slip = _mixed_slip(w, I, n[I], _vector_at(w.current, I), density, flux)
             constant || (η = w.resistivity[I])
             weight = constant ? part - 1 : part
             for c = 1:3
@@ -554,8 +628,15 @@ function _population_field(st, w::_SpeciesFriction, common, s)
     return st.Escr
 end
 
-_friction_moment_arrays(w::_SpeciesFriction) =
-    (w.density..., Iterators.flatten(w.flux)..., w.current..., w.share, w.field..., w.heat)
+_friction_moment_arrays(w::_SpeciesFriction) = (
+    w.density...,
+    Iterators.flatten(w.flux)...,
+    w.current...,
+    w.share,
+    w.field...,
+    w.heat,
+    w.drift_mask,
+)
 _friction_arrays(::Nothing) = ()
 _friction_arrays(w::_SpeciesFriction) =
     (_friction_moment_arrays(w)..., Iterators.flatten(w.recoil)...)

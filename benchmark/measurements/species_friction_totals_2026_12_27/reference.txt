@@ -1,0 +1,8 @@
+(T = Float32, m = 2, N = 96, worst = 1.8454514271241437e-7, relative_eps = 1.548076860518501)
+(T = Float32, m = 3, N = 96, worst = 2.0259664192913836e-7, relative_eps = 1.6995038112599055)
+(T = Float32, m = 6, N = 96, worst = 1.904335019340096e-7, relative_eps = 1.5974719977916485)
+(T = Float32, m = 12, N = 96, worst = 3.8313696841879304e-7, relative_eps = 3.2139858383736346)
+(T = Float64, m = 2, N = 96, worst = 2.1232282150046415e-16, relative_eps = 0.9562169797917427)
+(T = Float64, m = 3, N = 96, worst = 3.364549305772789e-16, relative_eps = 1.5152582999747994)
+(T = Float64, m = 6, N = 96, worst = 6.99358011017478e-16, relative_eps = 3.149628477816885)
+(T = Float64, m = 12, N = 96, worst = 9.4508247075477e-16, relative_eps = 4.25627306312557)

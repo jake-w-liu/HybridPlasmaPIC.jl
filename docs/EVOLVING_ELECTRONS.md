@@ -322,10 +322,18 @@ electrons keeps the form `ηH|∇J|²`.
 The CPU mixture uses the same velocity differences in the heating and the ion
 recoil. Write `d = q_s n_s` and `f = d u_s` for the deposited charge density and
 flux of one species. Near cancellation the solver evaluates `(n f − d Γ)/d`
-before rounding the slip. This preserves zero drift when the deposited moments
-have exactly the same velocity, even when `f/d` needs rounding. If only one
-species occupies a cell, its share `n q_s/P` is one, including when an empty
-species sets the charge scale. See the [CPU checks and timing samples](../benchmark/measurements/species_friction_2026_12_27/README.md).
+before rounding the slip. The sums `n` and `Γ` can themselves round. When
+all the species have very small differences in one component and at least
+one is nonzero, the solver revisits that component using
+`Σ_j (d_j f_s − d_s f_j)/d_s`. Equal deposited velocities give zero in
+each term, even when their common value needs rounding. A difference of
+one spacing can still produce nonzero heat. One byte per cell tells the
+carried force which components need this calculation, or whether all
+drifts vanished. The extra work is quadratic in the number of species
+in those cells. If only one species occupies a cell,
+its share `n q_s/P` is one, including when an empty species sets the charge
+scale. See the [original CPU checks](../benchmark/measurements/species_friction_2026_12_27/README.md)
+and the [rounded totals and timing samples](../benchmark/measurements/species_friction_totals_2026_12_27/README.md).
 
 A squared difference or its density-weighted sum can underflow or overflow
 even when `ηS` is normal. In those cells the solver evaluates the weighted mean

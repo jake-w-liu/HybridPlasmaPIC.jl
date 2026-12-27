@@ -1,0 +1,20 @@
+(VERSION = v"1.13.5", CPU_NAME = "arrowlake-s", threads = 1)
+ERROR: LoadError: AssertionError: h <= recommended_dt(st)
+Stacktrace:
+ [1] temporal(T::Type{Float32}, steps::Int64)
+   @ Main <checkout>\benchmark\measurements\species_friction_totals_2026_12_27\temporal.jl:20
+ [2] #5
+   @ .\none:-1 [inlined]
+ [3] iterate
+   @ .\generator.jl:48 [inlined]
+ [4] collect(itr::Base.Generator{NTuple{4, Int64}, var"#5#6"{Type{Float32}}})
+   @ Base .\array.jl:828
+ [5] top-level scope
+   @ <checkout>\benchmark\measurements\species_friction_totals_2026_12_27\temporal.jl:36
+ [6] include(mod::Module, _path::String)
+   @ Base .\Base.jl:309
+ [7] exec_options(opts::Base.JLOptions)
+   @ Base .\client.jl:344
+ [8] _start()
+   @ Base .\client.jl:577
+in expression starting at <checkout>\benchmark\measurements\species_friction_totals_2026_12_27\temporal.jl:35

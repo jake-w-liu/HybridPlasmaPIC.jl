@@ -73,6 +73,46 @@ end
     end
 end
 
+@testset "A rounded total flux preserves co-motion and adjacent drifts" begin
+    for T in (Float32, Float64), q in (1, 2)
+        grid = FourierGrid((4,), (T(4),))
+        st = HybridStepper(grid, HybridModel(TransportElectrons(T(2)); η = one(T)), CIC(), 0)
+        ions = [ParticleSet{1,T}(4; q = s, m = s^2) for s in (1, q)]
+        # Both fluxes are exact at speed 3/4, but their sum is halfway
+        # between two grid values. With d₁ = 1 and d₂ = d, let A be the
+        # second flux minus 3d/4. The two slips are -A and A/d.
+        d, v = T(1 / 2) + 2eps(T), T(3 / 4)
+        for (ps, density) in zip(ions, (one(T), d))
+            ps.x[1] .= 0:3
+            fill!(ps.weight, density / ps.q)
+            fill!(ps.v[2], v)
+        end
+        for u in (prevfloat(v), v, nextfloat(v))
+            fill!(ions[2].v[2], u)
+            fill!(st.fields.pe, zero(T))
+            init!(st, ions)
+            A = d * u - d * v
+            @test iszero(A) == (u == v)
+            P = 1 + q * d
+            G = (q - 1) * A / P
+            S = A^2 * (1 + q / d) / P
+            part = (1 + d) / P
+            for (gridvalues, expected) in (
+                (st.fields.E[2], G),
+                (st.friction.heat, S),
+                (st.friction.recoil[1][2], -part * A),
+                (st.friction.recoil[2][2], part * q * A / d),
+            )
+                @test all(x -> isapprox(x, expected; rtol = 4eps(T)), gridvalues)
+            end
+            h = T(1 / 16)
+            @test h <= recommended_dt(st)
+            step!(st, ions, h)
+            @test all(x -> isapprox(x, h * S; rtol = 4eps(T)), st.fields.pe)
+        end
+    end
+end
+
 @testset "Electron heating survives a lost or overflowing weighted slip square $T" for (
     T,
     scale,
