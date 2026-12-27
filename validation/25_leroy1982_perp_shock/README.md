@@ -235,6 +235,13 @@ the reflected fraction is 0.269227. The separate
 shows why extending the downstream box can affect the shock through
 the arrival stream even when the upstream distance is unchanged.
 
+A [paired test of Ohmic heating](../../benchmark/measurements/shock_heating_2026_12_27/README.md)
+used the mean squared magnetic slopes on the two neighboring edges.
+That choice recovered the discrete magnetic loss in a five-node
+control. For the same eight shock seeds it lowered the Table 1
+overshoot by 0.001595 ± 0.000095 to 1.342699, still above 1.32.
+The production heating law and acceptance limits are unchanged.
+
 For a restart, pass the same bath, step options and grid parameters
 to the save and load calls. In this example `sh`, `ps` and `bc` are
 the shock, particles and random bath from the case driver. A receiver
