@@ -79,14 +79,57 @@ The [generic CPU repeat](radix-generic-check.txt) read those same files
 after moving the shared roots and their digest into a single table.
 It continued all 40, again with nine changed native probes. The table
 and plans are reconstructed outside the serialized state. Both Julia
-targets ran on the same processor. The test leaves different processors,
-providers and longer runs open.
+targets ran on the same processor.
 
 The [file inventory](radix-files.tsv) lists the SHA-256 digest and size
 of each input. Raw files occupied 43,332–642,602 bytes and archives
 43,817–643,079 bytes. These identify the files used in this experiment.
 The replay comparison operates on the decoded values, so differences
 in how Julia serializes shared objects cannot mask a changed state.
+
+## Linux writers and Windows reader
+
+Both writers ran the same [driver](radix.jl) at `d25a8177` with
+`write results`, one Julia thread, `-O0 --check-bounds=yes` and the same
+Julia 1.13.5, FFTW.jl 1.10.0 and SpectralOperators 0.1.10 as the Intel
+reader. The Linux x86-64 job identified an AMD EPYC 7763. The other
+job reported an unknown model and stamped AArch64 in the checkpoint.
+The two native CPU targets were `haswell,-rdrnd` and `generic` respectively.
+The GitHub runs produced these `results-0` archives, verified against
+their published SHA-256 digests before extraction.
+
+| Writer | Artifact | SHA-256 |
+| --- | ---: | --- |
+| [x86-64](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52042777196) | 17949470948 | `d286d3997a91b7b377679efb7fc2b621433a15605cdbffbd5ab90c3ea4b78e03` |
+| [AArch64](https://github.com/jake-w-liu/HybridPlasmaPIC.jl/actions/runs/52042781714) | 17948214307 | `2515982b94e7a6f7bf56d4ac281066d7862d3c670bf2f0beb46c667974871cfb` |
+
+The ordinary reader stopped at the first Float32 collision composition
+for [x86-64](radix-x86-ordinary-reader.txt) and
+[AArch64](radix-arm-ordinary-reader.txt). These excerpts retain the
+first error and exit code. The stochastic wrapper restricts restore to
+the recorded Julia version, architecture, word size and operating
+system. The [cross-platform reader](radix_cross.jl) requires this
+specific refusal for each foreign collision file and compares the
+state of the receiving simulation before and after rejection. All
+other profiles use the original full-state comparison, including
+the next step. No runtime field is replaced.
+
+| Linux writer | Changed native probes among 18 portable profiles | Exact continuations | Collision files rejected with reader unchanged |
+| --- | ---: | ---: | ---: |
+| [AMD x86-64](radix-x86-write.txt) | 10 | 36/36 | 4/4 |
+| [AArch64](radix-arm-write.txt) | 9 | 36/36 | 4/4 |
+
+The [Windows x86-64 run](radix-cross.txt) used an Intel Core Ultra 7
+265K. Each writer supplied nine deterministic profiles at each
+precision. The eight controller profiles and the radiation wrapper
+passed with both file formats. This establishes one step of exact
+continuation in the two directions tested. Foreign stochastic
+continuation, different providers and longer runs remain unqualified.
+Only deserialize files from a trusted run.
+
+```sh
+julia +1.13.5 --startup-file=no --threads=1 --project=. -O0 --check-bounds=yes "$study/radix_cross.jl" rad-x86 rad-arm
+```
 
 ## Independent checks
 

@@ -316,7 +316,11 @@ after FFTW training, including radiating and collisional runs. The
 native probe changed in nine of the 20 profiles. The reader also
 continued all 48 earlier files covering schemas 4–27 with empty
 wisdom. The fixed-plan tests cover Float32 and Float64 in one to
-three dimensions. They leave cross-processor portability open.
+three dimensions. [Linux checkpoints from AMD x86-64 and AArch64](../benchmark/measurements/coupled_2026_12_27/radix.md#linux-writers-and-windows-reader)
+continued exactly on Windows Intel x86-64 for all 72 deterministic
+files including radiation. The eight stochastic files were rejected
+under the collision model's same-platform rule with the reader state
+unchanged.
 
 Compositions:
 
